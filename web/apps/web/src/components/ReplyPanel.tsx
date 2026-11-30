@@ -6,6 +6,7 @@ import { describeSpot } from "../lib/spot.ts";
 import { useAction } from "../lib/useAsync.ts";
 import { ErrorText } from "./ErrorText.tsx";
 import { FilePicker } from "./FilePicker.tsx";
+import { Icon } from "./Icon.tsx";
 
 const Sketch = lazy(() => import("./Sketch.tsx"));
 
@@ -107,26 +108,35 @@ export function ReplyPanel({
           </button>
         </p>
       )}
-      <div className="row" style={{ marginBottom: 8 }}>
+      <div className="tools">
         <FilePicker files={files} onChange={setFiles} />
-        <button type="button" onClick={() => void pick()} disabled={picking}>
+        <button type="button" className="tool" onClick={() => void pick()} disabled={picking}>
+          <Icon name="pin" />
           {picking ? "Tap a spot in the post…" : "Pin to a spot"}
         </button>
-        <button type="button" onClick={() => setSketching(true)}>
+        <button type="button" className="tool" onClick={() => setSketching(true)}>
+          <Icon name="pencil" />
           Sketch
         </button>
       </div>
-      <div className="row">
-        <button type="button" className="primary" onClick={sendNote} disabled={!canNote || send.busy}>
-          {send.busy ? "Sending…" : spot ? "Send comment" : "Send note"}
-        </button>
-        <span className="spacer" />
-        <button type="button" className="bad" onClick={() => verdict("request_changes")} disabled={send.busy}>
-          Request changes
-        </button>
-        <button type="button" className="good" onClick={() => verdict("approve")} disabled={send.busy}>
-          Approve
-        </button>
+      <button type="button" className="primary block" onClick={sendNote} disabled={!canNote || send.busy}>
+        <Icon name="send" />
+        {send.busy ? "Sending…" : spot ? "Send comment" : "Send note"}
+      </button>
+      <div className="verdict" role="group" aria-labelledby="verdict-title">
+        <p className="verdict-title" id="verdict-title">
+          Done reviewing?
+        </p>
+        <div className="verdict-buttons">
+          <button type="button" className="bad" onClick={() => verdict("request_changes")} disabled={send.busy}>
+            <Icon name="undo" />
+            Request changes
+          </button>
+          <button type="button" className="good" onClick={() => verdict("approve")} disabled={send.busy}>
+            <Icon name="check" />
+            Approve
+          </button>
+        </div>
       </div>
       <ErrorText error={send.error} />
       {sent && (
