@@ -67,6 +67,9 @@ qid=$("$work/cadenza" ask "$question" --choice "$choice" --choice "Hold" --waiti
 wait_pid=$!
 
 step "Install the app"
+# A slow CI emulator sometimes shows "Pixel Launcher isn't responding" over the
+# app, which hides the login screen from Maestro. Don't show such dialogs.
+adb shell settings put global hide_error_dialogs 1 || true
 adb install -r "$apk"
 
 step "Run the Maestro flow (the owner answers on the phone)"
