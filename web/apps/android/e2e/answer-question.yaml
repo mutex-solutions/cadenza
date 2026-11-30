@@ -6,6 +6,12 @@ appId: dev.cadenza.app
 ---
 - launchApp:
     clearState: true
+# If the system still shows an "isn't responding" dialog, keep waiting.
+- runFlow:
+    when:
+      visible: "Wait"
+    commands:
+      - tapOn: "Wait"
 # Cold start on a CI emulator can take a while: wait for the login screen.
 - extendedWaitUntil:
     visible:

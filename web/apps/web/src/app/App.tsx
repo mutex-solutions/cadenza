@@ -3,6 +3,7 @@ import { ApiError } from "@cadenza/core";
 import { Link, useRoute, type Route } from "./router.tsx";
 import { useServices, useSync } from "./services.tsx";
 import { ErrorText } from "../components/ErrorText.tsx";
+import { Logo } from "../components/Icon.tsx";
 import { Archived, Inbox } from "../pages/Inbox.tsx";
 import { Login } from "../pages/Login.tsx";
 
@@ -90,7 +91,11 @@ export function App() {
 
   switch (auth) {
     case "checking":
-      return <p className="muted" style={{ padding: 16 }}>Loading…</p>;
+      return (
+        <p className="muted loading" style={{ padding: 16 }}>
+          Loading…
+        </p>
+      );
     case "setup":
     case "login":
       return (
@@ -104,7 +109,7 @@ export function App() {
       );
     case "error":
       return (
-        <div className="auth">
+        <div className="auth card">
           <h1>Can't open Cadenza</h1>
           <ErrorText error={error} />
           <button onClick={() => void check()}>Try again</button>
@@ -125,7 +130,7 @@ function Shell({ onLogout }: { onLogout: () => void }) {
       <header className="topbar">
         <div className="topbar-inner">
           <Link to="/" className="brand">
-            <span className="brand-mark" aria-hidden="true" />
+            <Logo />
             Cadenza
           </Link>
           <span className="conn" data-state={s.connection} title={connText}>

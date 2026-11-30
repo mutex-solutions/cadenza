@@ -5,6 +5,7 @@ import { useAction } from "../lib/useAsync.ts";
 import { ErrorText } from "./ErrorText.tsx";
 import { FilePicker } from "./FilePicker.tsx";
 import { Html } from "./Html.tsx";
+import { Icon } from "./Icon.tsx";
 
 const STATUS: Record<string, string> = { answered: "Answered", dismissed: "Dismissed", replaced: "Replaced by a newer question" };
 
@@ -50,7 +51,7 @@ export function QuestionCard({
 
   return (
     <section className={isOpen ? "question open" : "question"} aria-label="Question from the agent">
-      <div className="row small muted" style={{ marginBottom: 6 }}>
+      <div className="row small muted question-meta">
         {q.waiting && isOpen && <span className="badge waiting">Agent is waiting</span>}
         {post && <span>About round {post.seq}</span>}
         <span className="spacer" />
@@ -72,16 +73,17 @@ export function QuestionCard({
             <label htmlFor={`a-${q.id}`}>{q.choices?.length ? "Add a note (optional)" : "Your answer"}</label>
             <textarea id={`a-${q.id}`} value={text} onChange={(e) => setText(e.target.value)} />
           </div>
-          <div className="row">
+          <div className="actions">
             <FilePicker files={files} onChange={setFiles} />
             <span className="spacer" />
-            <button type="button" className="ghost" onClick={() => void dismiss.run()} disabled={dismiss.busy || send.busy}>
+            <button type="button" className="tool ghost" onClick={() => void dismiss.run()} disabled={dismiss.busy || send.busy}>
               Dismiss
             </button>
-            <button type="submit" className="primary" disabled={!canSend || send.busy}>
-              {send.busy ? "Sending…" : "Send answer"}
-            </button>
           </div>
+          <button type="submit" className="primary block" disabled={!canSend || send.busy}>
+            <Icon name="send" />
+            {send.busy ? "Sending…" : "Send answer"}
+          </button>
           <ErrorText error={send.error ?? dismiss.error} />
         </form>
       ) : (

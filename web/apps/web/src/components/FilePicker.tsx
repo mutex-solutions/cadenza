@@ -1,11 +1,12 @@
 import { useId, useRef } from "react";
+import { Icon } from "./Icon.tsx";
 
 /** Attach photos (or other files). On phones the picker offers the camera too. */
 export function FilePicker({ files, onChange, label = "Add photo" }: { files: File[]; onChange: (f: File[]) => void; label?: string }) {
   const input = useRef<HTMLInputElement>(null);
   const id = useId();
   return (
-    <div>
+    <div className="file-picker">
       <input
         ref={input}
         id={id}
@@ -20,7 +21,8 @@ export function FilePicker({ files, onChange, label = "Add photo" }: { files: Fi
           e.target.value = "";
         }}
       />
-      <button type="button" onClick={() => input.current?.click()}>
+      <button type="button" className="tool" onClick={() => input.current?.click()}>
+        <Icon name="camera" />
         {label}
       </button>
       {files.length > 0 && (

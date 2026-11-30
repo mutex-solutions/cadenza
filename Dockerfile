@@ -8,7 +8,7 @@ RUN corepack enable
 COPY web/ ./
 RUN pnpm install --frozen-lockfile && pnpm --filter @cadenza/web build
 
-FROM golang:1.26.2-alpine AS server
+FROM golang:1.26.11-alpine AS server
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download

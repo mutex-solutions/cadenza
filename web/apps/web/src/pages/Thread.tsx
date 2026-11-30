@@ -4,6 +4,7 @@ import type { PostViewer } from "@cadenza/viewer";
 import { Link } from "../app/router.tsx";
 import { useServices, useSync } from "../app/services.tsx";
 import { ErrorText } from "../components/ErrorText.tsx";
+import { Icon } from "../components/Icon.tsx";
 import { PostCard } from "../components/PostCard.tsx";
 import { QuestionCard } from "../components/QuestionCard.tsx";
 import { ReplyPanel } from "../components/ReplyPanel.tsx";
@@ -104,8 +105,8 @@ export default function ThreadPage({ id }: { id: string }) {
   return (
     <div className="thread-page" style={padStyle}>
       <div className="thread-head">
-        <Link to="/" className="btn ghost" aria-label="Back to the inbox">
-          ←
+        <Link to="/" className="btn ghost back" aria-label="Back to the inbox">
+          <Icon name="back" size={20} />
         </Link>
         <div style={{ flex: 1, minWidth: 0 }}>
           <h1>{thread.title}</h1>
@@ -118,7 +119,8 @@ export default function ThreadPage({ id }: { id: string }) {
             </span>
           </div>
         </div>
-        <button className="ghost" onClick={() => void setStatus.run(archived ? "active" : "archived")} disabled={setStatus.busy}>
+        <button className="tool" onClick={() => void setStatus.run(archived ? "active" : "archived")} disabled={setStatus.busy}>
+          <Icon name={archived ? "undo" : "archive"} />
           {archived ? "Reopen" : "Archive"}
         </button>
       </div>
@@ -133,9 +135,7 @@ export default function ThreadPage({ id }: { id: string }) {
         <aside className="side" id="respond" aria-label="Questions and replies">
           {open.length > 0 && (
             <section className="panel" aria-labelledby="q-title">
-              <h2 id="q-title">
-                {open.length === 1 ? "1 question" : `${open.length} questions`}
-              </h2>
+              <h2 id="q-title">{open.length === 1 ? "1 question" : `${open.length} questions`}</h2>
               {open.map((q) => (
                 <QuestionCard key={q.id} q={q} post={q.post_id ? postById.get(q.post_id) : undefined} onDone={refresh} />
               ))}
