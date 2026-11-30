@@ -81,7 +81,14 @@ export class SyncEngine {
   private persistTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(opts: SyncOptions) {
-    this.o = { pollMs: 5000, debounceMs: 150, maxCachedThreads: 30, ...opts };
+    // An option passed as undefined keeps its default: spreading it would set the
+    // poll delay to undefined, and setTimeout(poll, undefined) polls without pause.
+    this.o = {
+      ...opts,
+      pollMs: opts.pollMs ?? 5000,
+      debounceMs: opts.debounceMs ?? 150,
+      maxCachedThreads: opts.maxCachedThreads ?? 30,
+    };
   }
 
   getState = (): SyncState => this.state;

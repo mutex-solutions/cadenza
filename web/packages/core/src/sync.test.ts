@@ -253,6 +253,39 @@ describe("SyncEngine polling", () => {
     sync.stop();
   });
 
+  it("waits the default 5 s between polls when pollMs is passed as undefined", async () => {
+    const f = fakeFetch({
+      "GET /v1/threads": () => ({ body: { threads: [] } }),
+      "GET /v1/events": () => ({ body: { events: [], last: 3 } }),
+    });
+    const sync = new SyncEngine({ client: createClient({ fetch: f.fetch }), storage: memoryStorage(), eventSource: null, pollMs: undefined });
+    await sync.start();
+    await flush(10);
+    const polls = () => f.calls.filter((c) => c.url.startsWith("/v1/events")).length;
+    expect(polls()).toBe(1);
+    await flush(4900);
+    expect(polls()).toBe(1);
+    await flush(200);
+    expect(polls()).toBe(2);
+    sync.stop();
+  });
+
+  it("backs off from the default delay while offline when pollMs is passed as undefined", async () => {
+    let calls = 0;
+    const fetchFn = (async () => {
+      calls++;
+      throw new TypeError("connection refused");
+    }) as unknown as typeof fetch;
+    const storage = memoryStorage({ "sync:v1": { v: 1, inbox: [], threads: {}, order: [], cursor: 4 } });
+    const sync = new SyncEngine({ client: createClient({ fetch: fetchFn }), storage, eventSource: null, pollMs: undefined, debounceMs: undefined });
+    await sync.start();
+    await flush(9_000);
+    expect(calls).toBe(1); // the next try is 10 s after the first failure
+    await flush(1_100);
+    expect(calls).toBe(2);
+    sync.stop();
+  });
+
   it("stops polling when not logged in", async () => {
     const f = fakeFetch({ "GET /v1/events": () => ({ status: 401, body: { error: { kind: "unauthorized", message: "log in" } } }) });
     const sync = new SyncEngine({ client: createClient({ fetch: f.fetch }), storage: memoryStorage(), eventSource: null, pollMs: 1000 });
