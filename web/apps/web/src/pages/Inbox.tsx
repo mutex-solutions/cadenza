@@ -7,7 +7,7 @@ import { ErrorText } from "../components/ErrorText.tsx";
 export function ThreadRow({ t, unread }: { t: ThreadSummary; unread: boolean }) {
   return (
     <li>
-      <Link to={threadPath(t.id)} className="thread-row" data-unread={unread}>
+      <Link to={threadPath(t.id)} className="thread-row" data-unread={unread} data-status={t.status}>
         <span className={unread ? "dot unread" : "dot"} aria-hidden="true" />
         <span className="thread-title">
           {unread && <span className="sr-only">Unread: </span>}
@@ -32,7 +32,27 @@ export function ThreadRow({ t, unread }: { t: ThreadSummary; unread: boolean }) 
   );
 }
 
-/** Every thread from every machine, newest change first. */
+/** A thread needs the owner when the agent asked something or says the work is ready to review. */
+export function needsYou(t: ThreadSummary): boolean {
+  return t.open_questions > 0 || t.status === "ready";
+}
+
+/** Splits the inbox into what needs the owner and everything else, keeping the order. */
+export function groupInbox(threads: ThreadSummary[]): { needsYou: ThreadSummary[]; rest: ThreadSummary[] } {
+  return { needsYou: threads.filter(needsYou), rest: threads.filter((t) => !needsYou(t)) };
+}
+
+function ThreadList({ threads, label, labelledBy }: { threads: ThreadSummary[]; label?: string; labelledBy?: string }) {
+  return (
+    <ul className="threads" aria-label={label} aria-labelledby={labelledBy}>
+      {threads.map((t) => (
+        <ThreadRow key={t.id} t={t} unread={isUnread(t)} />
+      ))}
+    </ul>
+  );
+}
+
+/** Every thread from every machine, newest change first; the ones that need you on top. */
 export function Inbox() {
   const s = useSync();
   const open = s.inbox.reduce((n, t) => n + t.open_questions, 0);
@@ -40,6 +60,7 @@ export function Inbox() {
     document.title = open > 0 ? `(${open}) Cadenza` : "Cadenza";
   }, [open]);
 
+  const groups = groupInbox(s.inbox);
   if (!s.ready) {
     if (s.error) return <ErrorText error={s.error} />;
     return <p className="muted">Loading…</p>;
@@ -50,24 +71,38 @@ export function Inbox() {
         <h1>Inbox</h1>
         {open > 0 && <span className="badge">{open} open</span>}
         <span className="spacer" />
-        <Link to="/archived" className="small">
+        <Link to="/archived" className="btn ghost small">
           Archived
         </Link>
       </div>
       {s.error && !s.error.unauthorized && <ErrorText error={s.error} />}
       {s.inbox.length === 0 ? (
         <div className="empty">
-          <p>Nothing here yet.</p>
+          <span className="empty-mark" aria-hidden="true" />
+          <p className="empty-title">Nothing here yet.</p>
           <p className="small">
             Pair a machine on the <Link to="/machines">Machines</Link> page, then agents there can show you their work.
           </p>
         </div>
+      ) : groups.needsYou.length === 0 ? (
+        <ThreadList threads={groups.rest} label="Threads" />
       ) : (
-        <ul className="threads" aria-label="Threads">
-          {s.inbox.map((t) => (
-            <ThreadRow key={t.id} t={t} unread={isUnread(t)} />
-          ))}
-        </ul>
+        <>
+          <section className="inbox-section">
+            <h2 className="section-title" id="needs-you">
+              Needs you
+            </h2>
+            <ThreadList threads={groups.needsYou} labelledBy="needs-you" />
+          </section>
+          {groups.rest.length > 0 && (
+            <section className="inbox-section">
+              <h2 className="section-title" id="everything-else">
+                Everything else
+              </h2>
+              <ThreadList threads={groups.rest} labelledBy="everything-else" />
+            </section>
+          )}
+        </>
       )}
     </div>
   );

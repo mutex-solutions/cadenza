@@ -2,11 +2,20 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { agentLabel, timeAgo, type Machine, type Session } from "@cadenza/core";
 import { useServices } from "../app/services.tsx";
 import { ErrorText } from "../components/ErrorText.tsx";
+import { Icon } from "../components/Icon.tsx";
 import { useAction } from "../lib/useAsync.ts";
 
 /** Codes look like "KQ7-4XM"; accept them typed in any case, with or without the dash. */
 export function normalizeCode(s: string): string {
   return s.toUpperCase().replace(/[^A-Z0-9-]/g, "");
+}
+
+/** A long folder path, cut to its last two parts so it fits one line ("…/cadenza/web"). Short paths stay as they are. */
+export function shortPath(p: string, max = 36): string {
+  if (p.length <= max) return p;
+  const parts = p.split("/").filter(Boolean);
+  if (parts.length <= 2) return p;
+  return `…/${parts.slice(-2).join("/")}`;
 }
 
 function PairForm({ onPaired }: { onPaired: () => void }) {
@@ -92,14 +101,19 @@ function MachineItem({ m, sessions, onChange }: { m: Machine; sessions: Session[
         </form>
       ) : (
         <div className="row">
+          <span className="machine-mark" aria-hidden="true">
+            <Icon name="machine" size={18} />
+          </span>
           <div style={{ flex: 1, minWidth: 0 }}>
             <strong>{m.name}</strong>
             <div className="small muted">
               Last seen {m.last_seen_at ? timeAgo(m.last_seen_at) : "never"} · {sessions.length} agent {sessions.length === 1 ? "session" : "sessions"}
             </div>
           </div>
-          <button onClick={() => setEditing(true)}>Rename</button>
-          <button className="bad" onClick={() => void remove.run()} disabled={remove.busy}>
+          <button className="tool" onClick={() => setEditing(true)}>
+            Rename
+          </button>
+          <button className="tool bad" onClick={() => void remove.run()} disabled={remove.busy}>
             Remove
           </button>
         </div>
@@ -129,12 +143,16 @@ function SessionItem({ s, onChange }: { s: Session; onChange: () => void }) {
       <div className="row">
         <div style={{ flex: 1, minWidth: 0 }}>
           <span>{agentLabel(s.agent)}</span>
-          {where && <span className="small muted mono"> {where}</span>}
+          {where && (
+            <span className="small muted mono path" title={where}>
+              {shortPath(where)}
+            </span>
+          )}
           <div className="small muted">
             Started {timeAgo(s.created_at)} · last used {s.last_used_at ? timeAgo(s.last_used_at) : "never"}
           </div>
         </div>
-        <button className="bad" onClick={() => void revoke.run()} disabled={revoke.busy} aria-label={`Revoke ${agentLabel(s.agent)} session${where ? ` in ${where}` : ""}`}>
+        <button className="tool bad" onClick={() => void revoke.run()} disabled={revoke.busy} aria-label={`Revoke ${agentLabel(s.agent)} session${where ? ` in ${where}` : ""}`}>
           Revoke
         </button>
       </div>

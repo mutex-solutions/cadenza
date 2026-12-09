@@ -52,6 +52,24 @@ jobs:
       - name: Test
         run: go test -tags nodynamic -race ./...
 
+  vulncheck:
+    name: Known Go vulnerabilities (govulncheck)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      # Fails when code we call is affected by a known vulnerability, including
+      # in the Go standard library: bump the toolchain line in go.mod to fix those.
+      - name: govulncheck
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@v1.9.0
+          govulncheck -tags nodynamic ./...
+
   postgres:
     name: Go store tests on Postgres
     runs-on: ubuntu-latest

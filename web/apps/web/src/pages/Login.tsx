@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useServices } from "../app/services.tsx";
 import { ErrorText } from "../components/ErrorText.tsx";
+import { Logo } from "../components/Icon.tsx";
 import { useAction } from "../lib/useAsync.ts";
 
 /** First run (set the owner password) or log in. */
@@ -26,9 +27,9 @@ export function Login({ setup, onDone }: { setup: boolean; onDone: () => void })
   };
 
   return (
-    <div className="auth">
+    <div className="auth card">
       <span className="brand">
-        <span className="brand-mark" aria-hidden="true" />
+        <Logo size={28} />
         Cadenza
       </span>
       <h1>{setup ? "Set your password" : "Log in"}</h1>

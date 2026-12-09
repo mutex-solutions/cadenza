@@ -99,8 +99,11 @@ describe("inbox", () => {
       "GET /v1/threads": () => ({ body: { threads } }),
     });
     renderWith(<App />, services);
-    const list = await screen.findByRole("list", { name: "Threads" });
-    const rows = within(list).getAllByRole("link");
+    // The thread with questions waits under "Needs you"; the rest follow.
+    const mine = await screen.findByRole("list", { name: "Needs you" });
+    const others = screen.getByRole("list", { name: "Everything else" });
+    const rows = [...within(mine).getAllByRole("link"), ...within(others).getAllByRole("link")];
+    expect(within(mine).getAllByRole("link")).toHaveLength(1);
     expect(rows).toHaveLength(2);
     expect(rows[0]!.textContent).toContain("Checkout redesign");
     expect(rows[0]!.textContent).toContain("Claude Code · vm-03");
