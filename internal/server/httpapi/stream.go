@@ -106,6 +106,11 @@ func (a *API) stream(w http.ResponseWriter, r *http.Request, p *access.Principal
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("X-Accel-Buffering", "no")
 	w.WriteHeader(http.StatusOK)
+	// Send the headers now: a client resuming with nothing to catch up on would
+	// otherwise not see the stream open until the next change or heartbeat.
+	if err := rc.Flush(); err != nil {
+		return nil
+	}
 	send := func(event string, id int64, data any) error {
 		rc.SetWriteDeadline(time.Now().Add(heartbeat * 2))
 		b, _ := json.Marshal(data)
