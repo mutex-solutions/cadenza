@@ -415,4 +415,32 @@ func TestEventsCatchUpAndStream(t *testing.T) {
 	}
 }
 
+// An app that resumes with nothing new to catch up on must still see the stream
+// open at once; otherwise it shows "Connecting" until the next change or ping.
+func TestStreamResumeOpensWithoutNewEvents(t *testing.T) {
+	h := newHarness(t)
+	_, owner := h.Owner(t)
+	mk := h.Machine(t, "vm-03")
+	sk, _ := h.Session(t, mk, "s1")
+	h.mustCall(t, "POST", "/v1/questions", sk, spec.AskInput{Title: "T", Text: "q?", RetryID: "q1"}, nil)
+	var list spec.EventList
+	h.mustCall(t, "GET", "/v1/events?after=0", owner, nil, &list)
+	if list.Last == 0 {
+		t.Fatal("expected some events after setup")
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, "GET", h.srv.URL+"/v1/events/stream?after="+itoa(list.Last), nil)
+	req.Header.Set("Authorization", "Bearer "+owner)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("stream did not open: %v", err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("status %d", res.StatusCode)
+	}
+}
+
 func itoa(n int64) string { b, _ := json.Marshal(n); return string(b) }
