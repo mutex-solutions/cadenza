@@ -252,6 +252,24 @@ func TestPairStartIsRateLimited(t *testing.T) {
 	}
 }
 
+// `cadenza login` polls every 2 s while the owner finds the Machines page; a
+// slow approval must not lock it out (polls need the pairing's secret anyway).
+func TestPairPollAllowsASlowApproval(t *testing.T) {
+	h := newHarness(t)
+	_, owner := h.Owner(t)
+	var start spec.PairStartOutput
+	h.mustCall(t, "POST", "/v1/pair", "", spec.PairStartInput{Hostname: "vm-03"}, &start)
+	var poll spec.PairPollOutput
+	for range 60 { // two minutes of polling within one rate-limit window
+		h.mustCall(t, "POST", "/v1/pair/"+start.PairID+"/poll", "", spec.PairPollInput{Secret: start.Secret}, &poll)
+	}
+	h.mustCall(t, "POST", "/v1/pair/approve", owner, spec.PairApproveInput{Code: start.Code, Name: "vm-03"}, nil)
+	h.mustCall(t, "POST", "/v1/pair/"+start.PairID+"/poll", "", spec.PairPollInput{Secret: start.Secret}, &poll)
+	if poll.Status != spec.PairApproved || poll.MachineKey == "" {
+		t.Fatalf("poll after approval %+v", poll)
+	}
+}
+
 // The done-when scenario from the plan: an agent shows a ui-change and asks;
 // the owner answers with a choice and a photo; the agent's wait returns with both.
 func TestShowAskWaitAnswerFlow(t *testing.T) {

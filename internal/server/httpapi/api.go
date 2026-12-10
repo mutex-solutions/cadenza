@@ -87,7 +87,7 @@ func (a *API) wrap(e spec.Endpoint, h handler) http.Handler {
 			writeErr(w, a.d.Log, kernel.Invalid("send the body as JSON").WithFix("set Content-Type: application/json"))
 			return
 		}
-		if e.Auth == spec.AuthNone && r.Method == http.MethodPost && !a.limiter.allow(clientIP(r)+e.Name, 10, time.Minute) {
+		if e.Auth == spec.AuthNone && r.Method == http.MethodPost && !a.limiter.allow(clientIP(r)+e.Name, attemptsPerMinute(e.Name), time.Minute) {
 			writeErr(w, a.d.Log, &kernel.Error{Kind: kernel.KindForbidden, Msg: "too many attempts", Fix: "wait a minute and try again"})
 			return
 		}
@@ -100,6 +100,17 @@ func (a *API) wrap(e spec.Endpoint, h handler) http.Handler {
 			writeErr(w, a.d.Log, err)
 		}
 	})
+}
+
+// attemptsPerMinute limits calls that need no login, per client address.
+// Polling a pairing needs the pairing's random secret, so guessing is not a
+// concern; it only has to allow `cadenza login` checking every 2 s while the
+// owner approves, with room for several machines behind one address.
+func attemptsPerMinute(endpoint string) int {
+	if endpoint == "pair-poll" {
+		return 120
+	}
+	return 10
 }
 
 func isJSON(r *http.Request) bool {
