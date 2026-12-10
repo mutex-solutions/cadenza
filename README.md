@@ -6,11 +6,6 @@
 [![Release](https://img.shields.io/github/v/release/mutex-solutions/cadenza)](https://github.com/mutex-solutions/cadenza/releases/latest)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
-<p>
-  <img src="docs/images/thread.png" alt="A test report from an agent, with its question and answer buttons" width="68%">
-  <img src="docs/images/inbox-phone.png" alt="The inbox on a phone: threads that need you" width="25%">
-</p>
-
 ## What is it?
 
 Coding agents (Claude Code, Codex, Gemini, Cursor…) do real work, but you only see it as a long transcript, and
