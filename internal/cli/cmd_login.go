@@ -17,7 +17,7 @@ import (
 const pollEvery = 2 * time.Second
 
 func cmdLogin(ctx context.Context, a *App, args []string) error {
-	f, err := parseFlags(args, []string{"name"}, nil)
+	f, err := parseFlags(args, []string{"name"}, []string{"no-browser"})
 	if err != nil {
 		return err
 	}
@@ -40,7 +40,12 @@ func cmdLogin(ctx context.Context, a *App, args []string) error {
 	if err := a.do(ctx, server, "pair-start", nil, nil, "", spec.PairStartInput{Hostname: name}, &start); err != nil {
 		return err
 	}
-	fmt.Fprintf(a.Stderr, "\n  Pairing code: %s\n\n  Open Cadenza (%s) → Machines → Pair a machine, and enter the code.\n  Waiting for approval (the code works for 10 minutes)…\n\n", start.Code, server)
+	link := approveLink(server, start.Code, name)
+	fmt.Fprintf(a.Stderr, "\n  Pairing code: %s\n\n  Approve this machine: open %s\n  and press Approve (or enter the code in Cadenza → Machines).\n", start.Code, link)
+	if a.OpenURL != nil && !f.bool("no-browser") && a.OpenURL(link) == nil {
+		fmt.Fprintf(a.Stderr, "  Opened it in your browser.\n")
+	}
+	fmt.Fprintf(a.Stderr, "  Waiting for approval (the code works for 10 minutes)…\n\n")
 	for {
 		var poll spec.PairPollOutput
 		if err := a.do(ctx, server, "pair-poll", map[string]string{"id": start.PairID}, nil, "", spec.PairPollInput{Secret: start.Secret}, &poll); err != nil {
