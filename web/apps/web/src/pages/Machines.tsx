@@ -18,16 +18,24 @@ export function shortPath(p: string, max = 36): string {
   return `…/${parts.slice(-2).join("/")}`;
 }
 
+/** The code and name from the link `cadenza login` prints (/machines?pair=KQ7-4XM&name=vm-03), if any. */
+export function pairFromLink(search: string): { code: string; name: string } {
+  const q = new URLSearchParams(search);
+  return { code: normalizeCode(q.get("pair") ?? ""), name: (q.get("name") ?? "").trim().slice(0, 64) };
+}
+
 function PairForm({ onPaired }: { onPaired: () => void }) {
   const { client } = useServices();
-  const [code, setCode] = useState("");
-  const [name, setName] = useState("");
+  const [fromLink] = useState(() => pairFromLink(window.location.search));
+  const [code, setCode] = useState(fromLink.code);
+  const [name, setName] = useState(fromLink.name);
   const [done, setDone] = useState("");
   const pair = useAction(async () => {
     const out = await client.call("pair-approve", { body: { code: normalizeCode(code), name: name.trim() } });
     setDone(`${out.name} is paired. "cadenza login" on that machine finishes by itself.`);
     setCode("");
     setName("");
+    if (fromLink.code) window.history.replaceState(null, "", window.location.pathname);
     onPaired();
   });
   const submit = (e: FormEvent) => {
@@ -39,7 +47,9 @@ function PairForm({ onPaired }: { onPaired: () => void }) {
     <form className="panel" onSubmit={submit} aria-labelledby="pair-title">
       <h2 id="pair-title">Pair a machine</h2>
       <p className="small muted">
-        Run <code className="mono">cadenza login</code> on the machine. It shows a code; type it here and give the machine a name.
+        {fromLink.code
+          ? "A machine is waiting for your approval. Check the code matches the one in its terminal, then press Approve."
+          : <>Run <code className="mono">cadenza login</code> on the machine. It shows a code; type it here and give the machine a name.</>}
       </p>
       <div className="row" style={{ alignItems: "flex-end" }}>
         <div style={{ flex: "1 1 140px" }}>
@@ -50,7 +60,7 @@ function PairForm({ onPaired }: { onPaired: () => void }) {
           <label htmlFor="pair-name">Name</label>
           <input id="pair-name" type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="vm-03" required />
         </div>
-        <button className="primary" type="submit" disabled={pair.busy || !code.trim() || !name.trim()}>
+        <button className="primary" type="submit" autoFocus={!!fromLink.code} disabled={pair.busy || !code.trim() || !name.trim()}>
           Approve
         </button>
       </div>

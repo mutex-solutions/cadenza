@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import MachinesPage, { normalizeCode } from "../pages/Machines.tsx";
+import MachinesPage, { normalizeCode, pairFromLink } from "../pages/Machines.tsx";
 import SettingsPage from "../pages/Settings.tsx";
 import { makeServices, renderWith } from "./helpers.tsx";
 
@@ -44,6 +44,31 @@ describe("machines", () => {
     const row = screen.getByText("vm-01").closest("li")!;
     fireEvent.click(within(row).getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(f.of("DELETE", "/v1/machines/m_1")).toHaveLength(1));
+  });
+
+  it("fills in the code and name from the link cadenza login prints, then clears the link", async () => {
+    history.replaceState(null, "", "/machines?pair=9a9-qfp&name=dev-laptop");
+    const { services, f } = makeServices({
+      "GET /v1/machines": () => ({ body: { machines: [] } }),
+      "GET /v1/sessions": () => ({ body: { sessions: [] } }),
+      "POST /v1/pair/approve": () => ({ body: { machine_id: "m_2", name: "dev-laptop" } }),
+    });
+    renderWith(<MachinesPage />, services);
+    expect((screen.getByLabelText("Code") as HTMLInputElement).value).toBe("9A9-QFP");
+    expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("dev-laptop");
+    expect(screen.getByText(/waiting for your approval/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    expect(await screen.findByText(/dev-laptop is paired/)).toBeTruthy();
+    expect(f.of("POST", "/v1/pair/approve")[0]!.body).toEqual({ code: "9A9-QFP", name: "dev-laptop" });
+    expect(window.location.search).toBe("");
+    history.replaceState(null, "", "/");
+  });
+
+  it("reads the pairing link's query", () => {
+    expect(pairFromLink("?pair=kq7-4xm&name=%20vm-03%20")).toEqual({ code: "KQ7-4XM", name: "vm-03" });
+    expect(pairFromLink("")).toEqual({ code: "", name: "" });
+    expect(pairFromLink("?pair=<script>")).toEqual({ code: "SCRIPT", name: "" });
+    expect(pairFromLink(`?pair=A&name=${"x".repeat(100)}`).name).toHaveLength(64);
   });
 
   it("does not remove when the owner cancels", async () => {

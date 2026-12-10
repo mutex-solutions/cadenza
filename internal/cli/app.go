@@ -12,6 +12,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"runtime"
 	"sort"
 	"strings"
 	"time"
@@ -35,6 +36,8 @@ type App struct {
 	Hostname  string
 	// Sleep is used between polls (pairing); tests make it instant.
 	Sleep func(context.Context, time.Duration) error
+	// OpenURL opens a link in the desktop browser; nil where there is none.
+	OpenURL func(string) error
 }
 
 // NewApp returns an App wired to the real process environment.
@@ -43,7 +46,8 @@ func NewApp(version string) *App {
 	home, _ := os.UserHomeDir()
 	host, _ := os.Hostname()
 	return &App{Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr, Getenv: os.Getenv,
-		HTTP: &http.Client{Timeout: 0}, Cwd: cwd, Home: home, Version: version, Hostname: host, Sleep: sleepCtx}
+		HTTP: &http.Client{Timeout: 0}, Cwd: cwd, Home: home, Version: version, Hostname: host, Sleep: sleepCtx,
+		OpenURL: desktopOpener(runtime.GOOS, os.Getenv)}
 }
 
 func sleepCtx(ctx context.Context, d time.Duration) error {
@@ -66,7 +70,7 @@ type command struct {
 
 func commands() map[string]command {
 	return map[string]command{
-		"login":         {"login <server-url>", "Pair this machine with a Cadenza server (once per machine).", cmdLogin},
+		"login":         {"login <server-url> [--no-browser]", "Pair this machine with a Cadenza server (once per machine).", cmdLogin},
 		"logout":        {"logout", "Forget this machine's pairing and session keys.", cmdLogout},
 		"show":          {"show [files…] --title T [--template NAME --data JSON|@file]", summary("show"), cmdShow},
 		"ask":           {`ask "question" [--choice A]… [--waiting] [--post ID]`, summary("ask"), cmdAsk},
