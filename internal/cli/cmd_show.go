@@ -32,7 +32,7 @@ func cmdShow(ctx context.Context, a *App, args []string) error {
 		return err
 	}
 	var out spec.ShowOutput
-	if err := c.call(ctx, "show", nil, nil, in, &out); err != nil {
+	if err := c.call(ctx, "post", nil, nil, in, &out); err != nil {
 		return err
 	}
 	return a.print(withWarnings(out, warnings))

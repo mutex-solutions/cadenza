@@ -178,9 +178,9 @@ func TestDoneWhenScenario(t *testing.T) {
 	s.mustCadenza("setup")
 	s.file("shots/before.png", screenshot(1600, 1000))
 	s.file("shots/after.png", screenshot(1600, 1000))
-	show := s.mustCadenza("show", "--title", "Checkout redesign", "--template", "ui-change", "--notify-title", "Checkout redesign",
+	show := s.mustCadenza("post", "--title", "Checkout redesign", "--template", "ui-change", "--notify-title", "Checkout redesign",
 		"--data", `{"summary":"Promo field below the total","before":{"file":"./shots/before.png"},"after":{"file":"./shots/after.png"},"changes":["Promo field moved"]}`)
-	ask := s.mustCadenza("ask", "Keep the promo field visible?", "--choice", "yes", "--choice", "no", "--waiting", "--post", show["post"].(string))
+	ask := s.mustCadenza("ask", "Keep the promo field visible?", "--choice", "yes", "--choice", "no", "--waiting", "--about", show["post"].(string))
 	qid := ask["question"].(string)
 
 	// The owner sees it in the inbox and opens the thread: both images load by signed link.
@@ -256,11 +256,11 @@ func TestDoneWhenScenario(t *testing.T) {
 
 	// The agent carries on: reads everything, shows round 2 and finishes.
 	// wait already handed over (and acknowledged) the answer, so responses has nothing new.
-	resp := s.mustCadenza("responses")
+	resp := s.mustCadenza("inbox")
 	if !strings.HasPrefix(resp["next_step"].(string), "Nothing new") {
 		t.Fatalf("responses %v", resp)
 	}
-	s.mustCadenza("show", "--title", "Round 2: promo field in bold", "--template", "ui-change",
+	s.mustCadenza("post", "--title", "Round 2: promo field in bold", "--template", "ui-change",
 		"--data", `{"summary":"Bold promo field","after":{"file":"./shots/after.png"}}`)
 	s.mustCadenza("done", "--summary", "Checkout redesign finished")
 	s.api("GET", "/v1/threads/"+show["thread"].(string), nil, &view)

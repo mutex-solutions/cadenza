@@ -15,8 +15,8 @@ func TestTypeScriptCoversTheSpec(t *testing.T) {
 		"thread_id?: string;",
 		"data?: unknown;",
 		"headers: Record<string, string>;",
-		`"show": { method: "POST", path: "/v1/posts", auth: "session"`,
-		`"show": { input: ShowInput; output: ShowOutput };`,
+		`"post": { method: "POST", path: "/v1/posts", auth: "session"`,
+		`"post": { input: ShowInput; output: ShowOutput };`,
 		`"logout": { input: void; output: void };`,
 		`export const QuestionOpen = "open";`,
 		"export const APIVersion = 1;",
@@ -29,8 +29,8 @@ func TestTypeScriptCoversTheSpec(t *testing.T) {
 
 func TestGuideMentionsEveryAgentCommandAndExitCode(t *testing.T) {
 	g := Guide()
-	for _, want := range []string{"cadenza show", "cadenza ask", "cadenza wait", "cadenza responses", "cadenza reply",
-		"cadenza done", "cadenza threads", "cadenza templates", "cadenza make-template", "0 answered", "2 still open",
+	for _, want := range []string{"cadenza post", "cadenza ask", "cadenza wait", "cadenza inbox", "cadenza reply",
+		"cadenza done", "cadenza threads", "cadenza templates", "cadenza add-template", "0 answered", "2 still open",
 		"3 dismissed", "4 replaced", "5 Cadenza unreachable", "self-contained HTML"} {
 		if !strings.Contains(g, want) {
 			t.Errorf("guide lacks %q", want)

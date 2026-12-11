@@ -13,13 +13,21 @@ import (
 )
 
 func cmdAsk(ctx context.Context, a *App, args []string) error {
-	f, err := parseFlags(args, []string{"choice", "post", "thread", "title", "replaces", "notify-title", "retry-id", "text"}, []string{"waiting", "new"})
+	f, err := parseFlags(args, []string{"choice", "about", "post", "thread", "title", "replaces", "notify-title", "retry-id", "text"}, []string{"waiting", "new"})
 	if err != nil {
 		return err
 	}
-	text := f.str("text")
-	if text == "" {
-		text = strings.Join(f.pos, " ")
+	text := strings.Join(f.pos, " ")
+	if f.str("text") != "" {
+		a.deprecated("--text", "the question as the first argument")
+		text = f.str("text")
+	}
+	about := f.str("about")
+	if f.str("post") != "" {
+		a.deprecated("--post", "--about")
+		if about == "" {
+			about = f.str("post")
+		}
 	}
 	if strings.TrimSpace(text) == "" {
 		return kernel.Invalid("the question is empty").WithFix(`cadenza ask "your question" [--choice A --choice B]`)
@@ -28,7 +36,7 @@ func cmdAsk(ctx context.Context, a *App, args []string) error {
 	if err != nil {
 		return err
 	}
-	in := spec.AskInput{ThreadID: f.str("thread"), PostID: f.str("post"), Text: prepare.Redact(text), Choices: f.all("choice"),
+	in := spec.AskInput{ThreadID: f.str("thread"), PostID: about, Text: prepare.Redact(text), Choices: f.all("choice"),
 		Waiting: f.bool("waiting"), Replaces: f.str("replaces"), Notify: f.str("notify-title"), NewThread: f.bool("new"), Title: f.str("title"),
 		RetryID: f.str("retry-id")}
 	if in.RetryID == "" {

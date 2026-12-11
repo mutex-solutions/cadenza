@@ -23,7 +23,7 @@ storage.
 ```
  your machines                         your server                      you
  ─────────────                         ───────────                      ───
- agent ─► cadenza show / ask ───────►  inbox · notifications  ───────►  web app or Android app
+ agent ─► cadenza post / ask ───────►  inbox · notifications  ───────►  web app or Android app
                                                     ◄─────────────────  tap an answer
  agent ◄─ cadenza wait ◄────────────── the answer
 ```
