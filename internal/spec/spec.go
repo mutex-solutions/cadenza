@@ -19,7 +19,7 @@ const (
 
 // Endpoint is one HTTP call.
 type Endpoint struct {
-	Name    string // stable id, e.g. "show"; also the MCP tool name for agent calls
+	Name    string // stable id, e.g. "post"; also the MCP tool name for agent calls
 	Method  string
 	Path    string // Go 1.22 ServeMux pattern without the method, e.g. "/v1/questions/{id}/wait"
 	Auth    Auth

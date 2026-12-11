@@ -81,14 +81,14 @@ func TestCloudAgentFlow(t *testing.T) {
 		t.Fatalf("upload: %s", out)
 	}
 	e.Blobs.Put(ref.SHA256, []byte("<p>x"))
-	if out, isErr = call(t, cs, "show", map[string]any{"title": "Report", "files": []string{"./a.html"}}); !isErr || !strings.Contains(out, "file_refs") {
+	if out, isErr = call(t, cs, "post", map[string]any{"title": "Report", "files": []string{"./a.html"}}); !isErr || !strings.Contains(out, "file_refs") {
 		t.Fatalf("local paths must be refused with a fix: %s", out)
 	}
-	out, isErr = call(t, cs, "show", map[string]any{"title": "Report", "file_refs": []media.FileRef{ref}})
+	out, isErr = call(t, cs, "post", map[string]any{"title": "Report", "file_refs": []media.FileRef{ref}})
 	if isErr || !strings.Contains(out, `"thread":"t_`) {
-		t.Fatalf("show: %s", out)
+		t.Fatalf("post: %s", out)
 	}
-	again, _ := call(t, cs, "show", map[string]any{"title": "Report", "file_refs": []media.FileRef{ref}})
+	again, _ := call(t, cs, "post", map[string]any{"title": "Report", "file_refs": []media.FileRef{ref}})
 	if again != out {
 		t.Fatal("an identical show must not duplicate")
 	}
@@ -110,7 +110,7 @@ func TestCloudAgentFlow(t *testing.T) {
 	if !strings.Contains(out, `"status":"answered"`) {
 		t.Fatalf("answered wait: %s", out)
 	}
-	out, _ = call(t, cs, "responses", map[string]any{})
+	out, _ = call(t, cs, "inbox", map[string]any{})
 	if strings.Contains(out, `"kind":"answer"`) {
 		t.Fatalf("the answer wait returned must not come back in responses: %s", out)
 	}
@@ -129,7 +129,7 @@ func TestCloudAgentFlow(t *testing.T) {
 	if out, isErr = call(t, cs, "threads", map[string]any{}); isErr || !strings.Contains(out, "Report") {
 		t.Fatalf("threads: %s", out)
 	}
-	if out, isErr = call(t, cs, "make-template", map[string]any{"definition": map[string]any{"name": "x"}}); !isErr {
+	if out, isErr = call(t, cs, "add-template", map[string]any{"definition": map[string]any{"name": "x"}}); !isErr {
 		t.Fatalf("bad template accepted: %s", out)
 	}
 	if out, isErr = call(t, cs, "reply", map[string]any{"reply_id": "r_nope", "text": "x"}); !isErr {

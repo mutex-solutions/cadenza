@@ -65,7 +65,7 @@ func (b *localBackend) Show(ctx context.Context, in mcptools.ShowArgs) (any, err
 		show.Attachments = append(show.Attachments, spec.Attachment{File: &ref})
 	}
 	var out spec.ShowOutput
-	if err := c.call(ctx, "show", nil, nil, show, &out); err != nil {
+	if err := c.call(ctx, "post", nil, nil, show, &out); err != nil {
 		return nil, err
 	}
 	return withWarnings(out, warnings), nil
@@ -151,7 +151,7 @@ func (b *localBackend) MakeTemplate(ctx context.Context, def json.RawMessage) (a
 		return nil, err
 	}
 	var out spec.MakeTemplateOutput
-	return out, c.call(ctx, "make-template", nil, nil, spec.MakeTemplateInput{Definition: def}, &out)
+	return out, c.call(ctx, "add-template", nil, nil, spec.MakeTemplateInput{Definition: def}, &out)
 }
 
 func (b *localBackend) Upload(context.Context, []media.FileRef) (any, error) {

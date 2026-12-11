@@ -151,7 +151,7 @@ func TestNextStep(t *testing.T) {
 		{nil, "Nothing new"},
 		{[]spec.Response{{Kind: spec.ReplyAnswer}}, "Use the answers below and carry on. The owner sent 1 answer."},
 		{[]spec.Response{{Kind: spec.ReplyComment}, {Kind: spec.ReplyComment}, {Kind: spec.ReplyVerdict, Verdict: spec.VerdictRequestChanges}},
-			"Changes requested: address every comment and note below, then show a new version with `cadenza show`. The owner sent 2 comments."},
+			"Changes requested: address every comment and note below, then post a new version with `cadenza post`. The owner sent 2 comments."},
 		{[]spec.Response{{Kind: spec.ReplyVerdict, Verdict: spec.VerdictApprove}}, "Approved: carry on with the next step."},
 		{[]spec.Response{{Kind: spec.ReplyNote}, {Kind: spec.ReplySketch}, {Kind: spec.ReplySketch}, {Kind: spec.ReplyAnswer}},
 			"Read each item below and act on it; reply to comments with `cadenza reply <id> <text>` when done. The owner sent 1 answer, 1 note and 2 sketches."},
