@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/adapter/sqlstore/storetest"
@@ -45,26 +46,29 @@ func TestFileDatabaseReopens(t *testing.T) {
 }
 
 func TestDSN(t *testing.T) {
-	if got := dsnFor(":memory:"); got[:15] != "file::memory:?_" {
+	if got := dsnFor(":memory:", roleMemory); !strings.HasPrefix(got, "file::memory:?_") {
 		t.Fatalf("memory dsn %q", got)
 	}
-	got := dsnFor("/data/c.db")
-	for _, want := range []string{"journal_mode%28WAL%29", "_txlock=immediate", "busy_timeout%285000%29"} {
-		if !contains(got, want) {
-			t.Errorf("dsn %q lacks %q", got, want)
+	tests := []struct {
+		role       role
+		want, lack []string
+	}{
+		{roleWriter, []string{"journal_mode%28WAL%29", "_txlock=immediate", "busy_timeout%285000%29", "wal_autocheckpoint%280%29",
+			"journal_size_limit"}, []string{"query_only"}},
+		{roleReader, []string{"query_only%281%29", "busy_timeout%285000%29"}, []string{"_txlock", "journal_mode"}},
+		{roleCheckpointer, []string{"busy_timeout%280%29", "journal_size_limit"}, []string{"query_only", "_txlock"}},
+	}
+	for _, tt := range tests {
+		got := dsnFor("/data/c.db", tt.role)
+		for _, want := range tt.want {
+			if !strings.Contains(got, want) {
+				t.Errorf("role %d: dsn %q lacks %q", tt.role, got, want)
+			}
+		}
+		for _, lack := range tt.lack {
+			if strings.Contains(got, lack) {
+				t.Errorf("role %d: dsn %q has %q", tt.role, got, lack)
+			}
 		}
 	}
-}
-
-func contains(s, sub string) bool {
-	return len(s) >= len(sub) && (s == sub || len(sub) == 0 || index(s, sub) >= 0)
-}
-
-func index(s, sub string) int {
-	for i := 0; i+len(sub) <= len(s); i++ {
-		if s[i:i+len(sub)] == sub {
-			return i
-		}
-	}
-	return -1
 }

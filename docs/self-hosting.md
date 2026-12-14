@@ -78,7 +78,8 @@ Every send is logged; the app's settings page shows the log and has a test butto
 
 ## Operating
 
-- `GET /healthz` answers `ok` when the database is reachable.
+- `GET /healthz` answers `ok` when the database is reachable (on SQLite, also when its write-ahead log is being
+  copied into the database file, which the server does every second).
 - `cadenza-server owner reset-password` sets a new owner password (reads it from stdin; stop the server first
   when using SQLite).
 - Back up the database. Files in storage are named by their SHA-256 and never change, so storage backups are

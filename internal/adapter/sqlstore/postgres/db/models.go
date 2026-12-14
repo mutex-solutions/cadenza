@@ -176,16 +176,18 @@ type Template struct {
 }
 
 type Thread struct {
-	ID        string
-	OwnerID   string
-	SessionID string
-	MachineID string
-	Title     string
-	Status    string
-	NextSeq   int64
-	CreatedAt int64
-	UpdatedAt int64
-	ReadAt    int64
+	ID            string
+	OwnerID       string
+	SessionID     string
+	MachineID     string
+	Title         string
+	Status        string
+	NextSeq       int64
+	CreatedAt     int64
+	UpdatedAt     int64
+	ReadAt        int64
+	PostCount     int64
+	OpenQuestions int64
 }
 
 type WebSession struct {

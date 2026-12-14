@@ -1,0 +1,175 @@
+package sqlstore
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"strings"
+	"sync"
+)
+
+// Pools routes statements to two connection pools: transactions and writes
+// go to Write, plain reads to Read. On SQLite, which allows one writer at a
+// time, Write is a single connection and writers queue for it here, in Go
+// and in arrival order, instead of holding a pooled connection while SQLite
+// makes them sleep and retry; readers never wait behind them. Pause stops
+// writers and new reads for a moment, for upkeep that needs the database to
+// itself (restarting SQLite's write-ahead log). On Postgres both are the same
+// pool and nothing is serialized.
+//
+// Pools satisfies the DBTX interface sqlc generates for both engines.
+type Pools struct {
+	Write *sql.DB
+	Read  *sql.DB
+	// gate holds the right to write; nil when writes are not serialized.
+	gate chan struct{}
+	// reads is held shared while a read starts, and exclusively by Pause.
+	reads sync.RWMutex
+	// bg is background upkeep (SQLite's checkpointer), or nil.
+	bg Background
+}
+
+// Background is upkeep that runs beside the pools: it stops before they
+// close, and its last failure makes Ping fail.
+type Background interface {
+	Stop()
+	Err() error
+}
+
+// SharedPool is one pool for reads and writes, with no serialization
+// (Postgres).
+func SharedPool(db *sql.DB) *Pools { return &Pools{Write: db, Read: db} }
+
+// SerialWriter routes reads to read and writes to write, one writer at a
+// time (SQLite).
+func SerialWriter(write, read *sql.DB) *Pools {
+	return &Pools{Write: write, Read: read, gate: make(chan struct{}, 1)}
+}
+
+// Run attaches background upkeep, already started, to the pools.
+func (p *Pools) Run(bg Background) { p.bg = bg }
+
+// LockWrite waits for the right to write, in arrival order, or for ctx to
+// end. The caller must call unlock exactly once when its write is done.
+func (p *Pools) LockWrite(ctx context.Context) (unlock func(), err error) {
+	if p.gate == nil {
+		return func() {}, nil
+	}
+	select {
+	case p.gate <- struct{}{}:
+		return func() { <-p.gate }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+// Pause waits for the right to write and keeps new reads from starting, so
+// the reads already running finish and nothing new begins. The caller must
+// call resume exactly once.
+func (p *Pools) Pause(ctx context.Context) (resume func(), err error) {
+	unlock, err := p.LockWrite(ctx)
+	if err != nil {
+		return nil, err
+	}
+	p.reads.Lock()
+	return func() {
+		p.reads.Unlock()
+		unlock()
+	}, nil
+}
+
+// Begin starts a transaction on the write pool, holding the right to write
+// until done is called (after Commit or Rollback).
+func (p *Pools) Begin(ctx context.Context) (tx *sql.Tx, done func(), err error) {
+	unlock, err := p.LockWrite(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	tx, err = p.Write.BeginTx(ctx, nil)
+	if err != nil {
+		unlock()
+		return nil, nil, err
+	}
+	return tx, unlock, nil
+}
+
+// ExecContext runs a write outside a transaction.
+func (p *Pools) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	unlock, err := p.LockWrite(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	return p.Write.ExecContext(ctx, query, args...)
+}
+
+// PrepareContext prepares on the write pool, where any statement may run.
+func (p *Pools) PrepareContext(ctx context.Context, query string) (*sql.Stmt, error) {
+	return p.Write.PrepareContext(ctx, query)
+}
+
+// QueryContext runs a plain SELECT on the read pool and anything else (an
+// INSERT … RETURNING arrives as a query too) on the write pool.
+func (p *Pools) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
+	if !isRead(query) {
+		return p.Write.QueryContext(ctx, query, args...)
+	}
+	p.reads.RLock()
+	defer p.reads.RUnlock()
+	return p.Read.QueryContext(ctx, query, args...)
+}
+
+// QueryRowContext is QueryContext for one row.
+func (p *Pools) QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row {
+	if !isRead(query) {
+		return p.Write.QueryRowContext(ctx, query, args...)
+	}
+	p.reads.RLock()
+	defer p.reads.RUnlock()
+	return p.Read.QueryRowContext(ctx, query, args...)
+}
+
+// Ping checks both pools reach the database and background upkeep works.
+func (p *Pools) Ping(ctx context.Context) error {
+	if err := p.Write.PingContext(ctx); err != nil {
+		return err
+	}
+	if p.bg != nil {
+		if err := p.bg.Err(); err != nil {
+			return err
+		}
+	}
+	return p.Read.PingContext(ctx)
+}
+
+// Close stops background work and closes both pools.
+func (p *Pools) Close() error {
+	if p.bg != nil {
+		p.bg.Stop()
+	}
+	if p.Read == p.Write {
+		return p.Write.Close()
+	}
+	// Close the readers first: the last connection to close checkpoints the
+	// write-ahead log into the database file, and that is the writer's job.
+	return errors.Join(p.Read.Close(), p.Write.Close())
+}
+
+// isRead reports whether query is a plain SELECT, after any leading
+// comments (sqlc starts every query with "-- name: …").
+func isRead(query string) bool {
+	q := strings.TrimSpace(query)
+	for strings.HasPrefix(q, "--") {
+		end := strings.IndexByte(q, '\n')
+		if end < 0 {
+			return false
+		}
+		q = strings.TrimSpace(q[end+1:])
+	}
+	const kw = "SELECT"
+	return len(q) > len(kw) && strings.EqualFold(q[:len(kw)], kw) && !isIdentChar(q[len(kw)])
+}
+
+func isIdentChar(c byte) bool {
+	return c == '_' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
+}

@@ -25,18 +25,15 @@ import (
 // Store is the database. Its domain views (Access, Review, …) satisfy each
 // domain's Store interface.
 type Store struct {
-	db *sql.DB
-	q  *db.Queries
+	p *sqlstore.Pools // reads, writes and transactions, each to its pool
+	q *db.Queries
 }
 
-// DB exposes the underlying handle (for health checks and tests).
-func (s *Store) DB() *sql.DB { return s.db }
-
 // Close closes the database.
-func (s *Store) Close() error { return s.db.Close() }
+func (s *Store) Close() error { return s.p.Close() }
 
 // Ping checks the database is reachable.
-func (s *Store) Ping(ctx context.Context) error { return s.db.PingContext(ctx) }
+func (s *Store) Ping(ctx context.Context) error { return s.p.Ping(ctx) }
 
 // repo runs queries on the database or inside one transaction.
 type repo struct{ q *db.Queries }
@@ -44,10 +41,11 @@ type repo struct{ q *db.Queries }
 func (s *Store) base() *repo { return &repo{q: s.q} }
 
 func (s *Store) inTx(ctx context.Context, fn func(*repo) error) error {
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, done, err := s.p.Begin(ctx)
 	if err != nil {
 		return kernel.Internal(err, "begin transaction")
 	}
+	defer done()
 	if err := fn(&repo{q: s.q.WithTx(tx)}); err != nil {
 		tx.Rollback()
 		return err

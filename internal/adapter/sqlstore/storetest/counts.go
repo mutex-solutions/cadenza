@@ -1,0 +1,81 @@
+package storetest
+
+import (
+	"fmt"
+	"testing"
+	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/review"
+	"github.com/mutex-solutions/cadenza/internal/spec"
+)
+
+// testThreadCounts checks the posts and open questions each thread keeps
+// count of, as every list and thread row shows them: they follow new posts
+// and questions, answers and replacements, and transactions that roll back.
+func testThreadCounts(t *testing.T, s Store) {
+	r := s.Review()
+	mID, sID := seed(t, s)
+	a := review.Actor{Owner: owner, SessionID: sID, MachineID: mID}
+	busy, quiet := review.NewThread(a, "busy", t0), review.NewThread(a, "quiet", t0.Add(time.Minute))
+	must(t, r.CreateThread(ctx, busy))
+	must(t, r.CreateThread(ctx, quiet))
+	for i := 1; i <= 3; i++ {
+		must(t, r.CreatePost(ctx, &review.Post{ID: fmt.Sprintf("p_%d", i), Owner: owner, ThreadID: busy.ID, Seq: i,
+			SessionID: sID, RetryID: fmt.Sprintf("r%d", i), CreatedAt: t0}))
+	}
+	question := func(id string) *review.Question {
+		return &review.Question{ID: id, Owner: owner, ThreadID: busy.ID, SessionID: sID, Text: id, Status: spec.QuestionOpen,
+			RetryID: id, CreatedAt: t0}
+	}
+	q1, q2 := question("q_1"), question("q_2")
+	must(t, r.CreateQuestion(ctx, q1))
+	must(t, r.CreateQuestion(ctx, q2))
+	wantCounts(t, r, busy.ID, 3, 2)
+	wantCounts(t, r, quiet.ID, 0, 0)
+
+	must(t, q1.Answer("", "yes", t0))
+	must(t, r.UpdateQuestion(ctx, q1))
+	must(t, r.UpdateQuestion(ctx, q1)) // saving it again changes nothing
+	wantCounts(t, r, busy.ID, 3, 1)
+
+	err := r.InTx(ctx, func(tx review.Repo) error {
+		must(t, tx.CreatePost(ctx, &review.Post{ID: "p_9", Owner: owner, ThreadID: busy.ID, Seq: 9, SessionID: sID,
+			RetryID: "r9", CreatedAt: t0}))
+		must(t, q2.ReplaceWith("q_3", t0))
+		must(t, tx.UpdateQuestion(ctx, q2))
+		return kernel.Conflict("roll back")
+	})
+	if !kernel.Is(err, kernel.KindConflict) {
+		t.Fatalf("InTx must return fn's error, got %v", err)
+	}
+	wantCounts(t, r, busy.ID, 3, 1)
+}
+
+// wantCounts checks a thread's counts in its row and in every list.
+func wantCounts(t *testing.T, r review.Store, threadID string, posts, open int) {
+	t.Helper()
+	row, err := r.GetThreadRow(ctx, owner, threadID)
+	must(t, err)
+	rows := []review.ThreadRow{*row}
+	for _, archived := range []bool{false, true} {
+		list, err := r.ListThreads(ctx, owner, "", archived, 10)
+		must(t, err)
+		rows = append(rows, list...)
+	}
+	onMachine, err := r.ListThreads(ctx, owner, row.MachineID, false, 10)
+	must(t, err)
+	seen := 0
+	for _, x := range append(rows, onMachine...) {
+		if x.ID != threadID {
+			continue
+		}
+		seen++
+		if x.Posts != posts || x.OpenQuestions != open {
+			t.Fatalf("thread %s shows %d posts, %d open questions; want %d, %d", threadID, x.Posts, x.OpenQuestions, posts, open)
+		}
+	}
+	if seen != 4 {
+		t.Fatalf("thread %s is in %d of the row and 3 lists", threadID, seen)
+	}
+}
