@@ -29,22 +29,21 @@ func (s *Service) Show(ctx context.Context, a Actor, in spec.ShowInput) (spec.Sh
 	if err := s.files.Confirm(ctx, a.Owner, c.refs); err != nil {
 		return spec.ShowOutput{}, err
 	}
-	p, err := s.policyFor(ctx, a, in.ThreadID)
-	if err != nil {
-		return spec.ShowOutput{}, err
-	}
 	now := s.clock.Now()
 	post := &Post{ID: kernel.NewID("p"), Owner: a.Owner, Title: in.Title, Summary: in.Summary, SessionID: a.SessionID,
 		RetryID: in.RetryID, CreatedAt: now, Attachments: c.atts, Files: hashes(c.refs)}
 	if in.Summary != "" {
 		post.SummaryHTML = s.render.Render(in.Summary)
 	}
-	pl := postPlan{in: in, post: post, question: c.question, target: target{id: in.ThreadID, forceNew: in.NewThread,
-		title: in.Title, policy: p}}
 	var out spec.ShowOutput
-	err = s.tx(ctx, func(r Repo, rec *recorder) error {
-		out, err = s.postIn(ctx, r, rec, a, pl)
-		return err
+	err = s.checked(ctx, a, in.ThreadID, func(p *permission.Policy) error {
+		pl := postPlan{in: in, post: post, question: c.question, target: target{id: in.ThreadID, forceNew: in.NewThread,
+			title: in.Title, policy: p}}
+		return s.tx(ctx, func(r Repo, rec *recorder) error {
+			var err error
+			out, err = s.postIn(ctx, r, rec, a, pl)
+			return err
+		})
 	})
 	return out, err
 }
@@ -209,15 +208,6 @@ type target struct {
 	forceNew bool
 	title    string // for a new thread
 	policy   *permission.Policy
-}
-
-// policyFor loads the policy when the call names a thread. The session's own
-// latest thread needs none: a session always reads its own work.
-func (s *Service) policyFor(ctx context.Context, a Actor, threadID string) (*permission.Policy, error) {
-	if threadID == "" || threadID == LatestThread {
-		return nil, nil
-	}
-	return s.policy(ctx, a, threadID)
 }
 
 // resolveThread picks the thread for a post or question (plan gap G-5):

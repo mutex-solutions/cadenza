@@ -2,6 +2,7 @@ package library
 
 import (
 	"context"
+	"errors"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/permission"
@@ -57,11 +58,49 @@ func decide(p *permission.Policy, t *Thread) permission.Decision {
 	return p.Decide(t.Artifact())
 }
 
+// errNeedPolicy says a call reached a thread that is not the session's own
+// (or none): the permission policy must decide, so the caller loads it and
+// runs the call again (see checked).
+var errNeedPolicy = errors.New("library: the permission policy must decide")
+
+// checked runs fn first without the policy, which is all it needs while it
+// reaches only the session's own work, the common case. If fn reaches
+// anything else it returns errNeedPolicy before writing, and runs again with
+// the policy for hint ("" for every artifact). A missing thread takes the
+// second run too, so it costs what a hidden one does.
+func (s *Service) checked(ctx context.Context, a Actor, hint string, fn func(p *permission.Policy) error) error {
+	err := fn(nil)
+	if !errors.Is(err, errNeedPolicy) {
+		return err
+	}
+	if hint == LatestThread {
+		hint = ""
+	}
+	p, err := s.policy(ctx, a, hint)
+	if err != nil {
+		return err
+	}
+	return fn(p)
+}
+
+// ownedBy reports whether t is a's own work: a session always reads it and,
+// being on its machine, may continue it.
+func (t *Thread) ownedBy(a Actor) bool {
+	return t.Owner == a.Owner && t.Author == spec.AuthorAgent && t.SessionID == a.SessionID
+}
+
 // continuable checks that the agent may continue t, the thread it named by
 // id (post, ask, done, answer a comment): it can read t, and t is an agent's
 // thread on its own machine, as in v0.1. Hidden or missing is "not found";
-// listed but not readable says so.
+// listed but not readable says so. Without a policy only the session's own
+// thread passes; anything else needs the policy (errNeedPolicy).
 func continuable(p *permission.Policy, a Actor, t *Thread, id string) error {
+	if p == nil {
+		if t != nil && t.ownedBy(a) {
+			return nil
+		}
+		return errNeedPolicy
+	}
 	switch decide(p, t) {
 	case permission.Unseen:
 		return permission.NotFound(id)
@@ -78,6 +117,9 @@ func continuable(p *permission.Policy, a Actor, t *Thread, id string) error {
 // thread it may continue. Anything else is "not found": these are never
 // listed, so there is nothing to ask for, and nothing to learn.
 func within(p *permission.Policy, a Actor, t *Thread, what, id string) error {
+	if p == nil && (t == nil || !t.ownedBy(a)) {
+		return errNeedPolicy
+	}
 	if t == nil || continuable(p, a, t, t.ID) != nil {
 		return kernel.NotFound("%s %s not found", what, id)
 	}

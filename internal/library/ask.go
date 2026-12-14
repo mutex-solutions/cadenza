@@ -19,25 +19,21 @@ func (s *Service) Ask(ctx context.Context, a Actor, in spec.AskInput) (spec.AskO
 	} else if !kernel.Is(err, kernel.KindNotFound) {
 		return spec.AskOutput{}, err
 	}
-	p, err := s.askPolicy(ctx, a, in)
-	if err != nil {
-		return spec.AskOutput{}, err
+	// A question or post the ask names decides the thread, so then the
+	// policy covers every artifact.
+	hint := in.ThreadID
+	if in.Replaces != "" || in.PostID != "" {
+		hint = ""
 	}
 	var out spec.AskOutput
-	err = s.tx(ctx, func(r Repo, rec *recorder) error {
-		out, err = s.askIn(ctx, r, rec, a, p, in)
-		return err
+	err := s.checked(ctx, a, hint, func(p *permission.Policy) error {
+		return s.tx(ctx, func(r Repo, rec *recorder) error {
+			var err error
+			out, err = s.askIn(ctx, r, rec, a, p, in)
+			return err
+		})
 	})
 	return out, err
-}
-
-// askPolicy loads the policy an ask needs. The question or post it names
-// decides the thread, which may then be any, so that loads them all.
-func (s *Service) askPolicy(ctx context.Context, a Actor, in spec.AskInput) (*permission.Policy, error) {
-	if in.Replaces != "" || in.PostID != "" {
-		return s.policy(ctx, a, "")
-	}
-	return s.policyFor(ctx, a, in.ThreadID)
 }
 
 // askIn asks the question inside the transaction.
@@ -198,11 +194,10 @@ func (s *Service) QuestionState(ctx context.Context, a Actor, questionID string)
 	if err != nil && !kernel.Is(err, kernel.KindNotFound) {
 		return spec.WaitOutput{}, nil, err
 	}
-	p, perr := s.policy(ctx, a, q.threadOf())
-	if perr != nil {
-		return spec.WaitOutput{}, nil, perr
-	}
-	if err := s.inThread(ctx, s.store, a, p, named{"question", questionID, q.threadOf(), err}); err != nil {
+	n := named{"question", questionID, q.threadOf(), err}
+	if err := s.checked(ctx, a, q.threadOf(), func(p *permission.Policy) error {
+		return s.inThread(ctx, s.store, a, p, n)
+	}); err != nil {
 		return spec.WaitOutput{}, nil, err
 	}
 	out := spec.WaitOutput{QuestionID: q.ID, Status: q.Status, ReplacedBy: q.ReplacedBy}
