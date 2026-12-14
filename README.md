@@ -77,7 +77,27 @@ Then teach your agents to use it:
 cadenza setup
 ```
 
-This adds a short guide to Claude Code, Codex and Gemini, so they know when to show you work and ask questions.
+This teaches your agents when to show you work and ask questions, as a skill they load only when it is relevant:
+
+| Agent | Where the guide goes |
+|---|---|
+| Claude Code | `~/.claude/skills/cadenza/SKILL.md` |
+| Codex and Gemini CLI | `~/.agents/skills/cadenza/SKILL.md` (both read skills there) |
+| Others | the plain guide, `~/.config/cadenza/cadenza.md`, to add to their instructions |
+
+- `--agent claude-code|codex|gemini` picks one agent; `--project` installs into the current project instead
+  (`.claude/skills/`, `.agents/skills/`).
+- Older versions of setup put the guide in a marked block in `CLAUDE.md`, `AGENTS.md` or `GEMINI.md`. Setup removes
+  that block, so the guide is not loaded twice, and leaves the rest of the file as it was. Symlinked files stay
+  symlinks; the file they point to is updated.
+- Each copy carries the CLI version. On the first run after an upgrade, `cadenza` refreshes the copies that still exist
+  and says so in one line. It never recreates a copy you deleted, and refreshes a project's copies only when it runs
+  inside that project. Copies an older version installed in a project are not found: run `cadenza setup --project`
+  there again.
+- `cadenza setup --check` lists stale or missing copies, with the command that fixes each, and exits 1 if there are
+  any. `cadenza setup --remove [--agent NAME] [--project]` uninstalls.
+
+The guide itself is [docs/cadenza.md](docs/cadenza.md).
 
 (On Windows, download `cadenza_windows_amd64.zip` from the [latest release](https://github.com/mutex-solutions/cadenza/releases/latest) instead of
 using the install script.)

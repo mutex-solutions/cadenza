@@ -121,6 +121,15 @@ func TestToolsListMatchesSpec(t *testing.T) {
 		if _, ok := names["upload"]; ok != remote {
 			t.Errorf("upload tool present=%v, want %v", ok, remote)
 		}
+		want := ToolNames(remote)
+		if len(names) != len(want) {
+			t.Errorf("remote=%v: %d tools, ToolNames lists %d", remote, len(names), len(want))
+		}
+		for _, n := range want {
+			if _, ok := names[n]; !ok {
+				t.Errorf("remote=%v: ToolNames lists %s, which Register does not add", remote, n)
+			}
+		}
 	}
 }
 

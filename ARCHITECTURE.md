@@ -81,7 +81,7 @@ and give it a `no-internals-of-…` rule.
 | `internal/adapter/markdown` | adapter | Markdown rendering. |
 | `internal/server` | transport | Composition root; `httpapi`, `mcphttp`, the embedded `webapp`. |
 | `internal/cli` | program | The agent CLI; `cli/prepare` converts files before upload. |
-| `internal/mcptools`, `internal/guide` | shared | MCP tool definitions; the generated agent guide. |
+| `internal/mcptools`, `internal/guide` | shared | MCP tool definitions; the generated agent guide and skill. |
 | `internal/testkit`, `internal/e2e` | tests | Test wiring; the whole system in one process. |
 | `internal/devtools` | tooling | The size and licence checks behind `cmd/cadenza-check`. |
 

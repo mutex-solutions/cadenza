@@ -2,109 +2,178 @@ package cli
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
+	"slices"
 
 	"github.com/mutex-solutions/cadenza/internal/guide"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// Markers around the block cadenza setup manages in an agent's instruction
-// file, so running setup again updates it in place.
-const (
-	markStart = "<!-- cadenza:start -->"
-	markEnd   = "<!-- cadenza:end -->"
-)
+// hermesNote tells the owner how to add Cadenza to Hermes, which setup
+// cannot do for them.
+const hermesNote = "add the guide to Hermes' instructions and pass --session (Hermes has no session id variable)"
 
-// agentFiles are where each agent reads standing instructions.
-func (a *App) agentFiles(project bool) map[string]string {
-	if project {
-		return map[string]string{
-			"claude-code": filepath.Join(a.Cwd, "CLAUDE.md"),
-			"codex":       filepath.Join(a.Cwd, "AGENTS.md"),
-			"gemini":      filepath.Join(a.Cwd, "GEMINI.md"),
-		}
-	}
-	return map[string]string{
-		"claude-code": filepath.Join(a.Home, ".claude", "CLAUDE.md"),
-		"codex":       filepath.Join(a.Home, ".codex", "AGENTS.md"),
-		"gemini":      filepath.Join(a.Home, ".gemini", "GEMINI.md"),
-	}
-}
-
+// cmdSetup installs the guide for each agent in the form it expects (R98):
+// a skill for Claude Code, Codex and Gemini CLI, replacing the block older
+// versions put in their instruction files, and the plain file for every
+// other agent. --check reports stale copies, --remove uninstalls.
 func cmdSetup(_ context.Context, a *App, args []string) error {
-	f, err := parseFlags(args, []string{"agent"}, []string{"project", "print"})
+	f, err := parseCommandFlags("setup", args)
 	if err != nil {
 		return err
 	}
-	if f.bool("print") {
-		_, err := a.Stdout.Write([]byte(guide.Markdown))
+	if n := countTrue(f.bool("print"), f.bool("check"), f.bool("remove")); n > 1 {
+		return kernel.Invalid("--print, --check and --remove each do something else").WithFix("pass one of them")
+	}
+	agents, err := a.setupTargets(orDefault(f.str("agent"), "all"))
+	if err != nil {
 		return err
 	}
-	// The guide is written once; agent files point at it (Claude Code imports
-	// it with @path) or carry a copy (agents without imports).
-	guidePath := filepath.Join(a.configDir(), "cadenza.md")
-	if err := os.MkdirAll(filepath.Dir(guidePath), 0o700); err != nil {
+	dir := ""
+	if f.bool("project") {
+		dir = a.Cwd
+	}
+	switch {
+	case f.bool("print"):
+		_, err := a.Stdout.Write([]byte(guide.Body()))
 		return err
+	case f.bool("check"):
+		return a.setupCheck()
+	case f.bool("remove"):
+		return a.setupRemove(agents, dir)
 	}
-	if err := writeFileAtomic(guidePath, []byte(guide.Markdown), 0o644); err != nil {
-		return err
-	}
-	files := a.agentFiles(f.bool("project"))
-	which := orDefault(f.str("agent"), "all")
-	var targets []string
-	if which == "all" {
-		targets = []string{"claude-code", "codex", "gemini"}
-	} else if _, ok := files[which]; ok {
-		targets = []string{which}
-	} else {
-		return kernel.Invalid("unknown agent %q", which).
-			WithFix("use claude-code, codex, gemini or all; for other agents add %s to their instructions", guidePath)
-	}
-	installed := map[string]string{}
-	for _, agent := range targets {
-		path := files[agent]
-		block := "Use Cadenza to show your work and ask your human questions; the guide is in " + guidePath + "."
-		if agent == "claude-code" {
-			block += "\n@" + guidePath
-		} else {
-			block += "\n\n" + guide.Markdown
-		}
-		if err := upsertBlock(path, block); err != nil {
-			return err
-		}
-		installed[agent] = path
-	}
-	return a.print(map[string]any{"guide": guidePath, "installed": installed,
-		"hermes": "add the guide to Hermes' instructions and pass --session (Hermes has no session id variable)"})
+	return a.setupInstall(agents, dir)
 }
 
-// upsertBlock writes block between the markers in path, replacing an
-// existing block or appending a new one.
-func upsertBlock(path, block string) error {
-	// Agent folders such as ~/.claude also hold the agent's credentials: a
-	// folder we create is private. One that exists keeps its permissions.
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
-	}
-	old, err := os.ReadFile(path)
-	if err != nil && !os.IsNotExist(err) {
-		return err
-	}
-	text := string(old)
-	wrapped := markStart + "\n" + strings.TrimSpace(block) + "\n" + markEnd
-	if i := strings.Index(text, markStart); i >= 0 {
-		if j := strings.Index(text[i:], markEnd); j >= 0 {
-			text = text[:i] + wrapped + text[i+j+len(markEnd):]
-			return writeFileAtomic(path, []byte(text), 0o644)
+func countTrue(bs ...bool) int {
+	n := 0
+	for _, b := range bs {
+		if b {
+			n++
 		}
 	}
-	if text != "" && !strings.HasSuffix(text, "\n") {
-		text += "\n"
+	return n
+}
+
+// setupInstall writes every copy for the agents asked for, recreating
+// deleted ones, and refreshes the other recorded copies that are due.
+func (a *App) setupInstall(agents []string, dir string) error {
+	rec, err := a.loadRecord()
+	if err != nil {
+		return err
 	}
-	if text != "" {
-		text += "\n"
+	rec.forgetGone()
+	asked := []install{{Agent: agentPlain}}
+	for _, agent := range agents {
+		asked = append(asked, install{Agent: agent, Dir: dir})
 	}
-	return writeFileAtomic(path, []byte(text+wrapped+"\n"), 0o644)
+	changed := 0
+	for _, in := range asked {
+		for _, p := range a.placements(in.Agent, in.Dir) {
+			ok, err := place(p, a.Version)
+			if err != nil {
+				return kernel.Invalid("%s", failureLine(p.Path, err))
+			}
+			if ok {
+				changed++
+			}
+		}
+		rec.add(in)
+		rec.setVersion(in, a.Version)
+	}
+	res := a.refreshRecorded(&rec, asked)
+	if err := a.saveRecord(rec); err != nil {
+		return err
+	}
+	installed := map[string]string{}
+	for _, agent := range agents {
+		installed[agent] = a.placements(agent, dir)[0].Path
+	}
+	out := map[string]any{"guide": a.guidePath(), "installed": installed, "version": a.Version,
+		"changed_files": changed + res.changed, "hermes": hermesNote}
+	if len(res.failures) > 0 {
+		out["problems"] = res.failures
+	}
+	return a.print(out)
+}
+
+// setupTargets turns --agent into the agents to act on.
+func (a *App) setupTargets(which string) ([]string, error) {
+	if which == "all" {
+		return setupAgents, nil
+	}
+	if slices.Contains(setupAgents, which) {
+		return []string{which}, nil
+	}
+	return nil, kernel.Invalid("unknown agent %q", which).
+		WithFix("use claude-code, codex, gemini or all; for other agents add %s to their instructions", a.guidePath())
+}
+
+// setupRemove forgets the installs for agents in dir (global when empty)
+// and deletes their copies, keeping files another install still uses. With
+// no agent left, the plain guide goes too.
+func (a *App) setupRemove(agents []string, dir string) error {
+	rec, err := a.loadRecord()
+	if err != nil {
+		return err
+	}
+	var gone, kept []install
+	for _, in := range rec.Installs {
+		if in.Dir == dir && slices.Contains(agents, in.Agent) {
+			gone = append(gone, in)
+		} else {
+			kept = append(kept, in)
+		}
+	}
+	if len(kept) == 1 && kept[0].Agent == agentPlain {
+		gone, kept = append(gone, kept[0]), nil
+	}
+	inUse := map[string]bool{}
+	for _, in := range kept {
+		for _, p := range a.placements(in.Agent, in.Dir) {
+			inUse[p.Path] = true
+		}
+	}
+	removed := []string{}
+	for _, in := range gone {
+		for _, p := range a.placements(in.Agent, in.Dir) {
+			did, err := removeCopy(p, inUse[p.Path])
+			if err != nil {
+				return err
+			}
+			if did {
+				removed = append(removed, p.Path)
+			}
+		}
+	}
+	rec.Installs = kept
+	if err := a.saveRecord(rec); err != nil {
+		return err
+	}
+	return a.print(map[string]any{"removed": removed, "installs_left": len(kept)})
+}
+
+// removeCopy deletes the copy at p, or the old block in its file, unless
+// another install still uses it. An emptied skill folder goes too.
+func removeCopy(p placement, inUse bool) (bool, error) {
+	if p.Form == formRetired {
+		return removeBlock(p.Path)
+	}
+	if inUse {
+		return false, nil
+	}
+	if err := os.Remove(p.Path); err != nil {
+		if os.IsNotExist(err) {
+			return false, nil
+		}
+		return false, fmt.Errorf("removing %s: %w", p.Path, err)
+	}
+	if p.Form == formSkill {
+		if entries, err := os.ReadDir(filepath.Dir(p.Path)); err == nil && len(entries) == 0 {
+			return true, os.Remove(filepath.Dir(p.Path))
+		}
+	}
+	return true, nil
 }

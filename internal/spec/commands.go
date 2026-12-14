@@ -1,0 +1,170 @@
+package spec
+
+// Command is one `cadenza` subcommand. The CLI takes its usage, help and
+// flags from here, and the agent guide must mention every agent command, its
+// flags and its exit codes (R97), so a command changes in this file first.
+type Command struct {
+	Name  string
+	Usage string // after "cadenza ", as help prints it
+	// Help is one line for help. Empty means the summary of the endpoint
+	// with the same name.
+	Help string
+	// Example is how the agent guide shows the command, after "cadenza ".
+	// Empty means Usage.
+	Example string
+	// Agent marks commands agents run; the guide covers them in full.
+	Agent bool
+	Flags []Flag
+	// Exits are the exit codes with a meaning of their own for this
+	// command, besides the ones every command has (CommonExits).
+	Exits []ExitCode
+}
+
+// Flag is one command-line flag.
+type Flag struct {
+	Name string
+	// Value is true when the flag takes a value (--title T); false for a
+	// switch (--new).
+	Value bool
+	// RenamedTo marks an old flag kept for one release: it still works but
+	// is left out of help and the guide.
+	RenamedTo string
+}
+
+// ExitCode is a process exit code and what it means to the caller.
+type ExitCode struct {
+	Code    int
+	Meaning string
+}
+
+// Exit codes. Every command exits ExitOK, ExitError or ExitUnreachable; wait
+// also uses the others.
+const (
+	ExitOK          = 0
+	ExitAnswered    = 0
+	ExitError       = 1
+	ExitStillOpen   = 2
+	ExitDismissed   = 3
+	ExitReplaced    = 4
+	ExitUnreachable = 5
+)
+
+// CommonExits are the exit codes every command can end with.
+var CommonExits = []ExitCode{
+	{ExitOK, "done"},
+	{ExitError, "error (stderr says the cause and the fix)"},
+	{ExitUnreachable, "Cadenza unreachable (decide yourself what to do; Cadenza never decides for you)"},
+}
+
+// GlobalFlags work with every command that talks to the server.
+var GlobalFlags = []Flag{
+	{Name: "session", Value: true},
+	{Name: "agent-name", Value: true},
+	{Name: "server", Value: true},
+}
+
+func valued(names ...string) []Flag {
+	out := make([]Flag, len(names))
+	for i, n := range names {
+		out[i] = Flag{Name: n, Value: true}
+	}
+	return out
+}
+
+func switches(names ...string) []Flag {
+	out := make([]Flag, len(names))
+	for i, n := range names {
+		out[i] = Flag{Name: n}
+	}
+	return out
+}
+
+func flags(groups ...[]Flag) []Flag {
+	var out []Flag
+	for _, g := range groups {
+		out = append(out, g...)
+	}
+	return out
+}
+
+// Commands is every `cadenza` subcommand, agent commands first, in the order
+// the guide lists them.
+var Commands = []Command{
+	{Name: "post", Agent: true,
+		Usage:   "post [files…] --title T [--template NAME --data JSON|@file]",
+		Example: `post --title "Checkout redesign" --template ui-change --data '{"summary": "…", "after": {"file": "./after.png"}}'`,
+		Flags:   flags(valued("title", "summary", "template", "data", "thread", "notify-title", "retry-id"), switches("new"))},
+	{Name: "ask", Agent: true,
+		Usage:   `ask "question" [--choice A]… [--waiting] [--about POST]`,
+		Example: `ask "Keep the promo field visible?" --choice yes --choice no --waiting --about p_123`,
+		Flags: flags(valued("choice", "about", "thread", "title", "replaces", "notify-title", "retry-id"), switches("waiting", "new"),
+			[]Flag{{Name: "post", Value: true, RenamedTo: "about"}, {Name: "text", Value: true, RenamedTo: "the question as the first argument"}})},
+	{Name: "wait", Agent: true,
+		Usage: "wait <question-id> [--timeout 10m]", Example: "wait q_123 --timeout 30m",
+		Flags: valued("timeout"),
+		Exits: []ExitCode{
+			{ExitAnswered, "answered (the answer is printed)"},
+			{ExitStillOpen, "still open at your timeout (wait again or carry on)"},
+			{ExitDismissed, "dismissed"},
+			{ExitReplaced, "replaced by a newer question"},
+		}},
+	{Name: "inbox", Agent: true, Usage: "inbox [--no-ack]", Example: "inbox",
+		Flags: flags(switches("no-ack"), []Flag{{Name: "peek", RenamedTo: "no-ack"}})},
+	{Name: "reply", Agent: true, Usage: `reply <reply-id> "text"`, Example: `reply r_123 "fixed in round 2"`},
+	{Name: "done", Agent: true, Usage: "done [--thread ID] [--summary S]", Example: `done --summary "Checkout redesign shipped"`,
+		Flags: valued("thread", "summary")},
+	{Name: "threads", Agent: true, Usage: "threads"},
+	{Name: "templates", Agent: true, Usage: "templates [name]", Help: "List templates. With a name: show one template, its slots, guide and example."},
+	{Name: "add-template", Agent: true, Usage: "add-template <file.json|->", Example: "add-template ./my-template.json"},
+
+	{Name: "login", Usage: "login <server-url> [--no-browser]", Help: "Pair this machine with a Cadenza server (once per machine).",
+		Flags: flags(valued("name"), switches("no-browser"))},
+	{Name: "logout", Usage: "logout", Help: "Forget this machine's pairing and session keys."},
+	{Name: "setup", Usage: "setup [--agent NAME] [--project] [--check|--remove|--print]",
+		Help:  "Install the guide that teaches agents to use Cadenza: a skill for --agent claude-code, codex or gemini (default all).",
+		Flags: flags(valued("agent"), switches("project", "print", "check", "remove")),
+		Exits: []ExitCode{{ExitError, "with --check: a copy is stale or missing; the output names the fix"}}},
+	{Name: "mcp", Usage: "mcp", Help: "Serve the Cadenza tools over MCP on stdin/stdout, for agents that prefer MCP."},
+	{Name: "status", Usage: "status", Help: "Show the server, this machine and the current agent session."},
+	{Name: "version", Usage: "version", Help: "Print the version."},
+}
+
+// LookupCommand returns the command with this name.
+func LookupCommand(name string) (Command, bool) {
+	for _, c := range Commands {
+		if c.Name == name {
+			return c, true
+		}
+	}
+	return Command{}, false
+}
+
+// Summary is the command's one-line help.
+func (c Command) Summary() string {
+	if c.Help != "" {
+		return c.Help
+	}
+	if e, ok := Lookup(c.Name); ok {
+		return e.Summary
+	}
+	return ""
+}
+
+// Shown is how the guide shows the command, after "cadenza ".
+func (c Command) Shown() string {
+	if c.Example != "" {
+		return c.Example
+	}
+	return c.Usage
+}
+
+// CurrentFlags are the command's flags without the renamed ones.
+func (c Command) CurrentFlags() []Flag {
+	var out []Flag
+	for _, f := range c.Flags {
+		if f.RenamedTo == "" {
+			out = append(out, f)
+		}
+	}
+	return out
+}

@@ -108,6 +108,22 @@ type Backend interface {
 const Instructions = "Cadenza lets you post your work to your human and ask them questions; they answer from their phone. " +
 	"Prefer templates (see the templates tool). ask returns at once: keep working, then call wait or inbox later."
 
+// localTools are the tools every MCP server offers; uploadTool is offered by
+// the remote server only.
+var localTools = []string{"post", "ask", "wait", "inbox", "reply", "done", "threads", "templates", "add-template"}
+
+const uploadTool = "upload"
+
+// ToolNames are the tools Register adds, so the agent guide can cover them
+// (R97). A test checks Register adds exactly these.
+func ToolNames(remote bool) []string {
+	names := append([]string(nil), localTools...)
+	if remote {
+		names = append(names, uploadTool)
+	}
+	return names
+}
+
 // Register adds the agent tools to s. Remote servers also get the upload tool.
 func Register(s *mcp.Server, b Backend, remote bool) {
 	desc := func(name, extra string) string {
@@ -145,7 +161,7 @@ func Register(s *mcp.Server, b Backend, remote bool) {
 		return b.MakeTemplate(ctx, def)
 	})
 	if remote {
-		add(s, "upload", desc("upload", " PUT each file's bytes to its url with exactly the given headers, then pass the refs to post as file_refs or inside template data as {\"file\": <ref>}."),
+		add(s, uploadTool, desc("upload", " PUT each file's bytes to its url with exactly the given headers, then pass the refs to post as file_refs or inside template data as {\"file\": <ref>}."),
 			func(ctx context.Context, in spec.UploadRequest) (any, error) { return b.Upload(ctx, in.Files) })
 	}
 }

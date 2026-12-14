@@ -18,7 +18,7 @@ import (
 )
 
 func cmdShow(ctx context.Context, a *App, args []string) error {
-	f, err := parseFlags(args, []string{"title", "summary", "template", "data", "thread", "notify-title", "retry-id"}, []string{"new"})
+	f, err := parseCommandFlags("post", args)
 	if err != nil {
 		return err
 	}

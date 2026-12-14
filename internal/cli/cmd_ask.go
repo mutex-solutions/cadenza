@@ -13,7 +13,7 @@ import (
 )
 
 func cmdAsk(ctx context.Context, a *App, args []string) error {
-	f, err := parseFlags(args, []string{"choice", "about", "post", "thread", "title", "replaces", "notify-title", "retry-id", "text"}, []string{"waiting", "new"})
+	f, err := parseCommandFlags("ask", args)
 	if err != nil {
 		return err
 	}
@@ -54,7 +54,7 @@ func cmdAsk(ctx context.Context, a *App, args []string) error {
 const serverWait = 25 * time.Second
 
 func cmdWait(ctx context.Context, a *App, args []string) error {
-	f, err := parseFlags(args, []string{"timeout"}, nil)
+	f, err := parseCommandFlags("wait", args)
 	if err != nil {
 		return err
 	}
