@@ -23,7 +23,7 @@ type fakeBackend struct {
 func (f *fakeBackend) rec(name string) { f.calls = append(f.calls, name) }
 
 func (f *fakeBackend) Show(_ context.Context, in ShowArgs) (any, error) {
-	f.rec("show")
+	f.rec("post")
 	return spec.ShowOutput{ThreadID: "t_1", PostID: "p_1"}, nil
 }
 func (f *fakeBackend) Ask(_ context.Context, in spec.AskInput) (any, error) {
@@ -37,7 +37,7 @@ func (f *fakeBackend) Wait(_ context.Context, id string, d time.Duration) (any, 
 	return spec.WaitOutput{QuestionID: id, Status: "open"}, nil
 }
 func (f *fakeBackend) Responses(context.Context) (any, error) {
-	f.rec("responses")
+	f.rec("inbox")
 	return spec.ResponsesOutput{}, nil
 }
 func (f *fakeBackend) Reply(context.Context, string, string) (any, error) {
@@ -57,7 +57,7 @@ func (f *fakeBackend) Templates(context.Context, string) (any, error) {
 	return spec.TemplateList{}, nil
 }
 func (f *fakeBackend) MakeTemplate(context.Context, json.RawMessage) (any, error) {
-	f.rec("make-template")
+	f.rec("add-template")
 	return spec.MakeTemplateOutput{}, nil
 }
 func (f *fakeBackend) Upload(context.Context, []media.FileRef) (any, error) {
@@ -126,8 +126,8 @@ func TestToolsListMatchesSpec(t *testing.T) {
 
 func TestToolCalls(t *testing.T) {
 	cs, b := connect(t, true)
-	if r := call(t, cs, "show", map[string]any{"title": "x", "template": "ui-change", "data": map[string]any{"summary": "s"}}); r.IsError || !strings.Contains(text(r), `"thread":"t_1"`) {
-		t.Fatalf("show: %+v", text(r))
+	if r := call(t, cs, "post", map[string]any{"title": "x", "template": "ui-change", "data": map[string]any{"summary": "s"}}); r.IsError || !strings.Contains(text(r), `"thread":"t_1"`) {
+		t.Fatalf("post: %+v", text(r))
 	}
 	call(t, cs, "ask", map[string]any{"text": "Keep?", "choices": []string{"yes", "no"}})
 	if !strings.HasPrefix(b.ask.RetryID, "auto-") {
@@ -150,12 +150,12 @@ func TestToolCalls(t *testing.T) {
 		t.Fatalf("errors must come back as tool errors: %+v", r)
 	}
 	call(t, cs, "upload", map[string]any{"files": []any{}})
-	for _, name := range []string{"responses", "threads", "templates", "done"} {
+	for _, name := range []string{"inbox", "threads", "templates", "done"} {
 		if r := call(t, cs, name, map[string]any{}); r.IsError {
 			t.Fatalf("%s: %s", name, text(r))
 		}
 	}
-	call(t, cs, "make-template", map[string]any{"definition": map[string]any{"name": "x"}})
+	call(t, cs, "add-template", map[string]any{"definition": map[string]any{"name": "x"}})
 	if len(b.calls) != 12 {
 		t.Fatalf("calls %v", b.calls)
 	}

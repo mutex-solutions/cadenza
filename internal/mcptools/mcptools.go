@@ -22,7 +22,7 @@ import (
 // 60 s (plan C1). The agent calls wait again to keep waiting.
 const MaxWait = 45 * time.Second
 
-// ShowArgs is the show tool's input.
+// ShowArgs is the post tool's input.
 type ShowArgs struct {
 	Title       string          `json:"title" jsonschema:"thread title when starting one; also the post title"`
 	Summary     string          `json:"summary,omitempty" jsonschema:"one or two sentences, markdown"`
@@ -105,8 +105,8 @@ type Backend interface {
 }
 
 // Instructions is sent to MCP clients on connect.
-const Instructions = "Cadenza lets you show your work to your human and ask them questions; they answer from their phone. " +
-	"Prefer templates (see the templates tool). ask returns at once: keep working, then call wait or responses later."
+const Instructions = "Cadenza lets you post your work to your human and ask them questions; they answer from their phone. " +
+	"Prefer templates (see the templates tool). ask returns at once: keep working, then call wait or inbox later."
 
 // Register adds the agent tools to s. Remote servers also get the upload tool.
 func Register(s *mcp.Server, b Backend, remote bool) {
@@ -117,7 +117,7 @@ func Register(s *mcp.Server, b Backend, remote bool) {
 		}
 		return e.Summary + extra
 	}
-	add(s, "show", desc("show", " Pass a template with data, or files."), func(ctx context.Context, in ShowArgs) (any, error) {
+	add(s, "post", desc("post", " Pass a template with data, or files."), func(ctx context.Context, in ShowArgs) (any, error) {
 		return b.Show(ctx, in)
 	})
 	add(s, "ask", desc("ask", ""), func(ctx context.Context, in AskArgs) (any, error) {
@@ -130,14 +130,14 @@ func Register(s *mcp.Server, b Backend, remote bool) {
 		}
 		return b.Wait(ctx, in.QuestionID, d)
 	})
-	add(s, "responses", desc("responses", ""), func(ctx context.Context, _ Empty) (any, error) { return b.Responses(ctx) })
+	add(s, "inbox", desc("inbox", ""), func(ctx context.Context, _ Empty) (any, error) { return b.Responses(ctx) })
 	add(s, "reply", desc("reply", ""), func(ctx context.Context, in ReplyArgs) (any, error) { return b.Reply(ctx, in.ReplyID, in.Text) })
 	add(s, "done", desc("done", ""), func(ctx context.Context, in DoneArgs) (any, error) { return b.Done(ctx, in.ThreadID, in.Summary) })
 	add(s, "threads", desc("threads", ""), func(ctx context.Context, _ Empty) (any, error) { return b.Threads(ctx) })
 	add(s, "templates", desc("templates", " With a name: "+desc("template", "")), func(ctx context.Context, in TemplatesArgs) (any, error) {
 		return b.Templates(ctx, in.Name)
 	})
-	add(s, "make-template", desc("make-template", ""), func(ctx context.Context, in MakeTemplateArgs) (any, error) {
+	add(s, "add-template", desc("add-template", ""), func(ctx context.Context, in MakeTemplateArgs) (any, error) {
 		def, err := json.Marshal(in.Definition)
 		if err != nil {
 			return nil, err
@@ -145,7 +145,7 @@ func Register(s *mcp.Server, b Backend, remote bool) {
 		return b.MakeTemplate(ctx, def)
 	})
 	if remote {
-		add(s, "upload", desc("upload", " PUT each file's bytes to its url with exactly the given headers, then pass the refs to show as file_refs or inside template data as {\"file\": <ref>}."),
+		add(s, "upload", desc("upload", " PUT each file's bytes to its url with exactly the given headers, then pass the refs to post as file_refs or inside template data as {\"file\": <ref>}."),
 			func(ctx context.Context, in spec.UploadRequest) (any, error) { return b.Upload(ctx, in.Files) })
 	}
 }

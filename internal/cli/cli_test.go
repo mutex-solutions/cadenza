@@ -49,6 +49,7 @@ func (s *syncBuffer) Write(p []byte) (int, error) {
 	return s.b.Write(p)
 }
 func (s *syncBuffer) String() string { s.mu.Lock(); defer s.mu.Unlock(); return s.b.String() }
+func (s *syncBuffer) Reset()         { s.mu.Lock(); defer s.mu.Unlock(); s.b.Reset() }
 
 func newWorld(t *testing.T) *world {
 	e := testkit.New(t)
@@ -184,12 +185,12 @@ func TestShowAskWaitResponses(t *testing.T) {
 	w.writeFile("shots/before.png", pngBytes(t, 3000, 1600))
 	w.writeFile("shots/after.png", pngBytes(t, 400, 300))
 	data := `{"summary":"Promo field below total","before":{"file":"./shots/before.png"},"after":{"file":"./shots/after.png"},"changes":["Promo field moved"]}`
-	show := w.mustRun("show", "--title", "Checkout redesign", "--template", "ui-change", "--data", data)
+	show := w.mustRun("post", "--title", "Checkout redesign", "--template", "ui-change", "--data", data)
 	thread, post := show["thread"].(string), show["post"].(string)
 	if !strings.HasPrefix(thread, "t_") || !strings.HasPrefix(post, "p_") {
 		t.Fatalf("show %v", show)
 	}
-	again := w.mustRun("show", "--title", "Checkout redesign", "--template", "ui-change", "--data", data)
+	again := w.mustRun("post", "--title", "Checkout redesign", "--template", "ui-change", "--data", data)
 	if again["post"] != post {
 		t.Fatal("repeating the same show must not duplicate it")
 	}
@@ -201,7 +202,7 @@ func TestShowAskWaitResponses(t *testing.T) {
 	if !strings.Contains(view, `"image/webp"`) || !strings.Contains(view, "before.webp") || !strings.Contains(view, "preview_sha256") {
 		t.Fatalf("PNG must arrive as WebP with a preview: %s", view)
 	}
-	ask := w.mustRun("ask", "Keep promo visible?", "--choice", "yes", "--choice", "no", "--waiting", "--post", post)
+	ask := w.mustRun("ask", "Keep promo visible?", "--choice", "yes", "--choice", "no", "--waiting", "--about", post)
 	qid := ask["question"].(string)
 	if ask["thread"] != thread || !strings.Contains(ask["next"].(string), "cadenza wait") {
 		t.Fatalf("ask %v", ask)
@@ -229,7 +230,7 @@ func TestShowAskWaitResponses(t *testing.T) {
 	}
 	// wait acknowledged the answer after saving the photo: responses does not
 	// repeat it, and the owner's app shows it as delivered.
-	if items := w.mustRun("responses")["items"].([]any); len(items) != 0 {
+	if items := w.mustRun("inbox")["items"].([]any); len(items) != 0 {
 		t.Fatalf("the answer wait returned must not come back in responses: %v", items)
 	}
 	tv, _ := w.Review.ThreadView(context.Background(), w.owner, thread)
@@ -252,18 +253,18 @@ func TestShowPlainFilesAndTextSummary(t *testing.T) {
 	w.login()
 	w.writeFile("report.html", []byte("<!doctype html><title>r</title><p>all good"))
 	w.writeFile("notes.md", []byte("# Notes\nTwo fixes."))
-	show := w.mustRun("show", "--title", "Perf report", "report.html", "notes.md")
+	show := w.mustRun("post", "--title", "Perf report", "report.html", "notes.md")
 	v, _ := w.Review.ThreadView(context.Background(), w.owner, show["thread"].(string))
 	p := v.Posts[0]
 	if len(p.Attachments) != 1 || p.Attachments[0].File.Type != "text/html" || !strings.Contains(p.SummaryHTML, "Two fixes") {
 		t.Fatalf("post %+v", p)
 	}
 	w.writeFile("flow.mmd", []byte("graph TD; a-->b"))
-	if _, code := w.run("show", "--title", "x", "flow.mmd"); code != spec.ExitError || !strings.Contains(w.stderr.String(), "needs a template") {
+	if _, code := w.run("post", "--title", "x", "flow.mmd"); code != spec.ExitError || !strings.Contains(w.stderr.String(), "needs a template") {
 		t.Fatal("diagram source files must point at templates")
 	}
 	w.writeFile(".env", []byte("SECRET=1"))
-	if _, code := w.run("show", "--title", "x", ".env"); code != spec.ExitError {
+	if _, code := w.run("post", "--title", "x", ".env"); code != spec.ExitError {
 		t.Fatal(".env must be refused")
 	}
 }
@@ -272,13 +273,13 @@ func TestShowErrorsGiveFixes(t *testing.T) {
 	w := newWorld(t)
 	w.login()
 	cases := [][]string{
-		{"show", "x.png"},                                   // no title
-		{"show", "--title", "x"},                            // nothing to show
-		{"show", "--title", "x", "--data", "{}"},            // data without template
-		{"show", "--title", "x", "--template", "ui-change"}, // template without data
-		{"show", "--title", "x", "--template", "ui-change", "--data", "{"},
-		{"show", "--title", "x", "--template", "ui-change", "--data", `{"after":{"file":"./a.png"}}`}, // missing required slot
-		{"show", "--title", "x", "--bogus"},
+		{"post", "x.png"},                                   // no title
+		{"post", "--title", "x"},                            // nothing to show
+		{"post", "--title", "x", "--data", "{}"},            // data without template
+		{"post", "--title", "x", "--template", "ui-change"}, // template without data
+		{"post", "--title", "x", "--template", "ui-change", "--data", "{"},
+		{"post", "--title", "x", "--template", "ui-change", "--data", `{"after":{"file":"./a.png"}}`}, // missing required slot
+		{"post", "--title", "x", "--bogus"},
 	}
 	for _, c := range cases {
 		before := len(w.stderr.String())
@@ -306,13 +307,58 @@ func TestTemplatesAndCustomTemplate(t *testing.T) {
 	}
 	def := `{"name":"db-migration","use_for":"Schema changes","guide":"Say what changes.","slots":[{"name":"summary","block":"text","required":true}],"example":{"summary":"Add index"}}`
 	w.writeFile("t.json", []byte(def))
-	if out := w.mustRun("make-template", "t.json"); out["version"] != float64(1) {
-		t.Fatalf("make-template %v", out)
+	if out := w.mustRun("add-template", "t.json"); out["version"] != float64(1) {
+		t.Fatalf("add-template %v", out)
 	}
 	// A custom template is usable at once, validated against its definition from the server.
-	w.mustRun("show", "--title", "Migration", "--template", "db-migration", "--data", `{"summary":"Add index on t(c)"}`, "--new")
-	if _, code := w.run("show", "--title", "x", "--template", "db-migration", "--data", `{"nope":1}`); code != spec.ExitError {
+	w.mustRun("post", "--title", "Migration", "--template", "db-migration", "--data", `{"summary":"Add index on t(c)"}`, "--new")
+	if _, code := w.run("post", "--title", "x", "--template", "db-migration", "--data", `{"nope":1}`); code != spec.ExitError {
 		t.Fatal("custom template validation")
+	}
+}
+
+// The names used before 0.1.8 keep working for one release and say what
+// replaced them on stderr; help lists only the new names.
+func TestOldNamesStillWork(t *testing.T) {
+	w := newWorld(t)
+	w.login()
+	w.writeFile("a.html", []byte("<p>x"))
+	cases := []struct {
+		args []string
+		says string
+	}{
+		{[]string{"show", "--title", "x", "a.html"}, "show is now post"},
+		{[]string{"responses"}, "responses is now inbox"},
+		{[]string{"inbox", "--peek"}, "--peek is now --no-ack"},
+		{[]string{"ask", "--text", "Ship it?"}, "--text is now the question as the first argument"},
+	}
+	var post string
+	for _, c := range cases {
+		w.stderr.Reset()
+		out := w.mustRun(c.args...)
+		if !strings.Contains(w.stderr.String(), c.says) {
+			t.Errorf("%v: stderr %q, want %q", c.args, w.stderr.String(), c.says)
+		}
+		if c.args[0] == "show" {
+			post = out["post"].(string)
+		}
+	}
+	w.stderr.Reset()
+	w.mustRun("ask", "Keep it?", "--post", post)
+	if !strings.Contains(w.stderr.String(), "--post is now --about") {
+		t.Errorf("--post: stderr %q", w.stderr.String())
+	}
+	w.stderr.Reset()
+	w.writeFile("t.json", []byte(`{"name":"old-name","use_for":"x","guide":"x","slots":[{"name":"summary","block":"text","required":true}],"example":{"summary":"x"}}`))
+	w.mustRun("make-template", "t.json")
+	if !strings.Contains(w.stderr.String(), "make-template is now add-template") {
+		t.Errorf("make-template: stderr %q", w.stderr.String())
+	}
+	help, _ := w.run("help")
+	for _, old := range []string{"cadenza show", "cadenza responses", "cadenza make-template", "--post"} {
+		if strings.Contains(help, old) {
+			t.Errorf("help still lists %q", old)
+		}
 	}
 }
 
@@ -320,13 +366,13 @@ func TestReplyAndCommentFlow(t *testing.T) {
 	w := newWorld(t)
 	w.login()
 	w.writeFile("a.html", []byte("<p>x"))
-	show := w.mustRun("show", "--title", "x", "a.html")
+	show := w.mustRun("post", "--title", "x", "a.html")
 	rep, err := w.Review.AddReply(context.Background(), w.owner, spec.ReplyInput{PostID: show["post"].(string), Kind: spec.ReplyComment,
 		Text: "move left", Spot: &spec.Spot{X: 0.1, Y: 0.2}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp := w.mustRun("responses")
+	resp := w.mustRun("inbox")
 	if !strings.HasPrefix(resp["next_step"].(string), "Read each item") {
 		t.Fatalf("next step %v", resp["next_step"])
 	}
@@ -438,7 +484,7 @@ func TestSetupInstallsGuideIdempotently(t *testing.T) {
 func TestHelpAndVersion(t *testing.T) {
 	w := newWorld(t)
 	out, code := w.run("help")
-	if code != 0 || !strings.Contains(out, "cadenza show") || !strings.Contains(out, "cadenza wait") {
+	if code != 0 || !strings.Contains(out, "cadenza post") || !strings.Contains(out, "cadenza wait") {
 		t.Fatalf("help: %s", out)
 	}
 	if _, code := w.run("frobnicate"); code != spec.ExitError {

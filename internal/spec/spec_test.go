@@ -100,8 +100,8 @@ func TestWireTypesRoundTrip(t *testing.T) {
 }
 
 func TestLookup(t *testing.T) {
-	if e, ok := Lookup("show"); !ok || e.Path != "/v1/posts" {
-		t.Fatal("Lookup(show) failed")
+	if e, ok := Lookup("post"); !ok || e.Path != "/v1/posts" {
+		t.Fatal("Lookup(post) failed")
 	}
 	if _, ok := Lookup("nope"); ok {
 		t.Fatal("Lookup(nope) should fail")

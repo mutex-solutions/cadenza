@@ -13,7 +13,7 @@ import (
 )
 
 func cmdResponses(ctx context.Context, a *App, args []string) error {
-	f, err := parseFlags(args, nil, []string{"peek"})
+	f, err := parseFlags(args, nil, []string{"no-ack", "peek"})
 	if err != nil {
 		return err
 	}
@@ -21,7 +21,10 @@ func cmdResponses(ctx context.Context, a *App, args []string) error {
 	if err != nil {
 		return err
 	}
-	out, err := c.responses(ctx, !f.bool("peek"))
+	if f.bool("peek") {
+		a.deprecated("--peek", "--no-ack")
+	}
+	out, err := c.responses(ctx, !f.bool("no-ack") && !f.bool("peek"))
 	if err != nil {
 		return err
 	}
@@ -32,7 +35,7 @@ func cmdResponses(ctx context.Context, a *App, args []string) error {
 // so nothing is lost if this process dies halfway (plan gap G-6).
 func (c *client) responses(ctx context.Context, ack bool) (spec.ResponsesOutput, error) {
 	var out spec.ResponsesOutput
-	if err := c.call(ctx, "responses", nil, nil, nil, &out); err != nil {
+	if err := c.call(ctx, "inbox", nil, nil, nil, &out); err != nil {
 		return out, err
 	}
 	for i := range out.Items {
@@ -146,7 +149,7 @@ func cmdMakeTemplate(ctx context.Context, a *App, args []string) error {
 		return err
 	}
 	var out spec.MakeTemplateOutput
-	if err := c.call(ctx, "make-template", nil, nil, spec.MakeTemplateInput{Definition: b}, &out); err != nil {
+	if err := c.call(ctx, "add-template", nil, nil, spec.MakeTemplateInput{Definition: b}, &out); err != nil {
 		return err
 	}
 	return a.print(out)

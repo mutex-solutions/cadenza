@@ -15,7 +15,7 @@ import (
 func (a *API) handlers() map[string]handler {
 	return map[string]handler{
 		// Agent calls.
-		"show": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+		"post": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
 			var in spec.ShowInput
 			if err := decode(r, &in); err != nil {
 				return err
@@ -38,7 +38,7 @@ func (a *API) handlers() map[string]handler {
 			return writeJSON(w, http.StatusCreated, out)
 		},
 		"wait": a.wait,
-		"responses": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+		"inbox": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
 			out, err := a.d.Review.Responses(r.Context(), actor(p))
 			if err != nil {
 				return err
@@ -93,7 +93,7 @@ func (a *API) handlers() map[string]handler {
 			}
 			return ok(w, out)
 		},
-		"make-template": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+		"add-template": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
 			var in spec.MakeTemplateInput
 			if err := decode(r, &in); err != nil {
 				return err

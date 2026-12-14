@@ -7,7 +7,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
-// NextStep is the one sentence at the top of `cadenza responses`, telling the
+// NextStep is the one sentence at the top of `cadenza inbox`, telling the
 // agent what to do with what the owner sent (idea from Crit and Plannotator).
 func NextStep(items []spec.Response) string {
 	if len(items) == 0 {
@@ -50,7 +50,7 @@ func NextStep(items []spec.Response) string {
 	}
 	switch {
 	case changes:
-		return "Changes requested: address every comment and note below, then show a new version with `cadenza show`." + got
+		return "Changes requested: address every comment and note below, then post a new version with `cadenza post`." + got
 	case approved:
 		return "Approved: carry on with the next step." + got
 	case comments > 0 || notes > 0 || sketches > 0:

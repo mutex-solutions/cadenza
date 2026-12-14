@@ -436,17 +436,17 @@ export interface Endpoint {
 }
 
 export const endpoints = {
-  "show": { method: "POST", path: "/v1/posts", auth: "session", summary: "Show work: a filled template or files. Starts or continues a thread. Safe to retry with the same retry_id." },
+  "post": { method: "POST", path: "/v1/posts", auth: "session", summary: "Post your work: a filled template or files. Starts or continues a thread. Safe to retry with the same retry_id." },
   "ask": { method: "POST", path: "/v1/questions", auth: "session", summary: "Ask the owner a question, optionally with choices. Returns the question id at once; use wait to get the answer." },
   "wait": { method: "GET", path: "/v1/questions/{id}/wait", auth: "session", summary: "Wait for an answer to a question. The server holds the request up to 30 s; call again to keep waiting." },
-  "responses": { method: "GET", path: "/v1/responses", auth: "session", summary: "Everything the owner sent since the last acknowledged check: what to do next, then each reply." },
+  "inbox": { method: "GET", path: "/v1/responses", auth: "session", summary: "Everything the owner sent since the last acknowledged check: what to do next, then each reply." },
   "responses-ack": { method: "POST", path: "/v1/responses/ack", auth: "session", summary: "Acknowledge responses up to a cursor, or specific replies, after their files are saved." },
   "reply": { method: "POST", path: "/v1/replies/{id}/agent-reply", auth: "session", summary: "Answer one of the owner's comments, e.g. \"fixed in round 2\"." },
   "done": { method: "POST", path: "/v1/threads/{id}/done", auth: "session", summary: "Mark a thread ready for review: the work is finished." },
   "threads": { method: "GET", path: "/v1/threads", auth: "any", summary: "List threads. For an agent: open threads on its machine, which it may continue." },
   "templates": { method: "GET", path: "/v1/templates", auth: "any", summary: "List templates." },
   "template": { method: "GET", path: "/v1/templates/{name}", auth: "any", summary: "Show one template: its slots, guide and example." },
-  "make-template": { method: "POST", path: "/v1/templates", auth: "any", summary: "Create a custom template from blocks. Usable at once, no approval." },
+  "add-template": { method: "POST", path: "/v1/templates", auth: "any", summary: "Add a custom template made of blocks. Usable at once, no approval." },
   "upload": { method: "POST", path: "/v1/uploads", auth: "any", summary: "Ask which files are new and get signed upload links for them." },
   "file-url": { method: "GET", path: "/v1/files/{sha256}", auth: "any", summary: "Get a signed download link for a stored file." },
   "pair-start": { method: "POST", path: "/v1/pair", auth: "none", summary: "Start pairing a machine; returns a code to type into the app." },
@@ -483,17 +483,17 @@ export type EndpointName = keyof typeof endpoints;
 
 /** Request and response body types per endpoint (void when there is none). */
 export interface EndpointTypes {
-  "show": { input: ShowInput; output: ShowOutput };
+  "post": { input: ShowInput; output: ShowOutput };
   "ask": { input: AskInput; output: AskOutput };
   "wait": { input: void; output: WaitOutput };
-  "responses": { input: void; output: ResponsesOutput };
+  "inbox": { input: void; output: ResponsesOutput };
   "responses-ack": { input: AckInput; output: void };
   "reply": { input: AgentReplyInput; output: void };
   "done": { input: DoneInput; output: void };
   "threads": { input: void; output: ThreadList };
   "templates": { input: void; output: TemplateList };
   "template": { input: void; output: TemplateInfo };
-  "make-template": { input: MakeTemplateInput; output: MakeTemplateOutput };
+  "add-template": { input: MakeTemplateInput; output: MakeTemplateOutput };
   "upload": { input: UploadRequest; output: UploadResponse };
   "file-url": { input: void; output: FileURL };
   "pair-start": { input: PairStartInput; output: PairStartOutput };

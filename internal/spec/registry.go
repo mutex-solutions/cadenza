@@ -3,8 +3,8 @@ package spec
 // Endpoints is the whole API. Order is the order in generated docs.
 var Endpoints = []Endpoint{
 	// Agent calls (CLI and MCP).
-	{Name: "show", Method: "POST", Path: "/v1/posts", Auth: AuthSession, Agent: true,
-		Summary: "Show work: a filled template or files. Starts or continues a thread. Safe to retry with the same retry_id.",
+	{Name: "post", Method: "POST", Path: "/v1/posts", Auth: AuthSession, Agent: true,
+		Summary: "Post your work: a filled template or files. Starts or continues a thread. Safe to retry with the same retry_id.",
 		Input:   ShowInput{}, Output: ShowOutput{}},
 	{Name: "ask", Method: "POST", Path: "/v1/questions", Auth: AuthSession, Agent: true,
 		Summary: "Ask the owner a question, optionally with choices. Returns the question id at once; use wait to get the answer.",
@@ -12,7 +12,7 @@ var Endpoints = []Endpoint{
 	{Name: "wait", Method: "GET", Path: "/v1/questions/{id}/wait", Auth: AuthSession, Agent: true,
 		Summary: "Wait for an answer to a question. The server holds the request up to 30 s; call again to keep waiting.",
 		Output:  WaitOutput{}},
-	{Name: "responses", Method: "GET", Path: "/v1/responses", Auth: AuthSession, Agent: true,
+	{Name: "inbox", Method: "GET", Path: "/v1/responses", Auth: AuthSession, Agent: true,
 		Summary: "Everything the owner sent since the last acknowledged check: what to do next, then each reply.",
 		Output:  ResponsesOutput{}},
 	{Name: "responses-ack", Method: "POST", Path: "/v1/responses/ack", Auth: AuthSession, Agent: true,
@@ -31,8 +31,8 @@ var Endpoints = []Endpoint{
 		Summary: "List templates.", Output: TemplateList{}},
 	{Name: "template", Method: "GET", Path: "/v1/templates/{name}", Auth: AuthAny, Agent: true,
 		Summary: "Show one template: its slots, guide and example.", Output: TemplateInfo{}},
-	{Name: "make-template", Method: "POST", Path: "/v1/templates", Auth: AuthAny, Agent: true,
-		Summary: "Create a custom template from blocks. Usable at once, no approval.",
+	{Name: "add-template", Method: "POST", Path: "/v1/templates", Auth: AuthAny, Agent: true,
+		Summary: "Add a custom template made of blocks. Usable at once, no approval.",
 		Input:   MakeTemplateInput{}, Output: MakeTemplateOutput{}},
 	{Name: "upload", Method: "POST", Path: "/v1/uploads", Auth: AuthAny,
 		Summary: "Ask which files are new and get signed upload links for them.",

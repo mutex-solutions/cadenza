@@ -80,12 +80,12 @@ func TestPerformanceBudgets(t *testing.T) {
 	var times []time.Duration
 	for i := range 10 {
 		start := time.Now()
-		s.mustCadenza("show", "--title", fmt.Sprintf("Bug fix %d", i), "--template", "bug-fix", "--new",
+		s.mustCadenza("post", "--title", fmt.Sprintf("Bug fix %d", i), "--template", "bug-fix", "--new",
 			"--data", `{"symptom":"Checkout fails with an empty cart","cause":"Nil total","proof":{"language":"text","code":"ok  checkout  0.4s"}}`)
 		times = append(times, time.Since(start))
 	}
 	sort.Slice(times, func(i, j int) bool { return times[i] < times[j] })
-	t.Logf("cadenza show (templated, no files): median %v, worst %v (budget 300ms)", times[len(times)/2], times[len(times)-1])
+	t.Logf("cadenza post (templated, no files): median %v, worst %v (budget 300ms)", times[len(times)/2], times[len(times)-1])
 	if times[len(times)/2] > 300*time.Millisecond {
 		t.Errorf("templated show median %v is over the 300 ms budget", times[len(times)/2])
 	}
