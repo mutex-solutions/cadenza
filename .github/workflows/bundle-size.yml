@@ -1,0 +1,139 @@
+name: Bundle size
+
+# The web bundle budgets (web/size-budgets.json, CONTRIBUTING.md "Bundle
+# size"). On a pull request it builds the change and main, comments the
+# difference per file, and fails past a budget or when a group of files grows
+# more than 5 KB without a `size-growth:` line in the PR description. On main
+# it keeps the measurement, so pull requests don't rebuild main (ADR-0019).
+on:
+  pull_request:
+    # edited: adding a size-growth: line re-runs the check.
+    types: [opened, synchronize, reopened, edited]
+    paths: ["web/**", ".github/workflows/bundle-size.yml"]
+  push:
+    branches: [main]
+    paths: ["web/**", ".github/workflows/bundle-size.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bundle-size-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  size:
+    name: Bundle size against main
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          # On a pull request HEAD is the merge commit; its first parent is
+          # the main it was merged with, which is what the PR is compared to.
+          fetch-depth: 2
+      - name: Main's commit
+        id: main
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            echo "sha=$(git rev-parse HEAD^1)" >> "$GITHUB_OUTPUT"
+          else
+            echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Folder for measurements and the report
+        run: |
+          mkdir -p "$RUNNER_TEMP/size"
+          echo "OUT=$RUNNER_TEMP/size" >> "$GITHUB_ENV"
+
+      - uses: pnpm/action-setup@v5
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: web/.nvmrc
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+        working-directory: web
+
+      - name: Build this change (with a bundle map)
+        working-directory: web
+        env:
+          BUNDLE_MAP: "1"
+        run: |
+          pnpm --filter @cadenza/web build
+          node tools/bundle-size/src/cli.ts measure apps/web/dist "$OUT/head.json"
+
+      - name: Keep main's measurement
+        if: github.event_name == 'push'
+        run: cp "$OUT/head.json" "$OUT/base.json"
+      - if: github.event_name == 'push'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}/size/base.json
+          key: bundle-size-${{ github.sha }}-${{ hashFiles('web/tools/bundle-size/src/**') }}
+
+      # Kept per commit of main, while the tool that measured it is unchanged.
+      - name: Main's measurement, if kept
+        id: base
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/size/base.json
+          key: bundle-size-${{ steps.main.outputs.sha }}-${{ hashFiles('web/tools/bundle-size/src/**') }}
+
+      # Measured with this change's tool, so both sides are measured alike.
+      # The worktree comes from the commits already checked out, without
+      # credentials.
+      - name: Otherwise build main
+        if: github.event_name == 'pull_request' && steps.base.outputs.cache-hit != 'true'
+        env:
+          MAIN_SHA: ${{ steps.main.outputs.sha }}
+        run: |
+          git worktree add "$OUT/main" "$MAIN_SHA"
+          cd "$OUT/main/web"
+          pnpm install --frozen-lockfile --prefer-offline
+          pnpm --filter @cadenza/web build
+          node "$GITHUB_WORKSPACE/web/tools/bundle-size/src/cli.ts" measure apps/web/dist "$OUT/base.json"
+
+      - name: Check budgets and growth
+        id: check
+        working-directory: web
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          base=()
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then base=(--base "$OUT/base.json"); fi
+          status=0
+          node tools/bundle-size/src/cli.ts check --head "$OUT/head.json" "${base[@]}" --report "$OUT/report.md" || status=$?
+          cat "$OUT/report.md" >> "$GITHUB_STEP_SUMMARY"
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+
+      - name: Comment on the pull request
+        # A fork's token can't comment; the job summary has the same report.
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          id=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
+            --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- cadenza-bundle-size -->"))) | .id' \
+            | head -n 1)
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F body=@"$OUT/report.md" > /dev/null
+          else
+            gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -F body=@"$OUT/report.md" > /dev/null
+          fi
+
+      - name: Keep the bundle map
+        uses: actions/upload-artifact@v5
+        with:
+          name: bundle-map
+          path: web/apps/web/bundle-map.html
+
+      - name: Fail past a budget or on unexplained growth
+        if: steps.check.outputs.status != '0'
+        run: exit 1

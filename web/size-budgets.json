@@ -1,0 +1,17 @@
+{
+  "$comment": "Bundle budgets (CONTRIBUTING.md, Bundle size). Web sizes are KB (1024 bytes) after Brotli, except fonts (WOFF2 file size). Files over budget from before the check are in size-baseline.txt, which only shrinks. growthKB: no group of files may grow more than this in one PR without a size-growth: line in the PR description.",
+  "web": {
+    "initialJsKB": 100,
+    "initialCssKB": 20,
+    "laterChunkKB": 50,
+    "publicPageJsKB": 30,
+    "publicPages": [],
+    "preloadedFonts": 1,
+    "preloadedFontWoff2KB": 35
+  },
+  "phone": {
+    "hermesBundleMB": 3,
+    "apkMB": 25
+  },
+  "growthKB": 5
+}

@@ -6,7 +6,9 @@ FROM node:24.11.1-alpine AS web
 WORKDIR /src/web
 RUN corepack enable
 COPY web/ ./
-RUN pnpm install --frozen-lockfile && pnpm --filter @cadenza/web build
+# Only the .br and .gz of compressed files are embedded (see `make web`).
+RUN pnpm install --frozen-lockfile && pnpm --filter @cadenza/web build \
+    && node tools/bundle-size/src/cli.ts prune apps/web/dist
 
 FROM golang:1.26.12-alpine AS server
 WORKDIR /src
