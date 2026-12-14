@@ -3,10 +3,15 @@
 import { KB } from "./baseline.ts";
 import type { Group, Measurement } from "./measure.ts";
 
-/** One file before and after, in Brotli bytes; absent on one side is 0. */
+/**
+ * One file before and after, in Brotli bytes; absent on one side is 0.
+ * group is where the file is in this PR, baseGroup where it was on main
+ * (the same unless the file moved, say from a lazy chunk to startup).
+ */
 export interface Row {
   key: string;
   group: Group;
+  baseGroup: Group;
   before: number;
   after: number;
   delta: number;
@@ -15,19 +20,46 @@ export interface Row {
 /** Rows for every file in either build, largest change first. */
 export function compareFiles(base: Measurement, head: Measurement): Row[] {
   const rows = new Map<string, Row>();
-  for (const f of base.files) rows.set(f.key, { key: f.key, group: f.group, before: f.brotli, after: 0, delta: -f.brotli });
+  for (const f of base.files) {
+    rows.set(f.key, { key: f.key, group: f.group, baseGroup: f.group, before: f.brotli, after: 0, delta: -f.brotli });
+  }
   for (const f of head.files) {
-    const before = rows.get(f.key)?.before ?? 0;
-    rows.set(f.key, { key: f.key, group: f.group, before, after: f.brotli, delta: f.brotli - before });
+    const old = rows.get(f.key);
+    const before = old?.before ?? 0;
+    rows.set(f.key, {
+      key: f.key,
+      group: f.group,
+      baseGroup: old?.baseGroup ?? f.group,
+      before,
+      after: f.brotli,
+      delta: f.brotli - before,
+    });
   }
   return [...rows.values()].sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta) || a.key.localeCompare(b.key));
 }
 
-/** The total change of each group. A chunk renamed or split moves bytes within its group. */
-export function groupDeltas(rows: Row[]): Map<Group, number> {
-  const out = new Map<Group, number>();
-  for (const r of rows) out.set(r.group, (out.get(r.group) ?? 0) + r.delta);
+/**
+ * Each group's size on main and in this PR. A file counts in its main group
+ * before and its PR group after, so a lazy chunk that moves to startup is
+ * startup growth; a chunk renamed or split moves bytes within its group.
+ */
+export function groupTotals(rows: Row[]): Map<Group, { before: number; after: number }> {
+  const out = new Map<Group, { before: number; after: number }>();
+  const at = (g: Group) => {
+    let t = out.get(g);
+    if (!t) out.set(g, (t = { before: 0, after: 0 }));
+    return t;
+  };
+  for (const r of rows) {
+    at(r.baseGroup).before += r.before;
+    at(r.group).after += r.after;
+  }
   return out;
+}
+
+/** The total change of each group (see groupTotals). */
+export function groupDeltas(rows: Row[]): Map<Group, number> {
+  return new Map([...groupTotals(rows)].map(([g, t]) => [g, t.after - t.before]));
 }
 
 const GROWTH_LINE = /^[ \t>*-]*size-growth:[ \t]*(\S.*)$/im;

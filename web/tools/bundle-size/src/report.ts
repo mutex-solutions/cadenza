@@ -1,7 +1,7 @@
 // The size report: the PR comment and the CI job summary.
 import { KB } from "./baseline.ts";
 import type { BudgetResult } from "./budgets.ts";
-import { groupDeltas, type Row } from "./compare.ts";
+import { groupTotals, type Row } from "./compare.ts";
 import type { Measurement } from "./measure.ts";
 
 /** Marks the sticky PR comment, so CI edits it instead of adding another. */
@@ -35,15 +35,10 @@ function budgetTable(r: BudgetResult): string[] {
 }
 
 function groupTable(rows: Row[]): string[] {
-  const before = new Map<string, number>();
-  for (const r of rows) before.set(r.group, (before.get(r.group) ?? 0) + r.before);
   return [
     "| Group | main | this PR | Δ |",
     "|---|--:|--:|--:|",
-    ...[...groupDeltas(rows)].map(([g, d]) => {
-      const b = before.get(g) ?? 0;
-      return `| ${g} | ${kb(b)} | ${kb(b + d)} | ${signed(d)} |`;
-    }),
+    ...[...groupTotals(rows)].map(([g, t]) => `| ${g} | ${kb(t.before)} | ${kb(t.after)} | ${signed(t.after - t.before)} |`),
   ];
 }
 
@@ -52,13 +47,14 @@ function fileTable(input: ReportInput): string[] {
   const compared = input.rows.length > 0;
   const rows: Row[] = compared
     ? input.rows
-    : input.head.files.map((f) => ({ key: f.key, group: f.group, before: 0, after: f.brotli, delta: 0 }));
+    : input.head.files.map((f) => ({ key: f.key, group: f.group, baseGroup: f.group, before: 0, after: f.brotli, delta: 0 }));
   return [
     "| File | Group | main (br) | this PR (br) | Δ | gzip |",
     "|---|---|--:|--:|--:|--:|",
     ...rows.map((r) => {
       const g = gzip.get(r.key);
-      return `| \`${r.key}\` | ${r.group} | ${compared ? kb(r.before) : "–"} | ${kb(r.after)} | ${compared ? signed(r.delta) : "–"} | ${g === undefined ? "–" : kb(g)} |`;
+      const group = r.baseGroup === r.group ? r.group : `${r.baseGroup} → ${r.group}`;
+      return `| \`${r.key}\` | ${group} | ${compared ? kb(r.before) : "–"} | ${kb(r.after)} | ${compared ? signed(r.delta) : "–"} | ${g === undefined ? "–" : kb(g)} |`;
     }),
   ];
 }

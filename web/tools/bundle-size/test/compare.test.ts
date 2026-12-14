@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { KB } from "../src/baseline.ts";
-import { compareFiles, groupDeltas, growthFailures, growthReason } from "../src/compare.ts";
+import { checkBudgets } from "../src/budgets.ts";
+import { compareFiles, groupDeltas, groupTotals, growthFailures, growthReason } from "../src/compare.ts";
 import type { FileSize, Measurement } from "../src/measure.ts";
+import { markdown } from "../src/report.ts";
+import { BUDGETS } from "./fixtures.ts";
 
 const m = (...files: [string, FileSize["group"], number][]): Measurement => ({
   files: files.map(([key, group, brotli]) => ({ key, file: key, group, raw: brotli, gzip: brotli, brotli })),
@@ -18,10 +21,10 @@ describe("compareFiles", () => {
       ["assets/Thread.js", "chunk", 13 * KB],
     );
     expect(compareFiles(base, head)).toEqual([
-      { key: "assets/chunk-NEW.js", group: "chunk", before: 0, after: 31 * KB, delta: 31 * KB },
-      { key: "assets/chunk-OLD.js", group: "chunk", before: 30 * KB, after: 0, delta: -30 * KB },
-      { key: "assets/index.js", group: "initial", before: 60 * KB, after: 61 * KB, delta: KB },
-      { key: "assets/Thread.js", group: "chunk", before: 13 * KB, after: 13 * KB, delta: 0 },
+      { key: "assets/chunk-NEW.js", group: "chunk", baseGroup: "chunk", before: 0, after: 31 * KB, delta: 31 * KB },
+      { key: "assets/chunk-OLD.js", group: "chunk", baseGroup: "chunk", before: 30 * KB, after: 0, delta: -30 * KB },
+      { key: "assets/index.js", group: "initial", baseGroup: "initial", before: 60 * KB, after: 61 * KB, delta: KB },
+      { key: "assets/Thread.js", group: "chunk", baseGroup: "chunk", before: 13 * KB, after: 13 * KB, delta: 0 },
     ]);
   });
 
@@ -37,6 +40,38 @@ describe("compareFiles", () => {
         ["initial", KB],
       ]),
     );
+  });
+});
+
+describe("a file that changes group", () => {
+  // Thread.js (13 KB) stops being lazy and loads at startup; nothing else changes.
+  const head = m(
+    ["assets/index.js", "initial", 60 * KB],
+    ["assets/chunk-OLD.js", "chunk", 30 * KB],
+    ["assets/Thread.js", "initial", 13 * KB],
+  );
+
+  it("counts before in main's group and after in this PR's", () => {
+    const rows = compareFiles(base, head);
+    expect(rows.find((r) => r.key === "assets/Thread.js")).toMatchObject({ group: "initial", baseGroup: "chunk", delta: 0 });
+    expect(groupTotals(rows)).toEqual(
+      new Map([
+        ["initial", { before: 60 * KB, after: 73 * KB }],
+        ["chunk", { before: 43 * KB, after: 30 * KB }],
+      ]),
+    );
+  });
+
+  it("fails as startup growth", () => {
+    const [failure] = growthFailures(compareFiles(base, head), 5, "");
+    expect(failure).toMatch(/^initial files grew by 13\.0 KB/);
+  });
+
+  it("shows the move in the report", () => {
+    const rows = compareFiles(base, head);
+    const text = markdown({ head, rows, budgets: checkBudgets(head, BUDGETS, new Map()), failures: [], reason: undefined });
+    expect(text).toContain("| initial | 60.0 KB | 73.0 KB | +13.0 KB |");
+    expect(text).toContain("| `assets/Thread.js` | chunk → initial | 13.0 KB | 13.0 KB | 0 |");
   });
 });
 
