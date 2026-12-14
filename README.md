@@ -153,6 +153,8 @@ The full guide agents read is [docs/cadenza.md](docs/cadenza.md).
 The quick start keeps everything in one Docker volume, which is fine for trying it out and for one person.
 For long-term use (HTTPS, Postgres, S3 storage, backups, notifications) follow
 **[docs/self-hosting.md](docs/self-hosting.md)**.
+Run one server per database: a second server on the same database refuses to start, so stop the old one before
+starting a new version.
 
 To update: `docker pull ghcr.io/mutex-solutions/cadenza`, then remove and start the container again (your data
 stays in the `cadenza` volume). Update the command on each machine by running the install script again.

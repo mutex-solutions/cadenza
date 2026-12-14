@@ -311,7 +311,7 @@ linters:
         text: 'of func `(Detect)` is high'
       - path: internal/review/agent\.go$
         linters: [gocyclo]
-        text: 'of func `(\(\*Service\)\.AckReplies|\(\*Service\)\.Ask|\(\*Service\)\.Show)` is high'
+        text: 'of func `(\(\*Service\)\.Ask|\(\*Service\)\.Show)` is high'
       - path: internal/review/aggregate_test\.go$
         linters: [gocyclo]
         text: 'of func `(TestThreadLifecycle)` is high'
@@ -330,9 +330,6 @@ linters:
       - path: internal/server/httpapi/handlers\.go$
         linters: [gocyclo]
         text: 'of func `(\(\*API\)\.handlers)` is high'
-      - path: internal/server/httpapi/stream\.go$
-        linters: [gocyclo]
-        text: 'of func `(\(\*API\)\.stream)` is high'
       - path: internal/server/mcphttp/mcphttp_test\.go$
         linters: [gocyclo]
         text: 'of func `(TestCloudAgentFlow)` is high'

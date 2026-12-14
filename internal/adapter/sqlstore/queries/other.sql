@@ -12,6 +12,9 @@ SELECT CAST(COALESCE(MIN(seq), 0) AS BIGINT) AS oldest FROM events WHERE owner_i
 -- name: LatestEventSeq :one
 SELECT CAST(COALESCE(MAX(seq), 0) AS BIGINT) AS latest FROM events WHERE owner_id = sqlc.arg(owner_id);
 
+-- name: MaxEventSeq :one
+SELECT CAST(COALESCE(MAX(seq), 0) AS BIGINT) AS latest FROM events;
+
 -- name: DeleteEventsBefore :execrows
 DELETE FROM events WHERE at < sqlc.arg(before);
 

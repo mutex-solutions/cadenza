@@ -127,8 +127,8 @@ Errors for agents state the cause and the exact fix.
 
 ## Generated files
 
-`make gen` regenerates sqlc code (needs [sqlc](https://sqlc.dev)), `postgres/repo.go` (copied from
-`sqlite/repo.go`), `web/packages/core/src/api.gen.ts` and the agent guide (`internal/guide/cadenza.md`, `SKILL.md` and
+`make gen` regenerates sqlc code (needs [sqlc](https://sqlc.dev)), `postgres/repo.go` and `postgres/events.go` (copied
+from the `sqlite/` ones), `web/packages/core/src/api.gen.ts` and the agent guide (`internal/guide/cadenza.md`, `SKILL.md` and
 `docs/cadenza.md`). Edit the sources, never the output. CI fails if generated files are stale, and if the guide leaves
 out an agent command (with each of its flags in its own row), exit code or MCP tool (`internal/spec/commands.go`,
 `mcptools.ToolNames`), or names a command or flag the spec no longer has.

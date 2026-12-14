@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -58,10 +59,16 @@ func (a *API) waitForChange(w http.ResponseWriter, r *http.Request, sub **eventl
 	}
 }
 
+// pageSize is how many stored changes one read returns.
+const pageSize = 500
+
 // events returns numbered changes after ?after=N for catching up (plan D15).
+// It stops at the bus's released number, so a change that commits late with a
+// lower number than one already returned is never skipped (issue #27).
 func (a *API) events(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
 	after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
 	ctx := r.Context()
+	upTo := a.d.Bus.Released() // read first: everything at or below it is committed
 	oldest, err := a.d.Events.OldestSeq(ctx, p.Owner)
 	if err != nil {
 		return err
@@ -71,14 +78,17 @@ func (a *API) events(w http.ResponseWriter, r *http.Request, p *access.Principal
 		if err != nil {
 			return err
 		}
-		return ok(w, spec.EventList{Events: []spec.Event{}, Reset: true, Last: latest})
+		return ok(w, spec.EventList{Events: []spec.Event{}, Reset: true, Last: min(latest, upTo)})
 	}
-	evs, err := a.d.Events.ListEvents(ctx, p.Owner, after, 500)
+	evs, err := a.d.Events.ListEvents(ctx, p.Owner, after, pageSize)
 	if err != nil {
 		return err
 	}
 	out := spec.EventList{Events: make([]spec.Event, 0, len(evs)), Last: after}
 	for _, e := range evs {
+		if e.Seq > upTo {
+			break
+		}
 		out.Events = append(out.Events, toSpecEvent(e))
 		out.Last = e.Seq
 	}
@@ -94,102 +104,136 @@ const heartbeat = 20 * time.Second
 
 // stream sends each change as a server-sent event. A client resumes with
 // Last-Event-ID (or ?after=N); a client too far behind gets a "reset" event.
+//
+// Every change goes out once, in sequence order, even when transactions commit
+// out of order (issue #27): the stream subscribes first, reads stored changes
+// only up to the subscription's From (all committed), then forwards live
+// changes, which the bus delivers in order and only above From (eventlog.Bus).
 func (a *API) stream(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
-	rc := http.NewResponseController(w)
 	after, _ := strconv.ParseInt(r.Header.Get("Last-Event-ID"), 10, 64)
 	if after == 0 {
 		after, _ = strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
 	}
 	sub := a.d.Bus.Subscribe(256)
 	defer sub.Close()
-	ctx := r.Context()
 
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("X-Accel-Buffering", "no")
 	w.WriteHeader(http.StatusOK)
+	out := sse{w: w, rc: http.NewResponseController(w)}
 	// Send the headers now: a client resuming with nothing to catch up on would
 	// otherwise not see the stream open until the next change or heartbeat.
-	if err := rc.Flush(); err != nil {
+	if err := out.rc.Flush(); err != nil {
 		return nil
 	}
-	send := func(event string, id int64, data any) error {
-		if err := extendDeadline(rc); err != nil {
-			return err
-		}
-		b, err := json.Marshal(data)
-		if err != nil {
-			return err
-		}
-		if id > 0 {
-			if _, err := fmt.Fprintf(w, "id: %d\n", id); err != nil {
-				return err
-			}
-		}
-		if _, err := fmt.Fprintf(w, "event: %s\ndata: %s\n\n", event, b); err != nil {
-			return err
-		}
-		return rc.Flush()
+	last, open := a.catchUp(r.Context(), out, p, after, sub.From)
+	if open {
+		follow(r.Context(), out, p, sub, last)
 	}
+	return nil // write errors end the stream quietly; the client reconnects
+}
 
-	// Catch up from storage, then switch to live events.
+// catchUp sends the stored changes after `after` and up to upTo, or "ready"
+// to a client starting fresh. It returns the last number sent, and false when
+// the stream must end.
+func (a *API) catchUp(ctx context.Context, out sse, p *access.Principal, after, upTo int64) (int64, bool) {
+	if after == 0 {
+		return 0, out.send("ready", 0, map[string]bool{"ready": true}) == nil
+	}
+	oldest, err := a.d.Events.OldestSeq(ctx, p.Owner)
+	if err != nil {
+		return after, false
+	}
+	if oldest > 0 && after < oldest-1 {
+		_ = out.send("reset", 0, map[string]bool{"reset": true}) // closing anyway; the client reconnects either way
+		return after, false
+	}
 	last := after
-	if after > 0 {
-		oldest, err := a.d.Events.OldestSeq(ctx, p.Owner)
+	for last < upTo {
+		evs, err := a.d.Events.ListEvents(ctx, p.Owner, last, pageSize)
 		if err != nil {
-			return nil
+			return last, false
 		}
-		if oldest > 0 && after < oldest-1 {
-			_ = send("reset", 0, map[string]bool{"reset": true}) // closing anyway; the client reconnects either way
-			return nil
+		for _, e := range evs {
+			if e.Seq > upTo {
+				return last, true
+			}
+			if err := out.send("change", e.Seq, toSpecEvent(e)); err != nil {
+				return last, false
+			}
+			last = e.Seq
 		}
-		for {
-			evs, err := a.d.Events.ListEvents(ctx, p.Owner, last, 500)
-			if err != nil {
-				return nil
-			}
-			for _, e := range evs {
-				if err := send("change", e.Seq, toSpecEvent(e)); err != nil {
-					return nil
-				}
-				last = e.Seq
-			}
-			if len(evs) < 500 {
-				break
-			}
+		if len(evs) < pageSize {
+			break
 		}
-	} else if err := send("ready", 0, map[string]bool{"ready": true}); err != nil {
-		return nil
 	}
+	return last, true
+}
 
+// follow forwards live changes after last until the client leaves, a write
+// fails or the subscription lags.
+func follow(ctx context.Context, out sse, p *access.Principal, sub *eventlog.Subscription, last int64) {
 	tick := time.NewTicker(heartbeat)
 	defer tick.Stop()
 	for {
 		select {
 		case <-ctx.Done():
-			return nil
+			return
 		case <-sub.Lagged:
-			_ = send("reset", 0, map[string]bool{"reset": true}) // closing anyway; the client reconnects either way
-			return nil
+			_ = out.send("reset", 0, map[string]bool{"reset": true}) // closing anyway; the client reconnects either way
+			return
 		case <-tick.C:
-			if err := extendDeadline(rc); err != nil {
-				return nil
-			}
-			if _, err := fmt.Fprint(w, ": ping\n\n"); err != nil {
-				return nil
-			}
-			if err := rc.Flush(); err != nil {
-				return nil
+			if out.ping() != nil {
+				return
 			}
 		case e := <-sub.C:
+			// A client may resume from a number above From (one it saw before a
+			// restart); those changes are not sent twice.
 			if e.Owner != p.Owner || e.Seq <= last {
 				continue
 			}
-			if err := send("change", e.Seq, toSpecEvent(e)); err != nil {
-				return nil
+			if out.send("change", e.Seq, toSpecEvent(e)) != nil {
+				return
 			}
 			last = e.Seq
 		}
 	}
+}
+
+// sse writes server-sent events, each with a fresh write deadline.
+type sse struct {
+	w  http.ResponseWriter
+	rc *http.ResponseController
+}
+
+func (s sse) send(event string, id int64, data any) error {
+	if err := extendDeadline(s.rc); err != nil {
+		return err
+	}
+	b, err := json.Marshal(data)
+	if err != nil {
+		return err
+	}
+	if id > 0 {
+		if _, err := fmt.Fprintf(s.w, "id: %d\n", id); err != nil {
+			return err
+		}
+	}
+	if _, err := fmt.Fprintf(s.w, "event: %s\ndata: %s\n\n", event, b); err != nil {
+		return err
+	}
+	return s.rc.Flush()
+}
+
+// ping is a comment line that keeps proxies from closing an idle stream.
+func (s sse) ping() error {
+	if err := extendDeadline(s.rc); err != nil {
+		return err
+	}
+	if _, err := fmt.Fprint(s.w, ": ping\n\n"); err != nil {
+		return err
+	}
+	return s.rc.Flush()
 }
 
 // extendDeadline gives the next write two heartbeats to finish. Writers that

@@ -1,20 +1,86 @@
 package eventlog
 
-import "sync"
+import (
+	"container/heap"
+	"log/slog"
+	"sync"
+	"time"
 
-// Bus fans published events out to subscribers in this process. It never
-// blocks a publisher: a subscriber whose buffer is full is marked lagged and
-// must reload from the log.
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+)
+
+// Bus fans committed events out to subscribers in this process, in sequence
+// order, and never past a sequence number that might still commit (issue #27).
+//
+// Why ordering is needed: storage numbers an event when it is appended, inside
+// the writer's transaction, but transactions commit in any order. If one
+// transaction appends 100 and another 101, the second can commit first. A
+// subscriber that forwarded 101 and moved its cursor (a stream's Last-Event-ID,
+// an agent's reply cursor) to 101 would never see 100.
+//
+// How: a writer opens a Batch before it appends its first event and closes it
+// once its transaction has ended (Commit with the events, or Abort). Opening
+// records the batch's floor: the highest number reported to the bus so far (at
+// most the highest committed, so the floor is conservative). Every reported
+// number was handed out before the batch opened, and storage hands out numbers
+// in increasing order, so every number a batch can receive is above its floor.
+// Every number at or below the lowest floor of the open batches is therefore
+// settled: committed and reported, or never going to commit. The bus holds
+// reported events in a min-heap and releases them in order up to that horizon,
+// and beyond it while the numbers run on without a gap (all of them when no
+// batch is open).
+//
+// Gaps never stall it: a rolled-back transaction or a failed insert can skip a
+// number for good, but the bus waits for open batches to close, never for a
+// particular number. An event waits only when a number below it is missing,
+// and then at most until the batches opened before it was reported close;
+// later writers never hold it back.
+//
+// The guarantee holds while this process is the only writer and storage numbers
+// increase in the order they are handed out (SQLite AUTOINCREMENT under its one
+// writer, a Postgres identity with a cache of 1). Storage checks both when the
+// server starts (ClaimWriter in the sqlstore adapters).
+//
+// A batch that stays open holds back every later event that follows a gap. A
+// transaction ends on its own, but one that hangs is logged once it has been
+// open for StallWarning while events wait behind it.
+//
+// Publishing never blocks: a subscriber whose buffer is full is marked lagged
+// and must reload from the log.
 type Bus struct {
-	mu   sync.Mutex
-	subs map[*Subscription]struct{}
+	mu       sync.Mutex
+	subs     map[*Subscription]struct{}
+	open     map[*Batch]struct{}
+	held     seqHeap
+	reported int64 // highest number committed and handed to the bus
+	released int64 // highest number delivered to subscribers
+	clock    kernel.Clock
+	log      *slog.Logger
 }
 
-// Subscription receives events on C. When Lagged is closed, events were
-// dropped and the subscriber should catch up from storage.
+// StallWarning is how long a batch may stay open, while events wait behind
+// it, before the bus logs a warning.
+const StallWarning = 10 * time.Second
+
+// Option configures a Bus.
+type Option func(*Bus)
+
+// WithClock sets the clock that times open batches (tests use a fake one).
+func WithClock(c kernel.Clock) Option { return func(b *Bus) { b.clock = c } }
+
+// WithLog sets where stalled batches are reported.
+func WithLog(l *slog.Logger) Option { return func(b *Bus) { b.log = l } }
+
+// Subscription receives events on C, in increasing sequence order. When
+// Lagged is closed, events were dropped and the subscriber should catch up
+// from storage.
 type Subscription struct {
 	C      <-chan Event
 	Lagged <-chan struct{}
+	// From is the bus's released number when the subscription was opened.
+	// Every event at or below it is committed and in storage; every event
+	// above it arrives on C. A stream reads storage up to From, then follows C.
+	From int64
 
 	c      chan Event
 	lagged chan struct{}
@@ -22,14 +88,23 @@ type Subscription struct {
 	bus    *Bus
 }
 
-// NewBus returns a bus with no subscribers.
-func NewBus() *Bus { return &Bus{subs: map[*Subscription]struct{}{}} }
+// NewBus returns a bus with no subscribers. released is the highest number
+// already in storage when the process starts (no transaction is open then).
+func NewBus(released int64, opts ...Option) *Bus {
+	b := &Bus{subs: map[*Subscription]struct{}{}, open: map[*Batch]struct{}{}, reported: released, released: released,
+		clock: kernel.SystemClock{}, log: slog.Default()}
+	for _, o := range opts {
+		o(b)
+	}
+	return b
+}
 
 // Subscribe returns a subscription with a buffer of size n.
 func (b *Bus) Subscribe(n int) *Subscription {
 	s := &Subscription{c: make(chan Event, n), lagged: make(chan struct{}), bus: b}
 	s.C, s.Lagged = s.c, s.lagged
 	b.mu.Lock()
+	s.From = b.released
 	b.subs[s] = struct{}{}
 	b.mu.Unlock()
 	return s
@@ -42,22 +117,20 @@ func (s *Subscription) Close() {
 	s.bus.mu.Unlock()
 }
 
-// Publish delivers events, in order, to every subscriber.
-func (b *Bus) Publish(events ...Event) {
-	if len(events) == 0 {
-		return
-	}
+// Released is the highest number delivered to subscribers. Every event at or
+// below it is committed, so a reader that stops there never skips one that
+// commits later.
+func (b *Bus) Released() int64 {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	for s := range b.subs {
-		for _, e := range events {
-			select {
-			case s.c <- e:
-			default:
-				s.once.Do(func() { close(s.lagged) })
-			}
-		}
-	}
+	return b.released
+}
+
+// OpenBatches is the number of batches not yet closed (for tests and metrics).
+func (b *Bus) OpenBatches() int {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return len(b.open)
 }
 
 // Len is the number of live subscriptions (for tests and metrics).
@@ -65,4 +138,77 @@ func (b *Bus) Len() int {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return len(b.subs)
+}
+
+// release delivers held events that no open batch can precede. The caller
+// holds mu.
+//
+// Every number at or below max(horizon, released) is settled. The next held
+// event may also go when it is the very next number: no open batch can own a
+// number between the settled ones and it. That is the common case (no gap),
+// so a writer that opened its batch a moment before an earlier one committed
+// does not hold that earlier one back.
+func (b *Bus) release() {
+	horizon, bounded := b.horizon()
+	for b.held.Len() > 0 {
+		next := b.held[0].Seq
+		if bounded && next > max(horizon, b.released)+1 {
+			return
+		}
+		e := heap.Pop(&b.held).(Event)
+		b.deliver(e)
+		b.released = max(b.released, e.Seq)
+	}
+}
+
+// warnStalled logs, once per batch, an open batch that has held events back
+// for StallWarning. It runs whenever a batch closes, so a stall is noticed as
+// soon as anything else is written. The caller holds mu.
+func (b *Bus) warnStalled() {
+	if b.held.Len() == 0 {
+		return
+	}
+	now := b.clock.Now()
+	for t := range b.open {
+		if age := now.Sub(t.openedAt); age >= StallWarning && !t.warned {
+			t.warned = true
+			b.log.Warn("a transaction has been open a long time; live events wait behind it",
+				"open_for", age.Round(time.Second), "held_events", b.held.Len(), "floor", t.floor)
+		}
+	}
+}
+
+// horizon is the lowest floor of the open batches; false when none is open.
+func (b *Bus) horizon() (int64, bool) {
+	first, low := true, int64(0)
+	for t := range b.open {
+		if first || t.floor < low {
+			first, low = false, t.floor
+		}
+	}
+	return low, !first
+}
+
+func (b *Bus) deliver(e Event) {
+	for s := range b.subs {
+		select {
+		case s.c <- e:
+		default:
+			s.once.Do(func() { close(s.lagged) })
+		}
+	}
+}
+
+// seqHeap orders held events by sequence number.
+type seqHeap []Event
+
+func (h seqHeap) Len() int           { return len(h) }
+func (h seqHeap) Less(i, j int) bool { return h[i].Seq < h[j].Seq }
+func (h seqHeap) Swap(i, j int)      { h[i], h[j] = h[j], h[i] }
+func (h *seqHeap) Push(x any)        { *h = append(*h, x.(Event)) }
+func (h *seqHeap) Pop() any {
+	old := *h
+	e := old[len(old)-1]
+	*h = old[:len(old)-1]
+	return e
 }
