@@ -83,7 +83,9 @@ func TestDevicesList(t *testing.T) {
 	if err != nil || len(list.Devices) != 1 || list.Devices[0].Name != "Laptop" || list.Devices[0].Provider != "webpush" {
 		t.Fatalf("devices %+v %v", list, err)
 	}
-	e.Notify.Remove(ctx, owner, list.Devices[0].ID)
+	if err := e.Notify.Remove(ctx, owner, list.Devices[0].ID); err != nil {
+		t.Fatal(err)
+	}
 	if list, _ = e.Notify.Devices(ctx, owner); len(list.Devices) != 0 {
 		t.Fatal("removed devices are not listed")
 	}
@@ -101,8 +103,12 @@ func TestQuestionNotifiesWithAgentMachineAndTitle(t *testing.T) {
 	e, _, a := setup(t)
 	sub := e.Bus.Subscribe(20)
 	defer sub.Close()
-	e.Review.Show(ctx, a, spec.ShowInput{Title: "Checkout redesign", RetryID: "r1", Attachments: []spec.Attachment{file(e)}})
-	e.Review.Ask(ctx, a, spec.AskInput{Text: "Keep promo?", Notify: "keep promo field visible?", Waiting: true, RetryID: "q1"})
+	if _, err := e.Review.Show(ctx, a, spec.ShowInput{Title: "Checkout redesign", RetryID: "r1", Attachments: []spec.Attachment{file(e)}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Review.Ask(ctx, a, spec.AskInput{Text: "Keep promo?", Notify: "keep promo field visible?", Waiting: true, RetryID: "q1"}); err != nil {
+		t.Fatal(err)
+	}
 	drain(t, e, sub)
 	msgs := e.Push.Messages()
 	if len(msgs) != 2 {
@@ -119,27 +125,37 @@ func TestPostCooldownAndFinished(t *testing.T) {
 	sub := e.Bus.Subscribe(50)
 	defer sub.Close()
 	show, _ := e.Review.Show(ctx, a, spec.ShowInput{Title: "Task", RetryID: "r1", Attachments: []spec.Attachment{file(e)}})
-	e.Review.Show(ctx, a, spec.ShowInput{Title: "progress", RetryID: "r2", Attachments: []spec.Attachment{file(e)}})
+	if _, err := e.Review.Show(ctx, a, spec.ShowInput{Title: "progress", RetryID: "r2", Attachments: []spec.Attachment{file(e)}}); err != nil {
+		t.Fatal(err)
+	}
 	drain(t, e, sub)
 	if n := len(e.Push.Messages()); n != 1 {
 		t.Fatalf("a second post within the cooldown must not notify, got %d", n)
 	}
 	e.Clock.Advance(notify.PostCooldown)
-	e.Review.Show(ctx, a, spec.ShowInput{Title: "progress 2", RetryID: "r3", Attachments: []spec.Attachment{file(e)}})
+	if _, err := e.Review.Show(ctx, a, spec.ShowInput{Title: "progress 2", RetryID: "r3", Attachments: []spec.Attachment{file(e)}}); err != nil {
+		t.Fatal(err)
+	}
 	drain(t, e, sub)
 	if n := len(e.Push.Messages()); n != 2 {
 		t.Fatalf("a post after the cooldown notifies, got %d", n)
 	}
 	// The owner's own status changes never notify; the agent finishing does.
-	e.Review.SetThreadStatus(ctx, owner, show.ThreadID, spec.ThreadApproved)
-	e.Review.Done(ctx, a, show.ThreadID, "")
+	if err := e.Review.SetThreadStatus(ctx, owner, show.ThreadID, spec.ThreadApproved); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Review.Done(ctx, a, show.ThreadID, ""); err != nil {
+		t.Fatal(err)
+	}
 	drain(t, e, sub)
 	msgs := e.Push.Messages()
 	if len(msgs) != 3 || msgs[2].Body != "Finished: ready for your review." {
 		t.Fatalf("finished notification: %+v", msgs)
 	}
 	// Replies and deliveries never notify.
-	e.Review.AddReply(ctx, owner, spec.ReplyInput{PostID: show.PostID, Kind: spec.ReplyNote, Text: "x"})
+	if _, err := e.Review.AddReply(ctx, owner, spec.ReplyInput{PostID: show.PostID, Kind: spec.ReplyNote, Text: "x"}); err != nil {
+		t.Fatal(err)
+	}
 	drain(t, e, sub)
 	if len(e.Push.Messages()) != 3 {
 		t.Fatal("the owner's own reply notified")
@@ -162,7 +178,9 @@ func TestFailuresAreLoggedAndGoneDevicesDisabled(t *testing.T) {
 	}
 	e.Push.Fail = nil
 	e.Push.Gone = true
-	e.Notify.Test(ctx, owner)
+	if n, err := e.Notify.Test(ctx, owner); n != 0 {
+		t.Fatalf("a gone device must not count as sent: %d (%v)", n, err)
+	}
 	e.Push.Gone = false
 	if n, _ := e.Notify.Test(ctx, owner); n != 0 {
 		t.Fatal("a gone device must be disabled")
@@ -177,7 +195,9 @@ func TestRunConsumesBus(t *testing.T) {
 	for e.Bus.Len() == 0 {
 		time.Sleep(time.Millisecond)
 	}
-	e.Review.Ask(ctx, a, spec.AskInput{Title: "T", Text: "q?", RetryID: "q1"})
+	if _, err := e.Review.Ask(ctx, a, spec.AskInput{Title: "T", Text: "q?", RetryID: "q1"}); err != nil {
+		t.Fatal(err)
+	}
 	deadline := time.Now().Add(2 * time.Second)
 	for len(e.Push.Messages()) == 0 && time.Now().Before(deadline) {
 		time.Sleep(5 * time.Millisecond)

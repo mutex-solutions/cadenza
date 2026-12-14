@@ -24,10 +24,10 @@ func main() {
 	}
 	for path, body := range files {
 		full := filepath.Join(*root, path)
-		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil { //nolint:gosec // source tree directories, readable by all
 			fail(err)
 		}
-		if err := os.WriteFile(full, []byte(body), 0o644); err != nil {
+		if err := os.WriteFile(full, []byte(body), 0o644); err != nil { //nolint:gosec // generated source files, committed to git
 			fail(err)
 		}
 	}

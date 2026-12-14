@@ -530,20 +530,20 @@ func (s *Service) toResponse(ctx context.Context, owner kernel.OwnerID, r *Reply
 	return out, nil
 }
 
-func firstLine(s string, max int) string {
+func firstLine(s string, limit int) string {
 	for i, c := range s {
 		if c == '\n' {
 			s = s[:i]
 			break
 		}
 	}
-	return clipRunes(s, max)
+	return clipRunes(s, limit)
 }
 
-func clipRunes(s string, max int) string {
+func clipRunes(s string, limit int) string {
 	n := 0
 	for i := range s {
-		if n == max {
+		if n == limit {
 			return s[:i]
 		}
 		n++

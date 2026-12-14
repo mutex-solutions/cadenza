@@ -171,7 +171,8 @@ func TestResultAndRetryID(t *testing.T) {
 	if r := Result(make(chan int), nil); !r.IsError {
 		t.Fatal("unmarshalable value must be an error")
 	}
-	if RetryID("a") == RetryID("b") || RetryID("a") != RetryID("a") {
+	first, again, other := RetryID("a"), RetryID("a"), RetryID("b")
+	if first != again || first == other {
 		t.Fatal("RetryID must be deterministic and distinct")
 	}
 }

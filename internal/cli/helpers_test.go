@@ -73,10 +73,16 @@ func TestOlderThan(t *testing.T) {
 
 func TestGitRemote(t *testing.T) {
 	dir := t.TempDir()
-	os.MkdirAll(filepath.Join(dir, ".git"), 0o755)
-	os.WriteFile(filepath.Join(dir, ".git", "config"), []byte("[core]\n\tbare = false\n[remote \"origin\"]\n\turl = https://user:tok@github.com/acme/app.git\n"), 0o644)
+	if err := os.MkdirAll(filepath.Join(dir, ".git"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".git", "config"), []byte("[core]\n\tbare = false\n[remote \"origin\"]\n\turl = https://user:tok@github.com/acme/app.git\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	sub := filepath.Join(dir, "a", "b")
-	os.MkdirAll(sub, 0o755)
+	if err := os.MkdirAll(sub, 0o700); err != nil {
+		t.Fatal(err)
+	}
 	if got := gitRemote(sub); got != "https://github.com/acme/app.git" {
 		t.Fatalf("gitRemote = %q", got)
 	}

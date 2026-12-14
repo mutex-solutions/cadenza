@@ -31,6 +31,7 @@ type Deps struct {
 	BaseURL   string
 }
 
+// NewService returns the review service over its ports.
 func NewService(d Deps) *Service {
 	return &Service{store: d.Store, files: d.Files, templates: d.Templates, render: d.Renderer,
 		clock: d.Clock, pub: d.Publisher, baseURL: strings.TrimRight(d.BaseURL, "/")}
@@ -66,12 +67,12 @@ func (rc *recorder) add(ctx context.Context, e eventlog.Event) (int64, error) {
 }
 
 // checkText validates a required or optional text field's length.
-func checkText(field, v string, required bool, max int) error {
+func checkText(field, v string, required bool, limit int) error {
 	if required && strings.TrimSpace(v) == "" {
 		return kernel.Invalid("%s is required", field)
 	}
-	if utf8.RuneCountInString(v) > max {
-		return kernel.Invalid("%s is too long (%d characters; the limit is %d)", field, utf8.RuneCountInString(v), max)
+	if utf8.RuneCountInString(v) > limit {
+		return kernel.Invalid("%s is too long (%d characters; the limit is %d)", field, utf8.RuneCountInString(v), limit)
 	}
 	return nil
 }

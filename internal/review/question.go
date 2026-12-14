@@ -30,6 +30,7 @@ type Question struct {
 	ClosedAt    *time.Time
 }
 
+// Open reports whether the question still waits for an answer.
 func (q *Question) Open() bool { return q.Status == spec.QuestionOpen }
 
 func (q *Question) close(status string, now time.Time) error {

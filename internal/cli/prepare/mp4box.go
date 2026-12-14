@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 )
 
 // This file reads the ISO base media (MP4) box structure: just enough to
@@ -35,7 +36,7 @@ func readBoxes(r io.ReaderAt, start, end int64) ([]box, error) {
 			return nil, fmt.Errorf("%w: %d stray bytes at %d", errBadMP4, end-off, off)
 		}
 		if _, err := r.ReadAt(h[:8], off); err != nil {
-			return nil, fmt.Errorf("%w: %v", errBadMP4, err)
+			return nil, fmt.Errorf("%w: %w", errBadMP4, err)
 		}
 		b := box{typ: string(h[4:8]), off: off, size: int64(binary.BigEndian.Uint32(h[:4])), hdr: 8}
 		switch b.size {
@@ -43,9 +44,13 @@ func readBoxes(r io.ReaderAt, start, end int64) ([]box, error) {
 			b.size = end - off
 		case 1: // 64-bit size follows
 			if _, err := r.ReadAt(h[8:16], off+8); err != nil {
-				return nil, fmt.Errorf("%w: %v", errBadMP4, err)
+				return nil, fmt.Errorf("%w: %w", errBadMP4, err)
 			}
-			b.size = int64(binary.BigEndian.Uint64(h[8:16]))
+			size := binary.BigEndian.Uint64(h[8:16])
+			if size > math.MaxInt64 {
+				return nil, fmt.Errorf("%w: box size %d at %d", errBadMP4, size, off)
+			}
+			b.size = int64(size)
 			b.hdr = 16
 		}
 		if b.size < b.hdr || b.size > end-off {
@@ -147,7 +152,7 @@ func (n *node) size() int64 {
 
 // encode appends the encoded box to b.
 func (n *node) encode(b []byte) []byte {
-	b = binary.BigEndian.AppendUint32(b, uint32(n.size()))
+	b = binary.BigEndian.AppendUint32(b, uint32(n.size())) //nolint:gosec // moov is capped at maxMoovBytes (256 MiB), so every box in it fits 32 bits
 	b = append(b, n.typ...)
 	if n.kids == nil {
 		return append(b, n.data...)
@@ -169,7 +174,7 @@ func readMoov(r io.ReaderAt, boxes []box) (*node, box, error) {
 		}
 		payload := make([]byte, b.size-b.hdr)
 		if _, err := r.ReadAt(payload, b.off+b.hdr); err != nil {
-			return nil, b, fmt.Errorf("%w: %v", errBadMP4, err)
+			return nil, b, fmt.Errorf("%w: %w", errBadMP4, err)
 		}
 		n, err := parseNode("moov", payload)
 		return n, b, err
@@ -212,12 +217,12 @@ func setChunkOffsets(n *node, offs []uint64, co64 bool) {
 	}
 	data := make([]byte, 8, 8+len(offs)*width)
 	copy(data[:4], n.data[:4])
-	binary.BigEndian.PutUint32(data[4:8], uint32(len(offs)))
+	binary.BigEndian.PutUint32(data[4:8], uint32(len(offs))) //nolint:gosec // the count came from a 32-bit field in the same box
 	for _, o := range offs {
 		if co64 {
 			data = binary.BigEndian.AppendUint64(data, o)
 		} else {
-			data = binary.BigEndian.AppendUint32(data, uint32(o))
+			data = binary.BigEndian.AppendUint32(data, uint32(o)) //nolint:gosec // callers pass co64 when any offset needs 64 bits
 		}
 	}
 	n.data = data

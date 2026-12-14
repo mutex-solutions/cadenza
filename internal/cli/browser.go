@@ -37,7 +37,7 @@ func desktopOpener(goos string, getenv func(string) string) func(string) error {
 		return nil
 	}
 	return func(link string) error {
-		cmd := exec.Command(name, append(args, link)...)
+		cmd := exec.Command(name, append(args, link)...) //nolint:gosec // name is a fixed opener per OS; the link is one argument, never a shell
 		if err := cmd.Start(); err != nil {
 			return err
 		}

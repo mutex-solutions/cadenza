@@ -18,6 +18,7 @@ type Service struct {
 	clock  kernel.Clock
 }
 
+// NewService returns the template catalog service over its ports.
 func NewService(repo Repo, render template.Renderer, clock kernel.Clock) *Service {
 	return &Service{repo: repo, render: render, clock: clock}
 }

@@ -137,8 +137,9 @@ func remap(o uint64, boxes []box, moovBox box, newOff map[int64]int64) (uint64, 
 		if b.off == moovBox.off {
 			continue
 		}
-		if o >= uint64(b.off) && o < uint64(b.off+b.size) {
-			return o - uint64(b.off) + uint64(newOff[b.off]), nil
+		// Offsets and sizes are non-negative: parseBoxes rejects anything else.
+		if o >= uint64(b.off) && o < uint64(b.off+b.size) { //nolint:gosec // non-negative, see above
+			return o - uint64(b.off) + uint64(newOff[b.off]), nil //nolint:gosec // non-negative, see above
 		}
 	}
 	return 0, fmt.Errorf("%w: chunk offset %d is outside the media data", errBadMP4, o)

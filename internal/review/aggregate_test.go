@@ -71,15 +71,21 @@ func TestThreadUnread(t *testing.T) {
 	if th.Unread() {
 		t.Fatal("read thread")
 	}
-	th.AddPost(t0.Add(time.Minute))
+	if _, err := th.AddPost(t0.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
 	if !th.Unread() {
 		t.Fatal("a new post makes it unread")
 	}
-	th.ApplyVerdict(spec.VerdictApprove, t0.Add(2*time.Minute))
+	if err := th.ApplyVerdict(spec.VerdictApprove, t0.Add(2*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
 	if th.Unread() {
 		t.Fatal("the owner's own verdict is not news")
 	}
-	th.SetStatus(spec.ThreadArchived, t0.Add(3*time.Minute))
+	if err := th.SetStatus(spec.ThreadArchived, t0.Add(3*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
 	if th.Unread() {
 		t.Fatal("the owner's own status change is not news")
 	}

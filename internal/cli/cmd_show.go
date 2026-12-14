@@ -202,9 +202,14 @@ func withWarnings(v any, warnings []string) any {
 	if len(warnings) == 0 {
 		return v
 	}
-	b, _ := json.Marshal(v)
+	b, err := json.Marshal(v)
+	if err != nil {
+		return v
+	}
 	var m map[string]any
-	json.Unmarshal(b, &m)
+	if err := json.Unmarshal(b, &m); err != nil || m == nil {
+		return v // not a JSON object: warnings have nowhere to go
+	}
 	m["warnings"] = warnings
 	return m
 }

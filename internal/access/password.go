@@ -23,6 +23,10 @@ const (
 	MaxPassword  = 256
 )
 
+// maxHashLen bounds a stored hash's length (real ones are argonKeyLen bytes),
+// so a corrupt row can't ask argon2 for a huge key.
+const maxHashLen = 1024
+
 // CheckPasswordRules returns an error if the password is too weak to set.
 func CheckPasswordRules(pw string) error {
 	if len(pw) < MinPassword {
@@ -58,9 +62,9 @@ func VerifyPassword(pw, encoded string) bool {
 	}
 	salt, err1 := base64.RawStdEncoding.DecodeString(parts[3])
 	want, err2 := base64.RawStdEncoding.DecodeString(parts[4])
-	if err1 != nil || err2 != nil || len(want) == 0 {
+	if err1 != nil || err2 != nil || len(want) == 0 || len(want) > maxHashLen {
 		return false
 	}
-	got := argon2.IDKey([]byte(pw), salt, t, m, p, uint32(len(want)))
+	got := argon2.IDKey([]byte(pw), salt, t, m, p, uint32(len(want))) //nolint:gosec // len(want) <= maxHashLen, checked above
 	return subtle.ConstantTimeCompare(got, want) == 1
 }

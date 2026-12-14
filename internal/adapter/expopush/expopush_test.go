@@ -15,7 +15,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/notify"
 )
 
-const goodToken = `"ExponentPushToken[abc123_-XYZ]"`
+const goodToken = `"ExponentPushToken[abc123_-XYZ]"` //nolint:gosec // synthetic device token for tests
 
 // fake returns a server that answers each request with the next handler
 // output and records every request body.
@@ -89,7 +89,9 @@ func TestSendNoAccessTokenNoData(t *testing.T) {
 		}
 		b, _ := io.ReadAll(r.Body)
 		var msgs []map[string]any
-		json.Unmarshal(b, &msgs)
+		if err := json.Unmarshal(b, &msgs); err != nil {
+			t.Error(err)
+		}
 		if _, ok := msgs[0]["data"]; ok {
 			t.Errorf("empty data should be omitted")
 		}

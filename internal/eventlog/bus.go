@@ -22,6 +22,7 @@ type Subscription struct {
 	bus    *Bus
 }
 
+// NewBus returns a bus with no subscribers.
 func NewBus() *Bus { return &Bus{subs: map[*Subscription]struct{}{}} }
 
 // Subscribe returns a subscription with a buffer of size n.

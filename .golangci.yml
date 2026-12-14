@@ -1,0 +1,273 @@
+# golangci-lint v2 configuration: the Go half of the code guidelines
+# (CONTRIBUTING.md, ARCHITECTURE.md). The version is pinned in the Makefile and
+# in CI. File and function length and argument counts are checked by
+# `go run ./cmd/cadenza-check size`, which keeps a shrink-only baseline.
+version: "2"
+
+run:
+  build-tags: [nodynamic]
+  tests: true
+
+linters:
+  default: none
+  enable:
+    - govet
+    - staticcheck
+    - errcheck
+    - errorlint
+    - gosec
+    - revive
+    - gocyclo
+    - depguard
+    - dupl
+    - misspell
+    - contextcheck
+    - nilerr
+    - ineffassign
+    - unused
+
+  settings:
+    gocyclo:
+      # Guidelines §4: complexity 10 is a warning in review, 15 fails.
+      min-complexity: 15
+    dupl:
+      # About 15 duplicated lines of typical code (guidelines §5); dupl
+      # counts syntax tokens, so dense lines reach it sooner.
+      threshold: 100
+    misspell:
+      # No locale: the project writes British English ("behaviour", "licence").
+      mode: default
+    errcheck:
+      exclude-functions:
+        # Writing a response body: the only failure is a client that went away.
+        - io.WriteString
+        - (net/http.ResponseWriter).Write
+        # Deferred rollback after a commit always returns sql.ErrTxDone.
+        - (*database/sql.Tx).Rollback
+    gosec:
+      excludes:
+        # G104 duplicates errcheck.
+        - G104
+    revive:
+      rules:
+        - name: exported
+        - name: package-comments
+        - name: var-naming
+        - name: error-return
+        - name: error-strings
+        - name: error-naming
+        - name: errorf
+        - name: context-as-argument
+        - name: context-keys-type
+        - name: unexported-return
+        - name: indent-error-flow
+        - name: blank-imports
+        - name: dot-imports
+        - name: range
+        - name: receiver-naming
+        - name: time-naming
+        - name: increment-decrement
+        - name: superfluous-else
+        - name: unreachable-code
+        - name: redefines-builtin-id
+        - name: empty-block
+
+    depguard:
+      # The dependency rule (ARCHITECTURE.md). Test files may wire real
+      # adapters through internal/testkit, so the layer rules skip them.
+      rules:
+        kernel:
+          list-mode: strict
+          files: ["**/internal/kernel/*.go", "!$test"]
+          allow: [$gostd]
+        pure-rules:
+          # Rules with no I/O shared by the CLI and the server.
+          list-mode: strict
+          files:
+            - "**/internal/media/*.go"
+            - "**/internal/template/*.go"
+            - "**/internal/spec/*.go"
+            - "!$test"
+          allow:
+            - $gostd
+            - github.com/mutex-solutions/cadenza/internal/kernel
+            - github.com/mutex-solutions/cadenza/internal/media
+        contexts:
+          # A context imports the standard library, kernel, the spec, the pure
+          # rules and other contexts' service APIs. Never an adapter, the
+          # transport or an SDK: declare a port in ports.go instead.
+          list-mode: strict
+          files:
+            - "**/internal/access/*.go"
+            - "**/internal/review/*.go"
+            - "**/internal/catalog/*.go"
+            - "**/internal/files/*.go"
+            - "**/internal/notify/*.go"
+            - "**/internal/eventlog/*.go"
+            - "!$test"
+          allow:
+            - $gostd
+            - github.com/mutex-solutions/cadenza/internal/kernel
+            - github.com/mutex-solutions/cadenza/internal/spec
+            - github.com/mutex-solutions/cadenza/internal/media
+            - github.com/mutex-solutions/cadenza/internal/template
+            - github.com/mutex-solutions/cadenza/internal/access
+            - github.com/mutex-solutions/cadenza/internal/review
+            - github.com/mutex-solutions/cadenza/internal/catalog
+            - github.com/mutex-solutions/cadenza/internal/files
+            - github.com/mutex-solutions/cadenza/internal/notify
+            - github.com/mutex-solutions/cadenza/internal/eventlog
+            # Password hashing in access: a pure function, no I/O.
+            - golang.org/x/crypto/argon2
+          deny:
+            - pkg: github.com/mutex-solutions/cadenza/internal/adapter
+              desc: contexts never import adapters; add a port in ports.go and wire the adapter in internal/server
+            - pkg: github.com/mutex-solutions/cadenza/internal/server
+              desc: contexts never import the transport; internal/server calls the context
+            - pkg: github.com/mutex-solutions/cadenza/internal/cli
+              desc: contexts never import the CLI
+            - pkg: github.com/mutex-solutions/cadenza/internal/testkit
+              desc: testkit is for tests only
+        adapters:
+          files: ["**/internal/adapter/**", "!$test"]
+          deny:
+            - pkg: github.com/mutex-solutions/cadenza/internal/server
+              desc: adapters implement ports; only internal/server wires them
+            - pkg: github.com/mutex-solutions/cadenza/internal/cli
+              desc: adapters never import the CLI
+            - pkg: github.com/mutex-solutions/cadenza/internal/testkit
+              desc: testkit is for tests only
+        cli:
+          # The CLI runs on agent machines and talks to the server over HTTP.
+          files: ["**/internal/cli/**", "!$test"]
+          deny:
+            - pkg: github.com/mutex-solutions/cadenza/internal/server
+              desc: the CLI talks to the server over HTTP, through internal/spec
+            - pkg: github.com/mutex-solutions/cadenza/internal/adapter
+              desc: the CLI never links storage, blob or push adapters
+            - pkg: github.com/mutex-solutions/cadenza/internal/testkit
+              desc: testkit is for tests only
+        # Contexts talk through each other's service API (the top-level
+        # package), never through sub-packages.
+        no-internals-of-access:
+          files: ["$all", "!**/internal/access/**"]
+          deny:
+            - pkg: github.com/mutex-solutions/cadenza/internal/access/
+              desc: use the access service API, not its sub-packages
+        no-internals-of-review:
+          files: ["$all", "!**/internal/review/**"]
+          deny:
+            - pkg: github.com/mutex-solutions/cadenza/internal/review/
+              desc: use the review service API, not its sub-packages
+        no-internals-of-catalog:
+          files: ["$all", "!**/internal/catalog/**"]
+          deny:
+            - pkg: github.com/mutex-solutions/cadenza/internal/catalog/
+              desc: use the catalog service API, not its sub-packages
+        no-internals-of-files:
+          files: ["$all", "!**/internal/files/**"]
+          deny:
+            - pkg: github.com/mutex-solutions/cadenza/internal/files/
+              desc: use the files service API, not its sub-packages
+        no-internals-of-notify:
+          files: ["$all", "!**/internal/notify/**"]
+          deny:
+            - pkg: github.com/mutex-solutions/cadenza/internal/notify/
+              desc: use the notify service API, not its sub-packages
+        no-internals-of-eventlog:
+          files: ["$all", "!**/internal/eventlog/**"]
+          deny:
+            - pkg: github.com/mutex-solutions/cadenza/internal/eventlog/
+              desc: use the eventlog API, not its sub-packages
+
+  exclusions:
+    generated: lax
+    presets:
+      # Unchecked Close, Flush, print and os.Remove calls: the accepted Go idiom.
+      - std-error-handling
+      - common-false-positives
+    rules:
+      # Baseline: functions already over the complexity limit when the check
+      # started (2026-12). Split one when you touch it, then delete its line;
+      # never add to this list.
+      - path: cmd/cadenza\-gen/typescript\.go$
+        linters: [gocyclo]
+        text: 'of func `(TypeScript)` is high'
+      - path: internal/access/service_test\.go$
+        linters: [gocyclo]
+        text: 'of func `(TestPairingFlow|TestSessionKeys)` is high'
+      - path: internal/adapter/diskblob/diskblob_test\.go$
+        linters: [gocyclo]
+        text: 'of func `(TestRoundTrip)` is high'
+      - path: internal/adapter/s3/integration_test\.go$
+        linters: [gocyclo]
+        text: 'of func `(TestRealStore)` is high'
+      - path: internal/adapter/s3/store_test\.go$
+        linters: [gocyclo]
+        text: 'of func `(TestEndToEnd|TestPresignPutSignsChecksumAndType)` is high'
+      - path: internal/adapter/sqlstore/storetest/storetest\.go$
+        linters: [gocyclo]
+        text: 'of func `(testAccess|testReplies)` is high'
+      - path: internal/catalog/service_test\.go$
+        linters: [gocyclo]
+        text: 'of func `(TestGetAndLookup)` is high'
+      - path: internal/cli/cli_test\.go$
+        linters: [gocyclo]
+        text: 'of func `(TestShowAskWaitResponses)` is high'
+      - path: internal/cli/client\.go$
+        linters: [gocyclo]
+        text: 'of func `(\(\*App\)\.do)` is high'
+      - path: internal/cli/cmd_ask\.go$
+        linters: [gocyclo]
+        text: 'of func `(cmdWait)` is high'
+      - path: internal/cli/cmd_login\.go$
+        linters: [gocyclo]
+        text: 'of func `(cmdLogin)` is high'
+      - path: internal/cli/cmd_show\.go$
+        linters: [gocyclo]
+        text: 'of func `(\(\*App\)\.buildShow)` is high'
+      - path: internal/cli/prepare/faststart\.go$
+        linters: [gocyclo]
+        text: 'of func `(fastStart)` is high'
+      - path: internal/e2e/e2e_test\.go$
+        linters: [gocyclo]
+        text: 'of func `(TestDoneWhenScenario)` is high'
+      - path: internal/media/detect\.go$
+        linters: [gocyclo]
+        text: 'of func `(Detect)` is high'
+      - path: internal/review/agent\.go$
+        linters: [gocyclo]
+        text: 'of func `(\(\*Service\)\.AckReplies|\(\*Service\)\.Ask|\(\*Service\)\.Show)` is high'
+      - path: internal/review/aggregate_test\.go$
+        linters: [gocyclo]
+        text: 'of func `(TestThreadLifecycle)` is high'
+      - path: internal/review/nextstep\.go$
+        linters: [gocyclo]
+        text: 'of func `(NextStep)` is high'
+      - path: internal/review/owner\.go$
+        linters: [gocyclo]
+        text: 'of func `(\(\*Service\)\.AddReply)` is high'
+      - path: internal/review/service_test\.go$
+        linters: [gocyclo]
+        text: 'of func `(TestAskAnswerWaitResponsesAck|TestShowCreatesThreadAndIsIdempotent|TestVerdictsCommentsAndAgentReply)` is high'
+      - path: internal/server/httpapi/api_test\.go$
+        linters: [gocyclo]
+        text: 'of func `(TestShowAskWaitAnswerFlow)` is high'
+      - path: internal/server/httpapi/handlers\.go$
+        linters: [gocyclo]
+        text: 'of func `(\(\*API\)\.handlers)` is high'
+      - path: internal/server/httpapi/stream\.go$
+        linters: [gocyclo]
+        text: 'of func `(\(\*API\)\.stream)` is high'
+      - path: internal/server/mcphttp/mcphttp_test\.go$
+        linters: [gocyclo]
+        text: 'of func `(TestCloudAgentFlow)` is high'
+      - path: internal/spec/spec_test\.go$
+        linters: [gocyclo]
+        text: 'of func `(TestEndpointsAreWellFormed)` is high'
+      - path: internal/template/check\.go$
+        linters: [gocyclo]
+        text: 'of func `(checkBlock|checkChoices|checkMetrics|checkTable)` is high'
+      - path: internal/template/definition\.go$
+        linters: [gocyclo]
+        text: 'of func `(\(Definition\)\.checkFields)` is high'

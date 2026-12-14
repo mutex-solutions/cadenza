@@ -15,6 +15,7 @@ import (
 // Kind is what a file is shown as.
 type Kind string
 
+// The kinds of stored file.
 const (
 	KindImage    Kind = "image"    // WebP, viewable
 	KindVideo    Kind = "video"    // MP4 H.264, playable
@@ -37,6 +38,7 @@ const (
 	TypeOctetStream = "application/octet-stream"
 )
 
+// Size and dimension limits for stored files.
 const (
 	MB = 1 << 20
 
@@ -107,8 +109,8 @@ func (f FileRef) Validate() error {
 		return kernel.Invalid("file %q has type %q, which is not stored", f.Name, f.Type).
 			WithFix("use %s, %s, %s, %s or %s", TypeWebP, TypeMP4, TypeHTML, TypePDF, TypeOctetStream)
 	}
-	if max := MaxBytes(f.Type); f.Size > max {
-		return kernel.Invalid("file %q is %s; the limit for %s is %s", f.Name, HumanSize(f.Size), KindOf(f.Type), HumanSize(max))
+	if limit := MaxBytes(f.Type); f.Size > limit {
+		return kernel.Invalid("file %q is %s; the limit for %s is %s", f.Name, HumanSize(f.Size), KindOf(f.Type), HumanSize(limit))
 	}
 	if err := ValidName(f.Name); err != nil {
 		return err

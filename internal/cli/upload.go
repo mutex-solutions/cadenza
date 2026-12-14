@@ -35,11 +35,13 @@ func (a *App) abs(p string) string {
 func (a *App) prepareFiles(ctx context.Context, paths []string) (out []prepared, warnings []string, cleanup func(), err error) {
 	cleanup = func() {
 		for _, p := range out {
-			p.Cleanup()
+			if err := p.Cleanup(); err != nil {
+				fmt.Fprintf(a.Stderr, "cadenza: could not remove temporary files: %v\n", err)
+			}
 		}
 	}
 	for _, p := range paths {
-		pp, err := prepare.PrepareFile(ctx, a.abs(p), prepare.Options{TempDir: os.TempDir(), AllowFFmpeg: true})
+		pp, err := prepare.File(ctx, a.abs(p), prepare.Options{TempDir: os.TempDir(), AllowFFmpeg: true})
 		if err != nil {
 			cleanup()
 			return nil, nil, func() {}, err
@@ -137,7 +139,7 @@ func (c *client) put(ctx context.Context, up spec.Upload, open func() (io.ReadCl
 
 // download saves a file from a signed link to dir/name and returns the path.
 func (a *App) download(ctx context.Context, url, dir, name string) (string, error) {
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o755); err != nil { //nolint:gosec // the agent's own output folder for downloaded files
 		return "", err
 	}
 	name = filepath.Base(strings.ReplaceAll(name, "\\", "/"))

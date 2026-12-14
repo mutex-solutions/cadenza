@@ -26,7 +26,7 @@ func TestNewDefaults(t *testing.T) {
 }
 
 func TestTokenURLOverride(t *testing.T) {
-	s, err := New(Config{ServiceAccountJSON: saJSON(t, "https://oauth2.googleapis.com/token", pkcs8PEM(t, rsaKey(t))), TokenURL: "http://fake/token"})
+	s, err := New(Config{ServiceAccountJSON: saJSON(t, "https://oauth2.googleapis.com/token", pkcs8PEM(t, rsaKey(t))), TokenURL: "http://fake/token"}) //nolint:gosec // generated test key and fake URL
 	if err != nil {
 		t.Fatal(err)
 	}

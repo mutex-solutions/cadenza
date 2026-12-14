@@ -71,11 +71,11 @@ type fakeGoogle struct {
 }
 
 func (f *fakeGoogle) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	switch {
-	case r.URL.Path == "/token":
+	switch r.URL.Path {
+	case "/token":
 		f.tokenCalls.Add(1)
 		f.checkToken(w, r)
-	case r.URL.Path == "/v1/projects/proj-1/messages:send":
+	case "/v1/projects/proj-1/messages:send":
 		f.sendCalls.Add(1)
 		if r.Header.Get("Authorization") != "Bearer at-1" {
 			f.t.Errorf("Authorization = %q", r.Header.Get("Authorization"))
@@ -113,8 +113,12 @@ func (f *fakeGoogle) checkToken(w http.ResponseWriter, r *http.Request) {
 	var header, claims map[string]any
 	hb, _ := base64.RawURLEncoding.DecodeString(parts[0])
 	cb, _ := base64.RawURLEncoding.DecodeString(parts[1])
-	json.Unmarshal(hb, &header)
-	json.Unmarshal(cb, &claims)
+	if err := json.Unmarshal(hb, &header); err != nil {
+		f.t.Errorf("bad JWT part: %v", err)
+	}
+	if err := json.Unmarshal(cb, &claims); err != nil {
+		f.t.Errorf("bad JWT part: %v", err)
+	}
 	if header["alg"] != "RS256" || header["typ"] != "JWT" || header["kid"] != "kid-1" {
 		f.t.Errorf("header = %v", header)
 	}
@@ -194,12 +198,16 @@ func TestTokenCaching(t *testing.T) {
 		t.Fatalf("token calls %d, sends %d", f.tokenCalls.Load(), f.sendCalls.Load())
 	}
 	clock.Advance(58 * time.Minute)
-	s.Send(ctx, json.RawMessage(`"x"`), notify.Message{})
+	if _, err := s.Send(ctx, json.RawMessage(`"x"`), notify.Message{}); err != nil {
+		t.Fatal(err)
+	}
 	if f.tokenCalls.Load() != 1 {
 		t.Fatalf("refreshed too early")
 	}
 	clock.Advance(90 * time.Second) // within a minute of expiry
-	s.Send(ctx, json.RawMessage(`"x"`), notify.Message{})
+	if _, err := s.Send(ctx, json.RawMessage(`"x"`), notify.Message{}); err != nil {
+		t.Fatal(err)
+	}
 	if f.tokenCalls.Load() != 2 {
 		t.Fatalf("token calls = %d, want refresh", f.tokenCalls.Load())
 	}

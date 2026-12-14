@@ -186,11 +186,11 @@ func cmdStatus(ctx context.Context, a *App, args []string) error {
 }
 
 // olderThan compares dotted versions like "0.3.1"; "dev" is never older.
-func olderThan(v, min string) bool {
-	if v == "dev" || min == "" {
+func olderThan(v, minimum string) bool {
+	if v == "dev" || minimum == "" {
 		return false
 	}
-	pv, pm := strings.Split(strings.TrimPrefix(v, "v"), "."), strings.Split(strings.TrimPrefix(min, "v"), ".")
+	pv, pm := strings.Split(strings.TrimPrefix(v, "v"), "."), strings.Split(strings.TrimPrefix(minimum, "v"), ".")
 	for i := 0; i < len(pv) || i < len(pm); i++ {
 		var a, b int
 		if i < len(pv) {

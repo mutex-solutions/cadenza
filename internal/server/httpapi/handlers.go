@@ -345,7 +345,8 @@ func (a *API) login(w http.ResponseWriter, r *http.Request, password string) err
 }
 
 func (a *API) cookie(value string, maxAge int) *http.Cookie {
-	return &http.Cookie{Name: CookieName, Value: value, Path: "/", MaxAge: maxAge, HttpOnly: true,
+	return &http.Cookie{ //nolint:gosec // Secure follows the server's TLS setting (SecureCookies)
+		Name: CookieName, Value: value, Path: "/", MaxAge: maxAge, HttpOnly: true,
 		Secure: a.d.SecureCookies, SameSite: http.SameSiteLaxMode}
 }
 

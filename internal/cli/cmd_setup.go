@@ -83,7 +83,7 @@ func cmdSetup(_ context.Context, a *App, args []string) error {
 // upsertBlock writes block between the markers in path, replacing an
 // existing block or appending a new one.
 func upsertBlock(path, block string) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil { //nolint:gosec // agent instruction folders (~/.claude, ~/.codex) hold no secrets
 		return err
 	}
 	old, err := os.ReadFile(path)
