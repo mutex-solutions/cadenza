@@ -2,7 +2,7 @@ module github.com/mutex-solutions/cadenza
 
 go 1.26.0
 
-toolchain go1.26.11
+toolchain go1.26.12
 
 require (
 	github.com/SherClockHolmes/webpush-go v1.4.0
