@@ -25,9 +25,11 @@ type Pools struct {
 	gate chan struct{}
 	// reads is held shared while a read starts, and exclusively by Pause.
 	reads sync.RWMutex
-	// readSlots lets as many reads start at once as the read pool has
-	// connections, so a read never waits for a connection while it holds
-	// reads (a backlog of such reads would make Pause wait for all of them).
+	// readSlots lets at most as many reads start at once as the read pool
+	// has connections. Pause waits for the reads that are starting; without
+	// the slots that could be a whole backlog queued for a connection, with
+	// them it is at most one read per connection, each waiting at most for a
+	// running read to give its connection back.
 	readSlots chan struct{}
 	// bg is background upkeep (SQLite's checkpointer), or nil.
 	bg Background
@@ -109,6 +111,11 @@ func (p *Pools) ExecContext(ctx context.Context, query string, args ...any) (sql
 
 // PrepareContext prepares on the write pool, where any statement may run.
 func (p *Pools) PrepareContext(ctx context.Context, query string) (*sql.Stmt, error) {
+	unlock, err := p.LockWrite(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
 	return p.Write.PrepareContext(ctx, query)
 }
 
@@ -116,6 +123,13 @@ func (p *Pools) PrepareContext(ctx context.Context, query string) (*sql.Stmt, er
 // INSERT … RETURNING arrives as a query too) on the write pool.
 func (p *Pools) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
 	if !isRead(query) {
+		unlock, err := p.LockWrite(ctx)
+		if err != nil {
+			return nil, err
+		}
+		// The rows keep the one write connection until they close, so later
+		// writers still wait for them after the lock is given back.
+		defer unlock()
 		return p.Write.QueryContext(ctx, query, args...)
 	}
 	done, err := p.startRead(ctx)
@@ -129,6 +143,12 @@ func (p *Pools) QueryContext(ctx context.Context, query string, args ...any) (*s
 // QueryRowContext is QueryContext for one row.
 func (p *Pools) QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row {
 	if !isRead(query) {
+		unlock, err := p.LockWrite(ctx)
+		if err != nil {
+			// ctx has ended: the row carries its error.
+			return p.Write.QueryRowContext(ctx, query, args...)
+		}
+		defer unlock()
 		return p.Write.QueryRowContext(ctx, query, args...)
 	}
 	done, err := p.startRead(ctx)

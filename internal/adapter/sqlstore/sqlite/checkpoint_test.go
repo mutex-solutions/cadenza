@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"sync"
 	"testing"
@@ -32,7 +33,7 @@ func newTestCheckpointer(t *testing.T, s *Store, path string, restartAt int64) *
 	if err != nil {
 		t.Fatal(err)
 	}
-	cp := newCheckpointer(c, s.p, restartAt)
+	cp := newCheckpointer(c, s.p, slog.New(slog.DiscardHandler), restartAt)
 	t.Cleanup(cp.Stop)
 	return cp
 }
@@ -86,47 +87,78 @@ func TestPassRestartsALongLog(t *testing.T) {
 	}
 }
 
-// Under a steady stream of reads and writes there is never a moment without
-// a reader on an old snapshot; the pass still restarts the log, because it
-// holds new reads back while the running ones finish.
-func TestPassRestartsUnderSteadyLoad(t *testing.T) {
+// Under a steady stream of overlapping reads and writes there is never a
+// moment without a reader on an old snapshot. The restart still succeeds,
+// every time, because it holds new reads back while the running ones finish.
+// Holding writers alone is not enough: with these readers the log then never
+// restarts (measured 0 of 10).
+func TestRestartSucceedsUnderSteadyReadsAndWrites(t *testing.T) {
 	s, path := openFile(t)
 	ctx := context.Background()
 	cp := newTestCheckpointer(t, s, path, 10)
-	fill(t, s, "before", 50)
+	// Enough rows that each read takes a few milliseconds, like a library
+	// list under load, so the readers overlap.
+	if err := s.inTx(ctx, func(r *repo) error {
+		for i := range 3000 {
+			if err := r.SetSetting(ctx, fmt.Sprintf("seed-%d", i), strings.Repeat("x", 3000)); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
 	stop := make(chan struct{})
 	var wg sync.WaitGroup
 	for range 8 {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			for i := 0; ; i++ {
+			for {
 				select {
 				case <-stop:
 					return
 				default:
 				}
-				if _, err := s.Settings().GetSetting(ctx, fmt.Sprintf("before-%d", i%50)); err != nil {
+				var n int
+				if err := s.p.QueryRowContext(ctx, `SELECT COUNT(*) FROM settings WHERE value LIKE '%y%'`).Scan(&n); err != nil {
 					t.Error(err)
 					return
 				}
 			}
 		}()
 	}
-	fill(t, s, "during", 50)
-	st, err := cp.checkpoint(ctx, "PASSIVE")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := cp.pass(ctx); err != nil {
-		t.Fatal(err)
-	}
-	fill(t, s, "after", 1)
-	n := logPages(t, cp)
-	close(stop)
-	wg.Wait()
-	if n > 10 {
-		t.Fatalf("log has %d pages (was %d) after a pass under load and one commit; it did not restart", n, st.logPages)
+	writes := make(chan struct{})
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		for i := 0; ; i++ {
+			if err := s.Settings().SetSetting(ctx, fmt.Sprintf("w-%d", i), strings.Repeat("z", 3000)); err != nil {
+				t.Error(err)
+				return
+			}
+			select {
+			case writes <- struct{}{}:
+			case <-stop:
+				return
+			}
+		}
+	}()
+	defer func() {
+		close(stop)
+		wg.Wait()
+	}()
+	for round := range 5 {
+		for range 100 {
+			<-writes
+		}
+		restarted, err := cp.pauseAndRestart(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !restarted {
+			t.Fatalf("round %d: the log did not restart under steady load", round)
+		}
 	}
 }
 
@@ -175,5 +207,67 @@ func TestCheckpointerStopsAndReportsErrors(t *testing.T) {
 	cp.setErr(err)
 	if !errors.Is(cp.Err(), err) {
 		t.Fatalf("Err() = %v, want the last failure", cp.Err())
+	}
+}
+
+// A reader that never ends keeps the log from restarting. Each pass gives up
+// quietly until it has missed maxMissedRestarts times in a row; then it fails.
+func TestPassReportsALogThatCannotRestart(t *testing.T) {
+	s, path := openFile(t)
+	ctx := context.Background()
+	cp := newTestCheckpointer(t, s, path, 10)
+	cp.hardLimit = 1 << 30
+	fill(t, s, "before", 20)
+	reader := holdSnapshot(t, s.p.Read)
+	defer reader.Rollback()
+	fill(t, s, "during", 20)
+	for i := 1; i < maxMissedRestarts; i++ {
+		if err := cp.pass(ctx); err != nil {
+			t.Fatalf("pass %d failed before %d misses: %v", i, maxMissedRestarts, err)
+		}
+	}
+	err := cp.pass(ctx)
+	if err == nil || !strings.Contains(err.Error(), "could not restart 10 times in a row") {
+		t.Fatalf("pass %d: %v, want the cannot-restart error", maxMissedRestarts, err)
+	}
+}
+
+// Past the hard limit the first miss is reported.
+func TestPassReportsALogPastTheHardLimit(t *testing.T) {
+	s, path := openFile(t)
+	cp := newTestCheckpointer(t, s, path, 10)
+	cp.hardLimit = 20
+	fill(t, s, "before", 20)
+	reader := holdSnapshot(t, s.p.Read)
+	defer reader.Rollback()
+	fill(t, s, "during", 20)
+	if err := cp.pass(context.Background()); err == nil {
+		t.Fatal("a log past the hard limit that cannot restart was not reported")
+	}
+}
+
+// A failure is logged once, not at every tick, and so is the recovery; Err
+// follows the last pass.
+func TestTickLogsChangesAndKeepsTheError(t *testing.T) {
+	s, path := openFile(t)
+	ctx := context.Background()
+	cp := newTestCheckpointer(t, s, path, 10)
+	var out strings.Builder
+	cp.log = slog.New(slog.NewTextHandler(&out, nil))
+	cp.hardLimit = 20
+	fill(t, s, "before", 20)
+	reader := holdSnapshot(t, s.p.Read)
+	fill(t, s, "during", 20)
+	cp.tick(ctx)
+	cp.tick(ctx)
+	if cp.Err() == nil || strings.Count(out.String(), "sqlite checkpoint failing") != 1 {
+		t.Fatalf("after two failing ticks: err %v, log %q", cp.Err(), out.String())
+	}
+	if err := reader.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	cp.tick(ctx)
+	if cp.Err() != nil || !strings.Contains(out.String(), "sqlite checkpoints work again") {
+		t.Fatalf("after the reader left: err %v, log %q", cp.Err(), out.String())
 	}
 }

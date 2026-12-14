@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"log/slog"
 	"sync"
 	"time"
 
@@ -30,16 +31,25 @@ const (
 	// longer, it is tried again at the next tick.
 	restartPoll = 200 * time.Microsecond
 	restartWait = 50 * time.Millisecond
+	// A log that cannot restart grows, and reads slow down with it. The store
+	// reports it (Ping fails, so /healthz does) after maxMissedRestarts
+	// passes in a row could not restart it, or at once when it is
+	// hardLimitFactor times the restart threshold (256 MB at 4 KB pages).
+	maxMissedRestarts = 10
+	hardLimitFactor   = 4
 )
 
 // checkpointer copies the log into the database file in the background, on
 // its own connection so writers carry on meanwhile, and restarts the log
 // when it has grown, holding the right to write so no commit interleaves.
 type checkpointer struct {
-	db         *sql.DB
-	pools      *sqlstore.Pools
-	restartAt  int64
-	running    bool // start was called
+	db        *sql.DB
+	pools     *sqlstore.Pools
+	log       *slog.Logger
+	restartAt int64 // restart a log longer than this, in pages
+	hardLimit int64 // report a log longer than this, in pages
+	missed    int   // passes in a row that could not restart a long log
+	running   bool  // start was called
 	stopOnce   sync.Once
 	stopSignal chan struct{}
 	stopped    chan struct{}
@@ -48,9 +58,9 @@ type checkpointer struct {
 	err error
 }
 
-func newCheckpointer(db *sql.DB, pools *sqlstore.Pools, restartAt int64) *checkpointer {
-	return &checkpointer{db: db, pools: pools, restartAt: restartAt, stopSignal: make(chan struct{}),
-		stopped: make(chan struct{})}
+func newCheckpointer(db *sql.DB, pools *sqlstore.Pools, log *slog.Logger, restartAt int64) *checkpointer {
+	return &checkpointer{db: db, pools: pools, log: log, restartAt: restartAt, hardLimit: hardLimitFactor * restartAt,
+		stopSignal: make(chan struct{}), stopped: make(chan struct{})}
 }
 
 // start checkpoints every interval until Stop. It keeps ctx's values but
@@ -67,7 +77,7 @@ func (c *checkpointer) start(ctx context.Context, every time.Duration) {
 			case <-c.stopSignal:
 				return
 			case <-t.C:
-				c.setErr(c.pass(ctx))
+				c.tick(ctx)
 			}
 		}
 	}()
@@ -82,6 +92,20 @@ func (c *checkpointer) Stop() {
 		}
 		c.setErr(c.db.Close())
 	})
+}
+
+// tick runs one pass and keeps its outcome for Err, logging when it changes:
+// a failure once (not every second), and the recovery.
+func (c *checkpointer) tick(ctx context.Context) {
+	err := c.pass(ctx)
+	prev := c.Err()
+	c.setErr(err)
+	switch {
+	case err != nil && prev == nil:
+		c.log.Error("sqlite checkpoint failing", "err", err)
+	case err == nil && prev != nil:
+		c.log.Info("sqlite checkpoints work again")
+	}
 }
 
 // Err is the last checkpoint's failure, nil after a success.
@@ -102,27 +126,57 @@ func (c *checkpointer) setErr(err error) {
 // the log was fully copied keep it from restarting, and under steady load
 // there always are some; so for the restart writers and new reads wait (a
 // few milliseconds) while the reads already running finish.
+//
+// A pass that cannot restart the log tries again at the next tick; it fails
+// once that has happened maxMissedRestarts times in a row, or when the log is
+// past the hard limit.
 func (c *checkpointer) pass(ctx context.Context) error {
 	st, err := c.checkpoint(ctx, "PASSIVE")
-	if err != nil || st.logPages <= c.restartAt {
-		return err
-	}
-	resume, err := c.pools.Pause(ctx)
 	if err != nil {
 		return err
+	}
+	if st.logPages <= c.restartAt {
+		c.missed = 0
+		return nil
+	}
+	restarted, err := c.pauseAndRestart(ctx)
+	if err != nil {
+		return err
+	}
+	if restarted {
+		c.missed = 0
+		return nil
+	}
+	c.missed++
+	if c.missed >= maxMissedRestarts || st.logPages > c.hardLimit {
+		return fmt.Errorf("the sqlite write-ahead log has %d pages and could not restart %d times in a row: "+
+			"reads that run for a long time keep it in use", st.logPages, c.missed)
+	}
+	return nil
+}
+
+func (c *checkpointer) pauseAndRestart(ctx context.Context) (restarted bool, err error) {
+	resume, err := c.pools.Pause(ctx)
+	if err != nil {
+		return false, err
 	}
 	defer resume()
 	return c.restart(ctx, time.Now().Add(restartWait))
 }
 
 // restart copies the rest of the log and restarts it, retrying while
-// readers still use it until deadline. Giving up is not an error: the next
-// tick tries again.
-func (c *checkpointer) restart(ctx context.Context, deadline time.Time) error {
+// readers still use it until deadline. It reports whether it restarted.
+func (c *checkpointer) restart(ctx context.Context, deadline time.Time) (restarted bool, err error) {
 	for {
 		st, err := c.checkpoint(ctx, "RESTART")
-		if err != nil || !st.busy || time.Now().After(deadline) {
-			return err
+		if err != nil {
+			return false, err
+		}
+		if !st.busy {
+			return true, nil
+		}
+		if time.Now().After(deadline) {
+			return false, nil
 		}
 		time.Sleep(restartPoll)
 	}

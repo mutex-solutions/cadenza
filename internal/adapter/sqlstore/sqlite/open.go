@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/url"
 	"runtime"
 	"strconv"
@@ -34,13 +35,17 @@ const (
 // Open opens (creating if needed) the database file at path and applies the
 // schema. Use ":memory:" for a private in-memory database (tests).
 func Open(ctx context.Context, path string) (*Store, error) {
-	return OpenWrapped(ctx, path, nil)
+	return OpenWrapped(ctx, path, nil, nil)
 }
 
 // OpenWrapped is Open with the database driver wrapped by wrap (benchmarks
-// count queries this way). A nil wrap is the plain driver.
-func OpenWrapped(ctx context.Context, path string, wrap sqlstore.DriverWrapper) (*Store, error) {
-	pools, err := openPools(ctx, path, wrap)
+// count queries this way) and log for background upkeep (default
+// slog.Default()). A nil wrap is the plain driver.
+func OpenWrapped(ctx context.Context, path string, wrap sqlstore.DriverWrapper, log *slog.Logger) (*Store, error) {
+	if log == nil {
+		log = slog.Default()
+	}
+	pools, err := openPools(ctx, path, wrap, log)
 	if err != nil {
 		return nil, fmt.Errorf("open sqlite: %w", err)
 	}
@@ -58,7 +63,7 @@ func OpenWrapped(ctx context.Context, path string, wrap sqlstore.DriverWrapper) 
 // openPools opens the writer, the readers and the checkpointer of a file,
 // or one connection for everything in memory (every connection to
 // ":memory:" is a separate database).
-func openPools(ctx context.Context, path string, wrap sqlstore.DriverWrapper) (*sqlstore.Pools, error) {
+func openPools(ctx context.Context, path string, wrap sqlstore.DriverWrapper, log *slog.Logger) (*sqlstore.Pools, error) {
 	if path == ":memory:" {
 		mem, err := openPool(path, wrap, 1, roleMemory)
 		if err != nil {
@@ -87,7 +92,7 @@ func openPools(ctx context.Context, path string, wrap sqlstore.DriverWrapper) (*
 		return nil, errors.Join(err, r.Close(), w.Close())
 	}
 	pools := sqlstore.SerialWriter(w, r, n)
-	cp := newCheckpointer(c, pools, restartOverPages)
+	cp := newCheckpointer(c, pools, log, restartOverPages)
 	cp.start(ctx, checkpointEvery)
 	pools.Run(cp)
 	return pools, nil

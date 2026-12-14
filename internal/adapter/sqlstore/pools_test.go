@@ -147,6 +147,59 @@ func TestReadsStartWithinTheirSlots(t *testing.T) {
 	}
 }
 
+// Every way a statement can write waits for the right to write: Exec, a
+// query that is not a plain SELECT, and Prepare.
+func TestEveryWriteWaitsForTheWriteLock(t *testing.T) {
+	d := memDB(t)
+	p := SerialWriter(d, d, 1)
+	unlock, err := p.LockWrite(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unlock()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	const insert = `INSERT INTO t (v) VALUES (1) RETURNING v`
+	if _, err := p.ExecContext(ctx, `CREATE TABLE t (v INTEGER)`); !errors.Is(err, context.Canceled) {
+		t.Errorf("exec: %v", err)
+	}
+	if _, err := p.QueryContext(ctx, insert); !errors.Is(err, context.Canceled) {
+		t.Errorf("query: %v", err)
+	}
+	var v int
+	if err := p.QueryRowContext(ctx, insert).Scan(&v); !errors.Is(err, context.Canceled) {
+		t.Errorf("query row: %v", err)
+	}
+	if _, err := p.PrepareContext(ctx, insert); !errors.Is(err, context.Canceled) {
+		t.Errorf("prepare: %v", err)
+	}
+}
+
+// Pause returns only once the reads that were starting have started.
+func TestPauseWaitsForStartingReads(t *testing.T) {
+	d := memDB(t)
+	p := SerialWriter(d, d, 1)
+	done, err := p.startRead(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var readStarted atomic.Bool
+	paused := make(chan bool)
+	go func() {
+		resume, err := p.Pause(context.Background())
+		if err != nil {
+			t.Error(err)
+		}
+		paused <- readStarted.Load()
+		resume()
+	}()
+	readStarted.Store(true)
+	done()
+	if !<-paused {
+		t.Fatal("Pause returned while a read was still starting")
+	}
+}
+
 func TestSharedPoolDoesNotSerialize(t *testing.T) {
 	p := SharedPool(memDB(t))
 	u1, err := p.LockWrite(context.Background())
