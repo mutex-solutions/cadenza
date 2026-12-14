@@ -26,6 +26,19 @@ func TestParseLeavesOutCancelledRuns(t *testing.T) {
 	}
 }
 
+// A re-run is timed from its own attempt's start, not the run's creation.
+func TestParseTimesTheLatestAttempt(t *testing.T) {
+	rerun := `{"workflow_runs": [{"id": 9, "head_branch": "r", "conclusion": "success", "run_attempt": 2,
+	 "created_at": "2026-12-14T08:00:00Z", "run_started_at": "2026-12-14T10:00:00Z", "updated_at": "2026-12-14T10:04:00Z"}]}`
+	runs, err := Parse(strings.NewReader(rerun))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(runs) != 1 || runs[0].Duration != 4*time.Minute {
+		t.Fatalf("got %+v, want one run of 4m", runs)
+	}
+}
+
 func TestSummarize(t *testing.T) {
 	runs, err := Parse(strings.NewReader(runsJSON))
 	if err != nil {

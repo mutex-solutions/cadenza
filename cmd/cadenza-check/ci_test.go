@@ -5,6 +5,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 // cmd runs one command and returns its exit code, output and error output.
@@ -23,7 +24,7 @@ func TestChangesBetweenCommits(t *testing.T) {
 	write(t, "README.md", "hello\n")
 	gitT(t, "commit", "-q", "-am", "docs")
 	code, out, log := cmd("changes", "-base", "base")
-	if code != 0 || out != "go=false\nweb=false\nandroid=false\nmacos=false\n" || log != "" {
+	if code != 0 || out != "go=false\nweb=false\nandroid=false\ne2e=false\nmacos=false\n" || log != "" {
 		t.Fatalf("docs only: code %d, out %q, log %q", code, out, log)
 	}
 
@@ -31,23 +32,32 @@ func TestChangesBetweenCommits(t *testing.T) {
 	gitT(t, "add", ".")
 	gitT(t, "commit", "-q", "-m", "web")
 	code, out, log = cmd("changes", "-base", "base")
-	if code != 0 || out != "go=false\nweb=true\nandroid=true\nmacos=false\n" {
+	if code != 0 || out != "go=false\nweb=true\nandroid=true\ne2e=true\nmacos=false\n" {
 		t.Fatalf("web: code %d, out %q", code, out)
 	}
 	if !strings.Contains(log, "android: web/packages/core/x.ts") {
 		t.Fatalf("log does not say why: %q", log)
 	}
+
+	// A name with a space and a non-ASCII letter arrives whole, unquoted.
+	write(t, "web/apps/web/src/Größe tab.tsx", "export {}\n")
+	gitT(t, "add", ".")
+	gitT(t, "commit", "-q", "-m", "odd name")
+	code, out, log = cmd("changes", "-base", "HEAD^")
+	if code != 0 || out != "go=false\nweb=true\nandroid=false\ne2e=false\nmacos=false\n" || !strings.Contains(log, "web: web/apps/web/src/Größe tab.tsx") {
+		t.Fatalf("odd name: code %d, out %q, log %q", code, out, log)
+	}
 }
 
 func TestChangesAllAndErrors(t *testing.T) {
-	if code, out, _ := cmd("changes", "-all"); code != 0 || out != "go=true\nweb=true\nandroid=true\nmacos=true\n" {
+	if code, out, _ := cmd("changes", "-all"); code != 0 || out != "go=true\nweb=true\nandroid=true\ne2e=true\nmacos=true\n" {
 		t.Fatalf("-all: code %d, out %q", code, out)
 	}
 	if code, _, errOut := cmd("changes"); code != 1 || !strings.Contains(errOut, "-base") {
 		t.Fatalf("no base: code %d, %q", code, errOut)
 	}
 	repo(t, nil)
-	if code, _, errOut := cmd("changes", "-base", "nope"); code != 1 || !strings.Contains(errOut, "git diff") {
+	if code, _, errOut := cmd("changes", "-base", "nope"); code != 1 || !strings.Contains(errOut, "diff --name-only") {
 		t.Fatalf("bad base: code %d, %q", code, errOut)
 	}
 }
@@ -76,9 +86,11 @@ func TestShard(t *testing.T) {
 }
 
 func TestQuarantine(t *testing.T) {
+	today := time.Now().Format("2006-01-02")
 	repo(t, map[string]string{
 		"none.txt": "# nothing flaky\n",
-		"some.txt": "TestB https://github.com/o/r/issues/2\nTestA https://github.com/o/r/issues/1\n",
+		"some.txt": "TestB " + today + " https://github.com/o/r/issues/2\nTestA " + today + " https://github.com/o/r/issues/1\n",
+		"old.txt":  "TestOld 2020-01-01 https://github.com/o/r/issues/3\n",
 		"bad.txt":  "TestA\n",
 	})
 	if code, out, _ := cmd("quarantine", "-list", "none.txt"); code != 0 || out != "\n" {
@@ -86,6 +98,15 @@ func TestQuarantine(t *testing.T) {
 	}
 	if code, out, _ := cmd("quarantine", "-list", "some.txt"); code != 0 || out != "^(TestA|TestB)$\n" {
 		t.Fatalf("list: code %d, out %q", code, out)
+	}
+	if code, out, _ := cmd("quarantine", "-list", "some.txt", "-issues"); code != 0 || out != "https://github.com/o/r/issues/2\nhttps://github.com/o/r/issues/1\n" {
+		t.Fatalf("issues: code %d, out %q", code, out)
+	}
+	if code, out, _ := cmd("quarantine", "-list", "some.txt", "-expired"); code != 0 || out != "" {
+		t.Fatalf("fresh entries: code %d, out %q", code, out)
+	}
+	if code, out, _ := cmd("quarantine", "-list", "old.txt", "-expired"); code != 1 || !strings.Contains(out, "FAIL TestOld has been quarantined since 2020-01-01") {
+		t.Fatalf("old entry: code %d, out %q", code, out)
 	}
 	if code, _, errOut := cmd("quarantine", "-list", "bad.txt"); code != 1 || !strings.Contains(errOut, "bad.txt: line 1") {
 		t.Fatalf("no issue: code %d, %q", code, errOut)

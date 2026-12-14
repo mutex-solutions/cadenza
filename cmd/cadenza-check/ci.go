@@ -40,12 +40,14 @@ func runChanges(args []string, out, log io.Writer) error {
 		if *base == "" {
 			return fmt.Errorf("changes: give -base <commit> or -all")
 		}
-		diff, err := git("diff", "--name-only", "--no-renames", *base, *head)
+		// NUL-separated and unquoted, so names with spaces or non-ASCII
+		// letters arrive as they are.
+		diff, err := git("-c", "core.quotePath=false", "diff", "--name-only", "-z", "--no-renames", *base, *head)
 		if err != nil {
 			return err
 		}
 		var why map[changes.Area][]string
-		set, why = changes.For(strings.Fields(diff))
+		set, why = changes.For(splitNUL(diff))
 		for _, a := range changes.Areas {
 			if len(why[a]) > 0 {
 				fmt.Fprintf(log, "%s: %s\n", a, strings.Join(why[a], " "))
@@ -91,10 +93,14 @@ func runShard(args []string, out io.Writer) error {
 }
 
 // runQuarantine prints the go test pattern of the quarantined tests (empty
-// when there are none), after checking every entry links an issue.
+// when there are none), after checking every entry has a date and an issue.
+// With -issues it prints each entry's issue instead (the nightly check looks
+// them up); with -expired it fails when an entry is older than the limit.
 func runQuarantine(args []string, out io.Writer) error {
 	fl := flag.NewFlagSet("quarantine", flag.ContinueOnError)
 	list := fl.String("list", defaultQuarantine, "the flaky-test list")
+	issues := fl.Bool("issues", false, "print the issue of every entry")
+	expired := fl.Bool("expired", false, "fail when an entry is older than the quarantine limit")
 	if err := fl.Parse(args); err != nil {
 		return err
 	}
@@ -106,7 +112,22 @@ func runQuarantine(args []string, out io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("%s: %w", *list, err)
 	}
-	fmt.Fprintln(out, quarantine.Pattern(entries))
+	switch {
+	case *issues:
+		for _, e := range entries {
+			fmt.Fprintln(out, e.Issue)
+		}
+	case *expired:
+		old := quarantine.Expired(entries, time.Now(), quarantine.MaxAge)
+		for _, o := range old {
+			fmt.Fprintln(out, "FAIL", o)
+		}
+		if len(old) > 0 {
+			return errChecksFailed
+		}
+	default:
+		fmt.Fprintln(out, quarantine.Pattern(entries))
+	}
 	return nil
 }
 
@@ -137,6 +158,17 @@ func runCITime(args []string, out io.Writer) error {
 			rep.Median.Round(time.Second), len(rep.Runs), *budget)
 	}
 	return nil
+}
+
+// splitNUL splits NUL-terminated names, dropping the empty last one.
+func splitNUL(s string) []string {
+	var out []string
+	for _, p := range strings.Split(s, "\x00") {
+		if p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // readInput reads a file, or standard input for "-".

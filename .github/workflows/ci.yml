@@ -35,6 +35,7 @@ jobs:
       go: ${{ steps.areas.outputs.go }}
       web: ${{ steps.areas.outputs.web }}
       android: ${{ steps.areas.outputs.android }}
+      e2e: ${{ steps.areas.outputs.e2e }}
       macos: ${{ steps.areas.outputs.macos }}
       flaky: ${{ steps.flaky.outputs.pattern }}
     steps:
@@ -202,6 +203,10 @@ jobs:
           go list ./... > "$RUNNER_TEMP/packages.txt"
           go run ./cmd/cadenza-check shard -total "$SHARDS" -index "$SHARD" -packages "$RUNNER_TEMP/packages.txt" > "$RUNNER_TEMP/shard.txt"
           mapfile -t pkgs < "$RUNNER_TEMP/shard.txt"
+          if [ ${#pkgs[@]} -eq 0 ]; then
+            echo "shard $SHARD of $SHARDS has no packages"
+            exit 0
+          fi
           echo "shard $SHARD of $SHARDS: ${pkgs[*]}"
           go test -tags nodynamic -race ${FLAKY:+-skip "$FLAKY"} "${pkgs[@]}"
 
@@ -295,7 +300,8 @@ jobs:
       - name: Test against Postgres
         env:
           CADENZA_TEST_POSTGRES: postgres://postgres:cadenza@localhost:5432/cadenza?sslmode=disable
-        run: go test -race ./internal/adapter/sqlstore/...
+          FLAKY: ${{ needs.changes.outputs.flaky }}
+        run: go test -race ${FLAKY:+-skip "$FLAKY"} ./internal/adapter/sqlstore/...
 
   s3:
     name: Go S3 adapter on a real store (SeaweedFS)
@@ -340,7 +346,8 @@ jobs:
       - name: End-to-end scenario and plan §12 budgets (no -race)
         env:
           CADENZA_PERF: "1"
-        run: go test -tags nodynamic -count=1 -v ./internal/e2e
+          FLAKY: ${{ needs.changes.outputs.flaky }}
+        run: go test -tags nodynamic -count=1 -v ${FLAKY:+-skip "$FLAKY"} ./internal/e2e
 
   build:
     name: Cross-compile ${{ matrix.goos }}/${{ matrix.goarch }}
@@ -425,22 +432,19 @@ jobs:
     name: Android
     needs: [changes, lint-repo, lint-web]
     if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && needs.changes.outputs.android == 'true' }}
-    # The ceiling for the called workflow: its build job reads only; its
-    # release job writes, and runs only for a version tag.
-    permissions:
-      contents: write
     uses: ./.github/workflows/android.yml
 
   # The phone flow drives the real server and CLI too. Pull requests run it
-  # when the phone app or the packages it uses change; the merge queue also
-  # runs it for Go changes, so a server change that breaks the phone never
-  # reaches main.
+  # when the phone app, the packages it uses, or the API surface (spec, HTTP
+  # API, MCP tools) change; the merge queue also runs it for every Go change,
+  # so a server change that breaks the phone never reaches main. Until the
+  # owner turns the merge queue on, other Go changes are caught on main.
   android-e2e:
     name: Android e2e
     needs: [changes, lint-repo, lint-web]
     if: >-
       ${{ !cancelled() && !contains(needs.*.result, 'failure') &&
-      (needs.changes.outputs.android == 'true' ||
+      (needs.changes.outputs.e2e == 'true' ||
       (github.event_name != 'pull_request' && needs.changes.outputs.go == 'true')) }}
     uses: ./.github/workflows/android-e2e.yml
 
@@ -466,13 +470,16 @@ jobs:
             exit 1
           fi
       # CI time is a budget (ADR-0019): warn when this run took longer.
+      # A warning, never a failure: a failed API call must not fail CI.
       - name: Within the CI time budget
         if: always()
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
           BUDGET_MINUTES: 10
         run: |
-          started=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .run_started_at)
+          # This attempt's start: a re-run of failed jobs is timed on its own.
+          started=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT" --jq .run_started_at)
           took=$(( $(date +%s) - $(date -d "$started" +%s) ))
           echo "This run took $((took / 60))m$((took % 60))s (budget ${BUDGET_MINUTES}m)."
           echo "CI took $((took / 60))m$((took % 60))s (budget ${BUDGET_MINUTES}m)." >> "$GITHUB_STEP_SUMMARY"

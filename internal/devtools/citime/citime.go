@@ -42,7 +42,8 @@ type Report struct {
 
 // Parse reads the body of GET /repos/{owner}/{repo}/actions/workflows/{id}/runs.
 // Cancelled and skipped runs say nothing about how long CI takes and are
-// left out.
+// left out. A run is timed from its latest attempt's start (run_started_at),
+// never from its creation, so a re-run does not count the time between.
 func Parse(r io.Reader) ([]Run, error) {
 	var body struct {
 		Runs []run `json:"workflow_runs"`
