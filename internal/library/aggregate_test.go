@@ -94,18 +94,18 @@ func TestThreadUnread(t *testing.T) {
 func TestThreadVisibilityAndAdoption(t *testing.T) {
 	th := NewThread(actor("s_1"), "x", t0)
 	other := actor("s_2")
-	if !th.VisibleTo(other) {
-		t.Fatal("same machine must see the thread")
+	if !th.OnMachineOf(other) {
+		t.Fatal("an agent on the same machine may continue the thread")
 	}
 	elsewhere := other
 	elsewhere.MachineID = "m_2"
-	if th.VisibleTo(elsewhere) {
-		t.Fatal("other machines must not see the thread")
+	if th.OnMachineOf(elsewhere) {
+		t.Fatal("agents on other machines must not continue it")
 	}
 	stranger := other
 	stranger.Owner = "o_2"
-	if th.VisibleTo(stranger) {
-		t.Fatal("other owners must not see the thread")
+	if th.OnMachineOf(stranger) {
+		t.Fatal("other owners must not continue it")
 	}
 	if th.Adopt(actor("s_1")) {
 		t.Fatal("adopting your own thread is a no-op")

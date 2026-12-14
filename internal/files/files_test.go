@@ -33,6 +33,7 @@ type fakeBlobs struct {
 	objects map[string]int64
 	fail    bool
 	puts    int
+	getTTL  time.Duration // the lifetime of the last signed download
 }
 
 func (f *fakeBlobs) PresignPut(_ context.Context, ref media.FileRef, ttl time.Duration) (spec.Upload, error) {
@@ -44,6 +45,7 @@ func (f *fakeBlobs) PresignPut(_ context.Context, ref media.FileRef, ttl time.Du
 }
 
 func (f *fakeBlobs) PresignGet(_ context.Context, sha, typ, name string, ttl time.Duration) (spec.FileURL, error) {
+	f.getTTL = ttl
 	if f.fail {
 		return spec.FileURL{}, errors.New("down")
 	}
@@ -147,6 +149,9 @@ func TestDownloadURL(t *testing.T) {
 	u, err := s.DownloadURL(ctx, "o_1", shaA)
 	if err != nil || !strings.Contains(u.URL, "type=image/webp") || !strings.Contains(u.URL, "name=a.webp") {
 		t.Fatalf("DownloadURL = %v, %v", u, err)
+	}
+	if blobs.getTTL > 5*time.Minute || blobs.getTTL <= 0 {
+		t.Fatalf("download links live %v; at most 5 minutes (R20)", blobs.getTTL)
 	}
 	if _, err := s.DownloadURL(ctx, "o_2", shaA); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatal("another owner's file signed")

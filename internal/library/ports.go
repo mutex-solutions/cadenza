@@ -8,6 +8,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/permission"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
@@ -48,6 +49,10 @@ type Repo interface {
 	// MoveUndelivered hands a thread's undelivered replies to another session.
 	MoveUndelivered(ctx context.Context, owner kernel.OwnerID, threadID, toSessionID string) error
 
+	// FileThreads lists the threads a stored file belongs to (with what the
+	// permission check needs of each), newest first, at most 100.
+	FileThreads(ctx context.Context, owner kernel.OwnerID, sha256 string) ([]Thread, error)
+
 	GetCursor(ctx context.Context, sessionID string) (int64, error) // 0 when unset
 	SetCursor(ctx context.Context, sessionID string, seq int64) error
 
@@ -77,6 +82,15 @@ type Files interface {
 	Confirm(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef) error
 	// DownloadURL signs a link to a stored file.
 	DownloadURL(ctx context.Context, owner kernel.OwnerID, sha256 string) (spec.FileURL, error)
+}
+
+// Permissions decides what agents may read: the permission context's
+// service, wired in by the server.
+type Permissions interface {
+	// Policy loads what decides v's reads, for one artifact or, with "", all.
+	Policy(ctx context.Context, v permission.Viewer, artifactID string) (*permission.Policy, error)
+	// Request is v asking the owner to read a.
+	Request(ctx context.Context, v permission.Viewer, a permission.Artifact, reason string) (spec.OpenRequestOutput, error)
 }
 
 // Templates checks filled templates.

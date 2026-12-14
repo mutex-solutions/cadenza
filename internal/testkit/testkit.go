@@ -26,22 +26,24 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/library"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/notify"
+	"github.com/mutex-solutions/cadenza/internal/permission"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 // Env is a fully wired set of services.
 type Env struct {
-	Store   *sqlite.Store
-	Clock   *kernel.FakeClock
-	Bus     *eventlog.Bus
-	Blobs   *Blobs
-	Push    *Push
-	Access  *access.Service
-	Library *library.Service
-	Files   *files.Service
-	Catalog *catalog.Service
-	Notify  *notify.Service
-	BaseURL string
+	Store      *sqlite.Store
+	Clock      *kernel.FakeClock
+	Bus        *eventlog.Bus
+	Blobs      *Blobs
+	Push       *Push
+	Access     *access.Service
+	Library    *library.Service
+	Permission *permission.Service
+	Files      *files.Service
+	Catalog    *catalog.Service
+	Notify     *notify.Service
+	BaseURL    string
 }
 
 // Start is the fake clock's start time.
@@ -60,8 +62,10 @@ func New(t testing.TB) *Env {
 	e.Access = access.NewService(st.Access(), e.Clock, e.Bus)
 	e.Files = files.NewService(st.Files(), e.Blobs, e.Clock)
 	e.Catalog = catalog.NewService(st.Catalog(), Markdown{}, e.Clock)
+	e.Permission = permission.NewService(permission.Deps{Store: st.Permission(), Artifacts: library.Artifacts{Store: st.Library()},
+		Clock: e.Clock, Publisher: e.Bus})
 	e.Library = library.NewService(library.Deps{Store: st.Library(), Files: e.Files, Templates: e.Catalog, Renderer: Markdown{},
-		Clock: e.Clock, Publisher: e.Bus, BaseURL: e.BaseURL})
+		Clock: e.Clock, Publisher: e.Bus, Permissions: e.Permission, BaseURL: e.BaseURL})
 	e.Notify = notify.NewService(st.Notify(), []notify.Sender{e.Push}, e.Library, e.Clock,
 		slog.New(slog.NewTextHandler(io.Discard, nil)), "vapid-public")
 	return e

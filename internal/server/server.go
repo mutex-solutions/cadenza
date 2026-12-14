@@ -30,6 +30,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/library"
 	"github.com/mutex-solutions/cadenza/internal/notify"
+	"github.com/mutex-solutions/cadenza/internal/permission"
 	"github.com/mutex-solutions/cadenza/internal/server/httpapi"
 	"github.com/mutex-solutions/cadenza/internal/server/mcphttp"
 	"github.com/mutex-solutions/cadenza/internal/server/webapp"
@@ -39,6 +40,7 @@ import (
 type store interface {
 	Access() access.Store
 	Library() library.Store
+	Permission() permission.Store
 	Files() files.Repo
 	Catalog() catalog.Repo
 	Notify() notify.Repo
@@ -130,13 +132,15 @@ func (s *Server) build(ctx context.Context, version string) error {
 	accessSvc := access.NewService(s.store.Access(), clock, s.bus)
 	filesSvc := files.NewService(s.store.Files(), blobs, clock)
 	catalogSvc := catalog.NewService(s.store.Catalog(), md, clock)
+	permSvc := permission.NewService(permission.Deps{Store: s.store.Permission(), Artifacts: library.Artifacts{Store: s.store.Library()},
+		Clock: clock, Publisher: s.bus})
 	librarySvc := library.NewService(library.Deps{Store: s.store.Library(), Files: filesSvc, Templates: catalogSvc, Renderer: md,
-		Clock: clock, Publisher: s.bus, BaseURL: s.cfg.PublicURL})
+		Clock: clock, Publisher: s.bus, Permissions: permSvc, BaseURL: s.cfg.PublicURL})
 	s.notify = notify.NewService(s.store.Notify(), senders, librarySvc, clock, s.log, vapidPublic)
 
-	api := httpapi.New(httpapi.Deps{Access: accessSvc, Library: librarySvc, Files: filesSvc, Catalog: catalogSvc, Notify: s.notify,
-		Events: s.store.Events(), Bus: s.bus, Clock: clock, Log: s.log, Version: version, MinCLIVersion: s.cfg.MinCLIVersion,
-		SecureCookies: s.cfg.Secure()})
+	api := httpapi.New(httpapi.Deps{Access: accessSvc, Library: librarySvc, Permission: permSvc, Files: filesSvc, Catalog: catalogSvc,
+		Notify: s.notify, Events: s.store.Events(), Bus: s.bus, Clock: clock, Log: s.log, Version: version,
+		MinCLIVersion: s.cfg.MinCLIVersion, SecureCookies: s.cfg.Secure()})
 	mcp := mcphttp.New(mcphttp.Deps{Access: accessSvc, Library: librarySvc, Files: filesSvc, Catalog: catalogSvc, Version: version})
 
 	mux := http.NewServeMux()

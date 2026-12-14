@@ -13,6 +13,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/library"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/permission"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
@@ -20,6 +21,7 @@ import (
 type Store interface {
 	Access() access.Store
 	Library() library.Store
+	Permission() permission.Store
 	Files() files.Repo
 	Catalog() catalog.Repo
 }
@@ -49,7 +51,9 @@ func wire(st Store) *services {
 		access:  access.NewService(st.Access(), clock, bus),
 		catalog: catSvc,
 		library: library.NewService(library.Deps{Store: st.Library(), Files: fileSvc, Templates: catSvc, Renderer: md,
-			Clock: clock, Publisher: bus, BaseURL: "http://bench.invalid"}),
+			Clock: clock, Publisher: bus, BaseURL: "http://bench.invalid",
+			Permissions: permission.NewService(permission.Deps{Store: st.Permission(), Artifacts: library.Artifacts{Store: st.Library()},
+				Clock: clock, Publisher: bus})}),
 		blobs: blobs,
 	}
 }

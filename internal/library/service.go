@@ -17,6 +17,7 @@ type Service struct {
 	render    Renderer
 	clock     kernel.Clock
 	pub       Publisher
+	perms     Permissions
 	baseURL   string // public URL of the web app, for links in outputs
 }
 
@@ -28,13 +29,15 @@ type Deps struct {
 	Renderer  Renderer
 	Clock     kernel.Clock
 	Publisher Publisher
-	BaseURL   string
+	// Permissions decides what agents may read (ADR-0001).
+	Permissions Permissions
+	BaseURL     string
 }
 
 // NewService returns the library service over its ports.
 func NewService(d Deps) *Service {
 	return &Service{store: d.Store, files: d.Files, templates: d.Templates, render: d.Renderer,
-		clock: d.Clock, pub: d.Publisher, baseURL: strings.TrimRight(d.BaseURL, "/")}
+		clock: d.Clock, pub: d.Publisher, perms: d.Permissions, baseURL: strings.TrimRight(d.BaseURL, "/")}
 }
 
 func (s *Service) threadURL(id string) string { return s.baseURL + "/t/" + id }

@@ -1,0 +1,116 @@
+-- name: PolicyRows :many
+-- Everything that decides one agent session's reads, in one round trip:
+-- the level (kind 'level', in num), the owner's settings ('setting': rule,
+-- machine in subject, hidden in num) and the grants naming the session or its
+-- machine ('grant': scope in rule). An empty artifact_id means all artifacts.
+SELECT CAST('level' AS TEXT) AS kind, CAST('' AS TEXT) AS artifact_id, CAST('' AS TEXT) AS id, CAST('' AS TEXT) AS rule,
+  CAST('' AS TEXT) AS subject, CAST('' AS TEXT) AS origin, CAST('' AS TEXT) AS request_id, CAST(level AS BIGINT) AS num
+FROM access_levels WHERE access_levels.owner_id = sqlc.arg(owner_id)
+UNION ALL
+SELECT 'setting', s.artifact_id, '', s.rule, s.machine_id, '', '', s.hidden
+FROM artifact_access s
+WHERE s.owner_id = sqlc.arg(owner_id) AND (CAST(sqlc.arg(artifact_id) AS TEXT) = '' OR s.artifact_id = sqlc.arg(artifact_id))
+UNION ALL
+SELECT 'grant', g.artifact_id, g.id, g.scope, g.subject_id, g.origin, g.request_id, g.created_at
+FROM grants g
+WHERE g.owner_id = sqlc.arg(owner_id) AND (CAST(sqlc.arg(artifact_id) AS TEXT) = '' OR g.artifact_id = sqlc.arg(artifact_id))
+  AND ((g.scope = 'session' AND g.subject_id = sqlc.arg(session_id)) OR (g.scope = 'machine' AND g.subject_id = sqlc.arg(machine_id)));
+
+-- name: GetLevel :one
+SELECT level FROM access_levels WHERE owner_id = sqlc.arg(owner_id);
+
+-- name: SetLevel :exec
+INSERT INTO access_levels (owner_id, level, updated_at) VALUES (sqlc.arg(owner_id), sqlc.arg(level), sqlc.arg(updated_at))
+ON CONFLICT (owner_id) DO UPDATE SET level = excluded.level, updated_at = excluded.updated_at;
+
+-- name: GetArtifactAccess :one
+SELECT * FROM artifact_access WHERE owner_id = sqlc.arg(owner_id) AND artifact_id = sqlc.arg(artifact_id);
+
+-- name: SaveArtifactAccess :exec
+INSERT INTO artifact_access (owner_id, artifact_id, rule, machine_id, hidden, updated_at)
+VALUES (sqlc.arg(owner_id), sqlc.arg(artifact_id), sqlc.arg(rule), sqlc.arg(machine_id), sqlc.arg(hidden), sqlc.arg(updated_at))
+ON CONFLICT (owner_id, artifact_id) DO UPDATE SET rule = excluded.rule, machine_id = excluded.machine_id,
+  hidden = excluded.hidden, updated_at = excluded.updated_at;
+
+-- name: DeleteArtifactAccess :exec
+DELETE FROM artifact_access WHERE owner_id = sqlc.arg(owner_id) AND artifact_id = sqlc.arg(artifact_id);
+
+-- name: CreateGrant :execrows
+INSERT INTO grants (id, owner_id, artifact_id, scope, subject_id, origin, request_id, created_at)
+VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(artifact_id), sqlc.arg(scope), sqlc.arg(subject_id), sqlc.arg(origin),
+  sqlc.arg(request_id), sqlc.arg(created_at))
+ON CONFLICT (owner_id, artifact_id, scope, subject_id) DO NOTHING;
+
+-- name: GetGrant :one
+SELECT * FROM grants WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
+
+-- name: DeleteGrant :exec
+DELETE FROM grants WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
+
+-- name: ListGrants :many
+SELECT * FROM grants
+WHERE owner_id = sqlc.arg(owner_id) AND (CAST(sqlc.arg(artifact_id) AS TEXT) = '' OR artifact_id = sqlc.arg(artifact_id))
+ORDER BY created_at, id;
+
+-- name: CreateAccessRequest :exec
+INSERT INTO access_requests (id, owner_id, artifact_id, session_id, machine_id, reason, status, created_at, expires_at, decided_at)
+VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(artifact_id), sqlc.arg(session_id), sqlc.arg(machine_id), sqlc.arg(reason),
+  sqlc.arg(status), sqlc.arg(created_at), sqlc.arg(expires_at), sqlc.narg(decided_at));
+
+-- name: GetAccessRequest :one
+SELECT * FROM access_requests WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
+
+-- name: UpdateAccessRequest :exec
+UPDATE access_requests SET status = sqlc.arg(status), decided_at = sqlc.narg(decided_at)
+WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
+
+-- name: OpenAccessRequest :one
+SELECT * FROM access_requests
+WHERE owner_id = sqlc.arg(owner_id) AND session_id = sqlc.arg(session_id) AND artifact_id = sqlc.arg(artifact_id) AND status = 'open';
+
+-- name: CountOpenAccessRequests :one
+SELECT
+  CAST(COALESCE(SUM(CASE WHEN session_id = sqlc.arg(session_id) THEN 1 ELSE 0 END), 0) AS BIGINT) AS for_session,
+  CAST(COUNT(*) AS BIGINT) AS for_machine
+FROM access_requests
+WHERE owner_id = sqlc.arg(owner_id) AND machine_id = sqlc.arg(machine_id) AND status = 'open' AND expires_at > sqlc.arg(now);
+
+-- name: ListOpenAccessRequests :many
+SELECT r.id, r.owner_id, r.artifact_id, r.session_id, r.machine_id, r.reason, r.status, r.created_at, r.expires_at, r.decided_at,
+  CAST(COALESCE((SELECT MAX(d.decided_at) FROM access_requests d
+    WHERE d.artifact_id = r.artifact_id AND d.machine_id = r.machine_id AND d.status = 'denied'), 0) AS BIGINT) AS denied_at
+FROM access_requests r
+WHERE r.owner_id = sqlc.arg(owner_id) AND r.status = 'open' AND r.expires_at > sqlc.arg(now)
+ORDER BY r.created_at, r.id
+LIMIT 500;
+
+-- name: CreateMute :exec
+INSERT INTO mutes (id, owner_id, scope, subject_id, created_at)
+VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(scope), sqlc.arg(subject_id), sqlc.arg(created_at))
+ON CONFLICT (owner_id, scope, subject_id) DO NOTHING;
+
+-- name: GetMute :one
+SELECT * FROM mutes WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
+
+-- name: DeleteMute :exec
+DELETE FROM mutes WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
+
+-- name: ListMutes :many
+SELECT * FROM mutes WHERE owner_id = sqlc.arg(owner_id) ORDER BY created_at, id;
+
+-- name: CountMutes :one
+SELECT CAST(COUNT(*) AS BIGINT) FROM mutes
+WHERE owner_id = sqlc.arg(owner_id)
+  AND ((scope = 'session' AND subject_id = sqlc.arg(session_id)) OR (scope = 'machine' AND subject_id = sqlc.arg(machine_id)));
+
+-- name: AddArtifactFile :exec
+INSERT INTO artifact_files (owner_id, sha256, thread_id) VALUES (sqlc.arg(owner_id), sqlc.arg(sha256), sqlc.arg(thread_id))
+ON CONFLICT (owner_id, sha256, thread_id) DO NOTHING;
+
+-- name: ThreadsWithFile :many
+-- The threads a stored file belongs to, as the permission check needs them.
+SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.author
+FROM artifact_files f JOIN threads t ON t.id = f.thread_id AND t.owner_id = f.owner_id
+WHERE f.owner_id = sqlc.arg(owner_id) AND f.sha256 = sqlc.arg(sha256)
+ORDER BY t.updated_at DESC
+LIMIT 100;

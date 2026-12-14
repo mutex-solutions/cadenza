@@ -18,6 +18,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/library"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/notify"
+	"github.com/mutex-solutions/cadenza/internal/permission"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
@@ -25,6 +26,7 @@ import (
 type Store interface {
 	Access() access.Store
 	Library() library.Store
+	Permission() permission.Store
 	Files() files.Repo
 	Catalog() catalog.Repo
 	Notify() notify.Repo

@@ -1,0 +1,79 @@
+package permission
+
+import (
+	"context"
+	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/eventlog"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+)
+
+// Repo is the storage the permission context needs. Get* methods return a
+// kernel NotFound error when nothing matches.
+type Repo interface {
+	// PolicyFor loads, in one query, the level, the owner's settings and the
+	// grants naming v's session or machine; with an artifactID, only those for
+	// that artifact (a single check), else all of them (a list). The level is
+	// DefaultLevel when none was set.
+	PolicyFor(ctx context.Context, v Viewer, artifactID string) (Level, []Setting, []Grant, error)
+
+	GetLevel(ctx context.Context, owner kernel.OwnerID) (Level, error) // DefaultLevel when unset
+	SetLevel(ctx context.Context, owner kernel.OwnerID, l Level, at time.Time) error
+
+	GetArtifactSetting(ctx context.Context, owner kernel.OwnerID, artifactID string) (Setting, error) // the zero Setting when unset
+	// SaveArtifactSetting stores s, or deletes the stored setting when s IsDefault.
+	SaveArtifactSetting(ctx context.Context, owner kernel.OwnerID, s Setting) error
+
+	CreateGrant(ctx context.Context, g *Grant) error // a Conflict error if the same grant exists
+	GetGrant(ctx context.Context, owner kernel.OwnerID, id string) (*Grant, error)
+	DeleteGrant(ctx context.Context, owner kernel.OwnerID, id string) error
+	ListGrants(ctx context.Context, owner kernel.OwnerID, artifactID string) ([]Grant, error) // "" for all
+
+	CreateRequest(ctx context.Context, r *Request) error
+	GetRequest(ctx context.Context, owner kernel.OwnerID, id string) (*Request, error)
+	UpdateRequest(ctx context.Context, r *Request) error
+	// OpenRequest is the session's request for the artifact with status open
+	// (it may have expired since).
+	OpenRequest(ctx context.Context, owner kernel.OwnerID, sessionID, artifactID string) (*Request, error)
+	// CountOpenRequests counts the open, unexpired requests of a session and
+	// of a machine.
+	CountOpenRequests(ctx context.Context, owner kernel.OwnerID, sessionID, machineID string, now time.Time) (session, machine int, err error)
+	// ListOpenRequests lists open, unexpired requests, oldest first, each
+	// with when the owner last denied that machine the same artifact.
+	ListOpenRequests(ctx context.Context, owner kernel.OwnerID, now time.Time) ([]RequestRow, error)
+
+	CreateMute(ctx context.Context, m *Mute) error // an existing mute is left as it is
+	DeleteMute(ctx context.Context, owner kernel.OwnerID, id string) error
+	GetMute(ctx context.Context, owner kernel.OwnerID, id string) (*Mute, error)
+	ListMutes(ctx context.Context, owner kernel.OwnerID) ([]Mute, error)
+	Muted(ctx context.Context, owner kernel.OwnerID, sessionID, machineID string) (bool, error)
+
+	AppendEvent(ctx context.Context, e *eventlog.Event) error
+}
+
+// RequestRow is an open request with when its machine was last told no for
+// the same artifact (R14); zero if never.
+type RequestRow struct {
+	Request
+	DeniedAt time.Time
+}
+
+// Store runs fn in one transaction. Repo methods on the Store itself run
+// outside a transaction.
+type Store interface {
+	Repo
+	InTx(ctx context.Context, fn func(Repo) error) error
+}
+
+// Publisher carries a transaction's events to the live bus in sequence
+// order (see eventlog.Bus).
+type Publisher interface {
+	Batch() *eventlog.Batch
+}
+
+// Artifacts finds the artifacts the owner's choices are about. The library
+// owns them; the server wires it in.
+type Artifacts interface {
+	// Artifact describes one artifact, or returns a kernel NotFound error.
+	Artifact(ctx context.Context, owner kernel.OwnerID, id string) (Artifact, error)
+}

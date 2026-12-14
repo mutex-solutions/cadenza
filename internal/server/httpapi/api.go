@@ -20,6 +20,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/library"
 	"github.com/mutex-solutions/cadenza/internal/notify"
+	"github.com/mutex-solutions/cadenza/internal/permission"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
@@ -37,7 +38,9 @@ const (
 type Deps struct {
 	Access  *access.Service
 	Library *library.Service
-	Files   *files.Service
+	// Permission is who can read what: the owner's side of it.
+	Permission *permission.Service
+	Files      *files.Service
 	Catalog *catalog.Service
 	Notify  *notify.Service
 	Events  eventlog.Reader

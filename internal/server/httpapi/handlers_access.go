@@ -1,0 +1,97 @@
+package httpapi
+
+import (
+	"net/http"
+
+	"github.com/mutex-solutions/cadenza/internal/access"
+	"github.com/mutex-solutions/cadenza/internal/spec"
+)
+
+// accessHandlers serve who can read what: agents listing, reading and asking
+// for artifacts, and the owner's level, rules, grants, requests and mutes.
+func (a *API) accessHandlers() map[string]handler {
+	return map[string]handler{
+		"artifacts": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+			return respond(w)(a.d.Library.Artifacts(r.Context(), actor(p)))
+		},
+		"artifact": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+			return respond(w)(a.d.Library.ReadArtifact(r.Context(), actor(p), r.PathValue("id")))
+		},
+		"artifact-request": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+			var in spec.OpenRequestInput
+			if err := decode(r, &in); err != nil {
+				return err
+			}
+			return respond(w)(a.d.Library.RequestAccess(r.Context(), actor(p), r.PathValue("id"), in.Reason))
+		},
+		"access": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+			return respond(w)(a.d.Permission.Settings(r.Context(), p.Owner))
+		},
+		"access-level": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+			var in spec.AccessLevelInput
+			if err := decode(r, &in); err != nil {
+				return err
+			}
+			return respond(w)(a.d.Permission.SetLevel(r.Context(), p.Owner, in.Level))
+		},
+		"artifact-access": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+			return respond(w)(a.d.Permission.ArtifactAccess(r.Context(), p.Owner, r.PathValue("id")))
+		},
+		"artifact-access-set": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+			var in spec.ArtifactAccessInput
+			if err := decode(r, &in); err != nil {
+				return err
+			}
+			return done(w, a.d.Permission.SetArtifactAccess(r.Context(), p.Owner, r.PathValue("id"), in))
+		},
+		"grants": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+			return respond(w)(a.d.Permission.Grants(r.Context(), p.Owner))
+		},
+		"grant-add": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+			var in spec.GrantInput
+			if err := decode(r, &in); err != nil {
+				return err
+			}
+			return respond(w)(a.d.Permission.AddGrant(r.Context(), p.Owner, in))
+		},
+		"grant-remove": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+			return done(w, a.d.Permission.RemoveGrant(r.Context(), p.Owner, r.PathValue("id")))
+		},
+		"access-requests": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+			return respond(w)(a.d.Permission.Requests(r.Context(), p.Owner))
+		},
+		"access-request-decide": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+			var in spec.DecideInput
+			if err := decode(r, &in); err != nil {
+				return err
+			}
+			return done(w, a.d.Permission.DecideRequest(r.Context(), p.Owner, r.PathValue("id"), in.Decision))
+		},
+		"mutes": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+			return respond(w)(a.d.Permission.Mutes(r.Context(), p.Owner))
+		},
+		"mute-remove": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+			return done(w, a.d.Permission.RemoveMute(r.Context(), p.Owner, r.PathValue("id")))
+		},
+	}
+}
+
+// fileURL signs a download link: for the owner any stored file, for an
+// agent only a file of an artifact it can read (R23).
+func (a *API) fileURL(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+	sha := r.PathValue("sha256")
+	if p.Role == access.RoleSession {
+		return respond(w)(a.d.Library.AgentFileURL(r.Context(), actor(p), sha))
+	}
+	return respond(w)(a.d.Files.DownloadURL(r.Context(), p.Owner, sha))
+}
+
+// respond writes a service's answer, or returns its error.
+func respond(w http.ResponseWriter) func(out any, err error) error {
+	return func(out any, err error) error {
+		if err != nil {
+			return err
+		}
+		return ok(w, out)
+	}
+}

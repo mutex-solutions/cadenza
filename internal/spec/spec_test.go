@@ -47,6 +47,58 @@ func TestEndpointsAreWellFormed(t *testing.T) {
 	}
 }
 
+// Every endpoint declares how it decides what the caller may reach, and the
+// guard fits who may call it: public calls are only the listed ones, owner
+// calls are owner-only, and everything an agent's key can reach goes through
+// one of the agent guards (R23).
+func TestEveryEndpointHasAFittingGuard(t *testing.T) {
+	public := map[string]bool{}
+	for _, n := range PublicEndpoints {
+		public[n] = true
+	}
+	agentGuards := map[Guard]bool{GuardArtifact: true, GuardListed: true, GuardFile: true, GuardOwnSession: true,
+		GuardCatalog: true, GuardUpload: true}
+	for _, e := range Endpoints {
+		switch e.Auth {
+		case AuthNone:
+			if e.Guard != GuardPublic || !public[e.Name] {
+				t.Errorf("%s needs no credentials: it must be guard %q and listed in PublicEndpoints", e.Name, GuardPublic)
+			}
+		case AuthOwner:
+			if e.Guard != GuardOwnerOnly {
+				t.Errorf("%s is the owner's: guard %q, got %q", e.Name, GuardOwnerOnly, e.Guard)
+			}
+		case AuthMachine:
+			if e.Guard != GuardMachineKey {
+				t.Errorf("%s takes a machine key: guard %q, got %q", e.Name, GuardMachineKey, e.Guard)
+			}
+		case AuthSession, AuthAny:
+			if !agentGuards[e.Guard] {
+				t.Errorf("%s: an agent can call it, so it needs an agent guard, got %q", e.Name, e.Guard)
+			}
+		}
+	}
+	for _, n := range PublicEndpoints {
+		if e, ok := Lookup(n); !ok || e.Auth != AuthNone {
+			t.Errorf("PublicEndpoints lists %s, which is not a call without credentials", n)
+		}
+	}
+}
+
+// AgentReachable lists the endpoints an agent's key can call; transport
+// tests check each guard behaves (internal/server/httpapi).
+func TestAgentReachableIsEverySessionCall(t *testing.T) {
+	n := 0
+	for _, e := range Endpoints {
+		if e.Auth == AuthSession || e.Auth == AuthAny {
+			n++
+		}
+	}
+	if got := len(AgentReachable()); got != n || n == 0 {
+		t.Fatalf("AgentReachable has %d endpoints, want %d", got, n)
+	}
+}
+
 // Every field of every wire type must have a json tag, so the TypeScript and
 // MCP schemas generated from these types match what goes over the wire.
 func TestAllFieldsHaveJSONTags(t *testing.T) {

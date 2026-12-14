@@ -8,6 +8,25 @@ import (
 	"database/sql"
 )
 
+type AccessLevel struct {
+	OwnerID   string
+	Level     int64
+	UpdatedAt int64
+}
+
+type AccessRequest struct {
+	ID         string
+	OwnerID    string
+	ArtifactID string
+	SessionID  string
+	MachineID  string
+	Reason     string
+	Status     string
+	CreatedAt  int64
+	ExpiresAt  int64
+	DecidedAt  sql.NullInt64
+}
+
 type AgentSession struct {
 	ID         string
 	OwnerID    string
@@ -20,6 +39,21 @@ type AgentSession struct {
 	CreatedAt  int64
 	LastUsedAt int64
 	RevokedAt  sql.NullInt64
+}
+
+type ArtifactAccess struct {
+	OwnerID    string
+	ArtifactID string
+	Rule       string
+	MachineID  string
+	Hidden     int64
+	UpdatedAt  int64
+}
+
+type ArtifactFile struct {
+	OwnerID  string
+	Sha256   string
+	ThreadID string
 }
 
 type Attachment struct {
@@ -62,6 +96,17 @@ type File struct {
 	CreatedAt int64
 }
 
+type Grant struct {
+	ID         string
+	OwnerID    string
+	ArtifactID string
+	Scope      string
+	SubjectID  string
+	Origin     string
+	RequestID  string
+	CreatedAt  int64
+}
+
 type Machine struct {
 	ID         string
 	OwnerID    string
@@ -70,6 +115,14 @@ type Machine struct {
 	CreatedAt  int64
 	LastSeenAt int64
 	RemovedAt  sql.NullInt64
+}
+
+type Mute struct {
+	ID        string
+	OwnerID   string
+	Scope     string
+	SubjectID string
+	CreatedAt int64
 }
 
 type Notification struct {
@@ -186,6 +239,7 @@ type Thread struct {
 	CreatedAt int64
 	UpdatedAt int64
 	ReadAt    int64
+	Author    string
 }
 
 type WebSession struct {

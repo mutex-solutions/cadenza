@@ -17,6 +17,7 @@ type Thread struct {
 	Owner     kernel.OwnerID
 	SessionID string // the agent session that receives replies
 	MachineID string
+	Author    string // spec.AuthorAgent, or spec.AuthorOwner for the owner's uploads and canvases
 	Title     string
 	Status    string
 	NextSeq   int
@@ -29,7 +30,7 @@ type Thread struct {
 // NewThread starts a thread for an agent session.
 func NewThread(a Actor, title string, now time.Time) *Thread {
 	return &Thread{
-		ID: kernel.NewID("t"), Owner: a.Owner, SessionID: a.SessionID, MachineID: a.MachineID,
+		ID: kernel.NewID("t"), Owner: a.Owner, SessionID: a.SessionID, MachineID: a.MachineID, Author: spec.AuthorAgent,
 		Title: title, Status: spec.ThreadActive, NextSeq: 1, CreatedAt: now, UpdatedAt: now,
 	}
 }
@@ -37,9 +38,12 @@ func NewThread(a Actor, title string, now time.Time) *Thread {
 // Open reports whether agents may still post to the thread.
 func (t *Thread) Open() bool { return t.Status != spec.ThreadArchived }
 
-// VisibleTo reports whether an agent session may read and post to the thread:
-// any session on the same machine may (plan gap G-3), nothing on other machines.
-func (t *Thread) VisibleTo(a Actor) bool { return t.Owner == a.Owner && t.MachineID == a.MachineID }
+// OnMachineOf reports whether the thread is an agent's work on a's machine,
+// the only threads an agent may continue (plan gap G-3). Whether it may read
+// the thread at all is the permission check's (see access.go).
+func (t *Thread) OnMachineOf(a Actor) bool {
+	return t.Owner == a.Owner && t.Author == spec.AuthorAgent && t.MachineID == a.MachineID
+}
 
 // AddPost reserves the next post number. A new post answers a change request
 // and reopens a ready or approved thread.
