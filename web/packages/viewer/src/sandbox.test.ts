@@ -85,7 +85,10 @@ describe("webpage attachments", () => {
   });
 
   it("show 'unavailable' when the page can't be fetched", async () => {
-    const el = renderAttachment({ index: 0, file: ref("./r.html", "text/html") }, options({ fetchText: async () => Promise.reject(new Error("x")) }));
+    const el = renderAttachment(
+      { index: 0, file: ref("./r.html", "text/html") },
+      options({ fetchText: async () => Promise.reject(new Error("x")) }),
+    );
     await flush();
     await flush();
     expect(el.querySelector("iframe")).toBeNull();

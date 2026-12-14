@@ -13,7 +13,14 @@ describe("checkServerUrl", () => {
     expect(checkServerUrl("https://cz.example.com:8443/base/")).toEqual({ ok: true, url: "https://cz.example.com:8443/base" });
   });
   it("allows http only on private networks, with a warning", () => {
-    for (const u of ["http://localhost:8080", "http://192.168.1.5:8080", "http://10.0.0.2", "http://100.101.1.2", "http://box.tail1234.ts.net", "http://172.20.0.1"]) {
+    for (const u of [
+      "http://localhost:8080",
+      "http://192.168.1.5:8080",
+      "http://10.0.0.2",
+      "http://100.101.1.2",
+      "http://box.tail1234.ts.net",
+      "http://172.20.0.1",
+    ]) {
       const r = checkServerUrl(u);
       expect(r.ok, u).toBe(true);
       expect(r.ok && r.warning).toMatch(/isn't encrypted/);
@@ -37,7 +44,10 @@ describe("checkServerUrl", () => {
 describe("FileUrlCache", () => {
   it("reuses links until shortly before they expire and shares requests in flight", async () => {
     let now = 0;
-    const fetchUrl = vi.fn(async (sha: string) => ({ url: `https://s3/${sha}?n=${fetchUrl.mock.calls.length}`, expires: now + 10 * 60_000 }));
+    const fetchUrl = vi.fn(async (sha: string) => ({
+      url: `https://s3/${sha}?n=${fetchUrl.mock.calls.length}`,
+      expires: now + 10 * 60_000,
+    }));
     const c = new FileUrlCache(fetchUrl, () => now);
     const [a, b] = await Promise.all([c.get("x"), c.get("x")]);
     expect(a).toBe(b);
@@ -49,7 +59,10 @@ describe("FileUrlCache", () => {
     expect(fetchUrl).toHaveBeenCalledTimes(2);
   });
   it("does not cache failures", async () => {
-    const fetchUrl = vi.fn().mockRejectedValueOnce(new Error("down")).mockResolvedValueOnce({ url: "u", expires: Date.now() + 3600_000 });
+    const fetchUrl = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("down"))
+      .mockResolvedValueOnce({ url: "u", expires: Date.now() + 3600_000 });
     const c = new FileUrlCache(fetchUrl);
     await expect(c.get("x")).rejects.toThrow("down");
     expect(await c.get("x")).toBe("u");
@@ -58,7 +71,9 @@ describe("FileUrlCache", () => {
 
 describe("htmlToText", () => {
   it("keeps text, breaks blocks and decodes entities", () => {
-    expect(htmlToText("<p>Keep <strong>promo</strong> &amp; total?</p><ul><li>a</li><li>b</li></ul>")).toBe("Keep promo & total?\n• a\n• b");
+    expect(htmlToText("<p>Keep <strong>promo</strong> &amp; total?</p><ul><li>a</li><li>b</li></ul>")).toBe(
+      "Keep promo & total?\n• a\n• b",
+    );
     expect(htmlToText("x<br>y &#128512; &#x41; &lt;b&gt;")).toBe("x\ny 😀 A <b>");
   });
   it("drops scripts and styles and leaves unknown entities alone", () => {
@@ -146,7 +161,17 @@ describe("session store", () => {
 });
 
 describe("inbox rows", () => {
-  const t = (id: string, updated: number, q = 0, unread = false) => ({ id, title: id, status: "ready", machine: "vm-03", agent: "claude-code", posts: 1, open_questions: q, updated_at: updated, unread });
+  const t = (id: string, updated: number, q = 0, unread = false) => ({
+    id,
+    title: id,
+    status: "ready",
+    machine: "vm-03",
+    agent: "claude-code",
+    posts: 1,
+    open_questions: q,
+    updated_at: updated,
+    unread,
+  });
   it("puts open questions first, then newest, with labels and the server's unread flag", () => {
     const rows = inboxRows([t("old", 1), t("new", 5), t("ask", 2, 2, true)], 10_000);
     expect(rows.map((r) => r.id)).toEqual(["ask", "new", "old"]);

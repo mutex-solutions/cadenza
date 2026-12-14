@@ -39,7 +39,9 @@ for (const name of ["viewer.js", "viewer-chart.js", "viewer-diagram.js"]) {
   const kb = (n) => `${(n / 1024).toFixed(1)} KB`;
   console.log(`${name.padEnd(20)} ${kb(buf.length).padStart(10)}  gzip ${kb(gzipSync(buf).length)}`);
   if (name === "viewer.js" && buf.length > MAX_CORE_BYTES) {
-    console.error(`viewer.js is ${kb(buf.length)}; the limit is ${kb(MAX_CORE_BYTES)}. Chart or diagram code probably got bundled into it.`);
+    console.error(
+      `viewer.js is ${kb(buf.length)}; the limit is ${kb(MAX_CORE_BYTES)}. Chart or diagram code probably got bundled into it.`,
+    );
     failed = true;
   }
 }

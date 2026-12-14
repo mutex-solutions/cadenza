@@ -3,7 +3,9 @@ import { parseDiff } from "./diff.ts";
 
 describe("parseDiff", () => {
   it("numbers old and new lines per hunk", () => {
-    const rows = parseDiff("--- a/x.go\n+++ b/x.go\n@@ -12,3 +12,3 @@ func f() {\n-\tif len(s) > 32 {\n+\tif n > 32 {\n \t\treturn err\n \t}\n");
+    const rows = parseDiff(
+      "--- a/x.go\n+++ b/x.go\n@@ -12,3 +12,3 @@ func f() {\n-\tif len(s) > 32 {\n+\tif n > 32 {\n \t\treturn err\n \t}\n",
+    );
     expect(rows.map((r) => [r.kind, r.old, r.new])).toEqual([
       ["file", undefined, undefined],
       ["file", undefined, undefined],

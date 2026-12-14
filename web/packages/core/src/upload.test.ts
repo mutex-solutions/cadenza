@@ -27,7 +27,15 @@ describe("uploadFiles", () => {
         expect(files[0]!.name).toBe("photo.preview.webp");
         return {
           body: {
-            uploads: [{ sha256: fullRef.sha256, url: "https://s3/put-full", method: "PUT", headers: { "Content-Type": "image/webp", "x-amz-checksum-sha256": "zzz" }, expires: 1 }],
+            uploads: [
+              {
+                sha256: fullRef.sha256,
+                url: "https://s3/put-full",
+                method: "PUT",
+                headers: { "Content-Type": "image/webp", "x-amz-checksum-sha256": "zzz" },
+                expires: 1,
+              },
+            ],
             existing: [previewRef.sha256],
           },
         };
@@ -43,8 +51,12 @@ describe("uploadFiles", () => {
       fetch: storeFetch,
       onProgress: (d, t) => progress.push([d, t]),
     });
-    expect(refs).toEqual([{ sha256: fullRef.sha256, size: full.size, type: "image/webp", name: "photo.webp", preview_sha256: previewRef.sha256 }]);
-    expect(puts).toEqual([{ url: "https://s3/put-full", method: "PUT", headers: { "Content-Type": "image/webp", "x-amz-checksum-sha256": "zzz" } }]);
+    expect(refs).toEqual([
+      { sha256: fullRef.sha256, size: full.size, type: "image/webp", name: "photo.webp", preview_sha256: previewRef.sha256 },
+    ]);
+    expect(puts).toEqual([
+      { url: "https://s3/put-full", method: "PUT", headers: { "Content-Type": "image/webp", "x-amz-checksum-sha256": "zzz" } },
+    ]);
     expect(progress).toEqual([
       [0, 1],
       [1, 1],
@@ -77,23 +89,41 @@ describe("uploadFiles", () => {
   it("fails clearly when the store refuses a PUT", async () => {
     const data = new Blob(["a"]);
     const ref = await fileRef(data, "a", "application/octet-stream");
-    const api = fakeFetch({ "POST /v1/uploads": () => ({ body: { uploads: [{ sha256: ref.sha256, url: "u", method: "PUT", headers: {}, expires: 1 }], existing: [] } }) });
+    const api = fakeFetch({
+      "POST /v1/uploads": () => ({
+        body: { uploads: [{ sha256: ref.sha256, url: "u", method: "PUT", headers: {}, expires: 1 }], existing: [] },
+      }),
+    });
     const bad = (async () => new Response("", { status: 403 })) as unknown as typeof fetch;
-    await expect(uploadFiles(createClient({ fetch: api.fetch }), [{ data, name: "a", type: "application/octet-stream" }], { fetch: bad })).rejects.toThrow(/answered 403/);
+    await expect(
+      uploadFiles(createClient({ fetch: api.fetch }), [{ data, name: "a", type: "application/octet-stream" }], { fetch: bad }),
+    ).rejects.toThrow(/answered 403/);
   });
 
   it("fails clearly when the store can't be reached", async () => {
     const data = new Blob(["a"]);
     const ref = await fileRef(data, "a", "application/octet-stream");
-    const api = fakeFetch({ "POST /v1/uploads": () => ({ body: { uploads: [{ sha256: ref.sha256, url: "u", method: "PUT", headers: {}, expires: 1 }], existing: [] } }) });
+    const api = fakeFetch({
+      "POST /v1/uploads": () => ({
+        body: { uploads: [{ sha256: ref.sha256, url: "u", method: "PUT", headers: {}, expires: 1 }], existing: [] },
+      }),
+    });
     const down = (async () => {
       throw new TypeError("network");
     }) as unknown as typeof fetch;
-    await expect(uploadFiles(createClient({ fetch: api.fetch }), [{ data, name: "a", type: "application/octet-stream" }], { fetch: down })).rejects.toThrow(/can't reach/);
+    await expect(
+      uploadFiles(createClient({ fetch: api.fetch }), [{ data, name: "a", type: "application/octet-stream" }], { fetch: down }),
+    ).rejects.toThrow(/can't reach/);
   });
 
   it("refuses an upload link for a file it didn't send", async () => {
-    const api = fakeFetch({ "POST /v1/uploads": () => ({ body: { uploads: [{ sha256: "f".repeat(64), url: "u", method: "PUT", headers: {}, expires: 1 }], existing: [] } }) });
-    await expect(uploadFiles(createClient({ fetch: api.fetch }), [{ data: new Blob(["a"]), name: "a", type: "application/pdf" }])).rejects.toThrow(/was not sent/);
+    const api = fakeFetch({
+      "POST /v1/uploads": () => ({
+        body: { uploads: [{ sha256: "f".repeat(64), url: "u", method: "PUT", headers: {}, expires: 1 }], existing: [] },
+      }),
+    });
+    await expect(
+      uploadFiles(createClient({ fetch: api.fetch }), [{ data: new Blob(["a"]), name: "a", type: "application/pdf" }]),
+    ).rejects.toThrow(/was not sent/);
   });
 });

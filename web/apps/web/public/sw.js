@@ -34,7 +34,10 @@ self.addEventListener("fetch", (event) => {
         .then((res) => {
           if (res.ok) {
             const copy = res.clone();
-            caches.open(SHELL).then((c) => c.put("/", copy)).catch(() => undefined);
+            caches
+              .open(SHELL)
+              .then((c) => c.put("/", copy))
+              .catch(() => undefined);
           }
           return res;
         })
@@ -51,7 +54,10 @@ self.addEventListener("fetch", (event) => {
           fetch(req).then((res) => {
             if (res.ok && url.pathname.startsWith("/assets/")) {
               const copy = res.clone();
-              caches.open(SHELL).then((c) => c.put(req, copy)).catch(() => undefined);
+              caches
+                .open(SHELL)
+                .then((c) => c.put(req, copy))
+                .catch(() => undefined);
             }
             return res;
           }),

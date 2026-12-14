@@ -13,7 +13,8 @@ function press(target: Element, x = 0, y = 0, x2 = x, y2 = y) {
 }
 
 function box(el: Element, left: number, top: number, width: number, height: number) {
-  (el as HTMLElement).getBoundingClientRect = () => ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON() {} }) as DOMRect;
+  (el as HTMLElement).getBoundingClientRect = () =>
+    ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON() {} }) as DOMRect;
 }
 
 let el: HTMLElement;

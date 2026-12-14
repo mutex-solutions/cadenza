@@ -23,7 +23,10 @@ export class FakeIO {
   }
   fire() {
     if (this.disconnected) return;
-    this.cb(this.els.map((target) => ({ target, isIntersecting: true }) as IntersectionObserverEntry), this as unknown as IntersectionObserver);
+    this.cb(
+      this.els.map((target) => ({ target, isIntersecting: true }) as IntersectionObserverEntry),
+      this as unknown as IntersectionObserver,
+    );
   }
   static fireAll() {
     for (const io of FakeIO.all) io.fire();
@@ -37,7 +40,9 @@ export function installIO(auto = true) {
   (window as unknown as { IntersectionObserver: unknown }).IntersectionObserver = FakeIO;
 }
 
-export function options(over: Partial<ViewerOptions> = {}): ViewerOptions & { openLink: ReturnType<typeof vi.fn>; resolveFile: ReturnType<typeof vi.fn> } {
+export function options(
+  over: Partial<ViewerOptions> = {},
+): ViewerOptions & { openLink: ReturnType<typeof vi.fn>; resolveFile: ReturnType<typeof vi.fn> } {
   return {
     resolveFile: vi.fn(async (sha: string) => `https://files.test/${sha}`),
     fetchText: vi.fn(async () => "<html><head><title>x</title></head><body>hi</body></html>"),

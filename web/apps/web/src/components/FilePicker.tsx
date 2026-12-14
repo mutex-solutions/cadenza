@@ -30,7 +30,13 @@ export function FilePicker({ files, onChange, label = "Add photo" }: { files: Fi
           {files.map((f, i) => (
             <span key={`${f.name}-${i}`}>
               {f.name}{" "}
-              <button type="button" className="ghost" style={{ minHeight: 20, padding: "0 4px" }} aria-label={`Remove ${f.name}`} onClick={() => onChange(files.filter((_, j) => j !== i))}>
+              <button
+                type="button"
+                className="ghost"
+                style={{ minHeight: 20, padding: "0 4px" }}
+                aria-label={`Remove ${f.name}`}
+                onClick={() => onChange(files.filter((_, j) => j !== i))}
+              >
                 ×
               </button>
             </span>

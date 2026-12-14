@@ -57,7 +57,13 @@ export function renderPost(container: HTMLElement, attachments: AttachmentView[]
 
   // Spot picking bar.
   const cancelBtn = h(doc, "button", { text: "Cancel", attrs: { type: "button" } });
-  const pickbar = h(doc, "div", { class: "cz-pickbar", attrs: { role: "status" } }, h(doc, "span", { text: "Tap the spot you want to comment on · Esc to cancel" }), cancelBtn);
+  const pickbar = h(
+    doc,
+    "div",
+    { class: "cz-pickbar", attrs: { role: "status" } },
+    h(doc, "span", { text: "Tap the spot you want to comment on · Esc to cancel" }),
+    cancelBtn,
+  );
 
   // Carousel controls (shown on narrow screens only, by CSS).
   const prev = h(doc, "button", { text: "‹", attrs: { type: "button", "aria-label": "Previous attachment" } });
@@ -192,8 +198,7 @@ export function renderPost(container: HTMLElement, attachments: AttachmentView[]
     if (spot) {
       swallowClick = true;
       finish(spot);
-    }
-    else start = null;
+    } else start = null;
   };
   const swallow = (e: Event) => {
     if ((pending || swallowClick) && !pickbar.contains(e.target as Node)) {
@@ -213,7 +218,11 @@ export function renderPost(container: HTMLElement, attachments: AttachmentView[]
 
   // --- markers --------------------------------------------------------------
   const markerEl = (m: Marker, extra = "") => {
-    const b = h(doc, "button", { class: `cz-marker ${extra}`.trim(), text: m.label, attrs: { type: "button", "aria-label": `Comment ${m.label}`, "data-marker": m.id } });
+    const b = h(doc, "button", {
+      class: `cz-marker ${extra}`.trim(),
+      text: m.label,
+      attrs: { type: "button", "aria-label": `Comment ${m.label}`, "data-marker": m.id },
+    });
     b.addEventListener("click", (e) => {
       e.stopPropagation();
       opts.onMarkerClick?.(m.id);
@@ -231,7 +240,8 @@ export function renderPost(container: HTMLElement, attachments: AttachmentView[]
       const scope: HTMLElement = slot ?? section;
       if (s.line !== undefined) {
         const row =
-          scope.querySelector(`.cz-line[data-line="${s.line}"][data-side="${s.side === "old" ? "old" : "new"}"]`) ?? scope.querySelector(`.cz-line[data-line="${s.line}"]`);
+          scope.querySelector(`.cz-line[data-line="${s.line}"][data-side="${s.side === "old" ? "old" : "new"}"]`) ??
+          scope.querySelector(`.cz-line[data-line="${s.line}"]`);
         const cell = row?.querySelector(".cz-line-text");
         if (cell) {
           cell.append(markerEl(m));

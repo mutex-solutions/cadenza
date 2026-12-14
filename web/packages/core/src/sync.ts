@@ -316,7 +316,12 @@ export class SyncEngine {
       this.o.onEvent?.(e);
       if (e.thread && this.state.threads[e.thread]) {
         const id = e.thread;
-        this.debounce(`thread:${id}`, () => this.refreshThread(id).then(() => undefined, () => undefined));
+        this.debounce(`thread:${id}`, () =>
+          this.refreshThread(id).then(
+            () => undefined,
+            () => undefined,
+          ),
+        );
       }
     }
     if (cursor !== this.state.cursor) this.set({ cursor });

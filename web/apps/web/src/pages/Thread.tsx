@@ -147,7 +147,13 @@ export default function ThreadPage({ id }: { id: string }) {
               <summary>Earlier questions ({closed.length})</summary>
               <div style={{ marginTop: 10 }}>
                 {closed.map((q) => (
-                  <QuestionCard key={q.id} q={q} post={q.post_id ? postById.get(q.post_id) : undefined} answer={answers.get(q.id)} onDone={refresh} />
+                  <QuestionCard
+                    key={q.id}
+                    q={q}
+                    post={q.post_id ? postById.get(q.post_id) : undefined}
+                    answer={answers.get(q.id)}
+                    onDone={refresh}
+                  />
                 ))}
               </div>
             </details>
@@ -155,7 +161,10 @@ export default function ThreadPage({ id }: { id: string }) {
         </aside>
       </div>
       <div className="jump-bar" ref={bar}>
-        <button className={open.length ? "primary" : ""} onClick={() => document.getElementById("respond")?.scrollIntoView({ behavior: "smooth" })}>
+        <button
+          className={open.length ? "primary" : ""}
+          onClick={() => document.getElementById("respond")?.scrollIntoView({ behavior: "smooth" })}
+        >
           {open.length ? `${open.length} ${open.length === 1 ? "question" : "questions"} · Reply` : "Reply"}
         </button>
       </div>

@@ -1,7 +1,5 @@
 /** The result of checking a server address typed by the owner. */
-export type ServerUrlCheck =
-  | { ok: true; url: string; warning?: string }
-  | { ok: false; error: string };
+export type ServerUrlCheck = { ok: true; url: string; warning?: string } | { ok: false; error: string };
 
 /** Hosts where plain http is acceptable: this device, home networks and Tailscale. */
 export function isPrivateHost(host: string): boolean {

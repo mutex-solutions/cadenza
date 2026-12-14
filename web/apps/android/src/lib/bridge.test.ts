@@ -9,8 +9,16 @@ describe("parseBridgeMessage", () => {
     expect(parseBridgeMessage(JSON.stringify({ type: "resolve", id: 3, sha256: SHA }))).toEqual({ type: "resolve", id: 3, sha256: SHA });
     expect(parseBridgeMessage(JSON.stringify({ type: "open", url: "https://go.dev" }))).toEqual({ type: "open", url: "https://go.dev" });
     expect(parseBridgeMessage(JSON.stringify({ type: "marker", id: "r_1" }))).toEqual({ type: "marker", id: "r_1" });
-    expect(parseBridgeMessage(JSON.stringify({ type: "spot", postId: "p_1", spot: null }))).toEqual({ type: "spot", postId: "p_1", spot: null });
-    expect(parseBridgeMessage(JSON.stringify({ type: "spot", postId: "p_1", spot: { attachment: 0, block: "fix", line: 12, side: "new", quote: "x" } }))).toEqual({
+    expect(parseBridgeMessage(JSON.stringify({ type: "spot", postId: "p_1", spot: null }))).toEqual({
+      type: "spot",
+      postId: "p_1",
+      spot: null,
+    });
+    expect(
+      parseBridgeMessage(
+        JSON.stringify({ type: "spot", postId: "p_1", spot: { attachment: 0, block: "fix", line: 12, side: "new", quote: "x" } }),
+      ),
+    ).toEqual({
       type: "spot",
       postId: "p_1",
       spot: { attachment: 0, block: "fix", line: 12, side: "new", quote: "x" },

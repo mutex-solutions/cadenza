@@ -32,7 +32,11 @@ export function ReplyItem({ reply: r, post, marker }: { reply: ReplyView; post?:
   return (
     <div className="reply" id={`reply-${r.id}`}>
       <div className="row" style={{ gap: 6 }}>
-        {marker && <span className="marker-label" aria-label={`Pin ${marker}`}>{marker}</span>}
+        {marker && (
+          <span className="marker-label" aria-label={`Pin ${marker}`}>
+            {marker}
+          </span>
+        )}
         <span className="reply-kind">{r.kind === "verdict" ? verdictText(r.verdict) : (KIND[r.kind] ?? r.kind)}</span>
         {r.spot && <span className="muted small">on {describeSpot(r.spot, post)}</span>}
         {r.choice && <span className="pill">{r.choice}</span>}
