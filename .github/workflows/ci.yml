@@ -4,7 +4,7 @@ name: CI
 # for the parts it changed, lint first, and gets every result in about 10
 # minutes; a docs-only change in about one. Pushes to main run everything.
 # Branch protection and the merge queue require the one "CI passed" job,
-# which fails when any job that ran failed and passes when jobs were skipped
+# which fails when any job that ran did not pass and passes when jobs were skipped
 # because their part did not change.
 on:
   push:
@@ -453,14 +453,16 @@ jobs:
     permissions:
       actions: read
     steps:
+      # Anything but success or skipped fails: failure, cancelled, and
+      # "abandoned" (no runner was ever acquired, as happens with macOS).
       - name: Every job that ran passed
         env:
           RESULTS: ${{ toJSON(needs) }}
         run: |
           echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
-          failed=$(echo "$RESULTS" | jq -r '[to_entries[] | select(.value.result == "failure" or .value.result == "cancelled") | .key] | join(", ")')
+          failed=$(echo "$RESULTS" | jq -r '[to_entries[] | select(.value.result != "success" and .value.result != "skipped") | .key] | join(", ")')
           if [ -n "$failed" ]; then
-            echo "::error::Failed or cancelled: $failed"
+            echo "::error::Did not pass: $failed"
             exit 1
           fi
       # CI time is a budget (ADR-0019): warn when this run took longer.

@@ -163,8 +163,9 @@ and unit tests in about 3, and a docs-only change in about one. A change that sl
   to its issue, the same day. The gating jobs skip it and the "Quarantined tests" job runs it, reporting
   without failing the build. The PR that fixes it removes the line. Never retry a test until it passes.
 - **One required check.** Branch protection requires only **CI passed**, which fails when any job that ran
-  failed or was cancelled and passes when jobs were skipped because their part did not change. Benchmarks
-  and bundle size are separate workflows that comment on the pull request.
+  failed, was cancelled or never got a runner (macOS sometimes; re-run it), and passes when jobs were
+  skipped because their part did not change. Benchmarks and bundle size are separate workflows that comment
+  on the pull request.
 - **Merge queue.** CI and the secret scan run on `merge_group`, so the queue can be turned on in the
   repository's rules (require a merge queue for `main`, with **CI passed** as the required check). The queue
   runs the same selection against the queue's base.
