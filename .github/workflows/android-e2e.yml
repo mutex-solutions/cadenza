@@ -3,23 +3,20 @@ name: Android e2e
 # Drives the real Android app on an emulator with Maestro: a real Cadenza
 # server and the real CLI (as the agent) show work and ask; the flow logs in,
 # opens the thread and answers; the agent's `cadenza wait` must get the answer.
-# See scripts/android-e2e.sh and web/apps/android/e2e/.
+# See scripts/android-e2e.sh and web/apps/android/e2e/. CI calls it for pull
+# requests that touch the phone app or its packages, for Go changes in the
+# merge queue, and on every push to main (.github/workflows/ci.yml).
 on:
-  pull_request:
-    paths:
-      - "web/apps/android/**"
-      - "web/packages/**"
-      - "web/pnpm-lock.yaml"
-      - "internal/**"
-      - "cmd/**"
-      - "scripts/android-e2e.sh"
-      - ".github/workflows/android-e2e.yml"
-  push:
-    branches: [main]
+  workflow_call:
   workflow_dispatch:
 
 permissions:
   contents: read
+
+env:
+  # The emulator's system image; cached so it is not downloaded every run.
+  SYSTEM_IMAGE: system-images;android-35;google_apis;x86_64
+  SYSTEM_IMAGE_DIR: /usr/local/lib/android/sdk/system-images/android-35/google_apis/x86_64
 
 jobs:
   maestro:
@@ -28,6 +25,8 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
 
       - name: Enable KVM for the emulator
         run: |
@@ -35,10 +34,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      - uses: actions/setup-go@v6
-        with:
-          go-version-file: go.mod
-          cache: true
+      - uses: ./.github/actions/setup-go
 
       - uses: actions/setup-java@v5
         with:
@@ -55,11 +51,43 @@ jobs:
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
 
+      # Gradle's dependencies, wrapper and build cache, and the emulator's
+      # system image (ADR-0019). Saved by main only; a pull request restores
+      # main's newest.
+      - if: github.ref == 'refs/heads/main'
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-e2e-x86_64-${{ hashFiles('web/pnpm-lock.yaml') }}-${{ github.sha }}
+          restore-keys: gradle-e2e-x86_64-
+      - if: github.ref != 'refs/heads/main'
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-e2e-x86_64-${{ hashFiles('web/pnpm-lock.yaml') }}-${{ github.sha }}
+          restore-keys: |
+            gradle-e2e-x86_64-${{ hashFiles('web/pnpm-lock.yaml') }}-
+            gradle-e2e-x86_64-
+      - if: github.ref == 'refs/heads/main'
+        uses: actions/cache@v6
+        with:
+          path: ${{ env.SYSTEM_IMAGE_DIR }}
+          key: android-${{ env.SYSTEM_IMAGE }}
+      - if: github.ref != 'refs/heads/main'
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.SYSTEM_IMAGE_DIR }}
+          key: android-${{ env.SYSTEM_IMAGE }}
+
       - name: Build the APK for the emulator (x86_64)
         run: |
           cd web && pnpm install --frozen-lockfile
           cd apps/android && CI=1 npx expo prebuild --platform android --no-install
-          cd android && ./gradlew assembleRelease -PreactNativeArchitectures=x86_64 --no-daemon
+          cd android && ./gradlew assembleRelease -PreactNativeArchitectures=x86_64 --no-daemon --build-cache
 
       - name: Install Maestro
         env:

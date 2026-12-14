@@ -1,0 +1,5 @@
+# Quarantined flaky Go tests (ADR-0019, CONTRIBUTING.md "Flaky tests").
+# One per line: `<TestName> <issue URL>`. A listed test is skipped by the CI
+# jobs that gate a merge and runs in the "Quarantined tests" job, which reports
+# but cannot fail the build. The name matches that top-level test in every
+# package. Remove the line in the PR that fixes the test.

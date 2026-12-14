@@ -1,0 +1,40 @@
+name: CI time
+
+# CI time is a budget (ADR-0019): a pull request gets every result in about
+# 10 minutes. Each night this reports the median and slowest wall-clock times
+# of the last pull request runs of CI, and warns when the median is over.
+# Each run's "CI passed" job also warns when that run went over.
+on:
+  schedule:
+    - cron: "41 2 * * *"
+  workflow_dispatch:
+    inputs:
+      runs:
+        description: How many recent pull request runs to measure
+        default: "50"
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  report:
+    name: Median pull request CI time
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Recent pull request runs of CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUNS: ${{ inputs.runs || '50' }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=pull_request&status=completed&per_page=$RUNS" > "$RUNNER_TEMP/runs.json"
+      - name: Report against the budget
+        run: go run ./cmd/cadenza-check ci-time -runs "$RUNNER_TEMP/runs.json" -summary "$GITHUB_STEP_SUMMARY"

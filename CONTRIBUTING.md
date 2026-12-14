@@ -14,7 +14,7 @@ cd web && pnpm -r test
 
 `make lint` runs the checks alone: gofmt, go vet and golangci-lint (`lint-go`); file and function sizes and
 dependency licences (`lint-repo`); ESLint, import boundaries, duplicates and Prettier (`lint-web`). CI runs
-the same checks in its first job, so the first failure shows in about a minute.
+the same checks in its first jobs, so the first failure shows in about a minute (see [CI](#ci)).
 
 Tests need no network and no services: storage tests run on in-memory SQLite, object storage and push providers are
 faked with `httptest`. To also run the storage tests on Postgres:
@@ -68,7 +68,8 @@ quietly breaking it.
 - Services: the real domain with hand-written fake ports. Adapters: the shared conformance suites.
 - HTTP and CLI: through the spec, against a real server in-process. Web and phone: component tests,
   accessibility checks, Playwright for flows.
-- No network, no services, no sleeps (inject the clock). A flaky test is quarantined the same day, with an issue.
+- No network, no services, no sleeps (inject the clock). A flaky test is quarantined the same day, with an issue
+  ([CI](#ci)).
 
 ### Tooling
 
@@ -133,6 +134,43 @@ out an agent command (with each of its flags in its own row), exit code or MCP t
 `mcptools.ToolNames`), or names a command or flag the spec no longer has.
 The installed forms `cadenza setup` writes are pinned by golden files in `internal/cli/testdata/setup`; after
 changing the form on purpose, run `go test ./internal/cli -run Golden -update`.
+
+## CI
+
+CI gets a budget like the product (ADR-0019): a pull request gets every result in about **10 minutes**, lint
+and unit tests in about 3, and a docs-only change in about one. A change that slows CI says why in its PR.
+
+- **Only what changed.** The first job (`cadenza-check changes`, rules in
+  [internal/devtools/changes](internal/devtools/changes/changes.go)) maps the changed files to areas: `go`
+  (lint, race tests, Postgres, S3, the e2e budgets, cross-compiles, govulncheck, the image), `web` (lint,
+  types, tests, build, the image), `android` (the release APK and the Maestro flow) and `macos`. A change
+  to documentation runs only the size and baseline checks. A change to CI itself runs everything, and so does
+  every push to main.
+- **macOS** runs on pull requests that touch code that behaves differently per operating system (the agent
+  CLI and its setup and file preparation, `_darwin`/`_windows`/`_unix` files, the benchmark harness, disk
+  storage, `go.mod`) and on every push to main. macOS runners are scarce: jobs have waited over 15 minutes for
+  one.
+- **The phone e2e flow** runs on pull requests that touch the phone app or the packages it uses; the merge
+  queue also runs it for Go changes, so a server change that breaks the phone does not reach main.
+- **Fail fast.** Lint runs first, in parallel per part; tests wait for it.
+- **Sharded tests.** `go test -race` is split across three runners, balanced by
+  [scripts/test-weights.txt](scripts/test-weights.txt) (seconds per package; refresh it when a package gets
+  much slower).
+- **Caches.** Go modules and a build cache per kind of job, golangci-lint, the pnpm store, Gradle, the
+  emulator's system image, the benchmark data sets and the image's Docker layers. Only pushes to main save
+  them; pull requests restore main's.
+- **Flaky tests.** A flaky test goes in [scripts/flaky-tests.txt](scripts/flaky-tests.txt) with the link
+  to its issue, the same day. The gating jobs skip it and the "Quarantined tests" job runs it, reporting
+  without failing the build. The PR that fixes it removes the line. Never retry a test until it passes.
+- **One required check.** Branch protection requires only **CI passed**, which fails when any job that ran
+  failed or was cancelled and passes when jobs were skipped because their part did not change. Benchmarks
+  and bundle size are separate workflows that comment on the pull request.
+- **Merge queue.** CI and the secret scan run on `merge_group`, so the queue can be turned on in the
+  repository's rules (require a merge queue for `main`, with **CI passed** as the required check). The queue
+  runs the same selection against the queue's base.
+- **CI time.** Each run's **CI passed** job prints how long the run took and warns past 10 minutes; the
+  nightly `CI time` workflow reports the median and slowest of the last 50 pull request runs
+  (`cadenza-check ci-time`) and warns when the median is over.
 
 ## Pull requests
 
