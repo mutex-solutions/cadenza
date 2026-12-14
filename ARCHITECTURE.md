@@ -113,6 +113,7 @@ agent has a `kernel` kind and fix text. `ctx` is the first argument of anything 
 | `@cadenza/core` (`web/packages/core`) | API client (types generated from the spec), sync and the live stream, stores, domain rules such as filters and grouping. No DOM, no React. | nothing in the workspace |
 | `@cadenza/viewer` (`web/packages/viewer`) | Renders artifacts in the locked-down viewer. | core, tokens (planned) |
 | `apps/web`, `apps/android` | Screens and navigation; they compose the packages. | packages, never each other |
+| `tools/bundle-size` | Build tooling: compresses the web build and checks the bundle budgets (CONTRIBUTING.md). It lives here, not in `internal/devtools`, because it reads the web build and uses Node's Brotli. | nothing in the workspace |
 
 - Import a package by its name (`@cadenza/core`), never a file inside its `src/`.
 - Logic lives in `core` as pure functions with unit tests; components render what they are given and

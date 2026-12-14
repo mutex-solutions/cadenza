@@ -1,8 +1,17 @@
+import { visualizer } from "rollup-plugin-visualizer";
 import { defineConfig } from "vite";
 
+// BUNDLE_MAP=1 also writes bundle-map.html (outside dist/, so it is never
+// served): what each chunk is made of. CI keeps it as an artifact.
+const bundleMap = process.env.BUNDLE_MAP === "1";
+
 // The Go server embeds dist/ and serves it at "/", with unknown paths
-// falling back to index.html (thread URLs are /t/<id>).
+// falling back to index.html (thread URLs are /t/<id>). Build settings follow
+// CONTRIBUTING.md "Bundle size": modern browsers only (no legacy build or
+// polyfills), hashed file names under assets/, and the build script writes
+// Brotli and gzip copies the server sends as they are.
 export default defineConfig({
+  plugins: bundleMap ? [visualizer({ filename: "bundle-map.html", gzipSize: true })] : [],
   server: {
     proxy: {
       "/v1": { target: "http://localhost:8080", ws: false },
@@ -14,6 +23,8 @@ export default defineConfig({
     target: "es2022",
     sourcemap: false,
     modulePreload: { polyfill: false },
+    // The bundle budgets (web/size-budgets.json) are checked by
+    // tools/bundle-size, against main, on every pull request.
     chunkSizeWarningLimit: 4000,
   },
   test: {

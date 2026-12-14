@@ -20,15 +20,19 @@ Node 24 (`.nvmrc`) and pnpm 10 (`packageManager`).
 pnpm install --frozen-lockfile
 pnpm -r typecheck
 pnpm -r test
-pnpm --filter @cadenza/web build   # builds the viewer, the web app, then checks the size budget
+pnpm --filter @cadenza/web build   # builds the viewer and the web app, with .br and .gz copies
+pnpm size                          # builds, then checks the bundle budgets
 pnpm --filter @cadenza/web dev     # dev server; /v1 and /blob go to http://localhost:8080
 ```
 
 ## Budgets
 
-- Web: under **100 KB gzip of JS** before a post is opened. `apps/web/scripts/check-size.mjs`
-  fails the build otherwise. The thread page, viewer, charts (Vega-Lite) and diagrams
-  (Mermaid) are separate chunks loaded later.
+- Web and phone bundles: the budgets are in `size-budgets.json` (Brotli: 100 KB of JS and
+  20 KB of CSS before the library shows, 50 KB per later chunk, 30 KB of JS on public pages;
+  the phone's Hermes bundle under 3 MB, the APK under 25 MB). `tools/bundle-size` checks them,
+  and on every pull request compares each file with `main`, comments the difference, and fails
+  when a group grows over 5 KB without a `size-growth: <why>` line in the PR description. Files
+  that were over budget before the check are in `size-baseline.txt`, which only shrinks.
 - Android: opens in under 1.5 s; the WebView is created after the first frame.
 
 ## Dependencies

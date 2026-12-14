@@ -8,7 +8,7 @@
     "dev": "vite",
     "typecheck": "tsc -p .",
     "test": "vitest run",
-    "build": "pnpm --filter @cadenza/viewer build && vite build && node scripts/copy-viewer.mjs && node scripts/check-size.mjs"
+    "build": "pnpm --filter @cadenza/viewer build && vite build && node scripts/copy-viewer.mjs && node ../../tools/bundle-size/src/cli.ts compress dist"
   },
   "dependencies": {
     "@cadenza/core": "workspace:*",
@@ -22,6 +22,7 @@
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
     "happy-dom": "21.0.4",
+    "rollup-plugin-visualizer": "7.3.0",
     "typescript": "7.0.2",
     "vite": "8.3.5",
     "vitest": "5.0.5"
