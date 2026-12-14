@@ -20,6 +20,7 @@ func (e cmdEnv) compare(args []string) int {
 	health := fs.String("health", "", "glob of untimed runs of this change with the one-off checks (query growth, sizes)")
 	minRuns := fs.Int("min-runs", 1, "fail when a side has fewer result files than this (lost runs)")
 	baseRequired := fs.Bool("base-required", false, "main has a benchmark: its runs must be there too")
+	binary := fs.Int64("binary-bytes", 0, "size of the change's release server binary (web app embedded), checked against its budget")
 	if fs.Parse(args) != nil || *head == "" {
 		fmt.Fprintln(e.stderr, "usage: cadenza-bench compare -base 'base-*.json' -head 'head-*.json' [-md comment.md]")
 		return exitUsage
@@ -39,7 +40,8 @@ func (e cmdEnv) compare(args []string) int {
 	if err != nil {
 		return e.fail(err)
 	}
-	r := compare.Judge(compare.Inputs{Base: baseRuns, Head: headRuns, Health: healthRuns, MinRuns: *minRuns, BaseRequired: *baseRequired})
+	r := compare.Judge(compare.Inputs{Base: baseRuns, Head: headRuns, Health: healthRuns, MinRuns: *minRuns,
+		BaseRequired: *baseRequired, BinaryBytes: *binary})
 	text := r.Markdown()
 	if *md != "" {
 		if err := os.WriteFile(*md, []byte(text), 0o600); err != nil {

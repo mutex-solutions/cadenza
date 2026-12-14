@@ -40,9 +40,6 @@ jobs:
     if: github.event_name == 'pull_request' && github.event.action != 'labeled'
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    permissions:
-      contents: read
-      pull-requests: write
     steps:
       # PR code runs in this job (it is benchmarked), so no credentials are
       # left in the checkouts for it to find.
@@ -75,7 +72,6 @@ jobs:
         run: |
           mkdir -p bin results
           (cd head && go build -tags nodynamic -o ../bin/head-bench ./cmd/cadenza-bench)
-          (cd head && CGO_ENABLED=0 go build -tags nodynamic -ldflags "-s -w" -o ../bin/cadenza-server ./cmd/cadenza-server)
           # Main may predate the benchmarks; then the PR is judged on budgets alone.
           if [ -d base/cmd/cadenza-bench ]; then (cd base && go build -tags nodynamic -o ../bin/base-bench ./cmd/cadenza-bench); fi
 
@@ -96,26 +92,92 @@ jobs:
             if [ $((i % 2)) = 1 ]; then bench base "$i"; bench head "$i"; else bench head "$i"; bench base "$i"; fi
           done
 
-      # Untimed: query growth (1k vs 10k artifacts) and the binary size, once.
+      # Untimed: query growth (1k vs 10k artifacts), once.
       - name: One-off checks of the PR
         run: |
           code=0
-          bin/head-bench run -samples 5 -server-binary bin/cadenza-server -o results/health-head.json 2>>results/head.log || code=$?
+          bin/head-bench run -samples 5 -o results/health-head.json 2>>results/head.log || code=$?
           if [ "$code" -gt 1 ]; then echo "::error::the one-off checks broke (exit $code)"; exit "$code"; fi
 
-      - name: Compare
-        run: |
-          base_required=""
-          if [ -x bin/base-bench ]; then base_required="-base-required"; fi
-          # shellcheck disable=SC2086
-          bin/head-bench compare -base 'results/base-*.json' -head 'results/head-*.json' -health results/health-head.json \
-            -min-runs "$QUICK_RUNS" $base_required -md results/comment.md
+      - name: Record whether main has the benchmark
+        run: if [ -x bin/base-bench ]; then touch results/base-required; fi
 
       # Keep only the data sets this job used, so the cache does not grow
       # with every schema change.
       - name: Prune the data-set cache
         if: always()
         run: bin/head-bench prune -unused-for 3h
+
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: bench-quick-${{ github.event.pull_request.number }}-${{ github.run_attempt }}
+          path: |
+            results/
+            bin/head-bench
+          retention-days: 30
+
+  release-size:
+    name: Release binary size
+    if: github.event_name == 'pull_request' && github.event.action != 'labeled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v5
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: web/.nvmrc
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      # The shipped binary: web app embedded, -tags nodynamic, -s -w.
+      - name: Build as `make web build` does
+        run: |
+          make web build
+          stat -c %s bin/cadenza-server > release-bytes.txt
+          echo "cadenza-server: $(cat release-bytes.txt) bytes"
+      - uses: actions/upload-artifact@v5
+        with:
+          name: bench-release-size-${{ github.event.pull_request.number }}-${{ github.run_attempt }}
+          path: release-bytes.txt
+          retention-days: 30
+
+  report:
+    name: Benchmark verdict and PR comment
+    needs: [quick, release-size]
+    if: always() && github.event_name == 'pull_request' && github.event.action != 'labeled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Both jobs ran
+        if: needs.quick.result != 'success' || needs.release-size.result != 'success'
+        run: |
+          echo "::error::quick tier: ${{ needs.quick.result }}, release size: ${{ needs.release-size.result }}"
+          exit 1
+      - uses: actions/download-artifact@v5
+        with:
+          name: bench-quick-${{ github.event.pull_request.number }}-${{ github.run_attempt }}
+      - uses: actions/download-artifact@v5
+        with:
+          name: bench-release-size-${{ github.event.pull_request.number }}-${{ github.run_attempt }}
+      - name: Compare
+        run: |
+          chmod +x bin/head-bench
+          base_required=""
+          if [ -f results/base-required ]; then base_required="-base-required"; fi
+          # shellcheck disable=SC2086
+          bin/head-bench compare -base 'results/base-*.json' -head 'results/head-*.json' -health results/health-head.json \
+            -binary-bytes "$(cat release-bytes.txt)" -min-runs "$QUICK_RUNS" $base_required -md results/comment.md
 
       - name: Post the comparison on the PR
         if: always() && hashFiles('results/comment.md') != ''
@@ -135,12 +197,6 @@ jobs:
             gh api "repos/$REPO/issues/$PR/comments" -F body=@results/comment.md > /dev/null
           fi
 
-      - uses: actions/upload-artifact@v5
-        if: always()
-        with:
-          name: bench-quick-${{ github.event.pull_request.number }}-${{ github.run_attempt }}
-          path: results/
-          retention-days: 30
 
   full:
     name: Benchmarks (full tier, SQLite and Postgres)
@@ -172,13 +228,16 @@ jobs:
           key: bench-data-${{ hashFiles('internal/adapter/sqlstore/schema/**', 'internal/bench/dataset/**') }}
           restore-keys: bench-data-
 
-      - name: Build the server binary and image
+      - name: Build the image and take its server binary
         id: size
         run: |
           mkdir -p bin results
-          CGO_ENABLED=0 go build -tags nodynamic -ldflags "-s -w" -o bin/cadenza-server ./cmd/cadenza-server
           docker build -q -t cadenza:bench . > /dev/null
           echo "image=$(docker image inspect cadenza:bench --format '{{.Size}}')" >> "$GITHUB_OUTPUT"
+          # The shipped binary, web app embedded, as the image carries it.
+          id=$(docker create cadenza:bench)
+          docker cp "$id:/cadenza-server" bin/cadenza-server
+          docker rm "$id" > /dev/null
 
       - name: Full run
         env:

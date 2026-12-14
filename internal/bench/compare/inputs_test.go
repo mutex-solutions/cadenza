@@ -21,6 +21,13 @@ func TestLostRunsFail(t *testing.T) {
 	}
 }
 
+func TestReleaseBinarySizeIsChecked(t *testing.T) {
+	r := Judge(Inputs{Head: runs(5, 0.1, normal), BinaryBytes: 1 << 40})
+	if len(r.Failures) != 1 || !strings.Contains(r.Failures[0], "server binary") || r.Head.BinaryBytes != 1<<40 {
+		t.Fatalf("failures %v", r.Failures)
+	}
+}
+
 func TestHealthRunsSupplyOneOffChecks(t *testing.T) {
 	health := run(0, normal)
 	health.BinaryBytes = 1 << 40 // over budget

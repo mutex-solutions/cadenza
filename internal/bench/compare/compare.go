@@ -70,6 +70,9 @@ type Inputs struct {
 	MinRuns int
 	// BaseRequired: main has a benchmark, so its runs must be there too.
 	BaseRequired bool
+	// BinaryBytes is the release server binary of the change (web app
+	// embedded), measured where it is built; zero when not measured.
+	BinaryBytes int64
 }
 
 // Compare judges head runs against base runs. Base may be empty (main has no
@@ -83,6 +86,7 @@ func Compare(base, head []result.Run) Report {
 func Judge(in Inputs) Report {
 	base, head := in.Base, in.Head
 	r := Report{BaseRuns: len(base), HeadRuns: len(head), Head: withHealth(Fold(head), in.Health)}
+	r.Head.BinaryBytes = max(r.Head.BinaryBytes, in.BinaryBytes)
 	r.Failures = append(r.Failures, missingRuns(in)...)
 	for _, e := range r.Head.Engines {
 		for _, a := range e.Actions {
