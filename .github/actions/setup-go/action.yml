@@ -1,0 +1,63 @@
+name: Set up Go with caches
+description: >-
+  Go from go.mod, the module cache keyed on go.sum, and optionally a build
+  cache of its own per kind of job, so a race-test job never restores what
+  a cross-compile saved (ADR-0019). Caches are saved only on pushes to main
+  and restored everywhere else, so pull requests don't crowd them out.
+
+inputs:
+  build-cache:
+    description: >-
+      Name of this job's build cache (e.g. race-1, macos, lint), or empty for
+      none: jobs whose compile is short or off the critical path skip it to
+      keep the repository's cache space for the ones that matter.
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@v6
+      with:
+        go-version-file: go.mod
+        cache: false
+
+    - name: Cache paths
+      id: paths
+      shell: bash
+      run: |
+        echo "mod=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
+        echo "build=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+        echo "go=$(go env GOVERSION)" >> "$GITHUB_OUTPUT"
+
+    # Modules: the same for every job, fixed by go.sum.
+    - if: github.ref == 'refs/heads/main'
+      id: mod
+      uses: actions/cache@v6
+      with:
+        path: ${{ steps.paths.outputs.mod }}
+        key: gomod-${{ runner.os }}-${{ hashFiles('go.sum') }}
+    # Whichever job saves it first, the saved cache holds every module.
+    - if: github.ref == 'refs/heads/main' && steps.mod.outputs.cache-hit != 'true'
+      shell: bash
+      run: go mod download
+    - if: github.ref != 'refs/heads/main'
+      uses: actions/cache/restore@v6
+      with:
+        path: ${{ steps.paths.outputs.mod }}
+        key: gomod-${{ runner.os }}-${{ hashFiles('go.sum') }}
+        restore-keys: gomod-${{ runner.os }}-
+
+    # Build output: one per kind of job, refreshed by every push to main
+    # (the newest is restored by prefix).
+    - if: inputs.build-cache != '' && github.ref == 'refs/heads/main'
+      uses: actions/cache@v6
+      with:
+        path: ${{ steps.paths.outputs.build }}
+        key: gobuild-${{ inputs.build-cache }}-${{ runner.os }}-${{ steps.paths.outputs.go }}-${{ github.sha }}
+        restore-keys: gobuild-${{ inputs.build-cache }}-${{ runner.os }}-${{ steps.paths.outputs.go }}-
+    - if: inputs.build-cache != '' && github.ref != 'refs/heads/main'
+      uses: actions/cache/restore@v6
+      with:
+        path: ${{ steps.paths.outputs.build }}
+        key: gobuild-${{ inputs.build-cache }}-${{ runner.os }}-${{ steps.paths.outputs.go }}-${{ github.sha }}
+        restore-keys: gobuild-${{ inputs.build-cache }}-${{ runner.os }}-${{ steps.paths.outputs.go }}-
