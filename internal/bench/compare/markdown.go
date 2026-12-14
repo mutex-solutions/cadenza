@@ -11,6 +11,11 @@ import (
 // adding a new one on every push.
 const Marker = "<!-- cadenza-bench -->"
 
+// p99Guards says exactly what can fail on the p99 of an action.
+var p99Guards = fmt.Sprintf("What guards p99: its budget, checked on every run (⛔ fails, here too), and the nightly full tier, "+
+	"which fails and opens an issue when an action's p99 is above every one of the last %d nights and at least "+
+	"%.0f%% and %.0f ms above their median.", TailNights, 100*TailThreshold.Relative, TailThreshold.AbsoluteMs)
+
 // Markdown renders the report as the PR comment.
 func (r Report) Markdown() string {
 	var b strings.Builder
@@ -19,16 +24,27 @@ func (r Report) Markdown() string {
 	if r.BaseRuns > 0 {
 		fmt.Fprintf(&b, "Main and this PR ran %d and %d times, alternating on the same runner. Each cell is the median over runs, "+
 			"main → PR. A change fails only when a one-sided Mann-Whitney test over the runs is significant (p < 0.05) "+
-			"and it is large: p50 +15%% and +0.2 ms, p95 +20%% and +0.5 ms, p99 +30%% and +1 ms. "+
-			"Budgets are in `internal/bench/budget`.\n\n", r.BaseRuns, r.HeadRuns)
+			"and it is large: p50 +15%% and +0.2 ms, p95 +20%% and +0.5 ms. A p99 change (+30%% and +1 ms) is marked "+
+			"but does not fail here: five runs of 200 calls cannot judge the tail reliably. %s"+
+			" Budgets are in `internal/bench/budget`.\n\n", r.BaseRuns, r.HeadRuns, p99Guards)
+	} else if r.TailNights > 0 {
+		fmt.Fprintf(&b, "Tonight's p99 is compared with the last %d nights. %s\n\n", r.TailNights, p99Guards)
 	} else {
 		fmt.Fprintf(&b, "Main has no benchmark to compare with yet; this PR ran %d times and is checked against the budgets only.\n\n", r.HeadRuns)
 	}
 	r.latencyTable(&b)
+	r.notes(&b)
 	r.knownIssues(&b)
 	r.skipped(&b)
 	r.healthTable(&b)
 	return b.String()
+}
+
+// notes lists regressions of quantiles that do not fail the build.
+func (r Report) notes(b *strings.Builder) {
+	for _, n := range r.Notes {
+		fmt.Fprintf(b, "ℹ️ %s; p99 is reported, not gated, in the quick tier.\n\n", n)
+	}
 }
 
 // knownIssues lists errors that do not fail the build because an open issue

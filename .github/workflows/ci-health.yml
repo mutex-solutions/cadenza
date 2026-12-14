@@ -1,0 +1,74 @@
+name: CI health
+
+# Nightly checks that CI stays fast and honest (ADR-0019, CONTRIBUTING.md "CI"):
+#   time:       a pull request gets every result in about 10 minutes. Reports
+#               the median and slowest wall-clock times of the last pull
+#               request runs of CI, and warns when the median is over. Each
+#               run's "CI passed" job also warns when that run went over.
+#   quarantine: a quarantined flaky test (scripts/flaky-tests.txt) is being
+#               fixed. Fails when an entry is older than 30 days or its issue
+#               is closed.
+on:
+  schedule:
+    - cron: "41 2 * * *"
+  workflow_dispatch:
+    inputs:
+      runs:
+        description: How many recent pull request runs to measure
+        default: "50"
+
+permissions:
+  contents: read
+  actions: read
+  issues: read
+
+jobs:
+  time:
+    name: Median pull request CI time
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Recent pull request runs of CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUNS: ${{ inputs.runs || '50' }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=pull_request&status=completed&per_page=$RUNS" > "$RUNNER_TEMP/runs.json"
+      - name: Report against the budget
+        run: go run ./cmd/cadenza-check ci-time -runs "$RUNNER_TEMP/runs.json" -summary "$GITHUB_STEP_SUMMARY"
+
+  quarantine:
+    name: Quarantined tests are being fixed
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: No entry older than 30 days
+        run: go run ./cmd/cadenza-check quarantine -expired
+      - name: Every entry's issue is open
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          go run ./cmd/cadenza-check quarantine -issues > "$RUNNER_TEMP/issues.txt"
+          status=0
+          while read -r url; do
+            state=$(gh issue view "$url" --json state --jq .state)
+            if [ "$state" != OPEN ]; then
+              echo "::error::$url is $state but its test is still quarantined: remove the entry (the test is fixed) or reopen the issue."
+              status=1
+            fi
+          done < "$RUNNER_TEMP/issues.txt"
+          exit "$status"

@@ -1,14 +1,17 @@
 # Server benchmarks (ADR-0018, ADR-0019). internal/bench has the suite;
 # cmd/cadenza-bench runs it.
 #
-#   quick: every pull request that touches server code. Main and the PR run
-#          alternately on the same runner, five times each, and the PR gets
-#          one comment with the comparison. A real regression or a budget
-#          breach fails the job.
+#   quick: every pull request that touches server code, and the merge queue.
+#          Main and the change run alternately on the same runner, five
+#          times each, and the PR gets one comment with the comparison. A
+#          p50 or p95 regression or a budget breach fails the job; a p99
+#          change is reported only (#38).
 #   full:  nightly, on demand (Actions → Benchmarks → Run workflow) and on a
 #          PR labelled `bench-full` (every push while labelled): SQLite
 #          and Postgres, the load test, overload and recovery, and a soak.
 #          Each run's JSON is kept as an artifact: that is the history.
+#          On main, tonight's p99 is compared with the last 7 nights; a
+#          regression fails the run and opens an issue (docs/benchmarks.md).
 name: Benchmarks
 
 on:
@@ -19,6 +22,8 @@ on:
       - "docs/**"
       - "**/*.md"
       - ".github/workflows/android*.yml"
+  # The merge queue runs the quick tier against the queue's base.
+  merge_group:
   schedule:
     - cron: "23 3 * * *"
   workflow_dispatch:
@@ -37,7 +42,7 @@ jobs:
   quick:
     name: Benchmarks vs main (quick tier)
     # Adding a label is not a code change: the quick tier already ran.
-    if: github.event_name == 'pull_request' && github.event.action != 'labeled'
+    if: (github.event_name == 'pull_request' && github.event.action != 'labeled') || github.event_name == 'merge_group'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -49,7 +54,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v6
         with:
-          ref: ${{ github.event.pull_request.base.sha }}
+          ref: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
           path: base
           persist-credentials: false
 
@@ -79,7 +84,7 @@ jobs:
       # judges; anything else means the suite itself broke, which fails here.
       - name: Run main and the PR alternately (ABBA order)
         env:
-          SHA: ${{ github.event.pull_request.head.sha }}
+          SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
         run: |
           bench() {
             side=$1; i=$2
@@ -111,7 +116,7 @@ jobs:
       - uses: actions/upload-artifact@v5
         if: always()
         with:
-          name: bench-quick-${{ github.event.pull_request.number }}-${{ github.run_attempt }}
+          name: bench-quick-${{ github.event.pull_request.number || 'queue' }}-${{ github.run_attempt }}
           path: |
             results/
             bin/head-bench
@@ -119,7 +124,7 @@ jobs:
 
   release-size:
     name: Release binary size
-    if: github.event_name == 'pull_request' && github.event.action != 'labeled'
+    if: (github.event_name == 'pull_request' && github.event.action != 'labeled') || github.event_name == 'merge_group'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -145,14 +150,14 @@ jobs:
           echo "cadenza-server: $(cat release-bytes.txt) bytes"
       - uses: actions/upload-artifact@v5
         with:
-          name: bench-release-size-${{ github.event.pull_request.number }}-${{ github.run_attempt }}
+          name: bench-release-size-${{ github.event.pull_request.number || 'queue' }}-${{ github.run_attempt }}
           path: release-bytes.txt
           retention-days: 30
 
   report:
     name: Benchmark verdict and PR comment
     needs: [quick, release-size]
-    if: always() && github.event_name == 'pull_request' && github.event.action != 'labeled'
+    if: always() && ((github.event_name == 'pull_request' && github.event.action != 'labeled') || github.event_name == 'merge_group')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -166,10 +171,10 @@ jobs:
           exit 1
       - uses: actions/download-artifact@v5
         with:
-          name: bench-quick-${{ github.event.pull_request.number }}-${{ github.run_attempt }}
+          name: bench-quick-${{ github.event.pull_request.number || 'queue' }}-${{ github.run_attempt }}
       - uses: actions/download-artifact@v5
         with:
-          name: bench-release-size-${{ github.event.pull_request.number }}-${{ github.run_attempt }}
+          name: bench-release-size-${{ github.event.pull_request.number || 'queue' }}-${{ github.run_attempt }}
       - name: Compare
         run: |
           chmod +x bin/head-bench
@@ -180,7 +185,7 @@ jobs:
             -binary-bytes "$(cat release-bytes.txt)" -min-runs "$QUICK_RUNS" $base_required -md results/comment.md
 
       - name: Post the comparison on the PR
-        if: always() && hashFiles('results/comment.md') != ''
+        if: always() && github.event_name == 'pull_request' && hashFiles('results/comment.md') != ''
         # A PR from a fork gets a read-only token; the job summary still has it.
         continue-on-error: true
         env:
@@ -201,10 +206,15 @@ jobs:
   full:
     name: Benchmarks (full tier, SQLite and Postgres)
     if: >-
-      github.event_name != 'pull_request' ||
-      contains(github.event.pull_request.labels.*.name, 'bench-full')
+      github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'bench-full'))
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    permissions:
+      contents: read
+      # Previous nights' results, and an issue when the p99 regresses.
+      actions: read
+      issues: write
     services:
       postgres:
         image: postgres:17
@@ -259,6 +269,46 @@ jobs:
             if [ "$code" -gt 1 ]; then exit "$code"; fi
             cat results/summary.md >> "$GITHUB_STEP_SUMMARY"
           fi
+
+      # The tail (p99) is judged here rather than on pull requests (#38):
+      # tonight against the last nights on main (docs/benchmarks.md).
+      - name: Previous nights' results
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p history
+          for id in $(gh run list -R "$GITHUB_REPOSITORY" --workflow bench.yml --branch main --event schedule \
+              --status completed -L 7 --json databaseId --jq '.[].databaseId'); do
+            [ "$id" = "$GITHUB_RUN_ID" ] && continue
+            gh run download "$id" -R "$GITHUB_REPOSITORY" -n "bench-full-$id" -D "history/$id" \
+              || echo "::notice::run $id kept no results (expired, or it failed before writing them)"
+          done
+      - name: p99 against the last nights
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: "Nightly benchmarks: p99 regression"
+        run: |
+          shopt -s nullglob
+          nights=(history/*/full-*.json)
+          if [ ${#nights[@]} -eq 0 ]; then echo "No previous nights to compare with yet."; exit 0; fi
+          # Exit 1 also repeats budget failures the full run reported; only
+          # the lines about the nights are new here.
+          code=0
+          go run -tags nodynamic ./cmd/cadenza-bench compare -head 'results/full-*.json' -history 'history/*/full-*.json' > results/tail.txt || code=$?
+          if [ "$code" -gt 1 ]; then cat results/tail.txt; exit "$code"; fi
+          grep -F 'p99 regressed since the last' results/tail.txt > results/tail-regressions.txt || { echo "p99 within the last ${#nights[@]} nights."; exit 0; }
+          cat results/tail-regressions.txt
+          body="$(printf 'The nightly full tier ([run](%s/%s/actions/runs/%s)) found:\n\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID"; sed 's/^/- /' results/tail-regressions.txt)"
+          issue=$(gh issue list -R "$GITHUB_REPOSITORY" --state open --search "in:title \"$TITLE\"" --json number --jq '.[0].number // empty')
+          if [ -n "$issue" ]; then
+            gh issue comment "$issue" -R "$GITHUB_REPOSITORY" --body "$body"
+          else
+            gh issue create -R "$GITHUB_REPOSITORY" --title "$TITLE" --body "$body"
+          fi
+          echo "::error::p99 regressed against the last nights; see the issue."
+          exit 1
 
       - name: Prune the data-set cache
         if: always()

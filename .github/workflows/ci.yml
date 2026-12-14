@@ -1,30 +1,132 @@
 name: CI
 
+# Fast CI (ADR-0019, CONTRIBUTING.md "CI"): a pull request runs only the jobs
+# for the parts it changed, lint first, and gets every result in about 10
+# minutes; a docs-only change in about one. Pushes to main run everything.
+# Branch protection and the merge queue require the one "CI passed" job,
+# which fails when any job that ran did not pass and passes when jobs were skipped
+# because their part did not change.
 on:
   push:
     branches: [main]
   pull_request:
+  merge_group:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+# bash with pipefail: a failing command in a pipe fails the step.
+defaults:
+  run:
+    shell: bash
+
+# A new push to a pull request replaces its running checks.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  # Fast checks first (ADR-0019): the code guidelines' linters, sizes,
-  # duplicates, import boundaries and licences. The slower jobs wait for it.
-  lint:
-    name: Lint (Go, web, sizes, licences)
+  changes:
+    name: Which parts changed
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      go: ${{ steps.areas.outputs.go }}
+      web: ${{ steps.areas.outputs.web }}
+      android: ${{ steps.areas.outputs.android }}
+      e2e: ${{ steps.areas.outputs.e2e }}
+      macos: ${{ steps.areas.outputs.macos }}
+      flaky: ${{ steps.flaky.outputs.pattern }}
     steps:
       - uses: actions/checkout@v6
         with:
-          # The baselines check compares with the merge base on main.
-          fetch-depth: 0
-
+          persist-credentials: false
+          # On a pull request HEAD is the merge commit; its first parent is
+          # the main it was merged with.
+          fetch-depth: 2
+      # cadenza-check needs only the standard library: no module cache.
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
-          cache: true
+          cache: false
+      - name: Areas this change needs
+        id: areas
+        env:
+          EVENT: ${{ github.event_name }}
+          QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
+        run: |
+          case "$EVENT" in
+            pull_request) args=(-base HEAD^1) ;;
+            merge_group)
+              git fetch --no-tags --depth=1 origin "$QUEUE_BASE"
+              args=(-base "$QUEUE_BASE") ;;
+            *) args=(-all) ;;
+          esac
+          go run ./cmd/cadenza-check changes "${args[@]}" > "$RUNNER_TEMP/areas.txt"
+          tee -a "$GITHUB_OUTPUT" < "$RUNNER_TEMP/areas.txt"
+      - name: Quarantined flaky tests
+        id: flaky
+        run: |
+          pattern=$(go run ./cmd/cadenza-check quarantine)
+          echo "pattern=$pattern" >> "$GITHUB_OUTPUT"
+          echo "quarantined: ${pattern:-none}"
 
+  # Fast checks first: they run in parallel, and the slower jobs wait for them.
+  lint-repo:
+    name: Lint (sizes, baselines, licences)
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          # The baselines check compares with the merge base on main.
+          fetch-depth: 0
+      # Modules only when the licences are checked; a docs-only change needs
+      # just the toolchain.
+      - if: needs.changes.outputs.go == 'true' || needs.changes.outputs.web == 'true'
+        uses: ./.github/actions/setup-go
+      - if: needs.changes.outputs.go != 'true' && needs.changes.outputs.web != 'true'
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: File and function sizes
+        run: go run ./cmd/cadenza-check size
+      - name: Baselines only shrink
+        run: go run ./cmd/cadenza-check baselines -against origin/main
+      # Dependencies change only with Go or web code.
+      - if: needs.changes.outputs.go == 'true' || needs.changes.outputs.web == 'true'
+        uses: pnpm/action-setup@v5
+        with:
+          package_json_file: web/package.json
+      - if: needs.changes.outputs.go == 'true' || needs.changes.outputs.web == 'true'
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: web/.nvmrc
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - name: Dependency licences
+        if: needs.changes.outputs.go == 'true' || needs.changes.outputs.web == 'true'
+        run: |
+          (cd web && pnpm install --frozen-lockfile)
+          go run ./cmd/cadenza-check licenses
+
+  lint-go:
+    name: Lint Go (gofmt, generated files, golangci-lint, vet)
+    needs: changes
+    if: needs.changes.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-go
+        with:
+          build-cache: lint
       - name: gofmt
         run: |
           unformatted=$(gofmt -l .)
@@ -33,18 +135,35 @@ jobs:
             echo "$unformatted"
             exit 1
           fi
-
+      - name: Install sqlc
+        env:
+          SQLC_VERSION: 1.31.1
+        run: |
+          curl -sSfL "https://downloads.sqlc.dev/sqlc_${SQLC_VERSION}_linux_amd64.tar.gz" | sudo tar -xz -C /usr/local/bin sqlc
+      - name: Generated files are up to date
+        run: |
+          make gen
+          git diff --exit-code
       - name: golangci-lint
         uses: golangci/golangci-lint-action@v9
         with:
           version: v2.15.0
+      - name: go vet
+        run: go vet -tags nodynamic ./...
 
-      - name: File and function sizes
-        run: go run ./cmd/cadenza-check size
-
-      - name: Baselines only shrink
-        run: go run ./cmd/cadenza-check baselines -against origin/main
-
+  lint-web:
+    name: Lint web (ESLint, imports, duplicates, Prettier, types)
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - uses: pnpm/action-setup@v5
         with:
           package_json_file: web/package.json
@@ -54,70 +173,102 @@ jobs:
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
-        working-directory: web
+      - run: pnpm lint
+      - run: pnpm -r typecheck
 
-      - name: Web lint (ESLint, import boundaries, duplicates, Prettier)
-        run: pnpm lint
-        working-directory: web
-
-      - name: Dependency licences
-        run: go run ./cmd/cadenza-check licenses
-
-  go:
-    name: Go test & vet (${{ matrix.os }})
-    needs: lint
-    runs-on: ${{ matrix.os }}
+  go-test:
+    name: Go test -race (shard ${{ matrix.shard }})
+    needs: [changes, lint-repo, lint-go]
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && needs.changes.outputs.go == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       fail-fast: false
+      # Packages are balanced across the shards by scripts/test-weights.txt.
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v6
-
-      - uses: actions/setup-go@v6
         with:
-          go-version-file: go.mod
-          cache: true
-
-      - name: gofmt
+          persist-credentials: false
+      - uses: ./.github/actions/setup-go
+        with:
+          build-cache: race-${{ matrix.shard }}
+      - name: Test this shard's packages
+        env:
+          SHARD: ${{ matrix.shard }}
+          SHARDS: ${{ strategy.job-total }}
+          FLAKY: ${{ needs.changes.outputs.flaky }}
         run: |
-          unformatted=$(gofmt -l .)
-          if [ -n "$unformatted" ]; then
-            echo "These files are not gofmt-clean:"
-            echo "$unformatted"
+          go list ./... > "$RUNNER_TEMP/packages.txt"
+          go run ./cmd/cadenza-check shard -total "$SHARDS" -index "$SHARD" -packages "$RUNNER_TEMP/packages.txt" > "$RUNNER_TEMP/shard.txt"
+          mapfile -t pkgs < "$RUNNER_TEMP/shard.txt"
+          if [ ${#pkgs[@]} -eq 0 ]; then
+            echo "shard $SHARD of $SHARDS has no packages"
+            exit 0
+          fi
+          echo "shard $SHARD of $SHARDS: ${pkgs[*]}"
+          go test -tags nodynamic -race ${FLAKY:+-skip "$FLAKY"} "${pkgs[@]}"
+
+  # macOS runners are scarce (jobs have waited 15+ minutes for one and been
+  # cancelled), so pull requests run macOS only when they touch code that
+  # behaves differently per operating system (cadenza-check changes: the
+  # agent CLI, its setup and file preparation, OS-specific files, and
+  # dependencies). Pushes to main always run it.
+  go-macos:
+    name: Go test -race (macOS)
+    needs: [changes, lint-repo, lint-go]
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && needs.changes.outputs.macos == 'true' }}
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-go
+        with:
+          build-cache: macos
+      - name: go vet
+        run: go vet -tags nodynamic ./...
+      - name: Test
+        env:
+          FLAKY: ${{ needs.changes.outputs.flaky }}
+        run: go test -tags nodynamic -race ${FLAKY:+-skip "$FLAKY"} ./...
+
+  # Quarantined tests run on their own and report, but never fail the build
+  # (and "CI passed" does not wait for them). Each has an issue to fix it.
+  quarantine:
+    name: Quarantined tests (allowed to fail)
+    needs: [changes, lint-go]
+    if: needs.changes.outputs.go == 'true' && needs.changes.outputs.flaky != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-go
+      - name: Run the quarantined tests
+        env:
+          FLAKY: ${{ needs.changes.outputs.flaky }}
+        run: |
+          if ! go test -tags nodynamic -race -count=1 -run "$FLAKY" ./...; then
+            echo "::warning::A quarantined test failed again; see scripts/flaky-tests.txt for its issue."
             exit 1
           fi
 
-      - name: go vet
-        run: go vet -tags nodynamic ./...
-
-      - name: Install sqlc
-        if: matrix.os == 'ubuntu-latest'
-        env:
-          SQLC_VERSION: 1.31.1
-        run: |
-          curl -sSfL "https://downloads.sqlc.dev/sqlc_${SQLC_VERSION}_linux_amd64.tar.gz" | sudo tar -xz -C /usr/local/bin sqlc
-
-      - name: Generated files are up to date
-        if: matrix.os == 'ubuntu-latest'
-        run: |
-          make gen
-          git diff --exit-code
-
-      - name: Test
-        run: go test -tags nodynamic -race ./...
-
   vulncheck:
     name: Known Go vulnerabilities (govulncheck)
+    needs: changes
+    if: needs.changes.outputs.go == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
-
-      - uses: actions/setup-go@v6
         with:
-          go-version-file: go.mod
-          cache: true
-
+          persist-credentials: false
+      - uses: ./.github/actions/setup-go
       # Fails when code we call is affected by a known vulnerability, including
       # in the Go standard library: bump the toolchain line in go.mod to fix those.
       - name: govulncheck
@@ -127,8 +278,10 @@ jobs:
 
   postgres:
     name: Go store tests on Postgres
-    needs: lint
+    needs: [changes, lint-repo, lint-go]
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && needs.changes.outputs.go == 'true' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     services:
       postgres:
         image: postgres:17
@@ -141,25 +294,26 @@ jobs:
           --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v6
-      - uses: actions/setup-go@v6
         with:
-          go-version-file: go.mod
-          cache: true
+          persist-credentials: false
+      - uses: ./.github/actions/setup-go
       - name: Test against Postgres
         env:
           CADENZA_TEST_POSTGRES: postgres://postgres:cadenza@localhost:5432/cadenza?sslmode=disable
-        run: go test -race ./internal/adapter/sqlstore/...
+          FLAKY: ${{ needs.changes.outputs.flaky }}
+        run: go test -race ${FLAKY:+-skip "$FLAKY"} ./internal/adapter/sqlstore/...
 
   s3:
     name: Go S3 adapter on a real store (SeaweedFS)
-    needs: lint
+    needs: [changes, lint-repo, lint-go]
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && needs.changes.outputs.go == 'true' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
-      - uses: actions/setup-go@v6
         with:
-          go-version-file: go.mod
-          cache: true
+          persist-credentials: false
+      - uses: ./.github/actions/setup-go
       - name: Start SeaweedFS
         run: |
           cat > /tmp/s3.json <<'JSON'
@@ -180,27 +334,65 @@ jobs:
 
   perf:
     name: Integration test and performance budgets
-    needs: lint
+    needs: [changes, lint-repo, lint-go]
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && needs.changes.outputs.go == 'true' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
-      - uses: actions/setup-go@v6
         with:
-          go-version-file: go.mod
-          cache: true
+          persist-credentials: false
+      - uses: ./.github/actions/setup-go
       - name: End-to-end scenario and plan §12 budgets (no -race)
         env:
           CADENZA_PERF: "1"
-        run: go test -tags nodynamic -count=1 -v ./internal/e2e
+          FLAKY: ${{ needs.changes.outputs.flaky }}
+        run: go test -tags nodynamic -count=1 -v ${FLAKY:+-skip "$FLAKY"} ./internal/e2e
+
+  build:
+    name: Cross-compile ${{ matrix.goos }}/${{ matrix.goarch }}
+    needs: [changes, lint-repo, lint-go]
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && needs.changes.outputs.go == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        goos: [linux, darwin, windows]
+        goarch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-go
+      - name: Build
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          CGO_ENABLED: "0"
+        run: go build -tags nodynamic ./...
 
   docker:
     name: Server image builds and starts
-    needs: lint
+    needs: [changes, lint-repo, lint-go, lint-web]
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && (needs.changes.outputs.go == 'true' || needs.changes.outputs.web == 'true') }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@v4
+      # Layers come from the Actions cache (the web and module stages are
+      # reused when their inputs are unchanged); only main writes it.
       - name: Build
-        run: docker build -t cadenza:ci .
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          load: true
+          tags: cadenza:ci
+          cache-from: type=gha,scope=server-image
+          cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,mode=max,scope=server-image' || '' }}
       - name: Start with an empty volume and check it answers
         run: |
           docker run -d --name cadenza -p 8080:8080 -v cadenza-data:/data cadenza:ci
@@ -212,14 +404,18 @@ jobs:
         run: docker logs cadenza
 
   web:
-    name: Web test, typecheck & build
-    needs: lint
+    name: Web test & build
+    needs: [changes, lint-repo, lint-web]
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && needs.changes.outputs.web == 'true' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: web
     steps:
       - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - uses: pnpm/action-setup@v5
         with:
           package_json_file: web/package.json
@@ -229,28 +425,64 @@ jobs:
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
-      - run: pnpm -r typecheck
       - run: pnpm -r test
       - run: pnpm --filter @cadenza/web build
 
-  build:
-    name: Cross-compile ${{ matrix.goos }}/${{ matrix.goarch }}
-    needs: lint
+  android-apk:
+    name: Android
+    needs: [changes, lint-repo, lint-web]
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && needs.changes.outputs.android == 'true' }}
+    uses: ./.github/workflows/android.yml
+
+  # The phone flow drives the real server and CLI too. Pull requests run it
+  # when the phone app, the packages it uses, or the API surface (spec, HTTP
+  # API, MCP tools) change; the merge queue also runs it for every Go change,
+  # so a server change that breaks the phone never reaches main. Until the
+  # owner turns the merge queue on, other Go changes are caught on main.
+  android-e2e:
+    name: Android e2e
+    needs: [changes, lint-repo, lint-web]
+    if: >-
+      ${{ !cancelled() && !contains(needs.*.result, 'failure') &&
+      (needs.changes.outputs.e2e == 'true' ||
+      (github.event_name != 'pull_request' && needs.changes.outputs.go == 'true')) }}
+    uses: ./.github/workflows/android-e2e.yml
+
+  ci-passed:
+    name: CI passed
+    needs: [changes, lint-repo, lint-go, lint-web, go-test, go-macos, vulncheck, postgres, s3, perf, build, docker, web, android-apk, android-e2e]
+    if: always()
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        goos: [linux, darwin, windows]
-        goarch: [amd64, arm64]
+    timeout-minutes: 5
+    permissions:
+      actions: read
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-go@v6
-        with:
-          go-version-file: go.mod
-          cache: true
-      - name: Build
+      # Anything but success or skipped fails: failure, cancelled, and
+      # "abandoned" (no runner was ever acquired, as happens with macOS).
+      - name: Every job that ran passed
         env:
-          GOOS: ${{ matrix.goos }}
-          GOARCH: ${{ matrix.goarch }}
-          CGO_ENABLED: "0"
-        run: go build -tags nodynamic ./...
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          failed=$(echo "$RESULTS" | jq -r '[to_entries[] | select(.value.result != "success" and .value.result != "skipped") | .key] | join(", ")')
+          if [ -n "$failed" ]; then
+            echo "::error::Did not pass: $failed"
+            exit 1
+          fi
+      # CI time is a budget (ADR-0019): warn when this run took longer.
+      # A warning, never a failure: a failed API call must not fail CI.
+      - name: Within the CI time budget
+        if: always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUDGET_MINUTES: 10
+        run: |
+          # This attempt's start: a re-run of failed jobs is timed on its own.
+          started=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT" --jq .run_started_at)
+          took=$(( $(date +%s) - $(date -d "$started" +%s) ))
+          echo "This run took $((took / 60))m$((took % 60))s (budget ${BUDGET_MINUTES}m)."
+          echo "CI took $((took / 60))m$((took % 60))s (budget ${BUDGET_MINUTES}m)." >> "$GITHUB_STEP_SUMMARY"
+          if [ "$took" -gt $((BUDGET_MINUTES * 60)) ]; then
+            echo "::warning::CI took $((took / 60))m$((took % 60))s, over the ${BUDGET_MINUTES}-minute budget (ADR-0019, CONTRIBUTING.md)."
+          fi
