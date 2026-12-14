@@ -28,10 +28,21 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
-    env:
-      BASE_SHA: ${{ github.event.pull_request.base.sha || github.sha }}
     steps:
       - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          # On a pull request HEAD is the merge commit; its first parent is
+          # the main it was merged with, which is what the PR is compared to.
+          fetch-depth: 2
+      - name: Main's commit
+        id: main
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            echo "sha=$(git rev-parse HEAD^1)" >> "$GITHUB_OUTPUT"
+          else
+            echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+          fi
       - name: Folder for measurements and the report
         run: |
           mkdir -p "$RUNNER_TEMP/size"
@@ -72,14 +83,17 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: ${{ runner.temp }}/size/base.json
-          key: bundle-size-${{ env.BASE_SHA }}-${{ hashFiles('web/tools/bundle-size/src/**') }}
+          key: bundle-size-${{ steps.main.outputs.sha }}-${{ hashFiles('web/tools/bundle-size/src/**') }}
 
       # Measured with this change's tool, so both sides are measured alike.
+      # The worktree comes from the commits already checked out, without
+      # credentials.
       - name: Otherwise build main
         if: github.event_name == 'pull_request' && steps.base.outputs.cache-hit != 'true'
+        env:
+          MAIN_SHA: ${{ steps.main.outputs.sha }}
         run: |
-          git fetch --depth=1 origin "$BASE_SHA"
-          git worktree add "$OUT/main" "$BASE_SHA"
+          git worktree add "$OUT/main" "$MAIN_SHA"
           cd "$OUT/main/web"
           pnpm install --frozen-lockfile --prefer-offline
           pnpm --filter @cadenza/web build
@@ -91,10 +105,10 @@ jobs:
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
         run: |
-          base=""
-          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then base="--base $OUT/base.json"; fi
+          base=()
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then base=(--base "$OUT/base.json"); fi
           status=0
-          node tools/bundle-size/src/cli.ts check --head "$OUT/head.json" $base --report "$OUT/report.md" || status=$?
+          node tools/bundle-size/src/cli.ts check --head "$OUT/head.json" "${base[@]}" --report "$OUT/report.md" || status=$?
           cat "$OUT/report.md" >> "$GITHUB_STEP_SUMMARY"
           echo "status=$status" >> "$GITHUB_OUTPUT"
 
@@ -106,7 +120,8 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
         run: |
           id=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
-            --jq '.[] | select(.body | startswith("<!-- cadenza-bundle-size -->")) | .id' | head -n 1)
+            --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- cadenza-bundle-size -->"))) | .id' \
+            | head -n 1)
           if [ -n "$id" ]; then
             gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F body=@"$OUT/report.md" > /dev/null
           else

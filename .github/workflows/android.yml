@@ -7,7 +7,7 @@ on:
   push:
     tags: ["v*"]
   pull_request:
-    paths: ["web/apps/android/**", "web/packages/**", "web/pnpm-lock.yaml", "web/size-budgets.json", ".github/workflows/android.yml"]
+    paths: ["web/apps/android/**", "web/packages/**", "web/pnpm-lock.yaml", "web/size-budgets.json", "web/tools/bundle-size/**", ".github/workflows/android.yml"]
   workflow_dispatch:
     inputs:
       tag:
