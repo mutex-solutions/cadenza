@@ -460,6 +460,17 @@ func (q *Queries) ListNotifications(ctx context.Context, arg ListNotificationsPa
 	return items, nil
 }
 
+const maxEventSeq = `-- name: MaxEventSeq :one
+SELECT CAST(COALESCE(MAX(seq), 0) AS BIGINT) AS latest FROM events
+`
+
+func (q *Queries) MaxEventSeq(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, maxEventSeq)
+	var latest int64
+	err := row.Scan(&latest)
+	return latest, err
+}
+
 const oldestEventSeq = `-- name: OldestEventSeq :one
 SELECT CAST(COALESCE(MIN(seq), 0) AS BIGINT) AS oldest FROM events WHERE owner_id = ?1
 `

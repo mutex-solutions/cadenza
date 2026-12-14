@@ -39,7 +39,7 @@ type services struct {
 
 func wire(st Store) *services {
 	clock := kernel.NewFakeClock(start)
-	bus := eventlog.NewBus()
+	bus := eventlog.NewBus(0) // nobody subscribes; the server seeds its own bus from the log
 	blobs := &knownBlobs{sizes: map[string]int64{}}
 	md := markdown.New()
 	fileSvc := files.NewService(st.Files(), blobs, clock)

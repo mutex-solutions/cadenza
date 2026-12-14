@@ -1,0 +1,123 @@
+package review
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/spec"
+)
+
+// Responses lists what the owner sent since the session's last
+// acknowledgement. Nothing is marked delivered until Ack (plan gap G-6).
+func (s *Service) Responses(ctx context.Context, a Actor) (spec.ResponsesOutput, error) {
+	cursor, err := s.store.GetCursor(ctx, a.SessionID)
+	if err != nil {
+		return spec.ResponsesOutput{}, err
+	}
+	// A reply is numbered by its event. Stop at the bus's released number: a
+	// reply above it may sit beside a lower one that has not committed yet,
+	// and acknowledging past that one would mark it delivered unseen (#27).
+	upTo := s.pub.Released()
+	reps, err := s.store.Undelivered(ctx, a.Owner, a.SessionID, cursor, 200)
+	if err != nil {
+		return spec.ResponsesOutput{}, err
+	}
+	out := spec.ResponsesOutput{Items: []spec.Response{}, Cursor: cursor}
+	for i := range reps {
+		if reps[i].Seq > upTo {
+			break
+		}
+		var q *Question
+		if reps[i].QuestionID != "" {
+			if q, err = s.store.GetQuestion(ctx, a.Owner, reps[i].QuestionID); err != nil {
+				return out, err
+			}
+		}
+		resp, err := s.toResponse(ctx, a.Owner, &reps[i], q)
+		if err != nil {
+			return out, err
+		}
+		out.Items = append(out.Items, resp)
+		out.Cursor = reps[i].Seq
+	}
+	out.NextStep = NextStep(out.Items)
+	return out, nil
+}
+
+// Ack marks responses up to cursor delivered. Acknowledging an older cursor
+// than the current one is a no-op.
+func (s *Service) Ack(ctx context.Context, a Actor, cursor int64) error {
+	return s.AckReplies(ctx, a, cursor, nil)
+}
+
+// AckReplies marks responses up to cursor delivered, and also the listed
+// replies (e.g. the answer `wait` returned, which `responses` would otherwise
+// repeat and the apps would show as not yet delivered).
+func (s *Service) AckReplies(ctx context.Context, a Actor, cursor int64, replyIDs []string) error {
+	if len(replyIDs) > 200 {
+		return kernel.Invalid("acknowledge at most 200 replies at once")
+	}
+	now := s.clock.Now()
+	return s.tx(ctx, func(r Repo, rec *recorder) error {
+		marked, err := markDelivered(ctx, r, a, replyIDs, now)
+		if err != nil {
+			return err
+		}
+		if marked > 0 {
+			if _, err := rec.add(ctx, s.event(a, spec.EventReplyDelivered, "", "replies", now)); err != nil {
+				return err
+			}
+		}
+		if cursor <= 0 {
+			return nil
+		}
+		cur, err := r.GetCursor(ctx, a.SessionID)
+		if err != nil {
+			return err
+		}
+		if cursor <= cur {
+			return nil
+		}
+		n, err := r.MarkDelivered(ctx, a.Owner, a.SessionID, cursor, now)
+		if err != nil {
+			return err
+		}
+		if err := r.SetCursor(ctx, a.SessionID, cursor); err != nil {
+			return err
+		}
+		if n > 0 {
+			_, err = rec.add(ctx, s.event(a, spec.EventReplyDelivered, "", fmt.Sprint(cursor), now))
+		}
+		return err
+	})
+}
+
+// markDelivered marks the listed replies delivered and returns how many were
+// not already.
+func markDelivered(ctx context.Context, r Repo, a Actor, replyIDs []string, now time.Time) (int, error) {
+	marked := 0
+	for _, id := range replyIDs {
+		rep, err := r.GetReply(ctx, a.Owner, id)
+		if err != nil {
+			return marked, err
+		}
+		t, err := r.GetThread(ctx, a.Owner, rep.ThreadID)
+		if err != nil {
+			return marked, err
+		}
+		if !t.VisibleTo(a) || rep.SessionID != a.SessionID {
+			return marked, kernel.NotFound("reply %s is not for this session", id)
+		}
+		if rep.DeliveredAt != nil {
+			continue
+		}
+		rep.DeliveredAt = &now
+		if err := r.UpdateReply(ctx, rep); err != nil {
+			return marked, err
+		}
+		marked++
+	}
+	return marked, nil
+}

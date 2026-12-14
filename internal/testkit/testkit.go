@@ -55,7 +55,7 @@ func New(t testing.TB) *Env {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
-	e := &Env{Store: st, Clock: kernel.NewFakeClock(Start), Bus: eventlog.NewBus(), Blobs: NewBlobs(), Push: &Push{Name: "webpush"},
+	e := &Env{Store: st, Clock: kernel.NewFakeClock(Start), Bus: eventlog.NewBus(0), Blobs: NewBlobs(), Push: &Push{Name: "webpush"},
 		BaseURL: "https://cadenza.test"}
 	e.Access = access.NewService(st.Access(), e.Clock, e.Bus)
 	e.Files = files.NewService(st.Files(), e.Blobs, e.Clock)

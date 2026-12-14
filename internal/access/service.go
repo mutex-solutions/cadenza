@@ -194,8 +194,8 @@ func (s *Service) PairStart(ctx context.Context, hostname string) (spec.PairStar
 func (s *Service) PairApprove(ctx context.Context, owner kernel.OwnerID, code, name string) (spec.PairApproveOutput, error) {
 	code = NormalizeCode(code)
 	var out spec.PairApproveOutput
-	var events []eventlog.Event
-	err := s.store.InTx(ctx, func(r Repo) error {
+	batch := s.pub.Batch()
+	err := eventlog.InTx(ctx, batch, s.store.InTx, func(r Repo) error {
 		p, err := r.GetPendingPairingByCode(ctx, code)
 		if kernel.Is(err, kernel.KindNotFound) {
 			return kernel.NotFound("no pending pairing with code %s", code).WithFix("check the code shown by `cadenza login`; codes last 10 minutes")
@@ -224,17 +224,12 @@ func (s *Service) PairApprove(ctx context.Context, owner kernel.OwnerID, code, n
 		if err := r.UpdatePairing(ctx, p); err != nil {
 			return err
 		}
-		e := eventlog.Event{Owner: owner, Kind: spec.EventMachineChanged, RefID: m.ID, At: now}
-		if err := r.AppendEvent(ctx, &e); err != nil {
+		if _, err := batch.Append(ctx, r, eventlog.Event{Owner: owner, Kind: spec.EventMachineChanged, RefID: m.ID, At: now}); err != nil {
 			return err
 		}
-		events = append(events, e)
 		out = spec.PairApproveOutput{MachineID: m.ID, Name: m.Name}
 		return nil
 	})
-	if err == nil {
-		s.pub.Publish(events...)
-	}
 	return out, err
 }
 
@@ -356,8 +351,8 @@ func (s *Service) RemoveMachine(ctx context.Context, owner kernel.OwnerID, id st
 }
 
 func (s *Service) changeMachine(ctx context.Context, owner kernel.OwnerID, id string, change func(*Machine)) error {
-	var events []eventlog.Event
-	err := s.store.InTx(ctx, func(r Repo) error {
+	batch := s.pub.Batch()
+	err := eventlog.InTx(ctx, batch, s.store.InTx, func(r Repo) error {
 		m, err := r.GetMachine(ctx, owner, id)
 		if err != nil {
 			return err
@@ -369,16 +364,11 @@ func (s *Service) changeMachine(ctx context.Context, owner kernel.OwnerID, id st
 		if err := r.UpdateMachine(ctx, m); err != nil {
 			return err
 		}
-		e := eventlog.Event{Owner: owner, Kind: spec.EventMachineChanged, RefID: m.ID, At: s.clock.Now()}
-		if err := r.AppendEvent(ctx, &e); err != nil {
+		if _, err := batch.Append(ctx, r, eventlog.Event{Owner: owner, Kind: spec.EventMachineChanged, RefID: m.ID, At: s.clock.Now()}); err != nil {
 			return err
 		}
-		events = append(events, e)
 		return nil
 	})
-	if err == nil {
-		s.pub.Publish(events...)
-	}
 	return err
 }
 
