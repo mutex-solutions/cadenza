@@ -21,7 +21,6 @@ var (
 	canvas = Artifact{ID: "t_canvas", Owner: owner, Author: AuthorOwner}
 )
 
-
 // One row per level, viewer and artifact: what the level alone allows (R6).
 func TestLevels(t *testing.T) {
 	cases := []struct {
@@ -37,8 +36,8 @@ func TestLevels(t *testing.T) {
 		{LevelSameMachine, s2, post, Read}, // level 2: the same machine
 		{LevelSameMachine, s3, post, Ask},  // not macbook reading vm0's
 		{LevelSameMachine, s2, canvas, Ask},
-		{LevelAllAgents, s3, post, Read}, // level 3: any agent's work
-		{LevelAllAgents, s3, canvas, Ask},  // never the owner's
+		{LevelAllAgents, s3, post, Read},  // level 3: any agent's work
+		{LevelAllAgents, s3, canvas, Ask}, // never the owner's
 		{LevelEverything, s3, post, Read},
 		{LevelEverything, s3, canvas, Read}, // level 4: the owner's too
 	}

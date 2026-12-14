@@ -39,42 +39,61 @@ func (s *Service) Show(ctx context.Context, a Actor, in spec.ShowInput) (spec.Sh
 	if in.Summary != "" {
 		post.SummaryHTML = s.render.Render(in.Summary)
 	}
+	pl := postPlan{in: in, post: post, question: c.question, target: target{id: in.ThreadID, forceNew: in.NewThread,
+		title: in.Title, policy: p}}
 	var out spec.ShowOutput
 	err = s.tx(ctx, func(r Repo, rec *recorder) error {
-		t, created, err := s.resolveThread(ctx, r, a, target{id: in.ThreadID, forceNew: in.NewThread, title: in.Title, policy: p})
-		if err != nil {
-			return err
-		}
-		if !created {
-			if err := s.adopt(ctx, r, a, t); err != nil {
-				return err
-			}
-		}
-		if post.Seq, err = t.AddPost(now); err != nil {
-			return err
-		}
-		post.ThreadID = t.ID
-		if err := s.saveThread(ctx, r, rec, a, t, created); err != nil {
-			return err
-		}
-		if err := r.CreatePost(ctx, post); err != nil {
-			return err
-		}
-		if _, err := rec.add(ctx, s.event(a, spec.EventPostAdded, t.ID, post.ID, now)); err != nil {
-			return err
-		}
-		out = spec.ShowOutput{ThreadID: t.ID, PostID: post.ID, URL: s.threadURL(t.ID)}
-		if c.question == nil {
-			return nil
-		}
-		q, err := s.newQuestion(ctx, r, rec, a, t, questionSpec{postID: post.ID, text: c.question.Text, choices: c.question.Choices,
-			waiting: true, notify: in.Notify, retryID: "post:" + in.RetryID, at: now})
-		if err == nil {
-			out.QuestionID = q.ID
-		}
+		out, err = s.postIn(ctx, r, rec, a, pl)
 		return err
 	})
 	return out, err
+}
+
+// postPlan is a checked post, ready to store.
+type postPlan struct {
+	in       spec.ShowInput
+	post     *Post
+	question *TemplateQuestion
+	target   target
+}
+
+// postIn stores the post inside the transaction: its thread, the post, and
+// the question a template asks.
+func (s *Service) postIn(ctx context.Context, r Repo, rec *recorder, a Actor, pl postPlan) (spec.ShowOutput, error) {
+	now, post := pl.post.CreatedAt, pl.post
+	t, created, err := s.resolveThread(ctx, r, a, pl.target)
+	if err != nil {
+		return spec.ShowOutput{}, err
+	}
+	if !created {
+		if err := s.adopt(ctx, r, a, t); err != nil {
+			return spec.ShowOutput{}, err
+		}
+	}
+	if post.Seq, err = t.AddPost(now); err != nil {
+		return spec.ShowOutput{}, err
+	}
+	post.ThreadID = t.ID
+	if err := s.saveThread(ctx, r, rec, a, t, created); err != nil {
+		return spec.ShowOutput{}, err
+	}
+	if err := r.CreatePost(ctx, post); err != nil {
+		return spec.ShowOutput{}, err
+	}
+	if _, err := rec.add(ctx, s.event(a, spec.EventPostAdded, t.ID, post.ID, now)); err != nil {
+		return spec.ShowOutput{}, err
+	}
+	out := spec.ShowOutput{ThreadID: t.ID, PostID: post.ID, URL: s.threadURL(t.ID)}
+	if pl.question == nil {
+		return out, nil
+	}
+	q, err := s.newQuestion(ctx, r, rec, a, t, questionSpec{postID: post.ID, text: pl.question.Text, choices: pl.question.Choices,
+		waiting: true, notify: pl.in.Notify, retryID: "post:" + pl.in.RetryID, at: now})
+	if err != nil {
+		return spec.ShowOutput{}, err
+	}
+	out.QuestionID = q.ID
+	return out, nil
 }
 
 // checkShow checks a post's fields before anything is looked up.

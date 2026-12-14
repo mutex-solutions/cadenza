@@ -13,7 +13,7 @@ import "github.com/mutex-solutions/cadenza/internal/media"
 
 // GeneratorVersion changes whenever the generator makes a different library,
 // which invalidates the cache.
-const GeneratorVersion = 1
+const GeneratorVersion = 2 // 2: posts and replies record their files (artifact_files)
 
 // Password is the owner password of every generated library. Benchmark data
 // only; it never protects anything real.

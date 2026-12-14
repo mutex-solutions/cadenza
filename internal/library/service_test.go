@@ -236,19 +236,21 @@ func TestReplaceAndDismiss(t *testing.T) {
 	}
 }
 
+// At the default level another machine sees the thread is listed (it answers
+// "ask", forbidden) but can neither continue it nor reach its questions.
 func TestOtherMachinesCannotSeeThreads(t *testing.T) {
 	f := setup(t)
 	show, _ := f.Library.Show(ctx, f.a, spec.ShowInput{Title: "x", RetryID: "r1", Attachments: []spec.Attachment{f.uiChange(t)}})
 	ask, _ := f.Library.Ask(ctx, f.a, spec.AskInput{Text: "q?", RetryID: "q1"})
 	otherMK := f.Machine(t, "vm-04")
 	_, other := f.Session(t, otherMK, "session-x")
-	if _, err := f.Library.Show(ctx, other, spec.ShowInput{Title: "x", ThreadID: show.ThreadID, RetryID: "r9", Attachments: []spec.Attachment{f.uiChange(t)}}); !kernel.Is(err, kernel.KindNotFound) {
+	if _, err := f.Library.Show(ctx, other, spec.ShowInput{Title: "x", ThreadID: show.ThreadID, RetryID: "r9", Attachments: []spec.Attachment{f.uiChange(t)}}); !kernel.Is(err, kernel.KindForbidden) {
 		t.Fatal("another machine posted to the thread")
 	}
 	if _, _, err := f.Library.QuestionState(ctx, other, ask.QuestionID); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatal("another machine read the question")
 	}
-	if err := f.Library.Done(ctx, other, show.ThreadID, ""); !kernel.Is(err, kernel.KindNotFound) {
+	if err := f.Library.Done(ctx, other, show.ThreadID, ""); !kernel.Is(err, kernel.KindForbidden) {
 		t.Fatal("another machine finished the thread")
 	}
 	list, _ := f.Library.AgentThreads(ctx, other)

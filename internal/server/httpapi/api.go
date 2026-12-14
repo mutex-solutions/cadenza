@@ -41,13 +41,13 @@ type Deps struct {
 	// Permission is who can read what: the owner's side of it.
 	Permission *permission.Service
 	Files      *files.Service
-	Catalog *catalog.Service
-	Notify  *notify.Service
-	Events  eventlog.Reader
-	Bus     *eventlog.Bus
-	Clock   kernel.Clock
-	Log     *slog.Logger
-	Version string
+	Catalog    *catalog.Service
+	Notify     *notify.Service
+	Events     eventlog.Reader
+	Bus        *eventlog.Bus
+	Clock      kernel.Clock
+	Log        *slog.Logger
+	Version    string
 	// MinCLIVersion is the oldest CLI this server accepts; older CLIs are told to upgrade.
 	MinCLIVersion string
 	// SecureCookies sets the Secure flag (true when served over HTTPS).

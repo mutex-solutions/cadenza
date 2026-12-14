@@ -44,6 +44,7 @@ func Actions() []Action {
 	all = append(all, readActions()...)
 	all = append(all, agentActions()...)
 	all = append(all, accessActions()...)
+	all = append(all, permissionActions()...)
 	all = append(all, liveActions()...)
 	sort.Slice(all, func(i, j int) bool { return all[i].Name < all[j].Name })
 	return all
@@ -58,6 +59,10 @@ var Unmeasured = map[string]string{
 	"device-remove":     "needs a registered device",
 	"notification-test": "sends to external push providers",
 	"add-template":      "rare; each call adds a template version for good",
+	"grant-remove":      "one indexed delete and its event, like session-revoke",
+	"mute-remove":       "needs a mute; one indexed delete and its event",
+	"access-request-decide": "each call needs an open request, at most 5 per session; " +
+		"asking (artifact-request) and granting (grant-add) are measured",
 }
 
 // background returns the call the background mix makes.

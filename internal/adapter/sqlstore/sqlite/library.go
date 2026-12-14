@@ -360,4 +360,3 @@ func (r *repo) GetCursor(ctx context.Context, sessionID string) (int64, error) {
 func (r *repo) SetCursor(ctx context.Context, sessionID string, seq int64) error {
 	return wrap(r.q.SetCursor(ctx, db.SetCursorParams{SessionID: sessionID, AckedSeq: seq}), "set cursor")
 }
-

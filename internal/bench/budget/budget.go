@@ -42,22 +42,36 @@ var Actions = map[string]Latency{
 	"pair-poll":     ms(1, 3, 8),
 	"upload":        ms(1, 3, 8),
 	"responses-ack": ms(1, 3, 8),
+	// Who can read what. An agent's reads pay for the permission check (one
+	// query for the whole list), so these stay as cheap as the reads above.
+	"artifacts":       ms(8, 15, 30), // an agent's list of 200, each marked read or ask
+	"artifact":        ms(3, 6, 15),
+	"file-url-agent":  ms(2, 4, 10), // the file check, then the signed link
+	"access":          ms(1, 3, 8),
+	"grants":          ms(1, 3, 8),
+	"access-requests": ms(1, 3, 8),
+	"mutes":           ms(1, 3, 8),
+	"artifact-access": ms(1, 3, 8),
 	// Writes: one transaction each; the tail is the database syncing its log.
-	"post":           ms(2, 5, 25),
-	"post-new":       ms(2, 5, 25),
-	"ask":            ms(2, 5, 25),
-	"answer":         ms(2, 5, 25),
-	"dismiss":        ms(2, 5, 25),
-	"done":           ms(2, 5, 25),
-	"add-reply":      ms(2, 5, 25),
-	"reply":          ms(2, 5, 25),
-	"thread-read":    ms(2, 5, 25),
-	"thread-status":  ms(2, 5, 25),
-	"machine-rename": ms(2, 5, 25),
-	"session-revoke": ms(2, 5, 25),
-	"pair-approve":   ms(2, 5, 25),
-	"pair-start":     ms(2, 5, 25), // inserts a pairing
-	"session-key":    ms(2, 5, 25), // writes the session and its key hash
+	"artifact-request":    ms(2, 5, 25),
+	"artifact-access-set": ms(2, 5, 25),
+	"access-level":        ms(2, 5, 25),
+	"grant-add":           ms(2, 5, 25),
+	"post":                ms(2, 5, 25),
+	"post-new":            ms(2, 5, 25),
+	"ask":                 ms(2, 5, 25),
+	"answer":              ms(2, 5, 25),
+	"dismiss":             ms(2, 5, 25),
+	"done":                ms(2, 5, 25),
+	"add-reply":           ms(2, 5, 25),
+	"reply":               ms(2, 5, 25),
+	"thread-read":         ms(2, 5, 25),
+	"thread-status":       ms(2, 5, 25),
+	"machine-rename":      ms(2, 5, 25),
+	"session-revoke":      ms(2, 5, 25),
+	"pair-approve":        ms(2, 5, 25),
+	"pair-start":          ms(2, 5, 25), // inserts a pairing
+	"session-key":         ms(2, 5, 25), // writes the session and its key hash
 	// End to end across two clients.
 	"answer-to-wait": ms(5, 10, 50),
 	"post-to-stream": ms(5, 10, 50),

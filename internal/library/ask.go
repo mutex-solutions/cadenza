@@ -19,50 +19,60 @@ func (s *Service) Ask(ctx context.Context, a Actor, in spec.AskInput) (spec.AskO
 	} else if !kernel.Is(err, kernel.KindNotFound) {
 		return spec.AskOutput{}, err
 	}
-	// The question or post it names decides the thread, so it may be any.
-	p, err := s.policyFor(ctx, a, in.ThreadID)
-	if err == nil && (in.Replaces != "" || in.PostID != "") {
-		p, err = s.policy(ctx, a, "")
-	}
+	p, err := s.askPolicy(ctx, a, in)
 	if err != nil {
 		return spec.AskOutput{}, err
 	}
-	now := s.clock.Now()
 	var out spec.AskOutput
 	err = s.tx(ctx, func(r Repo, rec *recorder) error {
-		threadID, replaced, err := s.askTarget(ctx, r, a, p, in)
-		if err != nil {
-			return err
-		}
-		title := in.Title
-		if title == "" {
-			title = firstLine(in.Text, MaxTitle)
-		}
-		t, created, err := s.resolveThread(ctx, r, a, target{id: threadID, forceNew: in.NewThread, title: title, policy: p})
-		if err != nil {
-			return err
-		}
-		if !created {
-			if err := s.adopt(ctx, r, a, t); err != nil {
-				return err
-			}
-		}
-		t.Touch(now)
-		if err := s.saveThread(ctx, r, rec, a, t, created); err != nil {
-			return err
-		}
-		q, err := s.newQuestion(ctx, r, rec, a, t, questionSpec{postID: in.PostID, text: in.Text, choices: in.Choices,
-			waiting: in.Waiting, notify: in.Notify, retryID: in.RetryID, at: now})
-		if err != nil {
-			return err
-		}
-		if err := s.replace(ctx, r, rec, a, replaced, q, now); err != nil {
-			return err
-		}
-		out = spec.AskOutput{QuestionID: q.ID, ThreadID: t.ID, URL: s.threadURL(t.ID)}
-		return nil
+		out, err = s.askIn(ctx, r, rec, a, p, in)
+		return err
 	})
 	return out, err
+}
+
+// askPolicy loads the policy an ask needs. The question or post it names
+// decides the thread, which may then be any, so that loads them all.
+func (s *Service) askPolicy(ctx context.Context, a Actor, in spec.AskInput) (*permission.Policy, error) {
+	if in.Replaces != "" || in.PostID != "" {
+		return s.policy(ctx, a, "")
+	}
+	return s.policyFor(ctx, a, in.ThreadID)
+}
+
+// askIn asks the question inside the transaction.
+func (s *Service) askIn(ctx context.Context, r Repo, rec *recorder, a Actor, p *permission.Policy, in spec.AskInput) (spec.AskOutput, error) {
+	now := s.clock.Now()
+	threadID, replaced, err := s.askTarget(ctx, r, a, p, in)
+	if err != nil {
+		return spec.AskOutput{}, err
+	}
+	title := in.Title
+	if title == "" {
+		title = firstLine(in.Text, MaxTitle)
+	}
+	t, created, err := s.resolveThread(ctx, r, a, target{id: threadID, forceNew: in.NewThread, title: title, policy: p})
+	if err != nil {
+		return spec.AskOutput{}, err
+	}
+	if !created {
+		if err := s.adopt(ctx, r, a, t); err != nil {
+			return spec.AskOutput{}, err
+		}
+	}
+	t.Touch(now)
+	if err := s.saveThread(ctx, r, rec, a, t, created); err != nil {
+		return spec.AskOutput{}, err
+	}
+	q, err := s.newQuestion(ctx, r, rec, a, t, questionSpec{postID: in.PostID, text: in.Text, choices: in.Choices,
+		waiting: in.Waiting, notify: in.Notify, retryID: in.RetryID, at: now})
+	if err != nil {
+		return spec.AskOutput{}, err
+	}
+	if err := s.replace(ctx, r, rec, a, replaced, q); err != nil {
+		return spec.AskOutput{}, err
+	}
+	return spec.AskOutput{QuestionID: q.ID, ThreadID: t.ID, URL: s.threadURL(t.ID)}, nil
 }
 
 // checkAsk checks a question's fields before anything is looked up.
@@ -144,7 +154,8 @@ func (s *Service) inThread(ctx context.Context, r Repo, a Actor, p *permission.P
 }
 
 // replace marks old as replaced by q.
-func (s *Service) replace(ctx context.Context, r Repo, rec *recorder, a Actor, old, q *Question, now time.Time) error {
+func (s *Service) replace(ctx context.Context, r Repo, rec *recorder, a Actor, old, q *Question) error {
+	now := q.CreatedAt
 	if old == nil {
 		return nil
 	}

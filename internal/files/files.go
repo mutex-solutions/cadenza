@@ -11,7 +11,7 @@ import (
 
 // Link lifetimes.
 const (
-	UploadTTL   = 15 * time.Minute
+	UploadTTL = 15 * time.Minute
 	// DownloadTTL is short so that taking access away works almost at once
 	// (R20, ADR-0003); the apps ask for a fresh link when one runs out.
 	DownloadTTL = 5 * time.Minute

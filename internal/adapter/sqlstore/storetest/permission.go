@@ -1,0 +1,231 @@
+package storetest
+
+import (
+	"testing"
+	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/library"
+	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/permission"
+	"github.com/mutex-solutions/cadenza/internal/spec"
+)
+
+// viewers for the permission tests: two sessions on one machine.
+var (
+	pv1 = permission.Viewer{Owner: owner, MachineID: "m_vm0", SessionID: "s_1"}
+	pv2 = permission.Viewer{Owner: owner, MachineID: "m_vm0", SessionID: "s_2"}
+)
+
+func testLevelsAndSettings(t *testing.T, s Store) {
+	r := s.Permission()
+	if l, err := r.GetLevel(ctx, owner); err != nil || l != permission.DefaultLevel {
+		t.Fatalf("unset level = %d, %v", l, err)
+	}
+	must(t, r.SetLevel(ctx, owner, permission.LevelOwnWork, t0))
+	must(t, r.SetLevel(ctx, owner, permission.LevelEverything, t0))
+	if l, _ := r.GetLevel(ctx, owner); l != permission.LevelEverything {
+		t.Fatalf("level = %d", l)
+	}
+	if set, err := r.GetArtifactSetting(ctx, owner, "t_1"); err != nil || !set.IsDefault() || set.ArtifactID != "t_1" {
+		t.Fatalf("unset setting = %+v, %v", set, err)
+	}
+	rule, _ := permission.NewRule(spec.RuleMachine, "m_mac")
+	must(t, r.SaveArtifactSetting(ctx, owner, permission.Setting{ArtifactID: "t_1", Rule: rule, Hidden: true, UpdatedAt: t0}))
+	set, err := r.GetArtifactSetting(ctx, owner, "t_1")
+	must(t, err)
+	if set.Rule.Kind() != spec.RuleMachine || set.Rule.MachineID() != "m_mac" || !set.Hidden {
+		t.Fatalf("setting round trip: %+v", set)
+	}
+	if other, _ := r.GetArtifactSetting(ctx, "o_2", "t_1"); !other.IsDefault() {
+		t.Fatal("settings are per owner")
+	}
+	must(t, r.SaveArtifactSetting(ctx, owner, permission.Setting{ArtifactID: "t_1"}))
+	if set, _ := r.GetArtifactSetting(ctx, owner, "t_1"); !set.IsDefault() {
+		t.Fatal("saving the default must reset the setting")
+	}
+}
+
+func testGrants(t *testing.T, s Store) {
+	r := s.Permission()
+	g := newGrant(t, "t_1", spec.ScopeSession, pv1.SessionID)
+	must(t, r.CreateGrant(ctx, g))
+	if err := r.CreateGrant(ctx, newGrant(t, "t_1", spec.ScopeSession, pv1.SessionID)); !kernel.Is(err, kernel.KindConflict) {
+		t.Fatalf("the same grant twice: %v", err)
+	}
+	must(t, r.CreateGrant(ctx, newGrant(t, "t_2", spec.ScopeMachine, pv1.MachineID)))
+	got, err := r.GetGrant(ctx, owner, g.ID)
+	must(t, err)
+	if got.ArtifactID != "t_1" || got.Scope != spec.ScopeSession || got.SubjectID != "s_1" || !got.CreatedAt.Equal(t0) {
+		t.Fatalf("grant round trip: %+v", got)
+	}
+	_, err = r.GetGrant(ctx, "o_2", g.ID)
+	wantNotFound(t, err)
+	all, _ := r.ListGrants(ctx, owner, "")
+	one, _ := r.ListGrants(ctx, owner, "t_2")
+	if len(all) != 2 || len(one) != 1 || one[0].Scope != spec.ScopeMachine {
+		t.Fatalf("lists: all %d, t_2 %d", len(all), len(one))
+	}
+	must(t, r.DeleteGrant(ctx, owner, g.ID))
+	_, err = r.GetGrant(ctx, owner, g.ID)
+	wantNotFound(t, err)
+}
+
+// PolicyFor loads, in one query, exactly what decides one session's reads.
+func testPolicyFor(t *testing.T, s Store) {
+	r := s.Permission()
+	must(t, r.SetLevel(ctx, owner, permission.LevelOwnWork, t0))
+	must(t, r.SaveArtifactSetting(ctx, owner, permission.Setting{ArtifactID: "t_1", Hidden: true, UpdatedAt: t0}))
+	must(t, r.SaveArtifactSetting(ctx, owner, permission.Setting{ArtifactID: "t_2", Hidden: true, UpdatedAt: t0}))
+	must(t, r.CreateGrant(ctx, newGrant(t, "t_1", spec.ScopeSession, pv1.SessionID)))
+	must(t, r.CreateGrant(ctx, newGrant(t, "t_2", spec.ScopeMachine, pv1.MachineID)))
+	must(t, r.CreateGrant(ctx, newGrant(t, "t_3", spec.ScopeSession, "s_other")))
+	level, settings, grants, err := r.PolicyFor(ctx, pv1, "")
+	must(t, err)
+	if level != permission.LevelOwnWork || len(settings) != 2 || len(grants) != 2 {
+		t.Fatalf("all: level %d, %d settings, %d grants", level, len(settings), len(grants))
+	}
+	_, settings, grants, _ = r.PolicyFor(ctx, pv2, "t_1")
+	if len(settings) != 1 || !settings[0].Hidden || len(grants) != 0 {
+		t.Fatalf("s_2 on t_1: %+v %+v", settings, grants)
+	}
+	_, _, grants, _ = r.PolicyFor(ctx, pv2, "t_2")
+	if len(grants) != 1 || grants[0].Scope != spec.ScopeMachine || grants[0].Owner != owner {
+		t.Fatalf("s_2 shares vm0's machine grant on t_2: %+v", grants)
+	}
+	level, settings, grants, _ = r.PolicyFor(ctx, permission.Viewer{Owner: "o_2", MachineID: "m_vm0", SessionID: "s_1"}, "")
+	if level != permission.DefaultLevel || len(settings) != 0 || len(grants) != 0 {
+		t.Fatal("another owner sees nothing of these")
+	}
+}
+
+// seedRequests stores an open request from each of vm0's two sessions.
+func seedRequests(t *testing.T, r permission.Repo) (fromS1, fromS2 *permission.Request) {
+	t.Helper()
+	fromS1, err := permission.NewRequest(pv1, "t_1", "why", t0)
+	must(t, err)
+	must(t, r.CreateRequest(ctx, fromS1))
+	fromS2, err = permission.NewRequest(pv2, "t_2", "", t0)
+	must(t, err)
+	must(t, r.CreateRequest(ctx, fromS2))
+	return fromS1, fromS2
+}
+
+func testRequests(t *testing.T, s Store) {
+	r := s.Permission()
+	req, _ := seedRequests(t, r)
+	dup, _ := permission.NewRequest(pv1, "t_1", "again", t0)
+	if err := r.CreateRequest(ctx, dup); err == nil {
+		t.Fatal("one open request per session and artifact")
+	}
+	open, err := r.OpenRequest(ctx, owner, pv1.SessionID, "t_1")
+	must(t, err)
+	if open.ID != req.ID || open.Reason != "why" || !open.ExpiresAt.Equal(t0.Add(permission.RequestTTL)) {
+		t.Fatalf("open request %+v", open)
+	}
+	if ns, nm, err := r.CountOpenRequests(ctx, owner, pv1.SessionID, pv1.MachineID, t0); err != nil || ns != 1 || nm != 2 {
+		t.Fatalf("counts %d %d %v", ns, nm, err)
+	}
+	if ns, nm, _ := r.CountOpenRequests(ctx, owner, pv1.SessionID, pv1.MachineID, t0.Add(permission.RequestTTL)); ns != 0 || nm != 0 {
+		t.Fatal("expired requests don't count")
+	}
+}
+
+// A denied request closes; the next one shows when the machine was told no.
+func testRequestDecisions(t *testing.T, s Store) {
+	r := s.Permission()
+	req, other := seedRequests(t, r)
+	if _, err := req.Decide(spec.DecisionDeny, t0.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	must(t, r.UpdateRequest(ctx, req))
+	_, err := r.OpenRequest(ctx, owner, pv1.SessionID, "t_1")
+	wantNotFound(t, err)
+	got, err := r.GetRequest(ctx, owner, req.ID)
+	must(t, err)
+	if got.Status != spec.RequestDenied || got.DecidedAt == nil {
+		t.Fatalf("decided request %+v", got)
+	}
+	again, _ := permission.NewRequest(pv1, "t_1", "", t0.Add(2*time.Minute))
+	must(t, r.CreateRequest(ctx, again))
+	rows, err := r.ListOpenRequests(ctx, owner, t0.Add(3*time.Minute))
+	must(t, err)
+	if len(rows) != 2 || rows[0].ID != other.ID || !rows[0].DeniedAt.IsZero() ||
+		rows[1].ID != again.ID || !rows[1].DeniedAt.Equal(t0.Add(time.Minute)) {
+		t.Fatalf("open requests %+v", rows)
+	}
+}
+
+func testMutes(t *testing.T, s Store) {
+	r := s.Permission()
+	if m, err := r.Muted(ctx, owner, pv1.SessionID, pv1.MachineID); err != nil || m {
+		t.Fatalf("muted before any mute: %v %v", m, err)
+	}
+	mu, _ := permission.NewMute(owner, spec.ScopeMachine, pv1.MachineID, t0)
+	must(t, r.CreateMute(ctx, mu))
+	again, _ := permission.NewMute(owner, spec.ScopeMachine, pv1.MachineID, t0)
+	must(t, r.CreateMute(ctx, again))
+	if list, _ := r.ListMutes(ctx, owner); len(list) != 1 || list[0].ID != mu.ID {
+		t.Fatalf("a repeated mute is kept once: %+v", list)
+	}
+	if m, _ := r.Muted(ctx, owner, pv2.SessionID, pv2.MachineID); !m {
+		t.Fatal("a muted machine mutes all its sessions")
+	}
+	if m, _ := r.Muted(ctx, owner, "s_9", "m_mac"); m {
+		t.Fatal("other machines are not muted")
+	}
+	got, err := r.GetMute(ctx, owner, mu.ID)
+	must(t, err)
+	if got.Scope != spec.ScopeMachine || got.SubjectID != pv1.MachineID {
+		t.Fatalf("mute round trip %+v", got)
+	}
+	must(t, r.DeleteMute(ctx, owner, mu.ID))
+	_, err = r.GetMute(ctx, owner, mu.ID)
+	wantNotFound(t, err)
+}
+
+// Posts and replies record their files, previews included; FileThreads
+// finds the threads, with who made them.
+func testArtifactFiles(t *testing.T, s Store) {
+	r := s.Library()
+	mID, sID := seed(t, s)
+	th := library.NewThread(library.Actor{Owner: owner, SessionID: sID, MachineID: mID}, "x", t0)
+	must(t, r.CreateThread(ctx, th))
+	if got, _ := r.GetThread(ctx, owner, th.ID); got.Author != spec.AuthorAgent {
+		t.Fatalf("author %q", got.Author)
+	}
+	shaA, shaB, shaC := sha('a'), sha('b'), sha('c')
+	must(t, r.CreatePost(ctx, &library.Post{ID: "p_1", Owner: owner, ThreadID: th.ID, Seq: 1, Title: "t", SessionID: sID,
+		RetryID: "r1", CreatedAt: t0, Files: []string{shaA, shaB}}))
+	must(t, r.CreateReply(ctx, &library.Reply{ID: "r_1", Owner: owner, ThreadID: th.ID, SessionID: sID, Kind: spec.ReplyNote,
+		Files: []media.FileRef{{SHA256: shaC, PreviewSHA256: shaA, Size: 1, Type: media.TypeWebP, Name: "c.webp"}}, CreatedAt: t0}))
+	for _, h := range []string{shaA, shaB, shaC} {
+		ts, err := r.FileThreads(ctx, owner, h)
+		must(t, err)
+		if len(ts) != 1 || ts[0].ID != th.ID || ts[0].MachineID != mID || ts[0].SessionID != sID || ts[0].Author != spec.AuthorAgent {
+			t.Fatalf("%s: %+v", h[:4], ts)
+		}
+	}
+	if ts, _ := r.FileThreads(ctx, "o_2", shaA); len(ts) != 0 {
+		t.Fatal("files are per owner")
+	}
+	if ts, _ := r.FileThreads(ctx, owner, sha('d')); len(ts) != 0 {
+		t.Fatal("an unknown file belongs to no thread")
+	}
+}
+
+func sha(c byte) string {
+	b := make([]byte, 64)
+	for i := range b {
+		b[i] = c
+	}
+	return string(b)
+}
+
+func newGrant(t *testing.T, artifactID, scope, subject string) *permission.Grant {
+	t.Helper()
+	g, err := permission.NewGrant(permission.GrantSpec{Owner: owner, ArtifactID: artifactID, Scope: scope, SubjectID: subject,
+		Origin: spec.OriginDirect}, t0)
+	must(t, err)
+	return g
+}
