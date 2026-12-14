@@ -1,0 +1,90 @@
+# Server benchmarks
+
+Cadenza's server is measured on every pull request and every night, so a
+change that makes it slower is caught before it ships (ADR-0018). The code
+lives in `internal/bench` and runs through `cmd/cadenza-bench`.
+
+## What is measured
+
+- **Latency of every action** at p50, p95 and p99: the owner's library and
+  artifacts, posting, asking, answering, waiting, replies, the live stream,
+  file links, pairing, keys and sign-in. Each action is called 200 times (1,000
+  in the full tier) over real HTTP against the real server running in the
+  same process, while twenty agents and an owner on two devices keep up the
+  expected background load.
+- **Cost per call**: SQL statements, bytes allocated and CPU time, measured
+  by calling the server's handler directly with nothing else running.
+- **Queries that grow with the library**: every action is profiled on a
+  1,000-artifact library too; making more queries on 10,000 fails.
+- **Health**: startup time, goroutines and database connections back to
+  their baseline after load, the slow-query log (statements over 25 ms),
+  binary and image size. The binary is the release build (`make web build`:
+  web app embedded, `-tags nodynamic`, `-s -w`), built in a parallel job on a
+  pull request and taken out of the image in the full tier.
+- **Full tier only** (nightly, on demand from the Actions tab, and on every
+  push to a pull request labelled `bench-full`; SQLite and Postgres): the highest
+  request rate the server sustains with every action within its p99 budget,
+  twice that rate (it must keep serving, only slower), recovery at half of it,
+  and a soak that fits heap size against requests to find leaks.
+
+The library is 10,000 artifacts across 20 machines and 500 agent sessions,
+with versions, files, questions, answers, notes and agent replies. It is built
+through the real services (never raw SQL) from a fixed seed and cached under
+`~/.cache/cadenza-build/bench`, keyed on the schema and the generator.
+
+Budgets are in `internal/bench/budget`. Loosening one is a decision: say why
+in the pull request.
+
+**When a service changes what it writes** (new columns filled, a different
+event, another row per post), bump `dataset.GeneratorVersion` in
+`internal/bench/dataset/shape.go`. The cache key includes the schema, but not
+the services' behaviour: without the bump, runs keep using libraries built by
+the old code.
+
+## Running it
+
+```sh
+go run ./cmd/cadenza-bench gen                    # build the data set (about 20 s, once)
+go run ./cmd/cadenza-bench run -o run.json        # quick tier, as on a pull request
+go run ./cmd/cadenza-bench run -tier full -soak 2m
+CADENZA_TEST_POSTGRES='postgres://…' go run ./cmd/cadenza-bench run -engine postgres
+go run ./cmd/cadenza-bench compare -base 'main-*.json' -head 'pr-*.json' -min-runs 5
+go run ./cmd/cadenza-bench prune                  # drop cached data sets unused for 2 h
+```
+
+`run` exits 1 when a budget or health check fails. `-only thread-view,library`
+limits the actions.
+
+## How a pull request is judged
+
+The `Benchmarks` workflow runs main and the pull request on the same runner,
+five times each, in ABBA order (main first in odd rounds, the PR first in even
+ones) so a runner that speeds up or slows down during the job favours neither.
+The one-off checks (query growth, binary size) run once, untimed, after the
+timed runs. For every action and quantile it compares the
+per-run values with a one-sided Mann-Whitney test. A change fails only when it
+is significant (p < 0.05) and large: p50 +15% and +0.2 ms, p95 +20% and
++0.5 ms, p99 +30% and +1 ms. One noisy run cannot fail a build; a real
+slowdown fails it every time.
+
+What five runs can and cannot see: the test works on the five per-run values,
+so its smallest possible p-value is 1/252 ≈ 0.004 (all five PR runs slower
+than all five main runs); it needs near-complete separation to fail. That is
+plenty for p50 and p95. Each run's p99 comes from 200 calls, so it is set by
+the two slowest calls, and five of them vary a lot: a p99 change has to be
+large (the +30% and +1 ms floor) and consistent to show. Small p99 drifts are
+what the nightly full tier (1,000 calls per action) and the budgets are for.
+
+The job also fails when runs are lost: if either side has fewer than five
+results (when main has the benchmark), or when an action could not even be
+set up. Only actions that need several loopback addresses (Linux) are ever
+skipped, and the comment lists them. An action marked with a known issue may
+fail at most 1% of its calls. The result is posted as one comment on the pull
+request and updated on each push.
+
+## Proving the suite works
+
+`-inject-slow thread-view=5ms` delays one endpoint and `-inject-leak 65536`
+keeps 64 KB per request. Both are caught: the tests in
+`internal/bench/harness` run them on a small library (the comparison flags
+only the slowed action; the soak flags the leak and not the clean server).

@@ -1,0 +1,188 @@
+package harness
+
+import (
+	"context"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/bench/compare"
+	"github.com/mutex-solutions/cadenza/internal/bench/dataset"
+	"github.com/mutex-solutions/cadenza/internal/bench/result"
+)
+
+// cacheDir is shared by the tests so the small library is built once.
+var cacheDir string
+
+func TestMain(m *testing.M) {
+	dir, err := os.MkdirTemp("", "cadenza-bench-test-")
+	if err != nil {
+		panic(err)
+	}
+	cacheDir = dir
+	code := m.Run()
+	os.RemoveAll(dir)
+	os.Exit(code)
+}
+
+func smallShape() dataset.Shape {
+	return dataset.Shape{Artifacts: 60, Machines: 2, SessionsPerMachine: 2, Seed: 5}
+}
+
+func smallOptions(t *testing.T) Options {
+	o := QuickOptions()
+	o.Shape = smallShape()
+	o.CacheDir, o.WorkDir = cacheDir, t.TempDir()
+	o.Samples, o.ProfileCalls, o.GrowthArtifacts = 10, 2, 30
+	return o
+}
+
+// The whole quick tier on a small library: every action works and is
+// measured, costs and health are recorded.
+func TestQuickTierMeasuresEveryAction(t *testing.T) {
+	r, err := Run(context.Background(), smallOptions(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := r.Engines[0]
+	if len(e.Actions) != len(Actions()) || e.Dataset.Artifacts != 60 || e.Dataset.Machines != 2 {
+		t.Fatalf("actions %d, dataset %+v", len(e.Actions), e.Dataset)
+	}
+	for _, a := range e.Actions {
+		checkMeasured(t, a)
+	}
+	if !e.Health.Settled || e.Health.StartupMs <= 0 || len(e.Growth) == 0 {
+		t.Fatalf("health %+v growth %d", e.Health, len(e.Growth))
+	}
+	for _, g := range e.Growth {
+		if g.Grew() {
+			t.Errorf("%s grew from %.1f to %.1f queries between 30 and 60 artifacts", g.Action, g.Small, g.Large)
+		}
+	}
+}
+
+// checkMeasured fails when an action errored, missed samples or has no cost.
+func checkMeasured(t *testing.T, a result.Action) {
+	t.Helper()
+	if a.Skipped != "" {
+		if !strings.Contains(a.Skipped, "loopback") {
+			t.Errorf("%s skipped: %s", a.Name, a.Skipped)
+		}
+		return
+	}
+	if (a.Errors > 0 && a.KnownIssue == "") || a.Latency.N+a.Errors != samplesWant(a.Name) {
+		t.Errorf("%s: %d errors (%s), %d samples", a.Name, a.Errors, a.FirstError, a.Latency.N)
+	}
+	if action, _ := byName(a.Name); action.Call != nil && (a.Cost == nil || a.Cost.AllocBytes == 0) {
+		t.Errorf("%s has no cost", a.Name)
+	}
+}
+
+// samplesWant is the sample count smallOptions gives an action.
+func samplesWant(name string) int {
+	a, _ := byName(name)
+	return a.samples(10)
+}
+
+// The self-test: a change that makes one action slower fails the comparison,
+// and only for that action.
+func TestComparisonCatchesAnInjectedSlowAction(t *testing.T) {
+	o := smallOptions(t)
+	o.Only, o.Samples, o.GrowthArtifacts = []string{"thread-view", "me"}, 20, 0
+	repeat := func(f Fault) []result.Run {
+		var runs []result.Run
+		for range 4 {
+			o.Fault = f
+			r, err := Run(context.Background(), o)
+			if err != nil {
+				t.Fatal(err)
+			}
+			runs = append(runs, r)
+		}
+		return runs
+	}
+	base := repeat(Fault{})
+	// 25 ms: well above the noise of a slow, shared CI runner under -race.
+	head := repeat(Fault{SlowEndpoint: "thread-view", Delay: 25 * time.Millisecond})
+	rep := compare.Compare(base, head)
+	var regressed []string
+	for _, row := range rep.Rows {
+		if row.Cells["p50"].Regression {
+			regressed = append(regressed, row.Action)
+		}
+	}
+	if len(regressed) != 1 || regressed[0] != "thread-view" {
+		t.Fatalf("regressions at p50: %v; failures: %v", regressed, rep.Failures)
+	}
+}
+
+// The self-test for memory: a handler that keeps 64 KB per request is
+// caught by the soak; the same soak without it is not.
+func TestSoakCatchesAnInjectedLeak(t *testing.T) {
+	o := smallOptions(t)
+	o.SoakDuration, o.SoakInterval = 2*time.Second, 100*time.Millisecond
+	soakWith := func(f Fault) *result.Soak {
+		env, err := Start(context.Background(), Engine{Name: "sqlite"}, o.Shape, cacheDir, t.TempDir(), f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer env.Close()
+		w, err := NewWorld(context.Background(), NewClient(env.URL), env.Manifest)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer w.Close()
+		return soak(context.Background(), w, Actions(), 100, o)
+	}
+	if s := soakWith(Fault{LeakBytes: 64 << 10}); !s.Leak || s.BytesPerRequest < 32<<10 {
+		t.Fatalf("leak not caught: %.0f bytes/request, R² %.2f", s.BytesPerRequest, s.Fit.R2)
+	}
+	if s := soakWith(Fault{}); s.Leak {
+		t.Fatalf("clean server called leaky: %.0f bytes/request, R² %.2f", s.BytesPerRequest, s.Fit.R2)
+	}
+}
+
+// The load test ramps, bisects, overloads and checks recovery. The budget
+// here passes only the first step, so the shape of the search is fixed.
+func TestLoadTestFindsTheLastStepWithinBudget(t *testing.T) {
+	o := smallOptions(t)
+	o.StepDuration, o.OverloadDuration, o.RecoveryDuration, o.StepPause = time.Second, time.Second, time.Second, 0
+	o.MinSamplesP99 = 1
+	steps := 0
+	o.P99Limit = func(string) (time.Duration, bool) {
+		if steps == 0 {
+			return time.Hour, true
+		}
+		return time.Nanosecond, true
+	}
+	env, err := Start(context.Background(), Engine{Name: "sqlite"}, o.Shape, cacheDir, t.TempDir(), Fault{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer env.Close()
+	w, err := NewWorld(context.Background(), NewClient(env.URL), env.Manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	o.Log = stepCounter{&steps}
+	l := loadTest(context.Background(), w, Actions(), o)
+	first := l.Steps[0].OfferedRPS
+	if l.MaxSustainedRPS != first || len(l.Steps) != 2+bisections || l.Overload.OfferedRPS != 2*first || l.Recovery.OfferedRPS != first/2 {
+		t.Fatalf("load %+v", l)
+	}
+	if l.Recovered || !l.Steps[0].OK || l.Steps[0].Errors != 0 {
+		t.Fatalf("judgement wrong: %+v", l)
+	}
+}
+
+// stepCounter counts logged load steps (one line each).
+type stepCounter struct{ n *int }
+
+func (s stepCounter) Write(p []byte) (int, error) {
+	if strings.Contains(string(p), "load ") {
+		*s.n++
+	}
+	return len(p), nil
+}

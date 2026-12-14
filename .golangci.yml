@@ -198,6 +198,25 @@ linters:
               desc: the CLI never links server contexts; shared values belong in internal/spec or internal/kernel
             - pkg: github.com/mutex-solutions/cadenza/internal/eventlog
               desc: the CLI never links server contexts; shared values belong in internal/spec or internal/kernel
+        bench:
+          # The benchmarks (internal/bench, cmd/cadenza-bench) build the data
+          # set through the contexts and run the server in process, like a
+          # second composition root. They never use test wiring or the CLI.
+          files:
+            - "**/internal/bench/**"
+            - "**/cmd/cadenza-bench/**"
+            - "!$test"
+          deny:
+            - pkg: github.com/mutex-solutions/cadenza/internal/testkit
+              desc: testkit is for tests only; the benchmarks wire the real services themselves
+            - pkg: github.com/mutex-solutions/cadenza/internal/cli
+              desc: the benchmarks call the server over HTTP, through internal/spec
+        no-bench-in-product:
+          # Nothing the product ships depends on the benchmarks.
+          files: ["$all", "!**/internal/bench/**", "!**/cmd/cadenza-bench/**"]
+          deny:
+            - pkg: github.com/mutex-solutions/cadenza/internal/bench
+              desc: only cmd/cadenza-bench uses the benchmarks
         # Contexts talk through each other's service API (the top-level
         # package), never through sub-packages.
         no-internals-of-access:

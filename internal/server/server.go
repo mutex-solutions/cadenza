@@ -58,9 +58,26 @@ type Server struct {
 	handler http.Handler
 }
 
+// Option changes how New builds the server. Production passes none.
+type Option func(*options)
+
+type options struct {
+	wrapDriver sqlstore.DriverWrapper
+}
+
+// WithDriverWrapper wraps the database driver, so the benchmarks can count
+// queries and time them (internal/bench).
+func WithDriverWrapper(w sqlstore.DriverWrapper) Option {
+	return func(o *options) { o.wrapDriver = w }
+}
+
 // New opens storage and builds every service. Close releases them.
-func New(ctx context.Context, cfg Config, version string, log *slog.Logger) (*Server, error) {
-	st, err := openStore(ctx, cfg)
+func New(ctx context.Context, cfg Config, version string, log *slog.Logger, opts ...Option) (*Server, error) {
+	var o options
+	for _, opt := range opts {
+		opt(&o)
+	}
+	st, err := openStore(ctx, cfg, o.wrapDriver)
 	if err != nil {
 		return nil, err
 	}
@@ -78,16 +95,16 @@ func New(ctx context.Context, cfg Config, version string, log *slog.Logger) (*Se
 	return s, nil
 }
 
-func openStore(ctx context.Context, cfg Config) (store, error) {
+func openStore(ctx context.Context, cfg Config, wrap sqlstore.DriverWrapper) (store, error) {
 	if path, ok := strings.CutPrefix(cfg.Database, "sqlite:"); ok {
 		if path != ":memory:" {
 			if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 				return nil, fmt.Errorf("create database folder: %w", err)
 			}
 		}
-		return sqlite.Open(ctx, path)
+		return sqlite.OpenWrapped(ctx, path, wrap)
 	}
-	return postgres.Open(ctx, cfg.Database)
+	return postgres.OpenWrapped(ctx, cfg.Database, wrap)
 }
 
 func (s *Server) build(ctx context.Context, version string) error {

@@ -1,0 +1,84 @@
+package dataset
+
+import (
+	"context"
+	"sync"
+	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/access"
+	"github.com/mutex-solutions/cadenza/internal/adapter/markdown"
+	"github.com/mutex-solutions/cadenza/internal/catalog"
+	"github.com/mutex-solutions/cadenza/internal/eventlog"
+	"github.com/mutex-solutions/cadenza/internal/files"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/review"
+	"github.com/mutex-solutions/cadenza/internal/spec"
+)
+
+// Store is what both database engines provide that the generator needs.
+type Store interface {
+	Access() access.Store
+	Review() review.Store
+	Files() files.Repo
+	Catalog() catalog.Repo
+}
+
+// start is the generated library's first moment; the clock moves forward a
+// few minutes per artifact from here.
+var start = time.Date(2026, 1, 5, 8, 0, 0, 0, time.UTC)
+
+// services are the real services the generator drives.
+type services struct {
+	clock   *kernel.FakeClock
+	access  *access.Service
+	review  *review.Service
+	catalog *catalog.Service
+	blobs   *knownBlobs
+}
+
+func wire(st Store) *services {
+	clock := kernel.NewFakeClock(start)
+	bus := eventlog.NewBus()
+	blobs := &knownBlobs{sizes: map[string]int64{}}
+	md := markdown.New()
+	fileSvc := files.NewService(st.Files(), blobs, clock)
+	catSvc := catalog.NewService(st.Catalog(), md, clock)
+	return &services{
+		clock:   clock,
+		access:  access.NewService(st.Access(), clock, bus),
+		catalog: catSvc,
+		review: review.NewService(review.Deps{Store: st.Review(), Files: fileSvc, Templates: catSvc, Renderer: md,
+			Clock: clock, Publisher: bus, BaseURL: "http://bench.invalid"}),
+		blobs: blobs,
+	}
+}
+
+// knownBlobs is object storage that holds exactly the files the generator
+// says it holds. File bytes never pass through the server, so the library
+// only needs their metadata to be valid.
+type knownBlobs struct {
+	mu    sync.Mutex
+	sizes map[string]int64
+}
+
+func (b *knownBlobs) add(ref media.FileRef) {
+	b.mu.Lock()
+	b.sizes[ref.SHA256] = ref.Size
+	b.mu.Unlock()
+}
+
+func (b *knownBlobs) PresignPut(_ context.Context, ref media.FileRef, _ time.Duration) (spec.Upload, error) {
+	return spec.Upload{SHA256: ref.SHA256, URL: "http://bench.invalid/put/" + ref.SHA256, Method: "PUT"}, nil
+}
+
+func (b *knownBlobs) PresignGet(_ context.Context, sha, _, name string, _ time.Duration) (spec.FileURL, error) {
+	return spec.FileURL{URL: "http://bench.invalid/get/" + sha + "/" + name}, nil
+}
+
+func (b *knownBlobs) Stat(_ context.Context, sha string) (int64, bool, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	n, ok := b.sizes[sha]
+	return n, ok, nil
+}

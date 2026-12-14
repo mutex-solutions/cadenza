@@ -3,7 +3,6 @@ package postgres
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 
 	_ "github.com/jackc/pgx/v5/stdlib" // registers the "pgx" driver
@@ -14,7 +13,13 @@ import (
 
 // Open connects to Postgres at url (postgres://…) and applies the schema.
 func Open(ctx context.Context, url string) (*Store, error) {
-	sdb, err := sql.Open("pgx", url)
+	return OpenWrapped(ctx, url, nil)
+}
+
+// OpenWrapped is Open with the database driver wrapped by wrap (benchmarks
+// count queries this way). A nil wrap is the plain driver.
+func OpenWrapped(ctx context.Context, url string, wrap sqlstore.DriverWrapper) (*Store, error) {
+	sdb, err := sqlstore.OpenDB("pgx", url, wrap)
 	if err != nil {
 		return nil, fmt.Errorf("open postgres: %w", err)
 	}

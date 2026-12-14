@@ -1,0 +1,184 @@
+// Package compare judges a change against main from repeated benchmark runs
+// made on the same machine: per action and quantile it applies a one-sided
+// Mann-Whitney test to the per-run values, and counts a regression only when
+// the change is both significant and large enough to matter. It also checks
+// the change's runs against the budgets, and writes the PR comment.
+package compare
+
+import (
+	"fmt"
+	"sort"
+
+	"github.com/mutex-solutions/cadenza/internal/bench/budget"
+	"github.com/mutex-solutions/cadenza/internal/bench/result"
+	"github.com/mutex-solutions/cadenza/internal/bench/stats"
+)
+
+// Threshold is how much slower a quantile must get, and how surely, to fail.
+type Threshold struct {
+	Alpha       float64 // significance of the one-sided Mann-Whitney test
+	Relative    float64 // at least this much slower (0.2 = 20%)
+	AbsoluteMs  float64 // and at least this many milliseconds slower
+	Description string
+}
+
+// Thresholds per quantile: the tail is noisier, so it needs a larger change.
+var Thresholds = map[string]Threshold{
+	"p50": {Alpha: 0.05, Relative: 0.15, AbsoluteMs: 0.2},
+	"p95": {Alpha: 0.05, Relative: 0.20, AbsoluteMs: 0.5},
+	"p99": {Alpha: 0.05, Relative: 0.30, AbsoluteMs: 1.0},
+}
+
+// Cell is one quantile of one action, main against the change.
+type Cell struct {
+	Base, Head   []float64 // the quantile in each run, ms
+	BaseMs       float64   // median over runs
+	HeadMs       float64
+	Change       float64 // relative: +0.33 is 33% slower
+	P            float64 // Mann-Whitney p-value for "head is slower"
+	Regression   bool
+	Improvement  bool
+	OverBudget   bool
+	BudgetMs     float64
+	HasBaseline  bool
+	HasBudgetRow bool
+}
+
+// Row is one action on one engine.
+type Row struct {
+	Engine, Action string
+	Cells          map[string]Cell // by quantile name
+}
+
+// Report is the whole judgement.
+type Report struct {
+	BaseRuns, HeadRuns int
+	Rows               []Row
+	// Failures are the reasons to fail the build, as sentences.
+	Failures []string
+	// Head is the change's runs folded into one (medians), for the health table.
+	Head result.Run
+}
+
+// Inputs are the runs to judge.
+type Inputs struct {
+	Base, Head []result.Run
+	// Health are untimed runs of the change that measured the one-off
+	// checks (query growth, binary size); their latencies are ignored.
+	Health []result.Run
+	// MinRuns is how many runs each side needs; fewer fails (runs were lost).
+	MinRuns int
+	// BaseRequired: main has a benchmark, so its runs must be there too.
+	BaseRequired bool
+	// BinaryBytes is the release server binary of the change (web app
+	// embedded), measured where it is built; zero when not measured.
+	BinaryBytes int64
+}
+
+// Compare judges head runs against base runs. Base may be empty (main has no
+// benchmark yet): then only the budgets are checked.
+func Compare(base, head []result.Run) Report {
+	return Judge(Inputs{Base: base, Head: head})
+}
+
+// Judge judges in.Head against in.Base, with the one-off checks from
+// in.Health, and fails when runs are missing.
+func Judge(in Inputs) Report {
+	base, head := in.Base, in.Head
+	r := Report{BaseRuns: len(base), HeadRuns: len(head), Head: withHealth(Fold(head), in.Health)}
+	r.Head.BinaryBytes = max(r.Head.BinaryBytes, in.BinaryBytes)
+	r.Failures = append(r.Failures, missingRuns(in)...)
+	for _, e := range r.Head.Engines {
+		for _, a := range e.Actions {
+			if a.Skipped != "" || a.SetupError != "" {
+				continue
+			}
+			row := Row{Engine: e.Name, Action: a.Name, Cells: map[string]Cell{}}
+			for _, q := range budget.Quantiles {
+				c := judge(q.Name, values(base, e.Name, a.Name, q.Of), values(head, e.Name, a.Name, q.Of))
+				if b, ok := budget.For(e.Name, a.Name); ok {
+					c.HasBudgetRow, c.BudgetMs = true, budget.Millis(q.Budget(b))
+					c.OverBudget = c.HeadMs > c.BudgetMs
+				}
+				row.Cells[q.Name] = c
+				if c.Regression {
+					r.Failures = append(r.Failures, fmt.Sprintf("%s: %s %s regressed %.2f → %.2f ms (%+.0f%%, p = %.3f)",
+						e.Name, a.Name, q.Name, c.BaseMs, c.HeadMs, 100*c.Change, c.P))
+				}
+			}
+			r.Rows = append(r.Rows, row)
+		}
+	}
+	sort.SliceStable(r.Rows, func(i, j int) bool {
+		if r.Rows[i].Engine != r.Rows[j].Engine {
+			return r.Rows[i].Engine < r.Rows[j].Engine
+		}
+		return r.Rows[i].Action < r.Rows[j].Action
+	})
+	r.Failures = append(r.Failures, budget.Check(r.Head)...)
+	return r
+}
+
+// judge compares one quantile across runs.
+func judge(quantile string, base, head []float64) Cell {
+	c := Cell{Base: base, Head: head, HeadMs: stats.Median(head), P: 1}
+	if len(base) == 0 || len(head) == 0 {
+		return c
+	}
+	c.HasBaseline = true
+	c.BaseMs = stats.Median(base)
+	if c.BaseMs > 0 {
+		c.Change = (c.HeadMs - c.BaseMs) / c.BaseMs
+	}
+	t := Thresholds[quantile]
+	c.P = stats.MannWhitneyGreater(base, head)
+	big := c.Change >= t.Relative && c.HeadMs-c.BaseMs >= t.AbsoluteMs
+	c.Regression = big && c.P < t.Alpha
+	pFaster := stats.MannWhitneyGreater(head, base)
+	c.Improvement = -c.Change >= t.Relative && c.BaseMs-c.HeadMs >= t.AbsoluteMs && pFaster < t.Alpha
+	return c
+}
+
+// values returns the quantile of an action in each run that measured it.
+func values(runs []result.Run, engine, action string, of func(stats.Summary) float64) []float64 {
+	var out []float64
+	for _, r := range runs {
+		for _, e := range r.Engines {
+			if e.Name != engine {
+				continue
+			}
+			if a, ok := e.Find(action); ok && a.Skipped == "" && a.Latency.N > 0 {
+				out = append(out, of(a.Latency))
+			}
+		}
+	}
+	return out
+}
+
+// missingRuns fails a comparison made on fewer runs than were planned.
+func missingRuns(in Inputs) []string {
+	var out []string
+	if len(in.Head) < in.MinRuns {
+		out = append(out, fmt.Sprintf("only %d of %d runs of this change produced results", len(in.Head), in.MinRuns))
+	}
+	if in.BaseRequired && len(in.Base) < in.MinRuns {
+		out = append(out, fmt.Sprintf("only %d of %d runs of main produced results", len(in.Base), in.MinRuns))
+	}
+	return out
+}
+
+// withHealth fills the one-off measurements of folded from health runs.
+func withHealth(folded result.Run, health []result.Run) result.Run {
+	for _, h := range health {
+		folded.BinaryBytes = max(folded.BinaryBytes, h.BinaryBytes)
+		folded.ImageBytes = max(folded.ImageBytes, h.ImageBytes)
+		for i := range folded.Engines {
+			for _, he := range h.Engines {
+				if he.Name == folded.Engines[i].Name && len(folded.Engines[i].Growth) == 0 {
+					folded.Engines[i].Growth = he.Growth
+				}
+			}
+		}
+	}
+	return folded
+}

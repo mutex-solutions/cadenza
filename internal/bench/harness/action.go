@@ -1,0 +1,90 @@
+package harness
+
+import (
+	"context"
+	"sort"
+	"time"
+)
+
+// Action is one thing a person or an agent does, measured on its own.
+type Action struct {
+	// Name is what reports and budgets call it.
+	Name string
+	// Endpoint is the spec endpoint it exercises (internal/spec).
+	Endpoint string
+	// Setup prepares n calls before they are measured (not timed). Optional.
+	Setup func(ctx context.Context, w *World, n int) error
+	// Call returns the i-th measured call.
+	Call func(w *World, i int) Call
+	// Background returns the i-th call of this action in the background mix,
+	// when it differs from Call (agents use their own sessions and threads,
+	// while measured calls use fixtures of a fixed shape). Calls of actions
+	// with a Rate must be safe to make concurrently.
+	Background func(w *World, i int) Call
+	// Measure replaces Call for actions timed across several requests, such
+	// as an answer reaching a waiting agent.
+	Measure func(ctx context.Context, w *World, i int) (time.Duration, error)
+	// Rate is this action's share of the expected load in requests per
+	// second; zero keeps it out of the background mix.
+	Rate float64
+	// MaxSamples caps the timed calls of an action that is slow by design
+	// (password hashing); zero means the run's sample count.
+	MaxSamples int
+	// KnownIssue links an open issue for a defect this action shows: its
+	// errors are reported but do not fail the run until the issue is fixed.
+	KnownIssue string
+	// Rotates is set for calls rate-limited per source address; they are
+	// skipped where only one loopback address works.
+	Rotates bool
+}
+
+// Actions is every server action the benchmark measures, by name.
+func Actions() []Action {
+	var all []Action
+	all = append(all, readActions()...)
+	all = append(all, agentActions()...)
+	all = append(all, accessActions()...)
+	all = append(all, liveActions()...)
+	sort.Slice(all, func(i, j int) bool { return all[i].Name < all[j].Name })
+	return all
+}
+
+// Unmeasured lists the spec endpoints the benchmark leaves out, and why.
+var Unmeasured = map[string]string{
+	"setup":             "runs once per install",
+	"logout":            "each call needs a fresh login, which is measured",
+	"machine-remove":    "destructive admin action; its cost is one update",
+	"device-register":   "needs a real push subscription",
+	"device-remove":     "needs a registered device",
+	"notification-test": "sends to external push providers",
+	"add-template":      "rare; each call adds a template version for good",
+}
+
+// background returns the call the background mix makes.
+func (a Action) background(w *World, i int) Call {
+	if a.Background != nil {
+		return a.Background(w, i)
+	}
+	return a.Call(w, i)
+}
+
+// samples returns how many calls to time, given the run's default n.
+func (a Action) samples(n int) int {
+	if a.MaxSamples > 0 {
+		return min(n, a.MaxSamples)
+	}
+	return n
+}
+
+// SkipNoLoopback is the one reason an action may be skipped at run time:
+// rate-limited calls need several loopback addresses, which only Linux has.
+const SkipNoLoopback = "needs several loopback addresses (Linux) to stay under the per-address rate limit"
+
+// ExpectedRPS is the expected load: the sum of the mix's rates.
+func ExpectedRPS(actions []Action) float64 {
+	total := 0.0
+	for _, a := range actions {
+		total += a.Rate
+	}
+	return total
+}
