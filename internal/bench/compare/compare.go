@@ -67,6 +67,8 @@ type Report struct {
 	Notes []string
 	// Head is the change's runs folded into one (medians), for the health table.
 	Head result.Run
+	// TailNights is how many previous nights the p99 was compared with.
+	TailNights int
 }
 
 // Inputs are the runs to judge.
@@ -82,6 +84,9 @@ type Inputs struct {
 	// BinaryBytes is the release server binary of the change (web app
 	// embedded), measured where it is built; zero when not measured.
 	BinaryBytes int64
+	// History are previous nights' full-tier runs: the nightly compares its
+	// p99 with them (tailRegressions). Empty on pull requests.
+	History []result.Run
 }
 
 // Compare judges head runs against base runs. Base may be empty (main has no
@@ -124,6 +129,10 @@ func Judge(in Inputs) Report {
 		return r.Rows[i].Action < r.Rows[j].Action
 	})
 	r.Failures = append(r.Failures, budget.Check(r.Head)...)
+	if len(in.History) > 0 {
+		r.TailNights = len(in.History)
+		r.Failures = append(r.Failures, tailRegressions(in.History, r.Head)...)
+	}
 	return r
 }
 

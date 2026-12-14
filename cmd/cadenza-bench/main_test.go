@@ -85,6 +85,23 @@ func TestCompareWritesTheCommentAndFailsOnRegression(t *testing.T) {
 	}
 }
 
+func TestCompareWithHistoryFailsOnANightlyP99Regression(t *testing.T) {
+	dir := t.TempDir()
+	for i, v := range []float64{1.0, 1.2, 0.9} {
+		writeRun(t, filepath.Join(dir, "night-"+string(rune('a'+i))+".json"), v)
+	}
+	writeRun(t, filepath.Join(dir, "steady.json"), 1.1)
+	writeRun(t, filepath.Join(dir, "slower.json"), 4)
+	hist := filepath.Join(dir, "night-*.json")
+	if code, out, _ := cli(t, nil, "compare", "-head", filepath.Join(dir, "steady.json"), "-history", hist); code != exitOK {
+		t.Fatalf("steady night: %d %s", code, out)
+	}
+	code, out, _ := cli(t, nil, "compare", "-head", filepath.Join(dir, "slower.json"), "-history", hist)
+	if code != exitFailed || !strings.Contains(out, "thread-view p99 regressed since the last 3 nights") {
+		t.Fatalf("slower night: %d %s", code, out)
+	}
+}
+
 func TestCompareFailsOnLostRuns(t *testing.T) {
 	dir := t.TempDir()
 	for i, v := range []float64{1, 1.1, 0.9} {

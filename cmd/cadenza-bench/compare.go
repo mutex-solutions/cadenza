@@ -21,6 +21,7 @@ func (e cmdEnv) compare(args []string) int {
 	minRuns := fs.Int("min-runs", 1, "fail when a side has fewer result files than this (lost runs)")
 	baseRequired := fs.Bool("base-required", false, "main has a benchmark: its runs must be there too")
 	binary := fs.Int64("binary-bytes", 0, "size of the change's release server binary (web app embedded), checked against its budget")
+	history := fs.String("history", "", "glob of previous nights' full-tier results: fail on a p99 regression since then")
 	if fs.Parse(args) != nil || *head == "" {
 		fmt.Fprintln(e.stderr, "usage: cadenza-bench compare -base 'base-*.json' -head 'head-*.json' [-md comment.md]")
 		return exitUsage
@@ -36,12 +37,16 @@ func (e cmdEnv) compare(args []string) int {
 	if len(headRuns) == 0 {
 		return e.fail(fmt.Errorf("no result files match %q", *head))
 	}
+	historyRuns, err := readRuns(*history)
+	if err != nil {
+		return e.fail(err)
+	}
 	healthRuns, err := readRuns(*health)
 	if err != nil {
 		return e.fail(err)
 	}
 	r := compare.Judge(compare.Inputs{Base: baseRuns, Head: headRuns, Health: healthRuns, MinRuns: *minRuns,
-		BaseRequired: *baseRequired, BinaryBytes: *binary})
+		BaseRequired: *baseRequired, BinaryBytes: *binary, History: historyRuns})
 	text := r.Markdown()
 	if *md != "" {
 		if err := os.WriteFile(*md, []byte(text), 0o600); err != nil {

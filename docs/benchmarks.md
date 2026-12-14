@@ -78,9 +78,19 @@ gets through: re-judging every 5-against-5 split of ten runs of the same
 server (five A/A jobs, 38 actions) with these rules failed p50 and p95 in 0 of
 47,880 comparisons and p99 in 177 (0.37% per action, about one pull request in
 eight), with an action's p99 varying up to 51x across the runs of one job. So
-the quick tier reports p99 and gates on p50 and p95 (issue #38). The tail is
-guarded by the p99 budgets, checked on every run, and by the nightly full tier
-(1,000 calls per action).
+the quick tier reports p99 and gates on p50 and p95 (issue #38).
+
+**What guards p99**, exactly:
+
+- its **budget** (`internal/bench/budget`), checked on every run, pull requests
+  included: the median p99 over the runs above the budget fails the job;
+- the **nightly full tier** (1,000 calls per action, on main): it downloads the
+  results of the last 7 nightly runs and fails when an action's p99 tonight is
+  above every one of those nights and at least 50% and 2 ms above their median
+  (`cadenza-bench compare -history`). It then opens an issue "Nightly
+  benchmarks: p99 regression" (or comments on the open one) with the actions
+  and numbers. Each night runs on a different runner, hence the wide margin; a
+  real regression persists and is flagged again the next night.
 
 The job also fails when runs are lost: if either side has fewer than five
 results (when main has the benchmark), or when an action could not even be
