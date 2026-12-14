@@ -7,9 +7,14 @@ Requires Go 1.26 or later. The web and Android apps need Node 24 and pnpm 10.
 ```sh
 git clone https://github.com/mutex-solutions/cadenza.git
 cd cadenza
-make check                  # gofmt, go vet, all Go tests with -race
-cd web && pnpm install && pnpm -r test
+(cd web && pnpm install)
+make check                  # every lint and check below, then all Go tests with -race
+cd web && pnpm -r test
 ```
+
+`make lint` runs the checks alone: gofmt, go vet and golangci-lint (`lint-go`); file and function sizes and
+dependency licences (`lint-repo`); ESLint, import boundaries, duplicates and Prettier (`lint-web`). CI runs
+the same checks in its first job, so the first failure shows in about a minute.
 
 Tests need no network and no services: storage tests run on in-memory SQLite, object storage and push providers are
 faked with `httptest`. To also run the storage tests on Postgres:
@@ -25,28 +30,80 @@ reads under 25 ms, idle memory under 60 MB, a templated `cadenza post` under 300
 
 ## How the code is organised
 
-One Go module, two programs: `cmd/cadenza` (runs on agent machines) and `cmd/cadenza-server`.
+See [ARCHITECTURE.md](ARCHITECTURE.md): the bounded contexts, the dependency rule, the package table and where
+new code goes. Names come from the word list in [internal/kernel/words.md](internal/kernel/words.md).
 
-| Path | What it is |
-|---|---|
-| `internal/spec` | The contract: every API call and agent command, defined once as Go types. Routes, CLI commands, MCP tools, TypeScript types and the agent guide are all built from it; tests fail if any of them drift. |
-| `internal/kernel` | Ids, error kinds (with exact "fix" text), secrets, clock. |
-| `internal/access` | Owner login, machines, pairing codes, session keys. |
-| `internal/review` | The core: threads, posts, questions, replies, delivery to agents. |
-| `internal/template`, `internal/media` | Pure rules shared by CLI and server: template blocks and validation, file formats and limits. |
-| `internal/catalog`, `internal/files`, `internal/notify`, `internal/eventlog` | Template catalog, content-addressed files, notifications, the numbered change log. |
-| `internal/adapter/*` | Implementations of the ports above: SQL storage (SQLite and Postgres), S3, local disk, Web Push, Expo, FCM, markdown. |
-| `internal/server` | The composition root and HTTP side: API, server-side MCP, embedded web app. |
-| `internal/cli` | The agent CLI, including file conversion (`cli/prepare`). |
-| `web/` | pnpm workspace: `core` (API client, sync), `viewer` (framework-free renderer), `apps/web`, `apps/android`. |
+## Code guidelines
 
-Rules:
+The goal is code a stranger can open, understand and change safely. Each rule is checked by CI or answered in
+review. If a rule and good sense disagree, say why in the PR and propose changing the rule, rather than
+quietly breaking it.
 
-- Domain packages (`access`, `review`, `catalog`, `files`, `notify`, `template`, `media`) import only the standard
-  library, `kernel` and each other's types. No SQL, HTTP or SDKs.
-- Interfaces live in the package that uses them; adapters implement them.
-- Every change to a thread, post, question or reply appends an event in the same transaction.
-- Errors that reach agents are `kernel` errors with a plain message and, where possible, the exact fix.
+### Size and shape (checked by `cadenza-check size` and golangci-lint)
+
+| Limit | Soft (warning) | Hard (fails) |
+|---|---|---|
+| File (source) | 300 lines | 500 lines |
+| File (tests) | 600 lines | 900 lines |
+| Function | 50 lines | 80 lines |
+| React component | 150 lines | 250 lines |
+| Cyclomatic complexity | 10 | 15 |
+| Function arguments | 4 | 6 (use a struct or an options object) |
+
+- Generated files (marked `// Code generated … DO NOT EDIT.`) and test data (`testdata/`) are exempt.
+- Files and functions that were already too long are listed in `scripts/size-baseline.txt`, which can only
+  shrink: a listed entry may not grow, and when you split one, run `make size-baseline` to lower or drop it.
+  Complex functions from before the check are listed in `.golangci.yml` the same way. Never add to either list.
+- `go run ./cmd/cadenza-check size -v` lists what is over a soft limit.
+
+### Shared code
+
+- No `utils`, `helpers`, `common` or `misc` packages or files. A shared function lives in a small package named for
+  what it does, with its own tests. A helper used by one caller stays next to it.
+- Search before adding one: more than about 15 duplicated lines fails CI (`dupl` for Go, `jscpd` for TypeScript).
+
+### Tests (every piece of code has them)
+
+- Domain and `core` logic: pure, table-driven unit tests, no I/O.
+- Services: the real domain with hand-written fake ports. Adapters: the shared conformance suites.
+- HTTP and CLI: through the spec, against a real server in-process. Web and phone: component tests,
+  accessibility checks, Playwright for flows.
+- No network, no services, no sleeps (inject the clock). A flaky test is quarantined the same day, with an issue.
+
+### Tooling
+
+- Go: `gofmt`, `go vet`, golangci-lint ([.golangci.yml](.golangci.yml): staticcheck, errcheck, errorlint, gosec,
+  revive, gocyclo, depguard, dupl, misspell, contextcheck, nilerr), tests with `-race`.
+- TypeScript: strict `tsc` with `noUncheckedIndexedAccess`; ESLint with typescript-eslint, jsx-a11y and React hooks
+  ([web/eslint.config.mjs](web/eslint.config.mjs)); import boundaries with dependency-cruiser; Prettier.
+- A lint disable names the rule and says why on the same line:
+  `//nolint:gosec // the path is a flag given by the developer`,
+  `// eslint-disable-next-line jsx-a11y/no-autofocus -- the page has one field`.
+- Dependencies: exact versions, at least 14 days old, with an Apache-2.0-compatible licence
+  ([scripts/licenses.txt](scripts/licenses.txt)). A new dependency's PR says why it is needed, its licence and its size.
+
+### What review rejects
+
+- Code without tests, or tests that only check that code runs.
+- Dead code, commented-out code, a `TODO` without an issue link.
+- Copy-pasted logic instead of a shared, named function.
+- Error handling that hides failures (`catch {}`, `_ = err`).
+- Magic numbers and strings: limits, timeouts and wording are named constants.
+- Comments that say what the code does instead of why. Public Go identifiers without doc comments; packages
+  without a package comment.
+- PRs that mix concerns. Aim for under about 400 changed lines, not counting generated code and tests.
+
+### Bundle size
+
+The web app must be usable on a phone on a slow network: at most 100 KB of compressed JavaScript before the library
+shows, 50 KB per chunk loaded later, 30 KB for the public pages. Split routes and heavy features, prefer the platform
+to libraries, and import icons one by one.
+
+### Agents are users too
+
+The agent guide and skills are product surface. They are generated from `internal/spec`; never edit the output. A
+change to an agent command, flag, exit code or error text updates the spec and runs `make gen` in the same PR.
+Errors for agents state the cause and the exact fix.
 
 ## Generated files
 
@@ -56,10 +113,9 @@ fails if generated files are stale.
 
 ## Pull requests
 
-- Every new or changed piece of code has tests.
-- `make check` passes, and the web checks if you touched `web/`.
+- `make check` passes, and `cd web && pnpm -r test` if you touched `web/`.
 - Put no secrets in tests. Build synthetic keys by string concatenation so the secret scanner does not flag them.
-- Keep dependencies few and pinned to exact versions.
+- Commit messages are a short plain sentence (`Server: …`, `CLI: …`, `Web: …`).
 
 ## License
 
