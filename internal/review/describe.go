@@ -49,3 +49,5 @@ func (s *Service) Describe(ctx context.Context, e eventlog.Event) (EventInfo, er
 	}
 	return info, nil
 }
+
+// Throwaway line: times a Go-only CI run (do not merge).
