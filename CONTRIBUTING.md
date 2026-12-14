@@ -101,9 +101,22 @@ quietly breaking it.
 
 ### Bundle size
 
-The web app must be usable on a phone on a slow network: at most 100 KB of compressed JavaScript before the library
-shows, 50 KB per chunk loaded later, 30 KB for the public pages. Split routes and heavy features, prefer the platform
-to libraries, and import icons one by one.
+The web app must be usable on a phone on a slow network. The budgets are in
+[web/size-budgets.json](web/size-budgets.json), in KB after Brotli: at most 100 KB of JavaScript and 20 KB of CSS
+before the library shows, 50 KB per chunk loaded later, 30 KB of JavaScript on the public pages, and one preloaded
+WOFF2 font of at most 35 KB. The phone app's Hermes bundle stays under 3 MB and its APK under 25 MB. Split routes and
+heavy features, prefer the platform to libraries, and import icons one by one.
+
+- The `Bundle size` workflow builds every pull request that touches `web/` and main, comments a table of every file
+  (main → this PR, Δ) and fails past a budget, or when a group of files (startup, later chunks, viewer) grows more
+  than 5 KB, unless the PR description has a line `size-growth: <why it is worth it>`. Its bundle map
+  (`bundle-map.html`, what each chunk is made of) is kept as an artifact; `BUNDLE_MAP=1 pnpm build` makes one locally.
+- `cd web && pnpm size` runs the same check against the budgets alone.
+- Files that were over budget before the check are listed in [web/size-baseline.txt](web/size-baseline.txt). Like
+  the size baseline it only shrinks (`cadenza-check baselines`): when you make one smaller, run `pnpm size:baseline`.
+- The build writes a Brotli and a gzip copy of every text asset. The server embeds only those copies (`make web`
+  prunes the originals), sends the one the client accepts, and inflates the gzip copy for a client that accepts
+  neither. Files outside `assets/` are revalidated with an ETag.
 
 ### Agents are users too
 

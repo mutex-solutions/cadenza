@@ -1,6 +1,6 @@
 // Package baselines keeps the repository's baselines shrink-only: the size
-// baseline, the complexity exclusions in .golangci.yml and the Prettier
-// ignore list may lose or lower entries, never gain or raise one. It compares
+// baseline, the complexity exclusions in .golangci.yml, the Prettier ignore
+// list and the web bundle baseline may lose or lower entries, never gain or raise one. It compares
 // each file with its version at the merge base; the command is
 // cmd/cadenza-check.
 package baselines
@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/devtools/sizecheck"
@@ -29,6 +30,7 @@ var Kinds = []Kind{
 	{Path: "scripts/size-baseline.txt", Parse: SizeEntries},
 	{Path: ".golangci.yml", Parse: ComplexityEntries},
 	{Path: "web/.prettierignore", Parse: LineEntries},
+	{Path: "web/size-baseline.txt", Parse: KeyedEntries},
 }
 
 // SizeEntries reads the size baseline.
@@ -86,6 +88,24 @@ func LineEntries(text string) (Entries, error) {
 		if line = strings.TrimSpace(line); line != "" && !strings.HasPrefix(line, "#") {
 			out[line] = 0
 		}
+	}
+	return out, nil
+}
+
+// KeyedEntries reads "<key> <size>" lines, such as the web bundle baseline's
+// "assets/chart.js 219"; `#` starts a comment.
+func KeyedEntries(text string) (Entries, error) {
+	out := Entries{}
+	for i, line := range strings.Split(text, "\n") {
+		if line = strings.TrimSpace(line); line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		fields := strings.Fields(line)
+		size, err := strconv.Atoi(fields[len(fields)-1])
+		if len(fields) != 2 || err != nil {
+			return nil, fmt.Errorf("line %d: want \"<key> <size>\", got %q", i+1, line)
+		}
+		out[fields[0]] = size
 	}
 	return out, nil
 }

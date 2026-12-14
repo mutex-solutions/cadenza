@@ -7,7 +7,7 @@ on:
   push:
     tags: ["v*"]
   pull_request:
-    paths: ["web/apps/android/**", "web/packages/**", "web/pnpm-lock.yaml", ".github/workflows/android.yml"]
+    paths: ["web/apps/android/**", "web/packages/**", "web/pnpm-lock.yaml", "web/size-budgets.json", "web/tools/bundle-size/**", ".github/workflows/android.yml"]
   workflow_dispatch:
     inputs:
       tag:
@@ -63,13 +63,16 @@ jobs:
         working-directory: web/apps/android/android
         run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon
 
-      - name: Check the size budget (under 30 MB)
+      - name: Check the size budgets (web/size-budgets.json)
         run: |
           apk=web/apps/android/android/app/build/outputs/apk/release/app-release.apk
-          size=$(stat -c %s "$apk")
-          echo "APK size: $((size / 1048576)) MB"
-          test "$size" -lt $((30 * 1048576))
+          bundle=$(unzip -p "$apk" assets/index.android.bundle | wc -c)
+          status=0
+          node web/tools/bundle-size/src/cli.ts phone --bundle "$bundle" --apk "$(stat -c %s "$apk")" > phone-size.txt || status=$?
+          cat phone-size.txt
+          { echo "### Phone app size"; echo; sed 's/^/- /' phone-size.txt; } >> "$GITHUB_STEP_SUMMARY"
           cp "$apk" cadenza-android-arm64.apk
+          exit "$status"
 
       - uses: actions/upload-artifact@v5
         with:
