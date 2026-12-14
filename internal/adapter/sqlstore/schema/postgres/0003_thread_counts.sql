@@ -9,6 +9,8 @@ UPDATE threads SET
   post_count = (SELECT COUNT(*) FROM posts p WHERE p.thread_id = threads.id),
   open_questions = (SELECT COUNT(*) FROM questions q WHERE q.thread_id = threads.id AND q.status = 'open');
 
+-- Posts never move between threads, so the post triggers count inserts and
+-- deletes only; a post whose thread_id changed would leave both counts wrong.
 CREATE FUNCTION threads_count_posts() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF TG_OP = 'INSERT' THEN
@@ -33,5 +35,14 @@ BEGIN
   RETURN NULL;
 END $$;
 
-CREATE TRIGGER questions_count AFTER INSERT OR DELETE OR UPDATE OF status, thread_id ON questions
-FOR EACH ROW EXECUTE FUNCTION threads_count_open_questions();
+-- Only the changes that move a count fire it, as on SQLite: saving a closed
+-- question again, or an open one as open, touches no thread.
+CREATE TRIGGER questions_count_insert AFTER INSERT ON questions
+FOR EACH ROW WHEN (NEW.status = 'open') EXECUTE FUNCTION threads_count_open_questions();
+
+CREATE TRIGGER questions_count_delete AFTER DELETE ON questions
+FOR EACH ROW WHEN (OLD.status = 'open') EXECUTE FUNCTION threads_count_open_questions();
+
+CREATE TRIGGER questions_count_update AFTER UPDATE OF status, thread_id ON questions
+FOR EACH ROW WHEN ((OLD.status = 'open') <> (NEW.status = 'open') OR OLD.thread_id <> NEW.thread_id)
+EXECUTE FUNCTION threads_count_open_questions();

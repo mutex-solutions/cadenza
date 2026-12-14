@@ -88,8 +88,9 @@ Every send is logged; the app's settings page shows the log and has a test butto
   up on their own after the few seconds of downtime.
 - The Postgres `events` sequence must hand out one number at a time (`CACHE 1`, the default). The server checks
   this at startup and tells you the fix if someone changed it.
-- `GET /healthz` answers `ok` when the database is reachable (on SQLite, also when its write-ahead log is being
-  copied into the database file, which the server does every second).
+- `GET /healthz` answers `ok` when the database is reachable. On SQLite it also fails while the server cannot
+  checkpoint the write-ahead log (copy it into the database file, every second, and restart it when it is long),
+  for example when reads that never finish keep it in use; the server log says why.
 - `cadenza-server owner reset-password` sets a new owner password (reads it from stdin). Stop the server first:
   like a second server, it needs the database to itself.
 - Back up the database. Files in storage are named by their SHA-256 and never change, so storage backups are

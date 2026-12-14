@@ -9,6 +9,8 @@ UPDATE threads SET
   post_count = (SELECT COUNT(*) FROM posts p WHERE p.thread_id = threads.id),
   open_questions = (SELECT COUNT(*) FROM questions q WHERE q.thread_id = threads.id AND q.status = 'open');
 
+-- Posts never move between threads, so the post triggers count inserts and
+-- deletes only; a post whose thread_id changed would leave both counts wrong.
 CREATE TRIGGER posts_count_insert AFTER INSERT ON posts BEGIN
   UPDATE threads SET post_count = post_count + 1 WHERE id = NEW.thread_id;
 END;
