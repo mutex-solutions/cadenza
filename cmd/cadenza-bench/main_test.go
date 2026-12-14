@@ -77,7 +77,7 @@ func TestCompareWritesTheCommentAndFailsOnRegression(t *testing.T) {
 		t.Fatalf("comment file: %v", err)
 	}
 	code, out, _ = cli(t, nil, "compare", "-base", filepath.Join(dir, "base-*.json"), "-head", filepath.Join(dir, "slow-*.json"))
-	if code != exitFailed || !strings.Contains(out, "thread-view p99 regressed") {
+	if code != exitFailed || !strings.Contains(out, "thread-view p95 regressed") {
 		t.Fatalf("slow: %d %s", code, out)
 	}
 	if code, _, msg := cli(t, nil, "compare", "-head", filepath.Join(dir, "none-*.json")); code != exitError || !strings.Contains(msg, "no result files") {

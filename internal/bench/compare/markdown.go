@@ -19,16 +19,25 @@ func (r Report) Markdown() string {
 	if r.BaseRuns > 0 {
 		fmt.Fprintf(&b, "Main and this PR ran %d and %d times, alternating on the same runner. Each cell is the median over runs, "+
 			"main → PR. A change fails only when a one-sided Mann-Whitney test over the runs is significant (p < 0.05) "+
-			"and it is large: p50 +15%% and +0.2 ms, p95 +20%% and +0.5 ms, p99 +30%% and +1 ms. "+
+			"and it is large: p50 +15%% and +0.2 ms, p95 +20%% and +0.5 ms. A p99 change (+30%% and +1 ms) is marked "+
+			"but does not fail: five runs of 200 calls cannot judge the tail reliably; the nightly full tier does. "+
 			"Budgets are in `internal/bench/budget`.\n\n", r.BaseRuns, r.HeadRuns)
 	} else {
 		fmt.Fprintf(&b, "Main has no benchmark to compare with yet; this PR ran %d times and is checked against the budgets only.\n\n", r.HeadRuns)
 	}
 	r.latencyTable(&b)
+	r.notes(&b)
 	r.knownIssues(&b)
 	r.skipped(&b)
 	r.healthTable(&b)
 	return b.String()
+}
+
+// notes lists regressions of quantiles that do not fail the build.
+func (r Report) notes(b *strings.Builder) {
+	for _, n := range r.Notes {
+		fmt.Fprintf(b, "ℹ️ %s; p99 is reported, not gated, in the quick tier.\n\n", n)
+	}
 }
 
 // knownIssues lists errors that do not fail the build because an open issue

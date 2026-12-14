@@ -14,18 +14,25 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/bench/stats"
 )
 
-// Threshold is how much slower a quantile must get, and how surely, to fail.
+// Threshold is how much slower a quantile must get, and how surely, to
+// count as a regression, and whether a regression fails the build.
 type Threshold struct {
-	Alpha       float64 // significance of the one-sided Mann-Whitney test
-	Relative    float64 // at least this much slower (0.2 = 20%)
-	AbsoluteMs  float64 // and at least this many milliseconds slower
-	Description string
+	Alpha      float64 // significance of the one-sided Mann-Whitney test
+	Relative   float64 // at least this much slower (0.2 = 20%)
+	AbsoluteMs float64 // and at least this many milliseconds slower
+	// Gates: a regression fails the build. Otherwise it is only reported.
+	Gates bool
 }
 
 // Thresholds per quantile: the tail is noisier, so it needs a larger change.
+// p99 is reported but does not gate: a run's p99 of 200 calls is set by its
+// two slowest calls, and in A/A runs (the same server on both sides) it
+// failed about 0.4% of action comparisons, about one pull request in eight
+// (issue #38). The nightly full tier (1,000 calls per action) and the p99
+// budgets still guard the tail.
 var Thresholds = map[string]Threshold{
-	"p50": {Alpha: 0.05, Relative: 0.15, AbsoluteMs: 0.2},
-	"p95": {Alpha: 0.05, Relative: 0.20, AbsoluteMs: 0.5},
+	"p50": {Alpha: 0.05, Relative: 0.15, AbsoluteMs: 0.2, Gates: true},
+	"p95": {Alpha: 0.05, Relative: 0.20, AbsoluteMs: 0.5, Gates: true},
 	"p99": {Alpha: 0.05, Relative: 0.30, AbsoluteMs: 1.0},
 }
 
@@ -56,6 +63,8 @@ type Report struct {
 	Rows               []Row
 	// Failures are the reasons to fail the build, as sentences.
 	Failures []string
+	// Notes are regressions of quantiles that do not gate, as sentences.
+	Notes []string
 	// Head is the change's runs folded into one (medians), for the health table.
 	Head result.Run
 }
@@ -102,8 +111,7 @@ func Judge(in Inputs) Report {
 				}
 				row.Cells[q.Name] = c
 				if c.Regression {
-					r.Failures = append(r.Failures, fmt.Sprintf("%s: %s %s regressed %.2f → %.2f ms (%+.0f%%, p = %.3f)",
-						e.Name, a.Name, q.Name, c.BaseMs, c.HeadMs, 100*c.Change, c.P))
+					r.addRegression(e.Name, a.Name, q.Name, c)
 				}
 			}
 			r.Rows = append(r.Rows, row)
@@ -117,6 +125,18 @@ func Judge(in Inputs) Report {
 	})
 	r.Failures = append(r.Failures, budget.Check(r.Head)...)
 	return r
+}
+
+// addRegression records a regression as a failure, or as a note when its
+// quantile does not gate.
+func (r *Report) addRegression(engine, action, quantile string, c Cell) {
+	msg := fmt.Sprintf("%s: %s %s regressed %.2f → %.2f ms (%+.0f%%, p = %.3f)",
+		engine, action, quantile, c.BaseMs, c.HeadMs, 100*c.Change, c.P)
+	if Thresholds[quantile].Gates {
+		r.Failures = append(r.Failures, msg)
+		return
+	}
+	r.Notes = append(r.Notes, msg)
 }
 
 // judge compares one quantile across runs.

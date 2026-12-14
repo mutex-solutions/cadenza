@@ -151,3 +151,22 @@ func TestFullTierSectionsAreShown(t *testing.T) {
 		}
 	}
 }
+
+// A slower p99 alone is reported, not failed (issue #38): five quick-tier
+// runs cannot judge the tail reliably.
+func TestP99RegressionIsReportedNotFailed(t *testing.T) {
+	tail := map[string][3]float64{"thread-view": {0.5, 0.9, 9.2}, "library": {4, 6, 7}} // p99 +8 ms only
+	r := Compare(runs(5, 0.1, normal), runs(5, 0.1, tail))
+	if len(r.Failures) != 0 {
+		t.Fatalf("a p99-only change failed: %v", r.Failures)
+	}
+	if len(r.Notes) != 1 || !strings.Contains(r.Notes[0], "thread-view p99 regressed") {
+		t.Fatalf("notes %v", r.Notes)
+	}
+	md := r.Markdown()
+	for _, want := range []string{"✅", "🔺", "ℹ️ sqlite: thread-view p99 regressed"} {
+		if !strings.Contains(md, want) {
+			t.Errorf("comment lacks %q:\n%s", want, md)
+		}
+	}
+}
