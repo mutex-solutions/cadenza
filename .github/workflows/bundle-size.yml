@@ -29,8 +29,6 @@ jobs:
       contents: read
       pull-requests: write
     env:
-      # The measurement of main is reused while the tool that made it is unchanged.
-      TOOL_HASH: ${{ hashFiles('web/tools/bundle-size/src/**', 'web/size-budgets.json') }}
       BASE_SHA: ${{ github.event.pull_request.base.sha || github.sha }}
     steps:
       - uses: actions/checkout@v6
@@ -65,15 +63,16 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: ${{ runner.temp }}/size/base.json
-          key: bundle-size-${{ github.sha }}-${{ env.TOOL_HASH }}
+          key: bundle-size-${{ github.sha }}-${{ hashFiles('web/tools/bundle-size/src/**') }}
 
+      # Kept per commit of main, while the tool that measured it is unchanged.
       - name: Main's measurement, if kept
         id: base
         if: github.event_name == 'pull_request'
         uses: actions/cache/restore@v6
         with:
           path: ${{ runner.temp }}/size/base.json
-          key: bundle-size-${{ env.BASE_SHA }}-${{ env.TOOL_HASH }}
+          key: bundle-size-${{ env.BASE_SHA }}-${{ hashFiles('web/tools/bundle-size/src/**') }}
 
       # Measured with this change's tool, so both sides are measured alike.
       - name: Otherwise build main
