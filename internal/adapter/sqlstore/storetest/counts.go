@@ -12,7 +12,8 @@ import (
 
 // testThreadCounts checks the posts and open questions each thread keeps
 // count of, as every list and thread row shows them: they follow new posts
-// and questions, answers and replacements, and transactions that roll back.
+// and questions, answers, replacements and dismissals, and transactions that
+// roll back.
 func testThreadCounts(t *testing.T, s Store) {
 	r := s.Library()
 	mID, sID := seed(t, s)
@@ -50,6 +51,20 @@ func testThreadCounts(t *testing.T, s Store) {
 		t.Fatalf("InTx must return fn's error, got %v", err)
 	}
 	wantCounts(t, r, busy.ID, 3, 1)
+
+	// Committed: q_2 replaced by a new open q_3, then q_3 dismissed.
+	q3 := question("q_3")
+	must(t, r.InTx(ctx, func(tx library.Repo) error {
+		must(t, tx.CreateQuestion(ctx, q3))
+		stored, err := tx.GetQuestion(ctx, owner, q2.ID)
+		must(t, err)
+		must(t, stored.ReplaceWith(q3.ID, t0))
+		return tx.UpdateQuestion(ctx, stored)
+	}))
+	wantCounts(t, r, busy.ID, 3, 1)
+	must(t, q3.Dismiss(t0))
+	must(t, r.UpdateQuestion(ctx, q3))
+	wantCounts(t, r, busy.ID, 3, 0)
 }
 
 // wantCounts checks a thread's counts in its row and in every list.

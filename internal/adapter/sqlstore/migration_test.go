@@ -3,19 +3,58 @@ package sqlstore
 import (
 	"context"
 	"database/sql"
+	"os"
+	"strings"
 	"testing"
+
+	_ "github.com/jackc/pgx/v5/stdlib" // the Postgres driver, for the Postgres case
 )
 
-// Migration 3 fills the counts of threads that existed before it.
+// Migration 3 fills the counts of threads that existed before it, on both
+// engines: each starts from a database at version 2 with rows in it.
 func TestThreadCountsMigrationBackfills(t *testing.T) {
+	t.Run("sqlite", func(t *testing.T) {
+		d, err := sql.Open("sqlite", ":memory:")
+		if err != nil {
+			t.Fatal(err)
+		}
+		d.SetMaxOpenConns(1)
+		defer d.Close()
+		testCountsBackfill(t, d, "sqlite")
+	})
+	t.Run("postgres", func(t *testing.T) {
+		url := os.Getenv("CADENZA_TEST_POSTGRES")
+		if url == "" {
+			t.Skip("CADENZA_TEST_POSTGRES not set")
+		}
+		// A schema of its own: the store suites of the other packages use
+		// public in the same database, at the same time.
+		const schema = "cadenza_migration_test"
+		admin, err := sql.Open("pgx", url)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer admin.Close()
+		if _, err := admin.Exec(`DROP SCHEMA IF EXISTS ` + schema + ` CASCADE; CREATE SCHEMA ` + schema); err != nil {
+			t.Fatal(err)
+		}
+		sep := "?"
+		if strings.Contains(url, "?") {
+			sep = "&"
+		}
+		d, err := sql.Open("pgx", url+sep+"search_path="+schema)
+		if err != nil {
+			t.Fatal(err)
+		}
+		d.SetMaxOpenConns(1)
+		defer d.Close()
+		testCountsBackfill(t, d, "postgres")
+	})
+}
+
+func testCountsBackfill(t *testing.T, d *sql.DB, engine string) {
 	ctx := context.Background()
-	d, err := sql.Open("sqlite", ":memory:")
-	if err != nil {
-		t.Fatal(err)
-	}
-	d.SetMaxOpenConns(1)
-	defer d.Close()
-	if err := migrateTo(ctx, d, "sqlite", 2); err != nil {
+	if err := migrateTo(ctx, d, engine, 2); err != nil {
 		t.Fatal(err)
 	}
 	for _, q := range []string{
@@ -32,13 +71,14 @@ func TestThreadCountsMigrationBackfills(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := Migrate(ctx, d, "sqlite"); err != nil {
+	if err := Migrate(ctx, d, engine); err != nil {
 		t.Fatal(err)
 	}
 	want := map[string][2]int{"t_1": {2, 1}, "t_2": {0, 0}}
 	for id, w := range want {
 		var posts, open int
-		if err := d.QueryRowContext(ctx, `SELECT post_count, open_questions FROM threads WHERE id = ?`, id).Scan(&posts, &open); err != nil {
+		err := d.QueryRowContext(ctx, rebind(engine, `SELECT post_count, open_questions FROM threads WHERE id = ?`), id).Scan(&posts, &open)
+		if err != nil {
 			t.Fatal(err)
 		}
 		if posts != w[0] || open != w[1] {
