@@ -80,8 +80,40 @@ func TestCompareWritesTheCommentAndFailsOnRegression(t *testing.T) {
 	if code != exitFailed || !strings.Contains(out, "thread-view p99 regressed") {
 		t.Fatalf("slow: %d %s", code, out)
 	}
-	if code, _, msg := cli(t, nil, "compare", "-head", filepath.Join(dir, "none-*.json")); code != exitFailed || !strings.Contains(msg, "no result files") {
+	if code, _, msg := cli(t, nil, "compare", "-head", filepath.Join(dir, "none-*.json")); code != exitError || !strings.Contains(msg, "no result files") {
 		t.Fatalf("no head files: %d %s", code, msg)
+	}
+}
+
+func TestCompareFailsOnLostRuns(t *testing.T) {
+	dir := t.TempDir()
+	for i, v := range []float64{1, 1.1, 0.9} {
+		writeRun(t, filepath.Join(dir, "head-"+string(rune('a'+i))+".json"), v)
+	}
+	code, out, _ := cli(t, nil, "compare", "-head", filepath.Join(dir, "head-*.json"), "-min-runs", "5")
+	if code != exitFailed || !strings.Contains(out, "only 3 of 5 runs of this change") {
+		t.Fatalf("lost runs: %d %s", code, out)
+	}
+	code, out, _ = cli(t, nil, "compare", "-head", filepath.Join(dir, "head-*.json"), "-min-runs", "3", "-base-required",
+		"-base", filepath.Join(dir, "base-*.json"))
+	if code != exitFailed || !strings.Contains(out, "only 0 of 3 runs of main") {
+		t.Fatalf("lost main runs: %d %s", code, out)
+	}
+}
+
+func TestPrune(t *testing.T) {
+	env := map[string]string{"CADENZA_BENCH_CACHE": t.TempDir()}
+	if code, _, _ := cli(t, env, "gen", "-artifacts", "20"); code != exitOK {
+		t.Fatal("gen failed")
+	}
+	if code, out, _ := cli(t, env, "prune"); code != exitOK || out != "" {
+		t.Fatalf("pruned a set just used: %d %q", code, out)
+	}
+	if code, out, _ := cli(t, env, "prune", "-unused-for", "-1s"); code != exitOK || !strings.Contains(out, "removed schema-") {
+		t.Fatalf("prune: %d %q", code, out)
+	}
+	if code, _, _ := cli(t, env, "prune", "-bogus"); code != exitUsage {
+		t.Fatal("bad flag accepted")
 	}
 }
 

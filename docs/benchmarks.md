@@ -19,7 +19,8 @@ lives in `internal/bench` and runs through `cmd/cadenza-bench`.
 - **Health**: startup time, goroutines and database connections back to
   their baseline after load, the slow-query log (statements over 25 ms),
   binary and image size.
-- **Full tier only** (nightly and on demand, SQLite and Postgres): the highest
+- **Full tier only** (nightly, on demand from the Actions tab, and on every
+  push to a pull request labelled `bench-full`; SQLite and Postgres): the highest
   request rate the server sustains with every action within its p99 budget,
   twice that rate (it must keep serving, only slower), recovery at half of it,
   and a soak that fits heap size against requests to find leaks.
@@ -32,6 +33,12 @@ through the real services (never raw SQL) from a fixed seed and cached under
 Budgets are in `internal/bench/budget`. Loosening one is a decision: say why
 in the pull request.
 
+**When a service changes what it writes** (new columns filled, a different
+event, another row per post), bump `dataset.GeneratorVersion` in
+`internal/bench/dataset/shape.go`. The cache key includes the schema, but not
+the services' behaviour: without the bump, runs keep using libraries built by
+the old code.
+
 ## Running it
 
 ```sh
@@ -39,7 +46,8 @@ go run ./cmd/cadenza-bench gen                    # build the data set (about 20
 go run ./cmd/cadenza-bench run -o run.json        # quick tier, as on a pull request
 go run ./cmd/cadenza-bench run -tier full -soak 2m
 CADENZA_TEST_POSTGRES='postgres://…' go run ./cmd/cadenza-bench run -engine postgres
-go run ./cmd/cadenza-bench compare -base 'main-*.json' -head 'pr-*.json'
+go run ./cmd/cadenza-bench compare -base 'main-*.json' -head 'pr-*.json' -min-runs 5
+go run ./cmd/cadenza-bench prune                  # drop cached data sets unused for 2 h
 ```
 
 `run` exits 1 when a budget or health check fails. `-only thread-view,library`
@@ -47,12 +55,29 @@ limits the actions.
 
 ## How a pull request is judged
 
-The `Benchmarks` workflow runs main and the pull request alternately on the
-same runner, five times each. For every action and quantile it compares the
+The `Benchmarks` workflow runs main and the pull request on the same runner,
+five times each, in ABBA order (main first in odd rounds, the PR first in even
+ones) so a runner that speeds up or slows down during the job favours neither.
+The one-off checks (query growth, binary size) run once, untimed, after the
+timed runs. For every action and quantile it compares the
 per-run values with a one-sided Mann-Whitney test. A change fails only when it
 is significant (p < 0.05) and large: p50 +15% and +0.2 ms, p95 +20% and
 +0.5 ms, p99 +30% and +1 ms. One noisy run cannot fail a build; a real
-slowdown fails it every time. The result is posted as one comment on the pull
+slowdown fails it every time.
+
+What five runs can and cannot see: the test works on the five per-run values,
+so its smallest possible p-value is 1/252 ≈ 0.004 (all five PR runs slower
+than all five main runs); it needs near-complete separation to fail. That is
+plenty for p50 and p95. Each run's p99 comes from 200 calls, so it is set by
+the two slowest calls, and five of them vary a lot: a p99 change has to be
+large (the +30% and +1 ms floor) and consistent to show. Small p99 drifts are
+what the nightly full tier (1,000 calls per action) and the budgets are for.
+
+The job also fails when runs are lost: if either side has fewer than five
+results (when main has the benchmark), or when an action could not even be
+set up. Only actions that need several loopback addresses (Linux) are ever
+skipped, and the comment lists them. An action marked with a known issue may
+fail at most 1% of its calls. The result is posted as one comment on the pull
 request and updated on each push.
 
 ## Proving the suite works

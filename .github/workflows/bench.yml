@@ -5,13 +5,15 @@
 #          alternately on the same runner, five times each, and the PR gets
 #          one comment with the comparison. A real regression or a budget
 #          breach fails the job.
-#   full:  nightly and on demand (Actions → Benchmarks → Run workflow): SQLite
+#   full:  nightly, on demand (Actions → Benchmarks → Run workflow) and on a
+#          PR labelled `bench-full` (every push while labelled): SQLite
 #          and Postgres, the load test, overload and recovery, and a soak.
 #          Each run's JSON is kept as an artifact: that is the history.
 name: Benchmarks
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
     paths-ignore:
       - "web/**"
       - "docs/**"
@@ -34,20 +36,25 @@ env:
 jobs:
   quick:
     name: Benchmarks vs main (quick tier)
-    if: github.event_name == 'pull_request'
+    # Adding a label is not a code change: the quick tier already ran.
+    if: github.event_name == 'pull_request' && github.event.action != 'labeled'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
       contents: read
       pull-requests: write
     steps:
+      # PR code runs in this job (it is benchmarked), so no credentials are
+      # left in the checkouts for it to find.
       - uses: actions/checkout@v6
         with:
           path: head
+          persist-credentials: false
       - uses: actions/checkout@v6
         with:
           ref: ${{ github.event.pull_request.base.sha }}
           path: base
+          persist-credentials: false
 
       - uses: actions/setup-go@v6
         with:
@@ -72,20 +79,43 @@ jobs:
           # Main may predate the benchmarks; then the PR is judged on budgets alone.
           if [ -d base/cmd/cadenza-bench ]; then (cd base && go build -tags nodynamic -o ../bin/base-bench ./cmd/cadenza-bench); fi
 
-      - name: Run main and the PR alternately
+      # Exit 0 or 1 (checks failed) both write a result, which the comparison
+      # judges; anything else means the suite itself broke, which fails here.
+      - name: Run main and the PR alternately (ABBA order)
+        env:
+          SHA: ${{ github.event.pull_request.head.sha }}
         run: |
+          bench() {
+            side=$1; i=$2
+            [ -x "bin/$side-bench" ] || return 0
+            code=0
+            "bin/$side-bench" run -growth 0 -commit "$SHA" -o "results/$side-$i.json" 2>>"results/$side.log" || code=$?
+            if [ "$code" -gt 1 ]; then echo "::error::$side run $i broke (exit $code); see results/$side.log"; exit "$code"; fi
+          }
           for i in $(seq 1 "$QUICK_RUNS"); do
-            if [ -x bin/base-bench ]; then
-              bin/base-bench run -growth 0 -o "results/base-$i.json" 2>>results/base.log || true
-            fi
-            extra="-growth 0"
-            if [ "$i" = 1 ]; then extra="-server-binary bin/cadenza-server"; fi
-            # shellcheck disable=SC2086
-            bin/head-bench run $extra -commit "${{ github.event.pull_request.head.sha }}" -o "results/head-$i.json" 2>>results/head.log || true
+            if [ $((i % 2)) = 1 ]; then bench base "$i"; bench head "$i"; else bench head "$i"; bench base "$i"; fi
           done
 
+      # Untimed: query growth (1k vs 10k artifacts) and the binary size, once.
+      - name: One-off checks of the PR
+        run: |
+          code=0
+          bin/head-bench run -samples 5 -server-binary bin/cadenza-server -o results/health-head.json 2>>results/head.log || code=$?
+          if [ "$code" -gt 1 ]; then echo "::error::the one-off checks broke (exit $code)"; exit "$code"; fi
+
       - name: Compare
-        run: bin/head-bench compare -base 'results/base-*.json' -head 'results/head-*.json' -md results/comment.md
+        run: |
+          base_required=""
+          if [ -x bin/base-bench ]; then base_required="-base-required"; fi
+          # shellcheck disable=SC2086
+          bin/head-bench compare -base 'results/base-*.json' -head 'results/head-*.json' -health results/health-head.json \
+            -min-runs "$QUICK_RUNS" $base_required -md results/comment.md
+
+      # Keep only the data sets this job used, so the cache does not grow
+      # with every schema change.
+      - name: Prune the data-set cache
+        if: always()
+        run: bin/head-bench prune -unused-for 3h
 
       - name: Post the comparison on the PR
         if: always() && hashFiles('results/comment.md') != ''
@@ -98,7 +128,7 @@ jobs:
         run: |
           cat results/comment.md >> "$GITHUB_STEP_SUMMARY"
           id=$(gh api "repos/$REPO/issues/$PR/comments" --paginate \
-            --jq '.[] | select(.body | startswith("<!-- cadenza-bench -->")) | .id' | head -n 1)
+            --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- cadenza-bench -->"))) | .id' | head -n 1)
           if [ -n "$id" ]; then
             gh api -X PATCH "repos/$REPO/issues/comments/$id" -F body=@results/comment.md > /dev/null
           else
@@ -114,7 +144,9 @@ jobs:
 
   full:
     name: Benchmarks (full tier, SQLite and Postgres)
-    if: github.event_name != 'pull_request'
+    if: >-
+      github.event_name != 'pull_request' ||
+      contains(github.event.pull_request.labels.*.name, 'bench-full')
     runs-on: ubuntu-latest
     timeout-minutes: 120
     services:
@@ -129,6 +161,8 @@ jobs:
           --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
@@ -149,19 +183,27 @@ jobs:
       - name: Full run
         env:
           CADENZA_TEST_POSTGRES: postgres://postgres:cadenza@localhost:5432/cadenza?sslmode=disable
-          SOAK: ${{ inputs.soak || '20m' }}
+          SOAK: ${{ inputs.soak || (github.event_name == 'pull_request' && '10m') || '20m' }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           go run -tags nodynamic ./cmd/cadenza-bench run -tier full -engine both -soak "$SOAK" \
-            -server-binary bin/cadenza-server -image-bytes "${{ steps.size.outputs.image }}" -commit "$GITHUB_SHA" \
-            -o "results/full-$(date -u +%Y%m%dT%H%M%SZ)-${GITHUB_SHA::8}.json"
+            -server-binary bin/cadenza-server -image-bytes "${{ steps.size.outputs.image }}" -commit "$SHA" \
+            -o "results/full-$(date -u +%Y%m%dT%H%M%SZ)-${SHA::8}.json"
 
       - name: Summary
         if: always()
         run: |
           if ls results/full-*.json > /dev/null 2>&1; then
-            go run -tags nodynamic ./cmd/cadenza-bench compare -head 'results/full-*.json' -md results/summary.md > /dev/null || true
+            # Exit 1 repeats the failures the full run already reported.
+            code=0
+            go run -tags nodynamic ./cmd/cadenza-bench compare -head 'results/full-*.json' -md results/summary.md > /dev/null || code=$?
+            if [ "$code" -gt 1 ]; then exit "$code"; fi
             cat results/summary.md >> "$GITHUB_STEP_SUMMARY"
           fi
+
+      - name: Prune the data-set cache
+        if: always()
+        run: go run -tags nodynamic ./cmd/cadenza-bench prune -unused-for 3h
 
       - uses: actions/upload-artifact@v5
         if: always()

@@ -60,13 +60,33 @@ type Report struct {
 	Head result.Run
 }
 
+// Inputs are the runs to judge.
+type Inputs struct {
+	Base, Head []result.Run
+	// Health are untimed runs of the change that measured the one-off
+	// checks (query growth, binary size); their latencies are ignored.
+	Health []result.Run
+	// MinRuns is how many runs each side needs; fewer fails (runs were lost).
+	MinRuns int
+	// BaseRequired: main has a benchmark, so its runs must be there too.
+	BaseRequired bool
+}
+
 // Compare judges head runs against base runs. Base may be empty (main has no
 // benchmark yet): then only the budgets are checked.
 func Compare(base, head []result.Run) Report {
-	r := Report{BaseRuns: len(base), HeadRuns: len(head), Head: Fold(head)}
+	return Judge(Inputs{Base: base, Head: head})
+}
+
+// Judge judges in.Head against in.Base, with the one-off checks from
+// in.Health, and fails when runs are missing.
+func Judge(in Inputs) Report {
+	base, head := in.Base, in.Head
+	r := Report{BaseRuns: len(base), HeadRuns: len(head), Head: withHealth(Fold(head), in.Health)}
+	r.Failures = append(r.Failures, missingRuns(in)...)
 	for _, e := range r.Head.Engines {
 		for _, a := range e.Actions {
-			if a.Skipped != "" {
+			if a.Skipped != "" || a.SetupError != "" {
 				continue
 			}
 			row := Row{Engine: e.Name, Action: a.Name, Cells: map[string]Cell{}}
@@ -129,4 +149,32 @@ func values(runs []result.Run, engine, action string, of func(stats.Summary) flo
 		}
 	}
 	return out
+}
+
+// missingRuns fails a comparison made on fewer runs than were planned.
+func missingRuns(in Inputs) []string {
+	var out []string
+	if len(in.Head) < in.MinRuns {
+		out = append(out, fmt.Sprintf("only %d of %d runs of this change produced results", len(in.Head), in.MinRuns))
+	}
+	if in.BaseRequired && len(in.Base) < in.MinRuns {
+		out = append(out, fmt.Sprintf("only %d of %d runs of main produced results", len(in.Base), in.MinRuns))
+	}
+	return out
+}
+
+// withHealth fills the one-off measurements of folded from health runs.
+func withHealth(folded result.Run, health []result.Run) result.Run {
+	for _, h := range health {
+		folded.BinaryBytes = max(folded.BinaryBytes, h.BinaryBytes)
+		folded.ImageBytes = max(folded.ImageBytes, h.ImageBytes)
+		for i := range folded.Engines {
+			for _, he := range h.Engines {
+				if he.Name == folded.Engines[i].Name && len(folded.Engines[i].Growth) == 0 {
+					folded.Engines[i].Growth = he.Growth
+				}
+			}
+		}
+	}
+	return folded
 }

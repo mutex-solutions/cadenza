@@ -17,6 +17,9 @@ func (e cmdEnv) compare(args []string) int {
 	base := fs.String("base", "", "glob of main's result files (may match nothing)")
 	head := fs.String("head", "", "glob of this change's result files")
 	md := fs.String("md", "", "write the PR comment (Markdown) to this file")
+	health := fs.String("health", "", "glob of untimed runs of this change with the one-off checks (query growth, sizes)")
+	minRuns := fs.Int("min-runs", 1, "fail when a side has fewer result files than this (lost runs)")
+	baseRequired := fs.Bool("base-required", false, "main has a benchmark: its runs must be there too")
 	if fs.Parse(args) != nil || *head == "" {
 		fmt.Fprintln(e.stderr, "usage: cadenza-bench compare -base 'base-*.json' -head 'head-*.json' [-md comment.md]")
 		return exitUsage
@@ -32,7 +35,11 @@ func (e cmdEnv) compare(args []string) int {
 	if len(headRuns) == 0 {
 		return e.fail(fmt.Errorf("no result files match %q", *head))
 	}
-	r := compare.Compare(baseRuns, headRuns)
+	healthRuns, err := readRuns(*health)
+	if err != nil {
+		return e.fail(err)
+	}
+	r := compare.Judge(compare.Inputs{Base: baseRuns, Head: headRuns, Health: healthRuns, MinRuns: *minRuns, BaseRequired: *baseRequired})
 	text := r.Markdown()
 	if *md != "" {
 		if err := os.WriteFile(*md, []byte(text), 0o600); err != nil {

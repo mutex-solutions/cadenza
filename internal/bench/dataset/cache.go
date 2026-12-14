@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/adapter/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/adapter/sqlstore/sqlite"
@@ -59,7 +60,7 @@ func Ensure(ctx context.Context, dir string, shape Shape) (Cached, error) {
 	}
 	final := filepath.Join(dir, key)
 	if m, err := readManifest(final); err == nil {
-		return Cached{DB: filepath.Join(final, dbFile), Manifest: m}, nil
+		return Cached{DB: filepath.Join(final, dbFile), Manifest: m}, markUsed(final, time.Now())
 	}
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return Cached{}, err
@@ -83,7 +84,7 @@ func Ensure(ctx context.Context, dir string, shape Shape) (Cached, error) {
 		}
 		return Cached{}, err
 	}
-	return Cached{DB: filepath.Join(final, dbFile), Manifest: m, Built: true}, nil
+	return Cached{DB: filepath.Join(final, dbFile), Manifest: m, Built: true}, markUsed(final, time.Now())
 }
 
 func buildSQLite(ctx context.Context, path string, shape Shape) (Manifest, error) {
