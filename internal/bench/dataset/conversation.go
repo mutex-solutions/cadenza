@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/mutex-solutions/cadenza/internal/review"
+	"github.com/mutex-solutions/cadenza/internal/library"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
@@ -35,15 +35,15 @@ func (b *builder) converse(ctx context.Context, i, sess int, threadID string, po
 	}
 	if b.c.chance(verdictShare) {
 		b.m.Counts.Replies++
-		_, err := b.s.review.AddReply(ctx, b.owner, spec.ReplyInput{PostID: last, Kind: spec.ReplyVerdict,
+		_, err := b.s.library.AddReply(ctx, b.owner, spec.ReplyInput{PostID: last, Kind: spec.ReplyVerdict,
 			Verdict: spec.VerdictRequestChanges, Text: "Close, but the empty state is missing."})
 		return err
 	}
 	return nil
 }
 
-func (b *builder) question(ctx context.Context, i int, a review.Actor, threadID, postID string) error {
-	q, err := b.s.review.Ask(ctx, a, spec.AskInput{ThreadID: threadID, PostID: postID, Text: "Which approach should I take?",
+func (b *builder) question(ctx context.Context, i int, a library.Actor, threadID, postID string) error {
+	q, err := b.s.library.Ask(ctx, a, spec.AskInput{ThreadID: threadID, PostID: postID, Text: "Which approach should I take?",
 		Choices: []string{"keep it simple", "do it properly", "skip it"}, Waiting: b.c.chance(0.5), RetryID: fmt.Sprintf("a%d-q", i)})
 	if err != nil {
 		return err
@@ -53,22 +53,22 @@ func (b *builder) question(ctx context.Context, i int, a review.Actor, threadID,
 	switch r := b.c.rng.Float64(); {
 	case r < answerShare:
 		b.m.Counts.Answers++
-		_, err = b.s.review.Answer(ctx, b.owner, q.QuestionID, spec.AnswerInput{Choice: "do it properly", Text: "and add a test"})
+		_, err = b.s.library.Answer(ctx, b.owner, q.QuestionID, spec.AnswerInput{Choice: "do it properly", Text: "and add a test"})
 	case r < dismissShare:
-		err = b.s.review.Dismiss(ctx, b.owner, q.QuestionID)
+		err = b.s.library.Dismiss(ctx, b.owner, q.QuestionID)
 	}
 	return err
 }
 
-func (b *builder) note(ctx context.Context, a review.Actor, sess int, postID string) error {
-	out, err := b.s.review.AddReply(ctx, b.owner, spec.ReplyInput{PostID: postID, Kind: spec.ReplyNote,
+func (b *builder) note(ctx context.Context, a library.Actor, sess int, postID string) error {
+	out, err := b.s.library.AddReply(ctx, b.owner, spec.ReplyInput{PostID: postID, Kind: spec.ReplyNote,
 		Text: "The spacing on mobile looks off; can you check?"})
 	if err != nil {
 		return err
 	}
 	b.m.Counts.Replies++
 	if b.c.chance(replyShare) {
-		return b.s.review.AgentReply(ctx, a, out.ReplyID, "Fixed in the next round.")
+		return b.s.library.AgentReply(ctx, a, out.ReplyID, "Fixed in the next round.")
 	}
 	if len(b.m.Notes) < sampleNotes {
 		b.m.Notes = append(b.m.Notes, NoteRef{ReplyID: out.ReplyID, Session: sess})
@@ -78,18 +78,18 @@ func (b *builder) note(ctx context.Context, a review.Actor, sess int, postID str
 
 // finish ends the thread the way threads end: archived, approved, marked
 // done by the agent, or still active; about half are read.
-func (b *builder) finish(ctx context.Context, a review.Actor, threadID string) error {
+func (b *builder) finish(ctx context.Context, a library.Actor, threadID string) error {
 	var err error
 	switch r := b.c.rng.Float64(); {
 	case r < 0.20:
-		err = b.s.review.SetThreadStatus(ctx, b.owner, threadID, spec.ThreadArchived)
+		err = b.s.library.SetThreadStatus(ctx, b.owner, threadID, spec.ThreadArchived)
 	case r < 0.45:
-		err = b.s.review.SetThreadStatus(ctx, b.owner, threadID, spec.ThreadApproved)
+		err = b.s.library.SetThreadStatus(ctx, b.owner, threadID, spec.ThreadApproved)
 	case r < 0.60:
-		err = b.s.review.Done(ctx, a, threadID, "All done.")
+		err = b.s.library.Done(ctx, a, threadID, "All done.")
 	}
 	if err != nil || !b.c.chance(0.5) {
 		return err
 	}
-	return b.s.review.MarkRead(ctx, b.owner, threadID)
+	return b.s.library.MarkRead(ctx, b.owner, threadID)
 }

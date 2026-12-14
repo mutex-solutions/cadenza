@@ -105,3 +105,23 @@ func TestGrown(t *testing.T) {
 		})
 	}
 }
+
+func TestRenamedFollowsMovedFiles(t *testing.T) {
+	before := Entries{
+		"func-lines internal/review/agent.go Service.Ask": 97,
+		`internal/review/agent\.go$ \(\*Service\)\.Ask`:   0,
+		"file-lines internal/other.go":                    600,
+	}
+	got := before.Renamed(map[string]string{"internal/review/agent.go": "internal/library/agent.go"})
+	want := Entries{
+		"func-lines internal/library/agent.go Service.Ask": 97,
+		`internal/library/agent\.go$ \(\*Service\)\.Ask`:   0,
+		"file-lines internal/other.go":                     600,
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	if !reflect.DeepEqual(before.Renamed(nil), before) {
+		t.Error("no renames must leave the entries as they are")
+	}
+}

@@ -23,9 +23,9 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/files"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/library"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/notify"
-	"github.com/mutex-solutions/cadenza/internal/review"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
@@ -37,7 +37,7 @@ type Env struct {
 	Blobs   *Blobs
 	Push    *Push
 	Access  *access.Service
-	Review  *review.Service
+	Library *library.Service
 	Files   *files.Service
 	Catalog *catalog.Service
 	Notify  *notify.Service
@@ -60,9 +60,9 @@ func New(t testing.TB) *Env {
 	e.Access = access.NewService(st.Access(), e.Clock, e.Bus)
 	e.Files = files.NewService(st.Files(), e.Blobs, e.Clock)
 	e.Catalog = catalog.NewService(st.Catalog(), Markdown{}, e.Clock)
-	e.Review = review.NewService(review.Deps{Store: st.Review(), Files: e.Files, Templates: e.Catalog, Renderer: Markdown{},
+	e.Library = library.NewService(library.Deps{Store: st.Library(), Files: e.Files, Templates: e.Catalog, Renderer: Markdown{},
 		Clock: e.Clock, Publisher: e.Bus, BaseURL: e.BaseURL})
-	e.Notify = notify.NewService(st.Notify(), []notify.Sender{e.Push}, e.Review, e.Clock,
+	e.Notify = notify.NewService(st.Notify(), []notify.Sender{e.Push}, e.Library, e.Clock,
 		slog.New(slog.NewTextHandler(io.Discard, nil)), "vapid-public")
 	return e
 }
@@ -111,8 +111,8 @@ func (e *Env) Machine(t testing.TB, name string) string {
 }
 
 // Session mints a session key on a machine and returns the key and the
-// review actor it acts as.
-func (e *Env) Session(t testing.TB, machineKey, agentSessionID string) (string, review.Actor) {
+// library actor it acts as.
+func (e *Env) Session(t testing.TB, machineKey, agentSessionID string) (string, library.Actor) {
 	t.Helper()
 	ctx := context.Background()
 	m, err := e.Access.Authenticate(ctx, machineKey)
@@ -127,7 +127,7 @@ func (e *Env) Session(t testing.TB, machineKey, agentSessionID string) (string, 
 	if err != nil {
 		t.Fatal(err)
 	}
-	return out.SessionKey, review.Actor{Owner: p.Owner, SessionID: p.SessionID, MachineID: p.MachineID, MachineName: p.MachineName, Agent: p.Agent}
+	return out.SessionKey, library.Actor{Owner: p.Owner, SessionID: p.SessionID, MachineID: p.MachineID, MachineName: p.MachineName, Agent: p.Agent}
 }
 
 // Upload stores bytes in the fake blob store as if a client had PUT them, and

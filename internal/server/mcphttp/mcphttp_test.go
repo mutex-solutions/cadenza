@@ -32,7 +32,7 @@ func setup(t *testing.T) (*testkit.Env, *httptest.Server, string) {
 	e.Owner(t)
 	mk := e.Machine(t, "cloud-1")
 	sk, _ := e.Session(t, mk, "cloud-session")
-	srv := httptest.NewServer(mcphttp.New(mcphttp.Deps{Access: e.Access, Review: e.Review, Files: e.Files, Catalog: e.Catalog, Bus: e.Bus, Version: "test"}))
+	srv := httptest.NewServer(mcphttp.New(mcphttp.Deps{Access: e.Access, Library: e.Library, Files: e.Files, Catalog: e.Catalog, Bus: e.Bus, Version: "test"}))
 	t.Cleanup(srv.Close)
 	return e, srv, sk
 }
@@ -103,7 +103,7 @@ func TestCloudAgentFlow(t *testing.T) {
 		t.Fatalf("wait: %s after %v", out, time.Since(start))
 	}
 	owner, _ := e.Owner(t)
-	if _, err := e.Review.Answer(context.Background(), owner, qid, spec.AnswerInput{Choice: "yes"}); err != nil {
+	if _, err := e.Library.Answer(context.Background(), owner, qid, spec.AnswerInput{Choice: "yes"}); err != nil {
 		t.Fatal(err)
 	}
 	out, _ = call(t, cs, "wait", map[string]any{"question_id": qid})
@@ -115,8 +115,8 @@ func TestCloudAgentFlow(t *testing.T) {
 		t.Fatalf("the answer wait returned must not come back in responses: %s", out)
 	}
 	owner2, _ := e.Owner(t)
-	threads, _ := e.Review.Inbox(context.Background(), owner2, false)
-	v, _ := e.Review.ThreadView(context.Background(), owner2, threads.Threads[0].ID)
+	threads, _ := e.Library.Inbox(context.Background(), owner2, false)
+	v, _ := e.Library.ThreadView(context.Background(), owner2, threads.Threads[0].ID)
 	if !v.Replies[0].Delivered {
 		t.Fatal("the answer must show as delivered after wait returned it")
 	}

@@ -25,7 +25,7 @@ func (a *API) wait(w http.ResponseWriter, r *http.Request, p *access.Principal) 
 	deadline := time.NewTimer(timeout)
 	defer deadline.Stop()
 	for {
-		out, _, err := a.d.Review.QuestionState(r.Context(), actor(p), id)
+		out, _, err := a.d.Library.QuestionState(r.Context(), actor(p), id)
 		if err != nil {
 			return err
 		}

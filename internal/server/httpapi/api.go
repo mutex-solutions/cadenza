@@ -18,8 +18,8 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/files"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/library"
 	"github.com/mutex-solutions/cadenza/internal/notify"
-	"github.com/mutex-solutions/cadenza/internal/review"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
@@ -36,7 +36,7 @@ const (
 // Deps are the services the API serves.
 type Deps struct {
 	Access  *access.Service
-	Review  *review.Service
+	Library *library.Service
 	Files   *files.Service
 	Catalog *catalog.Service
 	Notify  *notify.Service
@@ -236,7 +236,7 @@ func writeErr(w http.ResponseWriter, log *slog.Logger, err error) {
 	}
 }
 
-// actor turns a session principal into a review actor.
-func actor(p *access.Principal) review.Actor {
-	return review.Actor{Owner: p.Owner, SessionID: p.SessionID, MachineID: p.MachineID, MachineName: p.MachineName, Agent: p.Agent}
+// actor turns a session principal into a library actor.
+func actor(p *access.Principal) library.Actor {
+	return library.Actor{Owner: p.Owner, SessionID: p.SessionID, MachineID: p.MachineID, MachineName: p.MachineName, Agent: p.Agent}
 }

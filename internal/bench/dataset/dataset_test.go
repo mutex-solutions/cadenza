@@ -33,7 +33,7 @@ func TestBuildMakesARealisticLibrary(t *testing.T) {
 	// What the services stored is what the manifest says.
 	ctx := context.Background()
 	owner := ownerOf(t, st)
-	rows, err := st.Review().ListThreads(ctx, owner, "", true, 1000)
+	rows, err := st.Library().ListThreads(ctx, owner, "", true, 1000)
 	if err != nil || len(rows) != 80 {
 		t.Fatalf("stored threads %d, %v", len(rows), err)
 	}
@@ -120,7 +120,7 @@ func TestEnsureBuildsOnceThenReusesTheCache(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	rows, err := st.Review().ListThreads(ctx, ownerOf(t, st), "", true, 100)
+	rows, err := st.Library().ListThreads(ctx, ownerOf(t, st), "", true, 100)
 	if err != nil || len(rows) != 20 {
 		t.Fatalf("copied threads %d %v", len(rows), err)
 	}
