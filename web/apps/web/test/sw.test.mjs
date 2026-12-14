@@ -12,7 +12,11 @@ function load({ fetchImpl, wins = [] } = {}) {
     open: vi.fn(async () => cache),
     keys: vi.fn(async () => ["old", "cadenza-shell-v1"]),
     delete: vi.fn(async () => true),
-    match: vi.fn(async (k) => store.get(typeof k === "string" ? new URL(k, "https://cz.test").href.replace("https://cz.test", "") || k : k.url) ?? store.get(typeof k === "string" ? k : k.url)),
+    match: vi.fn(
+      async (k) =>
+        store.get(typeof k === "string" ? new URL(k, "https://cz.test").href.replace("https://cz.test", "") || k : k.url) ??
+        store.get(typeof k === "string" ? k : k.url),
+    ),
   };
   const self = {
     location: { origin: "https://cz.test" },
@@ -35,10 +39,15 @@ function event(extra) {
 describe("service worker", () => {
   it("shows the server's notification with its title, body and url", async () => {
     const { handlers, self } = load();
-    const e = event({ data: { json: () => ({ title: "Claude Code · vm-03", body: "Keep promo visible?", url: "/t/t_81", thread_id: "t_81" }) } });
+    const e = event({
+      data: { json: () => ({ title: "Claude Code · vm-03", body: "Keep promo visible?", url: "/t/t_81", thread_id: "t_81" }) },
+    });
     handlers.push(e);
     await Promise.all(e.waits);
-    expect(self.registration.showNotification).toHaveBeenCalledWith("Claude Code · vm-03", expect.objectContaining({ body: "Keep promo visible?", tag: "t_81", data: { url: "/t/t_81" } }));
+    expect(self.registration.showNotification).toHaveBeenCalledWith(
+      "Claude Code · vm-03",
+      expect.objectContaining({ body: "Keep promo visible?", tag: "t_81", data: { url: "/t/t_81" } }),
+    );
   });
 
   it("falls back to a plain notification for odd payloads and never uses outside URLs", async () => {

@@ -67,7 +67,10 @@ function Notifications() {
       <h2 id="notif-title">Notifications</h2>
       <p className="small muted">You get a notification when an agent asks you something, has work ready to look at, or is finished.</p>
       {support === "ios-needs-install" && (
-        <p className="notice">On iPhone, first add Cadenza to your Home Screen (Share, then Add to Home Screen), and open it from there. Then turn notifications on.</p>
+        <p className="notice">
+          On iPhone, first add Cadenza to your Home Screen (Share, then Add to Home Screen), and open it from there. Then turn notifications
+          on.
+        </p>
       )}
       {support === "unsupported" && <p className="notice">This browser can't show notifications from Cadenza.</p>}
       {support === "supported" && (
@@ -97,13 +100,21 @@ function Notifications() {
             <li key={d.id} className="row">
               <div style={{ flex: 1, minWidth: 0 }}>
                 <strong>{d.name || d.provider}</strong>
-                {d.id === deviceId && <span className="pill" style={{ marginLeft: 6 }}>This browser</span>}
+                {d.id === deviceId && (
+                  <span className="pill" style={{ marginLeft: 6 }}>
+                    This browser
+                  </span>
+                )}
                 <div className="small muted">
-                  {d.provider === "webpush" ? "Browser" : d.provider === "expo" ? "Android app" : d.provider} · added {timeAgo(d.created_at)} ·{" "}
-                  {d.last_ok_at ? `last delivered ${timeAgo(d.last_ok_at)}` : "nothing delivered yet"}
+                  {d.provider === "webpush" ? "Browser" : d.provider === "expo" ? "Android app" : d.provider} · added{" "}
+                  {timeAgo(d.created_at)} · {d.last_ok_at ? `last delivered ${timeAgo(d.last_ok_at)}` : "nothing delivered yet"}
                 </div>
               </div>
-              <button onClick={() => void removeDevice.run(d.id)} disabled={removeDevice.busy} aria-label={`Remove ${d.name || d.provider}`}>
+              <button
+                onClick={() => void removeDevice.run(d.id)}
+                disabled={removeDevice.busy}
+                aria-label={`Remove ${d.name || d.provider}`}
+              >
                 Remove
               </button>
             </li>

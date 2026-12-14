@@ -59,8 +59,9 @@ describe("image", () => {
   });
   it("makes JPEG instead when the browser can't make WebP (it returns PNG)", async () => {
     // Like older Safari: asked for WebP, it encodes PNG; JPEG works.
-    const encode = vi.fn(async (_s: unknown, w: number, h: number, type: string, _q: number) =>
-      new Blob([`${w}x${h}`], { type: type === "image/webp" ? "image/png" : type }),
+    const encode = vi.fn(
+      async (_s: unknown, w: number, h: number, type: string, _q: number) =>
+        new Blob([`${w}x${h}`], { type: type === "image/webp" ? "image/png" : type }),
     );
     const conv = browserImageConverter({ decode: async () => ({ width: 4000, height: 3000 }), encode });
     const out = await conv.toWebP(new Blob(["x"]));

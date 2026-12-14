@@ -2,7 +2,14 @@ import type { ReactNode } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from "react-native";
 import { useTheme } from "../theme";
 
-export function Button(props: { title: string; onPress: () => void; kind?: "primary" | "plain" | "danger"; disabled?: boolean; busy?: boolean; testID?: string }) {
+export function Button(props: {
+  title: string;
+  onPress: () => void;
+  kind?: "primary" | "plain" | "danger";
+  disabled?: boolean;
+  busy?: boolean;
+  testID?: string;
+}) {
   const { colors } = useTheme();
   const kind = props.kind ?? "plain";
   const bg = kind === "primary" ? colors.accent : "transparent";
@@ -14,7 +21,10 @@ export function Button(props: { title: string; onPress: () => void; kind?: "prim
       accessibilityState={{ disabled: !!props.disabled, busy: !!props.busy }}
       disabled={props.disabled || props.busy}
       onPress={props.onPress}
-      style={({ pressed }) => [styles.button, { backgroundColor: bg, borderColor: kind === "primary" ? bg : colors.line, opacity: props.disabled ? 0.5 : pressed ? 0.7 : 1 }]}
+      style={({ pressed }) => [
+        styles.button,
+        { backgroundColor: bg, borderColor: kind === "primary" ? bg : colors.line, opacity: props.disabled ? 0.5 : pressed ? 0.7 : 1 },
+      ]}
     >
       {props.busy ? <ActivityIndicator color={fg} /> : <Text style={[styles.buttonText, { color: fg }]}>{props.title}</Text>}
     </Pressable>
@@ -39,7 +49,11 @@ export function Field(props: TextInputProps & { label: string }) {
 
 export function Message(props: { kind?: "error" | "info"; children: ReactNode }) {
   const { colors } = useTheme();
-  return <Text accessibilityLiveRegion="polite" style={[styles.msg, { color: props.kind === "error" ? colors.danger : colors.muted }]}>{props.children}</Text>;
+  return (
+    <Text accessibilityLiveRegion="polite" style={[styles.msg, { color: props.kind === "error" ? colors.danger : colors.muted }]}>
+      {props.children}
+    </Text>
+  );
 }
 
 export function Header(props: { title: string; left?: ReactNode; right?: ReactNode }) {

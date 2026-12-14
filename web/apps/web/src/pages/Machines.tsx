@@ -47,14 +47,27 @@ function PairForm({ onPaired }: { onPaired: () => void }) {
     <form className="panel" onSubmit={submit} aria-labelledby="pair-title">
       <h2 id="pair-title">Pair a machine</h2>
       <p className="small muted">
-        {fromLink.code
-          ? "A machine is waiting for your approval. Check the code matches the one in its terminal, then press Approve."
-          : <>Run <code className="mono">cadenza login</code> on the machine. It shows a code; type it here and give the machine a name.</>}
+        {fromLink.code ? (
+          "A machine is waiting for your approval. Check the code matches the one in its terminal, then press Approve."
+        ) : (
+          <>
+            Run <code className="mono">cadenza login</code> on the machine. It shows a code; type it here and give the machine a name.
+          </>
+        )}
       </p>
       <div className="row" style={{ alignItems: "flex-end" }}>
         <div style={{ flex: "1 1 140px" }}>
           <label htmlFor="pair-code">Code</label>
-          <input id="pair-code" type="text" autoComplete="off" autoCapitalize="characters" value={code} onChange={(e) => setCode(e.target.value)} placeholder="KQ7-4XM" required />
+          <input
+            id="pair-code"
+            type="text"
+            autoComplete="off"
+            autoCapitalize="characters"
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+            placeholder="KQ7-4XM"
+            required
+          />
         </div>
         <div style={{ flex: "2 1 180px" }}>
           <label htmlFor="pair-name">Name</label>
@@ -131,7 +144,8 @@ function MachineItem({ m, sessions, onChange }: { m: Machine; sessions: Session[
           <div style={{ flex: 1, minWidth: 0 }}>
             <strong>{m.name}</strong>
             <div className="small muted">
-              Last seen {m.last_seen_at ? timeAgo(m.last_seen_at) : "never"} · {sessions.length} agent {sessions.length === 1 ? "session" : "sessions"}
+              Last seen {m.last_seen_at ? timeAgo(m.last_seen_at) : "never"} · {sessions.length} agent{" "}
+              {sessions.length === 1 ? "session" : "sessions"}
             </div>
           </div>
           <button className="tool" onClick={() => setEditing(true)}>
@@ -176,7 +190,12 @@ function SessionItem({ s, onChange }: { s: Session; onChange: () => void }) {
             Started {timeAgo(s.created_at)} · last used {s.last_used_at ? timeAgo(s.last_used_at) : "never"}
           </div>
         </div>
-        <button className="tool bad" onClick={() => void revoke.run()} disabled={revoke.busy} aria-label={`Revoke ${agentLabel(s.agent)} session${where ? ` in ${where}` : ""}`}>
+        <button
+          className="tool bad"
+          onClick={() => void revoke.run()}
+          disabled={revoke.busy}
+          aria-label={`Revoke ${agentLabel(s.agent)} session${where ? ` in ${where}` : ""}`}
+        >
           Revoke
         </button>
       </div>

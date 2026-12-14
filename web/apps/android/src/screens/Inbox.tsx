@@ -7,7 +7,12 @@ import { inboxRows, type InboxRow } from "../lib/inbox";
 import { COLUMN_MAX_WIDTH } from "../lib/layout";
 import { useTheme } from "../theme";
 
-const CONNECTION: Record<string, string> = { connecting: "Connecting…", live: "Up to date", polling: "Up to date", offline: "Offline — showing saved copy" };
+const CONNECTION: Record<string, string> = {
+  connecting: "Connecting…",
+  live: "Up to date",
+  polling: "Up to date",
+  offline: "Offline — showing saved copy",
+};
 
 /** The thread list. selectedId highlights the thread open beside it (two-pane layout). */
 export function InboxScreen(props: { selectedId: string | null }) {
@@ -65,9 +70,7 @@ export function InboxScreen(props: { selectedId: string | null }) {
       <View style={{ alignItems: "flex-end", gap: 4 }}>
         <Text style={[styles.sub, { color: colors.muted }]}>{item.time}</Text>
         {item.questions > 0 ? (
-          <Text style={[styles.badge, { backgroundColor: colors.accent, color: colors.accentText }]}>
-            {item.questions} ?
-          </Text>
+          <Text style={[styles.badge, { backgroundColor: colors.accent, color: colors.accentText }]}>{item.questions} ?</Text>
         ) : null}
       </View>
     </Pressable>
@@ -90,7 +93,11 @@ export function InboxScreen(props: { selectedId: string | null }) {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
         ListEmptyComponent={
           <Text style={[styles.empty, { color: colors.muted }]}>
-            {!state.ready && !archived ? "Loading…" : archived ? "No archived threads." : "Nothing yet. When an agent shows work or asks a question, it appears here."}
+            {!state.ready && !archived
+              ? "Loading…"
+              : archived
+                ? "No archived threads."
+                : "Nothing yet. When an agent shows work or asks a question, it appears here."}
           </Text>
         }
       />
@@ -99,7 +106,15 @@ export function InboxScreen(props: { selectedId: string | null }) {
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, minHeight: 64 },
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    minHeight: 64,
+  },
   dot: { width: 8, height: 8, borderRadius: 4 },
   title: { fontSize: 16 },
   sub: { fontSize: 13, marginTop: 2 },

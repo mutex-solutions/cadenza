@@ -117,7 +117,13 @@ export default function Sketch({ onDone, onCancel }: { onDone: (png: Blob, label
         <label htmlFor="sketch-labels" className="sr-only">
           Words in your sketch
         </label>
-        <input id="sketch-labels" type="text" value={labels} onChange={(e) => setLabels(e.target.value)} placeholder="Words in your sketch, separated by commas (optional)" />
+        <input
+          id="sketch-labels"
+          type="text"
+          value={labels}
+          onChange={(e) => setLabels(e.target.value)}
+          placeholder="Words in your sketch, separated by commas (optional)"
+        />
         <button type="button" onClick={onCancel}>
           Cancel
         </button>

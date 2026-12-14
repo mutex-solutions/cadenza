@@ -46,7 +46,10 @@ describe("createClient", () => {
 
   it("turns error bodies into ApiError with kind, message and fix", async () => {
     const f = fakeFetch({
-      "POST /v1/auth/login": () => ({ status: 401, body: { error: { kind: "unauthorized", message: "wrong password", fix: "try again" } } }),
+      "POST /v1/auth/login": () => ({
+        status: 401,
+        body: { error: { kind: "unauthorized", message: "wrong password", fix: "try again" } },
+      }),
     });
     const onUnauthorized = vi.fn();
     const c = createClient({ fetch: f.fetch, onUnauthorized });

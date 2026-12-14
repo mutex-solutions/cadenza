@@ -8,11 +8,14 @@ export { BUILTINS };
 export function fakeSha(s: string): string {
   let hash = 0;
   for (const c of s) hash = (hash * 31 + c.charCodeAt(0)) >>> 0;
-  return (hash.toString(16).padStart(8, "0").repeat(8)).slice(0, 64);
+  return hash.toString(16).padStart(8, "0").repeat(8).slice(0, 64);
 }
 
 export function ref(path: string, type: string): FileRef {
-  const name = path.split("/").pop()!.replace(/\.(png|jpe?g|gif)$/i, ".webp");
+  const name = path
+    .split("/")
+    .pop()!
+    .replace(/\.(png|jpe?g|gif)$/i, ".webp");
   const r: FileRef = { sha256: fakeSha(path), size: 1234, type, name };
   if (type === "image/webp") r.preview_sha256 = fakeSha(`${path}#preview`);
   return r;
@@ -82,7 +85,12 @@ export const extraBlocks: View = {
   template: "extras",
   version: 1,
   slots: [
-    { name: "slider", block: "compare", label: "Slider", value: toValue("compare", { before: { file: "./a.png" }, after: { file: "./b.png" }, caption: "Before vs after" }) },
+    {
+      name: "slider",
+      block: "compare",
+      label: "Slider",
+      value: toValue("compare", { before: { file: "./a.png" }, after: { file: "./b.png" }, caption: "Before vs after" }),
+    },
     { name: "page", block: "webpage", label: "Page", value: toValue("webpage", { file: "./report.html" }) },
     { name: "doc", block: "file", label: "Doc", value: toValue("file", { file: "./spec.pdf" }) },
   ],

@@ -71,7 +71,9 @@ describe("thread view", () => {
   });
 
   it("answers a question with a choice and a note", async () => {
-    const { f } = setup(threadView("t1", { questions: [question()] }), { "POST /v1/questions/q_1/answer": () => ({ body: { reply: "r_1" } }) });
+    const { f } = setup(threadView("t1", { questions: [question()] }), {
+      "POST /v1/questions/q_1/answer": () => ({ body: { reply: "r_1" } }),
+    });
     const q = await screen.findByRole("region", { name: "Question from the agent" });
     expect(within(q).getByText("Agent is waiting")).toBeTruthy();
     expect(within(q).getByText("Keep the promo field visible?")).toBeTruthy();
@@ -95,7 +97,18 @@ describe("thread view", () => {
     const puts: { url: string; headers: unknown }[] = [];
     const { f } = setup(threadView("t1", { questions: [question({ choices: undefined })] }), {
       "POST /v1/uploads": () => ({
-        body: { uploads: [{ sha256: fullRef.sha256, url: "https://store.example/put/full", method: "PUT", headers: { "Content-Type": "image/webp" }, expires: 1 }], existing: [previewRef.sha256] },
+        body: {
+          uploads: [
+            {
+              sha256: fullRef.sha256,
+              url: "https://store.example/put/full",
+              method: "PUT",
+              headers: { "Content-Type": "image/webp" },
+              expires: 1,
+            },
+          ],
+          existing: [previewRef.sha256],
+        },
       }),
       "PUT https://store.example/put/full": (c) => {
         puts.push({ url: c.url, headers: c.headers });
@@ -170,9 +183,29 @@ describe("thread view", () => {
 
   it("shows replies with pins, the agent's answer and delivery", async () => {
     const replies: ReplyView[] = [
-      { id: "r_1", kind: "comment", thread: "t1", post: "p_1", text: "Bigger button", spot: { attachment: 0, block: "summary", quote: "x" }, created_at: Date.now() - 5000, delivered: true, agent_reply: "Fixed in round 2", agent_reply_at: Date.now() - 1000 },
+      {
+        id: "r_1",
+        kind: "comment",
+        thread: "t1",
+        post: "p_1",
+        text: "Bigger button",
+        spot: { attachment: 0, block: "summary", quote: "x" },
+        created_at: Date.now() - 5000,
+        delivered: true,
+        agent_reply: "Fixed in round 2",
+        agent_reply_at: Date.now() - 1000,
+      },
       { id: "r_2", kind: "note", thread: "t1", post: "p_1", text: "Also check dark mode", created_at: Date.now() - 4000, delivered: false },
-      { id: "r_3", kind: "answer", thread: "t1", post: "p_1", question: "q_1", choice: "Yes", created_at: Date.now() - 3000, delivered: true },
+      {
+        id: "r_3",
+        kind: "answer",
+        thread: "t1",
+        post: "p_1",
+        question: "q_1",
+        choice: "Yes",
+        created_at: Date.now() - 3000,
+        delivered: true,
+      },
     ];
     setup(threadView("t1", { replies, questions: [question({ status: "answered" })] }));
     const box = await screen.findByLabelText("Your replies on this post");
@@ -198,7 +231,10 @@ describe("thread view", () => {
 
   it("shows server errors with their fix", async () => {
     setup(threadView("t1", { questions: [question()] }), {
-      "POST /v1/questions/q_1/answer": () => ({ status: 409, body: { error: { kind: "conflict", message: "This question was already answered.", fix: "Reload the thread." } } }),
+      "POST /v1/questions/q_1/answer": () => ({
+        status: 409,
+        body: { error: { kind: "conflict", message: "This question was already answered.", fix: "Reload the thread." } },
+      }),
     });
     const q = await screen.findByRole("region", { name: "Question from the agent" });
     fireEvent.click(within(q).getByRole("button", { name: "No" }));
@@ -208,7 +244,9 @@ describe("thread view", () => {
   });
 
   it("shows an error when the thread can't be loaded", async () => {
-    setup(threadView("t1"), { "GET /v1/threads/t1": () => ({ status: 404, body: { error: { kind: "not_found", message: "No such thread." } } }) });
+    setup(threadView("t1"), {
+      "GET /v1/threads/t1": () => ({ status: 404, body: { error: { kind: "not_found", message: "No such thread." } } }),
+    });
     expect(await screen.findByText("No such thread.")).toBeTruthy();
   });
 });
@@ -245,7 +283,11 @@ describe("reading and layout", () => {
     const third = { ...view.posts[0]!, id: "p_3", seq: 3, title: "Spacing fixes" };
     setup({ ...view, posts: [view.posts[0]!, second, third] });
     const picker = (await screen.findByLabelText("On")) as HTMLSelectElement;
-    expect(Array.from(picker.options).map((o) => o.textContent)).toEqual(["Round 1 · Checkout redesign", "Round 2: layout", "Round 3 · Spacing fixes"]);
+    expect(Array.from(picker.options).map((o) => o.textContent)).toEqual([
+      "Round 1 · Checkout redesign",
+      "Round 2: layout",
+      "Round 3 · Spacing fixes",
+    ]);
   });
 
   it("pads the page by the bottom bar's height so it never covers the reply buttons", async () => {

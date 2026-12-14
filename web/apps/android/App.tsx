@@ -104,7 +104,9 @@ export default function App() {
               <ThreadScreen key={open} id={open} embedded />
             ) : (
               <View style={styles.empty}>
-                <Text style={{ color: colors.muted, fontSize: 16, textAlign: "center" }}>Pick a thread to see the work and answer questions.</Text>
+                <Text style={{ color: colors.muted, fontSize: 16, textAlign: "center" }}>
+                  Pick a thread to see the work and answer questions.
+                </Text>
               </View>
             )
           }

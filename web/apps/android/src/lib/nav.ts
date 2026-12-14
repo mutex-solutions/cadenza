@@ -1,15 +1,8 @@
 /** The app's screens. */
-export type Screen =
-  | { name: "connect" }
-  | { name: "inbox" }
-  | { name: "thread"; id: string }
-  | { name: "settings" };
+export type Screen = { name: "connect" } | { name: "inbox" } | { name: "thread"; id: string } | { name: "settings" };
 
 export type NavAction =
-  | { type: "push"; screen: Screen }
-  | { type: "pop" }
-  | { type: "reset"; screen: Screen }
-  | { type: "openThread"; id: string };
+  { type: "push"; screen: Screen } | { type: "pop" } | { type: "reset"; screen: Screen } | { type: "openThread"; id: string };
 
 /** A tiny screen stack. The bottom screen is never popped. */
 export function navReducer(stack: Screen[], a: NavAction): Screen[] {

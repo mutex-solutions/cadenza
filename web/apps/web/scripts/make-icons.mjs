@@ -32,19 +32,23 @@ export function drawIcon(size, { rounded = true } = {}) {
   for (let y = 0; y < size; y++) {
     const row = Buffer.alloc(1 + size * 4);
     for (let x = 0; x < size; x++) {
-      let inSq = 0, inFg = 0;
+      let inSq = 0,
+        inFg = 0;
       for (let sy = 0; sy < 4; sy++)
         for (let sx = 0; sx < 4; sx++) {
-          const px = x + (sx + 0.5) / 4, py = y + (sy + 0.5) / 4;
+          const px = x + (sx + 0.5) / 4,
+            py = y + (sy + 0.5) / 4;
           const r = 112 * k;
-          const dx = Math.max(r - px, 0, px - (size - r)), dy = Math.max(r - py, 0, py - (size - r));
+          const dx = Math.max(r - px, 0, px - (size - r)),
+            dy = Math.max(r - py, 0, py - (size - r));
           const square = !rounded || dx * dx + dy * dy <= r * r;
           if (!square) continue;
           inSq++;
           const d = Math.hypot(px - c, py - c);
           if (Math.abs(d - 138 * k) <= 22 * k || d <= 34 * k) inFg++;
         }
-      const a = inSq / 16, f = inSq ? inFg / inSq : 0;
+      const a = inSq / 16,
+        f = inSq ? inFg / inSq : 0;
       const o = 1 + x * 4;
       for (let i = 0; i < 3; i++) row[o + i] = Math.round(bg[i] * (1 - f) + fg[i] * f);
       row[o + 3] = Math.round(a * 255);
