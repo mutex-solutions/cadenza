@@ -5,17 +5,20 @@ import "strings"
 // Unknown is the licence of a text that matches no known licence.
 const Unknown = "Unknown"
 
-// signatures identify a licence by phrases from its text, most specific
-// first. A file that grants several licences is named by the first match.
+// signatures identify a licence by phrases from its text. The copyleft ones
+// come before the permissive ones, so a GPL text that mentions Apache (or a
+// file offering both) is judged by its strongest terms and needs a reviewed
+// exception. MPL-2.0 comes first because its own text names the GPL family.
 var signatures = []struct {
 	id      string
 	phrases []string
 }{
-	{"Apache-2.0", []string{"apache license", "version 2.0"}},
 	{"MPL-2.0", []string{"mozilla public license", "2.0"}},
 	{"AGPL", []string{"gnu affero general public license"}},
 	{"LGPL", []string{"gnu lesser general public license"}},
+	{"LGPL", []string{"gnu library general public license"}},
 	{"GPL", []string{"gnu general public license"}},
+	{"Apache-2.0", []string{"apache license", "version 2.0"}},
 	{"MIT", []string{"permission is hereby granted, free of charge"}},
 	{"BSD-3-Clause", []string{"redistribution and use in source and binary forms", "neither the name"}},
 	{"BSD-3-Clause", []string{"redistribution and use in source and binary forms", "names of its contributors"}},

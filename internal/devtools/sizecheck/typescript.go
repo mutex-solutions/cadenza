@@ -6,12 +6,14 @@ import (
 	"sort"
 )
 
-// tsFuncs returns the named functions of a TypeScript file: function
-// declarations, methods, and arrow functions assigned to a name. Anonymous
-// callbacks count toward the function that contains them.
+// tsFuncs returns the functions of a TypeScript file: function declarations,
+// methods, function and arrow expressions assigned to a name or a property,
+// default exports, and callbacks that no measured function contains (named
+// after the call they are passed to). Other callbacks count toward the
+// function that contains them.
 func tsFuncs(src []byte) []fn {
 	t := newTSText(blankTS(src))
-	var out []fn
+	var named, anon []fn
 	arrows := map[int]bool{}
 	for open, closing := range t.match {
 		if t.c[open] != '(' {
@@ -21,12 +23,16 @@ func tsFuncs(src []byte) []fn {
 			if arrow >= 0 {
 				arrows[arrow] = true
 			}
+			f.open = open
 			if f.name != "" {
-				out = append(out, f)
+				named = append(named, f)
+			} else if f.end > 0 {
+				anon = append(anon, f)
 			}
 		}
 	}
-	out = append(out, t.bareArrows(arrows)...)
+	named = append(named, t.bareArrows(arrows)...)
+	out := append(named, t.topLevelCallbacks(named, anon)...)
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].start != out[j].start {
 			return out[i].start < out[j].start
@@ -85,18 +91,22 @@ func (t *tsText) funcAt(open, closing int) (fn, int, bool) {
 	}
 	f := fn{start: t.line(open), args: countParams(t.c[open+1 : closing])}
 	if bytes.HasPrefix(t.c[j:], []byte("=>")) {
-		f.name = t.arrowName(open)
+		f.name = t.exprName(t.skipGenerics(open))
 		f.end = t.bodyEnd(t.skipSpace(j + 2))
 		return f, j, true
 	}
 	if t.c[j] != '{' {
 		return fn{}, -1, false
 	}
-	word, _ := t.wordBefore(t.skipGenerics(open))
-	if word == "" || controlWords[word] {
+	word, start := t.wordBefore(t.skipGenerics(open))
+	switch {
+	case word == "function": // a function expression: named by what holds it
+		f.name = t.exprName(start)
+	case word == "" || controlWords[word]:
 		return fn{}, -1, false
+	default:
+		f.name = word
 	}
-	f.name = word
 	f.end = t.bodyEnd(j)
 	return f, -1, true
 }
@@ -206,13 +216,18 @@ var (
 	propName = regexp.MustCompile(`([A-Za-z_$][\w$]*)\s*(?::[^=]*)?$`)
 )
 
-// arrowName names an arrow function from what it is assigned to:
-// `const name = (…) =>`, `name = async (…) =>`, `name: (…) =>`. A callback
+// exprName names a function expression (arrow or `function`) that starts just
+// after offset before, from what holds it: `const name = …`,
+// `name = async …`, `name: …`, or `export default …` ("default"). A callback
 // passed as an argument has no name.
-func (t *tsText) arrowName(open int) string {
-	before := t.skipGenerics(open)
+func (t *tsText) exprName(before int) string {
 	if word, start := t.wordBefore(before); word == "async" {
 		before = start
+	}
+	if word, start := t.wordBefore(before); word == "default" {
+		if w, _ := t.wordBefore(start); w == "export" {
+			return "default"
+		}
 	}
 	p := t.prevNonSpace(before - 1)
 	if p < 1 {

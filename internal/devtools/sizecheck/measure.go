@@ -29,6 +29,7 @@ type fn struct {
 	name       string
 	start, end int // 1-based lines; end is 0 when only arguments are known
 	args       int
+	open       int // offset of the parameter list (TypeScript only)
 }
 
 // generatedHeader is the standard marker for generated files

@@ -51,6 +51,9 @@ func TestClassify(t *testing.T) {
 		"GNU GENERAL PUBLIC LICENSE\nVersion 3":                                                    "GPL",
 		"GNU AFFERO GENERAL PUBLIC LICENSE":                                                        "AGPL",
 		"Mozilla Public License Version 2.0":                                                       "MPL-2.0",
+		"Mozilla Public License Version 2.0 ... GNU General Public License, Version 2.0":           "MPL-2.0",
+		"GNU GENERAL PUBLIC LICENSE ... portions under the Apache License, Version 2.0":            "GPL",
+		"GNU LESSER GENERAL PUBLIC LICENSE ... Permission is hereby granted, free of charge":       "LGPL",
 		"This is free and unencumbered software released into the public domain.":                  "Unlicense",
 		"All rights reserved.": Unknown,
 	}
@@ -71,8 +74,9 @@ func TestPolicyCheck(t *testing.T) {
 	policy, err := ParsePolicy(strings.NewReader(`# comment
 allow MIT
 allow Apache-2.0
-exception npm khroma MIT: LICENSE file is MIT, package.json has none
-exception go example.com/gone MIT: no longer used
+exception npm khroma@2.1.0 MIT: LICENSE file is MIT, package.json has none
+exception go example.com/gone@v1.0.0 MIT: no longer used
+exception npm upgraded@1.0.0 MIT: reviewed at 1.0.0 only
 `))
 	if err != nil {
 		t.Fatal(err)
@@ -82,20 +86,31 @@ exception go example.com/gone MIT: no longer used
 		{Ecosystem: "go", Name: "example.com/gpl", Version: "v1.0.0", License: "GPL"},
 		{Ecosystem: "npm", Name: "khroma", Version: "2.1.0", License: Unknown},
 		{Ecosystem: "npm", Name: "dual", Version: "1.0.0", License: "(MIT OR GPL-2.0)"},
+		{Ecosystem: "npm", Name: "upgraded", Version: "2.0.0", License: Unknown},
 	})
-	if len(problems) != 2 {
-		t.Fatalf("problems = %q, want the GPL module and the unused exception", problems)
+	// The GPL module; the upgraded package, whose exception named another
+	// version; and the two exceptions that match nothing now.
+	want := []string{
+		`exception "go example.com/gone@v1.0.0" matches no dependency`,
+		`exception "npm upgraded@1.0.0" matches no dependency`,
+		"go example.com/gpl@v1.0.0",
+		"npm upgraded@2.0.0",
 	}
-	if !strings.Contains(problems[0], `exception "go example.com/gone"`) || !strings.Contains(problems[1], "go example.com/gpl@v1.0.0") {
-		t.Errorf("problems = %q", problems)
+	if len(problems) != len(want) {
+		t.Fatalf("problems = %q", problems)
 	}
-	if !strings.Contains(problems[1], "add `exception go example.com/gpl") {
-		t.Errorf("a problem should say how to fix it: %s", problems[1])
+	for i, w := range want {
+		if !strings.Contains(problems[i], w) {
+			t.Errorf("problem %d = %q, want %q in it", i, problems[i], w)
+		}
+	}
+	if !strings.Contains(problems[2], "add `exception go example.com/gpl@v1.0.0") {
+		t.Errorf("a problem should say how to fix it: %s", problems[2])
 	}
 }
 
 func TestParsePolicyErrors(t *testing.T) {
-	for _, src := range []string{"allow\n", "exception pip x MIT\n", "deny GPL\n"} {
+	for _, src := range []string{"allow\n", "exception pip x@1 MIT\n", "exception npm khroma MIT: no version\n", "deny GPL\n"} {
 		if _, err := ParsePolicy(strings.NewReader(src)); err == nil {
 			t.Errorf("ParsePolicy(%q): want an error", src)
 		}

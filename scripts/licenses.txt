@@ -23,5 +23,6 @@ allow CC-BY-4.0
 allow MPL-2.0
 allow EPL-2.0
 
-# Packages reviewed by hand: exception <go|npm> <name> <licence>: <why>
-exception npm khroma MIT: package.json has no licence field; its LICENSE file is MIT
+# Packages reviewed by hand, one version each (an upgrade is reviewed again):
+#   exception <go|npm> <name>@<version> <licence>: <why>
+exception npm khroma@2.1.0 MIT: package.json has no licence field; its LICENSE file is MIT
