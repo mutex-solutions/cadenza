@@ -130,8 +130,9 @@ func TestFullTierSectionsAreShown(t *testing.T) {
 	r.Engines[0].Load = &result.Load{ExpectedRPS: 18, MaxSustainedRPS: 2000, Graceful: true, Recovered: true}
 	r.Engines[0].Soak = &result.Soak{Seconds: 600, RPS: 1000, HeapStartMB: 40, HeapEndMB: 41}
 	r.Engines[0].Health.SlowQueries = []sqlcount.SlowQuery{{SQL: "SELECT slow", Count: 2, MaxMs: 40}}
+	r.Engines[0].Actions[0].Errors, r.Engines[0].Actions[0].KnownIssue = 2, "issues/27"
 	md := Compare(nil, []result.Run{r}).Markdown()
-	for _, want := range []string{"quick tier", "sustained 2000/s", "Soak: 600 s", "SELECT slow"} {
+	for _, want := range []string{"quick tier", "sustained 2000/s", "Soak: 600 s", "SELECT slow", "known issue issues/27"} {
 		if !strings.Contains(md, want) {
 			t.Errorf("comment lacks %q", want)
 		}

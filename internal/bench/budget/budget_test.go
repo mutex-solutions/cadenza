@@ -33,6 +33,7 @@ func TestEveryKindOfFailureIsReported(t *testing.T) {
 		"did not settle":      func(e *result.Engine) { e.Health.Settled = false },
 		"startup took":        func(e *result.Engine) { e.Health.StartupMs = 1e6 },
 		"memory leak":         func(e *result.Engine) { e.Soak = &result.Soak{Leak: true, BytesPerRequest: 4096} },
+		"fell behind":         func(e *result.Engine) { e.Soak = &result.Soak{Degraded: true} },
 		"under the":           func(e *result.Engine) { e.Load = &result.Load{MaxSustainedRPS: 10, Graceful: true, Recovered: true} },
 		"degrade gracefully":  func(e *result.Engine) { e.Load = &result.Load{MaxSustainedRPS: 1000, Recovered: true} },
 		"did not recover":     func(e *result.Engine) { e.Load = &result.Load{MaxSustainedRPS: 1000, Graceful: true} },
@@ -45,6 +46,14 @@ func TestEveryKindOfFailureIsReported(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Errorf("want a failure containing %q, got %q", want, got)
 		}
+	}
+}
+
+func TestKnownIssueErrorsDoNotFail(t *testing.T) {
+	e := healthy()
+	e.Actions[0].Errors, e.Actions[0].KnownIssue = 3, "https://example.com/issues/1"
+	if f := check(e); len(f) != 0 {
+		t.Fatalf("failures: %v", f)
 	}
 }
 

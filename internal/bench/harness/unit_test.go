@@ -59,13 +59,13 @@ func TestDetectLeak(t *testing.T) {
 		}
 		return s
 	}
-	if fit, leak := detectLeak(series(4096, 0.5), 512); !leak || fit.Slope < 3500 || fit.Slope > 4700 {
+	if fit, leak, _ := detectLeak(series(4096, 0.5), 512); !leak || fit.Slope < 3500 || fit.Slope > 4700 {
 		t.Fatalf("4 KB per request not detected: %+v", fit)
 	}
-	if fit, leak := detectLeak(series(0, 0.5), 512); leak {
+	if fit, leak, _ := detectLeak(series(0, 0.5), 512); leak {
 		t.Fatalf("flat noisy heap called a leak: %+v", fit)
 	}
-	if fit, leak := detectLeak(series(100, 0.01), 512); leak {
+	if fit, leak, _ := detectLeak(series(100, 0.01), 512); leak {
 		t.Fatalf("slow steady growth under the limit called a leak: %+v", fit)
 	}
 	// The warm-up is left out: early growth (caches filling) is not a leak.
@@ -73,11 +73,21 @@ func TestDetectLeak(t *testing.T) {
 	for i := range 5 {
 		warm[i].HeapMB -= float64(5-i) * 3
 	}
-	if fit, leak := detectLeak(warm, 512); leak {
+	if fit, leak, _ := detectLeak(warm, 512); leak {
 		t.Fatalf("warm-up growth called a leak: %+v", fit)
 	}
-	if _, leak := detectLeak(series(4096, 0)[:3], 512); leak {
+	if _, leak, _ := detectLeak(series(4096, 0)[:3], 512); leak {
 		t.Fatal("too few samples should not decide")
+	}
+	// A server that falls behind holds the waiting requests' buffers: that
+	// jump is a backlog, not a leak, and the soak is reported as degraded.
+	jam := series(0, 0.1)
+	for i := 12; i < 20; i++ {
+		jam[i].HeapMB += 60
+		jam[i].InFlight = 2000
+	}
+	if fit, leak, degraded := detectLeak(jam, 512); leak || !degraded {
+		t.Fatalf("backlog: leak %v degraded %v fit %+v", leak, degraded, fit)
 	}
 }
 

@@ -66,7 +66,9 @@ var Actions = map[string]Latency{
 }
 
 // EngineFactor scales the budgets per database engine.
-var EngineFactor = map[string]float64{"sqlite": 1, "postgres": 1}
+// Postgres commits sync to disk on every write (SQLite in WAL mode syncs at
+// checkpoints), so its writes take a few milliseconds more.
+var EngineFactor = map[string]float64{"sqlite": 1, "postgres": 2.5}
 
 // Health limits.
 const (

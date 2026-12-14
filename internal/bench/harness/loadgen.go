@@ -22,10 +22,11 @@ const (
 // a request was due, not when it was sent, so a stalled server cannot hide
 // its delay (no coordinated omission).
 type openLoop struct {
-	w    *World
-	mix  []Action
-	cum  []float64 // cumulative weights of mix
-	done atomic.Int64
+	w        *World
+	mix      []Action
+	cum      []float64 // cumulative weights of mix
+	done     atomic.Int64
+	inFlight atomic.Int64
 
 	mu      sync.Mutex
 	times   map[string][]time.Duration
@@ -94,6 +95,8 @@ func (l *openLoop) run(ctx context.Context, rate float64, d time.Duration) (int,
 func (l *openLoop) send(ctx context.Context, wg *sync.WaitGroup, sem chan struct{}, k int, due time.Time) {
 	defer wg.Done()
 	defer func() { <-sem }()
+	l.inFlight.Add(1)
+	defer l.inFlight.Add(-1)
 	a := l.pick(k)
 	_, err := l.w.c.Do(ctx, a.background(l.w, k), nil)
 	if ctx.Err() != nil {

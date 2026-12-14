@@ -25,8 +25,21 @@ func (r Report) Markdown() string {
 		fmt.Fprintf(&b, "Main has no benchmark to compare with yet; this PR ran %d times and is checked against the budgets only.\n\n", r.HeadRuns)
 	}
 	r.latencyTable(&b)
+	r.knownIssues(&b)
 	r.healthTable(&b)
 	return b.String()
+}
+
+// knownIssues lists errors that do not fail the build because an open issue
+// already tracks them.
+func (r Report) knownIssues(b *strings.Builder) {
+	for _, e := range r.Head.Engines {
+		for _, a := range e.Actions {
+			if a.KnownIssue != "" && a.Errors > 0 {
+				fmt.Fprintf(b, "⚠️ %s: %s failed %d times (%s); known issue %s.\n\n", e.Name, a.Name, a.Errors, a.FirstError, a.KnownIssue)
+			}
+		}
+	}
 }
 
 func (r Report) verdict() string {

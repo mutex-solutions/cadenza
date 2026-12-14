@@ -69,6 +69,7 @@ type Action struct {
 	Errors     int           `json:"errors,omitempty"`
 	FirstError string        `json:"first_error,omitempty"`
 	Skipped    string        `json:"skipped,omitempty"`
+	KnownIssue string        `json:"known_issue,omitempty"`
 	Cost       *Cost         `json:"cost,omitempty"`
 }
 

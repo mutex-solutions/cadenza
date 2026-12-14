@@ -14,7 +14,7 @@ const warmCalls = 5
 // probe measures one action: samples calls one after another, while the
 // background load runs.
 func probe(ctx context.Context, w *World, a Action, samples int) result.Action {
-	out := result.Action{Name: a.Name, Endpoint: a.Endpoint}
+	out := result.Action{Name: a.Name, Endpoint: a.Endpoint, KnownIssue: a.KnownIssue}
 	if a.Rotates && !w.addrs.available(ctx) {
 		out.Skipped = "needs several loopback addresses (Linux) to stay under the per-address rate limit"
 		return out

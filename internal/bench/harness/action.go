@@ -30,6 +30,9 @@ type Action struct {
 	// MaxSamples caps the timed calls of an action that is slow by design
 	// (password hashing); zero means the run's sample count.
 	MaxSamples int
+	// KnownIssue links an open issue for a defect this action shows: its
+	// errors are reported but do not fail the run until the issue is fixed.
+	KnownIssue string
 	// Rotates is set for calls rate-limited per source address; they are
 	// skipped where only one loopback address works.
 	Rotates bool

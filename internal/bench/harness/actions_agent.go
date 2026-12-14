@@ -63,8 +63,10 @@ func agentAction(name, endpoint string, rate float64, call func(w *World, a agen
 	return Action{Name: name, Endpoint: endpoint, Rate: rate,
 		Call: func(w *World, i int) Call { return call(w, w.probe, w.fixtureFor(i).id, i) },
 		Background: func(w *World, i int) Call {
+			// Spread each agent's calls over all its open threads, so no one
+			// thread grows without bound during long runs.
 			a := w.agentFor(i)
-			return call(w, a, a.threads[i%len(a.threads)], i)
+			return call(w, a, a.threads[(i/len(w.agents))%len(a.threads)], i)
 		}}
 }
 

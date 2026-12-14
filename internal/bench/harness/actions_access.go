@@ -16,6 +16,9 @@ const (
 	// loginSamples: a login hashes the password on purpose (about 0.1 s),
 	// so fewer samples keep the quick tier quick.
 	loginSamples = 40
+	// pairSamples: each pairing sample uses up part of a loopback address's
+	// per-minute allowance; pairing a machine is rare anyway.
+	pairSamples = 200
 )
 
 // accessActions are pairing, keys and sign-in.
@@ -32,15 +35,15 @@ func accessActions() []Action {
 			return Call{Method: "POST", Path: "/v1/machines/" + w.queue[i%len(w.queue)] + "/rename", Token: w.owner,
 				Body: spec.RenameMachineInput{Name: fmt.Sprintf("renamed-%d", i%len(w.queue))}}
 		}},
-		{Name: "pair-start", Endpoint: "pair-start", Rotates: true, Call: func(w *World, _ int) Call {
+		{Name: "pair-start", Endpoint: "pair-start", Rotates: true, MaxSamples: pairSamples, Call: func(w *World, _ int) Call {
 			return Call{Method: "POST", Path: "/v1/pair", From: w.from("pair-start", pairStartsPerAddr),
 				Body: spec.PairStartInput{Hostname: "new-vm"}}
 		}},
-		{Name: "pair-approve", Endpoint: "pair-approve", Rotates: true, Setup: startPairings, Call: func(w *World, i int) Call {
+		{Name: "pair-approve", Endpoint: "pair-approve", Rotates: true, MaxSamples: pairSamples, Setup: startPairings, Call: func(w *World, i int) Call {
 			return Call{Method: "POST", Path: "/v1/pair/approve", Token: w.owner,
 				Body: spec.PairApproveInput{Code: w.pairs[i].Code, Name: fmt.Sprintf("paired-%s-%d", w.run, i)}}
 		}},
-		{Name: "pair-poll", Endpoint: "pair-poll", Rotates: true, Setup: startPairings, Call: func(w *World, i int) Call {
+		{Name: "pair-poll", Endpoint: "pair-poll", Rotates: true, MaxSamples: pairSamples, Setup: startPairings, Call: func(w *World, i int) Call {
 			return Call{Method: "POST", Path: "/v1/pair/" + w.pairs[i].PairID + "/poll", From: w.from("pair-poll", pairPollsPerAddr),
 				Body: spec.PairPollInput{Secret: w.pairs[i].Secret}}
 		}},

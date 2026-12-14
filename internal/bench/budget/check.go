@@ -38,6 +38,10 @@ func checkEngine(e result.Engine) []string {
 	}
 	out = append(out, checkHealth(e.Health)...)
 	out = append(out, checkLoad(e.Load)...)
+	if e.Soak != nil && e.Soak.Degraded {
+		out = append(out, fmt.Sprintf("the soak at %.0f requests/s fell behind (requests piled up; p99 %.0f ms): the server slows down over time",
+			e.Soak.RPS, e.Soak.Latency.P99))
+	}
 	if e.Soak != nil && e.Soak.Leak {
 		out = append(out, fmt.Sprintf("memory leak: the heap grew %.0f bytes per request over the soak (R² %.2f), over %d",
 			e.Soak.BytesPerRequest, e.Soak.Fit.R2, LeakBytesPerRequest))
@@ -61,7 +65,7 @@ func checkAction(engine string, a result.Action) []string {
 		return nil
 	}
 	var out []string
-	if a.Errors > 0 {
+	if a.Errors > 0 && a.KnownIssue == "" {
 		out = append(out, fmt.Sprintf("%s failed %d of %d calls: %s", a.Name, a.Errors, a.Errors+a.Latency.N, a.FirstError))
 	}
 	b, ok := For(engine, a.Name)

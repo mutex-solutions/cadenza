@@ -44,10 +44,15 @@ type Soak struct {
 	HeapStartMB     float64 `json:"heap_start_mb"`
 	HeapEndMB       float64 `json:"heap_end_mb"`
 	Leak            bool    `json:"leak"`
+	// Degraded: the server fell behind (requests piled up) for a large part
+	// of the soak, so it did not sustain the rate it sustained before.
+	Degraded bool `json:"degraded"`
 }
 
-// HeapSample is the live heap after a GC, with the requests done so far.
+// HeapSample is the live heap after a GC, with the requests done so far and
+// those still waiting for an answer.
 type HeapSample struct {
 	Requests int     `json:"requests"`
+	InFlight int     `json:"in_flight"`
 	HeapMB   float64 `json:"heap_mb"`
 }

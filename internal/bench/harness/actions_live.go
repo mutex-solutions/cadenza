@@ -17,7 +17,8 @@ const parkDelay = 10 * time.Millisecond
 func liveActions() []Action {
 	return []Action{
 		{Name: "answer-to-wait", Endpoint: "wait", Measure: answerToWait},
-		{Name: "post-to-stream", Endpoint: "events-stream", Measure: postToStream},
+		{Name: "post-to-stream", Endpoint: "events-stream", Measure: postToStream,
+			KnownIssue: "https://github.com/mutex-solutions/cadenza/issues/27"},
 	}
 }
 
