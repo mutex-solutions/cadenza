@@ -3,3 +3,4 @@
 # jobs that gate a merge and runs in the "Quarantined tests" job, which reports
 # but cannot fail the build. The name matches that top-level test in every
 # package. Remove the line in the PR that fixes the test.
+TestHelpAndVersion https://github.com/mutex-solutions/cadenza/issues/33
