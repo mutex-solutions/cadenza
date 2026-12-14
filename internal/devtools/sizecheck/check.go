@@ -85,7 +85,7 @@ func (r *Report) checkListed(m Measure, allowed int, hard bool) {
 	switch {
 	case m.Value > allowed:
 		r.Failures = append(r.Failures, fmt.Sprintf(
-			"%s: grew from %d to %s. It is in the size baseline, which may only shrink: split it rather than growing it (limit %d). %s",
+			"%s: grew from %d to %s, but it is in the size baseline, which may only shrink (the limit is %d). %s",
 			where(m), allowed, amount(m.Metric, m.Value), m.Limit.Hard, fix(m.Metric)))
 	case !hard:
 		r.Stale = append(r.Stale, fmt.Sprintf("%s: now within the limit (%s). Run `make size-baseline` to drop it from the baseline.",

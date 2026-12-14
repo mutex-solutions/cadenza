@@ -4,6 +4,10 @@
 # `go run ./cmd/cadenza-check size`, which keeps a shrink-only baseline.
 version: "2"
 
+issues:
+  # Show every reason a line fails, not just the first linter's.
+  uniq-by-line: false
+
 run:
   build-tags: [nodynamic]
   tests: true
