@@ -1,0 +1,65 @@
+import { describe, expect, it, vi } from "vitest";
+import { MarkerLayer, spotFor } from "./spots.ts";
+
+function section(html: string, index = 0): HTMLElement {
+  const s = document.createElement("section");
+  s.className = "cz-attachment";
+  s.dataset.index = String(index);
+  s.innerHTML = html;
+  document.body.replaceChildren(s);
+  return s;
+}
+
+describe("spotFor", () => {
+  it("is null outside an attachment", () => {
+    const outside = document.createElement("div");
+    expect(spotFor(document, outside, 0, 0, { x: 0, y: 0 })).toBeNull();
+  });
+
+  it("points at a code line with its text", () => {
+    const s = section(
+      `<div class="cz-slot" data-slot="diff"><div class="cz-line" data-line="7" data-side="old"><span class="cz-line-text">x = 1</span></div></div>`,
+    );
+    const target = s.querySelector(".cz-line-text");
+    expect(target).not.toBeNull();
+    expect(spotFor(document, target as Element, 0, 0, { x: 0, y: 0 })).toEqual({
+      attachment: 0,
+      block: "diff",
+      line: 7,
+      side: "old",
+      quote: "x = 1",
+    });
+  });
+
+  it("quotes a block's first text when nothing more specific is picked", () => {
+    const s = section(`<div class="cz-slot" data-slot="notes"><h3>Notes</h3><p>  Some   words </p></div>`, 2);
+    expect(spotFor(document, s.querySelector("p") as Element, 0, 0, { x: 0, y: 0 })).toEqual({
+      attachment: 2,
+      block: "notes",
+      quote: "Some words",
+    });
+  });
+});
+
+describe("MarkerLayer", () => {
+  it("puts a marker on the block label, or the section when there is none, and reports clicks", () => {
+    const s = section(`<div class="cz-slot" data-slot="notes"><h3>Notes</h3></div>`);
+    const root = document.body;
+    const onClick = vi.fn();
+    const layer = new MarkerLayer(document, root, [s], onClick);
+    layer.set([
+      { id: "a", label: "1", spot: { attachment: 0, block: "notes" } },
+      { id: "b", label: "2", spot: { attachment: 0 } },
+      { id: "c", label: "3", spot: { attachment: 9 } },
+    ]);
+    const label = s.querySelector("h3 .cz-marker");
+    expect(label?.textContent).toBe("1");
+    expect(s.firstElementChild?.getAttribute("data-marker")).toBe("b");
+    expect(root.querySelectorAll(".cz-marker")).toHaveLength(2);
+    (label as HTMLElement).click();
+    expect(onClick).toHaveBeenCalledWith("a");
+
+    layer.set([]);
+    expect(root.querySelectorAll(".cz-marker")).toHaveLength(0);
+  });
+});

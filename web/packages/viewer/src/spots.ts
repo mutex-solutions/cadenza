@@ -1,0 +1,186 @@
+import { clock } from "@cadenza/core";
+import { h } from "./dom.ts";
+import type { Marker, Spot } from "./types.ts";
+
+/** A point where a pick started. */
+export interface PickStart {
+  x: number;
+  y: number;
+}
+
+const round4 = (n: number) => Math.round(Math.min(1, Math.max(0, n)) * 10000) / 10000;
+
+/** The minimum drag, in pixels, that picks an area rather than a point. */
+const DRAG_PX = 8;
+
+/** The longest quote kept with a spot. */
+const QUOTE_MAX = 200;
+
+const attachmentOf = (el: Element): number | undefined => {
+  const a = el.closest<HTMLElement>(".cz-attachment");
+  return a ? Number(a.dataset.index) : undefined;
+};
+
+/** Fills in a point or area on an image, or returns false when target is not on one. */
+function pickArea(spot: Spot, target: Element, x: number, y: number, s: PickStart): boolean {
+  const area = target.closest<HTMLElement>(".cz-pick-area");
+  if (!area) return false;
+  const r = area.getBoundingClientRect();
+  if (r.width <= 0 || r.height <= 0) return false;
+  const fx = (n: number) => (n - r.left) / r.width;
+  const fy = (n: number) => (n - r.top) / r.height;
+  if (Math.hypot(x - s.x, y - s.y) > DRAG_PX) {
+    const x0 = round4(fx(Math.min(x, s.x)));
+    const y0 = round4(fy(Math.min(y, s.y)));
+    spot.x = x0;
+    spot.y = y0;
+    spot.w = round4(fx(Math.max(x, s.x)) - x0);
+    spot.h = round4(fy(Math.max(y, s.y)) - y0);
+  } else {
+    spot.x = round4(fx(x));
+    spot.y = round4(fy(y));
+  }
+  const item = area.closest<HTMLElement>(".cz-gallery-item");
+  if (item) {
+    const cap = item.querySelector("figcaption")?.textContent;
+    spot.quote = `Image ${item.dataset.item}${cap ? `: ${cap}` : ""}`;
+  }
+  return true;
+}
+
+/**
+ * The spot a pick that started at `s` and ended at (x, y) on `target` points
+ * at: a code line, a point or area on an image, a moment in a video, or a
+ * block with the selected (or first) text. Null when target is outside any
+ * attachment.
+ */
+export function spotFor(doc: Document, target: Element, x: number, y: number, s: PickStart): Spot | null {
+  const attachment = attachmentOf(target);
+  if (attachment === undefined) return null;
+  const spot: Spot = { attachment };
+  const slot = target.closest<HTMLElement>(".cz-slot");
+  if (slot?.dataset.slot) spot.block = slot.dataset.slot;
+  const scope = slot ?? target.closest(".cz-attachment");
+  if (!scope) return null;
+
+  const line = target.closest<HTMLElement>(".cz-line");
+  if (line?.dataset.line && line.dataset.line !== "undefined") {
+    spot.line = Number(line.dataset.line);
+    spot.side = line.dataset.side ?? "new";
+    spot.quote = (line.querySelector(".cz-line-text")?.textContent ?? "").slice(0, QUOTE_MAX);
+    return spot;
+  }
+  if (pickArea(spot, target, x, y, s)) return spot;
+  const v = scope.querySelector("video");
+  if (v) {
+    spot.time_ms = Math.round((v.currentTime || 0) * 1000);
+    return spot;
+  }
+  if (slot) {
+    const sel = doc.getSelection?.();
+    const selected = sel && !sel.isCollapsed && sel.anchorNode && slot.contains(sel.anchorNode) ? sel.toString().trim() : "";
+    const text = selected || (slot.querySelector(":scope > :not(h3)")?.textContent ?? "").replace(/\s+/g, " ").trim();
+    if (text) spot.quote = text.slice(0, QUOTE_MAX);
+  }
+  return spot;
+}
+
+function cssEscape(s: string): string {
+  return s.replace(/["\\]/g, "\\$&");
+}
+
+/** Draws pinned-comment markers on a post's attachment sections. */
+export class MarkerLayer {
+  private readonly doc: Document;
+  private readonly root: HTMLElement;
+  private readonly sections: HTMLElement[];
+  private readonly onClick: ((id: string) => void) | undefined;
+
+  constructor(doc: Document, root: HTMLElement, sections: HTMLElement[], onClick: ((id: string) => void) | undefined) {
+    this.doc = doc;
+    this.root = root;
+    this.sections = sections;
+    this.onClick = onClick;
+  }
+
+  private button(m: Marker, extra = ""): HTMLButtonElement {
+    const b = h(this.doc, "button", {
+      class: `cz-marker ${extra}`.trim(),
+      text: m.label,
+      attrs: { type: "button", "aria-label": `Comment ${m.label}`, "data-marker": m.id },
+    });
+    b.addEventListener("click", (e) => {
+      e.stopPropagation();
+      this.onClick?.(m.id);
+    });
+    return b;
+  }
+
+  /** Replaces every marker with `markers`. */
+  set(markers: Marker[]): void {
+    for (const el of Array.from(this.root.querySelectorAll(".cz-marker, .cz-pin-rect, .cz-chips"))) el.remove();
+    for (const m of markers) this.place(m);
+  }
+
+  private place(m: Marker): void {
+    const s = m.spot;
+    const section = this.sections.find((x) => Number(x.dataset.index) === s.attachment);
+    if (!section) return;
+    const slot = s.block ? section.querySelector<HTMLElement>(`.cz-slot[data-slot="${cssEscape(s.block)}"]`) : null;
+    const scope: HTMLElement = slot ?? section;
+    if (this.onLine(m, scope) || this.onImage(m, scope) || this.onVideo(m, scope)) return;
+    const label = slot?.querySelector(":scope > h3");
+    if (label) label.append(this.button(m));
+    else section.prepend(this.button(m));
+  }
+
+  private onLine(m: Marker, scope: HTMLElement): boolean {
+    const s = m.spot;
+    if (s.line === undefined) return false;
+    const row =
+      scope.querySelector(`.cz-line[data-line="${s.line}"][data-side="${s.side === "old" ? "old" : "new"}"]`) ??
+      scope.querySelector(`.cz-line[data-line="${s.line}"]`);
+    const cell = row?.querySelector(".cz-line-text");
+    if (!cell) return false;
+    cell.append(this.button(m));
+    return true;
+  }
+
+  private onImage(m: Marker, scope: HTMLElement): boolean {
+    const s = m.spot;
+    if (s.x === undefined || s.y === undefined) return false;
+    let area = scope.querySelector<HTMLElement>(".cz-pick-area");
+    const item = /^Image (\d+)/.exec(s.quote ?? "");
+    if (item) area = scope.querySelector<HTMLElement>(`.cz-gallery-item[data-item="${item[1]}"] .cz-pick-area`) ?? area;
+    if (!area) return false;
+    if (s.w !== undefined && s.h !== undefined) {
+      const rect = h(this.doc, "div", { class: "cz-pin-rect" });
+      Object.assign(rect.style, { left: `${s.x * 100}%`, top: `${s.y * 100}%`, width: `${s.w * 100}%`, height: `${s.h * 100}%` });
+      area.append(rect);
+    }
+    const pin = this.button(m, "cz-pin");
+    Object.assign(pin.style, { left: `${s.x * 100}%`, top: `${s.y * 100}%` });
+    area.append(pin);
+    return true;
+  }
+
+  private onVideo(m: Marker, scope: HTMLElement): boolean {
+    const s = m.spot;
+    if (s.time_ms === undefined) return false;
+    const v = scope.querySelector("video");
+    const wrap = v?.closest(".cz-video-wrap");
+    if (!v || !wrap) return false;
+    let chips = wrap.nextElementSibling;
+    if (!chips?.classList.contains("cz-chips")) {
+      chips = h(this.doc, "div", { class: "cz-chips" });
+      wrap.after(chips);
+    }
+    const chip = this.button(m);
+    chip.textContent = `${m.label} · ${clock(s.time_ms)}`;
+    chip.addEventListener("click", () => {
+      v.currentTime = (s.time_ms ?? 0) / 1000;
+    });
+    chips.append(chip);
+    return true;
+  }
+}

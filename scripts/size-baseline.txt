@@ -23,4 +23,4 @@ func-lines internal/server/httpapi/api_test.go TestShowAskWaitAnswerFlow 88
 func-lines internal/server/httpapi/handlers.go API.handlers 312
 func-lines internal/server/httpapi/stream.go API.stream 97
 func-lines web/packages/viewer/src/blocks.ts renderBlock 126
-func-lines web/packages/viewer/src/viewer.ts renderPost 266
+func-lines web/packages/viewer/src/viewer.ts renderPost 138
