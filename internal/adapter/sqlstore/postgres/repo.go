@@ -519,62 +519,6 @@ func (r *repo) ListPosts(ctx context.Context, owner kernel.OwnerID, threadID str
 	return out, nil
 }
 
-// ---- library: questions
-
-func toQuestion(q db.Question) (*library.Question, error) {
-	choices, err := fromJSON[[]string](q.Choices)
-	if err != nil {
-		return nil, kernel.Internal(err, "decode choices")
-	}
-	return &library.Question{ID: q.ID, Owner: kernel.OwnerID(q.OwnerID), ThreadID: q.ThreadID, PostID: q.PostID, SessionID: q.SessionID,
-		Text: q.Text, TextHTML: q.TextHtml, Choices: choices, Waiting: q.Waiting, NotifyTitle: q.NotifyTitle, Status: q.Status,
-		ReplacedBy: q.ReplacedBy, RetryID: q.RetryID, CreatedAt: tm(q.CreatedAt), ClosedAt: nullTime(q.ClosedAt)}, nil
-}
-
-func (r *repo) CreateQuestion(ctx context.Context, q *library.Question) error {
-	return wrap(r.q.CreateQuestion(ctx, db.CreateQuestionParams{ID: q.ID, OwnerID: string(q.Owner), ThreadID: q.ThreadID, PostID: q.PostID,
-		SessionID: q.SessionID, Text: q.Text, TextHtml: q.TextHTML, Choices: toJSON(q.Choices), Waiting: q.Waiting,
-		NotifyTitle: q.NotifyTitle, Status: q.Status, ReplacedBy: q.ReplacedBy, RetryID: q.RetryID, CreatedAt: ms(q.CreatedAt),
-		ClosedAt: nullMS(q.ClosedAt)}), "create question")
-}
-
-func (r *repo) GetQuestion(ctx context.Context, owner kernel.OwnerID, id string) (*library.Question, error) {
-	q, err := r.q.GetQuestion(ctx, db.GetQuestionParams{OwnerID: string(owner), ID: id})
-	if err := notFound(err, "question"); err != nil {
-		return nil, err
-	}
-	return toQuestion(q)
-}
-
-func (r *repo) GetQuestionByRetry(ctx context.Context, owner kernel.OwnerID, sessionID, retryID string) (*library.Question, error) {
-	q, err := r.q.GetQuestionByRetry(ctx, db.GetQuestionByRetryParams{OwnerID: string(owner), SessionID: sessionID, RetryID: retryID})
-	if err := notFound(err, "question"); err != nil {
-		return nil, err
-	}
-	return toQuestion(q)
-}
-
-func (r *repo) UpdateQuestion(ctx context.Context, q *library.Question) error {
-	return wrap(r.q.UpdateQuestion(ctx, db.UpdateQuestionParams{ID: q.ID, Status: q.Status, ReplacedBy: q.ReplacedBy,
-		ClosedAt: nullMS(q.ClosedAt)}), "update question")
-}
-
-func (r *repo) ListQuestions(ctx context.Context, owner kernel.OwnerID, threadID string) ([]library.Question, error) {
-	qs, err := r.q.ListQuestions(ctx, db.ListQuestionsParams{OwnerID: string(owner), ThreadID: threadID})
-	if err != nil {
-		return nil, wrap(err, "list questions")
-	}
-	out := make([]library.Question, 0, len(qs))
-	for _, q := range qs {
-		qq, err := toQuestion(q)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, *qq)
-	}
-	return out, nil
-}
-
 // ---- library: replies
 
 func toReply(x db.Reply) (*library.Reply, error) {

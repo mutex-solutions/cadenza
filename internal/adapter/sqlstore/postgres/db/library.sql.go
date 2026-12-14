@@ -956,6 +956,19 @@ func (q *Queries) ListThreadsOpenOnMachine(ctx context.Context, arg ListThreadsO
 	return items, nil
 }
 
+const lockQuestionThread = `-- name: LockQuestionThread :exec
+UPDATE threads SET open_questions = open_questions
+WHERE id = (SELECT q.thread_id FROM questions q WHERE q.id = $1)
+`
+
+// Takes the row lock of a question's thread. Run before UpdateQuestion: the
+// open-questions trigger locks the thread after the question, while asking
+// locks the thread first; taking it first everywhere avoids a deadlock.
+func (q *Queries) LockQuestionThread(ctx context.Context, questionID string) error {
+	_, err := q.db.ExecContext(ctx, lockQuestionThread, questionID)
+	return err
+}
+
 const markDelivered = `-- name: MarkDelivered :execrows
 UPDATE replies SET delivered_at = $1
 WHERE owner_id = $2 AND session_id = $3 AND seq <= $4 AND delivered_at IS NULL

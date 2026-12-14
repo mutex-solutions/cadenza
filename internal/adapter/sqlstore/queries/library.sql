@@ -93,6 +93,13 @@ SELECT * FROM questions WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id
 -- name: GetQuestionByRetry :one
 SELECT * FROM questions WHERE owner_id = sqlc.arg(owner_id) AND session_id = sqlc.arg(session_id) AND retry_id = sqlc.arg(retry_id);
 
+-- name: LockQuestionThread :exec
+-- Takes the row lock of a question's thread. Run before UpdateQuestion: the
+-- open-questions trigger locks the thread after the question, while asking
+-- locks the thread first; taking it first everywhere avoids a deadlock.
+UPDATE threads SET open_questions = open_questions
+WHERE id = (SELECT q.thread_id FROM questions q WHERE q.id = sqlc.arg(question_id));
+
 -- name: UpdateQuestion :exec
 UPDATE questions SET status = sqlc.arg(status), replaced_by = sqlc.arg(replaced_by), closed_at = sqlc.narg(closed_at)
 WHERE id = sqlc.arg(id);
