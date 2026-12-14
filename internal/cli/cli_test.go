@@ -462,43 +462,6 @@ func TestServerDownExitsFive(t *testing.T) {
 	}
 }
 
-func TestSetupInstallsGuideIdempotently(t *testing.T) {
-	w := newWorld(t)
-	claude := filepath.Join(w.dir, "home", ".claude", "CLAUDE.md")
-	if err := os.MkdirAll(filepath.Dir(claude), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(claude, []byte("# My rules\nBe nice."), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	out := w.mustRun("setup")
-	if len(out["installed"].(map[string]any)) != 3 {
-		t.Fatalf("setup %v", out)
-	}
-	w.mustRun("setup")
-	b, _ := os.ReadFile(claude)
-	text := string(b)
-	if strings.Count(text, markStart) != 1 || !strings.HasPrefix(text, "# My rules\nBe nice.") || !strings.Contains(text, "@"+filepath.Join(w.dir, "config", "cadenza.md")) {
-		t.Fatalf("CLAUDE.md:\n%s", text)
-	}
-	codex, _ := os.ReadFile(filepath.Join(w.dir, "home", ".codex", "AGENTS.md"))
-	if !strings.Contains(string(codex), "cadenza wait") {
-		t.Fatal("agents without imports get a copy of the guide")
-	}
-	w.mustRun("setup", "--project", "--agent", "codex")
-	if _, err := os.Stat(filepath.Join(w.dir, "work", "AGENTS.md")); err != nil {
-		t.Fatal("--project writes into the working directory")
-	}
-	if _, code := w.run("setup", "--agent", "vim"); code != spec.ExitError {
-		t.Fatal("unknown agent")
-	}
-	var buf bytes.Buffer
-	w.app(&buf).Run([]string{"setup", "--print"})
-	if !strings.HasPrefix(buf.String(), "<!-- Generated") {
-		t.Fatal("setup --print prints the guide")
-	}
-}
-
 func TestHelpAndVersion(t *testing.T) {
 	w := newWorld(t)
 	out, code := w.run("help")

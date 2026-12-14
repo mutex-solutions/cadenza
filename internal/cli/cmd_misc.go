@@ -12,7 +12,7 @@ import (
 )
 
 func cmdResponses(ctx context.Context, a *App, args []string) error {
-	f, err := parseFlags(args, nil, []string{"no-ack", "peek"})
+	f, err := parseCommandFlags("inbox", args)
 	if err != nil {
 		return err
 	}
@@ -51,7 +51,7 @@ func (c *client) responses(ctx context.Context, ack bool) (spec.ResponsesOutput,
 }
 
 func cmdReply(ctx context.Context, a *App, args []string) error {
-	f, err := parseFlags(args, nil, nil)
+	f, err := parseCommandFlags("reply", args)
 	if err != nil {
 		return err
 	}
@@ -69,7 +69,7 @@ func cmdReply(ctx context.Context, a *App, args []string) error {
 }
 
 func cmdDone(ctx context.Context, a *App, args []string) error {
-	f, err := parseFlags(args, []string{"thread", "summary"}, nil)
+	f, err := parseCommandFlags("done", args)
 	if err != nil {
 		return err
 	}
@@ -85,7 +85,7 @@ func cmdDone(ctx context.Context, a *App, args []string) error {
 }
 
 func cmdThreads(ctx context.Context, a *App, args []string) error {
-	f, err := parseFlags(args, nil, nil)
+	f, err := parseCommandFlags("threads", args)
 	if err != nil {
 		return err
 	}
@@ -101,7 +101,7 @@ func cmdThreads(ctx context.Context, a *App, args []string) error {
 }
 
 func cmdTemplates(ctx context.Context, a *App, args []string) error {
-	f, err := parseFlags(args, nil, nil)
+	f, err := parseCommandFlags("templates", args)
 	if err != nil {
 		return err
 	}
@@ -124,7 +124,7 @@ func cmdTemplates(ctx context.Context, a *App, args []string) error {
 }
 
 func cmdMakeTemplate(ctx context.Context, a *App, args []string) error {
-	f, err := parseFlags(args, nil, nil)
+	f, err := parseCommandFlags("add-template", args)
 	if err != nil {
 		return err
 	}
@@ -159,7 +159,7 @@ func cmdVersion(_ context.Context, a *App, _ []string) error {
 }
 
 func cmdStatus(ctx context.Context, a *App, args []string) error {
-	f, err := parseFlags(args, nil, nil)
+	f, err := parseCommandFlags("status", args)
 	if err != nil {
 		return err
 	}

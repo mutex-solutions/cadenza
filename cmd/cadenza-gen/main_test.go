@@ -3,8 +3,12 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/mutex-solutions/cadenza/internal/guide"
+	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 func TestTypeScriptCoversTheSpec(t *testing.T) {
@@ -27,29 +31,77 @@ func TestTypeScriptCoversTheSpec(t *testing.T) {
 	}
 }
 
-func TestGuideMentionsEveryAgentCommandAndExitCode(t *testing.T) {
-	g := Guide()
-	for _, want := range []string{"cadenza post", "cadenza ask", "cadenza wait", "cadenza inbox", "cadenza reply",
-		"cadenza done", "cadenza threads", "cadenza templates", "cadenza add-template", "0 answered", "2 still open",
-		"3 dismissed", "4 replaced", "5 Cadenza unreachable", "self-contained HTML"} {
-		if !strings.Contains(g, want) {
-			t.Errorf("guide lacks %q", want)
+// The guide, as generated and as committed, covers every agent command, flag
+// and exit code in the spec, and stays within its size budget (R97).
+func TestGuideCoversTheSpec(t *testing.T) {
+	for name, g := range map[string]string{"generated": Guide(), "committed": guide.Markdown} {
+		for _, p := range coverageProblems(g, specContract()) {
+			t.Errorf("%s guide: %s (add it to cmd/cadenza-gen/guide.go, then run make gen)", name, p)
+		}
+		// Agents load the guide into every session that uses Cadenza.
+		if len(g) > guideBudget {
+			t.Errorf("%s guide is %d bytes; keep it under %d", name, len(g), guideBudget)
 		}
 	}
-	// Claude Code truncates long tool descriptions; the guide itself should stay short too.
-	if len(g) > 6000 {
-		t.Errorf("guide is %d bytes; keep it under 6000", len(g))
+	if !strings.Contains(Guide(), "self-contained HTML") {
+		t.Error("the guide must say webpages are one self-contained HTML file")
+	}
+}
+
+func TestCoverageCatchesAddedAndRemovedCommands(t *testing.T) {
+	g := Guide()
+	added := specContract()
+	added.commands = append(append([]spec.Command(nil), added.commands...), spec.Command{Name: "share", Agent: true,
+		Flags: []spec.Flag{{Name: "to", Value: true}}, Exits: []spec.ExitCode{{Code: 3, Meaning: "not allowed"}}})
+	added.tools = append(append([]string(nil), added.tools...), "share")
+	want := []string{`command "share" has no row in the guide`, "exit code 3 (not allowed) is not in the guide",
+		`MCP tool "share" is not in the guide's "## MCP tools" section`}
+	if got := coverageProblems(g, added); !reflect.DeepEqual(got, want) {
+		t.Errorf("added command: got %q, want %q", got, want)
+	}
+	removed := specContract()
+	removed.commands = nil
+	for _, c := range spec.Commands {
+		if c.Name != "reply" {
+			removed.commands = append(removed.commands, c)
+		}
+	}
+	got := strings.Join(coverageProblems(g, removed), "\n")
+	if !strings.Contains(got, "the guide names `cadenza reply`, which the spec does not define") {
+		t.Errorf("removed command not caught: %s", got)
+	}
+	// A flag must be in its own command's row, not just somewhere in the guide.
+	moved := specContract()
+	moved.commands = append([]spec.Command(nil), moved.commands...)
+	for i, c := range moved.commands {
+		if c.Name == "wait" {
+			moved.commands[i].Flags = append(append([]spec.Flag(nil), c.Flags...), spec.Flag{Name: "no-ack"})
+		}
+	}
+	want = []string{"flag --no-ack is not in the guide's row for wait"}
+	if got := coverageProblems(g, moved); !reflect.DeepEqual(got, want) {
+		t.Errorf("flag in another command's row: got %q, want %q", got, want)
+	}
+	if p := coverageProblems("cadenza post --gone", contract{}); len(p) != 2 {
+		t.Errorf("unknown command and flag: %q", p)
+	}
+}
+
+func TestSkillHasFrontmatterAndTheGuide(t *testing.T) {
+	s := Skill()
+	if !strings.HasPrefix(s, "---\nname: cadenza\ndescription: ") || !strings.HasSuffix(s, "\n---\n"+Guide()) {
+		t.Fatalf("SKILL.md:\n%.300s", s)
+	}
+	// Skill loaders cap descriptions at 1024 characters.
+	if len(skillDescription) > 1024 || strings.ContainsAny(skillDescription, "<>:\n") {
+		t.Error("the skill description must be one plain line under 1024 characters")
 	}
 }
 
 // The committed generated files must match the generator (CI runs make gen too).
 func TestGeneratedFilesAreUpToDate(t *testing.T) {
 	root := filepath.Join("..", "..")
-	for path, want := range map[string]string{
-		"web/packages/core/src/api.gen.ts": TypeScript(),
-		"internal/guide/cadenza.md":        Guide(),
-		"docs/cadenza.md":                  Guide(),
-	} {
+	for path, want := range generated() {
 		got, err := os.ReadFile(filepath.Join(root, path))
 		if err != nil {
 			t.Fatalf("%s: %v (run make gen)", path, err)

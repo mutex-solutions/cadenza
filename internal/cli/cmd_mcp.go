@@ -18,7 +18,7 @@ import (
 // cmdMCP serves the tools on stdin/stdout. The session key is resolved per
 // call, so a session id that changes (e.g. after /clear) is picked up.
 func cmdMCP(ctx context.Context, a *App, args []string) error {
-	f, err := parseFlags(args, nil, nil)
+	f, err := parseCommandFlags("mcp", args)
 	if err != nil {
 		return err
 	}
