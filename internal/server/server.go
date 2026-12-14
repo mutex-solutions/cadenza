@@ -45,6 +45,9 @@ type store interface {
 	Events() eventlog.Reader
 	Settings() sqlstore.Settings
 	Ping(ctx context.Context) error
+	// ClaimWriter makes this process the database's only writer (the live
+	// event bus orders events in one process), until release.
+	ClaimWriter(ctx context.Context) (release func() error, err error)
 	Close() error
 }
 
@@ -53,6 +56,7 @@ type Server struct {
 	cfg     Config
 	log     *slog.Logger
 	store   store
+	release func() error // gives up the claim on the database
 	bus     *eventlog.Bus
 	notify  *notify.Service
 	handler http.Handler
@@ -81,16 +85,21 @@ func New(ctx context.Context, cfg Config, version string, log *slog.Logger, opts
 	if err != nil {
 		return nil, err
 	}
-	// Nothing is being written yet, so the log's highest number is settled.
-	latest, err := st.Events().MaxSeq(ctx)
+	release, err := st.ClaimWriter(ctx)
 	if err != nil {
 		st.Close()
 		return nil, err
 	}
-	s := &Server{cfg: cfg, log: log, store: st, bus: eventlog.NewBus(latest)}
-	if err := s.build(ctx, version); err != nil {
-		st.Close()
-		return nil, err
+	s := &Server{cfg: cfg, log: log, store: st, release: release}
+	// This process is the only writer and nothing is being written yet, so
+	// the log's highest number is settled.
+	latest, err := st.Events().MaxSeq(ctx)
+	if err == nil {
+		s.bus = eventlog.NewBus(latest, eventlog.WithLog(log))
+		err = s.build(ctx, version)
+	}
+	if err != nil {
+		return nil, errors.Join(err, s.Close())
 	}
 	return s, nil
 }
@@ -324,5 +333,5 @@ func (s *Server) ResetPassword(ctx context.Context, password string) error {
 	return access.NewService(s.store.Access(), kernel.SystemClock{}, s.bus).ResetPassword(ctx, password)
 }
 
-// Close releases storage.
-func (s *Server) Close() error { return s.store.Close() }
+// Close gives up the claim on the database and releases storage.
+func (s *Server) Close() error { return errors.Join(s.release(), s.store.Close()) }

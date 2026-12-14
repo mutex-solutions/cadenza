@@ -43,15 +43,10 @@ func (s *Service) threadURL(id string) string { return s.baseURL + "/t/" + id }
 // after commit, in sequence order (see eventlog.Bus).
 func (s *Service) tx(ctx context.Context, fn func(r Repo, rec *recorder) error) error {
 	rec := &recorder{batch: s.pub.Batch()}
-	defer rec.batch.Abort() // no-op after Commit; frees the bus if fn panics
-	err := s.store.InTx(ctx, func(r Repo) error {
+	return eventlog.InTx(ctx, rec.batch, s.store.InTx, func(r Repo) error {
 		rec.repo = r
 		return fn(r, rec)
 	})
-	if err == nil {
-		rec.batch.Commit()
-	}
-	return err
 }
 
 // recorder appends events inside a transaction through its batch.

@@ -195,8 +195,7 @@ func (s *Service) PairApprove(ctx context.Context, owner kernel.OwnerID, code, n
 	code = NormalizeCode(code)
 	var out spec.PairApproveOutput
 	batch := s.pub.Batch()
-	defer batch.Abort() // no-op after Commit; frees the bus on a panic
-	err := s.store.InTx(ctx, func(r Repo) error {
+	err := eventlog.InTx(ctx, batch, s.store.InTx, func(r Repo) error {
 		p, err := r.GetPendingPairingByCode(ctx, code)
 		if kernel.Is(err, kernel.KindNotFound) {
 			return kernel.NotFound("no pending pairing with code %s", code).WithFix("check the code shown by `cadenza login`; codes last 10 minutes")
@@ -231,9 +230,6 @@ func (s *Service) PairApprove(ctx context.Context, owner kernel.OwnerID, code, n
 		out = spec.PairApproveOutput{MachineID: m.ID, Name: m.Name}
 		return nil
 	})
-	if err == nil {
-		batch.Commit()
-	}
 	return out, err
 }
 
@@ -356,8 +352,7 @@ func (s *Service) RemoveMachine(ctx context.Context, owner kernel.OwnerID, id st
 
 func (s *Service) changeMachine(ctx context.Context, owner kernel.OwnerID, id string, change func(*Machine)) error {
 	batch := s.pub.Batch()
-	defer batch.Abort() // no-op after Commit; frees the bus on a panic
-	err := s.store.InTx(ctx, func(r Repo) error {
+	err := eventlog.InTx(ctx, batch, s.store.InTx, func(r Repo) error {
 		m, err := r.GetMachine(ctx, owner, id)
 		if err != nil {
 			return err
@@ -374,9 +369,6 @@ func (s *Service) changeMachine(ctx context.Context, owner kernel.OwnerID, id st
 		}
 		return nil
 	})
-	if err == nil {
-		batch.Commit()
-	}
 	return err
 }
 

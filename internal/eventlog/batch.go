@@ -3,6 +3,7 @@ package eventlog
 import (
 	"container/heap"
 	"context"
+	"time"
 )
 
 // Appender stores an event and sets its Seq. A context's transaction Repo
@@ -17,11 +18,13 @@ type Appender interface {
 // the batch is closed, and a batch left open holds back every later event.
 // A Batch is used by one goroutine.
 type Batch struct {
-	bus    *Bus
-	floor  int64
-	opened bool
-	closed bool
-	events []Event
+	bus      *Bus
+	floor    int64
+	openedAt time.Time
+	opened   bool
+	closed   bool
+	warned   bool // a stall was logged
+	events   []Event
 }
 
 // Batch starts a batch. Nothing is held back until its first Append.
@@ -64,12 +67,36 @@ func (t *Batch) close(events []Event) {
 		b.reported = max(b.reported, e.Seq)
 	}
 	b.release()
+	b.warnStalled()
 }
 
-// register registers t as open, with the current committed number as its floor.
+// register registers t as open. Its floor is the highest number reported so
+// far, which is at most the highest committed: a safe, conservative bound.
 func (b *Bus) register(t *Batch) {
 	b.mu.Lock()
-	t.floor = b.reported
+	t.floor, t.openedAt = b.reported, b.clock.Now()
 	b.open[t] = struct{}{}
 	b.mu.Unlock()
+}
+
+// InTx runs fn in a transaction through inTx, appending through t, then
+// commits t if the transaction committed and aborts it otherwise (also when fn
+// panics). When fn succeeded but the commit itself failed, the outcome is
+// unknown, so t is committed anyway: a change that did not happen only makes
+// readers look again, while one that did happen and is never released would
+// be skipped.
+func InTx[R any](ctx context.Context, t *Batch, inTx func(context.Context, func(R) error) error, fn func(R) error) error {
+	defer t.Abort()
+	ran := false
+	err := inTx(ctx, func(r R) error {
+		if err := fn(r); err != nil {
+			return err
+		}
+		ran = true
+		return nil
+	})
+	if err == nil || ran {
+		t.Commit()
+	}
+	return err
 }

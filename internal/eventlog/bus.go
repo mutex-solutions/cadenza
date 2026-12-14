@@ -2,7 +2,11 @@ package eventlog
 
 import (
 	"container/heap"
+	"log/slog"
 	"sync"
+	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
 // Bus fans committed events out to subscribers in this process, in sequence
@@ -16,10 +20,12 @@ import (
 //
 // How: a writer opens a Batch before it appends its first event and closes it
 // once its transaction has ended (Commit with the events, or Abort). Opening
-// records the batch's floor: the highest number committed so far. Storage hands
-// out numbers in increasing order, so every number a batch can receive is above
-// its floor, and every number at or below the lowest floor of the open batches
-// is settled: committed and reported, or never going to commit. The bus holds
+// records the batch's floor: the highest number reported to the bus so far (at
+// most the highest committed, so the floor is conservative). Every reported
+// number was handed out before the batch opened, and storage hands out numbers
+// in increasing order, so every number a batch can receive is above its floor.
+// Every number at or below the lowest floor of the open batches is therefore
+// settled: committed and reported, or never going to commit. The bus holds
 // reported events in a min-heap and releases them in order up to that horizon,
 // and beyond it while the numbers run on without a gap (all of them when no
 // batch is open).
@@ -32,7 +38,12 @@ import (
 //
 // The guarantee holds while this process is the only writer and storage numbers
 // increase in the order they are handed out (SQLite AUTOINCREMENT under its one
-// writer, a Postgres identity without a per-session cache).
+// writer, a Postgres identity with a cache of 1). Storage checks both when the
+// server starts (ClaimWriter in the sqlstore adapters).
+//
+// A batch that stays open holds back every later event that follows a gap. A
+// transaction ends on its own, but one that hangs is logged once it has been
+// open for StallWarning while events wait behind it.
 //
 // Publishing never blocks: a subscriber whose buffer is full is marked lagged
 // and must reload from the log.
@@ -43,7 +54,22 @@ type Bus struct {
 	held     seqHeap
 	reported int64 // highest number committed and handed to the bus
 	released int64 // highest number delivered to subscribers
+	clock    kernel.Clock
+	log      *slog.Logger
 }
+
+// StallWarning is how long a batch may stay open, while events wait behind
+// it, before the bus logs a warning.
+const StallWarning = 10 * time.Second
+
+// Option configures a Bus.
+type Option func(*Bus)
+
+// WithClock sets the clock that times open batches (tests use a fake one).
+func WithClock(c kernel.Clock) Option { return func(b *Bus) { b.clock = c } }
+
+// WithLog sets where stalled batches are reported.
+func WithLog(l *slog.Logger) Option { return func(b *Bus) { b.log = l } }
 
 // Subscription receives events on C, in increasing sequence order. When
 // Lagged is closed, events were dropped and the subscriber should catch up
@@ -64,8 +90,13 @@ type Subscription struct {
 
 // NewBus returns a bus with no subscribers. released is the highest number
 // already in storage when the process starts (no transaction is open then).
-func NewBus(released int64) *Bus {
-	return &Bus{subs: map[*Subscription]struct{}{}, open: map[*Batch]struct{}{}, reported: released, released: released}
+func NewBus(released int64, opts ...Option) *Bus {
+	b := &Bus{subs: map[*Subscription]struct{}{}, open: map[*Batch]struct{}{}, reported: released, released: released,
+		clock: kernel.SystemClock{}, log: slog.Default()}
+	for _, o := range opts {
+		o(b)
+	}
+	return b
 }
 
 // Subscribe returns a subscription with a buffer of size n.
@@ -95,6 +126,13 @@ func (b *Bus) Released() int64 {
 	return b.released
 }
 
+// OpenBatches is the number of batches not yet closed (for tests and metrics).
+func (b *Bus) OpenBatches() int {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return len(b.open)
+}
+
 // Len is the number of live subscriptions (for tests and metrics).
 func (b *Bus) Len() int {
 	b.mu.Lock()
@@ -120,6 +158,23 @@ func (b *Bus) release() {
 		e := heap.Pop(&b.held).(Event)
 		b.deliver(e)
 		b.released = max(b.released, e.Seq)
+	}
+}
+
+// warnStalled logs, once per batch, an open batch that has held events back
+// for StallWarning. It runs whenever a batch closes, so a stall is noticed as
+// soon as anything else is written. The caller holds mu.
+func (b *Bus) warnStalled() {
+	if b.held.Len() == 0 {
+		return
+	}
+	now := b.clock.Now()
+	for t := range b.open {
+		if age := now.Sub(t.openedAt); age >= StallWarning && !t.warned {
+			t.warned = true
+			b.log.Warn("a transaction has been open a long time; live events wait behind it",
+				"open_for", age.Round(time.Second), "held_events", b.held.Len(), "floor", t.floor)
+		}
 	}
 }
 
