@@ -84,3 +84,4 @@ Every send is logged; the app's settings page shows the log and has a test butto
 - Back up the database. Files in storage are named by their SHA-256 and never change, so storage backups are
   simple copies.
 - The change log keeps 30 days; apps that were offline longer reload everything.
+
