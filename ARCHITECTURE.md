@@ -37,23 +37,30 @@ and its use cases. Around them sit the **adapters** (storage, file storage, push
 ### The dependency rule
 
 Dependencies point inwards: transport and adapters depend on contexts; contexts depend on nothing
-outside themselves except the pure rules.
+outside themselves except the pure rules. Each rule below is a `depguard` rule in
+[.golangci.yml](.golangci.yml), applied to every file of the package and its sub-directories except
+tests; breaking one fails `make lint` with the reason and the fix.
 
-- **`kernel`** imports only the standard library.
-- **Pure rules** (`media`, `template`, `spec`) import the standard library, `kernel` and `media`. They do
-  no I/O and are shared by the CLI and the server.
-- **A context** imports the standard library, `kernel`, the pure rules and other contexts' top-level
-  package (their service API). Never an adapter, `internal/server`, the CLI or an SDK: it declares the
-  interface it needs in its `ports.go`, and an adapter implements it.
+| Code | May import | Never imports | depguard rule |
+|---|---|---|---|
+| `internal/kernel` | the standard library | anything else | `kernel` |
+| `internal/media`, `template`, `spec` (pure rules: no I/O, shared by CLI and server) | the standard library, `kernel`, `media` | anything else | `pure-rules` |
+| A context: `access`, `review`, `catalog`, `files`, `notify`, `eventlog` | the standard library, `kernel`, the pure rules, other contexts' top-level package (their service API); `access` alone also `x/crypto/argon2` | adapters, `internal/server`, the CLI, `testkit`, any other module | `contexts`, `access-context` |
+| Another context's sub-packages | — | — (from outside that context) | `no-internals-of-…` |
+| `internal/adapter/…` | anything it needs to implement a port | `internal/server`, the CLI, `testkit` | `adapters` |
+| `internal/server/httpapi`, `mcphttp` (transport) | contexts, `spec`, `kernel`, SDKs | adapters (only `internal/server`, the composition root, wires them), the CLI, `testkit` | `transport` |
+| `internal/cli`, `internal/mcptools`, `cmd/cadenza` (run on agent machines) | `spec`, `kernel`, the pure rules, `guide`, `mcptools`, SDKs | `internal/server`, adapters, `testkit`, any context | `agent-side` |
+
+- A context declares the interface it needs in its `ports.go`; an adapter implements it.
 - **Contexts talk through each other's service API or through events**, never through another context's
-  sub-packages or tables. A use case that spans contexts lives in the one that owns the outcome.
-- **Adapters** implement ports. They never import `internal/server` or the CLI.
-- **The CLI** (`internal/cli`) never links the server or an adapter.
-- **`internal/testkit`** wires real in-memory adapters for tests; only test files import it.
+  sub-packages or tables. A use case that spans contexts lives in the one that owns the outcome. (Tables
+  are not checked by a tool; review checks them.)
+- Values the CLI and the server must agree on (limits, the `latest` thread) live in `internal/spec`.
+- **`internal/testkit`** wires real in-memory adapters for tests; only test files import it, and test
+  files are exempt from the rules above for that reason.
 
-These rules are `depguard` rules in [.golangci.yml](.golangci.yml): breaking one fails `make lint` with
-the reason and the fix. When you add a context, add it to the `contexts` rule and give it a
-`no-internals-of-…` rule.
+When you add a context, add it to the `contexts` rule's files and allow list, to `agent-side`'s deny list,
+and give it a `no-internals-of-…` rule.
 
 ### Packages
 
@@ -81,7 +88,10 @@ the reason and the fix. When you add a context, add it to the `contexts` rule an
 v0.2 adds the `permission` (levels, grants, hidden, requests) and `sharing` (copies, origins, share hosts)
 contexts, and renames `review` to `library`.
 
-### Inside a context
+### Inside a context (the v0.2 target)
+
+Today's contexts are single packages that mix these roles; they move to this shape as they are touched
+in v0.2, starting with `library` and the new contexts. Nothing checks the file layout yet.
 
 ```
 internal/<context>/
@@ -101,15 +111,20 @@ agent has a `kernel` kind and fix text. `ctx` is the first argument of anything 
 | Package | Job | May import |
 |---|---|---|
 | `@cadenza/core` (`web/packages/core`) | API client (types generated from the spec), sync and the live stream, stores, domain rules such as filters and grouping. No DOM, no React. | nothing in the workspace |
-| `@cadenza/viewer` (`web/packages/viewer`) | Renders artifacts in the locked-down viewer. | core |
+| `@cadenza/viewer` (`web/packages/viewer`) | Renders artifacts in the locked-down viewer. | core, tokens (planned) |
 | `apps/web`, `apps/android` | Screens and navigation; they compose the packages. | packages, never each other |
 
 - Import a package by its name (`@cadenza/core`), never a file inside its `src/`.
 - Logic lives in `core` as pure functions with unit tests; components render what they are given and
   never call `fetch`.
-- Inside an app, folders are by feature (`src/features/library/…`), not by kind.
+- Inside an app, folders are by feature (`src/features/library/…`), not by kind. This is the v0.2
+  target: today's apps still use `components/` and `pages/`, and nothing checks folders yet.
 
-These rules are in [web/.dependency-cruiser.cjs](web/.dependency-cruiser.cjs) (`pnpm lint:imports`).
+[web/.dependency-cruiser.cjs](web/.dependency-cruiser.cjs) (`pnpm lint:imports`) checks: packages never
+import apps; apps never import each other; nobody imports another package's `src/` except its
+`index.ts`; `core` imports no React or React Native and no other workspace package; `viewer` imports only
+`core` and `tokens` from the workspace; no import cycles; every import resolves. "Logic in `core`" and
+"components never call `fetch`" are checked in review.
 
 ## Where new code goes
 

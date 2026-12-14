@@ -40,6 +40,13 @@ module.exports = {
       to: { path: "^packages/", pathNot: "^packages/core/" },
     },
     {
+      name: "viewer-imports-package",
+      comment: "@cadenza/viewer builds on @cadenza/core and @cadenza/tokens only.",
+      severity: "error",
+      from: { path: "^packages/viewer/" },
+      to: { path: "^packages/", pathNot: "^packages/(viewer|core|tokens)/" },
+    },
+    {
       name: "no-circular",
       comment: "Circular imports make load order matter and hide a missing module. Extract the shared part.",
       severity: "error",

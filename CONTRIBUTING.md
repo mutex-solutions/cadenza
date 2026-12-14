@@ -82,6 +82,12 @@ quietly breaking it.
 - Dependencies: exact versions, at least 14 days old, with an Apache-2.0-compatible licence
   ([scripts/licenses.txt](scripts/licenses.txt)). A new dependency's PR says why it is needed, its licence and its size.
 
+### Rules review checks
+
+- Every change to a thread, post, question or reply appends an event in the same transaction.
+- Interfaces live in the package that uses them (its `ports.go`); adapters implement them.
+- Errors that reach agents are `kernel` errors with a plain message and, where possible, the exact fix.
+
 ### What review rejects
 
 - Code without tests, or tests that only check that code runs.
