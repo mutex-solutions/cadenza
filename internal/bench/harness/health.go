@@ -10,10 +10,12 @@ import (
 // Settling limits: after load, goroutines may stay a few above the baseline
 // (timers, the runtime) and the database pool may keep its idle connections.
 const (
-	settleTimeout    = 15 * time.Second
-	settlePoll       = 100 * time.Millisecond
-	goroutineSlack   = 5
-	idleConnsAllowed = 4 // the largest idle pool of either engine
+	settleTimeout  = 15 * time.Second
+	settlePoll     = 100 * time.Millisecond
+	goroutineSlack = 5
+	// idleConnsAllowed is the largest idle pool of either engine (Postgres's 4)
+	// plus the connection that holds the writer claim for as long as it runs.
+	idleConnsAllowed = 5
 )
 
 // counts is a snapshot of what must return to normal after load.
