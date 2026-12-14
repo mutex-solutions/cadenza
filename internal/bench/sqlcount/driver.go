@@ -119,21 +119,3 @@ func (c *countingConn) CheckNamedValue(nv *driver.NamedValue) error {
 	}
 	return driver.ErrSkip
 }
-
-// countingRows times a query until its rows are closed, so reading the
-// results counts as part of the statement.
-type countingRows struct {
-	driver.Rows
-	c      *Counter
-	query  string
-	start  time.Time
-	closed bool
-}
-
-func (r *countingRows) Close() error {
-	if !r.closed {
-		r.closed = true
-		r.c.observe(r.query, time.Since(r.start))
-	}
-	return r.Rows.Close()
-}
