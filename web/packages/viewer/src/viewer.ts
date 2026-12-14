@@ -123,7 +123,8 @@ export function renderPost(container: HTMLElement, attachments: AttachmentView[]
     const spot: Spot = { attachment };
     const slot = target.closest<HTMLElement>(".cz-slot");
     if (slot?.dataset.slot) spot.block = slot.dataset.slot;
-    const scope: Element = slot ?? target.closest(".cz-attachment")!;
+    const scope = slot ?? target.closest(".cz-attachment");
+    if (!scope) return null;
 
     const line = target.closest<HTMLElement>(".cz-line");
     if (line?.dataset.line && line.dataset.line !== "undefined") {

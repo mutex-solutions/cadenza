@@ -53,7 +53,7 @@ export default function Sketch({ onDone, onCancel }: { onDone: (png: Blob, label
     const esc = (e: KeyboardEvent) => e.key === "Escape" && onCancel();
     window.addEventListener("keydown", esc);
     return () => window.removeEventListener("keydown", esc);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- sizes the canvas once, when it opens
   }, []);
 
   const point = (e: PointerEvent<HTMLCanvasElement>): Point => {

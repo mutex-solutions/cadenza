@@ -60,7 +60,13 @@ function PairForm({ onPaired }: { onPaired: () => void }) {
           <label htmlFor="pair-name">Name</label>
           <input id="pair-name" type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="vm-03" required />
         </div>
-        <button className="primary" type="submit" autoFocus={!!fromLink.code} disabled={pair.busy || !code.trim() || !name.trim()}>
+        <button
+          className="primary"
+          type="submit"
+          // eslint-disable-next-line jsx-a11y/no-autofocus -- opened from an approve link, approving is the one thing to do
+          autoFocus={!!fromLink.code}
+          disabled={pair.busy || !code.trim() || !name.trim()}
+        >
           Approve
         </button>
       </div>
@@ -101,7 +107,15 @@ function MachineItem({ m, sessions, onChange }: { m: Machine; sessions: Session[
           <label htmlFor={`name-${m.id}`} className="sr-only">
             New name for {m.name}
           </label>
-          <input id={`name-${m.id}`} type="text" value={name} onChange={(e) => setName(e.target.value)} style={{ flex: 1 }} autoFocus />
+          <input
+            id={`name-${m.id}`}
+            type="text"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            style={{ flex: 1 }}
+            // eslint-disable-next-line jsx-a11y/no-autofocus -- the person just asked to rename this machine
+            autoFocus
+          />
           <button className="primary" type="submit" disabled={rename.busy || !name.trim()}>
             Save
           </button>

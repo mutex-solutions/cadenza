@@ -8,3 +8,11 @@ minimumReleaseAge: 20160
 
 onlyBuiltDependencies:
   - esbuild
+
+# dependency-cruiser parses TypeScript with the `typescript` package but
+# doesn't declare it; tie it to the workspace's lint-time TypeScript (6.x, the
+# last release with the compiler API it needs).
+packageExtensions:
+  dependency-cruiser:
+    peerDependencies:
+      typescript: "*"

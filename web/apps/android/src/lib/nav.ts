@@ -33,10 +33,11 @@ export function navReducer(stack: Screen[], a: NavAction): Screen[] {
 export function threadFromNotification(data: unknown): string | null {
   if (typeof data !== "object" || data === null) return null;
   const d = data as Record<string, unknown>;
-  const ok = (s: unknown): s is string => typeof s === "string" && /^[A-Za-z0-9_\-]{1,128}$/.test(s);
+  const ok = (s: unknown): s is string => typeof s === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(s);
   if (typeof d.url === "string") {
     const m = /^(?:https?:\/\/[^/]+)?\/t\/([^/?#]+)/.exec(d.url);
-    if (m && ok(decodeURIComponent(m[1]!))) return decodeURIComponent(m[1]!);
+    const id = m?.[1] === undefined ? undefined : decodeURIComponent(m[1]);
+    if (ok(id)) return id;
   }
   if (ok(d.thread_id)) return d.thread_id;
   return null;

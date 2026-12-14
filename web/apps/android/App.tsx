@@ -86,6 +86,7 @@ export default function App() {
     };
   }, [ctx, logoutLocal]);
 
+  // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- the stack always holds the first screen
   const top = stack[stack.length - 1]!;
   let screen = null;
   if (session === null) screen = <ConnectScreen session={sessionStore} onConnected={setSession} />;
