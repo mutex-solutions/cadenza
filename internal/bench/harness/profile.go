@@ -15,8 +15,8 @@ import (
 // handler, one at a time with nothing else running, so the numbers are the
 // server's own (no client, no network).
 func profile(ctx context.Context, env *Env, w *World, a Action, n int) (*result.Cost, error) {
-	if a.Call == nil {
-		return nil, nil // timed across clients; nothing to profile alone
+	if a.Call == nil || (a.Rotates && !w.addrs.available(ctx)) {
+		return nil, nil // timed across clients, or its setup needs several loopback addresses
 	}
 	n = a.samples(n*8) / 8 // slow actions are profiled less
 	if a.Setup != nil {
