@@ -25,6 +25,10 @@ type Pools struct {
 	gate chan struct{}
 	// reads is held shared while a read starts, and exclusively by Pause.
 	reads sync.RWMutex
+	// readSlots lets as many reads start at once as the read pool has
+	// connections, so a read never waits for a connection while it holds
+	// reads (a backlog of such reads would make Pause wait for all of them).
+	readSlots chan struct{}
 	// bg is background upkeep (SQLite's checkpointer), or nil.
 	bg Background
 }
@@ -40,10 +44,10 @@ type Background interface {
 // (Postgres).
 func SharedPool(db *sql.DB) *Pools { return &Pools{Write: db, Read: db} }
 
-// SerialWriter routes reads to read and writes to write, one writer at a
-// time (SQLite).
-func SerialWriter(write, read *sql.DB) *Pools {
-	return &Pools{Write: write, Read: read, gate: make(chan struct{}, 1)}
+// SerialWriter routes reads to read, which has readers connections, and
+// writes to write, one writer at a time (SQLite).
+func SerialWriter(write, read *sql.DB, readers int) *Pools {
+	return &Pools{Write: write, Read: read, gate: make(chan struct{}, 1), readSlots: make(chan struct{}, readers)}
 }
 
 // Run attaches background upkeep, already started, to the pools.
@@ -114,8 +118,11 @@ func (p *Pools) QueryContext(ctx context.Context, query string, args ...any) (*s
 	if !isRead(query) {
 		return p.Write.QueryContext(ctx, query, args...)
 	}
-	p.reads.RLock()
-	defer p.reads.RUnlock()
+	done, err := p.startRead(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer done()
 	return p.Read.QueryContext(ctx, query, args...)
 }
 
@@ -124,9 +131,32 @@ func (p *Pools) QueryRowContext(ctx context.Context, query string, args ...any) 
 	if !isRead(query) {
 		return p.Write.QueryRowContext(ctx, query, args...)
 	}
-	p.reads.RLock()
-	defer p.reads.RUnlock()
+	done, err := p.startRead(ctx)
+	if err != nil {
+		// ctx has ended: the row carries its error.
+		return p.Read.QueryRowContext(ctx, query, args...)
+	}
+	defer done()
 	return p.Read.QueryRowContext(ctx, query, args...)
+}
+
+// startRead waits until a read may start: a slot is free and no Pause is
+// on. The caller calls done once the statement has started; its rows may
+// still be read after that.
+func (p *Pools) startRead(ctx context.Context) (done func(), err error) {
+	if p.readSlots == nil {
+		return func() {}, nil
+	}
+	select {
+	case p.readSlots <- struct{}{}:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	p.reads.RLock()
+	return func() {
+		p.reads.RUnlock()
+		<-p.readSlots
+	}, nil
 }
 
 // Ping checks both pools reach the database and background upkeep works.

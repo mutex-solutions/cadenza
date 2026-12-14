@@ -50,7 +50,7 @@ func memDB(t *testing.T) *sql.DB {
 
 func TestLockWriteLetsOneWriterIn(t *testing.T) {
 	d := memDB(t)
-	p := SerialWriter(d, d)
+	p := SerialWriter(d, d, 1)
 	var inside atomic.Int32
 	var wg sync.WaitGroup
 	for range 16 {
@@ -77,7 +77,7 @@ func TestLockWriteLetsOneWriterIn(t *testing.T) {
 
 func TestLockWriteGivesUpWithContext(t *testing.T) {
 	d := memDB(t)
-	p := SerialWriter(d, d)
+	p := SerialWriter(d, d, 1)
 	unlock, err := p.LockWrite(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -98,7 +98,7 @@ func TestLockWriteGivesUpWithContext(t *testing.T) {
 
 func TestPauseHoldsWritersAndReadsUntilResumed(t *testing.T) {
 	d := memDB(t)
-	p := SerialWriter(d, d)
+	p := SerialWriter(d, d, 1)
 	resume, err := p.Pause(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -120,6 +120,30 @@ func TestPauseHoldsWritersAndReadsUntilResumed(t *testing.T) {
 	var n int
 	if err := p.QueryRowContext(context.Background(), `SELECT 1`).Scan(&n); err != nil || n != 1 {
 		t.Fatalf("read after resume: %d, %v", n, err)
+	}
+}
+
+// No more reads start at once than the read pool has connections; one that
+// cannot start gives up with its context.
+func TestReadsStartWithinTheirSlots(t *testing.T) {
+	d := memDB(t)
+	p := SerialWriter(d, d, 1)
+	done, err := p.startRead(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := p.QueryContext(ctx, `SELECT 1`); !errors.Is(err, context.Canceled) {
+		t.Fatalf("a read started without a free slot: %v", err)
+	}
+	var n int
+	if err := p.QueryRowContext(ctx, `SELECT 1`).Scan(&n); !errors.Is(err, context.Canceled) {
+		t.Fatalf("a one-row read started without a free slot: %v", err)
+	}
+	done()
+	if err := p.QueryRowContext(context.Background(), `SELECT 1`).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("read once the slot is free: %d, %v", n, err)
 	}
 }
 
@@ -150,7 +174,7 @@ func TestBackgroundFailsPingAndStopsOnClose(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := SerialWriter(d, d)
+	p := SerialWriter(d, d, 1)
 	bg := &fakeBackground{}
 	p.Run(bg)
 	ctx := context.Background()
@@ -176,7 +200,7 @@ func TestRoutesStatements(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	p := SerialWriter(w, r)
+	p := SerialWriter(w, r, 1)
 	ctx := context.Background()
 	if _, err := p.ExecContext(ctx, `INSERT INTO t (v) VALUES (1)`); err != nil {
 		t.Fatal(err)

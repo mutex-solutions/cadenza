@@ -64,7 +64,7 @@ func openPools(ctx context.Context, path string, wrap sqlstore.DriverWrapper) (*
 		if err != nil {
 			return nil, err
 		}
-		return sqlstore.SerialWriter(mem, mem), nil
+		return sqlstore.SerialWriter(mem, mem, 1), nil
 	}
 	w, err := openPool(path, wrap, 1, roleWriter)
 	if err != nil {
@@ -74,7 +74,8 @@ func openPools(ctx context.Context, path string, wrap sqlstore.DriverWrapper) (*
 	if err := w.Ping(); err != nil {
 		return nil, errors.Join(err, w.Close())
 	}
-	r, err := openPool(path, wrap, readers(), roleReader)
+	n := readers()
+	r, err := openPool(path, wrap, n, roleReader)
 	if err != nil {
 		return nil, errors.Join(err, w.Close())
 	}
@@ -85,7 +86,7 @@ func openPools(ctx context.Context, path string, wrap sqlstore.DriverWrapper) (*
 	if err != nil {
 		return nil, errors.Join(err, r.Close(), w.Close())
 	}
-	pools := sqlstore.SerialWriter(w, r)
+	pools := sqlstore.SerialWriter(w, r, n)
 	cp := newCheckpointer(c, pools, restartOverPages)
 	cp.start(ctx, checkpointEvery)
 	pools.Run(cp)
