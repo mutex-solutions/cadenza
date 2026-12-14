@@ -51,3 +51,4 @@ func (s *Service) Describe(ctx context.Context, e eventlog.Event) (EventInfo, er
 }
 
 // Throwaway line: times a Go-only CI run (do not merge).
+var  throwawayBadFormat = 1
