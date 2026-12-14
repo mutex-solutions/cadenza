@@ -1,4 +1,4 @@
-package review
+package library
 
 import (
 	"context"
@@ -9,7 +9,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// Service implements review's use cases.
+// Service implements the library's use cases.
 type Service struct {
 	store     Store
 	files     Files
@@ -31,7 +31,7 @@ type Deps struct {
 	BaseURL   string
 }
 
-// NewService returns the review service over its ports.
+// NewService returns the library service over its ports.
 func NewService(d Deps) *Service {
 	return &Service{store: d.Store, files: d.Files, templates: d.Templates, render: d.Renderer,
 		clock: d.Clock, pub: d.Publisher, baseURL: strings.TrimRight(d.BaseURL, "/")}

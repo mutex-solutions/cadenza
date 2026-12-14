@@ -11,15 +11,15 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/files"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/library"
 	"github.com/mutex-solutions/cadenza/internal/media"
-	"github.com/mutex-solutions/cadenza/internal/review"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 // Store is what both database engines provide that the generator needs.
 type Store interface {
 	Access() access.Store
-	Review() review.Store
+	Library() library.Store
 	Files() files.Repo
 	Catalog() catalog.Repo
 }
@@ -32,7 +32,7 @@ var start = time.Date(2026, 1, 5, 8, 0, 0, 0, time.UTC)
 type services struct {
 	clock   *kernel.FakeClock
 	access  *access.Service
-	review  *review.Service
+	library *library.Service
 	catalog *catalog.Service
 	blobs   *knownBlobs
 }
@@ -48,7 +48,7 @@ func wire(st Store) *services {
 		clock:   clock,
 		access:  access.NewService(st.Access(), clock, bus),
 		catalog: catSvc,
-		review: review.NewService(review.Deps{Store: st.Review(), Files: fileSvc, Templates: catSvc, Renderer: md,
+		library: library.NewService(library.Deps{Store: st.Library(), Files: fileSvc, Templates: catSvc, Renderer: md,
 			Clock: clock, Publisher: bus, BaseURL: "http://bench.invalid"}),
 		blobs: blobs,
 	}

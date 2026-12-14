@@ -56,7 +56,7 @@ func newWorld(t *testing.T) *world {
 	blobSrv := httptest.NewServer(e.Blobs.Handler())
 	t.Cleanup(blobSrv.Close)
 	e.Blobs.URL = blobSrv.URL
-	api := httpapi.New(httpapi.Deps{Access: e.Access, Review: e.Review, Files: e.Files, Catalog: e.Catalog, Notify: e.Notify,
+	api := httpapi.New(httpapi.Deps{Access: e.Access, Library: e.Library, Files: e.Files, Catalog: e.Catalog, Notify: e.Notify,
 		Events: e.Store.Events(), Bus: e.Bus, Clock: kernel.SystemClock{}, Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Version: "test", MinCLIVersion: "0.1.0"})
 	srv := httptest.NewServer(api)
@@ -200,7 +200,7 @@ func TestShowAskWaitResponses(t *testing.T) {
 	if again["post"] != post {
 		t.Fatal("repeating the same show must not duplicate it")
 	}
-	v, err := w.Review.ThreadView(context.Background(), w.owner, thread)
+	v, err := w.Library.ThreadView(context.Background(), w.owner, thread)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -219,7 +219,7 @@ func TestShowAskWaitResponses(t *testing.T) {
 	photo := w.Upload("photo.webp", "image/webp", []byte("photo-bytes"))
 	go func() {
 		time.Sleep(200 * time.Millisecond)
-		if _, err := w.Review.Answer(context.Background(), w.owner, qid, spec.AnswerInput{Choice: "yes", Text: "make it bold", Files: []media.FileRef{photo}}); err != nil {
+		if _, err := w.Library.Answer(context.Background(), w.owner, qid, spec.AnswerInput{Choice: "yes", Text: "make it bold", Files: []media.FileRef{photo}}); err != nil {
 			t.Error(err)
 		}
 	}()
@@ -243,7 +243,7 @@ func TestShowAskWaitResponses(t *testing.T) {
 	if items := w.mustRun("inbox")["items"].([]any); len(items) != 0 {
 		t.Fatalf("the answer wait returned must not come back in responses: %v", items)
 	}
-	tv, _ := w.Review.ThreadView(context.Background(), w.owner, thread)
+	tv, _ := w.Library.ThreadView(context.Background(), w.owner, thread)
 	if len(tv.Replies) != 1 || !tv.Replies[0].Delivered {
 		t.Fatalf("the answer must show as delivered: %+v", tv.Replies)
 	}
@@ -252,7 +252,7 @@ func TestShowAskWaitResponses(t *testing.T) {
 		t.Fatalf("threads %v", threads)
 	}
 	w.mustRun("done", "--summary", "shipped")
-	v, _ = w.Review.ThreadView(context.Background(), w.owner, thread)
+	v, _ = w.Library.ThreadView(context.Background(), w.owner, thread)
 	if v.Thread.Status != spec.ThreadReady {
 		t.Fatalf("done: status %s", v.Thread.Status)
 	}
@@ -264,7 +264,7 @@ func TestShowPlainFilesAndTextSummary(t *testing.T) {
 	w.writeFile("report.html", []byte("<!doctype html><title>r</title><p>all good"))
 	w.writeFile("notes.md", []byte("# Notes\nTwo fixes."))
 	show := w.mustRun("post", "--title", "Perf report", "report.html", "notes.md")
-	v, _ := w.Review.ThreadView(context.Background(), w.owner, show["thread"].(string))
+	v, _ := w.Library.ThreadView(context.Background(), w.owner, show["thread"].(string))
 	p := v.Posts[0]
 	if len(p.Attachments) != 1 || p.Attachments[0].File.Type != "text/html" || !strings.Contains(p.SummaryHTML, "Two fixes") {
 		t.Fatalf("post %+v", p)
@@ -377,7 +377,7 @@ func TestReplyAndCommentFlow(t *testing.T) {
 	w.login()
 	w.writeFile("a.html", []byte("<p>x"))
 	show := w.mustRun("post", "--title", "x", "a.html")
-	rep, err := w.Review.AddReply(context.Background(), w.owner, spec.ReplyInput{PostID: show["post"].(string), Kind: spec.ReplyComment,
+	rep, err := w.Library.AddReply(context.Background(), w.owner, spec.ReplyInput{PostID: show["post"].(string), Kind: spec.ReplyComment,
 		Text: "move left", Spot: &spec.Spot{X: 0.1, Y: 0.2}})
 	if err != nil {
 		t.Fatal(err)
@@ -387,7 +387,7 @@ func TestReplyAndCommentFlow(t *testing.T) {
 		t.Fatalf("next step %v", resp["next_step"])
 	}
 	w.mustRun("reply", rep.ReplyID, "fixed", "in", "round", "2")
-	v, _ := w.Review.ThreadView(context.Background(), w.owner, show["thread"].(string))
+	v, _ := w.Library.ThreadView(context.Background(), w.owner, show["thread"].(string))
 	if v.Replies[0].AgentReply != "fixed in round 2" {
 		t.Fatalf("agent reply %+v", v.Replies[0])
 	}
@@ -401,7 +401,7 @@ func TestWaitExitCodes(t *testing.T) {
 	if out, code := w.run("wait", q1); code != spec.ExitReplaced || !strings.Contains(out, q2) {
 		t.Fatalf("replaced: %d %s", code, out)
 	}
-	if err := w.Review.Dismiss(context.Background(), w.owner, q2); err != nil {
+	if err := w.Library.Dismiss(context.Background(), w.owner, q2); err != nil {
 		t.Fatal(err)
 	}
 	if _, code := w.run("wait", q2, "--timeout", "1m"); code != spec.ExitDismissed {

@@ -5,13 +5,13 @@ import (
 	"encoding/json"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/review"
+	"github.com/mutex-solutions/cadenza/internal/library"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/template"
 )
 
 // Service lists, shows, creates and checks templates. It implements
-// review.Templates.
+// library.Templates.
 type Service struct {
 	repo   Repo
 	render template.Renderer
@@ -23,7 +23,7 @@ func NewService(repo Repo, render template.Renderer, clock kernel.Clock) *Servic
 	return &Service{repo: repo, render: render, clock: clock}
 }
 
-var _ review.Templates = (*Service)(nil)
+var _ library.Templates = (*Service)(nil)
 
 // Lookup finds a template: built-ins first (their names are reserved), then
 // the owner's custom templates. Version 0 means the latest.
@@ -56,22 +56,22 @@ func (s *Service) Lookup(ctx context.Context, owner kernel.OwnerID, name string,
 }
 
 // Check validates filled template data and renders it for the apps.
-func (s *Service) Check(ctx context.Context, owner kernel.OwnerID, name string, version int, data json.RawMessage) (review.Checked, error) {
+func (s *Service) Check(ctx context.Context, owner kernel.OwnerID, name string, version int, data json.RawMessage) (library.Checked, error) {
 	d, _, err := s.Lookup(ctx, owner, name, version)
 	if err != nil {
-		return review.Checked{}, err
+		return library.Checked{}, err
 	}
 	res, err := d.Validate(data, template.Remote)
 	if err != nil {
-		return review.Checked{}, err
+		return library.Checked{}, err
 	}
 	view, err := d.Render(data, s.render)
 	if err != nil {
-		return review.Checked{}, err
+		return library.Checked{}, err
 	}
-	out := review.Checked{Version: d.Version, Files: res.Refs, View: view}
+	out := library.Checked{Version: d.Version, Files: res.Refs, View: view}
 	if text, choices, ok := d.Question(data); ok {
-		out.Question = &review.TemplateQuestion{Text: text, Choices: choices}
+		out.Question = &library.TemplateQuestion{Text: text, Choices: choices}
 	}
 	return out, nil
 }

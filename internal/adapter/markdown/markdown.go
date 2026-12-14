@@ -1,5 +1,5 @@
 // Package markdown renders short markdown from agents and owners into HTML
-// that is safe to put in a page. It implements review.Renderer with goldmark.
+// that is safe to put in a page. It implements library.Renderer with goldmark.
 //
 // Safety comes from three things: raw HTML in the input is never rendered
 // (goldmark's unsafe mode stays off), links and images keep only http,
@@ -15,13 +15,13 @@ import (
 	"github.com/yuin/goldmark/parser"
 	"github.com/yuin/goldmark/util"
 
-	"github.com/mutex-solutions/cadenza/internal/review"
+	"github.com/mutex-solutions/cadenza/internal/library"
 )
 
 // MaxInput is the most characters (runes) rendered; the rest is cut off.
 const MaxInput = 50_000
 
-var _ review.Renderer = (*Renderer)(nil)
+var _ library.Renderer = (*Renderer)(nil)
 
 // Renderer turns markdown into sanitized HTML. It is safe for concurrent use.
 type Renderer struct {

@@ -103,7 +103,7 @@ linters:
           # transport, the CLI or an SDK: declare a port in ports.go instead.
           list-mode: strict
           files:
-            - "**/internal/review/**"
+            - "**/internal/library/**"
             - "**/internal/catalog/**"
             - "**/internal/files/**"
             - "**/internal/notify/**"
@@ -116,7 +116,7 @@ linters:
             - github.com/mutex-solutions/cadenza/internal/media
             - github.com/mutex-solutions/cadenza/internal/template
             - github.com/mutex-solutions/cadenza/internal/access
-            - github.com/mutex-solutions/cadenza/internal/review
+            - github.com/mutex-solutions/cadenza/internal/library
             - github.com/mutex-solutions/cadenza/internal/catalog
             - github.com/mutex-solutions/cadenza/internal/files
             - github.com/mutex-solutions/cadenza/internal/notify
@@ -141,7 +141,7 @@ linters:
             - github.com/mutex-solutions/cadenza/internal/media
             - github.com/mutex-solutions/cadenza/internal/template
             - github.com/mutex-solutions/cadenza/internal/access
-            - github.com/mutex-solutions/cadenza/internal/review
+            - github.com/mutex-solutions/cadenza/internal/library
             - github.com/mutex-solutions/cadenza/internal/catalog
             - github.com/mutex-solutions/cadenza/internal/files
             - github.com/mutex-solutions/cadenza/internal/notify
@@ -188,7 +188,7 @@ linters:
               desc: testkit is for tests only
             - pkg: github.com/mutex-solutions/cadenza/internal/access
               desc: the CLI never links server contexts; shared values belong in internal/spec or internal/kernel
-            - pkg: github.com/mutex-solutions/cadenza/internal/review
+            - pkg: github.com/mutex-solutions/cadenza/internal/library
               desc: the CLI never links server contexts; shared values belong in internal/spec or internal/kernel
             - pkg: github.com/mutex-solutions/cadenza/internal/catalog
               desc: the CLI never links server contexts; shared values belong in internal/spec or internal/kernel
@@ -224,11 +224,11 @@ linters:
           deny:
             - pkg: github.com/mutex-solutions/cadenza/internal/access/
               desc: use the access service API, not its sub-packages
-        no-internals-of-review:
-          files: ["$all", "!**/internal/review/**"]
+        no-internals-of-library:
+          files: ["$all", "!**/internal/library/**"]
           deny:
-            - pkg: github.com/mutex-solutions/cadenza/internal/review/
-              desc: use the review service API, not its sub-packages
+            - pkg: github.com/mutex-solutions/cadenza/internal/library/
+              desc: use the library service API, not its sub-packages
         no-internals-of-catalog:
           files: ["$all", "!**/internal/catalog/**"]
           deny:
@@ -309,19 +309,19 @@ linters:
       - path: internal/media/detect\.go$
         linters: [gocyclo]
         text: 'of func `(Detect)` is high'
-      - path: internal/review/agent\.go$
+      - path: internal/library/agent\.go$
         linters: [gocyclo]
         text: 'of func `(\(\*Service\)\.Ask|\(\*Service\)\.Show)` is high'
-      - path: internal/review/aggregate_test\.go$
+      - path: internal/library/aggregate_test\.go$
         linters: [gocyclo]
         text: 'of func `(TestThreadLifecycle)` is high'
-      - path: internal/review/nextstep\.go$
+      - path: internal/library/nextstep\.go$
         linters: [gocyclo]
         text: 'of func `(NextStep)` is high'
-      - path: internal/review/owner\.go$
+      - path: internal/library/owner\.go$
         linters: [gocyclo]
         text: 'of func `(\(\*Service\)\.AddReply)` is high'
-      - path: internal/review/service_test\.go$
+      - path: internal/library/service_test\.go$
         linters: [gocyclo]
         text: 'of func `(TestAskAnswerWaitResponsesAck|TestShowCreatesThreadAndIsIdempotent|TestVerdictsCommentsAndAgentReply)` is high'
       - path: internal/server/httpapi/api_test\.go$

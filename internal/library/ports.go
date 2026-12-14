@@ -1,4 +1,4 @@
-package review
+package library
 
 import (
 	"context"
@@ -11,7 +11,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
-// Repo is the storage review needs. Get* methods return a kernel NotFound
+// Repo is the storage the library needs. Get* methods return a kernel NotFound
 // error when nothing matches.
 type Repo interface {
 	CreateThread(ctx context.Context, t *Thread) error
@@ -70,7 +70,7 @@ type Publisher interface {
 	Released() int64
 }
 
-// Files is what review needs from file storage.
+// Files is what the library needs from file storage.
 type Files interface {
 	// Confirm checks that every file's bytes are stored, recording them for
 	// the owner. A post is saved only after this passes.

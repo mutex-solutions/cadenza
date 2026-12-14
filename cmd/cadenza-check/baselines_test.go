@@ -78,3 +78,24 @@ func TestBaselinesNeedsTheBranch(t *testing.T) {
 		t.Fatalf("no main branch: %d %s", code, out)
 	}
 }
+
+// Moving a listed file moves its entry: that is not adding one.
+func TestBaselinesFollowRenames(t *testing.T) {
+	repo(t, map[string]string{
+		"scripts/size-baseline.txt": "func-lines old/a.go F 90\n",
+		"old/a.go":                  "package a\n\n// F is long.\nfunc F() {}\n",
+	})
+	gitT(t, "add", "-A")
+	gitT(t, "commit", "-q", "-m", "base")
+	gitT(t, "branch", "-M", "main")
+	gitT(t, "switch", "-q", "-c", "work")
+	gitT(t, "mv", "old", "new")
+	write(t, "scripts/size-baseline.txt", "func-lines new/a.go F 90\n")
+	if code, out := checkBaselines(); code != 0 {
+		t.Fatalf("renamed: %d %s", code, out)
+	}
+	write(t, "scripts/size-baseline.txt", "func-lines new/a.go F 91\n")
+	if code, out := checkBaselines(); code != 1 || !strings.Contains(out, "raised from 90 to 91: func-lines new/a.go F") {
+		t.Fatalf("a renamed entry still may not grow: %d %s", code, out)
+	}
+}

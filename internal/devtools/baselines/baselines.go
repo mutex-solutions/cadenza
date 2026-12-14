@@ -125,3 +125,30 @@ func Grown(before, now Entries) []string {
 	sort.Strings(out)
 	return out
 }
+
+// Renamed returns the entries with each renamed file's old path replaced by
+// its new one, so moving a listed file (renames maps old path to new) is not
+// seen as adding an entry. A path appears in a key as a field of its own,
+// either plain (the size baseline) or as the regular expression
+// .golangci.yml uses (`internal/cli/client\.go$`).
+func (e Entries) Renamed(renames map[string]string) Entries {
+	if len(renames) == 0 {
+		return e
+	}
+	fields := map[string]string{}
+	for old, now := range renames {
+		fields[old] = now
+		fields[regexp.QuoteMeta(old)+"$"] = regexp.QuoteMeta(now) + "$"
+	}
+	out := Entries{}
+	for k, v := range e {
+		parts := strings.Split(k, " ")
+		for i, p := range parts {
+			if now, ok := fields[p]; ok {
+				parts[i] = now
+			}
+		}
+		out[strings.Join(parts, " ")] = v
+	}
+	return out
+}

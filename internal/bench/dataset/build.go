@@ -7,8 +7,8 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/adapter/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/library"
 	"github.com/mutex-solutions/cadenza/internal/media"
-	"github.com/mutex-solutions/cadenza/internal/review"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
@@ -18,7 +18,7 @@ type builder struct {
 	c      *content
 	m      *Manifest
 	owner  kernel.OwnerID
-	actors []review.Actor // one per Manifest.Sessions entry
+	actors []library.Actor // one per Manifest.Sessions entry
 }
 
 // Build fills an empty store with the library described by shape and returns
@@ -112,7 +112,7 @@ func (b *builder) pairMachine(ctx context.Context, i int) error {
 			return err
 		}
 		b.m.Sessions = append(b.m.Sessions, sess)
-		b.actors = append(b.actors, review.Actor{Owner: p.Owner, SessionID: p.SessionID, MachineID: p.MachineID,
+		b.actors = append(b.actors, library.Actor{Owner: p.Owner, SessionID: p.SessionID, MachineID: p.MachineID,
 			MachineName: p.MachineName, Agent: p.Agent})
 	}
 	return nil
@@ -123,7 +123,7 @@ func (b *builder) artifact(ctx context.Context, i int) error {
 	sess := b.c.rng.IntN(len(b.actors))
 	a := b.actors[sess]
 	b.s.clock.Advance(time.Duration(1+b.c.rng.IntN(20)) * time.Minute)
-	first, err := b.s.review.Show(ctx, a, spec.ShowInput{NewThread: true, Title: b.c.title(i), Summary: b.c.summary(),
+	first, err := b.s.library.Show(ctx, a, spec.ShowInput{NewThread: true, Title: b.c.title(i), Summary: b.c.summary(),
 		RetryID: fmt.Sprintf("a%d-p0", i), Attachments: b.c.attachments(b.s.blobs)})
 	if err != nil {
 		return err
@@ -131,7 +131,7 @@ func (b *builder) artifact(ctx context.Context, i int) error {
 	posts := []string{first.PostID}
 	for j := range b.c.extraPosts() {
 		b.s.clock.Advance(time.Duration(1+b.c.rng.IntN(10)) * time.Minute)
-		out, err := b.s.review.Show(ctx, a, spec.ShowInput{ThreadID: first.ThreadID, Title: fmt.Sprintf("Round %d", j+2),
+		out, err := b.s.library.Show(ctx, a, spec.ShowInput{ThreadID: first.ThreadID, Title: fmt.Sprintf("Round %d", j+2),
 			Summary: b.c.summary(), RetryID: fmt.Sprintf("a%d-p%d", i, j+1), Attachments: b.c.attachments(b.s.blobs)})
 		if err != nil {
 			return err

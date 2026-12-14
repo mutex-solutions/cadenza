@@ -15,16 +15,16 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/files"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/library"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/notify"
-	"github.com/mutex-solutions/cadenza/internal/review"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 // Store is what both engines provide.
 type Store interface {
 	Access() access.Store
-	Review() review.Store
+	Library() library.Store
 	Files() files.Repo
 	Catalog() catalog.Repo
 	Notify() notify.Repo
@@ -184,13 +184,13 @@ func testAccess(t *testing.T, s Store) {
 }
 
 func testThreads(t *testing.T, s Store) {
-	r := s.Review()
+	r := s.Library()
 	mID, sID := seed(t, s)
 	_, err := r.LatestOpenThread(ctx, owner, sID)
 	wantNotFound(t, err)
-	a := review.Actor{Owner: owner, SessionID: sID, MachineID: mID}
-	older := review.NewThread(a, "older", t0)
-	newer := review.NewThread(a, "newer", t0.Add(time.Minute))
+	a := library.Actor{Owner: owner, SessionID: sID, MachineID: mID}
+	older := library.NewThread(a, "older", t0)
+	newer := library.NewThread(a, "newer", t0.Add(time.Minute))
 	must(t, r.CreateThread(ctx, older))
 	must(t, r.CreateThread(ctx, newer))
 	older.MarkRead(t0.Add(time.Hour))
@@ -236,13 +236,13 @@ func testThreads(t *testing.T, s Store) {
 }
 
 func testPosts(t *testing.T, s Store) {
-	r := s.Review()
+	r := s.Library()
 	mID, sID := seed(t, s)
-	th := review.NewThread(review.Actor{Owner: owner, SessionID: sID, MachineID: mID}, "x", t0)
+	th := library.NewThread(library.Actor{Owner: owner, SessionID: sID, MachineID: mID}, "x", t0)
 	must(t, r.CreateThread(ctx, th))
 	ref := &media.FileRef{SHA256: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08", Size: 3, Type: media.TypeHTML, Name: "a.html"}
-	p := &review.Post{ID: "p_1", Owner: owner, ThreadID: th.ID, Seq: 1, Title: "t", Summary: "s", SummaryHTML: "<p>s</p>",
-		SessionID: sID, RetryID: "r1", CreatedAt: t0, Attachments: []review.Attachment{
+	p := &library.Post{ID: "p_1", Owner: owner, ThreadID: th.ID, Seq: 1, Title: "t", Summary: "s", SummaryHTML: "<p>s</p>",
+		SessionID: sID, RetryID: "r1", CreatedAt: t0, Attachments: []library.Attachment{
 			{Index: 0, Template: "ui-change", Version: 1, Data: json.RawMessage(`{"a":1}`), View: json.RawMessage(`{"v":1}`)},
 			{Index: 1, File: ref},
 		}}
@@ -254,8 +254,8 @@ func testPosts(t *testing.T, s Store) {
 		got.Attachments[0].File != nil || got.SummaryHTML != "<p>s</p>" {
 		t.Fatalf("post round trip: %+v", got)
 	}
-	p2 := &review.Post{ID: "p_2", Owner: owner, ThreadID: th.ID, Seq: 2, Title: "t2", SessionID: sID, RetryID: "r2", CreatedAt: t0,
-		Attachments: []review.Attachment{{Index: 0, File: ref}}}
+	p2 := &library.Post{ID: "p_2", Owner: owner, ThreadID: th.ID, Seq: 2, Title: "t2", SessionID: sID, RetryID: "r2", CreatedAt: t0,
+		Attachments: []library.Attachment{{Index: 0, File: ref}}}
 	must(t, r.CreatePost(ctx, p2))
 	dup := *p2
 	dup.ID, dup.Seq = "p_3", 3
@@ -276,14 +276,14 @@ func testPosts(t *testing.T, s Store) {
 }
 
 func testQuestions(t *testing.T, s Store) {
-	r := s.Review()
+	r := s.Library()
 	mID, sID := seed(t, s)
-	th := review.NewThread(review.Actor{Owner: owner, SessionID: sID, MachineID: mID}, "x", t0)
+	th := library.NewThread(library.Actor{Owner: owner, SessionID: sID, MachineID: mID}, "x", t0)
 	must(t, r.CreateThread(ctx, th))
-	q := &review.Question{ID: "q_1", Owner: owner, ThreadID: th.ID, SessionID: sID, Text: "keep?", TextHTML: "<p>keep?</p>",
+	q := &library.Question{ID: "q_1", Owner: owner, ThreadID: th.ID, SessionID: sID, Text: "keep?", TextHTML: "<p>keep?</p>",
 		Choices: []string{"yes", "no"}, Waiting: true, NotifyTitle: "n", Status: spec.QuestionOpen, RetryID: "r1", CreatedAt: t0}
 	must(t, r.CreateQuestion(ctx, q))
-	q2 := &review.Question{ID: "q_2", Owner: owner, ThreadID: th.ID, SessionID: sID, Text: "free", Status: spec.QuestionOpen,
+	q2 := &library.Question{ID: "q_2", Owner: owner, ThreadID: th.ID, SessionID: sID, Text: "free", Status: spec.QuestionOpen,
 		RetryID: "r2", CreatedAt: t0.Add(time.Second)}
 	must(t, r.CreateQuestion(ctx, q2))
 	got, err := r.GetQuestionByRetry(ctx, owner, sID, "r1")
@@ -313,13 +313,13 @@ func testQuestions(t *testing.T, s Store) {
 }
 
 func testReplies(t *testing.T, s Store) {
-	r := s.Review()
+	r := s.Library()
 	mID, sID := seed(t, s)
-	th := review.NewThread(review.Actor{Owner: owner, SessionID: sID, MachineID: mID}, "x", t0)
+	th := library.NewThread(library.Actor{Owner: owner, SessionID: sID, MachineID: mID}, "x", t0)
 	must(t, r.CreateThread(ctx, th))
 	files := []media.FileRef{{SHA256: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08", Size: 3, Type: media.TypeWebP, Name: "photo.webp"}}
-	mk := func(id string, seq int64, kind string) *review.Reply {
-		return &review.Reply{ID: id, Owner: owner, ThreadID: th.ID, SessionID: sID, Kind: kind, Seq: seq, CreatedAt: t0}
+	mk := func(id string, seq int64, kind string) *library.Reply {
+		return &library.Reply{ID: id, Owner: owner, ThreadID: th.ID, SessionID: sID, Kind: kind, Seq: seq, CreatedAt: t0}
 	}
 	a := mk("r_1", 10, spec.ReplyAnswer)
 	a.QuestionID, a.Choice, a.Files = "q_1", "yes", files
@@ -327,7 +327,7 @@ func testReplies(t *testing.T, s Store) {
 	c.Spot = &spec.Spot{Attachment: 0, Line: 12, Quote: "x := 1"}
 	c.Extra = json.RawMessage(`{"labels":["a"]}`)
 	n := mk("r_3", 12, spec.ReplyNote)
-	for _, x := range []*review.Reply{a, c, n} {
+	for _, x := range []*library.Reply{a, c, n} {
 		must(t, r.CreateReply(ctx, x))
 	}
 	got, err := r.AnswerFor(ctx, owner, "q_1")
