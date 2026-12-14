@@ -59,6 +59,32 @@ func TestSizeAndLineEntries(t *testing.T) {
 	}
 }
 
+func TestKeyedEntries(t *testing.T) {
+	got, err := KeyedEntries("# KB\nassets/chart.js 219\n\n viewer/viewer.js 12 \n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := (Entries{"assets/chart.js": 219, "viewer/viewer.js": 12}); !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	for _, bad := range []string{"assets/chart.js\n", "a b 3\n", "a big\n"} {
+		if _, err := KeyedEntries(bad); err == nil {
+			t.Errorf("%q: want a parse error", bad)
+		}
+	}
+}
+
+// The real bundle baseline must parse, or the shrink-only check sees nothing.
+func TestRepositoryBundleBaselineParses(t *testing.T) {
+	raw, err := os.ReadFile("../../../web/size-baseline.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := KeyedEntries(string(raw)); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestGrown(t *testing.T) {
 	before := Entries{"file-lines a.go": 600, "file-lines b.go": 700, "x": 0}
 	cases := []struct {

@@ -16,6 +16,7 @@ coverage.html
 # Web
 node_modules/
 web/**/dist/
+web/apps/web/bundle-map.html
 web/**/.expo/
 web/apps/android/android/
 web/apps/android/ios/
