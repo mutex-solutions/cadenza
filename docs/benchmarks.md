@@ -64,7 +64,8 @@ The one-off checks (query growth, binary size) run once, untimed, after the
 timed runs. For every action and quantile it compares the
 per-run values with a one-sided Mann-Whitney test. A change fails only when it
 is significant (p < 0.05) and large: p50 +15% and +0.2 ms, p95 +20% and
-+0.5 ms, p99 +30% and +1 ms. One noisy run cannot fail a build; a real
++0.5 ms. A p99 change (+30% and +1 ms, same test) is marked in the comment
+but does not fail the build. One noisy run cannot fail a build; a real
 slowdown fails it every time.
 
 What five runs can and cannot see: the test works on the five per-run values,
@@ -72,8 +73,24 @@ so its smallest possible p-value is 1/252 ≈ 0.004 (all five PR runs slower
 than all five main runs); it needs near-complete separation to fail. That is
 plenty for p50 and p95. Each run's p99 comes from 200 calls, so it is set by
 the two slowest calls, and five of them vary a lot: a p99 change has to be
-large (the +30% and +1 ms floor) and consistent to show. Small p99 drifts are
-what the nightly full tier (1,000 calls per action) and the budgets are for.
+large (the +30% and +1 ms floor) and consistent to show, and even then noise
+gets through: re-judging every 5-against-5 split of ten runs of the same
+server (five A/A jobs, 38 actions) with these rules failed p50 and p95 in 0 of
+47,880 comparisons and p99 in 177 (0.37% per action, about one pull request in
+eight), with an action's p99 varying up to 51x across the runs of one job. So
+the quick tier reports p99 and gates on p50 and p95 (issue #38).
+
+**What guards p99**, exactly:
+
+- its **budget** (`internal/bench/budget`), checked on every run, pull requests
+  included: the median p99 over the runs above the budget fails the job;
+- the **nightly full tier** (1,000 calls per action, on main): it downloads the
+  results of the last 7 nightly runs and fails when an action's p99 tonight is
+  above every one of those nights and at least 50% and 2 ms above their median
+  (`cadenza-bench compare -history`). It then opens an issue "Nightly
+  benchmarks: p99 regression" (or comments on the open one) with the actions
+  and numbers. Each night runs on a different runner, hence the wide margin; a
+  real regression persists and is flagged again the next night.
 
 The job also fails when runs are lost: if either side has fewer than five
 results (when main has the benchmark), or when an action could not even be
