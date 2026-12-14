@@ -50,7 +50,8 @@ type Repo interface {
 	MoveUndelivered(ctx context.Context, owner kernel.OwnerID, threadID, toSessionID string) error
 
 	// FileThreads lists the threads a stored file belongs to (with what the
-	// permission check needs of each), newest first, at most 100.
+	// permission check needs of each), at most 100: a file in more threads is
+	// checked against 100 of them, so the check may deny, never over-allow.
 	FileThreads(ctx context.Context, owner kernel.OwnerID, sha256 string) ([]Thread, error)
 
 	GetCursor(ctx context.Context, sessionID string) (int64, error) // 0 when unset

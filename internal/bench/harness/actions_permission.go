@@ -45,7 +45,7 @@ func permissionActions() []Action {
 		}},
 		{Name: "grant-add", Endpoint: "grant-add", Call: func(w *World, i int) Call {
 			return Call{Method: "POST", Path: "/v1/grants", Token: w.owner, Body: spec.GrantInput{ArtifactID: w.thread(i).ID,
-				Scope: spec.ScopeSession, SubjectID: fmt.Sprintf("s_bench_%s_%d", w.run, i)}}
+				Scope: spec.ScopeSession, SubjectID: fmt.Sprintf("s_bench_%s_%d", w.run, w.seq.Add(1))}}
 		}},
 	}
 }

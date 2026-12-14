@@ -613,7 +613,6 @@ const threadsWithFile = `-- name: ThreadsWithFile :many
 SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.author
 FROM artifact_files f JOIN threads t ON t.id = f.thread_id AND t.owner_id = f.owner_id
 WHERE f.owner_id = ?1 AND f.sha256 = ?2
-ORDER BY t.updated_at DESC
 LIMIT 100
 `
 
