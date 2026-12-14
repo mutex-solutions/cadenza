@@ -78,10 +78,20 @@ Every send is logged; the app's settings page shows the log and has a test butto
 
 ## Operating
 
+- **One server per database.** Live updates (the apps' change stream, agents waiting for replies) are put in
+  order inside the server process, so only one server may use a database at a time. A second one refuses to
+  start with "another Cadenza server is using this database; only one may run at a time". With Postgres the
+  server holds an advisory lock for as long as it runs; with SQLite it locks `<database file>.lock` next to the
+  database. Both are released when the process stops, even if it crashes.
+- **Upgrades and deploys: stop the old server before starting the new one.** Blue-green, rolling or other
+  overlapping deploys don't work: the new server can't start while the old one runs. The apps reconnect and catch
+  up on their own after the few seconds of downtime.
+- The Postgres `events` sequence must hand out one number at a time (`CACHE 1`, the default). The server checks
+  this at startup and tells you the fix if someone changed it.
 - `GET /healthz` answers `ok` when the database is reachable (on SQLite, also when its write-ahead log is being
   copied into the database file, which the server does every second).
-- `cadenza-server owner reset-password` sets a new owner password (reads it from stdin; stop the server first
-  when using SQLite).
+- `cadenza-server owner reset-password` sets a new owner password (reads it from stdin). Stop the server first:
+  like a second server, it needs the database to itself.
 - Back up the database. Files in storage are named by their SHA-256 and never change, so storage backups are
   simple copies.
 - The change log keeps 30 days; apps that were offline longer reload everything.

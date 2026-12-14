@@ -58,7 +58,9 @@ type Store interface {
 	InTx(ctx context.Context, fn func(Repo) error) error
 }
 
-// Publisher is told about events after their transaction commits.
+// Publisher carries a transaction's events to the live bus in sequence order:
+// append through a Batch, Commit it after the transaction commits, Abort it
+// otherwise (see eventlog.Bus).
 type Publisher interface {
-	Publish(events ...eventlog.Event)
+	Batch() *eventlog.Batch
 }

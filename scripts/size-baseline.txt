@@ -8,8 +8,7 @@
 args internal/cli/client.go App.do 8
 args internal/e2e/perf_test.go agentCall 7
 args internal/review/agent.go Service.newQuestion 12
-file-lines internal/adapter/sqlstore/sqlite/repo.go 861
-file-lines internal/review/agent.go 552
+file-lines internal/adapter/sqlstore/sqlite/repo.go 821
 file-lines internal/template/check.go 587
 func-lines internal/cli/cmd_show.go App.buildShow 101
 func-lines internal/cli/prepare/faststart.go fastStart 85
@@ -18,6 +17,5 @@ func-lines internal/review/agent.go Service.Ask 97
 func-lines internal/review/agent.go Service.Show 114
 func-lines internal/server/httpapi/api_test.go TestShowAskWaitAnswerFlow 88
 func-lines internal/server/httpapi/handlers.go API.handlers 312
-func-lines internal/server/httpapi/stream.go API.stream 97
 func-lines web/packages/viewer/src/blocks.ts renderBlock 126
 func-lines web/packages/viewer/src/viewer.ts renderPost 138

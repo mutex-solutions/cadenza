@@ -347,46 +347,6 @@ func (r *repo) ListAgentSessions(ctx context.Context, owner kernel.OwnerID) ([]a
 	return out, nil
 }
 
-// ---- events
-
-func (r *repo) AppendEvent(ctx context.Context, e *eventlog.Event) error {
-	seq, err := r.q.AppendEvent(ctx, db.AppendEventParams{OwnerID: string(e.Owner), Kind: e.Kind, ThreadID: e.ThreadID,
-		RefID: e.RefID, SessionID: e.SessionID, At: ms(e.At)})
-	if err != nil {
-		return wrap(err, "append event")
-	}
-	e.Seq = seq
-	return nil
-}
-
-func (r *repo) ListEvents(ctx context.Context, owner kernel.OwnerID, after int64, limit int) ([]eventlog.Event, error) {
-	rows, err := r.q.ListEvents(ctx, db.ListEventsParams{OwnerID: string(owner), AfterSeq: after, RowLimit: int64(limit)})
-	if err != nil {
-		return nil, wrap(err, "list events")
-	}
-	out := make([]eventlog.Event, 0, len(rows))
-	for _, e := range rows {
-		out = append(out, eventlog.Event{Seq: e.Seq, Owner: kernel.OwnerID(e.OwnerID), Kind: e.Kind, ThreadID: e.ThreadID,
-			RefID: e.RefID, SessionID: e.SessionID, At: tm(e.At)})
-	}
-	return out, nil
-}
-
-func (r *repo) OldestSeq(ctx context.Context, owner kernel.OwnerID) (int64, error) {
-	v, err := r.q.OldestEventSeq(ctx, string(owner))
-	return v, wrap(err, "oldest event")
-}
-
-func (r *repo) LatestSeq(ctx context.Context, owner kernel.OwnerID) (int64, error) {
-	v, err := r.q.LatestEventSeq(ctx, string(owner))
-	return v, wrap(err, "latest event")
-}
-
-func (r *repo) DeleteEventsBefore(ctx context.Context, before time.Time) (int64, error) {
-	n, err := r.q.DeleteEventsBefore(ctx, ms(before))
-	return n, wrap(err, "prune events")
-}
-
 // ---- review: threads
 
 func toThread(t db.Thread) *review.Thread {
