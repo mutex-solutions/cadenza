@@ -1,19 +1,18 @@
 name: Android
 
-# Builds the Android release APK and checks its size budgets. CI calls it for
-# pull requests that touch the phone app or the packages it uses, and on every
-# push to main (.github/workflows/ci.yml). On a version tag (or when run by
-# hand with a tag) the APK is attached to that GitHub release, so it can be
-# installed on a phone with `adb install`.
+# Builds the Android release APK and checks its size budgets, and keeps the
+# APK as an artifact. CI calls it for pull requests that touch the phone app
+# or the packages it uses, and on every push to main (.github/workflows/ci.yml);
+# android-release.yml calls it for a version tag and attaches the APK to the
+# release. It needs read access only.
 on:
-  push:
-    tags: ["v*"]
   workflow_call:
-  workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag to attach the APK to, e.g. v0.1.0"
-        required: true
+        description: "Version tag to build, e.g. v0.1.0 (default: the calling ref)"
+        type: string
+        default: ""
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -104,21 +103,3 @@ jobs:
         with:
           name: cadenza-android-arm64
           path: cadenza-android-arm64.apk
-
-  release:
-    name: Attach the APK to the release
-    needs: apk
-    if: startsWith(github.ref, 'refs/tags/v') || inputs.tag != ''
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v5
-        with:
-          name: cadenza-android-arm64
-      - name: Attach to the release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.tag || github.ref_name }}
-        run: gh release upload "$TAG" cadenza-android-arm64.apk --clobber --repo "$GITHUB_REPOSITORY"
