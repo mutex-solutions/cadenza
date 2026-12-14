@@ -9,7 +9,7 @@ import (
 )
 
 // Renderer turns short markdown into sanitized HTML. It matches
-// review.Renderer; the server passes its markdown adapter.
+// library.Renderer; the server passes its markdown adapter.
 type Renderer interface {
 	Render(markdown string) string
 }

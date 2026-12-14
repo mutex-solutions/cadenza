@@ -78,7 +78,7 @@ func streamAPI(t *testing.T) (*API, *access.Principal, int64) {
 	if err != nil || len(evs) < 2 {
 		t.Fatalf("want two events to catch up on, got %d (%v)", len(evs), err)
 	}
-	a := New(Deps{Access: e.Access, Review: e.Review, Files: e.Files, Catalog: e.Catalog, Notify: e.Notify,
+	a := New(Deps{Access: e.Access, Library: e.Library, Files: e.Files, Catalog: e.Catalog, Notify: e.Notify,
 		Events: e.Store.Events(), Bus: e.Bus, Clock: kernel.SystemClock{}, Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	return a, &access.Principal{Role: access.RoleOwner, Owner: owner}, evs[0].Seq
 }

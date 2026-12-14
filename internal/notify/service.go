@@ -10,7 +10,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/review"
+	"github.com/mutex-solutions/cadenza/internal/library"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
@@ -19,9 +19,9 @@ import (
 // Questions and "finished" always notify.
 const PostCooldown = 2 * time.Minute
 
-// Describer explains an event (implemented by review.Service).
+// Describer explains an event (implemented by library.Service).
 type Describer interface {
-	Describe(ctx context.Context, e eventlog.Event) (review.EventInfo, error)
+	Describe(ctx context.Context, e eventlog.Event) (library.EventInfo, error)
 }
 
 // Service sends notifications only when the owner is needed (plan D14).

@@ -24,9 +24,14 @@ func runBaselines(args []string, out io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("find the merge base with %s (in CI, check out with fetch-depth: 0): %w", *against, err)
 	}
+	base = strings.TrimSpace(base)
+	renames, err := renamedSince(base)
+	if err != nil {
+		return err
+	}
 	failed := false
 	for _, k := range baselines.Kinds {
-		grown, err := grownSince(strings.TrimSpace(base), k)
+		grown, err := grownSince(base, k, renames)
 		if err != nil {
 			return err
 		}
@@ -43,9 +48,27 @@ func runBaselines(args []string, out io.Writer) error {
 	return nil
 }
 
-// grownSince compares one baseline file with its version at base. A file
-// that didn't exist there is being introduced and has nothing to compare.
-func grownSince(base string, k baselines.Kind) ([]string, error) {
+// renamedSince maps the old path of every file renamed since base (committed
+// or not) to its new path, so a listed file that moved keeps its entry.
+func renamedSince(base string) (map[string]string, error) {
+	out, err := git("diff", "--name-status", "--find-renames", "--diff-filter=R", base)
+	if err != nil {
+		return nil, err
+	}
+	renames := map[string]string{}
+	for _, line := range strings.Split(out, "\n") {
+		// Each line is "R<similarity>\t<old>\t<new>".
+		if f := strings.Split(line, "\t"); len(f) == 3 && strings.HasPrefix(f[0], "R") {
+			renames[f[1]] = f[2]
+		}
+	}
+	return renames, nil
+}
+
+// grownSince compares one baseline file with its version at base, after
+// following renames. A file that didn't exist there is being introduced and
+// has nothing to compare.
+func grownSince(base string, k baselines.Kind, renames map[string]string) ([]string, error) {
 	listed, err := git("ls-tree", "--name-only", base, "--", k.Path)
 	if err != nil {
 		return nil, err
@@ -69,7 +92,7 @@ func grownSince(base string, k baselines.Kind) ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", k.Path, err)
 	}
-	return baselines.Grown(before, after), nil
+	return baselines.Grown(before.Renamed(renames), after), nil
 }
 
 // git runs git and returns its standard output.

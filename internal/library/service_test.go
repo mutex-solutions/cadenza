@@ -1,4 +1,4 @@
-package review_test
+package library_test
 
 import (
 	"context"
@@ -9,8 +9,8 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/library"
 	"github.com/mutex-solutions/cadenza/internal/media"
-	"github.com/mutex-solutions/cadenza/internal/review"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
 )
@@ -21,7 +21,7 @@ type fixture struct {
 	*testkit.Env
 	owner kernel.OwnerID
 	mk    string
-	a     review.Actor
+	a     library.Actor
 }
 
 func setup(t *testing.T) *fixture {
@@ -49,7 +49,7 @@ func TestShowCreatesThreadAndIsIdempotent(t *testing.T) {
 	sub := f.Bus.Subscribe(10)
 	defer sub.Close()
 	in := spec.ShowInput{Title: "Checkout redesign", Summary: "**Done**", RetryID: "r1", Attachments: []spec.Attachment{f.uiChange(t)}}
-	out, err := f.Review.Show(ctx, f.a, in)
+	out, err := f.Library.Show(ctx, f.a, in)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,11 +60,11 @@ func TestShowCreatesThreadAndIsIdempotent(t *testing.T) {
 	if kinds[0] != spec.EventThreadCreated || kinds[1] != spec.EventPostAdded {
 		t.Fatalf("events %v", kinds)
 	}
-	again, err := f.Review.Show(ctx, f.a, in)
+	again, err := f.Library.Show(ctx, f.a, in)
 	if err != nil || again != out {
 		t.Fatalf("retry must return the same result: %+v %v", again, err)
 	}
-	v, err := f.Review.ThreadView(ctx, f.owner, out.ThreadID)
+	v, err := f.Library.ThreadView(ctx, f.owner, out.ThreadID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,24 +79,24 @@ func TestShowCreatesThreadAndIsIdempotent(t *testing.T) {
 
 func TestShowContinuesLatestThreadAndHonoursNew(t *testing.T) {
 	f := setup(t)
-	first, _ := f.Review.Show(ctx, f.a, spec.ShowInput{Title: "Task A", RetryID: "r1", Attachments: []spec.Attachment{f.uiChange(t)}})
-	second, err := f.Review.Show(ctx, f.a, spec.ShowInput{Title: "Round 2", RetryID: "r2", Attachments: []spec.Attachment{f.uiChange(t)}})
+	first, _ := f.Library.Show(ctx, f.a, spec.ShowInput{Title: "Task A", RetryID: "r1", Attachments: []spec.Attachment{f.uiChange(t)}})
+	second, err := f.Library.Show(ctx, f.a, spec.ShowInput{Title: "Round 2", RetryID: "r2", Attachments: []spec.Attachment{f.uiChange(t)}})
 	if err != nil || second.ThreadID != first.ThreadID {
 		t.Fatalf("second post should continue the thread: %+v %v", second, err)
 	}
-	third, _ := f.Review.Show(ctx, f.a, spec.ShowInput{Title: "Task B", NewThread: true, RetryID: "r3", Attachments: []spec.Attachment{f.uiChange(t)}})
+	third, _ := f.Library.Show(ctx, f.a, spec.ShowInput{Title: "Task B", NewThread: true, RetryID: "r3", Attachments: []spec.Attachment{f.uiChange(t)}})
 	if third.ThreadID == first.ThreadID {
 		t.Fatal("--new must start a thread")
 	}
-	fourth, _ := f.Review.Show(ctx, f.a, spec.ShowInput{Title: "back", ThreadID: first.ThreadID, RetryID: "r4", Attachments: []spec.Attachment{f.uiChange(t)}})
+	fourth, _ := f.Library.Show(ctx, f.a, spec.ShowInput{Title: "back", ThreadID: first.ThreadID, RetryID: "r4", Attachments: []spec.Attachment{f.uiChange(t)}})
 	if fourth.ThreadID != first.ThreadID {
 		t.Fatal("explicit thread id ignored")
 	}
-	v, _ := f.Review.ThreadView(ctx, f.owner, first.ThreadID)
+	v, _ := f.Library.ThreadView(ctx, f.owner, first.ThreadID)
 	if len(v.Posts) != 3 || v.Posts[2].Seq != 3 || v.Thread.Title != "Task A" {
 		t.Fatalf("posts %+v", v.Posts)
 	}
-	if _, err := f.Review.Show(ctx, f.a, spec.ShowInput{Title: "x", ThreadID: first.ThreadID, NewThread: true, RetryID: "r5", Attachments: []spec.Attachment{f.uiChange(t)}}); !kernel.Is(err, kernel.KindInvalid) {
+	if _, err := f.Library.Show(ctx, f.a, spec.ShowInput{Title: "x", ThreadID: first.ThreadID, NewThread: true, RetryID: "r5", Attachments: []spec.Attachment{f.uiChange(t)}}); !kernel.Is(err, kernel.KindInvalid) {
 		t.Fatal("thread id with --new accepted")
 	}
 }
@@ -113,21 +113,21 @@ func TestShowValidation(t *testing.T) {
 		"empty":          {Title: "x", RetryID: "r", Attachments: []spec.Attachment{{}}},
 		"bad template":   {Title: "x", RetryID: "r", Attachments: []spec.Attachment{{Template: "ui-change", Data: json.RawMessage(`{}`)}}},
 		"not uploaded":   {Title: "x", RetryID: "r", Attachments: []spec.Attachment{{File: &missing}}},
-		"long title":     {Title: strings.Repeat("x", review.MaxTitle+1), RetryID: "r", Attachments: []spec.Attachment{{File: &file}}},
+		"long title":     {Title: strings.Repeat("x", library.MaxTitle+1), RetryID: "r", Attachments: []spec.Attachment{{File: &file}}},
 	}
 	for name, in := range cases {
-		if _, err := f.Review.Show(ctx, f.a, in); !kernel.Is(err, kernel.KindInvalid) {
+		if _, err := f.Library.Show(ctx, f.a, in); !kernel.Is(err, kernel.KindInvalid) {
 			t.Errorf("%s: want invalid, got %v", name, err)
 		}
 	}
-	if _, err := f.Review.Show(ctx, f.a, spec.ShowInput{Title: "x", RetryID: "r", Attachments: []spec.Attachment{{Template: "nope", Data: json.RawMessage(`{}`)}}}); !kernel.Is(err, kernel.KindNotFound) {
+	if _, err := f.Library.Show(ctx, f.a, spec.ShowInput{Title: "x", RetryID: "r", Attachments: []spec.Attachment{{Template: "nope", Data: json.RawMessage(`{}`)}}}); !kernel.Is(err, kernel.KindNotFound) {
 		t.Errorf("unknown template: %v", err)
 	}
-	out, err := f.Review.Show(ctx, f.a, spec.ShowInput{Title: "Perf report", RetryID: "ok", Attachments: []spec.Attachment{{File: &file}}})
+	out, err := f.Library.Show(ctx, f.a, spec.ShowInput{Title: "Perf report", RetryID: "ok", Attachments: []spec.Attachment{{File: &file}}})
 	if err != nil {
 		t.Fatalf("plain file post: %v", err)
 	}
-	v, _ := f.Review.ThreadView(ctx, f.owner, out.ThreadID)
+	v, _ := f.Library.ThreadView(ctx, f.owner, out.ThreadID)
 	if v.Posts[0].Attachments[0].File == nil || v.Posts[0].Attachments[0].File.Name != "report.html" {
 		t.Fatal("file attachment lost")
 	}
@@ -136,22 +136,22 @@ func TestShowValidation(t *testing.T) {
 func TestOptionsTemplateAsksAQuestion(t *testing.T) {
 	f := setup(t)
 	data := json.RawMessage(`{"question":"Which layout?","options":[{"title":"Single column","text":"simpler"},{"title":"Two columns","text":"denser"}],"recommendation":{"tone":"info","text":"Single column"}}`)
-	out, err := f.Review.Show(ctx, f.a, spec.ShowInput{Title: "Layout", RetryID: "r1", Attachments: []spec.Attachment{{Template: "options", Data: data}}})
+	out, err := f.Library.Show(ctx, f.a, spec.ShowInput{Title: "Layout", RetryID: "r1", Attachments: []spec.Attachment{{Template: "options", Data: data}}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if out.QuestionID == "" {
 		t.Fatal("options post must create a question")
 	}
-	again, _ := f.Review.Show(ctx, f.a, spec.ShowInput{Title: "Layout", RetryID: "r1", Attachments: []spec.Attachment{{Template: "options", Data: data}}})
+	again, _ := f.Library.Show(ctx, f.a, spec.ShowInput{Title: "Layout", RetryID: "r1", Attachments: []spec.Attachment{{Template: "options", Data: data}}})
 	if again.QuestionID != out.QuestionID {
 		t.Fatal("retry must return the same question")
 	}
-	st, _, _ := f.Review.QuestionState(ctx, f.a, out.QuestionID)
+	st, _, _ := f.Library.QuestionState(ctx, f.a, out.QuestionID)
 	if st.Status != spec.QuestionOpen {
 		t.Fatal("question not open")
 	}
-	v, _ := f.Review.ThreadView(ctx, f.owner, out.ThreadID)
+	v, _ := f.Library.ThreadView(ctx, f.owner, out.ThreadID)
 	if len(v.Questions) != 1 || len(v.Questions[0].Choices) != 2 || v.Questions[0].PostID != out.PostID {
 		t.Fatalf("question %+v", v.Questions)
 	}
@@ -159,52 +159,52 @@ func TestOptionsTemplateAsksAQuestion(t *testing.T) {
 
 func TestAskAnswerWaitResponsesAck(t *testing.T) {
 	f := setup(t)
-	show, _ := f.Review.Show(ctx, f.a, spec.ShowInput{Title: "Checkout", RetryID: "r1", Attachments: []spec.Attachment{f.uiChange(t)}})
-	ask, err := f.Review.Ask(ctx, f.a, spec.AskInput{PostID: show.PostID, Text: "Keep promo visible?", Choices: []string{"yes", "no"}, Waiting: true, RetryID: "q1"})
+	show, _ := f.Library.Show(ctx, f.a, spec.ShowInput{Title: "Checkout", RetryID: "r1", Attachments: []spec.Attachment{f.uiChange(t)}})
+	ask, err := f.Library.Ask(ctx, f.a, spec.AskInput{PostID: show.PostID, Text: "Keep promo visible?", Choices: []string{"yes", "no"}, Waiting: true, RetryID: "q1"})
 	if err != nil || ask.ThreadID != show.ThreadID {
 		t.Fatalf("ask: %+v %v", ask, err)
 	}
-	if again, _ := f.Review.Ask(ctx, f.a, spec.AskInput{Text: "Keep promo visible?", RetryID: "q1"}); again.QuestionID != ask.QuestionID {
+	if again, _ := f.Library.Ask(ctx, f.a, spec.AskInput{Text: "Keep promo visible?", RetryID: "q1"}); again.QuestionID != ask.QuestionID {
 		t.Fatal("ask retry made a duplicate")
 	}
-	st, _, err := f.Review.QuestionState(ctx, f.a, ask.QuestionID)
+	st, _, err := f.Library.QuestionState(ctx, f.a, ask.QuestionID)
 	if err != nil || st.Status != spec.QuestionOpen || st.Answer != nil {
 		t.Fatalf("open state %+v %v", st, err)
 	}
 	photo := f.Upload("photo.webp", media.TypeWebP, []byte("photo"))
-	if _, err := f.Review.Answer(ctx, f.owner, ask.QuestionID, spec.AnswerInput{Choice: "maybe"}); !kernel.Is(err, kernel.KindInvalid) {
+	if _, err := f.Library.Answer(ctx, f.owner, ask.QuestionID, spec.AnswerInput{Choice: "maybe"}); !kernel.Is(err, kernel.KindInvalid) {
 		t.Fatal("answer outside choices accepted")
 	}
-	if _, err := f.Review.Answer(ctx, f.owner, ask.QuestionID, spec.AnswerInput{Choice: "yes", Text: "and make it bold", Files: []media.FileRef{photo}}); err != nil {
+	if _, err := f.Library.Answer(ctx, f.owner, ask.QuestionID, spec.AnswerInput{Choice: "yes", Text: "and make it bold", Files: []media.FileRef{photo}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.Review.Answer(ctx, f.owner, ask.QuestionID, spec.AnswerInput{Choice: "no"}); !kernel.Is(err, kernel.KindConflict) {
+	if _, err := f.Library.Answer(ctx, f.owner, ask.QuestionID, spec.AnswerInput{Choice: "no"}); !kernel.Is(err, kernel.KindConflict) {
 		t.Fatal("answering twice")
 	}
-	st, _, _ = f.Review.QuestionState(ctx, f.a, ask.QuestionID)
+	st, _, _ = f.Library.QuestionState(ctx, f.a, ask.QuestionID)
 	if st.Status != spec.QuestionAnswered || st.Answer == nil || st.Answer.Choice != "yes" || st.Answer.Question != "Keep promo visible?" ||
 		len(st.Answer.Files) != 1 || !strings.HasPrefix(st.Answer.Files[0].URL, "https://blobs.test/get/") {
 		t.Fatalf("answered state %+v", st.Answer)
 	}
-	resp, err := f.Review.Responses(ctx, f.a)
+	resp, err := f.Library.Responses(ctx, f.a)
 	if err != nil || len(resp.Items) != 1 || resp.Items[0].Kind != spec.ReplyAnswer || !strings.HasPrefix(resp.NextStep, "Use the answers") {
 		t.Fatalf("responses %+v %v", resp, err)
 	}
 	// Not acknowledged yet: still there.
-	if again, _ := f.Review.Responses(ctx, f.a); len(again.Items) != 1 {
+	if again, _ := f.Library.Responses(ctx, f.a); len(again.Items) != 1 {
 		t.Fatal("responses must stay until acknowledged")
 	}
-	if err := f.Review.Ack(ctx, f.a, resp.Cursor); err != nil {
+	if err := f.Library.Ack(ctx, f.a, resp.Cursor); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.Review.Ack(ctx, f.a, resp.Cursor-1); err != nil {
+	if err := f.Library.Ack(ctx, f.a, resp.Cursor-1); err != nil {
 		t.Fatal("acknowledging an older cursor is a no-op")
 	}
-	after, _ := f.Review.Responses(ctx, f.a)
+	after, _ := f.Library.Responses(ctx, f.a)
 	if len(after.Items) != 0 || !strings.HasPrefix(after.NextStep, "Nothing new") {
 		t.Fatalf("after ack %+v", after)
 	}
-	v, _ := f.Review.ThreadView(ctx, f.owner, show.ThreadID)
+	v, _ := f.Library.ThreadView(ctx, f.owner, show.ThreadID)
 	if !v.Replies[0].Delivered {
 		t.Fatal("reply not marked delivered")
 	}
@@ -212,46 +212,46 @@ func TestAskAnswerWaitResponsesAck(t *testing.T) {
 
 func TestReplaceAndDismiss(t *testing.T) {
 	f := setup(t)
-	q1, _ := f.Review.Ask(ctx, f.a, spec.AskInput{Title: "Task", Text: "Use Postgres?", RetryID: "q1"})
-	q2, err := f.Review.Ask(ctx, f.a, spec.AskInput{Text: "Use Postgres 17?", Replaces: q1.QuestionID, RetryID: "q2"})
+	q1, _ := f.Library.Ask(ctx, f.a, spec.AskInput{Title: "Task", Text: "Use Postgres?", RetryID: "q1"})
+	q2, err := f.Library.Ask(ctx, f.a, spec.AskInput{Text: "Use Postgres 17?", Replaces: q1.QuestionID, RetryID: "q2"})
 	if err != nil || q2.ThreadID != q1.ThreadID {
 		t.Fatalf("replace: %+v %v", q2, err)
 	}
-	st, _, _ := f.Review.QuestionState(ctx, f.a, q1.QuestionID)
+	st, _, _ := f.Library.QuestionState(ctx, f.a, q1.QuestionID)
 	if st.Status != spec.QuestionReplaced || st.ReplacedBy != q2.QuestionID {
 		t.Fatalf("replaced state %+v", st)
 	}
-	if err := f.Review.Dismiss(ctx, f.owner, q2.QuestionID); err != nil {
+	if err := f.Library.Dismiss(ctx, f.owner, q2.QuestionID); err != nil {
 		t.Fatal(err)
 	}
-	st, _, _ = f.Review.QuestionState(ctx, f.a, q2.QuestionID)
+	st, _, _ = f.Library.QuestionState(ctx, f.a, q2.QuestionID)
 	if st.Status != spec.QuestionDismissed {
 		t.Fatal("dismiss lost")
 	}
-	if _, err := f.Review.Ask(ctx, f.a, spec.AskInput{Text: "x", Replaces: q2.QuestionID, RetryID: "q3"}); !kernel.Is(err, kernel.KindConflict) {
+	if _, err := f.Library.Ask(ctx, f.a, spec.AskInput{Text: "x", Replaces: q2.QuestionID, RetryID: "q3"}); !kernel.Is(err, kernel.KindConflict) {
 		t.Fatalf("replacing a closed question: %v", err)
 	}
-	if _, err := f.Review.Ask(ctx, f.a, spec.AskInput{Text: "x", Choices: []string{"a", "a"}, RetryID: "q4"}); !kernel.Is(err, kernel.KindInvalid) {
+	if _, err := f.Library.Ask(ctx, f.a, spec.AskInput{Text: "x", Choices: []string{"a", "a"}, RetryID: "q4"}); !kernel.Is(err, kernel.KindInvalid) {
 		t.Fatal("duplicate choices accepted")
 	}
 }
 
 func TestOtherMachinesCannotSeeThreads(t *testing.T) {
 	f := setup(t)
-	show, _ := f.Review.Show(ctx, f.a, spec.ShowInput{Title: "x", RetryID: "r1", Attachments: []spec.Attachment{f.uiChange(t)}})
-	ask, _ := f.Review.Ask(ctx, f.a, spec.AskInput{Text: "q?", RetryID: "q1"})
+	show, _ := f.Library.Show(ctx, f.a, spec.ShowInput{Title: "x", RetryID: "r1", Attachments: []spec.Attachment{f.uiChange(t)}})
+	ask, _ := f.Library.Ask(ctx, f.a, spec.AskInput{Text: "q?", RetryID: "q1"})
 	otherMK := f.Machine(t, "vm-04")
 	_, other := f.Session(t, otherMK, "session-x")
-	if _, err := f.Review.Show(ctx, other, spec.ShowInput{Title: "x", ThreadID: show.ThreadID, RetryID: "r9", Attachments: []spec.Attachment{f.uiChange(t)}}); !kernel.Is(err, kernel.KindNotFound) {
+	if _, err := f.Library.Show(ctx, other, spec.ShowInput{Title: "x", ThreadID: show.ThreadID, RetryID: "r9", Attachments: []spec.Attachment{f.uiChange(t)}}); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatal("another machine posted to the thread")
 	}
-	if _, _, err := f.Review.QuestionState(ctx, other, ask.QuestionID); !kernel.Is(err, kernel.KindNotFound) {
+	if _, _, err := f.Library.QuestionState(ctx, other, ask.QuestionID); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatal("another machine read the question")
 	}
-	if err := f.Review.Done(ctx, other, show.ThreadID, ""); !kernel.Is(err, kernel.KindNotFound) {
+	if err := f.Library.Done(ctx, other, show.ThreadID, ""); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatal("another machine finished the thread")
 	}
-	list, _ := f.Review.AgentThreads(ctx, other)
+	list, _ := f.Library.AgentThreads(ctx, other)
 	if len(list.Threads) != 0 {
 		t.Fatal("another machine listed the thread")
 	}
@@ -259,35 +259,35 @@ func TestOtherMachinesCannotSeeThreads(t *testing.T) {
 
 func TestAdoptionMovesUndeliveredReplies(t *testing.T) {
 	f := setup(t)
-	show, _ := f.Review.Show(ctx, f.a, spec.ShowInput{Title: "x", RetryID: "r1", Attachments: []spec.Attachment{f.uiChange(t)}})
-	if _, err := f.Review.AddReply(ctx, f.owner, spec.ReplyInput{PostID: show.PostID, Kind: spec.ReplyNote, Text: "looks good"}); err != nil {
+	show, _ := f.Library.Show(ctx, f.a, spec.ShowInput{Title: "x", RetryID: "r1", Attachments: []spec.Attachment{f.uiChange(t)}})
+	if _, err := f.Library.AddReply(ctx, f.owner, spec.ReplyInput{PostID: show.PostID, Kind: spec.ReplyNote, Text: "looks good"}); err != nil {
 		t.Fatal(err)
 	}
 	// After /clear the agent has a new session id on the same machine.
 	_, next := f.Session(t, f.mk, "session-2")
-	list, _ := f.Review.AgentThreads(ctx, next)
+	list, _ := f.Library.AgentThreads(ctx, next)
 	if len(list.Threads) != 1 {
 		t.Fatal("a new session on the same machine must see open threads")
 	}
-	if r, _ := f.Review.Responses(ctx, next); len(r.Items) != 0 {
+	if r, _ := f.Library.Responses(ctx, next); len(r.Items) != 0 {
 		t.Fatal("not adopted yet")
 	}
-	if _, err := f.Review.Show(ctx, next, spec.ShowInput{Title: "round 2", ThreadID: show.ThreadID, RetryID: "r2", Attachments: []spec.Attachment{f.uiChange(t)}}); err != nil {
+	if _, err := f.Library.Show(ctx, next, spec.ShowInput{Title: "round 2", ThreadID: show.ThreadID, RetryID: "r2", Attachments: []spec.Attachment{f.uiChange(t)}}); err != nil {
 		t.Fatal(err)
 	}
-	r, _ := f.Review.Responses(ctx, next)
+	r, _ := f.Library.Responses(ctx, next)
 	if len(r.Items) != 1 || r.Items[0].Text != "looks good" {
 		t.Fatalf("adopting session must receive the undelivered note: %+v", r)
 	}
-	if old, _ := f.Review.Responses(ctx, f.a); len(old.Items) != 0 {
+	if old, _ := f.Library.Responses(ctx, f.a); len(old.Items) != 0 {
 		t.Fatal("old session still receives the note")
 	}
 }
 
 func TestVerdictsCommentsAndAgentReply(t *testing.T) {
 	f := setup(t)
-	show, _ := f.Review.Show(ctx, f.a, spec.ShowInput{Title: "x", RetryID: "r1", Attachments: []spec.Attachment{f.uiChange(t)}})
-	c, err := f.Review.AddReply(ctx, f.owner, spec.ReplyInput{PostID: show.PostID, Kind: spec.ReplyComment, Text: "move left", Spot: &spec.Spot{Attachment: 0, X: 0.2, Y: 0.4}})
+	show, _ := f.Library.Show(ctx, f.a, spec.ShowInput{Title: "x", RetryID: "r1", Attachments: []spec.Attachment{f.uiChange(t)}})
+	c, err := f.Library.AddReply(ctx, f.owner, spec.ReplyInput{PostID: show.PostID, Kind: spec.ReplyComment, Text: "move left", Spot: &spec.Spot{Attachment: 0, X: 0.2, Y: 0.4}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -300,50 +300,50 @@ func TestVerdictsCommentsAndAgentReply(t *testing.T) {
 		"bad extra":            {PostID: show.PostID, Kind: spec.ReplyNote, Text: "x", Extra: json.RawMessage(`{`)},
 	}
 	for name, in := range bad {
-		if _, err := f.Review.AddReply(ctx, f.owner, in); !kernel.Is(err, kernel.KindInvalid) {
+		if _, err := f.Library.AddReply(ctx, f.owner, in); !kernel.Is(err, kernel.KindInvalid) {
 			t.Errorf("%s: want invalid, got %v", name, err)
 		}
 	}
-	if _, err := f.Review.AddReply(ctx, f.owner, spec.ReplyInput{PostID: show.PostID, Kind: spec.ReplyVerdict, Verdict: spec.VerdictRequestChanges}); err != nil {
+	if _, err := f.Library.AddReply(ctx, f.owner, spec.ReplyInput{PostID: show.PostID, Kind: spec.ReplyVerdict, Verdict: spec.VerdictRequestChanges}); err != nil {
 		t.Fatal(err)
 	}
-	v, _ := f.Review.ThreadView(ctx, f.owner, show.ThreadID)
+	v, _ := f.Library.ThreadView(ctx, f.owner, show.ThreadID)
 	if v.Thread.Status != spec.ThreadChangesRequested {
 		t.Fatalf("status %s", v.Thread.Status)
 	}
-	resp, _ := f.Review.Responses(ctx, f.a)
+	resp, _ := f.Library.Responses(ctx, f.a)
 	if len(resp.Items) != 2 || !strings.HasPrefix(resp.NextStep, "Changes requested") || resp.Items[0].Spot == nil {
 		t.Fatalf("responses %+v", resp)
 	}
-	if err := f.Review.AgentReply(ctx, f.a, c.ReplyID, "fixed in round 2"); err != nil {
+	if err := f.Library.AgentReply(ctx, f.a, c.ReplyID, "fixed in round 2"); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.Review.AgentReply(ctx, f.a, c.ReplyID, ""); !kernel.Is(err, kernel.KindInvalid) {
+	if err := f.Library.AgentReply(ctx, f.a, c.ReplyID, ""); !kernel.Is(err, kernel.KindInvalid) {
 		t.Fatal("empty agent reply accepted")
 	}
-	if _, err := f.Review.Show(ctx, f.a, spec.ShowInput{Title: "Round 2", RetryID: "r2", Attachments: []spec.Attachment{f.uiChange(t)}}); err != nil {
+	if _, err := f.Library.Show(ctx, f.a, spec.ShowInput{Title: "Round 2", RetryID: "r2", Attachments: []spec.Attachment{f.uiChange(t)}}); err != nil {
 		t.Fatal(err)
 	}
-	v, _ = f.Review.ThreadView(ctx, f.owner, show.ThreadID)
+	v, _ = f.Library.ThreadView(ctx, f.owner, show.ThreadID)
 	if v.Thread.Status != spec.ThreadActive || v.Replies[0].AgentReply != "fixed in round 2" {
 		t.Fatalf("after round 2: %s %+v", v.Thread.Status, v.Replies[0])
 	}
-	if err := f.Review.Done(ctx, f.a, "", "all fixed"); err != nil { // the session's latest thread
+	if err := f.Library.Done(ctx, f.a, "", "all fixed"); err != nil { // the session's latest thread
 		t.Fatal(err)
 	}
-	if err := f.Review.SetThreadStatus(ctx, f.owner, show.ThreadID, spec.ThreadArchived); err != nil {
+	if err := f.Library.SetThreadStatus(ctx, f.owner, show.ThreadID, spec.ThreadArchived); err != nil {
 		t.Fatal(err)
 	}
-	inbox, _ := f.Review.Inbox(ctx, f.owner, false)
-	all, _ := f.Review.Inbox(ctx, f.owner, true)
+	inbox, _ := f.Library.Inbox(ctx, f.owner, false)
+	all, _ := f.Library.Inbox(ctx, f.owner, true)
 	if len(inbox.Threads) != 0 || len(all.Threads) != 1 || all.Threads[0].Status != spec.ThreadArchived {
 		t.Fatal("archive")
 	}
-	if _, err := f.Review.Show(ctx, f.a, spec.ShowInput{Title: "x", ThreadID: show.ThreadID, RetryID: "r3", Attachments: []spec.Attachment{f.uiChange(t)}}); !kernel.Is(err, kernel.KindConflict) {
+	if _, err := f.Library.Show(ctx, f.a, spec.ShowInput{Title: "x", ThreadID: show.ThreadID, RetryID: "r3", Attachments: []spec.Attachment{f.uiChange(t)}}); !kernel.Is(err, kernel.KindConflict) {
 		t.Fatal("posting to an archived thread")
 	}
 	// Without an explicit thread, the agent starts a new one.
-	next, err := f.Review.Show(ctx, f.a, spec.ShowInput{Title: "Next task", RetryID: "r4", Attachments: []spec.Attachment{f.uiChange(t)}})
+	next, err := f.Library.Show(ctx, f.a, spec.ShowInput{Title: "Next task", RetryID: "r4", Attachments: []spec.Attachment{f.uiChange(t)}})
 	if err != nil || next.ThreadID == show.ThreadID {
 		t.Fatal("archived thread must not be continued implicitly")
 	}
@@ -351,41 +351,41 @@ func TestVerdictsCommentsAndAgentReply(t *testing.T) {
 
 func TestMarkRead(t *testing.T) {
 	f := setup(t)
-	show, _ := f.Review.Show(ctx, f.a, spec.ShowInput{Title: "x", RetryID: "r1", Attachments: []spec.Attachment{f.uiChange(t)}})
-	inbox, _ := f.Review.Inbox(ctx, f.owner, false)
+	show, _ := f.Library.Show(ctx, f.a, spec.ShowInput{Title: "x", RetryID: "r1", Attachments: []spec.Attachment{f.uiChange(t)}})
+	inbox, _ := f.Library.Inbox(ctx, f.owner, false)
 	if !inbox.Threads[0].Unread {
 		t.Fatal("new thread must be unread")
 	}
 	f.Clock.Advance(time.Second)
-	if err := f.Review.MarkRead(ctx, f.owner, show.ThreadID); err != nil {
+	if err := f.Library.MarkRead(ctx, f.owner, show.ThreadID); err != nil {
 		t.Fatal(err)
 	}
-	inbox, _ = f.Review.Inbox(ctx, f.owner, false)
+	inbox, _ = f.Library.Inbox(ctx, f.owner, false)
 	if inbox.Threads[0].Unread {
 		t.Fatal("marked read")
 	}
 	f.Clock.Advance(time.Second)
-	if _, err := f.Review.Ask(ctx, f.a, spec.AskInput{Text: "q?", RetryID: "q1"}); err != nil {
+	if _, err := f.Library.Ask(ctx, f.a, spec.AskInput{Text: "q?", RetryID: "q1"}); err != nil {
 		t.Fatal(err)
 	}
-	inbox, _ = f.Review.Inbox(ctx, f.owner, false)
+	inbox, _ = f.Library.Inbox(ctx, f.owner, false)
 	if !inbox.Threads[0].Unread {
 		t.Fatal("a new question makes it unread again")
 	}
-	if err := f.Review.MarkRead(ctx, f.owner, "t_missing"); !kernel.Is(err, kernel.KindNotFound) {
+	if err := f.Library.MarkRead(ctx, f.owner, "t_missing"); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatal("unknown thread")
 	}
 }
 
 func TestDescribe(t *testing.T) {
 	f := setup(t)
-	show, _ := f.Review.Show(ctx, f.a, spec.ShowInput{Title: "Checkout redesign", RetryID: "r1", Attachments: []spec.Attachment{f.uiChange(t)}})
-	ask, _ := f.Review.Ask(ctx, f.a, spec.AskInput{Text: "Keep promo?", Notify: "keep promo field visible?", Waiting: true, RetryID: "q1"})
-	info, err := f.Review.Describe(ctx, eventlog.Event{Owner: f.owner, Kind: spec.EventQuestionAsked, ThreadID: ask.ThreadID, RefID: ask.QuestionID})
+	show, _ := f.Library.Show(ctx, f.a, spec.ShowInput{Title: "Checkout redesign", RetryID: "r1", Attachments: []spec.Attachment{f.uiChange(t)}})
+	ask, _ := f.Library.Ask(ctx, f.a, spec.AskInput{Text: "Keep promo?", Notify: "keep promo field visible?", Waiting: true, RetryID: "q1"})
+	info, err := f.Library.Describe(ctx, eventlog.Event{Owner: f.owner, Kind: spec.EventQuestionAsked, ThreadID: ask.ThreadID, RefID: ask.QuestionID})
 	if err != nil || info.Agent != "Claude Code" || info.Machine != "vm-03" || info.Title != "keep promo field visible?" || !info.Waiting {
 		t.Fatalf("describe question %+v %v", info, err)
 	}
-	info, _ = f.Review.Describe(ctx, eventlog.Event{Owner: f.owner, Kind: spec.EventPostAdded, ThreadID: show.ThreadID, RefID: show.PostID})
+	info, _ = f.Library.Describe(ctx, eventlog.Event{Owner: f.owner, Kind: spec.EventPostAdded, ThreadID: show.ThreadID, RefID: show.PostID})
 	if !info.FirstPost || info.Title != "Checkout redesign" {
 		t.Fatalf("describe post %+v", info)
 	}
@@ -396,7 +396,7 @@ func TestStorageDownFailsClearly(t *testing.T) {
 	att := f.uiChange(t)
 	f.Blobs.Down = true
 	f.Clock.Advance(time.Second)
-	if _, err := f.Review.Show(ctx, f.a, spec.ShowInput{Title: "x", RetryID: "r1", Attachments: []spec.Attachment{att}}); !kernel.Is(err, kernel.KindUnavailable) {
+	if _, err := f.Library.Show(ctx, f.a, spec.ShowInput{Title: "x", RetryID: "r1", Attachments: []spec.Attachment{att}}); !kernel.Is(err, kernel.KindUnavailable) {
 		t.Fatalf("want unavailable, got %v", err)
 	}
 }
@@ -407,7 +407,7 @@ func TestTemplateImagePreviewsAreRecorded(t *testing.T) {
 	after := f.Upload("after.webp", media.TypeWebP, []byte("after"))
 	after.PreviewSHA256 = preview.SHA256
 	data, _ := json.Marshal(map[string]any{"summary": "x", "after": map[string]any{"file": after}})
-	if _, err := f.Review.Show(ctx, f.a, spec.ShowInput{Title: "x", RetryID: "r1", Attachments: []spec.Attachment{{Template: "ui-change", Data: data}}}); err != nil {
+	if _, err := f.Library.Show(ctx, f.a, spec.ShowInput{Title: "x", RetryID: "r1", Attachments: []spec.Attachment{{Template: "ui-change", Data: data}}}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.Files.DownloadURL(ctx, f.owner, preview.SHA256); err != nil {
@@ -416,34 +416,34 @@ func TestTemplateImagePreviewsAreRecorded(t *testing.T) {
 	missing := after
 	missing.PreviewSHA256 = strings.Repeat("e", 64)
 	data, _ = json.Marshal(map[string]any{"summary": "x", "after": map[string]any{"file": missing}})
-	if _, err := f.Review.Show(ctx, f.a, spec.ShowInput{Title: "x", RetryID: "r2", Attachments: []spec.Attachment{{Template: "ui-change", Data: data}}}); !kernel.Is(err, kernel.KindInvalid) {
+	if _, err := f.Library.Show(ctx, f.a, spec.ShowInput{Title: "x", RetryID: "r2", Attachments: []spec.Attachment{{Template: "ui-change", Data: data}}}); !kernel.Is(err, kernel.KindInvalid) {
 		t.Fatalf("a missing preview must be refused: %v", err)
 	}
 }
 
 func TestAckSpecificReplies(t *testing.T) {
 	f := setup(t)
-	ask, _ := f.Review.Ask(ctx, f.a, spec.AskInput{Title: "T", Text: "q?", Choices: []string{"a", "b"}, RetryID: "q1"})
-	out, _ := f.Review.Answer(ctx, f.owner, ask.QuestionID, spec.AnswerInput{Choice: "a"})
-	show, _ := f.Review.Show(ctx, f.a, spec.ShowInput{Title: "x", RetryID: "r1", Attachments: []spec.Attachment{f.uiChange(t)}})
-	if _, err := f.Review.AddReply(ctx, f.owner, spec.ReplyInput{PostID: show.PostID, Kind: spec.ReplyNote, Text: "later note"}); err != nil {
+	ask, _ := f.Library.Ask(ctx, f.a, spec.AskInput{Title: "T", Text: "q?", Choices: []string{"a", "b"}, RetryID: "q1"})
+	out, _ := f.Library.Answer(ctx, f.owner, ask.QuestionID, spec.AnswerInput{Choice: "a"})
+	show, _ := f.Library.Show(ctx, f.a, spec.ShowInput{Title: "x", RetryID: "r1", Attachments: []spec.Attachment{f.uiChange(t)}})
+	if _, err := f.Library.AddReply(ctx, f.owner, spec.ReplyInput{PostID: show.PostID, Kind: spec.ReplyNote, Text: "later note"}); err != nil {
 		t.Fatal(err)
 	}
 	_, other := f.Session(t, f.mk, "session-other")
-	if err := f.Review.AckReplies(ctx, other, 0, []string{out.ReplyID}); !kernel.Is(err, kernel.KindNotFound) {
+	if err := f.Library.AckReplies(ctx, other, 0, []string{out.ReplyID}); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatalf("another session acknowledged the reply: %v", err)
 	}
-	if err := f.Review.AckReplies(ctx, f.a, 0, []string{out.ReplyID}); err != nil {
+	if err := f.Library.AckReplies(ctx, f.a, 0, []string{out.ReplyID}); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.Review.AckReplies(ctx, f.a, 0, []string{out.ReplyID}); err != nil {
+	if err := f.Library.AckReplies(ctx, f.a, 0, []string{out.ReplyID}); err != nil {
 		t.Fatal("acknowledging twice is fine")
 	}
-	resp, _ := f.Review.Responses(ctx, f.a)
+	resp, _ := f.Library.Responses(ctx, f.a)
 	if len(resp.Items) != 1 || resp.Items[0].Text != "later note" {
 		t.Fatalf("only the unacknowledged note should remain: %+v", resp.Items)
 	}
-	if err := f.Review.AckReplies(ctx, f.a, 0, make([]string, 201)); !kernel.Is(err, kernel.KindInvalid) {
+	if err := f.Library.AckReplies(ctx, f.a, 0, make([]string, 201)); !kernel.Is(err, kernel.KindInvalid) {
 		t.Fatal("too many ids accepted")
 	}
 }

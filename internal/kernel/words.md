@@ -25,7 +25,7 @@ area renames it, keeping a deprecated alias at the API edge so old clients and a
 | Word | Meaning | Older word in the code |
 |---|---|---|
 | **artifact** | Anything in the library: from an agent, a **post**; from you, an **upload** or a **canvas**. | `thread` |
-| **library** | All the artifacts of a source, and the bounded context that owns them. | `review` (package) |
+| **library** | All the artifacts of a source, and the bounded context that owns them. | — (`review` until v0.2) |
 | **post** | What an agent publishes with `cadenza post`; one post is one version of its artifact. | — |
 | **upload** | One or more files you add in one go; one upload is one artifact. | — |
 | **canvas** | A Markdown page you write, with files attached inside it. Drafts save on their own; publishing makes a version. | — |

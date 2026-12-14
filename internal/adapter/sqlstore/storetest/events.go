@@ -10,7 +10,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/access"
 	"github.com/mutex-solutions/cadenza/internal/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/review"
+	"github.com/mutex-solutions/cadenza/internal/library"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
@@ -23,7 +23,7 @@ func testMaxSeq(t *testing.T, s Store) {
 	var last int64
 	for _, o := range []kernel.OwnerID{owner, "o_other"} {
 		e := &eventlog.Event{Owner: o, Kind: spec.EventPostAdded, At: t0}
-		must(t, s.Review().AppendEvent(ctx, e))
+		must(t, s.Library().AppendEvent(ctx, e))
 		last = e.Seq
 	}
 	if n, err := s.Events().MaxSeq(ctx); err != nil || n != last {
@@ -73,7 +73,7 @@ func testEventOrder(t *testing.T, s Store) {
 func write(t *testing.T, s Store, bus *eventlog.Bus, rollBack bool) {
 	batch := bus.Batch()
 	defer batch.Abort()
-	err := s.Review().InTx(ctx, func(tx review.Repo) error {
+	err := s.Library().InTx(ctx, func(tx library.Repo) error {
 		for range 2 {
 			if _, err := batch.Append(ctx, tx, eventlog.Event{Owner: owner, Kind: spec.EventPostAdded, At: t0}); err != nil {
 				return err
@@ -137,10 +137,10 @@ func drain(sub *eventlog.Subscription) []int64 {
 	}
 }
 func testTransactions(t *testing.T, s Store) {
-	r := s.Review()
+	r := s.Library()
 	mID, sID := seed(t, s)
-	th := review.NewThread(review.Actor{Owner: owner, SessionID: sID, MachineID: mID}, "x", t0)
-	err := r.InTx(ctx, func(tx review.Repo) error {
+	th := library.NewThread(library.Actor{Owner: owner, SessionID: sID, MachineID: mID}, "x", t0)
+	err := r.InTx(ctx, func(tx library.Repo) error {
 		if err := tx.CreateThread(ctx, th); err != nil {
 			return err
 		}
@@ -167,7 +167,7 @@ func testTransactions(t *testing.T, s Store) {
 }
 
 func testEvents(t *testing.T, s Store) {
-	r := s.Review()
+	r := s.Library()
 	ev := s.Events()
 	if n, _ := ev.OldestSeq(ctx, owner); n != 0 {
 		t.Fatal("empty log oldest must be 0")

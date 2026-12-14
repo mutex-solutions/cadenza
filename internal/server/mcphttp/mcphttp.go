@@ -18,16 +18,16 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/files"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/library"
 	"github.com/mutex-solutions/cadenza/internal/mcptools"
 	"github.com/mutex-solutions/cadenza/internal/media"
-	"github.com/mutex-solutions/cadenza/internal/review"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 // Deps are the services the tools call.
 type Deps struct {
 	Access  *access.Service
-	Review  *review.Service
+	Library *library.Service
 	Files   *files.Service
 	Catalog *catalog.Service
 	Bus     *eventlog.Bus
@@ -62,8 +62,8 @@ type backend struct {
 	p *access.Principal
 }
 
-func (b *backend) actor() review.Actor {
-	return review.Actor{Owner: b.p.Owner, SessionID: b.p.SessionID, MachineID: b.p.MachineID, MachineName: b.p.MachineName, Agent: b.p.Agent}
+func (b *backend) actor() library.Actor {
+	return library.Actor{Owner: b.p.Owner, SessionID: b.p.SessionID, MachineID: b.p.MachineID, MachineName: b.p.MachineName, Agent: b.p.Agent}
 }
 
 func (b *backend) Show(ctx context.Context, in mcptools.ShowArgs) (any, error) {
@@ -80,21 +80,21 @@ func (b *backend) Show(ctx context.Context, in mcptools.ShowArgs) (any, error) {
 		show.Attachments = append(show.Attachments, spec.Attachment{File: &f})
 	}
 	show.RetryID = mcptools.RetryID(in)
-	return b.d.Review.Show(ctx, b.actor(), show)
+	return b.d.Library.Show(ctx, b.actor(), show)
 }
 
 func (b *backend) Ask(ctx context.Context, in spec.AskInput) (any, error) {
-	return b.d.Review.Ask(ctx, b.actor(), in)
+	return b.d.Library.Ask(ctx, b.actor(), in)
 }
 
 // Wait polls the question until it changes or d passes.
 func (b *backend) Wait(ctx context.Context, id string, d time.Duration) (any, error) {
 	deadline := time.Now().Add(d)
 	for {
-		out, _, err := b.d.Review.QuestionState(ctx, b.actor(), id)
+		out, _, err := b.d.Library.QuestionState(ctx, b.actor(), id)
 		if err == nil && out.Answer != nil {
 			// A cloud agent gets files by signed link itself: delivered now.
-			err = b.d.Review.AckReplies(ctx, b.actor(), 0, []string{out.Answer.ID})
+			err = b.d.Library.AckReplies(ctx, b.actor(), 0, []string{out.Answer.ID})
 		}
 		if err != nil || out.Status != spec.QuestionOpen || !time.Now().Before(deadline) {
 			return out, err
@@ -110,12 +110,12 @@ func (b *backend) Wait(ctx context.Context, id string, d time.Duration) (any, er
 // Responses returns and acknowledges new replies; a cloud agent downloads
 // any files from the signed links itself.
 func (b *backend) Responses(ctx context.Context) (any, error) {
-	out, err := b.d.Review.Responses(ctx, b.actor())
+	out, err := b.d.Library.Responses(ctx, b.actor())
 	if err != nil {
 		return nil, err
 	}
 	if len(out.Items) > 0 {
-		if err := b.d.Review.Ack(ctx, b.actor(), out.Cursor); err != nil {
+		if err := b.d.Library.Ack(ctx, b.actor(), out.Cursor); err != nil {
 			return nil, err
 		}
 	}
@@ -123,15 +123,15 @@ func (b *backend) Responses(ctx context.Context) (any, error) {
 }
 
 func (b *backend) Reply(ctx context.Context, id, text string) (any, error) {
-	return map[string]bool{"ok": true}, b.d.Review.AgentReply(ctx, b.actor(), id, text)
+	return map[string]bool{"ok": true}, b.d.Library.AgentReply(ctx, b.actor(), id, text)
 }
 
 func (b *backend) Done(ctx context.Context, threadID, summary string) (any, error) {
-	return map[string]bool{"ok": true}, b.d.Review.Done(ctx, b.actor(), threadID, summary)
+	return map[string]bool{"ok": true}, b.d.Library.Done(ctx, b.actor(), threadID, summary)
 }
 
 func (b *backend) Threads(ctx context.Context) (any, error) {
-	return b.d.Review.AgentThreads(ctx, b.actor())
+	return b.d.Library.AgentThreads(ctx, b.actor())
 }
 
 func (b *backend) Templates(ctx context.Context, name string) (any, error) {

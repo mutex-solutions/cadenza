@@ -27,7 +27,7 @@ and its use cases. Around them sit the **adapters** (storage, file storage, push
              │        │
              ▼        ▼
      contexts ◄── adapters        (adapters implement the contexts' ports)
-   access, review, catalog,       sqlstore, diskblob, s3, webpush, expopush,
+   access, library, catalog,      sqlstore, diskblob, s3, webpush, expopush,
    files, notify, eventlog        fcm, markdown
              │
              ▼
@@ -45,7 +45,7 @@ tests; breaking one fails `make lint` with the reason and the fix.
 |---|---|---|---|
 | `internal/kernel` | the standard library | anything else | `kernel` |
 | `internal/media`, `template`, `spec` (pure rules: no I/O, shared by CLI and server) | the standard library, `kernel`, `media` | anything else | `pure-rules` |
-| A context: `access`, `review`, `catalog`, `files`, `notify`, `eventlog` | the standard library, `kernel`, the pure rules, other contexts' top-level package (their service API); `access` alone also `x/crypto/argon2` | adapters, `internal/server`, the CLI, `testkit`, any other module | `contexts`, `access-context` |
+| A context: `access`, `library`, `catalog`, `files`, `notify`, `eventlog` | the standard library, `kernel`, the pure rules, other contexts' top-level package (their service API); `access` alone also `x/crypto/argon2` | adapters, `internal/server`, the CLI, `testkit`, any other module | `contexts`, `access-context` |
 | Another context's sub-packages | — | — (from outside that context) | `no-internals-of-…` |
 | `internal/adapter/…` | anything it needs to implement a port | `internal/server`, the CLI, `testkit` | `adapters` |
 | `internal/server/httpapi`, `mcphttp` (transport) | contexts, `spec`, `kernel`, SDKs | adapters (only `internal/server`, the composition root, wires them), the CLI, `testkit` | `transport` |
@@ -71,7 +71,7 @@ and give it a `no-internals-of-…` rule.
 | `internal/spec` | pure | The contract: wire types, routes, agent commands and errors. |
 | `internal/media`, `internal/template` | pure | File formats and limits; template blocks and validation. |
 | `internal/access` | context | Owner sign-in, machines, pairing, session keys (accounts and roles in v0.2). |
-| `internal/review` | context | Artifacts (today "threads"), posts, questions, replies, delivery to agents. Becomes `library` in v0.2. |
+| `internal/library` | context | Artifacts (in the code still "threads"), posts, questions, replies, delivery to agents. |
 | `internal/catalog` | context | The template catalog. |
 | `internal/files` | context | Content-addressed files and their limits. |
 | `internal/notify` | context | Notifications and push devices. |
@@ -88,7 +88,7 @@ and give it a `no-internals-of-…` rule.
 | `internal/devtools` | tooling | The checks behind `cmd/cadenza-check`: sizes, baselines, licences, and CI's job selection, test shards, flaky-test quarantine and CI time (CONTRIBUTING.md "CI"). |
 
 v0.2 adds the `permission` (levels, grants, hidden, requests) and `sharing` (copies, origins, share hosts)
-contexts, and renames `review` to `library`.
+contexts. `library` was called `review` in v0.1.
 
 ### Inside a context (the v0.2 target)
 

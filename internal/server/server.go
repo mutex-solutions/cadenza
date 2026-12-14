@@ -28,8 +28,8 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/files"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/library"
 	"github.com/mutex-solutions/cadenza/internal/notify"
-	"github.com/mutex-solutions/cadenza/internal/review"
 	"github.com/mutex-solutions/cadenza/internal/server/httpapi"
 	"github.com/mutex-solutions/cadenza/internal/server/mcphttp"
 	"github.com/mutex-solutions/cadenza/internal/server/webapp"
@@ -38,7 +38,7 @@ import (
 // store is what both database engines provide.
 type store interface {
 	Access() access.Store
-	Review() review.Store
+	Library() library.Store
 	Files() files.Repo
 	Catalog() catalog.Repo
 	Notify() notify.Repo
@@ -130,14 +130,14 @@ func (s *Server) build(ctx context.Context, version string) error {
 	accessSvc := access.NewService(s.store.Access(), clock, s.bus)
 	filesSvc := files.NewService(s.store.Files(), blobs, clock)
 	catalogSvc := catalog.NewService(s.store.Catalog(), md, clock)
-	reviewSvc := review.NewService(review.Deps{Store: s.store.Review(), Files: filesSvc, Templates: catalogSvc, Renderer: md,
+	librarySvc := library.NewService(library.Deps{Store: s.store.Library(), Files: filesSvc, Templates: catalogSvc, Renderer: md,
 		Clock: clock, Publisher: s.bus, BaseURL: s.cfg.PublicURL})
-	s.notify = notify.NewService(s.store.Notify(), senders, reviewSvc, clock, s.log, vapidPublic)
+	s.notify = notify.NewService(s.store.Notify(), senders, librarySvc, clock, s.log, vapidPublic)
 
-	api := httpapi.New(httpapi.Deps{Access: accessSvc, Review: reviewSvc, Files: filesSvc, Catalog: catalogSvc, Notify: s.notify,
+	api := httpapi.New(httpapi.Deps{Access: accessSvc, Library: librarySvc, Files: filesSvc, Catalog: catalogSvc, Notify: s.notify,
 		Events: s.store.Events(), Bus: s.bus, Clock: clock, Log: s.log, Version: version, MinCLIVersion: s.cfg.MinCLIVersion,
 		SecureCookies: s.cfg.Secure()})
-	mcp := mcphttp.New(mcphttp.Deps{Access: accessSvc, Review: reviewSvc, Files: filesSvc, Catalog: catalogSvc, Version: version})
+	mcp := mcphttp.New(mcphttp.Deps{Access: accessSvc, Library: librarySvc, Files: filesSvc, Catalog: catalogSvc, Version: version})
 
 	mux := http.NewServeMux()
 	mux.Handle("/v1/", api)

@@ -20,7 +20,7 @@ func (a *API) handlers() map[string]handler {
 			if err := decode(r, &in); err != nil {
 				return err
 			}
-			out, err := a.d.Review.Show(r.Context(), actor(p), in)
+			out, err := a.d.Library.Show(r.Context(), actor(p), in)
 			if err != nil {
 				return err
 			}
@@ -31,7 +31,7 @@ func (a *API) handlers() map[string]handler {
 			if err := decode(r, &in); err != nil {
 				return err
 			}
-			out, err := a.d.Review.Ask(r.Context(), actor(p), in)
+			out, err := a.d.Library.Ask(r.Context(), actor(p), in)
 			if err != nil {
 				return err
 			}
@@ -39,7 +39,7 @@ func (a *API) handlers() map[string]handler {
 		},
 		"wait": a.wait,
 		"inbox": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
-			out, err := a.d.Review.Responses(r.Context(), actor(p))
+			out, err := a.d.Library.Responses(r.Context(), actor(p))
 			if err != nil {
 				return err
 			}
@@ -50,29 +50,29 @@ func (a *API) handlers() map[string]handler {
 			if err := decode(r, &in); err != nil {
 				return err
 			}
-			return done(w, a.d.Review.AckReplies(r.Context(), actor(p), in.Cursor, in.ReplyIDs))
+			return done(w, a.d.Library.AckReplies(r.Context(), actor(p), in.Cursor, in.ReplyIDs))
 		},
 		"reply": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
 			var in spec.AgentReplyInput
 			if err := decode(r, &in); err != nil {
 				return err
 			}
-			return done(w, a.d.Review.AgentReply(r.Context(), actor(p), r.PathValue("id"), in.Text))
+			return done(w, a.d.Library.AgentReply(r.Context(), actor(p), r.PathValue("id"), in.Text))
 		},
 		"done": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
 			var in spec.DoneInput
 			if err := decode(r, &in); err != nil {
 				return err
 			}
-			return done(w, a.d.Review.Done(r.Context(), actor(p), r.PathValue("id"), in.Summary))
+			return done(w, a.d.Library.Done(r.Context(), actor(p), r.PathValue("id"), in.Summary))
 		},
 		"threads": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
 			var out spec.ThreadList
 			var err error
 			if p.Role == access.RoleSession {
-				out, err = a.d.Review.AgentThreads(r.Context(), actor(p))
+				out, err = a.d.Library.AgentThreads(r.Context(), actor(p))
 			} else {
-				out, err = a.d.Review.Inbox(r.Context(), p.Owner, r.URL.Query().Get("archived") == "1")
+				out, err = a.d.Library.Inbox(r.Context(), p.Owner, r.URL.Query().Get("archived") == "1")
 			}
 			if err != nil {
 				return err
@@ -210,14 +210,14 @@ func (a *API) handlers() map[string]handler {
 			return ok(w, spec.Me{OwnerID: string(p.Owner)})
 		},
 		"thread-view": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
-			out, err := a.d.Review.ThreadView(r.Context(), p.Owner, r.PathValue("id"))
+			out, err := a.d.Library.ThreadView(r.Context(), p.Owner, r.PathValue("id"))
 			if err != nil {
 				return err
 			}
 			return ok(w, out)
 		},
 		"thread-read": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
-			return done(w, a.d.Review.MarkRead(r.Context(), p.Owner, r.PathValue("id")))
+			return done(w, a.d.Library.MarkRead(r.Context(), p.Owner, r.PathValue("id")))
 		},
 		"sessions": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
 			out, err := a.d.Access.Sessions(r.Context(), p.Owner)
@@ -238,28 +238,28 @@ func (a *API) handlers() map[string]handler {
 			if err := decode(r, &in); err != nil {
 				return err
 			}
-			return done(w, a.d.Review.SetThreadStatus(r.Context(), p.Owner, r.PathValue("id"), in.Status))
+			return done(w, a.d.Library.SetThreadStatus(r.Context(), p.Owner, r.PathValue("id"), in.Status))
 		},
 		"answer": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
 			var in spec.AnswerInput
 			if err := decode(r, &in); err != nil {
 				return err
 			}
-			out, err := a.d.Review.Answer(r.Context(), p.Owner, r.PathValue("id"), in)
+			out, err := a.d.Library.Answer(r.Context(), p.Owner, r.PathValue("id"), in)
 			if err != nil {
 				return err
 			}
 			return ok(w, out)
 		},
 		"dismiss": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
-			return done(w, a.d.Review.Dismiss(r.Context(), p.Owner, r.PathValue("id")))
+			return done(w, a.d.Library.Dismiss(r.Context(), p.Owner, r.PathValue("id")))
 		},
 		"add-reply": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
 			var in spec.ReplyInput
 			if err := decode(r, &in); err != nil {
 				return err
 			}
-			out, err := a.d.Review.AddReply(r.Context(), p.Owner, in)
+			out, err := a.d.Library.AddReply(r.Context(), p.Owner, in)
 			if err != nil {
 				return err
 			}
