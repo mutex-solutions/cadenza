@@ -69,4 +69,3 @@ func (r *repo) ListQuestions(ctx context.Context, owner kernel.OwnerID, threadID
 	}
 	return out, nil
 }
-
