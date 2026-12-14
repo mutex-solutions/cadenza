@@ -165,7 +165,7 @@ func holdSnapshot(t *testing.T, d *sql.DB) *sql.Tx {
 func TestCheckpointerStopsAndReportsErrors(t *testing.T) {
 	s, path := openFile(t)
 	cp := newTestCheckpointer(t, s, path, 1000)
-	cp.start(time.Hour)
+	cp.start(context.Background(), time.Hour)
 	cp.Stop()
 	cp.Stop() // twice is harmless
 	err := cp.pass(context.Background())

@@ -44,7 +44,14 @@ func testAccess(t *testing.T, s Store) {
 	if len(rows) != 1 || rows[0].ID != "m_2" || rows[0].Sessions != 1 {
 		t.Fatalf("ListMachines must skip removed machines and count sessions: %+v", rows)
 	}
+	testAgentSessions(t, a)
+	testPairings(t, a)
+}
 
+// testAgentSessions works on session s_1 of machine m_2 ("alpha"), next to
+// the removed machine m_1.
+func testAgentSessions(t *testing.T, a access.Store) {
+	t.Helper()
 	gas, err := a.GetAgentSessionByExternal(ctx, "m_2", "codex", "abc")
 	must(t, err)
 	if gas.ID != "s_1" || gas.Cwd != "/w" {
@@ -60,7 +67,7 @@ func testAccess(t *testing.T, s Store) {
 	}
 	_, err = a.GetAgentSession(ctx, owner, "s_missing")
 	wantNotFound(t, err)
-	rows, _ = a.ListMachines(ctx, owner)
+	rows, _ := a.ListMachines(ctx, owner)
 	if rows[0].Sessions != 0 {
 		t.Fatal("revoked sessions must not count")
 	}
@@ -75,7 +82,6 @@ func testAccess(t *testing.T, s Store) {
 	if len(sess) != 1 || sess[0].ID != "s_2" || sess[0].MachineName != "alpha" {
 		t.Fatalf("ListAgentSessions must skip revoked sessions and removed machines: %+v", sess)
 	}
-	testPairings(t, a)
 }
 
 func testWebSessions(t *testing.T, a access.Store) {

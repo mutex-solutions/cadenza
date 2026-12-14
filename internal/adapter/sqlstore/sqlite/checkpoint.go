@@ -53,8 +53,10 @@ func newCheckpointer(db *sql.DB, pools *sqlstore.Pools, restartAt int64) *checkp
 		stopped: make(chan struct{})}
 }
 
-// start checkpoints every interval until Stop.
-func (c *checkpointer) start(every time.Duration) {
+// start checkpoints every interval until Stop. It keeps ctx's values but
+// not its end: the checkpointer lives as long as the store.
+func (c *checkpointer) start(ctx context.Context, every time.Duration) {
+	ctx = context.WithoutCancel(ctx)
 	c.running = true
 	go func() {
 		defer close(c.stopped)
@@ -65,7 +67,7 @@ func (c *checkpointer) start(every time.Duration) {
 			case <-c.stopSignal:
 				return
 			case <-t.C:
-				c.setErr(c.pass(context.Background()))
+				c.setErr(c.pass(ctx))
 			}
 		}
 	}()

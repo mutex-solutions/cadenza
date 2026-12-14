@@ -40,7 +40,7 @@ func Open(ctx context.Context, path string) (*Store, error) {
 // OpenWrapped is Open with the database driver wrapped by wrap (benchmarks
 // count queries this way). A nil wrap is the plain driver.
 func OpenWrapped(ctx context.Context, path string, wrap sqlstore.DriverWrapper) (*Store, error) {
-	pools, err := openPools(path, wrap)
+	pools, err := openPools(ctx, path, wrap)
 	if err != nil {
 		return nil, fmt.Errorf("open sqlite: %w", err)
 	}
@@ -58,7 +58,7 @@ func OpenWrapped(ctx context.Context, path string, wrap sqlstore.DriverWrapper) 
 // openPools opens the writer, the readers and the checkpointer of a file,
 // or one connection for everything in memory (every connection to
 // ":memory:" is a separate database).
-func openPools(path string, wrap sqlstore.DriverWrapper) (*sqlstore.Pools, error) {
+func openPools(ctx context.Context, path string, wrap sqlstore.DriverWrapper) (*sqlstore.Pools, error) {
 	if path == ":memory:" {
 		mem, err := openPool(path, wrap, 1, roleMemory)
 		if err != nil {
@@ -79,13 +79,15 @@ func openPools(path string, wrap sqlstore.DriverWrapper) (*sqlstore.Pools, error
 		return nil, errors.Join(err, w.Close())
 	}
 	r.SetMaxIdleConns(idleReaders)
-	c, err := openPool(path, wrap, 1, roleCheckpointer)
+	// Upkeep, not anybody's query: the checkpointer is left out of what a
+	// wrapped driver counts (queries per action, the slow-query log).
+	c, err := openPool(path, nil, 1, roleCheckpointer)
 	if err != nil {
 		return nil, errors.Join(err, r.Close(), w.Close())
 	}
 	pools := sqlstore.SerialWriter(w, r)
 	cp := newCheckpointer(c, pools, restartOverPages)
-	cp.start(checkpointEvery)
+	cp.start(ctx, checkpointEvery)
 	pools.Run(cp)
 	return pools, nil
 }
