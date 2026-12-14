@@ -1,9 +1,10 @@
 // Package eventlog is the numbered change log (plan D15). Every change to a
 // thread, post, question, reply or machine is appended in the same database
-// transaction as the change itself. After commit, the change is published on
-// an in-process Bus, which wakes live streams, waiting agents and
-// notifications. Apps that were offline catch up by reading the log after the
-// last number they saw.
+// transaction as the change itself, through a Batch. After commit, the Bus
+// delivers changes to live streams, waiting agents and notifications in
+// sequence order, never past a number that may still commit (see Bus). Apps
+// that were offline catch up by reading the log after the last number they
+// saw, up to the bus's released number.
 package eventlog
 
 import (
@@ -35,5 +36,8 @@ type Reader interface {
 	ListEvents(ctx context.Context, owner kernel.OwnerID, after int64, limit int) ([]Event, error)
 	OldestSeq(ctx context.Context, owner kernel.OwnerID) (int64, error)
 	LatestSeq(ctx context.Context, owner kernel.OwnerID) (int64, error)
+	// MaxSeq is the highest number in the log, of any owner. It seeds the
+	// Bus when the server starts.
+	MaxSeq(ctx context.Context) (int64, error)
 	DeleteEventsBefore(ctx context.Context, before time.Time) (int64, error)
 }

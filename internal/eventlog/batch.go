@@ -1,0 +1,75 @@
+package eventlog
+
+import (
+	"container/heap"
+	"context"
+)
+
+// Appender stores an event and sets its Seq. A context's transaction Repo
+// implements it.
+type Appender interface {
+	AppendEvent(ctx context.Context, e *Event) error
+}
+
+// Batch carries one transaction's events to the bus. Make one per
+// transaction, append through it, then call Commit after the transaction
+// commits or Abort after it fails. Defer Abort right away: it is a no-op once
+// the batch is closed, and a batch left open holds back every later event.
+// A Batch is used by one goroutine.
+type Batch struct {
+	bus    *Bus
+	floor  int64
+	opened bool
+	closed bool
+	events []Event
+}
+
+// Batch starts a batch. Nothing is held back until its first Append.
+func (b *Bus) Batch() *Batch { return &Batch{bus: b} }
+
+// Append stores e through to and remembers it for Commit. The batch opens on
+// the first call, before storage numbers the event, which is what lets the
+// bus tell a number that may still commit from one that never will.
+func (t *Batch) Append(ctx context.Context, to Appender, e Event) (Event, error) {
+	if !t.opened {
+		t.bus.register(t)
+		t.opened = true
+	}
+	if err := to.AppendEvent(ctx, &e); err != nil {
+		return e, err
+	}
+	t.events = append(t.events, e)
+	return e, nil
+}
+
+// Commit hands the batch's events to the bus once its transaction has
+// committed. Events are delivered as soon as no earlier number can still
+// commit.
+func (t *Batch) Commit() { t.close(t.events) }
+
+// Abort closes the batch without events, after its transaction failed.
+func (t *Batch) Abort() { t.close(nil) }
+
+func (t *Batch) close(events []Event) {
+	if !t.opened || t.closed {
+		return
+	}
+	t.closed = true
+	b := t.bus
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	delete(b.open, t)
+	for _, e := range events {
+		heap.Push(&b.held, e)
+		b.reported = max(b.reported, e.Seq)
+	}
+	b.release()
+}
+
+// register registers t as open, with the current committed number as its floor.
+func (b *Bus) register(t *Batch) {
+	b.mu.Lock()
+	t.floor = b.reported
+	b.open[t] = struct{}{}
+	b.mu.Unlock()
+}

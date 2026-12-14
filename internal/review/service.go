@@ -39,31 +39,30 @@ func NewService(d Deps) *Service {
 
 func (s *Service) threadURL(id string) string { return s.baseURL + "/t/" + id }
 
-// tx runs fn in a transaction and publishes the events it recorded after commit.
+// tx runs fn in a transaction and hands the events it recorded to the bus
+// after commit, in sequence order (see eventlog.Bus).
 func (s *Service) tx(ctx context.Context, fn func(r Repo, rec *recorder) error) error {
-	rec := &recorder{}
+	rec := &recorder{batch: s.pub.Batch()}
+	defer rec.batch.Abort() // no-op after Commit; frees the bus if fn panics
 	err := s.store.InTx(ctx, func(r Repo) error {
 		rec.repo = r
 		return fn(r, rec)
 	})
 	if err == nil {
-		s.pub.Publish(rec.events...)
+		rec.batch.Commit()
 	}
 	return err
 }
 
-// recorder appends events inside a transaction and remembers them for publishing.
+// recorder appends events inside a transaction through its batch.
 type recorder struct {
-	repo   Repo
-	events []eventlog.Event
+	repo  Repo
+	batch *eventlog.Batch
 }
 
 func (rc *recorder) add(ctx context.Context, e eventlog.Event) (int64, error) {
-	if err := rc.repo.AppendEvent(ctx, &e); err != nil {
-		return 0, err
-	}
-	rc.events = append(rc.events, e)
-	return e.Seq, nil
+	e, err := rc.batch.Append(ctx, rc.repo, e)
+	return e.Seq, err
 }
 
 // checkText validates a required or optional text field's length.

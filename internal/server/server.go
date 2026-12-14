@@ -64,7 +64,13 @@ func New(ctx context.Context, cfg Config, version string, log *slog.Logger) (*Se
 	if err != nil {
 		return nil, err
 	}
-	s := &Server{cfg: cfg, log: log, store: st, bus: eventlog.NewBus()}
+	// Nothing is being written yet, so the log's highest number is settled.
+	latest, err := st.Events().MaxSeq(ctx)
+	if err != nil {
+		st.Close()
+		return nil, err
+	}
+	s := &Server{cfg: cfg, log: log, store: st, bus: eventlog.NewBus(latest)}
 	if err := s.build(ctx, version); err != nil {
 		st.Close()
 		return nil, err

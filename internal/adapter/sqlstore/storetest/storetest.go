@@ -43,6 +43,8 @@ func Run(t *testing.T, open func(t *testing.T) Store) {
 		"Replies":      testReplies,
 		"Transactions": testTransactions,
 		"Events":       testEvents,
+		"MaxSeq":       testMaxSeq,
+		"EventOrder":   testEventOrder,
 		"Files":        testFiles,
 		"Catalog":      testCatalog,
 		"Notify":       testNotify,
@@ -374,75 +376,6 @@ func testReplies(t *testing.T, s Store) {
 	must(t, r.SetCursor(ctx, sID, 12))
 	if cur, _ = r.GetCursor(ctx, sID); cur != 12 {
 		t.Fatalf("cursor = %d", cur)
-	}
-}
-
-func testTransactions(t *testing.T, s Store) {
-	r := s.Review()
-	mID, sID := seed(t, s)
-	th := review.NewThread(review.Actor{Owner: owner, SessionID: sID, MachineID: mID}, "x", t0)
-	err := r.InTx(ctx, func(tx review.Repo) error {
-		if err := tx.CreateThread(ctx, th); err != nil {
-			return err
-		}
-		e := &eventlog.Event{Owner: owner, Kind: spec.EventThreadCreated, ThreadID: th.ID, At: t0}
-		if err := tx.AppendEvent(ctx, e); err != nil {
-			return err
-		}
-		return kernel.Conflict("roll back")
-	})
-	if !kernel.Is(err, kernel.KindConflict) {
-		t.Fatalf("InTx must return fn's error, got %v", err)
-	}
-	_, err = r.GetThread(ctx, owner, th.ID)
-	wantNotFound(t, err)
-	if latest, _ := s.Events().LatestSeq(ctx, owner); latest != 0 {
-		t.Fatal("rolled-back event was kept")
-	}
-	must(t, s.Access().InTx(ctx, func(tx access.Repo) error {
-		return tx.SaveOwner(ctx, &access.Owner{ID: owner, PasswordHash: "h", CreatedAt: t0})
-	}))
-	if _, err := s.Access().GetOwner(ctx); err != nil {
-		t.Fatal("committed owner missing")
-	}
-}
-
-func testEvents(t *testing.T, s Store) {
-	r := s.Review()
-	ev := s.Events()
-	if n, _ := ev.OldestSeq(ctx, owner); n != 0 {
-		t.Fatal("empty log oldest must be 0")
-	}
-	var seqs []int64
-	for i := range 5 {
-		e := &eventlog.Event{Owner: owner, Kind: spec.EventPostAdded, ThreadID: "t_1", RefID: "p", SessionID: "s", At: t0.Add(time.Duration(i) * time.Hour)}
-		must(t, r.AppendEvent(ctx, e))
-		seqs = append(seqs, e.Seq)
-	}
-	other := &eventlog.Event{Owner: "o_other", Kind: spec.EventPostAdded, At: t0}
-	must(t, r.AppendEvent(ctx, other))
-	for i := 1; i < len(seqs); i++ {
-		if seqs[i] <= seqs[i-1] {
-			t.Fatalf("seqs not increasing: %v", seqs)
-		}
-	}
-	got, err := ev.ListEvents(ctx, owner, seqs[1], 2)
-	must(t, err)
-	if len(got) != 2 || got[0].Seq != seqs[2] || got[0].ThreadID != "t_1" || got[0].SessionID != "s" || !got[0].At.Equal(t0.Add(2*time.Hour)) {
-		t.Fatalf("ListEvents: %+v", got)
-	}
-	latest, _ := ev.LatestSeq(ctx, owner)
-	oldest, _ := ev.OldestSeq(ctx, owner)
-	if latest != seqs[4] || oldest != seqs[0] {
-		t.Fatalf("latest %d oldest %d", latest, oldest)
-	}
-	n, err := ev.DeleteEventsBefore(ctx, t0.Add(2*time.Hour))
-	must(t, err)
-	if n != 3 { // two of owner's, one of the other owner's
-		t.Fatalf("pruned %d", n)
-	}
-	if oldest, _ = ev.OldestSeq(ctx, owner); oldest != seqs[2] {
-		t.Fatalf("oldest after prune %d", oldest)
 	}
 }
 

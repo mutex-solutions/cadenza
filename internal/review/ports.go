@@ -61,9 +61,13 @@ type Store interface {
 	InTx(ctx context.Context, fn func(Repo) error) error
 }
 
-// Publisher is told about events after their transaction commits.
+// Publisher carries a transaction's events to the live bus in sequence order:
+// append through a Batch, Commit it after the transaction commits, Abort it
+// otherwise (see eventlog.Bus). Released is the highest number at or below
+// which every event (and so every reply) is committed.
 type Publisher interface {
-	Publish(events ...eventlog.Event)
+	Batch() *eventlog.Batch
+	Released() int64
 }
 
 // Files is what review needs from file storage.
