@@ -33,7 +33,14 @@ export function ThreadScreen(props: { id: string; embedded?: boolean }) {
   useEffect(() => {
     const check = () => {
       const t = sync.getState().threads[props.id]?.thread;
-      if (shouldMarkRead({ loaded: !!t, unread: t?.unread === true, active: AppState.currentState === "active", markedThisOpen: markedThisOpen.current })) {
+      if (
+        shouldMarkRead({
+          loaded: !!t,
+          unread: t?.unread === true,
+          active: AppState.currentState === "active",
+          markedThisOpen: markedThisOpen.current,
+        })
+      ) {
         markedThisOpen.current = true;
         void sync.markRead(props.id);
       }
@@ -119,7 +126,15 @@ export function ThreadScreen(props: { id: string; embedded?: boolean }) {
           onPress={() => setPanel(true)}
           style={[styles.bar, { backgroundColor: t.open_questions ? colors.accent : colors.surface, borderTopColor: colors.line }]}
         >
-          <Text style={{ color: t.open_questions ? colors.accentText : colors.text, fontWeight: "700", fontSize: 16, textAlign: "center", flex: 1 }}>
+          <Text
+            style={{
+              color: t.open_questions ? colors.accentText : colors.text,
+              fontWeight: "700",
+              fontSize: 16,
+              textAlign: "center",
+              flex: 1,
+            }}
+          >
             ▲ {replyBarLabel(view.questions.filter((q) => q.status === "open").length)}
           </Text>
         </Pressable>
@@ -143,5 +158,12 @@ export function ThreadScreen(props: { id: string; embedded?: boolean }) {
 
 const styles = StyleSheet.create({
   meta: { fontSize: 13, textAlign: "center", paddingVertical: 4 },
-  bar: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 56, paddingHorizontal: 14, borderTopWidth: StyleSheet.hairlineWidth },
+  bar: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    minHeight: 56,
+    paddingHorizontal: 14,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
 });

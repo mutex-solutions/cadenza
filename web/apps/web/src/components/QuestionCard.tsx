@@ -10,17 +10,7 @@ import { Icon } from "./Icon.tsx";
 const STATUS: Record<string, string> = { answered: "Answered", dismissed: "Dismissed", replaced: "Replaced by a newer question" };
 
 /** A question from the agent: pick a choice, write an answer, attach photos. */
-export function QuestionCard({
-  q,
-  post,
-  answer,
-  onDone,
-}: {
-  q: QuestionView;
-  post?: PostView;
-  answer?: ReplyView;
-  onDone: () => void;
-}) {
+export function QuestionCard({ q, post, answer, onDone }: { q: QuestionView; post?: PostView; answer?: ReplyView; onDone: () => void }) {
   const { client, upload } = useServices();
   const [choice, setChoice] = useState<string | null>(null);
   const [text, setText] = useState("");
@@ -63,7 +53,13 @@ export function QuestionCard({
           {q.choices && q.choices.length > 0 && (
             <div className="choices" role="group" aria-label="Choices">
               {q.choices.map((c) => (
-                <button type="button" key={c} className="choice" aria-pressed={choice === c} onClick={() => setChoice(choice === c ? null : c)}>
+                <button
+                  type="button"
+                  key={c}
+                  className="choice"
+                  aria-pressed={choice === c}
+                  onClick={() => setChoice(choice === c ? null : c)}
+                >
                   {c}
                 </button>
               ))}

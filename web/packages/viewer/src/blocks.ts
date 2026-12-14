@@ -167,7 +167,13 @@ function compare(ctx: Ctx, slot: ViewSlot): HTMLElement {
   };
   set(50);
   range.addEventListener("input", () => set(Number(range.value)));
-  area.append(beforeEl, afterEl, h(d, "span", { class: "cz-tag cz-tag-before", text: "Before" }), h(d, "span", { class: "cz-tag cz-tag-after", text: "After" }), h(d, "div", { class: "cz-compare-line", attrs: { "aria-hidden": "true" } }));
+  area.append(
+    beforeEl,
+    afterEl,
+    h(d, "span", { class: "cz-tag cz-tag-before", text: "Before" }),
+    h(d, "span", { class: "cz-tag cz-tag-after", text: "After" }),
+    h(d, "div", { class: "cz-compare-line", attrs: { "aria-hidden": "true" } }),
+  );
   const caption = str(o.caption);
   return h(d, "figure", { class: "cz-compare-block" }, area, range, caption ? h(d, "figcaption", { text: caption }) : null);
 }
@@ -262,7 +268,7 @@ function metrics(ctx: Ctx, items: unknown[]): HTMLElement {
           deltaText = `${pct > 0 ? "+" : pct < 0 ? "−" : ""}${Math.abs(pct) < 10 ? Math.abs(pct).toFixed(1) : Math.round(Math.abs(pct))}%`;
         }
         let tone = "";
-        if (dir !== 0 && (o.good === "up" || o.good === "down")) tone = (dir > 0) === (o.good === "up") ? "cz-good" : "cz-bad";
+        if (dir !== 0 && (o.good === "up" || o.good === "down")) tone = dir > 0 === (o.good === "up") ? "cz-good" : "cz-bad";
         change = h(
           d,
           "span",
@@ -276,7 +282,13 @@ function metrics(ctx: Ctx, items: unknown[]): HTMLElement {
         "div",
         { class: "cz-metric" },
         h(d, "span", { class: "cz-metric-label", text: str(o.label) }),
-        h(d, "span", { class: "cz-metric-value" }, h(d, "span", { text: plain(o.value) }), unit ? h(d, "span", { class: "cz-unit", text: ` ${unit}` }) : null),
+        h(
+          d,
+          "span",
+          { class: "cz-metric-value" },
+          h(d, "span", { text: plain(o.value) }),
+          unit ? h(d, "span", { class: "cz-unit", text: ` ${unit}` }) : null,
+        ),
         change,
       );
     }),
@@ -289,7 +301,15 @@ function codeFrame(ctx: Ctx, cls: string, filename: string, extra: string, rows:
     d,
     "div",
     { class: cls },
-    filename || extra ? h(d, "div", { class: "cz-code-head" }, h(d, "span", { class: "cz-filename", text: filename }), extra ? h(d, "span", { class: "cz-lang", text: extra }) : null) : null,
+    filename || extra
+      ? h(
+          d,
+          "div",
+          { class: "cz-code-head" },
+          h(d, "span", { class: "cz-filename", text: filename }),
+          extra ? h(d, "span", { class: "cz-lang", text: extra }) : null,
+        )
+      : null,
     h(d, "div", { class: "cz-code-body", attrs: { tabindex: "0" } }, h(d, "div", { class: "cz-lines" }, ...rows)),
   );
 }
@@ -324,7 +344,11 @@ function diff(ctx: Ctx, o: Obj): HTMLElement {
       { class: `cz-line cz-diff-${r.kind}`, attrs: { "data-line": String(line), "data-side": side } },
       h(d, "span", { class: "cz-ln", text: r.old === undefined ? "" : String(r.old), attrs: { "aria-hidden": "true" } }),
       h(d, "span", { class: "cz-ln", text: r.new === undefined ? "" : String(r.new), attrs: { "aria-hidden": "true" } }),
-      h(d, "span", { class: "cz-sign", text: sign, attrs: r.kind === "ctx" ? { "aria-hidden": "true" } : { "aria-label": r.kind === "add" ? "added" : "removed" } }),
+      h(d, "span", {
+        class: "cz-sign",
+        text: sign,
+        attrs: r.kind === "ctx" ? { "aria-hidden": "true" } : { "aria-label": r.kind === "add" ? "added" : "removed" },
+      }),
       h(d, "span", { class: "cz-line-text", text: r.text }),
     );
   });

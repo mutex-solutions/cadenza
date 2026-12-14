@@ -35,11 +35,11 @@ func (a *App) abs(p string) string {
 func (a *App) prepareFiles(ctx context.Context, paths []string) (out []prepared, warnings []string, cleanup func(), err error) {
 	cleanup = func() {
 		for _, p := range out {
-			p.Cleanup()
+			removeTemp(a.Stderr, p)
 		}
 	}
 	for _, p := range paths {
-		pp, err := prepare.PrepareFile(ctx, a.abs(p), prepare.Options{TempDir: os.TempDir(), AllowFFmpeg: true})
+		pp, err := prepare.File(ctx, a.abs(p), prepare.Options{TempDir: os.TempDir(), AllowFFmpeg: true})
 		if err != nil {
 			cleanup()
 			return nil, nil, func() {}, err
@@ -50,6 +50,17 @@ func (a *App) prepareFiles(ctx context.Context, paths []string) (out []prepared,
 		}
 	}
 	return out, warnings, cleanup, nil
+}
+
+// cleaner is anything holding temporary files.
+type cleaner interface{ Cleanup() error }
+
+// removeTemp removes c's temporary files. Failing to is not worth failing
+// the command over, but the agent is told, so the files aren't silently left.
+func removeTemp(stderr io.Writer, c cleaner) {
+	if err := c.Cleanup(); err != nil {
+		fmt.Fprintf(stderr, "cadenza: could not remove temporary files: %v\n", err)
+	}
 }
 
 // upload sends every prepared file (and preview) that the server does not
@@ -137,7 +148,7 @@ func (c *client) put(ctx context.Context, up spec.Upload, open func() (io.ReadCl
 
 // download saves a file from a signed link to dir/name and returns the path.
 func (a *App) download(ctx context.Context, url, dir, name string) (string, error) {
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o755); err != nil { //nolint:gosec // the agent's own output folder for downloaded files
 		return "", err
 	}
 	name = filepath.Base(strings.ReplaceAll(name, "\\", "/"))

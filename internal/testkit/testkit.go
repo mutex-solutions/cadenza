@@ -70,6 +70,7 @@ func New(t testing.TB) *Env {
 // Markdown is a trivial renderer: escaped text in a paragraph.
 type Markdown struct{}
 
+// Render escapes md into one paragraph.
 func (Markdown) Render(md string) string { return "<p>" + html.EscapeString(md) + "</p>" }
 
 // Owner sets up the owner and returns their id and a web session token.
@@ -181,14 +182,17 @@ func (b *Blobs) base() string {
 	return "https://blobs.test"
 }
 
+// NewBlobs returns an empty in-memory blob store.
 func NewBlobs() *Blobs { return &Blobs{objs: map[string][]byte{}} }
 
+// Put stores data under sha, as if uploaded.
 func (b *Blobs) Put(sha string, data []byte) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.objs[sha] = data
 }
 
+// Get returns the bytes stored under sha.
 func (b *Blobs) Get(sha string) ([]byte, bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -196,6 +200,7 @@ func (b *Blobs) Get(sha string) ([]byte, bool) {
 	return d, ok
 }
 
+// PresignPut returns a fake upload link for ref.
 func (b *Blobs) PresignPut(_ context.Context, ref media.FileRef, ttl time.Duration) (spec.Upload, error) {
 	if b.Down {
 		return spec.Upload{}, kernel.Unavailable("down")
@@ -204,6 +209,7 @@ func (b *Blobs) PresignPut(_ context.Context, ref media.FileRef, ttl time.Durati
 		Headers: map[string]string{"Content-Type": ref.Type}}, nil
 }
 
+// PresignGet returns a fake download link for sha.
 func (b *Blobs) PresignGet(_ context.Context, sha, typ, name string, ttl time.Duration) (spec.FileURL, error) {
 	if b.Down {
 		return spec.FileURL{}, kernel.Unavailable("down")
@@ -211,6 +217,7 @@ func (b *Blobs) PresignGet(_ context.Context, sha, typ, name string, ttl time.Du
 	return spec.FileURL{URL: b.base() + "/get/" + sha + "/" + name}, nil
 }
 
+// Stat reports the size of sha and whether it is stored.
 func (b *Blobs) Stat(_ context.Context, sha string) (int64, bool, error) {
 	if b.Down {
 		return 0, false, kernel.Unavailable("down")
@@ -230,8 +237,10 @@ type Push struct {
 	Fail error
 }
 
+// Provider returns the fake provider's name.
 func (p *Push) Provider() string { return p.Name }
 
+// Send records msg, or fails as configured by Fail and Gone.
 func (p *Push) Send(_ context.Context, _ json.RawMessage, msg notify.Message) (notify.Result, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()

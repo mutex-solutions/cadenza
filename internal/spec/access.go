@@ -5,6 +5,7 @@ type PairStartInput struct {
 	Hostname string `json:"hostname"` // suggested name, the owner can change it
 }
 
+// PairStartOutput is the answer to starting a pairing: the code to show the owner.
 type PairStartOutput struct {
 	PairID  string `json:"pair_id"`
 	Code    string `json:"code"`   // shown to the user, typed into the app, e.g. "KQ7-4XM"
@@ -24,6 +25,7 @@ const (
 	PairExpired  = "expired"
 )
 
+// PairPollOutput is the state of a pairing the machine is waiting on.
 type PairPollOutput struct {
 	Status      string `json:"status"`
 	MachineID   string `json:"machine_id,omitempty"`
@@ -38,6 +40,7 @@ type PairApproveInput struct {
 	Name string `json:"name"`
 }
 
+// PairApproveOutput is the machine the owner just approved.
 type PairApproveOutput struct {
 	MachineID string `json:"machine_id"`
 	Name      string `json:"name"`
@@ -53,6 +56,7 @@ type SessionKeyInput struct {
 	Repo           string `json:"repo,omitempty"`
 }
 
+// SessionKeyOutput is a new session key for one agent session.
 type SessionKeyOutput struct {
 	SessionID  string `json:"session_id"`
 	SessionKey string `json:"session_key"`
@@ -75,10 +79,12 @@ type SetupInput struct {
 	Password string `json:"password"`
 }
 
+// Me describes the caller.
 type Me struct {
 	OwnerID string `json:"owner_id"`
 }
 
+// Machine is a paired machine as listed to the owner.
 type Machine struct {
 	ID         string `json:"id"`
 	Name       string `json:"name"`
@@ -87,6 +93,7 @@ type Machine struct {
 	Sessions   int    `json:"sessions"`
 }
 
+// MachineList is the owner's machines.
 type MachineList struct {
 	Machines []Machine `json:"machines"`
 }
@@ -103,10 +110,12 @@ type Session struct {
 	LastUsedAt int64  `json:"last_used_at"`
 }
 
+// SessionList is the agent sessions on a machine.
 type SessionList struct {
 	Sessions []Session `json:"sessions"`
 }
 
+// RenameMachineInput gives a machine a new name.
 type RenameMachineInput struct {
 	Name string `json:"name"`
 }

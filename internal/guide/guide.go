@@ -5,5 +5,7 @@ package guide
 
 import _ "embed"
 
+// Markdown is the agent guide, generated from the spec by cadenza-gen.
+//
 //go:embed cadenza.md
 var Markdown string

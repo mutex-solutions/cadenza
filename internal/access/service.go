@@ -16,6 +16,7 @@ type Service struct {
 	pub   Publisher
 }
 
+// NewService returns the access service over its ports.
 func NewService(store Store, clock kernel.Clock, pub Publisher) *Service {
 	return &Service{store: store, clock: clock, pub: pub}
 }

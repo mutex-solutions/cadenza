@@ -10,6 +10,7 @@ import (
 // every viewer knows how to draw each one.
 type Block string
 
+// The block kinds and the JSON shape each one holds.
 const (
 	BlockText      Block = "text"      // markdown string
 	BlockCallout   Block = "callout"   // {"tone": "info", "text": "markdown"}

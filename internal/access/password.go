@@ -23,6 +23,16 @@ const (
 	MaxPassword  = 256
 )
 
+// Bounds on what a stored hash may ask argon2 to do, so a corrupt or planted
+// row can't make one login take minutes or gigabytes. Our own hashes use the
+// argon* values above, well inside these.
+const (
+	maxHashLen   = 1024        // bytes of derived key; ours are argonKeyLen
+	maxMemoryKiB = 1024 * 1024 // 1 GiB
+	maxTime      = 16
+	maxThreads   = 16
+)
+
 // CheckPasswordRules returns an error if the password is too weak to set.
 func CheckPasswordRules(pw string) error {
 	if len(pw) < MinPassword {
@@ -56,11 +66,14 @@ func VerifyPassword(pw, encoded string) bool {
 	if _, err := fmt.Sscanf(parts[2], "m=%d,t=%d,p=%d", &m, &t, &p); err != nil {
 		return false
 	}
-	salt, err1 := base64.RawStdEncoding.DecodeString(parts[3])
-	want, err2 := base64.RawStdEncoding.DecodeString(parts[4])
-	if err1 != nil || err2 != nil || len(want) == 0 {
+	if m == 0 || m > maxMemoryKiB || t == 0 || t > maxTime || p == 0 || p > maxThreads {
 		return false
 	}
-	got := argon2.IDKey([]byte(pw), salt, t, m, p, uint32(len(want)))
+	salt, err1 := base64.RawStdEncoding.DecodeString(parts[3])
+	want, err2 := base64.RawStdEncoding.DecodeString(parts[4])
+	if err1 != nil || err2 != nil || len(want) == 0 || len(want) > maxHashLen {
+		return false
+	}
+	got := argon2.IDKey([]byte(pw), salt, t, m, p, uint32(len(want))) //nolint:gosec // len(want) <= maxHashLen, checked above
 	return subtle.ConstantTimeCompare(got, want) == 1
 }

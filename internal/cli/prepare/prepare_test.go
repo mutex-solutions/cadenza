@@ -11,14 +11,14 @@ import (
 )
 
 func TestMissingFile(t *testing.T) {
-	_, err := PrepareFile(context.Background(), "/nonexistent/x.png", Options{})
+	_, err := File(context.Background(), "/nonexistent/x.png", Options{})
 	if !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatalf("want not found, got %v", err)
 	}
 }
 
 func TestFolderRefused(t *testing.T) {
-	_, err := PrepareFile(context.Background(), t.TempDir(), Options{})
+	_, err := File(context.Background(), t.TempDir(), Options{})
 	e := wantInvalid(t, err)
 	if !strings.HasPrefix(e.Fix, "make it one file") {
 		t.Fatalf("fix = %q", e.Fix)
@@ -26,26 +26,26 @@ func TestFolderRefused(t *testing.T) {
 }
 
 func TestEmptyFileRefused(t *testing.T) {
-	_, err := PrepareFile(context.Background(), writeFile(t, "a.pdf", nil), Options{})
-	wantInvalid(t, err)
+	_, err := File(context.Background(), writeFile(t, "a.pdf", nil), Options{})
+	requireInvalid(t, err)
 }
 
 func TestCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := PrepareFile(ctx, writeFile(t, "a.pdf", []byte("%PDF-1.7")), Options{}); err == nil {
+	if _, err := File(ctx, writeFile(t, "a.pdf", []byte("%PDF-1.7")), Options{}); err == nil {
 		t.Fatal("want error for cancelled context")
 	}
 }
 
 func TestSecretFileRefused(t *testing.T) {
-	_, err := PrepareFile(context.Background(), writeFile(t, ".env", []byte("A=1")), Options{})
-	wantInvalid(t, err)
+	_, err := File(context.Background(), writeFile(t, ".env", []byte("A=1")), Options{})
+	requireInvalid(t, err)
 }
 
 func TestPDFPassThrough(t *testing.T) {
 	path := writeFile(t, "report.pdf", []byte("%PDF-1.7 hello"))
-	p, err := PrepareFile(context.Background(), path, Options{})
+	p, err := File(context.Background(), path, Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,13 +63,13 @@ func TestPDFPassThrough(t *testing.T) {
 
 func TestPDFLimit(t *testing.T) {
 	path := writeFile(t, "report.pdf", []byte("%PDF-1.7 hello world"))
-	_, err := PrepareFile(context.Background(), path, Options{Limits: Limits{PDFBytes: 5}})
-	wantInvalid(t, err)
+	_, err := File(context.Background(), path, Options{Limits: Limits{PDFBytes: 5}})
+	requireInvalid(t, err)
 }
 
 func TestOtherPassThrough(t *testing.T) {
 	path := writeFile(t, "data.bin", []byte{1, 2, 3})
-	p, err := PrepareFile(context.Background(), path, Options{})
+	p, err := File(context.Background(), path, Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,14 +77,14 @@ func TestOtherPassThrough(t *testing.T) {
 		t.Fatalf("got %+v", p)
 	}
 	checkRef(t, p)
-	_, err = PrepareFile(context.Background(), path, Options{Limits: Limits{OtherBytes: 2}})
-	wantInvalid(t, err)
+	_, err = File(context.Background(), path, Options{Limits: Limits{OtherBytes: 2}})
+	requireInvalid(t, err)
 }
 
 func TestInlineSources(t *testing.T) {
 	cases := map[string]media.Source{"flow.mmd": media.SourceMermaid, "chart.vl.json": media.SourceVega, "notes.md": media.SourceText}
 	for name, src := range cases {
-		p, err := PrepareFile(context.Background(), writeFile(t, name, []byte("graph TD; a-->b")), Options{})
+		p, err := File(context.Background(), writeFile(t, name, []byte("graph TD; a-->b")), Options{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -100,15 +100,15 @@ func TestInlineSources(t *testing.T) {
 func TestInlineRedactsAndLimits(t *testing.T) {
 	key := "AKIA" + "ABCDEFGHIJKLMNOP"
 	path := writeFile(t, "notes.md", []byte("key "+key+" here"))
-	p, err := PrepareFile(context.Background(), path, Options{})
+	p, err := File(context.Background(), path, Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(p.Text, key) || !strings.Contains(p.Text, "[redacted aws-access-key]") || len(p.Warnings) != 1 {
 		t.Fatalf("got %+v", p)
 	}
-	_, err = PrepareFile(context.Background(), path, Options{Limits: Limits{InlineBytes: 3}})
-	wantInvalid(t, err)
+	_, err = File(context.Background(), path, Options{Limits: Limits{InlineBytes: 3}})
+	requireInvalid(t, err)
 }
 
 func TestReplaceExt(t *testing.T) {

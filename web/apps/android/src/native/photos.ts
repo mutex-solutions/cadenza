@@ -17,7 +17,12 @@ const deps: PhotoDeps = {
 
 /** Lets the owner pick photos (or take one) and converts them to WebP. Empty when cancelled. */
 export async function pickPhotos(source: "library" | "camera"): Promise<UploadItem[]> {
-  const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ["images"], quality: 1, allowsMultipleSelection: source === "library", selectionLimit: 5 };
+  const opts: ImagePicker.ImagePickerOptions = {
+    mediaTypes: ["images"],
+    quality: 1,
+    allowsMultipleSelection: source === "library",
+    selectionLimit: 5,
+  };
   let res: ImagePicker.ImagePickerResult;
   if (source === "camera") {
     const perm = await ImagePicker.requestCameraPermissionsAsync();

@@ -191,7 +191,9 @@ func TestSessionsList(t *testing.T) {
 	if err != nil || len(list.Sessions) != 2 || list.Sessions[0].ID != b.SessionID || list.Sessions[0].Machine != "vm-03" {
 		t.Fatalf("sessions: %+v %v", list, err)
 	}
-	e.Access.RevokeSession(ctx, owner, b.SessionID)
+	if err := e.Access.RevokeSession(ctx, owner, b.SessionID); err != nil {
+		t.Fatal(err)
+	}
 	if list, _ = e.Access.Sessions(ctx, owner); len(list.Sessions) != 1 {
 		t.Fatal("revoked sessions are not listed")
 	}
@@ -233,11 +235,15 @@ func TestLastSeenIsThrottled(t *testing.T) {
 	owner, _ := e.Owner(t)
 	mk := e.Machine(t, "vm-03")
 	e.Clock.Advance(30 * time.Second)
-	e.Access.Authenticate(ctx, mk)
+	if _, err := e.Access.Authenticate(ctx, mk); err != nil {
+		t.Fatal(err)
+	}
 	list, _ := e.Access.Machines(ctx, owner)
 	first := list.Machines[0].LastSeenAt
 	e.Clock.Advance(2 * time.Minute)
-	e.Access.Authenticate(ctx, mk)
+	if _, err := e.Access.Authenticate(ctx, mk); err != nil {
+		t.Fatal(err)
+	}
 	list, _ = e.Access.Machines(ctx, owner)
 	if list.Machines[0].LastSeenAt <= first {
 		t.Fatal("last seen not updated after a minute")

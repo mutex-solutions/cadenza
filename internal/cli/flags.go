@@ -50,7 +50,7 @@ func parseFlags(args []string, valued, boolean []string) (*flags, error) {
 					return nil, kernel.Invalid("--%s needs a value", name)
 				}
 				i++
-				value = args[i]
+				value = args[i] //nolint:gosec // i+1 < len(args) was checked above
 			}
 			f.values[name] = append(f.values[name], value)
 		default:

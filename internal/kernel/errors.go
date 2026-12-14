@@ -9,6 +9,7 @@ import (
 // kinds to status codes and the CLI maps them to exit codes.
 type Kind string
 
+// The error kinds; each maps to one HTTP status and one CLI exit code.
 const (
 	KindInvalid      Kind = "invalid"      // the request is wrong; Fix says how to correct it
 	KindNotFound     Kind = "not_found"    // the thing does not exist or is not visible to the caller
@@ -52,13 +53,24 @@ func newErr(k Kind, format string, args ...any) *Error {
 	return &Error{Kind: k, Msg: fmt.Sprintf(format, args...)}
 }
 
-func Invalid(format string, args ...any) *Error  { return newErr(KindInvalid, format, args...) }
+// Invalid returns a KindInvalid error with a formatted message.
+func Invalid(format string, args ...any) *Error { return newErr(KindInvalid, format, args...) }
+
+// NotFound returns a KindNotFound error with a formatted message.
 func NotFound(format string, args ...any) *Error { return newErr(KindNotFound, format, args...) }
+
+// Conflict returns a KindConflict error with a formatted message.
 func Conflict(format string, args ...any) *Error { return newErr(KindConflict, format, args...) }
+
+// Unauthorized returns a KindUnauthorized error with a formatted message.
 func Unauthorized(format string, args ...any) *Error {
 	return newErr(KindUnauthorized, format, args...)
 }
-func Forbidden(format string, args ...any) *Error   { return newErr(KindForbidden, format, args...) }
+
+// Forbidden returns a KindForbidden error with a formatted message.
+func Forbidden(format string, args ...any) *Error { return newErr(KindForbidden, format, args...) }
+
+// Unavailable returns a KindUnavailable error with a formatted message.
 func Unavailable(format string, args ...any) *Error { return newErr(KindUnavailable, format, args...) }
 
 // Internal wraps an unexpected error. The message shown to callers is generic.

@@ -57,6 +57,7 @@ type Machine struct {
 	RemovedAt  *time.Time
 }
 
+// Removed reports whether the machine was removed by the owner.
 func (m *Machine) Removed() bool { return m.RemovedAt != nil }
 
 // Pairing statuses. Claimed means the machine has collected its key.
@@ -107,6 +108,7 @@ func (s *AgentSession) Usable(now time.Time) bool {
 // Role is what kind of caller a Principal is.
 type Role string
 
+// The roles a principal can have.
 const (
 	RoleOwner   Role = "owner"
 	RoleMachine Role = "machine"
@@ -123,7 +125,8 @@ type Principal struct {
 	Agent       string // session
 }
 
-// Known agent names. Anything else is stored as given, lowercased.
+// KnownAgents maps known agent names to their display names. Anything else
+// is stored as given, lowercased.
 var KnownAgents = map[string]string{
 	"claude-code": "Claude Code",
 	"codex":       "Codex",

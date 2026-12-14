@@ -15,7 +15,7 @@ func TestMP4FastStartThroughPrepare(t *testing.T) {
 	file, _ := buildMP4(mp4Opts{})
 	path := writeMP4(t, "demo.mp4", file)
 	tmp := t.TempDir()
-	p, err := PrepareFile(context.Background(), path, Options{TempDir: tmp})
+	p, err := File(context.Background(), path, Options{TempDir: tmp})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +41,7 @@ func TestMP4FastStartThroughPrepare(t *testing.T) {
 func TestMP4AlreadyFastKept(t *testing.T) {
 	file, _ := buildMP4(mp4Opts{moovFirst: true})
 	path := writeMP4(t, "demo.mp4", file)
-	p, err := PrepareFile(context.Background(), path, Options{})
+	p, err := File(context.Background(), path, Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +64,7 @@ func TestMP4NeedsConversion(t *testing.T) {
 		if err := os.WriteFile(path, file, 0o600); err != nil {
 			t.Fatal(err)
 		}
-		_, err := PrepareFile(context.Background(), path, Options{})
+		_, err := File(context.Background(), path, Options{})
 		e := wantInvalid(t, err)
 		want := `ffmpeg -i ` + path + ` -c:v libx264 -preset veryfast -crf 23 -vf "scale=-2:'min(1080,ih)'" -movflags +faststart -c:a aac ` +
 			filepath.Join(dir, "clip-h264.mp4")
@@ -76,7 +76,7 @@ func TestMP4NeedsConversion(t *testing.T) {
 
 func TestAVC3Accepted(t *testing.T) {
 	file, _ := buildMP4(mp4Opts{codec: "avc3", moovFirst: true, w: 1920, h: 1080})
-	if _, err := PrepareFile(context.Background(), writeMP4(t, "a.mp4", file), Options{}); err != nil {
+	if _, err := File(context.Background(), writeMP4(t, "a.mp4", file), Options{}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -88,7 +88,7 @@ func TestOtherVideoGivesFFmpegFix(t *testing.T) {
 	if err := os.WriteFile(path, mov, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	_, err := PrepareFile(context.Background(), path, Options{})
+	_, err := File(context.Background(), path, Options{})
 	e := wantInvalid(t, err)
 	if !strings.HasPrefix(e.Fix, "ffmpeg -i '"+path+"' ") || !strings.HasSuffix(e.Fix, " '"+filepath.Join(dir, "screen rec.mp4")+"'") {
 		t.Fatalf("fix = %s", e.Fix)
@@ -101,13 +101,13 @@ func TestMP4Refusals(t *testing.T) {
 	garbage := cat(ftyp, u32(999), []byte("mdat"))
 	noMoov := cat(ftyp, mkbox("mdat", payload(1)))
 	for name, f := range map[string][]byte{"no video": noVideo, "no stsd": noStsd, "garbage": garbage, "no moov": noMoov} {
-		_, err := PrepareFile(context.Background(), writeMP4(t, "a.mp4", f), Options{})
+		_, err := File(context.Background(), writeMP4(t, "a.mp4", f), Options{})
 		if e := wantInvalid(t, err); e.Fix == "" {
 			t.Errorf("%s: missing fix", name)
 		}
 	}
 	file, _ := buildMP4(mp4Opts{moovFirst: true})
-	_, err := PrepareFile(context.Background(), writeMP4(t, "a.mp4", file), Options{Limits: Limits{VideoBytes: 10}})
+	_, err := File(context.Background(), writeMP4(t, "a.mp4", file), Options{Limits: Limits{VideoBytes: 10}})
 	if e := wantInvalid(t, err); !strings.Contains(e.Fix, "-t 120") {
 		t.Fatalf("size fix = %q", e.Fix)
 	}
@@ -153,7 +153,7 @@ func TestFFmpegConversion(t *testing.T) {
 	path := writeFile(t, "rec.mov", mov)
 	tmp := t.TempDir()
 	var args []string
-	p, err := PrepareFile(context.Background(), path, Options{TempDir: tmp, AllowFFmpeg: true, FFmpeg: fakeFFmpeg(converted, &args)})
+	p, err := File(context.Background(), path, Options{TempDir: tmp, AllowFFmpeg: true, FFmpeg: fakeFFmpeg(converted, &args)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -174,7 +174,7 @@ func TestFFmpegConversion(t *testing.T) {
 
 	// Already fast-start output is used as written.
 	fast, _ := buildMP4(mp4Opts{moovFirst: true})
-	p, err = PrepareFile(context.Background(), path, Options{TempDir: tmp, AllowFFmpeg: true, FFmpeg: fakeFFmpeg(fast, &args)})
+	p, err = File(context.Background(), path, Options{TempDir: tmp, AllowFFmpeg: true, FFmpeg: fakeFFmpeg(fast, &args)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -195,7 +195,7 @@ func TestFFmpegFailures(t *testing.T) {
 		"still hv": fakeFFmpeg(file, &args),
 	}
 	for name, run := range cases {
-		_, err := PrepareFile(context.Background(), path, Options{TempDir: tmp, AllowFFmpeg: true, FFmpeg: run})
+		_, err := File(context.Background(), path, Options{TempDir: tmp, AllowFFmpeg: true, FFmpeg: run})
 		if err == nil {
 			t.Fatalf("%s: want error", name)
 		}

@@ -10,6 +10,7 @@ import (
 // what it must become.
 type Source string
 
+// The sources a local file can be detected as.
 const (
 	SourceWebP    Source = "webp"   // already the stored image format
 	SourceRaster  Source = "raster" // PNG, JPEG or GIF: convert to WebP

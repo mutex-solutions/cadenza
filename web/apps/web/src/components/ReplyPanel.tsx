@@ -98,7 +98,12 @@ export function ReplyPanel({
       )}
       <div className="field">
         <label htmlFor="reply-text">{spot ? "Your comment" : "Note"}</label>
-        <textarea id="reply-text" value={text} onChange={(e) => setText(e.target.value)} placeholder={spot ? "What should change here?" : "Anything the agent should know"} />
+        <textarea
+          id="reply-text"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder={spot ? "What should change here?" : "Anything the agent should know"}
+        />
       </div>
       {spot && (
         <p className="spot-chip">

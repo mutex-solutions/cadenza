@@ -83,7 +83,9 @@ func cmdSetup(_ context.Context, a *App, args []string) error {
 // upsertBlock writes block between the markers in path, replacing an
 // existing block or appending a new one.
 func upsertBlock(path, block string) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	// Agent folders such as ~/.claude also hold the agent's credentials: a
+	// folder we create is private. One that exists keeps its permissions.
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
 	old, err := os.ReadFile(path)

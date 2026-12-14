@@ -1,9 +1,13 @@
 package access
 
 import (
+	"encoding/base64"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
+
+	"golang.org/x/crypto/argon2"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
@@ -52,6 +56,43 @@ func TestPasswordHashing(t *testing.T) {
 	for _, bad := range []string{"", "argon2id$v=19$x$y$z", "bcrypt$...", "argon2id$v=19$m=1,t=1,p=1$!!$!!", "argon2id$v=19$m=1,t=1,p=1$c2FsdA$"} {
 		if VerifyPassword("x", bad) {
 			t.Errorf("VerifyPassword accepted malformed hash %q", bad)
+		}
+	}
+}
+
+// storedHash builds an encoded hash with chosen parameters and key length,
+// derived from pw, as a corrupt or planted row could hold.
+func storedHash(pw, params string, keyLen uint32) string {
+	salt := []byte("0123456789abcdef")
+	var m, tc uint32
+	var p uint8
+	if _, err := fmt.Sscanf(params, "m=%d,t=%d,p=%d", &m, &tc, &p); err != nil {
+		panic(err)
+	}
+	key := argon2.IDKey([]byte(pw), salt, tc, m, p, keyLen)
+	return "argon2id$v=19$" + params + "$" + base64.RawStdEncoding.EncodeToString(salt) + "$" + base64.RawStdEncoding.EncodeToString(key)
+}
+
+func TestVerifyPasswordBoundsStoredParameters(t *testing.T) {
+	const pw = "correct horse battery"
+	if !VerifyPassword(pw, storedHash(pw, "m=64,t=1,p=1", 32)) {
+		t.Fatal("a valid hash with small parameters must verify")
+	}
+	if !VerifyPassword(pw, storedHash(pw, "m=64,t=1,p=1", maxHashLen)) {
+		t.Fatal("a key of exactly maxHashLen bytes must verify")
+	}
+	cases := map[string]string{
+		"key over 1 KB":    storedHash(pw, "m=64,t=1,p=1", maxHashLen+1),
+		"zero time":        "argon2id$v=19$m=64,t=0,p=1$c2FsdHNhbHQ$a2V5a2V5",
+		"zero threads":     "argon2id$v=19$m=64,t=1,p=0$c2FsdHNhbHQ$a2V5a2V5",
+		"zero memory":      "argon2id$v=19$m=0,t=1,p=1$c2FsdHNhbHQ$a2V5a2V5",
+		"absurd memory":    "argon2id$v=19$m=4294967295,t=1,p=1$c2FsdHNhbHQ$a2V5a2V5",
+		"absurd time":      "argon2id$v=19$m=64,t=1000000,p=1$c2FsdHNhbHQ$a2V5a2V5",
+		"too many threads": "argon2id$v=19$m=64,t=1,p=255$c2FsdHNhbHQ$a2V5a2V5",
+	}
+	for name, h := range cases {
+		if VerifyPassword(pw, h) {
+			t.Errorf("%s: accepted %q", name, h)
 		}
 	}
 }

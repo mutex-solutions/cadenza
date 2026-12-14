@@ -58,7 +58,9 @@ func (h *harness) call(t *testing.T, method, path, token string, in, out any) (i
 	raw, _ := io.ReadAll(res.Body)
 	if res.StatusCode >= 300 {
 		var e spec.Error
-		json.Unmarshal(raw, &e)
+		if err := json.Unmarshal(raw, &e); err != nil {
+			t.Fatalf("error body is not JSON (%d): %s", res.StatusCode, raw)
+		}
 		return res.StatusCode, e.Error
 	}
 	if out != nil {
@@ -87,7 +89,9 @@ func TestEveryEndpointIsRouted(t *testing.T) {
 			t.Fatal(err)
 		}
 		var body spec.Error
-		json.NewDecoder(res.Body).Decode(&body)
+		if err := json.NewDecoder(res.Body).Decode(&body); err != nil {
+			t.Fatal(err)
+		}
 		res.Body.Close()
 		if strings.HasPrefix(body.Error.Message, "no such API call") {
 			t.Errorf("%s %s is not routed", e.Method, e.Path)
@@ -117,7 +121,7 @@ func TestSetupLoginAndCookies(t *testing.T) {
 	var me spec.Me
 	h.mustCall(t, "GET", "/v1/me", login.Token, nil, &me)
 	// Cookie login works for the web app.
-	b, _ := json.Marshal(spec.LoginInput{Password: "correct horse battery"})
+	b, _ := json.Marshal(spec.LoginInput{Password: "correct horse battery"}) //nolint:gosec // test password sent to a test server
 	res, err := http.Post(h.srv.URL+"/v1/auth/login", "application/json", bytes.NewReader(b))
 	if err != nil {
 		t.Fatal(err)
@@ -423,7 +427,9 @@ func TestEventsCatchUpAndStream(t *testing.T) {
 	waitFor("event: change")
 	data := waitFor("data: ")
 	var ev spec.Event
-	json.Unmarshal([]byte(strings.TrimPrefix(data, "data: ")), &ev)
+	if err := json.Unmarshal([]byte(strings.TrimPrefix(data, "data: ")), &ev); err != nil {
+		t.Fatal(err)
+	}
 	if ev.Seq <= before || ev.Kind == "" {
 		t.Fatalf("event %+v", ev)
 	}

@@ -19,7 +19,9 @@ func TestCheckReceipts(t *testing.T) {
 			IDs []string `json:"ids"`
 		}
 		b, _ := io.ReadAll(r.Body)
-		json.Unmarshal(b, &req)
+		if err := json.Unmarshal(b, &req); err != nil {
+			t.Error(err)
+		}
 		if len(req.IDs) != 2 || req.IDs[0] != "a" || req.IDs[1] != "b" {
 			t.Errorf("ids = %v", req.IDs)
 		}

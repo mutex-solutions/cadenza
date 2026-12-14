@@ -22,7 +22,7 @@ type window struct {
 
 func newLimiter(c kernel.Clock) *limiter { return &limiter{clock: c, counts: map[string]window{}} }
 
-func (l *limiter) allow(key string, max int, per time.Duration) bool {
+func (l *limiter) allow(key string, limit int, per time.Duration) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := l.clock.Now()
@@ -39,5 +39,5 @@ func (l *limiter) allow(key string, max int, per time.Duration) bool {
 			}
 		}
 	}
-	return w.n <= max
+	return w.n <= limit
 }

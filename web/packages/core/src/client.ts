@@ -1,9 +1,7 @@
 import { endpoints, type EndpointName, type EndpointTypes, type ErrorBody } from "./api.gen.ts";
 
 /** Names of the `{param}` parts of a path, e.g. "/v1/threads/{id}" -> "id". */
-type ParamNames<P extends string> = P extends `${string}{${infer Name}}${infer Rest}`
-  ? Name | ParamNames<Rest>
-  : never;
+type ParamNames<P extends string> = P extends `${string}{${infer Name}}${infer Rest}` ? Name | ParamNames<Rest> : never;
 
 type PathOf<N extends EndpointName> = (typeof endpoints)[N]["path"];
 export type Input<N extends EndpointName> = EndpointTypes[N]["input"];

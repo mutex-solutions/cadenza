@@ -91,7 +91,13 @@ export function fileCard(ctx: Ctx, f: FileRef): HTMLElement {
     "div",
     { class: "cz-file" },
     h(ctx.doc, "span", { class: "cz-file-icon", text: isPdf ? "PDF" : "FILE", attrs: { "aria-hidden": "true" } }),
-    h(ctx.doc, "span", { class: "cz-file-info" }, h(ctx.doc, "strong", { class: "cz-file-name", text: f.name }), h(ctx.doc, "span", { class: "cz-file-meta", text: `${fileSize(f.size)} · ${f.type}` })),
+    h(
+      ctx.doc,
+      "span",
+      { class: "cz-file-info" },
+      h(ctx.doc, "strong", { class: "cz-file-name", text: f.name }),
+      h(ctx.doc, "span", { class: "cz-file-meta", text: `${fileSize(f.size)} · ${f.type}` }),
+    ),
     btn,
     status,
   );
@@ -107,7 +113,11 @@ export function webpage(ctx: Ctx, f: FileRef, title: string): HTMLElement {
   const loading = h(ctx.doc, "p", { class: "cz-loading", text: "Loading page…" });
   const overlay = h(ctx.doc, "div", { class: "cz-overlay", attrs: { "aria-hidden": "true" } });
   wrap.append(loading, overlay);
-  const full = h(ctx.doc, "button", { class: "cz-button cz-fullscreen-btn", text: "Full screen", attrs: { type: "button", "aria-pressed": "false" } });
+  const full = h(ctx.doc, "button", {
+    class: "cz-button cz-fullscreen-btn",
+    text: "Full screen",
+    attrs: { type: "button", "aria-pressed": "false" },
+  });
   full.addEventListener("click", () => {
     const on = !box.classList.contains("cz-fullscreen");
     box.classList.toggle("cz-fullscreen", on);
@@ -115,7 +125,8 @@ export function webpage(ctx: Ctx, f: FileRef, title: string): HTMLElement {
     full.setAttribute("aria-pressed", String(on));
   });
   const box = h(ctx.doc, "div", { class: "cz-webpage" }, h(ctx.doc, "div", { class: "cz-toolbar" }, full), wrap);
-  const fetchText = ctx.opts.fetchText ?? ((u: string) => fetch(u).then((r) => (r.ok ? r.text() : Promise.reject(new Error(String(r.status))))));
+  const fetchText =
+    ctx.opts.fetchText ?? ((u: string) => fetch(u).then((r) => (r.ok ? r.text() : Promise.reject(new Error(String(r.status))))));
   whenVisible(ctx, wrap, () => {
     ctx.opts
       .resolveFile(f.sha256)

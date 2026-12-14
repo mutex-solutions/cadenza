@@ -42,7 +42,11 @@ describe("fileResolver", () => {
 describe("toUploadItems", () => {
   it("converts photos to WebP with a preview and keeps other allowed files", async () => {
     const items = await toUploadItems(
-      [new File(["j"], "IMG_1.HEIC", { type: "image/heic" }), new File(["p"], "spec.pdf", { type: "application/pdf" }), new File(["z"], "logs.zip", { type: "application/zip" })],
+      [
+        new File(["j"], "IMG_1.HEIC", { type: "image/heic" }),
+        new File(["p"], "spec.pdf", { type: "application/pdf" }),
+        new File(["z"], "logs.zip", { type: "application/zip" }),
+      ],
       fakeConverter,
     );
     expect(items.map((i) => [i.name, i.type, !!i.preview])).toEqual([
@@ -70,7 +74,9 @@ describe("push helpers", () => {
     expect(Array.from(urlBase64ToUint8Array("-_8"))).toEqual([251, 255]);
   });
   it("names devices plainly", () => {
-    expect(deviceName("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Version/17.0 Mobile/15E148 Safari/604.1")).toBe("Safari on iPhone");
+    expect(deviceName("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Version/17.0 Mobile/15E148 Safari/604.1")).toBe(
+      "Safari on iPhone",
+    );
     expect(deviceName("Mozilla/5.0 (Windows NT 10.0) Chrome/130 Safari/537 Edg/130")).toBe("Edge on Windows");
     expect(deviceName("curl")).toBe("Browser");
   });
@@ -90,7 +96,16 @@ describe("spots and markers", () => {
     title: "x",
     created_at: 0,
     attachments: [
-      { index: 0, template: "bug-fix", data: { slots: [{ name: "fix", label: "Fix" }, { name: "demo", label: "Demo" }] } },
+      {
+        index: 0,
+        template: "bug-fix",
+        data: {
+          slots: [
+            { name: "fix", label: "Fix" },
+            { name: "demo", label: "Demo" },
+          ],
+        },
+      },
       { index: 1, file: { sha256: "a", size: 1, type: "image/webp", name: "shot.webp" } },
     ],
   } as PostView;
@@ -115,7 +130,9 @@ describe("spots and markers", () => {
     ]);
   });
   it("opens markdown links in a new tab without the opener", () => {
-    expect(withSafeLinks('<p><a href="https://x">x</a></p>')).toBe('<p><a target="_blank" rel="noopener noreferrer" href="https://x">x</a></p>');
+    expect(withSafeLinks('<p><a href="https://x">x</a></p>')).toBe(
+      '<p><a target="_blank" rel="noopener noreferrer" href="https://x">x</a></p>',
+    );
   });
   it("parses sketch labels", () => {
     expect(parseLabels(" login button, error text\n\n,total ")).toEqual(["login button", "error text", "total"]);

@@ -269,9 +269,10 @@ func (s *Server) Run(ctx context.Context) error {
 		return err
 	case <-ctx.Done():
 	}
+	// ctx is already cancelled here; shutdown needs a fresh deadline of its own.
 	shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if err := srv.Shutdown(shutdown); err != nil && !errors.Is(err, http.ErrServerClosed) {
+	if err := srv.Shutdown(shutdown); err != nil && !errors.Is(err, http.ErrServerClosed) { //nolint:contextcheck // ctx is done; shutdown gets its own deadline
 		return err
 	}
 	return nil
