@@ -1,4 +1,4 @@
-.PHONY: build install clean test test-postgres lint fmt gen check bench web
+.PHONY: build install clean test test-postgres lint fmt gen check bench bench-server web
 
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -ldflags "-s -w -X main.Version=$(VERSION)"
@@ -46,6 +46,10 @@ check:
 
 bench:
 	go test $(GOTAGS) -run '^$$' -bench . -benchmem ./...
+
+# Server benchmarks (docs/benchmarks.md): the quick tier, as CI runs it on a PR.
+bench-server:
+	go run $(GOTAGS) ./cmd/cadenza-bench run
 
 # Build the web app and copy it into the server binary's embedded files.
 web:

@@ -4,7 +4,6 @@ package sqlite
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"net/url"
 	"strings"
@@ -18,8 +17,14 @@ import (
 // Open opens (creating if needed) the database file at path and applies the
 // schema. Use ":memory:" for a private in-memory database (tests).
 func Open(ctx context.Context, path string) (*Store, error) {
+	return OpenWrapped(ctx, path, nil)
+}
+
+// OpenWrapped is Open with the database driver wrapped by wrap (benchmarks
+// count queries this way). A nil wrap is the plain driver.
+func OpenWrapped(ctx context.Context, path string, wrap sqlstore.DriverWrapper) (*Store, error) {
 	dsn := dsnFor(path)
-	sdb, err := sql.Open("sqlite", dsn)
+	sdb, err := sqlstore.OpenDB("sqlite", dsn, wrap)
 	if err != nil {
 		return nil, fmt.Errorf("open sqlite: %w", err)
 	}

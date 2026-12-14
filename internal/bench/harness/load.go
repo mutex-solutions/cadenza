@@ -1,0 +1,109 @@
+package harness
+
+import (
+	"context"
+	"net/http"
+	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/bench/result"
+)
+
+// Capacity search settings.
+const (
+	minStepRPS     = 50
+	maxStepRPS     = 50000
+	bisections     = 3
+	maxErrorShare  = 0.01 // a sustained step fails at most 1% of requests
+	minAchieved    = 0.95 // and completes at least 95% of the offered rate
+	gracefulErrors = 0.10 // under overload, at most 10% of answered requests may fail
+	gracefulRate   = 0.80 // and throughput stays at 80% of the sustained rate or more
+)
+
+// P99Limit returns an action's p99 budget, false when it has none.
+type P99Limit func(action string) (time.Duration, bool)
+
+// loadTest finds the highest sustained rate, then holds twice that rate and
+// checks the server recovers at half of it.
+func loadTest(ctx context.Context, w *World, actions []Action, o Options) *result.Load {
+	m := mix(actions)
+	out := &result.Load{ExpectedRPS: ExpectedRPS(m)}
+	step := func(rate float64, d time.Duration) result.Step {
+		time.Sleep(o.StepPause)
+		s := holdRate(ctx, w, m, rate, d, o)
+		o.logf("  load %.0f rps: achieved %.0f, p99 %.1f ms, errors %d, dropped %d, worst %s (%.2f× budget)",
+			rate, s.AchievedRPS, s.P99Ms, s.Errors, s.Dropped, s.Worst, s.WorstRatio)
+		return s
+	}
+	good, bad := 0.0, 0.0
+	for rate := max(minStepRPS, 2*out.ExpectedRPS); rate <= maxStepRPS; rate *= 2 {
+		s := step(rate, o.StepDuration)
+		out.Steps = append(out.Steps, s)
+		if !s.OK {
+			bad = rate
+			break
+		}
+		good = rate
+	}
+	for i := 0; i < bisections && bad > 0 && good > 0; i++ {
+		mid := (good + bad) / 2
+		s := step(mid, o.StepDuration)
+		out.Steps = append(out.Steps, s)
+		if s.OK {
+			good = mid
+		} else {
+			bad = mid
+		}
+	}
+	out.MaxSustainedRPS = good
+	if good == 0 {
+		return out
+	}
+	out.Overload = step(2*good, o.OverloadDuration)
+	out.Graceful = graceful(out.Overload, good) && alive(ctx, w)
+	out.Recovery = step(good/2, o.RecoveryDuration)
+	out.Recovered = out.Recovery.OK
+	return out
+}
+
+// graceful judges a step at twice the sustained rate: the server may be slow
+// and the generator may give up on requests it cannot even send (Dropped),
+// but the server must not fail requests or collapse in throughput.
+func graceful(s result.Step, sustained float64) bool {
+	answered := s.Requests - s.Dropped
+	return float64(s.Errors) <= gracefulErrors*float64(answered) && s.AchievedRPS >= gracefulRate*sustained
+}
+
+// holdRate offers rate requests per second for d and judges the step.
+func holdRate(ctx context.Context, w *World, m []Action, rate float64, d time.Duration, o Options) result.Step {
+	l := newOpenLoop(w, m)
+	sent, elapsed := l.run(ctx, rate, d)
+	per, all := l.summary()
+	done, errs, dropped := l.counts()
+	s := result.Step{OfferedRPS: rate, AchievedRPS: float64(done-errs-dropped) / elapsed.Seconds(), Requests: sent,
+		Errors: errs, Dropped: dropped, P99Ms: all.P99}
+	for name, sm := range per {
+		budget, ok := o.P99Limit(name)
+		if !ok || sm.N < o.MinSamplesP99 {
+			continue
+		}
+		if ratio := sm.P99 / (float64(budget) / float64(time.Millisecond)); ratio > s.WorstRatio {
+			s.Worst, s.WorstRatio = name, ratio
+		}
+	}
+	s.OK = float64(errs) <= maxErrorShare*float64(sent) && dropped == 0 && s.AchievedRPS >= minAchieved*rate && s.WorstRatio <= 1
+	return s
+}
+
+// alive reports whether the server still answers its health check.
+func alive(ctx context.Context, w *World) bool {
+	req, err := http.NewRequestWithContext(ctx, "GET", w.c.base+"/healthz", nil)
+	if err != nil {
+		return false
+	}
+	res, err := w.c.http.Do(req)
+	if err != nil {
+		return false
+	}
+	res.Body.Close()
+	return res.StatusCode == http.StatusOK
+}

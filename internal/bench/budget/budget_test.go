@@ -1,0 +1,88 @@
+package budget
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/bench/result"
+	"github.com/mutex-solutions/cadenza/internal/bench/stats"
+)
+
+func healthy() result.Engine {
+	return result.Engine{Name: "sqlite", Dataset: result.Dataset{Artifacts: 10000}, Health: result.Health{Settled: true, StartupMs: 10},
+		Actions: []result.Action{{Name: "thread-view", Latency: stats.Summary{N: 200, P50: 0.1, P95: 0.2, P99: 0.3}}}}
+}
+
+func check(e result.Engine) []string {
+	return Check(result.Run{Engines: []result.Engine{e}})
+}
+
+func TestHealthyRunPasses(t *testing.T) {
+	if f := check(healthy()); len(f) != 0 {
+		t.Fatalf("failures: %v", f)
+	}
+}
+
+func TestEveryKindOfFailureIsReported(t *testing.T) {
+	cases := map[string]func(*result.Engine){
+		"over the":            func(e *result.Engine) { e.Actions[0].Latency.P99 = 1e6 },
+		"failed 2 of 202":     func(e *result.Engine) { e.Actions[0].Errors, e.Actions[0].FirstError = 2, "boom" },
+		"has no budget":       func(e *result.Engine) { e.Actions[0].Name = "brand-new" },
+		"grows with":          func(e *result.Engine) { e.Growth = []result.Growth{{Action: "x", Small: 3, Large: 4}} },
+		"did not settle":      func(e *result.Engine) { e.Health.Settled = false },
+		"startup took":        func(e *result.Engine) { e.Health.StartupMs = 1e6 },
+		"memory leak":         func(e *result.Engine) { e.Soak = &result.Soak{Leak: true, BytesPerRequest: 4096} },
+		"under the":           func(e *result.Engine) { e.Load = &result.Load{MaxSustainedRPS: 10, Graceful: true, Recovered: true} },
+		"degrade gracefully":  func(e *result.Engine) { e.Load = &result.Load{MaxSustainedRPS: 1000, Recovered: true} },
+		"did not recover":     func(e *result.Engine) { e.Load = &result.Load{MaxSustainedRPS: 1000, Graceful: true} },
+		"sqlite: thread-view": func(e *result.Engine) { e.Actions[0].Latency.P50 = 1e6 },
+	}
+	for want, breakIt := range cases {
+		e := healthy()
+		breakIt(&e)
+		got := strings.Join(check(e), "\n")
+		if !strings.Contains(got, want) {
+			t.Errorf("want a failure containing %q, got %q", want, got)
+		}
+	}
+}
+
+func TestSkippedActionsAreNotJudged(t *testing.T) {
+	e := healthy()
+	e.Actions[0].Skipped, e.Actions[0].Latency.P99 = "no loopback", 1e6
+	if f := check(e); len(f) != 0 {
+		t.Fatalf("failures: %v", f)
+	}
+}
+
+func TestSizes(t *testing.T) {
+	f := Check(result.Run{BinaryBytes: MaxBinaryBytes + 1, ImageBytes: MaxImageBytes + 1})
+	if len(f) != 2 || !strings.Contains(f[0], "binary") || !strings.Contains(f[1], "image") {
+		t.Fatalf("failures: %v", f)
+	}
+}
+
+func TestEngineFactorScales(t *testing.T) {
+	base, _ := For("sqlite", "thread-view")
+	pg, _ := For("postgres", "thread-view")
+	other, _ := For("unknown-engine", "thread-view")
+	want := time.Duration(float64(base.P99) * EngineFactor["postgres"])
+	if pg.P99 != want || other != base {
+		t.Fatalf("sqlite %v postgres %v other %v", base, pg, other)
+	}
+	if _, ok := For("sqlite", "nope"); ok {
+		t.Fatal("unknown action has a budget")
+	}
+	if p, ok := P99("thread-view"); !ok || p != base.P99 {
+		t.Fatal("P99 disagrees with For")
+	}
+}
+
+func TestEveryBudgetIsOrdered(t *testing.T) {
+	for name, b := range Actions {
+		if b.P50 <= 0 || b.P50 > b.P95 || b.P95 > b.P99 {
+			t.Errorf("%s: budget %v is not p50 ≤ p95 ≤ p99", name, b)
+		}
+	}
+}

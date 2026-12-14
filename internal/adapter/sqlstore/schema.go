@@ -6,8 +6,10 @@ package sqlstore
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"embed"
+	"encoding/hex"
 	"fmt"
 	"io/fs"
 	"sort"
@@ -63,6 +65,27 @@ func Migrate(ctx context.Context, db *sql.DB, engine string) error {
 		}
 	}
 	return nil
+}
+
+// SchemaDigest is a short hash of every schema file of every engine. It
+// changes whenever a migration is added or edited, so caches of built
+// databases (the benchmark data set) can be keyed on it.
+func SchemaDigest() (string, error) {
+	files, err := fs.Glob(schemaFS, "schema/*/*.sql")
+	if err != nil {
+		return "", err
+	}
+	sort.Strings(files)
+	h := sha256.New()
+	for _, f := range files {
+		body, err := schemaFS.ReadFile(f)
+		if err != nil {
+			return "", err
+		}
+		fmt.Fprintf(h, "%s %d\n", f, len(body))
+		h.Write(body)
+	}
+	return hex.EncodeToString(h.Sum(nil))[:16], nil
 }
 
 func rebind(engine, q string) string {

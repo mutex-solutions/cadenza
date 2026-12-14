@@ -1,0 +1,104 @@
+// Package budget holds the server's performance budgets (ADR-0018): p50,
+// p95 and p99 per action on the standard library under the expected load,
+// and the health limits. Changing a number here is a reviewed decision; a PR
+// that loosens one says why.
+package budget
+
+import "time"
+
+// Latency is an action's budget at three quantiles.
+type Latency struct {
+	P50, P95, P99 time.Duration
+}
+
+func ms(p50, p95, p99 float64) Latency {
+	d := func(v float64) time.Duration { return time.Duration(v * float64(time.Millisecond)) }
+	return Latency{P50: d(p50), P95: d(p95), P99: d(p99)}
+}
+
+// Actions are the latency budgets, by action name (internal/bench/harness).
+// Measured on SQLite on a GitHub-hosted runner; Postgres gets EngineFactor.
+var Actions = map[string]Latency{
+	// Lists the owner opens: the library is the first 500 of 10,000 artifacts.
+	"library":          ms(15, 25, 40),
+	"library-archived": ms(15, 25, 40),
+	"sessions":         ms(8, 12, 20),
+	"machines":         ms(3, 5, 15),
+	"agent-threads":    ms(6, 10, 20),
+	"events":           ms(5, 10, 20),
+	"inbox":            ms(8, 15, 30),
+	// Opening one thing.
+	"thread-view": ms(3, 6, 15),
+	"file-url":    ms(2, 5, 15),
+	"template":    ms(2, 5, 15),
+	"templates":   ms(2, 5, 15),
+	"wait":        ms(2, 5, 15),
+	// Checks and small reads.
+	"me":            ms(2, 5, 15),
+	"version":       ms(2, 5, 15),
+	"push-config":   ms(2, 5, 15),
+	"devices":       ms(2, 5, 15),
+	"notifications": ms(2, 5, 15),
+	"session-key":   ms(2, 5, 15),
+	"pair-start":    ms(2, 5, 15),
+	"pair-poll":     ms(2, 5, 15),
+	"upload":        ms(2, 5, 15),
+	"responses-ack": ms(2, 5, 15),
+	// Writes: one transaction each; the tail is the database syncing its log.
+	"post":           ms(3, 10, 50),
+	"post-new":       ms(3, 10, 50),
+	"ask":            ms(3, 10, 50),
+	"answer":         ms(3, 10, 50),
+	"dismiss":        ms(3, 10, 50),
+	"done":           ms(3, 10, 50),
+	"add-reply":      ms(3, 10, 50),
+	"reply":          ms(3, 10, 50),
+	"thread-read":    ms(3, 10, 50),
+	"thread-status":  ms(3, 10, 50),
+	"machine-rename": ms(3, 10, 50),
+	"session-revoke": ms(3, 10, 50),
+	"pair-approve":   ms(3, 10, 50),
+	// End to end across two clients.
+	"answer-to-wait": ms(5, 10, 50),
+	"post-to-stream": ms(5, 10, 50),
+	// Hashing the password is slow on purpose (Argon2id).
+	"login": ms(300, 400, 500),
+}
+
+// EngineFactor scales the budgets per database engine.
+var EngineFactor = map[string]float64{"sqlite": 1, "postgres": 1}
+
+// Health limits.
+const (
+	// MaxStartup is server start on the standard library: open, migrate, wire.
+	MaxStartup = time.Second
+	// MaxBinaryBytes is the cadenza-server binary as `make build` makes it.
+	MaxBinaryBytes = 40 << 20
+	// MaxImageBytes is the container image.
+	MaxImageBytes = 60 << 20
+	// LeakBytesPerRequest is the steady heap growth per request a soak tolerates.
+	LeakBytesPerRequest = 512
+	// MinSustainedRPS is the least capacity the full tier accepts, far above
+	// the expected load of a busy install.
+	MinSustainedRPS = 200
+)
+
+// P99 returns the action's p99 budget on SQLite.
+func P99(action string) (time.Duration, bool) {
+	b, ok := Actions[action]
+	return b.P99, ok
+}
+
+// For returns the action's budget on engine.
+func For(engine, action string) (Latency, bool) {
+	b, ok := Actions[action]
+	if !ok {
+		return Latency{}, false
+	}
+	f := EngineFactor[engine]
+	if f == 0 {
+		f = 1
+	}
+	scale := func(d time.Duration) time.Duration { return time.Duration(float64(d) * f) }
+	return Latency{P50: scale(b.P50), P95: scale(b.P95), P99: scale(b.P99)}, true
+}

@@ -1,0 +1,171 @@
+# Server benchmarks (ADR-0018, ADR-0019). internal/bench has the suite;
+# cmd/cadenza-bench runs it.
+#
+#   quick: every pull request that touches server code. Main and the PR run
+#          alternately on the same runner, five times each, and the PR gets
+#          one comment with the comparison. A real regression or a budget
+#          breach fails the job.
+#   full:  nightly and on demand (Actions → Benchmarks → Run workflow): SQLite
+#          and Postgres, the load test, overload and recovery, and a soak.
+#          Each run's JSON is kept as an artifact: that is the history.
+name: Benchmarks
+
+on:
+  pull_request:
+    paths-ignore:
+      - "web/**"
+      - "docs/**"
+      - "**/*.md"
+      - ".github/workflows/android*.yml"
+  schedule:
+    - cron: "23 3 * * *"
+  workflow_dispatch:
+    inputs:
+      soak:
+        description: Soak duration per engine (Go duration)
+        default: 10m
+
+permissions:
+  contents: read
+
+env:
+  QUICK_RUNS: 5
+
+jobs:
+  quick:
+    name: Benchmarks vs main (quick tier)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          path: head
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: head/go.mod
+          cache-dependency-path: |
+            head/go.sum
+            base/go.sum
+
+      # Built data sets, keyed on what decides their contents. A miss costs
+      # about half a minute per side.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/cadenza-build/bench
+          key: bench-data-${{ hashFiles('head/internal/adapter/sqlstore/schema/**', 'head/internal/bench/dataset/**', 'base/internal/adapter/sqlstore/schema/**', 'base/internal/bench/dataset/**') }}
+          restore-keys: bench-data-
+
+      - name: Build
+        run: |
+          mkdir -p bin results
+          (cd head && go build -tags nodynamic -o ../bin/head-bench ./cmd/cadenza-bench)
+          (cd head && CGO_ENABLED=0 go build -tags nodynamic -ldflags "-s -w" -o ../bin/cadenza-server ./cmd/cadenza-server)
+          # Main may predate the benchmarks; then the PR is judged on budgets alone.
+          if [ -d base/cmd/cadenza-bench ]; then (cd base && go build -tags nodynamic -o ../bin/base-bench ./cmd/cadenza-bench); fi
+
+      - name: Run main and the PR alternately
+        run: |
+          for i in $(seq 1 "$QUICK_RUNS"); do
+            if [ -x bin/base-bench ]; then
+              bin/base-bench run -growth 0 -o "results/base-$i.json" 2>>results/base.log || true
+            fi
+            extra="-growth 0"
+            if [ "$i" = 1 ]; then extra="-server-binary bin/cadenza-server"; fi
+            # shellcheck disable=SC2086
+            bin/head-bench run $extra -commit "${{ github.event.pull_request.head.sha }}" -o "results/head-$i.json" 2>>results/head.log || true
+          done
+
+      - name: Compare
+        run: bin/head-bench compare -base 'results/base-*.json' -head 'results/head-*.json' -md results/comment.md
+
+      - name: Post the comparison on the PR
+        if: always() && hashFiles('results/comment.md') != ''
+        # A PR from a fork gets a read-only token; the job summary still has it.
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          cat results/comment.md >> "$GITHUB_STEP_SUMMARY"
+          id=$(gh api "repos/$REPO/issues/$PR/comments" --paginate \
+            --jq '.[] | select(.body | startswith("<!-- cadenza-bench -->")) | .id' | head -n 1)
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$REPO/issues/comments/$id" -F body=@results/comment.md > /dev/null
+          else
+            gh api "repos/$REPO/issues/$PR/comments" -F body=@results/comment.md > /dev/null
+          fi
+
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: bench-quick-${{ github.event.pull_request.number }}-${{ github.run_attempt }}
+          path: results/
+          retention-days: 30
+
+  full:
+    name: Benchmarks (full tier, SQLite and Postgres)
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: cadenza
+          POSTGRES_DB: cadenza
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/cadenza-build/bench
+          key: bench-data-${{ hashFiles('internal/adapter/sqlstore/schema/**', 'internal/bench/dataset/**') }}
+          restore-keys: bench-data-
+
+      - name: Build the server binary and image
+        id: size
+        run: |
+          mkdir -p bin results
+          CGO_ENABLED=0 go build -tags nodynamic -ldflags "-s -w" -o bin/cadenza-server ./cmd/cadenza-server
+          docker build -q -t cadenza:bench . > /dev/null
+          echo "image=$(docker image inspect cadenza:bench --format '{{.Size}}')" >> "$GITHUB_OUTPUT"
+
+      - name: Full run
+        env:
+          CADENZA_TEST_POSTGRES: postgres://postgres:cadenza@localhost:5432/cadenza?sslmode=disable
+          SOAK: ${{ inputs.soak || '20m' }}
+        run: |
+          go run -tags nodynamic ./cmd/cadenza-bench run -tier full -engine both -soak "$SOAK" \
+            -server-binary bin/cadenza-server -image-bytes "${{ steps.size.outputs.image }}" -commit "$GITHUB_SHA" \
+            -o "results/full-$(date -u +%Y%m%dT%H%M%SZ)-${GITHUB_SHA::8}.json"
+
+      - name: Summary
+        if: always()
+        run: |
+          if ls results/full-*.json > /dev/null 2>&1; then
+            go run -tags nodynamic ./cmd/cadenza-bench compare -head 'results/full-*.json' -md results/summary.md > /dev/null || true
+            cat results/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: bench-full-${{ github.run_id }}
+          path: results/
+          retention-days: 90
