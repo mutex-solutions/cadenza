@@ -1,0 +1,71 @@
+package harness
+
+import (
+	"fmt"
+
+	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/spec"
+)
+
+// eventsBehind is how far behind the latest event a catching-up client is.
+const eventsBehind = 100
+
+// readActions are the owner's reads: the library, an artifact, files, events.
+// Expected load: the owner's web app and phone browsing a busy library.
+func readActions() []Action {
+	return []Action{
+		{Name: "library", Endpoint: "threads", Rate: 0.5, Call: func(w *World, _ int) Call {
+			return Call{Method: "GET", Path: "/v1/threads", Token: w.owner}
+		}},
+		{Name: "library-archived", Endpoint: "threads", Rate: 0.1, Call: func(w *World, _ int) Call {
+			return Call{Method: "GET", Path: "/v1/threads?archived=1", Token: w.owner}
+		}},
+		{Name: "thread-view", Endpoint: "thread-view", Rate: 2, Call: func(w *World, i int) Call {
+			return Call{Method: "GET", Path: "/v1/threads/" + w.thread(i).ID, Token: w.owner}
+		}},
+		{Name: "thread-read", Endpoint: "thread-read", Rate: 0.5, Call: func(w *World, i int) Call {
+			return Call{Method: "POST", Path: "/v1/threads/" + w.thread(i).ID + "/read", Token: w.owner}
+		}},
+		{Name: "thread-status", Endpoint: "thread-status", Call: func(w *World, i int) Call {
+			return Call{Method: "POST", Path: "/v1/threads/" + w.fixtureFor(i).id + "/status", Token: w.owner,
+				Body: spec.ThreadStatusInput{Status: spec.ThreadApproved}}
+		}},
+		{Name: "file-url", Endpoint: "file-url", Rate: 2, Call: func(w *World, i int) Call {
+			return Call{Method: "GET", Path: "/v1/files/" + w.m.Files[i%len(w.m.Files)].SHA256, Token: w.owner}
+		}},
+		agentAction("upload", "upload", 0.5, uploadCall),
+		{Name: "events", Endpoint: "events", Rate: 1, Call: func(w *World, _ int) Call {
+			return Call{Method: "GET", Path: fmt.Sprintf("/v1/events?after=%d", max(0, w.latest-eventsBehind)), Token: w.owner}
+		}},
+		{Name: "templates", Endpoint: "templates", Rate: 0.1, Call: func(w *World, _ int) Call {
+			return Call{Method: "GET", Path: "/v1/templates", Token: w.owner}
+		}},
+		{Name: "template", Endpoint: "template", Rate: 0.1, Call: func(w *World, _ int) Call {
+			return Call{Method: "GET", Path: "/v1/templates/progress", Token: w.owner}
+		}},
+		ownerGet("machines", "/v1/machines", 0.1),
+		ownerGet("sessions", "/v1/sessions", 0.1),
+		ownerGet("devices", "/v1/devices", 0),
+		ownerGet("notifications", "/v1/notifications", 0),
+		ownerGet("push-config", "/v1/push/config", 0),
+		ownerGet("me", "/v1/me", 0.5),
+		{Name: "version", Endpoint: "version", Rate: 0.2, Call: func(*World, int) Call {
+			return Call{Method: "GET", Path: "/v1/version"}
+		}},
+	}
+}
+
+func ownerGet(endpoint, path string, rate float64) Action {
+	return Action{Name: endpoint, Endpoint: endpoint, Rate: rate, Call: func(w *World, _ int) Call {
+		return Call{Method: "GET", Path: path, Token: w.owner}
+	}}
+}
+
+// uploadCall asks about three files, as `cadenza post` does before uploading:
+// two the server has and one it does not.
+func uploadCall(w *World, a agent, _ string, i int) Call {
+	files := w.m.Files
+	fresh := media.FileRef{SHA256: fmt.Sprintf("%064x", w.seq.Add(1)), Size: 4096, Type: media.TypePNG, Name: "shot.png"}
+	refs := []media.FileRef{files[i%len(files)], files[(i+1)%len(files)], fresh}
+	return Call{Method: "POST", Path: "/v1/uploads", Token: a.key, Body: spec.UploadRequest{Files: refs}}
+}

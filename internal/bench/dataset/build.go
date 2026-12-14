@@ -1,0 +1,150 @@
+package dataset
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/adapter/sqlstore"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/review"
+	"github.com/mutex-solutions/cadenza/internal/spec"
+)
+
+// builder holds the state of one build.
+type builder struct {
+	s      *services
+	c      *content
+	m      *Manifest
+	owner  kernel.OwnerID
+	actors []review.Actor // one per Manifest.Sessions entry
+}
+
+// Build fills an empty store with the library described by shape and returns
+// its manifest.
+func Build(ctx context.Context, st Store, shape Shape) (Manifest, error) {
+	began := time.Now()
+	digest, err := sqlstore.SchemaDigest()
+	if err != nil {
+		return Manifest{}, err
+	}
+	b := &builder{s: wire(st), c: newContent(shape.Seed, max(10, shape.Artifacts/3)),
+		m: &Manifest{Generator: GeneratorVersion, Schema: digest, Shape: shape}}
+	if err := b.setupOwner(ctx); err != nil {
+		return Manifest{}, fmt.Errorf("owner: %w", err)
+	}
+	if err := b.c.loadTemplates(ctx, b.s, b.owner); err != nil {
+		return Manifest{}, err
+	}
+	for i := range shape.Machines {
+		if err := b.pairMachine(ctx, i); err != nil {
+			return Manifest{}, fmt.Errorf("machine %d: %w", i, err)
+		}
+	}
+	for i := range shape.Artifacts {
+		if err := b.artifact(ctx, i); err != nil {
+			return Manifest{}, fmt.Errorf("artifact %d: %w", i, err)
+		}
+	}
+	b.m.Files = b.usedFiles(ctx, sampleFiles)
+	b.m.Counts.Files = len(b.s.blobs.sizes)
+	b.m.BuildSeconds = time.Since(began).Seconds()
+	return *b.m, nil
+}
+
+// usedFiles returns up to n files that posts used, in a fixed order.
+func (b *builder) usedFiles(ctx context.Context, n int) []media.FileRef {
+	var out []media.FileRef
+	for _, f := range b.c.files {
+		if _, ok, _ := b.s.blobs.Stat(ctx, f.SHA256); ok && len(out) < n {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+func (b *builder) setupOwner(ctx context.Context) error {
+	if err := b.s.access.Setup(ctx, Password); err != nil {
+		return err
+	}
+	tok, err := b.s.access.Login(ctx, Password)
+	if err != nil {
+		return err
+	}
+	p, err := b.s.access.Authenticate(ctx, tok)
+	if err != nil {
+		return err
+	}
+	b.owner = p.Owner
+	return nil
+}
+
+// pairMachine pairs machine i the way `cadenza login` does and starts its
+// agent sessions.
+func (b *builder) pairMachine(ctx context.Context, i int) error {
+	name := fmt.Sprintf("vm-%02d", i+1)
+	start, err := b.s.access.PairStart(ctx, name)
+	if err != nil {
+		return err
+	}
+	if _, err := b.s.access.PairApprove(ctx, b.owner, start.Code, name); err != nil {
+		return err
+	}
+	poll, err := b.s.access.PairPoll(ctx, start.PairID, start.Secret)
+	if err != nil {
+		return err
+	}
+	b.m.Machines = append(b.m.Machines, Machine{Name: name, Key: poll.MachineKey})
+	machine, err := b.s.access.Authenticate(ctx, poll.MachineKey)
+	if err != nil {
+		return err
+	}
+	for j := range b.m.Shape.SessionsPerMachine {
+		sess := Session{Machine: i, Agent: b.c.pick(agents), External: fmt.Sprintf("bench-%d-%d", i, j)}
+		out, err := b.s.access.MintSessionKey(ctx, machine, spec.SessionKeyInput{Agent: sess.Agent, AgentSessionID: sess.External,
+			Cwd: fmt.Sprintf("/home/dev/project-%d", j)})
+		if err != nil {
+			return err
+		}
+		p, err := b.s.access.Authenticate(ctx, out.SessionKey)
+		if err != nil {
+			return err
+		}
+		b.m.Sessions = append(b.m.Sessions, sess)
+		b.actors = append(b.actors, review.Actor{Owner: p.Owner, SessionID: p.SessionID, MachineID: p.MachineID,
+			MachineName: p.MachineName, Agent: p.Agent})
+	}
+	return nil
+}
+
+// artifact makes thread i: its versions, the conversation on it and how it ended.
+func (b *builder) artifact(ctx context.Context, i int) error {
+	sess := b.c.rng.IntN(len(b.actors))
+	a := b.actors[sess]
+	b.s.clock.Advance(time.Duration(1+b.c.rng.IntN(20)) * time.Minute)
+	first, err := b.s.review.Show(ctx, a, spec.ShowInput{NewThread: true, Title: b.c.title(i), Summary: b.c.summary(),
+		RetryID: fmt.Sprintf("a%d-p0", i), Attachments: b.c.attachments(b.s.blobs)})
+	if err != nil {
+		return err
+	}
+	posts := []string{first.PostID}
+	for j := range b.c.extraPosts() {
+		b.s.clock.Advance(time.Duration(1+b.c.rng.IntN(10)) * time.Minute)
+		out, err := b.s.review.Show(ctx, a, spec.ShowInput{ThreadID: first.ThreadID, Title: fmt.Sprintf("Round %d", j+2),
+			Summary: b.c.summary(), RetryID: fmt.Sprintf("a%d-p%d", i, j+1), Attachments: b.c.attachments(b.s.blobs)})
+		if err != nil {
+			return err
+		}
+		posts = append(posts, out.PostID)
+	}
+	b.m.Counts.Threads++
+	b.m.Counts.Posts += len(posts)
+	if err := b.converse(ctx, i, sess, first.ThreadID, posts); err != nil {
+		return err
+	}
+	if len(b.m.Threads) < sampleThreads {
+		b.m.Threads = append(b.m.Threads, ThreadRef{ID: first.ThreadID, Session: sess, Posts: posts})
+	}
+	return b.finish(ctx, a, first.ThreadID)
+}

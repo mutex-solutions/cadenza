@@ -49,6 +49,7 @@ tests; breaking one fails `make lint` with the reason and the fix.
 | Another context's sub-packages | — | — (from outside that context) | `no-internals-of-…` |
 | `internal/adapter/…` | anything it needs to implement a port | `internal/server`, the CLI, `testkit` | `adapters` |
 | `internal/server/httpapi`, `mcphttp` (transport) | contexts, `spec`, `kernel`, SDKs | adapters (only `internal/server`, the composition root, wires them), the CLI, `testkit` | `transport` |
+| `internal/bench/…`, `cmd/cadenza-bench` (server benchmarks) | contexts, adapters, `internal/server`, `spec`, `kernel` | `testkit`, the CLI; and nothing else imports them | `bench`, `no-bench-in-product` |
 | `internal/cli`, `internal/mcptools`, `cmd/cadenza` (run on agent machines) | `spec`, `kernel`, the pure rules, `guide`, `mcptools`, SDKs | `internal/server`, adapters, `testkit`, any context | `agent-side` |
 
 - A context declares the interface it needs in its `ports.go`; an adapter implements it.
@@ -83,6 +84,7 @@ and give it a `no-internals-of-…` rule.
 | `internal/cli` | program | The agent CLI; `cli/prepare` converts files before upload. |
 | `internal/mcptools`, `internal/guide` | shared | MCP tool definitions; the generated agent guide and skill. |
 | `internal/testkit`, `internal/e2e` | tests | Test wiring; the whole system in one process. |
+| `internal/bench` | tooling | Server benchmarks: data set, harness, statistics, budgets, PR comparison ([docs/benchmarks.md](docs/benchmarks.md)). |
 | `internal/devtools` | tooling | The size and licence checks behind `cmd/cadenza-check`. |
 
 v0.2 adds the `permission` (levels, grants, hidden, requests) and `sharing` (copies, origins, share hosts)

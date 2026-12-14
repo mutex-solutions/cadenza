@@ -1,0 +1,111 @@
+package harness
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/mutex-solutions/cadenza/internal/bench/dataset"
+	"github.com/mutex-solutions/cadenza/internal/spec"
+)
+
+// Per-address limits of the calls that need no login (internal/server/httpapi).
+const (
+	pairStartsPerAddr = 10
+	pairPollsPerAddr  = 120
+	loginsPerAddr     = 5
+	// loginSamples: a login hashes the password on purpose (about 0.1 s),
+	// so fewer samples keep the quick tier quick.
+	loginSamples = 40
+	// pairSamples: each pairing sample uses up part of a loopback address's
+	// per-minute allowance; pairing a machine is rare anyway.
+	pairSamples = 200
+)
+
+// accessActions are pairing, keys and sign-in.
+func accessActions() []Action {
+	return []Action{
+		{Name: "session-key", Endpoint: "session-key", Rate: 0.1, Call: func(w *World, i int) Call {
+			return Call{Method: "POST", Path: "/v1/sessions", Token: w.machines[i%len(w.machines)],
+				Body: spec.SessionKeyInput{Agent: "codex", AgentSessionID: "bench-key-probe"}}
+		}},
+		{Name: "session-revoke", Endpoint: "session-revoke", Setup: newSessions, Call: func(w *World, i int) Call {
+			return Call{Method: "DELETE", Path: "/v1/sessions/" + w.queue[i], Token: w.owner}
+		}},
+		{Name: "machine-rename", Endpoint: "machine-rename", Setup: machineIDs, Call: func(w *World, i int) Call {
+			return Call{Method: "POST", Path: "/v1/machines/" + w.queue[i%len(w.queue)] + "/rename", Token: w.owner,
+				Body: spec.RenameMachineInput{Name: fmt.Sprintf("renamed-%d", i%len(w.queue))}}
+		}},
+		{Name: "pair-start", Endpoint: "pair-start", Rotates: true, MaxSamples: pairSamples, Call: func(w *World, _ int) Call {
+			return Call{Method: "POST", Path: "/v1/pair", From: w.from("pair-start", pairStartsPerAddr),
+				Body: spec.PairStartInput{Hostname: "new-vm"}}
+		}},
+		{Name: "pair-approve", Endpoint: "pair-approve", Rotates: true, MaxSamples: pairSamples, Setup: startPairings, Call: func(w *World, i int) Call {
+			return Call{Method: "POST", Path: "/v1/pair/approve", Token: w.owner,
+				Body: spec.PairApproveInput{Code: w.pairs[i].Code, Name: fmt.Sprintf("paired-%s-%d", w.run, i)}}
+		}},
+		{Name: "pair-poll", Endpoint: "pair-poll", Rotates: true, MaxSamples: pairSamples, Setup: startPairings, Call: func(w *World, i int) Call {
+			return Call{Method: "POST", Path: "/v1/pair/" + w.pairs[i].PairID + "/poll", From: w.from("pair-poll", pairPollsPerAddr),
+				Body: spec.PairPollInput{Secret: w.pairs[i].Secret}}
+		}},
+		{Name: "login", Endpoint: "login", Rotates: true, MaxSamples: loginSamples, Call: func(w *World, _ int) Call {
+			return Call{Method: "POST", Path: "/v1/auth/login", From: w.from("login", loginsPerAddr),
+				Body: spec.LoginInput{Password: dataset.Password}}
+		}},
+	}
+}
+
+// from is the next source address for a rate-limited endpoint. When the pool
+// is exhausted it returns the default address and the call is refused, which
+// the report shows as errors.
+func (w *World) from(endpoint string, perAddr int) string {
+	addr, err := w.addrs.next(endpoint, perAddr)
+	if err != nil {
+		return ""
+	}
+	return addr
+}
+
+// newSessions starts n agent sessions on the first machine for revoking.
+func newSessions(ctx context.Context, w *World, n int) error {
+	w.queue = w.queue[:0]
+	for i := range n {
+		var out spec.SessionKeyOutput
+		call := Call{Method: "POST", Path: "/v1/sessions", Token: w.machines[0],
+			Body: spec.SessionKeyInput{Agent: "gemini", AgentSessionID: fmt.Sprintf("bench-revoke-%s-%d", w.run, i)}}
+		if _, err := w.c.Do(ctx, call, &out); err != nil {
+			return err
+		}
+		w.queue = append(w.queue, out.SessionID)
+	}
+	return nil
+}
+
+// machineIDs lists the machines to rename.
+func machineIDs(ctx context.Context, w *World, _ int) error {
+	var out spec.MachineList
+	if _, err := w.c.Do(ctx, Call{Method: "GET", Path: "/v1/machines", Token: w.owner}, &out); err != nil {
+		return err
+	}
+	w.queue = w.queue[:0]
+	for _, m := range out.Machines {
+		w.queue = append(w.queue, m.ID)
+	}
+	if len(w.queue) == 0 {
+		return fmt.Errorf("no machines to rename")
+	}
+	return nil
+}
+
+// startPairings starts n pairings, as n new machines running `cadenza login`.
+func startPairings(ctx context.Context, w *World, n int) error {
+	w.pairs = w.pairs[:0]
+	for range n {
+		var out spec.PairStartOutput
+		call := Call{Method: "POST", Path: "/v1/pair", From: w.from("pair-start", pairStartsPerAddr), Body: spec.PairStartInput{Hostname: "new-vm"}}
+		if _, err := w.c.Do(ctx, call, &out); err != nil {
+			return err
+		}
+		w.pairs = append(w.pairs, out)
+	}
+	return nil
+}
