@@ -16,6 +16,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+        with:
+          # The baselines check compares with the merge base on main.
+          fetch-depth: 0
 
       - uses: actions/setup-go@v6
         with:
@@ -38,6 +41,9 @@ jobs:
 
       - name: File and function sizes
         run: go run ./cmd/cadenza-check size
+
+      - name: Baselines only shrink
+        run: go run ./cmd/cadenza-check baselines -against origin/main
 
       - uses: pnpm/action-setup@v5
         with:

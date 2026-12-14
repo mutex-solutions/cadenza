@@ -38,9 +38,11 @@ lint-go:
 	go vet $(GOTAGS) ./...
 	$(GOLANGCI_LINT) run ./...
 
-# File and function sizes (shrink-only baseline) and dependency licences.
+# File and function sizes, baselines that only shrink (compared with
+# origin/main) and dependency licences.
 lint-repo:
 	go run ./cmd/cadenza-check size
+	go run ./cmd/cadenza-check baselines -against origin/main
 	go run ./cmd/cadenza-check licenses
 
 lint-web:
