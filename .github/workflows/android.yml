@@ -1,30 +1,34 @@
 name: Android
 
-# Builds the Android release APK. On a version tag (or when run by hand with a
-# tag) the APK is attached to that GitHub release, so it can be installed on a
-# phone with `adb install`. Pull requests that touch the app build it too.
+# Builds the Android release APK and checks its size budgets, and keeps the
+# APK as an artifact. CI calls it for pull requests that touch the phone app
+# or the packages it uses, and on every push to main (.github/workflows/ci.yml);
+# android-release.yml calls it for a version tag and attaches the APK to the
+# release. It needs read access only.
 on:
-  push:
-    tags: ["v*"]
-  pull_request:
-    paths: ["web/apps/android/**", "web/packages/**", "web/pnpm-lock.yaml", "web/size-budgets.json", "web/tools/bundle-size/**", ".github/workflows/android.yml"]
-  workflow_dispatch:
+  workflow_call:
     inputs:
       tag:
-        description: "Release tag to attach the APK to, e.g. v0.1.0"
-        required: true
+        description: "Version tag to build, e.g. v0.1.0 (default: the calling ref)"
+        type: string
+        default: ""
+  workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   apk:
     name: Build the release APK
     runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v6
         with:
           ref: ${{ inputs.tag || github.ref }}
+          persist-credentials: false
 
       - uses: actions/setup-java@v5
         with:
@@ -45,6 +49,27 @@ jobs:
         working-directory: web
         run: pnpm install --frozen-lockfile
 
+      # Gradle's dependencies, wrapper and build cache (ADR-0019). Saved by
+      # main only; a pull request restores main's newest.
+      - if: github.ref == 'refs/heads/main'
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-apk-arm64-${{ hashFiles('web/pnpm-lock.yaml') }}-${{ github.sha }}
+          restore-keys: gradle-apk-arm64-
+      - if: github.ref != 'refs/heads/main'
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-apk-arm64-${{ hashFiles('web/pnpm-lock.yaml') }}-${{ github.sha }}
+          restore-keys: |
+            gradle-apk-arm64-${{ hashFiles('web/pnpm-lock.yaml') }}-
+            gradle-apk-arm64-
+
       - name: Version for this build
         env:
           TAG_INPUT: ${{ inputs.tag }}
@@ -61,7 +86,7 @@ jobs:
 
       - name: Build (arm64, the Pixel 6a's architecture)
         working-directory: web/apps/android/android
-        run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon
+        run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon --build-cache
 
       - name: Check the size budgets (web/size-budgets.json)
         run: |
@@ -78,10 +103,3 @@ jobs:
         with:
           name: cadenza-android-arm64
           path: cadenza-android-arm64.apk
-
-      - name: Attach to the release
-        if: startsWith(github.ref, 'refs/tags/v') || inputs.tag != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.tag || github.ref_name }}
-        run: gh release upload "$TAG" cadenza-android-arm64.apk --clobber --repo "$GITHUB_REPOSITORY"

@@ -85,7 +85,7 @@ and give it a `no-internals-of-…` rule.
 | `internal/mcptools`, `internal/guide` | shared | MCP tool definitions; the generated agent guide and skill. |
 | `internal/testkit`, `internal/e2e` | tests | Test wiring; the whole system in one process. |
 | `internal/bench` | tooling | Server benchmarks: data set, harness, statistics, budgets, PR comparison ([docs/benchmarks.md](docs/benchmarks.md)). |
-| `internal/devtools` | tooling | The size and licence checks behind `cmd/cadenza-check`. |
+| `internal/devtools` | tooling | The checks behind `cmd/cadenza-check`: sizes, baselines, licences, and CI's job selection, test shards, flaky-test quarantine and CI time (CONTRIBUTING.md "CI"). |
 
 v0.2 adds the `permission` (levels, grants, hidden, requests) and `sharing` (copies, origins, share hosts)
 contexts, and renames `review` to `library`.

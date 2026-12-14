@@ -1,0 +1,15 @@
+# Seconds each Go package's tests take with -race on a GitHub ubuntu runner,
+# for splitting `go test -race` across CI shards (cadenza-check shard,
+# ADR-0019). Packages not listed count as one second. Refresh from a CI log
+# (the `ok <package> <seconds>s` lines) when a package gets much slower or
+# faster; the split only needs to be roughly right.
+github.com/mutex-solutions/cadenza/internal/cli 120
+github.com/mutex-solutions/cadenza/internal/cli/prepare 100
+github.com/mutex-solutions/cadenza/internal/e2e 80
+github.com/mutex-solutions/cadenza/internal/bench/harness 55
+github.com/mutex-solutions/cadenza/internal/review 28
+github.com/mutex-solutions/cadenza/internal/server/httpapi 25
+github.com/mutex-solutions/cadenza/internal/bench/dataset 14
+github.com/mutex-solutions/cadenza/internal/access 14
+github.com/mutex-solutions/cadenza/internal/notify 14
+github.com/mutex-solutions/cadenza/internal/server/mcphttp 9
