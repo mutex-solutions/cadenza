@@ -43,13 +43,13 @@ const (
 // its own connection so writers carry on meanwhile, and restarts the log
 // when it has grown, holding the right to write so no commit interleaves.
 type checkpointer struct {
-	db        *sql.DB
-	pools     *sqlstore.Pools
-	log       *slog.Logger
-	restartAt int64 // restart a log longer than this, in pages
-	hardLimit int64 // report a log longer than this, in pages
-	missed    int   // passes in a row that could not restart a long log
-	running   bool  // start was called
+	db         *sql.DB
+	pools      *sqlstore.Pools
+	log        *slog.Logger
+	restartAt  int64 // restart a log longer than this, in pages
+	hardLimit  int64 // report a log longer than this, in pages
+	missed     int   // passes in a row that could not restart a long log
+	running    bool  // start was called
 	stopOnce   sync.Once
 	stopSignal chan struct{}
 	stopped    chan struct{}
