@@ -77,7 +77,21 @@ Then teach your agents to use it:
 cadenza setup
 ```
 
-This adds a short guide to Claude Code, Codex and Gemini, so they know when to show you work and ask questions.
+This teaches your agents when to show you work and ask questions, in the form each one expects:
+
+| Agent | Where the guide goes |
+|---|---|
+| Claude Code | a skill, `~/.claude/skills/cadenza/SKILL.md`, loaded only when relevant |
+| Codex | a skill, `~/.agents/skills/cadenza/SKILL.md` |
+| Gemini CLI | a marked block in `~/.gemini/GEMINI.md` |
+| Others | the plain guide, `~/.config/cadenza/cadenza.md`, to add to their instructions |
+
+`cadenza setup --project` installs into the current project instead (`.claude/skills/`, `.agents/skills/`,
+`GEMINI.md`), and `--agent claude-code|codex|gemini` picks one agent. Setup changes only its own block in a file you
+also edit, and removes the block an older version put in `CLAUDE.md` or `AGENTS.md`. Each copy carries the CLI
+version: after an upgrade, the next `cadenza` command refreshes them and says so in one line.
+`cadenza setup --check` lists stale or missing copies and exits 1 if there are any. The guide itself is
+[docs/cadenza.md](docs/cadenza.md).
 
 (On Windows, download `cadenza_windows_amd64.zip` from the [latest release](https://github.com/mutex-solutions/cadenza/releases/latest) instead of
 using the install script.)

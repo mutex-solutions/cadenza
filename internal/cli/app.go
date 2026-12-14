@@ -61,51 +61,45 @@ func sleepCtx(ctx context.Context, d time.Duration) error {
 	}
 }
 
-// command is one subcommand.
+// command is one subcommand: its definition in the spec and how it runs.
 type command struct {
-	usage string
-	help  string
-	run   func(ctx context.Context, a *App, args []string) error
+	spec.Command
+	run func(ctx context.Context, a *App, args []string) error
 	// renamedTo marks an old name kept for one release: it still works,
 	// prints a one-line notice and is left out of help.
 	renamedTo string
 }
 
+// runners are the code behind each command in spec.Commands.
+var runners = map[string]func(ctx context.Context, a *App, args []string) error{
+	"login": cmdLogin, "logout": cmdLogout, "post": cmdShow, "ask": cmdAsk, "wait": cmdWait, "inbox": cmdResponses,
+	"reply": cmdReply, "done": cmdDone, "threads": cmdThreads, "templates": cmdTemplates, "add-template": cmdMakeTemplate,
+	"setup": cmdSetup, "mcp": cmdMCP, "status": cmdStatus, "version": cmdVersion,
+}
+
+// renamed are old command names, kept for one release.
+var renamed = map[string]string{"show": "post", "responses": "inbox", "make-template": "add-template"}
+
 func commands() map[string]command {
-	return map[string]command{
-		"login":        {"login <server-url> [--no-browser]", "Pair this machine with a Cadenza server (once per machine).", cmdLogin, ""},
-		"logout":       {"logout", "Forget this machine's pairing and session keys.", cmdLogout, ""},
-		"post":         {"post [files…] --title T [--template NAME --data JSON|@file]", summary("post"), cmdShow, ""},
-		"ask":          {`ask "question" [--choice A]… [--waiting] [--about POST]`, summary("ask"), cmdAsk, ""},
-		"wait":         {"wait <question-id> [--timeout 10m]", summary("wait"), cmdWait, ""},
-		"inbox":        {"inbox [--no-ack]", summary("inbox"), cmdResponses, ""},
-		"reply":        {`reply <reply-id> "text"`, summary("reply"), cmdReply, ""},
-		"done":         {"done [--thread ID] [--summary S]", summary("done"), cmdDone, ""},
-		"threads":      {"threads", summary("threads"), cmdThreads, ""},
-		"templates":    {"templates [name]", summary("templates") + " With a name: " + summary("template"), cmdTemplates, ""},
-		"add-template": {"add-template <file.json|->", summary("add-template"), cmdMakeTemplate, ""},
-		"setup":        {"setup [--agent claude-code|codex|gemini|all] [--project]", "Install cadenza.md, the guide that teaches agents to use Cadenza.", cmdSetup, ""},
-		"mcp":          {"mcp", "Serve the Cadenza tools over MCP on stdin/stdout, for agents that prefer MCP.", cmdMCP, ""},
-		"status":       {"status", "Show the server, this machine and the current agent session.", cmdStatus, ""},
-		"version":      {"version", "Print the version.", cmdVersion, ""},
-		// Old names, kept for one release.
-		"show":          {"", "", cmdShow, "post"},
-		"responses":     {"", "", cmdResponses, "inbox"},
-		"make-template": {"", "", cmdMakeTemplate, "add-template"},
+	out := map[string]command{}
+	for _, c := range spec.Commands {
+		run, ok := runners[c.Name]
+		if !ok {
+			panic("cli: no code for command " + c.Name)
+		}
+		out[c.Name] = command{Command: c, run: run}
 	}
+	for old, now := range renamed {
+		c := out[now]
+		c.renamedTo = now
+		out[old] = c
+	}
+	return out
 }
 
 // deprecated tells the agent an old name still works but has a new one.
 func (a *App) deprecated(old, now string) {
 	fmt.Fprintf(a.Stderr, "cadenza: %s is now %s; the old name stops working in a later release\n", old, now)
-}
-
-func summary(name string) string {
-	e, ok := spec.Lookup(name)
-	if !ok {
-		panic("cli: unknown endpoint " + name)
-	}
-	return e.Summary
 }
 
 // Run runs the CLI and returns the process exit code.
@@ -124,6 +118,9 @@ func (a *App) Run(args []string) int {
 	}
 	if cmd.renamedTo != "" {
 		a.deprecated(args[0], cmd.renamedTo)
+	}
+	if cmd.Name != "setup" {
+		a.refreshGuides()
 	}
 	err := cmd.run(ctx, a, args[1:])
 	if err == nil {
@@ -147,7 +144,7 @@ func (a *App) usage() {
 	sort.Strings(names)
 	for _, n := range names {
 		c := commands()[n]
-		fmt.Fprintf(a.Stdout, "  cadenza %-64s %s\n", c.usage, firstSentence(c.help))
+		fmt.Fprintf(a.Stdout, "  cadenza %-64s %s\n", c.Usage, firstSentence(c.Summary()))
 	}
 	fmt.Fprintln(a.Stdout, "\nGlobal: --session <id> (agent session, if your agent sets none), --server <url>.\nGuide: cadenza setup, or https://github.com/mutex-solutions/cadenza/blob/main/docs/cadenza.md")
 }

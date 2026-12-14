@@ -3,9 +3,6 @@ package cli
 import (
 	"bytes"
 	"errors"
-	"os"
-	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -48,22 +45,5 @@ func TestRemoveTempReportsFailure(t *testing.T) {
 	removeTemp(&stderr, fakeCleaner{err: errors.New("permission denied")})
 	if got := stderr.String(); got != "cadenza: could not remove temporary files: permission denied\n" {
 		t.Fatalf("stderr = %q", got)
-	}
-}
-
-func TestUpsertBlockCreatesPrivateFolders(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("no Unix permissions")
-	}
-	dir := filepath.Join(t.TempDir(), ".claude")
-	if err := upsertBlock(filepath.Join(dir, "CLAUDE.md"), "guide"); err != nil {
-		t.Fatal(err)
-	}
-	st, err := os.Stat(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if st.Mode().Perm() != 0o700 {
-		t.Fatalf("new agent folder has mode %v; want 0700", st.Mode().Perm())
 	}
 }

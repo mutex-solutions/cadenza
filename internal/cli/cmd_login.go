@@ -17,7 +17,7 @@ import (
 const pollEvery = 2 * time.Second
 
 func cmdLogin(ctx context.Context, a *App, args []string) error {
-	f, err := parseFlags(args, []string{"name"}, []string{"no-browser"})
+	f, err := parseCommandFlags("login", args)
 	if err != nil {
 		return err
 	}

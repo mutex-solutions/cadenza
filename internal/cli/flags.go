@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 // flags parses "--name value", "--name=value" and boolean "--name" anywhere
@@ -17,7 +18,10 @@ type flags struct {
 // parseFlags parses args. valued lists flags that take a value; boolean lists
 // flags that do not. Anything else starting with "-" is an error.
 func parseFlags(args []string, valued, boolean []string) (*flags, error) {
-	isValued := map[string]bool{"session": true, "server": true, "agent-name": true}
+	isValued := map[string]bool{}
+	for _, g := range spec.GlobalFlags {
+		isValued[g.Name] = true
+	}
 	for _, v := range valued {
 		isValued[v] = true
 	}
@@ -58,6 +62,23 @@ func parseFlags(args []string, valued, boolean []string) (*flags, error) {
 		}
 	}
 	return f, nil
+}
+
+// parseCommandFlags parses args with the flags the spec gives the command.
+func parseCommandFlags(name string, args []string) (*flags, error) {
+	c, ok := spec.LookupCommand(name)
+	if !ok {
+		panic("cli: unknown command " + name)
+	}
+	var valued, boolean []string
+	for _, fl := range c.Flags {
+		if fl.Value {
+			valued = append(valued, fl.Name)
+		} else {
+			boolean = append(boolean, fl.Name)
+		}
+	}
+	return parseFlags(args, valued, boolean)
 }
 
 func (f *flags) str(name string) string {

@@ -57,7 +57,7 @@ fmt:
 	gofmt -w .
 
 # Regenerate everything generated: sqlc output, the Postgres repository, the
-# TypeScript API types and the agent guide.
+# TypeScript API types, and the agent guide and skill.
 gen:
 	cd internal/adapter/sqlstore && $(SQLC) generate
 	sh scripts/gen-postgres-repo.sh

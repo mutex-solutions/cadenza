@@ -2,39 +2,23 @@ package cli
 
 import (
 	"context"
-	"os"
-	"path/filepath"
-	"strings"
+	"slices"
 
 	"github.com/mutex-solutions/cadenza/internal/guide"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
-// Markers around the block cadenza setup manages in an agent's instruction
-// file, so running setup again updates it in place.
-const (
-	markStart = "<!-- cadenza:start -->"
-	markEnd   = "<!-- cadenza:end -->"
-)
+// hermesNote tells the owner how to add Cadenza to Hermes, which setup
+// cannot do for them.
+const hermesNote = "add the guide to Hermes' instructions and pass --session (Hermes has no session id variable)"
 
-// agentFiles are where each agent reads standing instructions.
-func (a *App) agentFiles(project bool) map[string]string {
-	if project {
-		return map[string]string{
-			"claude-code": filepath.Join(a.Cwd, "CLAUDE.md"),
-			"codex":       filepath.Join(a.Cwd, "AGENTS.md"),
-			"gemini":      filepath.Join(a.Cwd, "GEMINI.md"),
-		}
-	}
-	return map[string]string{
-		"claude-code": filepath.Join(a.Home, ".claude", "CLAUDE.md"),
-		"codex":       filepath.Join(a.Home, ".codex", "AGENTS.md"),
-		"gemini":      filepath.Join(a.Home, ".gemini", "GEMINI.md"),
-	}
-}
-
+// cmdSetup installs the guide for each agent in the form it expects (R98):
+// a skill for Claude Code and Codex, a marked block in GEMINI.md for Gemini
+// CLI, and the plain file for everything else. It also refreshes every copy
+// installed before, so it is the fix for whatever --check reports.
 func cmdSetup(_ context.Context, a *App, args []string) error {
-	f, err := parseFlags(args, []string{"agent"}, []string{"project", "print"})
+	f, err := parseCommandFlags("setup", args)
 	if err != nil {
 		return err
 	}
@@ -42,69 +26,77 @@ func cmdSetup(_ context.Context, a *App, args []string) error {
 		_, err := a.Stdout.Write([]byte(guide.Markdown))
 		return err
 	}
-	// The guide is written once; agent files point at it (Claude Code imports
-	// it with @path) or carry a copy (agents without imports).
-	guidePath := filepath.Join(a.configDir(), "cadenza.md")
-	if err := os.MkdirAll(filepath.Dir(guidePath), 0o700); err != nil {
+	if f.bool("check") {
+		return a.setupCheck()
+	}
+	agents, err := a.setupTargets(orDefault(f.str("agent"), "all"))
+	if err != nil {
 		return err
 	}
-	if err := writeFileAtomic(guidePath, []byte(guide.Markdown), 0o644); err != nil {
+	dir := ""
+	if f.bool("project") {
+		dir = a.Cwd
+	}
+	rec, err := a.loadRecord()
+	if err != nil {
 		return err
 	}
-	files := a.agentFiles(f.bool("project"))
-	which := orDefault(f.str("agent"), "all")
-	var targets []string
-	if which == "all" {
-		targets = []string{"claude-code", "codex", "gemini"}
-	} else if _, ok := files[which]; ok {
-		targets = []string{which}
-	} else {
-		return kernel.Invalid("unknown agent %q", which).
-			WithFix("use claude-code, codex, gemini or all; for other agents add %s to their instructions", guidePath)
+	rec.Installs = appendNew(rec.Installs, install{Agent: agentPlain})
+	for _, agent := range agents {
+		rec.Installs = appendNew(rec.Installs, install{Agent: agent, Dir: dir})
 	}
-	installed := map[string]string{}
-	for _, agent := range targets {
-		path := files[agent]
-		block := "Use Cadenza to show your work and ask your human questions; the guide is in " + guidePath + "."
-		if agent == "claude-code" {
-			block += "\n@" + guidePath
-		} else {
-			block += "\n\n" + guide.Markdown
-		}
-		if err := upsertBlock(path, block); err != nil {
-			return err
-		}
-		installed[agent] = path
+	changed, err := a.installAll(rec.Installs)
+	if err != nil {
+		return err
 	}
-	return a.print(map[string]any{"guide": guidePath, "installed": installed,
-		"hermes": "add the guide to Hermes' instructions and pass --session (Hermes has no session id variable)"})
+	rec.Version = a.Version
+	if err := a.saveRecord(rec); err != nil {
+		return err
+	}
+	return a.print(setupOutput(a, agents, dir, changed))
 }
 
-// upsertBlock writes block between the markers in path, replacing an
-// existing block or appending a new one.
-func upsertBlock(path, block string) error {
-	// Agent folders such as ~/.claude also hold the agent's credentials: a
-	// folder we create is private. One that exists keeps its permissions.
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+func appendNew(list []install, in install) []install {
+	if slices.Contains(list, in) {
+		return list
+	}
+	return append(list, in)
+}
+
+// setupTargets turns --agent into the agents to install for.
+func (a *App) setupTargets(which string) ([]string, error) {
+	if which == "all" {
+		return setupAgents, nil
+	}
+	if slices.Contains(setupAgents, which) {
+		return []string{which}, nil
+	}
+	return nil, kernel.Invalid("unknown agent %q", which).
+		WithFix("use claude-code, codex, gemini or all; for other agents add %s to their instructions", a.guidePath())
+}
+
+// setupOutput says where the guide went for the agents asked for.
+func setupOutput(a *App, agents []string, dir string, changed int) map[string]any {
+	installed := map[string]string{}
+	for _, agent := range agents {
+		installed[agent] = a.placements(agent, dir)[0].Path
+	}
+	return map[string]any{"guide": a.guidePath(), "installed": installed, "version": a.Version,
+		"changed_files": changed, "hermes": hermesNote}
+}
+
+// setupCheck prints the state of every installed copy and exits non-zero
+// when one is stale or missing, with the command that fixes it.
+func (a *App) setupCheck() error {
+	rep, err := a.checkGuides()
+	if err != nil {
 		return err
 	}
-	old, err := os.ReadFile(path)
-	if err != nil && !os.IsNotExist(err) {
+	if err := a.print(rep); err != nil {
 		return err
 	}
-	text := string(old)
-	wrapped := markStart + "\n" + strings.TrimSpace(block) + "\n" + markEnd
-	if i := strings.Index(text, markStart); i >= 0 {
-		if j := strings.Index(text[i:], markEnd); j >= 0 {
-			text = text[:i] + wrapped + text[i+j+len(markEnd):]
-			return writeFileAtomic(path, []byte(text), 0o644)
-		}
+	if !rep.OK {
+		return &exitError{code: spec.ExitError}
 	}
-	if text != "" && !strings.HasSuffix(text, "\n") {
-		text += "\n"
-	}
-	if text != "" {
-		text += "\n"
-	}
-	return writeFileAtomic(path, []byte(text+wrapped+"\n"), 0o644)
+	return nil
 }

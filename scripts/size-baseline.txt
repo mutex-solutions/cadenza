@@ -12,7 +12,6 @@ file-lines internal/adapter/sqlstore/sqlite/repo.go 863
 file-lines internal/adapter/sqlstore/storetest/storetest.go 538
 file-lines internal/review/agent.go 552
 file-lines internal/template/check.go 587
-func-lines cmd/cadenza-gen/guide.go Guide 90
 func-lines internal/adapter/sqlstore/storetest/storetest.go testAccess 94
 func-lines internal/cli/cmd_show.go App.buildShow 101
 func-lines internal/cli/prepare/faststart.go fastStart 85

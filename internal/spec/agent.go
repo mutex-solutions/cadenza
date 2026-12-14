@@ -84,16 +84,6 @@ type WaitOutput struct {
 	ReplacedBy string `json:"replaced_by,omitempty"`
 }
 
-// Exit codes of `cadenza wait`.
-const (
-	ExitAnswered    = 0
-	ExitError       = 1
-	ExitStillOpen   = 2
-	ExitDismissed   = 3
-	ExitReplaced    = 4
-	ExitUnreachable = 5
-)
-
 // Reply kinds.
 const (
 	ReplyAnswer  = "answer"
