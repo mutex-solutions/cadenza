@@ -21,8 +21,8 @@ import (
 //go:embed schema
 var schemaFS embed.FS
 
-// Migrate applies the engine's schema files that have not run yet, in name
-// order, each in its own transaction. Engine is "sqlite" or "postgres".
+// Migrate applies the engine's schema files that have not run yet, in
+// version order, each in its own transaction. Engine is "sqlite" or "postgres".
 func Migrate(ctx context.Context, db *sql.DB, engine string) error {
 	return MigrateUpTo(ctx, db, engine, math.MaxInt64)
 }
@@ -30,51 +30,83 @@ func Migrate(ctx context.Context, db *sql.DB, engine string) error {
 // MigrateUpTo is Migrate stopping after schema version last. Upgrade tests
 // use it to build an older release's schema, add data, then migrate the rest.
 func MigrateUpTo(ctx context.Context, db *sql.DB, engine string, last int64) error {
+	ms, err := migrations(schemaFS, engine)
+	if err != nil {
+		return err
+	}
 	if _, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (version BIGINT PRIMARY KEY)`); err != nil {
 		return fmt.Errorf("create schema_migrations: %w", err)
 	}
-	files, err := fs.Glob(schemaFS, "schema/"+engine+"/*.sql")
-	if err != nil || len(files) == 0 {
-		return fmt.Errorf("no schema files for engine %q", engine)
-	}
-	sort.Strings(files)
-	for _, f := range files {
-		base := f[strings.LastIndex(f, "/")+1:]
-		v, err := strconv.ParseInt(strings.SplitN(base, "_", 2)[0], 10, 64)
-		if err != nil {
-			return fmt.Errorf("schema file %s must start with a number", base)
-		}
-		if v > last {
+	for _, m := range ms {
+		if m.version > last {
 			return nil
 		}
-		var n int
-		if err := db.QueryRowContext(ctx, rebind(engine, `SELECT COUNT(*) FROM schema_migrations WHERE version = ?`), v).Scan(&n); err != nil {
-			return err
-		}
-		if n > 0 {
-			continue
-		}
-		body, err := schemaFS.ReadFile(f)
-		if err != nil {
-			return err
-		}
-		tx, err := db.BeginTx(ctx, nil)
-		if err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, string(body)); err != nil {
-			tx.Rollback()
-			return fmt.Errorf("apply %s: %w", base, err)
-		}
-		if _, err := tx.ExecContext(ctx, rebind(engine, `INSERT INTO schema_migrations (version) VALUES (?)`), v); err != nil {
-			tx.Rollback()
-			return err
-		}
-		if err := tx.Commit(); err != nil {
+		if err := apply(ctx, db, engine, m); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// migration is one schema file.
+type migration struct {
+	version int64
+	name    string
+	body    []byte
+}
+
+// migrations reads an engine's schema files in version order. Two files with
+// the same version (two branches that both added one) fail loudly: only one
+// of them would ever run.
+func migrations(fsys fs.FS, engine string) ([]migration, error) {
+	files, err := fs.Glob(fsys, "schema/"+engine+"/*.sql")
+	if err != nil || len(files) == 0 {
+		return nil, fmt.Errorf("no schema files for engine %q", engine)
+	}
+	seen := map[int64]string{}
+	out := make([]migration, 0, len(files))
+	for _, f := range files {
+		base := f[strings.LastIndex(f, "/")+1:]
+		v, err := strconv.ParseInt(strings.SplitN(base, "_", 2)[0], 10, 64)
+		if err != nil {
+			return nil, fmt.Errorf("schema file %s must start with a number", base)
+		}
+		if prev, ok := seen[v]; ok {
+			return nil, fmt.Errorf("schema files %s and %s have the same version %d: renumber one", prev, base, v)
+		}
+		seen[v] = base
+		body, err := fs.ReadFile(fsys, f)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, migration{version: v, name: base, body: body})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].version < out[j].version })
+	return out, nil
+}
+
+// apply runs one migration unless it already ran.
+func apply(ctx context.Context, db *sql.DB, engine string, m migration) error {
+	var n int
+	if err := db.QueryRowContext(ctx, rebind(engine, `SELECT COUNT(*) FROM schema_migrations WHERE version = ?`), m.version).Scan(&n); err != nil {
+		return err
+	}
+	if n > 0 {
+		return nil
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, string(m.body)); err != nil {
+		tx.Rollback()
+		return fmt.Errorf("apply %s: %w", m.name, err)
+	}
+	if _, err := tx.ExecContext(ctx, rebind(engine, `INSERT INTO schema_migrations (version) VALUES (?)`), m.version); err != nil {
+		tx.Rollback()
+		return err
+	}
+	return tx.Commit()
 }
 
 // SchemaDigest is a short hash of every schema file of every engine. It

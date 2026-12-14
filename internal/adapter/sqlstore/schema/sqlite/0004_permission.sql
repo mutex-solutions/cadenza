@@ -1,7 +1,7 @@
 -- Who can read what (ADR-0001): the access level, each artifact's rule and
 -- Hidden flag, grants, access requests and mutes; plus who made each thread
 -- and which files belong to it, which the checks need. Keep in step with
--- schema/postgres/0003_permission.sql.
+-- schema/postgres/0004_permission.sql.
 
 -- Who made the thread: an agent, or (from v0.2) the owner (ADR-0002).
 ALTER TABLE threads ADD COLUMN author TEXT NOT NULL DEFAULT 'agent';
