@@ -9,6 +9,7 @@ package spec
 // Auth is who may call an endpoint.
 type Auth string
 
+// Who may call an endpoint.
 const (
 	AuthNone    Auth = "none"    // anyone (pairing start, health)
 	AuthMachine Auth = "machine" // a paired machine's key; may only create session keys
@@ -35,6 +36,7 @@ type Error struct {
 	Error ErrorBody `json:"error"`
 }
 
+// ErrorBody is the kind, message and fix of an error.
 type ErrorBody struct {
 	Kind    string `json:"kind"`
 	Message string `json:"message"`

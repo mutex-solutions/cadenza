@@ -20,12 +20,21 @@ func writeFile(t *testing.T, name string, b []byte) string {
 	return p
 }
 
+// requireInvalid fails unless err is a KindInvalid kernel error.
+func requireInvalid(t *testing.T, err error) {
+	t.Helper()
+	if !kernel.Is(err, kernel.KindInvalid) {
+		t.Fatalf("want invalid error, got %v", err)
+	}
+}
+
 // wantInvalid fails unless err is a KindInvalid kernel error, and returns it.
 func wantInvalid(t *testing.T, err error) *kernel.Error {
 	t.Helper()
+	requireInvalid(t, err)
 	var ke *kernel.Error
-	if !errors.As(err, &ke) || ke.Kind != kernel.KindInvalid {
-		t.Fatalf("want invalid error, got %v", err)
+	if !errors.As(err, &ke) {
+		t.Fatalf("want *kernel.Error, got %T", err)
 	}
 	return ke
 }

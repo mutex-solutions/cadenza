@@ -2,7 +2,15 @@ import { describe, expect, it } from "vitest";
 import { splitPanes, toDp, type Fold } from "./fold";
 
 const fold = (o: Partial<Fold>): Fold => ({
-  left: 420, right: 420, top: 0, bottom: 800, orientation: "vertical", state: "half_opened", separating: false, occluding: false, ...o,
+  left: 420,
+  right: 420,
+  top: 0,
+  bottom: 800,
+  orientation: "vertical",
+  state: "half_opened",
+  separating: false,
+  occluding: false,
+  ...o,
 });
 
 describe("toDp", () => {

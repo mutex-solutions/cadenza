@@ -3,6 +3,7 @@ package prepare
 import (
 	"bytes"
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -110,6 +111,11 @@ func TestReadBoxesErrors(t *testing.T) {
 		if _, err := readBoxes(bytes.NewReader(f), 0, int64(len(f))); !errors.Is(err, errBadMP4) {
 			t.Errorf("%s: want errBadMP4, got %v", name, err)
 		}
+	}
+	// A 64-bit size above MaxInt64 would turn negative as an int64.
+	huge := cat(u32(1), []byte("mdat"), []byte{0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff})
+	if _, err := readBoxes(bytes.NewReader(huge), 0, int64(len(huge))); !errors.Is(err, errBadMP4) || !strings.Contains(err.Error(), "box size 18446744073709551615") {
+		t.Errorf("64-bit size over MaxInt64: want the box-size error, got %v", err)
 	}
 	// size 0 means "to the end of the file".
 	f := cat(ftyp, u32(0), []byte("mdat"), payload(1))

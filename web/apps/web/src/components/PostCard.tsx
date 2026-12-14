@@ -7,7 +7,9 @@ import { ReplyItem } from "./ReplyItem.tsx";
 
 /** Numbers pinned comments on a post 1, 2, 3… in the order they were sent. */
 export function markersFor(replies: ReplyView[]): Marker[] {
-  return replies.filter((r) => r.kind === "comment" && r.spot).map((r, i) => ({ id: r.id, spot: r.spot!, label: String(i + 1) }));
+  return replies
+    .flatMap((r) => (r.kind === "comment" && r.spot ? [{ id: r.id, spot: r.spot }] : []))
+    .map((m, i) => ({ ...m, label: String(i + 1) }));
 }
 
 /** One post: its title, summary and attachments (drawn by the shared viewer), then the replies on it. */
@@ -40,13 +42,12 @@ export function PostCard({
       viewer.current = null;
       v.destroy();
     };
-    // Posts are final (plan D5): the attachments never change for an id.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- posts are final (plan D5): the attachments never change for an id
   }, [post.id]);
 
   useEffect(() => {
     viewer.current?.setMarkers(markers);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- markerKey stands for markers, which is a new array each render
   }, [markerKey, post.id]);
 
   const labels = new Map(markers.map((m) => [m.id, m.label]));

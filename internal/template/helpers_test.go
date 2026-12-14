@@ -2,6 +2,7 @@ package template
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -35,7 +36,11 @@ func kerr(t *testing.T, err error) *kernel.Error {
 	if !kernel.Is(err, kernel.KindInvalid) {
 		t.Fatalf("want invalid error, got %v", err)
 	}
-	return err.(*kernel.Error)
+	var ke *kernel.Error
+	if !errors.As(err, &ke) {
+		t.Fatalf("want *kernel.Error, got %T", err)
+	}
+	return ke
 }
 
 // mustContain fails unless s contains every part.

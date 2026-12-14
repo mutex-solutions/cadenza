@@ -68,7 +68,7 @@ func (c *checker) need(where, noun, shape string) {
 }
 
 // str checks a string field: type, emptiness and length in characters.
-func (c *checker) str(where string, v any, max int, required bool) (string, bool) {
+func (c *checker) str(where string, v any, limit int, required bool) (string, bool) {
 	s, ok := v.(string)
 	if !ok {
 		c.add(where+" must be a string", `pass a JSON string, e.g. "..."`)
@@ -78,8 +78,8 @@ func (c *checker) str(where string, v any, max int, required bool) (string, bool
 		c.add(where+" is empty", "write some text there")
 		return "", false
 	}
-	if n := utf8.RuneCountInString(s); n > max {
-		c.add(fmt.Sprintf("%s is %d characters; the limit is %d", where, n, max),
+	if n := utf8.RuneCountInString(s); n > limit {
+		c.add(fmt.Sprintf("%s is %d characters; the limit is %d", where, n, limit),
 			"shorten it, or put the full text in a file and show that")
 		return "", false
 	}
@@ -104,7 +104,7 @@ func (c *checker) obj(where string, v any, noun, shape string, allowed ...string
 }
 
 // arr checks that v is a non-empty array of at most max items.
-func (c *checker) arr(where string, v any, noun, shape string, max int) ([]any, bool) {
+func (c *checker) arr(where string, v any, noun, shape string, limit int) ([]any, bool) {
 	a, ok := v.([]any)
 	if !ok {
 		c.need(where, noun, shape)
@@ -114,9 +114,9 @@ func (c *checker) arr(where string, v any, noun, shape string, max int) ([]any, 
 		c.add(where+" is empty", "add at least one item, or leave the slot out")
 		return nil, false
 	}
-	if len(a) > max {
-		c.add(fmt.Sprintf("%s has %d items; the limit is %d", where, len(a), max),
-			fmt.Sprintf("keep the %d most important", max))
+	if len(a) > limit {
+		c.add(fmt.Sprintf("%s has %d items; the limit is %d", where, len(a), limit),
+			fmt.Sprintf("keep the %d most important", limit))
 		return nil, false
 	}
 	return a, true
@@ -133,12 +133,12 @@ func (c *checker) field(m map[string]any, where, key, shape string) (any, bool) 
 }
 
 // optStr copies an optional string field of m into out.
-func (c *checker) optStr(m, out map[string]any, where, key string, max int) {
+func (c *checker) optStr(m, out map[string]any, where, key string, limit int) {
 	v, ok := m[key]
 	if !ok || v == nil {
 		return
 	}
-	if s, ok := c.str(fmt.Sprintf("%s field %q", where, key), v, max, false); ok {
+	if s, ok := c.str(fmt.Sprintf("%s field %q", where, key), v, limit, false); ok {
 		out[key] = s
 	}
 }

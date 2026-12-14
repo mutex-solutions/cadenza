@@ -59,7 +59,8 @@ describe("built-in templates", () => {
     renderPost(el, [templateAttachment(extraBlocks)], options());
     await flush();
     await flush();
-    for (const s of extraBlocks.slots) expect(el.querySelector(`.cz-slot[data-slot="${s.name}"] ${SELECTOR[s.block as string]}`)).not.toBeNull();
+    for (const s of extraBlocks.slots)
+      expect(el.querySelector(`.cz-slot[data-slot="${s.name}"] ${SELECTOR[s.block as string]}`)).not.toBeNull();
     expect(el.querySelector(".cz-compare-block figcaption")!.textContent).toBe("Before vs after");
   });
 
@@ -69,7 +70,11 @@ describe("built-in templates", () => {
     const exp = BUILTINS.find((t) => t.name === "experiment")!;
     const plan = BUILTINS.find((t) => t.name === "plan")!;
     const dr = BUILTINS.find((t) => t.name === "data-report")!;
-    renderPost(el, [toView(inc), toView(exp), toView(plan), toView(dr)].map((v, i) => templateAttachment(v, i)), options());
+    renderPost(
+      el,
+      [toView(inc), toView(exp), toView(plan), toView(dr)].map((v, i) => templateAttachment(v, i)),
+      options(),
+    );
     expect(el.querySelector(".cz-callout")!.classList.contains("cz-tone-success")).toBe(true);
     const items = el.querySelectorAll('[data-index="2"] .cz-checklist li');
     expect(Array.from(items).map((li) => li.getAttribute("data-done"))).toEqual(["true", "false", "false"]);
@@ -132,7 +137,13 @@ describe("XSS safety", () => {
   }
 
   it("does not link javascript: or other non-web URLs", () => {
-    const el = renderAttachment(slotAttachment("links", [{ title: "bad", url: "javascript:alert(1)" }, { title: "data", url: "data:text/html,x" }]), options());
+    const el = renderAttachment(
+      slotAttachment("links", [
+        { title: "bad", url: "javascript:alert(1)" },
+        { title: "data", url: "data:text/html,x" },
+      ]),
+      options(),
+    );
     expect(el.querySelectorAll("a")).toHaveLength(0);
     expect(el.textContent).toContain("bad");
   });
@@ -140,7 +151,10 @@ describe("XSS safety", () => {
   it("renders markdown HTML as HTML and locks its links", () => {
     const o = options();
     const el = renderAttachment(
-      slotAttachment("text", { md: "x", html: '<p>Hi <strong>there</strong> <a href="https://a.test">a</a> <a href="javascript:alert(1)">b</a></p>' }),
+      slotAttachment("text", {
+        md: "x",
+        html: '<p>Hi <strong>there</strong> <a href="https://a.test">a</a> <a href="javascript:alert(1)">b</a></p>',
+      }),
       o,
     );
     expect(el.querySelector(".cz-md strong")!.textContent).toBe("there");
@@ -233,7 +247,10 @@ describe("files", () => {
     btn.click();
     await flush();
     expect(o.openLink).toHaveBeenCalledWith(expect.stringMatching(/^https:\/\/files.test\//));
-    const other = renderAttachment({ index: 0, file: ref("./x.zip", "application/octet-stream") }, options({ resolveFile: vi.fn(async () => Promise.reject(new Error())) }));
+    const other = renderAttachment(
+      { index: 0, file: ref("./x.zip", "application/octet-stream") },
+      options({ resolveFile: vi.fn(async () => Promise.reject(new Error())) }),
+    );
     expect(other.querySelector("button")!.textContent).toBe("Download");
     other.querySelector("button")!.click();
     await flush();

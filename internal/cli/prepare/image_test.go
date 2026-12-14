@@ -10,6 +10,7 @@ import (
 	"image/gif"
 	"image/jpeg"
 	"image/png"
+	"strconv"
 	"testing"
 	"time"
 
@@ -23,7 +24,7 @@ func testImage(w, h int) *image.RGBA {
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
 	for y := 0; y < h; y++ {
 		for x := 0; x < w; x++ {
-			img.Set(x, y, color.RGBA{uint8(x), uint8(y), uint8(x ^ y), 255})
+			img.Set(x, y, color.RGBA{uint8(x), uint8(y), uint8(x ^ y), 255}) //nolint:gosec // wrapping is the test pattern
 		}
 	}
 	return img
@@ -63,7 +64,7 @@ var smallOpts = Options{WebPMethod: 1, Limits: Limits{ImageSide: 200, PreviewSid
 
 func TestImageResize(t *testing.T) {
 	path := writeFile(t, "shot.png", encodePNG(t, testImage(400, 100)))
-	p, err := PrepareFile(context.Background(), path, smallOpts)
+	p, err := File(context.Background(), path, smallOpts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +89,7 @@ func TestImagePortraitAndNoUpscale(t *testing.T) {
 	if err := jpeg.Encode(&jb, testImage(30, 60), nil); err != nil {
 		t.Fatal(err)
 	}
-	p, err := PrepareFile(context.Background(), writeFile(t, "small.jpg", jb.Bytes()), smallOpts)
+	p, err := File(context.Background(), writeFile(t, "small.jpg", jb.Bytes()), smallOpts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +107,7 @@ func TestImageGIFFirstFrame(t *testing.T) {
 	if err := gif.EncodeAll(&gb, &gif.GIF{Image: []*image.Paletted{pal, pal}, Delay: []int{1, 1}}); err != nil {
 		t.Fatal(err)
 	}
-	p, err := PrepareFile(context.Background(), writeFile(t, "anim.gif", gb.Bytes()), smallOpts)
+	p, err := File(context.Background(), writeFile(t, "anim.gif", gb.Bytes()), smallOpts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,7 +118,7 @@ func TestImageGIFFirstFrame(t *testing.T) {
 
 func TestWebPPassThrough(t *testing.T) {
 	orig := encodeTestWebP(t, testImage(120, 80))
-	p, err := PrepareFile(context.Background(), writeFile(t, "ready.webp", orig), smallOpts)
+	p, err := File(context.Background(), writeFile(t, "ready.webp", orig), smallOpts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,7 +132,7 @@ func TestWebPPassThrough(t *testing.T) {
 
 func TestWebPTooLargeIsResized(t *testing.T) {
 	orig := encodeTestWebP(t, testImage(300, 150))
-	p, err := PrepareFile(context.Background(), writeFile(t, "big.webp", orig), smallOpts)
+	p, err := File(context.Background(), writeFile(t, "big.webp", orig), smallOpts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,8 +142,8 @@ func TestWebPTooLargeIsResized(t *testing.T) {
 }
 
 func TestCorruptImage(t *testing.T) {
-	_, err := PrepareFile(context.Background(), writeFile(t, "bad.png", []byte("\x89PNG\r\n\x1a\ngarbage")), smallOpts)
-	wantInvalid(t, err)
+	_, err := File(context.Background(), writeFile(t, "bad.png", []byte("\x89PNG\r\n\x1a\ngarbage")), smallOpts)
+	requireInvalid(t, err)
 }
 
 func TestPixelBombRefused(t *testing.T) {
@@ -151,7 +152,7 @@ func TestPixelBombRefused(t *testing.T) {
 	binary.BigEndian.PutUint32(b[16:], 20000)
 	binary.BigEndian.PutUint32(b[20:], 20000)
 	binary.BigEndian.PutUint32(b[29:], crc32.ChecksumIEEE(b[12:29]))
-	_, err := PrepareFile(context.Background(), writeFile(t, "bomb.png", b), smallOpts)
+	_, err := File(context.Background(), writeFile(t, "bomb.png", b), smallOpts)
 	if e := wantInvalid(t, err); e.Fix == "" {
 		t.Fatal("missing fix")
 	}
@@ -180,7 +181,7 @@ func TestDefaultLimits(t *testing.T) {
 	}
 	path := writeFile(t, "big.png", encodePNG(t, testImage(3000, 2000)))
 	start := time.Now()
-	p, err := PrepareFile(context.Background(), path, Options{})
+	p, err := File(context.Background(), path, Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -196,7 +197,7 @@ func TestDefaultLimits(t *testing.T) {
 func BenchmarkEncode2560(b *testing.B) {
 	img := testImage(2560, 1440)
 	for _, m := range []int{2, 4} {
-		b.Run("method"+string(rune('0'+m)), func(b *testing.B) {
+		b.Run("method"+strconv.Itoa(m), func(b *testing.B) {
 			for b.Loop() {
 				if _, err := encodeWebP(img, Options{WebPMethod: m}); err != nil {
 					b.Fatal(err)

@@ -112,7 +112,9 @@ func (s *system) api(method, path string, in, out any) {
 func (s *system) cadenza(args ...string) (string, int) {
 	s.t.Helper()
 	cwd := filepath.Join(s.dir, "work")
-	os.MkdirAll(cwd, 0o755)
+	if err := os.MkdirAll(cwd, 0o700); err != nil {
+		s.t.Fatal(err)
+	}
 	var out bytes.Buffer
 	app := &cli.App{Stdin: strings.NewReader(""), Stdout: &out, Stderr: s.stderr, Getenv: func(k string) string { return s.env[k] },
 		HTTP: http.DefaultClient, ConfigDir: filepath.Join(s.dir, "cfg"), Cwd: cwd, Home: filepath.Join(s.dir, "home"),
@@ -128,7 +130,9 @@ func (s *system) mustCadenza(args ...string) map[string]any {
 		s.t.Fatalf("cadenza %v: exit %d: %s %s", args, code, out, s.stderr.String())
 	}
 	var m map[string]any
-	json.Unmarshal([]byte(out), &m)
+	if err := json.Unmarshal([]byte(out), &m); err != nil {
+		s.t.Fatal(err)
+	}
 	return m
 }
 
@@ -143,21 +147,26 @@ func (s *system) ownerApproves(ctx context.Context, _ time.Duration) error {
 
 func (s *system) file(name string, data []byte) {
 	p := filepath.Join(s.dir, "work", name)
-	os.MkdirAll(filepath.Dir(p), 0o755)
-	if err := os.WriteFile(p, data, 0o644); err != nil {
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		s.t.Fatal(err)
+	}
+	if err := os.WriteFile(p, data, 0o600); err != nil {
 		s.t.Fatal(err)
 	}
 }
 
-func screenshot(w, h int) []byte {
+func screenshot(t testing.TB, w, h int) []byte {
+	t.Helper()
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
 	for y := 0; y < h; y++ {
 		for x := 0; x < w; x++ {
-			img.Set(x, y, color.RGBA{uint8(x * 3), uint8(y * 5), uint8(x ^ y), 255})
+			img.Set(x, y, color.RGBA{uint8(x * 3), uint8(y * 5), uint8(x ^ y), 255}) //nolint:gosec // wrapping is the test pattern
 		}
 	}
 	var b bytes.Buffer
-	png.Encode(&b, img)
+	if err := png.Encode(&b, img); err != nil {
+		t.Fatal(err)
+	}
 	return b.Bytes()
 }
 
@@ -176,8 +185,8 @@ func TestDoneWhenScenario(t *testing.T) {
 
 	s.mustCadenza("login", s.url)
 	s.mustCadenza("setup")
-	s.file("shots/before.png", screenshot(1600, 1000))
-	s.file("shots/after.png", screenshot(1600, 1000))
+	s.file("shots/before.png", screenshot(s.t, 1600, 1000))
+	s.file("shots/after.png", screenshot(s.t, 1600, 1000))
 	show := s.mustCadenza("post", "--title", "Checkout redesign", "--template", "ui-change", "--notify-title", "Checkout redesign",
 		"--data", `{"summary":"Promo field below the total","before":{"file":"./shots/before.png"},"after":{"file":"./shots/after.png"},"changes":["Promo field moved"]}`)
 	ask := s.mustCadenza("ask", "Keep the promo field visible?", "--choice", "yes", "--choice", "no", "--waiting", "--about", show["post"].(string))
@@ -193,20 +202,29 @@ func TestDoneWhenScenario(t *testing.T) {
 	s.api("GET", "/v1/threads/"+show["thread"].(string), nil, &view)
 	var v struct {
 		Slots []struct {
-			Name  string `json:"name"`
-			Value struct {
-				File *struct {
-					SHA256  string `json:"sha256"`
-					Type    string `json:"type"`
-					Preview string `json:"preview_sha256"`
-				} `json:"file"`
-			} `json:"value"`
+			Name  string          `json:"name"`
+			Value json.RawMessage `json:"value"` // an object for file slots; other shapes otherwise
 		} `json:"slots"`
 	}
-	json.Unmarshal(view.Posts[0].Attachments[0].Data, &v)
+	if err := json.Unmarshal(view.Posts[0].Attachments[0].Data, &v); err != nil {
+		t.Fatal(err)
+	}
 	images := 0
 	for _, slot := range v.Slots {
-		if f := slot.Value.File; f != nil {
+		var val struct {
+			File *struct {
+				SHA256  string `json:"sha256"`
+				Type    string `json:"type"`
+				Preview string `json:"preview_sha256"`
+			} `json:"file"`
+		}
+		if len(slot.Value) == 0 || slot.Value[0] != '{' {
+			continue
+		}
+		if err := json.Unmarshal(slot.Value, &val); err != nil {
+			t.Fatalf("%s: %v", slot.Name, err)
+		}
+		if f := val.File; f != nil {
 			images++
 			for _, sha := range []string{f.SHA256, f.Preview} {
 				var u spec.FileURL
@@ -245,7 +263,9 @@ func TestDoneWhenScenario(t *testing.T) {
 		t.Fatalf("wait exit %d: %s %s", waitCode, waitOut, s.stderr.String())
 	}
 	var w spec.WaitOutput
-	json.Unmarshal([]byte(waitOut), &w)
+	if err := json.Unmarshal([]byte(waitOut), &w); err != nil {
+		t.Fatal(err)
+	}
 	if w.Answer.Choice != "yes" || len(w.Answer.Files) != 1 {
 		t.Fatalf("answer %+v", w.Answer)
 	}

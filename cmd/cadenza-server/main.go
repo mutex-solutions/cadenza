@@ -19,6 +19,7 @@ import (
 // Version is set at build time with -ldflags "-X main.Version=…".
 var Version = "dev"
 
+//nolint:gosec // the postgres URL is a placeholder in help text, not a credential
 const usage = `cadenza-server: the Cadenza server.
 
 Usage:

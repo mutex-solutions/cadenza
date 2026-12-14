@@ -37,7 +37,17 @@ export function fakeFetch(routes: Record<string, Handler>) {
 }
 
 export function thread(id: string, updated = 1000, extra: Partial<ThreadSummary> = {}): ThreadSummary {
-  return { id, title: `Thread ${id}`, status: "active", machine: "vm-03", agent: "claude-code", posts: 1, open_questions: 0, updated_at: updated, ...extra };
+  return {
+    id,
+    title: `Thread ${id}`,
+    status: "active",
+    machine: "vm-03",
+    agent: "claude-code",
+    posts: 1,
+    open_questions: 0,
+    updated_at: updated,
+    ...extra,
+  };
 }
 
 export function threadView(id: string, updated = 1000): ThreadView {

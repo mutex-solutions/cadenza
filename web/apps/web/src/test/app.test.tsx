@@ -48,7 +48,9 @@ describe("first run and login", () => {
       "GET /v1/me": () => unauthorized,
       "POST /v1/auth/login": (c) => {
         good = (c.body as { password: string }).password === "right";
-        return good ? { body: { token: "t", expires: 1 } } : { status: 401, body: { error: { kind: "unauthorized", message: "Wrong password.", fix: "Check caps lock." } } };
+        return good
+          ? { body: { token: "t", expires: 1 } }
+          : { status: 401, body: { error: { kind: "unauthorized", message: "Wrong password.", fix: "Check caps lock." } } };
       },
       "GET /v1/threads": () => ({ body: { threads: [thread("t1", { title: "Checkout redesign" })] } }),
     });
@@ -79,7 +81,14 @@ describe("first run and login", () => {
   });
 
   it("shows a retry screen when the server can't be reached on first open", async () => {
-    const { services } = makeServices({}, { fetch: (async () => { throw new TypeError("offline"); }) as typeof fetch });
+    const { services } = makeServices(
+      {},
+      {
+        fetch: (async () => {
+          throw new TypeError("offline");
+        }) as typeof fetch,
+      },
+    );
     renderWith(<App />, services);
     expect(await screen.findByText("Can't open Cadenza")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
@@ -128,7 +137,9 @@ describe("inbox", () => {
       "GET /v1/version": () => version(),
       "GET /v1/me": () => ({ body: { owner_id: "o" } }),
       "GET /v1/threads": () => ({ body: { threads: [thread("t1", { title: "Checkout redesign" })] } }),
-      "GET /v1/threads/t1": () => ({ body: { thread: thread("t1", { title: "Checkout redesign" }), posts: [], questions: [], replies: [] } }),
+      "GET /v1/threads/t1": () => ({
+        body: { thread: thread("t1", { title: "Checkout redesign" }), posts: [], questions: [], replies: [] },
+      }),
       "POST /v1/threads/t1/read": () => ({ body: {} }),
     });
     renderWith(<App />, services);
@@ -142,7 +153,9 @@ describe("inbox", () => {
       "GET /v1/version": () => version(),
       "GET /v1/me": () => ({ body: { owner_id: "o" } }),
       "GET /v1/threads": (c) => ({
-        body: { threads: c.url.includes("archived=1") ? [thread("old", { title: "Old work", status: "archived" }), thread("t1")] : [thread("t1")] },
+        body: {
+          threads: c.url.includes("archived=1") ? [thread("old", { title: "Old work", status: "archived" }), thread("t1")] : [thread("t1")],
+        },
       }),
     });
     renderWith(<App />, services);

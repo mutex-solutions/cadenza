@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -112,10 +113,17 @@ func (a *API) stream(w http.ResponseWriter, r *http.Request, p *access.Principal
 		return nil
 	}
 	send := func(event string, id int64, data any) error {
-		rc.SetWriteDeadline(time.Now().Add(heartbeat * 2))
-		b, _ := json.Marshal(data)
+		if err := extendDeadline(rc); err != nil {
+			return err
+		}
+		b, err := json.Marshal(data)
+		if err != nil {
+			return err
+		}
 		if id > 0 {
-			fmt.Fprintf(w, "id: %d\n", id)
+			if _, err := fmt.Fprintf(w, "id: %d\n", id); err != nil {
+				return err
+			}
 		}
 		if _, err := fmt.Fprintf(w, "event: %s\ndata: %s\n\n", event, b); err != nil {
 			return err
@@ -131,7 +139,7 @@ func (a *API) stream(w http.ResponseWriter, r *http.Request, p *access.Principal
 			return nil
 		}
 		if oldest > 0 && after < oldest-1 {
-			send("reset", 0, map[string]bool{"reset": true})
+			_ = send("reset", 0, map[string]bool{"reset": true}) // closing anyway; the client reconnects either way
 			return nil
 		}
 		for {
@@ -160,10 +168,12 @@ func (a *API) stream(w http.ResponseWriter, r *http.Request, p *access.Principal
 		case <-ctx.Done():
 			return nil
 		case <-sub.Lagged:
-			send("reset", 0, map[string]bool{"reset": true})
+			_ = send("reset", 0, map[string]bool{"reset": true}) // closing anyway; the client reconnects either way
 			return nil
 		case <-tick.C:
-			rc.SetWriteDeadline(time.Now().Add(heartbeat * 2))
+			if err := extendDeadline(rc); err != nil {
+				return nil
+			}
 			if _, err := fmt.Fprint(w, ": ping\n\n"); err != nil {
 				return nil
 			}
@@ -180,4 +190,14 @@ func (a *API) stream(w http.ResponseWriter, r *http.Request, p *access.Principal
 			last = e.Seq
 		}
 	}
+}
+
+// extendDeadline gives the next write two heartbeats to finish. Writers that
+// cannot set deadlines (test recorders) are fine: the heartbeat still runs.
+func extendDeadline(rc *http.ResponseController) error {
+	err := rc.SetWriteDeadline(time.Now().Add(heartbeat * 2))
+	if errors.Is(err, http.ErrNotSupported) {
+		return nil
+	}
+	return err
 }

@@ -3,14 +3,13 @@ package prepare
 import (
 	"bytes"
 	"encoding/binary"
-	"os"
 	"testing"
 )
 
 // This file builds minimal synthetic MP4 files by hand: ftyp, mdat and a
 // moov with one trak per track down to stsd and stco/co64.
 
-func u16(v int) []byte    { return binary.BigEndian.AppendUint16(nil, uint16(v)) }
+func u16(v int) []byte    { return binary.BigEndian.AppendUint16(nil, uint16(v)) } //nolint:gosec // fixture values are small
 func u32(v uint32) []byte { return binary.BigEndian.AppendUint32(nil, v) }
 func cat(parts ...[]byte) []byte {
 	return bytes.Join(parts, nil)
@@ -19,7 +18,7 @@ func cat(parts ...[]byte) []byte {
 // mkbox encodes a box with a 32-bit size.
 func mkbox(typ string, payload ...[]byte) []byte {
 	p := cat(payload...)
-	return cat(u32(uint32(8+len(p))), []byte(typ), p)
+	return cat(u32(uint32(8+len(p))), []byte(typ), p) //nolint:gosec // fixture boxes are small
 }
 
 // mkbox64 encodes a box with a 64-bit size header.
@@ -43,7 +42,7 @@ type track struct {
 }
 
 func (tr track) encode() []byte {
-	tkhd := mkbox("tkhd", full(0, make([]byte, 72), u32(uint32(tr.w)<<16), u32(uint32(tr.h)<<16)))
+	tkhd := mkbox("tkhd", full(0, make([]byte, 72), u32(uint32(tr.w)<<16), u32(uint32(tr.h)<<16))) //nolint:gosec // fixture sizes are small
 	hdlr := mkbox("hdlr", full(0, u32(0), []byte(tr.handler), make([]byte, 12), []byte{0}))
 	entry := mkbox(tr.codec, make([]byte, 6), u16(1), make([]byte, 16), u16(tr.w), u16(tr.h), make([]byte, 50))
 	var stbl [][]byte
@@ -55,14 +54,14 @@ func (tr track) encode() []byte {
 		if tr.co64 {
 			offs = binary.BigEndian.AppendUint64(offs, o)
 		} else {
-			offs = binary.BigEndian.AppendUint32(offs, uint32(o))
+			offs = binary.BigEndian.AppendUint32(offs, uint32(o)) //nolint:gosec // stco fixtures use 32-bit offsets
 		}
 	}
 	table := "stco"
 	if tr.co64 {
 		table = "co64"
 	}
-	stbl = append(stbl, mkbox("stsz", full(0, u32(0), u32(0))), mkbox(table, full(0, u32(uint32(len(tr.offsets))), offs)))
+	stbl = append(stbl, mkbox("stsz", full(0, u32(0), u32(0))), mkbox(table, full(0, u32(uint32(len(tr.offsets))), offs))) //nolint:gosec // a few offsets
 	return mkbox("trak", tkhd, mkbox("mdia", mkbox("mdhd", full(0, make([]byte, 20))), hdlr,
 		mkbox("minf", mkbox("vmhd", full(0, make([]byte, 8))), mkbox("stbl", stbl...))))
 }
@@ -125,12 +124,12 @@ func buildMP4(o mp4Opts) ([]byte, []uint64) {
 		if o.moovFirst {
 			base += moovLen
 		}
-		start := uint64(base + mdatHdr)
+		start := uint64(base + mdatHdr) //nolint:gosec // non-negative fixture offset
 		for i := range 3 {
 			vid = append(vid, start+uint64(i*chunk))
 		}
 		if o.tailMdat {
-			tail := uint64(len(ftyp) + mdatHdr + 3*chunk + moovLen + mdatHdr)
+			tail := uint64(len(ftyp) + mdatHdr + 3*chunk + moovLen + mdatHdr) //nolint:gosec // non-negative fixture offset
 			aud = []uint64{tail, tail + chunk}
 		} else {
 			aud = []uint64{start + 3*chunk, start + 4*chunk}
@@ -213,13 +212,4 @@ func TestSyntheticMP4Sane(t *testing.T) {
 func writeMP4(t *testing.T, name string, file []byte) string {
 	t.Helper()
 	return writeFile(t, name, file)
-}
-
-func readFileT(t *testing.T, p string) []byte {
-	t.Helper()
-	b, err := os.ReadFile(p)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return b
 }

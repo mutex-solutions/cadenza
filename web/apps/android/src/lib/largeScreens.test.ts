@@ -4,12 +4,16 @@ import plugin from "../../plugins/large-screens.js";
 const { setLargeScreen, setLegacyPackaging } = plugin;
 
 const manifest = (attrs: Record<string, string>) => ({
-  manifest: { application: [{ activity: [{ $: { "android:name": ".SomethingElse" } }, { $: { "android:name": ".MainActivity", ...attrs } }] }] },
+  manifest: {
+    application: [{ activity: [{ $: { "android:name": ".SomethingElse" } }, { $: { "android:name": ".MainActivity", ...attrs } }] }],
+  },
 });
 
 describe("large-screens config plugin", () => {
   it("handles rotation, fold/unfold and density changes in place, without recreating the activity", () => {
-    const out = setLargeScreen(manifest({ "android:configChanges": "keyboard|orientation|assetsPaths", "android:screenOrientation": "portrait" }));
+    const out = setLargeScreen(
+      manifest({ "android:configChanges": "keyboard|orientation|assetsPaths", "android:screenOrientation": "portrait" }),
+    );
     const main = out.manifest.application?.[0]?.activity?.[1]?.$ ?? {};
     const changes = main["android:configChanges"]!.split("|");
     for (const c of ["orientation", "screenSize", "screenLayout", "smallestScreenSize", "density", "assetsPaths"]) {
@@ -34,7 +38,9 @@ describe("legacy packaging", () => {
       { type: "property", key: "expo.useLegacyPackaging", value: "false" },
       { type: "property", key: "other", value: "1" },
     ]);
-    expect(out.filter((p) => p.key === "expo.useLegacyPackaging")).toEqual([{ type: "property", key: "expo.useLegacyPackaging", value: "true" }]);
+    expect(out.filter((p) => p.key === "expo.useLegacyPackaging")).toEqual([
+      { type: "property", key: "expo.useLegacyPackaging", value: "true" },
+    ]);
     expect(out).toContainEqual({ type: "property", key: "other", value: "1" });
     expect(out).toContainEqual({ type: "comment", value: "x" });
   });

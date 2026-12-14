@@ -48,6 +48,7 @@ export function Login({ setup, onDone }: { setup: boolean; onDone: () => void })
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             required
+            // eslint-disable-next-line jsx-a11y/no-autofocus -- the page has one field; sign-in starts there
             autoFocus
           />
         </div>

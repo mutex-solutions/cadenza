@@ -70,7 +70,11 @@ describe("markRead", () => {
 
   it("keeps working when the server can't be reached", async () => {
     const sync = new SyncEngine({
-      client: createClient({ fetch: (async () => { throw new TypeError("offline"); }) as typeof fetch }),
+      client: createClient({
+        fetch: (async () => {
+          throw new TypeError("offline");
+        }) as typeof fetch,
+      }),
       storage: memoryStorage(),
       eventSource: null,
     });
@@ -116,7 +120,6 @@ describe("SyncEngine with server-sent events", () => {
     expect(onEvent).toHaveBeenCalledTimes(2);
     // Changes in a burst are fetched once.
     expect(f.calls.filter((c) => c.url === "/v1/threads/t1")).toHaveLength(2);
-
 
     // The copy is saved for next time.
     await flush(10);
@@ -172,7 +175,12 @@ describe("SyncEngine with server-sent events", () => {
       "GET /v1/threads": () => ({ body: { threads: [] } }),
       "GET /v1/events": () => ({ body: pages.shift() ?? { events: [], last: 12 } }),
     });
-    const sync = new SyncEngine({ client: createClient({ fetch: f.fetch }), storage: memoryStorage(), eventSource: (u) => new FakeES(u), pollMs: 1000 });
+    const sync = new SyncEngine({
+      client: createClient({ fetch: f.fetch }),
+      storage: memoryStorage(),
+      eventSource: (u) => new FakeES(u),
+      pollMs: 1000,
+    });
     await sync.start();
     const es = FakeES.last!;
     es.onerror?.({} as never);
@@ -213,7 +221,10 @@ describe("SyncEngine polling", () => {
   });
 
   it("handles reset while polling by starting over", async () => {
-    const responses: EventList[] = [{ events: [], reset: true, last: 900 }, { events: [], last: 900 }];
+    const responses: EventList[] = [
+      { events: [], reset: true, last: 900 },
+      { events: [], last: 900 },
+    ];
     const storage = memoryStorage({ "sync:v1": { v: 1, inbox: [], threads: {}, order: [], cursor: 3 } });
     const f = fakeFetch({
       "GET /v1/threads": () => ({ body: { threads: [] } }),
@@ -258,7 +269,12 @@ describe("SyncEngine polling", () => {
       "GET /v1/threads": () => ({ body: { threads: [] } }),
       "GET /v1/events": () => ({ body: { events: [], last: 3 } }),
     });
-    const sync = new SyncEngine({ client: createClient({ fetch: f.fetch }), storage: memoryStorage(), eventSource: null, pollMs: undefined });
+    const sync = new SyncEngine({
+      client: createClient({ fetch: f.fetch }),
+      storage: memoryStorage(),
+      eventSource: null,
+      pollMs: undefined,
+    });
     await sync.start();
     await flush(10);
     const polls = () => f.calls.filter((c) => c.url.startsWith("/v1/events")).length;
@@ -277,7 +293,13 @@ describe("SyncEngine polling", () => {
       throw new TypeError("connection refused");
     }) as unknown as typeof fetch;
     const storage = memoryStorage({ "sync:v1": { v: 1, inbox: [], threads: {}, order: [], cursor: 4 } });
-    const sync = new SyncEngine({ client: createClient({ fetch: fetchFn }), storage, eventSource: null, pollMs: undefined, debounceMs: undefined });
+    const sync = new SyncEngine({
+      client: createClient({ fetch: fetchFn }),
+      storage,
+      eventSource: null,
+      pollMs: undefined,
+      debounceMs: undefined,
+    });
     await sync.start();
     await flush(9_000);
     expect(calls).toBe(1); // the next try is 10 s after the first failure
@@ -300,7 +322,10 @@ describe("SyncEngine polling", () => {
 
   it("clear() drops the saved copy", async () => {
     const storage = memoryStorage({ "sync:v1": { v: 1, inbox: [thread("x")], threads: {}, order: [], cursor: 1 } });
-    const f = fakeFetch({ "GET /v1/events": () => ({ body: { events: [], last: 1 } }), "GET /v1/threads": () => ({ body: { threads: [] } }) });
+    const f = fakeFetch({
+      "GET /v1/events": () => ({ body: { events: [], last: 1 } }),
+      "GET /v1/threads": () => ({ body: { threads: [] } }),
+    });
     const sync = new SyncEngine({ client: createClient({ fetch: f.fetch }), storage, eventSource: null });
     await sync.start();
     await sync.clear();
@@ -316,7 +341,12 @@ describe("SyncEngine polling", () => {
       "GET /v1/threads/b": () => ({ body: threadView("b") }),
       "GET /v1/threads/c": () => ({ body: threadView("c") }),
     });
-    const sync = new SyncEngine({ client: createClient({ fetch: f.fetch }), storage: memoryStorage(), eventSource: null, maxCachedThreads: 2 });
+    const sync = new SyncEngine({
+      client: createClient({ fetch: f.fetch }),
+      storage: memoryStorage(),
+      eventSource: null,
+      maxCachedThreads: 2,
+    });
     await sync.refreshThread("a");
     await sync.refreshThread("b");
     await sync.refreshThread("c");

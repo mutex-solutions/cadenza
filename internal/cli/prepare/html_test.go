@@ -21,7 +21,7 @@ const selfContained = `<!doctype html>
 
 func TestHTMLSelfContained(t *testing.T) {
 	path := writeFile(t, "report.html", []byte(selfContained))
-	p, err := PrepareFile(context.Background(), path, Options{})
+	p, err := File(context.Background(), path, Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,12 +33,12 @@ func TestHTMLSelfContained(t *testing.T) {
 
 func TestHTMLLocalRefsRefused(t *testing.T) {
 	page := `<html><script src="./app.js"></script><body><img src='img/a.png'></body></html>`
-	_, err := PrepareFile(context.Background(), writeFile(t, "index.html", []byte(page)), Options{})
+	_, err := File(context.Background(), writeFile(t, "index.html", []byte(page)), Options{})
 	e := wantInvalid(t, err)
 	if e.Fix != "inline ./app.js, img/a.png into the HTML file; cadenza shows one self-contained file" {
 		t.Fatalf("fix = %q", e.Fix)
 	}
-	_, err = PrepareFile(context.Background(), writeFile(t, "index.html", []byte(`<script src="app.js"></script>`)), Options{})
+	_, err = File(context.Background(), writeFile(t, "index.html", []byte(`<script src="app.js"></script>`)), Options{})
 	if e := wantInvalid(t, err); e.Fix != "inline app.js into the HTML file; cadenza shows one self-contained file" {
 		t.Fatalf("fix = %q", e.Fix)
 	}
@@ -49,7 +49,7 @@ func TestHTMLManyRefsShortened(t *testing.T) {
 	for _, n := range []string{"a", "b", "c", "d", "e", "f", "g"} {
 		b.WriteString(`<img src="` + n + `.png">`)
 	}
-	_, err := PrepareFile(context.Background(), writeFile(t, "p.html", []byte(b.String())), Options{})
+	_, err := File(context.Background(), writeFile(t, "p.html", []byte(b.String())), Options{})
 	if e := wantInvalid(t, err); strings.Contains(e.Fix, "f.png") {
 		t.Fatalf("fix not shortened: %q", e.Fix)
 	}
@@ -57,7 +57,7 @@ func TestHTMLManyRefsShortened(t *testing.T) {
 
 func TestHTMLExternalWarned(t *testing.T) {
 	page := `<script src="https://cdn.example.com/x.js"></script><link href=//fonts.example.com/f.css rel=stylesheet>`
-	p, err := PrepareFile(context.Background(), writeFile(t, "p.html", []byte(page)), Options{})
+	p, err := File(context.Background(), writeFile(t, "p.html", []byte(page)), Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +78,7 @@ func TestFindRefs(t *testing.T) {
 }
 
 func TestHTMLLimit(t *testing.T) {
-	_, err := PrepareFile(context.Background(), writeFile(t, "p.html", []byte(selfContained)), Options{Limits: Limits{PageBytes: 100}})
+	_, err := File(context.Background(), writeFile(t, "p.html", []byte(selfContained)), Options{Limits: Limits{PageBytes: 100}})
 	if e := wantInvalid(t, err); e.Fix == "" {
 		t.Fatal("missing fix")
 	}
@@ -86,7 +86,7 @@ func TestHTMLLimit(t *testing.T) {
 
 func TestHTMLSecretsRedacted(t *testing.T) {
 	token := "ghp_" + strings.Repeat("a1B2", 9)
-	p, err := PrepareFile(context.Background(), writeFile(t, "p.html", []byte("<p>"+token+"</p>")), Options{})
+	p, err := File(context.Background(), writeFile(t, "p.html", []byte("<p>"+token+"</p>")), Options{})
 	if err != nil {
 		t.Fatal(err)
 	}

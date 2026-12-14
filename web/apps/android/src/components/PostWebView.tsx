@@ -10,7 +10,9 @@ import { useTheme } from "../theme";
 
 // The package's class defaults its extra props to `undefined`, which makes
 // all props `never` under strict React 19 types; pin them to "none".
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type -- see above
 const Web = WebView<{}>;
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type -- see above
 type Web = WebView<{}>;
 
 export interface PostWebViewHandle {

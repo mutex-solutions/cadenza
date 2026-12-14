@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/review"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
@@ -78,7 +77,7 @@ func cmdDone(ctx context.Context, a *App, args []string) error {
 	if err != nil {
 		return err
 	}
-	id := orDefault(f.str("thread"), review.LatestThread)
+	id := orDefault(f.str("thread"), spec.LatestThread)
 	if err := c.call(ctx, "done", map[string]string{"id": id}, nil, spec.DoneInput{Summary: f.str("summary")}, nil); err != nil {
 		return err
 	}
@@ -186,11 +185,11 @@ func cmdStatus(ctx context.Context, a *App, args []string) error {
 }
 
 // olderThan compares dotted versions like "0.3.1"; "dev" is never older.
-func olderThan(v, min string) bool {
-	if v == "dev" || min == "" {
+func olderThan(v, minimum string) bool {
+	if v == "dev" || minimum == "" {
 		return false
 	}
-	pv, pm := strings.Split(strings.TrimPrefix(v, "v"), "."), strings.Split(strings.TrimPrefix(min, "v"), ".")
+	pv, pm := strings.Split(strings.TrimPrefix(v, "v"), "."), strings.Split(strings.TrimPrefix(minimum, "v"), ".")
 	for i := 0; i < len(pv) || i < len(pm); i++ {
 		var a, b int
 		if i < len(pv) {

@@ -89,6 +89,7 @@ type Checked struct {
 	Question *TemplateQuestion
 }
 
+// TemplateQuestion is the question a template asks, with its fixed choices.
 type TemplateQuestion struct {
 	Text    string
 	Choices []string

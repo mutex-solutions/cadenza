@@ -321,7 +321,9 @@ func TestVerdictsCommentsAndAgentReply(t *testing.T) {
 	if err := f.Review.AgentReply(ctx, f.a, c.ReplyID, ""); !kernel.Is(err, kernel.KindInvalid) {
 		t.Fatal("empty agent reply accepted")
 	}
-	f.Review.Show(ctx, f.a, spec.ShowInput{Title: "Round 2", RetryID: "r2", Attachments: []spec.Attachment{f.uiChange(t)}})
+	if _, err := f.Review.Show(ctx, f.a, spec.ShowInput{Title: "Round 2", RetryID: "r2", Attachments: []spec.Attachment{f.uiChange(t)}}); err != nil {
+		t.Fatal(err)
+	}
 	v, _ = f.Review.ThreadView(ctx, f.owner, show.ThreadID)
 	if v.Thread.Status != spec.ThreadActive || v.Replies[0].AgentReply != "fixed in round 2" {
 		t.Fatalf("after round 2: %s %+v", v.Thread.Status, v.Replies[0])
@@ -363,7 +365,9 @@ func TestMarkRead(t *testing.T) {
 		t.Fatal("marked read")
 	}
 	f.Clock.Advance(time.Second)
-	f.Review.Ask(ctx, f.a, spec.AskInput{Text: "q?", RetryID: "q1"})
+	if _, err := f.Review.Ask(ctx, f.a, spec.AskInput{Text: "q?", RetryID: "q1"}); err != nil {
+		t.Fatal(err)
+	}
 	inbox, _ = f.Review.Inbox(ctx, f.owner, false)
 	if !inbox.Threads[0].Unread {
 		t.Fatal("a new question makes it unread again")
@@ -422,7 +426,9 @@ func TestAckSpecificReplies(t *testing.T) {
 	ask, _ := f.Review.Ask(ctx, f.a, spec.AskInput{Title: "T", Text: "q?", Choices: []string{"a", "b"}, RetryID: "q1"})
 	out, _ := f.Review.Answer(ctx, f.owner, ask.QuestionID, spec.AnswerInput{Choice: "a"})
 	show, _ := f.Review.Show(ctx, f.a, spec.ShowInput{Title: "x", RetryID: "r1", Attachments: []spec.Attachment{f.uiChange(t)}})
-	f.Review.AddReply(ctx, f.owner, spec.ReplyInput{PostID: show.PostID, Kind: spec.ReplyNote, Text: "later note"})
+	if _, err := f.Review.AddReply(ctx, f.owner, spec.ReplyInput{PostID: show.PostID, Kind: spec.ReplyNote, Text: "later note"}); err != nil {
+		t.Fatal(err)
+	}
 	_, other := f.Session(t, f.mk, "session-other")
 	if err := f.Review.AckReplies(ctx, other, 0, []string{out.ReplyID}); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatalf("another session acknowledged the reply: %v", err)

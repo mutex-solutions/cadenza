@@ -1,0 +1,52 @@
+# Words
+
+One vocabulary for the code, the API, the database, the CLI and the screens. When you name a type, a
+table, a route, a flag or a label, use the word from this list. Review rejects a new noun that isn't here:
+add it in the same PR, with its meaning, if it is really new.
+
+No synonyms. If the code still uses an older word (the right-hand column), the PR that next changes that
+area renames it, keeping a deprecated alias at the API edge so old clients and agents keep working.
+
+## Places and people
+
+| Word | Meaning | Older word in the code |
+|---|---|---|
+| **source** | An account on a server, as the app sees it: your own server, or one where you have an account. Every artifact lives on exactly one source; agents, grants, requests, stars and the level are per source, and nothing crosses a source on its own. Agents never see other sources. | — |
+| **mode** | How a server runs: **Local** (no login, your machine or network), **Public** (login, serves links and people) or **Hosted** (Public mode run by us). Same product in all three. | — |
+| **account** | A person who can sign in to a Public or Hosted server, with their own workspace. Local mode has no accounts. | — |
+| **role** | On Public and Hosted servers: **owner** (the first account), **admin** or **member**. | — |
+| **owner** | The person whose workspace it is; on a server, also the first account's role. | — |
+| **machine** | A computer an agent runs on (vm0, macbook), paired to one server. It belongs to the account that approved its pairing code. | — |
+| **session** | One run of one agent on a machine (Claude Code on vm0, session 3f2a). A new session starts after `/clear`. Not a sign-in session: that is a **device** sign-in. | — |
+| **device** | A browser or phone where a person is signed in. | — |
+
+## What is in the library
+
+| Word | Meaning | Older word in the code |
+|---|---|---|
+| **artifact** | Anything in the library: from an agent, a **post**; from you, an **upload** or a **canvas**. | `thread` |
+| **library** | All the artifacts of a source, and the bounded context that owns them. | `review` (package) |
+| **post** | What an agent publishes with `cadenza post`; one post is one version of its artifact. | — |
+| **upload** | One or more files you add in one go; one upload is one artifact. | — |
+| **canvas** | A Markdown page you write, with files attached inside it. Drafts save on their own; publishing makes a version. | — |
+| **version** | One published state of an artifact. Agents only ever see published versions. | — |
+| **question** | Something an agent asks you on an artifact, answered with a **reply**. | — |
+| **reply** | Your answer to a question, or a comment on an artifact, delivered to the agent that asked. | — |
+| **star** | Your mark on an artifact to find it again. | — |
+| **listed / hidden** | Whether agents can see that an artifact exists. A hidden artifact is not listed and not covered by the level; only a grant opens it. | — |
+
+## Who can read what
+
+| Word | Meaning | Older word in the code |
+|---|---|---|
+| **level** | What agents can read without asking, one setting per source: 1 own work, 2 same machine (the default), 3 all agents' work, 4 everything. Called "access level" on screen. | — |
+| **grant** | An explicit permission: your yes to a request, or access you gave directly. Stored on the server; changing the level never removes one. Called "access" in the app, never "token". | — |
+| **request** | An agent asking to read an artifact it can't read yet (`cadenza open … --reason`). Called "access request" on screen. | — |
+
+## Copies and sharing
+
+| Word | Meaning | Older word in the code |
+|---|---|---|
+| **copy** | A frozen version of an artifact saved somewhere else: a public link, sent to a person, saved to another source, or exported as a `.cadenza` file. Copying is one operation with different destinations. | — |
+| **origin** | Where a copy came from: source, artifact id, version, author and when. A copy keeps its origin and can open the original. | — |
+| **share host** | A server that holds copies for people without the app. | — |

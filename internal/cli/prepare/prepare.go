@@ -31,7 +31,7 @@ const (
 	MaxPixels = 100_000_000
 )
 
-// Limits are the size limits PrepareFile enforces. A zero field means the
+// Limits are the size limits File enforces. A zero field means the
 // media package default. Tests set small values to stay fast.
 type Limits struct {
 	ImageSide   int   // longest side of the stored image (media.MaxImageSide)
@@ -70,7 +70,7 @@ func (l Limits) withDefaults() Limits {
 // Runner runs an external command. It exists so tests can replace ffmpeg.
 type Runner func(ctx context.Context, name string, args []string) error
 
-// Options tune PrepareFile. The zero value is ready to use.
+// Options tune File. The zero value is ready to use.
 type Options struct {
 	// TempDir is where converted files are written. Empty means os.TempDir().
 	TempDir string
@@ -79,7 +79,7 @@ type Options struct {
 	// WebPMethod is 1-6: higher is smaller and slower. Zero means
 	// DefaultWebPMethod.
 	WebPMethod int
-	// AllowFFmpeg lets PrepareFile convert videos that are not H.264 MP4 by
+	// AllowFFmpeg lets File convert videos that are not H.264 MP4 by
 	// running ffmpeg. Without it such videos are refused with the command.
 	AllowFFmpeg bool
 	// FFmpeg runs ffmpeg. Nil means the ffmpeg found on PATH.
@@ -140,10 +140,10 @@ func (p *Prepared) Cleanup() error {
 	return err
 }
 
-// PrepareFile checks and converts one local file. The returned error is a
+// File checks and converts one local file. The returned error is a
 // *kernel.Error; KindInvalid errors carry the exact fix in Fix. Call
 // Cleanup on the result when the upload is done.
-func PrepareFile(ctx context.Context, path string, opts Options) (*Prepared, error) {
+func File(ctx context.Context, path string, opts Options) (*Prepared, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, kernel.Internal(err, "prepare %s cancelled", path)
 	}

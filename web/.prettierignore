@@ -1,0 +1,8 @@
+# Not formatted by Prettier: dependencies, build output and generated code.
+**/node_modules
+**/dist
+**/.expo
+apps/android/android
+apps/android/ios
+pnpm-lock.yaml
+*.gen.ts

@@ -6,6 +6,16 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/media"
 )
 
+// Values the CLI checks or sends before the server sees them, so the CLI and
+// the server agree without the CLI importing the server's packages.
+const (
+	// LatestThread stands for the session's most recent open thread wherever
+	// an agent command takes a thread id.
+	LatestThread = "latest"
+	// MaxSummary is the longest post summary, in characters.
+	MaxSummary = 4000
+)
+
 // ShowInput posts work. With neither ThreadID nor NewThread, the post goes to
 // the session's most recent open thread, or a new thread named Title.
 type ShowInput struct {
@@ -26,6 +36,7 @@ type Attachment struct {
 	File     *media.FileRef  `json:"file,omitempty"`
 }
 
+// ShowOutput is where a post landed: its thread and post.
 type ShowOutput struct {
 	ThreadID string `json:"thread"`
 	PostID   string `json:"post"`
@@ -48,6 +59,7 @@ type AskInput struct {
 	Title     string   `json:"title,omitempty" jsonschema:"thread title if a new thread is started"`
 }
 
+// AskOutput is the question an agent just asked.
 type AskOutput struct {
 	QuestionID string `json:"question"`
 	ThreadID   string `json:"thread"`
@@ -153,10 +165,12 @@ type AckInput struct {
 	ReplyIDs []string `json:"reply_ids,omitempty"`
 }
 
+// AgentReplyInput is an agent's answer to one of the owner's comments.
 type AgentReplyInput struct {
 	Text string `json:"text" jsonschema:"your answer to the owner's comment, e.g. fixed in round 2"`
 }
 
+// DoneInput marks a thread finished, with an optional summary.
 type DoneInput struct {
 	Summary string `json:"summary,omitempty" jsonschema:"one sentence on what was finished"`
 }
@@ -174,6 +188,7 @@ type ThreadSummary struct {
 	UpdatedAt int64  `json:"updated_at"`
 }
 
+// ThreadList is a page of threads.
 type ThreadList struct {
 	Threads []ThreadSummary `json:"threads"`
 }
@@ -192,6 +207,7 @@ type TemplateList struct {
 	Templates []TemplateSummary `json:"templates"`
 }
 
+// TemplateSummary is one template in the catalog listing.
 type TemplateSummary struct {
 	Name    string `json:"name"`
 	Version int    `json:"version"`
@@ -214,6 +230,7 @@ type MakeTemplateInput struct {
 	Definition json.RawMessage `json:"definition" jsonschema:"template definition: name, use_for, guide, slots built from blocks"`
 }
 
+// MakeTemplateOutput is the template an agent just added.
 type MakeTemplateOutput struct {
 	Name    string `json:"name"`
 	Version int    `json:"version"`

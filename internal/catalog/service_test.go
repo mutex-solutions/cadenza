@@ -91,8 +91,12 @@ func TestGetAndLookup(t *testing.T) {
 	if _, _, err := s.Lookup(ctx, "o_1", "ui-change", 2); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatal("built-ins only have version 1")
 	}
-	s.Make(ctx, "o_1", catalog.SourceAgent, json.RawMessage(custom))
-	s.Make(ctx, "o_1", catalog.SourceAgent, json.RawMessage(strings.Replace(custom, "A database schema change", "Schema change v2", 1)))
+	if _, err := s.Make(ctx, "o_1", catalog.SourceAgent, json.RawMessage(custom)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Make(ctx, "o_1", catalog.SourceAgent, json.RawMessage(strings.Replace(custom, "A database schema change", "Schema change v2", 1))); err != nil {
+		t.Fatal(err)
+	}
 	d, _, err := s.Lookup(ctx, "o_1", "db-migration", 1)
 	if err != nil || d.Version != 1 || d.UseFor != "A database schema change" {
 		t.Fatalf("old versions stay readable: %+v %v", d, err)

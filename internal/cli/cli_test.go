@@ -70,7 +70,9 @@ func newWorld(t *testing.T) *world {
 // app returns a CLI whose files live in the world's temp dir.
 func (w *world) app(stdout io.Writer) *App {
 	cwd := filepath.Join(w.dir, "work")
-	os.MkdirAll(cwd, 0o755)
+	if err := os.MkdirAll(cwd, 0o700); err != nil {
+		w.t.Fatal(err)
+	}
 	return &App{Stdin: strings.NewReader(""), Stdout: stdout, Stderr: w.stderr, Getenv: func(k string) string { return w.env[k] },
 		HTTP: http.DefaultClient, ConfigDir: filepath.Join(w.dir, "config"), Cwd: cwd, Home: filepath.Join(w.dir, "home"),
 		Version: "0.1.0", Hostname: "vm-03", Sleep: w.approveOnSleep}
@@ -80,7 +82,9 @@ func (w *world) app(stdout io.Writer) *App {
 func (w *world) approveOnSleep(ctx context.Context, _ time.Duration) error {
 	m := regexp.MustCompile(`Pairing code: (\S+)`).FindStringSubmatch(w.stderr.String())
 	if m != nil {
-		w.Access.PairApprove(ctx, w.owner, m[1], "")
+		if _, err := w.Access.PairApprove(ctx, w.owner, m[1], ""); err != nil {
+			w.t.Fatal(err)
+		}
 	}
 	return nil
 }
@@ -116,8 +120,10 @@ func (w *world) login() {
 
 func (w *world) writeFile(name string, data []byte) string {
 	p := filepath.Join(w.dir, "work", name)
-	os.MkdirAll(filepath.Dir(p), 0o755)
-	if err := os.WriteFile(p, data, 0o644); err != nil {
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		w.t.Fatal(err)
+	}
+	if err := os.WriteFile(p, data, 0o600); err != nil {
 		w.t.Fatal(err)
 	}
 	return name
@@ -213,14 +219,18 @@ func TestShowAskWaitResponses(t *testing.T) {
 	photo := w.Upload("photo.webp", "image/webp", []byte("photo-bytes"))
 	go func() {
 		time.Sleep(200 * time.Millisecond)
-		w.Review.Answer(context.Background(), w.owner, qid, spec.AnswerInput{Choice: "yes", Text: "make it bold", Files: []media.FileRef{photo}})
+		if _, err := w.Review.Answer(context.Background(), w.owner, qid, spec.AnswerInput{Choice: "yes", Text: "make it bold", Files: []media.FileRef{photo}}); err != nil {
+			t.Error(err)
+		}
 	}()
 	out, code := w.run("wait", qid, "--timeout", "10s")
 	if code != spec.ExitAnswered {
 		t.Fatalf("wait: exit %d %s %s", code, out, w.stderr.String())
 	}
 	var wo spec.WaitOutput
-	json.Unmarshal([]byte(out), &wo)
+	if err := json.Unmarshal([]byte(out), &wo); err != nil {
+		t.Fatal(err)
+	}
 	if wo.Answer == nil || wo.Answer.Choice != "yes" || len(wo.Answer.Files) != 1 || wo.Answer.Files[0].Path == "" {
 		t.Fatalf("answer %s", out)
 	}
@@ -391,7 +401,9 @@ func TestWaitExitCodes(t *testing.T) {
 	if out, code := w.run("wait", q1); code != spec.ExitReplaced || !strings.Contains(out, q2) {
 		t.Fatalf("replaced: %d %s", code, out)
 	}
-	w.Review.Dismiss(context.Background(), w.owner, q2)
+	if err := w.Review.Dismiss(context.Background(), w.owner, q2); err != nil {
+		t.Fatal(err)
+	}
 	if _, code := w.run("wait", q2, "--timeout", "1m"); code != spec.ExitDismissed {
 		t.Fatalf("dismissed: %d", code)
 	}
@@ -413,7 +425,9 @@ func TestSessionKeysAreRenewedAutomatically(t *testing.T) {
 	}
 	key, _ := os.ReadFile(filepath.Join(w.dir, "config", "sessions", files[0].Name()))
 	p, _ := w.Access.Authenticate(context.Background(), strings.TrimSpace(string(key)))
-	w.Access.RevokeSession(context.Background(), w.owner, p.SessionID)
+	if err := w.Access.RevokeSession(context.Background(), w.owner, p.SessionID); err != nil {
+		t.Fatal(err)
+	}
 	w.mustRun("threads") // renews the revoked key, same session
 	// Another agent session gets its own key.
 	w.env["CLAUDE_CODE_SESSION_ID"] = "sess-2"
@@ -451,8 +465,12 @@ func TestServerDownExitsFive(t *testing.T) {
 func TestSetupInstallsGuideIdempotently(t *testing.T) {
 	w := newWorld(t)
 	claude := filepath.Join(w.dir, "home", ".claude", "CLAUDE.md")
-	os.MkdirAll(filepath.Dir(claude), 0o755)
-	os.WriteFile(claude, []byte("# My rules\nBe nice."), 0o644)
+	if err := os.MkdirAll(filepath.Dir(claude), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(claude, []byte("# My rules\nBe nice."), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	out := w.mustRun("setup")
 	if len(out["installed"].(map[string]any)) != 3 {
 		t.Fatalf("setup %v", out)

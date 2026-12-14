@@ -40,6 +40,7 @@ type Service struct {
 	clock kernel.Clock
 }
 
+// NewService returns the files service over its ports.
 func NewService(repo Repo, blobs BlobStore, clock kernel.Clock) *Service {
 	return &Service{repo: repo, blobs: blobs, clock: clock}
 }

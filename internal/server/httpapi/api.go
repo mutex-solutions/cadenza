@@ -61,6 +61,7 @@ type API struct {
 // handler is one endpoint's implementation.
 type handler func(w http.ResponseWriter, r *http.Request, p *access.Principal) error
 
+// New returns the HTTP API with every route from the spec registered.
 func New(d Deps) *API {
 	a := &API{d: d, mux: http.NewServeMux(), limiter: newLimiter(d.Clock)}
 	hs := a.handlers()
@@ -230,7 +231,9 @@ func writeErr(w http.ResponseWriter, log *slog.Logger, err error) {
 	if errors.Is(err, context.Canceled) {
 		return // the client went away
 	}
-	writeJSON(w, StatusOf(ke.Kind), body)
+	if err := writeJSON(w, StatusOf(ke.Kind), body); err != nil {
+		log.Debug("writing error response", "error", err)
+	}
 }
 
 // actor turns a session principal into a review actor.

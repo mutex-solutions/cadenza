@@ -9,6 +9,25 @@
   "scripts": {
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
-    "build": "pnpm --filter @cadenza/web build"
+    "build": "pnpm --filter @cadenza/web build",
+    "lint": "pnpm lint:eslint && pnpm lint:imports && pnpm lint:dupes && pnpm lint:format",
+    "lint:eslint": "eslint --max-warnings 0 .",
+    "lint:imports": "depcruise --config .dependency-cruiser.cjs apps packages",
+    "lint:dupes": "jscpd apps packages",
+    "lint:format": "prettier --check \"**/*.{ts,tsx,js,mjs,cjs}\"",
+    "format": "prettier --write"
+  },
+  "devDependencies": {
+    "@eslint-community/eslint-plugin-eslint-comments": "4.8.1",
+    "@eslint/js": "9.39.5",
+    "dependency-cruiser": "18.9.0",
+    "eslint": "9.39.5",
+    "eslint-plugin-jsx-a11y": "6.10.2",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "globals": "17.14.0",
+    "jscpd": "5.4.3",
+    "prettier": "3.10.1",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.74.0"
   }
 }

@@ -69,5 +69,6 @@ export function Link({ to, onClick, ...rest }: AnchorHTMLAttributes<HTMLAnchorEl
     e.preventDefault();
     navigate(to);
   };
+  // eslint-disable-next-line jsx-a11y/anchor-has-content -- the children come in through rest
   return <a href={to} onClick={handle} {...rest} />;
 }

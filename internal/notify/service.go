@@ -34,6 +34,7 @@ type Service struct {
 	vapidPub string
 }
 
+// NewService returns the notification service with one sender per push provider.
 func NewService(repo Repo, senders []Sender, describe Describer, clock kernel.Clock, log *slog.Logger, vapidPublicKey string) *Service {
 	m := map[string]Sender{}
 	for _, s := range senders {

@@ -14,6 +14,7 @@ type ThreadView struct {
 	Replies   []ReplyView    `json:"replies"`
 }
 
+// PostView is one post as the owner sees it.
 type PostView struct {
 	ID          string           `json:"id"`
 	Seq         int              `json:"seq"`
@@ -33,6 +34,7 @@ type AttachmentView struct {
 	File     *media.FileRef  `json:"file,omitempty"`
 }
 
+// QuestionView is one question as the owner sees it.
 type QuestionView struct {
 	ID         string   `json:"id"`
 	PostID     string   `json:"post_id,omitempty"`
@@ -44,6 +46,7 @@ type QuestionView struct {
 	CreatedAt  int64    `json:"created_at"`
 }
 
+// ReplyView is one owner reply with the agent's answer and delivery state.
 type ReplyView struct {
 	Response
 	AgentReply   string `json:"agent_reply,omitempty"`
@@ -69,10 +72,12 @@ type ReplyInput struct {
 	Extra   json.RawMessage `json:"extra,omitempty"` // sketch: text labels
 }
 
+// ReplyOutput is the reply the owner just added.
 type ReplyOutput struct {
 	ReplyID string `json:"reply"`
 }
 
+// ThreadStatusInput sets a thread's status.
 type ThreadStatusInput struct {
 	Status string `json:"status"` // approved, archived, active
 }
@@ -86,6 +91,7 @@ type Event struct {
 	At       int64  `json:"at"`
 }
 
+// EventList is a page of the change log.
 type EventList struct {
 	Events []Event `json:"events"`
 	// Reset is true when the caller is too far behind: reload everything.
@@ -107,13 +113,14 @@ const (
 	EventMachineChanged  = "machine.changed"
 )
 
-// Device is a phone or browser that receives notifications.
+// DeviceInput registers a phone or browser that receives notifications.
 type DeviceInput struct {
 	Provider string          `json:"provider"` // webpush, expo, fcm
 	Token    json.RawMessage `json:"token"`    // provider specific: web push subscription JSON, Expo token string, FCM token
 	Name     string          `json:"name"`
 }
 
+// DeviceOutput is the device just registered.
 type DeviceOutput struct {
 	DeviceID string `json:"device_id"`
 }
@@ -127,19 +134,23 @@ type Device struct {
 	LastOKAt  int64  `json:"last_ok_at"`
 }
 
+// DeviceList is the owner's registered devices.
 type DeviceList struct {
 	Devices []Device `json:"devices"`
 }
 
+// PushConfig tells the apps which push providers the server can use.
 type PushConfig struct {
 	Providers      []string `json:"providers"`
 	VAPIDPublicKey string   `json:"vapid_public_key,omitempty"`
 }
 
+// NotificationLog is the most recent notifications sent.
 type NotificationLog struct {
 	Items []NotificationEntry `json:"items"`
 }
 
+// NotificationEntry is one notification sent, or tried, to one device.
 type NotificationEntry struct {
 	ID        string `json:"id"`
 	Device    string `json:"device"`

@@ -64,15 +64,30 @@ export function SettingsScreen() {
       <ScrollView contentContainerStyle={{ padding: 16, gap: 10, width: "100%", maxWidth: FORM_MAX_WIDTH, alignSelf: "center" }}>
         <Text style={[styles.h, { color: colors.text }]}>Notifications</Text>
         <Text style={{ color: colors.muted }}>
-          {deviceId ? "This phone gets a notification when an agent asks a question or has work ready." : "Notifications are off on this phone."}
+          {deviceId
+            ? "This phone gets a notification when an agent asks a question or has work ready."
+            : "Notifications are off on this phone."}
         </Text>
         <View style={styles.row}>
           {deviceId ? (
-            <Button title="Turn off" onPress={() => run(() => disableNotifications(client, session), "Notifications are off.")} busy={busy} />
+            <Button
+              title="Turn off"
+              onPress={() => run(() => disableNotifications(client, session), "Notifications are off.")}
+              busy={busy}
+            />
           ) : (
-            <Button title="Turn on" kind="primary" onPress={() => run(() => enableNotifications(client, session), "Notifications are on.")} busy={busy} />
+            <Button
+              title="Turn on"
+              kind="primary"
+              onPress={() => run(() => enableNotifications(client, session), "Notifications are on.")}
+              busy={busy}
+            />
           )}
-          <Button title="Send a test" onPress={() => run(async () => void (await client.call("notification-test")), "Test sent. It should arrive in a few seconds.")} disabled={busy} />
+          <Button
+            title="Send a test"
+            onPress={() => run(async () => void (await client.call("notification-test")), "Test sent. It should arrive in a few seconds.")}
+            disabled={busy}
+          />
         </View>
         {info ? <Message>{info}</Message> : null}
         <Text style={[styles.h, { color: colors.text }]}>Devices that get notifications</Text>
@@ -90,7 +105,10 @@ export function SettingsScreen() {
                 disabled={busy}
                 onPress={() =>
                   run(
-                    () => (d.thisPhone ? disableNotifications(client, session) : client.call("device-remove", { params: { id: d.id } }).then(() => undefined)),
+                    () =>
+                      d.thisPhone
+                        ? disableNotifications(client, session)
+                        : client.call("device-remove", { params: { id: d.id } }).then(() => undefined),
                     "Device removed.",
                   )
                 }

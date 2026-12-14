@@ -5,7 +5,15 @@ import SettingsPage from "../pages/Settings.tsx";
 import { makeServices, renderWith } from "./helpers.tsx";
 
 const machine = (id: string, name: string) => ({ id, name, created_at: 1, last_seen_at: Date.now() - 120_000, sessions: 2 });
-const session = (id: string, machine_id: string, extra = {}) => ({ id, machine_id, machine: "vm", agent: "claude-code", created_at: Date.now() - 3_600_000, last_used_at: Date.now() - 60_000, ...extra });
+const session = (id: string, machine_id: string, extra = {}) => ({
+  id,
+  machine_id,
+  machine: "vm",
+  agent: "claude-code",
+  created_at: Date.now() - 3_600_000,
+  last_used_at: Date.now() - 60_000,
+  ...extra,
+});
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -72,7 +80,10 @@ describe("machines", () => {
   });
 
   it("does not remove when the owner cancels", async () => {
-    const { services, f } = makeServices({ "GET /v1/machines": () => ({ body: { machines: [machine("m_1", "vm-01")] } }), "GET /v1/sessions": () => ({ body: { sessions: [] } }) });
+    const { services, f } = makeServices({
+      "GET /v1/machines": () => ({ body: { machines: [machine("m_1", "vm-01")] } }),
+      "GET /v1/sessions": () => ({ body: { sessions: [] } }),
+    });
     vi.stubGlobal("confirm", () => false);
     renderWith(<MachinesPage />, services);
     fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
@@ -84,7 +95,10 @@ describe("machines", () => {
     const { services } = makeServices({
       "GET /v1/machines": () => ({ body: { machines: [] } }),
       "GET /v1/sessions": () => ({ body: { sessions: [] } }),
-      "POST /v1/pair/approve": () => ({ status: 404, body: { error: { kind: "not_found", message: "No pairing with that code.", fix: "Run cadenza login again for a new code." } } }),
+      "POST /v1/pair/approve": () => ({
+        status: 404,
+        body: { error: { kind: "not_found", message: "No pairing with that code.", fix: "Run cadenza login again for a new code." } },
+      }),
     });
     renderWith(<MachinesPage />, services);
     expect(await screen.findByText("No machines yet.")).toBeTruthy();
@@ -120,7 +134,10 @@ describe("machines", () => {
   });
 
   it("reloads when a machine changes", async () => {
-    const { services, f } = makeServices({ "GET /v1/machines": () => ({ body: { machines: [] } }), "GET /v1/sessions": () => ({ body: { sessions: [] } }) });
+    const { services, f } = makeServices({
+      "GET /v1/machines": () => ({ body: { machines: [] } }),
+      "GET /v1/sessions": () => ({ body: { sessions: [] } }),
+    });
     renderWith(<MachinesPage />, services);
     await screen.findByText("No machines yet.");
     // A machine.changed event from the server reaches the page through the sync engine's onEvent.
@@ -162,14 +179,25 @@ describe("settings", () => {
   });
 
   function stubPush() {
-    const subscription = { toJSON: () => ({ endpoint: "https://push.example/abc", keys: { p256dh: "k", auth: "a" } }), options: { applicationServerKey: null }, unsubscribe: vi.fn(async () => true) };
-    const pushManager = { getSubscription: vi.fn(async () => null as typeof subscription | null), subscribe: vi.fn(async () => subscription) };
+    const subscription = {
+      toJSON: () => ({ endpoint: "https://push.example/abc", keys: { p256dh: "k", auth: "a" } }),
+      options: { applicationServerKey: null },
+      unsubscribe: vi.fn(async () => true),
+    };
+    const pushManager = {
+      getSubscription: vi.fn(async () => null as typeof subscription | null),
+      subscribe: vi.fn(async () => subscription),
+    };
     const reg = { pushManager };
     vi.stubGlobal("navigator", {
       userAgent: "Mozilla/5.0 (Linux; Android 14) Chrome/130.0",
       platform: "Linux",
       maxTouchPoints: 5,
-      serviceWorker: { register: vi.fn(async () => reg), ready: Promise.resolve(reg), getRegistration: vi.fn(async () => ({ pushManager: { getSubscription: async () => subscription } })) },
+      serviceWorker: {
+        register: vi.fn(async () => reg),
+        ready: Promise.resolve(reg),
+        getRegistration: vi.fn(async () => ({ pushManager: { getSubscription: async () => subscription } })),
+      },
     });
     vi.stubGlobal("PushManager", function PushManager() {});
     vi.stubGlobal("Notification", { requestPermission: vi.fn(async () => "granted") });
@@ -180,7 +208,22 @@ describe("settings", () => {
     const { pushManager } = stubPush();
     let devices = [{ id: "d_0", provider: "expo", name: "Pixel 6a", created_at: Date.now() - 86_400_000, last_ok_at: Date.now() - 60_000 }];
     const { services, f } = makeServices({
-      "GET /v1/notifications": () => ({ body: { items: [{ id: "n1", device: "Chrome on Android", provider: "webpush", title: "Claude Code · vm-03", body: "Checkout redesign: keep promo?", status: "failed", error: "gone", created_at: Date.now() }] } }),
+      "GET /v1/notifications": () => ({
+        body: {
+          items: [
+            {
+              id: "n1",
+              device: "Chrome on Android",
+              provider: "webpush",
+              title: "Claude Code · vm-03",
+              body: "Checkout redesign: keep promo?",
+              status: "failed",
+              error: "gone",
+              created_at: Date.now(),
+            },
+          ],
+        },
+      }),
       "GET /v1/version": () => ({ body: { server: "1.2.3", api: 1, min_cli_version: "1", setup_needed: false } }),
       "GET /v1/push/config": () => ({ body: { providers: ["webpush"], vapid_public_key: "BAEC" } }),
       "GET /v1/devices": () => ({ body: { devices } }),
@@ -204,7 +247,11 @@ describe("settings", () => {
     const sub = (pushManager.subscribe.mock.calls[0] as unknown[])[0] as { userVisibleOnly: boolean; applicationServerKey: Uint8Array };
     expect(sub.userVisibleOnly).toBe(true);
     expect(Array.from(sub.applicationServerKey)).toEqual([4, 1, 2]);
-    expect(f.of("POST", "/v1/devices")[0]!.body).toEqual({ provider: "webpush", token: { endpoint: "https://push.example/abc", keys: { p256dh: "k", auth: "a" } }, name: "Chrome on Android" });
+    expect(f.of("POST", "/v1/devices")[0]!.body).toEqual({
+      provider: "webpush",
+      token: { endpoint: "https://push.example/abc", keys: { p256dh: "k", auth: "a" } },
+      name: "Chrome on Android",
+    });
     expect(localStorage.getItem("cadenza.device")).toBe("d_1");
     const list = await screen.findByRole("list", { name: "Devices" });
     await waitFor(() => expect(within(list).getAllByRole("listitem")).toHaveLength(2));
@@ -226,7 +273,12 @@ describe("settings", () => {
       "GET /v1/version": () => ({ body: { server: "1", api: 1, min_cli_version: "1", setup_needed: false } }),
       "GET /v1/push/config": () => ({ body: { providers: ["expo"] } }),
       "GET /v1/devices": () => ({ body: { devices: [] } }),
-      "POST /v1/notifications/test": () => ({ status: 503, body: { error: { kind: "unavailable", message: "no device received the test notification", fix: "allow notifications in this app" } } }),
+      "POST /v1/notifications/test": () => ({
+        status: 503,
+        body: {
+          error: { kind: "unavailable", message: "no device received the test notification", fix: "allow notifications in this app" },
+        },
+      }),
     });
     renderWith(<SettingsPage onLogout={() => {}} />, services);
     fireEvent.click(await screen.findByRole("button", { name: "Turn on notifications" }));

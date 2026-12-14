@@ -9,8 +9,63 @@ permissions:
   contents: read
 
 jobs:
+  # Fast checks first (ADR-0019): the code guidelines' linters, sizes,
+  # duplicates, import boundaries and licences. The slower jobs wait for it.
+  lint:
+    name: Lint (Go, web, sizes, licences)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          # The baselines check compares with the merge base on main.
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: gofmt
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "These files are not gofmt-clean:"
+            echo "$unformatted"
+            exit 1
+          fi
+
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.15.0
+
+      - name: File and function sizes
+        run: go run ./cmd/cadenza-check size
+
+      - name: Baselines only shrink
+        run: go run ./cmd/cadenza-check baselines -against origin/main
+
+      - uses: pnpm/action-setup@v5
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: web/.nvmrc
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+        working-directory: web
+
+      - name: Web lint (ESLint, import boundaries, duplicates, Prettier)
+        run: pnpm lint
+        working-directory: web
+
+      - name: Dependency licences
+        run: go run ./cmd/cadenza-check licenses
+
   go:
     name: Go test & vet (${{ matrix.os }})
+    needs: lint
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -72,6 +127,7 @@ jobs:
 
   postgres:
     name: Go store tests on Postgres
+    needs: lint
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -96,6 +152,7 @@ jobs:
 
   s3:
     name: Go S3 adapter on a real store (SeaweedFS)
+    needs: lint
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -123,6 +180,7 @@ jobs:
 
   perf:
     name: Integration test and performance budgets
+    needs: lint
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -137,6 +195,7 @@ jobs:
 
   docker:
     name: Server image builds and starts
+    needs: lint
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -154,6 +213,7 @@ jobs:
 
   web:
     name: Web test, typecheck & build
+    needs: lint
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -175,6 +235,7 @@ jobs:
 
   build:
     name: Cross-compile ${{ matrix.goos }}/${{ matrix.goarch }}
+    needs: lint
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false

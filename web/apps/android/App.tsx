@@ -86,6 +86,7 @@ export default function App() {
     };
   }, [ctx, logoutLocal]);
 
+  // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- the stack always holds the first screen
   const top = stack[stack.length - 1]!;
   let screen = null;
   if (session === null) screen = <ConnectScreen session={sessionStore} onConnected={setSession} />;
@@ -103,7 +104,9 @@ export default function App() {
               <ThreadScreen key={open} id={open} embedded />
             ) : (
               <View style={styles.empty}>
-                <Text style={{ color: colors.muted, fontSize: 16, textAlign: "center" }}>Pick a thread to see the work and answer questions.</Text>
+                <Text style={{ color: colors.muted, fontSize: 16, textAlign: "center" }}>
+                  Pick a thread to see the work and answer questions.
+                </Text>
               </View>
             )
           }
