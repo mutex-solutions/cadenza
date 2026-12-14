@@ -1,10 +1,13 @@
-.PHONY: build install clean test test-postgres lint fmt gen check bench web
+.PHONY: build install clean test test-postgres lint lint-go lint-web lint-repo size-baseline fmt gen check bench web
 
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -ldflags "-s -w -X main.Version=$(VERSION)"
 SQLC    ?= sqlc
 # nodynamic: never load a system libwebp; the binary stays self-contained.
 GOTAGS  := -tags nodynamic
+# Pinned linter; set GOLANGCI_LINT=golangci-lint to use an installed binary.
+GOLANGCI_VERSION ?= v2.15.0
+GOLANGCI_LINT    ?= go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_VERSION)
 
 build:
 	CGO_ENABLED=0 go build $(GOTAGS) $(LDFLAGS) -o bin/cadenza ./cmd/cadenza/
@@ -26,8 +29,27 @@ test:
 test-postgres:
 	CADENZA_TEST_POSTGRES='$(CADENZA_TEST_POSTGRES)' go test -race ./internal/adapter/sqlstore/...
 
-lint:
+# Every check of the code guidelines (CONTRIBUTING.md). CI runs the same in
+# its first job. The web part needs `cd web && pnpm install` once.
+lint: lint-go lint-repo lint-web
+
+lint-go:
+	@test -z "$$(gofmt -l .)" || (echo "gofmt needed:"; gofmt -l .; exit 1)
 	go vet $(GOTAGS) ./...
+	$(GOLANGCI_LINT) run ./...
+
+# File and function sizes (shrink-only baseline) and dependency licences.
+lint-repo:
+	go run ./cmd/cadenza-check size
+	go run ./cmd/cadenza-check licenses
+
+lint-web:
+	cd web && pnpm lint
+
+# Lower the size baseline after splitting a file or function. It never adds
+# or raises an entry.
+size-baseline:
+	go run ./cmd/cadenza-check size -update
 
 fmt:
 	gofmt -w .
@@ -39,9 +61,7 @@ gen:
 	sh scripts/gen-postgres-repo.sh
 	go run ./cmd/cadenza-gen
 
-check:
-	@test -z "$$(gofmt -l .)" || (echo "gofmt needed:"; gofmt -l .; exit 1)
-	go vet $(GOTAGS) ./...
+check: lint
 	go test $(GOTAGS) -race ./...
 
 bench:
