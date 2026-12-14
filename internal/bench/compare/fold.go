@@ -74,6 +74,9 @@ func foldAction(first result.Action, all []result.Engine) result.Action {
 		if !ok || a.Skipped != "" {
 			continue
 		}
+		if out.SetupError == "" {
+			out.SetupError = a.SetupError
+		}
 		out.Errors += a.Errors
 		if out.FirstError == "" {
 			out.FirstError = a.FirstError

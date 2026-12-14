@@ -76,6 +76,10 @@ func (a Action) samples(n int) int {
 	return n
 }
 
+// SkipNoLoopback is the one reason an action may be skipped at run time:
+// rate-limited calls need several loopback addresses, which only Linux has.
+const SkipNoLoopback = "needs several loopback addresses (Linux) to stay under the per-address rate limit"
+
 // ExpectedRPS is the expected load: the sum of the mix's rates.
 func ExpectedRPS(actions []Action) float64 {
 	total := 0.0

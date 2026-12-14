@@ -61,11 +61,16 @@ var Quantiles = []struct {
 }
 
 func checkAction(engine string, a result.Action) []string {
-	if a.Skipped != "" {
+	switch {
+	case a.SetupError != "":
+		return []string{fmt.Sprintf("%s was not measured: its setup failed: %s", a.Name, a.SetupError)}
+	case a.Skipped != "":
 		return nil
+	case a.Latency.N == 0:
+		return []string{fmt.Sprintf("%s has no successful call (%d failed: %s)", a.Name, a.Errors, a.FirstError)}
 	}
 	var out []string
-	if a.Errors > 0 && a.KnownIssue == "" {
+	if a.Errors > 0 && !tolerated(a) {
 		out = append(out, fmt.Sprintf("%s failed %d of %d calls: %s", a.Name, a.Errors, a.Errors+a.Latency.N, a.FirstError))
 	}
 	b, ok := For(engine, a.Name)
@@ -79,6 +84,15 @@ func checkAction(engine string, a result.Action) []string {
 		}
 	}
 	return out
+}
+
+// KnownIssueMaxShare is the share of failed calls tolerated for an action
+// with a known issue; more means it is broken beyond the known defect.
+const KnownIssueMaxShare = 0.01
+
+// tolerated reports whether an action's errors are within its known issue.
+func tolerated(a result.Action) bool {
+	return a.KnownIssue != "" && float64(a.Errors) <= KnownIssueMaxShare*float64(a.Errors+a.Latency.N)
 }
 
 func checkHealth(h result.Health) []string {

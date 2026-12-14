@@ -49,10 +49,26 @@ func TestEveryKindOfFailureIsReported(t *testing.T) {
 	}
 }
 
-func TestKnownIssueErrorsDoNotFail(t *testing.T) {
+func TestKnownIssueToleratesOnlyAFewErrors(t *testing.T) {
 	e := healthy()
-	e.Actions[0].Errors, e.Actions[0].KnownIssue = 3, "https://example.com/issues/1"
+	e.Actions[0].Errors, e.Actions[0].KnownIssue = 2, "https://example.com/issues/1" // 2 of 202: under 1%
 	if f := check(e); len(f) != 0 {
+		t.Fatalf("failures: %v", f)
+	}
+	e.Actions[0].Errors = 5 // 5 of 205: over 1%
+	if f := check(e); len(f) != 1 || !strings.Contains(f[0], "failed 5 of 205") {
+		t.Fatalf("failures: %v", f)
+	}
+	e.Actions[0].Errors, e.Actions[0].Latency.N = 200, 0 // fully broken
+	if f := check(e); len(f) != 1 || !strings.Contains(f[0], "no successful call") {
+		t.Fatalf("failures: %v", f)
+	}
+}
+
+func TestFailedSetupFails(t *testing.T) {
+	e := healthy()
+	e.Actions[0].SetupError, e.Actions[0].Latency = "pairing refused", stats.Summary{}
+	if f := check(e); len(f) != 1 || !strings.Contains(f[0], "setup failed: pairing refused") {
 		t.Fatalf("failures: %v", f)
 	}
 }

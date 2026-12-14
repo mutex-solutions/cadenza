@@ -16,14 +16,14 @@ const warmCalls = 5
 func probe(ctx context.Context, w *World, a Action, samples int) result.Action {
 	out := result.Action{Name: a.Name, Endpoint: a.Endpoint, KnownIssue: a.KnownIssue}
 	if a.Rotates && !w.addrs.available(ctx) {
-		out.Skipped = "needs several loopback addresses (Linux) to stay under the per-address rate limit"
+		out.Skipped = SkipNoLoopback
 		return out
 	}
 	samples = a.samples(samples)
 	total := warmCalls + samples
 	if a.Setup != nil {
 		if err := a.Setup(ctx, w, total); err != nil {
-			out.Skipped = "setup failed: " + err.Error()
+			out.SetupError = err.Error()
 			return out
 		}
 	}

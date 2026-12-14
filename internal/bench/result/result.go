@@ -70,7 +70,10 @@ type Action struct {
 	FirstError string        `json:"first_error,omitempty"`
 	Skipped    string        `json:"skipped,omitempty"`
 	KnownIssue string        `json:"known_issue,omitempty"`
-	Cost       *Cost         `json:"cost,omitempty"`
+	// SetupError is set when preparing the action's calls failed: the
+	// action was not measured, and the run fails.
+	SetupError string `json:"setup_error,omitempty"`
+	Cost       *Cost  `json:"cost,omitempty"`
 }
 
 // Cost is what one call of an action costs the server, on average.

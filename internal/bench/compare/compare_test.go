@@ -125,6 +125,19 @@ func TestNumFormatting(t *testing.T) {
 	}
 }
 
+func TestSetupFailuresFailAndSkipsAreListed(t *testing.T) {
+	head := run(0, normal)
+	head.Engines[0].Actions = append(head.Engines[0].Actions,
+		result.Action{Name: "pair-start", SetupError: "refused"}, result.Action{Name: "login", Skipped: "no loopback"})
+	r := Compare(nil, []result.Run{head, head, head})
+	if !strings.Contains(strings.Join(r.Failures, "\n"), "pair-start was not measured") {
+		t.Fatalf("setup failure passed: %v", r.Failures)
+	}
+	if md := r.Markdown(); !strings.Contains(md, "login not measured: no loopback") {
+		t.Fatalf("skipped action not listed:\n%s", md)
+	}
+}
+
 func TestFullTierSectionsAreShown(t *testing.T) {
 	r := run(0, normal)
 	r.Engines[0].Load = &result.Load{ExpectedRPS: 18, MaxSustainedRPS: 2000, Graceful: true, Recovered: true}

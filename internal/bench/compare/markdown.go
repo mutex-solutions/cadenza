@@ -26,6 +26,7 @@ func (r Report) Markdown() string {
 	}
 	r.latencyTable(&b)
 	r.knownIssues(&b)
+	r.skipped(&b)
 	r.healthTable(&b)
 	return b.String()
 }
@@ -37,6 +38,17 @@ func (r Report) knownIssues(b *strings.Builder) {
 		for _, a := range e.Actions {
 			if a.KnownIssue != "" && a.Errors > 0 {
 				fmt.Fprintf(b, "⚠️ %s: %s failed %d times (%s); known issue %s.\n\n", e.Name, a.Name, a.Errors, a.FirstError, a.KnownIssue)
+			}
+		}
+	}
+}
+
+// skipped lists actions this run did not measure, with the reason.
+func (r Report) skipped(b *strings.Builder) {
+	for _, e := range r.Head.Engines {
+		for _, a := range e.Actions {
+			if a.Skipped != "" {
+				fmt.Fprintf(b, "⏭️ %s: %s not measured: %s.\n\n", e.Name, a.Name, a.Skipped)
 			}
 		}
 	}
