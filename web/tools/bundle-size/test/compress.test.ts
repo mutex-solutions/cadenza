@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { brotliDecompressSync, gunzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { compressDir, listFiles, shouldCompress } from "../src/compress.ts";
+import { compressDir, listFiles, pruneDir, shouldCompress } from "../src/compress.ts";
 import { makeDir, noise } from "./fixtures.ts";
 
 describe("compressDir", () => {
@@ -37,6 +37,30 @@ describe("compressDir", () => {
       const copy = join(dir, `a.json${ext}`);
       if (existsSync(copy)) expect(readFileSync(copy).length).toBeLessThan(raw);
     }
+  });
+});
+
+describe("pruneDir", () => {
+  it("deletes files that have a gzip copy and keeps everything else", async () => {
+    const dir = makeDir({
+      "index.html": "<html></html>",
+      "assets/app-AAAAAAAA.js": "export const a = 1;\n".repeat(500),
+      "assets/small.js": "x",
+      "icon.png": Buffer.alloc(5000),
+      "only-br.js": "y",
+      "only-br.js.br": "copy",
+    });
+    await compressDir(dir);
+    expect(pruneDir(dir)).toEqual(["assets/app-AAAAAAAA.js"]);
+    expect(listFiles(dir)).toEqual([
+      "assets/app-AAAAAAAA.js.br",
+      "assets/app-AAAAAAAA.js.gz",
+      "assets/small.js",
+      "icon.png",
+      "index.html",
+      "only-br.js",
+      "only-br.js.br",
+    ]);
   });
 });
 

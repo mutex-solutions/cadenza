@@ -114,7 +114,9 @@ heavy features, prefer the platform to libraries, and import icons one by one.
 - `cd web && pnpm size` runs the same check against the budgets alone.
 - Files that were over budget before the check are listed in [web/size-baseline.txt](web/size-baseline.txt). Like
   the size baseline it only shrinks (`cadenza-check baselines`): when you make one smaller, run `pnpm size:baseline`.
-- The build writes a Brotli and a gzip copy of every text asset; the server sends them to clients that accept them.
+- The build writes a Brotli and a gzip copy of every text asset. The server embeds only those copies (`make web`
+  prunes the originals), sends the one the client accepts, and inflates the gzip copy for a client that accepts
+  neither. Files outside `assets/` are revalidated with an ETag.
 
 ### Agents are users too
 

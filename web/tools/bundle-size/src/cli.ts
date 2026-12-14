@@ -1,6 +1,7 @@
 // Command line for the bundle budgets (CONTRIBUTING.md "Bundle size"):
 //
 //   cli.ts compress <dir>                 write .br and .gz next to the build's text files
+//   cli.ts prune <dir>                    delete files that have a .gz copy (the server's embedded copy only)
 //   cli.ts measure <dist> <out.json>      measure a build
 //   cli.ts check [--dist d | --head f] [--base f] [--report f]
 //                                         budgets, and growth against main's measurement;
@@ -13,7 +14,7 @@ import { parseArgs } from "node:util";
 import { formatBaseline, parseBaseline } from "./baseline.ts";
 import { checkBudgets, overBudget, type Budgets } from "./budgets.ts";
 import { compareFiles, growthFailures, growthReason } from "./compare.ts";
-import { compressDir } from "./compress.ts";
+import { compressDir, pruneDir } from "./compress.ts";
 import { APP_PAGE, measureDist, type Measurement } from "./measure.ts";
 import { checkPhone } from "./phone.ts";
 import { markdown } from "./report.ts";
@@ -97,6 +98,13 @@ export async function run(argv: string[], paths: Paths = DEFAULT_PATHS, env = pr
       console.log(`compressed ${n} files (.br and .gz)`);
       return 0;
     }
+    case "prune":
+      if (!positionals[0]) {
+        console.error("prune: name the folder (the server's copy of the build, never the measured one)");
+        return 2;
+      }
+      console.log(`pruned ${pruneDir(positionals[0]).length} files that have a .gz copy`);
+      return 0;
     case "measure":
       writeFileSync(positionals[1] ?? "size.json", JSON.stringify(await measure(paths, positionals[0] ?? paths.dist), null, 1));
       return 0;

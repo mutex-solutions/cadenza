@@ -1,10 +1,7 @@
 package webapp
 
 import (
-	"io"
-	"io/fs"
 	"mime"
-	"net/http"
 	"path"
 	"strconv"
 	"strings"
@@ -17,65 +14,18 @@ type encoding struct {
 	name string // the Content-Encoding token
 }
 
+var (
+	brotliCopy = encoding{".br", "br"}
+	gzipCopy   = encoding{".gz", "gzip"}
+)
+
 // encodings are tried in order: Brotli is smaller, gzip is for clients that
 // don't offer it (browsers offer Brotli only over HTTPS).
-var encodings = []encoding{{".br", "br"}, {".gz", "gzip"}}
+var encodings = []encoding{brotliCopy, gzipCopy}
 
 // extraTypes are types the mime package doesn't know. A compressed reply
 // can't be sniffed, so its type must come from the extension.
 var extraTypes = map[string]string{".webmanifest": "application/manifest+json"}
-
-// static serves the build's files, preferring their pre-compressed copies.
-type static struct {
-	files fs.FS
-	plain http.Handler // serves a file as it is
-}
-
-// serve sends the file at p (relative to files), or its pre-compressed copy
-// when the client accepts that encoding. Any reply for a file that has a copy
-// varies by Accept-Encoding, so caches keep the two apart.
-func (s static) serve(w http.ResponseWriter, r *http.Request, p string) {
-	hasCopy := false
-	for _, enc := range encodings {
-		if _, err := fs.Stat(s.files, p+enc.ext); err != nil {
-			continue
-		}
-		hasCopy = true
-		if accepts(r.Header.Get("Accept-Encoding"), enc.name) && s.serveEncoded(w, r, p, enc) {
-			return
-		}
-	}
-	if hasCopy {
-		w.Header().Add("Vary", "Accept-Encoding")
-	}
-	s.plain.ServeHTTP(w, r)
-}
-
-// serveEncoded sends p's compressed copy whole (no ranges: browsers fetch
-// scripts and styles whole); false if it can't be opened, so the caller sends
-// the file itself.
-func (s static) serveEncoded(w http.ResponseWriter, r *http.Request, p string, enc encoding) bool {
-	f, err := s.files.Open(p + enc.ext)
-	if err != nil {
-		return false
-	}
-	defer f.Close()
-	st, err := f.Stat()
-	if err != nil {
-		return false
-	}
-	h := w.Header()
-	h.Set("Content-Type", contentType(p))
-	h.Set("Content-Encoding", enc.name)
-	h.Set("Content-Length", strconv.FormatInt(st.Size(), 10))
-	h.Add("Vary", "Accept-Encoding")
-	w.WriteHeader(http.StatusOK)
-	if r.Method != http.MethodHead {
-		// The status is sent; a failed copy means the client went away.
-		io.Copy(w, f) //nolint:errcheck // nothing left to report to a client that hung up
-	}
-	return true
-}
 
 // contentType is the type of the uncompressed file, from its extension.
 func contentType(p string) string {
@@ -90,7 +40,8 @@ func contentType(p string) string {
 }
 
 // accepts reports whether an Accept-Encoding header allows coding: listed by
-// name with a quality above zero ("br", "br;q=0.5", not "br;q=0").
+// name with a quality above zero ("br", "br;q=0.5", not "br;q=0"). A bare
+// "*" is not taken as consent: such a client gets the plain file.
 func accepts(header, coding string) bool {
 	for _, part := range strings.Split(header, ",") {
 		name, params, _ := strings.Cut(part, ";")
@@ -117,4 +68,19 @@ func quality(params string) float64 {
 		return q
 	}
 	return 1
+}
+
+// matchesETag reports whether an If-None-Match header names etag, comparing
+// weakly as RFC 9110 asks for this header ("*" matches any).
+func matchesETag(header, etag string) bool {
+	for _, tag := range strings.Split(header, ",") {
+		tag = strings.TrimPrefix(strings.TrimSpace(tag), "W/")
+		if tag == "" {
+			continue
+		}
+		if tag == "*" || tag == strings.TrimPrefix(etag, "W/") {
+			return true
+		}
+	}
+	return false
 }

@@ -2,7 +2,7 @@
 // to each text asset (the Go server serves them as they are), and the size
 // check measures with the same settings, so a budget is about the bytes a
 // phone downloads. Files are compressed in parallel on Node's thread pool.
-import { readdirSync } from "node:fs";
+import { readdirSync, rmSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { extname, join } from "node:path";
 import { promisify } from "node:util";
@@ -65,4 +65,17 @@ export async function compressDir(dir: string): Promise<string[]> {
   const files = listFiles(dir);
   const done = await Promise.all(files.map((f) => compressFile(dir, f)));
   return files.filter((_, i) => done[i]);
+}
+
+/**
+ * Deletes every file that has a gzip copy, in the copy embedded in the
+ * server: it sends the copies as they are and inflates the gzip one for the
+ * rare client that accepts no encoding. Never run it on the build that is
+ * measured. Returns the files deleted.
+ */
+export function pruneDir(dir: string): string[] {
+  const all = new Set(listFiles(dir));
+  const pruned = [...all].filter((f) => !f.endsWith(".gz") && !f.endsWith(".br") && all.has(`${f}.gz`));
+  for (const f of pruned) rmSync(join(dir, f));
+  return pruned;
 }

@@ -1,6 +1,6 @@
 // The whole check as CI runs it, on fake builds: measure main, then check the
 // pull request's build against it.
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { run, type Paths } from "../src/cli.ts";
@@ -78,6 +78,15 @@ describe("other commands", () => {
     const dist = makeDir(app());
     expect(await run(["compress", dist], paths)).toBe(0);
     expect(readFileSync(join(dist, "assets/index-AAAAAAAA.js.br")).length).toBeGreaterThan(0);
+  });
+
+  it("prunes only a folder it is given", async () => {
+    const dist = makeDir(app());
+    await run(["compress", dist], paths);
+    expect(await run(["prune"], paths)).toBe(2);
+    expect(await run(["prune", dist], paths)).toBe(0);
+    expect(existsSync(join(dist, "assets/index-AAAAAAAA.js"))).toBe(false);
+    expect(existsSync(join(dist, "assets/index-AAAAAAAA.js.gz"))).toBe(true);
   });
 
   it("checks the phone's sizes and refuses missing ones", async () => {

@@ -70,8 +70,11 @@ bench:
 	go test $(GOTAGS) -run '^$$' -bench . -benchmem ./...
 
 # Build the web app and copy it into the server binary's embedded files.
+# The copy keeps only the .br and .gz of files the build compressed: the
+# server sends those and inflates the .gz for clients that accept neither.
 web:
 	cd web && pnpm install --frozen-lockfile && pnpm --filter @cadenza/web build
 	rm -rf internal/server/webapp/dist && mkdir -p internal/server/webapp/dist
 	cp -r web/apps/web/dist/. internal/server/webapp/dist/
+	node web/tools/bundle-size/src/cli.ts prune internal/server/webapp/dist
 	touch internal/server/webapp/dist/.gitkeep
