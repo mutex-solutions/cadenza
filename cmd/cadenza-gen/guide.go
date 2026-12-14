@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/mutex-solutions/cadenza/internal/mcptools"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
@@ -32,7 +33,7 @@ func Guide() string {
 	b.WriteString(guideIntro)
 	for _, c := range spec.Commands {
 		if c.Agent {
-			fmt.Fprintf(&b, "- `cadenza %s`\n  %s\n", c.Shown(), c.Summary())
+			b.WriteString(commandRow(c))
 		}
 	}
 	b.WriteString(guideTemplatesAndFiles)
@@ -40,7 +41,28 @@ func Guide() string {
 	fmt.Fprintf(&b, guideAsking, exitList(wait.Exits))
 	b.WriteString(guideRepliesAndThreads)
 	fmt.Fprintf(&b, guideExits, exitList(spec.CommonExits))
+	local := mcptools.ToolNames(false)
+	fmt.Fprintf(&b, guideMCP, toolList(local), toolList(mcptools.ToolNames(true)[len(local):]))
 	return b.String()
+}
+
+// commandRow is one command in the guide's list: how to run it, what it
+// does and its flags. The coverage check reads each command's flags here.
+func commandRow(c spec.Command) string {
+	row := fmt.Sprintf("- `cadenza %s`\n  %s", c.Shown(), c.Summary())
+	if fl := c.CurrentFlags(); len(fl) > 0 {
+		names := make([]string, len(fl))
+		for i, f := range fl {
+			names[i] = "--" + f.Name
+		}
+		row += " Flags: " + strings.Join(names, " ") + "."
+	}
+	return row + "\n"
+}
+
+// toolList renders tool names as "`post`, `ask`, …".
+func toolList(names []string) string {
+	return "`" + strings.Join(names, "`, `") + "`"
 }
 
 // exitList renders exit codes as "0 answered, 2 still open, …".
@@ -125,4 +147,14 @@ const guideExits = `
 Cadenza finds your session from your agent's environment. If it says none was found, pass ` + "`--session <id>`" + `
 (and ` + "`--agent-name <name>`" + `); ` + "`--server <url>`" + ` picks another server.
 Every command exits with %s.
+`
+
+// guideMCPHeading starts the section the coverage check reads MCP tools from.
+const guideMCPHeading = "## MCP tools"
+
+const guideMCP = `
+` + guideMCPHeading + `
+
+Prefer MCP? ` + "`cadenza mcp`" + ` serves the same commands as tools: %s. The server's /mcp adds %s for agents
+with nothing installed: it returns signed links to put files at, then post the refs.
 `

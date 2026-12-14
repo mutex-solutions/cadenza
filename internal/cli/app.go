@@ -16,6 +16,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
@@ -142,9 +143,13 @@ func (a *App) usage() {
 		}
 	}
 	sort.Strings(names)
+	width := 0
+	for _, n := range names {
+		width = max(width, utf8.RuneCountInString(commands()[n].Usage))
+	}
 	for _, n := range names {
 		c := commands()[n]
-		fmt.Fprintf(a.Stdout, "  cadenza %-64s %s\n", c.Usage, firstSentence(c.Summary()))
+		fmt.Fprintf(a.Stdout, "  cadenza %-*s  %s\n", width, c.Usage, firstSentence(c.Summary()))
 	}
 	fmt.Fprintln(a.Stdout, "\nGlobal: --session <id> (agent session, if your agent sets none), --server <url>.\nGuide: cadenza setup, or https://github.com/mutex-solutions/cadenza/blob/main/docs/cadenza.md")
 }
@@ -183,11 +188,9 @@ func (a *App) fail(err error) int {
 }
 
 // print writes v as one line of JSON on stdout.
+// Commands such as `cd dir && cadenza setup` stay readable: no \u0026.
 func (a *App) print(v any) error {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return err
-	}
-	_, err = fmt.Fprintln(a.Stdout, string(b))
-	return err
+	enc := json.NewEncoder(a.Stdout)
+	enc.SetEscapeHTML(false)
+	return enc.Encode(v)
 }

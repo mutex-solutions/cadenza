@@ -16,17 +16,17 @@ Use it instead of long chat summaries whenever a picture, page, chart or short v
 All commands print short JSON. Pass file paths, never file contents.
 
 - `cadenza post --title "Checkout redesign" --template ui-change --data '{"summary": "…", "after": {"file": "./after.png"}}'`
-  Post your work: a filled template or files. Starts or continues a thread. Safe to retry with the same retry_id.
+  Post your work: a filled template or files. Starts or continues a thread. Safe to retry with the same retry_id. Flags: --title --summary --template --data --thread --notify-title --retry-id --new.
 - `cadenza ask "Keep the promo field visible?" --choice yes --choice no --waiting --about p_123`
-  Ask the owner a question, optionally with choices. Returns the question id at once; use wait to get the answer.
+  Ask the owner a question, optionally with choices. Returns the question id at once; use wait to get the answer. Flags: --choice --about --thread --title --replaces --notify-title --retry-id --waiting --new.
 - `cadenza wait q_123 --timeout 30m`
-  Wait for an answer to a question. The server holds the request up to 30 s; call again to keep waiting.
+  Wait for an answer to a question. The server holds the request up to 30 s; call again to keep waiting. Flags: --timeout.
 - `cadenza inbox`
-  Everything the owner sent since the last acknowledged check: what to do next, then each reply.
+  Everything the owner sent since the last acknowledged check: what to do next, then each reply. Flags: --no-ack.
 - `cadenza reply r_123 "fixed in round 2"`
   Answer one of the owner's comments, e.g. "fixed in round 2".
 - `cadenza done --summary "Checkout redesign shipped"`
-  Mark a thread ready for review: the work is finished.
+  Mark a thread ready for review: the work is finished. Flags: --thread --summary.
 - `cadenza threads`
   List threads. For an agent: open threads on its machine, which it may continue.
 - `cadenza templates [name]`
@@ -81,3 +81,8 @@ Your human is notified for questions, finished tasks and new work (at most every
 Cadenza finds your session from your agent's environment. If it says none was found, pass `--session <id>`
 (and `--agent-name <name>`); `--server <url>` picks another server.
 Every command exits with 0 done, 1 error (stderr says the cause and the fix), 5 Cadenza unreachable (decide yourself what to do; Cadenza never decides for you).
+
+## MCP tools
+
+Prefer MCP? `cadenza mcp` serves the same commands as tools: `post`, `ask`, `wait`, `inbox`, `reply`, `done`, `threads`, `templates`, `add-template`. The server's /mcp adds `upload` for agents
+with nothing installed: it returns signed links to put files at, then post the refs.

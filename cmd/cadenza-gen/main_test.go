@@ -53,7 +53,9 @@ func TestCoverageCatchesAddedAndRemovedCommands(t *testing.T) {
 	added := specContract()
 	added.commands = append(append([]spec.Command(nil), added.commands...), spec.Command{Name: "share", Agent: true,
 		Flags: []spec.Flag{{Name: "to", Value: true}}, Exits: []spec.ExitCode{{Code: 3, Meaning: "not allowed"}}})
-	want := []string{`command "share" is not in the guide`, "flag --to (share) is not in the guide", "exit code 3 (not allowed) is not in the guide"}
+	added.tools = append(append([]string(nil), added.tools...), "share")
+	want := []string{`command "share" has no row in the guide`, "exit code 3 (not allowed) is not in the guide",
+		`MCP tool "share" is not in the guide's "## MCP tools" section`}
 	if got := coverageProblems(g, added); !reflect.DeepEqual(got, want) {
 		t.Errorf("added command: got %q, want %q", got, want)
 	}
@@ -67,6 +69,18 @@ func TestCoverageCatchesAddedAndRemovedCommands(t *testing.T) {
 	got := strings.Join(coverageProblems(g, removed), "\n")
 	if !strings.Contains(got, "the guide names `cadenza reply`, which the spec does not define") {
 		t.Errorf("removed command not caught: %s", got)
+	}
+	// A flag must be in its own command's row, not just somewhere in the guide.
+	moved := specContract()
+	moved.commands = append([]spec.Command(nil), moved.commands...)
+	for i, c := range moved.commands {
+		if c.Name == "wait" {
+			moved.commands[i].Flags = append(append([]spec.Flag(nil), c.Flags...), spec.Flag{Name: "no-ack"})
+		}
+	}
+	want = []string{"flag --no-ack is not in the guide's row for wait"}
+	if got := coverageProblems(g, moved); !reflect.DeepEqual(got, want) {
+		t.Errorf("flag in another command's row: got %q, want %q", got, want)
 	}
 	if p := coverageProblems("cadenza post --gone", contract{}); len(p) != 2 {
 		t.Errorf("unknown command and flag: %q", p)

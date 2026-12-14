@@ -2,11 +2,13 @@ package cli
 
 import (
 	"context"
+	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 
 	"github.com/mutex-solutions/cadenza/internal/guide"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 // hermesNote tells the owner how to add Cadenza to Hermes, which setup
@@ -14,20 +16,16 @@ import (
 const hermesNote = "add the guide to Hermes' instructions and pass --session (Hermes has no session id variable)"
 
 // cmdSetup installs the guide for each agent in the form it expects (R98):
-// a skill for Claude Code and Codex, a marked block in GEMINI.md for Gemini
-// CLI, and the plain file for everything else. It also refreshes every copy
-// installed before, so it is the fix for whatever --check reports.
+// a skill for Claude Code, Codex and Gemini CLI, replacing the block older
+// versions put in their instruction files, and the plain file for every
+// other agent. --check reports stale copies, --remove uninstalls.
 func cmdSetup(_ context.Context, a *App, args []string) error {
 	f, err := parseCommandFlags("setup", args)
 	if err != nil {
 		return err
 	}
-	if f.bool("print") {
-		_, err := a.Stdout.Write([]byte(guide.Markdown))
-		return err
-	}
-	if f.bool("check") {
-		return a.setupCheck()
+	if n := countTrue(f.bool("print"), f.bool("check"), f.bool("remove")); n > 1 {
+		return kernel.Invalid("--print, --check and --remove each do something else").WithFix("pass one of them")
 	}
 	agents, err := a.setupTargets(orDefault(f.str("agent"), "all"))
 	if err != nil {
@@ -37,33 +35,71 @@ func cmdSetup(_ context.Context, a *App, args []string) error {
 	if f.bool("project") {
 		dir = a.Cwd
 	}
+	switch {
+	case f.bool("print"):
+		_, err := a.Stdout.Write([]byte(guide.Body()))
+		return err
+	case f.bool("check"):
+		return a.setupCheck()
+	case f.bool("remove"):
+		return a.setupRemove(agents, dir)
+	}
+	return a.setupInstall(agents, dir)
+}
+
+func countTrue(bs ...bool) int {
+	n := 0
+	for _, b := range bs {
+		if b {
+			n++
+		}
+	}
+	return n
+}
+
+// setupInstall writes every copy for the agents asked for, recreating
+// deleted ones, and refreshes the other recorded copies that are due.
+func (a *App) setupInstall(agents []string, dir string) error {
 	rec, err := a.loadRecord()
 	if err != nil {
 		return err
 	}
-	rec.Installs = appendNew(rec.Installs, install{Agent: agentPlain})
+	rec.forgetGone()
+	asked := []install{{Agent: agentPlain}}
 	for _, agent := range agents {
-		rec.Installs = appendNew(rec.Installs, install{Agent: agent, Dir: dir})
+		asked = append(asked, install{Agent: agent, Dir: dir})
 	}
-	changed, err := a.installAll(rec.Installs)
-	if err != nil {
-		return err
+	changed := 0
+	for _, in := range asked {
+		for _, p := range a.placements(in.Agent, in.Dir) {
+			ok, err := place(p, a.Version)
+			if err != nil {
+				return kernel.Invalid("%s", failureLine(p.Path, err))
+			}
+			if ok {
+				changed++
+			}
+		}
+		rec.add(in)
+		rec.setVersion(in, a.Version)
 	}
-	rec.Version = a.Version
+	res := a.refreshRecorded(&rec, asked)
 	if err := a.saveRecord(rec); err != nil {
 		return err
 	}
-	return a.print(setupOutput(a, agents, dir, changed))
-}
-
-func appendNew(list []install, in install) []install {
-	if slices.Contains(list, in) {
-		return list
+	installed := map[string]string{}
+	for _, agent := range agents {
+		installed[agent] = a.placements(agent, dir)[0].Path
 	}
-	return append(list, in)
+	out := map[string]any{"guide": a.guidePath(), "installed": installed, "version": a.Version,
+		"changed_files": changed + res.changed, "hermes": hermesNote}
+	if len(res.failures) > 0 {
+		out["problems"] = res.failures
+	}
+	return a.print(out)
 }
 
-// setupTargets turns --agent into the agents to install for.
+// setupTargets turns --agent into the agents to act on.
 func (a *App) setupTargets(which string) ([]string, error) {
 	if which == "all" {
 		return setupAgents, nil
@@ -75,28 +111,69 @@ func (a *App) setupTargets(which string) ([]string, error) {
 		WithFix("use claude-code, codex, gemini or all; for other agents add %s to their instructions", a.guidePath())
 }
 
-// setupOutput says where the guide went for the agents asked for.
-func setupOutput(a *App, agents []string, dir string, changed int) map[string]any {
-	installed := map[string]string{}
-	for _, agent := range agents {
-		installed[agent] = a.placements(agent, dir)[0].Path
-	}
-	return map[string]any{"guide": a.guidePath(), "installed": installed, "version": a.Version,
-		"changed_files": changed, "hermes": hermesNote}
-}
-
-// setupCheck prints the state of every installed copy and exits non-zero
-// when one is stale or missing, with the command that fixes it.
-func (a *App) setupCheck() error {
-	rep, err := a.checkGuides()
+// setupRemove forgets the installs for agents in dir (global when empty)
+// and deletes their copies, keeping files another install still uses. With
+// no agent left, the plain guide goes too.
+func (a *App) setupRemove(agents []string, dir string) error {
+	rec, err := a.loadRecord()
 	if err != nil {
 		return err
 	}
-	if err := a.print(rep); err != nil {
+	var gone, kept []install
+	for _, in := range rec.Installs {
+		if in.Dir == dir && slices.Contains(agents, in.Agent) {
+			gone = append(gone, in)
+		} else {
+			kept = append(kept, in)
+		}
+	}
+	if len(kept) == 1 && kept[0].Agent == agentPlain {
+		gone, kept = append(gone, kept[0]), nil
+	}
+	inUse := map[string]bool{}
+	for _, in := range kept {
+		for _, p := range a.placements(in.Agent, in.Dir) {
+			inUse[p.Path] = true
+		}
+	}
+	removed := []string{}
+	for _, in := range gone {
+		for _, p := range a.placements(in.Agent, in.Dir) {
+			did, err := removeCopy(p, inUse[p.Path])
+			if err != nil {
+				return err
+			}
+			if did {
+				removed = append(removed, p.Path)
+			}
+		}
+	}
+	rec.Installs = kept
+	if err := a.saveRecord(rec); err != nil {
 		return err
 	}
-	if !rep.OK {
-		return &exitError{code: spec.ExitError}
+	return a.print(map[string]any{"removed": removed, "installs_left": len(kept)})
+}
+
+// removeCopy deletes the copy at p, or the old block in its file, unless
+// another install still uses it. An emptied skill folder goes too.
+func removeCopy(p placement, inUse bool) (bool, error) {
+	if p.Form == formRetired {
+		return removeBlock(p.Path)
 	}
-	return nil
+	if inUse {
+		return false, nil
+	}
+	if err := os.Remove(p.Path); err != nil {
+		if os.IsNotExist(err) {
+			return false, nil
+		}
+		return false, fmt.Errorf("removing %s: %w", p.Path, err)
+	}
+	if p.Form == formSkill {
+		if entries, err := os.ReadDir(filepath.Dir(p.Path)); err == nil && len(entries) == 0 {
+			return true, os.Remove(filepath.Dir(p.Path))
+		}
+	}
+	return true, nil
 }
