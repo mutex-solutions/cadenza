@@ -71,7 +71,7 @@ func openPools(ctx context.Context, path string, wrap sqlstore.DriverWrapper) (*
 		return nil, err
 	}
 	// The writer runs first, so the file is in WAL mode before anyone reads.
-	if err := w.Ping(); err != nil {
+	if err := w.PingContext(ctx); err != nil {
 		return nil, errors.Join(err, w.Close())
 	}
 	n := readers()
