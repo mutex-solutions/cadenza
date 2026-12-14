@@ -6,6 +6,16 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/media"
 )
 
+// Values the CLI checks or sends before the server sees them, so the CLI and
+// the server agree without the CLI importing the server's packages.
+const (
+	// LatestThread stands for the session's most recent open thread wherever
+	// an agent command takes a thread id.
+	LatestThread = "latest"
+	// MaxSummary is the longest post summary, in characters.
+	MaxSummary = 4000
+)
+
 // ShowInput posts work. With neither ThreadID nor NewThread, the post goes to
 // the session's most recent open thread, or a new thread named Title.
 type ShowInput struct {

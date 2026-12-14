@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"strings"
@@ -12,7 +13,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/cli/prepare"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
-	"github.com/mutex-solutions/cadenza/internal/review"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/template"
 )
@@ -35,7 +35,11 @@ func cmdShow(ctx context.Context, a *App, args []string) error {
 	if err := c.call(ctx, "post", nil, nil, in, &out); err != nil {
 		return err
 	}
-	return a.print(withWarnings(out, warnings))
+	res, err := withWarnings(out, warnings)
+	if err != nil {
+		return err
+	}
+	return a.print(res)
 }
 
 // buildShow turns flags and files into a ShowInput, converting and uploading
@@ -128,8 +132,8 @@ func (a *App) buildShow(ctx context.Context, c *client, f *flags) (spec.ShowInpu
 			hashes = append(hashes, ref.SHA256)
 		}
 	}
-	if len([]rune(in.Summary)) > review.MaxSummary {
-		return in, nil, cleanup, kernel.Invalid("the summary (with text files) is longer than %d characters", review.MaxSummary).
+	if len([]rune(in.Summary)) > spec.MaxSummary {
+		return in, nil, cleanup, kernel.Invalid("the summary (with text files) is longer than %d characters", spec.MaxSummary).
 			WithFix("shorten it, or show the text as a file such as a PDF or HTML page")
 	}
 	if len(in.Attachments) == 0 {
@@ -198,18 +202,20 @@ func retryID(parts ...any) string {
 	return "cli-" + hex.EncodeToString(h[:12])
 }
 
-func withWarnings(v any, warnings []string) any {
+// withWarnings adds a "warnings" field to an output that encodes as a JSON
+// object. Anything else is a programming error: the warnings would be lost.
+func withWarnings(v any, warnings []string) (any, error) {
 	if len(warnings) == 0 {
-		return v
+		return v, nil
 	}
 	b, err := json.Marshal(v)
 	if err != nil {
-		return v
+		return nil, fmt.Errorf("add warnings: %w", err)
 	}
 	var m map[string]any
 	if err := json.Unmarshal(b, &m); err != nil || m == nil {
-		return v // not a JSON object: warnings have nowhere to go
+		return nil, fmt.Errorf("add warnings: %T is not a JSON object, so %d warnings would be lost", v, len(warnings))
 	}
 	m["warnings"] = warnings
-	return m
+	return m, nil
 }

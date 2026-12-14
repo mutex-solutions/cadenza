@@ -97,7 +97,7 @@ func moduleLicence(dir string) string {
 	if file == "" {
 		return licensecheck.Unknown
 	}
-	text, err := os.ReadFile(filepath.Join(dir, file)) //nolint:gosec // a file in the Go module cache
+	text, err := os.ReadFile(filepath.Join(dir, file))
 	if err != nil {
 		return licensecheck.Unknown
 	}

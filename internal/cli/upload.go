@@ -35,9 +35,7 @@ func (a *App) abs(p string) string {
 func (a *App) prepareFiles(ctx context.Context, paths []string) (out []prepared, warnings []string, cleanup func(), err error) {
 	cleanup = func() {
 		for _, p := range out {
-			if err := p.Cleanup(); err != nil {
-				fmt.Fprintf(a.Stderr, "cadenza: could not remove temporary files: %v\n", err)
-			}
+			removeTemp(a.Stderr, p)
 		}
 	}
 	for _, p := range paths {
@@ -52,6 +50,17 @@ func (a *App) prepareFiles(ctx context.Context, paths []string) (out []prepared,
 		}
 	}
 	return out, warnings, cleanup, nil
+}
+
+// cleaner is anything holding temporary files.
+type cleaner interface{ Cleanup() error }
+
+// removeTemp removes c's temporary files. Failing to is not worth failing
+// the command over, but the agent is told, so the files aren't silently left.
+func removeTemp(stderr io.Writer, c cleaner) {
+	if err := c.Cleanup(); err != nil {
+		fmt.Fprintf(stderr, "cadenza: could not remove temporary files: %v\n", err)
+	}
 }
 
 // upload sends every prepared file (and preview) that the server does not

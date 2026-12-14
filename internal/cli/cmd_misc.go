@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/review"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
@@ -78,7 +77,7 @@ func cmdDone(ctx context.Context, a *App, args []string) error {
 	if err != nil {
 		return err
 	}
-	id := orDefault(f.str("thread"), review.LatestThread)
+	id := orDefault(f.str("thread"), spec.LatestThread)
 	if err := c.call(ctx, "done", map[string]string{"id": id}, nil, spec.DoneInput{Summary: f.str("summary")}, nil); err != nil {
 		return err
 	}

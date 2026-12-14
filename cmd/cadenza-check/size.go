@@ -70,7 +70,7 @@ func listFiles() ([]string, error) {
 }
 
 func loadBaseline(path string, seeding bool) (sizecheck.Baseline, error) {
-	f, err := os.Open(path) //nolint:gosec // the path is a flag given by the developer
+	f, err := os.Open(path)
 	if errors.Is(err, os.ErrNotExist) && seeding {
 		return sizecheck.NewBaseline(), nil
 	}

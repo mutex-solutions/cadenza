@@ -29,6 +29,7 @@ linters:
     - nilerr
     - ineffassign
     - unused
+    - nolintlint
 
   settings:
     gocyclo:
@@ -82,15 +83,15 @@ linters:
       rules:
         kernel:
           list-mode: strict
-          files: ["**/internal/kernel/*.go", "!$test"]
+          files: ["**/internal/kernel/**", "!$test"]
           allow: [$gostd]
         pure-rules:
           # Rules with no I/O shared by the CLI and the server.
           list-mode: strict
           files:
-            - "**/internal/media/*.go"
-            - "**/internal/template/*.go"
-            - "**/internal/spec/*.go"
+            - "**/internal/media/**"
+            - "**/internal/template/**"
+            - "**/internal/spec/**"
             - "!$test"
           allow:
             - $gostd
@@ -99,15 +100,14 @@ linters:
         contexts:
           # A context imports the standard library, kernel, the spec, the pure
           # rules and other contexts' service APIs. Never an adapter, the
-          # transport or an SDK: declare a port in ports.go instead.
+          # transport, the CLI or an SDK: declare a port in ports.go instead.
           list-mode: strict
           files:
-            - "**/internal/access/*.go"
-            - "**/internal/review/*.go"
-            - "**/internal/catalog/*.go"
-            - "**/internal/files/*.go"
-            - "**/internal/notify/*.go"
-            - "**/internal/eventlog/*.go"
+            - "**/internal/review/**"
+            - "**/internal/catalog/**"
+            - "**/internal/files/**"
+            - "**/internal/notify/**"
+            - "**/internal/eventlog/**"
             - "!$test"
           allow:
             - $gostd
@@ -121,9 +121,7 @@ linters:
             - github.com/mutex-solutions/cadenza/internal/files
             - github.com/mutex-solutions/cadenza/internal/notify
             - github.com/mutex-solutions/cadenza/internal/eventlog
-            # Password hashing in access: a pure function, no I/O.
-            - golang.org/x/crypto/argon2
-          deny:
+          deny: &context-deny
             - pkg: github.com/mutex-solutions/cadenza/internal/adapter
               desc: contexts never import adapters; add a port in ports.go and wire the adapter in internal/server
             - pkg: github.com/mutex-solutions/cadenza/internal/server
@@ -132,6 +130,24 @@ linters:
               desc: contexts never import the CLI
             - pkg: github.com/mutex-solutions/cadenza/internal/testkit
               desc: testkit is for tests only
+        access-context:
+          # The same as contexts, plus password hashing: a pure function, no I/O.
+          list-mode: strict
+          files: ["**/internal/access/**", "!$test"]
+          allow:
+            - $gostd
+            - github.com/mutex-solutions/cadenza/internal/kernel
+            - github.com/mutex-solutions/cadenza/internal/spec
+            - github.com/mutex-solutions/cadenza/internal/media
+            - github.com/mutex-solutions/cadenza/internal/template
+            - github.com/mutex-solutions/cadenza/internal/access
+            - github.com/mutex-solutions/cadenza/internal/review
+            - github.com/mutex-solutions/cadenza/internal/catalog
+            - github.com/mutex-solutions/cadenza/internal/files
+            - github.com/mutex-solutions/cadenza/internal/notify
+            - github.com/mutex-solutions/cadenza/internal/eventlog
+            - golang.org/x/crypto/argon2
+          deny: *context-deny
         adapters:
           files: ["**/internal/adapter/**", "!$test"]
           deny:
@@ -141,9 +157,28 @@ linters:
               desc: adapters never import the CLI
             - pkg: github.com/mutex-solutions/cadenza/internal/testkit
               desc: testkit is for tests only
-        cli:
-          # The CLI runs on agent machines and talks to the server over HTTP.
-          files: ["**/internal/cli/**", "!$test"]
+        transport:
+          # HTTP and MCP handlers call the contexts; only the composition root
+          # (internal/server itself) wires adapters.
+          files:
+            - "**/internal/server/httpapi/**"
+            - "**/internal/server/mcphttp/**"
+            - "!$test"
+          deny:
+            - pkg: github.com/mutex-solutions/cadenza/internal/adapter
+              desc: handlers use the contexts; only internal/server (the composition root) wires adapters
+            - pkg: github.com/mutex-solutions/cadenza/internal/cli
+              desc: the server never imports the CLI
+            - pkg: github.com/mutex-solutions/cadenza/internal/testkit
+              desc: testkit is for tests only
+        agent-side:
+          # The CLI and the MCP tool definitions run on agent machines: they
+          # know the server only through internal/spec, over HTTP.
+          files:
+            - "**/internal/cli/**"
+            - "**/internal/mcptools/**"
+            - "**/cmd/cadenza/**"
+            - "!$test"
           deny:
             - pkg: github.com/mutex-solutions/cadenza/internal/server
               desc: the CLI talks to the server over HTTP, through internal/spec
@@ -151,6 +186,18 @@ linters:
               desc: the CLI never links storage, blob or push adapters
             - pkg: github.com/mutex-solutions/cadenza/internal/testkit
               desc: testkit is for tests only
+            - pkg: github.com/mutex-solutions/cadenza/internal/access
+              desc: the CLI never links server contexts; shared values belong in internal/spec or internal/kernel
+            - pkg: github.com/mutex-solutions/cadenza/internal/review
+              desc: the CLI never links server contexts; shared values belong in internal/spec or internal/kernel
+            - pkg: github.com/mutex-solutions/cadenza/internal/catalog
+              desc: the CLI never links server contexts; shared values belong in internal/spec or internal/kernel
+            - pkg: github.com/mutex-solutions/cadenza/internal/files
+              desc: the CLI never links server contexts; shared values belong in internal/spec or internal/kernel
+            - pkg: github.com/mutex-solutions/cadenza/internal/notify
+              desc: the CLI never links server contexts; shared values belong in internal/spec or internal/kernel
+            - pkg: github.com/mutex-solutions/cadenza/internal/eventlog
+              desc: the CLI never links server contexts; shared values belong in internal/spec or internal/kernel
         # Contexts talk through each other's service API (the top-level
         # package), never through sub-packages.
         no-internals-of-access:
@@ -183,6 +230,10 @@ linters:
           deny:
             - pkg: github.com/mutex-solutions/cadenza/internal/eventlog/
               desc: use the eventlog API, not its sub-packages
+    nolintlint:
+      # Every //nolint names the linter and says why on the same line.
+      require-explanation: true
+      require-specific: true
 
   exclusions:
     generated: lax

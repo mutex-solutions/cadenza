@@ -18,7 +18,7 @@ import (
 // Limits on what agents send.
 const (
 	MaxTitle       = 200
-	MaxSummary     = 4000
+	MaxSummary     = spec.MaxSummary
 	MaxRetryID     = 128
 	MaxAttachments = 20
 	MaxQuestion    = 4000

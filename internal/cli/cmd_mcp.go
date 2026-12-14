@@ -12,7 +12,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/mcptools"
 	"github.com/mutex-solutions/cadenza/internal/media"
-	"github.com/mutex-solutions/cadenza/internal/review"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
@@ -68,7 +67,7 @@ func (b *localBackend) Show(ctx context.Context, in mcptools.ShowArgs) (any, err
 	if err := c.call(ctx, "post", nil, nil, show, &out); err != nil {
 		return nil, err
 	}
-	return withWarnings(out, warnings), nil
+	return withWarnings(out, warnings)
 }
 
 func (b *localBackend) Ask(ctx context.Context, in spec.AskInput) (any, error) {
@@ -119,7 +118,7 @@ func (b *localBackend) Done(ctx context.Context, threadID, summary string) (any,
 	if err != nil {
 		return nil, err
 	}
-	id := orDefault(threadID, review.LatestThread)
+	id := orDefault(threadID, spec.LatestThread)
 	return map[string]bool{"ok": true}, c.call(ctx, "done", map[string]string{"id": id}, nil, spec.DoneInput{Summary: summary}, nil)
 }
 

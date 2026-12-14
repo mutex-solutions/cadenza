@@ -458,7 +458,7 @@ func (s *Service) AgentReply(ctx context.Context, a Actor, replyID, text string)
 }
 
 // LatestThread stands for the session's most recent open thread.
-const LatestThread = "latest"
+const LatestThread = spec.LatestThread
 
 // Done marks a thread ready for review. An empty id or LatestThread means
 // the session's most recent open thread.

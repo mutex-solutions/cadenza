@@ -23,9 +23,15 @@ const (
 	MaxPassword  = 256
 )
 
-// maxHashLen bounds a stored hash's length (real ones are argonKeyLen bytes),
-// so a corrupt row can't ask argon2 for a huge key.
-const maxHashLen = 1024
+// Bounds on what a stored hash may ask argon2 to do, so a corrupt or planted
+// row can't make one login take minutes or gigabytes. Our own hashes use the
+// argon* values above, well inside these.
+const (
+	maxHashLen   = 1024        // bytes of derived key; ours are argonKeyLen
+	maxMemoryKiB = 1024 * 1024 // 1 GiB
+	maxTime      = 16
+	maxThreads   = 16
+)
 
 // CheckPasswordRules returns an error if the password is too weak to set.
 func CheckPasswordRules(pw string) error {
@@ -58,6 +64,9 @@ func VerifyPassword(pw, encoded string) bool {
 	var m, t uint32
 	var p uint8
 	if _, err := fmt.Sscanf(parts[2], "m=%d,t=%d,p=%d", &m, &t, &p); err != nil {
+		return false
+	}
+	if m == 0 || m > maxMemoryKiB || t == 0 || t > maxTime || p == 0 || p > maxThreads {
 		return false
 	}
 	salt, err1 := base64.RawStdEncoding.DecodeString(parts[3])
