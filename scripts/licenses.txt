@@ -1,0 +1,27 @@
+# Licence policy for dependencies shipped in Cadenza's binaries and apps,
+# checked by `make check` (go run ./cmd/cadenza-check licenses).
+#
+# Allowed: Apache-2.0 and licences compatible with it (the Apache Software
+# Foundation's categories A and B). Strong copyleft (GPL, AGPL, LGPL) is not.
+# A new dependency's PR says why it is needed, its licence and its size.
+
+allow Apache-2.0
+allow MIT
+allow MIT-0
+allow BSD-2-Clause
+allow BSD-3-Clause
+allow ISC
+allow 0BSD
+allow Zlib
+allow Unlicense
+allow CC0-1.0
+allow BlueOak-1.0.0
+allow Python-2.0
+# Data, not code (caniuse-lite's browser tables).
+allow CC-BY-4.0
+# Weak copyleft, used unmodified (category B).
+allow MPL-2.0
+allow EPL-2.0
+
+# Packages reviewed by hand: exception <go|npm> <name> <licence>: <why>
+exception npm khroma MIT: package.json has no licence field; its LICENSE file is MIT
