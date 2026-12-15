@@ -31,15 +31,36 @@ func cmdShow(ctx context.Context, a *App, args []string) error {
 	if err != nil {
 		return err
 	}
+	if f.bool("review") {
+		in.Review = true
+		if f.str("retry-id") == "" {
+			in.RetryID = retryID(in.RetryID, "review")
+		}
+	}
 	var out spec.ShowOutput
 	if err := c.call(ctx, "post", nil, nil, in, &out); err != nil {
 		return err
 	}
-	res, err := withWarnings(out, warnings)
+	res, err := withWarnings(posted{ShowOutput: out, Next: waitNext(out.QuestionID)}, warnings)
 	if err != nil {
 		return err
 	}
 	return a.print(res)
+}
+
+// posted is what `cadenza post` prints: where the post landed and, when it
+// asked something (a review, or the options template), what to do next.
+type posted struct {
+	spec.ShowOutput
+	Next string `json:"next,omitempty"`
+}
+
+// waitNext tells the agent how to get the answer to question id, if any.
+func waitNext(id string) string {
+	if id == "" {
+		return ""
+	}
+	return "keep working; run `cadenza wait " + id + "` in the background to get the answer"
 }
 
 // buildShow turns flags and files into a ShowInput, converting and uploading

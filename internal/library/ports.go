@@ -53,6 +53,19 @@ type Repo interface {
 	MarkDelivered(ctx context.Context, owner kernel.OwnerID, sessionID string, upTo int64, at time.Time) (int, error)
 	// MoveUndelivered hands a thread's undelivered replies to another session.
 	MoveUndelivered(ctx context.Context, owner kernel.OwnerID, threadID, toSessionID string) error
+	// TakeBackReply deletes a reply the agent has not picked up; false if
+	// it has (or the reply is gone).
+	TakeBackReply(ctx context.Context, owner kernel.OwnerID, id string) (bool, error)
+	// MarkReplyDelivered marks one reply picked up; false if it already was,
+	// or was taken back.
+	MarkReplyDelivered(ctx context.Context, owner kernel.OwnerID, id string, at time.Time) (bool, error)
+
+	// RecordRead remembers that the session knows v (it opened it or was
+	// told of it); a lower version than the one stored changes nothing.
+	RecordRead(ctx context.Context, owner kernel.OwnerID, sessionID string, v ReadVersion, at time.Time) error
+	// ArtifactUpdates lists the artifacts the session read that have a newer
+	// version since, newest change first.
+	ArtifactUpdates(ctx context.Context, owner kernel.OwnerID, sessionID string, limit int) ([]UpdateRow, error)
 
 	// FileThreads lists the threads a stored file belongs to (with what the
 	// permission check needs of each), at most 100: a file in more threads is
@@ -65,6 +78,19 @@ type Repo interface {
 	AppendEvent(ctx context.Context, e *eventlog.Event) error
 
 	Stars
+}
+
+// ReadVersion is a version of an artifact a session knows.
+type ReadVersion struct {
+	ArtifactID string
+	Version    int
+}
+
+// UpdateRow is an artifact with a version newer than the one the session
+// knows (Known).
+type UpdateRow struct {
+	ThreadRow
+	Known int
 }
 
 // Store runs fn in one transaction. Repo methods on the Store itself run
@@ -108,6 +134,8 @@ type Permissions interface {
 	Policy(ctx context.Context, v permission.Viewer, artifactID string) (*permission.Policy, error)
 	// Request is v asking the owner to read a.
 	Request(ctx context.Context, v permission.Viewer, a permission.Artifact, reason string) (spec.OpenRequestOutput, error)
+	// RequestState is where v's own access request stands.
+	RequestState(ctx context.Context, v permission.Viewer, id string) (spec.OpenRequestOutput, error)
 }
 
 // Sessions finds agent sessions: the access context's service, wired in by
@@ -115,6 +143,8 @@ type Permissions interface {
 type Sessions interface {
 	// Session returns one agent session, revoked or not, or a NotFound error.
 	Session(ctx context.Context, owner kernel.OwnerID, id string) (*access.AgentSession, error)
+	// MachineName is a machine's name, for notifications.
+	MachineName(ctx context.Context, owner kernel.OwnerID, id string) (string, error)
 }
 
 // Templates checks filled templates.
@@ -129,10 +159,14 @@ type Checked struct {
 	View    json.RawMessage
 	// Question is set when the template asks something (the options template).
 	Question *TemplateQuestion
+	// Review is the template's default: posts with it ask for the owner's OK.
+	Review bool
 }
 
-// TemplateQuestion is the question a template asks, with its fixed choices.
+// TemplateQuestion is the question a post asks: a template's, with its fixed
+// choices, or a review.
 type TemplateQuestion struct {
 	Text    string
 	Choices []string
+	Review  bool
 }

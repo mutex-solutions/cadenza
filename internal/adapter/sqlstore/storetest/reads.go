@@ -1,0 +1,78 @@
+package storetest
+
+import (
+	"testing"
+	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/library"
+	"github.com/mutex-solutions/cadenza/internal/spec"
+)
+
+// testPickUpAndTakeBack: a reply is taken back only while undelivered, and
+// marked delivered only while it exists; whichever comes first wins.
+func testPickUpAndTakeBack(t *testing.T, s Store) {
+	r := s.Library()
+	mID, sID := seed(t, s)
+	th := library.NewThread(library.Actor{Owner: owner, SessionID: sID, MachineID: mID}, "x", t0)
+	must(t, r.CreateThread(ctx, th))
+	for i, id := range []string{"r_1", "r_2"} {
+		must(t, r.CreateReply(ctx, &library.Reply{ID: id, Owner: owner, ThreadID: th.ID, SessionID: sID, Kind: spec.ReplyNote,
+			Seq: int64(i + 1), CreatedAt: t0}))
+	}
+	if ok, err := r.MarkReplyDelivered(ctx, owner, "r_1", t0); err != nil || !ok {
+		t.Fatalf("first pick-up: %v %v", ok, err)
+	}
+	if ok, _ := r.MarkReplyDelivered(ctx, owner, "r_1", t0.Add(time.Hour)); ok {
+		t.Fatal("a reply is picked up once")
+	}
+	if ok, err := r.TakeBackReply(ctx, owner, "r_1"); err != nil || ok {
+		t.Fatalf("a picked-up reply stays: %v %v", ok, err)
+	}
+	if ok, err := r.TakeBackReply(ctx, "o_other", "r_2"); err != nil || ok {
+		t.Fatalf("another owner's reply: %v %v", ok, err)
+	}
+	if ok, err := r.TakeBackReply(ctx, owner, "r_2"); err != nil || !ok {
+		t.Fatalf("take back: %v %v", ok, err)
+	}
+	_, err := r.GetReply(ctx, owner, "r_2")
+	wantNotFound(t, err)
+	if ok, _ := r.MarkReplyDelivered(ctx, owner, "r_2", t0); ok {
+		t.Fatal("a reply taken back can't be picked up")
+	}
+}
+
+// testReviewsAndReads: a review question keeps its flag; the versions a
+// session read are kept at their highest, and newer ones are listed.
+func testReviewsAndReads(t *testing.T, s Store) {
+	r := s.Library()
+	mID, sID := seed(t, s)
+	th := library.NewThread(library.Actor{Owner: owner, SessionID: sID, MachineID: mID}, "Copy rules", t0)
+	must(t, r.CreateThread(ctx, th))
+	q := &library.Question{ID: "q_1", Owner: owner, ThreadID: th.ID, SessionID: sID, Text: "OK?", Status: spec.QuestionOpen,
+		Review: true, RetryID: "q1", CreatedAt: t0}
+	must(t, r.CreateQuestion(ctx, q))
+	if got, err := r.GetQuestion(ctx, owner, "q_1"); err != nil || !got.Review {
+		t.Fatalf("review round trip: %+v %v", got, err)
+	}
+	reader := "s_reader"
+	must(t, r.RecordRead(ctx, owner, reader, library.ReadVersion{ArtifactID: th.ID, Version: 2}, t0))
+	must(t, r.RecordRead(ctx, owner, reader, library.ReadVersion{ArtifactID: th.ID, Version: 1}, t0))
+	th.NextSeq = 3 // two posts: version 2, which the reader has
+	must(t, r.UpdateThread(ctx, th))
+	if ups, err := r.ArtifactUpdates(ctx, owner, reader, 10); err != nil || len(ups) != 0 {
+		t.Fatalf("nothing newer than version 2: %+v %v", ups, err)
+	}
+	th.NextSeq = 5
+	must(t, r.UpdateThread(ctx, th))
+	ups, err := r.ArtifactUpdates(ctx, owner, reader, 10)
+	if err != nil || len(ups) != 1 || ups[0].ID != th.ID || ups[0].Known != 2 || ups[0].NextSeq != 5 || ups[0].MachineName != "vm-03" {
+		t.Fatalf("version 4 is newer: %+v %v", ups, err)
+	}
+	if other, _ := r.ArtifactUpdates(ctx, "o_other", reader, 10); len(other) != 0 {
+		t.Fatal("another owner sees nothing")
+	}
+	must(t, r.RecordRead(ctx, owner, reader, library.ReadVersion{ArtifactID: th.ID, Version: 4}, t0))
+	if ups, _ := r.ArtifactUpdates(ctx, owner, reader, 10); len(ups) != 0 {
+		t.Fatalf("read up to date: %+v", ups)
+	}
+}

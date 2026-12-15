@@ -26,7 +26,13 @@ type ShowInput struct {
 	Notify      string       `json:"notify_title,omitempty" jsonschema:"short title for the notification; defaults to the thread title"`
 	RetryID     string       `json:"retry_id" jsonschema:"repeat the same retry id to retry without creating a duplicate"`
 	Attachments []Attachment `json:"attachments" jsonschema:"one or more filled templates or files"`
+	// Review asks the owner to approve the post (R32): it adds a review
+	// question, returned as QuestionID. Templates such as plan set it by default.
+	Review bool `json:"review,omitempty" jsonschema:"ask your human to approve this post; wait on the returned question"`
 }
+
+// ReviewQuestion is the text of the review question a post with Review asks.
+const ReviewQuestion = "Approve this?"
 
 // Attachment is a filled template or a single file.
 type Attachment struct {
@@ -57,6 +63,9 @@ type AskInput struct {
 	RetryID   string   `json:"retry_id"`
 	NewThread bool     `json:"new_thread,omitempty"`
 	Title     string   `json:"title,omitempty" jsonschema:"thread title if a new thread is started"`
+	// Review makes the question a review: the owner answers with a verdict
+	// (approve or request changes), never a choice.
+	Review bool `json:"review,omitempty" jsonschema:"ask your human to approve; they answer approve or request changes"`
 }
 
 // AskOutput is the question an agent just asked.
@@ -143,16 +152,35 @@ type ResponsesOutput struct {
 	// NextStep is one sentence saying what to do next.
 	NextStep string     `json:"next_step"`
 	Items    []Response `json:"items"`
+	// Updates are new versions of artifacts the session opened and can
+	// still read (R19).
+	Updates []ArtifactUpdate `json:"updates,omitempty"`
 	// Cursor acknowledges these items when passed to responses-ack.
 	Cursor int64 `json:"cursor"`
 }
 
+// ArtifactVersion names one version of an artifact.
+type ArtifactVersion struct {
+	ArtifactID string `json:"artifact"`
+	Version    int    `json:"version"`
+}
+
+// ArtifactUpdate is a new version of an artifact the session read before.
+type ArtifactUpdate struct {
+	ArtifactVersion
+	Title string `json:"title"`
+	// Text tells the agent, e.g. "Checkout copy rules: version 4".
+	Text string `json:"text"`
+}
+
 // AckInput acknowledges replies once the agent has them (files saved):
 // everything up to Cursor from `responses`, and/or specific replies, such as
-// the answer `wait` returned.
+// the answer `wait` returned; and the updates it was told about, which
+// `responses` then stops repeating.
 type AckInput struct {
-	Cursor   int64    `json:"cursor"`
-	ReplyIDs []string `json:"reply_ids,omitempty"`
+	Cursor   int64             `json:"cursor"`
+	ReplyIDs []string          `json:"reply_ids,omitempty"`
+	Versions []ArtifactVersion `json:"versions,omitempty"`
 }
 
 // AgentReplyInput is an agent's answer to one of the owner's comments.

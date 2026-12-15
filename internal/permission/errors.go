@@ -6,20 +6,21 @@ import "github.com/mutex-solutions/cadenza/internal/kernel"
 // exactly like the error for an id that doesn't exist, so a hidden artifact
 // can't be told from a missing one (R9, ADR-0003).
 func NotFound(id string) error {
-	return kernel.NotFound("thread %s not found", id).WithFix("run `cadenza threads` to list threads you can continue")
+	return kernel.NotFound("thread %s not found", id).
+		WithFix("run `cadenza list` to see what exists, or `cadenza threads` for threads you can continue")
 }
 
 // NotReadable is the error for a listed artifact the agent may not read yet:
 // it may ask the owner (R8, R24).
 func NotReadable(id string) error {
 	return kernel.Forbidden("thread %s is not readable at your access level", id).
-		WithFix("ask the owner for access to it, or start a new thread with --new")
+		WithFix("run `cadenza open %s --reason \"…\"` to ask the owner, or start a new thread with --new", id)
 }
 
 // muted is the error for a request from a muted session or machine.
 func muted() error {
-	return kernel.Forbidden("the owner is not taking access requests from this agent").
-		WithFix("carry on without it; the owner can unmute you in the app")
+	return kernel.Forbidden("the owner muted access requests from this agent").
+		WithFix("carry on without it; don't ask again (the owner can unmute you in the app)")
 }
 
 // sessionEnded is the error for a request from a session revoked meanwhile.

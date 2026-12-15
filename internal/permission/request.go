@@ -55,6 +55,19 @@ func (r *Request) StatusAt(now time.Time) string {
 	return r.Status
 }
 
+// AgentStatus is the request as the agent that made it sees it.
+func (r *Request) AgentStatus(now time.Time) string {
+	switch r.StatusAt(now) {
+	case spec.RequestAllowed:
+		return spec.OpenReadable
+	case spec.RequestDenied:
+		return spec.OpenDenied
+	case spec.RequestExpired:
+		return spec.OpenExpired
+	}
+	return spec.OpenWaiting
+}
+
 // Expire closes an open request that ran out, so a new one can take its place.
 func (r *Request) Expire(now time.Time) bool {
 	if r.StatusAt(now) != spec.RequestExpired || r.Status == spec.RequestExpired {
@@ -110,15 +123,19 @@ func (r *Request) Decide(decision string, now time.Time) (Outcome, error) {
 // has as many open requests as allowed (R70).
 func CheckLimits(openForSession, openForMachine int) error {
 	if openForSession >= MaxOpenPerSession {
-		return kernel.Forbidden("this session already has %d access requests waiting", openForSession).
-			WithFix("wait until the owner answers one, or until they expire after 24 hours")
+		return kernel.Forbidden("this session already has %d access requests waiting (the limit is %d)", openForSession, MaxOpenPerSession).
+			WithFix(limitFix)
 	}
 	if openForMachine >= MaxOpenPerMachine {
-		return kernel.Forbidden("this machine already has %d access requests waiting", openForMachine).
-			WithFix("wait until the owner answers one, or until they expire after 24 hours")
+		return kernel.Forbidden("this machine already has %d access requests waiting (the limit is %d)", openForMachine, MaxOpenPerMachine).
+			WithFix(limitFix)
 	}
 	return nil
 }
+
+// limitFix is what an agent at the request limit can do.
+const limitFix = "carry on with what you can read (`cadenza list` marks it read); asking works again once the owner " +
+	"answers a request or it expires after 24 hours"
 
 // Wire is the request as the owner's apps show it.
 func (r *Request) Wire(now time.Time, deniedAt time.Time) spec.AccessRequest {

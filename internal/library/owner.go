@@ -54,7 +54,7 @@ func (s *Service) ThreadView(ctx context.Context, owner kernel.OwnerID, id strin
 	}
 	for _, q := range qs {
 		v.Questions = append(v.Questions, spec.QuestionView{ID: q.ID, PostID: q.PostID, TextHTML: q.TextHTML, Choices: q.Choices,
-			Waiting: q.Waiting, Status: q.Status, ReplacedBy: q.ReplacedBy, CreatedAt: kernel.Millis(q.CreatedAt)})
+			Waiting: q.Waiting, Status: q.Status, ReplacedBy: q.ReplacedBy, Review: q.Review, CreatedAt: kernel.Millis(q.CreatedAt)})
 	}
 	for i := range reps {
 		r := &reps[i]
@@ -84,7 +84,7 @@ func (s *Service) Answer(ctx context.Context, owner kernel.OwnerID, questionID s
 		if err != nil {
 			return err
 		}
-		if err := q.Answer(in.Choice, in.Text, now); err != nil {
+		if err := answerQuestion(q, in, now); err != nil {
 			return err
 		}
 		if err := r.UpdateQuestion(ctx, q); err != nil {
@@ -95,7 +95,8 @@ func (s *Service) Answer(ctx context.Context, owner kernel.OwnerID, questionID s
 			return err
 		}
 		rep := &Reply{ID: kernel.NewID("r"), Owner: owner, ThreadID: q.ThreadID, PostID: q.PostID, QuestionID: q.ID,
-			SessionID: t.SessionID, Kind: spec.ReplyAnswer, Choice: in.Choice, Text: in.Text, Files: in.Files, CreatedAt: now}
+			SessionID: t.SessionID, Kind: spec.ReplyAnswer, Choice: in.Choice, Text: in.Text, Verdict: in.Verdict, Files: in.Files,
+			CreatedAt: now}
 		if err := s.saveReply(ctx, r, rec, t, rep, now); err != nil {
 			return err
 		}

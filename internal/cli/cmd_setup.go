@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -41,10 +42,32 @@ func cmdSetup(_ context.Context, a *App, args []string) error {
 		return err
 	case f.bool("check"):
 		return a.setupCheck()
-	case f.bool("remove"):
-		return a.setupRemove(agents, dir)
 	}
-	return a.setupInstall(agents, dir)
+	hook, err := a.setupPlanHook(f, agents, dir)
+	if err != nil {
+		return err
+	}
+	if f.bool("remove") {
+		return a.setupRemove(agents, dir, hook)
+	}
+	return a.setupInstall(agents, dir, hook)
+}
+
+// setupPlanHook adds Claude Code's plan-check hook, or removes it with
+// --remove, when --plan-check asks; it reports where.
+func (a *App) setupPlanHook(f *flags, agents []string, dir string) (map[string]any, error) {
+	if !f.bool("plan-check") {
+		return nil, nil
+	}
+	if !slices.Contains(agents, agentClaude) {
+		return nil, kernel.Invalid("the plan-check hook is for Claude Code").WithFix("pass --agent claude-code, or leave out --agent")
+	}
+	path := a.claudeSettings(dir)
+	changed, err := setPlanHook(path, !f.bool("remove"))
+	if err != nil {
+		return nil, kernel.Invalid("%v", err).WithFix("fix %s, then run setup again", path)
+	}
+	return map[string]any{"plan_check": path, "plan_check_changed": changed}, nil
 }
 
 func countTrue(bs ...bool) int {
@@ -58,8 +81,9 @@ func countTrue(bs ...bool) int {
 }
 
 // setupInstall writes every copy for the agents asked for, recreating
-// deleted ones, and refreshes the other recorded copies that are due.
-func (a *App) setupInstall(agents []string, dir string) error {
+// deleted ones, and refreshes the other recorded copies that are due. Extra
+// is added to what it prints.
+func (a *App) setupInstall(agents []string, dir string, extra map[string]any) error {
 	rec, err := a.loadRecord()
 	if err != nil {
 		return err
@@ -96,6 +120,7 @@ func (a *App) setupInstall(agents []string, dir string) error {
 	if len(res.failures) > 0 {
 		out["problems"] = res.failures
 	}
+	maps.Copy(out, extra)
 	return a.print(out)
 }
 
@@ -113,8 +138,8 @@ func (a *App) setupTargets(which string) ([]string, error) {
 
 // setupRemove forgets the installs for agents in dir (global when empty)
 // and deletes their copies, keeping files another install still uses. With
-// no agent left, the plain guide goes too.
-func (a *App) setupRemove(agents []string, dir string) error {
+// no agent left, the plain guide goes too. Extra is added to what it prints.
+func (a *App) setupRemove(agents []string, dir string, extra map[string]any) error {
 	rec, err := a.loadRecord()
 	if err != nil {
 		return err
@@ -152,7 +177,9 @@ func (a *App) setupRemove(agents []string, dir string) error {
 	if err := a.saveRecord(rec); err != nil {
 		return err
 	}
-	return a.print(map[string]any{"removed": removed, "installs_left": len(kept)})
+	out := map[string]any{"removed": removed, "installs_left": len(kept)}
+	maps.Copy(out, extra)
+	return a.print(out)
 }
 
 // removeCopy deletes the copy at p, or the old block in its file, unless

@@ -42,7 +42,10 @@ func (s *Service) Responses(ctx context.Context, a Actor) (spec.ResponsesOutput,
 		out.Items = append(out.Items, resp)
 		out.Cursor = reps[i].Seq
 	}
-	out.NextStep = NextStep(out.Items)
+	if out.Updates, err = s.updates(ctx, a); err != nil {
+		return out, err
+	}
+	out.NextStep = withUpdates(NextStep(out.Items), out.Updates)
 	return out, nil
 }
 

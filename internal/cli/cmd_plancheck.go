@@ -1,0 +1,171 @@
+package cli
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/template"
+)
+
+// The plan check (plan.html "Plan check before coding"): Claude Code runs
+// `cadenza plan-check` as a PreToolUse hook on ExitPlanMode. It posts the
+// plan for review and holds the agent until the owner approves or asks for
+// changes. Exit 0 lets the agent go on (with "allow" when approved); exit 2
+// blocks and Claude Code shows stderr to the agent. If Cadenza is
+// unreachable it fails like any command (exit 5), which Claude Code treats
+// as a non-blocking error: Cadenza never decides for the agent.
+
+// Plan-check defaults.
+const (
+	planCheckWait   = 30 * time.Minute
+	planTitleLength = 80
+	planTemplate    = "plan"
+)
+
+// hookInput is what Claude Code sends a PreToolUse hook on stdin.
+type hookInput struct {
+	SessionID string `json:"session_id"`
+	ToolName  string `json:"tool_name"`
+	ToolInput struct {
+		Plan string `json:"plan"`
+	} `json:"tool_input"`
+}
+
+// hookAllow is the PreToolUse output that lets the tool run without asking.
+type hookAllow struct {
+	HookSpecificOutput struct {
+		HookEventName            string `json:"hookEventName"`
+		PermissionDecision       string `json:"permissionDecision"`
+		PermissionDecisionReason string `json:"permissionDecisionReason"`
+	} `json:"hookSpecificOutput"`
+}
+
+func cmdPlanCheck(ctx context.Context, a *App, args []string) error {
+	f, err := parseCommandFlags("plan-check", args)
+	if err != nil {
+		return err
+	}
+	var in hookInput
+	if err := json.NewDecoder(io.LimitReader(a.Stdin, 1<<20)).Decode(&in); err != nil {
+		return kernel.Invalid("plan-check reads Claude Code's hook input on stdin: %v", err).
+			WithFix("install it with `cadenza setup --agent claude-code --plan-check`")
+	}
+	if strings.TrimSpace(in.ToolInput.Plan) == "" {
+		return nil
+	}
+	limit, forever, err := parseTimeout(orDefault(f.str("timeout"), planCheckWait.String()))
+	if err != nil {
+		return err
+	}
+	if in.SessionID != "" && f.str("session") == "" {
+		f.values["session"] = []string{in.SessionID}
+		f.values["agent-name"] = []string{agentClaude}
+	}
+	c, err := a.agentClient(ctx, f)
+	if err != nil {
+		return err
+	}
+	questionID, err := a.postPlan(ctx, c, f, in.ToolInput.Plan)
+	if err != nil {
+		return err
+	}
+	out, err := c.waitAnswer(ctx, questionID, limit, forever)
+	if err != nil {
+		return err
+	}
+	return a.planVerdict(out)
+}
+
+// postPlan posts the plan for review with the plan template (the whole plan
+// as its goal, its list items as steps) and returns the review question. The
+// same plan posted again is the same post and question, so presenting it
+// again only waits again.
+func (a *App) postPlan(ctx context.Context, c *client, f *flags, plan string) (string, error) {
+	data, err := json.Marshal(map[string]any{"goal": cut(plan, template.MaxTextChars), "steps": planSteps(plan)})
+	if err != nil {
+		return "", err
+	}
+	f.values["title"] = []string{"Plan: " + firstLine(plan, planTitleLength)}
+	f.values["template"] = []string{planTemplate}
+	f.values["data"] = []string{string(data)}
+	in, _, cleanup, err := a.buildShow(ctx, c, f)
+	defer cleanup()
+	if err != nil {
+		return "", err
+	}
+	in.Review = true
+	var out spec.ShowOutput
+	if err := c.call(ctx, "post", nil, nil, in, &out); err != nil {
+		return "", err
+	}
+	if out.QuestionID == "" {
+		return "", kernel.Internal(nil, "the server did not ask for review of the plan")
+	}
+	return out.QuestionID, nil
+}
+
+// listItem is a Markdown list item: "- step", "* step", "1. step".
+var listItem = regexp.MustCompile(`^\s*(?:[-*+]|\d+[.)])\s+(.+)$`)
+
+// planSteps are the plan's list items as a checklist, or one step when it
+// has none.
+func planSteps(plan string) []map[string]any {
+	var steps []map[string]any
+	for _, line := range strings.Split(plan, "\n") {
+		if m := listItem.FindStringSubmatch(line); m != nil && len(steps) < template.MaxListItems {
+			steps = append(steps, map[string]any{"text": cut(strings.TrimSpace(m[1]), template.MaxShortChars), "done": false})
+		}
+	}
+	if len(steps) == 0 {
+		steps = append(steps, map[string]any{"text": "Carry out the plan above", "done": false})
+	}
+	return steps
+}
+
+// cut shortens s to at most n characters.
+func cut(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n-1]) + "…"
+	}
+	return s
+}
+
+// firstLine is the first non-empty line of text without Markdown heading
+// marks, cut to n characters.
+func firstLine(text string, n int) string {
+	for _, line := range strings.Split(text, "\n") {
+		if line = strings.TrimSpace(strings.TrimLeft(line, "# ")); line != "" {
+			return cut(line, n)
+		}
+	}
+	return "untitled"
+}
+
+// planVerdict tells Claude Code what the owner said.
+func (a *App) planVerdict(out spec.WaitOutput) error {
+	ans := out.Answer
+	switch {
+	case out.Status == spec.QuestionAnswered && ans != nil && ans.Verdict == spec.VerdictApprove:
+		var allow hookAllow
+		allow.HookSpecificOutput.HookEventName = "PreToolUse"
+		allow.HookSpecificOutput.PermissionDecision = "allow"
+		allow.HookSpecificOutput.PermissionDecisionReason = strings.TrimSpace("Your human approved the plan in Cadenza. " + ans.Text)
+		return a.print(allow)
+	case out.Status == spec.QuestionAnswered && ans != nil:
+		fmt.Fprintf(a.Stderr, "Your human asked for changes to the plan in Cadenza: %s\nRevise the plan, then present it again.\n",
+			orDefault(ans.Text, "(no note; see the comments in Cadenza with `cadenza inbox`)"))
+	case out.Status == spec.QuestionOpen:
+		fmt.Fprintf(a.Stderr, "Your human has not answered the plan review in Cadenza yet (question %s). "+
+			"Present the plan again to keep waiting, or keep planning.\n", out.QuestionID)
+	default:
+		return nil // dismissed or replaced: no answer, so the usual flow goes on
+	}
+	return &exitError{code: spec.ExitPlanBlocked}
+}

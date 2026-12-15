@@ -423,6 +423,15 @@ func (s *Service) Session(ctx context.Context, owner kernel.OwnerID, id string) 
 	return s.store.GetAgentSession(ctx, owner, id)
 }
 
+// MachineName is a machine's name, for notifications.
+func (s *Service) MachineName(ctx context.Context, owner kernel.OwnerID, id string) (string, error) {
+	m, err := s.store.GetMachine(ctx, owner, id)
+	if err != nil {
+		return "", err
+	}
+	return m.Name, nil
+}
+
 // CheckSubject checks that what a grant or rule names exists: a live agent
 // session (scope spec.ScopeSession) or a machine that isn't removed
 // (spec.ScopeMachine). Anything else is a NotFound error.

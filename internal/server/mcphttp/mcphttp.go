@@ -71,7 +71,8 @@ func (b *backend) Show(ctx context.Context, in mcptools.ShowArgs) (any, error) {
 		return nil, kernel.Invalid("this server cannot read files on your machine").
 			WithFix("upload them with the upload tool and pass file_refs, or run `cadenza mcp` locally")
 	}
-	show := spec.ShowInput{ThreadID: in.ThreadID, NewThread: in.NewThread, Title: in.Title, Summary: in.Summary, Notify: in.NotifyTitle}
+	show := spec.ShowInput{ThreadID: in.ThreadID, NewThread: in.NewThread, Title: in.Title, Summary: in.Summary, Notify: in.NotifyTitle,
+		Review: in.Review}
 	if in.Template != "" {
 		show.Attachments = append(show.Attachments, spec.Attachment{Template: in.Template, Data: in.DataJSON()})
 	}
@@ -114,8 +115,8 @@ func (b *backend) Responses(ctx context.Context) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if len(out.Items) > 0 {
-		if err := b.d.Library.Ack(ctx, b.actor(), out.Cursor); err != nil {
+	if len(out.Items) > 0 || len(out.Updates) > 0 {
+		if err := b.d.Library.Acknowledge(ctx, b.actor(), mcptools.Acknowledgement(out)); err != nil {
 			return nil, err
 		}
 	}
@@ -132,6 +133,47 @@ func (b *backend) Done(ctx context.Context, threadID, summary string) (any, erro
 
 func (b *backend) Threads(ctx context.Context) (any, error) {
 	return b.d.Library.AgentThreads(ctx, b.actor())
+}
+
+func (b *backend) List(ctx context.Context) (any, error) {
+	return b.d.Library.Artifacts(ctx, b.actor())
+}
+
+// Open reads an artifact or asks for it; a cloud agent gets its files by
+// signed link itself.
+func (b *backend) Open(ctx context.Context, in mcptools.OpenArgs) (any, error) {
+	return mcptools.Open(ctx, opener{b: b}, in.Artifact, in.Reason, in.Wait())
+}
+
+// opener reaches artifacts through the library as the backend's session.
+type opener struct{ b *backend }
+
+func (o opener) List(ctx context.Context) (spec.ArtifactList, error) {
+	return o.b.d.Library.Artifacts(ctx, o.b.actor())
+}
+
+func (o opener) Read(ctx context.Context, id string) (spec.ArtifactContent, error) {
+	return o.b.d.Library.ReadArtifact(ctx, o.b.actor(), id)
+}
+
+func (o opener) Request(ctx context.Context, id, reason string) (spec.OpenRequestOutput, error) {
+	return o.b.d.Library.RequestAccess(ctx, o.b.actor(), id, reason)
+}
+
+// RequestState polls the request until the owner answers or d passes.
+func (o opener) RequestState(ctx context.Context, id string, d time.Duration) (spec.OpenRequestOutput, error) {
+	deadline := time.Now().Add(d)
+	for {
+		out, err := o.b.d.Library.AccessRequestState(ctx, o.b.actor(), id)
+		if err != nil || out.Status != spec.OpenWaiting || !time.Now().Before(deadline) {
+			return out, err
+		}
+		select {
+		case <-ctx.Done():
+			return out, nil
+		case <-time.After(min(time.Second, time.Until(deadline))):
+		}
+	}
 }
 
 func (b *backend) Templates(ctx context.Context, name string) (any, error) {

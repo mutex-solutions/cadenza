@@ -24,6 +24,10 @@ func (a *API) accessHandlers() map[string]handler {
 			}
 			return respond(w)(a.d.Library.RequestAccess(r.Context(), actor(p), r.PathValue("id"), in.Reason))
 		},
+		"access-request-wait": a.requestWait,
+		"reply-take-back": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+			return done(w, a.d.Library.TakeBack(r.Context(), p.Owner, r.PathValue("id")))
+		},
 		"access": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
 			return respond(w)(a.d.Permission.Settings(r.Context(), p.Owner))
 		},

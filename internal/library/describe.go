@@ -17,11 +17,17 @@ type EventInfo struct {
 	Machine      string
 	Title        string // the agent's notify title, post title or thread title
 	Waiting      bool   // a question the agent is blocked on
+	Review       bool   // a question that asks for the owner's OK
 	FirstPost    bool
 }
 
-// Describe looks up what an event is about.
+// Describe looks up what an event is about. For an access request, the
+// agent and machine are the requester's, and the title is left out: the
+// artifact's title is not the agent's to show, and its reason is unverified.
 func (s *Service) Describe(ctx context.Context, e eventlog.Event) (EventInfo, error) {
+	if e.Kind == spec.EventAccessRequested {
+		return s.describeRequester(ctx, e)
+	}
 	row, err := s.store.GetThreadRow(ctx, e.Owner, e.ThreadID)
 	if err != nil {
 		return EventInfo{}, err
@@ -33,7 +39,7 @@ func (s *Service) Describe(ctx context.Context, e eventlog.Event) (EventInfo, er
 		if err != nil {
 			return info, err
 		}
-		info.Waiting = q.Waiting
+		info.Waiting, info.Review = q.Waiting, q.Review
 		if q.NotifyTitle != "" {
 			info.Title = q.NotifyTitle
 		}
@@ -48,4 +54,17 @@ func (s *Service) Describe(ctx context.Context, e eventlog.Event) (EventInfo, er
 		}
 	}
 	return info, nil
+}
+
+// describeRequester is who asked to read an artifact.
+func (s *Service) describeRequester(ctx context.Context, e eventlog.Event) (EventInfo, error) {
+	as, err := s.sessions.Session(ctx, e.Owner, e.SessionID)
+	if err != nil {
+		return EventInfo{}, err
+	}
+	machine, err := s.sessions.MachineName(ctx, e.Owner, as.MachineID)
+	if err != nil {
+		return EventInfo{}, err
+	}
+	return EventInfo{ThreadID: e.ThreadID, Agent: access.AgentLabel(as.Agent), Machine: machine}, nil
 }

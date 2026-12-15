@@ -1,6 +1,7 @@
 {
   "name": "plan",
   "use_for": "Before starting work: goal, steps, risks.",
+  "review": true,
   "guide": "Use this before a larger piece of work so the owner can correct course early.\n\n- **goal**: what will be true when you are done.\n- **steps**: a checklist of steps in order. Mark done ones as you go if you repost.\n- **diagram**: a Mermaid diagram when structure or flow matters.\n- **risks**: what could go wrong or take longer.\n- **questions**: what you need the owner to answer before or during the work.\n\nTip: keep steps small enough that each can be checked.",
   "slots": [
     {

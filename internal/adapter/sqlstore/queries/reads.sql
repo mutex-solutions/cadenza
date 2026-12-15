@@ -1,0 +1,32 @@
+-- What agents picked up and read: taking back a reply, handing an answer
+-- over, and the versions of artifacts a session knows (R19).
+
+-- name: DeleteUndeliveredReply :execrows
+-- Only while the agent has not picked the reply up; 0 rows means it has, or
+-- it is gone.
+DELETE FROM replies WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND delivered_at IS NULL;
+
+-- name: MarkReplyDelivered :execrows
+-- 0 rows means it was already delivered, or taken back meanwhile.
+UPDATE replies SET delivered_at = sqlc.arg(delivered_at)
+WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND delivered_at IS NULL;
+
+-- name: RecordRead :exec
+-- Keeps the highest version the session knows of.
+INSERT INTO artifact_reads (owner_id, session_id, artifact_id, version, updated_at)
+VALUES (sqlc.arg(owner_id), sqlc.arg(session_id), sqlc.arg(artifact_id), sqlc.arg(version), sqlc.arg(updated_at))
+ON CONFLICT (session_id, artifact_id) DO UPDATE SET version = excluded.version, updated_at = excluded.updated_at
+WHERE excluded.version > artifact_reads.version;
+
+-- name: ArtifactUpdates :many
+-- Artifacts the session read that have a newer version since, newest change first.
+SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_seq, t.created_at, t.updated_at, t.read_at, t.author,
+  COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent,
+  t.post_count, t.open_questions, r.version AS known_version
+FROM artifact_reads r
+JOIN threads t ON t.id = r.artifact_id AND t.owner_id = r.owner_id
+LEFT JOIN machines m ON m.id = t.machine_id
+LEFT JOIN agent_sessions s ON s.id = t.session_id
+WHERE r.owner_id = sqlc.arg(owner_id) AND r.session_id = sqlc.arg(session_id) AND t.next_seq - 1 > r.version
+ORDER BY t.updated_at DESC
+LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);

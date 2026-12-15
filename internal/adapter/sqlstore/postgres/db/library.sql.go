@@ -111,10 +111,10 @@ func (q *Queries) CreatePost(ctx context.Context, arg CreatePostParams) error {
 
 const createQuestion = `-- name: CreateQuestion :exec
 INSERT INTO questions (id, owner_id, thread_id, post_id, session_id, text, text_html, choices, waiting, notify_title,
-  status, replaced_by, retry_id, created_at, closed_at)
+  status, replaced_by, retry_id, created_at, closed_at, review)
 VALUES ($1, $2, $3, $4, $5, $6,
   $7, $8, $9, $10, $11,
-  $12, $13, $14, $15)
+  $12, $13, $14, $15, $16)
 `
 
 type CreateQuestionParams struct {
@@ -133,6 +133,7 @@ type CreateQuestionParams struct {
 	RetryID     string
 	CreatedAt   int64
 	ClosedAt    sql.NullInt64
+	Review      bool
 }
 
 func (q *Queries) CreateQuestion(ctx context.Context, arg CreateQuestionParams) error {
@@ -152,6 +153,7 @@ func (q *Queries) CreateQuestion(ctx context.Context, arg CreateQuestionParams) 
 		arg.RetryID,
 		arg.CreatedAt,
 		arg.ClosedAt,
+		arg.Review,
 	)
 	return err
 }
@@ -313,7 +315,7 @@ func (q *Queries) GetPostByRetry(ctx context.Context, arg GetPostByRetryParams) 
 }
 
 const getQuestion = `-- name: GetQuestion :one
-SELECT id, owner_id, thread_id, post_id, session_id, text, text_html, choices, waiting, notify_title, status, replaced_by, retry_id, created_at, closed_at FROM questions WHERE owner_id = $1 AND id = $2
+SELECT id, owner_id, thread_id, post_id, session_id, text, text_html, choices, waiting, notify_title, status, replaced_by, retry_id, created_at, closed_at, review FROM questions WHERE owner_id = $1 AND id = $2
 `
 
 type GetQuestionParams struct {
@@ -340,12 +342,13 @@ func (q *Queries) GetQuestion(ctx context.Context, arg GetQuestionParams) (Quest
 		&i.RetryID,
 		&i.CreatedAt,
 		&i.ClosedAt,
+		&i.Review,
 	)
 	return i, err
 }
 
 const getQuestionByRetry = `-- name: GetQuestionByRetry :one
-SELECT id, owner_id, thread_id, post_id, session_id, text, text_html, choices, waiting, notify_title, status, replaced_by, retry_id, created_at, closed_at FROM questions WHERE owner_id = $1 AND session_id = $2 AND retry_id = $3
+SELECT id, owner_id, thread_id, post_id, session_id, text, text_html, choices, waiting, notify_title, status, replaced_by, retry_id, created_at, closed_at, review FROM questions WHERE owner_id = $1 AND session_id = $2 AND retry_id = $3
 `
 
 type GetQuestionByRetryParams struct {
@@ -373,6 +376,7 @@ func (q *Queries) GetQuestionByRetry(ctx context.Context, arg GetQuestionByRetry
 		&i.RetryID,
 		&i.CreatedAt,
 		&i.ClosedAt,
+		&i.Review,
 	)
 	return i, err
 }
@@ -611,7 +615,7 @@ func (q *Queries) ListPosts(ctx context.Context, arg ListPostsParams) ([]Post, e
 }
 
 const listQuestions = `-- name: ListQuestions :many
-SELECT id, owner_id, thread_id, post_id, session_id, text, text_html, choices, waiting, notify_title, status, replaced_by, retry_id, created_at, closed_at FROM questions WHERE owner_id = $1 AND thread_id = $2 ORDER BY created_at, id
+SELECT id, owner_id, thread_id, post_id, session_id, text, text_html, choices, waiting, notify_title, status, replaced_by, retry_id, created_at, closed_at, review FROM questions WHERE owner_id = $1 AND thread_id = $2 ORDER BY created_at, id
 `
 
 type ListQuestionsParams struct {
@@ -644,6 +648,7 @@ func (q *Queries) ListQuestions(ctx context.Context, arg ListQuestionsParams) ([
 			&i.RetryID,
 			&i.CreatedAt,
 			&i.ClosedAt,
+			&i.Review,
 		); err != nil {
 			return nil, err
 		}

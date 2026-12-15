@@ -1,0 +1,189 @@
+package cli
+
+import (
+	"encoding/json"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/spec"
+)
+
+var (
+	openID   = "t_" + strings.Repeat("a", 26)
+	openPath = "/v1/artifacts/" + openID
+	shaA     = strings.Repeat("a", 64)
+	shaB     = strings.Repeat("b", 64)
+)
+
+// readable makes the artifact readable, with a file and a template slot
+// file in its latest version.
+func readable(f *fakeAPI) {
+	data, _ := json.Marshal(map[string]any{"summary": "x", "after": map[string]any{"file": media.FileRef{SHA256: shaB, Name: "after.webp"}}})
+	f.answer("GET "+openPath, spec.ArtifactContent{Artifact: spec.ArtifactEntry{ID: openID, Title: "Copy rules", Access: spec.AccessRead},
+		Version: 2, Posts: []spec.PostView{{ID: "p_1", Seq: 1}, {ID: "p_2", Seq: 2, Attachments: []spec.AttachmentView{
+			{Index: 0, File: &media.FileRef{SHA256: shaA, Name: "rules.md"}}, {Index: 1, Template: "ui-change", Data: data}}}}})
+	for _, sha := range []string{shaA, shaB} {
+		f.answer("GET /v1/files/"+sha, spec.FileURL{URL: f.srv.URL + "/blob/" + sha})
+		body := "bytes of " + sha[:1]
+		f.handle("GET /blob/"+sha, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(body)) })
+	}
+}
+
+// askOnly makes the artifact listed but not readable, and the request wait.
+func askOnly(f *fakeAPI) {
+	f.refuse("GET "+openPath, http.StatusForbidden, "forbidden", "thread "+openID+" is not readable at your access level", "ask")
+	f.answer("POST "+openPath+"/request", spec.OpenRequestOutput{Status: spec.OpenWaiting, RequestID: "ar_1"})
+}
+
+func TestOpenReadablePrintsAndSavesFiles(t *testing.T) {
+	f := newFakeAPI(t)
+	readable(f)
+	r := f.run("", "open", openID)
+	if r.code != spec.ExitOK {
+		t.Fatalf("exit %d: %s %s", r.code, r.out.String(), r.errOut.String())
+	}
+	var got opened
+	if err := json.Unmarshal(r.out.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != spec.OpenReadable || got.Version != 2 || got.Post == nil || got.Post.ID != "p_2" || len(got.Files) != 2 {
+		t.Fatalf("printed %+v", got)
+	}
+	dir := filepath.Join(r.cwd, ".cadenza", "artifacts", openID)
+	for name, want := range map[string]string{"rules.md": "bytes of a", "after.webp": "bytes of b"} {
+		if b, err := os.ReadFile(filepath.Join(dir, name)); err != nil || string(b) != want {
+			t.Fatalf("%s: %q %v", name, b, err)
+		}
+	}
+	if f.called("POST "+openPath+"/request") != 0 {
+		t.Fatal("a readable artifact needs no request")
+	}
+}
+
+func TestOpenNotReadableAsksAndExits2(t *testing.T) {
+	f := newFakeAPI(t)
+	askOnly(f)
+	r := f.run("", "open", openID, "--reason", "need the rules")
+	if r.code != spec.ExitWaiting || !strings.Contains(r.out.String(), `"status":"waiting"`) || !strings.Contains(r.out.String(), `"request":"ar_1"`) {
+		t.Fatalf("exit %d: %s %s", r.code, r.out.String(), r.errOut.String())
+	}
+	var in spec.OpenRequestInput
+	f.body("POST "+openPath+"/request", &in)
+	if in.Reason != "need the rules" {
+		t.Fatalf("reason %+v", in)
+	}
+}
+
+func TestOpenWaitsForTheOwner(t *testing.T) {
+	f := newFakeAPI(t)
+	askOnly(f)
+	f.handle("GET /v1/access-requests/ar_1/wait", func(w http.ResponseWriter, r *http.Request) {
+		readable(f) // the owner allowed it: the artifact reads now
+		_ = json.NewEncoder(w).Encode(spec.OpenRequestOutput{Status: spec.OpenReadable, RequestID: "ar_1"})
+	})
+	r := f.run("", "open", openID, "--wait", "--timeout", "1m")
+	if r.code != spec.ExitOK || !strings.Contains(r.out.String(), `"status":"readable"`) {
+		t.Fatalf("exit %d: %s %s", r.code, r.out.String(), r.errOut.String())
+	}
+
+	f = newFakeAPI(t)
+	askOnly(f)
+	f.answer("GET /v1/access-requests/ar_1/wait", spec.OpenRequestOutput{Status: spec.OpenDenied, RequestID: "ar_1"})
+	r = f.run("", "open", openID, "--timeout", "1m")
+	if r.code != spec.ExitNotAllowed || !strings.Contains(r.errOut.String(), "said no") {
+		t.Fatalf("denied: exit %d: %s", r.code, r.errOut.String())
+	}
+}
+
+func TestOpenNotFoundAndRefusalsExit3(t *testing.T) {
+	f := newFakeAPI(t)
+	f.refuse("GET "+openPath, http.StatusNotFound, "not_found", "thread "+openID+" not found", "run `cadenza list`")
+	r := f.run("", "open", openID)
+	if r.code != spec.ExitNotAllowed || !strings.Contains(r.errOut.String(), `"kind":"not_found"`) {
+		t.Fatalf("not found: exit %d: %s", r.code, r.errOut.String())
+	}
+
+	f = newFakeAPI(t)
+	askOnly(f)
+	limit := "this session already has 5 access requests waiting (the limit is 5)"
+	f.refuse("POST "+openPath+"/request", http.StatusForbidden, "forbidden", limit, "carry on with what you can read")
+	r = f.run("", "open", openID)
+	if r.code != spec.ExitNotAllowed || !strings.Contains(r.errOut.String(), limit) || !strings.Contains(r.errOut.String(), `"fix":"carry on`) {
+		t.Fatalf("6th request: exit %d: %s", r.code, r.errOut.String())
+	}
+}
+
+func TestOpenUnreachableExits5(t *testing.T) {
+	f := newFakeAPI(t)
+	f.srv.Close()
+	if r := f.run("", "open", openID); r.code != spec.ExitUnreachable {
+		t.Fatalf("exit %d: %s", r.code, r.errOut.String())
+	}
+}
+
+func TestOpenByTitleAndList(t *testing.T) {
+	f := newFakeAPI(t)
+	readable(f)
+	f.answer("GET /v1/artifacts", spec.ArtifactList{Artifacts: []spec.ArtifactEntry{
+		{ID: openID, Title: "Copy rules", Access: spec.AccessRead},
+		{ID: "t_" + strings.Repeat("b", 26), Title: "Copy rules v2", Access: spec.AccessAsk},
+		{ID: "t_" + strings.Repeat("c", 26), Title: "Copy rules v2", Access: spec.AccessAsk},
+	}})
+	if r := f.run("", "open", "copy", "rules"); r.code != spec.ExitOK {
+		t.Fatalf("an exact title opens: exit %d %s", r.code, r.errOut.String())
+	}
+	r := f.run("", "open", "Copy rules v2")
+	if r.code != spec.ExitError || !strings.Contains(r.errOut.String(), "matches 2 artifacts") {
+		t.Fatalf("two matches list them: exit %d %s", r.code, r.errOut.String())
+	}
+	if r := f.run("", "list"); r.code != 0 || !strings.Contains(r.out.String(), `"access":"ask"`) {
+		t.Fatalf("list: %d %s", r.code, r.out.String())
+	}
+	if r := f.run("", "open"); r.code != spec.ExitError {
+		t.Fatal("open needs an id")
+	}
+}
+
+func TestInboxAcknowledgesNewVersions(t *testing.T) {
+	f := newFakeAPI(t)
+	up := spec.ArtifactUpdate{ArtifactVersion: spec.ArtifactVersion{ArtifactID: openID, Version: 4}, Title: "Copy rules", Text: "Copy rules: version 4"}
+	f.answer("GET /v1/responses", spec.ResponsesOutput{NextStep: "x", Items: []spec.Response{}, Updates: []spec.ArtifactUpdate{up}})
+	f.answer("POST /v1/responses/ack", map[string]bool{"ok": true})
+	r := f.run("", "inbox")
+	if r.code != 0 || !strings.Contains(r.out.String(), "Copy rules: version 4") {
+		t.Fatalf("inbox: %d %s %s", r.code, r.out.String(), r.errOut.String())
+	}
+	var ack spec.AckInput
+	f.body("POST /v1/responses/ack", &ack)
+	if len(ack.Versions) != 1 || ack.Versions[0] != up.ArtifactVersion {
+		t.Fatalf("ack %+v", ack)
+	}
+	if f.run("", "inbox", "--no-ack"); f.called("POST /v1/responses/ack") != 1 {
+		t.Fatal("--no-ack acknowledges nothing")
+	}
+}
+
+func TestAskReview(t *testing.T) {
+	f := newFakeAPI(t)
+	f.answer("POST /v1/questions", spec.AskOutput{QuestionID: "q_1", ThreadID: "t_1"})
+	if r := f.run("", "ask", "Ship it?", "--review"); r.code != 0 || !strings.Contains(r.out.String(), "cadenza wait q_1") {
+		t.Fatalf("ask: %d %s", r.code, r.out.String())
+	}
+	var in spec.AskInput
+	f.body("POST /v1/questions", &in)
+	if !in.Review || in.Text != "Ship it?" {
+		t.Fatalf("ask body %+v", in)
+	}
+}
+
+func TestPostFilesWalksTemplateData(t *testing.T) {
+	data := json.RawMessage(`{"a":{"file":{"sha256":"` + shaA + `","name":"x.png"}},"b":[{"sha256":"` + shaB + `","name":"x.png"}],"c":{"sha256":"bad"}}`)
+	got := postFiles(spec.PostView{Attachments: []spec.AttachmentView{{Data: data}, {File: &media.FileRef{SHA256: shaA, Name: "x.png"}}}})
+	if len(got) != 2 || got[0].Name != shaA[:8]+"-x.png" || got[1].Name != shaB[:8]+"-x.png" {
+		t.Fatalf("each file once, same names told apart: %+v", got)
+	}
+}
