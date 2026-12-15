@@ -29,6 +29,16 @@ func testReports(t *testing.T, s Store) {
 	if err != nil || len(down) != 1 || down[r.ID] != "/p/abc" {
 		t.Fatalf("takedowns = %v, %v", down, err)
 	}
+	if _, err := repo.GetReport(ctx, kernel.NewID("rp")); !kernel.Is(err, kernel.KindNotFound) {
+		t.Fatalf("missing report: %v", err)
+	}
+	checkCounter(t, repo, r, at)
+}
+
+// checkCounter stores a counter-notice on a disabled report r and checks it
+// reads back and counts as due once its waiting period ends.
+func checkCounter(t *testing.T, repo legal.Repo, r *legal.Report, at time.Time) {
+	t.Helper()
 	restore := at.AddDate(0, 0, 14)
 	r.Status = spec.ReportCountered
 	r.Counter = &legal.Counter{Name: "Bo", Email: "bo@example.com", Address: "1 Road", Details: "mine",
@@ -44,9 +54,6 @@ func testReports(t *testing.T, s Store) {
 	}
 	if open, due, _ := repo.CountReports(ctx, restore.Add(-time.Millisecond)); open != 0 || due != 0 {
 		t.Fatalf("counts before the wait ends = %d, %d", open, due)
-	}
-	if _, err := repo.GetReport(ctx, kernel.NewID("rp")); !kernel.Is(err, kernel.KindNotFound) {
-		t.Fatalf("missing report: %v", err)
 	}
 }
 

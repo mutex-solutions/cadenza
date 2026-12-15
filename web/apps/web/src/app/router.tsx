@@ -7,7 +7,12 @@ export type Route =
   | { name: "thread"; id: string }
   | { name: "machines" }
   | { name: "settings" }
+  | { name: "report" }
+  | { name: "report-counter" }
   | { name: "notfound"; path: string };
+
+/** Routes anyone may open without signing in. */
+export const publicRoutes: ReadonlySet<Route["name"]> = new Set(["report", "report-counter"]);
 
 export function match(path: string): Route {
   const p = path.replace(/\/+$/, "") || "/";
@@ -15,6 +20,8 @@ export function match(path: string): Route {
   if (p === "/archived") return { name: "archived" };
   if (p === "/machines") return { name: "machines" };
   if (p === "/settings") return { name: "settings" };
+  if (p === "/report") return { name: "report" };
+  if (p === "/report/counter") return { name: "report-counter" };
   const t = /^\/t\/([^/]+)$/.exec(p);
   if (t?.[1]) {
     try {

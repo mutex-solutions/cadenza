@@ -159,6 +159,9 @@ input:focus, textarea:focus, select:focus { outline: none; border-color: var(--a
 textarea { min-height: 76px; resize: vertical; }
 label { display: block; font-size: 13px; font-weight: 600; margin: 0 0 4px; color: var(--muted); }
 .field { margin-bottom: 12px; }
+.field.check { display: flex; gap: 8px; align-items: flex-start; }
+.field.check label { font-weight: 400; color: var(--text); margin: 0; }
+.legal-links { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 18px; font-size: 13px; }
 .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .spacer { flex: 1; }
 .error { color: var(--bad); font-size: 14px; margin: 8px 0; }

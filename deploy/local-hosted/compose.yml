@@ -19,6 +19,9 @@ services:
 
   cadenza:
     build: {context: ../.., dockerfile: Dockerfile}
+    # Postgres answers its health check once during its first-run setup and
+    # then restarts; a retry covers that gap.
+    restart: unless-stopped
     environment:
       CADENZA_PUBLIC_URL: https://api.cadenza.localhost${CADENZA_HTTPS_PORT_SUFFIX:-}
       CADENZA_WEB_URL: https://app.cadenza.localhost${CADENZA_HTTPS_PORT_SUFFIX:-}

@@ -71,6 +71,34 @@ on every instance). That is a code change, not a deploy setting.
    `CADENZA_TERMS_VERSION`, `CADENZA_PRIVACY_URL`; register the designated DMCA agent.
 9. Walk the launch checklist below, then open sign-ups.
 
+## Quotas for hosted accounts
+
+Per-account quotas arrive with accounts (build step 4) and are open code like everything else. The starting
+values for the hosted service, to set once their settings exist:
+
+| Limit | Hosted | Self-hosted default |
+|---|---|---|
+| Storage per account (files, after dedupe) | 2 GB | none |
+| Largest single file | 100 MB | the server's file limit |
+| Artifacts per account | 10,000 | none |
+| Public copies per account | 200 | none |
+| Paired machines per account | 10 | none |
+| Invites per account per day | 20 | 20 |
+| Reports and counter-notices per address | 5 a minute | 5 a minute (built in) |
+| Sign-in and setup attempts per address | 10 a minute | 10 a minute (built in) |
+
+## Abuse handling
+
+- **Reports:** anyone reports a page or file at `https://cadenza.mutex.solutions/report`. Each report logs a
+  `content reported` warning and raises `cadenza_reports_open`; the `ReportWaiting` alert opens a ticket if one
+  waits a day. Decisions, counter-notices and the 10-business-day wait are in the runbook.
+- **Takedown:** disabling a report makes its address, and everything under it, answer `451` on the API host,
+  with a link to the counter-notice form. Public pages (`/p/`, `/s/`, build step 4b) are served by the API host;
+  if they are later served from the web domain, Pages must send those paths to the API so the `451` applies.
+- **Rate limits** on every call that needs no sign-in, and quotas per account (above).
+- **Repeat infringers:** look up earlier reports for the same account in `GET /v1/reports` before deciding; closing
+  accounts arrives with accounts (step 4).
+
 ## What the infra teammate must provide
 
 - **Cloudflare:** the account, a Pages project named `cadenza` with the custom domain, DNS for

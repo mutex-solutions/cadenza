@@ -8,7 +8,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/access"
 	"github.com/mutex-solutions/cadenza/internal/catalog"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/legal"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
@@ -166,22 +165,6 @@ func (a *API) handlers() map[string]handler {
 				return err
 			}
 			return ok(w, spec.Version{Server: a.d.Version, API: spec.APIVersion, MinCLIVersion: a.d.MinCLIVersion, MinAppVersion: a.d.MinAppVersion, SetupNeeded: !has, Legal: a.d.LegalLinks})
-		},
-		"setup": func(w http.ResponseWriter, r *http.Request, _ *access.Principal) error {
-			var in spec.SetupInput
-			if err := decode(r, &in); err != nil {
-				return err
-			}
-			if err := a.d.Legal.CheckTerms(in.AcceptTerms); err != nil {
-				return err
-			}
-			if err := a.d.Access.Setup(r.Context(), in.Password); err != nil {
-				return err
-			}
-			if err := a.d.Legal.RecordTerms(r.Context(), legal.OwnerSubject); err != nil {
-				return err
-			}
-			return a.login(w, r, in.Password)
 		},
 		"login": func(w http.ResponseWriter, r *http.Request, _ *access.Principal) error {
 			var in spec.LoginInput

@@ -28,19 +28,33 @@ func TestAnyoneReportsAndOnlyTheOwnerDecides(t *testing.T) {
 	if rep.Status != spec.ReportReceived {
 		t.Fatalf("report = %+v", rep)
 	}
-	for _, token := range []string{"", agent} {
-		if code, _ := h.call(t, "GET", "/v1/reports", token, nil, nil); code != 401 && code != 403 {
-			t.Errorf("list without the owner (%q): %d", token, code)
-		}
-		if code, _ := h.call(t, "POST", "/v1/reports/"+rep.ID+"/decide", token, spec.DecideReportInput{Action: spec.ActionDisable}, nil); code != 401 && code != 403 {
-			t.Errorf("decide without the owner (%q): %d", token, code)
-		}
-	}
+	refuseWithoutOwner(t, h, rep.ID, agent)
 	var list spec.ReportList
 	h.mustCall(t, "GET", "/v1/reports", owner, nil, &list)
 	if len(list.Reports) != 1 || list.Reports[0].Path != "/p/abc" || list.Reports[0].Email != "ana@example.com" {
 		t.Fatalf("list = %+v", list)
 	}
+	takeDownAndCounter(t, h, rep.ID, owner)
+}
+
+// refuseWithoutOwner checks nobody but the owner lists or decides reports.
+func refuseWithoutOwner(t *testing.T, h *harness, id, agent string) {
+	t.Helper()
+	for _, token := range []string{"", agent} {
+		if code, _ := h.call(t, "GET", "/v1/reports", token, nil, nil); code != 401 && code != 403 {
+			t.Errorf("list without the owner (%q): %d", token, code)
+		}
+		if code, _ := h.call(t, "POST", "/v1/reports/"+id+"/decide", token, spec.DecideReportInput{Action: spec.ActionDisable}, nil); code != 401 && code != 403 {
+			t.Errorf("decide without the owner (%q): %d", token, code)
+		}
+	}
+}
+
+// takeDownAndCounter disables report id's content, counters it, and checks
+// it can't come back before the waiting period ends.
+func takeDownAndCounter(t *testing.T, h *harness, id, owner string) {
+	t.Helper()
+	rep := spec.ReportOutput{ID: id}
 	var decided spec.Report
 	h.mustCall(t, "POST", "/v1/reports/"+rep.ID+"/decide", owner, spec.DecideReportInput{Action: spec.ActionDisable, Note: "phishing kit"}, &decided)
 	if decided.Status != spec.ReportDisabled || decided.Note != "phishing kit" {

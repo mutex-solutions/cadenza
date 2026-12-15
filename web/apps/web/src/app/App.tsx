@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
-import { ApiError } from "@cadenza/core";
-import { Link, useRoute, type Route } from "./router.tsx";
+import { ApiError, type Output } from "@cadenza/core";
+import { Link, publicRoutes, useRoute, type Route } from "./router.tsx";
 import { useServices, useSync } from "./services.tsx";
 import { ErrorText } from "../components/ErrorText.tsx";
 import { Logo } from "../components/Icon.tsx";
@@ -11,6 +11,8 @@ import { Login } from "../pages/Login.tsx";
 const ThreadPage = lazy(() => import("../pages/Thread.tsx"));
 const MachinesPage = lazy(() => import("../pages/Machines.tsx"));
 const SettingsPage = lazy(() => import("../pages/Settings.tsx"));
+const ReportPage = lazy(() => import("../features/report/ReportPage.tsx"));
+const CounterPage = lazy(() => import("../features/report/CounterPage.tsx"));
 
 type Auth = "checking" | "setup" | "login" | "in" | "error";
 const SIGNED_IN = "cadenza.signedIn";
@@ -33,15 +35,30 @@ function remembered(): boolean {
 }
 
 export function App() {
+  const route = useRoute();
+  if (publicRoutes.has(route.name)) {
+    return (
+      <main>
+        <Suspense fallback={<p className="muted">Loading…</p>}>{route.name === "report" ? <ReportPage /> : <CounterPage />}</Suspense>
+      </main>
+    );
+  }
+  return <SignedIn />;
+}
+
+/** Everything behind sign-in: first run, log in, then the app. */
+function SignedIn() {
   const services = useServices();
   const { client, sync } = services;
   const [auth, setAuth] = useState<Auth>("checking");
   const [error, setError] = useState<unknown>(null);
+  const [legal, setLegal] = useState<Output<"version">["legal"]>();
 
   const check = useCallback(async () => {
     setAuth("checking");
     try {
       const v = await client.call("version");
+      setLegal(v.legal);
       if (v.setup_needed) return setAuth("setup");
       await client.call("me");
       remember(true);
@@ -101,6 +118,7 @@ export function App() {
       return (
         <Login
           setup={auth === "setup"}
+          legal={legal}
           onDone={() => {
             remember(true);
             setAuth("in");

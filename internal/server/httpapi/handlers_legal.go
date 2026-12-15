@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/mutex-solutions/cadenza/internal/access"
+	"github.com/mutex-solutions/cadenza/internal/legal"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
@@ -11,10 +12,30 @@ import (
 // send a minute: enough for a person, little for a script.
 const reportsPerMinute = 5
 
-// legalHandlers serve the public report and counter-notice forms and the
-// owner's decisions on them.
+// setup sets the owner password on first run, once the person accepted the
+// server's current terms (when it has terms), and records that they did.
+func (a *API) setup(w http.ResponseWriter, r *http.Request, _ *access.Principal) error {
+	var in spec.SetupInput
+	if err := decode(r, &in); err != nil {
+		return err
+	}
+	if err := a.d.Legal.CheckTerms(in.AcceptTerms); err != nil {
+		return err
+	}
+	if err := a.d.Access.Setup(r.Context(), in.Password); err != nil {
+		return err
+	}
+	if err := a.d.Legal.RecordTerms(r.Context(), legal.OwnerSubject); err != nil {
+		return err
+	}
+	return a.login(w, r, in.Password)
+}
+
+// legalHandlers serve first-run setup with the terms, the public report and
+// counter-notice forms, and the owner's decisions on reports.
 func (a *API) legalHandlers() map[string]handler {
 	return map[string]handler{
+		"setup": a.setup,
 		"report": func(w http.ResponseWriter, r *http.Request, _ *access.Principal) error {
 			var in spec.ReportInput
 			if err := decode(r, &in); err != nil {

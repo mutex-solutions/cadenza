@@ -99,6 +99,6 @@ func toWebApp(webURL string) http.Handler {
 			http.NotFound(w, r)
 			return
 		}
-		http.Redirect(w, r, webURL+r.URL.RequestURI(), http.StatusFound)
+		http.Redirect(w, r, webURL+r.URL.RequestURI(), http.StatusFound) //nolint:gosec // the host is always the configured web app's; only the path and query come from the request
 	})
 }
