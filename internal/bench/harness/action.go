@@ -68,6 +68,13 @@ var Unmeasured = map[string]string{
 	"access-request-wait": "holds the call until the owner answers; its check is one indexed read of the request",
 	"reply-take-back": "each call needs a reply the agent has not picked up; one conditional delete and its event, " +
 		"like grant-remove",
+	"trusted-device-request":  "rate-limited like pair-start, which is measured; one insert and its event",
+	"trusted-device-poll":     "needs a device request each; one indexed read, like pair-poll",
+	"trusted-device-approve":  "each call needs a pending request; one insert, one conditional update and an event",
+	"trusted-device-deny":     "each call needs a pending request; one conditional update and an event",
+	"trusted-device-remove":   "destructive; each call needs an approved device",
+	"trusted-devices":         "one indexed read of a short list, like devices",
+	"trusted-device-requests": "one indexed read of a short list, like devices",
 }
 
 // background returns the call the background mix makes.

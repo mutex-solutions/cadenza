@@ -85,6 +85,18 @@ type Device struct {
 	DisabledAt sql.NullInt64
 }
 
+type DeviceRequest struct {
+	ID         string
+	Code       string
+	SecretHash string
+	Name       string
+	Status     string
+	OwnerID    string
+	DeviceID   string
+	CreatedAt  int64
+	ExpiresAt  int64
+}
+
 type Event struct {
 	Seq       int64
 	OwnerID   string
@@ -272,9 +284,19 @@ type Thread struct {
 	BlockNames    string
 }
 
+type TrustedDevice struct {
+	ID         string
+	OwnerID    string
+	Name       string
+	CreatedAt  int64
+	LastSeenAt int64
+	RemovedAt  sql.NullInt64
+}
+
 type WebSession struct {
 	TokenHash string
 	OwnerID   string
 	CreatedAt int64
 	ExpiresAt int64
+	DeviceID  string
 }

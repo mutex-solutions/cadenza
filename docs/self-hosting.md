@@ -51,6 +51,7 @@ All settings are environment variables.
 |---|---|---|
 | `CADENZA_PUBLIC_URL` | `http://localhost:8080` | The address phones and agents use. Links and cookies depend on it. |
 | `CADENZA_ADDR` | `:8080` | Listen address. |
+| `CADENZA_MODE` | `local` if the URL and listen address are private, else `public` | `local` or `public`; see [Local mode](#local-mode). |
 | `CADENZA_DATA_DIR` | `./data` | Local files: the SQLite database and trial-mode uploads. |
 | `CADENZA_DATABASE` | `sqlite:$CADENZA_DATA_DIR/cadenza.db` | `sqlite:<path>` or `postgres://user:pass@host/db`. |
 | `CADENZA_S3_BUCKET` | (empty: trial mode) | Bucket for files. Setting it turns on S3. |
@@ -68,6 +69,27 @@ All settings are environment variables.
 | `CADENZA_METRICS_TOKEN` | (empty: `/metrics` off) | Turns on `/metrics` for scrapers that send it as a Bearer token. At least 16 characters. |
 | `CADENZA_LOG_FORMAT` | `text` | `json` for one JSON object per line (log shippers). |
 | `CADENZA_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |
+
+## Local mode
+
+Local mode is one person's server on a private network: loopback, home networks (10/8, 172.16/12, 192.168/16,
+IPv6 ULA) and Tailscale (100.64/10, `*.ts.net`). With `CADENZA_MODE=local` the server refuses to start if
+`CADENZA_PUBLIC_URL` or `CADENZA_ADDR` is a public address, and it refuses every request that comes from, or was
+forwarded (`X-Forwarded-For`, `Forwarded`, …) from, a public address. Unset, the mode is `local` when both
+settings are private and `public` otherwise, so a server already on the internet keeps working after an upgrade.
+
+A new phone or browser connects once by approval: it asks to connect and shows a code, and you approve the code
+in the app on a device you already use (Settings, Your devices), or on the server's own computer:
+
+```sh
+cadenza-server device list            # phones and browsers waiting, with their codes
+cadenza-server device approve KQ7-4XM
+cadenza-server device deny KQ7-4XM
+```
+
+These commands talk to the running server with a key it writes to `$CADENZA_DATA_DIR/console.key` at start
+(readable only by the account running the server), so run them as that account with the same configuration.
+Approved devices are listed in the app and can be removed, which signs them out. The owner password keeps working.
 
 ## Notifications
 

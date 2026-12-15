@@ -57,6 +57,8 @@ type Deps struct {
 	MinAppVersion string
 	// SecureCookies sets the Secure flag (true when served over HTTPS).
 	SecureCookies bool
+	// Mode is the server mode (spec.ModeLocal or spec.ModePublic), told to the apps.
+	Mode string
 }
 
 // API is the HTTP handler for /v1.
@@ -75,6 +77,7 @@ func New(d Deps) *API {
 	a := &API{d: d, mux: http.NewServeMux(), limiter: newLimiter(d.Clock)}
 	hs := a.handlers()
 	maps.Copy(hs, a.libraryHandlers())
+	maps.Copy(hs, a.deviceHandlers())
 	for _, e := range spec.Endpoints {
 		h, ok := hs[e.Name]
 		if !ok {
@@ -132,7 +135,7 @@ func (a *API) wrap(e spec.Endpoint, h handler) http.Handler {
 // concern; it only has to allow `cadenza login` checking every 2 s while the
 // owner approves, with room for several machines behind one address.
 func attemptsPerMinute(endpoint string) int {
-	if endpoint == "pair-poll" {
+	if endpoint == "pair-poll" || endpoint == "trusted-device-poll" {
 		return 120
 	}
 	return 10

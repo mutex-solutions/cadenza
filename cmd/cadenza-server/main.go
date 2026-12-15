@@ -29,6 +29,9 @@ Usage:
   cadenza-server restore <file> [--force]
                                          restore a backup into this configuration; stop the server first
   cadenza-server owner reset-password    set the owner password (reads it from stdin)
+  cadenza-server device list | approve <code> | deny <code>
+                                         Local mode: list, approve or deny phones and browsers
+                                         asking to connect (run on the server, while it serves)
   cadenza-server version                 print the version
 
 Configuration comes from CADENZA_* environment variables, e.g.
@@ -57,7 +60,7 @@ func run(args []string) error {
 	case "help", "--help", "-h":
 		fmt.Print(usage)
 		return nil
-	case "serve", "owner", "backup", "restore":
+	case "serve", "owner", "backup", "restore", "device":
 	default:
 		return fmt.Errorf("unknown command %q\n\n%s", cmd, usage)
 	}
@@ -72,6 +75,8 @@ func run(args []string) error {
 		return runBackup(cfg, args[1:])
 	case "restore":
 		return runRestore(cfg, args[1:])
+	case "device":
+		return runDevice(cfg, args[1:])
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

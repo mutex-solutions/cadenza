@@ -134,6 +134,13 @@ func (s *Server) build(ctx context.Context, version string) error {
 	}
 	md := markdown.New()
 	accessSvc := access.NewService(s.store.Access(), clock, s.bus)
+	if s.cfg.Local() {
+		key := access.NewConsoleKey()
+		if err := writeConsoleKey(s.cfg.DataDir, key); err != nil {
+			return err
+		}
+		accessSvc.EnableLocalMode(key)
+	}
 	filesSvc := files.NewService(s.store.Files(), blobs, clock)
 	catalogSvc := catalog.NewService(s.store.Catalog(), md, clock)
 	permSvc := permission.NewService(permission.Deps{Store: s.store.Permission(), Artifacts: library.Artifacts{Store: s.store.Library()},
@@ -144,7 +151,7 @@ func (s *Server) build(ctx context.Context, version string) error {
 
 	api := httpapi.New(httpapi.Deps{Access: accessSvc, Library: librarySvc, Permission: permSvc, Files: filesSvc, Catalog: catalogSvc,
 		Notify: s.notify, Events: s.store.Events(), Bus: s.bus, Clock: clock, Log: s.log, Version: version,
-		MinCLIVersion: s.cfg.MinCLIVersion, MinAppVersion: s.cfg.MinAppVersion, SecureCookies: s.cfg.Secure()})
+		MinCLIVersion: s.cfg.MinCLIVersion, MinAppVersion: s.cfg.MinAppVersion, SecureCookies: s.cfg.Secure(), Mode: s.cfg.mode()})
 	mcp := mcphttp.New(mcphttp.Deps{Access: accessSvc, Library: librarySvc, Files: filesSvc, Catalog: catalogSvc, Version: version})
 
 	mux := http.NewServeMux()
@@ -157,7 +164,11 @@ func (s *Server) build(ctx context.Context, version string) error {
 	requests := observe.NewRequests()
 	mux.Handle("GET /metrics", &metrics{s: s, token: s.cfg.MetricsToken, requests: requests, streams: api.Streams, version: version})
 	mux.Handle("/", webapp.Handler())
-	s.handler = observe.Handler(s.secure(mux), s.log, requests, "GET /healthz", "GET /metrics")
+	h := s.secure(mux)
+	if s.cfg.Local() {
+		h = localOnly(h)
+	}
+	s.handler = observe.Handler(h, s.log, requests, "GET /healthz", "GET /metrics")
 	return nil
 }
 
@@ -300,7 +311,7 @@ func (s *Server) Run(ctx context.Context) error {
 	go s.pruneEvents(ctx)
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ListenAndServe() }()
-	s.log.Info("cadenza server listening", "addr", s.cfg.Addr, "public_url", s.cfg.PublicURL)
+	s.log.Info("cadenza server listening", "addr", s.cfg.Addr, "public_url", s.cfg.PublicURL, "mode", s.cfg.mode())
 	select {
 	case err := <-errc:
 		return err
