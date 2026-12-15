@@ -171,6 +171,11 @@ func (r *repo) CreateRequest(ctx context.Context, x *permission.Request) error {
 	return wrap(err, "create access request")
 }
 
+func (r *repo) SessionLive(ctx context.Context, owner kernel.OwnerID, sessionID string) (bool, error) {
+	n, err := r.q.CountLiveSessions(ctx, db.CountLiveSessionsParams{OwnerID: string(owner), SessionID: sessionID})
+	return n > 0, wrap(err, "check the session")
+}
+
 func (r *repo) LockRequests(ctx context.Context, owner kernel.OwnerID, machineID string) error {
 	return wrap(r.q.LockRequests(ctx, db.LockRequestsParams{OwnerID: string(owner), MachineID: machineID}), "lock the machine's requests")
 }
@@ -265,6 +270,9 @@ func (r *repo) Muted(ctx context.Context, owner kernel.OwnerID, sessionID, machi
 // EndSessionAccess is part of the access store: a revoked session's grants
 // go and its open requests close, in the revoke's transaction.
 func (r *repo) EndSessionAccess(ctx context.Context, owner kernel.OwnerID, sessionID string) ([]access.EndedAccess, error) {
+	if err := r.q.LockSessionRequests(ctx, db.LockSessionRequestsParams{OwnerID: string(owner), SessionID: sessionID}); err != nil {
+		return nil, wrap(err, "lock the session's requests")
+	}
 	grants, err := r.q.SessionGrants(ctx, db.SessionGrantsParams{OwnerID: string(owner), SessionID: sessionID})
 	if err != nil {
 		return nil, wrap(err, "list the session's grants")

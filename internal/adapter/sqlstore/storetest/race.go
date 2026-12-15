@@ -5,6 +5,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/mutex-solutions/cadenza/internal/access"
 	"github.com/mutex-solutions/cadenza/internal/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/permission"
@@ -22,6 +23,10 @@ func testRequestRace(t *testing.T, s Store) {
 	canvas := func(i int) permission.Artifact {
 		return permission.Artifact{ID: fmt.Sprintf("t_race_%d", i), Owner: owner, Author: permission.AuthorOwner}
 	}
+	for i := range raceCalls {
+		liveSession(t, s, "m_race", fmt.Sprintf("s_race_%d", i))
+	}
+	liveSession(t, s, "m_same", "s_same")
 	errs := make([]error, raceCalls)
 	ids := make([]string, raceCalls)
 	parallel(func(i int) {
@@ -69,4 +74,11 @@ func parallel(fn func(i int)) {
 	}
 	close(start)
 	wg.Wait()
+}
+
+// liveSession stores a live agent session with this id on machineID.
+func liveSession(t *testing.T, s Store, machineID, id string) {
+	t.Helper()
+	must(t, s.Access().CreateAgentSession(ctx, &access.AgentSession{ID: id, Owner: owner, MachineID: machineID, Agent: "claude-code",
+		ExternalID: id, KeyHash: kernel.NewID("k"), CreatedAt: t0, LastUsedAt: t0}))
 }

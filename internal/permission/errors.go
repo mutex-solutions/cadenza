@@ -22,6 +22,11 @@ func muted() error {
 		WithFix("carry on without it; the owner can unmute you in the app")
 }
 
+// sessionEnded is the error for a request from a session revoked meanwhile.
+func sessionEnded() error {
+	return kernel.Unauthorized("this agent session was revoked").WithFix("start a new session")
+}
+
 // ownerNotFound names what the owner asked for when storage didn't find it;
 // any other error passes through.
 func ownerNotFound(err error, what, id string) error {

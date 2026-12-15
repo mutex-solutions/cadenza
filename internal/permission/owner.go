@@ -148,10 +148,10 @@ func (s *Service) DecideRequest(ctx context.Context, owner kernel.OwnerID, id, d
 		if err != nil {
 			return err
 		}
-		if err := r.UpdateRequest(ctx, req); err != nil {
+		if err := s.applyOutcome(ctx, r, rec, out); err != nil {
 			return err
 		}
-		if err := s.applyOutcome(ctx, r, rec, out); err != nil {
+		if err := r.UpdateRequest(ctx, req); err != nil {
 			return err
 		}
 		e := s.event(owner, spec.EventAccessDecided, req.ArtifactID, req.ID, now)
@@ -168,6 +168,10 @@ func (s *Service) applyOutcome(ctx context.Context, r Repo, rec *recorder, out O
 	}
 	if out.Grant == nil {
 		return nil
+	}
+	// No grant for a session revoked, or a machine removed, since it asked.
+	if err := s.subjects.CheckSubject(ctx, out.Grant.Owner, out.Grant.Scope, out.Grant.SubjectID); err != nil {
+		return err
 	}
 	err := r.CreateGrant(ctx, out.Grant)
 	if kernel.Is(err, kernel.KindConflict) {

@@ -91,6 +91,9 @@ func (s *Service) requestIn(ctx context.Context, r Repo, rec *recorder, req *Req
 	if err := r.LockRequests(ctx, req.Owner, req.MachineID); err != nil {
 		return spec.OpenRequestOutput{}, err
 	}
+	if live, err := r.SessionLive(ctx, req.Owner, req.SessionID); err != nil || !live {
+		return spec.OpenRequestOutput{}, orErr(err, sessionEnded())
+	}
 	if m, err := r.Muted(ctx, req.Owner, req.SessionID, req.MachineID); err != nil || m {
 		return spec.OpenRequestOutput{}, orErr(err, muted())
 	}

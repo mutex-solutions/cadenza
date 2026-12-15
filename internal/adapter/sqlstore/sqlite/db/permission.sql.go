@@ -41,6 +41,23 @@ func (q *Queries) CloseSessionRequests(ctx context.Context, arg CloseSessionRequ
 	return err
 }
 
+const countLiveSessions = `-- name: CountLiveSessions :one
+SELECT CAST(COUNT(*) AS BIGINT) FROM agent_sessions
+WHERE owner_id = ?1 AND id = ?2 AND revoked_at IS NULL
+`
+
+type CountLiveSessionsParams struct {
+	OwnerID   string
+	SessionID string
+}
+
+func (q *Queries) CountLiveSessions(ctx context.Context, arg CountLiveSessionsParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countLiveSessions, arg.OwnerID, arg.SessionID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const countMutes = `-- name: CountMutes :one
 SELECT CAST(COUNT(*) AS BIGINT) FROM mutes
 WHERE owner_id = ?1
@@ -505,6 +522,24 @@ type LockRequestsParams struct {
 // one row, which both engines hold until commit.
 func (q *Queries) LockRequests(ctx context.Context, arg LockRequestsParams) error {
 	_, err := q.db.ExecContext(ctx, lockRequests, arg.OwnerID, arg.MachineID)
+	return err
+}
+
+const lockSessionRequests = `-- name: LockSessionRequests :exec
+INSERT INTO request_locks (owner_id, machine_id)
+SELECT s.owner_id, s.machine_id FROM agent_sessions s WHERE s.owner_id = ?1 AND s.id = ?2
+ON CONFLICT (owner_id, machine_id) DO UPDATE SET machine_id = excluded.machine_id
+`
+
+type LockSessionRequestsParams struct {
+	OwnerID   string
+	SessionID string
+}
+
+// LockRequests for the machine of a session: revoking takes it, so a request
+// racing the revoke either sees the session revoked or is closed by it.
+func (q *Queries) LockSessionRequests(ctx context.Context, arg LockSessionRequestsParams) error {
+	_, err := q.db.ExecContext(ctx, lockSessionRequests, arg.OwnerID, arg.SessionID)
 	return err
 }
 

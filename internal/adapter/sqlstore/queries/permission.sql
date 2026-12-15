@@ -63,6 +63,17 @@ VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(artifact_id), sqlc.arg(sessio
 INSERT INTO request_locks (owner_id, machine_id) VALUES (sqlc.arg(owner_id), sqlc.arg(machine_id))
 ON CONFLICT (owner_id, machine_id) DO UPDATE SET machine_id = excluded.machine_id;
 
+-- name: LockSessionRequests :exec
+-- LockRequests for the machine of a session: revoking takes it, so a request
+-- racing the revoke either sees the session revoked or is closed by it.
+INSERT INTO request_locks (owner_id, machine_id)
+SELECT s.owner_id, s.machine_id FROM agent_sessions s WHERE s.owner_id = sqlc.arg(owner_id) AND s.id = sqlc.arg(session_id)
+ON CONFLICT (owner_id, machine_id) DO UPDATE SET machine_id = excluded.machine_id;
+
+-- name: CountLiveSessions :one
+SELECT CAST(COUNT(*) AS BIGINT) FROM agent_sessions
+WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(session_id) AND revoked_at IS NULL;
+
 -- name: GetAccessRequest :one
 SELECT * FROM access_requests WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 

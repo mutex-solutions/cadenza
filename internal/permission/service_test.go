@@ -347,3 +347,28 @@ func TestGrantSubjectsMustExist(t *testing.T) {
 		t.Fatal("nothing is stored for a missing subject")
 	}
 }
+
+// A revoked session can't ask, and is never granted what it asked for.
+func TestNoAccessForEndedSessions(t *testing.T) {
+	f := newFixture()
+	f.store.dead = map[string]bool{"s_gone": true}
+	gone := Viewer{Owner: owner, MachineID: s3.MachineID, SessionID: "s_gone"}
+	if _, err := f.svc.Request(ctx, gone, canvas, ""); !kernel.Is(err, kernel.KindUnauthorized) {
+		t.Fatalf("a revoked session asked: %v", err)
+	}
+	// A session that asked, then was revoked before the owner allowed it.
+	late := Viewer{Owner: owner, MachineID: s3.MachineID, SessionID: "s_late"}
+	out, err := f.svc.Request(ctx, late, canvas, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.DecideRequest(ctx, owner, out.RequestID, spec.DecisionAllowSession); !kernel.Is(err, kernel.KindNotFound) {
+		t.Fatalf("allowing a revoked session: %v", err)
+	}
+	if gs, _ := f.svc.Grants(ctx, owner); len(gs.Grants) != 0 {
+		t.Fatalf("grants %+v", gs.Grants)
+	}
+	if err := f.svc.DecideRequest(ctx, owner, out.RequestID, spec.DecisionAllow); err != nil {
+		t.Fatalf("its machine is still paired, so allowing the machine works: %v", err)
+	}
+}

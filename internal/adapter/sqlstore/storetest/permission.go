@@ -238,9 +238,18 @@ func testRevokedSessions(t *testing.T, s Store) {
 	mID, sID := seed(t, s)
 	old, err := a.GetAgentSession(ctx, owner, sID)
 	must(t, err)
+	if live, err := s.Permission().SessionLive(ctx, owner, sID); err != nil || !live {
+		t.Fatalf("a new session is live: %v %v", live, err)
+	}
 	now := t0.Add(time.Hour)
 	old.RevokedAt = &now
 	must(t, a.UpdateAgentSession(ctx, old))
+	if live, _ := s.Permission().SessionLive(ctx, owner, sID); live {
+		t.Fatal("a revoked session is not live")
+	}
+	if live, _ := s.Permission().SessionLive(ctx, "o_2", sID); live {
+		t.Fatal("sessions are per owner")
+	}
 	_, err = a.GetAgentSessionByExternal(ctx, mID, old.Agent, old.ExternalID)
 	wantNotFound(t, err)
 	fresh := *old

@@ -21,7 +21,8 @@ type memStore struct {
 	requests map[string]*Request
 	mutes    map[string]Mute
 	events   []eventlog.Event
-	policies int // PolicyFor calls
+	policies int             // PolicyFor calls
+	dead     map[string]bool // revoked sessions
 }
 
 func newMemStore() *memStore {
@@ -114,6 +115,10 @@ func (m *memStore) ListGrants(_ context.Context, _ kernel.OwnerID, artifactID st
 }
 
 func (m *memStore) LockRequests(context.Context, kernel.OwnerID, string) error { return nil }
+
+func (m *memStore) SessionLive(_ context.Context, _ kernel.OwnerID, id string) (bool, error) {
+	return !m.dead[id], nil
+}
 
 func (m *memStore) CreateRequest(_ context.Context, r *Request) error {
 	for _, x := range m.requests {
