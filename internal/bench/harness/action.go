@@ -60,6 +60,7 @@ var Unmeasured = map[string]string{
 	"notification-test": "sends to external push providers",
 	"add-template":      "rare; each call adds a template version for good",
 	"grant-remove":      "one indexed delete and its event, like session-revoke",
+	"grant-add":         "each call needs a live session not yet granted; one insert and its event, like session-revoke",
 	"mute-remove":       "needs a mute; one indexed delete and its event",
 	"access-request-decide": "each call needs an open request, at most 5 per session; " +
 		"asking (artifact-request) and granting (grant-add) are measured",

@@ -71,8 +71,8 @@ func notUploaded(ref media.FileRef) error {
 		WithFix("upload it first: cadenza does this for you; retry the command")
 }
 
-// AgentPrepareUpload signs uploads for an agent session (see
-// files.Service.PrepareAgentUpload).
+// AgentPrepareUpload signs uploads for an agent session: existing only for
+// files the session uploaded (see files.Service.PrepareAgentUpload).
 func (s *Service) AgentPrepareUpload(ctx context.Context, a Actor, refs []media.FileRef) (spec.UploadResponse, error) {
-	return s.files.PrepareAgentUpload(ctx, a.Owner, a.SessionID, refs, s.fileUse(a).usable)
+	return s.files.PrepareAgentUpload(ctx, a.Owner, a.SessionID, refs)
 }

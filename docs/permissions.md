@@ -57,7 +57,7 @@ undelivered replies never move.
 
 An agent may attach a stored file only if its session uploaded it first, or it
 can read a thread that has it now; otherwise the file counts as not uploaded.
-Asking to upload a file it may not use returns an upload link as for a new
+Asking to upload a stored file its session did not upload returns an upload link as for a new
 file, so a hash tells it nothing about what is stored. Download links are
 signed for files of threads it can read, and live 5 minutes.
 

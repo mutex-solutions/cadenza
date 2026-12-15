@@ -68,10 +68,10 @@ func (w *World) from(endpoint string, perAddr int) string {
 // newSessions starts n agent sessions on the first machine for revoking.
 func newSessions(ctx context.Context, w *World, n int) error {
 	w.queue = w.queue[:0]
-	for range n {
+	for i := range n {
 		var out spec.SessionKeyOutput
 		call := Call{Method: "POST", Path: "/v1/sessions", Token: w.machines[0],
-			Body: spec.SessionKeyInput{Agent: "gemini", AgentSessionID: fmt.Sprintf("bench-session-%s-%d", w.run, w.seq.Add(1))}}
+			Body: spec.SessionKeyInput{Agent: "gemini", AgentSessionID: fmt.Sprintf("bench-revoke-%s-%d", w.run, i)}}
 		if _, err := w.c.Do(ctx, call, &out); err != nil {
 			return err
 		}

@@ -7,7 +7,6 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/access"
 	"github.com/mutex-solutions/cadenza/internal/eventlog"
-	"github.com/mutex-solutions/cadenza/internal/files"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/permission"
@@ -89,8 +88,8 @@ type Files interface {
 	// DownloadURL signs a link to a stored file.
 	DownloadURL(ctx context.Context, owner kernel.OwnerID, sha256 string) (spec.FileURL, error)
 	// PrepareAgentUpload signs uploads for an agent, listing as existing only
-	// the stored files usable says it may use.
-	PrepareAgentUpload(ctx context.Context, owner kernel.OwnerID, sessionID string, refs []media.FileRef, usable files.Usable) (spec.UploadResponse, error)
+	// the stored files this session uploaded.
+	PrepareAgentUpload(ctx context.Context, owner kernel.OwnerID, sessionID string, refs []media.FileRef) (spec.UploadResponse, error)
 	// UploadedBy reports whether the session uploaded the file first.
 	UploadedBy(ctx context.Context, owner kernel.OwnerID, sha256, sessionID string) (bool, error)
 }

@@ -48,7 +48,7 @@ var Actions = map[string]Latency{
 	"artifact":        ms(3, 6, 15),
 	"file-url-agent":  ms(2, 4, 10), // the file check, then the signed link
 	"access":          ms(1, 3, 8),
-	"grants":          ms(2, 4, 10), // the review list of every grant: hundreds once grant-add has run
+	"grants":          ms(1, 3, 8),
 	"access-requests": ms(1, 3, 8),
 	"mutes":           ms(1, 3, 8),
 	"artifact-access": ms(1, 3, 8),
@@ -56,7 +56,6 @@ var Actions = map[string]Latency{
 	"artifact-request":    ms(2, 5, 25),
 	"artifact-access-set": ms(2, 5, 25),
 	"access-level":        ms(2, 5, 25),
-	"grant-add":           ms(2, 5, 25),
 	"post":                ms(2, 5, 25),
 	"post-new":            ms(2, 5, 25),
 	"ask":                 ms(2, 5, 25),

@@ -75,8 +75,20 @@ func (s *system) sessionWithID(machineKey, external string) (key, id string) {
 // postFile uploads data by signed link and posts it as a new thread.
 func (s *system) postFile(key, title string, data []byte) (thread, sha string) {
 	s.t.Helper()
+	ref := s.uploadAs(key, "page.html", data)
+	var out spec.ShowOutput
+	in := spec.ShowInput{Title: title, NewThread: true, RetryID: title, Attachments: []spec.Attachment{{File: &ref}}}
+	if code := s.call(key, "POST", "/v1/posts", in, &out); code != http.StatusCreated {
+		s.t.Fatalf("post: %d", code)
+	}
+	return out.ThreadID, ref.SHA256
+}
+
+// uploadAs uploads an HTML file by signed link as agent key, as the CLI does.
+func (s *system) uploadAs(key, name string, data []byte) media.FileRef {
+	s.t.Helper()
 	sum := sha256.Sum256(data)
-	ref := media.FileRef{SHA256: hex.EncodeToString(sum[:]), Size: int64(len(data)), Type: media.TypeHTML, Name: "page.html"}
+	ref := media.FileRef{SHA256: hex.EncodeToString(sum[:]), Size: int64(len(data)), Type: media.TypeHTML, Name: name}
 	var up spec.UploadResponse
 	s.call(key, "POST", "/v1/uploads", spec.UploadRequest{Files: []media.FileRef{ref}}, &up)
 	for _, u := range up.Uploads {
@@ -90,12 +102,7 @@ func (s *system) postFile(key, title string, data []byte) (thread, sha string) {
 		}
 		res.Body.Close()
 	}
-	var out spec.ShowOutput
-	in := spec.ShowInput{Title: title, NewThread: true, RetryID: title, Attachments: []spec.Attachment{{File: &ref}}}
-	if code := s.call(key, "POST", "/v1/posts", in, &out); code != http.StatusCreated {
-		s.t.Fatalf("post: %d", code)
-	}
-	return out.ThreadID, ref.SHA256
+	return ref
 }
 
 // canReadArtifact reports whether the agent may read the artifact, and that
