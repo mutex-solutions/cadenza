@@ -30,6 +30,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/files"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/library"
+	"github.com/mutex-solutions/cadenza/internal/links"
 	"github.com/mutex-solutions/cadenza/internal/notify"
 	"github.com/mutex-solutions/cadenza/internal/permission"
 	"github.com/mutex-solutions/cadenza/internal/server/httpapi"
@@ -143,7 +144,7 @@ func (s *Server) build(ctx context.Context, version string) error {
 	s.notify = notify.NewService(s.store.Notify(), senders, librarySvc, clock, s.log, vapidPublic)
 
 	api := httpapi.New(httpapi.Deps{Access: accessSvc, Library: librarySvc, Permission: permSvc, Files: filesSvc, Catalog: catalogSvc,
-		Notify: s.notify, Events: s.store.Events(), Bus: s.bus, Clock: clock, Log: s.log, Version: version,
+		Notify: s.notify, Links: links.NewService([]string{s.cfg.publicHost()}, librarySvc, links.NoCopies{}), Events: s.store.Events(), Bus: s.bus, Clock: clock, Log: s.log, Version: version,
 		MinCLIVersion: s.cfg.MinCLIVersion, MinAppVersion: s.cfg.MinAppVersion, SecureCookies: s.cfg.Secure()})
 	mcp := mcphttp.New(mcphttp.Deps{Access: accessSvc, Library: librarySvc, Files: filesSvc, Catalog: catalogSvc, Version: version})
 
@@ -153,6 +154,7 @@ func (s *Server) build(ctx context.Context, version string) error {
 	if blobHandler != nil {
 		mux.Handle(diskblob.PathPrefix, blobHandler)
 	}
+	s.handleLinks(mux)
 	mux.Handle("GET /healthz", &health{s: s, storage: storage})
 	requests := observe.NewRequests()
 	mux.Handle("GET /metrics", &metrics{s: s, token: s.cfg.MetricsToken, requests: requests, streams: api.Streams, version: version})

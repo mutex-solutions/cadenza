@@ -24,6 +24,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/files"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/library"
+	"github.com/mutex-solutions/cadenza/internal/links"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/notify"
 	"github.com/mutex-solutions/cadenza/internal/permission"
@@ -43,6 +44,7 @@ type Env struct {
 	Files      *files.Service
 	Catalog    *catalog.Service
 	Notify     *notify.Service
+	Links      *links.Service
 	BaseURL    string
 }
 
@@ -68,6 +70,7 @@ func New(t testing.TB) *Env {
 		Clock: e.Clock, Publisher: e.Bus, Permissions: e.Permission, Sessions: e.Access, BaseURL: e.BaseURL})
 	e.Notify = notify.NewService(st.Notify(), []notify.Sender{e.Push}, e.Library, e.Clock,
 		slog.New(slog.NewTextHandler(io.Discard, nil)), "vapid-public")
+	e.Links = links.NewService([]string{strings.TrimPrefix(e.BaseURL, "https://")}, e.Library, links.NoCopies{})
 	return e
 }
 

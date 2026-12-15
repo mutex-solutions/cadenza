@@ -10,6 +10,8 @@ import (
 	"net/url"
 	"path/filepath"
 	"strings"
+
+	"github.com/mutex-solutions/cadenza/internal/links"
 )
 
 // The oldest CLI and phone app this release serves (RELEASING.md,
@@ -33,6 +35,8 @@ type Config struct {
 	ExpoEnabled       bool   // send to the Android app through Expo push
 	ExpoAccessToken   string // the self-hoster's own Expo access token (optional)
 	FCMServiceAccount string // path to the self-hoster's Firebase service account JSON (optional)
+
+	Apps links.Apps // the phone apps this server's links open directly
 
 	MinCLIVersion string // older CLIs are refused with the command that updates them
 	MinAppVersion string // older phone apps ask to be updated
@@ -78,11 +82,13 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		ExpoEnabled:       get("CADENZA_EXPO", "") == "1" || get("CADENZA_EXPO_ACCESS_TOKEN", "") != "",
 		ExpoAccessToken:   get("CADENZA_EXPO_ACCESS_TOKEN", ""),
 		FCMServiceAccount: get("CADENZA_FCM_SERVICE_ACCOUNT_FILE", ""),
-		MinCLIVersion:     get("CADENZA_MIN_CLI_VERSION", DefaultMinCLIVersion),
-		MinAppVersion:     get("CADENZA_MIN_APP_VERSION", DefaultMinAppVersion),
-		MetricsToken:      get("CADENZA_METRICS_TOKEN", ""),
-		LogFormat:         get("CADENZA_LOG_FORMAT", "text"),
-		LogLevel:          get("CADENZA_LOG_LEVEL", "info"),
+		Apps: links.Apps{AndroidPackage: get("CADENZA_ANDROID_APP_ID", ""), AndroidCerts: splitList(get("CADENZA_ANDROID_CERT_SHA256", "")),
+			AppleAppID: get("CADENZA_APPLE_APP_ID", "")},
+		MinCLIVersion: get("CADENZA_MIN_CLI_VERSION", DefaultMinCLIVersion),
+		MinAppVersion: get("CADENZA_MIN_APP_VERSION", DefaultMinAppVersion),
+		MetricsToken:  get("CADENZA_METRICS_TOKEN", ""),
+		LogFormat:     get("CADENZA_LOG_FORMAT", "text"),
+		LogLevel:      get("CADENZA_LOG_LEVEL", "info"),
 	}
 	c.Database = get("CADENZA_DATABASE", "sqlite:"+strings.TrimRight(c.DataDir, "/")+"/cadenza.db")
 	return c, c.validate()

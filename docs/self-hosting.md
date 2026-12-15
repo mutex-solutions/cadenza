@@ -63,6 +63,9 @@ All settings are environment variables.
 | `CADENZA_EXPO` | | `1` to send Android notifications through Expo. |
 | `CADENZA_EXPO_ACCESS_TOKEN` | | Your own Expo access token (turns on Expo; needed if your Expo project uses enhanced push security). |
 | `CADENZA_FCM_SERVICE_ACCOUNT_FILE` | | Path to your own Firebase service account JSON, to send to Android directly through FCM. |
+| `CADENZA_ANDROID_APP_ID` | | Android package that may open this server's links directly (App Links), e.g. `dev.cadenza.app`. With the next variable it turns on `/.well-known/assetlinks.json`. |
+| `CADENZA_ANDROID_CERT_SHA256` | | Comma-separated SHA-256 fingerprints (`AA:BB:…`) of that app's signing certificates; for a Play build, the Play App Signing certificate. |
+| `CADENZA_APPLE_APP_ID` | | `<team id>.<bundle id>` of the iOS app that may open this server's links (Universal Links). Turns on `/.well-known/apple-app-site-association`. |
 | `CADENZA_MIN_CLI_VERSION` | release default | Older `cadenza` commands are refused with the command that updates them. |
 | `CADENZA_MIN_APP_VERSION` | release default | The oldest phone app this server serves; older apps ask to be updated. |
 | `CADENZA_METRICS_TOKEN` | (empty: `/metrics` off) | Turns on `/metrics` for scrapers that send it as a Bearer token. At least 16 characters. |
@@ -79,6 +82,15 @@ All settings are environment variables.
   `CADENZA_FCM_SERVICE_ACCOUNT_FILE`.
 
 Every send is logged; the app's settings page shows the log and has a test button.
+
+## Links
+
+Every artifact has one address, `<CADENZA_PUBLIC_URL>/a/<id>`; public copies are `/p/<slug>` and copies sent to
+people `/s/<slug>`. Old `/t/<id>` links redirect to `/a/<id>`. Pasting any of these into the app (Open a link)
+asks the server what it is through `GET /v1/links/resolve`: a signed-out caller learns nothing about private
+links, not even whether they exist. A phone's browser shows **Open in Cadenza**, which hands the link to the
+app (`cadenza://open?url=…`). To have links open your own build of the app directly, set the `CADENZA_ANDROID_*`
+and `CADENZA_APPLE_APP_ID` variables above; without them the well-known files answer 404.
 
 ## Operating
 

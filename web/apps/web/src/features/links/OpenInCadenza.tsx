@@ -1,0 +1,22 @@
+import { openInAppUrl } from "@cadenza/core";
+
+/** Whether this is a phone's browser, where the Cadenza app may be installed. */
+export function isPhoneBrowser(ua: string = navigator.userAgent): boolean {
+  return /Android|iPhone|iPad|iPod/.test(ua);
+}
+
+/**
+ * Open in Cadenza (R45): on a phone's browser, a link that hands this page's
+ * address to the app. Links on other servers than ours can't open the app by
+ * themselves, so the page offers it.
+ */
+export function OpenInCadenza({ path, ua, origin = location.origin }: { path: string; ua?: string; origin?: string }) {
+  if (!isPhoneBrowser(ua)) return null;
+  return (
+    <p className="notice row">
+      <span>Have the Cadenza app?</span>
+      <span className="spacer" />
+      <a href={openInAppUrl(origin + path)}>Open in Cadenza</a>
+    </p>
+  );
+}

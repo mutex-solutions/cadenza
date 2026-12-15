@@ -279,6 +279,19 @@ export interface LibraryQuery {
   archived?: boolean;
 }
 
+export interface LinkQuery {
+  url: string;
+}
+
+export interface LinkResolution {
+  state: string;
+  kind: string;
+  host: string;
+  id: string;
+  url: string;
+  title?: string;
+}
+
 export interface LoginInput {
   password: string;
 }
@@ -643,6 +656,7 @@ export const endpoints = {
   "version": { method: "GET", path: "/v1/version", auth: "none", summary: "Server and API version." },
   "setup": { method: "POST", path: "/v1/auth/setup", auth: "none", summary: "Set the owner password on first run. Fails once a password exists." },
   "login": { method: "POST", path: "/v1/auth/login", auth: "none", summary: "Log in with the owner password." },
+  "link-resolve": { method: "GET", path: "/v1/links/resolve", auth: "none", summary: "What a pasted Cadenza link points at: open it, open it read-only, sign in first, or not found." },
   "logout": { method: "POST", path: "/v1/auth/logout", auth: "owner", summary: "Log out." },
   "me": { method: "GET", path: "/v1/me", auth: "owner", summary: "The logged-in owner." },
   "thread-view": { method: "GET", path: "/v1/threads/{id}", auth: "owner", summary: "One thread with its posts, questions and replies." },
@@ -709,6 +723,7 @@ export interface EndpointTypes {
   "version": { input: void; output: Version };
   "setup": { input: SetupInput; output: LoginOutput };
   "login": { input: LoginInput; output: LoginOutput };
+  "link-resolve": { input: void; output: LinkResolution };
   "logout": { input: void; output: void };
   "me": { input: void; output: Me };
   "thread-view": { input: void; output: ThreadView };
@@ -749,6 +764,7 @@ export interface EndpointTypes {
 
 /** Query string types of the endpoints that take one. */
 export interface EndpointQueries {
+  "link-resolve": LinkQuery;
   "library": LibraryQuery;
 }
 

@@ -21,6 +21,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/files"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/library"
+	"github.com/mutex-solutions/cadenza/internal/links"
 	"github.com/mutex-solutions/cadenza/internal/notify"
 	"github.com/mutex-solutions/cadenza/internal/permission"
 	"github.com/mutex-solutions/cadenza/internal/spec"
@@ -45,11 +46,13 @@ type Deps struct {
 	Files      *files.Service
 	Catalog    *catalog.Service
 	Notify     *notify.Service
-	Events     eventlog.Reader
-	Bus        *eventlog.Bus
-	Clock      kernel.Clock
-	Log        *slog.Logger
-	Version    string
+	// Links answers what a pasted link points at.
+	Links   *links.Service
+	Events  eventlog.Reader
+	Bus     *eventlog.Bus
+	Clock   kernel.Clock
+	Log     *slog.Logger
+	Version string
 	// MinCLIVersion is the oldest CLI this server accepts; older CLIs are told to upgrade.
 	MinCLIVersion string
 	// MinAppVersion is the oldest phone app this server serves; the app
@@ -75,6 +78,7 @@ func New(d Deps) *API {
 	a := &API{d: d, mux: http.NewServeMux(), limiter: newLimiter(d.Clock)}
 	hs := a.handlers()
 	maps.Copy(hs, a.libraryHandlers())
+	maps.Copy(hs, a.linkHandlers())
 	for _, e := range spec.Endpoints {
 		h, ok := hs[e.Name]
 		if !ok {

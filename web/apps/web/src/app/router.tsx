@@ -1,12 +1,13 @@
 import { useSyncExternalStore, type AnchorHTMLAttributes, type MouseEvent } from "react";
 
-/** The screens of the app. Thread URLs are /t/<thread-id> (the server and notifications use them). */
+/** The screens of the app. An artifact's address is /a/<id> (R47); the old /t/<id> still opens it. */
 export type Route =
   | { name: "inbox" }
   | { name: "archived" }
   | { name: "thread"; id: string }
   | { name: "machines" }
   | { name: "settings" }
+  | { name: "open-link" }
   | { name: "notfound"; path: string };
 
 export function match(path: string): Route {
@@ -15,7 +16,8 @@ export function match(path: string): Route {
   if (p === "/archived") return { name: "archived" };
   if (p === "/machines") return { name: "machines" };
   if (p === "/settings") return { name: "settings" };
-  const t = /^\/t\/([^/]+)$/.exec(p);
+  if (p === "/open") return { name: "open-link" };
+  const t = /^\/[at]\/([^/]+)$/.exec(p);
   if (t?.[1]) {
     try {
       return { name: "thread", id: decodeURIComponent(t[1]) };
@@ -27,7 +29,7 @@ export function match(path: string): Route {
 }
 
 export function threadPath(id: string): string {
-  return `/t/${encodeURIComponent(id)}`;
+  return `/a/${encodeURIComponent(id)}`;
 }
 
 const listeners = new Set<() => void>();

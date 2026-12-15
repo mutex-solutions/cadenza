@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { agentLabel, statusLabel, type QuestionView, type ReplyView, type ThreadView } from "@cadenza/core";
 import type { PostViewer } from "@cadenza/viewer";
-import { Link } from "../app/router.tsx";
+import { Link, threadPath } from "../app/router.tsx";
 import { useServices, useSync } from "../app/services.tsx";
 import { ErrorText } from "../components/ErrorText.tsx";
 import { Icon } from "../components/Icon.tsx";
 import { PostCard } from "../components/PostCard.tsx";
 import { QuestionCard } from "../components/QuestionCard.tsx";
 import { ReplyPanel } from "../components/ReplyPanel.tsx";
+import { OpenInCadenza } from "../features/links/OpenInCadenza.tsx";
 import { useAction } from "../lib/useAsync.ts";
 
 /** Open questions first; the ones the agent is blocked on at the top. */
@@ -125,6 +126,7 @@ export default function ThreadPage({ id }: { id: string }) {
         </button>
       </div>
       <ErrorText error={setStatus.error} />
+      <OpenInCadenza path={threadPath(id)} />
       <div className="thread-layout">
         <div>
           {posts.length === 0 && <p className="empty">The agent hasn't shown anything in this thread yet.</p>}

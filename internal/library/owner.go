@@ -199,6 +199,16 @@ func (s *Service) AddReply(ctx context.Context, owner kernel.OwnerID, in spec.Re
 	return out, err
 }
 
+// ArtifactTitle is the title of one of the owner's artifacts, or not found
+// (links/resolve).
+func (s *Service) ArtifactTitle(ctx context.Context, owner kernel.OwnerID, id string) (string, error) {
+	row, err := s.store.GetThreadRow(ctx, owner, id)
+	if err != nil {
+		return "", err
+	}
+	return row.Title, nil
+}
+
 // MarkRead marks a thread read by the owner. It records no event: other
 // devices learn of it on their next reload.
 func (s *Service) MarkRead(ctx context.Context, owner kernel.OwnerID, id string) error {

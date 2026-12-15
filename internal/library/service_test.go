@@ -53,7 +53,7 @@ func TestShowCreatesThreadAndIsIdempotent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !kernel.HasPrefix(out.ThreadID, "t") || !kernel.HasPrefix(out.PostID, "p") || out.URL != "https://cadenza.test/t/"+out.ThreadID {
+	if !kernel.HasPrefix(out.ThreadID, "t") || !kernel.HasPrefix(out.PostID, "p") || out.URL != "https://cadenza.test/a/"+out.ThreadID {
 		t.Fatalf("output %+v", out)
 	}
 	kinds := []string{(<-sub.C).Kind, (<-sub.C).Kind}

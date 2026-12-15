@@ -51,7 +51,7 @@ const (
 )
 
 // PublicEndpoints are the only calls that need no credentials.
-var PublicEndpoints = []string{"pair-start", "pair-poll", "version", "setup", "login"}
+var PublicEndpoints = []string{"pair-start", "pair-poll", "version", "setup", "login", "link-resolve"}
 
 // Endpoint is one HTTP call.
 type Endpoint struct {

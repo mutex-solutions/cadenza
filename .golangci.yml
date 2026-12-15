@@ -109,6 +109,7 @@ linters:
             - "**/internal/files/**"
             - "**/internal/notify/**"
             - "**/internal/eventlog/**"
+            - "**/internal/links/**"
             - "!$test"
           allow:
             - $gostd
@@ -123,6 +124,7 @@ linters:
             - github.com/mutex-solutions/cadenza/internal/files
             - github.com/mutex-solutions/cadenza/internal/notify
             - github.com/mutex-solutions/cadenza/internal/eventlog
+            - github.com/mutex-solutions/cadenza/internal/links
           deny: &context-deny
             - pkg: github.com/mutex-solutions/cadenza/internal/adapter
               desc: contexts never import adapters; add a port in ports.go and wire the adapter in internal/server
@@ -203,6 +205,8 @@ linters:
               desc: the CLI never links server contexts; shared values belong in internal/spec or internal/kernel
             - pkg: github.com/mutex-solutions/cadenza/internal/eventlog
               desc: the CLI never links server contexts; shared values belong in internal/spec or internal/kernel
+            - pkg: github.com/mutex-solutions/cadenza/internal/links
+              desc: the CLI never links server contexts; shared values belong in internal/spec or internal/kernel
         bench:
           # The benchmarks (internal/bench, cmd/cadenza-bench) build the data
           # set through the contexts and run the server in process, like a
@@ -259,6 +263,11 @@ linters:
           deny:
             - pkg: github.com/mutex-solutions/cadenza/internal/eventlog/
               desc: use the eventlog API, not its sub-packages
+        no-internals-of-links:
+          files: ["$all", "!**/internal/links/**"]
+          deny:
+            - pkg: github.com/mutex-solutions/cadenza/internal/links/
+              desc: use the links service API, not its sub-packages
     nolintlint:
       # Every //nolint names the linter and says why on the same line.
       require-explanation: true

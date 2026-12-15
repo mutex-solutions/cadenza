@@ -120,7 +120,7 @@ describe("inbox", () => {
     expect(rows[0]!.textContent).toContain("2 questions");
     expect(rows[1]!.textContent).toContain("Codex · vm-07");
     expect(rows[1]!.textContent).toContain("Approved");
-    expect(rows[0]!.getAttribute("href")).toBe("/t/t1");
+    expect(rows[0]!.getAttribute("href")).toBe("/a/t1");
     expect(screen.getByText("2 open")).toBeTruthy();
     // Unread comes from the server.
     expect(rows[0]!.getAttribute("data-unread")).toBe("false");
@@ -144,7 +144,7 @@ describe("inbox", () => {
     });
     renderWith(<App />, services);
     fireEvent.click(await screen.findByRole("link", { name: /Checkout redesign/ }));
-    expect(location.pathname).toBe("/t/t1");
+    expect(location.pathname).toBe("/a/t1");
     expect(await screen.findByText("The agent hasn't shown anything in this thread yet.")).toBeTruthy();
   });
 

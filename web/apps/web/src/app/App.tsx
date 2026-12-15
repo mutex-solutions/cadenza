@@ -11,6 +11,7 @@ import { Login } from "../pages/Login.tsx";
 const ThreadPage = lazy(() => import("../pages/Thread.tsx"));
 const MachinesPage = lazy(() => import("../pages/Machines.tsx"));
 const SettingsPage = lazy(() => import("../pages/Settings.tsx"));
+const OpenLinkPage = lazy(() => import("../features/links/OpenLink.tsx"));
 
 type Auth = "checking" | "setup" | "login" | "in" | "error";
 const SIGNED_IN = "cadenza.signedIn";
@@ -147,6 +148,9 @@ function Shell({ onLogout }: { onLogout: () => void }) {
             <Link to="/settings" aria-current={current("settings")}>
               Settings
             </Link>
+            <Link to="/open" aria-current={current("open-link")}>
+              Open a link
+            </Link>
           </nav>
         </div>
       </header>
@@ -171,6 +175,8 @@ function Page({ route, onLogout }: { route: Route; onLogout: () => void }) {
       return <MachinesPage />;
     case "settings":
       return <SettingsPage onLogout={onLogout} />;
+    case "open-link":
+      return <OpenLinkPage initial={new URLSearchParams(location.search).get("url") ?? ""} />;
     case "notfound":
       return (
         <div className="empty">

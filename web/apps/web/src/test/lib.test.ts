@@ -19,7 +19,9 @@ describe("router", () => {
     expect(match("/machines")).toEqual({ name: "machines" });
     expect(match("/settings")).toEqual({ name: "settings" });
     expect(match("/t/a/b")).toEqual({ name: "notfound", path: "/t/a/b" });
-    expect(threadPath("a b")).toBe("/t/a%20b");
+    expect(match("/a/t_81")).toEqual({ name: "thread", id: "t_81" });
+    expect(match("/open")).toEqual({ name: "open-link" });
+    expect(threadPath("a b")).toBe("/a/a%20b");
   });
 });
 
