@@ -72,8 +72,9 @@ m="$state/machines/vm0"
 mkdir -p "$m/code/phone/.git"
 printf '[remote "origin"]\n\turl = https://github.com/acme/phone.git\n' >"$m/code/phone/.git/config"
 agent() { (cd "$m/code/phone" && HOME="$m" CADENZA_CONFIG_DIR="$m/config" CADENZA_AGENT=claude-code CADENZA_SESSION=phone-e2e "$cli_bin" "$@"); }
-agent post --new --title "$title" --template release-notes --data '{"version":"0.9.9","highlights":["Checked on the phone"]}' >/dev/null
-qid=$(agent ask "$question" --choice "$choice" --choice Hold | json_field question)
+agent post --new --title "$title" --template release-notes --data '{"version":"0.9.9","highlights":["Checked on the phone"]}' >"$modes_dir/phone-post.json"
+thread=$(json_field thread <"$modes_dir/phone-post.json")
+qid=$(agent ask "$question" --choice "$choice" --choice Hold --thread "$thread" | json_field question)
 agent wait "$qid" --timeout 300s >"$modes_dir/phone-wait.json" 2>&1 &
 wait_pid=$!
 
