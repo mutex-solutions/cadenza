@@ -341,16 +341,26 @@ func (s *Service) RenameMachine(ctx context.Context, owner kernel.OwnerID, id, n
 	if name == "" {
 		return kernel.Invalid("the name is empty")
 	}
-	return s.changeMachine(ctx, owner, id, func(m *Machine) { m.Name = name })
+	return s.changeMachine(ctx, owner, id, func(_ Repo, m *Machine) error {
+		m.Name = name
+		return nil
+	})
 }
 
 // RemoveMachine stops the machine's keys at once. What it showed stays.
 func (s *Service) RemoveMachine(ctx context.Context, owner kernel.OwnerID, id string) error {
 	now := s.clock.Now()
-	return s.changeMachine(ctx, owner, id, func(m *Machine) { m.RemovedAt = &now })
+	return s.changeMachine(ctx, owner, id, func(r Repo, m *Machine) error {
+		m.RemovedAt = &now
+		// Under the machine's request lock: an owner allowing its request
+		// at the same moment either sees it removed or commits first.
+		return r.LockRequests(ctx, owner, m.ID)
+	})
 }
 
-func (s *Service) changeMachine(ctx context.Context, owner kernel.OwnerID, id string, change func(*Machine)) error {
+// changeMachine runs change on a machine that isn't removed and stores it,
+// in one transaction.
+func (s *Service) changeMachine(ctx context.Context, owner kernel.OwnerID, id string, change func(Repo, *Machine) error) error {
 	batch := s.pub.Batch()
 	err := eventlog.InTx(ctx, batch, s.store.InTx, func(r Repo) error {
 		m, err := r.GetMachine(ctx, owner, id)
@@ -360,7 +370,9 @@ func (s *Service) changeMachine(ctx context.Context, owner kernel.OwnerID, id st
 		if m.Removed() {
 			return kernel.NotFound("machine %s was removed", id)
 		}
-		change(m)
+		if err := change(r, m); err != nil {
+			return err
+		}
 		if err := r.UpdateMachine(ctx, m); err != nil {
 			return err
 		}
@@ -421,27 +433,6 @@ func (s *Service) Sessions(ctx context.Context, owner kernel.OwnerID) (spec.Sess
 // Session returns an agent session (for display and checks).
 func (s *Service) Session(ctx context.Context, owner kernel.OwnerID, id string) (*AgentSession, error) {
 	return s.store.GetAgentSession(ctx, owner, id)
-}
-
-// CheckSubject checks that what a grant or rule names exists: a live agent
-// session (scope spec.ScopeSession) or a machine that isn't removed
-// (spec.ScopeMachine). Anything else is a NotFound error.
-func (s *Service) CheckSubject(ctx context.Context, owner kernel.OwnerID, scope, id string) error {
-	switch scope {
-	case spec.ScopeSession:
-		as, err := s.store.GetAgentSession(ctx, owner, id)
-		if kernel.Is(err, kernel.KindNotFound) || (err == nil && as.RevokedAt != nil) {
-			return kernel.NotFound("session %s not found", id).WithFix("pick a live session from the sessions list")
-		}
-		return err
-	case spec.ScopeMachine:
-		m, err := s.store.GetMachine(ctx, owner, id)
-		if kernel.Is(err, kernel.KindNotFound) || (err == nil && m.Removed()) {
-			return kernel.NotFound("machine %s not found", id).WithFix("pick a machine from the machines list")
-		}
-		return err
-	}
-	return kernel.Invalid("unknown scope %q", scope)
 }
 
 func clip(s string, n int) string {

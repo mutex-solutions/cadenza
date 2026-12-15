@@ -61,6 +61,8 @@ func Run(t *testing.T, open func(t *testing.T) Store) {
 		"ArtifactFiles":       testArtifactFiles,
 		"RevokedSessions":     testRevokedSessions,
 		"RequestRace":         testRequestRace,
+		"SubjectLive":         testSubjectLive,
+		"DecideRaces":         testDecideRaces,
 		"ThreadPages":         testThreadPages,
 		"LibraryFilters":      testLibraryFilters,
 		"LibrarySearch":       testLibrarySearch,
