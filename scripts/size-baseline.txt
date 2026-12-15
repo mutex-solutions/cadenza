@@ -12,6 +12,6 @@ func-lines internal/cli/cmd_show.go App.buildShow 101
 func-lines internal/cli/prepare/faststart.go fastStart 85
 func-lines internal/e2e/e2e_test.go TestDoneWhenScenario 126
 func-lines internal/server/httpapi/api_test.go TestShowAskWaitAnswerFlow 88
-func-lines internal/server/httpapi/handlers.go API.handlers 290
+func-lines internal/server/httpapi/handlers.go API.handlers 284
 func-lines web/packages/viewer/src/blocks.ts renderBlock 126
 func-lines web/packages/viewer/src/viewer.ts renderPost 138

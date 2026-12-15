@@ -84,4 +84,28 @@ func TestRealStore(t *testing.T) {
 	if !bytes.Equal(got, data) {
 		t.Fatalf("GET returned %d bytes, status %d", len(got), resp.StatusCode)
 	}
+
+	checkReadWrite(t, s, data)
+}
+
+// checkReadWrite: packing and opening .cadenza files read and write bytes
+// directly.
+func checkReadWrite(t *testing.T, s *Store, data []byte) {
+	ctx := context.Background()
+	rc, err := s.ReadBlob(ctx, shaHex(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	back, _ := io.ReadAll(rc)
+	rc.Close()
+	if !bytes.Equal(back, data) {
+		t.Fatal("ReadBlob returned other bytes")
+	}
+	more := append([]byte("more "), data...)
+	if err := s.WriteBlob(ctx, shaHex(more), int64(len(more)), bytes.NewReader(more)); err != nil {
+		t.Fatal(err)
+	}
+	if size, ok, err := s.Stat(ctx, shaHex(more)); err != nil || !ok || size != int64(len(more)) {
+		t.Fatalf("Stat after WriteBlob = %d %v %v", size, ok, err)
+	}
 }

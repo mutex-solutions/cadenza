@@ -1,0 +1,81 @@
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { makeServices, renderWith } from "../../../test/helpers.tsx";
+import { AddMenu } from "../AddMenu.tsx";
+import { cadenzaFileName } from "../fileshare/ExportDialog.tsx";
+import { openArtifact, ownView } from "./setup.tsx";
+
+vi.mock("@cadenza/viewer", () => ({
+  renderPost: (el: HTMLElement) => ({ element: el, pickSpot: async () => null, cancelPick() {}, setMarkers() {}, show() {}, destroy() {} }),
+}));
+
+afterEach(() => vi.restoreAllMocks());
+
+const noNewFiles = () => ({ body: { uploads: [], existing: [] } });
+const preview = {
+  status: "needs_ok",
+  title: "Launch notes",
+  version: 3,
+  files: 2,
+  sender: { name: "Mai Tran", fingerprint: "3f2a-91c0-77de", new: true },
+};
+
+describe(".cadenza files", () => {
+  it("names a file like the server", () => {
+    expect(cadenzaFileName("Launch plan, Q1!")).toBe("launch-plan-q1.cadenza");
+    expect(cadenzaFileName("???")).toBe("artifact.cadenza");
+  });
+
+  it("⋯ → Export as a file saves a signed file", async () => {
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    const { f } = openArtifact(ownView("upload"), {
+      "POST /v1/artifacts/t1/export": () => ({
+        status: 201,
+        body: {
+          file: { sha256: "a".repeat(64), size: 9, type: "application/octet-stream", name: "copy-rules.cadenza" },
+          url: "/f/x",
+          sender_name: "Alex",
+          note: "",
+        },
+      }),
+    });
+    await screen.findByRole("heading", { level: 1 });
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Export as a file/ }));
+    const dialog = screen.getByRole("dialog", { name: "Export as a file" });
+    expect(within(dialog).getByText("copy-rules.cadenza")).toBeTruthy();
+    expect(within(dialog).getByText(/can pass it on like any file/)).toBeTruthy();
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "Your name, as the file shows it" }), { target: { value: "Alex" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save file" }));
+    expect(await screen.findByText("Saved copy-rules.cadenza")).toBeTruthy();
+    expect(f.of("POST", "/v1/artifacts/t1/export")[0]?.body).toEqual({ sender_name: "Alex" });
+    expect(click).toHaveBeenCalled();
+  });
+
+  it("an artifact opened from a file says where it came from", async () => {
+    const view = ownView("upload");
+    openArtifact({ ...view, origin: { sender: "Mai Tran", fingerprint: "3f2a", title: "Launch notes", version: 3, opened_at: 1 } });
+    expect(await screen.findByText(/From a file ·/)).toBeTruthy();
+    expect(screen.getByText("Mai Tran")).toBeTruthy();
+  });
+
+  it("+ → Open a .cadenza file shows someone new first, then opens it", async () => {
+    let calls = 0;
+    const { services, f } = makeServices({
+      "POST /v1/uploads": noNewFiles,
+      "POST /v1/artifact-files/open": () => ({ body: ++calls === 1 ? preview : { ...preview, status: "opened", artifact_id: "t_7" } }),
+    });
+    renderWith(<AddMenu />, services);
+    fireEvent.click(screen.getByRole("button", { name: "Add a canvas or files" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Open a .cadenza file/ }));
+    const dialog = screen.getByRole("dialog", { name: "Open a .cadenza file" });
+    const input = dialog.querySelector("input[type=file]") as HTMLInputElement;
+    fireEvent.change(input, { target: { files: [new File(["PK"], "notes.cadenza")] } });
+    expect(await within(dialog).findByText(/is new to you/)).toBeTruthy();
+    expect(within(dialog).getByText("Mai Tran")).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Open it" }));
+    await waitFor(() => expect(location.pathname).toBe("/a/t_7"));
+    const bodies = f.of("POST", "/v1/artifact-files/open").map((c) => (c.body as { accept: boolean }).accept);
+    expect(bodies).toEqual([false, true]);
+  });
+});

@@ -1,0 +1,127 @@
+package fileshare
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"regexp"
+	"strings"
+
+	"github.com/mutex-solutions/cadenza/internal/cadenzafile"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/library"
+	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/spec"
+)
+
+// Export saves an artifact's latest version as a signed .cadenza file,
+// stores it as one of the owner's files and returns a link to it (R77).
+func (s *Service) Export(ctx context.Context, owner kernel.OwnerID, id string, in spec.ExportFileInput) (spec.ExportFileOutput, error) {
+	name, err := s.senderName(ctx, owner, in.SenderName)
+	if err != nil {
+		return spec.ExportFileOutput{}, err
+	}
+	ex, err := s.d.Library.Export(ctx, owner, id)
+	if err != nil {
+		return spec.ExportFileOutput{}, err
+	}
+	blocks, err := blockFiles(ex.Blocks)
+	if err != nil {
+		return spec.ExportFileOutput{}, err
+	}
+	m := cadenzafile.Manifest{CreatedAt: kernel.Millis(s.d.Clock.Now()), Sender: cadenzafile.Sender{Name: name},
+		Artifact: cadenzafile.Artifact{ID: ex.ID, Title: ex.Title, Kind: ex.Kind, Version: ex.Version, Files: append(ex.Files, blocks.refs...)}}
+	ref, err := s.pack(ctx, m, ex.Body, blocks.source(s.d.Blobs.ReadBlob))
+	if err != nil {
+		return spec.ExportFileOutput{}, err
+	}
+	ref.Name = slug(ex.Title) + cadenzafile.Ext
+	if err := s.d.Files.Confirm(ctx, owner, []media.FileRef{ref}); err != nil {
+		return spec.ExportFileOutput{}, err
+	}
+	link, err := s.d.Files.DownloadURL(ctx, owner, ref.SHA256)
+	if err != nil {
+		return spec.ExportFileOutput{}, err
+	}
+	return spec.ExportFileOutput{File: ref, URL: link.URL, SenderName: name, Note: spec.ExportFileNote}, nil
+}
+
+// pack writes the file to a temporary file while hashing it, then stores it.
+func (s *Service) pack(ctx context.Context, m cadenzafile.Manifest, body string, src cadenzafile.Source) (media.FileRef, error) {
+	tmp, err := s.tempFile("export-*" + cadenzafile.Ext)
+	if err != nil {
+		return media.FileRef{}, err
+	}
+	defer os.Remove(tmp.Name())
+	defer tmp.Close()
+	h := sha256.New()
+	if err := cadenzafile.Write(ctx, io.MultiWriter(tmp, h), m, body, s.d.Key, src); err != nil {
+		return media.FileRef{}, err
+	}
+	size, err := tmp.Seek(0, io.SeekCurrent)
+	if err != nil {
+		return media.FileRef{}, err
+	}
+	ref := media.FileRef{SHA256: hex.EncodeToString(h.Sum(nil)), Size: size, Type: media.TypeOctetStream}
+	if size > media.MaxBytes(ref.Type) {
+		return media.FileRef{}, kernel.Invalid("the file would be %s; the limit is %s", media.HumanSize(size),
+			media.HumanSize(media.MaxBytes(ref.Type))).WithFix("export an artifact with smaller files")
+	}
+	if _, err := tmp.Seek(0, io.SeekStart); err != nil {
+		return media.FileRef{}, err
+	}
+	return ref, s.d.Blobs.WriteBlob(ctx, ref.SHA256, size, tmp)
+}
+
+// blocks are an artifact's filled templates as JSON files, kept in memory.
+type blocks struct {
+	refs  []media.FileRef
+	bytes map[string][]byte
+}
+
+// blockFiles turns each filled template into a JSON file: its template and
+// data, readable anywhere and opened as an attachment.
+func blockFiles(bs []library.ExportedBlock) (blocks, error) {
+	out := blocks{bytes: map[string][]byte{}}
+	for i, b := range bs {
+		data, err := json.MarshalIndent(map[string]any{"template": b.Template, "data": json.RawMessage(b.Data)}, "", "  ")
+		if err != nil {
+			return out, kernel.Internal(err, "encode block %d", i+1)
+		}
+		sum := sha256.Sum256(data)
+		ref := media.FileRef{SHA256: hex.EncodeToString(sum[:]), Size: int64(len(data)), Type: media.TypeOctetStream,
+			Name: fmt.Sprintf("block-%d-%s.json", i+1, slug(b.Template))}
+		out.refs = append(out.refs, ref)
+		out.bytes[ref.SHA256] = data
+	}
+	return out, nil
+}
+
+// source reads a block from memory and any other file from storage.
+func (b blocks) source(stored cadenzafile.Source) cadenzafile.Source {
+	return func(ctx context.Context, sha string) (io.ReadCloser, error) {
+		if d, ok := b.bytes[sha]; ok {
+			return io.NopCloser(bytes.NewReader(d)), nil
+		}
+		return stored(ctx, sha)
+	}
+}
+
+var notSlug = regexp.MustCompile(`[^a-z0-9]+`)
+
+// slug is a file name made from a title, as the mock names exports.
+func slug(title string) string {
+	s := strings.Trim(notSlug.ReplaceAllString(strings.ToLower(title), "-"), "-")
+	if len(s) > 40 {
+		s = strings.TrimRight(s[:40], "-")
+	}
+	if s == "" {
+		return "artifact"
+	}
+	return s
+}

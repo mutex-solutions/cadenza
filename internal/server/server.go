@@ -28,6 +28,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/catalog"
 	"github.com/mutex-solutions/cadenza/internal/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/files"
+	"github.com/mutex-solutions/cadenza/internal/fileshare"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/legal"
 	"github.com/mutex-solutions/cadenza/internal/library"
@@ -69,7 +70,9 @@ type Server struct {
 	notify  *notify.Service
 	legal   *legal.Service
 	library *library.Service // swept for deletion and retention
-	handler http.Handler
+	// fileShare exports and opens .cadenza files, also from the console.
+	fileShare *fileshare.Service
+	handler   http.Handler
 }
 
 // Option changes how New builds the server. Production passes none.
@@ -157,9 +160,12 @@ func (s *Server) build(ctx context.Context, version string) error {
 		TermsVersion: s.cfg.Hosted.Legal.TermsVersion}); err != nil {
 		return err
 	}
+	if s.fileShare, err = s.newFileShare(ctx, librarySvc, filesSvc, blobs, clock); err != nil {
+		return err
+	}
 
 	api := httpapi.New(httpapi.Deps{Access: accessSvc, Library: librarySvc, Permission: permSvc, Files: filesSvc, Catalog: catalogSvc,
-		Notify: s.notify, Events: s.store.Events(), Bus: s.bus, Clock: clock, Log: s.log, Version: version,
+		Notify: s.notify, FileShare: s.fileShare, Events: s.store.Events(), Bus: s.bus, Clock: clock, Log: s.log, Version: version,
 		MinCLIVersion: s.cfg.MinCLIVersion, MinAppVersion: s.cfg.MinAppVersion, SecureCookies: s.cfg.Secure(),
 		Mode: s.cfg.mode(), Legal: s.legal, LegalLinks: s.cfg.Hosted.Legal})
 	mcp := mcphttp.New(mcphttp.Deps{Access: accessSvc, Library: librarySvc, Files: filesSvc, Catalog: catalogSvc, Version: version})

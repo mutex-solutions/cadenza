@@ -32,6 +32,10 @@ Usage:
   cadenza-server device list | approve <code> | deny <code>
                                          Local mode: list, approve or deny phones and browsers
                                          asking to connect (run on the server, while it serves)
+  cadenza-server export <artifact-id> <file.cadenza> [--name <sender>]
+                                         save an artifact as a signed .cadenza file; whoever receives it can pass it on
+  cadenza-server open <file.cadenza> [--accept]
+                                         open a .cadenza file read-only; from someone new, shows the sender until --accept
   cadenza-server version                 print the version
 
 Configuration comes from CADENZA_* environment variables, e.g.
@@ -60,7 +64,7 @@ func run(args []string) error {
 	case "help", "--help", "-h":
 		fmt.Print(usage)
 		return nil
-	case "serve", "owner", "backup", "restore", "device":
+	case "serve", "owner", "backup", "restore", "device", "export", "open":
 	default:
 		return fmt.Errorf("unknown command %q\n\n%s", cmd, usage)
 	}
@@ -77,6 +81,10 @@ func run(args []string) error {
 		return runRestore(cfg, args[1:])
 	case "device":
 		return runDevice(cfg, args[1:])
+	case "export":
+		return runExport(cfg, args[1:])
+	case "open":
+		return runOpen(cfg, args[1:])
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
