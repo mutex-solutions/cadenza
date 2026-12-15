@@ -43,8 +43,8 @@ func TestTakeBackBeforePickUp(t *testing.T) {
 	}
 }
 
-// Once `wait` hands the answer over, or the agent acknowledges its inbox,
-// the answer is picked up and can't be taken back.
+// Once the agent acknowledges an answer (as `cadenza wait` does after
+// saving its files) or its inbox, it is picked up and can't be taken back.
 func TestTakeBackAfterPickUpIsRefused(t *testing.T) {
 	f := setup(t)
 	ask, _ := f.Library.Ask(ctx, f.a, spec.AskInput{Title: "Task", Text: "Postgres?", RetryID: "q1"})
@@ -53,8 +53,11 @@ func TestTakeBackAfterPickUpIsRefused(t *testing.T) {
 	if err != nil || st.Answer == nil {
 		t.Fatalf("%+v %v", st, err)
 	}
+	if err := f.Library.AckReplies(ctx, f.a, 0, []string{st.Answer.ID}); err != nil {
+		t.Fatal(err)
+	}
 	if err := f.Library.TakeBack(ctx, f.owner, ans.ReplyID); !kernel.Is(err, kernel.KindConflict) {
-		t.Fatalf("after wait handed it over: %v", err)
+		t.Fatalf("after the agent acknowledged it: %v", err)
 	}
 	v, _ := f.Library.ThreadView(ctx, f.owner, ask.ThreadID)
 	if !v.Replies[0].Delivered {
@@ -73,6 +76,27 @@ func TestTakeBackAfterPickUpIsRefused(t *testing.T) {
 	verdict, _ := f.Library.AddReply(ctx, f.owner, spec.ReplyInput{PostID: show.PostID, Kind: spec.ReplyVerdict, Verdict: spec.VerdictApprove})
 	if err := f.Library.TakeBack(ctx, f.owner, verdict.ReplyID); !kernel.Is(err, kernel.KindConflict) {
 		t.Fatalf("a verdict changes the status instead: %v", err)
+	}
+}
+
+// Taken back after `wait` handed it over but before the acknowledgement:
+// the acknowledgement fails with "not found", which the CLI reads as "the
+// question is open again", so the agent never acts on it.
+func TestAcknowledgingATakenBackAnswerFails(t *testing.T) {
+	f := setup(t)
+	ask, _ := f.Library.Ask(ctx, f.a, spec.AskInput{Title: "Task", Text: "Postgres?", RetryID: "q1"})
+	ans, _ := f.Library.Answer(ctx, f.owner, ask.QuestionID, spec.AnswerInput{Text: "yes"})
+	if st, _, _ := f.Library.QuestionState(ctx, f.a, ask.QuestionID); st.Answer == nil {
+		t.Fatal("wait hands the answer over")
+	}
+	if err := f.Library.TakeBack(ctx, f.owner, ans.ReplyID); err != nil {
+		t.Fatalf("not picked up yet: %v", err)
+	}
+	if err := f.Library.AckReplies(ctx, f.a, 0, []string{ans.ReplyID}); !kernel.Is(err, kernel.KindNotFound) {
+		t.Fatalf("acknowledging what was taken back: %v", err)
+	}
+	if st, _, _ := f.Library.QuestionState(ctx, f.a, ask.QuestionID); st.Status != spec.QuestionOpen {
+		t.Fatalf("open again: %+v", st)
 	}
 }
 

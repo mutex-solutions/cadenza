@@ -18,6 +18,13 @@ VALUES (sqlc.arg(owner_id), sqlc.arg(session_id), sqlc.arg(artifact_id), sqlc.ar
 ON CONFLICT (session_id, artifact_id) DO UPDATE SET version = excluded.version, updated_at = excluded.updated_at
 WHERE excluded.version > artifact_reads.version;
 
+-- name: InboxState :one
+-- The inbox's first read, in one query: the session's acknowledged cursor (0
+-- when unset) and whether an artifact it read has a newer version.
+SELECT CAST(COALESCE((SELECT c.acked_seq FROM session_cursors c WHERE c.session_id = sqlc.arg(session_id)), 0) AS BIGINT) AS acked_seq,
+  CAST(EXISTS (SELECT 1 FROM artifact_reads r JOIN threads t ON t.id = r.artifact_id AND t.owner_id = r.owner_id
+    WHERE r.owner_id = sqlc.arg(owner_id) AND r.session_id = sqlc.arg(session_id) AND t.next_seq - 1 > r.version) AS BIGINT) AS updates;
+
 -- name: ArtifactUpdates :many
 -- Artifacts the session read that have a newer version since, newest change first.
 SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_seq, t.created_at, t.updated_at, t.read_at, t.author,

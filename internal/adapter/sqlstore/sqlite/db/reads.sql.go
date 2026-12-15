@@ -111,6 +111,31 @@ func (q *Queries) DeleteUndeliveredReply(ctx context.Context, arg DeleteUndelive
 	return result.RowsAffected()
 }
 
+const inboxState = `-- name: InboxState :one
+SELECT CAST(COALESCE((SELECT c.acked_seq FROM session_cursors c WHERE c.session_id = ?1), 0) AS BIGINT) AS acked_seq,
+  CAST(EXISTS (SELECT 1 FROM artifact_reads r JOIN threads t ON t.id = r.artifact_id AND t.owner_id = r.owner_id
+    WHERE r.owner_id = ?2 AND r.session_id = ?1 AND t.next_seq - 1 > r.version) AS BIGINT) AS updates
+`
+
+type InboxStateParams struct {
+	SessionID string
+	OwnerID   string
+}
+
+type InboxStateRow struct {
+	AckedSeq int64
+	Updates  int64
+}
+
+// The inbox's first read, in one query: the session's acknowledged cursor (0
+// when unset) and whether an artifact it read has a newer version.
+func (q *Queries) InboxState(ctx context.Context, arg InboxStateParams) (InboxStateRow, error) {
+	row := q.db.QueryRowContext(ctx, inboxState, arg.SessionID, arg.OwnerID)
+	var i InboxStateRow
+	err := row.Scan(&i.AckedSeq, &i.Updates)
+	return i, err
+}
+
 const markReplyDelivered = `-- name: MarkReplyDelivered :execrows
 UPDATE replies SET delivered_at = ?1
 WHERE owner_id = ?2 AND id = ?3 AND delivered_at IS NULL

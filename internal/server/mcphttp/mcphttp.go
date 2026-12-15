@@ -95,7 +95,10 @@ func (b *backend) Wait(ctx context.Context, id string, d time.Duration) (any, er
 		out, _, err := b.d.Library.QuestionState(ctx, b.actor(), id)
 		if err == nil && out.Answer != nil {
 			// A cloud agent gets files by signed link itself: delivered now.
-			err = b.d.Library.AckReplies(ctx, b.actor(), 0, []string{out.Answer.ID})
+			// Taken back at that moment: the question is open again.
+			if err = b.d.Library.AckReplies(ctx, b.actor(), 0, []string{out.Answer.ID}); kernel.Is(err, kernel.KindNotFound) {
+				out, err = spec.WaitOutput{QuestionID: out.QuestionID, Status: spec.QuestionOpen}, nil
+			}
 		}
 		if err != nil || out.Status != spec.QuestionOpen || !time.Now().Before(deadline) {
 			return out, err

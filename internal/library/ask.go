@@ -201,54 +201,37 @@ func (s *Service) newQuestion(ctx context.Context, r Repo, rec *recorder, a Acto
 }
 
 // QuestionState is what `cadenza wait` reports. It does not block; the HTTP
-// layer waits for events and calls it again. Handing over an answer picks it
-// up, so the owner can no longer take it back; if the owner took it back
-// just before, the question is open again and says so.
+// layer waits for events and calls it again. Handing over an answer does not
+// pick it up: the agent acknowledges it (responses-ack) once its files are
+// saved, and an answer the owner took back meanwhile is then "not found".
 func (s *Service) QuestionState(ctx context.Context, a Actor, questionID string) (spec.WaitOutput, *Question, error) {
-	out, q, rep, err := s.questionState(ctx, a, questionID)
-	if err != nil || rep == nil {
-		return out, q, err
-	}
-	picked, err := s.pickUp(ctx, a, rep)
-	if err != nil || picked {
-		return out, q, err
-	}
-	out, q, rep, err = s.questionState(ctx, a, questionID)
-	if err == nil && rep != nil && rep.DeliveredAt == nil {
-		return spec.WaitOutput{}, nil, kernel.Conflict("the answer changed while you waited").WithFix("wait again")
-	}
-	return out, q, err
-}
-
-// questionState reads the question and, when answered, its answer.
-func (s *Service) questionState(ctx context.Context, a Actor, questionID string) (spec.WaitOutput, *Question, *Reply, error) {
 	q, err := s.store.GetQuestion(ctx, a.Owner, questionID)
 	if err != nil && !kernel.Is(err, kernel.KindNotFound) {
-		return spec.WaitOutput{}, nil, nil, err
+		return spec.WaitOutput{}, nil, err
 	}
 	n := named{what: "question", id: questionID, threadID: q.threadOf(), loadErr: err, holderOnly: true}
 	if err := s.checked(ctx, a, q.threadOf(), func(g *gate) error {
 		return s.inThread(ctx, s.store, a, g, n)
 	}); err != nil {
-		return spec.WaitOutput{}, nil, nil, err
+		return spec.WaitOutput{}, nil, err
 	}
 	out := spec.WaitOutput{QuestionID: q.ID, Status: q.Status, ReplacedBy: q.ReplacedBy}
 	if q.Status != spec.QuestionAnswered {
-		return out, q, nil, nil
+		return out, q, nil
 	}
 	rep, err := s.store.AnswerFor(ctx, a.Owner, q.ID)
 	if kernel.Is(err, kernel.KindNotFound) {
 		// Taken back between the two reads: the question is open again.
 		out.Status = spec.QuestionOpen
-		return out, q, nil, nil
+		return out, q, nil
 	}
 	if err != nil {
-		return out, q, nil, err
+		return out, q, err
 	}
 	resp, err := s.toResponse(ctx, a.Owner, rep, q)
 	if err != nil {
-		return out, q, nil, err
+		return out, q, err
 	}
 	out.Answer = &resp
-	return out, q, rep, nil
+	return out, q, nil
 }

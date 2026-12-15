@@ -10,8 +10,10 @@ import (
 
 // Reviews and taking answers back (R32, ADR-0006). A review is a question
 // answered with a verdict. The owner can take back a reply until the agent
-// picks it up: `wait` handing over an answer, or the agent acknowledging its
-// inbox, is the pick-up.
+// picks it up: acknowledges it (responses-ack, which `cadenza wait` and
+// `cadenza inbox` send once files are saved). Both sides change the reply
+// only while it is undelivered, so exactly one of them wins; an agent whose
+// acknowledgement loses is told the reply is gone, and the CLI never shows it.
 
 // answerQuestion closes q with the owner's answer: a verdict for a review, a
 // choice or text otherwise.
@@ -88,24 +90,11 @@ func pickedUp(id string) error {
 	return kernel.Conflict("the agent already picked up reply %s", id).WithFix("send a new reply instead")
 }
 
-// pickUp marks the answer `wait` hands over delivered, so it can no longer
-// be taken back. False means the owner took it back first.
-func (s *Service) pickUp(ctx context.Context, a Actor, rep *Reply) (bool, error) {
-	if rep.DeliveredAt != nil {
-		return true, nil
+// orTakenBack says a reply that is gone was taken back; any other error
+// passes through.
+func orTakenBack(err error, id string) error {
+	if kernel.Is(err, kernel.KindNotFound) {
+		return kernel.NotFound("reply %s was taken back", id).WithFix("wait again or check your inbox: the owner may send another")
 	}
-	now := s.clock.Now()
-	marked := false
-	err := s.tx(ctx, func(r Repo, rec *recorder) error {
-		var err error
-		if marked, err = r.MarkReplyDelivered(ctx, a.Owner, rep.ID, now); err != nil || !marked {
-			return err
-		}
-		_, err = rec.add(ctx, s.event(a, spec.EventReplyDelivered, rep.ThreadID, rep.ID, now))
-		return err
-	})
-	if err == nil && marked {
-		rep.DeliveredAt = &now
-	}
-	return marked, err
+	return err
 }

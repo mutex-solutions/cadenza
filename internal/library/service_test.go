@@ -181,8 +181,11 @@ func TestAskAnswerWaitResponsesAck(t *testing.T) {
 	if _, err := f.Library.Answer(ctx, f.owner, ask.QuestionID, spec.AnswerInput{Choice: "no"}); !kernel.Is(err, kernel.KindConflict) {
 		t.Fatal("answering twice")
 	}
-	// The inbox lists the answer until it is acknowledged; `wait` handing
-	// it over picks it up (see TestWaitPicksTheAnswerUp).
+	st, _, _ = f.Library.QuestionState(ctx, f.a, ask.QuestionID)
+	if st.Status != spec.QuestionAnswered || st.Answer == nil || st.Answer.Choice != "yes" || st.Answer.Question != "Keep promo visible?" ||
+		len(st.Answer.Files) != 1 || !strings.HasPrefix(st.Answer.Files[0].URL, "https://blobs.test/get/") {
+		t.Fatalf("answered state %+v", st.Answer)
+	}
 	resp, err := f.Library.Responses(ctx, f.a)
 	if err != nil || len(resp.Items) != 1 || resp.Items[0].Kind != spec.ReplyAnswer || !strings.HasPrefix(resp.NextStep, "Use the answers") {
 		t.Fatalf("responses %+v %v", resp, err)
@@ -204,11 +207,6 @@ func TestAskAnswerWaitResponsesAck(t *testing.T) {
 	v, _ := f.Library.ThreadView(ctx, f.owner, show.ThreadID)
 	if !v.Replies[0].Delivered {
 		t.Fatal("reply not marked delivered")
-	}
-	st, _, _ = f.Library.QuestionState(ctx, f.a, ask.QuestionID)
-	if st.Status != spec.QuestionAnswered || st.Answer == nil || st.Answer.Choice != "yes" || st.Answer.Question != "Keep promo visible?" ||
-		len(st.Answer.Files) != 1 || !strings.HasPrefix(st.Answer.Files[0].URL, "https://blobs.test/get/") {
-		t.Fatalf("answered state %+v", st.Answer)
 	}
 }
 

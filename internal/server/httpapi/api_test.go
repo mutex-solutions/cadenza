@@ -331,11 +331,15 @@ func TestShowAskWaitAnswerFlow(t *testing.T) {
 		t.Fatal("wait did not return after the answer")
 	}
 
-	// Wait handed the answer over: it is picked up, so the inbox does not repeat it.
 	var resp spec.ResponsesOutput
 	h.mustCall(t, "GET", "/v1/responses", sk, nil, &resp)
+	if len(resp.Items) != 1 {
+		t.Fatalf("responses %+v", resp)
+	}
+	h.mustCall(t, "POST", "/v1/responses/ack", sk, spec.AckInput{Cursor: resp.Cursor}, nil)
+	h.mustCall(t, "GET", "/v1/responses", sk, nil, &resp)
 	if len(resp.Items) != 0 {
-		t.Fatalf("responses repeat what wait handed over: %+v", resp)
+		t.Fatal("acknowledged responses returned again")
 	}
 
 	var view spec.ThreadView

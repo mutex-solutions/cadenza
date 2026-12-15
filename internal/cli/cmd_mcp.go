@@ -3,8 +3,6 @@ package cli
 import (
 	"context"
 	"encoding/json"
-	"net/url"
-	"strconv"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -86,17 +84,7 @@ func (b *localBackend) Wait(ctx context.Context, id string, d time.Duration) (an
 	if err != nil {
 		return nil, err
 	}
-	var out spec.WaitOutput
-	q := url.Values{"timeout": {strconv.Itoa(int(d / time.Second))}}
-	if err := c.call(ctx, "wait", map[string]string{"id": id}, q, nil, &out); err != nil {
-		return nil, err
-	}
-	if out.Answer != nil {
-		if err := c.deliverAnswer(ctx, out.Answer); err != nil {
-			return nil, err
-		}
-	}
-	return out, nil
+	return c.waitAnswer(ctx, id, d, false)
 }
 
 func (b *localBackend) Responses(ctx context.Context) (any, error) {

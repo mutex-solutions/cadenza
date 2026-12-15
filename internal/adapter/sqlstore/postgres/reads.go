@@ -26,6 +26,11 @@ func (r *repo) RecordRead(ctx context.Context, owner kernel.OwnerID, sessionID s
 		Version: int64(v.Version), UpdatedAt: ms(at)}), "record read")
 }
 
+func (r *repo) InboxState(ctx context.Context, owner kernel.OwnerID, sessionID string) (int64, bool, error) {
+	st, err := r.q.InboxState(ctx, db.InboxStateParams{OwnerID: string(owner), SessionID: sessionID})
+	return st.AckedSeq, st.Updates != 0, wrap(err, "read inbox state")
+}
+
 func (r *repo) ArtifactUpdates(ctx context.Context, owner kernel.OwnerID, sessionID string, limit int) ([]library.UpdateRow, error) {
 	rs, err := r.q.ArtifactUpdates(ctx, db.ArtifactUpdatesParams{OwnerID: string(owner), SessionID: sessionID, RowLimit: int64(limit)})
 	if err != nil {

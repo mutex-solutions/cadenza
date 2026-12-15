@@ -63,6 +63,9 @@ type Repo interface {
 	// RecordRead remembers that the session knows v (it opened it or was
 	// told of it); a lower version than the one stored changes nothing.
 	RecordRead(ctx context.Context, owner kernel.OwnerID, sessionID string, v ReadVersion, at time.Time) error
+	// InboxState is the session's acknowledged cursor (0 when unset) and
+	// whether ArtifactUpdates has anything, in one read: the inbox's first.
+	InboxState(ctx context.Context, owner kernel.OwnerID, sessionID string) (cursor int64, updates bool, err error)
 	// ArtifactUpdates lists the artifacts the session read that have a newer
 	// version since, newest change first.
 	ArtifactUpdates(ctx context.Context, owner kernel.OwnerID, sessionID string, limit int) ([]UpdateRow, error)

@@ -180,6 +180,19 @@ func TestAskReview(t *testing.T) {
 	}
 }
 
+// An answer the owner takes back between wait and its acknowledgement is
+// never shown: the question is open again.
+func TestWaitIgnoresAnAnswerTakenBack(t *testing.T) {
+	f := newFakeAPI(t)
+	f.answer("GET /v1/questions/q_1/wait", spec.WaitOutput{QuestionID: "q_1", Status: spec.QuestionAnswered,
+		Answer: &spec.Response{ID: "r_1", Kind: spec.ReplyAnswer, Choice: "yes"}})
+	f.refuse("POST /v1/responses/ack", http.StatusNotFound, "not_found", "reply r_1 was taken back", "wait again")
+	r := f.run("", "wait", "q_1", "--timeout", "0")
+	if r.code != spec.ExitStillOpen || strings.Contains(r.out.String(), "yes") || !strings.Contains(r.out.String(), `"status":"open"`) {
+		t.Fatalf("exit %d: %s %s", r.code, r.out.String(), r.errOut.String())
+	}
+}
+
 func TestPostFilesWalksTemplateData(t *testing.T) {
 	data := json.RawMessage(`{"a":{"file":{"sha256":"` + shaA + `","name":"x.png"}},"b":[{"sha256":"` + shaB + `","name":"x.png"}],"c":{"sha256":"bad"}}`)
 	got := postFiles(spec.PostView{Attachments: []spec.AttachmentView{{Data: data}, {File: &media.FileRef{SHA256: shaA, Name: "x.png"}}}})
