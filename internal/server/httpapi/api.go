@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/access"
+	"github.com/mutex-solutions/cadenza/internal/account"
 	"github.com/mutex-solutions/cadenza/internal/catalog"
 	"github.com/mutex-solutions/cadenza/internal/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/files"
@@ -23,13 +24,11 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/legal"
 	"github.com/mutex-solutions/cadenza/internal/library"
+	"github.com/mutex-solutions/cadenza/internal/links"
 	"github.com/mutex-solutions/cadenza/internal/notify"
 	"github.com/mutex-solutions/cadenza/internal/permission"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
-
-// CookieName holds the owner's web session token in browsers.
-const CookieName = "cadenza_session"
 
 // Limits.
 const (
@@ -40,8 +39,12 @@ const (
 
 // Deps are the services the API serves.
 type Deps struct {
-	Access  *access.Service
-	Library *library.Service
+	Access *access.Service
+	// Signin is signing in: passkeys, email links, SSO, devices, the log.
+	Signin *access.Signin
+	// Accounts is the mode, accounts, invites, quotas and reports (ADR-0011).
+	Accounts *account.Service
+	Library  *library.Service
 	// Permission is who can read what: the owner's side of it.
 	Permission *permission.Service
 	Files      *files.Service
@@ -49,11 +52,13 @@ type Deps struct {
 	Notify     *notify.Service
 	// FileShare exports and opens .cadenza files.
 	FileShare *fileshare.Service
-	Events    eventlog.Reader
-	Bus       *eventlog.Bus
-	Clock     kernel.Clock
-	Log       *slog.Logger
-	Version   string
+	// Links answers what a pasted link points at.
+	Links   *links.Service
+	Events  eventlog.Reader
+	Bus     *eventlog.Bus
+	Clock   kernel.Clock
+	Log     *slog.Logger
+	Version string
 	// MinCLIVersion is the oldest CLI this server accepts; older CLIs are told to upgrade.
 	MinCLIVersion string
 	// MinAppVersion is the oldest phone app this server serves; the app
@@ -85,10 +90,15 @@ func New(d Deps) *API {
 	a := &API{d: d, mux: http.NewServeMux(), limiter: newLimiter(d.Clock)}
 	hs := a.handlers()
 	maps.Copy(hs, a.libraryHandlers())
+	maps.Copy(hs, a.signinHandlers())
+	maps.Copy(hs, a.signinAccountHandlers())
+	maps.Copy(hs, a.accountHandlers())
+	maps.Copy(hs, a.inviteHandlers())
 	maps.Copy(hs, a.deviceHandlers())
 	maps.Copy(hs, a.artifactHandlers())
 	maps.Copy(hs, a.fileShareHandlers())
 	maps.Copy(hs, a.legalHandlers())
+	maps.Copy(hs, a.linkHandlers())
 	for _, e := range spec.Endpoints {
 		h, ok := hs[e.Name]
 		if !ok {
@@ -126,11 +136,19 @@ func (a *API) wrap(e spec.Endpoint, h handler) http.Handler {
 			writeErr(w, a.d.Log, &kernel.Error{Kind: kernel.KindForbidden, Msg: "too many attempts", Fix: "wait a minute and try again"})
 			return
 		}
+		if err := a.checkOrigin(r); err != nil {
+			writeErr(w, a.d.Log, err)
+			return
+		}
 		p, err := a.authenticate(r, e.Auth)
+		if err == nil && e.Guard == spec.GuardAdmin {
+			_, err = a.d.Accounts.RequireAdmin(r.Context(), p.Owner)
+		}
 		if err != nil {
 			writeErr(w, a.d.Log, err)
 			return
 		}
+		a.refreshCSRF(w, r)
 		if err := checkParams(e, r); err != nil {
 			writeErr(w, a.d.Log, err)
 			return
@@ -149,6 +167,8 @@ func attemptsPerMinute(endpoint string) int {
 	switch endpoint {
 	case "pair-poll", "trusted-device-poll":
 		return 120
+	case "app-token": // phones behind one address renew every 15 minutes
+		return 60
 	case "report", "report-counter":
 		return reportsPerMinute
 	}
@@ -166,12 +186,13 @@ func (a *API) authenticate(r *http.Request, need spec.Auth) (*access.Principal, 
 	}
 	token := bearer(r)
 	if token == "" {
-		if c, err := r.Cookie(CookieName); err == nil {
-			token = c.Value
+		token = a.cookieValue(r, CookieName)
+		if err := a.checkCSRF(r, token); err != nil {
+			return nil, err
 		}
 	}
 	if token == "" {
-		return nil, kernel.Unauthorized("no credentials").WithFix("log in, or pass a Cadenza key as a Bearer token")
+		return nil, kernel.Unauthorized("no credentials").WithFix("sign in, or pass a Cadenza key as a Bearer token")
 	}
 	p, err := a.d.Access.Authenticate(r.Context(), token)
 	if err != nil {

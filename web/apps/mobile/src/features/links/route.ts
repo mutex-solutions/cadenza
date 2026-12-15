@@ -1,4 +1,4 @@
-import { parseLink, sourceForUrl, webUrl, type Source } from "@cadenza/core";
+import { parseAppLink, sourceForUrl, webUrl, type Source } from "@cadenza/core";
 
 /** Where a link takes the person (R46). */
 export type LinkRoute =
@@ -16,7 +16,7 @@ export type LinkRoute =
  * the sign-in that is waiting for it.
  */
 export function routeLink(text: string, sources: Source[], signedIn: (id: string) => boolean): LinkRoute {
-  const t = parseLink(text);
+  const t = parseAppLink(text);
   if (!t) return { kind: "invalid" };
   if (t.kind === "signin") return { kind: "ignore" };
   if (t.kind !== "artifact") return { kind: "web", url: webUrl(t) };

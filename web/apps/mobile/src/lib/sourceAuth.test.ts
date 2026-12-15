@@ -12,7 +12,7 @@ function setup(initial: SourceToken | null, now = 1_000_000) {
   const fetchFn = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     calls.push({ url, auth: (init?.headers as Record<string, string> | undefined)?.Authorization });
-    if (url.endsWith("/v1/auth/app/token")) return json({ access_token: "acc2", refresh_token: "ref2", expires_in: 900 });
+    if (url.endsWith("/v1/auth/app/token")) return json({ access_token: "acc2", refresh_token: "ref2", expires: now + 900_000 });
     return json({ ok: true });
   });
   const save = vi.fn(async (t: SourceToken) => {

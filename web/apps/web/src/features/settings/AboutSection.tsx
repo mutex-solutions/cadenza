@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { Version } from "@cadenza/core";
 import { useServices } from "../../app/services.tsx";
 
-/** Settings → Server and About: where this server is, its version, what Cadenza is, and Log out. */
+/** Settings → Server and About: where this server is, its version, what Cadenza is, and Sign out. */
 export function AboutSection({ onLogout }: { onLogout: () => void }) {
   const { client } = useServices();
   const [version, setVersion] = useState<Version | null>(null);
@@ -28,7 +28,7 @@ export function AboutSection({ onLogout }: { onLogout: () => void }) {
           </li>
           <li>
             <button type="button" className="set-cell set-add" onClick={onLogout}>
-              Log out
+              Sign out
             </button>
           </li>
         </ul>

@@ -21,7 +21,7 @@ func testAccess(t *testing.T, s Store) {
 	if got.ID != owner || got.PasswordHash != "h2" || !got.CreatedAt.Equal(t0) {
 		t.Fatalf("owner = %+v", got)
 	}
-	testWebSessions(t, a)
+	testSignin(t, a)
 
 	testMachineChanges(t, a)
 	_, err = a.GetMachine(ctx, "o_other", "m_1")
@@ -90,20 +90,6 @@ func testAgentSessions(t *testing.T, a access.Store) {
 	if len(sess) != 1 || sess[0].ID != "s_2" || sess[0].MachineName != "alpha" {
 		t.Fatalf("ListAgentSessions must skip revoked sessions and removed machines: %+v", sess)
 	}
-}
-
-func testWebSessions(t *testing.T, a access.Store) {
-	t.Helper()
-	ws := &access.WebSession{TokenHash: "th", Owner: owner, CreatedAt: t0, ExpiresAt: t0.Add(time.Hour)}
-	must(t, a.CreateWebSession(ctx, ws))
-	gws, err := a.GetWebSession(ctx, "th")
-	must(t, err)
-	if !gws.ExpiresAt.Equal(ws.ExpiresAt) {
-		t.Fatal("web session expiry lost")
-	}
-	must(t, a.DeleteWebSession(ctx, "th"))
-	_, err = a.GetWebSession(ctx, "th")
-	wantNotFound(t, err)
 }
 
 // testPairings pairs a new machine as "alpha" (m_2).

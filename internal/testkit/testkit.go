@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/access"
+	"github.com/mutex-solutions/cadenza/internal/account"
 	"github.com/mutex-solutions/cadenza/internal/adapter/sqlstore/sqlite"
 	"github.com/mutex-solutions/cadenza/internal/catalog"
 	"github.com/mutex-solutions/cadenza/internal/eventlog"
@@ -28,6 +29,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/legal"
 	"github.com/mutex-solutions/cadenza/internal/library"
+	"github.com/mutex-solutions/cadenza/internal/links"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/notify"
 	"github.com/mutex-solutions/cadenza/internal/permission"
@@ -42,6 +44,10 @@ type Env struct {
 	Blobs      *Blobs
 	Push       *Push
 	Access     *access.Service
+	Signin     *access.Signin
+	Accounts   *account.Service
+	Mail       *Mails // accounts' mail: invites
+	SigninMail *Mail  // sign-in's mail: email links
 	Library    *library.Service
 	Permission *permission.Service
 	Files      *files.Service
@@ -49,6 +55,7 @@ type Env struct {
 	Notify     *notify.Service
 	FileShare  *fileshare.Service
 	Legal      *legal.Service
+	Links      *links.Service
 	BaseURL    string
 }
 
@@ -65,13 +72,19 @@ func New(t testing.TB) *Env {
 	t.Cleanup(func() { st.Close() })
 	e := &Env{Store: st, Clock: kernel.NewFakeClock(Start), Bus: eventlog.NewBus(0), Blobs: NewBlobs(), Push: &Push{Name: "webpush"},
 		BaseURL: "https://cadenza.test"}
+	e.Mail = &Mails{}
+	e.Accounts = e.newAccounts(t, account.Config{PublicURL: e.BaseURL})
 	e.Access = access.NewService(st.Access(), e.Clock, e.Bus)
+	e.SigninMail = &Mail{}
+	e.Signin = access.NewSignin(access.SigninDeps{Store: st.Access(), Clock: e.Clock, Pub: e.Bus, Mailer: e.SigninMail, BaseURL: e.BaseURL, Gate: e.Accounts})
+	e.Access.UseGate(e.Accounts)
 	e.Files = files.NewService(st.Files(), e.Blobs, e.Clock)
+	e.Files.UseQuota(e.Accounts)
 	e.Catalog = catalog.NewService(st.Catalog(), Markdown{}, e.Clock)
 	e.Permission = permission.NewService(permission.Deps{Store: st.Permission(), Artifacts: library.Artifacts{Store: st.Library()},
 		Clock: e.Clock, Publisher: e.Bus})
 	e.Library = library.NewService(library.Deps{Store: st.Library(), Files: e.Files, Templates: e.Catalog, Renderer: Markdown{},
-		Clock: e.Clock, Publisher: e.Bus, Permissions: e.Permission, Sessions: e.Access, BaseURL: e.BaseURL})
+		Clock: e.Clock, Publisher: e.Bus, Permissions: e.Permission, Sessions: e.Access, Quota: e.Accounts, BaseURL: e.BaseURL})
 	e.Notify = notify.NewService(st.Notify(), []notify.Sender{e.Push}, e.Library, e.Clock,
 		slog.New(slog.NewTextHandler(io.Discard, nil)), "vapid-public")
 	legalSvc, err := legal.NewService(context.Background(), legal.Deps{Store: st.Legal(), Clock: e.Clock,
@@ -82,6 +95,7 @@ func New(t testing.TB) *Env {
 	e.Legal = legalSvc
 	e.FileShare = fileshare.NewService(fileshare.Deps{Library: e.Library, Files: e.Files, Blobs: e.Blobs, Settings: st.Settings(),
 		Clock: e.Clock, Key: ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize)), TempDir: t.TempDir()})
+	e.Links = links.NewService([]string{strings.TrimPrefix(e.BaseURL, "https://")}, e.Library, links.NoCopies{})
 	return e
 }
 
@@ -98,10 +112,11 @@ func (e *Env) Owner(t testing.TB) (kernel.OwnerID, string) {
 	if err := e.Access.Setup(ctx, "correct horse battery"); err != nil && !kernel.Is(err, kernel.KindConflict) {
 		t.Fatal(err)
 	}
-	tok, err := e.Access.Login(ctx, "correct horse battery")
+	g, _, err := e.Signin.PasswordLogin(ctx, access.Client{}, "correct horse battery")
 	if err != nil {
 		t.Fatal(err)
 	}
+	tok := g.Token
 	p, err := e.Access.Authenticate(ctx, tok)
 	if err != nil {
 		t.Fatal(err)

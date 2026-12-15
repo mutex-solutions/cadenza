@@ -2,16 +2,13 @@
 // server's sign-in page (passkey, email link, SSO), which comes back to the
 // app with a one-time code; the app redeems it with its own PKCE verifier for
 // a short-lived access token and a refresh token that changes on every use.
-//
-// The paths and bodies below are the proposed contract, matching the
-// sign-in step (4a) when it lands; until then servers answer 404 and the app
-// offers the password sign-in.
+// The server side is app-code and app-token (internal/spec/registry_signin.go).
 import { errorFromResponse } from "../client.ts";
 
-/** Where the browser returns to after signing in. */
+/** Where the browser returns to after signing in; the server adds the code. */
 export const APP_REDIRECT = "cadenza://signin";
-/** The server's sign-in page for apps, opened in the browser. */
-export const SIGNIN_PATH = "/app/signin";
+/** The server's sign-in page, opened in the browser; it hands off to the app. */
+export const SIGNIN_PATH = "/signin";
 /** Redeems a code or a refresh token for tokens (POST, JSON). */
 export const TOKEN_PATH = "/v1/auth/app/token";
 
@@ -61,13 +58,9 @@ export async function createPkce(c: CryptoDeps): Promise<Pkce> {
 
 /** signInUrl is the page the browser opens on a source. */
 export function signInUrl(origin: string, p: Pkce, redirect: string = APP_REDIRECT): string {
-  const q = new URLSearchParams({
-    response_type: "code",
-    code_challenge: p.challenge,
-    code_challenge_method: "S256",
-    state: p.state,
-    redirect_uri: redirect,
-  });
+  // The server keeps the redirect's query and adds the code, so state rides along.
+  const back = `${redirect}?${new URLSearchParams({ state: p.state }).toString()}`;
+  const q = new URLSearchParams({ app_challenge: p.challenge, app_redirect: back });
   return `${origin.replace(/\/+$/, "")}${SIGNIN_PATH}?${q.toString()}`;
 }
 
@@ -93,10 +86,11 @@ export function readSignInReturn(url: string, expectedState: string): SignInRetu
 interface TokenBody {
   access_token: string;
   refresh_token: string;
-  expires_in: number;
+  /** When the access token expires, in Unix milliseconds. */
+  expires: number;
 }
 
-async function postToken(fetchFn: typeof fetch, origin: string, body: object, now: number): Promise<Tokens> {
+async function postToken(fetchFn: typeof fetch, origin: string, body: object): Promise<Tokens> {
   const res = await fetchFn(`${origin.replace(/\/+$/, "")}${TOKEN_PATH}`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "application/json" },
@@ -105,17 +99,17 @@ async function postToken(fetchFn: typeof fetch, origin: string, body: object, no
   });
   if (!res.ok) throw await errorFromResponse(res);
   const t = (await res.json()) as TokenBody;
-  return { access: t.access_token, refresh: t.refresh_token, expiresAt: now + t.expires_in * 1000 };
+  return { access: t.access_token, refresh: t.refresh_token, expiresAt: t.expires };
 }
 
-/** exchangeCode redeems a sign-in code with the verifier. */
-export function exchangeCode(fetchFn: typeof fetch, origin: string, code: string, verifier: string, now: number): Promise<Tokens> {
-  return postToken(fetchFn, origin, { grant_type: "authorization_code", code, code_verifier: verifier, redirect_uri: APP_REDIRECT }, now);
+/** exchangeCode redeems a sign-in code with the verifier, naming this device for the owner's device list. */
+export function exchangeCode(fetchFn: typeof fetch, origin: string, code: string, verifier: string, deviceName: string): Promise<Tokens> {
+  return postToken(fetchFn, origin, { grant: "authorization_code", code, verifier, device_name: deviceName });
 }
 
 /** refreshTokens trades the refresh token for new tokens; the old refresh token stops working. */
-export function refreshTokens(fetchFn: typeof fetch, origin: string, refresh: string, now: number): Promise<Tokens> {
-  return postToken(fetchFn, origin, { grant_type: "refresh_token", refresh_token: refresh }, now);
+export function refreshTokens(fetchFn: typeof fetch, origin: string, refresh: string): Promise<Tokens> {
+  return postToken(fetchFn, origin, { grant: "refresh_token", refresh_token: refresh });
 }
 
 /** needsRefresh is true within a minute of the access token's expiry. */

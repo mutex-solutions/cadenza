@@ -14,10 +14,28 @@ type Service struct {
 	store Store
 	clock kernel.Clock
 	pub   Publisher
+	gate  Gate
 	// local turns on device approval (EnableLocalMode); consoleHash is the
 	// server console's key.
 	local       bool
 	consoleHash string
+}
+
+// Gate says whether an account may use the server at all (package account).
+// It is asked on every request, so it answers from memory.
+type Gate interface {
+	Suspended(owner kernel.OwnerID) bool
+}
+
+// UseGate makes every credential of a suspended account stop working.
+func (s *Service) UseGate(g Gate) { s.gate = g }
+
+// checkGate refuses a suspended account's credentials.
+func (s *Service) checkGate(owner kernel.OwnerID) error {
+	if s.gate != nil && s.gate.Suspended(owner) {
+		return kernel.Forbidden("this account is suspended").WithFix("ask the server's admins")
+	}
+	return nil
 }
 
 // NewService returns the access service over its ports.
@@ -47,8 +65,19 @@ func (s *Service) Setup(ctx context.Context, password string) error {
 		} else if !kernel.Is(err, kernel.KindNotFound) {
 			return err
 		}
-		return r.SaveOwner(ctx, &Owner{ID: kernel.OwnerID(kernel.NewID("o")), PasswordHash: hash, CreatedAt: s.clock.Now()})
+		return s.newOwner(ctx, r, hash)
 	})
+}
+
+// newOwner makes the first account: the password owner and its account
+// with the owner role (package account reads it).
+func (s *Service) newOwner(ctx context.Context, r Repo, hash string) error {
+	now := s.clock.Now()
+	o := &Owner{ID: kernel.OwnerID(kernel.NewID("o")), PasswordHash: hash, CreatedAt: now}
+	if err := r.SaveOwner(ctx, o); err != nil {
+		return err
+	}
+	return r.CreateSigninAccount(ctx, &Account{ID: o.ID, Role: AccountOwner, CreatedAt: now})
 }
 
 // ResetPassword replaces the owner password, or creates the owner. It is only
@@ -61,7 +90,7 @@ func (s *Service) ResetPassword(ctx context.Context, password string) error {
 	return s.store.InTx(ctx, func(r Repo) error {
 		o, err := r.GetOwner(ctx)
 		if kernel.Is(err, kernel.KindNotFound) {
-			return r.SaveOwner(ctx, &Owner{ID: kernel.OwnerID(kernel.NewID("o")), PasswordHash: hash, CreatedAt: s.clock.Now()})
+			return s.newOwner(ctx, r, hash)
 		}
 		if err != nil {
 			return err
@@ -71,34 +100,11 @@ func (s *Service) ResetPassword(ctx context.Context, password string) error {
 	})
 }
 
-// Login checks the password and returns a new web session token.
-func (s *Service) Login(ctx context.Context, password string) (string, error) {
-	o, err := s.store.GetOwner(ctx)
-	if kernel.Is(err, kernel.KindNotFound) {
-		return "", kernel.Conflict("no owner password is set yet").WithFix("open the app to set it up")
-	}
-	if err != nil {
-		return "", err
-	}
-	if !VerifyPassword(password, o.PasswordHash) {
-		return "", kernel.Unauthorized("wrong password")
-	}
-	token := kernel.NewSecret(PrefixWebSession)
-	now := s.clock.Now()
-	err = s.store.CreateWebSession(ctx, &WebSession{TokenHash: kernel.HashSecret(token), Owner: o.ID, CreatedAt: now, ExpiresAt: now.Add(WebSessionTTL)})
-	return token, err
-}
-
-// Logout ends a web session.
-func (s *Service) Logout(ctx context.Context, token string) error {
-	return s.store.DeleteWebSession(ctx, kernel.HashSecret(token))
-}
-
 // Authenticate resolves any Cadenza credential to a Principal.
 func (s *Service) Authenticate(ctx context.Context, token string) (*Principal, error) {
 	switch {
-	case strings.HasPrefix(token, PrefixWebSession):
-		return s.authWeb(ctx, token)
+	case strings.HasPrefix(token, PrefixWebSession), strings.HasPrefix(token, PrefixAppAccess):
+		return s.authDevice(ctx, token)
 	case strings.HasPrefix(token, PrefixMachine):
 		return s.authMachine(ctx, token)
 	case strings.HasPrefix(token, PrefixSession):
@@ -109,6 +115,7 @@ func (s *Service) Authenticate(ctx context.Context, token string) (*Principal, e
 	return nil, kernel.Unauthorized("not a Cadenza key")
 }
 
+// authWeb resolves a session of a device approved in Local mode (web_sessions).
 func (s *Service) authWeb(ctx context.Context, token string) (*Principal, error) {
 	ws, err := s.store.GetWebSession(ctx, kernel.HashSecret(token))
 	if kernel.Is(err, kernel.KindNotFound) {
@@ -119,6 +126,9 @@ func (s *Service) authWeb(ctx context.Context, token string) (*Principal, error)
 	}
 	if !s.clock.Now().Before(ws.ExpiresAt) {
 		return nil, kernel.Unauthorized("your login expired").WithFix("log in again")
+	}
+	if err := s.checkGate(ws.Owner); err != nil {
+		return nil, err
 	}
 	if ws.DeviceID != "" {
 		if err := s.checkDevice(ctx, ws.DeviceID); err != nil {
@@ -139,6 +149,9 @@ func (s *Service) authMachine(ctx context.Context, token string) (*Principal, er
 	if m.Removed() {
 		return nil, kernel.Unauthorized("this machine was removed").WithFix("run `cadenza login <server-url>` to pair it again")
 	}
+	if err := s.checkGate(m.Owner); err != nil {
+		return nil, err
+	}
 	if err := s.touchMachine(ctx, m); err != nil {
 		return nil, err
 	}
@@ -151,6 +164,9 @@ func (s *Service) authSession(ctx context.Context, token string) (*Principal, er
 		return nil, kernel.Unauthorized("unknown session key")
 	}
 	if err != nil {
+		return nil, err
+	}
+	if err := s.checkGate(as.Owner); err != nil {
 		return nil, err
 	}
 	now := s.clock.Now()

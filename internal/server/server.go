@@ -16,11 +16,13 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/access"
+	"github.com/mutex-solutions/cadenza/internal/account"
 	"github.com/mutex-solutions/cadenza/internal/adapter/diskblob"
 	"github.com/mutex-solutions/cadenza/internal/adapter/expopush"
 	"github.com/mutex-solutions/cadenza/internal/adapter/fcm"
 	"github.com/mutex-solutions/cadenza/internal/adapter/markdown"
 	"github.com/mutex-solutions/cadenza/internal/adapter/s3"
+	"github.com/mutex-solutions/cadenza/internal/adapter/smtpmail"
 	"github.com/mutex-solutions/cadenza/internal/adapter/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/adapter/sqlstore/postgres"
 	"github.com/mutex-solutions/cadenza/internal/adapter/sqlstore/sqlite"
@@ -32,6 +34,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/legal"
 	"github.com/mutex-solutions/cadenza/internal/library"
+	"github.com/mutex-solutions/cadenza/internal/links"
 	"github.com/mutex-solutions/cadenza/internal/notify"
 	"github.com/mutex-solutions/cadenza/internal/permission"
 	"github.com/mutex-solutions/cadenza/internal/server/httpapi"
@@ -43,6 +46,8 @@ import (
 // store is what both database engines provide.
 type store interface {
 	Access() access.Store
+	Account() account.Store
+	Archive() account.Archive
 	Library() library.Store
 	Permission() permission.Store
 	Files() files.Repo
@@ -68,6 +73,10 @@ type Server struct {
 	release func() error // gives up the claim on the database
 	bus     *eventlog.Bus
 	notify  *notify.Service
+	// signinSvc is signing in; its expired steps are cleaned while running.
+	signinSvc *access.Signin
+	// mailer is the one SMTP mailer (invites and sign-in links); nil without email.
+	mailer  account.Mailer
 	legal   *legal.Service
 	library *library.Service // swept for deletion and retention
 	// fileShare exports and opens .cadenza files, also from the console.
@@ -140,7 +149,12 @@ func (s *Server) build(ctx context.Context, version string) error {
 		return err
 	}
 	md := markdown.New()
+	accountSvc, err := s.accounts(ctx, blobs, clock)
+	if err != nil {
+		return err
+	}
 	accessSvc := access.NewService(s.store.Access(), clock, s.bus)
+	accessSvc.UseGate(accountSvc)
 	if s.cfg.Local() {
 		key := access.NewConsoleKey()
 		if err := writeConsoleKey(s.cfg.DataDir, key); err != nil {
@@ -149,11 +163,12 @@ func (s *Server) build(ctx context.Context, version string) error {
 		accessSvc.EnableLocalMode(key)
 	}
 	filesSvc := files.NewService(s.store.Files(), blobs, clock)
+	filesSvc.UseQuota(accountSvc)
 	catalogSvc := catalog.NewService(s.store.Catalog(), md, clock)
 	permSvc := permission.NewService(permission.Deps{Store: s.store.Permission(), Artifacts: library.Artifacts{Store: s.store.Library()},
 		Clock: clock, Publisher: s.bus})
 	librarySvc := library.NewService(library.Deps{Store: s.store.Library(), Files: filesSvc, Templates: catalogSvc, Renderer: md,
-		Clock: clock, Publisher: s.bus, Permissions: permSvc, Sessions: accessSvc, BaseURL: s.cfg.Hosted.WebURL})
+		Clock: clock, Publisher: s.bus, Permissions: permSvc, Sessions: accessSvc, Quota: accountSvc, BaseURL: s.cfg.Hosted.WebURL})
 	s.library = librarySvc
 	s.notify = notify.NewService(s.store.Notify(), senders, librarySvc, clock, s.log, vapidPublic)
 	if s.legal, err = legal.NewService(ctx, legal.Deps{Store: s.store.Legal(), Clock: clock, Log: s.log, Hosts: s.cfg.Hosts(),
@@ -164,8 +179,11 @@ func (s *Server) build(ctx context.Context, version string) error {
 		return err
 	}
 
-	api := httpapi.New(httpapi.Deps{Access: accessSvc, Library: librarySvc, Permission: permSvc, Files: filesSvc, Catalog: catalogSvc,
-		Notify: s.notify, FileShare: s.fileShare, Events: s.store.Events(), Bus: s.bus, Clock: clock, Log: s.log, Version: version,
+	if s.signinSvc, err = s.signin(clock, accountSvc); err != nil {
+		return err
+	}
+	api := httpapi.New(httpapi.Deps{Access: accessSvc, Signin: s.signinSvc, Accounts: accountSvc, Library: librarySvc, Permission: permSvc, Files: filesSvc, Catalog: catalogSvc,
+		Notify: s.notify, FileShare: s.fileShare, Links: links.NewService([]string{s.cfg.publicHost()}, librarySvc, links.NoCopies{}), Events: s.store.Events(), Bus: s.bus, Clock: clock, Log: s.log, Version: version,
 		MinCLIVersion: s.cfg.MinCLIVersion, MinAppVersion: s.cfg.MinAppVersion, SecureCookies: s.cfg.Secure(),
 		Mode: s.cfg.mode(), Legal: s.legal, LegalLinks: s.cfg.Hosted.Legal})
 	mcp := mcphttp.New(mcphttp.Deps{Access: accessSvc, Library: librarySvc, Files: filesSvc, Catalog: catalogSvc, Version: version})
@@ -173,29 +191,48 @@ func (s *Server) build(ctx context.Context, version string) error {
 	mux := http.NewServeMux()
 	mux.Handle("/v1/", api)
 	mux.Handle("/mcp", mcp)
+	mux.HandleFunc("GET "+access.SSOCallbackPath, api.SSOCallback)
 	if blobHandler != nil {
 		mux.Handle(diskblob.PathPrefix, blobHandler)
 	}
+	s.handleLinks(mux)
 	mux.Handle("GET /healthz", &health{s: s, storage: storage})
 	requests := observe.NewRequests()
 	mux.Handle("GET /metrics", &metrics{s: s, token: s.cfg.MetricsToken, requests: requests, streams: api.Streams, version: version})
-	s.cfg.Links.register(mux)
 	if s.cfg.Split() {
 		mux.Handle("/", toWebApp(s.cfg.Hosted.WebURL))
 	} else {
 		mux.Handle("/", webapp.Handler())
 	}
 	site := takedowns(s.legal, s.cfg.Hosted.WebURL, s.crossOrigin(mux))
-	h := s.secure(site)
-	if s.cfg.Local() {
-		h = localOnly(h)
-	}
+	h := localOnly(s.secure(site), func() bool { return s.cfg.Local() || !accountSvc.Public() })
 	s.handler = observe.Handler(h, s.log, requests, "GET /healthz", "GET /metrics")
 	return nil
 }
 
 // blobStore returns S3, or local disk in trial mode (with its HTTP handler),
 // and the check /healthz runs on it.
+// accounts builds the account context: the mode, email and limits.
+func (s *Server) accounts(ctx context.Context, blobs files.BlobStore, clock kernel.Clock) (*account.Service, error) {
+	var mailer account.Mailer
+	if s.cfg.Accounts.SMTPURL != "" {
+		m, err := smtpmail.New(smtpmail.Config{URL: s.cfg.Accounts.SMTPURL, From: s.cfg.Accounts.SMTPFrom})
+		if err != nil {
+			return nil, fmt.Errorf("email: %w", err)
+		}
+		mailer = m
+	}
+	s.mailer = mailer
+	bytes, _ := blobs.(account.Blobs) // disk and S3 storage both read and write bytes
+	svc := account.NewService(account.Deps{Store: s.store.Account(), Settings: s.store.Settings(), Mailer: mailer,
+		Archive: s.store.Archive(), Blobs: bytes, Clock: clock, Config: s.cfg.accountConfig()})
+	if err := svc.Load(ctx); err != nil {
+		return nil, fmt.Errorf("accounts: %w", err)
+	}
+	s.log.Info("server mode", "mode", svc.Mode(), "locked", s.cfg.Accounts.Mode != "", "email", mailer != nil)
+	return svc, nil
+}
+
 func (s *Server) blobStore(ctx context.Context) (files.BlobStore, checker, http.Handler, error) {
 	if !s.cfg.Trial() {
 		st, err := s3.New(s3.Config{Endpoint: s.cfg.S3.Endpoint, PublicEndpoint: s.cfg.S3.PublicEndpoint, Region: s.cfg.S3.Region,
@@ -331,6 +368,7 @@ func (s *Server) Run(ctx context.Context) error {
 		ReadTimeout: time.Minute, IdleTimeout: 2 * time.Minute}
 	go s.notify.Run(ctx, s.bus)
 	go s.pruneEvents(ctx)
+	go s.cleanSteps(ctx, s.signinSvc)
 	go s.sweep(ctx)
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ListenAndServe() }()

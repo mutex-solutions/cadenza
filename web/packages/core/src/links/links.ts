@@ -56,8 +56,8 @@ function parseApp(u: URL): LinkTarget | null {
   return web ? parseWeb(web) : null;
 }
 
-/** parseLink reads a web link, a cadenza:// link or a sign-in return; anything else is null. */
-export function parseLink(text: string): LinkTarget | null {
+/** parseAppLink reads a web link, a cadenza:// link or a sign-in return; anything else is null. */
+export function parseAppLink(text: string): LinkTarget | null {
   const u = parseUrl(text.trim());
   if (!u) return null;
   return u.protocol === "cadenza:" ? parseApp(u) : parseWeb(u);

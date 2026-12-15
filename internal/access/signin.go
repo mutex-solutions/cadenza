@@ -1,0 +1,227 @@
+package access
+
+import (
+	"context"
+	"encoding/json"
+	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/eventlog"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/spec"
+)
+
+// SigninDeps are the ports signing in uses. Passkeys, Mailer and SSO may be
+// nil: that method is then unavailable.
+type SigninDeps struct {
+	Store    Store
+	Clock    kernel.Clock
+	Pub      Publisher
+	Passkeys Passkeys
+	Mailer   Mailer
+	SSO      SSO
+	// BaseURL is the server's public address, for links and the SSO redirect.
+	BaseURL string
+	// AllowHTTPIssuer accepts an SSO provider without TLS (local trials only).
+	AllowHTTPIssuer bool
+	// Gate refuses a suspended account (package account); nil lets everyone in.
+	Gate Gate
+}
+
+// Signin implements signing in to Public and Hosted servers (ADR-0015):
+// passkeys, the email link, recovery codes, the password kept from v0.1,
+// company SSO, apps' one-time codes and refresh tokens, devices and the
+// security log.
+type Signin struct {
+	d     SigninDeps
+	tries *attempts
+}
+
+// NewSignin returns the sign-in use cases over their ports.
+func NewSignin(d SigninDeps) *Signin {
+	return &Signin{d: d, tries: newAttempts(d.Clock)}
+}
+
+// Client is who is asking to sign in: where from, with what, and what the
+// browser already holds.
+type Client struct {
+	IP        string
+	UserAgent string
+	// Binding is the browser's sign-in cookie: a step started in a browser
+	// finishes only in it.
+	Binding string
+	// OldToken is a session the browser already had; signing in replaces it.
+	OldToken string
+}
+
+// Grant is a finished sign-in: a new browser device and its token.
+type Grant struct {
+	Token        string
+	Device       *Device
+	NeedsPasskey bool
+}
+
+// Output is the grant as the API returns it.
+func (g Grant) Output() spec.SigninOutput {
+	return spec.SigninOutput{Token: g.Token, Expires: kernel.Millis(g.Device.ExpiresAt), NeedsPasskey: g.NeedsPasskey}
+}
+
+// mailReady reports whether email can be sent.
+func (s *Signin) mailReady() bool { return s.d.Mailer != nil && s.d.Mailer.Configured() }
+
+// settings reads the server's sign-in settings, or the defaults.
+func (s *Signin) settings(ctx context.Context, r Repo) (Settings, error) {
+	raw, err := r.SigninSettings(ctx)
+	if kernel.Is(err, kernel.KindNotFound) {
+		return DefaultSettings(), nil
+	}
+	if err != nil {
+		return Settings{}, err
+	}
+	st := DefaultSettings()
+	if err := json.Unmarshal(raw, &st); err != nil {
+		return Settings{}, kernel.Internal(err, "read sign-in settings")
+	}
+	return st, nil
+}
+
+// Methods is what the sign-in page offers. A server upgraded from v0.1
+// shows the password while its owner has no passkey (R48).
+func (s *Signin) Methods(ctx context.Context) (spec.SigninMethods, error) {
+	st, err := s.settings(ctx, s.d.Store)
+	if err != nil {
+		return spec.SigninMethods{}, err
+	}
+	m := st.Methods(s.mailReady())
+	m.Passkey = m.Passkey && s.d.Passkeys != nil
+	if !m.Password && !m.SSOOnly {
+		legacy, err := s.passwordOnly(ctx, s.d.Store)
+		if err != nil {
+			return m, err
+		}
+		m.Password = legacy
+	}
+	return m, nil
+}
+
+// passwordOnly reports whether the owner signs in with a v0.1 password and
+// has no passkey yet.
+func (s *Signin) passwordOnly(ctx context.Context, r Repo) (bool, error) {
+	o, err := r.GetOwner(ctx)
+	if kernel.Is(err, kernel.KindNotFound) {
+		return false, nil
+	}
+	if err != nil || o.PasswordHash == "" {
+		return false, err
+	}
+	pks, err := r.ListPasskeys(ctx, o.ID)
+	return len(pks) == 0, err
+}
+
+// Open signs in an account that another part of the server has already
+// verified (accepting an invite, ADR-0015), on a new browser device.
+func (s *Signin) Open(ctx context.Context, c Client, id kernel.OwnerID, method string) (Grant, error) {
+	acct, err := s.account(ctx, id)
+	if err != nil {
+		return Grant{}, err
+	}
+	return s.open(ctx, c, acct, method)
+}
+
+// open signs an account in on a new browser device: the browser's old
+// session ends (a fresh session id after signing in, R52), the sign-in is
+// logged and announced.
+func (s *Signin) open(ctx context.Context, c Client, acct *Account, method string) (Grant, error) {
+	if s.d.Gate != nil && s.d.Gate.Suspended(acct.ID) {
+		return Grant{}, kernel.Forbidden("this account is suspended").WithFix("ask the server's admins")
+	}
+	now := s.d.Clock.Now()
+	token := kernel.NewSecret(PrefixWebSession)
+	d := &Device{ID: kernel.NewID("d"), Account: acct.ID, Kind: DeviceBrowser, Name: DeviceName(c.UserAgent), Where: c.IP,
+		Method: method, TokenHash: kernel.HashSecret(token), CreatedAt: now, LastUsedAt: now, ExpiresAt: now.Add(WebSessionTTL)}
+	if method == spec.MethodSSO {
+		d.Idle = SSOIdle
+	}
+	d.TokenExpiresAt = d.ExpiresAt
+	needs, err := s.withoutPasskey(ctx, acct.ID)
+	if err != nil {
+		return Grant{}, err
+	}
+	err = s.inTx(ctx, func(r Repo, b *eventlog.Batch) error {
+		if err := s.endOld(ctx, r, c.OldToken, now); err != nil {
+			return err
+		}
+		return s.addDevice(ctx, r, b, d)
+	})
+	return Grant{Token: token, Device: d, NeedsPasskey: needs}, err
+}
+
+// addDevice stores a new device, logs it and tells the account's apps.
+func (s *Signin) addDevice(ctx context.Context, r Repo, b *eventlog.Batch, d *Device) error {
+	if err := r.CreateSigninDevice(ctx, d); err != nil {
+		return err
+	}
+	if err := s.log(ctx, r, d.Account, spec.LogSignin, d, ""); err != nil {
+		return err
+	}
+	_, err := b.Append(ctx, r, eventlog.Event{Owner: d.Account, Kind: spec.EventDeviceSignedIn, RefID: d.ID, At: d.CreatedAt})
+	return err
+}
+
+// endOld signs out the session a browser had before signing in again.
+func (s *Signin) endOld(ctx context.Context, r Repo, token string, now time.Time) error {
+	if token == "" {
+		return nil
+	}
+	old, err := r.GetSigninDeviceByToken(ctx, kernel.HashSecret(token))
+	if kernel.Is(err, kernel.KindNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	_, err = r.EndSigninDevice(ctx, old.Account, old.ID, now)
+	return err
+}
+
+// withoutPasskey reports whether the account has no passkey yet.
+func (s *Signin) withoutPasskey(ctx context.Context, account kernel.OwnerID) (bool, error) {
+	pks, err := s.d.Store.ListPasskeys(ctx, account)
+	return len(pks) == 0, err
+}
+
+// inTx runs fn in one transaction whose events reach the live bus after it commits.
+func (s *Signin) inTx(ctx context.Context, fn func(Repo, *eventlog.Batch) error) error {
+	batch := s.d.Pub.Batch()
+	return eventlog.InTx(ctx, batch, s.d.Store.InTx, func(r Repo) error { return fn(r, batch) })
+}
+
+// log writes one line of the account's security log.
+func (s *Signin) log(ctx context.Context, r Repo, account kernel.OwnerID, kind string, d *Device, detail string) error {
+	e := &SecurityEntry{ID: kernel.NewID("sl"), Account: account, At: s.d.Clock.Now(), Kind: kind, Detail: detail}
+	if d != nil {
+		e.Method, e.Device, e.Where = d.Method, d.Name, d.Where
+	}
+	return r.AppendSecurity(ctx, e)
+}
+
+// fail records a failed sign-in for an account, counts it, and returns
+// cause (or the error writing the record).
+func (s *Signin) fail(ctx context.Context, acct *Account, c Client, method string, cause error) error {
+	s.tries.add("fail:" + string(acct.ID))
+	e := &SecurityEntry{ID: kernel.NewID("sl"), Account: acct.ID, At: s.d.Clock.Now(), Kind: spec.LogSigninFailed,
+		Method: method, Device: DeviceName(c.UserAgent), Where: c.IP}
+	if err := s.d.Store.AppendSecurity(ctx, e); err != nil {
+		return err
+	}
+	return cause
+}
+
+// slowed reports whether an account had too many failures lately.
+func (s *Signin) slowed(account kernel.OwnerID) bool {
+	return s.tries.over("fail:"+string(account), failuresPerAccount)
+}
+
+// account returns an account, which must exist.
+func (s *Signin) account(ctx context.Context, id kernel.OwnerID) (*Account, error) {
+	return s.d.Store.Account(ctx, id)
+}

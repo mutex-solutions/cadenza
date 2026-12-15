@@ -1,11 +1,7 @@
 package spec
 
-// Server modes (ADR-0011). Local is one person's space on a private network,
-// where each new phone or browser is approved once (R67); Public signs in.
-const (
-	ModeLocal  = "local"
-	ModePublic = "public"
-)
+// In Local mode (ModeLocal, account.go) each new phone or browser is
+// approved once (R67).
 
 // EventDeviceChanged is sent when a device asked to connect, was approved,
 // denied or removed. The app refreshes its device list and pending requests.

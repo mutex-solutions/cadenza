@@ -48,7 +48,7 @@ func (s *Service) ApproveDevice(ctx context.Context, owner kernel.OwnerID, code 
 	var out spec.TrustedDevice
 	err := s.decideDevice(ctx, code, func(r Repo, d *DeviceRequest) error {
 		now := s.clock.Now()
-		dev := &Device{ID: kernel.NewID("dv"), Owner: owner, Name: d.Name, CreatedAt: now, LastSeenAt: now}
+		dev := &TrustedDevice{ID: kernel.NewID("dv"), Owner: owner, Name: d.Name, CreatedAt: now, LastSeenAt: now}
 		if err := r.CreateTrustedDevice(ctx, dev); err != nil {
 			return err
 		}

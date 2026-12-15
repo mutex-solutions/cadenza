@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { looksLikeLink, openInCadenzaUrl, parseLink, webUrl, type LinkTarget } from "./links.ts";
+import { looksLikeLink, openInCadenzaUrl, parseAppLink, webUrl, type LinkTarget } from "./links.ts";
 
 const O = "https://cadenza.mutex.solutions";
 
-describe("parseLink", () => {
+describe("parseAppLink", () => {
   it.each<[string, LinkTarget | null]>([
     [`${O}/a/abc123XYZ`, { kind: "artifact", origin: O, id: "abc123XYZ" }],
     [` ${O}/a/abc123XYZ/ `, { kind: "artifact", origin: O, id: "abc123XYZ" }],
@@ -32,7 +32,7 @@ describe("parseLink", () => {
     ["check the build", null],
     ["", null],
   ])("%s", (text, want) => {
-    expect(parseLink(text)).toEqual(want);
+    expect(parseAppLink(text)).toEqual(want);
   });
 });
 
@@ -43,7 +43,7 @@ describe("webUrl and openInCadenzaUrl", () => {
     [{ kind: "shared", origin: O, id: "abcd" } as const, `${O}/s/abcd`],
   ])("%o → %s", (t, url) => {
     expect(webUrl(t)).toBe(url);
-    expect(parseLink(openInCadenzaUrl(url))).toEqual(t);
+    expect(parseAppLink(openInCadenzaUrl(url))).toEqual(t);
   });
 });
 

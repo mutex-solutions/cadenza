@@ -29,10 +29,54 @@ export interface AccessSettings {
   level: number;
 }
 
+export interface Account {
+  id: string;
+  email: string;
+  name: string;
+  role: string;
+  suspended: boolean;
+  created_at: number;
+  usage: Usage;
+}
+
+export interface AccountList {
+  accounts: Account[];
+}
+
+export interface AccountQuotaInput {
+  max_artifacts: number;
+  max_bytes: number;
+}
+
+export interface AccountReportList {
+  reports: ReportSummary[];
+}
+
+export interface AccountRoleInput {
+  role: string;
+}
+
+export interface AccountSuspendInput {
+  suspended: boolean;
+  reason?: string;
+}
+
 export interface AckInput {
   cursor: number;
   reply_ids?: string[];
   versions?: ArtifactVersion[];
+}
+
+export interface AdminAction {
+  at: number;
+  actor: string;
+  action: string;
+  target: string;
+  detail?: string;
+}
+
+export interface AdminLog {
+  items: AdminAction[];
 }
 
 export interface AgentReplyInput {
@@ -46,6 +90,29 @@ export interface AnswerInput {
   verdict?: string;
   files?: FileRef[];
   artifacts?: string[];
+}
+
+export interface AppCodeInput {
+  challenge: string;
+  redirect: string;
+}
+
+export interface AppCodeOutput {
+  url: string;
+}
+
+export interface AppTokenInput {
+  grant: string;
+  code?: string;
+  verifier?: string;
+  refresh_token?: string;
+  device_name?: string;
+}
+
+export interface AppTokenOutput {
+  access_token: string;
+  expires: number;
+  refresh_token: string;
 }
 
 export interface ArtifactAccess {
@@ -135,6 +202,16 @@ export interface AttachmentView {
   version?: number;
   data?: unknown;
   file?: FileRef;
+}
+
+export interface CeremonyInput {
+  ceremony_id: string;
+  response: unknown;
+}
+
+export interface CeremonyOutput {
+  ceremony_id: string;
+  options: unknown;
 }
 
 export interface Counter {
@@ -259,6 +336,18 @@ export interface DraftSummary {
   updated_at: number;
 }
 
+export interface EmailAddressInput {
+  email: string;
+}
+
+export interface EmailLinkFinishInput {
+  token: string;
+}
+
+export interface EmailLinkInput {
+  email: string;
+}
+
 export interface Error {
   error: ErrorBody;
 }
@@ -347,6 +436,45 @@ export interface GrantOutput {
   grant: string;
 }
 
+export interface ImportOutput {
+  artifacts: number;
+  files: number;
+}
+
+export interface Invite {
+  id: string;
+  email: string;
+  role: string;
+  invited_by: string;
+  created_at: number;
+  expires_at: number;
+}
+
+export interface InviteInfo {
+  email: string;
+  role: string;
+  invited_by: string;
+  expires_at: number;
+}
+
+export interface InviteInput {
+  email: string;
+  role: string;
+}
+
+export interface InviteList {
+  invites: Invite[];
+}
+
+export interface InviteOutput extends Invite {
+  link: string;
+  emailed: boolean;
+}
+
+export interface InviteTokenInput {
+  token: string;
+}
+
 export interface Legal {
   terms_url?: string;
   terms_version?: string;
@@ -407,6 +535,19 @@ export interface LibraryQuery {
   archived?: boolean;
 }
 
+export interface LinkQuery {
+  url: string;
+}
+
+export interface LinkResolution {
+  state: string;
+  kind: string;
+  host: string;
+  id: string;
+  url: string;
+  title?: string;
+}
+
 export interface LoginInput {
   password: string;
 }
@@ -441,6 +582,11 @@ export interface MakeTemplateOutput {
 
 export interface Me {
   owner_id: string;
+  role: string;
+  email: string;
+  name: string;
+  mode: string;
+  needs_passkey?: boolean;
 }
 
 export interface Mute {
@@ -529,6 +675,27 @@ export interface PairStartOutput {
   expires: number;
 }
 
+export interface PasskeyAdded {
+  passkey: PasskeyView;
+  recovery_codes?: string[];
+}
+
+export interface PasskeyList {
+  passkeys: PasskeyView[];
+}
+
+export interface PasskeyStartInput {
+  name?: string;
+}
+
+export interface PasskeyView {
+  id: string;
+  name: string;
+  created_at: number;
+  last_used_at?: number;
+  synced: boolean;
+}
+
 export interface PendingDevice {
   id: string;
   name: string;
@@ -572,6 +739,14 @@ export interface QuestionView {
   replaced_by?: string;
   review?: boolean;
   created_at: number;
+}
+
+export interface RecoveryCodes {
+  codes: string[];
+}
+
+export interface RecoveryInput {
+  code: string;
 }
 
 export interface RenameArtifactInput {
@@ -638,6 +813,28 @@ export interface ReportOutput {
   status: string;
 }
 
+export interface ReportResolveInput {
+  action: string;
+  note?: string;
+}
+
+export interface ReportSummary {
+  id: string;
+  kind: string;
+  title: string;
+  reason: string;
+  reporter: string;
+  account_id: string;
+  account_name: string;
+  status: string;
+  handled_by?: string;
+  created_at: number;
+}
+
+export interface ReportView extends ReportSummary {
+  snapshot: string;
+}
+
 export interface Response {
   id: string;
   kind: string;
@@ -674,6 +871,55 @@ export interface Retention {
 
 export interface RetentionInput {
   archived_days: number;
+}
+
+export interface SSOButton {
+  name: string;
+}
+
+export interface SSOSettings {
+  on: boolean;
+  name: string;
+  issuer: string;
+  client_id: string;
+  client_secret?: string;
+  domains?: string[];
+  group?: string;
+  admin_group?: string;
+  only?: boolean;
+}
+
+export interface SSOStartInput {
+  return?: string;
+}
+
+export interface SSOStartOutput {
+  url: string;
+}
+
+export interface SecurityEntry {
+  id: string;
+  at: number;
+  kind: string;
+  method?: string;
+  device?: string;
+  where?: string;
+  detail?: string;
+}
+
+export interface SecurityLog {
+  entries: SecurityEntry[];
+}
+
+export interface ServerMode {
+  mode: string;
+  locked: boolean;
+  public_url: string;
+  email: boolean;
+}
+
+export interface ServerModeInput {
+  mode: string;
 }
 
 export interface Session {
@@ -732,6 +978,45 @@ export interface ShowOutput {
   post: string;
   url: string;
   question?: string;
+}
+
+export interface SigninDevice {
+  id: string;
+  name: string;
+  kind: string;
+  where?: string;
+  method: string;
+  created_at: number;
+  last_used_at: number;
+  current?: boolean;
+}
+
+export interface SigninDeviceList {
+  devices: SigninDevice[];
+}
+
+export interface SigninMethods {
+  passkey: boolean;
+  email_link: boolean;
+  password: boolean;
+  sso?: SSOButton;
+  sso_only?: boolean;
+}
+
+export interface SigninOutput {
+  token?: string;
+  expires?: number;
+  second_factor?: string;
+  needs_passkey?: boolean;
+}
+
+export interface SigninSettings {
+  passkey: boolean;
+  email_link: boolean;
+  password: boolean;
+  sso?: SSOSettings;
+  mail_ready: boolean;
+  redirect_uri: string;
 }
 
 export interface Spot {
@@ -831,6 +1116,14 @@ export interface UploadResponse {
   existing: string[];
 }
 
+export interface Usage {
+  artifacts: number;
+  bytes: number;
+  machines: number;
+  max_artifacts: number;
+  max_bytes: number;
+}
+
 export interface Version {
   server: string;
   api: number;
@@ -889,6 +1182,7 @@ export const endpoints = {
   "version": { method: "GET", path: "/v1/version", auth: "none", summary: "Server and API version." },
   "setup": { method: "POST", path: "/v1/auth/setup", auth: "none", summary: "Set the owner password on first run. Fails once a password exists." },
   "login": { method: "POST", path: "/v1/auth/login", auth: "none", summary: "Log in with the owner password." },
+  "link-resolve": { method: "GET", path: "/v1/links/resolve", auth: "none", summary: "What a pasted Cadenza link points at: open it, open it read-only, sign in first, or not found." },
   "logout": { method: "POST", path: "/v1/auth/logout", auth: "owner", summary: "Log out." },
   "me": { method: "GET", path: "/v1/me", auth: "owner", summary: "The logged-in owner." },
   "thread-view": { method: "GET", path: "/v1/threads/{id}", auth: "owner", summary: "One thread with its posts, questions and replies." },
@@ -944,6 +1238,45 @@ export const endpoints = {
   "mutes": { method: "GET", path: "/v1/mutes", auth: "owner", summary: "Sessions and machines whose access requests are refused." },
   "mute-add": { method: "POST", path: "/v1/mutes", auth: "owner", summary: "Refuse access requests from a session or a machine. Muting it twice is the same as once." },
   "mute-remove": { method: "DELETE", path: "/v1/mutes/{id}", auth: "owner", summary: "Take requests from a muted session or machine again." },
+  "signin-methods": { method: "GET", path: "/v1/auth/methods", auth: "none", summary: "Which sign-in methods this server offers." },
+  "passkey-login-start": { method: "POST", path: "/v1/auth/passkey/start", auth: "none", summary: "Start signing in with a passkey." },
+  "passkey-login-finish": { method: "POST", path: "/v1/auth/passkey/finish", auth: "none", summary: "Finish signing in with a passkey." },
+  "email-link": { method: "POST", path: "/v1/auth/email", auth: "none", summary: "Email a one-time sign-in link, valid 10 minutes, for this browser. Never says whether the account exists." },
+  "email-link-finish": { method: "POST", path: "/v1/auth/email/finish", auth: "none", summary: "Sign in with an emailed link, in the browser that asked for it." },
+  "recovery-signin": { method: "POST", path: "/v1/auth/recovery", auth: "none", summary: "Sign in with a recovery code; each works once." },
+  "sso-start": { method: "POST", path: "/v1/auth/sso/start", auth: "none", summary: "Start a company SSO sign-in; the browser goes to the returned address." },
+  "app-token": { method: "POST", path: "/v1/auth/app/token", auth: "none", summary: "An app exchanges its one-time code, or renews; a refresh token works once, and reuse signs the device out." },
+  "app-code": { method: "POST", path: "/v1/auth/app/code", auth: "owner", summary: "Hand this sign-in to the app that opened it: a one-time code for its own verifier." },
+  "passkeys": { method: "GET", path: "/v1/auth/passkeys", auth: "owner", summary: "Your passkeys." },
+  "passkey-add-start": { method: "POST", path: "/v1/auth/passkeys/start", auth: "owner", summary: "Start adding a passkey." },
+  "passkey-add-finish": { method: "POST", path: "/v1/auth/passkeys/finish", auth: "owner", summary: "Finish adding a passkey; the first one comes with recovery codes." },
+  "passkey-remove": { method: "DELETE", path: "/v1/auth/passkeys/{id}", auth: "owner", summary: "Remove a passkey." },
+  "recovery-codes-new": { method: "POST", path: "/v1/auth/recovery-codes", auth: "owner", summary: "New recovery codes; the old ones stop working." },
+  "email-address": { method: "POST", path: "/v1/auth/email-address", auth: "owner", summary: "Set the email address sign-in links go to." },
+  "signin-devices": { method: "GET", path: "/v1/auth/devices", auth: "owner", summary: "Browsers and phones where you are signed in." },
+  "signin-device-end": { method: "DELETE", path: "/v1/auth/devices/{id}", auth: "owner", summary: "Sign out one device." },
+  "signin-devices-end-others": { method: "POST", path: "/v1/auth/devices/end-others", auth: "owner", summary: "Sign out everywhere else." },
+  "security-log": { method: "GET", path: "/v1/auth/log", auth: "owner", summary: "Sign-ins, failures, setting changes and detected token reuse, newest first." },
+  "signin-settings": { method: "GET", path: "/v1/auth/settings", auth: "owner", summary: "This server's sign-in methods and company SSO." },
+  "signin-settings-set": { method: "POST", path: "/v1/auth/settings", auth: "owner", summary: "Change the sign-in methods and company SSO." },
+  "server-mode": { method: "GET", path: "/v1/server/mode", auth: "owner", summary: "Local or Public, and whether CADENZA_MODE locks it." },
+  "server-mode-set": { method: "POST", path: "/v1/server/mode", auth: "owner", summary: "Switch between Local and Public. Refused when CADENZA_MODE locks it." },
+  "usage": { method: "GET", path: "/v1/account/usage", auth: "owner", summary: "What your account stores, against its limits." },
+  "account-export": { method: "GET", path: "/v1/account/export", auth: "owner", summary: "Download everything in your account as one .zip file: artifacts, files, versions, permissions and settings." },
+  "account-import": { method: "POST", path: "/v1/account/import", auth: "owner", summary: "Add an export (.zip, sent as the body) to your account. Machines and devices pair again." },
+  "accounts": { method: "GET", path: "/v1/accounts", auth: "owner", summary: "Every account with its role and usage; never its content." },
+  "account-role": { method: "POST", path: "/v1/accounts/{id}/role", auth: "owner", summary: "Make an account an admin or a member." },
+  "account-suspend": { method: "POST", path: "/v1/accounts/{id}/suspend", auth: "owner", summary: "Suspend an account (its sign-ins and keys stop) or lift the suspension." },
+  "account-quota": { method: "POST", path: "/v1/accounts/{id}/quota", auth: "owner", summary: "Set one account's limits; 0 uses the server's default." },
+  "invites": { method: "GET", path: "/v1/invites", auth: "owner", summary: "Invites not yet used." },
+  "invite-create": { method: "POST", path: "/v1/invites", auth: "owner", summary: "Invite someone by email. The link lasts 14 days." },
+  "invite-revoke": { method: "DELETE", path: "/v1/invites/{id}", auth: "owner", summary: "Cancel an invite; its link stops working." },
+  "invite-check": { method: "POST", path: "/v1/invites/check", auth: "none", summary: "What an invite link is for, for the sign-up page." },
+  "invite-stop": { method: "POST", path: "/v1/invites/stop", auth: "none", summary: "Stop all invites to the address an invite link was sent to." },
+  "account-reports": { method: "GET", path: "/v1/admin/reports", auth: "owner", summary: "Reports of copies and people, open first; never the snapshot." },
+  "account-report": { method: "GET", path: "/v1/admin/reports/{id}", auth: "owner", summary: "Handle one report: its snapshot, seen only by the admin handling it." },
+  "account-report-resolve": { method: "POST", path: "/v1/admin/reports/{id}/resolve", auth: "owner", summary: "Close a report: dismiss it, remove the copy or suspend the account." },
+  "admin-log": { method: "GET", path: "/v1/admin/log", auth: "owner", summary: "What admins did: roles, suspensions, invites, quotas, reports and mode changes." },
 } as const satisfies Record<string, Endpoint>;
 
 export type EndpointName = keyof typeof endpoints;
@@ -981,6 +1314,7 @@ export interface EndpointTypes {
   "version": { input: void; output: Version };
   "setup": { input: SetupInput; output: LoginOutput };
   "login": { input: LoginInput; output: LoginOutput };
+  "link-resolve": { input: void; output: LinkResolution };
   "logout": { input: void; output: void };
   "me": { input: void; output: Me };
   "thread-view": { input: void; output: ThreadView };
@@ -1036,10 +1370,50 @@ export interface EndpointTypes {
   "mutes": { input: void; output: MuteList };
   "mute-add": { input: MuteInput; output: Mute };
   "mute-remove": { input: void; output: void };
+  "signin-methods": { input: void; output: SigninMethods };
+  "passkey-login-start": { input: void; output: CeremonyOutput };
+  "passkey-login-finish": { input: CeremonyInput; output: SigninOutput };
+  "email-link": { input: EmailLinkInput; output: void };
+  "email-link-finish": { input: EmailLinkFinishInput; output: SigninOutput };
+  "recovery-signin": { input: RecoveryInput; output: SigninOutput };
+  "sso-start": { input: SSOStartInput; output: SSOStartOutput };
+  "app-token": { input: AppTokenInput; output: AppTokenOutput };
+  "app-code": { input: AppCodeInput; output: AppCodeOutput };
+  "passkeys": { input: void; output: PasskeyList };
+  "passkey-add-start": { input: PasskeyStartInput; output: CeremonyOutput };
+  "passkey-add-finish": { input: CeremonyInput; output: PasskeyAdded };
+  "passkey-remove": { input: void; output: void };
+  "recovery-codes-new": { input: void; output: RecoveryCodes };
+  "email-address": { input: EmailAddressInput; output: void };
+  "signin-devices": { input: void; output: SigninDeviceList };
+  "signin-device-end": { input: void; output: void };
+  "signin-devices-end-others": { input: void; output: void };
+  "security-log": { input: void; output: SecurityLog };
+  "signin-settings": { input: void; output: SigninSettings };
+  "signin-settings-set": { input: SigninSettings; output: SigninSettings };
+  "server-mode": { input: void; output: ServerMode };
+  "server-mode-set": { input: ServerModeInput; output: ServerMode };
+  "usage": { input: void; output: Usage };
+  "account-export": { input: void; output: void };
+  "account-import": { input: void; output: ImportOutput };
+  "accounts": { input: void; output: AccountList };
+  "account-role": { input: AccountRoleInput; output: void };
+  "account-suspend": { input: AccountSuspendInput; output: void };
+  "account-quota": { input: AccountQuotaInput; output: void };
+  "invites": { input: void; output: InviteList };
+  "invite-create": { input: InviteInput; output: InviteOutput };
+  "invite-revoke": { input: void; output: void };
+  "invite-check": { input: InviteTokenInput; output: InviteInfo };
+  "invite-stop": { input: InviteTokenInput; output: void };
+  "account-reports": { input: void; output: AccountReportList };
+  "account-report": { input: void; output: ReportView };
+  "account-report-resolve": { input: ReportResolveInput; output: void };
+  "admin-log": { input: void; output: AdminLog };
 }
 
 /** Query string types of the endpoints that take one. */
 export interface EndpointQueries {
+  "link-resolve": LinkQuery;
   "library": LibraryQuery;
 }
 

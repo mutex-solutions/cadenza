@@ -43,16 +43,10 @@ describe("createPkce", () => {
 });
 
 describe("signInUrl", () => {
-  it("opens the server's app sign-in page with the challenge", () => {
+  it("opens the server's sign-in page with the challenge and a redirect carrying the state", () => {
     const u = new URL(signInUrl("https://home.lan/", { verifier: "v", challenge: "c", state: "s" }));
-    expect(u.origin + u.pathname).toBe("https://home.lan/app/signin");
-    expect(Object.fromEntries(u.searchParams)).toEqual({
-      response_type: "code",
-      code_challenge: "c",
-      code_challenge_method: "S256",
-      state: "s",
-      redirect_uri: APP_REDIRECT,
-    });
+    expect(u.origin + u.pathname).toBe("https://home.lan/signin");
+    expect(Object.fromEntries(u.searchParams)).toEqual({ app_challenge: "c", app_redirect: `${APP_REDIRECT}?state=s` });
   });
 });
 
@@ -70,22 +64,26 @@ describe("readSignInReturn", () => {
 });
 
 describe("tokens", () => {
-  const ok = { body: { access_token: "a2", refresh_token: "r2", expires_in: 600 } };
+  const ok = { body: { access_token: "a2", refresh_token: "r2", expires: 601_000 } };
   it("exchanges a code with the verifier", async () => {
     const f = fakeFetch({ "POST /v1/auth/app/token": () => ok });
-    expect(await exchangeCode(f.fetch, "https://home.lan", "c1", "v1", 1000)).toEqual({ access: "a2", refresh: "r2", expiresAt: 601_000 });
-    expect(f.calls[0]?.body).toEqual({ grant_type: "authorization_code", code: "c1", code_verifier: "v1", redirect_uri: APP_REDIRECT });
+    expect(await exchangeCode(f.fetch, "https://home.lan", "c1", "v1", "Pixel 9 (Cadenza app)")).toEqual({
+      access: "a2",
+      refresh: "r2",
+      expiresAt: 601_000,
+    });
+    expect(f.calls[0]?.body).toEqual({ grant: "authorization_code", code: "c1", verifier: "v1", device_name: "Pixel 9 (Cadenza app)" });
   });
   it("refreshes", async () => {
     const f = fakeFetch({ "POST /v1/auth/app/token": () => ok });
-    await refreshTokens(f.fetch, "https://home.lan", "r1", 0);
-    expect(f.calls[0]?.body).toEqual({ grant_type: "refresh_token", refresh_token: "r1" });
+    await refreshTokens(f.fetch, "https://home.lan", "r1");
+    expect(f.calls[0]?.body).toEqual({ grant: "refresh_token", refresh_token: "r1" });
   });
   it("throws the server's error", async () => {
     const f = fakeFetch({
       "POST /v1/auth/app/token": () => ({ status: 401, body: { error: { kind: "unauthorized", message: "Signed out" } } }),
     });
-    const err = await refreshTokens(f.fetch, "https://home.lan", "old", 0).catch((e: unknown) => e);
+    const err = await refreshTokens(f.fetch, "https://home.lan", "old").catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ApiError);
     expect((err as ApiError).unauthorized).toBe(true);
   });

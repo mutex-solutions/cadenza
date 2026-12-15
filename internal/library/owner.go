@@ -186,6 +186,16 @@ func (s *Service) AddReply(ctx context.Context, owner kernel.OwnerID, in spec.Re
 	return out, err
 }
 
+// ArtifactTitle is the title of one of the owner's artifacts, or not found
+// (links/resolve).
+func (s *Service) ArtifactTitle(ctx context.Context, owner kernel.OwnerID, id string) (string, error) {
+	row, err := s.store.GetThreadRow(ctx, owner, id)
+	if err != nil {
+		return "", err
+	}
+	return row.Title, nil
+}
+
 // checkReplyKind checks what each kind of reply needs, and its extra data.
 func checkReplyKind(in spec.ReplyInput) error {
 	switch in.Kind {

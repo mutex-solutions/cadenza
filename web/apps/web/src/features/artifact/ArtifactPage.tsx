@@ -3,6 +3,7 @@ import { agentLabel, artifactCrumbs, artifactMeta, isOwnArtifact, ruleLabel } fr
 import { Link, navigate } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
 import { ErrorText } from "../../components/ErrorText.tsx";
+import { OpenInCadenza } from "../links/OpenInCadenza.tsx";
 import { ArtifactBody } from "./ArtifactBody.tsx";
 import { ArtifactDialogs } from "./ArtifactDialogs.tsx";
 import { ArtifactHeader } from "./ArtifactHeader.tsx";
@@ -10,7 +11,7 @@ import { copyText } from "./clipboard.ts";
 import { useKeys } from "./keys.ts";
 import { artifactMenu, type DialogName } from "./menuItems.ts";
 import type { Notify } from "./notify.ts";
-import { editPath } from "./paths.ts";
+import { artifactPath, editPath } from "./paths.ts";
 import { RequestCards } from "./RequestCards.tsx";
 import { Toast } from "./ui/Toast.tsx";
 import { useToast } from "./ui/useToast.ts";
@@ -112,6 +113,7 @@ export default function ArtifactPage({ id }: { id: string }) {
             </button>
           </div>
         )}
+        <OpenInCadenza path={artifactPath(id)} />
         <RequestCards view={view} access={access} agent={agent} keys={!dialog} notify={notify} />
         <ArtifactBody posts={view.posts} replies={view.replies} round={round} onRound={setRound} keys={!dialog} />
       </div>

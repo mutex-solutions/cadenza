@@ -1,0 +1,75 @@
+package account
+
+import (
+	"fmt"
+
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+)
+
+// refColumns name what each reference column points at: the table whose
+// "id" (or sha256, for files) it must be among in the same import. An
+// import is someone's own file, so it may say anything; checked this way it
+// can only point at what it brings, never at another account's rows.
+var refColumns = map[string]string{
+	"thread_id":   "threads",
+	"artifact_id": "threads",
+	"post_id":     "posts",
+	"question_id": "questions",
+	"session_id":  "agent_sessions",
+	"machine_id":  "machines",
+	"sha256":      "files",
+}
+
+// keyColumn is the column a table's rows are referred to by.
+func keyColumn(table string) string {
+	if table == "files" {
+		return "sha256"
+	}
+	return "id"
+}
+
+// CheckRefs refuses an import whose rows point outside it. An empty
+// reference means none (an owner's post has no session).
+func CheckRefs(tables []Table) error {
+	keys := map[string]map[string]bool{}
+	for _, t := range tables {
+		col := keyColumn(t.Name)
+		set := map[string]bool{}
+		for _, r := range t.Rows {
+			if v, ok := r[col].(string); ok {
+				set[v] = true
+			}
+		}
+		keys[t.Name] = set
+	}
+	for _, t := range tables {
+		own := keyColumn(t.Name)
+		for i, r := range t.Rows {
+			if err := checkRow(t.Name, own, r, keys); err != nil {
+				return kernel.Invalid("the export is damaged: %s row %d: %v", t.Name, i+1, err).
+					WithFix("export it again from the server it came from")
+			}
+		}
+	}
+	return nil
+}
+
+func checkRow(table, own string, r Row, keys map[string]map[string]bool) error {
+	for col, target := range refColumns {
+		if col == own && target == table {
+			continue // the row's own key
+		}
+		v, present := r[col]
+		if !present || v == nil || v == "" {
+			continue
+		}
+		s, ok := v.(string)
+		if !ok {
+			return fmt.Errorf("%s is not text", col)
+		}
+		if !keys[target][s] {
+			return fmt.Errorf("%s %q is not in the export", col, s)
+		}
+	}
+	return nil
+}

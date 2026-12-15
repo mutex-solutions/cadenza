@@ -1,0 +1,124 @@
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { makeServices, renderWith } from "../../test/helpers.tsx";
+import { DevicesPanel } from "./DevicesPanel.tsx";
+import { PasskeyBanner } from "./PasskeyBanner.tsx";
+import { PasskeysPanel } from "./PasskeysPanel.tsx";
+import { SigninMethodsPanel } from "./SigninMethodsPanel.tsx";
+import { stubPasskeys } from "./webauthn.fake.ts";
+
+afterEach(() => vi.unstubAllGlobals());
+
+const settings = {
+  passkey: true,
+  email_link: true,
+  password: false,
+  mail_ready: true,
+  redirect_uri: "https://cadenza.example.com/auth/sso/callback",
+  sso: { on: false, name: "", issuer: "", client_id: "" },
+};
+
+describe("Settings → Sign-in", () => {
+  it("switches a method and sets up company SSO", async () => {
+    let saved: Record<string, unknown> = {};
+    const { services } = makeServices({
+      "GET /v1/auth/settings": () => ({ body: settings }),
+      "POST /v1/auth/settings": (c) => {
+        saved = c.body as Record<string, unknown>;
+        return { body: { ...settings, ...saved } };
+      },
+    });
+    renderWith(<SigninMethodsPanel />, services);
+    fireEvent.click(await screen.findByRole("switch", { name: "Email link" }));
+    await waitFor(() => expect(saved.email_link).toBe(false));
+
+    fireEvent.click(screen.getByRole("button", { name: /Company SSO/ }));
+    const sheet = screen.getByRole("dialog", { name: "Company SSO" });
+    expect(within(sheet).getByText(settings.redirect_uri)).toBeTruthy();
+    fireEvent.change(within(sheet).getByLabelText("Issuer URL"), { target: { value: "http://id.acme.dev" } });
+    fireEvent.click(within(sheet).getByRole("button", { name: "Save" }));
+    expect(await within(sheet).findByText("The issuer must be an https address")).toBeTruthy();
+
+    fireEvent.change(within(sheet).getByLabelText("Name on the button"), { target: { value: "Acme SSO" } });
+    fireEvent.change(within(sheet).getByLabelText("Issuer URL"), { target: { value: "https://id.acme.dev/realms/acme" } });
+    fireEvent.change(within(sheet).getByLabelText("Client ID"), { target: { value: "cadenza" } });
+    fireEvent.change(within(sheet).getByLabelText("Client secret"), { target: { value: "s3cret" } });
+    fireEvent.change(within(sheet).getByLabelText("Who may join (email domains)"), { target: { value: "acme.dev" } });
+    fireEvent.click(within(sheet).getByRole("switch", { name: "SSO only" }));
+    fireEvent.click(within(sheet).getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Acme SSO · acme.dev · SSO only")).toBeTruthy();
+    expect(saved.sso).toMatchObject({ on: true, client_secret: "s3cret", domains: ["acme.dev"], only: true });
+    expect(screen.getByRole("switch", { name: "Email link" }).getAttribute("aria-checked")).toBe("false");
+  });
+});
+
+describe("passkeys", () => {
+  it("adds the first passkey and shows the recovery codes once", async () => {
+    stubPasskeys({ id: "new" });
+    let list: unknown[] = [];
+    const { services, f } = makeServices({
+      "GET /v1/auth/passkeys": () => ({ body: { passkeys: list } }),
+      "POST /v1/auth/passkeys/start": () => ({ body: { ceremony_id: "c", options: { challenge: "x" } } }),
+      "POST /v1/auth/passkeys/finish": () => {
+        list = [{ id: "p1", name: "Passkey", created_at: Date.now(), synced: true }];
+        return { body: { passkey: list[0], recovery_codes: ["aaaaa-bbbbb", "ccccc-ddddd"] } };
+      },
+      "DELETE /v1/auth/passkeys/p1": () => ({ body: {} }),
+    });
+    renderWith(<PasskeysPanel />, services);
+    fireEvent.click(await screen.findByRole("button", { name: "Add a passkey" }));
+    const dialog = await screen.findByRole("dialog", { name: "Your recovery codes" });
+    expect(within(dialog).getByText("aaaaa-bbbbb")).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "I saved them" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(await screen.findByText(/Synced/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Remove Passkey" }));
+    await waitFor(() => expect(f.of("DELETE", "/v1/auth/passkeys/p1")).toHaveLength(1));
+  });
+
+  it("asks for a passkey when the account has none", async () => {
+    const { services } = makeServices({ "GET /v1/me": () => ({ body: { owner_id: "o", needs_passkey: true } }) });
+    renderWith(<PasskeyBanner />, services);
+    expect(await screen.findByRole("region", { name: "Add a passkey" })).toBeTruthy();
+  });
+});
+
+describe("signed-in devices and the security log", () => {
+  const device = (id: string, name: string, current = false) => ({
+    id,
+    name,
+    kind: "browser",
+    where: "Hanoi",
+    method: "passkey",
+    created_at: 0,
+    last_used_at: Date.now(),
+    current,
+  });
+
+  it("signs out a device, everywhere else, and opens the log", async () => {
+    let devices = [device("d1", "This browser", true), device("d2", "Firefox on macOS")];
+    const { services, f } = makeServices({
+      "GET /v1/auth/devices": () => ({ body: { devices } }),
+      "DELETE /v1/auth/devices/d2": () => ((devices = devices.slice(0, 1)), { body: {} }),
+      "POST /v1/auth/devices/end-others": () => ({ body: {} }),
+      "GET /v1/auth/log": () => ({
+        body: {
+          entries: [
+            { id: "1", at: Date.now(), kind: "token_reuse", device: "Pixel 9" },
+            { id: "2", at: Date.now(), kind: "signin", method: "passkey", device: "This browser" },
+          ],
+        },
+      }),
+    });
+    renderWith(<DevicesPanel />, services);
+    expect(await screen.findByText("this one")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Sign out everywhere else" }));
+    await waitFor(() => expect(f.of("POST", "/v1/auth/devices/end-others")).toHaveLength(1));
+    fireEvent.click(screen.getByRole("button", { name: "Sign out Firefox on macOS" }));
+    expect(await screen.findByText("Signed out Firefox on macOS")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Security log/ }));
+    const log = await screen.findByRole("dialog", { name: "Security log" });
+    expect(await within(log).findByText("Sign-in used twice: the device was signed out")).toBeTruthy();
+    expect(within(log).getByText("Signed in with a passkey")).toBeTruthy();
+  });
+});

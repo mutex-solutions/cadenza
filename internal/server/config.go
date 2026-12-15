@@ -10,6 +10,8 @@ import (
 	"net/url"
 	"path/filepath"
 	"strings"
+
+	"github.com/mutex-solutions/cadenza/internal/links"
 )
 
 // The oldest CLI and phone app this release serves (RELEASING.md,
@@ -37,10 +39,15 @@ type Config struct {
 	ExpoAccessToken   string // the self-hoster's own Expo access token (optional)
 	FCMServiceAccount string // path to the self-hoster's Firebase service account JSON (optional)
 
+	Apps links.Apps // the phone apps this server's links open directly
+
 	MinCLIVersion string // older CLIs are refused with the command that updates them
 	MinAppVersion string // older phone apps ask to be updated
 
-	Links AppLinks // phone apps that may open this server's links (assetlinks.json, apple-app-site-association)
+	// SSOAllowHTTP accepts an SSO provider without TLS, for trying SSO with
+	// a provider on the same machine; never in production.
+	SSOAllowHTTP bool
+	Accounts     AccountsConfig // the mode, email and limits
 
 	MetricsToken string // turns on /metrics, for scrapers that send it as a Bearer token
 	LogFormat    string // "text" (default) or "json"
@@ -86,14 +93,20 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		ExpoEnabled:       get("CADENZA_EXPO", "") == "1" || get("CADENZA_EXPO_ACCESS_TOKEN", "") != "",
 		ExpoAccessToken:   get("CADENZA_EXPO_ACCESS_TOKEN", ""),
 		FCMServiceAccount: get("CADENZA_FCM_SERVICE_ACCOUNT_FILE", ""),
-		MinCLIVersion:     get("CADENZA_MIN_CLI_VERSION", DefaultMinCLIVersion),
-		MinAppVersion:     get("CADENZA_MIN_APP_VERSION", DefaultMinAppVersion),
-		MetricsToken:      get("CADENZA_METRICS_TOKEN", ""),
-		LogFormat:         get("CADENZA_LOG_FORMAT", "text"),
-		LogLevel:          get("CADENZA_LOG_LEVEL", "info"),
-		Links:             loadAppLinks(get),
+		Apps: links.Apps{AndroidPackage: get("CADENZA_ANDROID_APP_ID", ""), AndroidCerts: splitList(get("CADENZA_ANDROID_CERT_SHA256", "")),
+			AppleAppID: get("CADENZA_APPLE_APP_ID", "")},
+		MinCLIVersion: get("CADENZA_MIN_CLI_VERSION", DefaultMinCLIVersion),
+		MinAppVersion: get("CADENZA_MIN_APP_VERSION", DefaultMinAppVersion),
+		SSOAllowHTTP:  get("CADENZA_SSO_ALLOW_HTTP", "") == "1",
+		MetricsToken:  get("CADENZA_METRICS_TOKEN", ""),
+		LogFormat:     get("CADENZA_LOG_FORMAT", "text"),
+		LogLevel:      get("CADENZA_LOG_LEVEL", "info"),
 	}
 	c.Database = get("CADENZA_DATABASE", "sqlite:"+strings.TrimRight(c.DataDir, "/")+"/cadenza.db")
+	var err error
+	if c.Accounts, err = loadAccounts(get); err != nil {
+		return c, err
+	}
 	c.Hosted = loadHosted(get, c.PublicURL)
 	if err := c.validate(); err != nil {
 		return c, err
@@ -114,9 +127,6 @@ func (c Config) validate() error {
 	}
 	if c.S3.Checksum != "sha256" && c.S3.Checksum != "none" {
 		return fmt.Errorf("CADENZA_S3_CHECKSUM must be sha256 or none")
-	}
-	if err := c.Links.validate(); err != nil {
-		return err
 	}
 	if err := c.Hosted.validate(); err != nil {
 		return err

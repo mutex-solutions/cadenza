@@ -2,7 +2,8 @@
 // pairing codes and per-agent-session keys (plan §7, D13, D16, D17).
 //
 // Keys:
-//   - a web session token (cz_ws_…) is the owner, in the app;
+//   - a browser's session token (cz_ws_…) or an app's access token (cz_at_…)
+//     is a signed-in device of an account (see device.go);
 //   - a machine key (cz_mk_…) can only mint session keys for its machine;
 //   - a session key (cz_sk_…) can show, ask and read replies for threads on
 //     its machine.
@@ -19,6 +20,8 @@ import (
 // Key prefixes.
 const (
 	PrefixWebSession = "cz_ws_"
+	PrefixAppAccess  = "cz_at_"
+	PrefixRefresh    = "cz_rt_"
 	PrefixMachine    = "cz_mk_"
 	PrefixSession    = "cz_sk_"
 )
@@ -124,6 +127,8 @@ type Principal struct {
 	MachineName string // machine and session
 	SessionID   string // session
 	Agent       string // session
+	DeviceID    string // owner: the signed-in device
+	Method      string // owner: how that device signed in
 }
 
 // KnownAgents maps known agent names to their display names. Anything else

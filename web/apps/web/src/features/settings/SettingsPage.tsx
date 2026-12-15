@@ -5,6 +5,8 @@ import type { RouteProps } from "../../app/registry.ts";
 import { useSession } from "../../app/session.tsx";
 import { PageHeader } from "../../app/shell/PageHeader.tsx";
 import { ErrorText } from "../../components/ErrorText.tsx";
+import { AccountSettings } from "../accounts/AccountSettings.tsx";
+import { SigninSettings } from "../signin/index.ts";
 import { AboutSection } from "./AboutSection.tsx";
 import { AccessSection } from "./AccessSection.tsx";
 import { DataSection } from "./DataSection.tsx";
@@ -38,12 +40,14 @@ export default function SettingsPage({ params }: RouteProps) {
         <h1>Settings</h1>
         <ErrorText error={state.error} />
         {!state.loaded && <p className="set-hint loading">Loading…</p>}
+        <SigninSettings />
         <DevicesSection say={notice.say} />
         <MachinesSection store={store} state={state} say={notice.say} pairing={pairing} setPairing={setPairing} />
         <NotificationsSection say={notice.say} />
         <AccessSection store={store} state={state} say={notice.say} />
         <RequestsSection store={store} state={state} say={notice.say} />
         <DataSection say={notice.say} />
+        <AccountSettings />
         <AboutSection onLogout={logout} />
         <Notice message={notice.message} onDone={notice.clear} />
       </div>

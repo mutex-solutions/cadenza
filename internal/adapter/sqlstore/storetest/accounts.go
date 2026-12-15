@@ -1,0 +1,175 @@
+package storetest
+
+import (
+	"testing"
+	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/account"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/spec"
+)
+
+func testAccounts(t *testing.T, s Store) {
+	r := s.Account()
+	owner := &account.Account{ID: "o_1", Role: spec.RoleOwner, CreatedAt: t0}
+	mai := &account.Account{ID: "o_2", Email: "mai@acme.dev", Name: "Mai", Role: spec.RoleMember, CreatedAt: t0.Add(time.Second)}
+	must(t, r.CreateAccount(ctx, owner))
+	must(t, r.CreateAccount(ctx, mai))
+	if err := r.CreateAccount(ctx, &account.Account{ID: "o_3", Role: spec.RoleOwner, CreatedAt: t0}); err == nil {
+		t.Fatal("a second owner must be refused")
+	}
+	if err := r.CreateAccount(ctx, &account.Account{ID: "o_4", Email: "mai@acme.dev", Role: spec.RoleMember, CreatedAt: t0}); err == nil {
+		t.Fatal("two accounts with one address must be refused")
+	}
+	got, err := r.GetAccountByEmail(ctx, "mai@acme.dev")
+	must(t, err)
+	if got.ID != "o_2" || got.Name != "Mai" || got.Suspended() {
+		t.Fatalf("by email = %+v", got)
+	}
+	_, err = r.GetAccountByEmail(ctx, "")
+	wantNotFound(t, err)
+	testRolesAndSuspension(t, r)
+	testQuotasAndUsage(t, s)
+}
+
+func testRolesAndSuspension(t *testing.T, r account.Store) {
+	if ok, err := r.SetRole(ctx, "o_1", spec.RoleMember); err != nil || ok {
+		t.Fatalf("the owner's role must not change: %v %v", ok, err)
+	}
+	if ok, err := r.SetRole(ctx, "o_2", spec.RoleAdmin); err != nil || !ok {
+		t.Fatalf("set role: %v %v", ok, err)
+	}
+	at := t0.Add(time.Hour)
+	if ok, _ := r.SetSuspended(ctx, "o_1", &at); ok {
+		t.Fatal("the owner can't be suspended")
+	}
+	if ok, _ := r.SetSuspended(ctx, "o_2", &at); !ok {
+		t.Fatal("suspend")
+	}
+	ids, err := r.SuspendedAccounts(ctx)
+	must(t, err)
+	all, err := r.ListAccounts(ctx)
+	must(t, err)
+	n, err := r.CountAccounts(ctx)
+	must(t, err)
+	if len(ids) != 1 || ids[0] != "o_2" || len(all) != 2 || all[1].Role != spec.RoleAdmin || n != 2 {
+		t.Fatalf("suspended %v, all %+v, count %d", ids, all, n)
+	}
+}
+
+func testQuotasAndUsage(t *testing.T, s Store) {
+	r := s.Account()
+	seed(t, s)
+	must(t, s.Files().SaveFile(ctx, fileRecord(sha('a'), 1000)))
+	must(t, s.Files().SaveFile(ctx, fileRecord(sha('b'), 24)))
+	u, err := r.Usage(ctx, owner)
+	must(t, err)
+	if u.Bytes != 1024 || u.Machines != 1 || u.Artifacts != 0 {
+		t.Fatalf("usage = %+v", u)
+	}
+	all, err := r.AllUsage(ctx)
+	must(t, err)
+	if all[owner].Bytes != 1024 || len(all) != 1 {
+		t.Fatalf("all usage = %+v", all)
+	}
+	must(t, r.SetQuota(ctx, owner, account.Quota{MaxArtifacts: 5, MaxBytes: 10}, t0))
+	must(t, r.SetQuota(ctx, owner, account.Quota{MaxArtifacts: 6}, t0))
+	qs, err := r.AllQuotas(ctx)
+	must(t, err)
+	if qs[owner] != (account.Quota{MaxArtifacts: 6}) {
+		t.Fatalf("quotas = %+v", qs)
+	}
+	must(t, r.DeleteQuota(ctx, owner))
+	if qs, _ := r.AllQuotas(ctx); len(qs) != 0 {
+		t.Fatal("quota not deleted")
+	}
+}
+
+func testInvites(t *testing.T, s Store) {
+	r := s.Account()
+	open := &account.Invite{ID: "iv_1", TokenHash: "h1", Email: "a@x.dev", Role: spec.RoleMember, InvitedBy: owner, CreatedAt: t0,
+		ExpiresAt: t0.Add(account.InviteTTL)}
+	old := &account.Invite{ID: "iv_2", TokenHash: "h2", Email: "b@x.dev", Role: spec.RoleAdmin, InvitedBy: owner,
+		CreatedAt: t0.Add(-15 * 24 * time.Hour), ExpiresAt: t0.Add(-time.Hour)}
+	must(t, r.CreateInvite(ctx, open))
+	must(t, r.CreateInvite(ctx, old))
+	got, err := r.GetInviteByToken(ctx, "h1")
+	must(t, err)
+	if got.Email != "a@x.dev" || !got.Usable(t0) {
+		t.Fatalf("invite = %+v", got)
+	}
+	list, err := r.OpenInvites(ctx, t0)
+	must(t, err)
+	if len(list) != 1 || list[0].ID != "iv_1" {
+		t.Fatalf("open invites = %+v (expired ones are left out)", list)
+	}
+	if n, _ := r.CountInvitesSince(ctx, owner, t0.Add(-24*time.Hour)); n != 1 {
+		t.Fatalf("invites today = %d", n)
+	}
+	if ok, _ := r.CloseInvite(ctx, "iv_1", "o_9", t0); !ok {
+		t.Fatal("close")
+	}
+	if ok, _ := r.CloseInvite(ctx, "iv_1", "o_9", t0); ok {
+		t.Fatal("an invite closes once")
+	}
+	if got, _ := r.GetInviteByToken(ctx, "h1"); got.AcceptedBy != "o_9" || got.Usable(t0) {
+		t.Fatalf("closed invite = %+v", got)
+	}
+	must(t, r.AddInviteStop(ctx, "b@x.dev", t0))
+	must(t, r.AddInviteStop(ctx, "b@x.dev", t0))
+	must(t, r.CloseInvitesTo(ctx, "b@x.dev", t0))
+	if stopped, _ := r.InviteStopped(ctx, "b@x.dev"); !stopped {
+		t.Fatal("stop not kept")
+	}
+	if stopped, _ := r.InviteStopped(ctx, "a@x.dev"); stopped {
+		t.Fatal("only the stopped address")
+	}
+}
+
+func testReportsAndLog(t *testing.T, s Store) {
+	r := s.Account()
+	rep := &account.Report{ID: "rp_1", Kind: spec.ReportCopy, AccountID: "o_2", TargetRef: "c_1", Title: "Airdrop", Reason: "scam",
+		Reporter: "a visitor", Snapshot: "Connect your wallet", Status: spec.ReportOpen, CreatedAt: t0}
+	must(t, r.CreateAccountReport(ctx, rep))
+	list, err := r.ListAccountReports(ctx)
+	must(t, err)
+	if len(list) != 1 || list[0].Snapshot != "" || list[0].Title != "Airdrop" {
+		t.Fatalf("reports list = %+v (never the snapshot)", list)
+	}
+	must(t, r.ClaimAccountReport(ctx, "rp_1", "o_admin"))
+	must(t, r.ClaimAccountReport(ctx, "rp_1", "o_other"))
+	got, err := r.GetAccountReport(ctx, "rp_1")
+	must(t, err)
+	if got.HandledBy != "o_admin" || got.Snapshot != "Connect your wallet" {
+		t.Fatalf("report = %+v (the first admin keeps it)", got)
+	}
+	if ok, _ := r.CloseAccountReport(ctx, "rp_1", spec.ReportDismissed, "fine", t0); !ok {
+		t.Fatal("close")
+	}
+	if ok, _ := r.CloseAccountReport(ctx, "rp_1", spec.ReportSuspended, "", t0); ok {
+		t.Fatal("a report closes once")
+	}
+	must(t, r.AddAction(ctx, &account.Action{ID: "al_1", At: t0, Actor: owner, Action: "role", Target: "o_2", Detail: "admin"}))
+	must(t, r.AddAction(ctx, &account.Action{ID: "al_2", At: t0.Add(time.Second), Actor: owner, Action: "mode", Detail: "public"}))
+	acts, err := r.ListActions(ctx)
+	must(t, err)
+	if len(acts) != 2 || acts[0].ID != "al_2" {
+		t.Fatalf("log = %+v (newest first)", acts)
+	}
+}
+
+// v0.1 owners without an account are found, so they get one.
+func testOwnersWithoutAccount(t *testing.T, s Store) {
+	must(t, s.Access().SaveOwner(ctx, ownerRecord("o_1")))
+	list, err := s.Account().OwnersWithoutAccount(ctx)
+	must(t, err)
+	if len(list) != 1 || list[0].ID != "o_1" {
+		t.Fatalf("owners without account = %+v", list)
+	}
+	must(t, s.Account().CreateAccount(ctx, &account.Account{ID: "o_1", Role: spec.RoleOwner, CreatedAt: t0}))
+	if list, _ := s.Account().OwnersWithoutAccount(ctx); len(list) != 0 {
+		t.Fatalf("still listed: %+v", list)
+	}
+	_, err = s.Account().GetAccount(ctx, kernel.OwnerID("o_none"))
+	wantNotFound(t, err)
+}

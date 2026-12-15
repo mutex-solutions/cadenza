@@ -22,7 +22,7 @@ export function sourceAuth(d: SourceAuthDeps): { token: () => string | null; fet
   async function fresh(): Promise<void> {
     const t = d.get();
     if (t?.kind !== "app" || !needsRefresh(t, d.now())) return;
-    pending ??= refreshTokens(d.fetch, d.origin, t.refresh, d.now())
+    pending ??= refreshTokens(d.fetch, d.origin, t.refresh)
       .then((next) => d.save({ kind: "app", ...next }))
       .finally(() => {
         pending = null;

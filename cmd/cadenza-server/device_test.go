@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/server"
+	"github.com/mutex-solutions/cadenza/internal/server/httpapi"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
@@ -54,10 +55,11 @@ func TestDeviceApprovedFromTheConsole(t *testing.T) {
 	}
 	var poll spec.DevicePollOutput
 	res := phone.call(t, "POST", "/v1/trusted-devices/requests/"+req.RequestID+"/poll", spec.DevicePollInput{Secret: req.Secret}, &poll)
-	if poll.Status != spec.DeviceApproved || len(res.Cookies()) != 1 || res.Cookies()[0].Value != poll.Token {
+	session := sessionCookie(res.Cookies())
+	if poll.Status != spec.DeviceApproved || session == nil || session.Value != poll.Token {
 		t.Fatalf("poll: %+v cookies %v", poll, res.Cookies())
 	}
-	phone.cookie = res.Cookies()[0]
+	phone.cookie = session
 	phone.call(t, "GET", "/v1/me", nil, nil)
 	if err := runDevice(cfg, []string{"deny", req.Code}); err == nil {
 		t.Fatal("denying an approved code must fail")
@@ -118,4 +120,15 @@ func (a api) call(t *testing.T, method, path string, in, out any) *http.Response
 		}
 	}
 	return res
+}
+
+// sessionCookie is the session cookie among a response's cookies (the CSRF
+// cookie comes with it).
+func sessionCookie(cs []*http.Cookie) *http.Cookie {
+	for _, c := range cs {
+		if c.Name == httpapi.CookieName {
+			return c
+		}
+	}
+	return nil
 }

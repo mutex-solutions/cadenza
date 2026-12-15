@@ -81,6 +81,11 @@ func (r *repo) UpdateThread(ctx context.Context, t *library.Thread) error {
 		NextSeq: int64(t.NextSeq), UpdatedAt: ms(t.UpdatedAt), ReadAt: ms(t.ReadAt), Unpublished: t.Unpublished}), "update thread")
 }
 
+func (r *repo) CountThreads(ctx context.Context, owner kernel.OwnerID) (int64, error) {
+	n, err := r.q.CountArtifacts(ctx, string(owner))
+	return n, wrap(err, "count threads")
+}
+
 func (r *repo) LatestOpenThread(ctx context.Context, owner kernel.OwnerID, sessionID string) (*library.Thread, error) {
 	t, err := r.q.LatestOpenThread(ctx, db.LatestOpenThreadParams{OwnerID: string(owner), SessionID: sessionID})
 	if err := notFound(err, "thread"); err != nil {

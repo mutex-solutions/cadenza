@@ -1,5 +1,5 @@
 export * from "./api.gen.ts";
-export { ApiError, createClient, errorFromResponse, fillPath } from "./client.ts";
+export { ApiError, CSRF_HEADER, createClient, csrfFromCookies, errorFromResponse, fillPath } from "./client.ts";
 export type { CallOptions, Client, ClientOptions, Input, Output } from "./client.ts";
 export { fileRef, sha256Hex, uploadFiles } from "./upload.ts";
 export type { UploadItem, UploadOptions } from "./upload.ts";
@@ -9,6 +9,8 @@ export { SyncEngine, isUnread } from "./sync.ts";
 export type { Connection, EventSourceFactory, EventSourceLike, SyncOptions, SyncState } from "./sync.ts";
 export { MAX_IMAGE_SIDE, PREVIEW_SIDE, WEBP_QUALITY, browserImageConverter, fitWithin, withExtension } from "./image.ts";
 export type { BrowserImageDeps, ConvertedImage, ImageConverter } from "./image.ts";
+export { NOT_A_LINK, linkOutcome, openInAppUrl, parseLink } from "./links.ts";
+export type { LinkKind, LinkOutcome, ParsedLink } from "./links.ts";
 export { agentLabel, clock, fileSize, postLabel, statusLabel, timeAgo } from "./format.ts";
 export * from "./artifact/index.ts";
 export { ACCESS_LEVELS, DEFAULT_LEVEL, levelChangedMessage, levelTitle, narrowingNote } from "./settings/levels.ts";
@@ -92,7 +94,7 @@ export {
 export type { AddSourceResult, Source } from "./sources/sources.ts";
 export { checkServerUrl, isPrivateHost } from "./sources/url.ts";
 export type { ServerUrlCheck } from "./sources/url.ts";
-export { looksLikeLink, openInCadenzaUrl, parseLink, webUrl } from "./links/links.ts";
+export { looksLikeLink, openInCadenzaUrl, parseAppLink, webUrl } from "./links/links.ts";
 export type { LinkTarget, WebTarget } from "./links/links.ts";
 export {
   APP_REDIRECT,
@@ -117,3 +119,18 @@ export {
   waitForApproval,
 } from "./devices/approval.ts";
 export type { DeviceRefusal, DeviceSignIn, WaitOptions } from "./devices/approval.ts";
+export { accountActions, accountName, firstName, importExport, importSummary, isAdmin, megabytes, roleLabel } from "./accounts.ts";
+export type { AccountActions } from "./accounts.ts";
+export {
+  appRequest,
+  deviceSubtitle,
+  emailLinkSent,
+  issuerProblem,
+  linkToken,
+  looksLikeEmail,
+  methodPhrase,
+  parseDomains,
+  securityEntryDetail,
+  securityEntryText,
+  signinButtons,
+} from "./signin.ts";

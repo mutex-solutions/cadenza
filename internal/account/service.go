@@ -1,0 +1,212 @@
+package account
+
+import (
+	"context"
+	"sync"
+	"sync/atomic"
+
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/spec"
+)
+
+// Config is how the server's operator set accounts up (CADENZA_* settings).
+type Config struct {
+	// ModeEnv is CADENZA_MODE: "local" or "public" locks the mode; "" lets
+	// the setting decide.
+	ModeEnv string
+	// PublicURL is the server's address, for invite links.
+	PublicURL string
+	// DefaultQuota applies to accounts without their own.
+	DefaultQuota Quota
+	// InvitesPerDay limits each inviter; 0 means DefaultInvitesPerDay.
+	InvitesPerDay int
+}
+
+// Deps are the Service's collaborators. Archive, Blobs, Mailer and Remover
+// may be nil; the calls that need them then say so.
+type Deps struct {
+	Store    Store
+	Settings Settings
+	Mailer   Mailer
+	Archive  Archive
+	Blobs    Blobs
+	Remover  Remover
+	Clock    kernel.Clock
+	Config   Config
+}
+
+// Service implements the account use cases. The mode and the suspended
+// accounts are kept in memory, read on every request without a query, and
+// changed only through the Service (one server process per database).
+type Service struct {
+	d         Deps
+	mode      atomic.Value // string
+	mu        sync.RWMutex
+	suspended map[kernel.OwnerID]bool
+	quotas    map[kernel.OwnerID]Quota // accounts with their own limits
+}
+
+// NewService returns the service; call Load before serving.
+func NewService(d Deps) *Service {
+	if d.Config.InvitesPerDay <= 0 {
+		d.Config.InvitesPerDay = DefaultInvitesPerDay
+	}
+	s := &Service{d: d, suspended: map[kernel.OwnerID]bool{}, quotas: map[kernel.OwnerID]Quota{}}
+	s.mode.Store(spec.ModeLocal)
+	return s
+}
+
+// Load reads the mode, the suspended accounts and the quotas, and gives every v0.1
+// owner an account: the first one is the owner.
+func (s *Service) Load(ctx context.Context) error {
+	if err := s.adoptOwners(ctx); err != nil {
+		return err
+	}
+	mode, err := s.storedMode(ctx)
+	if err != nil {
+		return err
+	}
+	s.mode.Store(mode)
+	ids, err := s.d.Store.SuspendedAccounts(ctx)
+	if err != nil {
+		return err
+	}
+	quotas, err := s.d.Store.AllQuotas(ctx)
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, id := range ids {
+		s.suspended[id] = true
+	}
+	s.quotas = quotas
+	return nil
+}
+
+// adoptOwners makes an account for each password owner without one.
+func (s *Service) adoptOwners(ctx context.Context) error {
+	return s.d.Store.InTx(ctx, func(r Repo) error {
+		owners, err := r.OwnersWithoutAccount(ctx)
+		if err != nil || len(owners) == 0 {
+			return err
+		}
+		n, err := r.CountAccounts(ctx)
+		if err != nil {
+			return err
+		}
+		for i := range owners {
+			a := owners[i]
+			a.Role = spec.RoleMember
+			if n == 0 && i == 0 {
+				a.Role = spec.RoleOwner
+			}
+			if err := r.CreateAccount(ctx, &a); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// Suspended reports whether an admin suspended the account. It reads memory
+// only, so sign-in checks it on every request (access.Gate).
+func (s *Service) Suspended(id kernel.OwnerID) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.suspended[id]
+}
+
+func (s *Service) setSuspended(id kernel.OwnerID, on bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if on {
+		s.suspended[id] = true
+	} else {
+		delete(s.suspended, id)
+	}
+}
+
+// Get returns one account.
+func (s *Service) Get(ctx context.Context, id kernel.OwnerID) (*Account, error) {
+	return s.get(ctx, id)
+}
+
+// get reads an account. A password owner made since Load (first-run setup,
+// `cadenza-server owner`) gets its account on first use.
+func (s *Service) get(ctx context.Context, id kernel.OwnerID) (*Account, error) {
+	a, err := s.d.Store.GetAccount(ctx, id)
+	if !kernel.Is(err, kernel.KindNotFound) {
+		return a, err
+	}
+	if err := s.adoptOwners(ctx); err != nil {
+		return nil, err
+	}
+	return s.d.Store.GetAccount(ctx, id)
+}
+
+// Me describes the signed-in person.
+func (s *Service) Me(ctx context.Context, id kernel.OwnerID) (spec.Me, error) {
+	a, err := s.get(ctx, id)
+	if err != nil {
+		return spec.Me{}, err
+	}
+	return spec.Me{OwnerID: string(a.ID), Role: a.Role, Email: a.Email, Name: a.Name, Mode: s.Mode()}, nil
+}
+
+// RequireAdmin returns the account if it may run the server (owner or
+// admin), else a Forbidden error.
+func (s *Service) RequireAdmin(ctx context.Context, id kernel.OwnerID) (*Account, error) {
+	a, err := s.get(ctx, id)
+	if kernel.Is(err, kernel.KindNotFound) {
+		return nil, kernel.Forbidden("only admins can do this")
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !a.Admin() {
+		return nil, kernel.Forbidden("only admins can do this").WithFix("ask the server's owner or an admin")
+	}
+	return a, nil
+}
+
+// log records what an admin did.
+func (s *Service) log(ctx context.Context, r Repo, actor kernel.OwnerID, action, target, detail string) error {
+	return r.AddAction(ctx, &Action{ID: kernel.NewID("al"), At: s.d.Clock.Now(), Actor: actor, Action: action,
+		Target: target, Detail: detail})
+}
+
+// AdminLog is what admins did, newest first, with names for ids.
+func (s *Service) AdminLog(ctx context.Context) (spec.AdminLog, error) {
+	acts, err := s.d.Store.ListActions(ctx)
+	if err != nil {
+		return spec.AdminLog{}, err
+	}
+	names, err := s.labels(ctx)
+	if err != nil {
+		return spec.AdminLog{}, err
+	}
+	out := spec.AdminLog{Items: []spec.AdminAction{}}
+	for _, a := range acts {
+		target := a.Target
+		if n, ok := names[kernel.OwnerID(target)]; ok {
+			target = n
+		}
+		out.Items = append(out.Items, spec.AdminAction{At: kernel.Millis(a.At), Actor: names[a.Actor], Action: a.Action,
+			Target: target, Detail: a.Detail})
+	}
+	return out, nil
+}
+
+// labels maps every account id to its label.
+func (s *Service) labels(ctx context.Context) (map[kernel.OwnerID]string, error) {
+	all, err := s.d.Store.ListAccounts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[kernel.OwnerID]string, len(all))
+	for i := range all {
+		out[all[i].ID] = all[i].Label()
+	}
+	return out, nil
+}

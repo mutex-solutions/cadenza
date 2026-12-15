@@ -34,6 +34,7 @@ var start = time.Date(2026, 1, 5, 8, 0, 0, 0, time.UTC)
 type services struct {
 	clock   *kernel.FakeClock
 	access  *access.Service
+	signin  *access.Signin
 	library *library.Service
 	catalog *catalog.Service
 	blobs   *knownBlobs
@@ -51,6 +52,7 @@ func wire(st Store) *services {
 	return &services{
 		clock:   clock,
 		access:  accessSvc,
+		signin:  access.NewSignin(access.SigninDeps{Store: st.Access(), Clock: clock, Pub: bus}),
 		catalog: catSvc,
 		library: library.NewService(library.Deps{Store: st.Library(), Files: fileSvc, Templates: catSvc, Renderer: md,
 			Clock: clock, Publisher: bus, BaseURL: "http://bench.invalid", Sessions: accessSvc,

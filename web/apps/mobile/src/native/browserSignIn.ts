@@ -2,6 +2,7 @@ import * as Crypto from "expo-crypto";
 import * as WebBrowser from "expo-web-browser";
 import { APP_REDIRECT, createPkce, exchangeCode, readSignInReturn, signInUrl } from "@cadenza/core";
 import type { SourceToken } from "../lib/sourceStore";
+import { deviceName } from "./deviceName";
 
 const crypto = {
   random: (n: number) => Crypto.getRandomBytes(n),
@@ -20,6 +21,6 @@ export async function signInInBrowser(origin: string): Promise<SourceToken | nul
   if (result.type !== "success") return null;
   const back = readSignInReturn(result.url, pkce.state);
   if (!back.ok) throw new Error(back.error);
-  const tokens = await exchangeCode((input, init) => globalThis.fetch(input, init), origin, back.code, pkce.verifier, Date.now());
+  const tokens = await exchangeCode((input, init) => globalThis.fetch(input, init), origin, back.code, pkce.verifier, deviceName());
   return { kind: "app", ...tokens };
 }

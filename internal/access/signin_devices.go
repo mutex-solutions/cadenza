@@ -1,0 +1,121 @@
+package access
+
+import (
+	"context"
+
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/spec"
+)
+
+// securityLogLength is how many entries the security log shows.
+const securityLogLength = 200
+
+// Devices lists where the account is signed in, marking the caller's device (R53).
+func (s *Signin) Devices(ctx context.Context, p *Principal) (spec.SigninDeviceList, error) {
+	now := s.d.Clock.Now()
+	ds, err := s.d.Store.ListSigninDevices(ctx, p.Owner, now)
+	out := spec.SigninDeviceList{Devices: make([]spec.SigninDevice, 0, len(ds))}
+	for _, d := range ds {
+		if !d.SignedIn(now) {
+			continue
+		}
+		out.Devices = append(out.Devices, spec.SigninDevice{ID: d.ID, Name: d.Name, Kind: d.Kind, Where: d.Where, Method: d.Method,
+			CreatedAt: kernel.Millis(d.CreatedAt), LastUsedAt: kernel.Millis(d.LastUsedAt), Current: d.ID == p.DeviceID})
+	}
+	return out, err
+}
+
+// EndDevice signs one of the account's devices out.
+func (s *Signin) EndDevice(ctx context.Context, p *Principal, id string) error {
+	return s.d.Store.InTx(ctx, func(r Repo) error {
+		d, err := r.GetSigninDevice(ctx, id)
+		if err == nil && d.Account != p.Owner {
+			err = kernel.NotFound("no signed-in device %s", id)
+		}
+		if err != nil {
+			return err
+		}
+		ended, err := r.EndSigninDevice(ctx, p.Owner, id, s.d.Clock.Now())
+		if err != nil || !ended {
+			return err
+		}
+		kind := spec.LogDeviceEnded
+		if id == p.DeviceID {
+			kind = spec.LogSignout
+		}
+		return s.log(ctx, r, p.Owner, kind, d, "")
+	})
+}
+
+// EndOtherDevices signs out everywhere but the caller's device.
+func (s *Signin) EndOtherDevices(ctx context.Context, p *Principal) error {
+	return s.d.Store.InTx(ctx, func(r Repo) error {
+		n, err := r.EndOtherSigninDevices(ctx, p.Owner, p.DeviceID, s.d.Clock.Now())
+		if err != nil || n == 0 {
+			return err
+		}
+		return s.log(ctx, r, p.Owner, spec.LogDeviceEnded, nil, "everywhere else")
+	})
+}
+
+// Signout ends the device a token belongs to; an unknown token is no error.
+func (s *Signin) Signout(ctx context.Context, token string) error {
+	d, err := s.d.Store.GetSigninDeviceByToken(ctx, kernel.HashSecret(token))
+	if kernel.Is(err, kernel.KindNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return s.EndDevice(ctx, &Principal{Owner: d.Account, DeviceID: d.ID}, d.ID)
+}
+
+// SecurityLog is the account's security log, newest first (R54).
+func (s *Signin) SecurityLog(ctx context.Context, account kernel.OwnerID) (spec.SecurityLog, error) {
+	es, err := s.d.Store.SecurityLog(ctx, account, securityLogLength)
+	out := spec.SecurityLog{Entries: make([]spec.SecurityEntry, 0, len(es))}
+	for _, e := range es {
+		out.Entries = append(out.Entries, spec.SecurityEntry{ID: e.ID, At: kernel.Millis(e.At), Kind: e.Kind, Method: e.Method,
+			Device: e.Device, Where: e.Where, Detail: e.Detail})
+	}
+	return out, err
+}
+
+// Settings are the server's sign-in settings, without the SSO secret.
+func (s *Signin) Settings(ctx context.Context) (spec.SigninSettings, error) {
+	st, err := s.settings(ctx, s.d.Store)
+	return st.View(s.mailReady(), s.RedirectURI()), err
+}
+
+// SetSettings changes the sign-in settings and logs who did it.
+func (s *Signin) SetSettings(ctx context.Context, p *Principal, in spec.SigninSettings) (spec.SigninSettings, error) {
+	var next Settings
+	err := s.d.Store.InTx(ctx, func(r Repo) error {
+		cur, err := s.settings(ctx, r)
+		if err != nil {
+			return err
+		}
+		if next, err = cur.Apply(in, s.d.AllowHTTPIssuer); err != nil {
+			return err
+		}
+		raw, err := jsonBytes(next)
+		if err != nil {
+			return err
+		}
+		if err := r.SaveSigninSettings(ctx, raw, s.d.Clock.Now()); err != nil {
+			return err
+		}
+		return s.log(ctx, r, p.Owner, spec.LogSettingsChanged, nil, "")
+	})
+	return next.View(s.mailReady(), s.RedirectURI()), err
+}
+
+// Me describes the signed-in account, asking for a passkey if it has none.
+func (s *Signin) Me(ctx context.Context, p *Principal) (spec.Me, error) {
+	acct, err := s.account(ctx, p.Owner)
+	if err != nil {
+		return spec.Me{}, err
+	}
+	without, err := s.withoutPasskey(ctx, p.Owner)
+	return spec.Me{OwnerID: string(p.Owner), Email: acct.Email, NeedsPasskey: without && s.d.Passkeys != nil}, err
+}
