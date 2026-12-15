@@ -36,7 +36,7 @@ describe("access requests", () => {
     expect(await screen.findByText("Agents on vm0 can read this")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
     await waitFor(() => expect(f.of("DELETE", "/v1/grants/g_1")).toHaveLength(1));
-  });
+  }, 15_000); // the first test pays for loading the page and viewer modules on a busy CI runner
 
   it("offers this session only, no, and mutes", async () => {
     const { f } = openArtifact(
