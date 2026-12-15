@@ -39,7 +39,9 @@ internal/
    adapters (HTTP, MCP) ──► usecase ◄── infrastructure   (implements the use cases' ports)
                                │
                                ▼
-                    domain, and the pure rules: kernel, spec, media, template, cadenzafile
+                    domain, and the pure rules: kernel, media, template, cadenzafile
+
+   spec (the API contract) is imported by the adapters, never by the use cases or the infrastructure
 ```
 
 Each layer has a `provider.go` with one `wire.NewSet` of its constructors: `infrastructure.ProviderSet`
@@ -63,10 +65,10 @@ sub-directories except tests; breaking one fails `make lint` with the reason and
 | `internal/kernel` | the standard library | anything else | `kernel` |
 | `internal/media`, `template`, `spec`, `cadenzafile` (pure rules: no I/O, shared by CLI and server) | the standard library, `kernel`, `media` | anything else | `pure-rules` |
 | `internal/domain/…` | the standard library, `kernel` | anything else | `domain` |
-| `internal/usecase/…` | the standard library, `kernel`, the pure rules, `domain`, `pkg`, other contexts' top-level package (their service API), `google/wire` in `provider.go`; `access` alone also `x/crypto/argon2` | adapters, infrastructure, `internal/app`, the CLI, `testkit` | `usecase` |
+| `internal/usecase/…` | the standard library, `kernel`, `media`, `template`, `cadenzafile`, `domain`, `pkg`, other contexts' top-level package (their service API), `google/wire` in `provider.go`; `access` alone also `x/crypto/argon2` | `spec`, adapters, infrastructure, `internal/app`, the CLI, `testkit` | `usecase` |
 | Another context's sub-packages | — | — (from outside that context) | `no-internals-of-…` |
-| `internal/adapters/…` (HTTP, MCP, web app) | use cases, `domain`, `spec`, `kernel`, `pkg`, SDKs | infrastructure (only `internal/app` wires it), `internal/app`, the CLI, `testkit` | `adapters` |
-| `internal/infrastructure/…` | use cases (to implement their ports), `domain`, `spec`, `kernel`, `pkg`, SDKs | adapters, `internal/app`, the CLI, `testkit` | `infrastructure` |
+| `internal/adapters/…` (HTTP, MCP, web app) | use cases, `domain`, `spec` (mapped in `adapters/specmap`), `kernel`, `pkg`, SDKs | infrastructure (only `internal/app` wires it), `internal/app`, the CLI, `testkit` | `adapters` |
+| `internal/infrastructure/…` | use cases (to implement their ports), `domain`, `kernel`, `pkg`, SDKs | `spec`, adapters, `internal/app`, the CLI, `testkit` | `infrastructure` |
 | `internal/app` (composition root) | every server layer | the CLI, `testkit` | `app` |
 | `internal/bench/…`, `cmd/cadenza-bench` (server benchmarks) | use cases, infrastructure, `internal/app`, `spec`, `kernel` | `testkit`, the CLI; and nothing else imports them | `bench`, `no-bench-in-product` |
 | `internal/cli`, `internal/mcptools`, `cmd/cadenza` (run on agent machines) | `spec`, `kernel`, the pure rules, `guide`, `mcptools`, SDKs | `internal/app`, any server layer, `testkit` | `agent-side` |
@@ -75,9 +77,12 @@ sub-directories except tests; breaking one fails `make lint` with the reason and
 - **Contexts talk through each other's service API or through events**, never through another context's
   repositories, sub-packages or tables. A use case that spans contexts lives in the one that owns the
   outcome. (Tables are not checked by a tool; review checks them.)
-- Values the CLI and the server must agree on (limits, the `latest` thread) live in `internal/spec`.
-- The use cases still take and return some `spec` types; moving that mapping into `internal/adapters`, so
-  spec types appear only there, is ongoing work. New use-case code returns its own types.
+- Values the CLI and the server must agree on (limits, the `latest` thread) live in `internal/spec`; the
+  server keeps its own copy in the domain or the use case, with the same value.
+- **Use cases take and return their own types** (`<topic>_io.go` in each context; plain values such as
+  levels, statuses and event names in `internal/domain/<context>domain`). They keep the JSON field names of
+  the contract because some are stored or exported as JSON. `internal/adapters/specmap` converts between
+  them and `spec`, one file per context, so `spec` appears only in the adapters.
 - **`internal/testkit`** wires real in-memory adapters for tests; only test files import it, and test
   files are exempt from the rules above for that reason.
 
@@ -101,7 +106,9 @@ When you add a context, add it to the `agent-side` deny list and give it a `no-i
 | `internal/usecase/eventlog` | use case | The numbered change log every change appends to, and the live event bus. |
 | `internal/usecase/legal` | use case | What a public server owes: the terms people accept, reports, takedowns and counter-notices (the 451 for content taken down). |
 | `internal/usecase/links` | use case | Addresses (R45–R47): the canonical `/a/`, `/p/`, `/s/` links, what a pasted link points at (`links/resolve`) and the app-link files under `/.well-known/`. |
-| `internal/adapters/httpapi`, `internal/adapters/mcphttp` | adapter (in) | The HTTP API and the MCP endpoint: spec in, use case called, spec out. |
+| `internal/adapters/httpapi`, `internal/adapters/mcphttp` | adapter (in) | The HTTP API and the MCP endpoint: spec in, use case called, spec out. The API's route tables are `routes_*.go` and `handlers_*.go`, one per area. |
+| `internal/adapters/specmap` | adapter (in) | Converts the contract's types to the use cases' and back (`XFromSpec`, `XToSpec`). |
+| `internal/domain/permissiondomain` | domain | Access levels, per-artifact rules, grants, the `Policy` that decides what an agent may read. |
 | `internal/adapters/webapp` | adapter (in) | The embedded web app, served pre-compressed. |
 | `internal/adapters/observe` | adapter (in) | Request ids, one log line and metrics per request, the Prometheus text format. |
 | `internal/infrastructure/persistence/sqlstore` | adapter (out) | SQL storage: `sqlite` and `postgres` (generated from `sqlite`), one conformance suite (`storetest`). On SQLite, writes queue in Go for one writer connection, reads use their own pool, and a background checkpointer keeps the write-ahead log short. |
@@ -130,6 +137,7 @@ internal/usecase/<context>/
   doc.go          what this context is, in a few lines
   <aggregate>.go  an aggregate: its invariants, no I/O; constructors validate, fields are unexported
   service.go      use cases, one method per spec action; transactions here
+  <topic>_io.go   the inputs and outputs of its actions (no spec types)
   ports.go        the interfaces it needs (Store, Clock, Events), owned here
   errors.go       its error kinds, with fix text
   *_test.go       pure tests with hand-written fake ports
@@ -169,7 +177,7 @@ fails on unused files, exports and dependencies, also in production mode. "Logic
 
 | You are adding… | It goes in… |
 |---|---|
-| A new API call or agent command | `internal/spec` first, then the owning context's service in `internal/usecase/<context>`, the handler in `internal/adapters/httpapi`, then `make gen` |
+| A new API call or agent command | `internal/spec` first, then the owning context's service in `internal/usecase/<context>`, its inputs and outputs in the context's `<topic>_io.go`, the mapping in `internal/adapters/specmap`, the handler in `internal/adapters/httpapi`, then `make gen` |
 | A rule about artifacts, access or sharing | The owning context's aggregate (`internal/domain/<context>domain` when it has no I/O), with a pure test |
 | Something a context needs from the outside world | An interface in its `ports.go`, implemented in `internal/infrastructure/…`, added to `internal/infrastructure/provider.go`, then `make gen` |
 | A new service or constructor | The layer's `provider.go`, then `make gen` (regenerates `internal/app/wire_gen.go`) |

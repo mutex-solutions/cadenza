@@ -13,8 +13,8 @@ the rules every change follows in [CONVENTIONS.md](CONVENTIONS.md), the full gui
 | `internal/spec` | The contract: routes, agent commands, errors. Routes, CLI, MCP, TypeScript types and the agent guide come from it |
 | `internal/kernel`, `media`, `template`, `cadenzafile` | Pure rules shared by the CLI and the server: no I/O |
 | `internal/domain` | Entities and rules with no I/O (standard library and `kernel` only) |
-| `internal/usecase/<context>` | One package per bounded context: its services, aggregates and ports |
-| `internal/adapters` | Inbound: the HTTP API, MCP, the embedded web app, request logging and metrics |
+| `internal/usecase/<context>` | One package per bounded context: its services, their inputs and outputs, aggregates and ports |
+| `internal/adapters` | Inbound: the HTTP API, MCP, the spec mapping (`specmap`), the embedded web app, request logging and metrics |
 | `internal/infrastructure` | Outbound: SQL storage, file storage, push, email, SSO, passkeys, Markdown, backup |
 | `internal/pkg` | Small helpers the server layers share, each named for what it does (none yet: add one only when two layers need it) |
 | `internal/app` | The composition root: configuration, wire, HTTP routing, background jobs |
@@ -40,7 +40,8 @@ cd web && pnpm -r test     # web and phone tests
   imports every layer. The depguard rules in `.golangci.yml` say what each part may import.
 - `internal/app/wire.go` lists each layer's `provider.go`; google/wire v0.7.0 writes `internal/app/wire_gen.go`.
   Add a constructor to the right `provider.go`, run `make gen`, commit the result.
-- The spec is the contract: a new action starts in `internal/spec`, then `make gen`.
+- The spec is the contract: a new action starts in `internal/spec`, then `make gen`. Only the adapters
+  import it; use cases take and return their own types and `internal/adapters/specmap` maps them.
 - Never hand-edit generated files: `wire_gen.go`, `sqlstore/*/db`, `postgres/repo.go`, `api.gen.ts`,
   `internal/guide/`, `docs/cadenza.md`.
 - The CLI never imports server packages.

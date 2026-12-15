@@ -7,13 +7,17 @@ MCP handler); `settings.go` holds what the transport tells clients and the `Serv
 |---|---|
 | `httpapi` | The HTTP API under `/v1/`: one handler per spec route, cookies, CSRF, rate limits, the live stream |
 | `mcphttp` | The MCP endpoint at `/mcp`, with the tools from `internal/mcptools` |
+| `specmap` | Converts between `spec` types and the use cases' own types, one file per context |
 | `webapp` | The embedded web app (`dist/` is filled by `make web`), served pre-compressed |
 | `observe` | Request ids, one log line and metrics per request, the Prometheus text format |
 
 ## Rules here
 
-- A handler decodes the spec request, calls one use case, and encodes the spec answer. No business rule,
-  no SQL, no storage or infrastructure import.
+- A handler decodes the spec request, maps it with `specmap.XFromSpec`, calls one use case, and encodes
+  `specmap.XToSpec` of the answer (`specmap.Result` maps a two-value call). No business rule, no SQL, no
+  storage or infrastructure import. Route tables live in `httpapi/routes_*.go` and `handlers_*.go`.
+- Never hand a use-case value to `writeJSON` or an MCP result: the JSON matches today only because the
+  field tags were copied, and the contract must not follow the use cases.
 - Routes and their guards come from `internal/spec`. `guard_test.go` in `httpapi` and `mcphttp` fails when
   an endpoint has no guard or a session key reaches a route it should not.
 - Map `kernel` error kinds to status codes in one place (`api.go`); something the caller cannot see is
