@@ -164,6 +164,20 @@ func (q *Queries) DeleteEventsBefore(ctx context.Context, before int64) (int64, 
 	return result.RowsAffected()
 }
 
+const deleteUploadGrantsBefore = `-- name: DeleteUploadGrantsBefore :exec
+DELETE FROM upload_grants WHERE owner_id = $1 AND created_at < $2
+`
+
+type DeleteUploadGrantsBeforeParams struct {
+	OwnerID string
+	Before  int64
+}
+
+func (q *Queries) DeleteUploadGrantsBefore(ctx context.Context, arg DeleteUploadGrantsBeforeParams) error {
+	_, err := q.db.ExecContext(ctx, deleteUploadGrantsBefore, arg.OwnerID, arg.Before)
+	return err
+}
+
 const fileUse = `-- name: FileUse :one
 SELECT f.size, CAST((SELECT COUNT(*) FROM file_uploads u
     WHERE u.owner_id = f.owner_id AND u.sha256 = f.sha256 AND u.session_id = $1) AS BIGINT) AS mine
@@ -307,6 +321,47 @@ func (q *Queries) GetTemplate(ctx context.Context, arg GetTemplateParams) (Templ
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const getUploadGrant = `-- name: GetUploadGrant :one
+SELECT size FROM upload_grants
+WHERE owner_id = $1 AND sha256 = $2 AND created_at >= $3
+`
+
+type GetUploadGrantParams struct {
+	OwnerID string
+	Sha256  string
+	Since   int64
+}
+
+func (q *Queries) GetUploadGrant(ctx context.Context, arg GetUploadGrantParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, getUploadGrant, arg.OwnerID, arg.Sha256, arg.Since)
+	var size int64
+	err := row.Scan(&size)
+	return size, err
+}
+
+const grantUpload = `-- name: GrantUpload :exec
+INSERT INTO upload_grants (owner_id, sha256, size, created_at)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (owner_id, sha256) DO UPDATE SET size = excluded.size, created_at = excluded.created_at
+`
+
+type GrantUploadParams struct {
+	OwnerID   string
+	Sha256    string
+	Size      int64
+	CreatedAt int64
+}
+
+func (q *Queries) GrantUpload(ctx context.Context, arg GrantUploadParams) error {
+	_, err := q.db.ExecContext(ctx, grantUpload,
+		arg.OwnerID,
+		arg.Sha256,
+		arg.Size,
+		arg.CreatedAt,
+	)
+	return err
 }
 
 const lastNotificationForThread = `-- name: LastNotificationForThread :one

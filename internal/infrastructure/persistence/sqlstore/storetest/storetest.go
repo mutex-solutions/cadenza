@@ -53,6 +53,7 @@ func Run(t *testing.T, open func(t *testing.T) Store) {
 		"MaxSeq":                testMaxSeq,
 		"EventOrder":            testEventOrder,
 		"Files":                 testFiles,
+		"UploadGrants":          testUploadGrants,
 		"Catalog":               testCatalog,
 		"Notify":                testNotify,
 		"Settings":              testSettings,

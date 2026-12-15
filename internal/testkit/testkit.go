@@ -159,11 +159,19 @@ func (e *Env) Session(t testing.TB, machineKey, agentSessionID string) (string, 
 	return out.SessionKey, library.Actor{Owner: p.Owner, SessionID: p.SessionID, MachineID: p.MachineID, MachineName: p.MachineName, Agent: p.Agent}
 }
 
-// Upload stores bytes in the fake blob store as if a client had PUT them, and
-// returns their reference.
+// Upload stores bytes the way the server owner's app does: it asks to
+// upload (once the owner is set up), then puts them in the fake blob store.
+// It returns their reference. A refused upload shows up when the file is
+// posted, as "not uploaded".
 func (e *Env) Upload(name, contentType string, data []byte) media.FileRef {
 	sum := sha256.Sum256(data)
 	ref := media.FileRef{SHA256: hex.EncodeToString(sum[:]), Size: int64(len(data)), Type: contentType, Name: name}
+	ctx := context.Background()
+	if o, err := e.Store.Access().GetOwner(ctx); err == nil {
+		if _, err := e.Files.PrepareUpload(ctx, o.ID, []media.FileRef{ref}); err != nil {
+			return ref
+		}
+	}
 	e.Blobs.Put(ref.SHA256, data)
 	return ref
 }

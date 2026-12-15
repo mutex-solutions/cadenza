@@ -71,6 +71,14 @@ func (h *harness) call(t *testing.T, method, path, token string, in, out any) (i
 	return res.StatusCode, spec.ErrorBody{}
 }
 
+// upload asks to upload ref as token's caller, then puts data in storage,
+// as the CLI and the apps do before posting.
+func (h *harness) upload(t *testing.T, token string, ref media.FileRef, data []byte) {
+	t.Helper()
+	h.mustCall(t, "POST", "/v1/uploads", token, spec.UploadRequest{Files: []media.FileRef{ref}}, nil)
+	h.Blobs.Put(ref.SHA256, data)
+}
+
 func (h *harness) mustCall(t *testing.T, method, path, token string, in, out any) {
 	t.Helper()
 	if code, e := h.call(t, method, path, token, in, out); code >= 300 {
@@ -316,7 +324,7 @@ func TestShowAskWaitAnswerFlow(t *testing.T) {
 	}()
 	time.Sleep(100 * time.Millisecond) // let the wait start
 	photo := media.FileRef{SHA256: sha("photo"), Size: 5, Type: media.TypeWebP, Name: "photo.webp"}
-	h.Blobs.Put(photo.SHA256, []byte("photo"))
+	h.upload(t, owner, photo, []byte("photo"))
 	start := time.Now()
 	h.mustCall(t, "POST", "/v1/questions/"+ask.QuestionID+"/answer", owner, spec.AnswerInput{Choice: "yes", Files: []media.FileRef{photo}}, nil)
 	select {

@@ -97,12 +97,15 @@ func (s *Service) known(ctx context.Context, owner kernel.OwnerID, key string) (
 // add stores the file's files the server does not have yet, adds the
 // artifact and records its origin.
 func (s *Service) add(ctx context.Context, owner kernel.OwnerID, f *cadenzafile.File) (string, error) {
+	m := f.Manifest
 	for _, sha := range f.Hashes() {
 		if err := s.storeFile(ctx, f, sha); err != nil {
 			return "", err
 		}
 	}
-	m := f.Manifest
+	if err := s.d.Files.Adopt(ctx, owner, ownedFiles(f)); err != nil {
+		return "", err
+	}
 	out, err := s.d.Library.Import(ctx, owner, library.Imported{Title: m.Artifact.Title, Body: f.Body, Files: m.Artifact.Files})
 	if err != nil {
 		return "", err
@@ -115,8 +118,23 @@ func (s *Service) add(ctx context.Context, owner kernel.OwnerID, f *cadenzafile.
 	return out.ArtifactID, s.d.Settings.SetSetting(ctx, originKey(owner, out.ArtifactID), string(origin))
 }
 
+// ownedFiles are the refs of every file inside f, named where the manifest
+// names them: the owner holds all of their bytes in the .cadenza file.
+func ownedFiles(f *cadenzafile.File) []media.FileRef {
+	refs := append([]media.FileRef{}, f.Manifest.Artifact.Files...)
+	for _, sha := range f.Hashes() {
+		refs = append(refs, media.FileRef{SHA256: sha, Size: f.Size(sha)})
+	}
+	return refs
+}
+
+// storeFile stores one of the file's files. Bytes already stored are still
+// read from the .cadenza file and checked against their hash: opening a
+// file whose manifest only names a hash must not hand the owner someone
+// else's bytes.
 func (s *Service) storeFile(ctx context.Context, f *cadenzafile.File, sha string) error {
-	if _, ok, err := s.d.Blobs.Stat(ctx, sha); err != nil || ok {
+	_, ok, err := s.d.Blobs.Stat(ctx, sha)
+	if err != nil {
 		return err
 	}
 	rc, err := f.OpenFile(sha)
@@ -124,5 +142,11 @@ func (s *Service) storeFile(ctx context.Context, f *cadenzafile.File, sha string
 		return err
 	}
 	defer rc.Close()
+	if ok {
+		if _, err := io.Copy(io.Discard, rc); err != nil {
+			return kernel.Invalid("not a valid Cadenza file: file %s does not match its hash", sha[:12])
+		}
+		return nil
+	}
 	return s.d.Blobs.WriteBlob(ctx, sha, f.Size(sha), rc)
 }

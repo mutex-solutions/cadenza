@@ -32,6 +32,22 @@ func (r *repo) RecordUpload(ctx context.Context, owner kernel.OwnerID, sha256, s
 		CreatedAt: ms(at)}), "record an upload")
 }
 
+func (r *repo) GrantUpload(ctx context.Context, owner kernel.OwnerID, sha256 string, size int64, at, expired time.Time) error {
+	if err := r.q.DeleteUploadGrantsBefore(ctx, db.DeleteUploadGrantsBeforeParams{OwnerID: string(owner), Before: ms(expired)}); err != nil {
+		return wrap(err, "drop old upload grants")
+	}
+	return wrap(r.q.GrantUpload(ctx, db.GrantUploadParams{OwnerID: string(owner), Sha256: sha256, Size: size, CreatedAt: ms(at)}),
+		"grant an upload")
+}
+
+func (r *repo) UploadGrant(ctx context.Context, owner kernel.OwnerID, sha256 string, since time.Time) (int64, error) {
+	size, err := r.q.GetUploadGrant(ctx, db.GetUploadGrantParams{OwnerID: string(owner), Sha256: sha256, Since: ms(since)})
+	if err := notFound(err, "upload grant"); err != nil {
+		return 0, err
+	}
+	return size, nil
+}
+
 func (r *repo) FileUse(ctx context.Context, owner kernel.OwnerID, sha256, sessionID string) (files.Use, error) {
 	u, err := r.q.FileUse(ctx, db.FileUseParams{OwnerID: string(owner), Sha256: sha256, SessionID: sessionID})
 	if err := notFound(err, "file"); err != nil {

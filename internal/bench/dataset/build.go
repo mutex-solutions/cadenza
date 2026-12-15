@@ -9,6 +9,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -128,7 +129,11 @@ func (b *builder) post(ctx context.Context, a library.Actor, in library.ShowInpu
 		if at.File == nil {
 			continue
 		}
-		if err := b.s.files.RecordUpload(ctx, a.Owner, at.File.SHA256, a.SessionID, b.s.clock.Now()); err != nil {
+		now := b.s.clock.Now()
+		if err := b.s.files.GrantUpload(ctx, a.Owner, at.File.SHA256, at.File.Size, now, now.Add(-files.UploadGrantTTL)); err != nil {
+			return library.ShowOutput{}, err
+		}
+		if err := b.s.files.RecordUpload(ctx, a.Owner, at.File.SHA256, a.SessionID, now); err != nil {
 			return library.ShowOutput{}, err
 		}
 	}
