@@ -114,12 +114,12 @@ func (r *repo) SaveArtifactSetting(ctx context.Context, owner kernel.OwnerID, s 
 
 func toGrant(g db.Grant) permission.Grant {
 	return permission.Grant{ID: g.ID, Owner: kernel.OwnerID(g.OwnerID), ArtifactID: g.ArtifactID, Scope: g.Scope,
-		SubjectID: g.SubjectID, Origin: g.Origin, RequestID: g.RequestID, CreatedAt: tm(g.CreatedAt)}
+		SubjectID: g.SubjectID, Origin: g.Origin, RequestID: g.RequestID, ReplyID: g.ReplyID, CreatedAt: tm(g.CreatedAt)}
 }
 
 func (r *repo) CreateGrant(ctx context.Context, g *permission.Grant) error {
 	n, err := r.q.CreateGrant(ctx, db.CreateGrantParams{ID: g.ID, OwnerID: string(g.Owner), ArtifactID: g.ArtifactID, Scope: g.Scope,
-		SubjectID: g.SubjectID, Origin: g.Origin, RequestID: g.RequestID, CreatedAt: ms(g.CreatedAt)})
+		SubjectID: g.SubjectID, Origin: g.Origin, RequestID: g.RequestID, ReplyID: g.ReplyID, CreatedAt: ms(g.CreatedAt)})
 	if err != nil {
 		return wrap(err, "create grant")
 	}
@@ -193,6 +193,19 @@ func (r *repo) SubjectLive(ctx context.Context, owner kernel.OwnerID, scope, id 
 		return n > 0, wrap(err, "check the machine")
 	}
 	return false, kernel.Invalid("unknown scope %q", scope)
+}
+
+// LockArtifact locks the artifact's thread row; a missing row reports
+// whether the artifact was deleted.
+func (r *repo) LockArtifact(ctx context.Context, owner kernel.OwnerID, artifactID string) (bool, error) {
+	n, err := r.q.LockThread(ctx, db.LockThreadParams{OwnerID: string(owner), ID: artifactID})
+	if err != nil {
+		return false, wrap(err, "lock the artifact")
+	}
+	if n > 0 {
+		return false, nil
+	}
+	return r.WasDeleted(ctx, owner, artifactID)
 }
 
 func (r *repo) LockRequests(ctx context.Context, owner kernel.OwnerID, machineID string) error {
@@ -364,7 +377,7 @@ func (r *repo) FileThreads(ctx context.Context, owner kernel.OwnerID, sha256 str
 	out := make([]library.Thread, 0, len(xs))
 	for _, x := range xs {
 		out = append(out, library.Thread{ID: x.ID, Owner: kernel.OwnerID(x.OwnerID), SessionID: x.SessionID, MachineID: x.MachineID,
-			Author: x.Author})
+			Author: x.Author, Unpublished: x.Unpublished})
 	}
 	return out, nil
 }

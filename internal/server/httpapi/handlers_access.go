@@ -112,3 +112,13 @@ func respond(w http.ResponseWriter) func(out any, err error) error {
 		return ok(w, out)
 	}
 }
+
+// created is respond for a call that made something: 201 Created.
+func created(w http.ResponseWriter) func(out any, err error) error {
+	return func(out any, err error) error {
+		if err != nil {
+			return err
+		}
+		return writeJSON(w, http.StatusCreated, out)
+	}
+}

@@ -11,6 +11,7 @@ const t = (id: string, over: Partial<ThreadSummary> = {}): ThreadSummary => ({
   posts: 1,
   open_questions: 0,
   updated_at: 0,
+  kind: "post",
   ...over,
 });
 
