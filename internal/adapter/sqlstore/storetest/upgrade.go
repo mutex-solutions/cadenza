@@ -16,7 +16,6 @@ const v01Schema = 2
 // refers to an image and its preview, and a reply with a photo. Literal
 // values keep the SQL the same on both engines.
 var legacyRows = []string{
-	`INSERT INTO owners (id, password_hash, created_at) VALUES ('o_1', 'argon2id$x', 1)`,
 	// Text that is not JSON must not fail the upgrade.
 	`INSERT INTO attachments (post_id, idx, template, version, data, view, file)
 	 VALUES ('p_old', 2, 'ui-change', 1, '{not json', '{}', 'nor this')`,

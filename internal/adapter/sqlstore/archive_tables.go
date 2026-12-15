@@ -70,6 +70,14 @@ var NotArchived = map[string]string{
 	"admin_log":         "the server's admin log",
 	"schema_migrations": "the database's own",
 	"deleted_artifacts": "artifacts waiting out their grace period before removal",
+	"signin_devices":    "devices sign in again (R75)",
+	"refresh_tokens":    "devices sign in again (R75)",
+	"passkeys":          "a passkey belongs to this server's domain; add it again",
+	"recovery_codes":    "sign-in credentials of this server; make new ones",
+	"signin_steps":      "sign-ins in progress",
+	"sso_identities":    "company SSO is the new server's",
+	"security_log":      "this server's sign-in log",
+	"signin_settings":   "the server's own settings, not an account's",
 }
 
 // Column is a table column and whether it holds a boolean.
