@@ -24,6 +24,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/files"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/legal"
 	"github.com/mutex-solutions/cadenza/internal/library"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/notify"
@@ -48,6 +49,7 @@ type Env struct {
 	Files      *files.Service
 	Catalog    *catalog.Service
 	Notify     *notify.Service
+	Legal      *legal.Service
 	BaseURL    string
 }
 
@@ -79,6 +81,12 @@ func New(t testing.TB) *Env {
 		Clock: e.Clock, Publisher: e.Bus, Permissions: e.Permission, Sessions: e.Access, Quota: e.Accounts, BaseURL: e.BaseURL})
 	e.Notify = notify.NewService(st.Notify(), []notify.Sender{e.Push}, e.Library, e.Clock,
 		slog.New(slog.NewTextHandler(io.Discard, nil)), "vapid-public")
+	legalSvc, err := legal.NewService(context.Background(), legal.Deps{Store: st.Legal(), Clock: e.Clock,
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Hosts: []string{"cadenza.test"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.Legal = legalSvc
 	return e
 }
 

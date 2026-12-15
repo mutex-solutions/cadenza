@@ -21,6 +21,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/files"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/legal"
 	"github.com/mutex-solutions/cadenza/internal/library"
 	"github.com/mutex-solutions/cadenza/internal/notify"
 	"github.com/mutex-solutions/cadenza/internal/permission"
@@ -59,6 +60,10 @@ type Deps struct {
 	MinAppVersion string
 	// SecureCookies sets the Secure flag (true when served over HTTPS).
 	SecureCookies bool
+	// Legal runs reports, takedowns and the terms people accept.
+	Legal *legal.Service
+	// LegalLinks are the terms, privacy, support and status addresses /v1/version shows.
+	LegalLinks spec.Legal
 }
 
 // API is the HTTP handler for /v1.
@@ -82,6 +87,7 @@ func New(d Deps) *API {
 	maps.Copy(hs, a.accountHandlers())
 	maps.Copy(hs, a.inviteHandlers())
 	maps.Copy(hs, a.artifactHandlers())
+	maps.Copy(hs, a.legalHandlers())
 	for _, e := range spec.Endpoints {
 		h, ok := hs[e.Name]
 		if !ok {
@@ -152,6 +158,8 @@ func attemptsPerMinute(endpoint string) int {
 		return 120
 	case "app-token": // phones behind one address renew every 15 minutes
 		return 60
+	case "report", "report-counter":
+		return reportsPerMinute
 	}
 	return 10
 }

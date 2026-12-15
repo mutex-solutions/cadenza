@@ -19,9 +19,11 @@ describe("Reports", () => {
   it("opens a report's snapshot and suspends the owner", async () => {
     let reports = [summary];
     const { services, f } = makeServices({
-      "GET /v1/reports": () => ({ body: { reports } }),
-      "GET /v1/reports/rp_1": () => ({ body: { ...summary, handled_by: "Long", snapshot: "Connect your wallet to claim 500 tokens" } }),
-      "POST /v1/reports/rp_1/resolve": () => {
+      "GET /v1/admin/reports": () => ({ body: { reports } }),
+      "GET /v1/admin/reports/rp_1": () => ({
+        body: { ...summary, handled_by: "Long", snapshot: "Connect your wallet to claim 500 tokens" },
+      }),
+      "POST /v1/admin/reports/rp_1/resolve": () => {
         reports = [];
         return { body: {} };
       },
@@ -33,14 +35,14 @@ describe("Reports", () => {
     expect(screen.getByText(/You see only this snapshot, not their other content/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Suspend Alex" }));
     expect(await screen.findByText("Account suspended")).toBeTruthy();
-    expect(f.of("POST", "/v1/reports/rp_1/resolve")[0]?.body).toEqual({ action: "suspended" });
+    expect(f.of("POST", "/v1/admin/reports/rp_1/resolve")[0]?.body).toEqual({ action: "suspended" });
     expect(await screen.findByText("None open")).toBeTruthy();
   });
 
   it("says when another admin handles the report", async () => {
     const { services } = makeServices({
-      "GET /v1/reports": () => ({ body: { reports: [summary] } }),
-      "GET /v1/reports/rp_1": () => ({
+      "GET /v1/admin/reports": () => ({ body: { reports: [summary] } }),
+      "GET /v1/admin/reports/rp_1": () => ({
         status: 403,
         body: { error: { kind: "forbidden", message: "another admin is handling this report" } },
       }),

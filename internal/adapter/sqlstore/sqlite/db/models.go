@@ -36,6 +36,22 @@ type Account struct {
 	SuspendedAt sql.NullInt64
 }
 
+type AccountReport struct {
+	ID        string
+	Kind      string
+	AccountID string
+	TargetRef string
+	Title     string
+	Reason    string
+	Reporter  string
+	Snapshot  string
+	Status    string
+	HandledBy string
+	Note      string
+	CreatedAt int64
+	ClosedAt  sql.NullInt64
+}
+
 type AdminLog struct {
 	ID     string
 	At     int64
@@ -318,19 +334,24 @@ type Reply struct {
 }
 
 type Report struct {
-	ID        string
-	Kind      string
-	AccountID string
-	TargetRef string
-	Title     string
-	Reason    string
-	Reporter  string
-	Snapshot  string
-	Status    string
-	HandledBy string
-	Note      string
-	CreatedAt int64
-	ClosedAt  sql.NullInt64
+	ID               string
+	Reason           string
+	Path             string
+	Name             string
+	Email            string
+	Details          string
+	Signature        string
+	Status           string
+	Note             string
+	CreatedAt        int64
+	DecidedAt        sql.NullInt64
+	CounterName      string
+	CounterEmail     string
+	CounterAddress   string
+	CounterDetails   string
+	CounterSignature string
+	CounterAt        sql.NullInt64
+	RestoreAfter     sql.NullInt64
 }
 
 type RequestLock struct {
@@ -422,6 +443,12 @@ type Template struct {
 	Source     string
 	Definition string
 	CreatedAt  int64
+}
+
+type TermsAcceptance struct {
+	Subject    string
+	Version    string
+	AcceptedAt int64
 }
 
 type Thread struct {

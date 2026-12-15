@@ -1,10 +1,13 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { ApiError } from "@cadenza/core";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { ApiError, type Output } from "@cadenza/core";
 import { S } from "@cadenza/strings";
 import { ErrorText } from "../components/ErrorText.tsx";
 import { EmailLinkPage, handOffToApp, PasskeyBanner, SigninPage } from "../features/signin/index.ts";
 import { Login } from "../pages/Login.tsx";
 import { KeyProvider } from "./keys.tsx";
+import { matchRoute } from "./registry.ts";
+import { usePath } from "./router.tsx";
+import { ROUTES } from "./routes.ts";
 import { useServices } from "./services.tsx";
 import { SessionProvider } from "./session.tsx";
 import { Shell } from "./shell/Shell.tsx";
@@ -30,15 +33,33 @@ function remembered(): boolean {
 }
 
 export function App() {
+  const match = matchRoute(ROUTES, usePath());
+  if (match?.route.public) {
+    const Screen = match.route.component;
+    return (
+      <main id="main" className="legacy">
+        <Suspense fallback={<p className="muted lib-msg">{S.app.loading}</p>}>
+          <Screen params={match.params} />
+        </Suspense>
+      </main>
+    );
+  }
+  return <SignedIn />;
+}
+
+/** Everything behind sign-in: first run, log in, then the app. */
+function SignedIn() {
   const services = useServices();
   const { client, sync } = services;
   const [auth, setAuth] = useState<Auth>("checking");
   const [error, setError] = useState<unknown>(null);
+  const [legal, setLegal] = useState<Output<"version">["legal"]>();
 
   const check = useCallback(async () => {
     setAuth("checking");
     try {
       const v = await client.call("version");
+      setLegal(v.legal);
       if (v.setup_needed) return setAuth("setup");
       await client.call("me");
       remember(true);
@@ -107,7 +128,7 @@ export function App() {
     case "setup":
       return (
         <div className="legacy">
-          <Login setup onDone={signedIn} />
+          <Login setup legal={legal} onDone={signedIn} />
         </div>
       );
     case "login":

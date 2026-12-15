@@ -65,14 +65,14 @@ func (r *repo) AddInviteStop(ctx context.Context, email string, at time.Time) er
 	return wrap(r.q.AddInviteStop(ctx, db.AddInviteStopParams{Email: email, CreatedAt: ms(at)}), "stop invites")
 }
 
-func (r *repo) CreateReport(ctx context.Context, rp *account.Report) error {
-	return wrap(r.q.CreateReport(ctx, db.CreateReportParams{ID: rp.ID, Kind: rp.Kind, AccountID: string(rp.AccountID),
+func (r *repo) CreateAccountReport(ctx context.Context, rp *account.Report) error {
+	return wrap(r.q.CreateAccountReport(ctx, db.CreateAccountReportParams{ID: rp.ID, Kind: rp.Kind, AccountID: string(rp.AccountID),
 		TargetRef: rp.TargetRef, Title: rp.Title, Reason: rp.Reason, Reporter: rp.Reporter, Snapshot: rp.Snapshot,
 		CreatedAt: ms(rp.CreatedAt)}), "create report")
 }
 
-func (r *repo) GetReport(ctx context.Context, id string) (*account.Report, error) {
-	x, err := r.q.GetReport(ctx, id)
+func (r *repo) GetAccountReport(ctx context.Context, id string) (*account.Report, error) {
+	x, err := r.q.GetAccountReport(ctx, id)
 	if err := notFound(err, "report"); err != nil {
 		return nil, err
 	}
@@ -81,8 +81,8 @@ func (r *repo) GetReport(ctx context.Context, id string) (*account.Report, error
 		Note: x.Note, CreatedAt: tm(x.CreatedAt), ClosedAt: nullTime(x.ClosedAt)}, nil
 }
 
-func (r *repo) ListReports(ctx context.Context) ([]account.Report, error) {
-	rows, err := r.q.ListReports(ctx)
+func (r *repo) ListAccountReports(ctx context.Context) ([]account.Report, error) {
+	rows, err := r.q.ListAccountReports(ctx)
 	out := make([]account.Report, 0, len(rows))
 	for _, x := range rows {
 		out = append(out, account.Report{ID: x.ID, Kind: x.Kind, AccountID: kernel.OwnerID(x.AccountID), TargetRef: x.TargetRef,
@@ -92,13 +92,13 @@ func (r *repo) ListReports(ctx context.Context) ([]account.Report, error) {
 	return out, wrap(err, "list reports")
 }
 
-func (r *repo) ClaimReport(ctx context.Context, id string, admin kernel.OwnerID) error {
-	_, err := r.q.ClaimReport(ctx, db.ClaimReportParams{ID: id, HandledBy: string(admin)})
+func (r *repo) ClaimAccountReport(ctx context.Context, id string, admin kernel.OwnerID) error {
+	_, err := r.q.ClaimAccountReport(ctx, db.ClaimAccountReportParams{ID: id, HandledBy: string(admin)})
 	return wrap(err, "claim report")
 }
 
-func (r *repo) CloseReport(ctx context.Context, id, status, note string, at time.Time) (bool, error) {
-	n, err := r.q.CloseReport(ctx, db.CloseReportParams{ID: id, Status: status, Note: note, ClosedAt: nullMS(&at)})
+func (r *repo) CloseAccountReport(ctx context.Context, id, status, note string, at time.Time) (bool, error) {
+	n, err := r.q.CloseAccountReport(ctx, db.CloseAccountReportParams{ID: id, Status: status, Note: note, ClosedAt: nullMS(&at)})
 	return n > 0, wrap(err, "close report")
 }
 

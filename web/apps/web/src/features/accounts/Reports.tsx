@@ -10,7 +10,7 @@ export function Reports() {
   const [openID, setOpenID] = useState<string | null>(null);
   const [done, setDone] = useState("");
   const load = useCallback(() => {
-    client.call("reports").then(
+    client.call("account-reports").then(
       (r) => setReports(r.reports),
       () => setReports([]),
     );

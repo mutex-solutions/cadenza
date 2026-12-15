@@ -14,13 +14,13 @@ const DONE: Record<string, string> = {
 export function ReportView({ id, onClosed }: { id: string; onClosed: (message: string) => void }) {
   const { client } = useServices();
   const [report, setReport] = useState<Report | null>(null);
-  const open = useAction(async () => setReport(await client.call("report", { params: { id } })));
+  const open = useAction(async () => setReport(await client.call("account-report", { params: { id } })));
   const { run } = open;
   useEffect(() => {
     void run();
   }, [run]);
   const resolve = useAction(async (action: string) => {
-    await client.call("report-resolve", { params: { id }, body: { action } });
+    await client.call("account-report-resolve", { params: { id }, body: { action } });
     onClosed(DONE[action] ?? "Report closed");
   });
   if (!report) return <ErrorText error={open.error} />;

@@ -85,23 +85,23 @@ SELECT COUNT(*) FROM invite_stops WHERE email = sqlc.arg(email);
 -- name: AddInviteStop :exec
 INSERT INTO invite_stops (email, created_at) VALUES (sqlc.arg(email), sqlc.arg(created_at)) ON CONFLICT (email) DO NOTHING;
 
--- name: CreateReport :exec
-INSERT INTO reports (id, kind, account_id, target_ref, title, reason, reporter, snapshot, status, handled_by, note, created_at, closed_at)
+-- name: CreateAccountReport :exec
+INSERT INTO account_reports (id, kind, account_id, target_ref, title, reason, reporter, snapshot, status, handled_by, note, created_at, closed_at)
 VALUES (sqlc.arg(id), sqlc.arg(kind), sqlc.arg(account_id), sqlc.arg(target_ref), sqlc.arg(title), sqlc.arg(reason),
   sqlc.arg(reporter), sqlc.arg(snapshot), 'open', '', '', sqlc.arg(created_at), NULL);
 
--- name: GetReport :one
-SELECT * FROM reports WHERE id = sqlc.arg(id);
+-- name: GetAccountReport :one
+SELECT * FROM account_reports WHERE id = sqlc.arg(id);
 
--- name: ListReports :many
+-- name: ListAccountReports :many
 SELECT id, kind, account_id, target_ref, title, reason, reporter, status, handled_by, note, created_at, closed_at
-FROM reports ORDER BY CASE WHEN status = 'open' THEN 0 ELSE 1 END, created_at DESC, id LIMIT 200;
+FROM account_reports ORDER BY CASE WHEN status = 'open' THEN 0 ELSE 1 END, created_at DESC, id LIMIT 200;
 
--- name: ClaimReport :execrows
-UPDATE reports SET handled_by = sqlc.arg(handled_by) WHERE id = sqlc.arg(id) AND handled_by = '';
+-- name: ClaimAccountReport :execrows
+UPDATE account_reports SET handled_by = sqlc.arg(handled_by) WHERE id = sqlc.arg(id) AND handled_by = '';
 
--- name: CloseReport :execrows
-UPDATE reports SET status = sqlc.arg(status), note = sqlc.arg(note), closed_at = sqlc.arg(closed_at)
+-- name: CloseAccountReport :execrows
+UPDATE account_reports SET status = sqlc.arg(status), note = sqlc.arg(note), closed_at = sqlc.arg(closed_at)
 WHERE id = sqlc.arg(id) AND status = 'open';
 
 -- name: AddAdminAction :exec

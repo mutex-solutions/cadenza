@@ -105,15 +105,15 @@ func (a *API) inviteHandlers() map[string]handler {
 			}
 			return done(w, a.d.Accounts.StopInvites(r.Context(), in.Token))
 		},
-		"reports": func(w http.ResponseWriter, r *http.Request, _ *access.Principal) error {
+		"account-reports": func(w http.ResponseWriter, r *http.Request, _ *access.Principal) error {
 			out, err := a.d.Accounts.Reports(r.Context())
 			return reply(w, out, err)
 		},
-		"report": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+		"account-report": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
 			out, err := a.d.Accounts.OpenReport(r.Context(), p.Owner, r.PathValue("id"))
 			return reply(w, out, err)
 		},
-		"report-resolve": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+		"account-report-resolve": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
 			var in spec.ReportResolveInput
 			if err := decode(r, &in); err != nil {
 				return err

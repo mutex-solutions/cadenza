@@ -1,0 +1,172 @@
+package server
+
+import (
+	"context"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/mutex-solutions/cadenza/internal/spec"
+)
+
+const (
+	apiURL = "https://api.cadenza.test"
+	webURL = "https://app.cadenza.test"
+)
+
+// splitServer is a server whose web app lives on another origin.
+func splitServer(t *testing.T, more map[string]string) (*Server, *httptest.Server) {
+	t.Helper()
+	m := map[string]string{"CADENZA_DATA_DIR": t.TempDir(), "CADENZA_PUBLIC_URL": apiURL, "CADENZA_WEB_URL": webURL,
+		"CADENZA_METRICS_TOKEN": metricsToken}
+	for k, v := range more {
+		m[k] = v
+	}
+	cfg, err := LoadConfig(env(m))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := New(context.Background(), cfg, "test", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(s.Handler())
+	t.Cleanup(func() { srv.Close(); s.Close() })
+	return s, srv
+}
+
+func do(t *testing.T, method, url string, header ...string) *http.Response {
+	t.Helper()
+	req, _ := http.NewRequest(method, url, strings.NewReader("{}"))
+	for i := 0; i+1 < len(header); i += 2 {
+		req.Header.Set(header[i], header[i+1])
+	}
+	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	res, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	return res
+}
+
+func TestHostedConfig(t *testing.T) {
+	bad := []map[string]string{
+		{"CADENZA_WEB_URL": "cadenza.example.com"},
+		{"CADENZA_CORS_ORIGINS": "https://a.example.com/path"},
+		{"CADENZA_CORS_ORIGINS": "ftp://a.example.com"},
+		{"CADENZA_TERMS_URL": "https://example.com/terms"},
+		{"CADENZA_TERMS_VERSION": "2026-12"},
+		{"CADENZA_PRIVACY_URL": "example.com/privacy"},
+		{"CADENZA_SUPPORT_URL": "help@example.com"},
+	}
+	for _, m := range bad {
+		if _, err := LoadConfig(env(m)); err == nil {
+			t.Errorf("%v accepted", m)
+		}
+	}
+	c, err := LoadConfig(env(map[string]string{"CADENZA_PUBLIC_URL": apiURL, "CADENZA_WEB_URL": webURL + "/",
+		"CADENZA_CORS_ORIGINS": " https://preview.cadenza.test/ ,", "CADENZA_SUPPORT_URL": "mailto:help@example.com",
+		"CADENZA_TERMS_URL": "https://example.com/terms", "CADENZA_TERMS_VERSION": "2026-12"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !c.Split() || !slices.Equal(c.WebOrigins(), []string{webURL, "https://preview.cadenza.test"}) ||
+		!slices.Equal(c.Hosts(), []string{"api.cadenza.test", "app.cadenza.test"}) {
+		t.Fatalf("split=%v origins=%v hosts=%v", c.Split(), c.WebOrigins(), c.Hosts())
+	}
+	one, _ := LoadConfig(env(nil))
+	if one.Split() || len(one.WebOrigins()) != 0 || !slices.Equal(one.Hosts(), []string{"localhost"}) {
+		t.Fatalf("single shape: split=%v origins=%v hosts=%v", one.Split(), one.WebOrigins(), one.Hosts())
+	}
+}
+
+func TestSplitServerAllowsOnlyTheWebApp(t *testing.T) {
+	_, srv := splitServer(t, nil)
+	pre := do(t, http.MethodOptions, srv.URL+"/v1/auth/login", "Origin", webURL, "Access-Control-Request-Method", "POST",
+		"Access-Control-Request-Headers", "content-type")
+	if pre.StatusCode != 204 || pre.Header.Get("Access-Control-Allow-Origin") != webURL ||
+		pre.Header.Get("Access-Control-Allow-Credentials") != "true" ||
+		!strings.Contains(pre.Header.Get("Access-Control-Allow-Headers"), "Content-Type") {
+		t.Fatalf("preflight: %d %v", pre.StatusCode, pre.Header)
+	}
+	get := do(t, http.MethodGet, srv.URL+"/v1/version", "Origin", webURL)
+	if get.Header.Get("Access-Control-Allow-Origin") != webURL || !strings.Contains(get.Header.Get("Access-Control-Expose-Headers"), spec.HeaderRequestID) {
+		t.Fatalf("simple request: %v", get.Header)
+	}
+	evil := do(t, http.MethodPost, srv.URL+"/v1/auth/logout", "Origin", "https://evil.cadenza.test", "Content-Type", "application/json")
+	if evil.StatusCode != 403 || evil.Header.Get("Access-Control-Allow-Origin") != "" {
+		t.Fatalf("write from another origin: %d %v", evil.StatusCode, evil.Header)
+	}
+	read := do(t, http.MethodGet, srv.URL+"/v1/version", "Origin", "https://evil.cadenza.test")
+	if read.StatusCode != 200 || read.Header.Get("Access-Control-Allow-Origin") != "" {
+		t.Fatalf("read from another origin: %d %v", read.StatusCode, read.Header)
+	}
+	if cli := do(t, http.MethodPost, srv.URL+"/v1/pair", "Content-Type", "application/json"); cli.StatusCode >= 300 {
+		t.Fatalf("a call without Origin (the CLI) was refused: %d", cli.StatusCode)
+	}
+}
+
+func TestSplitServerSendsBrowsersToTheWebApp(t *testing.T) {
+	_, srv := splitServer(t, nil)
+	res := do(t, http.MethodGet, srv.URL+"/a/t_x?from=mail")
+	if res.StatusCode != 302 || res.Header.Get("Location") != webURL+"/a/t_x?from=mail" {
+		t.Fatalf("redirect: %d %s", res.StatusCode, res.Header.Get("Location"))
+	}
+	if res := do(t, http.MethodGet, srv.URL+"/healthz"); res.StatusCode != 200 {
+		t.Fatalf("healthz on a split server: %d", res.StatusCode)
+	}
+}
+
+func TestTakenDownContentAnswers451(t *testing.T) {
+	s, srv := splitServer(t, nil)
+	ctx := context.Background()
+	rep, err := s.legal.Report(ctx, spec.ReportInput{URL: webURL + "/p/abc", Reason: spec.ReasonMalware, Name: "Ana",
+		Email: "ana@example.com", Details: "a trojan"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.legal.Decide(ctx, rep.ID, spec.DecideReportInput{Action: spec.ActionDisable}); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{"/p/abc", "/p/abc/file.png"} {
+		res, body := fetch(t, srv.URL+p)
+		if res.StatusCode != http.StatusUnavailableForLegalReasons || !strings.Contains(body, webURL+"/report/counter?id="+rep.ID) {
+			t.Fatalf("%s: %d %s", p, res.StatusCode, body)
+		}
+	}
+	if res := do(t, http.MethodGet, srv.URL+"/p/other"); res.StatusCode == http.StatusUnavailableForLegalReasons {
+		t.Fatal("other content is down too")
+	}
+	_, metrics := fetch(t, srv.URL+"/metrics", "Authorization", "Bearer "+metricsToken)
+	if !strings.Contains(metrics, "cadenza_reports_open 0") || !strings.Contains(metrics, "cadenza_takedowns_restore_due 0") {
+		t.Fatalf("metrics lack the report gauges:\n%s", metrics)
+	}
+}
+
+// TestAlertsNameRealMetrics keeps the hosted alert rules in step with the
+// metrics the server exports.
+func TestAlertsNameRealMetrics(t *testing.T) {
+	rules, err := os.ReadFile("../../deploy/hosted/monitoring/alerts.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, srv := splitServer(t, nil)
+	_, _ = fetch(t, srv.URL+"/v1/version") // so the request metrics have a sample
+	_, metrics := fetch(t, srv.URL+"/metrics", "Authorization", "Bearer "+metricsToken)
+	names := regexp.MustCompile(`\bcadenza_[a-z_]*[a-z]\b`).FindAllString(string(rules), -1)
+	if len(names) == 0 {
+		t.Fatal("no metrics found in alerts.yml")
+	}
+	for _, n := range names {
+		if !strings.Contains(metrics, "\n"+n+" ") && !strings.Contains(metrics, "\n"+n+"{") {
+			t.Errorf("alerts.yml names %s, which /metrics does not export", n)
+		}
+	}
+}

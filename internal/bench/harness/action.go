@@ -54,6 +54,10 @@ func Actions() []Action {
 
 // Unmeasured lists the spec endpoints the benchmark leaves out, and why.
 var Unmeasured = map[string]string{
+	"report":            "public abuse report form; rare and rate limited",
+	"report-counter":    "counter-notice to a takedown; rare",
+	"reports":           "admin review list; rare",
+	"report-decide":     "admin decision on a report; rare",
 	"setup":             "runs once per install",
 	"logout":            "each call needs a fresh login, which is measured",
 	"machine-remove":    "destructive admin action; its cost is one update",
@@ -70,20 +74,20 @@ var Unmeasured = map[string]string{
 	"access-request-wait": "holds the call until the owner answers; its check is one indexed read of the request",
 	"reply-take-back": "each call needs a reply the agent has not picked up; one conditional delete and its event, " +
 		"like grant-remove",
-	"server-mode-set": "an admin's rare switch; one count and one settings write",
-	"account-export":  "streams the whole account once; its cost is the account's size, not a request's",
-	"account-import":  "once per move between servers; each call needs a fresh export",
-	"account-role":    "needs a second account; one conditional update and a log row",
-	"account-suspend": "needs a second account; one conditional update and a log row",
-	"account-quota":   "rare admin setting; one upsert and a log row",
-	"invite-create":   "limited per inviter per day, and sends email",
-	"invite-revoke":   "needs an open invite; one conditional update and a log row",
-	"invite-check":    "needs an invite token; one indexed read",
-	"invite-stop":     "needs an invite token; two writes, once per address",
-	"report":          "needs a report; one indexed read and a log row",
-	"report-resolve":  "needs a report the admin handles; one conditional update and a log row",
-	"retention":       "one primary-key read of a settings row",
-	"retention-set":   "one upsert of a settings row; changed rarely, from Settings",
+	"server-mode-set":        "an admin's rare switch; one count and one settings write",
+	"account-export":         "streams the whole account once; its cost is the account's size, not a request's",
+	"account-import":         "once per move between servers; each call needs a fresh export",
+	"account-role":           "needs a second account; one conditional update and a log row",
+	"account-suspend":        "needs a second account; one conditional update and a log row",
+	"account-quota":          "rare admin setting; one upsert and a log row",
+	"invite-create":          "limited per inviter per day, and sends email",
+	"invite-revoke":          "needs an open invite; one conditional update and a log row",
+	"invite-check":           "needs an invite token; one indexed read",
+	"invite-stop":            "needs an invite token; two writes, once per address",
+	"account-report":         "needs a report; one indexed read and a log row",
+	"account-report-resolve": "needs a report the admin handles; one conditional update and a log row",
+	"retention":              "one primary-key read of a settings row",
+	"retention-set":          "one upsert of a settings row; changed rarely, from Settings",
 }
 
 // signinReason is why sign-in calls are left out: each needs a browser's

@@ -48,6 +48,10 @@ export interface AccountQuotaInput {
   max_bytes: number;
 }
 
+export interface AccountReportList {
+  reports: ReportSummary[];
+}
+
 export interface AccountRoleInput {
   role: string;
 }
@@ -210,8 +214,39 @@ export interface CeremonyOutput {
   options: unknown;
 }
 
+export interface Counter {
+  name: string;
+  email: string;
+  address: string;
+  details: string;
+  signature: string;
+  at: number;
+  restore_after: number;
+}
+
+export interface CounterInput {
+  name: string;
+  email: string;
+  address: string;
+  details: string;
+  good_faith_mistake: boolean;
+  consent_jurisdiction: boolean;
+  signature: string;
+}
+
+export interface CounterOutput {
+  id: string;
+  status: string;
+  restore_after: number;
+}
+
 export interface DecideInput {
   decision: string;
+}
+
+export interface DecideReportInput {
+  action: string;
+  note?: string;
 }
 
 export interface Device {
@@ -387,6 +422,14 @@ export interface InviteOutput extends Invite {
 
 export interface InviteTokenInput {
   token: string;
+}
+
+export interface Legal {
+  terms_url?: string;
+  terms_version?: string;
+  privacy_url?: string;
+  support_url?: string;
+  status_url?: string;
 }
 
 export interface LibraryCounts {
@@ -645,8 +688,39 @@ export interface ReplyView extends Response {
   delivered: boolean;
 }
 
+export interface Report {
+  id: string;
+  reason: string;
+  path: string;
+  name: string;
+  email: string;
+  details: string;
+  signature?: string;
+  status: string;
+  note?: string;
+  created_at: number;
+  decided_at?: number;
+  counter?: Counter;
+}
+
+export interface ReportInput {
+  url: string;
+  reason: string;
+  name: string;
+  email: string;
+  details: string;
+  good_faith?: boolean;
+  accurate?: boolean;
+  signature?: string;
+}
+
 export interface ReportList {
-  reports: ReportSummary[];
+  reports: Report[];
+}
+
+export interface ReportOutput {
+  id: string;
+  status: string;
 }
 
 export interface ReportResolveInput {
@@ -787,6 +861,7 @@ export interface SessionList {
 
 export interface SetupInput {
   password: string;
+  accept_terms?: string;
 }
 
 export interface ShowInput {
@@ -953,6 +1028,7 @@ export interface Version {
   min_cli_version: string;
   min_app_version: string;
   setup_needed: boolean;
+  legal: Legal;
 }
 
 export interface WaitOutput {
@@ -1033,6 +1109,10 @@ export const endpoints = {
   "artifact-delete": { method: "DELETE", path: "/v1/artifacts/{id}", auth: "owner", summary: "Delete an artifact, yours or an agent's: gone everywhere at once, its content and files removed for good after 7 days." },
   "retention": { method: "GET", path: "/v1/retention", auth: "owner", summary: "How long archived artifacts are kept." },
   "retention-set": { method: "POST", path: "/v1/retention", auth: "owner", summary: "Keep archived artifacts for good (0), or delete them 30 or 90 days after archiving." },
+  "report": { method: "POST", path: "/v1/reports", auth: "none", summary: "Report content on this server: a takedown notice or an abuse report." },
+  "report-counter": { method: "POST", path: "/v1/reports/{id}/counter", auth: "none", summary: "Send a counter-notice against content taken down by a report." },
+  "reports": { method: "GET", path: "/v1/reports", auth: "owner", summary: "Every report, newest first." },
+  "report-decide": { method: "POST", path: "/v1/reports/{id}/decide", auth: "owner", summary: "Decide a report: disable, reject, restore or uphold." },
   "access": { method: "GET", path: "/v1/access", auth: "owner", summary: "The access level: what agents can read without asking." },
   "access-level": { method: "POST", path: "/v1/access/level", auth: "owner", summary: "Set the access level. Explicit grants stay; the answer lists them." },
   "artifact-access": { method: "GET", path: "/v1/artifacts/{id}/access", auth: "owner", summary: "Who can read one artifact, and whether agents see it listed." },
@@ -1080,9 +1160,9 @@ export const endpoints = {
   "invite-revoke": { method: "DELETE", path: "/v1/invites/{id}", auth: "owner", summary: "Cancel an invite; its link stops working." },
   "invite-check": { method: "POST", path: "/v1/invites/check", auth: "none", summary: "What an invite link is for, for the sign-up page." },
   "invite-stop": { method: "POST", path: "/v1/invites/stop", auth: "none", summary: "Stop all invites to the address an invite link was sent to." },
-  "reports": { method: "GET", path: "/v1/reports", auth: "owner", summary: "Reports of copies and people, open first; never the snapshot." },
-  "report": { method: "GET", path: "/v1/reports/{id}", auth: "owner", summary: "Handle one report: its snapshot, seen only by the admin handling it." },
-  "report-resolve": { method: "POST", path: "/v1/reports/{id}/resolve", auth: "owner", summary: "Close a report: dismiss it, remove the copy or suspend the account." },
+  "account-reports": { method: "GET", path: "/v1/admin/reports", auth: "owner", summary: "Reports of copies and people, open first; never the snapshot." },
+  "account-report": { method: "GET", path: "/v1/admin/reports/{id}", auth: "owner", summary: "Handle one report: its snapshot, seen only by the admin handling it." },
+  "account-report-resolve": { method: "POST", path: "/v1/admin/reports/{id}/resolve", auth: "owner", summary: "Close a report: dismiss it, remove the copy or suspend the account." },
   "admin-log": { method: "GET", path: "/v1/admin/log", auth: "owner", summary: "What admins did: roles, suspensions, invites, quotas, reports and mode changes." },
 } as const satisfies Record<string, Endpoint>;
 
@@ -1151,6 +1231,10 @@ export interface EndpointTypes {
   "artifact-delete": { input: void; output: void };
   "retention": { input: void; output: Retention };
   "retention-set": { input: RetentionInput; output: Retention };
+  "report": { input: ReportInput; output: ReportOutput };
+  "report-counter": { input: CounterInput; output: CounterOutput };
+  "reports": { input: void; output: ReportList };
+  "report-decide": { input: DecideReportInput; output: Report };
   "access": { input: void; output: AccessSettings };
   "access-level": { input: AccessLevelInput; output: AccessLevelOutput };
   "artifact-access": { input: void; output: ArtifactAccess };
@@ -1198,9 +1282,9 @@ export interface EndpointTypes {
   "invite-revoke": { input: void; output: void };
   "invite-check": { input: InviteTokenInput; output: InviteInfo };
   "invite-stop": { input: InviteTokenInput; output: void };
-  "reports": { input: void; output: ReportList };
-  "report": { input: void; output: ReportView };
-  "report-resolve": { input: ReportResolveInput; output: void };
+  "account-reports": { input: void; output: AccountReportList };
+  "account-report": { input: void; output: ReportView };
+  "account-report-resolve": { input: ReportResolveInput; output: void };
   "admin-log": { input: void; output: AdminLog };
 }
 

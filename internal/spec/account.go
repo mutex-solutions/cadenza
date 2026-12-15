@@ -144,8 +144,8 @@ type ReportSummary struct {
 	CreatedAt   int64  `json:"created_at"`
 }
 
-// ReportList is the reports, open first.
-type ReportList struct {
+// AccountReportList is the reports, open first.
+type AccountReportList struct {
 	Reports []ReportSummary `json:"reports"`
 }
 

@@ -1,5 +1,5 @@
 -- Signing in (build step 4a, ADR-0015). Keep in step with
--- schema/postgres/0010_signin.sql.
+-- schema/sqlite/0011_signin.sql.
 
 -- A signed-in device is a browser or phone where someone is signed in (words.md). Its
 -- token is a browser's session cookie or an app's short access token; only

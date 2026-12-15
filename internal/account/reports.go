@@ -36,20 +36,20 @@ func (s *Service) FileReport(ctx context.Context, in NewReport) (string, error) 
 	r := &Report{ID: kernel.NewID("rp"), Kind: in.Kind, AccountID: in.AccountID, TargetRef: clip(in.TargetRef, 128),
 		Title: clip(in.Title, 200), Reason: clip(in.Reason, maxReason), Reporter: reporter, Snapshot: in.Snapshot,
 		Status: spec.ReportOpen, CreatedAt: s.d.Clock.Now()}
-	return r.ID, s.d.Store.CreateReport(ctx, r)
+	return r.ID, s.d.Store.CreateAccountReport(ctx, r)
 }
 
 // Reports lists reports, open first, without their snapshots.
-func (s *Service) Reports(ctx context.Context) (spec.ReportList, error) {
-	list, err := s.d.Store.ListReports(ctx)
+func (s *Service) Reports(ctx context.Context) (spec.AccountReportList, error) {
+	list, err := s.d.Store.ListAccountReports(ctx)
 	if err != nil {
-		return spec.ReportList{}, err
+		return spec.AccountReportList{}, err
 	}
 	names, err := s.labels(ctx)
 	if err != nil {
-		return spec.ReportList{}, err
+		return spec.AccountReportList{}, err
 	}
-	out := spec.ReportList{Reports: make([]spec.ReportSummary, 0, len(list))}
+	out := spec.AccountReportList{Reports: make([]spec.ReportSummary, 0, len(list))}
 	for i := range list {
 		out.Reports = append(out.Reports, summary(&list[i], names))
 	}
@@ -68,11 +68,11 @@ func summary(r *Report, names map[kernel.OwnerID]string) spec.ReportSummary {
 func (s *Service) OpenReport(ctx context.Context, admin kernel.OwnerID, id string) (spec.ReportView, error) {
 	var rep *Report
 	err := s.d.Store.InTx(ctx, func(r Repo) error {
-		if err := r.ClaimReport(ctx, id, admin); err != nil {
+		if err := r.ClaimAccountReport(ctx, id, admin); err != nil {
 			return err
 		}
 		var err error
-		if rep, err = r.GetReport(ctx, id); err != nil {
+		if rep, err = r.GetAccountReport(ctx, id); err != nil {
 			return err
 		}
 		if rep.HandledBy != admin {
@@ -93,7 +93,7 @@ func (s *Service) OpenReport(ctx context.Context, admin kernel.OwnerID, id strin
 // ResolveReport closes a report the admin handles: dismiss it, remove the
 // copy (through the share host's Remover) or suspend the account behind it.
 func (s *Service) ResolveReport(ctx context.Context, admin kernel.OwnerID, id string, in spec.ReportResolveInput) error {
-	rep, err := s.d.Store.GetReport(ctx, id)
+	rep, err := s.d.Store.GetAccountReport(ctx, id)
 	if err != nil {
 		return err
 	}
@@ -107,7 +107,7 @@ func (s *Service) ResolveReport(ctx context.Context, admin kernel.OwnerID, id st
 		return err
 	}
 	return s.d.Store.InTx(ctx, func(r Repo) error {
-		ok, err := r.CloseReport(ctx, id, in.Action, clip(in.Note, maxReason), s.d.Clock.Now())
+		ok, err := r.CloseAccountReport(ctx, id, in.Action, clip(in.Note, maxReason), s.d.Clock.Now())
 		if err == nil && !ok {
 			err = kernel.Conflict("this report is closed")
 		}

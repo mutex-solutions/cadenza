@@ -9,7 +9,7 @@ const routes = (me: object) => ({
   "GET /v1/server/mode": () => ({ body: { mode: "public", locked: false, public_url: "", email: true } }),
   "GET /v1/accounts": () => ({ body: { accounts: [] } }),
   "GET /v1/invites": () => ({ body: { invites: [] } }),
-  "GET /v1/reports": () => ({ body: { reports: [] } }),
+  "GET /v1/admin/reports": () => ({ body: { reports: [] } }),
 });
 
 describe("AccountSettings", () => {

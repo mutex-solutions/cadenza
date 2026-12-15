@@ -57,7 +57,7 @@ const (
 // PublicEndpoints are the only calls that need no credentials.
 var PublicEndpoints = []string{"pair-start", "pair-poll", "version", "setup", "login",
 	"signin-methods", "passkey-login-start", "passkey-login-finish", "email-link", "email-link-finish",
-	"recovery-signin", "sso-start", "app-token", "invite-check", "invite-stop"}
+	"recovery-signin", "sso-start", "app-token", "invite-check", "invite-stop", "report", "report-counter"}
 
 // Endpoint is one HTTP call.
 type Endpoint struct {
@@ -103,6 +103,9 @@ type Version struct {
 	MinAppVersion string `json:"min_app_version"`
 	// SetupNeeded is true until the owner password is set.
 	SetupNeeded bool `json:"setup_needed"`
+	// Legal links to the server's terms, privacy policy, support and status
+	// page, when it has them.
+	Legal Legal `json:"legal"`
 }
 
 // APIVersion is bumped only for breaking changes; paths carry it as /v1.

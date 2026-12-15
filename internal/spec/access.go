@@ -77,6 +77,9 @@ type LoginOutput struct {
 // SetupInput sets the owner's password the first time the server runs.
 type SetupInput struct {
 	Password string `json:"password"`
+	// AcceptTerms is the terms version the person accepted
+	// (Version.Legal.TermsVersion); required when the server has terms.
+	AcceptTerms string `json:"accept_terms,omitempty"`
 }
 
 // Me describes the caller.

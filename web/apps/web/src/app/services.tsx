@@ -16,6 +16,7 @@ import {
 } from "@cadenza/core";
 import { Toaster } from "@cadenza/ui-web";
 import { fileResolver, toUploadItems } from "../lib/files.ts";
+import { apiUrl } from "./config.ts";
 import { groupByPref } from "./prefs.ts";
 
 /** Everything the screens need from the outside world; tests pass fakes. */
@@ -37,6 +38,8 @@ export interface Services {
 }
 
 export interface ServiceOptions {
+  /** The API's address; defaults to /config.js's (the same origin when unset). */
+  baseUrl?: string;
   fetch?: typeof fetch;
   storage?: KV;
   eventSource?: ((url: string) => EventSource) | null;
@@ -49,6 +52,7 @@ export interface ServiceOptions {
 export function createServices(o: ServiceOptions = {}): Services {
   const unauthorized = { handler: () => {} };
   const client = createClient({
+    baseUrl: o.baseUrl ?? apiUrl(),
     fetch: o.fetch,
     onUnauthorized: () => unauthorized.handler(),
     csrf: () => csrfFromCookies(document.cookie),

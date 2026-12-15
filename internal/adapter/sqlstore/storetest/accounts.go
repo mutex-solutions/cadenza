@@ -130,23 +130,23 @@ func testReportsAndLog(t *testing.T, s Store) {
 	r := s.Account()
 	rep := &account.Report{ID: "rp_1", Kind: spec.ReportCopy, AccountID: "o_2", TargetRef: "c_1", Title: "Airdrop", Reason: "scam",
 		Reporter: "a visitor", Snapshot: "Connect your wallet", Status: spec.ReportOpen, CreatedAt: t0}
-	must(t, r.CreateReport(ctx, rep))
-	list, err := r.ListReports(ctx)
+	must(t, r.CreateAccountReport(ctx, rep))
+	list, err := r.ListAccountReports(ctx)
 	must(t, err)
 	if len(list) != 1 || list[0].Snapshot != "" || list[0].Title != "Airdrop" {
 		t.Fatalf("reports list = %+v (never the snapshot)", list)
 	}
-	must(t, r.ClaimReport(ctx, "rp_1", "o_admin"))
-	must(t, r.ClaimReport(ctx, "rp_1", "o_other"))
-	got, err := r.GetReport(ctx, "rp_1")
+	must(t, r.ClaimAccountReport(ctx, "rp_1", "o_admin"))
+	must(t, r.ClaimAccountReport(ctx, "rp_1", "o_other"))
+	got, err := r.GetAccountReport(ctx, "rp_1")
 	must(t, err)
 	if got.HandledBy != "o_admin" || got.Snapshot != "Connect your wallet" {
 		t.Fatalf("report = %+v (the first admin keeps it)", got)
 	}
-	if ok, _ := r.CloseReport(ctx, "rp_1", spec.ReportDismissed, "fine", t0); !ok {
+	if ok, _ := r.CloseAccountReport(ctx, "rp_1", spec.ReportDismissed, "fine", t0); !ok {
 		t.Fatal("close")
 	}
-	if ok, _ := r.CloseReport(ctx, "rp_1", spec.ReportSuspended, "", t0); ok {
+	if ok, _ := r.CloseAccountReport(ctx, "rp_1", spec.ReportSuspended, "", t0); ok {
 		t.Fatal("a report closes once")
 	}
 	must(t, r.AddAction(ctx, &account.Action{ID: "al_1", At: t0, Actor: owner, Action: "role", Target: "o_2", Detail: "admin"}))

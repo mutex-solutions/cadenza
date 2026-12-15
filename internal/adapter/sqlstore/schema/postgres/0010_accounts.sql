@@ -1,5 +1,5 @@
 -- Modes and accounts (ADR-0011, R34-R36, R65-R68, R75). Keep in step with
--- schema/sqlite/0007_accounts.sql.
+-- schema/sqlite/0010_accounts.sql.
 
 -- Each account is its own workspace: its id is the owner_id on everything it
 -- owns. The owners table keeps the v0.1 password, a sign-in credential; this
@@ -54,7 +54,7 @@ CREATE TABLE quotas (
 
 -- Reports of copies and people. The snapshot is the reported copy as it was,
 -- the one piece of anyone's content admins see (R66).
-CREATE TABLE reports (
+CREATE TABLE account_reports (
   id          TEXT PRIMARY KEY,
   kind        TEXT NOT NULL,
   account_id  TEXT NOT NULL,
@@ -69,7 +69,7 @@ CREATE TABLE reports (
   created_at  BIGINT NOT NULL,
   closed_at   BIGINT
 );
-CREATE INDEX reports_status ON reports (status, created_at);
+CREATE INDEX account_reports_status ON account_reports (status, created_at);
 
 -- What admins did (T13).
 CREATE TABLE admin_log (

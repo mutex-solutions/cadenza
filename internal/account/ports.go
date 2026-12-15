@@ -45,13 +45,13 @@ type Repo interface {
 	InviteStopped(ctx context.Context, email string) (bool, error)
 	AddInviteStop(ctx context.Context, email string, at time.Time) error
 
-	CreateReport(ctx context.Context, r *Report) error
-	GetReport(ctx context.Context, id string) (*Report, error)
-	ListReports(ctx context.Context) ([]Report, error)
-	// ClaimReport makes admin the report's handler unless it has one.
-	ClaimReport(ctx context.Context, id string, admin kernel.OwnerID) error
-	// CloseReport closes an open report; false if it was closed already.
-	CloseReport(ctx context.Context, id, status, note string, at time.Time) (bool, error)
+	CreateAccountReport(ctx context.Context, r *Report) error
+	GetAccountReport(ctx context.Context, id string) (*Report, error)
+	ListAccountReports(ctx context.Context) ([]Report, error)
+	// ClaimAccountReport makes admin the report's handler unless it has one.
+	ClaimAccountReport(ctx context.Context, id string, admin kernel.OwnerID) error
+	// CloseAccountReport closes an open report; false if it was closed already.
+	CloseAccountReport(ctx context.Context, id, status, note string, at time.Time) (bool, error)
 
 	AddAction(ctx context.Context, a *Action) error
 	ListActions(ctx context.Context) ([]Action, error)

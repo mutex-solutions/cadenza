@@ -16,6 +16,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/files"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/legal"
 	"github.com/mutex-solutions/cadenza/internal/library"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/notify"
@@ -35,6 +36,7 @@ type Store interface {
 	Notify() notify.Repo
 	Events() eventlog.Reader
 	Settings() sqlstore.Settings
+	Legal() legal.Repo
 }
 
 // Run runs every test against stores made by open. Each call to open must
@@ -93,6 +95,9 @@ func Run(t *testing.T, open func(t *testing.T) Store) {
 		"ReportsAndLog":         testReportsAndLog,
 		"OwnersWithout":         testOwnersWithoutAccount,
 		"ArchiveSameServer":     testArchiveSameServer,
+		"Reports":               testReports,
+		"ReportList":            testReportList,
+		"Terms":                 testTerms,
 		"Retention":             testRetention,
 	}
 	for name, fn := range tests {

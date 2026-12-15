@@ -50,17 +50,42 @@ func (q *Queries) AddInviteStop(ctx context.Context, arg AddInviteStopParams) er
 	return err
 }
 
-const claimReport = `-- name: ClaimReport :execrows
-UPDATE reports SET handled_by = ?1 WHERE id = ?2 AND handled_by = ''
+const claimAccountReport = `-- name: ClaimAccountReport :execrows
+UPDATE account_reports SET handled_by = ?1 WHERE id = ?2 AND handled_by = ''
 `
 
-type ClaimReportParams struct {
+type ClaimAccountReportParams struct {
 	HandledBy string
 	ID        string
 }
 
-func (q *Queries) ClaimReport(ctx context.Context, arg ClaimReportParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, claimReport, arg.HandledBy, arg.ID)
+func (q *Queries) ClaimAccountReport(ctx context.Context, arg ClaimAccountReportParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, claimAccountReport, arg.HandledBy, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const closeAccountReport = `-- name: CloseAccountReport :execrows
+UPDATE account_reports SET status = ?1, note = ?2, closed_at = ?3
+WHERE id = ?4 AND status = 'open'
+`
+
+type CloseAccountReportParams struct {
+	Status   string
+	Note     string
+	ClosedAt sql.NullInt64
+	ID       string
+}
+
+func (q *Queries) CloseAccountReport(ctx context.Context, arg CloseAccountReportParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, closeAccountReport,
+		arg.Status,
+		arg.Note,
+		arg.ClosedAt,
+		arg.ID,
+	)
 	if err != nil {
 		return 0, err
 	}
@@ -98,31 +123,6 @@ type CloseInvitesToParams struct {
 func (q *Queries) CloseInvitesTo(ctx context.Context, arg CloseInvitesToParams) error {
 	_, err := q.db.ExecContext(ctx, closeInvitesTo, arg.ClosedAt, arg.Email)
 	return err
-}
-
-const closeReport = `-- name: CloseReport :execrows
-UPDATE reports SET status = ?1, note = ?2, closed_at = ?3
-WHERE id = ?4 AND status = 'open'
-`
-
-type CloseReportParams struct {
-	Status   string
-	Note     string
-	ClosedAt sql.NullInt64
-	ID       string
-}
-
-func (q *Queries) CloseReport(ctx context.Context, arg CloseReportParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, closeReport,
-		arg.Status,
-		arg.Note,
-		arg.ClosedAt,
-		arg.ID,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
 }
 
 const countAccounts = `-- name: CountAccounts :one
@@ -264,6 +264,39 @@ func (q *Queries) CreateAccount(ctx context.Context, arg CreateAccountParams) er
 	return err
 }
 
+const createAccountReport = `-- name: CreateAccountReport :exec
+INSERT INTO account_reports (id, kind, account_id, target_ref, title, reason, reporter, snapshot, status, handled_by, note, created_at, closed_at)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6,
+  ?7, ?8, 'open', '', '', ?9, NULL)
+`
+
+type CreateAccountReportParams struct {
+	ID        string
+	Kind      string
+	AccountID string
+	TargetRef string
+	Title     string
+	Reason    string
+	Reporter  string
+	Snapshot  string
+	CreatedAt int64
+}
+
+func (q *Queries) CreateAccountReport(ctx context.Context, arg CreateAccountReportParams) error {
+	_, err := q.db.ExecContext(ctx, createAccountReport,
+		arg.ID,
+		arg.Kind,
+		arg.AccountID,
+		arg.TargetRef,
+		arg.Title,
+		arg.Reason,
+		arg.Reporter,
+		arg.Snapshot,
+		arg.CreatedAt,
+	)
+	return err
+}
+
 const createInvite = `-- name: CreateInvite :exec
 INSERT INTO invites (id, token_hash, email, role, invited_by, created_at, expires_at, accepted_by, closed_at)
 VALUES (?1, ?2, ?3, ?4, ?5, ?6,
@@ -289,39 +322,6 @@ func (q *Queries) CreateInvite(ctx context.Context, arg CreateInviteParams) erro
 		arg.InvitedBy,
 		arg.CreatedAt,
 		arg.ExpiresAt,
-	)
-	return err
-}
-
-const createReport = `-- name: CreateReport :exec
-INSERT INTO reports (id, kind, account_id, target_ref, title, reason, reporter, snapshot, status, handled_by, note, created_at, closed_at)
-VALUES (?1, ?2, ?3, ?4, ?5, ?6,
-  ?7, ?8, 'open', '', '', ?9, NULL)
-`
-
-type CreateReportParams struct {
-	ID        string
-	Kind      string
-	AccountID string
-	TargetRef string
-	Title     string
-	Reason    string
-	Reporter  string
-	Snapshot  string
-	CreatedAt int64
-}
-
-func (q *Queries) CreateReport(ctx context.Context, arg CreateReportParams) error {
-	_, err := q.db.ExecContext(ctx, createReport,
-		arg.ID,
-		arg.Kind,
-		arg.AccountID,
-		arg.TargetRef,
-		arg.Title,
-		arg.Reason,
-		arg.Reporter,
-		arg.Snapshot,
-		arg.CreatedAt,
 	)
 	return err
 }
@@ -371,6 +371,31 @@ func (q *Queries) GetAccountByEmail(ctx context.Context, email string) (Account,
 	return i, err
 }
 
+const getAccountReport = `-- name: GetAccountReport :one
+SELECT id, kind, account_id, target_ref, title, reason, reporter, snapshot, status, handled_by, note, created_at, closed_at FROM account_reports WHERE id = ?1
+`
+
+func (q *Queries) GetAccountReport(ctx context.Context, id string) (AccountReport, error) {
+	row := q.db.QueryRowContext(ctx, getAccountReport, id)
+	var i AccountReport
+	err := row.Scan(
+		&i.ID,
+		&i.Kind,
+		&i.AccountID,
+		&i.TargetRef,
+		&i.Title,
+		&i.Reason,
+		&i.Reporter,
+		&i.Snapshot,
+		&i.Status,
+		&i.HandledBy,
+		&i.Note,
+		&i.CreatedAt,
+		&i.ClosedAt,
+	)
+	return i, err
+}
+
 const getInviteByToken = `-- name: GetInviteByToken :one
 SELECT id, token_hash, email, role, invited_by, created_at, expires_at, accepted_by, closed_at FROM invites WHERE token_hash = ?1
 `
@@ -392,31 +417,6 @@ func (q *Queries) GetInviteByToken(ctx context.Context, tokenHash string) (Invit
 	return i, err
 }
 
-const getReport = `-- name: GetReport :one
-SELECT id, kind, account_id, target_ref, title, reason, reporter, snapshot, status, handled_by, note, created_at, closed_at FROM reports WHERE id = ?1
-`
-
-func (q *Queries) GetReport(ctx context.Context, id string) (Report, error) {
-	row := q.db.QueryRowContext(ctx, getReport, id)
-	var i Report
-	err := row.Scan(
-		&i.ID,
-		&i.Kind,
-		&i.AccountID,
-		&i.TargetRef,
-		&i.Title,
-		&i.Reason,
-		&i.Reporter,
-		&i.Snapshot,
-		&i.Status,
-		&i.HandledBy,
-		&i.Note,
-		&i.CreatedAt,
-		&i.ClosedAt,
-	)
-	return i, err
-}
-
 const inviteStopped = `-- name: InviteStopped :one
 SELECT COUNT(*) FROM invite_stops WHERE email = ?1
 `
@@ -426,6 +426,62 @@ func (q *Queries) InviteStopped(ctx context.Context, email string) (int64, error
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const listAccountReports = `-- name: ListAccountReports :many
+SELECT id, kind, account_id, target_ref, title, reason, reporter, status, handled_by, note, created_at, closed_at
+FROM account_reports ORDER BY CASE WHEN status = 'open' THEN 0 ELSE 1 END, created_at DESC, id LIMIT 200
+`
+
+type ListAccountReportsRow struct {
+	ID        string
+	Kind      string
+	AccountID string
+	TargetRef string
+	Title     string
+	Reason    string
+	Reporter  string
+	Status    string
+	HandledBy string
+	Note      string
+	CreatedAt int64
+	ClosedAt  sql.NullInt64
+}
+
+func (q *Queries) ListAccountReports(ctx context.Context) ([]ListAccountReportsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listAccountReports)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAccountReportsRow{}
+	for rows.Next() {
+		var i ListAccountReportsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.AccountID,
+			&i.TargetRef,
+			&i.Title,
+			&i.Reason,
+			&i.Reporter,
+			&i.Status,
+			&i.HandledBy,
+			&i.Note,
+			&i.CreatedAt,
+			&i.ClosedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listAccounts = `-- name: ListAccounts :many
@@ -551,62 +607,6 @@ func (q *Queries) ListQuotas(ctx context.Context) ([]Quota, error) {
 			&i.MaxArtifacts,
 			&i.MaxBytes,
 			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listReports = `-- name: ListReports :many
-SELECT id, kind, account_id, target_ref, title, reason, reporter, status, handled_by, note, created_at, closed_at
-FROM reports ORDER BY CASE WHEN status = 'open' THEN 0 ELSE 1 END, created_at DESC, id LIMIT 200
-`
-
-type ListReportsRow struct {
-	ID        string
-	Kind      string
-	AccountID string
-	TargetRef string
-	Title     string
-	Reason    string
-	Reporter  string
-	Status    string
-	HandledBy string
-	Note      string
-	CreatedAt int64
-	ClosedAt  sql.NullInt64
-}
-
-func (q *Queries) ListReports(ctx context.Context) ([]ListReportsRow, error) {
-	rows, err := q.db.QueryContext(ctx, listReports)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListReportsRow{}
-	for rows.Next() {
-		var i ListReportsRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.Kind,
-			&i.AccountID,
-			&i.TargetRef,
-			&i.Title,
-			&i.Reason,
-			&i.Reporter,
-			&i.Status,
-			&i.HandledBy,
-			&i.Note,
-			&i.CreatedAt,
-			&i.ClosedAt,
 		); err != nil {
 			return nil, err
 		}
