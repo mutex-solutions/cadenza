@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/notifydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
@@ -27,7 +28,7 @@ type Describer interface {
 
 // Service sends notifications only when the owner is needed (plan D14).
 type Service struct {
-	repo     Repo
+	repo     notifydomain.Repo
 	senders  map[string]Sender
 	describe Describer
 	clock    kernel.Clock
@@ -36,7 +37,7 @@ type Service struct {
 }
 
 // NewService returns the notification service with one sender per push provider.
-func NewService(repo Repo, senders []Sender, describe Describer, clock kernel.Clock, log *slog.Logger, vapidPublicKey string) *Service {
+func NewService(repo notifydomain.Repo, senders []Sender, describe Describer, clock kernel.Clock, log *slog.Logger, vapidPublicKey string) *Service {
 	m := map[string]Sender{}
 	for _, s := range senders {
 		m[s.Provider()] = s
@@ -79,7 +80,7 @@ func (s *Service) Register(ctx context.Context, owner kernel.OwnerID, in spec.De
 	case !kernel.Is(err, kernel.KindNotFound):
 		return spec.DeviceOutput{}, err
 	}
-	d = &Device{ID: kernel.NewID("d"), Owner: owner, Provider: in.Provider, Token: in.Token, Name: name, CreatedAt: now, LastOKAt: now}
+	d = &notifydomain.Device{ID: kernel.NewID("d"), Owner: owner, Provider: in.Provider, Token: in.Token, Name: name, CreatedAt: now, LastOKAt: now}
 	return spec.DeviceOutput{DeviceID: d.ID}, s.repo.CreateDevice(ctx, d)
 }
 
@@ -215,14 +216,14 @@ func (s *Service) sendAll(ctx context.Context, owner kernel.OwnerID, msg Message
 			continue // provider turned off since the device registered
 		}
 		now := s.clock.Now()
-		entry := &Entry{ID: kernel.NewID("n"), Owner: owner, DeviceID: d.ID, Provider: d.Provider, Title: msg.Title, Body: msg.Body,
-			ThreadID: threadID, Status: StatusSent, CreatedAt: now}
+		entry := &notifydomain.Entry{ID: kernel.NewID("n"), Owner: owner, DeviceID: d.ID, Provider: d.Provider, Title: msg.Title, Body: msg.Body,
+			ThreadID: threadID, Status: notifydomain.StatusSent, CreatedAt: now}
 		res, err := sender.Send(ctx, d.Token, msg)
 		switch {
 		case err != nil:
-			entry.Status, entry.Error = StatusFailed, err.Error()
+			entry.Status, entry.Error = notifydomain.StatusFailed, err.Error()
 		case res.Gone:
-			entry.Status, entry.Error = StatusFailed, "device no longer registered; disabled"
+			entry.Status, entry.Error = notifydomain.StatusFailed, "device no longer registered; disabled"
 			d.DisabledAt = &now
 		default:
 			sent++
@@ -234,7 +235,7 @@ func (s *Service) sendAll(ctx context.Context, owner kernel.OwnerID, msg Message
 		if err := s.repo.CreateNotification(ctx, entry); err != nil {
 			return sent, err
 		}
-		if entry.Status == StatusFailed {
+		if entry.Status == notifydomain.StatusFailed {
 			s.log.Warn("notification failed", "device", d.ID, "provider", d.Provider, "error", entry.Error)
 		}
 	}

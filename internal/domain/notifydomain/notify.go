@@ -1,4 +1,4 @@
-package notify
+package notifydomain
 
 import (
 	"context"

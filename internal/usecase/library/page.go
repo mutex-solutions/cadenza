@@ -7,6 +7,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
@@ -34,7 +35,7 @@ type Filter struct {
 	Words []string
 	// Places are, per word, the machines, agents and repos whose names it
 	// matches (Places.Match); without them words match text only.
-	Places   []PlaceMatch
+	Places   []librarydomain.PlaceMatch
 	Archived bool // include archived artifacts
 	// Now (unix milliseconds) is when the library is read: access requests
 	// that ran out by then no longer need the owner.

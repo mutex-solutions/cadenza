@@ -1,4 +1,4 @@
-package links
+package linksdomain
 
 import "encoding/json"
 

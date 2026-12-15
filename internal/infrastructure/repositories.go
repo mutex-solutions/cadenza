@@ -1,16 +1,16 @@
 package infrastructure
 
 import (
+	"github.com/mutex-solutions/cadenza/internal/domain/catalogdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/notifydomain"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
-	"github.com/mutex-solutions/cadenza/internal/usecase/catalog"
 	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 	"github.com/mutex-solutions/cadenza/internal/usecase/fileshare"
 	"github.com/mutex-solutions/cadenza/internal/usecase/legal"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
-	"github.com/mutex-solutions/cadenza/internal/usecase/notify"
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
 
@@ -35,10 +35,10 @@ func PermissionStore(d *Database) permission.Store { return d.Store.Permission()
 func FilesRepo(d *Database) files.Repo { return d.Store.Files() }
 
 // CatalogRepo is the template catalog's repository.
-func CatalogRepo(d *Database) catalog.Repo { return d.Store.Catalog() }
+func CatalogRepo(d *Database) catalogdomain.Repo { return d.Store.Catalog() }
 
 // NotifyRepo is the notify context's repository.
-func NotifyRepo(d *Database) notify.Repo { return d.Store.Notify() }
+func NotifyRepo(d *Database) notifydomain.Repo { return d.Store.Notify() }
 
 // EventReader reads the numbered change log.
 func EventReader(d *Database) eventlogdomain.Reader { return d.Store.Events() }

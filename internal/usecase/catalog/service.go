@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/catalogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/template"
@@ -13,13 +14,13 @@ import (
 // Service lists, shows, creates and checks templates. It implements
 // library.Templates.
 type Service struct {
-	repo   Repo
+	repo   catalogdomain.Repo
 	render template.Renderer
 	clock  kernel.Clock
 }
 
 // NewService returns the template catalog service over its ports.
-func NewService(repo Repo, render template.Renderer, clock kernel.Clock) *Service {
+func NewService(repo catalogdomain.Repo, render template.Renderer, clock kernel.Clock) *Service {
 	return &Service{repo: repo, render: render, clock: clock}
 }
 
@@ -32,9 +33,9 @@ func (s *Service) Lookup(ctx context.Context, owner kernel.OwnerID, name string,
 		if version != 0 && version != template.BuiltinVersion {
 			return template.Definition{}, "", kernel.NotFound("template %s has no version %d", name, version).WithFix("leave the version out to use the latest")
 		}
-		return d, SourceBuiltin, nil
+		return d, catalogdomain.SourceBuiltin, nil
 	}
-	var st *Stored
+	var st *catalogdomain.Stored
 	var err error
 	if version == 0 {
 		st, err = s.repo.LatestTemplate(ctx, owner, name)
@@ -80,7 +81,7 @@ func (s *Service) Check(ctx context.Context, owner kernel.OwnerID, name string, 
 func (s *Service) List(ctx context.Context, owner kernel.OwnerID) (spec.TemplateList, error) {
 	out := spec.TemplateList{Templates: []spec.TemplateSummary{}}
 	for _, d := range template.Builtins() {
-		out.Templates = append(out.Templates, spec.TemplateSummary{Name: d.Name, Version: template.BuiltinVersion, UseFor: d.UseFor, Source: SourceBuiltin})
+		out.Templates = append(out.Templates, spec.TemplateSummary{Name: d.Name, Version: template.BuiltinVersion, UseFor: d.UseFor, Source: catalogdomain.SourceBuiltin})
 	}
 	custom, err := s.repo.ListLatestTemplates(ctx, owner)
 	if err != nil {
@@ -134,7 +135,7 @@ func (s *Service) Make(ctx context.Context, owner kernel.OwnerID, source string,
 		if err != nil {
 			return spec.MakeTemplateOutput{}, kernel.Internal(err, "encode template")
 		}
-		lastErr = s.repo.CreateTemplate(ctx, &Stored{Owner: owner, Name: d.Name, Version: version, Source: source, Definition: def, CreatedAt: s.clock.Now()})
+		lastErr = s.repo.CreateTemplate(ctx, &catalogdomain.Stored{Owner: owner, Name: d.Name, Version: version, Source: source, Definition: def, CreatedAt: s.clock.Now()})
 		if lastErr == nil {
 			return spec.MakeTemplateOutput{Name: d.Name, Version: version, Created: version == 1}, nil
 		}

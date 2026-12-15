@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/catalogdomain"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/sqlite"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/template"
@@ -46,12 +47,12 @@ func TestListIncludesBuiltinsAndCustom(t *testing.T) {
 	if len(list.Templates) != len(template.Builtins()) || len(list.Templates) != 15 {
 		t.Fatalf("want 15 built-ins, got %d", len(list.Templates))
 	}
-	if _, err := s.Make(ctx, "o_1", catalog.SourceAgent, json.RawMessage(custom)); err != nil {
+	if _, err := s.Make(ctx, "o_1", catalogdomain.SourceAgent, json.RawMessage(custom)); err != nil {
 		t.Fatal(err)
 	}
 	list, _ = s.List(ctx, "o_1")
 	last := list.Templates[len(list.Templates)-1]
-	if last.Name != "db-migration" || last.Source != catalog.SourceAgent || last.UseFor == "" {
+	if last.Name != "db-migration" || last.Source != catalogdomain.SourceAgent || last.UseFor == "" {
 		t.Fatalf("custom template missing from list: %+v", last)
 	}
 	other, _ := s.List(ctx, "o_2")
@@ -62,19 +63,19 @@ func TestListIncludesBuiltinsAndCustom(t *testing.T) {
 
 func TestMakeVersionsAndReservedNames(t *testing.T) {
 	s := newService(t)
-	out, err := s.Make(ctx, "o_1", catalog.SourceAgent, json.RawMessage(custom))
+	out, err := s.Make(ctx, "o_1", catalogdomain.SourceAgent, json.RawMessage(custom))
 	if err != nil || out.Version != 1 || !out.Created {
 		t.Fatalf("first make: %+v %v", out, err)
 	}
-	out, err = s.Make(ctx, "o_1", catalog.SourceOwner, json.RawMessage(custom))
+	out, err = s.Make(ctx, "o_1", catalogdomain.SourceOwner, json.RawMessage(custom))
 	if err != nil || out.Version != 2 || out.Created {
 		t.Fatalf("second make must add a version: %+v %v", out, err)
 	}
 	reserved := strings.Replace(custom, "db-migration", "ui-change", 1)
-	if _, err := s.Make(ctx, "o_1", catalog.SourceAgent, json.RawMessage(reserved)); !kernel.Is(err, kernel.KindConflict) {
+	if _, err := s.Make(ctx, "o_1", catalogdomain.SourceAgent, json.RawMessage(reserved)); !kernel.Is(err, kernel.KindConflict) {
 		t.Fatalf("built-in names are reserved: %v", err)
 	}
-	if _, err := s.Make(ctx, "o_1", catalog.SourceAgent, json.RawMessage(`{"name":"x"}`)); !kernel.Is(err, kernel.KindInvalid) {
+	if _, err := s.Make(ctx, "o_1", catalogdomain.SourceAgent, json.RawMessage(`{"name":"x"}`)); !kernel.Is(err, kernel.KindInvalid) {
 		t.Fatalf("invalid definition accepted: %v", err)
 	}
 }
@@ -82,7 +83,7 @@ func TestMakeVersionsAndReservedNames(t *testing.T) {
 func TestGetAndLookup(t *testing.T) {
 	s := newService(t)
 	info, err := s.Get(ctx, "o_1", "ui-change")
-	if err != nil || info.Source != catalog.SourceBuiltin || info.Guide == "" || len(info.Example) == 0 || info.Version != 1 {
+	if err != nil || info.Source != catalogdomain.SourceBuiltin || info.Guide == "" || len(info.Example) == 0 || info.Version != 1 {
 		t.Fatalf("Get builtin: %+v %v", info, err)
 	}
 	if _, err := s.Get(ctx, "o_1", "nope"); !kernel.Is(err, kernel.KindNotFound) || !strings.Contains(err.Error(), "cadenza templates") {
@@ -91,10 +92,10 @@ func TestGetAndLookup(t *testing.T) {
 	if _, _, err := s.Lookup(ctx, "o_1", "ui-change", 2); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatal("built-ins only have version 1")
 	}
-	if _, err := s.Make(ctx, "o_1", catalog.SourceAgent, json.RawMessage(custom)); err != nil {
+	if _, err := s.Make(ctx, "o_1", catalogdomain.SourceAgent, json.RawMessage(custom)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Make(ctx, "o_1", catalog.SourceAgent, json.RawMessage(strings.Replace(custom, "A database schema change", "Schema change v2", 1))); err != nil {
+	if _, err := s.Make(ctx, "o_1", catalogdomain.SourceAgent, json.RawMessage(strings.Replace(custom, "A database schema change", "Schema change v2", 1))); err != nil {
 		t.Fatal(err)
 	}
 	d, _, err := s.Lookup(ctx, "o_1", "db-migration", 1)
@@ -102,7 +103,7 @@ func TestGetAndLookup(t *testing.T) {
 		t.Fatalf("old versions stay readable: %+v %v", d, err)
 	}
 	info, _ = s.Get(ctx, "o_1", "db-migration")
-	if info.Version != 2 || info.Source != catalog.SourceAgent {
+	if info.Version != 2 || info.Source != catalogdomain.SourceAgent {
 		t.Fatalf("Get returns the latest: %+v", info)
 	}
 }

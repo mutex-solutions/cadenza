@@ -14,6 +14,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/catalogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/mcptools"
 	"github.com/mutex-solutions/cadenza/internal/media"
@@ -192,7 +193,7 @@ func (b *backend) Templates(ctx context.Context, name string) (any, error) {
 }
 
 func (b *backend) MakeTemplate(ctx context.Context, def json.RawMessage) (any, error) {
-	return b.d.Catalog.Make(ctx, b.p.Owner, catalog.SourceAgent, def)
+	return b.d.Catalog.Make(ctx, b.p.Owner, catalogdomain.SourceAgent, def)
 }
 
 func (b *backend) Upload(ctx context.Context, refs []media.FileRef) (any, error) {

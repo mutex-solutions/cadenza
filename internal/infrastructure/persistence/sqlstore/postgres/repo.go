@@ -9,6 +9,9 @@ import (
 	"errors"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/catalogdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/notifydomain"
+
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/postgres/db"
@@ -16,10 +19,8 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
-	"github.com/mutex-solutions/cadenza/internal/usecase/catalog"
 	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
-	"github.com/mutex-solutions/cadenza/internal/usecase/notify"
 )
 
 // Store is the database. Its domain views (Access, Library, …) satisfy each
@@ -84,10 +85,10 @@ func (s *Store) Library() library.Store { return libraryStore{s.base(), s} }
 func (s *Store) Files() files.Repo { return s.base() }
 
 // Catalog returns the repo for package catalog.
-func (s *Store) Catalog() catalog.Repo { return s.base() }
+func (s *Store) Catalog() catalogdomain.Repo { return s.base() }
 
 // Notify returns the repo for package notify.
-func (s *Store) Notify() notify.Repo { return s.base() }
+func (s *Store) Notify() notifydomain.Repo { return s.base() }
 
 // Events returns the event log reader.
 func (s *Store) Events() eventlogdomain.Reader { return s.base() }
@@ -99,8 +100,8 @@ var (
 	_ access.Repo           = (*repo)(nil)
 	_ library.Repo          = (*repo)(nil)
 	_ files.Repo            = (*repo)(nil)
-	_ catalog.Repo          = (*repo)(nil)
-	_ notify.Repo           = (*repo)(nil)
+	_ catalogdomain.Repo    = (*repo)(nil)
+	_ notifydomain.Repo     = (*repo)(nil)
 	_ eventlogdomain.Reader = (*repo)(nil)
 )
 
@@ -186,17 +187,17 @@ func raw(s string) json.RawMessage {
 
 // ---- catalog
 
-func toStored(t db.Template) catalog.Stored {
-	return catalog.Stored{Owner: kernel.OwnerID(t.OwnerID), Name: t.Name, Version: int(t.Version), Source: t.Source,
+func toStored(t db.Template) catalogdomain.Stored {
+	return catalogdomain.Stored{Owner: kernel.OwnerID(t.OwnerID), Name: t.Name, Version: int(t.Version), Source: t.Source,
 		Definition: raw(t.Definition), CreatedAt: tm(t.CreatedAt)}
 }
 
-func (r *repo) CreateTemplate(ctx context.Context, t *catalog.Stored) error {
+func (r *repo) CreateTemplate(ctx context.Context, t *catalogdomain.Stored) error {
 	return wrap(r.q.CreateTemplate(ctx, db.CreateTemplateParams{OwnerID: string(t.Owner), Name: t.Name, Version: int64(t.Version),
 		Source: t.Source, Definition: string(t.Definition), CreatedAt: ms(t.CreatedAt)}), "create template")
 }
 
-func (r *repo) GetTemplate(ctx context.Context, owner kernel.OwnerID, name string, version int) (*catalog.Stored, error) {
+func (r *repo) GetTemplate(ctx context.Context, owner kernel.OwnerID, name string, version int) (*catalogdomain.Stored, error) {
 	t, err := r.q.GetTemplate(ctx, db.GetTemplateParams{OwnerID: string(owner), Name: name, Version: int64(version)})
 	if err := notFound(err, "template"); err != nil {
 		return nil, err
@@ -205,7 +206,7 @@ func (r *repo) GetTemplate(ctx context.Context, owner kernel.OwnerID, name strin
 	return &s, nil
 }
 
-func (r *repo) LatestTemplate(ctx context.Context, owner kernel.OwnerID, name string) (*catalog.Stored, error) {
+func (r *repo) LatestTemplate(ctx context.Context, owner kernel.OwnerID, name string) (*catalogdomain.Stored, error) {
 	t, err := r.q.LatestTemplate(ctx, db.LatestTemplateParams{OwnerID: string(owner), Name: name})
 	if err := notFound(err, "template"); err != nil {
 		return nil, err
@@ -214,12 +215,12 @@ func (r *repo) LatestTemplate(ctx context.Context, owner kernel.OwnerID, name st
 	return &s, nil
 }
 
-func (r *repo) ListLatestTemplates(ctx context.Context, owner kernel.OwnerID) ([]catalog.Stored, error) {
+func (r *repo) ListLatestTemplates(ctx context.Context, owner kernel.OwnerID) ([]catalogdomain.Stored, error) {
 	ts, err := r.q.ListLatestTemplates(ctx, string(owner))
 	if err != nil {
 		return nil, wrap(err, "list templates")
 	}
-	out := make([]catalog.Stored, 0, len(ts))
+	out := make([]catalogdomain.Stored, 0, len(ts))
 	for _, t := range ts {
 		out = append(out, toStored(t))
 	}
@@ -228,17 +229,17 @@ func (r *repo) ListLatestTemplates(ctx context.Context, owner kernel.OwnerID) ([
 
 // ---- notify
 
-func toDevice(d db.Device) notify.Device {
-	return notify.Device{ID: d.ID, Owner: kernel.OwnerID(d.OwnerID), Provider: d.Provider, Token: raw(d.Token), Name: d.Name,
+func toDevice(d db.Device) notifydomain.Device {
+	return notifydomain.Device{ID: d.ID, Owner: kernel.OwnerID(d.OwnerID), Provider: d.Provider, Token: raw(d.Token), Name: d.Name,
 		CreatedAt: tm(d.CreatedAt), LastOKAt: tm(d.LastOkAt), DisabledAt: nullTime(d.DisabledAt)}
 }
 
-func (r *repo) CreateDevice(ctx context.Context, d *notify.Device) error {
+func (r *repo) CreateDevice(ctx context.Context, d *notifydomain.Device) error {
 	return wrap(r.q.CreateDevice(ctx, db.CreateDeviceParams{ID: d.ID, OwnerID: string(d.Owner), Provider: d.Provider,
 		Token: string(d.Token), Name: d.Name, CreatedAt: ms(d.CreatedAt), LastOkAt: ms(d.LastOKAt), DisabledAt: nullMS(d.DisabledAt)}), "create device")
 }
 
-func (r *repo) GetDevice(ctx context.Context, owner kernel.OwnerID, id string) (*notify.Device, error) {
+func (r *repo) GetDevice(ctx context.Context, owner kernel.OwnerID, id string) (*notifydomain.Device, error) {
 	d, err := r.q.GetDevice(ctx, db.GetDeviceParams{OwnerID: string(owner), ID: id})
 	if err := notFound(err, "device"); err != nil {
 		return nil, err
@@ -247,7 +248,7 @@ func (r *repo) GetDevice(ctx context.Context, owner kernel.OwnerID, id string) (
 	return &dd, nil
 }
 
-func (r *repo) GetDeviceByToken(ctx context.Context, owner kernel.OwnerID, provider string, token json.RawMessage) (*notify.Device, error) {
+func (r *repo) GetDeviceByToken(ctx context.Context, owner kernel.OwnerID, provider string, token json.RawMessage) (*notifydomain.Device, error) {
 	d, err := r.q.GetDeviceByToken(ctx, db.GetDeviceByTokenParams{OwnerID: string(owner), Provider: provider, Token: string(token)})
 	if err := notFound(err, "device"); err != nil {
 		return nil, err
@@ -256,36 +257,36 @@ func (r *repo) GetDeviceByToken(ctx context.Context, owner kernel.OwnerID, provi
 	return &dd, nil
 }
 
-func (r *repo) UpdateDevice(ctx context.Context, d *notify.Device) error {
+func (r *repo) UpdateDevice(ctx context.Context, d *notifydomain.Device) error {
 	return wrap(r.q.UpdateDevice(ctx, db.UpdateDeviceParams{ID: d.ID, Name: d.Name, LastOkAt: ms(d.LastOKAt), DisabledAt: nullMS(d.DisabledAt)}), "update device")
 }
 
-func (r *repo) ListActiveDevices(ctx context.Context, owner kernel.OwnerID) ([]notify.Device, error) {
+func (r *repo) ListActiveDevices(ctx context.Context, owner kernel.OwnerID) ([]notifydomain.Device, error) {
 	ds, err := r.q.ListActiveDevices(ctx, string(owner))
 	if err != nil {
 		return nil, wrap(err, "list devices")
 	}
-	out := make([]notify.Device, 0, len(ds))
+	out := make([]notifydomain.Device, 0, len(ds))
 	for _, d := range ds {
 		out = append(out, toDevice(d))
 	}
 	return out, nil
 }
 
-func (r *repo) CreateNotification(ctx context.Context, e *notify.Entry) error {
+func (r *repo) CreateNotification(ctx context.Context, e *notifydomain.Entry) error {
 	return wrap(r.q.CreateNotification(ctx, db.CreateNotificationParams{ID: e.ID, OwnerID: string(e.Owner), DeviceID: e.DeviceID,
 		Provider: e.Provider, Title: e.Title, Body: e.Body, ThreadID: e.ThreadID, Status: e.Status, Error: e.Error,
 		CreatedAt: ms(e.CreatedAt)}), "log notification")
 }
 
-func (r *repo) ListNotifications(ctx context.Context, owner kernel.OwnerID, limit int) ([]notify.Entry, error) {
+func (r *repo) ListNotifications(ctx context.Context, owner kernel.OwnerID, limit int) ([]notifydomain.Entry, error) {
 	ns, err := r.q.ListNotifications(ctx, db.ListNotificationsParams{OwnerID: string(owner), RowLimit: int64(limit)})
 	if err != nil {
 		return nil, wrap(err, "list notifications")
 	}
-	out := make([]notify.Entry, 0, len(ns))
+	out := make([]notifydomain.Entry, 0, len(ns))
 	for _, n := range ns {
-		out = append(out, notify.Entry{ID: n.ID, Owner: kernel.OwnerID(n.OwnerID), DeviceID: n.DeviceID, Provider: n.Provider,
+		out = append(out, notifydomain.Entry{ID: n.ID, Owner: kernel.OwnerID(n.OwnerID), DeviceID: n.DeviceID, Provider: n.Provider,
 			Title: n.Title, Body: n.Body, ThreadID: n.ThreadID, Status: n.Status, Error: n.Error, CreatedAt: tm(n.CreatedAt)})
 	}
 	return out, nil

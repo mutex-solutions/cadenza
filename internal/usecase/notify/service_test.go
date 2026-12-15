@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/notifydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
@@ -161,7 +162,7 @@ func TestPostCooldownAndFinished(t *testing.T) {
 		t.Fatal("the owner's own reply notified")
 	}
 	log, _ := e.Notify.Log(ctx, owner)
-	if len(log.Items) != 3 || log.Items[0].Status != notify.StatusSent {
+	if len(log.Items) != 3 || log.Items[0].Status != notifydomain.StatusSent {
 		t.Fatalf("every send is logged: %+v", log.Items)
 	}
 }
@@ -173,7 +174,7 @@ func TestFailuresAreLoggedAndGoneDevicesDisabled(t *testing.T) {
 		t.Fatalf("test send: %d %v", n, err)
 	}
 	log, _ := e.Notify.Log(ctx, owner)
-	if log.Items[0].Status != notify.StatusFailed || log.Items[0].Error != "push service down" {
+	if log.Items[0].Status != notifydomain.StatusFailed || log.Items[0].Error != "push service down" {
 		t.Fatalf("failure not logged: %+v", log.Items[0])
 	}
 	e.Push.Fail = nil

@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
@@ -104,7 +105,7 @@ func (b *sqlBuilder) filter(owner string, f library.Filter) string {
 // the agent or the repo (matched in Go beforehand: places[i] is word i's).
 // Every subquery is independent of the row, so the engine builds each set
 // once per query and a row costs a lookup per set.
-func (b *sqlBuilder) search(owner string, words []string, places []library.PlaceMatch) string {
+func (b *sqlBuilder) search(owner string, words []string, places []librarydomain.PlaceMatch) string {
 	conds := make([]string, len(words))
 	for i, w := range words {
 		c := b.textMatch(owner, w)
@@ -117,7 +118,7 @@ func (b *sqlBuilder) search(owner string, words []string, places []library.Place
 }
 
 // placeMatch is " OR …" for the machines, agents and repos a word matched.
-func (b *sqlBuilder) placeMatch(owner string, p library.PlaceMatch) string {
+func (b *sqlBuilder) placeMatch(owner string, p librarydomain.PlaceMatch) string {
 	var w string
 	if len(p.MachineIDs) > 0 {
 		w += " OR t.machine_id IN (" + b.list(p.MachineIDs) + ")"

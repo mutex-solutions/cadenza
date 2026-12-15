@@ -6,6 +6,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/postgres/db"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -56,16 +57,16 @@ func (a libraryStore) LibraryCounts(ctx context.Context, owner kernel.OwnerID, f
 }
 
 // LibraryPlaces lists the owner's machines, agents and repos.
-func (a libraryStore) LibraryPlaces(ctx context.Context, owner kernel.OwnerID) (library.Places, error) {
+func (a libraryStore) LibraryPlaces(ctx context.Context, owner kernel.OwnerID) (librarydomain.Places, error) {
 	rows, err := a.q.LibraryPlaces(ctx, string(owner))
 	if err != nil {
-		return library.Places{}, wrap(err, "list places")
+		return librarydomain.Places{}, wrap(err, "list places")
 	}
-	var p library.Places
+	var p librarydomain.Places
 	for _, r := range rows {
 		switch r.Kind {
 		case "machine":
-			p.Machines = append(p.Machines, library.Place{ID: r.Value, Name: r.Name})
+			p.Machines = append(p.Machines, librarydomain.Place{ID: r.Value, Name: r.Name})
 		case "agent":
 			p.Agents = append(p.Agents, r.Value)
 		default:

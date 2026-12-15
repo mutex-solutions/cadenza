@@ -10,17 +10,18 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/catalogdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/notifydomain"
+
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/postgres"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/sqlite"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
-	"github.com/mutex-solutions/cadenza/internal/usecase/catalog"
 	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 	"github.com/mutex-solutions/cadenza/internal/usecase/legal"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
-	"github.com/mutex-solutions/cadenza/internal/usecase/notify"
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
 
@@ -32,8 +33,8 @@ type Store interface {
 	Library() library.Store
 	Permission() permission.Store
 	Files() files.Repo
-	Catalog() catalog.Repo
-	Notify() notify.Repo
+	Catalog() catalogdomain.Repo
+	Notify() notifydomain.Repo
 	Events() eventlogdomain.Reader
 	Settings() sqlstore.Settings
 	Legal() legal.Repo

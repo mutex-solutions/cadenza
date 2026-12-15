@@ -9,6 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/catalogdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/notifydomain"
+
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
@@ -17,11 +20,9 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
-	"github.com/mutex-solutions/cadenza/internal/usecase/catalog"
 	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 	"github.com/mutex-solutions/cadenza/internal/usecase/legal"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
-	"github.com/mutex-solutions/cadenza/internal/usecase/notify"
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
 
@@ -33,8 +34,8 @@ type Store interface {
 	Library() library.Store
 	Permission() permission.Store
 	Files() files.Repo
-	Catalog() catalog.Repo
-	Notify() notify.Repo
+	Catalog() catalogdomain.Repo
+	Notify() notifydomain.Repo
 	Events() eventlogdomain.Reader
 	Settings() sqlstore.Settings
 	Legal() legal.Repo
@@ -360,12 +361,12 @@ func testCatalog(t *testing.T, s Store) {
 	_, err := c.LatestTemplate(ctx, owner, "db-migration")
 	wantNotFound(t, err)
 	for v := 1; v <= 2; v++ {
-		must(t, c.CreateTemplate(ctx, &catalog.Stored{Owner: owner, Name: "db-migration", Version: v, Source: catalog.SourceAgent,
+		must(t, c.CreateTemplate(ctx, &catalogdomain.Stored{Owner: owner, Name: "db-migration", Version: v, Source: catalogdomain.SourceAgent,
 			Definition: json.RawMessage(`{"v":` + string(rune('0'+v)) + `}`), CreatedAt: t0}))
 	}
-	must(t, c.CreateTemplate(ctx, &catalog.Stored{Owner: owner, Name: "api-change", Version: 1, Source: catalog.SourceOwner,
+	must(t, c.CreateTemplate(ctx, &catalogdomain.Stored{Owner: owner, Name: "api-change", Version: 1, Source: catalogdomain.SourceOwner,
 		Definition: json.RawMessage(`{}`), CreatedAt: t0}))
-	if err := c.CreateTemplate(ctx, &catalog.Stored{Owner: owner, Name: "api-change", Version: 1, Definition: json.RawMessage(`{}`), CreatedAt: t0}); err == nil {
+	if err := c.CreateTemplate(ctx, &catalogdomain.Stored{Owner: owner, Name: "api-change", Version: 1, Definition: json.RawMessage(`{}`), CreatedAt: t0}); err == nil {
 		t.Fatal("versions are immutable: duplicate must fail")
 	}
 	latest, err := c.LatestTemplate(ctx, owner, "db-migration")
@@ -385,7 +386,7 @@ func testCatalog(t *testing.T, s Store) {
 func testNotify(t *testing.T, s Store) {
 	n := s.Notify()
 	tok := json.RawMessage(`"ExponentPushToken[abc]"`)
-	d := &notify.Device{ID: "d_1", Owner: owner, Provider: "expo", Token: tok, Name: "Pixel", CreatedAt: t0, LastOKAt: t0}
+	d := &notifydomain.Device{ID: "d_1", Owner: owner, Provider: "expo", Token: tok, Name: "Pixel", CreatedAt: t0, LastOKAt: t0}
 	must(t, n.CreateDevice(ctx, d))
 	got, err := n.GetDeviceByToken(ctx, owner, "expo", tok)
 	must(t, err)
@@ -406,8 +407,8 @@ func testNotify(t *testing.T, s Store) {
 	if !last.IsZero() {
 		t.Fatal("no sends yet")
 	}
-	for i, st := range []string{notify.StatusSent, notify.StatusFailed} {
-		must(t, n.CreateNotification(ctx, &notify.Entry{ID: kernel.NewID("n"), Owner: owner, DeviceID: "d_1", Provider: "expo",
+	for i, st := range []string{notifydomain.StatusSent, notifydomain.StatusFailed} {
+		must(t, n.CreateNotification(ctx, &notifydomain.Entry{ID: kernel.NewID("n"), Owner: owner, DeviceID: "d_1", Provider: "expo",
 			Title: "x", ThreadID: "t_1", Status: st, CreatedAt: t0.Add(time.Duration(i) * time.Minute)}))
 	}
 	last, _ = n.LastSentForThread(ctx, owner, "t_1")
@@ -416,7 +417,7 @@ func testNotify(t *testing.T, s Store) {
 	}
 	log, err := n.ListNotifications(ctx, owner, 10)
 	must(t, err)
-	if len(log) != 2 || log[0].Status != notify.StatusFailed {
+	if len(log) != 2 || log[0].Status != notifydomain.StatusFailed {
 		t.Fatalf("log newest first: %+v", log)
 	}
 }

@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/catalogdomain"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/backup"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/blob/diskblob"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/postgres"
@@ -40,7 +41,7 @@ type stores interface {
 	Library() library.Store
 	Permission() permission.Store
 	Files() files.Repo
-	Catalog() catalog.Repo
+	Catalog() catalogdomain.Repo
 	ClaimWriter(ctx context.Context) (func() error, error)
 	Close() error
 }

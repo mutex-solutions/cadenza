@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/linksdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
@@ -132,10 +133,10 @@ func TestNoCopies(t *testing.T) {
 }
 
 func TestWellKnown(t *testing.T) {
-	if (Apps{}).AssetLinks() != nil || (Apps{AndroidPackage: "x"}).AssetLinks() != nil || (Apps{}).AppleAppSiteAssociation() != nil {
+	if (linksdomain.Apps{}).AssetLinks() != nil || (linksdomain.Apps{AndroidPackage: "x"}).AssetLinks() != nil || (linksdomain.Apps{}).AppleAppSiteAssociation() != nil {
 		t.Fatal("unconfigured apps must serve nothing")
 	}
-	a := Apps{AndroidPackage: "dev.cadenza.app", AndroidCerts: []string{"AA:BB"}, AppleAppID: "TEAM.dev.cadenza.app"}
+	a := linksdomain.Apps{AndroidPackage: "dev.cadenza.app", AndroidCerts: []string{"AA:BB"}, AppleAppID: "TEAM.dev.cadenza.app"}
 	var al []struct {
 		Relation []string `json:"relation"`
 		Target   struct {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
@@ -20,7 +21,7 @@ type Pages interface {
 	// without the filter, in one read.
 	LibraryCounts(ctx context.Context, owner kernel.OwnerID, f Filter) ([]CountRow, error)
 	// LibraryPlaces lists the owner's machines, agents and repos.
-	LibraryPlaces(ctx context.Context, owner kernel.OwnerID) (Places, error)
+	LibraryPlaces(ctx context.Context, owner kernel.OwnerID) (librarydomain.Places, error)
 }
 
 // Stars are the owner's marks on artifacts (R83).

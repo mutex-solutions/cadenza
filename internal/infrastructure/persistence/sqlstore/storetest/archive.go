@@ -7,12 +7,12 @@ import (
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/catalogdomain"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
-	"github.com/mutex-solutions/cadenza/internal/usecase/catalog"
 	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
@@ -43,7 +43,7 @@ func fillAccount(t *testing.T, s Store) {
 		Kind: spec.ReplyNote, Text: "nice", CreatedAt: t0}))
 	must(t, s.Files().SaveFile(ctx, fileRecord(sha('f'), 42)))
 	must(t, s.Permission().SetLevel(ctx, owner, permission.LevelOwnWork, t0))
-	must(t, s.Catalog().CreateTemplate(ctx, &catalog.Stored{Owner: owner, Name: "mine", Version: 1, Source: "custom",
+	must(t, s.Catalog().CreateTemplate(ctx, &catalogdomain.Stored{Owner: owner, Name: "mine", Version: 1, Source: "custom",
 		Definition: []byte(`{"name":"mine"}`), CreatedAt: t0}))
 	must(t, r.CreateDraft(ctx, &library.Draft{ID: kernel.NewID("d"), Owner: owner, Title: "plan", Body: "draft",
 		CreatedAt: t0, UpdatedAt: t0}))

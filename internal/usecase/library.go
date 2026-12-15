@@ -1,6 +1,7 @@
 package usecase
 
 import (
+	"github.com/mutex-solutions/cadenza/internal/domain/catalogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/template"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
@@ -20,7 +21,7 @@ func NewFiles(repo files.Repo, blobs files.BlobStore, clock kernel.Clock, accoun
 }
 
 // NewCatalog builds the template catalog.
-func NewCatalog(repo catalog.Repo, render template.Renderer, clock kernel.Clock) *catalog.Service {
+func NewCatalog(repo catalogdomain.Repo, render template.Renderer, clock kernel.Clock) *catalog.Service {
 	return catalog.NewService(repo, render, clock)
 }
 

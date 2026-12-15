@@ -6,9 +6,9 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/catalogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
-	"github.com/mutex-solutions/cadenza/internal/usecase/catalog"
 )
 
 // handlers maps every spec endpoint name to its implementation.
@@ -99,9 +99,9 @@ func (a *API) handlers() map[string]handler {
 			if err := decode(r, &in); err != nil {
 				return err
 			}
-			source := catalog.SourceOwner
+			source := catalogdomain.SourceOwner
 			if p.Role == accessdomain.RoleSession {
-				source = catalog.SourceAgent
+				source = catalogdomain.SourceAgent
 			}
 			out, err := a.d.Catalog.Make(r.Context(), p.Owner, source, in.Definition)
 			if err != nil {
