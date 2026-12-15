@@ -9,8 +9,7 @@ import { Login } from "../pages/Login.tsx";
 
 // Everything past the inbox loads on demand, keeping the first load small.
 const ThreadPage = lazy(() => import("../pages/Thread.tsx"));
-const MachinesPage = lazy(() => import("../pages/Machines.tsx"));
-const SettingsPage = lazy(() => import("../pages/Settings.tsx"));
+const SettingsPage = lazy(() => import("../features/settings/SettingsPage.tsx"));
 
 type Auth = "checking" | "setup" | "login" | "in" | "error";
 const SIGNED_IN = "cadenza.signedIn";
@@ -141,9 +140,6 @@ function Shell({ onLogout }: { onLogout: () => void }) {
             <Link to="/" aria-current={current("inbox")}>
               Inbox
             </Link>
-            <Link to="/machines" aria-current={current("machines")}>
-              Machines
-            </Link>
             <Link to="/settings" aria-current={current("settings")}>
               Settings
             </Link>
@@ -167,10 +163,8 @@ function Page({ route, onLogout }: { route: Route; onLogout: () => void }) {
       return <Archived />;
     case "thread":
       return <ThreadPage id={route.id} />;
-    case "machines":
-      return <MachinesPage />;
     case "settings":
-      return <SettingsPage onLogout={onLogout} />;
+      return <SettingsPage onLogout={onLogout} section={route.section} />;
     case "notfound":
       return (
         <div className="empty">

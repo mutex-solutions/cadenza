@@ -16,7 +16,8 @@ describe("router", () => {
     expect(match("/t/t_81")).toEqual({ name: "thread", id: "t_81" });
     expect(match("/t/a%20b")).toEqual({ name: "thread", id: "a b" });
     expect(match("/t/%E0%A4%A")).toEqual({ name: "notfound", path: "/t/%E0%A4%A" });
-    expect(match("/machines")).toEqual({ name: "machines" });
+    expect(match("/machines")).toEqual({ name: "settings", section: "machines" });
+    expect(match("/settings/access")).toEqual({ name: "settings", section: "access" });
     expect(match("/settings")).toEqual({ name: "settings" });
     expect(match("/t/a/b")).toEqual({ name: "notfound", path: "/t/a/b" });
     expect(threadPath("a b")).toBe("/t/a%20b");

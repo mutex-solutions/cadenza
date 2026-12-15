@@ -5,16 +5,18 @@ export type Route =
   | { name: "inbox" }
   | { name: "archived" }
   | { name: "thread"; id: string }
-  | { name: "machines" }
-  | { name: "settings" }
+  | { name: "settings"; section?: string }
   | { name: "notfound"; path: string };
 
 export function match(path: string): Route {
   const p = path.replace(/\/+$/, "") || "/";
   if (p === "/") return { name: "inbox" };
   if (p === "/archived") return { name: "archived" };
-  if (p === "/machines") return { name: "machines" };
+  // `cadenza login` prints /machines?pair=CODE; machines live in Settings now.
+  if (p === "/machines") return { name: "settings", section: "machines" };
   if (p === "/settings") return { name: "settings" };
+  const set = /^\/settings\/([a-z-]+)$/.exec(p);
+  if (set?.[1]) return { name: "settings", section: set[1] };
   const t = /^\/t\/([^/]+)$/.exec(p);
   if (t?.[1]) {
     try {
