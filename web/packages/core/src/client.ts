@@ -1,4 +1,4 @@
-import { endpoints, type EndpointName, type EndpointTypes, type ErrorBody } from "./api.gen.ts";
+import { endpoints, type EndpointName, type EndpointQueries, type EndpointTypes, type ErrorBody } from "./api.gen.ts";
 
 /** Names of the `{param}` parts of a path, e.g. "/v1/threads/{id}" -> "id". */
 type ParamNames<P extends string> = P extends `${string}{${infer Name}}${infer Rest}` ? Name | ParamNames<Rest> : never;
@@ -13,10 +13,15 @@ type ParamsArg<N extends EndpointName> = [ParamNames<PathOf<N>>] extends [never]
 
 type BodyArg<N extends EndpointName> = [Input<N>] extends [void] ? { body?: undefined } : { body: Input<N> };
 
+type QueryValues = Record<string, string | number | boolean | undefined>;
+
+/** The query string an endpoint takes: its type from the spec, or plain values. */
+export type Query<N extends EndpointName> = N extends keyof EndpointQueries ? EndpointQueries[N] : QueryValues;
+
 /** Options for one call: path params, query string and JSON body, as the endpoint needs. */
 export type CallOptions<N extends EndpointName> = ParamsArg<N> &
   BodyArg<N> & {
-    query?: Record<string, string | number | boolean | undefined>;
+    query?: Query<N>;
     signal?: AbortSignal;
   };
 
@@ -86,7 +91,7 @@ export function fillPath(path: string, params: Record<string, string> = {}): str
   });
 }
 
-function queryString(query?: Record<string, string | number | boolean | undefined>): string {
+function queryString(query?: object): string {
   if (!query) return "";
   const qs = new URLSearchParams();
   for (const [k, v] of Object.entries(query)) {
@@ -120,14 +125,14 @@ export function createClient(opts: ClientOptions = {}): Client {
     return t ? { Authorization: `Bearer ${t}` } : {};
   };
 
-  const url = (name: EndpointName, params?: Record<string, string>, query?: Record<string, string | number | boolean | undefined>) =>
+  const url = (name: EndpointName, params?: Record<string, string>, query?: object) =>
     baseUrl + fillPath(endpoints[name].path, params) + queryString(query);
 
   async function call<N extends EndpointName>(name: N, ...args: CallArgs<N>): Promise<Output<N>> {
     const o = (args[0] ?? {}) as {
       params?: Record<string, string>;
       body?: unknown;
-      query?: Record<string, string | number | boolean | undefined>;
+      query?: object;
       signal?: AbortSignal;
     };
     const ep = endpoints[name];

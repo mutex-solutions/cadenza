@@ -22,11 +22,17 @@ var Actions = map[string]Latency{
 	// Lists the owner opens: the library is the first 500 of 10,000 artifacts.
 	"library":          ms(15, 25, 40),
 	"library-archived": ms(15, 25, 40),
-	"sessions":         ms(8, 12, 20),
-	"machines":         ms(3, 5, 15),
-	"agent-threads":    ms(6, 10, 20),
-	"events":           ms(5, 10, 20),
-	"inbox":            ms(8, 15, 30),
+	// The library in pages (ADR-0010): a first page with its counts, later
+	// pages, the filter line and search, each on the 10,000 artifacts.
+	"library-page":   ms(15, 25, 40),
+	"library-scroll": ms(15, 25, 40),
+	"library-filter": ms(15, 25, 40),
+	"library-search": ms(15, 25, 40),
+	"sessions":       ms(8, 12, 20),
+	"machines":       ms(3, 5, 15),
+	"agent-threads":  ms(6, 10, 20),
+	"events":         ms(5, 10, 20),
+	"inbox":          ms(8, 15, 30),
 	// Opening one thing.
 	"thread-view": ms(3, 6, 15),
 	"file-url":    ms(1, 3, 8),
@@ -71,6 +77,8 @@ var Actions = map[string]Latency{
 	"pair-approve":        ms(2, 5, 25),
 	"pair-start":          ms(2, 5, 25), // inserts a pairing
 	"session-key":         ms(2, 5, 25), // writes the session and its key hash
+	"star":                ms(2, 5, 25),
+	"unstar":              ms(2, 5, 25),
 	// End to end across two clients.
 	"answer-to-wait": ms(5, 10, 50),
 	"post-to-stream": ms(5, 10, 50),

@@ -221,6 +221,11 @@ type RequestLock struct {
 	MachineID string
 }
 
+type SearchKey struct {
+	Key      int64
+	ThreadID string
+}
+
 type SessionCursor struct {
 	SessionID string
 	AckedSeq  int64
@@ -229,6 +234,12 @@ type SessionCursor struct {
 type Setting struct {
 	Key   string
 	Value string
+}
+
+type Star struct {
+	OwnerID    string
+	ArtifactID string
+	CreatedAt  int64
 }
 
 type Template struct {
@@ -254,6 +265,13 @@ type Thread struct {
 	PostCount     int64
 	OpenQuestions int64
 	Author        string
+	BlockNames    string
+	SearchKey     int64
+}
+
+type ThreadsSearch struct {
+	Title      string
+	BlockNames string
 }
 
 type WebSession struct {

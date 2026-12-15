@@ -413,7 +413,7 @@ func (q *Queries) GetReply(ctx context.Context, arg GetReplyParams) (Reply, erro
 }
 
 const getThread = `-- name: GetThread :one
-SELECT id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, read_at, post_count, open_questions, author FROM threads WHERE owner_id = $1 AND id = $2
+SELECT id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, read_at, post_count, open_questions, author, block_names FROM threads WHERE owner_id = $1 AND id = $2
 `
 
 type GetThreadParams struct {
@@ -438,6 +438,7 @@ func (q *Queries) GetThread(ctx context.Context, arg GetThreadParams) (Thread, e
 		&i.PostCount,
 		&i.OpenQuestions,
 		&i.Author,
+		&i.BlockNames,
 	)
 	return i, err
 }
@@ -499,7 +500,7 @@ func (q *Queries) GetThreadRow(ctx context.Context, arg GetThreadRowParams) (Get
 }
 
 const latestOpenThread = `-- name: LatestOpenThread :one
-SELECT id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, read_at, post_count, open_questions, author FROM threads
+SELECT id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, read_at, post_count, open_questions, author, block_names FROM threads
 WHERE owner_id = $1 AND session_id = $2 AND status <> 'archived'
 ORDER BY updated_at DESC LIMIT 1
 `
@@ -526,6 +527,7 @@ func (q *Queries) LatestOpenThread(ctx context.Context, arg LatestOpenThreadPara
 		&i.PostCount,
 		&i.OpenQuestions,
 		&i.Author,
+		&i.BlockNames,
 	)
 	return i, err
 }

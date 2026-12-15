@@ -231,6 +231,12 @@ type Setting struct {
 	Value string
 }
 
+type Star struct {
+	OwnerID    string
+	ArtifactID string
+	CreatedAt  int64
+}
+
 type Template struct {
 	OwnerID    string
 	Name       string
@@ -254,6 +260,7 @@ type Thread struct {
 	PostCount     int64
 	OpenQuestions int64
 	Author        string
+	BlockNames    string
 }
 
 type WebSession struct {

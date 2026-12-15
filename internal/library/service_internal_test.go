@@ -22,6 +22,7 @@ func (r *numberingRepo) AppendEvent(_ context.Context, e *eventlog.Event) error 
 // passStore runs fn directly, as a transaction that always commits.
 type passStore struct {
 	Repo
+	Pages
 	repo *numberingRepo
 }
 

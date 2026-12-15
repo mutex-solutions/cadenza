@@ -186,6 +186,9 @@ func seed(t *testing.T, st stores, blobDir, title string) {
 	if _, err := lib.Answer(ctx, owner.Owner, q.QuestionID, spec.AnswerInput{Choice: "yes", Text: "go"}); err != nil {
 		t.Fatal(err)
 	}
+	if err := lib.Star(ctx, owner.Owner, show.ThreadID); err != nil {
+		t.Fatal(err)
+	}
 	seedAccess(t, st, acc, m, a, show.ThreadID)
 }
 
@@ -220,6 +223,26 @@ func seedAccess(t *testing.T, st stores, acc *access.Service, m *access.Principa
 	}
 }
 
+// findable checks the library's search index and stars in a store: each
+// title is found, starred, by its first letters.
+func findable(t *testing.T, st stores, titles ...string) {
+	t.Helper()
+	o, err := st.Access().GetOwner(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, title := range titles {
+		f := library.Filter{Words: library.SearchWords(title[:4]), Starred: true}
+		rows, err := st.Library().LibraryPage(ctx, o.ID, library.PageQuery{Filter: f, Limit: 10})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(rows) != 1 || rows[0].Title != title || !rows[0].Starred {
+			t.Fatalf("searching %q finds %+v", title[:4], rows)
+		}
+	}
+}
+
 // putBlob stores b where disk storage keeps it, as an upload would.
 func putBlob(t *testing.T, blobDir string, b []byte) media.FileRef {
 	sum := sha256.Sum256(b)
@@ -237,7 +260,9 @@ func putBlob(t *testing.T, blobDir string, b []byte) media.FileRef {
 // dump is every row of every table, as text, sorted.
 func dump(t *testing.T, db *sql.DB, eng string) map[string][]string {
 	t.Helper()
-	q := `SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`
+	// A contentless full-text table can't be read back; its shadow tables,
+	// which hold the whole index, are compared instead.
+	q := `SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND sql NOT LIKE 'CREATE VIRTUAL TABLE%'`
 	if eng == "postgres" {
 		q = `SELECT tablename FROM pg_tables WHERE schemaname = current_schema()`
 	}
@@ -334,6 +359,7 @@ func TestRestoreDrill(t *testing.T) {
 			// New rows get new numbers after a restore.
 			restored := eng.open(t, dst)
 			seed(t, restored, dst.BlobDir, "second")
+			findable(t, restored, "first", "second")
 			if err := restored.Close(); err != nil {
 				t.Fatal(err)
 			}

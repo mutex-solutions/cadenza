@@ -212,6 +212,58 @@ export interface GrantOutput {
   grant: string;
 }
 
+export interface LibraryCounts {
+  total: number;
+  matching: number;
+  needs_you: number;
+  starred: number;
+  machines: LibraryGroupCount[];
+  authors: LibraryGroupCount[];
+}
+
+export interface LibraryGroupCount {
+  key: string;
+  name?: string;
+  total: number;
+  matching: number;
+  needs_you: number;
+}
+
+export interface LibraryGroups {
+  machine: string;
+  author: string;
+}
+
+export interface LibraryItem extends ThreadSummary {
+  machine_id?: string;
+  session_id?: string;
+  repo?: string;
+  author: string;
+  starred?: boolean;
+  needs_you?: boolean;
+  groups: LibraryGroups;
+}
+
+export interface LibraryPage {
+  items: LibraryItem[];
+  next?: string;
+  counts?: LibraryCounts;
+  as_of: number;
+}
+
+export interface LibraryQuery {
+  cursor?: string;
+  limit?: number;
+  q?: string;
+  need?: boolean;
+  star?: boolean;
+  who?: string;
+  machine?: string;
+  session?: string;
+  also?: string;
+  archived?: boolean;
+}
+
 export interface LoginInput {
   password: string;
 }
@@ -574,6 +626,9 @@ export const endpoints = {
   "logout": { method: "POST", path: "/v1/auth/logout", auth: "owner", summary: "Log out." },
   "me": { method: "GET", path: "/v1/me", auth: "owner", summary: "The logged-in owner." },
   "thread-view": { method: "GET", path: "/v1/threads/{id}", auth: "owner", summary: "One thread with its posts, questions and replies." },
+  "library": { method: "GET", path: "/v1/library", auth: "owner", summary: "One page of the library, newest change first, with filters and search; the first page also has the counts." },
+  "star": { method: "POST", path: "/v1/artifacts/{id}/star", auth: "owner", summary: "Star an artifact to find it again. Starring it twice is the same as once." },
+  "unstar": { method: "DELETE", path: "/v1/artifacts/{id}/star", auth: "owner", summary: "Remove your star from an artifact." },
   "thread-read": { method: "POST", path: "/v1/threads/{id}/read", auth: "owner", summary: "Mark a thread read: it stops showing as unread until it changes again." },
   "thread-status": { method: "POST", path: "/v1/threads/{id}/status", auth: "owner", summary: "Approve, archive or reopen a thread." },
   "answer": { method: "POST", path: "/v1/questions/{id}/answer", auth: "owner", summary: "Answer a question." },
@@ -635,6 +690,9 @@ export interface EndpointTypes {
   "logout": { input: void; output: void };
   "me": { input: void; output: Me };
   "thread-view": { input: void; output: ThreadView };
+  "library": { input: void; output: LibraryPage };
+  "star": { input: void; output: void };
+  "unstar": { input: void; output: void };
   "thread-read": { input: void; output: void };
   "thread-status": { input: ThreadStatusInput; output: void };
   "answer": { input: AnswerInput; output: ReplyOutput };
@@ -666,6 +724,11 @@ export interface EndpointTypes {
   "mute-remove": { input: void; output: void };
 }
 
+/** Query string types of the endpoints that take one. */
+export interface EndpointQueries {
+  "library": LibraryQuery;
+}
+
 export const QuestionOpen = "open";
 export const QuestionAnswered = "answered";
 export const QuestionReplaced = "replaced";
@@ -695,4 +758,5 @@ export const EventReplyAdded = "reply.added";
 export const EventReplyDelivered = "reply.delivered";
 export const EventAgentReplied = "reply.agent_replied";
 export const EventMachineChanged = "machine.changed";
+export const EventStarChanged = "star.changed";
 export const APIVersion = 1;

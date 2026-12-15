@@ -13,6 +13,13 @@ import (
 // Migration 3 fills the counts of threads that existed before it, on both
 // engines: each starts from a database at version 2 with rows in it.
 func TestThreadCountsMigrationBackfills(t *testing.T) {
+	eachEngine(t, "cadenza_migration_test", testCountsBackfill)
+}
+
+// eachEngine runs fn on an empty in-memory SQLite database, and on Postgres
+// in its own schema when CADENZA_TEST_POSTGRES is set.
+func eachEngine(t *testing.T, schema string, fn func(t *testing.T, d *sql.DB, engine string)) {
+	t.Helper()
 	t.Run("sqlite", func(t *testing.T) {
 		d, err := sql.Open("sqlite", ":memory:")
 		if err != nil {
@@ -20,7 +27,7 @@ func TestThreadCountsMigrationBackfills(t *testing.T) {
 		}
 		d.SetMaxOpenConns(1)
 		defer d.Close()
-		testCountsBackfill(t, d, "sqlite")
+		fn(t, d, "sqlite")
 	})
 	t.Run("postgres", func(t *testing.T) {
 		url := os.Getenv("CADENZA_TEST_POSTGRES")
@@ -29,7 +36,6 @@ func TestThreadCountsMigrationBackfills(t *testing.T) {
 		}
 		// A schema of its own: the store suites of the other packages use
 		// public in the same database, at the same time.
-		const schema = "cadenza_migration_test"
 		admin, err := sql.Open("pgx", url)
 		if err != nil {
 			t.Fatal(err)
@@ -48,7 +54,7 @@ func TestThreadCountsMigrationBackfills(t *testing.T) {
 		}
 		d.SetMaxOpenConns(1)
 		defer d.Close()
-		testCountsBackfill(t, d, "postgres")
+		fn(t, d, "postgres")
 	})
 }
 

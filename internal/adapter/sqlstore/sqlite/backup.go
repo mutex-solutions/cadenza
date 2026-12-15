@@ -45,7 +45,8 @@ func fileURI(path, query string) string {
 }
 
 // checkCopy opens a database copy read-only, checks it is whole
-// (PRAGMA integrity_check) and returns its schema version.
+// (PRAGMA integrity_check, and its search index matches its threads) and
+// returns its schema version.
 func checkCopy(ctx context.Context, path string) (int64, error) {
 	db, err := sql.Open("sqlite", fileURI(path, "mode=ro"))
 	if err != nil {
@@ -58,6 +59,9 @@ func checkCopy(ctx context.Context, path string) (int64, error) {
 	}
 	if result != "ok" {
 		return 0, fmt.Errorf("the database copy is damaged: %s", result)
+	}
+	if err := checkSearchIndex(ctx, db); err != nil {
+		return 0, err
 	}
 	return sqlstore.SchemaVersion(ctx, db)
 }

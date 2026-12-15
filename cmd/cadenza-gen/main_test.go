@@ -22,6 +22,8 @@ func TestTypeScriptCoversTheSpec(t *testing.T) {
 		`"post": { method: "POST", path: "/v1/posts", auth: "session"`,
 		`"post": { input: ShowInput; output: ShowOutput };`,
 		`"logout": { input: void; output: void };`,
+		`"library": LibraryQuery;`,
+		"export interface LibraryQuery {",
 		`export const QuestionOpen = "open";`,
 		"export const APIVersion = 1;",
 	} {

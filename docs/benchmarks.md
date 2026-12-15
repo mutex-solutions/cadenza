@@ -6,7 +6,7 @@ lives in `internal/bench` and runs through `cmd/cadenza-bench`.
 
 ## What is measured
 
-- **Latency of every action** at p50, p95 and p99: the owner's library and
+- **Latency of every action** at p50, p95 and p99: the owner's library (the whole list, and the paged API: first page with counts, scrolling, the filter line and search, [docs/library.md](library.md)) and
   artifacts, posting, asking, answering, waiting, replies, the live stream,
   file links, pairing, keys and sign-in. Each action is called 200 times (1,000
   in the full tier) over real HTTP against the real server running in the

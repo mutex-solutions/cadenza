@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"strings"
 	"sync/atomic"
@@ -73,6 +74,7 @@ type handler func(w http.ResponseWriter, r *http.Request, p *access.Principal) e
 func New(d Deps) *API {
 	a := &API{d: d, mux: http.NewServeMux(), limiter: newLimiter(d.Clock)}
 	hs := a.handlers()
+	maps.Copy(hs, a.libraryHandlers())
 	for _, e := range spec.Endpoints {
 		h, ok := hs[e.Name]
 		if !ok {
@@ -112,6 +114,10 @@ func (a *API) wrap(e spec.Endpoint, h handler) http.Handler {
 		}
 		p, err := a.authenticate(r, e.Auth)
 		if err != nil {
+			writeErr(w, a.d.Log, err)
+			return
+		}
+		if err := checkParams(e, r); err != nil {
 			writeErr(w, a.d.Log, err)
 			return
 		}

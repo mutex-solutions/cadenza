@@ -22,6 +22,14 @@ describe("createClient", () => {
     expect(f.calls[0]!.headers.Authorization).toBeUndefined();
   });
 
+  it("sends a typed query string, leaving out unset fields", async () => {
+    const f = fakeFetch({ "GET /v1/library": () => ({ body: { items: [], as_of: 0 } }) });
+    const c = createClient({ fetch: f.fetch });
+    const out = await c.call("library", { query: { need: true, machine: "m_1", q: "fix checkout", cursor: undefined } });
+    expect(out).toEqual({ items: [], as_of: 0 });
+    expect(f.calls[0]!.url).toBe("/v1/library?need=true&machine=m_1&q=fix+checkout");
+  });
+
   it("sends a Bearer token and JSON body (Android mode)", async () => {
     const f = fakeFetch({ "POST /v1/questions/q_1/answer": () => ({ body: { reply: "r_1" } }) });
     const c = createClient({ baseUrl: "https://cz.example.com/", token: () => "tok", fetch: f.fetch });

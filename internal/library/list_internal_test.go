@@ -39,7 +39,7 @@ func TestHiddenRowsDontTakeListSlots(t *testing.T) {
 			hidden = append(hidden, permission.Setting{ArtifactID: th.ID, Hidden: true})
 		}
 	}
-	s := &Service{store: storeOf{repo}}
+	s := &Service{store: storeOf{Repo: repo}}
 	p := permission.NewPolicy(v, permission.LevelSameMachine, hidden, nil)
 	out, err := s.listVisible(context.Background(), Actor{Owner: "o_1", MachineID: "m_1", SessionID: "s_1"}, p, 2)
 	if err != nil {
@@ -53,8 +53,12 @@ func TestHiddenRowsDontTakeListSlots(t *testing.T) {
 	}
 }
 
-// storeOf makes a Store of a Repo for tests that need no transactions.
-type storeOf struct{ Repo }
+// storeOf makes a Store of a Repo for tests that need no transactions and
+// read no library pages.
+type storeOf struct {
+	Repo
+	Pages
+}
 
 func (s storeOf) InTx(_ context.Context, fn func(Repo) error) error { return fn(s.Repo) }
 
@@ -99,7 +103,7 @@ func agentThreadReads(t *testing.T, mine, idle int) int {
 		repo.rows = append(repo.rows, ThreadRow{Thread: th, Holder: h})
 	}
 	perms := &countingPerms{policy: permission.NewPolicy(a.viewer(), permission.LevelSameMachine, nil, nil)}
-	s := &Service{store: storeOf{repo}, perms: perms, clock: kernel.NewFakeClock(now)}
+	s := &Service{store: storeOf{Repo: repo}, perms: perms, clock: kernel.NewFakeClock(now)}
 	out, err := s.AgentThreads(context.Background(), a)
 	if err != nil {
 		t.Fatal(err)

@@ -35,7 +35,7 @@ func TypeScript() string {
 		}
 	}
 	for _, e := range spec.Endpoints {
-		for _, v := range []any{e.Input, e.Output} {
+		for _, v := range []any{e.Input, e.Query, e.Output} {
 			if v != nil {
 				collect(reflect.TypeOf(v))
 			}
@@ -65,6 +65,14 @@ func TypeScript() string {
 		fmt.Fprintf(&b, "  %q: { input: %s; output: %s };\n", e.Name, tsName(e.Input), tsName(e.Output))
 	}
 	b.WriteString("}\n\n")
+	b.WriteString("/** Query string types of the endpoints that take one. */\n")
+	b.WriteString("export interface EndpointQueries {\n")
+	for _, e := range spec.Endpoints {
+		if e.Query != nil {
+			fmt.Fprintf(&b, "  %q: %s;\n", e.Name, tsName(e.Query))
+		}
+	}
+	b.WriteString("}\n\n")
 
 	consts := []struct{ name, value string }{
 		{"QuestionOpen", spec.QuestionOpen}, {"QuestionAnswered", spec.QuestionAnswered}, {"QuestionReplaced", spec.QuestionReplaced},
@@ -77,7 +85,7 @@ func TypeScript() string {
 		{"EventThreadCreated", spec.EventThreadCreated}, {"EventThreadStatus", spec.EventThreadStatus}, {"EventThreadReady", spec.EventThreadReady},
 		{"EventPostAdded", spec.EventPostAdded}, {"EventQuestionAsked", spec.EventQuestionAsked}, {"EventQuestionChanged", spec.EventQuestionChanged},
 		{"EventReplyAdded", spec.EventReplyAdded}, {"EventReplyDelivered", spec.EventReplyDelivered}, {"EventAgentReplied", spec.EventAgentReplied},
-		{"EventMachineChanged", spec.EventMachineChanged},
+		{"EventMachineChanged", spec.EventMachineChanged}, {"EventStarChanged", spec.EventStarChanged},
 	}
 	for _, c := range consts {
 		fmt.Fprintf(&b, "export const %s = %q;\n", c.name, c.value)
