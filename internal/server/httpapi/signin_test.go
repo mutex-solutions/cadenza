@@ -151,7 +151,7 @@ func TestEmailLinkIsBoundToTheBrowser(t *testing.T) {
 	if bind == nil || !bind.HttpOnly {
 		t.Fatalf("asking for a link sets the sign-in cookie: %+v", bind)
 	}
-	sent := b.Mail.Sent()
+	sent := b.SigninMail.Sent()
 	_, tok, _ := strings.Cut(sent[0].Text, "#token=")
 	tok = strings.Fields(tok)[0]
 	res := b.anotherBrowserFinish(t, tok)

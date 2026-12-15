@@ -40,34 +40,6 @@ func (q *Queries) AppendSecurityLog(ctx context.Context, arg AppendSecurityLogPa
 	return err
 }
 
-const createAccount = `-- name: CreateAccount :exec
-
-INSERT INTO owners (id, password_hash, created_at, email, name, role)
-VALUES (?1, '', ?2, ?3, ?4, ?5)
-`
-
-type CreateAccountParams struct {
-	ID        string
-	CreatedAt int64
-	Email     string
-	Name      string
-	Role      string
-}
-
-// Signing in (ADR-0015): accounts as sign-in sees them, signin_devices, refresh
-// tokens, passkeys, recovery codes, sign-in steps, SSO identities, the
-// security log and the settings.
-func (q *Queries) CreateAccount(ctx context.Context, arg CreateAccountParams) error {
-	_, err := q.db.ExecContext(ctx, createAccount,
-		arg.ID,
-		arg.CreatedAt,
-		arg.Email,
-		arg.Name,
-		arg.Role,
-	)
-	return err
-}
-
 const createPasskey = `-- name: CreatePasskey :exec
 INSERT INTO passkeys (id, owner_id, name, public_key, sign_count, aaguid, transports, backup_eligible, backup_state, created_at, last_used_at)
 VALUES (?1, ?2, ?3, ?4, ?5, ?6,
@@ -230,42 +202,6 @@ DELETE FROM recovery_codes WHERE owner_id = ?1
 func (q *Queries) DeleteRecoveryCodes(ctx context.Context, ownerID string) error {
 	_, err := q.db.ExecContext(ctx, deleteRecoveryCodes, ownerID)
 	return err
-}
-
-const getAccount = `-- name: GetAccount :one
-SELECT id, password_hash, created_at, email, name, role FROM owners WHERE id = ?1
-`
-
-func (q *Queries) GetAccount(ctx context.Context, id string) (Owner, error) {
-	row := q.db.QueryRowContext(ctx, getAccount, id)
-	var i Owner
-	err := row.Scan(
-		&i.ID,
-		&i.PasswordHash,
-		&i.CreatedAt,
-		&i.Email,
-		&i.Name,
-		&i.Role,
-	)
-	return i, err
-}
-
-const getAccountByEmail = `-- name: GetAccountByEmail :one
-SELECT id, password_hash, created_at, email, name, role FROM owners WHERE email = ?1 AND email <> ''
-`
-
-func (q *Queries) GetAccountByEmail(ctx context.Context, email string) (Owner, error) {
-	row := q.db.QueryRowContext(ctx, getAccountByEmail, email)
-	var i Owner
-	err := row.Scan(
-		&i.ID,
-		&i.PasswordHash,
-		&i.CreatedAt,
-		&i.Email,
-		&i.Name,
-		&i.Role,
-	)
-	return i, err
 }
 
 const getPasskey = `-- name: GetPasskey :one
@@ -432,7 +368,8 @@ func (q *Queries) SaveSigninSettings(ctx context.Context, arg SaveSigninSettings
 }
 
 const setAccountEmail = `-- name: SetAccountEmail :execrows
-UPDATE owners SET email = ?1 WHERE id = ?2
+
+UPDATE accounts SET email = ?1 WHERE id = ?2
 `
 
 type SetAccountEmailParams struct {
@@ -440,25 +377,11 @@ type SetAccountEmailParams struct {
 	ID    string
 }
 
+// Signing in (ADR-0015): accounts as sign-in sees them, signin_devices, refresh
+// tokens, passkeys, recovery codes, sign-in steps, SSO identities, the
+// security log and the settings.
 func (q *Queries) SetAccountEmail(ctx context.Context, arg SetAccountEmailParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, setAccountEmail, arg.Email, arg.ID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
-}
-
-const setAccountRole = `-- name: SetAccountRole :execrows
-UPDATE owners SET role = ?1 WHERE id = ?2
-`
-
-type SetAccountRoleParams struct {
-	Role string
-	ID   string
-}
-
-func (q *Queries) SetAccountRole(ctx context.Context, arg SetAccountRoleParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, setAccountRole, arg.Role, arg.ID)
 	if err != nil {
 		return 0, err
 	}

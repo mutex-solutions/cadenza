@@ -14,6 +14,24 @@ type Service struct {
 	store Store
 	clock kernel.Clock
 	pub   Publisher
+	gate  Gate
+}
+
+// Gate says whether an account may use the server at all (package account).
+// It is asked on every request, so it answers from memory.
+type Gate interface {
+	Suspended(owner kernel.OwnerID) bool
+}
+
+// UseGate makes every credential of a suspended account stop working.
+func (s *Service) UseGate(g Gate) { s.gate = g }
+
+// checkGate refuses a suspended account's credentials.
+func (s *Service) checkGate(owner kernel.OwnerID) error {
+	if s.gate != nil && s.gate.Suspended(owner) {
+		return kernel.Forbidden("this account is suspended").WithFix("ask the server's admins")
+	}
+	return nil
 }
 
 // NewService returns the access service over its ports.
@@ -43,8 +61,19 @@ func (s *Service) Setup(ctx context.Context, password string) error {
 		} else if !kernel.Is(err, kernel.KindNotFound) {
 			return err
 		}
-		return r.SaveOwner(ctx, &Owner{ID: kernel.OwnerID(kernel.NewID("o")), PasswordHash: hash, CreatedAt: s.clock.Now()})
+		return s.newOwner(ctx, r, hash)
 	})
+}
+
+// newOwner makes the first account: the password owner and its account
+// with the owner role (package account reads it).
+func (s *Service) newOwner(ctx context.Context, r Repo, hash string) error {
+	now := s.clock.Now()
+	o := &Owner{ID: kernel.OwnerID(kernel.NewID("o")), PasswordHash: hash, CreatedAt: now}
+	if err := r.SaveOwner(ctx, o); err != nil {
+		return err
+	}
+	return r.CreateSigninAccount(ctx, &Account{ID: o.ID, Role: AccountOwner, CreatedAt: now})
 }
 
 // ResetPassword replaces the owner password, or creates the owner. It is only
@@ -57,7 +86,7 @@ func (s *Service) ResetPassword(ctx context.Context, password string) error {
 	return s.store.InTx(ctx, func(r Repo) error {
 		o, err := r.GetOwner(ctx)
 		if kernel.Is(err, kernel.KindNotFound) {
-			return r.SaveOwner(ctx, &Owner{ID: kernel.OwnerID(kernel.NewID("o")), PasswordHash: hash, CreatedAt: s.clock.Now()})
+			return s.newOwner(ctx, r, hash)
 		}
 		if err != nil {
 			return err
@@ -91,6 +120,9 @@ func (s *Service) authMachine(ctx context.Context, token string) (*Principal, er
 	if m.Removed() {
 		return nil, kernel.Unauthorized("this machine was removed").WithFix("run `cadenza login <server-url>` to pair it again")
 	}
+	if err := s.checkGate(m.Owner); err != nil {
+		return nil, err
+	}
 	if err := s.touchMachine(ctx, m); err != nil {
 		return nil, err
 	}
@@ -103,6 +135,9 @@ func (s *Service) authSession(ctx context.Context, token string) (*Principal, er
 		return nil, kernel.Unauthorized("unknown session key")
 	}
 	if err != nil {
+		return nil, err
+	}
+	if err := s.checkGate(as.Owner); err != nil {
 		return nil, err
 	}
 	now := s.clock.Now()

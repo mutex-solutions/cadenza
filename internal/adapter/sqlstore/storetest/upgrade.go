@@ -16,6 +16,7 @@ const v01Schema = 2
 // refers to an image and its preview, and a reply with a photo. Literal
 // values keep the SQL the same on both engines.
 var legacyRows = []string{
+	`INSERT INTO owners (id, password_hash, created_at) VALUES ('o_1', 'argon2id$x', 1)`,
 	// Text that is not JSON must not fail the upgrade.
 	`INSERT INTO attachments (post_id, idx, template, version, data, view, file)
 	 VALUES ('p_old', 2, 'ui-change', 1, '{not json', '{}', 'nor this')`,
@@ -59,10 +60,14 @@ func Upgrade(t *testing.T, db *sql.DB, engine string, open func(t *testing.T) St
 	}
 	must(t, sqlstore.Migrate(ctx, db, engine))
 	s := open(t)
+	upgradedAccount(t, s)
 	th, err := s.Library().GetThread(ctx, owner, "t_old")
 	must(t, err)
-	if th.Author != spec.AuthorAgent {
-		t.Fatalf("a v0.1 thread is an agent's work, got author %q", th.Author)
+	if th.Author != spec.AuthorAgent || th.Kind != spec.KindPost || th.Unpublished {
+		t.Fatalf("a v0.1 thread is an agent's published work, got %+v", th)
+	}
+	if r, err := s.Library().GetReply(ctx, owner, "r_old"); err != nil || r.Artifacts != nil {
+		t.Fatalf("a v0.1 reply attaches no artifacts: %+v %v", r, err)
 	}
 	for _, h := range []string{legacyFile, legacyImage, legacyPreview, legacyPhoto} {
 		ts, err := s.Library().FileThreads(ctx, owner, h)
@@ -90,5 +95,19 @@ func upgradedSignin(t *testing.T, s Store) {
 	must(t, err)
 	if d.Account != owner || d.Kind != access.DeviceBrowser || d.EndedAt != nil || d.ExpiresAt.Year() != 2100 {
 		t.Fatalf("a v0.1 browser session must become a signed-in device: %+v", d)
+	}
+}
+
+// upgradedAccount checks a v0.1 server keeps its owner as the first account
+// and stays signed-in: Public mode (build overview §3).
+func upgradedAccount(t *testing.T, s Store) {
+	t.Helper()
+	a, err := s.Account().GetAccount(ctx, owner)
+	must(t, err)
+	if a.Role != spec.RoleOwner {
+		t.Errorf("the v0.1 owner's account has role %q", a.Role)
+	}
+	if mode, err := s.Settings().GetSetting(ctx, "server_mode"); err != nil || mode != spec.ModePublic {
+		t.Errorf("an upgraded v0.1 server is in mode %q (%v), want public", mode, err)
 	}
 }

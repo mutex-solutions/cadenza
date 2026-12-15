@@ -23,6 +23,8 @@ type SigninDeps struct {
 	BaseURL string
 	// AllowHTTPIssuer accepts an SSO provider without TLS (local trials only).
 	AllowHTTPIssuer bool
+	// Gate refuses a suspended account (package account); nil lets everyone in.
+	Gate Gate
 }
 
 // Signin implements signing in to Public and Hosted servers (ADR-0015):
@@ -115,10 +117,23 @@ func (s *Signin) passwordOnly(ctx context.Context, r Repo) (bool, error) {
 	return len(pks) == 0, err
 }
 
+// Open signs in an account that another part of the server has already
+// verified (accepting an invite, ADR-0015), on a new browser device.
+func (s *Signin) Open(ctx context.Context, c Client, id kernel.OwnerID, method string) (Grant, error) {
+	acct, err := s.account(ctx, id)
+	if err != nil {
+		return Grant{}, err
+	}
+	return s.open(ctx, c, acct, method)
+}
+
 // open signs an account in on a new browser device: the browser's old
 // session ends (a fresh session id after signing in, R52), the sign-in is
 // logged and announced.
 func (s *Signin) open(ctx context.Context, c Client, acct *Account, method string) (Grant, error) {
+	if s.d.Gate != nil && s.d.Gate.Suspended(acct.ID) {
+		return Grant{}, kernel.Forbidden("this account is suspended").WithFix("ask the server's admins")
+	}
 	now := s.d.Clock.Now()
 	token := kernel.NewSecret(PrefixWebSession)
 	d := &Device{ID: kernel.NewID("d"), Account: acct.ID, Kind: DeviceBrowser, Name: DeviceName(c.UserAgent), Where: c.IP,

@@ -129,7 +129,7 @@ func TestSSOOnlyKeepsTheOwnersRecovery(t *testing.T) {
 	if err := e.sg.SetEmail(ctx, member.Owner, "mai@acme.dev"); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.sg.EmailLink(ctx, browser(), "mai@acme.dev"); err != nil || len(e.Mail.Sent()) != 0 {
+	if err := e.sg.EmailLink(ctx, browser(), "mai@acme.dev"); err != nil || len(e.SigninMail.Sent()) != 0 {
 		t.Fatalf("with SSO only, members get no email link: %v", err)
 	}
 	e.Clock.Advance(access.SSOIdle)
@@ -201,4 +201,3 @@ func TestRefreshTokenReuseSignsTheDeviceOut(t *testing.T) {
 		t.Fatalf("reuse is in the security log: %v", k)
 	}
 }
-

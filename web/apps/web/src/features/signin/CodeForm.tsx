@@ -27,7 +27,13 @@ export function CodeForm({ onDone }: { onDone: () => void }) {
     <form onSubmit={submit}>
       <div className="field">
         <label htmlFor="signin-code">Recovery code</label>
-        <input id="signin-code" autoComplete="one-time-code" placeholder="k3vq7-m2zxa" value={code} onChange={(e) => setCode(e.target.value)} />
+        <input
+          id="signin-code"
+          autoComplete="one-time-code"
+          placeholder="k3vq7-m2zxa"
+          value={code}
+          onChange={(e) => setCode(e.target.value)}
+        />
       </div>
       <button className="wide" type="submit" disabled={use.busy || !code.trim()}>
         Sign in with the code

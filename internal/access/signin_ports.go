@@ -112,10 +112,10 @@ type Accounts interface {
 	AccountByEmail(ctx context.Context, email string) (*Account, error)
 	// Account returns one account; NotFound if none.
 	Account(ctx context.Context, id kernel.OwnerID) (*Account, error)
-	// CreateAccount adds an account (a first SSO sign-in that may join).
-	CreateAccount(ctx context.Context, a *Account) error
-	// SetRole changes an account's role, as the provider's groups say.
-	SetRole(ctx context.Context, id kernel.OwnerID, role AccountRole) error
+	// CreateSigninAccount adds an account (a first SSO sign-in that may join).
+	CreateSigninAccount(ctx context.Context, a *Account) error
+	// SetSigninRole changes an account's role, as the provider's groups say.
+	SetSigninRole(ctx context.Context, id kernel.OwnerID, role AccountRole) error
 }
 
 // AccountRole is an account's role on a Public or Hosted server.

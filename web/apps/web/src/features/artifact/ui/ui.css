@@ -1,0 +1,290 @@
+/* Building blocks of the artifact feature: menus, dialogs, the message line,
+   buttons, fields and radio lists. Sizes in rem (plan §5.2). They move to
+   @cadenza/ui-web once the shell's tokens land. */
+
+.cz-icon-btn {
+  min-width: 2.25rem;
+  height: 2.25rem;
+  padding: 0 0.5rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--text);
+  font-size: 1.125rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.cz-icon-btn:hover,
+.cz-icon-btn[aria-expanded="true"] {
+  background: var(--surface-3);
+}
+
+/* Menus drop down under their button and stay on screen. */
+.cz-menu-wrap {
+  position: relative;
+  display: inline-block;
+}
+.cz-menu {
+  position: absolute;
+  top: calc(100% + 0.25rem);
+  right: 0;
+  z-index: 40;
+  min-width: 15rem;
+  max-width: min(20rem, calc(100vw - 1rem));
+  max-height: min(28rem, 70vh);
+  overflow-y: auto;
+  padding: 0.25rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  box-shadow: var(--shadow-lift);
+}
+.cz-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.5rem 0.625rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.875rem;
+  text-align: left;
+  cursor: pointer;
+}
+.cz-menu-item:hover,
+.cz-menu-item:focus-visible {
+  background: var(--surface-2);
+  outline: none;
+}
+.cz-menu-item.danger {
+  color: var(--bad);
+}
+.cz-menu-text {
+  flex: 1;
+  min-width: 0;
+}
+.cz-menu-text small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.75rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cz-key {
+  padding: 0 0.3rem;
+  border-radius: 0.25rem;
+  background: var(--surface-3);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 0.6875rem;
+}
+
+/* Dialogs sit centred and scroll inside themselves. */
+.cz-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgb(10 10 10 / 32%);
+}
+.cz-scrim-close {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  background: none;
+  cursor: default;
+}
+.cz-dialog {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(33rem, 100%);
+  max-height: calc(100vh - 2rem);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 1rem;
+  box-shadow: var(--shadow-lift);
+}
+.cz-dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1rem 1.25rem 0.5rem;
+}
+.cz-dialog-head h2 {
+  margin: 0;
+  font-size: 1.125rem;
+}
+.cz-dialog-body {
+  overflow-y: auto;
+  padding: 0 1.25rem 1.25rem;
+}
+
+/* The message line with Undo. */
+.cz-toast-slot {
+  position: fixed;
+  left: 50%;
+  bottom: 1.5rem;
+  z-index: 60;
+  transform: translateX(-50%);
+}
+.cz-toast {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.75rem 1rem;
+  border-radius: 0.75rem;
+  background: var(--text);
+  color: var(--bg);
+  font-size: 0.875rem;
+  box-shadow: var(--shadow-lift);
+}
+.cz-toast button {
+  border: 0;
+  background: none;
+  color: var(--accent-soft);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cz-drop {
+  position: fixed;
+  inset: 0.5rem;
+  z-index: 45;
+  display: grid;
+  place-items: center;
+  border: 0.125rem dashed var(--accent);
+  border-radius: 1rem;
+  background: color-mix(in srgb, var(--accent-soft) 85%, transparent);
+  color: var(--accent);
+  font-weight: 600;
+  pointer-events: none;
+}
+
+/* Buttons, fields, radio lists. */
+.cz-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.5rem;
+  padding: 0 1rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 0.625rem;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.cz-btn.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-text);
+}
+.cz-btn.danger {
+  border-color: var(--bad);
+  background: var(--bad);
+  color: #fff;
+}
+.cz-btn.wide {
+  width: 100%;
+  margin-top: 0.75rem;
+}
+.cz-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.cz-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+.cz-field {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 0.625rem;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  resize: vertical;
+}
+.cz-hint {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+.cz-muted {
+  color: var(--muted);
+}
+.cz-mono {
+  font-family: var(--mono);
+}
+.cz-lbl {
+  display: block;
+  margin: 1rem 0 0.5rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+.cz-radios {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+}
+.cz-radios > button {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.cz-radios > button:last-child {
+  border-bottom: 0;
+}
+.cz-radios > button[aria-checked="true"] {
+  background: var(--surface);
+  color: var(--accent);
+}
+.cz-rl {
+  flex: 1;
+}
+.cz-rl small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+.cz-inline-field {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+.cz-inline-field select {
+  flex: 1;
+  min-height: 2.5rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 0.625rem;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}

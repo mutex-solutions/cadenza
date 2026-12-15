@@ -127,7 +127,7 @@ func TestEmailLink(t *testing.T) {
 	if err := e.sg.EmailLink(ctx, browser(), "nobody@example.com"); err != nil {
 		t.Fatalf("an unknown address gets the same answer: %v", err)
 	}
-	if len(e.Mail.Sent()) != 0 {
+	if len(e.SigninMail.Sent()) != 0 {
 		t.Fatal("nothing is sent to an address without an account")
 	}
 	if err := e.sg.SetEmail(ctx, e.owner.Owner, "Long@Example.com"); err != nil {
@@ -136,14 +136,14 @@ func TestEmailLink(t *testing.T) {
 	if err := e.sg.EmailLink(ctx, browser(), "long@example.com"); err != nil {
 		t.Fatal(err)
 	}
-	tok := linkToken(t, e.Mail)
+	tok := linkToken(t, e.SigninMail)
 	other := browser()
 	other.Binding = "another browser"
 	_, err := e.sg.EmailLinkFinish(ctx, other, tok)
 	wantKind(t, err, kernel.KindUnauthorized)
 
 	_ = e.sg.EmailLink(ctx, browser(), "long@example.com")
-	tok = linkToken(t, e.Mail)
+	tok = linkToken(t, e.SigninMail)
 	g, err := e.sg.EmailLinkFinish(ctx, browser(), tok)
 	if err != nil || g.Device.Method != spec.MethodEmail {
 		t.Fatalf("email link sign-in: %+v %v", g, err)
@@ -152,14 +152,14 @@ func TestEmailLink(t *testing.T) {
 	wantKind(t, err, kernel.KindUnauthorized)
 
 	_ = e.sg.EmailLink(ctx, browser(), "long@example.com")
-	tok = linkToken(t, e.Mail)
+	tok = linkToken(t, e.SigninMail)
 	e.Clock.Advance(access.EmailLinkTTL)
 	_, err = e.sg.EmailLinkFinish(ctx, browser(), tok)
 	wantKind(t, err, kernel.KindUnauthorized)
 	for range 3 {
 		_ = e.sg.EmailLink(ctx, browser(), "long@example.com")
 	}
-	if n := len(e.Mail.Sent()); n != 6 {
+	if n := len(e.SigninMail.Sent()); n != 6 {
 		t.Fatalf("at most 3 links per address per 10 minutes, sent %d", n)
 	}
 }

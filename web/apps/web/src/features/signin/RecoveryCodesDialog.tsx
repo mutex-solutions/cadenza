@@ -5,8 +5,7 @@ export function RecoveryCodesDialog({ codes, onClose }: { codes: string[]; onClo
       <div className="sheet-body">
         <h2 id="codes-title">Your recovery codes</h2>
         <p className="small">
-          Keep these somewhere safe, away from this device. Each one signs you in once if you lose your passkeys. They are shown only
-          now.
+          Keep these somewhere safe, away from this device. Each one signs you in once if you lose your passkeys. They are shown only now.
         </p>
         <ul className="codes mono" aria-label="Recovery codes">
           {codes.map((c) => (

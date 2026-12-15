@@ -48,7 +48,15 @@ describe("security log wording", () => {
 describe("devices", () => {
   const now = 10 * 3600_000;
   it("shows where and how long ago", () => {
-    const d = { id: "d", name: "Firefox", kind: "browser", where: "Hanoi", method: "passkey", created_at: 0, last_used_at: now - 2 * 3600_000 };
+    const d = {
+      id: "d",
+      name: "Firefox",
+      kind: "browser",
+      where: "Hanoi",
+      method: "passkey",
+      created_at: 0,
+      last_used_at: now - 2 * 3600_000,
+    };
     expect(deviceSubtitle(d, now)).toBe("Hanoi · 2 h ago");
     expect(deviceSubtitle({ ...d, kind: "app", where: "", last_used_at: now }, now)).toBe("Cadenza app · now");
   });

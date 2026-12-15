@@ -42,7 +42,7 @@ func (a *API) SSOCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.setSession(w, g.Token, g.Device.ExpiresAt)
-	http.Redirect(w, r, next, http.StatusSeeOther)
+	http.Redirect(w, r, next, http.StatusSeeOther) //nolint:gosec // next is a path on this server (access.safeReturn)
 }
 
 func (a *API) signinFailed(w http.ResponseWriter, r *http.Request, err error) {

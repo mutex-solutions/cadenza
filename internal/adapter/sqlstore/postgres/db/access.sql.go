@@ -235,20 +235,13 @@ func (q *Queries) GetMachineByKeyHash(ctx context.Context, keyHash string) (Mach
 }
 
 const getOwner = `-- name: GetOwner :one
-SELECT id, password_hash, created_at, email, name, role FROM owners ORDER BY created_at LIMIT 1
+SELECT id, password_hash, created_at FROM owners ORDER BY created_at LIMIT 1
 `
 
 func (q *Queries) GetOwner(ctx context.Context) (Owner, error) {
 	row := q.db.QueryRowContext(ctx, getOwner)
 	var i Owner
-	err := row.Scan(
-		&i.ID,
-		&i.PasswordHash,
-		&i.CreatedAt,
-		&i.Email,
-		&i.Name,
-		&i.Role,
-	)
+	err := row.Scan(&i.ID, &i.PasswordHash, &i.CreatedAt)
 	return i, err
 }
 
@@ -581,8 +574,7 @@ func (q *Queries) UpdatePairing(ctx context.Context, arg UpdatePairingParams) (i
 }
 
 const upsertOwner = `-- name: UpsertOwner :exec
-INSERT INTO owners (id, password_hash, created_at, email, name, role)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO owners (id, password_hash, created_at) VALUES ($1, $2, $3)
 ON CONFLICT (id) DO UPDATE SET password_hash = excluded.password_hash
 `
 
@@ -590,19 +582,9 @@ type UpsertOwnerParams struct {
 	ID           string
 	PasswordHash string
 	CreatedAt    int64
-	Email        string
-	Name         string
-	Role         string
 }
 
 func (q *Queries) UpsertOwner(ctx context.Context, arg UpsertOwnerParams) error {
-	_, err := q.db.ExecContext(ctx, upsertOwner,
-		arg.ID,
-		arg.PasswordHash,
-		arg.CreatedAt,
-		arg.Email,
-		arg.Name,
-		arg.Role,
-	)
+	_, err := q.db.ExecContext(ctx, upsertOwner, arg.ID, arg.PasswordHash, arg.CreatedAt)
 	return err
 }

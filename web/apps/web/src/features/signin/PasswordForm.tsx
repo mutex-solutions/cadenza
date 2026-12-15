@@ -30,7 +30,13 @@ export function PasswordForm({ onDone, onSecondFactor }: { onDone: () => void; o
     <form onSubmit={submit}>
       <div className="field">
         <label htmlFor="signin-pw">Password</label>
-        <input id="signin-pw" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+        <input
+          id="signin-pw"
+          type="password"
+          autoComplete="current-password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+        />
       </div>
       <button className="wide" type="submit" disabled={login.busy || !password}>
         Sign in with the password

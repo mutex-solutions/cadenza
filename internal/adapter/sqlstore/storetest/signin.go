@@ -11,7 +11,7 @@ import (
 // testSignin checks the storage of signing in; the owner o_1 exists.
 func testSignin(t *testing.T, a access.Store) {
 	t.Helper()
-	testAccounts(t, a)
+	testSigninAccounts(t, a)
 	testSigninDevices(t, a)
 	testRefreshTokens(t, a)
 	testPasskeys(t, a)
@@ -20,8 +20,10 @@ func testSignin(t *testing.T, a access.Store) {
 	testSSOAndLog(t, a)
 }
 
-func testAccounts(t *testing.T, a access.Store) {
+func testSigninAccounts(t *testing.T, a access.Store) {
 	t.Helper()
+	// The owner's account (package account adopts it from owners at start).
+	must(t, a.CreateSigninAccount(ctx, &access.Account{ID: owner, Role: access.AccountOwner, CreatedAt: t0}))
 	must(t, a.SetAccountEmail(ctx, owner, "me@example.com"))
 	acct, err := a.AccountByEmail(ctx, "me@example.com")
 	must(t, err)
@@ -31,21 +33,21 @@ func testAccounts(t *testing.T, a access.Store) {
 	_, err = a.AccountByEmail(ctx, "")
 	wantNotFound(t, err)
 	other := &access.Account{ID: "o_2", Email: "me@example.com", Role: access.AccountMember, CreatedAt: t0}
-	if err := a.CreateAccount(ctx, other); !kernel.Is(err, kernel.KindConflict) {
+	if err := a.CreateSigninAccount(ctx, other); !kernel.Is(err, kernel.KindConflict) {
 		t.Fatalf("two accounts with one email: %v", err)
 	}
 	other.Email = "you@example.com"
-	must(t, a.CreateAccount(ctx, other))
+	must(t, a.CreateSigninAccount(ctx, other))
 	if err := a.SetAccountEmail(ctx, "o_2", "me@example.com"); !kernel.Is(err, kernel.KindConflict) {
 		t.Fatalf("taking another account's email: %v", err)
 	}
-	must(t, a.SetRole(ctx, "o_2", access.AccountAdmin))
+	must(t, a.SetSigninRole(ctx, "o_2", access.AccountAdmin))
 	got, err := a.Account(ctx, "o_2")
 	must(t, err)
 	if got.Role != access.AccountAdmin || got.Email != "you@example.com" {
 		t.Fatalf("account = %+v", got)
 	}
-	wantNotFound(t, a.SetRole(ctx, "o_none", access.AccountAdmin))
+	wantNotFound(t, a.SetSigninRole(ctx, "o_none", access.AccountAdmin))
 	if o, err := a.GetOwner(ctx); err != nil || o.ID != owner {
 		t.Fatalf("the first account stays the owner: %+v %v", o, err)
 	}

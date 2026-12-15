@@ -37,10 +37,10 @@ type Config struct {
 	MinCLIVersion string // older CLIs are refused with the command that updates them
 	MinAppVersion string // older phone apps ask to be updated
 
-	SMTP SMTPConfig // sends sign-in links; without it the email link is off
 	// SSOAllowHTTP accepts an SSO provider without TLS, for trying SSO with
 	// a provider on the same machine; never in production.
 	SSOAllowHTTP bool
+	Accounts     AccountsConfig // the mode, email and limits
 
 	MetricsToken string // turns on /metrics, for scrapers that send it as a Bearer token
 	LogFormat    string // "text" (default) or "json"
@@ -59,14 +59,6 @@ type S3Config struct {
 	AccessKey      string
 	SecretKey      string
 	Checksum       string // "sha256" (default) or "none" for stores that reject checksums (Backblaze B2)
-}
-
-// SMTPConfig is the mail server for sign-in links (ADR-0015).
-type SMTPConfig struct {
-	Addr     string // host:port
-	From     string
-	User     string
-	Password string
 }
 
 // LoadConfig reads the environment through getenv (os.Getenv in production).
@@ -93,14 +85,16 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		FCMServiceAccount: get("CADENZA_FCM_SERVICE_ACCOUNT_FILE", ""),
 		MinCLIVersion:     get("CADENZA_MIN_CLI_VERSION", DefaultMinCLIVersion),
 		MinAppVersion:     get("CADENZA_MIN_APP_VERSION", DefaultMinAppVersion),
-		SMTP: SMTPConfig{Addr: get("CADENZA_SMTP_ADDR", ""), From: get("CADENZA_SMTP_FROM", ""),
-			User: get("CADENZA_SMTP_USER", ""), Password: get("CADENZA_SMTP_PASSWORD", "")},
-		SSOAllowHTTP: get("CADENZA_SSO_ALLOW_HTTP", "") == "1",
-		MetricsToken: get("CADENZA_METRICS_TOKEN", ""),
-		LogFormat:    get("CADENZA_LOG_FORMAT", "text"),
-		LogLevel:     get("CADENZA_LOG_LEVEL", "info"),
+		SSOAllowHTTP:      get("CADENZA_SSO_ALLOW_HTTP", "") == "1",
+		MetricsToken:      get("CADENZA_METRICS_TOKEN", ""),
+		LogFormat:         get("CADENZA_LOG_FORMAT", "text"),
+		LogLevel:          get("CADENZA_LOG_LEVEL", "info"),
 	}
 	c.Database = get("CADENZA_DATABASE", "sqlite:"+strings.TrimRight(c.DataDir, "/")+"/cadenza.db")
+	var err error
+	if c.Accounts, err = loadAccounts(get); err != nil {
+		return c, err
+	}
 	return c, c.validate()
 }
 

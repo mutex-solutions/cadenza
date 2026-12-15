@@ -1,0 +1,91 @@
+import { test as base, expect } from "@playwright/test";
+import { App } from "./app.ts";
+import { signInOwner, sessionCookie, type Owner } from "./owner.ts";
+import { knownGaps, missing, type Screen } from "./screens.ts";
+import { seedScenario, type Seeded } from "./seed.ts";
+import { startServer, type RunningServer } from "./server.ts";
+
+/** One real server per Playwright worker, seeded with the mock's scenario. */
+export interface Cadenza {
+  readonly server: RunningServer;
+  readonly owner: Owner;
+  readonly seed: Seeded;
+}
+
+interface WorkerFixtures {
+  cadenza: Cadenza;
+}
+
+interface TestFixtures {
+  app: App;
+  serverLog: void;
+}
+
+/**
+ * Tests share their worker's server: a test that changes something (answers,
+ * approves, renames) undoes it or works on something only it uses, such as
+ * an artifact it posts itself with `cadenza.seed.post`.
+ */
+export const test = base.extend<TestFixtures, WorkerFixtures>({
+  cadenza: [
+    async ({}, use) => {
+      const server = await startServer();
+      try {
+        const owner = await signInOwner(server.url);
+        const seed = await seedScenario(server.url, owner, server.dir);
+        await use({ server, owner, seed });
+      } finally {
+        await server.stop();
+      }
+    },
+    { scope: "worker", timeout: 60_000 },
+  ],
+  baseURL: async ({ cadenza }, use) => use(cadenza.server.url),
+  context: async ({ context, cadenza }, use) => {
+    await context.addCookies([{ name: sessionCookie, value: cadenza.owner.token, url: cadenza.server.url }]);
+    await use(context);
+  },
+  app: async ({ page, cadenza }, use) => use(new App(page, cadenza)),
+  serverLog: [
+    async ({ cadenza }, use, info) => {
+      const from = cadenza.server.log().length;
+      await use();
+      if (info.status !== info.expectedStatus) await info.attach("server.log", { body: cadenza.server.log().slice(from) });
+    },
+    { auto: true },
+  ],
+});
+
+export { expect };
+
+type Body = Parameters<typeof test>[2];
+
+/**
+ * One case of the test guide (design/test-guide.html). The title starts with
+ * the case id; a case whose screens main does not have yet is test.fixme.
+ */
+export function guideCase(id: string, title: string, needs: readonly Screen[], body: Body): void {
+  const name = `${id}: ${title}`;
+  const gaps = missing(needs);
+  const annotation = [{ type: "case", description: id }];
+  if (gaps.length > 0) annotation.push({ type: "needs", description: gaps.join(", ") });
+  const gap = knownGaps[id];
+  if (gap) annotation.push({ type: "gap", description: gap });
+  const details = { tag: needs.map((s) => `@${s}`), annotation };
+  if (gaps.length > 0 || gap) test.fixme(name, details, body);
+  else test(name, details, body);
+}
+
+/** A case only a person or the native app can check; listed in the report with the reason. */
+export function manualCase(id: string, title: string, reason: string): void {
+  test.skip(
+    `${id}: ${title}`,
+    {
+      annotation: [
+        { type: "case", description: id },
+        { type: "manual", description: reason },
+      ],
+    },
+    () => {},
+  );
+}

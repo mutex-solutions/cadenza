@@ -191,9 +191,6 @@ func (a *API) handlers() map[string]handler {
 			a.clearSession(w)
 			return done(w, a.d.Signin.Signout(r.Context(), token))
 		},
-		"me": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
-			return respond(w)(a.d.Signin.Me(r.Context(), p))
-		},
 		"thread-view": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
 			out, err := a.d.Library.ThreadView(r.Context(), p.Owner, r.PathValue("id"))
 			if err != nil {

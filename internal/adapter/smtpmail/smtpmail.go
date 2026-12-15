@@ -1,83 +1,157 @@
-// Package smtpmail sends sign-in email over SMTP with the standard library:
-// STARTTLS when the server offers it (required unless the host is local),
-// and PLAIN auth when a user is set. It implements access.Mailer.
+// Package smtpmail sends Cadenza's email (invites, sign-in links) through any
+// SMTP server: a provider's relay (Postmark, SES, Mailgun, Resend all offer
+// one) or your own. It implements account.Mailer.
 package smtpmail
 
 import (
 	"context"
-	"fmt"
+	"crypto/tls"
 	"net"
 	"net/smtp"
+	"net/url"
 	"strings"
 	"time"
 
-	"github.com/mutex-solutions/cadenza/internal/access"
+	"github.com/mutex-solutions/cadenza/internal/account"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// Config is where and as whom to send. An empty Addr means no email.
+// Config says how to reach the SMTP server.
 type Config struct {
-	Addr     string // host:port, e.g. smtp.example.com:587
-	From     string // e.g. Cadenza <cadenza@example.com>
-	User     string
-	Password string
+	// URL is smtp://user:password@host:587 (STARTTLS) or
+	// smtps://user:password@host:465 (TLS from the start).
+	URL string
+	// From is the sender, e.g. "Cadenza <cadenza@example.com>".
+	From string
+	// Timeout bounds one send; zero means 20 seconds.
+	Timeout time.Duration
 }
 
-// Mailer sends mail with one SMTP connection per message.
+// Mailer sends email over SMTP.
 type Mailer struct {
-	cfg  Config
-	send func(addr string, a smtp.Auth, from string, to []string, msg []byte) error
-	now  func() time.Time
+	host, addr  string
+	implicitTLS bool
+	user, pass  string
+	from        string
+	timeout     time.Duration
+	tlsConfig   *tls.Config
 }
 
-var _ access.Mailer = (*Mailer)(nil)
+var _ account.Mailer = (*Mailer)(nil)
 
-// New returns a mailer; Configured is false when cfg.Addr is empty.
-func New(cfg Config) *Mailer {
-	return &Mailer{cfg: cfg, send: smtp.SendMail, now: time.Now}
-}
-
-// Configured reports whether an SMTP server is set.
-func (m *Mailer) Configured() bool { return m.cfg.Addr != "" && m.cfg.From != "" }
-
-// Send delivers one plain-text message. net/smtp upgrades to TLS when the
-// server offers STARTTLS and refuses PLAIN auth without TLS except to localhost.
-func (m *Mailer) Send(ctx context.Context, msg access.Mail) error {
-	if !m.Configured() {
-		return kernel.Unavailable("email is not set up").WithFix("set CADENZA_SMTP_ADDR and CADENZA_SMTP_FROM")
+// New checks cfg. It does not contact the server.
+func New(cfg Config) (*Mailer, error) {
+	u, err := url.Parse(cfg.URL)
+	if err != nil || (u.Scheme != "smtp" && u.Scheme != "smtps") || u.Hostname() == "" {
+		return nil, kernel.Invalid("smtp: the address must look like smtp://user:password@host:587 or smtps://…:465")
 	}
-	if err := ctx.Err(); err != nil {
+	if strings.TrimSpace(cfg.From) == "" || strings.ContainsAny(cfg.From, "\r\n") {
+		return nil, kernel.Invalid("smtp: the sender (From) is required")
+	}
+	port := u.Port()
+	if port == "" {
+		port = map[string]string{"smtp": "587", "smtps": "465"}[u.Scheme]
+	}
+	pass, _ := u.User.Password()
+	timeout := cfg.Timeout
+	if timeout <= 0 {
+		timeout = 20 * time.Second
+	}
+	return &Mailer{host: u.Hostname(), addr: net.JoinHostPort(u.Hostname(), port), implicitTLS: u.Scheme == "smtps",
+		user: u.User.Username(), pass: pass, from: cfg.From, timeout: timeout,
+		tlsConfig: &tls.Config{ServerName: u.Hostname(), MinVersion: tls.VersionTLS12}}, nil
+}
+
+// Enabled is true: a Mailer exists only when SMTP is set up.
+func (m *Mailer) Enabled() bool { return true }
+
+// Send delivers one message. Over the internet the connection is always
+// encrypted; only a server on this computer may be reached in plain text.
+func (m *Mailer) Send(ctx context.Context, mail account.Mail) error {
+	ctx, cancel := context.WithTimeout(ctx, m.timeout)
+	defer cancel()
+	c, err := m.dial(ctx)
+	if err != nil {
+		return unavailable("connecting to the mail server failed", err)
+	}
+	defer c.Close()
+	if err := m.secure(c); err != nil {
 		return err
 	}
-	if strings.ContainsAny(msg.To+msg.Subject, "\r\n") {
-		return kernel.Invalid("a mail header has a line break")
-	}
-	var auth smtp.Auth
-	if m.cfg.User != "" {
-		host, _, err := net.SplitHostPort(m.cfg.Addr)
-		if err != nil {
-			return kernel.Invalid("CADENZA_SMTP_ADDR %q is not host:port", m.cfg.Addr)
+	if m.user != "" {
+		if err := c.Auth(smtp.PlainAuth("", m.user, m.pass, m.host)); err != nil {
+			return unavailable("the mail server refused the sign-in", err)
 		}
-		auth = smtp.PlainAuth("", m.cfg.User, m.cfg.Password, host)
 	}
-	if err := m.send(m.cfg.Addr, auth, envelope(m.cfg.From), []string{msg.To}, m.message(msg)); err != nil {
-		return kernel.Unavailable("sending email failed: %v", err).WithFix("check the SMTP settings and the server's log")
+	if err := m.deliver(c, mail); err != nil {
+		return err
+	}
+	return c.Quit()
+}
+
+func (m *Mailer) dial(ctx context.Context) (*smtp.Client, error) {
+	d := net.Dialer{}
+	conn, err := d.DialContext(ctx, "tcp", m.addr)
+	if err != nil {
+		return nil, err
+	}
+	if dl, ok := ctx.Deadline(); ok {
+		if err := conn.SetDeadline(dl); err != nil {
+			_ = conn.Close()
+			return nil, err
+		}
+	}
+	if m.implicitTLS {
+		conn = tls.Client(conn, m.tlsConfig)
+	}
+	c, err := smtp.NewClient(conn, m.host)
+	if err != nil {
+		conn.Close()
+	}
+	return c, err
+}
+
+// secure starts TLS unless the connection has it; only a server on this
+// computer may skip it.
+func (m *Mailer) secure(c *smtp.Client) error {
+	if m.implicitTLS {
+		return nil
+	}
+	if ok, _ := c.Extension("STARTTLS"); ok {
+		if err := c.StartTLS(m.tlsConfig); err != nil {
+			return unavailable("starting TLS with the mail server failed", err)
+		}
+		return nil
+	}
+	if ip := net.ParseIP(m.host); m.host == "localhost" || (ip != nil && ip.IsLoopback()) {
+		return nil
+	}
+	return kernel.Unavailable("the mail server doesn't offer TLS").WithFix("use smtps:// or a server that supports STARTTLS")
+}
+
+func (m *Mailer) deliver(c *smtp.Client, mail account.Mail) error {
+	if err := c.Mail(Address(m.from)); err != nil {
+		return unavailable("the mail server refused the sender", err)
+	}
+	if err := c.Rcpt(mail.To); err != nil {
+		return unavailable("the mail server refused the address", err)
+	}
+	w, err := c.Data()
+	if err != nil {
+		return unavailable("sending the message failed", err)
+	}
+	if _, err := w.Write(Message(m.from, mail, time.Now())); err != nil {
+		w.Close()
+		return unavailable("sending the message failed", err)
+	}
+	if err := w.Close(); err != nil {
+		return unavailable("the mail server refused the message", err)
 	}
 	return nil
 }
 
-func (m *Mailer) message(msg access.Mail) []byte {
-	var b strings.Builder
-	fmt.Fprintf(&b, "From: %s\r\nTo: %s\r\nSubject: %s\r\nDate: %s\r\n", m.cfg.From, msg.To, msg.Subject, m.now().Format(time.RFC1123Z))
-	b.WriteString("MIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n")
-	b.WriteString(strings.ReplaceAll(msg.Text, "\n", "\r\n"))
-	return []byte(b.String())
-}
-
-// envelope is the bare address of a From header like "Cadenza <a@b.c>".
-func envelope(from string) string {
-	if i, j := strings.LastIndexByte(from, '<'), strings.LastIndexByte(from, '>'); i >= 0 && j > i {
-		return from[i+1 : j]
-	}
-	return from
+func unavailable(msg string, err error) error {
+	e := kernel.Unavailable("smtp: %s", msg)
+	e.Err = err
+	return e
 }

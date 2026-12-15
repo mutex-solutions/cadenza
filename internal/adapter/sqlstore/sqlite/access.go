@@ -21,8 +21,8 @@ func (r *repo) GetOwner(ctx context.Context) (*access.Owner, error) {
 }
 
 func (r *repo) SaveOwner(ctx context.Context, o *access.Owner) error {
-	return wrap(r.q.UpsertOwner(ctx, db.UpsertOwnerParams{ID: string(o.ID), PasswordHash: o.PasswordHash, CreatedAt: ms(o.CreatedAt),
-		Role: string(access.AccountOwner)}), "save owner")
+	return wrap(r.q.UpsertOwner(ctx, db.UpsertOwnerParams{ID: string(o.ID), PasswordHash: o.PasswordHash, CreatedAt: ms(o.CreatedAt)}),
+		"save owner")
 }
 
 func toMachine(m db.Machine) *access.Machine {

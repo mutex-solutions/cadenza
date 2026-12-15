@@ -27,6 +27,24 @@ type AccessRequest struct {
 	DecidedAt  sql.NullInt64
 }
 
+type Account struct {
+	ID          string
+	Email       string
+	Name        string
+	Role        string
+	CreatedAt   int64
+	SuspendedAt sql.NullInt64
+}
+
+type AdminLog struct {
+	ID     string
+	At     int64
+	Actor  string
+	Action string
+	Target string
+	Detail string
+}
+
 type AgentSession struct {
 	ID         string
 	OwnerID    string
@@ -74,6 +92,13 @@ type Attachment struct {
 	File     string
 }
 
+type DeletedArtifact struct {
+	OwnerID    string
+	ArtifactID string
+	Kind       string
+	DeletedAt  int64
+}
+
 type Device struct {
 	ID         string
 	OwnerID    string
@@ -83,6 +108,17 @@ type Device struct {
 	CreatedAt  int64
 	LastOkAt   int64
 	DisabledAt sql.NullInt64
+}
+
+type Draft struct {
+	ID         string
+	OwnerID    string
+	ArtifactID string
+	Title      string
+	Body       string
+	Files      string
+	CreatedAt  int64
+	UpdatedAt  int64
 }
 
 type Event struct {
@@ -120,6 +156,24 @@ type Grant struct {
 	Origin     string
 	RequestID  string
 	CreatedAt  int64
+	ReplyID    string
+}
+
+type Invite struct {
+	ID         string
+	TokenHash  string
+	Email      string
+	Role       string
+	InvitedBy  string
+	CreatedAt  int64
+	ExpiresAt  int64
+	AcceptedBy string
+	ClosedAt   sql.NullInt64
+}
+
+type InviteStop struct {
+	Email     string
+	CreatedAt int64
 }
 
 type Machine struct {
@@ -157,9 +211,6 @@ type Owner struct {
 	ID           string
 	PasswordHash string
 	CreatedAt    int64
-	Email        string
-	Name         string
-	Role         string
 }
 
 type Pairing struct {
@@ -221,6 +272,13 @@ type Question struct {
 	Review      bool
 }
 
+type Quota struct {
+	OwnerID      string
+	MaxArtifacts int64
+	MaxBytes     int64
+	UpdatedAt    int64
+}
+
 type RecoveryCode struct {
 	CodeHash  string
 	OwnerID   string
@@ -256,6 +314,23 @@ type Reply struct {
 	DeliveredAt  sql.NullInt64
 	AgentReply   string
 	AgentReplyAt sql.NullInt64
+	Artifacts    string
+}
+
+type Report struct {
+	ID        string
+	Kind      string
+	AccountID string
+	TargetRef string
+	Title     string
+	Reason    string
+	Reporter  string
+	Snapshot  string
+	Status    string
+	HandledBy string
+	Note      string
+	CreatedAt int64
+	ClosedAt  sql.NullInt64
 }
 
 type RequestLock struct {
@@ -353,4 +428,6 @@ type Thread struct {
 	OpenQuestions int64
 	Author        string
 	BlockNames    string
+	Kind          string
+	Unpublished   bool
 }

@@ -18,7 +18,15 @@ export function Switch({
         {label}
         {hint && <small>{hint}</small>}
       </span>
-      <button type="button" className="sw" role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={() => onChange(!on)} />
+      <button
+        type="button"
+        className="sw"
+        role="switch"
+        aria-checked={on}
+        aria-label={label}
+        disabled={disabled}
+        onClick={() => onChange(!on)}
+      />
     </div>
   );
 }

@@ -29,10 +29,50 @@ export interface AccessSettings {
   level: number;
 }
 
+export interface Account {
+  id: string;
+  email: string;
+  name: string;
+  role: string;
+  suspended: boolean;
+  created_at: number;
+  usage: Usage;
+}
+
+export interface AccountList {
+  accounts: Account[];
+}
+
+export interface AccountQuotaInput {
+  max_artifacts: number;
+  max_bytes: number;
+}
+
+export interface AccountRoleInput {
+  role: string;
+}
+
+export interface AccountSuspendInput {
+  suspended: boolean;
+  reason?: string;
+}
+
 export interface AckInput {
   cursor: number;
   reply_ids?: string[];
   versions?: ArtifactVersion[];
+}
+
+export interface AdminAction {
+  at: number;
+  actor: string;
+  action: string;
+  target: string;
+  detail?: string;
+}
+
+export interface AdminLog {
+  items: AdminAction[];
 }
 
 export interface AgentReplyInput {
@@ -45,6 +85,7 @@ export interface AnswerInput {
   text?: string;
   verdict?: string;
   files?: FileRef[];
+  artifacts?: string[];
 }
 
 export interface AppCodeInput {
@@ -98,6 +139,8 @@ export interface ArtifactEntry {
   machine?: string;
   updated_at: number;
   access: string;
+  kind: string;
+  version: number;
 }
 
 export interface ArtifactList {
@@ -198,6 +241,40 @@ export interface DoneInput {
   summary?: string;
 }
 
+export interface Draft {
+  id: string;
+  artifact_id?: string;
+  title: string;
+  body: string;
+  files: FileRef[];
+  created_at: number;
+  updated_at: number;
+}
+
+export interface DraftInput {
+  id?: string;
+  artifact_id?: string;
+  title: string;
+  body: string;
+  files?: FileRef[];
+}
+
+export interface DraftList {
+  drafts: DraftSummary[];
+}
+
+export interface DraftOutput {
+  id: string;
+  updated_at: number;
+}
+
+export interface DraftSummary {
+  id: string;
+  artifact_id?: string;
+  title: string;
+  updated_at: number;
+}
+
 export interface EmailAddressInput {
   email: string;
 }
@@ -255,6 +332,7 @@ export interface Grant {
   subject_id: string;
   origin: string;
   request_id?: string;
+  reply_id?: string;
   created_at: number;
 }
 
@@ -270,6 +348,45 @@ export interface GrantList {
 
 export interface GrantOutput {
   grant: string;
+}
+
+export interface ImportOutput {
+  artifacts: number;
+  files: number;
+}
+
+export interface Invite {
+  id: string;
+  email: string;
+  role: string;
+  invited_by: string;
+  created_at: number;
+  expires_at: number;
+}
+
+export interface InviteInfo {
+  email: string;
+  role: string;
+  invited_by: string;
+  expires_at: number;
+}
+
+export interface InviteInput {
+  email: string;
+  role: string;
+}
+
+export interface InviteList {
+  invites: Invite[];
+}
+
+export interface InviteOutput extends Invite {
+  link: string;
+  emailed: boolean;
+}
+
+export interface InviteTokenInput {
+  token: string;
 }
 
 export interface LibraryCounts {
@@ -358,7 +475,10 @@ export interface MakeTemplateOutput {
 
 export interface Me {
   owner_id: string;
-  email?: string;
+  role: string;
+  email: string;
+  name: string;
+  mode: string;
   needs_passkey?: boolean;
 }
 
@@ -367,6 +487,11 @@ export interface Mute {
   scope: string;
   subject_id: string;
   created_at: number;
+}
+
+export interface MuteInput {
+  scope: string;
+  subject_id: string;
 }
 
 export interface MuteList {
@@ -454,9 +579,16 @@ export interface PostView {
   id: string;
   seq: number;
   title: string;
+  summary?: string;
   summary_html?: string;
   attachments: AttachmentView[];
   created_at: number;
+}
+
+export interface PublishOutput {
+  artifact_id: string;
+  post_id: string;
+  version: number;
 }
 
 export interface PushConfig {
@@ -484,6 +616,10 @@ export interface RecoveryInput {
   code: string;
 }
 
+export interface RenameArtifactInput {
+  title: string;
+}
+
 export interface RenameMachineInput {
   name: string;
 }
@@ -496,6 +632,7 @@ export interface ReplyInput {
   spot?: Spot;
   files?: FileRef[];
   extra?: unknown;
+  artifacts?: string[];
 }
 
 export interface ReplyOutput {
@@ -506,6 +643,32 @@ export interface ReplyView extends Response {
   agent_reply?: string;
   agent_reply_at?: number;
   delivered: boolean;
+}
+
+export interface ReportList {
+  reports: ReportSummary[];
+}
+
+export interface ReportResolveInput {
+  action: string;
+  note?: string;
+}
+
+export interface ReportSummary {
+  id: string;
+  kind: string;
+  title: string;
+  reason: string;
+  reporter: string;
+  account_id: string;
+  account_name: string;
+  status: string;
+  handled_by?: string;
+  created_at: number;
+}
+
+export interface ReportView extends ReportSummary {
+  snapshot: string;
 }
 
 export interface Response {
@@ -521,6 +684,7 @@ export interface Response {
   spot?: Spot;
   files?: ResponseFile[];
   extra?: unknown;
+  artifacts?: string[];
   created_at: number;
 }
 
@@ -572,6 +736,17 @@ export interface SecurityEntry {
 
 export interface SecurityLog {
   entries: SecurityEntry[];
+}
+
+export interface ServerMode {
+  mode: string;
+  locked: boolean;
+  public_url: string;
+  email: boolean;
+}
+
+export interface ServerModeInput {
+  mode: string;
 }
 
 export interface Session {
@@ -721,6 +896,8 @@ export interface ThreadSummary {
   open_questions: number;
   unread?: boolean;
   updated_at: number;
+  kind: string;
+  unpublished?: boolean;
 }
 
 export interface ThreadView {
@@ -738,6 +915,12 @@ export interface Upload {
   expires: number;
 }
 
+export interface UploadArtifactInput {
+  title?: string;
+  files: FileRef[];
+  retry_id?: string;
+}
+
 export interface UploadRequest {
   files: FileRef[];
 }
@@ -745,6 +928,14 @@ export interface UploadRequest {
 export interface UploadResponse {
   uploads: Upload[];
   existing: string[];
+}
+
+export interface Usage {
+  artifacts: number;
+  bytes: number;
+  machines: number;
+  max_artifacts: number;
+  max_bytes: number;
 }
 
 export interface Version {
@@ -821,6 +1012,16 @@ export const endpoints = {
   "device-remove": { method: "DELETE", path: "/v1/devices/{id}", auth: "owner", summary: "Stop notifications to a device." },
   "notification-test": { method: "POST", path: "/v1/notifications/test", auth: "owner", summary: "Send a test notification to every device." },
   "notifications": { method: "GET", path: "/v1/notifications", auth: "owner", summary: "The log of sent notifications." },
+  "artifact-upload": { method: "POST", path: "/v1/artifacts/uploads", auth: "owner", summary: "Add one or more uploaded files as one artifact, published as version 1." },
+  "drafts": { method: "GET", path: "/v1/drafts", auth: "owner", summary: "Your canvas drafts, newest change first. Only you ever see drafts." },
+  "draft": { method: "GET", path: "/v1/drafts/{id}", auth: "owner", summary: "One canvas draft." },
+  "draft-save": { method: "POST", path: "/v1/drafts", auth: "owner", summary: "Save a canvas draft: a new canvas, or changes to a published one." },
+  "draft-discard": { method: "DELETE", path: "/v1/drafts/{id}", auth: "owner", summary: "Discard a canvas draft. The published canvas stays as it is." },
+  "draft-publish": { method: "POST", path: "/v1/drafts/{id}/publish", auth: "owner", summary: "Publish a draft as the canvas's next version; agents read the latest version." },
+  "artifact-rename": { method: "POST", path: "/v1/artifacts/{id}/rename", auth: "owner", summary: "Rename one of your uploads or canvases." },
+  "artifact-unpublish": { method: "POST", path: "/v1/artifacts/{id}/unpublish", auth: "owner", summary: "Take back one of your artifacts: agents see nothing of it until you publish it again." },
+  "artifact-publish": { method: "POST", path: "/v1/artifacts/{id}/publish", auth: "owner", summary: "Publish an unpublished artifact again, as it was." },
+  "artifact-delete": { method: "DELETE", path: "/v1/artifacts/{id}", auth: "owner", summary: "Delete one of your artifacts: hidden everywhere, its access and stars removed." },
   "access": { method: "GET", path: "/v1/access", auth: "owner", summary: "The access level: what agents can read without asking." },
   "access-level": { method: "POST", path: "/v1/access/level", auth: "owner", summary: "Set the access level. Explicit grants stay; the answer lists them." },
   "artifact-access": { method: "GET", path: "/v1/artifacts/{id}/access", auth: "owner", summary: "Who can read one artifact, and whether agents see it listed." },
@@ -831,6 +1032,7 @@ export const endpoints = {
   "access-requests": { method: "GET", path: "/v1/access-requests", auth: "owner", summary: "Access requests waiting for an answer." },
   "access-request-decide": { method: "POST", path: "/v1/access-requests/{id}/decide", auth: "owner", summary: "Allow or deny an access request, optionally muting the session or machine." },
   "mutes": { method: "GET", path: "/v1/mutes", auth: "owner", summary: "Sessions and machines whose access requests are refused." },
+  "mute-add": { method: "POST", path: "/v1/mutes", auth: "owner", summary: "Refuse access requests from a session or a machine. Muting it twice is the same as once." },
   "mute-remove": { method: "DELETE", path: "/v1/mutes/{id}", auth: "owner", summary: "Take requests from a muted session or machine again." },
   "signin-methods": { method: "GET", path: "/v1/auth/methods", auth: "none", summary: "Which sign-in methods this server offers." },
   "passkey-login-start": { method: "POST", path: "/v1/auth/passkey/start", auth: "none", summary: "Start signing in with a passkey." },
@@ -853,6 +1055,24 @@ export const endpoints = {
   "security-log": { method: "GET", path: "/v1/auth/log", auth: "owner", summary: "Sign-ins, failures, setting changes and detected token reuse, newest first." },
   "signin-settings": { method: "GET", path: "/v1/auth/settings", auth: "owner", summary: "This server's sign-in methods and company SSO." },
   "signin-settings-set": { method: "POST", path: "/v1/auth/settings", auth: "owner", summary: "Change the sign-in methods and company SSO." },
+  "server-mode": { method: "GET", path: "/v1/server/mode", auth: "owner", summary: "Local or Public, and whether CADENZA_MODE locks it." },
+  "server-mode-set": { method: "POST", path: "/v1/server/mode", auth: "owner", summary: "Switch between Local and Public. Refused when CADENZA_MODE locks it." },
+  "usage": { method: "GET", path: "/v1/account/usage", auth: "owner", summary: "What your account stores, against its limits." },
+  "account-export": { method: "GET", path: "/v1/account/export", auth: "owner", summary: "Download everything in your account as one .zip file: artifacts, files, versions, permissions and settings." },
+  "account-import": { method: "POST", path: "/v1/account/import", auth: "owner", summary: "Add an export (.zip, sent as the body) to your account. Machines and devices pair again." },
+  "accounts": { method: "GET", path: "/v1/accounts", auth: "owner", summary: "Every account with its role and usage; never its content." },
+  "account-role": { method: "POST", path: "/v1/accounts/{id}/role", auth: "owner", summary: "Make an account an admin or a member." },
+  "account-suspend": { method: "POST", path: "/v1/accounts/{id}/suspend", auth: "owner", summary: "Suspend an account (its sign-ins and keys stop) or lift the suspension." },
+  "account-quota": { method: "POST", path: "/v1/accounts/{id}/quota", auth: "owner", summary: "Set one account's limits; 0 uses the server's default." },
+  "invites": { method: "GET", path: "/v1/invites", auth: "owner", summary: "Invites not yet used." },
+  "invite-create": { method: "POST", path: "/v1/invites", auth: "owner", summary: "Invite someone by email. The link lasts 14 days." },
+  "invite-revoke": { method: "DELETE", path: "/v1/invites/{id}", auth: "owner", summary: "Cancel an invite; its link stops working." },
+  "invite-check": { method: "POST", path: "/v1/invites/check", auth: "none", summary: "What an invite link is for, for the sign-up page." },
+  "invite-stop": { method: "POST", path: "/v1/invites/stop", auth: "none", summary: "Stop all invites to the address an invite link was sent to." },
+  "reports": { method: "GET", path: "/v1/reports", auth: "owner", summary: "Reports of copies and people, open first; never the snapshot." },
+  "report": { method: "GET", path: "/v1/reports/{id}", auth: "owner", summary: "Handle one report: its snapshot, seen only by the admin handling it." },
+  "report-resolve": { method: "POST", path: "/v1/reports/{id}/resolve", auth: "owner", summary: "Close a report: dismiss it, remove the copy or suspend the account." },
+  "admin-log": { method: "GET", path: "/v1/admin/log", auth: "owner", summary: "What admins did: roles, suspensions, invites, quotas, reports and mode changes." },
 } as const satisfies Record<string, Endpoint>;
 
 export type EndpointName = keyof typeof endpoints;
@@ -908,6 +1128,16 @@ export interface EndpointTypes {
   "device-remove": { input: void; output: void };
   "notification-test": { input: void; output: void };
   "notifications": { input: void; output: NotificationLog };
+  "artifact-upload": { input: UploadArtifactInput; output: PublishOutput };
+  "drafts": { input: void; output: DraftList };
+  "draft": { input: void; output: Draft };
+  "draft-save": { input: DraftInput; output: DraftOutput };
+  "draft-discard": { input: void; output: void };
+  "draft-publish": { input: void; output: PublishOutput };
+  "artifact-rename": { input: RenameArtifactInput; output: void };
+  "artifact-unpublish": { input: void; output: void };
+  "artifact-publish": { input: void; output: void };
+  "artifact-delete": { input: void; output: void };
   "access": { input: void; output: AccessSettings };
   "access-level": { input: AccessLevelInput; output: AccessLevelOutput };
   "artifact-access": { input: void; output: ArtifactAccess };
@@ -918,6 +1148,7 @@ export interface EndpointTypes {
   "access-requests": { input: void; output: AccessRequestList };
   "access-request-decide": { input: DecideInput; output: void };
   "mutes": { input: void; output: MuteList };
+  "mute-add": { input: MuteInput; output: Mute };
   "mute-remove": { input: void; output: void };
   "signin-methods": { input: void; output: SigninMethods };
   "passkey-login-start": { input: void; output: CeremonyOutput };
@@ -940,6 +1171,24 @@ export interface EndpointTypes {
   "security-log": { input: void; output: SecurityLog };
   "signin-settings": { input: void; output: SigninSettings };
   "signin-settings-set": { input: SigninSettings; output: SigninSettings };
+  "server-mode": { input: void; output: ServerMode };
+  "server-mode-set": { input: ServerModeInput; output: ServerMode };
+  "usage": { input: void; output: Usage };
+  "account-export": { input: void; output: void };
+  "account-import": { input: void; output: ImportOutput };
+  "accounts": { input: void; output: AccountList };
+  "account-role": { input: AccountRoleInput; output: void };
+  "account-suspend": { input: AccountSuspendInput; output: void };
+  "account-quota": { input: AccountQuotaInput; output: void };
+  "invites": { input: void; output: InviteList };
+  "invite-create": { input: InviteInput; output: InviteOutput };
+  "invite-revoke": { input: void; output: void };
+  "invite-check": { input: InviteTokenInput; output: InviteInfo };
+  "invite-stop": { input: InviteTokenInput; output: void };
+  "reports": { input: void; output: ReportList };
+  "report": { input: void; output: ReportView };
+  "report-resolve": { input: ReportResolveInput; output: void };
+  "admin-log": { input: void; output: AdminLog };
 }
 
 /** Query string types of the endpoints that take one. */

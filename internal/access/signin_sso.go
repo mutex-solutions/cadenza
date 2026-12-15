@@ -112,7 +112,7 @@ func (s *Signin) ssoAccount(ctx context.Context, cfg SSOSettings, c *SSOClaims, 
 		}
 		if role := cfg.RoleFor(acct.Role, c.Groups); role != acct.Role {
 			acct.Role = role
-			return r.SetRole(ctx, acct.ID, role)
+			return r.SetSigninRole(ctx, acct.ID, role)
 		}
 		return nil
 	})
@@ -142,7 +142,7 @@ func (s *Signin) firstSSO(ctx context.Context, r Repo, cfg SSOSettings, c *SSOCl
 		return nil, err
 	}
 	acct := &Account{ID: kernel.OwnerID(kernel.NewID("o")), Email: email, Name: clip(c.Name, 128), Role: AccountMember, CreatedAt: now}
-	if err := r.CreateAccount(ctx, acct); err != nil {
+	if err := r.CreateSigninAccount(ctx, acct); err != nil {
 		return nil, err
 	}
 	return acct, r.LinkSSO(ctx, c.Issuer, c.Subject, acct.ID, now)

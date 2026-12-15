@@ -48,12 +48,16 @@ const (
 	// GuardUpload: stores file bytes by hash and returns no content; knowing a
 	// hash already means knowing the content.
 	GuardUpload Guard = "upload"
+	// GuardAdmin: a person whose account is an admin or the owner. It reaches
+	// accounts, invites, quotas and reports, never anyone's content beyond a
+	// report's snapshot (R66).
+	GuardAdmin Guard = "admin"
 )
 
 // PublicEndpoints are the only calls that need no credentials.
 var PublicEndpoints = []string{"pair-start", "pair-poll", "version", "setup", "login",
 	"signin-methods", "passkey-login-start", "passkey-login-finish", "email-link", "email-link-finish",
-	"recovery-signin", "sso-start", "app-token"}
+	"recovery-signin", "sso-start", "app-token", "invite-check", "invite-stop"}
 
 // Endpoint is one HTTP call.
 type Endpoint struct {

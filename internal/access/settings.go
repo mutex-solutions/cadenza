@@ -32,7 +32,8 @@ type SSOSettings struct {
 	Only       bool     `json:"only"`
 }
 
-// DefaultSettings: passkeys and the email link on, password and SSO off (R48).
+// DefaultSettings are the sign-in settings of a new server: passkeys and
+// the email link on, password and SSO off (R48).
 func DefaultSettings() Settings {
 	return Settings{Passkey: true, EmailLink: true}
 }
@@ -115,7 +116,7 @@ func (s SSOSettings) apply(in spec.SSOSettings, allowHTTP bool) (SSOSettings, er
 	if !next.On {
 		return next, nil
 	}
-	if u, err := url.Parse(next.Issuer); err != nil || u.Host == "" || (u.Scheme != "https" && !(allowHTTP && u.Scheme == "http")) {
+	if u, err := url.Parse(next.Issuer); err != nil || u.Host == "" || (u.Scheme != "https" && (!allowHTTP || u.Scheme != "http")) {
 		return s, kernel.Invalid("the issuer must be an https address").WithFix("copy the issuer URL from your provider, e.g. https://id.example.com/realms/acme")
 	}
 	if next.ClientID == "" || next.Secret == "" {

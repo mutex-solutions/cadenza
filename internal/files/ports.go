@@ -7,6 +7,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
@@ -26,4 +27,9 @@ type BlobStore interface {
 	VerifiesHash() bool
 	// Stat reports whether the object exists and its size.
 	Stat(ctx context.Context, sha256 string) (size int64, exists bool, err error)
+}
+
+// Quota refuses new files over an account's storage limit (package account).
+type Quota interface {
+	AllowBytes(ctx context.Context, owner kernel.OwnerID, add int64) error
 }

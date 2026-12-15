@@ -50,9 +50,9 @@ func (a *API) signinHandlers() map[string]handler {
 	}
 }
 
-// accountHandlers serve the signed-in person's passkeys, devices and log,
+// signinAccountHandlers serve the signed-in person's passkeys, devices and log,
 // and the server's sign-in settings.
-func (a *API) accountHandlers() map[string]handler {
+func (a *API) signinAccountHandlers() map[string]handler {
 	sg := func() *access.Signin { return a.d.Signin }
 	return map[string]handler{
 		"app-code": a.appCode,

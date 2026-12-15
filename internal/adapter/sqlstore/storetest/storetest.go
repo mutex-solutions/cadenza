@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/access"
+	"github.com/mutex-solutions/cadenza/internal/account"
 	"github.com/mutex-solutions/cadenza/internal/adapter/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/catalog"
 	"github.com/mutex-solutions/cadenza/internal/eventlog"
@@ -25,6 +26,8 @@ import (
 // Store is what both engines provide.
 type Store interface {
 	Access() access.Store
+	Account() account.Store
+	Archive() account.Archive
 	Library() library.Store
 	Permission() permission.Store
 	Files() files.Repo
@@ -38,45 +41,58 @@ type Store interface {
 // return an empty store.
 func Run(t *testing.T, open func(t *testing.T) Store) {
 	tests := map[string]func(*testing.T, Store){
-		"Access":              testAccess,
-		"Threads":             testThreads,
-		"ThreadCounts":        testThreadCounts,
-		"Posts":               testPosts,
-		"Questions":           testQuestions,
-		"Replies":             testReplies,
-		"Transactions":        testTransactions,
-		"Events":              testEvents,
-		"MaxSeq":              testMaxSeq,
-		"EventOrder":          testEventOrder,
-		"Files":               testFiles,
-		"Catalog":             testCatalog,
-		"Notify":              testNotify,
-		"Settings":            testSettings,
-		"Levels":              testLevelsAndSettings,
-		"Grants":              testGrants,
-		"PolicyFor":           testPolicyFor,
-		"Requests":            testRequests,
-		"RequestDecisions":    testRequestDecisions,
-		"Mutes":               testMutes,
-		"ArtifactFiles":       testArtifactFiles,
-		"RevokedSessions":     testRevokedSessions,
-		"RequestRace":         testRequestRace,
-		"SubjectLive":         testSubjectLive,
-		"TouchKeepsEnds":      testTouchKeepsEnds,
-		"DecideStale":         testDecideStale,
-		"EndRaces":            testEndRaces,
-		"DecideTwice":         testDecideTwice,
-		"ThreadPages":         testThreadPages,
-		"LibraryFilters":      testLibraryFilters,
-		"LibrarySearch":       testLibrarySearch,
-		"LibraryRows":         testLibraryRows,
-		"LibraryPagesStable":  testLibraryPagesStable,
-		"Stars":               testStars,
-		"LibraryHostile":      testLibraryHostile,
-		"LibraryHostileWords": testLibraryHostileWords,
-		"SearchFollowsTitle":  testSearchFollowsTitle,
-		"PickUpTakeBack":      testPickUpAndTakeBack,
-		"ReviewsAndReads":     testReviewsAndReads,
+		"Access":                testAccess,
+		"Threads":               testThreads,
+		"ThreadCounts":          testThreadCounts,
+		"Posts":                 testPosts,
+		"Questions":             testQuestions,
+		"Replies":               testReplies,
+		"Transactions":          testTransactions,
+		"Events":                testEvents,
+		"MaxSeq":                testMaxSeq,
+		"EventOrder":            testEventOrder,
+		"Files":                 testFiles,
+		"Catalog":               testCatalog,
+		"Notify":                testNotify,
+		"Settings":              testSettings,
+		"Levels":                testLevelsAndSettings,
+		"Grants":                testGrants,
+		"PolicyFor":             testPolicyFor,
+		"Requests":              testRequests,
+		"RequestDecisions":      testRequestDecisions,
+		"Mutes":                 testMutes,
+		"ArtifactFiles":         testArtifactFiles,
+		"RevokedSessions":       testRevokedSessions,
+		"RequestRace":           testRequestRace,
+		"SubjectLive":           testSubjectLive,
+		"TouchKeepsEnds":        testTouchKeepsEnds,
+		"DecideStale":           testDecideStale,
+		"EndRaces":              testEndRaces,
+		"DecideTwice":           testDecideTwice,
+		"ThreadPages":           testThreadPages,
+		"LibraryFilters":        testLibraryFilters,
+		"LibrarySearch":         testLibrarySearch,
+		"LibraryRows":           testLibraryRows,
+		"LibraryPagesStable":    testLibraryPagesStable,
+		"Stars":                 testStars,
+		"LibraryHostile":        testLibraryHostile,
+		"LibraryHostileWords":   testLibraryHostileWords,
+		"SearchFollowsTitle":    testSearchFollowsTitle,
+		"OwnerArtifacts":        testOwnerArtifacts,
+		"Drafts":                testDrafts,
+		"DeletedArtifacts":      testDeletedArtifacts,
+		"ReplyArtifacts":        testReplyArtifacts,
+		"OwnerChangeRaces":      testOwnerChangeRaces,
+		"NothingOutlivesDelete": testNothingOutlivesADelete,
+		"DeleteRaces":           testDeleteRaces,
+		"UploadDoubleSubmit":    testUploadDoubleSubmit,
+		"PickUpTakeBack":        testPickUpAndTakeBack,
+		"ReviewsAndReads":       testReviewsAndReads,
+		"Accounts":              testAccounts,
+		"Invites":               testInvites,
+		"ReportsAndLog":         testReportsAndLog,
+		"OwnersWithout":         testOwnersWithoutAccount,
+		"ArchiveSameServer":     testArchiveSameServer,
 	}
 	for name, fn := range tests {
 		t.Run(name, func(t *testing.T) { fn(t, open(t)) })

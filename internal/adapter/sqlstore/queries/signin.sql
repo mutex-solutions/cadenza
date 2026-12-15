@@ -2,21 +2,8 @@
 -- tokens, passkeys, recovery codes, sign-in steps, SSO identities, the
 -- security log and the settings.
 
--- name: CreateAccount :exec
-INSERT INTO owners (id, password_hash, created_at, email, name, role)
-VALUES (sqlc.arg(id), '', sqlc.arg(created_at), sqlc.arg(email), sqlc.arg(name), sqlc.arg(role));
-
--- name: GetAccount :one
-SELECT * FROM owners WHERE id = sqlc.arg(id);
-
--- name: GetAccountByEmail :one
-SELECT * FROM owners WHERE email = sqlc.arg(email) AND email <> '';
-
 -- name: SetAccountEmail :execrows
-UPDATE owners SET email = sqlc.arg(email) WHERE id = sqlc.arg(id);
-
--- name: SetAccountRole :execrows
-UPDATE owners SET role = sqlc.arg(role) WHERE id = sqlc.arg(id);
+UPDATE accounts SET email = sqlc.arg(email) WHERE id = sqlc.arg(id);
 
 -- name: SigninCreateDevice :exec
 INSERT INTO signin_devices (id, owner_id, kind, name, location, method, token_hash, token_expires_at, created_at, last_used_at, expires_at, idle_ms)

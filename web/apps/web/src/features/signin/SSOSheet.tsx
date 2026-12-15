@@ -30,8 +30,17 @@ export function SSOSheet({ settings, onSaved, onClose, go = (u) => location.assi
   const [problem, setProblem] = useState<string>();
   const set = (k: keyof typeof f) => (v: string) => setF({ ...f, [k]: v });
   const save = useAction(async () => {
-    const sso = { on: true, name: f.name, issuer: f.issuer.trim(), client_id: f.client.trim(), client_secret: f.secret || undefined,
-      domains: parseDomains(f.domains), group: cur?.group, admin_group: f.admins.trim(), only: f.only };
+    const sso = {
+      on: true,
+      name: f.name,
+      issuer: f.issuer.trim(),
+      client_id: f.client.trim(),
+      client_secret: f.secret || undefined,
+      domains: parseDomains(f.domains),
+      group: cur?.group,
+      admin_group: f.admins.trim(),
+      only: f.only,
+    };
     onSaved(await client.call("signin-settings-set", { body: { ...settings, sso } }));
   });
   const test = useAction(async () => go((await client.call("sso-start", { body: { return: "/settings" } })).url));
@@ -51,20 +60,40 @@ export function SSOSheet({ settings, onSaved, onClose, go = (u) => location.assi
         </p>
         <Field id="sso-name" label="Name on the button" value={f.name} onChange={set("name")} placeholder="Acme SSO" />
         <Field id="sso-iss" label="Issuer URL" value={f.issuer} onChange={set("issuer")} placeholder="https://id.acme.dev/realms/acme" />
-        {problem && <p className="error" role="alert">{problem}</p>}
+        {problem && (
+          <p className="error" role="alert">
+            {problem}
+          </p>
+        )}
         <Field id="sso-cid" label="Client ID" value={f.client} onChange={set("client")} />
-        <Field id="sso-sec" label="Client secret" type="password" value={f.secret} onChange={set("secret")}
-          placeholder={cur?.on ? "Saved. Type to replace it" : ""} />
+        <Field
+          id="sso-sec"
+          label="Client secret"
+          type="password"
+          value={f.secret}
+          onChange={set("secret")}
+          placeholder={cur?.on ? "Saved. Type to replace it" : ""}
+        />
         <Field id="sso-dom" label="Who may join (email domains)" value={f.domains} onChange={set("domains")} placeholder="acme.dev" />
         <Field id="sso-adm" label="Admin group" value={f.admins} onChange={set("admins")} placeholder="cadenza-admins" />
-        <Switch label="SSO only" hint="Turns off passkeys without SSO, email links and passwords for everyone but you."
-          on={f.only} onChange={(only) => setF({ ...f, only })} />
+        <Switch
+          label="SSO only"
+          hint="Turns off passkeys without SSO, email links and passwords for everyone but you."
+          on={f.only}
+          onChange={(only) => setF({ ...f, only })}
+        />
         <ErrorText error={save.error ?? test.error} />
         <div className="row">
-          <button type="button" onClick={onClose}>Cancel</button>
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
           <span className="spacer" />
-          <button type="button" onClick={() => void test.run()} disabled={!cur?.on || test.busy}>Test sign-in</button>
-          <button className="primary" type="submit" disabled={save.busy}>Save</button>
+          <button type="button" onClick={() => void test.run()} disabled={!cur?.on || test.busy}>
+            Test sign-in
+          </button>
+          <button className="primary" type="submit" disabled={save.busy}>
+            Save
+          </button>
         </div>
       </form>
     </div>

@@ -20,6 +20,9 @@ func (s *Service) authDevice(ctx context.Context, token string) (*Principal, err
 	if err := d.Check(now); err != nil {
 		return nil, err
 	}
+	if err := s.checkGate(d.Account); err != nil {
+		return nil, err
+	}
 	if now.Sub(d.LastUsedAt) >= touchEvery {
 		if err := s.store.TouchSigninDevice(ctx, d.ID, now); err != nil {
 			return nil, err

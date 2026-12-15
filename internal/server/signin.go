@@ -6,8 +6,8 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/access"
+	"github.com/mutex-solutions/cadenza/internal/account"
 	"github.com/mutex-solutions/cadenza/internal/adapter/oidc"
-	"github.com/mutex-solutions/cadenza/internal/adapter/smtpmail"
 	"github.com/mutex-solutions/cadenza/internal/adapter/webauthn"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
@@ -17,13 +17,13 @@ const cleanStepsEvery = time.Hour
 
 // signin wires signing in with its adapters: passkeys for this server's
 // public address, email over SMTP when configured, and OpenID Connect.
-func (s *Server) signin(clock kernel.Clock) (*access.Signin, error) {
+func (s *Server) signin(clock kernel.Clock, gate access.Gate) (*access.Signin, error) {
 	u, err := url.Parse(s.cfg.PublicURL)
 	if err != nil {
 		return nil, err
 	}
 	deps := access.SigninDeps{Store: s.store.Access(), Clock: clock, Pub: s.bus,
-		Mailer:  smtpmail.New(smtpmail.Config{Addr: s.cfg.SMTP.Addr, From: s.cfg.SMTP.From, User: s.cfg.SMTP.User, Password: s.cfg.SMTP.Password}),
+		Mailer: signinMail{m: s.mailer}, Gate: gate,
 		SSO:     oidc.New(oidc.Options{AllowHTTP: s.cfg.SSOAllowHTTP}),
 		BaseURL: s.cfg.PublicURL, AllowHTTPIssuer: s.cfg.SSOAllowHTTP}
 	// Passkeys need a domain name: a server reached by an IP address (Local
@@ -50,4 +50,18 @@ func (s *Server) cleanSteps(ctx context.Context, sg *access.Signin) {
 		case <-t.C:
 		}
 	}
+}
+
+// signinMail sends sign-in links through the server's one SMTP mailer.
+type signinMail struct{ m account.Mailer }
+
+// Configured reports whether email is set up (CADENZA_SMTP_URL).
+func (s signinMail) Configured() bool { return s.m != nil && s.m.Enabled() }
+
+// Send passes one sign-in message to the mailer.
+func (s signinMail) Send(ctx context.Context, m access.Mail) error {
+	if !s.Configured() {
+		return kernel.Unavailable("email is not set up").WithFix("set CADENZA_SMTP_URL and CADENZA_SMTP_FROM")
+	}
+	return s.m.Send(ctx, account.Mail{To: m.To, Subject: m.Subject, Text: m.Text})
 }

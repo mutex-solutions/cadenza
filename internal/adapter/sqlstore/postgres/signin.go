@@ -12,8 +12,10 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-func toAccount(o db.Owner) *access.Account {
-	return &access.Account{ID: kernel.OwnerID(o.ID), Email: o.Email, Name: o.Name, Role: access.AccountRole(o.Role), CreatedAt: tm(o.CreatedAt)}
+// Sign-in reads and makes accounts in the accounts table (package account
+// owns the rules; an SSO first sign-in that may join adds one here).
+func toSigninAccount(a db.Account) *access.Account {
+	return &access.Account{ID: kernel.OwnerID(a.ID), Email: a.Email, Name: a.Name, Role: access.AccountRole(a.Role), CreatedAt: tm(a.CreatedAt)}
 }
 
 func (r *repo) Account(ctx context.Context, id kernel.OwnerID) (*access.Account, error) {
@@ -21,7 +23,7 @@ func (r *repo) Account(ctx context.Context, id kernel.OwnerID) (*access.Account,
 	if err := notFound(err, "account"); err != nil {
 		return nil, err
 	}
-	return toAccount(o), nil
+	return toSigninAccount(o), nil
 }
 
 func (r *repo) AccountByEmail(ctx context.Context, email string) (*access.Account, error) {
@@ -29,10 +31,10 @@ func (r *repo) AccountByEmail(ctx context.Context, email string) (*access.Accoun
 	if err := notFound(err, "account"); err != nil {
 		return nil, err
 	}
-	return toAccount(o), nil
+	return toSigninAccount(o), nil
 }
 
-func (r *repo) CreateAccount(ctx context.Context, a *access.Account) error {
+func (r *repo) CreateSigninAccount(ctx context.Context, a *access.Account) error {
 	err := r.q.CreateAccount(ctx, db.CreateAccountParams{ID: string(a.ID), CreatedAt: ms(a.CreatedAt), Email: a.Email, Name: a.Name, Role: string(a.Role)})
 	if sqlstore.IsUniqueViolation(err) {
 		return kernel.Conflict("an account with this email exists already")
@@ -40,7 +42,7 @@ func (r *repo) CreateAccount(ctx context.Context, a *access.Account) error {
 	return wrap(err, "create account")
 }
 
-func (r *repo) SetRole(ctx context.Context, id kernel.OwnerID, role access.AccountRole) error {
+func (r *repo) SetSigninRole(ctx context.Context, id kernel.OwnerID, role access.AccountRole) error {
 	n, err := r.q.SetAccountRole(ctx, db.SetAccountRoleParams{ID: string(id), Role: string(role)})
 	return oneRow(n, err, "account", "set role")
 }

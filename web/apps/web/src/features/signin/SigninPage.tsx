@@ -51,7 +51,11 @@ export function SigninPage({ onDone, go = (u) => location.assign(u) }: SigninPro
       </span>
       <h1>Sign in</h1>
       <p className="muted small">{location.host}</p>
-      {callbackError && <p className="error" role="alert">{callbackError}</p>}
+      {callbackError && (
+        <p className="error" role="alert">
+          {callbackError}
+        </p>
+      )}
       <ErrorText error={loadError} />
       {b?.passkey && (
         <button className="primary wide" onClick={() => void passkey.run()} disabled={passkey.busy}>
@@ -72,8 +76,7 @@ export function SigninPage({ onDone, go = (u) => location.assign(u) }: SigninPro
         {passkey.busy ? say : ""}
       </p>
       <p className="fine small muted">
-        The link works once, for 10 minutes, in this browser. We never say whether an account exists. Trouble signing in? Ask your
-        admin.
+        The link works once, for 10 minutes, in this browser. We never say whether an account exists. Trouble signing in? Ask your admin.
       </p>
     </main>
   );

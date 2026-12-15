@@ -1,0 +1,112 @@
+-- Accounts, invites, quotas, reports and the admins' log (package account).
+
+-- name: CreateAccount :exec
+INSERT INTO accounts (id, email, name, role, created_at, suspended_at)
+VALUES (sqlc.arg(id), sqlc.arg(email), sqlc.arg(name), sqlc.arg(role), sqlc.arg(created_at), NULL);
+
+-- name: GetAccount :one
+SELECT * FROM accounts WHERE id = sqlc.arg(id);
+
+-- name: GetAccountByEmail :one
+SELECT * FROM accounts WHERE email = sqlc.arg(email) AND email <> '';
+
+-- name: ListAccounts :many
+SELECT * FROM accounts ORDER BY created_at, id;
+
+-- name: CountAccounts :one
+SELECT COUNT(*) FROM accounts;
+
+-- name: ListSuspendedAccounts :many
+SELECT id FROM accounts WHERE suspended_at IS NOT NULL;
+
+-- name: SetAccountRole :execrows
+UPDATE accounts SET role = sqlc.arg(role) WHERE id = sqlc.arg(id) AND role <> 'owner';
+
+-- name: SetAccountSuspended :execrows
+UPDATE accounts SET suspended_at = sqlc.narg(suspended_at) WHERE id = sqlc.arg(id) AND role <> 'owner';
+
+-- name: OwnersWithoutAccount :many
+SELECT o.id, o.created_at FROM owners o LEFT JOIN accounts a ON a.id = o.id WHERE a.id IS NULL ORDER BY o.created_at;
+
+-- name: CountArtifactsByAccount :many
+SELECT owner_id, COUNT(*) AS n FROM threads GROUP BY owner_id;
+
+-- name: SumFileBytesByAccount :many
+SELECT owner_id, CAST(COALESCE(SUM(size), 0) AS BIGINT) AS n FROM files GROUP BY owner_id;
+
+-- name: CountMachinesByAccount :many
+SELECT owner_id, COUNT(*) AS n FROM machines WHERE removed_at IS NULL GROUP BY owner_id;
+
+-- name: CountArtifacts :one
+SELECT COUNT(*) FROM threads WHERE owner_id = sqlc.arg(owner_id);
+
+-- name: SumFileBytes :one
+SELECT CAST(COALESCE(SUM(size), 0) AS BIGINT) FROM files WHERE owner_id = sqlc.arg(owner_id);
+
+-- name: CountMachines :one
+SELECT COUNT(*) FROM machines WHERE owner_id = sqlc.arg(owner_id) AND removed_at IS NULL;
+
+-- name: ListQuotas :many
+SELECT * FROM quotas;
+
+-- name: UpsertQuota :exec
+INSERT INTO quotas (owner_id, max_artifacts, max_bytes, updated_at)
+VALUES (sqlc.arg(owner_id), sqlc.arg(max_artifacts), sqlc.arg(max_bytes), sqlc.arg(updated_at))
+ON CONFLICT (owner_id) DO UPDATE SET max_artifacts = excluded.max_artifacts, max_bytes = excluded.max_bytes,
+  updated_at = excluded.updated_at;
+
+-- name: DeleteQuota :exec
+DELETE FROM quotas WHERE owner_id = sqlc.arg(owner_id);
+
+-- name: CreateInvite :exec
+INSERT INTO invites (id, token_hash, email, role, invited_by, created_at, expires_at, accepted_by, closed_at)
+VALUES (sqlc.arg(id), sqlc.arg(token_hash), sqlc.arg(email), sqlc.arg(role), sqlc.arg(invited_by), sqlc.arg(created_at),
+  sqlc.arg(expires_at), '', NULL);
+
+-- name: GetInviteByToken :one
+SELECT * FROM invites WHERE token_hash = sqlc.arg(token_hash);
+
+-- name: ListOpenInvites :many
+SELECT * FROM invites WHERE closed_at IS NULL AND expires_at > sqlc.arg(now) ORDER BY created_at DESC, id;
+
+-- name: CountInvitesSince :one
+SELECT COUNT(*) FROM invites WHERE invited_by = sqlc.arg(invited_by) AND created_at >= sqlc.arg(since);
+
+-- name: CloseInvite :execrows
+UPDATE invites SET closed_at = sqlc.arg(closed_at), accepted_by = sqlc.arg(accepted_by)
+WHERE id = sqlc.arg(id) AND closed_at IS NULL;
+
+-- name: CloseInvitesTo :exec
+UPDATE invites SET closed_at = sqlc.arg(closed_at) WHERE email = sqlc.arg(email) AND closed_at IS NULL;
+
+-- name: InviteStopped :one
+SELECT COUNT(*) FROM invite_stops WHERE email = sqlc.arg(email);
+
+-- name: AddInviteStop :exec
+INSERT INTO invite_stops (email, created_at) VALUES (sqlc.arg(email), sqlc.arg(created_at)) ON CONFLICT (email) DO NOTHING;
+
+-- name: CreateReport :exec
+INSERT INTO reports (id, kind, account_id, target_ref, title, reason, reporter, snapshot, status, handled_by, note, created_at, closed_at)
+VALUES (sqlc.arg(id), sqlc.arg(kind), sqlc.arg(account_id), sqlc.arg(target_ref), sqlc.arg(title), sqlc.arg(reason),
+  sqlc.arg(reporter), sqlc.arg(snapshot), 'open', '', '', sqlc.arg(created_at), NULL);
+
+-- name: GetReport :one
+SELECT * FROM reports WHERE id = sqlc.arg(id);
+
+-- name: ListReports :many
+SELECT id, kind, account_id, target_ref, title, reason, reporter, status, handled_by, note, created_at, closed_at
+FROM reports ORDER BY CASE WHEN status = 'open' THEN 0 ELSE 1 END, created_at DESC, id LIMIT 200;
+
+-- name: ClaimReport :execrows
+UPDATE reports SET handled_by = sqlc.arg(handled_by) WHERE id = sqlc.arg(id) AND handled_by = '';
+
+-- name: CloseReport :execrows
+UPDATE reports SET status = sqlc.arg(status), note = sqlc.arg(note), closed_at = sqlc.arg(closed_at)
+WHERE id = sqlc.arg(id) AND status = 'open';
+
+-- name: AddAdminAction :exec
+INSERT INTO admin_log (id, at, actor, action, target, detail)
+VALUES (sqlc.arg(id), sqlc.arg(at), sqlc.arg(actor), sqlc.arg(action), sqlc.arg(target), sqlc.arg(detail));
+
+-- name: ListAdminActions :many
+SELECT * FROM admin_log ORDER BY at DESC, id DESC LIMIT 200;

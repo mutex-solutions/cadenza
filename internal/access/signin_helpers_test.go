@@ -33,7 +33,7 @@ func newSigninEnv(t *testing.T) *signinEnv {
 		t.Fatal(err)
 	}
 	sso := &fakeSSO{}
-	sg := access.NewSignin(access.SigninDeps{Store: e.Store.Access(), Clock: e.Clock, Pub: e.Bus, Passkeys: pk, Mailer: e.Mail,
+	sg := access.NewSignin(access.SigninDeps{Store: e.Store.Access(), Clock: e.Clock, Pub: e.Bus, Passkeys: pk, Mailer: e.SigninMail,
 		SSO: sso, BaseURL: origin})
 	se := &signinEnv{Env: e, sg: sg, sso: sso, dev: softauthn.New()}
 	if err := e.Access.Setup(ctx, "correct horse battery"); err != nil {
