@@ -4,7 +4,6 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 // Limits on what a report may carry.
@@ -46,7 +45,7 @@ type Counter struct {
 
 // NewReport validates a report from the public form. hosts are the host
 // names this server answers on: a report about anywhere else is refused.
-func NewReport(in spec.ReportInput, hosts []string, now time.Time) (*Report, error) {
+func NewReport(in ReportInput, hosts []string, now time.Time) (*Report, error) {
 	if !validReason(in.Reason) {
 		return nil, kernel.Invalid("unknown reason %q", in.Reason).
 			WithFix("use one of copyright, malware, phishing, illegal, harassment or other")
@@ -64,21 +63,21 @@ func NewReport(in spec.ReportInput, hosts []string, now time.Time) (*Report, err
 	if err := checkEmail(in.Email); err != nil {
 		return nil, err
 	}
-	if in.Reason == spec.ReasonCopyright {
+	if in.Reason == ReasonCopyright {
 		if !in.GoodFaith || !in.Accurate || in.Signature == "" {
 			return nil, kernel.Invalid("a copyright notice needs both statements and your signature").
 				WithFix("confirm the good-faith and accuracy statements and type your full name as signature")
 		}
 	}
 	return &Report{ID: kernel.NewID("rp"), Reason: in.Reason, Path: path, Name: in.Name, Email: in.Email,
-		Details: in.Details, Signature: in.Signature, Status: spec.ReportReceived, CreatedAt: now}, nil
+		Details: in.Details, Signature: in.Signature, Status: ReportReceived, CreatedAt: now}, nil
 }
 
 // Disables reports whether the content is down while the report is in its
 // current state.
 func (r *Report) Disables() bool {
 	switch r.Status {
-	case spec.ReportDisabled, spec.ReportCountered, spec.ReportUpheld:
+	case ReportDisabled, ReportCountered, ReportUpheld:
 		return true
 	}
 	return false
@@ -86,8 +85,8 @@ func (r *Report) Disables() bool {
 
 // AddCounter records a counter-notice. Only a takedown in force can be
 // countered, and only once.
-func (r *Report) AddCounter(in spec.CounterInput, now time.Time) error {
-	if r.Status != spec.ReportDisabled {
+func (r *Report) AddCounter(in CounterInput, now time.Time) error {
+	if r.Status != ReportDisabled {
 		return kernel.Conflict("report %s is %s; a counter-notice answers content that was taken down", r.ID, r.Status)
 	}
 	if err := checkFields(counterFields(in)); err != nil {
@@ -105,7 +104,7 @@ func (r *Report) AddCounter(in spec.CounterInput, now time.Time) error {
 	}
 	r.Counter = &Counter{Name: in.Name, Email: in.Email, Address: in.Address, Details: in.Details, Signature: in.Signature,
 		At: now, RestoreAfter: AddBusinessDays(now, WaitBusinessDays)}
-	r.Status = spec.ReportCountered
+	r.Status = ReportCountered
 	return nil
 }
 
@@ -126,21 +125,21 @@ func (r *Report) Decide(action, note string, now time.Time) error {
 // next is the state action moves the report to, or why it can't.
 func (r *Report) next(action string, now time.Time) (string, error) {
 	switch {
-	case action == spec.ActionDisable && r.Status == spec.ReportReceived:
-		return spec.ReportDisabled, nil
-	case action == spec.ActionReject && r.Status == spec.ReportReceived:
-		return spec.ReportRejected, nil
-	case action == spec.ActionRestore && r.Status == spec.ReportDisabled:
-		return spec.ReportRestored, nil
-	case action == spec.ActionRestore && r.Status == spec.ReportCountered:
+	case action == ActionDisable && r.Status == ReportReceived:
+		return ReportDisabled, nil
+	case action == ActionReject && r.Status == ReportReceived:
+		return ReportRejected, nil
+	case action == ActionRestore && r.Status == ReportDisabled:
+		return ReportRestored, nil
+	case action == ActionRestore && r.Status == ReportCountered:
 		if now.Before(r.Counter.RestoreAfter) {
 			return "", kernel.Conflict("the waiting period after the counter-notice runs until %s",
 				r.Counter.RestoreAfter.Format(time.DateOnly)).
 				WithFix("restore it after that date, or uphold the takedown if the reporter went to court")
 		}
-		return spec.ReportRestored, nil
-	case action == spec.ActionUphold && (r.Status == spec.ReportDisabled || r.Status == spec.ReportCountered):
-		return spec.ReportUpheld, nil
+		return ReportRestored, nil
+	case action == ActionUphold && (r.Status == ReportDisabled || r.Status == ReportCountered):
+		return ReportUpheld, nil
 	}
 	if !validAction(action) {
 		return "", kernel.Invalid("unknown action %q", action).WithFix("use disable, reject, restore or uphold")
@@ -161,7 +160,7 @@ func AddBusinessDays(t time.Time, n int) time.Time {
 
 func validReason(r string) bool {
 	switch r {
-	case spec.ReasonCopyright, spec.ReasonMalware, spec.ReasonPhishing, spec.ReasonIllegal, spec.ReasonHarassment, spec.ReasonOther:
+	case ReasonCopyright, ReasonMalware, ReasonPhishing, ReasonIllegal, ReasonHarassment, ReasonOther:
 		return true
 	}
 	return false
@@ -169,7 +168,7 @@ func validReason(r string) bool {
 
 func validAction(a string) bool {
 	switch a {
-	case spec.ActionDisable, spec.ActionReject, spec.ActionRestore, spec.ActionUphold:
+	case ActionDisable, ActionReject, ActionRestore, ActionUphold:
 		return true
 	}
 	return false
@@ -177,11 +176,11 @@ func validAction(a string) bool {
 
 func pastTense(action string) string {
 	switch action {
-	case spec.ActionDisable:
+	case ActionDisable:
 		return "disabled"
-	case spec.ActionReject:
+	case ActionReject:
 		return "rejected"
-	case spec.ActionRestore:
+	case ActionRestore:
 		return "restored"
 	}
 	return "upheld"

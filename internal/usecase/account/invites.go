@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 // PrefixInvite starts an invite token; only its hash is stored.
@@ -18,25 +17,25 @@ const InvitePath = "/invite/"
 // Invite invites someone to make an account (Public mode only). Each inviter
 // may send InvitesPerDay a day, and an address that asked for no invites
 // gets none (T17). The link is in the answer once, for when email is off.
-func (s *Service) Invite(ctx context.Context, actor kernel.OwnerID, in spec.InviteInput) (spec.InviteOutput, error) {
+func (s *Service) Invite(ctx context.Context, actor kernel.OwnerID, in InviteInput) (InviteOutput, error) {
 	if !s.Public() {
-		return spec.InviteOutput{}, kernel.Conflict("Local mode has no other accounts").
+		return InviteOutput{}, kernel.Conflict("Local mode has no other accounts").
 			WithFix("switch the server to Public in Settings → Server mode")
 	}
 	email := NormalizeEmail(in.Email)
 	if email == "" {
-		return spec.InviteOutput{}, kernel.Invalid("%q is not an email address", in.Email)
+		return InviteOutput{}, kernel.Invalid("%q is not an email address", in.Email)
 	}
 	role := in.Role
 	if role == "" {
-		role = spec.RoleMember
+		role = RoleMember
 	}
 	if !validRole(role) {
-		return spec.InviteOutput{}, kernel.Invalid("the role is admin or member, not %q", in.Role)
+		return InviteOutput{}, kernel.Invalid("the role is admin or member, not %q", in.Role)
 	}
 	// The inviter may be a password owner set up since Load.
 	if _, err := s.get(ctx, actor); err != nil {
-		return spec.InviteOutput{}, err
+		return InviteOutput{}, err
 	}
 	token := kernel.NewSecret(PrefixInvite)
 	now := s.d.Clock.Now()
@@ -54,10 +53,10 @@ func (s *Service) Invite(ctx context.Context, actor kernel.OwnerID, in spec.Invi
 		return s.log(ctx, r, actor, "invite", email, role)
 	})
 	if err != nil {
-		return spec.InviteOutput{}, err
+		return InviteOutput{}, err
 	}
 	link := strings.TrimRight(s.d.Config.PublicURL, "/") + InvitePath + token
-	out := spec.InviteOutput{Invite: inviteOut(inv, by.Label()), Link: link}
+	out := InviteOutput{InviteView: inviteOut(inv, by.Label()), Link: link}
 	out.Emailed = s.mail(ctx, inviteMail(email, by.Label(), link))
 	return out, nil
 }
@@ -102,22 +101,22 @@ func inviteMail(to, by, link string) Mail {
 			"Not interested? Open the link and choose \"Stop all invites to this address\", and nobody on this server can invite you again.\n"}
 }
 
-func inviteOut(i *Invite, by string) spec.Invite {
-	return spec.Invite{ID: i.ID, Email: i.Email, Role: i.Role, InvitedBy: by, CreatedAt: kernel.Millis(i.CreatedAt),
+func inviteOut(i *Invite, by string) InviteView {
+	return InviteView{ID: i.ID, Email: i.Email, Role: i.Role, InvitedBy: by, CreatedAt: kernel.Millis(i.CreatedAt),
 		ExpiresAt: kernel.Millis(i.ExpiresAt)}
 }
 
 // Invites lists the invites not yet used, newest first.
-func (s *Service) Invites(ctx context.Context) (spec.InviteList, error) {
+func (s *Service) Invites(ctx context.Context) (InviteList, error) {
 	list, err := s.d.Store.OpenInvites(ctx, s.d.Clock.Now())
 	if err != nil {
-		return spec.InviteList{}, err
+		return InviteList{}, err
 	}
 	names, err := s.labels(ctx)
 	if err != nil {
-		return spec.InviteList{}, err
+		return InviteList{}, err
 	}
-	out := spec.InviteList{Invites: make([]spec.Invite, 0, len(list))}
+	out := InviteList{Invites: make([]InviteView, 0, len(list))}
 	for i := range list {
 		out.Invites = append(out.Invites, inviteOut(&list[i], names[list[i].InvitedBy]))
 	}
@@ -148,16 +147,16 @@ func (s *Service) usableInvite(ctx context.Context, r Repo, token string) (*Invi
 }
 
 // CheckInvite is what an invite link is for, for the sign-up page.
-func (s *Service) CheckInvite(ctx context.Context, token string) (spec.InviteInfo, error) {
+func (s *Service) CheckInvite(ctx context.Context, token string) (InviteInfo, error) {
 	inv, err := s.usableInvite(ctx, s.d.Store, token)
 	if err != nil {
-		return spec.InviteInfo{}, err
+		return InviteInfo{}, err
 	}
 	by, err := s.d.Store.GetAccount(ctx, inv.InvitedBy)
 	if err != nil {
-		return spec.InviteInfo{}, err
+		return InviteInfo{}, err
 	}
-	return spec.InviteInfo{Email: inv.Email, Role: inv.Role, InvitedBy: by.Label(), ExpiresAt: kernel.Millis(inv.ExpiresAt)}, nil
+	return InviteInfo{Email: inv.Email, Role: inv.Role, InvitedBy: by.Label(), ExpiresAt: kernel.Millis(inv.ExpiresAt)}, nil
 }
 
 // StopInvites is the "stop all invites to this address" link: the invite

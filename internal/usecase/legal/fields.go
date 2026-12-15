@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 // field is one value from a form, with the most bytes it may have.
@@ -22,12 +21,12 @@ type field struct {
 // served from disk (taken down through the page that shows them).
 var reserved = []string{"/v1", "/mcp", "/healthz", "/metrics", "/report", "/blobs", "/config.js", "/assets"}
 
-func reportFields(in spec.ReportInput) []field {
+func reportFields(in ReportInput) []field {
 	return []field{{"url", in.URL, maxURL}, {"name", in.Name, maxShort}, {"email", in.Email, maxShort},
 		{"details", in.Details, maxDetails}, {"signature", in.Signature, maxShort}}
 }
 
-func counterFields(in spec.CounterInput) []field {
+func counterFields(in CounterInput) []field {
 	return []field{{"name", in.Name, maxShort}, {"email", in.Email, maxShort}, {"address", in.Address, maxAddress},
 		{"details", in.Details, maxDetails}, {"signature", in.Signature, maxShort}}
 }

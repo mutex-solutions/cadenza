@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 // NewAccount is what sign-in knows about a person it makes an account for.
@@ -49,9 +48,9 @@ func (s *Service) create(ctx context.Context, r Repo, in NewAccount, first bool)
 			return nil, err
 		}
 	}
-	role := spec.RoleMember
+	role := RoleMember
 	if first {
-		role = spec.RoleOwner
+		role = RoleOwner
 	} else if validRole(in.Role) {
 		role = in.Role
 	}
@@ -86,21 +85,21 @@ func (s *Service) CheckSignIn(ctx context.Context, id kernel.OwnerID) error {
 
 // Accounts lists every account with its role and usage (R66): names and
 // numbers, never content.
-func (s *Service) Accounts(ctx context.Context) (spec.AccountList, error) {
+func (s *Service) Accounts(ctx context.Context) (AccountList, error) {
 	all, err := s.d.Store.ListAccounts(ctx)
 	if err != nil {
-		return spec.AccountList{}, err
+		return AccountList{}, err
 	}
 	usage, err := s.d.Store.AllUsage(ctx)
 	if err != nil {
-		return spec.AccountList{}, err
+		return AccountList{}, err
 	}
-	out := spec.AccountList{Accounts: make([]spec.Account, 0, len(all))}
+	out := AccountList{Accounts: make([]AccountView, 0, len(all))}
 	for _, a := range all {
 		u := usage[a.ID]
 		q := s.quota(a.ID)
 		u.MaxArtifacts, u.MaxBytes = q.MaxArtifacts, q.MaxBytes
-		out.Accounts = append(out.Accounts, spec.Account{ID: string(a.ID), Email: a.Email, Name: a.Name, Role: a.Role,
+		out.Accounts = append(out.Accounts, AccountView{ID: string(a.ID), Email: a.Email, Name: a.Name, Role: a.Role,
 			Suspended: a.Suspended(), CreatedAt: kernel.Millis(a.CreatedAt), Usage: u})
 	}
 	return out, nil
@@ -136,9 +135,9 @@ func (s *Service) changeOther(ctx context.Context, actor, id kernel.OwnerID, cha
 			return err
 		}
 		switch {
-		case target.Role == spec.RoleOwner:
+		case target.Role == RoleOwner:
 			return kernel.Forbidden("the owner's account can't be changed")
-		case target.Role == spec.RoleAdmin && me.Role != spec.RoleOwner:
+		case target.Role == RoleAdmin && me.Role != RoleOwner:
 			return kernel.Forbidden("only the owner changes an admin's account")
 		}
 		return change(r, me, target)

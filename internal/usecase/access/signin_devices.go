@@ -6,6 +6,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 )
 
 // securityLogLength is how many entries the security log shows.
@@ -112,11 +113,11 @@ func (s *Signin) SetSettings(ctx context.Context, p *accessdomain.Principal, in 
 }
 
 // Me describes the signed-in account, asking for a passkey if it has none.
-func (s *Signin) Me(ctx context.Context, p *accessdomain.Principal) (spec.Me, error) {
+func (s *Signin) Me(ctx context.Context, p *accessdomain.Principal) (account.Me, error) {
 	acct, err := s.account(ctx, p.Owner)
 	if err != nil {
-		return spec.Me{}, err
+		return account.Me{}, err
 	}
 	without, err := s.withoutPasskey(ctx, p.Owner)
-	return spec.Me{OwnerID: string(p.Owner), Email: acct.Email, NeedsPasskey: without && s.d.Passkeys != nil}, err
+	return account.Me{OwnerID: string(p.Owner), Email: acct.Email, NeedsPasskey: without && s.d.Passkeys != nil}, err
 }

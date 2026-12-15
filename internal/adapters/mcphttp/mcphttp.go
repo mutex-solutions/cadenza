@@ -184,15 +184,15 @@ func (o opener) RequestState(ctx context.Context, id string, d time.Duration) (s
 
 func (b *backend) Templates(ctx context.Context, name string) (any, error) {
 	if name != "" {
-		return b.d.Catalog.Get(ctx, b.p.Owner, name)
+		return specmap.Result(specmap.TemplateInfoToSpec)(b.d.Catalog.Get(ctx, b.p.Owner, name))
 	}
-	return b.d.Catalog.List(ctx, b.p.Owner)
+	return specmap.Result(specmap.TemplateListToSpec)(b.d.Catalog.List(ctx, b.p.Owner))
 }
 
 func (b *backend) MakeTemplate(ctx context.Context, def json.RawMessage) (any, error) {
-	return b.d.Catalog.Make(ctx, b.p.Owner, catalogdomain.SourceAgent, def)
+	return specmap.Result(specmap.MakeTemplateOutputToSpec)(b.d.Catalog.Make(ctx, b.p.Owner, catalogdomain.SourceAgent, def))
 }
 
 func (b *backend) Upload(ctx context.Context, refs []media.FileRef) (any, error) {
-	return b.d.Library.AgentPrepareUpload(ctx, b.actor(), refs)
+	return specmap.Result(specmap.UploadResponseToSpec)(b.d.Library.AgentPrepareUpload(ctx, b.actor(), refs))
 }

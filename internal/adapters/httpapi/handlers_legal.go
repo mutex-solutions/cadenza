@@ -3,6 +3,7 @@ package httpapi
 import (
 	"net/http"
 
+	"github.com/mutex-solutions/cadenza/internal/adapters/specmap"
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/legal"
@@ -41,40 +42,40 @@ func (a *API) legalHandlers() map[string]handler {
 			if err := decode(r, &in); err != nil {
 				return err
 			}
-			out, err := a.d.Legal.Report(r.Context(), in)
+			out, err := a.d.Legal.Report(r.Context(), specmap.ReportInputFromSpec(in))
 			if err != nil {
 				return err
 			}
-			return ok(w, out)
+			return ok(w, specmap.ReportOutputToSpec(out))
 		},
 		"report-counter": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
 			var in spec.CounterInput
 			if err := decode(r, &in); err != nil {
 				return err
 			}
-			out, err := a.d.Legal.Counter(r.Context(), r.PathValue("id"), in)
+			out, err := a.d.Legal.Counter(r.Context(), r.PathValue("id"), specmap.CounterInputFromSpec(in))
 			if err != nil {
 				return err
 			}
-			return ok(w, out)
+			return ok(w, specmap.CounterOutputToSpec(out))
 		},
 		"reports": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
 			out, err := a.d.Legal.List(r.Context())
 			if err != nil {
 				return err
 			}
-			return ok(w, out)
+			return ok(w, specmap.ReportListToSpec(out))
 		},
 		"report-decide": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
 			var in spec.DecideReportInput
 			if err := decode(r, &in); err != nil {
 				return err
 			}
-			out, err := a.d.Legal.Decide(r.Context(), r.PathValue("id"), in)
+			out, err := a.d.Legal.Decide(r.Context(), r.PathValue("id"), specmap.DecideReportInputFromSpec(in))
 			if err != nil {
 				return err
 			}
-			return ok(w, out)
+			return ok(w, specmap.ReportToSpec(out))
 		},
 	}
 }

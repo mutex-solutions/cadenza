@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 )
@@ -26,7 +25,7 @@ func tokenOf(t *testing.T, link string) string {
 func TestInviteAndAccept(t *testing.T) {
 	e := testkit.New(t)
 	owner, _ := e.Public(t)
-	out, err := e.Accounts.Invite(ctx, owner, spec.InviteInput{Email: " Mai@Acme.dev", Role: spec.RoleAdmin})
+	out, err := e.Accounts.Invite(ctx, owner, account.InviteInput{Email: " Mai@Acme.dev", Role: account.RoleAdmin})
 	must(t, err)
 	mail := e.Mail.Last()
 	if !out.Emailed || mail.To != "mai@acme.dev" || !strings.Contains(mail.Text, out.Link) || !strings.HasPrefix(out.Link, "https://cadenza.test/invite/") {
@@ -35,7 +34,7 @@ func TestInviteAndAccept(t *testing.T) {
 	tok := tokenOf(t, out.Link)
 	info, err := e.Accounts.CheckInvite(ctx, tok)
 	must(t, err)
-	if info.Email != "mai@acme.dev" || info.Role != spec.RoleAdmin {
+	if info.Email != "mai@acme.dev" || info.Role != account.RoleAdmin {
 		t.Fatalf("info = %+v", info)
 	}
 	list, err := e.Accounts.Invites(ctx)
@@ -47,12 +46,12 @@ func TestInviteAndAccept(t *testing.T) {
 	wantKind(t, err, kernel.KindForbidden, "accepting with another address")
 	a, err := e.Accounts.AcceptInvite(ctx, tok, "mai@acme.dev", "Mai Tran")
 	must(t, err)
-	if a.Role != spec.RoleAdmin || a.Email != "mai@acme.dev" || a.Name != "Mai Tran" {
+	if a.Role != account.RoleAdmin || a.Email != "mai@acme.dev" || a.Name != "Mai Tran" {
 		t.Fatalf("account = %+v", a)
 	}
 	_, err = e.Accounts.AcceptInvite(ctx, tok, "mai@acme.dev", "Mai")
 	wantKind(t, err, kernel.KindNotFound, "an invite used twice")
-	_, err = e.Accounts.Invite(ctx, owner, spec.InviteInput{Email: "mai@acme.dev"})
+	_, err = e.Accounts.Invite(ctx, owner, account.InviteInput{Email: "mai@acme.dev"})
 	wantKind(t, err, kernel.KindConflict, "inviting someone with an account")
 	if found, err := e.Accounts.ByEmail(ctx, "MAI@acme.dev"); err != nil || found.ID != a.ID {
 		t.Fatalf("by email: %v %v", found, err)
@@ -65,15 +64,15 @@ func TestInviteExpiresAndRevokes(t *testing.T) {
 	e := testkit.New(t)
 	owner, _ := e.Public(t)
 	e.Mail.Off = true
-	out, err := e.Accounts.Invite(ctx, owner, spec.InviteInput{Email: "alex@acme.dev"})
+	out, err := e.Accounts.Invite(ctx, owner, account.InviteInput{Email: "alex@acme.dev"})
 	must(t, err)
-	if out.Emailed || out.Link == "" || out.Role != spec.RoleMember || len(e.Mail.Sent) != 0 {
+	if out.Emailed || out.Link == "" || out.Role != account.RoleMember || len(e.Mail.Sent) != 0 {
 		t.Fatalf("email off: %+v", out)
 	}
 	e.Clock.Advance(account.InviteTTL + time.Minute)
 	_, err = e.Accounts.CheckInvite(ctx, tokenOf(t, out.Link))
 	wantKind(t, err, kernel.KindNotFound, "an expired invite")
-	second, err := e.Accounts.Invite(ctx, owner, spec.InviteInput{Email: "alex@acme.dev"})
+	second, err := e.Accounts.Invite(ctx, owner, account.InviteInput{Email: "alex@acme.dev"})
 	must(t, err)
 	must(t, e.Accounts.RevokeInvite(ctx, owner, second.ID))
 	wantKind(t, e.Accounts.RevokeInvite(ctx, owner, second.ID), kernel.KindNotFound, "revoking twice")
@@ -86,23 +85,23 @@ func TestInviteExpiresAndRevokes(t *testing.T) {
 func TestInviteLimitsAndStop(t *testing.T) {
 	e := testkit.New(t)
 	owner, _ := e.Public(t)
-	var last spec.InviteOutput
+	var last account.InviteOutput
 	for i := range account.DefaultInvitesPerDay {
-		out, err := e.Accounts.Invite(ctx, owner, spec.InviteInput{Email: "p" + string(rune('a'+i)) + "@x.dev"})
+		out, err := e.Accounts.Invite(ctx, owner, account.InviteInput{Email: "p" + string(rune('a'+i)) + "@x.dev"})
 		must(t, err)
 		last = out
 	}
-	_, err := e.Accounts.Invite(ctx, owner, spec.InviteInput{Email: "late@x.dev"})
+	_, err := e.Accounts.Invite(ctx, owner, account.InviteInput{Email: "late@x.dev"})
 	wantKind(t, err, kernel.KindForbidden, "one invite over the daily limit")
 	e.Clock.Advance(25 * time.Hour)
 	must(t, e.Accounts.StopInvites(ctx, tokenOf(t, last.Link)))
-	_, err = e.Accounts.Invite(ctx, owner, spec.InviteInput{Email: last.Email})
+	_, err = e.Accounts.Invite(ctx, owner, account.InviteInput{Email: last.Email})
 	wantKind(t, err, kernel.KindForbidden, "inviting an address that stopped invites")
 	_, err = e.Accounts.CheckInvite(ctx, tokenOf(t, last.Link))
 	wantKind(t, err, kernel.KindNotFound, "the stopped invite's link")
-	_, err = e.Accounts.Invite(ctx, owner, spec.InviteInput{Email: "not an address"})
+	_, err = e.Accounts.Invite(ctx, owner, account.InviteInput{Email: "not an address"})
 	wantKind(t, err, kernel.KindInvalid, "a bad address")
-	_, err = e.Accounts.Invite(ctx, owner, spec.InviteInput{Email: "ok@x.dev", Role: spec.RoleOwner})
+	_, err = e.Accounts.Invite(ctx, owner, account.InviteInput{Email: "ok@x.dev", Role: account.RoleOwner})
 	wantKind(t, err, kernel.KindInvalid, "inviting an owner")
 }
 
@@ -110,9 +109,9 @@ func TestInviteLimitsAndStop(t *testing.T) {
 func TestReportsShowTheSnapshotToOneAdmin(t *testing.T) {
 	e := testkit.New(t)
 	owner, _ := e.Public(t)
-	mai, _ := e.Member(t, "mai@acme.dev", spec.RoleAdmin)
-	alex, _ := e.Member(t, "alex@acme.dev", spec.RoleMember)
-	id, err := e.Accounts.FileReport(ctx, account.NewReport{Kind: spec.ReportCopy, AccountID: alex, TargetRef: "c_1",
+	mai, _ := e.Member(t, "mai@acme.dev", account.RoleAdmin)
+	alex, _ := e.Member(t, "alex@acme.dev", account.RoleMember)
+	id, err := e.Accounts.FileReport(ctx, account.NewReport{Kind: account.ReportCopy, AccountID: alex, TargetRef: "c_1",
 		Title: "Free crypto airdrop", Reason: "scam", Snapshot: "Connect your wallet to claim 500 tokens"})
 	must(t, err)
 	list, err := e.Accounts.Reports(ctx)
@@ -127,15 +126,15 @@ func TestReportsShowTheSnapshotToOneAdmin(t *testing.T) {
 	}
 	_, err = e.Accounts.OpenReport(ctx, owner, id)
 	wantKind(t, err, kernel.KindForbidden, "a second admin opening the snapshot")
-	wantKind(t, e.Accounts.ResolveReport(ctx, owner, id, spec.ReportResolveInput{Action: spec.ReportDismissed}),
+	wantKind(t, e.Accounts.ResolveReport(ctx, owner, id, account.ReportResolveInput{Action: account.ReportDismissed}),
 		kernel.KindForbidden, "closing a report someone else handles")
-	wantKind(t, e.Accounts.ResolveReport(ctx, mai, id, spec.ReportResolveInput{Action: spec.ReportRemoved}),
+	wantKind(t, e.Accounts.ResolveReport(ctx, mai, id, account.ReportResolveInput{Action: account.ReportRemoved}),
 		kernel.KindUnavailable, "removing a copy before share hosts exist")
-	must(t, e.Accounts.ResolveReport(ctx, mai, id, spec.ReportResolveInput{Action: spec.ReportSuspended}))
+	must(t, e.Accounts.ResolveReport(ctx, mai, id, account.ReportResolveInput{Action: account.ReportSuspended}))
 	if !e.Accounts.Suspended(alex) {
 		t.Fatal("suspending from a report must suspend the account")
 	}
-	wantKind(t, e.Accounts.ResolveReport(ctx, mai, id, spec.ReportResolveInput{Action: spec.ReportDismissed}),
+	wantKind(t, e.Accounts.ResolveReport(ctx, mai, id, account.ReportResolveInput{Action: account.ReportDismissed}),
 		kernel.KindConflict, "closing twice")
 	_, err = e.Accounts.FileReport(ctx, account.NewReport{Kind: "page"})
 	wantKind(t, err, kernel.KindInvalid, "an unknown kind")

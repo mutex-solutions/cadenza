@@ -6,6 +6,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/adapters/specmap"
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
@@ -21,10 +22,10 @@ func (a *API) accountHandlers() map[string]handler {
 	return map[string]handler{
 		"me": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			out, err := a.d.Accounts.Me(r.Context(), p.Owner)
-			return reply(w, out, err)
+			return reply(w, specmap.MeToSpec(out), err)
 		},
 		"server-mode": func(w http.ResponseWriter, _ *http.Request, _ *accessdomain.Principal) error {
-			return ok(w, a.d.Accounts.ServerMode())
+			return ok(w, specmap.ServerModeToSpec(a.d.Accounts.ServerMode()))
 		},
 		"server-mode-set": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			var in spec.ServerModeInput
@@ -32,17 +33,17 @@ func (a *API) accountHandlers() map[string]handler {
 				return err
 			}
 			out, err := a.d.Accounts.SetMode(r.Context(), p.Owner, in.Mode)
-			return reply(w, out, err)
+			return reply(w, specmap.ServerModeToSpec(out), err)
 		},
 		"usage": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			out, err := a.d.Accounts.Usage(r.Context(), p.Owner)
-			return reply(w, out, err)
+			return reply(w, specmap.UsageToSpec(out), err)
 		},
 		"account-export": a.export,
 		"account-import": a.importAccount,
 		"accounts": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
 			out, err := a.d.Accounts.Accounts(r.Context())
-			return reply(w, out, err)
+			return reply(w, specmap.AccountListToSpec(out), err)
 		},
 		"account-role": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			var in spec.AccountRoleInput
@@ -56,18 +57,18 @@ func (a *API) accountHandlers() map[string]handler {
 			if err := decode(r, &in); err != nil {
 				return err
 			}
-			return done(w, a.d.Accounts.Suspend(r.Context(), p.Owner, acc(r), in))
+			return done(w, a.d.Accounts.Suspend(r.Context(), p.Owner, acc(r), specmap.AccountSuspendInputFromSpec(in)))
 		},
 		"account-quota": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			var in spec.AccountQuotaInput
 			if err := decode(r, &in); err != nil {
 				return err
 			}
-			return done(w, a.d.Accounts.SetQuota(r.Context(), p.Owner, acc(r), in))
+			return done(w, a.d.Accounts.SetQuota(r.Context(), p.Owner, acc(r), specmap.AccountQuotaInputFromSpec(in)))
 		},
 		"admin-log": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
 			out, err := a.d.Accounts.AdminLog(r.Context())
-			return reply(w, out, err)
+			return reply(w, specmap.AdminLogToSpec(out), err)
 		},
 	}
 }
@@ -77,15 +78,15 @@ func (a *API) inviteHandlers() map[string]handler {
 	return map[string]handler{
 		"invites": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
 			out, err := a.d.Accounts.Invites(r.Context())
-			return reply(w, out, err)
+			return reply(w, specmap.InviteListToSpec(out), err)
 		},
 		"invite-create": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			var in spec.InviteInput
 			if err := decode(r, &in); err != nil {
 				return err
 			}
-			out, err := a.d.Accounts.Invite(r.Context(), p.Owner, in)
-			return reply(w, out, err)
+			out, err := a.d.Accounts.Invite(r.Context(), p.Owner, specmap.InviteInputFromSpec(in))
+			return reply(w, specmap.InviteOutputToSpec(out), err)
 		},
 		"invite-revoke": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			return done(w, a.d.Accounts.RevokeInvite(r.Context(), p.Owner, r.PathValue("id")))
@@ -96,7 +97,7 @@ func (a *API) inviteHandlers() map[string]handler {
 				return err
 			}
 			out, err := a.d.Accounts.CheckInvite(r.Context(), in.Token)
-			return reply(w, out, err)
+			return reply(w, specmap.InviteInfoToSpec(out), err)
 		},
 		"invite-stop": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
 			var in spec.InviteTokenInput
@@ -107,18 +108,18 @@ func (a *API) inviteHandlers() map[string]handler {
 		},
 		"account-reports": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
 			out, err := a.d.Accounts.Reports(r.Context())
-			return reply(w, out, err)
+			return reply(w, specmap.AccountReportListToSpec(out), err)
 		},
 		"account-report": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			out, err := a.d.Accounts.OpenReport(r.Context(), p.Owner, r.PathValue("id"))
-			return reply(w, out, err)
+			return reply(w, specmap.ReportViewToSpec(out), err)
 		},
 		"account-report-resolve": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			var in spec.ReportResolveInput
 			if err := decode(r, &in); err != nil {
 				return err
 			}
-			return done(w, a.d.Accounts.ResolveReport(r.Context(), p.Owner, r.PathValue("id"), in))
+			return done(w, a.d.Accounts.ResolveReport(r.Context(), p.Owner, r.PathValue("id"), specmap.ReportResolveInputFromSpec(in)))
 		},
 	}
 }
@@ -157,5 +158,5 @@ func (a *API) importAccount(w http.ResponseWriter, r *http.Request, p *accessdom
 		return kernel.Invalid("reading the upload failed, or it is larger than 4 GB")
 	}
 	out, err := a.d.Accounts.Import(r.Context(), p.Owner, tmp, n)
-	return reply(w, out, err)
+	return reply(w, specmap.ImportOutputToSpec(out), err)
 }

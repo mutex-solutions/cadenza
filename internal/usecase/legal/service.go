@@ -7,7 +7,6 @@ import (
 	"sync/atomic"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 // listLimit is the most reports the operator's list shows.
@@ -42,60 +41,60 @@ func NewService(ctx context.Context, d Deps) (*Service, error) {
 
 // Report stores a report from the public form. It changes nothing until the
 // operator decides it.
-func (s *Service) Report(ctx context.Context, in spec.ReportInput) (spec.ReportOutput, error) {
+func (s *Service) Report(ctx context.Context, in ReportInput) (ReportOutput, error) {
 	r, err := NewReport(in, s.d.Hosts, s.d.Clock.Now())
 	if err != nil {
-		return spec.ReportOutput{}, err
+		return ReportOutput{}, err
 	}
 	if err := s.d.Store.CreateReport(ctx, r); err != nil {
-		return spec.ReportOutput{}, err
+		return ReportOutput{}, err
 	}
 	s.d.Log.Warn("content reported; the operator must decide it", "report", r.ID, "reason", r.Reason, "path", r.Path)
-	return spec.ReportOutput{ID: r.ID, Status: r.Status}, nil
+	return ReportOutput{ID: r.ID, Status: r.Status}, nil
 }
 
 // Counter records a counter-notice against a takedown in force.
-func (s *Service) Counter(ctx context.Context, id string, in spec.CounterInput) (spec.CounterOutput, error) {
+func (s *Service) Counter(ctx context.Context, id string, in CounterInput) (CounterOutput, error) {
 	r, err := s.get(ctx, id)
 	if err != nil {
-		return spec.CounterOutput{}, err
+		return CounterOutput{}, err
 	}
 	from := r.Status
 	if err := r.AddCounter(in, s.d.Clock.Now()); err != nil {
-		return spec.CounterOutput{}, err
+		return CounterOutput{}, err
 	}
 	if err := s.d.Store.UpdateReport(ctx, r, from); err != nil {
-		return spec.CounterOutput{}, err
+		return CounterOutput{}, err
 	}
 	s.d.Log.Warn("counter-notice received", "report", r.ID, "restore_after", r.Counter.RestoreAfter)
-	return spec.CounterOutput{ID: r.ID, Status: r.Status, RestoreAfter: kernel.Millis(r.Counter.RestoreAfter)}, nil
+	return CounterOutput{ID: r.ID, Status: r.Status, RestoreAfter: kernel.Millis(r.Counter.RestoreAfter)}, nil
 }
 
 // Decide applies the operator's decision and takes the content down or
 // brings it back at once.
-func (s *Service) Decide(ctx context.Context, id string, in spec.DecideReportInput) (spec.Report, error) {
+func (s *Service) Decide(ctx context.Context, id string, in DecideReportInput) (OperatorReport, error) {
 	r, err := s.get(ctx, id)
 	if err != nil {
-		return spec.Report{}, err
+		return OperatorReport{}, err
 	}
 	from := r.Status
 	if err := r.Decide(in.Action, in.Note, s.d.Clock.Now()); err != nil {
-		return spec.Report{}, err
+		return OperatorReport{}, err
 	}
 	if err := s.d.Store.UpdateReport(ctx, r, from); err != nil {
-		return spec.Report{}, err
+		return OperatorReport{}, err
 	}
 	s.d.Log.Info("report decided", "report", r.ID, "action", in.Action, "status", r.Status)
 	return toSpec(*r), s.reload(ctx)
 }
 
 // List is every report, newest first, for the operator.
-func (s *Service) List(ctx context.Context) (spec.ReportList, error) {
+func (s *Service) List(ctx context.Context) (ReportList, error) {
 	rs, err := s.d.Store.ListReports(ctx, listLimit)
 	if err != nil {
-		return spec.ReportList{}, err
+		return ReportList{}, err
 	}
-	out := spec.ReportList{Reports: make([]spec.Report, 0, len(rs))}
+	out := ReportList{Reports: make([]OperatorReport, 0, len(rs))}
 	for _, r := range rs {
 		out.Reports = append(out.Reports, toSpec(r))
 	}
@@ -147,14 +146,14 @@ func (s *Service) reload(ctx context.Context) error {
 	return nil
 }
 
-func toSpec(r Report) spec.Report {
-	out := spec.Report{ID: r.ID, Reason: r.Reason, Path: r.Path, Name: r.Name, Email: r.Email, Details: r.Details,
+func toSpec(r Report) OperatorReport {
+	out := OperatorReport{ID: r.ID, Reason: r.Reason, Path: r.Path, Name: r.Name, Email: r.Email, Details: r.Details,
 		Signature: r.Signature, Status: r.Status, Note: r.Note, CreatedAt: kernel.Millis(r.CreatedAt)}
 	if !r.DecidedAt.IsZero() {
 		out.DecidedAt = kernel.Millis(r.DecidedAt)
 	}
 	if c := r.Counter; c != nil {
-		out.Counter = &spec.Counter{Name: c.Name, Email: c.Email, Address: c.Address, Details: c.Details,
+		out.Counter = &OperatorCounter{Name: c.Name, Email: c.Email, Address: c.Address, Details: c.Details,
 			Signature: c.Signature, At: kernel.Millis(c.At), RestoreAfter: kernel.Millis(c.RestoreAfter)}
 	}
 	return out

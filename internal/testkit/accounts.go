@@ -83,7 +83,7 @@ func (e *Env) SignIn(id kernel.OwnerID) (string, error) {
 func (e *Env) Public(t testing.TB) (kernel.OwnerID, string) {
 	t.Helper()
 	owner, tok := e.Owner(t)
-	if _, err := e.Accounts.SetMode(context.Background(), owner, spec.ModePublic); err != nil {
+	if _, err := e.Accounts.SetMode(context.Background(), owner, account.ModePublic); err != nil {
 		t.Fatal(err)
 	}
 	return owner, tok

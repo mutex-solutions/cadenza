@@ -1,0 +1,168 @@
+package account
+
+// Server modes (R34, R35, ADR-0011).
+const (
+	// ModeLocal: one person's space, no accounts beyond the owner, reachable
+	// only from this computer and your network.
+	ModeLocal = "local"
+	// ModePublic: sign-in, more than one account, public links and sharing.
+	ModePublic = "public"
+)
+
+// Account roles (R65).
+const (
+	RoleOwner  = "owner"  // the first account; there is one
+	RoleAdmin  = "admin"  // manages accounts, invites, sign-in, quotas and reports
+	RoleMember = "member" // its own workspace, nothing more
+)
+
+// ServerMode is how the server runs.
+type ServerMode struct {
+	Mode string `json:"mode"` // local or public
+	// Locked is true when CADENZA_MODE sets the mode; the setting can't change it.
+	Locked bool `json:"locked"`
+	// PublicURL is the address phones, agents and invitees use.
+	PublicURL string `json:"public_url"`
+	// Email is true when the server can send email (SMTP is set up).
+	Email bool `json:"email"`
+}
+
+// Usage is what an account stores, against its limits. A limit of 0 means
+// no limit.
+type Usage struct {
+	Artifacts    int64 `json:"artifacts"`
+	Bytes        int64 `json:"bytes"`
+	Machines     int64 `json:"machines"`
+	MaxArtifacts int64 `json:"max_artifacts"`
+	MaxBytes     int64 `json:"max_bytes"`
+}
+
+// Account is one account as admins see it: names and numbers, never content (R66).
+type AccountView struct {
+	ID        string `json:"id"`
+	Email     string `json:"email"`
+	Name      string `json:"name"`
+	Role      string `json:"role"`
+	Suspended bool   `json:"suspended"`
+	CreatedAt int64  `json:"created_at"`
+	Usage     Usage  `json:"usage"`
+}
+
+// AccountList is every account on the server.
+type AccountList struct {
+	Accounts []AccountView `json:"accounts"`
+}
+
+// AccountSuspendInput suspends an account or lifts the suspension.
+type AccountSuspendInput struct {
+	Suspended bool   `json:"suspended"`
+	Reason    string `json:"reason,omitempty"`
+}
+
+// AccountQuotaInput sets one account's limits; 0 means the server's default.
+type AccountQuotaInput struct {
+	MaxArtifacts int64 `json:"max_artifacts"`
+	MaxBytes     int64 `json:"max_bytes"`
+}
+
+// InviteInput invites someone by email.
+type InviteInput struct {
+	Email string `json:"email"`
+	Role  string `json:"role"` // member (default) or admin
+}
+
+// Invite is a pending invitation.
+type InviteView struct {
+	ID        string `json:"id"`
+	Email     string `json:"email"`
+	Role      string `json:"role"`
+	InvitedBy string `json:"invited_by"` // the inviter's name or email
+	CreatedAt int64  `json:"created_at"`
+	ExpiresAt int64  `json:"expires_at"`
+}
+
+// InviteOutput is a new invite. Link is shown once, for when email is off.
+type InviteOutput struct {
+	InviteView
+	Link    string `json:"link"`
+	Emailed bool   `json:"emailed"`
+}
+
+// InviteList is the pending invites.
+type InviteList struct {
+	Invites []InviteView `json:"invites"`
+}
+
+// InviteInfo is what the sign-up page shows for an invite link.
+type InviteInfo struct {
+	Email     string `json:"email"`
+	Role      string `json:"role"`
+	InvitedBy string `json:"invited_by"`
+	ExpiresAt int64  `json:"expires_at"`
+}
+
+// Report kinds: what was reported.
+const (
+	ReportCopy    = "copy"    // a public or sent copy
+	ReportAccount = "account" // a person (Block and report)
+)
+
+// Report statuses and actions.
+const (
+	ReportOpen      = "open"
+	ReportDismissed = "dismissed"
+	ReportRemoved   = "removed"   // the reported copy was taken down
+	ReportSuspended = "suspended" // the account behind it was suspended
+)
+
+// ReportSummary is a report in the admins' list: never the snapshot.
+type ReportSummary struct {
+	ID          string `json:"id"`
+	Kind        string `json:"kind"`
+	Title       string `json:"title"`
+	Reason      string `json:"reason"`
+	Reporter    string `json:"reporter"` // a name, or "a visitor"
+	AccountID   string `json:"account_id"`
+	AccountName string `json:"account_name"`
+	Status      string `json:"status"`
+	HandledBy   string `json:"handled_by,omitempty"` // the admin handling it
+	CreatedAt   int64  `json:"created_at"`
+}
+
+// AccountReportList is the reports, open first.
+type AccountReportList struct {
+	Reports []ReportSummary `json:"reports"`
+}
+
+// ReportView is one report with the snapshot of what was reported. Only the
+// admin handling the report sees it (R66).
+type ReportView struct {
+	ReportSummary
+	Snapshot string `json:"snapshot"` // text of the reported copy as it was
+}
+
+// ReportResolveInput closes a report: dismiss, remove or suspend.
+type ReportResolveInput struct {
+	Action string `json:"action"`
+	Note   string `json:"note,omitempty"`
+}
+
+// AdminAction is one entry of the admins' log.
+type AdminAction struct {
+	At     int64  `json:"at"`
+	Actor  string `json:"actor"`
+	Action string `json:"action"`
+	Target string `json:"target"`
+	Detail string `json:"detail,omitempty"`
+}
+
+// AdminLog is what admins did, newest first.
+type AdminLog struct {
+	Items []AdminAction `json:"items"`
+}
+
+// ImportOutput says what an import added.
+type ImportOutput struct {
+	Artifacts int `json:"artifacts"`
+	Files     int `json:"files"`
+}

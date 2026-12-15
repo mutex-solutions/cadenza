@@ -3,6 +3,7 @@ package httpapi
 import (
 	"net/http"
 
+	"github.com/mutex-solutions/cadenza/internal/adapters/specmap"
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
@@ -17,7 +18,7 @@ func (a *API) linkHandlers() map[string]handler {
 			if err != nil {
 				return err
 			}
-			return ok(w, out)
+			return ok(w, specmap.LinkResolutionToSpec(out))
 		},
 	}
 }

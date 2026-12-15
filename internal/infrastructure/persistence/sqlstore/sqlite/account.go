@@ -10,7 +10,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/sqlite/db"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 )
 
@@ -99,8 +98,8 @@ func (r *repo) OwnersWithoutAccount(ctx context.Context) ([]account.Account, err
 	return out, wrap(err, "list owners")
 }
 
-func (r *repo) Usage(ctx context.Context, id kernel.OwnerID) (spec.Usage, error) {
-	var u spec.Usage
+func (r *repo) Usage(ctx context.Context, id kernel.OwnerID) (account.Usage, error) {
+	var u account.Usage
 	var err error
 	if u.Artifacts, err = r.q.CountArtifacts(ctx, string(id)); err != nil {
 		return u, wrap(err, "count artifacts")
@@ -112,9 +111,9 @@ func (r *repo) Usage(ctx context.Context, id kernel.OwnerID) (spec.Usage, error)
 	return u, wrap(err, "count machines")
 }
 
-func (r *repo) AllUsage(ctx context.Context) (map[kernel.OwnerID]spec.Usage, error) {
-	out := map[kernel.OwnerID]spec.Usage{}
-	add := func(owner string, f func(*spec.Usage)) {
+func (r *repo) AllUsage(ctx context.Context) (map[kernel.OwnerID]account.Usage, error) {
+	out := map[kernel.OwnerID]account.Usage{}
+	add := func(owner string, f func(*account.Usage)) {
 		u := out[kernel.OwnerID(owner)]
 		f(&u)
 		out[kernel.OwnerID(owner)] = u
@@ -124,18 +123,18 @@ func (r *repo) AllUsage(ctx context.Context) (map[kernel.OwnerID]spec.Usage, err
 		return nil, wrap(err, "count artifacts")
 	}
 	for _, x := range arts {
-		add(x.OwnerID, func(u *spec.Usage) { u.Artifacts = x.N })
+		add(x.OwnerID, func(u *account.Usage) { u.Artifacts = x.N })
 	}
 	bytes, err := r.q.SumFileBytesByAccount(ctx)
 	if err != nil {
 		return nil, wrap(err, "sum file sizes")
 	}
 	for _, x := range bytes {
-		add(x.OwnerID, func(u *spec.Usage) { u.Bytes = x.N })
+		add(x.OwnerID, func(u *account.Usage) { u.Bytes = x.N })
 	}
 	machines, err := r.q.CountMachinesByAccount(ctx)
 	for _, x := range machines {
-		add(x.OwnerID, func(u *spec.Usage) { u.Machines = x.N })
+		add(x.OwnerID, func(u *account.Usage) { u.Machines = x.N })
 	}
 	return out, wrap(err, "count machines")
 }

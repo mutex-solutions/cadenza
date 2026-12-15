@@ -5,20 +5,19 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 )
 
 func testAccounts(t *testing.T, s Store) {
 	r := s.Account()
-	owner := &account.Account{ID: "o_1", Role: spec.RoleOwner, CreatedAt: t0}
-	mai := &account.Account{ID: "o_2", Email: "mai@acme.dev", Name: "Mai", Role: spec.RoleMember, CreatedAt: t0.Add(time.Second)}
+	owner := &account.Account{ID: "o_1", Role: account.RoleOwner, CreatedAt: t0}
+	mai := &account.Account{ID: "o_2", Email: "mai@acme.dev", Name: "Mai", Role: account.RoleMember, CreatedAt: t0.Add(time.Second)}
 	must(t, r.CreateAccount(ctx, owner))
 	must(t, r.CreateAccount(ctx, mai))
-	if err := r.CreateAccount(ctx, &account.Account{ID: "o_3", Role: spec.RoleOwner, CreatedAt: t0}); err == nil {
+	if err := r.CreateAccount(ctx, &account.Account{ID: "o_3", Role: account.RoleOwner, CreatedAt: t0}); err == nil {
 		t.Fatal("a second owner must be refused")
 	}
-	if err := r.CreateAccount(ctx, &account.Account{ID: "o_4", Email: "mai@acme.dev", Role: spec.RoleMember, CreatedAt: t0}); err == nil {
+	if err := r.CreateAccount(ctx, &account.Account{ID: "o_4", Email: "mai@acme.dev", Role: account.RoleMember, CreatedAt: t0}); err == nil {
 		t.Fatal("two accounts with one address must be refused")
 	}
 	got, err := r.GetAccountByEmail(ctx, "mai@acme.dev")
@@ -33,10 +32,10 @@ func testAccounts(t *testing.T, s Store) {
 }
 
 func testRolesAndSuspension(t *testing.T, r account.Store) {
-	if ok, err := r.SetRole(ctx, "o_1", spec.RoleMember); err != nil || ok {
+	if ok, err := r.SetRole(ctx, "o_1", account.RoleMember); err != nil || ok {
 		t.Fatalf("the owner's role must not change: %v %v", ok, err)
 	}
-	if ok, err := r.SetRole(ctx, "o_2", spec.RoleAdmin); err != nil || !ok {
+	if ok, err := r.SetRole(ctx, "o_2", account.RoleAdmin); err != nil || !ok {
 		t.Fatalf("set role: %v %v", ok, err)
 	}
 	at := t0.Add(time.Hour)
@@ -52,7 +51,7 @@ func testRolesAndSuspension(t *testing.T, r account.Store) {
 	must(t, err)
 	n, err := r.CountAccounts(ctx)
 	must(t, err)
-	if len(ids) != 1 || ids[0] != "o_2" || len(all) != 2 || all[1].Role != spec.RoleAdmin || n != 2 {
+	if len(ids) != 1 || ids[0] != "o_2" || len(all) != 2 || all[1].Role != account.RoleAdmin || n != 2 {
 		t.Fatalf("suspended %v, all %+v, count %d", ids, all, n)
 	}
 }
@@ -87,9 +86,9 @@ func testQuotasAndUsage(t *testing.T, s Store) {
 
 func testInvites(t *testing.T, s Store) {
 	r := s.Account()
-	open := &account.Invite{ID: "iv_1", TokenHash: "h1", Email: "a@x.dev", Role: spec.RoleMember, InvitedBy: owner, CreatedAt: t0,
+	open := &account.Invite{ID: "iv_1", TokenHash: "h1", Email: "a@x.dev", Role: account.RoleMember, InvitedBy: owner, CreatedAt: t0,
 		ExpiresAt: t0.Add(account.InviteTTL)}
-	old := &account.Invite{ID: "iv_2", TokenHash: "h2", Email: "b@x.dev", Role: spec.RoleAdmin, InvitedBy: owner,
+	old := &account.Invite{ID: "iv_2", TokenHash: "h2", Email: "b@x.dev", Role: account.RoleAdmin, InvitedBy: owner,
 		CreatedAt: t0.Add(-15 * 24 * time.Hour), ExpiresAt: t0.Add(-time.Hour)}
 	must(t, r.CreateInvite(ctx, open))
 	must(t, r.CreateInvite(ctx, old))
@@ -128,8 +127,8 @@ func testInvites(t *testing.T, s Store) {
 
 func testReportsAndLog(t *testing.T, s Store) {
 	r := s.Account()
-	rep := &account.Report{ID: "rp_1", Kind: spec.ReportCopy, AccountID: "o_2", TargetRef: "c_1", Title: "Airdrop", Reason: "scam",
-		Reporter: "a visitor", Snapshot: "Connect your wallet", Status: spec.ReportOpen, CreatedAt: t0}
+	rep := &account.Report{ID: "rp_1", Kind: account.ReportCopy, AccountID: "o_2", TargetRef: "c_1", Title: "Airdrop", Reason: "scam",
+		Reporter: "a visitor", Snapshot: "Connect your wallet", Status: account.ReportOpen, CreatedAt: t0}
 	must(t, r.CreateAccountReport(ctx, rep))
 	list, err := r.ListAccountReports(ctx)
 	must(t, err)
@@ -143,10 +142,10 @@ func testReportsAndLog(t *testing.T, s Store) {
 	if got.HandledBy != "o_admin" || got.Snapshot != "Connect your wallet" {
 		t.Fatalf("report = %+v (the first admin keeps it)", got)
 	}
-	if ok, _ := r.CloseAccountReport(ctx, "rp_1", spec.ReportDismissed, "fine", t0); !ok {
+	if ok, _ := r.CloseAccountReport(ctx, "rp_1", account.ReportDismissed, "fine", t0); !ok {
 		t.Fatal("close")
 	}
-	if ok, _ := r.CloseAccountReport(ctx, "rp_1", spec.ReportSuspended, "", t0); ok {
+	if ok, _ := r.CloseAccountReport(ctx, "rp_1", account.ReportSuspended, "", t0); ok {
 		t.Fatal("a report closes once")
 	}
 	must(t, r.AddAction(ctx, &account.Action{ID: "al_1", At: t0, Actor: owner, Action: "role", Target: "o_2", Detail: "admin"}))
@@ -166,7 +165,7 @@ func testOwnersWithoutAccount(t *testing.T, s Store) {
 	if len(list) != 1 || list[0].ID != "o_1" {
 		t.Fatalf("owners without account = %+v", list)
 	}
-	must(t, s.Account().CreateAccount(ctx, &account.Account{ID: "o_1", Role: spec.RoleOwner, CreatedAt: t0}))
+	must(t, s.Account().CreateAccount(ctx, &account.Account{ID: "o_1", Role: account.RoleOwner, CreatedAt: t0}))
 	if list, _ := s.Account().OwnersWithoutAccount(ctx); len(list) != 0 {
 		t.Fatalf("still listed: %+v", list)
 	}

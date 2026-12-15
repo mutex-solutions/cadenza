@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 // Repo is the storage accounts need. Get* methods return a kernel NotFound
@@ -28,8 +27,8 @@ type Repo interface {
 
 	// Usage counts artifacts, stored bytes and live machines: of one account,
 	// or of every account by id.
-	Usage(ctx context.Context, id kernel.OwnerID) (spec.Usage, error)
-	AllUsage(ctx context.Context) (map[kernel.OwnerID]spec.Usage, error)
+	Usage(ctx context.Context, id kernel.OwnerID) (Usage, error)
+	AllUsage(ctx context.Context) (map[kernel.OwnerID]Usage, error)
 	// AllQuotas are the accounts with their own limits.
 	AllQuotas(ctx context.Context) (map[kernel.OwnerID]Quota, error)
 	SetQuota(ctx context.Context, id kernel.OwnerID, q Quota, at time.Time) error

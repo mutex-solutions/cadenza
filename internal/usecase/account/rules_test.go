@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 func TestNormalizeEmail(t *testing.T) {
@@ -66,12 +65,12 @@ func TestAccountLabelAndRoles(t *testing.T) {
 	if a.Label() != "o_1" || a.Admin() {
 		t.Fatalf("label %q admin %v", a.Label(), a.Admin())
 	}
-	a.Email, a.Role = "mai@acme.dev", spec.RoleAdmin
+	a.Email, a.Role = "mai@acme.dev", RoleAdmin
 	if a.Label() != "mai@acme.dev" || !a.Admin() {
 		t.Fatal("email label, admin")
 	}
 	a.Name = "Mai"
-	if a.Label() != "Mai" || validRole(spec.RoleOwner) || !validRole(spec.RoleMember) {
+	if a.Label() != "Mai" || validRole(RoleOwner) || !validRole(RoleMember) {
 		t.Fatal("name label; the owner role is never given")
 	}
 }

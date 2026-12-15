@@ -5,8 +5,8 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/linksdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 // Link is a parsed canonical address: https://<host>/<a|p|s>/<id>.
@@ -19,10 +19,10 @@ type Link struct {
 
 // prefixes maps the first path segment to the link's kind. /t/ is the
 // address before v0.2 and still means an artifact.
-var prefixes = map[string]string{"a": spec.LinkArtifact, "t": spec.LinkArtifact, "p": spec.LinkPublic, "s": spec.LinkShared}
+var prefixes = map[string]string{"a": linksdomain.LinkArtifact, "t": linksdomain.LinkArtifact, "p": linksdomain.LinkPublic, "s": linksdomain.LinkShared}
 
 // paths maps a kind back to its canonical path segment.
-var paths = map[string]string{spec.LinkArtifact: "a", spec.LinkPublic: "p", spec.LinkShared: "s"}
+var paths = map[string]string{linksdomain.LinkArtifact: "a", linksdomain.LinkPublic: "p", linksdomain.LinkShared: "s"}
 
 // idPattern is what ids and slugs look like.
 var idPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
