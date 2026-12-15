@@ -1,0 +1,165 @@
+package postgres
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/mutex-solutions/cadenza/internal/adapter/sqlstore"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+)
+
+// RestoreInput is a snapshot to load: the folder of <table>.copy files,
+// the tables in load order and the schema version they were taken at.
+type RestoreInput struct {
+	Dir           string
+	Tables        []string
+	SchemaVersion int64
+	// Force drops the tables already in the database first.
+	Force bool
+}
+
+// Restore loads a Snapshot into the database at url: it builds the schema
+// the snapshot was taken at, copies the rows in, moves the identity
+// sequences past them and runs the remaining migrations. The server must be
+// stopped: Restore takes the writer claim a server holds and fails with
+// OtherWriterError while one runs. A database that already has tables is
+// emptied only with Force.
+func Restore(ctx context.Context, url string, in RestoreInput) (err error) {
+	st, err := connect(ctx, url)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, st.Close()) }()
+	release, err := st.claim(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, release()) }()
+	conn, err := pgx.Connect(ctx, url)
+	if err != nil {
+		return fmt.Errorf("connect to postgres: %w", err)
+	}
+	defer conn.Close(context.WithoutCancel(ctx))
+	if err := emptyDatabase(ctx, conn, in.Force); err != nil {
+		return err
+	}
+	if err := sqlstore.MigrateTo(ctx, st.db, "postgres", in.SchemaVersion); err != nil {
+		return err
+	}
+	if err := load(ctx, conn, in); err != nil {
+		return err
+	}
+	return sqlstore.Migrate(ctx, st.db, "postgres")
+}
+
+// connect opens the database without migrating it: the schema is rebuilt
+// to the snapshot's version first.
+func connect(ctx context.Context, url string) (*Store, error) {
+	sdb, err := sqlstore.OpenDB("pgx", url, nil)
+	if err != nil {
+		return nil, fmt.Errorf("open postgres: %w", err)
+	}
+	if err := sdb.PingContext(ctx); err != nil {
+		return nil, errors.Join(fmt.Errorf("open postgres: %w", err), sdb.Close())
+	}
+	return &Store{db: sdb}, nil
+}
+
+// claim takes the advisory lock a running server holds, without the event
+// sequence check (the events table may not exist yet).
+func (s *Store) claim(ctx context.Context) (func() error, error) {
+	conn, err := s.db.Conn(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("claim database: %w", err)
+	}
+	var got bool
+	if err := conn.QueryRowContext(ctx, "SELECT pg_try_advisory_lock($1)", writerLockKey).Scan(&got); err != nil || !got {
+		return nil, errors.Join(err, sqlstore.OtherWriterError(), conn.Close())
+	}
+	// Closing the connection ends the session, which drops the lock.
+	return conn.Close, nil
+}
+
+// emptyDatabase refuses a database with tables, or drops them when forced.
+func emptyDatabase(ctx context.Context, conn *pgx.Conn, force bool) error {
+	rows, err := conn.Query(ctx, `SELECT tablename FROM pg_tables WHERE schemaname = current_schema()`)
+	if err != nil {
+		return err
+	}
+	tables, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil || len(tables) == 0 {
+		return err
+	}
+	if !force {
+		return kernel.Conflict("the database already has %d tables", len(tables)).
+			WithFix("restore into an empty database, or pass --force to drop its tables first")
+	}
+	for _, t := range tables {
+		if _, err := conn.Exec(ctx, "DROP TABLE IF EXISTS "+pgx.Identifier{t}.Sanitize()+" CASCADE"); err != nil {
+			return fmt.Errorf("drop table %s: %w", t, err)
+		}
+	}
+	return nil
+}
+
+// load copies every table in, in one transaction, then moves each identity
+// past the highest row so new rows get new numbers.
+func load(ctx context.Context, conn *pgx.Conn, in RestoreInput) error {
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(context.WithoutCancel(ctx)) //nolint:errcheck // after Commit it does nothing
+	for _, t := range in.Tables {
+		if err := copyIn(ctx, tx.Conn(), t, filepath.Join(in.Dir, t+".copy")); err != nil {
+			return err
+		}
+	}
+	if err := resetIdentities(ctx, tx); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+func copyIn(ctx context.Context, conn *pgx.Conn, table, path string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	if _, err := conn.PgConn().CopyFrom(ctx, f, "COPY "+pgx.Identifier{table}.Sanitize()+" FROM STDIN"); err != nil {
+		return fmt.Errorf("load table %s: %w", table, err)
+	}
+	return nil
+}
+
+// resetIdentities sets each identity or serial column's sequence to the
+// column's highest value.
+func resetIdentities(ctx context.Context, tx pgx.Tx) error {
+	rows, err := tx.Query(ctx, `SELECT table_name, column_name FROM information_schema.columns
+		WHERE table_schema = current_schema() AND (is_identity = 'YES' OR column_default LIKE 'nextval(%')`)
+	if err != nil {
+		return err
+	}
+	type col struct{ table, column string }
+	cols, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (col, error) {
+		var c col
+		return c, r.Scan(&c.table, &c.column)
+	})
+	if err != nil {
+		return err
+	}
+	for _, c := range cols {
+		t, k := pgx.Identifier{c.table}.Sanitize(), pgx.Identifier{c.column}.Sanitize()
+		q := fmt.Sprintf(`SELECT setval(pg_get_serial_sequence($1, $2), COALESCE(MAX(%s), 1), MAX(%s) IS NOT NULL) FROM %s`, k, k, t)
+		if _, err := tx.Exec(ctx, q, c.table, c.column); err != nil {
+			return fmt.Errorf("reset the sequence of %s.%s: %w", c.table, c.column, err)
+		}
+	}
+	return nil
+}

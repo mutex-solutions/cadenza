@@ -12,6 +12,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io/fs"
+	"math"
 	"sort"
 	"strconv"
 	"strings"
@@ -23,6 +24,12 @@ var schemaFS embed.FS
 // Migrate applies the engine's schema files that have not run yet, in name
 // order, each in its own transaction. Engine is "sqlite" or "postgres".
 func Migrate(ctx context.Context, db *sql.DB, engine string) error {
+	return migrateTo(ctx, db, engine, math.MaxInt64)
+}
+
+// migrateTo is Migrate up to and including version last (tests of a
+// migration start from the version before it).
+func migrateTo(ctx context.Context, db *sql.DB, engine string, last int64) error {
 	if _, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (version BIGINT PRIMARY KEY)`); err != nil {
 		return fmt.Errorf("create schema_migrations: %w", err)
 	}
@@ -36,6 +43,9 @@ func Migrate(ctx context.Context, db *sql.DB, engine string) error {
 		v, err := strconv.ParseInt(strings.SplitN(base, "_", 2)[0], 10, 64)
 		if err != nil {
 			return fmt.Errorf("schema file %s must start with a number", base)
+		}
+		if v > last {
+			break
 		}
 		var n int
 		if err := db.QueryRowContext(ctx, rebind(engine, `SELECT COUNT(*) FROM schema_migrations WHERE version = ?`), v).Scan(&n); err != nil {
