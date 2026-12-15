@@ -6,12 +6,31 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mutex-solutions/cadenza/internal/adapter/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/adapter/sqlstore/storetest"
 )
 
 func TestStoreSuite(t *testing.T) {
 	storetest.Run(t, func(t *testing.T) storetest.Store {
 		s, err := Open(context.Background(), ":memory:")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { s.Close() })
+		return s
+	})
+}
+
+// A database from v0.1 upgrades with its data.
+func TestUpgradeFromV01(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "cadenza.db")
+	db, err := sqlstore.OpenDB("sqlite", dsnFor(path, roleWriter), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	storetest.Upgrade(t, db, "sqlite", func(t *testing.T) storetest.Store {
+		s, err := Open(context.Background(), path)
 		if err != nil {
 			t.Fatal(err)
 		}

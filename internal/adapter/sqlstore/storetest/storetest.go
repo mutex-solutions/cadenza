@@ -18,6 +18,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/library"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/notify"
+	"github.com/mutex-solutions/cadenza/internal/permission"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
@@ -25,6 +26,7 @@ import (
 type Store interface {
 	Access() access.Store
 	Library() library.Store
+	Permission() permission.Store
 	Files() files.Repo
 	Catalog() catalog.Repo
 	Notify() notify.Repo
@@ -36,20 +38,30 @@ type Store interface {
 // return an empty store.
 func Run(t *testing.T, open func(t *testing.T) Store) {
 	tests := map[string]func(*testing.T, Store){
-		"Access":       testAccess,
-		"Threads":      testThreads,
-		"ThreadCounts": testThreadCounts,
-		"Posts":        testPosts,
-		"Questions":    testQuestions,
-		"Replies":      testReplies,
-		"Transactions": testTransactions,
-		"Events":       testEvents,
-		"MaxSeq":       testMaxSeq,
-		"EventOrder":   testEventOrder,
-		"Files":        testFiles,
-		"Catalog":      testCatalog,
-		"Notify":       testNotify,
-		"Settings":     testSettings,
+		"Access":           testAccess,
+		"Threads":          testThreads,
+		"ThreadCounts":     testThreadCounts,
+		"Posts":            testPosts,
+		"Questions":        testQuestions,
+		"Replies":          testReplies,
+		"Transactions":     testTransactions,
+		"Events":           testEvents,
+		"MaxSeq":           testMaxSeq,
+		"EventOrder":       testEventOrder,
+		"Files":            testFiles,
+		"Catalog":          testCatalog,
+		"Notify":           testNotify,
+		"Settings":         testSettings,
+		"Levels":           testLevelsAndSettings,
+		"Grants":           testGrants,
+		"PolicyFor":        testPolicyFor,
+		"Requests":         testRequests,
+		"RequestDecisions": testRequestDecisions,
+		"Mutes":            testMutes,
+		"ArtifactFiles":    testArtifactFiles,
+		"RevokedSessions":  testRevokedSessions,
+		"RequestRace":      testRequestRace,
+		"ThreadPages":      testThreadPages,
 	}
 	for name, fn := range tests {
 		t.Run(name, func(t *testing.T) { fn(t, open(t)) })

@@ -39,7 +39,7 @@ func TestPerformanceBudgets(t *testing.T) {
 	key := sessionKey(t, s)
 
 	// A realistic inbox: 300 threads, one of them long (60 posts, questions, replies).
-	page := uploadAsOwner(t, s, "report.html", []byte("<!doctype html><p>report"))
+	page := s.uploadAs(key, "report.html", []byte("<!doctype html><p>report"))
 	page.Type = media.TypeHTML
 	var long spec.ShowOutput
 	for i := range 300 {

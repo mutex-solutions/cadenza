@@ -56,7 +56,7 @@ func newWorld(t *testing.T) *world {
 	blobSrv := httptest.NewServer(e.Blobs.Handler())
 	t.Cleanup(blobSrv.Close)
 	e.Blobs.URL = blobSrv.URL
-	api := httpapi.New(httpapi.Deps{Access: e.Access, Library: e.Library, Files: e.Files, Catalog: e.Catalog, Notify: e.Notify,
+	api := httpapi.New(httpapi.Deps{Access: e.Access, Library: e.Library, Permission: e.Permission, Files: e.Files, Catalog: e.Catalog, Notify: e.Notify,
 		Events: e.Store.Events(), Bus: e.Bus, Clock: kernel.SystemClock{}, Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Version: "test", MinCLIVersion: "0.1.0"})
 	srv := httptest.NewServer(api)

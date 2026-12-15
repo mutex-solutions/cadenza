@@ -13,7 +13,8 @@ import (
 
 // handlers maps every spec endpoint name to its implementation.
 func (a *API) handlers() map[string]handler {
-	return map[string]handler{
+	hs := a.accessHandlers()
+	for name, h := range map[string]handler{
 		// Agent calls.
 		"post": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
 			var in spec.ShowInput
@@ -108,24 +109,8 @@ func (a *API) handlers() map[string]handler {
 			}
 			return writeJSON(w, http.StatusCreated, out)
 		},
-		"upload": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
-			var in spec.UploadRequest
-			if err := decode(r, &in); err != nil {
-				return err
-			}
-			out, err := a.d.Files.PrepareUpload(r.Context(), p.Owner, in.Files)
-			if err != nil {
-				return err
-			}
-			return ok(w, out)
-		},
-		"file-url": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
-			out, err := a.d.Files.DownloadURL(r.Context(), p.Owner, r.PathValue("sha256"))
-			if err != nil {
-				return err
-			}
-			return ok(w, out)
-		},
+		"upload":   a.upload,
+		"file-url": a.fileURL,
 
 		// Pairing and keys.
 		"pair-start": func(w http.ResponseWriter, r *http.Request, _ *access.Principal) error {
@@ -322,7 +307,10 @@ func (a *API) handlers() map[string]handler {
 			}
 			return ok(w, out)
 		},
+	} {
+		hs[name] = h
 	}
+	return hs
 }
 
 func done(w http.ResponseWriter, err error) error {

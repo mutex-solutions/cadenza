@@ -9,13 +9,6 @@ import (
 	"strings"
 )
 
-// MigrateTo applies the engine's schema files up to and including version
-// last, and no further. A restore rebuilds the schema a backup was taken
-// at, loads its rows, then migrates the rest of the way.
-func MigrateTo(ctx context.Context, db *sql.DB, engine string, last int64) error {
-	return migrateTo(ctx, db, engine, last)
-}
-
 // LatestVersion is the newest schema version this build knows for engine.
 func LatestVersion(engine string) (int64, error) {
 	files, err := fs.Glob(schemaFS, "schema/"+engine+"/*.sql")

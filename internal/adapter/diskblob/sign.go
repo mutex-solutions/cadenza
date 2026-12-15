@@ -27,6 +27,9 @@ type link struct {
 	size   int64
 }
 
+// VerifiesHash is true: Handler refuses bytes whose SHA-256 differs.
+func (s *Store) VerifiesHash() bool { return true }
+
 // PresignPut signs a PUT of ref's bytes to Handler. The client must send the
 // returned Content-Type; Handler rejects bytes whose size or SHA-256 differ
 // from ref.

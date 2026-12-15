@@ -33,8 +33,8 @@ func setup(t *testing.T) *fixture {
 }
 
 func (f *fixture) uiChange(t *testing.T) spec.Attachment {
-	before := f.Upload("before.webp", media.TypeWebP, []byte("before-bytes"))
-	after := f.Upload("after.webp", media.TypeWebP, []byte("after-bytes"))
+	before := f.UploadAs(t, f.a, "before.webp", media.TypeWebP, []byte("before-bytes"))
+	after := f.UploadAs(t, f.a, "after.webp", media.TypeWebP, []byte("after-bytes"))
 	data, _ := json.Marshal(map[string]any{
 		"summary": "Promo field below total; one step instead of two.",
 		"before":  map[string]any{"file": before},
@@ -103,7 +103,7 @@ func TestShowContinuesLatestThreadAndHonoursNew(t *testing.T) {
 
 func TestShowValidation(t *testing.T) {
 	f := setup(t)
-	file := f.Upload("report.html", media.TypeHTML, []byte("<!doctype html><p>hi"))
+	file := f.UploadAs(t, f.a, "report.html", media.TypeHTML, []byte("<!doctype html><p>hi"))
 	missing := media.FileRef{SHA256: strings.Repeat("c", 64), Size: 5, Type: media.TypePDF, Name: "x.pdf"}
 	cases := map[string]spec.ShowInput{
 		"no title":       {RetryID: "r", Attachments: []spec.Attachment{{File: &file}}},
@@ -236,19 +236,21 @@ func TestReplaceAndDismiss(t *testing.T) {
 	}
 }
 
+// At the default level another machine sees the thread is listed (it answers
+// "ask", forbidden) but can neither continue it nor reach its questions.
 func TestOtherMachinesCannotSeeThreads(t *testing.T) {
 	f := setup(t)
 	show, _ := f.Library.Show(ctx, f.a, spec.ShowInput{Title: "x", RetryID: "r1", Attachments: []spec.Attachment{f.uiChange(t)}})
 	ask, _ := f.Library.Ask(ctx, f.a, spec.AskInput{Text: "q?", RetryID: "q1"})
 	otherMK := f.Machine(t, "vm-04")
 	_, other := f.Session(t, otherMK, "session-x")
-	if _, err := f.Library.Show(ctx, other, spec.ShowInput{Title: "x", ThreadID: show.ThreadID, RetryID: "r9", Attachments: []spec.Attachment{f.uiChange(t)}}); !kernel.Is(err, kernel.KindNotFound) {
+	if _, err := f.Library.Show(ctx, other, spec.ShowInput{Title: "x", ThreadID: show.ThreadID, RetryID: "r9", Attachments: []spec.Attachment{{Template: "progress", Data: json.RawMessage(`{"summary":"x"}`)}}}); !kernel.Is(err, kernel.KindForbidden) {
 		t.Fatal("another machine posted to the thread")
 	}
-	if _, _, err := f.Library.QuestionState(ctx, other, ask.QuestionID); !kernel.Is(err, kernel.KindNotFound) {
+	if _, _, err := f.Library.QuestionState(ctx, other, ask.QuestionID); !kernel.Is(err, kernel.KindForbidden) {
 		t.Fatal("another machine read the question")
 	}
-	if err := f.Library.Done(ctx, other, show.ThreadID, ""); !kernel.Is(err, kernel.KindNotFound) {
+	if err := f.Library.Done(ctx, other, show.ThreadID, ""); !kernel.Is(err, kernel.KindForbidden) {
 		t.Fatal("another machine finished the thread")
 	}
 	list, _ := f.Library.AgentThreads(ctx, other)
@@ -263,16 +265,30 @@ func TestAdoptionMovesUndeliveredReplies(t *testing.T) {
 	if _, err := f.Library.AddReply(ctx, f.owner, spec.ReplyInput{PostID: show.PostID, Kind: spec.ReplyNote, Text: "looks good"}); err != nil {
 		t.Fatal(err)
 	}
-	// After /clear the agent has a new session id on the same machine.
+	// Another session on the same machine while the holder is live: it may
+	// not take the thread over, and the note stays with the holder.
 	_, next := f.Session(t, f.mk, "session-2")
+	if list, _ := f.Library.AgentThreads(ctx, next); len(list.Threads) != 0 {
+		t.Fatal("a live session's thread is not another session's to continue")
+	}
+	round2 := spec.ShowInput{Title: "round 2", ThreadID: show.ThreadID, RetryID: "r2", Attachments: []spec.Attachment{f.uiChange(t)}}
+	if _, err := f.Library.Show(ctx, next, round2); !kernel.Is(err, kernel.KindForbidden) {
+		t.Fatalf("posting into a live session's thread: %v", err)
+	}
+	if r, _ := f.Library.Responses(ctx, f.a); len(r.Items) != 1 {
+		t.Fatal("undelivered replies stay with a live session")
+	}
+	// After /clear: the old session has been idle for AdoptAfterIdle, and
+	// the same agent's new session continues the thread.
+	f.Clock.Advance(library.AdoptAfterIdle)
 	list, _ := f.Library.AgentThreads(ctx, next)
 	if len(list.Threads) != 1 {
-		t.Fatal("a new session on the same machine must see open threads")
+		t.Fatal("after /clear the agent's new session must see its open threads")
 	}
 	if r, _ := f.Library.Responses(ctx, next); len(r.Items) != 0 {
 		t.Fatal("not adopted yet")
 	}
-	if _, err := f.Library.Show(ctx, next, spec.ShowInput{Title: "round 2", ThreadID: show.ThreadID, RetryID: "r2", Attachments: []spec.Attachment{f.uiChange(t)}}); err != nil {
+	if _, err := f.Library.Show(ctx, next, round2); err != nil {
 		t.Fatal(err)
 	}
 	r, _ := f.Library.Responses(ctx, next)
@@ -403,8 +419,8 @@ func TestStorageDownFailsClearly(t *testing.T) {
 
 func TestTemplateImagePreviewsAreRecorded(t *testing.T) {
 	f := setup(t)
-	preview := f.Upload("p.webp", media.TypeWebP, []byte("preview"))
-	after := f.Upload("after.webp", media.TypeWebP, []byte("after"))
+	preview := f.UploadAs(t, f.a, "p.webp", media.TypeWebP, []byte("preview"))
+	after := f.UploadAs(t, f.a, "after.webp", media.TypeWebP, []byte("after"))
 	after.PreviewSHA256 = preview.SHA256
 	data, _ := json.Marshal(map[string]any{"summary": "x", "after": map[string]any{"file": after}})
 	if _, err := f.Library.Show(ctx, f.a, spec.ShowInput{Title: "x", RetryID: "r1", Attachments: []spec.Attachment{{Template: "ui-change", Data: data}}}); err != nil {

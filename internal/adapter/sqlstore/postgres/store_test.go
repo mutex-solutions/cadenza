@@ -27,6 +27,28 @@ func TestStoreSuite(t *testing.T) {
 	})
 }
 
+// A database from v0.1 upgrades with its data.
+func TestUpgradeFromV01(t *testing.T) {
+	url := os.Getenv("CADENZA_TEST_POSTGRES")
+	if url == "" {
+		t.Skip("CADENZA_TEST_POSTGRES not set")
+	}
+	reset(t, url)
+	db, err := sql.Open("pgx", url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	storetest.Upgrade(t, db, "postgres", func(t *testing.T) storetest.Store {
+		s, err := Open(context.Background(), url)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { s.Close() })
+		return s
+	})
+}
+
 func reset(t *testing.T, url string) {
 	t.Helper()
 	db, err := sql.Open("pgx", url)

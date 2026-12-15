@@ -25,6 +25,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/library"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/permission"
 	"github.com/mutex-solutions/cadenza/internal/server/backup"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
@@ -36,6 +37,7 @@ var ctx = context.Background()
 type stores interface {
 	Access() access.Store
 	Library() library.Store
+	Permission() permission.Store
 	Files() files.Repo
 	Catalog() catalog.Repo
 	ClaimWriter(ctx context.Context) (func() error, error)
@@ -138,8 +140,10 @@ func seed(t *testing.T, st stores, blobDir, title string) {
 	acc := access.NewService(st.Access(), clock, bus)
 	fs := files.NewService(st.Files(), blobs, clock)
 	cat := catalog.NewService(st.Catalog(), testkit.Markdown{}, clock)
+	perms := permission.NewService(permission.Deps{Store: st.Permission(), Artifacts: library.Artifacts{Store: st.Library()},
+		Subjects: acc, Clock: clock, Publisher: bus})
 	lib := library.NewService(library.Deps{Store: st.Library(), Files: fs, Templates: cat, Renderer: testkit.Markdown{},
-		Clock: clock, Publisher: bus, BaseURL: "http://x"})
+		Clock: clock, Publisher: bus, BaseURL: "http://x", Permissions: perms, Sessions: acc})
 	if err := acc.Setup(ctx, "correct horse battery"); err != nil && !kernel.Is(err, kernel.KindConflict) {
 		t.Fatal(err)
 	}
@@ -180,6 +184,38 @@ func seed(t *testing.T, st stores, blobDir, title string) {
 		t.Fatal(err)
 	}
 	if _, err := lib.Answer(ctx, owner.Owner, q.QuestionID, spec.AnswerInput{Choice: "yes", Text: "go"}); err != nil {
+		t.Fatal(err)
+	}
+	seedAccess(t, st, acc, m, a, show.ThreadID)
+}
+
+// seedAccess fills every permission table: the level, an artifact's rule, a
+// grant, a request answered with a mute, and the request lock.
+func seedAccess(t *testing.T, st stores, acc *access.Service, m *access.Principal, a library.Actor, thread string) {
+	t.Helper()
+	clock, bus := kernel.SystemClock{}, eventlog.NewBus(0)
+	perms := permission.NewService(permission.Deps{Store: st.Permission(), Artifacts: library.Artifacts{Store: st.Library()},
+		Subjects: acc, Clock: clock, Publisher: bus})
+	if _, err := perms.SetLevel(ctx, a.Owner, spec.LevelOwnWork); err != nil {
+		t.Fatal(err)
+	}
+	if err := perms.SetArtifactAccess(ctx, a.Owner, thread, spec.ArtifactAccessInput{Rule: spec.RuleMachine, MachineID: a.MachineID}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := perms.AddGrant(ctx, a.Owner, spec.GrantInput{ArtifactID: thread, Scope: spec.ScopeSession, SubjectID: a.SessionID}); err != nil {
+		t.Fatal(err)
+	}
+	other, err := acc.MintSessionKey(ctx, m, spec.SessionKeyInput{Agent: "codex", AgentSessionID: "other-" + thread})
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := permission.Viewer{Owner: a.Owner, MachineID: a.MachineID, SessionID: other.SessionID}
+	canvas := permission.Artifact{ID: thread + "-canvas", Owner: a.Owner, Author: permission.AuthorOwner}
+	out, err := perms.Request(ctx, v, canvas, "to check")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := perms.DecideRequest(ctx, a.Owner, out.RequestID, spec.DecisionDenyMuteSession); err != nil {
 		t.Fatal(err)
 	}
 }

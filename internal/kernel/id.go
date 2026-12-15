@@ -10,19 +10,28 @@ import (
 // easy to read aloud.
 var idEncoding = base32.NewEncoding("abcdefghijklmnopqrstuvwxyz234567").WithPadding(base32.NoPadding)
 
-// NewID returns prefix + "_" + 16 random characters (80 bits), e.g. "t_k3j…".
+// Id lengths after the prefix: new ids carry 128 random bits (ADR-0003, R9:
+// at least 96, so nobody can guess one); ids made before v0.2 carry 80 and
+// keep working.
+const (
+	idChars       = 26 // 16 bytes in base32
+	legacyIDChars = 16 // 10 bytes in base32
+)
+
+// NewID returns prefix + "_" + 26 random characters (128 bits), e.g. "t_k3j…".
 func NewID(prefix string) string {
-	var b [10]byte
+	var b [16]byte
 	if _, err := rand.Read(b[:]); err != nil {
 		panic("kernel: crypto/rand failed: " + err.Error())
 	}
 	return prefix + "_" + idEncoding.EncodeToString(b[:])
 }
 
-// HasPrefix reports whether id was made by NewID with this prefix.
+// HasPrefix reports whether id was made by NewID with this prefix, today or
+// before v0.2 (shorter ids).
 func HasPrefix(id, prefix string) bool {
 	rest, ok := strings.CutPrefix(id, prefix+"_")
-	if !ok || len(rest) != 16 {
+	if !ok || (len(rest) != idChars && len(rest) != legacyIDChars) {
 		return false
 	}
 	for _, c := range rest {

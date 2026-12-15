@@ -1,0 +1,67 @@
+package mcphttp_test
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	"github.com/mutex-solutions/cadenza/internal/mcptools"
+	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/spec"
+)
+
+// Every MCP tool is an agent endpoint of the spec, so the guard its HTTP
+// twin declares (and httpapi's guard test checks) is the one it goes
+// through: both call the same service methods (R23).
+func TestEveryToolIsAGuardedEndpoint(t *testing.T) {
+	reachable := map[string]spec.Guard{}
+	for _, e := range spec.AgentReachable() {
+		reachable[e.Name] = e.Guard
+	}
+	for _, name := range mcptools.ToolNames(true) {
+		if g, ok := reachable[name]; !ok || g == "" {
+			t.Errorf("tool %s has no guarded agent endpoint of the same name", name)
+		}
+	}
+}
+
+// Over MCP, an agent on another machine reaches nothing of vm0's thread.
+func TestToolsAreGuarded(t *testing.T) {
+	e, srv, intruderKey := setup(t)
+	ctx := context.Background()
+	owner, _ := e.Owner(t)
+	vm0 := e.Machine(t, "vm0")
+	_, author := e.Session(t, vm0, "author")
+	ref := e.UploadAs(t, author, "shot.webp", media.TypeWebP, []byte("pixels"))
+	show, err := e.Library.Show(ctx, author, spec.ShowInput{Title: "Checkout", RetryID: "r1", Attachments: []spec.Attachment{{File: &ref}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ask, _ := e.Library.Ask(ctx, author, spec.AskInput{Text: "Keep it?", RetryID: "q1"})
+	note, _ := e.Library.AddReply(ctx, owner, spec.ReplyInput{PostID: show.PostID, Kind: spec.ReplyNote, Text: "nice"})
+	cs := connect(t, srv.URL, intruderKey)
+	for name, args := range map[string]any{
+		"post":  map[string]any{"title": "x", "thread_id": show.ThreadID, "file_refs": []media.FileRef{ref}},
+		"ask":   map[string]any{"text": "x", "thread_id": show.ThreadID},
+		"wait":  map[string]any{"question_id": ask.QuestionID, "seconds": 0},
+		"reply": map[string]any{"reply_id": note.ReplyID, "text": "mine"},
+		"done":  map[string]any{"thread_id": show.ThreadID},
+	} {
+		if out, isErr := call(t, cs, name, args); !isErr {
+			t.Errorf("%s reached vm0's thread: %s", name, out)
+		}
+	}
+	if out, _ := call(t, cs, "threads", map[string]any{}); strings.Contains(out, show.ThreadID) {
+		t.Errorf("threads listed vm0's thread: %s", out)
+	}
+	if out, _ := call(t, cs, "inbox", map[string]any{}); strings.Contains(out, note.ReplyID) {
+		t.Errorf("inbox delivered vm0's reply: %s", out)
+	}
+	// Another live session on vm0 can read the thread but waiting on its
+	// question is a clean "not yours", at once.
+	neighbourKey, _ := e.Session(t, vm0, "neighbour")
+	out, isErr := call(t, connect(t, srv.URL, neighbourKey), "wait", map[string]any{"question_id": ask.QuestionID, "seconds": 5})
+	if !isErr || !strings.Contains(out, "another agent session") {
+		t.Errorf("waiting on another session's question: %s", out)
+	}
+}

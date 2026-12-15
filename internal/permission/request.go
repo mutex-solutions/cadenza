@@ -1,0 +1,156 @@
+package permission
+
+import (
+	"time"
+	"unicode/utf8"
+
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/spec"
+)
+
+// Request limits (R10, R70, threat T4): a compromised machine can't flood
+// the owner.
+const (
+	RequestTTL        = 24 * time.Hour
+	MaxOpenPerSession = 5
+	MaxOpenPerMachine = 20
+	MaxReason         = 500 // characters
+)
+
+// Request is an agent session asking to read an artifact it can't read yet
+// (R8). There is at most one open request per session and artifact; asking
+// again merges into it.
+type Request struct {
+	ID         string
+	Owner      kernel.OwnerID
+	ArtifactID string
+	SessionID  string
+	MachineID  string
+	Reason     string // the agent's own, unverified words (R11)
+	Status     string // spec.RequestOpen, RequestAllowed, RequestDenied or RequestExpired
+	CreatedAt  time.Time
+	ExpiresAt  time.Time
+	DecidedAt  *time.Time
+}
+
+// NewRequest makes an open request from v for artifactID.
+func NewRequest(v Viewer, artifactID, reason string, now time.Time) (*Request, error) {
+	if !v.valid() || artifactID == "" {
+		return nil, kernel.Invalid("an access request needs an agent session and an artifact")
+	}
+	if n := utf8.RuneCountInString(reason); n > MaxReason {
+		return nil, kernel.Invalid("the reason is too long (%d characters; the limit is %d)", n, MaxReason).
+			WithFix("say in a sentence why you need it")
+	}
+	return &Request{ID: kernel.NewID("ar"), Owner: v.Owner, ArtifactID: artifactID, SessionID: v.SessionID, MachineID: v.MachineID,
+		Reason: reason, Status: spec.RequestOpen, CreatedAt: now, ExpiresAt: now.Add(RequestTTL)}, nil
+}
+
+// StatusAt is the request's status at now: an open request past its expiry
+// is expired.
+func (r *Request) StatusAt(now time.Time) string {
+	if r.Status == spec.RequestOpen && !now.Before(r.ExpiresAt) {
+		return spec.RequestExpired
+	}
+	return r.Status
+}
+
+// Expire closes an open request that ran out, so a new one can take its place.
+func (r *Request) Expire(now time.Time) bool {
+	if r.StatusAt(now) != spec.RequestExpired || r.Status == spec.RequestExpired {
+		return false
+	}
+	r.Status = spec.RequestExpired
+	return true
+}
+
+// Outcome is what answering a request creates: a grant for an allow, a mute
+// for a deny that mutes.
+type Outcome struct {
+	Grant *Grant
+	Mute  *Mute
+}
+
+// Decide answers the request (R12). Only an open request can be answered.
+func (r *Request) Decide(decision string, now time.Time) (Outcome, error) {
+	if st := r.StatusAt(now); st != spec.RequestOpen {
+		return Outcome{}, kernel.Conflict("the request is %s", st).WithFix("only open requests can be answered")
+	}
+	var out Outcome
+	var err error
+	switch decision {
+	case spec.DecisionAllow, spec.DecisionAllowSession:
+		scope, subject := spec.ScopeMachine, r.MachineID
+		if decision == spec.DecisionAllowSession {
+			scope, subject = spec.ScopeSession, r.SessionID
+		}
+		out.Grant, err = NewGrant(GrantSpec{Owner: r.Owner, ArtifactID: r.ArtifactID, Scope: scope, SubjectID: subject,
+			Origin: spec.OriginRequest, RequestID: r.ID}, now)
+		r.Status = spec.RequestAllowed
+	case spec.DecisionDeny:
+		r.Status = spec.RequestDenied
+	case spec.DecisionDenyMuteSession:
+		out.Mute, err = NewMute(r.Owner, spec.ScopeSession, r.SessionID, now)
+		r.Status = spec.RequestDenied
+	case spec.DecisionDenyMuteMachine:
+		out.Mute, err = NewMute(r.Owner, spec.ScopeMachine, r.MachineID, now)
+		r.Status = spec.RequestDenied
+	default:
+		return Outcome{}, kernel.Invalid("unknown decision %q", decision).WithFix("use %q, %q, %q, %q or %q",
+			spec.DecisionAllow, spec.DecisionAllowSession, spec.DecisionDeny, spec.DecisionDenyMuteSession, spec.DecisionDenyMuteMachine)
+	}
+	if err != nil {
+		return Outcome{}, err
+	}
+	r.DecidedAt = &now
+	return out, nil
+}
+
+// CheckLimits refuses a new request when the session or its machine already
+// has as many open requests as allowed (R70).
+func CheckLimits(openForSession, openForMachine int) error {
+	if openForSession >= MaxOpenPerSession {
+		return kernel.Forbidden("this session already has %d access requests waiting", openForSession).
+			WithFix("wait until the owner answers one, or until they expire after 24 hours")
+	}
+	if openForMachine >= MaxOpenPerMachine {
+		return kernel.Forbidden("this machine already has %d access requests waiting", openForMachine).
+			WithFix("wait until the owner answers one, or until they expire after 24 hours")
+	}
+	return nil
+}
+
+// Wire is the request as the owner's apps show it.
+func (r *Request) Wire(now time.Time, deniedAt time.Time) spec.AccessRequest {
+	out := spec.AccessRequest{ID: r.ID, ArtifactID: r.ArtifactID, SessionID: r.SessionID, MachineID: r.MachineID,
+		Reason: r.Reason, Status: r.StatusAt(now), CreatedAt: kernel.Millis(r.CreatedAt), ExpiresAt: kernel.Millis(r.ExpiresAt)}
+	if !deniedAt.IsZero() {
+		out.DeniedAt = kernel.Millis(deniedAt)
+	}
+	return out
+}
+
+// Mute stops access requests from a session or a whole machine (R12).
+type Mute struct {
+	ID        string
+	Owner     kernel.OwnerID
+	Scope     string // spec.ScopeSession or spec.ScopeMachine
+	SubjectID string
+	CreatedAt time.Time
+}
+
+// NewMute checks and makes a mute.
+func NewMute(owner kernel.OwnerID, scope, subjectID string, now time.Time) (*Mute, error) {
+	if scope != spec.ScopeSession && scope != spec.ScopeMachine {
+		return nil, kernel.Invalid("unknown mute scope %q", scope)
+	}
+	if owner == "" || subjectID == "" {
+		return nil, kernel.Invalid("a mute needs the %s it is for", scope)
+	}
+	return &Mute{ID: kernel.NewID("mu"), Owner: owner, Scope: scope, SubjectID: subjectID, CreatedAt: now}, nil
+}
+
+// Wire is the mute as the API shows it.
+func (m Mute) Wire() spec.Mute {
+	return spec.Mute{ID: m.ID, Scope: m.Scope, SubjectID: m.SubjectID, CreatedAt: kernel.Millis(m.CreatedAt)}
+}

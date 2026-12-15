@@ -1,0 +1,70 @@
+package storetest
+
+import (
+	"database/sql"
+	"testing"
+
+	"github.com/mutex-solutions/cadenza/internal/adapter/sqlstore"
+	"github.com/mutex-solutions/cadenza/internal/spec"
+)
+
+// v01Schema is the last schema version v0.1 shipped.
+const v01Schema = 2
+
+// legacyRows are a v0.1 thread with a file attachment, a template whose data
+// refers to an image and its preview, and a reply with a photo. Literal
+// values keep the SQL the same on both engines.
+var legacyRows = []string{
+	// Text that is not JSON must not fail the upgrade.
+	`INSERT INTO attachments (post_id, idx, template, version, data, view, file)
+	 VALUES ('p_old', 2, 'ui-change', 1, '{not json', '{}', 'nor this')`,
+	`INSERT INTO replies (id, owner_id, thread_id, post_id, question_id, session_id, kind, choice, text, verdict, spot, files,
+	 extra, seq, created_at, agent_reply)
+	 VALUES ('r_bad', 'o_1', 't_old', 'p_old', '', 's_old', 'note', '', '', '', '', '[{broken', '', 2, 1, '')`,
+	`INSERT INTO threads (id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, read_at)
+	 VALUES ('t_old', 'o_1', 's_old', 'm_old', 'Old thread', 'active', 2, 1, 1, 0)`,
+	`INSERT INTO posts (id, owner_id, thread_id, seq, title, summary, summary_html, session_id, retry_id, created_at)
+	 VALUES ('p_old', 'o_1', 't_old', 1, 'Old', '', '', 's_old', 'r_old', 1)`,
+	`INSERT INTO attachments (post_id, idx, template, version, data, view, file)
+	 VALUES ('p_old', 0, '', 0, '', '', '{"sha256":"` + legacyFile + `","size":3,"type":"text/html","name":"a.html"}')`,
+	`INSERT INTO attachments (post_id, idx, template, version, data, view, file)
+	 VALUES ('p_old', 1, 'ui-change', 1, '{"after":{"sha256":"` + legacyImage + `","preview_sha256":"` + legacyPreview +
+		`"},"changes":["x"]}', '{}', '')`,
+	`INSERT INTO replies (id, owner_id, thread_id, post_id, question_id, session_id, kind, choice, text, verdict, spot, files,
+	 extra, seq, created_at, agent_reply)
+	 VALUES ('r_old', 'o_1', 't_old', 'p_old', '', 's_old', 'note', '', '', '', '', '[{"sha256":"` + legacyPhoto + `"}]', '', 1, 1, '')`,
+}
+
+var (
+	legacyFile    = sha('1')
+	legacyImage   = sha('2')
+	legacyPreview = sha('3')
+	legacyPhoto   = sha('4')
+)
+
+// Upgrade checks the permission migration on a database with v0.1 data:
+// threads become agents' work, and every file they refer to is recorded, so
+// agents keep downloading what they could read before (R23). db is empty;
+// open opens the store on it after the migration.
+func Upgrade(t *testing.T, db *sql.DB, engine string, open func(t *testing.T) Store) {
+	must(t, sqlstore.MigrateTo(ctx, db, engine, v01Schema))
+	for _, q := range legacyRows {
+		if _, err := db.ExecContext(ctx, q); err != nil {
+			t.Fatalf("v0.1 data: %v\n%s", err, q)
+		}
+	}
+	must(t, sqlstore.Migrate(ctx, db, engine))
+	s := open(t)
+	th, err := s.Library().GetThread(ctx, owner, "t_old")
+	must(t, err)
+	if th.Author != spec.AuthorAgent {
+		t.Fatalf("a v0.1 thread is an agent's work, got author %q", th.Author)
+	}
+	for _, h := range []string{legacyFile, legacyImage, legacyPreview, legacyPhoto} {
+		ts, err := s.Library().FileThreads(ctx, owner, h)
+		must(t, err)
+		if len(ts) != 1 || ts[0].ID != "t_old" {
+			t.Errorf("file %s… after the upgrade belongs to %+v, want t_old", h[:4], ts)
+		}
+	}
+}

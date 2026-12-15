@@ -20,6 +20,16 @@ func (s *Service) Inbox(ctx context.Context, owner kernel.OwnerID, includeArchiv
 	return toList(rows), nil
 }
 
+// postView is a post as the apps and reading agents see it.
+func postView(p Post) spec.PostView {
+	pv := spec.PostView{ID: p.ID, Seq: p.Seq, Title: p.Title, SummaryHTML: p.SummaryHTML, CreatedAt: kernel.Millis(p.CreatedAt),
+		Attachments: make([]spec.AttachmentView, 0, len(p.Attachments))}
+	for _, a := range p.Attachments {
+		pv.Attachments = append(pv.Attachments, spec.AttachmentView{Index: a.Index, Template: a.Template, Version: a.Version, Data: a.View, File: a.File})
+	}
+	return pv
+}
+
 // ThreadView is one thread with everything in it.
 func (s *Service) ThreadView(ctx context.Context, owner kernel.OwnerID, id string) (spec.ThreadView, error) {
 	row, err := s.store.GetThreadRow(ctx, owner, id)
@@ -40,12 +50,7 @@ func (s *Service) ThreadView(ctx context.Context, owner kernel.OwnerID, id strin
 	}
 	v := spec.ThreadView{Thread: row.Summary(), Posts: []spec.PostView{}, Questions: []spec.QuestionView{}, Replies: []spec.ReplyView{}}
 	for _, p := range posts {
-		pv := spec.PostView{ID: p.ID, Seq: p.Seq, Title: p.Title, SummaryHTML: p.SummaryHTML, CreatedAt: kernel.Millis(p.CreatedAt),
-			Attachments: make([]spec.AttachmentView, 0, len(p.Attachments))}
-		for _, a := range p.Attachments {
-			pv.Attachments = append(pv.Attachments, spec.AttachmentView{Index: a.Index, Template: a.Template, Version: a.Version, Data: a.View, File: a.File})
-		}
-		v.Posts = append(v.Posts, pv)
+		v.Posts = append(v.Posts, postView(p))
 	}
 	for _, q := range qs {
 		v.Questions = append(v.Questions, spec.QuestionView{ID: q.ID, PostID: q.PostID, TextHTML: q.TextHTML, Choices: q.Choices,

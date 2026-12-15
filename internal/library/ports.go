@@ -5,9 +5,12 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/access"
 	"github.com/mutex-solutions/cadenza/internal/eventlog"
+	"github.com/mutex-solutions/cadenza/internal/files"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/permission"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
@@ -23,6 +26,9 @@ type Repo interface {
 	// ListThreads lists threads, newest change first. An empty machineID means
 	// all machines; archived threads are included only when asked.
 	ListThreads(ctx context.Context, owner kernel.OwnerID, machineID string, includeArchived bool, limit int) ([]ThreadRow, error)
+	// ListThreadsPage lists all threads, archived too, newest change first,
+	// skipping offset of them.
+	ListThreadsPage(ctx context.Context, owner kernel.OwnerID, offset, limit int) ([]ThreadRow, error)
 
 	CreatePost(ctx context.Context, p *Post) error // with its attachments
 	GetPostByRetry(ctx context.Context, owner kernel.OwnerID, sessionID, retryID string) (*Post, error)
@@ -47,6 +53,11 @@ type Repo interface {
 	MarkDelivered(ctx context.Context, owner kernel.OwnerID, sessionID string, upTo int64, at time.Time) (int, error)
 	// MoveUndelivered hands a thread's undelivered replies to another session.
 	MoveUndelivered(ctx context.Context, owner kernel.OwnerID, threadID, toSessionID string) error
+
+	// FileThreads lists the threads a stored file belongs to (with what the
+	// permission check needs of each), at most 100: a file in more threads is
+	// checked against 100 of them, so the check may deny, never over-allow.
+	FileThreads(ctx context.Context, owner kernel.OwnerID, sha256 string) ([]Thread, error)
 
 	GetCursor(ctx context.Context, sessionID string) (int64, error) // 0 when unset
 	SetCursor(ctx context.Context, sessionID string, seq int64) error
@@ -77,6 +88,30 @@ type Files interface {
 	Confirm(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef) error
 	// DownloadURL signs a link to a stored file.
 	DownloadURL(ctx context.Context, owner kernel.OwnerID, sha256 string) (spec.FileURL, error)
+	// PrepareAgentUpload signs uploads for an agent, listing as existing only
+	// the stored files this session uploaded.
+	PrepareAgentUpload(ctx context.Context, owner kernel.OwnerID, sessionID string, refs []media.FileRef) (spec.UploadResponse, error)
+	// FileUse is how the session relates to a stored file.
+	FileUse(ctx context.Context, owner kernel.OwnerID, sha256, sessionID string) (files.Use, error)
+	// ConfirmAgent is Confirm for an agent's post, recording the session as
+	// the uploader of files confirmed for the first time.
+	ConfirmAgent(ctx context.Context, owner kernel.OwnerID, sessionID string, refs []media.FileRef) error
+}
+
+// Permissions decides what agents may read: the permission context's
+// service, wired in by the server.
+type Permissions interface {
+	// Policy loads what decides v's reads, for one artifact or, with "", all.
+	Policy(ctx context.Context, v permission.Viewer, artifactID string) (*permission.Policy, error)
+	// Request is v asking the owner to read a.
+	Request(ctx context.Context, v permission.Viewer, a permission.Artifact, reason string) (spec.OpenRequestOutput, error)
+}
+
+// Sessions finds agent sessions: the access context's service, wired in by
+// the server. Who may continue a thread depends on its holding session.
+type Sessions interface {
+	// Session returns one agent session, revoked or not, or a NotFound error.
+	Session(ctx context.Context, owner kernel.OwnerID, id string) (*access.AgentSession, error)
 }
 
 // Templates checks filled templates.
