@@ -1,0 +1,87 @@
+package infrastructure
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/postgres"
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/sqlite"
+	"github.com/mutex-solutions/cadenza/internal/usecase/access"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
+	"github.com/mutex-solutions/cadenza/internal/usecase/catalog"
+	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
+	"github.com/mutex-solutions/cadenza/internal/usecase/files"
+	"github.com/mutex-solutions/cadenza/internal/usecase/legal"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
+	"github.com/mutex-solutions/cadenza/internal/usecase/notify"
+	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
+)
+
+// Store is what both database engines provide.
+type Store interface {
+	Access() access.Store
+	Account() account.Store
+	Archive() account.Archive
+	Library() library.Store
+	Permission() permission.Store
+	Files() files.Repo
+	Catalog() catalog.Repo
+	Notify() notify.Repo
+	Events() eventlog.Reader
+	Settings() sqlstore.Settings
+	Legal() legal.Repo
+	Ping(ctx context.Context) error
+	// PoolStats are the connection pools' counters, by pool name (metrics).
+	PoolStats() map[string]sql.DBStats
+	// ClaimWriter makes this process the database's only writer (the live
+	// event bus orders events in one process), until release.
+	ClaimWriter(ctx context.Context) (release func() error, err error)
+	Close() error
+}
+
+// Database is the opened store with this process's claim to be its only
+// writer.
+type Database struct {
+	Store   Store
+	Release func() error
+}
+
+// Close gives up the claim on the database and releases it.
+func (d *Database) Close() error {
+	return errors.Join(d.Release(), d.Store.Close())
+}
+
+// OpenDatabase opens SQLite or Postgres and claims it as the only writer.
+// The cleanup closes it when a later part of the server fails to build.
+func OpenDatabase(ctx context.Context, s Settings, wrap sqlstore.DriverWrapper, log *slog.Logger) (*Database, func(), error) {
+	st, err := openStore(ctx, s.Database, wrap, log)
+	if err != nil {
+		return nil, nil, err
+	}
+	release, err := st.ClaimWriter(ctx)
+	if err != nil {
+		st.Close()
+		return nil, nil, err
+	}
+	db := &Database{Store: st, Release: release}
+	return db, func() { _ = db.Close() }, nil
+}
+
+func openStore(ctx context.Context, database string, wrap sqlstore.DriverWrapper, log *slog.Logger) (Store, error) {
+	if path, ok := strings.CutPrefix(database, "sqlite:"); ok {
+		if path != ":memory:" {
+			if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+				return nil, fmt.Errorf("create database folder: %w", err)
+			}
+		}
+		return sqlite.OpenWrapped(ctx, path, wrap, log)
+	}
+	return postgres.OpenWrapped(ctx, database, wrap)
+}

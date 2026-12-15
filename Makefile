@@ -8,6 +8,8 @@ GOTAGS  := -tags nodynamic
 # Pinned linter; set GOLANGCI_LINT=golangci-lint to use an installed binary.
 GOLANGCI_VERSION ?= v2.15.0
 GOLANGCI_LINT    ?= go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_VERSION)
+# Compile-time dependency injection (internal/app/wire.go).
+WIRE ?= go run github.com/google/wire/cmd/wire@v0.7.0
 
 build:
 	CGO_ENABLED=0 go build $(GOTAGS) $(LDFLAGS) -o bin/cadenza ./cmd/cadenza/
@@ -36,6 +38,7 @@ lint: lint-go lint-repo lint-web
 lint-go: lint-dead
 	@test -z "$$(gofmt -l .)" || (echo "gofmt needed:"; gofmt -l .; exit 1)
 	go vet $(GOTAGS) ./...
+	$(WIRE) check ./internal/app
 	$(GOLANGCI_LINT) run ./...
 
 # Functions no program reaches, with and without tests as roots
@@ -62,10 +65,11 @@ fmt:
 	gofmt -w .
 
 # Regenerate everything generated: sqlc output, the Postgres repository, the
-# TypeScript API types, and the agent guide and skill.
+# server's wiring, the TypeScript API types, and the agent guide and skill.
 gen:
 	cd internal/infrastructure/persistence/sqlstore && $(SQLC) generate
 	sh scripts/gen-postgres-repo.sh
+	$(WIRE) gen ./internal/app
 	go run ./cmd/cadenza-gen
 
 check: lint

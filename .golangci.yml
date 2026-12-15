@@ -135,9 +135,9 @@ linters:
             - github.com/mutex-solutions/cadenza/internal/usecase/legal
           deny: &context-deny
             - pkg: github.com/mutex-solutions/cadenza/internal/adapter
-              desc: contexts never import adapters; add a port in ports.go and wire the adapter in internal/adapters/server
-            - pkg: github.com/mutex-solutions/cadenza/internal/adapters/server
-              desc: contexts never import the transport; internal/adapters/server calls the context
+              desc: contexts never import adapters; add a port in ports.go and wire the adapter in internal/app
+            - pkg: github.com/mutex-solutions/cadenza/internal/app
+              desc: contexts never import the transport; internal/app calls the context
             - pkg: github.com/mutex-solutions/cadenza/internal/cli
               desc: contexts never import the CLI
             - pkg: github.com/mutex-solutions/cadenza/internal/testkit
@@ -166,22 +166,22 @@ linters:
         adapters:
           files: ["**/internal/adapter/**", "!$test"]
           deny:
-            - pkg: github.com/mutex-solutions/cadenza/internal/adapters/server
-              desc: adapters implement ports; only internal/adapters/server wires them
+            - pkg: github.com/mutex-solutions/cadenza/internal/app
+              desc: adapters implement ports; only internal/app wires them
             - pkg: github.com/mutex-solutions/cadenza/internal/cli
               desc: adapters never import the CLI
             - pkg: github.com/mutex-solutions/cadenza/internal/testkit
               desc: testkit is for tests only
         transport:
           # HTTP and MCP handlers call the contexts; only the composition root
-          # (internal/adapters/server itself) wires adapters.
+          # (internal/app itself) wires adapters.
           files:
             - "**/internal/adapters/httpapi/**"
             - "**/internal/adapters/mcphttp/**"
             - "!$test"
           deny:
             - pkg: github.com/mutex-solutions/cadenza/internal/adapter
-              desc: handlers use the contexts; only internal/adapters/server (the composition root) wires adapters
+              desc: handlers use the contexts; only internal/app (the composition root) wires adapters
             - pkg: github.com/mutex-solutions/cadenza/internal/cli
               desc: the server never imports the CLI
             - pkg: github.com/mutex-solutions/cadenza/internal/testkit
@@ -195,7 +195,7 @@ linters:
             - "**/cmd/cadenza/**"
             - "!$test"
           deny:
-            - pkg: github.com/mutex-solutions/cadenza/internal/adapters/server
+            - pkg: github.com/mutex-solutions/cadenza/internal/app
               desc: the CLI talks to the server over HTTP, through internal/spec
             - pkg: github.com/mutex-solutions/cadenza/internal/adapter
               desc: the CLI never links storage, blob or push adapters

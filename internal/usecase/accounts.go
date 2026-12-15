@@ -1,0 +1,35 @@
+package usecase
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
+	"github.com/mutex-solutions/cadenza/internal/usecase/files"
+)
+
+// AccountPorts are what the account context is built from.
+type AccountPorts struct {
+	Store    account.Store
+	Settings account.Settings
+	Mailer   account.Mailer
+	Archive  account.Archive
+	Blobs    files.BlobStore
+	Clock    kernel.Clock
+	Log      *slog.Logger
+}
+
+// NewAccount builds the account context and loads the mode, email and
+// limits.
+func NewAccount(ctx context.Context, s Settings, p AccountPorts) (*account.Service, error) {
+	bytes, _ := p.Blobs.(account.Blobs) // disk and S3 storage both read and write bytes
+	svc := account.NewService(account.Deps{Store: p.Store, Settings: p.Settings, Mailer: p.Mailer, Archive: p.Archive,
+		Blobs: bytes, Clock: p.Clock, Config: s.Account})
+	if err := svc.Load(ctx); err != nil {
+		return nil, fmt.Errorf("accounts: %w", err)
+	}
+	p.Log.Info("server mode", "mode", svc.Mode(), "locked", s.Account.ModeEnv != "", "email", p.Mailer != nil)
+	return svc, nil
+}

@@ -1,0 +1,49 @@
+package adapters
+
+import (
+	"log/slog"
+
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/usecase/access"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
+	"github.com/mutex-solutions/cadenza/internal/usecase/catalog"
+	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
+	"github.com/mutex-solutions/cadenza/internal/usecase/files"
+	"github.com/mutex-solutions/cadenza/internal/usecase/fileshare"
+	"github.com/mutex-solutions/cadenza/internal/usecase/legal"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
+	"github.com/mutex-solutions/cadenza/internal/usecase/links"
+	"github.com/mutex-solutions/cadenza/internal/usecase/notify"
+	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
+)
+
+// Settings are what the transport tells clients: versions, the mode and the
+// legal links. The composition root fills them from the environment.
+type Settings struct {
+	Version       string
+	MinCLIVersion string
+	MinAppVersion string
+	SecureCookies bool
+	Mode          string // spec.ModeLocal or spec.ModePublic, told to the apps
+	LegalLinks    spec.Legal
+}
+
+// Services are the use cases the HTTP API calls.
+type Services struct {
+	Access     *access.Service
+	Signin     *access.Signin
+	Accounts   *account.Service
+	Library    *library.Service
+	Permission *permission.Service
+	Files      *files.Service
+	Catalog    *catalog.Service
+	Notify     *notify.Service
+	FileShare  *fileshare.Service
+	Links      *links.Service
+	Legal      *legal.Service
+	Events     eventlog.Reader
+	Bus        *eventlog.Bus
+	Clock      kernel.Clock
+	Log        *slog.Logger
+}

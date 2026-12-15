@@ -1,0 +1,51 @@
+package infrastructure
+
+import (
+	"context"
+	"encoding/hex"
+	"fmt"
+	"log/slog"
+	"net/http"
+
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/blob/diskblob"
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/blob/s3"
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
+	"github.com/mutex-solutions/cadenza/internal/usecase/files"
+)
+
+// Blobs is where file contents live: S3, or the local disk in trial mode.
+type Blobs struct {
+	Store files.BlobStore
+	// Check is the storage part of /healthz.
+	Check interface {
+		Check(ctx context.Context) error
+	}
+	// Handler serves the disk's signed links; nil with S3.
+	Handler http.Handler
+}
+
+// NewBlobs opens S3, or the local disk when no bucket is set.
+func NewBlobs(ctx context.Context, s Settings, st sqlstore.Settings, log *slog.Logger) (Blobs, error) {
+	if s.S3.Bucket != "" {
+		b, err := s3.New(s3.Config{Endpoint: s.S3.Endpoint, PublicEndpoint: s.S3.PublicEndpoint, Region: s.S3.Region,
+			Bucket: s.S3.Bucket, AccessKey: s.S3.AccessKey, SecretKey: s.S3.SecretKey, ChecksumMode: s.S3.Checksum})
+		if err != nil {
+			return Blobs{}, fmt.Errorf("object storage: %w", err)
+		}
+		return Blobs{Store: b, Check: b}, nil
+	}
+	secret, err := storedSecret(ctx, st, "blob_signing_secret")
+	if err != nil {
+		return Blobs{}, err
+	}
+	key, _ := hex.DecodeString(secret)
+	d, err := diskblob.New(diskblob.Config{Dir: s.BlobDir, BaseURL: s.PublicURL, Secret: key})
+	if err != nil {
+		return Blobs{}, fmt.Errorf("local file storage: %w", err)
+	}
+	log.Info("trial mode: files are stored on this server's disk; set CADENZA_S3_BUCKET for real use", "dir", s.BlobDir)
+	return Blobs{Store: d, Check: d, Handler: d.Handler()}, nil
+}
+
+// BlobStore is the file store the contexts use.
+func BlobStore(b Blobs) files.BlobStore { return b.Store }

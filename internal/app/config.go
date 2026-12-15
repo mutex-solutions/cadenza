@@ -1,7 +1,4 @@
-// Package server wires Cadenza's services, storage and adapters into one
-// HTTP server. It is the composition root: the only place that knows which
-// implementation backs each port.
-package server
+package app
 
 import (
 	"fmt"

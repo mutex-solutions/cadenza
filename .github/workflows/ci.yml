@@ -150,6 +150,8 @@ jobs:
           version: v2.15.0
       - name: go vet
         run: go vet -tags nodynamic ./...
+      - name: Wiring
+        run: go run github.com/google/wire/cmd/wire@v0.7.0 check ./internal/app
       - name: Dead code
         run: make lint-dead
 

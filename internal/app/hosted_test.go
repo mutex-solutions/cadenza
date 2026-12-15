@@ -1,4 +1,4 @@
-package server
+package app
 
 import (
 	"context"
@@ -153,7 +153,7 @@ func TestTakenDownContentAnswers451(t *testing.T) {
 // TestAlertsNameRealMetrics keeps the hosted alert rules in step with the
 // metrics the server exports.
 func TestAlertsNameRealMetrics(t *testing.T) {
-	rules, err := os.ReadFile("../../../deploy/hosted/monitoring/alerts.yml")
+	rules, err := os.ReadFile("../../deploy/hosted/monitoring/alerts.yml")
 	if err != nil {
 		t.Fatal(err)
 	}

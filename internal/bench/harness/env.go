@@ -16,7 +16,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/mutex-solutions/cadenza/internal/adapters/server"
+	"github.com/mutex-solutions/cadenza/internal/app"
 	"github.com/mutex-solutions/cadenza/internal/bench/dataset"
 	"github.com/mutex-solutions/cadenza/internal/bench/sqlcount"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/postgres"
@@ -34,7 +34,7 @@ type Env struct {
 	Startup  time.Duration
 	Dataset  DatasetInfo
 
-	srv *server.Server
+	srv *app.Server
 	ts  *httptest.Server
 }
 
@@ -64,7 +64,7 @@ func Start(ctx context.Context, eng Engine, shape dataset.Shape, cacheDir, workD
 		return nil, err
 	}
 	url := "http://" + ln.Addr().String()
-	cfg, err := server.LoadConfig(func(k string) string {
+	cfg, err := app.LoadConfig(func(k string) string {
 		return map[string]string{"CADENZA_DATA_DIR": filepath.Join(workDir, "data"), "CADENZA_PUBLIC_URL": url,
 			"CADENZA_DATABASE": dbURL}[k]
 	})
@@ -74,7 +74,7 @@ func Start(ctx context.Context, eng Engine, shape dataset.Shape, cacheDir, workD
 	}
 	counter := sqlcount.New(slowQuery)
 	began := time.Now()
-	srv, err := server.New(ctx, cfg, "bench", slog.New(slog.NewTextHandler(io.Discard, nil)), server.WithDriverWrapper(counter.Wrap))
+	srv, err := app.New(ctx, cfg, "bench", slog.New(slog.NewTextHandler(io.Discard, nil)), app.WithDriverWrapper(counter.Wrap))
 	if err != nil {
 		ln.Close()
 		return nil, fmt.Errorf("start server: %w", err)

@@ -1,0 +1,56 @@
+package infrastructure
+
+import (
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
+	"github.com/mutex-solutions/cadenza/internal/usecase/access"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
+	"github.com/mutex-solutions/cadenza/internal/usecase/catalog"
+	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
+	"github.com/mutex-solutions/cadenza/internal/usecase/files"
+	"github.com/mutex-solutions/cadenza/internal/usecase/fileshare"
+	"github.com/mutex-solutions/cadenza/internal/usecase/legal"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
+	"github.com/mutex-solutions/cadenza/internal/usecase/notify"
+	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
+)
+
+// The repositories each context declares, served by the one database.
+
+// AccessStore is the access context's repository.
+func AccessStore(d *Database) access.Store { return d.Store.Access() }
+
+// AccountStore is the account context's repository.
+func AccountStore(d *Database) account.Store { return d.Store.Account() }
+
+// AccountArchive exports and imports one account's rows.
+func AccountArchive(d *Database) account.Archive { return d.Store.Archive() }
+
+// LibraryStore is the library context's repository.
+func LibraryStore(d *Database) library.Store { return d.Store.Library() }
+
+// PermissionStore is the permission context's repository.
+func PermissionStore(d *Database) permission.Store { return d.Store.Permission() }
+
+// FilesRepo is the files context's repository.
+func FilesRepo(d *Database) files.Repo { return d.Store.Files() }
+
+// CatalogRepo is the template catalog's repository.
+func CatalogRepo(d *Database) catalog.Repo { return d.Store.Catalog() }
+
+// NotifyRepo is the notify context's repository.
+func NotifyRepo(d *Database) notify.Repo { return d.Store.Notify() }
+
+// EventReader reads the numbered change log.
+func EventReader(d *Database) eventlog.Reader { return d.Store.Events() }
+
+// LegalRepo is the legal context's repository.
+func LegalRepo(d *Database) legal.Repo { return d.Store.Legal() }
+
+// SettingsStore keeps the server's own settings and secrets.
+func SettingsStore(d *Database) sqlstore.Settings { return d.Store.Settings() }
+
+// AccountSettings are the settings the account context keeps (the mode).
+func AccountSettings(st sqlstore.Settings) account.Settings { return st }
+
+// FileShareSettings are the settings the file sharing context keeps.
+func FileShareSettings(st sqlstore.Settings) fileshare.Settings { return st }

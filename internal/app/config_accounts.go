@@ -1,4 +1,4 @@
-package server
+package app
 
 import (
 	"fmt"
@@ -46,10 +46,4 @@ func nonNegative(get func(k, def string) string, key string) (int64, error) {
 		return 0, fmt.Errorf("%s must be a whole number, 0 or more", key)
 	}
 	return n, nil
-}
-
-// accountConfig is the account context's view of the settings.
-func (c Config) accountConfig() account.Config {
-	return account.Config{ModeEnv: c.Accounts.Mode, PublicURL: c.PublicURL, InvitesPerDay: c.Accounts.InvitesPerDay,
-		DefaultQuota: account.Quota{MaxArtifacts: c.Accounts.QuotaItems, MaxBytes: c.Accounts.QuotaMB << 20}}
 }

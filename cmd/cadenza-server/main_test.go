@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mutex-solutions/cadenza/internal/adapters/server"
+	"github.com/mutex-solutions/cadenza/internal/app"
 )
 
 func TestRunCommands(t *testing.T) {
@@ -40,11 +40,11 @@ func TestBackupAndRestoreCommands(t *testing.T) {
 			t.Errorf("%v: %v", bad, err)
 		}
 	}
-	cfg, err := server.LoadConfig(os.Getenv)
+	cfg, err := app.LoadConfig(os.Getenv)
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := server.New(context.Background(), cfg, "test", slog.New(slog.DiscardHandler))
+	s, err := app.New(context.Background(), cfg, "test", slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}

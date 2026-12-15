@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mutex-solutions/cadenza/internal/adapters/server"
+	"github.com/mutex-solutions/cadenza/internal/app"
 	"github.com/mutex-solutions/cadenza/internal/cadenzafile"
 )
 
@@ -42,11 +42,11 @@ func TestExportAndOpenCommands(t *testing.T) {
 	if err := run([]string{"open", file}); err == nil || !strings.Contains(err.Error(), "no owner yet") {
 		t.Fatalf("before setup: %v", err)
 	}
-	cfg, err := server.LoadConfig(os.Getenv)
+	cfg, err := app.LoadConfig(os.Getenv)
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := server.New(context.Background(), cfg, "test", slog.New(slog.DiscardHandler))
+	s, err := app.New(context.Background(), cfg, "test", slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}
