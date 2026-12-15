@@ -1,71 +1,16 @@
-import type { Event as ChangeEvent, ThreadSummary, ThreadView } from "./api.gen.ts";
-import { ApiError, type Client } from "./client.ts";
-import type { KV } from "./storage.ts";
+/** The sync engine: keeps the inbox and recently opened threads current and saved for offline use. */
+import type { Event as ChangeEvent, ThreadView } from "../api.gen.ts";
+import { ApiError } from "../client.ts";
+import { Debouncer } from "./debouncer.ts";
+import { newestChange, readChanges } from "./eventLog.ts";
+import { listenToStream } from "./eventStream.ts";
+import { deleteSavedCopy, loadSavedCopy, writeSavedCopy } from "./savedCopy.ts";
+import type { EventSourceFactory, EventSourceLike, SyncOptions, SyncState } from "./types.ts";
 
-/** The part of EventSource the engine uses; injectable for tests and other platforms. */
-export interface EventSourceLike {
-  addEventListener(type: string, listener: (e: MessageEvent<string>) => void): void;
-  close(): void;
-  onerror: ((e: never) => unknown) | null;
-  readonly readyState: number;
-}
-export type EventSourceFactory = (url: string) => EventSourceLike;
-
-/**
- * live: server-sent events; polling: asking every few seconds; offline: can't reach the server.
- */
-type Connection = "connecting" | "live" | "polling" | "offline";
-
-export interface SyncState {
-  /** True once the inbox is known, from the saved copy or the server. */
-  ready: boolean;
-  /** True while what's shown came from the saved copy and the server hasn't answered yet. */
-  fromCache: boolean;
-  inbox: ThreadSummary[];
-  /** Threads opened recently, by id. */
-  threads: Record<string, ThreadView>;
-  /** The number of the last change seen (plan D15). */
-  cursor: number;
-  connection: Connection;
-  /** The last error, e.g. not logged in. Cleared on the next success. */
-  error?: ApiError;
-}
-
-export interface SyncOptions {
-  client: Client;
-  storage: KV;
-  /** Makes an EventSource; null or missing uses polling only (e.g. React Native). */
-  eventSource?: EventSourceFactory | null;
-  /** How often to poll events when there's no live stream. Default 5 s. */
-  pollMs?: number;
-  /** Changes arriving together are fetched once after this delay. Default 150 ms. */
-  debounceMs?: number;
-  /** How many threads to keep in the offline copy. Default 30. */
-  maxCachedThreads?: number;
-  /** Called for every change, e.g. so the machines page can refresh. */
-  onEvent?: (e: ChangeEvent) => void;
-}
-
-interface Saved {
-  v: 1;
-  inbox: ThreadSummary[];
-  threads: Record<string, ThreadView>;
-  order: string[];
-  cursor: number;
-}
-
-const CACHE_KEY = "sync:v1";
-const PAGE = 500;
 const MAX_SSE_ERRORS = 3;
 const MAX_BACKOFF_MS = 60_000;
 
-/**
- * Whether the owner hasn't looked at this thread since it last changed (the server decides).
- * @internal Exported for its tests.
- */
-export function isUnread(t: ThreadSummary): boolean {
-  return t.unread === true;
-}
+const EMPTY: SyncState = { ready: false, fromCache: false, inbox: [], threads: {}, cursor: 0, connection: "connecting" };
 
 /**
  * Keeps the inbox and open threads up to date: shows the saved copy at once,
@@ -74,12 +19,13 @@ export function isUnread(t: ThreadSummary): boolean {
  */
 export class SyncEngine {
   private o: Required<Omit<SyncOptions, "eventSource" | "onEvent">> & Pick<SyncOptions, "eventSource" | "onEvent">;
-  private state: SyncState = { ready: false, fromCache: false, inbox: [], threads: {}, cursor: 0, connection: "connecting" };
+  private state: SyncState = EMPTY;
+  /** Cached thread ids, most recently opened first. */
   private order: string[] = [];
   private listeners = new Set<(s: SyncState) => void>();
   private es: EventSourceLike | null = null;
   private sseErrors = 0;
-  private timers = new Map<string, ReturnType<typeof setTimeout>>();
+  private debouncer: Debouncer;
   private pollTimer: ReturnType<typeof setTimeout> | null = null;
   private backoff = 0;
   private running = false;
@@ -94,6 +40,7 @@ export class SyncEngine {
       debounceMs: opts.debounceMs ?? 150,
       maxCachedThreads: opts.maxCachedThreads ?? 30,
     };
+    this.debouncer = new Debouncer(this.o.debounceMs, () => this.running);
   }
 
   getState = (): SyncState => this.state;
@@ -107,8 +54,8 @@ export class SyncEngine {
   async start(): Promise<void> {
     if (this.running) return;
     this.running = true;
-    const saved = await this.o.storage.get<Saved>(CACHE_KEY).catch(() => undefined);
-    if (saved && saved.v === 1) {
+    const saved = await loadSavedCopy(this.o.storage);
+    if (saved) {
       this.order = saved.order ?? [];
       this.set({ ready: true, fromCache: true, inbox: saved.inbox, threads: saved.threads, cursor: saved.cursor });
     }
@@ -119,18 +66,16 @@ export class SyncEngine {
   stop(): void {
     this.running = false;
     this.closeStream();
-    if (this.pollTimer) clearTimeout(this.pollTimer);
-    this.pollTimer = null;
-    for (const t of this.timers.values()) clearTimeout(t);
-    this.timers.clear();
+    this.stopPollTimer();
+    this.debouncer.cancelAll();
   }
 
   /** Drops the saved copy, e.g. on logout. */
   async clear(): Promise<void> {
     this.stop();
     this.order = [];
-    this.state = { ready: false, fromCache: false, inbox: [], threads: {}, cursor: 0, connection: "connecting" };
-    await this.o.storage.delete(CACHE_KEY);
+    this.state = EMPTY;
+    await deleteSavedCopy(this.o.storage);
     this.emit();
   }
 
@@ -138,8 +83,7 @@ export class SyncEngine {
   reconnect(): void {
     if (!this.running) return;
     this.closeStream();
-    if (this.pollTimer) clearTimeout(this.pollTimer);
-    this.pollTimer = null;
+    this.stopPollTimer();
     this.backoff = 0;
     this.connect();
   }
@@ -203,8 +147,6 @@ export class SyncEngine {
     }
   }
 
-  // --- connection -------------------------------------------------------
-
   private connect(): void {
     if (!this.running) return;
     if (this.o.eventSource) this.openStream(this.o.eventSource);
@@ -223,41 +165,27 @@ export class SyncEngine {
       return;
     }
     this.es = es;
-    const alive = () => {
-      this.sseErrors = 0;
-      if (this.state.connection !== "live") this.set({ connection: "live" });
-    };
-    es.addEventListener("open", () => {
-      alive();
-      this.debounce("inbox", () => this.reloadAll());
-    });
-    es.addEventListener("ready", () => {
-      alive();
-      this.debounce("inbox", () => this.reloadAll());
-    });
-    es.addEventListener("change", (m) => {
-      alive();
-      let e: ChangeEvent;
-      try {
-        e = JSON.parse(m.data) as ChangeEvent;
-      } catch {
-        return;
-      }
-      this.apply([e]);
-    });
-    es.addEventListener("reset", () => {
-      this.closeStream();
-      void this.reset().then(() => this.connect());
-    });
-    es.onerror = () => {
-      this.sseErrors++;
-      // EventSource retries by itself (sending Last-Event-ID). Give up after a few
-      // failures in a row, or when it closed for good (e.g. 401), and poll instead.
-      if (es.readyState === 2 || this.sseErrors >= MAX_SSE_ERRORS) {
+    listenToStream(es, {
+      alive: () => {
+        this.sseErrors = 0;
+        if (this.state.connection !== "live") this.set({ connection: "live" });
+      },
+      opened: () => this.debouncer.run("inbox", () => this.reloadAll()),
+      change: (e) => this.apply([e]),
+      reset: () => {
         this.closeStream();
-        this.startPolling();
-      }
-    };
+        void this.reset().then(() => this.connect());
+      },
+      error: (closedForGood) => {
+        this.sseErrors++;
+        // EventSource retries by itself (sending Last-Event-ID). Give up after a few
+        // failures in a row, or when it closed for good (e.g. 401), and poll instead.
+        if (closedForGood || this.sseErrors >= MAX_SSE_ERRORS) {
+          this.closeStream();
+          this.startPolling();
+        }
+      },
+    });
   }
 
   private closeStream(): void {
@@ -268,10 +196,14 @@ export class SyncEngine {
     }
   }
 
-  private startPolling(): void {
-    if (!this.running) return;
+  private stopPollTimer(): void {
     if (this.pollTimer) clearTimeout(this.pollTimer);
     this.pollTimer = null;
+  }
+
+  private startPolling(): void {
+    if (!this.running) return;
+    this.stopPollTimer();
     void this.poll();
   }
 
@@ -279,26 +211,18 @@ export class SyncEngine {
     if (!this.running) return;
     try {
       if (this.state.cursor === 0) {
-        // Find the newest change number, then load everything fresh.
-        let after = 0;
-        for (;;) {
-          const page = await this.o.client.call("events", { query: { after } });
-          after = page.last;
-          if (page.events.length < PAGE) break;
-        }
-        this.set({ cursor: after });
+        this.set({ cursor: await newestChange(this.o.client) });
         await this.reloadAll();
       } else {
-        for (;;) {
-          const page = await this.o.client.call("events", { query: { after: this.state.cursor } });
-          if (page.reset) {
-            await this.reset();
-            break;
-          }
-          if (page.events.length) this.apply(page.events);
-          if (page.last > this.state.cursor) this.set({ cursor: page.last });
-          if (page.events.length < PAGE) break;
-        }
+        const outcome = await readChanges(
+          this.o.client,
+          () => this.state.cursor,
+          (events, last) => {
+            if (events.length) this.apply(events);
+            if (last > this.state.cursor) this.set({ cursor: last });
+          },
+        );
+        if (outcome === "reset") await this.reset();
       }
       this.backoff = 0;
       this.set({ connection: "polling", error: undefined });
@@ -312,8 +236,6 @@ export class SyncEngine {
     this.pollTimer = setTimeout(() => void this.poll(), this.backoff || this.o.pollMs);
   }
 
-  // --- changes ------------------------------------------------------------
-
   private apply(events: ChangeEvent[]): void {
     let cursor = this.state.cursor;
     for (const e of events) {
@@ -321,7 +243,7 @@ export class SyncEngine {
       this.o.onEvent?.(e);
       if (e.thread && this.state.threads[e.thread]) {
         const id = e.thread;
-        this.debounce(`thread:${id}`, () =>
+        this.debouncer.run(`thread:${id}`, () =>
           this.refreshThread(id).then(
             () => undefined,
             () => undefined,
@@ -330,7 +252,7 @@ export class SyncEngine {
       }
     }
     if (cursor !== this.state.cursor) this.set({ cursor });
-    this.debounce("inbox", () => this.refreshInbox());
+    this.debouncer.run("inbox", () => this.refreshInbox());
     this.persist();
   }
 
@@ -344,18 +266,6 @@ export class SyncEngine {
   private async reloadAll(): Promise<void> {
     await this.refreshInbox();
     await Promise.all(this.order.map((id) => this.refreshThread(id).catch(() => undefined)));
-  }
-
-  private debounce(key: string, f: () => unknown): void {
-    const old = this.timers.get(key);
-    if (old) clearTimeout(old);
-    this.timers.set(
-      key,
-      setTimeout(() => {
-        this.timers.delete(key);
-        if (this.running) void f();
-      }, this.o.debounceMs),
-    );
   }
 
   private touch(id: string): void {
@@ -373,8 +283,7 @@ export class SyncEngine {
     this.persistTimer = setTimeout(() => {
       this.persistTimer = null;
       const s = this.state;
-      const saved: Saved = { v: 1, inbox: s.inbox, threads: s.threads, order: this.order, cursor: s.cursor };
-      void this.o.storage.set(CACHE_KEY, saved).catch(() => undefined);
+      writeSavedCopy(this.o.storage, { v: 1, inbox: s.inbox, threads: s.threads, order: this.order, cursor: s.cursor });
     }, 0);
   }
 
