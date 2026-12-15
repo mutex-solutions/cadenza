@@ -154,8 +154,7 @@ func (s *Service) authSession(ctx context.Context, token string) (*Principal, er
 		return nil, kernel.Unauthorized("this machine was removed").WithFix("run `cadenza login <server-url>` to pair it again")
 	}
 	if now.Sub(as.LastUsedAt) >= touchEvery {
-		as.LastUsedAt = now
-		if err := s.store.UpdateAgentSession(ctx, as); err != nil {
+		if err := s.store.TouchAgentSession(ctx, as.ID, now); err != nil {
 			return nil, err
 		}
 	}
@@ -165,13 +164,15 @@ func (s *Service) authSession(ctx context.Context, token string) (*Principal, er
 	return &Principal{Role: RoleSession, Owner: as.Owner, MachineID: m.ID, MachineName: m.Name, SessionID: as.ID, Agent: as.Agent}, nil
 }
 
+// touchMachine records that m was seen, at most once a minute. Like the
+// session's touch it writes only that column, never m as read, which may be
+// older than a removal.
 func (s *Service) touchMachine(ctx context.Context, m *Machine) error {
 	now := s.clock.Now()
 	if now.Sub(m.LastSeenAt) < touchEvery {
 		return nil
 	}
-	m.LastSeenAt = now
-	return s.store.UpdateMachine(ctx, m)
+	return s.store.TouchMachine(ctx, m.ID, now)
 }
 
 // PairStart begins pairing. The code is shown to the person at the machine;
@@ -221,7 +222,7 @@ func (s *Service) PairApprove(ctx context.Context, owner kernel.OwnerID, code, n
 			return err
 		}
 		p.Status, p.Owner, p.MachineID, p.MachineName = PairingApproved, owner, m.ID, m.Name
-		if err := r.UpdatePairing(ctx, p); err != nil {
+		if err := r.UpdatePairing(ctx, p, PairingPending); err != nil {
 			return err
 		}
 		if _, err := batch.Append(ctx, r, eventlog.Event{Owner: owner, Kind: spec.EventMachineChanged, RefID: m.ID, At: now}); err != nil {
@@ -256,20 +257,15 @@ func (s *Service) PairPoll(ctx context.Context, pairID, secret string) (spec.Pai
 			out.Status = spec.PairPending
 			return nil
 		}
-		m, err := r.GetMachine(ctx, p.Owner, p.MachineID)
-		if err != nil {
-			return err
-		}
 		key := kernel.NewSecret(PrefixMachine)
-		m.KeyHash = kernel.HashSecret(key)
-		if err := r.UpdateMachine(ctx, m); err != nil {
+		if err := r.SetMachineKey(ctx, p.Owner, p.MachineID, kernel.HashSecret(key)); err != nil {
 			return err
 		}
 		p.Status = PairingClaimed
-		if err := r.UpdatePairing(ctx, p); err != nil {
+		if err := r.UpdatePairing(ctx, p, PairingApproved); err != nil {
 			return err
 		}
-		out = spec.PairPollOutput{Status: spec.PairApproved, MachineID: m.ID, MachineName: m.Name, MachineKey: key}
+		out = spec.PairPollOutput{Status: spec.PairApproved, MachineID: p.MachineID, MachineName: p.MachineName, MachineKey: key}
 		return nil
 	})
 	return out, err
@@ -294,145 +290,25 @@ func (s *Service) MintSessionKey(ctx context.Context, machine *Principal, in spe
 	err := s.store.InTx(ctx, func(r Repo) error {
 		as, err := r.GetAgentSessionByExternal(ctx, machine.MachineID, agent, ext)
 		switch {
-		case kernel.Is(err, kernel.KindNotFound):
-			as = &AgentSession{ID: kernel.NewID("s"), Owner: machine.Owner, MachineID: machine.MachineID, Agent: agent,
-				ExternalID: ext, Cwd: clip(in.Cwd, 512), Repo: clip(in.Repo, 512), KeyHash: kernel.HashSecret(key),
-				CreatedAt: now, LastUsedAt: now}
-			if err := r.CreateAgentSession(ctx, as); err != nil {
+		case err == nil:
+			// A revoke committed since the read leaves nothing to rekey: the
+			// agent gets a new session, as after any revoke.
+			ok, err := r.RekeyAgentSession(ctx, Rekey{SessionID: as.ID, KeyHash: kernel.HashSecret(key), Cwd: clip(in.Cwd, 512),
+				Repo: clip(in.Repo, 512), At: now})
+			if err != nil || ok {
+				out = spec.SessionKeyOutput{SessionID: as.ID, SessionKey: key}
 				return err
 			}
-		case err != nil:
+		case !kernel.Is(err, kernel.KindNotFound):
 			return err
-		default:
-			as.KeyHash, as.LastUsedAt = kernel.HashSecret(key), now
-			if in.Cwd != "" {
-				as.Cwd = clip(in.Cwd, 512)
-			}
-			if in.Repo != "" {
-				as.Repo = clip(in.Repo, 512)
-			}
-			if err := r.UpdateAgentSession(ctx, as); err != nil {
-				return err
-			}
 		}
+		as = &AgentSession{ID: kernel.NewID("s"), Owner: machine.Owner, MachineID: machine.MachineID, Agent: agent,
+			ExternalID: ext, Cwd: clip(in.Cwd, 512), Repo: clip(in.Repo, 512), KeyHash: kernel.HashSecret(key),
+			CreatedAt: now, LastUsedAt: now}
 		out = spec.SessionKeyOutput{SessionID: as.ID, SessionKey: key}
-		return nil
+		return r.CreateAgentSession(ctx, as)
 	})
 	return out, err
-}
-
-// Machines lists the owner's machines that are not removed.
-func (s *Service) Machines(ctx context.Context, owner kernel.OwnerID) (spec.MachineList, error) {
-	rows, err := s.store.ListMachines(ctx, owner)
-	if err != nil {
-		return spec.MachineList{}, err
-	}
-	out := spec.MachineList{Machines: []spec.Machine{}}
-	for _, m := range rows {
-		out.Machines = append(out.Machines, spec.Machine{ID: m.ID, Name: m.Name, CreatedAt: kernel.Millis(m.CreatedAt),
-			LastSeenAt: kernel.Millis(m.LastSeenAt), Sessions: m.Sessions})
-	}
-	return out, nil
-}
-
-// RenameMachine changes a machine's display name.
-func (s *Service) RenameMachine(ctx context.Context, owner kernel.OwnerID, id, name string) error {
-	name = clip(strings.TrimSpace(name), 64)
-	if name == "" {
-		return kernel.Invalid("the name is empty")
-	}
-	return s.changeMachine(ctx, owner, id, func(_ Repo, m *Machine) error {
-		m.Name = name
-		return nil
-	})
-}
-
-// RemoveMachine stops the machine's keys at once. What it showed stays.
-func (s *Service) RemoveMachine(ctx context.Context, owner kernel.OwnerID, id string) error {
-	now := s.clock.Now()
-	return s.changeMachine(ctx, owner, id, func(r Repo, m *Machine) error {
-		m.RemovedAt = &now
-		// Under the machine's request lock: an owner allowing its request
-		// at the same moment either sees it removed or commits first.
-		return r.LockRequests(ctx, owner, m.ID)
-	})
-}
-
-// changeMachine runs change on a machine that isn't removed and stores it,
-// in one transaction.
-func (s *Service) changeMachine(ctx context.Context, owner kernel.OwnerID, id string, change func(Repo, *Machine) error) error {
-	batch := s.pub.Batch()
-	err := eventlog.InTx(ctx, batch, s.store.InTx, func(r Repo) error {
-		m, err := r.GetMachine(ctx, owner, id)
-		if err != nil {
-			return err
-		}
-		if m.Removed() {
-			return kernel.NotFound("machine %s was removed", id)
-		}
-		if err := change(r, m); err != nil {
-			return err
-		}
-		if err := r.UpdateMachine(ctx, m); err != nil {
-			return err
-		}
-		if _, err := batch.Append(ctx, r, eventlog.Event{Owner: owner, Kind: spec.EventMachineChanged, RefID: m.ID, At: s.clock.Now()}); err != nil {
-			return err
-		}
-		return nil
-	})
-	return err
-}
-
-// RevokeSession stops one agent session's key.
-func (s *Service) RevokeSession(ctx context.Context, owner kernel.OwnerID, id string) error {
-	batch := s.pub.Batch()
-	return eventlog.InTx(ctx, batch, s.store.InTx, func(r Repo) error {
-		as, err := r.GetAgentSession(ctx, owner, id)
-		if err != nil {
-			return err
-		}
-		if as.RevokedAt != nil {
-			return nil
-		}
-		now := s.clock.Now()
-		as.RevokedAt = &now
-		if err := r.UpdateAgentSession(ctx, as); err != nil {
-			return err
-		}
-		// Revoking is final (minting again starts a new session), and what
-		// the session was given ends with it.
-		ended, err := r.EndSessionAccess(ctx, owner, id)
-		if err != nil {
-			return err
-		}
-		for _, e := range ended {
-			ev := eventlog.Event{Owner: owner, Kind: e.Kind, ThreadID: e.ArtifactID, RefID: e.RefID, SessionID: id, At: now}
-			if _, err := batch.Append(ctx, r, ev); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
-}
-
-// Sessions lists live agent sessions, most recently used first.
-func (s *Service) Sessions(ctx context.Context, owner kernel.OwnerID) (spec.SessionList, error) {
-	rows, err := s.store.ListAgentSessions(ctx, owner)
-	if err != nil {
-		return spec.SessionList{}, err
-	}
-	out := spec.SessionList{Sessions: []spec.Session{}}
-	for _, r := range rows {
-		out.Sessions = append(out.Sessions, spec.Session{ID: r.ID, MachineID: r.MachineID, Machine: r.MachineName, Agent: r.Agent,
-			Cwd: r.Cwd, Repo: r.Repo, CreatedAt: kernel.Millis(r.CreatedAt), LastUsedAt: kernel.Millis(r.LastUsedAt)})
-	}
-	return out, nil
-}
-
-// Session returns an agent session (for display and checks).
-func (s *Service) Session(ctx context.Context, owner kernel.OwnerID, id string) (*AgentSession, error) {
-	return s.store.GetAgentSession(ctx, owner, id)
 }
 
 func clip(s string, n int) string {

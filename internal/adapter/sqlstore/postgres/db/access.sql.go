@@ -446,62 +446,152 @@ func (q *Queries) ListMachines(ctx context.Context, ownerID string) ([]ListMachi
 	return items, nil
 }
 
-const updateAgentSession = `-- name: UpdateAgentSession :exec
-UPDATE agent_sessions SET cwd = $1, repo = $2, key_hash = $3,
-  last_used_at = $4, revoked_at = $5
-WHERE id = $6
+const rekeyAgentSession = `-- name: RekeyAgentSession :execrows
+UPDATE agent_sessions SET key_hash = $1, last_used_at = $2,
+  cwd = CASE WHEN CAST($3 AS TEXT) = '' THEN cwd ELSE CAST($3 AS TEXT) END,
+  repo = CASE WHEN CAST($4 AS TEXT) = '' THEN repo ELSE CAST($4 AS TEXT) END
+WHERE id = $5 AND revoked_at IS NULL
 `
 
-type UpdateAgentSessionParams struct {
-	Cwd        string
-	Repo       string
+type RekeyAgentSessionParams struct {
 	KeyHash    string
 	LastUsedAt int64
-	RevokedAt  sql.NullInt64
+	Cwd        string
+	Repo       string
 	ID         string
 }
 
-func (q *Queries) UpdateAgentSession(ctx context.Context, arg UpdateAgentSessionParams) error {
-	_, err := q.db.ExecContext(ctx, updateAgentSession,
-		arg.Cwd,
-		arg.Repo,
+// A new key for a live session; an empty cwd or repo keeps the stored one.
+func (q *Queries) RekeyAgentSession(ctx context.Context, arg RekeyAgentSessionParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, rekeyAgentSession,
 		arg.KeyHash,
 		arg.LastUsedAt,
-		arg.RevokedAt,
+		arg.Cwd,
+		arg.Repo,
 		arg.ID,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
-const updateMachine = `-- name: UpdateMachine :exec
-UPDATE machines SET name = $1, key_hash = $2, last_seen_at = $3,
-  removed_at = $4
-WHERE id = $5
+const removeMachine = `-- name: RemoveMachine :execrows
+UPDATE machines SET removed_at = $1
+WHERE owner_id = $2 AND id = $3 AND removed_at IS NULL
 `
 
-type UpdateMachineParams struct {
-	Name       string
-	KeyHash    string
-	LastSeenAt int64
-	RemovedAt  sql.NullInt64
+type RemoveMachineParams struct {
+	RemovedAt sql.NullInt64
+	OwnerID   string
+	ID        string
+}
+
+func (q *Queries) RemoveMachine(ctx context.Context, arg RemoveMachineParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, removeMachine, arg.RemovedAt, arg.OwnerID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const renameMachine = `-- name: RenameMachine :execrows
+UPDATE machines SET name = $1
+WHERE owner_id = $2 AND id = $3 AND removed_at IS NULL
+`
+
+type RenameMachineParams struct {
+	Name    string
+	OwnerID string
+	ID      string
+}
+
+func (q *Queries) RenameMachine(ctx context.Context, arg RenameMachineParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, renameMachine, arg.Name, arg.OwnerID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const revokeAgentSession = `-- name: RevokeAgentSession :execrows
+UPDATE agent_sessions SET revoked_at = $1
+WHERE owner_id = $2 AND id = $3 AND revoked_at IS NULL
+`
+
+type RevokeAgentSessionParams struct {
+	RevokedAt sql.NullInt64
+	OwnerID   string
+	ID        string
+}
+
+func (q *Queries) RevokeAgentSession(ctx context.Context, arg RevokeAgentSessionParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, revokeAgentSession, arg.RevokedAt, arg.OwnerID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const setMachineKey = `-- name: SetMachineKey :execrows
+UPDATE machines SET key_hash = $1
+WHERE owner_id = $2 AND id = $3 AND removed_at IS NULL
+`
+
+type SetMachineKeyParams struct {
+	KeyHash string
+	OwnerID string
+	ID      string
+}
+
+func (q *Queries) SetMachineKey(ctx context.Context, arg SetMachineKeyParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setMachineKey, arg.KeyHash, arg.OwnerID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const touchAgentSession = `-- name: TouchAgentSession :exec
+
+UPDATE agent_sessions SET last_used_at = $1
+WHERE id = $2 AND revoked_at IS NULL
+`
+
+type TouchAgentSessionParams struct {
+	LastUsedAt int64
 	ID         string
 }
 
-func (q *Queries) UpdateMachine(ctx context.Context, arg UpdateMachineParams) error {
-	_, err := q.db.ExecContext(ctx, updateMachine,
-		arg.Name,
-		arg.KeyHash,
-		arg.LastSeenAt,
-		arg.RemovedAt,
-		arg.ID,
-	)
+// Agent sessions too change only the columns a use case owns, and only
+// while not revoked: no write puts back a revoked_at read before the revoke.
+func (q *Queries) TouchAgentSession(ctx context.Context, arg TouchAgentSessionParams) error {
+	_, err := q.db.ExecContext(ctx, touchAgentSession, arg.LastUsedAt, arg.ID)
 	return err
 }
 
-const updatePairing = `-- name: UpdatePairing :exec
+const touchMachine = `-- name: TouchMachine :exec
+
+UPDATE machines SET last_seen_at = $1
+WHERE id = $2 AND removed_at IS NULL
+`
+
+type TouchMachineParams struct {
+	LastSeenAt int64
+	ID         string
+}
+
+// Machines change one column at a time, and only while not removed: no
+// write puts back a removed_at it read before the machine was removed.
+func (q *Queries) TouchMachine(ctx context.Context, arg TouchMachineParams) error {
+	_, err := q.db.ExecContext(ctx, touchMachine, arg.LastSeenAt, arg.ID)
+	return err
+}
+
+const updatePairing = `-- name: UpdatePairing :execrows
 UPDATE pairings SET status = $1, owner_id = $2, machine_id = $3,
   machine_name = $4
-WHERE id = $5
+WHERE id = $5 AND status = $6
 `
 
 type UpdatePairingParams struct {
@@ -510,17 +600,24 @@ type UpdatePairingParams struct {
 	MachineID   string
 	MachineName string
 	ID          string
+	FromStatus  string
 }
 
-func (q *Queries) UpdatePairing(ctx context.Context, arg UpdatePairingParams) error {
-	_, err := q.db.ExecContext(ctx, updatePairing,
+// Moves a pairing on from the status it was read with; none if it moved on
+// meanwhile, so two approvals or claims of one pairing can't both win.
+func (q *Queries) UpdatePairing(ctx context.Context, arg UpdatePairingParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updatePairing,
 		arg.Status,
 		arg.OwnerID,
 		arg.MachineID,
 		arg.MachineName,
 		arg.ID,
+		arg.FromStatus,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const upsertOwner = `-- name: UpsertOwner :exec

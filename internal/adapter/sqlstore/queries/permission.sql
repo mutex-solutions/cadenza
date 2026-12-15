@@ -83,15 +83,18 @@ SELECT CAST(COUNT(*) AS BIGINT) FROM machines
 WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(machine_id) AND removed_at IS NULL;
 
 -- name: CountLiveSessions :one
-SELECT CAST(COUNT(*) AS BIGINT) FROM agent_sessions
-WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(session_id) AND revoked_at IS NULL;
+-- A live session isn't revoked and its machine isn't removed.
+SELECT CAST(COUNT(*) AS BIGINT) FROM agent_sessions s JOIN machines m ON m.owner_id = s.owner_id AND m.id = s.machine_id
+WHERE s.owner_id = sqlc.arg(owner_id) AND s.id = sqlc.arg(session_id) AND s.revoked_at IS NULL AND m.removed_at IS NULL;
 
 -- name: GetAccessRequest :one
 SELECT * FROM access_requests WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 
--- name: UpdateAccessRequest :exec
+-- name: UpdateAccessRequest :execrows
+-- Every change of a request closes an open one: none if it closed meanwhile,
+-- so an allow and a deny at once, or an allow racing a revoke, can't both win.
 UPDATE access_requests SET status = sqlc.arg(status), decided_at = sqlc.narg(decided_at)
-WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
+WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND status = 'open';
 
 -- name: OpenAccessRequest :one
 SELECT * FROM access_requests
@@ -158,3 +161,24 @@ WHERE owner_id = sqlc.arg(owner_id) AND session_id = sqlc.arg(session_id) AND st
 -- name: CloseSessionRequests :exec
 UPDATE access_requests SET status = 'expired'
 WHERE owner_id = sqlc.arg(owner_id) AND session_id = sqlc.arg(session_id) AND status = 'open';
+
+-- name: MachineGrants :many
+-- The grants that end with a machine: its own and its sessions'.
+SELECT g.id, g.artifact_id, g.scope, g.subject_id FROM grants g
+WHERE g.owner_id = sqlc.arg(owner_id) AND ((g.scope = 'machine' AND g.subject_id = sqlc.arg(machine_id))
+  OR (g.scope = 'session' AND g.subject_id IN
+    (SELECT s.id FROM agent_sessions s WHERE s.owner_id = g.owner_id AND s.machine_id = sqlc.arg(machine_id))));
+
+-- name: DeleteMachineGrants :exec
+DELETE FROM grants
+WHERE grants.owner_id = sqlc.arg(owner_id) AND ((grants.scope = 'machine' AND grants.subject_id = sqlc.arg(machine_id))
+  OR (grants.scope = 'session' AND grants.subject_id IN
+    (SELECT s.id FROM agent_sessions s WHERE s.owner_id = grants.owner_id AND s.machine_id = sqlc.arg(machine_id))));
+
+-- name: MachineOpenRequests :many
+SELECT id, artifact_id, session_id FROM access_requests
+WHERE owner_id = sqlc.arg(owner_id) AND machine_id = sqlc.arg(machine_id) AND status = 'open';
+
+-- name: CloseMachineRequests :exec
+UPDATE access_requests SET status = 'expired'
+WHERE owner_id = sqlc.arg(owner_id) AND machine_id = sqlc.arg(machine_id) AND status = 'open';

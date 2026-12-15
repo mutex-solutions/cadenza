@@ -26,6 +26,21 @@ func (q *Queries) AddArtifactFile(ctx context.Context, arg AddArtifactFileParams
 	return err
 }
 
+const closeMachineRequests = `-- name: CloseMachineRequests :exec
+UPDATE access_requests SET status = 'expired'
+WHERE owner_id = $1 AND machine_id = $2 AND status = 'open'
+`
+
+type CloseMachineRequestsParams struct {
+	OwnerID   string
+	MachineID string
+}
+
+func (q *Queries) CloseMachineRequests(ctx context.Context, arg CloseMachineRequestsParams) error {
+	_, err := q.db.ExecContext(ctx, closeMachineRequests, arg.OwnerID, arg.MachineID)
+	return err
+}
+
 const closeSessionRequests = `-- name: CloseSessionRequests :exec
 UPDATE access_requests SET status = 'expired'
 WHERE owner_id = $1 AND session_id = $2 AND status = 'open'
@@ -59,8 +74,8 @@ func (q *Queries) CountLiveMachines(ctx context.Context, arg CountLiveMachinesPa
 }
 
 const countLiveSessions = `-- name: CountLiveSessions :one
-SELECT CAST(COUNT(*) AS BIGINT) FROM agent_sessions
-WHERE owner_id = $1 AND id = $2 AND revoked_at IS NULL
+SELECT CAST(COUNT(*) AS BIGINT) FROM agent_sessions s JOIN machines m ON m.owner_id = s.owner_id AND m.id = s.machine_id
+WHERE s.owner_id = $1 AND s.id = $2 AND s.revoked_at IS NULL AND m.removed_at IS NULL
 `
 
 type CountLiveSessionsParams struct {
@@ -68,6 +83,7 @@ type CountLiveSessionsParams struct {
 	SessionID string
 }
 
+// A live session isn't revoked and its machine isn't removed.
 func (q *Queries) CountLiveSessions(ctx context.Context, arg CountLiveSessionsParams) (int64, error) {
 	row := q.db.QueryRowContext(ctx, countLiveSessions, arg.OwnerID, arg.SessionID)
 	var column_1 int64
@@ -246,6 +262,23 @@ type DeleteGrantParams struct {
 
 func (q *Queries) DeleteGrant(ctx context.Context, arg DeleteGrantParams) error {
 	_, err := q.db.ExecContext(ctx, deleteGrant, arg.OwnerID, arg.ID)
+	return err
+}
+
+const deleteMachineGrants = `-- name: DeleteMachineGrants :exec
+DELETE FROM grants
+WHERE grants.owner_id = $1 AND ((grants.scope = 'machine' AND grants.subject_id = $2)
+  OR (grants.scope = 'session' AND grants.subject_id IN
+    (SELECT s.id FROM agent_sessions s WHERE s.owner_id = grants.owner_id AND s.machine_id = $2)))
+`
+
+type DeleteMachineGrantsParams struct {
+	OwnerID   string
+	MachineID string
+}
+
+func (q *Queries) DeleteMachineGrants(ctx context.Context, arg DeleteMachineGrantsParams) error {
+	_, err := q.db.ExecContext(ctx, deleteMachineGrants, arg.OwnerID, arg.MachineID)
 	return err
 }
 
@@ -579,6 +612,93 @@ func (q *Queries) LockSessionRequests(ctx context.Context, arg LockSessionReques
 	return err
 }
 
+const machineGrants = `-- name: MachineGrants :many
+SELECT g.id, g.artifact_id, g.scope, g.subject_id FROM grants g
+WHERE g.owner_id = $1 AND ((g.scope = 'machine' AND g.subject_id = $2)
+  OR (g.scope = 'session' AND g.subject_id IN
+    (SELECT s.id FROM agent_sessions s WHERE s.owner_id = g.owner_id AND s.machine_id = $2)))
+`
+
+type MachineGrantsParams struct {
+	OwnerID   string
+	MachineID string
+}
+
+type MachineGrantsRow struct {
+	ID         string
+	ArtifactID string
+	Scope      string
+	SubjectID  string
+}
+
+// The grants that end with a machine: its own and its sessions'.
+func (q *Queries) MachineGrants(ctx context.Context, arg MachineGrantsParams) ([]MachineGrantsRow, error) {
+	rows, err := q.db.QueryContext(ctx, machineGrants, arg.OwnerID, arg.MachineID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []MachineGrantsRow{}
+	for rows.Next() {
+		var i MachineGrantsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ArtifactID,
+			&i.Scope,
+			&i.SubjectID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const machineOpenRequests = `-- name: MachineOpenRequests :many
+SELECT id, artifact_id, session_id FROM access_requests
+WHERE owner_id = $1 AND machine_id = $2 AND status = 'open'
+`
+
+type MachineOpenRequestsParams struct {
+	OwnerID   string
+	MachineID string
+}
+
+type MachineOpenRequestsRow struct {
+	ID         string
+	ArtifactID string
+	SessionID  string
+}
+
+func (q *Queries) MachineOpenRequests(ctx context.Context, arg MachineOpenRequestsParams) ([]MachineOpenRequestsRow, error) {
+	rows, err := q.db.QueryContext(ctx, machineOpenRequests, arg.OwnerID, arg.MachineID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []MachineOpenRequestsRow{}
+	for rows.Next() {
+		var i MachineOpenRequestsRow
+		if err := rows.Scan(&i.ID, &i.ArtifactID, &i.SessionID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const openAccessRequest = `-- name: OpenAccessRequest :one
 SELECT id, owner_id, artifact_id, session_id, machine_id, reason, status, created_at, expires_at, decided_at FROM access_requests
 WHERE owner_id = $1 AND session_id = $2 AND artifact_id = $3 AND status = 'open'
@@ -853,9 +973,9 @@ func (q *Queries) ThreadsWithFile(ctx context.Context, arg ThreadsWithFileParams
 	return items, nil
 }
 
-const updateAccessRequest = `-- name: UpdateAccessRequest :exec
+const updateAccessRequest = `-- name: UpdateAccessRequest :execrows
 UPDATE access_requests SET status = $1, decided_at = $2
-WHERE owner_id = $3 AND id = $4
+WHERE owner_id = $3 AND id = $4 AND status = 'open'
 `
 
 type UpdateAccessRequestParams struct {
@@ -865,12 +985,17 @@ type UpdateAccessRequestParams struct {
 	ID        string
 }
 
-func (q *Queries) UpdateAccessRequest(ctx context.Context, arg UpdateAccessRequestParams) error {
-	_, err := q.db.ExecContext(ctx, updateAccessRequest,
+// Every change of a request closes an open one: none if it closed meanwhile,
+// so an allow and a deny at once, or an allow racing a revoke, can't both win.
+func (q *Queries) UpdateAccessRequest(ctx context.Context, arg UpdateAccessRequestParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateAccessRequest,
 		arg.Status,
 		arg.DecidedAt,
 		arg.OwnerID,
 		arg.ID,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }

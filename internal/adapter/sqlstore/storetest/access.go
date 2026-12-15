@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/access"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
 func testAccess(t *testing.T, s Store) {
@@ -22,16 +23,7 @@ func testAccess(t *testing.T, s Store) {
 	}
 	testWebSessions(t, a)
 
-	m := &access.Machine{ID: "m_1", Owner: owner, Name: "vm-03", KeyHash: "kh1", CreatedAt: t0, LastSeenAt: t0}
-	must(t, a.CreateMachine(ctx, m))
-	removed := t0.Add(time.Hour)
-	m.Name, m.KeyHash, m.RemovedAt = "vm-04", "kh2", &removed
-	must(t, a.UpdateMachine(ctx, m))
-	gm, err := a.GetMachineByKeyHash(ctx, "kh2")
-	must(t, err)
-	if gm.Name != "vm-04" || gm.RemovedAt == nil || !gm.RemovedAt.Equal(removed) {
-		t.Fatalf("machine = %+v", gm)
-	}
+	testMachineChanges(t, a)
 	_, err = a.GetMachine(ctx, "o_other", "m_1")
 	wantNotFound(t, err)
 	m2 := &access.Machine{ID: "m_2", Owner: owner, Name: "alpha", KeyHash: "kh3", CreatedAt: t0, LastSeenAt: t0}
@@ -48,6 +40,29 @@ func testAccess(t *testing.T, s Store) {
 	testPairings(t, a)
 }
 
+// testMachineChanges stores machine m_1 and removes it: each change writes
+// its own column, and none changes a removed machine or brings it back.
+func testMachineChanges(t *testing.T, a access.Store) {
+	t.Helper()
+	m := &access.Machine{ID: "m_1", Owner: owner, Name: "vm-03", KeyHash: "kh1", CreatedAt: t0, LastSeenAt: t0}
+	must(t, a.CreateMachine(ctx, m))
+	must(t, a.RenameMachine(ctx, owner, "m_1", "vm-04"))
+	must(t, a.SetMachineKey(ctx, owner, "m_1", "kh2"))
+	must(t, a.TouchMachine(ctx, "m_1", t0.Add(time.Minute)))
+	wantNotFound(t, a.RenameMachine(ctx, "o_other", "m_1", "x"))
+	removed := t0.Add(time.Hour)
+	must(t, a.RemoveMachine(ctx, owner, "m_1", removed))
+	wantNotFound(t, a.RemoveMachine(ctx, owner, "m_1", removed.Add(time.Hour)))
+	wantNotFound(t, a.RenameMachine(ctx, owner, "m_1", "vm-05"))
+	wantNotFound(t, a.SetMachineKey(ctx, owner, "m_1", "kh3"))
+	must(t, a.TouchMachine(ctx, "m_1", t0.Add(2*time.Hour)))
+	gm, err := a.GetMachineByKeyHash(ctx, "kh2")
+	must(t, err)
+	if gm.Name != "vm-04" || gm.RemovedAt == nil || !gm.RemovedAt.Equal(removed) || !gm.LastSeenAt.Equal(t0.Add(time.Minute)) {
+		t.Fatalf("machine = %+v", gm)
+	}
+}
+
 // testAgentSessions works on session s_1 of machine m_2 ("alpha"), next to
 // the removed machine m_1.
 func testAgentSessions(t *testing.T, a access.Store) {
@@ -57,14 +72,7 @@ func testAgentSessions(t *testing.T, a access.Store) {
 	if gas.ID != "s_1" || gas.Cwd != "/w" {
 		t.Fatalf("session = %+v", gas)
 	}
-	revoked := t0.Add(time.Minute)
-	gas.KeyHash, gas.RevokedAt, gas.LastUsedAt = "sk2", &revoked, t0.Add(time.Minute)
-	must(t, a.UpdateAgentSession(ctx, gas))
-	gas, err = a.GetAgentSessionByKeyHash(ctx, "sk2")
-	must(t, err)
-	if gas.RevokedAt == nil {
-		t.Fatal("revoked_at lost")
-	}
+	testSessionChanges(t, a)
 	_, err = a.GetAgentSession(ctx, owner, "s_missing")
 	wantNotFound(t, err)
 	rows, _ := a.ListMachines(ctx, owner)
@@ -107,12 +115,44 @@ func testPairings(t *testing.T, a access.Store) {
 	gp, err := a.GetPendingPairingByCode(ctx, "KQ7-4XM")
 	must(t, err)
 	gp.Status, gp.Owner, gp.MachineID, gp.MachineName = access.PairingApproved, owner, "m_2", "alpha"
-	must(t, a.UpdatePairing(ctx, gp))
+	must(t, a.UpdatePairing(ctx, gp, access.PairingPending))
+	if err := a.UpdatePairing(ctx, gp, access.PairingPending); !kernel.Is(err, kernel.KindConflict) {
+		t.Fatalf("a pairing approved twice: %v", err)
+	}
 	_, err = a.GetPendingPairingByCode(ctx, "KQ7-4XM")
 	wantNotFound(t, err)
 	gp, err = a.GetPairing(ctx, "pr_1")
 	must(t, err)
 	if gp.Status != access.PairingApproved || gp.MachineName != "alpha" {
 		t.Fatalf("pairing = %+v", gp)
+	}
+}
+
+// testSessionChanges rekeys and revokes session s_1: a rekey keeps the cwd
+// and repo it isn't given, and nothing changes a revoked session or brings
+// it back.
+func testSessionChanges(t *testing.T, a access.Store) {
+	t.Helper()
+	ok, err := a.RekeyAgentSession(ctx, access.Rekey{SessionID: "s_1", KeyHash: "sk2", Repo: "r2", At: t0.Add(time.Minute)})
+	must(t, err)
+	gas, _ := a.GetAgentSessionByKeyHash(ctx, "sk2")
+	if !ok || gas == nil || gas.Cwd != "/w" || gas.Repo != "r2" || !gas.LastUsedAt.Equal(t0.Add(time.Minute)) {
+		t.Fatalf("rekeyed: %v %+v", ok, gas)
+	}
+	revoked := t0.Add(2 * time.Minute)
+	if ok, err := a.RevokeAgentSession(ctx, owner, "s_1", revoked); err != nil || !ok {
+		t.Fatalf("revoke: %v %v", ok, err)
+	}
+	if ok, err := a.RevokeAgentSession(ctx, owner, "s_1", revoked.Add(time.Hour)); err != nil || ok {
+		t.Fatalf("revoked twice: %v %v", ok, err)
+	}
+	if ok, err := a.RekeyAgentSession(ctx, access.Rekey{SessionID: "s_1", KeyHash: "sk9", At: revoked}); err != nil || ok {
+		t.Fatalf("rekeyed after the revoke: %v %v", ok, err)
+	}
+	must(t, a.TouchAgentSession(ctx, "s_1", t0.Add(time.Hour)))
+	gas, err = a.GetAgentSessionByKeyHash(ctx, "sk2")
+	must(t, err)
+	if gas.RevokedAt == nil || !gas.RevokedAt.Equal(revoked) || !gas.LastUsedAt.Equal(t0.Add(time.Minute)) {
+		t.Fatalf("a revoked session changed: %+v", gas)
 	}
 }

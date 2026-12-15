@@ -35,16 +35,19 @@ type Repo interface {
 	// LockRequests holds the machine's request lock until the transaction
 	// ends, so concurrent requests count each other against the limits.
 	LockRequests(ctx context.Context, owner kernel.OwnerID, machineID string) error
-	// SessionLive reports whether the agent session exists and isn't revoked
-	// (read under the request lock, which revoking also takes).
+	// SessionLive reports whether the agent session exists, isn't revoked
+	// and its machine isn't removed (read under the request lock, which
+	// revoking and removing also take).
 	SessionLive(ctx context.Context, owner kernel.OwnerID, sessionID string) (bool, error)
 	// SubjectLive takes the request lock of the machine a grant or rule names
 	// (the session's machine for spec.ScopeSession), then reports whether the
-	// session is live or the machine not removed. Revoking a session and
+	// session is live (SessionLive) or the machine not removed. Revoking a session and
 	// removing a machine take the same lock, so a grant checked here and
 	// written in the same transaction never names one that ended.
 	SubjectLive(ctx context.Context, owner kernel.OwnerID, scope, id string) (bool, error)
 	GetRequest(ctx context.Context, owner kernel.OwnerID, id string) (*Request, error)
+	// UpdateRequest stores r's status if the stored request is still open;
+	// a Conflict error if it was answered or closed meanwhile.
 	UpdateRequest(ctx context.Context, r *Request) error
 	// OpenRequest is the session's request for the artifact with status open
 	// (it may have expired since).
