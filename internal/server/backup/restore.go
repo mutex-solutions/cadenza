@@ -13,6 +13,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/adapter/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/adapter/sqlstore/postgres"
@@ -148,7 +149,26 @@ func unpack(r io.Reader, work, name string) (Entry, error) {
 	if err = errors.Join(err, out.Close()); err != nil {
 		return Entry{}, fmt.Errorf("unpack %s: %w", name, err)
 	}
-	return Entry{Path: name, Size: n, SHA256: hex.EncodeToString(h.Sum(nil))}, nil
+	sum := hex.EncodeToString(h.Sum(nil))
+	if err := checkFileName(name, sum); err != nil {
+		return Entry{}, err
+	}
+	return Entry{Path: name, Size: n, SHA256: sum}, nil
+}
+
+// checkFileName makes sure a stored file holds what its name says: files
+// are named by their SHA-256 (files/sha256/ab/cdef…), and the server trusts
+// that name. A backup whose manifest was rewritten to match swapped bytes
+// is refused here.
+func checkFileName(name, sum string) error {
+	rest, ok := strings.CutPrefix(name, filesDir+"sha256/")
+	if !ok {
+		return nil
+	}
+	if strings.Count(rest, "/") != 1 || strings.ReplaceAll(rest, "/", "") != sum || !strings.HasPrefix(rest, sum[:2]+"/") {
+		return fmt.Errorf("%s does not hold the file its name says: the backup is damaged or was changed", name)
+	}
+	return nil
 }
 
 // placeFiles moves the unpacked files into the server's file folder. A file
