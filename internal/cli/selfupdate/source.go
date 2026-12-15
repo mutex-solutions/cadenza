@@ -74,7 +74,9 @@ func (s Source) Download(ctx context.Context, version, name string) ([]byte, err
 	if err != nil {
 		return nil, err
 	}
-	res, err := s.HTTP.Do(req)
+	c := *s.HTTP
+	c.CheckRedirect = checkRedirect
+	res, err := c.Do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -93,6 +95,23 @@ func (s Source) Download(ctx context.Context, version, name string) ([]byte, err
 		return nil, fmt.Errorf("%s is larger than %d MB", u, maxDownload>>20)
 	}
 	return b, nil
+}
+
+// redirectHosts are where GitHub sends release downloads.
+var redirectHosts = map[string]bool{"github.com": true, "objects.githubusercontent.com": true, "release-assets.githubusercontent.com": true}
+
+// maxRedirects bounds a download's redirects.
+const maxRedirects = 5
+
+// checkRedirect follows a download only over HTTPS to GitHub's own hosts.
+func checkRedirect(req *http.Request, via []*http.Request) error {
+	if len(via) >= maxRedirects {
+		return fmt.Errorf("too many redirects downloading %s", via[0].URL)
+	}
+	if req.URL.Scheme != "https" || !redirectHosts[req.URL.Hostname()] {
+		return fmt.Errorf("refused a redirect to %s://%s: downloads only come from GitHub over HTTPS", req.URL.Scheme, req.URL.Host)
+	}
+	return nil
 }
 
 // Checksums parses checksums.txt: one "<sha256 hex>  <file name>" per line.

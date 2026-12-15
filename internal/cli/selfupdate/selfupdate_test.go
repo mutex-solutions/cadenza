@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -248,5 +249,30 @@ func TestSourceRefusesVersionsThatAreNotReleases(t *testing.T) {
 	}
 	if _, err := s.Latest(context.Background()); !errors.Is(err, ErrBadVersion) {
 		t.Fatalf("a latest tag with a path must be refused: %v", err)
+	}
+}
+
+// Downloads follow redirects only over HTTPS to GitHub (review of #42, M1).
+func TestDownloadRedirects(t *testing.T) {
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("evil")) }))
+	defer other.Close()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, other.URL+"/x", http.StatusFound)
+	}))
+	defer srv.Close()
+	s := Source{HTTP: srv.Client(), BaseURL: srv.URL}
+	if b, err := s.Download(context.Background(), "0.2.0", "checksums.txt"); err == nil || !strings.Contains(err.Error(), "refused a redirect") {
+		t.Fatalf("followed a redirect off GitHub: %q %v", b, err)
+	}
+	for u, ok := range map[string]bool{"https://objects.githubusercontent.com/a": true, "https://release-assets.githubusercontent.com/a": true,
+		"https://github.com/a": true, "http://github.com/a": false, "https://github.com.evil.io/a": false, "https://example.com/a": false} {
+		req := httptest.NewRequest(http.MethodGet, u, nil)
+		if err := checkRedirect(req, []*http.Request{req}); (err == nil) != ok {
+			t.Errorf("%s: %v", u, err)
+		}
+	}
+	req := httptest.NewRequest(http.MethodGet, "https://github.com/a", nil)
+	if checkRedirect(req, slices.Repeat([]*http.Request{req}, maxRedirects)) == nil {
+		t.Fatal("too many redirects must fail")
 	}
 }
