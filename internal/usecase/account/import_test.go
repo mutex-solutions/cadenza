@@ -63,12 +63,13 @@ func TestImportChargesTheBytesItStoresNotTheRowsClaim(t *testing.T) {
 		return b
 	})
 	e := testkit.New(t)
-	owner, _ := e.Owner(t)
-	must(t, e.Accounts.SetQuota(ctx, owner, owner, account.QuotaInput{MaxBytes: 1 << 20}))
-	wantKind(t, importInto(t, e, owner, lying), kernel.KindForbidden, "an import over the quota")
-	must(t, e.Accounts.SetQuota(ctx, owner, owner, account.QuotaInput{MaxBytes: 10 << 20}))
-	must(t, importInto(t, e, owner, lying))
-	if u, _ := e.Accounts.Usage(ctx, owner); u.Bytes < 2<<20 {
+	owner, _ := e.Public(t)
+	bob, _ := e.Member(t, "bob@example.com", "member")
+	must(t, e.Accounts.SetQuota(ctx, owner, bob, account.QuotaInput{MaxBytes: 1 << 20}))
+	wantKind(t, importInto(t, e, bob, lying), kernel.KindForbidden, "an import over the quota")
+	must(t, e.Accounts.SetQuota(ctx, owner, bob, account.QuotaInput{MaxBytes: 10 << 20}))
+	must(t, importInto(t, e, bob, lying))
+	if u, _ := e.Accounts.Usage(ctx, bob); u.Bytes < 2<<20 {
 		t.Fatalf("the imported file counts its real size: %d", u.Bytes)
 	}
 }
