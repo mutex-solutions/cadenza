@@ -7,6 +7,7 @@ import { PageHeader } from "../../app/shell/PageHeader.tsx";
 import { ErrorText } from "../../components/ErrorText.tsx";
 import { AboutSection } from "./AboutSection.tsx";
 import { AccessSection } from "./AccessSection.tsx";
+import { DataSection } from "./DataSection.tsx";
 import { DevicesSection } from "./DevicesSection.tsx";
 import { MachinesSection } from "./MachinesSection.tsx";
 import { Notice, useNotice } from "./Notice.tsx";
@@ -42,6 +43,7 @@ export default function SettingsPage({ params }: RouteProps) {
         <NotificationsSection say={notice.say} />
         <AccessSection store={store} state={state} say={notice.say} />
         <RequestsSection store={store} state={state} say={notice.say} />
+        <DataSection say={notice.say} />
         <AboutSection onLogout={logout} />
         <Notice message={notice.message} onDone={notice.clear} />
       </div>

@@ -27,6 +27,8 @@ func (m *memRecords) GetFile(_ context.Context, _ kernel.OwnerID, sha string) (*
 	return &r, nil
 }
 
+func (m *memRecords) FileHolders(context.Context, string) (int, error) { return 0, nil }
+
 func (m *memRecords) SaveFile(_ context.Context, r *files.Record) error {
 	m.recs[r.SHA256] = *r
 	return nil

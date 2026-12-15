@@ -66,6 +66,7 @@ type Server struct {
 	release func() error // gives up the claim on the database
 	bus     *eventlog.Bus
 	notify  *notify.Service
+	library *library.Service // swept for deletion and retention
 	// fileShare exports and opens .cadenza files, also from the console.
 	fileShare *fileshare.Service
 	handler   http.Handler
@@ -143,6 +144,7 @@ func (s *Server) build(ctx context.Context, version string) error {
 		Clock: clock, Publisher: s.bus})
 	librarySvc := library.NewService(library.Deps{Store: s.store.Library(), Files: filesSvc, Templates: catalogSvc, Renderer: md,
 		Clock: clock, Publisher: s.bus, Permissions: permSvc, Sessions: accessSvc, BaseURL: s.cfg.PublicURL})
+	s.library = librarySvc
 	s.notify = notify.NewService(s.store.Notify(), senders, librarySvc, clock, s.log, vapidPublic)
 	if s.fileShare, err = s.newFileShare(ctx, librarySvc, filesSvc, blobs, clock); err != nil {
 		return err
@@ -304,6 +306,7 @@ func (s *Server) Run(ctx context.Context) error {
 		ReadTimeout: time.Minute, IdleTimeout: 2 * time.Minute}
 	go s.notify.Run(ctx, s.bus)
 	go s.pruneEvents(ctx)
+	go s.sweep(ctx)
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ListenAndServe() }()
 	s.log.Info("cadenza server listening", "addr", s.cfg.Addr, "public_url", s.cfg.PublicURL)
@@ -330,6 +333,25 @@ func (s *Server) pruneEvents(ctx context.Context) {
 			s.log.Warn("pruning events failed", "error", err)
 		} else if n > 0 {
 			s.log.Info("pruned old events", "count", n)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+// sweep deletes archived artifacts past retention and removes deleted
+// artifacts for good after their grace period, every hour (ADR-0017).
+func (s *Server) sweep(ctx context.Context) {
+	t := time.NewTicker(time.Hour)
+	defer t.Stop()
+	for {
+		if res, err := s.library.Sweep(ctx); err != nil {
+			s.log.Warn("deletion sweep failed", "error", err)
+		} else if res.Expired > 0 || res.Purged > 0 {
+			s.log.Info("deletion sweep", "archived_deleted", res.Expired, "purged", res.Purged)
 		}
 		select {
 		case <-ctx.Done():

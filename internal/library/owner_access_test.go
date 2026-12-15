@@ -42,8 +42,12 @@ func TestDeleteHidesEverywhere(t *testing.T) {
 	if _, err := f.Library.RequestAccess(ctx, mac, c.ArtifactID, "again"); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatalf("to agents it does not exist: %v", err)
 	}
-	if err := f.Library.Delete(ctx, f.owner, f.post(t, "Checkout")); !kernel.Is(err, kernel.KindForbidden) {
-		t.Fatalf("agents' work is deleted with retention (step 4e): %v", err)
+	agents := f.post(t, "Checkout")
+	if err := f.Library.Delete(ctx, f.owner, agents); err != nil {
+		t.Fatalf("the owner deletes an agent's artifact too: %v", err)
+	}
+	if _, err := f.Library.ThreadView(ctx, f.owner, agents); !kernel.Is(err, kernel.KindNotFound) {
+		t.Fatalf("the agent's artifact is gone: %v", err)
 	}
 }
 

@@ -72,6 +72,8 @@ var Unmeasured = map[string]string{
 		"like grant-remove",
 	"artifact-export":    "packs and stores a whole artifact's files; bounded by the file limits, rare and owner-only",
 	"artifact-file-open": "reads and unpacks an uploaded file; bounded by the file limits, rare and owner-only",
+	"retention":          "one primary-key read of a settings row",
+	"retention-set":      "one upsert of a settings row; changed rarely, from Settings",
 }
 
 // background returns the call the background mix makes.

@@ -555,6 +555,15 @@ export interface ResponsesOutput {
   cursor: number;
 }
 
+export interface Retention {
+  archived_days: number;
+  grace_days: number;
+}
+
+export interface RetentionInput {
+  archived_days: number;
+}
+
 export interface Session {
   id: string;
   machine_id: string;
@@ -783,7 +792,9 @@ export const endpoints = {
   "artifact-publish": { method: "POST", path: "/v1/artifacts/{id}/publish", auth: "owner", summary: "Publish an unpublished artifact again, as it was." },
   "artifact-export": { method: "POST", path: "/v1/artifacts/{id}/export", auth: "owner", summary: "Save an artifact's latest version as one signed .cadenza file; returns a download link." },
   "artifact-file-open": { method: "POST", path: "/v1/artifact-files/open", auth: "owner", summary: "Open an uploaded .cadenza file read-only; from someone new it shows who and what until accepted." },
-  "artifact-delete": { method: "DELETE", path: "/v1/artifacts/{id}", auth: "owner", summary: "Delete one of your artifacts: hidden everywhere, its access and stars removed." },
+  "artifact-delete": { method: "DELETE", path: "/v1/artifacts/{id}", auth: "owner", summary: "Delete an artifact, yours or an agent's: gone everywhere at once, its content and files removed for good after 7 days." },
+  "retention": { method: "GET", path: "/v1/retention", auth: "owner", summary: "How long archived artifacts are kept." },
+  "retention-set": { method: "POST", path: "/v1/retention", auth: "owner", summary: "Keep archived artifacts for good (0), or delete them 30 or 90 days after archiving." },
   "access": { method: "GET", path: "/v1/access", auth: "owner", summary: "The access level: what agents can read without asking." },
   "access-level": { method: "POST", path: "/v1/access/level", auth: "owner", summary: "Set the access level. Explicit grants stay; the answer lists them." },
   "artifact-access": { method: "GET", path: "/v1/artifacts/{id}/access", auth: "owner", summary: "Who can read one artifact, and whether agents see it listed." },
@@ -863,6 +874,8 @@ export interface EndpointTypes {
   "artifact-export": { input: ExportFileInput; output: ExportFileOutput };
   "artifact-file-open": { input: OpenFileInput; output: OpenFileOutput };
   "artifact-delete": { input: void; output: void };
+  "retention": { input: void; output: Retention };
+  "retention-set": { input: RetentionInput; output: Retention };
   "access": { input: void; output: AccessSettings };
   "access-level": { input: AccessLevelInput; output: AccessLevelOutput };
   "artifact-access": { input: void; output: ArtifactAccess };
