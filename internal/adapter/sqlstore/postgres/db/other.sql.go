@@ -39,24 +39,6 @@ func (q *Queries) AppendEvent(ctx context.Context, arg AppendEventParams) (int64
 	return seq, err
 }
 
-const countUploads = `-- name: CountUploads :one
-SELECT CAST(COUNT(*) AS BIGINT) FROM file_uploads
-WHERE owner_id = $1 AND sha256 = $2 AND session_id = $3
-`
-
-type CountUploadsParams struct {
-	OwnerID   string
-	Sha256    string
-	SessionID string
-}
-
-func (q *Queries) CountUploads(ctx context.Context, arg CountUploadsParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countUploads, arg.OwnerID, arg.Sha256, arg.SessionID)
-	var column_1 int64
-	err := row.Scan(&column_1)
-	return column_1, err
-}
-
 const createDevice = `-- name: CreateDevice :exec
 INSERT INTO devices (id, owner_id, provider, token, name, created_at, last_ok_at, disabled_at)
 VALUES ($1, $2, $3, $4, $5, $6,
@@ -159,6 +141,31 @@ func (q *Queries) DeleteEventsBefore(ctx context.Context, before int64) (int64, 
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const fileUse = `-- name: FileUse :one
+SELECT f.size, CAST((SELECT COUNT(*) FROM file_uploads u
+    WHERE u.owner_id = f.owner_id AND u.sha256 = f.sha256 AND u.session_id = $1) AS BIGINT) AS mine
+FROM files f WHERE f.owner_id = $2 AND f.sha256 = $3
+`
+
+type FileUseParams struct {
+	SessionID string
+	OwnerID   string
+	Sha256    string
+}
+
+type FileUseRow struct {
+	Size int64
+	Mine int64
+}
+
+// A stored file's size, and how many times the session is its uploader (0 or 1).
+func (q *Queries) FileUse(ctx context.Context, arg FileUseParams) (FileUseRow, error) {
+	row := q.db.QueryRowContext(ctx, fileUse, arg.SessionID, arg.OwnerID, arg.Sha256)
+	var i FileUseRow
+	err := row.Scan(&i.Size, &i.Mine)
+	return i, err
 }
 
 const getDevice = `-- name: GetDevice :one

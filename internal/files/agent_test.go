@@ -7,38 +7,42 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/media"
 )
 
-// An agent learns nothing from a hash: a stored file it didn't upload gets a
-// signed upload like a new one, whatever size it claims, and only a file
-// nobody stored is recorded as its upload.
-func TestPrepareAgentUpload(t *testing.T) {
+// An agent learns nothing from a hash: a stored file it didn't post first
+// gets a signed upload like a new one, whatever size it claims. The session
+// whose post confirms a file first is its uploader.
+func TestPrepareAndConfirmAgentUpload(t *testing.T) {
 	s, _, blobs := newSvc()
 	ctx := context.Background()
-	blobs.objects[shaA] = 10 // someone else's file
+	blobs.objects[shaA] = 10
+	if err := s.Confirm(ctx, "o_1", []media.FileRef{ref(shaA, 10)}); err != nil { // someone else's file
+		t.Fatal(err)
+	}
 	for _, size := range []int64{10, 11} {
 		out, err := s.PrepareAgentUpload(ctx, "o_1", "s_1", []media.FileRef{ref(shaA, size)})
 		if err != nil || len(out.Existing) != 0 || len(out.Uploads) != 1 {
-			t.Fatalf("size %d: another session's stored file must look new: %+v, %v", size, out, err)
+			t.Fatalf("size %d: another's stored file must look new: %+v, %v", size, out, err)
 		}
 	}
-	if up, _ := s.UploadedBy(ctx, "o_1", shaA, "s_1"); up {
-		t.Fatal("asking to upload a stored file is not uploading it")
+	if use, _ := s.FileUse(ctx, "o_1", shaA, "s_1"); !use.Stored || use.Mine {
+		t.Fatalf("someone else's file: %+v", use)
 	}
-	out, err := s.PrepareAgentUpload(ctx, "o_1", "s_1", []media.FileRef{ref(shaB, 5)})
-	if err != nil || len(out.Uploads) != 1 {
-		t.Fatalf("new file: %+v, %v", out, err)
+	blobs.objects[shaB] = 5 // s_1 put new bytes
+	if err := s.ConfirmAgent(ctx, "o_1", "s_1", []media.FileRef{ref(shaB, 5)}); err != nil {
+		t.Fatal(err)
 	}
-	if up, _ := s.UploadedBy(ctx, "o_1", shaB, "s_1"); !up {
-		t.Fatal("the first upload of a new file is the session's")
+	if err := s.ConfirmAgent(ctx, "o_1", "s_2", []media.FileRef{ref(shaB, 5)}); err != nil {
+		t.Fatal(err)
 	}
-	if up, _ := s.UploadedBy(ctx, "o_1", shaB, "s_2"); up {
-		t.Fatal("uploads are per session")
+	if use, _ := s.FileUse(ctx, "o_1", shaB, "s_1"); !use.Mine || use.Size != 5 {
+		t.Fatalf("the first poster is the uploader: %+v", use)
 	}
-	blobs.objects[shaB] = 5 // the session put the bytes
-	out, _ = s.PrepareAgentUpload(ctx, "o_1", "s_1", []media.FileRef{ref(shaB, 5)})
-	if len(out.Existing) != 1 || len(out.Uploads) != 0 {
-		t.Fatalf("its own stored file needs no upload: %+v", out)
+	if use, _ := s.FileUse(ctx, "o_1", shaB, "s_2"); use.Mine {
+		t.Fatal("a later poster is not")
 	}
-	if out, _ = s.PrepareAgentUpload(ctx, "o_1", "s_2", []media.FileRef{ref(shaB, 5)}); len(out.Existing) != 0 {
-		t.Fatalf("another session's upload is not listed: %+v", out)
+	if out, _ := s.PrepareAgentUpload(ctx, "o_1", "s_1", []media.FileRef{ref(shaB, 5)}); len(out.Existing) != 1 {
+		t.Fatalf("its own file needs no upload: %+v", out)
+	}
+	if out, _ := s.PrepareAgentUpload(ctx, "o_1", "s_2", []media.FileRef{ref(shaB, 5)}); len(out.Existing) != 0 {
+		t.Fatalf("another session's file is not listed: %+v", out)
 	}
 }

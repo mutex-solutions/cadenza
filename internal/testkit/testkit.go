@@ -143,9 +143,9 @@ func (e *Env) Upload(name, contentType string, data []byte) media.FileRef {
 	return ref
 }
 
-// UploadAs stores data the way agent a's CLI does: it asks to upload first,
-// which records a file nobody stored yet as a's own, then puts the bytes. An
-// agent may post only files it uploaded or can read.
+// UploadAs stores data the way agent a's CLI does: it asks to upload, then
+// puts the bytes. Its post then makes a the uploader of a file nobody had
+// posted; an agent may post only such files or files it can read.
 func (e *Env) UploadAs(t testing.TB, a library.Actor, name, contentType string, data []byte) media.FileRef {
 	t.Helper()
 	sum := sha256.Sum256(data)

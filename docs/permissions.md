@@ -55,11 +55,13 @@ undelivered replies never move.
 
 ## Files
 
-An agent may attach a stored file only if its session uploaded it first, or it
-can read a thread that has it now; otherwise the file counts as not uploaded.
-Asking to upload a stored file its session did not upload returns an upload link as for a new
-file, so a hash tells it nothing about what is stored. Download links are
-signed for files of threads it can read, and live 5 minutes.
+An agent may attach a file only if nobody posted it before (its post then
+makes its session the file's uploader), its session posted it first, or it can
+read a thread that has it now; otherwise the file counts as not uploaded.
+Asking to upload any stored file its session did not post first returns an
+upload link as for a new file, so a hash tells it nothing about what is stored
+or how big. Download links are signed for files of threads it can read, and
+live 5 minutes.
 
 ## Revoking a session
 

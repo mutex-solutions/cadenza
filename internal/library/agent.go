@@ -28,7 +28,7 @@ func (s *Service) Show(ctx context.Context, a Actor, in spec.ShowInput) (spec.Sh
 	if err := s.fileUse(a).checkUse(ctx, c.refs); err != nil {
 		return spec.ShowOutput{}, err
 	}
-	if err := s.files.Confirm(ctx, a.Owner, c.refs); err != nil {
+	if err := s.files.ConfirmAgent(ctx, a.Owner, a.SessionID, c.refs); err != nil {
 		return spec.ShowOutput{}, err
 	}
 	now := s.clock.Now()

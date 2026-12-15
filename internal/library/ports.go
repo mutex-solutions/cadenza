@@ -7,6 +7,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/access"
 	"github.com/mutex-solutions/cadenza/internal/eventlog"
+	"github.com/mutex-solutions/cadenza/internal/files"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/permission"
@@ -90,8 +91,11 @@ type Files interface {
 	// PrepareAgentUpload signs uploads for an agent, listing as existing only
 	// the stored files this session uploaded.
 	PrepareAgentUpload(ctx context.Context, owner kernel.OwnerID, sessionID string, refs []media.FileRef) (spec.UploadResponse, error)
-	// UploadedBy reports whether the session uploaded the file first.
-	UploadedBy(ctx context.Context, owner kernel.OwnerID, sha256, sessionID string) (bool, error)
+	// FileUse is how the session relates to a stored file.
+	FileUse(ctx context.Context, owner kernel.OwnerID, sha256, sessionID string) (files.Use, error)
+	// ConfirmAgent is Confirm for an agent's post, recording the session as
+	// the uploader of files confirmed for the first time.
+	ConfirmAgent(ctx context.Context, owner kernel.OwnerID, sessionID string, refs []media.FileRef) error
 }
 
 // Permissions decides what agents may read: the permission context's

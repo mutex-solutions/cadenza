@@ -25,8 +25,12 @@ func (m *memRepo) RecordUpload(_ context.Context, owner kernel.OwnerID, sha, ses
 	return nil
 }
 
-func (m *memRepo) UploadedBy(_ context.Context, owner kernel.OwnerID, sha, session string) (bool, error) {
-	return m.uploads[string(owner)+sha+session], nil
+func (m *memRepo) FileUse(_ context.Context, owner kernel.OwnerID, sha, session string) (Use, error) {
+	r, ok := m.recs[string(owner)+sha]
+	if !ok {
+		return Use{}, nil
+	}
+	return Use{Stored: true, Size: r.Size, Mine: m.uploads[string(owner)+sha+session]}, nil
 }
 
 func (m *memRepo) GetFile(_ context.Context, owner kernel.OwnerID, sha string) (*Record, error) {

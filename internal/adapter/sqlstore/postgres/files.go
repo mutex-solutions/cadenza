@@ -31,7 +31,13 @@ func (r *repo) RecordUpload(ctx context.Context, owner kernel.OwnerID, sha256, s
 		CreatedAt: ms(at)}), "record an upload")
 }
 
-func (r *repo) UploadedBy(ctx context.Context, owner kernel.OwnerID, sha256, sessionID string) (bool, error) {
-	n, err := r.q.CountUploads(ctx, db.CountUploadsParams{OwnerID: string(owner), Sha256: sha256, SessionID: sessionID})
-	return n > 0, wrap(err, "check an upload")
+func (r *repo) FileUse(ctx context.Context, owner kernel.OwnerID, sha256, sessionID string) (files.Use, error) {
+	u, err := r.q.FileUse(ctx, db.FileUseParams{OwnerID: string(owner), Sha256: sha256, SessionID: sessionID})
+	if err := notFound(err, "file"); err != nil {
+		if kernel.Is(err, kernel.KindNotFound) {
+			return files.Use{}, nil
+		}
+		return files.Use{}, err
+	}
+	return files.Use{Stored: true, Size: u.Size, Mine: u.Mine > 0}, nil
 }
