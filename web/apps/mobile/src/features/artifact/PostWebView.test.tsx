@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { createRef } from "react";
 import { Linking } from "react-native";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import { jsCall, type HostMarker, type HostPost } from "../lib/bridge";
+import { jsCall, type HostMarker, type HostPost } from "../../lib/bridge";
 import { PostWebView, type PostWebViewHandle } from "./PostWebView";
 
 const mockInject = jest.fn();

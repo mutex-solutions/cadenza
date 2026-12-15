@@ -3,10 +3,10 @@ import { Linking, ScrollView, StyleSheet, Text, View } from "react-native";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import type { ShouldStartLoadRequest } from "react-native-webview/lib/WebViewTypes";
 import type { Spot } from "@cadenza/app-transport/api";
-import { jsCall, parseBridgeMessage, type HostMarker, type HostPost } from "../lib/bridge";
-import { buildHostHtml } from "../lib/hostHtml";
-import { htmlToText } from "../lib/text";
-import { useTheme } from "../theme";
+import { jsCall, parseBridgeMessage, type HostMarker, type HostPost } from "../../lib/bridge";
+import { buildHostHtml } from "../../lib/hostHtml";
+import { htmlToText } from "../../lib/text";
+import { useTheme } from "../../theme";
 
 // The package's class defaults its extra props to `undefined`, which makes
 // all props `never` under strict React 19 types; pin them to "none".
