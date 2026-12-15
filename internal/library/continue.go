@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/permission"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
@@ -21,9 +20,9 @@ func (s *Service) AgentReply(ctx context.Context, a Actor, replyID, text string)
 		return err
 	}
 	now := s.clock.Now()
-	return s.checked(ctx, a, "", func(p *permission.Policy) error {
+	return s.checked(ctx, a, "", func(g *gate) error {
 		return s.tx(ctx, func(r Repo, rec *recorder) error {
-			return s.agentReplyIn(ctx, r, rec, a, p, replyText{replyID, text, now})
+			return s.agentReplyIn(ctx, r, rec, a, g, replyText{replyID, text, now})
 		})
 	})
 }
@@ -35,9 +34,9 @@ type replyText struct {
 }
 
 // agentReplyIn stores the agent's answer inside the transaction.
-func (s *Service) agentReplyIn(ctx context.Context, r Repo, rec *recorder, a Actor, p *permission.Policy, in replyText) error {
+func (s *Service) agentReplyIn(ctx context.Context, r Repo, rec *recorder, a Actor, g *gate, in replyText) error {
 	rep, err := r.GetReply(ctx, a.Owner, in.replyID)
-	if err := s.inThread(ctx, r, a, p, named{"reply", in.replyID, rep.threadOf(), err}); err != nil {
+	if err := s.inThread(ctx, r, a, g, named{"reply", in.replyID, rep.threadOf(), err}); err != nil {
 		return err
 	}
 	if rep.Kind == spec.ReplyAnswer {
@@ -58,9 +57,9 @@ func (s *Service) Done(ctx context.Context, a Actor, threadID, summary string) e
 		return err
 	}
 	now := s.clock.Now()
-	return s.checked(ctx, a, threadID, func(p *permission.Policy) error {
+	return s.checked(ctx, a, threadID, func(g *gate) error {
 		return s.tx(ctx, func(r Repo, rec *recorder) error {
-			t, err := s.doneThread(ctx, r, a, p, threadID)
+			t, err := s.doneThread(ctx, r, a, g, threadID)
 			if err != nil {
 				return err
 			}
@@ -78,7 +77,7 @@ func (s *Service) Done(ctx context.Context, a Actor, threadID, summary string) e
 
 // doneThread is the thread `cadenza done` names: the session's latest open
 // thread, or one it may continue.
-func (s *Service) doneThread(ctx context.Context, r Repo, a Actor, p *permission.Policy, threadID string) (*Thread, error) {
+func (s *Service) doneThread(ctx context.Context, r Repo, a Actor, g *gate, threadID string) (*Thread, error) {
 	if threadID == "" || threadID == LatestThread {
 		t, err := r.LatestOpenThread(ctx, a.Owner, a.SessionID)
 		if kernel.Is(err, kernel.KindNotFound) {
@@ -90,23 +89,21 @@ func (s *Service) doneThread(ctx context.Context, r Repo, a Actor, p *permission
 	if err != nil {
 		return nil, err
 	}
-	return t, continuable(p, a, t, threadID)
+	return t, continuable(g, a, t, threadID)
 }
 
-// AgentThreads lists the open threads the agent may continue: on its
-// machine and readable at the access level (at level 1, only its own).
+// AgentThreads lists the open threads the agent may continue: its own, and
+// its agent's threads on the machine whose session ended or went idle (to
+// pick up after /clear). Threads it can only read are in `artifacts`.
 func (s *Service) AgentThreads(ctx context.Context, a Actor) (spec.ThreadList, error) {
-	p, err := s.policy(ctx, a, "")
-	if err != nil {
-		return spec.ThreadList{}, err
-	}
 	rows, err := s.store.ListThreads(ctx, a.Owner, a.MachineID, false, maxAgentThreads)
 	if err != nil {
 		return spec.ThreadList{}, err
 	}
+	now := s.clock.Now()
 	kept := rows[:0]
 	for i := range rows {
-		if continuable(p, a, &rows[i].Thread, rows[i].ID) == nil {
+		if rows[i].ContinuableBy(a, rows[i].Holder, now) {
 			kept = append(kept, rows[i])
 		}
 	}

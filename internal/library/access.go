@@ -3,6 +3,7 @@ package library
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/permission"
@@ -59,17 +60,31 @@ func decide(p *permission.Policy, t *Thread) permission.Decision {
 }
 
 // errNeedPolicy says a call reached a thread that is not the session's own
-// (or none): the permission policy must decide, so the caller loads it and
-// runs the call again (see checked).
+// (or none): the permission policy and the holding session must decide, so
+// the caller loads them and runs the call again (see checked).
 var errNeedPolicy = errors.New("library: the permission policy must decide")
 
-// checked runs fn first without the policy, which is all it needs while it
+// gate is what decides whether an agent may continue a thread. On the first
+// run it has nothing loaded and passes only the session's own threads,
+// noting the holders of any others; the second run has the policy and those
+// holders.
+type gate struct {
+	policy  *permission.Policy
+	holders map[string]Holder // by session id
+	need    []string          // first run: holders to look up
+	now     time.Time
+}
+
+func (g *gate) loaded() bool { return g.policy != nil }
+
+// checked runs fn first with nothing loaded, which is all it needs while it
 // reaches only the session's own work, the common case. If fn reaches
 // anything else it returns errNeedPolicy before writing, and runs again with
-// the policy for hint ("" for every artifact). A missing thread takes the
-// second run too, so it costs what a hidden one does.
-func (s *Service) checked(ctx context.Context, a Actor, hint string, fn func(p *permission.Policy) error) error {
-	err := fn(nil)
+// the policy for hint ("" for every artifact) and the holders it noted. A
+// missing thread takes the second run too, so it costs what a hidden one does.
+func (s *Service) checked(ctx context.Context, a Actor, hint string, fn func(g *gate) error) error {
+	first := &gate{now: s.clock.Now()}
+	err := fn(first)
 	if !errors.Is(err, errNeedPolicy) {
 		return err
 	}
@@ -80,50 +95,98 @@ func (s *Service) checked(ctx context.Context, a Actor, hint string, fn func(p *
 	if err != nil {
 		return err
 	}
-	return fn(p)
+	holders, err := s.holders(ctx, a.Owner, first.need)
+	if err != nil {
+		return err
+	}
+	err = fn(&gate{policy: p, holders: holders, now: first.now})
+	if errors.Is(err, errNeedPolicy) {
+		return kernel.Conflict("the thread changed hands while you posted").WithFix("try again")
+	}
+	return err
 }
 
-// ownedBy reports whether t is a's own work: a session always reads it and,
-// being on its machine, may continue it.
-func (t *Thread) ownedBy(a Actor) bool {
+// holders looks up the sessions holding the threads a call reached. With
+// none it still makes one lookup, so a missing thread costs what another
+// session's does.
+func (s *Service) holders(ctx context.Context, owner kernel.OwnerID, ids []string) (map[string]Holder, error) {
+	if len(ids) == 0 {
+		ids = []string{""}
+	}
+	out := map[string]Holder{}
+	for _, id := range ids {
+		if _, done := out[id]; done {
+			continue
+		}
+		as, err := s.sessions.Session(ctx, owner, id)
+		switch {
+		case kernel.Is(err, kernel.KindNotFound):
+			out[id] = Holder{}
+		case err != nil:
+			return nil, err
+		default:
+			out[id] = Holder{Found: true, Agent: as.Agent, Revoked: as.RevokedAt != nil, LastUsed: as.LastUsedAt}
+		}
+	}
+	return out, nil
+}
+
+// owns reports whether t is a's own work: a session always reads and
+// continues it.
+func (t *Thread) owns(a Actor) bool {
 	return t.Owner == a.Owner && t.Author == spec.AuthorAgent && t.SessionID == a.SessionID
 }
 
-// continuable checks that the agent may continue t, the thread it named by
-// id (post, ask, done, answer a comment): it can read t, and t is an agent's
-// thread on its own machine, as in v0.1. Hidden or missing is "not found";
-// listed but not readable says so. Without a policy only the session's own
-// thread passes; anything else needs the policy (errNeedPolicy).
-func continuable(p *permission.Policy, a Actor, t *Thread, id string) error {
-	if p == nil {
-		if t != nil && t.ownedBy(a) {
-			return nil
+// continuable checks that the agent may write to t, the thread it named by
+// id (post, ask, done, answer a comment, wait): its own, or its agent's
+// earlier session's after /clear (Thread.ContinuableBy). Reading never
+// implies writing. Hidden or missing is "not found"; listed but not
+// readable says so; readable but another session's says that.
+func continuable(g *gate, a Actor, t *Thread, id string) error {
+	if t != nil && t.owns(a) {
+		return nil
+	}
+	if !g.loaded() {
+		if t != nil {
+			g.need = append(g.need, t.SessionID)
 		}
 		return errNeedPolicy
 	}
-	switch decide(p, t) {
+	if t != nil && t.SessionID != "" {
+		h, ok := g.holders[t.SessionID]
+		if !ok {
+			return errNeedPolicy // the thread changed hands between the runs
+		}
+		if t.ContinuableBy(a, h, g.now) {
+			return nil
+		}
+	}
+	switch decide(g.policy, t) {
 	case permission.Unseen:
 		return permission.NotFound(id)
 	case permission.Ask:
 		return permission.NotReadable(id)
 	}
-	if !t.OnMachineOf(a) {
-		return kernel.Forbidden("thread %s was started on another machine", id).WithFix("start a new thread with --new")
-	}
-	return nil
+	return notYours("thread", id)
 }
 
 // within checks that a question, reply or post the agent named is in a
-// thread it may continue. Anything else is "not found": these are never
-// listed, so there is nothing to ask for, and nothing to learn.
-func within(p *permission.Policy, a Actor, t *Thread, what, id string) error {
-	if p == nil && (t == nil || !t.ownedBy(a)) {
-		return errNeedPolicy
-	}
-	if t == nil || continuable(p, a, t, t.ID) != nil {
+// thread it may continue. Unseen is "not found", as for a missing one.
+func within(g *gate, a Actor, t *Thread, what, id string) error {
+	err := continuable(g, a, t, id)
+	switch {
+	case err == nil, errors.Is(err, errNeedPolicy):
+		return err
+	case kernel.Is(err, kernel.KindNotFound):
 		return kernel.NotFound("%s %s not found", what, id)
 	}
-	return nil
+	return notYours(what, id)
+}
+
+// notYours is the error for writing to what another agent session holds.
+func notYours(what, id string) error {
+	return kernel.Forbidden("%s %s belongs to another agent session; you can read it, not continue it", what, id).
+		WithFix("start a new thread with --new")
 }
 
 // threadOf is the thread a question is in, "" for none.

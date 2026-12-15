@@ -27,7 +27,8 @@ func toThread(t db.Thread) *library.Thread {
 func toRow(r db.GetThreadRowRow) library.ThreadRow {
 	t := toThread(db.Thread{ID: r.ID, OwnerID: r.OwnerID, SessionID: r.SessionID, MachineID: r.MachineID, Title: r.Title,
 		Status: r.Status, NextSeq: r.NextSeq, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, ReadAt: r.ReadAt, Author: r.Author})
-	return library.ThreadRow{Thread: *t, MachineName: r.MachineName, Agent: r.Agent, Posts: int(r.PostCount), OpenQuestions: int(r.OpenQuestions)}
+	return library.ThreadRow{Thread: *t, MachineName: r.MachineName, Agent: r.Agent, Posts: int(r.PostCount), OpenQuestions: int(r.OpenQuestions),
+		Holder: library.Holder{Found: r.HolderID != "", Agent: r.Agent, Revoked: r.HolderRevokedAt.Valid, LastUsed: tm(r.HolderLastUsed)}}
 }
 
 func (r *repo) CreateThread(ctx context.Context, t *library.Thread) error {

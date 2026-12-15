@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/access"
 	"github.com/mutex-solutions/cadenza/internal/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
@@ -92,6 +93,13 @@ type Permissions interface {
 	Policy(ctx context.Context, v permission.Viewer, artifactID string) (*permission.Policy, error)
 	// Request is v asking the owner to read a.
 	Request(ctx context.Context, v permission.Viewer, a permission.Artifact, reason string) (spec.OpenRequestOutput, error)
+}
+
+// Sessions finds agent sessions: the access context's service, wired in by
+// the server. Who may continue a thread depends on its holding session.
+type Sessions interface {
+	// Session returns one agent session, revoked or not, or a NotFound error.
+	Session(ctx context.Context, owner kernel.OwnerID, id string) (*access.AgentSession, error)
 }
 
 // Templates checks filled templates.

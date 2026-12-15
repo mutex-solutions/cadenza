@@ -46,12 +46,13 @@ func wire(st Store) *services {
 	md := markdown.New()
 	fileSvc := files.NewService(st.Files(), blobs, clock)
 	catSvc := catalog.NewService(st.Catalog(), md, clock)
+	accessSvc := access.NewService(st.Access(), clock, bus)
 	return &services{
 		clock:   clock,
-		access:  access.NewService(st.Access(), clock, bus),
+		access:  accessSvc,
 		catalog: catSvc,
 		library: library.NewService(library.Deps{Store: st.Library(), Files: fileSvc, Templates: catSvc, Renderer: md,
-			Clock: clock, Publisher: bus, BaseURL: "http://bench.invalid",
+			Clock: clock, Publisher: bus, BaseURL: "http://bench.invalid", Sessions: accessSvc,
 			Permissions: permission.NewService(permission.Deps{Store: st.Permission(), Artifacts: library.Artifacts{Store: st.Library()},
 				Clock: clock, Publisher: bus})}),
 		blobs: blobs,

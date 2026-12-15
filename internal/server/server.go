@@ -135,7 +135,7 @@ func (s *Server) build(ctx context.Context, version string) error {
 	permSvc := permission.NewService(permission.Deps{Store: s.store.Permission(), Artifacts: library.Artifacts{Store: s.store.Library()},
 		Clock: clock, Publisher: s.bus})
 	librarySvc := library.NewService(library.Deps{Store: s.store.Library(), Files: filesSvc, Templates: catalogSvc, Renderer: md,
-		Clock: clock, Publisher: s.bus, Permissions: permSvc, BaseURL: s.cfg.PublicURL})
+		Clock: clock, Publisher: s.bus, Permissions: permSvc, Sessions: accessSvc, BaseURL: s.cfg.PublicURL})
 	s.notify = notify.NewService(s.store.Notify(), senders, librarySvc, clock, s.log, vapidPublic)
 
 	api := httpapi.New(httpapi.Deps{Access: accessSvc, Library: librarySvc, Permission: permSvc, Files: filesSvc, Catalog: catalogSvc,

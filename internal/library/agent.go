@@ -7,7 +7,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
-	"github.com/mutex-solutions/cadenza/internal/permission"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
@@ -36,9 +35,9 @@ func (s *Service) Show(ctx context.Context, a Actor, in spec.ShowInput) (spec.Sh
 		post.SummaryHTML = s.render.Render(in.Summary)
 	}
 	var out spec.ShowOutput
-	err = s.checked(ctx, a, in.ThreadID, func(p *permission.Policy) error {
+	err = s.checked(ctx, a, in.ThreadID, func(g *gate) error {
 		pl := postPlan{in: in, post: post, question: c.question, target: target{id: in.ThreadID, forceNew: in.NewThread,
-			title: in.Title, policy: p}}
+			title: in.Title, gate: g}}
 		return s.tx(ctx, func(r Repo, rec *recorder) error {
 			var err error
 			out, err = s.postIn(ctx, r, rec, a, pl)
@@ -207,7 +206,7 @@ type target struct {
 	id       string
 	forceNew bool
 	title    string // for a new thread
-	policy   *permission.Policy
+	gate     *gate
 }
 
 // resolveThread picks the thread for a post or question (plan gap G-5):
@@ -222,7 +221,7 @@ func (s *Service) resolveThread(ctx context.Context, r Repo, a Actor, tg target)
 		if err != nil {
 			return nil, false, err
 		}
-		if err := continuable(tg.policy, a, t, tg.id); err != nil {
+		if err := continuable(tg.gate, a, t, tg.id); err != nil {
 			return nil, false, err
 		}
 		if !t.Open() {

@@ -38,11 +38,36 @@ func NewThread(a Actor, title string, now time.Time) *Thread {
 // Open reports whether agents may still post to the thread.
 func (t *Thread) Open() bool { return t.Status != spec.ThreadArchived }
 
-// OnMachineOf reports whether the thread is an agent's work on a's machine,
-// the only threads an agent may continue (plan gap G-3). Whether it may read
-// the thread at all is the permission check's (see access.go).
-func (t *Thread) OnMachineOf(a Actor) bool {
-	return t.Owner == a.Owner && t.Author == spec.AuthorAgent && t.MachineID == a.MachineID
+// AdoptAfterIdle is how long a session must be unused before another session
+// of the same agent on the same machine may continue its threads: the agent
+// after /clear, not a neighbour taking over live work.
+const AdoptAfterIdle = 10 * time.Minute
+
+// Holder is what continuing a thread needs to know about the session that
+// holds it (the access context's agent session).
+type Holder struct {
+	Found    bool
+	Agent    string
+	Revoked  bool
+	LastUsed time.Time
+}
+
+// ContinuableBy reports whether a may write to the thread (post, ask, done,
+// answer a comment, wait). Reading never implies writing: levels and grants
+// give reading only. The session that holds the thread may; so may another
+// session of the same agent on the same machine once the holder is revoked
+// or unused for AdoptAfterIdle (the /clear case), which then adopts it.
+func (t *Thread) ContinuableBy(a Actor, h Holder, now time.Time) bool {
+	if t.Owner != a.Owner || t.Author != spec.AuthorAgent {
+		return false
+	}
+	if t.SessionID == a.SessionID {
+		return true
+	}
+	if t.MachineID != a.MachineID || !h.Found || h.Agent != a.Agent {
+		return false
+	}
+	return h.Revoked || now.Sub(h.LastUsed) >= AdoptAfterIdle
 }
 
 // AddPost reserves the next post number. A new post answers a change request

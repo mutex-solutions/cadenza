@@ -65,7 +65,7 @@ func New(t testing.TB) *Env {
 	e.Permission = permission.NewService(permission.Deps{Store: st.Permission(), Artifacts: library.Artifacts{Store: st.Library()},
 		Clock: e.Clock, Publisher: e.Bus})
 	e.Library = library.NewService(library.Deps{Store: st.Library(), Files: e.Files, Templates: e.Catalog, Renderer: Markdown{},
-		Clock: e.Clock, Publisher: e.Bus, Permissions: e.Permission, BaseURL: e.BaseURL})
+		Clock: e.Clock, Publisher: e.Bus, Permissions: e.Permission, Sessions: e.Access, BaseURL: e.BaseURL})
 	e.Notify = notify.NewService(st.Notify(), []notify.Sender{e.Push}, e.Library, e.Clock,
 		slog.New(slog.NewTextHandler(io.Discard, nil)), "vapid-public")
 	return e

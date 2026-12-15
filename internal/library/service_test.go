@@ -247,7 +247,7 @@ func TestOtherMachinesCannotSeeThreads(t *testing.T) {
 	if _, err := f.Library.Show(ctx, other, spec.ShowInput{Title: "x", ThreadID: show.ThreadID, RetryID: "r9", Attachments: []spec.Attachment{f.uiChange(t)}}); !kernel.Is(err, kernel.KindForbidden) {
 		t.Fatal("another machine posted to the thread")
 	}
-	if _, _, err := f.Library.QuestionState(ctx, other, ask.QuestionID); !kernel.Is(err, kernel.KindNotFound) {
+	if _, _, err := f.Library.QuestionState(ctx, other, ask.QuestionID); !kernel.Is(err, kernel.KindForbidden) {
 		t.Fatal("another machine read the question")
 	}
 	if err := f.Library.Done(ctx, other, show.ThreadID, ""); !kernel.Is(err, kernel.KindForbidden) {
@@ -265,16 +265,30 @@ func TestAdoptionMovesUndeliveredReplies(t *testing.T) {
 	if _, err := f.Library.AddReply(ctx, f.owner, spec.ReplyInput{PostID: show.PostID, Kind: spec.ReplyNote, Text: "looks good"}); err != nil {
 		t.Fatal(err)
 	}
-	// After /clear the agent has a new session id on the same machine.
+	// Another session on the same machine while the holder is live: it may
+	// not take the thread over, and the note stays with the holder.
 	_, next := f.Session(t, f.mk, "session-2")
+	if list, _ := f.Library.AgentThreads(ctx, next); len(list.Threads) != 0 {
+		t.Fatal("a live session's thread is not another session's to continue")
+	}
+	round2 := spec.ShowInput{Title: "round 2", ThreadID: show.ThreadID, RetryID: "r2", Attachments: []spec.Attachment{f.uiChange(t)}}
+	if _, err := f.Library.Show(ctx, next, round2); !kernel.Is(err, kernel.KindForbidden) {
+		t.Fatalf("posting into a live session's thread: %v", err)
+	}
+	if r, _ := f.Library.Responses(ctx, f.a); len(r.Items) != 1 {
+		t.Fatal("undelivered replies stay with a live session")
+	}
+	// After /clear: the old session has been idle for AdoptAfterIdle, and
+	// the same agent's new session continues the thread.
+	f.Clock.Advance(library.AdoptAfterIdle)
 	list, _ := f.Library.AgentThreads(ctx, next)
 	if len(list.Threads) != 1 {
-		t.Fatal("a new session on the same machine must see open threads")
+		t.Fatal("after /clear the agent's new session must see its open threads")
 	}
 	if r, _ := f.Library.Responses(ctx, next); len(r.Items) != 0 {
 		t.Fatal("not adopted yet")
 	}
-	if _, err := f.Library.Show(ctx, next, spec.ShowInput{Title: "round 2", ThreadID: show.ThreadID, RetryID: "r2", Attachments: []spec.Attachment{f.uiChange(t)}}); err != nil {
+	if _, err := f.Library.Show(ctx, next, round2); err != nil {
 		t.Fatal(err)
 	}
 	r, _ := f.Library.Responses(ctx, next)

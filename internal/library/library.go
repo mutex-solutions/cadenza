@@ -95,6 +95,8 @@ type ThreadRow struct {
 	Agent         string
 	Posts         int
 	OpenQuestions int
+	// Holder is the session holding the thread, for who may continue it.
+	Holder Holder
 }
 
 // Summary converts a row to its wire form.

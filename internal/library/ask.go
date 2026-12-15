@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/permission"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
@@ -26,10 +25,10 @@ func (s *Service) Ask(ctx context.Context, a Actor, in spec.AskInput) (spec.AskO
 		hint = ""
 	}
 	var out spec.AskOutput
-	err := s.checked(ctx, a, hint, func(p *permission.Policy) error {
+	err := s.checked(ctx, a, hint, func(g *gate) error {
 		return s.tx(ctx, func(r Repo, rec *recorder) error {
 			var err error
-			out, err = s.askIn(ctx, r, rec, a, p, in)
+			out, err = s.askIn(ctx, r, rec, a, g, in)
 			return err
 		})
 	})
@@ -37,9 +36,9 @@ func (s *Service) Ask(ctx context.Context, a Actor, in spec.AskInput) (spec.AskO
 }
 
 // askIn asks the question inside the transaction.
-func (s *Service) askIn(ctx context.Context, r Repo, rec *recorder, a Actor, p *permission.Policy, in spec.AskInput) (spec.AskOutput, error) {
+func (s *Service) askIn(ctx context.Context, r Repo, rec *recorder, a Actor, g *gate, in spec.AskInput) (spec.AskOutput, error) {
 	now := s.clock.Now()
-	threadID, replaced, err := s.askTarget(ctx, r, a, p, in)
+	threadID, replaced, err := s.askTarget(ctx, r, a, g, in)
 	if err != nil {
 		return spec.AskOutput{}, err
 	}
@@ -47,7 +46,7 @@ func (s *Service) askIn(ctx context.Context, r Repo, rec *recorder, a Actor, p *
 	if title == "" {
 		title = firstLine(in.Text, MaxTitle)
 	}
-	t, created, err := s.resolveThread(ctx, r, a, target{id: threadID, forceNew: in.NewThread, title: title, policy: p})
+	t, created, err := s.resolveThread(ctx, r, a, target{id: threadID, forceNew: in.NewThread, title: title, gate: g})
 	if err != nil {
 		return spec.AskOutput{}, err
 	}
@@ -98,12 +97,12 @@ func checkAsk(in spec.AskInput) error {
 // askTarget is the thread a question goes to, from the question it replaces
 // or the post it is about, and the question it replaces. Both must be in a
 // thread the agent may continue; anything else is "not found".
-func (s *Service) askTarget(ctx context.Context, r Repo, a Actor, p *permission.Policy, in spec.AskInput) (string, *Question, error) {
+func (s *Service) askTarget(ctx context.Context, r Repo, a Actor, g *gate, in spec.AskInput) (string, *Question, error) {
 	threadID := in.ThreadID
 	var replaced *Question
 	if in.Replaces != "" {
 		q, err := r.GetQuestion(ctx, a.Owner, in.Replaces)
-		if err := s.inThread(ctx, r, a, p, named{"question", in.Replaces, q.threadOf(), err}); err != nil {
+		if err := s.inThread(ctx, r, a, g, named{"question", in.Replaces, q.threadOf(), err}); err != nil {
 			return "", nil, err
 		}
 		if threadID == "" {
@@ -115,7 +114,7 @@ func (s *Service) askTarget(ctx context.Context, r Repo, a Actor, p *permission.
 	}
 	if in.PostID != "" {
 		post, err := r.GetPost(ctx, a.Owner, in.PostID)
-		if err := s.inThread(ctx, r, a, p, named{"post", in.PostID, post.threadOf(), err}); err != nil {
+		if err := s.inThread(ctx, r, a, g, named{"post", in.PostID, post.threadOf(), err}); err != nil {
 			return "", nil, err
 		}
 		if threadID == "" {
@@ -135,7 +134,7 @@ type named struct {
 }
 
 // inThread checks that what the agent named is in a thread it may continue.
-func (s *Service) inThread(ctx context.Context, r Repo, a Actor, p *permission.Policy, n named) error {
+func (s *Service) inThread(ctx context.Context, r Repo, a Actor, g *gate, n named) error {
 	if n.loadErr != nil && !kernel.Is(n.loadErr, kernel.KindNotFound) {
 		return n.loadErr
 	}
@@ -146,7 +145,7 @@ func (s *Service) inThread(ctx context.Context, r Repo, a Actor, p *permission.P
 			return err
 		}
 	}
-	return within(p, a, t, n.what, n.id)
+	return within(g, a, t, n.what, n.id)
 }
 
 // replace marks old as replaced by q.
@@ -195,8 +194,8 @@ func (s *Service) QuestionState(ctx context.Context, a Actor, questionID string)
 		return spec.WaitOutput{}, nil, err
 	}
 	n := named{"question", questionID, q.threadOf(), err}
-	if err := s.checked(ctx, a, q.threadOf(), func(p *permission.Policy) error {
-		return s.inThread(ctx, s.store, a, p, n)
+	if err := s.checked(ctx, a, q.threadOf(), func(g *gate) error {
+		return s.inThread(ctx, s.store, a, g, n)
 	}); err != nil {
 		return spec.WaitOutput{}, nil, err
 	}

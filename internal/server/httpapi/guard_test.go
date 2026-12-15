@@ -19,14 +19,16 @@ type guarded struct {
 	owner, author, intruder string
 	thread, hidden          string
 	question, note, file    string
+	intruderID, vm0         string
 }
 
 func newGuarded(t *testing.T) *guarded {
 	h := newHarness(t)
 	ctx := context.Background()
 	owner, ownerToken := h.Owner(t)
-	authorKey, a := h.Session(t, h.Machine(t, "vm0"), "author")
-	intruderKey, _ := h.Session(t, h.Machine(t, "macbook"), "intruder")
+	vm0 := h.Machine(t, "vm0")
+	authorKey, a := h.Session(t, vm0, "author")
+	intruderKey, intruder := h.Session(t, h.Machine(t, "macbook"), "intruder")
 	ref := h.Upload("shot.webp", media.TypeWebP, []byte("pixels"))
 	show, err := h.Library.Show(ctx, a, spec.ShowInput{Title: "Checkout", RetryID: "r1", Attachments: []spec.Attachment{{File: &ref}}})
 	if err != nil {
@@ -48,7 +50,7 @@ func newGuarded(t *testing.T) *guarded {
 		t.Fatal(err)
 	}
 	return &guarded{harness: h, owner: ownerToken, author: authorKey, intruder: intruderKey, thread: show.ThreadID,
-		hidden: secret.ThreadID, question: ask.QuestionID, note: note.ReplyID, file: ref.SHA256}
+		hidden: secret.ThreadID, question: ask.QuestionID, note: note.ReplyID, file: ref.SHA256, intruderID: intruder.SessionID, vm0: vm0}
 }
 
 // guardCase calls one endpoint as the intruder and checks it reached nothing.
@@ -76,10 +78,10 @@ func allowed(method, path string, body any) guardCase {
 var agentCases = map[string]guardCase{
 	"post":          denied("POST", func(g *guarded) string { return "/v1/posts" }, postBody, http.StatusForbidden),
 	"ask":           denied("POST", func(g *guarded) string { return "/v1/questions" }, askBody, http.StatusForbidden),
-	"wait":          denied("GET", func(g *guarded) string { return "/v1/questions/" + g.question + "/wait?timeout=0" }, noBody, http.StatusNotFound),
+	"wait":          denied("GET", func(g *guarded) string { return "/v1/questions/" + g.question + "/wait?timeout=0" }, noBody, http.StatusForbidden),
 	"responses-ack": denied("POST", func(g *guarded) string { return "/v1/responses/ack" }, ackBody, http.StatusNotFound),
 	"reply": denied("POST", func(g *guarded) string { return "/v1/replies/" + g.note + "/agent-reply" },
-		func(*guarded) any { return spec.AgentReplyInput{Text: "mine now"} }, http.StatusNotFound),
+		func(*guarded) any { return spec.AgentReplyInput{Text: "mine now"} }, http.StatusForbidden),
 	"done":     denied("POST", func(g *guarded) string { return "/v1/threads/" + g.thread + "/done" }, func(*guarded) any { return spec.DoneInput{} }, http.StatusForbidden),
 	"file-url": denied("GET", func(g *guarded) string { return "/v1/files/" + g.file }, noBody, http.StatusNotFound),
 	"artifact": denied("GET", func(g *guarded) string { return "/v1/artifacts/" + g.thread }, noBody, http.StatusForbidden),

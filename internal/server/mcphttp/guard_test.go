@@ -30,7 +30,8 @@ func TestToolsAreGuarded(t *testing.T) {
 	e, srv, intruderKey := setup(t)
 	ctx := context.Background()
 	owner, _ := e.Owner(t)
-	_, author := e.Session(t, e.Machine(t, "vm0"), "author")
+	vm0 := e.Machine(t, "vm0")
+	_, author := e.Session(t, vm0, "author")
 	ref := e.Upload("shot.webp", media.TypeWebP, []byte("pixels"))
 	show, err := e.Library.Show(ctx, author, spec.ShowInput{Title: "Checkout", RetryID: "r1", Attachments: []spec.Attachment{{File: &ref}}})
 	if err != nil {
@@ -55,5 +56,12 @@ func TestToolsAreGuarded(t *testing.T) {
 	}
 	if out, _ := call(t, cs, "inbox", map[string]any{}); strings.Contains(out, note.ReplyID) {
 		t.Errorf("inbox delivered vm0's reply: %s", out)
+	}
+	// Another live session on vm0 can read the thread but waiting on its
+	// question is a clean "not yours", at once.
+	neighbourKey, _ := e.Session(t, vm0, "neighbour")
+	out, isErr := call(t, connect(t, srv.URL, neighbourKey), "wait", map[string]any{"question_id": ask.QuestionID, "seconds": 5})
+	if !isErr || !strings.Contains(out, "another agent session") {
+		t.Errorf("waiting on another session's question: %s", out)
 	}
 }
