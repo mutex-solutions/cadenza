@@ -59,7 +59,7 @@ func NewPolicy(v Viewer, level Level, settings []Setting, grants []Grant) *Polic
 func (p *Policy) Level() Level { return p.level }
 
 // Decide says what the policy's viewer may do with a. In order: another
-// owner's artifact is unseen; a session's own work and anything a grant
+// owner's artifact, or an unpublished one, is unseen; a session's own work and anything a grant
 // covers are readable; an explicit rule replaces the level; a hidden
 // artifact is never covered by the level; whatever is left is listed.
 func (p *Policy) Decide(a Artifact) Decision {
@@ -67,7 +67,7 @@ func (p *Policy) Decide(a Artifact) Decision {
 		return Unseen
 	}
 	v := p.viewer
-	if !v.valid() || a.ID == "" || a.Owner != v.Owner {
+	if !v.valid() || a.ID == "" || a.Owner != v.Owner || a.Unpublished {
 		return Unseen
 	}
 	if a.ownWorkOf(v) || p.granted(a.ID) {

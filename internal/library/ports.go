@@ -65,6 +65,9 @@ type Repo interface {
 	AppendEvent(ctx context.Context, e *eventlog.Event) error
 
 	Stars
+	Drafts
+	Removal
+	ReplyGrants
 }
 
 // Store runs fn in one transaction. Repo methods on the Store itself run

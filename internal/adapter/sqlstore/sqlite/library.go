@@ -20,13 +20,14 @@ import (
 
 func toThread(t db.Thread) *library.Thread {
 	return &library.Thread{ID: t.ID, Owner: kernel.OwnerID(t.OwnerID), SessionID: t.SessionID, MachineID: t.MachineID,
-		Author: t.Author, Title: t.Title, Status: t.Status, NextSeq: int(t.NextSeq), CreatedAt: tm(t.CreatedAt),
-		UpdatedAt: tm(t.UpdatedAt), ReadAt: tm(t.ReadAt)}
+		Author: t.Author, Kind: t.Kind, Unpublished: t.Unpublished, Title: t.Title, Status: t.Status, NextSeq: int(t.NextSeq),
+		CreatedAt: tm(t.CreatedAt), UpdatedAt: tm(t.UpdatedAt), ReadAt: tm(t.ReadAt)}
 }
 
 func toRow(r db.GetThreadRowRow) library.ThreadRow {
 	t := toThread(db.Thread{ID: r.ID, OwnerID: r.OwnerID, SessionID: r.SessionID, MachineID: r.MachineID, Title: r.Title,
-		Status: r.Status, NextSeq: r.NextSeq, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, ReadAt: r.ReadAt, Author: r.Author})
+		Status: r.Status, NextSeq: r.NextSeq, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, ReadAt: r.ReadAt, Author: r.Author,
+		Kind: r.Kind, Unpublished: r.Unpublished})
 	return library.ThreadRow{Thread: *t, MachineName: r.MachineName, Agent: r.Agent, Posts: int(r.PostCount), OpenQuestions: int(r.OpenQuestions)}
 }
 
@@ -41,7 +42,7 @@ func (r *repo) listOnMachine(ctx context.Context, owner kernel.OwnerID, machineI
 	for _, x := range rs {
 		row := toRow(db.GetThreadRowRow{ID: x.ID, OwnerID: x.OwnerID, SessionID: x.SessionID, MachineID: x.MachineID, Title: x.Title,
 			Status: x.Status, NextSeq: x.NextSeq, CreatedAt: x.CreatedAt, UpdatedAt: x.UpdatedAt, ReadAt: x.ReadAt, Author: x.Author,
-			MachineName: x.MachineName, Agent: x.Agent, PostCount: x.PostCount, OpenQuestions: x.OpenQuestions})
+			Kind: x.Kind, Unpublished: x.Unpublished, MachineName: x.MachineName, Agent: x.Agent, PostCount: x.PostCount, OpenQuestions: x.OpenQuestions})
 		row.Holder = library.Holder{Found: x.HolderID != "", Agent: x.Agent, Revoked: x.HolderRevokedAt.Valid, LastUsed: tm(x.HolderLastUsed)}
 		out = append(out, row)
 	}
@@ -51,7 +52,7 @@ func (r *repo) listOnMachine(ctx context.Context, owner kernel.OwnerID, machineI
 func (r *repo) CreateThread(ctx context.Context, t *library.Thread) error {
 	return wrap(r.q.CreateThread(ctx, db.CreateThreadParams{ID: t.ID, OwnerID: string(t.Owner), SessionID: t.SessionID,
 		MachineID: t.MachineID, Title: t.Title, Status: t.Status, NextSeq: int64(t.NextSeq), CreatedAt: ms(t.CreatedAt),
-		UpdatedAt: ms(t.UpdatedAt), ReadAt: ms(t.ReadAt), Author: t.Author}), "create thread")
+		UpdatedAt: ms(t.UpdatedAt), ReadAt: ms(t.ReadAt), Author: t.Author, Kind: t.Kind, Unpublished: t.Unpublished}), "create thread")
 }
 
 func (r *repo) GetThread(ctx context.Context, owner kernel.OwnerID, id string) (*library.Thread, error) {
@@ -64,7 +65,7 @@ func (r *repo) GetThread(ctx context.Context, owner kernel.OwnerID, id string) (
 
 func (r *repo) UpdateThread(ctx context.Context, t *library.Thread) error {
 	return wrap(r.q.UpdateThread(ctx, db.UpdateThreadParams{ID: t.ID, SessionID: t.SessionID, Title: t.Title, Status: t.Status,
-		NextSeq: int64(t.NextSeq), UpdatedAt: ms(t.UpdatedAt), ReadAt: ms(t.ReadAt)}), "update thread")
+		NextSeq: int64(t.NextSeq), UpdatedAt: ms(t.UpdatedAt), ReadAt: ms(t.ReadAt), Unpublished: t.Unpublished}), "update thread")
 }
 
 func (r *repo) LatestOpenThread(ctx context.Context, owner kernel.OwnerID, sessionID string) (*library.Thread, error) {
@@ -228,9 +229,13 @@ func toReply(x db.Reply) (*library.Reply, error) {
 	if err != nil {
 		return nil, kernel.Internal(err, "decode files")
 	}
+	arts, err := fromJSON[[]string](x.Artifacts)
+	if err != nil {
+		return nil, kernel.Internal(err, "decode attached artifacts")
+	}
 	return &library.Reply{ID: x.ID, Owner: kernel.OwnerID(x.OwnerID), ThreadID: x.ThreadID, PostID: x.PostID, QuestionID: x.QuestionID,
 		SessionID: x.SessionID, Kind: x.Kind, Choice: x.Choice, Text: x.Text, Verdict: x.Verdict, Spot: spot, Files: fs,
-		Extra: raw(x.Extra), Seq: x.Seq, CreatedAt: tm(x.CreatedAt), DeliveredAt: nullTime(x.DeliveredAt),
+		Extra: raw(x.Extra), Artifacts: arts, Seq: x.Seq, CreatedAt: tm(x.CreatedAt), DeliveredAt: nullTime(x.DeliveredAt),
 		AgentReply: x.AgentReply, AgentReplyAt: nullTime(x.AgentReplyAt)}, nil
 }
 
@@ -250,7 +255,8 @@ func (r *repo) CreateReply(ctx context.Context, x *library.Reply) error {
 	if err := r.q.CreateReply(ctx, db.CreateReplyParams{ID: x.ID, OwnerID: string(x.Owner), ThreadID: x.ThreadID, PostID: x.PostID,
 		QuestionID: x.QuestionID, SessionID: x.SessionID, Kind: x.Kind, Choice: x.Choice, Text: x.Text, Verdict: x.Verdict,
 		Spot: toJSON(x.Spot), Files: toJSON(x.Files), Extra: string(x.Extra), Seq: x.Seq, CreatedAt: ms(x.CreatedAt),
-		DeliveredAt: nullMS(x.DeliveredAt), AgentReply: x.AgentReply, AgentReplyAt: nullMS(x.AgentReplyAt)}); err != nil {
+		DeliveredAt: nullMS(x.DeliveredAt), AgentReply: x.AgentReply, AgentReplyAt: nullMS(x.AgentReplyAt),
+		Artifacts: toJSON(x.Artifacts)}); err != nil {
 		return wrap(err, "create reply")
 	}
 	var hashes []string

@@ -1,0 +1,46 @@
+package library
+
+import (
+	"context"
+
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/permission"
+)
+
+// Drafts store the owner's canvas drafts. Get methods return a kernel
+// NotFound error when nothing matches.
+type Drafts interface {
+	CreateDraft(ctx context.Context, d *Draft) error
+	GetDraft(ctx context.Context, owner kernel.OwnerID, id string) (*Draft, error)
+	// ArtifactDraft is the draft of a published canvas.
+	ArtifactDraft(ctx context.Context, owner kernel.OwnerID, artifactID string) (*Draft, error)
+	UpdateDraft(ctx context.Context, d *Draft) error
+	DeleteDraft(ctx context.Context, owner kernel.OwnerID, id string) error
+	// ListDrafts lists the owner's drafts, newest change first, at most
+	// 500, without their body and files.
+	ListDrafts(ctx context.Context, owner kernel.OwnerID) ([]Draft, error)
+}
+
+// Removal is what deleting an artifact removes with it, in the delete's
+// transaction, so nothing of it is left that could open it again.
+type Removal interface {
+	// RemoveStars deletes every owner's star on the artifact (#45).
+	RemoveStars(ctx context.Context, artifactID string) error
+	// EndArtifactAccess removes what the permission context holds for the
+	// artifact: its grants, its rule and Hidden flag, and its open access
+	// requests (closed as expired).
+	EndArtifactAccess(ctx context.Context, owner kernel.OwnerID, artifactID string) ([]EndedAccess, error)
+}
+
+// EndedAccess is a grant removed or a request closed with its artifact.
+type EndedAccess struct {
+	Kind  string // spec.EventAccessRevoked for a grant, spec.EventAccessDecided for a request
+	RefID string // the grant or request
+}
+
+// ReplyGrants store the access an owner gives by attaching their artifact to
+// a reply (R16), in the reply's transaction.
+type ReplyGrants interface {
+	// CreateGrant stores g; a Conflict error if the same grant exists.
+	CreateGrant(ctx context.Context, g *permission.Grant) error
+}

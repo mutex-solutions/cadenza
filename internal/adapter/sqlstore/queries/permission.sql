@@ -36,9 +36,9 @@ ON CONFLICT (owner_id, artifact_id) DO UPDATE SET rule = excluded.rule, machine_
 DELETE FROM artifact_access WHERE owner_id = sqlc.arg(owner_id) AND artifact_id = sqlc.arg(artifact_id);
 
 -- name: CreateGrant :execrows
-INSERT INTO grants (id, owner_id, artifact_id, scope, subject_id, origin, request_id, created_at)
+INSERT INTO grants (id, owner_id, artifact_id, scope, subject_id, origin, request_id, created_at, reply_id)
 VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(artifact_id), sqlc.arg(scope), sqlc.arg(subject_id), sqlc.arg(origin),
-  sqlc.arg(request_id), sqlc.arg(created_at))
+  sqlc.arg(request_id), sqlc.arg(created_at), sqlc.arg(reply_id))
 ON CONFLICT (owner_id, artifact_id, scope, subject_id) DO NOTHING;
 
 -- name: GetGrant :one
@@ -126,9 +126,9 @@ ON CONFLICT (owner_id, sha256, thread_id) DO NOTHING;
 
 -- name: ThreadsWithFile :many
 -- The threads a stored file belongs to, as the permission check needs them.
-SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.author
+SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.author, t.unpublished
 FROM artifact_files f JOIN threads t ON t.id = f.thread_id AND t.owner_id = f.owner_id
-WHERE f.owner_id = sqlc.arg(owner_id) AND f.sha256 = sqlc.arg(sha256)
+WHERE f.owner_id = sqlc.arg(owner_id) AND f.sha256 = sqlc.arg(sha256) AND t.status <> 'deleted'
 ORDER BY f.thread_id
 LIMIT 100;
 

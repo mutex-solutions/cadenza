@@ -46,6 +46,7 @@ export function thread(id: string, updated = 1000, extra: Partial<ThreadSummary>
     posts: 1,
     open_questions: 0,
     updated_at: updated,
+    kind: "post",
     ...extra,
   };
 }

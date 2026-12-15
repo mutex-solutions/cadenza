@@ -114,12 +114,12 @@ func (r *repo) SaveArtifactSetting(ctx context.Context, owner kernel.OwnerID, s 
 
 func toGrant(g db.Grant) permission.Grant {
 	return permission.Grant{ID: g.ID, Owner: kernel.OwnerID(g.OwnerID), ArtifactID: g.ArtifactID, Scope: g.Scope,
-		SubjectID: g.SubjectID, Origin: g.Origin, RequestID: g.RequestID, CreatedAt: tm(g.CreatedAt)}
+		SubjectID: g.SubjectID, Origin: g.Origin, RequestID: g.RequestID, ReplyID: g.ReplyID, CreatedAt: tm(g.CreatedAt)}
 }
 
 func (r *repo) CreateGrant(ctx context.Context, g *permission.Grant) error {
 	n, err := r.q.CreateGrant(ctx, db.CreateGrantParams{ID: g.ID, OwnerID: string(g.Owner), ArtifactID: g.ArtifactID, Scope: g.Scope,
-		SubjectID: g.SubjectID, Origin: g.Origin, RequestID: g.RequestID, CreatedAt: ms(g.CreatedAt)})
+		SubjectID: g.SubjectID, Origin: g.Origin, RequestID: g.RequestID, ReplyID: g.ReplyID, CreatedAt: ms(g.CreatedAt)})
 	if err != nil {
 		return wrap(err, "create grant")
 	}
@@ -305,7 +305,7 @@ func (r *repo) FileThreads(ctx context.Context, owner kernel.OwnerID, sha256 str
 	out := make([]library.Thread, 0, len(xs))
 	for _, x := range xs {
 		out = append(out, library.Thread{ID: x.ID, Owner: kernel.OwnerID(x.OwnerID), SessionID: x.SessionID, MachineID: x.MachineID,
-			Author: x.Author})
+			Author: x.Author, Unpublished: x.Unpublished})
 	}
 	return out, nil
 }

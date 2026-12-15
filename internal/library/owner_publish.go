@@ -1,0 +1,178 @@
+package library
+
+import (
+	"context"
+	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/spec"
+)
+
+// ownerRetryPrefix keeps the owner's retry ids apart from agents' in the
+// posts' (session, retry id) key: the owner's posts have no session.
+const ownerRetryPrefix = "owner:"
+
+// Upload adds files the owner uploaded as one artifact, published at once
+// as version 1 (R1). Repeating a call with the same retry id returns the
+// first result.
+func (s *Service) Upload(ctx context.Context, owner kernel.OwnerID, in spec.UploadArtifactInput) (spec.PublishOutput, error) {
+	if len(in.Files) == 0 {
+		return spec.PublishOutput{}, kernel.Invalid("an upload needs at least one file").WithFix("upload the files first, then pass them")
+	}
+	if err := checkFiles(in.Files); err != nil {
+		return spec.PublishOutput{}, err
+	}
+	title := in.Title
+	if title == "" {
+		title = in.Files[0].Name
+	}
+	if prev, found, err := s.ownerRetry(ctx, owner, in.RetryID); found || err != nil {
+		return prev, err
+	}
+	if err := s.files.Confirm(ctx, owner, withPreviews(in.Files)); err != nil {
+		return spec.PublishOutput{}, err
+	}
+	now := s.clock.Now()
+	t, err := NewOwnerArtifact(owner, spec.KindUpload, title, now)
+	if err != nil {
+		return spec.PublishOutput{}, err
+	}
+	v := version{title: title, files: in.Files, retryID: in.RetryID, at: now}
+	var out spec.PublishOutput
+	err = s.tx(ctx, func(r Repo, rec *recorder) error {
+		var err error
+		out, err = s.publishIn(ctx, r, rec, t, true, v)
+		return err
+	})
+	return out, err
+}
+
+// PublishDraft publishes a canvas draft as the canvas's next version (R3):
+// a new canvas for a draft of none. The draft goes; agents that can read the
+// canvas see the new version.
+func (s *Service) PublishDraft(ctx context.Context, owner kernel.OwnerID, id string) (spec.PublishOutput, error) {
+	d, err := s.store.GetDraft(ctx, owner, id)
+	if err != nil {
+		return spec.PublishOutput{}, err
+	}
+	if err := d.publishable(); err != nil {
+		return spec.PublishOutput{}, err
+	}
+	if err := s.files.Confirm(ctx, owner, withPreviews(d.Files)); err != nil {
+		return spec.PublishOutput{}, err
+	}
+	now := s.clock.Now()
+	v := version{title: d.Title, body: d.Body, html: s.render.Render(d.Body), files: d.Files, at: now}
+	var out spec.PublishOutput
+	err = s.tx(ctx, func(r Repo, rec *recorder) error {
+		t, created, err := s.draftCanvas(ctx, r, d, now)
+		if err != nil {
+			return err
+		}
+		if out, err = s.publishIn(ctx, r, rec, t, created, v); err != nil {
+			return err
+		}
+		return s.removeDraft(ctx, r, rec, d, t.ID, now)
+	})
+	return out, err
+}
+
+// draftCanvas is the canvas a draft publishes to. It checks inside the
+// transaction that the draft is still the one that was read and rendered
+// before it: a save in between fails the publish rather than publishing
+// text that differs from the draft.
+func (s *Service) draftCanvas(ctx context.Context, r Repo, read *Draft, now time.Time) (*Thread, bool, error) {
+	d, err := r.GetDraft(ctx, read.Owner, read.ID)
+	if err != nil {
+		return nil, false, err
+	}
+	if !d.UpdatedAt.Equal(read.UpdatedAt) {
+		return nil, false, kernel.Conflict("the draft changed while it was published").WithFix("publish it again")
+	}
+	if d.ArtifactID == "" {
+		t, err := NewOwnerArtifact(d.Owner, spec.KindCanvas, d.Title, now)
+		return t, true, err
+	}
+	t, err := r.GetThread(ctx, d.Owner, d.ArtifactID)
+	return t, false, err
+}
+
+// version is what one publish adds: the title, a canvas's Markdown body
+// and its HTML, and the files, at the time of the publish.
+type version struct {
+	title, body, html string
+	files             []media.FileRef
+	retryID           string
+	at                time.Time
+}
+
+// publishIn stores the next version of t inside the transaction, creating
+// t when it is new.
+func (s *Service) publishIn(ctx context.Context, r Repo, rec *recorder, t *Thread, created bool, v version) (spec.PublishOutput, error) {
+	now := v.at
+	seq, err := t.PublishVersion(v.title, now)
+	if err != nil {
+		return spec.PublishOutput{}, err
+	}
+	if err := s.saveOwnerArtifact(ctx, r, rec, t, created); err != nil {
+		return spec.PublishOutput{}, err
+	}
+	post := &Post{ID: kernel.NewID("p"), Owner: t.Owner, ThreadID: t.ID, Seq: seq, Title: v.title, Summary: v.body,
+		SummaryHTML: v.html, CreatedAt: now, Files: hashes(withPreviews(v.files))}
+	post.RetryID = ownerRetryPrefix + post.ID
+	if v.retryID != "" {
+		post.RetryID = ownerRetryPrefix + v.retryID
+	}
+	for i := range v.files {
+		f := v.files[i]
+		post.Attachments = append(post.Attachments, Attachment{Index: i, File: &f})
+	}
+	if err := r.CreatePost(ctx, post); err != nil {
+		return spec.PublishOutput{}, err
+	}
+	if _, err := rec.add(ctx, ownerEvent(t.Owner, spec.EventArtifactPublished, t, post.ID, now)); err != nil {
+		return spec.PublishOutput{}, err
+	}
+	return spec.PublishOutput{ArtifactID: t.ID, PostID: post.ID, Version: seq}, nil
+}
+
+// saveOwnerArtifact creates or updates the owner's artifact, recording its
+// creation.
+func (s *Service) saveOwnerArtifact(ctx context.Context, r Repo, rec *recorder, t *Thread, created bool) error {
+	if !created {
+		return r.UpdateThread(ctx, t)
+	}
+	if err := r.CreateThread(ctx, t); err != nil {
+		return err
+	}
+	_, err := rec.add(ctx, ownerEvent(t.Owner, spec.EventThreadCreated, t, t.ID, t.CreatedAt))
+	return err
+}
+
+// ownerRetry is the result of an upload already made with this retry id.
+func (s *Service) ownerRetry(ctx context.Context, owner kernel.OwnerID, retryID string) (spec.PublishOutput, bool, error) {
+	if retryID == "" {
+		return spec.PublishOutput{}, false, nil
+	}
+	if err := checkText("retry_id", retryID, true, MaxRetryID); err != nil {
+		return spec.PublishOutput{}, false, err
+	}
+	p, err := s.store.GetPostByRetry(ctx, owner, "", ownerRetryPrefix+retryID)
+	switch {
+	case kernel.Is(err, kernel.KindNotFound):
+		return spec.PublishOutput{}, false, nil
+	case err != nil:
+		return spec.PublishOutput{}, false, err
+	}
+	return spec.PublishOutput{ArtifactID: p.ThreadID, PostID: p.ID, Version: p.Seq}, true, nil
+}
+
+// withPreviews is the files and the previews of those that have one.
+func withPreviews(files []media.FileRef) []media.FileRef {
+	c := checked{}
+	for _, f := range files {
+		c.addFile(f)
+	}
+	return c.refs
+}

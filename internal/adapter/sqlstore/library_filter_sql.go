@@ -51,12 +51,14 @@ func (b *sqlBuilder) finish(sql string) string {
 	return out.String()
 }
 
+// base is the owner's artifacts, never the deleted ones, and the archived
+// ones only when asked. Both read status, which the counts index holds.
 func (b *sqlBuilder) base(owner string, archived bool) string {
 	w := "t.owner_id = " + b.arg(owner)
 	if !archived {
-		w += " AND t.status <> '" + spec.ThreadArchived + "'"
+		return w + " AND t.status NOT IN ('" + spec.ThreadArchived + "', '" + spec.ThreadDeleted + "')"
 	}
-	return w
+	return w + " AND t.status <> '" + spec.ThreadDeleted + "'"
 }
 
 // filter is the filter and search as " AND …" conditions, or "".

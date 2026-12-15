@@ -45,6 +45,7 @@ func Actions() []Action {
 	all = append(all, agentActions()...)
 	all = append(all, accessActions()...)
 	all = append(all, libraryActions()...)
+	all = append(all, artifactActions()...)
 	all = append(all, permissionActions()...)
 	all = append(all, liveActions()...)
 	sort.Slice(all, func(i, j int) bool { return all[i].Name < all[j].Name })

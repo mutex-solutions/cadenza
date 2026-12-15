@@ -231,10 +231,37 @@ func TestNewGrantChecks(t *testing.T) {
 		{Owner: owner, ArtifactID: "t", Scope: "everyone", SubjectID: "s", Origin: spec.OriginDirect},
 		{Owner: owner, ArtifactID: "t", Scope: spec.ScopeMachine, Origin: spec.OriginDirect},
 		{Owner: owner, ArtifactID: "t", Scope: spec.ScopeMachine, SubjectID: "m", Origin: "magic"},
+		{Owner: owner, ArtifactID: "t", Scope: spec.ScopeMachine, SubjectID: "m", Origin: spec.OriginReply}, // which reply?
 	}
 	for _, g := range bad {
 		if _, err := NewGrant(g, t0); err == nil {
 			t.Errorf("NewGrant(%+v) accepted", g)
+		}
+	}
+	g, err := NewGrant(GrantSpec{Owner: owner, ArtifactID: "t", Scope: spec.ScopeMachine, SubjectID: "m", Origin: spec.OriginReply,
+		ReplyID: "r_1"}, t0)
+	if err != nil || g.Wire().ReplyID != "r_1" || g.Wire().Origin != spec.OriginReply {
+		t.Fatalf("a grant from a reply names it: %+v %v", g, err)
+	}
+}
+
+// An unpublished artifact is unseen by every agent: no level, rule or
+// grant opens it until the owner publishes it again (R3, R5).
+func TestUnpublishedIsUnseen(t *testing.T) {
+	taken := canvas
+	taken.Unpublished = true
+	rules := []Setting{{ArtifactID: canvas.ID, Rule: Rule{kind: spec.RuleAllAgents}}}
+	grants := []Grant{{Owner: owner, ArtifactID: canvas.ID, Scope: spec.ScopeSession, SubjectID: s1.SessionID}}
+	for _, p := range []*Policy{
+		NewPolicy(s1, LevelEverything, nil, nil),
+		NewPolicy(s1, LevelOwnWork, rules, nil),
+		NewPolicy(s1, LevelOwnWork, nil, grants),
+	} {
+		if d := p.Decide(taken); d != Unseen {
+			t.Fatalf("unpublished: %s", d)
+		}
+		if d := p.Decide(canvas); d != Read {
+			t.Fatalf("published again: %s", d)
 		}
 	}
 }

@@ -24,6 +24,9 @@ type Artifact struct {
 	// is: the session that made the artifact, or continued it after /clear.
 	MachineID string
 	SessionID string
+	// Unpublished: the owner took it back (or never published it). No
+	// agent sees it, whatever the level, rules and grants say (R3, R5).
+	Unpublished bool
 }
 
 // ownWorkOf reports whether a is the work of v's own session. A session

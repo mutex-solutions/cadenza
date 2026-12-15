@@ -1,0 +1,42 @@
+-- The owner's uploads and canvases: drafts, and what deleting an artifact
+-- removes with it.
+
+-- name: CreateDraft :exec
+INSERT INTO drafts (id, owner_id, artifact_id, title, body, files, created_at, updated_at)
+VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(artifact_id), sqlc.arg(title), sqlc.arg(body), sqlc.arg(files),
+  sqlc.arg(created_at), sqlc.arg(updated_at));
+
+-- name: GetDraft :one
+SELECT * FROM drafts WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
+
+-- name: GetArtifactDraft :one
+SELECT * FROM drafts WHERE owner_id = sqlc.arg(owner_id) AND artifact_id = sqlc.arg(artifact_id) AND artifact_id <> '';
+
+-- name: UpdateDraft :exec
+UPDATE drafts SET title = sqlc.arg(title), body = sqlc.arg(body), files = sqlc.arg(files), updated_at = sqlc.arg(updated_at)
+WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
+
+-- name: DeleteDraft :exec
+DELETE FROM drafts WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
+
+-- name: ListDrafts :many
+-- What the library lists of each draft: never the body or files.
+SELECT id, artifact_id, title, created_at, updated_at FROM drafts WHERE owner_id = sqlc.arg(owner_id)
+ORDER BY updated_at DESC, id DESC LIMIT 500;
+
+-- name: DeleteArtifactStars :exec
+-- Every owner's stars on the artifact (#45): stars has no foreign key.
+DELETE FROM stars WHERE artifact_id = sqlc.arg(artifact_id);
+
+-- name: ArtifactGrants :many
+SELECT id FROM grants WHERE owner_id = sqlc.arg(owner_id) AND artifact_id = sqlc.arg(artifact_id);
+
+-- name: DeleteArtifactGrants :exec
+DELETE FROM grants WHERE owner_id = sqlc.arg(owner_id) AND artifact_id = sqlc.arg(artifact_id);
+
+-- name: ArtifactOpenRequests :many
+SELECT id FROM access_requests WHERE owner_id = sqlc.arg(owner_id) AND artifact_id = sqlc.arg(artifact_id) AND status = 'open';
+
+-- name: CloseArtifactRequests :exec
+UPDATE access_requests SET status = 'expired'
+WHERE owner_id = sqlc.arg(owner_id) AND artifact_id = sqlc.arg(artifact_id) AND status = 'open';

@@ -1,0 +1,104 @@
+package spec
+
+import "github.com/mutex-solutions/cadenza/internal/media"
+
+// The owner's own artifacts (ADR-0002, R1–R5): uploads and canvases. They are
+// threads whose author is the owner; each publish is a post, numbered as the
+// artifact's version, and agents read only the latest published one. A
+// canvas is written as a draft, which only the owner ever sees.
+
+// Kinds of artifact (ArtifactKind).
+const (
+	KindPost   = "post"   // an agent's work, from cadenza post
+	KindUpload = "upload" // one or more files the owner added in one go
+	KindCanvas = "canvas" // a Markdown page the owner wrote, with files attached
+)
+
+// ThreadDeleted is the status of a deleted artifact. Deleted artifacts are
+// hidden everywhere, so no list or view ever shows the status; their rows and
+// files are removed later (build step 4e, ADR-0017).
+const ThreadDeleted = "deleted"
+
+// MaxCanvasBody is the longest canvas body, in characters.
+const MaxCanvasBody = 100000
+
+// Events about the owner's artifacts. The event's thread is the artifact.
+const (
+	// EventArtifactPublished is a new version (ref: its post), or an
+	// unpublished artifact published again (ref: the artifact).
+	EventArtifactPublished   = "artifact.published"
+	EventArtifactUnpublished = "artifact.unpublished"
+	EventArtifactRenamed     = "artifact.renamed"
+	EventArtifactDeleted     = "artifact.deleted"
+	// EventDraftChanged is a draft saved, discarded or published (ref: the
+	// draft). Its thread is the canvas, or empty for a canvas not published yet.
+	EventDraftChanged = "draft.changed"
+)
+
+// UploadArtifactInput adds one or more files as one artifact (R1). The
+// files must be uploaded first (the upload call).
+type UploadArtifactInput struct {
+	// Title defaults to the first file's name.
+	Title string          `json:"title,omitempty"`
+	Files []media.FileRef `json:"files"`
+	// RetryID makes the call safe to repeat: the same id returns the first
+	// result.
+	RetryID string `json:"retry_id,omitempty"`
+}
+
+// PublishOutput is the artifact and the version just published.
+type PublishOutput struct {
+	ArtifactID string `json:"artifact_id"`
+	PostID     string `json:"post_id"`
+	Version    int    `json:"version"`
+}
+
+// DraftInput saves a canvas draft (R2, R3). Without an id it starts a new
+// draft: of a new canvas, or of the canvas ArtifactID names, which has at
+// most one draft (saving another updates it).
+type DraftInput struct {
+	ID         string          `json:"id,omitempty"`
+	ArtifactID string          `json:"artifact_id,omitempty"`
+	Title      string          `json:"title"`
+	Body       string          `json:"body"`
+	Files      []media.FileRef `json:"files,omitempty"`
+}
+
+// DraftOutput is the draft just saved.
+type DraftOutput struct {
+	ID        string `json:"id"`
+	UpdatedAt int64  `json:"updated_at"`
+}
+
+// Draft is a canvas draft: private to the owner, never readable by agents
+// and never copied anywhere. Body is Markdown; files attached inside it are
+// written as ![name](file:<sha256>).
+type Draft struct {
+	ID string `json:"id"`
+	// ArtifactID is the canvas this draft changes; empty for a new canvas.
+	ArtifactID string          `json:"artifact_id,omitempty"`
+	Title      string          `json:"title"`
+	Body       string          `json:"body"`
+	Files      []media.FileRef `json:"files"`
+	CreatedAt  int64           `json:"created_at"`
+	UpdatedAt  int64           `json:"updated_at"`
+}
+
+// DraftSummary is a draft as the library lists it: what it is called and
+// when it changed, without its content.
+type DraftSummary struct {
+	ID         string `json:"id"`
+	ArtifactID string `json:"artifact_id,omitempty"`
+	Title      string `json:"title"`
+	UpdatedAt  int64  `json:"updated_at"`
+}
+
+// DraftList is the owner's drafts, newest change first.
+type DraftList struct {
+	Drafts []DraftSummary `json:"drafts"`
+}
+
+// RenameArtifactInput renames one of the owner's artifacts.
+type RenameArtifactInput struct {
+	Title string `json:"title"`
+}

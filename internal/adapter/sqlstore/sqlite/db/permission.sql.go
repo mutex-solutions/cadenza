@@ -145,9 +145,9 @@ func (q *Queries) CreateAccessRequest(ctx context.Context, arg CreateAccessReque
 }
 
 const createGrant = `-- name: CreateGrant :execrows
-INSERT INTO grants (id, owner_id, artifact_id, scope, subject_id, origin, request_id, created_at)
+INSERT INTO grants (id, owner_id, artifact_id, scope, subject_id, origin, request_id, created_at, reply_id)
 VALUES (?1, ?2, ?3, ?4, ?5, ?6,
-  ?7, ?8)
+  ?7, ?8, ?9)
 ON CONFLICT (owner_id, artifact_id, scope, subject_id) DO NOTHING
 `
 
@@ -160,6 +160,7 @@ type CreateGrantParams struct {
 	Origin     string
 	RequestID  string
 	CreatedAt  int64
+	ReplyID    string
 }
 
 func (q *Queries) CreateGrant(ctx context.Context, arg CreateGrantParams) (int64, error) {
@@ -172,6 +173,7 @@ func (q *Queries) CreateGrant(ctx context.Context, arg CreateGrantParams) (int64
 		arg.Origin,
 		arg.RequestID,
 		arg.CreatedAt,
+		arg.ReplyID,
 	)
 	if err != nil {
 		return 0, err
@@ -311,7 +313,7 @@ func (q *Queries) GetArtifactAccess(ctx context.Context, arg GetArtifactAccessPa
 }
 
 const getGrant = `-- name: GetGrant :one
-SELECT id, owner_id, artifact_id, scope, subject_id, origin, request_id, created_at FROM grants WHERE owner_id = ?1 AND id = ?2
+SELECT id, owner_id, artifact_id, scope, subject_id, origin, request_id, created_at, reply_id FROM grants WHERE owner_id = ?1 AND id = ?2
 `
 
 type GetGrantParams struct {
@@ -331,6 +333,7 @@ func (q *Queries) GetGrant(ctx context.Context, arg GetGrantParams) (Grant, erro
 		&i.Origin,
 		&i.RequestID,
 		&i.CreatedAt,
+		&i.ReplyID,
 	)
 	return i, err
 }
@@ -369,7 +372,7 @@ func (q *Queries) GetMute(ctx context.Context, arg GetMuteParams) (Mute, error) 
 }
 
 const listGrants = `-- name: ListGrants :many
-SELECT id, owner_id, artifact_id, scope, subject_id, origin, request_id, created_at FROM grants
+SELECT id, owner_id, artifact_id, scope, subject_id, origin, request_id, created_at, reply_id FROM grants
 WHERE owner_id = ?1 AND (CAST(?2 AS TEXT) = '' OR artifact_id = ?2)
 ORDER BY created_at, id
 `
@@ -397,6 +400,7 @@ func (q *Queries) ListGrants(ctx context.Context, arg ListGrantsParams) ([]Grant
 			&i.Origin,
 			&i.RequestID,
 			&i.CreatedAt,
+			&i.ReplyID,
 		); err != nil {
 			return nil, err
 		}
@@ -767,9 +771,9 @@ func (q *Queries) SetLevel(ctx context.Context, arg SetLevelParams) error {
 }
 
 const threadsWithFile = `-- name: ThreadsWithFile :many
-SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.author
+SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.author, t.unpublished
 FROM artifact_files f JOIN threads t ON t.id = f.thread_id AND t.owner_id = f.owner_id
-WHERE f.owner_id = ?1 AND f.sha256 = ?2
+WHERE f.owner_id = ?1 AND f.sha256 = ?2 AND t.status <> 'deleted'
 ORDER BY f.thread_id
 LIMIT 100
 `
@@ -780,11 +784,12 @@ type ThreadsWithFileParams struct {
 }
 
 type ThreadsWithFileRow struct {
-	ID        string
-	OwnerID   string
-	SessionID string
-	MachineID string
-	Author    string
+	ID          string
+	OwnerID     string
+	SessionID   string
+	MachineID   string
+	Author      string
+	Unpublished bool
 }
 
 // The threads a stored file belongs to, as the permission check needs them.
@@ -803,6 +808,7 @@ func (q *Queries) ThreadsWithFile(ctx context.Context, arg ThreadsWithFileParams
 			&i.SessionID,
 			&i.MachineID,
 			&i.Author,
+			&i.Unpublished,
 		); err != nil {
 			return nil, err
 		}

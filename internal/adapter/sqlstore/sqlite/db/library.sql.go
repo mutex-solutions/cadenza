@@ -11,7 +11,7 @@ import (
 )
 
 const answerFor = `-- name: AnswerFor :one
-SELECT id, owner_id, thread_id, post_id, question_id, session_id, kind, choice, text, verdict, spot, files, extra, seq, created_at, delivered_at, agent_reply, agent_reply_at FROM replies WHERE owner_id = ?1 AND question_id = ?2 AND kind = 'answer'
+SELECT id, owner_id, thread_id, post_id, question_id, session_id, kind, choice, text, verdict, spot, files, extra, seq, created_at, delivered_at, agent_reply, agent_reply_at, artifacts FROM replies WHERE owner_id = ?1 AND question_id = ?2 AND kind = 'answer'
 ORDER BY seq DESC LIMIT 1
 `
 
@@ -42,6 +42,7 @@ func (q *Queries) AnswerFor(ctx context.Context, arg AnswerForParams) (Reply, er
 		&i.DeliveredAt,
 		&i.AgentReply,
 		&i.AgentReplyAt,
+		&i.Artifacts,
 	)
 	return i, err
 }
@@ -158,10 +159,11 @@ func (q *Queries) CreateQuestion(ctx context.Context, arg CreateQuestionParams) 
 
 const createReply = `-- name: CreateReply :exec
 INSERT INTO replies (id, owner_id, thread_id, post_id, question_id, session_id, kind, choice, text, verdict, spot, files,
-  extra, seq, created_at, delivered_at, agent_reply, agent_reply_at)
+  extra, seq, created_at, delivered_at, agent_reply, agent_reply_at, artifacts)
 VALUES (?1, ?2, ?3, ?4, ?5, ?6,
   ?7, ?8, ?9, ?10, ?11, ?12, ?13,
-  ?14, ?15, ?16, ?17, ?18)
+  ?14, ?15, ?16, ?17, ?18,
+  ?19)
 `
 
 type CreateReplyParams struct {
@@ -183,6 +185,7 @@ type CreateReplyParams struct {
 	DeliveredAt  sql.NullInt64
 	AgentReply   string
 	AgentReplyAt sql.NullInt64
+	Artifacts    string
 }
 
 func (q *Queries) CreateReply(ctx context.Context, arg CreateReplyParams) error {
@@ -205,28 +208,33 @@ func (q *Queries) CreateReply(ctx context.Context, arg CreateReplyParams) error 
 		arg.DeliveredAt,
 		arg.AgentReply,
 		arg.AgentReplyAt,
+		arg.Artifacts,
 	)
 	return err
 }
 
 const createThread = `-- name: CreateThread :exec
-INSERT INTO threads (id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, read_at, author)
+INSERT INTO threads (id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, read_at, author,
+  kind, unpublished)
 VALUES (?1, ?2, ?3, ?4, ?5, ?6,
-  ?7, ?8, ?9, ?10, ?11)
+  ?7, ?8, ?9, ?10, ?11, ?12,
+  ?13)
 `
 
 type CreateThreadParams struct {
-	ID        string
-	OwnerID   string
-	SessionID string
-	MachineID string
-	Title     string
-	Status    string
-	NextSeq   int64
-	CreatedAt int64
-	UpdatedAt int64
-	ReadAt    int64
-	Author    string
+	ID          string
+	OwnerID     string
+	SessionID   string
+	MachineID   string
+	Title       string
+	Status      string
+	NextSeq     int64
+	CreatedAt   int64
+	UpdatedAt   int64
+	ReadAt      int64
+	Author      string
+	Kind        string
+	Unpublished bool
 }
 
 func (q *Queries) CreateThread(ctx context.Context, arg CreateThreadParams) error {
@@ -242,6 +250,8 @@ func (q *Queries) CreateThread(ctx context.Context, arg CreateThreadParams) erro
 		arg.UpdatedAt,
 		arg.ReadAt,
 		arg.Author,
+		arg.Kind,
+		arg.Unpublished,
 	)
 	return err
 }
@@ -378,7 +388,7 @@ func (q *Queries) GetQuestionByRetry(ctx context.Context, arg GetQuestionByRetry
 }
 
 const getReply = `-- name: GetReply :one
-SELECT id, owner_id, thread_id, post_id, question_id, session_id, kind, choice, text, verdict, spot, files, extra, seq, created_at, delivered_at, agent_reply, agent_reply_at FROM replies WHERE owner_id = ?1 AND id = ?2
+SELECT id, owner_id, thread_id, post_id, question_id, session_id, kind, choice, text, verdict, spot, files, extra, seq, created_at, delivered_at, agent_reply, agent_reply_at, artifacts FROM replies WHERE owner_id = ?1 AND id = ?2
 `
 
 type GetReplyParams struct {
@@ -408,12 +418,13 @@ func (q *Queries) GetReply(ctx context.Context, arg GetReplyParams) (Reply, erro
 		&i.DeliveredAt,
 		&i.AgentReply,
 		&i.AgentReplyAt,
+		&i.Artifacts,
 	)
 	return i, err
 }
 
 const getThread = `-- name: GetThread :one
-SELECT id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, read_at, post_count, open_questions, author, block_names, search_key FROM threads WHERE owner_id = ?1 AND id = ?2
+SELECT id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, read_at, post_count, open_questions, author, block_names, search_key, kind, unpublished FROM threads WHERE owner_id = ?1 AND id = ?2 AND status <> 'deleted'
 `
 
 type GetThreadParams struct {
@@ -421,6 +432,7 @@ type GetThreadParams struct {
 	ID      string
 }
 
+// Deleted artifacts are hidden everywhere: every read of threads leaves them out.
 func (q *Queries) GetThread(ctx context.Context, arg GetThreadParams) (Thread, error) {
 	row := q.db.QueryRowContext(ctx, getThread, arg.OwnerID, arg.ID)
 	var i Thread
@@ -440,18 +452,20 @@ func (q *Queries) GetThread(ctx context.Context, arg GetThreadParams) (Thread, e
 		&i.Author,
 		&i.BlockNames,
 		&i.SearchKey,
+		&i.Kind,
+		&i.Unpublished,
 	)
 	return i, err
 }
 
 const getThreadRow = `-- name: GetThreadRow :one
 SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_seq, t.created_at, t.updated_at, t.read_at, t.author,
-  COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent,
+  t.kind, t.unpublished, COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent,
   t.post_count, t.open_questions
 FROM threads t
 LEFT JOIN machines m ON m.id = t.machine_id
 LEFT JOIN agent_sessions s ON s.id = t.session_id
-WHERE t.owner_id = ?1 AND t.id = ?2
+WHERE t.owner_id = ?1 AND t.id = ?2 AND t.status <> 'deleted'
 `
 
 type GetThreadRowParams struct {
@@ -471,6 +485,8 @@ type GetThreadRowRow struct {
 	UpdatedAt     int64
 	ReadAt        int64
 	Author        string
+	Kind          string
+	Unpublished   bool
 	MachineName   string
 	Agent         string
 	PostCount     int64
@@ -492,6 +508,8 @@ func (q *Queries) GetThreadRow(ctx context.Context, arg GetThreadRowParams) (Get
 		&i.UpdatedAt,
 		&i.ReadAt,
 		&i.Author,
+		&i.Kind,
+		&i.Unpublished,
 		&i.MachineName,
 		&i.Agent,
 		&i.PostCount,
@@ -501,8 +519,8 @@ func (q *Queries) GetThreadRow(ctx context.Context, arg GetThreadRowParams) (Get
 }
 
 const latestOpenThread = `-- name: LatestOpenThread :one
-SELECT id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, read_at, post_count, open_questions, author, block_names, search_key FROM threads
-WHERE owner_id = ?1 AND session_id = ?2 AND status <> 'archived'
+SELECT id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, read_at, post_count, open_questions, author, block_names, search_key, kind, unpublished FROM threads
+WHERE owner_id = ?1 AND session_id = ?2 AND status NOT IN ('archived', 'deleted')
 ORDER BY updated_at DESC LIMIT 1
 `
 
@@ -530,6 +548,8 @@ func (q *Queries) LatestOpenThread(ctx context.Context, arg LatestOpenThreadPara
 		&i.Author,
 		&i.BlockNames,
 		&i.SearchKey,
+		&i.Kind,
+		&i.Unpublished,
 	)
 	return i, err
 }
@@ -661,7 +681,7 @@ func (q *Queries) ListQuestions(ctx context.Context, arg ListQuestionsParams) ([
 }
 
 const listReplies = `-- name: ListReplies :many
-SELECT id, owner_id, thread_id, post_id, question_id, session_id, kind, choice, text, verdict, spot, files, extra, seq, created_at, delivered_at, agent_reply, agent_reply_at FROM replies WHERE owner_id = ?1 AND thread_id = ?2 ORDER BY seq
+SELECT id, owner_id, thread_id, post_id, question_id, session_id, kind, choice, text, verdict, spot, files, extra, seq, created_at, delivered_at, agent_reply, agent_reply_at, artifacts FROM replies WHERE owner_id = ?1 AND thread_id = ?2 ORDER BY seq
 `
 
 type ListRepliesParams struct {
@@ -697,6 +717,7 @@ func (q *Queries) ListReplies(ctx context.Context, arg ListRepliesParams) ([]Rep
 			&i.DeliveredAt,
 			&i.AgentReply,
 			&i.AgentReplyAt,
+			&i.Artifacts,
 		); err != nil {
 			return nil, err
 		}
@@ -755,12 +776,12 @@ func (q *Queries) ListThreadAttachments(ctx context.Context, arg ListThreadAttac
 
 const listThreadsAll = `-- name: ListThreadsAll :many
 SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_seq, t.created_at, t.updated_at, t.read_at, t.author,
-  COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent,
+  t.kind, t.unpublished, COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent,
   t.post_count, t.open_questions
 FROM threads t
 LEFT JOIN machines m ON m.id = t.machine_id
 LEFT JOIN agent_sessions s ON s.id = t.session_id
-WHERE t.owner_id = ?1
+WHERE t.owner_id = ?1 AND t.status <> 'deleted'
 ORDER BY t.updated_at DESC
 LIMIT CAST(?2 AS BIGINT)
 `
@@ -782,6 +803,8 @@ type ListThreadsAllRow struct {
 	UpdatedAt     int64
 	ReadAt        int64
 	Author        string
+	Kind          string
+	Unpublished   bool
 	MachineName   string
 	Agent         string
 	PostCount     int64
@@ -809,6 +832,8 @@ func (q *Queries) ListThreadsAll(ctx context.Context, arg ListThreadsAllParams) 
 			&i.UpdatedAt,
 			&i.ReadAt,
 			&i.Author,
+			&i.Kind,
+			&i.Unpublished,
 			&i.MachineName,
 			&i.Agent,
 			&i.PostCount,
@@ -829,12 +854,12 @@ func (q *Queries) ListThreadsAll(ctx context.Context, arg ListThreadsAllParams) 
 
 const listThreadsOpen = `-- name: ListThreadsOpen :many
 SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_seq, t.created_at, t.updated_at, t.read_at, t.author,
-  COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent,
+  t.kind, t.unpublished, COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent,
   t.post_count, t.open_questions
 FROM threads t
 LEFT JOIN machines m ON m.id = t.machine_id
 LEFT JOIN agent_sessions s ON s.id = t.session_id
-WHERE t.owner_id = ?1 AND t.status <> 'archived'
+WHERE t.owner_id = ?1 AND t.status NOT IN ('archived', 'deleted')
 ORDER BY t.updated_at DESC
 LIMIT CAST(?2 AS BIGINT)
 `
@@ -856,6 +881,8 @@ type ListThreadsOpenRow struct {
 	UpdatedAt     int64
 	ReadAt        int64
 	Author        string
+	Kind          string
+	Unpublished   bool
 	MachineName   string
 	Agent         string
 	PostCount     int64
@@ -883,6 +910,8 @@ func (q *Queries) ListThreadsOpen(ctx context.Context, arg ListThreadsOpenParams
 			&i.UpdatedAt,
 			&i.ReadAt,
 			&i.Author,
+			&i.Kind,
+			&i.Unpublished,
 			&i.MachineName,
 			&i.Agent,
 			&i.PostCount,
@@ -903,13 +932,13 @@ func (q *Queries) ListThreadsOpen(ctx context.Context, arg ListThreadsOpenParams
 
 const listThreadsOpenOnMachine = `-- name: ListThreadsOpenOnMachine :many
 SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_seq, t.created_at, t.updated_at, t.read_at, t.author,
-  COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent,
+  t.kind, t.unpublished, COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent,
   COALESCE(s.id, '') AS holder_id, COALESCE(s.last_used_at, 0) AS holder_last_used, s.revoked_at AS holder_revoked_at,
   t.post_count, t.open_questions
 FROM threads t
 LEFT JOIN machines m ON m.id = t.machine_id
 LEFT JOIN agent_sessions s ON s.id = t.session_id
-WHERE t.owner_id = ?1 AND t.machine_id = ?2 AND t.status <> 'archived'
+WHERE t.owner_id = ?1 AND t.machine_id = ?2 AND t.status NOT IN ('archived', 'deleted')
 ORDER BY t.updated_at DESC
 LIMIT CAST(?3 AS BIGINT)
 `
@@ -932,6 +961,8 @@ type ListThreadsOpenOnMachineRow struct {
 	UpdatedAt       int64
 	ReadAt          int64
 	Author          string
+	Kind            string
+	Unpublished     bool
 	MachineName     string
 	Agent           string
 	HolderID        string
@@ -962,6 +993,8 @@ func (q *Queries) ListThreadsOpenOnMachine(ctx context.Context, arg ListThreadsO
 			&i.UpdatedAt,
 			&i.ReadAt,
 			&i.Author,
+			&i.Kind,
+			&i.Unpublished,
 			&i.MachineName,
 			&i.Agent,
 			&i.HolderID,
@@ -985,12 +1018,12 @@ func (q *Queries) ListThreadsOpenOnMachine(ctx context.Context, arg ListThreadsO
 
 const listThreadsPage = `-- name: ListThreadsPage :many
 SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_seq, t.created_at, t.updated_at, t.read_at, t.author,
-  COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent,
+  t.kind, t.unpublished, COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent,
   t.post_count, t.open_questions
 FROM threads t
 LEFT JOIN machines m ON m.id = t.machine_id
 LEFT JOIN agent_sessions s ON s.id = t.session_id
-WHERE t.owner_id = ?1
+WHERE t.owner_id = ?1 AND t.status <> 'deleted'
 ORDER BY t.updated_at DESC, t.id
 LIMIT CAST(?3 AS BIGINT) OFFSET CAST(?2 AS BIGINT)
 `
@@ -1013,6 +1046,8 @@ type ListThreadsPageRow struct {
 	UpdatedAt     int64
 	ReadAt        int64
 	Author        string
+	Kind          string
+	Unpublished   bool
 	MachineName   string
 	Agent         string
 	PostCount     int64
@@ -1040,6 +1075,8 @@ func (q *Queries) ListThreadsPage(ctx context.Context, arg ListThreadsPageParams
 			&i.UpdatedAt,
 			&i.ReadAt,
 			&i.Author,
+			&i.Kind,
+			&i.Unpublished,
 			&i.MachineName,
 			&i.Agent,
 			&i.PostCount,
@@ -1128,7 +1165,7 @@ func (q *Queries) SetCursor(ctx context.Context, arg SetCursorParams) error {
 }
 
 const undelivered = `-- name: Undelivered :many
-SELECT id, owner_id, thread_id, post_id, question_id, session_id, kind, choice, text, verdict, spot, files, extra, seq, created_at, delivered_at, agent_reply, agent_reply_at FROM replies
+SELECT id, owner_id, thread_id, post_id, question_id, session_id, kind, choice, text, verdict, spot, files, extra, seq, created_at, delivered_at, agent_reply, agent_reply_at, artifacts FROM replies
 WHERE owner_id = ?1 AND session_id = ?2 AND seq > ?3 AND delivered_at IS NULL
 ORDER BY seq
 LIMIT CAST(?4 AS BIGINT)
@@ -1174,6 +1211,7 @@ func (q *Queries) Undelivered(ctx context.Context, arg UndeliveredParams) ([]Rep
 			&i.DeliveredAt,
 			&i.AgentReply,
 			&i.AgentReplyAt,
+			&i.Artifacts,
 		); err != nil {
 			return nil, err
 		}
@@ -1235,18 +1273,20 @@ func (q *Queries) UpdateReply(ctx context.Context, arg UpdateReplyParams) error 
 
 const updateThread = `-- name: UpdateThread :exec
 UPDATE threads SET session_id = ?1, title = ?2, status = ?3,
-  next_seq = ?4, updated_at = ?5, read_at = ?6
-WHERE id = ?7
+  next_seq = ?4, updated_at = ?5, read_at = ?6,
+  unpublished = ?7
+WHERE id = ?8
 `
 
 type UpdateThreadParams struct {
-	SessionID string
-	Title     string
-	Status    string
-	NextSeq   int64
-	UpdatedAt int64
-	ReadAt    int64
-	ID        string
+	SessionID   string
+	Title       string
+	Status      string
+	NextSeq     int64
+	UpdatedAt   int64
+	ReadAt      int64
+	Unpublished bool
+	ID          string
 }
 
 func (q *Queries) UpdateThread(ctx context.Context, arg UpdateThreadParams) error {
@@ -1257,6 +1297,7 @@ func (q *Queries) UpdateThread(ctx context.Context, arg UpdateThreadParams) erro
 		arg.NextSeq,
 		arg.UpdatedAt,
 		arg.ReadAt,
+		arg.Unpublished,
 		arg.ID,
 	)
 	return err
