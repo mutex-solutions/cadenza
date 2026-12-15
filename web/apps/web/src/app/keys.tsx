@@ -3,7 +3,7 @@ import { actionsFor, type KeyId } from "@cadenza/keys";
 import { singleKeysPref } from "./prefs.ts";
 
 /** Runs an action; return false to let the next match (or the browser) have the key. */
-export type KeyHandler = (e: KeyboardEvent) => boolean | void;
+type KeyHandler = (e: KeyboardEvent) => boolean | void;
 export type KeyHandlers = Partial<Record<KeyId, KeyHandler>>;
 
 interface Registry {

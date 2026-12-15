@@ -1,4 +1,5 @@
-import { artifactCards, type ThreadView } from "@cadenza/core";
+import { artifactCards } from "@cadenza/app-state";
+import type { ThreadView } from "@cadenza/app-transport/api";
 import { AccessRequestCard } from "./cards/AccessRequestCard.tsx";
 import { AnsweredCard } from "./cards/AnsweredCard.tsx";
 import { AskCard } from "./cards/AskCard.tsx";

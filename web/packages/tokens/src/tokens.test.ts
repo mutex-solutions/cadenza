@@ -1,19 +1,11 @@
 import { describe, expect, it } from "vitest";
-import {
-  DEFAULT_LOOK,
-  FONT_PAIRS,
-  SCHEMES,
-  contrast,
-  contrastFailures,
-  fontPairById,
-  mix,
-  modeOf,
-  parseHex,
-  readLook,
-  resolve,
-  schemeById,
-  themeCss,
-} from "./index.ts";
+import { contrast, mix, parseHex } from "./color.ts";
+import { themeCss } from "./css.ts";
+import { FONT_PAIRS, fontPairById } from "./fonts.ts";
+import { DEFAULT_LOOK, modeOf, readLook } from "./look.ts";
+import { resolve } from "./mixes.ts";
+import { contrastFailures } from "./test/readability.ts";
+import { SCHEMES, schemeById } from "./schemes.ts";
 
 describe("colour arithmetic", () => {
   it("parses #RRGGBB and refuses anything else", () => {

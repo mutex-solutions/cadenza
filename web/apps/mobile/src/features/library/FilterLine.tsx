@@ -7,7 +7,7 @@ import {
   resultLine,
   type FilterNames,
   type LibraryFilter,
-} from "@cadenza/core";
+} from "@cadenza/app-state";
 import { Chip } from "../../ui/Chip";
 import { MONO, useTheme } from "../../theme";
 

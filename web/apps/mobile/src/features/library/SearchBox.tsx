@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
-import { GROUP_OPTIONS, looksLikeLink, type GroupBy } from "@cadenza/core";
+import { GROUP_OPTIONS, looksLikeLink, type GroupBy } from "@cadenza/app-state";
 import { MONO, useTheme } from "../../theme";
 
 /**

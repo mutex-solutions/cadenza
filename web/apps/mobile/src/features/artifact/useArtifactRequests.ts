@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import type { AccessRequest, Session } from "@cadenza/core";
+import type { AccessRequest, Session } from "@cadenza/app-transport/api";
 import { errorText, useApp } from "../../context";
 
 /** Open access requests for one artifact, and the sessions that asked (for their names). */

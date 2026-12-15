@@ -39,7 +39,7 @@ export interface BudgetResult {
 const sum = (files: FileSize[], keys: string[]) => keys.reduce((n, k) => n + (files.find((f) => f.key === k)?.brotli ?? 0), 0);
 
 /** Everything a budget applies to, in this measurement. */
-export function subjects(m: Measurement, b: Budgets): Subject[] {
+function subjects(m: Measurement, b: Budgets): Subject[] {
   const app = m.pages[APP_PAGE] ?? { scripts: [], styles: [], fonts: [] };
   const out: Subject[] = [
     { key: "total:initial-js", size: sum(m.files, app.scripts), limit: b.web.initialJsKB * KB },

@@ -1,4 +1,4 @@
-import type { LibraryItem } from "@cadenza/core";
+import type { LibraryItem } from "@cadenza/app-transport/api";
 import { useStar } from "../../features/library/useLibrary.ts";
 import { setKeysHelp } from "../help.ts";
 import { useKeys } from "../keys.tsx";

@@ -1,0 +1,66 @@
+import type { Machine, Mute, Session } from "@cadenza/app-transport/api";
+import { agentLabel, timeAgo } from "../format.ts";
+
+/** Pairing codes look like "KQ7-4XM"; accept them typed in any case, with or without the dash. */
+export function normalizeCode(s: string): string {
+  const raw = s.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  return raw.length === 6 ? `${raw.slice(0, 3)}-${raw.slice(3)}` : raw;
+}
+
+/** True once a typed code has all six characters. */
+export function codeComplete(s: string): boolean {
+  return /^[A-Z0-9]{3}-[A-Z0-9]{3}$/.test(normalizeCode(s));
+}
+
+/** The code and name from the link `cadenza login` prints (/machines?pair=KQ7-4XM&name=vm-03), if any. */
+export function pairFromLink(search: string): { code: string; name: string } {
+  const q = new URLSearchParams(search);
+  return { code: normalizeCode(q.get("pair") ?? ""), name: (q.get("name") ?? "").trim().slice(0, 64) };
+}
+
+/**
+ * A long folder path, cut to its last two parts so it fits one line ("…/cadenza/web").
+ * @internal Exported for its tests.
+ */
+export function shortPath(p: string, max = 36): string {
+  if (p.length <= max) return p;
+  const parts = p.split("/").filter(Boolean);
+  if (parts.length <= 2) return p;
+  return `…/${parts.slice(-2).join("/")}`;
+}
+
+/** The sessions running on one machine, most recently used first. */
+export function sessionsOn(machineId: string, sessions: readonly Session[]): Session[] {
+  return sessions.filter((s) => s.machine_id === machineId).sort((a, b) => b.last_used_at - a.last_used_at);
+}
+
+/** A machine's line in the list: "3 sessions · seen 5 min ago". */
+export function machineLine(m: Machine, sessions: number, now: number = Date.now()): string {
+  const count = `${sessions} ${sessions === 1 ? "session" : "sessions"}`;
+  if (!m.last_seen_at) return `${count} · never seen`;
+  const ago = timeAgo(m.last_seen_at, now);
+  return `${count} · ${ago === "now" ? "seen just now" : `seen ${ago} ago`}`;
+}
+
+/** What a session is called on screen: "Claude Code in …/shop/web". */
+export function sessionLabel(s: Session): string {
+  const where = s.repo || s.cwd;
+  return where ? `${agentLabel(s.agent)} in ${shortPath(where)}` : agentLabel(s.agent);
+}
+
+/** A session's second line: "active 5 min ago". */
+export function sessionLine(s: Session, now: number = Date.now()): string {
+  if (!s.last_used_at) return `started ${timeAgo(s.created_at, now)} ago`;
+  const ago = timeAgo(s.last_used_at, now);
+  return ago === "now" ? "active just now" : `active ${ago} ago`;
+}
+
+/** The mute for a machine or session, if its requests are muted. */
+export function muteFor(scope: "machine" | "session", id: string, mutes: readonly Mute[]): Mute | undefined {
+  return mutes.find((m) => m.scope === scope && m.subject_id === id);
+}
+
+/** The line under "Mute requests from …", as in the mock. */
+export function muteLine(muted: boolean): string {
+  return muted ? "Its agents can't ask you for anything." : "Its agents can ask (5 open per session, 20 per machine).";
+}

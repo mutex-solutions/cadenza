@@ -1,5 +1,5 @@
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
-import { ApiError, type Output } from "@cadenza/core";
+import { ApiError, type Output } from "@cadenza/app-transport";
 import { S } from "@cadenza/strings";
 import { ErrorText } from "../components/ErrorText.tsx";
 import { EmailLinkPage, handOffToApp, PasskeyBanner, SigninPage } from "../features/signin/index.ts";

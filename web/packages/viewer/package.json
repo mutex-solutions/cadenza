@@ -20,7 +20,8 @@
     "build": "node scripts/build.mjs"
   },
   "dependencies": {
-    "@cadenza/core": "workspace:*",
+    "@cadenza/app-state": "workspace:*",
+    "@cadenza/app-transport": "workspace:*",
     "mermaid": "12.2.0",
     "vega": "6.4.0",
     "vega-embed": "7.3.0",

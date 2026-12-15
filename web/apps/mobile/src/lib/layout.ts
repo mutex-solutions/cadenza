@@ -7,8 +7,10 @@
 // 700–830 dp in either orientation (medium). Tablets in landscape are
 // expanded.
 
+/** @internal Exported for its tests. */
 export type WindowClass = "compact" | "medium" | "expanded";
 
+/** @internal Exported for its tests. */
 export function windowClass(widthDp: number): WindowClass {
   if (widthDp < 600) return "compact";
   if (widthDp < 840) return "medium";
@@ -16,7 +18,7 @@ export function windowClass(widthDp: number): WindowClass {
 }
 
 /** Two panes need room for a list (≥ 300 dp) and a readable thread (≥ 400 dp). */
-export const TWO_PANE_MIN_WIDTH = 700;
+const TWO_PANE_MIN_WIDTH = 700;
 
 /** Widest a form or settings column grows; wider looks stretched. */
 export const FORM_MAX_WIDTH = 560;

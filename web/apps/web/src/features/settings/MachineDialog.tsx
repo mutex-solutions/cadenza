@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { muteFor, sessionsOn, type Machine, type SettingsState, type SettingsStore } from "@cadenza/core";
+import { muteFor, sessionsOn, type SettingsState, type SettingsStore } from "@cadenza/app-state";
+import type { Machine } from "@cadenza/app-transport/api";
 import { ErrorText } from "../../components/ErrorText.tsx";
 import { useAction } from "../../lib/useAsync.ts";
 import { Dialog } from "./Dialog.tsx";

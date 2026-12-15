@@ -7,7 +7,7 @@ export interface KeyBinding {
   combos: Combo[];
 }
 
-export const BINDINGS: readonly KeyBinding[] = KEY_LIST.map((k) => ({ id: k.id, combos: k.combos.map(parseCombo) }));
+const BINDINGS: readonly KeyBinding[] = KEY_LIST.map((k) => ({ id: k.id, combos: k.combos.map(parseCombo) }));
 
 export interface MatchOptions {
   /** Settings → Keyboard: single-character shortcuts on (the default) or off. */

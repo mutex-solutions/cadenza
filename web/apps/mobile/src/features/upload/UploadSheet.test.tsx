@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, screen } from "@testing-library/react-native";
-import { uploadFiles } from "@cadenza/core";
+import { uploadFiles } from "@cadenza/app-transport";
 import { readFiles } from "../../native/files";
 import { fakeClient, fakeShell, renderInApp } from "../../test/artifact";
 import { UploadSheet, type PendingUpload } from "./UploadSheet";
 import { publishUpload } from "./uploads";
 
-jest.mock("@cadenza/core", () => ({ ...jest.requireActual<object>("@cadenza/core"), uploadFiles: jest.fn() }));
+jest.mock("@cadenza/app-transport", () => ({ ...jest.requireActual<object>("@cadenza/app-transport"), uploadFiles: jest.fn() }));
 jest.mock("../../native/files", () => ({ readFiles: jest.fn() }));
 jest.mock("./uploads", () => ({ ...jest.requireActual<object>("./uploads"), publishUpload: jest.fn() }));
 

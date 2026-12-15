@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { fileSize, uploadProblem, uploadTitle, type FileRef, type Machine } from "@cadenza/core";
+import { fileSize, uploadProblem, uploadTitle } from "@cadenza/app-state";
+import type { FileRef, Machine } from "@cadenza/app-transport/api";
 import { navigate } from "../../../app/router.tsx";
 import { useServices } from "../../../app/services.tsx";
 import { ErrorText } from "../../../components/ErrorText.tsx";

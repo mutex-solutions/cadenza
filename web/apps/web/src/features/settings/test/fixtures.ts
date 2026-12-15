@@ -1,4 +1,4 @@
-import type { Grant, Machine, Session } from "@cadenza/core";
+import type { Grant, Machine, Session } from "@cadenza/app-transport/api";
 import type { Routes } from "../../../test/helpers.tsx";
 
 export const machine = (id: string, name: string): Machine => ({

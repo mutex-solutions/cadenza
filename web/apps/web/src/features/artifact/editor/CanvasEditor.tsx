@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { prefixLine, wrapSelection, type Edit } from "@cadenza/core";
+import { prefixLine, wrapSelection, type Edit } from "@cadenza/app-state";
 import { navigate } from "../../../app/router.tsx";
 import { ErrorText } from "../../../components/ErrorText.tsx";
 import { useAction } from "../../../lib/useAsync.ts";

@@ -1,4 +1,6 @@
-import { errorFromResponse, fileSize, type Client, type FileRef } from "@cadenza/core";
+import { fileSize } from "@cadenza/app-state";
+import { errorFromResponse, type Client } from "@cadenza/app-transport";
+import type { FileRef } from "@cadenza/app-transport/api";
 
 /** Content types the server stores as they are; anything else is kept as plain bytes. */
 const STORED = new Set(["image/webp", "image/jpeg", "image/png", "video/mp4", "text/html", "application/pdf"]);

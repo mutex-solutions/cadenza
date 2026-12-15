@@ -1,10 +1,11 @@
-import { createClient, memoryStorage, SyncEngine, type Client, type Source } from "@cadenza/core";
+import type { Source } from "@cadenza/app-state";
+import { createClient, memoryStorage, SyncEngine, type Client } from "@cadenza/app-transport";
 import { FileUrlCache } from "../lib/fileUrls";
 import { sourceAuth } from "../lib/sourceAuth";
 import type { SourceToken } from "../lib/sourceStore";
 
 /** How often a source is checked for changes while the app is on screen; push covers the rest. */
-export const POLL_MS = 5000;
+const POLL_MS = 5000;
 
 /** Everything the screens use to talk to one source. */
 export interface SourceConn {

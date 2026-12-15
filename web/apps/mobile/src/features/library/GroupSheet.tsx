@@ -1,4 +1,4 @@
-import { GROUP_OPTIONS, type GroupBy } from "@cadenza/core";
+import { GROUP_OPTIONS, type GroupBy } from "@cadenza/app-state";
 import { Sheet } from "../../ui/Sheet";
 import { SheetItem } from "../../ui/SheetItem";
 

@@ -1,7 +1,10 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Dialog, Menu, MenuItem, Toaster, ToastView, TOAST_MS, TOAST_UNDO_MS } from "./index.ts";
+import { Dialog } from "./Dialog.tsx";
+import { Menu, MenuItem } from "./Menu.tsx";
+import { ToastView } from "./ToastView.tsx";
+import { Toaster, TOAST_MS, TOAST_UNDO_MS } from "./toaster.ts";
 
 function Demo({ onPick }: { onPick: (v: string) => void }) {
   return (

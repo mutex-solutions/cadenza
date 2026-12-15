@@ -1,4 +1,4 @@
-import { needsRefresh, refreshTokens } from "@cadenza/core";
+import { needsRefresh, refreshTokens } from "@cadenza/app-state";
 import type { SourceToken } from "./sourceStore";
 
 export interface SourceAuthDeps {

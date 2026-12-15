@@ -4,7 +4,10 @@ import type { BudgetResult } from "./budgets.ts";
 import { groupTotals, type Row } from "./compare.ts";
 import type { Measurement } from "./measure.ts";
 
-/** Marks the sticky PR comment, so CI edits it instead of adding another. */
+/**
+ * Marks the sticky PR comment, so CI edits it instead of adding another.
+ * @internal Exported for its tests.
+ */
 export const MARKER = "<!-- cadenza-bundle-size -->";
 
 /** Everything the report shows. rows is empty when there was no build of main to compare with. */

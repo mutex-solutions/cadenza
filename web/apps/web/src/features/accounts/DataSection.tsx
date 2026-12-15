@@ -1,5 +1,6 @@
 import { useState, type ChangeEvent } from "react";
-import { importExport, importSummary, type ImportOutput } from "@cadenza/core";
+import { importExport, importSummary } from "@cadenza/app-state";
+import type { ImportOutput } from "@cadenza/app-transport/api";
 import { useServices } from "../../app/services.tsx";
 import { ErrorText } from "../../components/ErrorText.tsx";
 import { useAction } from "../../lib/useAsync.ts";

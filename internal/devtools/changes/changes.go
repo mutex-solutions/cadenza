@@ -57,7 +57,7 @@ var noCI = regexp.MustCompile(`^(?:` +
 
 // generated matches files cadenza-gen writes: hand edits to them must meet
 // the generated-files check in the Go lint.
-var generated = regexp.MustCompile(`^(?:docs/cadenza\.md|internal/guide/.*|web/packages/core/src/api\.gen\.ts)$`)
+var generated = regexp.MustCompile(`^(?:docs/cadenza\.md|internal/guide/.*|web/packages/app-transport/src/api\.gen\.ts)$`)
 
 // rules are checked in full for every path: a path sets the union of the
 // areas of the rules it matches. A path that matches neither noCI nor any

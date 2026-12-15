@@ -2,7 +2,10 @@
 
 type RGB = readonly [number, number, number];
 
-/** Parses #RRGGBB. Throws on anything else, so a typo in a scheme fails the build. */
+/**
+ * Parses #RRGGBB. Throws on anything else, so a typo in a scheme fails the build.
+ * @internal Exported for its tests.
+ */
 export function parseHex(hex: string): RGB {
   const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
   if (!m) throw new Error(`not a #RRGGBB colour: ${hex}`);
@@ -36,7 +39,10 @@ function luminance(hex: string): number {
   return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
 }
 
-/** WCAG 2 contrast ratio between two colours, from 1 to 21. */
+/**
+ * WCAG 2 contrast ratio between two colours, from 1 to 21.
+ * @internal Exported for its tests.
+ */
 export function contrast(a: string, b: string): number {
   const la = luminance(a);
   const lb = luminance(b);

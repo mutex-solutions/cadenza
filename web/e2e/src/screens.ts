@@ -4,7 +4,7 @@
  * failing). When a screen's branch merges, set it to true, run the specs and
  * fix the locators in src/app.ts until its cases pass.
  */
-export const screens = {
+const screens = {
   /** Full-page library, sidebar, filters, groups, row menus, routes (build/web-shell-library). */
   library: false,
   /** Artifact page: header path, ⋯ menu, question and review cards, Share, Who can read (build/web-artifact). */

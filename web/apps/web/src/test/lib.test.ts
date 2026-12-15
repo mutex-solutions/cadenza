@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { createClient, type PostView } from "@cadenza/core";
+import { createClient } from "@cadenza/app-transport";
+import type { PostView } from "@cadenza/app-transport/api";
 import { markersFor } from "../components/PostCard.tsx";
 import { withSafeLinks } from "../components/Html.tsx";
 import { fileResolver, toUploadItems } from "../lib/files.ts";

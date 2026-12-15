@@ -1,4 +1,4 @@
-import type { PostView, ThreadSummary } from "@cadenza/core";
+import type { PostView, ThreadSummary } from "@cadenza/app-transport/api";
 import { navigate } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
 import { DeleteDialog } from "./DeleteDialog.tsx";

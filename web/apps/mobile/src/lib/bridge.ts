@@ -1,7 +1,7 @@
 // The message bridge between the viewer WebView and the app. It is the only
 // channel between them, and it carries only these few message shapes. Agent
 // webpages never reach it: they run in a sandboxed iframe inside the viewer.
-import type { AttachmentView, Spot } from "@cadenza/core";
+import type { AttachmentView, Spot } from "@cadenza/app-transport/api";
 
 /** Messages from the WebView to the app. */
 export type BridgeMessage =
@@ -12,7 +12,10 @@ export type BridgeMessage =
   | { type: "marker"; id: string }
   | { type: "error"; message: string };
 
-/** Largest message the app accepts, in characters. */
+/**
+ * Largest message the app accepts, in characters.
+ * @internal Exported for its tests.
+ */
 export const MAX_MESSAGE = 64 * 1024;
 
 const SHA = /^[0-9a-f]{64}$/;
@@ -30,7 +33,10 @@ function isFraction(v: unknown): v is number {
   return typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 1;
 }
 
-/** Checks a spot from the viewer; returns a clean copy or null. */
+/**
+ * Checks a spot from the viewer; returns a clean copy or null.
+ * @internal Exported for its tests.
+ */
 export function parseSpot(v: unknown): Spot | null {
   if (!isObj(v) || !isInt(v.attachment) || v.attachment > 1000) return null;
   const s: Spot = { attachment: v.attachment };
@@ -102,6 +108,7 @@ export function parseBridgeMessage(raw: string): BridgeMessage | null {
 /**
  * JSON that is safe to place inside JavaScript source: no "<" (so no
  * "</script"), and no U+2028/U+2029, which end lines in older JS engines.
+ * @internal Exported for its tests.
  */
 export function safeJson(v: unknown): string {
   return JSON.stringify(v ?? null)

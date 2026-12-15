@@ -1,5 +1,5 @@
 import { Suspense, useEffect } from "react";
-import { tabTitle } from "@cadenza/core";
+import { tabTitle } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { ToastView } from "@cadenza/ui-web";
 import { UploadHost } from "../../features/artifact/upload/UploadHost.tsx";

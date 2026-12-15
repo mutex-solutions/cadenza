@@ -1,4 +1,4 @@
-import { looksLikeLink } from "@cadenza/core";
+import { looksLikeLink } from "@cadenza/app-state";
 import { storedType, type PendingFile } from "./uploads";
 
 /** What Share → Cadenza sent (the parts of expo-share-intent's ShareIntent the app reads). */

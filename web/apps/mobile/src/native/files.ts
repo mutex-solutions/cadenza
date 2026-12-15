@@ -1,5 +1,5 @@
 import * as DocumentPicker from "expo-document-picker";
-import type { UploadItem } from "@cadenza/core";
+import type { UploadItem } from "@cadenza/app-transport";
 import { storedType, type PendingFile } from "../features/upload/uploads";
 import { pickPhotos } from "./photos";
 

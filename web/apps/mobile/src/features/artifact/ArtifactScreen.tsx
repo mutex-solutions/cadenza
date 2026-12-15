@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
-import { statusLabel, timeAgo, type ThreadView } from "@cadenza/core";
+import { statusLabel, timeAgo } from "@cadenza/app-state";
+import type { ThreadView } from "@cadenza/app-transport/api";
 import { PostWebView, type PostWebViewHandle } from "../../components/PostWebView";
 import { ReplyPanel } from "../../components/ReplyPanel";
 import { errorText, useApp, useSync } from "../../context";

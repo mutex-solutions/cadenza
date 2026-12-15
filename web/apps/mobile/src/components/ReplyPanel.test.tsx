@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, screen } from "@testing-library/react-native";
-import { uploadFiles, type Spot, type ThreadView } from "@cadenza/core";
+import { uploadFiles } from "@cadenza/app-transport";
+import type { Spot, ThreadView } from "@cadenza/app-transport/api";
 import { pickPhotos } from "../native/photos";
 import { aQuestion, aReply, aView, fakeClient, renderInApp } from "../test/artifact";
 import { ReplyPanel } from "./ReplyPanel";
 
-jest.mock("@cadenza/core", () => ({ ...jest.requireActual<object>("@cadenza/core"), uploadFiles: jest.fn() }));
+jest.mock("@cadenza/app-transport", () => ({ ...jest.requireActual<object>("@cadenza/app-transport"), uploadFiles: jest.fn() }));
 jest.mock("../native/photos", () => ({ pickPhotos: jest.fn() }));
 
 const upload = jest.mocked(uploadFiles);

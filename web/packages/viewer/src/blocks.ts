@@ -354,5 +354,3 @@ function diff(ctx: Ctx, o: Obj): HTMLElement {
   });
   return codeFrame(ctx, "cz-code cz-diff", str(o.filename), "", rows);
 }
-
-export { whenVisible };

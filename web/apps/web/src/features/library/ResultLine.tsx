@@ -1,4 +1,4 @@
-import { filterTags, isFiltered, NO_FILTERS, removeTag, resultCount, type LibraryState } from "@cadenza/core";
+import { filterTags, isFiltered, NO_FILTERS, removeTag, resultCount, type LibraryState } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { useServices } from "../../app/services.tsx";
 import { useMachineName } from "./useLibrary.ts";

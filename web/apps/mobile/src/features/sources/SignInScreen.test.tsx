@@ -5,8 +5,8 @@ import { fakeClient } from "../../test/source";
 import { SignInScreen } from "./SignInScreen";
 
 const mockFake = { current: fakeClient({}), baseUrls: [] as string[] };
-jest.mock("@cadenza/core", () => ({
-  ...jest.requireActual<object>("@cadenza/core"),
+jest.mock("@cadenza/app-transport", () => ({
+  ...jest.requireActual<object>("@cadenza/app-transport"),
   createClient: (o: { baseUrl: string }) => {
     mockFake.baseUrls.push(o.baseUrl);
     return mockFake.current.client;

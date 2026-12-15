@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { linkToken } from "@cadenza/core";
+import { linkToken } from "@cadenza/app-state";
 import { useServices } from "../../app/services.tsx";
 import { ErrorText } from "../../components/ErrorText.tsx";
 import { Logo } from "../../components/Icon.tsx";

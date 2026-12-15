@@ -1,4 +1,5 @@
-import { LEVEL_NAMES, type ArtifactAccess, type Names, type Rule } from "@cadenza/core";
+import { LEVEL_NAMES, type Names, type Rule } from "@cadenza/app-state";
+import type { ArtifactAccess } from "@cadenza/app-transport/api";
 import { useServices } from "../../app/services.tsx";
 import { ErrorText } from "../../components/ErrorText.tsx";
 import { useAction } from "../../lib/useAsync.ts";

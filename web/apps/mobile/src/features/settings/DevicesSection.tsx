@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { DEVICE_POLL_MS, pendingLine, trustedLine, type PendingDevice, type TrustedDevice } from "@cadenza/core";
-import { Button, Field, Message } from "../../components/ui";
+import { DEVICE_POLL_MS, pendingLine, trustedLine } from "@cadenza/app-state";
+import type { PendingDevice, TrustedDevice } from "@cadenza/app-transport/api";
+import { Button } from "../../ui/Button";
+import { Field } from "../../ui/Field";
+import { Message } from "../../ui/Message";
 import { errorText, useApp } from "../../context";
 import { MONO, useTheme } from "../../theme";
 

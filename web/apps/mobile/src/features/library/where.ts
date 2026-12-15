@@ -1,4 +1,4 @@
-import type { SourceLibrary, Where } from "@cadenza/core";
+import type { SourceLibrary, Where } from "@cadenza/app-state";
 
 /** One choice under Where in the Filter sheet. */
 export interface WhereOption {

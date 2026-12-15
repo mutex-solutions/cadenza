@@ -1,6 +1,6 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, render, screen } from "@testing-library/react-native";
-import { EMPTY_FILTER, type FilterNames, type LibraryFilter } from "@cadenza/core";
+import { EMPTY_FILTER, type FilterNames, type LibraryFilter } from "@cadenza/app-state";
 import { FilterLine } from "./FilterLine";
 
 const names: FilterNames = { source: (id) => `src ${id}`, machine: (_s, m) => `box ${m}` };

@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import { FlatList, RefreshControl, StyleSheet, Text, View } from "react-native";
-import { sourceEmptyText, isFiltering, type GroupBy, type LibraryFilter, type LibraryItem, type LibraryRow } from "@cadenza/core";
+import { sourceEmptyText, isFiltering, type GroupBy, type LibraryFilter, type LibraryRow } from "@cadenza/app-state";
+import type { LibraryItem } from "@cadenza/app-transport/api";
 import { useLibrary, useShell } from "../../app/shell";
 import { MONO, useTheme } from "../../theme";
 import { FilterLine } from "./FilterLine";

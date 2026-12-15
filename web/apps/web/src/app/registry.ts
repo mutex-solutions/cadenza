@@ -58,7 +58,10 @@ function decode(part: string): string | null {
   }
 }
 
-/** Matches a path against one pattern; null when it doesn't fit. */
+/**
+ * Matches a path against one pattern; null when it doesn't fit.
+ * @internal Exported for its tests.
+ */
 export function matchPattern(pattern: string, path: string): Record<string, string> | null {
   const want = pattern.split("/").filter(Boolean);
   const got = path.split("/").filter(Boolean);

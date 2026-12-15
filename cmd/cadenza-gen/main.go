@@ -1,6 +1,6 @@
 // Command cadenza-gen writes the files generated from internal/spec:
 //
-//	web/packages/core/src/api.gen.ts  TypeScript types and endpoint table
+//	web/packages/app-transport/src/api.gen.ts  TypeScript types and endpoint table
 //	internal/guide/cadenza.md         the agent guide (embedded in the CLI)
 //	internal/guide/SKILL.md           the same guide as a Claude Code and Codex skill
 //	docs/cadenza.md                   the same guide, for reading on GitHub
@@ -32,10 +32,10 @@ func main() {
 // generated maps each generated file to its content.
 func generated() map[string]string {
 	return map[string]string{
-		"web/packages/core/src/api.gen.ts": TypeScript(),
-		"internal/guide/cadenza.md":        Guide(),
-		"internal/guide/SKILL.md":          Skill(),
-		"docs/cadenza.md":                  Guide(),
+		"web/packages/app-transport/src/api.gen.ts": TypeScript(),
+		"internal/guide/cadenza.md":                 Guide(),
+		"internal/guide/SKILL.md":                   Skill(),
+		"docs/cadenza.md":                           Guide(),
 	}
 }
 

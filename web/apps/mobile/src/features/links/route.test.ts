@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addSource, type Source } from "@cadenza/core";
+import { addSource, type Source } from "@cadenza/app-state";
 import { routeLink } from "./route";
 
 function list(): Source[] {

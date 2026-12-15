@@ -1,6 +1,7 @@
 import { memo } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { kindText, rowAccessibleLabel, rowStatus, timeAgo, type LibraryItem } from "@cadenza/core";
+import { kindText, rowAccessibleLabel, rowStatus, timeAgo } from "@cadenza/app-state";
+import type { LibraryItem } from "@cadenza/app-transport/api";
 import { MONO, useTheme } from "../../theme";
 
 /**

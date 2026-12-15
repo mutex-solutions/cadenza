@@ -12,9 +12,10 @@
     "build": "pnpm --filter @cadenza/web build",
     "size": "pnpm build && node tools/bundle-size/src/cli.ts check",
     "size:baseline": "pnpm build && node tools/bundle-size/src/cli.ts baseline",
-    "lint": "pnpm lint:eslint && pnpm lint:imports && pnpm lint:dupes && pnpm lint:format",
+    "lint": "pnpm lint:eslint && pnpm lint:imports && pnpm lint:dead && pnpm lint:dupes && pnpm lint:format",
     "lint:eslint": "eslint --max-warnings 0 .",
     "lint:imports": "depcruise --config .dependency-cruiser.cjs apps packages tools",
+    "lint:dead": "knip --no-progress && knip --production --no-progress",
     "lint:dupes": "jscpd apps packages tools",
     "lint:format": "prettier --ignore-path ../.gitignore --ignore-path .prettierignore --check \"**/*.{ts,tsx,js,mjs,cjs}\"",
     "format": "prettier --ignore-path ../.gitignore --ignore-path .prettierignore --write"
@@ -28,6 +29,7 @@
     "eslint-plugin-react-hooks": "7.1.1",
     "globals": "17.14.0",
     "jscpd": "5.4.3",
+    "knip": "6.49.0",
     "prettier": "3.10.1",
     "typescript": "6.0.3",
     "typescript-eslint": "8.74.0"

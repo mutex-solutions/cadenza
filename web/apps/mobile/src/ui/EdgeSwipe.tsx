@@ -1,7 +1,10 @@
 import { useMemo } from "react";
 import { PanResponder, StyleSheet, View } from "react-native";
 
-/** How far a swipe from the left edge must travel to count. */
+/**
+ * How far a swipe from the left edge must travel to count.
+ * @internal Exported for its tests.
+ */
 export const EDGE_SWIPE_DISTANCE = 60;
 
 /**

@@ -1,4 +1,5 @@
-import { agentLabel, sessionLine, sessionLabel, type Session, type SettingsStore } from "@cadenza/core";
+import { agentLabel, sessionLine, sessionLabel, type SettingsStore } from "@cadenza/app-state";
+import type { Session } from "@cadenza/app-transport/api";
 import { ErrorText } from "../../components/ErrorText.tsx";
 import { useAction } from "../../lib/useAsync.ts";
 import type { Say } from "./Notice.tsx";

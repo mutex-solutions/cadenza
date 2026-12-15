@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import type { ReportSummary } from "@cadenza/core";
+import type { ReportSummary } from "@cadenza/app-transport/api";
 import { useServices } from "../../app/services.tsx";
 import { ReportView } from "./ReportView.tsx";
 

@@ -2,7 +2,7 @@ import { Platform } from "react-native";
 import Constants from "expo-constants";
 import * as Device from "expo-device";
 import * as Notifications from "expo-notifications";
-import type { Client } from "@cadenza/core";
+import type { Client } from "@cadenza/app-transport";
 import type { DeviceIds } from "../context";
 import { choosePushRoute, deviceToken, type PhoneOS } from "../lib/push";
 
@@ -14,7 +14,7 @@ const OS: PhoneOS = Platform.OS === "ios" ? "ios" : "android";
 const APP_ID = "dev.cadenza.app";
 
 /** The EAS project id this build was made with, or "" when the self-hoster hasn't set one. */
-export function projectId(): string {
+function projectId(): string {
   const extra = Constants.expoConfig?.extra as { eas?: { projectId?: string } } | undefined;
   return extra?.eas?.projectId ?? Constants.easConfig?.projectId ?? "";
 }

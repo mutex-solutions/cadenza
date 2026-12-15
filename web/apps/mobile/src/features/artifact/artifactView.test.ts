@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ReplyView, ThreadSummary } from "@cadenza/core";
+import type { ReplyView, ThreadSummary } from "@cadenza/app-transport/api";
 import { crumbs, markersOf } from "./artifactView";
 
 const t: ThreadSummary = {

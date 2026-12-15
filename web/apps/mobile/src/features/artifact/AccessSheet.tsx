@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { StyleSheet, Text } from "react-native";
-import type { ArtifactAccess, Machine } from "@cadenza/core";
+import type { ArtifactAccess, Machine } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
 import { Sheet } from "../../ui/Sheet";

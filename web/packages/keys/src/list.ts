@@ -6,7 +6,7 @@
 
 export type KeyGroup = "Anywhere" | "Library" | "Reading" | "When an agent asks";
 
-export const KEY_GROUPS: readonly KeyGroup[] = ["Anywhere", "Library", "Reading", "When an agent asks"];
+const KEY_GROUPS: readonly KeyGroup[] = ["Anywhere", "Library", "Reading", "When an agent asks"];
 
 /** How one row of the `?` list reads. */
 export interface KeyHelp {

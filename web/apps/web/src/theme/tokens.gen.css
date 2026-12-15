@@ -21,7 +21,7 @@
 :root[data-scheme="github"][data-mode="dark"]{--bg:#010409;--sheet:#0D1117;--ink:#E6EDF3;--text2:#C9D1D9;--muted:#8D96A0;--pencil:#4493F8;--pencilText:#58A6FF;--good:#3FB950;--bad:#F85149;--warn:#D29922;--a1:#DB6D28;--a2:#3FB950;--a3:#A371F7;}
 :root[data-scheme="rosepine"]{--bg:#F2E9E1;--sheet:#FFFAF3;--ink:#575279;--text2:#5F5A84;--muted:#5F5B78;--pencil:#A2546B;--pencilText:#8E4554;--good:#235C73;--bad:#A13B46;--warn:#875516;--a1:#875516;--a2:#235C73;--a3:#76618F;}
 :root[data-scheme="rosepine"][data-mode="dark"]{--bg:#191724;--sheet:#1F1D2E;--ink:#E0DEF4;--text2:#C9C6E0;--muted:#9F9BB8;--pencil:#EBBCBA;--pencilText:#EBBCBA;--good:#9CCFD8;--bad:#EB6F92;--warn:#F6C177;--a1:#F6C177;--a2:#9CCFD8;--a3:#C4A7E7;}
-:root,:root[data-font="geist"]{--mono:"Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;--prose:"Geist Variable", system-ui, -apple-system, Segoe UI, sans-serif;}
-:root[data-font="plex"]{--mono:"IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;--prose:"IBM Plex Sans Variable", system-ui, -apple-system, Segoe UI, sans-serif;}
-:root[data-font="jetbrains"]{--mono:"JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;--prose:"JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;}
-:root[data-font="fira"]{--mono:"Fira Code Variable", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;--prose:"Fira Sans", system-ui, -apple-system, Segoe UI, sans-serif;}
+:root,:root[data-font="geist"]{--mono:"Geist Mono Variable", ui-monospace, SFMono-Regular, Consolas, monospace;--prose:"Geist Variable", system-ui, -apple-system, Segoe UI, sans-serif;}
+:root[data-font="plex"]{--mono:"IBM Plex Mono", ui-monospace, SFMono-Regular, Consolas, monospace;--prose:"IBM Plex Sans Variable", system-ui, -apple-system, Segoe UI, sans-serif;}
+:root[data-font="jetbrains"]{--mono:"JetBrains Mono Variable", ui-monospace, SFMono-Regular, Consolas, monospace;--prose:"JetBrains Mono Variable", ui-monospace, SFMono-Regular, Consolas, monospace;}
+:root[data-font="fira"]{--mono:"Fira Code Variable", ui-monospace, SFMono-Regular, Consolas, monospace;--prose:"Fira Sans", system-ui, -apple-system, Segoe UI, sans-serif;}

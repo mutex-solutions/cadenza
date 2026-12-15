@@ -4,7 +4,7 @@ import type { Cadenza } from "./fixtures.ts";
 import { sessions, type MachineName, type OwnKey, type SessionKey } from "./scenario.ts";
 
 /** Addresses of the web app's screens. Thread URLs are /t/<id> (the server and notifications use them). */
-export const paths = {
+const paths = {
   library: () => "/",
   artifact: (id: string) => `/t/${encodeURIComponent(id)}`,
   settings: (section?: string) => (section ? `/settings/${section}` : "/settings"),

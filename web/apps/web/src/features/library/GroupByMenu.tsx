@@ -1,4 +1,4 @@
-import { GROUP_OPTIONS, type GroupBy } from "@cadenza/core";
+import { GROUP_OPTIONS, type GroupBy } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { Menu, MenuItem } from "@cadenza/ui-web";
 import { groupByPref } from "../../app/prefs.ts";

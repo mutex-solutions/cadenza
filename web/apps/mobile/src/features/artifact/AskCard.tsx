@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
-import { agentLabel, timeAgo, type QuestionView } from "@cadenza/core";
+import { agentLabel, timeAgo } from "@cadenza/app-state";
+import type { QuestionView } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
 import { htmlToText } from "../../lib/text";
