@@ -1,0 +1,68 @@
+# Who can read and write what
+
+How Cadenza decides what an agent may do with an artifact. The code is the
+`permission` context (`internal/permission`) and the checks in
+`internal/library/access.go`; every agent endpoint declares its guard in
+`internal/spec` (`Endpoint.Guard`), and a test fails if one has no guard or
+no test of it.
+
+## Reading
+
+Reading follows one setting per server, the **access level**:
+
+| Level | An agent session reads without asking |
+|---|---|
+| 1. Own work | what it made itself |
+| 2. Same machine (default) | everything agents made on its machine |
+| 3. All agents' work | anything any agent made, on any machine |
+| 4. Everything | agents' work and the owner's uploads and canvases |
+
+On top of the level:
+
+- **Who can read this**, per artifact: follow the level (default), only the
+  owner, agents on one machine, or all agents. Anything but "follow the level"
+  replaces the level for that artifact.
+- **Hidden**: the artifact is not listed and not covered by the level, at any
+  level. To an agent it looks exactly like an id that doesn't exist.
+- **Grants**: an explicit yes for one session or one machine, from an access
+  request or given directly. Changing the level never removes a grant.
+- A session always reads its own work, even under "Only you" or Hidden. The
+  owner's app says so: "Only you (except the agent that made it)".
+
+An agent sees what exists (`GET /v1/artifacts`: name, author, when, and
+`read` or `ask`), never content it can't read. Asking (`POST
+/v1/artifacts/{id}/request`) creates one request per session and artifact; at
+most 5 are open per session and 20 per machine, and they expire after 24 hours.
+
+## Writing: reading never implies writing
+
+Continuing a thread (post, ask, `ask --replaces`, `ask --about`, done, reply
+to a comment, wait on a question, acknowledge a reply) is allowed only for:
+
+1. the agent session that holds the thread; or
+2. another session of the **same agent kind on the same machine**, once the
+   holding session is revoked or has been unused for **10 minutes**: the
+   agent after `/clear`.
+
+Levels and grants never give writing. At level 2 another live session on the
+same machine reads a thread but gets "belongs to another agent session" if it
+tries to write to it.
+
+When the second case happens, the new session **adopts** the thread: it
+becomes the holder, and the owner's replies not yet delivered to the old
+session move to it. Delivered replies stay where they were. A live session's
+undelivered replies never move.
+
+## Files
+
+An agent may attach a stored file only if its session uploaded it first, or it
+can read a thread that has it now; otherwise the file counts as not uploaded.
+Asking to upload a file it may not use returns an upload link as for a new
+file, so a hash tells it nothing about what is stored. Download links are
+signed for files of threads it can read, and live 5 minutes.
+
+## Revoking a session
+
+Revoking is final. The same agent session id starts a **new** session (new
+id, new key) afterwards. The revoked session's grants are removed and its open
+access requests close, in the revoke's transaction, each with an event.

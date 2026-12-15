@@ -73,7 +73,7 @@ and give it a `no-internals-of-…` rule.
 | `internal/media`, `internal/template` | pure | File formats and limits; template blocks and validation. |
 | `internal/access` | context | Owner sign-in, machines, pairing, session keys (accounts and roles in v0.2). |
 | `internal/library` | context | Artifacts (in the code still "threads"), posts, questions, replies, delivery to agents. |
-| `internal/permission` | context | Who can read what (ADR-0001): the access level, per-artifact rules and Hidden, grants, access requests and mutes. Every agent read asks its `Policy`; `spec.Endpoint.Guard` says how each call is checked. |
+| `internal/permission` | context | Who can read what (ADR-0001): the access level, per-artifact rules and Hidden, grants, access requests and mutes. Every agent read asks its `Policy`; `spec.Endpoint.Guard` says how each call is checked ([docs/permissions.md](docs/permissions.md)). |
 | `internal/catalog` | context | The template catalog. |
 | `internal/files` | context | Content-addressed files and their limits. |
 | `internal/notify` | context | Notifications and push devices. |

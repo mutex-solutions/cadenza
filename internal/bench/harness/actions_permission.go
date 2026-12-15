@@ -43,9 +43,10 @@ func permissionActions() []Action {
 		{Name: "access-level", Endpoint: "access-level", Call: func(w *World, _ int) Call {
 			return Call{Method: "POST", Path: "/v1/access/level", Token: w.owner, Body: spec.AccessLevelInput{Level: spec.LevelSameMachine}}
 		}},
-		{Name: "grant-add", Endpoint: "grant-add", Call: func(w *World, i int) Call {
+		// Grants name live sessions, so each call grants a fresh one.
+		{Name: "grant-add", Endpoint: "grant-add", Setup: newSessions, Call: func(w *World, i int) Call {
 			return Call{Method: "POST", Path: "/v1/grants", Token: w.owner, Body: spec.GrantInput{ArtifactID: w.thread(i).ID,
-				Scope: spec.ScopeSession, SubjectID: fmt.Sprintf("s_bench_%s_%d", w.run, w.seq.Add(1))}}
+				Scope: spec.ScopeSession, SubjectID: w.queue[i%len(w.queue)]}}
 		}},
 	}
 }
