@@ -293,12 +293,19 @@ func testThreadPages(t *testing.T, s Store) {
 	for offset, want := range ids {
 		page, err := r.ListThreadsPage(ctx, owner, offset, 1)
 		must(t, err)
-		if len(page) != 1 || page[0].ID != want || !page[0].Holder.Found {
+		if len(page) != 1 || page[0].ID != want {
 			t.Fatalf("page at %d: %+v, want %s", offset, page, want)
 		}
 	}
 	if page, _ := r.ListThreadsPage(ctx, owner, 3, 1); len(page) != 0 {
 		t.Fatal("past the end is empty")
+	}
+	// A machine's list carries each thread's holding session.
+	onMachine, err := r.ListThreads(ctx, owner, mID, false, 10)
+	must(t, err)
+	if len(onMachine) != 2 || !onMachine[0].Holder.Found || onMachine[0].Holder.Agent != "claude-code" || onMachine[0].Holder.Revoked ||
+		!onMachine[0].Holder.LastUsed.Equal(t0) {
+		t.Fatalf("holders %+v", onMachine)
 	}
 }
 
