@@ -30,8 +30,8 @@ func setup(t *testing.T) (*testkit.Env, kernel.OwnerID, library.Actor) {
 	return e, owner, a
 }
 
-func file(e *testkit.Env) spec.Attachment {
-	ref := e.Upload("r.html", media.TypeHTML, []byte("<p>x"))
+func file(t *testing.T, e *testkit.Env, a library.Actor) spec.Attachment {
+	ref := e.UploadAs(t, a, "r.html", media.TypeHTML, []byte("<p>x"))
 	return spec.Attachment{File: &ref}
 }
 
@@ -103,7 +103,7 @@ func TestQuestionNotifiesWithAgentMachineAndTitle(t *testing.T) {
 	e, _, a := setup(t)
 	sub := e.Bus.Subscribe(20)
 	defer sub.Close()
-	if _, err := e.Library.Show(ctx, a, spec.ShowInput{Title: "Checkout redesign", RetryID: "r1", Attachments: []spec.Attachment{file(e)}}); err != nil {
+	if _, err := e.Library.Show(ctx, a, spec.ShowInput{Title: "Checkout redesign", RetryID: "r1", Attachments: []spec.Attachment{file(t, e, a)}}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.Library.Ask(ctx, a, spec.AskInput{Text: "Keep promo?", Notify: "keep promo field visible?", Waiting: true, RetryID: "q1"}); err != nil {
@@ -124,8 +124,8 @@ func TestPostCooldownAndFinished(t *testing.T) {
 	e, owner, a := setup(t)
 	sub := e.Bus.Subscribe(50)
 	defer sub.Close()
-	show, _ := e.Library.Show(ctx, a, spec.ShowInput{Title: "Task", RetryID: "r1", Attachments: []spec.Attachment{file(e)}})
-	if _, err := e.Library.Show(ctx, a, spec.ShowInput{Title: "progress", RetryID: "r2", Attachments: []spec.Attachment{file(e)}}); err != nil {
+	show, _ := e.Library.Show(ctx, a, spec.ShowInput{Title: "Task", RetryID: "r1", Attachments: []spec.Attachment{file(t, e, a)}})
+	if _, err := e.Library.Show(ctx, a, spec.ShowInput{Title: "progress", RetryID: "r2", Attachments: []spec.Attachment{file(t, e, a)}}); err != nil {
 		t.Fatal(err)
 	}
 	drain(t, e, sub)
@@ -133,7 +133,7 @@ func TestPostCooldownAndFinished(t *testing.T) {
 		t.Fatalf("a second post within the cooldown must not notify, got %d", n)
 	}
 	e.Clock.Advance(notify.PostCooldown)
-	if _, err := e.Library.Show(ctx, a, spec.ShowInput{Title: "progress 2", RetryID: "r3", Attachments: []spec.Attachment{file(e)}}); err != nil {
+	if _, err := e.Library.Show(ctx, a, spec.ShowInput{Title: "progress 2", RetryID: "r3", Attachments: []spec.Attachment{file(t, e, a)}}); err != nil {
 		t.Fatal(err)
 	}
 	drain(t, e, sub)

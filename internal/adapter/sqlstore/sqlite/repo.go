@@ -350,21 +350,6 @@ func (r *repo) ListAgentSessions(ctx context.Context, owner kernel.OwnerID) ([]a
 	return out, nil
 }
 
-// ---- files
-
-func (r *repo) GetFile(ctx context.Context, owner kernel.OwnerID, sha256 string) (*files.Record, error) {
-	f, err := r.q.GetFile(ctx, db.GetFileParams{OwnerID: string(owner), Sha256: sha256})
-	if err := notFound(err, "file"); err != nil {
-		return nil, err
-	}
-	return &files.Record{Owner: kernel.OwnerID(f.OwnerID), SHA256: f.Sha256, Size: f.Size, Type: f.Type, Name: f.Name, CreatedAt: tm(f.CreatedAt)}, nil
-}
-
-func (r *repo) SaveFile(ctx context.Context, f *files.Record) error {
-	return wrap(r.q.SaveFile(ctx, db.SaveFileParams{OwnerID: string(f.Owner), Sha256: f.SHA256, Size: f.Size, Type: f.Type,
-		Name: f.Name, CreatedAt: ms(f.CreatedAt)}), "save file")
-}
-
 // ---- catalog
 
 func toStored(t db.Template) catalog.Stored {

@@ -33,8 +33,8 @@ func setup(t *testing.T) *fixture {
 }
 
 func (f *fixture) uiChange(t *testing.T) spec.Attachment {
-	before := f.Upload("before.webp", media.TypeWebP, []byte("before-bytes"))
-	after := f.Upload("after.webp", media.TypeWebP, []byte("after-bytes"))
+	before := f.UploadAs(t, f.a, "before.webp", media.TypeWebP, []byte("before-bytes"))
+	after := f.UploadAs(t, f.a, "after.webp", media.TypeWebP, []byte("after-bytes"))
 	data, _ := json.Marshal(map[string]any{
 		"summary": "Promo field below total; one step instead of two.",
 		"before":  map[string]any{"file": before},
@@ -103,7 +103,7 @@ func TestShowContinuesLatestThreadAndHonoursNew(t *testing.T) {
 
 func TestShowValidation(t *testing.T) {
 	f := setup(t)
-	file := f.Upload("report.html", media.TypeHTML, []byte("<!doctype html><p>hi"))
+	file := f.UploadAs(t, f.a, "report.html", media.TypeHTML, []byte("<!doctype html><p>hi"))
 	missing := media.FileRef{SHA256: strings.Repeat("c", 64), Size: 5, Type: media.TypePDF, Name: "x.pdf"}
 	cases := map[string]spec.ShowInput{
 		"no title":       {RetryID: "r", Attachments: []spec.Attachment{{File: &file}}},
@@ -244,7 +244,7 @@ func TestOtherMachinesCannotSeeThreads(t *testing.T) {
 	ask, _ := f.Library.Ask(ctx, f.a, spec.AskInput{Text: "q?", RetryID: "q1"})
 	otherMK := f.Machine(t, "vm-04")
 	_, other := f.Session(t, otherMK, "session-x")
-	if _, err := f.Library.Show(ctx, other, spec.ShowInput{Title: "x", ThreadID: show.ThreadID, RetryID: "r9", Attachments: []spec.Attachment{f.uiChange(t)}}); !kernel.Is(err, kernel.KindForbidden) {
+	if _, err := f.Library.Show(ctx, other, spec.ShowInput{Title: "x", ThreadID: show.ThreadID, RetryID: "r9", Attachments: []spec.Attachment{{Template: "progress", Data: json.RawMessage(`{"summary":"x"}`)}}}); !kernel.Is(err, kernel.KindForbidden) {
 		t.Fatal("another machine posted to the thread")
 	}
 	if _, _, err := f.Library.QuestionState(ctx, other, ask.QuestionID); !kernel.Is(err, kernel.KindForbidden) {
@@ -419,8 +419,8 @@ func TestStorageDownFailsClearly(t *testing.T) {
 
 func TestTemplateImagePreviewsAreRecorded(t *testing.T) {
 	f := setup(t)
-	preview := f.Upload("p.webp", media.TypeWebP, []byte("preview"))
-	after := f.Upload("after.webp", media.TypeWebP, []byte("after"))
+	preview := f.UploadAs(t, f.a, "p.webp", media.TypeWebP, []byte("preview"))
+	after := f.UploadAs(t, f.a, "after.webp", media.TypeWebP, []byte("after"))
 	after.PreviewSHA256 = preview.SHA256
 	data, _ := json.Marshal(map[string]any{"summary": "x", "after": map[string]any{"file": after}})
 	if _, err := f.Library.Show(ctx, f.a, spec.ShowInput{Title: "x", RetryID: "r1", Attachments: []spec.Attachment{{Template: "ui-change", Data: data}}}); err != nil {

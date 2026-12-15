@@ -109,17 +109,7 @@ func (a *API) handlers() map[string]handler {
 			}
 			return writeJSON(w, http.StatusCreated, out)
 		},
-		"upload": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
-			var in spec.UploadRequest
-			if err := decode(r, &in); err != nil {
-				return err
-			}
-			out, err := a.d.Files.PrepareUpload(r.Context(), p.Owner, in.Files)
-			if err != nil {
-				return err
-			}
-			return ok(w, out)
-		},
+		"upload":   a.upload,
 		"file-url": a.fileURL,
 
 		// Pairing and keys.

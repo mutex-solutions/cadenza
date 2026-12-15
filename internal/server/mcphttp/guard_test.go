@@ -32,7 +32,7 @@ func TestToolsAreGuarded(t *testing.T) {
 	owner, _ := e.Owner(t)
 	vm0 := e.Machine(t, "vm0")
 	_, author := e.Session(t, vm0, "author")
-	ref := e.Upload("shot.webp", media.TypeWebP, []byte("pixels"))
+	ref := e.UploadAs(t, author, "shot.webp", media.TypeWebP, []byte("pixels"))
 	show, err := e.Library.Show(ctx, author, spec.ShowInput{Title: "Checkout", RetryID: "r1", Attachments: []spec.Attachment{{File: &ref}}})
 	if err != nil {
 		t.Fatal(err)

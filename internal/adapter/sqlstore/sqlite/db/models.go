@@ -96,6 +96,13 @@ type File struct {
 	CreatedAt int64
 }
 
+type FileUpload struct {
+	OwnerID   string
+	Sha256    string
+	SessionID string
+	CreatedAt int64
+}
+
 type Grant struct {
 	ID         string
 	OwnerID    string

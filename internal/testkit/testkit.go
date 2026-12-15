@@ -143,6 +143,20 @@ func (e *Env) Upload(name, contentType string, data []byte) media.FileRef {
 	return ref
 }
 
+// UploadAs stores data the way agent a's CLI does: it asks to upload first,
+// which records a file nobody stored yet as a's own, then puts the bytes. An
+// agent may post only files it uploaded or can read.
+func (e *Env) UploadAs(t testing.TB, a library.Actor, name, contentType string, data []byte) media.FileRef {
+	t.Helper()
+	sum := sha256.Sum256(data)
+	ref := media.FileRef{SHA256: hex.EncodeToString(sum[:]), Size: int64(len(data)), Type: contentType, Name: name}
+	if _, err := e.Library.AgentPrepareUpload(context.Background(), a, []media.FileRef{ref}); err != nil {
+		t.Fatal(err)
+	}
+	e.Blobs.Put(ref.SHA256, data)
+	return ref
+}
+
 // Blobs is an in-memory files.BlobStore. Signed links point at URL, which
 // tests may set to an httptest server running Handler so clients can really
 // PUT and GET bytes.

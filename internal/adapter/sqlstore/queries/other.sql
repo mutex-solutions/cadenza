@@ -26,6 +26,15 @@ INSERT INTO files (owner_id, sha256, size, type, name, created_at)
 VALUES (sqlc.arg(owner_id), sqlc.arg(sha256), sqlc.arg(size), sqlc.arg(type), sqlc.arg(name), sqlc.arg(created_at))
 ON CONFLICT (owner_id, sha256) DO NOTHING;
 
+-- name: RecordUpload :exec
+INSERT INTO file_uploads (owner_id, sha256, session_id, created_at)
+VALUES (sqlc.arg(owner_id), sqlc.arg(sha256), sqlc.arg(session_id), sqlc.arg(created_at))
+ON CONFLICT (owner_id, sha256, session_id) DO NOTHING;
+
+-- name: CountUploads :one
+SELECT CAST(COUNT(*) AS BIGINT) FROM file_uploads
+WHERE owner_id = sqlc.arg(owner_id) AND sha256 = sqlc.arg(sha256) AND session_id = sqlc.arg(session_id);
+
 -- name: CreateTemplate :exec
 INSERT INTO templates (owner_id, name, version, source, definition, created_at)
 VALUES (sqlc.arg(owner_id), sqlc.arg(name), sqlc.arg(version), sqlc.arg(source), sqlc.arg(definition), sqlc.arg(created_at));

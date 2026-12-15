@@ -25,6 +25,9 @@ func (s *Service) Show(ctx context.Context, a Actor, in spec.ShowInput) (spec.Sh
 	if err != nil {
 		return spec.ShowOutput{}, err
 	}
+	if err := s.fileUse(a).checkUse(ctx, c.refs); err != nil {
+		return spec.ShowOutput{}, err
+	}
 	if err := s.files.Confirm(ctx, a.Owner, c.refs); err != nil {
 		return spec.ShowOutput{}, err
 	}

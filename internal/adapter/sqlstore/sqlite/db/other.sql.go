@@ -39,6 +39,24 @@ func (q *Queries) AppendEvent(ctx context.Context, arg AppendEventParams) (int64
 	return seq, err
 }
 
+const countUploads = `-- name: CountUploads :one
+SELECT CAST(COUNT(*) AS BIGINT) FROM file_uploads
+WHERE owner_id = ?1 AND sha256 = ?2 AND session_id = ?3
+`
+
+type CountUploadsParams struct {
+	OwnerID   string
+	Sha256    string
+	SessionID string
+}
+
+func (q *Queries) CountUploads(ctx context.Context, arg CountUploadsParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countUploads, arg.OwnerID, arg.Sha256, arg.SessionID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const createDevice = `-- name: CreateDevice :exec
 INSERT INTO devices (id, owner_id, provider, token, name, created_at, last_ok_at, disabled_at)
 VALUES (?1, ?2, ?3, ?4, ?5, ?6,
@@ -480,6 +498,29 @@ func (q *Queries) OldestEventSeq(ctx context.Context, ownerID string) (int64, er
 	var oldest int64
 	err := row.Scan(&oldest)
 	return oldest, err
+}
+
+const recordUpload = `-- name: RecordUpload :exec
+INSERT INTO file_uploads (owner_id, sha256, session_id, created_at)
+VALUES (?1, ?2, ?3, ?4)
+ON CONFLICT (owner_id, sha256, session_id) DO NOTHING
+`
+
+type RecordUploadParams struct {
+	OwnerID   string
+	Sha256    string
+	SessionID string
+	CreatedAt int64
+}
+
+func (q *Queries) RecordUpload(ctx context.Context, arg RecordUploadParams) error {
+	_, err := q.db.ExecContext(ctx, recordUpload,
+		arg.OwnerID,
+		arg.Sha256,
+		arg.SessionID,
+		arg.CreatedAt,
+	)
+	return err
 }
 
 const saveFile = `-- name: SaveFile :exec

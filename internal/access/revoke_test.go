@@ -19,7 +19,7 @@ func TestRevokeEndsTheSessionsAccess(t *testing.T) {
 	_, author := e.Session(t, e.Machine(t, "vm0"), "author")
 	macKey := e.Machine(t, "macbook")
 	_, reader := e.Session(t, macKey, "reader")
-	ref := e.Upload("a.html", media.TypeHTML, []byte("<p>a"))
+	ref := e.UploadAs(t, author, "a.html", media.TypeHTML, []byte("<p>a"))
 	one, _ := e.Library.Show(ctx, author, spec.ShowInput{Title: "one", RetryID: "r1", Attachments: []spec.Attachment{{File: &ref}}})
 	two, _ := e.Library.Show(ctx, author, spec.ShowInput{Title: "two", NewThread: true, RetryID: "r2", Attachments: []spec.Attachment{{File: &ref}}})
 	if _, err := e.Permission.AddGrant(ctx, owner, spec.GrantInput{ArtifactID: one.ThreadID, Scope: spec.ScopeSession, SubjectID: reader.SessionID}); err != nil {

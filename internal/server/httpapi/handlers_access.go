@@ -86,6 +86,19 @@ func (a *API) fileURL(w http.ResponseWriter, r *http.Request, p *access.Principa
 	return respond(w)(a.d.Files.DownloadURL(r.Context(), p.Owner, sha))
 }
 
+// upload signs uploads: for the owner every new file; for an agent, a stored
+// file shows as existing only if it may use it (see library.AgentPrepareUpload).
+func (a *API) upload(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+	var in spec.UploadRequest
+	if err := decode(r, &in); err != nil {
+		return err
+	}
+	if p.Role == access.RoleSession {
+		return respond(w)(a.d.Library.AgentPrepareUpload(r.Context(), actor(p), in.Files))
+	}
+	return respond(w)(a.d.Files.PrepareUpload(r.Context(), p.Owner, in.Files))
+}
+
 // respond writes a service's answer, or returns its error.
 func respond(w http.ResponseWriter) func(out any, err error) error {
 	return func(out any, err error) error {

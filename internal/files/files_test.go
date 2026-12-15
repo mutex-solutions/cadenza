@@ -12,7 +12,22 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
-type memRepo struct{ recs map[string]Record }
+type memRepo struct {
+	recs    map[string]Record
+	uploads map[string]bool // owner+sha+session
+}
+
+func (m *memRepo) RecordUpload(_ context.Context, owner kernel.OwnerID, sha, session string, _ time.Time) error {
+	if m.uploads == nil {
+		m.uploads = map[string]bool{}
+	}
+	m.uploads[string(owner)+sha+session] = true
+	return nil
+}
+
+func (m *memRepo) UploadedBy(_ context.Context, owner kernel.OwnerID, sha, session string) (bool, error) {
+	return m.uploads[string(owner)+sha+session], nil
+}
 
 func (m *memRepo) GetFile(_ context.Context, owner kernel.OwnerID, sha string) (*Record, error) {
 	r, ok := m.recs[string(owner)+sha]

@@ -146,5 +146,5 @@ func (b *backend) MakeTemplate(ctx context.Context, def json.RawMessage) (any, e
 }
 
 func (b *backend) Upload(ctx context.Context, refs []media.FileRef) (any, error) {
-	return b.d.Files.PrepareUpload(ctx, b.p.Owner, refs)
+	return b.d.Library.AgentPrepareUpload(ctx, b.actor(), refs)
 }

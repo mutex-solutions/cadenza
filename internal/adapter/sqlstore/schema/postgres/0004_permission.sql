@@ -78,6 +78,17 @@ CREATE TABLE artifact_files (
   PRIMARY KEY (owner_id, sha256, thread_id)
 );
 
+-- Which agent session first uploaded each file. An agent may post a file
+-- only if it uploaded it or can read a thread that has it, so knowing a
+-- hash is not enough to copy someone else's file into its own thread.
+CREATE TABLE file_uploads (
+  owner_id   TEXT NOT NULL,
+  sha256     TEXT NOT NULL,
+  session_id TEXT NOT NULL,
+  created_at BIGINT NOT NULL,
+  PRIMARY KEY (owner_id, sha256, session_id)
+);
+
 -- Files already posted: attachments (a file, or a template's files and
 -- previews anywhere in its data) and the owner's replies.
 INSERT INTO artifact_files (owner_id, sha256, thread_id)

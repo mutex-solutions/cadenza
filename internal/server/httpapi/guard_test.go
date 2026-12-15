@@ -29,7 +29,7 @@ func newGuarded(t *testing.T) *guarded {
 	vm0 := h.Machine(t, "vm0")
 	authorKey, a := h.Session(t, vm0, "author")
 	intruderKey, intruder := h.Session(t, h.Machine(t, "macbook"), "intruder")
-	ref := h.Upload("shot.webp", media.TypeWebP, []byte("pixels"))
+	ref := h.UploadAs(t, a, "shot.webp", media.TypeWebP, []byte("pixels"))
 	show, err := h.Library.Show(ctx, a, spec.ShowInput{Title: "Checkout", RetryID: "r1", Attachments: []spec.Attachment{{File: &ref}}})
 	if err != nil {
 		t.Fatal(err)

@@ -37,6 +37,7 @@ type services struct {
 	library *library.Service
 	catalog *catalog.Service
 	blobs   *knownBlobs
+	files   files.Repo
 }
 
 func wire(st Store) *services {
@@ -56,6 +57,7 @@ func wire(st Store) *services {
 			Permissions: permission.NewService(permission.Deps{Store: st.Permission(), Artifacts: library.Artifacts{Store: st.Library()},
 				Clock: clock, Publisher: bus})}),
 		blobs: blobs,
+		files: st.Files(),
 	}
 }
 
