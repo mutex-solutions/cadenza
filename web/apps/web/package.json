@@ -7,12 +7,24 @@
   "scripts": {
     "dev": "vite",
     "typecheck": "tsc -p .",
+    "gen:tokens": "node scripts/gen-tokens.ts",
     "test": "vitest run",
     "build": "pnpm --filter @cadenza/viewer build && vite build && node scripts/copy-viewer.mjs && node ../../tools/bundle-size/src/cli.ts compress dist"
   },
   "dependencies": {
     "@cadenza/core": "workspace:*",
+    "@cadenza/keys": "workspace:*",
+    "@cadenza/strings": "workspace:*",
+    "@cadenza/tokens": "workspace:*",
+    "@cadenza/ui-web": "workspace:*",
     "@cadenza/viewer": "workspace:*",
+    "@fontsource-variable/fira-code": "5.3.0",
+    "@fontsource-variable/geist": "5.3.0",
+    "@fontsource-variable/geist-mono": "5.3.0",
+    "@fontsource-variable/ibm-plex-sans": "5.3.0",
+    "@fontsource-variable/jetbrains-mono": "5.3.0",
+    "@fontsource/fira-sans": "5.3.0",
+    "@fontsource/ibm-plex-mono": "5.3.0",
     "react": "19.3.0",
     "react-dom": "19.3.0"
   },

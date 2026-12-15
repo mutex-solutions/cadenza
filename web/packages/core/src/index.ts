@@ -11,3 +11,33 @@ export { MAX_IMAGE_SIDE, PREVIEW_SIDE, WEBP_QUALITY, browserImageConverter, fitW
 export type { BrowserImageDeps, ConvertedImage, ImageConverter } from "./image.ts";
 export { agentLabel, clock, fileSize, postLabel, statusLabel, timeAgo } from "./format.ts";
 export * from "./artifact/index.ts";
+export {
+  ALSO_OPTIONS,
+  GROUP_OPTIONS,
+  NO_FILTERS,
+  WHO_OPTIONS,
+  isFiltered,
+  menuFilterCount,
+  toQuery,
+  toggleAlso,
+} from "./library/filters.ts";
+export type { Also, GroupBy, LibraryFilters, Who } from "./library/filters.ts";
+export { buildSections, rowOrder } from "./library/sections.ts";
+export type { Section, SessionBlock } from "./library/sections.ts";
+export {
+  agentInitials,
+  emptyText,
+  filterTags,
+  removeTag,
+  resultCount,
+  rowFlag,
+  rowLabel,
+  rowWhat,
+  shortAgo,
+  shortSession,
+  spokenAgo,
+  tabTitle,
+} from "./library/wording.ts";
+export type { FilterTag } from "./library/wording.ts";
+export { LibraryStore } from "./library/store.ts";
+export type { LibraryState, LibraryStoreOptions } from "./library/store.ts";
