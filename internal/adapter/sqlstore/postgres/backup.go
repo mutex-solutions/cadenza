@@ -69,7 +69,10 @@ func loadOrder(ctx context.Context, tx pgx.Tx) ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("list tables: %w", err)
 	}
-	rows, err = tx.Query(ctx, `SELECT c.conrelid::regclass::text, c.confrelid::regclass::text FROM pg_constraint c
+	// Plain names from pg_class, the same pg_tables lists: regclass text
+	// would quote some names ("Child") and qualify others (other.t).
+	rows, err = tx.Query(ctx, `SELECT child.relname, parent.relname FROM pg_constraint c
+		JOIN pg_class child ON child.oid = c.conrelid JOIN pg_class parent ON parent.oid = c.confrelid
 		JOIN pg_namespace n ON n.oid = c.connamespace WHERE c.contype = 'f' AND n.nspname = current_schema()`)
 	if err != nil {
 		return nil, err
