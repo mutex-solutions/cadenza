@@ -413,7 +413,7 @@ func (q *Queries) GetReply(ctx context.Context, arg GetReplyParams) (Reply, erro
 }
 
 const getThread = `-- name: GetThread :one
-SELECT id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, read_at, author FROM threads WHERE owner_id = $1 AND id = $2
+SELECT id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, read_at, post_count, open_questions, author FROM threads WHERE owner_id = $1 AND id = $2
 `
 
 type GetThreadParams struct {
@@ -435,6 +435,8 @@ func (q *Queries) GetThread(ctx context.Context, arg GetThreadParams) (Thread, e
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.ReadAt,
+		&i.PostCount,
+		&i.OpenQuestions,
 		&i.Author,
 	)
 	return i, err
@@ -444,8 +446,7 @@ const getThreadRow = `-- name: GetThreadRow :one
 SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_seq, t.created_at, t.updated_at, t.read_at, t.author,
   COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent,
   COALESCE(s.id, '') AS holder_id, COALESCE(s.last_used_at, 0) AS holder_last_used, s.revoked_at AS holder_revoked_at,
-  (SELECT COUNT(*) FROM posts p WHERE p.thread_id = t.id) AS post_count,
-  (SELECT COUNT(*) FROM questions q WHERE q.thread_id = t.id AND q.status = 'open') AS open_questions
+  t.post_count, t.open_questions
 FROM threads t
 LEFT JOIN machines m ON m.id = t.machine_id
 LEFT JOIN agent_sessions s ON s.id = t.session_id
@@ -505,7 +506,7 @@ func (q *Queries) GetThreadRow(ctx context.Context, arg GetThreadRowParams) (Get
 }
 
 const latestOpenThread = `-- name: LatestOpenThread :one
-SELECT id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, read_at, author FROM threads
+SELECT id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, read_at, post_count, open_questions, author FROM threads
 WHERE owner_id = $1 AND session_id = $2 AND status <> 'archived'
 ORDER BY updated_at DESC LIMIT 1
 `
@@ -529,6 +530,8 @@ func (q *Queries) LatestOpenThread(ctx context.Context, arg LatestOpenThreadPara
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.ReadAt,
+		&i.PostCount,
+		&i.OpenQuestions,
 		&i.Author,
 	)
 	return i, err
@@ -757,8 +760,7 @@ const listThreadsAll = `-- name: ListThreadsAll :many
 SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_seq, t.created_at, t.updated_at, t.read_at, t.author,
   COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent,
   COALESCE(s.id, '') AS holder_id, COALESCE(s.last_used_at, 0) AS holder_last_used, s.revoked_at AS holder_revoked_at,
-  (SELECT COUNT(*) FROM posts p WHERE p.thread_id = t.id) AS post_count,
-  (SELECT COUNT(*) FROM questions q WHERE q.thread_id = t.id AND q.status = 'open') AS open_questions
+  t.post_count, t.open_questions
 FROM threads t
 LEFT JOIN machines m ON m.id = t.machine_id
 LEFT JOIN agent_sessions s ON s.id = t.session_id
@@ -839,8 +841,7 @@ const listThreadsOpen = `-- name: ListThreadsOpen :many
 SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_seq, t.created_at, t.updated_at, t.read_at, t.author,
   COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent,
   COALESCE(s.id, '') AS holder_id, COALESCE(s.last_used_at, 0) AS holder_last_used, s.revoked_at AS holder_revoked_at,
-  (SELECT COUNT(*) FROM posts p WHERE p.thread_id = t.id) AS post_count,
-  (SELECT COUNT(*) FROM questions q WHERE q.thread_id = t.id AND q.status = 'open') AS open_questions
+  t.post_count, t.open_questions
 FROM threads t
 LEFT JOIN machines m ON m.id = t.machine_id
 LEFT JOIN agent_sessions s ON s.id = t.session_id
@@ -921,8 +922,7 @@ const listThreadsOpenOnMachine = `-- name: ListThreadsOpenOnMachine :many
 SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_seq, t.created_at, t.updated_at, t.read_at, t.author,
   COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent,
   COALESCE(s.id, '') AS holder_id, COALESCE(s.last_used_at, 0) AS holder_last_used, s.revoked_at AS holder_revoked_at,
-  (SELECT COUNT(*) FROM posts p WHERE p.thread_id = t.id) AS post_count,
-  (SELECT COUNT(*) FROM questions q WHERE q.thread_id = t.id AND q.status = 'open') AS open_questions
+  t.post_count, t.open_questions
 FROM threads t
 LEFT JOIN machines m ON m.id = t.machine_id
 LEFT JOIN agent_sessions s ON s.id = t.session_id
@@ -1004,8 +1004,7 @@ const listThreadsPage = `-- name: ListThreadsPage :many
 SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_seq, t.created_at, t.updated_at, t.read_at, t.author,
   COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent,
   COALESCE(s.id, '') AS holder_id, COALESCE(s.last_used_at, 0) AS holder_last_used, s.revoked_at AS holder_revoked_at,
-  (SELECT COUNT(*) FROM posts p WHERE p.thread_id = t.id) AS post_count,
-  (SELECT COUNT(*) FROM questions q WHERE q.thread_id = t.id AND q.status = 'open') AS open_questions
+  t.post_count, t.open_questions
 FROM threads t
 LEFT JOIN machines m ON m.id = t.machine_id
 LEFT JOIN agent_sessions s ON s.id = t.session_id
@@ -1081,6 +1080,19 @@ func (q *Queries) ListThreadsPage(ctx context.Context, arg ListThreadsPageParams
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockQuestionThread = `-- name: LockQuestionThread :exec
+UPDATE threads SET open_questions = open_questions
+WHERE id = (SELECT q.thread_id FROM questions q WHERE q.id = $1)
+`
+
+// Takes the row lock of a question's thread. Run before UpdateQuestion: the
+// open-questions trigger locks the thread after the question, while asking
+// locks the thread first; taking it first everywhere avoids a deadlock.
+func (q *Queries) LockQuestionThread(ctx context.Context, questionID string) error {
+	_, err := q.db.ExecContext(ctx, lockQuestionThread, questionID)
+	return err
 }
 
 const markDelivered = `-- name: MarkDelivered :execrows

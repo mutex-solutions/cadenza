@@ -291,7 +291,7 @@ linters:
         text: 'of func `(TestEndToEnd|TestPresignPutSignsChecksumAndType)` is high'
       - path: internal/adapter/sqlstore/storetest/storetest\.go$
         linters: [gocyclo]
-        text: 'of func `(testAccess|testReplies)` is high'
+        text: 'of func `(testReplies)` is high'
       - path: internal/catalog/service_test\.go$
         linters: [gocyclo]
         text: 'of func `(TestGetAndLookup)` is high'
