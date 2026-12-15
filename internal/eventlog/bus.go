@@ -52,8 +52,9 @@ type Bus struct {
 	subs     map[*Subscription]struct{}
 	open     map[*Batch]struct{}
 	held     seqHeap
-	reported int64 // highest number committed and handed to the bus
-	released int64 // highest number delivered to subscribers
+	reported int64  // highest number committed and handed to the bus
+	released int64  // highest number delivered to subscribers
+	lagged   uint64 // subscriptions dropped for falling behind, since start
 	clock    kernel.Clock
 	log      *slog.Logger
 }
@@ -133,6 +134,23 @@ func (b *Bus) OpenBatches() int {
 	return len(b.open)
 }
 
+// Stats is a snapshot of the bus, for metrics.
+type Stats struct {
+	Subscribers int    // live subscriptions (streams, waiting agents, notifications)
+	OpenBatches int    // writers whose transaction has not ended
+	Held        int    // events waiting for an earlier number to settle
+	Lag         int64  // highest number reported minus highest delivered
+	Lagged      uint64 // subscriptions dropped for falling behind, since start
+}
+
+// Stats returns the bus's counts at this moment.
+func (b *Bus) Stats() Stats {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return Stats{Subscribers: len(b.subs), OpenBatches: len(b.open), Held: b.held.Len(),
+		Lag: b.reported - b.released, Lagged: b.lagged}
+}
+
 // Len is the number of live subscriptions (for tests and metrics).
 func (b *Bus) Len() int {
 	b.mu.Lock()
@@ -194,7 +212,10 @@ func (b *Bus) deliver(e Event) {
 		select {
 		case s.c <- e:
 		default:
-			s.once.Do(func() { close(s.lagged) })
+			s.once.Do(func() {
+				b.lagged++
+				close(s.lagged)
+			})
 		}
 	}
 }
