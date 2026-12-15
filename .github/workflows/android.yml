@@ -79,18 +79,18 @@ jobs:
           echo "CADENZA_VERSION_CODE=$((1000000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
 
       - name: Generate the native project
-        working-directory: web/apps/android
+        working-directory: web/apps/mobile
         env:
           CI: "1"
         run: npx expo prebuild --platform android --no-install
 
       - name: Build (arm64, the Pixel 6a's architecture)
-        working-directory: web/apps/android/android
+        working-directory: web/apps/mobile/android
         run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon --build-cache
 
       - name: Check the size budgets (web/size-budgets.json)
         run: |
-          apk=web/apps/android/android/app/build/outputs/apk/release/app-release.apk
+          apk=web/apps/mobile/android/app/build/outputs/apk/release/app-release.apk
           bundle=$(unzip -p "$apk" assets/index.android.bundle | wc -c)
           status=0
           node web/tools/bundle-size/src/cli.ts phone --bundle "$bundle" --apk "$(stat -c %s "$apk")" > phone-size.txt || status=$?

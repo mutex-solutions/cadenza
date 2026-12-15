@@ -1,0 +1,109 @@
+import { describe, expect, it, jest } from "@jest/globals";
+import { fireEvent, screen, waitFor } from "@testing-library/react-native";
+import * as Clipboard from "expo-clipboard";
+import type { ThreadView } from "@cadenza/core";
+import { aThread, aView, fakeClient, fakeShell, renderInApp } from "../../test/artifact";
+import { ArtifactBar } from "./ArtifactBar";
+
+jest.mock("expo-clipboard", () => ({ setStringAsync: jest.fn(async () => true) }));
+
+function setup(view: ThreadView | undefined, sidebar?: { shown: boolean; toggle: () => void; needsYou: number }) {
+  const client = fakeClient({
+    "thread-status": () => ({}),
+    "artifact-access": () => ({ artifact_id: "t1", rule: "follow", hidden: false, grants: [] }),
+    machines: () => ({ machines: [] }),
+  });
+  const shell = fakeShell();
+  const props = { onBack: jest.fn(), onComment: jest.fn(), onChanged: jest.fn() };
+  return { client, shell, props, ui: <ArtifactBar view={view} sidebar={sidebar} {...props} /> };
+}
+
+async function openMenu() {
+  await fireEvent.press(screen.getByRole("button", { name: "More" }));
+}
+
+describe("ArtifactBar", () => {
+  it("goes back to the library on a phone", async () => {
+    const s = setup(aView());
+    await renderInApp(s.ui, s);
+    await fireEvent.press(screen.getByRole("button", { name: "Back to the library" }));
+    expect(s.props.onBack).toHaveBeenCalledTimes(1);
+  });
+  it("shows the sidebar toggle with the needs-you count on large screens", async () => {
+    const toggle = jest.fn();
+    const s = setup(aView(), { shown: false, toggle, needsYou: 2 });
+    await renderInApp(s.ui, s);
+    expect(screen.queryByRole("button", { name: "Back to the library" })).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Show the library, 2 need you" }));
+    expect(toggle).toHaveBeenCalledTimes(1);
+  });
+  it("⋯ opens the menu titled with the artifact; Comment closes it and calls onComment", async () => {
+    const s = setup(aView());
+    await renderInApp(s.ui, s);
+    expect(screen.queryByText("Login redesign")).toBeNull();
+    await openMenu();
+    expect(screen.getByText("Login redesign")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("menuitem", { name: "Comment on a block" }));
+    expect(s.props.onComment).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Login redesign")).toBeNull();
+  });
+  it("Archive sets the status, refreshes and offers Reopen as undo", async () => {
+    const s = setup(aView());
+    await renderInApp(s.ui, s);
+    await openMenu();
+    await fireEvent.press(screen.getByRole("menuitem", { name: "Archive" }));
+    expect(s.client.call).toHaveBeenCalledWith("thread-status", { params: { id: "t1" }, body: { status: "archived" } });
+    expect(s.props.onChanged).toHaveBeenCalledTimes(1);
+    const [msg, undo] = s.shell.toast.mock.calls[0]!;
+    expect(msg).toBe("Archived");
+    undo?.();
+    await waitFor(() => expect(s.client.call).toHaveBeenCalledWith("thread-status", { params: { id: "t1" }, body: { status: "active" } }));
+  });
+  it("an archived artifact offers Reopen", async () => {
+    const s = setup(aView({ thread: aThread({ status: "archived" }) }));
+    await renderInApp(s.ui, s);
+    await openMenu();
+    await fireEvent.press(screen.getByRole("menuitem", { name: "Reopen" }));
+    expect(s.client.call).toHaveBeenCalledWith("thread-status", { params: { id: "t1" }, body: { status: "active" } });
+    expect(s.shell.toast.mock.calls[0]![0]).toBe("Reopened");
+  });
+  it("Star stars it in the library", async () => {
+    const s = setup(aView());
+    await renderInApp(s.ui, s);
+    await openMenu();
+    await fireEvent.press(screen.getByRole("menuitem", { name: "Star, Keep it at the top" }));
+    expect(s.shell.sources.library.star).toHaveBeenCalledWith("src1", "t1", true);
+    await waitFor(() => expect(s.shell.toast).toHaveBeenCalledWith("Starred"));
+  });
+  it("Copy id copies the cadenza open command", async () => {
+    const s = setup(aView());
+    await renderInApp(s.ui, s);
+    await openMenu();
+    await fireEvent.press(screen.getByRole("menuitem", { name: "Copy id for agents, cadenza open t1" }));
+    expect(Clipboard.setStringAsync).toHaveBeenCalledWith("cadenza open t1");
+    await waitFor(() => expect(s.shell.toast).toHaveBeenCalledWith("Copied"));
+  });
+  it("Who can read this opens the access sheet for the artifact", async () => {
+    const s = setup(aView());
+    await renderInApp(s.ui, s);
+    await openMenu();
+    await fireEvent.press(screen.getByRole("menuitem", { name: "Who can read this" }));
+    expect(await screen.findByRole("radio", { name: /^Follow the level/ })).toBeTruthy();
+    expect(s.client.call).toHaveBeenCalledWith("artifact-access", { params: { id: "t1" } });
+  });
+  it("shows a failed status change", async () => {
+    const s = setup(aView());
+    s.client.call.mockRejectedValueOnce(new Error("Offline"));
+    await renderInApp(s.ui, s);
+    await openMenu();
+    await fireEvent.press(screen.getByRole("menuitem", { name: "Archive" }));
+    expect(s.shell.toast).toHaveBeenCalledWith("Offline");
+    expect(s.props.onChanged).not.toHaveBeenCalled();
+  });
+  it("keeps the menu shut until the artifact has loaded", async () => {
+    const s = setup(undefined);
+    await renderInApp(s.ui, s);
+    await openMenu();
+    expect(screen.queryByRole("menuitem", { name: "Archive" })).toBeNull();
+  });
+});

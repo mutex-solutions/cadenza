@@ -1,0 +1,78 @@
+import { describe, expect, it } from "vitest";
+import appConfig from "../../app.config.js";
+import signing from "../../plugins/release-signing.js";
+
+const GRADLE = `android {
+    signingConfigs {
+        debug {
+            storeFile file('debug.keystore')
+        }
+    }
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.debug
+        }
+        release {
+            // Caution!
+            signingConfig signingConfigs.debug
+            minifyEnabled false
+        }
+    }
+}`;
+
+describe("release signing plugin", () => {
+  it("adds a release config from CI variables and uses it only when the upload key is set", () => {
+    const out = signing.setReleaseSigning(GRADLE);
+    expect(out).toContain("System.getenv('CADENZA_UPLOAD_STORE_FILE')");
+    expect(out).toContain("keyAlias System.getenv('CADENZA_UPLOAD_KEY_ALIAS')");
+    expect(out).toContain("signingConfig System.getenv('CADENZA_UPLOAD_STORE_FILE') ? signingConfigs.release : signingConfigs.debug");
+    // The debug build type keeps the debug key.
+    expect(out).toMatch(/debug \{\n\s+signingConfig signingConfigs\.debug/);
+    expect(signing.setReleaseSigning(out)).toBe(out); // running prebuild twice changes nothing
+  });
+
+  it("fails loudly on an unexpected build.gradle", () => {
+    expect(() => signing.setReleaseSigning("android {}")).toThrow(/signingConfigs/);
+    expect(() => signing.setReleaseSigning("signingConfigs {\n}")).toThrow(/release build type/);
+  });
+});
+
+describe("app.config version", () => {
+  const base = { version: "0.1.0", android: { package: "dev.cadenza.app" } };
+  it("keeps app.json values for local builds", () => {
+    expect(appConfig.withVersion(base, {})).toMatchObject({ version: "0.1.0", android: { versionCode: 1, package: "dev.cadenza.app" } });
+  });
+  it("takes the version name and code from CI", () => {
+    const c = appConfig.withVersion(base, { CADENZA_VERSION_NAME: "0.1.5", CADENZA_VERSION_CODE: "1000042" });
+    expect(c).toMatchObject({ version: "0.1.5", android: { versionCode: 1000042, package: "dev.cadenza.app" } });
+  });
+  it("refuses a version code that is not a positive whole number", () => {
+    for (const bad of ["0", "-1", "1.5", "abc", "12345678901"]) {
+      expect(() => appConfig.withVersion(base, { CADENZA_VERSION_CODE: bad })).toThrow(/positive whole number/);
+    }
+  });
+  it("gives iOS the same growing build number, so TestFlight accepts each upload", () => {
+    expect(appConfig.withVersion(base, { CADENZA_VERSION_CODE: "1000042" }).ios?.buildNumber).toBe("1000042");
+    expect(appConfig.withVersion(base, {}).ios?.buildNumber).toBe("1");
+  });
+});
+
+describe("app.config links", () => {
+  it("opens cadenza.mutex.solutions links in the app by default (verified App Links, Universal Links, passkeys)", () => {
+    const c = appConfig.withLinks({ android: { package: "dev.cadenza.app" } }, {});
+    expect(c.ios?.associatedDomains).toEqual(["applinks:cadenza.mutex.solutions", "webcredentials:cadenza.mutex.solutions"]);
+    const filter = c.android?.intentFilters?.[0] as { autoVerify: boolean; data: { host: string; pathPrefix: string }[] };
+    expect(filter.autoVerify).toBe(true);
+    expect(filter.data.map((d) => d.pathPrefix)).toEqual(appConfig.LINK_PATHS);
+    expect(new Set(filter.data.map((d) => d.host))).toEqual(new Set(["cadenza.mutex.solutions"]));
+  });
+  it("takes your own domain for your own build", () => {
+    const c = appConfig.withLinks({}, { CADENZA_LINK_HOST: "cadenza.example.com" });
+    expect(c.ios?.associatedDomains?.[0]).toBe("applinks:cadenza.example.com");
+  });
+  it("refuses something that is not a domain name", () => {
+    for (const bad of ["https://x.com", "x", "a b.com", "-x.com"]) {
+      expect(() => appConfig.withLinks({}, { CADENZA_LINK_HOST: bad })).toThrow(/domain name/);
+    }
+  });
+});

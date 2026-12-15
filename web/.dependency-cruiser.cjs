@@ -24,7 +24,10 @@ module.exports = {
         "Import a package by its name (@cadenza/core), never a file inside its src/. Export what you need from its index.ts (or its exports map, for a stylesheet).",
       severity: "error",
       from: { path: "^(apps|packages)/([^/]+)/" },
-      to: { path: "^packages/[^/]+/src/", pathNot: ["^$1/$2/", "^packages/[^/]+/src/index\\.ts$", "^packages/ui-web/src/ui\\.css$"] },
+      to: {
+        path: "^packages/[^/]+/src/",
+        pathNot: ["^$1/$2/", "^packages/[^/]+/src/index\\.ts$", "^packages/ui-web/src/ui\\.css$", "^packages/core/src/test/library\\.ts$"],
+      },
     },
     {
       name: "core-imports-ui",
@@ -78,7 +81,7 @@ module.exports = {
   ],
   options: {
     doNotFollow: { path: "node_modules" },
-    exclude: { path: "(^|/)(node_modules|dist|\\.expo|android/android|android/ios)/" },
+    exclude: { path: "(^|/)(node_modules|dist|\\.expo|mobile/android|mobile/ios)/" },
     tsPreCompilationDeps: true,
     combinedDependencies: true,
     enhancedResolveOptions: {

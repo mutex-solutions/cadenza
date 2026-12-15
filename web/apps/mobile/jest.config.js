@@ -1,0 +1,10 @@
+// Component tests (*.test.tsx) render screens with React Native Testing
+// Library on jest-expo's mocked native modules. Plain logic stays on Vitest
+// (*.test.ts), which runs without React Native.
+module.exports = {
+  preset: "jest-expo",
+  testMatch: ["<rootDir>/src/**/*.test.tsx"],
+  transformIgnorePatterns: [
+    "node_modules/(?!(\\.pnpm|((jest-)?react-native|@react-native(-community)?)|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@cadenza/.*|react-native-.*))",
+  ],
+};

@@ -11,7 +11,7 @@ func TestIsTestAndLanguage(t *testing.T) {
 		"internal/a/a.go":                 false,
 		"web/apps/web/src/x.test.tsx":     true,
 		"web/apps/web/test/setup.ts":      true,
-		"web/apps/android/e2e/flow.ts":    true,
+		"web/apps/mobile/e2e/flow.ts":     true,
 		"web/packages/core/src/sync.ts":   false,
 		"web/packages/core/src/latest.ts": false,
 	}

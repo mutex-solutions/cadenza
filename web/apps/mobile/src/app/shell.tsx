@@ -1,0 +1,53 @@
+import { createContext, useContext, useMemo, useSyncExternalStore, type ReactNode } from "react";
+import type { SourcesLibraryState } from "@cadenza/core";
+import { AppContext, type AppContextValue } from "../context";
+import type { NavAction } from "../lib/nav";
+import type { SourceStore } from "../lib/sourceStore";
+import type { Appearance } from "../theme";
+import type { Sources } from "./useSources";
+
+/** What every screen can reach: the sources, navigation, the look and messages. */
+export interface Shell {
+  sources: Sources;
+  store: SourceStore;
+  nav: (a: NavAction) => void;
+  appearance: Appearance;
+  setAppearance: (a: Appearance) => void;
+  /** A short message at the bottom; with undo, an Undo button (plan §5.4). */
+  toast: (text: string, undo?: () => void) => void;
+}
+
+export const ShellContext = createContext<Shell | null>(null);
+
+export function useShell(): Shell {
+  const v = useContext(ShellContext);
+  if (!v) throw new Error("useShell outside the app");
+  return v;
+}
+
+/** The merged library, as it changes. */
+export function useLibrary(): SourcesLibraryState {
+  const { library } = useShell().sources;
+  return useSyncExternalStore(library.subscribe, library.getState);
+}
+
+/** SourceScope gives the screens inside it one source's client, sync and files. */
+export function SourceScope(props: { sourceId: string; children: ReactNode; fallback?: ReactNode }) {
+  const { sources, store, nav } = useShell();
+  const conn = sources.conns[props.sourceId];
+  const value = useMemo<AppContextValue | null>(() => {
+    if (!conn) return null;
+    const id = conn.source.id;
+    return {
+      sourceId: id,
+      client: conn.client,
+      sync: conn.sync,
+      serverUrl: conn.source.url,
+      files: conn.files,
+      nav,
+      devices: { get: () => store.deviceId(id), set: (d) => store.setDeviceId(id, d), clear: () => store.clearDeviceId(id) },
+    };
+  }, [conn, store, nav]);
+  if (!value) return <>{props.fallback ?? null}</>;
+  return <AppContext.Provider value={value}>{props.children}</AppContext.Provider>;
+}

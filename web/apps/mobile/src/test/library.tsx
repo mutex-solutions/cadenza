@@ -1,0 +1,53 @@
+import { jest } from "@jest/globals";
+import type { ReactNode } from "react";
+import { EMPTY_FILTER, type LibraryFilter, type LibraryItem, type SourceLibrary, type SourcesLibraryState } from "@cadenza/core";
+import { ShellContext, type Shell } from "../app/shell";
+import { SafeArea } from "./safeArea";
+
+export { libItem, yourItem } from "@cadenza/core/test/library";
+
+/** One signed-in source's library, with machine m1 ("vm0") online. */
+export function sourceLib(id: string, items: LibraryItem[], extra: Partial<SourceLibrary> = {}): SourceLibrary {
+  return {
+    source: { id, name: id, host: `${id}.example`, mode: "Local" },
+    signedIn: true,
+    reachable: true,
+    items,
+    machines: [{ id: "m1", name: "vm0", online: true }],
+    ...extra,
+  };
+}
+
+/** A stand-in for SourcesLibraryStore: holds a state, and records what the screen asks of it. */
+export function fakeLibrary(initial: Partial<SourcesLibraryState> = {}) {
+  let state: SourcesLibraryState = { libs: [], loading: false, refreshing: false, error: null, filter: EMPTY_FILTER, ...initial };
+  const listeners = new Set<() => void>();
+  return {
+    subscribe: (fn: () => void) => {
+      listeners.add(fn);
+      return () => void listeners.delete(fn);
+    },
+    getState: () => state,
+    setFilter: jest.fn(async (filter: LibraryFilter) => {
+      state = { ...state, filter };
+      listeners.forEach((fn) => fn());
+    }),
+    refresh: jest.fn(async () => undefined),
+    loadMore: jest.fn(async (_id: string) => undefined),
+    star: jest.fn(async (_id: string, _artifact: string, _on: boolean) => undefined),
+  };
+}
+
+/** A render wrapper giving screens a shell with this library, and recording toasts. */
+export function shellWith(library: ReturnType<typeof fakeLibrary>) {
+  const toast = jest.fn();
+  const shell = { sources: { library }, toast } as unknown as Shell;
+  function Wrapper(props: { children: ReactNode }) {
+    return (
+      <SafeArea>
+        <ShellContext.Provider value={shell}>{props.children}</ShellContext.Provider>
+      </SafeArea>
+    );
+  }
+  return { Wrapper, toast };
+}

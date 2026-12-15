@@ -1,0 +1,164 @@
+import { beforeEach, describe, expect, it, jest } from "@jest/globals";
+import type { ComponentProps } from "react";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { Share } from "react-native";
+import { pickFiles, takePhoto } from "../native/files";
+import { aSource, shellOf } from "../test/shellSources";
+import type { AccessSheet } from "../features/artifact/AccessSheet";
+import type { ArtifactScreen } from "../features/artifact/ArtifactScreen";
+import type { CreateSheet } from "../features/library/CreateSheet";
+import type { LibraryMenuSheet } from "../features/library/LibraryMenuSheet";
+import type { LibraryScreen } from "../features/library/LibraryScreen";
+import type { OpenLinkSheet } from "../features/links/OpenLinkSheet";
+import type { UploadSheet } from "../features/upload/UploadSheet";
+import { Home } from "./Home";
+
+// Home wires the library, the artifact and the sheets together; each of those
+// has its own tests. Here they are stand-ins that record their latest props
+// (and say when they're shown), so the tests check the wiring.
+interface Stubbed {
+  Library: ComponentProps<typeof LibraryScreen>;
+  "Library:sidebar": ComponentProps<typeof LibraryScreen>;
+  Artifact: ComponentProps<typeof ArtifactScreen>;
+  Access: ComponentProps<typeof AccessSheet>;
+  Create: ComponentProps<typeof CreateSheet>;
+  Menu: ComponentProps<typeof LibraryMenuSheet>;
+  Link: ComponentProps<typeof OpenLinkSheet>;
+  Upload: ComponentProps<typeof UploadSheet>;
+}
+type StubProps = Record<string, unknown>;
+const mockProps: Record<string, StubProps> = {};
+/** The latest props a stand-in was rendered with. */
+function last<K extends keyof Stubbed>(name: K): Stubbed[K] {
+  const p = mockProps[name];
+  if (!p) throw new Error(`${name} was not rendered`);
+  return p as unknown as Stubbed[K];
+}
+const mockLayout = { canShow: false, width: 0, gap: 0 };
+jest.mock("../native/files", () => ({ pickFiles: jest.fn(), takePhoto: jest.fn() }));
+jest.mock("../lib/fold", () => ({ sidebarFor: () => mockLayout }));
+function mockStub(name: string, shown: (p: StubProps) => boolean = () => true) {
+  const { Text } = jest.requireActual<typeof import("react-native")>("react-native");
+  const { useContext } = jest.requireActual<typeof import("react")>("react");
+  const { AppContext } = jest.requireActual<typeof import("../context")>("../context");
+  return function Stub(p: StubProps) {
+    const source = useContext(AppContext)?.sourceId;
+    mockProps[p.sidebar ? `${name}:sidebar` : name] = p;
+    return shown(p) ? <Text>{[name, source, p.id, p.sourceName].filter(Boolean).join(" ")}</Text> : null;
+  };
+}
+jest.mock("../features/library/LibraryScreen", () => ({ LibraryScreen: mockStub("Library") }));
+jest.mock("../features/artifact/ArtifactScreen", () => ({ ArtifactScreen: mockStub("Artifact") }));
+jest.mock("../features/artifact/AccessSheet", () => ({ AccessSheet: mockStub("Access") }));
+jest.mock("../features/library/CreateSheet", () => ({ CreateSheet: mockStub("Create", (p) => !!p.visible) }));
+jest.mock("../features/library/LibraryMenuSheet", () => ({ LibraryMenuSheet: mockStub("Menu", (p) => !!p.visible) }));
+jest.mock("../features/links/OpenLinkSheet", () => ({ OpenLinkSheet: mockStub("Link", (p) => !!p.visible) }));
+jest.mock("../features/upload/UploadSheet", () => ({ UploadSheet: mockStub("Upload", (p) => !!p.pending) }));
+
+const HOME = aSource("http://cz.local", "Home");
+const WORK = aSource("https://cadenza.work.example", "Work");
+
+async function renderHome(o: { open?: { source: string; id: string } | null; sources?: (typeof HOME)[]; needsYou?: number } = {}) {
+  const list = o.sources ?? [HOME];
+  const s = shellOf(list, { signedIn: list.map((x) => x.id), libs: [{ counts: { needs_you: o.needsYou ?? 0 } } as never] });
+  const setUpload = jest.fn();
+  await render(<Home open={o.open ?? null} upload={null} setUpload={setUpload} />, { wrapper: s.Wrapper });
+  return { ...s, setUpload };
+}
+
+beforeEach(() => {
+  for (const k of Object.keys(mockProps)) delete mockProps[k];
+  Object.assign(mockLayout, { canShow: false, width: 0, gap: 0 });
+});
+
+describe("Home", () => {
+  it("shows the library with the app bar; + opens Create and ⋯ the menu", async () => {
+    await renderHome();
+    expect(screen.getByText("Library")).toBeTruthy();
+    expect(screen.queryByText("Create")).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Add" }));
+    expect(screen.getByText("Create")).toBeTruthy();
+    await act(() => last("Create").onClose());
+    await fireEvent.press(screen.getByRole("button", { name: "More" }));
+    expect(screen.getByText("Menu")).toBeTruthy();
+  });
+
+  it("opens artifacts, settings, sources and sign-in from the library and menu", async () => {
+    const { shell } = await renderHome();
+    await act(() => last("Library").onOpen("cz.local", "t1"));
+    expect(shell.nav).toHaveBeenCalledWith({ type: "open", source: "cz.local", id: "t1" });
+    await act(() => last("Library").onSignIn("cz.local"));
+    expect(shell.nav).toHaveBeenCalledWith({ type: "push", screen: { name: "add-source", url: HOME.url } });
+    await act(() => last("Menu").onSettings());
+    expect(shell.nav).toHaveBeenCalledWith({ type: "push", screen: { name: "settings" } });
+    await act(() => last("Menu").onSources());
+    expect(shell.nav).toHaveBeenCalledWith({ type: "push", screen: { name: "sources" } });
+    await act(() => last("Menu").onAppearance("dark"));
+    expect(shell.setAppearance).toHaveBeenCalledWith("dark");
+  });
+
+  it("uploads picked files and photos, and says why picking failed", async () => {
+    const { shell, setUpload } = await renderHome();
+    const file = { uri: "file:///a.pdf", name: "a.pdf" };
+    jest.mocked(pickFiles).mockResolvedValueOnce([file] as never);
+    await act(() => last("Create").onFiles());
+    expect(setUpload).toHaveBeenCalledWith({ files: [file] });
+    jest.mocked(takePhoto).mockResolvedValueOnce([file] as never);
+    await act(() => last("Create").onCamera());
+    expect(setUpload).toHaveBeenCalledWith({ files: [], photos: [file] });
+    jest.mocked(pickFiles).mockResolvedValueOnce([]);
+    await act(() => last("Create").onFiles());
+    expect(setUpload).toHaveBeenCalledTimes(2);
+    jest.mocked(takePhoto).mockRejectedValueOnce(new Error("Camera is off for Cadenza"));
+    await act(() => last("Create").onCamera());
+    expect(shell.toast).toHaveBeenCalledWith("Camera is off for Cadenza");
+  });
+
+  it("opens a pasted link to a signed-in source, and Open a link closes", async () => {
+    const { shell } = await renderHome();
+    await act(() => last("Create").onLink());
+    expect(screen.getByText("Link")).toBeTruthy();
+    await act(() => last("Link").onOpen("http://cz.local/a/t_42"));
+    expect(shell.nav).toHaveBeenCalledWith({ type: "open", source: "cz.local", id: "t_42" });
+    expect(screen.queryByText("Link")).toBeNull();
+  });
+
+  it("shares an artifact's web link and opens its access sheet in its source", async () => {
+    const share = jest.spyOn(Share, "share").mockResolvedValue({ action: "sharedAction", activityType: undefined });
+    await renderHome({ sources: [HOME, WORK] });
+    await act(() => last("Library").menu.share(WORK.id, "t7"));
+    expect(share).toHaveBeenCalledWith({ message: "https://cadenza.work.example/a/t7" });
+    await act(() => last("Library").menu.access(WORK.id, "t7"));
+    expect(screen.getByText("Access cadenza.work.example t7")).toBeTruthy();
+    await act(() => last("Access").onClose());
+    expect(screen.queryByText(/^Access/)).toBeNull();
+  });
+
+  it("opens a finished upload", async () => {
+    const { shell } = await renderHome();
+    await act(() => last("Upload").onDone("cz.local", "t9"));
+    expect(shell.nav).toHaveBeenCalledWith({ type: "open", source: "cz.local", id: "t9" });
+  });
+
+  it("shows an open artifact in its source, naming the source only when there are several", async () => {
+    const { shell } = await renderHome({ open: { source: "cz.local", id: "t1" } });
+    expect(screen.getByText("Artifact cz.local t1")).toBeTruthy();
+    expect(screen.queryByText("Library")).toBeNull();
+    expect(last("Artifact").bar.sidebar).toBeUndefined();
+    await act(() => last("Artifact").bar.onBack());
+    expect(shell.nav).toHaveBeenCalledWith({ type: "pop" });
+    await renderHome({ open: { source: WORK.id, id: "t2" }, sources: [HOME, WORK] });
+    expect(screen.getByText("Artifact cadenza.work.example t2 Work")).toBeTruthy();
+  });
+
+  it("on a Fold shows the library beside the artifact when the sidebar is toggled", async () => {
+    Object.assign(mockLayout, { canShow: true, width: 320, gap: 0 });
+    await renderHome({ open: { source: "cz.local", id: "t1" }, needsYou: 3 });
+    expect(last("Artifact").bar.sidebar).toMatchObject({ shown: false, needsYou: 3 });
+    expect(screen.queryByText("Library")).toBeNull();
+    await act(() => last("Artifact").bar.sidebar?.toggle());
+    expect(screen.getByText("Library")).toBeTruthy();
+    expect(last("Library:sidebar").selected).toEqual({ source: "cz.local", id: "t1" });
+    expect(screen.getByText("Artifact cz.local t1")).toBeTruthy();
+  });
+});

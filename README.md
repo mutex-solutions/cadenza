@@ -128,7 +128,7 @@ Android asks you to allow installing apps from your browser. Open the app, enter
 and your password.
 
 The ready-made APK can't send notifications, because Android notifications need a Firebase project of your own
-([how to build your own](web/apps/android/README.md)). Without that, the app shows new questions while it's open.
+([how to build your own](web/apps/mobile/README.md)). Without that, the app shows new questions while it's open.
 
 Notifications without building anything: serve Cadenza over HTTPS (see [Running it for real](#running-it-for-real),
 or `tailscale serve`), open it in your phone's browser and choose **Add to Home Screen**. The web app then sends

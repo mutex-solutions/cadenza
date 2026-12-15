@@ -61,6 +61,64 @@ export {
 export type { FilterTag } from "./library/wording.ts";
 export { LibraryStore } from "./library/store.ts";
 export type { LibraryState, LibraryStoreOptions } from "./library/store.ts";
+export {
+  EMPTY_FILTER,
+  filterCount,
+  isFiltering,
+  pick,
+  removeSourceTag,
+  resultLine,
+  sourceEmptyText,
+  sourceFilterTags,
+  toLibraryQuery,
+} from "./library/sourceFilter.ts";
+export type { FilterNames, LibraryFilter, SourceFilterTag, Where } from "./library/sourceFilter.ts";
+export { bandDetail, libraryRows } from "./library/rows.ts";
+export type { LibraryMachine, LibraryRow, LibraryRowOptions, SourceLibrary } from "./library/rows.ts";
+export { kindText, rowAccessibleLabel, rowStatus } from "./library/status.ts";
+export type { RowStatus, RowStatusOptions } from "./library/status.ts";
+export { ONLINE_WITHIN_MS, SourcesLibraryStore } from "./library/sourcesStore.ts";
+export type { SourceConnection, SourcesLibraryState, SourcesLibraryStoreOptions } from "./library/sourcesStore.ts";
+export {
+  HOSTED_URL,
+  addSource,
+  defaultName,
+  orderSources,
+  parseSources,
+  removeSource,
+  renameSource,
+  serializeSources,
+  sourceForUrl,
+  sourceId,
+} from "./sources/sources.ts";
+export type { AddSourceResult, Source } from "./sources/sources.ts";
+export { checkServerUrl, isPrivateHost } from "./sources/url.ts";
+export type { ServerUrlCheck } from "./sources/url.ts";
+export { looksLikeLink, openInCadenzaUrl, parseAppLink, webUrl } from "./links/links.ts";
+export type { LinkTarget, WebTarget } from "./links/links.ts";
+export {
+  APP_REDIRECT,
+  SIGNIN_PATH,
+  TOKEN_PATH,
+  base64url,
+  createPkce,
+  exchangeCode,
+  needsRefresh,
+  readSignInReturn,
+  refreshTokens,
+  signInUrl,
+} from "./signin/signin.ts";
+export type { CryptoDeps, Pkce, SignInReturn, Tokens } from "./signin/signin.ts";
+export {
+  DEVICE_POLL_MS,
+  DeviceRefusedError,
+  pendingLine,
+  refusalText,
+  requestApproval,
+  trustedLine,
+  waitForApproval,
+} from "./devices/approval.ts";
+export type { DeviceRefusal, DeviceSignIn, WaitOptions } from "./devices/approval.ts";
 export { accountActions, accountName, firstName, importExport, importSummary, isAdmin, megabytes, roleLabel } from "./accounts.ts";
 export type { AccountActions } from "./accounts.ts";
 export {

@@ -1,0 +1,140 @@
+import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { signInInBrowser } from "../../native/browserSignIn";
+import { fakeClient } from "../../test/source";
+import { SignInScreen } from "./SignInScreen";
+
+const mockFake = { current: fakeClient({}), baseUrls: [] as string[] };
+jest.mock("@cadenza/core", () => ({
+  ...jest.requireActual<object>("@cadenza/core"),
+  createClient: (o: { baseUrl: string }) => {
+    mockFake.baseUrls.push(o.baseUrl);
+    return mockFake.current.client;
+  },
+}));
+jest.mock("../../native/browserSignIn", () => ({ signInInBrowser: jest.fn() }));
+jest.mock("../../native/deviceName", () => ({ deviceName: () => "Pixel 9 (Cadenza app)" }));
+
+const browser = jest.mocked(signInInBrowser);
+const APP_TOKEN = { kind: "app" as const, access: "a", refresh: "r", expiresAt: 0 };
+
+async function typeUrl(url: string) {
+  await fireEvent.changeText(screen.getByLabelText("Server address"), url);
+}
+
+afterEach(() => {
+  jest.useRealTimers();
+});
+
+beforeEach(() => {
+  browser.mockReset();
+  mockFake.baseUrls = [];
+});
+
+describe("SignInScreen", () => {
+  it("welcomes on first run, and offers Cancel only when it can cancel", async () => {
+    await render(<SignInScreen first onDone={async () => undefined} />);
+    expect(screen.getByRole("header", { name: "Cadenza" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
+    const onCancel = jest.fn();
+    await render(<SignInScreen first={false} initialUrl="cz.example" onDone={async () => undefined} onCancel={onCancel} />);
+    expect(screen.getByRole("header", { name: "Add a source" })).toBeTruthy();
+    expect(screen.getByLabelText("Server address").props.value).toBe("cz.example");
+    await fireEvent.press(screen.getByRole("button", { name: "Cancel" }));
+    expect(onCancel).toHaveBeenCalled();
+  });
+
+  it("signs in in the browser and hands over the source", async () => {
+    mockFake.current = fakeClient({ version: { mode: "public" } });
+    browser.mockResolvedValue(APP_TOKEN);
+    const onDone = jest.fn(async (_u: string, _t: unknown) => undefined);
+    await render(<SignInScreen first onDone={onDone} />);
+    await typeUrl("cadenza.example.com/");
+    await fireEvent.press(screen.getByTestId("signin-browser"));
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith("https://cadenza.example.com", APP_TOKEN));
+    expect(browser).toHaveBeenCalledWith("https://cadenza.example.com");
+  });
+
+  it("stays put when the browser is closed", async () => {
+    mockFake.current = fakeClient({ version: { mode: "public" } });
+    browser.mockResolvedValue(null);
+    const onDone = jest.fn(async () => undefined);
+    await render(<SignInScreen first onDone={onDone} />);
+    await typeUrl("cadenza.example.com");
+    await fireEvent.press(screen.getByTestId("signin-browser"));
+    await waitFor(() => expect(browser).toHaveBeenCalled());
+    expect(onDone).not.toHaveBeenCalled();
+    expect(screen.getByTestId("signin-browser")).toBeEnabled();
+  });
+
+  it("says what's wrong with the address before calling anything", async () => {
+    await render(<SignInScreen first onDone={async () => undefined} />);
+    await typeUrl("http://cadenza.example.com");
+    await fireEvent.press(screen.getByTestId("signin-browser"));
+    expect(screen.getByText(/Use https:\/\/ for servers on the internet/)).toBeTruthy();
+    expect(mockFake.baseUrls).toEqual([]);
+    expect(browser).not.toHaveBeenCalled();
+  });
+
+  it("logs in with a password", async () => {
+    mockFake.current = fakeClient({ version: { mode: "public", setup_needed: false }, login: { token: "sess" } });
+    const onDone = jest.fn(async (_u: string, _t: unknown) => undefined);
+    await render(<SignInScreen first onDone={onDone} />);
+    await typeUrl("cadenza.example.com");
+    expect(screen.getByTestId("login")).toBeDisabled();
+    await fireEvent.changeText(screen.getByLabelText("Password"), "hunter2");
+    await fireEvent.press(screen.getByTestId("login"));
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith("https://cadenza.example.com", { kind: "password", token: "sess" }));
+    expect(mockFake.current.call).toHaveBeenCalledWith("login", { body: { password: "hunter2" } });
+    expect(screen.getByLabelText("Password").props.value).toBe("");
+    expect(browser).not.toHaveBeenCalled();
+  });
+
+  it("tells a server with no password yet to set one, and shows a wrong password", async () => {
+    mockFake.current = fakeClient({ version: { mode: "public", setup_needed: true } });
+    const onDone = jest.fn(async () => undefined);
+    await render(<SignInScreen first onDone={onDone} />);
+    await typeUrl("cadenza.example.com");
+    await fireEvent.changeText(screen.getByLabelText("Password"), "x");
+    await fireEvent.press(screen.getByTestId("login"));
+    expect(await screen.findByText(/This server has no password yet\. Open https:\/\/cadenza\.example\.com/)).toBeTruthy();
+    mockFake.current = fakeClient({ version: { mode: "public" }, login: new Error("Wrong password") });
+    await fireEvent.press(screen.getByTestId("login"));
+    expect(await screen.findByText("Wrong password")).toBeTruthy();
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it("on a Local mode server asks a trusted device to approve this phone, then hands over the source", async () => {
+    mockFake.current = fakeClient({
+      version: { mode: "local" },
+      "trusted-device-request": { request_id: "r1", code: "KQ7-4XM", secret: "s", expires: Date.now() + 600_000 },
+      "trusted-device-poll": { status: "approved", token: "tok", device_id: "d9" },
+    });
+    const onDone = jest.fn(async (_u: string, _t: unknown) => undefined);
+    await render(<SignInScreen first onDone={onDone} />);
+    await typeUrl("http://192.168.1.5:8080");
+    await fireEvent.press(screen.getByTestId("signin-browser"));
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith("http://192.168.1.5:8080", { kind: "password", token: "tok" }));
+    expect(browser).not.toHaveBeenCalled();
+    expect(mockFake.current.call).toHaveBeenCalledWith("trusted-device-request", { body: { name: "Pixel 9 (Cadenza app)" } });
+  });
+
+  it("shows Approve this phone while waiting, and Cancel goes back to the form", async () => {
+    // Fake timers so the poll's sleep doesn't outlive the test.
+    jest.useFakeTimers();
+    mockFake.current = fakeClient({
+      version: { mode: "local" },
+      "trusted-device-request": { request_id: "r1", code: "KQ7-4XM", secret: "s", expires: Date.now() + 600_000 },
+      "trusted-device-poll": { status: "pending" },
+    });
+    await render(<SignInScreen first onDone={async () => undefined} />);
+    await typeUrl("http://192.168.1.5:8080");
+    await fireEvent.press(screen.getByTestId("signin-browser"));
+    expect(await screen.findByRole("header", { name: "Approve this phone" })).toBeTruthy();
+    expect(await screen.findByLabelText("Code KQ7-4XM")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("device-cancel"));
+    expect(screen.getByLabelText("Server address")).toBeTruthy();
+    expect(screen.queryByText("Approve this phone")).toBeNull();
+    expect(screen.getByText(/isn't encrypted/)).toBeTruthy();
+  });
+});
