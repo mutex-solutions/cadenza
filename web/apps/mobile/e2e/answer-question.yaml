@@ -37,7 +37,7 @@ appId: dev.cadenza.app
       id: "ask-card"
     timeout: 30000
 - assertVisible: ${QUESTION}
-- tapOn: ${CHOICE}
+- tapOn: ".*${CHOICE}"
 - tapOn:
     id: "send-answer"
 - extendedWaitUntil:
