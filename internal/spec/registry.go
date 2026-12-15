@@ -175,6 +175,9 @@ var Endpoints = []Endpoint{
 		Input: DecideInput{}},
 	{Name: "mutes", Method: "GET", Path: "/v1/mutes", Auth: AuthOwner, Guard: GuardOwnerOnly,
 		Summary: "Sessions and machines whose access requests are refused.", Output: MuteList{}},
+	{Name: "mute-add", Method: "POST", Path: "/v1/mutes", Auth: AuthOwner, Guard: GuardOwnerOnly,
+		Summary: "Refuse access requests from a session or a machine. Muting it twice is the same as once.",
+		Input:   MuteInput{}, Output: Mute{}},
 	{Name: "mute-remove", Method: "DELETE", Path: "/v1/mutes/{id}", Auth: AuthOwner, Guard: GuardOwnerOnly,
 		Summary: "Take requests from a muted session or machine again."},
 }

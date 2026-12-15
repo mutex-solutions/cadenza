@@ -64,6 +64,7 @@ var Unmeasured = map[string]string{
 	"grant-remove":      "one indexed delete and its event, like session-revoke",
 	"grant-add":         "each call needs a live session not yet granted; one insert and its event, like session-revoke",
 	"mute-remove":       "needs a mute; one indexed delete and its event",
+	"mute-add":          "each call needs a live session or machine not yet muted; one insert and its event, like grant-add",
 	"access-request-decide": "each call needs an open request, at most 5 per session; " +
 		"asking (artifact-request) and granting (grant-add) are measured",
 	"access-request-wait": "holds the call until the owner answers; its check is one indexed read of the request",

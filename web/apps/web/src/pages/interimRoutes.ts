@@ -10,13 +10,3 @@ export const interimArtifactRoutes: FeatureRoutes = {
   // Thread links from agents and notifications (v0.1).
   redirects: [{ from: "/t/:id", to: "/a/:id" }],
 };
-
-/**
- * The v0.1 settings and machines screens inside the new shell, until
- * src/features/settings exports its own settingsRoutes.
- */
-export const interimSettingsRoutes: FeatureRoutes = {
-  routes: [{ name: "settings", pattern: "/settings/*", frame: "sidebar", component: lazy(() => import("./SettingsInterim.tsx")) }],
-  // `cadenza login` prints /machines?pair=CODE.
-  redirects: [{ from: "/machines", to: "/settings/machines" }],
-};

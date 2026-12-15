@@ -239,6 +239,11 @@ func (m *memStore) ListOpenRequests(_ context.Context, _ kernel.OwnerID, now tim
 }
 
 func (m *memStore) CreateMute(_ context.Context, mu *Mute) error {
+	for _, x := range m.mutes {
+		if x.Owner == mu.Owner && x.Scope == mu.Scope && x.SubjectID == mu.SubjectID {
+			return nil // like the database: an existing mute is left as it is
+		}
+	}
 	m.mutes[mu.ID] = *mu
 	return nil
 }

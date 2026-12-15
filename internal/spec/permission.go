@@ -167,6 +167,13 @@ type Mute struct {
 	CreatedAt int64  `json:"created_at"`
 }
 
+// MuteInput mutes a session or a machine from Settings, without a request
+// to answer.
+type MuteInput struct {
+	Scope     string `json:"scope"`
+	SubjectID string `json:"subject_id"`
+}
+
 // MuteList is every mute.
 type MuteList struct {
 	Mutes []Mute `json:"mutes"`
