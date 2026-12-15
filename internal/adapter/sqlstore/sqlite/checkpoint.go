@@ -46,10 +46,11 @@ type checkpointer struct {
 	db         *sql.DB
 	pools      *sqlstore.Pools
 	log        *slog.Logger
-	restartAt  int64 // restart a log longer than this, in pages
-	hardLimit  int64 // report a log longer than this, in pages
-	missed     int   // passes in a row that could not restart a long log
-	running    bool  // start was called
+	restartAt  int64         // restart a log longer than this, in pages
+	hardLimit  int64         // report a log longer than this, in pages
+	wait       time.Duration // how long a restart may wait for running reads
+	missed     int           // passes in a row that could not restart a long log
+	running    bool          // start was called
 	stopOnce   sync.Once
 	stopSignal chan struct{}
 	stopped    chan struct{}
@@ -60,7 +61,7 @@ type checkpointer struct {
 
 func newCheckpointer(db *sql.DB, pools *sqlstore.Pools, log *slog.Logger, restartAt int64) *checkpointer {
 	return &checkpointer{db: db, pools: pools, log: log, restartAt: restartAt, hardLimit: hardLimitFactor * restartAt,
-		stopSignal: make(chan struct{}), stopped: make(chan struct{})}
+		wait: restartWait, stopSignal: make(chan struct{}), stopped: make(chan struct{})}
 }
 
 // start checkpoints every interval until Stop. It keeps ctx's values but
@@ -161,7 +162,7 @@ func (c *checkpointer) pauseAndRestart(ctx context.Context) (restarted bool, err
 		return false, err
 	}
 	defer resume()
-	return c.restart(ctx, time.Now().Add(restartWait))
+	return c.restart(ctx, time.Now().Add(c.wait))
 }
 
 // restart copies the rest of the log and restarts it, retrying while

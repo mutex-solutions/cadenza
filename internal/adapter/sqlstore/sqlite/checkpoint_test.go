@@ -97,6 +97,11 @@ func TestRestartSucceedsUnderSteadyReadsAndWrites(t *testing.T) {
 	ctx := context.Background()
 	cp := newTestCheckpointer(t, s, path, 10)
 	seedRows(ctx, t, s, 3000)
+	// With the read pause a restart waits for the running scans to end, so
+	// give it a few scans' time, measured here (-race makes scans several
+	// times slower). Without the pause new scans keep starting and that is
+	// not enough.
+	cp.wait = restartScans * timeScan(ctx, t, s)
 	stop := make(chan struct{})
 	var wg sync.WaitGroup
 	for range 8 {
@@ -144,6 +149,20 @@ func seedRows(ctx context.Context, t *testing.T, s *Store, n int) {
 	if err != nil {
 		t.Fatal(err)
 	}
+}
+
+// restartScans is how many scans' time the restart under steady load gets.
+const restartScans = 5
+
+// timeScan measures one scan of the settings table.
+func timeScan(ctx context.Context, t *testing.T, s *Store) time.Duration {
+	t.Helper()
+	began := time.Now()
+	var n int
+	if err := s.p.QueryRowContext(ctx, `SELECT COUNT(*) FROM settings WHERE value LIKE '%y%'`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return time.Since(began)
 }
 
 // scanUntil reads the whole settings table over and over until stop.
