@@ -42,6 +42,20 @@ read (owner artifacts, copies, grants) do not exist yet. Each fact is one
 SQL expression in `internal/adapter/sqlstore/library_sql.go`, so a new one
 changes the filter, the row flags and the counts together.
 
+## Stars
+
+`POST /v1/artifacts/{id}/star` stars an artifact and `DELETE` removes the
+star. Both succeed also when nothing changed (starring twice is starring
+once) and answer 404 for an artifact that is not yours. A star is a row in
+`stars`, keyed by owner and artifact.
+
+**Deleting an artifact must delete its stars** in the same transaction, for
+every owner (#45). `stars` has no foreign key to `threads`, so neither
+engine does it for you. A leftover star is not shown (pages and counts read
+stars through `threads`), but it can never be removed through the API (the
+artifact is gone) and it would come back if the id were restored. No path
+deletes artifacts yet.
+
 ## Search
 
 The query is split like the indexes split text: runs of letters and digits,

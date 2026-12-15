@@ -7,9 +7,11 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// Pages reads the owner's library a page at a time (ADR-0010). Both reads
-// run outside transactions and apply the same filter, so a page's rows and
-// the counts agree.
+// Pages reads the owner's library a page at a time (ADR-0010). The page and
+// the counts apply the same filter, but they are separate statements outside
+// any transaction: a write between them can make them differ by that write
+// (a count one off the rows shown). The events after the page's as_of carry
+// that write, so the client's view settles; no lock is held for it.
 type Pages interface {
 	// LibraryPage returns up to q.Limit rows after q.After that match
 	// q.Filter, newest change first (updated_at, then id, both descending).

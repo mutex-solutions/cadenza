@@ -49,6 +49,7 @@ func (s *Service) Library(ctx context.Context, owner kernel.OwnerID, in spec.Lib
 		out.Items = append(out.Items, r.Item())
 	}
 	if after == nil {
+		// A second statement, not one snapshot with the rows (see Pages).
 		counts, err := s.store.LibraryCounts(ctx, owner, f)
 		if err != nil {
 			return spec.LibraryPage{}, err

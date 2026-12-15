@@ -61,7 +61,9 @@ LIMIT ` + b.arg(q.Limit)
 // the owner's rows, in machine order on an index that holds every column it
 // reads; with a filter, the matching rows are a second pass. Each pass is
 // grouped on its own and the machines joined to the groups, not the rows;
-// the caller adds up the rows of the same group (library.FoldCounts).
+// the caller adds up the rows of the same group (library.FoldCounts). It
+// runs as its own statement, not with LibraryPageSQL in one snapshot (see
+// library.Pages).
 func LibraryCountsSQL(d Dialect, owner string, f library.Filter) (string, []any) {
 	b := &sqlBuilder{d: d}
 	fb := &sqlBuilder{d: d}
