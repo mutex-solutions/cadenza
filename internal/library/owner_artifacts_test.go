@@ -111,6 +111,28 @@ func TestUploadsAreYours(t *testing.T) {
 	}
 }
 
+// A retry id replays the first upload until it is deleted, and each owner
+// has their own retry ids (Fable's review of #49).
+func TestUploadRetries(t *testing.T) {
+	f := setup(t)
+	ref := f.Upload("plan.pdf", media.TypePDF, []byte("plan"))
+	in := spec.UploadArtifactInput{Files: []media.FileRef{ref}, RetryID: "u1"}
+	first, err := f.Library.Upload(ctx, f.owner, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := f.Library.Upload(ctx, "o_other", in)
+	if err != nil || other.ArtifactID == first.ArtifactID {
+		t.Fatalf("another owner's upload with the same retry id is its own: %+v %v", other, err)
+	}
+	if err := f.Library.Delete(ctx, f.owner, first.ArtifactID); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := f.Library.Upload(ctx, f.owner, in); !kernel.Is(err, kernel.KindNotFound) {
+		t.Fatalf("a replay after the delete: %+v %v", out, err)
+	}
+}
+
 func TestUploadRefusals(t *testing.T) {
 	f := setup(t)
 	stored := f.Upload("plan.pdf", media.TypePDF, []byte("plan"))

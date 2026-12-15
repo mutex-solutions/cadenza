@@ -9,6 +9,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/adapter/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/adapter/sqlstore/sqlite/db"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/library"
@@ -158,6 +159,9 @@ func (r *repo) CreatePost(ctx context.Context, p *library.Post) error {
 	if err := r.q.CreatePost(ctx, db.CreatePostParams{ID: p.ID, OwnerID: string(p.Owner), ThreadID: p.ThreadID, Seq: int64(p.Seq),
 		Title: p.Title, Summary: p.Summary, SummaryHtml: p.SummaryHTML, SessionID: p.SessionID, RetryID: p.RetryID,
 		CreatedAt: ms(p.CreatedAt)}); err != nil {
+		if sqlstore.IsUniqueViolation(err) {
+			return kernel.Conflict("a post with retry id %s exists", p.RetryID).WithFix("retry: the first post is returned")
+		}
 		return wrap(err, "create post")
 	}
 	for _, a := range p.Attachments {

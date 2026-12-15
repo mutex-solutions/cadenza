@@ -9,13 +9,17 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
-// ownerRetryPrefix keeps the owner's retry ids apart from agents' in the
-// posts' (session, retry id) key: the owner's posts have no session.
-const ownerRetryPrefix = "owner:"
+// ownerRetryKey is the retry id an owner's post is stored under. The posts'
+// key is (session, retry id) and the owner's posts have no session, so the
+// key carries the owner: two accounts may use the same retry id.
+func ownerRetryKey(owner kernel.OwnerID, retryID string) string {
+	return "owner:" + string(owner) + ":" + retryID
+}
 
 // Upload adds files the owner uploaded as one artifact, published at once
 // as version 1 (R1). Repeating a call with the same retry id returns the
-// first result.
+// first result, also when both arrive at once; once that artifact is
+// deleted, a repeat is "not found".
 func (s *Service) Upload(ctx context.Context, owner kernel.OwnerID, in spec.UploadArtifactInput) (spec.PublishOutput, error) {
 	if len(in.Files) == 0 {
 		return spec.PublishOutput{}, kernel.Invalid("an upload needs at least one file").WithFix("upload the files first, then pass them")
@@ -27,8 +31,8 @@ func (s *Service) Upload(ctx context.Context, owner kernel.OwnerID, in spec.Uplo
 	if title == "" {
 		title = in.Files[0].Name
 	}
-	if prev, found, err := s.ownerRetry(ctx, owner, in.RetryID); found || err != nil {
-		return prev, err
+	if err := checkText("retry_id", in.RetryID, false, MaxRetryID); err != nil {
+		return spec.PublishOutput{}, err
 	}
 	if err := s.files.Confirm(ctx, owner, withPreviews(in.Files)); err != nil {
 		return spec.PublishOutput{}, err
@@ -40,11 +44,22 @@ func (s *Service) Upload(ctx context.Context, owner kernel.OwnerID, in spec.Uplo
 	}
 	v := version{title: title, files: in.Files, retryID: in.RetryID, at: now}
 	var out spec.PublishOutput
-	err = s.tx(ctx, func(r Repo, rec *recorder) error {
-		var err error
-		out, err = s.publishIn(ctx, r, rec, t, true, v)
-		return err
-	})
+	run := func() error {
+		return s.tx(ctx, func(r Repo, rec *recorder) error {
+			prev, found, err := replay(ctx, r, owner, in.RetryID)
+			if found || err != nil {
+				out = prev
+				return err
+			}
+			out, err = s.publishIn(ctx, r, rec, t, true, v)
+			return err
+		})
+	}
+	// Two uploads with the same retry id at once: the one that lost the
+	// insert returns the winner's.
+	if err = run(); kernel.Is(err, kernel.KindConflict) && in.RetryID != "" {
+		err = run()
+	}
 	return out, err
 }
 
@@ -120,9 +135,9 @@ func (s *Service) publishIn(ctx context.Context, r Repo, rec *recorder, t *Threa
 	}
 	post := &Post{ID: kernel.NewID("p"), Owner: t.Owner, ThreadID: t.ID, Seq: seq, Title: v.title, Summary: v.body,
 		SummaryHTML: v.html, CreatedAt: now, Files: hashes(withPreviews(v.files))}
-	post.RetryID = ownerRetryPrefix + post.ID
+	post.RetryID = ownerRetryKey(t.Owner, post.ID)
 	if v.retryID != "" {
-		post.RetryID = ownerRetryPrefix + v.retryID
+		post.RetryID = ownerRetryKey(t.Owner, v.retryID)
 	}
 	for i := range v.files {
 		f := v.files[i]
@@ -150,20 +165,26 @@ func (s *Service) saveOwnerArtifact(ctx context.Context, r Repo, rec *recorder, 
 	return err
 }
 
-// ownerRetry is the result of an upload already made with this retry id.
-func (s *Service) ownerRetry(ctx context.Context, owner kernel.OwnerID, retryID string) (spec.PublishOutput, bool, error) {
+// replay is the result of an upload already made with this retry id, read
+// inside the upload's transaction. Its artifact deleted since, it is "not
+// found": the upload is not made again.
+func replay(ctx context.Context, r Repo, owner kernel.OwnerID, retryID string) (spec.PublishOutput, bool, error) {
 	if retryID == "" {
 		return spec.PublishOutput{}, false, nil
 	}
-	if err := checkText("retry_id", retryID, true, MaxRetryID); err != nil {
-		return spec.PublishOutput{}, false, err
-	}
-	p, err := s.store.GetPostByRetry(ctx, owner, "", ownerRetryPrefix+retryID)
+	p, err := r.GetPostByRetry(ctx, owner, "", ownerRetryKey(owner, retryID))
 	switch {
 	case kernel.Is(err, kernel.KindNotFound):
 		return spec.PublishOutput{}, false, nil
 	case err != nil:
 		return spec.PublishOutput{}, false, err
+	}
+	if _, err := r.GetThread(ctx, owner, p.ThreadID); err != nil {
+		if kernel.Is(err, kernel.KindNotFound) {
+			return spec.PublishOutput{}, true, kernel.NotFound("the upload with retry id %s was deleted", retryID).
+				WithFix("upload again with a new retry_id")
+		}
+		return spec.PublishOutput{}, true, err
 	}
 	return spec.PublishOutput{ArtifactID: p.ThreadID, PostID: p.ID, Version: p.Seq}, true, nil
 }

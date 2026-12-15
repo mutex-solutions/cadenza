@@ -105,6 +105,30 @@ func testNothingOutlivesADelete(t *testing.T, s Store) {
 	}
 }
 
+// testUploadDoubleSubmit sends the same upload many times at once, as a
+// double click or a phone's retry does: every call returns the first
+// upload, and there is one artifact.
+func testUploadDoubleSubmit(t *testing.T, s Store) {
+	lib := library.NewService(library.Deps{Store: s.Library(), Files: storedFiles{}, Renderer: plainText{},
+		Clock: kernel.NewFakeClock(t0), Publisher: eventlog.NewBus(0)})
+	ref := media.FileRef{SHA256: sha('e'), Size: 3, Type: media.TypePDF, Name: "plan.pdf"}
+	outs := make([]spec.PublishOutput, raceCalls)
+	errs := make([]error, raceCalls)
+	parallel(func(i int) {
+		outs[i], errs[i] = lib.Upload(ctx, owner, spec.UploadArtifactInput{Files: []media.FileRef{ref}, RetryID: "twice"})
+	})
+	for i := range outs {
+		if errs[i] != nil || outs[i] != outs[0] {
+			t.Fatalf("call %d: %+v %v, want %+v", i, outs[i], errs[i], outs[0])
+		}
+	}
+	rows, err := s.Library().ListThreadsPage(ctx, owner, 0, raceCalls)
+	must(t, err)
+	if len(rows) != 1 {
+		t.Fatalf("%d artifacts, want one", len(rows))
+	}
+}
+
 // runOwnerRace races r on racePairs fresh canvases and checks each.
 func runOwnerRace(t *testing.T, s Store, lib *library.Service, r ownerRace) {
 	ids := make([]string, racePairs)
