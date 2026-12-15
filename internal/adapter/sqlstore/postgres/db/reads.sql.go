@@ -113,8 +113,9 @@ func (q *Queries) DeleteUndeliveredReply(ctx context.Context, arg DeleteUndelive
 
 const inboxState = `-- name: InboxState :one
 SELECT CAST(COALESCE((SELECT c.acked_seq FROM session_cursors c WHERE c.session_id = $1), 0) AS BIGINT) AS acked_seq,
-  CAST(EXISTS (SELECT 1 FROM artifact_reads r JOIN threads t ON t.id = r.artifact_id AND t.owner_id = r.owner_id
-    WHERE r.owner_id = $2 AND r.session_id = $1 AND t.next_seq - 1 > r.version) AS BIGINT) AS updates
+  CAST(CASE WHEN EXISTS (SELECT 1 FROM artifact_reads r JOIN threads t ON t.id = r.artifact_id AND t.owner_id = r.owner_id
+    WHERE r.owner_id = $2 AND r.session_id = $1 AND t.next_seq - 1 > r.version)
+    THEN 1 ELSE 0 END AS BIGINT) AS updates
 `
 
 type InboxStateParams struct {

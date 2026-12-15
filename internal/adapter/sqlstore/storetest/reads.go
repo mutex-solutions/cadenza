@@ -71,18 +71,25 @@ func testReviewsAndReads(t *testing.T, s Store) {
 	if other, _ := r.ArtifactUpdates(ctx, "o_other", reader, 10); len(other) != 0 {
 		t.Fatal("another owner sees nothing")
 	}
-	must(t, r.SetCursor(ctx, reader, 7))
-	if cur, has, err := r.InboxState(ctx, owner, reader); err != nil || cur != 7 || !has {
-		t.Fatalf("inbox state: %d %v %v", cur, has, err)
-	}
-	if cur, has, err := r.InboxState(ctx, owner, "s_new"); err != nil || cur != 0 || has {
-		t.Fatalf("a new session's inbox state: %d %v %v", cur, has, err)
-	}
+	checkInboxState(t, r, reader)
 	must(t, r.RecordRead(ctx, owner, reader, library.ReadVersion{ArtifactID: th.ID, Version: 4}, t0))
 	if ups, _ := r.ArtifactUpdates(ctx, owner, reader, 10); len(ups) != 0 {
 		t.Fatalf("read up to date: %+v", ups)
 	}
 	if _, has, _ := r.InboxState(ctx, owner, reader); has {
 		t.Fatal("nothing newer to report")
+	}
+}
+
+// checkInboxState: reader has a newer version to hear of; a new session has
+// neither a cursor nor anything to hear of.
+func checkInboxState(t *testing.T, r library.Repo, reader string) {
+	t.Helper()
+	must(t, r.SetCursor(ctx, reader, 7))
+	if cur, has, err := r.InboxState(ctx, owner, reader); err != nil || cur != 7 || !has {
+		t.Fatalf("inbox state: %d %v %v", cur, has, err)
+	}
+	if cur, has, err := r.InboxState(ctx, owner, "s_new"); err != nil || cur != 0 || has {
+		t.Fatalf("a new session's inbox state: %d %v %v", cur, has, err)
 	}
 }
