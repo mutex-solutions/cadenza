@@ -1,0 +1,169 @@
+package storetest
+
+import (
+	"encoding/json"
+	"sort"
+	"strings"
+	"testing"
+
+	"github.com/mutex-solutions/cadenza/internal/access"
+	"github.com/mutex-solutions/cadenza/internal/account"
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
+	"github.com/mutex-solutions/cadenza/internal/catalog"
+	"github.com/mutex-solutions/cadenza/internal/files"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/library"
+	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/permission"
+	"github.com/mutex-solutions/cadenza/internal/spec"
+)
+
+// mover is the account the round trip imports into.
+const mover = kernel.OwnerID("o_moved")
+
+func fileRecord(hash string, size int64) *files.Record {
+	return &files.Record{Owner: owner, SHA256: hash, Size: size, Type: media.TypePNG, Name: "shot.png", CreatedAt: t0}
+}
+
+func ownerRecord(id string) *access.Owner {
+	return &access.Owner{ID: kernel.OwnerID(id), PasswordHash: "x", CreatedAt: t0}
+}
+
+// fillAccount gives owner something in every table an export carries.
+func fillAccount(t *testing.T, s Store) {
+	t.Helper()
+	buildLibraryFixture(t, s)
+	r := s.Library()
+	mID, sID := seed(t, s)
+	th := library.NewThread(library.Actor{Owner: owner, SessionID: sID, MachineID: mID}, "with a file", t0)
+	must(t, r.CreateThread(ctx, th))
+	must(t, r.CreatePost(ctx, &library.Post{ID: kernel.NewID("p"), Owner: owner, ThreadID: th.ID, Seq: 1, Title: "t", SessionID: sID,
+		RetryID: "r1", CreatedAt: t0, Files: []string{sha('f')}}))
+	must(t, r.CreateReply(ctx, &library.Reply{ID: kernel.NewID("r"), Owner: owner, ThreadID: th.ID, SessionID: sID,
+		Kind: spec.ReplyNote, Text: "nice", CreatedAt: t0}))
+	must(t, s.Files().SaveFile(ctx, fileRecord(sha('f'), 42)))
+	must(t, s.Permission().SetLevel(ctx, owner, permission.LevelOwnWork, t0))
+	must(t, s.Catalog().CreateTemplate(ctx, &catalog.Stored{Owner: owner, Name: "mine", Version: 1, Source: "custom",
+		Definition: []byte(`{"name":"mine"}`), CreatedAt: t0}))
+	must(t, r.CreateDraft(ctx, &library.Draft{ID: kernel.NewID("d"), Owner: owner, Title: "plan", Body: "draft",
+		CreatedAt: t0, UpdatedAt: t0}))
+	must(t, r.SetRetention(ctx, owner, 30, t0))
+}
+
+// export reads every row an account has, by table.
+func export(t *testing.T, s Store, who kernel.OwnerID) map[string][]account.Row {
+	t.Helper()
+	out := map[string][]account.Row{}
+	must(t, s.Archive().ExportRows(ctx, who, func(table string, r account.Row) error {
+		out[table] = append(out[table], r)
+		return nil
+	}))
+	return out
+}
+
+func tablesOf(rows map[string][]account.Row) []account.Table {
+	var out []account.Table
+	for name, rs := range rows {
+		// Through JSON, as an export file carries them.
+		b, _ := json.Marshal(rs)
+		dec := json.NewDecoder(strings.NewReader(string(b)))
+		dec.UseNumber()
+		var back []account.Row
+		if err := dec.Decode(&back); err != nil {
+			panic(err)
+		}
+		out = append(out, account.Table{Name: name, Rows: back})
+	}
+	return out
+}
+
+// RoundTrip exports an account from one store, imports it into another
+// under a new account, and checks every row of every table came across:
+// the export carries everything in R75 between engines too.
+func RoundTrip(t *testing.T, from, to Store) {
+	fillAccount(t, from)
+	before := export(t, from, owner)
+	for _, tb := range sqlstore.ArchiveTables {
+		if tb.Name != "attachments" && len(before[tb.Name]) == 0 {
+			t.Errorf("the fixture has no %s rows, so the round trip doesn't check them", tb.Name)
+		}
+	}
+	must(t, to.Archive().ImportRows(ctx, mover, tablesOf(before)))
+	after := export(t, to, mover)
+	for _, tb := range sqlstore.ArchiveTables {
+		want, got := canonical(before[tb.Name], tb), canonical(after[tb.Name], tb)
+		if strings.Join(want, "\n") != strings.Join(got, "\n") {
+			t.Errorf("%s after the round trip:\n got %v\nwant %v", tb.Name, got, want)
+		}
+	}
+	m, err := to.Access().GetMachine(ctx, mover, after["machines"][0]["id"].(string))
+	must(t, err)
+	if !m.Removed() {
+		t.Error("an imported machine must arrive removed: machines pair again (R75)")
+	}
+}
+
+// canonical is rows as sorted JSON without what an import sets itself: the
+// owner, and when a place was ended.
+func canonical(rows []account.Row, tb sqlstore.ArchiveTable) []string {
+	out := make([]string, 0, len(rows))
+	for _, r := range rows {
+		c := account.Row{}
+		for k, v := range r {
+			if k == "owner_id" || (tb.Place != "" && k == tb.Place) {
+				continue
+			}
+			if n, ok := v.(json.Number); ok {
+				v, _ = n.Int64()
+			}
+			c[k] = v
+		}
+		b, _ := json.Marshal(c)
+		out = append(out, string(b))
+	}
+	sort.Strings(out)
+	return out
+}
+
+// An export can't be imported into the server it came from: its ids are
+// taken, and nothing is written.
+func testArchiveSameServer(t *testing.T, s Store) {
+	fillAccount(t, s)
+	rows := export(t, s, owner)
+	err := s.Archive().ImportRows(ctx, mover, tablesOf(rows))
+	if !kernel.Is(err, kernel.KindConflict) {
+		t.Fatalf("import into the same server: %v, want a conflict", err)
+	}
+	if got := export(t, s, mover); len(got) != 0 {
+		t.Fatalf("a refused import wrote %d tables", len(got))
+	}
+	bad := []account.Table{{Name: "owners", Rows: []account.Row{{"id": "o_x"}}}}
+	if err := s.Archive().ImportRows(ctx, mover, bad); !kernel.Is(err, kernel.KindInvalid) {
+		t.Fatalf("a table an export never carries: %v", err)
+	}
+	odd := []account.Table{{Name: "stars", Rows: []account.Row{{"artifact_id": "t_x", "created_at": json.Number("1"), "secret": "x"}}}}
+	if err := s.Archive().ImportRows(ctx, mover, odd); !kernel.Is(err, kernel.KindInvalid) {
+		t.Fatalf("an unknown column: %v", err)
+	}
+}
+
+// ArchiveCovers checks every table is either exported or listed as left out
+// with a reason, so a new table can't be forgotten by export (R75).
+func ArchiveCovers(t *testing.T, tables []string) {
+	t.Helper()
+	known := map[string]bool{}
+	for _, tb := range sqlstore.ArchiveTables {
+		known[tb.Name] = true
+	}
+	for name, why := range sqlstore.NotArchived {
+		if known[name] || why == "" {
+			t.Errorf("%s is both exported and left out, or left out without a reason", name)
+		}
+		known[name] = true
+	}
+	for _, name := range tables {
+		if !known[name] {
+			t.Errorf("table %s is neither in sqlstore.ArchiveTables nor in NotArchived with a reason", name)
+		}
+	}
+}

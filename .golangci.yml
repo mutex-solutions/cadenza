@@ -315,16 +315,16 @@ linters:
       - path: internal/access/service_test\.go$
         linters: [gocyclo]
         text: 'of func `(TestPairingFlow|TestSessionKeys)` is high'
-      - path: internal/adapter/diskblob/diskblob_test\.go$
+      - path: internal/infrastructure/blob/diskblob/diskblob_test\.go$
         linters: [gocyclo]
         text: 'of func `(TestRoundTrip)` is high'
-      - path: internal/adapter/s3/integration_test\.go$
+      - path: internal/infrastructure/blob/s3/integration_test\.go$
         linters: [gocyclo]
         text: 'of func `(TestRealStore)` is high'
-      - path: internal/adapter/s3/store_test\.go$
+      - path: internal/infrastructure/blob/s3/store_test\.go$
         linters: [gocyclo]
         text: 'of func `(TestEndToEnd|TestPresignPutSignsChecksumAndType)` is high'
-      - path: internal/adapter/sqlstore/storetest/storetest\.go$
+      - path: internal/infrastructure/persistence/sqlstore/storetest/storetest\.go$
         linters: [gocyclo]
         text: 'of func `(testReplies)` is high'
       - path: internal/catalog/service_test\.go$

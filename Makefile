@@ -27,7 +27,7 @@ test:
 # Runs the store tests against a real Postgres too, e.g.
 #   make test-postgres CADENZA_TEST_POSTGRES='postgres://postgres:cadenza@localhost:5432/cadenza?sslmode=disable'
 test-postgres:
-	CADENZA_TEST_POSTGRES='$(CADENZA_TEST_POSTGRES)' go test -race ./internal/adapter/sqlstore/... ./internal/server/backup/...
+	CADENZA_TEST_POSTGRES='$(CADENZA_TEST_POSTGRES)' go test -race ./internal/infrastructure/persistence/sqlstore/... ./internal/infrastructure/backup/...
 
 # Every check of the code guidelines (CONTRIBUTING.md). CI runs the same in
 # its first job. The web part needs `cd web && pnpm install` once.
@@ -64,7 +64,7 @@ fmt:
 # Regenerate everything generated: sqlc output, the Postgres repository, the
 # TypeScript API types, and the agent guide and skill.
 gen:
-	cd internal/adapter/sqlstore && $(SQLC) generate
+	cd internal/infrastructure/persistence/sqlstore && $(SQLC) generate
 	sh scripts/gen-postgres-repo.sh
 	go run ./cmd/cadenza-gen
 

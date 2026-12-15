@@ -93,7 +93,7 @@ type Table struct {
 }
 
 // Archive reads and writes everything one account owns, table by table
-// (adapter/sqlstore). Export calls emit for each row; Import adds the tables
+// (infrastructure/persistence/sqlstore). Export calls emit for each row; Import adds the tables
 // to an account in one transaction and refuses rows whose ids are taken.
 type Archive interface {
 	ExportRows(ctx context.Context, owner kernel.OwnerID, emit func(table string, r Row) error) error

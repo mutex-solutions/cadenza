@@ -7,8 +7,8 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/access"
 	"github.com/mutex-solutions/cadenza/internal/account"
-	"github.com/mutex-solutions/cadenza/internal/adapter/oidc"
-	"github.com/mutex-solutions/cadenza/internal/adapter/webauthn"
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/oidc"
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/webauthn"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 

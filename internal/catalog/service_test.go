@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mutex-solutions/cadenza/internal/adapter/sqlstore/sqlite"
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/sqlite"
 	"github.com/mutex-solutions/cadenza/internal/catalog"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/template"

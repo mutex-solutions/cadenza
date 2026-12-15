@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/mutex-solutions/cadenza/internal/adapter/diskblob"
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/blob/diskblob"
 	"github.com/mutex-solutions/cadenza/internal/legal"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )

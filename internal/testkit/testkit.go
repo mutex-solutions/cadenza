@@ -21,7 +21,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/access"
 	"github.com/mutex-solutions/cadenza/internal/account"
-	"github.com/mutex-solutions/cadenza/internal/adapter/sqlstore/sqlite"
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/sqlite"
 	"github.com/mutex-solutions/cadenza/internal/catalog"
 	"github.com/mutex-solutions/cadenza/internal/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/files"

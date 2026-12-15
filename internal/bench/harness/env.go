@@ -16,7 +16,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/mutex-solutions/cadenza/internal/adapter/sqlstore/postgres"
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/postgres"
 	"github.com/mutex-solutions/cadenza/internal/bench/dataset"
 	"github.com/mutex-solutions/cadenza/internal/bench/sqlcount"
 	"github.com/mutex-solutions/cadenza/internal/server"

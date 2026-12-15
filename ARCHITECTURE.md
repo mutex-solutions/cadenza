@@ -81,14 +81,14 @@ and give it a `no-internals-of-…` rule.
 | `internal/eventlog` | context | The numbered change log every change appends to, and the live event bus. |
 | `internal/legal` | context | What a public server owes: the terms people accept, reports, takedowns and counter-notices (the 451 for content taken down). |
 | `internal/links` | context | Addresses (R45–R47): the canonical `/a/`, `/p/`, `/s/` links, what a pasted link points at (`links/resolve`), Open in Cadenza (`cadenza://open?url=…`) and the app-link files under `/.well-known/`. |
-| `internal/adapter/sqlstore` | adapter | SQL storage: `sqlite` and `postgres` (generated from `sqlite`), one conformance suite (`storetest`). On SQLite, writes queue in Go for one writer connection, reads use their own pool, and a background checkpointer keeps the write-ahead log short. |
-| `internal/adapter/diskblob`, `internal/adapter/s3` | adapter | File storage on disk or S3. |
-| `internal/adapter/webpush`, `expopush`, `fcm` | adapter | Push providers. |
-| `internal/adapter/smtpmail` | adapter | Email over SMTP (invites; sign-in links later): `account.Mailer`. |
-| `internal/adapter/markdown` | adapter | Markdown rendering. |
+| `internal/infrastructure/persistence/sqlstore` | adapter | SQL storage: `sqlite` and `postgres` (generated from `sqlite`), one conformance suite (`storetest`). On SQLite, writes queue in Go for one writer connection, reads use their own pool, and a background checkpointer keeps the write-ahead log short. |
+| `internal/infrastructure/blob/diskblob`, `internal/infrastructure/blob/s3` | adapter | File storage on disk or S3. |
+| `internal/infrastructure/push/webpush`, `expopush`, `fcm` | adapter | Push providers. |
+| `internal/infrastructure/mail/smtpmail` | adapter | Email over SMTP (invites; sign-in links later): `account.Mailer`. |
+| `internal/infrastructure/markdown` | adapter | Markdown rendering. |
 | `internal/server` | transport | Composition root; `httpapi`, `mcphttp`, the embedded `webapp`; `/healthz` and `/metrics`. |
 | `internal/server/observe` | transport | Request ids, one log line and metrics per request, the Prometheus text format. |
-| `internal/server/backup` | tooling | `cadenza-server backup` and `restore`: the archive, its manifest and checksums; the engines' copies live in `sqlstore`. |
+| `internal/infrastructure/backup` | tooling | `cadenza-server backup` and `restore`: the archive, its manifest and checksums; the engines' copies live in `sqlstore`. |
 | `internal/cli` | program | The agent CLI; `cli/prepare` converts files before upload; `cli/selfupdate` is `cadenza upgrade`. |
 | `internal/mcptools`, `internal/guide` | shared | MCP tool definitions; the generated agent guide and skill. |
 | `internal/testkit`, `internal/e2e` | tests | Test wiring; the whole system in one process. |
@@ -113,7 +113,7 @@ internal/<context>/
   *_test.go     pure domain tests with hand-written fake ports
 ```
 
-SQL lives only in `internal/adapter/sqlstore`, split by aggregate. Every error that reaches a person or an
+SQL lives only in `internal/infrastructure/persistence/sqlstore`, split by aggregate. Every error that reaches a person or an
 agent has a `kernel` kind and fix text. `ctx` is the first argument of anything that does I/O.
 
 ## Web and phone: packages with one job each
@@ -144,7 +144,7 @@ import apps; apps never import each other; nobody imports another package's `src
 | A new API call or agent command | `internal/spec` first, then the owning context's service, then `make gen` |
 | A rule about artifacts, access or sharing | The owning context's aggregate, with a pure test |
 | Something a context needs from the outside world | An interface in its `ports.go`, implemented in `internal/adapter/…`, wired in `internal/server` |
-| A database query | `internal/adapter/sqlstore`, in the file for its aggregate, with a `storetest` case |
+| A database query | `internal/infrastructure/persistence/sqlstore`, in the file for its aggregate, with a `storetest` case |
 | A small shared Go helper | A small package named for what it does (`kernel/ids`, `httpx`), never `utils` |
 | Shared TypeScript logic | `@cadenza/core`, as a pure function with a unit test |
 | A screen | The app's `src/features/<feature>/` |

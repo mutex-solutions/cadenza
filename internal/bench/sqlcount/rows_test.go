@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mutex-solutions/cadenza/internal/adapter/sqlstore"
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 )
 
 // columnTypes returns what database/sql reports about a query's columns.

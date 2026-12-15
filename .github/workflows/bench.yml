@@ -70,7 +70,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ~/.cache/cadenza-build/bench
-          key: bench-data-${{ hashFiles('head/internal/adapter/sqlstore/schema/**', 'head/internal/bench/dataset/**', 'base/internal/adapter/sqlstore/schema/**', 'base/internal/bench/dataset/**') }}
+          key: bench-data-${{ hashFiles('head/internal/infrastructure/persistence/sqlstore/schema/**', 'head/internal/bench/dataset/**', 'base/internal/infrastructure/persistence/sqlstore/schema/**', 'base/internal/bench/dataset/**') }}
           restore-keys: bench-data-
 
       - name: Build
@@ -235,7 +235,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ~/.cache/cadenza-build/bench
-          key: bench-data-${{ hashFiles('internal/adapter/sqlstore/schema/**', 'internal/bench/dataset/**') }}
+          key: bench-data-${{ hashFiles('internal/infrastructure/persistence/sqlstore/schema/**', 'internal/bench/dataset/**') }}
           restore-keys: bench-data-
 
       - name: Build the image and take its server binary

@@ -1,0 +1,128 @@
+package sqlite
+
+import (
+	"context"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/storetest"
+)
+
+func TestStoreSuite(t *testing.T) {
+	storetest.Run(t, func(t *testing.T) storetest.Store {
+		s, err := Open(context.Background(), ":memory:")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { s.Close() })
+		return s
+	})
+}
+
+func openMemory(t *testing.T) *Store {
+	t.Helper()
+	s, err := Open(context.Background(), ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	return s
+}
+
+// An account exported from one server imports whole into another (R75).
+func TestArchiveRoundTrip(t *testing.T) {
+	storetest.RoundTrip(t, openMemory(t), openMemory(t))
+}
+
+// Every table is exported or left out on purpose.
+func TestArchiveCoversEveryTable(t *testing.T) {
+	s := openMemory(t)
+	rows, err := s.p.QueryContext(context.Background(), `SELECT name FROM sqlite_master WHERE type = 'table'
+AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'threads_search%'`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var tables []string
+	for rows.Next() {
+		var n string
+		if err := rows.Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		tables = append(tables, n)
+	}
+	storetest.ArchiveCovers(t, tables)
+}
+
+// A database from v0.1 upgrades with its data.
+func TestUpgradeFromV01(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "cadenza.db")
+	db, err := sqlstore.OpenDB("sqlite", dsnFor(path, roleWriter), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	storetest.Upgrade(t, db, "sqlite", func(t *testing.T) storetest.Store {
+		s, err := Open(context.Background(), path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { s.Close() })
+		return s
+	})
+}
+
+func TestFileDatabaseReopens(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "cadenza.db")
+	s, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Settings().SetSetting(ctx, "k", "v"); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	// Reopening must not re-run migrations or lose data.
+	s, err = Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if v, err := s.Settings().GetSetting(ctx, "k"); err != nil || v != "v" {
+		t.Fatalf("got %q, %v", v, err)
+	}
+	if err := s.Ping(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestDSN(t *testing.T) {
+	if got := dsnFor(":memory:", roleMemory); !strings.HasPrefix(got, "file::memory:?_") {
+		t.Fatalf("memory dsn %q", got)
+	}
+	tests := []struct {
+		role       role
+		want, lack []string
+	}{
+		{roleWriter, []string{"journal_mode%28WAL%29", "_txlock=immediate", "busy_timeout%285000%29", "wal_autocheckpoint%280%29",
+			"journal_size_limit"}, []string{"query_only"}},
+		{roleReader, []string{"query_only%281%29", "busy_timeout%285000%29"}, []string{"_txlock", "journal_mode"}},
+		{roleCheckpointer, []string{"busy_timeout%280%29", "journal_size_limit"}, []string{"query_only", "_txlock"}},
+	}
+	for _, tt := range tests {
+		got := dsnFor("/data/c.db", tt.role)
+		for _, want := range tt.want {
+			if !strings.Contains(got, want) {
+				t.Errorf("role %d: dsn %q lacks %q", tt.role, got, want)
+			}
+		}
+		for _, lack := range tt.lack {
+			if strings.Contains(got, lack) {
+				t.Errorf("role %d: dsn %q has %q", tt.role, got, lack)
+			}
+		}
+	}
+}

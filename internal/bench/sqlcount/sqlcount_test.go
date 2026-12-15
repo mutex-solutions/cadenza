@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mutex-solutions/cadenza/internal/adapter/sqlstore"
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	_ "modernc.org/sqlite" // the real driver under test
 )
 

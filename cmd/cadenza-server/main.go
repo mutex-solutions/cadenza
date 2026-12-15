@@ -14,7 +14,7 @@ import (
 	"syscall"
 
 	"github.com/mutex-solutions/cadenza/internal/server"
-	"github.com/mutex-solutions/cadenza/internal/server/backup"
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/backup"
 )
 
 // Version is set at build time with -ldflags "-X main.Version=…".

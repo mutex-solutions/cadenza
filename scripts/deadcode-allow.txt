@@ -5,7 +5,7 @@
 # Test support packages: their exported helpers exist only for other
 # packages' tests (the storage conformance suite, in-process wiring, a
 # software passkey), so no program reaches them.
-^internal/adapter/sqlstore/storetest/
+^internal/infrastructure/persistence/sqlstore/storetest/
 ^internal/testkit/
 # Test seams: tests inject a fake clock and list the agent-reachable routes
 # through these; programs use the defaults.
