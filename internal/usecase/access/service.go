@@ -22,6 +22,8 @@ type Service struct {
 	consoleHash string
 	// setupHash is the first-run setup token's hash (NewSetupToken).
 	setupHash string
+	// guesses counts each account's wrong pairing and device codes.
+	guesses *attempts
 }
 
 // Gate says whether an account may use the server at all (package account).
@@ -43,7 +45,7 @@ func (s *Service) checkGate(owner kernel.OwnerID) error {
 
 // NewService returns the access service over its ports.
 func NewService(store Store, clock kernel.Clock, pub Publisher) *Service {
-	return &Service{store: store, clock: clock, pub: pub}
+	return &Service{store: store, clock: clock, pub: pub, guesses: newAttempts(clock)}
 }
 
 // HasOwner reports whether first-run setup is done.
@@ -224,6 +226,9 @@ func (s *Service) PairStart(ctx context.Context, hostname string) (PairStartOutp
 // PairApprove is the owner accepting a code typed into the app.
 func (s *Service) PairApprove(ctx context.Context, owner kernel.OwnerID, code, name string) (PairApproveOutput, error) {
 	code = accessdomain.NormalizeCode(code)
+	if err := s.checkGuesses(owner); err != nil {
+		return PairApproveOutput{}, err
+	}
 	var out PairApproveOutput
 	batch := s.pub.Batch()
 	err := eventlog.InTx(ctx, batch, s.store.InTx, func(r Repo) error {
@@ -261,7 +266,7 @@ func (s *Service) PairApprove(ctx context.Context, owner kernel.OwnerID, code, n
 		out = PairApproveOutput{MachineID: m.ID, Name: m.Name}
 		return nil
 	})
-	return out, err
+	return out, s.wrongCode(owner, err)
 }
 
 // PairPoll is the CLI checking on its pairing. The machine key is returned on

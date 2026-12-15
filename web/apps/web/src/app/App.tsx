@@ -1,8 +1,9 @@
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { appRequest } from "@cadenza/app-state";
 import { ApiError, type Output } from "@cadenza/app-transport";
 import { S } from "@cadenza/strings";
 import { ErrorText } from "@cadenza/ui-web";
-import { EmailLinkPage, handOffToApp, Login, PasskeyBanner, SigninPage } from "../features/signin/index.ts";
+import { AppConsent, EmailLinkPage, Login, PasskeyBanner, SigninPage } from "../features/signin/index.ts";
 import { KeyProvider } from "./keys.tsx";
 import { matchRoute } from "./registry.ts";
 import { usePath } from "./router.tsx";
@@ -11,7 +12,7 @@ import { useServices } from "./services.tsx";
 import { SessionProvider } from "./session.tsx";
 import { Shell } from "./shell/Shell.tsx";
 
-type Auth = "checking" | "setup" | "login" | "in" | "error";
+type Auth = "checking" | "setup" | "login" | "app" | "in" | "error";
 const SIGNED_IN = "cadenza.signedIn";
 
 function remember(on: boolean) {
@@ -62,8 +63,9 @@ function SignedIn() {
       if (v.setup_needed) return setAuth("setup");
       await client.call("me");
       remember(true);
-      // An app opened this sign-in in a browser that is signed in already.
-      if (await handOffToApp(client, location.search, (u) => location.assign(u))) return;
+      // An app opened this sign-in in a browser that is signed in already:
+      // ask first, since any link can carry an app's challenge.
+      if (location.pathname.startsWith("/signin") && appRequest(location.search)) return setAuth("app");
       if (location.pathname.startsWith("/signin")) history.replaceState(null, "", "/");
       setAuth("in");
     } catch (e) {
@@ -129,6 +131,16 @@ function SignedIn() {
         <div className="legacy">
           <Login setup legal={legal} onDone={signedIn} />
         </div>
+      );
+    case "app":
+      return (
+        <AppConsent
+          go={(u) => location.assign(u)}
+          onCancel={() => {
+            history.replaceState(null, "", "/");
+            setAuth("in");
+          }}
+        />
       );
     case "login":
       return location.pathname === "/signin/email" ? <EmailLinkPage onDone={signedIn} /> : <SigninPage onDone={signedIn} />;

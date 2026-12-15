@@ -33,14 +33,20 @@ func (a *API) deviceHandlers() map[string]handler {
 			if err := decode(r, &in); err != nil {
 				return err
 			}
+			if err := a.limitCodes(r); err != nil {
+				return err
+			}
 			return respond(w)(specmap.Result(specmap.TrustedDeviceToSpec)(a.d.Access.ApproveDevice(r.Context(), p.Owner, in.Code)))
 		},
-		"trusted-device-deny": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
+		"trusted-device-deny": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			var in spec.DeviceCodeInput
 			if err := decode(r, &in); err != nil {
 				return err
 			}
-			return done(w, a.d.Access.DenyDevice(r.Context(), in.Code))
+			if err := a.limitCodes(r); err != nil {
+				return err
+			}
+			return done(w, a.d.Access.DenyDevice(r.Context(), p.Owner, in.Code))
 		},
 		"trusted-devices": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			return respond(w)(specmap.Result(specmap.TrustedDeviceListToSpec)(a.d.Access.Devices(r.Context(), p.Owner)))

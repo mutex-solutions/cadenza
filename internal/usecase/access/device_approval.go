@@ -47,7 +47,7 @@ func (s *Service) PendingDevices(ctx context.Context) (PendingDeviceList, error)
 // the server console.
 func (s *Service) ApproveDevice(ctx context.Context, owner kernel.OwnerID, code string) (TrustedDeviceView, error) {
 	var out TrustedDeviceView
-	err := s.decideDevice(ctx, code, func(r Repo, d *DeviceRequest) error {
+	err := s.decideDevice(ctx, owner, code, func(r Repo, d *DeviceRequest) error {
 		now := s.clock.Now()
 		dev := &TrustedDevice{ID: kernel.NewID("dv"), Owner: owner, Name: d.Name, CreatedAt: now, LastSeenAt: now}
 		if err := r.CreateTrustedDevice(ctx, dev); err != nil {
@@ -61,21 +61,24 @@ func (s *Service) ApproveDevice(ctx context.Context, owner kernel.OwnerID, code 
 }
 
 // DenyDevice refuses the device showing code; it is told so when it asks.
-func (s *Service) DenyDevice(ctx context.Context, code string) error {
-	return s.decideDevice(ctx, code, func(_ Repo, d *DeviceRequest) error {
+func (s *Service) DenyDevice(ctx context.Context, owner kernel.OwnerID, code string) error {
+	return s.decideDevice(ctx, owner, code, func(_ Repo, d *DeviceRequest) error {
 		d.Status = DeviceRequestDenied
 		return nil
 	})
 }
 
 // decideDevice runs decide on the pending request with code and stores it,
-// in one transaction with a device event.
-func (s *Service) decideDevice(ctx context.Context, code string, decide func(Repo, *DeviceRequest) error) error {
+// in one transaction with a device event. Wrong codes count against owner.
+func (s *Service) decideDevice(ctx context.Context, owner kernel.OwnerID, code string, decide func(Repo, *DeviceRequest) error) error {
 	if err := s.requireLocal(); err != nil {
 		return err
 	}
+	if err := s.checkGuesses(owner); err != nil {
+		return err
+	}
 	code = accessdomain.NormalizeCode(code)
-	return s.deviceTx(ctx, code, func(r Repo) error {
+	return s.wrongCode(owner, s.deviceTx(ctx, code, func(r Repo) error {
 		d, err := r.GetPendingDeviceRequestByCode(ctx, code)
 		if kernel.Is(err, kernel.KindNotFound) {
 			return kernel.NotFound("no device is waiting with code %s", code).WithFix("check the code on the new device; codes last 10 minutes")
@@ -90,7 +93,7 @@ func (s *Service) decideDevice(ctx context.Context, code string, decide func(Rep
 			return err
 		}
 		return r.UpdateDeviceRequest(ctx, d, DeviceRequestPending)
-	})
+	}))
 }
 
 // PollDevice is the new device checking on its request. Its sign-in is

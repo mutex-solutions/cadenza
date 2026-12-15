@@ -38,6 +38,9 @@ func (a *API) pairingRoutes() map[string]handler {
 			if err := decode(r, &in); err != nil {
 				return err
 			}
+			if err := a.limitCodes(r); err != nil {
+				return err
+			}
 			out, err := a.d.Access.PairApprove(r.Context(), p.Owner, in.Code, in.Name)
 			if err != nil {
 				return err
