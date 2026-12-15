@@ -1,3 +1,4 @@
+import type { MouseEvent } from "react";
 import { rowFlag, rowLabel, rowWhat, shortAgo } from "@cadenza/app-state";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { Icon } from "@cadenza/ui-web";
@@ -17,13 +18,21 @@ export interface LibraryRowProps {
   now: number;
 }
 
+/** Right-clicking a row opens its ⋯ menu instead of the browser's (test guide lib-rowmenu). */
+function openRowMenu(e: MouseEvent<HTMLLIElement>) {
+  const more = e.currentTarget.querySelector<HTMLButtonElement>(".row-more");
+  if (!more) return;
+  e.preventDefault();
+  if (more.getAttribute("aria-expanded") !== "true") more.click();
+}
+
 /** One artifact: title, what it is, what it needs, when (plan 5.1). No letters, no thumbnails. */
 export function LibraryRow({ item, agentInHeading, compact, current, tabbable, now }: LibraryRowProps) {
   const flag = rowFlag(item, agentInHeading);
   const what = rowWhat(item);
   const place = agentInHeading || item.author === "yours" ? "" : item.machine;
   return (
-    <li className="lrow" data-current={current || undefined}>
+    <li className="lrow" data-current={current || undefined} onContextMenu={openRowMenu}>
       <Link
         to={artifactPath(item.id)}
         className="row"

@@ -4,8 +4,11 @@ import { expect, guideCase } from "../src/fixtures.ts";
 
 guideCase("kb-tab", "Tab through the app", ["library"], async ({ app, page }) => {
   await app.gotoLibrary();
+  await expect(app.row(/Checkout redesign/)).toBeVisible();
   await page.keyboard.press("Tab");
   await expect(page.getByRole("link", { name: /Skip/ })).toBeFocused();
+  // Following the skip link passes the header: search is the next stop.
+  await page.keyboard.press("Enter");
   await page.keyboard.press("Tab");
   await expect(app.search).toBeFocused();
   const stops: string[] = [];

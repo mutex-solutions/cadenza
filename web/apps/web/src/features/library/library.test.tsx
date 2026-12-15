@@ -32,11 +32,30 @@ describe("full-page library", () => {
     await waitFor(() => expect(queries(f).some((q) => q.get("need") === "true" && q.get("q") === "checkout")).toBe(true));
   });
 
+  it("shows the result line as a status while filtering; Clear turns filters off and puts you in search", async () => {
+    const { services } = makeServices(routes);
+    renderWith(<LibraryPage />, services);
+    await screen.findByRole("link", { name: /^Checkout redesign/ });
+    fireEvent.click(screen.getByRole("button", { name: /^Needs you/ }));
+    const line = await screen.findByRole("status");
+    await waitFor(() => expect(line.textContent).toMatch(/Needs you/));
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    expect(document.activeElement).toBe(screen.getByRole("searchbox", { name: "Find an artifact" }));
+  });
+
+  it("opens a row's ⋯ menu on right-click", async () => {
+    const { services } = makeServices(routes);
+    renderWith(<LibraryPage />, services);
+    const row = await screen.findByRole("link", { name: /^Checkout redesign/ });
+    fireEvent.contextMenu(row);
+    expect(await screen.findByRole("menuitem", { name: "Copy id" })).toBeTruthy();
+  });
+
   it("stars a row from its ⋯ menu", async () => {
     const { services, f } = makeServices(routes);
     renderWith(<LibraryPage />, services);
     await screen.findByRole("link", { name: /^Checkout redesign/ });
-    fireEvent.click(screen.getByRole("button", { name: "Actions for Checkout redesign" }));
+    fireEvent.click(screen.getByRole("button", { name: "More for Checkout redesign" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: /Star/ }));
     await waitFor(() => expect(f.of("POST", "/v1/artifacts/t1/star")).toHaveLength(1));
   });

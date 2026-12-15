@@ -32,7 +32,8 @@ export const S = {
     loadingMore: "Loading more…",
     retry: "Try again",
     more: "More",
-    rowMenu: (title: string) => `Actions for ${title}`,
+    rowMenu: (title: string) => `More for ${title}`,
+    newArtifacts: (n: number) => `${n} new ${n === 1 ? "artifact" : "artifacts"}`,
     sessionFilter: "Show only this session",
   },
   menu: {

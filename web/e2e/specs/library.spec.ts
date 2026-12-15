@@ -103,7 +103,9 @@ guideCase("lib-rowmenu", "A menu on each row", ["library"], async ({ app, page }
 
 guideCase("lib-arrive", "A new artifact arrives", ["library"], async ({ app, page }) => {
   await app.gotoLibrary();
+  await expect(app.row(/Checkout redesign/)).toBeVisible();
   await page.mouse.wheel(0, 2000);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(120);
   await app.arrive("lib-arrive", { session: "s1", title: "Promo field A/B test", template: "experiment" });
   await expect(app.button(/1 new artifact/)).toBeVisible({ timeout: 15_000 });
   await app.button(/1 new artifact/).click();

@@ -5,6 +5,7 @@ import { FilterLine } from "./FilterLine.tsx";
 import { GroupByMenu } from "./GroupByMenu.tsx";
 import { LibraryList } from "./LibraryList.tsx";
 import { LibraryMenu } from "./LibraryMenu.tsx";
+import { NewPill } from "./NewPill.tsx";
 import { ResultLine } from "./ResultLine.tsx";
 import { SearchBox } from "./SearchBox.tsx";
 import { useLibrary } from "./useLibrary.ts";
@@ -39,6 +40,7 @@ export default function LibraryPage() {
         </div>
         <FilterLine state={state} compact={false} />
         <ResultLine state={state} />
+        <NewPill items={state.items} />
         <LibraryList state={state} compact={false} />
       </main>
       <footer className="lib-foot">{S.app.footer}</footer>

@@ -6,7 +6,7 @@
  */
 const screens = {
   /** Full-page library, sidebar, filters, groups, row menus, routes (build/web-shell-library). */
-  library: false,
+  library: true,
   /** Artifact page: header path, ⋯ menu, question and review cards, Share, Who can read (build/web-artifact). */
   artifact: false,
   /** Canvas editor, drop and paste uploads, rename, unpublish, delete (owner artifacts in the web app). */

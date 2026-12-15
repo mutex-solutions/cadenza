@@ -65,7 +65,7 @@ export class App {
 
   // Library and sidebar.
   get sidebar(): Locator {
-    return this.page.getByRole("navigation", { name: "Sidebar" });
+    return this.page.getByRole("complementary", { name: "Sidebar" });
   }
   get library(): Locator {
     return this.page.getByRole("main");

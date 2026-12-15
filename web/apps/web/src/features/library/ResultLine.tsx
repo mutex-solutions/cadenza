@@ -6,7 +6,7 @@ import { useMachineName } from "./useLibrary.ts";
 /**
  * While filtering or searching, one line says what is shown, each filter
  * with its × and Clear for all (plan 5.1): `2 of 12 · Needs you · vm0  Clear`.
- * It is announced, so screen readers hear the new count.
+ * It is a status, so screen readers hear the new count; Clear puts you in search.
  */
 export function ResultLine({ state }: { state: LibraryState }) {
   const { library } = useServices();
@@ -14,7 +14,7 @@ export function ResultLine({ state }: { state: LibraryState }) {
   const f = state.filters;
   const on = isFiltered(f) && !!state.counts;
   return (
-    <p className="lt-sub" aria-live="polite">
+    <p className="lt-sub" role="status">
       {on && state.counts && (
         <>
           <span className="cnt">{resultCount(state.counts, f.q)}</span>
@@ -32,7 +32,15 @@ export function ResultLine({ state }: { state: LibraryState }) {
               </button>
             </span>
           ))}
-          <button type="button" className="linkbtn" onClick={() => library.setFilters(NO_FILTERS)}>
+          <button
+            type="button"
+            className="linkbtn"
+            onClick={(e) => {
+              library.setFilters(NO_FILTERS);
+              // Clear puts you in search (the mock's clear-f), in the page or the sidebar it sits in.
+              e.currentTarget.closest("main, aside")?.querySelector<HTMLInputElement>('input[type="search"]')?.focus();
+            }}
+          >
             {S.library.clear}
           </button>
         </>
