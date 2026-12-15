@@ -95,6 +95,7 @@ func Run(t *testing.T, open func(t *testing.T) Store) {
 		"OwnersWithout":         testOwnersWithoutAccount,
 		"ArchiveSameServer":     testArchiveSameServer,
 		"Devices":               testDevices,
+		"NotifySettings":        testNotifySettings,
 		"Reports":               testReports,
 		"ReportList":            testReportList,
 		"Terms":                 testTerms,

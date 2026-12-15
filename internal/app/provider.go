@@ -29,7 +29,7 @@ func infrastructureSettings(c Config) infrastructure.Settings {
 		S3: infrastructure.S3Settings{Endpoint: c.S3.Endpoint, PublicEndpoint: c.S3.PublicEndpoint, Region: c.S3.Region,
 			Bucket: c.S3.Bucket, AccessKey: c.S3.AccessKey, SecretKey: c.S3.SecretKey, Checksum: c.S3.Checksum},
 		VAPIDSubject: c.VAPIDSubject, ExpoEnabled: c.ExpoEnabled, ExpoAccessToken: c.ExpoAccessToken,
-		FCMServiceAccount: c.FCMServiceAccount, SMTPURL: c.Accounts.SMTPURL, SMTPFrom: c.Accounts.SMTPFrom,
+		FCMServiceAccount: c.FCMServiceAccount, PushRelay: c.PushRelay, SMTPURL: c.Accounts.SMTPURL, SMTPFrom: c.Accounts.SMTPFrom,
 		SSOAllowHTTP: c.SSOAllowHTTP}
 }
 

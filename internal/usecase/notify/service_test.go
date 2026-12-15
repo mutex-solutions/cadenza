@@ -116,8 +116,9 @@ func TestQuestionNotifiesWithAgentMachineAndTitle(t *testing.T) {
 		t.Fatalf("want post + question notifications, got %d: %+v", len(msgs), msgs)
 	}
 	q := msgs[1]
-	if q.Title != "Claude Code · vm-03 — keep promo field visible?" || q.Body != "Is waiting for your answer." || !strings.HasPrefix(q.URL, "/t/t_") {
-		t.Fatalf("question notification %+v", q)
+	if q.Title != "Claude Code is waiting for your answer · vm-03" || q.Body != "Open Cadenza to see it." || !strings.HasPrefix(q.URL, "/a/t_") ||
+		q.Kind != notifydomain.KindQuestion || q.Badge != 1 {
+		t.Fatalf("question notification with private titles (the default) %+v", q)
 	}
 }
 
@@ -150,7 +151,7 @@ func TestPostCooldownAndFinished(t *testing.T) {
 	}
 	drain(t, e, sub)
 	msgs := e.Push.Messages()
-	if len(msgs) != 3 || msgs[2].Body != "Finished: ready for your review." {
+	if len(msgs) != 3 || msgs[2].Title != "Claude Code has finished · vm-03" {
 		t.Fatalf("finished notification: %+v", msgs)
 	}
 	// Replies and deliveries never notify.

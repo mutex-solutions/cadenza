@@ -53,6 +53,8 @@ var NotArchived = map[string]string{
 	"web_sessions":      "devices sign in again (R75)",
 	"devices":           "devices are not exported (R75)",
 	"notifications":     "a log of what was sent to devices",
+	"notify_settings":   "notification choices are made again on the new server, with its devices",
+	"notified_events":   "which events already notified; the event log is not exported either",
 	"pairings":          "machines pair again (R75)",
 	"events":            "the live stream's log",
 	"access_requests":   "they end with the sessions that made them",

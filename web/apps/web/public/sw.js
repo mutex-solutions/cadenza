@@ -66,7 +66,7 @@ self.addEventListener("fetch", (event) => {
   }
 });
 
-/** Reads the server's message: {title, body, url, thread_id}. */
+/** Reads the server's message: {title, body, url, thread_id, badge}. */
 function parsePush(data) {
   let msg = {};
   try {
@@ -79,19 +79,30 @@ function parsePush(data) {
     body: typeof msg.body === "string" ? msg.body : "",
     url: typeof msg.url === "string" && msg.url.startsWith("/") ? msg.url : "/",
     tag: typeof msg.thread_id === "string" ? msg.thread_id : undefined,
+    badge: Number.isInteger(msg.badge) && msg.badge >= 0 ? msg.badge : undefined,
   };
+}
+
+/** Shows how many things need you on the installed app's icon, where the browser can. */
+function setBadge(count) {
+  const nav = self.navigator;
+  if (count === undefined || !nav || typeof nav.setAppBadge !== "function") return Promise.resolve();
+  return (count > 0 ? nav.setAppBadge(count) : nav.clearAppBadge()).catch(() => undefined);
 }
 
 self.addEventListener("push", (event) => {
   const m = parsePush(event.data);
   event.waitUntil(
-    self.registration.showNotification(m.title, {
-      body: m.body,
-      tag: m.tag,
-      icon: "/icon-192.png",
-      badge: "/icon-192.png",
-      data: { url: m.url },
-    }),
+    Promise.all([
+      self.registration.showNotification(m.title, {
+        body: m.body,
+        tag: m.tag,
+        icon: "/icon-192.png",
+        badge: "/icon-192.png",
+        data: { url: m.url },
+      }),
+      setBadge(m.badge),
+    ]),
   );
 });
 

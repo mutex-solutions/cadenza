@@ -18,7 +18,8 @@ import (
 
 // NewNotify builds notifications and push.
 func NewNotify(repo notifydomain.Repo, push Push, lib *library.Service, clock kernel.Clock, log *slog.Logger) *notify.Service {
-	return notify.NewService(repo, push.Senders, lib, clock, log, push.VAPIDPublicKey)
+	return notify.NewService(notify.Deps{Repo: repo, Senders: push.Senders, Describe: lib, Counter: lib, Clock: clock, Log: log,
+		VAPIDPublicKey: push.VAPIDPublicKey, RelayURL: push.RelayURL, RelayServer: push.RelayServer})
 }
 
 // NewLegal builds reports, takedowns and the terms people accept.

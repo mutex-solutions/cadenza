@@ -39,6 +39,25 @@ func (q *Queries) AppendEvent(ctx context.Context, arg AppendEventParams) (int64
 	return seq, err
 }
 
+const claimNotifiedEvent = `-- name: ClaimNotifiedEvent :execrows
+INSERT INTO notified_events (owner_id, event_seq, created_at) VALUES (?1, ?2, ?3)
+ON CONFLICT (owner_id, event_seq) DO NOTHING
+`
+
+type ClaimNotifiedEventParams struct {
+	OwnerID   string
+	EventSeq  int64
+	CreatedAt int64
+}
+
+func (q *Queries) ClaimNotifiedEvent(ctx context.Context, arg ClaimNotifiedEventParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, claimNotifiedEvent, arg.OwnerID, arg.EventSeq, arg.CreatedAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const createDevice = `-- name: CreateDevice :exec
 INSERT INTO devices (id, owner_id, provider, token, name, created_at, last_ok_at, disabled_at)
 VALUES (?1, ?2, ?3, ?4, ?5, ?6,
@@ -71,9 +90,9 @@ func (q *Queries) CreateDevice(ctx context.Context, arg CreateDeviceParams) erro
 }
 
 const createNotification = `-- name: CreateNotification :exec
-INSERT INTO notifications (id, owner_id, device_id, provider, title, body, thread_id, status, error, created_at)
+INSERT INTO notifications (id, owner_id, device_id, provider, title, body, thread_id, status, error, created_at, kind)
 VALUES (?1, ?2, ?3, ?4, ?5, ?6,
-  ?7, ?8, ?9, ?10)
+  ?7, ?8, ?9, ?10, ?11)
 `
 
 type CreateNotificationParams struct {
@@ -87,6 +106,7 @@ type CreateNotificationParams struct {
 	Status    string
 	Error     string
 	CreatedAt int64
+	Kind      string
 }
 
 func (q *Queries) CreateNotification(ctx context.Context, arg CreateNotificationParams) error {
@@ -101,6 +121,7 @@ func (q *Queries) CreateNotification(ctx context.Context, arg CreateNotification
 		arg.Status,
 		arg.Error,
 		arg.CreatedAt,
+		arg.Kind,
 	)
 	return err
 }
@@ -240,6 +261,17 @@ func (q *Queries) GetFile(ctx context.Context, arg GetFileParams) (File, error) 
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const getNotifySettings = `-- name: GetNotifySettings :one
+SELECT settings FROM notify_settings WHERE owner_id = ?1
+`
+
+func (q *Queries) GetNotifySettings(ctx context.Context, ownerID string) (string, error) {
+	row := q.db.QueryRowContext(ctx, getNotifySettings, ownerID)
+	var settings string
+	err := row.Scan(&settings)
+	return settings, err
 }
 
 const getSetting = `-- name: GetSetting :one
@@ -405,6 +437,33 @@ func (q *Queries) ListEvents(ctx context.Context, arg ListEventsParams) ([]Event
 	return items, nil
 }
 
+const listHeldOwners = `-- name: ListHeldOwners :many
+SELECT DISTINCT owner_id FROM notifications WHERE status = 'held' ORDER BY owner_id
+`
+
+func (q *Queries) ListHeldOwners(ctx context.Context) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listHeldOwners)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var owner_id string
+		if err := rows.Scan(&owner_id); err != nil {
+			return nil, err
+		}
+		items = append(items, owner_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listLatestTemplates = `-- name: ListLatestTemplates :many
 SELECT t.owner_id, t.name, t.version, t.source, t.definition, t.created_at FROM templates t
 WHERE t.owner_id = ?1
@@ -443,7 +502,7 @@ func (q *Queries) ListLatestTemplates(ctx context.Context, ownerID string) ([]Te
 }
 
 const listNotifications = `-- name: ListNotifications :many
-SELECT id, owner_id, device_id, provider, title, body, thread_id, status, error, created_at FROM notifications WHERE owner_id = ?1 ORDER BY created_at DESC LIMIT CAST(?2 AS BIGINT)
+SELECT id, owner_id, device_id, provider, title, body, thread_id, status, error, created_at, kind FROM notifications WHERE owner_id = ?1 ORDER BY created_at DESC LIMIT CAST(?2 AS BIGINT)
 `
 
 type ListNotificationsParams struct {
@@ -471,6 +530,7 @@ func (q *Queries) ListNotifications(ctx context.Context, arg ListNotificationsPa
 			&i.Status,
 			&i.Error,
 			&i.CreatedAt,
+			&i.Kind,
 		); err != nil {
 			return nil, err
 		}
@@ -507,6 +567,15 @@ func (q *Queries) OldestEventSeq(ctx context.Context, ownerID string) (int64, er
 	return oldest, err
 }
 
+const pruneNotifiedEvents = `-- name: PruneNotifiedEvents :exec
+DELETE FROM notified_events WHERE created_at < ?1
+`
+
+func (q *Queries) PruneNotifiedEvents(ctx context.Context, before int64) error {
+	_, err := q.db.ExecContext(ctx, pruneNotifiedEvents, before)
+	return err
+}
+
 const recordUpload = `-- name: RecordUpload :exec
 INSERT INTO file_uploads (owner_id, sha256, session_id, created_at)
 VALUES (?1, ?2, ?3, ?4)
@@ -528,6 +597,18 @@ func (q *Queries) RecordUpload(ctx context.Context, arg RecordUploadParams) erro
 		arg.CreatedAt,
 	)
 	return err
+}
+
+const releaseHeldNotifications = `-- name: ReleaseHeldNotifications :execrows
+UPDATE notifications SET status = 'summarized' WHERE owner_id = ?1 AND status = 'held'
+`
+
+func (q *Queries) ReleaseHeldNotifications(ctx context.Context, ownerID string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, releaseHeldNotifications, ownerID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const saveFile = `-- name: SaveFile :exec
@@ -554,6 +635,22 @@ func (q *Queries) SaveFile(ctx context.Context, arg SaveFileParams) error {
 		arg.Name,
 		arg.CreatedAt,
 	)
+	return err
+}
+
+const saveNotifySettings = `-- name: SaveNotifySettings :exec
+INSERT INTO notify_settings (owner_id, settings, updated_at) VALUES (?1, ?2, ?3)
+ON CONFLICT (owner_id) DO UPDATE SET settings = excluded.settings, updated_at = excluded.updated_at
+`
+
+type SaveNotifySettingsParams struct {
+	OwnerID   string
+	Settings  string
+	UpdatedAt int64
+}
+
+func (q *Queries) SaveNotifySettings(ctx context.Context, arg SaveNotifySettingsParams) error {
+	_, err := q.db.ExecContext(ctx, saveNotifySettings, arg.OwnerID, arg.Settings, arg.UpdatedAt)
 	return err
 }
 

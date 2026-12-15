@@ -1,0 +1,172 @@
+package relaypush_test
+
+import (
+	"bytes"
+	"context"
+	"crypto/ed25519"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"sort"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/domain/notifydomain"
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/push/relaypush"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/testkit"
+	"github.com/mutex-solutions/cadenza/internal/testkit/relaytest"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
+	"github.com/mutex-solutions/cadenza/internal/usecase/notify"
+)
+
+var ctx = context.Background()
+
+var handleKey = bytes.Repeat([]byte{7}, 32)
+
+// world is a relay stand-in and a sender signed with a fixed key.
+func world(t *testing.T) (*relaytest.Relay, *relaypush.Sender, *httptest.Server) {
+	t.Helper()
+	relay := relaytest.New(handleKey, time.Now)
+	srv := httptest.NewServer(relay)
+	t.Cleanup(srv.Close)
+	s, err := relaypush.New(relaypush.Config{URL: srv.URL, Key: ed25519.NewKeyFromSeed(bytes.Repeat([]byte{1}, 32))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return relay, s, srv
+}
+
+// register is what the app does: get a handle from the relay for this server.
+func register(t *testing.T, srv *httptest.Server, server, token string) json.RawMessage {
+	t.Helper()
+	body, _ := json.Marshal(map[string]string{"platform": "fcm", "token": token, "server": server})
+	resp, err := http.Post(srv.URL+relaypush.PathHandles, "application/json", bytes.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var out relaypush.Token
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil || out.Handle == "" {
+		t.Fatalf("handle: %v", err)
+	}
+	tok, _ := json.Marshal(out)
+	return tok
+}
+
+func TestSendCarriesKindIDAndBadgeOnly(t *testing.T) {
+	relay, s, srv := world(t)
+	tok := register(t, srv, s.ServerID(), "native-1")
+	msg := notify.Message{Kind: notifydomain.KindQuestion, Title: "Claude Code · vm — launch codes?", Body: "secret body", ThreadID: "t_9",
+		URL: "/a/t_9", Badge: 3, Data: map[string]string{"request": "ar_1"}}
+	if _, err := s.Send(ctx, tok, msg); err != nil {
+		t.Fatal(err)
+	}
+	d := relay.Delivered()
+	if len(d) != 1 || d[0].Token != "native-1" || d[0].Kind != notifydomain.KindQuestion || d[0].ID != "t_9" || d[0].Badge != 3 || d[0].Server != s.ServerID() {
+		t.Fatalf("delivered %+v", d)
+	}
+	var fields map[string]any
+	if err := json.Unmarshal(d[0].Body, &fields); err != nil {
+		t.Fatal(err)
+	}
+	keys := make([]string, 0, len(fields))
+	for k := range fields {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	if strings.Join(keys, ",") != "badge,handle,id,kind,ts,v" {
+		t.Fatalf("the push has exactly the protocol's fields, got %v", keys)
+	}
+	for _, text := range []string{"launch", "secret", "Claude", "/a/", "ar_1"} {
+		if bytes.Contains(d[0].Body, []byte(text)) {
+			t.Fatalf("the relay payload carries %q: %s", text, d[0].Body)
+		}
+	}
+}
+
+func TestGoneAndForeignHandles(t *testing.T) {
+	relay, s, srv := world(t)
+	relay.Unregister("native-2")
+	if res, err := s.Send(ctx, register(t, srv, s.ServerID(), "native-2"), notify.Message{Kind: notifydomain.KindTest}); err != nil || !res.Gone {
+		t.Fatalf("an unregistered token is gone: %+v %v", res, err)
+	}
+	other := register(t, srv, "someone-else", "native-3")
+	if _, err := s.Send(ctx, other, notify.Message{Kind: notifydomain.KindTest}); !kernel.Is(err, kernel.KindUnavailable) {
+		t.Fatalf("a handle made for another server is refused: %v", err)
+	}
+	if _, err := s.Send(ctx, json.RawMessage(`"x"`), notify.Message{Kind: notifydomain.KindTest}); !kernel.Is(err, kernel.KindInvalid) {
+		t.Fatalf("bad token: %v", err)
+	}
+}
+
+func TestRelayRefusesTextAndBadSignatures(t *testing.T) {
+	_, s, srv := world(t)
+	key := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{1}, 32))
+	handle, _ := relaytest.Seal(handleKey, relaytest.Sealed{Platform: "fcm", Token: "n", Server: s.ServerID()})
+	post := func(body []byte, sig []byte) int {
+		req, _ := http.NewRequest(http.MethodPost, srv.URL+relaypush.PathPush, bytes.NewReader(body))
+		req.Header.Set(relaypush.HeaderKey, b64(key.Public().(ed25519.PublicKey)))
+		req.Header.Set(relaypush.HeaderSignature, b64(sig))
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = io.Copy(io.Discard, resp.Body)
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+	now := time.Now().Unix()
+	withText, _ := json.Marshal(map[string]any{"v": 1, "handle": handle, "kind": "question", "id": "t_1", "badge": 0, "ts": now, "title": "hi"})
+	if code := post(withText, ed25519.Sign(key, withText)); code != http.StatusBadRequest {
+		t.Fatalf("a push with a title must be refused, got %d", code)
+	}
+	ok, _ := json.Marshal(relaypush.Push{V: 1, Handle: handle, Kind: "question", ID: "t_1", TS: now})
+	if code := post(ok, ed25519.Sign(key, []byte("other"))); code != http.StatusUnauthorized {
+		t.Fatalf("a bad signature must be refused, got %d", code)
+	}
+	old, _ := json.Marshal(relaypush.Push{V: 1, Handle: handle, Kind: "question", ID: "t_1", TS: now - 3600})
+	if code := post(old, ed25519.Sign(key, old)); code != http.StatusBadRequest {
+		t.Fatalf("an old push must be refused, got %d", code)
+	}
+}
+
+// TestNotificationsThroughTheRelay runs the notification service against the
+// relay stand-in: an agent's question reaches the phone as kind and id only,
+// even with private titles off.
+func TestNotificationsThroughTheRelay(t *testing.T) {
+	relay, s, srv := world(t)
+	e := testkit.New(t)
+	svc := notify.NewService(notify.Deps{Repo: e.Store.Notify(), Senders: []notify.Sender{s}, Describe: e.Library, Counter: e.Library,
+		Clock: e.Clock, Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	owner, _ := e.Owner(t)
+	set := notifydomain.DefaultPreferences()
+	set.PrivateTitles = false
+	if _, err := svc.SaveSettings(ctx, owner, set); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Register(ctx, owner, notify.DeviceInput{Provider: relaypush.Provider, Token: register(t, srv, s.ServerID(), "phone")}); err != nil {
+		t.Fatal(err)
+	}
+	_, a := e.Session(t, e.Machine(t, "vm-03"), "s1")
+	sub := e.Bus.Subscribe(20)
+	defer sub.Close()
+	if _, err := e.Library.Ask(ctx, a, library.AskInput{Title: "Plan", Text: "q?", Notify: "launch codes?", RetryID: "q1"}); err != nil {
+		t.Fatal(err)
+	}
+	for len(sub.C) > 0 {
+		if err := svc.Handle(ctx, <-sub.C); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d := relay.Delivered()
+	if len(d) != 1 || d[0].Kind != notifydomain.KindQuestion || !strings.HasPrefix(d[0].ID, "t_") || d[0].Badge != 1 {
+		t.Fatalf("delivered %+v", d)
+	}
+	if bytes.Contains(d[0].Body, []byte("launch")) || bytes.Contains(d[0].Body, []byte("Plan")) {
+		t.Fatalf("the relay saw agent text: %s", d[0].Body)
+	}
+}

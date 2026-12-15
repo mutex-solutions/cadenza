@@ -1,6 +1,7 @@
 package specmap
 
 import (
+	"github.com/mutex-solutions/cadenza/internal/domain/notifydomain"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/notify"
 )
@@ -42,4 +43,16 @@ func NotificationLogToSpec(v notify.NotificationLog) spec.NotificationLog {
 // PushConfigToSpec converts the use case's PushConfig to the contract's.
 func PushConfigToSpec(v notify.PushConfig) spec.PushConfig {
 	return spec.PushConfig(v)
+}
+
+// NotificationSettingsToSpec converts the owner's notification choices to the contract's.
+func NotificationSettingsToSpec(v notifydomain.Preferences) spec.NotificationSettings {
+	return spec.NotificationSettings{Question: v.Question, Review: v.Review, Request: v.Request, Publish: v.Publish,
+		PrivateTitles: v.PrivateTitles, Quiet: spec.QuietHours(v.Quiet)}
+}
+
+// NotificationSettingsFromSpec converts the contract's notification choices to the domain's.
+func NotificationSettingsFromSpec(v spec.NotificationSettings) notifydomain.Preferences {
+	return notifydomain.Preferences{Question: v.Question, Review: v.Review, Request: v.Request, Publish: v.Publish,
+		PrivateTitles: v.PrivateTitles, Quiet: notifydomain.QuietHours(v.Quiet)}
 }

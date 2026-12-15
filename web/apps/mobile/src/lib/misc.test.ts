@@ -95,6 +95,7 @@ describe("navigation", () => {
       { id: "t_81", origin: "https://cz.example.com" },
     ],
     [{ thread_id: "t_9" }, { id: "t_9" }],
+    [{ kind: "question", id: "t_7", badge: "2", server: "relay-server-id" }, { id: "t_7" }],
     [{ url: "/machines" }, null],
     [{ thread_id: "../x" }, null],
     [null, null],

@@ -1,0 +1,28 @@
+# The Cadenza push relay on Cloudflare Workers (ADR-0016).
+# Deploy: npx wrangler@<a release at least 14 days old> deploy, from this folder.
+# Secrets (never in this file): wrangler secret put HANDLE_KEY, FCM_SERVICE_ACCOUNT, APNS_KEY.
+name = "cadenza-relay"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+workers_dev = false
+routes = [{ pattern = "push.mutex.solutions", custom_domain = true }]
+
+[vars]
+APNS_KEY_ID = ""
+APNS_TEAM_ID = ""
+APNS_TOPIC = "dev.cadenza.app"
+
+# Per server and per handle: 120 pushes a minute.
+[[ratelimits]]
+name = "PUSH_LIMIT"
+namespace_id = "1001"
+simple = { limit = 120, period = 60 }
+
+# Per client address: 30 handle registrations a minute.
+[[ratelimits]]
+name = "HANDLE_LIMIT"
+namespace_id = "1002"
+simple = { limit = 30, period = 60 }
+
+[observability]
+enabled = true
