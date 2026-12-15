@@ -104,7 +104,7 @@ func TestUploadsAreYours(t *testing.T) {
 	f := setup(t)
 	f.post(t, "Checkout")
 	up := f.upload(t, "Mockups", "m")
-	p := f.page(t, library.LibraryQuery{Who: librarydomain.WhoYours})
+	p := f.page(t, library.Query{Who: librarydomain.WhoYours})
 	if len(p.Items) != 1 || p.Items[0].ID != up.ArtifactID || p.Items[0].Author != permissiondomain.AuthorOwner || p.Counts.Matching != 1 ||
 		p.Counts.Total != 2 {
 		t.Fatalf("Yours keeps it: %+v", p)
@@ -152,7 +152,7 @@ func TestUploadRefusals(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	if p := f.page(t, library.LibraryQuery{}); len(p.Items) != 0 {
+	if p := f.page(t, library.Query{}); len(p.Items) != 0 {
 		t.Fatalf("nothing was made: %+v", p.Items)
 	}
 }
@@ -323,10 +323,10 @@ func TestRename(t *testing.T) {
 	if err := f.Library.Rename(ctx, f.owner, c.ArtifactID, "Launch checklist"); err != nil {
 		t.Fatal(err)
 	}
-	if p := f.page(t, library.LibraryQuery{Q: "launch"}); len(p.Items) != 1 || p.Items[0].Title != "Launch checklist" {
+	if p := f.page(t, library.Query{Q: "launch"}); len(p.Items) != 1 || p.Items[0].Title != "Launch checklist" {
 		t.Fatalf("the new name is found: %+v", p.Items)
 	}
-	if p := f.page(t, library.LibraryQuery{Q: "roadmap"}); len(p.Items) != 0 {
+	if p := f.page(t, library.Query{Q: "roadmap"}); len(p.Items) != 0 {
 		t.Fatalf("the old name is not: %+v", p.Items)
 	}
 	agents := f.post(t, "Checkout")

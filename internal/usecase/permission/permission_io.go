@@ -29,7 +29,7 @@ type ArtifactAccessInput struct {
 	Hidden    bool   `json:"hidden"`
 }
 
-// Grant is one explicit permission for a session or a machine to read an
+// GrantView is one explicit permission for a session or a machine to read an
 // artifact.
 type GrantView struct {
 	ID         string `json:"id"`
@@ -81,7 +81,7 @@ type AccessRequestList struct {
 	Requests []AccessRequest `json:"requests"`
 }
 
-// Mute stops requests from a session or a machine.
+// MuteView stops requests from a session or a machine.
 type MuteView struct {
 	ID        string `json:"id"`
 	Scope     string `json:"scope"`

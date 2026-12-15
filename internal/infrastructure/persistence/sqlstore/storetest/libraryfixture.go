@@ -206,7 +206,7 @@ func addOtherOwner(t *testing.T, s Store) {
 }
 
 // expect is what a page walk and the counts should return for f.
-func (fx *libraryFixture) expect(f library.Filter) (ids []string, counts library.LibraryCounts) {
+func (fx *libraryFixture) expect(f library.Filter) (ids []string, counts library.Counts) {
 	var rows []library.CountRow
 	var keep []refThread
 	for _, r := range fx.threads {

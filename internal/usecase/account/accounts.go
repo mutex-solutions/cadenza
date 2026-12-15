@@ -85,21 +85,21 @@ func (s *Service) CheckSignIn(ctx context.Context, id kernel.OwnerID) error {
 
 // Accounts lists every account with its role and usage (R66): names and
 // numbers, never content.
-func (s *Service) Accounts(ctx context.Context) (AccountList, error) {
+func (s *Service) Accounts(ctx context.Context) (List, error) {
 	all, err := s.d.Store.ListAccounts(ctx)
 	if err != nil {
-		return AccountList{}, err
+		return List{}, err
 	}
 	usage, err := s.d.Store.AllUsage(ctx)
 	if err != nil {
-		return AccountList{}, err
+		return List{}, err
 	}
-	out := AccountList{Accounts: make([]AccountView, 0, len(all))}
+	out := List{Accounts: make([]View, 0, len(all))}
 	for _, a := range all {
 		u := usage[a.ID]
 		q := s.quota(a.ID)
 		u.MaxArtifacts, u.MaxBytes = q.MaxArtifacts, q.MaxBytes
-		out.Accounts = append(out.Accounts, AccountView{ID: string(a.ID), Email: a.Email, Name: a.Name, Role: a.Role,
+		out.Accounts = append(out.Accounts, View{ID: string(a.ID), Email: a.Email, Name: a.Name, Role: a.Role,
 			Suspended: a.Suspended(), CreatedAt: kernel.Millis(a.CreatedAt), Usage: u})
 	}
 	return out, nil

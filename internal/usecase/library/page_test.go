@@ -13,22 +13,22 @@ import (
 func TestParseFilter(t *testing.T) {
 	cases := []struct {
 		name string
-		in   LibraryQuery
+		in   Query
 		want Filter
 		bad  bool
 	}{
-		{"empty is everything but archived", LibraryQuery{}, Filter{}, false},
-		{"all is no who", LibraryQuery{Who: librarydomain.WhoAll}, Filter{}, false},
-		{"flags and where", LibraryQuery{NeedsYou: true, Starred: true, Machine: "m_1", Session: "s_1", Archived: true, Who: librarydomain.WhoAgents},
+		{"empty is everything but archived", Query{}, Filter{}, false},
+		{"all is no who", Query{Who: librarydomain.WhoAll}, Filter{}, false},
+		{"flags and where", Query{NeedsYou: true, Starred: true, Machine: "m_1", Session: "s_1", Archived: true, Who: librarydomain.WhoAgents},
 			Filter{NeedsYou: true, Starred: true, MachineID: "m_1", SessionID: "s_1", Archived: true, Who: librarydomain.WhoAgents}, false},
-		{"also list, spaces and repeats", LibraryQuery{Also: "approved, public,approved,"},
+		{"also list, spaces and repeats", Query{Also: "approved, public,approved,"},
 			Filter{Also: []string{librarydomain.AlsoApproved, librarydomain.AlsoPublic}}, false},
-		{"search words", LibraryQuery{Q: "Fix  checkout"}, Filter{Words: []string{"fix", "checkout"}}, false},
-		{"unknown who", LibraryQuery{Who: "mine"}, Filter{}, true},
-		{"unknown also", LibraryQuery{Also: "approved,secret"}, Filter{}, true},
-		{"machine not UTF-8", LibraryQuery{Machine: "\xff"}, Filter{}, true},
-		{"session with NUL", LibraryQuery{Session: "s\x00"}, Filter{}, true},
-		{"search too long", LibraryQuery{Q: strings.Repeat("a", kernel.MaxParamBytes+1)}, Filter{}, true},
+		{"search words", Query{Q: "Fix  checkout"}, Filter{Words: []string{"fix", "checkout"}}, false},
+		{"unknown who", Query{Who: "mine"}, Filter{}, true},
+		{"unknown also", Query{Also: "approved,secret"}, Filter{}, true},
+		{"machine not UTF-8", Query{Machine: "\xff"}, Filter{}, true},
+		{"session with NUL", Query{Session: "s\x00"}, Filter{}, true},
+		{"search too long", Query{Q: strings.Repeat("a", kernel.MaxParamBytes+1)}, Filter{}, true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -101,11 +101,11 @@ func TestCursorRoundTrip(t *testing.T) {
 func TestRowGroupsAndItem(t *testing.T) {
 	agent := PageRow{ThreadRow: ThreadRow{Thread: Thread{ID: "t_1", MachineID: "m_1", SessionID: "s_1", Author: permissiondomain.AuthorAgent},
 		MachineName: "vm0"}, Repo: "acme/shop", Starred: true, NeedsYou: true}
-	if g := agent.Groups(); g != (LibraryGroups{Machine: "m:m_1", Author: librarydomain.GroupAgents}) {
+	if g := agent.Groups(); g != (GroupKeys{Machine: "m:m_1", Author: librarydomain.GroupAgents}) {
 		t.Fatalf("agent groups %+v", g)
 	}
 	yours := PageRow{ThreadRow: ThreadRow{Thread: Thread{Author: permissiondomain.AuthorOwner}}}
-	if g := yours.Groups(); g != (LibraryGroups{Machine: librarydomain.GroupYours, Author: librarydomain.GroupYours}) {
+	if g := yours.Groups(); g != (GroupKeys{Machine: librarydomain.GroupYours, Author: librarydomain.GroupYours}) {
 		t.Fatalf("owner groups %+v", g)
 	}
 	it := agent.Item()
@@ -122,15 +122,15 @@ func TestFoldCounts(t *testing.T) {
 		{Author: permissiondomain.AuthorOwner, Total: 2, Starred: 1, Matching: 2},
 		{MachineID: "m_gone", Author: permissiondomain.AuthorAgent, Total: 1, Matching: 1, NeedsYou: 1, MatchingNeedsYou: 1},
 	}
-	want := LibraryCounts{Total: 12, Matching: 6, NeedsYou: 4, Starred: 3,
-		Machines: []LibraryGroupCount{
+	want := Counts{Total: 12, Matching: 6, NeedsYou: 4, Starred: 3,
+		Machines: []GroupCount{
 			{Key: librarydomain.GroupYours, Total: 2, Matching: 2},
 			// A removed machine is no longer known: it sorts first among machines, by key.
 			{Key: "m:m_gone", Total: 1, Matching: 1, NeedsYou: 1},
 			{Key: "m:m_early", Name: "vm0", Total: 5, Matching: 3, NeedsYou: 1},
 			{Key: "m:m_late", Name: "macbook", Total: 4, Matching: 0},
 		},
-		Authors: []LibraryGroupCount{
+		Authors: []GroupCount{
 			{Key: librarydomain.GroupYours, Total: 2, Matching: 2},
 			{Key: librarydomain.GroupAgents, Total: 10, Matching: 4, NeedsYou: 2},
 		},

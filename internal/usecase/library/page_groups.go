@@ -8,16 +8,16 @@ import (
 )
 
 // Groups returns the row's group keys for each Group by choice (R87).
-func (r PageRow) Groups() LibraryGroups {
+func (r PageRow) Groups() GroupKeys {
 	if r.Author == permissiondomain.AuthorOwner {
-		return LibraryGroups{Machine: librarydomain.GroupYours, Author: librarydomain.GroupYours}
+		return GroupKeys{Machine: librarydomain.GroupYours, Author: librarydomain.GroupYours}
 	}
-	return LibraryGroups{Machine: librarydomain.GroupMachinePrefix + r.MachineID, Author: librarydomain.GroupAgents}
+	return GroupKeys{Machine: librarydomain.GroupMachinePrefix + r.MachineID, Author: librarydomain.GroupAgents}
 }
 
 // Item converts a row to its wire form.
-func (r PageRow) Item() LibraryItem {
-	return LibraryItem{ThreadSummary: r.Summary(), MachineID: r.MachineID, SessionID: r.SessionID, Repo: r.Repo,
+func (r PageRow) Item() Item {
+	return Item{ThreadSummary: r.Summary(), MachineID: r.MachineID, SessionID: r.SessionID, Repo: r.Repo,
 		Author: r.Author, Starred: r.Starred, NeedsYou: r.NeedsYou, Groups: r.Groups()}
 }
 
@@ -26,11 +26,11 @@ func (r PageRow) Item() LibraryItem {
 // yours, then machines in the order they were paired, then shared with you;
 // Group by Author is yours, agents, shared. A group with no artifacts is
 // left out, one with artifacts but no matches stays (its heading can say so).
-func FoldCounts(rows []CountRow) LibraryCounts {
-	c := LibraryCounts{Machines: []LibraryGroupCount{}, Authors: []LibraryGroupCount{}}
-	machines := map[string]*LibraryGroupCount{}
+func FoldCounts(rows []CountRow) Counts {
+	c := Counts{Machines: []GroupCount{}, Authors: []GroupCount{}}
+	machines := map[string]*GroupCount{}
 	paired := map[string]int64{}
-	authors := map[string]*LibraryGroupCount{}
+	authors := map[string]*GroupCount{}
 	for _, r := range rows {
 		c.Total += r.Total
 		c.Matching += r.Matching
@@ -62,16 +62,16 @@ func FoldCounts(rows []CountRow) LibraryCounts {
 	return c
 }
 
-func group(m map[string]*LibraryGroupCount, key string) *LibraryGroupCount {
+func group(m map[string]*GroupCount, key string) *GroupCount {
 	g, ok := m[key]
 	if !ok {
-		g = &LibraryGroupCount{Key: key}
+		g = &GroupCount{Key: key}
 		m[key] = g
 	}
 	return g
 }
 
-func add(g *LibraryGroupCount, r CountRow) {
+func add(g *GroupCount, r CountRow) {
 	g.Total += r.Total
 	g.Matching += r.Matching
 	g.NeedsYou += r.MatchingNeedsYou

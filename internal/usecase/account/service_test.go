@@ -123,7 +123,7 @@ func TestSuspendStopsEveryCredential(t *testing.T) {
 	mai, web := e.Member(t, "mai@acme.dev", account.RoleMember)
 	machineKey := pairAs(t, e, mai, "mai-laptop")
 	sessionKey, _ := e.Session(t, machineKey, "s1")
-	must(t, e.Accounts.Suspend(ctx, owner, mai, account.AccountSuspendInput{Suspended: true, Reason: "spam"}))
+	must(t, e.Accounts.Suspend(ctx, owner, mai, account.SuspendInput{Suspended: true, Reason: "spam"}))
 	for name, key := range map[string]string{"web": web, "machine": machineKey, "session": sessionKey} {
 		_, err := e.Access.Authenticate(ctx, key)
 		wantKind(t, err, kernel.KindForbidden, name+" key of a suspended account")
@@ -131,8 +131,8 @@ func TestSuspendStopsEveryCredential(t *testing.T) {
 	_, err := e.SignIn(mai)
 	wantKind(t, err, kernel.KindForbidden, "signing in while suspended")
 	wantKind(t, e.Accounts.CheckSignIn(ctx, mai), kernel.KindForbidden, "sign-in check")
-	wantKind(t, e.Accounts.Suspend(ctx, mai, owner, account.AccountSuspendInput{Suspended: true}), kernel.KindForbidden, "suspending the owner")
-	must(t, e.Accounts.Suspend(ctx, owner, mai, account.AccountSuspendInput{}))
+	wantKind(t, e.Accounts.Suspend(ctx, mai, owner, account.SuspendInput{Suspended: true}), kernel.KindForbidden, "suspending the owner")
+	must(t, e.Accounts.Suspend(ctx, owner, mai, account.SuspendInput{}))
 	if _, err := e.Access.Authenticate(ctx, sessionKey); err != nil {
 		t.Fatalf("after lifting: %v", err)
 	}

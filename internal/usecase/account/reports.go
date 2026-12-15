@@ -39,16 +39,16 @@ func (s *Service) FileReport(ctx context.Context, in NewReport) (string, error) 
 }
 
 // Reports lists reports, open first, without their snapshots.
-func (s *Service) Reports(ctx context.Context) (AccountReportList, error) {
+func (s *Service) Reports(ctx context.Context) (ReportList, error) {
 	list, err := s.d.Store.ListAccountReports(ctx)
 	if err != nil {
-		return AccountReportList{}, err
+		return ReportList{}, err
 	}
 	names, err := s.labels(ctx)
 	if err != nil {
-		return AccountReportList{}, err
+		return ReportList{}, err
 	}
-	out := AccountReportList{Reports: make([]ReportSummary, 0, len(list))}
+	out := ReportList{Reports: make([]ReportSummary, 0, len(list))}
 	for i := range list {
 		out.Reports = append(out.Reports, summary(&list[i], names))
 	}
@@ -128,7 +128,7 @@ func (s *Service) act(ctx context.Context, admin kernel.OwnerID, rep *Report, ac
 		}
 		return s.d.Remover.RemoveReported(ctx, *rep)
 	case ReportSuspended:
-		return s.Suspend(ctx, admin, rep.AccountID, AccountSuspendInput{Suspended: true, Reason: "report " + rep.ID})
+		return s.Suspend(ctx, admin, rep.AccountID, SuspendInput{Suspended: true, Reason: "report " + rep.ID})
 	}
 	return kernel.Invalid("the action is dismissed, removed or suspended, not %q", action)
 }

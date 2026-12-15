@@ -37,8 +37,8 @@ type Usage struct {
 	MaxBytes     int64 `json:"max_bytes"`
 }
 
-// Account is one account as admins see it: names and numbers, never content (R66).
-type AccountView struct {
+// View is one account as admins see it: names and numbers, never content (R66).
+type View struct {
 	ID        string `json:"id"`
 	Email     string `json:"email"`
 	Name      string `json:"name"`
@@ -48,19 +48,19 @@ type AccountView struct {
 	Usage     Usage  `json:"usage"`
 }
 
-// AccountList is every account on the server.
-type AccountList struct {
-	Accounts []AccountView `json:"accounts"`
+// List is every account on the server.
+type List struct {
+	Accounts []View `json:"accounts"`
 }
 
-// AccountSuspendInput suspends an account or lifts the suspension.
-type AccountSuspendInput struct {
+// SuspendInput suspends an account or lifts the suspension.
+type SuspendInput struct {
 	Suspended bool   `json:"suspended"`
 	Reason    string `json:"reason,omitempty"`
 }
 
-// AccountQuotaInput sets one account's limits; 0 means the server's default.
-type AccountQuotaInput struct {
+// QuotaInput sets one account's limits; 0 means the server's default.
+type QuotaInput struct {
 	MaxArtifacts int64 `json:"max_artifacts"`
 	MaxBytes     int64 `json:"max_bytes"`
 }
@@ -71,7 +71,7 @@ type InviteInput struct {
 	Role  string `json:"role"` // member (default) or admin
 }
 
-// Invite is a pending invitation.
+// InviteView is a pending invitation.
 type InviteView struct {
 	ID        string `json:"id"`
 	Email     string `json:"email"`
@@ -129,8 +129,8 @@ type ReportSummary struct {
 	CreatedAt   int64  `json:"created_at"`
 }
 
-// AccountReportList is the reports, open first.
-type AccountReportList struct {
+// ReportList is the reports, open first.
+type ReportList struct {
 	Reports []ReportSummary `json:"reports"`
 }
 

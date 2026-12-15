@@ -77,7 +77,7 @@ type DecideReportInput struct {
 	Note   string `json:"note,omitempty"` // why, for the record
 }
 
-// Report is one report as the operator sees it.
+// OperatorReport is one report as the operator sees it.
 type OperatorReport struct {
 	ID        string `json:"id"`
 	Reason    string `json:"reason"`
@@ -94,7 +94,7 @@ type OperatorReport struct {
 	Counter *OperatorCounter `json:"counter,omitempty"`
 }
 
-// Counter is a counter-notice as the operator sees it.
+// OperatorCounter is a counter-notice as the operator sees it.
 type OperatorCounter struct {
 	Name         string `json:"name"`
 	Email        string `json:"email"`

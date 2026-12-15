@@ -20,7 +20,7 @@ func testLibraryHostile(t *testing.T, s Store) {
 	svc := library.NewService(library.Deps{Store: s.Library(), Publisher: eventlog.NewBus(0), Clock: kernel.NewFakeClock(t0)})
 	long := strings.Repeat("m", kernel.MaxIDBytes+1)
 	cursor := func(id string) string { return library.Cursor{UpdatedAt: 1, ID: id}.String() }
-	for name, q := range map[string]library.LibraryQuery{
+	for name, q := range map[string]library.Query{
 		"machine not UTF-8": {Machine: "\xff"},
 		"machine with NUL":  {Machine: "m\x00"},
 		"machine too long":  {Machine: long},
@@ -36,7 +36,7 @@ func testLibraryHostile(t *testing.T, s Store) {
 		}
 	}
 	for _, q := range []string{`"`, `a"b`, `o'brien`, `100%`, `_`, `*`, `)(`, `NEAR(a b)`, `a OR b`, `-x`, `:*`, `\`, `'':*`} {
-		page, err := svc.Library(ctx, owner, library.LibraryQuery{Q: q, Archived: true})
+		page, err := svc.Library(ctx, owner, library.Query{Q: q, Archived: true})
 		if err != nil {
 			t.Fatalf("search %q: %v", q, err)
 		}
@@ -46,7 +46,7 @@ func testLibraryHostile(t *testing.T, s Store) {
 		}
 	}
 	for _, id := range []string{`m'1`, `m"1`, `%`, `_`} {
-		page, err := svc.Library(ctx, owner, library.LibraryQuery{Machine: id, Session: id})
+		page, err := svc.Library(ctx, owner, library.Query{Machine: id, Session: id})
 		if err != nil || len(page.Items) != 0 {
 			t.Errorf("machine %q: %d items, %v", id, len(page.Items), err)
 		}

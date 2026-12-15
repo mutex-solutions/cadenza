@@ -46,7 +46,7 @@ type DraftOutput struct {
 	UpdatedAt int64  `json:"updated_at"`
 }
 
-// Draft is a canvas draft: private to the owner, never readable by agents
+// DraftView is a canvas draft: private to the owner, never readable by agents
 // and never copied anywhere. Body is Markdown; files attached inside it are
 // written as ![name](file:<sha256>).
 type DraftView struct {

@@ -60,7 +60,7 @@ func assertDeleted(t *testing.T, f *fixture, id, kept, draft string) {
 	if _, err := f.Library.ThreadView(ctx, f.owner, id); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatalf("the owner no longer sees it: %v", err)
 	}
-	for _, q := range []library.LibraryQuery{{}, {Archived: true}, {Q: "plan"}, {Starred: true}, {Who: librarydomain.WhoYours}} {
+	for _, q := range []library.Query{{}, {Archived: true}, {Q: "plan"}, {Starred: true}, {Who: librarydomain.WhoYours}} {
 		p := f.page(t, q)
 		if len(p.Items) != 1 || p.Items[0].ID != kept || p.Counts.Total != 1 || p.Counts.Starred != 1 {
 			t.Fatalf("%+v: only the other canvas is left: %+v %+v", q, ids(p.Items), p.Counts)
@@ -107,7 +107,7 @@ func TestWhoCanReadOwnerArtifacts(t *testing.T) {
 	if !readable(t, f, f.a, up.ArtifactID, kernel.KindForbidden) {
 		t.Fatal("a machine rule opens it below level 4")
 	}
-	if p := f.page(t, library.LibraryQuery{Also: librarydomain.AlsoReadable}); len(p.Items) != 1 {
+	if p := f.page(t, library.Query{Also: librarydomain.AlsoReadable}); len(p.Items) != 1 {
 		t.Fatalf("it counts as readable beyond the level: %+v", p.Items)
 	}
 	_ = f.Permission.SetArtifactAccess(ctx, f.owner, up.ArtifactID, permission.ArtifactAccessInput{Rule: permissiondomain.RuleFollow, Hidden: true})

@@ -108,7 +108,7 @@ type SigninDeviceList struct {
 	Devices []SigninDevice `json:"devices"`
 }
 
-// SecurityEntry is one line of the security log.
+// SecurityEntryView is one line of the security log.
 type SecurityEntryView struct {
 	ID     string `json:"id"`
 	At     int64  `json:"at"`
@@ -151,7 +151,7 @@ type SigninSettings struct {
 	RedirectURI string `json:"redirect_uri"`
 }
 
-// SSOSettings configure company SSO. ClientSecret is write-only: it is never
+// SSOSettingsView configure company SSO. ClientSecret is write-only: it is never
 // returned; an empty one on save keeps the stored secret.
 type SSOSettingsView struct {
 	On           bool     `json:"on"`

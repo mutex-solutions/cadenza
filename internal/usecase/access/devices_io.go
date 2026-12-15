@@ -40,7 +40,7 @@ type PendingDeviceList struct {
 	Requests []PendingDevice `json:"requests"`
 }
 
-// TrustedDevice is an approved phone or browser (Signed-in devices).
+// TrustedDeviceView is an approved phone or browser (Signed-in devices).
 type TrustedDeviceView struct {
 	ID         string `json:"id"`
 	Name       string `json:"name"`

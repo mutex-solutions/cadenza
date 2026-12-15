@@ -8,7 +8,7 @@ var RetentionChoices = []int{0, 30, 90}
 // stay before they are removed for good (ADR-0017).
 const DeleteGraceDays = 7
 
-// Retention is how long archived artifacts are kept.
+// RetentionSetting is how long archived artifacts are kept.
 type RetentionSetting struct {
 	// ArchivedDays: an artifact archived this many days ago is deleted; 0
 	// keeps archived artifacts.

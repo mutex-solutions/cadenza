@@ -10,7 +10,7 @@ import (
 // Suspend stops an account or lets it in again. A suspended account's
 // sign-ins, machine and session keys stop at once (access.Gate) and its
 // public pages go offline (share hosts check Suspended). Nothing is deleted.
-func (s *Service) Suspend(ctx context.Context, actor, id kernel.OwnerID, in AccountSuspendInput) error {
+func (s *Service) Suspend(ctx context.Context, actor, id kernel.OwnerID, in SuspendInput) error {
 	err := s.changeOther(ctx, actor, id, func(r Repo, _, _ *Account) error {
 		var at = s.d.Clock.Now()
 		atp := &at
@@ -31,11 +31,11 @@ func (s *Service) Suspend(ctx context.Context, actor, id kernel.OwnerID, in Acco
 
 // SetQuota sets one account's limits; zero for both goes back to the
 // server's defaults.
-func (s *Service) SetQuota(ctx context.Context, actor, id kernel.OwnerID, in AccountQuotaInput) error {
+func (s *Service) SetQuota(ctx context.Context, actor, id kernel.OwnerID, in QuotaInput) error {
 	if in.MaxArtifacts < 0 || in.MaxBytes < 0 {
 		return kernel.Invalid("limits are 0 (the default) or more")
 	}
-	q := Quota{MaxArtifacts: in.MaxArtifacts, MaxBytes: in.MaxBytes}
+	q := Quota(in)
 	err := s.d.Store.InTx(ctx, func(r Repo) error {
 		if _, err := r.GetAccount(ctx, id); err != nil {
 			return err

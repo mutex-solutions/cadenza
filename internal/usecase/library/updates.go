@@ -53,7 +53,7 @@ func (s *Service) recordSeen(ctx context.Context, a Actor, versions []ArtifactVe
 		if v.ArtifactID == "" || v.Version < 1 {
 			return kernel.Invalid("a version needs an artifact id and a number from 1")
 		}
-		if err := s.store.RecordRead(ctx, a.Owner, a.SessionID, ReadVersion{ArtifactID: v.ArtifactID, Version: v.Version}, now); err != nil {
+		if err := s.store.RecordRead(ctx, a.Owner, a.SessionID, ReadVersion(v), now); err != nil {
 			return err
 		}
 	}

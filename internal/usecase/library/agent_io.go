@@ -33,7 +33,7 @@ type ShowInput struct {
 // ReviewQuestion is the text of the review question a post with Review asks.
 const ReviewQuestion = "Approve this?"
 
-// Attachment is a filled template or a single file.
+// AttachmentInput is a filled template or a single file.
 type AttachmentInput struct {
 	Template string          `json:"template,omitempty"`
 	Version  int             `json:"version,omitempty"` // 0 = latest

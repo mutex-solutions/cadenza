@@ -35,7 +35,7 @@ func (f *fixture) postTo(t *testing.T, threadID, title string) string {
 	return out.ThreadID
 }
 
-func (f *fixture) page(t *testing.T, q library.LibraryQuery) library.LibraryPage {
+func (f *fixture) page(t *testing.T, q library.Query) library.Page {
 	t.Helper()
 	p, err := f.Library.Library(ctx, f.owner, q)
 	if err != nil {
@@ -44,7 +44,7 @@ func (f *fixture) page(t *testing.T, q library.LibraryQuery) library.LibraryPage
 	return p
 }
 
-func ids(items []library.LibraryItem) []string {
+func ids(items []library.Item) []string {
 	var out []string
 	for _, it := range items {
 		out = append(out, it.ID)
@@ -66,16 +66,16 @@ func (f *fixture) fiveThreads(t *testing.T) []string {
 func TestLibraryFirstPageCounts(t *testing.T) {
 	f := setup(t)
 	made := f.fiveThreads(t)
-	first := f.page(t, library.LibraryQuery{Limit: 2})
+	first := f.page(t, library.Query{Limit: 2})
 	if !slices.Equal(ids(first.Items), made[:2]) || first.Next == "" || first.Counts == nil {
 		t.Fatalf("first page %+v", first)
 	}
-	machine := library.LibraryGroupCount{Key: librarydomain.GroupMachinePrefix + f.a.MachineID, Name: "vm-03", Total: 5, Matching: 5}
-	if c := first.Counts; c.Total != 5 || c.Matching != 5 || !slices.Equal(c.Machines, []library.LibraryGroupCount{machine}) {
+	machine := library.GroupCount{Key: librarydomain.GroupMachinePrefix + f.a.MachineID, Name: "vm-03", Total: 5, Matching: 5}
+	if c := first.Counts; c.Total != 5 || c.Matching != 5 || !slices.Equal(c.Machines, []library.GroupCount{machine}) {
 		t.Fatalf("counts %+v", c)
 	}
 	it := first.Items[0]
-	want := library.LibraryGroups{Machine: machine.Key, Author: librarydomain.GroupAgents}
+	want := library.GroupKeys{Machine: machine.Key, Author: librarydomain.GroupAgents}
 	if it.Author != permissiondomain.AuthorAgent || it.Groups != want || it.Agent != "claude-code" || it.SessionID != f.a.SessionID {
 		t.Fatalf("item %+v", it)
 	}
@@ -87,7 +87,7 @@ func TestLibraryCursorPages(t *testing.T) {
 	var got []string
 	next := ""
 	for page := 0; page == 0 || next != ""; page++ {
-		p := f.page(t, library.LibraryQuery{Limit: 2, Cursor: next})
+		p := f.page(t, library.Query{Limit: 2, Cursor: next})
 		if (page == 0) != (p.Counts != nil) {
 			t.Fatalf("page %d: counts %v; only the first page counts", page, p.Counts)
 		}
@@ -102,7 +102,7 @@ func TestLibraryCursorPages(t *testing.T) {
 func TestLibrarySearchCounts(t *testing.T) {
 	f := setup(t)
 	made := f.fiveThreads(t)
-	search := f.page(t, library.LibraryQuery{Q: "checkout del"})
+	search := f.page(t, library.Query{Q: "checkout del"})
 	if !slices.Equal(ids(search.Items), []string{made[1]}) || search.Counts.Matching != 1 || search.Counts.Total != 5 {
 		t.Fatalf("search %v counts %+v", ids(search.Items), search.Counts)
 	}
@@ -117,13 +117,13 @@ func TestLibraryAsOfCoversChangesDuringPaging(t *testing.T) {
 	for i := range 6 {
 		made = append(made, f.post(t, fmt.Sprintf("old %d", i)))
 	}
-	first := f.page(t, library.LibraryQuery{Limit: 2})
+	first := f.page(t, library.Query{Limit: 2})
 	seen := ids(first.Items)
 	// The oldest artifact, not loaded yet, gets a post; a new one arrives.
 	f.postTo(t, made[0], "old 0")
 	fresh := f.post(t, "new")
 	for next := first.Next; next != ""; {
-		p := f.page(t, library.LibraryQuery{Limit: 2, Cursor: next})
+		p := f.page(t, library.Query{Limit: 2, Cursor: next})
 		seen = append(seen, ids(p.Items)...)
 		next = p.Next
 	}
@@ -150,11 +150,11 @@ func TestStarAndUnstar(t *testing.T) {
 	sub := f.Bus.Subscribe(10)
 	defer sub.Close()
 	f.starTwice(t, id, true, sub)
-	p := f.page(t, library.LibraryQuery{Starred: true})
+	p := f.page(t, library.Query{Starred: true})
 	if !slices.Equal(ids(p.Items), []string{id}) || !p.Items[0].Starred || p.Counts.Starred != 1 || p.Counts.Total != 2 {
 		t.Fatalf("starred page %v counts %+v", ids(p.Items), p.Counts)
 	}
-	if all := f.page(t, library.LibraryQuery{}); all.Items[0].ID != other {
+	if all := f.page(t, library.Query{}); all.Items[0].ID != other {
 		t.Fatal("a star must not move the artifact")
 	}
 	f.starTwice(t, id, false, sub)
@@ -190,7 +190,7 @@ func (f *fixture) starTwice(t *testing.T, id string, on bool, sub *eventlog.Subs
 
 func TestLibraryRejectsBadQueries(t *testing.T) {
 	f := setup(t)
-	for _, q := range []library.LibraryQuery{{Cursor: "%%"}, {Limit: -1}, {Limit: 1000}, {Who: "mine"}, {Also: "secret"}} {
+	for _, q := range []library.Query{{Cursor: "%%"}, {Limit: -1}, {Limit: 1000}, {Who: "mine"}, {Also: "secret"}} {
 		if _, err := f.Library.Library(ctx, f.owner, q); !kernel.Is(err, kernel.KindInvalid) {
 			t.Errorf("%+v: want invalid, got %v", q, err)
 		}

@@ -78,7 +78,7 @@ type CountRow struct {
 }
 
 // ParseFilter checks the owner's query and turns it into a Filter.
-func ParseFilter(q LibraryQuery) (Filter, error) {
+func ParseFilter(q Query) (Filter, error) {
 	for _, c := range []struct {
 		field, v string
 		max      int
