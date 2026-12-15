@@ -54,7 +54,9 @@ session move to it. Delivered replies stay where they were. A live session's
 undelivered replies never move. Taking over also needs the policy: the new
 session must see the thread, and the owner must not have hidden it or set it to
 "Only you"; such threads stay with no session until the owner lifts the
-setting. The holder itself always keeps its own thread.
+setting. The holder itself always keeps its own thread. Taking over happens by posting
+or asking; waiting on the old session's question is refused until then, so an
+answer never goes to a session that doesn't hold the thread.
 
 What this means for the owner:
 

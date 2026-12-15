@@ -37,7 +37,7 @@ type replyText struct {
 // agentReplyIn stores the agent's answer inside the transaction.
 func (s *Service) agentReplyIn(ctx context.Context, r Repo, rec *recorder, a Actor, g *gate, in replyText) error {
 	rep, err := r.GetReply(ctx, a.Owner, in.replyID)
-	if err := s.inThread(ctx, r, a, g, named{"reply", in.replyID, rep.threadOf(), err}); err != nil {
+	if err := s.inThread(ctx, r, a, g, named{what: "reply", id: in.replyID, threadID: rep.threadOf(), loadErr: err}); err != nil {
 		return err
 	}
 	if rep.Kind == spec.ReplyAnswer {

@@ -83,6 +83,24 @@ func TestSameMachineCantTakeOverALiveThread(t *testing.T) {
 	}
 }
 
+// A session that could take a thread over (the same agent after /clear) may
+// not just wait on its question: the answer would go to it while the thread
+// stays with the old session. It posts or asks first, which moves the thread.
+func TestWaitDoesNotSkipAdoption(t *testing.T) {
+	g := newGuarded(t)
+	g.Clock.Advance(library.AdoptAfterIdle)
+	successor := g.sessionOnVM0(t)
+	wait := "/v1/questions/" + g.question + "/wait?timeout=0"
+	if code, e := g.call(t, "GET", wait, successor, nil, nil); code != http.StatusForbidden {
+		t.Fatalf("wait before taking the thread over: %d %+v", code, e)
+	}
+	g.mustCall(t, "POST", "/v1/posts", successor, postBody(g), nil)
+	g.mustCall(t, "GET", wait, successor, nil, nil)
+	if code, _ := g.call(t, "GET", wait, g.author, nil, nil); code != http.StatusForbidden {
+		t.Fatalf("the old session no longer holds the thread: %d", code)
+	}
+}
+
 // Fable's probe: the owner hides vm0's thread (or sets it to Only you) and
 // revokes its session; a new session of the same agent on vm0 can't take
 // it over, and doesn't see it listed. The owner has to lift the setting.

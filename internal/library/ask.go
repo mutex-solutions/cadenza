@@ -102,7 +102,7 @@ func (s *Service) askTarget(ctx context.Context, r Repo, a Actor, g *gate, in sp
 	var replaced *Question
 	if in.Replaces != "" {
 		q, err := r.GetQuestion(ctx, a.Owner, in.Replaces)
-		if err := s.inThread(ctx, r, a, g, named{"question", in.Replaces, q.threadOf(), err}); err != nil {
+		if err := s.inThread(ctx, r, a, g, named{what: "question", id: in.Replaces, threadID: q.threadOf(), loadErr: err}); err != nil {
 			return "", nil, err
 		}
 		if threadID == "" {
@@ -114,7 +114,7 @@ func (s *Service) askTarget(ctx context.Context, r Repo, a Actor, g *gate, in sp
 	}
 	if in.PostID != "" {
 		post, err := r.GetPost(ctx, a.Owner, in.PostID)
-		if err := s.inThread(ctx, r, a, g, named{"post", in.PostID, post.threadOf(), err}); err != nil {
+		if err := s.inThread(ctx, r, a, g, named{what: "post", id: in.PostID, threadID: post.threadOf(), loadErr: err}); err != nil {
 			return "", nil, err
 		}
 		if threadID == "" {
@@ -131,6 +131,9 @@ type named struct {
 	what, id string
 	threadID string
 	loadErr  error
+	// holderOnly refuses a session that could take the thread over but
+	// hasn't: it must post or ask first, which moves the thread to it.
+	holderOnly bool
 }
 
 // inThread checks that what the agent named is in a thread it may continue.
@@ -145,7 +148,14 @@ func (s *Service) inThread(ctx context.Context, r Repo, a Actor, g *gate, n name
 			return err
 		}
 	}
-	return within(g, a, t, n.what, n.id)
+	if err := within(g, a, t, n.what, n.id); err != nil {
+		return err
+	}
+	if n.holderOnly && !t.owns(a) {
+		return kernel.Forbidden("%s %s is in a thread another session of yours holds", n.what, n.id).
+			WithFix("post or ask in thread %s first, which moves it to this session; then wait again", t.ID)
+	}
+	return nil
 }
 
 // replace marks old as replaced by q.
@@ -193,7 +203,7 @@ func (s *Service) QuestionState(ctx context.Context, a Actor, questionID string)
 	if err != nil && !kernel.Is(err, kernel.KindNotFound) {
 		return spec.WaitOutput{}, nil, err
 	}
-	n := named{"question", questionID, q.threadOf(), err}
+	n := named{what: "question", id: questionID, threadID: q.threadOf(), loadErr: err, holderOnly: true}
 	if err := s.checked(ctx, a, q.threadOf(), func(g *gate) error {
 		return s.inThread(ctx, s.store, a, g, n)
 	}); err != nil {
