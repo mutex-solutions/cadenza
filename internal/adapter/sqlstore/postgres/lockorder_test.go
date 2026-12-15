@@ -40,7 +40,7 @@ func TestAskAndAnswerTakeLocksInTheSameOrder(t *testing.T) {
 				return err
 			}
 			close(askHasThread)
-			waitForLockWait(t, s) // the answer is now blocked on a lock
+			waitForLockWait(ctx, t, s) // the answer is now blocked on a lock
 			replaced := *q
 			if err := replaced.ReplaceWith("q_2", t0); err != nil {
 				return err
@@ -68,12 +68,12 @@ func TestAskAndAnswerTakeLocksInTheSameOrder(t *testing.T) {
 
 // waitForLockWait waits until a session of the test database waits for a
 // row lock. Postgres has no event for that, so it polls.
-func waitForLockWait(t *testing.T, s *Store) {
+func waitForLockWait(ctx context.Context, t *testing.T, s *Store) {
 	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
 		var n int
-		err := s.p.Read.QueryRowContext(context.Background(),
+		err := s.p.Read.QueryRowContext(ctx,
 			`SELECT COUNT(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&n)
 		if err != nil {
 			t.Error(err)

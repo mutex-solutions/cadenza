@@ -8,7 +8,7 @@
 args internal/cli/client.go App.do 8
 args internal/e2e/perf_test.go agentCall 7
 args internal/library/agent.go Service.newQuestion 12
-file-lines internal/adapter/sqlstore/sqlite/repo.go 821
+file-lines internal/adapter/sqlstore/sqlite/repo.go 765
 file-lines internal/template/check.go 587
 func-lines internal/cli/cmd_show.go App.buildShow 101
 func-lines internal/cli/prepare/faststart.go fastStart 85

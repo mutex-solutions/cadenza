@@ -90,59 +90,27 @@ func TestPassRestartsALongLog(t *testing.T) {
 // Under a steady stream of overlapping reads and writes there is never a
 // moment without a reader on an old snapshot. The restart still succeeds,
 // every time, because it holds new reads back while the running ones finish.
-// Holding writers alone is not enough: with these readers the log then never
-// restarts (measured 0 of 10).
+// Holding writers alone is not enough: with these reads (a few milliseconds
+// each, like a library list under load) the restart then fails every time.
 func TestRestartSucceedsUnderSteadyReadsAndWrites(t *testing.T) {
 	s, path := openFile(t)
 	ctx := context.Background()
 	cp := newTestCheckpointer(t, s, path, 10)
-	// Enough rows that each read takes a few milliseconds, like a library
-	// list under load, so the readers overlap.
-	if err := s.inTx(ctx, func(r *repo) error {
-		for i := range 3000 {
-			if err := r.SetSetting(ctx, fmt.Sprintf("seed-%d", i), strings.Repeat("x", 3000)); err != nil {
-				return err
-			}
-		}
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
+	seedRows(ctx, t, s, 3000)
 	stop := make(chan struct{})
 	var wg sync.WaitGroup
 	for range 8 {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			for {
-				select {
-				case <-stop:
-					return
-				default:
-				}
-				var n int
-				if err := s.p.QueryRowContext(ctx, `SELECT COUNT(*) FROM settings WHERE value LIKE '%y%'`).Scan(&n); err != nil {
-					t.Error(err)
-					return
-				}
-			}
+			scanUntil(ctx, t, s, stop)
 		}()
 	}
 	writes := make(chan struct{})
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		for i := 0; ; i++ {
-			if err := s.Settings().SetSetting(ctx, fmt.Sprintf("w-%d", i), strings.Repeat("z", 3000)); err != nil {
-				t.Error(err)
-				return
-			}
-			select {
-			case writes <- struct{}{}:
-			case <-stop:
-				return
-			}
-		}
+		writeUntil(ctx, t, s, writes, stop)
 	}()
 	defer func() {
 		close(stop)
@@ -158,6 +126,54 @@ func TestRestartSucceedsUnderSteadyReadsAndWrites(t *testing.T) {
 		}
 		if !restarted {
 			t.Fatalf("round %d: the log did not restart under steady load", round)
+		}
+	}
+}
+
+// seedRows saves n large settings in one transaction.
+func seedRows(ctx context.Context, t *testing.T, s *Store, n int) {
+	t.Helper()
+	err := s.inTx(ctx, func(r *repo) error {
+		for i := range n {
+			if err := r.SetSetting(ctx, fmt.Sprintf("seed-%d", i), strings.Repeat("x", 3000)); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// scanUntil reads the whole settings table over and over until stop.
+func scanUntil(ctx context.Context, t *testing.T, s *Store, stop <-chan struct{}) {
+	for {
+		select {
+		case <-stop:
+			return
+		default:
+		}
+		var n int
+		if err := s.p.QueryRowContext(ctx, `SELECT COUNT(*) FROM settings WHERE value LIKE '%y%'`).Scan(&n); err != nil {
+			t.Error(err)
+			return
+		}
+	}
+}
+
+// writeUntil commits one setting after another, sending on writes after
+// each, until stop.
+func writeUntil(ctx context.Context, t *testing.T, s *Store, writes chan<- struct{}, stop <-chan struct{}) {
+	for i := 0; ; i++ {
+		if err := s.Settings().SetSetting(ctx, fmt.Sprintf("w-%d", i), strings.Repeat("z", 3000)); err != nil {
+			t.Error(err)
+			return
+		}
+		select {
+		case writes <- struct{}{}:
+		case <-stop:
+			return
 		}
 	}
 }
