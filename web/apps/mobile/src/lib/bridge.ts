@@ -81,7 +81,10 @@ export function fromHost(raw: string, key: string): BridgeMessage | null {
   return parseBridgeMessage(raw);
 }
 
-/** Parses and validates one raw message; anything unexpected gives null. */
+/**
+ * Parses and validates one raw message; anything unexpected gives null.
+ * @internal Exported for its tests.
+ */
 export function parseBridgeMessage(raw: string): BridgeMessage | null {
   if (typeof raw !== "string" || raw.length > MAX_MESSAGE) return null;
   let v: unknown;
@@ -120,7 +123,6 @@ export function parseBridgeMessage(raw: string): BridgeMessage | null {
 /**
  * JSON that is safe to place inside JavaScript source: no "<" (so no
  * "</script"), and no U+2028/U+2029, which end lines in older JS engines.
- * @internal Exported for its tests.
  */
 export function safeJson(v: unknown): string {
   return JSON.stringify(v ?? null)

@@ -12,7 +12,7 @@ export type PhoneOS = "android" | "ios";
  * The official relay: the only one that can reach the official apps, so the
  * app never sends its native token anywhere else, whatever a server says (T11).
  */
-export const OFFICIAL_RELAY = "https://push.mutex.solutions";
+const OFFICIAL_RELAY = "https://push.mutex.solutions";
 
 /** The request that seals this phone's native token at the relay for this server, or null when the server has no relay. */
 export function relayHandleRequest(

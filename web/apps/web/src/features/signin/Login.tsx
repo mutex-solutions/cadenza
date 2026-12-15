@@ -16,7 +16,8 @@ export function Login({ setup, legal, onDone }: { setup: boolean; legal?: Legal;
   const [token, setToken] = useState("");
   const terms = setup ? legal?.terms_version : undefined;
   const action = useAction(async () => {
-    if (setup) await client.call("setup", {
+    if (setup)
+      await client.call("setup", {
         body: { password, accept_terms: accepted ? terms : undefined, setup_token: token.trim() || undefined },
       });
     else await client.call("login", { body: { password } });

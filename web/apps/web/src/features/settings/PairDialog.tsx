@@ -30,8 +30,8 @@ export function PairDialog({ store, say, onClose }: { store: SettingsStore; say:
         <p className="set-hint">
           {fromLink.code ? (
             <>
-              A link asks you to pair a machine. Approve only if you ran <code className="mono">cadenza login</code> on it
-              yourself and its terminal shows this code.
+              A link asks you to pair a machine. Approve only if you ran <code className="mono">cadenza login</code> on it yourself and its
+              terminal shows this code.
             </>
           ) : (
             <>
@@ -64,11 +64,7 @@ export function PairDialog({ store, say, onClose }: { store: SettingsStore; say:
           </dl>
         )}
         <ErrorText error={pair.error} />
-        <button
-          className="primary"
-          type="submit"
-          disabled={pair.busy || !codeComplete(code) || !name.trim()}
-        >
+        <button className="primary" type="submit" disabled={pair.busy || !codeComplete(code) || !name.trim()}>
           Approve
         </button>
       </form>
