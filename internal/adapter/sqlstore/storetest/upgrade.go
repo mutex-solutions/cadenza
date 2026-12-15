@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"testing"
 
+	"github.com/mutex-solutions/cadenza/internal/access"
 	"github.com/mutex-solutions/cadenza/internal/adapter/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
@@ -33,6 +34,9 @@ var legacyRows = []string{
 	`INSERT INTO replies (id, owner_id, thread_id, post_id, question_id, session_id, kind, choice, text, verdict, spot, files,
 	 extra, seq, created_at, agent_reply)
 	 VALUES ('r_old', 'o_1', 't_old', 'p_old', '', 's_old', 'note', '', '', '', '', '[{"sha256":"` + legacyPhoto + `"}]', '', 1, 1, '')`,
+	// The owner's password and a browser signed in with it (R48: both stay).
+	`INSERT INTO owners (id, password_hash, created_at) VALUES ('o_1', 'argon2id$old', 1)`,
+	`INSERT INTO web_sessions (token_hash, owner_id, created_at, expires_at) VALUES ('th_old', 'o_1', 1, 4102444800000)`,
 }
 
 var (
@@ -66,5 +70,25 @@ func Upgrade(t *testing.T, db *sql.DB, engine string, open func(t *testing.T) St
 		if len(ts) != 1 || ts[0].ID != "t_old" {
 			t.Errorf("file %s… after the upgrade belongs to %+v, want t_old", h[:4], ts)
 		}
+	}
+	upgradedSignin(t, s)
+}
+
+// upgradedSignin checks a v0.1 owner keeps their password and stays signed in.
+func upgradedSignin(t *testing.T, s Store) {
+	o, err := s.Access().GetOwner(ctx)
+	must(t, err)
+	if o.PasswordHash != "argon2id$old" {
+		t.Fatalf("the v0.1 password must stay, got %q", o.PasswordHash)
+	}
+	acct, err := s.Access().Account(ctx, owner)
+	must(t, err)
+	if acct.Role != access.AccountOwner {
+		t.Fatalf("the v0.1 owner must be the owner, got %q", acct.Role)
+	}
+	d, err := s.Access().GetSigninDeviceByToken(ctx, "th_old")
+	must(t, err)
+	if d.Account != owner || d.Kind != access.DeviceBrowser || d.EndedAt != nil || d.ExpiresAt.Year() != 2100 {
+		t.Fatalf("a v0.1 browser session must become a signed-in device: %+v", d)
 	}
 }

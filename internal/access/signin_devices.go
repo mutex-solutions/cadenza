@@ -95,7 +95,7 @@ func (s *Signin) SetSettings(ctx context.Context, p *Principal, in spec.SigninSe
 		if err != nil {
 			return err
 		}
-		if next, err = cur.Apply(in); err != nil {
+		if next, err = cur.Apply(in, s.d.AllowHTTPIssuer); err != nil {
 			return err
 		}
 		raw, err := jsonBytes(next)

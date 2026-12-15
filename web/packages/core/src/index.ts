@@ -1,5 +1,5 @@
 export * from "./api.gen.ts";
-export { ApiError, createClient, errorFromResponse, fillPath } from "./client.ts";
+export { ApiError, CSRF_HEADER, createClient, csrfFromCookies, errorFromResponse, fillPath } from "./client.ts";
 export type { CallOptions, Client, ClientOptions, Input, Output } from "./client.ts";
 export { fileRef, sha256Hex, uploadFiles } from "./upload.ts";
 export type { UploadItem, UploadOptions } from "./upload.ts";

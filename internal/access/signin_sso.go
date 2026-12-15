@@ -137,7 +137,7 @@ func (s *Signin) firstSSO(ctx context.Context, r Repo, cfg SSOSettings, c *SSOCl
 	}
 	if _, err := r.AccountByEmail(ctx, email); err == nil {
 		return nil, kernel.Conflict("an account with your email exists already").
-			WithFix("sign in to it another way, then use Continue with " + cfg.Name + " once to connect it")
+			WithFix("sign in to it another way, then use Continue with %s once to connect it", cfg.Name)
 	} else if !kernel.Is(err, kernel.KindNotFound) {
 		return nil, err
 	}

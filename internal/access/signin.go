@@ -21,6 +21,8 @@ type SigninDeps struct {
 	SSO      SSO
 	// BaseURL is the server's public address, for links and the SSO redirect.
 	BaseURL string
+	// AllowHTTPIssuer accepts an SSO provider without TLS (local trials only).
+	AllowHTTPIssuer bool
 }
 
 // Signin implements signing in to Public and Hosted servers (ADR-0015):

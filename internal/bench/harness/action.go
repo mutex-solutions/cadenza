@@ -70,6 +70,20 @@ var Unmeasured = map[string]string{
 		"like grant-remove",
 }
 
+// signinReason is why sign-in calls are left out: each needs a browser's
+// passkey, an inbox, an SSO provider or a one-time code, and none is on the
+// library's hot path; their checks are covered by the sign-in tests.
+const signinReason = "a sign-in step: needs a passkey, an inbox, an SSO provider or a one-time code; not on the hot path"
+
+func init() {
+	for _, name := range []string{"signin-methods", "passkey-login-start", "passkey-login-finish", "email-link", "email-link-finish",
+		"recovery-signin", "sso-start", "app-token", "app-code", "passkeys", "passkey-add-start", "passkey-add-finish",
+		"passkey-remove", "recovery-codes-new", "email-address", "signin-devices", "signin-device-end",
+		"signin-devices-end-others", "security-log", "signin-settings", "signin-settings-set"} {
+		Unmeasured[name] = signinReason
+	}
+}
+
 // background returns the call the background mix makes.
 func (a Action) background(w *World, i int) Call {
 	if a.Background != nil {

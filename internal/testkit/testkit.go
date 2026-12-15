@@ -38,6 +38,8 @@ type Env struct {
 	Blobs      *Blobs
 	Push       *Push
 	Access     *access.Service
+	Signin     *access.Signin
+	Mail       *Mail
 	Library    *library.Service
 	Permission *permission.Service
 	Files      *files.Service
@@ -60,6 +62,8 @@ func New(t testing.TB) *Env {
 	e := &Env{Store: st, Clock: kernel.NewFakeClock(Start), Bus: eventlog.NewBus(0), Blobs: NewBlobs(), Push: &Push{Name: "webpush"},
 		BaseURL: "https://cadenza.test"}
 	e.Access = access.NewService(st.Access(), e.Clock, e.Bus)
+	e.Mail = &Mail{}
+	e.Signin = access.NewSignin(access.SigninDeps{Store: st.Access(), Clock: e.Clock, Pub: e.Bus, Mailer: e.Mail, BaseURL: e.BaseURL})
 	e.Files = files.NewService(st.Files(), e.Blobs, e.Clock)
 	e.Catalog = catalog.NewService(st.Catalog(), Markdown{}, e.Clock)
 	e.Permission = permission.NewService(permission.Deps{Store: st.Permission(), Artifacts: library.Artifacts{Store: st.Library()},
@@ -84,10 +88,11 @@ func (e *Env) Owner(t testing.TB) (kernel.OwnerID, string) {
 	if err := e.Access.Setup(ctx, "correct horse battery"); err != nil && !kernel.Is(err, kernel.KindConflict) {
 		t.Fatal(err)
 	}
-	tok, err := e.Access.Login(ctx, "correct horse battery")
+	g, _, err := e.Signin.PasswordLogin(ctx, access.Client{}, "correct horse battery")
 	if err != nil {
 		t.Fatal(err)
 	}
+	tok := g.Token
 	p, err := e.Access.Authenticate(ctx, tok)
 	if err != nil {
 		t.Fatal(err)

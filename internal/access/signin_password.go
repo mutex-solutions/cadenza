@@ -39,7 +39,7 @@ func (s *Signin) PasswordLogin(ctx context.Context, c Client, password string) (
 	}
 	switch {
 	case st.SSO.Only && st.SSO.On && acct.Role != AccountOwner:
-		return Grant{}, spec.SigninOutput{}, kernel.Forbidden("this server signs in with SSO only").WithFix("use Continue with " + st.SSO.Name)
+		return Grant{}, spec.SigninOutput{}, kernel.Forbidden("this server signs in with SSO only").WithFix("use Continue with %s", st.SSO.Name)
 	case !without && st.Password:
 		return Grant{}, spec.SigninOutput{SecondFactor: spec.MethodPasskey}, nil
 	case !without:

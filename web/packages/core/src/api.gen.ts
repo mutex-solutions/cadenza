@@ -47,6 +47,29 @@ export interface AnswerInput {
   files?: FileRef[];
 }
 
+export interface AppCodeInput {
+  challenge: string;
+  redirect: string;
+}
+
+export interface AppCodeOutput {
+  url: string;
+}
+
+export interface AppTokenInput {
+  grant: string;
+  code?: string;
+  verifier?: string;
+  refresh_token?: string;
+  device_name?: string;
+}
+
+export interface AppTokenOutput {
+  access_token: string;
+  expires: number;
+  refresh_token: string;
+}
+
 export interface ArtifactAccess {
   artifact_id: string;
   rule: string;
@@ -134,6 +157,16 @@ export interface AttachmentView {
   file?: FileRef;
 }
 
+export interface CeremonyInput {
+  ceremony_id: string;
+  response: unknown;
+}
+
+export interface CeremonyOutput {
+  ceremony_id: string;
+  options: unknown;
+}
+
 export interface DecideInput {
   decision: string;
 }
@@ -163,6 +196,18 @@ export interface DeviceOutput {
 export interface DoneInput {
   /** one sentence on what was finished */
   summary?: string;
+}
+
+export interface EmailAddressInput {
+  email: string;
+}
+
+export interface EmailLinkFinishInput {
+  token: string;
+}
+
+export interface EmailLinkInput {
+  email: string;
 }
 
 export interface Error {
@@ -313,6 +358,8 @@ export interface MakeTemplateOutput {
 
 export interface Me {
   owner_id: string;
+  email?: string;
+  needs_passkey?: boolean;
 }
 
 export interface Mute {
@@ -382,6 +429,27 @@ export interface PairStartOutput {
   expires: number;
 }
 
+export interface PasskeyAdded {
+  passkey: PasskeyView;
+  recovery_codes?: string[];
+}
+
+export interface PasskeyList {
+  passkeys: PasskeyView[];
+}
+
+export interface PasskeyStartInput {
+  name?: string;
+}
+
+export interface PasskeyView {
+  id: string;
+  name: string;
+  created_at: number;
+  last_used_at?: number;
+  synced: boolean;
+}
+
 export interface PostView {
   id: string;
   seq: number;
@@ -406,6 +474,14 @@ export interface QuestionView {
   replaced_by?: string;
   review?: boolean;
   created_at: number;
+}
+
+export interface RecoveryCodes {
+  codes: string[];
+}
+
+export interface RecoveryInput {
+  code: string;
 }
 
 export interface RenameMachineInput {
@@ -458,6 +534,44 @@ export interface ResponsesOutput {
   items: Response[];
   updates?: ArtifactUpdate[];
   cursor: number;
+}
+
+export interface SSOButton {
+  name: string;
+}
+
+export interface SSOSettings {
+  on: boolean;
+  name: string;
+  issuer: string;
+  client_id: string;
+  client_secret?: string;
+  domains?: string[];
+  group?: string;
+  admin_group?: string;
+  only?: boolean;
+}
+
+export interface SSOStartInput {
+  return?: string;
+}
+
+export interface SSOStartOutput {
+  url: string;
+}
+
+export interface SecurityEntry {
+  id: string;
+  at: number;
+  kind: string;
+  method?: string;
+  device?: string;
+  where?: string;
+  detail?: string;
+}
+
+export interface SecurityLog {
+  entries: SecurityEntry[];
 }
 
 export interface Session {
@@ -515,6 +629,45 @@ export interface ShowOutput {
   post: string;
   url: string;
   question?: string;
+}
+
+export interface SigninDevice {
+  id: string;
+  name: string;
+  kind: string;
+  where?: string;
+  method: string;
+  created_at: number;
+  last_used_at: number;
+  current?: boolean;
+}
+
+export interface SigninDeviceList {
+  devices: SigninDevice[];
+}
+
+export interface SigninMethods {
+  passkey: boolean;
+  email_link: boolean;
+  password: boolean;
+  sso?: SSOButton;
+  sso_only?: boolean;
+}
+
+export interface SigninOutput {
+  token?: string;
+  expires?: number;
+  second_factor?: string;
+  needs_passkey?: boolean;
+}
+
+export interface SigninSettings {
+  passkey: boolean;
+  email_link: boolean;
+  password: boolean;
+  sso?: SSOSettings;
+  mail_ready: boolean;
+  redirect_uri: string;
 }
 
 export interface Spot {
@@ -679,6 +832,27 @@ export const endpoints = {
   "access-request-decide": { method: "POST", path: "/v1/access-requests/{id}/decide", auth: "owner", summary: "Allow or deny an access request, optionally muting the session or machine." },
   "mutes": { method: "GET", path: "/v1/mutes", auth: "owner", summary: "Sessions and machines whose access requests are refused." },
   "mute-remove": { method: "DELETE", path: "/v1/mutes/{id}", auth: "owner", summary: "Take requests from a muted session or machine again." },
+  "signin-methods": { method: "GET", path: "/v1/auth/methods", auth: "none", summary: "Which sign-in methods this server offers." },
+  "passkey-login-start": { method: "POST", path: "/v1/auth/passkey/start", auth: "none", summary: "Start signing in with a passkey." },
+  "passkey-login-finish": { method: "POST", path: "/v1/auth/passkey/finish", auth: "none", summary: "Finish signing in with a passkey." },
+  "email-link": { method: "POST", path: "/v1/auth/email", auth: "none", summary: "Email a one-time sign-in link, valid 10 minutes, for this browser. Never says whether the account exists." },
+  "email-link-finish": { method: "POST", path: "/v1/auth/email/finish", auth: "none", summary: "Sign in with an emailed link, in the browser that asked for it." },
+  "recovery-signin": { method: "POST", path: "/v1/auth/recovery", auth: "none", summary: "Sign in with a recovery code; each works once." },
+  "sso-start": { method: "POST", path: "/v1/auth/sso/start", auth: "none", summary: "Start a company SSO sign-in; the browser goes to the returned address." },
+  "app-token": { method: "POST", path: "/v1/auth/app/token", auth: "none", summary: "An app exchanges its one-time code, or renews; a refresh token works once, and reuse signs the device out." },
+  "app-code": { method: "POST", path: "/v1/auth/app/code", auth: "owner", summary: "Hand this sign-in to the app that opened it: a one-time code for its own verifier." },
+  "passkeys": { method: "GET", path: "/v1/auth/passkeys", auth: "owner", summary: "Your passkeys." },
+  "passkey-add-start": { method: "POST", path: "/v1/auth/passkeys/start", auth: "owner", summary: "Start adding a passkey." },
+  "passkey-add-finish": { method: "POST", path: "/v1/auth/passkeys/finish", auth: "owner", summary: "Finish adding a passkey; the first one comes with recovery codes." },
+  "passkey-remove": { method: "DELETE", path: "/v1/auth/passkeys/{id}", auth: "owner", summary: "Remove a passkey." },
+  "recovery-codes-new": { method: "POST", path: "/v1/auth/recovery-codes", auth: "owner", summary: "New recovery codes; the old ones stop working." },
+  "email-address": { method: "POST", path: "/v1/auth/email-address", auth: "owner", summary: "Set the email address sign-in links go to." },
+  "signin-devices": { method: "GET", path: "/v1/auth/devices", auth: "owner", summary: "Browsers and phones where you are signed in." },
+  "signin-device-end": { method: "DELETE", path: "/v1/auth/devices/{id}", auth: "owner", summary: "Sign out one device." },
+  "signin-devices-end-others": { method: "POST", path: "/v1/auth/devices/end-others", auth: "owner", summary: "Sign out everywhere else." },
+  "security-log": { method: "GET", path: "/v1/auth/log", auth: "owner", summary: "Sign-ins, failures, setting changes and detected token reuse, newest first." },
+  "signin-settings": { method: "GET", path: "/v1/auth/settings", auth: "owner", summary: "This server's sign-in methods and company SSO." },
+  "signin-settings-set": { method: "POST", path: "/v1/auth/settings", auth: "owner", summary: "Change the sign-in methods and company SSO." },
 } as const satisfies Record<string, Endpoint>;
 
 export type EndpointName = keyof typeof endpoints;
@@ -745,6 +919,27 @@ export interface EndpointTypes {
   "access-request-decide": { input: DecideInput; output: void };
   "mutes": { input: void; output: MuteList };
   "mute-remove": { input: void; output: void };
+  "signin-methods": { input: void; output: SigninMethods };
+  "passkey-login-start": { input: void; output: CeremonyOutput };
+  "passkey-login-finish": { input: CeremonyInput; output: SigninOutput };
+  "email-link": { input: EmailLinkInput; output: void };
+  "email-link-finish": { input: EmailLinkFinishInput; output: SigninOutput };
+  "recovery-signin": { input: RecoveryInput; output: SigninOutput };
+  "sso-start": { input: SSOStartInput; output: SSOStartOutput };
+  "app-token": { input: AppTokenInput; output: AppTokenOutput };
+  "app-code": { input: AppCodeInput; output: AppCodeOutput };
+  "passkeys": { input: void; output: PasskeyList };
+  "passkey-add-start": { input: PasskeyStartInput; output: CeremonyOutput };
+  "passkey-add-finish": { input: CeremonyInput; output: PasskeyAdded };
+  "passkey-remove": { input: void; output: void };
+  "recovery-codes-new": { input: void; output: RecoveryCodes };
+  "email-address": { input: EmailAddressInput; output: void };
+  "signin-devices": { input: void; output: SigninDeviceList };
+  "signin-device-end": { input: void; output: void };
+  "signin-devices-end-others": { input: void; output: void };
+  "security-log": { input: void; output: SecurityLog };
+  "signin-settings": { input: void; output: SigninSettings };
+  "signin-settings-set": { input: SigninSettings; output: SigninSettings };
 }
 
 /** Query string types of the endpoints that take one. */

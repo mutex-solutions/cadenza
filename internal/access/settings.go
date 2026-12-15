@@ -80,11 +80,12 @@ func (s SSOSettings) RoleFor(current AccountRole, groups []string) AccountRole {
 }
 
 // Apply returns the settings with an admin's changes, checked. An empty
-// client secret keeps the stored one.
-func (s Settings) Apply(in spec.SigninSettings) (Settings, error) {
+// client secret keeps the stored one. allowHTTP accepts an http issuer, for
+// a provider on the same machine while trying things out.
+func (s Settings) Apply(in spec.SigninSettings, allowHTTP bool) (Settings, error) {
 	next := Settings{Passkey: in.Passkey, EmailLink: in.EmailLink, Password: in.Password, SSO: s.SSO}
 	if in.SSO != nil {
-		sso, err := s.SSO.apply(*in.SSO)
+		sso, err := s.SSO.apply(*in.SSO, allowHTTP)
 		if err != nil {
 			return s, err
 		}
@@ -96,7 +97,7 @@ func (s Settings) Apply(in spec.SigninSettings) (Settings, error) {
 	return next, nil
 }
 
-func (s SSOSettings) apply(in spec.SSOSettings) (SSOSettings, error) {
+func (s SSOSettings) apply(in spec.SSOSettings, allowHTTP bool) (SSOSettings, error) {
 	next := SSOSettings{On: in.On, Name: strings.TrimSpace(in.Name), Issuer: strings.TrimRight(strings.TrimSpace(in.Issuer), "/"),
 		ClientID: strings.TrimSpace(in.ClientID), Secret: s.Secret, Group: strings.TrimSpace(in.Group),
 		AdminGroup: strings.TrimSpace(in.AdminGroup), Only: in.Only && in.On}
@@ -114,7 +115,7 @@ func (s SSOSettings) apply(in spec.SSOSettings) (SSOSettings, error) {
 	if !next.On {
 		return next, nil
 	}
-	if u, err := url.Parse(next.Issuer); err != nil || u.Scheme != "https" || u.Host == "" {
+	if u, err := url.Parse(next.Issuer); err != nil || u.Host == "" || (u.Scheme != "https" && !(allowHTTP && u.Scheme == "http")) {
 		return s, kernel.Invalid("the issuer must be an https address").WithFix("copy the issuer URL from your provider, e.g. https://id.example.com/realms/acme")
 	}
 	if next.ClientID == "" || next.Secret == "" {
