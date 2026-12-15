@@ -114,6 +114,10 @@ func (a *API) wrap(e spec.Endpoint, h handler) http.Handler {
 			writeErr(w, a.d.Log, err)
 			return
 		}
+		if err := checkParams(e, r); err != nil {
+			writeErr(w, a.d.Log, err)
+			return
+		}
 		if err := h(w, r, p); err != nil {
 			writeErr(w, a.d.Log, err)
 		}

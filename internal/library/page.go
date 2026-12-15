@@ -74,6 +74,14 @@ type CountRow struct {
 
 // ParseFilter checks the owner's query and turns it into a Filter.
 func ParseFilter(q spec.LibraryQuery) (Filter, error) {
+	for _, c := range []struct {
+		field, v string
+		max      int
+	}{{"q", q.Q, kernel.MaxParamBytes}, {"machine", q.Machine, kernel.MaxIDBytes}, {"session", q.Session, kernel.MaxIDBytes}} {
+		if err := kernel.CheckText(c.field, c.v, c.max); err != nil {
+			return Filter{}, err
+		}
+	}
 	f := Filter{NeedsYou: q.NeedsYou, Starred: q.Starred, MachineID: q.Machine, SessionID: q.Session,
 		Archived: q.Archived, Words: SearchWords(q.Q)}
 	switch q.Who {
@@ -149,13 +157,13 @@ func ParseCursor(s string) (*Cursor, error) {
 	if s == "" {
 		return nil, nil
 	}
-	bad := kernel.Invalid("cursor %q is not one this server made", s).WithFix("start again from the first page, without a cursor")
+	bad := kernel.Invalid("the cursor is not one this server made").WithFix("start again from the first page, without a cursor")
 	raw, err := base64.RawURLEncoding.DecodeString(s)
 	if err != nil {
 		return nil, bad
 	}
 	ts, id, ok := strings.Cut(string(raw), ":")
-	if !ok || id == "" {
+	if !ok || id == "" || kernel.CheckText("cursor", id, kernel.MaxIDBytes) != nil {
 		return nil, bad
 	}
 	at, err := strconv.ParseInt(ts, 10, 64)

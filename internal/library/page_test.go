@@ -25,6 +25,9 @@ func TestParseFilter(t *testing.T) {
 		{"search words", spec.LibraryQuery{Q: "Fix  checkout"}, Filter{Words: []string{"fix", "checkout"}}, false},
 		{"unknown who", spec.LibraryQuery{Who: "mine"}, Filter{}, true},
 		{"unknown also", spec.LibraryQuery{Also: "approved,secret"}, Filter{}, true},
+		{"machine not UTF-8", spec.LibraryQuery{Machine: "\xff"}, Filter{}, true},
+		{"session with NUL", spec.LibraryQuery{Session: "s\x00"}, Filter{}, true},
+		{"search too long", spec.LibraryQuery{Q: strings.Repeat("a", kernel.MaxParamBytes+1)}, Filter{}, true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -86,7 +89,8 @@ func TestCursorRoundTrip(t *testing.T) {
 	if got, err := ParseCursor(""); got != nil || err != nil {
 		t.Fatalf("empty cursor is the first page: %+v %v", got, err)
 	}
-	for _, bad := range []string{"%%%", Cursor{ID: ""}.String(), "bm90LWEtbnVtYmVyOnQ", "MTIz"} {
+	for _, bad := range []string{"%%%", Cursor{ID: ""}.String(), "bm90LWEtbnVtYmVyOnQ", "MTIz", Cursor{UpdatedAt: 1, ID: "t\xff"}.String(),
+		Cursor{UpdatedAt: 1, ID: "t\x00"}.String(), Cursor{UpdatedAt: 1, ID: strings.Repeat("t", kernel.MaxIDBytes+1)}.String()} {
 		if _, err := ParseCursor(bad); !kernel.Is(err, kernel.KindInvalid) {
 			t.Errorf("ParseCursor(%q) must be invalid, got %v", bad, err)
 		}
