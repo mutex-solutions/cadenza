@@ -590,6 +590,15 @@ export interface ResponsesOutput {
   cursor: number;
 }
 
+export interface Retention {
+  archived_days: number;
+  grace_days: number;
+}
+
+export interface RetentionInput {
+  archived_days: number;
+}
+
 export interface Session {
   id: string;
   machine_id: string;
@@ -817,7 +826,9 @@ export const endpoints = {
   "artifact-rename": { method: "POST", path: "/v1/artifacts/{id}/rename", auth: "owner", summary: "Rename one of your uploads or canvases." },
   "artifact-unpublish": { method: "POST", path: "/v1/artifacts/{id}/unpublish", auth: "owner", summary: "Take back one of your artifacts: agents see nothing of it until you publish it again." },
   "artifact-publish": { method: "POST", path: "/v1/artifacts/{id}/publish", auth: "owner", summary: "Publish an unpublished artifact again, as it was." },
-  "artifact-delete": { method: "DELETE", path: "/v1/artifacts/{id}", auth: "owner", summary: "Delete one of your artifacts: hidden everywhere, its access and stars removed." },
+  "artifact-delete": { method: "DELETE", path: "/v1/artifacts/{id}", auth: "owner", summary: "Delete an artifact, yours or an agent's: gone everywhere at once, its content and files removed for good after 7 days." },
+  "retention": { method: "GET", path: "/v1/retention", auth: "owner", summary: "How long archived artifacts are kept." },
+  "retention-set": { method: "POST", path: "/v1/retention", auth: "owner", summary: "Keep archived artifacts for good (0), or delete them 30 or 90 days after archiving." },
   "report": { method: "POST", path: "/v1/reports", auth: "none", summary: "Report content on this server: a takedown notice or an abuse report." },
   "report-counter": { method: "POST", path: "/v1/reports/{id}/counter", auth: "none", summary: "Send a counter-notice against content taken down by a report." },
   "reports": { method: "GET", path: "/v1/reports", auth: "owner", summary: "Every report, newest first." },
@@ -899,6 +910,8 @@ export interface EndpointTypes {
   "artifact-unpublish": { input: void; output: void };
   "artifact-publish": { input: void; output: void };
   "artifact-delete": { input: void; output: void };
+  "retention": { input: void; output: Retention };
+  "retention-set": { input: RetentionInput; output: Retention };
   "report": { input: ReportInput; output: ReportOutput };
   "report-counter": { input: CounterInput; output: CounterOutput };
   "reports": { input: void; output: ReportList };

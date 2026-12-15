@@ -26,4 +26,6 @@ type BlobStore interface {
 	VerifiesHash() bool
 	// Stat reports whether the object exists and its size.
 	Stat(ctx context.Context, sha256 string) (size int64, exists bool, err error)
+	// Delete removes the object; deleting one that is not there succeeds.
+	Delete(ctx context.Context, sha256 string) error
 }

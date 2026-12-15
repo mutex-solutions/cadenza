@@ -57,21 +57,33 @@ func (s *Service) ownerChange(ctx context.Context, owner kernel.OwnerID, id, kin
 	})
 }
 
-// Delete deletes one of the owner's artifacts (R5): its row goes, so it is
-// gone from every read at once, and its grants, rule, open requests, stars
-// and draft go in the same transaction, so nothing opens it again. Its
-// posts and files stay until deletion and retention removes them after the
-// grace period (ADR-0017, build step 4e), starting from the deleted list
-// RemoveArtifact records.
+// Delete deletes an artifact, the owner's or an agent's (R5): its row goes,
+// so it is gone from every read at once, and its grants, rule, open
+// requests, stars and draft go in the same transaction, so nothing opens it
+// again. Its posts and files stay until the sweep removes them after
+// DeleteGrace (ADR-0017), starting from the deleted list RemoveArtifact
+// records.
 func (s *Service) Delete(ctx context.Context, owner kernel.OwnerID, id string) error {
+	return s.remove(ctx, owner, id, func(*Thread) bool { return true })
+}
+
+// deleteIfArchived is Delete for retention: only if the artifact is still
+// archived when the transaction reads it.
+func (s *Service) deleteIfArchived(ctx context.Context, owner kernel.OwnerID, id string) error {
+	return s.remove(ctx, owner, id, (*Thread).Archived)
+}
+
+// remove deletes the artifact if ok says so of it as read in the
+// transaction; it is left alone, without an error, otherwise.
+func (s *Service) remove(ctx context.Context, owner kernel.OwnerID, id string, ok func(*Thread) bool) error {
 	now := s.clock.Now()
 	return s.tx(ctx, func(r Repo, rec *recorder) error {
 		t, err := r.GetThreadForUpdate(ctx, owner, id)
 		if err != nil {
 			return err
 		}
-		if err := t.Deletable(); err != nil {
-			return err
+		if !ok(t) {
+			return nil
 		}
 		if err := r.RemoveArtifact(ctx, t, now); err != nil {
 			return err

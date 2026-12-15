@@ -183,3 +183,21 @@ func TestDownloadURL(t *testing.T) {
 		t.Fatal("storage down should be unavailable")
 	}
 }
+
+func (f *fakeBlobs) Delete(_ context.Context, sha string) error {
+	if f.fail {
+		return errors.New("down")
+	}
+	delete(f.objects, sha)
+	return nil
+}
+
+func (m *memRepo) FileHolders(_ context.Context, sha string) (int, error) {
+	n := 0
+	for _, r := range m.recs {
+		if r.SHA256 == sha {
+			n++
+		}
+	}
+	return n, nil
+}

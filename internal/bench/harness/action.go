@@ -74,6 +74,8 @@ var Unmeasured = map[string]string{
 	"access-request-wait": "holds the call until the owner answers; its check is one indexed read of the request",
 	"reply-take-back": "each call needs a reply the agent has not picked up; one conditional delete and its event, " +
 		"like grant-remove",
+	"retention":     "one primary-key read of a settings row",
+	"retention-set": "one upsert of a settings row; changed rarely, from Settings",
 }
 
 // background returns the call the background mix makes.

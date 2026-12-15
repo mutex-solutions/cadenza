@@ -75,9 +75,6 @@ func TestOnlyTheOwnersArtifactsAreManaged(t *testing.T) {
 	if _, err := agents.SetPublished(false, t0); !kernel.Is(err, kernel.KindForbidden) {
 		t.Fatalf("unpublish: %v", err)
 	}
-	if err := agents.Deletable(); !kernel.Is(err, kernel.KindForbidden) {
-		t.Fatalf("delete: %v", err)
-	}
 }
 
 func TestRenameAndDelete(t *testing.T) {
@@ -89,8 +86,8 @@ func TestRenameAndDelete(t *testing.T) {
 	if err := c.Rename(" ", later); !kernel.Is(err, kernel.KindInvalid) || c.Title != "Checkout copy" {
 		t.Fatalf("an empty name is refused: %v", err)
 	}
-	if err := c.Deletable(); err != nil {
-		t.Fatalf("delete: %v", err)
+	if c.Archived() {
+		t.Fatal("a new canvas is not archived")
 	}
 }
 
