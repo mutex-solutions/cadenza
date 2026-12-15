@@ -8,6 +8,8 @@ useDefault = true
 description = "Placeholders and test fixtures, not real secrets"
 regexes = [
   '''cz_[a-z]+_example[A-Za-z0-9_-]*''',
+  # Docs: the local-hosted rehearsal's made-up metrics token.
+  '''rehearsal-metrics-token-[0-9]+''',
 ]
 # Test files are scanned too. Synthetic keys in tests are split across string
 # concatenations so the rules never see them whole.
