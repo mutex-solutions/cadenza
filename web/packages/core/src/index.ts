@@ -107,3 +107,13 @@ export {
   signInUrl,
 } from "./signin/signin.ts";
 export type { CryptoDeps, Pkce, SignInReturn, Tokens } from "./signin/signin.ts";
+export {
+  DEVICE_POLL_MS,
+  DeviceRefusedError,
+  pendingLine,
+  refusalText,
+  requestApproval,
+  trustedLine,
+  waitForApproval,
+} from "./devices/approval.ts";
+export type { DeviceRefusal, DeviceSignIn, WaitOptions } from "./devices/approval.ts";

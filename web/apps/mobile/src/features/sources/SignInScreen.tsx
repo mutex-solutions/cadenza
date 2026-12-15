@@ -1,18 +1,21 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text } from "react-native";
-import { checkServerUrl, createClient } from "@cadenza/core";
+import { checkServerUrl, createClient, type DeviceSignIn } from "@cadenza/core";
 import { Field, Message } from "../../components/ui";
 import { errorText } from "../../context";
 import { FORM_MAX_WIDTH } from "../../lib/layout";
 import type { SourceToken } from "../../lib/sourceStore";
 import { signInInBrowser } from "../../native/browserSignIn";
+import { deviceName } from "../../native/deviceName";
 import { MONO, useTheme } from "../../theme";
 import { CardButton } from "../artifact/CardButton";
+import { DeviceWait } from "./DeviceWait";
 
 /**
  * Add a source and sign in (R43, R51): the server's own sign-in page in the
- * browser (passkey, email link, SSO), which comes back to the app; or, for
- * a server still on a v0.1 password, the password here.
+ * browser (passkey, email link, SSO), which comes back to the app; a Local
+ * mode server approves the phone from a trusted device instead (R67); and a
+ * server still on a v0.1 password takes the password here.
  */
 export function SignInScreen(props: {
   initialUrl?: string;
@@ -26,6 +29,16 @@ export function SignInScreen(props: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [info, setInfo] = useState("");
+  const [approving, setApproving] = useState<string | null>(null);
+  const { onDone } = props;
+  const approved = useCallback(
+    (s: DeviceSignIn) => {
+      if (!approving) return;
+      void onDone(approving, { kind: "password", token: s.token }).catch((err: unknown) => setError(errorText(err)));
+      setApproving(null);
+    },
+    [approving, onDone],
+  );
 
   async function run(how: "browser" | "password") {
     setError("");
@@ -35,6 +48,7 @@ export function SignInScreen(props: {
     if (check.warning) setInfo(check.warning);
     setBusy(true);
     try {
+      if (how === "browser" && (await serverMode(check.url)) === "local") return setApproving(check.url);
       const token = how === "browser" ? await signInInBrowser(check.url) : await passwordLogin(check.url, password);
       if (token) await props.onDone(check.url, token);
       setPassword("");
@@ -48,53 +62,64 @@ export function SignInScreen(props: {
   return (
     <KeyboardAvoidingView behavior="height" style={{ flex: 1, backgroundColor: colors.bg }}>
       <ScrollView contentContainerStyle={styles.wrap} keyboardShouldPersistTaps="handled">
-        <Text accessibilityRole="header" style={[styles.h1, { color: colors.text }]}>
-          {props.first ? "Cadenza" : "Add a source"}
-        </Text>
-        <Text style={[styles.lead, { color: colors.muted }]}>
-          {props.first
-            ? "See what your agents made, and answer what they ask."
-            : "Your own server, cadenza.mutex.solutions, or your company's."}
-        </Text>
-        <Field
-          testID="server-url"
-          label="Server address"
-          value={url}
-          onChangeText={setUrl}
-          placeholder="https://cadenza.example.com"
-          autoCapitalize="none"
-          autoCorrect={false}
-          keyboardType="url"
-        />
-        <CardButton
-          label="Continue in the browser"
-          primary
-          busy={busy}
-          disabled={!url}
-          onPress={() => void run("browser")}
-          testID="signin-browser"
-        />
-        <Text style={[styles.or, { color: colors.muted }]}>Server with a password</Text>
-        <Field
-          testID="password"
-          label="Password"
-          value={password}
-          onChangeText={setPassword}
-          secureTextEntry
-          autoCapitalize="none"
-          onSubmitEditing={() => void run("password")}
-        />
-        {info ? <Message>{info}</Message> : null}
-        {error ? <Message kind="error">{error}</Message> : null}
-        <CardButton testID="login" label="Log in" busy={busy} disabled={!url || !password} onPress={() => void run("password")} />
-        {props.onCancel ? (
-          <Pressable accessibilityRole="button" onPress={props.onCancel} style={styles.cancel}>
-            <Text style={[styles.cancelText, { color: colors.accentInk }]}>Cancel</Text>
-          </Pressable>
-        ) : null}
+        {approving ? (
+          <DeviceWait url={approving} name={deviceName()} onApproved={approved} onCancel={() => setApproving(null)} />
+        ) : (
+          <>
+            <Text accessibilityRole="header" style={[styles.h1, { color: colors.text }]}>
+              {props.first ? "Cadenza" : "Add a source"}
+            </Text>
+            <Text style={[styles.lead, { color: colors.muted }]}>
+              {props.first
+                ? "See what your agents made, and answer what they ask."
+                : "Your own server, cadenza.mutex.solutions, or your company's."}
+            </Text>
+            <Field
+              testID="server-url"
+              label="Server address"
+              value={url}
+              onChangeText={setUrl}
+              placeholder="https://cadenza.example.com"
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="url"
+            />
+            <CardButton
+              label="Continue in the browser"
+              primary
+              busy={busy}
+              disabled={!url}
+              onPress={() => void run("browser")}
+              testID="signin-browser"
+            />
+            <Text style={[styles.or, { color: colors.muted }]}>Server with a password</Text>
+            <Field
+              testID="password"
+              label="Password"
+              value={password}
+              onChangeText={setPassword}
+              secureTextEntry
+              autoCapitalize="none"
+              onSubmitEditing={() => void run("password")}
+            />
+            {info ? <Message>{info}</Message> : null}
+            {error ? <Message kind="error">{error}</Message> : null}
+            <CardButton testID="login" label="Log in" busy={busy} disabled={!url || !password} onPress={() => void run("password")} />
+            {props.onCancel ? (
+              <Pressable accessibilityRole="button" onPress={props.onCancel} style={styles.cancel}>
+                <Text style={[styles.cancelText, { color: colors.accentInk }]}>Cancel</Text>
+              </Pressable>
+            ) : null}
+          </>
+        )}
       </ScrollView>
     </KeyboardAvoidingView>
   );
+}
+
+/** The server's mode: "local" approves devices instead of signing in. */
+async function serverMode(url: string): Promise<string> {
+  return (await createClient({ baseUrl: url, token: () => null }).call("version")).mode;
 }
 
 /** A v0.1 server's owner password: the session token it returns. */

@@ -3,7 +3,8 @@ import { DEVICE_KEY, SERVER_KEY, TOKEN_KEY, type SecureStoreLike } from "./sessi
 
 /**
  * How the phone is signed in to one source (R51): a browser sign-in's
- * rotating tokens, or the token of a v0.1 server's password login.
+ * rotating tokens, or a session token from a v0.1 server's password login
+ * or a Local mode device approval (R67).
  */
 export type SourceToken = ({ kind: "app" } & Tokens) | { kind: "password"; token: string };
 

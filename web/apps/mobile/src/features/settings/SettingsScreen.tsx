@@ -3,10 +3,11 @@ import { SourceScope, useShell } from "../../app/shell";
 import { FORM_MAX_WIDTH } from "../../lib/layout";
 import { APPEARANCES, MONO, useTheme } from "../../theme";
 import { SheetItem } from "../../ui/SheetItem";
+import { DevicesSection } from "./DevicesSection";
 import { NotificationsSection } from "./NotificationsSection";
 import { ScreenBar } from "./ScreenBar";
 
-/** Settings (plan §5.10): Style, Sources, Notifications per source, About. */
+/** Settings (plan §5.10): Style, Sources, Notifications and Local mode devices per source, About. */
 export function SettingsScreen() {
   const { colors } = useTheme();
   const { sources, nav, appearance, setAppearance } = useShell();
@@ -31,6 +32,7 @@ export function SettingsScreen() {
           .map((s) => (
             <SourceScope key={s.id} sourceId={s.id}>
               <NotificationsSection title={many ? `Notifications · ${s.name}` : "Notifications"} />
+              <DevicesSection title={many ? `Devices · ${s.name}` : "Devices"} />
             </SourceScope>
           ))}
         <Text accessibilityRole="header" style={[styles.h, { color: colors.text }]}>
