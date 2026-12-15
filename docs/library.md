@@ -109,6 +109,9 @@ order (R86): yours, machines as they were paired, shared with you;
 (`groups.machine`, `groups.author`), so the app places it without
 reshuffling.
 
-The counts are one statement: a pass over the owner's rows in machine order on an index that
-holds every column it reads, plus, when a filter is set, a pass over the
-matching rows only.
+The counts are one statement: a pass over the owner's rows in machine and
+author order on an index that holds every column it reads
+(`threads_owner_counts`, so the grouping needs no sort), plus, when a filter
+is set, a pass over the matching rows only. That index leaves out
+`updated_at`, so a post, which changes little else on its thread, does not
+touch it; a separate small index walks one machine newest first.

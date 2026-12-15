@@ -16,10 +16,13 @@ CREATE TABLE stars (
 CREATE INDEX threads_owner_page ON threads (owner_id, updated_at, id);
 DROP INDEX threads_owner_updated;
 
--- The counts read every artifact of the owner: this index holds all they
--- look at, so they never read the rows; it also walks one machine (Where)
--- newest first.
-CREATE INDEX threads_owner_machine ON threads (owner_id, machine_id, updated_at, id, status, open_questions, session_id, author);
+-- The counts read every artifact of the owner, grouped by machine and
+-- author: this index holds all they look at, in that order, so they never
+-- read the rows or sort. It leaves out updated_at, so the many writes that
+-- change only that (every post) don't touch it.
+CREATE INDEX threads_owner_counts ON threads (owner_id, machine_id, author, status, open_questions, session_id, id);
+-- One machine's artifacts newest first (Where).
+CREATE INDEX threads_owner_machine ON threads (owner_id, machine_id, updated_at, id);
 
 -- The names of the blocks each thread's posts used: template names, slot
 -- names and file names, each set once. Search reads them with the title.

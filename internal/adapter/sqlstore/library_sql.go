@@ -64,10 +64,8 @@ func LibraryCountsSQL(d Dialect, owner string, f library.Filter) (string, []any)
 	filter := fb.filter(owner, f)
 	// Arguments follow their marks, in the order the text is written.
 	all := counts{total: "COUNT(*)", needsYou: sum(b.needsYou(owner, f.Now)), starred: sum(b.starred(owner)), matching: "0", matchingNeedsYou: "0"}
-	if filter == "" {
-		// Unfiltered, every row matches: one pass counts both.
-		all.matching, all.matchingNeedsYou = "COUNT(*)", sum(b.needsYou(owner, f.Now))
-	}
+	// Unfiltered, every row matches: one pass counts both.
+	all.everyMatches = filter == ""
 	sql := all.pass(b.base(owner, f.Archived))
 	if filter != "" {
 		matches := counts{total: "0", needsYou: "0", starred: "0", matching: "COUNT(*)", matchingNeedsYou: sum(b.needsYou(owner, f.Now))}
@@ -78,12 +76,22 @@ func LibraryCountsSQL(d Dialect, owner string, f library.Filter) (string, []any)
 }
 
 // counts are the SQL of the counts one pass makes.
-type counts struct{ total, needsYou, starred, matching, matchingNeedsYou string }
+type counts struct {
+	total, needsYou, starred, matching, matchingNeedsYou string
+	// everyMatches: there is no filter, so the matching counts are the
+	// totals, read from them rather than worked out again.
+	everyMatches bool
+}
 
-// pass groups the owner's rows where holds by machine and author.
+// pass groups the owner's rows where holds by machine and author, in the
+// order of the index threads_owner_counts (no sort).
 func (c counts) pass(where string) string {
+	matching := "g.matching, g.matching_needs_you"
+	if c.everyMatches {
+		matching = "g.total, g.needs_you"
+	}
 	return `SELECT g.machine_id, COALESCE(m.name, ''), COALESCE(m.created_at, 0), g.author, g.total, g.needs_you, g.starred,
-  g.matching, g.matching_needs_you
+  ` + matching + `
 FROM (SELECT t.machine_id, ` + factAuthor + ` AS author, ` + c.total + ` AS total, ` + c.needsYou + ` AS needs_you, ` +
 		c.starred + ` AS starred, ` + c.matching + ` AS matching, ` + c.matchingNeedsYou + ` AS matching_needs_you
   FROM threads t WHERE ` + where + ` GROUP BY t.machine_id, ` + factAuthor + `) g

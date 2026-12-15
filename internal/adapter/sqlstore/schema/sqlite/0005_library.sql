@@ -76,10 +76,13 @@ INSERT INTO search_keys (thread_id) SELECT id FROM threads ORDER BY created_at, 
 UPDATE threads SET search_key = (SELECT k.key FROM search_keys k WHERE k.thread_id = threads.id);
 INSERT INTO threads_search (rowid, title, block_names) SELECT search_key, title, block_names FROM threads;
 
--- The counts read every artifact of the owner: this index holds all they
--- look at, so they never read the rows; it also walks one machine (Where)
--- newest first.
-CREATE INDEX threads_owner_machine ON threads (owner_id, machine_id, updated_at, id, status, open_questions, session_id, search_key, author);
+-- The counts read every artifact of the owner, grouped by machine and
+-- author: this index holds all they look at, in that order, so they never
+-- read the rows or sort. It leaves out updated_at, so the many writes that
+-- change only that (every post) don't touch it.
+CREATE INDEX threads_owner_counts ON threads (owner_id, machine_id, author, status, open_questions, session_id, search_key, id);
+-- One machine's artifacts newest first (Where).
+CREATE INDEX threads_owner_machine ON threads (owner_id, machine_id, updated_at, id);
 
 CREATE TRIGGER threads_search_insert AFTER INSERT ON threads BEGIN
   INSERT INTO search_keys (thread_id) VALUES (NEW.id);
