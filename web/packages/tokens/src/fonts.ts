@@ -19,7 +19,7 @@ export type FontPairId = "geist" | "plex" | "jetbrains" | "fira";
 
 export const DEFAULT_FONT_PAIR: FontPairId = "geist";
 
-const MONO_FALLBACK = "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+const MONO_FALLBACK = "ui-monospace, SFMono-Regular, Consolas, monospace";
 const SANS_FALLBACK = "system-ui, -apple-system, Segoe UI, sans-serif";
 
 export const FONT_PAIRS: readonly FontPair[] = [

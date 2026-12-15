@@ -3,7 +3,7 @@
   --bg: #f1f1f1; --sheet: #fff; --line: #e4e4e4; --ink: #171717; --text2: #4d4d4d; --muted: #6b6b6b;
   --pencil: #1a55bc; --pencilSoft: #eaf0fc;
   --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --mono: ui-monospace, "SF Mono", "Cascadia Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", "JetBrains Mono", Consolas, monospace;
 }
 @media (prefers-color-scheme: dark) {
   :root {
