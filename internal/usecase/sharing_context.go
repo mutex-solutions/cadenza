@@ -1,0 +1,77 @@
+package usecase
+
+import (
+	"context"
+	"log/slog"
+
+	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
+	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
+	"github.com/mutex-solutions/cadenza/internal/usecase/files"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
+	"github.com/mutex-solutions/cadenza/internal/usecase/links"
+	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
+)
+
+// SharingPorts are what the sharing context is built from.
+type SharingPorts struct {
+	Store    sharing.Store
+	Library  *library.Service
+	Files    *files.Service
+	Accounts *account.Service
+	Remote   sharing.Remote
+	Renderer sharing.Renderer
+	Mailer   sharing.Mailer
+	Clock    kernel.Clock
+	Bus      *eventlog.Bus
+	Log      *slog.Logger
+}
+
+// NewSharing builds the sharing context: share hosts, copies, people and
+// consent. Links are made on the API's public address, which serves /p/
+// and /s/.
+func NewSharing(s Settings, p SharingPorts) *sharing.Service {
+	return sharing.NewService(sharing.Deps{Store: p.Store, Artifacts: p.Library, Files: p.Files, Remote: p.Remote,
+		Renderer: p.Renderer, Mailer: p.Mailer, Accounts: p.Accounts, Clock: p.Clock, Publisher: p.Bus, Log: p.Log,
+		BaseURL: s.PublicURL, Invites: sharingdomain.InviteRules{Domains: s.InviteDomains}})
+}
+
+// NewTakedowns removes reported copies for the account context's admins.
+func NewTakedowns(store sharing.Store, clock kernel.Clock) *sharing.Takedowns {
+	return sharing.NewTakedowns(store, clock)
+}
+
+// SharingMailer is the email the sharing context sends invites with, or
+// nil when the server has none.
+func SharingMailer(m account.Mailer) sharing.Mailer {
+	if m == nil {
+		return nil
+	}
+	return m
+}
+
+// LinkCopies lets pasted /p/ and /s/ links find the copies this server
+// holds.
+func LinkCopies(sh *sharing.Service) links.Copies { return linkCopies{sh} }
+
+// linkCopies is links.Copies over the sharing service.
+type linkCopies struct{ s *sharing.Service }
+
+// PublicCopy is the public copy at /p/<slug>.
+func (l linkCopies) PublicCopy(ctx context.Context, slug string) (links.Copy, error) {
+	c, err := l.s.PublicCopy(ctx, slug)
+	if err != nil {
+		return links.Copy{}, err
+	}
+	return links.Copy{Title: c.Content.Title}, nil
+}
+
+// SharedCopy is the copy at /s/<slug> when viewer may open it.
+func (l linkCopies) SharedCopy(ctx context.Context, slug string, viewer kernel.OwnerID) (links.Copy, error) {
+	c, err := l.s.PersonCopy(ctx, viewer, slug)
+	if err != nil {
+		return links.Copy{}, err
+	}
+	return links.Copy{Title: c.Content.Title}, nil
+}

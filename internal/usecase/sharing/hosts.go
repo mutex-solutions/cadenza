@@ -1,0 +1,107 @@
+package sharing
+
+import (
+	"context"
+
+	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
+
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+)
+
+// AddHost adds a share host (R25). Its key was made on the host.
+func (s *Service) AddHost(ctx context.Context, owner kernel.OwnerID, in ShareHostInput) (ShareHost, error) {
+	h, err := sharingdomain.NewHost(owner, in.Name, in.URL, in.Key, s.d.Clock.Now())
+	if err != nil {
+		return ShareHost{}, err
+	}
+	if err := s.d.Store.CreateShareHost(ctx, h); err != nil {
+		return ShareHost{}, err
+	}
+	return hostView(h, nil), nil
+}
+
+// SetHost changes a host's name, key or switches.
+func (s *Service) SetHost(ctx context.Context, owner kernel.OwnerID, id string, in ShareHostSettings) (ShareHost, error) {
+	h, err := s.host(ctx, s.d.Store, owner, id)
+	if err != nil {
+		return ShareHost{}, err
+	}
+	if err := h.Apply(sharingdomain.HostChange(in)); err != nil {
+		return ShareHost{}, err
+	}
+	if err := s.d.Store.UpdateShareHost(ctx, h); err != nil {
+		return ShareHost{}, err
+	}
+	return hostView(h, nil), nil
+}
+
+// RemoveHost forgets a host. The copies on it stay (R27): they are the
+// host's now, removed only by their own action.
+func (s *Service) RemoveHost(ctx context.Context, owner kernel.OwnerID, id string) error {
+	if _, err := s.host(ctx, s.d.Store, owner, id); err != nil {
+		return err
+	}
+	return s.d.Store.DeleteShareHost(ctx, owner, id)
+}
+
+// Hosts lists the share hosts with the copies sent to each (R30, R96).
+func (s *Service) Hosts(ctx context.Context, owner kernel.OwnerID) (ShareHostList, error) {
+	hosts, err := s.d.Store.ListShareHosts(ctx, owner)
+	if err != nil {
+		return ShareHostList{}, err
+	}
+	sent, err := s.d.Store.ListSent(ctx, owner, "")
+	if err != nil {
+		return ShareHostList{}, err
+	}
+	out := ShareHostList{Hosts: make([]ShareHost, 0, len(hosts))}
+	for i := range hosts {
+		var copies []SentCopy
+		for j := range sent {
+			if sent[j].HostID == hosts[i].ID && !sent[j].Removed() {
+				w, err := s.sentWire(ctx, &sent[j], hosts[i].Name)
+				if err != nil {
+					return ShareHostList{}, err
+				}
+				copies = append(copies, w)
+			}
+		}
+		out.Hosts = append(out.Hosts, hostView(&hosts[i], copies))
+	}
+	return out, nil
+}
+
+// AgentHosts is `cadenza hosts`: names and addresses, nothing else (R29).
+func (s *Service) AgentHosts(ctx context.Context, owner kernel.OwnerID) (AgentHostList, error) {
+	hosts, err := s.d.Store.ListShareHosts(ctx, owner)
+	if err != nil {
+		return AgentHostList{}, err
+	}
+	out := AgentHostList{Hosts: make([]AgentHost, 0, len(hosts))}
+	for _, h := range hosts {
+		out.Hosts = append(out.Hosts, AgentHost{Name: h.Name, URL: h.URL, AgentsMayPublish: h.AgentsMayPublish})
+	}
+	return out, nil
+}
+
+func (s *Service) host(ctx context.Context, r Repo, owner kernel.OwnerID, id string) (*sharingdomain.Host, error) {
+	h, err := r.GetShareHost(ctx, owner, id)
+	if kernel.Is(err, kernel.KindNotFound) {
+		return nil, kernel.NotFound("share host %s not found", id).WithFix("pick a host from Settings → Sources")
+	}
+	return h, err
+}
+
+// hostNamed finds a host by its name or address, as agents give it.
+func (s *Service) hostNamed(ctx context.Context, owner kernel.OwnerID, name string) (*sharingdomain.Host, error) {
+	hosts, err := s.d.Store.ListShareHosts(ctx, owner)
+	if err != nil {
+		return nil, err
+	}
+	for i := range hosts {
+		if hosts[i].Named(name) {
+			return &hosts[i], nil
+		}
+	}
+	return nil, kernel.NotFound("no share host is called %q", name).WithFix("run `cadenza hosts` to see the names")
+}

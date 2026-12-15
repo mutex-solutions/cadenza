@@ -1,0 +1,33 @@
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { makeServices, renderWith } from "../../app/test/helpers.tsx";
+import { CopyRow } from "./CopyRow.tsx";
+import { sent } from "./fixtures.ts";
+
+describe("CopyRow", () => {
+  it("updates a copy that is behind, keeps it in sync, and removes it", async () => {
+    const { services, f } = makeServices({
+      "POST /v1/copies/sc1/update": () => ({ body: sent() }),
+      "POST /v1/copies/sc1/sync": () => ({ body: sent() }),
+      "DELETE /v1/copies/sc1": () => ({ body: {} }),
+    });
+    const changed = vi.fn();
+    renderWith(<CopyRow copy={sent({ behind: 2 })} onChanged={changed} />, services);
+    expect(screen.getByText(/2 versions behind/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Update copy" }));
+    await waitFor(() => expect(f.of("POST", "/v1/copies/sc1/update")).toHaveLength(1));
+    fireEvent.click(screen.getByRole("checkbox", { name: /Keep in sync/ }));
+    await waitFor(() => expect(f.of("POST", "/v1/copies/sc1/sync")[0]?.body).toEqual({ sync: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(changed).toHaveBeenCalledTimes(3));
+  });
+  it("shows a person's copy as Sent, never declined", () => {
+    const { services } = makeServices({});
+    renderWith(
+      <CopyRow copy={sent({ audience: "person", to: "@bao", state: "declined", link: undefined })} onChanged={() => {}} />,
+      services,
+    );
+    expect(screen.getByText(/^Sent/)).toBeTruthy();
+    expect(screen.queryByText(/declined/i)).toBeNull();
+  });
+});

@@ -19,6 +19,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/sqlite"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/usecase"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/catalog"
@@ -30,6 +31,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/links"
 	"github.com/mutex-solutions/cadenza/internal/usecase/notify"
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
+	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
 // Env is a fully wired set of services.
@@ -52,6 +54,7 @@ type Env struct {
 	FileShare  *fileshare.Service
 	Legal      *legal.Service
 	Links      *links.Service
+	Sharing    *sharing.Service
 	BaseURL    string
 }
 
@@ -91,7 +94,8 @@ func New(t testing.TB) *Env {
 	e.Legal = legalSvc
 	e.FileShare = fileshare.NewService(fileshare.Deps{Library: e.Library, Files: e.Files, Blobs: e.Blobs, Settings: st.Settings(),
 		Clock: e.Clock, Key: ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize)), TempDir: t.TempDir()})
-	e.Links = links.NewService([]string{strings.TrimPrefix(e.BaseURL, "https://")}, e.Library, links.NoCopies{})
+	e.wireSharing()
+	e.Links = links.NewService([]string{strings.TrimPrefix(e.BaseURL, "https://")}, e.Library, usecase.LinkCopies(e.Sharing))
 	return e
 }
 

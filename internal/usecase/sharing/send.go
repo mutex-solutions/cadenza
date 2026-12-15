@@ -1,0 +1,219 @@
+package sharing
+
+import (
+	"context"
+	"strings"
+	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
+)
+
+// Send sends a frozen copy to a person by @handle or email (R37): here, or
+// through a share host where they have an account.
+func (s *Service) Send(ctx context.Context, owner kernel.OwnerID, artifactID string, in SendInput) (SentCopy, error) {
+	snap, err := s.d.Artifacts.Snapshot(ctx, owner, artifactID)
+	if err != nil {
+		return SentCopy{}, err
+	}
+	return s.send(ctx, owner, artifactID, snap, in, "")
+}
+
+func (s *Service) send(ctx context.Context, owner kernel.OwnerID, artifactID string, snap library.Snapshot, in SendInput,
+	sentBy string) (SentCopy, error) {
+	to := strings.TrimSpace(in.To)
+	if to == "" {
+		return SentCopy{}, kernel.Invalid("say who to send it to").WithFix("give an email or a @handle")
+	}
+	if in.HostID != "" {
+		return s.sendRemote(ctx, owner, artifactID, snap, in, sentBy)
+	}
+	target, err := s.findPerson(ctx, to)
+	if err != nil {
+		return SentCopy{}, err
+	}
+	now := s.d.Clock.Now()
+	sent := sharingdomain.NewSent(original(owner, artifactID, snap), sharingdomain.AudiencePerson, in.Sync, now)
+	sent.To, sent.SentBy = to, sentBy
+	var mail *account.Mail
+	err = s.tx(ctx, func(r Repo, rec *recorder) error {
+		c, err := NewCopy(owner, sharingdomain.AudiencePerson, s.safe(contentOf(snap)), s.incoming("", "", "", artifactID, snap).Origin, now)
+		if err != nil {
+			return err
+		}
+		c.SentBy = sentBy
+		d, err := s.deliver(ctx, r, rec, c, target)
+		if err != nil {
+			return err
+		}
+		sent.CopyID, sent.Recipient, sent.Link, mail = c.ID, d.person, s.link(c), d.mail
+		if err := r.CreateSent(ctx, sent); err != nil {
+			return err
+		}
+		return rec.add(ctx, owner, sharingdomain.EventCopyChanged, artifactID, sent.ID, now)
+	})
+	if err != nil {
+		return SentCopy{}, err
+	}
+	s.sendMail(ctx, mail)
+	return s.sentWire(ctx, sent, "")
+}
+
+// sendRemote sends through a share host: the host applies the person's
+// consent, and answers only "sent" or "invited".
+func (s *Service) sendRemote(ctx context.Context, owner kernel.OwnerID, artifactID string, snap library.Snapshot, in SendInput,
+	sentBy string) (SentCopy, error) {
+	h, err := s.host(ctx, s.d.Store, owner, in.HostID)
+	if err != nil {
+		return SentCopy{}, err
+	}
+	conn := Conn{URL: h.URL, Key: h.Key}
+	if err := s.pushFiles(ctx, owner, conn, snap.Files); err != nil {
+		return SentCopy{}, err
+	}
+	out, err := s.d.Remote.Create(ctx, conn, s.incoming(sharingdomain.AudiencePerson, in.To, sentBy, artifactID, snap))
+	if err != nil {
+		return SentCopy{}, err
+	}
+	sent := sharingdomain.NewSent(original(owner, artifactID, snap), sharingdomain.AudiencePerson, in.Sync, s.d.Clock.Now())
+	sent.HostID, sent.RemoteID, sent.Link, sent.To, sent.SentBy = h.ID, out.ID, out.Link, in.To, sentBy
+	err = s.tx(ctx, func(r Repo, rec *recorder) error {
+		if err := r.CreateSent(ctx, sent); err != nil {
+			return err
+		}
+		return rec.add(ctx, owner, sharingdomain.EventCopyChanged, artifactID, sent.ID, sent.CreatedAt)
+	})
+	if err != nil {
+		return SentCopy{}, err
+	}
+	return sentView(sent, h.Name, snap.Version, sharingdomain.Seen{Invited: out.State == sharingdomain.CopyInvited}), nil
+}
+
+// delivered is where a person copy went: an account here, or an invite.
+type delivered struct {
+	person kernel.OwnerID
+	mail   *account.Mail
+}
+
+// deliver stores a copy for a person (an account here, or an invite) and
+// applies their consent (R60–R64). A blocked sender's copy is stored but
+// never shown, so the sender can't tell (R72).
+func (s *Service) deliver(ctx context.Context, r Repo, rec *recorder, c *Copy, to target) (delivered, error) {
+	now := s.d.Clock.Now()
+	n, err := r.CountPersonCopiesSince(ctx, c.Owner, now.Add(-time.Hour))
+	if err != nil {
+		return delivered{}, err
+	}
+	if n >= sharingdomain.SendsPerHour {
+		return delivered{}, kernel.Forbidden("you sent %d copies to people in the last hour, the most allowed", sharingdomain.SendsPerHour).
+			WithFix("wait an hour and send again")
+	}
+	p := to.person
+	if p.Owner == c.Owner {
+		return delivered{}, kernel.Invalid("that's you").WithFix("save a copy for yourself instead")
+	}
+	if err := r.CreateCopy(ctx, c); err != nil {
+		return delivered{}, err
+	}
+	if p.Owner == "" {
+		m, err := s.invite(ctx, r, c, to)
+		return delivered{mail: m}, err
+	}
+	return delivered{person: p.Owner}, s.reach(ctx, r, rec, c, p, now)
+}
+
+// reach adds person p as the copy's recipient, as their consent decides.
+func (s *Service) reach(ctx context.Context, r Repo, rec *recorder, c *Copy, p sharingdomain.Profile, now time.Time) error {
+	contact, err := r.IsContact(ctx, p.Owner, c.Owner)
+	if err != nil {
+		return err
+	}
+	blocked, err := r.IsBlocked(ctx, p.Owner, c.Owner)
+	if err != nil {
+		return err
+	}
+	d := sharingdomain.Deliver(p, contact, blocked)
+	if err := r.CreateRecipient(ctx, sharingdomain.NewRecipient(c.ID, p.Owner, d, blocked, now)); err != nil {
+		return err
+	}
+	switch d {
+	case sharingdomain.Accept:
+		return rec.add(ctx, p.Owner, sharingdomain.EventCopyShared, "", c.ID, now)
+	case sharingdomain.AsRequest:
+		return rec.add(ctx, p.Owner, sharingdomain.EventShareRequested, "", c.ID, now)
+	}
+	return nil
+}
+
+// target is who a copy goes to, found before its transaction: an account
+// here, or an email address with no account (an invite), with whether that
+// address stopped all invites.
+type target struct {
+	person  sharingdomain.Profile
+	email   string
+	stopped bool
+}
+
+// findPerson resolves @handle or email to an account here. The account
+// context is read here, outside the transaction that stores the copy.
+func (s *Service) findPerson(ctx context.Context, to string) (target, error) {
+	if !strings.Contains(to, "@") || strings.HasPrefix(to, "@") {
+		h := strings.TrimPrefix(to, "@")
+		p, err := s.d.Store.ProfileByHandle(ctx, strings.ToLower(h))
+		if kernel.Is(err, kernel.KindNotFound) {
+			return target{}, kernel.NotFound("nobody is @%s on %s", h, s.server()).WithFix("check the handle, or send to their email")
+		}
+		return target{person: p}, err
+	}
+	email, err := sharingdomain.NormalEmail(to)
+	if err != nil {
+		return target{}, err
+	}
+	p, err := s.d.Store.ProfileByEmail(ctx, email)
+	if !kernel.Is(err, kernel.KindNotFound) {
+		return target{person: p}, err
+	}
+	a, err := s.d.Accounts.ByEmail(ctx, email)
+	if kernel.Is(err, kernel.KindNotFound) {
+		stopped, err := s.d.Accounts.InvitesStopped(ctx, email)
+		return target{email: email, stopped: stopped}, err
+	}
+	if err != nil {
+		return target{}, err
+	}
+	p, err = s.d.Store.GetProfile(ctx, a.ID)
+	return target{person: p}, err
+}
+
+// seen is what the sender may learn of a person copy held here (R72).
+func (s *Service) seen(ctx context.Context, sent *sharingdomain.Sent) (sharingdomain.Seen, error) {
+	if sent.CopyID == "" || sent.Removed() {
+		return sharingdomain.Seen{}, nil
+	}
+	if sent.Recipient == "" {
+		open, err := s.d.Store.OpenShareInviteFor(ctx, sent.CopyID, s.d.Clock.Now())
+		return sharingdomain.Seen{Invited: open}, err
+	}
+	rc, err := s.d.Store.GetRecipient(ctx, sent.CopyID, sent.Recipient)
+	if err != nil {
+		return sharingdomain.Seen{}, err
+	}
+	contact, err := s.d.Store.IsContact(ctx, sent.Recipient, sent.Owner)
+	return sharingdomain.Seen{Opened: !rc.OpenedAt.IsZero(), Contact: contact}, err
+}
+
+// TakeBackFrom takes back everything you sent one person here (R79).
+func (s *Service) TakeBackFrom(ctx context.Context, owner kernel.OwnerID, person string) error {
+	sent, err := s.d.Store.ListSentTo(ctx, owner, kernel.OwnerID(person))
+	if err != nil {
+		return err
+	}
+	for i := range sent {
+		if err := s.remove(ctx, &sent[i]); err != nil {
+			return err
+		}
+	}
+	return nil
+}

@@ -79,6 +79,11 @@ func AttachmentViewToSpec(v library.AttachmentView) spec.AttachmentView {
 	return spec.AttachmentView(v)
 }
 
+// AttachmentViewFromSpec converts the contract's AttachmentView to the use case's.
+func AttachmentViewFromSpec(v spec.AttachmentView) library.AttachmentView {
+	return library.AttachmentView(v)
+}
+
 // DraftToSpec converts the use case's Draft to the contract's.
 func DraftToSpec(v library.DraftView) spec.Draft {
 	return spec.Draft(v)
@@ -171,6 +176,20 @@ func PostViewToSpec(v library.PostView) spec.PostView {
 		Summary:     v.Summary,
 		SummaryHTML: v.SummaryHTML,
 		Attachments: mapSlice(v.Attachments, AttachmentViewToSpec),
+		CreatedAt:   v.CreatedAt,
+	}
+}
+
+// PostViewFromSpec converts the contract's PostView to the use case's: a
+// copy another server sent carries one.
+func PostViewFromSpec(v spec.PostView) library.PostView {
+	return library.PostView{
+		ID:          v.ID,
+		Seq:         v.Seq,
+		Title:       v.Title,
+		Summary:     v.Summary,
+		SummaryHTML: v.SummaryHTML,
+		Attachments: mapSlice(v.Attachments, AttachmentViewFromSpec),
 		CreatedAt:   v.CreatedAt,
 	}
 }

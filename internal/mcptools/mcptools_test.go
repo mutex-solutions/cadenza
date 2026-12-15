@@ -53,6 +53,14 @@ func (f *fakeBackend) Threads(context.Context) (any, error) {
 	f.rec("threads")
 	return spec.ThreadList{}, nil
 }
+func (f *fakeBackend) Hosts(context.Context) (any, error) {
+	f.rec("hosts")
+	return spec.AgentHostList{}, nil
+}
+func (f *fakeBackend) Share(_ context.Context, in ShareArgs) (any, error) {
+	f.rec("share " + in.Artifact + " " + in.To)
+	return spec.AgentShareOutput{Status: spec.ShareWaiting}, nil
+}
 func (f *fakeBackend) List(context.Context) (any, error) {
 	f.rec("list")
 	return spec.ArtifactList{}, nil

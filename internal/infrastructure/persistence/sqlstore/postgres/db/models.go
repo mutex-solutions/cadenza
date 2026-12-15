@@ -108,6 +108,30 @@ type Attachment struct {
 	File     string
 }
 
+type Copy struct {
+	ID        string
+	OwnerID   string
+	Slug      string
+	Audience  string
+	Content   string
+	Origin    string
+	SentBy    string
+	KeyID     string
+	CreatedAt int64
+	UpdatedAt int64
+	RemovedAt sql.NullInt64
+}
+
+type CopyRecipient struct {
+	CopyID    string
+	PersonID  string
+	State     string
+	PrevState string
+	OpenedAt  int64
+	CreatedAt int64
+	UpdatedAt int64
+}
+
 type DeletedArtifact struct {
 	OwnerID    string
 	ArtifactID string
@@ -185,6 +209,15 @@ type Grant struct {
 	RequestID  string
 	CreatedAt  int64
 	ReplyID    string
+}
+
+type HostKey struct {
+	ID         string
+	OwnerID    string
+	Label      string
+	KeyHash    string
+	CreatedAt  int64
+	LastUsedAt int64
 }
 
 type Invite struct {
@@ -279,6 +312,22 @@ type Post struct {
 	SessionID   string
 	RetryID     string
 	CreatedAt   int64
+}
+
+type PublishRequest struct {
+	ID         string
+	OwnerID    string
+	SessionID  string
+	MachineID  string
+	Agent      string
+	ArtifactID string
+	Dest       string
+	HostID     string
+	ToPerson   string
+	Sync       int64
+	Status     string
+	CreatedAt  int64
+	DecidedAt  int64
 }
 
 type Question struct {
@@ -388,6 +437,26 @@ type SecurityLog struct {
 	Detail   string
 }
 
+type SentCopy struct {
+	ID          string
+	OwnerID     string
+	ArtifactID  string
+	Title       string
+	Audience    string
+	HostID      string
+	RemoteID    string
+	CopyID      string
+	Link        string
+	ToPerson    string
+	RecipientID string
+	Version     int64
+	Sync        string
+	SentBy      string
+	CreatedAt   int64
+	UpdatedAt   int64
+	RemovedAt   sql.NullInt64
+}
+
 type SessionCursor struct {
 	SessionID string
 	AckedSeq  int64
@@ -396,6 +465,48 @@ type SessionCursor struct {
 type Setting struct {
 	Key   string
 	Value string
+}
+
+type ShareBlock struct {
+	OwnerID   string
+	PersonID  string
+	CreatedAt int64
+}
+
+type ShareContact struct {
+	OwnerID   string
+	PersonID  string
+	CreatedAt int64
+}
+
+type ShareHost struct {
+	ID               string
+	OwnerID          string
+	Name             string
+	Url              string
+	HostKey          string
+	AgentsMayPublish int64
+	Publishes        int64
+	CreatedAt        int64
+}
+
+type ShareInvite struct {
+	ID        string
+	SenderID  string
+	Email     string
+	CopyID    string
+	TokenHash string
+	CreatedAt int64
+	ExpiresAt int64
+	ClaimedAt sql.NullInt64
+}
+
+type ShareProfile struct {
+	OwnerID    string
+	Handle     string
+	Name       string
+	Email      string
+	WhoCanSend string
 }
 
 type SigninDevice struct {

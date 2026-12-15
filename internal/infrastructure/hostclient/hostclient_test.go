@@ -1,0 +1,113 @@
+package hostclient
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/usecase/files"
+	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
+)
+
+// host is a fake share host: it records what it was sent and answers as a
+// Cadenza server would.
+type host struct {
+	*httptest.Server
+	got     map[string]string // path → body
+	auth    string
+	put     string
+	failing int
+}
+
+func newHost(t *testing.T) *host {
+	h := &host{got: map[string]string{}}
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /v1/incoming/uploads", func(w http.ResponseWriter, r *http.Request) {
+		h.record(r)
+		_ = json.NewEncoder(w).Encode(files.UploadResponse{Uploads: []files.Upload{{SHA256: "ab", URL: h.URL + "/put", Method: "PUT"}}})
+	})
+	mux.HandleFunc("PUT /put", func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		h.put = string(b)
+	})
+	mux.HandleFunc("GET /src", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("bytes")) })
+	mux.HandleFunc("/v1/incoming/copies/", func(w http.ResponseWriter, r *http.Request) {
+		h.record(r)
+		if h.failing != 0 {
+			w.WriteHeader(h.failing)
+			_, _ = w.Write([]byte(`{"error":{"kind":"unauthorized","message":"bad key"}}`))
+			return
+		}
+		if r.Method == http.MethodDelete {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(sharing.IncomingCopyOutput{ID: "c_1", Link: "https://h.test/p/x", State: "public"})
+	})
+	mux.HandleFunc("POST /v1/incoming/copies", func(w http.ResponseWriter, r *http.Request) {
+		h.record(r)
+		_ = json.NewEncoder(w).Encode(sharing.IncomingCopyOutput{ID: "c_1", Link: "https://h.test/p/x", State: "public"})
+	})
+	h.Server = httptest.NewServer(mux)
+	t.Cleanup(h.Close)
+	return h
+}
+
+func (h *host) record(r *http.Request) {
+	b, _ := io.ReadAll(r.Body)
+	h.got[r.Method+" "+r.URL.Path] = string(b)
+	h.auth = r.Header.Get("Authorization")
+}
+
+// Calls go to the host's incoming paths with the key, in the contract's JSON.
+func TestCallsTheHost(t *testing.T) {
+	h := newHost(t)
+	c := New(nil, "test")
+	conn := sharing.Conn{URL: h.URL + "/", Key: "cz_hk_k"}
+	ctx := context.Background()
+	if err := c.Upload(ctx, conn, []sharing.FileSource{{Ref: media.FileRef{SHA256: "ab"}, URL: h.URL + "/src"}}); err != nil {
+		t.Fatal(err)
+	}
+	if h.put != "bytes" || !strings.Contains(h.got["POST /v1/incoming/uploads"], `"sha256":"ab"`) {
+		t.Fatalf("upload: put %q, asked %q", h.put, h.got["POST /v1/incoming/uploads"])
+	}
+	out, err := c.Create(ctx, conn, sharing.IncomingCopy{Audience: "public", Content: sharing.CopyContent{Title: "T", Version: 1}})
+	if err != nil || out.ID != "c_1" || h.auth != "Bearer cz_hk_k" || !strings.Contains(h.got["POST /v1/incoming/copies"], `"title":"T"`) {
+		t.Fatalf("create %+v %v %q", out, err, h.auth)
+	}
+	if _, err := c.Update(ctx, conn, "c_1", sharing.IncomingCopy{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Remove(ctx, conn, "c_1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := h.got["DELETE /v1/incoming/copies/c_1"]; !ok {
+		t.Fatalf("remove went to %v", h.got)
+	}
+}
+
+// The host's errors keep their kind, except a refused key, which is this
+// server's problem to fix, not the person's sign-in.
+func TestHostErrors(t *testing.T) {
+	h := newHost(t)
+	h.failing = http.StatusUnauthorized
+	err := New(nil, "test").Remove(context.Background(), sharing.Conn{URL: h.URL, Key: "k"}, "c_1")
+	if !kernel.Is(err, kernel.KindForbidden) || !strings.Contains(err.Error(), "bad key") {
+		t.Fatalf("refused key: %v", err)
+	}
+	h.failing = http.StatusBadGateway
+	_, err = New(nil, "test").Update(context.Background(), sharing.Conn{URL: h.URL, Key: "k"}, "c_1", sharing.IncomingCopy{})
+	if !kernel.Is(err, kernel.KindForbidden) {
+		t.Fatalf("an answer with a kind keeps it: %v", err)
+	}
+	err = New(nil, "test").Remove(context.Background(), sharing.Conn{URL: "http://127.0.0.1:1", Key: "k"}, "c_1")
+	if !kernel.Is(err, kernel.KindUnavailable) {
+		t.Fatalf("unreachable: %v", err)
+	}
+}

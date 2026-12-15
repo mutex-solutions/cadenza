@@ -18,7 +18,10 @@ type Settings struct {
 	// Hosts are every host name the server answers on (reports).
 	Hosts        []string
 	TermsVersion string
-	SSOAllowHTTP bool
+	// InviteDomains, when set, are the only email domains share invites
+	// go to (R73).
+	InviteDomains []string
+	SSOAllowHTTP  bool
 }
 
 // ConsoleKey is the local server console's key, or empty outside Local mode.

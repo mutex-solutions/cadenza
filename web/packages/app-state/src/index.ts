@@ -99,3 +99,12 @@ export {
   securityEntryText,
   signinButtons,
 } from "./signin/wording.ts";
+export {
+  behindLabel,
+  copyStateLabel,
+  copyWhere,
+  looksLikeWarning,
+  personLabel,
+  publishRequestLine,
+  sharedLine,
+} from "./sharing/wording.ts";

@@ -117,20 +117,6 @@ func TestSignedOutNeverLooksUpPrivateLinks(t *testing.T) {
 	}
 }
 
-func TestNoCopies(t *testing.T) {
-	s := NewService([]string{"h.io"}, fakeArtifacts{}, NoCopies{})
-	for _, u := range []string{"h.io/p/x"} {
-		got, err := s.Resolve(context.Background(), "owner", u)
-		if err != nil || got.State != linksdomain.LinkNotFound {
-			t.Errorf("%s: %+v, %v", u, got, err)
-		}
-	}
-	got, _ := s.Resolve(context.Background(), "owner", "h.io/s/x")
-	if got.State != linksdomain.LinkNotFound {
-		t.Errorf("shared: %+v", got)
-	}
-}
-
 func TestWellKnown(t *testing.T) {
 	if (linksdomain.Apps{}).AssetLinks() != nil || (linksdomain.Apps{AndroidPackage: "x"}).AssetLinks() != nil || (linksdomain.Apps{}).AppleAppSiteAssociation() != nil {
 		t.Fatal("unconfigured apps must serve nothing")

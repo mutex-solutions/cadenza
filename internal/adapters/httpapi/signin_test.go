@@ -31,7 +31,7 @@ type browserHarness struct {
 func newBrowser(t *testing.T) *browserHarness {
 	t.Helper()
 	e := testkit.New(t)
-	api := httpapi.New(httpapi.Deps{Access: e.Access, Signin: e.Signin, Library: e.Library, Permission: e.Permission, Files: e.Files,
+	api := httpapi.New(httpapi.Deps{Access: e.Access, Signin: e.Signin, Library: e.Library, Sharing: e.Sharing, Permission: e.Permission, Files: e.Files,
 		Catalog: e.Catalog, Notify: e.Notify, Events: e.Store.Events(), Bus: e.Bus, Clock: e.Clock,
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Version: "test", MinCLIVersion: "0.1.0", SecureCookies: true,
 		WebOrigins: []string{webOrigin}})
@@ -204,7 +204,7 @@ func TestSigninAttemptsAreLimitedPerAddress(t *testing.T) {
 func TestSSOCallbackFailureGoesToTheSigninPage(t *testing.T) {
 	b := newBrowser(t)
 	mux := http.NewServeMux()
-	api := httpapi.New(httpapi.Deps{Access: b.Access, Signin: b.Signin, Library: b.Library, Permission: b.Permission, Files: b.Files,
+	api := httpapi.New(httpapi.Deps{Access: b.Access, Signin: b.Signin, Library: b.Library, Sharing: b.Sharing, Permission: b.Permission, Files: b.Files,
 		Catalog: b.Catalog, Notify: b.Notify, Events: b.Store.Events(), Bus: b.Bus, Clock: kernel.SystemClock{},
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Version: "test", MinCLIVersion: "0.1.0"})
 	mux.HandleFunc("GET "+access.SSOCallbackPath, api.SSOCallback)
