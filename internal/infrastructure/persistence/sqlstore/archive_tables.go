@@ -86,6 +86,16 @@ var NotArchived = map[string]string{
 	"sso_identities":    "company SSO is the new server's",
 	"security_log":      "this server's sign-in log",
 	"signin_settings":   "the server's own settings, not an account's",
+	"share_hosts":       "each holds a key for another server; add the hosts again",
+	"host_keys":         "keys other servers publish here with; make new ones",
+	"sent_copies":       "copies sent from this server stay where they went",
+	"copies":            "copies held here belong to their hosts and recipients",
+	"copy_recipients":   "who copies here were sent to",
+	"share_profiles":    "a handle is this server's; choose it again",
+	"share_contacts":    "people on this server",
+	"share_blocks":      "people on this server",
+	"share_invites":     "the server's invitations",
+	"publish_requests":  "agents' requests end with their sessions",
 }
 
 // Column is a table column and whether it holds a boolean.

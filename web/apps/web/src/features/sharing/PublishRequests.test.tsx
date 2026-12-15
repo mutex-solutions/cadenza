@@ -1,0 +1,28 @@
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { makeServices, renderWith } from "../../app/test/helpers.tsx";
+import { PublishRequests } from "./PublishRequests.tsx";
+
+describe("PublishRequests", () => {
+  it("allows an agent's request", async () => {
+    const req = {
+      id: "r1",
+      artifact_id: "t_1",
+      session_id: "s",
+      machine_id: "m",
+      agent: "Codex",
+      dest: "host",
+      host: "Mutex",
+      status: "open",
+      created_at: 0,
+    };
+    const { services, f } = makeServices({
+      "GET /v1/publish-requests": () => ({ body: { requests: [req] } }),
+      "POST /v1/publish-requests/r1/decide": () => ({ body: { status: "published" } }),
+    });
+    renderWith(<PublishRequests />, services);
+    expect(await screen.findByText("Codex asks to publish it to Mutex")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Allow" }));
+    await waitFor(() => expect(f.of("POST", "/v1/publish-requests/r1/decide")[0]?.body).toEqual({ decision: "allow" }));
+  });
+});

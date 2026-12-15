@@ -1,0 +1,41 @@
+package sharingdomain
+
+import (
+	"strings"
+	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+)
+
+// PrefixHostKey starts every host key, so a leaked one is recognisable.
+const PrefixHostKey = "cz_hk_"
+
+// TouchEvery is how often a host key's last use is written.
+const TouchEvery = time.Minute
+
+// HostKey lets another server publish copies to its owner's account here
+// and change only the copies it made (threat model T11).
+type HostKey struct {
+	ID         string
+	Owner      kernel.OwnerID
+	Label      string
+	KeyHash    string
+	CreatedAt  time.Time
+	LastUsedAt time.Time
+}
+
+// NewHostKey makes a key and returns it with the secret, shown once.
+func NewHostKey(owner kernel.OwnerID, label string, now time.Time) (*HostKey, string, error) {
+	label = strings.TrimSpace(label)
+	if label == "" {
+		label = "Another server"
+	}
+	if err := kernel.CheckText("label", label, 80); err != nil {
+		return nil, "", err
+	}
+	secret := kernel.NewSecret(PrefixHostKey)
+	return &HostKey{ID: kernel.NewID("hk"), Owner: owner, Label: label, KeyHash: kernel.HashSecret(secret), CreatedAt: now}, secret, nil
+}
+
+// TouchDue reports whether the key's last use is old enough to write again.
+func (k *HostKey) TouchDue(now time.Time) bool { return now.Sub(k.LastUsedAt) >= TouchEvery }

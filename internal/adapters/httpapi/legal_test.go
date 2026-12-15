@@ -108,7 +108,7 @@ func TestSetupNeedsTheCurrentTermsWhenTheServerHasThem(t *testing.T) {
 		t.Fatal(err)
 	}
 	links := spec.Legal{TermsURL: "https://example.com/terms", TermsVersion: "2026-12", SupportURL: "mailto:help@example.com"}
-	srv := httptest.NewServer(httpapi.New(httpapi.Deps{Access: e.Access, Signin: e.Signin, Accounts: e.Accounts, Library: e.Library, Legal: svc, LegalLinks: links,
+	srv := httptest.NewServer(httpapi.New(httpapi.Deps{Access: e.Access, Signin: e.Signin, Accounts: e.Accounts, Library: e.Library, Sharing: e.Sharing, Legal: svc, LegalLinks: links,
 		Files: e.Files, Catalog: e.Catalog, Notify: e.Notify, Permission: e.Permission, Events: e.Store.Events(), Bus: e.Bus,
 		Clock: kernel.SystemClock{}, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Version: "test"}))
 	t.Cleanup(srv.Close)

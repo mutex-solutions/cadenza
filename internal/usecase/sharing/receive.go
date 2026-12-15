@@ -1,0 +1,137 @@
+package sharing
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+
+	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
+	"github.com/mutex-solutions/cadenza/internal/usecase/files"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
+)
+
+// IncomingUpload signs uploads for a copy's files, to the key owner's storage.
+func (s *Service) IncomingUpload(ctx context.Context, k *sharingdomain.HostKey, refs []media.FileRef) (files.UploadResponse, error) {
+	return s.d.Files.PrepareUpload(ctx, k.Owner, refs)
+}
+
+// Receive stores a copy another server sent with k: public at /p/, or for
+// a person here (with their consent).
+func (s *Service) Receive(ctx context.Context, k *sharingdomain.HostKey, in IncomingCopy) (IncomingCopyOutput, error) {
+	if err := s.d.Files.Confirm(ctx, k.Owner, copyFiles(in.Content)); err != nil {
+		return IncomingCopyOutput{}, err
+	}
+	var to target
+	if in.Audience == sharingdomain.AudiencePerson {
+		var err error
+		if to, err = s.findPerson(ctx, strings.TrimSpace(in.To)); err != nil {
+			return IncomingCopyOutput{}, err
+		}
+	}
+	now := s.d.Clock.Now()
+	c, err := NewCopy(k.Owner, in.Audience, s.safe(in.Content), in.Origin, now)
+	if err != nil {
+		return IncomingCopyOutput{}, err
+	}
+	c.KeyID, c.SentBy = k.ID, in.SentBy
+	state := sharingdomain.CopyPublic
+	var mail *account.Mail
+	err = s.tx(ctx, func(r Repo, rec *recorder) error {
+		if c.Audience == sharingdomain.AudiencePublic {
+			return r.CreateCopy(ctx, c)
+		}
+		d, err := s.deliver(ctx, r, rec, c, to)
+		state, mail = sharingdomain.CopySent, d.mail
+		if mail != nil {
+			state = sharingdomain.CopyInvited
+		}
+		return err
+	})
+	if err != nil {
+		return IncomingCopyOutput{}, err
+	}
+	s.sendMail(ctx, mail)
+	return IncomingCopyOutput{ID: c.ID, Link: s.link(c), State: state}, nil
+}
+
+// ReceiveUpdate replaces a copy k made with a newer version.
+func (s *Service) ReceiveUpdate(ctx context.Context, k *sharingdomain.HostKey, id string, in IncomingCopy) (IncomingCopyOutput, error) {
+	if err := s.d.Files.Confirm(ctx, k.Owner, copyFiles(in.Content)); err != nil {
+		return IncomingCopyOutput{}, err
+	}
+	c, err := s.keyCopy(ctx, k, id)
+	if err != nil {
+		return IncomingCopyOutput{}, err
+	}
+	if err := c.Replace(s.safe(in.Content), in.Origin, s.d.Clock.Now()); err != nil {
+		return IncomingCopyOutput{}, err
+	}
+	if err := s.d.Store.UpdateCopy(ctx, c); err != nil {
+		return IncomingCopyOutput{}, err
+	}
+	return IncomingCopyOutput{ID: c.ID, Link: s.link(c), State: sharingdomain.CopySent}, nil
+}
+
+// ReceiveRemove removes a copy k made: its link stops working.
+func (s *Service) ReceiveRemove(ctx context.Context, k *sharingdomain.HostKey, id string) error {
+	c, err := s.keyCopy(ctx, k, id)
+	if err != nil {
+		return err
+	}
+	c.Remove(s.d.Clock.Now())
+	return s.d.Store.UpdateCopy(ctx, c)
+}
+
+// keyCopy is a copy k made; any other is "not found" (threat model T11).
+func (s *Service) keyCopy(ctx context.Context, k *sharingdomain.HostKey, id string) (*Copy, error) {
+	c, err := s.d.Store.GetCopy(ctx, id)
+	if err != nil && !kernel.Is(err, kernel.KindNotFound) {
+		return nil, err
+	}
+	if err != nil || c.KeyID != k.ID || c.Removed() {
+		return nil, kernel.NotFound("copy %s not found", id)
+	}
+	return c, nil
+}
+
+// files are the files a copy refers to.
+func copyFiles(c CopyContent) []media.FileRef {
+	var out []media.FileRef
+	for _, a := range c.Post.Attachments {
+		if a.File != nil {
+			out = append(out, *a.File)
+		}
+	}
+	return out
+}
+
+// safe renders the summary here, from Markdown: HTML from the server that
+// sent the copy is never kept.
+func (s *Service) safe(c CopyContent) CopyContent {
+	c.Post.SummaryHTML = ""
+	if c.Summary != "" {
+		c.Post.SummaryHTML = s.d.Renderer.Render(c.Summary)
+	}
+	return c
+}
+
+// viewable is a copy's content for the app's viewer. Template data from
+// another server was rendered there, so it is left out; the copy's page
+// shows it as plain text.
+func viewable(c *Copy) CopyContent {
+	out := c.Content
+	if c.KeyID == "" {
+		return out
+	}
+	out.Post.Attachments = make([]library.AttachmentView, 0, len(c.Content.Post.Attachments))
+	for _, a := range c.Content.Post.Attachments {
+		if a.Data != nil {
+			a.Data = json.RawMessage(nil)
+		}
+		out.Post.Attachments = append(out.Post.Attachments, a)
+	}
+	return out
+}

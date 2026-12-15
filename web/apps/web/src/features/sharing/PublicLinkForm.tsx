@@ -1,0 +1,46 @@
+/** Share → Public link: publish a frozen copy of the version you see to a share host. */
+import { useState, type FormEvent } from "react";
+import type { ShareHost } from "@cadenza/app-transport/api";
+import { ErrorText, useAction } from "@cadenza/ui-web";
+import { useServices } from "../../app/services.tsx";
+
+export function PublicLinkForm({ id, hosts, onDone }: { id: string; hosts: ShareHost[]; onDone: () => void }) {
+  const { client } = useServices();
+  const usable = hosts.filter((h) => h.publishes);
+  const [hostId, setHostId] = useState(usable[0]?.id ?? "");
+  const [sync, setSync] = useState(false);
+  const publish = useAction(async () => {
+    await client.call("copy-publish", { params: { id }, body: { host_id: hostId, sync } });
+    onDone();
+  });
+  if (usable.length === 0) return <p className="cz-hint">Add a share host in Settings → Sources to make public links.</p>;
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    void publish.run();
+  };
+  return (
+    <form className="cz-dest" onSubmit={submit}>
+      <div className="cz-dest-h">
+        <b>Public link</b>
+        <small>Anyone with the link can read a frozen copy. Changes here don't reach it until you update it.</small>
+      </div>
+      <label>
+        Share host{" "}
+        <select value={hostId} onChange={(e) => setHostId(e.target.value)}>
+          {usable.map((h) => (
+            <option key={h.id} value={h.id}>
+              {h.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        <input type="checkbox" checked={sync} onChange={(e) => setSync(e.target.checked)} /> Keep in sync
+      </label>
+      <button type="submit" className="cz-btn primary" disabled={publish.busy || !hostId}>
+        Make public link
+      </button>
+      <ErrorText error={publish.error} />
+    </form>
+  );
+}

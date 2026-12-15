@@ -1,0 +1,57 @@
+package sharing_test
+
+import (
+	"testing"
+
+	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+)
+
+// A copy is frozen: it falls behind the original until Update copy, Keep in
+// sync moves it on by itself, and removing it never touches the original
+// (R27, R28).
+func TestCopyUpdateSyncRemove(t *testing.T) {
+	f := setup(t)
+	sent := f.send(t, "@bao")
+	items := f.shared(t, f.bao)
+	_, err := f.Sharing.Decide(ctx, f.bao, items[0].ID, sharingdomain.ShareAcceptOnce)
+	must(t, err)
+	f.publish(t, f.artifact)
+	list, err := f.Sharing.Copies(ctx, f.ana, f.artifact)
+	must(t, err)
+	if list.Copies[0].Behind != 1 {
+		t.Fatalf("behind %+v", list)
+	}
+	up, err := f.Sharing.UpdateCopy(ctx, f.ana, sent.ID)
+	must(t, err)
+	got, err := f.Sharing.SharedCopy(ctx, f.bao, items[0].ID)
+	must(t, err)
+	if up.Behind != 0 || up.Version != 2 || got.Content.Version != 2 {
+		t.Fatalf("updated %+v %+v", up, got.Content)
+	}
+
+	on, err := f.Sharing.SetSync(ctx, f.ana, sent.ID, true)
+	must(t, err)
+	f.publish(t, f.artifact)
+	n, err := f.Sharing.SyncDue(ctx)
+	must(t, err)
+	if on.Sync != sharingdomain.SyncAuto || n != 1 {
+		t.Fatalf("kept in sync: %+v %d", on, n)
+	}
+	if n, _ := f.Sharing.SyncDue(ctx); n != 0 {
+		t.Fatal("a copy in step is not pushed again")
+	}
+
+	must(t, f.Sharing.RemoveCopy(ctx, f.ana, sent.ID))
+	must(t, f.Sharing.RemoveCopy(ctx, f.ana, sent.ID))
+	if left := f.shared(t, f.bao); len(left) != 0 {
+		t.Fatalf("taken back %+v", left)
+	}
+	_, err = f.Sharing.UpdateCopy(ctx, f.ana, sent.ID)
+	wantKind(t, err, kernel.KindConflict, "updating a removed copy")
+	_, err = f.Sharing.UpdateCopy(ctx, f.bao, sent.ID)
+	wantKind(t, err, kernel.KindNotFound, "another account's copy")
+	if _, err := f.Library.ThreadView(ctx, f.ana, f.artifact); err != nil {
+		t.Fatalf("the original: %v", err)
+	}
+}

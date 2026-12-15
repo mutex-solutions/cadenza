@@ -2,6 +2,7 @@ package spec
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"reflect"
 	"strings"
@@ -12,7 +13,7 @@ func TestEndpointsAreWellFormed(t *testing.T) {
 	names := map[string]bool{}
 	routes := map[string]bool{}
 	methods := map[string]bool{http.MethodGet: true, http.MethodPost: true, http.MethodDelete: true}
-	auths := map[Auth]bool{AuthNone: true, AuthMachine: true, AuthSession: true, AuthOwner: true, AuthAny: true}
+	auths := map[Auth]bool{AuthNone: true, AuthMachine: true, AuthSession: true, AuthOwner: true, AuthAny: true, AuthHostKey: true}
 	for _, e := range Endpoints {
 		if e.Name == "" || strings.ToLower(e.Name) != e.Name || strings.ContainsAny(e.Name, " _") {
 			t.Errorf("bad name %q (use lowercase-with-dashes)", e.Name)
@@ -56,27 +57,9 @@ func TestEveryEndpointHasAFittingGuard(t *testing.T) {
 	for _, n := range PublicEndpoints {
 		public[n] = true
 	}
-	agentGuards := map[Guard]bool{GuardArtifact: true, GuardListed: true, GuardFile: true, GuardOwnSession: true,
-		GuardCatalog: true, GuardUpload: true}
-	personGuards := map[Guard]bool{GuardOwnerOnly: true, GuardAdmin: true}
 	for _, e := range Endpoints {
-		switch e.Auth {
-		case AuthNone:
-			if e.Guard != GuardPublic || !public[e.Name] {
-				t.Errorf("%s needs no credentials: it must be guard %q and listed in PublicEndpoints", e.Name, GuardPublic)
-			}
-		case AuthOwner:
-			if !personGuards[e.Guard] {
-				t.Errorf("%s is a person's: guard %q or %q, got %q", e.Name, GuardOwnerOnly, GuardAdmin, e.Guard)
-			}
-		case AuthMachine:
-			if e.Guard != GuardMachineKey {
-				t.Errorf("%s takes a machine key: guard %q, got %q", e.Name, GuardMachineKey, e.Guard)
-			}
-		case AuthSession, AuthAny:
-			if !agentGuards[e.Guard] {
-				t.Errorf("%s: an agent can call it, so it needs an agent guard, got %q", e.Name, e.Guard)
-			}
+		if problem := guardProblem(e, public[e.Name]); problem != "" {
+			t.Errorf("%s: %s", e.Name, problem)
 		}
 	}
 	for _, n := range PublicEndpoints {
@@ -84,6 +67,36 @@ func TestEveryEndpointHasAFittingGuard(t *testing.T) {
 			t.Errorf("PublicEndpoints lists %s, which is not a call without credentials", n)
 		}
 	}
+}
+
+// guardProblem says why an endpoint's guard doesn't fit who may call it,
+// or "" when it fits. listed says whether PublicEndpoints names it.
+func guardProblem(e Endpoint, listed bool) string {
+	agentGuards := map[Guard]bool{GuardArtifact: true, GuardListed: true, GuardFile: true, GuardOwnSession: true,
+		GuardCatalog: true, GuardUpload: true, GuardSources: true}
+	switch e.Auth {
+	case AuthNone:
+		if e.Guard != GuardPublic || !listed {
+			return fmt.Sprintf("it needs no credentials: it must be guard %q and listed in PublicEndpoints", GuardPublic)
+		}
+	case AuthOwner:
+		if e.Guard != GuardOwnerOnly && e.Guard != GuardAdmin {
+			return fmt.Sprintf("it is a person's: guard %q or %q, got %q", GuardOwnerOnly, GuardAdmin, e.Guard)
+		}
+	case AuthHostKey:
+		if e.Guard != GuardHostKey {
+			return fmt.Sprintf("it takes a host key: guard %q, got %q", GuardHostKey, e.Guard)
+		}
+	case AuthMachine:
+		if e.Guard != GuardMachineKey {
+			return fmt.Sprintf("it takes a machine key: guard %q, got %q", GuardMachineKey, e.Guard)
+		}
+	case AuthSession, AuthAny:
+		if !agentGuards[e.Guard] {
+			return fmt.Sprintf("an agent can call it, so it needs an agent guard, got %q", e.Guard)
+		}
+	}
+	return ""
 }
 
 // AgentReachable lists the endpoints an agent's key can call; transport

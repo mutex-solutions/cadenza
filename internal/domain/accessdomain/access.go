@@ -111,6 +111,9 @@ const (
 	RoleMember  Role = "member" // an account with its own workspace and nothing more
 	RoleMachine Role = "machine"
 	RoleSession Role = "session"
+	// RoleHostKey is another server publishing copies with a host key
+	// (sharing); it reaches only the copies that key made.
+	RoleHostKey Role = "host-key"
 )
 
 // PersonRole is the principal role of an account role; anything unknown is a
@@ -133,6 +136,7 @@ type Principal struct {
 	Agent       string // session
 	DeviceID    string // owner: the signed-in device
 	Method      string // owner: how that device signed in
+	HostKeyID   string // host key
 }
 
 // Person reports whether the caller is a signed-in person, whatever their role.

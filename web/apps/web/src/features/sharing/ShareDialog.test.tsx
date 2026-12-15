@@ -1,0 +1,19 @@
+import { screen } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { makeServices, renderWith } from "../../app/test/helpers.tsx";
+import { host, sent } from "./fixtures.ts";
+import { ShareDialog } from "./ShareDialog.tsx";
+
+describe("ShareDialog", () => {
+  it("offers every way to share and lists the copies sent", async () => {
+    const { services } = makeServices({
+      "GET /v1/share-hosts": () => ({ body: { hosts: [host()] } }),
+      "GET /v1/artifacts/t_1/copies": () => ({ body: { copies: [sent()] } }),
+    });
+    renderWith(<ShareDialog id="t_1" title="Plan" link="https://c.test/a/t_1" onClose={() => {}} />, services);
+    expect(screen.getByText("Link on your server")).toBeTruthy();
+    expect(screen.getByText("Send to a person")).toBeTruthy();
+    expect(await screen.findByText("Public link on Mutex")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Make public link" })).toBeTruthy();
+  });
+});

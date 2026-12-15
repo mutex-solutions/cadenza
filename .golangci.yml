@@ -255,6 +255,11 @@ linters:
           deny:
             - pkg: github.com/mutex-solutions/cadenza/internal/usecase/links/
               desc: use the links service API, not its sub-packages
+        no-internals-of-sharing:
+          files: ["$all", "!**/internal/usecase/sharing/**"]
+          deny:
+            - pkg: github.com/mutex-solutions/cadenza/internal/usecase/sharing/
+              desc: use the sharing service API, not its sub-packages
         no-internals-of-legal:
           files: ["$all", "!**/internal/usecase/legal/**"]
           deny:

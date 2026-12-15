@@ -51,7 +51,7 @@ func TypeScript() string {
 		writeInterface(&b, types[n])
 	}
 
-	b.WriteString("export type Auth = \"none\" | \"machine\" | \"session\" | \"owner\" | \"any\";\n\n")
+	b.WriteString("export type Auth = \"none\" | \"machine\" | \"session\" | \"owner\" | \"any\" | \"host-key\";\n\n")
 	b.WriteString("export interface Endpoint {\n  method: \"GET\" | \"POST\" | \"DELETE\";\n  path: string;\n  auth: Auth;\n  summary: string;\n}\n\n")
 	b.WriteString("export const endpoints = {\n")
 	for _, e := range spec.Endpoints {

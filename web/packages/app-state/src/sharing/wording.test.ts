@@ -1,0 +1,73 @@
+import { describe, expect, it } from "vitest";
+import type { PublishRequest, SentCopy, SharedItem } from "@cadenza/app-transport/api";
+import { behindLabel, copyStateLabel, copyWhere, looksLikeWarning, personLabel, publishRequestLine, sharedLine } from "./wording.ts";
+
+const sent = (x: Partial<SentCopy> = {}): SentCopy => ({
+  id: "sc",
+  artifact_id: "t",
+  title: "Plan",
+  audience: "person",
+  version: 1,
+  behind: 0,
+  sync: "manual",
+  state: "sent",
+  created_at: 0,
+  updated_at: 0,
+  ...x,
+});
+const item = (x: Partial<SharedItem> = {}): SharedItem => ({
+  id: "c",
+  from: { id: "o", handle: "mai", name: "Mai", server: "x" },
+  state: "request",
+  kind: "post",
+  created_at: 0,
+  updated_at: 0,
+  ...x,
+});
+
+describe("sent copies", () => {
+  it("never say declined or blocked", () => {
+    expect(copyStateLabel(sent({ state: "opened" }))).toBe("Opened");
+    expect(copyStateLabel(sent({ state: "declined" }))).toBe("Sent");
+    expect(copyStateLabel(sent({ state: "invited" }))).toBe("Invited");
+  });
+  it("say how far behind they are", () => {
+    expect(behindLabel(sent())).toBe("");
+    expect(behindLabel(sent({ behind: 1 }))).toBe("1 version behind");
+    expect(behindLabel(sent({ behind: 3 }))).toBe("3 versions behind");
+    expect(behindLabel(sent({ behind: 3, state: "removed" }))).toBe("");
+  });
+  it("say where they went", () => {
+    expect(copyWhere(sent({ audience: "public", host: "Mutex" }))).toBe("Public link on Mutex");
+    expect(copyWhere(sent({ to: "@bao" }))).toBe("@bao");
+    expect(copyWhere(sent({ to: "@bao", host: "Mutex" }))).toBe("@bao via Mutex");
+  });
+});
+
+describe("people and requests", () => {
+  it("name a person and flag look-alikes", () => {
+    expect(personLabel({ id: "o", handle: "bao", name: "", server: "x" })).toBe("@bao");
+    expect(looksLikeWarning({ id: "o", handle: "rnai", name: "", server: "x", looks_like: "mai" })).toContain("@mai");
+    expect(looksLikeWarning({ id: "o", handle: "bao", name: "", server: "x" })).toBe("");
+  });
+  it("hide a request's title until asked", () => {
+    expect(sharedLine(item())).toBe("Mai wants to share a post");
+    expect(sharedLine(item(), "Plan")).toBe("Mai wants to share “Plan”");
+    expect(sharedLine(item({ state: "accepted", title: "Plan", sent_by: "Codex" }))).toBe("Plan · from Mai, sent by Codex");
+  });
+  it("word an agent's request", () => {
+    const r: PublishRequest = {
+      id: "r",
+      artifact_id: "t",
+      session_id: "s",
+      machine_id: "m",
+      agent: "Codex",
+      dest: "host",
+      host: "Mutex",
+      status: "open",
+      created_at: 0,
+    };
+    expect(publishRequestLine(r)).toBe("Codex asks to publish it to Mutex");
+    expect(publishRequestLine({ ...r, dest: "person", to: "@bao" })).toBe("Codex asks to send it to @bao");
+  });
+});

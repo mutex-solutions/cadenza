@@ -18,6 +18,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/links"
 	"github.com/mutex-solutions/cadenza/internal/usecase/notify"
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
+	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
 // Settings are what the transport tells clients: versions, the mode and the
@@ -49,6 +50,7 @@ type Services struct {
 	Notify     *notify.Service
 	FileShare  *fileshare.Service
 	Links      *links.Service
+	Sharing    *sharing.Service
 	Legal      *legal.Service
 	Events     eventlogdomain.Reader
 	Bus        *eventlog.Bus

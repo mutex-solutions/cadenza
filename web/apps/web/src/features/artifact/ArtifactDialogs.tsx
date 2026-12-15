@@ -1,5 +1,6 @@
 import type { PostView, ThreadSummary } from "@cadenza/app-transport/api";
 import { navigate } from "../../app/router.tsx";
+import { ShareDialog } from "../sharing/index.ts";
 import { useServices } from "../../app/services.tsx";
 import { DeleteDialog } from "./DeleteDialog.tsx";
 import { ExportDialog } from "./fileshare/ExportDialog.tsx";
@@ -7,7 +8,6 @@ import type { DialogName } from "./menuItems.ts";
 import type { Notify } from "./notify.ts";
 import { artifactPath } from "./paths.ts";
 import { RenameDialog } from "./RenameDialog.tsx";
-import { ShareDialog } from "./ShareDialog.tsx";
 import type { AccessData } from "./useArtifactAccess.ts";
 import { WhoCanReadDialog } from "./WhoCanReadDialog.tsx";
 import { WriteDialog } from "./WriteDialog.tsx";
@@ -58,7 +58,7 @@ export function ArtifactDialogs({
         />
       );
     case "share":
-      return <ShareDialog title={thread.title} link={location.origin + artifactPath(id)} onClose={onClose} />;
+      return <ShareDialog id={id} title={thread.title} link={location.origin + artifactPath(id)} onClose={onClose} />;
     case "comment":
       return post ? (
         <WriteDialog

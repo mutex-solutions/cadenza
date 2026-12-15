@@ -28,6 +28,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/links"
 	"github.com/mutex-solutions/cadenza/internal/usecase/notify"
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
+	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
 // Limits.
@@ -53,7 +54,9 @@ type Deps struct {
 	// FileShare exports and opens .cadenza files.
 	FileShare *fileshare.Service
 	// Links answers what a pasted link points at.
-	Links   *links.Service
+	Links *links.Service
+	// Sharing is share hosts, copies, people and consent.
+	Sharing *sharing.Service
 	Events  eventlogdomain.Reader
 	Bus     *eventlog.Bus
 	Clock   kernel.Clock
@@ -111,6 +114,9 @@ func New(d Deps) *API {
 	maps.Copy(hs, a.fileShareHandlers())
 	maps.Copy(hs, a.legalHandlers())
 	maps.Copy(hs, a.linkHandlers())
+	maps.Copy(hs, a.sharingHandlers())
+	maps.Copy(hs, a.hostKeyHandlers())
+	maps.Copy(hs, a.peopleHandlers())
 	for _, e := range spec.Endpoints {
 		h, ok := hs[e.Name]
 		if !ok {
@@ -205,6 +211,9 @@ func (a *API) authenticate(r *http.Request, need spec.Auth) (*accessdomain.Princ
 	}
 	if token == "" {
 		return nil, kernel.Unauthorized("no credentials").WithFix("sign in, or pass a Cadenza key as a Bearer token")
+	}
+	if need == spec.AuthHostKey {
+		return a.hostKey(r, token)
 	}
 	p, err := a.d.Access.Authenticate(r.Context(), token)
 	if err != nil {

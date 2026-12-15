@@ -5,7 +5,6 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"net/url"
 	"strings"
 	"time"
 
@@ -24,6 +23,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/legal"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/notify"
+	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
 // Server is a running Cadenza.
@@ -40,7 +40,9 @@ type Server struct {
 	library   *library.Service // swept for deletion and retention
 	// fileShare exports and opens .cadenza files, also from the console.
 	fileShare *fileshare.Service
-	handler   http.Handler
+	// sharing keeps copies in sync with their originals while running.
+	sharing *sharing.Service
+	handler http.Handler
 }
 
 // Option changes how New builds the server. Production passes none.
@@ -85,7 +87,7 @@ type parts struct {
 func assemble(p parts) *Server {
 	cfg, log, svc, api, blobs := p.Config, p.Log, p.Services, p.API, p.Blobs
 	s := &Server{cfg: cfg, log: log, db: p.DB, store: p.DB.Store, bus: p.Bus, notify: svc.Notify, signinSvc: svc.Signin,
-		legal: svc.Legal, library: svc.Library, fileShare: svc.FileShare}
+		legal: svc.Legal, library: svc.Library, fileShare: svc.FileShare, sharing: svc.Sharing}
 	mux := http.NewServeMux()
 	mux.Handle("/v1/", api)
 	mux.Handle("/mcp", p.MCP)
@@ -94,6 +96,7 @@ func assemble(p parts) *Server {
 		mux.Handle(diskblob.PathPrefix, blobs.Handler)
 	}
 	s.handleLinks(mux)
+	s.handlePublicPages(mux, svc)
 	mux.Handle("GET /healthz", &health{s: s, storage: blobs.Check})
 	requests := observe.NewRequests()
 	mux.Handle("GET /metrics", &metrics{s: s, token: cfg.MetricsToken, requests: requests, streams: api.Streams, version: string(p.Version)})
@@ -130,14 +133,8 @@ func (s *Server) secure(next http.Handler) http.Handler {
 // agent webpages only inside sandboxed frames.
 func (s *Server) contentSecurityPolicy() string {
 	storage := ""
-	for _, e := range []string{s.cfg.S3.PublicEndpoint, s.cfg.S3.Endpoint} {
-		if u, err := url.Parse(e); err == nil && u.Host != "" {
-			storage += " " + u.Scheme + "://" + u.Host
-			if s.cfg.S3.Bucket != "" {
-				storage += " " + u.Scheme + "://*." + u.Host // virtual-host style buckets
-			}
-			break
-		}
+	for _, o := range s.cfg.storageOrigins() {
+		storage += " " + o
 	}
 	return "default-src 'self'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; " +
 		"img-src 'self' data: blob:" + storage + "; media-src 'self' blob:" + storage + "; connect-src 'self'" + storage + "; " +
@@ -156,6 +153,7 @@ func (s *Server) Run(ctx context.Context) error {
 	go s.pruneEvents(ctx)
 	go s.cleanSteps(ctx, s.signinSvc)
 	go s.sweep(ctx)
+	go s.sharing.RunSync(ctx)
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ListenAndServe() }()
 	s.log.Info("cadenza server listening", "addr", s.cfg.Addr, "public_url", s.cfg.PublicURL, "mode", s.cfg.mode())

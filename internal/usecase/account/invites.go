@@ -179,6 +179,25 @@ func (s *Service) StopInvites(ctx context.Context, token string) error {
 	})
 }
 
+// InvitesStopped reports whether email asked for no more invites; share
+// invites (the sharing context) honour the same list.
+func (s *Service) InvitesStopped(ctx context.Context, email string) (bool, error) {
+	return s.d.Store.InviteStopped(ctx, NormalizeEmail(email))
+}
+
+// StopInvitesTo is StopInvites for an address another context's invite was
+// sent to (a share invite's "stop all invites" link).
+func (s *Service) StopInvitesTo(ctx context.Context, email string) error {
+	email = NormalizeEmail(email)
+	now := s.d.Clock.Now()
+	return s.d.Store.InTx(ctx, func(r Repo) error {
+		if err := r.AddInviteStop(ctx, email, now); err != nil {
+			return err
+		}
+		return r.CloseInvitesTo(ctx, email, now)
+	})
+}
+
 // AcceptInvite makes the account an invite is for (sign-in's hook): sign-in
 // has checked the person controls email, which must be the invited address.
 func (s *Service) AcceptInvite(ctx context.Context, token, email, name string) (*Account, error) {

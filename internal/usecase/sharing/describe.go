@@ -1,0 +1,23 @@
+package sharing
+
+import (
+	"context"
+
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
+)
+
+// DescribeShared is what a copy.shared notification says (R39): who sent
+// the copy and its title. The recipient sees it only once accepted, which
+// is when the event is appended.
+func (s *Service) DescribeShared(ctx context.Context, recipient kernel.OwnerID, copyID string) (library.EventInfo, error) {
+	row, err := s.visible(ctx, s.d.Store, recipient, copyID)
+	if err != nil {
+		return library.EventInfo{}, err
+	}
+	from, err := s.d.Store.GetProfile(ctx, row.Copy.Owner)
+	if err != nil {
+		return library.EventInfo{}, err
+	}
+	return library.EventInfo{ThreadID: row.Copy.ID, Agent: from.Label(), Title: row.Copy.Content.Title}, nil
+}

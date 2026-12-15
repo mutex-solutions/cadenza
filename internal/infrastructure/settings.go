@@ -3,6 +3,8 @@ package infrastructure
 // Settings are the parts of the server's configuration the infrastructure
 // needs; the composition root fills them from the environment.
 type Settings struct {
+	// Version is this server's release, sent to share hosts it calls.
+	Version   string
 	Database  string // "sqlite:<path>" or "postgres://…"
 	PublicURL string
 	// BlobDir is where files are kept on disk in trial mode; empty with S3.

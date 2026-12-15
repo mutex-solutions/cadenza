@@ -1,0 +1,100 @@
+package httpapi
+
+import (
+	"maps"
+	"net/http"
+
+	"github.com/mutex-solutions/cadenza/internal/adapters/specmap"
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+	"github.com/mutex-solutions/cadenza/internal/spec"
+)
+
+// peopleHandlers serve sending to people with their consent: Shared with
+// you and share requests, Settings → People, invites, and agents' publish
+// and send requests.
+func (a *API) peopleHandlers() map[string]handler {
+	sh := a.d.Sharing
+	hs := map[string]handler{
+		"shared": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+			return respond(w)(specmap.Result(specmap.SharedListToSpec)(sh.Shared(r.Context(), p.Owner, r.URL.Query().Get("from"))))
+		},
+		"shared-copy": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+			return respond(w)(specmap.Result(specmap.SharedCopyToSpec)(sh.SharedCopy(r.Context(), p.Owner, r.PathValue("id"))))
+		},
+		"shared-file": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+			out, err := sh.SharedFile(r.Context(), p.Owner, r.PathValue("id"), r.PathValue("sha256"))
+			return respond(w)(specmap.FileURLToSpec(out), err)
+		},
+		"shared-title": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+			return respond(w)(specmap.Result(specmap.ShareTitleToSpec)(sh.SharedTitle(r.Context(), p.Owner, r.PathValue("id"))))
+		},
+		"shared-decide": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+			var in spec.ShareDecisionInput
+			if err := decode(r, &in); err != nil {
+				return err
+			}
+			return respond(w)(specmap.Result(specmap.SharedItemToSpec)(sh.Decide(r.Context(), p.Owner, r.PathValue("id"), in.Decision)))
+		},
+		"shared-undo": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+			return respond(w)(specmap.Result(specmap.SharedItemToSpec)(sh.Undo(r.Context(), p.Owner, r.PathValue("id"))))
+		},
+		"invite-claim": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+			var in spec.InviteTokenInput
+			if err := decode(r, &in); err != nil {
+				return err
+			}
+			return respond(w)(specmap.Result(specmap.SharedListToSpec)(sh.ClaimInvite(r.Context(), p.Owner, in.Token)))
+		},
+		"publish-requests": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+			return respond(w)(specmap.Result(specmap.PublishRequestListToSpec)(sh.PublishRequests(r.Context(), p.Owner)))
+		},
+		"publish-request-decide": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+			var in spec.PublishDecisionInput
+			if err := decode(r, &in); err != nil {
+				return err
+			}
+			out, err := sh.DecidePublish(r.Context(), p.Owner, r.PathValue("id"), in.Decision)
+			return respond(w)(specmap.AgentShareOutputToSpec(out), err)
+		},
+	}
+	maps.Copy(hs, a.personHandlers())
+	return hs
+}
+
+// personHandlers serve Settings → People and one person's page.
+func (a *API) personHandlers() map[string]handler {
+	sh := a.d.Sharing
+	always := func(on bool) handler {
+		return func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+			return done(w, sh.Always(r.Context(), p.Owner, r.PathValue("id"), on))
+		}
+	}
+	block := func(on bool) handler {
+		return func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+			return done(w, sh.Block(r.Context(), p.Owner, r.PathValue("id"), on))
+		}
+	}
+	return map[string]handler{
+		"people": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+			return respond(w)(specmap.Result(specmap.PeopleSettingsToSpec)(sh.People(r.Context(), p.Owner)))
+		},
+		"people-set": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+			var in spec.PeopleInput
+			if err := decode(r, &in); err != nil {
+				return err
+			}
+			out, err := sh.SetPeople(r.Context(), p.Owner, specmap.PeopleInputFromSpec(in))
+			return respond(w)(specmap.PeopleSettingsToSpec(out), err)
+		},
+		"person": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+			return respond(w)(specmap.Result(specmap.PersonPageToSpec)(sh.Person(r.Context(), p.Owner, r.PathValue("id"))))
+		},
+		"person-always":        always(true),
+		"person-always-remove": always(false),
+		"person-block":         block(true),
+		"person-unblock":       block(false),
+		"person-take-back": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+			return done(w, sh.TakeBackFrom(r.Context(), p.Owner, r.PathValue("id")))
+		},
+	}
+}

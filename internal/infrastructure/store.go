@@ -23,6 +23,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/legal"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
+	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
 // Store is what both database engines provide.
@@ -38,6 +39,7 @@ type Store interface {
 	Events() eventlogdomain.Reader
 	Settings() sqlstore.Settings
 	Legal() legal.Repo
+	Sharing() sharing.Store
 	Ping(ctx context.Context) error
 	// PoolStats are the connection pools' counters, by pool name (metrics).
 	PoolStats() map[string]sql.DBStats
