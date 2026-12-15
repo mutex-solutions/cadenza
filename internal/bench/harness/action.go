@@ -82,6 +82,8 @@ var Unmeasured = map[string]string{
 	"invite-stop":     "needs an invite token; two writes, once per address",
 	"report":          "needs a report; one indexed read and a log row",
 	"report-resolve":  "needs a report the admin handles; one conditional update and a log row",
+	"retention":       "one primary-key read of a settings row",
+	"retention-set":   "one upsert of a settings row; changed rarely, from Settings",
 }
 
 // signinReason is why sign-in calls are left out: each needs a browser's
@@ -96,8 +98,6 @@ func init() {
 		"signin-devices-end-others", "security-log", "signin-settings", "signin-settings-set"} {
 		Unmeasured[name] = signinReason
 	}
-	"retention":     "one primary-key read of a settings row",
-	"retention-set": "one upsert of a settings row; changed rarely, from Settings",
 }
 
 // background returns the call the background mix makes.
