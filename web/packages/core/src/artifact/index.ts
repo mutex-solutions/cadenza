@@ -5,5 +5,7 @@ export type { AnsweredCard, ArtifactCards } from "./cards.ts";
 export { OWNER_KINDS, agoText, artifactCrumbs, artifactMeta, isOwnArtifact } from "./heading.ts";
 export type { Crumb, Kinded } from "./heading.ts";
 export { prefixLine, wrapSelection } from "./markdown-edit.ts";
+export { inlineSpans, markdownBlocks } from "./markdown-preview.ts";
+export type { MdBlock, Span } from "./markdown-preview.ts";
 export type { Edit } from "./markdown-edit.ts";
 export { looksSecret, maxUploadBytes, uploadProblem, uploadTitle } from "./uploads.ts";

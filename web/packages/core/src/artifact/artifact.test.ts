@@ -40,7 +40,17 @@ const reply = (id: string, question: string, extra: Partial<ReplyView> = {}): Re
 });
 const post = (id: string, seq: number) => ({ id, seq, title: "", attachments: [], created_at: seq });
 const view = (questions: QuestionView[], replies: ReplyView[] = []): ThreadView => ({
-  thread: { id: "t1", title: "T", status: "active", machine: "vm0", agent: "codex", posts: 2, open_questions: 0, updated_at: 0 },
+  thread: {
+    id: "t1",
+    title: "T",
+    status: "active",
+    machine: "vm0",
+    agent: "codex",
+    posts: 2,
+    open_questions: 0,
+    updated_at: 0,
+    kind: "post",
+  },
   posts: [post("p1", 1), post("p2", 2)],
   questions,
   replies,
@@ -49,7 +59,12 @@ const view = (questions: QuestionView[], replies: ReplyView[] = []): ThreadView 
 describe("artifactCards", () => {
   it("puts the newest open review apart and the waiting questions first", () => {
     const c = artifactCards(
-      view([q("a", { created_at: 1 }), q("b", { waiting: true, created_at: 5 }), q("r1", { review: true, created_at: 1 }), q("r2", { review: true, created_at: 9 })]),
+      view([
+        q("a", { created_at: 1 }),
+        q("b", { waiting: true, created_at: 5 }),
+        q("r1", { review: true, created_at: 1 }),
+        q("r2", { review: true, created_at: 9 }),
+      ]),
     );
     expect(c.review?.id).toBe("r2");
     expect(c.questions.map((x) => x.id)).toEqual(["b", "a"]);
@@ -122,7 +137,13 @@ describe("access words", () => {
 
   it("keeps open, unexpired requests for this artifact, oldest first", () => {
     const got = openRequestsFor(
-      [req("b", { created_at: 9 }), req("a"), req("x", { artifact_id: "t2" }), req("d", { status: "denied" }), req("e", { expires_at: 50 })],
+      [
+        req("b", { created_at: 9 }),
+        req("a"),
+        req("x", { artifact_id: "t2" }),
+        req("d", { status: "denied" }),
+        req("e", { expires_at: 50 }),
+      ],
       "t1",
       100,
     );
@@ -189,7 +210,11 @@ describe("uploads", () => {
 
 describe("markdown editing", () => {
   it("wraps the selection", () => {
-    expect(wrapSelection({ text: "make it bold", start: 8, end: 12 }, "**", "**")).toEqual({ text: "make it **bold**", start: 10, end: 14 });
+    expect(wrapSelection({ text: "make it bold", start: 8, end: 12 }, "**", "**")).toEqual({
+      text: "make it **bold**",
+      start: 10,
+      end: 14,
+    });
     expect(wrapSelection({ text: "", start: 0, end: 0 }, "**", "**", "bold")).toEqual({ text: "**bold**", start: 2, end: 6 });
   });
   it("prefixes the current line", () => {

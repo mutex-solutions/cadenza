@@ -26,9 +26,7 @@ export interface ArtifactCards {
 export function artifactCards(view: ThreadView): ArtifactCards {
   const open = view.questions.filter((q) => q.status === "open");
   const review = open.filter((q) => q.review).sort((a, b) => b.created_at - a.created_at)[0];
-  const questions = open
-    .filter((q) => !q.review)
-    .sort((a, b) => Number(b.waiting) - Number(a.waiting) || a.created_at - b.created_at);
+  const questions = open.filter((q) => !q.review).sort((a, b) => Number(b.waiting) - Number(a.waiting) || a.created_at - b.created_at);
   return { review, questions, answered: answeredCards(view) };
 }
 

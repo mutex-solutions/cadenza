@@ -6,9 +6,9 @@ import { ErrorText } from "../components/ErrorText.tsx";
 import { Logo } from "../components/Icon.tsx";
 import { Archived, Inbox } from "../pages/Inbox.tsx";
 import { Login } from "../pages/Login.tsx";
+import { AddMenu, artifactPath, artifactScreen, UploadHost } from "../features/artifact/index.ts";
 
 // Everything past the inbox loads on demand, keeping the first load small.
-const ThreadPage = lazy(() => import("../pages/Thread.tsx"));
 const MachinesPage = lazy(() => import("../pages/Machines.tsx"));
 const SettingsPage = lazy(() => import("../pages/Settings.tsx"));
 
@@ -137,6 +137,7 @@ function Shell({ onLogout }: { onLogout: () => void }) {
             <span className="sr-only">Connection: </span>
             {s.connection === "live" ? "" : connText}
           </span>
+          <AddMenu />
           <nav className="nav" aria-label="Main">
             <Link to="/" aria-current={current("inbox")}>
               Inbox
@@ -155,6 +156,7 @@ function Shell({ onLogout }: { onLogout: () => void }) {
           <Page route={route} onLogout={onLogout} />
         </Suspense>
       </main>
+      <UploadHost />
     </>
   );
 }
@@ -166,17 +168,20 @@ function Page({ route, onLogout }: { route: Route; onLogout: () => void }) {
     case "archived":
       return <Archived />;
     case "thread":
-      return <ThreadPage id={route.id} />;
+      return artifactScreen(artifactPath(route.id));
     case "machines":
       return <MachinesPage />;
     case "settings":
       return <SettingsPage onLogout={onLogout} />;
     case "notfound":
+      // Until the shell's route registry lands, the artifact feature claims its own paths here.
       return (
-        <div className="empty">
-          <p>There's no page at {route.path}.</p>
-          <Link to="/">Go to the inbox</Link>
-        </div>
+        artifactScreen(route.path) ?? (
+          <div className="empty">
+            <p>There's no page at {route.path}.</p>
+            <Link to="/">Go to the inbox</Link>
+          </div>
+        )
       );
   }
 }

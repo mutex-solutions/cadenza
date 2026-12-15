@@ -37,7 +37,13 @@ export function ReviewCard({ q, agent, keys, notify }: { q: QuestionView; agent:
         <button type="button" className="cz-btn" onClick={() => setChanging(true)} disabled={answer.busy} aria-keyshortcuts="c">
           Change…
         </button>
-        <button type="button" className="cz-btn primary" onClick={() => void answer.run("approve")} disabled={answer.busy} aria-keyshortcuts="a">
+        <button
+          type="button"
+          className="cz-btn primary"
+          onClick={() => void answer.run("approve")}
+          disabled={answer.busy}
+          aria-keyshortcuts="a"
+        >
           Approve
         </button>
       </div>

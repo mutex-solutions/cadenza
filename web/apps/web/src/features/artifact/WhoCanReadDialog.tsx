@@ -4,9 +4,14 @@ import { ErrorText } from "../../components/ErrorText.tsx";
 import { useAction } from "../../lib/useAsync.ts";
 import { GrantList } from "./GrantList.tsx";
 import { Dialog } from "./ui/Dialog.tsx";
+import { Radio } from "./ui/Radio.tsx";
 
 const RULES: { rule: Rule; label: (level: number) => string; sub: string }[] = [
-  { rule: "follow", label: (l) => `Follow the level: ${LEVEL_NAMES[l] ?? "Same machine"}`, sub: "Default. Changes when you change Settings → Access" },
+  {
+    rule: "follow",
+    label: (l) => `Follow the level: ${LEVEL_NAMES[l] ?? "Same machine"}`,
+    sub: "Default. Changes when you change Settings → Access",
+  },
   { rule: "owner", label: () => "Only you", sub: "No agent reads it unless you allow it below" },
   { rule: "machine", label: () => "Agents on one machine", sub: "Every session on the machine you pick" },
   { rule: "agents", label: () => "All my agents", sub: "Any session on any machine" },
@@ -41,25 +46,21 @@ export function WhoCanReadDialog({
   return (
     <Dialog title="Who can read this" onClose={onClose}>
       <p className="cz-hint">
-        Agents see what exists. Without asking they read: <b>{LEVEL_NAMES[level] ?? "Same machine"}</b> (Settings → Access). Anything else needs
-        your OK.
+        Agents see what exists. Without asking they read: <b>{LEVEL_NAMES[level] ?? "Same machine"}</b> (Settings → Access). Anything else
+        needs your OK.
       </p>
       <div className="cz-radios" role="radiogroup" aria-label="Who can read this">
         {RULES.map((r) => (
-          <button
+          <Radio
             key={r.rule}
-            type="button"
-            role="radio"
-            aria-checked={access.rule === r.rule}
+            checked={access.rule === r.rule}
+            label={r.label(level)}
+            sub={r.sub}
             disabled={set.busy || (r.rule === "machine" && !firstMachine)}
-            onClick={() => void set.run({ rule: r.rule, machine_id: r.rule === "machine" ? (access.machine_id ?? firstMachine) : undefined })}
-          >
-            <span className="cz-rl">
-              {r.label(level)}
-              <small>{r.sub}</small>
-            </span>
-            {access.rule === r.rule && <span aria-hidden="true">✓</span>}
-          </button>
+            onPick={() =>
+              void set.run({ rule: r.rule, machine_id: r.rule === "machine" ? (access.machine_id ?? firstMachine) : undefined })
+            }
+          />
         ))}
       </div>
       {access.rule === "machine" && (
@@ -78,7 +79,9 @@ export function WhoCanReadDialog({
       <div className="cz-switch-row">
         <span>
           Hidden from agents' list
-          <small>{access.hidden ? "Agents don't see it exists, and can't ask for it." : "Agents see its name and can ask to open it."}</small>
+          <small>
+            {access.hidden ? "Agents don't see it exists, and can't ask for it." : "Agents see its name and can ask to open it."}
+          </small>
         </span>
         <button
           type="button"

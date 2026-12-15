@@ -1,4 +1,13 @@
-import { agoText, decisionMessage, expiresIn, machineName, sessionName, type AccessRequest, type Decision, type Names } from "@cadenza/core";
+import {
+  agoText,
+  decisionMessage,
+  expiresIn,
+  machineName,
+  sessionName,
+  type AccessRequest,
+  type Decision,
+  type Names,
+} from "@cadenza/core";
 import { useServices } from "../../../app/services.tsx";
 import { ErrorText } from "../../../components/ErrorText.tsx";
 import { useAction } from "../../../lib/useAsync.ts";
@@ -44,7 +53,11 @@ export function AccessRequestCard({ req, names, keys, notify }: { req: AccessReq
         {session?.repo && <small className="cz-mono">{session.repo}</small>}
         <small>It can't see the contents until you allow.</small>
       </p>
-      {req.denied_at && <p className="cz-before">You said no to {who} on {new Date(req.denied_at).toLocaleDateString()}.</p>}
+      {req.denied_at && (
+        <p className="cz-before">
+          You said no to {who} on {new Date(req.denied_at).toLocaleDateString()}.
+        </p>
+      )}
       {req.reason && (
         <blockquote className="cz-why">
           “{req.reason}”<small>The agent's own words, not checked. Make sure they fit what you asked it to do.</small>
@@ -54,7 +67,13 @@ export function AccessRequestCard({ req, names, keys, notify }: { req: AccessReq
         <button type="button" className="cz-btn" onClick={() => void decide.run("deny")} disabled={decide.busy} aria-keyshortcuts="n">
           Don't allow
         </button>
-        <button type="button" className="cz-btn primary" onClick={() => void decide.run("allow")} disabled={decide.busy} aria-keyshortcuts="y">
+        <button
+          type="button"
+          className="cz-btn primary"
+          onClick={() => void decide.run("allow")}
+          disabled={decide.busy}
+          aria-keyshortcuts="y"
+        >
           Allow on {machine}
         </button>
       </div>

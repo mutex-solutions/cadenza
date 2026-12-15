@@ -19,7 +19,10 @@ export function AskCard({ q, agent, keys, notify }: { q: QuestionView; agent: st
   const choices = q.choices ?? [];
 
   const send = useAction(async () => {
-    const out = await client.call("answer", { params: { id: q.id }, body: { choice: choice ?? undefined, text: note.trim() || undefined } });
+    const out = await client.call("answer", {
+      params: { id: q.id },
+      body: { choice: choice ?? undefined, text: note.trim() || undefined },
+    });
     notify.done("Sent", async () => {
       await client.call("reply-take-back", { params: { id: out.reply } });
       notify.changed();
@@ -45,7 +48,14 @@ export function AskCard({ q, agent, keys, notify }: { q: QuestionView; agent: st
         {choices.length > 0 && (
           <div className="cz-choices" role="radiogroup" aria-label="Choices">
             {choices.map((c, i) => (
-              <button type="button" role="radio" aria-checked={choice === c} key={c} className="cz-choice" onClick={() => setChoice(choice === c ? null : c)}>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={choice === c}
+                key={c}
+                className="cz-choice"
+                onClick={() => setChoice(choice === c ? null : c)}
+              >
                 <span className="cz-radio" aria-hidden="true" />
                 <span className="cz-choice-text">{c}</span>
                 {i < 9 && (

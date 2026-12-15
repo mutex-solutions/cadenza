@@ -145,7 +145,8 @@ describe("inbox", () => {
     renderWith(<App />, services);
     fireEvent.click(await screen.findByRole("link", { name: /Checkout redesign/ }));
     expect(location.pathname).toBe("/t/t1");
-    expect(await screen.findByText("The agent hasn't shown anything in this thread yet.")).toBeTruthy();
+    expect(await screen.findByRole("heading", { level: 1, name: "Checkout redesign" })).toBeTruthy();
+    expect(screen.getByText("Nothing here yet.")).toBeTruthy();
   });
 
   it("shows archived threads on their own page", async () => {

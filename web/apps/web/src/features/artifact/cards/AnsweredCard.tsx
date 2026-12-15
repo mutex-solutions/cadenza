@@ -21,7 +21,9 @@ export function AnsweredCard({ card, agent, notify }: { card: Answered; agent: s
       </span>
       <span className="cz-answered-text">
         {answerSummary(card.reply)}
-        <small className={card.reply.delivered ? "cz-deliv got" : "cz-deliv"}>{card.reply.delivered ? `${agent} has it` : "Not picked up yet"}</small>
+        <small className={card.reply.delivered ? "cz-deliv got" : "cz-deliv"}>
+          {card.reply.delivered ? `${agent} has it` : "Not picked up yet"}
+        </small>
       </span>
       {card.canTakeBack && (
         <button type="button" className="cz-link" onClick={() => void takeBack.run()} disabled={takeBack.busy}>

@@ -1,0 +1,108 @@
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { navigate } from "../../../app/router.tsx";
+import { makeServices, renderWith } from "../../../test/helpers.tsx";
+import { AddMenu } from "../AddMenu.tsx";
+import { artifactMenu } from "../menuItems.ts";
+import { matchArtifact } from "../paths.ts";
+import { artifactScreen } from "../routes.tsx";
+import { openArtifact, ownView } from "./setup.tsx";
+
+vi.mock("@cadenza/viewer", () => ({
+  renderPost: (el: HTMLElement) => ({ element: el, pickSpot: async () => null, cancelPick() {}, setMarkers() {}, show() {}, destroy() {} }),
+}));
+
+const ok = () => ({ body: {} });
+const key = (k: string) => act(() => void fireEvent.keyDown(window, { key: k }));
+
+describe("your own artifacts", () => {
+  it("reads as yours, with Edit, Rename, Unpublish and Delete in the menu and no Comment", async () => {
+    openArtifact(ownView("canvas"));
+    await screen.findByRole("heading", { level: 1, name: "Copy rules" });
+    expect(screen.getByRole("navigation", { name: "Where this is" }).textContent).toContain("Yours");
+    expect(screen.getByText(/^Canvas · version 1 · edited/)).toBeTruthy();
+    expect(screen.queryByText("Still working")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    const labels = within(screen.getByRole("menu"))
+      .getAllByRole("menuitem")
+      .map((m) => m.textContent ?? "");
+    for (const want of ["Edit", "Share", "Rename", "Unpublish", "Delete"]) expect(labels.some((l) => l.startsWith(want))).toBe(true);
+    expect(labels.some((l) => l.startsWith("Comment"))).toBe(false);
+  });
+
+  it("renames with Undo", async () => {
+    const { f } = openArtifact(ownView("upload"), { "POST /v1/artifacts/t1/rename": ok });
+    await screen.findByRole("heading", { level: 1 });
+    key("r");
+    const dialog = screen.getByRole("dialog", { name: "Rename" });
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "Name" }), { target: { value: "Copy rules v2" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(f.of("POST", "/v1/artifacts/t1/rename")[0]?.body).toEqual({ title: "Copy rules v2" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(f.of("POST", "/v1/artifacts/t1/rename")[1]?.body).toEqual({ title: "Copy rules" }));
+  });
+
+  it("unpublishes with Undo, and says so while unpublished", async () => {
+    const { f } = openArtifact(ownView("canvas"), { "POST /v1/artifacts/t1/unpublish": ok, "POST /v1/artifacts/t1/publish": ok });
+    await screen.findByRole("heading", { level: 1 });
+    key("u");
+    await waitFor(() => expect(f.of("POST", "/v1/artifacts/t1/unpublish")).toHaveLength(1));
+    fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(f.of("POST", "/v1/artifacts/t1/publish")).toHaveLength(1));
+  });
+
+  it("offers Publish again on an unpublished one", async () => {
+    const { f } = openArtifact(ownView("canvas", { unpublished: true }), { "POST /v1/artifacts/t1/publish": ok });
+    expect(await screen.findByText(/Unpublished. Agents you allowed see nothing/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Publish again" }));
+    await waitFor(() => expect(f.of("POST", "/v1/artifacts/t1/publish")).toHaveLength(1));
+  });
+
+  it("deletes after asking, then goes to the library", async () => {
+    navigate("/a/t1");
+    const { f } = openArtifact(ownView("upload"), { "DELETE /v1/artifacts/t1": ok });
+    await screen.findByRole("heading", { level: 1 });
+    key("d");
+    const dialog = screen.getByRole("dialog", { name: "Delete “Copy rules”?" });
+    expect(document.activeElement?.textContent).toBe("Keep it");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(f.of("DELETE", "/v1/artifacts/t1")).toHaveLength(1));
+    await waitFor(() => expect(location.pathname).toBe("/"));
+  });
+});
+
+describe("routes and menus", () => {
+  it("matches the artifact paths", () => {
+    expect(matchArtifact("/a/t_1")).toEqual({ name: "artifact", id: "t_1" });
+    expect(matchArtifact("/a/a%20b/")).toEqual({ name: "artifact", id: "a b" });
+    expect(matchArtifact("/a/t_1/edit")).toEqual({ name: "edit", id: "t_1" });
+    expect(matchArtifact("/new")).toEqual({ name: "new-canvas" });
+    expect(matchArtifact("/a/%E0%A4%A")).toBeNull();
+    expect(matchArtifact("/settings")).toBeNull();
+    expect(artifactScreen("/settings")).toBeNull();
+    expect(artifactScreen("/a/t_1")).not.toBeNull();
+  });
+
+  it("builds the ⋯ menu for each kind", () => {
+    const acts = { open: vi.fn(), edit: vi.fn(), copyId: vi.fn(), togglePublished: vi.fn() };
+    const hints = (s: Parameters<typeof artifactMenu>[0]) => artifactMenu(s, acts).map((i) => i.hint);
+    expect(hints({ own: false, id: "t" })).toEqual(["c", "s", "w", "i"]);
+    expect(hints({ own: true, kind: "upload", id: "t" })).toEqual(["s", "w", "i", "r", "u", "d"]);
+    expect(hints({ own: true, kind: "canvas", id: "t" })).toEqual(["e", "s", "w", "i", "r", "u", "d"]);
+    const unpub = artifactMenu({ own: true, kind: "canvas", unpublished: true, id: "t" }, acts).find((i) => i.hint === "u");
+    expect(unpub?.label).toBe("Publish again");
+    artifactMenu({ own: true, kind: "canvas", id: "t" }, acts)
+      .find((i) => i.hint === "d")
+      ?.onSelect();
+    expect(acts.open).toHaveBeenCalledWith("delete");
+  });
+
+  it("the + menu starts a canvas", () => {
+    const { services } = makeServices({});
+    renderWith(<AddMenu />, services);
+    fireEvent.click(screen.getByRole("button", { name: "Add a canvas or files" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /New canvas/ }));
+    expect(location.pathname).toBe("/new");
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+});
