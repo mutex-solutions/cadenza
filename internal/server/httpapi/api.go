@@ -27,9 +27,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
-// CookieName holds the owner's web session token in browsers.
-const CookieName = "cadenza_session"
-
 // Limits.
 const (
 	maxBody     = 1 << 20 // JSON bodies; file bytes never come here
@@ -40,6 +37,8 @@ const (
 // Deps are the services the API serves.
 type Deps struct {
 	Access *access.Service
+	// Signin is signing in: passkeys, email links, SSO, devices, the log.
+	Signin *access.Signin
 	// Accounts is the mode, accounts, invites, quotas and reports (ADR-0011).
 	Accounts *account.Service
 	Library  *library.Service
@@ -78,6 +77,8 @@ func New(d Deps) *API {
 	a := &API{d: d, mux: http.NewServeMux(), limiter: newLimiter(d.Clock)}
 	hs := a.handlers()
 	maps.Copy(hs, a.libraryHandlers())
+	maps.Copy(hs, a.signinHandlers())
+	maps.Copy(hs, a.signinAccountHandlers())
 	maps.Copy(hs, a.accountHandlers())
 	maps.Copy(hs, a.inviteHandlers())
 	maps.Copy(hs, a.artifactHandlers())
@@ -118,6 +119,10 @@ func (a *API) wrap(e spec.Endpoint, h handler) http.Handler {
 			writeErr(w, a.d.Log, &kernel.Error{Kind: kernel.KindForbidden, Msg: "too many attempts", Fix: "wait a minute and try again"})
 			return
 		}
+		if err := a.checkOrigin(r); err != nil {
+			writeErr(w, a.d.Log, err)
+			return
+		}
 		p, err := a.authenticate(r, e.Auth)
 		if err == nil && e.Guard == spec.GuardAdmin {
 			_, err = a.d.Accounts.RequireAdmin(r.Context(), p.Owner)
@@ -126,6 +131,7 @@ func (a *API) wrap(e spec.Endpoint, h handler) http.Handler {
 			writeErr(w, a.d.Log, err)
 			return
 		}
+		a.refreshCSRF(w, r)
 		if err := checkParams(e, r); err != nil {
 			writeErr(w, a.d.Log, err)
 			return
@@ -141,8 +147,11 @@ func (a *API) wrap(e spec.Endpoint, h handler) http.Handler {
 // concern; it only has to allow `cadenza login` checking every 2 s while the
 // owner approves, with room for several machines behind one address.
 func attemptsPerMinute(endpoint string) int {
-	if endpoint == "pair-poll" {
+	switch endpoint {
+	case "pair-poll":
 		return 120
+	case "app-token": // phones behind one address renew every 15 minutes
+		return 60
 	}
 	return 10
 }
@@ -158,12 +167,13 @@ func (a *API) authenticate(r *http.Request, need spec.Auth) (*access.Principal, 
 	}
 	token := bearer(r)
 	if token == "" {
-		if c, err := r.Cookie(CookieName); err == nil {
-			token = c.Value
+		token = a.cookieValue(r, CookieName)
+		if err := a.checkCSRF(r, token); err != nil {
+			return nil, err
 		}
 	}
 	if token == "" {
-		return nil, kernel.Unauthorized("no credentials").WithFix("log in, or pass a Cadenza key as a Bearer token")
+		return nil, kernel.Unauthorized("no credentials").WithFix("sign in, or pass a Cadenza key as a Bearer token")
 	}
 	p, err := a.d.Access.Authenticate(r.Context(), token)
 	if err != nil {

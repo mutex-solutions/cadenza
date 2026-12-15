@@ -129,7 +129,7 @@ func TestSuspendStopsEveryCredential(t *testing.T) {
 		_, err := e.Access.Authenticate(ctx, key)
 		wantKind(t, err, kernel.KindForbidden, name+" key of a suspended account")
 	}
-	_, _, err := e.Access.StartWebSession(ctx, mai)
+	_, err := e.SignIn(mai)
 	wantKind(t, err, kernel.KindForbidden, "signing in while suspended")
 	wantKind(t, e.Accounts.CheckSignIn(ctx, mai), kernel.KindForbidden, "sign-in check")
 	wantKind(t, e.Accounts.Suspend(ctx, mai, owner, spec.AccountSuspendInput{Suspended: true}), kernel.KindForbidden, "suspending the owner")

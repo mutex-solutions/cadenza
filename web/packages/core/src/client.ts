@@ -70,6 +70,24 @@ export interface ClientOptions {
   fetch?: typeof fetch;
   /** Called after any 401, e.g. to show the login screen. */
   onUnauthorized?: () => void;
+  /**
+   * Cookie mode: returns the CSRF value the server set (the cadenza_csrf
+   * cookie). It is sent with every change, which the server requires when
+   * the session cookie signs the request.
+   */
+  csrf?: () => string | null | undefined;
+}
+
+/** The header that carries the CSRF value. */
+export const CSRF_HEADER = "X-Cadenza-CSRF";
+
+/** Reads the CSRF value from a document.cookie string; either cookie name works. */
+export function csrfFromCookies(cookies: string): string | undefined {
+  for (const part of cookies.split(";")) {
+    const [name, ...rest] = part.trim().split("=");
+    if (name === "cadenza_csrf" || name === "__Host-cadenza_csrf") return rest.join("=");
+  }
+  return undefined;
 }
 
 export interface Client {
@@ -142,6 +160,8 @@ export function createClient(opts: ClientOptions = {}): Client {
       headers["Content-Type"] = "application/json";
       body = JSON.stringify(o.body);
     }
+    const csrf = !opts.token && ep.method !== "GET" ? opts.csrf?.() : undefined;
+    if (csrf) headers[CSRF_HEADER] = csrf;
     let res: globalThis.Response;
     try {
       res = await doFetch(url(name, o.params, o.query), {

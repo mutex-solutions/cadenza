@@ -185,11 +185,11 @@ func (a *API) handlers() map[string]handler {
 		},
 		"logout": func(w http.ResponseWriter, r *http.Request, _ *access.Principal) error {
 			token := bearer(r)
-			if c, err := r.Cookie(CookieName); err == nil && token == "" {
-				token = c.Value
+			if token == "" {
+				token = a.cookieValue(r, CookieName)
 			}
-			http.SetCookie(w, a.cookie("", -1))
-			return done(w, a.d.Access.Logout(r.Context(), token))
+			a.clearSession(w)
+			return done(w, a.d.Signin.Signout(r.Context(), token))
 		},
 		"thread-view": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
 			out, err := a.d.Library.ThreadView(r.Context(), p.Owner, r.PathValue("id"))
@@ -315,24 +315,6 @@ func done(w http.ResponseWriter, err error) error {
 		return err
 	}
 	return ok(w, nil)
-}
-
-func (a *API) login(w http.ResponseWriter, r *http.Request, password string) error {
-	if !a.limiter.allow("login:"+clientIP(r), 5, time.Minute) {
-		return &kernel.Error{Kind: kernel.KindForbidden, Msg: "too many login attempts", Fix: "wait a minute and try again"}
-	}
-	token, err := a.d.Access.Login(r.Context(), password)
-	if err != nil {
-		return err
-	}
-	http.SetCookie(w, a.cookie(token, int(access.WebSessionTTL/time.Second)))
-	return ok(w, spec.LoginOutput{Token: token, Expires: kernel.Millis(a.d.Clock.Now().Add(access.WebSessionTTL))})
-}
-
-func (a *API) cookie(value string, maxAge int) *http.Cookie {
-	return &http.Cookie{ //nolint:gosec // Secure follows the server's TLS setting (SecureCookies)
-		Name: CookieName, Value: value, Path: "/", MaxAge: maxAge, HttpOnly: true,
-		Secure: a.d.SecureCookies, SameSite: http.SameSiteLaxMode}
 }
 
 // waitTimeout reads ?timeout=<seconds>, clamped to [0, maxWait].

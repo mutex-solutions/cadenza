@@ -39,8 +39,10 @@ type Env struct {
 	Blobs      *Blobs
 	Push       *Push
 	Access     *access.Service
+	Signin     *access.Signin
 	Accounts   *account.Service
-	Mail       *Mails
+	Mail       *Mails // accounts' mail: invites
+	SigninMail *Mail  // sign-in's mail: email links
 	Library    *library.Service
 	Permission *permission.Service
 	Files      *files.Service
@@ -65,6 +67,8 @@ func New(t testing.TB) *Env {
 	e.Mail = &Mails{}
 	e.Accounts = e.newAccounts(t, account.Config{PublicURL: e.BaseURL})
 	e.Access = access.NewService(st.Access(), e.Clock, e.Bus)
+	e.SigninMail = &Mail{}
+	e.Signin = access.NewSignin(access.SigninDeps{Store: st.Access(), Clock: e.Clock, Pub: e.Bus, Mailer: e.SigninMail, BaseURL: e.BaseURL, Gate: e.Accounts})
 	e.Access.UseGate(e.Accounts)
 	e.Files = files.NewService(st.Files(), e.Blobs, e.Clock)
 	e.Files.UseQuota(e.Accounts)
@@ -91,10 +95,11 @@ func (e *Env) Owner(t testing.TB) (kernel.OwnerID, string) {
 	if err := e.Access.Setup(ctx, "correct horse battery"); err != nil && !kernel.Is(err, kernel.KindConflict) {
 		t.Fatal(err)
 	}
-	tok, err := e.Access.Login(ctx, "correct horse battery")
+	g, _, err := e.Signin.PasswordLogin(ctx, access.Client{}, "correct horse battery")
 	if err != nil {
 		t.Fatal(err)
 	}
+	tok := g.Token
 	p, err := e.Access.Authenticate(ctx, tok)
 	if err != nil {
 		t.Fatal(err)

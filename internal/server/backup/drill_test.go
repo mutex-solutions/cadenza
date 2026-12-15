@@ -148,11 +148,12 @@ func seed(t *testing.T, st stores, blobDir, title string) {
 	if err := acc.Setup(ctx, "correct horse battery"); err != nil && !kernel.Is(err, kernel.KindConflict) {
 		t.Fatal(err)
 	}
-	tok, err := acc.Login(ctx, "correct horse battery")
+	g, _, err := access.NewSignin(access.SigninDeps{Store: st.Access(), Clock: clock, Pub: bus}).
+		PasswordLogin(ctx, access.Client{}, "correct horse battery")
 	if err != nil {
 		t.Fatal(err)
 	}
-	owner, err := acc.Authenticate(ctx, tok)
+	owner, err := acc.Authenticate(ctx, g.Token)
 	if err != nil {
 		t.Fatal(err)
 	}

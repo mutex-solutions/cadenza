@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ApiError } from "@cadenza/core";
 import { S } from "@cadenza/strings";
 import { ErrorText } from "../components/ErrorText.tsx";
+import { EmailLinkPage, handOffToApp, PasskeyBanner, SigninPage } from "../features/signin/index.ts";
 import { Login } from "../pages/Login.tsx";
 import { KeyProvider } from "./keys.tsx";
 import { useServices } from "./services.tsx";
@@ -41,6 +42,9 @@ export function App() {
       if (v.setup_needed) return setAuth("setup");
       await client.call("me");
       remember(true);
+      // An app opened this sign-in in a browser that is signed in already.
+      if (await handOffToApp(client, location.search, (u) => location.assign(u))) return;
+      if (location.pathname.startsWith("/signin")) history.replaceState(null, "", "/");
       setAuth("in");
     } catch (e) {
       if (e instanceof ApiError && e.unauthorized) {
@@ -74,6 +78,12 @@ export function App() {
     };
   }, [auth, sync]);
 
+  const signedIn = useCallback(() => {
+    remember(true);
+    if (location.pathname.startsWith("/signin")) history.replaceState(null, "", "/");
+    setAuth("in");
+  }, []);
+
   const session = useMemo(
     () => ({
       logout: async () => {
@@ -95,18 +105,13 @@ export function App() {
     case "checking":
       return <p className="muted lib-msg">{S.app.loading}</p>;
     case "setup":
-    case "login":
       return (
         <div className="legacy">
-          <Login
-            setup={auth === "setup"}
-            onDone={() => {
-              remember(true);
-              setAuth("in");
-            }}
-          />
+          <Login setup onDone={signedIn} />
         </div>
       );
+    case "login":
+      return location.pathname === "/signin/email" ? <EmailLinkPage onDone={signedIn} /> : <SigninPage onDone={signedIn} />;
     case "error":
       return (
         <div className="legacy auth card">
@@ -119,6 +124,7 @@ export function App() {
       return (
         <SessionProvider value={session}>
           <KeyProvider>
+            <PasskeyBanner />
             <Shell />
           </KeyProvider>
         </SessionProvider>

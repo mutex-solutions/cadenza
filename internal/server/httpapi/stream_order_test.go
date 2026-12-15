@@ -160,7 +160,7 @@ func TestStreamKeepsSequenceOrderWhenCommitsAreOutOfOrder(t *testing.T) {
 	log := &memLog{}
 	log.commit(ev(1))
 	bus := eventlog.NewBus(1)
-	srv := httptest.NewServer(httpapi.New(httpapi.Deps{Access: e.Access, Library: e.Library, Files: e.Files, Catalog: e.Catalog,
+	srv := httptest.NewServer(httpapi.New(httpapi.Deps{Access: e.Access, Signin: e.Signin, Library: e.Library, Files: e.Files, Catalog: e.Catalog,
 		Notify: e.Notify, Events: log, Bus: bus, Clock: kernel.SystemClock{}, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}))
 	t.Cleanup(srv.Close) // after the clients disconnect (cleanups run last first)
 	live := openStream(t, srv.URL, tok, 0)

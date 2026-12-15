@@ -41,7 +41,7 @@ describe("Settings page", () => {
     expect(await screen.findByText("1.2.3 · API 1")).toBeTruthy();
     expect(screen.getByText("Open source, Apache 2.0")).toBeTruthy();
     expect(screen.getByText("Mutex Solutions")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Log out" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
     expect(onLogout).toHaveBeenCalled();
   });
 

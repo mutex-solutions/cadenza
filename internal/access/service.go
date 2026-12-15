@@ -3,7 +3,6 @@ package access
 import (
 	"context"
 	"strings"
-	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -62,8 +61,19 @@ func (s *Service) Setup(ctx context.Context, password string) error {
 		} else if !kernel.Is(err, kernel.KindNotFound) {
 			return err
 		}
-		return r.SaveOwner(ctx, &Owner{ID: kernel.OwnerID(kernel.NewID("o")), PasswordHash: hash, CreatedAt: s.clock.Now()})
+		return s.newOwner(ctx, r, hash)
 	})
+}
+
+// newOwner makes the first account: the password owner and its account
+// with the owner role (package account reads it).
+func (s *Service) newOwner(ctx context.Context, r Repo, hash string) error {
+	now := s.clock.Now()
+	o := &Owner{ID: kernel.OwnerID(kernel.NewID("o")), PasswordHash: hash, CreatedAt: now}
+	if err := r.SaveOwner(ctx, o); err != nil {
+		return err
+	}
+	return r.CreateSigninAccount(ctx, &Account{ID: o.ID, Role: AccountOwner, CreatedAt: now})
 }
 
 // ResetPassword replaces the owner password, or creates the owner. It is only
@@ -76,7 +86,7 @@ func (s *Service) ResetPassword(ctx context.Context, password string) error {
 	return s.store.InTx(ctx, func(r Repo) error {
 		o, err := r.GetOwner(ctx)
 		if kernel.Is(err, kernel.KindNotFound) {
-			return r.SaveOwner(ctx, &Owner{ID: kernel.OwnerID(kernel.NewID("o")), PasswordHash: hash, CreatedAt: s.clock.Now()})
+			return s.newOwner(ctx, r, hash)
 		}
 		if err != nil {
 			return err
@@ -86,68 +96,17 @@ func (s *Service) ResetPassword(ctx context.Context, password string) error {
 	})
 }
 
-// Login checks the password and returns a new web session token.
-func (s *Service) Login(ctx context.Context, password string) (string, error) {
-	o, err := s.store.GetOwner(ctx)
-	if kernel.Is(err, kernel.KindNotFound) {
-		return "", kernel.Conflict("no owner password is set yet").WithFix("open the app to set it up")
-	}
-	if err != nil {
-		return "", err
-	}
-	if !VerifyPassword(password, o.PasswordHash) {
-		return "", kernel.Unauthorized("wrong password")
-	}
-	token, _, err := s.StartWebSession(ctx, o.ID)
-	return token, err
-}
-
-// StartWebSession signs an account in and returns its web session token and
-// when it expires. Sign-in methods call it once they know who it is
-// (ADR-0015); a suspended account is refused.
-func (s *Service) StartWebSession(ctx context.Context, owner kernel.OwnerID) (string, time.Time, error) {
-	if err := s.checkGate(owner); err != nil {
-		return "", time.Time{}, err
-	}
-	token := kernel.NewSecret(PrefixWebSession)
-	now := s.clock.Now()
-	ws := &WebSession{TokenHash: kernel.HashSecret(token), Owner: owner, CreatedAt: now, ExpiresAt: now.Add(WebSessionTTL)}
-	return token, ws.ExpiresAt, s.store.CreateWebSession(ctx, ws)
-}
-
-// Logout ends a web session.
-func (s *Service) Logout(ctx context.Context, token string) error {
-	return s.store.DeleteWebSession(ctx, kernel.HashSecret(token))
-}
-
 // Authenticate resolves any Cadenza credential to a Principal.
 func (s *Service) Authenticate(ctx context.Context, token string) (*Principal, error) {
 	switch {
-	case strings.HasPrefix(token, PrefixWebSession):
-		return s.authWeb(ctx, token)
+	case strings.HasPrefix(token, PrefixWebSession), strings.HasPrefix(token, PrefixAppAccess):
+		return s.authDevice(ctx, token)
 	case strings.HasPrefix(token, PrefixMachine):
 		return s.authMachine(ctx, token)
 	case strings.HasPrefix(token, PrefixSession):
 		return s.authSession(ctx, token)
 	}
 	return nil, kernel.Unauthorized("not a Cadenza key")
-}
-
-func (s *Service) authWeb(ctx context.Context, token string) (*Principal, error) {
-	ws, err := s.store.GetWebSession(ctx, kernel.HashSecret(token))
-	if kernel.Is(err, kernel.KindNotFound) {
-		return nil, kernel.Unauthorized("logged out").WithFix("log in again")
-	}
-	if err != nil {
-		return nil, err
-	}
-	if !s.clock.Now().Before(ws.ExpiresAt) {
-		return nil, kernel.Unauthorized("your login expired").WithFix("log in again")
-	}
-	if err := s.checkGate(ws.Owner); err != nil {
-		return nil, err
-	}
-	return &Principal{Role: RoleOwner, Owner: ws.Owner}, nil
 }
 
 func (s *Service) authMachine(ctx context.Context, token string) (*Principal, error) {

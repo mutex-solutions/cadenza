@@ -69,6 +69,10 @@ type Server struct {
 	release func() error // gives up the claim on the database
 	bus     *eventlog.Bus
 	notify  *notify.Service
+	// signinSvc is signing in; its expired steps are cleaned while running.
+	signinSvc *access.Signin
+	// mailer is the one SMTP mailer (invites and sign-in links); nil without email.
+	mailer  account.Mailer
 	handler http.Handler
 }
 
@@ -151,8 +155,11 @@ func (s *Server) build(ctx context.Context, version string) error {
 	librarySvc := library.NewService(library.Deps{Store: s.store.Library(), Files: filesSvc, Templates: catalogSvc, Renderer: md,
 		Clock: clock, Publisher: s.bus, Permissions: permSvc, Sessions: accessSvc, Quota: accountSvc, BaseURL: s.cfg.PublicURL})
 	s.notify = notify.NewService(s.store.Notify(), senders, librarySvc, clock, s.log, vapidPublic)
+	if s.signinSvc, err = s.signin(clock, accountSvc); err != nil {
+		return err
+	}
 
-	api := httpapi.New(httpapi.Deps{Access: accessSvc, Accounts: accountSvc, Library: librarySvc, Permission: permSvc, Files: filesSvc, Catalog: catalogSvc,
+	api := httpapi.New(httpapi.Deps{Access: accessSvc, Signin: s.signinSvc, Accounts: accountSvc, Library: librarySvc, Permission: permSvc, Files: filesSvc, Catalog: catalogSvc,
 		Notify: s.notify, Events: s.store.Events(), Bus: s.bus, Clock: clock, Log: s.log, Version: version,
 		MinCLIVersion: s.cfg.MinCLIVersion, MinAppVersion: s.cfg.MinAppVersion, SecureCookies: s.cfg.Secure()})
 	mcp := mcphttp.New(mcphttp.Deps{Access: accessSvc, Library: librarySvc, Files: filesSvc, Catalog: catalogSvc, Version: version})
@@ -160,6 +167,7 @@ func (s *Server) build(ctx context.Context, version string) error {
 	mux := http.NewServeMux()
 	mux.Handle("/v1/", api)
 	mux.Handle("/mcp", mcp)
+	mux.HandleFunc("GET "+access.SSOCallbackPath, api.SSOCallback)
 	if blobHandler != nil {
 		mux.Handle(diskblob.PathPrefix, blobHandler)
 	}
@@ -183,6 +191,7 @@ func (s *Server) accounts(ctx context.Context, blobs files.BlobStore, clock kern
 		}
 		mailer = m
 	}
+	s.mailer = mailer
 	bytes, _ := blobs.(account.Blobs) // disk and S3 storage both read and write bytes
 	svc := account.NewService(account.Deps{Store: s.store.Account(), Settings: s.store.Settings(), Mailer: mailer,
 		Archive: s.store.Archive(), Blobs: bytes, Clock: clock, Config: s.cfg.accountConfig()})
@@ -328,6 +337,7 @@ func (s *Server) Run(ctx context.Context) error {
 		ReadTimeout: time.Minute, IdleTimeout: 2 * time.Minute}
 	go s.notify.Run(ctx, s.bus)
 	go s.pruneEvents(ctx)
+	go s.cleanSteps(ctx, s.signinSvc)
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ListenAndServe() }()
 	s.log.Info("cadenza server listening", "addr", s.cfg.Addr, "public_url", s.cfg.PublicURL)

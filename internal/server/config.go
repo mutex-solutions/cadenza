@@ -37,7 +37,10 @@ type Config struct {
 	MinCLIVersion string // older CLIs are refused with the command that updates them
 	MinAppVersion string // older phone apps ask to be updated
 
-	Accounts AccountsConfig // the mode, email and limits
+	// SSOAllowHTTP accepts an SSO provider without TLS, for trying SSO with
+	// a provider on the same machine; never in production.
+	SSOAllowHTTP bool
+	Accounts     AccountsConfig // the mode, email and limits
 
 	MetricsToken string // turns on /metrics, for scrapers that send it as a Bearer token
 	LogFormat    string // "text" (default) or "json"
@@ -82,6 +85,7 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		FCMServiceAccount: get("CADENZA_FCM_SERVICE_ACCOUNT_FILE", ""),
 		MinCLIVersion:     get("CADENZA_MIN_CLI_VERSION", DefaultMinCLIVersion),
 		MinAppVersion:     get("CADENZA_MIN_APP_VERSION", DefaultMinAppVersion),
+		SSOAllowHTTP:      get("CADENZA_SSO_ALLOW_HTTP", "") == "1",
 		MetricsToken:      get("CADENZA_METRICS_TOKEN", ""),
 		LogFormat:         get("CADENZA_LOG_FORMAT", "text"),
 		LogLevel:          get("CADENZA_LOG_LEVEL", "info"),

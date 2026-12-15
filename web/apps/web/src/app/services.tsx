@@ -2,6 +2,7 @@ import { createContext, useContext, useSyncExternalStore } from "react";
 import {
   browserImageConverter,
   createClient,
+  csrfFromCookies,
   indexedDBStorage,
   LibraryStore,
   SyncEngine,
@@ -47,7 +48,11 @@ export interface ServiceOptions {
 
 export function createServices(o: ServiceOptions = {}): Services {
   const unauthorized = { handler: () => {} };
-  const client = createClient({ fetch: o.fetch, onUnauthorized: () => unauthorized.handler() });
+  const client = createClient({
+    fetch: o.fetch,
+    onUnauthorized: () => unauthorized.handler(),
+    csrf: () => csrfFromCookies(document.cookie),
+  });
   const changeListeners = new Set<(e: ChangeEvent) => void>();
   const library = new LibraryStore({ client, groupBy: groupByPref.get(), debounceMs: o.libraryDebounceMs });
   const es =

@@ -6,6 +6,7 @@ import { useSession } from "../../app/session.tsx";
 import { PageHeader } from "../../app/shell/PageHeader.tsx";
 import { ErrorText } from "../../components/ErrorText.tsx";
 import { AccountSettings } from "../accounts/AccountSettings.tsx";
+import { SigninSettings } from "../signin/index.ts";
 import { AboutSection } from "./AboutSection.tsx";
 import { AccessSection } from "./AccessSection.tsx";
 import { DevicesSection } from "./DevicesSection.tsx";
@@ -38,6 +39,7 @@ export default function SettingsPage({ params }: RouteProps) {
         <h1>Settings</h1>
         <ErrorText error={state.error} />
         {!state.loaded && <p className="set-hint loading">Loading…</p>}
+        <SigninSettings />
         <DevicesSection />
         <MachinesSection store={store} state={state} say={notice.say} pairing={pairing} setPairing={setPairing} />
         <NotificationsSection say={notice.say} />
