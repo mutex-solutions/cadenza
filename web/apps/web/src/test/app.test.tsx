@@ -188,7 +188,7 @@ describe("inbox", () => {
       "POST /v1/auth/logout": () => ({ body: {} }),
     });
     renderWith(<App />, services);
-    fireEvent.click(await screen.findByRole("button", { name: "Log out" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
     expect(await screen.findByRole("heading", { name: "Log in" })).toBeTruthy();
     expect(f.of("POST", "/v1/auth/logout")).toHaveLength(1);
   });

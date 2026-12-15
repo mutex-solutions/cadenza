@@ -4,6 +4,7 @@ import { useServices } from "../app/services.tsx";
 import { ErrorText } from "../components/ErrorText.tsx";
 import { disablePush, enablePush, forgetDeviceId, pushSupport, savedDeviceId } from "../lib/push.ts";
 import { useAction } from "../lib/useAsync.ts";
+import { SigninSettings } from "../features/signin/index.ts";
 
 function Notifications() {
   const { client } = useServices();
@@ -182,12 +183,13 @@ export default function SettingsPage({ onLogout }: { onLogout: () => void }) {
     <div className="page-narrow stack">
       <h1>Settings</h1>
       <Notifications />
+      <SigninSettings />
       <section className="panel" aria-labelledby="account-title">
         <h2 id="account-title">Account</h2>
         <div className="row">
           <span className="small muted">{version ? `Server ${version.server} · API ${version.api}` : ""}</span>
           <span className="spacer" />
-          <button onClick={onLogout}>Log out</button>
+          <button onClick={onLogout}>Sign out</button>
         </div>
       </section>
     </div>

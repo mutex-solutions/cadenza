@@ -6,6 +6,7 @@ import { ErrorText } from "../components/ErrorText.tsx";
 import { Logo } from "../components/Icon.tsx";
 import { Archived, Inbox } from "../pages/Inbox.tsx";
 import { Login } from "../pages/Login.tsx";
+import { EmailLinkPage, handOffToApp, PasskeyBanner, SigninPage } from "../features/signin/index.ts";
 
 // Everything past the inbox loads on demand, keeping the first load small.
 const ThreadPage = lazy(() => import("../pages/Thread.tsx"));
@@ -45,6 +46,9 @@ export function App() {
       if (v.setup_needed) return setAuth("setup");
       await client.call("me");
       remember(true);
+      // An app opened this sign-in in a browser that is signed in already.
+      if (await handOffToApp(client, location.search, (u) => location.assign(u))) return;
+      if (location.pathname.startsWith("/signin")) history.replaceState(null, "", "/");
       setAuth("in");
     } catch (e) {
       if (e instanceof ApiError && e.unauthorized) {
@@ -78,6 +82,12 @@ export function App() {
     };
   }, [auth, sync]);
 
+  const signedIn = useCallback(() => {
+    remember(true);
+    if (location.pathname.startsWith("/signin")) history.replaceState(null, "", "/");
+    setAuth("in");
+  }, []);
+
   const logout = async () => {
     try {
       await client.call("logout");
@@ -97,16 +107,9 @@ export function App() {
         </p>
       );
     case "setup":
+      return <Login setup onDone={signedIn} />;
     case "login":
-      return (
-        <Login
-          setup={auth === "setup"}
-          onDone={() => {
-            remember(true);
-            setAuth("in");
-          }}
-        />
-      );
+      return location.pathname === "/signin/email" ? <EmailLinkPage onDone={signedIn} /> : <SigninPage onDone={signedIn} />;
     case "error":
       return (
         <div className="auth card">
@@ -151,6 +154,7 @@ function Shell({ onLogout }: { onLogout: () => void }) {
         </div>
       </header>
       <main>
+        <PasskeyBanner />
         <Suspense fallback={<p className="muted">Loading…</p>}>
           <Page route={route} onLogout={onLogout} />
         </Suspense>
