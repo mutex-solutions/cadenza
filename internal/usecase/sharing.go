@@ -19,11 +19,23 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
+// NotifyPorts are what notifications are built from.
+type NotifyPorts struct {
+	Repo    notifydomain.Repo
+	Push    Push
+	Library *library.Service
+	Sharing *sharing.Service
+	// Access tells whether the sign-in a push device came from still holds.
+	Access *access.Service
+	Clock  kernel.Clock
+	Log    *slog.Logger
+}
+
 // NewNotify builds notifications and push.
-func NewNotify(repo notifydomain.Repo, push Push, lib *library.Service, sh *sharing.Service, signIns *access.Service, clock kernel.Clock,
-	log *slog.Logger) *notify.Service {
-	return notify.NewService(notify.Deps{Repo: repo, Senders: push.Senders, Describe: Describer(lib, sh), Counter: lib, Clock: clock, Log: log,
-		VAPIDPublicKey: push.VAPIDPublicKey, RelayURL: push.RelayURL, RelayServer: push.RelayServer, SignIns: signIns})
+func NewNotify(p NotifyPorts) *notify.Service {
+	return notify.NewService(notify.Deps{Repo: p.Repo, Senders: p.Push.Senders, Describe: Describer(p.Library, p.Sharing), Counter: p.Library,
+		Clock: p.Clock, Log: p.Log, VAPIDPublicKey: p.Push.VAPIDPublicKey, RelayURL: p.Push.RelayURL, RelayServer: p.Push.RelayServer,
+		SignIns: p.Access})
 }
 
 // NewLegal builds reports, takedowns and the terms people accept.
@@ -31,15 +43,27 @@ func NewLegal(ctx context.Context, s Settings, repo legal.Repo, clock kernel.Clo
 	return legal.NewService(ctx, legal.Deps{Store: repo, Clock: clock, Log: log, Hosts: s.Hosts, TermsVersion: s.TermsVersion})
 }
 
-// NewFileShare builds export and opening of .cadenza files, signed with key.
-func NewFileShare(lib *library.Service, fs *files.Service, blobs files.BlobStore, settings fileshare.Settings,
-	clock kernel.Clock, key ed25519.PrivateKey, accounts *account.Service) (*fileshare.Service, error) {
-	rw, ok := blobs.(fileshare.Blobs)
+// FileSharePorts are what .cadenza files are built from.
+type FileSharePorts struct {
+	Library  *library.Service
+	Files    *files.Service
+	Blobs    files.BlobStore
+	Settings fileshare.Settings
+	Clock    kernel.Clock
+	// Key is the server's key; each account signs with one derived from it.
+	Key ed25519.PrivateKey
+	// Accounts charge opened files against the quota.
+	Accounts *account.Service
+}
+
+// NewFileShare builds export and opening of .cadenza files.
+func NewFileShare(p FileSharePorts) (*fileshare.Service, error) {
+	rw, ok := p.Blobs.(fileshare.Blobs)
 	if !ok {
-		return nil, fmt.Errorf("file storage %T cannot read and write files", blobs)
+		return nil, fmt.Errorf("file storage %T cannot read and write files", p.Blobs)
 	}
-	return fileshare.NewService(fileshare.Deps{Library: lib, Files: fs, Blobs: rw, Settings: settings, Clock: clock, Key: key,
-		Quota: accounts}), nil
+	return fileshare.NewService(fileshare.Deps{Library: p.Library, Files: p.Files, Blobs: rw, Settings: p.Settings, Clock: p.Clock,
+		Key: p.Key, Quota: p.Accounts}), nil
 }
 
 // NewLinks reads pasted links on this server's host.

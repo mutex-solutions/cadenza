@@ -14,7 +14,8 @@ var ProviderSet = wire.NewSet(
 	wire.Struct(new(SigninPorts), "*"), NewSignin,
 	NewFiles, NewCatalog, NewPermission,
 	wire.Struct(new(LibraryPorts), "*"), NewLibrary,
-	NewNotify, NewLegal, NewFileShare, NewLinks,
+	wire.Struct(new(NotifyPorts), "*"), NewNotify, NewLegal,
+	wire.Struct(new(FileSharePorts), "*"), NewFileShare, NewLinks,
 	wire.Struct(new(SharingPorts), "*"), NewSharing, NewTakedowns, SharingMailer,
 	wire.Bind(new(account.Remover), new(*sharing.Takedowns)),
 )
