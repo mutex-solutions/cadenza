@@ -47,6 +47,7 @@ type Service struct {
 	blobs BlobStore
 	clock kernel.Clock
 	quota Quota
+	locks shaLocks
 }
 
 // NewService returns the files service over its ports.
@@ -174,6 +175,7 @@ func (s *Service) storedNew(ctx context.Context, owner kernel.OwnerID, ref media
 	if !kernel.Is(err, kernel.KindNotFound) {
 		return false, false, err
 	}
+	defer s.locks.lock(ref.SHA256)()
 	size, exists, err := s.blobs.Stat(ctx, ref.SHA256)
 	if err != nil {
 		return false, false, kernel.Unavailable("file storage is not reachable")
@@ -240,16 +242,20 @@ func (s *Service) DownloadURL(ctx context.Context, owner kernel.OwnerID, sha256 
 // file another owner still has stays.
 func (s *Service) DropUnused(ctx context.Context, sha256s []string) error {
 	for _, sha := range sha256s {
-		n, err := s.repo.FileHolders(ctx, sha)
-		if err != nil {
-			return err
-		}
-		if n > 0 {
-			continue
-		}
-		if err := s.blobs.Delete(ctx, sha); err != nil {
+		if err := s.dropIfUnused(ctx, sha); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// dropIfUnused deletes sha's bytes if nobody holds them, with no upload
+// recording them in between.
+func (s *Service) dropIfUnused(ctx context.Context, sha string) error {
+	defer s.locks.lock(sha)()
+	n, err := s.repo.FileHolders(ctx, sha)
+	if err != nil || n > 0 {
+		return err
+	}
+	return s.blobs.Delete(ctx, sha)
 }
