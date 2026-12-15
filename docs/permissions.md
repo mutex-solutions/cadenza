@@ -28,6 +28,14 @@ On top of the level:
   request or given directly. Changing the level never removes a grant.
 - A session always reads its own work, even under "Only you" or Hidden. The
   owner's app says so: "Only you (except the agent that made it)".
+- **Unpublished**: one of your artifacts you took back. No agent sees it,
+  whatever the level, rules or grants say, until you publish it again.
+  Drafts are never seen at all: no agent call reads them.
+- **Attaching to a reply**: attaching your upload or canvas to an answer or
+  a note gives agents on the asking agent's machine a grant for it (origin
+  `reply`, with the reply's id), in the reply's transaction. The machine,
+  as with Allow and R16, because sessions restart often. The agent's inbox
+  lists the attached ids (`artifacts`); the grant is removed like any other.
 
 An agent sees what exists (`GET /v1/artifacts`: name, author, when, and
 `read` or `ask`), never content it can't read. Asking (`POST

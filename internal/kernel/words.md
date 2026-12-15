@@ -29,7 +29,9 @@ area renames it, keeping a deprecated alias at the API edge so old clients and a
 | **post** | What an agent publishes with `cadenza post`; one post is one version of its artifact. | — |
 | **upload** | One or more files you add in one go; one upload is one artifact. | — |
 | **canvas** | A Markdown page you write, with files attached inside it. Drafts save on their own; publishing makes a version. | — |
+| **draft** | A canvas you are writing, saved as you type. Private to you: never read by an agent, never copied. Publishing it makes the canvas's next version. | — |
 | **version** | One published state of an artifact. Agents only ever see published versions. | — |
+| **published / unpublished** | Whether agents can see an artifact of yours at all. Unpublishing takes it back from every agent, grants included, until you publish it again. | — |
 | **question** | Something an agent asks you on an artifact, answered with a **reply**. | — |
 | **reply** | Your answer to a question, or a comment on an artifact, delivered to the agent that asked. | — |
 | **star** | Your mark on an artifact to find it again. | — |
