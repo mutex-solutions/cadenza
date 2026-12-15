@@ -123,6 +123,9 @@ func newRequest(ctx context.Context, base string, call Call) (*http.Request, err
 	if err != nil {
 		return nil, err
 	}
+	if base == "" {
+		req.Host = "localhost" // the server answers only on its own host names
+	}
 	req.Header.Set("Content-Type", "application/json")
 	if call.Token != "" {
 		req.Header.Set("Authorization", "Bearer "+call.Token)
