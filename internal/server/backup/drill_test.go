@@ -141,7 +141,7 @@ func seed(t *testing.T, st stores, blobDir, title string) {
 	fs := files.NewService(st.Files(), blobs, clock)
 	cat := catalog.NewService(st.Catalog(), testkit.Markdown{}, clock)
 	perms := permission.NewService(permission.Deps{Store: st.Permission(), Artifacts: library.Artifacts{Store: st.Library()},
-		Subjects: acc, Clock: clock, Publisher: bus})
+		Clock: clock, Publisher: bus})
 	lib := library.NewService(library.Deps{Store: st.Library(), Files: fs, Templates: cat, Renderer: testkit.Markdown{},
 		Clock: clock, Publisher: bus, BaseURL: "http://x", Permissions: perms, Sessions: acc})
 	if err := acc.Setup(ctx, "correct horse battery"); err != nil && !kernel.Is(err, kernel.KindConflict) {
@@ -198,7 +198,7 @@ func seedAccess(t *testing.T, st stores, acc *access.Service, m *access.Principa
 	t.Helper()
 	clock, bus := kernel.SystemClock{}, eventlog.NewBus(0)
 	perms := permission.NewService(permission.Deps{Store: st.Permission(), Artifacts: library.Artifacts{Store: st.Library()},
-		Subjects: acc, Clock: clock, Publisher: bus})
+		Clock: clock, Publisher: bus})
 	if _, err := perms.SetLevel(ctx, a.Owner, spec.LevelOwnWork); err != nil {
 		t.Fatal(err)
 	}

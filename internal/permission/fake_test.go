@@ -23,6 +23,7 @@ type memStore struct {
 	events   []eventlog.Event
 	policies int             // PolicyFor calls
 	dead     map[string]bool // revoked sessions
+	subjects map[string]bool // live sessions and machines that SubjectLive knows, by id
 }
 
 func newMemStore() *memStore {
@@ -118,6 +119,10 @@ func (m *memStore) LockRequests(context.Context, kernel.OwnerID, string) error {
 
 func (m *memStore) SessionLive(_ context.Context, _ kernel.OwnerID, id string) (bool, error) {
 	return !m.dead[id], nil
+}
+
+func (m *memStore) SubjectLive(_ context.Context, _ kernel.OwnerID, _, id string) (bool, error) {
+	return m.subjects[id] && !m.dead[id], nil
 }
 
 func (m *memStore) CreateRequest(_ context.Context, r *Request) error {
@@ -238,16 +243,6 @@ func (m *memStore) kinds() []string {
 		out = append(out, e.Kind)
 	}
 	return out
-}
-
-// fakeSubjects knows a fixed set of live sessions and machines, by id.
-type fakeSubjects map[string]bool
-
-func (f fakeSubjects) CheckSubject(_ context.Context, _ kernel.OwnerID, scope, id string) error {
-	if !f[id] {
-		return kernel.NotFound("%s %s not found", scope, id)
-	}
-	return nil
 }
 
 // fakeArtifacts knows a fixed set of artifacts.

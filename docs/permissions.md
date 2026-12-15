@@ -82,3 +82,10 @@ live 5 minutes.
 Revoking is final. The same agent session id starts a **new** session (new
 id, new key) afterwards. The revoked session's grants are removed and its open
 access requests close, in the revoke's transaction, each with an event.
+
+Allowing a request, adding a grant and setting a machine rule check the
+session or machine they name inside their own transaction, under the
+machine's request lock, which revoking a session and removing a machine
+also take. An allow racing a revoke either commits first (and the revoke
+removes its grant) or sees the session revoked and grants nothing; one
+racing a machine's removal grants only if it committed before.

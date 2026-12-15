@@ -70,6 +70,18 @@ INSERT INTO request_locks (owner_id, machine_id)
 SELECT s.owner_id, s.machine_id FROM agent_sessions s WHERE s.owner_id = sqlc.arg(owner_id) AND s.id = sqlc.arg(session_id)
 ON CONFLICT (owner_id, machine_id) DO UPDATE SET machine_id = excluded.machine_id;
 
+-- name: LockMachineRequests :exec
+-- LockRequests for a machine that exists, so an id that names none stores
+-- no lock row: granting to a machine checks it under this lock, and
+-- removing the machine takes it too.
+INSERT INTO request_locks (owner_id, machine_id)
+SELECT m.owner_id, m.id FROM machines m WHERE m.owner_id = sqlc.arg(owner_id) AND m.id = sqlc.arg(machine_id)
+ON CONFLICT (owner_id, machine_id) DO UPDATE SET machine_id = excluded.machine_id;
+
+-- name: CountLiveMachines :one
+SELECT CAST(COUNT(*) AS BIGINT) FROM machines
+WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(machine_id) AND removed_at IS NULL;
+
 -- name: CountLiveSessions :one
 SELECT CAST(COUNT(*) AS BIGINT) FROM agent_sessions
 WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(session_id) AND revoked_at IS NULL;

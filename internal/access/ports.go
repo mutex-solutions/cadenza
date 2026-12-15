@@ -21,6 +21,11 @@ type Repo interface {
 	GetMachine(ctx context.Context, owner kernel.OwnerID, id string) (*Machine, error)
 	GetMachineByKeyHash(ctx context.Context, keyHash string) (*Machine, error)
 	UpdateMachine(ctx context.Context, m *Machine) error
+	// LockRequests holds the machine's access-request lock until the
+	// transaction ends. Removing a machine takes it, as the permission
+	// context does to check a machine before granting to it, so no grant
+	// names a machine removed meanwhile.
+	LockRequests(ctx context.Context, owner kernel.OwnerID, machineID string) error
 	ListMachines(ctx context.Context, owner kernel.OwnerID) ([]MachineRow, error)
 
 	CreatePairing(ctx context.Context, p *Pairing) error
