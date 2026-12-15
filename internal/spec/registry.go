@@ -161,6 +161,17 @@ var Endpoints = []Endpoint{
 	{Name: "retention-set", Method: "POST", Path: "/v1/retention", Auth: AuthOwner, Guard: GuardOwnerOnly,
 		Summary: "Keep archived artifacts for good (0), or delete them 30 or 90 days after archiving.",
 		Input:   RetentionInput{}, Output: Retention{}},
+	// Reports and takedowns (H1): anyone may report or counter; the owner decides.
+	{Name: "report", Method: "POST", Path: "/v1/reports", Auth: AuthNone, Guard: GuardPublic,
+		Summary: "Report content on this server: a takedown notice or an abuse report.",
+		Input:   ReportInput{}, Output: ReportOutput{}},
+	{Name: "report-counter", Method: "POST", Path: "/v1/reports/{id}/counter", Auth: AuthNone, Guard: GuardPublic,
+		Summary: "Send a counter-notice against content taken down by a report.",
+		Input:   CounterInput{}, Output: CounterOutput{}},
+	{Name: "reports", Method: "GET", Path: "/v1/reports", Auth: AuthOwner, Guard: GuardOwnerOnly,
+		Summary: "Every report, newest first.", Output: ReportList{}},
+	{Name: "report-decide", Method: "POST", Path: "/v1/reports/{id}/decide", Auth: AuthOwner, Guard: GuardOwnerOnly,
+		Summary: "Decide a report: disable, reject, restore or uphold.", Input: DecideReportInput{}, Output: Report{}},
 
 	// Who can read what (owner).
 	{Name: "access", Method: "GET", Path: "/v1/access", Auth: AuthOwner, Guard: GuardOwnerOnly,

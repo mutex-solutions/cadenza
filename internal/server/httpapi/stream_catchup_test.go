@@ -32,7 +32,7 @@ func newMemEnv(t *testing.T, first, last, released int64) *memEnv {
 	for seq := first; seq <= last; seq++ {
 		m.log.commit(m.ev(seq))
 	}
-	srv := httptest.NewServer(httpapi.New(httpapi.Deps{Access: e.Access, Library: e.Library, Files: e.Files, Catalog: e.Catalog,
+	srv := httptest.NewServer(httpapi.New(httpapi.Deps{Access: e.Access, Library: e.Library, Legal: e.Legal, Files: e.Files, Catalog: e.Catalog,
 		Notify: e.Notify, FileShare: e.FileShare, Events: m.log, Bus: m.bus, Clock: kernel.SystemClock{}, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}))
 	t.Cleanup(srv.Close) // after the clients disconnect (cleanups run last first)
 	m.harness = &harness{Env: e, srv: srv}

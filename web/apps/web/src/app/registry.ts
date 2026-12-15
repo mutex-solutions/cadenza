@@ -15,6 +15,8 @@ export interface RouteDef {
   /** "/", "/a/:id", "/settings/*" ("*" keeps the rest as params["*"]). */
   pattern: string;
   frame: "library" | "sidebar";
+  /** Anyone may open it without signing in (the hosted report forms); shown outside the shell. */
+  public?: boolean;
   /** Use React.lazy for anything that isn't the first screen (bundle budget). */
   component: ComponentType<RouteProps>;
 }

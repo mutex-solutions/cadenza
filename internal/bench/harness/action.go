@@ -54,6 +54,10 @@ func Actions() []Action {
 
 // Unmeasured lists the spec endpoints the benchmark leaves out, and why.
 var Unmeasured = map[string]string{
+	"report":            "public abuse report form; rare and rate limited",
+	"report-counter":    "counter-notice to a takedown; rare",
+	"reports":           "admin review list; rare",
+	"report-decide":     "admin decision on a report; rare",
 	"setup":             "runs once per install",
 	"logout":            "each call needs a fresh login, which is measured",
 	"machine-remove":    "destructive admin action; its cost is one update",

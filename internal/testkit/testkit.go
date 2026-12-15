@@ -26,6 +26,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/files"
 	"github.com/mutex-solutions/cadenza/internal/fileshare"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/legal"
 	"github.com/mutex-solutions/cadenza/internal/library"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/notify"
@@ -47,6 +48,7 @@ type Env struct {
 	Catalog    *catalog.Service
 	Notify     *notify.Service
 	FileShare  *fileshare.Service
+	Legal      *legal.Service
 	BaseURL    string
 }
 
@@ -72,6 +74,12 @@ func New(t testing.TB) *Env {
 		Clock: e.Clock, Publisher: e.Bus, Permissions: e.Permission, Sessions: e.Access, BaseURL: e.BaseURL})
 	e.Notify = notify.NewService(st.Notify(), []notify.Sender{e.Push}, e.Library, e.Clock,
 		slog.New(slog.NewTextHandler(io.Discard, nil)), "vapid-public")
+	legalSvc, err := legal.NewService(context.Background(), legal.Deps{Store: st.Legal(), Clock: e.Clock,
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Hosts: []string{"cadenza.test"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.Legal = legalSvc
 	e.FileShare = fileshare.NewService(fileshare.Deps{Library: e.Library, Files: e.Files, Blobs: e.Blobs, Settings: st.Settings(),
 		Clock: e.Clock, Key: ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize)), TempDir: t.TempDir()})
 	return e
