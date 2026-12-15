@@ -28,6 +28,10 @@ type Settings struct {
 	SecureCookies bool
 	Mode          string // spec.ModeLocal or spec.ModePublic, told to the apps
 	LegalLinks    spec.Legal
+	// WebOrigins are the web app's origins on other hosts (the hosted
+	// shape's CADENZA_WEB_URL and CADENZA_CORS_ORIGINS); browsers there may
+	// make changes like the API's own origin.
+	WebOrigins []string
 }
 
 // Services are the use cases the HTTP API calls.

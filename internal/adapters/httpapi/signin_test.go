@@ -33,7 +33,8 @@ func newBrowser(t *testing.T) *browserHarness {
 	e := testkit.New(t)
 	api := httpapi.New(httpapi.Deps{Access: e.Access, Signin: e.Signin, Library: e.Library, Permission: e.Permission, Files: e.Files,
 		Catalog: e.Catalog, Notify: e.Notify, Events: e.Store.Events(), Bus: e.Bus, Clock: e.Clock,
-		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Version: "test", MinCLIVersion: "0.1.0", SecureCookies: true})
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Version: "test", MinCLIVersion: "0.1.0", SecureCookies: true,
+		WebOrigins: []string{webOrigin}})
 	srv := httptest.NewTLSServer(api)
 	t.Cleanup(srv.Close)
 	jar, _ := cookiejar.New(nil)
