@@ -1,0 +1,156 @@
+package access
+
+import (
+	"encoding/json"
+	"net/url"
+	"slices"
+	"strings"
+
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/spec"
+)
+
+// Settings are a server's sign-in choices (ADR-0015 §2). The zero value is
+// not valid; DefaultSettings is what a server starts with.
+type Settings struct {
+	Passkey   bool        `json:"passkey"`
+	EmailLink bool        `json:"email_link"`
+	Password  bool        `json:"password"`
+	SSO       SSOSettings `json:"sso"`
+}
+
+// SSOSettings are company SSO's settings.
+type SSOSettings struct {
+	On         bool     `json:"on"`
+	Name       string   `json:"name"`
+	Issuer     string   `json:"issuer"`
+	ClientID   string   `json:"client_id"`
+	Secret     string   `json:"client_secret"`
+	Domains    []string `json:"domains"`
+	Group      string   `json:"group"`
+	AdminGroup string   `json:"admin_group"`
+	Only       bool     `json:"only"`
+}
+
+// DefaultSettings are the sign-in settings of a new server: passkeys and
+// the email link on, password and SSO off (R48).
+func DefaultSettings() Settings {
+	return Settings{Passkey: true, EmailLink: true}
+}
+
+// Allows reports whether a method may be used to sign in. With SSO only,
+// everything else is off except for the owner's own recovery (ADR-0015 §2).
+func (s Settings) Allows(method string, role AccountRole) bool {
+	if s.SSO.Only && s.SSO.On && method != spec.MethodSSO {
+		return role == AccountOwner
+	}
+	switch method {
+	case spec.MethodPasskey:
+		return s.Passkey
+	case spec.MethodEmail:
+		return s.EmailLink
+	case spec.MethodSSO:
+		return s.SSO.On
+	}
+	return true
+}
+
+// MayJoin reports whether a person the provider vouched for may have an
+// account: their verified email's domain is allowed, and they are in the
+// required group, when those are set (R50).
+func (s SSOSettings) MayJoin(c *SSOClaims) bool {
+	if len(s.Domains) > 0 {
+		_, domain, ok := strings.Cut(strings.ToLower(c.Email), "@")
+		if !ok || !c.EmailVerified || !slices.Contains(s.Domains, domain) {
+			return false
+		}
+	}
+	return s.Group == "" || slices.Contains(c.Groups, s.Group)
+}
+
+// RoleFor is the role the provider's groups give, re-read at every sign-in.
+// The owner stays owner; without an admin group, roles are left alone.
+func (s SSOSettings) RoleFor(current AccountRole, groups []string) AccountRole {
+	if current == AccountOwner || s.AdminGroup == "" {
+		return current
+	}
+	if slices.Contains(groups, s.AdminGroup) {
+		return AccountAdmin
+	}
+	return AccountMember
+}
+
+// Apply returns the settings with an admin's changes, checked. An empty
+// client secret keeps the stored one. allowHTTP accepts an http issuer, for
+// a provider on the same machine while trying things out.
+func (s Settings) Apply(in spec.SigninSettings, allowHTTP bool) (Settings, error) {
+	next := Settings{Passkey: in.Passkey, EmailLink: in.EmailLink, Password: in.Password, SSO: s.SSO}
+	if in.SSO != nil {
+		sso, err := s.SSO.apply(*in.SSO, allowHTTP)
+		if err != nil {
+			return s, err
+		}
+		next.SSO = sso
+	}
+	if !next.Passkey && !next.EmailLink && !next.SSO.On {
+		return s, kernel.Invalid("at least one way to sign in must stay on").WithFix("keep passkeys, the email link or SSO on")
+	}
+	return next, nil
+}
+
+func (s SSOSettings) apply(in spec.SSOSettings, allowHTTP bool) (SSOSettings, error) {
+	next := SSOSettings{On: in.On, Name: strings.TrimSpace(in.Name), Issuer: strings.TrimRight(strings.TrimSpace(in.Issuer), "/"),
+		ClientID: strings.TrimSpace(in.ClientID), Secret: s.Secret, Group: strings.TrimSpace(in.Group),
+		AdminGroup: strings.TrimSpace(in.AdminGroup), Only: in.Only && in.On}
+	if in.ClientSecret != "" {
+		next.Secret = in.ClientSecret
+	}
+	for _, d := range in.Domains {
+		if d = strings.ToLower(strings.TrimPrefix(strings.TrimSpace(d), "@")); d != "" {
+			next.Domains = append(next.Domains, d)
+		}
+	}
+	if next.Name == "" {
+		next.Name = "company SSO"
+	}
+	if !next.On {
+		return next, nil
+	}
+	if u, err := url.Parse(next.Issuer); err != nil || u.Host == "" || (u.Scheme != "https" && (!allowHTTP || u.Scheme != "http")) {
+		return s, kernel.Invalid("the issuer must be an https address").WithFix("copy the issuer URL from your provider, e.g. https://id.example.com/realms/acme")
+	}
+	if next.ClientID == "" || next.Secret == "" {
+		return s, kernel.Invalid("SSO needs a client ID and secret").WithFix("create a client for Cadenza at your provider and paste both")
+	}
+	return next, nil
+}
+
+// View is the settings as an admin sees them: never the client secret.
+func (s Settings) View(mailReady bool, redirectURI string) spec.SigninSettings {
+	sso := spec.SSOSettings{On: s.SSO.On, Name: s.SSO.Name, Issuer: s.SSO.Issuer, ClientID: s.SSO.ClientID,
+		Domains: s.SSO.Domains, Group: s.SSO.Group, AdminGroup: s.SSO.AdminGroup, Only: s.SSO.Only}
+	return spec.SigninSettings{Passkey: s.Passkey, EmailLink: s.EmailLink, Password: s.Password, SSO: &sso,
+		MailReady: mailReady, RedirectURI: redirectURI}
+}
+
+// Methods is what the sign-in page offers.
+func (s Settings) Methods(mailReady bool) spec.SigninMethods {
+	m := spec.SigninMethods{Passkey: s.Passkey, EmailLink: s.EmailLink && mailReady, Password: s.Password}
+	if s.SSO.On {
+		m.SSO = &spec.SSOButton{Name: s.SSO.Name}
+		m.SSOOnly = s.SSO.Only
+	}
+	if m.SSOOnly {
+		m.Passkey, m.EmailLink, m.Password = false, false, false
+	}
+	return m
+}
+
+// jsonBytes encodes settings for storage.
+func jsonBytes(s Settings) ([]byte, error) {
+	raw, err := json.Marshal(s)
+	if err != nil {
+		return nil, kernel.Internal(err, "encode sign-in settings")
+	}
+	return raw, nil
+}

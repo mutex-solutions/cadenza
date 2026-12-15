@@ -1,0 +1,175 @@
+package account
+
+import (
+	"archive/zip"
+	"context"
+	"encoding/json"
+	"html"
+	"io"
+	"strings"
+	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+)
+
+// The export format (R75, R77): a ZIP with
+//
+//	manifest.json          what this is: format, version, account, counts
+//	index.html             a readable list for people without Cadenza
+//	tables/<table>.jsonl   the account's rows, one JSON object per line
+//	files/<sha256>         each file's bytes
+//
+// Machines and agent sessions come only as names, so history still says who
+// made what; they can't connect and are paired again after moving.
+const (
+	FormatName    = "cadenza-export"
+	FormatVersion = 1
+	manifestName  = "manifest.json"
+	tablesDir     = "tables/"
+	filesDir      = "files/"
+)
+
+// Manifest describes an export.
+type Manifest struct {
+	Format     string          `json:"format"`
+	Version    int             `json:"version"`
+	ExportedAt int64           `json:"exported_at"`
+	Account    ManifestAccount `json:"account"`
+	Tables     map[string]int  `json:"tables"`
+	Files      int             `json:"files"`
+	Missing    []string        `json:"missing_files,omitempty"`
+	Notes      []string        `json:"notes"`
+}
+
+// ManifestAccount is who the export came from.
+type ManifestAccount struct {
+	Email string `json:"email"`
+	Name  string `json:"name"`
+}
+
+// Export writes everything the account owns to w as one ZIP (R75).
+func (s *Service) Export(ctx context.Context, owner kernel.OwnerID, w io.Writer) error {
+	if s.d.Archive == nil || s.d.Blobs == nil {
+		return kernel.Unavailable("export is not available on this server")
+	}
+	a, err := s.d.Store.GetAccount(ctx, owner)
+	if err != nil {
+		return err
+	}
+	zw := zip.NewWriter(w)
+	ex := &exporter{zw: zw, man: Manifest{Format: FormatName, Version: FormatVersion, ExportedAt: kernel.Millis(s.d.Clock.Now()),
+		Account: ManifestAccount{Email: a.Email, Name: a.Name}, Tables: map[string]int{},
+		Notes: []string{"Machines and devices are not exported: pair them again after moving (R75)."}}}
+	if err := s.d.Archive.ExportRows(ctx, owner, ex.row); err != nil {
+		return err
+	}
+	if err := ex.files(ctx, s.d.Blobs); err != nil {
+		return err
+	}
+	if err := ex.finish(); err != nil {
+		return err
+	}
+	return zw.Close()
+}
+
+// exporter writes one export, a table at a time.
+type exporter struct {
+	zw     *zip.Writer
+	man    Manifest
+	table  string
+	cur    io.Writer
+	shas   []string
+	titles []string
+}
+
+func (e *exporter) row(table string, r Row) error {
+	if table != e.table {
+		w, err := e.zw.Create(tablesDir + table + ".jsonl")
+		if err != nil {
+			return kernel.Internal(err, "write export")
+		}
+		e.table, e.cur = table, w
+	}
+	b, err := json.Marshal(r)
+	if err != nil {
+		return kernel.Internal(err, "encode %s row", table)
+	}
+	if _, err := e.cur.Write(append(b, '\n')); err != nil {
+		return kernel.Internal(err, "write export")
+	}
+	e.man.Tables[table]++
+	switch table {
+	case "files":
+		if sha, ok := r["sha256"].(string); ok {
+			e.shas = append(e.shas, sha)
+		}
+	case "threads":
+		if t, ok := r["title"].(string); ok {
+			e.titles = append(e.titles, t)
+		}
+	}
+	return nil
+}
+
+// files adds each file's bytes; a file missing from storage is listed.
+func (e *exporter) files(ctx context.Context, blobs Blobs) error {
+	for _, sha := range e.shas {
+		rc, err := blobs.ReadBlob(ctx, sha)
+		if kernel.Is(err, kernel.KindNotFound) {
+			e.man.Missing = append(e.man.Missing, sha)
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		err = e.copyFile(sha, rc)
+		rc.Close()
+		if err != nil {
+			return err
+		}
+		e.man.Files++
+	}
+	return nil
+}
+
+func (e *exporter) copyFile(sha string, r io.Reader) error {
+	w, err := e.zw.CreateHeader(&zip.FileHeader{Name: filesDir + sha, Method: zip.Store, Modified: time.Unix(0, 0).UTC()})
+	if err != nil {
+		return kernel.Internal(err, "write export")
+	}
+	if _, err := io.Copy(w, r); err != nil {
+		return kernel.Unavailable("reading file %s failed", sha)
+	}
+	return nil
+}
+
+// finish writes the manifest and the readable page.
+func (e *exporter) finish() error {
+	w, err := e.zw.Create(manifestName)
+	if err != nil {
+		return kernel.Internal(err, "write export")
+	}
+	enc := json.NewEncoder(w)
+	enc.SetIndent("", "  ")
+	if err := enc.Encode(e.man); err != nil {
+		return kernel.Internal(err, "write export")
+	}
+	w, err = e.zw.Create("index.html")
+	if err != nil {
+		return kernel.Internal(err, "write export")
+	}
+	_, err = io.WriteString(w, indexPage(e.titles))
+	return err
+}
+
+// indexPage lists the artifacts for someone reading the ZIP without Cadenza.
+func indexPage(titles []string) string {
+	var b strings.Builder
+	b.WriteString("<!doctype html><meta charset=\"utf-8\"><title>Cadenza export</title>\n<h1>Cadenza export</h1>\n")
+	b.WriteString("<p>Open this file in Cadenza (Settings → Data → Import) to bring everything back. The artifacts:</p>\n<ul>\n")
+	for _, t := range titles {
+		b.WriteString("<li>" + html.EscapeString(t) + "</li>\n")
+	}
+	b.WriteString("</ul>\n")
+	return b.String()
+}

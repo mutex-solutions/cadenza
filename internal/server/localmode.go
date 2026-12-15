@@ -150,10 +150,12 @@ func forwardedPrivate(v string) bool {
 	return true
 }
 
-// localOnly refuses requests from public addresses in Local mode.
-func localOnly(next http.Handler) http.Handler {
+// localOnly refuses requests from public addresses while local() says the
+// server is in Local mode: set at start (CADENZA_MODE or a private address)
+// or switched in Settings → Server mode (package account).
+func localOnly(next http.Handler, local func() bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !fromPrivate(r) {
+		if local() && !fromPrivate(r) {
 			http.Error(w, "This Cadenza server is in Local mode and answers only its own network.", http.StatusForbidden)
 			return
 		}

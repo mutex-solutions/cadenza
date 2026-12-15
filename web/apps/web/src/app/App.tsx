@@ -2,6 +2,7 @@ import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { ApiError, type Output } from "@cadenza/core";
 import { S } from "@cadenza/strings";
 import { ErrorText } from "../components/ErrorText.tsx";
+import { EmailLinkPage, handOffToApp, PasskeyBanner, SigninPage } from "../features/signin/index.ts";
 import { Login } from "../pages/Login.tsx";
 import { KeyProvider } from "./keys.tsx";
 import { matchRoute } from "./registry.ts";
@@ -62,6 +63,9 @@ function SignedIn() {
       if (v.setup_needed) return setAuth("setup");
       await client.call("me");
       remember(true);
+      // An app opened this sign-in in a browser that is signed in already.
+      if (await handOffToApp(client, location.search, (u) => location.assign(u))) return;
+      if (location.pathname.startsWith("/signin")) history.replaceState(null, "", "/");
       setAuth("in");
     } catch (e) {
       if (e instanceof ApiError && e.unauthorized) {
@@ -95,6 +99,12 @@ function SignedIn() {
     };
   }, [auth, sync]);
 
+  const signedIn = useCallback(() => {
+    remember(true);
+    if (location.pathname.startsWith("/signin")) history.replaceState(null, "", "/");
+    setAuth("in");
+  }, []);
+
   const session = useMemo(
     () => ({
       logout: async () => {
@@ -116,19 +126,13 @@ function SignedIn() {
     case "checking":
       return <p className="muted lib-msg">{S.app.loading}</p>;
     case "setup":
-    case "login":
       return (
         <div className="legacy">
-          <Login
-            setup={auth === "setup"}
-            legal={legal}
-            onDone={() => {
-              remember(true);
-              setAuth("in");
-            }}
-          />
+          <Login setup legal={legal} onDone={signedIn} />
         </div>
       );
+    case "login":
+      return location.pathname === "/signin/email" ? <EmailLinkPage onDone={signedIn} /> : <SigninPage onDone={signedIn} />;
     case "error":
       return (
         <div className="legacy auth card">
@@ -141,6 +145,7 @@ function SignedIn() {
       return (
         <SessionProvider value={session}>
           <KeyProvider>
+            <PasskeyBanner />
             <Shell />
           </KeyProvider>
         </SessionProvider>

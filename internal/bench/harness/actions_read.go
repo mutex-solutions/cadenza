@@ -49,6 +49,12 @@ func readActions() []Action {
 		ownerGet("notifications", "/v1/notifications", 0),
 		ownerGet("push-config", "/v1/push/config", 0),
 		ownerGet("me", "/v1/me", 0.5),
+		ownerGet("server-mode", "/v1/server/mode", 0),
+		ownerGet("usage", "/v1/account/usage", 0.05),
+		ownerGet("accounts", "/v1/accounts", 0),
+		ownerGet("invites", "/v1/invites", 0),
+		ownerGet("account-reports", "/v1/admin/reports", 0),
+		ownerGet("admin-log", "/v1/admin/log", 0),
 		{Name: "version", Endpoint: "version", Rate: 0.2, Call: func(*World, int) Call {
 			return Call{Method: "GET", Path: "/v1/version"}
 		}},

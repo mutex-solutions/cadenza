@@ -335,6 +335,34 @@ jobs:
           CADENZA_TEST_S3_SECRET_KEY: cisecret123
         run: go test -count=1 -run RealStore -v ./internal/adapter/s3
 
+  keycloak:
+    name: Keycloak (SSO)
+    needs: [changes, lint-repo, lint-go]
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && needs.changes.outputs.go == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-go
+      # A real Keycloak with the test realm (ADR-0015): login, wrong nonce,
+      # wrong audience, expired token, rotated keys and group roles.
+      - name: Start Keycloak
+        run: |
+          docker run -d --name keycloak -p 8080:8080 -p 9000:9000 \
+            -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD=admin -e KC_HEALTH_ENABLED=true \
+            -v "$GITHUB_WORKSPACE/internal/adapter/oidc/testdata:/opt/keycloak/data/import:ro" \
+            quay.io/keycloak/keycloak:26.8.2-3@sha256:7e66a96e4739239070aeaf72e4c5decf0f7f682cfc725b9f7ea2b336eaba38b3 \
+            start-dev --import-realm
+          for i in $(seq 1 90); do curl -sf localhost:9000/health/ready >/dev/null && exit 0; sleep 2; done
+          docker logs keycloak
+          exit 1
+      - name: Test against Keycloak
+        env:
+          CADENZA_TEST_KEYCLOAK: http://localhost:8080
+        run: go test -race -count=1 -run Keycloak -v ./internal/adapter/oidc/
+
   perf:
     name: Integration test and performance budgets
     needs: [changes, lint-repo, lint-go]
@@ -510,7 +538,7 @@ jobs:
 
   ci-passed:
     name: CI passed
-    needs: [changes, lint-repo, lint-go, lint-web, go-test, go-macos, vulncheck, postgres, s3, perf, build, docker, web, web-e2e, android-apk, android-e2e]
+    needs: [changes, lint-repo, lint-go, lint-web, go-test, go-macos, vulncheck, postgres, s3, keycloak, perf, build, docker, web, web-e2e, android-apk, android-e2e]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

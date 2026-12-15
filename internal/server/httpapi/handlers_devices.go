@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"net/http"
-	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/access"
 	"github.com/mutex-solutions/cadenza/internal/spec"
@@ -62,7 +61,7 @@ func (a *API) devicePoll(w http.ResponseWriter, r *http.Request, _ *access.Princ
 		return err
 	}
 	if token != "" {
-		http.SetCookie(w, a.cookie(token, int(access.DeviceSessionTTL/time.Second)))
+		a.setSession(w, token, a.d.Clock.Now().Add(access.DeviceSessionTTL))
 	}
 	return ok(w, out)
 }

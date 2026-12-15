@@ -1,0 +1,7 @@
+/* Settings → Server mode, Accounts, Invites, Reports, Data (features/accounts). */
+.acc {
+  margin-top: 1.5rem;
+  .set-note { margin-top: 0.5rem; }
+  .snapshot { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 16rem; overflow: auto; font-family: var(--mono); font-size: 0.8125rem; }
+  label.btn { cursor: pointer; }
+}

@@ -74,6 +74,18 @@ var Unmeasured = map[string]string{
 	"access-request-wait": "holds the call until the owner answers; its check is one indexed read of the request",
 	"reply-take-back": "each call needs a reply the agent has not picked up; one conditional delete and its event, " +
 		"like grant-remove",
+	"server-mode-set":         "an admin's rare switch; one count and one settings write",
+	"account-export":          "streams the whole account once; its cost is the account's size, not a request's",
+	"account-import":          "once per move between servers; each call needs a fresh export",
+	"account-role":            "needs a second account; one conditional update and a log row",
+	"account-suspend":         "needs a second account; one conditional update and a log row",
+	"account-quota":           "rare admin setting; one upsert and a log row",
+	"invite-create":           "limited per inviter per day, and sends email",
+	"invite-revoke":           "needs an open invite; one conditional update and a log row",
+	"invite-check":            "needs an invite token; one indexed read",
+	"invite-stop":             "needs an invite token; two writes, once per address",
+	"account-report":          "needs a report; one indexed read and a log row",
+	"account-report-resolve":  "needs a report the admin handles; one conditional update and a log row",
 	"trusted-device-request":  "rate-limited like pair-start, which is measured; one insert and its event",
 	"trusted-device-poll":     "needs a device request each; one indexed read, like pair-poll",
 	"trusted-device-approve":  "each call needs a pending request; one insert, one conditional update and an event",
@@ -85,6 +97,20 @@ var Unmeasured = map[string]string{
 	"retention-set":           "one upsert of a settings row; changed rarely, from Settings",
 	"artifact-export":         "packs and stores a whole artifact's files; bounded by the file limits, rare and owner-only",
 	"artifact-file-open":      "reads and unpacks an uploaded file; bounded by the file limits, rare and owner-only",
+}
+
+// signinReason is why sign-in calls are left out: each needs a browser's
+// passkey, an inbox, an SSO provider or a one-time code, and none is on the
+// library's hot path; their checks are covered by the sign-in tests.
+const signinReason = "a sign-in step: needs a passkey, an inbox, an SSO provider or a one-time code; not on the hot path"
+
+func init() {
+	for _, name := range []string{"signin-methods", "passkey-login-start", "passkey-login-finish", "email-link", "email-link-finish",
+		"recovery-signin", "sso-start", "app-token", "app-code", "passkeys", "passkey-add-start", "passkey-add-finish",
+		"passkey-remove", "recovery-codes-new", "email-address", "signin-devices", "signin-device-end",
+		"signin-devices-end-others", "security-log", "signin-settings", "signin-settings-set"} {
+		Unmeasured[name] = signinReason
+	}
 }
 
 // background returns the call the background mix makes.

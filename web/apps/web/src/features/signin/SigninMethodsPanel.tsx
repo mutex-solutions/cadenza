@@ -1,0 +1,76 @@
+import { useEffect, useState } from "react";
+import type { SigninSettings } from "@cadenza/core";
+import { useServices } from "../../app/services.tsx";
+import { ErrorText } from "../../components/ErrorText.tsx";
+import { useAction } from "../../lib/useAsync.ts";
+import { SSOSheet } from "./SSOSheet.tsx";
+import { Switch } from "./Switch.tsx";
+
+/** One line about company SSO, as the row shows it. */
+function ssoLine(s: SigninSettings): string {
+  const sso = s.sso;
+  if (!sso?.on) return "Off. Keycloak, Authentik, Okta, Entra ID, Google Workspace";
+  return [sso.name, ...(sso.domains ?? []), sso.only ? "SSO only" : ""].filter(Boolean).join(" · ");
+}
+
+/** Settings → Sign-in: which ways in this server offers (ADR-0015 §2). */
+export function SigninMethodsPanel() {
+  const { client } = useServices();
+  const [s, setS] = useState<SigninSettings | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [loadError, setLoadError] = useState<unknown>(null);
+  useEffect(() => {
+    client.call("signin-settings").then(setS, setLoadError);
+  }, [client]);
+  const save = useAction(async (next: SigninSettings) => {
+    setS(await client.call("signin-settings-set", { body: next }));
+  });
+  const only = !!s?.sso?.on && !!s.sso.only;
+  return (
+    <section className="panel" aria-labelledby="signin-title">
+      <h2 id="signin-title">Sign-in</h2>
+      <ErrorText error={loadError} />
+      {s && (
+        <div className="cell-g">
+          <Switch
+            label="Passkeys"
+            hint="The safest way in. Recovery codes when you add the first one."
+            on={s.passkey}
+            onChange={(v) => void save.run({ ...s, passkey: v })}
+          />
+          <button className="cell" onClick={() => setEditing(true)}>
+            <span className="tx">
+              Company SSO
+              <small>{ssoLine(s)}</small>
+            </span>
+          </button>
+          <Switch
+            label="Email link"
+            hint={s.mail_ready ? "A one-time link, valid 10 minutes." : "Needs email set up on the server (CADENZA_SMTP_ADDR)."}
+            on={s.email_link && !only}
+            disabled={only}
+            onChange={(v) => void save.run({ ...s, email_link: v })}
+          />
+          <Switch
+            label="Password"
+            hint={s.password ? "On. It needs a passkey too." : "Off. When on, it needs a passkey or a code too."}
+            on={s.password && !only}
+            disabled={only}
+            onChange={(v) => void save.run({ ...s, password: v })}
+          />
+        </div>
+      )}
+      <ErrorText error={save.error} />
+      {s && editing && (
+        <SSOSheet
+          settings={s}
+          onSaved={(next) => {
+            setS(next);
+            setEditing(false);
+          }}
+          onClose={() => setEditing(false)}
+        />
+      )}
+    </section>
+  );
+}

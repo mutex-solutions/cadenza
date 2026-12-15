@@ -1,0 +1,201 @@
+package storetest
+
+import (
+	"testing"
+	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/access"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+)
+
+// testSignin checks the storage of signing in; the owner o_1 exists.
+func testSignin(t *testing.T, a access.Store) {
+	t.Helper()
+	testSigninAccounts(t, a)
+	testSigninDevices(t, a)
+	testRefreshTokens(t, a)
+	testPasskeys(t, a)
+	testRecoveryCodes(t, a)
+	testSteps(t, a)
+	testSSOAndLog(t, a)
+}
+
+func testSigninAccounts(t *testing.T, a access.Store) {
+	t.Helper()
+	// The owner's account (package account adopts it from owners at start).
+	must(t, a.CreateSigninAccount(ctx, &access.Account{ID: owner, Role: access.AccountOwner, CreatedAt: t0}))
+	must(t, a.SetAccountEmail(ctx, owner, "me@example.com"))
+	acct, err := a.AccountByEmail(ctx, "me@example.com")
+	must(t, err)
+	if acct.ID != owner || acct.Role != access.AccountOwner {
+		t.Fatalf("account by email = %+v", acct)
+	}
+	_, err = a.AccountByEmail(ctx, "")
+	wantNotFound(t, err)
+	other := &access.Account{ID: "o_2", Email: "me@example.com", Role: access.AccountMember, CreatedAt: t0}
+	if err := a.CreateSigninAccount(ctx, other); !kernel.Is(err, kernel.KindConflict) {
+		t.Fatalf("two accounts with one email: %v", err)
+	}
+	other.Email = "you@example.com"
+	must(t, a.CreateSigninAccount(ctx, other))
+	if err := a.SetAccountEmail(ctx, "o_2", "me@example.com"); !kernel.Is(err, kernel.KindConflict) {
+		t.Fatalf("taking another account's email: %v", err)
+	}
+	must(t, a.SetSigninRole(ctx, "o_2", access.AccountAdmin))
+	got, err := a.Account(ctx, "o_2")
+	must(t, err)
+	if got.Role != access.AccountAdmin || got.Email != "you@example.com" {
+		t.Fatalf("account = %+v", got)
+	}
+	wantNotFound(t, a.SetSigninRole(ctx, "o_none", access.AccountAdmin))
+	if o, err := a.GetOwner(ctx); err != nil || o.ID != owner {
+		t.Fatalf("the first account stays the owner: %+v %v", o, err)
+	}
+}
+
+func testSigninDevices(t *testing.T, a access.Store) {
+	t.Helper()
+	d := &access.Device{ID: "d_1", Account: owner, Kind: access.DeviceBrowser, Name: "Firefox on Linux", Where: "203.0.113.7",
+		Method: "passkey", TokenHash: "dt1", TokenExpiresAt: t0.Add(time.Hour), CreatedAt: t0, LastUsedAt: t0,
+		ExpiresAt: t0.Add(time.Hour), Idle: 12 * time.Hour}
+	must(t, a.CreateSigninDevice(ctx, d))
+	must(t, a.CreateSigninDevice(ctx, &access.Device{ID: "d_2", Account: owner, Kind: access.DeviceApp, Name: "Pixel", Method: "email",
+		TokenHash: "dt2", TokenExpiresAt: t0, CreatedAt: t0, LastUsedAt: t0, ExpiresAt: t0.Add(time.Hour)}))
+	got, err := a.GetSigninDeviceByToken(ctx, "dt1")
+	must(t, err)
+	if got.Idle != 12*time.Hour || got.Where != "203.0.113.7" || !got.ExpiresAt.Equal(d.ExpiresAt) {
+		t.Fatalf("device = %+v", got)
+	}
+	must(t, a.TouchSigninDevice(ctx, "d_1", t0.Add(time.Minute)))
+	ok, err := a.RenewSigninDevice(ctx, access.DeviceRenewal{ID: "d_2", TokenHash: "dt2b", TokenExpiresAt: t0.Add(time.Minute),
+		ExpiresAt: t0.Add(2 * time.Hour), At: t0.Add(time.Minute)})
+	if err != nil || !ok {
+		t.Fatalf("renew: %v %v", ok, err)
+	}
+	_, err = a.GetSigninDeviceByToken(ctx, "dt2")
+	wantNotFound(t, err)
+	ds, err := a.ListSigninDevices(ctx, owner, t0)
+	must(t, err)
+	if len(ds) != 2 || ds[0].ID != "d_1" {
+		t.Fatalf("devices, last used first = %+v", ds)
+	}
+	n, err := a.EndOtherSigninDevices(ctx, owner, "d_1", t0)
+	if err != nil || n != 1 {
+		t.Fatalf("end others = %d %v", n, err)
+	}
+	if ok, _ := a.RenewSigninDevice(ctx, access.DeviceRenewal{ID: "d_2", TokenHash: "dt2c", At: t0}); ok {
+		t.Fatal("a signed-out device must not renew")
+	}
+	if ok, _ := a.EndSigninDevice(ctx, "o_other", "d_1", t0); ok {
+		t.Fatal("another account ended my device")
+	}
+	if ok, _ := a.EndSigninDevice(ctx, owner, "d_1", t0); !ok {
+		t.Fatal("end device")
+	}
+	if ds, _ := a.ListSigninDevices(ctx, owner, t0); len(ds) != 0 {
+		t.Fatalf("ended devices are not listed: %+v", ds)
+	}
+}
+
+func testRefreshTokens(t *testing.T, a access.Store) {
+	t.Helper()
+	must(t, a.CreateRefreshToken(ctx, &access.RefreshToken{TokenHash: "rt1", DeviceID: "d_2", Account: owner, CreatedAt: t0, ExpiresAt: t0.Add(time.Hour)}))
+	if ok, err := a.UseRefreshToken(ctx, "rt1", t0); err != nil || !ok {
+		t.Fatalf("first use: %v %v", ok, err)
+	}
+	if ok, _ := a.UseRefreshToken(ctx, "rt1", t0); ok {
+		t.Fatal("a refresh token works once")
+	}
+	rt, err := a.GetRefreshToken(ctx, "rt1")
+	must(t, err)
+	if rt.UsedAt == nil || rt.DeviceID != "d_2" {
+		t.Fatalf("refresh token = %+v", rt)
+	}
+}
+
+func testPasskeys(t *testing.T, a access.Store) {
+	t.Helper()
+	pk := &access.Passkey{ID: []byte{1, 2, 3}, Account: owner, Name: "Laptop", PublicKey: []byte{9, 9}, SignCount: 4,
+		AAGUID: make([]byte, 16), Transports: []string{"internal", "hybrid"}, BackupEligible: true, CreatedAt: t0, LastUsedAt: t0}
+	must(t, a.CreatePasskey(ctx, pk))
+	pk.SignCount, pk.BackupState, pk.LastUsedAt = 5, true, t0.Add(time.Hour)
+	must(t, a.UsePasskey(ctx, pk))
+	got, err := a.GetPasskey(ctx, []byte{1, 2, 3})
+	must(t, err)
+	if got.SignCount != 5 || !got.BackupState || len(got.Transports) != 2 || string(got.PublicKey) != string([]byte{9, 9}) {
+		t.Fatalf("passkey = %+v", got)
+	}
+	if ok, _ := a.DeletePasskey(ctx, "o_other", pk.ID); ok {
+		t.Fatal("another account deleted my passkey")
+	}
+	if pks, _ := a.ListPasskeys(ctx, owner); len(pks) != 1 {
+		t.Fatalf("passkeys = %+v", pks)
+	}
+	if ok, _ := a.DeletePasskey(ctx, owner, pk.ID); !ok {
+		t.Fatal("delete passkey")
+	}
+	_, err = a.GetPasskey(ctx, pk.ID)
+	wantNotFound(t, err)
+}
+
+func testRecoveryCodes(t *testing.T, a access.Store) {
+	t.Helper()
+	must(t, a.ReplaceRecoveryCodes(ctx, owner, []string{"c1", "c2"}, t0))
+	must(t, a.ReplaceRecoveryCodes(ctx, owner, []string{"c3"}, t0))
+	_, err := a.UseRecoveryCode(ctx, "c1", t0)
+	wantNotFound(t, err)
+	who, err := a.UseRecoveryCode(ctx, "c3", t0)
+	if err != nil || who != owner {
+		t.Fatalf("use code: %q %v", who, err)
+	}
+	_, err = a.UseRecoveryCode(ctx, "c3", t0)
+	wantNotFound(t, err)
+}
+
+func testSteps(t *testing.T, a access.Store) {
+	t.Helper()
+	st := &access.Step{IDHash: "sh1", Kind: access.StepEmailLink, Account: owner, BindingHash: "b", Data: []byte(`{"x":1}`),
+		CreatedAt: t0, ExpiresAt: t0.Add(time.Minute)}
+	must(t, a.CreateStep(ctx, st))
+	must(t, a.CreateStep(ctx, &access.Step{IDHash: "sh2", Kind: access.StepSSO, Data: []byte("{}"), CreatedAt: t0, ExpiresAt: t0}))
+	_, err := a.TakeStep(ctx, access.StepSSO, "sh1")
+	wantNotFound(t, err)
+	got, err := a.TakeStep(ctx, access.StepEmailLink, "sh1")
+	must(t, err)
+	if got.Account != owner || got.BindingHash != "b" || string(got.Data) != `{"x":1}` {
+		t.Fatalf("step = %+v", got)
+	}
+	_, err = a.TakeStep(ctx, access.StepEmailLink, "sh1")
+	wantNotFound(t, err)
+	if n, err := a.DeleteExpiredSteps(ctx, t0); err != nil || n != 1 {
+		t.Fatalf("delete expired = %d %v", n, err)
+	}
+}
+
+func testSSOAndLog(t *testing.T, a access.Store) {
+	t.Helper()
+	must(t, a.LinkSSO(ctx, "https://id.example.com", "sub-1", owner, t0))
+	who, err := a.SSOAccount(ctx, "https://id.example.com", "sub-1")
+	if err != nil || who != owner {
+		t.Fatalf("sso account = %q %v", who, err)
+	}
+	_, err = a.SSOAccount(ctx, "https://other.example.com", "sub-1")
+	wantNotFound(t, err)
+	for i := range 3 {
+		must(t, a.AppendSecurity(ctx, &access.SecurityEntry{ID: kernel.NewID("sl"), Account: owner, At: t0.Add(time.Duration(i) * time.Minute),
+			Kind: "signin", Where: "203.0.113.7"}))
+	}
+	log, err := a.SecurityLog(ctx, owner, 2)
+	must(t, err)
+	if len(log) != 2 || !log[0].At.Equal(t0.Add(2*time.Minute)) || log[0].Where != "203.0.113.7" {
+		t.Fatalf("security log, newest first = %+v", log)
+	}
+	_, err = a.SigninSettings(ctx)
+	wantNotFound(t, err)
+	must(t, a.SaveSigninSettings(ctx, []byte(`{"passkey":true}`), t0))
+	must(t, a.SaveSigninSettings(ctx, []byte(`{"passkey":false}`), t0))
+	raw, err := a.SigninSettings(ctx)
+	if err != nil || string(raw) != `{"passkey":false}` {
+		t.Fatalf("settings = %s %v", raw, err)
+	}
+}

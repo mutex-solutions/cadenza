@@ -58,6 +58,7 @@ func TestEveryEndpointHasAFittingGuard(t *testing.T) {
 	}
 	agentGuards := map[Guard]bool{GuardArtifact: true, GuardListed: true, GuardFile: true, GuardOwnSession: true,
 		GuardCatalog: true, GuardUpload: true}
+	personGuards := map[Guard]bool{GuardOwnerOnly: true, GuardAdmin: true}
 	for _, e := range Endpoints {
 		switch e.Auth {
 		case AuthNone:
@@ -65,8 +66,8 @@ func TestEveryEndpointHasAFittingGuard(t *testing.T) {
 				t.Errorf("%s needs no credentials: it must be guard %q and listed in PublicEndpoints", e.Name, GuardPublic)
 			}
 		case AuthOwner:
-			if e.Guard != GuardOwnerOnly {
-				t.Errorf("%s is the owner's: guard %q, got %q", e.Name, GuardOwnerOnly, e.Guard)
+			if !personGuards[e.Guard] {
+				t.Errorf("%s is a person's: guard %q or %q, got %q", e.Name, GuardOwnerOnly, GuardAdmin, e.Guard)
 			}
 		case AuthMachine:
 			if e.Guard != GuardMachineKey {
