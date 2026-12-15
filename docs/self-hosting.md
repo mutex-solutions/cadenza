@@ -69,6 +69,42 @@ All settings are environment variables.
 | `CADENZA_METRICS_TOKEN` | (empty: `/metrics` off) | Turns on `/metrics` for scrapers that send it as a Bearer token. At least 16 characters. |
 | `CADENZA_LOG_FORMAT` | `text` | `json` for one JSON object per line (log shippers). |
 | `CADENZA_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |
+| `CADENZA_WEB_URL` | `CADENZA_PUBLIC_URL` | Where people open the web app. Another origin turns on the split shape (below). |
+| `CADENZA_CORS_ORIGINS` | | More web origins allowed to call the API from a browser, comma-separated (preview deploys). |
+| `CADENZA_TERMS_URL`, `CADENZA_TERMS_VERSION` | | Your terms of service and their version. Set both or neither; with them, first-run setup (and sign-up, once accounts land) needs the current version accepted, and the server records who accepted which version. Bump the version when people must accept again. |
+| `CADENZA_PRIVACY_URL`, `CADENZA_SUPPORT_URL`, `CADENZA_STATUS_URL` | | Links the apps show: your privacy policy, support (`https://` or `mailto:`) and status page. |
+
+## One port, or web and API on separate domains
+
+By default one program on one port serves everything: the web app at `/`, the API under `/v1/`, agents at
+`/mcp`. To put the web app somewhere else (Cloudflare Pages, any static host) and keep the API on its own domain
+(ADR-0020):
+
+1. Build the web app once (`cd web && pnpm --filter @cadenza/web build`) and replace `dist/config.js` with
+   `window.cadenzaConfig = { apiUrl: "https://cadenza-api.example.com" };`. The same build works everywhere; only
+   this file changes. `deploy/hosted/pages/build.sh` does both for Cloudflare Pages.
+2. Run the server with `CADENZA_PUBLIC_URL=https://cadenza-api.example.com` (what the CLI, phones and agents use)
+   and `CADENZA_WEB_URL=https://cadenza.example.com`.
+
+The server then allows the web app's origin to call the API with its sign-in cookie, refuses writes that a
+browser sends from any other origin, links to artifacts on the web app's address, and sends browsers that open the
+API's address to the web app. **Use two names under one parent domain** (`cadenza.example.com` and
+`cadenza-api.example.com`): browsers count them as the same site, so the sign-in cookie keeps its `SameSite`
+protection. Fully unrelated domains are not supported by the web app yet. Allow the web app's origin in your
+object store's CORS rule too.
+
+`deploy/local-hosted/` runs this shape on one machine with local HTTPS, and `deploy/hosted/` is how
+cadenza.mutex.solutions runs it.
+
+## Reports and takedowns
+
+A server open to the public gets reports. Anyone can report a page or file on it at `<web app>/report` (a
+copyright takedown notice or an abuse report); nothing changes until you decide. As the owner, list them with
+`GET /v1/reports` and decide with `POST /v1/reports/{id}/decide` and `{"action": "disable" | "reject" | "restore" |
+"uphold", "note": "…"}`. Disabled content answers `451` with a link to the counter-notice form
+(`<web app>/report/counter`); after a counter-notice the content may be restored once 10 business days have passed,
+unless the reporter went to court (uphold). `/metrics` has `cadenza_reports_open` and
+`cadenza_takedowns_restore_due` for alerts. [docs/hosted/runbook.md](hosted/runbook.md) has the operator's steps.
 
 ## Local mode
 

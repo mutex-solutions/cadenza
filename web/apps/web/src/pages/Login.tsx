@@ -1,17 +1,23 @@
 import { useState, type FormEvent } from "react";
+import type { Output } from "@cadenza/core";
 import { useServices } from "../app/services.tsx";
 import { ErrorText } from "../components/ErrorText.tsx";
 import { Logo } from "../components/Icon.tsx";
+import { LegalLinks } from "../features/hosted/LegalLinks.tsx";
 import { useAction } from "../lib/useAsync.ts";
 
+type Legal = Output<"version">["legal"];
+
 /** First run (set the owner password) or log in. */
-export function Login({ setup, onDone }: { setup: boolean; onDone: () => void }) {
+export function Login({ setup, legal, onDone }: { setup: boolean; legal?: Legal; onDone: () => void }) {
   const { client } = useServices();
   const [password, setPassword] = useState("");
   const [again, setAgain] = useState("");
   const [mismatch, setMismatch] = useState(false);
+  const [accepted, setAccepted] = useState(false);
+  const terms = setup ? legal?.terms_version : undefined;
   const action = useAction(async () => {
-    if (setup) await client.call("setup", { body: { password } });
+    if (setup) await client.call("setup", { body: { password, accept_terms: accepted ? terms : undefined } });
     else await client.call("login", { body: { password } });
     onDone();
   });
@@ -58,12 +64,34 @@ export function Login({ setup, onDone }: { setup: boolean; onDone: () => void })
             <input id="pw2" type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} required />
           </div>
         )}
+        {terms && (
+          <div className="field check">
+            <input id="terms" type="checkbox" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} required />
+            <label htmlFor="terms">
+              I accept the{" "}
+              <a href={legal?.terms_url} target="_blank" rel="noreferrer">
+                terms of service
+              </a>
+              {legal?.privacy_url && (
+                <>
+                  {" "}
+                  and have read the{" "}
+                  <a href={legal.privacy_url} target="_blank" rel="noreferrer">
+                    privacy policy
+                  </a>
+                </>
+              )}
+              .
+            </label>
+          </div>
+        )}
         {mismatch && <p className="error">The two passwords are different.</p>}
         <ErrorText error={action.error} />
         <button className="primary" type="submit" disabled={action.busy || !password} style={{ width: "100%" }}>
           {action.busy ? "Please wait…" : setup ? "Save password" : "Log in"}
         </button>
       </form>
+      <LegalLinks legal={legal} />
     </div>
   );
 }

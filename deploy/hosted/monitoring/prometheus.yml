@@ -1,0 +1,35 @@
+# Prometheus for the hosted service. Runs anywhere that can reach the API over
+# HTTPS (not on the API VM itself, so it notices when the VM is gone).
+global:
+  scrape_interval: 30s
+  evaluation_interval: 30s
+
+rule_files: [alerts.yml]
+
+alerting:
+  alertmanagers:
+    - static_configs: [{targets: ["alertmanager:9093"]}]
+
+scrape_configs:
+  # The server's own metrics; the file holds CADENZA_METRICS_TOKEN.
+  - job_name: cadenza
+    scheme: https
+    metrics_path: /metrics
+    authorization:
+      type: Bearer
+      credentials_file: /etc/prometheus/cadenza-metrics-token
+    static_configs: [{targets: ["cadenza-api.mutex.solutions"]}]
+
+  # Outside checks: the API's /healthz (200 only when the database and storage
+  # work) and the web app on Cloudflare Pages.
+  - job_name: blackbox
+    metrics_path: /probe
+    params: {module: [http_2xx]}
+    static_configs:
+      - targets:
+          - https://cadenza-api.mutex.solutions/healthz
+          - https://cadenza.mutex.solutions/
+    relabel_configs:
+      - {source_labels: [__address__], target_label: __param_target}
+      - {source_labels: [__param_target], target_label: instance}
+      - {target_label: __address__, replacement: "blackbox:9115"}

@@ -257,6 +257,27 @@ type Reply struct {
 	Artifacts    string
 }
 
+type Report struct {
+	ID               string
+	Reason           string
+	Path             string
+	Name             string
+	Email            string
+	Details          string
+	Signature        string
+	Status           string
+	Note             string
+	CreatedAt        int64
+	DecidedAt        sql.NullInt64
+	CounterName      string
+	CounterEmail     string
+	CounterAddress   string
+	CounterDetails   string
+	CounterSignature string
+	CounterAt        sql.NullInt64
+	RestoreAfter     sql.NullInt64
+}
+
 type RequestLock struct {
 	OwnerID   string
 	MachineID string
@@ -291,6 +312,12 @@ type Template struct {
 	Source     string
 	Definition string
 	CreatedAt  int64
+}
+
+type TermsAcceptance struct {
+	Subject    string
+	Version    string
+	AcceptedAt int64
 }
 
 type Thread struct {

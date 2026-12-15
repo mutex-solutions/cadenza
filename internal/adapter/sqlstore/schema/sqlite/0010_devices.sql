@@ -1,5 +1,5 @@
 -- Local mode device approval (R67, ADR-0011). Keep in step with the other
--- engine's 0008_devices.sql.
+-- engine's 0010_devices.sql.
 
 -- A phone or browser approved once. Its web sessions carry its id, so
 -- removing it signs it out.

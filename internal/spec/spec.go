@@ -51,7 +51,8 @@ const (
 )
 
 // PublicEndpoints are the only calls that need no credentials.
-var PublicEndpoints = []string{"pair-start", "pair-poll", "version", "setup", "login", "trusted-device-request", "trusted-device-poll"}
+var PublicEndpoints = []string{"pair-start", "pair-poll", "version", "setup", "login", "report", "report-counter",
+	"trusted-device-request", "trusted-device-poll"}
 
 // Endpoint is one HTTP call.
 type Endpoint struct {
@@ -100,6 +101,9 @@ type Version struct {
 	// Mode is local or public (ModeLocal, ModePublic). In Local mode a new
 	// phone or browser asks to connect with a device request.
 	Mode string `json:"mode"`
+	// Legal links to the server's terms, privacy policy, support and status
+	// page, when it has them.
+	Legal Legal `json:"legal"`
 }
 
 // APIVersion is bumped only for breaking changes; paths carry it as /v1.

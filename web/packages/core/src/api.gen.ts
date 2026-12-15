@@ -137,8 +137,39 @@ export interface AttachmentView {
   file?: FileRef;
 }
 
+export interface Counter {
+  name: string;
+  email: string;
+  address: string;
+  details: string;
+  signature: string;
+  at: number;
+  restore_after: number;
+}
+
+export interface CounterInput {
+  name: string;
+  email: string;
+  address: string;
+  details: string;
+  good_faith_mistake: boolean;
+  consent_jurisdiction: boolean;
+  signature: string;
+}
+
+export interface CounterOutput {
+  id: string;
+  status: string;
+  restore_after: number;
+}
+
 export interface DecideInput {
   decision: string;
+}
+
+export interface DecideReportInput {
+  action: string;
+  note?: string;
 }
 
 export interface Device {
@@ -289,6 +320,14 @@ export interface GrantList {
 
 export interface GrantOutput {
   grant: string;
+}
+
+export interface Legal {
+  terms_url?: string;
+  terms_version?: string;
+  privacy_url?: string;
+  support_url?: string;
+  status_url?: string;
 }
 
 export interface LibraryCounts {
@@ -525,6 +564,41 @@ export interface ReplyView extends Response {
   delivered: boolean;
 }
 
+export interface Report {
+  id: string;
+  reason: string;
+  path: string;
+  name: string;
+  email: string;
+  details: string;
+  signature?: string;
+  status: string;
+  note?: string;
+  created_at: number;
+  decided_at?: number;
+  counter?: Counter;
+}
+
+export interface ReportInput {
+  url: string;
+  reason: string;
+  name: string;
+  email: string;
+  details: string;
+  good_faith?: boolean;
+  accurate?: boolean;
+  signature?: string;
+}
+
+export interface ReportList {
+  reports: Report[];
+}
+
+export interface ReportOutput {
+  id: string;
+  status: string;
+}
+
 export interface Response {
   id: string;
   kind: string;
@@ -592,6 +666,7 @@ export interface SessionList {
 
 export interface SetupInput {
   password: string;
+  accept_terms?: string;
 }
 
 export interface ShowInput {
@@ -723,6 +798,7 @@ export interface Version {
   min_app_version: string;
   setup_needed: boolean;
   mode: string;
+  legal: Legal;
 }
 
 export interface WaitOutput {
@@ -810,6 +886,10 @@ export const endpoints = {
   "artifact-delete": { method: "DELETE", path: "/v1/artifacts/{id}", auth: "owner", summary: "Delete an artifact, yours or an agent's: gone everywhere at once, its content and files removed for good after 7 days." },
   "retention": { method: "GET", path: "/v1/retention", auth: "owner", summary: "How long archived artifacts are kept." },
   "retention-set": { method: "POST", path: "/v1/retention", auth: "owner", summary: "Keep archived artifacts for good (0), or delete them 30 or 90 days after archiving." },
+  "report": { method: "POST", path: "/v1/reports", auth: "none", summary: "Report content on this server: a takedown notice or an abuse report." },
+  "report-counter": { method: "POST", path: "/v1/reports/{id}/counter", auth: "none", summary: "Send a counter-notice against content taken down by a report." },
+  "reports": { method: "GET", path: "/v1/reports", auth: "owner", summary: "Every report, newest first." },
+  "report-decide": { method: "POST", path: "/v1/reports/{id}/decide", auth: "owner", summary: "Decide a report: disable, reject, restore or uphold." },
   "access": { method: "GET", path: "/v1/access", auth: "owner", summary: "The access level: what agents can read without asking." },
   "access-level": { method: "POST", path: "/v1/access/level", auth: "owner", summary: "Set the access level. Explicit grants stay; the answer lists them." },
   "artifact-access": { method: "GET", path: "/v1/artifacts/{id}/access", auth: "owner", summary: "Who can read one artifact, and whether agents see it listed." },
@@ -896,6 +976,10 @@ export interface EndpointTypes {
   "artifact-delete": { input: void; output: void };
   "retention": { input: void; output: Retention };
   "retention-set": { input: RetentionInput; output: Retention };
+  "report": { input: ReportInput; output: ReportOutput };
+  "report-counter": { input: CounterInput; output: CounterOutput };
+  "reports": { input: void; output: ReportList };
+  "report-decide": { input: DecideReportInput; output: Report };
   "access": { input: void; output: AccessSettings };
   "access-level": { input: AccessLevelInput; output: AccessLevelOutput };
   "artifact-access": { input: void; output: ArtifactAccess };

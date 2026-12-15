@@ -43,6 +43,8 @@ type Config struct {
 	MetricsToken string // turns on /metrics, for scrapers that send it as a Bearer token
 	LogFormat    string // "text" (default) or "json"
 	LogLevel     string // "info" (default), "debug", "warn" or "error"
+
+	Hosted Hosted // the web app's address, allowed web origins, legal links (hosted.go)
 }
 
 // minMetricsToken is the shortest accepted CADENZA_METRICS_TOKEN.
@@ -89,6 +91,7 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		LogLevel:          get("CADENZA_LOG_LEVEL", "info"),
 	}
 	c.Database = get("CADENZA_DATABASE", "sqlite:"+strings.TrimRight(c.DataDir, "/")+"/cadenza.db")
+	c.Hosted = loadHosted(get, c.PublicURL)
 	if err := c.validate(); err != nil {
 		return c, err
 	}
@@ -108,6 +111,9 @@ func (c Config) validate() error {
 	}
 	if c.S3.Checksum != "sha256" && c.S3.Checksum != "none" {
 		return fmt.Errorf("CADENZA_S3_CHECKSUM must be sha256 or none")
+	}
+	if err := c.Hosted.validate(); err != nil {
+		return err
 	}
 	return c.validateOps()
 }
