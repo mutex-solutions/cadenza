@@ -1,36 +1,4 @@
-import { agentLabel, isUnread, statusLabel, timeAgo, type Device, type ThreadSummary } from "@cadenza/core";
-
-/** One inbox row, ready to show. */
-export interface InboxRow {
-  id: string;
-  title: string;
-  subtitle: string;
-  status: string;
-  questions: number;
-  unread: boolean;
-  time: string;
-}
-
-/** Inbox rows: threads with open questions first, then newest change first. */
-export function inboxRows(threads: ThreadSummary[], now: number = Date.now()): InboxRow[] {
-  return [...threads]
-    .sort((a, b) => Number(b.open_questions > 0) - Number(a.open_questions > 0) || b.updated_at - a.updated_at)
-    .map((t) => ({
-      id: t.id,
-      title: t.title || "Untitled",
-      subtitle: `${agentLabel(t.agent)} · ${t.machine || "unknown machine"}`,
-      status: statusLabel(t.status),
-      questions: t.open_questions,
-      unread: isUnread(t),
-      time: timeAgo(t.updated_at, now),
-    }));
-}
-
-/** The bottom bar label on a thread, e.g. "2 questions · Reply". */
-export function replyBarLabel(openQuestions: number): string {
-  if (openQuestions <= 0) return "Reply";
-  return `${openQuestions} ${openQuestions === 1 ? "question" : "questions"} · Reply`;
-}
+import { timeAgo, type Device } from "@cadenza/core";
 
 /**
  * Whether an open thread should be marked read now (thread-read): once when it
@@ -54,9 +22,16 @@ export function deviceRows(devices: Device[], thisId: string | null, now: number
   return devices.map((d) => ({
     id: d.id,
     name: d.name || d.provider,
-    detail: `${d.provider === "expo" ? "Android app" : d.provider === "webpush" ? "Browser" : d.provider} · added ${timeAgo(d.created_at, now)} · ${
+    detail: `${providerLabel(d.provider)} · added ${timeAgo(d.created_at, now)} · ${
       d.last_ok_at ? `last delivered ${timeAgo(d.last_ok_at, now)}` : "nothing delivered yet"
     }`,
     thisPhone: d.id === thisId,
   }));
+}
+
+/** How a push provider is named in the devices list. */
+function providerLabel(p: string): string {
+  if (p === "webpush") return "Browser";
+  if (p === "expo" || p === "fcm" || p === "relay") return "Phone app";
+  return p;
 }

@@ -1,45 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { FileUrlCache, URL_MARGIN_MS } from "./fileUrls";
-import { deviceRows, inboxRows, replyBarLabel, shouldMarkRead } from "./inbox";
-import { navReducer, threadFromNotification, type Screen } from "./nav";
+import { deviceRows, shouldMarkRead } from "./inbox";
+import { navReducer, notificationTarget, type Screen } from "./nav";
 import { photoName, photoSizes, preparePhoto } from "./photo";
-import { createSessionStore, DEVICE_KEY, SERVER_KEY, TOKEN_KEY, type SecureStoreLike } from "./session";
 import { htmlToText } from "./text";
-import { checkServerUrl, isPrivateHost } from "./url";
-
-describe("checkServerUrl", () => {
-  it("accepts https and adds it when missing", () => {
-    expect(checkServerUrl(" cz.example.com/ ")).toEqual({ ok: true, url: "https://cz.example.com" });
-    expect(checkServerUrl("https://cz.example.com:8443/base/")).toEqual({ ok: true, url: "https://cz.example.com:8443/base" });
-  });
-  it("allows http only on private networks, with a warning", () => {
-    for (const u of [
-      "http://localhost:8080",
-      "http://192.168.1.5:8080",
-      "http://10.0.0.2",
-      "http://100.101.1.2",
-      "http://box.tail1234.ts.net",
-      "http://172.20.0.1",
-    ]) {
-      const r = checkServerUrl(u);
-      expect(r.ok, u).toBe(true);
-      expect(r.ok && r.warning).toMatch(/isn't encrypted/);
-    }
-    const bad = checkServerUrl("http://cz.example.com");
-    expect(bad.ok).toBe(false);
-  });
-  it("rejects junk", () => {
-    expect(checkServerUrl("").ok).toBe(false);
-    expect(checkServerUrl("ftp://x").ok).toBe(false);
-    expect(checkServerUrl("https://").ok).toBe(false);
-  });
-  it("knows private hosts", () => {
-    expect(isPrivateHost("100.63.0.1")).toBe(false);
-    expect(isPrivateHost("172.32.0.1")).toBe(false);
-    expect(isPrivateHost("8.8.8.8")).toBe(false);
-    expect(isPrivateHost("[::1]")).toBe(true);
-  });
-});
 
 describe("FileUrlCache", () => {
   it("reuses links until shortly before they expire and shares requests in flight", async () => {
@@ -107,77 +71,40 @@ describe("photo", () => {
 });
 
 describe("navigation", () => {
-  const inbox: Screen = { name: "inbox" };
+  const library: Screen = { name: "library" };
   it("pushes, pops (never the last screen) and resets", () => {
-    let s = navReducer([inbox], { type: "push", screen: { name: "settings" } });
-    expect(s).toEqual([inbox, { name: "settings" }]);
+    let s = navReducer([library], { type: "push", screen: { name: "settings" } });
+    expect(s).toEqual([library, { name: "settings" }]);
     s = navReducer(s, { type: "pop" });
-    expect(s).toEqual([inbox]);
+    expect(s).toEqual([library]);
     expect(navReducer(s, { type: "pop" })).toBe(s);
-    expect(navReducer(s, { type: "reset", screen: { name: "connect" } })).toEqual([{ name: "connect" }]);
+    expect(navReducer(s, { type: "reset", screen: { name: "sources" } })).toEqual([{ name: "sources" }]);
   });
-  it("opens a thread from a notification over the inbox, once", () => {
-    const s = navReducer([inbox, { name: "settings" }], { type: "openThread", id: "t_1" });
-    expect(s).toEqual([inbox, { name: "thread", id: "t_1" }]);
-    expect(navReducer(s, { type: "openThread", id: "t_1" })).toBe(s);
+  it("opens an artifact from a notification or link over the library, once", () => {
+    const s = navReducer([library, { name: "settings" }], { type: "open", source: "home", id: "t_1" });
+    expect(s).toEqual([library, { name: "artifact", source: "home", id: "t_1" }]);
+    expect(navReducer(s, { type: "open", source: "home", id: "t_1" })).toBe(s);
+    expect(navReducer(s, { type: "open", source: "mutex", id: "t_1" })).not.toBe(s);
   });
-  it("finds the thread in notification data", () => {
-    expect(threadFromNotification({ url: "/t/t_81" })).toBe("t_81");
-    expect(threadFromNotification({ url: "https://cz.example.com/t/t_81?x=1" })).toBe("t_81");
-    expect(threadFromNotification({ thread_id: "t_9" })).toBe("t_9");
-    expect(threadFromNotification({ url: "/machines" })).toBeNull();
-    expect(threadFromNotification({ thread_id: "../x" })).toBeNull();
-    expect(threadFromNotification(null)).toBeNull();
-    expect(threadFromNotification("t_1")).toBeNull();
-  });
-});
-
-describe("session store", () => {
-  function fake(): SecureStoreLike & { m: Map<string, string> } {
-    const m = new Map<string, string>();
-    return {
-      m,
-      getItemAsync: async (k) => m.get(k) ?? null,
-      setItemAsync: async (k, v) => void m.set(k, v),
-      deleteItemAsync: async (k) => void m.delete(k),
-    };
-  }
-  it("saves, loads and clears the login but keeps the server address", async () => {
-    const f = fake();
-    const s = createSessionStore(f);
-    expect(await s.load()).toBeNull();
-    await s.save({ serverUrl: "https://a", token: "tok" });
-    await s.setDeviceId("d_1");
-    expect(f.m.get(TOKEN_KEY)).toBe("tok");
-    expect(TOKEN_KEY).toBe("cadenza.token");
-    expect(await s.load()).toEqual({ serverUrl: "https://a", token: "tok" });
-    expect(await s.deviceId()).toBe("d_1");
-    await s.clear();
-    expect(await s.load()).toBeNull();
-    expect(f.m.has(DEVICE_KEY)).toBe(false);
-    expect(f.m.get(SERVER_KEY)).toBe("https://a");
-    expect(await s.lastServer()).toBe("https://a");
+  it.each([
+    [{ url: "/t/t_81" }, { id: "t_81" }],
+    [{ url: "/a/a_81" }, { id: "a_81" }],
+    [{ url: "https://cz.example.com/a/t_81?x=1" }, { id: "t_81", origin: "https://cz.example.com" }],
+    [
+      { url: "/a/t_81", server: "https://cz.example.com" },
+      { id: "t_81", origin: "https://cz.example.com" },
+    ],
+    [{ thread_id: "t_9" }, { id: "t_9" }],
+    [{ url: "/machines" }, null],
+    [{ thread_id: "../x" }, null],
+    [null, null],
+    ["t_1", null],
+  ])("finds what notification data %j opens", (data, want) => {
+    expect(notificationTarget(data)).toEqual(want);
   });
 });
 
-describe("inbox rows", () => {
-  const t = (id: string, updated: number, q = 0, unread = false) => ({
-    id,
-    title: id,
-    status: "ready",
-    machine: "vm-03",
-    agent: "claude-code",
-    posts: 1,
-    open_questions: q,
-    updated_at: updated,
-    unread,
-  });
-  it("puts open questions first, then newest, with labels and the server's unread flag", () => {
-    const rows = inboxRows([t("old", 1), t("new", 5), t("ask", 2, 2, true)], 10_000);
-    expect(rows.map((r) => r.id)).toEqual(["ask", "new", "old"]);
-    expect(rows[0]).toMatchObject({ subtitle: "Claude Code · vm-03", status: "Ready to review", questions: 2, unread: true, time: "now" });
-    expect(rows[1]!.unread).toBe(false);
-  });
+describe("reading and devices", () => {
   it("marks a thread read once on open, then on each change, only while on screen", () => {
     const base = { loaded: true, unread: false, active: true, markedThisOpen: false };
     expect(shouldMarkRead(base)).toBe(true);
@@ -197,13 +124,8 @@ describe("inbox rows", () => {
       now,
     );
     expect(rows).toEqual([
-      { id: "d_1", name: "Pixel 6a", detail: "Android app · added 2 d · last delivered 5 min", thisPhone: true },
+      { id: "d_1", name: "Pixel 6a", detail: "Phone app · added 2 d · last delivered 5 min", thisPhone: true },
       { id: "d_2", name: "webpush", detail: "Browser · added now · nothing delivered yet", thisPhone: false },
     ]);
-  });
-  it("labels the reply bar", () => {
-    expect(replyBarLabel(0)).toBe("Reply");
-    expect(replyBarLabel(1)).toBe("1 question · Reply");
-    expect(replyBarLabel(3)).toBe("3 questions · Reply");
   });
 });

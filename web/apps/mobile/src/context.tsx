@@ -2,23 +2,30 @@ import { createContext, useContext, useSyncExternalStore } from "react";
 import type { Client, SyncEngine, SyncState } from "@cadenza/core";
 import type { FileUrlCache } from "./lib/fileUrls";
 import type { NavAction } from "./lib/nav";
-import type { SessionStore } from "./lib/session";
 
+/** The push device this phone registered with one source, if any. */
+export interface DeviceIds {
+  get(): Promise<string | null>;
+  set(id: string): Promise<void>;
+  clear(): Promise<void>;
+}
+
+/** One source, as the screens inside it (artifact, notifications) see it. */
 export interface AppContextValue {
+  sourceId: string;
   client: Client;
   sync: SyncEngine;
-  session: SessionStore;
   serverUrl: string;
   files: FileUrlCache;
+  devices: DeviceIds;
   nav: (a: NavAction) => void;
-  logout: () => Promise<void>;
 }
 
 export const AppContext = createContext<AppContextValue | null>(null);
 
 export function useApp(): AppContextValue {
   const v = useContext(AppContext);
-  if (!v) throw new Error("useApp outside AppContext");
+  if (!v) throw new Error("useApp outside a source");
   return v;
 }
 

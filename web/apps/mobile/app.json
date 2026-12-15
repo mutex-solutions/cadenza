@@ -7,16 +7,10 @@
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "scheme": "cadenza",
-    "platforms": [
-      "android",
-      "ios"
-    ],
+    "platforms": ["android", "ios"],
     "android": {
       "package": "dev.cadenza.app",
-      "permissions": [
-        "CAMERA",
-        "POST_NOTIFICATIONS"
-      ],
+      "permissions": ["CAMERA", "POST_NOTIFICATIONS"],
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO",
         "android.permission.ACCESS_FINE_LOCATION",
@@ -30,9 +24,7 @@
         "usesNonExemptEncryption": false
       },
       "infoPlist": {
-        "UIBackgroundModes": [
-          "remote-notification"
-        ]
+        "UIBackgroundModes": ["remote-notification"]
       }
     },
     "plugins": [
@@ -68,13 +60,8 @@
             "NSExtensionActivationSupportsFileWithMaxCount": 10
           },
           "iosShareExtensionName": "Cadenza Share",
-          "androidIntentFilters": [
-            "text/*",
-            "*/*"
-          ],
-          "androidMultiIntentFilters": [
-            "*/*"
-          ]
+          "androidIntentFilters": ["text/*", "*/*"],
+          "androidMultiIntentFilters": ["*/*"]
         }
       ],
       "./plugins/cleartext.js",

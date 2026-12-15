@@ -21,9 +21,6 @@ export const TWO_PANE_MIN_WIDTH = 700;
 /** Widest a form or settings column grows; wider looks stretched. */
 export const FORM_MAX_WIDTH = 560;
 
-/** Widest a single column of threads or posts grows. */
-export const COLUMN_MAX_WIDTH = 760;
-
 export interface Layout {
   cls: WindowClass;
   /** Show the inbox list and the open thread side by side. */

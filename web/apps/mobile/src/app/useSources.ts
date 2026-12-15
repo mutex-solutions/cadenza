@@ -1,0 +1,144 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AppState } from "react-native";
+import {
+  addSource,
+  EMPTY_FILTER,
+  LibraryStore,
+  orderSources,
+  removeSource,
+  renameSource,
+  type LibraryFilter,
+  type Source,
+} from "@cadenza/core";
+import type { SavedSources, SourceStore, SourceToken } from "../lib/sourceStore";
+import { connect, type SourceConn } from "./connections";
+
+/** The sources, their connections and the merged library, and what changes them. */
+export interface Sources {
+  /** undefined while loading from secure storage. */
+  list: Source[] | undefined;
+  conns: Record<string, SourceConn>;
+  library: LibraryStore;
+  /** Adds a source signed in with token (or updates the token of one already there). */
+  add(url: string, token: SourceToken): Promise<Source>;
+  rename(id: string, name: string): Promise<void>;
+  remove(id: string): Promise<void>;
+  signOut(id: string): Promise<void>;
+}
+
+/** useSources keeps the sources in secure storage and one connection per source. */
+export function useSources(store: SourceStore): Sources {
+  const [saved, setSaved] = useState<SavedSources | undefined>(undefined);
+  // Tokens change on every refresh (R51); keep them out of React state so a
+  // refresh doesn't rebuild every connection.
+  const tokens = useRef<Record<string, SourceToken>>({});
+  const libraryRef = useRef<LibraryStore | null>(null);
+  const filterRef = useRef<LibraryFilter>(EMPTY_FILTER);
+
+  useEffect(() => {
+    void store.load().then(
+      (s) => {
+        tokens.current = s.tokens;
+        setSaved(s);
+      },
+      () => setSaved({ sources: [], tokens: {} }),
+    );
+  }, [store]);
+
+  const signedOut = useCallback(
+    (id: string) => {
+      if (!tokens.current[id]) return;
+      delete tokens.current[id];
+      void store.signOut(id);
+      setSaved((s) => s && { ...s, tokens: { ...tokens.current } });
+    },
+    [store],
+  );
+
+  const conns = useMemo(() => {
+    const out: Record<string, SourceConn> = {};
+    for (const s of saved?.sources ?? []) {
+      out[s.id] = connect(s, {
+        token: (id) => tokens.current[id] ?? null,
+        saveToken: async (id, t) => {
+          tokens.current[id] = t;
+          await store.setToken(id, t);
+        },
+        onSignedOut: signedOut,
+        onChange: (id) => void libraryRef.current?.reload(id),
+      });
+    }
+    return out;
+    // saved.tokens changes when a source signs in or out: rebuild then.
+  }, [saved, store, signedOut]);
+
+  const list = useMemo(() => (saved ? orderSources(saved.sources) : undefined), [saved]);
+  const library = useMemo(() => {
+    // A new set of connections keeps the filter the person had.
+    filterRef.current = libraryRef.current?.getState().filter ?? filterRef.current;
+    const l = new LibraryStore({
+      connections: (list ?? []).map((s) => ({ source: s, client: conns[s.id]?.signedIn ? (conns[s.id]?.client ?? null) : null })),
+    });
+    libraryRef.current = l;
+    return l;
+  }, [list, conns]);
+
+  useFollowChanges(conns, library, filterRef.current);
+
+  const persist = useCallback(
+    async (sources: Source[]) => {
+      await store.saveSources(sources);
+      setSaved({ sources, tokens: { ...tokens.current } });
+    },
+    [store],
+  );
+
+  return {
+    list,
+    conns,
+    library,
+    async add(url, token) {
+      const current = saved?.sources ?? [];
+      const existing = current.find((s) => s.url === url);
+      const added = existing ? { ok: true as const, list: current, source: existing } : addSource(current, url, Date.now());
+      if (!added.ok) throw new Error(added.error);
+      tokens.current[added.source.id] = token;
+      await store.setToken(added.source.id, token);
+      await persist(added.list);
+      return added.source;
+    },
+    rename: (id, name) => persist(renameSource(saved?.sources ?? [], id, name)),
+    async remove(id) {
+      await store.signOut(id);
+      delete tokens.current[id];
+      await persist(removeSource(saved?.sources ?? [], id));
+    },
+    async signOut(id) {
+      await conns[id]?.client.call("logout").catch(() => undefined);
+      signedOut(id);
+    },
+  };
+}
+
+/** Follows each signed-in source's changes while the app is on screen, and loads the library. */
+function useFollowChanges(conns: Record<string, SourceConn>, library: LibraryStore, filter: LibraryFilter): void {
+  useEffect(() => {
+    const live = Object.values(conns).filter((c) => c.signedIn);
+    const start = () => live.forEach((c) => void c.sync.start());
+    const stop = () => live.forEach((c) => c.sync.stop());
+    start();
+    void library.setFilter(filter);
+    const sub = AppState.addEventListener("change", (s) => {
+      if (s === "active") {
+        start();
+        void library.reload();
+      } else stop();
+    });
+    return () => {
+      sub.remove();
+      stop();
+    };
+    // The filter only seeds a new library; later changes go through the store.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- see above
+  }, [conns, library]);
+}

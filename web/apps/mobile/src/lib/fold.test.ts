@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { splitPanes, toDp, type Fold } from "./fold";
+import { SIDEBAR_WIDTH, sidebarFor, splitPanes, toDp, type Fold } from "./fold";
 
 const fold = (o: Partial<Fold>): Fold => ({
   left: 420,
@@ -52,5 +52,17 @@ describe("splitPanes", () => {
   it("falls back to the width rules without a fold", () => {
     expect(splitPanes(0, 411, [])).toEqual({ twoPane: false, listWidth: 411, gap: 0, atHinge: false });
     expect(splitPanes(0, 1280, [])).toMatchObject({ twoPane: true, listWidth: 420, atHinge: false });
+  });
+});
+
+describe("sidebarFor", () => {
+  it("has no sidebar on a phone", () => {
+    expect(sidebarFor(0, 412, [])).toEqual({ canShow: false, width: 0, gap: 0 });
+  });
+  it("is 304 dp beside the artifact on a tablet or an unfolded Fold", () => {
+    expect(sidebarFor(0, 900, [])).toEqual({ canShow: true, width: SIDEBAR_WIDTH, gap: 0 });
+  });
+  it("ends at the hinge in the book posture", () => {
+    expect(sidebarFor(0, 1768, [fold({ left: 884, right: 884, state: "half_opened" })])).toEqual({ canShow: true, width: 884, gap: 0 });
   });
 });

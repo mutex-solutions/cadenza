@@ -1,0 +1,83 @@
+import { addSource, parseSources, serializeSources, type Source, type Tokens } from "@cadenza/core";
+import { DEVICE_KEY, SERVER_KEY, TOKEN_KEY, type SecureStoreLike } from "./session";
+
+/**
+ * How the phone is signed in to one source (R51): a browser sign-in's
+ * rotating tokens, or the token of a v0.1 server's password login.
+ */
+export type SourceToken = ({ kind: "app" } & Tokens) | { kind: "password"; token: string };
+
+export const SOURCES_KEY = "cadenza.sources";
+const tokenKey = (id: string) => `cadenza.token.${keyPart(id)}`;
+const deviceKey = (id: string) => `cadenza.device.${keyPart(id)}`;
+
+/** Secure-store keys allow only letters, digits, ".", "-" and "_". */
+function keyPart(id: string): string {
+  return id.replace(/[^A-Za-z0-9._-]/g, "_");
+}
+
+/** What the phone remembers: the sources and how it is signed in to each. */
+export interface SavedSources {
+  sources: Source[];
+  tokens: Record<string, SourceToken>;
+}
+
+function parseToken(text: string | null): SourceToken | null {
+  if (!text) return null;
+  try {
+    const t = JSON.parse(text) as Partial<SourceToken>;
+    if (t.kind === "password" && typeof t.token === "string") return { kind: "password", token: t.token };
+    if (t.kind === "app" && typeof t.access === "string" && typeof t.refresh === "string" && typeof t.expiresAt === "number") {
+      return { kind: "app", access: t.access, refresh: t.refresh, expiresAt: t.expiresAt };
+    }
+  } catch {
+    // a value written by an older build: treated as signed out
+  }
+  return null;
+}
+
+/** Keeps sources and their tokens in the Keychain (iOS) or Keystore-backed storage (Android). */
+export function createSourceStore(store: SecureStoreLike, now: () => number = Date.now) {
+  /** A v0.1 phone had one server and one token: it becomes the first source. */
+  async function migrate(): Promise<SavedSources | null> {
+    const [url, token] = await Promise.all([store.getItemAsync(SERVER_KEY), store.getItemAsync(TOKEN_KEY)]);
+    if (!url) return null;
+    const added = addSource([], url, now());
+    if (!added.ok) return null;
+    const saved: SavedSources = { sources: added.list, tokens: {} };
+    await store.setItemAsync(SOURCES_KEY, serializeSources(added.list));
+    if (token) {
+      saved.tokens[added.source.id] = { kind: "password", token };
+      await store.setItemAsync(tokenKey(added.source.id), JSON.stringify(saved.tokens[added.source.id]));
+    }
+    const device = await store.getItemAsync(DEVICE_KEY);
+    if (device) await store.setItemAsync(deviceKey(added.source.id), device);
+    await Promise.all([TOKEN_KEY, DEVICE_KEY].map((k) => store.deleteItemAsync(k)));
+    return saved;
+  }
+
+  return {
+    async load(): Promise<SavedSources> {
+      const text = await store.getItemAsync(SOURCES_KEY);
+      if (text === null) return (await migrate()) ?? { sources: [], tokens: {} };
+      const sources = parseSources(text);
+      const tokens: Record<string, SourceToken> = {};
+      for (const s of sources) {
+        const t = parseToken(await store.getItemAsync(tokenKey(s.id)));
+        if (t) tokens[s.id] = t;
+      }
+      return { sources, tokens };
+    },
+    saveSources: (list: Source[]) => store.setItemAsync(SOURCES_KEY, serializeSources(list)),
+    setToken: (id: string, t: SourceToken) => store.setItemAsync(tokenKey(id), JSON.stringify(t)),
+    /** Signs this phone out of one source; the source stays in the list. */
+    async signOut(id: string): Promise<void> {
+      await store.deleteItemAsync(tokenKey(id));
+      await store.deleteItemAsync(deviceKey(id));
+    },
+    deviceId: (id: string) => store.getItemAsync(deviceKey(id)),
+    setDeviceId: (id: string, device: string) => store.setItemAsync(deviceKey(id), device),
+    clearDeviceId: (id: string) => store.deleteItemAsync(deviceKey(id)),
+  };
+}
+export type SourceStore = ReturnType<typeof createSourceStore>;

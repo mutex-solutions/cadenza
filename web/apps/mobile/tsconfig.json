@@ -2,20 +2,9 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "jsx": "react-jsx",
-    "lib": [
-      "es2023",
-      "dom",
-      "dom.iterable"
-    ],
+    "lib": ["es2023", "dom", "dom.iterable"],
     "types": [],
     "allowJs": false
   },
-  "include": [
-    "index.ts",
-    "App.tsx",
-    "src",
-    "plugins",
-    "modules",
-    "app.config.d.ts"
-  ]
+  "include": ["index.ts", "App.tsx", "src", "plugins", "modules", "app.config.d.ts"]
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COLUMN_MAX_WIDTH, FORM_MAX_WIDTH, layoutFor, windowClass } from "./layout";
+import { FORM_MAX_WIDTH, layoutFor, windowClass } from "./layout";
 
 describe("window size classes", () => {
   it("uses Material breakpoints", () => {
@@ -39,7 +39,6 @@ describe("layoutFor", () => {
   });
 
   it("has sensible content widths", () => {
-    expect(FORM_MAX_WIDTH).toBeLessThan(COLUMN_MAX_WIDTH);
-    expect(COLUMN_MAX_WIDTH).toBeLessThanOrEqual(840);
+    expect(FORM_MAX_WIDTH).toBeLessThan(600);
   });
 });

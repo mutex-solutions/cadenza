@@ -1,0 +1,45 @@
+import { useEffect, useRef } from "react";
+import * as Linking from "expo-linking";
+import { useShareIntent } from "expo-share-intent";
+import { sharedAction } from "../features/upload/shared";
+import type { PendingFile } from "../features/upload/uploads";
+import { notificationTarget, type NotificationTarget } from "../lib/nav";
+import { onNotificationTap } from "../native/notifications";
+
+/** What arrives from outside the app. */
+export interface IncomingHandlers {
+  /** A link that opened the app (App Link, Universal Link, cadenza://) or was shared into it. */
+  onLink: (text: string) => void;
+  /** Files shared into Cadenza from another app. */
+  onFiles: (files: PendingFile[]) => void;
+  /** A tapped notification; notifications only ever open things (ADR-0016). */
+  onNotification: (t: NotificationTarget) => void;
+}
+
+/** useIncoming routes links, Share → Cadenza and notification taps, once the app is ready for them. */
+export function useIncoming(ready: boolean, h: IncomingHandlers): void {
+  const handlers = useRef(h);
+  handlers.current = h;
+  const url = Linking.useLinkingURL();
+  const { hasShareIntent, shareIntent, resetShareIntent } = useShareIntent();
+
+  useEffect(() => {
+    if (ready && url) handlers.current.onLink(url);
+  }, [ready, url]);
+
+  useEffect(() => {
+    if (!ready || !hasShareIntent) return;
+    const a = sharedAction(shareIntent);
+    if (a.kind === "link") handlers.current.onLink(a.text);
+    if (a.kind === "files") handlers.current.onFiles(a.files);
+    resetShareIntent();
+  }, [ready, hasShareIntent, shareIntent, resetShareIntent]);
+
+  useEffect(() => {
+    if (!ready) return;
+    return onNotificationTap((data) => {
+      const t = notificationTarget(data);
+      if (t) handlers.current.onNotification(t);
+    });
+  }, [ready]);
+}

@@ -1,8 +1,13 @@
-/** The app's screens. */
-export type Screen = { name: "connect" } | { name: "inbox" } | { name: "thread"; id: string } | { name: "settings" };
+/** The app's screens. An artifact is named by its source (ADR-0022) and id. */
+export type Screen =
+  | { name: "library" }
+  | { name: "artifact"; source: string; id: string }
+  | { name: "settings" }
+  | { name: "sources" }
+  | { name: "add-source"; url?: string };
 
 export type NavAction =
-  { type: "push"; screen: Screen } | { type: "pop" } | { type: "reset"; screen: Screen } | { type: "openThread"; id: string };
+  { type: "push"; screen: Screen } | { type: "pop" } | { type: "reset"; screen: Screen } | { type: "open"; source: string; id: string };
 
 /** A tiny screen stack. The bottom screen is never popped. */
 export function navReducer(stack: Screen[], a: NavAction): Screen[] {
@@ -13,25 +18,41 @@ export function navReducer(stack: Screen[], a: NavAction): Screen[] {
       return stack.length > 1 ? stack.slice(0, -1) : stack;
     case "reset":
       return [a.screen];
-    case "openThread": {
-      // From a notification: inbox underneath, the thread on top, no duplicates.
+    case "open": {
+      // From a notification or a link: the library underneath, the artifact on top, no duplicates.
       const top = stack[stack.length - 1];
-      if (top?.name === "thread" && top.id === a.id) return stack;
-      return [{ name: "inbox" }, { name: "thread", id: a.id }];
+      if (top?.name === "artifact" && top.id === a.id && top.source === a.source) return stack;
+      return [{ name: "library" }, { name: "artifact", source: a.source, id: a.id }];
     }
   }
 }
 
-/** Finds the thread a notification points at: data.url "/t/<id>" or data.thread_id. */
-export function threadFromNotification(data: unknown): string | null {
+/** What a notification opens: an artifact id, and its server when the notification names one. */
+export interface NotificationTarget {
+  id: string;
+  origin?: string;
+}
+
+const ID = /^[A-Za-z0-9_-]{1,128}$/;
+
+/**
+ * Finds the artifact a notification points at: data.url ("/a/<id>", or v0.1's
+ * "/t/<id>", on its server) or data.thread_id, with data.server naming the
+ * source. Notifications only ever open things (ADR-0016).
+ */
+export function notificationTarget(data: unknown): NotificationTarget | null {
   if (typeof data !== "object" || data === null) return null;
   const d = data as Record<string, unknown>;
-  const ok = (s: unknown): s is string => typeof s === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(s);
+  let origin = typeof d.server === "string" && /^https?:\/\/[^/]+$/.test(d.server) ? d.server : undefined;
+  let id: string | undefined;
   if (typeof d.url === "string") {
-    const m = /^(?:https?:\/\/[^/]+)?\/t\/([^/?#]+)/.exec(d.url);
-    const id = m?.[1] === undefined ? undefined : decodeURIComponent(m[1]);
-    if (ok(id)) return id;
+    const m = /^(https?:\/\/[^/]+)?\/[at]\/([^/?#]+)/.exec(d.url);
+    if (m?.[2] !== undefined) {
+      id = decodeURIComponent(m[2]);
+      origin ??= m[1];
+    }
   }
-  if (ok(d.thread_id)) return d.thread_id;
-  return null;
+  if (!id && typeof d.thread_id === "string") id = d.thread_id;
+  if (!id || !ID.test(id)) return null;
+  return origin ? { id, origin } : { id };
 }

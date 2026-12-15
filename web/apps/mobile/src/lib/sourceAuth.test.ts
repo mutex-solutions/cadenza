@@ -1,0 +1,54 @@
+import { describe, expect, it, vi } from "vitest";
+import { sourceAuth } from "./sourceAuth";
+import type { SourceToken } from "./sourceStore";
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+}
+
+function setup(initial: SourceToken | null, now = 1_000_000) {
+  let current = initial;
+  const calls: { url: string; auth?: string }[] = [];
+  const fetchFn = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    calls.push({ url, auth: (init?.headers as Record<string, string> | undefined)?.Authorization });
+    if (url.endsWith("/v1/auth/app/token")) return json({ access_token: "acc2", refresh_token: "ref2", expires_in: 900 });
+    return json({ ok: true });
+  });
+  const save = vi.fn(async (t: SourceToken) => {
+    current = t;
+  });
+  const auth = sourceAuth({ origin: "https://a.example.com", get: () => current, save, fetch: fetchFn as typeof fetch, now: () => now });
+  return { auth, calls, save, get: () => current };
+}
+
+describe("sourceAuth", () => {
+  it("passes a password login's token through unchanged", async () => {
+    const s = setup({ kind: "password", token: "p" });
+    expect(s.auth.token()).toBe("p");
+    await s.auth.fetch("https://a.example.com/v1/me", { headers: { Authorization: "Bearer p" } });
+    expect(s.calls).toEqual([{ url: "https://a.example.com/v1/me", auth: "Bearer p" }]);
+  });
+
+  it("has no token when signed out", () => {
+    expect(setup(null).auth.token()).toBeNull();
+  });
+
+  it("refreshes an access token about to expire, once for calls at the same moment, and sends the new one", async () => {
+    const s = setup({ kind: "app", access: "acc1", refresh: "ref1", expiresAt: 1_000_030 });
+    await Promise.all([
+      s.auth.fetch("https://a.example.com/v1/library", { headers: { Authorization: "Bearer acc1" } }),
+      s.auth.fetch("https://a.example.com/v1/machines", { headers: { Authorization: "Bearer acc1" } }),
+    ]);
+    expect(s.calls.filter((c) => c.url.endsWith("/token"))).toHaveLength(1);
+    expect(s.calls.filter((c) => !c.url.endsWith("/token")).map((c) => c.auth)).toEqual(["Bearer acc2", "Bearer acc2"]);
+    expect(s.get()).toMatchObject({ kind: "app", access: "acc2", refresh: "ref2" });
+    expect(s.auth.token()).toBe("acc2");
+  });
+
+  it("keeps a token that is still fresh", async () => {
+    const s = setup({ kind: "app", access: "acc1", refresh: "ref1", expiresAt: 9_000_000 });
+    await s.auth.fetch("https://a.example.com/v1/me", { headers: { Authorization: "Bearer acc1" } });
+    expect(s.save).not.toHaveBeenCalled();
+  });
+});

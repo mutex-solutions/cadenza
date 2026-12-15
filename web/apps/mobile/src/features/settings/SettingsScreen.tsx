@@ -1,0 +1,52 @@
+import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { SourceScope, useShell } from "../../app/shell";
+import { FORM_MAX_WIDTH } from "../../lib/layout";
+import { APPEARANCES, MONO, useTheme } from "../../theme";
+import { SheetItem } from "../../ui/SheetItem";
+import { NotificationsSection } from "./NotificationsSection";
+import { ScreenBar } from "./ScreenBar";
+
+/** Settings (plan §5.10): Style, Sources, Notifications per source, About. */
+export function SettingsScreen() {
+  const { colors } = useTheme();
+  const { sources, nav, appearance, setAppearance } = useShell();
+  const many = (sources.list?.length ?? 0) > 1;
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+      <ScreenBar title="Settings" onBack={() => nav({ type: "pop" })} />
+      <ScrollView contentContainerStyle={styles.wrap}>
+        <Text accessibilityRole="header" style={[styles.h, { color: colors.text }]}>
+          Style
+        </Text>
+        {APPEARANCES.map((a) => (
+          <SheetItem key={a.value} kind="radio" label={a.label} checked={appearance === a.value} onPress={() => setAppearance(a.value)} />
+        ))}
+        <SheetItem
+          label="Sources"
+          hint="Your servers and the accounts you sign in to"
+          onPress={() => nav({ type: "push", screen: { name: "sources" } })}
+        />
+        {(sources.list ?? [])
+          .filter((s) => sources.conns[s.id]?.signedIn)
+          .map((s) => (
+            <SourceScope key={s.id} sourceId={s.id}>
+              <NotificationsSection title={many ? `Notifications · ${s.name}` : "Notifications"} />
+            </SourceScope>
+          ))}
+        <Text accessibilityRole="header" style={[styles.h, { color: colors.text }]}>
+          About
+        </Text>
+        <Text style={[styles.p, { color: colors.muted }]}>
+          Cadenza shows you what your coding agents made and asks you only when they need you. Made by Mutex Solutions. Apache 2.0. © Mutex
+          Solutions.
+        </Text>
+      </ScrollView>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  wrap: { padding: 14, gap: 4, width: "100%", maxWidth: FORM_MAX_WIDTH, alignSelf: "center" },
+  h: { fontFamily: MONO, fontSize: 16, fontWeight: "700", marginTop: 12 },
+  p: { fontFamily: MONO, fontSize: 13 },
+});

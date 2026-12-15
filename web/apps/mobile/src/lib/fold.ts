@@ -58,3 +58,25 @@ export function splitPanes(contentLeft: number, contentWidth: number, folds: Fol
   const l = layoutFor(contentWidth);
   return { twoPane: l.twoPane, listWidth: l.listWidth, gap: 0, atHinge: false };
 }
+
+/** The sidebar's width on a Fold or tablet (plan §5.2), unless a hinge sets it. */
+export const SIDEBAR_WIDTH = 304;
+
+export interface SidebarLayout {
+  /** There is room for the sidebar beside the artifact. */
+  canShow: boolean;
+  width: number;
+  /** Space left empty over the hinge. */
+  gap: number;
+}
+
+/**
+ * sidebarFor sizes the one sidebar (plan §5.3): hidden by default on big
+ * phone screens, shown beside the artifact when there is room. In the book
+ * posture it ends exactly at the hinge.
+ */
+export function sidebarFor(contentLeft: number, contentWidth: number, folds: Fold[]): SidebarLayout {
+  const split = splitPanes(contentLeft, contentWidth, folds);
+  if (!split.twoPane) return { canShow: false, width: 0, gap: 0 };
+  return { canShow: true, width: split.atHinge ? split.listWidth : SIDEBAR_WIDTH, gap: split.gap };
+}

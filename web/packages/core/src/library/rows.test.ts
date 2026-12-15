@@ -1,0 +1,138 @@
+import { describe, expect, it } from "vitest";
+import type { LibraryItem } from "../api.gen.ts";
+import { libItem, yourItem } from "../test/library.ts";
+import type { GroupBy } from "./filters.ts";
+import { bandDetail, libraryRows, type LibraryRow, type SourceLibrary } from "./rows.ts";
+
+const HOUR = 3600_000;
+const NOW = 10 * HOUR;
+
+function lib(id: string, items: LibraryItem[], over: Partial<SourceLibrary> = {}): SourceLibrary {
+  return {
+    source: { id, name: id === "home" ? "Home" : "Mutex", host: `${id}.example`, mode: "Local" },
+    signedIn: true,
+    reachable: true,
+    items,
+    machines: [
+      { id: "m1", name: "vm0", online: true },
+      { id: "m2", name: "build-1", online: false, seenAgo: "3 h" },
+    ],
+    ...over,
+  };
+}
+
+/** A short text per row, to compare whole lists at a glance. */
+function show(rows: LibraryRow[]): string[] {
+  return rows.map((r) => {
+    switch (r.kind) {
+      case "starred":
+        return "★ Starred";
+      case "band":
+        return `# ${r.name} — ${r.detail}${r.signedOut ? " [out]" : ""}`;
+      case "group":
+        return `## ${r.title}${r.detail ? ` — ${r.detail}` : ""}`;
+      case "session":
+        return `> ${r.agent} ${r.repo} ${r.when}`;
+      case "item":
+        return `${r.item.id}${r.showAgent ? " +agent" : ""}${r.showSource ? " +source" : ""}`;
+    }
+  });
+}
+
+const homeItems = [
+  yourItem("y1"),
+  libItem("a1", { updated_at: 8 * HOUR }),
+  libItem("a2", { session_id: "s2", agent: "codex", repo: "infra", updated_at: 9 * HOUR }),
+  libItem("a3", { updated_at: 7 * HOUR }),
+  libItem("b1", { machine_id: "m2", groups: { machine: "m:m2", author: "agents" } }),
+  libItem("sh1", { author: "person", groups: { machine: "shared", author: "shared" }, session_id: undefined }),
+];
+
+describe("libraryRows with one source", () => {
+  it.each<[GroupBy, string[]]>([
+    [
+      "machine",
+      [
+        "## Yours — canvases and uploads you added",
+        "y1 +agent",
+        "## vm0 — online · 2 sessions",
+        "> Claude Code shop-web 2 h",
+        "a1",
+        "a3",
+        "> Codex infra 1 h",
+        "a2",
+        "## build-1 — offline · seen 3 h ago · 1 session",
+        "> Claude Code shop-web 10 h",
+        "b1",
+        "## Shared with you",
+        "sh1 +agent",
+      ],
+    ],
+    [
+      "author",
+      ["## Yours", "y1 +agent", "## From agents", "a1 +agent", "a2 +agent", "a3 +agent", "b1 +agent", "## Shared with you", "sh1 +agent"],
+    ],
+    ["none", ["y1 +agent", "a1 +agent", "a2 +agent", "a3 +agent", "b1 +agent", "sh1 +agent"]],
+  ])("groups by %s, with no band", (groupBy, want) => {
+    expect(show(libraryRows([lib("home", homeItems)], groupBy, { now: NOW }))).toEqual(want);
+  });
+
+  it("puts machines in the server's order and names unknown ones from the counts", () => {
+    const counts = {
+      total: 2,
+      matching: 2,
+      needs_you: 0,
+      starred: 0,
+      authors: [],
+      machines: [
+        { key: "m:m9", name: "old-box", total: 1, matching: 1, needs_you: 0 },
+        { key: "m:m1", total: 1, matching: 1, needs_you: 0 },
+      ],
+    };
+    const items = [libItem("a1"), libItem("z1", { machine_id: "m9", session_id: "s9", groups: { machine: "m:m9", author: "agents" } })];
+    const rows = show(libraryRows([lib("home", items, { counts })], "machine", { now: NOW }));
+    expect(rows.filter((r) => r.startsWith("##"))).toEqual(["## old-box — offline · 1 session", "## vm0 — online · 1 session"]);
+  });
+});
+
+describe("libraryRows with several sources", () => {
+  const mutex = lib("mutex", [libItem("x1", { starred: true }), libItem("x2", { needs_you: true, open_questions: 1 })], {
+    source: { id: "mutex", name: "Mutex", host: "cadenza.mutex.solutions", mode: "Hosted" },
+  });
+  it("shows Starred first with source names, then a band per source", () => {
+    const rows = show(libraryRows([lib("home", [yourItem("y1", { starred: true }), libItem("a1")]), mutex], "machine", { now: NOW }));
+    expect(rows).toEqual([
+      "★ Starred",
+      "y1 +agent +source",
+      "x1 +agent +source",
+      "# Home — home.example · Local",
+      "## vm0 — online · 1 session",
+      "> Claude Code shop-web 10 h",
+      "a1",
+      "# Mutex — cadenza.mutex.solutions · Hosted · 1 needs you",
+      "## vm0 — online · 1 session",
+      "> Claude Code shop-web 10 h",
+      "x2",
+    ]);
+  });
+  it("shows a signed-out source as a band with nothing under it", () => {
+    const rows = show(libraryRows([lib("home", [libItem("a1")]), { ...mutex, signedIn: false }], "none", { now: NOW }));
+    expect(rows).toEqual(["# Home — home.example · Local", "a1 +agent", "# Mutex — cadenza.mutex.solutions · Signed out [out]"]);
+  });
+  it("keeps keys unique", () => {
+    const rows = libraryRows([lib("home", homeItems), lib("mutex", homeItems)], "machine", { now: NOW });
+    expect(new Set(rows.map((r) => r.key)).size).toBe(rows.length);
+  });
+});
+
+describe("bandDetail", () => {
+  it.each<[Partial<SourceLibrary>, string]>([
+    [{}, "home.example · Local · nothing yet"],
+    [{ items: [libItem("a")] }, "home.example · Local"],
+    [{ items: [libItem("a", { needs_you: true }), libItem("b", { needs_you: true })] }, "home.example · Local · 2 need you"],
+    [{ reachable: false, staleFor: "2 h" }, "home.example · can't reach it · showing 2 h old"],
+    [{ signedIn: false }, "home.example · Signed out"],
+  ])("%o → %s", (over, want) => {
+    expect(bandDetail(lib("home", [], over))).toBe(want);
+  });
+});
