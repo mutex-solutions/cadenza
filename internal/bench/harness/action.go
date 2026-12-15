@@ -96,6 +96,8 @@ func init() {
 		"signin-devices-end-others", "security-log", "signin-settings", "signin-settings-set"} {
 		Unmeasured[name] = signinReason
 	}
+	"retention":     "one primary-key read of a settings row",
+	"retention-set": "one upsert of a settings row; changed rarely, from Settings",
 }
 
 // background returns the call the background mix makes.

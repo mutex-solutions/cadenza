@@ -44,6 +44,7 @@ var ArchiveTables = []ArchiveTable{
 	{Name: "grants"},
 	{Name: "stars"},
 	{Name: "drafts"},
+	{Name: "retention_settings", Replace: true},
 }
 
 // NotArchived are the tables an export leaves out, and why.

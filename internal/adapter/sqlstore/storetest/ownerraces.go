@@ -31,6 +31,8 @@ func (storedFiles) ConfirmAgent(context.Context, kernel.OwnerID, string, []media
 	return nil
 }
 
+func (storedFiles) DropUnused(context.Context, []string) error { return nil }
+
 // plainText renders Markdown as itself.
 type plainText struct{}
 

@@ -338,6 +338,12 @@ type RequestLock struct {
 	MachineID string
 }
 
+type RetentionSetting struct {
+	OwnerID      string
+	ArchivedDays int64
+	UpdatedAt    int64
+}
+
 type SecurityLog struct {
 	ID       string
 	OwnerID  string

@@ -47,6 +47,7 @@ func fillAccount(t *testing.T, s Store) {
 		Definition: []byte(`{"name":"mine"}`), CreatedAt: t0}))
 	must(t, r.CreateDraft(ctx, &library.Draft{ID: kernel.NewID("d"), Owner: owner, Title: "plan", Body: "draft",
 		CreatedAt: t0, UpdatedAt: t0}))
+	must(t, r.SetRetention(ctx, owner, 30, t0))
 }
 
 // export reads every row an account has, by table.

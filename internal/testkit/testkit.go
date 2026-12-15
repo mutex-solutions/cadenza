@@ -290,3 +290,14 @@ func (p *Push) Messages() []notify.Message {
 	defer p.mu.Unlock()
 	return append([]notify.Message(nil), p.Sent...)
 }
+
+// Delete removes sha's bytes.
+func (b *Blobs) Delete(_ context.Context, sha string) error {
+	if b.Down {
+		return kernel.Unavailable("down")
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	delete(b.objs, sha)
+	return nil
+}
