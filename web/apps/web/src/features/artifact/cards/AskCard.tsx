@@ -1,0 +1,81 @@
+import { useState, type FormEvent } from "react";
+import { agoText, type QuestionView } from "@cadenza/core";
+import { useServices } from "../../../app/services.tsx";
+import { ErrorText } from "../../../components/ErrorText.tsx";
+import { Html } from "../../../components/Html.tsx";
+import { useAction } from "../../../lib/useAsync.ts";
+import { useKeys } from "../keys.ts";
+import type { Notify } from "../notify.ts";
+
+/**
+ * A question from the agent (plan §5.4): pick one of its choices (1–9), add
+ * an optional note, Send. The message after sending has Undo, which takes the
+ * answer back while the agent hasn't picked it up.
+ */
+export function AskCard({ q, agent, keys, notify }: { q: QuestionView; agent: string; keys: boolean; notify: Notify }) {
+  const { client } = useServices();
+  const [choice, setChoice] = useState<string | null>(null);
+  const [note, setNote] = useState("");
+  const choices = q.choices ?? [];
+
+  const send = useAction(async () => {
+    const out = await client.call("answer", { params: { id: q.id }, body: { choice: choice ?? undefined, text: note.trim() || undefined } });
+    notify.done("Sent", async () => {
+      await client.call("reply-take-back", { params: { id: out.reply } });
+      notify.changed();
+    });
+  });
+
+  useKeys(Object.fromEntries(choices.slice(0, 9).map((c, i) => [String(i + 1), () => setChoice(c)])), keys);
+
+  const canSend = !!choice || !!note.trim();
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (canSend) void send.run();
+  };
+
+  return (
+    <section className="cz-ask" aria-label={`${agent} asks`} id={`ask-${q.id}`}>
+      <div className="cz-ask-who">
+        <span>{agent} asks</span>
+        <span className="cz-mono">{agoText(q.created_at)}</span>
+      </div>
+      <Html className="cz-ask-q" html={q.text_html} />
+      <form onSubmit={submit}>
+        {choices.length > 0 && (
+          <div className="cz-choices" role="radiogroup" aria-label="Choices">
+            {choices.map((c, i) => (
+              <button type="button" role="radio" aria-checked={choice === c} key={c} className="cz-choice" onClick={() => setChoice(choice === c ? null : c)}>
+                <span className="cz-radio" aria-hidden="true" />
+                <span className="cz-choice-text">{c}</span>
+                {i < 9 && (
+                  <kbd className="cz-key" aria-hidden="true">
+                    {i + 1}
+                  </kbd>
+                )}
+              </button>
+            ))}
+          </div>
+        )}
+        <textarea
+          className="cz-field"
+          rows={1}
+          aria-label={choices.length ? "Add a note (optional)" : "Your answer"}
+          placeholder={choices.length ? "Add a note (optional)" : "Your answer"}
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && canSend) void send.run();
+          }}
+        />
+        <div className="cz-send">
+          <span className="cz-muted">{choices.length ? "Optional" : ""}</span>
+          <button type="submit" className="cz-btn primary" disabled={!canSend || send.busy}>
+            {send.busy ? "Sending…" : "Send"}
+          </button>
+        </div>
+        <ErrorText error={send.error} />
+      </form>
+    </section>
+  );
+}

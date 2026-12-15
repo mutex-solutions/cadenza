@@ -1,0 +1,102 @@
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+
+/** One choice in a dropdown menu. */
+export interface MenuItem {
+  label: string;
+  /** A second line, e.g. the current setting. */
+  sub?: string;
+  /** The letter that picks it while the menu is open. */
+  hint?: string;
+  danger?: boolean;
+  onSelect: () => void;
+}
+
+/**
+ * A button that drops a menu down under itself (plan §5.2: menus drop down,
+ * never leaving the screen). Arrows move, a letter picks, Esc closes and
+ * puts focus back on the button.
+ */
+export function Menu({ label, items, text = "⋯" }: { label: string; items: MenuItem[]; text?: string }) {
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const id = useId();
+
+  useEffect(() => {
+    if (!open) return;
+    list.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus();
+    const away = (e: MouseEvent) => {
+      if (!list.current?.contains(e.target as Node) && !button.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", away);
+    return () => document.removeEventListener("mousedown", away);
+  }, [open]);
+
+  const close = () => {
+    setOpen(false);
+    button.current?.focus();
+  };
+  const pick = (item: MenuItem) => {
+    setOpen(false);
+    item.onSelect();
+  };
+
+  const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    const all = [...(list.current?.querySelectorAll<HTMLElement>("[role=menuitem]") ?? [])];
+    const at = all.indexOf(document.activeElement as HTMLElement);
+    if (e.key === "Escape") return close();
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const step = e.key === "ArrowDown" ? 1 : -1;
+      all[(at + step + all.length) % all.length]?.focus();
+      return;
+    }
+    const byHint = items.find((i) => i.hint === e.key);
+    if (byHint && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      pick(byHint);
+    }
+  };
+
+  return (
+    <div className="cz-menu-wrap">
+      <button
+        ref={button}
+        type="button"
+        className="cz-icon-btn"
+        aria-label={label}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={open ? id : undefined}
+        onClick={() => setOpen(!open)}
+      >
+        {text}
+      </button>
+      {open && (
+        <div className="cz-menu" role="menu" id={id} aria-label={label} ref={list} onKeyDown={onKey} tabIndex={-1}>
+          {items.map((item) => (
+            <button
+              key={item.label}
+              type="button"
+              role="menuitem"
+              tabIndex={-1}
+              className={item.danger ? "cz-menu-item danger" : "cz-menu-item"}
+              aria-keyshortcuts={item.hint}
+              onClick={() => pick(item)}
+            >
+              <span className="cz-menu-text">
+                {item.label}
+                {item.sub && <small>{item.sub}</small>}
+              </span>
+              {item.hint && (
+                <kbd className="cz-key" aria-hidden="true">
+                  {item.hint}
+                </kbd>
+              )}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

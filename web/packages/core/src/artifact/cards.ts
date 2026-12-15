@@ -1,0 +1,55 @@
+import type { QuestionView, ReplyView, ThreadView } from "../api.gen.ts";
+
+/** An answer you sent: the agent may not have picked it up yet, so it can be taken back. */
+export interface AnsweredCard {
+  question: QuestionView;
+  reply: ReplyView;
+  /** True while the agent has not picked it up (plan R32, reply-take-back). */
+  canTakeBack: boolean;
+}
+
+/** The request cards on an artifact, in the order they show above its body (plan §5.4). */
+export interface ArtifactCards {
+  /** The agent asked for your OK (cadenza post --review). */
+  review?: QuestionView;
+  /** Open questions; the ones the agent is blocked on first. */
+  questions: QuestionView[];
+  /** Your answers on the latest round, or still waiting to be picked up. */
+  answered: AnsweredCard[];
+}
+
+/**
+ * Which cards an artifact shows. Cards only appear when an agent asks (R32):
+ * an open review, open questions, then your recent answers, so you can see
+ * whether the agent has them and take one back while it hasn't.
+ */
+export function artifactCards(view: ThreadView): ArtifactCards {
+  const open = view.questions.filter((q) => q.status === "open");
+  const review = open.filter((q) => q.review).sort((a, b) => b.created_at - a.created_at)[0];
+  const questions = open
+    .filter((q) => !q.review)
+    .sort((a, b) => Number(b.waiting) - Number(a.waiting) || a.created_at - b.created_at);
+  return { review, questions, answered: answeredCards(view) };
+}
+
+function answeredCards(view: ThreadView): AnsweredCard[] {
+  const latestPost = [...view.posts].sort((a, b) => b.seq - a.seq)[0]?.id;
+  const byQuestion = new Map<string, ReplyView>();
+  for (const r of view.replies) if (r.question) byQuestion.set(r.question, r);
+  const cards: AnsweredCard[] = [];
+  for (const q of view.questions) {
+    const reply = byQuestion.get(q.id);
+    if (q.status !== "answered" || !reply) continue;
+    const recent = !q.post_id || q.post_id === latestPost;
+    if (!reply.delivered || recent) cards.push({ question: q, reply, canTakeBack: !reply.delivered });
+  }
+  return cards.sort((a, b) => b.reply.created_at - a.reply.created_at);
+}
+
+/** What an answered card says you sent: "You approved", "You answered Retry once · “note”". */
+export function answerSummary(reply: ReplyView): string {
+  if (reply.verdict === "approve") return "You approved";
+  if (reply.verdict === "request_changes") return reply.text ? `You asked for changes · “${reply.text}”` : "You asked for changes";
+  const note = reply.text ? ` · “${reply.text}”` : "";
+  return reply.choice ? `You answered ${reply.choice}${note}` : `You answered${note || " with files"}`;
+}

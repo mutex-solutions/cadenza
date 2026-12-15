@@ -1,0 +1,199 @@
+import { describe, expect, it } from "vitest";
+import type { AccessRequest, QuestionView, ReplyView, ThreadView } from "../api.gen.ts";
+import {
+  answerSummary,
+  agoText,
+  artifactCards,
+  artifactCrumbs,
+  artifactMeta,
+  decisionMessage,
+  expiresIn,
+  grantLabel,
+  isOwnArtifact,
+  looksSecret,
+  openRequestsFor,
+  prefixLine,
+  ruleLabel,
+  uploadProblem,
+  uploadTitle,
+  wrapSelection,
+  type Names,
+} from "./index.ts";
+
+const q = (id: string, extra: Partial<QuestionView> = {}): QuestionView => ({
+  id,
+  post_id: "p2",
+  text_html: "<p>?</p>",
+  waiting: false,
+  status: "open",
+  created_at: 10,
+  ...extra,
+});
+const reply = (id: string, question: string, extra: Partial<ReplyView> = {}): ReplyView => ({
+  id,
+  kind: "answer",
+  thread: "t1",
+  question,
+  delivered: false,
+  created_at: 20,
+  ...extra,
+});
+const post = (id: string, seq: number) => ({ id, seq, title: "", attachments: [], created_at: seq });
+const view = (questions: QuestionView[], replies: ReplyView[] = []): ThreadView => ({
+  thread: { id: "t1", title: "T", status: "active", machine: "vm0", agent: "codex", posts: 2, open_questions: 0, updated_at: 0 },
+  posts: [post("p1", 1), post("p2", 2)],
+  questions,
+  replies,
+});
+
+describe("artifactCards", () => {
+  it("puts the newest open review apart and the waiting questions first", () => {
+    const c = artifactCards(
+      view([q("a", { created_at: 1 }), q("b", { waiting: true, created_at: 5 }), q("r1", { review: true, created_at: 1 }), q("r2", { review: true, created_at: 9 })]),
+    );
+    expect(c.review?.id).toBe("r2");
+    expect(c.questions.map((x) => x.id)).toEqual(["b", "a"]);
+  });
+
+  it("shows answers the agent hasn't picked up, and picked-up ones only on the latest round", () => {
+    const c = artifactCards(
+      view(
+        [
+          q("old", { status: "answered", post_id: "p1" }),
+          q("oldPending", { status: "answered", post_id: "p1" }),
+          q("new", { status: "answered", post_id: "p2" }),
+          q("gone", { status: "dismissed" }),
+        ],
+        [
+          reply("r1", "old", { delivered: true }),
+          reply("r2", "oldPending", { created_at: 30 }),
+          reply("r3", "new", { delivered: true, created_at: 25 }),
+        ],
+      ),
+    );
+    expect(c.answered.map((a) => [a.question.id, a.canTakeBack])).toEqual([
+      ["oldPending", true],
+      ["new", false],
+    ]);
+    expect(c.review).toBeUndefined();
+  });
+});
+
+describe("answerSummary", () => {
+  it("says what you sent", () => {
+    expect(answerSummary(reply("r", "q", { verdict: "approve" }))).toBe("You approved");
+    expect(answerSummary(reply("r", "q", { verdict: "request_changes", text: "fix A" }))).toBe("You asked for changes · “fix A”");
+    expect(answerSummary(reply("r", "q", { verdict: "request_changes" }))).toBe("You asked for changes");
+    expect(answerSummary(reply("r", "q", { choice: "Retry", text: "once" }))).toBe("You answered Retry · “once”");
+    expect(answerSummary(reply("r", "q", {}))).toBe("You answered with files");
+  });
+});
+
+const names: Names = {
+  machines: [{ id: "m_1", name: "vm0", created_at: 0, last_seen_at: 0, sessions: 1 }],
+  sessions: [{ id: "s_3f2abc", machine_id: "m_1", machine: "vm0", agent: "claude-code", created_at: 0, last_used_at: 0 }],
+};
+
+describe("access words", () => {
+  it("names the rule", () => {
+    expect(ruleLabel({ rule: "follow" }, 2, names)).toBe("Follow the level: Same machine");
+    expect(ruleLabel({ rule: "owner" }, 2, names)).toBe("Only you");
+    expect(ruleLabel({ rule: "machine", machine_id: "m_1" }, 2, names)).toBe("Agents on vm0");
+    expect(ruleLabel({ rule: "machine", machine_id: "m_x" }, 2, names)).toBe("Agents on m_x");
+    expect(ruleLabel({ rule: "agents" }, 2, names)).toBe("All my agents");
+  });
+
+  it("names grants", () => {
+    expect(grantLabel({ scope: "machine", subject_id: "m_1" }, names)).toBe("Agents on vm0");
+    expect(grantLabel({ scope: "session", subject_id: "s_3f2abc" }, names)).toBe("Claude Code · 3f2a");
+    expect(grantLabel({ scope: "session", subject_id: "s_zzzz99" }, names)).toBe("Session zzzz");
+  });
+
+  const req = (id: string, extra: Partial<AccessRequest> = {}): AccessRequest => ({
+    id,
+    artifact_id: "t1",
+    session_id: "s_3f2abc",
+    machine_id: "m_1",
+    status: "open",
+    created_at: 5,
+    expires_at: 1000,
+    ...extra,
+  });
+
+  it("keeps open, unexpired requests for this artifact, oldest first", () => {
+    const got = openRequestsFor(
+      [req("b", { created_at: 9 }), req("a"), req("x", { artifact_id: "t2" }), req("d", { status: "denied" }), req("e", { expires_at: 50 })],
+      "t1",
+      100,
+    );
+    expect(got.map((r) => r.id)).toEqual(["a", "b"]);
+  });
+
+  it("says when a request expires", () => {
+    expect(expiresIn(60 * 60_000 * 23, 0)).toBe("expires in 23 h");
+    expect(expiresIn(12 * 60_000, 0)).toBe("expires in 12 min");
+    expect(expiresIn(0, 10)).toBe("expires in 1 min");
+  });
+
+  it("says what a decision did", () => {
+    const r = req("a");
+    expect(decisionMessage("allow", r, names)).toBe("Agents on vm0 can read this");
+    expect(decisionMessage("allow-session", r, names)).toBe("Claude Code · 3f2a can read this");
+    expect(decisionMessage("deny", r, names)).toBe("You said no to Claude Code · 3f2a");
+    expect(decisionMessage("deny-mute-session", r, names)).toBe("You said no to Claude Code · 3f2a, and muted it");
+    expect(decisionMessage("deny-mute-machine", r, names)).toBe("You said no, and muted vm0");
+  });
+});
+
+describe("heading", () => {
+  const t = { title: "Nightly", machine: "vm0", agent: "claude-code", updated_at: 0, posts: 3 };
+  it("tells your own artifacts apart", () => {
+    expect(isOwnArtifact({ kind: "canvas" })).toBe(true);
+    expect(isOwnArtifact({ kind: "upload" })).toBe(true);
+    expect(isOwnArtifact({ kind: "post" })).toBe(false);
+    expect(isOwnArtifact({})).toBe(false);
+  });
+  it("builds the path", () => {
+    expect(artifactCrumbs(t)).toEqual([{ label: "vm0" }, { label: "Claude Code" }, { label: "Nightly", current: true }]);
+    expect(artifactCrumbs({ ...t, kind: "canvas" })).toEqual([{ label: "Yours" }, { label: "Nightly", current: true }]);
+  });
+  it("says when as a phrase", () => {
+    expect(agoText(0, 1000)).toBe("just now");
+    expect(agoText(0, 4 * 60_000)).toBe("4 min ago");
+  });
+  it("writes the meta line", () => {
+    expect(artifactMeta({ ...t, kind: "canvas" }, 5 * 60_000)).toBe("Canvas · version 3 · edited 5 min ago");
+    expect(artifactMeta({ ...t, kind: "upload" }, 1000)).toBe("Upload · just now");
+    expect(artifactMeta(t, 3 * 3600_000)).toBe("Round 3 · 3 h ago");
+    expect(artifactMeta({ ...t, posts: 1 }, 30 * 86400_000)).toBe("1970-01-01");
+  });
+});
+
+describe("uploads", () => {
+  it("refuses secret files like the CLI does", () => {
+    for (const n of [".env", ".env.local", "id_rsa", "server.pem", "dir/prod.key", "credentials.json"]) expect(looksSecret(n)).toBe(true);
+    for (const n of [".env.example", "notes.md", "photo.png", "keys.txt"]) expect(looksSecret(n)).toBe(false);
+  });
+  it("explains why a file can't go", () => {
+    expect(uploadProblem({ name: ".env", size: 10, type: "text/plain" })).toMatch(/secret/);
+    expect(uploadProblem({ name: "a.pdf", size: 26 << 20, type: "application/pdf" })).toMatch(/Over 25 MB/);
+    expect(uploadProblem({ name: "a.mp4", size: 26 << 20, type: "video/mp4" })).toBeNull();
+    expect(uploadProblem({ name: "a.txt", size: 0, type: "text/plain" })).toMatch(/empty/);
+  });
+  it("names an upload of several files", () => {
+    expect(uploadTitle(["a.png"])).toBe("a.png");
+    expect(uploadTitle(["a.png", "b.png", "c.png"])).toBe("a.png and 2 more");
+    expect(uploadTitle([])).toBe("Upload");
+  });
+});
+
+describe("markdown editing", () => {
+  it("wraps the selection", () => {
+    expect(wrapSelection({ text: "make it bold", start: 8, end: 12 }, "**", "**")).toEqual({ text: "make it **bold**", start: 10, end: 14 });
+    expect(wrapSelection({ text: "", start: 0, end: 0 }, "**", "**", "bold")).toEqual({ text: "**bold**", start: 2, end: 6 });
+  });
+  it("prefixes the current line", () => {
+    expect(prefixLine({ text: "one\ntwo", start: 5, end: 5 }, "## ")).toEqual({ text: "one\n## two", start: 8, end: 8 });
+    expect(prefixLine({ text: "one", start: 0, end: 0 }, "- ")).toEqual({ text: "- one", start: 2, end: 2 });
+  });
+});
