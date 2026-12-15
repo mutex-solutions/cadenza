@@ -31,7 +31,6 @@ const (
 // Local-mode web session; the session's token hash follows.
 const ParentWebSession = "ws:"
 
-
 // Device is a browser or phone where someone is signed in (words.md). Its
 // token is a browser's session cookie or an app's access token.
 type Device struct {
