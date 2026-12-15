@@ -15,13 +15,14 @@ import (
 // racePairs is how many use cases race an end in each round.
 const racePairs = raceCalls / 2
 
-// raceSides runs act and end for each of n pairs, all at once. The first
+// raceSides runs act and end for each of racePairs pairs, all at once. The first
 // half of the pairs race head on. In the other half one side waits until the
 // other is done, the act first in even pairs and the end first in odd ones,
 // so that both orders always occur: on SQLite, which runs one write at a
 // time, and where one side is slower (it reads first), a head-on race can
 // end in one order every time.
-func raceSides(n int, act, end func(p int)) {
+func raceSides(act, end func(p int)) {
+	n := racePairs
 	done := make([]chan struct{}, n)
 	for p := range done {
 		done[p] = make(chan struct{})
@@ -192,7 +193,7 @@ func runEndRace(t *testing.T, s Store, c endRace) {
 	pairs := newRacePairs(t, s)
 	errs, wentFirst := make([]error, racePairs), make([]bool, racePairs)
 	endErrs := make([]error, racePairs)
-	raceSides(racePairs,
+	raceSides(
 		func(p int) { wentFirst[p], errs[p] = c.act(svc, pairs[p]) },
 		func(p int) { endErrs[p] = svc.end(pairs[p], c.remove) })
 	var first int
@@ -265,7 +266,7 @@ func testDecideTwice(t *testing.T, s Store) {
 	svc := newRaceServices(s)
 	pairs := newRacePairs(t, s)
 	allows, denies := make([]error, racePairs), make([]error, racePairs)
-	raceSides(racePairs,
+	raceSides(
 		func(p int) {
 			allows[p] = svc.perms.DecideRequest(ctx, owner, pairs[p].requestID, spec.DecisionAllowSession)
 		},

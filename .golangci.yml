@@ -29,9 +29,13 @@ linters:
     - nilerr
     - ineffassign
     - unused
+    - unparam
     - nolintlint
 
   settings:
+    unparam:
+      # Exported functions are an API; deadcode checks whether they are used.
+      check-exported: false
     gocyclo:
       # Guidelines §4: complexity 10 is a warning in review, 15 fails.
       min-complexity: 15
@@ -299,6 +303,9 @@ linters:
       - std-error-handling
       - common-false-positives
     rules:
+      # Test helpers may take a parameter every current test passes the same way.
+      - path: _test\.go$
+        linters: [unparam]
       # Baseline: functions already over the complexity limit when the check
       # started (2026-12). Split one when you touch it, then delete its line;
       # never add to this list.

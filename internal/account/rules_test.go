@@ -2,7 +2,6 @@ package account
 
 import (
 	"encoding/json"
-	"net/netip"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -22,23 +21,6 @@ func TestNormalizeEmail(t *testing.T) {
 	for in, want := range cases {
 		if got := NormalizeEmail(in); got != want {
 			t.Errorf("NormalizeEmail(%q) = %q, want %q", in, got, want)
-		}
-	}
-}
-
-// Local mode answers this computer and private networks, never the internet (R34).
-func TestLocalAllows(t *testing.T) {
-	local := []string{"127.0.0.1", "::1", "10.1.2.3", "192.168.1.20", "172.17.0.2", "100.101.102.103", "fd7a:115c:a1e0::1",
-		"fe80::1", "::ffff:192.168.0.5", "192.0.2.1"}
-	public := []string{"8.8.8.8", "1.1.1.1", "2606:4700:4700::1111", "172.32.0.1", "100.128.0.1", "::ffff:8.8.8.8"}
-	for _, a := range local {
-		if !LocalAllows(netip.MustParseAddr(a)) {
-			t.Errorf("%s is local", a)
-		}
-	}
-	for _, a := range public {
-		if LocalAllows(netip.MustParseAddr(a)) {
-			t.Errorf("%s is on the internet", a)
 		}
 	}
 }

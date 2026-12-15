@@ -60,12 +60,6 @@ func (l Link) String() string {
 	return l.Scheme + "://" + l.Host + "/" + paths[l.Kind] + "/" + l.ID
 }
 
-// OpenInApp is the address of the Open in Cadenza button for a canonical
-// link: cadenza://open?url=<link>. The app opens it like a pasted link.
-func OpenInApp(link string) string {
-	return "cadenza://open?url=" + url.QueryEscape(link)
-}
-
 // unwrapOpenIn returns the link inside a cadenza://open?url=… address.
 func unwrapOpenIn(raw string) (string, bool) {
 	u, err := url.Parse(raw)

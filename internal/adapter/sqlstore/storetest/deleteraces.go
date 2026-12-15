@@ -46,7 +46,7 @@ func raceDeletes(t *testing.T, s Store, act, del func(id string) error) []string
 		ids[i] = ownerCanvas(t, s, fmt.Sprintf("Doomed %d", i)).ID
 	}
 	errs := make([]error, raceCalls)
-	raceSides(racePairs, func(p int) { errs[2*p] = act(ids[p]) }, func(p int) { errs[2*p+1] = del(ids[p]) })
+	raceSides(func(p int) { errs[2*p] = act(ids[p]) }, func(p int) { errs[2*p+1] = del(ids[p]) })
 	for i, err := range errs {
 		foundGone := i%2 == 0 && kernel.Is(err, kernel.KindNotFound) // act came after the delete
 		if err != nil && !foundGone {

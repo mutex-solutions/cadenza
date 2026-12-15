@@ -1,4 +1,4 @@
-.PHONY: build install clean test test-postgres lint lint-go lint-web lint-repo size-baseline fmt gen check bench bench-server web
+.PHONY: build install clean test test-postgres lint lint-go lint-dead lint-web lint-repo size-baseline fmt gen check bench bench-server web
 
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -ldflags "-s -w -X main.Version=$(VERSION)"
@@ -33,10 +33,15 @@ test-postgres:
 # its first job. The web part needs `cd web && pnpm install` once.
 lint: lint-go lint-repo lint-web
 
-lint-go:
+lint-go: lint-dead
 	@test -z "$$(gofmt -l .)" || (echo "gofmt needed:"; gofmt -l .; exit 1)
 	go vet $(GOTAGS) ./...
 	$(GOLANGCI_LINT) run ./...
+
+# Functions no program reaches, with and without tests as roots
+# (scripts/deadcode-allow.txt lists the few kept on purpose).
+lint-dead:
+	./scripts/deadcode.sh
 
 # File and function sizes, baselines that only shrink (compared with
 # origin/main) and dependency licences.

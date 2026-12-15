@@ -138,7 +138,7 @@ func runOwnerRace(t *testing.T, s Store, lib *library.Service, r ownerRace) {
 		ids[i] = ownerCanvas(t, s, fmt.Sprintf("Canvas %d", i)).ID
 	}
 	errs := make([]error, raceCalls)
-	raceSides(racePairs, func(p int) { errs[2*p] = r.act(lib, ids[p]) }, func(p int) { errs[2*p+1] = r.end(lib, ids[p]) })
+	raceSides(func(p int) { errs[2*p] = r.act(lib, ids[p]) }, func(p int) { errs[2*p+1] = r.end(lib, ids[p]) })
 	for i, err := range errs {
 		if err != nil {
 			t.Fatalf("call %d: %v", i, err)

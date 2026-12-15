@@ -150,6 +150,8 @@ jobs:
           version: v2.15.0
       - name: go vet
         run: go vet -tags nodynamic ./...
+      - name: Dead code
+        run: make lint-dead
 
   lint-web:
     name: Lint web (ESLint, imports, duplicates, Prettier, types)

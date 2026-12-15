@@ -89,12 +89,6 @@ type Inputs struct {
 	History []result.Run
 }
 
-// Compare judges head runs against base runs. Base may be empty (main has no
-// benchmark yet): then only the budgets are checked.
-func Compare(base, head []result.Run) Report {
-	return Judge(Inputs{Base: base, Head: head})
-}
-
 // Judge judges in.Head against in.Base, with the one-off checks from
 // in.Health, and fails when runs are missing.
 func Judge(in Inputs) Report {

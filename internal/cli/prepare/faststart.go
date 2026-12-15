@@ -29,7 +29,7 @@ func needsFastStart(boxes []box) bool {
 // bytes in the new layout. If an offset no longer fits in stco, all stco
 // boxes become co64. The other boxes are copied unchanged and in order.
 func fastStart(r io.ReaderAt, size int64, w io.Writer) error {
-	boxes, err := readBoxes(r, 0, size)
+	boxes, err := readBoxes(r, size)
 	if err != nil {
 		return err
 	}

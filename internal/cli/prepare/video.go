@@ -156,7 +156,7 @@ func checkMP4(path string, size int64, opts Options) (p *Prepared, why string, e
 		return nil, "", kernel.Internal(err, "cannot open %s", path)
 	}
 	defer f.Close()
-	boxes, err := readBoxes(f, 0, size)
+	boxes, err := readBoxes(f, size)
 	if err != nil {
 		return nil, "", kernel.Invalid("%s is not a readable MP4: %v", filepath.Base(path), err).
 			WithFix("%s", ffmpegFix(path, convertedName(path)))

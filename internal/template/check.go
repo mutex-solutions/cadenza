@@ -132,13 +132,13 @@ func (c *checker) field(m map[string]any, where, key, shape string) (any, bool) 
 	return v, true
 }
 
-// optStr copies an optional string field of m into out.
-func (c *checker) optStr(m, out map[string]any, where, key string, limit int) {
+// optStr copies an optional short string field of m into out.
+func (c *checker) optStr(m, out map[string]any, where, key string) {
 	v, ok := m[key]
 	if !ok || v == nil {
 		return
 	}
-	if s, ok := c.str(fmt.Sprintf("%s field %q", where, key), v, limit, false); ok {
+	if s, ok := c.str(fmt.Sprintf("%s field %q", where, key), v, MaxShortChars, false); ok {
 		out[key] = s
 	}
 }
@@ -244,7 +244,7 @@ func checkGallery(c *checker, where string, v any, lim int) any {
 				o["file"] = t
 			}
 		}
-		c.optStr(m, o, w, "caption", MaxShortChars)
+		c.optStr(m, o, w, "caption")
 		out = append(out, o)
 	}
 	return out
@@ -264,7 +264,7 @@ func checkCompare(c *checker, where string, v any) any {
 			}
 		}
 	}
-	c.optStr(m, out, where, "caption", MaxShortChars)
+	c.optStr(m, out, where, "caption")
 	return out
 }
 
@@ -378,7 +378,7 @@ func checkMetrics(c *checker, where string, v any, lim int) any {
 				}
 			}
 		}
-		c.optStr(m, o, w, "unit", MaxShortChars)
+		c.optStr(m, o, w, "unit")
 		if g, present := m["good"]; present && g != nil {
 			if s, isStr := g.(string); isStr && (s == "up" || s == "down") {
 				o["good"] = s
@@ -418,8 +418,8 @@ func checkCode(c *checker, where string, v any) any {
 			out["code"] = s
 		}
 	}
-	c.optStr(m, out, where, "language", MaxShortChars)
-	c.optStr(m, out, where, "filename", MaxShortChars)
+	c.optStr(m, out, where, "language")
+	c.optStr(m, out, where, "filename")
 	return out
 }
 
@@ -440,7 +440,7 @@ func checkDiff(c *checker, where string, v any) any {
 			}
 		}
 	}
-	c.optStr(m, out, where, "filename", MaxShortChars)
+	c.optStr(m, out, where, "filename")
 	return out
 }
 

@@ -3,6 +3,7 @@ package links
 import (
 	"context"
 	"encoding/json"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -37,10 +38,7 @@ func TestStringIsCanonical(t *testing.T) {
 	if got := l.String(); got != "https://h.io/a/t_1" {
 		t.Fatalf("String = %q", got)
 	}
-	if got := OpenInApp(l.String()); got != "cadenza://open?url=https%3A%2F%2Fh.io%2Fa%2Ft_1" {
-		t.Fatalf("OpenInApp = %q", got)
-	}
-	back, err := Parse(OpenInApp(l.String()))
+	back, err := Parse("cadenza://open?url=" + url.QueryEscape(l.String()))
 	if err != nil || back != l {
 		t.Fatalf("round trip = %+v, %v", back, err)
 	}

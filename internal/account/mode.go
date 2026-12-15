@@ -2,7 +2,6 @@ package account
 
 import (
 	"context"
-	"net/netip"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
@@ -70,30 +69,4 @@ func (s *Service) SetMode(ctx context.Context, actor kernel.OwnerID, mode string
 	}
 	s.mode.Store(mode)
 	return s.ServerMode(), nil
-}
-
-// LocalAllows reports whether Local mode answers a client at addr: this
-// computer and private networks (home, office, VPNs such as Tailscale), never
-// an address routed on the internet (R34).
-func LocalAllows(addr netip.Addr) bool {
-	addr = addr.Unmap()
-	if addr.IsLoopback() || addr.IsPrivate() || addr.IsLinkLocalUnicast() {
-		return true
-	}
-	for _, p := range notOnTheInternet {
-		if p.Contains(addr) {
-			return true
-		}
-	}
-	return false
-}
-
-// notOnTheInternet are ranges that are never routed on the public internet
-// beyond the private ones netip knows.
-var notOnTheInternet = []netip.Prefix{
-	netip.MustParsePrefix("100.64.0.0/10"),   // carrier-grade NAT; Tailscale
-	netip.MustParsePrefix("192.0.2.0/24"),    // documentation (TEST-NET-1)
-	netip.MustParsePrefix("198.51.100.0/24"), // documentation (TEST-NET-2)
-	netip.MustParsePrefix("203.0.113.0/24"),  // documentation (TEST-NET-3)
-	netip.MustParsePrefix("2001:db8::/32"),   // documentation
 }
