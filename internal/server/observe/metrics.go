@@ -24,6 +24,7 @@ type Requests struct {
 	mu     sync.RWMutex
 	counts map[routeStatus]*atomic.Uint64
 	times  map[string]*histogram
+	panics atomic.Uint64
 }
 
 type routeStatus struct {
@@ -102,6 +103,8 @@ func (m *Requests) WriteTo(w io.Writer) (int64, error) {
 	for _, r := range routes {
 		m.times[r].write(cw, quote(r))
 	}
+	header(cw, "cadenza_http_panics_total", "counter", "Requests whose handler panicked (each is in the log with its request id).")
+	fmt.Fprintf(cw, "cadenza_http_panics_total %d\n", m.panics.Load())
 	return cw.n, cw.err
 }
 

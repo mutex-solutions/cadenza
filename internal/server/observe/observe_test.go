@@ -135,3 +135,44 @@ func BenchmarkHandler(b *testing.B) {
 		h.ServeHTTP(httptest.NewRecorder(), req)
 	}
 }
+
+// A panic is logged with the request id, counted and answered with 500
+// (review of #42).
+func TestHandlerRecoversPanics(t *testing.T) {
+	m := NewRequests()
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /boom/{id}", func(http.ResponseWriter, *http.Request) { panic("bad state") })
+	var logs bytes.Buffer
+	h := Handler(mux, slog.New(slog.NewTextHandler(&logs, nil)), m)
+	req := httptest.NewRequest(http.MethodGet, "/boom/secret-id", nil)
+	req.Header.Set(spec.HeaderRequestID, "trace-7")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("status %d", rec.Code)
+	}
+	for _, want := range []string{"msg=panic", "request_id=trace-7", `route="GET /boom/{id}"`, `panic="bad state"`, "stack="} {
+		if !strings.Contains(logs.String(), want) {
+			t.Errorf("log lacks %s: %s", want, logs.String())
+		}
+	}
+	if strings.Contains(logs.String(), "secret-id") {
+		t.Fatal("the raw path must not be logged")
+	}
+	var out bytes.Buffer
+	if _, err := m.WriteTo(&out); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"cadenza_http_panics_total 1", `cadenza_http_requests_total{route="GET /boom/{id}",status="500"} 1`} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("metrics lack %s", want)
+		}
+	}
+	defer func() {
+		if p := recover(); p != http.ErrAbortHandler {
+			t.Fatalf("ErrAbortHandler must pass through: %v", p)
+		}
+	}()
+	mux.HandleFunc("GET /abort", func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) })
+	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/abort", nil))
+}

@@ -1,8 +1,10 @@
 package observe
 
 import (
+	"fmt"
 	"log/slog"
 	"net/http"
+	"runtime/debug"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/spec"
@@ -13,11 +15,12 @@ const unmatched = "unmatched"
 
 // Handler wraps next with request ids, a log line and metrics per request.
 // quiet routes (health checks, scrapes) log at debug level only, so a
-// probe every few seconds does not fill the log.
+// probe every few seconds does not fill the log. A handler that panics is
+// logged with the request id and its stack, counted, and answered with 500.
 func Handler(next http.Handler, log *slog.Logger, m *Requests, quiet ...string) http.Handler {
-	isQuiet := map[string]bool{}
+	o := &observer{log: log, m: m, quiet: map[string]bool{}}
 	for _, q := range quiet {
-		isQuiet[q] = true
+		o.quiet[q] = true
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
@@ -27,28 +30,59 @@ func Handler(next http.Handler, log *slog.Logger, m *Requests, quiet ...string) 
 		}
 		w.Header().Set(spec.HeaderRequestID, id)
 		rec := &recorder{ResponseWriter: w}
+		defer func() {
+			if p := recover(); p != nil {
+				if p == any(http.ErrAbortHandler) {
+					panic(p) // net/http's way to drop a connection on purpose
+				}
+				o.recovered(rec, r, id, p)
+			}
+			o.finish(rec, r, id, time.Since(start))
+		}()
 		next.ServeHTTP(rec, r)
-		// The ServeMux that routed the request wrote the pattern it matched
-		// into r ("GET /v1/threads/{id}"): ids from the path never reach a
-		// label or the log.
-		route := r.Pattern
-		if route == "" {
-			route = unmatched
-		}
-		d := time.Since(start)
-		status := rec.statusCode()
-		m.Observe(route, status, d)
-		level := slog.LevelInfo
-		if isQuiet[route] {
-			level = slog.LevelDebug
-		}
-		ctx := r.Context()
-		if log.Enabled(ctx, level) {
-			log.LogAttrs(ctx, level, "request", slog.String("request_id", id), slog.String("method", r.Method),
-				slog.String("route", route), slog.Int("status", status),
-				slog.Float64("duration_ms", float64(d.Microseconds())/1000), slog.Int64("bytes", rec.bytes))
-		}
 	})
+}
+
+// observer is where Handler reports each request.
+type observer struct {
+	log   *slog.Logger
+	m     *Requests
+	quiet map[string]bool
+}
+
+// recovered logs and counts a panic, and answers 500 if nothing was sent.
+func (o *observer) recovered(rec *recorder, r *http.Request, id string, p any) {
+	o.m.panics.Add(1)
+	o.log.LogAttrs(r.Context(), slog.LevelError, "panic", slog.String("request_id", id), slog.String("method", r.Method),
+		slog.String("route", routeOf(r)), slog.String("panic", fmt.Sprint(p)), slog.String("stack", string(debug.Stack())))
+	if rec.status == 0 {
+		http.Error(rec, "something went wrong on the server", http.StatusInternalServerError)
+	}
+}
+
+// routeOf is the pattern the ServeMux matched ("GET /v1/threads/{id}"), so
+// ids from the path never reach a label or the log.
+func routeOf(r *http.Request) string {
+	if r.Pattern == "" {
+		return unmatched
+	}
+	return r.Pattern
+}
+
+// finish records a request in the metrics and the log.
+func (o *observer) finish(rec *recorder, r *http.Request, id string, d time.Duration) {
+	route, status := routeOf(r), rec.statusCode()
+	o.m.Observe(route, status, d)
+	level := slog.LevelInfo
+	if o.quiet[route] {
+		level = slog.LevelDebug
+	}
+	ctx := r.Context()
+	if o.log.Enabled(ctx, level) {
+		o.log.LogAttrs(ctx, level, "request", slog.String("request_id", id), slog.String("method", r.Method),
+			slog.String("route", route), slog.Int("status", status),
+			slog.Float64("duration_ms", float64(d.Microseconds())/1000), slog.Int64("bytes", rec.bytes))
+	}
 }
 
 // recorder notes the status and the size of a response. It passes Flush
