@@ -92,6 +92,7 @@ func New(d Deps) *API {
 	a := &API{d: d, mux: http.NewServeMux(), limiter: newLimiter(d.Clock)}
 	hs := a.accessHandlers()
 	maps.Copy(hs, a.agentRoutes())
+	maps.Copy(hs, a.catalogRoutes())
 	maps.Copy(hs, a.pairingRoutes())
 	maps.Copy(hs, a.ownerRoutes())
 	maps.Copy(hs, a.machineRoutes())
