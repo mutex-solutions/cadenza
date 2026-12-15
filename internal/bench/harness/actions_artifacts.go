@@ -27,17 +27,17 @@ func artifactActions() []Action {
 			return Call{Method: "POST", Path: "/v1/artifacts/uploads", Token: w.owner,
 				Body: spec.UploadArtifactInput{Title: fmt.Sprintf("Screenshots %d", i), Files: []media.FileRef{w.file}}}
 		}},
-		{Name: "owner-draft-save", Endpoint: "draft-save", Setup: drafts, Call: func(w *World, i int) Call {
+		{Name: "owner-draft-save", Endpoint: "draft-save", Setup: drafts, MaxSamples: draftSamples, Call: func(w *World, i int) Call {
 			return Call{Method: "POST", Path: "/v1/drafts", Token: w.owner,
 				Body: spec.DraftInput{ID: w.queue[0], Title: "Checkout copy rules", Body: canvasBody + fmt.Sprint(i)}}
 		}},
-		{Name: "owner-draft-publish", Endpoint: "draft-publish", Setup: drafts, Call: func(w *World, i int) Call {
+		{Name: "owner-draft-publish", Endpoint: "draft-publish", Setup: drafts, MaxSamples: draftSamples, Call: func(w *World, i int) Call {
 			return Call{Method: "POST", Path: "/v1/drafts/" + w.queue[i] + "/publish", Token: w.owner}
 		}},
-		{Name: "owner-draft-discard", Endpoint: "draft-discard", Setup: drafts, Call: func(w *World, i int) Call {
+		{Name: "owner-draft-discard", Endpoint: "draft-discard", Setup: drafts, MaxSamples: draftSamples, Call: func(w *World, i int) Call {
 			return Call{Method: "DELETE", Path: "/v1/drafts/" + w.queue[i], Token: w.owner}
 		}},
-		{Name: "owner-draft", Endpoint: "draft", Setup: drafts, Call: func(w *World, i int) Call {
+		{Name: "owner-draft", Endpoint: "draft", Setup: drafts, MaxSamples: draftSamples, Call: func(w *World, i int) Call {
 			return Call{Method: "GET", Path: "/v1/drafts/" + w.queue[i], Token: w.owner}
 		}},
 		{Name: "owner-drafts", Endpoint: "drafts", Call: func(w *World, _ int) Call {
@@ -78,8 +78,23 @@ func ownerFile(ctx context.Context, w *World, _ int) error {
 	return fmt.Errorf("no thread in the library holds a file")
 }
 
-// drafts saves n new canvas drafts and queues them.
+// draftSamples is how many calls the draft actions time: their setup
+// keeps a draft per call (and a few warm-up calls), which must fit under
+// the cap of spec.MaxDrafts per owner.
+const draftSamples = spec.MaxDrafts - 50
+
+// drafts discards the drafts earlier actions left, then saves n new canvas
+// drafts and queues them.
 func drafts(ctx context.Context, w *World, n int) error {
+	var left spec.DraftList
+	if _, err := w.c.Do(ctx, Call{Method: "GET", Path: "/v1/drafts", Token: w.owner}, &left); err != nil {
+		return err
+	}
+	for _, d := range left.Drafts {
+		if _, err := w.c.Do(ctx, Call{Method: "DELETE", Path: "/v1/drafts/" + d.ID, Token: w.owner}, nil); err != nil {
+			return err
+		}
+	}
 	w.queue = w.queue[:0]
 	for i := range n {
 		var out spec.DraftOutput
