@@ -21,3 +21,17 @@ describe("app.json", () => {
     expect(app.expo.plugins).toContain("./plugins/cleartext.js");
   });
 });
+
+describe("app.json for iOS, links and sharing", () => {
+  const expo = appJson.expo as unknown as { scheme: string; platforms: string[]; ios: { bundleIdentifier: string }; plugins: unknown[] };
+  it("builds for both phones from the same code (ADR-0004)", () => {
+    expect(expo.platforms).toEqual(["android", "ios"]);
+    expect(expo.ios.bundleIdentifier).toBe("dev.cadenza.app");
+  });
+  it("answers cadenza:// links (Open in Cadenza, sign-in returns)", () => {
+    expect(expo.scheme).toBe("cadenza");
+  });
+  it("is a share target on both phones", () => {
+    expect(expo.plugins.some((p) => Array.isArray(p) && p[0] === "expo-share-intent")).toBe(true);
+  });
+});

@@ -32,7 +32,7 @@ func TestFor(t *testing.T) {
 		{"web app only", []string{"web/apps/web/src/main.tsx"}, Set{Web: true}},
 		{"shared package", []string{"web/packages/core/src/sync.ts"}, Set{Web: true, Android: true, E2E: true}},
 		{"lockfile", []string{"web/pnpm-lock.yaml"}, Set{Web: true, Android: true, E2E: true}},
-		{"phone app", []string{"web/apps/android/app/index.tsx"}, Set{Web: true, Android: true, E2E: true}},
+		{"phone app", []string{"web/apps/mobile/app/index.tsx"}, Set{Web: true, Android: true, E2E: true}},
 		{"phone e2e script", []string{"scripts/android-e2e.sh"}, Set{Go: true, Android: true, E2E: true}},
 		{"phone workflow", []string{".github/workflows/android-e2e.yml"}, Set{Android: true, E2E: true}},
 		{"image", []string{"Dockerfile"}, Set{Go: true, Web: true}},

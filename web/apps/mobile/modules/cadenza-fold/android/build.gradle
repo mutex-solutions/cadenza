@@ -1,5 +1,5 @@
 // Local Expo module: reports the hinge of a foldable through Jetpack
-// WindowManager. Autolinked from web/apps/android/modules.
+// WindowManager. Autolinked from web/apps/mobile/modules.
 apply plugin: 'com.android.library'
 apply plugin: 'kotlin-android'
 apply plugin: 'expo-module-gradle-plugin'

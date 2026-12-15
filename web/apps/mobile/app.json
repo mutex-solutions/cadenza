@@ -6,8 +6,10 @@
     "orientation": "default",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
+    "scheme": "cadenza",
     "platforms": [
-      "android"
+      "android",
+      "ios"
     ],
     "android": {
       "package": "dev.cadenza.app",
@@ -21,8 +23,26 @@
         "android.permission.ACCESS_COARSE_LOCATION"
       ]
     },
+    "ios": {
+      "bundleIdentifier": "dev.cadenza.app",
+      "supportsTablet": true,
+      "config": {
+        "usesNonExemptEncryption": false
+      },
+      "infoPlist": {
+        "UIBackgroundModes": [
+          "remote-notification"
+        ]
+      }
+    },
     "plugins": [
-      "expo-secure-store",
+      "expo-web-browser",
+      [
+        "expo-secure-store",
+        {
+          "faceIDPermission": false
+        }
+      ],
       [
         "expo-image-picker",
         {
@@ -35,6 +55,26 @@
         "expo-notifications",
         {
           "defaultChannel": "default"
+        }
+      ],
+      [
+        "expo-share-intent",
+        {
+          "iosActivationRules": {
+            "NSExtensionActivationSupportsWebURLWithMaxCount": 1,
+            "NSExtensionActivationSupportsWebPageWithMaxCount": 1,
+            "NSExtensionActivationSupportsText": true,
+            "NSExtensionActivationSupportsImageWithMaxCount": 10,
+            "NSExtensionActivationSupportsFileWithMaxCount": 10
+          },
+          "iosShareExtensionName": "Cadenza Share",
+          "androidIntentFilters": [
+            "text/*",
+            "*/*"
+          ],
+          "androidMultiIntentFilters": [
+            "*/*"
+          ]
         }
       ],
       "./plugins/cleartext.js",

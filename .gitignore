@@ -18,8 +18,8 @@ node_modules/
 web/**/dist/
 web/apps/web/bundle-map.html
 web/**/.expo/
-web/apps/android/android/
-web/apps/android/ios/
+web/apps/mobile/android/
+web/apps/mobile/ios/
 *.tsbuildinfo
 
 # Env and secrets
@@ -44,4 +44,4 @@ Thumbs.db
 # Built web app, copied in by `make web`
 /internal/server/webapp/dist/*
 !/internal/server/webapp/dist/.gitkeep
-/web/apps/android/modules/*/android/build/
+/web/apps/mobile/modules/*/android/build/

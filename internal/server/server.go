@@ -156,6 +156,7 @@ func (s *Server) build(ctx context.Context, version string) error {
 	mux.Handle("GET /healthz", &health{s: s, storage: storage})
 	requests := observe.NewRequests()
 	mux.Handle("GET /metrics", &metrics{s: s, token: s.cfg.MetricsToken, requests: requests, streams: api.Streams, version: version})
+	s.cfg.Links.register(mux)
 	mux.Handle("/", webapp.Handler())
 	s.handler = observe.Handler(s.secure(mux), s.log, requests, "GET /healthz", "GET /metrics")
 	return nil

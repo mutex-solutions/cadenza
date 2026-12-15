@@ -63,7 +63,7 @@ module.exports = {
   ],
   options: {
     doNotFollow: { path: "node_modules" },
-    exclude: { path: "(^|/)(node_modules|dist|\\.expo|android/android|android/ios)/" },
+    exclude: { path: "(^|/)(node_modules|dist|\\.expo|mobile/android|mobile/ios)/" },
     tsPreCompilationDeps: true,
     combinedDependencies: true,
     enhancedResolveOptions: {

@@ -37,6 +37,8 @@ type Config struct {
 	MinCLIVersion string // older CLIs are refused with the command that updates them
 	MinAppVersion string // older phone apps ask to be updated
 
+	Links AppLinks // phone apps that may open this server's links (assetlinks.json, apple-app-site-association)
+
 	MetricsToken string // turns on /metrics, for scrapers that send it as a Bearer token
 	LogFormat    string // "text" (default) or "json"
 	LogLevel     string // "info" (default), "debug", "warn" or "error"
@@ -83,6 +85,7 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		MetricsToken:      get("CADENZA_METRICS_TOKEN", ""),
 		LogFormat:         get("CADENZA_LOG_FORMAT", "text"),
 		LogLevel:          get("CADENZA_LOG_LEVEL", "info"),
+		Links:             loadAppLinks(get),
 	}
 	c.Database = get("CADENZA_DATABASE", "sqlite:"+strings.TrimRight(c.DataDir, "/")+"/cadenza.db")
 	return c, c.validate()
@@ -101,6 +104,9 @@ func (c Config) validate() error {
 	}
 	if c.S3.Checksum != "sha256" && c.S3.Checksum != "none" {
 		return fmt.Errorf("CADENZA_S3_CHECKSUM must be sha256 or none")
+	}
+	if err := c.Links.validate(); err != nil {
+		return err
 	}
 	return c.validateOps()
 }

@@ -1,6 +1,6 @@
-# Cadenza for Android
+# Cadenza for iOS and Android
 
-The Android app for Cadenza. Log in to your Cadenza server, see every thread
+The phone app for Cadenza, one code base for Android and iOS (phones, foldables, tablets and iPad). Log in to your Cadenza server, see every thread
 from every machine, look at what your agents showed, answer their questions
 (with photos), and get a notification when an agent needs you.
 
@@ -12,9 +12,9 @@ it, with no network and no way to reach the app.
 ## Commands (from `web/`)
 
 ```sh
-pnpm --filter @cadenza/android typecheck
-pnpm --filter @cadenza/android test      # plain logic in src/lib, runs in Node
-pnpm --filter @cadenza/android start     # Expo dev server
+pnpm --filter @cadenza/mobile typecheck
+pnpm --filter @cadenza/mobile test      # plain logic in src/lib, runs in Node
+pnpm --filter @cadenza/mobile start     # Expo dev server
 ```
 
 ## Build your own app (self-hosting)
@@ -23,12 +23,12 @@ Notifications go through Expo's push service, which needs an Expo project and
 a Firebase project that **you** own. Nothing goes through ours.
 
 1. **Expo project.** Install the EAS CLI (`npm i -g eas-cli`), log in
-   (`eas login`), then in `web/apps/android` run `eas init`. Put the project id
+   (`eas login`), then in `web/apps/mobile` run `eas init`. Put the project id
    it prints into `app.json` → `expo.extra.eas.projectId`.
 2. **App id.** Change `expo.android.package` in `app.json` from
    `dev.cadenza.app` to your own, e.g. `com.yourname.cadenza`.
 3. **Firebase.** Create a Firebase project, add an Android app with the same
-   package name, download `google-services.json` into `web/apps/android`, and
+   package name, download `google-services.json` into `web/apps/mobile`, and
    set `expo.android.googleServicesFile` to `"./google-services.json"`.
 4. **Push key.** In Firebase → Project settings → Service accounts, create a
    private key (FCM V1). Upload it with `eas credentials` → Android →
@@ -71,6 +71,25 @@ unpacked at install, so it also runs on x86_64 emulators with arm64 translation)
 `adb install -r cadenza-android-arm64.apk`. To build it yourself: `npx expo prebuild --platform android`, then
 `cd android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a`.
 
+## iOS
+
+The same code builds for iOS (`app.json` → `expo.ios`): bundle id `dev.cadenza.app`, Universal Links and
+passkeys for the link domain (`applinks:` and `webcredentials:` from `app.config.js`), the login token in the
+Keychain (`expo-secure-store`), and a share extension ("Cadenza Share", from `expo-share-intent`) so Share →
+Cadenza works from other apps. CI builds it for the simulator on every change to the app
+(`.github/workflows/ios.yml`). To build it yourself on a Mac: `npx expo prebuild --platform ios`, then open
+`ios/Cadenza.xcworkspace` in Xcode, pick your team for the app and the share extension, and run.
+
+TestFlight and the App Store need the Apple developer account; the server for the link domain sets
+`CADENZA_APPLE_APP_ID` so Universal Links verify (see `docs/self-hosting.md`).
+
+## Links
+
+Links on the link domain (`CADENZA_LINK_HOST` when building, default `cadenza.mutex.solutions`) open the app:
+`/a/` artifacts, `/p/` and `/s/` public and shared pages, `/app/` sign-in returns. Android verifies them against
+the server's `/.well-known/assetlinks.json` (`CADENZA_ANDROID_CERT_SHA256`, see `docs/android-play-setup.md`).
+Every server's "Open in Cadenza" uses `cadenza://`.
+
 ## Tablets and foldables
 
 The app follows window size classes (`src/lib/layout.ts`): compact under 600 dp, medium 600–839, expanded 840+.
@@ -107,5 +126,5 @@ answer, and the script checks the agent's `cadenza wait` received it. CI runs it
 (`.github/workflows/android-e2e.yml`). Locally, with an emulator booted and Maestro installed:
 
 ```sh
-scripts/android-e2e.sh web/apps/android/android/app/build/outputs/apk/release/app-release.apk
+scripts/android-e2e.sh web/apps/mobile/android/app/build/outputs/apk/release/app-release.apk
 ```

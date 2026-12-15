@@ -16,8 +16,8 @@
     "lint:eslint": "eslint --max-warnings 0 .",
     "lint:imports": "depcruise --config .dependency-cruiser.cjs apps packages tools",
     "lint:dupes": "jscpd apps packages tools",
-    "lint:format": "prettier --check \"**/*.{ts,tsx,js,mjs,cjs}\"",
-    "format": "prettier --write"
+    "lint:format": "prettier --ignore-path ../.gitignore --ignore-path .prettierignore --check \"**/*.{ts,tsx,js,mjs,cjs}\"",
+    "format": "prettier --ignore-path ../.gitignore --ignore-path .prettierignore --write"
   },
   "devDependencies": {
     "@eslint-community/eslint-plugin-eslint-comments": "4.8.1",

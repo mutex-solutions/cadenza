@@ -3,7 +3,7 @@ name: Android e2e
 # Drives the real Android app on an emulator with Maestro: a real Cadenza
 # server and the real CLI (as the agent) show work and ask; the flow logs in,
 # opens the thread and answers; the agent's `cadenza wait` must get the answer.
-# See scripts/android-e2e.sh and web/apps/android/e2e/. CI calls it for pull
+# See scripts/android-e2e.sh and web/apps/mobile/e2e/. CI calls it for pull
 # requests that touch the phone app or its packages, for Go changes in the
 # merge queue, and on every push to main (.github/workflows/ci.yml).
 on:
@@ -86,7 +86,7 @@ jobs:
       - name: Build the APK for the emulator (x86_64)
         run: |
           cd web && pnpm install --frozen-lockfile
-          cd apps/android && CI=1 npx expo prebuild --platform android --no-install
+          cd apps/mobile && CI=1 npx expo prebuild --platform android --no-install
           cd android && ./gradlew assembleRelease -PreactNativeArchitectures=x86_64 --no-daemon --build-cache
 
       - name: Install Maestro
@@ -108,7 +108,7 @@ jobs:
           profile: pixel_6a
           disable-animations: true
           emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
-          script: sh scripts/android-e2e.sh web/apps/android/android/app/build/outputs/apk/release/app-release.apk
+          script: sh scripts/android-e2e.sh web/apps/mobile/android/app/build/outputs/apk/release/app-release.apk
 
       - name: Keep Maestro's screenshots and logs on failure
         if: failure()

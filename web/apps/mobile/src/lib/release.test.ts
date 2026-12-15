@@ -51,4 +51,28 @@ describe("app.config version", () => {
       expect(() => appConfig.withVersion(base, { CADENZA_VERSION_CODE: bad })).toThrow(/positive whole number/);
     }
   });
+  it("gives iOS the same growing build number, so TestFlight accepts each upload", () => {
+    expect(appConfig.withVersion(base, { CADENZA_VERSION_CODE: "1000042" }).ios?.buildNumber).toBe("1000042");
+    expect(appConfig.withVersion(base, {}).ios?.buildNumber).toBe("1");
+  });
+});
+
+describe("app.config links", () => {
+  it("opens cadenza.mutex.solutions links in the app by default (verified App Links, Universal Links, passkeys)", () => {
+    const c = appConfig.withLinks({ android: { package: "dev.cadenza.app" } }, {});
+    expect(c.ios?.associatedDomains).toEqual(["applinks:cadenza.mutex.solutions", "webcredentials:cadenza.mutex.solutions"]);
+    const filter = c.android?.intentFilters?.[0] as { autoVerify: boolean; data: { host: string; pathPrefix: string }[] };
+    expect(filter.autoVerify).toBe(true);
+    expect(filter.data.map((d) => d.pathPrefix)).toEqual(appConfig.LINK_PATHS);
+    expect(new Set(filter.data.map((d) => d.host))).toEqual(new Set(["cadenza.mutex.solutions"]));
+  });
+  it("takes your own domain for your own build", () => {
+    const c = appConfig.withLinks({}, { CADENZA_LINK_HOST: "cadenza.example.com" });
+    expect(c.ios?.associatedDomains?.[0]).toBe("applinks:cadenza.example.com");
+  });
+  it("refuses something that is not a domain name", () => {
+    for (const bad of ["https://x.com", "x", "a b.com", "-x.com"]) {
+      expect(() => appConfig.withLinks({}, { CADENZA_LINK_HOST: bad })).toThrow(/domain name/);
+    }
+  });
 });

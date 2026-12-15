@@ -65,6 +65,9 @@ All settings are environment variables.
 | `CADENZA_FCM_SERVICE_ACCOUNT_FILE` | | Path to your own Firebase service account JSON, to send to Android directly through FCM. |
 | `CADENZA_MIN_CLI_VERSION` | release default | Older `cadenza` commands are refused with the command that updates them. |
 | `CADENZA_MIN_APP_VERSION` | release default | The oldest phone app this server serves; older apps ask to be updated. |
+| `CADENZA_ANDROID_CERT_SHA256` | (empty: off) | Comma-separated SHA-256 fingerprints of your own app build's signing certificates. Serves `/.well-known/assetlinks.json` so your links open your Android app. |
+| `CADENZA_ANDROID_PACKAGE` | `dev.cadenza.app` | Your Android app's package name, for `assetlinks.json`. |
+| `CADENZA_APPLE_APP_ID` | (empty: off) | Your iOS app as `TEAMID.bundle.id`. Serves `/.well-known/apple-app-site-association` (Universal Links and passkeys). |
 | `CADENZA_METRICS_TOKEN` | (empty: `/metrics` off) | Turns on `/metrics` for scrapers that send it as a Bearer token. At least 16 characters. |
 | `CADENZA_LOG_FORMAT` | `text` | `json` for one JSON object per line (log shippers). |
 | `CADENZA_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |
@@ -74,7 +77,7 @@ All settings are environment variables.
 - **Browsers and installed web apps** (Android, desktop, iPhone with iOS 16.4+ after "Add to Home Screen") use
   Web Push. It needs no outside account: the server makes its keys on first start and keeps them in the database.
 - **The Android app** uses Expo push, with your own Expo project and Firebase credentials: build the app with EAS
-  under your Expo account (see `web/apps/android/README.md`), then set `CADENZA_EXPO=1` (and
+  under your Expo account (see `web/apps/mobile/README.md`), then set `CADENZA_EXPO=1` (and
   `CADENZA_EXPO_ACCESS_TOKEN` if your project uses enhanced security). Or send straight through FCM with
   `CADENZA_FCM_SERVICE_ACCOUNT_FILE`.
 
