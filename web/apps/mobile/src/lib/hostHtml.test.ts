@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildHostHtml, hostCsp } from "./hostHtml";
 
 describe("buildHostHtml", () => {
-  const html = buildHostHtml({ serverUrl: "https://cz.example.com", theme: "dark" });
+  const html = buildHostHtml({ serverUrl: "https://cz.example.com", theme: "dark", key: "k3y" });
 
   it("puts the CSP meta first in head", () => {
     const head = html.slice(html.indexOf("<head>") + 6).trimStart();
@@ -24,6 +24,8 @@ describe("buildHostHtml", () => {
     expect(html).toContain('<script src="/viewer/viewer.js"></script>');
     expect(html.indexOf("/viewer/viewer.js")).toBeLessThan(html.indexOf("window.__cz ="));
     expect(html).toContain('send({ type: "ready" })');
+    expect(html).toContain('var KEY = "k3y";');
+    expect(html).toContain("m.k = KEY;");
     expect(html).toContain('<meta name="referrer" content="no-referrer">');
   });
 
@@ -34,6 +36,6 @@ describe("buildHostHtml", () => {
 
   it("applies the theme", () => {
     expect(html).toContain('data-theme="dark"');
-    expect(buildHostHtml({ serverUrl: "x", theme: "light" })).toContain("color-scheme:light");
+    expect(buildHostHtml({ serverUrl: "x", theme: "light", key: "k" })).toContain("color-scheme:light");
   });
 });

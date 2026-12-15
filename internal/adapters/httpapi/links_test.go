@@ -12,6 +12,17 @@ import (
 
 // links/resolve answers with or without credentials; only the owner's open
 // private links, and nobody else learns whether they exist (R46).
+func TestLinkResolveIsRateLimited(t *testing.T) {
+	h := newHarness(t)
+	link := "/v1/links/resolve?url=" + url.QueryEscape("https://cadenza.test/a/t_x")
+	for range 120 {
+		h.mustCall(t, "GET", link, "", nil, nil)
+	}
+	if code, _ := h.call(t, "GET", link, "", nil, nil); code != 403 {
+		t.Fatalf("lookup 121 in a minute: %d", code)
+	}
+}
+
 func TestLinkResolve(t *testing.T) {
 	h := newHarness(t)
 	_, owner := h.Owner(t)

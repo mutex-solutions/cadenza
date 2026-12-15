@@ -69,6 +69,18 @@ export function parseSpot(v: unknown): Spot | null {
   return s;
 }
 
+/** A message from the host page's own script, which carries key; null for anything else, such as an agent page's frame. */
+export function fromHost(raw: string, key: string): BridgeMessage | null {
+  if (typeof raw !== "string" || raw.length > MAX_MESSAGE || !key) return null;
+  try {
+    const v: unknown = JSON.parse(raw);
+    if (!isObj(v) || v.k !== key) return null;
+  } catch {
+    return null;
+  }
+  return parseBridgeMessage(raw);
+}
+
 /** Parses and validates one raw message; anything unexpected gives null. */
 export function parseBridgeMessage(raw: string): BridgeMessage | null {
   if (typeof raw !== "string" || raw.length > MAX_MESSAGE) return null;

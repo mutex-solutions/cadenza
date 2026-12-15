@@ -90,10 +90,14 @@ func TestForcedRestoreKeepsTheOldDatabase(t *testing.T) {
 		t.Fatal(err)
 	}
 	old.Close()
-	if err := Restore(context.Background(), cp, target, v, true); err != nil {
-		t.Fatal(err)
+	// Tried twice, as after a restore that failed later on: the database
+	// kept first stays the one from before any restore.
+	for range 2 {
+		if err := Restore(context.Background(), cp, target, v, true); err != nil {
+			t.Fatal(err)
+		}
 	}
-	for path, want := range map[string]string{target: "v1", target + BeforeRestoreSuffix: "old"} {
+	for path, want := range map[string]string{target: "v1", target + BeforeRestoreSuffix: "old", target + BeforeRestoreSuffix + ".1": "v1"} {
 		st, err := Open(context.Background(), path)
 		if err != nil {
 			t.Fatal(err)

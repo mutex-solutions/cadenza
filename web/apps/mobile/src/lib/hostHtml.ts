@@ -4,10 +4,18 @@
 // cache keeps it. The page holds no login token: file links are asked from
 // the app over the bridge.
 
+import { safeJson } from "./bridge";
+
 export interface HostOptions {
   /** The Cadenza server, e.g. "https://cadenza.example.com". */
   serverUrl: string;
   theme: "light" | "dark";
+  /**
+   * A secret the bridge adds to every message. Agent pages run in frames
+   * inside the host page and can post to the app too; only the host page's
+   * script knows the key, so the app ignores everything else (M12).
+   */
+  key: string;
 }
 
 /**
@@ -39,8 +47,9 @@ export function hostCsp(): string {
 /** The bridge script: window.__cz, called by the app with injectJavaScript. */
 const BRIDGE = `
 (function () {
+  var KEY = __CZ_KEY__;
   var RN = window.ReactNativeWebView;
-  function send(m) { if (RN) RN.postMessage(JSON.stringify(m)); }
+  function send(m) { m.k = KEY; if (RN) RN.postMessage(JSON.stringify(m)); }
   var root = document.getElementById("posts");
   var viewers = {};
   var pending = {};
@@ -148,7 +157,7 @@ html,body{margin:0;background:${c.bg};color:${c.text};font:16px/1.5 system-ui,sa
 <body>
 <main id="posts"></main>
 <script src="/viewer/viewer.js"></script>
-<script>${BRIDGE}</script>
+<script>${BRIDGE.replace("__CZ_KEY__", () => safeJson(o.key))}</script>
 </body>
 </html>`;
 }

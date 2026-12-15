@@ -115,18 +115,26 @@ func Restore(ctx context.Context, src, path string, want int64, force bool) erro
 }
 
 // keepOld moves the database at path, with its -wal and -shm, aside to
-// path + BeforeRestoreSuffix, replacing an older one there.
+// path + BeforeRestoreSuffix. One kept there already is never replaced: a
+// forced restore tried again would otherwise put the backup's own database
+// over the one it was meant to keep, so later ones go to a numbered name.
 func keepOld(path string) error {
+	base := path + BeforeRestoreSuffix
+	for n := 1; fileExists(base); n++ {
+		base = fmt.Sprintf("%s%s.%d", path, BeforeRestoreSuffix, n)
+	}
 	for _, side := range []string{"", "-wal", "-shm"} {
-		from, to := path+side, path+BeforeRestoreSuffix+side
-		if err := os.Remove(to); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return fmt.Errorf("remove the older %s: %w", to, err)
-		}
+		from, to := path+side, base+side
 		if err := os.Rename(from, to); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return fmt.Errorf("keep the old database as %s: %w", to, err)
 		}
 	}
 	return nil
+}
+
+func fileExists(p string) bool {
+	_, err := os.Stat(p)
+	return err == nil
 }
 
 func copyFile(src, dst string) error {

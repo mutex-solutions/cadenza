@@ -13,9 +13,20 @@ function offlineLoader() {
   return l;
 }
 
+/**
+ * The spec without `usermeta`: vega-embed reads `usermeta.embedOptions` and
+ * lets them override the options below (actions menu, eval), so an agent's
+ * spec never gets to set them (M14).
+ */
+function withoutUsermeta(spec: unknown): unknown {
+  if (!spec || typeof spec !== "object" || Array.isArray(spec) || !("usermeta" in spec)) return spec;
+  const { usermeta: _dropped, ...rest } = spec as Record<string, unknown>;
+  return rest;
+}
+
 export async function renderChart(el: HTMLElement, spec: unknown): Promise<void> {
   const dark = el.ownerDocument.defaultView?.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false;
-  await embed(el, spec as Parameters<typeof embed>[1], {
+  await embed(el, withoutUsermeta(spec) as Parameters<typeof embed>[1], {
     // No eval: expressions run through vega's interpreter, so charts work under a
     // CSP without 'unsafe-eval' (the Android WebView). With ast: true, vega-embed
     // uses its own bundled expressionInterpreter (vega-interpreter) as `expr`.

@@ -6,6 +6,7 @@ import { jsCall, type HostMarker, type HostPost } from "../../lib/bridge";
 import { PostWebView, type PostWebViewHandle } from "./PostWebView";
 
 const mockInject = jest.fn();
+jest.mock("../../native/bridgeKey", () => ({ newBridgeKey: () => "test-key" }));
 jest.mock("react-native-webview", () => {
   const React = jest.requireActual<typeof import("react")>("react");
   const { View } = jest.requireActual<typeof import("react-native")>("react-native");
@@ -34,7 +35,9 @@ function setup() {
 
 /** Lets the WebView mount: it waits two frames. */
 const frames = () => act(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
-const send = (msg: unknown) => fireEvent(screen.getByTestId("webview"), "message", { nativeEvent: { data: JSON.stringify(msg) } });
+const post = (msg: unknown) => fireEvent(screen.getByTestId("webview"), "message", { nativeEvent: { data: JSON.stringify(msg) } });
+/** A message from the host page, which signs each one with the bridge key. */
+const send = (msg: object) => post({ ...msg, k: "test-key" });
 
 beforeEach(() => {
   mockInject.mockReset();
@@ -79,6 +82,7 @@ describe("PostWebView", () => {
     await send({ type: "open", url: "https://example.com" });
     expect(open).toHaveBeenCalledWith("https://example.com");
     await send({ type: "open", url: "javascript:alert(1)" });
+    await post({ type: "open", url: "https://from-an-agent-frame.test" });
     await send({ type: "spot", postId: "p1", spot: { attachment: -1 } });
     expect(open).toHaveBeenCalledTimes(1);
     expect(p.onSpot).toHaveBeenCalledTimes(1);
