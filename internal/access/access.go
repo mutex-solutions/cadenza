@@ -113,6 +113,9 @@ const (
 	RoleOwner   Role = "owner"
 	RoleMachine Role = "machine"
 	RoleSession Role = "session"
+	// RoleHostKey is another server publishing copies with a host key
+	// (sharing); it reaches only the copies that key made.
+	RoleHostKey Role = "host-key"
 )
 
 // Principal is an authenticated caller.
@@ -123,6 +126,7 @@ type Principal struct {
 	MachineName string // machine and session
 	SessionID   string // session
 	Agent       string // session
+	HostKeyID   string // host key
 }
 
 // KnownAgents maps known agent names to their display names. Anything else

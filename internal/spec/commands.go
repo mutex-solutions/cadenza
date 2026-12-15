@@ -129,6 +129,15 @@ var Commands = []Command{
 			{ExitWaiting, "waiting for your human's OK"},
 			{ExitNotAllowed, "not found or not allowed (stderr says which)"},
 		}},
+	{Name: "hosts", Agent: true, Usage: "hosts", Help: "Share hosts; whether agents may publish there."},
+	{Name: "share", Agent: true, Usage: "share <id> --to <host> [--sync] | --to-person <email|@handle>",
+		Example: "share t_123 --to Mutex",
+		Help:    "Publish a copy of your own work; prints the link. Anything else, and sends to people, wait for your human's OK.",
+		Flags:   flags(valued("to", "to-person", "host"), switches("sync")),
+		Exits: []ExitCode{
+			{ExitWaiting, "waiting for your human's OK"},
+			{ExitNotAllowed, "not found or not allowed (stderr says which)"},
+		}},
 	{Name: "templates", Agent: true, Usage: "templates [name]", Help: "List templates. With a name: show one template, its slots, guide and example."},
 	{Name: "add-template", Agent: true, Usage: "add-template <file.json|->", Example: "add-template ./my-template.json"},
 

@@ -23,6 +23,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/library"
 	"github.com/mutex-solutions/cadenza/internal/notify"
 	"github.com/mutex-solutions/cadenza/internal/permission"
+	"github.com/mutex-solutions/cadenza/internal/sharing"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
@@ -45,11 +46,13 @@ type Deps struct {
 	Files      *files.Service
 	Catalog    *catalog.Service
 	Notify     *notify.Service
-	Events     eventlog.Reader
-	Bus        *eventlog.Bus
-	Clock      kernel.Clock
-	Log        *slog.Logger
-	Version    string
+	// Sharing is share hosts, copies, people and consent.
+	Sharing *sharing.Service
+	Events  eventlog.Reader
+	Bus     *eventlog.Bus
+	Clock   kernel.Clock
+	Log     *slog.Logger
+	Version string
 	// MinCLIVersion is the oldest CLI this server accepts; older CLIs are told to upgrade.
 	MinCLIVersion string
 	// MinAppVersion is the oldest phone app this server serves; the app
@@ -75,6 +78,8 @@ func New(d Deps) *API {
 	a := &API{d: d, mux: http.NewServeMux(), limiter: newLimiter(d.Clock)}
 	hs := a.handlers()
 	maps.Copy(hs, a.libraryHandlers())
+	maps.Copy(hs, a.sharingHandlers())
+	maps.Copy(hs, a.peopleHandlers())
 	for _, e := range spec.Endpoints {
 		h, ok := hs[e.Name]
 		if !ok {
@@ -148,6 +153,9 @@ func (a *API) authenticate(r *http.Request, need spec.Auth) (*access.Principal, 
 		return nil, nil
 	}
 	token := bearer(r)
+	if need == spec.AuthHostKey {
+		return a.hostKey(r, token)
+	}
 	if token == "" {
 		if c, err := r.Cookie(CookieName); err == nil {
 			token = c.Value
@@ -175,6 +183,19 @@ func (a *API) authenticate(r *http.Request, need spec.Auth) (*access.Principal, 
 		return nil, kernel.Forbidden("a %s credential cannot make this call", p.Role)
 	}
 	return p, nil
+}
+
+// hostKey authenticates another server by its host key; nothing else is
+// accepted on the incoming calls.
+func (a *API) hostKey(r *http.Request, token string) (*access.Principal, error) {
+	if !strings.HasPrefix(token, sharing.PrefixHostKey) {
+		return nil, kernel.Unauthorized("this call takes a host key").WithFix("make a host key on this server in Settings → Sources")
+	}
+	k, err := a.d.Sharing.AuthenticateHostKey(r.Context(), token)
+	if err != nil {
+		return nil, err
+	}
+	return &access.Principal{Role: access.RoleHostKey, Owner: k.Owner, HostKeyID: k.ID}, nil
 }
 
 func bearer(r *http.Request) string {

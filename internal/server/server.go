@@ -19,6 +19,8 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/adapter/diskblob"
 	"github.com/mutex-solutions/cadenza/internal/adapter/expopush"
 	"github.com/mutex-solutions/cadenza/internal/adapter/fcm"
+	"github.com/mutex-solutions/cadenza/internal/adapter/hostclient"
+	"github.com/mutex-solutions/cadenza/internal/adapter/mail"
 	"github.com/mutex-solutions/cadenza/internal/adapter/markdown"
 	"github.com/mutex-solutions/cadenza/internal/adapter/s3"
 	"github.com/mutex-solutions/cadenza/internal/adapter/sqlstore"
@@ -35,7 +37,9 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/server/httpapi"
 	"github.com/mutex-solutions/cadenza/internal/server/mcphttp"
 	"github.com/mutex-solutions/cadenza/internal/server/observe"
+	"github.com/mutex-solutions/cadenza/internal/server/publicpage"
 	"github.com/mutex-solutions/cadenza/internal/server/webapp"
+	"github.com/mutex-solutions/cadenza/internal/sharing"
 )
 
 // store is what both database engines provide.
@@ -43,6 +47,7 @@ type store interface {
 	Access() access.Store
 	Library() library.Store
 	Permission() permission.Store
+	Sharing() sharing.Store
 	Files() files.Repo
 	Catalog() catalog.Repo
 	Notify() notify.Repo
@@ -65,6 +70,7 @@ type Server struct {
 	release func() error // gives up the claim on the database
 	bus     *eventlog.Bus
 	notify  *notify.Service
+	sharing *sharing.Service
 	handler http.Handler
 }
 
@@ -141,17 +147,25 @@ func (s *Server) build(ctx context.Context, version string) error {
 	librarySvc := library.NewService(library.Deps{Store: s.store.Library(), Files: filesSvc, Templates: catalogSvc, Renderer: md,
 		Clock: clock, Publisher: s.bus, Permissions: permSvc, Sessions: accessSvc, BaseURL: s.cfg.PublicURL})
 	s.notify = notify.NewService(s.store.Notify(), senders, librarySvc, clock, s.log, vapidPublic)
+	s.sharing = sharing.NewService(sharing.Deps{Store: s.store.Sharing(), Artifacts: librarySvc, Files: filesSvc,
+		Remote: hostclient.New(nil, version), Renderer: md, Mailer: mail.Log{L: s.log}, Clock: clock, Publisher: s.bus, Log: s.log,
+		BaseURL: s.cfg.PublicURL, Invites: sharing.InviteRules{Domains: s.cfg.InviteDomains}})
 
 	api := httpapi.New(httpapi.Deps{Access: accessSvc, Library: librarySvc, Permission: permSvc, Files: filesSvc, Catalog: catalogSvc,
-		Notify: s.notify, Events: s.store.Events(), Bus: s.bus, Clock: clock, Log: s.log, Version: version,
+		Notify: s.notify, Sharing: s.sharing, Events: s.store.Events(), Bus: s.bus, Clock: clock, Log: s.log, Version: version,
 		MinCLIVersion: s.cfg.MinCLIVersion, MinAppVersion: s.cfg.MinAppVersion, SecureCookies: s.cfg.Secure()})
-	mcp := mcphttp.New(mcphttp.Deps{Access: accessSvc, Library: librarySvc, Files: filesSvc, Catalog: catalogSvc, Version: version})
+	mcp := mcphttp.New(mcphttp.Deps{Access: accessSvc, Library: librarySvc, Files: filesSvc, Catalog: catalogSvc, Sharing: s.sharing, Version: version})
 
 	mux := http.NewServeMux()
 	mux.Handle("/v1/", api)
 	mux.Handle("/mcp", mcp)
 	if blobHandler != nil {
 		mux.Handle(diskblob.PathPrefix, blobHandler)
+	}
+	pages := publicpage.New(publicpage.Deps{Sharing: s.sharing, Access: accessSvc, Log: s.log, Storage: s.storageOrigins(),
+		Cookie: httpapi.CookieName})
+	for _, prefix := range []string{"/p/", "/s/", "/invites/"} {
+		mux.Handle(prefix, pages)
 	}
 	mux.Handle("GET /healthz", &health{s: s, storage: storage})
 	requests := observe.NewRequests()
@@ -273,6 +287,16 @@ func (s *Server) secure(next http.Handler) http.Handler {
 // contentSecurityPolicy lets the app load files from object storage and run
 // agent webpages only inside sandboxed frames.
 func (s *Server) contentSecurityPolicy() string {
+	storage := s.storageOrigins()
+	return "default-src 'self'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; " +
+		"img-src 'self' data: blob:" + storage + "; media-src 'self' blob:" + storage + "; connect-src 'self'" + storage + "; " +
+		"frame-src 'self' blob: data:; worker-src 'self' blob:; font-src 'self' data:; object-src 'none'; base-uri 'none'; " +
+		"frame-ancestors 'none'; form-action 'self'"
+}
+
+// storageOrigins are the object storage origins files load from, each
+// after a space, for content policies.
+func (s *Server) storageOrigins() string {
 	storage := ""
 	for _, e := range []string{s.cfg.S3.PublicEndpoint, s.cfg.S3.Endpoint} {
 		if u, err := url.Parse(e); err == nil && u.Host != "" {
@@ -283,10 +307,7 @@ func (s *Server) contentSecurityPolicy() string {
 			break
 		}
 	}
-	return "default-src 'self'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; " +
-		"img-src 'self' data: blob:" + storage + "; media-src 'self' blob:" + storage + "; connect-src 'self'" + storage + "; " +
-		"frame-src 'self' blob: data:; worker-src 'self' blob:; font-src 'self' data:; object-src 'none'; base-uri 'none'; " +
-		"frame-ancestors 'none'; form-action 'self'"
+	return storage
 }
 
 // Handler is the server's HTTP handler (for tests).
@@ -298,6 +319,7 @@ func (s *Server) Run(ctx context.Context) error {
 		ReadTimeout: time.Minute, IdleTimeout: 2 * time.Minute}
 	go s.notify.Run(ctx, s.bus)
 	go s.pruneEvents(ctx)
+	go s.sharing.RunSync(ctx)
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ListenAndServe() }()
 	s.log.Info("cadenza server listening", "addr", s.cfg.Addr, "public_url", s.cfg.PublicURL)

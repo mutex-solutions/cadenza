@@ -40,6 +40,10 @@ type Config struct {
 	MetricsToken string // turns on /metrics, for scrapers that send it as a Bearer token
 	LogFormat    string // "text" (default) or "json"
 	LogLevel     string // "info" (default), "debug", "warn" or "error"
+
+	// InviteDomains, when set, are the only email domains invites go to
+	// (R73; servers that allow SSO only set their allowed domains).
+	InviteDomains []string
 }
 
 // minMetricsToken is the shortest accepted CADENZA_METRICS_TOKEN.
@@ -85,6 +89,11 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		LogLevel:          get("CADENZA_LOG_LEVEL", "info"),
 	}
 	c.Database = get("CADENZA_DATABASE", "sqlite:"+strings.TrimRight(c.DataDir, "/")+"/cadenza.db")
+	for _, d := range strings.Split(get("CADENZA_INVITE_DOMAINS", ""), ",") {
+		if d = strings.ToLower(strings.TrimSpace(d)); d != "" {
+			c.InviteDomains = append(c.InviteDomains, d)
+		}
+	}
 	return c, c.validate()
 }
 

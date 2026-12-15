@@ -12,7 +12,7 @@ func TestEndpointsAreWellFormed(t *testing.T) {
 	names := map[string]bool{}
 	routes := map[string]bool{}
 	methods := map[string]bool{http.MethodGet: true, http.MethodPost: true, http.MethodDelete: true}
-	auths := map[Auth]bool{AuthNone: true, AuthMachine: true, AuthSession: true, AuthOwner: true, AuthAny: true}
+	auths := map[Auth]bool{AuthNone: true, AuthMachine: true, AuthSession: true, AuthOwner: true, AuthAny: true, AuthHostKey: true}
 	for _, e := range Endpoints {
 		if e.Name == "" || strings.ToLower(e.Name) != e.Name || strings.ContainsAny(e.Name, " _") {
 			t.Errorf("bad name %q (use lowercase-with-dashes)", e.Name)
@@ -57,7 +57,7 @@ func TestEveryEndpointHasAFittingGuard(t *testing.T) {
 		public[n] = true
 	}
 	agentGuards := map[Guard]bool{GuardArtifact: true, GuardListed: true, GuardFile: true, GuardOwnSession: true,
-		GuardCatalog: true, GuardUpload: true}
+		GuardCatalog: true, GuardUpload: true, GuardSources: true}
 	for _, e := range Endpoints {
 		switch e.Auth {
 		case AuthNone:
@@ -67,6 +67,10 @@ func TestEveryEndpointHasAFittingGuard(t *testing.T) {
 		case AuthOwner:
 			if e.Guard != GuardOwnerOnly {
 				t.Errorf("%s is the owner's: guard %q, got %q", e.Name, GuardOwnerOnly, e.Guard)
+			}
+		case AuthHostKey:
+			if e.Guard != GuardHostKey {
+				t.Errorf("%s takes a host key: guard %q, got %q", e.Name, GuardHostKey, e.Guard)
 			}
 		case AuthMachine:
 			if e.Guard != GuardMachineKey {

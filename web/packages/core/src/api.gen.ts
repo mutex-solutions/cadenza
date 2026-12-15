@@ -35,9 +35,32 @@ export interface AckInput {
   versions?: ArtifactVersion[];
 }
 
+export interface AgentHost {
+  name: string;
+  url: string;
+  agents_may_publish: boolean;
+}
+
+export interface AgentHostList {
+  hosts: AgentHost[];
+}
+
 export interface AgentReplyInput {
   /** your answer to the owner's comment, e.g. fixed in round 2 */
   text: string;
+}
+
+export interface AgentShareInput {
+  to?: string;
+  to_person?: string;
+  host?: string;
+  sync?: boolean;
+}
+
+export interface AgentShareOutput {
+  status: string;
+  link?: string;
+  request_id?: string;
 }
 
 export interface AnswerInput {
@@ -134,6 +157,27 @@ export interface AttachmentView {
   file?: FileRef;
 }
 
+export interface CopyContent {
+  title: string;
+  kind: string;
+  author: string;
+  version: number;
+  summary?: string;
+  post: PostView;
+}
+
+export interface CopyOrigin {
+  source: string;
+  artifact_id: string;
+  version: number;
+  author: string;
+  at: number;
+}
+
+export interface CopySyncInput {
+  sync: boolean;
+}
+
 export interface DecideInput {
   decision: string;
 }
@@ -225,6 +269,44 @@ export interface GrantList {
 
 export interface GrantOutput {
   grant: string;
+}
+
+export interface HostKey {
+  id: string;
+  label: string;
+  created_at: number;
+  last_used_at?: number;
+}
+
+export interface HostKeyInput {
+  label: string;
+}
+
+export interface HostKeyList {
+  keys: HostKey[];
+}
+
+export interface HostKeyOutput {
+  id: string;
+  key: string;
+}
+
+export interface IncomingCopy {
+  audience: string;
+  to?: string;
+  sent_by?: string;
+  content: CopyContent;
+  origin: CopyOrigin;
+}
+
+export interface IncomingCopyOutput {
+  id: string;
+  link: string;
+  state: string;
+}
+
+export interface InviteTokenInput {
+  token: string;
 }
 
 export interface LibraryCounts {
@@ -382,6 +464,38 @@ export interface PairStartOutput {
   expires: number;
 }
 
+export interface PeopleInput {
+  handle?: string;
+  name?: string;
+  email?: string;
+  who_can_send?: string;
+}
+
+export interface PeopleSettings {
+  handle: string;
+  name: string;
+  email?: string;
+  who_can_send: string;
+  contacts: Person[];
+  blocked: Person[];
+}
+
+export interface Person {
+  id: string;
+  handle: string;
+  name: string;
+  server: string;
+  looks_like?: string;
+}
+
+export interface PersonPage {
+  person: Person;
+  sent: SentCopy[];
+  received: SharedItem[];
+  always: boolean;
+  blocked: boolean;
+}
+
 export interface PostView {
   id: string;
   seq: number;
@@ -389,6 +503,34 @@ export interface PostView {
   summary_html?: string;
   attachments: AttachmentView[];
   created_at: number;
+}
+
+export interface PublishDecisionInput {
+  decision: string;
+}
+
+export interface PublishInput {
+  host_id: string;
+  sync?: boolean;
+}
+
+export interface PublishRequest {
+  id: string;
+  artifact_id: string;
+  session_id: string;
+  machine_id: string;
+  agent: string;
+  dest: string;
+  host_id?: string;
+  host?: string;
+  to?: string;
+  sync?: boolean;
+  status: string;
+  created_at: number;
+}
+
+export interface PublishRequestList {
+  requests: PublishRequest[];
 }
 
 export interface PushConfig {
@@ -460,6 +602,34 @@ export interface ResponsesOutput {
   cursor: number;
 }
 
+export interface SendInput {
+  to: string;
+  host_id?: string;
+  sync?: boolean;
+}
+
+export interface SentCopy {
+  id: string;
+  artifact_id: string;
+  title: string;
+  audience: string;
+  host_id?: string;
+  host?: string;
+  link?: string;
+  to?: string;
+  version: number;
+  behind: number;
+  sync: string;
+  state: string;
+  sent_by?: string;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface SentCopyList {
+  copies: SentCopy[];
+}
+
 export interface Session {
   id: string;
   machine_id: string;
@@ -489,6 +659,68 @@ export interface SessionList {
 
 export interface SetupInput {
   password: string;
+}
+
+export interface ShareDecisionInput {
+  decision: string;
+}
+
+export interface ShareHost {
+  id: string;
+  name: string;
+  url: string;
+  agents_may_publish: boolean;
+  publishes: boolean;
+  copies: SentCopy[];
+  created_at: number;
+}
+
+export interface ShareHostInput {
+  name: string;
+  url: string;
+  key: string;
+}
+
+export interface ShareHostList {
+  hosts: ShareHost[];
+}
+
+export interface ShareHostSettings {
+  name?: string;
+  agents_may_publish?: boolean;
+  publishes?: boolean;
+  key?: string;
+}
+
+export interface ShareTitle {
+  title: string;
+}
+
+export interface SharedCopy {
+  item: SharedItem;
+  content: CopyContent;
+  origin: CopyOrigin;
+}
+
+export interface SharedItem {
+  id: string;
+  from: Person;
+  state: string;
+  kind: string;
+  title?: string;
+  version?: number;
+  sent_by?: string;
+  link?: string;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface SharedList {
+  items: SharedItem[];
+}
+
+export interface SharedQuery {
+  from?: string;
 }
 
 export interface ShowInput {
@@ -679,6 +911,43 @@ export const endpoints = {
   "access-request-decide": { method: "POST", path: "/v1/access-requests/{id}/decide", auth: "owner", summary: "Allow or deny an access request, optionally muting the session or machine." },
   "mutes": { method: "GET", path: "/v1/mutes", auth: "owner", summary: "Sessions and machines whose access requests are refused." },
   "mute-remove": { method: "DELETE", path: "/v1/mutes/{id}", auth: "owner", summary: "Take requests from a muted session or machine again." },
+  "hosts": { method: "GET", path: "/v1/hosts", auth: "session", summary: "List the share hosts: name, address, and whether agents may publish there." },
+  "share": { method: "POST", path: "/v1/artifacts/{id}/share", auth: "session", summary: "Publish a frozen copy to a share host, or send one to a person. Only your own work publishes at once; anything else, and every send to a person, waits for the owner's OK." },
+  "share-hosts": { method: "GET", path: "/v1/share-hosts", auth: "owner", summary: "The share hosts, each with the copies you sent there." },
+  "share-host-add": { method: "POST", path: "/v1/share-hosts", auth: "owner", summary: "Add a share host with a host key made on it." },
+  "share-host-set": { method: "POST", path: "/v1/share-hosts/{id}", auth: "owner", summary: "Rename a share host, change its key, or switch agents' publishing and your server's publishing." },
+  "share-host-remove": { method: "DELETE", path: "/v1/share-hosts/{id}", auth: "owner", summary: "Forget a share host. The copies on it stay until you remove them there." },
+  "artifact-copies": { method: "GET", path: "/v1/artifacts/{id}/copies", auth: "owner", summary: "The copies of one artifact you sent: public links and people." },
+  "copy-publish": { method: "POST", path: "/v1/artifacts/{id}/copies", auth: "owner", summary: "Publish a frozen copy of the version you see to a share host; returns the public link." },
+  "copy-send": { method: "POST", path: "/v1/artifacts/{id}/send", auth: "owner", summary: "Send a frozen copy to a person by @handle or email. Someone without an account gets an invite." },
+  "copy-update": { method: "POST", path: "/v1/copies/{id}/update", auth: "owner", summary: "Update a copy to the original's latest version." },
+  "copy-sync": { method: "POST", path: "/v1/copies/{id}/sync", auth: "owner", summary: "Turn Keep in sync on or off for one copy." },
+  "copy-remove": { method: "DELETE", path: "/v1/copies/{id}", auth: "owner", summary: "Remove a public copy from its host, or take a copy back from a person. They may have seen it already." },
+  "host-keys": { method: "GET", path: "/v1/host-keys", auth: "owner", summary: "Keys other servers use to publish copies to your account here." },
+  "host-key-add": { method: "POST", path: "/v1/host-keys", auth: "owner", summary: "Make a host key for another server; it is shown once." },
+  "host-key-remove": { method: "DELETE", path: "/v1/host-keys/{id}", auth: "owner", summary: "Stop a host key. Copies it made stay." },
+  "incoming-upload": { method: "POST", path: "/v1/incoming/uploads", auth: "host-key", summary: "Another server asks which of a copy's files are new and gets signed upload links." },
+  "incoming-copy": { method: "POST", path: "/v1/incoming/copies", auth: "host-key", summary: "Another server publishes a copy here, or sends one to a person here." },
+  "incoming-copy-update": { method: "POST", path: "/v1/incoming/copies/{id}", auth: "host-key", summary: "Replace a copy this key made with a newer version." },
+  "incoming-copy-remove": { method: "DELETE", path: "/v1/incoming/copies/{id}", auth: "host-key", summary: "Remove a copy this key made." },
+  "shared": { method: "GET", path: "/v1/shared", auth: "owner", summary: "Shared with you, and share requests from people you haven't accepted." },
+  "shared-copy": { method: "GET", path: "/v1/shared/{id}", auth: "owner", summary: "An accepted copy with its content." },
+  "shared-file": { method: "GET", path: "/v1/shared/{id}/files/{sha256}", auth: "owner", summary: "A signed download link for a file of an accepted copy." },
+  "shared-title": { method: "GET", path: "/v1/shared/{id}/title", auth: "owner", summary: "Show a share request's title." },
+  "shared-decide": { method: "POST", path: "/v1/shared/{id}/decide", auth: "owner", summary: "Accept a share request this time or always, decline it, or block and report the sender." },
+  "shared-undo": { method: "POST", path: "/v1/shared/{id}/undo", auth: "owner", summary: "Undo your answer to a share request." },
+  "people": { method: "GET", path: "/v1/people", auth: "owner", summary: "Your handle, who can send to you, the always-accept list and the blocked list." },
+  "people-set": { method: "POST", path: "/v1/people", auth: "owner", summary: "Change your handle, name, email or who can send to you." },
+  "person": { method: "GET", path: "/v1/people/{id}", auth: "owner", summary: "Everything with one person: what you sent them and what they sent you." },
+  "person-always": { method: "POST", path: "/v1/people/{id}/always", auth: "owner", summary: "Always accept from this person." },
+  "person-always-remove": { method: "DELETE", path: "/v1/people/{id}/always", auth: "owner", summary: "Ask first again for this person's shares." },
+  "person-block": { method: "POST", path: "/v1/people/{id}/block", auth: "owner", summary: "Block a person: what they sent you disappears and they can't send to you again." },
+  "person-unblock": { method: "DELETE", path: "/v1/people/{id}/block", auth: "owner", summary: "Unblock a person." },
+  "person-take-back": { method: "DELETE", path: "/v1/people/{id}/copies", auth: "owner", summary: "Take back everything you sent this person." },
+  "invite-claim": { method: "POST", path: "/v1/invites/claim", auth: "owner", summary: "Collect what an invite brought, after signing up from its link." },
+  "invite-stop": { method: "POST", path: "/v1/invites/stop", auth: "none", summary: "Stop all invites to the address an invite went to (the link in every invite email)." },
+  "publish-requests": { method: "GET", path: "/v1/publish-requests", auth: "owner", summary: "Agents' publish and send requests waiting for your OK." },
+  "publish-request-decide": { method: "POST", path: "/v1/publish-requests/{id}/decide", auth: "owner", summary: "Allow or deny an agent's publish or send request." },
 } as const satisfies Record<string, Endpoint>;
 
 export type EndpointName = keyof typeof endpoints;
@@ -745,11 +1014,49 @@ export interface EndpointTypes {
   "access-request-decide": { input: DecideInput; output: void };
   "mutes": { input: void; output: MuteList };
   "mute-remove": { input: void; output: void };
+  "hosts": { input: void; output: AgentHostList };
+  "share": { input: AgentShareInput; output: AgentShareOutput };
+  "share-hosts": { input: void; output: ShareHostList };
+  "share-host-add": { input: ShareHostInput; output: ShareHost };
+  "share-host-set": { input: ShareHostSettings; output: ShareHost };
+  "share-host-remove": { input: void; output: void };
+  "artifact-copies": { input: void; output: SentCopyList };
+  "copy-publish": { input: PublishInput; output: SentCopy };
+  "copy-send": { input: SendInput; output: SentCopy };
+  "copy-update": { input: void; output: SentCopy };
+  "copy-sync": { input: CopySyncInput; output: SentCopy };
+  "copy-remove": { input: void; output: void };
+  "host-keys": { input: void; output: HostKeyList };
+  "host-key-add": { input: HostKeyInput; output: HostKeyOutput };
+  "host-key-remove": { input: void; output: void };
+  "incoming-upload": { input: UploadRequest; output: UploadResponse };
+  "incoming-copy": { input: IncomingCopy; output: IncomingCopyOutput };
+  "incoming-copy-update": { input: IncomingCopy; output: IncomingCopyOutput };
+  "incoming-copy-remove": { input: void; output: void };
+  "shared": { input: void; output: SharedList };
+  "shared-copy": { input: void; output: SharedCopy };
+  "shared-file": { input: void; output: FileURL };
+  "shared-title": { input: void; output: ShareTitle };
+  "shared-decide": { input: ShareDecisionInput; output: SharedItem };
+  "shared-undo": { input: void; output: SharedItem };
+  "people": { input: void; output: PeopleSettings };
+  "people-set": { input: PeopleInput; output: PeopleSettings };
+  "person": { input: void; output: PersonPage };
+  "person-always": { input: void; output: void };
+  "person-always-remove": { input: void; output: void };
+  "person-block": { input: void; output: void };
+  "person-unblock": { input: void; output: void };
+  "person-take-back": { input: void; output: void };
+  "invite-claim": { input: InviteTokenInput; output: SharedList };
+  "invite-stop": { input: InviteTokenInput; output: void };
+  "publish-requests": { input: void; output: PublishRequestList };
+  "publish-request-decide": { input: PublishDecisionInput; output: AgentShareOutput };
 }
 
 /** Query string types of the endpoints that take one. */
 export interface EndpointQueries {
   "library": LibraryQuery;
+  "shared": SharedQuery;
 }
 
 export const QuestionOpen = "open";

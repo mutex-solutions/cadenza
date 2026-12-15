@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>{{.Title}} · Cadenza</title>
+<style>{{.Style}}</style>
+</head>
+<body>
+<main>
+{{- if .Copy}}
+<header>
+<p class="by">{{.By}}</p>
+<h1>{{.Copy.Content.Title}}</h1>
+<p class="meta">Version {{.Copy.Content.Version}} · {{.Note}}</p>
+</header>
+{{- if .Summary}}<section class="summary">{{.Summary}}</section>{{end}}
+{{- range .Parts}}
+<section class="part">
+{{- if .Image}}<img src="{{.Href}}" alt="{{.Name}}">
+{{- else if .Href}}<p><a href="{{.Href}}" rel="noopener">{{.Name}}</a></p>
+{{- else}}<h2>{{.Name}}</h2>{{range .Lines}}<p>{{.}}</p>{{end}}
+{{- end}}
+</section>
+{{- end}}
+{{- else}}
+<h1>{{.Title}}</h1>
+<p>{{.Message}}</p>
+{{- if .Form}}
+<form method="post" action="{{.Form.Action}}">
+<input type="hidden" name="token" value="{{.Form.Token}}">
+<button type="submit">{{.Form.Button}}</button>
+</form>
+{{- end}}
+{{- end}}
+</main>
+</body>
+</html>

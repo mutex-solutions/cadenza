@@ -21,6 +21,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/library"
 	"github.com/mutex-solutions/cadenza/internal/mcptools"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/sharing"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
@@ -30,6 +31,7 @@ type Deps struct {
 	Library *library.Service
 	Files   *files.Service
 	Catalog *catalog.Service
+	Sharing *sharing.Service
 	Bus     *eventlog.Bus
 	Version string
 }
@@ -136,6 +138,14 @@ func (b *backend) Done(ctx context.Context, threadID, summary string) (any, erro
 
 func (b *backend) Threads(ctx context.Context) (any, error) {
 	return b.d.Library.AgentThreads(ctx, b.actor())
+}
+
+func (b *backend) Hosts(ctx context.Context) (any, error) {
+	return b.d.Sharing.AgentHosts(ctx, b.p.Owner)
+}
+
+func (b *backend) Share(ctx context.Context, in mcptools.ShareArgs) (any, error) {
+	return b.d.Sharing.AgentShare(ctx, b.actor(), in.Artifact, in.Input())
 }
 
 func (b *backend) List(ctx context.Context) (any, error) {

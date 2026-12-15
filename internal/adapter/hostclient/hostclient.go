@@ -1,0 +1,188 @@
+// Package hostclient is how a Cadenza server talks to a share host: the
+// host's incoming-* calls, with a host key made on the host (ADR-0005). It
+// implements sharing.Remote.
+package hostclient
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/sharing"
+	"github.com/mutex-solutions/cadenza/internal/spec"
+)
+
+// timeout bounds one call to a host; file transfers get their own.
+const (
+	timeout     = 30 * time.Second
+	fileTimeout = 5 * time.Minute
+	maxErrBody  = 64 << 10
+)
+
+// Client calls share hosts.
+type Client struct {
+	HTTP *http.Client
+	// Version is this server's, sent as the User-Agent.
+	Version string
+}
+
+// New returns a client over hc (http.DefaultClient when nil).
+func New(hc *http.Client, version string) *Client {
+	if hc == nil {
+		hc = http.DefaultClient
+	}
+	return &Client{HTTP: hc, Version: version}
+}
+
+var _ sharing.Remote = (*Client)(nil)
+
+// Upload sends the files the host doesn't have yet, reading each from its
+// signed link here and writing it to the host's signed upload.
+func (c *Client) Upload(ctx context.Context, conn sharing.Conn, files []sharing.FileSource) error {
+	refs := make([]media.FileRef, 0, len(files))
+	src := map[string]string{}
+	for _, f := range files {
+		refs = append(refs, f.Ref)
+		src[f.Ref.SHA256] = f.URL
+	}
+	var out spec.UploadResponse
+	if err := c.call(ctx, conn, http.MethodPost, "/v1/incoming/uploads", spec.UploadRequest{Files: refs}, &out); err != nil {
+		return err
+	}
+	for _, u := range out.Uploads {
+		from, ok := src[u.SHA256]
+		if !ok {
+			return kernel.Unavailable("the share host asked for a file that wasn't offered")
+		}
+		if err := c.copyFile(ctx, from, u); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// copyFile streams one file from its link here to the host's upload.
+func (c *Client) copyFile(ctx context.Context, from string, to spec.Upload) error {
+	ctx, cancel := context.WithTimeout(ctx, fileTimeout)
+	defer cancel()
+	get, err := http.NewRequestWithContext(ctx, http.MethodGet, from, nil)
+	if err != nil {
+		return kernel.Internal(err, "read a file to copy")
+	}
+	res, err := c.HTTP.Do(get)
+	if err != nil {
+		return kernel.Unavailable("reading a file to copy failed: %v", err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return kernel.Unavailable("reading a file to copy failed: %s", res.Status)
+	}
+	method := to.Method
+	if method == "" {
+		method = http.MethodPut
+	}
+	put, err := http.NewRequestWithContext(ctx, method, to.URL, res.Body)
+	if err != nil {
+		return kernel.Internal(err, "upload a file to the host")
+	}
+	put.ContentLength = res.ContentLength
+	for k, v := range to.Headers {
+		put.Header.Set(k, v)
+	}
+	up, err := c.HTTP.Do(put)
+	if err != nil {
+		return kernel.Unavailable("uploading a file to the share host failed: %v", err)
+	}
+	defer up.Body.Close()
+	if up.StatusCode >= 300 {
+		return kernel.Unavailable("the share host refused a file: %s", up.Status)
+	}
+	return nil
+}
+
+// Create publishes a copy on the host.
+func (c *Client) Create(ctx context.Context, conn sharing.Conn, in spec.IncomingCopy) (spec.IncomingCopyOutput, error) {
+	var out spec.IncomingCopyOutput
+	err := c.call(ctx, conn, http.MethodPost, "/v1/incoming/copies", in, &out)
+	return out, err
+}
+
+// Update replaces a copy on the host with a newer version.
+func (c *Client) Update(ctx context.Context, conn sharing.Conn, id string, in spec.IncomingCopy) (spec.IncomingCopyOutput, error) {
+	var out spec.IncomingCopyOutput
+	err := c.call(ctx, conn, http.MethodPost, "/v1/incoming/copies/"+id, in, &out)
+	return out, err
+}
+
+// Remove removes a copy on the host.
+func (c *Client) Remove(ctx context.Context, conn sharing.Conn, id string) error {
+	return c.call(ctx, conn, http.MethodDelete, "/v1/incoming/copies/"+id, nil, nil)
+}
+
+// call sends one JSON request to the host and decodes the answer. The
+// host's own errors keep their kind and words, so "not found" stays one.
+func (c *Client) call(ctx context.Context, conn sharing.Conn, method, path string, in, out any) error {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	var body io.Reader
+	if in != nil {
+		b, err := json.Marshal(in)
+		if err != nil {
+			return kernel.Internal(err, "encode a request to the host")
+		}
+		body = bytes.NewReader(b)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(conn.URL, "/")+path, body)
+	if err != nil {
+		return kernel.Invalid("the share host's address is not usable: %v", err)
+	}
+	req.Header.Set("Authorization", "Bearer "+conn.Key)
+	req.Header.Set("User-Agent", "cadenza-server/"+c.Version)
+	if in != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	res, err := c.HTTP.Do(req)
+	if err != nil {
+		return kernel.Unavailable("can't reach the share host: %v", err).WithFix("check the host is up and its address in Settings → Sources")
+	}
+	defer res.Body.Close()
+	if res.StatusCode >= 300 {
+		return hostError(res)
+	}
+	if out == nil {
+		return nil
+	}
+	if err := json.NewDecoder(res.Body).Decode(out); err != nil {
+		return kernel.Unavailable("the share host sent an answer that isn't Cadenza's: %v", err)
+	}
+	return nil
+}
+
+// hostError turns the host's error answer into a kernel error of the same kind.
+func hostError(res *http.Response) error {
+	raw, err := io.ReadAll(io.LimitReader(res.Body, maxErrBody))
+	if err != nil {
+		return kernel.Unavailable("the share host answered %s", res.Status)
+	}
+	var e spec.Error
+	if json.Unmarshal(raw, &e) != nil || e.Error.Kind == "" {
+		return kernel.Unavailable("the share host answered %s", res.Status)
+	}
+	msg := fmt.Sprintf("the share host says: %s", e.Error.Message)
+	ke := &kernel.Error{Kind: kernel.Kind(e.Error.Kind), Msg: msg, Fix: e.Error.Fix}
+	switch ke.Kind {
+	case kernel.KindUnauthorized:
+		// The host refused this server's key, not the person's sign-in here.
+		ke.Kind, ke.Fix = kernel.KindForbidden, "make a new host key on the host and paste it in Settings → Sources"
+	case kernel.KindInternal, kernel.KindOutdated:
+		ke.Kind = kernel.KindUnavailable
+	}
+	return ke
+}

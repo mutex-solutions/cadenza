@@ -11,11 +11,12 @@ type Auth string
 
 // Who may call an endpoint.
 const (
-	AuthNone    Auth = "none"    // anyone (pairing start, health)
-	AuthMachine Auth = "machine" // a paired machine's key; may only create session keys
-	AuthSession Auth = "session" // an agent session key
-	AuthOwner   Auth = "owner"   // the logged-in owner (web or Android app)
-	AuthAny     Auth = "any"     // a session key or the owner
+	AuthNone    Auth = "none"     // anyone (pairing start, health)
+	AuthMachine Auth = "machine"  // a paired machine's key; may only create session keys
+	AuthSession Auth = "session"  // an agent session key
+	AuthOwner   Auth = "owner"    // the logged-in owner (web or Android app)
+	AuthAny     Auth = "any"      // a session key or the owner
+	AuthHostKey Auth = "host-key" // another server publishing copies with a host key
 )
 
 // Guard is how an endpoint decides what the caller may reach, beyond who may
@@ -48,10 +49,15 @@ const (
 	// GuardUpload: stores file bytes by hash and returns no content; knowing a
 	// hash already means knowing the content.
 	GuardUpload Guard = "upload"
+	// GuardSources: the share hosts' names and addresses, which hold no
+	// artifact content.
+	GuardSources Guard = "sources"
+	// GuardHostKey: a host key, which reaches only the copies it made.
+	GuardHostKey Guard = "host-key"
 )
 
 // PublicEndpoints are the only calls that need no credentials.
-var PublicEndpoints = []string{"pair-start", "pair-poll", "version", "setup", "login"}
+var PublicEndpoints = []string{"pair-start", "pair-poll", "version", "setup", "login", "invite-stop"}
 
 // Endpoint is one HTTP call.
 type Endpoint struct {

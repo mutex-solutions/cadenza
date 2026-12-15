@@ -92,6 +92,20 @@ func (a OpenArgs) Wait() time.Duration {
 	return min(max(time.Duration(a.Seconds)*time.Second, 0), MaxWait)
 }
 
+// ShareArgs is the share tool's input.
+type ShareArgs struct {
+	Artifact string `json:"artifact" jsonschema:"the artifact's id"`
+	To       string `json:"to,omitempty" jsonschema:"publish to this share host (its name from hosts)"`
+	ToPerson string `json:"to_person,omitempty" jsonschema:"send to this person: email or @handle; always waits for your human's OK"`
+	Host     string `json:"host,omitempty" jsonschema:"send to the person through this share host"`
+	Sync     bool   `json:"sync,omitempty" jsonschema:"keep the copy in sync with new versions"`
+}
+
+// Input is the API input of the share call.
+func (a ShareArgs) Input() spec.AgentShareInput {
+	return spec.AgentShareInput{To: a.To, ToPerson: a.ToPerson, Host: a.Host, Sync: a.Sync}
+}
+
 // TemplatesArgs is the templates tool's input.
 type TemplatesArgs struct {
 	Name string `json:"name,omitempty" jsonschema:"show one template's slots, guide and example; leave out to list all"`
@@ -115,6 +129,10 @@ type Backend interface {
 	List(ctx context.Context) (any, error)
 	// Open reads an artifact, or asks the owner for access (see Open).
 	Open(ctx context.Context, in OpenArgs) (any, error)
+	// Hosts lists the share hosts; Share publishes or sends a copy, or asks
+	// the owner to (R29, R41).
+	Hosts(ctx context.Context) (any, error)
+	Share(ctx context.Context, in ShareArgs) (any, error)
 	Templates(ctx context.Context, name string) (any, error)
 	MakeTemplate(ctx context.Context, def json.RawMessage) (any, error)
 	// Upload is offered on the remote server only: it returns signed upload
@@ -129,7 +147,7 @@ const Instructions = "Cadenza lets you post your work to your human and ask them
 
 // localTools are the tools every MCP server offers; uploadTool is offered by
 // the remote server only.
-var localTools = []string{"post", "ask", "wait", "inbox", "reply", "done", "threads", "list", "open", "templates", "add-template"}
+var localTools = []string{"post", "ask", "wait", "inbox", "reply", "done", "threads", "list", "open", "hosts", "share", "templates", "add-template"}
 
 const uploadTool = "upload"
 
@@ -180,6 +198,10 @@ func Register(s *mcp.Server, b Backend, remote bool) {
 	add(s, "list", desc("artifacts", ""), func(ctx context.Context, _ Empty) (any, error) { return b.List(ctx) })
 	add(s, "open", desc("artifact", " If you can't yet: "+desc("artifact-request", " Status waiting: call open again later.")),
 		func(ctx context.Context, in OpenArgs) (any, error) { return b.Open(ctx, in) })
+	add(s, "hosts", desc("hosts", ""), func(ctx context.Context, _ Empty) (any, error) { return b.Hosts(ctx) })
+	add(s, "share", desc("share", " Status waiting: your human decides in the app."), func(ctx context.Context, in ShareArgs) (any, error) {
+		return b.Share(ctx, in)
+	})
 	add(s, "templates", desc("templates", " With a name: "+desc("template", "")), func(ctx context.Context, in TemplatesArgs) (any, error) {
 		return b.Templates(ctx, in.Name)
 	})

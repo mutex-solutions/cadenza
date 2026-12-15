@@ -27,6 +27,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/notify"
 	"github.com/mutex-solutions/cadenza/internal/permission"
+	"github.com/mutex-solutions/cadenza/internal/sharing"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
@@ -43,6 +44,8 @@ type Env struct {
 	Files      *files.Service
 	Catalog    *catalog.Service
 	Notify     *notify.Service
+	Sharing    *sharing.Service
+	Mail       *Mail
 	BaseURL    string
 }
 
@@ -68,6 +71,7 @@ func New(t testing.TB) *Env {
 		Clock: e.Clock, Publisher: e.Bus, Permissions: e.Permission, Sessions: e.Access, BaseURL: e.BaseURL})
 	e.Notify = notify.NewService(st.Notify(), []notify.Sender{e.Push}, e.Library, e.Clock,
 		slog.New(slog.NewTextHandler(io.Discard, nil)), "vapid-public")
+	e.wireSharing()
 	return e
 }
 

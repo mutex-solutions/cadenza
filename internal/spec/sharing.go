@@ -1,0 +1,373 @@
+package spec
+
+// Copies (ADR-0005, ADR-0012, ADR-0022): a frozen version of an artifact
+// sent somewhere else. A public copy lives on a share host at /p/<slug>; a
+// copy sent to a person opens only for them, signed in, at /s/<slug>.
+
+// Who a copy is for.
+const (
+	AudiencePublic = "public" // anyone with the link (R26)
+	AudiencePerson = "person" // one person, who can be taken back from (R37–R38)
+)
+
+// How a copy follows its original (R28).
+const (
+	SyncManual = "manual" // changes only when you press Update copy
+	SyncAuto   = "auto"   // your server pushes each new version itself
+)
+
+// What the sender sees of a copy (R72): never a decline or a block.
+const (
+	CopyPublic  = "public"  // a public copy on a host
+	CopySent    = "sent"    // sent; all a first send to someone new ever shows
+	CopyOpened  = "opened"  // a contact opened it
+	CopyInvited = "invited" // no account yet: an invite went out (R40)
+	CopyRemoved = "removed" // removed from the host, or taken back
+)
+
+// Where a copy sent to you stands (R60–R61).
+const (
+	ShareRequest  = "request"  // from someone you haven't accepted: no content, no title
+	ShareAccepted = "accepted" // in Shared with you
+	ShareDeclined = "declined" // removed; the sender isn't told
+	ShareBlocked  = "blocked"  // the sender is blocked; removed and stopped
+)
+
+// Answers to a share request (R61).
+const (
+	ShareAcceptOnce   = "once"    // Accept this time
+	ShareAcceptAlways = "always"  // Always accept from this person: they become a contact
+	ShareDecline      = "decline" // Decline
+	ShareBlock        = "block"   // Block and report
+)
+
+// Who can send to you (R63).
+const (
+	SendersApprove  = "approve"  // anyone, after you accept (the default)
+	SendersContacts = "contacts" // only people you always accept
+	SendersNobody   = "nobody"   // nobody
+)
+
+// What an agent's share answers (R29, R41).
+const (
+	SharePublished = "published" // its own work, on a host that lets agents publish
+	ShareWaiting   = "waiting"   // the owner must OK it in the app first
+)
+
+// Answers to an agent's publish or send request.
+const (
+	PublishAllow = "allow"
+	PublishDeny  = "deny"
+)
+
+// Destinations of an agent's publish or send request.
+const (
+	DestHost   = "host"
+	DestPerson = "person"
+)
+
+// Limits on sending (R64, R73).
+const (
+	// SendsPerHour is how many copies one account may send to people in an hour.
+	SendsPerHour = 60
+	// InvitesPerDay is how many invites one account may send in a day.
+	InvitesPerDay = 20
+	// InviteDays is how long an invite stays open (R40).
+	InviteDays = 14
+)
+
+// Events of the sharing context.
+const (
+	EventCopyChanged      = "copy.changed"      // a copy you sent was published, updated or removed
+	EventCopyShared       = "copy.shared"       // a contact sent you something: it notifies
+	EventShareRequested   = "share.requested"   // someone new sent you something: it never pushes (R62)
+	EventShareDecided     = "share.decided"     // you answered a share request or undid it
+	EventPublishRequested = "publish.requested" // an agent asks to publish or send (R29, R41)
+	EventPublishDecided   = "publish.decided"   // you answered it
+)
+
+// ShareHost is a server you publish copies to, as Settings → Sources shows it (R25, R96).
+type ShareHost struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	URL  string `json:"url"`
+	// AgentsMayPublish lets agents publish their own work there (R29).
+	AgentsMayPublish bool `json:"agents_may_publish"`
+	// Publishes is "<your server> publishes copies here": it signs in to
+	// the host itself, so Update copy works while the app is closed.
+	Publishes bool       `json:"publishes"`
+	Copies    []SentCopy `json:"copies"`
+	CreatedAt int64      `json:"created_at"`
+}
+
+// ShareHostList is every share host.
+type ShareHostList struct {
+	Hosts []ShareHost `json:"hosts"`
+}
+
+// ShareHostInput adds a share host with a key made on it (Settings → host keys there).
+type ShareHostInput struct {
+	Name string `json:"name"`
+	URL  string `json:"url"`
+	Key  string `json:"key"`
+}
+
+// ShareHostSettings changes a host's name or switches; unset fields stay.
+type ShareHostSettings struct {
+	Name             *string `json:"name,omitempty"`
+	AgentsMayPublish *bool   `json:"agents_may_publish,omitempty"`
+	Publishes        *bool   `json:"publishes,omitempty"`
+	Key              *string `json:"key,omitempty"`
+}
+
+// AgentHost is a share host as an agent sees it (`cadenza hosts`).
+type AgentHost struct {
+	Name             string `json:"name"`
+	URL              string `json:"url"`
+	AgentsMayPublish bool   `json:"agents_may_publish"`
+}
+
+// AgentHostList is every share host, for agents.
+type AgentHostList struct {
+	Hosts []AgentHost `json:"hosts"`
+}
+
+// SentCopy is a copy you sent out: your server keeps only this reference
+// (R27). The original lists only the copies it sent (R92).
+type SentCopy struct {
+	ID         string `json:"id"`
+	ArtifactID string `json:"artifact_id"`
+	Title      string `json:"title"`
+	Audience   string `json:"audience"`
+	HostID     string `json:"host_id,omitempty"`
+	Host       string `json:"host,omitempty"`
+	Link       string `json:"link,omitempty"`
+	// To is the person it was sent to: @handle or email.
+	To      string `json:"to,omitempty"`
+	Version int    `json:"version"`
+	// Behind is how many versions the original moved on since.
+	Behind int    `json:"behind"`
+	Sync   string `json:"sync"`
+	State  string `json:"state"`
+	// SentBy is the agent that sent it with your OK, if one did.
+	SentBy    string `json:"sent_by,omitempty"`
+	CreatedAt int64  `json:"created_at"`
+	UpdatedAt int64  `json:"updated_at"`
+}
+
+// SentCopyList is the copies of one artifact.
+type SentCopyList struct {
+	Copies []SentCopy `json:"copies"`
+}
+
+// PublishInput sends a public copy to a share host (R26).
+type PublishInput struct {
+	HostID string `json:"host_id"`
+	Sync   bool   `json:"sync,omitempty"`
+}
+
+// SendInput sends a copy to a person: @handle or email (R37). With a
+// HostID it goes through that host, where the person has an account.
+type SendInput struct {
+	To     string `json:"to"`
+	HostID string `json:"host_id,omitempty"`
+	Sync   bool   `json:"sync,omitempty"`
+}
+
+// CopySyncInput turns Keep in sync on or off.
+type CopySyncInput struct {
+	Sync bool `json:"sync"`
+}
+
+// HostKey lets another server publish copies to your account here, and
+// manage only the copies it made (threat model T11).
+type HostKey struct {
+	ID         string `json:"id"`
+	Label      string `json:"label"`
+	CreatedAt  int64  `json:"created_at"`
+	LastUsedAt int64  `json:"last_used_at,omitempty"`
+}
+
+// HostKeyList is every host key.
+type HostKeyList struct {
+	Keys []HostKey `json:"keys"`
+}
+
+// HostKeyInput names a new host key, e.g. after the server that will use it.
+type HostKeyInput struct {
+	Label string `json:"label"`
+}
+
+// HostKeyOutput is a new host key, shown once.
+type HostKeyOutput struct {
+	ID  string `json:"id"`
+	Key string `json:"key"`
+}
+
+// CopyContent is the frozen version a copy holds. The receiving server
+// renders Summary itself and shows template data as text: content from
+// another server is never trusted as HTML.
+type CopyContent struct {
+	Title   string   `json:"title"`
+	Kind    string   `json:"kind"`
+	Author  string   `json:"author"`
+	Version int      `json:"version"`
+	Summary string   `json:"summary,omitempty"`
+	Post    PostView `json:"post"`
+}
+
+// CopyOrigin is where a copy came from (R92).
+type CopyOrigin struct {
+	Source     string `json:"source"`
+	ArtifactID string `json:"artifact_id"`
+	Version    int    `json:"version"`
+	Author     string `json:"author"`
+	At         int64  `json:"at"`
+}
+
+// IncomingCopy is a copy another server sends with a host key: public, or
+// to a person with an account here.
+type IncomingCopy struct {
+	Audience string      `json:"audience"`
+	To       string      `json:"to,omitempty"`
+	SentBy   string      `json:"sent_by,omitempty"`
+	Content  CopyContent `json:"content"`
+	Origin   CopyOrigin  `json:"origin"`
+}
+
+// IncomingCopyOutput is where the copy now lives.
+type IncomingCopyOutput struct {
+	ID    string `json:"id"`
+	Link  string `json:"link"`
+	State string `json:"state"`
+}
+
+// Person is someone who can send to you or receive from you, always with
+// their handle and server (R74).
+type Person struct {
+	ID     string `json:"id"`
+	Handle string `json:"handle"`
+	Name   string `json:"name"`
+	Server string `json:"server"`
+	// LooksLike is set when the name or handle looks confusingly like a
+	// contact's (that contact's handle).
+	LooksLike string `json:"looks_like,omitempty"`
+}
+
+// SharedItem is a copy sent to you. A request shows only who sent it and
+// what kind of thing it is (R60).
+type SharedItem struct {
+	ID    string `json:"id"`
+	From  Person `json:"from"`
+	State string `json:"state"`
+	Kind  string `json:"kind"`
+	// Title is empty on a request until you ask for it (Show title).
+	Title     string `json:"title,omitempty"`
+	Version   int    `json:"version,omitempty"`
+	SentBy    string `json:"sent_by,omitempty"`
+	Link      string `json:"link,omitempty"`
+	CreatedAt int64  `json:"created_at"`
+	UpdatedAt int64  `json:"updated_at"`
+}
+
+// SharedQuery narrows Shared with you to one sender (Filter → From, R64).
+type SharedQuery struct {
+	From string `json:"from,omitempty"`
+}
+
+// SharedList is Shared with you and the share requests.
+type SharedList struct {
+	Items []SharedItem `json:"items"`
+}
+
+// SharedCopy is an accepted copy with its content.
+type SharedCopy struct {
+	Item    SharedItem  `json:"item"`
+	Content CopyContent `json:"content"`
+	Origin  CopyOrigin  `json:"origin"`
+}
+
+// ShareTitle is a request's title, shown only when you ask (Show title).
+type ShareTitle struct {
+	Title string `json:"title"`
+}
+
+// ShareDecisionInput answers a share request (R61).
+type ShareDecisionInput struct {
+	Decision string `json:"decision"`
+}
+
+// PeopleSettings is Settings → People (R63).
+type PeopleSettings struct {
+	Handle     string   `json:"handle"`
+	Name       string   `json:"name"`
+	Email      string   `json:"email,omitempty"`
+	WhoCanSend string   `json:"who_can_send"`
+	Contacts   []Person `json:"contacts"`
+	Blocked    []Person `json:"blocked"`
+}
+
+// PeopleInput changes your handle, name, email or who can send to you;
+// unset fields stay.
+type PeopleInput struct {
+	Handle     *string `json:"handle,omitempty"`
+	Name       *string `json:"name,omitempty"`
+	Email      *string `json:"email,omitempty"`
+	WhoCanSend *string `json:"who_can_send,omitempty"`
+}
+
+// PersonPage is everything with one person (R79).
+type PersonPage struct {
+	Person   Person       `json:"person"`
+	Sent     []SentCopy   `json:"sent"`
+	Received []SharedItem `json:"received"`
+	Always   bool         `json:"always"`
+	Blocked  bool         `json:"blocked"`
+}
+
+// InviteTokenInput carries the secret from an invite email's link.
+type InviteTokenInput struct {
+	Token string `json:"token"`
+}
+
+// AgentShareInput is `cadenza share`: publish to a host (To) or send to a
+// person (ToPerson, optionally through Host).
+type AgentShareInput struct {
+	To       string `json:"to,omitempty"`
+	ToPerson string `json:"to_person,omitempty"`
+	Host     string `json:"host,omitempty"`
+	Sync     bool   `json:"sync,omitempty"`
+}
+
+// AgentShareOutput is published (with the link) or waiting for the owner.
+type AgentShareOutput struct {
+	Status    string `json:"status"`
+	Link      string `json:"link,omitempty"`
+	RequestID string `json:"request_id,omitempty"`
+}
+
+// PublishRequest is an agent asking to publish or send something (R29, R41).
+type PublishRequest struct {
+	ID         string `json:"id"`
+	ArtifactID string `json:"artifact_id"`
+	SessionID  string `json:"session_id"`
+	MachineID  string `json:"machine_id"`
+	Agent      string `json:"agent"`
+	Dest       string `json:"dest"`
+	HostID     string `json:"host_id,omitempty"`
+	Host       string `json:"host,omitempty"`
+	To         string `json:"to,omitempty"`
+	Sync       bool   `json:"sync,omitempty"`
+	Status     string `json:"status"`
+	CreatedAt  int64  `json:"created_at"`
+}
+
+// PublishRequestList is the publish and send requests waiting for you.
+type PublishRequestList struct {
+	Requests []PublishRequest `json:"requests"`
+}
+
+// PublishDecisionInput answers a publish or send request.
+type PublishDecisionInput struct {
+	Decision string `json:"decision"`
+}
