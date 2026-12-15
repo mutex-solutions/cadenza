@@ -37,6 +37,8 @@ type Config struct {
 	MinCLIVersion string // older CLIs are refused with the command that updates them
 	MinAppVersion string // older phone apps ask to be updated
 
+	Accounts AccountsConfig // the mode, email and limits
+
 	MetricsToken string // turns on /metrics, for scrapers that send it as a Bearer token
 	LogFormat    string // "text" (default) or "json"
 	LogLevel     string // "info" (default), "debug", "warn" or "error"
@@ -85,6 +87,10 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		LogLevel:          get("CADENZA_LOG_LEVEL", "info"),
 	}
 	c.Database = get("CADENZA_DATABASE", "sqlite:"+strings.TrimRight(c.DataDir, "/")+"/cadenza.db")
+	var err error
+	if c.Accounts, err = loadAccounts(get); err != nil {
+		return c, err
+	}
 	return c, c.validate()
 }
 

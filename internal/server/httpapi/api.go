@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/access"
+	"github.com/mutex-solutions/cadenza/internal/account"
 	"github.com/mutex-solutions/cadenza/internal/catalog"
 	"github.com/mutex-solutions/cadenza/internal/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/files"
@@ -38,8 +39,10 @@ const (
 
 // Deps are the services the API serves.
 type Deps struct {
-	Access  *access.Service
-	Library *library.Service
+	Access *access.Service
+	// Accounts is the mode, accounts, invites, quotas and reports (ADR-0011).
+	Accounts *account.Service
+	Library  *library.Service
 	// Permission is who can read what: the owner's side of it.
 	Permission *permission.Service
 	Files      *files.Service
@@ -75,6 +78,8 @@ func New(d Deps) *API {
 	a := &API{d: d, mux: http.NewServeMux(), limiter: newLimiter(d.Clock)}
 	hs := a.handlers()
 	maps.Copy(hs, a.libraryHandlers())
+	maps.Copy(hs, a.accountHandlers())
+	maps.Copy(hs, a.inviteHandlers())
 	for _, e := range spec.Endpoints {
 		h, ok := hs[e.Name]
 		if !ok {
@@ -113,6 +118,9 @@ func (a *API) wrap(e spec.Endpoint, h handler) http.Handler {
 			return
 		}
 		p, err := a.authenticate(r, e.Auth)
+		if err == nil && e.Guard == spec.GuardAdmin {
+			_, err = a.d.Accounts.RequireAdmin(r.Context(), p.Owner)
+		}
 		if err != nil {
 			writeErr(w, a.d.Log, err)
 			return

@@ -20,6 +20,8 @@ type Repo interface {
 	CreateThread(ctx context.Context, t *Thread) error
 	GetThread(ctx context.Context, owner kernel.OwnerID, id string) (*Thread, error)
 	UpdateThread(ctx context.Context, t *Thread) error
+	// CountThreads is how many artifacts the owner has, for the quota.
+	CountThreads(ctx context.Context, owner kernel.OwnerID) (int64, error)
 	// LatestOpenThread is the session's most recently updated open thread.
 	LatestOpenThread(ctx context.Context, owner kernel.OwnerID, sessionID string) (*Thread, error)
 	GetThreadRow(ctx context.Context, owner kernel.OwnerID, id string) (*ThreadRow, error)
@@ -172,4 +174,10 @@ type TemplateQuestion struct {
 	Text    string
 	Choices []string
 	Review  bool
+}
+
+// Quota is the most artifacts an account may have (package account); 0
+// means no limit. It answers from memory, inside the library's transaction.
+type Quota interface {
+	ArtifactLimit(owner kernel.OwnerID) int64
 }

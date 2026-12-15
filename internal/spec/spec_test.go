@@ -65,8 +65,8 @@ func TestEveryEndpointHasAFittingGuard(t *testing.T) {
 				t.Errorf("%s needs no credentials: it must be guard %q and listed in PublicEndpoints", e.Name, GuardPublic)
 			}
 		case AuthOwner:
-			if e.Guard != GuardOwnerOnly {
-				t.Errorf("%s is the owner's: guard %q, got %q", e.Name, GuardOwnerOnly, e.Guard)
+			if e.Guard != GuardOwnerOnly && e.Guard != GuardAdmin {
+				t.Errorf("%s is a person's: guard %q or %q, got %q", e.Name, GuardOwnerOnly, GuardAdmin, e.Guard)
 			}
 		case AuthMachine:
 			if e.Guard != GuardMachineKey {

@@ -277,11 +277,32 @@ func (s *Service) saveThread(ctx context.Context, r Repo, rec *recorder, a Actor
 	if !created {
 		return r.UpdateThread(ctx, t)
 	}
+	if err := s.checkQuota(ctx, r, a.Owner); err != nil {
+		return err
+	}
 	if err := r.CreateThread(ctx, t); err != nil {
 		return err
 	}
 	_, err := rec.add(ctx, s.event(a, spec.EventThreadCreated, t.ID, t.ID, t.UpdatedAt))
 	return err
+}
+
+// checkQuota refuses a new artifact over the account's limit. The count is
+// read in the transaction that adds the artifact.
+func (s *Service) checkQuota(ctx context.Context, r Repo, owner kernel.OwnerID) error {
+	limit := int64(0)
+	if s.quota != nil {
+		limit = s.quota.ArtifactLimit(owner)
+	}
+	if limit <= 0 {
+		return nil
+	}
+	n, err := r.CountThreads(ctx, owner)
+	if err != nil || n < limit {
+		return err
+	}
+	return kernel.Forbidden("this account has reached its limit of %d artifacts", limit).
+		WithFix("delete old ones, or ask the server's admins for more")
 }
 
 // adopt hands a thread, and its undelivered replies, to the acting session.

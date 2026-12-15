@@ -68,6 +68,18 @@ var Unmeasured = map[string]string{
 	"access-request-wait": "holds the call until the owner answers; its check is one indexed read of the request",
 	"reply-take-back": "each call needs a reply the agent has not picked up; one conditional delete and its event, " +
 		"like grant-remove",
+	"server-mode-set": "an admin's rare switch; one count and one settings write",
+	"account-export":  "streams the whole account once; its cost is the account's size, not a request's",
+	"account-import":  "once per move between servers; each call needs a fresh export",
+	"account-role":    "needs a second account; one conditional update and a log row",
+	"account-suspend": "needs a second account; one conditional update and a log row",
+	"account-quota":   "rare admin setting; one upsert and a log row",
+	"invite-create":   "limited per inviter per day, and sends email",
+	"invite-revoke":   "needs an open invite; one conditional update and a log row",
+	"invite-check":    "needs an invite token; one indexed read",
+	"invite-stop":     "needs an invite token; two writes, once per address",
+	"report":          "needs a report; one indexed read and a log row",
+	"report-resolve":  "needs a report the admin handles; one conditional update and a log row",
 }
 
 // background returns the call the background mix makes.

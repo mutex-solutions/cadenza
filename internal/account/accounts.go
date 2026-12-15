@@ -1,0 +1,149 @@
+package account
+
+import (
+	"context"
+
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/spec"
+)
+
+// NewAccount is what sign-in knows about a person it makes an account for.
+type NewAccount struct {
+	Email string
+	Name  string
+	Role  string // ignored for the first account, which is the owner
+}
+
+// Create makes an account (sign-in's hook, ADR-0015). The first account on
+// the server is the owner. In Local mode only that one exists (R68); more
+// come through invites in Public mode (AcceptInvite).
+func (s *Service) Create(ctx context.Context, in NewAccount) (*Account, error) {
+	var out *Account
+	err := s.d.Store.InTx(ctx, func(r Repo) error {
+		n, err := r.CountAccounts(ctx)
+		if err != nil {
+			return err
+		}
+		if n > 0 && !s.Public() {
+			return kernel.Conflict("Local mode is one person's space").WithFix("switch the server to Public to add accounts")
+		}
+		out, err = s.create(ctx, r, in, n == 0)
+		return err
+	})
+	return out, err
+}
+
+func (s *Service) create(ctx context.Context, r Repo, in NewAccount, first bool) (*Account, error) {
+	email := ""
+	if in.Email != "" {
+		if email = NormalizeEmail(in.Email); email == "" {
+			return nil, kernel.Invalid("%q is not an email address", in.Email)
+		}
+		if _, err := r.GetAccountByEmail(ctx, email); err == nil {
+			return nil, kernel.Conflict("an account with %s exists", email).WithFix("sign in instead")
+		} else if !kernel.Is(err, kernel.KindNotFound) {
+			return nil, err
+		}
+	}
+	role := spec.RoleMember
+	if first {
+		role = spec.RoleOwner
+	} else if validRole(in.Role) {
+		role = in.Role
+	}
+	a := &Account{ID: kernel.OwnerID(kernel.NewID("o")), Email: email, Name: clip(in.Name, maxName), Role: role,
+		CreatedAt: s.d.Clock.Now()}
+	return a, r.CreateAccount(ctx, a)
+}
+
+// ByEmail finds the account with this address (email-link and SSO sign-in).
+func (s *Service) ByEmail(ctx context.Context, email string) (*Account, error) {
+	e := NormalizeEmail(email)
+	if e == "" {
+		return nil, kernel.NotFound("no account with that address")
+	}
+	return s.d.Store.GetAccountByEmail(ctx, e)
+}
+
+// CheckSignIn refuses a sign-in to a suspended or unknown account.
+func (s *Service) CheckSignIn(ctx context.Context, id kernel.OwnerID) error {
+	a, err := s.get(ctx, id)
+	if kernel.Is(err, kernel.KindNotFound) {
+		return kernel.Unauthorized("no such account")
+	}
+	if err != nil {
+		return err
+	}
+	if a.Suspended() {
+		return kernel.Forbidden("this account is suspended").WithFix("ask the server's admins")
+	}
+	return nil
+}
+
+// Accounts lists every account with its role and usage (R66): names and
+// numbers, never content.
+func (s *Service) Accounts(ctx context.Context) (spec.AccountList, error) {
+	all, err := s.d.Store.ListAccounts(ctx)
+	if err != nil {
+		return spec.AccountList{}, err
+	}
+	usage, err := s.d.Store.AllUsage(ctx)
+	if err != nil {
+		return spec.AccountList{}, err
+	}
+	out := spec.AccountList{Accounts: make([]spec.Account, 0, len(all))}
+	for _, a := range all {
+		u := usage[a.ID]
+		q := s.quota(a.ID)
+		u.MaxArtifacts, u.MaxBytes = q.MaxArtifacts, q.MaxBytes
+		out.Accounts = append(out.Accounts, spec.Account{ID: string(a.ID), Email: a.Email, Name: a.Name, Role: a.Role,
+			Suspended: a.Suspended(), CreatedAt: kernel.Millis(a.CreatedAt), Usage: u})
+	}
+	return out, nil
+}
+
+// SetRole makes another account an admin or a member. The owner's role never
+// changes, and nobody changes their own.
+func (s *Service) SetRole(ctx context.Context, actor kernel.OwnerID, id kernel.OwnerID, role string) error {
+	if !validRole(role) {
+		return kernel.Invalid("the role is admin or member, not %q", role)
+	}
+	return s.changeOther(ctx, actor, id, func(r Repo, _ *Account, target *Account) error {
+		if ok, err := r.SetRole(ctx, id, role); err != nil || !ok {
+			return orOwner(err, ok)
+		}
+		return s.log(ctx, r, actor, "role", string(id), role)
+	})
+}
+
+// changeOther runs change on another account than actor's, after checking
+// actor may change it: admins change members, only the owner changes admins.
+func (s *Service) changeOther(ctx context.Context, actor, id kernel.OwnerID, change func(r Repo, actor, target *Account) error) error {
+	if actor == id {
+		return kernel.Forbidden("you can't change your own account here")
+	}
+	return s.d.Store.InTx(ctx, func(r Repo) error {
+		me, err := r.GetAccount(ctx, actor)
+		if err != nil {
+			return err
+		}
+		target, err := r.GetAccount(ctx, id)
+		if err != nil {
+			return err
+		}
+		switch {
+		case target.Role == spec.RoleOwner:
+			return kernel.Forbidden("the owner's account can't be changed")
+		case target.Role == spec.RoleAdmin && me.Role != spec.RoleOwner:
+			return kernel.Forbidden("only the owner changes an admin's account")
+		}
+		return change(r, me, target)
+	})
+}
+
+func orOwner(err error, ok bool) error {
+	if err != nil || ok {
+		return err
+	}
+	return kernel.Forbidden("the owner's account can't be changed")
+}

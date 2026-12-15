@@ -45,12 +45,16 @@ type Service struct {
 	repo  Repo
 	blobs BlobStore
 	clock kernel.Clock
+	quota Quota
 }
 
 // NewService returns the files service over its ports.
 func NewService(repo Repo, blobs BlobStore, clock kernel.Clock) *Service {
 	return &Service{repo: repo, blobs: blobs, clock: clock}
 }
+
+// UseQuota checks each upload of new files against q.
+func (s *Service) UseQuota(q Quota) { s.quota = q }
 
 // PrepareUpload returns a signed upload for each file not yet stored.
 func (s *Service) PrepareUpload(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef) (spec.UploadResponse, error) {
@@ -118,6 +122,8 @@ func (s *Service) prepare(ctx context.Context, owner kernel.OwnerID, refs []medi
 	}
 	out := spec.UploadResponse{Uploads: []spec.Upload{}, Existing: []string{}}
 	seen := map[string]bool{}
+	var fresh []media.FileRef
+	var add int64
 	for _, ref := range refs {
 		if err := ref.Validate(); err != nil {
 			return spec.UploadResponse{}, err
@@ -134,6 +140,14 @@ func (s *Service) prepare(ctx context.Context, owner kernel.OwnerID, refs []medi
 			out.Existing = append(out.Existing, ref.SHA256)
 			continue
 		}
+		fresh, add = append(fresh, ref), add+ref.Size
+	}
+	if s.quota != nil && len(fresh) > 0 {
+		if err := s.quota.AllowBytes(ctx, owner, add); err != nil {
+			return spec.UploadResponse{}, err
+		}
+	}
+	for _, ref := range fresh {
 		up, err := s.blobs.PresignPut(ctx, ref, UploadTTL)
 		if err != nil {
 			return spec.UploadResponse{}, kernel.Unavailable("file storage is not reachable").WithFix("check the server's storage settings")

@@ -3,6 +3,7 @@ package access
 import (
 	"context"
 	"strings"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -14,6 +15,24 @@ type Service struct {
 	store Store
 	clock kernel.Clock
 	pub   Publisher
+	gate  Gate
+}
+
+// Gate says whether an account may use the server at all (package account).
+// It is asked on every request, so it answers from memory.
+type Gate interface {
+	Suspended(owner kernel.OwnerID) bool
+}
+
+// UseGate makes every credential of a suspended account stop working.
+func (s *Service) UseGate(g Gate) { s.gate = g }
+
+// checkGate refuses a suspended account's credentials.
+func (s *Service) checkGate(owner kernel.OwnerID) error {
+	if s.gate != nil && s.gate.Suspended(owner) {
+		return kernel.Forbidden("this account is suspended").WithFix("ask the server's admins")
+	}
+	return nil
 }
 
 // NewService returns the access service over its ports.
@@ -79,10 +98,21 @@ func (s *Service) Login(ctx context.Context, password string) (string, error) {
 	if !VerifyPassword(password, o.PasswordHash) {
 		return "", kernel.Unauthorized("wrong password")
 	}
+	token, _, err := s.StartWebSession(ctx, o.ID)
+	return token, err
+}
+
+// StartWebSession signs an account in and returns its web session token and
+// when it expires. Sign-in methods call it once they know who it is
+// (ADR-0015); a suspended account is refused.
+func (s *Service) StartWebSession(ctx context.Context, owner kernel.OwnerID) (string, time.Time, error) {
+	if err := s.checkGate(owner); err != nil {
+		return "", time.Time{}, err
+	}
 	token := kernel.NewSecret(PrefixWebSession)
 	now := s.clock.Now()
-	err = s.store.CreateWebSession(ctx, &WebSession{TokenHash: kernel.HashSecret(token), Owner: o.ID, CreatedAt: now, ExpiresAt: now.Add(WebSessionTTL)})
-	return token, err
+	ws := &WebSession{TokenHash: kernel.HashSecret(token), Owner: owner, CreatedAt: now, ExpiresAt: now.Add(WebSessionTTL)}
+	return token, ws.ExpiresAt, s.store.CreateWebSession(ctx, ws)
 }
 
 // Logout ends a web session.
@@ -114,6 +144,9 @@ func (s *Service) authWeb(ctx context.Context, token string) (*Principal, error)
 	if !s.clock.Now().Before(ws.ExpiresAt) {
 		return nil, kernel.Unauthorized("your login expired").WithFix("log in again")
 	}
+	if err := s.checkGate(ws.Owner); err != nil {
+		return nil, err
+	}
 	return &Principal{Role: RoleOwner, Owner: ws.Owner}, nil
 }
 
@@ -128,6 +161,9 @@ func (s *Service) authMachine(ctx context.Context, token string) (*Principal, er
 	if m.Removed() {
 		return nil, kernel.Unauthorized("this machine was removed").WithFix("run `cadenza login <server-url>` to pair it again")
 	}
+	if err := s.checkGate(m.Owner); err != nil {
+		return nil, err
+	}
 	if err := s.touchMachine(ctx, m); err != nil {
 		return nil, err
 	}
@@ -140,6 +176,9 @@ func (s *Service) authSession(ctx context.Context, token string) (*Principal, er
 		return nil, kernel.Unauthorized("unknown session key")
 	}
 	if err != nil {
+		return nil, err
+	}
+	if err := s.checkGate(as.Owner); err != nil {
 		return nil, err
 	}
 	now := s.clock.Now()

@@ -46,6 +46,13 @@ var Actions = map[string]Latency{
 	"devices":       ms(1, 3, 8),
 	"notifications": ms(1, 3, 8),
 	"pair-poll":     ms(1, 3, 8),
+	"server-mode":   ms(1, 3, 8),
+	"invites":       ms(1, 3, 8),
+	"reports":       ms(1, 3, 8),
+	"admin-log":     ms(1, 3, 8),
+	// Admins' numbers: counts and sums over every artifact and file.
+	"usage":         ms(5, 10, 20),
+	"accounts":      ms(10, 20, 40),
 	"upload":        ms(1, 3, 8),
 	"responses-ack": ms(1, 3, 8),
 	// Who can read what. An agent's reads pay for the permission check (one

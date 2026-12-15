@@ -27,6 +27,24 @@ type AccessRequest struct {
 	DecidedAt  sql.NullInt64
 }
 
+type Account struct {
+	ID          string
+	Email       string
+	Name        string
+	Role        string
+	CreatedAt   int64
+	SuspendedAt sql.NullInt64
+}
+
+type AdminLog struct {
+	ID     string
+	At     int64
+	Actor  string
+	Action string
+	Target string
+	Detail string
+}
+
 type AgentSession struct {
 	ID         string
 	OwnerID    string
@@ -122,6 +140,23 @@ type Grant struct {
 	CreatedAt  int64
 }
 
+type Invite struct {
+	ID         string
+	TokenHash  string
+	Email      string
+	Role       string
+	InvitedBy  string
+	CreatedAt  int64
+	ExpiresAt  int64
+	AcceptedBy string
+	ClosedAt   sql.NullInt64
+}
+
+type InviteStop struct {
+	Email     string
+	CreatedAt int64
+}
+
 type Machine struct {
 	ID         string
 	OwnerID    string
@@ -204,6 +239,13 @@ type Question struct {
 	Review      bool
 }
 
+type Quota struct {
+	OwnerID      string
+	MaxArtifacts int64
+	MaxBytes     int64
+	UpdatedAt    int64
+}
+
 type Reply struct {
 	ID           string
 	OwnerID      string
@@ -223,6 +265,22 @@ type Reply struct {
 	DeliveredAt  sql.NullInt64
 	AgentReply   string
 	AgentReplyAt sql.NullInt64
+}
+
+type Report struct {
+	ID        string
+	Kind      string
+	AccountID string
+	TargetRef string
+	Title     string
+	Reason    string
+	Reporter  string
+	Snapshot  string
+	Status    string
+	HandledBy string
+	Note      string
+	CreatedAt int64
+	ClosedAt  sql.NullInt64
 }
 
 type RequestLock struct {

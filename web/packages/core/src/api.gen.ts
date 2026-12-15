@@ -29,10 +29,50 @@ export interface AccessSettings {
   level: number;
 }
 
+export interface Account {
+  id: string;
+  email: string;
+  name: string;
+  role: string;
+  suspended: boolean;
+  created_at: number;
+  usage: Usage;
+}
+
+export interface AccountList {
+  accounts: Account[];
+}
+
+export interface AccountQuotaInput {
+  max_artifacts: number;
+  max_bytes: number;
+}
+
+export interface AccountRoleInput {
+  role: string;
+}
+
+export interface AccountSuspendInput {
+  suspended: boolean;
+  reason?: string;
+}
+
 export interface AckInput {
   cursor: number;
   reply_ids?: string[];
   versions?: ArtifactVersion[];
+}
+
+export interface AdminAction {
+  at: number;
+  actor: string;
+  action: string;
+  target: string;
+  detail?: string;
+}
+
+export interface AdminLog {
+  items: AdminAction[];
 }
 
 export interface AgentReplyInput {
@@ -227,6 +267,45 @@ export interface GrantOutput {
   grant: string;
 }
 
+export interface ImportOutput {
+  artifacts: number;
+  files: number;
+}
+
+export interface Invite {
+  id: string;
+  email: string;
+  role: string;
+  invited_by: string;
+  created_at: number;
+  expires_at: number;
+}
+
+export interface InviteInfo {
+  email: string;
+  role: string;
+  invited_by: string;
+  expires_at: number;
+}
+
+export interface InviteInput {
+  email: string;
+  role: string;
+}
+
+export interface InviteList {
+  invites: Invite[];
+}
+
+export interface InviteOutput extends Invite {
+  link: string;
+  emailed: boolean;
+}
+
+export interface InviteTokenInput {
+  token: string;
+}
+
 export interface LibraryCounts {
   total: number;
   matching: number;
@@ -313,6 +392,10 @@ export interface MakeTemplateOutput {
 
 export interface Me {
   owner_id: string;
+  role: string;
+  email: string;
+  name: string;
+  mode: string;
 }
 
 export interface Mute {
@@ -432,6 +515,32 @@ export interface ReplyView extends Response {
   delivered: boolean;
 }
 
+export interface ReportList {
+  reports: ReportSummary[];
+}
+
+export interface ReportResolveInput {
+  action: string;
+  note?: string;
+}
+
+export interface ReportSummary {
+  id: string;
+  kind: string;
+  title: string;
+  reason: string;
+  reporter: string;
+  account_id: string;
+  account_name: string;
+  status: string;
+  handled_by?: string;
+  created_at: number;
+}
+
+export interface ReportView extends ReportSummary {
+  snapshot: string;
+}
+
 export interface Response {
   id: string;
   kind: string;
@@ -458,6 +567,17 @@ export interface ResponsesOutput {
   items: Response[];
   updates?: ArtifactUpdate[];
   cursor: number;
+}
+
+export interface ServerMode {
+  mode: string;
+  locked: boolean;
+  public_url: string;
+  email: boolean;
+}
+
+export interface ServerModeInput {
+  mode: string;
 }
 
 export interface Session {
@@ -594,6 +714,14 @@ export interface UploadResponse {
   existing: string[];
 }
 
+export interface Usage {
+  artifacts: number;
+  bytes: number;
+  machines: number;
+  max_artifacts: number;
+  max_bytes: number;
+}
+
 export interface Version {
   server: string;
   api: number;
@@ -679,6 +807,24 @@ export const endpoints = {
   "access-request-decide": { method: "POST", path: "/v1/access-requests/{id}/decide", auth: "owner", summary: "Allow or deny an access request, optionally muting the session or machine." },
   "mutes": { method: "GET", path: "/v1/mutes", auth: "owner", summary: "Sessions and machines whose access requests are refused." },
   "mute-remove": { method: "DELETE", path: "/v1/mutes/{id}", auth: "owner", summary: "Take requests from a muted session or machine again." },
+  "server-mode": { method: "GET", path: "/v1/server/mode", auth: "owner", summary: "Local or Public, and whether CADENZA_MODE locks it." },
+  "server-mode-set": { method: "POST", path: "/v1/server/mode", auth: "owner", summary: "Switch between Local and Public. Refused when CADENZA_MODE locks it." },
+  "usage": { method: "GET", path: "/v1/account/usage", auth: "owner", summary: "What your account stores, against its limits." },
+  "account-export": { method: "GET", path: "/v1/account/export", auth: "owner", summary: "Download everything in your account as one .zip file: artifacts, files, versions, permissions and settings." },
+  "account-import": { method: "POST", path: "/v1/account/import", auth: "owner", summary: "Add an export (.zip, sent as the body) to your account. Machines and devices pair again." },
+  "accounts": { method: "GET", path: "/v1/accounts", auth: "owner", summary: "Every account with its role and usage; never its content." },
+  "account-role": { method: "POST", path: "/v1/accounts/{id}/role", auth: "owner", summary: "Make an account an admin or a member." },
+  "account-suspend": { method: "POST", path: "/v1/accounts/{id}/suspend", auth: "owner", summary: "Suspend an account (its sign-ins and keys stop) or lift the suspension." },
+  "account-quota": { method: "POST", path: "/v1/accounts/{id}/quota", auth: "owner", summary: "Set one account's limits; 0 uses the server's default." },
+  "invites": { method: "GET", path: "/v1/invites", auth: "owner", summary: "Invites not yet used." },
+  "invite-create": { method: "POST", path: "/v1/invites", auth: "owner", summary: "Invite someone by email. The link lasts 14 days." },
+  "invite-revoke": { method: "DELETE", path: "/v1/invites/{id}", auth: "owner", summary: "Cancel an invite; its link stops working." },
+  "invite-check": { method: "POST", path: "/v1/invites/check", auth: "none", summary: "What an invite link is for, for the sign-up page." },
+  "invite-stop": { method: "POST", path: "/v1/invites/stop", auth: "none", summary: "Stop all invites to the address an invite link was sent to." },
+  "reports": { method: "GET", path: "/v1/reports", auth: "owner", summary: "Reports of copies and people, open first; never the snapshot." },
+  "report": { method: "GET", path: "/v1/reports/{id}", auth: "owner", summary: "Handle one report: its snapshot, seen only by the admin handling it." },
+  "report-resolve": { method: "POST", path: "/v1/reports/{id}/resolve", auth: "owner", summary: "Close a report: dismiss it, remove the copy or suspend the account." },
+  "admin-log": { method: "GET", path: "/v1/admin/log", auth: "owner", summary: "What admins did: roles, suspensions, invites, quotas, reports and mode changes." },
 } as const satisfies Record<string, Endpoint>;
 
 export type EndpointName = keyof typeof endpoints;
@@ -745,6 +891,24 @@ export interface EndpointTypes {
   "access-request-decide": { input: DecideInput; output: void };
   "mutes": { input: void; output: MuteList };
   "mute-remove": { input: void; output: void };
+  "server-mode": { input: void; output: ServerMode };
+  "server-mode-set": { input: ServerModeInput; output: ServerMode };
+  "usage": { input: void; output: Usage };
+  "account-export": { input: void; output: void };
+  "account-import": { input: void; output: ImportOutput };
+  "accounts": { input: void; output: AccountList };
+  "account-role": { input: AccountRoleInput; output: void };
+  "account-suspend": { input: AccountSuspendInput; output: void };
+  "account-quota": { input: AccountQuotaInput; output: void };
+  "invites": { input: void; output: InviteList };
+  "invite-create": { input: InviteInput; output: InviteOutput };
+  "invite-revoke": { input: void; output: void };
+  "invite-check": { input: InviteTokenInput; output: InviteInfo };
+  "invite-stop": { input: InviteTokenInput; output: void };
+  "reports": { input: void; output: ReportList };
+  "report": { input: void; output: ReportView };
+  "report-resolve": { input: ReportResolveInput; output: void };
+  "admin-log": { input: void; output: AdminLog };
 }
 
 /** Query string types of the endpoints that take one. */
