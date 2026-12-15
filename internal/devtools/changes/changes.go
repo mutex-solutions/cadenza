@@ -42,11 +42,13 @@ type rule struct {
 }
 
 // noCI matches paths that need only the repository checks: prose, licence
-// files, GitHub's issue and PR templates, and workflows that are not part of
-// CI (each runs on its own when it changes). Generated prose (the agent
+// files, GitHub's issue and PR templates, the static product site (deployed
+// by Cloudflare Pages, built by nothing here), and workflows that are not
+// part of CI (each runs on its own when it changes). Generated prose (the agent
 // guide) and Markdown test data (golden files) are not prose here.
 var noCI = regexp.MustCompile(`^(?:` +
 	`.*\.md|LICENSE|NOTICE|\.editorconfig|\.gitleaks\.toml|` +
+	`site/.*|` +
 	`\.github/ISSUE_TEMPLATE/.*|\.github/dependabot\.yml|` +
 	`\.github/workflows/(?:bench|bundle-size|gitleaks|ci-health|release|android-release|android-firebase|android-play)\.yml` +
 	`)$`)
