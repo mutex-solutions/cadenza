@@ -16,9 +16,9 @@ import (
 // transactions roll back but are not isolated; the tests are sequential.
 type memStore struct {
 	mu       sync.Mutex
-	levels   map[kernel.OwnerID]Level
-	settings map[string]Setting
-	grants   map[string]Grant
+	levels   map[kernel.OwnerID]permissiondomain.Level
+	settings map[string]permissiondomain.Setting
+	grants   map[string]permissiondomain.Grant
 	requests map[string]*Request
 	mutes    map[string]Mute
 	events   []eventlogdomain.Event
@@ -33,7 +33,7 @@ type memStore struct {
 }
 
 func newMemStore() *memStore {
-	return &memStore{levels: map[kernel.OwnerID]Level{}, settings: map[string]Setting{}, grants: map[string]Grant{},
+	return &memStore{levels: map[kernel.OwnerID]permissiondomain.Level{}, settings: map[string]permissiondomain.Setting{}, grants: map[string]permissiondomain.Grant{},
 		requests: map[string]*Request{}, mutes: map[string]Mute{}}
 }
 
@@ -53,21 +53,21 @@ func (m *memStore) InTx(_ context.Context, fn func(Repo) error) error {
 	return err
 }
 
-func (m *memStore) PolicyFor(_ context.Context, v Viewer, artifactID string) (Level, []Setting, []Grant, error) {
+func (m *memStore) PolicyFor(_ context.Context, v permissiondomain.Viewer, artifactID string) (permissiondomain.Level, []permissiondomain.Setting, []permissiondomain.Grant, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.policies++
 	l, ok := m.levels[v.Owner]
 	if !ok {
-		l = DefaultLevel
+		l = permissiondomain.DefaultLevel
 	}
-	var ss []Setting
+	var ss []permissiondomain.Setting
 	for id, s := range m.settings {
 		if artifactID == "" || id == artifactID {
 			ss = append(ss, s)
 		}
 	}
-	var gs []Grant
+	var gs []permissiondomain.Grant
 	for _, g := range m.grants {
 		if (artifactID == "" || g.ArtifactID == artifactID) && g.Covers(v, g.ArtifactID) {
 			gs = append(gs, g)
@@ -76,23 +76,23 @@ func (m *memStore) PolicyFor(_ context.Context, v Viewer, artifactID string) (Le
 	return l, ss, gs, nil
 }
 
-func (m *memStore) GetLevel(_ context.Context, owner kernel.OwnerID) (Level, error) {
+func (m *memStore) GetLevel(_ context.Context, owner kernel.OwnerID) (permissiondomain.Level, error) {
 	if l, ok := m.levels[owner]; ok {
 		return l, nil
 	}
-	return DefaultLevel, nil
+	return permissiondomain.DefaultLevel, nil
 }
 
-func (m *memStore) SetLevel(_ context.Context, owner kernel.OwnerID, l Level, _ time.Time) error {
+func (m *memStore) SetLevel(_ context.Context, owner kernel.OwnerID, l permissiondomain.Level, _ time.Time) error {
 	m.levels[owner] = l
 	return nil
 }
 
-func (m *memStore) GetArtifactSetting(_ context.Context, _ kernel.OwnerID, id string) (Setting, error) {
+func (m *memStore) GetArtifactSetting(_ context.Context, _ kernel.OwnerID, id string) (permissiondomain.Setting, error) {
 	return m.settings[id], nil
 }
 
-func (m *memStore) SaveArtifactSetting(_ context.Context, _ kernel.OwnerID, s Setting) error {
+func (m *memStore) SaveArtifactSetting(_ context.Context, _ kernel.OwnerID, s permissiondomain.Setting) error {
 	if s.IsDefault() {
 		delete(m.settings, s.ArtifactID)
 		return nil
@@ -101,7 +101,7 @@ func (m *memStore) SaveArtifactSetting(_ context.Context, _ kernel.OwnerID, s Se
 	return nil
 }
 
-func (m *memStore) CreateGrant(_ context.Context, g *Grant) error {
+func (m *memStore) CreateGrant(_ context.Context, g *permissiondomain.Grant) error {
 	for _, x := range m.grants {
 		if x.ArtifactID == g.ArtifactID && x.Scope == g.Scope && x.SubjectID == g.SubjectID {
 			return kernel.Conflict("grant exists")
@@ -111,7 +111,7 @@ func (m *memStore) CreateGrant(_ context.Context, g *Grant) error {
 	return nil
 }
 
-func (m *memStore) GetGrant(_ context.Context, _ kernel.OwnerID, id string) (*Grant, error) {
+func (m *memStore) GetGrant(_ context.Context, _ kernel.OwnerID, id string) (*permissiondomain.Grant, error) {
 	g, ok := m.grants[id]
 	if !ok {
 		return nil, kernel.NotFound("grant not found")
@@ -124,8 +124,8 @@ func (m *memStore) DeleteGrant(_ context.Context, _ kernel.OwnerID, id string) e
 	return nil
 }
 
-func (m *memStore) ListGrants(_ context.Context, _ kernel.OwnerID, artifactID string) ([]Grant, error) {
-	var out []Grant
+func (m *memStore) ListGrants(_ context.Context, _ kernel.OwnerID, artifactID string) ([]permissiondomain.Grant, error) {
+	var out []permissiondomain.Grant
 	for _, g := range m.grants {
 		if artifactID == "" || g.ArtifactID == artifactID {
 			out = append(out, g)
@@ -294,12 +294,12 @@ func (m *memStore) kinds() []string {
 }
 
 // fakeArtifacts knows a fixed set of artifacts.
-type fakeArtifacts map[string]Artifact
+type fakeArtifacts map[string]permissiondomain.Artifact
 
-func (f fakeArtifacts) Artifact(_ context.Context, _ kernel.OwnerID, id string) (Artifact, error) {
+func (f fakeArtifacts) Artifact(_ context.Context, _ kernel.OwnerID, id string) (permissiondomain.Artifact, error) {
 	a, ok := f[id]
 	if !ok {
-		return Artifact{}, kernel.NotFound("thread %s not found", id)
+		return permissiondomain.Artifact{}, kernel.NotFound("thread %s not found", id)
 	}
 	return a, nil
 }

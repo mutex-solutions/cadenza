@@ -2,6 +2,7 @@ package library_test
 
 import (
 	"context"
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -16,7 +17,7 @@ type countingPermissions struct {
 	loads int
 }
 
-func (c *countingPermissions) Policy(ctx context.Context, v permission.Viewer, id string) (*permission.Policy, error) {
+func (c *countingPermissions) Policy(ctx context.Context, v permissiondomain.Viewer, id string) (*permissiondomain.Policy, error) {
 	c.loads++
 	return c.Service.Policy(ctx, v, id)
 }

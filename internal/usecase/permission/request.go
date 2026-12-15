@@ -34,8 +34,8 @@ type Request struct {
 }
 
 // NewRequest makes an open request from v for artifactID.
-func NewRequest(v Viewer, artifactID, reason string, now time.Time) (*Request, error) {
-	if !v.valid() || artifactID == "" {
+func NewRequest(v permissiondomain.Viewer, artifactID, reason string, now time.Time) (*Request, error) {
+	if !v.Valid() || artifactID == "" {
 		return nil, kernel.Invalid("an access request needs an agent session and an artifact")
 	}
 	if n := utf8.RuneCountInString(reason); n > MaxReason {
@@ -80,7 +80,7 @@ func (r *Request) Expire(now time.Time) bool {
 // Outcome is what answering a request creates: a grant for an allow, a mute
 // for a deny that mutes.
 type Outcome struct {
-	Grant *Grant
+	Grant *permissiondomain.Grant
 	Mute  *Mute
 }
 
@@ -97,7 +97,7 @@ func (r *Request) Decide(decision string, now time.Time) (Outcome, error) {
 		if decision == permissiondomain.DecisionAllowSession {
 			scope, subject = permissiondomain.ScopeSession, r.SessionID
 		}
-		out.Grant, err = NewGrant(GrantSpec{Owner: r.Owner, ArtifactID: r.ArtifactID, Scope: scope, SubjectID: subject,
+		out.Grant, err = permissiondomain.NewGrant(permissiondomain.GrantSpec{Owner: r.Owner, ArtifactID: r.ArtifactID, Scope: scope, SubjectID: subject,
 			Origin: permissiondomain.OriginRequest, RequestID: r.ID}, now)
 		r.Status = permissiondomain.RequestAllowed
 	case permissiondomain.DecisionDeny:

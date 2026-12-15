@@ -146,13 +146,13 @@ func endAccessFixture(t *testing.T, s Store, artifactID string) {
 	t.Helper()
 	p := s.Permission()
 	mID, sID := seed(t, s)
-	g, err := permission.NewGrant(permission.GrantSpec{Owner: owner, ArtifactID: artifactID, Scope: permissiondomain.ScopeMachine, SubjectID: mID,
+	g, err := permissiondomain.NewGrant(permissiondomain.GrantSpec{Owner: owner, ArtifactID: artifactID, Scope: permissiondomain.ScopeMachine, SubjectID: mID,
 		Origin: permissiondomain.OriginReply, ReplyID: "r_1"}, t0)
 	must(t, err)
 	must(t, p.CreateGrant(ctx, g))
-	rule, _ := permission.NewRule(permissiondomain.RuleAllAgents, "")
-	must(t, p.SaveArtifactSetting(ctx, owner, permission.Setting{ArtifactID: artifactID, Rule: rule, UpdatedAt: t0}))
-	req, err := permission.NewRequest(permission.Viewer{Owner: owner, MachineID: mID, SessionID: sID}, artifactID, "", t0)
+	rule, _ := permissiondomain.NewRule(permissiondomain.RuleAllAgents, "")
+	must(t, p.SaveArtifactSetting(ctx, owner, permissiondomain.Setting{ArtifactID: artifactID, Rule: rule, UpdatedAt: t0}))
+	req, err := permission.NewRequest(permissiondomain.Viewer{Owner: owner, MachineID: mID, SessionID: sID}, artifactID, "", t0)
 	must(t, err)
 	must(t, p.CreateRequest(ctx, req))
 	gs, err := p.ListGrants(ctx, owner, artifactID)

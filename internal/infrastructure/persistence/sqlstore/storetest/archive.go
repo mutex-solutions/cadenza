@@ -2,6 +2,7 @@ package storetest
 
 import (
 	"encoding/json"
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"sort"
 	"strings"
 	"testing"
@@ -15,7 +16,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
-	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
 
 // mover is the account the round trip imports into.
@@ -42,7 +42,7 @@ func fillAccount(t *testing.T, s Store) {
 	must(t, r.CreateReply(ctx, &library.Reply{ID: kernel.NewID("r"), Owner: owner, ThreadID: th.ID, SessionID: sID,
 		Kind: librarydomain.ReplyNote, Text: "nice", CreatedAt: t0}))
 	must(t, s.Files().SaveFile(ctx, fileRecord(sha('f'), 42)))
-	must(t, s.Permission().SetLevel(ctx, owner, permission.LevelOwnWork, t0))
+	must(t, s.Permission().SetLevel(ctx, owner, permissiondomain.LevelOwnWork, t0))
 	must(t, s.Catalog().CreateTemplate(ctx, &catalogdomain.Stored{Owner: owner, Name: "mine", Version: 1, Source: "custom",
 		Definition: []byte(`{"name":"mine"}`), CreatedAt: t0}))
 	must(t, r.CreateDraft(ctx, &library.Draft{ID: kernel.NewID("d"), Owner: owner, Title: "plan", Body: "draft",

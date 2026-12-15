@@ -28,8 +28,8 @@ func TestRevokeEndsTheSessionsAccess(t *testing.T) {
 	if _, err := e.Permission.AddGrant(ctx, owner, permission.GrantInput{ArtifactID: one.ThreadID, Scope: permissiondomain.ScopeSession, SubjectID: reader.SessionID}); err != nil {
 		t.Fatal(err)
 	}
-	v := permission.Viewer{Owner: owner, MachineID: reader.MachineID, SessionID: reader.SessionID}
-	art := permission.Artifact{ID: two.ThreadID, Owner: owner, Author: permission.AuthorAgent, MachineID: author.MachineID, SessionID: author.SessionID}
+	v := permissiondomain.Viewer{Owner: owner, MachineID: reader.MachineID, SessionID: reader.SessionID}
+	art := permissiondomain.Artifact{ID: two.ThreadID, Owner: owner, Author: permissiondomain.AuthorAgent, MachineID: author.MachineID, SessionID: author.SessionID}
 	if out, err := e.Permission.Request(ctx, v, art, "need it"); err != nil || out.Status != permissiondomain.OpenWaiting {
 		t.Fatalf("request: %+v %v", out, err)
 	}

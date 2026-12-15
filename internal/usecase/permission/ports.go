@@ -2,6 +2,7 @@ package permission
 
 import (
 	"context"
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
@@ -16,19 +17,19 @@ type Repo interface {
 	// grants naming v's session or machine; with an artifactID, only those for
 	// that artifact (a single check), else all of them (a list). The level is
 	// DefaultLevel when none was set.
-	PolicyFor(ctx context.Context, v Viewer, artifactID string) (Level, []Setting, []Grant, error)
+	PolicyFor(ctx context.Context, v permissiondomain.Viewer, artifactID string) (permissiondomain.Level, []permissiondomain.Setting, []permissiondomain.Grant, error)
 
-	GetLevel(ctx context.Context, owner kernel.OwnerID) (Level, error) // DefaultLevel when unset
-	SetLevel(ctx context.Context, owner kernel.OwnerID, l Level, at time.Time) error
+	GetLevel(ctx context.Context, owner kernel.OwnerID) (permissiondomain.Level, error) // DefaultLevel when unset
+	SetLevel(ctx context.Context, owner kernel.OwnerID, l permissiondomain.Level, at time.Time) error
 
-	GetArtifactSetting(ctx context.Context, owner kernel.OwnerID, artifactID string) (Setting, error) // the zero Setting when unset
+	GetArtifactSetting(ctx context.Context, owner kernel.OwnerID, artifactID string) (permissiondomain.Setting, error) // the zero Setting when unset
 	// SaveArtifactSetting stores s, or deletes the stored setting when s IsDefault.
-	SaveArtifactSetting(ctx context.Context, owner kernel.OwnerID, s Setting) error
+	SaveArtifactSetting(ctx context.Context, owner kernel.OwnerID, s permissiondomain.Setting) error
 
-	CreateGrant(ctx context.Context, g *Grant) error // a Conflict error if the same grant exists
-	GetGrant(ctx context.Context, owner kernel.OwnerID, id string) (*Grant, error)
+	CreateGrant(ctx context.Context, g *permissiondomain.Grant) error // a Conflict error if the same grant exists
+	GetGrant(ctx context.Context, owner kernel.OwnerID, id string) (*permissiondomain.Grant, error)
 	DeleteGrant(ctx context.Context, owner kernel.OwnerID, id string) error
-	ListGrants(ctx context.Context, owner kernel.OwnerID, artifactID string) ([]Grant, error) // "" for all
+	ListGrants(ctx context.Context, owner kernel.OwnerID, artifactID string) ([]permissiondomain.Grant, error) // "" for all
 
 	// CreateRequest stores a new request; a Conflict error if the session
 	// already has one open for the artifact.
@@ -98,5 +99,5 @@ type Publisher interface {
 // owns them; the server wires it in.
 type Artifacts interface {
 	// Artifact describes one artifact, or returns a kernel NotFound error.
-	Artifact(ctx context.Context, owner kernel.OwnerID, id string) (Artifact, error)
+	Artifact(ctx context.Context, owner kernel.OwnerID, id string) (permissiondomain.Artifact, error)
 }

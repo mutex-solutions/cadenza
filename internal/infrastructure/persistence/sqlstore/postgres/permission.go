@@ -37,19 +37,19 @@ const (
 	policyGrant   = "grant"
 )
 
-func (r *repo) PolicyFor(ctx context.Context, v permission.Viewer, artifactID string) (permission.Level, []permission.Setting, []permission.Grant, error) {
+func (r *repo) PolicyFor(ctx context.Context, v permissiondomain.Viewer, artifactID string) (permissiondomain.Level, []permissiondomain.Setting, []permissiondomain.Grant, error) {
 	rows, err := r.q.PolicyRows(ctx, db.PolicyRowsParams{OwnerID: string(v.Owner), ArtifactID: artifactID,
 		SessionID: v.SessionID, MachineID: v.MachineID})
 	if err != nil {
 		return 0, nil, nil, wrap(err, "load access policy")
 	}
-	level := permission.DefaultLevel
-	var settings []permission.Setting
-	var grants []permission.Grant
+	level := permissiondomain.DefaultLevel
+	var settings []permissiondomain.Setting
+	var grants []permissiondomain.Grant
 	for _, x := range rows {
 		switch x.Kind {
 		case policyLevel:
-			level = permission.Level(x.Num)
+			level = permissiondomain.Level(x.Num)
 		case policySetting:
 			s, err := toSetting(db.ArtifactAccess{ArtifactID: x.ArtifactID, Rule: x.Rule, MachineID: x.Subject, Hidden: x.Num})
 			if err != nil {
@@ -64,43 +64,43 @@ func (r *repo) PolicyFor(ctx context.Context, v permission.Viewer, artifactID st
 	return level, settings, grants, nil
 }
 
-func (r *repo) GetLevel(ctx context.Context, owner kernel.OwnerID) (permission.Level, error) {
+func (r *repo) GetLevel(ctx context.Context, owner kernel.OwnerID) (permissiondomain.Level, error) {
 	l, err := r.q.GetLevel(ctx, string(owner))
 	if err := notFound(err, "access level"); err != nil {
 		if kernel.Is(err, kernel.KindNotFound) {
-			return permission.DefaultLevel, nil
+			return permissiondomain.DefaultLevel, nil
 		}
 		return 0, err
 	}
-	return permission.Level(l), nil
+	return permissiondomain.Level(l), nil
 }
 
-func (r *repo) SetLevel(ctx context.Context, owner kernel.OwnerID, l permission.Level, at time.Time) error {
+func (r *repo) SetLevel(ctx context.Context, owner kernel.OwnerID, l permissiondomain.Level, at time.Time) error {
 	return wrap(r.q.SetLevel(ctx, db.SetLevelParams{OwnerID: string(owner), Level: int64(l), UpdatedAt: ms(at)}), "set access level")
 }
 
 // toSetting reads a stored setting; a rule storage can't parse is an error,
 // never a wider rule.
-func toSetting(x db.ArtifactAccess) (permission.Setting, error) {
-	rule, err := permission.NewRule(x.Rule, x.MachineID)
+func toSetting(x db.ArtifactAccess) (permissiondomain.Setting, error) {
+	rule, err := permissiondomain.NewRule(x.Rule, x.MachineID)
 	if err != nil {
-		return permission.Setting{}, kernel.Internal(err, "stored rule of %s", x.ArtifactID)
+		return permissiondomain.Setting{}, kernel.Internal(err, "stored rule of %s", x.ArtifactID)
 	}
-	return permission.Setting{ArtifactID: x.ArtifactID, Rule: rule, Hidden: x.Hidden != 0, UpdatedAt: tm(x.UpdatedAt)}, nil
+	return permissiondomain.Setting{ArtifactID: x.ArtifactID, Rule: rule, Hidden: x.Hidden != 0, UpdatedAt: tm(x.UpdatedAt)}, nil
 }
 
-func (r *repo) GetArtifactSetting(ctx context.Context, owner kernel.OwnerID, artifactID string) (permission.Setting, error) {
+func (r *repo) GetArtifactSetting(ctx context.Context, owner kernel.OwnerID, artifactID string) (permissiondomain.Setting, error) {
 	x, err := r.q.GetArtifactAccess(ctx, db.GetArtifactAccessParams{OwnerID: string(owner), ArtifactID: artifactID})
 	if err := notFound(err, "artifact access"); err != nil {
 		if kernel.Is(err, kernel.KindNotFound) {
-			return permission.Setting{ArtifactID: artifactID}, nil
+			return permissiondomain.Setting{ArtifactID: artifactID}, nil
 		}
-		return permission.Setting{}, err
+		return permissiondomain.Setting{}, err
 	}
 	return toSetting(x)
 }
 
-func (r *repo) SaveArtifactSetting(ctx context.Context, owner kernel.OwnerID, s permission.Setting) error {
+func (r *repo) SaveArtifactSetting(ctx context.Context, owner kernel.OwnerID, s permissiondomain.Setting) error {
 	if s.IsDefault() {
 		return wrap(r.q.DeleteArtifactAccess(ctx, db.DeleteArtifactAccessParams{OwnerID: string(owner), ArtifactID: s.ArtifactID}),
 			"reset artifact access")
@@ -113,12 +113,12 @@ func (r *repo) SaveArtifactSetting(ctx context.Context, owner kernel.OwnerID, s 
 		Rule: s.Rule.Kind(), MachineID: s.Rule.MachineID(), Hidden: hidden, UpdatedAt: ms(s.UpdatedAt)}), "save artifact access")
 }
 
-func toGrant(g db.Grant) permission.Grant {
-	return permission.Grant{ID: g.ID, Owner: kernel.OwnerID(g.OwnerID), ArtifactID: g.ArtifactID, Scope: g.Scope,
+func toGrant(g db.Grant) permissiondomain.Grant {
+	return permissiondomain.Grant{ID: g.ID, Owner: kernel.OwnerID(g.OwnerID), ArtifactID: g.ArtifactID, Scope: g.Scope,
 		SubjectID: g.SubjectID, Origin: g.Origin, RequestID: g.RequestID, ReplyID: g.ReplyID, CreatedAt: tm(g.CreatedAt)}
 }
 
-func (r *repo) CreateGrant(ctx context.Context, g *permission.Grant) error {
+func (r *repo) CreateGrant(ctx context.Context, g *permissiondomain.Grant) error {
 	n, err := r.q.CreateGrant(ctx, db.CreateGrantParams{ID: g.ID, OwnerID: string(g.Owner), ArtifactID: g.ArtifactID, Scope: g.Scope,
 		SubjectID: g.SubjectID, Origin: g.Origin, RequestID: g.RequestID, ReplyID: g.ReplyID, CreatedAt: ms(g.CreatedAt)})
 	if err != nil {
@@ -130,7 +130,7 @@ func (r *repo) CreateGrant(ctx context.Context, g *permission.Grant) error {
 	return nil
 }
 
-func (r *repo) GetGrant(ctx context.Context, owner kernel.OwnerID, id string) (*permission.Grant, error) {
+func (r *repo) GetGrant(ctx context.Context, owner kernel.OwnerID, id string) (*permissiondomain.Grant, error) {
 	g, err := r.q.GetGrant(ctx, db.GetGrantParams{OwnerID: string(owner), ID: id})
 	if err := notFound(err, "grant"); err != nil {
 		return nil, err
@@ -143,12 +143,12 @@ func (r *repo) DeleteGrant(ctx context.Context, owner kernel.OwnerID, id string)
 	return wrap(r.q.DeleteGrant(ctx, db.DeleteGrantParams{OwnerID: string(owner), ID: id}), "delete grant")
 }
 
-func (r *repo) ListGrants(ctx context.Context, owner kernel.OwnerID, artifactID string) ([]permission.Grant, error) {
+func (r *repo) ListGrants(ctx context.Context, owner kernel.OwnerID, artifactID string) ([]permissiondomain.Grant, error) {
 	gs, err := r.q.ListGrants(ctx, db.ListGrantsParams{OwnerID: string(owner), ArtifactID: artifactID})
 	if err != nil {
 		return nil, wrap(err, "list grants")
 	}
-	out := make([]permission.Grant, 0, len(gs))
+	out := make([]permissiondomain.Grant, 0, len(gs))
 	for _, g := range gs {
 		out = append(out, toGrant(g))
 	}

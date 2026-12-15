@@ -238,8 +238,8 @@ func seedAccess(t *testing.T, st stores, acc *access.Service, m *accessdomain.Pr
 	if err != nil {
 		t.Fatal(err)
 	}
-	v := permission.Viewer{Owner: a.Owner, MachineID: a.MachineID, SessionID: other.SessionID}
-	canvas := permission.Artifact{ID: thread + "-canvas", Owner: a.Owner, Author: permission.AuthorOwner}
+	v := permissiondomain.Viewer{Owner: a.Owner, MachineID: a.MachineID, SessionID: other.SessionID}
+	canvas := permissiondomain.Artifact{ID: thread + "-canvas", Owner: a.Owner, Author: permissiondomain.AuthorOwner}
 	out, err := perms.Request(ctx, v, canvas, "to check")
 	if err != nil {
 		t.Fatal(err)

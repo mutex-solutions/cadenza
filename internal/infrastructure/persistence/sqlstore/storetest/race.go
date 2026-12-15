@@ -2,6 +2,7 @@ package storetest
 
 import (
 	"fmt"
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"sync"
 	"testing"
 
@@ -20,8 +21,8 @@ const raceCalls = 40
 // parallel; on SQLite they serialize on its one writer.
 func testRequestRace(t *testing.T, s Store) {
 	svc := permission.NewService(permission.Deps{Store: s.Permission(), Clock: kernel.NewFakeClock(t0), Publisher: eventlog.NewBus(0)})
-	canvas := func(i int) permission.Artifact {
-		return permission.Artifact{ID: fmt.Sprintf("t_race_%d", i), Owner: owner, Author: permission.AuthorOwner}
+	canvas := func(i int) permissiondomain.Artifact {
+		return permissiondomain.Artifact{ID: fmt.Sprintf("t_race_%d", i), Owner: owner, Author: permissiondomain.AuthorOwner}
 	}
 	for i := range raceCalls {
 		liveSession(t, s, "m_race", fmt.Sprintf("s_race_%d", i))
@@ -30,7 +31,7 @@ func testRequestRace(t *testing.T, s Store) {
 	errs := make([]error, raceCalls)
 	ids := make([]string, raceCalls)
 	parallel(func(i int) {
-		v := permission.Viewer{Owner: owner, MachineID: "m_race", SessionID: fmt.Sprintf("s_race_%d", i)}
+		v := permissiondomain.Viewer{Owner: owner, MachineID: "m_race", SessionID: fmt.Sprintf("s_race_%d", i)}
 		_, errs[i] = svc.Request(ctx, v, canvas(i), "")
 	})
 	allowed := 0
@@ -45,7 +46,7 @@ func testRequestRace(t *testing.T, s Store) {
 	if allowed != permission.MaxOpenPerMachine {
 		t.Fatalf("%d requests open on one machine, the limit is %d", allowed, permission.MaxOpenPerMachine)
 	}
-	one := permission.Viewer{Owner: owner, MachineID: "m_same", SessionID: "s_same"}
+	one := permissiondomain.Viewer{Owner: owner, MachineID: "m_same", SessionID: "s_same"}
 	parallel(func(i int) {
 		out, err := svc.Request(ctx, one, canvas(0), "")
 		ids[i], errs[i] = out.RequestID, err

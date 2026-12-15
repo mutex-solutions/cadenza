@@ -18,7 +18,7 @@ func (s *Service) Settings(ctx context.Context, owner kernel.OwnerID) (AccessSet
 // rules stay (R69); the answer lists every grant so the app can show what
 // stays readable beyond a narrower level.
 func (s *Service) SetLevel(ctx context.Context, owner kernel.OwnerID, n int) (AccessLevelOutput, error) {
-	l, err := ParseLevel(n)
+	l, err := permissiondomain.ParseLevel(n)
 	if err != nil {
 		return AccessLevelOutput{}, err
 	}
@@ -55,7 +55,7 @@ func (s *Service) ArtifactAccess(ctx context.Context, owner kernel.OwnerID, arti
 
 // SetArtifactAccess sets one artifact's rule and Hidden flag (R15, R17, R24a).
 func (s *Service) SetArtifactAccess(ctx context.Context, owner kernel.OwnerID, artifactID string, in ArtifactAccessInput) error {
-	rule, err := NewRule(in.Rule, in.MachineID)
+	rule, err := permissiondomain.NewRule(in.Rule, in.MachineID)
 	if err != nil {
 		return err
 	}
@@ -63,7 +63,7 @@ func (s *Service) SetArtifactAccess(ctx context.Context, owner kernel.OwnerID, a
 		return err
 	}
 	now := s.clock.Now()
-	set := Setting{ArtifactID: artifactID, Rule: rule, Hidden: in.Hidden, UpdatedAt: now}
+	set := permissiondomain.Setting{ArtifactID: artifactID, Rule: rule, Hidden: in.Hidden, UpdatedAt: now}
 	return s.tx(ctx, func(r Repo, rec *recorder) error {
 		if m := rule.MachineID(); m != "" {
 			if err := checkSubject(ctx, r, owner, permissiondomain.ScopeMachine, m); err != nil {
@@ -88,7 +88,7 @@ func (s *Service) Grants(ctx context.Context, owner kernel.OwnerID) (GrantList, 
 
 // AddGrant lets a session or a machine read an artifact without a request.
 func (s *Service) AddGrant(ctx context.Context, owner kernel.OwnerID, in GrantInput) (GrantOutput, error) {
-	g, err := NewGrant(GrantSpec{Owner: owner, ArtifactID: in.ArtifactID, Scope: in.Scope, SubjectID: in.SubjectID,
+	g, err := permissiondomain.NewGrant(permissiondomain.GrantSpec{Owner: owner, ArtifactID: in.ArtifactID, Scope: in.Scope, SubjectID: in.SubjectID,
 		Origin: permissiondomain.OriginDirect}, s.clock.Now())
 	if err != nil {
 		return GrantOutput{}, err
@@ -255,10 +255,10 @@ func (s *Service) RemoveMute(ctx context.Context, owner kernel.OwnerID, id strin
 	})
 }
 
-func wireGrants(gs []Grant) []GrantView {
+func wireGrants(gs []permissiondomain.Grant) []GrantView {
 	out := make([]GrantView, 0, len(gs))
 	for _, g := range gs {
-		out = append(out, g.Wire())
+		out = append(out, grantView(g))
 	}
 	return out
 }

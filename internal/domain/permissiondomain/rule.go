@@ -1,9 +1,8 @@
-package permission
+package permissiondomain
 
 import (
 	"time"
 
-	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
@@ -22,24 +21,24 @@ var FollowLevel = Rule{}
 // NewRule checks a rule from the wire.
 func NewRule(kind, machineID string) (Rule, error) {
 	switch kind {
-	case permissiondomain.RuleFollow, "":
+	case RuleFollow, "":
 		return FollowLevel, nil
-	case permissiondomain.RuleOwnerOnly, permissiondomain.RuleAllAgents:
+	case RuleOwnerOnly, RuleAllAgents:
 		return Rule{kind: kind}, nil
-	case permissiondomain.RuleMachine:
+	case RuleMachine:
 		if machineID == "" {
 			return Rule{}, kernel.Invalid("rule %q needs a machine", kind).WithFix("pass machine_id")
 		}
 		return Rule{kind: kind, machineID: machineID}, nil
 	}
 	return Rule{}, kernel.Invalid("unknown rule %q", kind).
-		WithFix("use %q, %q, %q or %q", permissiondomain.RuleFollow, permissiondomain.RuleOwnerOnly, permissiondomain.RuleMachine, permissiondomain.RuleAllAgents)
+		WithFix("use %q, %q, %q or %q", RuleFollow, RuleOwnerOnly, RuleMachine, RuleAllAgents)
 }
 
 // Kind is the rule's wire name.
 func (r Rule) Kind() string {
 	if r.kind == "" {
-		return permissiondomain.RuleFollow
+		return RuleFollow
 	}
 	return r.kind
 }
@@ -54,9 +53,9 @@ func (r Rule) Follows() bool { return r.kind == "" }
 // nobody by itself.
 func (r Rule) covers(v Viewer) bool {
 	switch r.kind {
-	case permissiondomain.RuleAllAgents:
+	case RuleAllAgents:
 		return true
-	case permissiondomain.RuleMachine:
+	case RuleMachine:
 		return r.machineID == v.MachineID
 	}
 	return false

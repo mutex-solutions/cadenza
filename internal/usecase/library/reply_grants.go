@@ -6,7 +6,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
 
 // MaxReplyArtifacts is how many of the owner's artifacts one reply may attach.
@@ -99,7 +98,7 @@ func (s *Service) attachable(ctx context.Context, r Repo, owner kernel.OwnerID, 
 // machineID to read artifact a, and its event.
 func (s *Service) grantForReply(ctx context.Context, r Repo, rec *recorder, a *Thread, rep *Reply, machineID string) error {
 	now := rep.CreatedAt
-	g, err := permission.NewGrant(permission.GrantSpec{Owner: a.Owner, ArtifactID: a.ID, Scope: permissiondomain.ScopeMachine,
+	g, err := permissiondomain.NewGrant(permissiondomain.GrantSpec{Owner: a.Owner, ArtifactID: a.ID, Scope: permissiondomain.ScopeMachine,
 		SubjectID: machineID, Origin: permissiondomain.OriginReply, ReplyID: rep.ID}, now)
 	if err != nil {
 		return err

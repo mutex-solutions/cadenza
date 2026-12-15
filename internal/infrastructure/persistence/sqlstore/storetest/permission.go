@@ -14,25 +14,25 @@ import (
 
 // viewers for the permission tests: two sessions on one machine.
 var (
-	pv1 = permission.Viewer{Owner: owner, MachineID: "m_vm0", SessionID: "s_1"}
-	pv2 = permission.Viewer{Owner: owner, MachineID: "m_vm0", SessionID: "s_2"}
+	pv1 = permissiondomain.Viewer{Owner: owner, MachineID: "m_vm0", SessionID: "s_1"}
+	pv2 = permissiondomain.Viewer{Owner: owner, MachineID: "m_vm0", SessionID: "s_2"}
 )
 
 func testLevelsAndSettings(t *testing.T, s Store) {
 	r := s.Permission()
-	if l, err := r.GetLevel(ctx, owner); err != nil || l != permission.DefaultLevel {
+	if l, err := r.GetLevel(ctx, owner); err != nil || l != permissiondomain.DefaultLevel {
 		t.Fatalf("unset level = %d, %v", l, err)
 	}
-	must(t, r.SetLevel(ctx, owner, permission.LevelOwnWork, t0))
-	must(t, r.SetLevel(ctx, owner, permission.LevelEverything, t0))
-	if l, _ := r.GetLevel(ctx, owner); l != permission.LevelEverything {
+	must(t, r.SetLevel(ctx, owner, permissiondomain.LevelOwnWork, t0))
+	must(t, r.SetLevel(ctx, owner, permissiondomain.LevelEverything, t0))
+	if l, _ := r.GetLevel(ctx, owner); l != permissiondomain.LevelEverything {
 		t.Fatalf("level = %d", l)
 	}
 	if set, err := r.GetArtifactSetting(ctx, owner, "t_1"); err != nil || !set.IsDefault() || set.ArtifactID != "t_1" {
 		t.Fatalf("unset setting = %+v, %v", set, err)
 	}
-	rule, _ := permission.NewRule(permissiondomain.RuleMachine, "m_mac")
-	must(t, r.SaveArtifactSetting(ctx, owner, permission.Setting{ArtifactID: "t_1", Rule: rule, Hidden: true, UpdatedAt: t0}))
+	rule, _ := permissiondomain.NewRule(permissiondomain.RuleMachine, "m_mac")
+	must(t, r.SaveArtifactSetting(ctx, owner, permissiondomain.Setting{ArtifactID: "t_1", Rule: rule, Hidden: true, UpdatedAt: t0}))
 	set, err := r.GetArtifactSetting(ctx, owner, "t_1")
 	must(t, err)
 	if set.Rule.Kind() != permissiondomain.RuleMachine || set.Rule.MachineID() != "m_mac" || !set.Hidden {
@@ -41,7 +41,7 @@ func testLevelsAndSettings(t *testing.T, s Store) {
 	if other, _ := r.GetArtifactSetting(ctx, "o_2", "t_1"); !other.IsDefault() {
 		t.Fatal("settings are per owner")
 	}
-	must(t, r.SaveArtifactSetting(ctx, owner, permission.Setting{ArtifactID: "t_1"}))
+	must(t, r.SaveArtifactSetting(ctx, owner, permissiondomain.Setting{ArtifactID: "t_1"}))
 	if set, _ := r.GetArtifactSetting(ctx, owner, "t_1"); !set.IsDefault() {
 		t.Fatal("saving the default must reset the setting")
 	}
@@ -75,15 +75,15 @@ func testGrants(t *testing.T, s Store) {
 // PolicyFor loads, in one query, exactly what decides one session's reads.
 func testPolicyFor(t *testing.T, s Store) {
 	r := s.Permission()
-	must(t, r.SetLevel(ctx, owner, permission.LevelOwnWork, t0))
-	must(t, r.SaveArtifactSetting(ctx, owner, permission.Setting{ArtifactID: "t_1", Hidden: true, UpdatedAt: t0}))
-	must(t, r.SaveArtifactSetting(ctx, owner, permission.Setting{ArtifactID: "t_2", Hidden: true, UpdatedAt: t0}))
+	must(t, r.SetLevel(ctx, owner, permissiondomain.LevelOwnWork, t0))
+	must(t, r.SaveArtifactSetting(ctx, owner, permissiondomain.Setting{ArtifactID: "t_1", Hidden: true, UpdatedAt: t0}))
+	must(t, r.SaveArtifactSetting(ctx, owner, permissiondomain.Setting{ArtifactID: "t_2", Hidden: true, UpdatedAt: t0}))
 	must(t, r.CreateGrant(ctx, newGrant(t, "t_1", permissiondomain.ScopeSession, pv1.SessionID)))
 	must(t, r.CreateGrant(ctx, newGrant(t, "t_2", permissiondomain.ScopeMachine, pv1.MachineID)))
 	must(t, r.CreateGrant(ctx, newGrant(t, "t_3", permissiondomain.ScopeSession, "s_other")))
 	level, settings, grants, err := r.PolicyFor(ctx, pv1, "")
 	must(t, err)
-	if level != permission.LevelOwnWork || len(settings) != 2 || len(grants) != 2 {
+	if level != permissiondomain.LevelOwnWork || len(settings) != 2 || len(grants) != 2 {
 		t.Fatalf("all: level %d, %d settings, %d grants", level, len(settings), len(grants))
 	}
 	_, settings, grants, _ = r.PolicyFor(ctx, pv2, "t_1")
@@ -94,8 +94,8 @@ func testPolicyFor(t *testing.T, s Store) {
 	if len(grants) != 1 || grants[0].Scope != permissiondomain.ScopeMachine || grants[0].Owner != owner {
 		t.Fatalf("s_2 shares vm0's machine grant on t_2: %+v", grants)
 	}
-	level, settings, grants, _ = r.PolicyFor(ctx, permission.Viewer{Owner: "o_2", MachineID: "m_vm0", SessionID: "s_1"}, "")
-	if level != permission.DefaultLevel || len(settings) != 0 || len(grants) != 0 {
+	level, settings, grants, _ = r.PolicyFor(ctx, permissiondomain.Viewer{Owner: "o_2", MachineID: "m_vm0", SessionID: "s_1"}, "")
+	if level != permissiondomain.DefaultLevel || len(settings) != 0 || len(grants) != 0 {
 		t.Fatal("another owner sees nothing of these")
 	}
 }
@@ -268,7 +268,7 @@ func testRevokedSessions(t *testing.T, s Store) {
 	}
 
 	r := s.Permission()
-	v := permission.Viewer{Owner: owner, MachineID: mID, SessionID: fresh.ID}
+	v := permissiondomain.Viewer{Owner: owner, MachineID: mID, SessionID: fresh.ID}
 	must(t, r.CreateGrant(ctx, newGrant(t, "t_1", permissiondomain.ScopeSession, fresh.ID)))
 	must(t, r.CreateGrant(ctx, newGrant(t, "t_2", permissiondomain.ScopeMachine, mID)))
 	req, _ := permission.NewRequest(v, "t_3", "", t0)
@@ -327,9 +327,9 @@ func sha(c byte) string {
 	return string(b)
 }
 
-func newGrant(t *testing.T, artifactID, scope, subject string) *permission.Grant {
+func newGrant(t *testing.T, artifactID, scope, subject string) *permissiondomain.Grant {
 	t.Helper()
-	g, err := permission.NewGrant(permission.GrantSpec{Owner: owner, ArtifactID: artifactID, Scope: scope, SubjectID: subject,
+	g, err := permissiondomain.NewGrant(permissiondomain.GrantSpec{Owner: owner, ArtifactID: artifactID, Scope: scope, SubjectID: subject,
 		Origin: permissiondomain.OriginDirect}, t0)
 	must(t, err)
 	return g

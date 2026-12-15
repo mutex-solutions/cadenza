@@ -3,6 +3,7 @@ package library
 import (
 	"context"
 	"encoding/json"
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
@@ -149,11 +150,11 @@ type Files interface {
 // service, wired in by the server.
 type Permissions interface {
 	// Policy loads what decides v's reads, for one artifact or, with "", all.
-	Policy(ctx context.Context, v permission.Viewer, artifactID string) (*permission.Policy, error)
+	Policy(ctx context.Context, v permissiondomain.Viewer, artifactID string) (*permissiondomain.Policy, error)
 	// Request is v asking the owner to read a.
-	Request(ctx context.Context, v permission.Viewer, a permission.Artifact, reason string) (permission.OpenRequestOutput, error)
+	Request(ctx context.Context, v permissiondomain.Viewer, a permissiondomain.Artifact, reason string) (permission.OpenRequestOutput, error)
 	// RequestState is where v's own access request stands.
-	RequestState(ctx context.Context, v permission.Viewer, id string) (permission.OpenRequestOutput, error)
+	RequestState(ctx context.Context, v permissiondomain.Viewer, id string) (permission.OpenRequestOutput, error)
 }
 
 // Sessions finds agent sessions: the access context's service, wired in by

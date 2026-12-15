@@ -74,8 +74,8 @@ type endRace struct {
 // anyArtifact describes every id as an owner's canvas.
 type anyArtifact struct{}
 
-func (anyArtifact) Artifact(_ context.Context, o kernel.OwnerID, id string) (permission.Artifact, error) {
-	return permission.Artifact{ID: id, Owner: o, Author: permission.AuthorOwner}, nil
+func (anyArtifact) Artifact(_ context.Context, o kernel.OwnerID, id string) (permissiondomain.Artifact, error) {
+	return permissiondomain.Artifact{ID: id, Owner: o, Author: permissiondomain.AuthorOwner}, nil
 }
 
 // refusedBy is (true, nil) for no error, (false, nil) for an error of one of
@@ -121,8 +121,8 @@ func endRaces() []endRace {
 		}
 	}
 	request := func(svc raceServices, p racePair) (bool, error) {
-		v := permission.Viewer{Owner: owner, MachineID: p.machineID, SessionID: p.sessionID}
-		_, err := svc.perms.Request(ctx, v, permission.Artifact{ID: p.artifactID + "_2", Owner: owner, Author: permission.AuthorOwner}, "")
+		v := permissiondomain.Viewer{Owner: owner, MachineID: p.machineID, SessionID: p.sessionID}
+		_, err := svc.perms.Request(ctx, v, permissiondomain.Artifact{ID: p.artifactID + "_2", Owner: owner, Author: permissiondomain.AuthorOwner}, "")
 		return refusedBy(err, kernel.KindUnauthorized)
 	}
 	return []endRace{
@@ -220,7 +220,7 @@ func newRacePairs(t *testing.T, s Store) []racePair {
 	for i := range out {
 		mID, mKey, sID, sKey := keyed(t, s)
 		p := racePair{machineID: mID, machineKey: mKey, sessionID: sID, sessionKey: sKey, artifactID: "t_" + sID}
-		req, err := permission.NewRequest(permission.Viewer{Owner: owner, MachineID: mID, SessionID: sID}, p.artifactID, "", t0)
+		req, err := permission.NewRequest(permissiondomain.Viewer{Owner: owner, MachineID: mID, SessionID: sID}, p.artifactID, "", t0)
 		must(t, err)
 		must(t, s.Permission().CreateRequest(ctx, req))
 		p.requestID = req.ID

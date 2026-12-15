@@ -25,7 +25,7 @@ func newFixture() fixture {
 	arts := fakeArtifacts{post.ID: post, canvas.ID: canvas}
 	for i := range 30 {
 		id := fmt.Sprintf("t_%02d", i)
-		arts[id] = Artifact{ID: id, Owner: owner, Author: AuthorOwner}
+		arts[id] = permissiondomain.Artifact{ID: id, Owner: owner, Author: permissiondomain.AuthorOwner}
 	}
 	st.sessions = map[string]string{s1.SessionID: s1.MachineID, s2.SessionID: s2.MachineID, s3.SessionID: s3.MachineID}
 	st.machines = map[string]bool{s1.MachineID: true, s3.MachineID: true}
@@ -72,7 +72,7 @@ func TestRequestHiddenIsNotFound(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, hiddenErr := f.svc.Request(ctx, s3, canvas, "")
-	missing := Artifact{ID: "t_missing"}
+	missing := permissiondomain.Artifact{ID: "t_missing"}
 	_, missingErr := f.svc.Request(ctx, s3, missing, "")
 	if !kernel.Is(hiddenErr, kernel.KindNotFound) || !kernel.Is(missingErr, kernel.KindNotFound) {
 		t.Fatalf("hidden %v, missing %v", hiddenErr, missingErr)
@@ -121,12 +121,12 @@ func TestRequestLimits(t *testing.T) {
 		t.Fatalf("the 6th request in a session must be refused, got %v", err)
 	}
 	for i := 5; i < MaxOpenPerMachine; i++ {
-		v := Viewer{Owner: owner, MachineID: s3.MachineID, SessionID: fmt.Sprintf("s_x%d", i)}
+		v := permissiondomain.Viewer{Owner: owner, MachineID: s3.MachineID, SessionID: fmt.Sprintf("s_x%d", i)}
 		if _, err := f.svc.Request(ctx, v, art(i), ""); err != nil {
 			t.Fatalf("machine request %d: %v", i+1, err)
 		}
 	}
-	other := Viewer{Owner: owner, MachineID: s3.MachineID, SessionID: "s_new"}
+	other := permissiondomain.Viewer{Owner: owner, MachineID: s3.MachineID, SessionID: "s_new"}
 	if _, err := f.svc.Request(ctx, other, art(25), ""); !kernel.Is(err, kernel.KindForbidden) {
 		t.Fatalf("the 21st request on a machine must be refused, got %v", err)
 	}
@@ -139,8 +139,8 @@ func TestRequestLimits(t *testing.T) {
 	}
 }
 
-func art(i int) Artifact {
-	return Artifact{ID: fmt.Sprintf("t_%02d", i), Owner: owner, Author: AuthorOwner}
+func art(i int) permissiondomain.Artifact {
+	return permissiondomain.Artifact{ID: fmt.Sprintf("t_%02d", i), Owner: owner, Author: permissiondomain.AuthorOwner}
 }
 
 func TestRequestReasonLimit(t *testing.T) {
@@ -201,7 +201,7 @@ func TestDecideDenyAndMute(t *testing.T) {
 	if err := f.svc.DecideRequest(ctx, owner, again.RequestID, permissiondomain.DecisionDenyMuteMachine); err != nil {
 		t.Fatal(err)
 	}
-	other := Viewer{Owner: owner, MachineID: s3.MachineID, SessionID: "s_other"}
+	other := permissiondomain.Viewer{Owner: owner, MachineID: s3.MachineID, SessionID: "s_other"}
 	if _, err := f.svc.Request(ctx, other, canvas, ""); !kernel.Is(err, kernel.KindForbidden) {
 		t.Fatalf("a muted machine's sessions can't ask: %v", err)
 	}
@@ -238,7 +238,7 @@ func TestDecideMuteSession(t *testing.T) {
 	if _, err := f.svc.Request(ctx, s3, art(1), ""); !kernel.Is(err, kernel.KindForbidden) {
 		t.Fatalf("a muted session can't ask: %v", err)
 	}
-	other := Viewer{Owner: owner, MachineID: s3.MachineID, SessionID: "s_other"}
+	other := permissiondomain.Viewer{Owner: owner, MachineID: s3.MachineID, SessionID: "s_other"}
 	if _, err := f.svc.Request(ctx, other, art(1), ""); err != nil {
 		t.Fatalf("muting a session leaves the machine's other sessions: %v", err)
 	}
@@ -256,7 +256,7 @@ func TestSetLevelKeepsGrants(t *testing.T) {
 		t.Fatalf("narrowing: %+v, %v", out, err)
 	}
 	p, _ := f.svc.Policy(ctx, s3, "")
-	if p.Level() != LevelOwnWork || p.Decide(post) != Read || p.Decide(canvas) != Ask {
+	if p.Level() != permissiondomain.LevelOwnWork || p.Decide(post) != permissiondomain.Read || p.Decide(canvas) != permissiondomain.Ask {
 		t.Fatal("after narrowing, the grant still opens the post and nothing else")
 	}
 	if _, err := f.svc.SetLevel(ctx, owner, 7); !kernel.Is(err, kernel.KindInvalid) {
@@ -287,7 +287,7 @@ func TestGrantsAddRemove(t *testing.T) {
 	if err := f.svc.RemoveGrant(ctx, owner, g.GrantID); err != nil {
 		t.Fatal(err)
 	}
-	if p, _ := f.svc.Policy(ctx, s3, canvas.ID); p.Decide(canvas) != Ask {
+	if p, _ := f.svc.Policy(ctx, s3, canvas.ID); p.Decide(canvas) != permissiondomain.Ask {
 		t.Fatal("a removed grant stops reads at once")
 	}
 	if err := f.svc.RemoveGrant(ctx, owner, g.GrantID); !kernel.Is(err, kernel.KindNotFound) {
@@ -309,7 +309,7 @@ func TestSetArtifactAccess(t *testing.T) {
 	if acc.Rule != permissiondomain.RuleMachine || acc.MachineID != s3.MachineID || !acc.Hidden {
 		t.Fatalf("access %+v", acc)
 	}
-	if p, _ := f.svc.Policy(ctx, s2, post.ID); p.Decide(post) != Unseen {
+	if p, _ := f.svc.Policy(ctx, s2, post.ID); p.Decide(post) != permissiondomain.Unseen {
 		t.Fatal("hidden, and vm0's other sessions are not on the machine the rule names")
 	}
 	if err := f.svc.SetArtifactAccess(ctx, owner, post.ID, ArtifactAccessInput{Rule: permissiondomain.RuleFollow}); err != nil {
@@ -341,7 +341,7 @@ func TestRequestStatusAt(t *testing.T) {
 	if r.Expire(t0) || !r.Expire(t0.Add(RequestTTL)) || r.Expire(t0.Add(RequestTTL)) {
 		t.Fatal("Expire closes an expired request once")
 	}
-	if _, err := NewRequest(Viewer{Owner: owner}, canvas.ID, "", t0); err == nil {
+	if _, err := NewRequest(permissiondomain.Viewer{Owner: owner}, canvas.ID, "", t0); err == nil {
 		t.Fatal("a request needs a whole session")
 	}
 	if _, err := r.Decide(permissiondomain.DecisionAllow, t0.Add(RequestTTL)); !kernel.Is(err, kernel.KindConflict) {
@@ -373,12 +373,12 @@ func TestGrantSubjectsMustExist(t *testing.T) {
 func TestNoAccessForEndedSessions(t *testing.T) {
 	f := newFixture()
 	f.store.dead = map[string]bool{"s_gone": true}
-	gone := Viewer{Owner: owner, MachineID: s3.MachineID, SessionID: "s_gone"}
+	gone := permissiondomain.Viewer{Owner: owner, MachineID: s3.MachineID, SessionID: "s_gone"}
 	if _, err := f.svc.Request(ctx, gone, canvas, ""); !kernel.Is(err, kernel.KindUnauthorized) {
 		t.Fatalf("a revoked session asked: %v", err)
 	}
 	// A session that asked, then was revoked before the owner allowed it.
-	late := Viewer{Owner: owner, MachineID: s3.MachineID, SessionID: "s_late"}
+	late := permissiondomain.Viewer{Owner: owner, MachineID: s3.MachineID, SessionID: "s_late"}
 	out, err := f.svc.Request(ctx, late, canvas, "")
 	if err != nil {
 		t.Fatal(err)

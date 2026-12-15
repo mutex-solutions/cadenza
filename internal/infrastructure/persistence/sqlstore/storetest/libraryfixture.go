@@ -143,17 +143,17 @@ func addFixtureAccess(t *testing.T, s Store, th *library.Thread, i int) bool {
 	t.Helper()
 	switch i % 8 {
 	case 2:
-		must(t, s.Permission().CreateGrant(ctx, &permission.Grant{ID: kernel.NewID("g"), Owner: th.Owner, ArtifactID: th.ID,
+		must(t, s.Permission().CreateGrant(ctx, &permissiondomain.Grant{ID: kernel.NewID("g"), Owner: th.Owner, ArtifactID: th.ID,
 			Scope: permissiondomain.ScopeSession, SubjectID: th.SessionID, Origin: permissiondomain.OriginDirect, CreatedAt: th.UpdatedAt}))
 		return true
 	case 5, 6, 7:
 		rule := map[int]string{5: permissiondomain.RuleAllAgents, 6: permissiondomain.RuleMachine, 7: permissiondomain.RuleOwnerOnly}[i%8]
-		r, err := permission.NewRule(rule, th.MachineID)
+		r, err := permissiondomain.NewRule(rule, th.MachineID)
 		must(t, err)
-		must(t, s.Permission().SaveArtifactSetting(ctx, th.Owner, permission.Setting{ArtifactID: th.ID, Rule: r, UpdatedAt: th.UpdatedAt}))
+		must(t, s.Permission().SaveArtifactSetting(ctx, th.Owner, permissiondomain.Setting{ArtifactID: th.ID, Rule: r, UpdatedAt: th.UpdatedAt}))
 		return rule != permissiondomain.RuleOwnerOnly
 	case 4:
-		must(t, s.Permission().SaveArtifactSetting(ctx, th.Owner, permission.Setting{ArtifactID: th.ID, Hidden: true, UpdatedAt: th.UpdatedAt}))
+		must(t, s.Permission().SaveArtifactSetting(ctx, th.Owner, permissiondomain.Setting{ArtifactID: th.ID, Hidden: true, UpdatedAt: th.UpdatedAt}))
 	}
 	return false
 }
@@ -201,7 +201,7 @@ func addOtherOwner(t *testing.T, s Store) {
 	must(t, err)
 	must(t, s.Permission().CreateRequest(ctx, &permission.Request{ID: kernel.NewID("ar"), Owner: other, ArtifactID: th.ID,
 		SessionID: as.ID, MachineID: m.ID, Status: permissiondomain.RequestOpen, CreatedAt: fixtureNow, ExpiresAt: fixtureNow.Add(permission.RequestTTL)}))
-	must(t, s.Permission().CreateGrant(ctx, &permission.Grant{ID: kernel.NewID("g"), Owner: other, ArtifactID: th.ID,
+	must(t, s.Permission().CreateGrant(ctx, &permissiondomain.Grant{ID: kernel.NewID("g"), Owner: other, ArtifactID: th.ID,
 		Scope: permissiondomain.ScopeSession, SubjectID: as.ID, Origin: permissiondomain.OriginDirect, CreatedAt: t0}))
 }
 

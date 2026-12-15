@@ -34,31 +34,31 @@ func NewService(d Deps) *Service {
 
 // Policy loads what decides v's reads, in one query: for one artifact, or
 // for every artifact when artifactID is "".
-func (s *Service) Policy(ctx context.Context, v Viewer, artifactID string) (*Policy, error) {
+func (s *Service) Policy(ctx context.Context, v permissiondomain.Viewer, artifactID string) (*permissiondomain.Policy, error) {
 	return policyFrom(ctx, s.store, v, artifactID)
 }
 
-func policyFrom(ctx context.Context, r Repo, v Viewer, artifactID string) (*Policy, error) {
+func policyFrom(ctx context.Context, r Repo, v permissiondomain.Viewer, artifactID string) (*permissiondomain.Policy, error) {
 	level, settings, grants, err := r.PolicyFor(ctx, v, artifactID)
 	if err != nil {
 		return nil, err
 	}
-	return NewPolicy(v, level, settings, grants), nil
+	return permissiondomain.NewPolicy(v, level, settings, grants), nil
 }
 
 // Request is agent session v asking to read a (R8). Readable needs no
 // request; unseen is "not found", worded as for a missing artifact. A repeat
 // merges into the open request (R10). Muted sessions and machines, and
 // sessions or machines at their limit, are refused (R12, R70).
-func (s *Service) Request(ctx context.Context, v Viewer, a Artifact, reason string) (OpenRequestOutput, error) {
+func (s *Service) Request(ctx context.Context, v permissiondomain.Viewer, a permissiondomain.Artifact, reason string) (OpenRequestOutput, error) {
 	p, err := s.Policy(ctx, v, a.ID)
 	if err != nil {
 		return OpenRequestOutput{}, err
 	}
 	switch p.Decide(a) {
-	case Unseen:
+	case permissiondomain.Unseen:
 		return OpenRequestOutput{}, NotFound(a.ID)
-	case Read:
+	case permissiondomain.Read:
 		return OpenRequestOutput{Status: permissiondomain.OpenReadable}, nil
 	}
 	now := s.clock.Now()
@@ -84,7 +84,7 @@ func (s *Service) Request(ctx context.Context, v Viewer, a Artifact, reason stri
 
 // RequestState is where v's own access request stands (cadenza open
 // --wait). Another session's request, or none, is "not found".
-func (s *Service) RequestState(ctx context.Context, v Viewer, id string) (OpenRequestOutput, error) {
+func (s *Service) RequestState(ctx context.Context, v permissiondomain.Viewer, id string) (OpenRequestOutput, error) {
 	r, err := s.store.GetRequest(ctx, v.Owner, id)
 	if err != nil && !kernel.Is(err, kernel.KindNotFound) {
 		return OpenRequestOutput{}, err

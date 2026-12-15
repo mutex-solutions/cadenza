@@ -3,10 +3,10 @@ package library
 import (
 	"context"
 	"fmt"
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
 
 // New versions of what an agent read (R19): the agent acknowledges the
@@ -33,7 +33,7 @@ func (s *Service) updates(ctx context.Context, a Actor) ([]ArtifactUpdate, error
 	var out []ArtifactUpdate
 	for i := range rows {
 		row := &rows[i]
-		if row.owns(a) || p.Decide(row.Artifact()) != permission.Read {
+		if row.owns(a) || p.Decide(row.Artifact()) != permissiondomain.Read {
 			continue
 		}
 		v := row.NextSeq - 1

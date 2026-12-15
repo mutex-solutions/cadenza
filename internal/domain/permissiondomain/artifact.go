@@ -1,18 +1,11 @@
-package permission
+package permissiondomain
 
 import (
-	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
 // Author is who made an artifact.
 type Author string
-
-// The authors.
-const (
-	AuthorAgent Author = permissiondomain.AuthorAgent
-	AuthorOwner Author = permissiondomain.AuthorOwner
-)
 
 // Artifact is what the check needs to know about an artifact. The library
 // owns artifacts; it describes each one this way.
@@ -42,5 +35,5 @@ type Viewer struct {
 	SessionID string
 }
 
-// valid reports whether the viewer is a whole agent session.
-func (v Viewer) valid() bool { return v.Owner != "" && v.MachineID != "" && v.SessionID != "" }
+// Valid reports whether the viewer is a whole agent session.
+func (v Viewer) Valid() bool { return v.Owner != "" && v.MachineID != "" && v.SessionID != "" }

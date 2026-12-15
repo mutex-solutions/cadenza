@@ -1,8 +1,6 @@
-package permission
+package permissiondomain
 
-import (
-	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
-)
+import ()
 
 // Decision is what an agent may do with one artifact. The zero Decision is
 // Unseen: anything the check does not positively allow is denied.
@@ -69,7 +67,7 @@ func (p *Policy) Decide(a Artifact) Decision {
 		return Unseen
 	}
 	v := p.viewer
-	if !v.valid() || a.ID == "" || a.Owner != v.Owner || a.Unpublished {
+	if !v.Valid() || a.ID == "" || a.Owner != v.Owner || a.Unpublished {
 		return Unseen
 	}
 	if a.ownWorkOf(v) || p.granted(a.ID) {
@@ -99,7 +97,7 @@ func (p *Policy) Adoptable(a Artifact) bool {
 		return false
 	}
 	s := p.settings[a.ID]
-	return !s.Hidden && s.Rule.Kind() != permissiondomain.RuleOwnerOnly
+	return !s.Hidden && s.Rule.Kind() != RuleOwnerOnly
 }
 
 func (p *Policy) granted(artifactID string) bool {
