@@ -22,6 +22,7 @@ describe("Settings → Machines", () => {
     fireEvent.click(await screen.findByRole("button", { name: "+ Pair a machine" }));
     const dialog = screen.getByRole("dialog", { name: "Pair a machine" });
     const approve = within(dialog).getByRole("button", { name: "Approve" }) as HTMLButtonElement;
+    expect(document.activeElement).toBe(within(dialog).getByLabelText("Code"));
     fireEvent.change(within(dialog).getByLabelText("Code"), { target: { value: "kq7 4xm" } });
     expect(approve.disabled).toBe(true);
     fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: " vm-03 " } });

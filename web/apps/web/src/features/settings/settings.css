@@ -133,7 +133,11 @@ button.set-cell:hover:not(:disabled) {
   gap: 0.75rem;
   align-items: flex-start;
   padding: 0.75rem 0.875rem;
+  margin: 0;
   cursor: pointer;
+  font-size: 1rem;
+  font-weight: 400;
+  color: var(--text);
 }
 .set-radio + .set-radio {
   border-top: 1px solid var(--line);
@@ -150,6 +154,9 @@ button.set-cell:hover:not(:disabled) {
 .set-radio small {
   color: var(--muted);
   font-size: 0.8125rem;
+}
+.set-radio:has(input:checked) {
+  background: var(--accent-soft);
 }
 .set-switch {
   position: relative;
@@ -259,4 +266,7 @@ button.set-cell:hover:not(:disabled) {
   text-decoration: underline;
   min-height: 0;
   padding: 0;
+}
+.set-dialog-body > button.block {
+  margin-top: 0.75rem;
 }

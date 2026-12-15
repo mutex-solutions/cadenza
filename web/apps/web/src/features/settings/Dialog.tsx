@@ -11,8 +11,12 @@ export function Dialog({ title, onClose, children }: { title: ReactNode; onClose
   useEffect(() => {
     const d = ref.current;
     if (!d || d.open) return;
+    // React focuses an autoFocus field before the dialog opens; showModal
+    // then moves focus to the first button, so put it back.
+    const wanted = d.contains(document.activeElement) ? document.activeElement : null;
     if (typeof d.showModal === "function") d.showModal();
     else d.setAttribute("open", "");
+    if (wanted instanceof HTMLElement) wanted.focus();
   }, []);
   return (
     <dialog
