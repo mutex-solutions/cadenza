@@ -120,7 +120,8 @@ func expect(ctx context.Context, probe Probe, path, want string) error {
 // removeOld removes the previous binary an earlier upgrade left behind.
 func removeOld(exe string) error {
 	if err := os.Remove(exe + OldSuffix); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("remove the previous cadenza at %s: %w", exe+OldSuffix, err)
+		return fmt.Errorf("the previous cadenza left by an earlier upgrade, %s, is still in use or cannot be removed "+
+			"(is another cadenza running?); close it or delete that file, then upgrade again: %w", exe+OldSuffix, err)
 	}
 	return nil
 }

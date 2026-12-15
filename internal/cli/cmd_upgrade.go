@@ -31,6 +31,11 @@ type Self struct {
 // probeTimeout bounds running the new binary's `version`.
 const probeTimeout = 30 * time.Second
 
+// noGuideRefreshEnv, set to 1, keeps a run from refreshing installed
+// guides. The upgrade's probe sets it: if the new binary is then rolled
+// back, the guides still match the one that stays.
+const noGuideRefreshEnv = "CADENZA_NO_GUIDE_REFRESH"
+
 func defaultSelf() Self {
 	return Self{
 		Releases: selfupdate.Source{HTTP: &http.Client{Timeout: 5 * time.Minute}, BaseURL: selfupdate.DefaultReleases},
@@ -50,7 +55,9 @@ func defaultSelf() Self {
 func runVersion(ctx context.Context, path string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, path, "version").Output()
+	cmd := exec.CommandContext(ctx, path, "version")
+	cmd.Env = append(os.Environ(), noGuideRefreshEnv+"=1")
+	out, err := cmd.Output()
 	if err != nil {
 		return "", err
 	}

@@ -48,14 +48,32 @@ func Verify(archive []byte, name string, sums map[string]string) error {
 
 // Extract returns the cadenza program from a release archive.
 func Extract(archive []byte, goos string) ([]byte, error) {
-	want := BinaryName(goos)
-	if goos == "windows" {
-		return fromZip(archive, want)
-	}
-	return fromTarGz(archive, want)
+	return extract(archive, goos, maxDownload)
 }
 
-func fromTarGz(archive []byte, want string) ([]byte, error) {
+// extract is Extract with a cap on the program's size.
+func extract(archive []byte, goos string, limit int64) ([]byte, error) {
+	want := BinaryName(goos)
+	if goos == "windows" {
+		return fromZip(archive, want, limit)
+	}
+	return fromTarGz(archive, want, limit)
+}
+
+// readCapped reads all of r, failing when it holds more than limit bytes
+// instead of returning a cut-off program.
+func readCapped(r io.Reader, name string, limit int64) ([]byte, error) {
+	b, err := io.ReadAll(io.LimitReader(r, limit+1))
+	if err != nil {
+		return nil, fmt.Errorf("read %s from the archive: %w", name, err)
+	}
+	if int64(len(b)) > limit {
+		return nil, fmt.Errorf("%s in the archive is larger than %d bytes", name, limit)
+	}
+	return b, nil
+}
+
+func fromTarGz(archive []byte, want string, limit int64) ([]byte, error) {
 	gz, err := gzip.NewReader(bytes.NewReader(archive))
 	if err != nil {
 		return nil, fmt.Errorf("read the archive: %w", err)
@@ -70,12 +88,12 @@ func fromTarGz(archive []byte, want string) ([]byte, error) {
 			return nil, fmt.Errorf("read the archive: %w", err)
 		}
 		if h.Typeflag == tar.TypeReg && path.Base(h.Name) == want {
-			return io.ReadAll(io.LimitReader(tr, maxDownload))
+			return readCapped(tr, want, limit)
 		}
 	}
 }
 
-func fromZip(archive []byte, want string) ([]byte, error) {
+func fromZip(archive []byte, want string, limit int64) ([]byte, error) {
 	zr, err := zip.NewReader(bytes.NewReader(archive), int64(len(archive)))
 	if err != nil {
 		return nil, fmt.Errorf("read the archive: %w", err)
@@ -89,7 +107,7 @@ func fromZip(archive []byte, want string) ([]byte, error) {
 			return nil, fmt.Errorf("read the archive: %w", err)
 		}
 		defer rc.Close()
-		return io.ReadAll(io.LimitReader(rc, maxDownload))
+		return readCapped(rc, want, limit)
 	}
 	return nil, fmt.Errorf("the archive has no %s", want)
 }

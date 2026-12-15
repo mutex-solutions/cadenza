@@ -58,6 +58,19 @@ func TestUpgradeRefreshesInstalledCopiesOnce(t *testing.T) {
 	}
 }
 
+// `cadenza upgrade` runs the new binary's version to probe it; that run must
+// leave the guides alone, so a rollback finds them as they were (review of #42).
+func TestTheUpgradeProbeLeavesGuidesAlone(t *testing.T) {
+	m := newMachine(t)
+	m.mustRun("1.2.3", "setup")
+	if _, errOut, code := m.runEnv(map[string]string{"CADENZA_NO_GUIDE_REFRESH": "1"}, "1.3.0", "version"); code != 0 || errOut != "" {
+		t.Fatalf("probe: %d %q", code, errOut)
+	}
+	if m.read(claudeSkill) != guide.SkillFile("1.2.3") {
+		t.Fatal("the probe refreshed the guide")
+	}
+}
+
 func TestRefreshNeverRecreatesADeletedCopy(t *testing.T) {
 	m := newMachine(t)
 	m.mustRun("1.2.3", "setup")

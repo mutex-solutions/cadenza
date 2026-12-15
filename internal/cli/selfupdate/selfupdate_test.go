@@ -276,3 +276,32 @@ func TestDownloadRedirects(t *testing.T) {
 		t.Fatal("too many redirects must fail")
 	}
 }
+
+// A program larger than the cap is an error, not a cut-off binary.
+func TestExtractCapsTheProgram(t *testing.T) {
+	if _, err := extract(tarGz(t, map[string]string{"cadenza": "12345"}), "linux", 4); err == nil {
+		t.Fatal("tar.gz over the cap must fail")
+	}
+	if _, err := extract(zipOf(t, map[string]string{"cadenza.exe": "12345"}), "windows", 4); err == nil {
+		t.Fatal("zip over the cap must fail")
+	}
+	if b, err := extract(tarGz(t, map[string]string{"cadenza": "1234"}), "linux", 4); err != nil || string(b) != "1234" {
+		t.Fatalf("at the cap: %q %v", b, err)
+	}
+}
+
+// A previous binary that cannot be removed (still running on Windows) is
+// reported with what to do, and nothing changes.
+func TestInstallExplainsALeftoverOldBinary(t *testing.T) {
+	exe := installed(t, "cadenza 0.1.8")
+	if err := os.MkdirAll(filepath.Join(exe+OldSuffix, "busy"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	err := Install(context.Background(), exe, []byte("cadenza 0.2.0"), "0.2.0", fakeProbe)
+	if err == nil || !strings.Contains(err.Error(), "is still in use or cannot be removed") || !strings.Contains(err.Error(), exe+OldSuffix) {
+		t.Fatalf("%v", err)
+	}
+	if b, _ := os.ReadFile(exe); string(b) != "cadenza 0.1.8" {
+		t.Fatal("the installed binary must stay")
+	}
+}

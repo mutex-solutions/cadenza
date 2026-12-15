@@ -122,7 +122,7 @@ func (a *App) Run(args []string) int {
 	if cmd.renamedTo != "" {
 		a.deprecated(args[0], cmd.renamedTo)
 	}
-	if cmd.Name != "setup" {
+	if cmd.Name != "setup" && a.Getenv(noGuideRefreshEnv) != "1" {
 		a.refreshGuides()
 	}
 	err := cmd.run(ctx, a, args[1:])
