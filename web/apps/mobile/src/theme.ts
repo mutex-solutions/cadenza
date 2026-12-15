@@ -1,12 +1,14 @@
+/** The phone's theme: the chosen appearance, its colours, and the app's monospace. */
 import { createContext, useContext } from "react";
-import { Platform, useColorScheme } from "react-native";
+import { useColorScheme } from "react-native";
+import { MONO_FAMILY } from "./lib/monoFont";
 import { colorsFor, type Appearance, type Colors } from "./lib/palette";
 
 export type { Appearance, Colors };
 export { APPEARANCES } from "./lib/palette";
 
-/** Monospace for the app (Terminal style); the platform's own until the bundled fonts land. */
-export const MONO = Platform.select({ ios: "Menlo", default: "monospace" });
+/** Monospace for the app (Terminal style), bundled with the app on both platforms. */
+export const MONO = MONO_FAMILY;
 
 /** The chosen appearance, provided at the top of the app. */
 export const AppearanceContext = createContext<Appearance>("auto");

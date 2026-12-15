@@ -1,0 +1,80 @@
+/** The reply sheet over an artifact: open questions, the reply form, and replies already sent. */
+import { Modal, ScrollView, StyleSheet, Text, View } from "react-native";
+import type { Spot, ThreadView } from "@cadenza/app-transport/api";
+import { FORM_MAX_WIDTH } from "../../../lib/layout";
+import { useTheme } from "../../../theme";
+import { Button } from "../../../ui/Button";
+import { QuestionCard } from "./QuestionCard";
+import { ReplyForm } from "./ReplyForm";
+import { SentReply } from "./SentReply";
+
+interface Props {
+  view: ThreadView;
+  visible: boolean;
+  onClose: () => void;
+  /** A spot the owner picked for a pinned comment, if any. */
+  spot: { postId: string; spot: Spot } | null;
+  onPickSpot: (postId: string) => void;
+  onClearSpot: () => void;
+  onSent: () => void;
+}
+
+export function ReplyPanel(props: Props) {
+  const { colors } = useTheme();
+  const { view } = props;
+  const open = view.questions.filter((q) => q.status === "open");
+  const lastPost = view.posts[view.posts.length - 1];
+  return (
+    <Modal visible={props.visible} animationType="slide" onRequestClose={props.onClose} supportedOrientations={["portrait", "landscape"]}>
+      <View style={{ flex: 1, backgroundColor: colors.bg }}>
+        {/* On tablets and unfolded foldables the panel is a centred column, not stretched across. */}
+        <View
+          style={{
+            flex: 1,
+            width: "100%",
+            maxWidth: FORM_MAX_WIDTH + 120,
+            alignSelf: "center",
+          }}
+        >
+          <View style={[styles.top, { borderBottomColor: colors.line }]}>
+            <Text accessibilityRole="header" style={[styles.h, { color: colors.text }]}>
+              Reply
+            </Text>
+            <Button title="Close" onPress={props.onClose} />
+          </View>
+          <ScrollView contentContainerStyle={{ padding: 14, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
+            {open.map((q) => (
+              <QuestionCard key={q.id} q={q} colors={colors} onSent={props.onSent} />
+            ))}
+            {lastPost ? (
+              <ReplyForm
+                postId={props.spot?.postId ?? lastPost.id}
+                spot={props.spot}
+                onPickSpot={props.onPickSpot}
+                onClearSpot={props.onClearSpot}
+                onSent={props.onSent}
+                colors={colors}
+              />
+            ) : null}
+            {view.replies.length ? <Text style={[styles.section, { color: colors.muted }]}>Your replies</Text> : null}
+            {view.replies.map((r) => (
+              <SentReply key={r.id} reply={r} colors={colors} />
+            ))}
+          </ScrollView>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  top: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    padding: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  h: { fontSize: 18, fontWeight: "700", marginLeft: 6 },
+  section: { fontSize: 13, marginVertical: 8 },
+});

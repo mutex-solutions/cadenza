@@ -1,3 +1,4 @@
+/** URLs of the artifact screens: viewing, editing and a new canvas. */
 export { artifactPath } from "../../app/router.tsx";
 
 export function editPath(id: string): string {

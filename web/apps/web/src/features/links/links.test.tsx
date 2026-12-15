@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { makeServices, renderWith } from "../../test/helpers.tsx";
+import { makeServices, renderWith } from "../../app/test/helpers.tsx";
 import { AddMenu } from "../artifact/AddMenu.tsx";
 import { isPhoneBrowser, OpenInCadenza } from "./OpenInCadenza.tsx";
 import OpenLinkPage, { resolveLink } from "./OpenLink.tsx";

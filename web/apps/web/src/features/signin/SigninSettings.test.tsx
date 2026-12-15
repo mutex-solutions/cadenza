@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { makeServices, renderWith } from "../../test/helpers.tsx";
+import { makeServices, renderWith } from "../../app/test/helpers.tsx";
 import { DevicesPanel } from "./DevicesPanel.tsx";
 import { PasskeyBanner } from "./PasskeyBanner.tsx";
 import { PasskeysPanel } from "./PasskeysPanel.tsx";

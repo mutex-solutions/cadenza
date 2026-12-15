@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
 import type { PendingDevice } from "@cadenza/app-transport/api";
+import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
-import { ErrorText } from "../../components/ErrorText.tsx";
-import { useAction } from "../../lib/useAsync.ts";
 import { Dialog } from "./Dialog.tsx";
 
 /** How often the dialog asks for new devices waiting to connect. */

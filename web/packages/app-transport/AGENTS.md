@@ -8,8 +8,10 @@ no other workspace package.
   generated from `internal/spec`. Entry `@cadenza/app-transport/api`.
 - `src/client.ts`: `createClient`, the typed `call(name, …)`, `ApiError`, CSRF.
 - `src/upload.ts`: hashing and uploading files before a reply or artifact.
-- `src/sync.ts`: `SyncEngine`, follows the server's change log (live stream,
-  polling fallback) and keeps an offline copy through `src/storage.ts`.
+- `src/sync/`: `SyncEngine` follows the server's change log (live stream in
+  `eventStream.ts`, polling over `eventLog.ts`) and keeps an offline copy
+  (`savedCopy.ts`) through `src/storage.ts`. `test/fakeEventSource.ts` is
+  its scriptable EventSource.
 - `src/test/fakes.ts`: `fakeFetch` and API fixtures; other workspaces' tests
   import it as `@cadenza/app-transport/test/fakes`.
 

@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { timeAgo } from "@cadenza/app-state";
 import type { TrustedDevice } from "@cadenza/app-transport/api";
+import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
-import { ErrorText } from "../../components/ErrorText.tsx";
-import { useAction } from "../../lib/useAsync.ts";
 import { ConnectDevice } from "./ConnectDevice.tsx";
 import type { Say } from "./Notice.tsx";
 

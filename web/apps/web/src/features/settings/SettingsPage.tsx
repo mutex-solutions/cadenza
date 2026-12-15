@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { pairFromLink } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
+import { ErrorText } from "@cadenza/ui-web";
 import type { RouteProps } from "../../app/registry.ts";
 import { useSession } from "../../app/session.tsx";
 import { PageHeader } from "../../app/shell/PageHeader.tsx";
-import { ErrorText } from "../../components/ErrorText.tsx";
 import { AccountSettings } from "../accounts/AccountSettings.tsx";
 import { SigninSettings } from "../signin/index.ts";
 import { AboutSection } from "./AboutSection.tsx";

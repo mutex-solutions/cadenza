@@ -1,0 +1,29 @@
+/** The offline copy the sync engine keeps in storage: the inbox, recent threads and the cursor. */
+import type { ThreadSummary, ThreadView } from "../api.gen.ts";
+import type { KV } from "../storage.ts";
+
+export interface SavedCopy {
+  v: 1;
+  inbox: ThreadSummary[];
+  threads: Record<string, ThreadView>;
+  /** Thread ids, most recently opened first. */
+  order: string[];
+  cursor: number;
+}
+
+const CACHE_KEY = "sync:v1";
+
+/** The saved copy, or undefined when there is none or it can't be read. */
+export async function loadSavedCopy(storage: KV): Promise<SavedCopy | undefined> {
+  const saved = await storage.get<SavedCopy>(CACHE_KEY).catch(() => undefined);
+  return saved && saved.v === 1 ? saved : undefined;
+}
+
+/** Writes the saved copy; a failed write only costs the next cold start. */
+export function writeSavedCopy(storage: KV, copy: SavedCopy): void {
+  void storage.set(CACHE_KEY, copy).catch(() => undefined);
+}
+
+export function deleteSavedCopy(storage: KV): Promise<void> {
+  return storage.delete(CACHE_KEY);
+}

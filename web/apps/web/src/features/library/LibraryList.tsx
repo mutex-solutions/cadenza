@@ -1,9 +1,8 @@
 import { useEffect, useRef } from "react";
 import { emptyText, isFiltered, type LibraryState } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
+import { ErrorText, Icon } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
-import { ErrorText } from "../../components/ErrorText.tsx";
-import { Icon } from "../../components/Icon.tsx";
 import { LibraryRow } from "./LibraryRow.tsx";
 import { SessionHead } from "./SessionHead.tsx";
 import { useListKeys } from "./useListKeys.ts";

@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { securityEntryDetail, securityEntryText, timeAgo } from "@cadenza/app-state";
 import type { SecurityEntry } from "@cadenza/app-transport/api";
+import { ErrorText } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
-import { ErrorText } from "../../components/ErrorText.tsx";
 
 /** The security log: sign-ins, failures, setting changes and detected token reuse, newest first. */
 export function SecurityLogSheet({ onClose }: { onClose: () => void }) {

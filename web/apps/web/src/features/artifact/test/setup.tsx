@@ -1,5 +1,5 @@
 import type { AccessRequest, ArtifactAccess, QuestionView, ThreadView } from "@cadenza/app-transport/api";
-import { makeServices, renderWith, thread, threadView, type Routes } from "../../../test/helpers.tsx";
+import { makeServices, renderWith, thread, threadView, type Routes } from "../../../app/test/helpers.tsx";
 import ArtifactPage from "../ArtifactPage.tsx";
 
 export const machines = { machines: [{ id: "m_1", name: "vm0", created_at: 0, last_seen_at: 0, sessions: 1 }] };

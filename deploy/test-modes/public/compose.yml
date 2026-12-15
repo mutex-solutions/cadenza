@@ -1,0 +1,41 @@
+# Services for the self-hosted Public mode test stack (scripts/modes/public.sh):
+# Postgres, a Keycloak realm for company SSO, and Mailpit to catch email.
+# The Cadenza server itself runs on the host from bin/ so it tests this
+# checkout. Ports are on 127.0.0.1 only. Test-only passwords, not secrets.
+
+name: cadenza-modes-public
+
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: cadenza
+      POSTGRES_PASSWORD: harness
+      POSTGRES_DB: cadenza
+    ports: ["127.0.0.1:${CADENZA_MODES_PG_PORT:-15490}:5432"]
+    volumes: ["postgres-data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "cadenza"]
+      interval: 2s
+      retries: 30
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2-3@sha256:7e66a96e4739239070aeaf72e4c5decf0f7f682cfc725b9f7ea2b336eaba38b3
+    command: start-dev --import-realm --http-port 8080
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_HEALTH_ENABLED: "true"
+    ports:
+      - "127.0.0.1:${CADENZA_MODES_KC_PORT:-18491}:8080"
+      - "127.0.0.1:${CADENZA_MODES_KC_HEALTH_PORT:-18492}:9000"
+    volumes: ["./realm-cadenza.json:/opt/keycloak/data/import/realm-cadenza.json:ro"]
+
+  mailpit:
+    image: axllent/mailpit:v1.34.1
+    ports:
+      - "127.0.0.1:${CADENZA_MODES_SMTP_PORT:-18493}:1025"
+      - "127.0.0.1:${CADENZA_MODES_MAILPIT_PORT:-18494}:8025"
+
+volumes:
+  postgres-data:

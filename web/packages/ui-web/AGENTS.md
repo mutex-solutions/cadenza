@@ -1,10 +1,13 @@
 # @cadenza/ui-web
 
 Web building blocks the web app composes: `Menu`/`MenuItem` (dropdown),
-`Dialog`, `Toaster`/`ToastView`, and focus helpers. React, no app logic.
+`Dialog`, `Toaster`/`ToastView`, `Icon`/`Logo`, `ErrorText`, the `useAction`
+hook, and focus helpers. React, no app logic.
 
 ## Map
-- `src/Menu.tsx`, `src/Dialog.tsx`, `src/ToastView.tsx`: one component each.
+- `src/Menu.tsx`, `src/Dialog.tsx`, `src/ToastView.tsx`, `src/Icon.tsx`,
+  `src/ErrorText.tsx`: one component each.
+- `src/useAction.ts`: runs an action, tracking busy state and the last error.
 - `src/toaster.ts`: the toast queue (timing, undo).
 - `src/focus.ts`: focus trap and roving focus used by Menu and Dialog.
 - `src/ui.css`: their styles, exported as `@cadenza/ui-web/ui.css`.

@@ -1,7 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { codeComplete, pairFromLink, type SettingsStore } from "@cadenza/app-state";
-import { ErrorText } from "../../components/ErrorText.tsx";
-import { useAction } from "../../lib/useAsync.ts";
+import { ErrorText, useAction } from "@cadenza/ui-web";
 import { Dialog } from "./Dialog.tsx";
 import type { Say } from "./Notice.tsx";
 

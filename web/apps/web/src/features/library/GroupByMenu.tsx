@@ -1,9 +1,8 @@
 import { GROUP_OPTIONS, type GroupBy } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
-import { Menu, MenuItem } from "@cadenza/ui-web";
+import { Icon, Menu, MenuItem } from "@cadenza/ui-web";
 import { groupByPref } from "../../app/prefs.ts";
 import { useServices } from "../../app/services.tsx";
-import { Icon } from "../../components/Icon.tsx";
 
 /** Group by ▾ (R87): Machine, Author or None, kept on this device. */
 export function GroupByMenu({ groupBy, compact }: { groupBy: GroupBy; compact: boolean }) {

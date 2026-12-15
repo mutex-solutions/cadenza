@@ -1,10 +1,9 @@
 import { useState, type FormEvent } from "react";
 import { agoText } from "@cadenza/app-state";
 import type { QuestionView } from "@cadenza/app-transport/api";
+import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../../app/services.tsx";
-import { ErrorText } from "../../../components/ErrorText.tsx";
-import { Html } from "../../../components/Html.tsx";
-import { useAction } from "../../../lib/useAsync.ts";
+import { Html } from "../post/Html.tsx";
 import { useKeys } from "../keys.ts";
 import type { Notify } from "../notify.ts";
 

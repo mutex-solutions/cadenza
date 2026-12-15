@@ -1,7 +1,7 @@
 import { S } from "@cadenza/strings";
+import { Icon } from "@cadenza/ui-web";
 import { sidebarPref } from "../../app/prefs.ts";
 import { Link } from "../../app/router.tsx";
-import { Icon } from "../../components/Icon.tsx";
 import { AddMenu } from "../artifact/AddMenu.tsx";
 import { FilterLine } from "./FilterLine.tsx";
 import { GroupByMenu } from "./GroupByMenu.tsx";

@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Account, Me } from "@cadenza/app-transport/api";
+import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
-import { ErrorText } from "../../components/ErrorText.tsx";
-import { useAction } from "../../lib/useAsync.ts";
 import { AccountRow } from "./AccountRow.tsx";
 
 /** Settings → Accounts, for admins: names, roles and usage, never content (R66). */

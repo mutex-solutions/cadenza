@@ -1,18 +1,24 @@
 import { defineConfig, devices } from "@playwright/test";
 
 const ci = !!process.env.CI;
+// Set to local, public or hosted to run against that mode's running stack
+// (scripts/modes/<mode>.sh; docs/testing-modes.md) instead of a server per worker.
+const mode = process.env.CADENZA_E2E_MODE;
 
 // The test guide (design/test-guide.html) as Playwright tests against a real
 // cadenza-server with the web app built in. Global setup builds them
 // (`make web build`) unless CADENZA_E2E_PREBUILT=1; each worker starts its
 // own server on SQLite and seeds the mock's scenario through the real CLI.
+// Against a mode stack, the smoke spec and that mode's specs run on the one
+// shared, already-seeded stack.
 export default defineConfig({
   testDir: "specs",
+  ...(mode ? { testMatch: ["smoke.spec.ts", `modes/${mode}.spec.ts`] } : { testIgnore: ["modes/**"] }),
   globalSetup: "./src/build.ts",
-  fullyParallel: true,
+  fullyParallel: !mode,
   forbidOnly: ci,
   retries: ci ? 1 : 0,
-  workers: ci ? 2 : undefined,
+  workers: mode ? 1 : ci ? 2 : undefined,
   timeout: 30_000,
   expect: { timeout: 5_000 },
   reporter: ci ? [["github"], ["list"], ["html", { open: "never" }]] : [["list"]],
@@ -20,6 +26,8 @@ export default defineConfig({
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
     video: "off",
+    // The hosted rehearsal serves HTTPS from Caddy's local CA.
+    ignoreHTTPSErrors: mode === "hosted",
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 800 } } }],
 });

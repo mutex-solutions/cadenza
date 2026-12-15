@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Device } from "@cadenza/app-transport/api";
+import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
-import { ErrorText } from "../../components/ErrorText.tsx";
-import { disablePush, enablePush, forgetDeviceId, pushSupport, savedDeviceId } from "../../lib/push.ts";
-import { useAction } from "../../lib/useAsync.ts";
+import { disablePush, enablePush, forgetDeviceId, pushSupport, savedDeviceId } from "./push.ts";
 import { DeviceRow } from "./DeviceRow.tsx";
 import type { Say } from "./Notice.tsx";
 import { Switch } from "./Switch.tsx";

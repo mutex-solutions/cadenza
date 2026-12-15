@@ -1,6 +1,6 @@
 import { fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { makeServices, renderWith } from "../../test/helpers.tsx";
+import { makeServices, renderWith } from "../../app/test/helpers.tsx";
 import { DataSection } from "./DataSection.tsx";
 
 describe("DataSection", () => {

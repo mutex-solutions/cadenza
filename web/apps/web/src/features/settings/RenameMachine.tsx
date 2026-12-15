@@ -1,8 +1,7 @@
 import { useState, type FormEvent } from "react";
 import type { SettingsStore } from "@cadenza/app-state";
 import type { Machine } from "@cadenza/app-transport/api";
-import { ErrorText } from "../../components/ErrorText.tsx";
-import { useAction } from "../../lib/useAsync.ts";
+import { ErrorText, useAction } from "@cadenza/ui-web";
 import type { Say } from "./Notice.tsx";
 
 /** The machine's name, with Rename. */

@@ -43,7 +43,8 @@ export async function seedScenario(serverUrl: string, owner: Owner, dir: string)
   return { machines, ids, questions, own, post };
 }
 
-async function postArtifact(machines: Record<MachineName, Machine>, seed: ArtifactSeed): Promise<PostOutput> {
+/** Posts one seeded artifact as its session, with its question and done state. */
+export async function postArtifact(machines: Record<MachineName, Machine>, seed: ArtifactSeed): Promise<PostOutput> {
   const s = sessions[seed.session];
   const m = machines[s.machine];
   const data = { ...(await exampleData(seed.template)), ...seed.data };

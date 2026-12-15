@@ -1,8 +1,7 @@
 import { useState, type FormEvent } from "react";
 import type { InviteOutput } from "@cadenza/app-transport/api";
+import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
-import { ErrorText } from "../../components/ErrorText.tsx";
-import { useAction } from "../../lib/useAsync.ts";
 
 /** Invite someone by email; with email off, the link to send yourself. */
 export function InviteForm({ onSent }: { onSent: () => void }) {

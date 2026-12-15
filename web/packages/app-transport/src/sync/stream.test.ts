@@ -1,0 +1,122 @@
+/** SyncEngine over server-sent events. */
+import { describe, expect, it, vi } from "vitest";
+import type { EventList } from "../api.gen.ts";
+import { createClient } from "../client.ts";
+import { memoryStorage } from "../storage.ts";
+import { fakeFetch, thread, threadView } from "../test/fakes.ts";
+import { SyncEngine } from "./SyncEngine.ts";
+import { FakeES, ev, flush, installSyncTestClock } from "./test/fakeEventSource.ts";
+
+installSyncTestClock();
+
+describe("SyncEngine with server-sent events", () => {
+  it("loads the inbox on ready, follows changes and refreshes open threads", async () => {
+    let inbox = [thread("t1", 1)];
+    let view = threadView("t1", 1);
+    const f = fakeFetch({
+      "GET /v1/threads": () => ({ body: { threads: inbox } }),
+      "GET /v1/threads/t1": () => ({ body: view }),
+    });
+    const storage = memoryStorage();
+    const onEvent = vi.fn();
+    const sync = new SyncEngine({ client: createClient({ fetch: f.fetch }), storage, eventSource: (u) => new FakeES(u), onEvent });
+    await sync.start();
+    expect(FakeES.urls).toEqual(["/v1/events/stream"]);
+    expect(sync.getState().connection).toBe("connecting");
+
+    FakeES.last!.emit("ready");
+    await flush();
+    let s = sync.getState();
+    expect(s.connection).toBe("live");
+    expect(s.ready).toBe(true);
+    expect(s.inbox.map((t) => t.id)).toEqual(["t1"]);
+
+    await sync.openThread("t1");
+    inbox = [thread("t1", 2, { open_questions: 1, unread: true }), thread("t2", 2, { unread: true })];
+    view = threadView("t1", 2);
+    FakeES.last!.emit("change", ev(7, "question.asked", "t1"), "7");
+    FakeES.last!.emit("change", ev(8, "thread.created", "t2"), "8");
+    await flush();
+    s = sync.getState();
+    expect(s.cursor).toBe(8);
+    expect(s.inbox.map((t) => t.id)).toEqual(["t1", "t2"]);
+    expect(s.threads.t1!.thread.updated_at).toBe(2);
+    expect(s.inbox[0]!.unread).toBe(true);
+    expect(s.inbox[1]!.unread).toBe(true);
+    expect(onEvent).toHaveBeenCalledTimes(2);
+    // Changes in a burst are fetched once.
+    expect(f.calls.filter((c) => c.url === "/v1/threads/t1")).toHaveLength(2);
+
+    // The copy is saved for next time.
+    await flush(10);
+    const saved = storage.dump()["sync:v1"] as { cursor: number; threads: Record<string, unknown> };
+    expect(saved.cursor).toBe(8);
+    expect(Object.keys(saved.threads)).toEqual(["t1"]);
+    sync.stop();
+    expect(FakeES.last!.closed).toBe(true);
+  });
+
+  it("opens instantly from the saved copy and resumes after its cursor", async () => {
+    const storage = memoryStorage({
+      "sync:v1": { v: 1, inbox: [thread("old", 3)], threads: { old: threadView("old", 3) }, order: ["old"], cursor: 42 },
+    });
+    const f = fakeFetch({
+      "GET /v1/threads": () => ({ body: { threads: [thread("old", 3)] } }),
+      "GET /v1/threads/old": () => ({ body: threadView("old", 3) }),
+    });
+    const sync = new SyncEngine({ client: createClient({ fetch: f.fetch }), storage, eventSource: (u) => new FakeES(u) });
+    await sync.start();
+    const s = sync.getState();
+    expect(s.ready && s.fromCache).toBe(true);
+    expect(s.inbox[0]!.id).toBe("old");
+    expect(f.calls).toHaveLength(0);
+    expect(FakeES.urls).toEqual(["/v1/events/stream?after=42"]);
+    // A cached thread is returned at once and refreshed in the background.
+    const v = await sync.openThread("old");
+    expect(v.thread.id).toBe("old");
+    FakeES.last!.emit("open");
+    await flush();
+    expect(sync.getState().fromCache).toBe(false);
+    sync.stop();
+  });
+
+  it("reloads everything on reset", async () => {
+    const storage = memoryStorage({ "sync:v1": { v: 1, inbox: [], threads: {}, order: [], cursor: 5 } });
+    const f = fakeFetch({ "GET /v1/threads": () => ({ body: { threads: [thread("n", 9)] } }) });
+    const sync = new SyncEngine({ client: createClient({ fetch: f.fetch }), storage, eventSource: (u) => new FakeES(u) });
+    await sync.start();
+    const first = FakeES.last!;
+    first.emit("reset");
+    await flush();
+    expect(first.closed).toBe(true);
+    expect(sync.getState().cursor).toBe(0);
+    expect(sync.getState().inbox[0]!.id).toBe("n");
+    expect(FakeES.urls.at(-1)).toBe("/v1/events/stream");
+    sync.stop();
+  });
+
+  it("falls back to polling after repeated stream errors", async () => {
+    const pages: EventList[] = [{ events: [], last: 12 }];
+    const f = fakeFetch({
+      "GET /v1/threads": () => ({ body: { threads: [] } }),
+      "GET /v1/events": () => ({ body: pages.shift() ?? { events: [], last: 12 } }),
+    });
+    const sync = new SyncEngine({
+      client: createClient({ fetch: f.fetch }),
+      storage: memoryStorage(),
+      eventSource: (u) => new FakeES(u),
+      pollMs: 1000,
+    });
+    await sync.start();
+    const es = FakeES.last!;
+    es.onerror?.({} as never);
+    es.onerror?.({} as never);
+    expect(sync.getState().connection).toBe("connecting");
+    es.onerror?.({} as never);
+    expect(es.closed).toBe(true);
+    await flush(10);
+    expect(sync.getState().connection).toBe("polling");
+    expect(sync.getState().cursor).toBe(12);
+    sync.stop();
+  });
+});
