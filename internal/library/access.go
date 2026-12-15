@@ -223,24 +223,42 @@ func getThread(ctx context.Context, r Repo, a Actor, id string) (*Thread, error)
 	return t, err
 }
 
-// Artifacts lists what the agent may see exists: every listed artifact,
-// marked read or ask, never content (R24). Hidden ones are left out.
+// maxListPages bounds how many pages Artifacts reads to fill its list when
+// many rows are hidden from the agent.
+const maxListPages = 10
+
+// Artifacts lists what the agent may see exists: the newest maxListed listed
+// artifacts, marked read or ask, never content (R24). Hidden ones are left
+// out without taking a place: it reads more pages until the list is full.
 func (s *Service) Artifacts(ctx context.Context, a Actor) (spec.ArtifactList, error) {
 	p, err := s.policy(ctx, a, "")
 	if err != nil {
 		return spec.ArtifactList{}, err
 	}
-	rows, err := s.store.ListThreads(ctx, a.Owner, "", true, maxListed)
-	if err != nil {
-		return spec.ArtifactList{}, err
-	}
+	return s.listVisible(ctx, a, p, maxListed)
+}
+
+// listVisible reads pages of want rows until want of them are visible to
+// the policy's viewer, the library ends, or maxListPages pass.
+func (s *Service) listVisible(ctx context.Context, a Actor, p *permission.Policy, want int) (spec.ArtifactList, error) {
 	out := spec.ArtifactList{Artifacts: []spec.ArtifactEntry{}}
-	for i := range rows {
-		d := p.Decide(rows[i].Artifact())
-		if d == permission.Unseen {
-			continue
+	seen := map[string]bool{}
+	for page := 0; page < maxListPages && len(out.Artifacts) < want; page++ {
+		rows, err := s.store.ListThreadsPage(ctx, a.Owner, page*want, want)
+		if err != nil {
+			return spec.ArtifactList{}, err
 		}
-		out.Artifacts = append(out.Artifacts, entry(rows[i], d))
+		for i := range rows {
+			d := p.Decide(rows[i].Artifact())
+			if d == permission.Unseen || seen[rows[i].ID] || len(out.Artifacts) == want {
+				continue
+			}
+			seen[rows[i].ID] = true
+			out.Artifacts = append(out.Artifacts, entry(rows[i], d))
+		}
+		if len(rows) < want {
+			break
+		}
 	}
 	return out, nil
 }

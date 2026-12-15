@@ -26,6 +26,9 @@ type Repo interface {
 	// ListThreads lists threads, newest change first. An empty machineID means
 	// all machines; archived threads are included only when asked.
 	ListThreads(ctx context.Context, owner kernel.OwnerID, machineID string, includeArchived bool, limit int) ([]ThreadRow, error)
+	// ListThreadsPage lists all threads, archived too, newest change first,
+	// skipping offset of them.
+	ListThreadsPage(ctx context.Context, owner kernel.OwnerID, offset, limit int) ([]ThreadRow, error)
 
 	CreatePost(ctx context.Context, p *Post) error // with its attachments
 	GetPostByRetry(ctx context.Context, owner kernel.OwnerID, sessionID, retryID string) (*Post, error)

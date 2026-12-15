@@ -40,6 +40,19 @@ WHERE t.owner_id = sqlc.arg(owner_id)
 ORDER BY t.updated_at DESC
 LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
 
+-- name: ListThreadsPage :many
+SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_seq, t.created_at, t.updated_at, t.read_at, t.author,
+  COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent,
+  COALESCE(s.id, '') AS holder_id, COALESCE(s.last_used_at, 0) AS holder_last_used, s.revoked_at AS holder_revoked_at,
+  (SELECT COUNT(*) FROM posts p WHERE p.thread_id = t.id) AS post_count,
+  (SELECT COUNT(*) FROM questions q WHERE q.thread_id = t.id AND q.status = 'open') AS open_questions
+FROM threads t
+LEFT JOIN machines m ON m.id = t.machine_id
+LEFT JOIN agent_sessions s ON s.id = t.session_id
+WHERE t.owner_id = sqlc.arg(owner_id)
+ORDER BY t.updated_at DESC, t.id
+LIMIT CAST(sqlc.arg(row_limit) AS BIGINT) OFFSET CAST(sqlc.arg(row_offset) AS BIGINT);
+
 -- name: ListThreadsOpen :many
 SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_seq, t.created_at, t.updated_at, t.read_at, t.author,
   COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent,

@@ -276,6 +276,32 @@ func testRevokedSessions(t *testing.T, s Store) {
 	}
 }
 
+// ListThreadsPage pages through every thread, archived too, newest first.
+func testThreadPages(t *testing.T, s Store) {
+	r := s.Library()
+	mID, sID := seed(t, s)
+	a := library.Actor{Owner: owner, SessionID: sID, MachineID: mID}
+	var ids []string
+	for i := range 3 {
+		th := library.NewThread(a, "x", t0.Add(time.Duration(i)*time.Minute))
+		if i == 0 {
+			must(t, th.SetStatus(spec.ThreadArchived, th.UpdatedAt))
+		}
+		must(t, r.CreateThread(ctx, th))
+		ids = append([]string{th.ID}, ids...)
+	}
+	for offset, want := range ids {
+		page, err := r.ListThreadsPage(ctx, owner, offset, 1)
+		must(t, err)
+		if len(page) != 1 || page[0].ID != want || !page[0].Holder.Found {
+			t.Fatalf("page at %d: %+v, want %s", offset, page, want)
+		}
+	}
+	if page, _ := r.ListThreadsPage(ctx, owner, 3, 1); len(page) != 0 {
+		t.Fatal("past the end is empty")
+	}
+}
+
 func sha(c byte) string {
 	b := make([]byte, 64)
 	for i := range b {

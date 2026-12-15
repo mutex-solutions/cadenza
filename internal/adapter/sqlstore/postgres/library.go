@@ -66,6 +66,18 @@ func (r *repo) GetThreadRow(ctx context.Context, owner kernel.OwnerID, id string
 	return &out, nil
 }
 
+func (r *repo) ListThreadsPage(ctx context.Context, owner kernel.OwnerID, offset, limit int) ([]library.ThreadRow, error) {
+	rs, err := r.q.ListThreadsPage(ctx, db.ListThreadsPageParams{OwnerID: string(owner), RowLimit: int64(limit), RowOffset: int64(offset)})
+	if err != nil {
+		return nil, wrap(err, "list threads")
+	}
+	out := make([]library.ThreadRow, 0, len(rs))
+	for _, x := range rs {
+		out = append(out, toRow(db.GetThreadRowRow(x)))
+	}
+	return out, nil
+}
+
 func (r *repo) ListThreads(ctx context.Context, owner kernel.OwnerID, machineID string, includeArchived bool, limit int) ([]library.ThreadRow, error) {
 	var rows []db.GetThreadRowRow
 	switch {
