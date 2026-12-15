@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
+import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
-import { ErrorText } from "../../components/ErrorText.tsx";
-import { useAction } from "../../lib/useAsync.ts";
 import type { Say } from "./Notice.tsx";
 
 const CHOICES: [number, string][] = [

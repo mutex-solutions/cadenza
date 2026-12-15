@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { fileSize, uploadProblem, uploadTitle } from "@cadenza/app-state";
 import type { FileRef, Machine } from "@cadenza/app-transport/api";
+import { ErrorText, useAction } from "@cadenza/ui-web";
 import { navigate } from "../../../app/router.tsx";
 import { useServices } from "../../../app/services.tsx";
-import { ErrorText } from "../../../components/ErrorText.tsx";
-import { useAction } from "../../../lib/useAsync.ts";
 import { artifactPath } from "../paths.ts";
 import { Dialog } from "../ui/Dialog.tsx";
 import { Radio } from "../ui/Radio.tsx";

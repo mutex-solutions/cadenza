@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
-import LibraryPage from "../features/library/LibraryPage.tsx";
-import { libItem, libPage, makeServices, renderWith } from "./helpers.tsx";
+import LibraryPage from "./LibraryPage.tsx";
+import { libItem, libPage, makeServices, renderWith } from "../../app/test/helpers.tsx";
 
 const routes = {
   "GET /v1/library": () => libPage([libItem("t1", { title: "Checkout redesign", needs_you: true, open_questions: 1 }), libItem("t2")]),

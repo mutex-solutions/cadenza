@@ -1,8 +1,7 @@
 import { agoText, decisionMessage, expiresIn, machineName, sessionName, type Decision, type Names } from "@cadenza/app-state";
 import type { AccessRequest } from "@cadenza/app-transport/api";
+import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../../app/services.tsx";
-import { ErrorText } from "../../../components/ErrorText.tsx";
-import { useAction } from "../../../lib/useAsync.ts";
 import { useKeys } from "../keys.ts";
 import type { Notify } from "../notify.ts";
 

@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import type { ImageConverter } from "@cadenza/app-state";
 import { memoryStorage } from "@cadenza/app-transport";
 import type { LibraryCounts, LibraryItem, ThreadSummary, ThreadView } from "@cadenza/app-transport/api";
-import { createServices, ServicesProvider, type Services } from "../app/services.tsx";
+import { createServices, ServicesProvider, type Services } from "../services.tsx";
 
 interface Call {
   url: string;

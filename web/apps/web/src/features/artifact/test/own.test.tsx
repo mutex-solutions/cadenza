@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { navigate } from "../../../app/router.tsx";
-import { makeServices, renderWith } from "../../../test/helpers.tsx";
+import { makeServices, renderWith } from "../../../app/test/helpers.tsx";
 import { AddMenu } from "../AddMenu.tsx";
 import { artifactMenu } from "../menuItems.ts";
 import { matchRoute, redirectFor } from "../../../app/registry.ts";

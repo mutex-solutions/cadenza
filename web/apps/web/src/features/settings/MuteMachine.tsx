@@ -1,7 +1,6 @@
 import { muteLine, type SettingsStore } from "@cadenza/app-state";
 import type { Machine, Mute } from "@cadenza/app-transport/api";
-import { ErrorText } from "../../components/ErrorText.tsx";
-import { useAction } from "../../lib/useAsync.ts";
+import { ErrorText, useAction } from "@cadenza/ui-web";
 import type { Say } from "./Notice.tsx";
 import { Switch } from "./Switch.tsx";
 

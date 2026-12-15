@@ -1,10 +1,9 @@
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
-import { Menu, MenuItem } from "@cadenza/ui-web";
+import { Icon, Menu, MenuItem } from "@cadenza/ui-web";
 import { artifactAction, type ArtifactAction } from "../../app/actions.ts";
 import { navigate } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
-import { Icon } from "../../components/Icon.tsx";
 import { useStar } from "./useLibrary.ts";
 
 /**

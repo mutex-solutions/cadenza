@@ -1,8 +1,8 @@
 import { useMemo, useState } from "react";
 import { agentLabel, artifactCrumbs, artifactMeta, isOwnArtifact, ruleLabel } from "@cadenza/app-state";
+import { ErrorText } from "@cadenza/ui-web";
 import { Link, navigate } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
-import { ErrorText } from "../../components/ErrorText.tsx";
 import { OpenInCadenza } from "../links/OpenInCadenza.tsx";
 import { ArtifactBody } from "./ArtifactBody.tsx";
 import { ArtifactDialogs } from "./ArtifactDialogs.tsx";

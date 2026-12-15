@@ -1,10 +1,9 @@
 import { useState } from "react";
 import { S } from "@cadenza/strings";
-import { Menu, MenuItem } from "@cadenza/ui-web";
+import { Icon, Menu, MenuItem } from "@cadenza/ui-web";
 import { setKeysHelp } from "../../app/help.ts";
 import { sidebarPref } from "../../app/prefs.ts";
 import { navigate } from "../../app/router.tsx";
-import { Icon } from "../../components/Icon.tsx";
 import { ThemeMenu } from "./ThemeMenu.tsx";
 
 /**

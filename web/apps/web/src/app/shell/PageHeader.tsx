@@ -1,6 +1,6 @@
 import { useSyncExternalStore, type ReactNode } from "react";
 import { S } from "@cadenza/strings";
-import { Icon } from "../../components/Icon.tsx";
+import { Icon } from "@cadenza/ui-web";
 import { useServices } from "../services.tsx";
 import { sidebarPref } from "../prefs.ts";
 import { Link } from "../router.tsx";

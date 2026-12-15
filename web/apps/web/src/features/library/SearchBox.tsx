@@ -1,8 +1,8 @@
 import { useRef } from "react";
 import { S } from "@cadenza/strings";
+import { Icon } from "@cadenza/ui-web";
 import { useKeys } from "../../app/keys.tsx";
 import { useServices } from "../../app/services.tsx";
-import { Icon } from "../../components/Icon.tsx";
 
 /**
  * The one search box (plan 5.1): filters as you type, on the server, over

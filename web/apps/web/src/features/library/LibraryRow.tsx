@@ -1,7 +1,7 @@
 import { rowFlag, rowLabel, rowWhat, shortAgo } from "@cadenza/app-state";
 import type { LibraryItem } from "@cadenza/app-transport/api";
+import { Icon } from "@cadenza/ui-web";
 import { artifactPath, Link } from "../../app/router.tsx";
-import { Icon } from "../../components/Icon.tsx";
 import { RowMenu } from "./RowMenu.tsx";
 
 export interface LibraryRowProps {

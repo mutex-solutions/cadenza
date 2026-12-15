@@ -1,9 +1,8 @@
 import { useState } from "react";
 import { grantLabel, sessionName, type Names } from "@cadenza/app-state";
 import type { ArtifactAccess } from "@cadenza/app-transport/api";
+import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
-import { ErrorText } from "../../components/ErrorText.tsx";
-import { useAction } from "../../lib/useAsync.ts";
 
 /**
  * "Also allowed": permissions given beyond the rule, each with Remove, and

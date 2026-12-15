@@ -1,7 +1,6 @@
 import { useState, type FormEvent } from "react";
+import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
-import { ErrorText } from "../../components/ErrorText.tsx";
-import { useAction } from "../../lib/useAsync.ts";
 
 /**
  * The password, shown only where the server still allows it (a server

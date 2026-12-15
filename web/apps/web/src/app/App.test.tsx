@@ -1,9 +1,9 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { App } from "../app/App.tsx";
-import { sidebarPref } from "../app/prefs.ts";
-import { navigate } from "../app/router.tsx";
-import { libItem, libPage, makeServices, renderWith, thread } from "./helpers.tsx";
+import { App } from "./App.tsx";
+import { sidebarPref } from "./prefs.ts";
+import { navigate } from "./router.tsx";
+import { libItem, libPage, makeServices, renderWith, thread } from "./test/helpers.tsx";
 
 vi.mock("@cadenza/viewer", () => ({
   renderPost: (el: HTMLElement) => {

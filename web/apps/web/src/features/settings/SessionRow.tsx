@@ -1,7 +1,6 @@
 import { agentLabel, sessionLine, sessionLabel, type SettingsStore } from "@cadenza/app-state";
 import type { Session } from "@cadenza/app-transport/api";
-import { ErrorText } from "../../components/ErrorText.tsx";
-import { useAction } from "../../lib/useAsync.ts";
+import { ErrorText, useAction } from "@cadenza/ui-web";
 import type { Say } from "./Notice.tsx";
 
 /** One live agent session; revoking stops its key without removing the machine. */

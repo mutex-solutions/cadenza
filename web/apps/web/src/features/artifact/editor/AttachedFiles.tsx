@@ -1,9 +1,8 @@
 import { useRef } from "react";
 import { fileSize, uploadProblem } from "@cadenza/app-state";
 import type { FileRef } from "@cadenza/app-transport/api";
+import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../../app/services.tsx";
-import { ErrorText } from "../../../components/ErrorText.tsx";
-import { useAction } from "../../../lib/useAsync.ts";
 
 /**
  * Files attached to a canvas (R2): Attach uploads them (photos become WebP),

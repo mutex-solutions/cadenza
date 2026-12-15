@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { makeServices, renderWith, type Routes } from "../../../test/helpers.tsx";
+import { makeServices, renderWith, type Routes } from "../../../app/test/helpers.tsx";
 import SettingsPage from "../SettingsPage.tsx";
 import { settingsRoutes } from "./fixtures.ts";
 

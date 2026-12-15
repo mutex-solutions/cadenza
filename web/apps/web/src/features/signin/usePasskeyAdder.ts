@@ -1,5 +1,5 @@
+import { useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
-import { useAction } from "../../lib/useAsync.ts";
 import { createPasskey } from "./webauthn.ts";
 
 /** Adds a passkey to the signed-in account; onAdded gets the recovery codes the first one brings. */

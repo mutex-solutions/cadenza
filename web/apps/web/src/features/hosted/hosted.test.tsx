@@ -1,9 +1,9 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
-import { App } from "../app/App.tsx";
-import { apiUrl } from "../app/config.ts";
-import { createServices } from "../app/services.tsx";
-import { fakeFetch, makeServices, renderWith } from "./helpers.tsx";
+import { App } from "../../app/App.tsx";
+import { apiUrl } from "../../app/config.ts";
+import { createServices } from "../../app/services.tsx";
+import { fakeFetch, makeServices, renderWith } from "../../app/test/helpers.tsx";
 
 const legal = {
   terms_url: "https://example.com/terms",

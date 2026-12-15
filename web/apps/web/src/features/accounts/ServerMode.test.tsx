@@ -1,6 +1,6 @@
 import { fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { makeServices, renderWith } from "../../test/helpers.tsx";
+import { makeServices, renderWith } from "../../app/test/helpers.tsx";
 import { ServerMode } from "./ServerMode.tsx";
 
 const mode = (m: string, locked = false) => ({ mode: m, locked, public_url: "https://cadenza.example.com", email: false });

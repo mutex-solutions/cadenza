@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { navigate } from "../../../app/router.tsx";
-import { makeServices, renderWith, type Routes } from "../../../test/helpers.tsx";
+import { makeServices, renderWith, type Routes } from "../../../app/test/helpers.tsx";
 import CanvasEditor from "../editor/CanvasEditor.tsx";
 import { requestUpload } from "../upload/uploadRequests.ts";
 import { UploadHost } from "../upload/UploadHost.tsx";
