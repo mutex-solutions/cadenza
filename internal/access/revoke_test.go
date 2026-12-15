@@ -57,3 +57,32 @@ func TestRevokeEndsTheSessionsAccess(t *testing.T) {
 		t.Fatalf("missing session: %v", err)
 	}
 }
+
+// Grants name live sessions and machines that aren't removed.
+func TestCheckSubject(t *testing.T) {
+	e := testkit.New(t)
+	owner, _ := e.Owner(t)
+	mk := e.Machine(t, "vm0")
+	m, _ := e.Access.Authenticate(ctx, mk)
+	_, a := e.Session(t, mk, "a")
+	if err := e.Access.CheckSubject(ctx, owner, spec.ScopeSession, a.SessionID); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Access.CheckSubject(ctx, owner, spec.ScopeMachine, m.MachineID); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Access.RevokeSession(ctx, owner, a.SessionID); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Access.RemoveMachine(ctx, owner, m.MachineID); err != nil {
+		t.Fatal(err)
+	}
+	for scope, id := range map[string]string{spec.ScopeSession: a.SessionID, spec.ScopeMachine: m.MachineID} {
+		if err := e.Access.CheckSubject(ctx, owner, scope, id); !kernel.Is(err, kernel.KindNotFound) {
+			t.Errorf("%s %s after removal: %v", scope, id, err)
+		}
+		if err := e.Access.CheckSubject(ctx, "o_other", scope, id); !kernel.Is(err, kernel.KindNotFound) {
+			t.Errorf("%s of another owner: %v", scope, err)
+		}
+	}
+}

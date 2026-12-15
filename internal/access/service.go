@@ -423,6 +423,27 @@ func (s *Service) Session(ctx context.Context, owner kernel.OwnerID, id string) 
 	return s.store.GetAgentSession(ctx, owner, id)
 }
 
+// CheckSubject checks that what a grant or rule names exists: a live agent
+// session (scope spec.ScopeSession) or a machine that isn't removed
+// (spec.ScopeMachine). Anything else is a NotFound error.
+func (s *Service) CheckSubject(ctx context.Context, owner kernel.OwnerID, scope, id string) error {
+	switch scope {
+	case spec.ScopeSession:
+		as, err := s.store.GetAgentSession(ctx, owner, id)
+		if kernel.Is(err, kernel.KindNotFound) || (err == nil && as.RevokedAt != nil) {
+			return kernel.NotFound("session %s not found", id).WithFix("pick a live session from the sessions list")
+		}
+		return err
+	case spec.ScopeMachine:
+		m, err := s.store.GetMachine(ctx, owner, id)
+		if kernel.Is(err, kernel.KindNotFound) || (err == nil && m.Removed()) {
+			return kernel.NotFound("machine %s not found", id).WithFix("pick a machine from the machines list")
+		}
+		return err
+	}
+	return kernel.Invalid("unknown scope %q", scope)
+}
+
 func clip(s string, n int) string {
 	if len(s) <= n {
 		return s

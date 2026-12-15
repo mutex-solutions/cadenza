@@ -76,6 +76,14 @@ type Publisher interface {
 	Batch() *eventlog.Batch
 }
 
+// Subjects checks that the session or machine a grant or rule names exists
+// (the access context, wired in by the server).
+type Subjects interface {
+	// CheckSubject returns a NotFound error unless scope's id is a live
+	// session (spec.ScopeSession) or a machine not removed (spec.ScopeMachine).
+	CheckSubject(ctx context.Context, owner kernel.OwnerID, scope, id string) error
+}
+
 // Artifacts finds the artifacts the owner's choices are about. The library
 // owns them; the server wires it in.
 type Artifacts interface {

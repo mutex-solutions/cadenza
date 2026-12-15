@@ -132,7 +132,7 @@ func (s *Server) build(ctx context.Context, version string) error {
 	accessSvc := access.NewService(s.store.Access(), clock, s.bus)
 	filesSvc := files.NewService(s.store.Files(), blobs, clock)
 	catalogSvc := catalog.NewService(s.store.Catalog(), md, clock)
-	permSvc := permission.NewService(permission.Deps{Store: s.store.Permission(), Artifacts: library.Artifacts{Store: s.store.Library()},
+	permSvc := permission.NewService(permission.Deps{Store: s.store.Permission(), Artifacts: library.Artifacts{Store: s.store.Library()}, Subjects: accessSvc,
 		Clock: clock, Publisher: s.bus})
 	librarySvc := library.NewService(library.Deps{Store: s.store.Library(), Files: filesSvc, Templates: catalogSvc, Renderer: md,
 		Clock: clock, Publisher: s.bus, Permissions: permSvc, Sessions: accessSvc, BaseURL: s.cfg.PublicURL})

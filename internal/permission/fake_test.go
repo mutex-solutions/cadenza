@@ -235,6 +235,16 @@ func (m *memStore) kinds() []string {
 	return out
 }
 
+// fakeSubjects knows a fixed set of live sessions and machines, by id.
+type fakeSubjects map[string]bool
+
+func (f fakeSubjects) CheckSubject(_ context.Context, _ kernel.OwnerID, scope, id string) error {
+	if !f[id] {
+		return kernel.NotFound("%s %s not found", scope, id)
+	}
+	return nil
+}
+
 // fakeArtifacts knows a fixed set of artifacts.
 type fakeArtifacts map[string]Artifact
 

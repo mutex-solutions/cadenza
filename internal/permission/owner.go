@@ -61,6 +61,11 @@ func (s *Service) SetArtifactAccess(ctx context.Context, owner kernel.OwnerID, a
 	if _, err := s.artifacts.Artifact(ctx, owner, artifactID); err != nil {
 		return err
 	}
+	if m := rule.MachineID(); m != "" {
+		if err := s.subjects.CheckSubject(ctx, owner, spec.ScopeMachine, m); err != nil {
+			return err
+		}
+	}
 	now := s.clock.Now()
 	set := Setting{ArtifactID: artifactID, Rule: rule, Hidden: in.Hidden, UpdatedAt: now}
 	return s.tx(ctx, func(r Repo, rec *recorder) error {
@@ -85,6 +90,9 @@ func (s *Service) AddGrant(ctx context.Context, owner kernel.OwnerID, in spec.Gr
 		return spec.GrantOutput{}, err
 	}
 	if _, err := s.artifacts.Artifact(ctx, owner, in.ArtifactID); err != nil {
+		return spec.GrantOutput{}, err
+	}
+	if err := s.subjects.CheckSubject(ctx, owner, g.Scope, g.SubjectID); err != nil {
 		return spec.GrantOutput{}, err
 	}
 	err = s.tx(ctx, func(r Repo, rec *recorder) error {

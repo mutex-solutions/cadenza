@@ -26,7 +26,8 @@ func newFixture() fixture {
 		id := fmt.Sprintf("t_%02d", i)
 		arts[id] = Artifact{ID: id, Owner: owner, Author: AuthorOwner}
 	}
-	svc := NewService(Deps{Store: st, Artifacts: arts, Clock: clock, Publisher: eventlog.NewBus(0)})
+	subjects := fakeSubjects{s1.SessionID: true, s2.SessionID: true, s3.SessionID: true, s1.MachineID: true, s3.MachineID: true}
+	svc := NewService(Deps{Store: st, Artifacts: arts, Subjects: subjects, Clock: clock, Publisher: eventlog.NewBus(0)})
 	return fixture{svc: svc, store: st, clock: clock}
 }
 
@@ -324,5 +325,25 @@ func TestRequestStatusAt(t *testing.T) {
 	}
 	if _, err := r.Decide(spec.DecisionAllow, t0.Add(RequestTTL)); !kernel.Is(err, kernel.KindConflict) {
 		t.Fatal("an expired request can't be answered")
+	}
+}
+
+// A grant or a machine rule names a session or machine that exists.
+func TestGrantSubjectsMustExist(t *testing.T) {
+	f := newFixture()
+	for _, in := range []spec.GrantInput{
+		{ArtifactID: canvas.ID, Scope: spec.ScopeSession, SubjectID: "s_nobody"},
+		{ArtifactID: canvas.ID, Scope: spec.ScopeMachine, SubjectID: "m_nowhere"},
+	} {
+		if _, err := f.svc.AddGrant(ctx, owner, in); !kernel.Is(err, kernel.KindNotFound) {
+			t.Errorf("grant to %s: %v", in.SubjectID, err)
+		}
+	}
+	in := spec.ArtifactAccessInput{Rule: spec.RuleMachine, MachineID: "m_nowhere"}
+	if err := f.svc.SetArtifactAccess(ctx, owner, post.ID, in); !kernel.Is(err, kernel.KindNotFound) {
+		t.Errorf("rule for a missing machine: %v", err)
+	}
+	if gs, _ := f.svc.Grants(ctx, owner); len(gs.Grants) != 0 || len(f.store.settings) != 0 {
+		t.Fatal("nothing is stored for a missing subject")
 	}
 }
