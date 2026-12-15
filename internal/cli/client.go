@@ -121,7 +121,8 @@ func (a *App) do(ctx context.Context, server, name string, params map[string]str
 		if json.Unmarshal(raw, &se) != nil || se.Error.Kind == "" {
 			return kernel.Unavailable("the server answered %d", res.StatusCode).WithFix("check that %s is a Cadenza server", server)
 		}
-		return &kernel.Error{Kind: kernel.Kind(se.Error.Kind), Msg: se.Error.Message, Fix: se.Error.Fix}
+		ke := &kernel.Error{Kind: kernel.Kind(se.Error.Kind), Msg: se.Error.Message, Fix: se.Error.Fix}
+		return a.explainNewer(ke, res.Header.Get(spec.HeaderServerVersion))
 	}
 	if out != nil && len(raw) > 0 {
 		if err := json.Unmarshal(raw, out); err != nil {

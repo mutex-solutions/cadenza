@@ -1,0 +1,228 @@
+package selfupdate
+
+import (
+	"archive/tar"
+	"archive/zip"
+	"bytes"
+	"compress/gzip"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// tarGz builds a release archive holding files, as GoReleaser does.
+func tarGz(t *testing.T, files map[string]string) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	gz := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(gz)
+	for name, body := range files {
+		if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0o755, Size: int64(len(body)), Typeflag: tar.TypeReg}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tw.Write([]byte(body)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := errors.Join(tw.Close(), gz.Close()); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func zipOf(t *testing.T, files map[string]string) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for name, body := range files {
+		w, err := zw.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.Write([]byte(body)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func sum(b []byte) string {
+	s := sha256.Sum256(b)
+	return hex.EncodeToString(s[:])
+}
+
+func TestAssetNames(t *testing.T) {
+	cases := map[[2]string]string{
+		{"linux", "amd64"}: "cadenza_linux_amd64.tar.gz", {"darwin", "arm64"}: "cadenza_darwin_arm64.tar.gz",
+		{"windows", "amd64"}: "cadenza_windows_amd64.zip",
+	}
+	for in, want := range cases {
+		if got := AssetName(in[0], in[1]); got != want {
+			t.Errorf("AssetName(%v) = %q, want %q", in, got, want)
+		}
+	}
+	if BinaryName("windows") != "cadenza.exe" || BinaryName("linux") != "cadenza" {
+		t.Fatal("binary names")
+	}
+}
+
+func TestVerifyAndExtract(t *testing.T) {
+	archive := tarGz(t, map[string]string{"LICENSE": "apache", "cadenza": "new program"})
+	sums := Checksums([]byte(sum(archive) + "  cadenza_linux_amd64.tar.gz\n" + strings.Repeat("0", 64) + "  other.zip\nnot a line\n"))
+	if err := Verify(archive, "cadenza_linux_amd64.tar.gz", sums); err != nil {
+		t.Fatal(err)
+	}
+	if err := Verify(append([]byte{}, archive[:len(archive)-1]...), "cadenza_linux_amd64.tar.gz", sums); !errors.Is(err, ErrChecksum) {
+		t.Fatalf("a changed archive must fail: %v", err)
+	}
+	if err := Verify(archive, "cadenza_darwin_arm64.tar.gz", sums); !errors.Is(err, ErrChecksum) {
+		t.Fatalf("an archive with no line must fail: %v", err)
+	}
+	got, err := Extract(archive, "linux")
+	if err != nil || string(got) != "new program" {
+		t.Fatalf("extract tar.gz: %q %v", got, err)
+	}
+	got, err = Extract(zipOf(t, map[string]string{"cadenza.exe": "windows program"}), "windows")
+	if err != nil || string(got) != "windows program" {
+		t.Fatalf("extract zip: %q %v", got, err)
+	}
+	if _, err := Extract(tarGz(t, map[string]string{"README": "x"}), "linux"); err == nil {
+		t.Fatal("an archive without the program must fail")
+	}
+	if _, err := Extract([]byte("not an archive"), "linux"); err == nil {
+		t.Fatal("garbage must fail")
+	}
+}
+
+func TestManagedBy(t *testing.T) {
+	for _, p := range []string{"/opt/homebrew/Cellar/cadenza/0.1.7/bin/cadenza", "/home/linuxbrew/.linuxbrew/bin/cadenza",
+		"/nix/store/abc-cadenza/bin/cadenza", `C:\Users\me\scoop\apps\cadenza\current\cadenza.exe`} {
+		if _, ok := ManagedBy(filepath.FromSlash(strings.ReplaceAll(p, `\`, "/"))); !ok {
+			t.Errorf("%s should be managed", p)
+		}
+	}
+	m, _ := ManagedBy("/usr/local/Cellar/cadenza/bin/cadenza")
+	if m.Command != "brew upgrade cadenza" {
+		t.Fatalf("homebrew command: %q", m.Command)
+	}
+	if _, ok := ManagedBy("/home/me/.local/bin/cadenza"); ok {
+		t.Fatal("install.sh's folder is not a package manager")
+	}
+}
+
+// fakeProbe reports the version written in a fake binary: "cadenza 0.2.0".
+func fakeProbe(_ context.Context, path string) (string, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	v, ok := strings.CutPrefix(string(b), "cadenza ")
+	if !ok {
+		return "", errors.New("exec format error")
+	}
+	return v, nil
+}
+
+func installed(t *testing.T, body string) string {
+	t.Helper()
+	exe := filepath.Join(t.TempDir(), "cadenza")
+	if err := os.WriteFile(exe, []byte(body), 0o755); err != nil { //nolint:gosec // a fake program
+		t.Fatal(err)
+	}
+	return exe
+}
+
+func TestInstallSwapsAfterTheNewBinaryRuns(t *testing.T) {
+	exe := installed(t, "cadenza 0.1.8")
+	if err := os.WriteFile(exe+OldSuffix, []byte("left by a Windows upgrade"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := Install(context.Background(), exe, []byte("cadenza 0.2.0"), "v0.2.0", fakeProbe); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(exe); string(b) != "cadenza 0.2.0" {
+		t.Fatalf("binary: %q", b)
+	}
+	entries, _ := os.ReadDir(filepath.Dir(exe))
+	if len(entries) != 1 {
+		t.Fatalf("only the new binary should remain: %v", entries)
+	}
+}
+
+func TestInstallKeepsTheOldBinaryWhenTheNewOneFails(t *testing.T) {
+	cases := map[string]struct {
+		binary string
+		probe  Probe
+	}{
+		"does not run":  {"\x7fELF for another machine", fakeProbe},
+		"wrong version": {"cadenza 0.1.9", fakeProbe},
+		"fails in place": {"cadenza 0.2.0", func(ctx context.Context, p string) (string, error) {
+			if filepath.Base(p) == "cadenza" {
+				return "", errors.New("killed")
+			}
+			return fakeProbe(ctx, p)
+		}},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			exe := installed(t, "cadenza 0.1.8")
+			if err := Install(context.Background(), exe, []byte(c.binary), "0.2.0", c.probe); err == nil {
+				t.Fatal("install must fail")
+			}
+			if b, _ := os.ReadFile(exe); string(b) != "cadenza 0.1.8" {
+				t.Fatalf("the old binary must stay: %q", b)
+			}
+			if entries, _ := os.ReadDir(filepath.Dir(exe)); len(entries) != 1 {
+				t.Fatalf("nothing else may be left behind: %v", entries)
+			}
+		})
+	}
+}
+
+func TestCheckWritable(t *testing.T) {
+	exe := installed(t, "x")
+	if err := CheckWritable(exe); err != nil {
+		t.Fatal(err)
+	}
+	if err := CheckWritable(filepath.Join(t.TempDir(), "missing", "cadenza")); err == nil {
+		t.Fatal("a folder that cannot take a file must fail")
+	}
+}
+
+func TestSource(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/r/latest":
+			http.Redirect(w, r, "/r/tag/v0.3.1", http.StatusFound)
+		case "/r/download/v0.3.1/checksums.txt":
+			w.Write([]byte("abc  x\n"))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	s := Source{HTTP: srv.Client(), BaseURL: srv.URL + "/r"}
+	ctx := context.Background()
+	if v, err := s.Latest(ctx); err != nil || v != "0.3.1" {
+		t.Fatalf("latest: %q %v", v, err)
+	}
+	if b, err := s.Download(ctx, "v0.3.1", "checksums.txt"); err != nil || string(b) != "abc  x\n" {
+		t.Fatalf("download: %q %v", b, err)
+	}
+	if _, err := s.Download(ctx, "0.3.1", "nope.tar.gz"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("missing asset: %v", err)
+	}
+	if _, err := (Source{HTTP: srv.Client(), BaseURL: srv.URL + "/none"}).Latest(ctx); err == nil {
+		t.Fatal("a page with no latest release must fail")
+	}
+}
