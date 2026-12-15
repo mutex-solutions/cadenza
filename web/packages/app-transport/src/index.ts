@@ -11,5 +11,5 @@ export { uploadFiles } from "./upload.ts";
 export type { UploadItem } from "./upload.ts";
 export { indexedDBStorage, memoryStorage } from "./storage.ts";
 export type { KV } from "./storage.ts";
-export { SyncEngine } from "./sync.ts";
-export type { SyncState } from "./sync.ts";
+export { SyncEngine } from "./sync/SyncEngine.ts";
+export type { SyncState } from "./sync/types.ts";

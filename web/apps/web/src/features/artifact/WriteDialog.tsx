@@ -1,6 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { ErrorText } from "../../components/ErrorText.tsx";
-import { useAction } from "../../lib/useAsync.ts";
+import { ErrorText, useAction } from "@cadenza/ui-web";
 import { Dialog } from "./ui/Dialog.tsx";
 
 /** A dialog with one text box and a send button: a comment, or what should change. Ctrl Enter sends. */

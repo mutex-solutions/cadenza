@@ -37,8 +37,10 @@ const config: KnipConfig = {
       entry: ["App.tsx!", "plugins/*.js!", "modules/*/index.ts!", "src/**/*.test.{ts,tsx}"],
       project: ["*.{ts,tsx,js}!", "src/**/*.{ts,tsx,css}!", "plugins/**/*.js!", "modules/**/*.ts!", ...notTestSupport],
       // app.config.js turns the expo-updates plugin on only when an update
-      // URL is configured; the package arrives with expo itself.
-      ignoreDependencies: ["expo-updates"],
+      // URL is configured; the package arrives with expo itself. expo-font is
+      // used only as the app.json config plugin that embeds the bundled fonts,
+      // which production mode cannot see (only a test reads app.json).
+      ignoreDependencies: ["expo-updates", "expo-font"],
     },
     "packages/*": {
       // The packages are private to this workspace: an export no app or

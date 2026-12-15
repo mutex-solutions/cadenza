@@ -5,12 +5,12 @@ server embeds `dist/` and serves it at `/`.
 
 ## Map
 - `src/main.tsx`: entry. `src/app/`: the shell, router and routes, services
-  (client, stores) in React context, preferences, the action registry and keys.
+  (client, stores, file links and uploads) in React context, preferences, the
+  action registry and keys. `src/app/test/`: test setup and render helpers.
 - `src/features/<feature>/`: one folder per area (library, artifact, settings,
   signin, accounts, links, hosted); screens, their pieces and hooks.
-- `src/components/`, `src/pages/`, `src/lib/`: older shared bits not yet in a
-  feature or package. Prefer moving code into a feature or `@cadenza/app-state`
-  over adding here.
+  Code two features share goes into a package (`@cadenza/ui-web` for UI,
+  `@cadenza/app-state` for rules), not a shared folder in the app.
 - `src/theme/`: fonts, the look, and the generated `tokens.gen.css`.
 - `scripts/`: token CSS, icons, copying the viewer build into `dist/`.
 

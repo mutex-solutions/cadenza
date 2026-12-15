@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
+import { ErrorText } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
-import { ErrorText } from "../../components/ErrorText.tsx";
 import { RecoveryCodesDialog } from "./RecoveryCodesDialog.tsx";
 import { usePasskeyAdder } from "./usePasskeyAdder.ts";
 

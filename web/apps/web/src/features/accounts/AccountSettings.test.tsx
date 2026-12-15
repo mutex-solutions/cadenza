@@ -1,6 +1,6 @@
 import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { makeServices, renderWith } from "../../test/helpers.tsx";
+import { makeServices, renderWith } from "../../app/test/helpers.tsx";
 import { AccountSettings } from "./AccountSettings.tsx";
 import { meOwner } from "./fixtures.ts";
 

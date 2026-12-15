@@ -1,5 +1,4 @@
-import { ErrorText } from "../../components/ErrorText.tsx";
-import { useAction } from "../../lib/useAsync.ts";
+import { ErrorText, useAction } from "@cadenza/ui-web";
 import { Dialog } from "./ui/Dialog.tsx";
 
 /** Delete one of your artifacts (R5, ADR-0017): it goes for you, and every agent's access to it goes. */

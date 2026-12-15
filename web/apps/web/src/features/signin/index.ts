@@ -1,4 +1,6 @@
+/** The sign-in feature's surface for the app shell: its pages, settings panel and banner. */
 import "./signin.css";
+export { Login } from "./Login.tsx";
 export { SigninPage } from "./SigninPage.tsx";
 export { EmailLinkPage } from "./EmailLinkPage.tsx";
 export { SigninSettings } from "./SigninSettings.tsx";

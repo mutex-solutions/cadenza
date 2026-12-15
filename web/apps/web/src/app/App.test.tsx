@@ -1,0 +1,186 @@
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { App } from "./App.tsx";
+import { sidebarPref } from "./prefs.ts";
+import { navigate } from "./router.tsx";
+import { libItem, libPage, makeServices, renderWith, thread } from "./test/helpers.tsx";
+
+vi.mock("@cadenza/viewer", () => ({
+  renderPost: (el: HTMLElement) => {
+    el.textContent = "viewer";
+    return { element: el, pickSpot: async () => null, cancelPick() {}, setMarkers() {}, show() {}, destroy() {} };
+  },
+}));
+
+const version = (setup_needed = false) => ({ body: { server: "1.0.0", api: 1, min_cli_version: "1.0.0", setup_needed } });
+const unauthorized = { status: 401, body: { error: { kind: "unauthorized", message: "no credentials", fix: "log in" } } };
+const passwordOnly = { "GET /v1/auth/methods": () => ({ body: { passkey: false, email_link: false, password: true } }) };
+const signedIn = {
+  ...passwordOnly,
+  "GET /v1/version": () => version(),
+  "GET /v1/me": () => ({ body: { owner_id: "o" } }),
+  "GET /v1/threads": () => ({ body: { threads: [] } }),
+};
+
+beforeEach(() => {
+  history.replaceState(null, "", "/");
+  sidebarPref.set(true);
+});
+
+describe("first run and login", () => {
+  it("asks for a new password on first run and saves it", async () => {
+    const { services, f } = makeServices({
+      "GET /v1/version": () => version(true),
+      "POST /v1/auth/setup": () => ({ body: { token: "t", expires: 1 } }),
+      "GET /v1/threads": () => ({ body: { threads: [] } }),
+      "GET /v1/library": () => libPage([]),
+    });
+    renderWith(<App />, services);
+    expect(await screen.findByRole("heading", { name: "Set your password" })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "hunter22" } });
+    fireEvent.change(screen.getByLabelText("Type it again"), { target: { value: "different" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save password" }));
+    expect(await screen.findByText("The two passwords are different.")).toBeTruthy();
+    expect(f.of("POST", "/v1/auth/setup")).toHaveLength(0);
+
+    fireEvent.change(screen.getByLabelText("Type it again"), { target: { value: "hunter22" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save password" }));
+    expect(await screen.findByText(/Nothing here yet/)).toBeTruthy();
+    const call = f.of("POST", "/v1/auth/setup")[0]!;
+    expect(call.body).toEqual({ password: "hunter22" });
+  });
+
+  it("logs in, shows the server's error with its fix, then the library", async () => {
+    let in_ = false;
+    const { services, f } = makeServices({
+      "GET /v1/version": () => version(),
+      "GET /v1/me": () => (in_ ? { body: { owner_id: "o" } } : unauthorized),
+      ...passwordOnly,
+      "POST /v1/auth/login": (c) => {
+        in_ = (c.body as { password: string }).password === "right";
+        return in_
+          ? { body: { token: "t", expires: 1 } }
+          : { status: 401, body: { error: { kind: "unauthorized", message: "Wrong password.", fix: "Check caps lock." } } };
+      },
+      "GET /v1/threads": () => ({ body: { threads: [] } }),
+      "GET /v1/library": () => libPage([libItem("t1", { title: "Checkout redesign" })]),
+    });
+    renderWith(<App />, services);
+    fireEvent.change(await screen.findByLabelText("Password"), { target: { value: "wrong" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in with the password" }));
+    expect(await screen.findByText("Wrong password.")).toBeTruthy();
+    expect(screen.getByText("Check caps lock.")).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "right" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in with the password" }));
+    expect(await screen.findByText("Checkout redesign")).toBeTruthy();
+    expect(f.of("POST", "/v1/auth/login")).toHaveLength(2);
+  });
+
+  it("goes back to login when the session expires", async () => {
+    let expired = false;
+    const { services } = makeServices({
+      ...signedIn,
+      "GET /v1/library": () => (expired ? unauthorized : libPage([])),
+    });
+    renderWith(<App />, services);
+    expect(await screen.findByText(/Nothing here yet/)).toBeTruthy();
+    expired = true;
+    await act(() => services.library.reload());
+    expect(await screen.findByRole("heading", { name: "Sign in" })).toBeTruthy();
+  });
+
+  it("shows a retry screen when the server can't be reached on first open", async () => {
+    const { services } = makeServices({}, { fetch: (async () => Promise.reject(new TypeError("offline"))) as typeof fetch });
+    renderWith(<App />, services);
+    expect(await screen.findByText("Can't open Cadenza")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+  });
+});
+
+describe("shell", () => {
+  const routes = {
+    ...signedIn,
+    "GET /v1/library": () => libPage([libItem("t1", { title: "Checkout redesign", needs_you: true, open_questions: 1 }), libItem("t2")]),
+    "GET /v1/threads/t1": () => ({ body: { thread: thread("t1", { title: "Checkout redesign" }), posts: [], questions: [], replies: [] } }),
+    "POST /v1/threads/t1/read": () => ({ body: {} }),
+    "GET /v1/artifacts/t1/access": () => ({ body: { artifact_id: "t1", rule: "follow", hidden: false, grants: [] } }),
+    "GET /v1/access": () => ({ body: { level: 2 } }),
+    "GET /v1/access-requests": () => ({ body: { requests: [] } }),
+    "GET /v1/machines": () => ({ body: { machines: [] } }),
+    "GET /v1/sessions": () => ({ body: { sessions: [] } }),
+  };
+
+  it("lands on the full-page library and counts what needs you in the tab title", async () => {
+    const { services } = makeServices(routes);
+    renderWith(<App />, services);
+    expect(await screen.findByRole("heading", { level: 1, name: /Library/ })).toBeTruthy();
+    await waitFor(() => expect(document.title).toBe("(1) Cadenza"));
+    expect(screen.getByText("Cadenza · a product of Mutex Solutions")).toBeTruthy();
+  });
+
+  it("opens an artifact at /a/<id> beside the sidebar, and hides and shows the sidebar", async () => {
+    const { services } = makeServices(routes);
+    renderWith(<App />, services);
+    fireEvent.click(await screen.findByRole("link", { name: /^Checkout redesign/ }));
+    expect(location.pathname).toBe("/a/t1");
+    const side = await screen.findByRole("complementary", { name: "Sidebar" });
+    expect(side.querySelector("[aria-current='page']")?.textContent).toContain("Checkout redesign");
+    expect(await screen.findByText("Nothing here yet.")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Hide sidebar" }));
+    expect(screen.queryByRole("complementary", { name: "Sidebar" })).toBeNull();
+    const nav = screen.getByRole("navigation", { name: "Where this is" });
+    expect(nav.textContent).toMatch(/^Library›\s*vm-03›\s*Claude Code›\s*Checkout redesign/);
+    fireEvent.keyDown(document.body, { key: "L", shiftKey: true });
+    expect(await screen.findByRole("complementary", { name: "Sidebar" })).toBeTruthy();
+  });
+
+  it("sends old thread links to the artifact address, keeping the query", async () => {
+    history.replaceState(null, "", "/t/t1?x=1");
+    const { services } = makeServices(routes);
+    renderWith(<App />, services);
+    await waitFor(() => expect(location.pathname + location.search).toBe("/a/t1?x=1"));
+  });
+
+  it("shows a not-found page for unknown paths", async () => {
+    history.replaceState(null, "", "/nope");
+    const { services } = makeServices({ ...signedIn, "GET /v1/library": () => libPage([]) });
+    renderWith(<App />, services);
+    expect(await screen.findByText("There's no page at /nope.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("link", { name: "Go to the library" }));
+    expect(location.pathname).toBe("/");
+  });
+
+  it("logs out from settings", async () => {
+    history.replaceState(null, "", "/settings");
+    const { services, f } = makeServices({
+      ...signedIn,
+      "GET /v1/library": () => libPage([]),
+      "GET /v1/notifications": () => ({ body: { items: [] } }),
+      "POST /v1/auth/logout": () => ({ body: {} }),
+    });
+    renderWith(<App />, services);
+    fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    expect(await screen.findByRole("heading", { name: "Sign in" })).toBeTruthy();
+    expect(f.of("POST", "/v1/auth/logout")).toHaveLength(1);
+  });
+
+  it("opens the key list with ? and Settings with ,", async () => {
+    const { services } = makeServices({
+      ...signedIn,
+      "GET /v1/library": () => libPage([]),
+      "GET /v1/notifications": () => ({ body: { items: [] } }),
+    });
+    renderWith(<App />, services);
+    await screen.findByRole("heading", { level: 1, name: /Library/ });
+    fireEvent.keyDown(document.body, { key: "?", shiftKey: true });
+    const dlg = await screen.findByRole("dialog", { name: "Keys" });
+    expect(dlg.textContent).toContain("Find an artifact");
+    fireEvent.keyDown(dlg, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.keyDown(document.body, { key: "," });
+    expect(location.pathname).toBe("/settings");
+    act(() => navigate("/"));
+  });
+});

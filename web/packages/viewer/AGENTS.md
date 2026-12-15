@@ -5,8 +5,9 @@ picks spots for pinned comments. No framework. The web app imports its source;
 the phone loads it as `viewer.js` inside a locked-down WebView.
 
 ## Map
-- `src/viewer.ts`: `renderPost`, `renderAttachment`; `src/blocks.ts` draws
-  template blocks, `src/media.ts` files, `src/diff.ts` diffs.
+- `src/viewer.ts`: `renderPost`, `renderAttachment`; `src/blocks/` draws
+  template blocks (`renderBlock.ts` picks the block; one file per larger
+  block), `src/media.ts` files, `src/diff.ts` diffs.
 - `src/sandbox.ts`: the sandboxed frame and CSP for agent webpages.
 - `src/spots.ts`: pinned-comment spots.
 - `src/lazy.ts`, `src/lazy/`: charts (Vega-Lite) and diagrams (Mermaid),

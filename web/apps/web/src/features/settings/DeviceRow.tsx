@@ -1,9 +1,8 @@
 import { timeAgo } from "@cadenza/app-state";
 import type { Device } from "@cadenza/app-transport/api";
+import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
-import { ErrorText } from "../../components/ErrorText.tsx";
-import { disablePush } from "../../lib/push.ts";
-import { useAction } from "../../lib/useAsync.ts";
+import { disablePush } from "./push.ts";
 import type { Say } from "./Notice.tsx";
 
 const PROVIDERS: Record<string, string> = { webpush: "Browser", expo: "Android app" };

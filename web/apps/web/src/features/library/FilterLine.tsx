@@ -1,9 +1,9 @@
 import { useState } from "react";
 import type { LibraryState } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
+import { Icon } from "@cadenza/ui-web";
 import { useKeys } from "../../app/keys.tsx";
 import { useServices } from "../../app/services.tsx";
-import { Icon } from "../../components/Icon.tsx";
 import { FilterMenu } from "./FilterMenu.tsx";
 
 /**

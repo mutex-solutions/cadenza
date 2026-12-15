@@ -12,7 +12,7 @@ import {
 } from "@cadenza/app-transport";
 import type { Event as ChangeEvent, FileRef } from "@cadenza/app-transport/api";
 import { Toaster } from "@cadenza/ui-web";
-import { fileResolver, toUploadItems } from "../lib/files.ts";
+import { fileResolver, toUploadItems } from "./files.ts";
 import { apiUrl } from "./config.ts";
 import { groupByPref } from "./prefs.ts";
 

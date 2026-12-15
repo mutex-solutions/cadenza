@@ -1,8 +1,7 @@
 import { LEVEL_NAMES, type Names, type Rule } from "@cadenza/app-state";
 import type { ArtifactAccess } from "@cadenza/app-transport/api";
+import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
-import { ErrorText } from "../../components/ErrorText.tsx";
-import { useAction } from "../../lib/useAsync.ts";
 import { GrantList } from "./GrantList.tsx";
 import { Dialog } from "./ui/Dialog.tsx";
 import { Radio } from "./ui/Radio.tsx";

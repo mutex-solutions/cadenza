@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { prefixLine, wrapSelection, type Edit } from "@cadenza/app-state";
+import { ErrorText, useAction } from "@cadenza/ui-web";
 import { navigate } from "../../../app/router.tsx";
-import { ErrorText } from "../../../components/ErrorText.tsx";
-import { useAction } from "../../../lib/useAsync.ts";
 import { artifactPath } from "../paths.ts";
 import "../artifact.css";
 import { AttachedFiles } from "./AttachedFiles.tsx";

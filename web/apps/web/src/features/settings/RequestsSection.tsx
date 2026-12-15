@@ -1,7 +1,6 @@
 import { muteName, requestLine, timeAgo, type SettingsState, type SettingsStore } from "@cadenza/app-state";
+import { ErrorText, useAction } from "@cadenza/ui-web";
 import { Link } from "../../app/router.tsx";
-import { ErrorText } from "../../components/ErrorText.tsx";
-import { useAction } from "../../lib/useAsync.ts";
 import type { Say } from "./Notice.tsx";
 
 const DECISIONS: Record<string, string> = {

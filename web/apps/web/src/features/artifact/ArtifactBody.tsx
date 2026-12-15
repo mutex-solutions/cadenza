@@ -1,5 +1,5 @@
 import type { PostView, ReplyView } from "@cadenza/app-transport/api";
-import { PostCard } from "../../components/PostCard.tsx";
+import { PostCard } from "./post/PostCard.tsx";
 import { useKeys } from "./keys.ts";
 
 const noViewer = () => {};

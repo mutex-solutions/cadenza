@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { makeServices, renderWith } from "../../../test/helpers.tsx";
+import { makeServices, renderWith } from "../../../app/test/helpers.tsx";
 import { AddMenu } from "../AddMenu.tsx";
 import { cadenzaFileName } from "../fileshare/ExportDialog.tsx";
 import { openArtifact, ownView } from "./setup.tsx";

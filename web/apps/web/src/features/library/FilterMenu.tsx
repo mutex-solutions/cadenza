@@ -1,8 +1,7 @@
 import { ALSO_OPTIONS, menuFilterCount, NO_FILTERS, toggleAlso, WHO_OPTIONS, type LibraryState } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
-import { Menu, MenuItem } from "@cadenza/ui-web";
+import { Icon, Menu, MenuItem } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
-import { Icon } from "../../components/Icon.tsx";
 
 export interface FilterMenuProps {
   state: LibraryState;

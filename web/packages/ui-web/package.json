@@ -17,6 +17,9 @@
     "typecheck": "tsc -p .",
     "test": "vitest run"
   },
+  "dependencies": {
+    "@cadenza/app-transport": "workspace:*"
+  },
   "peerDependencies": {
     "react": "19.3.0",
     "react-dom": "19.3.0"

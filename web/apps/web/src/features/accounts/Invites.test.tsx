@@ -1,6 +1,6 @@
 import { fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { makeServices, renderWith } from "../../test/helpers.tsx";
+import { makeServices, renderWith } from "../../app/test/helpers.tsx";
 import { Invites } from "./Invites.tsx";
 
 const pending = { id: "iv_1", email: "bo@acme.dev", role: "member", invited_by: "Long", created_at: Date.now() - 60_000, expires_at: 0 };

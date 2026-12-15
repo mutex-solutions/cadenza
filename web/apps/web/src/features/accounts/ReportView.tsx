@@ -1,9 +1,8 @@
 import { useEffect, useState } from "react";
 import { firstName, timeAgo } from "@cadenza/app-state";
 import type { ReportView as Report } from "@cadenza/app-transport/api";
+import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
-import { ErrorText } from "../../components/ErrorText.tsx";
-import { useAction } from "../../lib/useAsync.ts";
 
 const DONE: Record<string, string> = {
   dismissed: "Report dismissed",

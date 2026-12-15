@@ -28,6 +28,25 @@
       }
     },
     "plugins": [
+      [
+        "expo-font",
+        {
+          "ios": {
+            "fonts": ["./assets/fonts/GeistMono_400Regular.ttf", "./assets/fonts/GeistMono_700Bold.ttf"]
+          },
+          "android": {
+            "fonts": [
+              {
+                "fontFamily": "Geist Mono",
+                "fontDefinitions": [
+                  { "path": "./assets/fonts/GeistMono_400Regular.ttf", "weight": 400 },
+                  { "path": "./assets/fonts/GeistMono_700Bold.ttf", "weight": 700 }
+                ]
+              }
+            ]
+          }
+        }
+      ],
       "expo-web-browser",
       [
         "expo-secure-store",

@@ -1,6 +1,6 @@
 import { S } from "@cadenza/strings";
+import { Logo } from "@cadenza/ui-web";
 import { Link } from "../../app/router.tsx";
-import { Logo } from "../../components/Icon.tsx";
 import { FilterLine } from "./FilterLine.tsx";
 import { GroupByMenu } from "./GroupByMenu.tsx";
 import { LibraryList } from "./LibraryList.tsx";

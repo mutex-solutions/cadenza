@@ -1,8 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { emailLinkSent, looksLikeEmail } from "@cadenza/app-state";
+import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
-import { ErrorText } from "../../components/ErrorText.tsx";
-import { useAction } from "../../lib/useAsync.ts";
 
 /** "Email me a sign-in link": the answer never says whether the account exists. */
 export function EmailForm() {
