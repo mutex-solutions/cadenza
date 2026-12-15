@@ -1,30 +1,94 @@
+import { useCallback, useEffect, useState } from "react";
+import { timeAgo, type TrustedDevice } from "@cadenza/core";
+import { useServices } from "../../app/services.tsx";
+import { ErrorText } from "../../components/ErrorText.tsx";
+import { useAction } from "../../lib/useAsync.ts";
+import { ConnectDevice } from "./ConnectDevice.tsx";
+import type { Say } from "./Notice.tsx";
+
 /**
- * Settings → Your devices (Local mode, R67): each new browser or phone is
- * approved once from one you already trust. The server side of approving
- * arrives in its own update; until then the list shows this browser and the
- * connect button says it is coming.
+ * Settings → Your devices (Local mode, R67): the phones and browsers approved
+ * on this server, Remove, and Connect a phone or browser. Public mode signs
+ * people in instead, so the section is hidden there.
  */
-export function DevicesSection() {
+export function DevicesSection({ say }: { say: Say }) {
+  const { client } = useServices();
+  const [local, setLocal] = useState(false);
+  const [devices, setDevices] = useState<TrustedDevice[]>([]);
+  const [connecting, setConnecting] = useState(false);
+  const load = useCallback(() => {
+    client.call("trusted-devices").then(
+      (r) => setDevices(r.devices),
+      () => setDevices([]),
+    );
+  }, [client]);
+  useEffect(() => {
+    client.call("version").then(
+      (v) => {
+        if (v.mode !== "local") return;
+        setLocal(true);
+        load();
+      },
+      () => undefined,
+    );
+  }, [client, load]);
+  if (!local) return null;
   return (
     <section className="set-section" aria-labelledby="set-devices">
       <h2 id="set-devices" className="set-lbl">
         Your devices
       </h2>
       <ul className="set-cells">
+        {devices.map((d) => (
+          <TrustedRow key={d.id} device={d} onRemoved={load} say={say} />
+        ))}
         <li className="set-cell">
-          <span className="set-tx">
-            <span className="set-ink">This browser</span>
-            <small>Signed in</small>
-          </span>
-        </li>
-        <li className="set-cell set-coming">
-          <span className="set-tx">
-            <span className="set-ink">+ Connect a phone or browser</span>
-            <small>Coming with the next server update: approve a new device by its code or a QR code.</small>
-          </span>
+          <button type="button" className="set-link" onClick={() => setConnecting(true)}>
+            + Connect a phone or browser
+          </button>
         </li>
       </ul>
       <p className="set-note">Local mode has no accounts. Each new device is approved once from one you already trust.</p>
+      {connecting && (
+        <ConnectDevice
+          onClose={() => setConnecting(false)}
+          onDone={(message) => {
+            setConnecting(false);
+            say(message);
+            load();
+          }}
+        />
+      )}
     </section>
+  );
+}
+
+/** One approved phone or browser, with Remove (it is signed out). */
+function TrustedRow({ device: d, onRemoved, say }: { device: TrustedDevice; onRemoved: () => void; say: Say }) {
+  const { client } = useServices();
+  const remove = useAction(async () => {
+    await client.call("trusted-device-remove", { params: { id: d.id } });
+    say(`Removed ${d.name}. It's signed out`);
+    onRemoved();
+  });
+  return (
+    <li className="set-cell">
+      <span className="set-tx">
+        <span className="set-ink">{d.name}</span>
+        <small>
+          Approved {timeAgo(d.created_at)} · last seen {timeAgo(d.last_seen_at)}
+        </small>
+        <ErrorText error={remove.error} />
+      </span>
+      <button
+        type="button"
+        className="set-link bad"
+        disabled={remove.busy}
+        onClick={() => void remove.run()}
+        aria-label={`Remove ${d.name}`}
+      >
+        Remove
+      </button>
+    </li>
   );
 }

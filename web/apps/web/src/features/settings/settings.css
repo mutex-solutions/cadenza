@@ -75,9 +75,6 @@ button.set-cell:hover:not(:disabled) {
   color: var(--accent);
   font-weight: 600;
 }
-.set-coming {
-  opacity: 0.7;
-}
 .set-request {
   flex-wrap: wrap;
 }
