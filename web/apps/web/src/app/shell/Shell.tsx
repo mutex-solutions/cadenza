@@ -1,0 +1,85 @@
+import { Suspense, useEffect } from "react";
+import { tabTitle } from "@cadenza/core";
+import { S } from "@cadenza/strings";
+import { ToastView } from "@cadenza/ui-web";
+import { Sidebar } from "../../features/library/Sidebar.tsx";
+import { useLibrary, useSections } from "../../features/library/useLibrary.ts";
+import { useKeysHelp } from "../help.ts";
+import { sidebarPref } from "../prefs.ts";
+import { matchRoute, redirectFor } from "../registry.ts";
+import { Link, navigate, usePath } from "../router.tsx";
+import { REDIRECTS, ROUTES } from "../routes.ts";
+import { useServices } from "../services.tsx";
+import { KeysHelp } from "./KeysHelp.tsx";
+import { useShellKeys } from "./useShellKeys.ts";
+
+function NotFound({ path }: { path: string }) {
+  return (
+    <main id="main" className="lib-msg">
+      <p>{S.app.notFound(path)}</p>
+      <Link to="/">{S.app.goLibrary}</Link>
+    </main>
+  );
+}
+
+/**
+ * The signed-in app: picks the screen for the address from the route
+ * registry and puts it in its frame (the full-page library, or beside the
+ * one sidebar), with the keys, messages and `?` list every screen shares.
+ */
+export function Shell() {
+  const path = usePath();
+  const { toaster } = useServices();
+  const help = useKeysHelp();
+  const sidebar = sidebarPref.use();
+  const state = useLibrary();
+  const { rows } = useSections(state);
+  const redirect = redirectFor(REDIRECTS, path);
+  const match = redirect ? null : matchRoute(ROUTES, path);
+  const reading = match?.route.frame === "sidebar";
+  const currentId = match?.route.name === "artifact" ? match.params.id : undefined;
+
+  useEffect(() => {
+    if (redirect) navigate(redirect + location.search, { replace: true });
+  }, [redirect]);
+
+  const need = state.counts?.needs_you ?? 0;
+  useEffect(() => {
+    document.title = tabTitle(need);
+  }, [need]);
+
+  useShellKeys(reading, rows, currentId);
+
+  let body;
+  if (redirect) body = null;
+  else if (!match) body = <NotFound path={path} />;
+  else {
+    const Screen = match.route.component;
+    const screen = (
+      <Suspense fallback={<p className="muted lib-msg">{S.app.loading}</p>}>
+        <Screen params={match.params} />
+      </Suspense>
+    );
+    body = reading ? (
+      <div className={`reading${sidebar ? " with-side" : ""}`}>
+        {sidebar && <Sidebar currentId={currentId} />}
+        <main id="main" className="reading-main">
+          {screen}
+        </main>
+      </div>
+    ) : (
+      screen
+    );
+  }
+
+  return (
+    <>
+      <a className="skip" href="#main">
+        {S.app.skip}
+      </a>
+      {body}
+      <ToastView toaster={toaster} />
+      {help && <KeysHelp />}
+    </>
+  );
+}
