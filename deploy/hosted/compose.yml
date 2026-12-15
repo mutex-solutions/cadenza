@@ -1,0 +1,52 @@
+# The hosted API on one VM: cadenza-api.mutex.solutions (ADR-0020, split shape).
+# The web app is on Cloudflare Pages (pages/), files in Cloudflare R2, so there is
+# no web server or SeaweedFS here. See README.md.
+#
+#   cp cadenza.env.example cadenza.env    # fill in every CHANGE
+#   docker compose up -d                  # managed Postgres
+#   docker compose --profile db up -d     # or Postgres on this VM
+#
+# Deploy new versions with ./deploy.sh, never by starting a second server: only
+# one server may use the database at a time (it holds a Postgres advisory lock).
+
+services:
+  cadenza:
+    image: ghcr.io/mutex-solutions/cadenza:${CADENZA_IMAGE_TAG:-latest}
+    restart: unless-stopped
+    env_file: cadenza.env
+    # The server finishes open requests and closes live streams within 10 s of
+    # SIGTERM; give it a little more before Docker kills it.
+    stop_grace_period: 20s
+    expose: ["8080"]
+    volumes: ["cadenza-data:/data"]
+
+  caddy:
+    image: caddy:2.11.9-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      CADENZA_API_HOST: ${CADENZA_API_HOST:-cadenza-api.mutex.solutions}
+      ACME_EMAIL: ${ACME_EMAIL:-ops@mutex.solutions}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on: [cadenza]
+
+  # Only with `--profile db`. Prefer managed Postgres with point-in-time
+  # recovery; if you use this, back up with `cadenza-server backup` daily.
+  postgres:
+    image: postgres:17
+    profiles: ["db"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: cadenza
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: cadenza
+    volumes: ["postgres-data:/var/lib/postgresql/data"]
+
+volumes:
+  cadenza-data:
+  caddy-data:
+  caddy-config:
+  postgres-data:

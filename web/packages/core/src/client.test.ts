@@ -22,6 +22,14 @@ describe("createClient", () => {
     expect(f.calls[0]!.headers.Authorization).toBeUndefined();
   });
 
+  it("sends the session cookie to an API on another origin (split mode)", async () => {
+    const f = fakeFetch({ "GET https://api.example.com/v1/me": () => ({ body: { owner_id: "o_1" } }) });
+    const c = createClient({ baseUrl: "https://api.example.com", fetch: f.fetch });
+    await c.call("me");
+    expect(f.calls[0]!.url).toBe("https://api.example.com/v1/me");
+    expect(f.calls[0]!.credentials).toBe("include");
+  });
+
   it("sends a typed query string, leaving out unset fields", async () => {
     const f = fakeFetch({ "GET /v1/library": () => ({ body: { items: [], as_of: 0 } }) });
     const c = createClient({ fetch: f.fetch });

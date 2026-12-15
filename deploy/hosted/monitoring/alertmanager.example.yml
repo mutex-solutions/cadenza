@@ -1,0 +1,27 @@
+# Alertmanager: "page" alerts go to the on-call pager, "ticket" alerts to email.
+# CHANGE the receivers to what the infra teammate sets up (PagerDuty, Opsgenie,
+# Grafana OnCall, ntfy, ...).
+route:
+  receiver: ticket
+  group_by: [alertname]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+  routes:
+    - matchers: [severity="page"]
+      receiver: pager
+      repeat_interval: 1h
+
+receivers:
+  - name: pager
+    webhook_configs:
+      - url: https://CHANGE-pager-webhook.example.com/alertmanager
+        send_resolved: true
+  - name: ticket
+    email_configs:
+      - to: ops@mutex.solutions          # CHANGE
+        from: alerts@mutex.solutions     # CHANGE
+        smarthost: CHANGE-smtp-host:587
+        auth_username: CHANGE
+        auth_password_file: /etc/alertmanager/smtp-password
+        send_resolved: true
