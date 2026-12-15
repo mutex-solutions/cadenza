@@ -26,11 +26,11 @@ export function FilterSheet(props: {
       {label("Who")}
       {WHO_OPTIONS.map((o) => (
         <SheetItem
-          key={o.value}
+          key={o.id}
           kind="radio"
           label={o.label}
-          checked={f.who === o.value}
-          onPress={() => props.onChange(pick(f, "who", o.value))}
+          checked={f.who === o.id}
+          onPress={() => props.onChange(pick(f, "who", o.id))}
         />
       ))}
       {label("Where")}
@@ -48,12 +48,12 @@ export function FilterSheet(props: {
       {label("Also")}
       {ALSO_OPTIONS.map((o) => (
         <SheetItem
-          key={o.value}
+          key={o.id}
           kind="switch"
           label={o.label}
           hint={o.hint}
-          checked={f.also.includes(o.value)}
-          onPress={() => props.onChange(pick(f, "also", o.value))}
+          checked={f.also.includes(o.id)}
+          onPress={() => props.onChange(pick(f, "also", o.id))}
         />
       ))}
       <SheetItem label="Clear" onPress={() => props.onChange({ ...EMPTY_FILTER, q: f.q })} />

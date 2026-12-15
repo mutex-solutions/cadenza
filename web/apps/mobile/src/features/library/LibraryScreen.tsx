@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { FlatList, RefreshControl, StyleSheet, Text, View } from "react-native";
-import { emptyText, isFiltering, type GroupBy, type LibraryFilter, type LibraryItem, type LibraryRow } from "@cadenza/core";
+import { sourceEmptyText, isFiltering, type GroupBy, type LibraryFilter, type LibraryItem, type LibraryRow } from "@cadenza/core";
 import { useLibrary, useShell } from "../../app/shell";
 import { MONO, useTheme } from "../../theme";
 import { FilterLine } from "./FilterLine";
@@ -58,7 +58,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
   );
 
   const empty = isFiltering(state.filter)
-    ? emptyText(state.filter, view.names)
+    ? sourceEmptyText(state.filter, view.names)
     : "Nothing here yet. What your agents show you appears here.";
   const src = menuItem?.source ?? "";
   const actions: RowMenuActions = {

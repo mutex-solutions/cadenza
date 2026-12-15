@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cadenza: your coding agents show their work and ask you</title>
+<meta name="description" content="Coding agents send you screenshots, test reports, charts and plans, and ask short questions you answer from your phone or laptop. Self-hosted and open source.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/">cadenza</a>
+  <nav aria-label="Main">
+    <a href="#how">How it works</a>
+    <a href="#start">Get started</a>
+    <a href="https://github.com/mutex-solutions/cadenza/tree/main/docs">Docs</a>
+    <a href="https://github.com/mutex-solutions/cadenza">GitHub</a>
+  </nav>
+</header>
+
+<main>
+<section class="hero">
+  <h1>Your coding agents show you their work and ask you questions.<br>You answer from your phone or laptop.</h1>
+  <p class="lead">Claude Code, Codex, Gemini and other agents do real work, but you only see it as a long transcript,
+  and when they need a decision they wait or guess. With Cadenza an agent sends you a screenshot, a test report, a
+  chart or a plan, and asks short questions with buttons. Your phone buzzes, you look, you tap an answer, and the
+  agent carries on.</p>
+  <p class="cta"><a class="btn" href="#start">Get started</a> <a class="btn ghost" href="https://github.com/mutex-solutions/cadenza">Source on GitHub</a></p>
+  <p class="small">Self-hosted and open source (Apache 2.0). One small server you run; your files stay on your machines and your storage.</p>
+</section>
+
+<section id="how">
+  <h2>How it works</h2>
+<pre class="diagram" aria-label="Agents on your machines post and ask through the cadenza command to your server, which notifies you in the web or phone app; your answer goes back to the agent.">
+ your machines                    your server                  you
+ ─────────────                    ───────────                  ───
+ agent ─► cadenza post / ask ──►  library · notifications ──►  web or phone app
+                                                         ◄──  tap an answer
+ agent ◄─ cadenza wait ◄───────── the answer
+</pre>
+  <ol class="three">
+    <li><b>The server</b> keeps your library and sends notifications. One Docker container, SQLite or Postgres, any S3-compatible storage.</li>
+    <li><b>The <code>cadenza</code> command</b> goes on each machine where agents run. Agents call it like any other tool, or use its MCP tools.</li>
+    <li><b>The app</b> is where you read and answer: built into the server for any browser, and an Android app.</li>
+  </ol>
+</section>
+
+<section>
+  <h2>A tool for agents, not an agent</h2>
+  <p>Cadenza doesn't think or write code. Agents call it to present their work and to ask you; you use the app to look and answer.</p>
+  <ul class="grid">
+    <li><b>Show, don't tell.</b> Understand a task's result in seconds, without the transcript.</li>
+    <li><b>15 templates.</b> UI change before and after, bug fix, test report, performance comparison, plan, options, incident, release notes, and your own.</li>
+    <li><b>Files.</b> Images, short videos, PDFs, charts, diagrams and single-file web pages, shown in a sandbox.</li>
+    <li><b>Questions that don't block.</b> The agent asks, keeps working, and picks up your answer when it comes.</li>
+    <li><b>Answer your way.</b> Pick a choice, write a note, add a photo, pin a comment to a spot in a screenshot, sketch, or approve.</li>
+    <li><b>One library for every machine.</b> Agents of every kind, from every machine you pair, grouped by machine and session.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>You decide what agents read</h2>
+  <p>Agents read what your access level allows (by default, what agents made on their own machine) and ask you for
+  the rest. You approve once. Hidden work looks like it doesn't exist. Files move only through short-lived signed
+  links, straight between your storage and your devices.</p>
+</section>
+
+<section id="start">
+  <h2>Get started</h2>
+  <p>You need Docker for the server. It takes about five minutes.</p>
+  <h3>1. Start the server</h3>
+<pre><code>docker run -d --name cadenza -p 8080:8080 -v cadenza:/data ghcr.io/mutex-solutions/cadenza</code></pre>
+  <p>Open <code>http://localhost:8080</code> and choose a password.</p>
+  <h3>2. Connect a machine</h3>
+<pre><code>curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install.sh | sh
+cadenza login http://localhost:8080
+cadenza setup</code></pre>
+  <p><code>cadenza login</code> shows a code; approve it in the app under Machines. <code>cadenza setup</code> teaches
+  Claude Code, Codex and Gemini CLI when to show you work and ask, as a skill they load only when it's relevant.</p>
+  <h3>3. Try it</h3>
+  <p>Ask your agent: <i>"Fix the failing tests and show me the result with Cadenza."</i></p>
+  <p class="small">For HTTPS, Postgres, S3 and backups, read <a href="https://github.com/mutex-solutions/cadenza/blob/main/docs/self-hosting.md">self-hosting</a>.
+  Per-agent setup: <a href="https://github.com/mutex-solutions/cadenza/blob/main/docs/agents/README.md">agents</a>.</p>
+</section>
+
+<section>
+  <h2>Coming in v0.2</h2>
+  <ul class="grid">
+    <li><b>Your own uploads and canvases</b>, which agents read when you allow it.</li>
+    <li><b>Public links</b> through a share host, and sending to a person, with their consent.</li>
+    <li><b>Teams</b>: Public mode with accounts, passkeys and company sign-in (Keycloak, Okta, Entra ID).</li>
+    <li><b>iOS and Android</b> apps that connect to several servers.</li>
+  </ul>
+  <p class="small">Follow progress in the <a href="https://github.com/mutex-solutions/cadenza/blob/main/docs/release-notes/v0.2.md">release notes</a>.</p>
+</section>
+</main>
+
+<footer>
+  <p>Cadenza is open source under the <a href="https://github.com/mutex-solutions/cadenza/blob/main/LICENSE">Apache License 2.0</a>, by Mutex Solutions.
+  <a href="https://github.com/mutex-solutions/cadenza/blob/main/SECURITY.md">Security</a> ·
+  <a href="https://github.com/mutex-solutions/cadenza/blob/main/PRIVACY.md">Privacy</a> ·
+  <a href="https://github.com/mutex-solutions/cadenza/issues">Issues</a></p>
+  <p class="small">This site sets no cookies and loads nothing from anyone else.</p>
+</footer>
+</body>
+</html>

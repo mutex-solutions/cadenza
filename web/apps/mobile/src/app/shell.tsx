@@ -1,5 +1,5 @@
 import { createContext, useContext, useMemo, useSyncExternalStore, type ReactNode } from "react";
-import type { LibraryState } from "@cadenza/core";
+import type { SourcesLibraryState } from "@cadenza/core";
 import { AppContext, type AppContextValue } from "../context";
 import type { NavAction } from "../lib/nav";
 import type { SourceStore } from "../lib/sourceStore";
@@ -26,7 +26,7 @@ export function useShell(): Shell {
 }
 
 /** The merged library, as it changes. */
-export function useLibrary(): LibraryState {
+export function useLibrary(): SourcesLibraryState {
   const { library } = useShell().sources;
   return useSyncExternalStore(library.subscribe, library.getState);
 }

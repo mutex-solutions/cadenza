@@ -1,0 +1,121 @@
+package library
+
+import (
+	"context"
+	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/eventlog"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/spec"
+)
+
+// Renaming, unpublishing and deleting the owner's own artifacts (R5). Each
+// is one transaction with its event.
+
+// Rename gives one of the owner's artifacts a new title. Search finds it by
+// the new title only: both engines' indexes follow the title column.
+func (s *Service) Rename(ctx context.Context, owner kernel.OwnerID, id, title string) error {
+	return s.ownerChange(ctx, owner, id, spec.EventArtifactRenamed, func(t *Thread, now time.Time) (bool, error) {
+		return true, t.Rename(title, now)
+	})
+}
+
+// SetPublished takes one of the owner's artifacts back (on false): agents
+// see nothing of it, grants and rules included, until it is published
+// again (on true) as it was. Doing what is already done changes nothing.
+func (s *Service) SetPublished(ctx context.Context, owner kernel.OwnerID, id string, on bool) error {
+	kind := spec.EventArtifactUnpublished
+	if on {
+		kind = spec.EventArtifactPublished
+	}
+	return s.ownerChange(ctx, owner, id, kind, func(t *Thread, now time.Time) (bool, error) {
+		return t.SetPublished(on, now)
+	})
+}
+
+// ownerChange runs one change the owner makes to a thread in a
+// transaction: load it under its row lock, apply change, save it and record
+// an event of kind.
+// A change that reports nothing changed saves and records nothing.
+func (s *Service) ownerChange(ctx context.Context, owner kernel.OwnerID, id, kind string,
+	change func(t *Thread, now time.Time) (bool, error)) error {
+	now := s.clock.Now()
+	return s.tx(ctx, func(r Repo, rec *recorder) error {
+		t, err := r.GetThreadForUpdate(ctx, owner, id)
+		if err != nil {
+			return err
+		}
+		changed, err := change(t, now)
+		if err != nil || !changed {
+			return err
+		}
+		if err := r.UpdateThread(ctx, t); err != nil {
+			return err
+		}
+		_, err = rec.add(ctx, ownerEvent(owner, kind, t, t.ID, now))
+		return err
+	})
+}
+
+// Delete deletes an artifact, the owner's or an agent's (R5): its row goes,
+// so it is gone from every read at once, and its grants, rule, open
+// requests, stars and draft go in the same transaction, so nothing opens it
+// again. Its posts and files stay until the sweep removes them after
+// DeleteGrace (ADR-0017), starting from the deleted list RemoveArtifact
+// records.
+func (s *Service) Delete(ctx context.Context, owner kernel.OwnerID, id string) error {
+	return s.remove(ctx, owner, id, func(*Thread) bool { return true })
+}
+
+// deleteIfArchived is Delete for retention: only if the artifact is still
+// archived when the transaction reads it.
+func (s *Service) deleteIfArchived(ctx context.Context, owner kernel.OwnerID, id string) error {
+	return s.remove(ctx, owner, id, (*Thread).Archived)
+}
+
+// remove deletes the artifact if ok says so of it as read in the
+// transaction; it is left alone, without an error, otherwise.
+func (s *Service) remove(ctx context.Context, owner kernel.OwnerID, id string, ok func(*Thread) bool) error {
+	now := s.clock.Now()
+	return s.tx(ctx, func(r Repo, rec *recorder) error {
+		t, err := r.GetThreadForUpdate(ctx, owner, id)
+		if err != nil {
+			return err
+		}
+		if !ok(t) {
+			return nil
+		}
+		if err := r.RemoveArtifact(ctx, t, now); err != nil {
+			return err
+		}
+		if err := r.RemoveStars(ctx, t.ID); err != nil {
+			return err
+		}
+		if err := s.removeArtifactDraft(ctx, r, rec, t, now); err != nil {
+			return err
+		}
+		ended, err := r.EndArtifactAccess(ctx, owner, t.ID)
+		if err != nil {
+			return err
+		}
+		for _, e := range ended {
+			if _, err := rec.add(ctx, eventlog.Event{Owner: owner, Kind: e.Kind, ThreadID: t.ID, RefID: e.RefID, At: now}); err != nil {
+				return err
+			}
+		}
+		_, err = rec.add(ctx, ownerEvent(owner, spec.EventArtifactDeleted, t, t.ID, now))
+		return err
+	})
+}
+
+// removeArtifactDraft removes the draft of a canvas being deleted, if any.
+func (s *Service) removeArtifactDraft(ctx context.Context, r Repo, rec *recorder, t *Thread, now time.Time) error {
+	d, err := r.ArtifactDraft(ctx, t.Owner, t.ID)
+	if kernel.Is(err, kernel.KindNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return s.removeDraft(ctx, r, rec, d, t.ID, now)
+}

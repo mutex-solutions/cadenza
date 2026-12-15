@@ -14,7 +14,7 @@ export function SearchBox(props: {
   onOpenLink: (text: string) => void;
 }) {
   const { colors } = useTheme();
-  const group = GROUP_OPTIONS.find((g) => g.value === props.groupBy)?.label ?? "";
+  const group = GROUP_OPTIONS.find((g) => g.id === props.groupBy)?.label ?? "";
   const link = looksLikeLink(props.value);
   return (
     <View style={styles.wrap}>

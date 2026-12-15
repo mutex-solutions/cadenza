@@ -57,8 +57,11 @@ func Upgrade(t *testing.T, db *sql.DB, engine string, open func(t *testing.T) St
 	s := open(t)
 	th, err := s.Library().GetThread(ctx, owner, "t_old")
 	must(t, err)
-	if th.Author != spec.AuthorAgent {
-		t.Fatalf("a v0.1 thread is an agent's work, got author %q", th.Author)
+	if th.Author != spec.AuthorAgent || th.Kind != spec.KindPost || th.Unpublished {
+		t.Fatalf("a v0.1 thread is an agent's published work, got %+v", th)
+	}
+	if r, err := s.Library().GetReply(ctx, owner, "r_old"); err != nil || r.Artifacts != nil {
+		t.Fatalf("a v0.1 reply attaches no artifacts: %+v %v", r, err)
 	}
 	for _, h := range []string{legacyFile, legacyImage, legacyPreview, legacyPhoto} {
 		ts, err := s.Library().FileThreads(ctx, owner, h)

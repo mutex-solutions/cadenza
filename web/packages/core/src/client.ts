@@ -116,6 +116,16 @@ export async function errorFromResponse(res: globalThis.Response): Promise<ApiEr
   return new ApiError(res.status === 401 ? "unauthorized" : "http", `The server answered ${res.status}`, res.status);
 }
 
+/**
+ * Which cookies a call sends: none in Bearer mode; in cookie mode the
+ * session cookie, also to an API on another origin (split mode, ADR-0020),
+ * which allows the web app's origin with credentials.
+ */
+export function credentialsFor(baseUrl: string, token?: ClientOptions["token"]): RequestCredentials {
+  if (token) return "omit";
+  return baseUrl ? "include" : "same-origin";
+}
+
 export function createClient(opts: ClientOptions = {}): Client {
   const baseUrl = (opts.baseUrl ?? "").replace(/\/+$/, "");
   const doFetch = opts.fetch ?? ((input: RequestInfo | URL, init?: RequestInit) => globalThis.fetch(input, init));
@@ -149,7 +159,7 @@ export function createClient(opts: ClientOptions = {}): Client {
         headers,
         body,
         signal: o.signal,
-        credentials: opts.token ? "omit" : "same-origin",
+        credentials: credentialsFor(baseUrl, opts.token),
       });
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") throw err;

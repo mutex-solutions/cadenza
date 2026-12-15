@@ -17,8 +17,9 @@ type Grant struct {
 	ArtifactID string
 	Scope      string // spec.ScopeSession or spec.ScopeMachine
 	SubjectID  string // the session or machine id
-	Origin     string // spec.OriginRequest or spec.OriginDirect
+	Origin     string // spec.OriginRequest, spec.OriginDirect or spec.OriginReply
 	RequestID  string // the request it answers, for OriginRequest
+	ReplyID    string // the reply the artifact was attached to, for OriginReply
 	CreatedAt  time.Time
 }
 
@@ -30,6 +31,7 @@ type GrantSpec struct {
 	SubjectID  string
 	Origin     string
 	RequestID  string
+	ReplyID    string
 }
 
 // NewGrant checks and makes a grant.
@@ -43,11 +45,25 @@ func NewGrant(g GrantSpec, now time.Time) (*Grant, error) {
 	if g.SubjectID == "" {
 		return nil, kernel.Invalid("a grant needs the %s it is for", g.Scope).WithFix("pass subject_id")
 	}
-	if g.Origin != spec.OriginDirect && g.Origin != spec.OriginRequest {
-		return nil, kernel.Invalid("unknown grant origin %q", g.Origin)
+	if err := checkOrigin(g); err != nil {
+		return nil, err
 	}
 	return &Grant{ID: kernel.NewID("g"), Owner: g.Owner, ArtifactID: g.ArtifactID, Scope: g.Scope, SubjectID: g.SubjectID,
-		Origin: g.Origin, RequestID: g.RequestID, CreatedAt: now}, nil
+		Origin: g.Origin, RequestID: g.RequestID, ReplyID: g.ReplyID, CreatedAt: now}, nil
+}
+
+// checkOrigin checks where a grant came from: a reply grant names its reply.
+func checkOrigin(g GrantSpec) error {
+	switch g.Origin {
+	case spec.OriginDirect, spec.OriginRequest:
+		return nil
+	case spec.OriginReply:
+		if g.ReplyID == "" {
+			return kernel.Invalid("a grant from a reply needs the reply")
+		}
+		return nil
+	}
+	return kernel.Invalid("unknown grant origin %q", g.Origin)
 }
 
 // Covers reports whether the grant lets v read artifactID.
@@ -67,5 +83,5 @@ func (g Grant) Covers(v Viewer, artifactID string) bool {
 // Wire is the grant as the API shows it.
 func (g Grant) Wire() spec.Grant {
 	return spec.Grant{ID: g.ID, ArtifactID: g.ArtifactID, Scope: g.Scope, SubjectID: g.SubjectID, Origin: g.Origin,
-		RequestID: g.RequestID, CreatedAt: kernel.Millis(g.CreatedAt)}
+		RequestID: g.RequestID, ReplyID: g.ReplyID, CreatedAt: kernel.Millis(g.CreatedAt)}
 }

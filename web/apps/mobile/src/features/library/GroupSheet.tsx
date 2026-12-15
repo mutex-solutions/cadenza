@@ -8,13 +8,13 @@ export function GroupSheet(props: { visible: boolean; value: GroupBy; onPick: (g
     <Sheet visible={props.visible} title="Group by" onClose={props.onClose}>
       {GROUP_OPTIONS.map((o) => (
         <SheetItem
-          key={o.value}
+          key={o.id}
           kind="radio"
           label={o.label}
           hint={o.hint}
-          checked={props.value === o.value}
+          checked={props.value === o.id}
           onPress={() => {
-            props.onPick(o.value);
+            props.onPick(o.id);
             props.onClose();
           }}
         />

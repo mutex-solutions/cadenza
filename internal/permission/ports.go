@@ -45,6 +45,11 @@ type Repo interface {
 	// removing a machine take the same lock, so a grant checked here and
 	// written in the same transaction never names one that ended.
 	SubjectLive(ctx context.Context, owner kernel.OwnerID, scope, id string) (bool, error)
+	// LockArtifact takes the artifact's row lock, which deleting it also
+	// takes, and reports whether it was deleted: a request, grant or rule
+	// checked here and written in the same transaction never names an
+	// artifact deleted meanwhile (its delete removes them otherwise).
+	LockArtifact(ctx context.Context, owner kernel.OwnerID, artifactID string) (deleted bool, err error)
 	GetRequest(ctx context.Context, owner kernel.OwnerID, id string) (*Request, error)
 	// UpdateRequest stores r's status if the stored request is still open;
 	// a Conflict error if it was answered or closed meanwhile.

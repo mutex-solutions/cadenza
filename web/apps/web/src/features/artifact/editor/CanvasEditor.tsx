@@ -1,0 +1,131 @@
+import { useEffect, useRef, useState } from "react";
+import { prefixLine, wrapSelection, type Edit } from "@cadenza/core";
+import { navigate } from "../../../app/router.tsx";
+import { ErrorText } from "../../../components/ErrorText.tsx";
+import { useAction } from "../../../lib/useAsync.ts";
+import { artifactPath } from "../paths.ts";
+import "../artifact.css";
+import { AttachedFiles } from "./AttachedFiles.tsx";
+import { MarkdownPreview } from "./MarkdownPreview.tsx";
+import { useDraft, type DraftStatus } from "./useDraft.ts";
+
+const STATUS: Record<DraftStatus, string> = {
+  loading: "Loading…",
+  clean: "Private draft. Agents see it only after you publish.",
+  restored: "Draft restored. Agents see it only after you publish.",
+  saving: "Saving…",
+  saved: "Draft saved. Agents see it only after you publish.",
+  error: "Couldn't save the draft.",
+};
+
+/**
+ * The canvas editor (R2, R3, plan §5.7): title, Write / Preview, a small
+ * toolbar, attached files, an autosaved private draft, and Publish, which
+ * makes the next version agents can read.
+ */
+export default function CanvasEditor({ id }: { id?: string }) {
+  const draft = useDraft(id);
+  const [mode, setMode] = useState<"write" | "preview">("write");
+  const area = useRef<HTMLTextAreaElement>(null);
+  const titleBox = useRef<HTMLInputElement>(null);
+  const { title, body } = draft.content;
+
+  // A new canvas starts in its title; focus lands somewhere sensible (plan §5.6).
+  useEffect(() => {
+    if (!id) titleBox.current?.focus();
+  }, [id]);
+
+  const apply = (f: (e: Edit) => Edit) => {
+    const t = area.current;
+    if (!t) return;
+    const next = f({ text: t.value, start: t.selectionStart, end: t.selectionEnd });
+    draft.change({ body: next.text });
+    requestAnimationFrame(() => {
+      t.focus();
+      t.setSelectionRange(next.start, next.end);
+    });
+  };
+
+  const publish = useAction(async () => {
+    const out = await draft.publish();
+    navigate(artifactPath(out.artifact_id));
+  });
+  const close = async () => navigate(id ? artifactPath(id) : "/");
+  const discard = useAction(async () => {
+    await draft.discard();
+    await close();
+  });
+  const empty = !title.trim() && !body.trim() && draft.content.files.length === 0;
+
+  return (
+    <div className="cz-editor">
+      <header className="cz-art-nav">
+        <button type="button" className="cz-link" onClick={() => void close()}>
+          Cancel
+        </button>
+        <span className="cz-mid">{id ? "Edit canvas" : "New canvas"}</span>
+        <button
+          type="button"
+          className="cz-btn primary"
+          disabled={empty || publish.busy || draft.status === "loading"}
+          onClick={() => void publish.run()}
+        >
+          Publish
+        </button>
+      </header>
+      <div className="cz-col">
+        <input
+          ref={titleBox}
+          className="cz-ed-title"
+          aria-label="Title"
+          placeholder="Untitled canvas"
+          value={title}
+          onChange={(e) => draft.change({ title: e.target.value })}
+        />
+        <div className="cz-rounds" role="tablist" aria-label="Write or preview">
+          <button type="button" role="tab" aria-selected={mode === "write"} onClick={() => setMode("write")}>
+            Write
+          </button>
+          <button type="button" role="tab" aria-selected={mode === "preview"} onClick={() => setMode("preview")}>
+            Preview
+          </button>
+        </div>
+        {mode === "write" ? (
+          <>
+            <div className="cz-toolbar" role="toolbar" aria-label="Formatting">
+              <button type="button" onClick={() => apply((e) => prefixLine(e, "## "))}>
+                Heading
+              </button>
+              <button type="button" onClick={() => apply((e) => wrapSelection(e, "**", "**", "bold"))}>
+                Bold
+              </button>
+              <button type="button" onClick={() => apply((e) => prefixLine(e, "- "))}>
+                List
+              </button>
+            </div>
+            <textarea
+              ref={area}
+              className="cz-ed-body"
+              aria-label="Body"
+              placeholder="Write in Markdown. Use the bar above for headings, lists and files."
+              value={body}
+              onChange={(e) => draft.change({ body: e.target.value })}
+            />
+          </>
+        ) : (
+          <MarkdownPreview body={body} />
+        )}
+        <AttachedFiles files={draft.content.files} onChange={(files) => draft.change({ files })} />
+        <p className="cz-hint" role="status">
+          {STATUS[draft.status]}{" "}
+          {draft.hasDraft() && (
+            <button type="button" className="cz-link" onClick={() => void discard.run()}>
+              Discard draft
+            </button>
+          )}
+        </p>
+        <ErrorText error={publish.error ?? discard.error ?? draft.error} />
+      </div>
+    </div>
+  );
+}

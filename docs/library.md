@@ -61,8 +61,60 @@ once) and answer 404 for an artifact that is not yours. A star is a row in
 every owner (#45). `stars` has no foreign key to `threads`, so neither
 engine does it for you. A leftover star is not shown (pages and counts read
 stars through `threads`), but it can never be removed through the API (the
-artifact is gone) and it would come back if the id were restored. No path
-deletes artifacts yet.
+artifact is gone) and it would come back if the id were restored.
+`library.Service.Delete` does it (`Removal.RemoveStars`).
+
+## Your uploads and canvases
+
+Your own artifacts are threads with `author = owner` and `kind` `upload` or
+`canvas` (ADR-0002), so the library, the viewer and the permission check
+treat them like agents' work. They have no machine or session: their
+group is Yours, and `who=yours` keeps them.
+
+- **Versions.** Each publish adds a post, numbered as the version
+  (`posts` on the row). An upload is published at once as version 1
+  (`POST /v1/artifacts/uploads`). A canvas body is the post's Markdown;
+  files attached inside it are written `![name](file:<sha256>)` and are the
+  post's attachments. Agents read only the latest version; the owner's
+  thread view keeps every one. So only the latest version's files count
+  for an agent's download link or attachment: a file a later version
+  dropped closes with it. An upload's `retry_id` is kept per owner and
+  checked inside its transaction: a double submit returns the first
+  upload, and a repeat after its delete is "not found".
+- **Drafts** (`/v1/drafts`) live in their own table: a draft of a new
+  canvas, or at most one per published canvas. No agent call reads the
+  table, and a draft's files belong to no artifact until it is published,
+  so no agent gets a link to them. Publishing a draft
+  (`POST /v1/drafts/{id}/publish`) makes the next version and removes it.
+  The list carries titles only; open one draft to get its content. An
+  owner keeps at most `spec.MaxDrafts` (200) drafts, and the list holds
+  all of them.
+- **Rename** writes the title: SQLite's `threads_search_update` trigger and
+  Postgres's expression index both follow it, so search finds the new name
+  only.
+- **Unpublish** sets `unpublished`: every agent then gets "not found", grants
+  and rules included, until `publish` puts it back as it was. The agents'
+  list (`GET /v1/artifacts`) leaves unpublished rows out in SQL: it fills
+  200 visible rows, and a few unseen ones at the top would otherwise cost
+  it a second page.
+- **Delete** removes the artifact's `threads` row and records it in
+  `deleted_artifacts` (owner, id, kind, when). With the row gone, no read
+  needs a filter: pages and counts stay as cheap as before (a `status`
+  check on every row cost the library about 10%), SQLite's delete trigger
+  drops its search words, and the file check's join no longer finds it.
+  The same transaction removes the stars, the grants, the rule and Hidden
+  flag, the open access requests (closed as expired) and the draft, each
+  with its event. Its posts, replies and files stay for deletion and
+  retention (build step 4e, ADR-0017), which starts from
+  `deleted_artifacts`. Agents' work is not deleted through this call yet.
+- **One change at a time.** Every change the owner makes to an artifact
+  (mark read, status, rename, publish and unpublish, delete, publishing or
+  saving a draft, attaching it, a verdict) loads it with
+  `GetThreadForUpdate`, which takes the row lock first. Postgres runs
+  transactions side by side, so without it a change would write back
+  what it read and undo another (an unpublish, a title, `next_seq`).
+  Access requests, grants and rules lock the row too and refuse an
+  artifact in `deleted_artifacts`, so nothing outlives a delete.
 
 ## Search
 

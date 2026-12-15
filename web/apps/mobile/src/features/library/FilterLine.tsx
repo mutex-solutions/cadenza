@@ -1,5 +1,5 @@
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { EMPTY_FILTER, filterCount, filterTags, removeTag, resultLine, type FilterNames, type LibraryFilter } from "@cadenza/core";
+import { EMPTY_FILTER, filterCount, sourceFilterTags, removeSourceTag, resultLine, type FilterNames, type LibraryFilter } from "@cadenza/core";
 import { Chip } from "../../ui/Chip";
 import { MONO, useTheme } from "../../theme";
 
@@ -56,12 +56,12 @@ export function FilterLine(props: {
       {line ? (
         <View style={styles.result} accessibilityLiveRegion="polite">
           <Text style={[styles.count, { color: colors.text2 }]}>{line}</Text>
-          {filterTags(f, props.names).map((t) => (
+          {sourceFilterTags(f, props.names).map((t) => (
             <Pressable
               key={t.key}
               accessibilityRole="button"
               accessibilityLabel={`Remove ${t.label}`}
-              onPress={() => props.onChange(removeTag(f, t.key))}
+              onPress={() => props.onChange(removeSourceTag(f, t.key))}
               style={[styles.tag, { borderColor: colors.line }]}
             >
               <Text style={[styles.tagText, { color: colors.text }]}>{t.label} ×</Text>

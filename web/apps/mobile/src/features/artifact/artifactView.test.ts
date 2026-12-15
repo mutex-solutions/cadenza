@@ -9,6 +9,7 @@ const t: ThreadSummary = {
   machine: "vm0",
   agent: "claude-code",
   posts: 1,
+  kind: "post",
   open_questions: 0,
   updated_at: 0,
 };

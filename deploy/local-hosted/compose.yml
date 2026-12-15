@@ -1,0 +1,57 @@
+# A rehearsal of the hosted shape on one machine (see README.md):
+#   web app  https://app.cadenza.localhost   (static files, like Cloudflare Pages)
+#   API      https://api.cadenza.localhost   (the server, split mode)
+#   Postgres, and Caddy's own local CA for HTTPS.
+# From this folder:  docker compose up -d --build
+
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: cadenza
+      POSTGRES_PASSWORD: rehearsal
+      POSTGRES_DB: cadenza
+    volumes: ["postgres-data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "cadenza"]
+      interval: 2s
+      retries: 30
+
+  cadenza:
+    build: {context: ../.., dockerfile: Dockerfile}
+    # Postgres answers its health check once during its first-run setup and
+    # then restarts; a retry covers that gap.
+    restart: unless-stopped
+    environment:
+      CADENZA_PUBLIC_URL: https://api.cadenza.localhost${CADENZA_HTTPS_PORT_SUFFIX:-}
+      CADENZA_WEB_URL: https://app.cadenza.localhost${CADENZA_HTTPS_PORT_SUFFIX:-}
+      CADENZA_DATABASE: postgres://cadenza:rehearsal@postgres:5432/cadenza?sslmode=disable
+      # Files stay on the server's disk (trial storage); the hosted service uses R2.
+      CADENZA_METRICS_TOKEN: rehearsal-metrics-token-0123456789
+      CADENZA_LOG_FORMAT: json
+      CADENZA_TERMS_URL: https://github.com/mutex-solutions/cadenza/blob/main/docs/hosted/legal/terms.md
+      CADENZA_TERMS_VERSION: rehearsal-1
+      CADENZA_PRIVACY_URL: https://github.com/mutex-solutions/cadenza/blob/main/docs/hosted/legal/privacy.md
+      CADENZA_SUPPORT_URL: https://github.com/mutex-solutions/cadenza/issues
+      CADENZA_STATUS_URL: https://github.com/mutex-solutions/cadenza/blob/main/deploy/local-hosted/README.md#status-page
+    volumes: ["cadenza-data:/data"]
+    depends_on:
+      postgres: {condition: service_healthy}
+
+  caddy:
+    build:
+      context: ../..
+      dockerfile: deploy/local-hosted/web.Dockerfile
+      args: {CADENZA_API_URL: "https://api.cadenza.localhost${CADENZA_HTTPS_PORT_SUFFIX:-}"}
+    # Another host port, e.g. 8443: set CADENZA_HTTPS_PORT=8443 and
+    # CADENZA_HTTPS_PORT_SUFFIX=:8443, because the origins then carry the port.
+    ports: ["${CADENZA_HTTPS_PORT:-443}:443"]
+    environment:
+      CADENZA_API_ORIGIN: "https://api.cadenza.localhost${CADENZA_HTTPS_PORT_SUFFIX:-}"
+    volumes: ["caddy-data:/data"]
+    depends_on: [cadenza]
+
+volumes:
+  postgres-data:
+  cadenza-data:
+  caddy-data:

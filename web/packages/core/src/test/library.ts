@@ -9,6 +9,7 @@ export function libItem(id: string, extra: Partial<LibraryItem> = {}): LibraryIt
     machine: "vm0",
     agent: "claude-code",
     posts: 1,
+    kind: "post",
     open_questions: 0,
     updated_at: 1_000,
     machine_id: "m1",

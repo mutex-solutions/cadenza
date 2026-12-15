@@ -1,0 +1,59 @@
+import { useSyncExternalStore } from "react";
+
+/**
+ * Small settings kept on this device: whether the sidebar is shown, single-key
+ * shortcuts on or off (Settings → Keyboard), and Group by. Each re-renders
+ * its readers when it changes.
+ */
+export interface Pref<T> {
+  get(): T;
+  set(v: T): void;
+  use(): T;
+}
+
+function read(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null; // storage blocked: the default it is
+  }
+}
+
+function makePref<T extends string | boolean>(key: string, fallback: T, valid: (raw: string) => boolean): Pref<T> {
+  const parse = (raw: string | null): T => {
+    if (raw === null || !valid(raw)) return fallback;
+    return (typeof fallback === "boolean" ? raw === "1" : raw) as T;
+  };
+  let value = parse(read(key));
+  const listeners = new Set<() => void>();
+  const subscribe = (f: () => void) => {
+    listeners.add(f);
+    return () => listeners.delete(f);
+  };
+  return {
+    get: () => value,
+    set(v) {
+      value = v;
+      try {
+        localStorage.setItem(key, typeof v === "boolean" ? (v ? "1" : "0") : v);
+      } catch {
+        // Not saved (storage blocked); it holds until the page reloads.
+      }
+      for (const f of listeners) f();
+    },
+    use: () => useSyncExternalStore(subscribe, () => value),
+  };
+}
+
+const bool = (raw: string) => raw === "1" || raw === "0";
+
+/** The sidebar beside an artifact: on by default on the web (plan 5.2). */
+export const sidebarPref = makePref<boolean>("cadenza.sidebar", true, bool);
+
+/** Single-key shortcuts (WCAG 2.1.4); Settings → Keyboard turns them off. */
+export const singleKeysPref = makePref<boolean>("cadenza.keys.single", true, bool);
+
+/** Group by in the library. */
+export const groupByPref = makePref<"machine" | "author" | "none">("cadenza.groupBy", "machine", (r) =>
+  ["machine", "author", "none"].includes(r),
+);

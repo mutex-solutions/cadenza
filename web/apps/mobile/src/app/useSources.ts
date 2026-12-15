@@ -3,7 +3,7 @@ import { AppState } from "react-native";
 import {
   addSource,
   EMPTY_FILTER,
-  LibraryStore,
+  SourcesLibraryStore,
   orderSources,
   removeSource,
   renameSource,
@@ -18,7 +18,7 @@ export interface Sources {
   /** undefined while loading from secure storage. */
   list: Source[] | undefined;
   conns: Record<string, SourceConn>;
-  library: LibraryStore;
+  library: SourcesLibraryStore;
   /** Adds a source signed in with token (or updates the token of one already there). */
   add(url: string, token: SourceToken): Promise<Source>;
   rename(id: string, name: string): Promise<void>;
@@ -32,7 +32,7 @@ export function useSources(store: SourceStore): Sources {
   // Tokens change on every refresh (R51); keep them out of React state so a
   // refresh doesn't rebuild every connection.
   const tokens = useRef<Record<string, SourceToken>>({});
-  const libraryRef = useRef<LibraryStore | null>(null);
+  const libraryRef = useRef<SourcesLibraryStore | null>(null);
   const filterRef = useRef<LibraryFilter>(EMPTY_FILTER);
 
   useEffect(() => {
@@ -76,7 +76,7 @@ export function useSources(store: SourceStore): Sources {
   const library = useMemo(() => {
     // A new set of connections keeps the filter the person had.
     filterRef.current = libraryRef.current?.getState().filter ?? filterRef.current;
-    const l = new LibraryStore({
+    const l = new SourcesLibraryStore({
       connections: (list ?? []).map((s) => ({ source: s, client: conns[s.id]?.signedIn ? (conns[s.id]?.client ?? null) : null })),
     });
     libraryRef.current = l;
@@ -121,7 +121,7 @@ export function useSources(store: SourceStore): Sources {
 }
 
 /** Follows each signed-in source's changes while the app is on screen, and loads the library. */
-function useFollowChanges(conns: Record<string, SourceConn>, library: LibraryStore, filter: LibraryFilter): void {
+function useFollowChanges(conns: Record<string, SourceConn>, library: SourcesLibraryStore, filter: LibraryFilter): void {
   useEffect(() => {
     const live = Object.values(conns).filter((c) => c.signedIn);
     const start = () => live.forEach((c) => void c.sync.start());

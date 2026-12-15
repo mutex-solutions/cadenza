@@ -1,165 +1,102 @@
-import { describe, expect, it } from "vitest";
-import type { LibraryItem, LibraryPage, Machine } from "../api.gen.ts";
-import { ApiError, type Client } from "../client.ts";
-import type { Source } from "../sources/sources.ts";
-import { libItem } from "../test/library.ts";
-import { EMPTY_FILTER } from "./filters.ts";
-import { LibraryStore, type SourceConnection } from "./store.ts";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { LibraryPage } from "../api.gen.ts";
+import { createClient } from "../client.ts";
+import { fakeFetch, libraryItem as item } from "../test/fakes.ts";
+import { NO_FILTERS } from "./filters.ts";
+import { LibraryStore } from "./store.ts";
 
-const NOW = 100 * 60_000;
+const counts = { total: 3, matching: 3, needs_you: 1, starred: 0, machines: [], authors: [] };
 
-interface Fake {
-  client: Client;
-  calls: { name: string; opts: unknown }[];
-  pages: LibraryPage[];
-  machines: Machine[];
-  fail?: ApiError | Error;
+function setup(pages: (q: URLSearchParams) => LibraryPage | { status: number; body: unknown }) {
+  const f = fakeFetch({
+    "GET /v1/library": (c) => {
+      const r = pages(new URL(c.url, "http://x").searchParams);
+      return "items" in r ? { body: r } : r;
+    },
+    "POST /v1/artifacts/a/star": () => ({ status: 200 }),
+    "DELETE /v1/artifacts/a/star": () => ({ status: 500, body: { error: { kind: "internal", message: "boom" } } }),
+  });
+  const store = new LibraryStore({ client: createClient({ fetch: f.fetch }), pageSize: 2, debounceMs: 10 });
+  const queries = () =>
+    f.calls.filter((c) => c.url.startsWith("/v1/library")).map((c) => new URL(c.url, "http://x").searchParams.toString());
+  return { store, f, queries };
 }
 
-/** A client that answers library pages in order, the machines list, and star/unstar. */
-function fakeClient(pages: LibraryPage[], machines: Machine[] = []): Fake {
-  const f: Fake = { calls: [], pages, machines, client: undefined as unknown as Client };
-  const call = async (name: string, opts?: unknown) => {
-    f.calls.push({ name, opts });
-    if (f.fail) throw f.fail;
-    if (name === "library") return f.pages.shift() ?? { items: [], as_of: 0 };
-    if (name === "machines") return { machines: f.machines };
-    return undefined;
-  };
-  f.client = { baseUrl: "", call, url: () => "", authHeaders: () => ({}) } as unknown as Client;
-  return f;
-}
-
-const page = (items: LibraryItem[], next?: string): LibraryPage => ({ items, as_of: 1, ...(next ? { next } : {}) });
-const src = (id: string, url = `https://${id}`): Source => ({ id, name: id, url, addedAt: 0 });
-const store = (conns: SourceConnection[]) => new LibraryStore({ connections: conns, now: () => NOW, pageSize: 2 });
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => vi.useRealTimers());
 
 describe("LibraryStore", () => {
-  it("loads every source's first page with the filter, and its machines", async () => {
-    const home = fakeClient(
-      [page([libItem("a1")])],
-      [
-        { id: "m1", name: "vm0", created_at: 0, last_seen_at: NOW - 60_000, sessions: 1 },
-        { id: "m2", name: "old", created_at: 0, last_seen_at: NOW - 3 * 3600_000, sessions: 0 },
-      ],
+  it("loads the first page with counts, then the next page by cursor", async () => {
+    const { store, queries } = setup((q) =>
+      q.get("cursor") === "c2" ? { items: [item("c")], as_of: 1 } : { items: [item("a"), item("b")], next: "c2", counts, as_of: 1 },
     );
-    const s = store([
-      { source: src("home"), client: home.client },
-      { source: src("cadenza.mutex.solutions"), client: null },
-    ]);
-    let changes = 0;
-    s.subscribe(() => changes++);
-    await s.setFilter({ ...EMPTY_FILTER, q: " x ", need: true });
-    const st = s.getState();
-    expect(st.loading).toBe(false);
-    expect(changes).toBeGreaterThan(1);
-    expect(home.calls[0]).toEqual({ name: "library", opts: { query: { q: "x", need: true, limit: 2 } } });
-    expect(st.libs.map((l) => [l.source.id, l.source.mode, l.signedIn])).toEqual([
-      ["home", "Local", true],
-      ["cadenza.mutex.solutions", "Hosted", false],
-    ]);
-    expect(st.libs[0]?.machines).toEqual([
-      { id: "m1", name: "vm0", online: true },
-      { id: "m2", name: "old", online: false, seenAgo: "3 h" },
-    ]);
-    expect(s.getState()).toBe(st);
+    await store.reload();
+    expect(store.getState().items.map((i) => i.id)).toEqual(["a", "b"]);
+    expect(store.getState().counts?.total).toBe(3);
+    expect(store.getState().ready).toBe(true);
+    await store.loadMore();
+    expect(store.getState().items.map((i) => i.id)).toEqual(["a", "b", "c"]);
+    expect(store.getState().next).toBeUndefined();
+    await store.loadMore();
+    expect(queries()).toEqual(["limit=2", "cursor=c2&limit=2"]);
   });
 
-  it("leaves out sources the Where filter excludes", async () => {
-    const a = fakeClient([page([libItem("a1")])]);
-    const b = fakeClient([page([libItem("b1")])]);
-    const s = store([
-      { source: src("a"), client: a.client },
-      { source: src("b"), client: b.client },
-    ]);
-    await s.setFilter({ ...EMPTY_FILTER, where: { source: "b", machine: "m1" } });
-    expect(a.calls).toEqual([]);
-    expect(s.getState().libs.map((l) => l.source.id)).toEqual(["b"]);
-    expect(b.calls[0]?.opts).toEqual({ query: { machine: "m1", limit: 2 } });
+  it("fetches at once for chips and after a pause for typing", async () => {
+    const { store, queries } = setup(() => ({ items: [], counts, as_of: 1 }));
+    store.setFilters((f) => ({ ...f, need: true }));
+    await vi.runAllTimersAsync();
+    expect(queries()).toEqual(["limit=2&need=true"]);
+    store.setFilters((f) => ({ ...f, q: "c" }));
+    store.setFilters((f) => ({ ...f, q: "ch" }));
+    expect(queries()).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(20);
+    expect(queries()).toEqual(["limit=2&need=true", "limit=2&q=ch&need=true"]);
   });
 
-  it("pages on with the cursor", async () => {
-    const a = fakeClient([page([libItem("a1"), libItem("a2")], "c1"), page([libItem("a3")])]);
-    const s = store([{ source: src("a"), client: a.client }]);
-    await s.refresh();
-    await s.loadMore("a");
-    await s.loadMore("a"); // no next page: no call
-    expect(s.getState().libs[0]?.items.map((i) => i.id)).toEqual(["a1", "a2", "a3"]);
-    expect(a.calls.filter((c) => c.name === "library").map((c) => c.opts)).toEqual([
-      { query: { limit: 2 } },
-      { query: { limit: 2, cursor: "c1" } },
-    ]);
+  it("drops an older answer that arrives after a newer request", async () => {
+    let n = 0;
+    const { store } = setup(() => ({ items: [item(`r${++n}`)], counts, as_of: 1 }));
+    const first = store.reload();
+    const second = store.reload();
+    await Promise.all([first, second]);
+    expect(store.getState().items.map((i) => i.id)).toEqual(["r2"]);
   });
 
-  it.each<[string, Error, { signedIn: boolean; reachable: boolean; items: number; error: string | null }]>([
-    ["offline keeps what it had", new ApiError("offline", "Can't reach", 0), { signedIn: true, reachable: false, items: 1, error: null }],
-    [
-      "unauthorized signs the source out",
-      new ApiError("unauthorized", "Log in", 401),
-      { signedIn: false, reachable: true, items: 0, error: null },
-    ],
-    ["other errors are reported", new ApiError("http", "Boom", 500), { signedIn: true, reachable: true, items: 1, error: "Boom" }],
-  ])("%s", async (_name, fail, want) => {
-    const a = fakeClient([page([libItem("a1")])]);
-    const s = store([{ source: src("a"), client: a.client }]);
-    await s.refresh();
-    a.fail = fail;
-    await s.refresh();
-    const lib = s.getState().libs[0];
-    expect({ signedIn: lib?.signedIn, reachable: lib?.reachable, items: lib?.items.length, error: s.getState().error }).toEqual(want);
-    expect(lib?.staleFor).toBe(want.reachable ? undefined : "now");
+  it("refreshes once after a burst of changes, keeping as many rows as are loaded", async () => {
+    const { store, queries } = setup(() => ({ items: [item("a"), item("b"), item("c")], counts, as_of: 1 }));
+    await store.reload();
+    store.changed();
+    store.changed();
+    await vi.advanceTimersByTimeAsync(20);
+    expect(queries()).toEqual(["limit=2", "limit=3"]);
   });
 
-  it("reloads one source quietly", async () => {
-    const a = fakeClient([page([libItem("a1")]), page([libItem("a2")])]);
-    const b = fakeClient([page([libItem("b1")])]);
-    const s = store([
-      { source: src("a"), client: a.client },
-      { source: src("b"), client: b.client },
-    ]);
-    await s.refresh();
-    const flags: boolean[] = [];
-    s.subscribe(() => flags.push(s.getState().refreshing || s.getState().loading));
-    await s.reload("a");
-    expect(flags.every((f) => !f)).toBe(true);
-    expect(s.getState().libs.map((l) => l.items[0]?.id)).toEqual(["a2", "b1"]);
-    expect(b.calls.filter((c) => c.name === "library")).toHaveLength(1);
+  it("keeps the error and stays ready when the server fails", async () => {
+    const { store } = setup(() => ({ status: 500, body: { error: { kind: "internal", message: "down" } } }));
+    await store.reload();
+    expect(store.getState().error?.message).toBe("down");
+    expect(store.getState().ready).toBe(true);
   });
 
   it("stars at once and puts it back when the server refuses", async () => {
-    const a = fakeClient([page([libItem("a1")])]);
-    const s = store([{ source: src("a"), client: a.client }]);
-    await s.refresh();
-    await s.star("a", "a1", true);
-    expect(s.getState().libs[0]?.items[0]?.starred).toBe(true);
-    expect(a.calls.at(-1)).toEqual({ name: "star", opts: { params: { id: "a1" } } });
-    a.fail = new ApiError("http", "No", 500);
-    await s.star("a", "a1", false);
-    expect(s.getState().libs[0]?.items[0]?.starred).toBe(true);
-    expect(s.getState().error).toBe("No");
+    const { store, f } = setup(() => ({ items: [item("a")], counts, as_of: 1 }));
+    await store.reload();
+    const seen: boolean[] = [];
+    store.subscribe((s) => seen.push(!!s.items[0]?.starred));
+    await store.setStar("a", true);
+    expect(store.getState().items[0]!.starred).toBe(true);
+    expect(store.getState().counts!.starred).toBe(1);
+    await expect(store.setStar("a", false)).rejects.toThrow("boom");
+    expect(store.getState().items[0]!.starred).toBe(true);
+    expect(seen).toEqual([true, false, true]);
+    expect(f.calls.filter((c) => c.url.includes("/star")).map((c) => c.method)).toEqual(["POST", "DELETE"]);
   });
 
-  it("ignores a slower, older load", async () => {
-    let release: (() => void) | undefined;
-    const slow = new Promise<void>((r) => (release = r));
-    const a = fakeClient([]);
-    let n = 0;
-    const base = a.client.call;
-    a.client = {
-      ...a.client,
-      call: (async (name: string, opts?: unknown) => {
-        if (name === "library" && n++ === 0) {
-          await slow;
-          return page([libItem("old")]);
-        }
-        return name === "library" ? page([libItem("new")]) : (base as (n: string, o?: unknown) => Promise<unknown>)(name, opts);
-      }) as Client["call"],
-    };
-    const s = store([{ source: src("a"), client: a.client }]);
-    const first = s.setFilter({ ...EMPTY_FILTER, q: "o" });
-    await s.setFilter({ ...EMPTY_FILTER, q: "n" });
-    release?.();
-    await first;
-    expect(s.getState().libs[0]?.items.map((i) => i.id)).toEqual(["new"]);
+  it("changes Group by without fetching", () => {
+    const { store, queries } = setup(() => ({ items: [], as_of: 1 }));
+    store.setGroupBy("author");
+    expect(store.getState().groupBy).toBe("author");
+    expect(store.getState().filters).toEqual(NO_FILTERS);
+    expect(queries()).toEqual([]);
   });
 });

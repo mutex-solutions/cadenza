@@ -1,0 +1,4 @@
+# Scratch servers, results and traces of local runs.
+.tmp/
+test-results/
+playwright-report/

@@ -1,221 +1,151 @@
-// The library store the screens subscribe to: it loads every source's first
-// page with the current filter, pages further on demand, and keeps what it
-// had when a source can't be reached (R44, R90). Components never fetch.
-import type { LibraryCounts, LibraryItem, LibraryPage, Machine } from "../api.gen.ts";
+import type { LibraryCounts, LibraryItem } from "../api.gen.ts";
 import { ApiError, type Client } from "../client.ts";
-import { timeAgo } from "../format.ts";
-import { HOSTED_URL, sourceId, type Source } from "../sources/sources.ts";
-import { EMPTY_FILTER, toLibraryQuery, type LibraryFilter } from "./filters.ts";
-import type { LibraryMachine, SourceLibrary } from "./rows.ts";
+import { NO_FILTERS, toQuery, type GroupBy, type LibraryFilters } from "./filters.ts";
 
-/** A machine seen this recently counts as online. */
-export const ONLINE_WITHIN_MS = 5 * 60_000;
-const DEFAULT_PAGE = 50;
-
-/** A source and its API client; no client means signed out there. */
-export interface SourceConnection {
-  source: Source;
-  client: Client | null;
-  /** How the band names the server's mode: "Local", "Public", "Hosted". */
-  mode?: string;
-}
-
-/** What the library screen shows. */
 export interface LibraryState {
-  /** Sources the filter keeps, in connection order. */
-  libs: SourceLibrary[];
-  loading: boolean;
-  refreshing: boolean;
-  error: string | null;
-  filter: LibraryFilter;
-}
-
-/** Options for LibraryStore. */
-export interface LibraryStoreOptions {
-  connections: SourceConnection[];
-  now?: () => number;
-  pageSize?: number;
-}
-
-interface Loaded {
+  filters: LibraryFilters;
+  groupBy: GroupBy;
+  /** What's loaded so far, newest change first. */
   items: LibraryItem[];
+  /** Counts over the whole library, from the first page. */
   counts?: LibraryCounts;
+  /** The cursor of the next page; undefined when everything is loaded. */
   next?: string;
-  machines: Machine[];
-  signedIn: boolean;
-  reachable: boolean;
-  lastOk?: number;
+  /** True once the first page has arrived. */
+  ready: boolean;
+  loading: boolean;
+  loadingMore: boolean;
+  error?: ApiError;
 }
 
-function hostOf(url: string): string {
-  try {
-    return new URL(url).host;
-  } catch {
-    return url;
-  }
+export interface LibraryStoreOptions {
+  client: Client;
+  /** Rows per page. Default 50 (plan 5.1). */
+  pageSize?: number;
+  /** Typing in search and bursts of changes are fetched once after this delay. Default 150 ms. */
+  debounceMs?: number;
+  groupBy?: GroupBy;
 }
 
-function errorText(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
+/** The most rows one refresh asks for: the server's page limit. */
+const MAX_LIMIT = 200;
+
+function asApiError(e: unknown): ApiError {
+  return e instanceof ApiError ? e : new ApiError("network", e instanceof Error ? e.message : String(e), 0);
 }
 
-/** LibraryStore holds the merged library of every source. */
+/**
+ * The library as the screens see it (ADR-0010): pages from the server,
+ * filters and search on the server, counts that cover everything, and a
+ * refresh when the live stream says something changed. The full page and
+ * the sidebar share one store, so they always agree.
+ */
 export class LibraryStore {
-  private readonly conns: SourceConnection[];
-  private readonly now: () => number;
+  private state: LibraryState;
+  private readonly listeners = new Set<(s: LibraryState) => void>();
+  private readonly client: Client;
   private readonly pageSize: number;
-  private readonly loaded = new Map<string, Loaded>();
-  private readonly listeners = new Set<() => void>();
-  private gen = 0;
-  private state: LibraryState = { libs: [], loading: false, refreshing: false, error: null, filter: EMPTY_FILTER };
+  private readonly debounceMs: number;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  /** Bumped by every first-page request; older answers are dropped. */
+  private seq = 0;
 
-  constructor(opts: LibraryStoreOptions) {
-    this.conns = opts.connections;
-    this.now = opts.now ?? Date.now;
-    this.pageSize = opts.pageSize ?? DEFAULT_PAGE;
+  constructor(o: LibraryStoreOptions) {
+    this.client = o.client;
+    this.pageSize = o.pageSize ?? 50;
+    this.debounceMs = o.debounceMs ?? 150;
+    this.state = { filters: NO_FILTERS, groupBy: o.groupBy ?? "machine", items: [], ready: false, loading: false, loadingMore: false };
   }
 
-  /** subscribe calls fn after every change; returns the unsubscribe. */
-  subscribe = (fn: () => void): (() => void) => {
+  getState = (): LibraryState => this.state;
+
+  subscribe = (fn: (s: LibraryState) => void): (() => void) => {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);
   };
 
-  /** getState is the current snapshot; the same object until something changes. */
-  getState = (): LibraryState => this.state;
-
-  /** setFilter applies a filter and reloads every source's first page. */
-  async setFilter(f: LibraryFilter): Promise<void> {
-    this.set({ filter: f, loading: true, error: null });
-    await this.reloadAll();
-    this.set({ loading: false });
-  }
-
-  /** refresh reloads everything (pull to refresh). */
-  async refresh(): Promise<void> {
-    this.set({ refreshing: true, error: null });
-    await this.reloadAll();
-    this.set({ refreshing: false });
-  }
-
-  /** loadMore loads a source's next page, if it has one. */
-  async loadMore(id: string): Promise<void> {
-    const conn = this.conns.find((c) => c.source.id === id);
-    const had = this.loaded.get(id);
-    const query = conn && toLibraryQuery(this.state.filter, id);
-    if (!conn?.client || !had?.next || !query) return;
-    const gen = this.gen;
-    try {
-      const page = await conn.client.call("library", { query: { ...query, limit: this.pageSize, cursor: had.next } });
-      if (gen !== this.gen) return;
-      this.loaded.set(id, { ...had, items: [...had.items, ...page.items], next: page.next });
-      this.publish();
-    } catch (err) {
-      this.failed(id, had, err);
-    }
-  }
-
-  /** star stars or unstars an artifact at once, and puts it back if the server refuses. */
-  async star(id: string, artifactId: string, on: boolean): Promise<void> {
-    const conn = this.conns.find((c) => c.source.id === id);
-    if (!conn?.client || !this.loaded.has(id)) return;
-    this.setStarred(id, artifactId, on);
-    try {
-      await conn.client.call(on ? "star" : "unstar", { params: { id: artifactId } });
-    } catch (err) {
-      this.setStarred(id, artifactId, !on);
-      this.set({ error: errorText(err) });
-    }
-  }
-
-  private setStarred(id: string, artifactId: string, on: boolean): void {
-    const had = this.loaded.get(id);
-    if (!had) return;
-    this.loaded.set(id, { ...had, items: had.items.map((i) => (i.id === artifactId ? { ...i, starred: on } : i)) });
-    this.publish();
-  }
-
-  /**
-   * reload quietly reloads one source's first page (or every source's), for
-   * a change its event stream reported: no loading flag, and what is shown
-   * stays until the new page arrives.
-   */
-  async reload(id?: string): Promise<void> {
-    if (id === undefined) return this.reloadAll();
-    const conn = this.conns.find((c) => c.source.id === id);
-    if (conn) await this.loadFirst(conn, this.gen);
-  }
-
-  private async reloadAll(): Promise<void> {
-    const gen = ++this.gen;
-    await Promise.all(this.conns.map((c) => this.loadFirst(c, gen)));
-  }
-
-  private async loadFirst(conn: SourceConnection, gen: number): Promise<void> {
-    const id = conn.source.id;
-    const had = this.loaded.get(id);
-    const query = toLibraryQuery(this.state.filter, id);
-    if (!conn.client) {
-      this.loaded.set(id, { items: [], machines: [], signedIn: false, reachable: true });
-      return this.publish();
-    }
-    if (!query) return this.publish();
-    try {
-      const [page, machines] = await Promise.all([
-        conn.client.call("library", { query: { ...query, limit: this.pageSize } }),
-        conn.client.call("machines"),
-      ]);
-      if (gen !== this.gen) return;
-      this.loaded.set(id, this.fromPage(page, machines.machines));
-      this.publish();
-    } catch (err) {
-      if (gen === this.gen) this.failed(id, had, err);
-    }
-  }
-
-  private fromPage(page: LibraryPage, machines: Machine[]): Loaded {
-    return { items: page.items, counts: page.counts, next: page.next, machines, signedIn: true, reachable: true, lastOk: this.now() };
-  }
-
-  private failed(id: string, had: Loaded | undefined, err: unknown): void {
-    const base: Loaded = had ?? { items: [], machines: [], signedIn: true, reachable: true };
-    if (err instanceof ApiError && err.unauthorized) this.loaded.set(id, { ...base, items: [], signedIn: false });
-    else if (err instanceof ApiError && err.offline) this.loaded.set(id, { ...base, reachable: false });
-    else this.state = { ...this.state, error: errorText(err) };
-    this.publish();
-  }
-
-  private toLib(conn: SourceConnection, l: Loaded): SourceLibrary {
-    const now = this.now();
-    const machines: LibraryMachine[] = l.machines.map((m) => {
-      const online = m.last_seen_at > 0 && now - m.last_seen_at < ONLINE_WITHIN_MS;
-      return { id: m.id, name: m.name, online, ...(online || !m.last_seen_at ? {} : { seenAgo: timeAgo(m.last_seen_at, now) }) };
-    });
-    const mode = conn.mode ?? (conn.source.id === sourceId(HOSTED_URL) ? "Hosted" : "Local");
-    const staleFor = !l.reachable && l.lastOk ? timeAgo(l.lastOk, now) : undefined;
-    return {
-      source: { id: conn.source.id, name: conn.source.name, host: hostOf(conn.source.url), mode },
-      signedIn: l.signedIn,
-      reachable: l.reachable,
-      ...(staleFor ? { staleFor } : {}),
-      items: l.items,
-      ...(l.counts ? { counts: l.counts } : {}),
-      machines,
-    };
-  }
-
-  private publish(): void {
-    const libs: SourceLibrary[] = [];
-    for (const c of this.conns) {
-      const l = this.loaded.get(c.source.id);
-      const kept = !c.client || toLibraryQuery(this.state.filter, c.source.id) !== null;
-      if (l && kept) libs.push(this.toLib(c, l));
-    }
-    this.set({ libs });
-  }
-
   private set(patch: Partial<LibraryState>): void {
     this.state = { ...this.state, ...patch };
-    for (const fn of this.listeners) fn();
+    for (const f of this.listeners) f(this.state);
+  }
+
+  /** Changes the filters and fetches again; typing in search waits a moment so each key isn't a request. */
+  setFilters(next: LibraryFilters | ((f: LibraryFilters) => LibraryFilters)): void {
+    const filters = typeof next === "function" ? next(this.state.filters) : next;
+    const typing = filters.q !== this.state.filters.q;
+    this.set({ filters });
+    if (typing) this.schedule();
+    else void this.reload();
+  }
+
+  setGroupBy(groupBy: GroupBy): void {
+    this.set({ groupBy });
+  }
+
+  /** Fetches the first page again, as many rows as are loaded now so the list doesn't shrink under you. */
+  async reload(): Promise<void> {
+    clearTimeout(this.timer);
+    const seq = ++this.seq;
+    const limit = Math.min(MAX_LIMIT, Math.max(this.pageSize, this.state.items.length));
+    this.set({ loading: true });
+    try {
+      const page = await this.client.call("library", { query: toQuery(this.state.filters, undefined, limit) });
+      if (seq !== this.seq) return;
+      this.set({ items: page.items, counts: page.counts, next: page.next || undefined, ready: true, loading: false, error: undefined });
+    } catch (e) {
+      if (seq !== this.seq) return;
+      this.set({ loading: false, ready: true, error: asApiError(e) });
+    }
+  }
+
+  /** Loads the next page, if there is one and none is loading. */
+  async loadMore(): Promise<void> {
+    const { next, loadingMore } = this.state;
+    if (!next || loadingMore) return;
+    const seq = this.seq;
+    this.set({ loadingMore: true });
+    try {
+      const page = await this.client.call("library", { query: toQuery(this.state.filters, next, this.pageSize) });
+      if (seq !== this.seq) return this.set({ loadingMore: false });
+      const have = new Set(this.state.items.map((i) => i.id));
+      const items = [...this.state.items, ...page.items.filter((i) => !have.has(i.id))];
+      this.set({ items, next: page.next || undefined, loadingMore: false });
+    } catch (e) {
+      this.set({ loadingMore: false, error: asApiError(e) });
+    }
+  }
+
+  /** Something changed on the server (the live stream): fetch again once things settle. */
+  changed(): void {
+    this.schedule();
+  }
+
+  private schedule(): void {
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => void this.reload(), this.debounceMs);
+  }
+
+  /** Stars or unstars at once, and puts it back if the server says no. */
+  async setStar(id: string, on: boolean): Promise<void> {
+    const flip = (v: boolean) => {
+      const items = this.state.items.map((i) => (i.id === id ? { ...i, starred: v } : i));
+      const counts = this.state.counts && { ...this.state.counts, starred: Math.max(0, this.state.counts.starred + (v ? 1 : -1)) };
+      this.set({ items, counts });
+    };
+    const was = !!this.state.items.find((i) => i.id === id)?.starred;
+    if (was === on) return;
+    flip(on);
+    try {
+      await this.client.call(on ? "star" : "unstar", { params: { id } });
+    } catch (e) {
+      flip(was);
+      throw asApiError(e);
+    }
+  }
+
+  /** Stops a pending refresh, e.g. on sign-out. */
+  stop(): void {
+    clearTimeout(this.timer);
+    this.seq++;
   }
 }

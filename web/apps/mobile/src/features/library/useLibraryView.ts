@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { libraryRows, type FilterNames, type GroupBy, type LibraryFilter, type LibraryRow, type LibraryState } from "@cadenza/core";
+import { libraryRows, type FilterNames, type GroupBy, type LibraryFilter, type LibraryRow, type SourcesLibraryState } from "@cadenza/core";
 
 /** Wait this long after the last key before searching. */
 export const SEARCH_DEBOUNCE_MS = 250;
@@ -13,7 +13,7 @@ export interface LibraryTotals {
 }
 
 /** totals adds up each source's counts (the server's counts cover the whole library, not just loaded pages). */
-export function totals(state: LibraryState): LibraryTotals {
+export function totals(state: SourcesLibraryState): LibraryTotals {
   const t = { total: 0, shown: 0, needsYou: 0, starred: 0 };
   for (const lib of state.libs) {
     const c = lib.counts;
@@ -26,7 +26,7 @@ export function totals(state: LibraryState): LibraryTotals {
 }
 
 /** filterNames labels sources and machines from what the library loaded. */
-export function filterNames(state: LibraryState): FilterNames {
+export function filterNames(state: SourcesLibraryState): FilterNames {
   return {
     source: (id) => state.libs.find((l) => l.source.id === id)?.source.name ?? id,
     machine: (src, m) => state.libs.find((l) => l.source.id === src)?.machines.find((x) => x.id === m)?.name ?? m,
@@ -34,7 +34,7 @@ export function filterNames(state: LibraryState): FilterNames {
 }
 
 /** The rows to show, the totals, and a search box that filters as you type. */
-export function useLibraryView(state: LibraryState, groupBy: GroupBy, setFilter: (f: LibraryFilter) => void) {
+export function useLibraryView(state: SourcesLibraryState, groupBy: GroupBy, setFilter: (f: LibraryFilter) => void) {
   const [query, setQuery] = useState(state.filter.q);
   const latest = useRef(state.filter);
   latest.current = state.filter;

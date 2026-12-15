@@ -10,27 +10,73 @@ export type { Connection, EventSourceFactory, EventSourceLike, SyncOptions, Sync
 export { MAX_IMAGE_SIDE, PREVIEW_SIDE, WEBP_QUALITY, browserImageConverter, fitWithin, withExtension } from "./image.ts";
 export type { BrowserImageDeps, ConvertedImage, ImageConverter } from "./image.ts";
 export { agentLabel, clock, fileSize, postLabel, statusLabel, timeAgo } from "./format.ts";
+export * from "./artifact/index.ts";
+export { ACCESS_LEVELS, DEFAULT_LEVEL, levelChangedMessage, levelTitle, narrowingNote } from "./settings/levels.ts";
+export type { AccessLevel } from "./settings/levels.ts";
+export {
+  codeComplete,
+  machineLine,
+  muteFor,
+  muteLine,
+  normalizeCode,
+  pairFromLink,
+  sessionLine,
+  sessionLabel,
+  sessionsOn,
+  shortPath,
+} from "./settings/machines.ts";
+export { grantRemovedMessage, grantedArtifacts, groupGrants, muteName, requestLine, subjectName, titleOf } from "./settings/permissions.ts";
+export type { PermissionGroup, PermissionNames, PermissionRow } from "./settings/permissions.ts";
+export { SettingsStore, settingsEvent } from "./settings/store.ts";
+export type { SettingsState } from "./settings/store.ts";
 export {
   ALSO_OPTIONS,
-  EMPTY_FILTER,
   GROUP_OPTIONS,
+  NO_FILTERS,
   WHO_OPTIONS,
+  isFiltered,
+  menuFilterCount,
+  toQuery,
+  toggleAlso,
+} from "./library/filters.ts";
+export type { Also, GroupBy, LibraryFilters, Who } from "./library/filters.ts";
+export { buildSections, rowOrder } from "./library/sections.ts";
+export type { Section, SessionBlock } from "./library/sections.ts";
+export {
+  agentInitials,
   emptyText,
-  filterCount,
   filterTags,
+  removeTag,
+  resultCount,
+  rowFlag,
+  rowLabel,
+  rowWhat,
+  shortAgo,
+  shortSession,
+  spokenAgo,
+  tabTitle,
+} from "./library/wording.ts";
+export type { FilterTag } from "./library/wording.ts";
+export { LibraryStore } from "./library/store.ts";
+export type { LibraryState, LibraryStoreOptions } from "./library/store.ts";
+export {
+  EMPTY_FILTER,
+  filterCount,
   isFiltering,
   pick,
-  removeTag,
+  removeSourceTag,
   resultLine,
+  sourceEmptyText,
+  sourceFilterTags,
   toLibraryQuery,
-} from "./library/filters.ts";
-export type { Also, FilterNames, FilterTag, GroupBy, LibraryFilter, Where, Who } from "./library/filters.ts";
+} from "./library/sourceFilter.ts";
+export type { FilterNames, LibraryFilter, SourceFilterTag, Where } from "./library/sourceFilter.ts";
 export { bandDetail, libraryRows } from "./library/rows.ts";
 export type { LibraryMachine, LibraryRow, LibraryRowOptions, SourceLibrary } from "./library/rows.ts";
 export { kindText, rowAccessibleLabel, rowStatus } from "./library/status.ts";
 export type { RowStatus, RowStatusOptions } from "./library/status.ts";
-export { LibraryStore, ONLINE_WITHIN_MS } from "./library/store.ts";
-export type { LibraryState, LibraryStoreOptions, SourceConnection } from "./library/store.ts";
+export { ONLINE_WITHIN_MS, SourcesLibraryStore } from "./library/sourcesStore.ts";
+export type { SourceConnection, SourcesLibraryState, SourcesLibraryStoreOptions } from "./library/sourcesStore.ts";
 export {
   HOSTED_URL,
   addSource,

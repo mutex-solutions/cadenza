@@ -1,0 +1,32 @@
+package legal
+
+import (
+	"context"
+	"time"
+)
+
+// Repo is the storage the legal context needs. Reports belong to the server,
+// not to one account.
+type Repo interface {
+	CreateReport(ctx context.Context, r *Report) error
+	// GetReport returns a kernel NotFound error when there is no such report.
+	GetReport(ctx context.Context, id string) (*Report, error)
+	// UpdateReport stores r's status, note, decision time and counter-notice
+	// if the stored report still has status from; a Conflict error if
+	// another decision changed it meanwhile.
+	UpdateReport(ctx context.Context, r *Report, from string) error
+	// ListReports returns the newest reports first, at most limit.
+	ListReports(ctx context.Context, limit int) ([]Report, error)
+	// DisablingReports returns the id and path of every report whose content
+	// is down (disabled, countered or upheld).
+	DisablingReports(ctx context.Context) (map[string]string, error)
+	// CountReports counts reports waiting for a decision, and countered
+	// takedowns whose waiting period ended before now.
+	CountReports(ctx context.Context, now time.Time) (open, restoreDue int, err error)
+
+	// AcceptTerms records that subject accepted a version of the terms. Accepting
+	// the same version again keeps the first time.
+	AcceptTerms(ctx context.Context, subject, version string, at time.Time) error
+	// AcceptedTerms is the latest version subject accepted and when; "" if none.
+	AcceptedTerms(ctx context.Context, subject string) (version string, at time.Time, err error)
+}

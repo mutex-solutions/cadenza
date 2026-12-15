@@ -53,6 +53,9 @@ func serveDirect(ctx context.Context, h http.Handler, call Call) error {
 	if err != nil {
 		return err
 	}
+	// Calls come from this computer, as over the network, so a server in
+	// Local mode answers them.
+	req.RemoteAddr = "127.0.0.1:40000"
 	if call.From != "" {
 		req.RemoteAddr = call.From + ":40000"
 	}

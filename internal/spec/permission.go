@@ -28,6 +28,7 @@ const (
 const (
 	OriginRequest = "request" // the owner allowed an access request
 	OriginDirect  = "direct"  // the owner gave access without a request
+	OriginReply   = "reply"   // the owner attached the artifact to a reply (R16)
 )
 
 // What the owner answers to an access request (R12).
@@ -110,7 +111,9 @@ type Grant struct {
 	SubjectID  string `json:"subject_id"`
 	Origin     string `json:"origin"`
 	RequestID  string `json:"request_id,omitempty"`
-	CreatedAt  int64  `json:"created_at"`
+	// ReplyID is the reply the artifact was attached to, for OriginReply.
+	ReplyID   string `json:"reply_id,omitempty"`
+	CreatedAt int64  `json:"created_at"`
 }
 
 // GrantList is every explicit permission, for the review list (R80).
@@ -164,6 +167,13 @@ type Mute struct {
 	CreatedAt int64  `json:"created_at"`
 }
 
+// MuteInput mutes a session or a machine from Settings, without a request
+// to answer.
+type MuteInput struct {
+	Scope     string `json:"scope"`
+	SubjectID string `json:"subject_id"`
+}
+
 // MuteList is every mute.
 type MuteList struct {
 	Mutes []Mute `json:"mutes"`
@@ -180,6 +190,11 @@ type ArtifactEntry struct {
 	Machine   string `json:"machine,omitempty"`
 	UpdatedAt int64  `json:"updated_at"`
 	Access    string `json:"access"`
+	// Kind is post, upload or canvas.
+	Kind string `json:"kind"`
+	// Version counts the published versions (an agent's posts, or the
+	// owner's publishes). Reading an upload or a canvas gives the latest.
+	Version int `json:"version"`
 }
 
 // ArtifactList is what an agent may see exists.
@@ -187,7 +202,8 @@ type ArtifactList struct {
 	Artifacts []ArtifactEntry `json:"artifacts"`
 }
 
-// ArtifactContent is a readable artifact's published content.
+// ArtifactContent is a readable artifact's published content: every post
+// of an agent's artifact, and the latest version of an upload or a canvas.
 type ArtifactContent struct {
 	Artifact ArtifactEntry `json:"artifact"`
 	// Version is the latest published version: one post is one version.

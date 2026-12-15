@@ -1,0 +1,78 @@
+/**
+ * Every sentence the apps show, keyed by screen (code guidelines §3): one
+ * place to keep wording consistent with the mock, and to translate later.
+ * Short, plain, sentence case; one name per thing (plan 5.5).
+ */
+export const S = {
+  app: {
+    name: "Cadenza",
+    footer: "Cadenza · a product of Mutex Solutions",
+    loading: "Loading…",
+    skip: "Skip to content",
+    notFound: (path: string) => `There's no page at ${path}.`,
+    goLibrary: "Go to the library",
+  },
+  library: {
+    title: "Library",
+    search: "Find an artifact",
+    clearSearch: "Clear search",
+    needsYou: "Needs you",
+    starred: "Starred",
+    filter: "Filter",
+    groupBy: "Group by",
+    clear: "Clear",
+    remove: (what: string) => `Remove ${what}`,
+    who: "Who",
+    where: "Where",
+    also: "Also",
+    all: "All",
+    empty: "Nothing here yet. When an agent shows you something, it appears here.",
+    emptyHint: "Remove a filter above, or clear them all.",
+    loadMore: "Load more",
+    loadingMore: "Loading more…",
+    retry: "Try again",
+    more: "More",
+    rowMenu: (title: string) => `Actions for ${title}`,
+    sessionFilter: "Show only this session",
+  },
+  menu: {
+    star: "Star",
+    unstar: "Unstar",
+    share: "Share…",
+    whoCanRead: "Who can read",
+    copyId: "Copy id",
+    rename: "Rename",
+    delete: "Delete",
+    pair: "Pair a machine",
+    machines: "Machines",
+    settings: "Settings",
+    showSidebar: "Show sidebar",
+    hideSidebar: "Hide sidebar",
+    theme: "Theme",
+    keys: "Keys",
+    back: "Back",
+    appearance: "Appearance",
+    colours: "Colours",
+    font: "Font",
+  },
+  sidebar: {
+    name: "Sidebar",
+    show: "Show sidebar",
+    hide: "Hide sidebar",
+    where: "Where this is",
+  },
+  toast: {
+    starred: "Starred",
+    unstarred: "Unstarred",
+    copied: "Copied",
+    starFailed: "Couldn't change the star. Try again.",
+  },
+  keys: {
+    title: "Keys",
+    singleOn: "Single-key shortcuts can be turned off in Settings → Keyboard. The Undo on each message works too.",
+    singleOff: "Single-key shortcuts are off. Turn them on in Settings → Keyboard.",
+  },
+  announce: {
+    count: (n: number) => (n ? `${n} ${n === 1 ? "artifact" : "artifacts"}` : "Nothing matches"),
+  },
+} as const;

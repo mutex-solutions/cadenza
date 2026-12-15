@@ -19,7 +19,9 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/catalog"
 	"github.com/mutex-solutions/cadenza/internal/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/files"
+	"github.com/mutex-solutions/cadenza/internal/fileshare"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/legal"
 	"github.com/mutex-solutions/cadenza/internal/library"
 	"github.com/mutex-solutions/cadenza/internal/notify"
 	"github.com/mutex-solutions/cadenza/internal/permission"
@@ -45,11 +47,13 @@ type Deps struct {
 	Files      *files.Service
 	Catalog    *catalog.Service
 	Notify     *notify.Service
-	Events     eventlog.Reader
-	Bus        *eventlog.Bus
-	Clock      kernel.Clock
-	Log        *slog.Logger
-	Version    string
+	// FileShare exports and opens .cadenza files.
+	FileShare *fileshare.Service
+	Events    eventlog.Reader
+	Bus       *eventlog.Bus
+	Clock     kernel.Clock
+	Log       *slog.Logger
+	Version   string
 	// MinCLIVersion is the oldest CLI this server accepts; older CLIs are told to upgrade.
 	MinCLIVersion string
 	// MinAppVersion is the oldest phone app this server serves; the app
@@ -57,6 +61,12 @@ type Deps struct {
 	MinAppVersion string
 	// SecureCookies sets the Secure flag (true when served over HTTPS).
 	SecureCookies bool
+	// Mode is the server mode (spec.ModeLocal or spec.ModePublic), told to the apps.
+	Mode string
+	// Legal runs reports, takedowns and the terms people accept.
+	Legal *legal.Service
+	// LegalLinks are the terms, privacy, support and status addresses /v1/version shows.
+	LegalLinks spec.Legal
 }
 
 // API is the HTTP handler for /v1.
@@ -75,6 +85,10 @@ func New(d Deps) *API {
 	a := &API{d: d, mux: http.NewServeMux(), limiter: newLimiter(d.Clock)}
 	hs := a.handlers()
 	maps.Copy(hs, a.libraryHandlers())
+	maps.Copy(hs, a.deviceHandlers())
+	maps.Copy(hs, a.artifactHandlers())
+	maps.Copy(hs, a.fileShareHandlers())
+	maps.Copy(hs, a.legalHandlers())
 	for _, e := range spec.Endpoints {
 		h, ok := hs[e.Name]
 		if !ok {
@@ -132,8 +146,11 @@ func (a *API) wrap(e spec.Endpoint, h handler) http.Handler {
 // concern; it only has to allow `cadenza login` checking every 2 s while the
 // owner approves, with room for several machines behind one address.
 func attemptsPerMinute(endpoint string) int {
-	if endpoint == "pair-poll" {
+	switch endpoint {
+	case "pair-poll", "trusted-device-poll":
 		return 120
+	case "report", "report-counter":
+		return reportsPerMinute
 	}
 	return 10
 }

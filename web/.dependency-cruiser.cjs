@@ -20,10 +20,11 @@ module.exports = {
     },
     {
       name: "deep-import-into-package",
-      comment: "Import a package by its name (@cadenza/core), never a file inside its src/. Export what you need from its index.ts.",
+      comment:
+        "Import a package by its name (@cadenza/core), never a file inside its src/. Export what you need from its index.ts (or its exports map, for a stylesheet).",
       severity: "error",
       from: { path: "^(apps|packages)/([^/]+)/" },
-      to: { path: "^packages/[^/]+/src/", pathNot: ["^$1/$2/", "^packages/[^/]+/src/index\\.ts$"] },
+      to: { path: "^packages/[^/]+/src/", pathNot: ["^$1/$2/", "^packages/[^/]+/src/index\\.ts$", "^packages/ui-web/src/ui\\.css$"] },
     },
     {
       name: "core-imports-ui",
@@ -45,6 +46,20 @@ module.exports = {
       severity: "error",
       from: { path: "^packages/viewer/" },
       to: { path: "^packages/", pathNot: "^packages/(viewer|core|tokens)/" },
+    },
+    {
+      name: "leaf-imports-package",
+      comment: "@cadenza/tokens, keys and strings sit at the bottom with core: they import no other workspace package.",
+      severity: "error",
+      from: { path: "^packages/(tokens|keys|strings)/" },
+      to: { path: "^packages/", pathNot: "^packages/$1/" },
+    },
+    {
+      name: "ui-web-imports-package",
+      comment: "@cadenza/ui-web builds on core, tokens, keys and strings only.",
+      severity: "error",
+      from: { path: "^packages/ui-web/" },
+      to: { path: "^packages/", pathNot: "^packages/(ui-web|core|tokens|keys|strings)/" },
     },
     {
       name: "no-circular",

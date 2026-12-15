@@ -2,19 +2,13 @@ package e2e
 
 import (
 	"bytes"
-	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"io"
 	"net/http"
-	"path/filepath"
 	"testing"
-	"time"
 
-	"github.com/mutex-solutions/cadenza/internal/adapter/sqlstore/sqlite"
-	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/library"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
@@ -209,27 +203,6 @@ func TestOwnerCanvasEndToEnd(t *testing.T) {
 	if !s.canRead(a, canvas) {
 		t.Fatal("level 4: agents read the owner's work too")
 	}
-}
-
-// ownerCanvas stores an owner's canvas the way build step 2 will make one
-// (a thread whose author is the owner), straight in the server's database.
-func (s *system) ownerCanvas() string {
-	s.t.Helper()
-	ctx := context.Background()
-	st, err := sqlite.Open(ctx, filepath.Join(s.dir, "data", "cadenza.db"))
-	if err != nil {
-		s.t.Fatal(err)
-	}
-	defer st.Close()
-	var me spec.Me
-	s.api("GET", "/v1/me", nil, &me)
-	now := time.Now()
-	th := &library.Thread{ID: kernel.NewID("t"), Owner: kernel.OwnerID(me.OwnerID), Author: spec.AuthorOwner, Title: "Copy rules",
-		Status: spec.ThreadActive, NextSeq: 1, CreatedAt: now, UpdatedAt: now}
-	if err := st.Library().CreateThread(ctx, th); err != nil {
-		s.t.Fatal(err)
-	}
-	return th.ID
 }
 
 func machineOf(t *testing.T, s *system, name string) string {

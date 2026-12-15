@@ -159,6 +159,15 @@ starting a new version.
 To update: `docker pull ghcr.io/mutex-solutions/cadenza`, then remove and start the container again (your data
 stays in the `cadenza` volume). Update the command on each machine with `cadenza upgrade` (or by running the install script again).
 
+## Documentation
+
+- [Setting up your agents](docs/agents/README.md): Claude Code, Codex, Gemini CLI and others
+- [Moving agents to v0.2](docs/migrating-to-v0.2.md) and the [v0.2 release notes](docs/release-notes/v0.2.md)
+- [Self-hosting](docs/self-hosting.md), [backups](docs/backups.md) and [limits](docs/limits.md)
+- [Who can read what](docs/permissions.md), [share hosts](docs/share-hosts.md),
+  [company sign-in with Keycloak](docs/sso-keycloak.md)
+- [Security](SECURITY.md)
+
 ## Status
 
 Early release (v0.1). It works end to end with real agents, but expect rough edges. The Android app has been
