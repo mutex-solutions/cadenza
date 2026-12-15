@@ -48,6 +48,14 @@ func (s *Service) grantAttached(ctx context.Context, r Repo, rec *recorder, t *T
 		return kernel.Invalid("%s is yours, so there is no agent to share with", t.ID).
 			WithFix("attach artifacts to a reply on an agent's work")
 	}
+	live, err := r.SubjectLive(ctx, rep.Owner, spec.ScopeMachine, t.MachineID)
+	if err != nil {
+		return err
+	}
+	if !live {
+		return kernel.Conflict("the machine of %s was removed, so there is no agent to share with", t.ID).
+			WithFix("send the reply without attached artifacts")
+	}
 	for _, id := range rep.Artifacts {
 		a, err := r.GetThread(ctx, rep.Owner, id)
 		if kernel.Is(err, kernel.KindNotFound) {

@@ -46,6 +46,11 @@ type EndedAccess struct {
 // ReplyGrants store the access an owner gives by attaching their artifact to
 // a reply (R16), in the reply's transaction.
 type ReplyGrants interface {
+	// SubjectLive takes the request lock of the machine (or the session's
+	// machine) and reports whether it is still there, as the permission
+	// context's grants do: removing a machine takes the same lock, so a
+	// grant written next in the transaction never names a removed one.
+	SubjectLive(ctx context.Context, owner kernel.OwnerID, scope, id string) (bool, error)
 	// CreateGrant stores g; a Conflict error if the same grant exists.
 	CreateGrant(ctx context.Context, g *permission.Grant) error
 }
