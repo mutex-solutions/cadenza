@@ -58,6 +58,8 @@ type Deps struct {
 	MinAppVersion string
 	// SecureCookies sets the Secure flag (true when served over HTTPS).
 	SecureCookies bool
+	// Mode is the server mode (spec.ModeLocal or spec.ModePublic), told to the apps.
+	Mode string
 	// Legal runs reports, takedowns and the terms people accept.
 	Legal *legal.Service
 	// LegalLinks are the terms, privacy, support and status addresses /v1/version shows.
@@ -80,6 +82,7 @@ func New(d Deps) *API {
 	a := &API{d: d, mux: http.NewServeMux(), limiter: newLimiter(d.Clock)}
 	hs := a.handlers()
 	maps.Copy(hs, a.libraryHandlers())
+	maps.Copy(hs, a.deviceHandlers())
 	maps.Copy(hs, a.artifactHandlers())
 	maps.Copy(hs, a.legalHandlers())
 	for _, e := range spec.Endpoints {
@@ -140,7 +143,7 @@ func (a *API) wrap(e spec.Endpoint, h handler) http.Handler {
 // owner approves, with room for several machines behind one address.
 func attemptsPerMinute(endpoint string) int {
 	switch endpoint {
-	case "pair-poll":
+	case "pair-poll", "trusted-device-poll":
 		return 120
 	case "report", "report-counter":
 		return reportsPerMinute

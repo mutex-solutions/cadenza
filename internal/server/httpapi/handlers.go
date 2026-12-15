@@ -164,7 +164,7 @@ func (a *API) handlers() map[string]handler {
 			if err != nil {
 				return err
 			}
-			return ok(w, spec.Version{Server: a.d.Version, API: spec.APIVersion, MinCLIVersion: a.d.MinCLIVersion, MinAppVersion: a.d.MinAppVersion, SetupNeeded: !has, Legal: a.d.LegalLinks})
+			return ok(w, spec.Version{Server: a.d.Version, API: spec.APIVersion, MinCLIVersion: a.d.MinCLIVersion, MinAppVersion: a.d.MinAppVersion, SetupNeeded: !has, Mode: a.d.Mode, Legal: a.d.LegalLinks})
 		},
 		"login": func(w http.ResponseWriter, r *http.Request, _ *access.Principal) error {
 			var in spec.LoginInput

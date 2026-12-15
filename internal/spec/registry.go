@@ -67,6 +67,24 @@ var Endpoints = []Endpoint{
 		Summary: "Get a key for one agent session.",
 		Input:   SessionKeyInput{}, Output: SessionKeyOutput{}},
 
+	// Local mode device approval (R67).
+	{Name: "trusted-device-request", Method: "POST", Path: "/v1/trusted-devices/requests", Auth: AuthNone, Guard: GuardPublic,
+		Summary: "Ask to connect a new phone or browser (Local mode); returns a code to approve on a trusted device.",
+		Input:   DeviceRequestInput{}, Output: DeviceRequestOutput{}},
+	{Name: "trusted-device-poll", Method: "POST", Path: "/v1/trusted-devices/requests/{id}/poll", Auth: AuthNone, Guard: GuardPublic,
+		Summary: "Check whether the device was approved; returns its sign-in once.",
+		Input:   DevicePollInput{}, Output: DevicePollOutput{}},
+	{Name: "trusted-device-requests", Method: "GET", Path: "/v1/trusted-devices/requests", Auth: AuthOwner, Guard: GuardOwnerOnly,
+		Summary: "Devices waiting for approval.", Output: PendingDeviceList{}},
+	{Name: "trusted-device-approve", Method: "POST", Path: "/v1/trusted-devices/approve", Auth: AuthOwner, Guard: GuardOwnerOnly,
+		Summary: "Approve the device showing this code.", Input: DeviceCodeInput{}, Output: TrustedDevice{}},
+	{Name: "trusted-device-deny", Method: "POST", Path: "/v1/trusted-devices/deny", Auth: AuthOwner, Guard: GuardOwnerOnly,
+		Summary: "Deny the device showing this code.", Input: DeviceCodeInput{}},
+	{Name: "trusted-devices", Method: "GET", Path: "/v1/trusted-devices", Auth: AuthOwner, Guard: GuardOwnerOnly,
+		Summary: "Approved phones and browsers.", Output: TrustedDeviceList{}},
+	{Name: "trusted-device-remove", Method: "DELETE", Path: "/v1/trusted-devices/{id}", Auth: AuthOwner, Guard: GuardOwnerOnly,
+		Summary: "Remove an approved device; it is signed out."},
+
 	// Owner.
 	{Name: "version", Method: "GET", Path: "/v1/version", Auth: AuthNone, Guard: GuardPublic,
 		Summary: "Server and API version.", Output: Version{}},

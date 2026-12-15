@@ -111,8 +111,8 @@ func (q *Queries) CreatePairing(ctx context.Context, arg CreatePairingParams) er
 }
 
 const createWebSession = `-- name: CreateWebSession :exec
-INSERT INTO web_sessions (token_hash, owner_id, created_at, expires_at)
-VALUES ($1, $2, $3, $4)
+INSERT INTO web_sessions (token_hash, owner_id, created_at, expires_at, device_id)
+VALUES ($1, $2, $3, $4, $5)
 `
 
 type CreateWebSessionParams struct {
@@ -120,6 +120,7 @@ type CreateWebSessionParams struct {
 	OwnerID   string
 	CreatedAt int64
 	ExpiresAt int64
+	DeviceID  string
 }
 
 func (q *Queries) CreateWebSession(ctx context.Context, arg CreateWebSessionParams) error {
@@ -128,6 +129,7 @@ func (q *Queries) CreateWebSession(ctx context.Context, arg CreateWebSessionPara
 		arg.OwnerID,
 		arg.CreatedAt,
 		arg.ExpiresAt,
+		arg.DeviceID,
 	)
 	return err
 }
@@ -321,7 +323,7 @@ func (q *Queries) GetPendingPairingByCode(ctx context.Context, code string) (Pai
 }
 
 const getWebSession = `-- name: GetWebSession :one
-SELECT token_hash, owner_id, created_at, expires_at FROM web_sessions WHERE token_hash = $1
+SELECT token_hash, owner_id, created_at, expires_at, device_id FROM web_sessions WHERE token_hash = $1
 `
 
 func (q *Queries) GetWebSession(ctx context.Context, tokenHash string) (WebSession, error) {
@@ -332,6 +334,7 @@ func (q *Queries) GetWebSession(ctx context.Context, tokenHash string) (WebSessi
 		&i.OwnerID,
 		&i.CreatedAt,
 		&i.ExpiresAt,
+		&i.DeviceID,
 	)
 	return i, err
 }

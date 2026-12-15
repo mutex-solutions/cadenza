@@ -87,6 +87,7 @@ func Run(t *testing.T, open func(t *testing.T) Store) {
 		"UploadDoubleSubmit":    testUploadDoubleSubmit,
 		"PickUpTakeBack":        testPickUpAndTakeBack,
 		"ReviewsAndReads":       testReviewsAndReads,
+		"Devices":               testDevices,
 		"Reports":               testReports,
 		"ReportList":            testReportList,
 		"Terms":                 testTerms,
