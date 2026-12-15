@@ -61,14 +61,14 @@ func (s *Service) SetArtifactAccess(ctx context.Context, owner kernel.OwnerID, a
 	if _, err := s.artifacts.Artifact(ctx, owner, artifactID); err != nil {
 		return err
 	}
-	if m := rule.MachineID(); m != "" {
-		if err := s.subjects.CheckSubject(ctx, owner, spec.ScopeMachine, m); err != nil {
-			return err
-		}
-	}
 	now := s.clock.Now()
 	set := Setting{ArtifactID: artifactID, Rule: rule, Hidden: in.Hidden, UpdatedAt: now}
 	return s.tx(ctx, func(r Repo, rec *recorder) error {
+		if m := rule.MachineID(); m != "" {
+			if err := checkSubject(ctx, r, owner, spec.ScopeMachine, m); err != nil {
+				return err
+			}
+		}
 		if err := r.SaveArtifactSetting(ctx, owner, set); err != nil {
 			return err
 		}
@@ -92,10 +92,10 @@ func (s *Service) AddGrant(ctx context.Context, owner kernel.OwnerID, in spec.Gr
 	if _, err := s.artifacts.Artifact(ctx, owner, in.ArtifactID); err != nil {
 		return spec.GrantOutput{}, err
 	}
-	if err := s.subjects.CheckSubject(ctx, owner, g.Scope, g.SubjectID); err != nil {
-		return spec.GrantOutput{}, err
-	}
 	err = s.tx(ctx, func(r Repo, rec *recorder) error {
+		if err := checkSubject(ctx, r, owner, g.Scope, g.SubjectID); err != nil {
+			return err
+		}
 		if err := r.CreateGrant(ctx, g); err != nil {
 			return err
 		}
@@ -170,7 +170,7 @@ func (s *Service) applyOutcome(ctx context.Context, r Repo, rec *recorder, out O
 		return nil
 	}
 	// No grant for a session revoked, or a machine removed, since it asked.
-	if err := s.subjects.CheckSubject(ctx, out.Grant.Owner, out.Grant.Scope, out.Grant.SubjectID); err != nil {
+	if err := checkSubject(ctx, r, out.Grant.Owner, out.Grant.Scope, out.Grant.SubjectID); err != nil {
 		return err
 	}
 	err := r.CreateGrant(ctx, out.Grant)
@@ -182,6 +182,26 @@ func (s *Service) applyOutcome(ctx context.Context, r Repo, rec *recorder, out O
 	}
 	g := out.Grant
 	return rec.add(ctx, s.event(g.Owner, spec.EventAccessGranted, g.ArtifactID, g.ID, g.CreatedAt))
+}
+
+// checkSubject returns a NotFound error unless the session or machine a
+// grant or rule names is live. It reads through the transaction's repo r,
+// under the machine's request lock that revoking a session and removing a
+// machine also take: the grant written next in the same transaction never
+// names one that ended, and nothing waits on a connection the transaction
+// holds (SQLite in memory has only one).
+func checkSubject(ctx context.Context, r Repo, owner kernel.OwnerID, scope, id string) error {
+	live, err := r.SubjectLive(ctx, owner, scope, id)
+	switch {
+	case err != nil:
+		return err
+	case live:
+		return nil
+	case scope == spec.ScopeSession:
+		return kernel.NotFound("session %s not found", id).WithFix("pick a live session from the sessions list")
+	default:
+		return kernel.NotFound("machine %s not found", id).WithFix("pick a machine from the machines list")
+	}
 }
 
 // Mutes lists the muted sessions and machines.

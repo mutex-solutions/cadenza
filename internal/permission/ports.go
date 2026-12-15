@@ -38,6 +38,12 @@ type Repo interface {
 	// SessionLive reports whether the agent session exists and isn't revoked
 	// (read under the request lock, which revoking also takes).
 	SessionLive(ctx context.Context, owner kernel.OwnerID, sessionID string) (bool, error)
+	// SubjectLive takes the request lock of the machine a grant or rule names
+	// (the session's machine for spec.ScopeSession), then reports whether the
+	// session is live or the machine not removed. Revoking a session and
+	// removing a machine take the same lock, so a grant checked here and
+	// written in the same transaction never names one that ended.
+	SubjectLive(ctx context.Context, owner kernel.OwnerID, scope, id string) (bool, error)
 	GetRequest(ctx context.Context, owner kernel.OwnerID, id string) (*Request, error)
 	UpdateRequest(ctx context.Context, r *Request) error
 	// OpenRequest is the session's request for the artifact with status open
@@ -77,14 +83,6 @@ type Store interface {
 // order (see eventlog.Bus).
 type Publisher interface {
 	Batch() *eventlog.Batch
-}
-
-// Subjects checks that the session or machine a grant or rule names exists
-// (the access context, wired in by the server).
-type Subjects interface {
-	// CheckSubject returns a NotFound error unless scope's id is a live
-	// session (spec.ScopeSession) or a machine not removed (spec.ScopeMachine).
-	CheckSubject(ctx context.Context, owner kernel.OwnerID, scope, id string) error
 }
 
 // Artifacts finds the artifacts the owner's choices are about. The library
