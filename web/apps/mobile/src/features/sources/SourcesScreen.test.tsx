@@ -1,6 +1,6 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { HOSTED_URL } from "@cadenza/core";
+import { HOSTED_URL } from "@cadenza/app-state";
 import { aSource, shellOf } from "../../test/shellSources";
 import { SourcesScreen } from "./SourcesScreen";
 

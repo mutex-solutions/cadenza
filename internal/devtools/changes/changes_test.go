@@ -18,7 +18,7 @@ func TestFor(t *testing.T) {
 		{"server code", []string{"internal/review/service.go"}, Set{Go: true}},
 		{"generated agent guide", []string{"docs/cadenza.md"}, Set{Go: true}},
 		{"generated skill", []string{"internal/guide/SKILL.md"}, Set{Go: true, MacOS: true}},
-		{"generated API types", []string{"web/packages/core/src/api.gen.ts"}, Set{Go: true, Web: true, Android: true, E2E: true}},
+		{"generated API types", []string{"web/packages/app-transport/src/api.gen.ts"}, Set{Go: true, Web: true, Android: true, E2E: true}},
 		{"golden Markdown", []string{"internal/cli/testdata/setup/plain.cadenza.md"}, Set{Go: true, MacOS: true}},
 		{"baseline", []string{"scripts/size-baseline.txt"}, Set{Go: true}},
 		{"agent CLI", []string{"internal/cli/cmd_setup.go"}, Set{Go: true, MacOS: true}},

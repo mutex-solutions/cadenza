@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
-import { createClient, DeviceRefusedError, requestApproval, waitForApproval, type DeviceSignIn } from "@cadenza/core";
+import { DeviceRefusedError, requestApproval, waitForApproval, type DeviceSignIn } from "@cadenza/app-state";
+import { createClient } from "@cadenza/app-transport";
 import { Message } from "../../components/ui";
 import { errorText } from "../../context";
 import { MONO, useTheme } from "../../theme";

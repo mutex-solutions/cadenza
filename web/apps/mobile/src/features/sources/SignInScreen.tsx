@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text } from "react-native";
-import { checkServerUrl, createClient, type DeviceSignIn } from "@cadenza/core";
+import { checkServerUrl, type DeviceSignIn } from "@cadenza/app-state";
+import { createClient } from "@cadenza/app-transport";
 import { Field, Message } from "../../components/ui";
 import { errorText } from "../../context";
 import { FORM_MAX_WIDTH } from "../../lib/layout";

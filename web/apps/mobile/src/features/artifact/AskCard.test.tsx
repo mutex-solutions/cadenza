@@ -1,6 +1,6 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, screen } from "@testing-library/react-native";
-import type { QuestionView } from "@cadenza/core";
+import type { QuestionView } from "@cadenza/app-transport/api";
 import { aQuestion, fakeClient, fakeShell, renderInApp } from "../../test/artifact";
 import { AskCard } from "./AskCard";
 

@@ -1,4 +1,4 @@
-import { addSource, parseSources, serializeSources, type Source, type Tokens } from "@cadenza/core";
+import { addSource, parseSources, serializeSources, type Source, type Tokens } from "@cadenza/app-state";
 import { DEVICE_KEY, SERVER_KEY, TOKEN_KEY, type SecureStoreLike } from "./session";
 
 /**

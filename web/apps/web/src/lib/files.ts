@@ -1,4 +1,5 @@
-import { withExtension, type Client, type ImageConverter, type UploadItem } from "@cadenza/core";
+import { withExtension, type ImageConverter } from "@cadenza/app-state";
+import type { Client, UploadItem } from "@cadenza/app-transport";
 
 /**
  * resolveFile for the viewer: asks the server for a signed link and reuses it

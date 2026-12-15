@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { pairFromLink } from "@cadenza/core";
+import { pairFromLink } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import type { RouteProps } from "../../app/registry.ts";
 import { useSession } from "../../app/session.tsx";

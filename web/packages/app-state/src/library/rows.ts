@@ -1,0 +1,177 @@
+// The library as one flat list of headings and rows (plan §5.1, R90,
+// ADR-0022): Starred first, then a band per source when there are several,
+// and inside each source the Group by choice. One source looks exactly as it
+// did before sources existed: no band, no source names.
+import type { LibraryCounts, LibraryItem } from "@cadenza/app-transport/api";
+import { agentLabel, timeAgo } from "../format.ts";
+import type { GroupBy } from "./filters.ts";
+
+/** A paired machine, as the headings show it. */
+export interface LibraryMachine {
+  id: string;
+  name: string;
+  online: boolean;
+  /** "3 h" when offline and last seen then. */
+  seenAgo?: string;
+}
+
+/** One source's part of the library. */
+export interface SourceLibrary {
+  source: { id: string; name: string; host: string; mode: string };
+  signedIn: boolean;
+  reachable: boolean;
+  /** How old the shown items are when the source can't be reached, e.g. "2 h". */
+  staleFor?: string;
+  items: LibraryItem[];
+  counts?: LibraryCounts;
+  machines: LibraryMachine[];
+}
+
+/** One line of the library list. */
+export type LibraryRow =
+  | { kind: "starred"; key: string }
+  | { kind: "band"; key: string; sourceId: string; name: string; detail: string; signedOut: boolean }
+  | { kind: "group"; key: string; sourceId: string; title: string; detail: string; online?: boolean }
+  | { kind: "session"; key: string; sourceId: string; agent: string; repo: string; when: string }
+  | { kind: "item"; key: string; sourceId: string; item: LibraryItem; showAgent: boolean; showSource: boolean };
+
+/** Options for libraryRows. */
+export interface LibraryRowOptions {
+  now: number;
+  /** Name sources on bands and rows; defaults to "two or more sources". */
+  sourceNames?: boolean;
+}
+
+interface Ctx {
+  lib: SourceLibrary;
+  now: number;
+  many: boolean;
+  out: LibraryRow[];
+}
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+function itemRow(c: Ctx, item: LibraryItem, showAgent: boolean, prefix = ""): LibraryRow {
+  const sourceId = c.lib.source.id;
+  return { kind: "item", key: `${prefix}${sourceId}/${item.id}`, sourceId, item, showAgent, showSource: c.many && prefix !== "" };
+}
+
+/** bandDetail is the text beside a source's name. */
+export function bandDetail(lib: SourceLibrary): string {
+  const { host, mode } = lib.source;
+  if (!lib.signedIn) return `${host} · Signed out`;
+  if (!lib.reachable) return `${host} · can't reach it · showing ${lib.staleFor ?? "older"} old`;
+  const total = lib.counts?.total ?? lib.items.length;
+  const need = lib.counts?.needs_you ?? lib.items.filter((i) => i.needs_you).length;
+  if (need) return `${host} · ${mode} · ${need} need${need === 1 ? "s" : ""} you`;
+  return total ? `${host} · ${mode}` : `${host} · ${mode} · nothing yet`;
+}
+
+/** Items under session headings, sessions in the order first seen; items without a session stay plain. */
+function pushSessions(c: Ctx, items: LibraryItem[], keyBase: string): void {
+  const sessions = [...new Set(items.map((i) => i.session_id ?? ""))];
+  for (const sid of sessions) {
+    const inS = items.filter((i) => (i.session_id ?? "") === sid);
+    const first = inS[0];
+    if (!sid || !first) {
+      for (const i of inS) c.out.push(itemRow(c, i, true));
+      continue;
+    }
+    const newest = Math.max(...inS.map((i) => i.updated_at));
+    c.out.push({
+      kind: "session",
+      key: `${keyBase}/s:${sid}`,
+      sourceId: c.lib.source.id,
+      agent: agentLabel(first.agent),
+      repo: first.repo ?? "",
+      when: timeAgo(newest, c.now),
+    });
+    for (const i of inS) c.out.push(itemRow(c, i, false));
+  }
+}
+
+function group(c: Ctx, key: string, title: string, detail: string, online?: boolean): void {
+  const sourceId = c.lib.source.id;
+  c.out.push({ kind: "group", key: `${sourceId}/${key}`, sourceId, title, detail, ...(online === undefined ? {} : { online }) });
+}
+
+function machineOrder(c: Ctx, items: LibraryItem[]): string[] {
+  const keys = (c.lib.counts?.machines ?? []).map((m) => m.key).filter((k) => k.startsWith("m:"));
+  for (const i of items) if (i.groups.machine.startsWith("m:") && !keys.includes(i.groups.machine)) keys.push(i.groups.machine);
+  return keys;
+}
+
+function machineHeading(c: Ctx, key: string, items: LibraryItem[]): void {
+  const id = key.slice(2);
+  const m = c.lib.machines.find((x) => x.id === id);
+  const name = m?.name ?? c.lib.counts?.machines.find((x) => x.key === key)?.name ?? id;
+  const state = m?.online ? "online" : m?.seenAgo ? `offline · seen ${m.seenAgo} ago` : "offline";
+  const sessions = new Set(items.map((i) => i.session_id).filter(Boolean)).size;
+  group(c, key, name, `${state} · ${plural(sessions, "session", "sessions")}`, m?.online ?? false);
+}
+
+function byMachine(c: Ctx, items: LibraryItem[]): void {
+  const yours = items.filter((i) => i.groups.machine === "yours");
+  if (yours.length) {
+    group(c, "yours", "Yours", "canvases and uploads you added");
+    for (const i of yours) c.out.push(itemRow(c, i, true));
+  }
+  for (const key of machineOrder(c, items)) {
+    const inM = items.filter((i) => i.groups.machine === key);
+    if (!inM.length) continue;
+    machineHeading(c, key, inM);
+    pushSessions(c, inM, `${c.lib.source.id}/${key}`);
+  }
+  const shared = items.filter((i) => i.groups.machine === "shared");
+  if (shared.length) {
+    group(c, "shared", "Shared with you", "");
+    pushSessions(c, shared, `${c.lib.source.id}/shared`);
+  }
+}
+
+const AUTHOR_GROUPS: readonly [string, string][] = [
+  ["yours", "Yours"],
+  ["agents", "From agents"],
+  ["shared", "Shared with you"],
+];
+
+function byAuthor(c: Ctx, items: LibraryItem[]): void {
+  for (const [key, title] of AUTHOR_GROUPS) {
+    const inG = items.filter((i) => i.groups.author === key);
+    if (!inG.length) continue;
+    group(c, `a:${key}`, title, "");
+    for (const i of inG) c.out.push(itemRow(c, i, true));
+  }
+}
+
+/** libraryRows turns every source's loaded items into the list the library shows. */
+export function libraryRows(libs: SourceLibrary[], groupBy: GroupBy, opts: LibraryRowOptions): LibraryRow[] {
+  const many = opts.sourceNames ?? libs.length >= 2;
+  const out: LibraryRow[] = [];
+  const shown = libs.filter((l) => l.signedIn);
+  if (shown.some((l) => l.items.some((i) => i.starred))) {
+    out.push({ kind: "starred", key: "starred" });
+    for (const lib of shown) {
+      const c: Ctx = { lib, now: opts.now, many, out };
+      for (const i of lib.items.filter((x) => x.starred)) out.push(itemRow(c, i, true, "star/"));
+    }
+  }
+  for (const lib of libs) {
+    const c: Ctx = { lib, now: opts.now, many, out };
+    if (many)
+      out.push({
+        kind: "band",
+        key: `band/${lib.source.id}`,
+        sourceId: lib.source.id,
+        name: lib.source.name,
+        detail: bandDetail(lib),
+        signedOut: !lib.signedIn,
+      });
+    if (!lib.signedIn) continue;
+    const rest = lib.items.filter((i) => !i.starred);
+    if (groupBy === "machine") byMachine(c, rest);
+    else if (groupBy === "author") byAuthor(c, rest);
+    else for (const i of rest) out.push(itemRow(c, i, true));
+  }
+  return out;
+}

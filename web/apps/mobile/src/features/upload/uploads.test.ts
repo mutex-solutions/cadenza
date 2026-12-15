@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createClient } from "@cadenza/core";
+import { createClient } from "@cadenza/app-transport";
 import { fileLine, publishUpload, storedType, uploadTitle } from "./uploads";
 
 describe("storedType", () => {

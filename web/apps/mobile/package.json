@@ -12,7 +12,8 @@
     "test": "vitest run && jest"
   },
   "dependencies": {
-    "@cadenza/core": "workspace:*",
+    "@cadenza/app-state": "workspace:*",
+    "@cadenza/app-transport": "workspace:*",
     "expo": "58.0.20",
     "expo-clipboard": "58.0.4",
     "expo-constants": "58.0.13",

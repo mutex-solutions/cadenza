@@ -1,4 +1,4 @@
-import { agentInitials, agentLabel, shortAgo, shortSession, type SessionBlock } from "@cadenza/core";
+import { agentInitials, agentLabel, shortAgo, shortSession, type SessionBlock } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { useServices } from "../../app/services.tsx";
 

@@ -1,4 +1,4 @@
-import type { AttachmentView, FileRef } from "@cadenza/core";
+import type { AttachmentView, FileRef } from "@cadenza/app-transport/api";
 import type { View, ViewSlot } from "../types.ts";
 import { BUILTINS, type BuiltinTemplate } from "./builtins.ts";
 

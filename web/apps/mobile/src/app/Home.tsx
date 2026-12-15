@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Share, StyleSheet, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { webUrl } from "@cadenza/core";
+import { webUrl } from "@cadenza/app-state";
 import { useFolds } from "../../modules/cadenza-fold";
 import { AccessSheet } from "../features/artifact/AccessSheet";
 import { ArtifactScreen } from "../features/artifact/ArtifactScreen";

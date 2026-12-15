@@ -1,4 +1,5 @@
-import { agentLabel, type ReplyView, type ThreadSummary } from "@cadenza/core";
+import { agentLabel } from "@cadenza/app-state";
+import type { ReplyView, ThreadSummary } from "@cadenza/app-transport/api";
 import type { HostMarker } from "../../lib/bridge";
 
 /** Where an artifact is (plan §5.2): source (with several), machine, agent. */

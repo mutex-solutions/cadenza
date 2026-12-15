@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { grantLabel, sessionName, type ArtifactAccess, type Names } from "@cadenza/core";
+import { grantLabel, sessionName, type Names } from "@cadenza/app-state";
+import type { ArtifactAccess } from "@cadenza/app-transport/api";
 import { useServices } from "../../app/services.tsx";
 import { ErrorText } from "../../components/ErrorText.tsx";
 import { useAction } from "../../lib/useAsync.ts";

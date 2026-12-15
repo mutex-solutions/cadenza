@@ -4,8 +4,8 @@ import { fakeClient } from "../../test/source";
 import { DeviceWait } from "./DeviceWait";
 
 const mockFake = { current: fakeClient({}) };
-jest.mock("@cadenza/core", () => ({
-  ...jest.requireActual<object>("@cadenza/core"),
+jest.mock("@cadenza/app-transport", () => ({
+  ...jest.requireActual<object>("@cadenza/app-transport"),
   createClient: () => mockFake.current.client,
 }));
 

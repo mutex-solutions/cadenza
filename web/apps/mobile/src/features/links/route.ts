@@ -1,4 +1,4 @@
-import { parseAppLink, sourceForUrl, webUrl, type Source } from "@cadenza/core";
+import { parseAppLink, sourceForUrl, webUrl, type Source } from "@cadenza/app-state";
 
 /** Where a link takes the person (R46). */
 export type LinkRoute =

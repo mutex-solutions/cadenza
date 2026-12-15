@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { deviceSubtitle, type SigninDevice } from "@cadenza/core";
+import { deviceSubtitle } from "@cadenza/app-state";
+import type { SigninDevice } from "@cadenza/app-transport/api";
 import { useServices } from "../../app/services.tsx";
 import { ErrorText } from "../../components/ErrorText.tsx";
 import { useAction } from "../../lib/useAsync.ts";

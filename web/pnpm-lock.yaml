@@ -49,9 +49,12 @@ importers:
 
   apps/mobile:
     dependencies:
-      '@cadenza/core':
+      '@cadenza/app-state':
         specifier: workspace:*
-        version: link:../../packages/core
+        version: link:../../packages/app-state
+      '@cadenza/app-transport':
+        specifier: workspace:*
+        version: link:../../packages/app-transport
       expo:
         specifier: 58.0.20
         version: 58.0.20(@babel/core@7.29.7)(@expo/dom-webview@58.0.2)(react-dom@19.3.0(react@19.3.0))(react-native-webview@14.0.1(react-native@0.88.0(@babel/core@7.29.7)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@babel/core@7.29.7)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)(typescript@7.0.2)
@@ -137,9 +140,12 @@ importers:
 
   apps/web:
     dependencies:
-      '@cadenza/core':
+      '@cadenza/app-state':
         specifier: workspace:*
-        version: link:../../packages/core
+        version: link:../../packages/app-state
+      '@cadenza/app-transport':
+        specifier: workspace:*
+        version: link:../../packages/app-transport
       '@cadenza/keys':
         specifier: workspace:*
         version: link:../../packages/keys
@@ -213,9 +219,9 @@ importers:
 
   e2e:
     devDependencies:
-      '@cadenza/core':
+      '@cadenza/app-transport':
         specifier: workspace:*
-        version: link:../packages/core
+        version: link:../packages/app-transport
       '@playwright/test':
         specifier: 1.65.1
         version: 1.65.1
@@ -226,7 +232,20 @@ importers:
         specifier: 7.0.2
         version: 7.0.2
 
-  packages/core:
+  packages/app-state:
+    dependencies:
+      '@cadenza/app-transport':
+        specifier: workspace:*
+        version: link:../app-transport
+    devDependencies:
+      typescript:
+        specifier: 7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: 5.0.5
+        version: 5.0.5(@types/node@26.6.5)(happy-dom@21.0.4)(jsdom@26.1.0)(vite@8.3.5(@types/node@26.6.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(yaml@2.9.1))
+
+  packages/app-transport:
     devDependencies:
       fake-indexeddb:
         specifier: 6.2.6
@@ -297,9 +316,12 @@ importers:
 
   packages/viewer:
     dependencies:
-      '@cadenza/core':
+      '@cadenza/app-state':
         specifier: workspace:*
-        version: link:../core
+        version: link:../app-state
+      '@cadenza/app-transport':
+        specifier: workspace:*
+        version: link:../app-transport
       mermaid:
         specifier: 12.2.0
         version: 12.2.0

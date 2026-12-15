@@ -1,5 +1,12 @@
 import { useState } from "react";
-import { ACCESS_LEVELS, grantedArtifacts, levelChangedMessage, narrowingNote, type SettingsState, type SettingsStore } from "@cadenza/core";
+import {
+  ACCESS_LEVELS,
+  grantedArtifacts,
+  levelChangedMessage,
+  narrowingNote,
+  type SettingsState,
+  type SettingsStore,
+} from "@cadenza/app-state";
 import { ErrorText } from "../../components/ErrorText.tsx";
 import { useAction } from "../../lib/useAsync.ts";
 import type { Say } from "./Notice.tsx";

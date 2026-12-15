@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { timeAgo, type Invite } from "@cadenza/core";
+import { timeAgo } from "@cadenza/app-state";
+import type { Invite } from "@cadenza/app-transport/api";
 import { useServices } from "../../app/services.tsx";
 import { ErrorText } from "../../components/ErrorText.tsx";
 import { useAction } from "../../lib/useAsync.ts";

@@ -1,4 +1,5 @@
-import { clock, fileSize, type FileRef } from "@cadenza/core";
+import { clock, fileSize } from "@cadenza/app-state";
+import type { FileRef } from "@cadenza/app-transport/api";
 import { h, openLink, whenVisible } from "./dom.ts";
 import { sandboxSrcdoc } from "./sandbox.ts";
 import type { Ctx } from "./types.ts";

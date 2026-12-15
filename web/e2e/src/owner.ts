@@ -1,4 +1,4 @@
-import { createClient, type Client } from "@cadenza/core";
+import { createClient, type Client } from "@cadenza/app-transport";
 
 /** The owner's password on every test server. */
 export const ownerPassword = "e2e owner password, not a secret";
@@ -15,7 +15,7 @@ export interface Owner {
 
 /**
  * Signs the owner in: sets the password on a new server (first run), or logs
- * in. Uses the same typed client as the web app (@cadenza/core).
+ * in. Uses the same typed client as the web app (@cadenza/app-transport).
  */
 export async function signInOwner(url: string): Promise<Owner> {
   const anon = createClient({ baseUrl: url });

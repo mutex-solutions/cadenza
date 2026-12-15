@@ -1,4 +1,5 @@
-import { muteLine, type Machine, type Mute, type SettingsStore } from "@cadenza/core";
+import { muteLine, type SettingsStore } from "@cadenza/app-state";
+import type { Machine, Mute } from "@cadenza/app-transport/api";
 import { ErrorText } from "../../components/ErrorText.tsx";
 import { useAction } from "../../lib/useAsync.ts";
 import type { Say } from "./Notice.tsx";

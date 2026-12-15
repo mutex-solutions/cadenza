@@ -1,4 +1,4 @@
-import type { FileURL } from "@cadenza/core";
+import type { FileURL } from "@cadenza/app-transport/api";
 
 /** Signed links expire; reuse one only while this much time is left. */
 export const URL_MARGIN_MS = 60_000;

@@ -1,4 +1,4 @@
-import { muteName, requestLine, timeAgo, type SettingsState, type SettingsStore } from "@cadenza/core";
+import { muteName, requestLine, timeAgo, type SettingsState, type SettingsStore } from "@cadenza/app-state";
 import { Link } from "../../app/router.tsx";
 import { ErrorText } from "../../components/ErrorText.tsx";
 import { useAction } from "../../lib/useAsync.ts";

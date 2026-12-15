@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
-import { NOT_A_LINK, linkOutcome, parseLink, type Client } from "@cadenza/core";
+import { NOT_A_LINK, linkOutcome, parseLink } from "@cadenza/app-state";
+import type { Client } from "@cadenza/app-transport";
 import { artifactPath, navigate } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
 import { ErrorText } from "../../components/ErrorText.tsx";

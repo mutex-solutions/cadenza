@@ -1,5 +1,5 @@
 import { createContext, useContext, useMemo, useSyncExternalStore, type ReactNode } from "react";
-import type { SourcesLibraryState } from "@cadenza/core";
+import type { SourcesLibraryState } from "@cadenza/app-state";
 import { AppContext, type AppContextValue } from "../context";
 import type { NavAction } from "../lib/nav";
 import type { SourceStore } from "../lib/sourceStore";

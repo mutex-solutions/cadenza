@@ -2,7 +2,7 @@ import { describe, expect, it, jest } from "@jest/globals";
 import type { ReactElement } from "react";
 import { AppState } from "react-native";
 import { act, fireEvent, screen } from "@testing-library/react-native";
-import type { ThreadView } from "@cadenza/core";
+import type { ThreadView } from "@cadenza/app-transport/api";
 import { aQuestion, aSession, aThread, aView, anAccessRequest, fakeClient, fakeShell, fakeSync, renderInApp } from "../../test/artifact";
 import { ArtifactScreen } from "./ArtifactScreen";
 

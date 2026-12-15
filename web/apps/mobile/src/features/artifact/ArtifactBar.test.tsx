@@ -1,7 +1,7 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 import * as Clipboard from "expo-clipboard";
-import type { ThreadView } from "@cadenza/core";
+import type { ThreadView } from "@cadenza/app-transport/api";
 import { aThread, aView, fakeClient, fakeShell, renderInApp } from "../../test/artifact";
 import { ArtifactBar } from "./ArtifactBar";
 

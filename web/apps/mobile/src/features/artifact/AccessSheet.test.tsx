@@ -1,6 +1,6 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, screen } from "@testing-library/react-native";
-import type { ArtifactAccess } from "@cadenza/core";
+import type { ArtifactAccess } from "@cadenza/app-transport/api";
 import { fakeClient, fakeShell, renderInApp } from "../../test/artifact";
 import { AccessSheet } from "./AccessSheet";
 

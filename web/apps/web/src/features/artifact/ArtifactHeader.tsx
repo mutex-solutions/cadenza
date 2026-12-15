@@ -1,4 +1,4 @@
-import type { Crumb } from "@cadenza/core";
+import type { Crumb } from "@cadenza/app-state";
 import { Link } from "../../app/router.tsx";
 import { Menu, type MenuItem } from "./ui/Menu.tsx";
 

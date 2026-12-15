@@ -6,17 +6,8 @@ import { jest } from "@jest/globals";
 import type { ReactElement } from "react";
 import { render } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import type {
-  AccessRequest,
-  Client,
-  QuestionView,
-  ReplyView,
-  Session,
-  SyncEngine,
-  SyncState,
-  ThreadSummary,
-  ThreadView,
-} from "@cadenza/core";
+import type { Client, SyncEngine, SyncState } from "@cadenza/app-transport";
+import type { AccessRequest, QuestionView, ReplyView, Session, ThreadSummary, ThreadView } from "@cadenza/app-transport/api";
 import { ShellContext, type Shell } from "../app/shell";
 import { AppContext, type AppContextValue } from "../context";
 import type { FileUrlCache } from "../lib/fileUrls";

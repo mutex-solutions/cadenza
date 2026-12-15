@@ -1,6 +1,6 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, render, screen } from "@testing-library/react-native";
-import { EMPTY_FILTER, type LibraryFilter } from "@cadenza/core";
+import { EMPTY_FILTER, type LibraryFilter } from "@cadenza/app-state";
 import { sourceLib } from "../../test/library";
 import { SafeArea } from "../../test/safeArea";
 import { FilterSheet } from "./FilterSheet";

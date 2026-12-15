@@ -3,7 +3,8 @@
 // source scope whose push device id lives in memory.
 import { jest } from "@jest/globals";
 import type { ReactNode } from "react";
-import { EMPTY_FILTER, type Client, type Source, type SourceLibrary } from "@cadenza/core";
+import { EMPTY_FILTER, type Source, type SourceLibrary } from "@cadenza/app-state";
+import type { Client } from "@cadenza/app-transport";
 import { ShellContext, type Shell } from "../app/shell";
 import { AppContext, type AppContextValue, type DeviceIds } from "../context";
 import { SafeArea } from "./safeArea";

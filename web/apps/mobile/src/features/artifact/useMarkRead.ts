@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { AppState } from "react-native";
-import type { ThreadView } from "@cadenza/core";
+import type { ThreadView } from "@cadenza/app-transport/api";
 import { useApp } from "../../context";
 import { shouldMarkRead } from "../../lib/inbox";
 

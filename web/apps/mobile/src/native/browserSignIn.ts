@@ -1,6 +1,6 @@
 import * as Crypto from "expo-crypto";
 import * as WebBrowser from "expo-web-browser";
-import { APP_REDIRECT, createPkce, exchangeCode, readSignInReturn, signInUrl } from "@cadenza/core";
+import { APP_REDIRECT, createPkce, exchangeCode, readSignInReturn, signInUrl } from "@cadenza/app-state";
 import type { SourceToken } from "../lib/sourceStore";
 import { deviceName } from "./deviceName";
 

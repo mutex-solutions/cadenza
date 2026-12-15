@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { signinButtons, type SigninMethods } from "@cadenza/core";
+import { signinButtons } from "@cadenza/app-state";
+import type { SigninMethods } from "@cadenza/app-transport/api";
 import { useServices } from "../../app/services.tsx";
 import { ErrorText } from "../../components/ErrorText.tsx";
 import { Logo } from "../../components/Icon.tsx";

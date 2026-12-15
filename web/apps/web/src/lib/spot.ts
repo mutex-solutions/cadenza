@@ -1,4 +1,5 @@
-import { clock, type PostView, type Spot } from "@cadenza/core";
+import { clock } from "@cadenza/app-state";
+import type { PostView, Spot } from "@cadenza/app-transport/api";
 
 function pct(n: number): string {
   return `${Math.round(n * 100)}%`;

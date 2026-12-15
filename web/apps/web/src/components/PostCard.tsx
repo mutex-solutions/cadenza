@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
-import { timeAgo, type PostView, type ReplyView } from "@cadenza/core";
+import { timeAgo } from "@cadenza/app-state";
+import type { PostView, ReplyView } from "@cadenza/app-transport/api";
 import { renderPost, type Marker, type PostViewer } from "@cadenza/viewer";
 import { useServices } from "../app/services.tsx";
 import { Html } from "./Html.tsx";

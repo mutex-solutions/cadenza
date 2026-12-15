@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { securityEntryDetail, securityEntryText, timeAgo, type SecurityEntry } from "@cadenza/core";
+import { securityEntryDetail, securityEntryText, timeAgo } from "@cadenza/app-state";
+import type { SecurityEntry } from "@cadenza/app-transport/api";
 import { useServices } from "../../app/services.tsx";
 import { ErrorText } from "../../components/ErrorText.tsx";
 

@@ -1,5 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { libraryRows, type FilterNames, type GroupBy, type LibraryFilter, type LibraryRow, type SourcesLibraryState } from "@cadenza/core";
+import {
+  libraryRows,
+  type FilterNames,
+  type GroupBy,
+  type LibraryFilter,
+  type LibraryRow,
+  type SourcesLibraryState,
+} from "@cadenza/app-state";
 
 /** Wait this long after the last key before searching. */
 export const SEARCH_DEBOUNCE_MS = 250;

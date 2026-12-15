@@ -1,4 +1,5 @@
-import { accountActions, accountName, megabytes, roleLabel, type Account, type Me } from "@cadenza/core";
+import { accountActions, accountName, megabytes, roleLabel } from "@cadenza/app-state";
+import type { Account, Me } from "@cadenza/app-transport/api";
 
 export interface AccountRowProps {
   me: Me;

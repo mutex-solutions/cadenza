@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ThreadView } from "@cadenza/core";
+import type { ThreadView } from "@cadenza/app-transport/api";
 import { useServices, useSync } from "../../app/services.tsx";
 
 /**

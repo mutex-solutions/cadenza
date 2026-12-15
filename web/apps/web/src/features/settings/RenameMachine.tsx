@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
-import type { Machine, SettingsStore } from "@cadenza/core";
+import type { SettingsStore } from "@cadenza/app-state";
+import type { Machine } from "@cadenza/app-transport/api";
 import { ErrorText } from "../../components/ErrorText.tsx";
 import { useAction } from "../../lib/useAsync.ts";
 import type { Say } from "./Notice.tsx";

@@ -12,7 +12,8 @@
     "build": "pnpm --filter @cadenza/viewer build && vite build && node scripts/copy-viewer.mjs && node ../../tools/bundle-size/src/cli.ts compress dist"
   },
   "dependencies": {
-    "@cadenza/core": "workspace:*",
+    "@cadenza/app-state": "workspace:*",
+    "@cadenza/app-transport": "workspace:*",
     "@cadenza/keys": "workspace:*",
     "@cadenza/strings": "workspace:*",
     "@cadenza/tokens": "workspace:*",

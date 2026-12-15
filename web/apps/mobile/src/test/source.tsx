@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { jest } from "@jest/globals";
-import type { Client } from "@cadenza/core";
+import type { Client } from "@cadenza/app-transport";
 import { AppContext, type AppContextValue } from "../context";
 
 /** A fake API client: answers holds one reply (or a function of the call's options) per endpoint. */

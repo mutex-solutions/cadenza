@@ -1,4 +1,5 @@
-import { appRequest, type Client } from "@cadenza/core";
+import { appRequest } from "@cadenza/app-state";
+import type { Client } from "@cadenza/app-transport";
 
 /** The JSON forms of WebAuthn (Level 3); not in every TypeScript DOM lib yet. */
 interface JSONCredentialStatics {

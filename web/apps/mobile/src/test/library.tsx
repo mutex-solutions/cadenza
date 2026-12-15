@@ -1,10 +1,11 @@
 import { jest } from "@jest/globals";
 import type { ReactNode } from "react";
-import { EMPTY_FILTER, type LibraryFilter, type LibraryItem, type SourceLibrary, type SourcesLibraryState } from "@cadenza/core";
+import { EMPTY_FILTER, type LibraryFilter, type SourceLibrary, type SourcesLibraryState } from "@cadenza/app-state";
+import type { LibraryItem } from "@cadenza/app-transport/api";
 import { ShellContext, type Shell } from "../app/shell";
 import { SafeArea } from "./safeArea";
 
-export { libItem, yourItem } from "@cadenza/core/test/library";
+export { libItem, yourItem } from "@cadenza/app-state/test/library";
 
 /** One signed-in source's library, with machine m1 ("vm0") online. */
 export function sourceLib(id: string, items: LibraryItem[], extra: Partial<SourceLibrary> = {}): SourceLibrary {

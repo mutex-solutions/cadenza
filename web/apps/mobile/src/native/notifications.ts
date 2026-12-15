@@ -2,7 +2,7 @@ import { Platform } from "react-native";
 import Constants from "expo-constants";
 import * as Device from "expo-device";
 import * as Notifications from "expo-notifications";
-import type { Client } from "@cadenza/core";
+import type { Client } from "@cadenza/app-transport";
 import type { DeviceIds } from "../context";
 import { choosePushRoute, deviceToken, type PhoneOS } from "../lib/push";
 

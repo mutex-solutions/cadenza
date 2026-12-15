@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import type { LibraryRow } from "@cadenza/core";
+import type { LibraryRow } from "@cadenza/app-state";
 import { MONO, useTheme } from "../../theme";
 
 type Heading = Exclude<LibraryRow, { kind: "item" }>;

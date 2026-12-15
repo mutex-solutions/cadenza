@@ -1,4 +1,5 @@
-import { timeAgo, type PostView, type ReplyView } from "@cadenza/core";
+import { timeAgo } from "@cadenza/app-state";
+import type { PostView, ReplyView } from "@cadenza/app-transport/api";
 import { useServices } from "../app/services.tsx";
 import { describeSpot } from "../lib/spot.ts";
 

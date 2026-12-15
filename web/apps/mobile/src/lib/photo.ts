@@ -1,4 +1,5 @@
-import { MAX_IMAGE_SIDE, PREVIEW_SIDE, WEBP_QUALITY, fitWithin, withExtension, type UploadItem } from "@cadenza/core";
+import { MAX_IMAGE_SIDE, PREVIEW_SIDE, WEBP_QUALITY, fitWithin, withExtension } from "@cadenza/app-state";
+import type { UploadItem } from "@cadenza/app-transport";
 
 /** A picked photo: a local file URI and its size. */
 export interface PickedPhoto {

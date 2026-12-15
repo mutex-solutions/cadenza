@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { FORM_MAX_WIDTH } from "../lib/layout";
-import { uploadFiles, type QuestionView, type ReplyView, type Spot, type ThreadView, type UploadItem } from "@cadenza/core";
+import { uploadFiles, type UploadItem } from "@cadenza/app-transport";
+import type { QuestionView, ReplyView, Spot, ThreadView } from "@cadenza/app-transport/api";
 import { errorText, useApp } from "../context";
 import { htmlToText } from "../lib/text";
 import { pickPhotos } from "../native/photos";

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { openRequestsFor, type AccessRequest, type ArtifactAccess, type Names } from "@cadenza/core";
+import { openRequestsFor, type Names } from "@cadenza/app-state";
+import type { AccessRequest, ArtifactAccess } from "@cadenza/app-transport/api";
 import { useServices } from "../../app/services.tsx";
 
 /** Who can read one artifact, the open requests to read it, and the names to show them with. */

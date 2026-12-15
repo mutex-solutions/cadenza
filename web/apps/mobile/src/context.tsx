@@ -1,5 +1,5 @@
 import { createContext, useContext, useSyncExternalStore } from "react";
-import type { Client, SyncEngine, SyncState } from "@cadenza/core";
+import type { Client, SyncEngine, SyncState } from "@cadenza/app-transport";
 import type { FileUrlCache } from "./lib/fileUrls";
 import type { NavAction } from "./lib/nav";
 

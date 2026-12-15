@@ -1,4 +1,4 @@
-import { ALSO_OPTIONS, menuFilterCount, NO_FILTERS, toggleAlso, WHO_OPTIONS, type LibraryState } from "@cadenza/core";
+import { ALSO_OPTIONS, menuFilterCount, NO_FILTERS, toggleAlso, WHO_OPTIONS, type LibraryState } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { Menu, MenuItem } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";

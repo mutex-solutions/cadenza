@@ -1,5 +1,5 @@
 import * as Clipboard from "expo-clipboard";
-import type { LibraryItem } from "@cadenza/core";
+import type { LibraryItem } from "@cadenza/app-transport/api";
 import { Sheet } from "../../ui/Sheet";
 import { SheetItem } from "../../ui/SheetItem";
 

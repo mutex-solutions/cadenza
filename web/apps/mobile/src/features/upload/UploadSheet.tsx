@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { uploadFiles, type UploadItem } from "@cadenza/core";
+import { uploadFiles, type UploadItem } from "@cadenza/app-transport";
 import { useShell } from "../../app/shell";
 import { errorText } from "../../context";
 import { readFiles } from "../../native/files";

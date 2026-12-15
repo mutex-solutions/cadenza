@@ -1,6 +1,6 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { EMPTY_FILTER, type SourcesLibraryState } from "@cadenza/core";
+import { EMPTY_FILTER, type SourcesLibraryState } from "@cadenza/app-state";
 import { fakeLibrary, libItem, shellWith, sourceLib, yourItem } from "../../test/library";
 import { LibraryScreen, type LibraryScreenProps } from "./LibraryScreen";
 

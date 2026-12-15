@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { emailLinkSent, looksLikeEmail } from "@cadenza/core";
+import { emailLinkSent, looksLikeEmail } from "@cadenza/app-state";
 import { useServices } from "../../app/services.tsx";
 import { ErrorText } from "../../components/ErrorText.tsx";
 import { useAction } from "../../lib/useAsync.ts";

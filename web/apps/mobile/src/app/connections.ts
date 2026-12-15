@@ -1,4 +1,5 @@
-import { createClient, memoryStorage, SyncEngine, type Client, type Source } from "@cadenza/core";
+import type { Source } from "@cadenza/app-state";
+import { createClient, memoryStorage, SyncEngine, type Client } from "@cadenza/app-transport";
 import { FileUrlCache } from "../lib/fileUrls";
 import { sourceAuth } from "../lib/sourceAuth";
 import type { SourceToken } from "../lib/sourceStore";

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { emptyText, isFiltered, type LibraryState } from "@cadenza/core";
+import { emptyText, isFiltered, type LibraryState } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { useServices } from "../../app/services.tsx";
 import { ErrorText } from "../../components/ErrorText.tsx";

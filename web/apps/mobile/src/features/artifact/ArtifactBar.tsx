@@ -1,7 +1,7 @@
 import { useState } from "react";
 import * as Clipboard from "expo-clipboard";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import type { ThreadView } from "@cadenza/core";
+import type { ThreadView } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
 import { IconButton } from "../../ui/IconButton";

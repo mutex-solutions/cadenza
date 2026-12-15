@@ -1,6 +1,6 @@
 import * as ImagePicker from "expo-image-picker";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
-import type { UploadItem } from "@cadenza/core";
+import type { UploadItem } from "@cadenza/app-transport";
 import { preparePhoto, type PhotoDeps, type PickedPhoto } from "../lib/photo";
 
 const deps: PhotoDeps = {

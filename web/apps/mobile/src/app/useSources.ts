@@ -9,7 +9,7 @@ import {
   renameSource,
   type LibraryFilter,
   type Source,
-} from "@cadenza/core";
+} from "@cadenza/app-state";
 import type { SavedSources, SourceStore, SourceToken } from "../lib/sourceStore";
 import { connect, type SourceConn } from "./connections";
 

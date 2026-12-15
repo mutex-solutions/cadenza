@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { HOSTED_URL, type Source } from "@cadenza/core";
+import { HOSTED_URL, type Source } from "@cadenza/app-state";
 import { useShell } from "../../app/shell";
 import { errorText } from "../../context";
 import { FORM_MAX_WIDTH } from "../../lib/layout";

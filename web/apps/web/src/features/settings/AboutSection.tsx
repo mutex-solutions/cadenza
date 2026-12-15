@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { Version } from "@cadenza/core";
+import type { Version } from "@cadenza/app-transport/api";
 import { useServices } from "../../app/services.tsx";
 
 /** Settings → Server and About: where this server is, its version, what Cadenza is, and Sign out. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EMPTY_FILTER, pick, type SourceLibrary } from "@cadenza/core";
+import { EMPTY_FILTER, pick, type SourceLibrary } from "@cadenza/app-state";
 import { whereOptions, whereValue } from "./where";
 
 function lib(id: string, name: string, signedIn: boolean, machines: string[]): SourceLibrary {

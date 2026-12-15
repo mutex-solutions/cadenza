@@ -1,4 +1,4 @@
-import type { AccessRequest, ArtifactAccess, QuestionView, ThreadView } from "@cadenza/core";
+import type { AccessRequest, ArtifactAccess, QuestionView, ThreadView } from "@cadenza/app-transport/api";
 import { makeServices, renderWith, thread, threadView, type Routes } from "../../../test/helpers.tsx";
 import ArtifactPage from "../ArtifactPage.tsx";
 

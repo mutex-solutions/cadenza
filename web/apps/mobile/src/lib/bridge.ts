@@ -1,7 +1,7 @@
 // The message bridge between the viewer WebView and the app. It is the only
 // channel between them, and it carries only these few message shapes. Agent
 // webpages never reach it: they run in a sandboxed iframe inside the viewer.
-import type { AttachmentView, Spot } from "@cadenza/core";
+import type { AttachmentView, Spot } from "@cadenza/app-transport/api";
 
 /** Messages from the WebView to the app. */
 export type BridgeMessage =

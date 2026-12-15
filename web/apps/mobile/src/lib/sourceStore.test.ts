@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addSource } from "@cadenza/core";
+import { addSource } from "@cadenza/app-state";
 import { DEVICE_KEY, SERVER_KEY, TOKEN_KEY, type SecureStoreLike } from "./session";
 import { createSourceStore, SOURCES_KEY } from "./sourceStore";
 

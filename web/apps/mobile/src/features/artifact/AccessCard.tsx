@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { agentLabel, timeAgo, type AccessRequest, type Session } from "@cadenza/core";
+import { agentLabel, timeAgo } from "@cadenza/app-state";
+import type { AccessRequest, Session } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
 import { MONO, useTheme } from "../../theme";

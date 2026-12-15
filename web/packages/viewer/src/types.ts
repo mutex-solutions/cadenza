@@ -1,4 +1,4 @@
-import type { AttachmentView, FileRef, Spot } from "@cadenza/core";
+import type { AttachmentView, FileRef, Spot } from "@cadenza/app-transport/api";
 
 export type { AttachmentView, FileRef, Spot };
 

@@ -1,4 +1,5 @@
-import { timeAgo, type Device } from "@cadenza/core";
+import { timeAgo } from "@cadenza/app-state";
+import type { Device } from "@cadenza/app-transport/api";
 
 /**
  * Whether an open thread should be marked read now (thread-read): once when it

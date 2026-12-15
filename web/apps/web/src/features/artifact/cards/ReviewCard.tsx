@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { agoText, type QuestionView } from "@cadenza/core";
+import { agoText } from "@cadenza/app-state";
+import type { QuestionView } from "@cadenza/app-transport/api";
 import { useServices } from "../../../app/services.tsx";
 import { ErrorText } from "../../../components/ErrorText.tsx";
 import { Html } from "../../../components/Html.tsx";

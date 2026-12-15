@@ -1,4 +1,4 @@
-import type { Client } from "@cadenza/core";
+import type { Client } from "@cadenza/app-transport";
 
 const DEVICE_KEY = "cadenza.device";
 

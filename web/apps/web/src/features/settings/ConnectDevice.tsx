@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { PendingDevice } from "@cadenza/core";
+import type { PendingDevice } from "@cadenza/app-transport/api";
 import { useServices } from "../../app/services.tsx";
 import { ErrorText } from "../../components/ErrorText.tsx";
 import { useAction } from "../../lib/useAsync.ts";
