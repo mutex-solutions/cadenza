@@ -171,6 +171,7 @@ describe("inbox rows", () => {
     open_questions: q,
     updated_at: updated,
     unread,
+    kind: "post",
   });
   it("puts open questions first, then newest, with labels and the server's unread flag", () => {
     const rows = inboxRows([t("old", 1), t("new", 5), t("ask", 2, 2, true)], 10_000);

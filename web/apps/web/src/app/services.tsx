@@ -3,6 +3,7 @@ import {
   browserImageConverter,
   createClient,
   indexedDBStorage,
+  LibraryStore,
   SyncEngine,
   uploadFiles,
   type Client,
@@ -12,13 +13,19 @@ import {
   type KV,
   type SyncState,
 } from "@cadenza/core";
+import { Toaster } from "@cadenza/ui-web";
 import { fileResolver, toUploadItems } from "../lib/files.ts";
 import { apiUrl } from "./config.ts";
+import { groupByPref } from "./prefs.ts";
 
 /** Everything the screens need from the outside world; tests pass fakes. */
 export interface Services {
   client: Client;
   sync: SyncEngine;
+  /** The library, shared by the full page and the sidebar. */
+  library: LibraryStore;
+  /** Messages at the bottom of the screen, with Undo. */
+  toaster: Toaster;
   converter: ImageConverter;
   resolveFile: (sha256: string) => Promise<string>;
   /** Converts picked files (photos to WebP) and stores them; returns refs to send. */
@@ -37,12 +44,15 @@ export interface ServiceOptions {
   eventSource?: ((url: string) => EventSource) | null;
   converter?: ImageConverter;
   pollMs?: number;
+  /** Delay before the library fetches after typing or a change. */
+  libraryDebounceMs?: number;
 }
 
 export function createServices(o: ServiceOptions = {}): Services {
   const unauthorized = { handler: () => {} };
   const client = createClient({ baseUrl: o.baseUrl ?? apiUrl(), fetch: o.fetch, onUnauthorized: () => unauthorized.handler() });
   const changeListeners = new Set<(e: ChangeEvent) => void>();
+  const library = new LibraryStore({ client, groupBy: groupByPref.get(), debounceMs: o.libraryDebounceMs });
   const es =
     o.eventSource !== undefined
       ? o.eventSource
@@ -55,6 +65,7 @@ export function createServices(o: ServiceOptions = {}): Services {
     eventSource: es,
     pollMs: o.pollMs,
     onEvent: (e) => {
+      library.changed();
       for (const f of changeListeners) f(e);
     },
   });
@@ -62,6 +73,8 @@ export function createServices(o: ServiceOptions = {}): Services {
   return {
     client,
     sync,
+    library,
+    toaster: new Toaster(),
     converter,
     upload: async (files) => (files.length ? uploadFiles(client, await toUploadItems(files, converter), { fetch: o.fetch }) : []),
     resolveFile: fileResolver(client),

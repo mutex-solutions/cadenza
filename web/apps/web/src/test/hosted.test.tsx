@@ -1,4 +1,4 @@
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { App } from "../app/App.tsx";
 import { apiUrl } from "../app/config.ts";
@@ -37,7 +37,6 @@ describe("terms at first run", () => {
     const { services, f } = makeServices({
       "GET /v1/version": () => version,
       "POST /v1/auth/setup": () => ({ body: { token: "t", expires: 1 } }),
-      "GET /v1/threads": () => ({ body: { threads: [] } }),
     });
     renderWith(<App />, services);
     const box = (await screen.findByRole("checkbox")) as HTMLInputElement;
@@ -49,7 +48,7 @@ describe("terms at first run", () => {
     fireEvent.change(screen.getByLabelText("Type it again"), { target: { value: "hunter22" } });
     fireEvent.click(box);
     fireEvent.click(screen.getByRole("button", { name: "Save password" }));
-    expect(await screen.findByText("Nothing here yet.")).toBeTruthy();
+    await waitFor(() => expect(f.of("POST", "/v1/auth/setup")).toHaveLength(1));
     expect(f.of("POST", "/v1/auth/setup")[0]!.body).toEqual({ password: "hunter22", accept_terms: "2026-12" });
   });
 });

@@ -69,6 +69,9 @@ func (s *Service) SetArtifactAccess(ctx context.Context, owner kernel.OwnerID, a
 				return err
 			}
 		}
+		if err := checkArtifact(ctx, r, owner, artifactID); err != nil {
+			return err
+		}
 		if err := r.SaveArtifactSetting(ctx, owner, set); err != nil {
 			return err
 		}
@@ -94,6 +97,9 @@ func (s *Service) AddGrant(ctx context.Context, owner kernel.OwnerID, in spec.Gr
 	}
 	err = s.tx(ctx, func(r Repo, rec *recorder) error {
 		if err := checkSubject(ctx, r, owner, g.Scope, g.SubjectID); err != nil {
+			return err
+		}
+		if err := checkArtifact(ctx, r, owner, g.ArtifactID); err != nil {
 			return err
 		}
 		if err := r.CreateGrant(ctx, g); err != nil {
@@ -188,6 +194,20 @@ func (s *Service) applyOutcome(ctx context.Context, r Repo, rec *recorder, out O
 	}
 	g := out.Grant
 	return rec.add(ctx, s.event(g.Owner, spec.EventAccessGranted, g.ArtifactID, g.ID, g.CreatedAt))
+}
+
+// checkArtifact returns a NotFound error if the artifact was deleted, under
+// its row lock, so what the transaction writes next can't outlive a delete
+// that raced it.
+func checkArtifact(ctx context.Context, r Repo, owner kernel.OwnerID, artifactID string) error {
+	deleted, err := r.LockArtifact(ctx, owner, artifactID)
+	if err != nil {
+		return err
+	}
+	if deleted {
+		return NotFound(artifactID)
+	}
+	return nil
 }
 
 // checkSubject returns a NotFound error unless the session or machine a

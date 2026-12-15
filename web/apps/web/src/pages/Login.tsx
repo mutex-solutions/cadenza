@@ -3,7 +3,7 @@ import type { Output } from "@cadenza/core";
 import { useServices } from "../app/services.tsx";
 import { ErrorText } from "../components/ErrorText.tsx";
 import { Logo } from "../components/Icon.tsx";
-import { LegalLinks } from "../components/LegalLinks.tsx";
+import { LegalLinks } from "../features/hosted/LegalLinks.tsx";
 import { useAction } from "../lib/useAsync.ts";
 
 type Legal = Output<"version">["legal"];

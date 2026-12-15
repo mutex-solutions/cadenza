@@ -1,0 +1,103 @@
+package library
+
+import (
+	"strings"
+	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/spec"
+)
+
+// Draft is a canvas the owner is writing (R2, R3): saved as they type,
+// private to them, never read by an agent call and never copied. Publishing
+// turns it into the canvas's next version and removes it.
+type Draft struct {
+	ID    string
+	Owner kernel.OwnerID
+	// ArtifactID is the published canvas the draft changes; "" for a canvas
+	// not published yet.
+	ArtifactID string
+	Title      string
+	Body       string // Markdown; attached files are written ![name](file:<sha256>)
+	Files      []media.FileRef
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+}
+
+// NewDraft starts a draft, of a new canvas or of the canvas artifactID.
+func NewDraft(owner kernel.OwnerID, artifactID string, c DraftContent, now time.Time) (*Draft, error) {
+	if err := c.check(); err != nil {
+		return nil, err
+	}
+	return &Draft{ID: kernel.NewID("d"), Owner: owner, ArtifactID: artifactID, Title: c.Title, Body: c.Body, Files: c.Files,
+		CreatedAt: now, UpdatedAt: now}, nil
+}
+
+// DraftContent is what the owner wrote.
+type DraftContent struct {
+	Title string
+	Body  string
+	Files []media.FileRef
+}
+
+// check validates what a draft may hold. A draft may be empty: it saves
+// while the owner types; publishing asks for more (publishable).
+func (c DraftContent) check() error {
+	if err := checkText("title", c.Title, false, MaxTitle); err != nil {
+		return err
+	}
+	if err := checkText("body", c.Body, false, spec.MaxCanvasBody); err != nil {
+		return err
+	}
+	return checkFiles(c.Files)
+}
+
+// Update replaces what the draft holds.
+func (d *Draft) Update(c DraftContent, now time.Time) error {
+	if err := c.check(); err != nil {
+		return err
+	}
+	d.Title, d.Body, d.Files, d.UpdatedAt = c.Title, c.Body, c.Files, now
+	return nil
+}
+
+// publishable checks that the draft can become a version: a title, and a
+// body or files.
+func (d *Draft) publishable() error {
+	if strings.TrimSpace(d.Title) == "" {
+		return kernel.Invalid("the canvas needs a title before it is published").WithFix("give the draft a title")
+	}
+	if strings.TrimSpace(d.Body) == "" && len(d.Files) == 0 {
+		return kernel.Invalid("the canvas is empty").WithFix("write something or attach a file, then publish")
+	}
+	return nil
+}
+
+// Wire is the draft as the API shows it.
+func (d *Draft) Wire() spec.Draft {
+	files := d.Files
+	if files == nil {
+		files = []media.FileRef{}
+	}
+	return spec.Draft{ID: d.ID, ArtifactID: d.ArtifactID, Title: d.Title, Body: d.Body, Files: files,
+		CreatedAt: kernel.Millis(d.CreatedAt), UpdatedAt: kernel.Millis(d.UpdatedAt)}
+}
+
+// checkFiles checks the files of an upload or a canvas: at most
+// MaxAttachments, each one well formed, none a secrets file by its name (R1).
+func checkFiles(files []media.FileRef) error {
+	if len(files) > MaxAttachments {
+		return kernel.Invalid("at most %d files per artifact, got %d", MaxAttachments, len(files))
+	}
+	for _, f := range files {
+		if err := f.Validate(); err != nil {
+			return err
+		}
+		if media.SecretFileName(f.Name) {
+			return kernel.Invalid("%s looks like a secrets file; Cadenza does not store it", f.Name).
+				WithFix("leave it out, or upload a copy with the secrets removed")
+		}
+	}
+	return nil
+}

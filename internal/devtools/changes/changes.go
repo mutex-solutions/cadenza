@@ -16,10 +16,11 @@ type Area string
 // The areas, in the order they are printed.
 const (
 	// Go runs Go lint, tests (sharded), Postgres, S3, the e2e budgets,
-	// cross-compiles, govulncheck and the server image.
+	// cross-compiles, govulncheck, the server image and the web e2e (the
+	// test guide in Playwright against the real server).
 	Go Area = "go"
-	// Web runs web lint, typecheck, tests and build, and the server image
-	// (which embeds the web app).
+	// Web runs web lint, typecheck, tests and build, the server image
+	// (which embeds the web app) and the web e2e.
 	Web Area = "web"
 	// Android builds the release APK and runs the Maestro e2e flow.
 	Android Area = "android"

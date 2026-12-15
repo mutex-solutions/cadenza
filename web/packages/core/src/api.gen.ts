@@ -45,6 +45,7 @@ export interface AnswerInput {
   text?: string;
   verdict?: string;
   files?: FileRef[];
+  artifacts?: string[];
 }
 
 export interface ArtifactAccess {
@@ -75,6 +76,8 @@ export interface ArtifactEntry {
   machine?: string;
   updated_at: number;
   access: string;
+  kind: string;
+  version: number;
 }
 
 export interface ArtifactList {
@@ -196,6 +199,40 @@ export interface DoneInput {
   summary?: string;
 }
 
+export interface Draft {
+  id: string;
+  artifact_id?: string;
+  title: string;
+  body: string;
+  files: FileRef[];
+  created_at: number;
+  updated_at: number;
+}
+
+export interface DraftInput {
+  id?: string;
+  artifact_id?: string;
+  title: string;
+  body: string;
+  files?: FileRef[];
+}
+
+export interface DraftList {
+  drafts: DraftSummary[];
+}
+
+export interface DraftOutput {
+  id: string;
+  updated_at: number;
+}
+
+export interface DraftSummary {
+  id: string;
+  artifact_id?: string;
+  title: string;
+  updated_at: number;
+}
+
 export interface Error {
   error: ErrorBody;
 }
@@ -241,6 +278,7 @@ export interface Grant {
   subject_id: string;
   origin: string;
   request_id?: string;
+  reply_id?: string;
   created_at: number;
 }
 
@@ -361,6 +399,11 @@ export interface Mute {
   created_at: number;
 }
 
+export interface MuteInput {
+  scope: string;
+  subject_id: string;
+}
+
 export interface MuteList {
   mutes: Mute[];
 }
@@ -425,9 +468,16 @@ export interface PostView {
   id: string;
   seq: number;
   title: string;
+  summary?: string;
   summary_html?: string;
   attachments: AttachmentView[];
   created_at: number;
+}
+
+export interface PublishOutput {
+  artifact_id: string;
+  post_id: string;
+  version: number;
 }
 
 export interface PushConfig {
@@ -447,6 +497,10 @@ export interface QuestionView {
   created_at: number;
 }
 
+export interface RenameArtifactInput {
+  title: string;
+}
+
 export interface RenameMachineInput {
   name: string;
 }
@@ -459,6 +513,7 @@ export interface ReplyInput {
   spot?: Spot;
   files?: FileRef[];
   extra?: unknown;
+  artifacts?: string[];
 }
 
 export interface ReplyOutput {
@@ -519,6 +574,7 @@ export interface Response {
   spot?: Spot;
   files?: ResponseFile[];
   extra?: unknown;
+  artifacts?: string[];
   created_at: number;
 }
 
@@ -643,6 +699,8 @@ export interface ThreadSummary {
   open_questions: number;
   unread?: boolean;
   updated_at: number;
+  kind: string;
+  unpublished?: boolean;
 }
 
 export interface ThreadView {
@@ -658,6 +716,12 @@ export interface Upload {
   method: string;
   headers: Record<string, string>;
   expires: number;
+}
+
+export interface UploadArtifactInput {
+  title?: string;
+  files: FileRef[];
+  retry_id?: string;
 }
 
 export interface UploadRequest {
@@ -744,6 +808,16 @@ export const endpoints = {
   "device-remove": { method: "DELETE", path: "/v1/devices/{id}", auth: "owner", summary: "Stop notifications to a device." },
   "notification-test": { method: "POST", path: "/v1/notifications/test", auth: "owner", summary: "Send a test notification to every device." },
   "notifications": { method: "GET", path: "/v1/notifications", auth: "owner", summary: "The log of sent notifications." },
+  "artifact-upload": { method: "POST", path: "/v1/artifacts/uploads", auth: "owner", summary: "Add one or more uploaded files as one artifact, published as version 1." },
+  "drafts": { method: "GET", path: "/v1/drafts", auth: "owner", summary: "Your canvas drafts, newest change first. Only you ever see drafts." },
+  "draft": { method: "GET", path: "/v1/drafts/{id}", auth: "owner", summary: "One canvas draft." },
+  "draft-save": { method: "POST", path: "/v1/drafts", auth: "owner", summary: "Save a canvas draft: a new canvas, or changes to a published one." },
+  "draft-discard": { method: "DELETE", path: "/v1/drafts/{id}", auth: "owner", summary: "Discard a canvas draft. The published canvas stays as it is." },
+  "draft-publish": { method: "POST", path: "/v1/drafts/{id}/publish", auth: "owner", summary: "Publish a draft as the canvas's next version; agents read the latest version." },
+  "artifact-rename": { method: "POST", path: "/v1/artifacts/{id}/rename", auth: "owner", summary: "Rename one of your uploads or canvases." },
+  "artifact-unpublish": { method: "POST", path: "/v1/artifacts/{id}/unpublish", auth: "owner", summary: "Take back one of your artifacts: agents see nothing of it until you publish it again." },
+  "artifact-publish": { method: "POST", path: "/v1/artifacts/{id}/publish", auth: "owner", summary: "Publish an unpublished artifact again, as it was." },
+  "artifact-delete": { method: "DELETE", path: "/v1/artifacts/{id}", auth: "owner", summary: "Delete one of your artifacts: hidden everywhere, its access and stars removed." },
   "report": { method: "POST", path: "/v1/reports", auth: "none", summary: "Report content on this server: a takedown notice or an abuse report." },
   "report-counter": { method: "POST", path: "/v1/reports/{id}/counter", auth: "none", summary: "Send a counter-notice against content taken down by a report." },
   "reports": { method: "GET", path: "/v1/reports", auth: "owner", summary: "Every report, newest first." },
@@ -758,6 +832,7 @@ export const endpoints = {
   "access-requests": { method: "GET", path: "/v1/access-requests", auth: "owner", summary: "Access requests waiting for an answer." },
   "access-request-decide": { method: "POST", path: "/v1/access-requests/{id}/decide", auth: "owner", summary: "Allow or deny an access request, optionally muting the session or machine." },
   "mutes": { method: "GET", path: "/v1/mutes", auth: "owner", summary: "Sessions and machines whose access requests are refused." },
+  "mute-add": { method: "POST", path: "/v1/mutes", auth: "owner", summary: "Refuse access requests from a session or a machine. Muting it twice is the same as once." },
   "mute-remove": { method: "DELETE", path: "/v1/mutes/{id}", auth: "owner", summary: "Take requests from a muted session or machine again." },
 } as const satisfies Record<string, Endpoint>;
 
@@ -814,6 +889,16 @@ export interface EndpointTypes {
   "device-remove": { input: void; output: void };
   "notification-test": { input: void; output: void };
   "notifications": { input: void; output: NotificationLog };
+  "artifact-upload": { input: UploadArtifactInput; output: PublishOutput };
+  "drafts": { input: void; output: DraftList };
+  "draft": { input: void; output: Draft };
+  "draft-save": { input: DraftInput; output: DraftOutput };
+  "draft-discard": { input: void; output: void };
+  "draft-publish": { input: void; output: PublishOutput };
+  "artifact-rename": { input: RenameArtifactInput; output: void };
+  "artifact-unpublish": { input: void; output: void };
+  "artifact-publish": { input: void; output: void };
+  "artifact-delete": { input: void; output: void };
   "report": { input: ReportInput; output: ReportOutput };
   "report-counter": { input: CounterInput; output: CounterOutput };
   "reports": { input: void; output: ReportList };
@@ -828,6 +913,7 @@ export interface EndpointTypes {
   "access-requests": { input: void; output: AccessRequestList };
   "access-request-decide": { input: DecideInput; output: void };
   "mutes": { input: void; output: MuteList };
+  "mute-add": { input: MuteInput; output: Mute };
   "mute-remove": { input: void; output: void };
 }
 

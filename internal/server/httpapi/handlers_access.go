@@ -74,6 +74,13 @@ func (a *API) accessHandlers() map[string]handler {
 		"mutes": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
 			return respond(w)(a.d.Permission.Mutes(r.Context(), p.Owner))
 		},
+		"mute-add": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+			var in spec.MuteInput
+			if err := decode(r, &in); err != nil {
+				return err
+			}
+			return respond(w)(a.d.Permission.AddMute(r.Context(), p.Owner, in))
+		},
 		"mute-remove": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
 			return done(w, a.d.Permission.RemoveMute(r.Context(), p.Owner, r.PathValue("id")))
 		},
@@ -110,5 +117,15 @@ func respond(w http.ResponseWriter) func(out any, err error) error {
 			return err
 		}
 		return ok(w, out)
+	}
+}
+
+// created is respond for a call that made something: 201 Created.
+func created(w http.ResponseWriter) func(out any, err error) error {
+	return func(out any, err error) error {
+		if err != nil {
+			return err
+		}
+		return writeJSON(w, http.StatusCreated, out)
 	}
 }

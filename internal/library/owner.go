@@ -22,7 +22,7 @@ func (s *Service) Inbox(ctx context.Context, owner kernel.OwnerID, includeArchiv
 
 // postView is a post as the apps and reading agents see it.
 func postView(p Post) spec.PostView {
-	pv := spec.PostView{ID: p.ID, Seq: p.Seq, Title: p.Title, SummaryHTML: p.SummaryHTML, CreatedAt: kernel.Millis(p.CreatedAt),
+	pv := spec.PostView{ID: p.ID, Seq: p.Seq, Title: p.Title, Summary: p.Summary, SummaryHTML: p.SummaryHTML, CreatedAt: kernel.Millis(p.CreatedAt),
 		Attachments: make([]spec.AttachmentView, 0, len(p.Attachments))}
 	for _, a := range p.Attachments {
 		pv.Attachments = append(pv.Attachments, spec.AttachmentView{Index: a.Index, Template: a.Template, Version: a.Version, Data: a.View, File: a.File})
@@ -60,7 +60,7 @@ func (s *Service) ThreadView(ctx context.Context, owner kernel.OwnerID, id strin
 		r := &reps[i]
 		rv := spec.ReplyView{Response: spec.Response{ID: r.ID, Kind: r.Kind, ThreadID: r.ThreadID, PostID: r.PostID,
 			QuestionID: r.QuestionID, Choice: r.Choice, Text: r.Text, Verdict: r.Verdict, Spot: r.Spot, Extra: r.Extra,
-			CreatedAt: kernel.Millis(r.CreatedAt)}, AgentReply: r.AgentReply, Delivered: r.DeliveredAt != nil}
+			Artifacts: r.Artifacts, CreatedAt: kernel.Millis(r.CreatedAt)}, AgentReply: r.AgentReply, Delivered: r.DeliveredAt != nil}
 		for _, f := range r.Files {
 			rv.Files = append(rv.Files, spec.ResponseFile{FileRef: f})
 		}
@@ -77,9 +77,13 @@ func (s *Service) Answer(ctx context.Context, owner kernel.OwnerID, questionID s
 	if err := s.checkReplyBody(ctx, owner, in.Text, in.Files); err != nil {
 		return spec.ReplyOutput{}, err
 	}
+	attached, err := attachedIDs(in.Artifacts)
+	if err != nil {
+		return spec.ReplyOutput{}, err
+	}
 	now := s.clock.Now()
 	var out spec.ReplyOutput
-	err := s.tx(ctx, func(r Repo, rec *recorder) error {
+	err = s.tx(ctx, func(r Repo, rec *recorder) error {
 		q, err := r.GetQuestion(ctx, owner, questionID)
 		if err != nil {
 			return err
@@ -96,6 +100,7 @@ func (s *Service) Answer(ctx context.Context, owner kernel.OwnerID, questionID s
 		}
 		rep := &Reply{ID: kernel.NewID("r"), Owner: owner, ThreadID: q.ThreadID, PostID: q.PostID, QuestionID: q.ID,
 			SessionID: t.SessionID, Kind: spec.ReplyAnswer, Choice: in.Choice, Text: in.Text, Verdict: in.Verdict, Files: in.Files,
+			Artifacts: attached,
 			CreatedAt: now}
 		if err := s.saveReply(ctx, r, rec, t, rep, now); err != nil {
 			return err
@@ -134,38 +139,19 @@ func (s *Service) Dismiss(ctx context.Context, owner kernel.OwnerID, questionID 
 
 // AddReply is a note, verdict, pinned comment or sketch on a post.
 func (s *Service) AddReply(ctx context.Context, owner kernel.OwnerID, in spec.ReplyInput) (spec.ReplyOutput, error) {
-	switch in.Kind {
-	case spec.ReplyNote, spec.ReplySketch:
-		if in.Text == "" && len(in.Files) == 0 {
-			return spec.ReplyOutput{}, kernel.Invalid("a %s needs text or files", in.Kind)
-		}
-	case spec.ReplyComment:
-		if in.Text == "" {
-			return spec.ReplyOutput{}, kernel.Invalid("a comment needs text")
-		}
-		if in.Spot == nil {
-			return spec.ReplyOutput{}, kernel.Invalid("a comment needs a spot").WithFix("send a note for a comment on the whole post")
-		}
-	case spec.ReplyVerdict:
-		if in.Verdict != spec.VerdictApprove && in.Verdict != spec.VerdictRequestChanges {
-			return spec.ReplyOutput{}, kernel.Invalid("unknown verdict %q", in.Verdict)
-		}
-	default:
-		return spec.ReplyOutput{}, kernel.Invalid("unknown reply kind %q", in.Kind).
-			WithFix("use note, comment, verdict or sketch; answer questions with the answer call")
-	}
-	if len(in.Extra) > 0 && !json.Valid(in.Extra) {
-		return spec.ReplyOutput{}, kernel.Invalid("extra is not valid JSON")
-	}
-	if len(in.Extra) > 64<<10 {
-		return spec.ReplyOutput{}, kernel.Invalid("extra is larger than 64 KB")
+	if err := checkReplyKind(in); err != nil {
+		return spec.ReplyOutput{}, err
 	}
 	if err := s.checkReplyBody(ctx, owner, in.Text, in.Files); err != nil {
 		return spec.ReplyOutput{}, err
 	}
+	attached, err := attachedIDs(in.Artifacts)
+	if err != nil {
+		return spec.ReplyOutput{}, err
+	}
 	now := s.clock.Now()
 	var out spec.ReplyOutput
-	err := s.tx(ctx, func(r Repo, rec *recorder) error {
+	err = s.tx(ctx, func(r Repo, rec *recorder) error {
 		p, err := r.GetPost(ctx, owner, in.PostID)
 		if err != nil {
 			return err
@@ -173,7 +159,7 @@ func (s *Service) AddReply(ctx context.Context, owner kernel.OwnerID, in spec.Re
 		if in.Spot != nil && (in.Spot.Attachment < 0 || in.Spot.Attachment >= len(p.Attachments)) {
 			return kernel.Invalid("spot points at attachment %d; the post has %d", in.Spot.Attachment, len(p.Attachments))
 		}
-		t, err := r.GetThread(ctx, owner, p.ThreadID)
+		t, err := r.GetThreadForUpdate(ctx, owner, p.ThreadID)
 		if err != nil {
 			return err
 		}
@@ -189,7 +175,8 @@ func (s *Service) AddReply(ctx context.Context, owner kernel.OwnerID, in spec.Re
 			}
 		}
 		rep := &Reply{ID: kernel.NewID("r"), Owner: owner, ThreadID: t.ID, PostID: p.ID, SessionID: t.SessionID,
-			Kind: in.Kind, Text: in.Text, Verdict: in.Verdict, Spot: in.Spot, Files: in.Files, Extra: in.Extra, CreatedAt: now}
+			Kind: in.Kind, Text: in.Text, Verdict: in.Verdict, Spot: in.Spot, Files: in.Files, Extra: in.Extra, Artifacts: attached,
+			CreatedAt: now}
 		if err := s.saveReply(ctx, r, rec, t, rep, now); err != nil {
 			return err
 		}
@@ -199,11 +186,42 @@ func (s *Service) AddReply(ctx context.Context, owner kernel.OwnerID, in spec.Re
 	return out, err
 }
 
+// checkReplyKind checks what each kind of reply needs, and its extra data.
+func checkReplyKind(in spec.ReplyInput) error {
+	switch in.Kind {
+	case spec.ReplyNote, spec.ReplySketch:
+		if in.Text == "" && len(in.Files) == 0 {
+			return kernel.Invalid("a %s needs text or files", in.Kind)
+		}
+	case spec.ReplyComment:
+		if in.Text == "" {
+			return kernel.Invalid("a comment needs text")
+		}
+		if in.Spot == nil {
+			return kernel.Invalid("a comment needs a spot").WithFix("send a note for a comment on the whole post")
+		}
+	case spec.ReplyVerdict:
+		if in.Verdict != spec.VerdictApprove && in.Verdict != spec.VerdictRequestChanges {
+			return kernel.Invalid("unknown verdict %q", in.Verdict)
+		}
+	default:
+		return kernel.Invalid("unknown reply kind %q", in.Kind).
+			WithFix("use note, comment, verdict or sketch; answer questions with the answer call")
+	}
+	if len(in.Extra) > 0 && !json.Valid(in.Extra) {
+		return kernel.Invalid("extra is not valid JSON")
+	}
+	if len(in.Extra) > 64<<10 {
+		return kernel.Invalid("extra is larger than 64 KB")
+	}
+	return nil
+}
+
 // MarkRead marks a thread read by the owner. It records no event: other
 // devices learn of it on their next reload.
 func (s *Service) MarkRead(ctx context.Context, owner kernel.OwnerID, id string) error {
 	return s.store.InTx(ctx, func(r Repo) error {
-		t, err := r.GetThread(ctx, owner, id)
+		t, err := r.GetThreadForUpdate(ctx, owner, id)
 		if err != nil {
 			return err
 		}
@@ -214,20 +232,8 @@ func (s *Service) MarkRead(ctx context.Context, owner kernel.OwnerID, id string)
 
 // SetThreadStatus approves, archives or reopens a thread.
 func (s *Service) SetThreadStatus(ctx context.Context, owner kernel.OwnerID, id, status string) error {
-	now := s.clock.Now()
-	return s.tx(ctx, func(r Repo, rec *recorder) error {
-		t, err := r.GetThread(ctx, owner, id)
-		if err != nil {
-			return err
-		}
-		if err := t.SetStatus(status, now); err != nil {
-			return err
-		}
-		if err := r.UpdateThread(ctx, t); err != nil {
-			return err
-		}
-		_, err = rec.add(ctx, ownerEvent(owner, spec.EventThreadStatus, t, t.ID, now))
-		return err
+	return s.ownerChange(ctx, owner, id, spec.EventThreadStatus, func(t *Thread, now time.Time) (bool, error) {
+		return true, t.SetStatus(status, now)
 	})
 }
 
@@ -246,14 +252,18 @@ func (s *Service) checkReplyBody(ctx context.Context, owner kernel.OwnerID, text
 	return s.files.Confirm(ctx, owner, files)
 }
 
-// saveReply numbers a reply with its event and stores it.
+// saveReply numbers a reply with its event and stores it, giving access to
+// the artifacts it attaches.
 func (s *Service) saveReply(ctx context.Context, r Repo, rec *recorder, t *Thread, rep *Reply, now time.Time) error {
 	seq, err := rec.add(ctx, ownerEvent(rep.Owner, spec.EventReplyAdded, t, rep.ID, now))
 	if err != nil {
 		return err
 	}
 	rep.Seq = seq
-	return r.CreateReply(ctx, rep)
+	if err := r.CreateReply(ctx, rep); err != nil {
+		return err
+	}
+	return s.grantAttached(ctx, r, rec, t, rep)
 }
 
 func ownerEvent(owner kernel.OwnerID, kind string, t *Thread, ref string, at time.Time) eventlog.Event {

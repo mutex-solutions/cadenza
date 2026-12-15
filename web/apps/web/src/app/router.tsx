@@ -1,40 +1,8 @@
 import { useSyncExternalStore, type AnchorHTMLAttributes, type MouseEvent } from "react";
 
-/** The screens of the app. Thread URLs are /t/<thread-id> (the server and notifications use them). */
-export type Route =
-  | { name: "inbox" }
-  | { name: "archived" }
-  | { name: "thread"; id: string }
-  | { name: "machines" }
-  | { name: "settings" }
-  | { name: "report" }
-  | { name: "report-counter" }
-  | { name: "notfound"; path: string };
-
-/** Routes anyone may open without signing in. */
-export const publicRoutes: ReadonlySet<Route["name"]> = new Set(["report", "report-counter"]);
-
-export function match(path: string): Route {
-  const p = path.replace(/\/+$/, "") || "/";
-  if (p === "/") return { name: "inbox" };
-  if (p === "/archived") return { name: "archived" };
-  if (p === "/machines") return { name: "machines" };
-  if (p === "/settings") return { name: "settings" };
-  if (p === "/report") return { name: "report" };
-  if (p === "/report/counter") return { name: "report-counter" };
-  const t = /^\/t\/([^/]+)$/.exec(p);
-  if (t?.[1]) {
-    try {
-      return { name: "thread", id: decodeURIComponent(t[1]) };
-    } catch {
-      return { name: "notfound", path };
-    }
-  }
-  return { name: "notfound", path };
-}
-
-export function threadPath(id: string): string {
-  return `/t/${encodeURIComponent(id)}`;
+/** The address of an artifact (plan: /a/<id>). Agents, notifications and share links use it. */
+export function artifactPath(id: string): string {
+  return `/a/${encodeURIComponent(id)}`;
 }
 
 const listeners = new Set<() => void>();
@@ -51,6 +19,7 @@ function subscribe(f: () => void) {
   };
 }
 
+/** Goes to an address in the app without reloading; Back and Forward work. */
 export function navigate(to: string, opts: { replace?: boolean } = {}): void {
   if (to === location.pathname + location.search) return;
   if (opts.replace) history.replaceState(null, "", to);
@@ -64,8 +33,9 @@ export function usePath(): string {
   return useSyncExternalStore(subscribe, () => location.pathname);
 }
 
-export function useRoute(): Route {
-  return match(usePath());
+/** The current query string, e.g. "?do=share"; re-renders on navigation. */
+export function useSearch(): string {
+  return useSyncExternalStore(subscribe, () => location.search);
 }
 
 /** An <a> that navigates without reloading (unless opened in a new tab). */

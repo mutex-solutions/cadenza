@@ -74,6 +74,13 @@ type Attachment struct {
 	File     string
 }
 
+type DeletedArtifact struct {
+	OwnerID    string
+	ArtifactID string
+	Kind       string
+	DeletedAt  int64
+}
+
 type Device struct {
 	ID         string
 	OwnerID    string
@@ -83,6 +90,17 @@ type Device struct {
 	CreatedAt  int64
 	LastOkAt   int64
 	DisabledAt sql.NullInt64
+}
+
+type Draft struct {
+	ID         string
+	OwnerID    string
+	ArtifactID string
+	Title      string
+	Body       string
+	Files      string
+	CreatedAt  int64
+	UpdatedAt  int64
 }
 
 type Event struct {
@@ -120,6 +138,7 @@ type Grant struct {
 	Origin     string
 	RequestID  string
 	CreatedAt  int64
+	ReplyID    string
 }
 
 type Machine struct {
@@ -223,6 +242,7 @@ type Reply struct {
 	DeliveredAt  sql.NullInt64
 	AgentReply   string
 	AgentReplyAt sql.NullInt64
+	Artifacts    string
 }
 
 type Report struct {
@@ -303,6 +323,8 @@ type Thread struct {
 	Author        string
 	BlockNames    string
 	SearchKey     int64
+	Kind          string
+	Unpublished   bool
 }
 
 type ThreadsSearch struct {
