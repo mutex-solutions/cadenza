@@ -1,0 +1,138 @@
+package access
+
+import (
+	"context"
+	"encoding/json"
+	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+)
+
+// Passkeys runs WebAuthn ceremonies (ADR-0015 §1). The adapter checks the
+// browser's signed answers: the challenge, the origin, the relying party and
+// the signature against the stored public key. State is opaque to access: it
+// is kept server-side between the two halves of a ceremony and given back.
+type Passkeys interface {
+	// BeginRegistration returns the options for navigator.credentials.create
+	// and the state to keep until FinishRegistration.
+	BeginRegistration(u PasskeyUser) (options json.RawMessage, state []byte, err error)
+	// FinishRegistration verifies the browser's answer and returns the new passkey.
+	FinishRegistration(u PasskeyUser, state, response []byte) (*Passkey, error)
+	// BeginLogin returns the options for navigator.credentials.get for any
+	// passkey of this server (discoverable credentials), and the state.
+	BeginLogin() (options json.RawMessage, state []byte, err error)
+	// FinishLogin verifies the answer. find returns the account that owns the
+	// passkey the browser used; the result is that passkey with its new counter.
+	FinishLogin(state, response []byte, find func(userHandle, credentialID []byte) (PasskeyUser, error)) (*Passkey, error)
+}
+
+// PasskeyUser is an account as WebAuthn sees it.
+type PasskeyUser struct {
+	Account kernel.OwnerID
+	// Handle is the account's opaque WebAuthn user handle: its id's bytes.
+	Handle      []byte
+	Name        string
+	Credentials []Passkey
+}
+
+// Passkey is one registered WebAuthn credential.
+type Passkey struct {
+	ID         []byte // the credential id
+	Account    kernel.OwnerID
+	Name       string
+	PublicKey  []byte // COSE-encoded
+	SignCount  uint32
+	AAGUID     []byte
+	Transports []string
+	// Backup flags as the authenticator reported them at registration.
+	BackupEligible bool
+	BackupState    bool
+	CreatedAt      time.Time
+	LastUsedAt     time.Time
+}
+
+// Mailer sends sign-in email (ADR-0015 §1, the email link).
+type Mailer interface {
+	// Configured reports whether email can be sent at all; without it the
+	// email link is not offered.
+	Configured() bool
+	Send(ctx context.Context, m Mail) error
+}
+
+// Mail is one plain-text message.
+type Mail struct {
+	To      string
+	Subject string
+	Text    string
+}
+
+// SSO talks to a company's OpenID Connect provider (R49). The server does
+// the whole code flow; apps never talk to the provider.
+type SSO interface {
+	// AuthURL is where the browser goes to sign in: the provider's
+	// authorization endpoint with PKCE (S256), state and nonce.
+	AuthURL(ctx context.Context, c SSOConfig, r SSORequest) (string, error)
+	// Exchange redeems the code with the PKCE verifier and returns the ID
+	// token's claims once its signature (from the provider's published keys),
+	// issuer, audience and expiry are checked. The nonce is checked by access.
+	Exchange(ctx context.Context, c SSOConfig, code, verifier, redirectURI string) (*SSOClaims, error)
+}
+
+// SSOConfig is the provider an admin set up.
+type SSOConfig struct {
+	Issuer       string
+	ClientID     string
+	ClientSecret string
+}
+
+// SSORequest is one sign-in attempt's protections.
+type SSORequest struct {
+	State         string
+	Nonce         string
+	CodeChallenge string // base64url(SHA-256(verifier))
+	RedirectURI   string
+}
+
+// SSOClaims is what a checked ID token says about the person.
+type SSOClaims struct {
+	Issuer        string
+	Subject       string
+	Nonce         string
+	Email         string
+	EmailVerified bool
+	Name          string
+	Groups        []string
+	Expiry        time.Time
+}
+
+// Accounts is the account model as sign-in needs it. Accounts and roles are
+// their own build step; until they land, the adapter serves the owner.
+type Accounts interface {
+	// AccountByEmail finds the account with this email; NotFound if none.
+	AccountByEmail(ctx context.Context, email string) (*Account, error)
+	// Account returns one account; NotFound if none.
+	Account(ctx context.Context, id kernel.OwnerID) (*Account, error)
+	// CreateAccount adds an account (a first SSO sign-in that may join).
+	CreateAccount(ctx context.Context, a *Account) error
+	// SetRole changes an account's role, as the provider's groups say.
+	SetRole(ctx context.Context, id kernel.OwnerID, role AccountRole) error
+}
+
+// AccountRole is an account's role on a Public or Hosted server.
+type AccountRole string
+
+// The roles (words.md).
+const (
+	AccountOwner  AccountRole = "owner"
+	AccountAdmin  AccountRole = "admin"
+	AccountMember AccountRole = "member"
+)
+
+// Account is a person who can sign in.
+type Account struct {
+	ID        kernel.OwnerID
+	Email     string
+	Name      string
+	Role      AccountRole
+	CreatedAt time.Time
+}
