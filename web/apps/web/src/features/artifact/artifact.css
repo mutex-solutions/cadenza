@@ -413,3 +413,13 @@
 .cz-attached {
   margin-top: 1rem;
 }
+.cz-origin {
+  color: var(--muted);
+  font-size: 0.9em;
+  margin-top: 4px;
+}
+.cz-file-line {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}

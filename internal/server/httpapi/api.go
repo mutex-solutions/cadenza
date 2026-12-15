@@ -19,6 +19,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/catalog"
 	"github.com/mutex-solutions/cadenza/internal/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/files"
+	"github.com/mutex-solutions/cadenza/internal/fileshare"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/library"
 	"github.com/mutex-solutions/cadenza/internal/notify"
@@ -45,11 +46,13 @@ type Deps struct {
 	Files      *files.Service
 	Catalog    *catalog.Service
 	Notify     *notify.Service
-	Events     eventlog.Reader
-	Bus        *eventlog.Bus
-	Clock      kernel.Clock
-	Log        *slog.Logger
-	Version    string
+	// FileShare exports and opens .cadenza files.
+	FileShare *fileshare.Service
+	Events    eventlog.Reader
+	Bus       *eventlog.Bus
+	Clock     kernel.Clock
+	Log       *slog.Logger
+	Version   string
 	// MinCLIVersion is the oldest CLI this server accepts; older CLIs are told to upgrade.
 	MinCLIVersion string
 	// MinAppVersion is the oldest phone app this server serves; the app
@@ -76,6 +79,7 @@ func New(d Deps) *API {
 	hs := a.handlers()
 	maps.Copy(hs, a.libraryHandlers())
 	maps.Copy(hs, a.artifactHandlers())
+	maps.Copy(hs, a.fileShareHandlers())
 	for _, e := range spec.Endpoints {
 		h, ok := hs[e.Name]
 		if !ok {

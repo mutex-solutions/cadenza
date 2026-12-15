@@ -28,6 +28,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/catalog"
 	"github.com/mutex-solutions/cadenza/internal/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/files"
+	"github.com/mutex-solutions/cadenza/internal/fileshare"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/library"
 	"github.com/mutex-solutions/cadenza/internal/notify"
@@ -65,7 +66,9 @@ type Server struct {
 	release func() error // gives up the claim on the database
 	bus     *eventlog.Bus
 	notify  *notify.Service
-	handler http.Handler
+	// fileShare exports and opens .cadenza files, also from the console.
+	fileShare *fileshare.Service
+	handler   http.Handler
 }
 
 // Option changes how New builds the server. Production passes none.
@@ -141,9 +144,12 @@ func (s *Server) build(ctx context.Context, version string) error {
 	librarySvc := library.NewService(library.Deps{Store: s.store.Library(), Files: filesSvc, Templates: catalogSvc, Renderer: md,
 		Clock: clock, Publisher: s.bus, Permissions: permSvc, Sessions: accessSvc, BaseURL: s.cfg.PublicURL})
 	s.notify = notify.NewService(s.store.Notify(), senders, librarySvc, clock, s.log, vapidPublic)
+	if s.fileShare, err = s.newFileShare(ctx, librarySvc, filesSvc, blobs, clock); err != nil {
+		return err
+	}
 
 	api := httpapi.New(httpapi.Deps{Access: accessSvc, Library: librarySvc, Permission: permSvc, Files: filesSvc, Catalog: catalogSvc,
-		Notify: s.notify, Events: s.store.Events(), Bus: s.bus, Clock: clock, Log: s.log, Version: version,
+		Notify: s.notify, FileShare: s.fileShare, Events: s.store.Events(), Bus: s.bus, Clock: clock, Log: s.log, Version: version,
 		MinCLIVersion: s.cfg.MinCLIVersion, MinAppVersion: s.cfg.MinAppVersion, SecureCookies: s.cfg.Secure()})
 	mcp := mcphttp.New(mcphttp.Deps{Access: accessSvc, Library: librarySvc, Files: filesSvc, Catalog: catalogSvc, Version: version})
 

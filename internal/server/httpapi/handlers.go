@@ -194,13 +194,7 @@ func (a *API) handlers() map[string]handler {
 		"me": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
 			return ok(w, spec.Me{OwnerID: string(p.Owner)})
 		},
-		"thread-view": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
-			out, err := a.d.Library.ThreadView(r.Context(), p.Owner, r.PathValue("id"))
-			if err != nil {
-				return err
-			}
-			return ok(w, out)
-		},
+		"thread-view": a.threadView,
 		"thread-read": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
 			return done(w, a.d.Library.MarkRead(r.Context(), p.Owner, r.PathValue("id")))
 		},

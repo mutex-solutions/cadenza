@@ -4,7 +4,9 @@
 package testkit
 
 import (
+	"bytes"
 	"context"
+	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -22,6 +24,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/catalog"
 	"github.com/mutex-solutions/cadenza/internal/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/files"
+	"github.com/mutex-solutions/cadenza/internal/fileshare"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/library"
 	"github.com/mutex-solutions/cadenza/internal/media"
@@ -43,6 +46,7 @@ type Env struct {
 	Files      *files.Service
 	Catalog    *catalog.Service
 	Notify     *notify.Service
+	FileShare  *fileshare.Service
 	BaseURL    string
 }
 
@@ -68,6 +72,8 @@ func New(t testing.TB) *Env {
 		Clock: e.Clock, Publisher: e.Bus, Permissions: e.Permission, Sessions: e.Access, BaseURL: e.BaseURL})
 	e.Notify = notify.NewService(st.Notify(), []notify.Sender{e.Push}, e.Library, e.Clock,
 		slog.New(slog.NewTextHandler(io.Discard, nil)), "vapid-public")
+	e.FileShare = fileshare.NewService(fileshare.Deps{Library: e.Library, Files: e.Files, Blobs: e.Blobs, Settings: st.Settings(),
+		Clock: e.Clock, Key: ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize)), TempDir: t.TempDir()})
 	return e
 }
 
@@ -216,6 +222,29 @@ func (b *Blobs) Get(sha string) ([]byte, bool) {
 	defer b.mu.Unlock()
 	d, ok := b.objs[sha]
 	return d, ok
+}
+
+// ReadBlob opens the bytes stored under sha.
+func (b *Blobs) ReadBlob(_ context.Context, sha string) (io.ReadCloser, error) {
+	d, ok := b.Get(sha)
+	if !ok {
+		return nil, kernel.NotFound("file %s is not stored", sha)
+	}
+	return io.NopCloser(bytes.NewReader(d)), nil
+}
+
+// WriteBlob stores bytes under sha when they hash to it and are size long.
+func (b *Blobs) WriteBlob(_ context.Context, sha string, size int64, r io.Reader) error {
+	d, err := io.ReadAll(r)
+	if err != nil {
+		return err
+	}
+	sum := sha256.Sum256(d)
+	if int64(len(d)) != size || hex.EncodeToString(sum[:]) != sha {
+		return kernel.Invalid("bytes do not match %s", sha)
+	}
+	b.Put(sha, d)
+	return nil
 }
 
 // VerifiesHash is true, like disk and S3 storage with checksums.

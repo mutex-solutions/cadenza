@@ -148,6 +148,12 @@ var Endpoints = []Endpoint{
 		Summary: "Take back one of your artifacts: agents see nothing of it until you publish it again."},
 	{Name: "artifact-publish", Method: "POST", Path: "/v1/artifacts/{id}/publish", Auth: AuthOwner, Guard: GuardOwnerOnly,
 		Summary: "Publish an unpublished artifact again, as it was."},
+	{Name: "artifact-export", Method: "POST", Path: "/v1/artifacts/{id}/export", Auth: AuthOwner, Guard: GuardOwnerOnly,
+		Summary: "Save an artifact's latest version as one signed .cadenza file; returns a download link.",
+		Input:   ExportFileInput{}, Output: ExportFileOutput{}},
+	{Name: "artifact-file-open", Method: "POST", Path: "/v1/artifact-files/open", Auth: AuthOwner, Guard: GuardOwnerOnly,
+		Summary: "Open an uploaded .cadenza file read-only; from someone new it shows who and what until accepted.",
+		Input:   OpenFileInput{}, Output: OpenFileOutput{}},
 	{Name: "artifact-delete", Method: "DELETE", Path: "/v1/artifacts/{id}", Auth: AuthOwner, Guard: GuardOwnerOnly,
 		Summary: "Delete one of your artifacts: hidden everywhere, its access and stars removed."},
 

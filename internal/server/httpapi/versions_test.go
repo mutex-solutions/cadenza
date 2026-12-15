@@ -17,7 +17,7 @@ import (
 func versionAPI(t *testing.T) *httptest.Server {
 	e := testkit.New(t)
 	srv := httptest.NewServer(httpapi.New(httpapi.Deps{Access: e.Access, Library: e.Library, Files: e.Files, Catalog: e.Catalog,
-		Notify: e.Notify, Events: e.Store.Events(), Bus: e.Bus, Clock: kernel.SystemClock{},
+		Notify: e.Notify, FileShare: e.FileShare, Events: e.Store.Events(), Bus: e.Bus, Clock: kernel.SystemClock{},
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Version: "0.3.0", MinCLIVersion: "0.2.0", MinAppVersion: "0.2.5"}))
 	t.Cleanup(srv.Close)
 	return srv

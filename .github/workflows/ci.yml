@@ -209,6 +209,9 @@ jobs:
           fi
           echo "shard $SHARD of $SHARDS: ${pkgs[*]}"
           go test -tags nodynamic -race ${FLAKY:+-skip "$FLAKY"} "${pkgs[@]}"
+      - name: Fuzz the .cadenza file reader (ADR-0021)
+        if: ${{ matrix.shard == 1 }}
+        run: go test -run '^$' -fuzz FuzzOpen -fuzztime 30s ./internal/cadenzafile
 
   # macOS runners are scarce (jobs have waited 15+ minutes for one and been
   # cancelled), so pull requests run macOS only when they touch code that
