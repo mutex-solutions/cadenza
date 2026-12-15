@@ -31,6 +31,11 @@ export class Machine {
     private readonly dir: string,
   ) {}
 
+  /** A machine an earlier run paired under root (a mode stack's seed). */
+  static attach(name: string, root: string): Machine {
+    return new Machine(name, join(root, "machines", name));
+  }
+
   /** Runs `cadenza login`, reads the pairing code it prints, and approves it as the owner. */
   static async pair(serverUrl: string, owner: Owner, name: string, root: string): Promise<Machine> {
     const dir = join(root, "machines", name);
@@ -79,6 +84,8 @@ export class Machine {
 
   private env(session?: Session): NodeJS.ProcessEnv {
     const env: NodeJS.ProcessEnv = { PATH: process.env.PATH, HOME: this.dir, CADENZA_CONFIG_DIR: join(this.dir, "config") };
+    // A stack behind a local CA (scripts/modes/hosted.sh) hands the CLI its CA bundle.
+    if (process.env.SSL_CERT_FILE) env.SSL_CERT_FILE = process.env.SSL_CERT_FILE;
     if (session) Object.assign(env, { CADENZA_AGENT: session.agent, CADENZA_SESSION: session.id });
     return env;
   }

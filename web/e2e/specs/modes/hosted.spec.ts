@@ -1,0 +1,44 @@
+import { expect, test } from "../../src/fixtures.ts";
+
+// Hosted rehearsal only (CADENZA_E2E_MODE=hosted; scripts/modes/hosted.sh):
+// the web app and the API on two HTTPS hosts, with terms and the public
+// report form. The terms checkbox on first-run setup is accepted by the mode
+// script through the real setup call (it is refused without it).
+
+test("the server publishes its terms, and the owner accepted them at setup", async ({ cadenza }) => {
+  const version = await cadenza.owner.client.call("version");
+  expect(version.setup_needed).toBe(false);
+  expect(version.legal?.terms_version).toBe("rehearsal-1");
+  expect(version.legal?.terms_url).toMatch(/terms\.md$/);
+  expect(version.legal?.privacy_url).toMatch(/privacy\.md$/);
+});
+
+test("the signed-in web app on its own host talks to the API host", async ({ app, page }) => {
+  await app.gotoLibrary();
+  await expect(page.getByText("Checkout redesign").first()).toBeVisible();
+});
+
+// Known failure: the API's origin check (httpapi.checkOrigin) wants the
+// Origin's host to be the API host, so every browser POST from the separate
+// web host is refused with "requests from other sites are refused". Flip
+// back to test() when the check accepts CADENZA_WEB_URL's origin.
+test.fail("anyone can send a report from the web host; the owner sees it", async ({ browser, cadenza }) => {
+  const ctx = await browser.newContext({ ignoreHTTPSErrors: true });
+  const details = `e2e report ${Date.now()}`;
+  try {
+    const page = await ctx.newPage();
+    await page.goto(`${cadenza.stack!.web}/report`);
+    await expect(page.getByRole("heading", { name: "Report content" })).toBeVisible();
+    await page.getByLabel("Address of the content").fill(`${cadenza.stack!.web}/a/does-not-matter`);
+    await page.getByLabel("What is wrong").selectOption("malware");
+    await page.getByLabel("Details").fill(details);
+    await page.getByLabel("Your name").fill("Rae Porter");
+    await page.getByLabel("Your email").fill("rae@example.com");
+    await page.getByRole("button", { name: "Send report" }).click();
+    await expect(page.getByRole("heading", { name: "Report received" })).toBeVisible();
+  } finally {
+    await ctx.close();
+  }
+  const reports = await cadenza.owner.client.call("reports");
+  expect(reports.reports.some((r) => r.details === details)).toBe(true);
+});

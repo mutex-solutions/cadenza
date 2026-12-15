@@ -1,0 +1,119 @@
+# Testing all three modes on one machine
+
+`scripts/modes/` starts Cadenza in each of its three shapes, seeds it with realistic data through the real CLI and
+API, and runs CLI, API, browser and phone checks against it. Use it before a release, or to try a change the way
+people will run it. Needs Linux or macOS with Go, Node and pnpm (as for `make web build`), Docker, python3 and curl.
+
+| Mode | Command | What runs |
+|---|---|---|
+| Local | `scripts/modes/local.sh` | `bin/cadenza-server` in Local mode on SQLite, the web app embedded, port 18480 |
+| Self-hosted Public | `scripts/modes/public.sh` | `bin/cadenza-server` in Public mode on Postgres, with Keycloak (company SSO) and Mailpit (email) in Docker, port 18490 |
+| Hosted rehearsal | `scripts/modes/hosted.sh` | [`deploy/local-hosted`](../deploy/local-hosted/README.md): web app and API on two HTTPS hosts, Postgres, terms set, port 9443 |
+
+Each script builds what it needs (`make web build`, or the Docker images for hosted; `CADENZA_MODES_PREBUILT=1`
+reuses `bin/`), starts the stack, seeds it and prints the addresses. It never prints a secret: passwords and tokens
+go to the stack's `credentials.env` (mode 600), whose path it prints.
+
+```sh
+scripts/modes/local.sh            # build, start, seed
+scripts/modes/smoke.sh local      # CLI and API flows, PASS/FAIL per step
+scripts/modes/e2e.sh local        # Playwright: the smoke spec and the Local-only specs
+scripts/modes/android.sh app.apk  # the phone app on the Pixel 6a emulator (Local only)
+scripts/modes/local.sh down       # stop, keep the data;  `start` starts it again
+scripts/modes/local.sh clean      # stop and delete everything
+```
+
+The same goes for `public` and `hosted`. The three can run at once; their ports do not overlap.
+
+## What the seed holds
+
+The mock's scenario (`web/e2e/src/scenario.ts`), made the way people make it:
+
+- the owner, set up on first run (hosted: accepting the terms);
+- two machines, `vm0` and `macbook`, paired with the real `cadenza login` and approved by the owner;
+- their agent sessions' posts, questions (one waiting), finished threads and read requests;
+- the owner's uploads and canvases;
+- a share: one artifact exported as a signed `.cadenza` file.
+
+Public mode adds: the owner's email `owner@acme.dev`, company SSO through the Keycloak realm `cadenza`
+(`deploy/test-modes/public/realm-cadenza.json`), a second account (`bob@acme.dev`, signed in through Keycloak), and
+an invite to `carol@acme.dev`, which lands in Mailpit at <http://localhost:18494>.
+
+## State
+
+Everything lives under `~/.cache/cadenza-build/modes/<mode>/` (`CADENZA_MODES_DIR` moves it):
+
+| File | What |
+|---|---|
+| `credentials.env` | Owner password and session token; Public: Bob's token and the Keycloak test passwords |
+| `stack.json` | The seeded ids (threads, questions, own artifacts), no secrets |
+| `api_url`, `web_url` | Where the API and the web app are |
+| `server.log`, `data/` | The server's log and data (Local and Public; hosted: `docker compose logs`) |
+| `machines/<name>/` | Each paired machine's CLI config: run the CLI as it with `CADENZA_CONFIG_DIR` |
+| `caddy-root.crt`, `ca-bundle.crt` | Hosted: Caddy's local CA, and the system bundle plus it (for `SSL_CERT_FILE`) |
+| `smoke/<time>/` | Each smoke run: its machine, outputs and log |
+
+Nothing is added to your system's trust store for hosted: the scripts hand the CA to curl (`--cacert`), Node
+(`NODE_EXTRA_CA_CERTS`) and the CLI (`SSL_CERT_FILE`), and Playwright ignores certificate errors in this mode. To
+use the hosted stack in your own browser, trust the CA as [deploy/local-hosted](../deploy/local-hosted/README.md)
+explains.
+
+## Smoke flows
+
+`scripts/modes/smoke.sh <mode>` pairs a new machine each run, then checks, printing PASS or FAIL per step:
+
+1. the server is healthy;
+2. pairing (`cadenza login`, the owner approves the code);
+3. posting a filled template;
+4. asking a question; the owner answers through the API and `cadenza wait` receives it;
+5. `cadenza list` at the access level;
+6. `cadenza open` on the owner's notes asks (exit 2); the owner allows the request; `open` then prints it;
+7. posting an image and reading it back (the saved file matches the stored hash);
+8. the owner deletes it; `open` then fails;
+9. `cadenza-server backup`, then `restore` into a fresh database (a new SQLite file, or a new Postgres database), so
+   the running stack is untouched.
+
+## Playwright against a mode
+
+`scripts/modes/e2e.sh <mode> [playwright args]` sets `CADENZA_E2E_MODE` and `CADENZA_E2E_STACK` and runs
+`web/e2e` against the running stack instead of a server per worker: `specs/smoke.spec.ts` and
+`specs/modes/<mode>.spec.ts`, one worker, no build. Without `CADENZA_E2E_MODE` the suite runs as before and skips
+`specs/modes/`.
+
+| Mode | Specs |
+|---|---|
+| Local | A new browser asks to connect; the owner approves its code in Settings; it then sees the library |
+| Public | Company SSO: Bob signs in through the Keycloak login page. Email link: the owner asks for a link, the test reads it from Mailpit and signs in. Passkey: the owner adds one in Settings with Chromium's virtual authenticator, then signs in with it in a fresh browser (the passkey is removed afterwards) |
+| Hosted | The terms the server publishes and the owner accepted at setup; the web host reads through the API host; the public report form (see below) |
+
+**Known failure, hosted:** the report form is marked `test.fail`. The API refuses every browser `POST` whose `Origin`
+is not the API's own host ("requests from other sites are refused", `httpapi.checkOrigin`), so in the split shape
+the web host's reports, sign-ins and other changes are refused. Flip the test back to `test()` once the check
+accepts `CADENZA_WEB_URL`'s origin.
+
+The terms checkbox itself shows only on a server's first run; the hosted script accepts the terms through that same
+setup call, and the web app's unit tests cover the checkbox.
+
+## The phone
+
+`scripts/modes/android.sh [app.apk]` runs against the Local stack: it boots the `pixel6a` AVD headless through
+`sg kvm`, installs the APK, has `vm0` post and ask through the real CLI, runs the Maestro flow
+`web/apps/mobile/e2e/answer-question.yaml` (the owner signs in on the phone and answers), and checks the agent's
+`cadenza wait` gets the answer. Without an APK it builds a release one for x86_64 the way CI does (a debug APK
+loads its JavaScript from Metro, so it does not run on its own). Maestro 2.12.0, CI's version, is downloaded into
+the cache folder if it is not on `PATH`. `CADENZA_AVD` picks another AVD; `ANDROID_HOME` the SDK.
+
+## Ports
+
+The Public stack listens on 127.0.0.1 only. The Local server listens on all interfaces so the emulator reaches it
+at `10.0.2.2`, and the hosted Caddy publishes its port as `deploy/local-hosted` does: both are reachable from your
+network while they run, with test data and a random owner password.
+
+| Port | What |
+|---|---|
+| 18480 | Local server (`CADENZA_MODES_LOCAL_PORT`) |
+| 18490 | Public server (fixed: the Keycloak client's redirect URI names it) |
+| 15490 | Public Postgres |
+| 18491, 18492 | Keycloak, and its health port |
+| 18493, 18494 | Mailpit SMTP, and its web page and API |
+| 9443 | Hosted HTTPS (`CADENZA_MODES_HOSTED_PORT`) |

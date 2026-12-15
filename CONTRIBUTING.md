@@ -29,6 +29,10 @@ make test-postgres CADENZA_TEST_POSTGRES='postgres://postgres:cadenza@localhost:
 the plan's done-when scenario. With `CADENZA_PERF=1` it also checks the performance budgets (inbox and thread
 reads under 25 ms, idle memory under 60 MB, a templated `cadenza post` under 300 ms); CI runs them on every push.
 
+To try the whole product the way people run it (Local, self-hosted Public with SSO and email, and the hosted
+shape), start a seeded stack with `scripts/modes/` and run the smoke, Playwright and phone checks against it:
+[docs/testing-modes.md](docs/testing-modes.md).
+
 ## How the code is organised
 
 See [ARCHITECTURE.md](ARCHITECTURE.md): the layers and bounded contexts, the dependency rule, the package table
