@@ -6,6 +6,24 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
+// passwordAccount is the owner's account, if the password may be tried from
+// c now: in Local mode only on the server's own computer (other devices are
+// approved instead, T5), and not while this address must wait.
+func (s *Signin) passwordAccount(ctx context.Context, c Client, owner kernel.OwnerID) (*Account, error) {
+	if s.d.Local && !c.Loopback {
+		return nil, kernel.Forbidden("in Local mode the password works only on the server's own computer").
+			WithFix("connect this device instead: choose Connect this device and approve its code from a device you trust")
+	}
+	acct, err := s.account(ctx, owner)
+	if err != nil {
+		return nil, err
+	}
+	if s.slowed(acct.ID, c.IP) {
+		return nil, errSlowDown()
+	}
+	return acct, nil
+}
+
 // PasswordLogin signs the owner in with a password (R48). A server upgraded
 // from v0.1 keeps its password, with no second factor, until a passkey is
 // added; then the password alone no longer signs in: it is off, or, when an
@@ -18,16 +36,9 @@ func (s *Signin) PasswordLogin(ctx context.Context, c Client, password string) (
 	if err != nil {
 		return Grant{}, SigninOutput{}, err
 	}
-	if s.d.Local && !c.Loopback {
-		return Grant{}, SigninOutput{}, kernel.Forbidden("in Local mode the password works only on the server's own computer").
-			WithFix("connect this device instead: choose Connect this device and approve its code from a device you trust")
-	}
-	acct, err := s.account(ctx, o.ID)
+	acct, err := s.passwordAccount(ctx, c, o.ID)
 	if err != nil {
 		return Grant{}, SigninOutput{}, err
-	}
-	if s.slowed(acct.ID, c.IP) {
-		return Grant{}, SigninOutput{}, errSlowDown()
 	}
 	if !VerifyPassword(password, o.PasswordHash) {
 		return Grant{}, SigninOutput{}, s.fail(ctx, acct, c, MethodPassword, kernel.Unauthorized("wrong password"))

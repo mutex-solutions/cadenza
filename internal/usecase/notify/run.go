@@ -30,43 +30,42 @@ const (
 // checks quiet hours every TickEvery. Sends happen off the request that
 // caused the event, so a slow provider never blocks it.
 func (s *Service) Run(ctx context.Context, bus *eventlog.Bus) {
-	d := &dispatcher{s: s, ctx: ctx, queues: map[kernel.OwnerID]chan eventlogdomain.Event{}}
+	d := &dispatcher{s: s, queues: map[kernel.OwnerID]chan eventlogdomain.Event{}}
 	defer d.wg.Wait()
 	d.wg.Add(1)
-	go d.tick()
+	go d.tick(ctx)
 	for ctx.Err() == nil {
 		sub := bus.Subscribe(256)
-		d.consume(sub)
+		d.consume(ctx, sub)
 		sub.Close()
 	}
 }
 
 // dispatcher hands each event to its owner's worker, starting one when
-// needed. Every worker stops when ctx ends; Run waits for them.
+// needed. Every worker stops when Run's ctx ends; Run waits for them.
 type dispatcher struct {
 	s      *Service
-	ctx    context.Context
 	wg     sync.WaitGroup
 	mu     sync.Mutex
 	queues map[kernel.OwnerID]chan eventlogdomain.Event
 }
 
-func (d *dispatcher) consume(sub *eventlog.Subscription) {
+func (d *dispatcher) consume(ctx context.Context, sub *eventlog.Subscription) {
 	for {
 		select {
-		case <-d.ctx.Done():
+		case <-ctx.Done():
 			return
 		case <-sub.Lagged:
 			d.s.log.Warn("notifications fell behind; some events were not checked")
 			return
 		case e := <-sub.C:
-			d.route(e)
+			d.route(ctx, e)
 		}
 	}
 }
 
 // route queues e for its owner; a full queue drops it, for that owner only.
-func (d *dispatcher) route(e eventlogdomain.Event) {
+func (d *dispatcher) route(ctx context.Context, e eventlogdomain.Event) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	q, ok := d.queues[e.Owner]
@@ -74,7 +73,7 @@ func (d *dispatcher) route(e eventlogdomain.Event) {
 		q = make(chan eventlogdomain.Event, ownerQueue)
 		d.queues[e.Owner] = q
 		d.wg.Add(1)
-		go d.work(e.Owner, q)
+		go d.work(ctx, e.Owner, q)
 	}
 	select {
 	case q <- e:
@@ -84,16 +83,16 @@ func (d *dispatcher) route(e eventlogdomain.Event) {
 }
 
 // work handles one owner's events in order, and ends once idle.
-func (d *dispatcher) work(owner kernel.OwnerID, q chan eventlogdomain.Event) {
+func (d *dispatcher) work(ctx context.Context, owner kernel.OwnerID, q chan eventlogdomain.Event) {
 	defer d.wg.Done()
 	idle := time.NewTimer(idleAfter)
 	defer idle.Stop()
 	for {
 		select {
-		case <-d.ctx.Done():
+		case <-ctx.Done():
 			return
 		case e := <-q:
-			hctx, cancel := context.WithTimeout(d.ctx, HandleTimeout)
+			hctx, cancel := context.WithTimeout(ctx, HandleTimeout)
 			if err := d.s.Handle(hctx, e); err != nil {
 				d.s.log.Warn("notification handling failed", "event", e.Seq, "kind", e.Kind, "error", err)
 			}
@@ -121,16 +120,16 @@ func (d *dispatcher) stopIdle(owner kernel.OwnerID, q chan eventlogdomain.Event)
 }
 
 // tick checks quiet hours every TickEvery until ctx ends.
-func (d *dispatcher) tick() {
+func (d *dispatcher) tick(ctx context.Context) {
 	defer d.wg.Done()
 	t := time.NewTicker(TickEvery)
 	defer t.Stop()
 	for {
 		select {
-		case <-d.ctx.Done():
+		case <-ctx.Done():
 			return
 		case <-t.C:
-			if err := d.s.Tick(d.ctx); err != nil {
+			if err := d.s.Tick(ctx); err != nil {
 				d.s.log.Warn("quiet hours check failed", "error", err)
 			}
 		}
