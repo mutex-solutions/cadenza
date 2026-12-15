@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/permission"
@@ -56,3 +57,67 @@ func TestHiddenRowsDontTakeListSlots(t *testing.T) {
 type storeOf struct{ Repo }
 
 func (s storeOf) InTx(_ context.Context, fn func(Repo) error) error { return fn(s.Repo) }
+
+// machineRepo serves ListThreads from a fixed list and counts the reads.
+type machineRepo struct {
+	Repo
+	rows  []ThreadRow
+	reads int
+}
+
+func (r *machineRepo) ListThreads(context.Context, kernel.OwnerID, string, bool, int) ([]ThreadRow, error) {
+	r.reads++
+	return append([]ThreadRow(nil), r.rows...), nil
+}
+
+// countingPerms is a Permissions that hands out one policy and counts loads.
+type countingPerms struct {
+	Permissions
+	policy *permission.Policy
+	loads  int
+}
+
+func (c *countingPerms) Policy(context.Context, permission.Viewer, string) (*permission.Policy, error) {
+	c.loads++
+	return c.policy, nil
+}
+
+// agentThreadReads is how many reads AgentThreads makes on a machine with
+// mine of the session's own threads and idle of a finished session's.
+func agentThreadReads(t *testing.T, mine, idle int) int {
+	t.Helper()
+	a := Actor{Owner: "o_1", MachineID: "m_1", SessionID: "s_1", Agent: "claude"}
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	repo := &machineRepo{}
+	for i := range mine + idle {
+		th := Thread{ID: fmt.Sprintf("t_%d", i), Owner: "o_1", Author: spec.AuthorAgent, MachineID: "m_1", SessionID: "s_1"}
+		var h Holder
+		if i >= mine {
+			th.SessionID = "s_old"
+			h = Holder{Found: true, Agent: "claude", LastUsed: now.Add(-AdoptAfterIdle)}
+		}
+		repo.rows = append(repo.rows, ThreadRow{Thread: th, Holder: h})
+	}
+	perms := &countingPerms{policy: permission.NewPolicy(a.viewer(), permission.LevelSameMachine, nil, nil)}
+	s := &Service{store: storeOf{repo}, perms: perms, clock: kernel.NewFakeClock(now)}
+	out, err := s.AgentThreads(context.Background(), a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(out.Threads) != mine+idle {
+		t.Fatalf("listed %d threads, want %d", len(out.Threads), mine+idle)
+	}
+	return repo.reads + perms.loads
+}
+
+// An agent's thread list costs the same reads however many threads the
+// machine has and whoever holds them: a large library must not make it
+// load more (the benchmark's growth check).
+func TestAgentThreadsReadsDontGrow(t *testing.T) {
+	small := agentThreadReads(t, 2, 0)
+	for _, c := range []struct{ mine, idle int }{{2, 1}, {60, 40}, {0, 100}} {
+		if got := agentThreadReads(t, c.mine, c.idle); got != small {
+			t.Fatalf("%d own and %d idle threads take %d reads, a small list %d", c.mine, c.idle, got, small)
+		}
+	}
+}
