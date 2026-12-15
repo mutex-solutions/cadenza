@@ -42,6 +42,7 @@ type Owner struct {
 type WebSession struct {
 	TokenHash string
 	Owner     kernel.OwnerID
+	DeviceID  string // the approved device it belongs to (Local mode); "" for a password login
 	CreatedAt time.Time
 	ExpiresAt time.Time
 }

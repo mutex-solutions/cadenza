@@ -1,0 +1,17 @@
+{
+  "name": "@cadenza/e2e",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "e2e": "playwright test",
+    "typecheck": "tsc -p ."
+  },
+  "devDependencies": {
+    "@cadenza/core": "workspace:*",
+    "@playwright/test": "1.65.1",
+    "@types/node": "26.6.5",
+    "typescript": "7.0.2"
+  }
+}

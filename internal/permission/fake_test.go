@@ -26,6 +26,7 @@ type memStore struct {
 	dead     map[string]bool   // revoked sessions and removed machines
 	sessions map[string]string // the sessions SubjectLive knows, with their machine
 	machines map[string]bool   // the machines SubjectLive knows
+	deleted  map[string]bool   // deleted artifacts, for LockArtifact
 	// staleRead, if set, changes what GetRequest returns: a copy read before
 	// another transaction committed.
 	staleRead func(*Request)
@@ -136,6 +137,10 @@ func (m *memStore) ListGrants(_ context.Context, _ kernel.OwnerID, artifactID st
 
 func (m *memStore) LockRequests(context.Context, kernel.OwnerID, string) error { return nil }
 
+func (m *memStore) LockArtifact(_ context.Context, _ kernel.OwnerID, id string) (bool, error) {
+	return m.deleted[id], nil
+}
+
 // SessionLive is true unless the session was revoked or its machine removed;
 // a session it doesn't know is on no machine.
 func (m *memStore) SessionLive(_ context.Context, _ kernel.OwnerID, id string) (bool, error) {
@@ -234,6 +239,11 @@ func (m *memStore) ListOpenRequests(_ context.Context, _ kernel.OwnerID, now tim
 }
 
 func (m *memStore) CreateMute(_ context.Context, mu *Mute) error {
+	for _, x := range m.mutes {
+		if x.Owner == mu.Owner && x.Scope == mu.Scope && x.SubjectID == mu.SubjectID {
+			return nil // like the database: an existing mute is left as it is
+		}
+	}
 	m.mutes[mu.ID] = *mu
 	return nil
 }

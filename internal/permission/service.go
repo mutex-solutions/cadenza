@@ -109,6 +109,9 @@ func (s *Service) requestIn(ctx context.Context, r Repo, rec *recorder, req *Req
 	if m, err := r.Muted(ctx, req.Owner, req.SessionID, req.MachineID); err != nil || m {
 		return spec.OpenRequestOutput{}, orErr(err, muted())
 	}
+	if err := checkArtifact(ctx, r, req.Owner, req.ArtifactID); err != nil {
+		return spec.OpenRequestOutput{}, err
+	}
 	prev, err := r.OpenRequest(ctx, req.Owner, req.SessionID, req.ArtifactID)
 	switch {
 	case err == nil && !prev.Expire(now):

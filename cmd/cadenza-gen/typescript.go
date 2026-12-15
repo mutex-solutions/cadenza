@@ -74,20 +74,7 @@ func TypeScript() string {
 	}
 	b.WriteString("}\n\n")
 
-	consts := []struct{ name, value string }{
-		{"QuestionOpen", spec.QuestionOpen}, {"QuestionAnswered", spec.QuestionAnswered}, {"QuestionReplaced", spec.QuestionReplaced},
-		{"QuestionDismissed", spec.QuestionDismissed}, {"ReplyAnswer", spec.ReplyAnswer}, {"ReplyNote", spec.ReplyNote},
-		{"ReplyVerdict", spec.ReplyVerdict}, {"ReplyComment", spec.ReplyComment}, {"ReplySketch", spec.ReplySketch},
-		{"VerdictApprove", spec.VerdictApprove}, {"VerdictRequestChanges", spec.VerdictRequestChanges},
-		{"ThreadActive", spec.ThreadActive}, {"ThreadChangesRequested", spec.ThreadChangesRequested}, {"ThreadReady", spec.ThreadReady},
-		{"ThreadApproved", spec.ThreadApproved}, {"ThreadArchived", spec.ThreadArchived},
-		{"PairPending", spec.PairPending}, {"PairApproved", spec.PairApproved}, {"PairExpired", spec.PairExpired},
-		{"EventThreadCreated", spec.EventThreadCreated}, {"EventThreadStatus", spec.EventThreadStatus}, {"EventThreadReady", spec.EventThreadReady},
-		{"EventPostAdded", spec.EventPostAdded}, {"EventQuestionAsked", spec.EventQuestionAsked}, {"EventQuestionChanged", spec.EventQuestionChanged},
-		{"EventReplyAdded", spec.EventReplyAdded}, {"EventReplyDelivered", spec.EventReplyDelivered}, {"EventAgentReplied", spec.EventAgentReplied},
-		{"EventMachineChanged", spec.EventMachineChanged}, {"EventStarChanged", spec.EventStarChanged},
-	}
-	for _, c := range consts {
+	for _, c := range tsConsts {
 		fmt.Fprintf(&b, "export const %s = %q;\n", c.name, c.value)
 	}
 	fmt.Fprintf(&b, "export const APIVersion = %d;\n", spec.APIVersion)
@@ -163,4 +150,21 @@ func tsType(t reflect.Type) string {
 		return "unknown"
 	}
 	panic("cadenza-gen: unsupported type " + t.String())
+}
+
+// tsConsts are the spec values the apps compare against.
+var tsConsts = []struct{ name, value string }{
+	{"QuestionOpen", spec.QuestionOpen}, {"QuestionAnswered", spec.QuestionAnswered}, {"QuestionReplaced", spec.QuestionReplaced},
+	{"QuestionDismissed", spec.QuestionDismissed}, {"ReplyAnswer", spec.ReplyAnswer}, {"ReplyNote", spec.ReplyNote},
+	{"ReplyVerdict", spec.ReplyVerdict}, {"ReplyComment", spec.ReplyComment}, {"ReplySketch", spec.ReplySketch},
+	{"VerdictApprove", spec.VerdictApprove}, {"VerdictRequestChanges", spec.VerdictRequestChanges},
+	{"ThreadActive", spec.ThreadActive}, {"ThreadChangesRequested", spec.ThreadChangesRequested}, {"ThreadReady", spec.ThreadReady},
+	{"ThreadApproved", spec.ThreadApproved}, {"ThreadArchived", spec.ThreadArchived},
+	{"PairPending", spec.PairPending}, {"PairApproved", spec.PairApproved}, {"PairExpired", spec.PairExpired},
+	{"EventThreadCreated", spec.EventThreadCreated}, {"EventThreadStatus", spec.EventThreadStatus}, {"EventThreadReady", spec.EventThreadReady},
+	{"EventPostAdded", spec.EventPostAdded}, {"EventQuestionAsked", spec.EventQuestionAsked}, {"EventQuestionChanged", spec.EventQuestionChanged},
+	{"EventReplyAdded", spec.EventReplyAdded}, {"EventReplyDelivered", spec.EventReplyDelivered}, {"EventAgentReplied", spec.EventAgentReplied},
+	{"EventMachineChanged", spec.EventMachineChanged}, {"EventStarChanged", spec.EventStarChanged}, {"EventDeviceChanged", spec.EventDeviceChanged},
+	{"ModeLocal", spec.ModeLocal}, {"ModePublic", spec.ModePublic}, {"DevicePending", spec.DevicePending}, {"DeviceApproved", spec.DeviceApproved},
+	{"DeviceDenied", spec.DeviceDenied}, {"DeviceExpired", spec.DeviceExpired},
 }

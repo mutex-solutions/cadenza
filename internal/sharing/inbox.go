@@ -193,7 +193,7 @@ func (s *Service) follow(ctx context.Context, r Repo, rec *recorder, row *Shared
 			return err
 		}
 		rep := &Report{ID: kernel.NewID("rp"), Reporter: owner, Person: sender, CopyID: row.Copy.ID, Snapshot: row.Copy.Content, CreatedAt: now}
-		if err := r.CreateReport(ctx, rep); err != nil {
+		if err := r.CreateShareReport(ctx, rep); err != nil {
 			return err
 		}
 		return s.eachFrom(ctx, r, owner, sender, row.Copy.ID, func(o *Recipient) { o.Hide(now) })

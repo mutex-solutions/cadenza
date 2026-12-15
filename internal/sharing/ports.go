@@ -94,7 +94,7 @@ type PeopleRepo interface {
 	RemoveBlock(ctx context.Context, owner, person kernel.OwnerID) error
 	IsBlocked(ctx context.Context, owner, person kernel.OwnerID) (bool, error)
 	ListBlocked(ctx context.Context, owner kernel.OwnerID) ([]Profile, error)
-	CreateReport(ctx context.Context, r *Report) error
+	CreateShareReport(ctx context.Context, r *Report) error
 
 	CreateInvite(ctx context.Context, i *Invite) error
 	InviteByHash(ctx context.Context, hash string) (*Invite, error)

@@ -1,0 +1,164 @@
+import type { AccessRequest, Grant, Machine, Mute, PairApproveOutput, Session } from "../api.gen.ts";
+import type { Client } from "../client.ts";
+import { DEFAULT_LEVEL } from "./levels.ts";
+import { normalizeCode } from "./machines.ts";
+
+/** Everything Settings shows about machines and access, as the server last said. */
+export interface SettingsState {
+  loaded: boolean;
+  error: unknown;
+  level: number;
+  machines: Machine[];
+  sessions: Session[];
+  grants: Grant[];
+  mutes: Mute[];
+  requests: AccessRequest[];
+  /** Artifact titles by id, for grants and requests (the API sends ids only). */
+  titles: ReadonlyMap<string, string>;
+}
+
+const empty: SettingsState = {
+  loaded: false,
+  error: null,
+  level: DEFAULT_LEVEL,
+  machines: [],
+  sessions: [],
+  grants: [],
+  mutes: [],
+  requests: [],
+  titles: new Map(),
+};
+
+/** Event kinds after which Settings loads again. */
+const RELOAD_ON = /^(machine\.|access\.)/;
+
+/** True when a change from the server touches what Settings shows. */
+export function settingsEvent(kind: string): boolean {
+  return RELOAD_ON.test(kind);
+}
+
+/**
+ * The Settings store: loads machines, sessions and access from the server and
+ * runs each change, then loads again so the screen always shows the server's
+ * truth. Framework-free: the web and phone apps subscribe to it.
+ */
+export class SettingsStore {
+  private state: SettingsState = empty;
+  private readonly listeners = new Set<() => void>();
+  private loading: Promise<void> | null = null;
+
+  constructor(private readonly client: Client) {}
+
+  subscribe = (f: () => void): (() => void) => {
+    this.listeners.add(f);
+    return () => this.listeners.delete(f);
+  };
+
+  getState = (): SettingsState => this.state;
+
+  /** Loads everything; concurrent calls share one load. */
+  load(): Promise<void> {
+    this.loading ??= this.fetchAll().finally(() => {
+      this.loading = null;
+    });
+    return this.loading;
+  }
+
+  /** Sets the access level; returns the level it had before, for Undo. */
+  async setLevel(level: number): Promise<number> {
+    const was = this.state.level;
+    const out = await this.client.call("access-level", { body: { level } });
+    this.set({ level: out.level, grants: out.grants });
+    return was;
+  }
+
+  /** Approves a pairing code and names the machine. */
+  async pair(code: string, name: string): Promise<PairApproveOutput> {
+    const out = await this.client.call("pair-approve", { body: { code: normalizeCode(code), name: name.trim() } });
+    await this.load();
+    return out;
+  }
+
+  async renameMachine(id: string, name: string): Promise<void> {
+    await this.client.call("machine-rename", { params: { id }, body: { name: name.trim() } });
+    await this.load();
+  }
+
+  async removeMachine(id: string): Promise<void> {
+    await this.client.call("machine-remove", { params: { id } });
+    await this.load();
+  }
+
+  async revokeSession(id: string): Promise<void> {
+    await this.client.call("session-revoke", { params: { id } });
+    await this.load();
+  }
+
+  async removeGrant(id: string): Promise<void> {
+    await this.client.call("grant-remove", { params: { id } });
+    await this.load();
+  }
+
+  /** Refuses access requests from every session on a machine. */
+  async muteMachine(machineId: string): Promise<void> {
+    await this.client.call("mute-add", { body: { scope: "machine", subject_id: machineId } });
+    await this.load();
+  }
+
+  async unmute(id: string): Promise<void> {
+    await this.client.call("mute-remove", { params: { id } });
+    await this.load();
+  }
+
+  /** Answers an access request: allow, allow-session, deny, deny-mute-session or deny-mute-machine. */
+  async decide(id: string, decision: string): Promise<void> {
+    await this.client.call("access-request-decide", { params: { id }, body: { decision } });
+    await this.load();
+  }
+
+  private async fetchAll(): Promise<void> {
+    try {
+      const c = this.client;
+      const [access, machines, sessions, grants, mutes, requests] = await Promise.all([
+        c.call("access"),
+        c.call("machines"),
+        c.call("sessions"),
+        c.call("grants"),
+        c.call("mutes"),
+        c.call("access-requests"),
+      ]);
+      this.set({
+        loaded: true,
+        error: null,
+        level: access.level,
+        machines: machines.machines,
+        sessions: sessions.sessions,
+        grants: grants.grants,
+        mutes: mutes.mutes,
+        requests: requests.requests,
+      });
+      this.set({ titles: await this.fetchTitles() });
+    } catch (error) {
+      this.set({ loaded: true, error });
+    }
+  }
+
+  /** Titles of artifacts with grants or waiting requests, from the library; best effort. */
+  private async fetchTitles(): Promise<Map<string, string>> {
+    const titles = new Map(this.state.titles);
+    const pages = await Promise.allSettled([
+      this.client.call("library", { query: { also: "readable", limit: 200 } }),
+      this.client.call("library", { query: { need: true, limit: 200 } }),
+    ]);
+    for (const p of pages) {
+      if (p.status !== "fulfilled") continue;
+      for (const item of p.value.items) titles.set(item.id, item.title);
+    }
+    return titles;
+  }
+
+  private set(patch: Partial<SettingsState>): void {
+    this.state = { ...this.state, ...patch };
+    for (const f of this.listeners) f();
+  }
+}

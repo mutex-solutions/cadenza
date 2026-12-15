@@ -1,0 +1,53 @@
+import { useRef } from "react";
+import { fileSize, uploadProblem, type FileRef } from "@cadenza/core";
+import { useServices } from "../../../app/services.tsx";
+import { ErrorText } from "../../../components/ErrorText.tsx";
+import { useAction } from "../../../lib/useAsync.ts";
+
+/**
+ * Files attached to a canvas (R2): Attach uploads them (photos become WebP),
+ * each can be removed. They publish with the canvas, below its text.
+ */
+export function AttachedFiles({ files, onChange }: { files: FileRef[]; onChange: (files: FileRef[]) => void }) {
+  const { upload } = useServices();
+  const input = useRef<HTMLInputElement>(null);
+  const attach = useAction(async (picked: File[]) => {
+    const bad = picked.map(uploadProblem).find(Boolean);
+    const refs = await upload(picked.filter((f) => !uploadProblem(f)));
+    onChange([...files, ...refs]);
+    if (bad) throw new Error(bad);
+  });
+
+  return (
+    <div className="cz-attached">
+      {files.length > 0 && <div className="cz-lbl">Attached</div>}
+      <ul className="cz-uplist">
+        {files.map((f) => (
+          <li key={f.sha256} className="ok">
+            <b>{f.name}</b>
+            <small>{fileSize(f.size)}</small>
+            <button type="button" className="cz-link" onClick={() => onChange(files.filter((x) => x.sha256 !== f.sha256))}>
+              Remove
+            </button>
+          </li>
+        ))}
+      </ul>
+      <button type="button" className="cz-btn" disabled={attach.busy} onClick={() => input.current?.click()}>
+        {attach.busy ? "Attaching…" : "Attach files"}
+      </button>
+      <input
+        ref={input}
+        type="file"
+        multiple
+        hidden
+        aria-label="Attach files"
+        onChange={(e) => {
+          const picked = e.target.files ? [...e.target.files] : [];
+          e.target.value = "";
+          if (picked.length) void attach.run(picked);
+        }}
+      />
+      <ErrorText error={attach.error} />
+    </div>
+  );
+}

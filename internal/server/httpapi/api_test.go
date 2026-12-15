@@ -27,7 +27,7 @@ type harness struct {
 
 func newHarness(t *testing.T) *harness {
 	e := testkit.New(t)
-	api := httpapi.New(httpapi.Deps{Access: e.Access, Library: e.Library, Sharing: e.Sharing, Permission: e.Permission, Files: e.Files, Catalog: e.Catalog, Notify: e.Notify,
+	api := httpapi.New(httpapi.Deps{Access: e.Access, Library: e.Library, Sharing: e.Sharing, Legal: e.Legal, Permission: e.Permission, Files: e.Files, Catalog: e.Catalog, Notify: e.Notify, FileShare: e.FileShare,
 		Events: e.Store.Events(), Bus: e.Bus, Clock: kernel.SystemClock{}, Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Version: "test", MinCLIVersion: "0.1.0"})
 	srv := httptest.NewServer(api)

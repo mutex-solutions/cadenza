@@ -1,0 +1,102 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { LibraryPage } from "../api.gen.ts";
+import { createClient } from "../client.ts";
+import { fakeFetch, libraryItem as item } from "../test/fakes.ts";
+import { NO_FILTERS } from "./filters.ts";
+import { LibraryStore } from "./store.ts";
+
+const counts = { total: 3, matching: 3, needs_you: 1, starred: 0, machines: [], authors: [] };
+
+function setup(pages: (q: URLSearchParams) => LibraryPage | { status: number; body: unknown }) {
+  const f = fakeFetch({
+    "GET /v1/library": (c) => {
+      const r = pages(new URL(c.url, "http://x").searchParams);
+      return "items" in r ? { body: r } : r;
+    },
+    "POST /v1/artifacts/a/star": () => ({ status: 200 }),
+    "DELETE /v1/artifacts/a/star": () => ({ status: 500, body: { error: { kind: "internal", message: "boom" } } }),
+  });
+  const store = new LibraryStore({ client: createClient({ fetch: f.fetch }), pageSize: 2, debounceMs: 10 });
+  const queries = () =>
+    f.calls.filter((c) => c.url.startsWith("/v1/library")).map((c) => new URL(c.url, "http://x").searchParams.toString());
+  return { store, f, queries };
+}
+
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => vi.useRealTimers());
+
+describe("LibraryStore", () => {
+  it("loads the first page with counts, then the next page by cursor", async () => {
+    const { store, queries } = setup((q) =>
+      q.get("cursor") === "c2" ? { items: [item("c")], as_of: 1 } : { items: [item("a"), item("b")], next: "c2", counts, as_of: 1 },
+    );
+    await store.reload();
+    expect(store.getState().items.map((i) => i.id)).toEqual(["a", "b"]);
+    expect(store.getState().counts?.total).toBe(3);
+    expect(store.getState().ready).toBe(true);
+    await store.loadMore();
+    expect(store.getState().items.map((i) => i.id)).toEqual(["a", "b", "c"]);
+    expect(store.getState().next).toBeUndefined();
+    await store.loadMore();
+    expect(queries()).toEqual(["limit=2", "cursor=c2&limit=2"]);
+  });
+
+  it("fetches at once for chips and after a pause for typing", async () => {
+    const { store, queries } = setup(() => ({ items: [], counts, as_of: 1 }));
+    store.setFilters((f) => ({ ...f, need: true }));
+    await vi.runAllTimersAsync();
+    expect(queries()).toEqual(["limit=2&need=true"]);
+    store.setFilters((f) => ({ ...f, q: "c" }));
+    store.setFilters((f) => ({ ...f, q: "ch" }));
+    expect(queries()).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(20);
+    expect(queries()).toEqual(["limit=2&need=true", "limit=2&q=ch&need=true"]);
+  });
+
+  it("drops an older answer that arrives after a newer request", async () => {
+    let n = 0;
+    const { store } = setup(() => ({ items: [item(`r${++n}`)], counts, as_of: 1 }));
+    const first = store.reload();
+    const second = store.reload();
+    await Promise.all([first, second]);
+    expect(store.getState().items.map((i) => i.id)).toEqual(["r2"]);
+  });
+
+  it("refreshes once after a burst of changes, keeping as many rows as are loaded", async () => {
+    const { store, queries } = setup(() => ({ items: [item("a"), item("b"), item("c")], counts, as_of: 1 }));
+    await store.reload();
+    store.changed();
+    store.changed();
+    await vi.advanceTimersByTimeAsync(20);
+    expect(queries()).toEqual(["limit=2", "limit=3"]);
+  });
+
+  it("keeps the error and stays ready when the server fails", async () => {
+    const { store } = setup(() => ({ status: 500, body: { error: { kind: "internal", message: "down" } } }));
+    await store.reload();
+    expect(store.getState().error?.message).toBe("down");
+    expect(store.getState().ready).toBe(true);
+  });
+
+  it("stars at once and puts it back when the server refuses", async () => {
+    const { store, f } = setup(() => ({ items: [item("a")], counts, as_of: 1 }));
+    await store.reload();
+    const seen: boolean[] = [];
+    store.subscribe((s) => seen.push(!!s.items[0]?.starred));
+    await store.setStar("a", true);
+    expect(store.getState().items[0]!.starred).toBe(true);
+    expect(store.getState().counts!.starred).toBe(1);
+    await expect(store.setStar("a", false)).rejects.toThrow("boom");
+    expect(store.getState().items[0]!.starred).toBe(true);
+    expect(seen).toEqual([true, false, true]);
+    expect(f.calls.filter((c) => c.url.includes("/star")).map((c) => c.method)).toEqual(["POST", "DELETE"]);
+  });
+
+  it("changes Group by without fetching", () => {
+    const { store, queries } = setup(() => ({ items: [], as_of: 1 }));
+    store.setGroupBy("author");
+    expect(store.getState().groupBy).toBe("author");
+    expect(store.getState().filters).toEqual(NO_FILTERS);
+    expect(queries()).toEqual([]);
+  });
+});

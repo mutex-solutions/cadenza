@@ -68,6 +68,8 @@ type Repo interface {
 	// to it and to its sessions go, and its sessions' open requests close.
 	EndMachineAccess(ctx context.Context, owner kernel.OwnerID, machineID string) ([]EndedAccess, error)
 
+	DeviceRepo
+
 	AppendEvent(ctx context.Context, e *eventlog.Event) error
 }
 

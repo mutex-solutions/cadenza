@@ -253,32 +253,6 @@ func (q *Queries) CreateRecipient(ctx context.Context, arg CreateRecipientParams
 	return err
 }
 
-const createReport = `-- name: CreateReport :exec
-INSERT INTO share_reports (id, reporter_id, person_id, copy_id, snapshot, created_at)
-VALUES ($1, $2, $3, $4, $5, $6)
-`
-
-type CreateReportParams struct {
-	ID         string
-	ReporterID string
-	PersonID   string
-	CopyID     string
-	Snapshot   string
-	CreatedAt  int64
-}
-
-func (q *Queries) CreateReport(ctx context.Context, arg CreateReportParams) error {
-	_, err := q.db.ExecContext(ctx, createReport,
-		arg.ID,
-		arg.ReporterID,
-		arg.PersonID,
-		arg.CopyID,
-		arg.Snapshot,
-		arg.CreatedAt,
-	)
-	return err
-}
-
 const createSent = `-- name: CreateSent :exec
 INSERT INTO sent_copies (id, owner_id, artifact_id, title, audience, host_id, remote_id, copy_id, link, to_person, recipient_id,
   version, sync, sent_by, created_at, updated_at, removed_at)
@@ -356,6 +330,32 @@ func (q *Queries) CreateShareHost(ctx context.Context, arg CreateShareHostParams
 		arg.HostKey,
 		arg.AgentsMayPublish,
 		arg.Publishes,
+		arg.CreatedAt,
+	)
+	return err
+}
+
+const createShareReport = `-- name: CreateShareReport :exec
+INSERT INTO share_reports (id, reporter_id, person_id, copy_id, snapshot, created_at)
+VALUES ($1, $2, $3, $4, $5, $6)
+`
+
+type CreateShareReportParams struct {
+	ID         string
+	ReporterID string
+	PersonID   string
+	CopyID     string
+	Snapshot   string
+	CreatedAt  int64
+}
+
+func (q *Queries) CreateShareReport(ctx context.Context, arg CreateShareReportParams) error {
+	_, err := q.db.ExecContext(ctx, createShareReport,
+		arg.ID,
+		arg.ReporterID,
+		arg.PersonID,
+		arg.CopyID,
+		arg.Snapshot,
 		arg.CreatedAt,
 	)
 	return err

@@ -115,8 +115,8 @@ func (r *repo) ListBlocked(ctx context.Context, owner kernel.OwnerID) ([]sharing
 	return toProfiles(ls), nil
 }
 
-func (r *repo) CreateReport(ctx context.Context, rp *sharing.Report) error {
-	return wrap(r.q.CreateReport(ctx, db.CreateReportParams{ID: rp.ID, ReporterID: string(rp.Reporter), PersonID: string(rp.Person),
+func (r *repo) CreateShareReport(ctx context.Context, rp *sharing.Report) error {
+	return wrap(r.q.CreateShareReport(ctx, db.CreateShareReportParams{ID: rp.ID, ReporterID: string(rp.Reporter), PersonID: string(rp.Person),
 		CopyID: rp.CopyID, Snapshot: toJSON(rp.Snapshot), CreatedAt: ms(rp.CreatedAt)}), "store report")
 }
 

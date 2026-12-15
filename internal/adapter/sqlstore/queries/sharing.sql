@@ -149,7 +149,7 @@ SELECT b.person_id, COALESCE(p.handle, '') AS handle, COALESCE(p.name, '') AS na
 FROM share_blocks b LEFT JOIN share_profiles p ON p.owner_id = b.person_id
 WHERE b.owner_id = sqlc.arg(owner_id) ORDER BY b.created_at, b.person_id;
 
--- name: CreateReport :exec
+-- name: CreateShareReport :exec
 INSERT INTO share_reports (id, reporter_id, person_id, copy_id, snapshot, created_at)
 VALUES (sqlc.arg(id), sqlc.arg(reporter_id), sqlc.arg(person_id), sqlc.arg(copy_id), sqlc.arg(snapshot), sqlc.arg(created_at));
 

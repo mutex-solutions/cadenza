@@ -79,6 +79,19 @@ var Actions = map[string]Latency{
 	"session-key":         ms(2, 5, 25), // writes the session and its key hash
 	"star":                ms(2, 5, 25),
 	"unstar":              ms(2, 5, 25),
+	// The owner's uploads and canvases (ADR-0002). Uploading checks each
+	// file is stored before its transaction; publishing renders the
+	// canvas's Markdown; a delete also removes stars, access and the draft.
+	"owner-upload":        ms(3, 6, 25),
+	"owner-draft-save":    ms(2, 5, 25),
+	"owner-draft-publish": ms(3, 6, 25),
+	"owner-draft-discard": ms(2, 5, 25),
+	"owner-rename":        ms(2, 5, 25),
+	"owner-unpublish":     ms(2, 5, 25),
+	"owner-publish":       ms(2, 5, 25),
+	"owner-delete":        ms(3, 6, 25),
+	"owner-draft":         ms(1, 3, 8),
+	"owner-drafts":        ms(2, 4, 10), // up to 500 titles, never their content
 	// End to end across two clients.
 	"answer-to-wait": ms(5, 10, 50),
 	"post-to-stream": ms(5, 10, 50),

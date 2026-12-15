@@ -30,7 +30,9 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/catalog"
 	"github.com/mutex-solutions/cadenza/internal/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/files"
+	"github.com/mutex-solutions/cadenza/internal/fileshare"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/legal"
 	"github.com/mutex-solutions/cadenza/internal/library"
 	"github.com/mutex-solutions/cadenza/internal/notify"
 	"github.com/mutex-solutions/cadenza/internal/permission"
@@ -53,6 +55,7 @@ type store interface {
 	Notify() notify.Repo
 	Events() eventlog.Reader
 	Settings() sqlstore.Settings
+	Legal() legal.Repo
 	Ping(ctx context.Context) error
 	// PoolStats are the connection pools' counters, by pool name (metrics).
 	PoolStats() map[string]sql.DBStats
@@ -71,7 +74,11 @@ type Server struct {
 	bus     *eventlog.Bus
 	notify  *notify.Service
 	sharing *sharing.Service
-	handler http.Handler
+	legal   *legal.Service
+	library *library.Service // swept for deletion and retention
+	// fileShare exports and opens .cadenza files, also from the console.
+	fileShare *fileshare.Service
+	handler   http.Handler
 }
 
 // Option changes how New builds the server. Production passes none.
@@ -140,20 +147,37 @@ func (s *Server) build(ctx context.Context, version string) error {
 	}
 	md := markdown.New()
 	accessSvc := access.NewService(s.store.Access(), clock, s.bus)
+	if s.cfg.Local() {
+		key := access.NewConsoleKey()
+		if err := writeConsoleKey(s.cfg.DataDir, key); err != nil {
+			return err
+		}
+		accessSvc.EnableLocalMode(key)
+	}
 	filesSvc := files.NewService(s.store.Files(), blobs, clock)
 	catalogSvc := catalog.NewService(s.store.Catalog(), md, clock)
 	permSvc := permission.NewService(permission.Deps{Store: s.store.Permission(), Artifacts: library.Artifacts{Store: s.store.Library()},
 		Clock: clock, Publisher: s.bus})
 	librarySvc := library.NewService(library.Deps{Store: s.store.Library(), Files: filesSvc, Templates: catalogSvc, Renderer: md,
-		Clock: clock, Publisher: s.bus, Permissions: permSvc, Sessions: accessSvc, BaseURL: s.cfg.PublicURL})
+		Clock: clock, Publisher: s.bus, Permissions: permSvc, Sessions: accessSvc, BaseURL: s.cfg.Hosted.WebURL})
+	s.library = librarySvc
 	s.notify = notify.NewService(s.store.Notify(), senders, librarySvc, clock, s.log, vapidPublic)
+	if s.legal, err = legal.NewService(ctx, legal.Deps{Store: s.store.Legal(), Clock: clock, Log: s.log, Hosts: s.cfg.Hosts(),
+		TermsVersion: s.cfg.Hosted.Legal.TermsVersion}); err != nil {
+		return err
+	}
+	if s.fileShare, err = s.newFileShare(ctx, librarySvc, filesSvc, blobs, clock); err != nil {
+		return err
+	}
+
 	s.sharing = sharing.NewService(sharing.Deps{Store: s.store.Sharing(), Artifacts: librarySvc, Files: filesSvc,
 		Remote: hostclient.New(nil, version), Renderer: md, Mailer: mail.Log{L: s.log}, Clock: clock, Publisher: s.bus, Log: s.log,
 		BaseURL: s.cfg.PublicURL, Invites: sharing.InviteRules{Domains: s.cfg.InviteDomains}})
 
 	api := httpapi.New(httpapi.Deps{Access: accessSvc, Library: librarySvc, Permission: permSvc, Files: filesSvc, Catalog: catalogSvc,
-		Notify: s.notify, Sharing: s.sharing, Events: s.store.Events(), Bus: s.bus, Clock: clock, Log: s.log, Version: version,
-		MinCLIVersion: s.cfg.MinCLIVersion, MinAppVersion: s.cfg.MinAppVersion, SecureCookies: s.cfg.Secure()})
+		Notify: s.notify, FileShare: s.fileShare, Sharing: s.sharing, Events: s.store.Events(), Bus: s.bus, Clock: clock, Log: s.log, Version: version,
+		MinCLIVersion: s.cfg.MinCLIVersion, MinAppVersion: s.cfg.MinAppVersion, SecureCookies: s.cfg.Secure(),
+		Mode: s.cfg.mode(), Legal: s.legal, LegalLinks: s.cfg.Hosted.Legal})
 	mcp := mcphttp.New(mcphttp.Deps{Access: accessSvc, Library: librarySvc, Files: filesSvc, Catalog: catalogSvc, Sharing: s.sharing, Version: version})
 
 	mux := http.NewServeMux()
@@ -170,8 +194,17 @@ func (s *Server) build(ctx context.Context, version string) error {
 	mux.Handle("GET /healthz", &health{s: s, storage: storage})
 	requests := observe.NewRequests()
 	mux.Handle("GET /metrics", &metrics{s: s, token: s.cfg.MetricsToken, requests: requests, streams: api.Streams, version: version})
-	mux.Handle("/", webapp.Handler())
-	s.handler = observe.Handler(s.secure(mux), s.log, requests, "GET /healthz", "GET /metrics")
+	if s.cfg.Split() {
+		mux.Handle("/", toWebApp(s.cfg.Hosted.WebURL))
+	} else {
+		mux.Handle("/", webapp.Handler())
+	}
+	site := takedowns(s.legal, s.cfg.Hosted.WebURL, s.crossOrigin(mux))
+	h := s.secure(site)
+	if s.cfg.Local() {
+		h = localOnly(h)
+	}
+	s.handler = observe.Handler(h, s.log, requests, "GET /healthz", "GET /metrics")
 	return nil
 }
 
@@ -320,9 +353,10 @@ func (s *Server) Run(ctx context.Context) error {
 	go s.notify.Run(ctx, s.bus)
 	go s.pruneEvents(ctx)
 	go s.sharing.RunSync(ctx)
+	go s.sweep(ctx)
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ListenAndServe() }()
-	s.log.Info("cadenza server listening", "addr", s.cfg.Addr, "public_url", s.cfg.PublicURL)
+	s.log.Info("cadenza server listening", "addr", s.cfg.Addr, "public_url", s.cfg.PublicURL, "mode", s.cfg.mode())
 	select {
 	case err := <-errc:
 		return err
@@ -346,6 +380,25 @@ func (s *Server) pruneEvents(ctx context.Context) {
 			s.log.Warn("pruning events failed", "error", err)
 		} else if n > 0 {
 			s.log.Info("pruned old events", "count", n)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+// sweep deletes archived artifacts past retention and removes deleted
+// artifacts for good after their grace period, every hour (ADR-0017).
+func (s *Server) sweep(ctx context.Context) {
+	t := time.NewTicker(time.Hour)
+	defer t.Stop()
+	for {
+		if res, err := s.library.Sweep(ctx); err != nil {
+			s.log.Warn("deletion sweep failed", "error", err)
+		} else if res.Expired > 0 || res.Purged > 0 {
+			s.log.Info("deletion sweep", "archived_deleted", res.Expired, "purged", res.Purged)
 		}
 		select {
 		case <-ctx.Done():

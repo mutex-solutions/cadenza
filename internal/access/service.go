@@ -14,6 +14,10 @@ type Service struct {
 	store Store
 	clock kernel.Clock
 	pub   Publisher
+	// local turns on device approval (EnableLocalMode); consoleHash is the
+	// server console's key.
+	local       bool
+	consoleHash string
 }
 
 // NewService returns the access service over its ports.
@@ -99,6 +103,8 @@ func (s *Service) Authenticate(ctx context.Context, token string) (*Principal, e
 		return s.authMachine(ctx, token)
 	case strings.HasPrefix(token, PrefixSession):
 		return s.authSession(ctx, token)
+	case strings.HasPrefix(token, PrefixConsole):
+		return s.authConsole(ctx, token)
 	}
 	return nil, kernel.Unauthorized("not a Cadenza key")
 }
@@ -113,6 +119,11 @@ func (s *Service) authWeb(ctx context.Context, token string) (*Principal, error)
 	}
 	if !s.clock.Now().Before(ws.ExpiresAt) {
 		return nil, kernel.Unauthorized("your login expired").WithFix("log in again")
+	}
+	if ws.DeviceID != "" {
+		if err := s.checkDevice(ctx, ws.DeviceID); err != nil {
+			return nil, err
+		}
 	}
 	return &Principal{Role: RoleOwner, Owner: ws.Owner}, nil
 }

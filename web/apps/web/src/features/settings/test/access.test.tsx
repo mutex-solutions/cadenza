@@ -1,0 +1,119 @@
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { makeServices, renderWith } from "../../../test/helpers.tsx";
+import SettingsPage from "../SettingsPage.tsx";
+import { grant, machine, session, settingsRoutes } from "./fixtures.ts";
+
+const library = { body: { items: [{ id: "a1", title: "Checkout plan" }], as_of: 1 } };
+
+describe("Settings → Access", () => {
+  it("changes the level, notes what stays readable after narrowing, and undoes", async () => {
+    let level = 2;
+    const grants = [grant("g1", "a1", "machine", "m_1")];
+    const { services, f } = makeServices(
+      settingsRoutes({
+        "GET /v1/access": () => ({ body: { level } }),
+        "GET /v1/grants": () => ({ body: { grants } }),
+        "GET /v1/machines": () => ({ body: { machines: [machine("m_1", "vm-01")] } }),
+        "GET /v1/library": () => library,
+        "POST /v1/access/level": (c) => {
+          level = (c.body as { level: number }).level;
+          return { body: { level, grants } };
+        },
+      }),
+    );
+    renderWith(<SettingsPage params={{}} />, services);
+    const same = (await screen.findByRole("radio", { name: /2\. Same machine/ })) as HTMLInputElement;
+    await waitFor(() => expect(same.checked).toBe(true));
+    fireEvent.click(screen.getByRole("radio", { name: /1\. Own work/ }));
+    expect(await screen.findByText("1 artifact is still readable through permissions you gave.")).toBeTruthy();
+    expect(screen.getByText("Agents read without asking: Own work")).toBeTruthy();
+    expect(f.of("POST", "/v1/access/level")[0]!.body).toEqual({ level: 1 });
+
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(f.of("POST", "/v1/access/level")[1]?.body).toEqual({ level: 2 }));
+    await waitFor(() => expect(same.checked).toBe(true));
+    expect(screen.queryByText(/still readable through/)).toBeNull();
+  });
+
+  it("reviews every permission grouped by who has it, and removes one", async () => {
+    let grants = [grant("g1", "a1", "machine", "m_1"), grant("g2", "a1", "session", "s_1", "request")];
+    const { services, f } = makeServices(
+      settingsRoutes({
+        "GET /v1/grants": () => ({ body: { grants } }),
+        "GET /v1/machines": () => ({ body: { machines: [machine("m_1", "vm-01")] } }),
+        "GET /v1/sessions": () => ({ body: { sessions: [session("s_1", "m_1", { agent: "codex", cwd: "/srv/api" })] } }),
+        "GET /v1/library": () => library,
+        "DELETE /v1/grants/g1": () => {
+          grants = grants.filter((g) => g.id !== "g1");
+          return {};
+        },
+      }),
+    );
+    renderWith(<SettingsPage params={{}} />, services);
+    await screen.findByText("vm-01");
+    fireEvent.click(screen.getByRole("button", { name: "Review all permissions" }));
+    const dialog = screen.getByRole("dialog", { name: "All permissions" });
+    await within(dialog).findByText("Agents on vm-01");
+    expect(within(dialog).getByText("Codex in /srv/api")).toBeTruthy();
+    expect(within(dialog).getByText("Allowed once")).toBeTruthy();
+    expect(within(dialog).getAllByRole("link", { name: "Checkout plan" })[0]!.getAttribute("href")).toBe("/a/a1");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Remove Agents on vm-01 from Checkout plan" }));
+    await waitFor(() => expect(f.of("DELETE", "/v1/grants/g1")).toHaveLength(1));
+    expect(await screen.findByText("Removed. “Checkout plan” follows the level again")).toBeTruthy();
+    await waitFor(() => expect(within(dialog).queryByText("Agents on vm-01")).toBeNull());
+  });
+
+  it("says when nothing is readable beyond the level", async () => {
+    const { services } = makeServices(settingsRoutes());
+    renderWith(<SettingsPage params={{}} />, services);
+    fireEvent.click(await screen.findByRole("button", { name: "Review all permissions" }));
+    expect(screen.getByText("Nothing beyond the level.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("Settings → Requests", () => {
+  it("answers a waiting access request and unmutes a machine", async () => {
+    let requests = [
+      {
+        id: "r1",
+        artifact_id: "a1",
+        session_id: "s_1",
+        machine_id: "m_1",
+        reason: "to compare",
+        status: "open",
+        created_at: Date.now(),
+        expires_at: 0,
+      },
+    ];
+    let mutes = [{ id: "mu_1", scope: "machine", subject_id: "m_1", created_at: 1 }];
+    const { services, f } = makeServices(
+      settingsRoutes({
+        "GET /v1/access-requests": () => ({ body: { requests } }),
+        "GET /v1/mutes": () => ({ body: { mutes } }),
+        "GET /v1/machines": () => ({ body: { machines: [machine("m_1", "vm-01")] } }),
+        "GET /v1/sessions": () => ({ body: { sessions: [session("s_1", "m_1", { repo: "acme/shop" })] } }),
+        "GET /v1/library": () => library,
+        "POST /v1/access-requests/r1/decide": () => {
+          requests = [];
+          return {};
+        },
+        "DELETE /v1/mutes/mu_1": () => {
+          mutes = [];
+          return {};
+        },
+      }),
+    );
+    renderWith(<SettingsPage params={{}} />, services);
+    expect(await screen.findByText("Claude Code in acme/shop wants to read “Checkout plan”")).toBeTruthy();
+    expect(screen.getByText(/Reason \(the agent's words\): “to compare”/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "This session only" }));
+    await waitFor(() => expect(f.of("POST", "/v1/access-requests/r1/decide")[0]?.body).toEqual({ decision: "allow-session" }));
+    expect(await screen.findByText("Allowed for that session only")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Unmute" }));
+    await waitFor(() => expect(f.of("DELETE", "/v1/mutes/mu_1")).toHaveLength(1));
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "Requests" })).toBeNull());
+  });
+});

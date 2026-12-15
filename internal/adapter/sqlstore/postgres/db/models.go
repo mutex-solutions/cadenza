@@ -98,6 +98,13 @@ type CopyRecipient struct {
 	UpdatedAt int64
 }
 
+type DeletedArtifact struct {
+	OwnerID    string
+	ArtifactID string
+	Kind       string
+	DeletedAt  int64
+}
+
 type Device struct {
 	ID         string
 	OwnerID    string
@@ -107,6 +114,29 @@ type Device struct {
 	CreatedAt  int64
 	LastOkAt   int64
 	DisabledAt sql.NullInt64
+}
+
+type DeviceRequest struct {
+	ID         string
+	Code       string
+	SecretHash string
+	Name       string
+	Status     string
+	OwnerID    string
+	DeviceID   string
+	CreatedAt  int64
+	ExpiresAt  int64
+}
+
+type Draft struct {
+	ID         string
+	OwnerID    string
+	ArtifactID string
+	Title      string
+	Body       string
+	Files      string
+	CreatedAt  int64
+	UpdatedAt  int64
 }
 
 type Event struct {
@@ -144,6 +174,7 @@ type Grant struct {
 	Origin     string
 	RequestID  string
 	CreatedAt  int64
+	ReplyID    string
 }
 
 type HostKey struct {
@@ -277,11 +308,39 @@ type Reply struct {
 	DeliveredAt  sql.NullInt64
 	AgentReply   string
 	AgentReplyAt sql.NullInt64
+	Artifacts    string
+}
+
+type Report struct {
+	ID               string
+	Reason           string
+	Path             string
+	Name             string
+	Email            string
+	Details          string
+	Signature        string
+	Status           string
+	Note             string
+	CreatedAt        int64
+	DecidedAt        sql.NullInt64
+	CounterName      string
+	CounterEmail     string
+	CounterAddress   string
+	CounterDetails   string
+	CounterSignature string
+	CounterAt        sql.NullInt64
+	RestoreAfter     sql.NullInt64
 }
 
 type RequestLock struct {
 	OwnerID   string
 	MachineID string
+}
+
+type RetentionSetting struct {
+	OwnerID      string
+	ArchivedDays int64
+	UpdatedAt    int64
 }
 
 type SentCopy struct {
@@ -380,6 +439,12 @@ type Template struct {
 	CreatedAt  int64
 }
 
+type TermsAcceptance struct {
+	Subject    string
+	Version    string
+	AcceptedAt int64
+}
+
 type Thread struct {
 	ID            string
 	OwnerID       string
@@ -395,6 +460,17 @@ type Thread struct {
 	OpenQuestions int64
 	Author        string
 	BlockNames    string
+	Kind          string
+	Unpublished   bool
+}
+
+type TrustedDevice struct {
+	ID         string
+	OwnerID    string
+	Name       string
+	CreatedAt  int64
+	LastSeenAt int64
+	RemovedAt  sql.NullInt64
 }
 
 type WebSession struct {
@@ -402,4 +478,5 @@ type WebSession struct {
 	OwnerID   string
 	CreatedAt int64
 	ExpiresAt int64
+	DeviceID  string
 }

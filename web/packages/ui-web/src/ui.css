@@ -1,0 +1,156 @@
+/* Building blocks: icon buttons, dropdown menus, dialogs, messages. Colours come from @cadenza/tokens. */
+.ibtn {
+  display: inline-grid;
+  place-items: center;
+  min-width: 2.25rem;
+  height: 2.25rem;
+  padding: 0 0.375rem;
+  border-radius: 0.375rem;
+  color: var(--text2);
+  gap: 0.375rem;
+}
+.ibtn:hover,
+.ibtn[aria-expanded="true"] {
+  color: var(--ink);
+  background: var(--sheet3);
+}
+kbd.kh {
+  font: 500 0.6875rem/1 var(--mono);
+  color: var(--muted);
+  padding: 0.1875rem 0.3125rem;
+  border-radius: 0.1875rem;
+  background: var(--sheet3);
+}
+
+.menu-wrap {
+  position: relative;
+  display: inline-flex;
+}
+.menu {
+  position: absolute;
+  top: calc(100% + 0.25rem);
+  left: 0;
+  z-index: 40;
+  min-width: 15rem;
+  max-width: min(22rem, calc(100vw - 1rem));
+  max-height: min(32rem, calc(100vh - 6rem));
+  overflow: auto;
+  padding: 0.25rem;
+  background: var(--sheet);
+  border-radius: 0.375rem;
+  box-shadow:
+    0 0 0 1px var(--lineStrong),
+    0 1rem 2.5rem rgb(0 0 0 / 0.18);
+}
+.menu-end {
+  left: auto;
+  right: 0;
+}
+.menu .lbl {
+  padding: 0.5rem 0.625rem 0.25rem;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.menu hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 0.25rem 0;
+}
+.mi {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  width: 100%;
+  padding: 0.5rem 0.625rem;
+  border-radius: 0.25rem;
+  text-align: left;
+  color: var(--ink);
+}
+.mi:hover,
+.mi:focus-visible {
+  background: var(--sheet3);
+  outline: none;
+}
+.mi.danger {
+  color: var(--bad);
+}
+.mi-ck {
+  width: 1rem;
+  color: var(--pencilText);
+  flex: none;
+}
+.mi-tx {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.mi-tx small {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.dlg-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgb(0 0 0 / 0.36);
+}
+.dlg {
+  width: min(32rem, 100%);
+  max-height: calc(100vh - 2rem);
+  display: flex;
+  flex-direction: column;
+  background: var(--sheet);
+  color: var(--ink);
+  border-radius: 0.5rem;
+  box-shadow: 0 1.5rem 4rem rgb(0 0 0 / 0.3);
+}
+.dlg-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem 1rem 0.5rem 1.25rem;
+}
+.dlg-h h2 {
+  margin: 0;
+  font-size: 1.0625rem;
+}
+.dlg-b {
+  overflow: auto;
+  padding: 0.5rem 1.25rem 1.25rem;
+}
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 1.5rem;
+  z-index: 70;
+  transform: translate(-50%, 200%);
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  max-width: calc(100vw - 2rem);
+  padding: 0.625rem 0.75rem 0.625rem 1rem;
+  border-radius: 0.375rem;
+  background: var(--ink);
+  color: var(--onInk);
+  transition: transform 0.2s ease;
+}
+.toast.on {
+  transform: translate(-50%, 0);
+}
+.toast button {
+  color: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+}
+@media (prefers-reduced-motion: reduce) {
+  .toast {
+    transition: none;
+  }
+}

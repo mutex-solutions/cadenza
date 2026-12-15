@@ -27,7 +27,7 @@ func (a libraryStore) LibraryPage(ctx context.Context, owner kernel.OwnerID, q l
 		var ownerID string
 		var created, updated, read int64
 		if err := rows.Scan(&r.ID, &ownerID, &r.SessionID, &r.MachineID, &r.Title, &r.Status, &r.NextSeq, &created, &updated,
-			&read, &r.MachineName, &r.Agent, &r.Repo, &r.Posts, &r.OpenQuestions, &r.Author, &r.Starred, &r.NeedsYou); err != nil {
+			&read, &r.MachineName, &r.Agent, &r.Repo, &r.Posts, &r.OpenQuestions, &r.Author, &r.Kind, &r.Unpublished, &r.Starred, &r.NeedsYou); err != nil {
 			return nil, wrap(err, "read library row")
 		}
 		r.Owner, r.CreatedAt, r.UpdatedAt, r.ReadAt = kernel.OwnerID(ownerID), tm(created), tm(updated), tm(read)
