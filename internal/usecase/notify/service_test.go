@@ -25,7 +25,7 @@ func setup(t *testing.T) (*testkit.Env, kernel.OwnerID, library.Actor) {
 	owner, _ := e.Owner(t)
 	mk := e.Machine(t, "vm-03")
 	_, a := e.Session(t, mk, "s1")
-	if _, err := e.Notify.Register(ctx, owner, notify.DeviceInput{Provider: "webpush", Token: json.RawMessage(`{"endpoint":"https://push.test/1"}`), Name: "Laptop"}); err != nil {
+	if _, err := e.Notify.Register(ctx, owner, "", notify.DeviceInput{Provider: "webpush", Token: json.RawMessage(`{"endpoint":"https://push.test/1"}`), Name: "Laptop"}); err != nil {
 		t.Fatal(err)
 	}
 	return e, owner, a
@@ -51,16 +51,16 @@ func TestTitleFormat(t *testing.T) {
 
 func TestRegisterValidatesAndUpserts(t *testing.T) {
 	e, owner, _ := setup(t)
-	if _, err := e.Notify.Register(ctx, owner, notify.DeviceInput{Provider: "expo", Token: json.RawMessage(`"x"`)}); !kernel.Is(err, kernel.KindInvalid) ||
+	if _, err := e.Notify.Register(ctx, owner, "", notify.DeviceInput{Provider: "expo", Token: json.RawMessage(`"x"`)}); !kernel.Is(err, kernel.KindInvalid) ||
 		!strings.Contains(err.Error(), "webpush") {
 		t.Fatalf("disabled provider: %v", err)
 	}
-	if _, err := e.Notify.Register(ctx, owner, notify.DeviceInput{Provider: "webpush", Token: json.RawMessage(`{`)}); !kernel.Is(err, kernel.KindInvalid) {
+	if _, err := e.Notify.Register(ctx, owner, "", notify.DeviceInput{Provider: "webpush", Token: json.RawMessage(`{`)}); !kernel.Is(err, kernel.KindInvalid) {
 		t.Fatal("bad token accepted")
 	}
 	tok := json.RawMessage(`{"endpoint":"https://push.test/1"}`)
-	a, _ := e.Notify.Register(ctx, owner, notify.DeviceInput{Provider: "webpush", Token: tok, Name: "Laptop again"})
-	b, _ := e.Notify.Register(ctx, owner, notify.DeviceInput{Provider: "webpush", Token: tok})
+	a, _ := e.Notify.Register(ctx, owner, "", notify.DeviceInput{Provider: "webpush", Token: tok, Name: "Laptop again"})
+	b, _ := e.Notify.Register(ctx, owner, "", notify.DeviceInput{Provider: "webpush", Token: tok})
 	if a.DeviceID != b.DeviceID {
 		t.Fatal("same token must reuse the device")
 	}
@@ -70,7 +70,7 @@ func TestRegisterValidatesAndUpserts(t *testing.T) {
 	if n, _ := e.Notify.Test(ctx, owner); n != 0 {
 		t.Fatal("removed device notified")
 	}
-	if c, _ := e.Notify.Register(ctx, owner, notify.DeviceInput{Provider: "webpush", Token: tok}); c.DeviceID != a.DeviceID {
+	if c, _ := e.Notify.Register(ctx, owner, "", notify.DeviceInput{Provider: "webpush", Token: tok}); c.DeviceID != a.DeviceID {
 		t.Fatal("re-registering must re-enable the same device")
 	}
 	if n, _ := e.Notify.Test(ctx, owner); n != 1 {

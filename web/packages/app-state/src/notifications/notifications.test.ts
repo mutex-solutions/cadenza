@@ -26,11 +26,15 @@ describe("notification settings", () => {
 });
 
 describe("the push relay", () => {
-  const cfg: PushConfig = { providers: ["relay", "webpush"], relay_url: "https://relay.test/", relay_server: "s".repeat(43) };
+  const cfg: PushConfig = { providers: ["relay", "webpush"], relay_url: "https://push.mutex.solutions/", relay_server: "s".repeat(43) };
+
+  it("sends the native token only to the official relay, whatever the server names", () => {
+    expect(relayHandleRequest({ ...cfg, relay_url: "https://relay.evil.test" }, "ios", "native-1")).toBeNull();
+  });
 
   it("seals the native token for this server only", () => {
     expect(relayHandleRequest(cfg, "ios", "native-1")).toEqual({
-      url: "https://relay.test/v1/handles",
+      url: "https://push.mutex.solutions/v1/handles",
       body: { platform: "apns", token: "native-1", server: "s".repeat(43) },
     });
     expect(relayHandleRequest(cfg, "android", "n")?.body.platform).toBe("fcm");

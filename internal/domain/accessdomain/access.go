@@ -126,6 +126,19 @@ type Principal struct {
 	WebSession string
 }
 
+// SignIn names the owner's sign-in a request came with, for things that
+// should end with it: a device ID, or ParentWebSession and a session hash.
+// "" for the console and non-owner keys.
+func (p *Principal) SignIn() string {
+	switch {
+	case p.DeviceID != "":
+		return p.DeviceID
+	case p.WebSession != "":
+		return ParentWebSession + p.WebSession
+	}
+	return ""
+}
+
 // KnownAgents maps known agent names to their display names. Anything else
 // is stored as given, lowercased.
 var KnownAgents = map[string]string{

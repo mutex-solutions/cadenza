@@ -8,6 +8,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/notifydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 	"github.com/mutex-solutions/cadenza/internal/usecase/fileshare"
@@ -19,9 +20,10 @@ import (
 )
 
 // NewNotify builds notifications and push.
-func NewNotify(repo notifydomain.Repo, push Push, lib *library.Service, sh *sharing.Service, clock kernel.Clock, log *slog.Logger) *notify.Service {
+func NewNotify(repo notifydomain.Repo, push Push, lib *library.Service, sh *sharing.Service, signIns *access.Service, clock kernel.Clock,
+	log *slog.Logger) *notify.Service {
 	return notify.NewService(notify.Deps{Repo: repo, Senders: push.Senders, Describe: Describer(lib, sh), Counter: lib, Clock: clock, Log: log,
-		VAPIDPublicKey: push.VAPIDPublicKey, RelayURL: push.RelayURL, RelayServer: push.RelayServer})
+		VAPIDPublicKey: push.VAPIDPublicKey, RelayURL: push.RelayURL, RelayServer: push.RelayServer, SignIns: signIns})
 }
 
 // NewLegal builds reports, takedowns and the terms people accept.

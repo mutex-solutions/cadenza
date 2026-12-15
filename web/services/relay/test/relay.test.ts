@@ -82,6 +82,25 @@ describe("push", () => {
   });
 });
 
+describe("push limits", () => {
+  it("limits each phone, however many handles and server keys point at it", async () => {
+    const r = await relay();
+    const relayKey = await handleKey(vector.handle_key);
+    const codes = [];
+    for (let i = 0; i < 6; i++) {
+      // A new made-up server key and a fresh handle for the same phone each time.
+      const pair = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])) as CryptoKeyPair;
+      const pub = new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey));
+      const h = await seal(relayKey, { p: "fcm", t: "victim-phone", s: await serverId(pub) });
+      const raw = utf8(JSON.stringify({ v: 1, handle: h, kind: "question", id: "t_1", badge: 0, ts: vector.now }));
+      const sig = new Uint8Array(await crypto.subtle.sign({ name: "Ed25519" }, pair.privateKey, raw));
+      const res = await r.call("/v1/push", new TextDecoder().decode(raw), { "cadenza-key": encode(pub), "cadenza-signature": encode(sig) });
+      codes.push(res.status);
+    }
+    expect(codes).toEqual([202, 202, 202, 429, 429, 429]);
+  });
+});
+
 describe("handles", () => {
   it("seals a token for one server and only this relay can open it", async () => {
     const r = await relay();

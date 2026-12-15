@@ -148,6 +148,7 @@ type Device struct {
 	CreatedAt  int64
 	LastOkAt   int64
 	DisabledAt sql.NullInt64
+	SigninRef  string
 }
 
 type DeviceRequest struct {

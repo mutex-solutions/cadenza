@@ -148,7 +148,7 @@ func TestNotificationsThroughTheRelay(t *testing.T) {
 	if _, err := svc.SaveSettings(ctx, owner, set); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.Register(ctx, owner, notify.DeviceInput{Provider: relaypush.Provider, Token: register(t, srv, s.ServerID(), "phone")}); err != nil {
+	if _, err := svc.Register(ctx, owner, "", notify.DeviceInput{Provider: relaypush.Provider, Token: register(t, srv, s.ServerID(), "phone")}); err != nil {
 		t.Fatal(err)
 	}
 	_, a := e.Session(t, e.Machine(t, "vm-03"), "s1")

@@ -8,6 +8,12 @@ import type { PushConfig } from "@cadenza/app-transport/api";
 
 export type PhoneOS = "android" | "ios";
 
+/**
+ * The official relay: the only one that can reach the official apps, so the
+ * app never sends its native token anywhere else, whatever a server says (T11).
+ */
+export const OFFICIAL_RELAY = "https://push.mutex.solutions";
+
 /** The request that seals this phone's native token at the relay for this server, or null when the server has no relay. */
 export function relayHandleRequest(
   cfg: PushConfig,
@@ -15,8 +21,9 @@ export function relayHandleRequest(
   nativeToken: string,
 ): { url: string; body: { platform: "apns" | "fcm"; token: string; server: string } } | null {
   if (!cfg.providers.includes("relay") || !cfg.relay_url || !cfg.relay_server) return null;
+  if (cfg.relay_url.replace(/\/+$/, "") !== OFFICIAL_RELAY) return null;
   return {
-    url: cfg.relay_url.replace(/\/+$/, "") + "/v1/handles",
+    url: OFFICIAL_RELAY + "/v1/handles",
     body: { platform: os === "ios" ? "apns" : "fcm", token: nativeToken, server: cfg.relay_server },
   };
 }

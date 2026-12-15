@@ -5,3 +5,7 @@
 -- device id, or "ws:" and the hash of a Local-mode web session. The app is
 -- signed out with it.
 ALTER TABLE signin_devices ADD COLUMN parent_id TEXT NOT NULL DEFAULT '';
+
+-- The sign-in a push device was registered from: it stops getting
+-- notifications once that sign-in ends (Device.Parent's form; '' for none).
+ALTER TABLE devices ADD COLUMN signin_ref TEXT NOT NULL DEFAULT '';

@@ -54,9 +54,9 @@ WHERE t.owner_id = sqlc.arg(owner_id)
 ORDER BY t.name;
 
 -- name: CreateDevice :exec
-INSERT INTO devices (id, owner_id, provider, token, name, created_at, last_ok_at, disabled_at)
+INSERT INTO devices (id, owner_id, provider, token, name, created_at, last_ok_at, disabled_at, signin_ref)
 VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(provider), sqlc.arg(token), sqlc.arg(name), sqlc.arg(created_at),
-  sqlc.arg(last_ok_at), sqlc.narg(disabled_at));
+  sqlc.arg(last_ok_at), sqlc.narg(disabled_at), sqlc.arg(signin_ref));
 
 -- name: GetDevice :one
 SELECT * FROM devices WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
@@ -65,7 +65,8 @@ SELECT * FROM devices WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 SELECT * FROM devices WHERE owner_id = sqlc.arg(owner_id) AND provider = sqlc.arg(provider) AND token = sqlc.arg(token);
 
 -- name: UpdateDevice :exec
-UPDATE devices SET name = sqlc.arg(name), last_ok_at = sqlc.arg(last_ok_at), disabled_at = sqlc.narg(disabled_at)
+UPDATE devices SET name = sqlc.arg(name), last_ok_at = sqlc.arg(last_ok_at), disabled_at = sqlc.narg(disabled_at),
+  signin_ref = sqlc.arg(signin_ref)
 WHERE id = sqlc.arg(id);
 
 -- name: ListActiveDevices :many

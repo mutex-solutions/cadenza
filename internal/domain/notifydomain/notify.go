@@ -18,6 +18,9 @@ type Device struct {
 	CreatedAt  time.Time
 	LastOKAt   time.Time
 	DisabledAt *time.Time
+	// SignIn is the sign-in the device registered from (accessdomain's
+	// Principal.SignIn); notifications stop when it ends. "" for none.
+	SignIn string
 }
 
 // Entry is one logged send (plan C7: every send is logged), or one
