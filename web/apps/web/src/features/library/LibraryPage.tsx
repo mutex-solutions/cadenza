@@ -8,6 +8,7 @@ import { LibraryMenu } from "./LibraryMenu.tsx";
 import { ResultLine } from "./ResultLine.tsx";
 import { SearchBox } from "./SearchBox.tsx";
 import { useLibrary } from "./useLibrary.ts";
+import { AddMenu } from "../artifact/AddMenu.tsx";
 
 /**
  * The landing page: the full-page library (ADR-0007, plan 5.1). Title with
@@ -24,6 +25,7 @@ export default function LibraryPage() {
           {S.app.name}
         </Link>
         <span className="spacer" />
+        <AddMenu />
         <LibraryMenu />
       </header>
       <main id="main" className="lib-main">

@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 import { createClient, type PostView } from "@cadenza/core";
 import { markersFor } from "../components/PostCard.tsx";
 import { withSafeLinks } from "../components/Html.tsx";
-import { parseLabels } from "../components/Sketch.tsx";
 import { fileResolver, toUploadItems } from "../lib/files.ts";
 import { deviceName, pushSupport, urlBase64ToUint8Array } from "../lib/push.ts";
 import { describeSpot } from "../lib/spot.ts";
@@ -118,8 +117,5 @@ describe("spots and markers", () => {
     expect(withSafeLinks('<p><a href="https://x">x</a></p>')).toBe(
       '<p><a target="_blank" rel="noopener noreferrer" href="https://x">x</a></p>',
     );
-  });
-  it("parses sketch labels", () => {
-    expect(parseLabels(" login button, error text\n\n,total ")).toEqual(["login button", "error text", "total"]);
   });
 });

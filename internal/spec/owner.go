@@ -19,6 +19,7 @@ type PostView struct {
 	ID          string           `json:"id"`
 	Seq         int              `json:"seq"`
 	Title       string           `json:"title"`
+	Summary     string           `json:"summary,omitempty"` // the Markdown source: a canvas body, for editing
 	SummaryHTML string           `json:"summary_html,omitempty"`
 	Attachments []AttachmentView `json:"attachments"`
 	CreatedAt   int64            `json:"created_at"`
@@ -63,6 +64,9 @@ type AnswerInput struct {
 	Text    string          `json:"text,omitempty"`
 	Verdict string          `json:"verdict,omitempty"`
 	Files   []media.FileRef `json:"files,omitempty"`
+	// Artifacts are your uploads and canvases to attach: agents on the
+	// asking agent's machine get access to each (R16).
+	Artifacts []string `json:"artifacts,omitempty"`
 }
 
 // ReplyInput is a note, verdict, pinned comment or sketch on a post.
@@ -74,6 +78,8 @@ type ReplyInput struct {
 	Spot    *Spot           `json:"spot,omitempty"`
 	Files   []media.FileRef `json:"files,omitempty"`
 	Extra   json.RawMessage `json:"extra,omitempty"` // sketch: text labels
+	// Artifacts are your uploads and canvases to attach, as in AnswerInput.
+	Artifacts []string `json:"artifacts,omitempty"`
 }
 
 // ReplyOutput is the reply the owner just added.

@@ -1,14 +1,23 @@
 -- name: CreateThread :exec
-INSERT INTO threads (id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, read_at, author)
+INSERT INTO threads (id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, read_at, author,
+  kind, unpublished)
 VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(session_id), sqlc.arg(machine_id), sqlc.arg(title), sqlc.arg(status),
-  sqlc.arg(next_seq), sqlc.arg(created_at), sqlc.arg(updated_at), sqlc.arg(read_at), sqlc.arg(author));
+  sqlc.arg(next_seq), sqlc.arg(created_at), sqlc.arg(updated_at), sqlc.arg(read_at), sqlc.arg(author), sqlc.arg(kind),
+  sqlc.arg(unpublished));
 
 -- name: GetThread :one
 SELECT * FROM threads WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 
+-- name: LockThread :execrows
+-- Takes the thread's row lock until the transaction ends (a write to the
+-- row, which both engines hold until commit), so a change read after it
+-- and written back can't undo another change made meanwhile.
+UPDATE threads SET next_seq = next_seq WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
+
 -- name: UpdateThread :exec
 UPDATE threads SET session_id = sqlc.arg(session_id), title = sqlc.arg(title), status = sqlc.arg(status),
-  next_seq = sqlc.arg(next_seq), updated_at = sqlc.arg(updated_at), read_at = sqlc.arg(read_at)
+  next_seq = sqlc.arg(next_seq), updated_at = sqlc.arg(updated_at), read_at = sqlc.arg(read_at),
+  unpublished = sqlc.arg(unpublished)
 WHERE id = sqlc.arg(id);
 
 -- name: LatestOpenThread :one
@@ -18,7 +27,7 @@ ORDER BY updated_at DESC LIMIT 1;
 
 -- name: GetThreadRow :one
 SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_seq, t.created_at, t.updated_at, t.read_at, t.author,
-  COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent,
+  t.kind, t.unpublished, COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent,
   t.post_count, t.open_questions
 FROM threads t
 LEFT JOIN machines m ON m.id = t.machine_id
@@ -27,7 +36,7 @@ WHERE t.owner_id = sqlc.arg(owner_id) AND t.id = sqlc.arg(id);
 
 -- name: ListThreadsAll :many
 SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_seq, t.created_at, t.updated_at, t.read_at, t.author,
-  COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent,
+  t.kind, t.unpublished, COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent,
   t.post_count, t.open_questions
 FROM threads t
 LEFT JOIN machines m ON m.id = t.machine_id
@@ -37,19 +46,21 @@ ORDER BY t.updated_at DESC
 LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
 
 -- name: ListThreadsPage :many
+-- The agents' list: unpublished artifacts are left out here, as no agent
+-- may see them, so a few of them at the top never cost a second page.
 SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_seq, t.created_at, t.updated_at, t.read_at, t.author,
-  COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent,
+  t.kind, t.unpublished, COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent,
   t.post_count, t.open_questions
 FROM threads t
 LEFT JOIN machines m ON m.id = t.machine_id
 LEFT JOIN agent_sessions s ON s.id = t.session_id
-WHERE t.owner_id = sqlc.arg(owner_id)
+WHERE t.owner_id = sqlc.arg(owner_id) AND NOT t.unpublished
 ORDER BY t.updated_at DESC, t.id
 LIMIT CAST(sqlc.arg(row_limit) AS BIGINT) OFFSET CAST(sqlc.arg(row_offset) AS BIGINT);
 
 -- name: ListThreadsOpen :many
 SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_seq, t.created_at, t.updated_at, t.read_at, t.author,
-  COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent,
+  t.kind, t.unpublished, COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent,
   t.post_count, t.open_questions
 FROM threads t
 LEFT JOIN machines m ON m.id = t.machine_id
@@ -60,7 +71,7 @@ LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
 
 -- name: ListThreadsOpenOnMachine :many
 SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_seq, t.created_at, t.updated_at, t.read_at, t.author,
-  COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent,
+  t.kind, t.unpublished, COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent,
   COALESCE(s.id, '') AS holder_id, COALESCE(s.last_used_at, 0) AS holder_last_used, s.revoked_at AS holder_revoked_at,
   t.post_count, t.open_questions
 FROM threads t
@@ -125,10 +136,11 @@ SELECT * FROM questions WHERE owner_id = sqlc.arg(owner_id) AND thread_id = sqlc
 
 -- name: CreateReply :exec
 INSERT INTO replies (id, owner_id, thread_id, post_id, question_id, session_id, kind, choice, text, verdict, spot, files,
-  extra, seq, created_at, delivered_at, agent_reply, agent_reply_at)
+  extra, seq, created_at, delivered_at, agent_reply, agent_reply_at, artifacts)
 VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(thread_id), sqlc.arg(post_id), sqlc.arg(question_id), sqlc.arg(session_id),
   sqlc.arg(kind), sqlc.arg(choice), sqlc.arg(text), sqlc.arg(verdict), sqlc.arg(spot), sqlc.arg(files), sqlc.arg(extra),
-  sqlc.arg(seq), sqlc.arg(created_at), sqlc.narg(delivered_at), sqlc.arg(agent_reply), sqlc.narg(agent_reply_at));
+  sqlc.arg(seq), sqlc.arg(created_at), sqlc.narg(delivered_at), sqlc.arg(agent_reply), sqlc.narg(agent_reply_at),
+  sqlc.arg(artifacts));
 
 -- name: GetReply :one
 SELECT * FROM replies WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);

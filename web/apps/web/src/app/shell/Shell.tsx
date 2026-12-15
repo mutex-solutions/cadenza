@@ -2,6 +2,7 @@ import { Suspense, useEffect } from "react";
 import { tabTitle } from "@cadenza/core";
 import { S } from "@cadenza/strings";
 import { ToastView } from "@cadenza/ui-web";
+import { UploadHost } from "../../features/artifact/upload/UploadHost.tsx";
 import { Sidebar } from "../../features/library/Sidebar.tsx";
 import { useLibrary, useSections } from "../../features/library/useLibrary.ts";
 import { useKeysHelp } from "../help.ts";
@@ -78,6 +79,7 @@ export function Shell() {
         {S.app.skip}
       </a>
       {body}
+      <UploadHost />
       <ToastView toaster={toaster} />
       {help && <KeysHelp />}
     </>

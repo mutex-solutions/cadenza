@@ -40,7 +40,7 @@ export function machineLine(m: Machine, sessions: number, now: number = Date.now
 }
 
 /** What a session is called on screen: "Claude Code in …/shop/web". */
-export function sessionName(s: Session): string {
+export function sessionLabel(s: Session): string {
   const where = s.repo || s.cwd;
   return where ? `${agentLabel(s.agent)} in ${shortPath(where)}` : agentLabel(s.agent);
 }

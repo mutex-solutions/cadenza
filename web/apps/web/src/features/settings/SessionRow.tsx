@@ -1,11 +1,11 @@
-import { agentLabel, sessionLine, sessionName, type Session, type SettingsStore } from "@cadenza/core";
+import { agentLabel, sessionLine, sessionLabel, type Session, type SettingsStore } from "@cadenza/core";
 import { ErrorText } from "../../components/ErrorText.tsx";
 import { useAction } from "../../lib/useAsync.ts";
 import type { Say } from "./Notice.tsx";
 
 /** One live agent session; revoking stops its key without removing the machine. */
 export function SessionRow({ session: s, store, say }: { session: Session; store: SettingsStore; say: Say }) {
-  const name = sessionName(s);
+  const name = sessionLabel(s);
   const revoke = useAction(async () => {
     await store.revokeSession(s.id);
     say(`Revoked ${agentLabel(s.agent)}. Copies it already downloaded stay on ${s.machine}`);

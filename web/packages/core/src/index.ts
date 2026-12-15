@@ -10,6 +10,7 @@ export type { Connection, EventSourceFactory, EventSourceLike, SyncOptions, Sync
 export { MAX_IMAGE_SIDE, PREVIEW_SIDE, WEBP_QUALITY, browserImageConverter, fitWithin, withExtension } from "./image.ts";
 export type { BrowserImageDeps, ConvertedImage, ImageConverter } from "./image.ts";
 export { agentLabel, clock, fileSize, postLabel, statusLabel, timeAgo } from "./format.ts";
+export * from "./artifact/index.ts";
 export { ACCESS_LEVELS, DEFAULT_LEVEL, levelChangedMessage, levelTitle, narrowingNote } from "./settings/levels.ts";
 export type { AccessLevel } from "./settings/levels.ts";
 export {
@@ -20,12 +21,12 @@ export {
   normalizeCode,
   pairFromLink,
   sessionLine,
-  sessionName,
+  sessionLabel,
   sessionsOn,
   shortPath,
 } from "./settings/machines.ts";
 export { grantRemovedMessage, grantedArtifacts, groupGrants, muteName, requestLine, subjectName, titleOf } from "./settings/permissions.ts";
-export type { Names, PermissionGroup, PermissionRow } from "./settings/permissions.ts";
+export type { PermissionGroup, PermissionNames, PermissionRow } from "./settings/permissions.ts";
 export { SettingsStore, settingsEvent } from "./settings/store.ts";
 export type { SettingsState } from "./settings/store.ts";
 export {

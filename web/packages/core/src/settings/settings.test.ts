@@ -8,7 +8,7 @@ import {
   normalizeCode,
   pairFromLink,
   sessionLine,
-  sessionName,
+  sessionLabel,
   sessionsOn,
   shortPath,
 } from "./machines.ts";
@@ -90,8 +90,8 @@ describe("machines and sessions", () => {
   });
 
   it("names a session by agent and where it works", () => {
-    expect(sessionName(session("s1", "m1"))).toBe("Claude Code in github.com/acme/shop");
-    expect(sessionName(session("s1", "m1", { repo: undefined, cwd: undefined, agent: "codex" }))).toBe("Codex");
+    expect(sessionLabel(session("s1", "m1"))).toBe("Claude Code in github.com/acme/shop");
+    expect(sessionLabel(session("s1", "m1", { repo: undefined, cwd: undefined, agent: "codex" }))).toBe("Codex");
     expect(sessionLine(session("s1", "m1"), NOW)).toBe("active 1 min ago");
     expect(sessionLine(session("s1", "m1", { last_used_at: 0 }), NOW)).toMatch(/^started /);
   });

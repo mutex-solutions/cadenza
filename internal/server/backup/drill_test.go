@@ -129,7 +129,8 @@ func engines() []engine {
 }
 
 // seed fills a store the way the server does: an owner, a paired machine,
-// an agent's post with a file, a question and its answer.
+// an agent's post with a file, a question, the owner's upload attached to
+// its answer, and a canvas draft.
 func seed(t *testing.T, st stores, blobDir, title string) {
 	t.Helper()
 	clock, bus := kernel.SystemClock{}, eventlog.NewBus(0)
@@ -183,13 +184,35 @@ func seed(t *testing.T, st stores, blobDir, title string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := lib.Answer(ctx, owner.Owner, q.QuestionID, spec.AnswerInput{Choice: "yes", Text: "go"}); err != nil {
-		t.Fatal(err)
-	}
+	seedOwnerWork(t, lib, owner.Owner, q.QuestionID, ref, title)
 	if err := lib.Star(ctx, owner.Owner, show.ThreadID); err != nil {
 		t.Fatal(err)
 	}
 	seedAccess(t, st, acc, m, a, show.ThreadID)
+}
+
+// seedOwnerWork adds the owner's own work: an upload attached to the
+// answer to question (a grant from a reply), a canvas draft, and a deleted
+// upload.
+func seedOwnerWork(t *testing.T, lib *library.Service, owner kernel.OwnerID, question string, ref media.FileRef, title string) {
+	t.Helper()
+	up, err := lib.Upload(ctx, owner, spec.UploadArtifactInput{Title: "Brand " + title, Files: []media.FileRef{ref}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := lib.SaveDraft(ctx, owner, spec.DraftInput{Title: "Notes " + title, Body: "draft", Files: []media.FileRef{ref}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := lib.Answer(ctx, owner, question, spec.AnswerInput{Choice: "yes", Text: "go", Artifacts: []string{up.ArtifactID}}); err != nil {
+		t.Fatal(err)
+	}
+	gone, err := lib.Upload(ctx, owner, spec.UploadArtifactInput{Title: "Old " + title, Files: []media.FileRef{ref}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := lib.Delete(ctx, owner, gone.ArtifactID); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // seedAccess fills every permission table: the level, an artifact's rule, a
@@ -404,7 +427,7 @@ func same(t *testing.T, eng engine, src, dst backup.Target) {
 			t.Errorf("table %s differs:\n src %v\n dst %v", table, rows, got[table])
 		}
 	}
-	if len(got) != len(want) || len(want["events"]) == 0 {
+	if len(got) != len(want) || len(want["events"]) == 0 || len(want["drafts"]) == 0 || len(want["deleted_artifacts"]) == 0 {
 		t.Fatalf("tables: %d vs %d", len(got), len(want))
 	}
 	if a, b := listFiles(t, filepath.Join(src.BlobDir, "sha256")), listFiles(t, filepath.Join(dst.BlobDir, "sha256")); !slices.Equal(a, b) || len(a) != 1 {

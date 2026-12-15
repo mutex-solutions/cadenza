@@ -1,0 +1,40 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { ThreadView } from "@cadenza/core";
+import { useServices, useSync } from "../../app/services.tsx";
+
+/**
+ * One artifact from the sync store: the saved copy at once, then the
+ * server's. Opening it marks it read, and so does any change that arrives
+ * while it's open and on screen.
+ */
+export function useArtifactView(id: string): { view?: ThreadView; error: unknown; refresh: () => void } {
+  const { sync } = useServices();
+  const view: ThreadView | undefined = useSync().threads[id];
+  const [error, setError] = useState<unknown>(null);
+
+  useEffect(() => {
+    setError(null);
+    sync.openThread(id).catch((e: unknown) => setError(e));
+  }, [id, sync]);
+
+  const loaded = view !== undefined;
+  const unread = view?.thread.unread === true;
+  const markedOnce = useRef<string | null>(null);
+  useEffect(() => {
+    if (!loaded || document.visibilityState === "hidden") return;
+    if (unread || markedOnce.current !== id) {
+      markedOnce.current = id;
+      void sync.markRead(id);
+    }
+  }, [id, loaded, unread, sync]);
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === "visible" && sync.getState().threads[id]?.thread.unread) void sync.markRead(id);
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [id, sync]);
+
+  const refresh = useCallback(() => void sync.refreshThread(id).catch((e: unknown) => setError(e)), [id, sync]);
+  return { view, error, refresh };
+}

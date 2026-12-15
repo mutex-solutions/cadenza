@@ -80,6 +80,9 @@ type Reply struct {
 	Spot       *spec.Spot
 	Files      []media.FileRef
 	Extra      json.RawMessage
+	// Artifacts are the owner's artifacts attached to the reply; the
+	// agents on the thread's machine were given access to each (R16).
+	Artifacts []string
 	// Seq orders delivery; it is the number of the reply.added event.
 	Seq          int64
 	CreatedAt    time.Time
@@ -104,5 +107,6 @@ func (r ThreadRow) Summary() spec.ThreadSummary {
 	return spec.ThreadSummary{
 		ID: r.ID, Title: r.Title, Status: r.Status, Machine: r.MachineName, Agent: r.Agent,
 		Posts: r.Posts, Open: r.OpenQuestions, UpdatedAt: kernel.Millis(r.UpdatedAt), Unread: r.Unread(),
+		Kind: r.Kind, Unpublished: r.Unpublished,
 	}
 }

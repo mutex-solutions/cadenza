@@ -1,5 +1,5 @@
 import type { AccessRequest, Grant, Machine, Mute, Session } from "../api.gen.ts";
-import { sessionName } from "./machines.ts";
+import { sessionLabel } from "./machines.ts";
 
 /** Who a grant, mute or request is for, by name: "Agents on vm0" or "Claude Code in …/shop". */
 export function subjectName(scope: string, id: string, machines: readonly Machine[], sessions: readonly Session[]): string {
@@ -8,7 +8,7 @@ export function subjectName(scope: string, id: string, machines: readonly Machin
     return m ? `Agents on ${m.name}` : "A removed machine";
   }
   const s = sessions.find((x) => x.id === id);
-  return s ? sessionName(s) : "An ended session";
+  return s ? sessionLabel(s) : "An ended session";
 }
 
 /** One row in "All permissions": an artifact readable through a grant. */
@@ -25,8 +25,8 @@ export interface PermissionGroup {
   rows: PermissionRow[];
 }
 
-/** Names to show: artifact titles by id, plus the machines and sessions grants name. */
-export interface Names {
+/** PermissionNames to show: artifact titles by id, plus the machines and sessions grants name. */
+export interface PermissionNames {
   titles: ReadonlyMap<string, string>;
   machines: readonly Machine[];
   sessions: readonly Session[];
@@ -38,7 +38,7 @@ export function titleOf(id: string, titles: ReadonlyMap<string, string>): string
 }
 
 /** Groups grants by machine or session for the review list (R80), newest first inside each. */
-export function groupGrants(grants: readonly Grant[], names: Names): PermissionGroup[] {
+export function groupGrants(grants: readonly Grant[], names: PermissionNames): PermissionGroup[] {
   const groups = new Map<string, PermissionGroup>();
   const sorted = [...grants].sort((a, b) => b.created_at - a.created_at);
   for (const g of sorted) {
@@ -68,13 +68,13 @@ export function grantRemovedMessage(title: string): string {
 }
 
 /** The line describing a waiting access request: "Agents on vm0 want to read “Plan”". */
-export function requestLine(r: AccessRequest, names: Names): string {
+export function requestLine(r: AccessRequest, names: PermissionNames): string {
   const who = subjectName("session", r.session_id, names.machines, names.sessions);
   return `${who} wants to read “${titleOf(r.artifact_id, names.titles)}”`;
 }
 
 /** A mute's line in the list: who it silences. */
-export function muteName(m: Mute, names: Names): string {
+export function muteName(m: Mute, names: PermissionNames): string {
   const who = subjectName(m.scope, m.subject_id, names.machines, names.sessions);
   return m.scope === "machine" ? who.replace(/^Agents on /, "") : who;
 }

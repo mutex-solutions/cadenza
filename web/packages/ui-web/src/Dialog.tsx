@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { focusables } from "./focus.ts";
+import { focusables, trapTab } from "./focus.ts";
 
 export interface DialogProps {
   title: string;
@@ -32,18 +32,7 @@ export function Dialog({ title, onClose, children, className }: DialogProps) {
       onClose();
       return;
     }
-    if (e.key !== "Tab" || !box.current) return;
-    const f = focusables(box.current);
-    const first = f[0];
-    const last = f[f.length - 1];
-    if (!first || !last) return;
-    if (e.shiftKey && document.activeElement === first) {
-      e.preventDefault();
-      last.focus();
-    } else if (!e.shiftKey && document.activeElement === last) {
-      e.preventDefault();
-      first.focus();
-    }
+    if (box.current) trapTab(e, box.current);
   };
 
   return createPortal(

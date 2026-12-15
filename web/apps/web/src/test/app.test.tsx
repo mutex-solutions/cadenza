@@ -98,6 +98,11 @@ describe("shell", () => {
     "GET /v1/library": () => libPage([libItem("t1", { title: "Checkout redesign", needs_you: true, open_questions: 1 }), libItem("t2")]),
     "GET /v1/threads/t1": () => ({ body: { thread: thread("t1", { title: "Checkout redesign" }), posts: [], questions: [], replies: [] } }),
     "POST /v1/threads/t1/read": () => ({ body: {} }),
+    "GET /v1/artifacts/t1/access": () => ({ body: { artifact_id: "t1", rule: "follow", hidden: false, grants: [] } }),
+    "GET /v1/access": () => ({ body: { level: 2 } }),
+    "GET /v1/access-requests": () => ({ body: { requests: [] } }),
+    "GET /v1/machines": () => ({ body: { machines: [] } }),
+    "GET /v1/sessions": () => ({ body: { sessions: [] } }),
   };
 
   it("lands on the full-page library and counts what needs you in the tab title", async () => {
@@ -115,12 +120,12 @@ describe("shell", () => {
     expect(location.pathname).toBe("/a/t1");
     const side = await screen.findByRole("complementary", { name: "Sidebar" });
     expect(side.querySelector("[aria-current='page']")?.textContent).toContain("Checkout redesign");
-    expect(await screen.findByText("The agent hasn't shown anything in this thread yet.")).toBeTruthy();
+    expect(await screen.findByText("Nothing here yet.")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Hide sidebar" }));
     expect(screen.queryByRole("complementary", { name: "Sidebar" })).toBeNull();
     const nav = screen.getByRole("navigation", { name: "Where this is" });
-    expect(nav.textContent).toMatch(/^Library›vm0›shop-web›Checkout redesign/);
+    expect(nav.textContent).toMatch(/^Library›\s*vm-03›\s*Claude Code›\s*Checkout redesign/);
     fireEvent.keyDown(document.body, { key: "L", shiftKey: true });
     expect(await screen.findByRole("complementary", { name: "Sidebar" })).toBeTruthy();
   });

@@ -90,6 +90,7 @@ export function thread(id: string, extra: Partial<ThreadSummary> = {}): ThreadSu
     posts: 1,
     open_questions: 0,
     updated_at: Date.now() - 60_000,
+    kind: "post",
     ...extra,
   };
 }
