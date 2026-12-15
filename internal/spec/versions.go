@@ -85,7 +85,8 @@ func NewerCLI(cli, server string) (msg, fix string) {
 // than minimum. A development build ("dev") or an empty minimum is never
 // older; an empty v is older than any release.
 func VersionOlder(v, minimum string) bool {
-	if v == "dev" || minimum == "" {
+	// A build from a commit ("f8a38eb") is a development build, never older.
+	if v == "dev" || minimum == "" || (v != "" && !isRelease(v)) {
 		return false
 	}
 	pv, pm := strings.Split(strings.TrimPrefix(v, "v"), "."), strings.Split(strings.TrimPrefix(minimum, "v"), ".")
