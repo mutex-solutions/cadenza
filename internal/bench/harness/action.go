@@ -66,6 +66,9 @@ var Unmeasured = map[string]string{
 	"mute-remove":       "needs a mute; one indexed delete and its event",
 	"access-request-decide": "each call needs an open request, at most 5 per session; " +
 		"asking (artifact-request) and granting (grant-add) are measured",
+	"access-request-wait": "holds the call until the owner answers; its check is one indexed read of the request",
+	"reply-take-back": "each call needs a reply the agent has not picked up; one conditional delete and its event, " +
+		"like grant-remove",
 }
 
 // background returns the call the background mix makes.

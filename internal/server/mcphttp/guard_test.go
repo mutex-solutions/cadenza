@@ -19,8 +19,14 @@ func TestEveryToolIsAGuardedEndpoint(t *testing.T) {
 		reachable[e.Name] = e.Guard
 	}
 	for _, name := range mcptools.ToolNames(true) {
-		if g, ok := reachable[name]; !ok || g == "" {
-			t.Errorf("tool %s has no guarded agent endpoint of the same name", name)
+		endpoints, ok := mcptools.Calls[name]
+		if !ok {
+			endpoints = []string{name}
+		}
+		for _, e := range endpoints {
+			if g, ok := reachable[e]; !ok || g == "" {
+				t.Errorf("tool %s calls %s, which is not a guarded agent endpoint", name, e)
+			}
 		}
 	}
 }

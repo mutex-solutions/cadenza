@@ -109,10 +109,10 @@ ORDER BY p.seq, a.idx;
 
 -- name: CreateQuestion :exec
 INSERT INTO questions (id, owner_id, thread_id, post_id, session_id, text, text_html, choices, waiting, notify_title,
-  status, replaced_by, retry_id, created_at, closed_at)
+  status, replaced_by, retry_id, created_at, closed_at, review)
 VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(thread_id), sqlc.arg(post_id), sqlc.arg(session_id), sqlc.arg(text),
   sqlc.arg(text_html), sqlc.arg(choices), sqlc.arg(waiting), sqlc.arg(notify_title), sqlc.arg(status),
-  sqlc.arg(replaced_by), sqlc.arg(retry_id), sqlc.arg(created_at), sqlc.narg(closed_at));
+  sqlc.arg(replaced_by), sqlc.arg(retry_id), sqlc.arg(created_at), sqlc.narg(closed_at), sqlc.arg(review));
 
 -- name: GetQuestion :one
 SELECT * FROM questions WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);

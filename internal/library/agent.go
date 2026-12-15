@@ -25,6 +25,9 @@ func (s *Service) Show(ctx context.Context, a Actor, in spec.ShowInput) (spec.Sh
 	if err != nil {
 		return spec.ShowOutput{}, err
 	}
+	if err := c.withReview(in.Review); err != nil {
+		return spec.ShowOutput{}, err
+	}
 	if err := s.fileUse(a).checkUse(ctx, c.refs); err != nil {
 		return spec.ShowOutput{}, err
 	}
@@ -89,7 +92,7 @@ func (s *Service) postIn(ctx context.Context, r Repo, rec *recorder, a Actor, pl
 		return out, nil
 	}
 	q, err := s.newQuestion(ctx, r, rec, a, t, questionSpec{postID: post.ID, text: pl.question.Text, choices: pl.question.Choices,
-		waiting: true, notify: pl.in.Notify, retryID: "post:" + pl.in.RetryID, at: now})
+		waiting: true, review: pl.question.Review, notify: pl.in.Notify, retryID: "post:" + pl.in.RetryID, at: now})
 	if err != nil {
 		return spec.ShowOutput{}, err
 	}
@@ -116,11 +119,31 @@ func checkShow(in spec.ShowInput) error {
 }
 
 // checked is a post's attachments after checking: what to store, the files
-// they use and the question a template asks, if any.
+// they use, the question a template asks, if any, and whether a template
+// asks for review by default.
 type checked struct {
 	atts     []Attachment
 	refs     []media.FileRef
 	question *TemplateQuestion
+	review   bool
+}
+
+// withReview adds the review question a post asks for (R32): with --review,
+// or by its template's default. A post that already asks a question can't
+// ask for review too; a template's default then gives way.
+func (c *checked) withReview(asked bool) error {
+	if !asked && !c.review {
+		return nil
+	}
+	if c.question != nil {
+		if asked {
+			return kernel.Invalid("this post already asks a question, so it can't also ask for review").
+				WithFix("leave out --review, or post the options in a separate post")
+		}
+		return nil
+	}
+	c.question = &TemplateQuestion{Text: spec.ReviewQuestion, Review: true}
+	return nil
 }
 
 // checkAttachments checks every attachment and collects its files, before
@@ -159,6 +182,7 @@ func (s *Service) checkTemplate(ctx context.Context, a Actor, i int, at spec.Att
 	for _, f := range tc.Files {
 		c.addFile(f)
 	}
+	c.review = c.review || tc.Review
 	if tc.Question == nil {
 		return nil
 	}

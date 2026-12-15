@@ -43,7 +43,9 @@ type QuestionView struct {
 	Waiting    bool     `json:"waiting"`
 	Status     string   `json:"status"`
 	ReplacedBy string   `json:"replaced_by,omitempty"`
-	CreatedAt  int64    `json:"created_at"`
+	// Review: the agent asks for the owner's OK, answered with a verdict.
+	Review    bool  `json:"review,omitempty"`
+	CreatedAt int64 `json:"created_at"`
 }
 
 // ReplyView is one owner reply with the agent's answer and delivery state.
@@ -54,11 +56,13 @@ type ReplyView struct {
 	Delivered    bool   `json:"delivered"`
 }
 
-// AnswerInput answers a question.
+// AnswerInput answers a question. A review question takes a Verdict
+// (approve, or request_changes, usually with Text) instead of a choice.
 type AnswerInput struct {
-	Choice string          `json:"choice,omitempty"`
-	Text   string          `json:"text,omitempty"`
-	Files  []media.FileRef `json:"files,omitempty"`
+	Choice  string          `json:"choice,omitempty"`
+	Text    string          `json:"text,omitempty"`
+	Verdict string          `json:"verdict,omitempty"`
+	Files   []media.FileRef `json:"files,omitempty"`
 	// Artifacts are your uploads and canvases to attach: agents on the
 	// asking agent's machine get access to each (R16).
 	Artifacts []string `json:"artifacts,omitempty"`
@@ -114,6 +118,7 @@ const (
 	EventQuestionChanged = "question.changed"
 	EventReplyAdded      = "reply.added"
 	EventReplyDelivered  = "reply.delivered"
+	EventReplyTakenBack  = "reply.taken_back" // the owner took back a reply the agent had not picked up
 	EventAgentReplied    = "reply.agent_replied"
 	EventMachineChanged  = "machine.changed"
 	// Who can read what. The event's thread is the artifact, when there is one.

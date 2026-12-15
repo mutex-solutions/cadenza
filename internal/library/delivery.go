@@ -12,7 +12,7 @@ import (
 // Responses lists what the owner sent since the session's last
 // acknowledgement. Nothing is marked delivered until Ack (plan gap G-6).
 func (s *Service) Responses(ctx context.Context, a Actor) (spec.ResponsesOutput, error) {
-	cursor, err := s.store.GetCursor(ctx, a.SessionID)
+	cursor, hasUpdates, err := s.store.InboxState(ctx, a.Owner, a.SessionID)
 	if err != nil {
 		return spec.ResponsesOutput{}, err
 	}
@@ -42,7 +42,12 @@ func (s *Service) Responses(ctx context.Context, a Actor) (spec.ResponsesOutput,
 		out.Items = append(out.Items, resp)
 		out.Cursor = reps[i].Seq
 	}
-	out.NextStep = NextStep(out.Items)
+	if hasUpdates {
+		if out.Updates, err = s.updates(ctx, a); err != nil {
+			return out, err
+		}
+	}
+	out.NextStep = withUpdates(NextStep(out.Items), out.Updates)
 	return out, nil
 }
 
@@ -95,7 +100,8 @@ func (s *Service) AckReplies(ctx context.Context, a Actor, cursor int64, replyID
 }
 
 // markDelivered marks the listed replies delivered and returns how many were
-// not already.
+// not already. A reply the owner takes back at the same moment is gone: only
+// one of the two changes an undelivered reply (see TakeBack).
 func markDelivered(ctx context.Context, r Repo, a Actor, replyIDs []string, now time.Time) (int, error) {
 	marked := 0
 	for _, id := range replyIDs {
@@ -111,9 +117,16 @@ func markDelivered(ctx context.Context, r Repo, a Actor, replyIDs []string, now 
 		if rep.DeliveredAt != nil {
 			continue
 		}
-		rep.DeliveredAt = &now
-		if err := r.UpdateReply(ctx, rep); err != nil {
+		ok, err := r.MarkReplyDelivered(ctx, a.Owner, id, now)
+		if err != nil {
 			return marked, err
+		}
+		if !ok {
+			// Delivered by another acknowledgement meanwhile, or taken back.
+			if _, err := r.GetReply(ctx, a.Owner, id); err != nil {
+				return marked, orTakenBack(err, id)
+			}
+			continue
 		}
 		marked++
 	}

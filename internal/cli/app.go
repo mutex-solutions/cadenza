@@ -77,6 +77,7 @@ type command struct {
 var runners = map[string]func(ctx context.Context, a *App, args []string) error{
 	"login": cmdLogin, "logout": cmdLogout, "post": cmdShow, "ask": cmdAsk, "wait": cmdWait, "inbox": cmdResponses,
 	"reply": cmdReply, "done": cmdDone, "threads": cmdThreads, "templates": cmdTemplates, "add-template": cmdMakeTemplate,
+	"list": cmdList, "open": cmdOpen, "plan-check": cmdPlanCheck,
 	"setup": cmdSetup, "mcp": cmdMCP, "status": cmdStatus, "version": cmdVersion, "upgrade": cmdUpgrade,
 }
 

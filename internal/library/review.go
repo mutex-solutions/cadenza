@@ -1,0 +1,100 @@
+package library
+
+import (
+	"context"
+	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/spec"
+)
+
+// Reviews and taking answers back (R32, ADR-0006). A review is a question
+// answered with a verdict. The owner can take back a reply until the agent
+// picks it up: acknowledges it (responses-ack, which `cadenza wait` and
+// `cadenza inbox` send once files are saved). Both sides change the reply
+// only while it is undelivered, so exactly one of them wins; an agent whose
+// acknowledgement loses is told the reply is gone, and the CLI never shows it.
+
+// answerQuestion closes q with the owner's answer: a verdict for a review, a
+// choice or text otherwise.
+func answerQuestion(q *Question, in spec.AnswerInput, now time.Time) error {
+	if q.Review && in.Choice != "" {
+		return kernel.Invalid("question %s asks for your OK, not a choice", q.ID).
+			WithFix("answer it with verdict %q or %q", spec.VerdictApprove, spec.VerdictRequestChanges)
+	}
+	if q.Review || in.Verdict != "" {
+		return q.Decide(in.Verdict, now)
+	}
+	return q.Answer(in.Choice, in.Text, now)
+}
+
+// TakeBack removes a reply the agent has not picked up yet; an answer opens
+// its question again. Once the agent has it, it stays: the owner sends a new
+// reply instead. A verdict changed the thread's status, so the owner changes
+// the status instead.
+func (s *Service) TakeBack(ctx context.Context, owner kernel.OwnerID, id string) error {
+	now := s.clock.Now()
+	return s.tx(ctx, func(r Repo, rec *recorder) error {
+		rep, err := r.GetReply(ctx, owner, id)
+		if err != nil {
+			return err
+		}
+		switch {
+		case rep.Kind == spec.ReplyVerdict:
+			return kernel.Conflict("a verdict can't be taken back").WithFix("set the thread's status instead")
+		case rep.DeliveredAt != nil:
+			return pickedUp(id)
+		}
+		t, err := r.GetThread(ctx, owner, rep.ThreadID)
+		if err != nil {
+			return err
+		}
+		// The question first: it locks the thread, the order adopting a
+		// thread takes too.
+		if err := s.reopen(ctx, r, rec, t, rep, now); err != nil {
+			return err
+		}
+		taken, err := r.TakeBackReply(ctx, owner, id)
+		if err != nil {
+			return err
+		}
+		if !taken {
+			return pickedUp(id)
+		}
+		_, err = rec.add(ctx, ownerEvent(owner, spec.EventReplyTakenBack, t, rep.ID, now))
+		return err
+	})
+}
+
+// reopen opens the question an answer answered, if rep is one.
+func (s *Service) reopen(ctx context.Context, r Repo, rec *recorder, t *Thread, rep *Reply, now time.Time) error {
+	if rep.Kind != spec.ReplyAnswer || rep.QuestionID == "" {
+		return nil
+	}
+	q, err := r.GetQuestion(ctx, rep.Owner, rep.QuestionID)
+	if err != nil {
+		return err
+	}
+	if err := q.Reopen(); err != nil {
+		return err
+	}
+	if err := r.UpdateQuestion(ctx, q); err != nil {
+		return err
+	}
+	_, err = rec.add(ctx, ownerEvent(rep.Owner, spec.EventQuestionChanged, t, q.ID, now))
+	return err
+}
+
+// pickedUp is the error for taking back a reply the agent already has.
+func pickedUp(id string) error {
+	return kernel.Conflict("the agent already picked up reply %s", id).WithFix("send a new reply instead")
+}
+
+// orTakenBack says a reply that is gone was taken back; any other error
+// passes through.
+func orTakenBack(err error, id string) error {
+	if kernel.Is(err, kernel.KindNotFound) {
+		return kernel.NotFound("reply %s was taken back", id).WithFix("wait again or check your inbox: the owner may send another")
+	}
+	return err
+}

@@ -126,11 +126,23 @@ func (s *Service) Test(ctx context.Context, owner kernel.OwnerID) (sent int, err
 	return s.sendAll(ctx, owner, Message{Title: "Cadenza", Body: "Test notification: this device will get Cadenza alerts.", URL: "/"}, "")
 }
 
+// Bodies of the notifications. They never quote the agent: its words show
+// only in the app (ADR-0016).
+const (
+	bodyQuestion = "Has a question for you."
+	bodyWaiting  = "Is waiting for your answer."
+	bodyReview   = "Wants your OK."
+	bodyRequest  = "Wants to read an artifact. Open the request to answer."
+)
+
 // Handle decides whether an event needs the owner and, if so, notifies.
+// An access request notifies once: a repeat merges into it and a muted
+// agent's is refused, so neither makes an event. Its notification opens the
+// artifact with the request and never approves it (R13).
 func (s *Service) Handle(ctx context.Context, e eventlog.Event) error {
 	var body string
 	switch e.Kind {
-	case spec.EventQuestionAsked, spec.EventPostAdded, spec.EventThreadReady:
+	case spec.EventQuestionAsked, spec.EventPostAdded, spec.EventThreadReady, spec.EventAccessRequested:
 	default:
 		return nil
 	}
@@ -139,11 +151,10 @@ func (s *Service) Handle(ctx context.Context, e eventlog.Event) error {
 		return err
 	}
 	switch e.Kind {
+	case spec.EventAccessRequested:
+		body = bodyRequest
 	case spec.EventQuestionAsked:
-		body = "Has a question for you."
-		if info.Waiting {
-			body = "Is waiting for your answer."
-		}
+		body = questionBody(info)
 	case spec.EventPostAdded:
 		if !info.FirstPost {
 			last, err := s.repo.LastSentForThread(ctx, e.Owner, e.ThreadID)
@@ -159,8 +170,22 @@ func (s *Service) Handle(ctx context.Context, e eventlog.Event) error {
 		body = "Finished: ready for your review."
 	}
 	msg := Message{Title: Title(info.Agent, info.Machine, info.Title), Body: body, ThreadID: e.ThreadID, URL: "/t/" + e.ThreadID}
+	if e.Kind == spec.EventAccessRequested {
+		msg.Data = map[string]string{"request": e.RefID}
+	}
 	_, err = s.sendAll(ctx, e.Owner, msg, e.ThreadID)
 	return err
+}
+
+// questionBody is what a question's notification says.
+func questionBody(info library.EventInfo) string {
+	switch {
+	case info.Review:
+		return bodyReview
+	case info.Waiting:
+		return bodyWaiting
+	}
+	return bodyQuestion
 }
 
 // Title is "<agent> · <machine> — <title>", e.g.

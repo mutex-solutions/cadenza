@@ -16,6 +16,11 @@ func NextStep(items []spec.Response) string {
 	var answers, comments, notes, sketches int
 	var approved, changes bool
 	for _, it := range items {
+		// A verdict, or the answer to a review; the latest one wins.
+		if it.Verdict != "" {
+			approved = it.Verdict == spec.VerdictApprove
+			changes = it.Verdict == spec.VerdictRequestChanges
+		}
 		switch it.Kind {
 		case spec.ReplyAnswer:
 			answers++
@@ -25,10 +30,6 @@ func NextStep(items []spec.Response) string {
 			notes++
 		case spec.ReplySketch:
 			sketches++
-		case spec.ReplyVerdict:
-			// The latest verdict wins.
-			approved = it.Verdict == spec.VerdictApprove
-			changes = it.Verdict == spec.VerdictRequestChanges
 		}
 	}
 	var parts []string

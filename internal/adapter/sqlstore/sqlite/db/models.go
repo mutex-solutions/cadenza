@@ -56,6 +56,14 @@ type ArtifactFile struct {
 	ThreadID string
 }
 
+type ArtifactRead struct {
+	OwnerID    string
+	SessionID  string
+	ArtifactID string
+	Version    int64
+	UpdatedAt  int64
+}
+
 type Attachment struct {
 	PostID   string
 	Idx      int64
@@ -212,6 +220,7 @@ type Question struct {
 	RetryID     string
 	CreatedAt   int64
 	ClosedAt    sql.NullInt64
+	Review      bool
 }
 
 type Reply struct {

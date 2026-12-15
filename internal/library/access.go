@@ -302,11 +302,17 @@ func (s *Service) ReadArtifact(ctx context.Context, a Actor, id string) (spec.Ar
 	if err != nil {
 		return spec.ArtifactContent{}, err
 	}
-	out := spec.ArtifactContent{Artifact: entry(*row, permission.Read), Posts: make([]spec.PostView, 0, len(posts))}
+	out := spec.ArtifactContent{Artifact: entry(*row, permission.Read), Version: latestVersion(posts),
+		Posts: make([]spec.PostView, 0, len(posts))}
 	for _, p := range published(row.Thread, posts) {
 		out.Posts = append(out.Posts, postView(p))
 	}
 	return out, nil
+}
+
+// AccessRequestState is where the agent's own access request stands.
+func (s *Service) AccessRequestState(ctx context.Context, a Actor, id string) (spec.OpenRequestOutput, error) {
+	return s.perms.RequestState(ctx, a.viewer(), id)
 }
 
 // published is what an agent reads of t's posts: every round of an

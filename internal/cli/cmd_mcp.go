@@ -3,12 +3,11 @@ package cli
 import (
 	"context"
 	"encoding/json"
-	"net/url"
-	"strconv"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/mutex-solutions/cadenza/internal/cli/prepare"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/mcptools"
 	"github.com/mutex-solutions/cadenza/internal/media"
@@ -63,6 +62,7 @@ func (b *localBackend) Show(ctx context.Context, in mcptools.ShowArgs) (any, err
 		ref := in.FileRefs[i]
 		show.Attachments = append(show.Attachments, spec.Attachment{File: &ref})
 	}
+	show.Review = in.Review
 	var out spec.ShowOutput
 	if err := c.call(ctx, "post", nil, nil, show, &out); err != nil {
 		return nil, err
@@ -84,17 +84,7 @@ func (b *localBackend) Wait(ctx context.Context, id string, d time.Duration) (an
 	if err != nil {
 		return nil, err
 	}
-	var out spec.WaitOutput
-	q := url.Values{"timeout": {strconv.Itoa(int(d / time.Second))}}
-	if err := c.call(ctx, "wait", map[string]string{"id": id}, q, nil, &out); err != nil {
-		return nil, err
-	}
-	if out.Answer != nil {
-		if err := c.deliverAnswer(ctx, out.Answer); err != nil {
-			return nil, err
-		}
-	}
-	return out, nil
+	return c.waitAnswer(ctx, id, d, false)
 }
 
 func (b *localBackend) Responses(ctx context.Context) (any, error) {
@@ -129,6 +119,28 @@ func (b *localBackend) Threads(ctx context.Context) (any, error) {
 	}
 	var out spec.ThreadList
 	return out, c.call(ctx, "threads", nil, nil, nil, &out)
+}
+
+func (b *localBackend) List(ctx context.Context) (any, error) {
+	c, err := b.client(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return cliOpener{c: c}.List(ctx)
+}
+
+// Open reads an artifact, saving its files as `cadenza open` does, or asks
+// the owner for it.
+func (b *localBackend) Open(ctx context.Context, in mcptools.OpenArgs) (any, error) {
+	c, err := b.client(ctx)
+	if err != nil {
+		return nil, err
+	}
+	res, err := mcptools.Open(ctx, cliOpener{c: c}, in.Artifact, prepare.Redact(in.Reason), in.Wait())
+	if err != nil || res.Status != spec.OpenReadable {
+		return res, err
+	}
+	return b.a.showOpened(ctx, c, res)
 }
 
 func (b *localBackend) Templates(ctx context.Context, name string) (any, error) {

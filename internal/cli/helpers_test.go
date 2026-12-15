@@ -7,15 +7,26 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/mcptools"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 // Every agent endpoint has a CLI command (template is `templates <name>`,
-// responses-ack happens inside `responses`), so the CLI and the contract agree.
+// responses-ack happens inside `responses`, and list and open call the
+// endpoints mcptools.Calls names), so the CLI and the contract agree.
 func TestEveryAgentEndpointHasACommand(t *testing.T) {
 	cmds := commands()
+	covered := map[string]bool{"template": true, "responses-ack": true}
+	for name, endpoints := range mcptools.Calls {
+		if _, ok := cmds[name]; !ok {
+			t.Errorf("no command %s", name)
+		}
+		for _, e := range endpoints {
+			covered[e] = true
+		}
+	}
 	for _, e := range spec.Endpoints {
-		if !e.Agent || e.Name == "template" || e.Name == "responses-ack" {
+		if !e.Agent || covered[e.Name] {
 			continue
 		}
 		if _, ok := cmds[e.Name]; !ok {

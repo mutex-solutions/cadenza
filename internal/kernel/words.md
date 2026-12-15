@@ -33,7 +33,8 @@ area renames it, keeping a deprecated alias at the API edge so old clients and a
 | **version** | One published state of an artifact. Agents only ever see published versions. | — |
 | **published / unpublished** | Whether agents can see an artifact of yours at all. Unpublishing takes it back from every agent, grants included, until you publish it again. | — |
 | **question** | Something an agent asks you on an artifact, answered with a **reply**. | — |
-| **reply** | Your answer to a question, or a comment on an artifact, delivered to the agent that asked. | — |
+| **reply** | Your answer to a question, or a comment on an artifact, delivered to the agent that asked. You can **take back** a reply until the agent **picks it up** (acknowledges it, as `cadenza wait` and `cadenza inbox` do once its files are saved). | — |
+| **review** | A question that asks for your OK (`cadenza post --review`, `ask --review`, the `plan` template), answered with a **verdict**: approve or request changes. Only a review shows Approve. | — |
 | **star** | Your mark on an artifact to find it again. | — |
 | **listed / hidden** | Whether agents can see that an artifact exists. A hidden artifact is not listed and not covered by the level; only a grant opens it. | — |
 

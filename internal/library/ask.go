@@ -60,7 +60,7 @@ func (s *Service) askIn(ctx context.Context, r Repo, rec *recorder, a Actor, g *
 		return spec.AskOutput{}, err
 	}
 	q, err := s.newQuestion(ctx, r, rec, a, t, questionSpec{postID: in.PostID, text: in.Text, choices: in.Choices,
-		waiting: in.Waiting, notify: in.Notify, retryID: in.RetryID, at: now})
+		waiting: in.Waiting, review: in.Review, notify: in.Notify, retryID: in.RetryID, at: now})
 	if err != nil {
 		return spec.AskOutput{}, err
 	}
@@ -80,6 +80,10 @@ func checkAsk(in spec.AskInput) error {
 	}
 	if len(in.Choices) > MaxChoices {
 		return kernel.Invalid("at most %d choices, got %d", MaxChoices, len(in.Choices))
+	}
+	if in.Review && len(in.Choices) > 0 {
+		return kernel.Invalid("a review is answered with approve or request changes, not choices").
+			WithFix("leave out --choice, or leave out --review")
 	}
 	seen := map[string]bool{}
 	for _, c := range in.Choices {
@@ -178,7 +182,7 @@ func (s *Service) replace(ctx context.Context, r Repo, rec *recorder, a Actor, o
 type questionSpec struct {
 	postID, text    string
 	choices         []string
-	waiting         bool
+	waiting, review bool
 	notify, retryID string
 	at              time.Time
 }
@@ -186,7 +190,7 @@ type questionSpec struct {
 func (s *Service) newQuestion(ctx context.Context, r Repo, rec *recorder, a Actor, t *Thread, in questionSpec) (*Question, error) {
 	q := &Question{ID: kernel.NewID("q"), Owner: a.Owner, ThreadID: t.ID, PostID: in.postID, SessionID: a.SessionID,
 		Text: in.text, TextHTML: s.render.Render(in.text), Choices: in.choices, Waiting: in.waiting, NotifyTitle: in.notify,
-		Status: spec.QuestionOpen, RetryID: in.retryID, CreatedAt: in.at}
+		Status: spec.QuestionOpen, RetryID: in.retryID, Review: in.review, CreatedAt: in.at}
 	if err := r.CreateQuestion(ctx, q); err != nil {
 		return nil, err
 	}
@@ -197,7 +201,9 @@ func (s *Service) newQuestion(ctx context.Context, r Repo, rec *recorder, a Acto
 }
 
 // QuestionState is what `cadenza wait` reports. It does not block; the HTTP
-// layer waits for events and calls it again.
+// layer waits for events and calls it again. Handing over an answer does not
+// pick it up: the agent acknowledges it (responses-ack) once its files are
+// saved, and an answer the owner took back meanwhile is then "not found".
 func (s *Service) QuestionState(ctx context.Context, a Actor, questionID string) (spec.WaitOutput, *Question, error) {
 	q, err := s.store.GetQuestion(ctx, a.Owner, questionID)
 	if err != nil && !kernel.Is(err, kernel.KindNotFound) {
@@ -210,16 +216,22 @@ func (s *Service) QuestionState(ctx context.Context, a Actor, questionID string)
 		return spec.WaitOutput{}, nil, err
 	}
 	out := spec.WaitOutput{QuestionID: q.ID, Status: q.Status, ReplacedBy: q.ReplacedBy}
-	if q.Status == spec.QuestionAnswered {
-		rep, err := s.store.AnswerFor(ctx, a.Owner, q.ID)
-		if err != nil {
-			return out, q, err
-		}
-		resp, err := s.toResponse(ctx, a.Owner, rep, q)
-		if err != nil {
-			return out, q, err
-		}
-		out.Answer = &resp
+	if q.Status != spec.QuestionAnswered {
+		return out, q, nil
 	}
+	rep, err := s.store.AnswerFor(ctx, a.Owner, q.ID)
+	if kernel.Is(err, kernel.KindNotFound) {
+		// Taken back between the two reads: the question is open again.
+		out.Status = spec.QuestionOpen
+		return out, q, nil
+	}
+	if err != nil {
+		return out, q, err
+	}
+	resp, err := s.toResponse(ctx, a.Owner, rep, q)
+	if err != nil {
+		return out, q, err
+	}
+	out.Answer = &resp
 	return out, q, nil
 }

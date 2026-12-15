@@ -81,6 +81,20 @@ func (s *Service) Request(ctx context.Context, v Viewer, a Artifact, reason stri
 	return out, err
 }
 
+// RequestState is where v's own access request stands (cadenza open
+// --wait). Another session's request, or none, is "not found".
+func (s *Service) RequestState(ctx context.Context, v Viewer, id string) (spec.OpenRequestOutput, error) {
+	r, err := s.store.GetRequest(ctx, v.Owner, id)
+	if err != nil && !kernel.Is(err, kernel.KindNotFound) {
+		return spec.OpenRequestOutput{}, err
+	}
+	if err != nil || r.SessionID != v.SessionID {
+		return spec.OpenRequestOutput{}, kernel.NotFound("access request %s not found", id).
+			WithFix("run `cadenza open <id>` again to ask")
+	}
+	return spec.OpenRequestOutput{Status: r.AgentStatus(s.clock.Now()), RequestID: r.ID}, nil
+}
+
 // requestIn stores the request inside the transaction, or merges it into
 // the session's open one. The machine's lock comes first, so the counts
 // against the limits see every request committed before.

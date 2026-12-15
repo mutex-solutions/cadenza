@@ -32,15 +32,17 @@ func (a *API) wait(w http.ResponseWriter, r *http.Request, p *access.Principal) 
 		if out.Status != spec.QuestionOpen || timeout == 0 {
 			return ok(w, out)
 		}
-		if done, err := a.waitForChange(w, r, &sub, deadline.C, id, out); done {
+		changed := func(e eventlog.Event) bool { return e.Kind == spec.EventQuestionChanged && e.RefID == id }
+		if done, err := a.waitForChange(w, r, &sub, deadline.C, changed, out); done {
 			return err
 		}
 	}
 }
 
-// waitForChange blocks until the question may have changed (false) or the
-// request is finished (true).
-func (a *API) waitForChange(w http.ResponseWriter, r *http.Request, sub **eventlog.Subscription, deadline <-chan time.Time, id string, current spec.WaitOutput) (bool, error) {
+// waitForChange blocks until an event may have changed what the caller
+// waits on (false) or the request is finished (true), when it answers current.
+func (a *API) waitForChange(w http.ResponseWriter, r *http.Request, sub **eventlog.Subscription, deadline <-chan time.Time,
+	changed func(eventlog.Event) bool, current any) (bool, error) {
 	for {
 		select {
 		case <-r.Context().Done():
@@ -52,9 +54,34 @@ func (a *API) waitForChange(w http.ResponseWriter, r *http.Request, sub **eventl
 			*sub = a.d.Bus.Subscribe(64)
 			return false, nil
 		case e := <-(*sub).C:
-			if e.Kind == spec.EventQuestionChanged && e.RefID == id {
+			if changed(e) {
 				return false, nil
 			}
+		}
+	}
+}
+
+// requestWait holds the call until the owner answers the agent's access
+// request, the timeout passes or the client leaves; `cadenza open --wait`
+// calls it in a loop.
+func (a *API) requestWait(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+	id := r.PathValue("id")
+	timeout := waitTimeout(r)
+	sub := a.d.Bus.Subscribe(64)
+	defer func() { sub.Close() }()
+	deadline := time.NewTimer(timeout)
+	defer deadline.Stop()
+	for {
+		out, err := a.d.Library.AccessRequestState(r.Context(), actor(p), id)
+		if err != nil {
+			return err
+		}
+		if out.Status != spec.OpenWaiting || timeout == 0 {
+			return ok(w, out)
+		}
+		changed := func(e eventlog.Event) bool { return e.Kind == spec.EventAccessDecided && e.RefID == id }
+		if done, err := a.waitForChange(w, r, &sub, deadline.C, changed, out); done {
+			return err
 		}
 	}
 }

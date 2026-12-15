@@ -32,6 +32,7 @@ export interface AccessSettings {
 export interface AckInput {
   cursor: number;
   reply_ids?: string[];
+  versions?: ArtifactVersion[];
 }
 
 export interface AgentReplyInput {
@@ -42,6 +43,7 @@ export interface AgentReplyInput {
 export interface AnswerInput {
   choice?: string;
   text?: string;
+  verdict?: string;
   files?: FileRef[];
   artifacts?: string[];
 }
@@ -62,6 +64,7 @@ export interface ArtifactAccessInput {
 
 export interface ArtifactContent {
   artifact: ArtifactEntry;
+  version: number;
   posts: PostView[];
 }
 
@@ -79,6 +82,16 @@ export interface ArtifactEntry {
 
 export interface ArtifactList {
   artifacts: ArtifactEntry[];
+}
+
+export interface ArtifactUpdate extends ArtifactVersion {
+  title: string;
+  text: string;
+}
+
+export interface ArtifactVersion {
+  artifact: string;
+  version: number;
 }
 
 export interface AskInput {
@@ -99,6 +112,8 @@ export interface AskInput {
   new_thread?: boolean;
   /** thread title if a new thread is started */
   title?: string;
+  /** ask your human to approve; they answer approve or request changes */
+  review?: boolean;
 }
 
 export interface AskOutput {
@@ -433,6 +448,7 @@ export interface QuestionView {
   waiting: boolean;
   status: string;
   replaced_by?: string;
+  review?: boolean;
   created_at: number;
 }
 
@@ -490,6 +506,7 @@ export interface ResponseFile extends FileRef {
 export interface ResponsesOutput {
   next_step: string;
   items: Response[];
+  updates?: ArtifactUpdate[];
   cursor: number;
 }
 
@@ -539,6 +556,8 @@ export interface ShowInput {
   retry_id: string;
   /** one or more filled templates or files */
   attachments: Attachment[];
+  /** ask your human to approve this post; wait on the returned question */
+  review?: boolean;
 }
 
 export interface ShowOutput {
@@ -674,6 +693,7 @@ export const endpoints = {
   "artifacts": { method: "GET", path: "/v1/artifacts", auth: "session", summary: "List what exists: every listed artifact, marked read or ask. Never content." },
   "artifact": { method: "GET", path: "/v1/artifacts/{id}", auth: "session", summary: "Read an artifact's published content, if the access level or a grant allows it." },
   "artifact-request": { method: "POST", path: "/v1/artifacts/{id}/request", auth: "session", summary: "Ask the owner to read an artifact. Readable ones need no request; repeats merge into one." },
+  "access-request-wait": { method: "GET", path: "/v1/access-requests/{id}/wait", auth: "session", summary: "Wait for the owner to answer your access request. The server holds the call up to 30 s." },
   "pair-start": { method: "POST", path: "/v1/pair", auth: "none", summary: "Start pairing a machine; returns a code to type into the app." },
   "pair-poll": { method: "POST", path: "/v1/pair/{id}/poll", auth: "none", summary: "Check whether the owner approved the pairing; returns the machine key once." },
   "pair-approve": { method: "POST", path: "/v1/pair/approve", auth: "owner", summary: "Approve a pairing code and name the machine." },
@@ -692,6 +712,7 @@ export const endpoints = {
   "answer": { method: "POST", path: "/v1/questions/{id}/answer", auth: "owner", summary: "Answer a question." },
   "dismiss": { method: "POST", path: "/v1/questions/{id}/dismiss", auth: "owner", summary: "Dismiss a question without answering." },
   "add-reply": { method: "POST", path: "/v1/replies", auth: "owner", summary: "Send a note, verdict, pinned comment or sketch on a post." },
+  "reply-take-back": { method: "POST", path: "/v1/replies/{id}/take-back", auth: "owner", summary: "Take back an answer, note or comment the agent has not picked up yet; an answered question opens again." },
   "events": { method: "GET", path: "/v1/events", auth: "owner", summary: "Numbered changes after ?after=N, for catching up." },
   "events-stream": { method: "GET", path: "/v1/events/stream", auth: "owner", summary: "Server-sent events: each new change as it happens." },
   "machines": { method: "GET", path: "/v1/machines", auth: "owner", summary: "Paired machines." },
@@ -748,6 +769,7 @@ export interface EndpointTypes {
   "artifacts": { input: void; output: ArtifactList };
   "artifact": { input: void; output: ArtifactContent };
   "artifact-request": { input: OpenRequestInput; output: OpenRequestOutput };
+  "access-request-wait": { input: void; output: OpenRequestOutput };
   "pair-start": { input: PairStartInput; output: PairStartOutput };
   "pair-poll": { input: PairPollInput; output: PairPollOutput };
   "pair-approve": { input: PairApproveInput; output: PairApproveOutput };
@@ -766,6 +788,7 @@ export interface EndpointTypes {
   "answer": { input: AnswerInput; output: ReplyOutput };
   "dismiss": { input: void; output: void };
   "add-reply": { input: ReplyInput; output: ReplyOutput };
+  "reply-take-back": { input: void; output: void };
   "events": { input: void; output: EventList };
   "events-stream": { input: void; output: void };
   "machines": { input: void; output: MachineList };

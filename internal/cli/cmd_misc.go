@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/mcptools"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
@@ -42,8 +43,8 @@ func (c *client) responses(ctx context.Context, ack bool) (spec.ResponsesOutput,
 			return out, err
 		}
 	}
-	if ack && len(out.Items) > 0 {
-		if err := c.call(ctx, "responses-ack", nil, nil, spec.AckInput{Cursor: out.Cursor}, nil); err != nil {
+	if ack && (len(out.Items) > 0 || len(out.Updates) > 0) {
+		if err := c.call(ctx, "responses-ack", nil, nil, mcptools.Acknowledgement(out), nil); err != nil {
 			return out, err
 		}
 	}
