@@ -1,5 +1,9 @@
 import { useEffect, useState } from "react";
 import { pairFromLink } from "@cadenza/core";
+import { S } from "@cadenza/strings";
+import type { RouteProps } from "../../app/registry.ts";
+import { useSession } from "../../app/session.tsx";
+import { PageHeader } from "../../app/shell/PageHeader.tsx";
 import { ErrorText } from "../../components/ErrorText.tsx";
 import { AboutSection } from "./AboutSection.tsx";
 import { AccessSection } from "./AccessSection.tsx";
@@ -13,11 +17,13 @@ import "./settings.css";
 
 /**
  * Settings, one page (plan §5.10): your devices, machines and their sessions,
- * notifications, access, requests, server and about. `section` scrolls to
- * one of them (/settings/machines); a pairing link (?pair=CODE) opens
+ * notifications, access, requests, server and about. The rest of the path
+ * (/settings/machines) scrolls to one of them; a pairing link (?pair=CODE) opens
  * Pair a machine with the code filled in.
  */
-export default function SettingsPage({ onLogout, section }: { onLogout: () => void; section?: string }) {
+export default function SettingsPage({ params }: RouteProps) {
+  const section = params["*"] || undefined;
+  const { logout } = useSession();
   const { store, state } = useSettings();
   const notice = useNotice();
   const [pairing, setPairing] = useState(() => pairFromLink(window.location.search).code !== "");
@@ -25,17 +31,20 @@ export default function SettingsPage({ onLogout, section }: { onLogout: () => vo
     if (section) document.getElementById(`set-${section}`)?.scrollIntoView?.({ block: "start" });
   }, [section]);
   return (
-    <div className="set">
-      <h1>Settings</h1>
-      <ErrorText error={state.error} />
-      {!state.loaded && <p className="set-hint loading">Loading…</p>}
-      <DevicesSection />
-      <MachinesSection store={store} state={state} say={notice.say} pairing={pairing} setPairing={setPairing} />
-      <NotificationsSection say={notice.say} />
-      <AccessSection store={store} state={state} say={notice.say} />
-      <RequestsSection store={store} state={state} say={notice.say} />
-      <AboutSection onLogout={onLogout} />
-      <Notice message={notice.message} onDone={notice.clear} />
-    </div>
+    <>
+      <PageHeader crumbs={[{ label: S.menu.settings }]} />
+      <div className="set">
+        <h1>Settings</h1>
+        <ErrorText error={state.error} />
+        {!state.loaded && <p className="set-hint loading">Loading…</p>}
+        <DevicesSection />
+        <MachinesSection store={store} state={state} say={notice.say} pairing={pairing} setPairing={setPairing} />
+        <NotificationsSection say={notice.say} />
+        <AccessSection store={store} state={state} say={notice.say} />
+        <RequestsSection store={store} state={state} say={notice.say} />
+        <AboutSection onLogout={logout} />
+        <Notice message={notice.message} onDone={notice.clear} />
+      </div>
+    </>
   );
 }

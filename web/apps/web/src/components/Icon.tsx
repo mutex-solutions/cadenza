@@ -9,20 +9,31 @@ const PATHS = {
   archive: "M4 5h16v4H4zM5 9v10h14V9M10 13h4",
   send: "M4 12l16-8-6 16-2.5-6.5z",
   machine: "M4 5h16v11H4zM9 20h6M12 16v4",
+  more: "M5 12h.01M12 12h.01M19 12h.01",
+  panel: "M4 5h16v14H4zM9 5v14",
+  search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4",
+  star: "M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z",
+  funnel: "M4 5h16l-6 7v6l-4 2v-8z",
+  down: "M6 9l6 6 6-6",
+  lines: "M4 6h16M4 12h10M4 18h6",
+  close: "M6 6l12 12M18 6L6 18",
+  plus: "M12 5v14M5 12h14",
+  needs: "M3 15a9 9 0 0 1 18 0M12 14.5h.01",
 } as const;
 
 export type IconName = keyof typeof PATHS;
 
-export function Icon({ name, size = 16 }: { name: IconName; size?: number }) {
+/** `filled` fills the shape (a set star). */
+export function Icon({ name, size = 16, filled = false }: { name: IconName; size?: number; filled?: boolean }) {
   return (
     <svg
       className="icon"
       width={size}
       height={size}
       viewBox="0 0 24 24"
-      fill="none"
+      fill={filled ? "currentColor" : "none"}
       stroke="currentColor"
-      strokeWidth="2"
+      strokeWidth={name === "more" || name === "needs" ? 2.6 : 2}
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"

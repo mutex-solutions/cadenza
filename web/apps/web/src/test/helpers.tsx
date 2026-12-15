@@ -1,6 +1,13 @@
 import { render } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { memoryStorage, type ImageConverter, type ThreadSummary, type ThreadView } from "@cadenza/core";
+import {
+  memoryStorage,
+  type ImageConverter,
+  type LibraryCounts,
+  type LibraryItem,
+  type ThreadSummary,
+  type ThreadView,
+} from "@cadenza/core";
 import { createServices, ServicesProvider, type Services } from "../app/services.tsx";
 
 export interface Call {
@@ -63,6 +70,7 @@ export function makeServices(routes: Routes, extra: Partial<Parameters<typeof cr
     eventSource: null,
     converter: fakeConverter,
     pollMs: 60_000,
+    libraryDebounceMs: 0,
     ...extra,
   });
   return { services, f };
@@ -114,4 +122,35 @@ export function threadView(id: string, extra: Partial<ThreadView> = {}): ThreadV
     replies: [],
     ...extra,
   };
+}
+
+/** One library row from Codex session s1 on machine m1 ("vm0"), repo shop-web. */
+export function libItem(id: string, extra: Partial<LibraryItem> = {}): LibraryItem {
+  return {
+    ...thread(id, { title: `Artifact ${id}`, machine: "vm0", agent: "codex" }),
+    author: "agents",
+    machine_id: "m1",
+    session_id: "s_c7d1",
+    repo: "shop-web",
+    groups: { machine: "m:m1", author: "agents" },
+    ...extra,
+  };
+}
+
+/** A first library page with counts that match the items. */
+export function libPage(items: LibraryItem[], extra: Partial<LibraryCounts> = {}, next?: string) {
+  const counts: LibraryCounts = {
+    total: items.length,
+    matching: items.length,
+    needs_you: items.filter((i) => i.needs_you).length,
+    starred: items.filter((i) => i.starred).length,
+    machines: [
+      { key: "yours", total: 0, matching: 0, needs_you: 0 },
+      { key: "m:m1", name: "vm0", total: 0, matching: 0, needs_you: 0 },
+      { key: "m:m2", name: "macbook", total: 0, matching: 0, needs_you: 0 },
+    ],
+    authors: [],
+    ...extra,
+  };
+  return { body: { items, counts, next, as_of: 1 } };
 }

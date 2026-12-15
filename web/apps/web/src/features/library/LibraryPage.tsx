@@ -1,0 +1,45 @@
+import { S } from "@cadenza/strings";
+import { Link } from "../../app/router.tsx";
+import { Logo } from "../../components/Icon.tsx";
+import { FilterLine } from "./FilterLine.tsx";
+import { GroupByMenu } from "./GroupByMenu.tsx";
+import { LibraryList } from "./LibraryList.tsx";
+import { LibraryMenu } from "./LibraryMenu.tsx";
+import { ResultLine } from "./ResultLine.tsx";
+import { SearchBox } from "./SearchBox.tsx";
+import { useLibrary } from "./useLibrary.ts";
+
+/**
+ * The landing page: the full-page library (ADR-0007, plan 5.1). Title with
+ * the count, one search box with Group by, one filter line, the result line
+ * while filtering, then Starred, Yours and each machine's sessions.
+ */
+export default function LibraryPage() {
+  const state = useLibrary();
+  return (
+    <div className="lib-page">
+      <header className="lib-top">
+        <Link to="/" className="brand">
+          <Logo size={18} />
+          {S.app.name}
+        </Link>
+        <span className="spacer" />
+        <LibraryMenu />
+      </header>
+      <main id="main" className="lib-main">
+        <h1 className="lt">
+          {S.library.title}
+          {state.counts && <span className="lt-n">{state.counts.total}</span>}
+        </h1>
+        <div className="find-row">
+          <SearchBox q={state.filters.q} />
+          <GroupByMenu groupBy={state.groupBy} compact={false} />
+        </div>
+        <FilterLine state={state} compact={false} />
+        <ResultLine state={state} />
+        <LibraryList state={state} compact={false} />
+      </main>
+      <footer className="lib-foot">{S.app.footer}</footer>
+    </div>
+  );
+}

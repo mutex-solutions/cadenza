@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeServices, renderWith } from "../../../test/helpers.tsx";
+import { SessionProvider } from "../../../app/session.tsx";
 import SettingsPage from "../SettingsPage.tsx";
 import { settingsRoutes } from "./fixtures.ts";
 
@@ -31,7 +32,12 @@ describe("Settings page", () => {
   it("shows the server, about, and logs out", async () => {
     const onLogout = vi.fn();
     const { services } = makeServices(settingsRoutes());
-    renderWith(<SettingsPage onLogout={onLogout} />, services);
+    renderWith(
+      <SessionProvider value={{ logout: onLogout }}>
+        <SettingsPage params={{}} />
+      </SessionProvider>,
+      services,
+    );
     expect(await screen.findByText("1.2.3 · API 1")).toBeTruthy();
     expect(screen.getByText("Open source, Apache 2.0")).toBeTruthy();
     expect(screen.getByText("Mutex Solutions")).toBeTruthy();
@@ -41,7 +47,7 @@ describe("Settings page", () => {
 
   it("shows Local-mode device approval as coming", async () => {
     const { services } = makeServices(settingsRoutes());
-    renderWith(<SettingsPage onLogout={() => {}} />, services);
+    renderWith(<SettingsPage params={{}} />, services);
     const devices = await screen.findByRole("region", { name: "Your devices" });
     expect(within(devices).getByText("This browser")).toBeTruthy();
     expect(within(devices).getByText(/Coming with the next server update/)).toBeTruthy();
@@ -51,7 +57,7 @@ describe("Settings page", () => {
     const { services } = makeServices(
       settingsRoutes({ "GET /v1/grants": () => ({ status: 500, body: { error: { kind: "internal", message: "boom" } } }) }),
     );
-    renderWith(<SettingsPage onLogout={() => {}} />, services);
+    renderWith(<SettingsPage params={{}} />, services);
     expect(await screen.findByText("boom")).toBeTruthy();
   });
 
@@ -73,7 +79,7 @@ describe("Settings page", () => {
         "POST /v1/notifications/test": () => ({}),
       }),
     );
-    renderWith(<SettingsPage onLogout={() => {}} />, services);
+    renderWith(<SettingsPage params={{}} />, services);
     expect(await screen.findByText("Android app · nothing delivered yet")).toBeTruthy();
     const sw = screen.getByRole("switch", { name: "Browser notifications" });
     fireEvent.click(sw);
@@ -102,7 +108,7 @@ describe("Settings page", () => {
         },
       }),
     );
-    renderWith(<SettingsPage onLogout={() => {}} />, services);
+    renderWith(<SettingsPage params={{}} />, services);
     fireEvent.click(await screen.findByRole("button", { name: "Remove Pixel 6a" }));
     await waitFor(() => expect(f.of("DELETE", "/v1/devices/d_9")).toHaveLength(1));
     expect(await screen.findByText("Pixel 6a no longer gets notifications")).toBeTruthy();

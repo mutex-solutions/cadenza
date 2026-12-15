@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
 import { createClient, type PostView } from "@cadenza/core";
-import { match, threadPath } from "../app/router.tsx";
 import { markersFor } from "../components/PostCard.tsx";
 import { withSafeLinks } from "../components/Html.tsx";
 import { parseLabels } from "../components/Sketch.tsx";
@@ -8,21 +7,6 @@ import { fileResolver, toUploadItems } from "../lib/files.ts";
 import { deviceName, pushSupport, urlBase64ToUint8Array } from "../lib/push.ts";
 import { describeSpot } from "../lib/spot.ts";
 import { fakeConverter, fakeFetch } from "./helpers.tsx";
-
-describe("router", () => {
-  it("matches every screen", () => {
-    expect(match("/")).toEqual({ name: "inbox" });
-    expect(match("/archived/")).toEqual({ name: "archived" });
-    expect(match("/t/t_81")).toEqual({ name: "thread", id: "t_81" });
-    expect(match("/t/a%20b")).toEqual({ name: "thread", id: "a b" });
-    expect(match("/t/%E0%A4%A")).toEqual({ name: "notfound", path: "/t/%E0%A4%A" });
-    expect(match("/machines")).toEqual({ name: "settings", section: "machines" });
-    expect(match("/settings/access")).toEqual({ name: "settings", section: "access" });
-    expect(match("/settings")).toEqual({ name: "settings" });
-    expect(match("/t/a/b")).toEqual({ name: "notfound", path: "/t/a/b" });
-    expect(threadPath("a b")).toBe("/t/a%20b");
-  });
-});
 
 describe("fileResolver", () => {
   it("reuses signed links until shortly before they expire, and shares in-flight requests", async () => {

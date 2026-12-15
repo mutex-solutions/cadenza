@@ -18,7 +18,7 @@ describe("Settings → Machines", () => {
         },
       }),
     );
-    renderWith(<SettingsPage onLogout={() => {}} />, services);
+    renderWith(<SettingsPage params={{}} />, services);
     fireEvent.click(await screen.findByRole("button", { name: "+ Pair a machine" }));
     const dialog = screen.getByRole("dialog", { name: "Pair a machine" });
     const approve = within(dialog).getByRole("button", { name: "Approve" }) as HTMLButtonElement;
@@ -38,7 +38,7 @@ describe("Settings → Machines", () => {
     const { services, f } = makeServices(
       settingsRoutes({ "POST /v1/pair/approve": () => ({ body: { machine_id: "m_2", name: "dev-laptop" } }) }),
     );
-    renderWith(<SettingsPage onLogout={() => {}} section="machines" />, services);
+    renderWith(<SettingsPage params={{ "*": "machines" }} />, services);
     const dialog = await screen.findByRole("dialog", { name: "Pair a machine" });
     expect((within(dialog).getByLabelText("Code") as HTMLInputElement).value).toBe("9A9-QFP");
     expect(within(dialog).getByText(/waiting for your approval/)).toBeTruthy();
@@ -57,7 +57,7 @@ describe("Settings → Machines", () => {
         }),
       }),
     );
-    renderWith(<SettingsPage onLogout={() => {}} />, services);
+    renderWith(<SettingsPage params={{}} />, services);
     expect(await screen.findByText("None paired yet.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "+ Pair a machine" }));
     fireEvent.change(screen.getByLabelText("Code"), { target: { value: "AAA-BBB" } });
@@ -86,7 +86,7 @@ describe("Settings → Machines", () => {
         "DELETE /v1/machines/m_1": () => ({}),
       }),
     );
-    renderWith(<SettingsPage onLogout={() => {}} />, services);
+    renderWith(<SettingsPage params={{}} />, services);
     fireEvent.click(await screen.findByRole("button", { name: /vm-01 1 session/ }));
     const dialog = screen.getByRole("dialog", { name: "vm-01" });
     fireEvent.click(within(dialog).getByRole("button", { name: "Revoke Claude Code in github.com/acme/shop" }));
@@ -113,7 +113,7 @@ describe("Settings → Machines", () => {
 
   it("loads again when a machine changes on the server", async () => {
     const { services, f } = makeServices(settingsRoutes());
-    renderWith(<SettingsPage onLogout={() => {}} />, services);
+    renderWith(<SettingsPage params={{}} />, services);
     await screen.findByText("None paired yet.");
     await act(async () => {
       (services.sync as unknown as { o: { onEvent: (e: unknown) => void } }).o.onEvent({ seq: 1, kind: "machine.changed", at: 1 });

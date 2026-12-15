@@ -28,3 +28,33 @@ export { grantRemovedMessage, grantedArtifacts, groupGrants, muteName, requestLi
 export type { Names, PermissionGroup, PermissionRow } from "./settings/permissions.ts";
 export { SettingsStore, settingsEvent } from "./settings/store.ts";
 export type { SettingsState } from "./settings/store.ts";
+export {
+  ALSO_OPTIONS,
+  GROUP_OPTIONS,
+  NO_FILTERS,
+  WHO_OPTIONS,
+  isFiltered,
+  menuFilterCount,
+  toQuery,
+  toggleAlso,
+} from "./library/filters.ts";
+export type { Also, GroupBy, LibraryFilters, Who } from "./library/filters.ts";
+export { buildSections, rowOrder } from "./library/sections.ts";
+export type { Section, SessionBlock } from "./library/sections.ts";
+export {
+  agentInitials,
+  emptyText,
+  filterTags,
+  removeTag,
+  resultCount,
+  rowFlag,
+  rowLabel,
+  rowWhat,
+  shortAgo,
+  shortSession,
+  spokenAgo,
+  tabTitle,
+} from "./library/wording.ts";
+export type { FilterTag } from "./library/wording.ts";
+export { LibraryStore } from "./library/store.ts";
+export type { LibraryState, LibraryStoreOptions } from "./library/store.ts";
