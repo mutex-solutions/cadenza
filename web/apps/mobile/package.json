@@ -9,7 +9,7 @@
     "android": "expo run:android",
     "export": "expo export --platform android",
     "typecheck": "tsc -p .",
-    "test": "vitest run"
+    "test": "vitest run && jest"
   },
   "dependencies": {
     "@cadenza/core": "workspace:*",
@@ -34,7 +34,12 @@
     "react-native-webview": "14.0.1"
   },
   "devDependencies": {
+    "@jest/globals": "30.5.2",
+    "@testing-library/react-native": "14.1.0",
     "@types/react": "19.3.0",
+    "jest": "30.5.2",
+    "jest-expo": "58.0.16",
+    "test-renderer": "1.3.1",
     "typescript": "7.0.2",
     "vitest": "5.0.5"
   }
