@@ -17,37 +17,43 @@ var canvasBody = "# Checkout copy rules\n\n" + strings.Repeat("Keep the promo fi
 // artifactActions are the owner's own uploads and canvases (ADR-0002):
 // uploading, saving and publishing drafts, renaming, unpublishing and
 // deleting. Each write is one transaction; publishing renders Markdown.
+//
+// Their names start with owner- so they run after the library reads
+// (actions run by name): their setups add about a thousand artifacts and
+// drafts, and the reads must measure the same library as on main.
 func artifactActions() []Action {
 	return []Action{
-		{Name: "artifact-upload", Endpoint: "artifact-upload", Setup: ownerFile, Call: func(w *World, i int) Call {
+		{Name: "owner-upload", Endpoint: "artifact-upload", Setup: ownerFile, Call: func(w *World, i int) Call {
 			return Call{Method: "POST", Path: "/v1/artifacts/uploads", Token: w.owner,
 				Body: spec.UploadArtifactInput{Title: fmt.Sprintf("Screenshots %d", i), Files: []media.FileRef{w.file}}}
 		}},
-		{Name: "draft-save", Endpoint: "draft-save", Setup: drafts, Call: func(w *World, i int) Call {
+		{Name: "owner-draft-save", Endpoint: "draft-save", Setup: drafts, Call: func(w *World, i int) Call {
 			return Call{Method: "POST", Path: "/v1/drafts", Token: w.owner,
 				Body: spec.DraftInput{ID: w.queue[0], Title: "Checkout copy rules", Body: canvasBody + fmt.Sprint(i)}}
 		}},
-		{Name: "draft-publish", Endpoint: "draft-publish", Setup: drafts, Call: func(w *World, i int) Call {
+		{Name: "owner-draft-publish", Endpoint: "draft-publish", Setup: drafts, Call: func(w *World, i int) Call {
 			return Call{Method: "POST", Path: "/v1/drafts/" + w.queue[i] + "/publish", Token: w.owner}
 		}},
-		{Name: "draft-discard", Endpoint: "draft-discard", Setup: drafts, Call: func(w *World, i int) Call {
+		{Name: "owner-draft-discard", Endpoint: "draft-discard", Setup: drafts, Call: func(w *World, i int) Call {
 			return Call{Method: "DELETE", Path: "/v1/drafts/" + w.queue[i], Token: w.owner}
 		}},
-		{Name: "draft", Endpoint: "draft", Setup: drafts, Call: func(w *World, i int) Call {
+		{Name: "owner-draft", Endpoint: "draft", Setup: drafts, Call: func(w *World, i int) Call {
 			return Call{Method: "GET", Path: "/v1/drafts/" + w.queue[i], Token: w.owner}
 		}},
-		ownerGet("drafts", "/v1/drafts", 0),
-		{Name: "artifact-rename", Endpoint: "artifact-rename", Setup: uploads(false), Call: func(w *World, i int) Call {
+		{Name: "owner-drafts", Endpoint: "drafts", Call: func(w *World, _ int) Call {
+			return Call{Method: "GET", Path: "/v1/drafts", Token: w.owner}
+		}},
+		{Name: "owner-rename", Endpoint: "artifact-rename", Setup: uploads(false), Call: func(w *World, i int) Call {
 			return Call{Method: "POST", Path: "/v1/artifacts/" + w.queue[i] + "/rename", Token: w.owner,
 				Body: spec.RenameArtifactInput{Title: fmt.Sprintf("Release notes %d", i)}}
 		}},
-		{Name: "artifact-unpublish", Endpoint: "artifact-unpublish", Setup: uploads(false), Call: func(w *World, i int) Call {
+		{Name: "owner-unpublish", Endpoint: "artifact-unpublish", Setup: uploads(false), Call: func(w *World, i int) Call {
 			return Call{Method: "POST", Path: "/v1/artifacts/" + w.queue[i] + "/unpublish", Token: w.owner}
 		}},
-		{Name: "artifact-publish", Endpoint: "artifact-publish", Setup: uploads(true), Call: func(w *World, i int) Call {
+		{Name: "owner-publish", Endpoint: "artifact-publish", Setup: uploads(true), Call: func(w *World, i int) Call {
 			return Call{Method: "POST", Path: "/v1/artifacts/" + w.queue[i] + "/publish", Token: w.owner}
 		}},
-		{Name: "artifact-delete", Endpoint: "artifact-delete", Setup: uploads(false), Call: func(w *World, i int) Call {
+		{Name: "owner-delete", Endpoint: "artifact-delete", Setup: uploads(false), Call: func(w *World, i int) Call {
 			return Call{Method: "DELETE", Path: "/v1/artifacts/" + w.queue[i], Token: w.owner}
 		}},
 	}
