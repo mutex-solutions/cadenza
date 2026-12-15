@@ -10,6 +10,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/library"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/permission"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
@@ -65,13 +66,13 @@ func testOwnerChangeRaces(t *testing.T, s Store) {
 			}
 			return renamed(th)
 		}},
-		{"publish a version, unpublish", publishDraftOf(s), unpublish, func(th *library.Thread) error {
+		{"publish a version, unpublish", publishDraft, unpublish, func(th *library.Thread) error {
 			if th.NextSeq != 3 {
 				return fmt.Errorf("next_seq %d after two versions", th.NextSeq)
 			}
 			return nil
 		}},
-		{"publish a version, rename", publishDraftOf(s), rename, func(th *library.Thread) error {
+		{"publish a version, rename", publishDraft, rename, func(th *library.Thread) error {
 			if th.NextSeq != 3 {
 				return fmt.Errorf("next_seq %d after two versions", th.NextSeq)
 			}
@@ -79,6 +80,28 @@ func testOwnerChangeRaces(t *testing.T, s Store) {
 		}},
 	} {
 		t.Run(r.name, func(t *testing.T) { runOwnerRace(t, s, lib, r) })
+	}
+}
+
+// testNothingOutlivesADelete: requests, grants and rules for an artifact
+// that was deleted after the caller looked it up are refused, through the
+// real store on both engines.
+func testNothingOutlivesADelete(t *testing.T, s Store) {
+	mID, sID := seed(t, s)
+	c := ownerCanvas(t, s, "Gone soon")
+	stale := c.Artifact()
+	must(t, s.Library().RemoveArtifact(ctx, c, t0))
+	perms := permission.NewService(permission.Deps{Store: s.Permission(), Artifacts: anyArtifact{}, Clock: kernel.NewFakeClock(t0),
+		Publisher: eventlog.NewBus(0)})
+	v := permission.Viewer{Owner: owner, MachineID: mID, SessionID: sID}
+	if _, err := perms.Request(ctx, v, stale, "stale"); !kernel.Is(err, kernel.KindNotFound) {
+		t.Fatalf("request: %v", err)
+	}
+	if _, err := perms.AddGrant(ctx, owner, spec.GrantInput{ArtifactID: c.ID, Scope: spec.ScopeMachine, SubjectID: mID}); !kernel.Is(err, kernel.KindNotFound) {
+		t.Fatalf("grant: %v", err)
+	}
+	if rs, _ := s.Permission().ListOpenRequests(ctx, owner, t0); len(rs) != 0 {
+		t.Fatalf("an orphan request: %+v", rs)
 	}
 }
 
@@ -104,19 +127,15 @@ func runOwnerRace(t *testing.T, s Store, lib *library.Service, r ownerRace) {
 	}
 }
 
-// publishDraftOf publishes a fresh draft of the canvas as its next version.
-func publishDraftOf(s Store) func(lib *library.Service, id string) error {
-	return func(lib *library.Service, id string) error {
-		d, err := library.NewDraft(owner, id, library.DraftContent{Title: "Next", Body: "v2"}, t0)
-		if err != nil {
-			return err
-		}
-		if err := s.Library().CreateDraft(ctx, d); err != nil {
-			return err
-		}
-		_, err = lib.PublishDraft(ctx, owner, d.ID)
+// publishDraft saves a draft of the canvas, as the app does, and publishes
+// it as the canvas's next version.
+func publishDraft(lib *library.Service, id string) error {
+	d, err := lib.SaveDraft(ctx, owner, spec.DraftInput{ArtifactID: id, Title: "Next", Body: "v2"})
+	if err != nil {
 		return err
 	}
+	_, err = lib.PublishDraft(ctx, owner, d.ID)
+	return err
 }
 
 func stillUnpublished(th *library.Thread) error {

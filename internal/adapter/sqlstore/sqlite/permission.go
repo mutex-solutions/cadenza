@@ -196,6 +196,19 @@ func (r *repo) SubjectLive(ctx context.Context, owner kernel.OwnerID, scope, id 
 	return false, kernel.Invalid("unknown scope %q", scope)
 }
 
+// LockArtifact locks the artifact's thread row; a missing row reports
+// whether the artifact was deleted.
+func (r *repo) LockArtifact(ctx context.Context, owner kernel.OwnerID, artifactID string) (bool, error) {
+	n, err := r.q.LockThread(ctx, db.LockThreadParams{OwnerID: string(owner), ID: artifactID})
+	if err != nil {
+		return false, wrap(err, "lock the artifact")
+	}
+	if n > 0 {
+		return false, nil
+	}
+	return r.WasDeleted(ctx, owner, artifactID)
+}
+
 func (r *repo) LockRequests(ctx context.Context, owner kernel.OwnerID, machineID string) error {
 	return wrap(r.q.LockRequests(ctx, db.LockRequestsParams{OwnerID: string(owner), MachineID: machineID}), "lock the machine's requests")
 }
