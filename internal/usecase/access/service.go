@@ -20,6 +20,8 @@ type Service struct {
 	// server console's key.
 	local       bool
 	consoleHash string
+	// setupHash is the first-run setup token's hash (NewSetupToken).
+	setupHash string
 }
 
 // Gate says whether an account may use the server at all (package account).

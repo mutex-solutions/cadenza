@@ -4,7 +4,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -61,20 +60,6 @@ func TestPasskeyRefusals(t *testing.T) {
 	}
 	if k := e.logKinds(t); !slices.Contains(k, access.LogSigninFailed) {
 		t.Fatalf("failures are logged: %v", k)
-	}
-}
-
-func TestFailuresSlowDownAnAccount(t *testing.T) {
-	e := newSigninEnv(t)
-	for range 5 {
-		_, _, err := e.sg.PasswordLogin(ctx, browser(), "wrong horse battery")
-		wantKind(t, err, kernel.KindUnauthorized)
-	}
-	_, _, err := e.sg.PasswordLogin(ctx, browser(), "correct horse battery")
-	wantKind(t, err, kernel.KindForbidden)
-	e.Clock.Advance(10 * time.Minute)
-	if _, _, err := e.sg.PasswordLogin(ctx, browser(), "correct horse battery"); err != nil {
-		t.Fatalf("the limit ends after its window: %v", err)
 	}
 }
 

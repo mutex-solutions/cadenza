@@ -80,6 +80,9 @@ type SetupInput struct {
 	// AcceptTerms is the terms version the person accepted
 	// (Version.Legal.TermsVersion); required when the server has terms.
 	AcceptTerms string `json:"accept_terms,omitempty"`
+	// SetupToken is the one-time token the server prints in its log at
+	// first start; not needed on the server's own computer.
+	SetupToken string `json:"setup_token,omitempty"`
 }
 
 // Me describes the caller.

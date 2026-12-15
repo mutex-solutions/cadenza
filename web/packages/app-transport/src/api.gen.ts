@@ -971,6 +971,7 @@ export interface SessionList {
 export interface SetupInput {
   password: string;
   accept_terms?: string;
+  setup_token?: string;
 }
 
 export interface ShowInput {

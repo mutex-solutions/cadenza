@@ -45,7 +45,7 @@ func (s *Signin) PasskeyLoginFinish(ctx context.Context, c Client, in CeremonyIn
 	}
 	var acct *Account
 	used, err := s.d.Passkeys.FinishLogin(state, in.Response, func(handle, credID []byte) (PasskeyUser, error) {
-		u, a, err := s.passkeyOwner(ctx, handle, credID)
+		u, a, err := s.passkeyOwner(ctx, c.IP, handle, credID)
 		acct = a
 		return u, err
 	})
@@ -67,7 +67,7 @@ func (s *Signin) PasskeyLoginFinish(ctx context.Context, c Client, in CeremonyIn
 
 // passkeyOwner finds the account a passkey belongs to, checking that the
 // browser's user handle names the same account.
-func (s *Signin) passkeyOwner(ctx context.Context, handle, credID []byte) (PasskeyUser, *Account, error) {
+func (s *Signin) passkeyOwner(ctx context.Context, ip string, handle, credID []byte) (PasskeyUser, *Account, error) {
 	pk, err := s.d.Store.GetPasskey(ctx, credID)
 	if kernel.Is(err, kernel.KindNotFound) {
 		return PasskeyUser{}, nil, kernel.Unauthorized("this passkey is not known here").WithFix("sign in another way, then add this passkey in Settings")
@@ -82,7 +82,7 @@ func (s *Signin) passkeyOwner(ctx context.Context, handle, credID []byte) (Passk
 	if err != nil {
 		return PasskeyUser{}, nil, err
 	}
-	if s.slowed(acct.ID) {
+	if s.slowed(acct.ID, ip) {
 		return PasskeyUser{}, nil, errSlowDown()
 	}
 	u, err := s.passkeyUser(ctx, acct)

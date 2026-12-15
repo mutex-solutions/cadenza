@@ -19,6 +19,8 @@ type Settings struct {
 	Hosts        []string
 	TermsVersion string
 	SSOAllowHTTP bool
+	// Local is a server in Local mode.
+	Local bool
 }
 
 // ConsoleKey is the local server console's key, or empty outside Local mode.

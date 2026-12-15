@@ -1,0 +1,74 @@
+package access_test
+
+import (
+	"testing"
+	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/testkit"
+	"github.com/mutex-solutions/cadenza/internal/usecase/access"
+)
+
+func TestLocalPasswordWorksOnlyOnTheServersComputer(t *testing.T) {
+	e := testkit.New(t)
+	if err := e.Access.Setup(ctx, "correct horse battery"); err != nil {
+		t.Fatal(err)
+	}
+	sg := access.NewSignin(access.SigninDeps{Store: e.Store.Access(), Clock: e.Clock, Pub: e.Bus, Local: true})
+	_, _, err := sg.PasswordLogin(ctx, browser(), "correct horse battery")
+	wantKind(t, err, kernel.KindForbidden)
+	here := browser()
+	here.Loopback = true
+	if _, _, err := sg.PasswordLogin(ctx, here, "correct horse battery"); err != nil {
+		t.Fatalf("on the server's own computer the password works: %v", err)
+	}
+}
+
+func TestWrongGuessesNeverLockTheOwnerOut(t *testing.T) {
+	e := newSigninEnv(t)
+	attacker := browser()
+	attacker.IP = "198.51.100.66"
+	for range 50 {
+		_, _, err := e.sg.PasswordLogin(ctx, attacker, "wrong horse battery")
+		if !kernel.Is(err, kernel.KindUnauthorized) && !kernel.Is(err, kernel.KindForbidden) {
+			t.Fatal(err)
+		}
+	}
+	if _, _, err := e.sg.PasswordLogin(ctx, browser(), "correct horse battery"); err != nil {
+		t.Fatalf("guesses from elsewhere don't lock the owner out: %v", err)
+	}
+	_, _, err := e.sg.PasswordLogin(ctx, attacker, "correct horse battery")
+	wantKind(t, err, kernel.KindForbidden)
+	e.Clock.Advance(10 * time.Minute)
+	if _, _, err := e.sg.PasswordLogin(ctx, attacker, "correct horse battery"); err != nil {
+		t.Fatalf("the wait is a backoff that ends: %v", err)
+	}
+}
+
+func TestBackoffGrows(t *testing.T) {
+	e := newSigninEnv(t)
+	for range 3 {
+		_, _, err := e.sg.PasswordLogin(ctx, browser(), "wrong horse battery")
+		wantKind(t, err, kernel.KindUnauthorized)
+	}
+	_, _, err := e.sg.PasswordLogin(ctx, browser(), "correct horse battery")
+	wantKind(t, err, kernel.KindForbidden)
+	e.Clock.Advance(time.Second)
+	if _, _, err := e.sg.PasswordLogin(ctx, browser(), "correct horse battery"); err != nil {
+		t.Fatalf("a second after the third failure: %v", err)
+	}
+}
+
+func TestSetupNeedsTheTokenFromElsewhere(t *testing.T) {
+	e := testkit.New(t)
+	err := e.Access.CheckSetup("", false)
+	wantKind(t, err, kernel.KindForbidden)
+	if err := e.Access.CheckSetup("", true); err != nil {
+		t.Fatalf("setup works on the server's own computer: %v", err)
+	}
+	token := e.Access.NewSetupToken()
+	wantKind(t, e.Access.CheckSetup(token+"x", false), kernel.KindForbidden)
+	if err := e.Access.CheckSetup(token, false); err != nil {
+		t.Fatalf("with the token from the log, setup works from anywhere: %v", err)
+	}
+}

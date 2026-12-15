@@ -18,11 +18,15 @@ func (s *Signin) PasswordLogin(ctx context.Context, c Client, password string) (
 	if err != nil {
 		return Grant{}, SigninOutput{}, err
 	}
+	if s.d.Local && !c.Loopback {
+		return Grant{}, SigninOutput{}, kernel.Forbidden("in Local mode the password works only on the server's own computer").
+			WithFix("connect this device instead: choose Connect this device and approve its code from a device you trust")
+	}
 	acct, err := s.account(ctx, o.ID)
 	if err != nil {
 		return Grant{}, SigninOutput{}, err
 	}
-	if s.slowed(acct.ID) {
+	if s.slowed(acct.ID, c.IP) {
 		return Grant{}, SigninOutput{}, errSlowDown()
 	}
 	if !VerifyPassword(password, o.PasswordHash) {
@@ -49,5 +53,6 @@ func (s *Signin) PasswordLogin(ctx context.Context, c Client, password string) (
 	if err != nil {
 		return Grant{}, SigninOutput{}, err
 	}
+	s.tries.clear(failKey(acct.ID, c.IP))
 	return g, g.Output(), nil
 }
