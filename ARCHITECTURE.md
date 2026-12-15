@@ -46,7 +46,7 @@ tests; breaking one fails `make lint` with the reason and the fix.
 |---|---|---|---|
 | `internal/kernel` | the standard library | anything else | `kernel` |
 | `internal/media`, `template`, `spec` (pure rules: no I/O, shared by CLI and server) | the standard library, `kernel`, `media` | anything else | `pure-rules` |
-| A context: `access`, `library`, `permission`, `catalog`, `files`, `notify`, `eventlog`, `legal`, `links` | the standard library, `kernel`, the pure rules, other contexts' top-level package (their service API); `access` alone also `x/crypto/argon2` | adapters, `internal/server`, the CLI, `testkit`, any other module | `contexts`, `access-context` |
+| A context: `access`, `account`, `library`, `permission`, `catalog`, `files`, `notify`, `eventlog`, `legal`, `links` | the standard library, `kernel`, the pure rules, other contexts' top-level package (their service API); `access` alone also `x/crypto/argon2` | adapters, `internal/server`, the CLI, `testkit`, any other module | `contexts`, `access-context` |
 | Another context's sub-packages | — | — (from outside that context) | `no-internals-of-…` |
 | `internal/adapter/…` | anything it needs to implement a port | `internal/server`, the CLI, `testkit` | `adapters` |
 | `internal/server/httpapi`, `mcphttp` (transport) | contexts, `spec`, `kernel`, SDKs | adapters (only `internal/server`, the composition root, wires them), the CLI, `testkit` | `transport` |
@@ -71,7 +71,8 @@ and give it a `no-internals-of-…` rule.
 | `internal/kernel` | pure | Ids, error kinds with fix text, secrets, the clock. The glossary is `words.md` here. |
 | `internal/spec` | pure | The contract: wire types, routes, agent commands and errors. |
 | `internal/media`, `internal/template` | pure | File formats and limits; template blocks and validation. |
-| `internal/access` | context | Owner sign-in, machines, pairing, session keys (accounts and roles in v0.2). |
+| `internal/access` | context | Owner sign-in, machines, pairing, session keys. |
+| `internal/account` | context | How the server runs and who has a workspace (ADR-0011): Local or Public mode, accounts and roles, invites, quotas, reports and the admins' log, and export and import of one account. Sign-in methods call its hooks (`Create`, `AcceptInvite`, `ByEmail`, `CheckSignIn`). |
 | `internal/library` | context | Artifacts (in the code still "threads"), posts, questions, replies, delivery to agents, stars, your uploads, canvases and drafts, the library in pages ([docs/library.md](docs/library.md)). |
 | `internal/permission` | context | Who can read what (ADR-0001): the access level, per-artifact rules and Hidden, grants, access requests and mutes. Every agent read asks its `Policy`; `spec.Endpoint.Guard` says how each call is checked ([docs/permissions.md](docs/permissions.md)). |
 | `internal/catalog` | context | The template catalog. |
@@ -83,6 +84,7 @@ and give it a `no-internals-of-…` rule.
 | `internal/adapter/sqlstore` | adapter | SQL storage: `sqlite` and `postgres` (generated from `sqlite`), one conformance suite (`storetest`). On SQLite, writes queue in Go for one writer connection, reads use their own pool, and a background checkpointer keeps the write-ahead log short. |
 | `internal/adapter/diskblob`, `internal/adapter/s3` | adapter | File storage on disk or S3. |
 | `internal/adapter/webpush`, `expopush`, `fcm` | adapter | Push providers. |
+| `internal/adapter/smtpmail` | adapter | Email over SMTP (invites; sign-in links later): `account.Mailer`. |
 | `internal/adapter/markdown` | adapter | Markdown rendering. |
 | `internal/server` | transport | Composition root; `httpapi`, `mcphttp`, the embedded `webapp`; `/healthz` and `/metrics`. |
 | `internal/server/observe` | transport | Request ids, one log line and metrics per request, the Prometheus text format. |

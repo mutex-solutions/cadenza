@@ -44,6 +44,11 @@ type Config struct {
 	MinCLIVersion string // older CLIs are refused with the command that updates them
 	MinAppVersion string // older phone apps ask to be updated
 
+	// SSOAllowHTTP accepts an SSO provider without TLS, for trying SSO with
+	// a provider on the same machine; never in production.
+	SSOAllowHTTP bool
+	Accounts     AccountsConfig // the mode, email and limits
+
 	MetricsToken string // turns on /metrics, for scrapers that send it as a Bearer token
 	LogFormat    string // "text" (default) or "json"
 	LogLevel     string // "info" (default), "debug", "warn" or "error"
@@ -92,11 +97,16 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 			AppleAppID: get("CADENZA_APPLE_APP_ID", "")},
 		MinCLIVersion: get("CADENZA_MIN_CLI_VERSION", DefaultMinCLIVersion),
 		MinAppVersion: get("CADENZA_MIN_APP_VERSION", DefaultMinAppVersion),
+		SSOAllowHTTP:  get("CADENZA_SSO_ALLOW_HTTP", "") == "1",
 		MetricsToken:  get("CADENZA_METRICS_TOKEN", ""),
 		LogFormat:     get("CADENZA_LOG_FORMAT", "text"),
 		LogLevel:      get("CADENZA_LOG_LEVEL", "info"),
 	}
 	c.Database = get("CADENZA_DATABASE", "sqlite:"+strings.TrimRight(c.DataDir, "/")+"/cadenza.db")
+	var err error
+	if c.Accounts, err = loadAccounts(get); err != nil {
+		return c, err
+	}
 	c.Hosted = loadHosted(get, c.PublicURL)
 	if err := c.validate(); err != nil {
 		return c, err

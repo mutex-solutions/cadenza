@@ -21,6 +21,41 @@ func TestStoreSuite(t *testing.T) {
 	})
 }
 
+func openMemory(t *testing.T) *Store {
+	t.Helper()
+	s, err := Open(context.Background(), ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	return s
+}
+
+// An account exported from one server imports whole into another (R75).
+func TestArchiveRoundTrip(t *testing.T) {
+	storetest.RoundTrip(t, openMemory(t), openMemory(t))
+}
+
+// Every table is exported or left out on purpose.
+func TestArchiveCoversEveryTable(t *testing.T) {
+	s := openMemory(t)
+	rows, err := s.p.QueryContext(context.Background(), `SELECT name FROM sqlite_master WHERE type = 'table'
+AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'threads_search%'`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var tables []string
+	for rows.Next() {
+		var n string
+		if err := rows.Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		tables = append(tables, n)
+	}
+	storetest.ArchiveCovers(t, tables)
+}
+
 // A database from v0.1 upgrades with its data.
 func TestUpgradeFromV01(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "cadenza.db")

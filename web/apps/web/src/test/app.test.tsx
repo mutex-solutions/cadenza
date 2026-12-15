@@ -14,7 +14,9 @@ vi.mock("@cadenza/viewer", () => ({
 
 const version = (setup_needed = false) => ({ body: { server: "1.0.0", api: 1, min_cli_version: "1.0.0", setup_needed } });
 const unauthorized = { status: 401, body: { error: { kind: "unauthorized", message: "no credentials", fix: "log in" } } };
+const passwordOnly = { "GET /v1/auth/methods": () => ({ body: { passkey: false, email_link: false, password: true } }) };
 const signedIn = {
+  ...passwordOnly,
   "GET /v1/version": () => version(),
   "GET /v1/me": () => ({ body: { owner_id: "o" } }),
   "GET /v1/threads": () => ({ body: { threads: [] } }),
@@ -49,24 +51,28 @@ describe("first run and login", () => {
   });
 
   it("logs in, shows the server's error with its fix, then the library", async () => {
+    let in_ = false;
     const { services, f } = makeServices({
       "GET /v1/version": () => version(),
-      "GET /v1/me": () => unauthorized,
-      "POST /v1/auth/login": (c) =>
-        (c.body as { password: string }).password === "right"
+      "GET /v1/me": () => (in_ ? { body: { owner_id: "o" } } : unauthorized),
+      ...passwordOnly,
+      "POST /v1/auth/login": (c) => {
+        in_ = (c.body as { password: string }).password === "right";
+        return in_
           ? { body: { token: "t", expires: 1 } }
-          : { status: 401, body: { error: { kind: "unauthorized", message: "Wrong password.", fix: "Check caps lock." } } },
+          : { status: 401, body: { error: { kind: "unauthorized", message: "Wrong password.", fix: "Check caps lock." } } };
+      },
       "GET /v1/threads": () => ({ body: { threads: [] } }),
       "GET /v1/library": () => libPage([libItem("t1", { title: "Checkout redesign" })]),
     });
     renderWith(<App />, services);
     fireEvent.change(await screen.findByLabelText("Password"), { target: { value: "wrong" } });
-    fireEvent.click(screen.getByRole("button", { name: "Log in" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sign in with the password" }));
     expect(await screen.findByText("Wrong password.")).toBeTruthy();
     expect(screen.getByText("Check caps lock.")).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "right" } });
-    fireEvent.click(screen.getByRole("button", { name: "Log in" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sign in with the password" }));
     expect(await screen.findByText("Checkout redesign")).toBeTruthy();
     expect(f.of("POST", "/v1/auth/login")).toHaveLength(2);
   });
@@ -81,7 +87,7 @@ describe("first run and login", () => {
     expect(await screen.findByText(/Nothing here yet/)).toBeTruthy();
     expired = true;
     await act(() => services.library.reload());
-    expect(await screen.findByRole("heading", { name: "Log in" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Sign in" })).toBeTruthy();
   });
 
   it("shows a retry screen when the server can't be reached on first open", async () => {
@@ -155,8 +161,8 @@ describe("shell", () => {
       "POST /v1/auth/logout": () => ({ body: {} }),
     });
     renderWith(<App />, services);
-    fireEvent.click(await screen.findByRole("button", { name: "Log out" }));
-    expect(await screen.findByRole("heading", { name: "Log in" })).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    expect(await screen.findByRole("heading", { name: "Sign in" })).toBeTruthy();
     expect(f.of("POST", "/v1/auth/logout")).toHaveLength(1);
   });
 

@@ -1,7 +1,7 @@
 package spec
 
 // Endpoints is the whole API. Order is the order in generated docs.
-var Endpoints = []Endpoint{
+var Endpoints = append([]Endpoint{
 	// Agent calls (CLI and MCP).
 	{Name: "post", Method: "POST", Path: "/v1/posts", Auth: AuthSession, Guard: GuardArtifact, Agent: true,
 		Summary: "Post your work: a filled template or files. Starts or continues a thread. Safe to retry with the same retry_id.",
@@ -223,6 +223,49 @@ var Endpoints = []Endpoint{
 		Input:   MuteInput{}, Output: Mute{}},
 	{Name: "mute-remove", Method: "DELETE", Path: "/v1/mutes/{id}", Auth: AuthOwner, Guard: GuardOwnerOnly,
 		Summary: "Take requests from a muted session or machine again."},
+}, signinEndpoints...)
+
+func init() { Endpoints = append(Endpoints, accountEndpoints...) }
+
+// accountEndpoints are modes and accounts (ADR-0011): the server mode, your
+// own account's usage, export and import, and the admins' calls.
+var accountEndpoints = []Endpoint{
+	{Name: "server-mode", Method: "GET", Path: "/v1/server/mode", Auth: AuthOwner, Guard: GuardOwnerOnly,
+		Summary: "Local or Public, and whether CADENZA_MODE locks it.", Output: ServerMode{}},
+	{Name: "server-mode-set", Method: "POST", Path: "/v1/server/mode", Auth: AuthOwner, Guard: GuardAdmin,
+		Summary: "Switch between Local and Public. Refused when CADENZA_MODE locks it.", Input: ServerModeInput{}, Output: ServerMode{}},
+	{Name: "usage", Method: "GET", Path: "/v1/account/usage", Auth: AuthOwner, Guard: GuardOwnerOnly,
+		Summary: "What your account stores, against its limits.", Output: Usage{}},
+	{Name: "account-export", Method: "GET", Path: "/v1/account/export", Auth: AuthOwner, Guard: GuardOwnerOnly,
+		Summary: "Download everything in your account as one .zip file: artifacts, files, versions, permissions and settings."},
+	{Name: "account-import", Method: "POST", Path: "/v1/account/import", Auth: AuthOwner, Guard: GuardOwnerOnly,
+		Summary: "Add an export (.zip, sent as the body) to your account. Machines and devices pair again.", Output: ImportOutput{}},
+	{Name: "accounts", Method: "GET", Path: "/v1/accounts", Auth: AuthOwner, Guard: GuardAdmin,
+		Summary: "Every account with its role and usage; never its content.", Output: AccountList{}},
+	{Name: "account-role", Method: "POST", Path: "/v1/accounts/{id}/role", Auth: AuthOwner, Guard: GuardAdmin,
+		Summary: "Make an account an admin or a member.", Input: AccountRoleInput{}},
+	{Name: "account-suspend", Method: "POST", Path: "/v1/accounts/{id}/suspend", Auth: AuthOwner, Guard: GuardAdmin,
+		Summary: "Suspend an account (its sign-ins and keys stop) or lift the suspension.", Input: AccountSuspendInput{}},
+	{Name: "account-quota", Method: "POST", Path: "/v1/accounts/{id}/quota", Auth: AuthOwner, Guard: GuardAdmin,
+		Summary: "Set one account's limits; 0 uses the server's default.", Input: AccountQuotaInput{}},
+	{Name: "invites", Method: "GET", Path: "/v1/invites", Auth: AuthOwner, Guard: GuardAdmin,
+		Summary: "Invites not yet used.", Output: InviteList{}},
+	{Name: "invite-create", Method: "POST", Path: "/v1/invites", Auth: AuthOwner, Guard: GuardAdmin,
+		Summary: "Invite someone by email. The link lasts 14 days.", Input: InviteInput{}, Output: InviteOutput{}},
+	{Name: "invite-revoke", Method: "DELETE", Path: "/v1/invites/{id}", Auth: AuthOwner, Guard: GuardAdmin,
+		Summary: "Cancel an invite; its link stops working."},
+	{Name: "invite-check", Method: "POST", Path: "/v1/invites/check", Auth: AuthNone, Guard: GuardPublic,
+		Summary: "What an invite link is for, for the sign-up page.", Input: InviteTokenInput{}, Output: InviteInfo{}},
+	{Name: "invite-stop", Method: "POST", Path: "/v1/invites/stop", Auth: AuthNone, Guard: GuardPublic,
+		Summary: "Stop all invites to the address an invite link was sent to.", Input: InviteTokenInput{}},
+	{Name: "account-reports", Method: "GET", Path: "/v1/admin/reports", Auth: AuthOwner, Guard: GuardAdmin,
+		Summary: "Reports of copies and people, open first; never the snapshot.", Output: AccountReportList{}},
+	{Name: "account-report", Method: "GET", Path: "/v1/admin/reports/{id}", Auth: AuthOwner, Guard: GuardAdmin,
+		Summary: "Handle one report: its snapshot, seen only by the admin handling it.", Output: ReportView{}},
+	{Name: "account-report-resolve", Method: "POST", Path: "/v1/admin/reports/{id}/resolve", Auth: AuthOwner, Guard: GuardAdmin,
+		Summary: "Close a report: dismiss it, remove the copy or suspend the account.", Input: ReportResolveInput{}},
+	{Name: "admin-log", Method: "GET", Path: "/v1/admin/log", Auth: AuthOwner, Guard: GuardAdmin,
+		Summary: "What admins did: roles, suspensions, invites, quotas, reports and mode changes.", Output: AdminLog{}},
 }
 
 // AgentReachable returns the endpoints an agent's session key can call.

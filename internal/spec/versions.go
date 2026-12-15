@@ -82,8 +82,9 @@ func NewerCLI(cli, server string) (msg, fix string) {
 }
 
 // VersionOlder reports whether dotted version v ("0.3.1", "v0.3.1") is older
-// than minimum. A development build ("dev") or an empty minimum is never
-// older; an empty v is older than any release.
+// than minimum. A development build ("dev", or a bare commit hash from
+// `git describe --always` without tags) or an empty minimum is never older;
+// an empty v is older than any release.
 func VersionOlder(v, minimum string) bool {
 	// A build from a commit ("f8a38eb") is a development build, never older.
 	if v == "dev" || minimum == "" || (v != "" && !isRelease(v)) {

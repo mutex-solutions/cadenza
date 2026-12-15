@@ -19,7 +19,11 @@ func TestSetupLoginLogout(t *testing.T) {
 	if has, _ := e.Access.HasOwner(ctx); has {
 		t.Fatal("fresh server has no owner")
 	}
-	if _, err := e.Access.Login(ctx, "anything at all"); !kernel.Is(err, kernel.KindConflict) {
+	login := func(pw string) (string, error) {
+		g, _, err := e.Signin.PasswordLogin(ctx, access.Client{}, pw)
+		return g.Token, err
+	}
+	if _, err := login("anything at all"); !kernel.Is(err, kernel.KindConflict) {
 		t.Fatalf("login before setup: %v", err)
 	}
 	if err := e.Access.Setup(ctx, "short"); !kernel.Is(err, kernel.KindInvalid) {
@@ -31,10 +35,10 @@ func TestSetupLoginLogout(t *testing.T) {
 	if err := e.Access.Setup(ctx, "another long password"); !kernel.Is(err, kernel.KindConflict) {
 		t.Fatal("second setup must fail")
 	}
-	if _, err := e.Access.Login(ctx, "wrong horse battery"); !kernel.Is(err, kernel.KindUnauthorized) {
+	if _, err := login("wrong horse battery"); !kernel.Is(err, kernel.KindUnauthorized) {
 		t.Fatal("wrong password accepted")
 	}
-	tok, err := e.Access.Login(ctx, "correct horse battery")
+	tok, err := login("correct horse battery")
 	if err != nil || !strings.HasPrefix(tok, access.PrefixWebSession) {
 		t.Fatalf("login: %q %v", tok, err)
 	}
@@ -46,8 +50,8 @@ func TestSetupLoginLogout(t *testing.T) {
 	if _, err := e.Access.Authenticate(ctx, tok); !kernel.Is(err, kernel.KindUnauthorized) {
 		t.Fatal("expired web session accepted")
 	}
-	tok, _ = e.Access.Login(ctx, "correct horse battery")
-	if err := e.Access.Logout(ctx, tok); err != nil {
+	tok, _ = login("correct horse battery")
+	if err := e.Signin.Signout(ctx, tok); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.Access.Authenticate(ctx, tok); !kernel.Is(err, kernel.KindUnauthorized) {
@@ -66,10 +70,10 @@ func TestResetPassword(t *testing.T) {
 	if err := e.Access.ResetPassword(ctx, "second long password"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.Access.Login(ctx, "first long password"); err == nil {
+	if _, _, err := e.Signin.PasswordLogin(ctx, access.Client{}, "first long password"); err == nil {
 		t.Fatal("old password still works")
 	}
-	if _, err := e.Access.Login(ctx, "second long password"); err != nil {
+	if _, _, err := e.Signin.PasswordLogin(ctx, access.Client{}, "second long password"); err != nil {
 		t.Fatal(err)
 	}
 	if err := e.Access.ResetPassword(ctx, "x"); !kernel.Is(err, kernel.KindInvalid) {

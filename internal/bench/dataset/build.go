@@ -3,6 +3,7 @@ package dataset
 import (
 	"context"
 	"fmt"
+	"github.com/mutex-solutions/cadenza/internal/access"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/adapter/sqlstore"
@@ -68,11 +69,11 @@ func (b *builder) setupOwner(ctx context.Context) error {
 	if err := b.s.access.Setup(ctx, Password); err != nil {
 		return err
 	}
-	tok, err := b.s.access.Login(ctx, Password)
+	g, _, err := b.s.signin.PasswordLogin(ctx, access.Client{}, Password)
 	if err != nil {
 		return err
 	}
-	p, err := b.s.access.Authenticate(ctx, tok)
+	p, err := b.s.access.Authenticate(ctx, g.Token)
 	if err != nil {
 		return err
 	}

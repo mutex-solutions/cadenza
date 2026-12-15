@@ -63,7 +63,7 @@ func TestLoadConfigMode(t *testing.T) {
 }
 
 func TestLocalOnlyRefusesPublicCallers(t *testing.T) {
-	h := localOnly(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }))
+	h := localOnly(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }), func() bool { return true })
 	cases := []struct {
 		remote string
 		header [2]string
@@ -92,6 +92,14 @@ func TestLocalOnlyRefusesPublicCallers(t *testing.T) {
 		if w.Code != c.want {
 			t.Errorf("%+v: %d", c, w.Code)
 		}
+	}
+	public := localOnly(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }), func() bool { return false })
+	r := httptest.NewRequest("GET", "/v1/version", nil)
+	r.RemoteAddr = "203.0.113.5:5000"
+	w := httptest.NewRecorder()
+	public.ServeHTTP(w, r)
+	if w.Code != http.StatusNoContent {
+		t.Errorf("a Public server must answer the internet: %d", w.Code)
 	}
 }
 

@@ -33,8 +33,8 @@ const (
 	DeviceRequestClaimed  = "claimed"
 )
 
-// Device is an approved phone or browser.
-type Device struct {
+// TrustedDevice is a phone or browser approved in Local mode.
+type TrustedDevice struct {
 	ID         string
 	Owner      kernel.OwnerID
 	Name       string
@@ -44,7 +44,7 @@ type Device struct {
 }
 
 // Removed reports whether the owner removed the device.
-func (d *Device) Removed() bool { return d.RemovedAt != nil }
+func (d *TrustedDevice) Removed() bool { return d.RemovedAt != nil }
 
 // DeviceRequest is one new device asking to connect.
 type DeviceRequest struct {
@@ -64,9 +64,9 @@ func (d *DeviceRequest) Expired(now time.Time) bool { return !now.Before(d.Expir
 
 // DeviceRepo is the storage device approval needs.
 type DeviceRepo interface {
-	CreateTrustedDevice(ctx context.Context, d *Device) error
-	GetTrustedDevice(ctx context.Context, id string) (*Device, error)
-	ListTrustedDevices(ctx context.Context, owner kernel.OwnerID) ([]Device, error)
+	CreateTrustedDevice(ctx context.Context, d *TrustedDevice) error
+	GetTrustedDevice(ctx context.Context, id string) (*TrustedDevice, error)
+	ListTrustedDevices(ctx context.Context, owner kernel.OwnerID) ([]TrustedDevice, error)
 	// TouchTrustedDevice records when a device was last seen; nothing once removed.
 	TouchTrustedDevice(ctx context.Context, id string, at time.Time) error
 	// RemoveTrustedDevice removes a device that isn't removed and deletes its

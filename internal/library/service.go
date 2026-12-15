@@ -19,6 +19,7 @@ type Service struct {
 	pub       Publisher
 	perms     Permissions
 	sessions  Sessions
+	quota     Quota
 	baseURL   string // public URL of the web app, for links in outputs
 }
 
@@ -34,13 +35,15 @@ type Deps struct {
 	Permissions Permissions
 	// Sessions finds the session holding a thread (the access context).
 	Sessions Sessions
-	BaseURL  string
+	// Quota refuses a new artifact over the account's limit; nil for none.
+	Quota   Quota
+	BaseURL string
 }
 
 // NewService returns the library service over its ports.
 func NewService(d Deps) *Service {
 	return &Service{store: d.Store, files: d.Files, templates: d.Templates, render: d.Renderer,
-		clock: d.Clock, pub: d.Publisher, perms: d.Permissions, sessions: d.Sessions, baseURL: strings.TrimRight(d.BaseURL, "/")}
+		clock: d.Clock, pub: d.Publisher, perms: d.Permissions, sessions: d.Sessions, quota: d.Quota, baseURL: strings.TrimRight(d.BaseURL, "/")}
 }
 
 // threadURL is the artifact's canonical address (R47).

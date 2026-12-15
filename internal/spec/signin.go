@@ -1,0 +1,233 @@
+package spec
+
+import "encoding/json"
+
+// Signing in (ADR-0015, R48–R56): passkeys, the email link, recovery codes,
+// company SSO, signed-in devices and the security log.
+
+// Sign-in methods, as recorded on a device and in the security log.
+const (
+	MethodPasskey  = "passkey"
+	MethodEmail    = "email"
+	MethodSSO      = "sso"
+	MethodPassword = "password"
+	MethodRecovery = "recovery"
+	MethodApp      = "app" // an app that exchanged a one-time code
+)
+
+// EventDeviceSignedIn is appended when a new device signs in, so the apps and
+// notifications can tell the person (R53).
+const EventDeviceSignedIn = "device.signed_in"
+
+// SigninMethods is what the sign-in page offers on this server.
+type SigninMethods struct {
+	Passkey   bool `json:"passkey"`
+	EmailLink bool `json:"email_link"`
+	Password  bool `json:"password"`
+	// SSO is set when company SSO is on; SSOOnly hides everything else.
+	SSO     *SSOButton `json:"sso,omitempty"`
+	SSOOnly bool       `json:"sso_only,omitempty"`
+}
+
+// SSOButton is the "Continue with …" button.
+type SSOButton struct {
+	Name string `json:"name"`
+}
+
+// SigninOutput is a finished sign-in. Token is for apps that cannot use the
+// cookie; browsers get the cookie and may ignore it.
+type SigninOutput struct {
+	Token   string `json:"token,omitempty"`
+	Expires int64  `json:"expires,omitempty"`
+	// SecondFactor is set instead of a token when the password was right but
+	// a passkey is needed too: finish with passkey-login-finish.
+	SecondFactor string `json:"second_factor,omitempty"`
+	// NeedsPasskey asks the person to add a passkey (a banner): they signed
+	// in without one.
+	NeedsPasskey bool `json:"needs_passkey,omitempty"`
+}
+
+// CeremonyOutput starts a passkey ceremony: Options go to
+// PublicKeyCredential.parseCreationOptionsFromJSON or parseRequestOptionsFromJSON.
+type CeremonyOutput struct {
+	CeremonyID string          `json:"ceremony_id"`
+	Options    json.RawMessage `json:"options"`
+}
+
+// PasskeyStartInput names the passkey about to be added.
+type PasskeyStartInput struct {
+	Name string `json:"name,omitempty"`
+}
+
+// CeremonyInput finishes a passkey ceremony with the browser's answer
+// (PublicKeyCredential.toJSON()).
+type CeremonyInput struct {
+	CeremonyID string          `json:"ceremony_id"`
+	Response   json.RawMessage `json:"response"`
+}
+
+// PasskeyAdded is a new passkey, with recovery codes when it is the first.
+type PasskeyAdded struct {
+	Passkey       PasskeyView `json:"passkey"`
+	RecoveryCodes []string    `json:"recovery_codes,omitempty"`
+}
+
+// PasskeyView is a passkey as listed.
+type PasskeyView struct {
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	CreatedAt  int64  `json:"created_at"`
+	LastUsedAt int64  `json:"last_used_at,omitempty"`
+	Synced     bool   `json:"synced"` // backed up by the device's passkey provider
+}
+
+// PasskeyList is every passkey of the signed-in account.
+type PasskeyList struct {
+	Passkeys []PasskeyView `json:"passkeys"`
+}
+
+// RecoveryCodes are shown once; each works once.
+type RecoveryCodes struct {
+	Codes []string `json:"codes"`
+}
+
+// EmailLinkInput asks for a sign-in link.
+type EmailLinkInput struct {
+	Email string `json:"email"`
+}
+
+// EmailLinkFinishInput uses a sign-in link's token.
+type EmailLinkFinishInput struct {
+	Token string `json:"token"`
+}
+
+// RecoveryInput signs in with a recovery code.
+type RecoveryInput struct {
+	Code string `json:"code"`
+}
+
+// SSOStartInput begins a company SSO sign-in.
+type SSOStartInput struct {
+	// Return is a path on this server to come back to, e.g. "/settings".
+	Return string `json:"return,omitempty"`
+}
+
+// SSOStartOutput is where the browser goes next.
+type SSOStartOutput struct {
+	URL string `json:"url"`
+}
+
+// SigninDevice is a browser or phone where the person is signed in.
+type SigninDevice struct {
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	Kind       string `json:"kind"` // browser or app
+	Where      string `json:"where,omitempty"`
+	Method     string `json:"method"`
+	CreatedAt  int64  `json:"created_at"`
+	LastUsedAt int64  `json:"last_used_at"`
+	Current    bool   `json:"current,omitempty"`
+}
+
+// SigninDeviceList is every signed-in device of the account.
+type SigninDeviceList struct {
+	Devices []SigninDevice `json:"devices"`
+}
+
+// SecurityEntry is one line of the security log.
+type SecurityEntry struct {
+	ID     string `json:"id"`
+	At     int64  `json:"at"`
+	Kind   string `json:"kind"`
+	Method string `json:"method,omitempty"`
+	Device string `json:"device,omitempty"`
+	Where  string `json:"where,omitempty"`
+	Detail string `json:"detail,omitempty"`
+}
+
+// Security log kinds.
+const (
+	LogSignin          = "signin"
+	LogSigninFailed    = "signin_failed"
+	LogSignout         = "signout"
+	LogDeviceEnded     = "device_ended"
+	LogPasskeyAdded    = "passkey_added"
+	LogPasskeyRemoved  = "passkey_removed"
+	LogRecoveryNew     = "recovery_codes_new"
+	LogRecoveryUsed    = "recovery_code_used"
+	LogSettingsChanged = "settings_changed"
+	LogTokenReuse      = "token_reuse"
+	LogEmailChanged    = "email_changed"
+)
+
+// SecurityLog is the newest entries first.
+type SecurityLog struct {
+	Entries []SecurityEntry `json:"entries"`
+}
+
+// SigninSettings are the server's sign-in choices (ADR-0015 §2).
+type SigninSettings struct {
+	Passkey   bool         `json:"passkey"`
+	EmailLink bool         `json:"email_link"`
+	Password  bool         `json:"password"`
+	SSO       *SSOSettings `json:"sso,omitempty"`
+	// MailReady is false when the server has no way to send email.
+	MailReady bool `json:"mail_ready"`
+	// RedirectURI is what to register with the SSO provider.
+	RedirectURI string `json:"redirect_uri"`
+}
+
+// SSOSettings configure company SSO. ClientSecret is write-only: it is never
+// returned; an empty one on save keeps the stored secret.
+type SSOSettings struct {
+	On           bool     `json:"on"`
+	Name         string   `json:"name"`
+	Issuer       string   `json:"issuer"`
+	ClientID     string   `json:"client_id"`
+	ClientSecret string   `json:"client_secret,omitempty"`
+	Domains      []string `json:"domains,omitempty"`
+	Group        string   `json:"group,omitempty"`       // required to join, if set
+	AdminGroup   string   `json:"admin_group,omitempty"` // members are admins
+	Only         bool     `json:"only,omitempty"`
+}
+
+// EmailAddressInput sets the signed-in account's email for sign-in links.
+type EmailAddressInput struct {
+	Email string `json:"email"`
+}
+
+// AppCodeInput asks for a one-time code for the app that opened this
+// sign-in (R51): Challenge is base64url(SHA-256(the app's verifier)).
+type AppCodeInput struct {
+	Challenge string `json:"challenge"`
+	Redirect  string `json:"redirect"`
+}
+
+// AppCodeOutput is where the browser goes to hand the code to the app.
+type AppCodeOutput struct {
+	URL string `json:"url"`
+}
+
+// AppTokenInput exchanges a one-time code (grant authorization_code, with
+// the verifier) or renews (grant refresh_token).
+type AppTokenInput struct {
+	Grant        string `json:"grant"`
+	Code         string `json:"code,omitempty"`
+	Verifier     string `json:"verifier,omitempty"`
+	RefreshToken string `json:"refresh_token,omitempty"`
+	DeviceName   string `json:"device_name,omitempty"`
+}
+
+// App token grants.
+const (
+	GrantCode    = "authorization_code"
+	GrantRefresh = "refresh_token"
+)
+
+// AppTokenOutput is a short access token and the refresh token that replaces
+// the one just used.
+type AppTokenOutput struct {
+	AccessToken  string `json:"access_token"`
+	Expires      int64  `json:"expires"`
+	RefreshToken string `json:"refresh_token"`
+}

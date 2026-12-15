@@ -11,7 +11,7 @@ import (
 // testDevices: trusted devices and their requests (Local mode, R67).
 func testDevices(t *testing.T, s Store) {
 	a := s.Access()
-	d := &access.Device{ID: "dv_1", Owner: owner, Name: "Pixel", CreatedAt: t0, LastSeenAt: t0}
+	d := &access.TrustedDevice{ID: "dv_1", Owner: owner, Name: "Pixel", CreatedAt: t0, LastSeenAt: t0}
 	must(t, a.CreateTrustedDevice(ctx, d))
 	must(t, a.CreateWebSession(ctx, &access.WebSession{TokenHash: "dt1", Owner: owner, DeviceID: "dv_1", CreatedAt: t0, ExpiresAt: t0.Add(time.Hour)}))
 	ws, err := a.GetWebSession(ctx, "dt1")

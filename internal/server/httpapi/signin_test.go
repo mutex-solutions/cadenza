@@ -1,0 +1,215 @@
+package httpapi_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+
+	"github.com/mutex-solutions/cadenza/internal/access"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/server/httpapi"
+	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/testkit"
+)
+
+// browserHarness is the API over TLS, as browsers see it in production, with
+// a browser that keeps cookies.
+type browserHarness struct {
+	*testkit.Env
+	srv    *httptest.Server
+	client *http.Client
+}
+
+func newBrowser(t *testing.T) *browserHarness {
+	t.Helper()
+	e := testkit.New(t)
+	api := httpapi.New(httpapi.Deps{Access: e.Access, Signin: e.Signin, Library: e.Library, Permission: e.Permission, Files: e.Files,
+		Catalog: e.Catalog, Notify: e.Notify, Events: e.Store.Events(), Bus: e.Bus, Clock: e.Clock,
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Version: "test", MinCLIVersion: "0.1.0", SecureCookies: true})
+	srv := httptest.NewTLSServer(api)
+	t.Cleanup(srv.Close)
+	jar, _ := cookiejar.New(nil)
+	c := &http.Client{Transport: srv.Client().Transport, Jar: jar}
+	if err := e.Access.Setup(ctx, "correct horse battery"); err != nil {
+		t.Fatal(err)
+	}
+	return &browserHarness{Env: e, srv: srv, client: c}
+}
+
+// do sends a JSON request from the browser with extra headers.
+func (b *browserHarness) do(t *testing.T, method, path string, in any, headers map[string]string) *http.Response {
+	t.Helper()
+	var body io.Reader
+	if in != nil {
+		raw, _ := json.Marshal(in)
+		body = bytes.NewReader(raw)
+	}
+	req, _ := http.NewRequest(method, b.srv.URL+path, body)
+	if in != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	res, err := b.client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { res.Body.Close() })
+	return res
+}
+
+func (b *browserHarness) cookie(name string) *http.Cookie {
+	u, _ := url.Parse(b.srv.URL)
+	for _, c := range b.client.Jar.Cookies(u) {
+		if c.Name == name {
+			return c
+		}
+	}
+	return nil
+}
+
+func cookieNamed(res *http.Response, name string) *http.Cookie {
+	for _, c := range res.Cookies() {
+		if c.Name == name {
+			return c
+		}
+	}
+	return nil
+}
+
+func TestSessionCookieFlags(t *testing.T) {
+	b := newBrowser(t)
+	res := b.do(t, "POST", "/v1/auth/login", spec.LoginInput{Password: "correct horse battery"}, nil)
+	if res.StatusCode != 200 {
+		t.Fatalf("login: %d", res.StatusCode)
+	}
+	s := cookieNamed(res, "__Host-cadenza_session")
+	if s == nil || !s.HttpOnly || !s.Secure || s.SameSite != http.SameSiteLaxMode || s.Path != "/" || s.Domain != "" {
+		t.Fatalf("session cookie = %+v", s)
+	}
+	c := cookieNamed(res, "__Host-cadenza_csrf")
+	if c == nil || c.HttpOnly || !c.Secure {
+		t.Fatalf("the csrf cookie is readable by the web app and Secure: %+v", c)
+	}
+}
+
+func TestChangesWithTheCookieNeedTheCSRFValue(t *testing.T) {
+	b := newBrowser(t)
+	b.do(t, "POST", "/v1/auth/login", spec.LoginInput{Password: "correct horse battery"}, nil)
+	if res := b.do(t, "GET", "/v1/auth/devices", nil, nil); res.StatusCode != 200 {
+		raw, _ := io.ReadAll(res.Body)
+		t.Fatalf("reading needs no CSRF value: %d %s", res.StatusCode, raw)
+	}
+	if res := b.do(t, "POST", "/v1/auth/recovery-codes", nil, nil); res.StatusCode != http.StatusForbidden {
+		t.Fatalf("a change without the CSRF value must be refused: %d", res.StatusCode)
+	}
+	if res := b.do(t, "POST", "/v1/auth/recovery-codes", nil, map[string]string{httpapi.HeaderCSRF: "guess"}); res.StatusCode != http.StatusForbidden {
+		t.Fatalf("a wrong CSRF value must be refused: %d", res.StatusCode)
+	}
+	csrf := b.cookie("__Host-cadenza_csrf").Value
+	res := b.do(t, "POST", "/v1/auth/recovery-codes", nil, map[string]string{httpapi.HeaderCSRF: csrf, "Sec-Fetch-Site": "cross-site"})
+	if res.StatusCode != http.StatusForbidden {
+		t.Fatalf("a cross-site request must be refused: %d", res.StatusCode)
+	}
+	res = b.do(t, "POST", "/v1/auth/recovery-codes", nil, map[string]string{httpapi.HeaderCSRF: csrf, "Origin": "https://evil.example.com"})
+	if res.StatusCode != http.StatusForbidden {
+		t.Fatalf("another origin must be refused: %d", res.StatusCode)
+	}
+	if res := b.do(t, "POST", "/v1/auth/recovery-codes", nil, map[string]string{httpapi.HeaderCSRF: csrf}); res.StatusCode != 200 {
+		t.Fatalf("with the CSRF value the change goes through: %d", res.StatusCode)
+	}
+}
+
+func TestLoginFromAnotherSiteIsRefused(t *testing.T) {
+	b := newBrowser(t)
+	res := b.do(t, "POST", "/v1/auth/login", spec.LoginInput{Password: "correct horse battery"}, map[string]string{"Sec-Fetch-Site": "cross-site"})
+	if res.StatusCode != http.StatusForbidden {
+		t.Fatalf("login CSRF: %d", res.StatusCode)
+	}
+}
+
+func TestEmailLinkIsBoundToTheBrowser(t *testing.T) {
+	b := newBrowser(t)
+	p := b.owner(t)
+	if err := b.Signin.SetEmail(ctx, p.Owner, "me@example.com"); err != nil {
+		t.Fatal(err)
+	}
+	known := b.do(t, "POST", "/v1/auth/email", spec.EmailLinkInput{Email: "me@example.com"}, nil)
+	unknown := b.do(t, "POST", "/v1/auth/email", spec.EmailLinkInput{Email: "nobody@example.com"}, nil)
+	if unknown.StatusCode != 200 || known.StatusCode != 200 {
+		t.Fatalf("the same answer either way: %d %d", unknown.StatusCode, known.StatusCode)
+	}
+	bind := cookieNamed(known, "__Host-cadenza_signin")
+	if bind == nil || !bind.HttpOnly {
+		t.Fatalf("asking for a link sets the sign-in cookie: %+v", bind)
+	}
+	sent := b.SigninMail.Sent()
+	_, tok, _ := strings.Cut(sent[0].Text, "#token=")
+	tok = strings.Fields(tok)[0]
+	res := b.anotherBrowserFinish(t, tok)
+	if res.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("another browser can't use the link: %d", res.StatusCode)
+	}
+}
+
+// anotherBrowserFinish finishes an email link without this browser's cookies.
+func (b *browserHarness) anotherBrowserFinish(t *testing.T, tok string) *http.Response {
+	t.Helper()
+	raw, _ := json.Marshal(spec.EmailLinkFinishInput{Token: tok})
+	req, _ := http.NewRequest("POST", b.srv.URL+"/v1/auth/email/finish", bytes.NewReader(raw))
+	req.Header.Set("Content-Type", "application/json")
+	res, err := (&http.Client{Transport: b.client.Transport}).Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { res.Body.Close() })
+	return res
+}
+
+// owner signs the owner in through the service and returns them.
+func (b *browserHarness) owner(t *testing.T) *access.Principal {
+	t.Helper()
+	g, _, err := b.Signin.PasswordLogin(ctx, access.Client{}, "correct horse battery")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := b.Access.Authenticate(ctx, g.Token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func TestSigninAttemptsAreLimitedPerAddress(t *testing.T) {
+	b := newBrowser(t)
+	var last int
+	for range 11 {
+		last = b.do(t, "POST", "/v1/auth/recovery", spec.RecoveryInput{Code: "aaaaa-aaaaa"}, nil).StatusCode
+	}
+	if last != http.StatusForbidden {
+		t.Fatalf("the 11th attempt in a minute is slowed down: %d", last)
+	}
+}
+
+func TestSSOCallbackFailureGoesToTheSigninPage(t *testing.T) {
+	b := newBrowser(t)
+	mux := http.NewServeMux()
+	api := httpapi.New(httpapi.Deps{Access: b.Access, Signin: b.Signin, Library: b.Library, Permission: b.Permission, Files: b.Files,
+		Catalog: b.Catalog, Notify: b.Notify, Events: b.Store.Events(), Bus: b.Bus, Clock: kernel.SystemClock{},
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Version: "test", MinCLIVersion: "0.1.0"})
+	mux.HandleFunc("GET "+access.SSOCallbackPath, api.SSOCallback)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest("GET", access.SSOCallbackPath+"?state=forged&code=x", nil))
+	loc := rec.Header().Get("Location")
+	if rec.Code != http.StatusSeeOther || !strings.HasPrefix(loc, "/signin?error=") || cookieNamed(rec.Result(), "cadenza_session") != nil {
+		t.Fatalf("a forged state signs nobody in: %d %q", rec.Code, loc)
+	}
+}

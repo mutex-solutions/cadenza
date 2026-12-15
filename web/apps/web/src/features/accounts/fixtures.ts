@@ -1,0 +1,17 @@
+import type { Account, Me } from "@cadenza/core";
+
+/** Test data for the accounts screens. */
+export const meOwner: Me = { owner_id: "o_1", role: "owner", email: "long@acme.dev", name: "Long", mode: "public" };
+
+export function account(id: string, name: string, role: string, extra: Partial<Account> = {}): Account {
+  return {
+    id,
+    name,
+    email: `${id}@acme.dev`,
+    role,
+    suspended: false,
+    created_at: 1,
+    usage: { artifacts: 3, bytes: 2 * 1024 * 1024, machines: 1, max_artifacts: 0, max_bytes: 0 },
+    ...extra,
+  };
+}

@@ -103,6 +103,7 @@ linters:
           # transport, the CLI or an SDK: declare a port in ports.go instead.
           list-mode: strict
           files:
+            - "**/internal/account/**"
             - "**/internal/library/**"
             - "**/internal/permission/**"
             - "**/internal/catalog/**"
@@ -119,6 +120,7 @@ linters:
             - github.com/mutex-solutions/cadenza/internal/media
             - github.com/mutex-solutions/cadenza/internal/template
             - github.com/mutex-solutions/cadenza/internal/access
+            - github.com/mutex-solutions/cadenza/internal/account
             - github.com/mutex-solutions/cadenza/internal/library
             - github.com/mutex-solutions/cadenza/internal/permission
             - github.com/mutex-solutions/cadenza/internal/catalog
@@ -147,6 +149,7 @@ linters:
             - github.com/mutex-solutions/cadenza/internal/media
             - github.com/mutex-solutions/cadenza/internal/template
             - github.com/mutex-solutions/cadenza/internal/access
+            - github.com/mutex-solutions/cadenza/internal/account
             - github.com/mutex-solutions/cadenza/internal/library
             - github.com/mutex-solutions/cadenza/internal/permission
             - github.com/mutex-solutions/cadenza/internal/catalog
@@ -196,6 +199,8 @@ linters:
               desc: testkit is for tests only
             - pkg: github.com/mutex-solutions/cadenza/internal/access
               desc: the CLI never links server contexts; shared values belong in internal/spec or internal/kernel
+            - pkg: github.com/mutex-solutions/cadenza/internal/account
+              desc: the CLI never links server contexts; shared values belong in internal/spec or internal/kernel
             - pkg: github.com/mutex-solutions/cadenza/internal/library
               desc: the CLI never links server contexts; shared values belong in internal/spec or internal/kernel
             - pkg: github.com/mutex-solutions/cadenza/internal/permission
@@ -237,6 +242,11 @@ linters:
           deny:
             - pkg: github.com/mutex-solutions/cadenza/internal/access/
               desc: use the access service API, not its sub-packages
+        no-internals-of-account:
+          files: ["$all", "!**/internal/account/**"]
+          deny:
+            - pkg: github.com/mutex-solutions/cadenza/internal/account/
+              desc: use the account service API, not its sub-packages
         no-internals-of-library:
           files: ["$all", "!**/internal/library/**"]
           deny:
