@@ -9,7 +9,8 @@ import { cliBin, repoRoot, scratchDir, serverBin } from "./paths.ts";
  */
 export default function build(): void {
   mkdirSync(scratchDir, { recursive: true });
-  if (process.env.CADENZA_E2E_PREBUILT === "1") {
+  // A mode stack (CADENZA_E2E_MODE) was built by its script; the CLI is reused from bin/.
+  if (process.env.CADENZA_E2E_PREBUILT === "1" || process.env.CADENZA_E2E_MODE) {
     for (const bin of [serverBin(), cliBin()]) {
       if (!existsSync(bin)) throw new Error(`CADENZA_E2E_PREBUILT is set but ${bin} is missing: run \`make web build\` first`);
     }

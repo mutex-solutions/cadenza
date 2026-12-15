@@ -4,12 +4,15 @@ import { signInOwner, sessionCookie, type Owner } from "./owner.ts";
 import { knownGaps, missing, type Screen } from "./screens.ts";
 import { seedScenario, type Seeded } from "./seed.ts";
 import { startServer, type RunningServer } from "./server.ts";
+import { loadStack, stackMode, stackOwner, stackSeed, type Stack } from "./modes/stack.ts";
 
 /** One real server per Playwright worker, seeded with the mock's scenario. */
 export interface Cadenza {
   readonly server: RunningServer;
   readonly owner: Owner;
   readonly seed: Seeded;
+  /** Set when the suite runs against a mode stack (CADENZA_E2E_MODE). */
+  readonly stack?: Stack;
 }
 
 interface WorkerFixtures {
@@ -29,6 +32,13 @@ interface TestFixtures {
 export const test = base.extend<TestFixtures, WorkerFixtures>({
   cadenza: [
     async ({}, use) => {
+      if (stackMode) {
+        // A running mode stack (scripts/modes): already seeded, shared by every worker.
+        const stack = loadStack(stackMode);
+        const server = { url: stack.api, dir: stack.dir, log: () => "", stop: async () => {} };
+        await use({ server, owner: stackOwner(stack), seed: stackSeed(stack), stack });
+        return;
+      }
       const server = await startServer();
       try {
         const owner = await signInOwner(server.url);
@@ -40,8 +50,9 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
     },
     { scope: "worker", timeout: 60_000 },
   ],
-  baseURL: async ({ cadenza }, use) => use(cadenza.server.url),
+  baseURL: async ({ cadenza }, use) => use(cadenza.stack?.web ?? cadenza.server.url),
   context: async ({ context, cadenza }, use) => {
+    // The session cookie belongs to the API host (a separate one when hosted).
     await context.addCookies([{ name: sessionCookie, value: cadenza.owner.token, url: cadenza.server.url }]);
     await use(context);
   },

@@ -59,7 +59,8 @@ const config: KnipConfig = {
       project: ["src/**/*.{ts,css}!", "test/**/*.ts"],
     },
     e2e: {
-      entry: ["specs/**/*.spec.ts"],
+      // seed-stack.ts is run by scripts/modes/*.sh to seed a mode's stack.
+      entry: ["specs/**/*.spec.ts", "src/modes/seed-stack.ts"],
       project: ["src/**/*.{ts,css}", "specs/**/*.ts"],
       // e2e/src/build.ts runs `make` from the repository root to build the server.
       ignoreBinaries: ["make"],

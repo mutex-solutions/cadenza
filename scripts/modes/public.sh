@@ -1,0 +1,79 @@
+#!/bin/sh
+# Self-hosted Public mode test stack: cadenza-server from this checkout in
+# Public mode on Postgres, with Keycloak for company SSO and Mailpit catching
+# email (deploy/test-modes/public/compose.yml), seeded through the real CLI
+# and API, with a second account (bob, through SSO) and an invite by email.
+#
+#   scripts/modes/public.sh [up]    build, start, seed, print the URLs
+#   scripts/modes/public.sh start   start again on the kept data (after down)
+#   scripts/modes/public.sh down    stop the server and the containers (keeps the data)
+#   scripts/modes/public.sh clean   stop and delete the data and volumes
+#
+# Ports (127.0.0.1): server 18490, Postgres 15490, Keycloak 18491,
+# SMTP 18493, Mailpit 18494. The Keycloak client is set up for port 18490.
+set -eu
+. "$(dirname "$0")/lib.sh"
+
+mode=public
+port=18490
+kc="http://localhost:18491"
+mailpit="http://localhost:18494"
+compose="docker compose -f $root/deploy/test-modes/public/compose.yml"
+state=$(state_dir $mode)
+
+up() {
+  [ ! -f "$state/stack.json" ] || die "already seeded: scripts/modes/public.sh clean first, or scripts/modes/public.sh start"
+  build
+  start
+  owner_setup "$state"
+  say "Owner email, sign-in methods and company SSO (Keycloak realm cadenza)"
+  api "$state" POST /v1/auth/email-address '{"email":"owner@acme.dev"}' >/dev/null
+  api "$state" POST /v1/auth/settings "$(sso_settings)" >/dev/null
+  seed "$state"
+  say "Second account: bob@acme.dev signs in through Keycloak"
+  put_cred "$state" KEYCLOAK_ALICE_PASSWORD alice-harness-password
+  put_cred "$state" KEYCLOAK_BOB_PASSWORD bob-harness-password
+  printf 'bob-harness-password' >"$state/.bob"
+  bob=$(python3 -I "$root/scripts/modes/sso-signin.py" "http://localhost:$port" bob "$state/.bob")
+  rm -f "$state/.bob"
+  put_cred "$state" BOB_TOKEN "$bob"
+  say "Invite carol@acme.dev by email (lands in Mailpit)"
+  api "$state" POST /v1/invites '{"email":"carol@acme.dev"}' >/dev/null
+  summary "$state" $mode \
+    "Mailpit      $mailpit   (every email the server sends)" \
+    "Keycloak     $kc/realms/cadenza/account   (alice: admin group, bob: member)" \
+    "Owner email  owner@acme.dev"
+}
+
+# start: the containers and the server on the kept data.
+start() {
+  say "Start Postgres, Keycloak and Mailpit"
+  $compose up -d --wait postgres mailpit >/dev/null 2>&1
+  $compose up -d keycloak >/dev/null 2>&1
+  for _ in $(seq 1 120); do curl -sf http://localhost:18492/health/ready >/dev/null 2>&1 && break; sleep 1; done
+  curl -sf http://localhost:18492/health/ready >/dev/null || die "Keycloak did not get ready"
+  say "Start cadenza-server (Public mode, Postgres) on port $port"
+  printf 'http://localhost:%s' "$port" >"$state/api_url"
+  printf 'http://localhost:%s' "$port" >"$state/web_url"
+  CADENZA_MODE=public CADENZA_ADDR="127.0.0.1:$port" CADENZA_PUBLIC_URL="http://localhost:$port" \
+    CADENZA_DATA_DIR="$state/data" CADENZA_DATABASE='postgres://cadenza:harness@127.0.0.1:15490/cadenza?sslmode=disable' \
+    CADENZA_SMTP_URL=smtp://127.0.0.1:18493 CADENZA_SMTP_FROM=cadenza@localhost CADENZA_SSO_ALLOW_HTTP=1 \
+    start_server "$state" "$port"
+}
+
+# sso_settings: passkeys, email links and Keycloak; no passwords (Public mode).
+sso_settings() {
+  cat <<EOF
+{"passkey":true,"email_link":true,"password":false,"sso":{"on":true,"name":"Acme SSO",
+ "issuer":"$kc/realms/cadenza","client_id":"cadenza","client_secret":"cadenza-harness-secret",
+ "domains":["acme.dev"],"admin_group":"cadenza-admins"}}
+EOF
+}
+
+case "${1:-up}" in
+up) up ;;
+start) start && summary "$state" $mode ;;
+down) stop_server "$state" && $compose stop >/dev/null 2>&1 && say "stopped (data kept)" ;;
+clean) stop_server "$state" && $compose down -v >/dev/null 2>&1 && rm -rf "$state" && say "deleted $state and the volumes" ;;
+*) die "usage: scripts/modes/public.sh [up|start|down|clean]" ;;
+esac
