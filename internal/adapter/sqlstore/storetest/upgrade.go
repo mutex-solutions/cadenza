@@ -47,7 +47,7 @@ var (
 // agents keep downloading what they could read before (R23). db is empty;
 // open opens the store on it after the migration.
 func Upgrade(t *testing.T, db *sql.DB, engine string, open func(t *testing.T) Store) {
-	must(t, sqlstore.MigrateUpTo(ctx, db, engine, v01Schema))
+	must(t, sqlstore.MigrateTo(ctx, db, engine, v01Schema))
 	for _, q := range legacyRows {
 		if _, err := db.ExecContext(ctx, q); err != nil {
 			t.Fatalf("v0.1 data: %v\n%s", err, q)

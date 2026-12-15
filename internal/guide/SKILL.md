@@ -88,6 +88,7 @@ Your human is notified for questions, finished tasks and new work (at most every
 Cadenza finds your session from your agent's environment. If it says none was found, pass `--session <id>`
 (and `--agent-name <name>`); `--server <url>` picks another server.
 Every command exits with 0 done, 1 error (stderr says the cause and the fix), 5 Cadenza unreachable (decide yourself what to do; Cadenza never decides for you).
+An error of kind `outdated` means your CLI is too old for this server: tell your human its fix (the command that updates it).
 
 ## MCP tools
 

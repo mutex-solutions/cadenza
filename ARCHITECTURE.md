@@ -82,8 +82,10 @@ and give it a `no-internals-of-…` rule.
 | `internal/adapter/diskblob`, `internal/adapter/s3` | adapter | File storage on disk or S3. |
 | `internal/adapter/webpush`, `expopush`, `fcm` | adapter | Push providers. |
 | `internal/adapter/markdown` | adapter | Markdown rendering. |
-| `internal/server` | transport | Composition root; `httpapi`, `mcphttp`, the embedded `webapp`. |
-| `internal/cli` | program | The agent CLI; `cli/prepare` converts files before upload. |
+| `internal/server` | transport | Composition root; `httpapi`, `mcphttp`, the embedded `webapp`; `/healthz` and `/metrics`. |
+| `internal/server/observe` | transport | Request ids, one log line and metrics per request, the Prometheus text format. |
+| `internal/server/backup` | tooling | `cadenza-server backup` and `restore`: the archive, its manifest and checksums; the engines' copies live in `sqlstore`. |
+| `internal/cli` | program | The agent CLI; `cli/prepare` converts files before upload; `cli/selfupdate` is `cadenza upgrade`. |
 | `internal/mcptools`, `internal/guide` | shared | MCP tool definitions; the generated agent guide and skill. |
 | `internal/testkit`, `internal/e2e` | tests | Test wiring; the whole system in one process. |
 | `internal/bench` | tooling | Server benchmarks: data set, harness, statistics, budgets, PR comparison ([docs/benchmarks.md](docs/benchmarks.md)). |

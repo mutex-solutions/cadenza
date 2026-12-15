@@ -24,12 +24,13 @@ var schemaFS embed.FS
 // Migrate applies the engine's schema files that have not run yet, in
 // version order, each in its own transaction. Engine is "sqlite" or "postgres".
 func Migrate(ctx context.Context, db *sql.DB, engine string) error {
-	return MigrateUpTo(ctx, db, engine, math.MaxInt64)
+	return MigrateTo(ctx, db, engine, math.MaxInt64)
 }
 
-// MigrateUpTo is Migrate stopping after schema version last. Upgrade tests
-// use it to build an older release's schema, add data, then migrate the rest.
-func MigrateUpTo(ctx context.Context, db *sql.DB, engine string, last int64) error {
+// MigrateTo is Migrate stopping after schema version last. A restore
+// rebuilds the schema a backup was taken at, loads its rows, then migrates
+// the rest of the way; upgrade tests build an older schema the same way.
+func MigrateTo(ctx context.Context, db *sql.DB, engine string, last int64) error {
 	ms, err := migrations(schemaFS, engine)
 	if err != nil {
 		return err

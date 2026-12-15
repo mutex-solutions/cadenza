@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+
+	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 // refreshGuides brings installed copies up to this CLI's version on the
@@ -62,7 +64,7 @@ func (a *App) refreshRecorded(rec *installRecord, skip []install) refreshResult 
 // refreshDue reports whether in is older than this CLI (never on a
 // downgrade) and, for a project, whether the CLI runs inside it.
 func (a *App) refreshDue(in install) bool {
-	if !olderThan(in.Version, a.Version) {
+	if !spec.VersionOlder(in.Version, a.Version) {
 		return false
 	}
 	return in.Dir == "" || (exists(in.Dir) && isWithin(a.Cwd, in.Dir))

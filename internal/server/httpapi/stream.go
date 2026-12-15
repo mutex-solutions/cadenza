@@ -116,6 +116,8 @@ func (a *API) stream(w http.ResponseWriter, r *http.Request, p *access.Principal
 	}
 	sub := a.d.Bus.Subscribe(256)
 	defer sub.Close()
+	a.streams.Add(1)
+	defer a.streams.Add(-1)
 
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("X-Accel-Buffering", "no")

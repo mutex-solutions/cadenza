@@ -150,6 +150,7 @@ const guideExits = `
 Cadenza finds your session from your agent's environment. If it says none was found, pass ` + "`--session <id>`" + `
 (and ` + "`--agent-name <name>`" + `); ` + "`--server <url>`" + ` picks another server.
 Every command exits with %s.
+An error of kind ` + "`outdated`" + ` means your CLI is too old for this server: tell your human its fix (the command that updates it).
 `
 
 // guideMCPHeading starts the section the coverage check reads MCP tools from.

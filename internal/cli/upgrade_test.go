@@ -1,0 +1,241 @@
+package cli
+
+import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+
+	"github.com/mutex-solutions/cadenza/internal/cli/selfupdate"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/server/httpapi"
+	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/testkit"
+)
+
+// release is a fake releases page with one release, 0.2.0, for linux/amd64.
+type release struct {
+	srv      *httptest.Server
+	archive  []byte
+	checksum string
+}
+
+func newRelease(t *testing.T, program string) *release {
+	t.Helper()
+	var buf bytes.Buffer
+	gz := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(gz)
+	if err := tw.WriteHeader(&tar.Header{Name: "cadenza", Mode: 0o755, Size: int64(len(program)), Typeflag: tar.TypeReg}); err != nil {
+		t.Fatal(err)
+	}
+	_, werr := tw.Write([]byte(program))
+	if err := errors.Join(werr, tw.Close(), gz.Close()); err != nil {
+		t.Fatal(err)
+	}
+	s := sha256.Sum256(buf.Bytes())
+	r := &release{archive: buf.Bytes(), checksum: hex.EncodeToString(s[:])}
+	r.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		switch req.URL.Path {
+		case "/latest":
+			http.Redirect(w, req, "/tag/v0.2.0", http.StatusFound)
+		case "/download/v0.2.0/checksums.txt":
+			io.WriteString(w, r.checksum+"  cadenza_linux_amd64.tar.gz\n")
+		case "/download/v0.2.0/cadenza_linux_amd64.tar.gz":
+			w.Write(r.archive)
+		default:
+			http.NotFound(w, req)
+		}
+	}))
+	t.Cleanup(r.srv.Close)
+	return r
+}
+
+// upgradeApp is a CLI at version 0.1.8 installed at exe, upgrading from rel.
+func upgradeApp(rel *release, exe string, stdout, stderr io.Writer) *App {
+	return &App{Stdout: stdout, Stderr: stderr, Getenv: func(string) string { return "" }, ConfigDir: filepath.Dir(exe),
+		Version: "0.1.8", Self: Self{Releases: selfupdate.Source{HTTP: rel.srv.Client(), BaseURL: rel.srv.URL},
+			Executable: func() (string, error) { return exe, nil }, GOOS: "linux", GOARCH: "amd64",
+			Probe: func(_ context.Context, p string) (string, error) {
+				b, err := os.ReadFile(p)
+				return strings.TrimPrefix(string(b), "cadenza "), err
+			}}}
+}
+
+func fakeInstall(t *testing.T) string {
+	exe := filepath.Join(t.TempDir(), "bin", "cadenza")
+	if err := os.MkdirAll(filepath.Dir(exe), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(exe, []byte("cadenza 0.1.8"), 0o700); err != nil { //nolint:gosec // a fake program
+		t.Fatal(err)
+	}
+	return exe
+}
+
+func runUpgrade(t *testing.T, rel *release, exe string, args ...string) (map[string]any, map[string]string, int) {
+	t.Helper()
+	var out, errb bytes.Buffer
+	code := upgradeApp(rel, exe, &out, &errb).Run(append([]string{"upgrade"}, args...))
+	var o map[string]any
+	var e map[string]string
+	if out.Len() > 0 {
+		if err := json.Unmarshal(out.Bytes(), &o); err != nil {
+			t.Fatalf("stdout is not JSON: %q", out.String())
+		}
+	}
+	if errb.Len() > 0 {
+		if err := json.Unmarshal(errb.Bytes(), &e); err != nil {
+			t.Fatalf("stderr is not JSON: %q", errb.String())
+		}
+	}
+	return o, e, code
+}
+
+func TestUpgradeReplacesTheBinary(t *testing.T) {
+	rel := newRelease(t, "cadenza 0.2.0")
+	exe := fakeInstall(t)
+	o, _, code := runUpgrade(t, rel, exe, "--check")
+	if code != 0 || o["latest"] != "0.2.0" || o["update_available"] != true || o["upgraded"] != false {
+		t.Fatalf("--check: %d %v", code, o)
+	}
+	if b, _ := os.ReadFile(exe); string(b) != "cadenza 0.1.8" {
+		t.Fatal("--check must not change anything")
+	}
+	o, e, code := runUpgrade(t, rel, exe)
+	if code != 0 || o["upgraded"] != true || o["cadenza"] != "0.2.0" || o["from"] != "0.1.8" {
+		t.Fatalf("upgrade: %d %v %v", code, o, e)
+	}
+	if b, _ := os.ReadFile(exe); string(b) != "cadenza 0.2.0" {
+		t.Fatalf("binary: %q", b)
+	}
+}
+
+func TestUpgradeRefusals(t *testing.T) {
+	rel := newRelease(t, "cadenza 0.2.0")
+	t.Run("bad checksum", func(t *testing.T) {
+		exe := fakeInstall(t)
+		good := rel.checksum
+		rel.checksum = strings.Repeat("0", 64)
+		defer func() { rel.checksum = good }()
+		_, e, code := runUpgrade(t, rel, exe)
+		if code != spec.ExitError || !strings.Contains(e["error"], "checksums.txt") {
+			t.Fatalf("%d %v", code, e)
+		}
+		if b, _ := os.ReadFile(exe); string(b) != "cadenza 0.1.8" {
+			t.Fatal("a bad download must change nothing")
+		}
+	})
+	t.Run("homebrew", func(t *testing.T) {
+		exe := filepath.Join(t.TempDir(), "Cellar", "cadenza", "0.1.8", "bin", "cadenza")
+		_, e, code := runUpgrade(t, rel, exe)
+		if code != spec.ExitError || e["fix"] != "brew upgrade cadenza" {
+			t.Fatalf("%d %v", code, e)
+		}
+	})
+	t.Run("no such release", func(t *testing.T) {
+		_, e, code := runUpgrade(t, rel, fakeInstall(t), "--version", "9.9.9")
+		if code != spec.ExitError || e["kind"] != string(kernel.KindNotFound) {
+			t.Fatalf("%d %v", code, e)
+		}
+	})
+	t.Run("version with a path", func(t *testing.T) {
+		exe := fakeInstall(t)
+		_, e, code := runUpgrade(t, rel, exe, "--version", "0/../../../../../evil/repo/releases/download/v1")
+		if code != spec.ExitError || e["kind"] != string(kernel.KindInvalid) {
+			t.Fatalf("%d %v", code, e)
+		}
+	})
+	t.Run("already the latest", func(t *testing.T) {
+		exe := fakeInstall(t)
+		o, _, code := runUpgrade(t, rel, exe, "--version", "0.1.8")
+		if code != 0 || o["upgraded"] != false {
+			t.Fatalf("%d %v", code, o)
+		}
+	})
+}
+
+func TestUpgradeRefusesAFolderItCannotWrite(t *testing.T) {
+	rel := newRelease(t, "cadenza 0.2.0")
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("needs a folder this user cannot write to")
+	}
+	exe := fakeInstall(t)
+	if err := os.Chmod(filepath.Dir(exe), 0o500); err != nil { //nolint:gosec // a read-only folder is the point
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.Chmod(filepath.Dir(exe), 0o700); err != nil { //nolint:gosec // writable again, for cleanup
+			t.Error(err)
+		}
+	})
+	_, e, code := runUpgrade(t, rel, exe)
+	if code != spec.ExitError || !strings.Contains(e["fix"], "sudo cadenza upgrade") {
+		t.Fatalf("%d %v", code, e)
+	}
+}
+
+// versionServer is the API at version server, refusing CLIs before minimum.
+func versionServer(t *testing.T, server, minimum string) *httptest.Server {
+	e := testkit.New(t)
+	srv := httptest.NewServer(httpapi.New(httpapi.Deps{Access: e.Access, Library: e.Library, Files: e.Files, Catalog: e.Catalog,
+		Notify: e.Notify, Events: e.Store.Events(), Bus: e.Bus, Clock: kernel.SystemClock{},
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Version: server, MinCLIVersion: minimum}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+// An old CLI gets one line: what is wrong and the command that fixes it.
+func TestOutdatedCLIGetsTheUpdateCommand(t *testing.T) {
+	srv := versionServer(t, "0.3.0", "0.2.0")
+	for cli, fix := range map[string]string{"0.1.7": "install.sh", "0.1.9": "run: cadenza upgrade"} {
+		w := newWorld(t)
+		var out bytes.Buffer
+		a := w.app(&out)
+		a.Version = cli
+		code := a.Run([]string{"login", srv.URL, "--no-browser"})
+		line := strings.TrimSpace(w.stderr.String())
+		var e map[string]string
+		if err := json.Unmarshal([]byte(line), &e); err != nil || strings.Count(line, "\n") != 0 {
+			t.Fatalf("%s: want one JSON line, got %q", cli, line)
+		}
+		want := "this cadenza is " + cli + "; the server (0.3.0) needs 0.2.0 or newer"
+		if code != spec.ExitError || e["kind"] != "outdated" || e["error"] != want || !strings.Contains(e["fix"], fix) {
+			t.Fatalf("%s: exit %d %v", cli, code, e)
+		}
+	}
+}
+
+func TestNewerCLIIsTold(t *testing.T) {
+	srv := versionServer(t, "0.2.4", "0.1.0")
+	w := newWorld(t)
+	var out bytes.Buffer
+	a := w.app(&out)
+	a.Version = "0.3.0"
+	err := a.do(context.Background(), srv.URL, "me", nil, nil, "", nil, nil)
+	var ke *kernel.Error
+	if !errors.As(err, &ke) || !strings.Contains(ke.Msg, "this cadenza (0.3.0) is newer than the server (0.2.4)") {
+		t.Fatalf("error: %v", err)
+	}
+	if ke.Fix == "" {
+		t.Fatal("the server's own fix must stay")
+	}
+	if note := versionNote("0.3.0", spec.Version{Server: "0.2.4"}); !strings.Contains(note, "cadenza upgrade --version 0.2.4") {
+		t.Fatalf("status note: %q", note)
+	}
+	if note := versionNote("0.2.1", spec.Version{Server: "0.2.4", MinCLIVersion: "0.1.0"}); note != "" {
+		t.Fatalf("a patch apart is no news: %q", note)
+	}
+}

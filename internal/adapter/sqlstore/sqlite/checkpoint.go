@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/adapter/sqlstore"
@@ -57,6 +58,16 @@ type checkpointer struct {
 
 	mu  sync.Mutex
 	err error
+
+	stats walCounters
+}
+
+// walCounters count what the checkpointer did, for metrics.
+type walCounters struct {
+	logPages atomic.Int64
+	passes   atomic.Uint64
+	restarts atomic.Uint64
+	failures atomic.Uint64
 }
 
 func newCheckpointer(db *sql.DB, pools *sqlstore.Pools, log *slog.Logger, restartAt int64) *checkpointer {
@@ -99,6 +110,10 @@ func (c *checkpointer) Stop() {
 // a failure once (not every second), and the recovery.
 func (c *checkpointer) tick(ctx context.Context) {
 	err := c.pass(ctx)
+	c.stats.passes.Add(1)
+	if err != nil {
+		c.stats.failures.Add(1)
+	}
 	prev := c.Err()
 	c.setErr(err)
 	switch {
@@ -174,6 +189,7 @@ func (c *checkpointer) restart(ctx context.Context, deadline time.Time) (restart
 			return false, err
 		}
 		if !st.busy {
+			c.stats.restarts.Add(1)
 			return true, nil
 		}
 		if time.Now().After(deadline) {
@@ -196,5 +212,6 @@ func (c *checkpointer) checkpoint(ctx context.Context, mode string) (walState, e
 	if err != nil {
 		return st, fmt.Errorf("checkpoint sqlite log: %w", err)
 	}
+	c.stats.logPages.Store(st.logPages)
 	return st, nil
 }

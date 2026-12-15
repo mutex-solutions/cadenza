@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/access"
@@ -50,6 +51,9 @@ type Deps struct {
 	Version    string
 	// MinCLIVersion is the oldest CLI this server accepts; older CLIs are told to upgrade.
 	MinCLIVersion string
+	// MinAppVersion is the oldest phone app this server serves; the app
+	// compares it with its own version and asks to be updated.
+	MinAppVersion string
 	// SecureCookies sets the Secure flag (true when served over HTTPS).
 	SecureCookies bool
 }
@@ -59,6 +63,7 @@ type API struct {
 	d       Deps
 	mux     *http.ServeMux
 	limiter *limiter
+	streams atomic.Int64 // open /v1/stream connections
 }
 
 // handler is one endpoint's implementation.
@@ -81,12 +86,22 @@ func New(d Deps) *API {
 	return a
 }
 
-func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) { a.mux.ServeHTTP(w, r) }
+func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	a.setVersionHeaders(w)
+	a.mux.ServeHTTP(w, r)
+}
+
+// Streams is the number of open live streams (for metrics).
+func (a *API) Streams() int64 { return a.streams.Load() }
 
 // wrap applies authentication, rate limits and error handling.
 func (a *API) wrap(e spec.Endpoint, h handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
+		if err := a.checkClient(r, e); err != nil {
+			writeErr(w, a.d.Log, err)
+			return
+		}
 		if r.Method != http.MethodGet && e.Input != nil && !isJSON(r) {
 			writeErr(w, a.d.Log, kernel.Invalid("send the body as JSON").WithFix("set Content-Type: application/json"))
 			return
@@ -216,6 +231,8 @@ func StatusOf(k kernel.Kind) int {
 		return http.StatusForbidden
 	case kernel.KindUnavailable:
 		return http.StatusServiceUnavailable
+	case kernel.KindOutdated:
+		return http.StatusUpgradeRequired
 	default:
 		return http.StatusInternalServerError
 	}
@@ -226,9 +243,12 @@ func writeErr(w http.ResponseWriter, log *slog.Logger, err error) {
 	if !errors.As(err, &ke) {
 		ke = kernel.Internal(err, "unexpected error")
 	}
-	body := spec.Error{Error: spec.ErrorBody{Kind: string(ke.Kind), Message: ke.Msg, Fix: ke.Fix}}
+	// The request id was set on the response before the handler ran
+	// (internal/server/observe); it lets someone match the error to the logs.
+	id := w.Header().Get(spec.HeaderRequestID)
+	body := spec.Error{Error: spec.ErrorBody{Kind: string(ke.Kind), Message: ke.Msg, Fix: ke.Fix, RequestID: id}}
 	if ke.Kind == kernel.KindInternal {
-		log.Error("internal error", "error", err)
+		log.Error("internal error", "error", err, "request_id", id)
 		body.Error.Message = "something went wrong on the server"
 	}
 	if errors.Is(err, context.Canceled) {

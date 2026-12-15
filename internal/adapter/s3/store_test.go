@@ -304,3 +304,18 @@ func TestEndToEnd(t *testing.T) {
 		t.Errorf("GET headers = %v", resp.Header)
 	}
 }
+
+func TestCheck(t *testing.T) {
+	fake := newFakeS3(t)
+	srv := httptest.NewServer(fake)
+	defer srv.Close()
+	s := newStore(t, testConfig(srv.URL))
+	fake.heads["/"+testBucket] = http.StatusOK
+	if err := s.Check(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	fake.heads["/"+testBucket] = http.StatusForbidden
+	if err := s.Check(context.Background()); !kernel.Is(err, kernel.KindUnavailable) {
+		t.Fatalf("a bucket that refuses must fail: %v", err)
+	}
+}

@@ -61,16 +61,6 @@ func TestParseTimeout(t *testing.T) {
 	}
 }
 
-func TestOlderThan(t *testing.T) {
-	cases := map[[2]string]bool{{"0.1.0", "0.2.0"}: true, {"0.2.0", "0.1.9"}: false, {"v1.0.0", "1.0.0"}: false, {"dev", "9.9.9"}: false,
-		{"1.2", "1.2.1"}: true, {"1.10.0", "1.9.0"}: false, {"1.0.0", ""}: false}
-	for c, want := range cases {
-		if got := olderThan(c[0], c[1]); got != want {
-			t.Errorf("olderThan(%q, %q) = %v", c[0], c[1], got)
-		}
-	}
-}
-
 func TestGitRemote(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(dir, ".git"), 0o700); err != nil {
