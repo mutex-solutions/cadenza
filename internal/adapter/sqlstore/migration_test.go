@@ -60,7 +60,7 @@ func eachEngine(t *testing.T, schema string, fn func(t *testing.T, d *sql.DB, en
 
 func testCountsBackfill(t *testing.T, d *sql.DB, engine string) {
 	ctx := context.Background()
-	if err := migrateTo(ctx, d, engine, 2); err != nil {
+	if err := MigrateTo(ctx, d, engine, 2); err != nil {
 		t.Fatal(err)
 	}
 	for _, q := range []string{

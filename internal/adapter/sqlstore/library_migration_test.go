@@ -19,7 +19,7 @@ func TestLibraryMigrationBackfillsSearch(t *testing.T) {
 
 func testLibraryBackfill(t *testing.T, d *sql.DB, engine string) {
 	ctx := context.Background()
-	if err := migrateTo(ctx, d, engine, 3); err != nil {
+	if err := MigrateTo(ctx, d, engine, 4); err != nil {
 		t.Fatal(err)
 	}
 	exec(t, d, engine,

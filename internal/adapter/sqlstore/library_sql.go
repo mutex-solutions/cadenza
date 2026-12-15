@@ -16,20 +16,14 @@ const (
 
 // The library page's facts about one artifact, as SQL over its row t. Each
 // is the one place its rule is written, so the filter, the row flags and the
-// counts cannot disagree.
+// counts cannot disagree. Facts that need arguments are sqlBuilder methods
+// (library_facts_sql.go).
 const (
-	// factAuthor is who made the artifact. Every artifact is an agent's
-	// until owner artifacts (ADR-0002) add threads.author.
-	factAuthor = `'` + spec.AuthorAgent + `'`
-	// factNeedsYou: an open question. Approvals, access requests and publish
-	// requests join it as their tables arrive.
-	factNeedsYou = `(t.open_questions > 0)`
+	// factAuthor is who made the artifact (ADR-0002).
+	factAuthor   = `t.author`
 	factApproved = `(t.status = '` + spec.ThreadApproved + `')`
 	// factPublic: a copy on a share host. No copies exist before sharing.
 	factPublic = `(1 = 0)`
-	// factReadable: agents can read it beyond the level, through a grant or
-	// a wider rule. Neither exists before the permission core.
-	factReadable = `(1 = 0)`
 	// factShared: shared with you by someone else. Nothing is before sharing.
 	factShared = `(1 = 0)`
 )
@@ -41,7 +35,7 @@ func LibraryPageSQL(d Dialect, owner string, q library.PageQuery) (string, []any
 	// Arguments follow their marks: the selected star flag, then the conditions.
 	cols := `SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_seq, t.created_at, t.updated_at,
   t.read_at, COALESCE(m.name, ''), COALESCE(s.agent, ''), COALESCE(s.repo, ''), t.post_count, t.open_questions,
-  ` + factAuthor + `, ` + boolean(b.starred(owner)) + `, ` + boolean(factNeedsYou)
+  ` + factAuthor + `, ` + boolean(b.starred(owner)) + `, ` + boolean(b.needsYou(owner, q.Filter.Now))
 	where := b.base(owner, q.Filter.Archived) + b.filter(owner, q.Filter)
 	if q.After != nil {
 		where += " AND (t.updated_at, t.id) < (" + b.arg(q.After.UpdatedAt) + ", " + b.arg(q.After.ID) + ")"
@@ -69,14 +63,14 @@ func LibraryCountsSQL(d Dialect, owner string, f library.Filter) (string, []any)
 	fb := &sqlBuilder{d: d}
 	filter := fb.filter(owner, f)
 	// Arguments follow their marks, in the order the text is written.
-	all := counts{total: "COUNT(*)", needsYou: sum(factNeedsYou), starred: sum(b.starred(owner)), matching: "0", matchingNeedsYou: "0"}
+	all := counts{total: "COUNT(*)", needsYou: sum(b.needsYou(owner, f.Now)), starred: sum(b.starred(owner)), matching: "0", matchingNeedsYou: "0"}
 	if filter == "" {
 		// Unfiltered, every row matches: one pass counts both.
-		all.matching, all.matchingNeedsYou = "COUNT(*)", sum(factNeedsYou)
+		all.matching, all.matchingNeedsYou = "COUNT(*)", sum(b.needsYou(owner, f.Now))
 	}
 	sql := all.pass(b.base(owner, f.Archived))
 	if filter != "" {
-		matches := counts{total: "0", needsYou: "0", starred: "0", matching: "COUNT(*)", matchingNeedsYou: sum(factNeedsYou)}
+		matches := counts{total: "0", needsYou: "0", starred: "0", matching: "COUNT(*)", matchingNeedsYou: sum(b.needsYou(owner, f.Now))}
 		sql += "\nUNION ALL\n" + matches.pass(b.base(owner, f.Archived)+filter)
 		b.args = append(b.args, fb.args...)
 	}
@@ -92,7 +86,7 @@ func (c counts) pass(where string) string {
   g.matching, g.matching_needs_you
 FROM (SELECT t.machine_id, ` + factAuthor + ` AS author, ` + c.total + ` AS total, ` + c.needsYou + ` AS needs_you, ` +
 		c.starred + ` AS starred, ` + c.matching + ` AS matching, ` + c.matchingNeedsYou + ` AS matching_needs_you
-  FROM threads t WHERE ` + where + ` GROUP BY t.machine_id) g
+  FROM threads t WHERE ` + where + ` GROUP BY t.machine_id, ` + factAuthor + `) g
 LEFT JOIN machines m ON m.id = g.machine_id`
 }
 

@@ -27,20 +27,28 @@ All optional, all must hold. They match the mock's filter line (R91):
 
 | Parameter | Keeps |
 |---|---|
-| `need=1` | Needs you: open questions; approvals, access and publish requests join as they arrive |
+| `need=1` | Needs you: an open question, or an agent's access request that is open and has not run out (requests expire lazily after 24 hours, so the read compares `expires_at` with now). Approvals and publish requests join as they arrive |
 | `star=1` | Your stars (`POST`/`DELETE /v1/artifacts/{id}/star`) |
-| `who=yours\|agents\|shared` | Who made it (`all` or empty: everyone) |
+| `who=yours\|agents\|shared` | Who made it, from `threads.author` (`all` or empty: everyone) |
 | `machine=<id>` | Where: one machine. Sources are per server, so the app picks the server |
 | `session=<id>` | One agent session (the session heading's filter) |
-| `also=public,readable,approved` | Has a public copy, agents can read it beyond the level, you approved it |
+| `also=public,readable,approved` | Has a public copy; agents can read it beyond the level because you said so (a grant, or a Who can read this rule for one machine or all agents; see below); you approved it |
 | `archived=1` | Includes archived artifacts (left out otherwise) |
 | `q=…` | Search, below |
 
-From (a person) comes with sharing with people. Until then `who=yours`,
-`who=shared`, `also=public` and `also=readable` match nothing: the facts they
-read (owner artifacts, copies, grants) do not exist yet. Each fact is one
-SQL expression in `internal/adapter/sqlstore/library_sql.go`, so a new one
-changes the filter, the row flags and the counts together.
+From (a person) comes with sharing with people. Until then `who=shared` and
+`also=public` match nothing: the facts they read (shares, copies) do not
+exist yet. Each fact is one SQL expression in
+`internal/adapter/sqlstore/library_sql.go` (or a method in
+`library_facts_sql.go` when it needs arguments), so a new one changes the
+filter, the row flags and the counts together.
+
+`also=readable` is the explicit choices that let agents in, as R17 and
+Review all permissions (R80) count them: any grant, and any rule other than
+Follow the level and Only you. It does not work out whether a rule happens to
+allow no more than the level already does (a machine rule for agents' work
+at level 2 on that machine). That would make the filter change when the
+level changes, and the review list shows such a rule too.
 
 ## Stars
 

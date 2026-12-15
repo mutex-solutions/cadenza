@@ -143,6 +143,31 @@ func (q *Queries) DeleteEventsBefore(ctx context.Context, before int64) (int64, 
 	return result.RowsAffected()
 }
 
+const fileUse = `-- name: FileUse :one
+SELECT f.size, CAST((SELECT COUNT(*) FROM file_uploads u
+    WHERE u.owner_id = f.owner_id AND u.sha256 = f.sha256 AND u.session_id = ?1) AS BIGINT) AS mine
+FROM files f WHERE f.owner_id = ?2 AND f.sha256 = ?3
+`
+
+type FileUseParams struct {
+	SessionID string
+	OwnerID   string
+	Sha256    string
+}
+
+type FileUseRow struct {
+	Size int64
+	Mine int64
+}
+
+// A stored file's size, and how many times the session is its uploader (0 or 1).
+func (q *Queries) FileUse(ctx context.Context, arg FileUseParams) (FileUseRow, error) {
+	row := q.db.QueryRowContext(ctx, fileUse, arg.SessionID, arg.OwnerID, arg.Sha256)
+	var i FileUseRow
+	err := row.Scan(&i.Size, &i.Mine)
+	return i, err
+}
+
 const getDevice = `-- name: GetDevice :one
 SELECT id, owner_id, provider, token, name, created_at, last_ok_at, disabled_at FROM devices WHERE owner_id = ?1 AND id = ?2
 `
@@ -480,6 +505,29 @@ func (q *Queries) OldestEventSeq(ctx context.Context, ownerID string) (int64, er
 	var oldest int64
 	err := row.Scan(&oldest)
 	return oldest, err
+}
+
+const recordUpload = `-- name: RecordUpload :exec
+INSERT INTO file_uploads (owner_id, sha256, session_id, created_at)
+VALUES (?1, ?2, ?3, ?4)
+ON CONFLICT (owner_id, sha256, session_id) DO NOTHING
+`
+
+type RecordUploadParams struct {
+	OwnerID   string
+	Sha256    string
+	SessionID string
+	CreatedAt int64
+}
+
+func (q *Queries) RecordUpload(ctx context.Context, arg RecordUploadParams) error {
+	_, err := q.db.ExecContext(ctx, recordUpload,
+		arg.OwnerID,
+		arg.Sha256,
+		arg.SessionID,
+		arg.CreatedAt,
+	)
+	return err
 }
 
 const saveFile = `-- name: SaveFile :exec

@@ -94,3 +94,35 @@ func TestLibraryAnonymousOverHTTP(t *testing.T) {
 		t.Fatalf("an anonymous star stuck: %+v", page)
 	}
 }
+
+// An agent's access request puts the artifact in Needs you until the owner
+// answers it; a grant makes the artifact readable beyond the level.
+func TestLibraryNeedsYouAndReadableFromPermissions(t *testing.T) {
+	h, owner, _, made := libraryHarness(t)
+	other, actor := h.Session(t, h.Machine(t, "vm-04"), "s2")
+	var req spec.OpenRequestOutput
+	h.mustCall(t, "POST", "/v1/artifacts/"+made[0]+"/request", other, spec.OpenRequestInput{Reason: "to compare"}, &req)
+	if req.RequestID == "" {
+		t.Fatalf("request %+v", req)
+	}
+	var need spec.LibraryPage
+	h.mustCall(t, "GET", "/v1/library?need=1", owner, nil, &need)
+	if len(need.Items) != 1 || need.Items[0].ID != made[0] || !need.Items[0].NeedsYou || need.Counts.NeedsYou != 1 {
+		t.Fatalf("needs you %+v", need)
+	}
+	h.mustCall(t, "POST", "/v1/access-requests/"+req.RequestID+"/decide", owner, spec.DecideInput{Decision: spec.DecisionDeny}, nil)
+	h.mustCall(t, "GET", "/v1/library?need=1", owner, nil, &need)
+	if len(need.Items) != 0 || need.Counts.NeedsYou != 0 {
+		t.Fatalf("still needs you %+v", need)
+	}
+	var readable spec.LibraryPage
+	h.mustCall(t, "GET", "/v1/library?also=readable", owner, nil, &readable)
+	if len(readable.Items) != 0 {
+		t.Fatalf("readable before a grant %+v", readable.Items)
+	}
+	h.mustCall(t, "POST", "/v1/grants", owner, spec.GrantInput{ArtifactID: made[1], Scope: spec.ScopeSession, SubjectID: actor.SessionID}, nil)
+	h.mustCall(t, "GET", "/v1/library?also=readable", owner, nil, &readable)
+	if len(readable.Items) != 1 || readable.Items[0].ID != made[1] {
+		t.Fatalf("readable %+v", readable.Items)
+	}
+}

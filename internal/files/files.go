@@ -11,8 +11,10 @@ import (
 
 // Link lifetimes.
 const (
-	UploadTTL   = 15 * time.Minute
-	DownloadTTL = time.Hour
+	UploadTTL = 15 * time.Minute
+	// DownloadTTL is short so that taking access away works almost at once
+	// (R20, ADR-0003); the apps ask for a fresh link when one runs out.
+	DownloadTTL = 5 * time.Minute
 )
 
 // Record is a stored file known to belong to an owner.
@@ -30,6 +32,11 @@ type Repo interface {
 	GetFile(ctx context.Context, owner kernel.OwnerID, sha256 string) (*Record, error)
 	// SaveFile inserts a record; an existing record is left as it is.
 	SaveFile(ctx context.Context, r *Record) error
+	// RecordUpload notes that the session posted a file first.
+	RecordUpload(ctx context.Context, owner kernel.OwnerID, sha256, sessionID string, at time.Time) error
+	// FileUse is the stored file and whether RecordUpload noted the session for
+	// it; the zero Use when the owner has no record of the file.
+	FileUse(ctx context.Context, owner kernel.OwnerID, sha256, sessionID string) (Use, error)
 }
 
 // Service decides which files need uploading, confirms uploads and signs
@@ -47,6 +54,65 @@ func NewService(repo Repo, blobs BlobStore, clock kernel.Clock) *Service {
 
 // PrepareUpload returns a signed upload for each file not yet stored.
 func (s *Service) PrepareUpload(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef) (spec.UploadResponse, error) {
+	return s.prepare(ctx, owner, refs, func(ctx context.Context, ref media.FileRef) (bool, error) { return s.stored(ctx, owner, ref) })
+}
+
+// Use is how an agent session relates to a stored file.
+type Use struct {
+	Stored bool  // the owner has a record of it (it was confirmed: posted, answered with, or uploaded by the owner)
+	Size   int64 // when stored
+	Mine   bool  // this session's post created the record: it uploaded the file first
+}
+
+// FileUse is how the session relates to the file (see Use).
+func (s *Service) FileUse(ctx context.Context, owner kernel.OwnerID, sha256, sessionID string) (Use, error) {
+	return s.repo.FileUse(ctx, owner, sha256, sessionID)
+}
+
+// PrepareAgentUpload is PrepareUpload for an agent session. A stored file is
+// listed as existing only if this session uploaded it; any other file, stored
+// or not, gets a signed upload, so a hash says nothing about what is stored
+// or how big it is. (Posting a stored file still works if the agent can read
+// a thread that has it: the library checks that when it posts.)
+func (s *Service) PrepareAgentUpload(ctx context.Context, owner kernel.OwnerID, sessionID string, refs []media.FileRef) (spec.UploadResponse, error) {
+	return s.prepare(ctx, owner, refs, func(ctx context.Context, ref media.FileRef) (bool, error) {
+		u, err := s.repo.FileUse(ctx, owner, ref.SHA256, sessionID)
+		if err != nil {
+			return false, err
+		}
+		if !s.blobs.VerifiesHash() {
+			// A store that takes any bytes under a hash must never be handed
+			// an upload for a stored one: it would be overwritten. Saying
+			// it exists is the lesser leak (docs/self-hosting.md).
+			return s.anyStored(ctx, u, ref.SHA256)
+		}
+		return u.Mine && (ref.Size == 0 || ref.Size == u.Size), nil
+	})
+}
+
+// anyStored reports whether the file's bytes are stored, recorded or not.
+func (s *Service) anyStored(ctx context.Context, u Use, sha256 string) (bool, error) {
+	if u.Stored {
+		return true, nil
+	}
+	_, exists, err := s.blobs.Stat(ctx, sha256)
+	if err != nil {
+		return false, kernel.Unavailable("file storage is not reachable")
+	}
+	return exists, nil
+}
+
+// ConfirmAgent is Confirm for an agent's post. A file confirmed for the first
+// time is recorded as this session's upload.
+func (s *Service) ConfirmAgent(ctx context.Context, owner kernel.OwnerID, sessionID string, refs []media.FileRef) error {
+	return s.confirm(ctx, owner, refs, func(ctx context.Context, ref media.FileRef) error {
+		return s.repo.RecordUpload(ctx, owner, ref.SHA256, sessionID, s.clock.Now())
+	})
+}
+
+// prepare signs an upload for each file that isExisting says is not there.
+func (s *Service) prepare(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef,
+	isExisting func(context.Context, media.FileRef) (bool, error)) (spec.UploadResponse, error) {
 	if len(refs) == 0 || len(refs) > 100 {
 		return spec.UploadResponse{}, kernel.Invalid("send 1 to 100 files, got %d", len(refs))
 	}
@@ -60,7 +126,7 @@ func (s *Service) PrepareUpload(ctx context.Context, owner kernel.OwnerID, refs 
 			continue
 		}
 		seen[ref.SHA256] = true
-		stored, err := s.stored(ctx, owner, ref)
+		stored, err := isExisting(ctx, ref)
 		if err != nil {
 			return spec.UploadResponse{}, err
 		}
@@ -79,19 +145,26 @@ func (s *Service) PrepareUpload(ctx context.Context, owner kernel.OwnerID, refs 
 
 // stored reports whether ref's bytes exist, recording them for owner if so.
 func (s *Service) stored(ctx context.Context, owner kernel.OwnerID, ref media.FileRef) (bool, error) {
+	ok, _, err := s.storedNew(ctx, owner, ref)
+	return ok, err
+}
+
+// storedNew is stored, also reporting whether this call made the record: the
+// first time anyone confirmed the file.
+func (s *Service) storedNew(ctx context.Context, owner kernel.OwnerID, ref media.FileRef) (ok, created bool, err error) {
 	rec, err := s.repo.GetFile(ctx, owner, ref.SHA256)
 	if err == nil {
-		return ref.Size == 0 || rec.Size == ref.Size, nil
+		return ref.Size == 0 || rec.Size == ref.Size, false, nil
 	}
 	if !kernel.Is(err, kernel.KindNotFound) {
-		return false, err
+		return false, false, err
 	}
 	size, exists, err := s.blobs.Stat(ctx, ref.SHA256)
 	if err != nil {
-		return false, kernel.Unavailable("file storage is not reachable")
+		return false, false, kernel.Unavailable("file storage is not reachable")
 	}
 	if !exists || (ref.Size != 0 && size != ref.Size) {
-		return false, nil
+		return false, false, nil
 	}
 	typ, name := ref.Type, ref.Name
 	if typ == "" {
@@ -100,20 +173,32 @@ func (s *Service) stored(ctx context.Context, owner kernel.OwnerID, ref media.Fi
 	if name == "" {
 		name = ref.SHA256[:12]
 	}
-	return true, s.repo.SaveFile(ctx, &Record{Owner: owner, SHA256: ref.SHA256, Size: size, Type: typ, Name: name, CreatedAt: s.clock.Now()})
+	err = s.repo.SaveFile(ctx, &Record{Owner: owner, SHA256: ref.SHA256, Size: size, Type: typ, Name: name, CreatedAt: s.clock.Now()})
+	return err == nil, err == nil, err
 }
 
 // Confirm checks every file is stored. A ref with Size 0 matches any size
 // (used for image previews, whose size the post does not carry).
 func (s *Service) Confirm(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef) error {
+	return s.confirm(ctx, owner, refs, nil)
+}
+
+// confirm checks every file is stored, calling first for each file
+// confirmed for the first time.
+func (s *Service) confirm(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef, first func(context.Context, media.FileRef) error) error {
 	for _, ref := range refs {
-		ok, err := s.stored(ctx, owner, ref)
+		ok, created, err := s.storedNew(ctx, owner, ref)
 		if err != nil {
 			return err
 		}
 		if !ok {
 			return kernel.Invalid("file %q (%s) is not uploaded", ref.Name, ref.SHA256[:12]).
 				WithFix("upload it first: cadenza does this for you; retry the command")
+		}
+		if created && first != nil {
+			if err := first(ctx, ref); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

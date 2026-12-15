@@ -16,6 +16,7 @@ func (s *Service) Library(ctx context.Context, owner kernel.OwnerID, in spec.Lib
 	if err != nil {
 		return spec.LibraryPage{}, err
 	}
+	f.Now = kernel.Millis(s.clock.Now())
 	after, err := ParseCursor(in.Cursor)
 	if err != nil {
 		return spec.LibraryPage{}, err

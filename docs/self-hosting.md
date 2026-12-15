@@ -31,7 +31,7 @@ signed SHA-256 checksum so the store rejects bytes that don't match.
 | Store | Notes |
 |---|---|
 | SeaweedFS 4.48+, Garage, AWS S3, Cloudflare R2 | Checksums supported. SeaweedFS 3.x accepts mismatched bytes: use 4.48 or later (tested in CI). |
-| Backblaze B2 | Rejects checksum headers: set `CADENZA_S3_CHECKSUM=none`. The server still checks each file's size. |
+| Backblaze B2 | Rejects checksum headers: set `CADENZA_S3_CHECKSUM=none`. The server still checks each file's size. Without checksums the store would take any bytes under a file's key, so the server never hands out an upload link for a file it already stores: an agent asking to upload one is told it exists. An agent that knows a file's hash can therefore learn that it is stored (never read it: posting or downloading still needs access). |
 | MinIO | The community edition is archived (2026); prefer another store. |
 
 The bucket needs CORS so the web app can upload photos and load files. For example with the AWS CLI:

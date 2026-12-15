@@ -12,7 +12,26 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
-type memRepo struct{ recs map[string]Record }
+type memRepo struct {
+	recs    map[string]Record
+	uploads map[string]bool // owner+sha+session
+}
+
+func (m *memRepo) RecordUpload(_ context.Context, owner kernel.OwnerID, sha, session string, _ time.Time) error {
+	if m.uploads == nil {
+		m.uploads = map[string]bool{}
+	}
+	m.uploads[string(owner)+sha+session] = true
+	return nil
+}
+
+func (m *memRepo) FileUse(_ context.Context, owner kernel.OwnerID, sha, session string) (Use, error) {
+	r, ok := m.recs[string(owner)+sha]
+	if !ok {
+		return Use{}, nil
+	}
+	return Use{Stored: true, Size: r.Size, Mine: m.uploads[string(owner)+sha+session]}, nil
+}
 
 func (m *memRepo) GetFile(_ context.Context, owner kernel.OwnerID, sha string) (*Record, error) {
 	r, ok := m.recs[string(owner)+sha]
@@ -33,7 +52,11 @@ type fakeBlobs struct {
 	objects map[string]int64
 	fail    bool
 	puts    int
+	getTTL  time.Duration // the lifetime of the last signed download
+	anyHash bool          // takes any bytes under a hash, like S3 without checksums
 }
+
+func (f *fakeBlobs) VerifiesHash() bool { return !f.anyHash }
 
 func (f *fakeBlobs) PresignPut(_ context.Context, ref media.FileRef, ttl time.Duration) (spec.Upload, error) {
 	if f.fail {
@@ -44,6 +67,7 @@ func (f *fakeBlobs) PresignPut(_ context.Context, ref media.FileRef, ttl time.Du
 }
 
 func (f *fakeBlobs) PresignGet(_ context.Context, sha, typ, name string, ttl time.Duration) (spec.FileURL, error) {
+	f.getTTL = ttl
 	if f.fail {
 		return spec.FileURL{}, errors.New("down")
 	}
@@ -147,6 +171,9 @@ func TestDownloadURL(t *testing.T) {
 	u, err := s.DownloadURL(ctx, "o_1", shaA)
 	if err != nil || !strings.Contains(u.URL, "type=image/webp") || !strings.Contains(u.URL, "name=a.webp") {
 		t.Fatalf("DownloadURL = %v, %v", u, err)
+	}
+	if blobs.getTTL > 5*time.Minute || blobs.getTTL <= 0 {
+		t.Fatalf("download links live %v; at most 5 minutes (R20)", blobs.getTTL)
 	}
 	if _, err := s.DownloadURL(ctx, "o_2", shaA); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatal("another owner's file signed")

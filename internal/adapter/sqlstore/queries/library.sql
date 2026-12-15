@@ -1,7 +1,7 @@
 -- name: CreateThread :exec
-INSERT INTO threads (id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, read_at)
+INSERT INTO threads (id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, read_at, author)
 VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(session_id), sqlc.arg(machine_id), sqlc.arg(title), sqlc.arg(status),
-  sqlc.arg(next_seq), sqlc.arg(created_at), sqlc.arg(updated_at), sqlc.arg(read_at));
+  sqlc.arg(next_seq), sqlc.arg(created_at), sqlc.arg(updated_at), sqlc.arg(read_at), sqlc.arg(author));
 
 -- name: GetThread :one
 SELECT * FROM threads WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
@@ -17,16 +17,18 @@ WHERE owner_id = sqlc.arg(owner_id) AND session_id = sqlc.arg(session_id) AND st
 ORDER BY updated_at DESC LIMIT 1;
 
 -- name: GetThreadRow :one
-SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_seq, t.created_at, t.updated_at, t.read_at,
-  COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent, t.post_count, t.open_questions
+SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_seq, t.created_at, t.updated_at, t.read_at, t.author,
+  COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent,
+  t.post_count, t.open_questions
 FROM threads t
 LEFT JOIN machines m ON m.id = t.machine_id
 LEFT JOIN agent_sessions s ON s.id = t.session_id
 WHERE t.owner_id = sqlc.arg(owner_id) AND t.id = sqlc.arg(id);
 
 -- name: ListThreadsAll :many
-SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_seq, t.created_at, t.updated_at, t.read_at,
-  COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent, t.post_count, t.open_questions
+SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_seq, t.created_at, t.updated_at, t.read_at, t.author,
+  COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent,
+  t.post_count, t.open_questions
 FROM threads t
 LEFT JOIN machines m ON m.id = t.machine_id
 LEFT JOIN agent_sessions s ON s.id = t.session_id
@@ -34,9 +36,21 @@ WHERE t.owner_id = sqlc.arg(owner_id)
 ORDER BY t.updated_at DESC
 LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
 
+-- name: ListThreadsPage :many
+SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_seq, t.created_at, t.updated_at, t.read_at, t.author,
+  COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent,
+  t.post_count, t.open_questions
+FROM threads t
+LEFT JOIN machines m ON m.id = t.machine_id
+LEFT JOIN agent_sessions s ON s.id = t.session_id
+WHERE t.owner_id = sqlc.arg(owner_id)
+ORDER BY t.updated_at DESC, t.id
+LIMIT CAST(sqlc.arg(row_limit) AS BIGINT) OFFSET CAST(sqlc.arg(row_offset) AS BIGINT);
+
 -- name: ListThreadsOpen :many
-SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_seq, t.created_at, t.updated_at, t.read_at,
-  COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent, t.post_count, t.open_questions
+SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_seq, t.created_at, t.updated_at, t.read_at, t.author,
+  COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent,
+  t.post_count, t.open_questions
 FROM threads t
 LEFT JOIN machines m ON m.id = t.machine_id
 LEFT JOIN agent_sessions s ON s.id = t.session_id
@@ -45,8 +59,10 @@ ORDER BY t.updated_at DESC
 LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
 
 -- name: ListThreadsOpenOnMachine :many
-SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_seq, t.created_at, t.updated_at, t.read_at,
-  COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent, t.post_count, t.open_questions
+SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_seq, t.created_at, t.updated_at, t.read_at, t.author,
+  COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent,
+  COALESCE(s.id, '') AS holder_id, COALESCE(s.last_used_at, 0) AS holder_last_used, s.revoked_at AS holder_revoked_at,
+  t.post_count, t.open_questions
 FROM threads t
 LEFT JOIN machines m ON m.id = t.machine_id
 LEFT JOIN agent_sessions s ON s.id = t.session_id

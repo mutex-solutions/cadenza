@@ -50,6 +50,9 @@ type Post struct {
 	RetryID     string
 	CreatedAt   time.Time
 	Attachments []Attachment
+	// Files are the hashes of every file the post refers to, previews
+	// included; storage records them so the file check can find the thread.
+	Files []string
 }
 
 // Attachment is a checked, filled template or a single file.
@@ -92,6 +95,8 @@ type ThreadRow struct {
 	Agent         string
 	Posts         int
 	OpenQuestions int
+	// Holder is the session holding the thread, for who may continue it.
+	Holder Holder
 }
 
 // Summary converts a row to its wire form.

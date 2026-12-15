@@ -18,12 +18,48 @@ const (
 	AuthAny     Auth = "any"     // a session key or the owner
 )
 
+// Guard is how an endpoint decides what the caller may reach, beyond who may
+// call it (Auth). Every endpoint declares one, and a test fails if an
+// endpoint an agent can call has none or no test of it (R23, ADR-0001).
+type Guard string
+
+// The guards. An agent reaches artifact content only through GuardArtifact,
+// GuardListed and GuardFile, which all go through the permission check.
+const (
+	// GuardPublic: no credentials; only the calls listed in PublicEndpoints.
+	GuardPublic Guard = "public"
+	// GuardOwnerOnly: the owner's credentials; an agent's key is refused.
+	GuardOwnerOnly Guard = "owner-only"
+	// GuardMachineKey: a machine key, which can only mint session keys for its machine.
+	GuardMachineKey Guard = "machine-key"
+	// GuardArtifact: the artifact the call names (directly, or through a
+	// question, reply or post in it) must pass the permission check. Hidden or
+	// missing is "not found".
+	GuardArtifact Guard = "artifact"
+	// GuardListed: a list filtered by the permission check: hidden artifacts
+	// are left out, the rest are marked read or ask.
+	GuardListed Guard = "listed"
+	// GuardFile: the file must belong to an artifact the caller can read.
+	GuardFile Guard = "file"
+	// GuardOwnSession: only what is addressed to the calling session (its replies).
+	GuardOwnSession Guard = "own-session"
+	// GuardCatalog: the template catalog, which holds no artifact content.
+	GuardCatalog Guard = "catalog"
+	// GuardUpload: stores file bytes by hash and returns no content; knowing a
+	// hash already means knowing the content.
+	GuardUpload Guard = "upload"
+)
+
+// PublicEndpoints are the only calls that need no credentials.
+var PublicEndpoints = []string{"pair-start", "pair-poll", "version", "setup", "login"}
+
 // Endpoint is one HTTP call.
 type Endpoint struct {
 	Name    string // stable id, e.g. "post"; also the MCP tool name for agent calls
 	Method  string
 	Path    string // Go 1.22 ServeMux pattern without the method, e.g. "/v1/questions/{id}/wait"
 	Auth    Auth
+	Guard   Guard
 	Summary string // one line, shown in help, MCP and cadenza.md
 	Input   any    // zero value of the request body type, or nil
 	Query   any    // zero value of the query string's type (parameters named by json tags), or nil

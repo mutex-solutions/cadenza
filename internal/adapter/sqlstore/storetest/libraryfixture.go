@@ -13,6 +13,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/library"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/permission"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
@@ -22,9 +23,19 @@ type refThread struct {
 	id, title, blocks         string
 	machineID, machine, agent string
 	repo, status, sessionID   string
+	author                    string
 	updated                   time.Time
 	open                      int
 	starred                   bool
+	// request is when the thread's open access request runs out; zero
+	// without one.
+	request  time.Time
+	readable bool // a grant or a rule that lets agents in
+}
+
+// needsYou is the plan's Needs you at now (unix milliseconds).
+func (r refThread) needsYou(now int64) bool {
+	return r.open > 0 || (!r.request.IsZero() && kernel.Millis(r.request) > now)
 }
 
 // libraryFixture is a small library with every case the filters tell apart:
@@ -34,6 +45,9 @@ type libraryFixture struct {
 	machines []string // in pairing order
 	sessions []string
 	threads  []refThread
+	// now is a time some access requests have run out by and others not;
+	// later is past them all.
+	now, later int64
 }
 
 var fixtureTitles = []string{"Fix checkout flow", "Login page redesign", "Speed up search index", "Billing export",
@@ -68,9 +82,14 @@ func buildLibraryFixture(t *testing.T, s Store) *libraryFixture {
 		at := t0.Add(time.Duration(i-i%4/2) * time.Minute)
 		th := library.NewThread(actors[i%len(actors)], fmt.Sprintf("%s %d", fixtureTitles[i%len(fixtureTitles)], i), at)
 		th.Status = statuses[i%len(statuses)]
+		if i%6 == 5 {
+			th.Author = spec.AuthorOwner
+		}
 		must(t, s.Library().CreateThread(ctx, th))
 		ref := refThread{id: th.ID, title: th.Title, machineID: th.MachineID, machine: se.machine, agent: se.agent, repo: se.repo,
-			status: th.Status, sessionID: th.SessionID, updated: at}
+			status: th.Status, sessionID: th.SessionID, author: th.Author, updated: at}
+		ref.request = addFixtureRequest(t, s, th, i)
+		ref.readable = addFixtureAccess(t, s, th, i)
 		ref.blocks = addFixturePosts(t, s, th, i)
 		if i%3 == 0 {
 			must(t, s.Library().CreateQuestion(ctx, &library.Question{ID: kernel.NewID("q"), Owner: owner, ThreadID: th.ID,
@@ -85,7 +104,57 @@ func buildLibraryFixture(t *testing.T, s Store) *libraryFixture {
 		f.threads = append(f.threads, ref)
 	}
 	addOtherOwner(t, s)
+	f.now, f.later = kernel.Millis(fixtureNow), kernel.Millis(fixtureNow.Add(48*time.Hour))
 	return f
+}
+
+// fixtureNow is between the fixture's access requests running out: the
+// fixture's first open ones have, the later ones have not.
+var fixtureNow = t0.Add(24*time.Hour + 10*time.Minute)
+
+// addFixtureRequest gives some threads an agent's access request: open, open
+// but run out by fixtureNow (requests expire lazily), or answered. It
+// returns when the open one runs out, or zero.
+func addFixtureRequest(t *testing.T, s Store, th *library.Thread, i int) time.Time {
+	t.Helper()
+	status := map[int]string{1: spec.RequestOpen, 3: spec.RequestOpen, 4: spec.RequestDenied}[i%5]
+	if status == "" {
+		return time.Time{}
+	}
+	made := th.UpdatedAt
+	if i%5 == 3 {
+		made = made.Add(-time.Hour) // runs out before fixtureNow
+	}
+	r := &permission.Request{ID: kernel.NewID("ar"), Owner: th.Owner, ArtifactID: th.ID, SessionID: kernel.NewID("s"),
+		MachineID: th.MachineID, Status: status, CreatedAt: made, ExpiresAt: made.Add(permission.RequestTTL)}
+	must(t, s.Permission().CreateRequest(ctx, r))
+	if status != spec.RequestOpen {
+		return time.Time{}
+	}
+	return r.ExpiresAt
+}
+
+// addFixtureAccess gives some threads the owner's explicit choices: a grant,
+// a rule for all agents or one machine (readable beyond the level), or ones
+// that are not (Only you, Hidden alone). It returns whether agents can read
+// the thread beyond the level.
+func addFixtureAccess(t *testing.T, s Store, th *library.Thread, i int) bool {
+	t.Helper()
+	switch i % 8 {
+	case 2:
+		must(t, s.Permission().CreateGrant(ctx, &permission.Grant{ID: kernel.NewID("g"), Owner: th.Owner, ArtifactID: th.ID,
+			Scope: spec.ScopeSession, SubjectID: th.SessionID, Origin: spec.OriginDirect, CreatedAt: th.UpdatedAt}))
+		return true
+	case 5, 6, 7:
+		rule := map[int]string{5: spec.RuleAllAgents, 6: spec.RuleMachine, 7: spec.RuleOwnerOnly}[i%8]
+		r, err := permission.NewRule(rule, th.MachineID)
+		must(t, err)
+		must(t, s.Permission().SaveArtifactSetting(ctx, th.Owner, permission.Setting{ArtifactID: th.ID, Rule: r, UpdatedAt: th.UpdatedAt}))
+		return rule != spec.RuleOwnerOnly
+	case 4:
+		must(t, s.Permission().SaveArtifactSetting(ctx, th.Owner, permission.Setting{ArtifactID: th.ID, Hidden: true, UpdatedAt: th.UpdatedAt}))
+	}
+	return false
 }
 
 // addFixturePosts gives some threads posts whose blocks have names to find:
@@ -129,6 +198,10 @@ func addOtherOwner(t *testing.T, s Store) {
 	must(t, s.Library().CreateThread(ctx, th))
 	_, err := s.Library().AddStar(ctx, other, th.ID, t0)
 	must(t, err)
+	must(t, s.Permission().CreateRequest(ctx, &permission.Request{ID: kernel.NewID("ar"), Owner: other, ArtifactID: th.ID,
+		SessionID: as.ID, MachineID: m.ID, Status: spec.RequestOpen, CreatedAt: fixtureNow, ExpiresAt: fixtureNow.Add(permission.RequestTTL)}))
+	must(t, s.Permission().CreateGrant(ctx, &permission.Grant{ID: kernel.NewID("g"), Owner: other, ArtifactID: th.ID,
+		Scope: spec.ScopeSession, SubjectID: as.ID, Origin: spec.OriginDirect, CreatedAt: t0}))
 }
 
 // expect is what a page walk and the counts should return for f.
@@ -141,8 +214,8 @@ func (fx *libraryFixture) expect(f library.Filter) (ids []string, counts spec.Li
 		}
 		match := r.matches(f)
 		rows = append(rows, library.CountRow{MachineID: r.machineID, MachineName: r.machine, PairedAt: fx.pairedAt(r.machineID),
-			Author: spec.AuthorAgent, Total: 1, NeedsYou: b2i(r.open > 0), Starred: b2i(r.starred), Matching: b2i(match),
-			MatchingNeedsYou: b2i(match && r.open > 0)})
+			Author: r.author, Total: 1, NeedsYou: b2i(r.needsYou(f.Now)), Starred: b2i(r.starred), Matching: b2i(match),
+			MatchingNeedsYou: b2i(match && r.needsYou(f.Now))})
 		if match {
 			keep = append(keep, r)
 		}
@@ -170,16 +243,39 @@ func (fx *libraryFixture) pairedAt(machineID string) int64 {
 
 // matches is the filter line and search as the plan describes them.
 func (r refThread) matches(f library.Filter) bool {
-	ok := (!f.NeedsYou || r.open > 0) && (!f.Starred || r.starred) &&
-		(f.Who == "" || f.Who == spec.WhoAgents) &&
+	ok := (!f.NeedsYou || r.needsYou(f.Now)) && (!f.Starred || r.starred) && r.madeBy(f.Who) &&
 		(f.MachineID == "" || f.MachineID == r.machineID) && (f.SessionID == "" || f.SessionID == r.sessionID)
 	for _, a := range f.Also {
-		ok = ok && a == spec.AlsoApproved && r.status == spec.ThreadApproved
+		ok = ok && r.also(a)
 	}
 	for _, w := range f.Words {
 		ok = ok && r.matchesWord(w)
 	}
 	return ok
+}
+
+// madeBy is the Who filter: nothing is shared with you yet.
+func (r refThread) madeBy(who string) bool {
+	switch who {
+	case "":
+		return true
+	case spec.WhoAgents:
+		return r.author == spec.AuthorAgent
+	case spec.WhoYours:
+		return r.author == spec.AuthorOwner
+	}
+	return false
+}
+
+// also is one Also choice: nothing has a public copy yet.
+func (r refThread) also(a string) bool {
+	switch a {
+	case spec.AlsoApproved:
+		return r.status == spec.ThreadApproved
+	case spec.AlsoReadable:
+		return r.readable
+	}
+	return false
 }
 
 func (r refThread) matchesWord(w string) bool {

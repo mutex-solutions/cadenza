@@ -104,6 +104,7 @@ linters:
           list-mode: strict
           files:
             - "**/internal/library/**"
+            - "**/internal/permission/**"
             - "**/internal/catalog/**"
             - "**/internal/files/**"
             - "**/internal/notify/**"
@@ -117,6 +118,7 @@ linters:
             - github.com/mutex-solutions/cadenza/internal/template
             - github.com/mutex-solutions/cadenza/internal/access
             - github.com/mutex-solutions/cadenza/internal/library
+            - github.com/mutex-solutions/cadenza/internal/permission
             - github.com/mutex-solutions/cadenza/internal/catalog
             - github.com/mutex-solutions/cadenza/internal/files
             - github.com/mutex-solutions/cadenza/internal/notify
@@ -142,6 +144,7 @@ linters:
             - github.com/mutex-solutions/cadenza/internal/template
             - github.com/mutex-solutions/cadenza/internal/access
             - github.com/mutex-solutions/cadenza/internal/library
+            - github.com/mutex-solutions/cadenza/internal/permission
             - github.com/mutex-solutions/cadenza/internal/catalog
             - github.com/mutex-solutions/cadenza/internal/files
             - github.com/mutex-solutions/cadenza/internal/notify
@@ -190,6 +193,8 @@ linters:
               desc: the CLI never links server contexts; shared values belong in internal/spec or internal/kernel
             - pkg: github.com/mutex-solutions/cadenza/internal/library
               desc: the CLI never links server contexts; shared values belong in internal/spec or internal/kernel
+            - pkg: github.com/mutex-solutions/cadenza/internal/permission
+              desc: the CLI never links server contexts; shared values belong in internal/spec or internal/kernel
             - pkg: github.com/mutex-solutions/cadenza/internal/catalog
               desc: the CLI never links server contexts; shared values belong in internal/spec or internal/kernel
             - pkg: github.com/mutex-solutions/cadenza/internal/files
@@ -229,6 +234,11 @@ linters:
           deny:
             - pkg: github.com/mutex-solutions/cadenza/internal/library/
               desc: use the library service API, not its sub-packages
+        no-internals-of-permission:
+          files: ["$all", "!**/internal/permission/**"]
+          deny:
+            - pkg: github.com/mutex-solutions/cadenza/internal/permission/
+              desc: use the permission service API, not its sub-packages
         no-internals-of-catalog:
           files: ["$all", "!**/internal/catalog/**"]
           deny:
@@ -309,9 +319,6 @@ linters:
       - path: internal/media/detect\.go$
         linters: [gocyclo]
         text: 'of func `(Detect)` is high'
-      - path: internal/library/agent\.go$
-        linters: [gocyclo]
-        text: 'of func `(\(\*Service\)\.Ask|\(\*Service\)\.Show)` is high'
       - path: internal/library/aggregate_test\.go$
         linters: [gocyclo]
         text: 'of func `(TestThreadLifecycle)` is high'

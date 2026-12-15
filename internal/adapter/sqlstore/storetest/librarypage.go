@@ -26,7 +26,7 @@ func testLibraryFilters(t *testing.T, s Store) {
 				for _, machine := range append([]string{""}, fx.machines...) {
 					for _, also := range alsos {
 						for _, archived := range []bool{false, true} {
-							f := library.Filter{NeedsYou: need, Starred: star, Who: who, MachineID: machine, Also: also, Archived: archived}
+							f := library.Filter{NeedsYou: need, Starred: star, Who: who, MachineID: machine, Also: also, Archived: archived, Now: fx.now}
 							n += checkFilter(t, s, fx, f)
 						}
 					}
@@ -35,9 +35,14 @@ func testLibraryFilters(t *testing.T, s Store) {
 		}
 	}
 	for _, session := range fx.sessions {
-		n += checkFilter(t, s, fx, library.Filter{SessionID: session})
-		n += checkFilter(t, s, fx, library.Filter{SessionID: session, NeedsYou: true, Archived: true})
+		n += checkFilter(t, s, fx, library.Filter{SessionID: session, Now: fx.now})
+		n += checkFilter(t, s, fx, library.Filter{SessionID: session, NeedsYou: true, Archived: true, Now: fx.now})
 	}
+	// Needs you forgets access requests as they run out.
+	for _, now := range []int64{0, fx.now, fx.later} {
+		n += checkFilter(t, s, fx, library.Filter{NeedsYou: true, Archived: true, Now: now})
+	}
+	checkFixtureCovers(t, fx)
 	if n == 0 {
 		t.Fatal("no combination matched anything: the fixture is wrong")
 	}
@@ -153,7 +158,7 @@ func walk(t *testing.T, s Store, f library.Filter, limit int) []string {
 // counts kept on the thread.
 func testLibraryRows(t *testing.T, s Store) {
 	fx := buildLibraryFixture(t, s)
-	rows, err := s.Library().LibraryPage(ctx, owner, library.PageQuery{Filter: library.Filter{Archived: true}, Limit: 100})
+	rows, err := s.Library().LibraryPage(ctx, owner, library.PageQuery{Filter: library.Filter{Archived: true, Now: fx.now}, Limit: 100})
 	must(t, err)
 	if len(rows) != len(fx.threads) {
 		t.Fatalf("%d rows, want %d", len(rows), len(fx.threads))
@@ -165,8 +170,8 @@ func testLibraryRows(t *testing.T, s Store) {
 		if ref.blocks != "" {
 			posts = 2
 		}
-		want := rowFacts{owner, ref.machine, ref.agent, ref.repo, ref.sessionID, ref.status, spec.AuthorAgent,
-			kernel.Millis(ref.updated), ref.open, posts, ref.starred, ref.open > 0}
+		want := rowFacts{owner, ref.machine, ref.agent, ref.repo, ref.sessionID, ref.status, ref.author,
+			kernel.Millis(ref.updated), ref.open, posts, ref.starred, ref.needsYou(fx.now)}
 		got := rowFacts{r.Owner, r.MachineName, r.Agent, r.Repo, r.SessionID, r.Status, r.Author,
 			kernel.Millis(r.UpdatedAt), r.OpenQuestions, r.Posts, r.Starred, r.NeedsYou}
 		if got != want {
@@ -305,5 +310,22 @@ func testLibraryPagesStable(t *testing.T, s Store) {
 		if !touched[th.ID] && n != 1 {
 			t.Fatalf("unchanged %s (%s) shows %d times", th.ID, th.Title, n)
 		}
+	}
+}
+
+// checkFixtureCovers fails when the fixture lacks a case the filters tell
+// apart, so the model comparison can't pass on an empty set.
+func checkFixtureCovers(t *testing.T, fx *libraryFixture) {
+	t.Helper()
+	var owners, readable, requests, expired int
+	for _, r := range fx.threads {
+		owners += b2i(r.author == spec.AuthorOwner)
+		readable += b2i(r.readable)
+		requests += b2i(r.open == 0 && r.needsYou(fx.now))
+		expired += b2i(!r.request.IsZero() && !r.needsYou(fx.now))
+	}
+	if owners == 0 || readable == 0 || requests == 0 || expired == 0 {
+		t.Fatalf("fixture: %d owner's, %d readable, %d needing you by a request only, %d with a run-out request",
+			owners, readable, requests, expired)
 	}
 }

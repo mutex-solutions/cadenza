@@ -35,7 +35,7 @@ func FoldCounts(rows []CountRow) spec.LibraryCounts {
 		c.Matching += r.Matching
 		c.NeedsYou += r.NeedsYou
 		c.Starred += r.Starred
-		row := PageRow{ThreadRow: ThreadRow{Thread: Thread{MachineID: r.MachineID}}, Author: r.Author}
+		row := PageRow{ThreadRow: ThreadRow{Thread: Thread{MachineID: r.MachineID, Author: r.Author}}}
 		g := row.Groups()
 		m := group(machines, g.Machine)
 		if r.Author != spec.AuthorOwner {

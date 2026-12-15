@@ -22,6 +22,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/library"
 	"github.com/mutex-solutions/cadenza/internal/notify"
+	"github.com/mutex-solutions/cadenza/internal/permission"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
@@ -39,14 +40,16 @@ const (
 type Deps struct {
 	Access  *access.Service
 	Library *library.Service
-	Files   *files.Service
-	Catalog *catalog.Service
-	Notify  *notify.Service
-	Events  eventlog.Reader
-	Bus     *eventlog.Bus
-	Clock   kernel.Clock
-	Log     *slog.Logger
-	Version string
+	// Permission is who can read what: the owner's side of it.
+	Permission *permission.Service
+	Files      *files.Service
+	Catalog    *catalog.Service
+	Notify     *notify.Service
+	Events     eventlog.Reader
+	Bus        *eventlog.Bus
+	Clock      kernel.Clock
+	Log        *slog.Logger
+	Version    string
 	// MinCLIVersion is the oldest CLI this server accepts; older CLIs are told to upgrade.
 	MinCLIVersion string
 	// MinAppVersion is the oldest phone app this server serves; the app

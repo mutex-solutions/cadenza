@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -96,7 +97,7 @@ func TestCloudAgentFlow(t *testing.T) {
 	if !strings.Contains(out, `"question":"q_`) {
 		t.Fatalf("ask: %s", out)
 	}
-	qid := out[strings.Index(out, "q_") : strings.Index(out, "q_")+18]
+	qid := regexp.MustCompile(`q_[a-z2-7]+`).FindString(out)
 	start := time.Now()
 	out, _ = call(t, cs, "wait", map[string]any{"question_id": qid, "seconds": 1})
 	if !strings.Contains(out, `"status":"open"`) || time.Since(start) < 900*time.Millisecond {

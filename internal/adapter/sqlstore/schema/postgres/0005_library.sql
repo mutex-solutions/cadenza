@@ -1,6 +1,6 @@
 -- The library in pages (ADR-0010): stars, the index the pages walk, and
 -- search over titles and block names. Keep in step with
--- schema/sqlite/0004_library.sql.
+-- schema/sqlite/0005_library.sql.
 
 -- Your marks on artifacts to find them again (R83), one row per starred
 -- artifact. Starring never changes the artifact, so it never moves in the list.
@@ -19,7 +19,7 @@ DROP INDEX threads_owner_updated;
 -- The counts read every artifact of the owner: this index holds all they
 -- look at, so they never read the rows; it also walks one machine (Where)
 -- newest first.
-CREATE INDEX threads_owner_machine ON threads (owner_id, machine_id, updated_at, id, status, open_questions, session_id);
+CREATE INDEX threads_owner_machine ON threads (owner_id, machine_id, updated_at, id, status, open_questions, session_id, author);
 
 -- The names of the blocks each thread's posts used: template names, slot
 -- names and file names, each set once. Search reads them with the title.

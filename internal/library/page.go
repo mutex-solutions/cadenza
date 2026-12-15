@@ -36,6 +36,9 @@ type Filter struct {
 	// matches (Places.Match); without them words match text only.
 	Places   []PlaceMatch
 	Archived bool // include archived artifacts
+	// Now (unix milliseconds) is when the library is read: access requests
+	// that ran out by then no longer need the owner.
+	Now int64
 }
 
 // Cursor is where a page ends: the last row's change time and id. The next
@@ -56,7 +59,6 @@ type PageQuery struct {
 type PageRow struct {
 	ThreadRow
 	Repo     string
-	Author   string // spec.AuthorAgent or spec.AuthorOwner
 	Starred  bool
 	NeedsYou bool
 }

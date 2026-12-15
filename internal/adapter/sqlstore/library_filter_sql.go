@@ -51,12 +51,6 @@ func (b *sqlBuilder) finish(sql string) string {
 	return out.String()
 }
 
-// starred is whether the owner starred the artifact. The subquery does not
-// depend on the row, so it runs once per query, not once per row.
-func (b *sqlBuilder) starred(owner string) string {
-	return "t.id IN (SELECT st.artifact_id FROM stars st WHERE st.owner_id = " + b.arg(owner) + ")"
-}
-
 func (b *sqlBuilder) base(owner string, archived bool) string {
 	w := "t.owner_id = " + b.arg(owner)
 	if !archived {
@@ -73,7 +67,7 @@ func (b *sqlBuilder) filter(owner string, f library.Filter) string {
 		and(b.search(owner, f.Words, f.Places))
 	}
 	if f.NeedsYou {
-		and(factNeedsYou)
+		and(b.needsYou(owner, f.Now))
 	}
 	if f.Starred {
 		and(b.starred(owner))
@@ -93,7 +87,14 @@ func (b *sqlBuilder) filter(owner string, f library.Filter) string {
 		and("t.session_id = " + b.arg(f.SessionID))
 	}
 	for _, a := range f.Also {
-		and(map[string]string{spec.AlsoPublic: factPublic, spec.AlsoReadable: factReadable, spec.AlsoApproved: factApproved}[a])
+		switch a {
+		case spec.AlsoPublic:
+			and(factPublic)
+		case spec.AlsoReadable:
+			and(b.readable(owner))
+		case spec.AlsoApproved:
+			and(factApproved)
+		}
 	}
 	return w.String()
 }
@@ -175,5 +176,5 @@ func (b *sqlBuilder) indexMatch(owner, part string) string {
 }
 
 // SearchVector is the Postgres search document. It must stay exactly the
-// expression of the threads_search index (schema/postgres/0004_library.sql).
+// expression of the threads_search index (schema/postgres/0005_library.sql).
 const SearchVector = `to_tsvector('simple'::regconfig, regexp_replace(x.title || ' ' || x.block_names, '[^[:alnum:]]+', ' ', 'g'))`

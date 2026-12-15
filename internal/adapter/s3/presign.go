@@ -20,6 +20,10 @@ import (
 // MaxTTL is the longest a SigV4 link can stay valid.
 const MaxTTL = 7 * 24 * time.Hour
 
+// VerifiesHash reports whether the store refuses bytes with another hash:
+// only in ChecksumSHA256 mode, where the checksum header is signed.
+func (s *Store) VerifiesHash() bool { return s.checksum == ChecksumSHA256 }
+
 // PresignPut signs a PUT of ref's bytes to media.ObjectKey(ref.SHA256). The
 // returned headers are exactly the ones the client must send; they are part
 // of the signature. In ChecksumSHA256 mode they include

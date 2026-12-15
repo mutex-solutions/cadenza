@@ -17,6 +17,7 @@ type Thread struct {
 	Owner     kernel.OwnerID
 	SessionID string // the agent session that receives replies
 	MachineID string
+	Author    string // spec.AuthorAgent, or spec.AuthorOwner for the owner's uploads and canvases
 	Title     string
 	Status    string
 	NextSeq   int
@@ -29,7 +30,7 @@ type Thread struct {
 // NewThread starts a thread for an agent session.
 func NewThread(a Actor, title string, now time.Time) *Thread {
 	return &Thread{
-		ID: kernel.NewID("t"), Owner: a.Owner, SessionID: a.SessionID, MachineID: a.MachineID,
+		ID: kernel.NewID("t"), Owner: a.Owner, SessionID: a.SessionID, MachineID: a.MachineID, Author: spec.AuthorAgent,
 		Title: title, Status: spec.ThreadActive, NextSeq: 1, CreatedAt: now, UpdatedAt: now,
 	}
 }
@@ -37,9 +38,37 @@ func NewThread(a Actor, title string, now time.Time) *Thread {
 // Open reports whether agents may still post to the thread.
 func (t *Thread) Open() bool { return t.Status != spec.ThreadArchived }
 
-// VisibleTo reports whether an agent session may read and post to the thread:
-// any session on the same machine may (plan gap G-3), nothing on other machines.
-func (t *Thread) VisibleTo(a Actor) bool { return t.Owner == a.Owner && t.MachineID == a.MachineID }
+// AdoptAfterIdle is how long a session must be unused before another session
+// of the same agent on the same machine may continue its threads: the agent
+// after /clear, not a neighbour taking over live work.
+const AdoptAfterIdle = 10 * time.Minute
+
+// Holder is what continuing a thread needs to know about the session that
+// holds it (the access context's agent session).
+type Holder struct {
+	Found    bool
+	Agent    string
+	Revoked  bool
+	LastUsed time.Time
+}
+
+// ContinuableBy reports whether a may write to the thread (post, ask, done,
+// answer a comment, wait). Reading never implies writing: levels and grants
+// give reading only. The session that holds the thread may; so may another
+// session of the same agent on the same machine once the holder is revoked
+// or unused for AdoptAfterIdle (the /clear case), which then adopts it.
+func (t *Thread) ContinuableBy(a Actor, h Holder, now time.Time) bool {
+	if t.Owner != a.Owner || t.Author != spec.AuthorAgent {
+		return false
+	}
+	if t.SessionID == a.SessionID {
+		return true
+	}
+	if t.MachineID != a.MachineID || !h.Found || h.Agent != a.Agent {
+		return false
+	}
+	return h.Revoked || now.Sub(h.LastUsed) >= AdoptAfterIdle
+}
 
 // AddPost reserves the next post number. A new post answers a change request
 // and reopens a ready or approved thread.

@@ -26,22 +26,24 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/library"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/notify"
+	"github.com/mutex-solutions/cadenza/internal/permission"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 // Env is a fully wired set of services.
 type Env struct {
-	Store   *sqlite.Store
-	Clock   *kernel.FakeClock
-	Bus     *eventlog.Bus
-	Blobs   *Blobs
-	Push    *Push
-	Access  *access.Service
-	Library *library.Service
-	Files   *files.Service
-	Catalog *catalog.Service
-	Notify  *notify.Service
-	BaseURL string
+	Store      *sqlite.Store
+	Clock      *kernel.FakeClock
+	Bus        *eventlog.Bus
+	Blobs      *Blobs
+	Push       *Push
+	Access     *access.Service
+	Library    *library.Service
+	Permission *permission.Service
+	Files      *files.Service
+	Catalog    *catalog.Service
+	Notify     *notify.Service
+	BaseURL    string
 }
 
 // Start is the fake clock's start time.
@@ -60,8 +62,10 @@ func New(t testing.TB) *Env {
 	e.Access = access.NewService(st.Access(), e.Clock, e.Bus)
 	e.Files = files.NewService(st.Files(), e.Blobs, e.Clock)
 	e.Catalog = catalog.NewService(st.Catalog(), Markdown{}, e.Clock)
+	e.Permission = permission.NewService(permission.Deps{Store: st.Permission(), Artifacts: library.Artifacts{Store: st.Library()}, Subjects: e.Access,
+		Clock: e.Clock, Publisher: e.Bus})
 	e.Library = library.NewService(library.Deps{Store: st.Library(), Files: e.Files, Templates: e.Catalog, Renderer: Markdown{},
-		Clock: e.Clock, Publisher: e.Bus, BaseURL: e.BaseURL})
+		Clock: e.Clock, Publisher: e.Bus, Permissions: e.Permission, Sessions: e.Access, BaseURL: e.BaseURL})
 	e.Notify = notify.NewService(st.Notify(), []notify.Sender{e.Push}, e.Library, e.Clock,
 		slog.New(slog.NewTextHandler(io.Discard, nil)), "vapid-public")
 	return e
@@ -139,6 +143,20 @@ func (e *Env) Upload(name, contentType string, data []byte) media.FileRef {
 	return ref
 }
 
+// UploadAs stores data the way agent a's CLI does: it asks to upload, then
+// puts the bytes. Its post then makes a the uploader of a file nobody had
+// posted; an agent may post only such files or files it can read.
+func (e *Env) UploadAs(t testing.TB, a library.Actor, name, contentType string, data []byte) media.FileRef {
+	t.Helper()
+	sum := sha256.Sum256(data)
+	ref := media.FileRef{SHA256: hex.EncodeToString(sum[:]), Size: int64(len(data)), Type: contentType, Name: name}
+	if _, err := e.Library.AgentPrepareUpload(context.Background(), a, []media.FileRef{ref}); err != nil {
+		t.Fatal(err)
+	}
+	e.Blobs.Put(ref.SHA256, data)
+	return ref
+}
+
 // Blobs is an in-memory files.BlobStore. Signed links point at URL, which
 // tests may set to an httptest server running Handler so clients can really
 // PUT and GET bytes.
@@ -199,6 +217,9 @@ func (b *Blobs) Get(sha string) ([]byte, bool) {
 	d, ok := b.objs[sha]
 	return d, ok
 }
+
+// VerifiesHash is true, like disk and S3 storage with checksums.
+func (b *Blobs) VerifiesHash() bool { return true }
 
 // PresignPut returns a fake upload link for ref.
 func (b *Blobs) PresignPut(_ context.Context, ref media.FileRef, ttl time.Duration) (spec.Upload, error) {

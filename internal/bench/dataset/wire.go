@@ -13,6 +13,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/library"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/permission"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
@@ -20,6 +21,7 @@ import (
 type Store interface {
 	Access() access.Store
 	Library() library.Store
+	Permission() permission.Store
 	Files() files.Repo
 	Catalog() catalog.Repo
 }
@@ -35,6 +37,7 @@ type services struct {
 	library *library.Service
 	catalog *catalog.Service
 	blobs   *knownBlobs
+	files   files.Repo
 }
 
 func wire(st Store) *services {
@@ -44,13 +47,17 @@ func wire(st Store) *services {
 	md := markdown.New()
 	fileSvc := files.NewService(st.Files(), blobs, clock)
 	catSvc := catalog.NewService(st.Catalog(), md, clock)
+	accessSvc := access.NewService(st.Access(), clock, bus)
 	return &services{
 		clock:   clock,
-		access:  access.NewService(st.Access(), clock, bus),
+		access:  accessSvc,
 		catalog: catSvc,
 		library: library.NewService(library.Deps{Store: st.Library(), Files: fileSvc, Templates: catSvc, Renderer: md,
-			Clock: clock, Publisher: bus, BaseURL: "http://bench.invalid"}),
+			Clock: clock, Publisher: bus, BaseURL: "http://bench.invalid", Sessions: accessSvc,
+			Permissions: permission.NewService(permission.Deps{Store: st.Permission(), Artifacts: library.Artifacts{Store: st.Library()}, Subjects: accessSvc,
+				Clock: clock, Publisher: bus})}),
 		blobs: blobs,
+		files: st.Files(),
 	}
 }
 
@@ -67,6 +74,9 @@ func (b *knownBlobs) add(ref media.FileRef) {
 	b.sizes[ref.SHA256] = ref.Size
 	b.mu.Unlock()
 }
+
+// VerifiesHash is true: the generator stores files by their real hashes.
+func (b *knownBlobs) VerifiesHash() bool { return true }
 
 func (b *knownBlobs) PresignPut(_ context.Context, ref media.FileRef, _ time.Duration) (spec.Upload, error) {
 	return spec.Upload{SHA256: ref.SHA256, URL: "http://bench.invalid/put/" + ref.SHA256, Method: "PUT"}, nil

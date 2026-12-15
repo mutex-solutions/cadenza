@@ -40,12 +40,6 @@ const (
 	AlsoApproved = "approved" // you approved it
 )
 
-// Who made an artifact (ADR-0002).
-const (
-	AuthorAgent = "agent"
-	AuthorOwner = "owner"
-)
-
 // LibraryPage is one page of the library, newest change first.
 type LibraryPage struct {
 	Items []LibraryItem `json:"items"`

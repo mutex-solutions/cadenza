@@ -15,10 +15,20 @@ func TestNewIDFormatAndUniqueness(t *testing.T) {
 		if !HasPrefix(id, "t") {
 			t.Fatalf("NewID produced %q which HasPrefix rejects", id)
 		}
+		if len(id) != len("t_")+26 {
+			t.Fatalf("NewID(%q) = %q: want 128 bits (26 characters)", "t", id)
+		}
 		if seen[id] {
 			t.Fatalf("duplicate id %q", id)
 		}
 		seen[id] = true
+	}
+}
+
+// Ids made before v0.2 are shorter and keep working.
+func TestHasPrefixAcceptsLegacyIDs(t *testing.T) {
+	if !HasPrefix("t_abcdefghijklmnop", "t") {
+		t.Fatal("an 80-bit id from v0.1 must still be accepted")
 	}
 }
 
