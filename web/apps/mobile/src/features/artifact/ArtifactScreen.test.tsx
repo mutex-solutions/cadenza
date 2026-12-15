@@ -1,0 +1,90 @@
+import { describe, expect, it, jest } from "@jest/globals";
+import type { ReactElement } from "react";
+import { AppState } from "react-native";
+import { act, fireEvent, screen } from "@testing-library/react-native";
+import type { ThreadView } from "@cadenza/app-transport/api";
+import { aQuestion, aSession, aThread, aView, anAccessRequest, fakeClient, fakeShell, fakeSync, renderInApp } from "../../test/artifact";
+import { ArtifactScreen } from "./ArtifactScreen";
+
+jest.mock("react-native-webview", () => {
+  const { View } = jest.requireActual<typeof import("react-native")>("react-native");
+  return { WebView: View };
+});
+
+function setup(view: ThreadView | undefined, requests = [anAccessRequest(), anAccessRequest({ id: "other", artifact_id: "t2" })]) {
+  const client = fakeClient({
+    "access-requests": () => ({ requests }),
+    sessions: () => ({ sessions: [aSession({ id: "s1" })] }),
+  });
+  const sync = fakeSync(view ? { t1: view } : {});
+  return { client, sync, shell: fakeShell() };
+}
+
+const bar = { onBack: jest.fn() };
+
+/** Renders, then lets the viewer mount (it waits two frames) so React sees every update. */
+async function show(ui: ReactElement, s: ReturnType<typeof setup>) {
+  const out = await renderInApp(ui, s);
+  await act(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+  return out;
+}
+
+describe("ArtifactScreen", () => {
+  it("opens the thread and shows loading until it arrives", async () => {
+    const s = setup(undefined, []);
+    await show(<ArtifactScreen id="t1" bar={bar} />, s);
+    expect(s.sync.openThread).toHaveBeenCalledWith("t1");
+    expect(screen.getByText("Loading…")).toBeTruthy();
+  });
+  it("shows an error when opening fails", async () => {
+    const s = setup(undefined, []);
+    s.sync.openThread.mockRejectedValueOnce(new Error("Not found"));
+    await show(<ArtifactScreen id="t1" bar={bar} />, s);
+    expect(await screen.findByText("Not found")).toBeTruthy();
+  });
+  it("shows where it is, its title as a header and its status", async () => {
+    const s = setup(aView(), []);
+    await show(<ArtifactScreen id="t1" sourceName="Home" bar={bar} />, s);
+    expect(screen.getByRole("header", { name: "Login redesign" })).toBeTruthy();
+    expect(screen.getByLabelText("Where this is: Home, laptop, Claude Code")).toBeTruthy();
+    expect(screen.getByText(/^Working · /)).toBeTruthy();
+    expect(screen.getByText("First draft")).toBeTruthy();
+  });
+  it("names an untitled artifact", async () => {
+    const s = setup(aView({ thread: aThread({ title: "" }) }), []);
+    await show(<ArtifactScreen id="t1" bar={bar} />, s);
+    expect(screen.getByRole("header", { name: "Untitled" })).toBeTruthy();
+  });
+  it("shows a card for each open question only", async () => {
+    const s = setup(aView({ questions: [aQuestion(), aQuestion({ id: "q2", status: "answered", text_html: "Old?" })] }), []);
+    await show(<ArtifactScreen id="t1" bar={bar} />, s);
+    expect(screen.getAllByTestId("ask-card")).toHaveLength(1);
+    expect(screen.getByText("Which colour?")).toBeTruthy();
+  });
+  it("shows this artifact's open access requests with the asking session", async () => {
+    const s = setup(aView());
+    await show(<ArtifactScreen id="t1" bar={bar} />, s);
+    expect(await screen.findAllByTestId("access-card")).toHaveLength(1);
+    expect(screen.getByText(/session s1 · cadenza/)).toBeTruthy();
+  });
+  it("marks an unread artifact read", async () => {
+    // jest's AppState mock has no state; the app is in front here.
+    const before = Object.getOwnPropertyDescriptor(AppState, "currentState")!;
+    Object.defineProperty(AppState, "currentState", { value: "active", configurable: true });
+    try {
+      const s = setup(aView({ thread: aThread({ unread: true }) }), []);
+      await show(<ArtifactScreen id="t1" bar={bar} />, s);
+      expect(s.sync.markRead).toHaveBeenCalledWith("t1");
+    } finally {
+      Object.defineProperty(AppState, "currentState", before);
+    }
+  });
+  it("⋯ → Comment on a block opens the reply panel", async () => {
+    const s = setup(aView(), []);
+    await show(<ArtifactScreen id="t1" bar={bar} />, s);
+    expect(screen.queryByRole("header", { name: "Reply" })).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "More" }));
+    await fireEvent.press(screen.getByRole("menuitem", { name: "Comment on a block" }));
+    expect(screen.getByRole("header", { name: "Reply" })).toBeTruthy();
+  });
+});

@@ -1,0 +1,131 @@
+import { describe, expect, it, vi } from "vitest";
+import { FileUrlCache, URL_MARGIN_MS } from "./fileUrls";
+import { deviceRows, shouldMarkRead } from "./inbox";
+import { navReducer, notificationTarget, type Screen } from "./nav";
+import { photoName, photoSizes, preparePhoto } from "./photo";
+import { htmlToText } from "./text";
+
+describe("FileUrlCache", () => {
+  it("reuses links until shortly before they expire and shares requests in flight", async () => {
+    let now = 0;
+    const fetchUrl = vi.fn(async (sha: string) => ({
+      url: `https://s3/${sha}?n=${fetchUrl.mock.calls.length}`,
+      expires: now + 10 * 60_000,
+    }));
+    const c = new FileUrlCache(fetchUrl, () => now);
+    const [a, b] = await Promise.all([c.get("x"), c.get("x")]);
+    expect(a).toBe(b);
+    expect(fetchUrl).toHaveBeenCalledTimes(1);
+    now = 10 * 60_000 - URL_MARGIN_MS - 1;
+    expect(await c.get("x")).toBe(a);
+    now += 2;
+    expect(await c.get("x")).not.toBe(a);
+    expect(fetchUrl).toHaveBeenCalledTimes(2);
+  });
+  it("does not cache failures", async () => {
+    const fetchUrl = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("down"))
+      .mockResolvedValueOnce({ url: "u", expires: Date.now() + 3600_000 });
+    const c = new FileUrlCache(fetchUrl);
+    await expect(c.get("x")).rejects.toThrow("down");
+    expect(await c.get("x")).toBe("u");
+  });
+});
+
+describe("htmlToText", () => {
+  it("keeps text, breaks blocks and decodes entities", () => {
+    expect(htmlToText("<p>Keep <strong>promo</strong> &amp; total?</p><ul><li>a</li><li>b</li></ul>")).toBe(
+      "Keep promo & total?\n• a\n• b",
+    );
+    expect(htmlToText("x<br>y &#128512; &#x41; &lt;b&gt;")).toBe("x\ny 😀 A <b>");
+  });
+  it("drops scripts and styles and leaves unknown entities alone", () => {
+    expect(htmlToText("<script>alert(1)</script><style>p{}</style>ok &bogus; &#0;")).toBe("ok &bogus; &#0;");
+  });
+});
+
+describe("photo", () => {
+  it("sizes full images to 2560 px and previews to 640 px", () => {
+    expect(photoSizes(4032, 3024)).toEqual({ full: { width: 2560, height: 1920 }, preview: { width: 640, height: 480 } });
+    expect(photoSizes(500, 400)).toEqual({ full: { width: 500, height: 400 }, preview: { width: 500, height: 400 } });
+  });
+  it("names photos .webp and strips unsafe characters", () => {
+    expect(photoName({ uri: "u", width: 1, height: 1, fileName: "IMG_2001.JPG" }, 0)).toBe("IMG_2001.webp");
+    expect(photoName({ uri: "u", width: 1, height: 1, fileName: "a/b:c.png" }, 0)).toBe("a_b_c.webp");
+    expect(photoName({ uri: "u", width: 1, height: 1 }, 1, 42)).toBe("photo-42-2.webp");
+  });
+  it("converts to WebP at quality 0.8 with a preview, ready for upload", async () => {
+    const toWebP = vi.fn(async (uri: string, width: number, height: number) => ({ uri: `${uri}-${width}`, width, height }));
+    const readBlob = vi.fn(async (uri: string) => new Blob([uri]));
+    const item = await preparePhoto({ uri: "file:///p.jpg", width: 3000, height: 3000, fileName: "p.jpg" }, 0, { toWebP, readBlob });
+    expect(toWebP.mock.calls).toEqual([
+      ["file:///p.jpg", 2560, 2560, 0.8],
+      ["file:///p.jpg", 640, 640, 0.8],
+    ]);
+    expect(item.name).toBe("p.webp");
+    expect(item.type).toBe("image/webp");
+    expect(await item.data.text()).toBe("file:///p.jpg-2560");
+    expect(await item.preview!.text()).toBe("file:///p.jpg-640");
+  });
+});
+
+describe("navigation", () => {
+  const library: Screen = { name: "library" };
+  it("pushes, pops (never the last screen) and resets", () => {
+    let s = navReducer([library], { type: "push", screen: { name: "settings" } });
+    expect(s).toEqual([library, { name: "settings" }]);
+    s = navReducer(s, { type: "pop" });
+    expect(s).toEqual([library]);
+    expect(navReducer(s, { type: "pop" })).toBe(s);
+    expect(navReducer(s, { type: "reset", screen: { name: "sources" } })).toEqual([{ name: "sources" }]);
+  });
+  it("opens an artifact from a notification or link over the library, once", () => {
+    const s = navReducer([library, { name: "settings" }], { type: "open", source: "home", id: "t_1" });
+    expect(s).toEqual([library, { name: "artifact", source: "home", id: "t_1" }]);
+    expect(navReducer(s, { type: "open", source: "home", id: "t_1" })).toBe(s);
+    expect(navReducer(s, { type: "open", source: "mutex", id: "t_1" })).not.toBe(s);
+  });
+  it.each([
+    [{ url: "/t/t_81" }, { id: "t_81" }],
+    [{ url: "/a/a_81" }, { id: "a_81" }],
+    [{ url: "https://cz.example.com/a/t_81?x=1" }, { id: "t_81", origin: "https://cz.example.com" }],
+    [
+      { url: "/a/t_81", server: "https://cz.example.com" },
+      { id: "t_81", origin: "https://cz.example.com" },
+    ],
+    [{ thread_id: "t_9" }, { id: "t_9" }],
+    [{ url: "/machines" }, null],
+    [{ thread_id: "../x" }, null],
+    [null, null],
+    ["t_1", null],
+  ])("finds what notification data %j opens", (data, want) => {
+    expect(notificationTarget(data)).toEqual(want);
+  });
+});
+
+describe("reading and devices", () => {
+  it("marks a thread read once on open, then on each change, only while on screen", () => {
+    const base = { loaded: true, unread: false, active: true, markedThisOpen: false };
+    expect(shouldMarkRead(base)).toBe(true);
+    expect(shouldMarkRead({ ...base, markedThisOpen: true })).toBe(false);
+    expect(shouldMarkRead({ ...base, markedThisOpen: true, unread: true })).toBe(true);
+    expect(shouldMarkRead({ ...base, unread: true, active: false })).toBe(false);
+    expect(shouldMarkRead({ ...base, loaded: false })).toBe(false);
+  });
+  it("lists devices with this phone marked", () => {
+    const now = 10_000_000_000;
+    const rows = deviceRows(
+      [
+        { id: "d_1", provider: "expo", name: "Pixel 6a", created_at: now - 2 * 86_400_000, last_ok_at: now - 300_000 },
+        { id: "d_2", provider: "webpush", name: "", created_at: now, last_ok_at: 0 },
+      ],
+      "d_1",
+      now,
+    );
+    expect(rows).toEqual([
+      { id: "d_1", name: "Pixel 6a", detail: "Phone app · added 2 d · last delivered 5 min", thisPhone: true },
+      { id: "d_2", name: "webpush", detail: "Browser · added now · nothing delivered yet", thisPhone: false },
+    ]);
+  });
+});

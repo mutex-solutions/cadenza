@@ -1,4 +1,5 @@
-import { appRequest, type Client } from "@cadenza/core";
+import { appRequest } from "@cadenza/app-state";
+import type { Client } from "@cadenza/app-transport";
 
 /** The JSON forms of WebAuthn (Level 3); not in every TypeScript DOM lib yet. */
 interface JSONCredentialStatics {
@@ -15,16 +16,6 @@ function statics(): JSONCredentialStatics {
     throw new Error("This browser can't use passkeys. Sign in another way, or update the browser.");
   }
   return pkc as JSONCredentialStatics;
-}
-
-/** Whether this browser can use passkeys at all. */
-export function passkeysSupported(): boolean {
-  try {
-    statics();
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 /** Asks the device for a passkey (face, fingerprint or PIN) and returns its answer as JSON. */

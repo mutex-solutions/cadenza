@@ -1,0 +1,35 @@
+# @cadenza/app-state
+
+What the web and phone apps share beyond transport: the stores that hold
+cross-feature state and the plain rules both apps follow. Plain TypeScript,
+no DOM, no React; imports only `@cadenza/app-transport`.
+
+## Map
+- `src/library/`: filters, sections and rows, row wording and status, the
+  one-server `LibraryStore` and the many-sources `SourcesLibraryStore`.
+- `src/settings/`: access levels, machines and sessions, permissions,
+  `SettingsStore`.
+- `src/artifact/`: artifact heading, cards, access wording, markdown editing
+  and preview, upload checks.
+- `src/sources/`: the phone's list of servers and URL checks.
+- `src/links/`: `pastedLink.ts` (web: a link pasted into the app),
+  `appLink.ts` (phone: web and `cadenza://` links), `kinds.ts` (shared table).
+- `src/signin/`: `wording.ts` (sign-in page text), `appSignIn.ts` (the
+  phone's PKCE sign-in and token refresh).
+- `src/devices/`, `src/accounts/`: device approval, account admin wording.
+- `src/format.ts`, `src/image.ts`: times and sizes; photo to WebP.
+- `src/test/library.ts`: library fixtures, `@cadenza/app-state/test/library`.
+
+## Commands
+```sh
+pnpm --filter @cadenza/app-state test
+pnpm --filter @cadenza/app-state typecheck
+```
+
+## Rules
+- Logic that a screen needs (what a row says, what counts as filtered, empty
+  states) is a pure function here with a unit test; components render it.
+- Stores take a `Client` and expose `getState`/`subscribe`; the apps wrap them
+  in hooks.
+- Add a name to `src/index.ts` only when an app imports it; knip fails on
+  unused exports.

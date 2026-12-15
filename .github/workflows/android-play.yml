@@ -88,23 +88,26 @@ jobs:
           CADENZA_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
         run: |
           cd web && pnpm install --frozen-lockfile
-          cd apps/android && CI=1 npx expo prebuild --platform android --no-install
+          cd apps/mobile && CI=1 npx expo prebuild --platform android --no-install
           cd android && ./gradlew bundleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64 --no-daemon
           keytool -printcert -jarfile app/build/outputs/bundle/release/app-release.aab | grep -q "Owner:" || { echo "AAB is not signed"; exit 1; }
           if keytool -printcert -jarfile app/build/outputs/bundle/release/app-release.aab | grep -q "CN=Android Debug"; then
             echo "::error::The AAB is signed with the debug key; check the ANDROID_UPLOAD_* secrets."; exit 1
           fi
+          # The upload certificate's fingerprint is public (it goes into
+          # assetlinks.json, docs/android-play-setup.md step 9); the key is not printed.
+          { echo "### Upload certificate"; echo; keytool -printcert -jarfile app/build/outputs/bundle/release/app-release.aab | grep "SHA256:" | sed 's/^\s*/- /'; } >> "$GITHUB_STEP_SUMMARY"
 
       - uses: ruby/setup-ruby@v1.335.0
         if: env.HAS_SECRETS == 'true'
         with:
           ruby-version: "3.3"
-          working-directory: web/apps/android
+          working-directory: web/apps/mobile
           bundler-cache: false
 
       - name: Upload to Google Play
         if: env.HAS_SECRETS == 'true'
-        working-directory: web/apps/android
+        working-directory: web/apps/mobile
         env:
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           PLAY_TRACK: ${{ inputs.track || 'internal' }}

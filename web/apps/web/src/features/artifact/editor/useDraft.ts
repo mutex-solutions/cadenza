@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Client, FileRef } from "@cadenza/core";
+import type { Client } from "@cadenza/app-transport";
+import type { FileRef } from "@cadenza/app-transport/api";
 import { useServices } from "../../../app/services.tsx";
 
 /** What the editor holds: the same fields a draft has. */

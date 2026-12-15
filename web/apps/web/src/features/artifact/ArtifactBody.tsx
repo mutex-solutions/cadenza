@@ -1,4 +1,4 @@
-import type { PostView, ReplyView } from "@cadenza/core";
+import type { PostView, ReplyView } from "@cadenza/app-transport/api";
 import { PostCard } from "../../components/PostCard.tsx";
 import { useKeys } from "./keys.ts";
 

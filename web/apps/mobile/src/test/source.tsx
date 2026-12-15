@@ -1,0 +1,25 @@
+import type { ReactNode } from "react";
+import { jest } from "@jest/globals";
+import type { Client } from "@cadenza/app-transport";
+import { AppContext, type AppContextValue } from "../context";
+
+/** A fake API client: answers holds one reply (or a function of the call's options) per endpoint. */
+export function fakeClient(answers: Record<string, unknown>) {
+  const call = jest.fn(async (name: string, opts?: unknown) => {
+    const a = answers[name];
+    if (a instanceof Error) throw a;
+    return typeof a === "function" ? (a as (o: unknown) => unknown)(opts) : a;
+  });
+  return { client: { call } as unknown as Client, call };
+}
+
+/** Renders children inside one source, as the screens under SourceScope see it. */
+export function InSource(props: { client: Client; children: ReactNode }) {
+  const value = {
+    sourceId: "home",
+    client: props.client,
+    serverUrl: "http://cz.local",
+    nav: () => undefined,
+  } as unknown as AppContextValue;
+  return <AppContext.Provider value={value}>{props.children}</AppContext.Provider>;
+}

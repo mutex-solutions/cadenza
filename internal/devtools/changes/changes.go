@@ -18,7 +18,8 @@ const (
 	// Web runs web lint, typecheck, tests and build, the server image
 	// (which embeds the web app) and the web e2e.
 	Web Area = "web"
-	// Android builds the release APK and runs the Maestro e2e flow.
+	// Android builds the phone app (the Android release APK and the iOS
+	// simulator build) and runs the Maestro e2e flow.
 	Android Area = "android"
 	// E2E runs the Maestro flow on the phone against the real server and
 	// CLI: set by the phone app and by the API surface the phone and the
@@ -52,7 +53,7 @@ var noCI = regexp.MustCompile(`^(?:` +
 
 // generated matches files cadenza-gen writes: hand edits to them must meet
 // the generated-files check in the Go lint.
-var generated = regexp.MustCompile(`^(?:docs/cadenza\.md|internal/guide/.*|web/packages/core/src/api\.gen\.ts)$`)
+var generated = regexp.MustCompile(`^(?:docs/cadenza\.md|internal/guide/.*|web/packages/app-transport/src/api\.gen\.ts)$`)
 
 // rules are checked in full for every path: a path sets the union of the
 // areas of the rules it matches. A path that matches neither noCI nor any
@@ -71,8 +72,8 @@ var rules = []rule{
 	{regexp.MustCompile(`^web/|^Makefile$`), []Area{Web}},
 	// The phone app, the packages it uses, and the workspace files at the
 	// root of web/ (lockfile, Node version, shared configs, budgets).
-	{regexp.MustCompile(`^web/apps/android/|^web/packages/|^web/tools/bundle-size/|^web/[^/]+$`), []Area{Android, E2E}},
-	{regexp.MustCompile(`^scripts/android-e2e\.sh$|^\.github/workflows/android(-e2e)?\.yml$`), []Area{Android, E2E}},
+	{regexp.MustCompile(`^web/apps/mobile/|^web/packages/|^web/tools/bundle-size/|^web/[^/]+$`), []Area{Android, E2E}},
+	{regexp.MustCompile(`^scripts/android-e2e\.sh$|^\.github/workflows/(android(-e2e)?|ios)\.yml$`), []Area{Android, E2E}},
 	// The API the phone and the agents call: the phone flow runs on it too,
 	// until the merge queue (which runs the flow for every Go change) is on.
 	{regexp.MustCompile(`^internal/(spec|adapters/httpapi|mcptools)/`), []Area{E2E}},

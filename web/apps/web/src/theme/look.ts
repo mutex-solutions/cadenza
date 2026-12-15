@@ -59,8 +59,3 @@ function subscribe(f: () => void) {
 export function useLook(): Look {
   return useSyncExternalStore(subscribe, () => current);
 }
-
-/** For tests: forget the in-memory look and read storage again. */
-export function reloadLook(): void {
-  current = readLook(saved());
-}

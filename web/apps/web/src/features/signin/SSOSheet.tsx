@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
-import { issuerProblem, parseDomains, type SigninSettings } from "@cadenza/core";
+import { issuerProblem, parseDomains } from "@cadenza/app-state";
+import type { SigninSettings } from "@cadenza/app-transport/api";
 import { useServices } from "../../app/services.tsx";
 import { ErrorText } from "../../components/ErrorText.tsx";
 import { useAction } from "../../lib/useAsync.ts";

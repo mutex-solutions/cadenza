@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { LibraryState } from "@cadenza/core";
+import type { LibraryState } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { useKeys } from "../../app/keys.tsx";
 import { useServices } from "../../app/services.tsx";

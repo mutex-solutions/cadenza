@@ -1,0 +1,93 @@
+import { describe, expect, it, jest } from "@jest/globals";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import type { DeviceIds } from "../../context";
+import { fakeClient } from "../../test/source";
+import { InSourceWithDevices, memDeviceIds } from "../../test/shellSources";
+import { NotificationsSection } from "./NotificationsSection";
+
+jest.mock("../../native/notifications", () => ({
+  enableNotifications: jest.fn(async (_c: unknown, ids: DeviceIds) => ids.set("d1")),
+  disableNotifications: jest.fn(async (_c: unknown, ids: DeviceIds) => ids.clear()),
+}));
+
+const NOW = Date.now();
+const PHONE = { id: "d1", provider: "expo", name: "Pixel 9", created_at: NOW - 86_400_000, last_ok_at: 0 };
+const answers = (devices: unknown[]) => ({
+  devices: () => ({ devices }),
+  notifications: {
+    items: [
+      { id: "n1", device: "d1", provider: "expo", title: "Pick a colour", body: "", status: "sent", created_at: NOW },
+      { id: "n2", device: "d1", provider: "expo", title: "Review", body: "", status: "failed", error: "bad token", created_at: NOW },
+    ],
+  },
+  "notification-test": {},
+});
+
+describe("NotificationsSection", () => {
+  it("says it's off, and turns it on", async () => {
+    // The server lists the phone once it has registered.
+    const server: unknown[] = [];
+    const { client } = fakeClient(answers(server));
+    const ids = memDeviceIds();
+    const save = ids.set;
+    ids.set = jest.fn(async (d: string) => {
+      server.push({ ...PHONE, id: d });
+      await save(d);
+    });
+    await render(
+      <InSourceWithDevices client={client} devices={ids}>
+        <NotificationsSection title="Notifications" />
+      </InSourceWithDevices>,
+    );
+    expect(await screen.findByText("Notifications are off on this phone.")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Turn on" }));
+    expect(await screen.findByText("Notifications are on.")).toBeTruthy();
+    expect(ids.set).toHaveBeenCalledWith("d1");
+    expect(screen.getByRole("button", { name: "Turn off" })).toBeTruthy();
+  });
+
+  it("lists this phone and what was sent, and turns off", async () => {
+    const { client } = fakeClient(answers([PHONE]));
+    const ids = memDeviceIds("d1");
+    await render(
+      <InSourceWithDevices client={client} devices={ids}>
+        <NotificationsSection title="Notifications" />
+      </InSourceWithDevices>,
+    );
+    expect(await screen.findByText(/Pixel 9 \(this phone\) · Phone app · added 1 d · nothing delivered yet/)).toBeTruthy();
+    expect(screen.getByText(/Pick a colour · expo · sent/)).toBeTruthy();
+    expect(screen.getByText(/Review · expo · failed: bad token/)).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Turn off" }));
+    expect(await screen.findByText("Notifications are off.")).toBeTruthy();
+    expect(ids.current()).toBeNull();
+  });
+
+  it("forgets a saved device the server no longer has", async () => {
+    const { client } = fakeClient(answers([]));
+    const ids = memDeviceIds("gone");
+    await render(
+      <InSourceWithDevices client={client} devices={ids}>
+        <NotificationsSection title="Notifications" />
+      </InSourceWithDevices>,
+    );
+    expect(await screen.findByText("Notifications are off on this phone.")).toBeTruthy();
+    expect(ids.clear).toHaveBeenCalled();
+  });
+
+  it("sends a test, and shows an error when it fails", async () => {
+    const { client, call } = fakeClient(answers([]));
+    await render(
+      <InSourceWithDevices client={client} devices={memDeviceIds()}>
+        <NotificationsSection title="Notifications" />
+      </InSourceWithDevices>,
+    );
+    await fireEvent.press(await screen.findByRole("button", { name: "Send a test" }));
+    expect(await screen.findByText("Test sent. It should arrive in a few seconds.")).toBeTruthy();
+    expect(call).toHaveBeenCalledWith("notification-test");
+    call.mockImplementationOnce(async () => {
+      throw new Error("No push route");
+    });
+    await fireEvent.press(screen.getByRole("button", { name: "Send a test" }));
+    await waitFor(() => expect(screen.getByText("No push route")).toBeTruthy());
+  });
+});

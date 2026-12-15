@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 
 /** True when a key press belongs to a field, a dialog or a menu, or has a modifier: single-key shortcuts leave it alone. */
-export function isTyping(e: KeyboardEvent): boolean {
+function isTyping(e: KeyboardEvent): boolean {
   if (e.ctrlKey || e.metaKey || e.altKey) return true;
   const t = e.target as HTMLElement | null;
   return !!t?.closest?.("input, textarea, select, [contenteditable], [role=dialog], [role=menu]");

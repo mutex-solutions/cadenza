@@ -2,8 +2,9 @@
   "minLines": 15,
   "minTokens": 50,
   "threshold": 0,
+  "ignorePattern": ["import .* from \".*\";"],
   "format": ["typescript", "tsx", "javascript"],
-  "ignore": ["**/node_modules/**", "**/dist/**", "**/.expo/**", "**/*.gen.ts", "apps/android/android/**", "apps/android/ios/**"],
+  "ignore": ["**/node_modules/**", "**/dist/**", "**/.expo/**", "**/*.gen.ts", "apps/mobile/android/**", "apps/mobile/ios/**"],
   "reporters": ["console"],
   "gitignore": true,
   "exitCode": 1

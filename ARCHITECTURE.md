@@ -143,21 +143,26 @@ agent has a `kernel` kind and fix text. `ctx` is the first argument of anything 
 
 | Package | Job | May import |
 |---|---|---|
-| `@cadenza/core` (`web/packages/core`) | API client (types generated from the spec), sync and the live stream, stores, domain rules such as filters and grouping. No DOM, no React. | nothing in the workspace |
-| `@cadenza/viewer` (`web/packages/viewer`) | Renders artifacts in the locked-down viewer. | core, tokens (planned) |
-| `apps/web`, `apps/android` | Screens and navigation; they compose the packages. | packages, never each other |
+| `@cadenza/app-transport` (`web/packages/app-transport`) | Talking to a server: the client over the endpoint table and types generated from the spec (`@cadenza/app-transport/api`), uploads, sync and the live stream, the offline copy. No DOM, no React. | nothing in the workspace |
+| `@cadenza/app-state` (`web/packages/app-state`) | What the apps share beyond transport: the stores (library, sources, settings) and the rules both apps follow, such as filters, grouping, row wording, links and sign-in. No DOM, no React. | app-transport |
+| `@cadenza/tokens`, `@cadenza/keys`, `@cadenza/strings` | Theme and font tokens, the key registry, every user-facing sentence. | nothing in the workspace |
+| `@cadenza/ui-web` (`web/packages/ui-web`) | Web building blocks: Menu, Dialog, Toast. | app-transport, app-state, tokens, keys, strings |
+| `@cadenza/viewer` (`web/packages/viewer`) | Renders artifacts in the locked-down viewer. | app-transport, app-state, tokens |
+| `apps/web`, `apps/mobile` | Screens and navigation; they compose the packages. | packages, never each other |
 | `tools/bundle-size` | Build tooling: compresses the web build and checks the bundle budgets (CONTRIBUTING.md). It lives here, not in `internal/devtools`, because it reads the web build and uses Node's Brotli. | nothing in the workspace |
 
-- Import a package by its name (`@cadenza/core`), never a file inside its `src/`.
-- Logic lives in `core` as pure functions with unit tests; components render what they are given and
+- Import a package by its name (`@cadenza/app-state`), never a file inside its `src/`.
+- Logic lives in `app-state` as pure functions with unit tests; components render what they are given and
   never call `fetch`.
 - Inside an app, folders are by feature (`src/features/library/…`), not by kind. This is the v0.2
   target: today's apps still use `components/` and `pages/`, and nothing checks folders yet.
 
 [web/.dependency-cruiser.cjs](web/.dependency-cruiser.cjs) (`pnpm lint:imports`) checks: packages never
 import apps; apps never import each other; nobody imports another package's `src/` except its
-`index.ts`; `core` imports no React or React Native and no other workspace package; `viewer` imports only
-`core` and `tokens` from the workspace; no import cycles; every import resolves. "Logic in `core`" and
+`index.ts` (or an entry in its exports map); `app-transport` and `app-state` import no React or React Native;
+`app-transport` imports no other workspace package and `app-state` only `app-transport`; `viewer` imports only
+`app-transport`, `app-state` and `tokens`; no import cycles; every import resolves. `knip` (`pnpm lint:dead`)
+fails on unused files, exports and dependencies, also in production mode. "Logic in `app-state`" and
 "components never call `fetch`" are checked in review.
 
 ## Where new code goes
@@ -165,12 +170,12 @@ import apps; apps never import each other; nobody imports another package's `src
 | You are adding… | It goes in… |
 |---|---|
 | A new API call or agent command | `internal/spec` first, then the owning context's service in `internal/usecase/<context>`, the handler in `internal/adapters/httpapi`, then `make gen` |
-| A rule about artifacts, access or sharing | The owning context's aggregate (`internal/domain/<context>` when it has no I/O), with a pure test |
+| A rule about artifacts, access or sharing | The owning context's aggregate (`internal/domain/<context>domain` when it has no I/O), with a pure test |
 | Something a context needs from the outside world | An interface in its `ports.go`, implemented in `internal/infrastructure/…`, added to `internal/infrastructure/provider.go`, then `make gen` |
 | A new service or constructor | The layer's `provider.go`, then `make gen` (regenerates `internal/app/wire_gen.go`) |
 | A database query | `internal/infrastructure/persistence/sqlstore`, in the file for its aggregate, with a `storetest` case |
 | A background job | `internal/app`, started by `Server.Run` and stopped with it |
 | A small shared Go helper | A small package in `internal/pkg` named for what it does, never `utils` |
-| Shared TypeScript logic | `@cadenza/core`, as a pure function with a unit test |
+| Shared TypeScript logic | `@cadenza/app-state`, as a pure function with a unit test |
 | A screen | The app's `src/features/<feature>/` |
 | A repository check | `internal/devtools`, run by `cmd/cadenza-check` |

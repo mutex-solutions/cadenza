@@ -1,0 +1,140 @@
+// Fakes for the artifact, link, upload and reply component tests: a client
+// whose `call` is a jest.fn answering from a table, a shell with a jest.fn
+// toast, a sync engine holding fixed thread views, and builders for the
+// server's shapes. Nothing here touches the network.
+import { jest } from "@jest/globals";
+import type { ReactElement } from "react";
+import { render } from "@testing-library/react-native";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+import type { Client, SyncEngine, SyncState } from "@cadenza/app-transport";
+import type { AccessRequest, QuestionView, ReplyView, Session, ThreadSummary, ThreadView } from "@cadenza/app-transport/api";
+import { ShellContext, type Shell } from "../app/shell";
+import { AppContext, type AppContextValue } from "../context";
+import type { FileUrlCache } from "../lib/fileUrls";
+
+type Handler = (opts: unknown) => unknown;
+export type CallMock = jest.Mock<(name: string, opts?: unknown) => Promise<unknown>>;
+
+/** A Client whose call answers from handlers (by endpoint name); unknown names reject. */
+export function fakeClient(handlers: Record<string, Handler> = {}): Client & { call: CallMock } {
+  const call: CallMock = jest.fn(async (name: string, opts?: unknown) => {
+    const h = handlers[name];
+    if (!h) throw new Error(`unexpected call ${name}`);
+    return h(opts);
+  });
+  return { call, baseUrl: "https://cadenza.test", authHeaders: () => ({}) } as unknown as Client & { call: CallMock };
+}
+
+/** A sync engine that only holds the given thread views. */
+export function fakeSync(threads: Record<string, ThreadView> = {}) {
+  const state = { ready: true, fromCache: false, inbox: [], threads, cursor: 0, connection: "live" } as unknown as SyncState;
+  return {
+    subscribe: () => () => undefined,
+    getState: () => state,
+    openThread: jest.fn<(id: string) => Promise<void>>(async () => undefined),
+    refreshThread: jest.fn<(id: string) => Promise<void>>(async () => undefined),
+    markRead: jest.fn<(id: string) => Promise<void>>(async () => undefined),
+  };
+}
+
+export type FakeSync = ReturnType<typeof fakeSync>;
+
+export function fakeShell(over: Partial<Shell> = {}): Shell & { toast: jest.Mock<Shell["toast"]> } {
+  return {
+    sources: { list: [], conns: {}, library: { star: jest.fn(async () => undefined) } } as unknown as Shell["sources"],
+    store: {} as Shell["store"],
+    nav: jest.fn(),
+    appearance: "light",
+    setAppearance: jest.fn(),
+    toast: jest.fn<Shell["toast"]>(),
+    ...over,
+  } as Shell & { toast: jest.Mock<Shell["toast"]> };
+}
+
+const METRICS = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
+
+/** Renders ui inside a shell and one source (client, sync, files). */
+export async function renderInApp(
+  ui: ReactElement,
+  opts: { client?: Client; sync?: FakeSync; shell?: Shell; files?: Partial<FileUrlCache> } = {},
+) {
+  const shell = opts.shell ?? fakeShell();
+  const app: AppContextValue = {
+    sourceId: "src1",
+    client: opts.client ?? fakeClient(),
+    sync: (opts.sync ?? fakeSync()) as unknown as SyncEngine,
+    serverUrl: "https://cadenza.test",
+    files: (opts.files ?? { get: jest.fn(async () => "https://files.test/x") }) as FileUrlCache,
+    devices: { get: async () => null, set: async () => undefined, clear: async () => undefined },
+    nav: jest.fn(),
+  };
+  return render(
+    <SafeAreaProvider initialMetrics={METRICS}>
+      <ShellContext.Provider value={shell}>
+        <AppContext.Provider value={app}>{ui}</AppContext.Provider>
+      </ShellContext.Provider>
+    </SafeAreaProvider>,
+  );
+}
+
+const NOW = Date.now();
+
+export function aThread(over: Partial<ThreadSummary> = {}): ThreadSummary {
+  return {
+    id: "t1",
+    title: "Login redesign",
+    status: "active",
+    machine: "laptop",
+    agent: "claude-code",
+    posts: 1,
+    open_questions: 0,
+    updated_at: NOW,
+    kind: "agent",
+    ...over,
+  };
+}
+
+export function aQuestion(over: Partial<QuestionView> = {}): QuestionView {
+  return { id: "q1", text_html: "<p>Which colour?</p>", choices: ["Red", "Blue"], waiting: true, status: "open", created_at: NOW, ...over };
+}
+
+export function aReply(over: Partial<ReplyView> = {}): ReplyView {
+  return { id: "r1", kind: "note", thread: "t1", post: "p1", text: "Looks good", delivered: false, created_at: NOW, ...over };
+}
+
+export function aView(over: Partial<ThreadView> = {}): ThreadView {
+  return {
+    thread: aThread(),
+    posts: [{ id: "p1", seq: 1, title: "First draft", summary_html: "<p>The first cut</p>", attachments: [], created_at: NOW }],
+    questions: [],
+    replies: [],
+    ...over,
+  };
+}
+
+export function anAccessRequest(over: Partial<AccessRequest> = {}): AccessRequest {
+  return {
+    id: "ar1",
+    artifact_id: "t1",
+    session_id: "s1",
+    machine_id: "m1",
+    reason: "I need the spec to write tests",
+    status: "open",
+    created_at: NOW,
+    expires_at: NOW + 3_600_000,
+    ...over,
+  };
+}
+
+export function aSession(over: Partial<Session> = {}): Session {
+  return {
+    id: "s1abcdef",
+    machine_id: "m1",
+    machine: "laptop",
+    agent: "claude-code",
+    repo: "cadenza",
+    created_at: NOW,
+    last_used_at: NOW,
+    ...over,
+  };
+}

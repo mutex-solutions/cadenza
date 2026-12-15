@@ -1,4 +1,4 @@
-import type { Account, Me } from "@cadenza/core";
+import type { Account, Me } from "@cadenza/app-transport/api";
 
 /** Test data for the accounts screens. */
 export const meOwner: Me = { owner_id: "o_1", role: "owner", email: "long@acme.dev", name: "Long", mode: "public" };

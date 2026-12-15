@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import type { Input, Output } from "@cadenza/core";
+import type { Input, Output } from "@cadenza/app-transport";
 import { useServices } from "../../app/services.tsx";
 import { ErrorText } from "../../components/ErrorText.tsx";
 import { Logo } from "../../components/Icon.tsx";

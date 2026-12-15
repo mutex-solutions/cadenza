@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { FileRef, OpenFileOutput } from "@cadenza/core";
+import type { FileRef, OpenFileOutput } from "@cadenza/app-transport/api";
 import { navigate } from "../../../app/router.tsx";
 import { useServices } from "../../../app/services.tsx";
 import { ErrorText } from "../../../components/ErrorText.tsx";

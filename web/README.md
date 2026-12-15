@@ -7,10 +7,13 @@ the web app build (`apps/web/dist`) and serves it at `/`.
 
 | Folder | Package | What it is |
 | --- | --- | --- |
-| `packages/core` | `@cadenza/core` | Plain TypeScript: API client (types in the generated `api.gen.ts` — never edit it, run `go run ./cmd/cadenza-gen`), uploads, sync with the server's change log, offline copy, photo to WebP. |
+| `packages/app-transport` | `@cadenza/app-transport` | Plain TypeScript: API client (types in the generated `api.gen.ts` — never edit it, run `go run ./cmd/cadenza-gen`), uploads, sync with the server's change log, offline copy. |
+| `packages/app-state` | `@cadenza/app-state` | Plain TypeScript: the stores and rules both apps share — library filters and rows, sources, settings, links, sign-in, photo to WebP. |
+| `packages/tokens`, `keys`, `strings` | `@cadenza/tokens`, … | Theme and font tokens, the key registry, user-facing sentences. |
+| `packages/ui-web` | `@cadenza/ui-web` | Web building blocks (Menu, Dialog, Toast). |
 | `packages/viewer` | `@cadenza/viewer` | Plain TypeScript, no framework: draws posts (templates and files), sandboxes agent webpages, picks spots for pinned comments. Charts and diagrams load only when scrolled into view. Also built as `dist/viewer.js` for the Android WebView. |
 | `apps/web` | `@cadenza/web` | React + Vite web app, installable on phones (PWA, Web Push). |
-| `apps/android` | `@cadenza/android` | Expo app. See its README for building with your own EAS project and Firebase. |
+| `apps/mobile` | `@cadenza/mobile` | Expo app. See its README for building with your own EAS project and Firebase. |
 
 ## Commands
 

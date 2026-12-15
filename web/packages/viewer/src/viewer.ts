@@ -185,5 +185,3 @@ export function renderPost(container: HTMLElement, attachments: AttachmentView[]
     },
   };
 }
-
-export { injectStyles };

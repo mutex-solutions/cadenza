@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
-import type { PendingDevice } from "@cadenza/core";
+import type { PendingDevice } from "@cadenza/app-transport/api";
 import { useServices } from "../../app/services.tsx";
 import { ErrorText } from "../../components/ErrorText.tsx";
 import { useAction } from "../../lib/useAsync.ts";
 import { Dialog } from "./Dialog.tsx";
 
 /** How often the dialog asks for new devices waiting to connect. */
-export const PENDING_POLL_MS = 2000;
+const PENDING_POLL_MS = 2000;
 
 /**
  * Connect a phone or browser (R67): the new device shows a code; this lists

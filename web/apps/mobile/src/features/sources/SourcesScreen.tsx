@@ -1,0 +1,77 @@
+import { useState } from "react";
+import { ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { HOSTED_URL, type Source } from "@cadenza/app-state";
+import { useShell } from "../../app/shell";
+import { errorText } from "../../context";
+import { FORM_MAX_WIDTH } from "../../lib/layout";
+import { MONO, useTheme } from "../../theme";
+import { CardButton } from "../artifact/CardButton";
+import { ScreenBar } from "../settings/ScreenBar";
+
+/**
+ * Settings → Sources (R43, R96): your own server, cadenza.mutex.solutions
+ * and others; sign in or out of each, rename it (names are per device), or
+ * remove it from this phone.
+ */
+export function SourcesScreen(props: { onAdd: (url?: string) => void }) {
+  const { colors } = useTheme();
+  const { sources, nav, toast } = useShell();
+  const list = sources.list ?? [];
+  const hasHosted = list.some((s) => s.url === HOSTED_URL);
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+      <ScreenBar title="Sources" onBack={() => nav({ type: "pop" })} />
+      <ScrollView contentContainerStyle={styles.wrap}>
+        {list.map((s) => (
+          <SourceCard key={s.id} source={s} signedIn={!!sources.conns[s.id]?.signedIn} onSignIn={() => props.onAdd(s.url)} toast={toast} />
+        ))}
+        <View style={styles.row}>
+          <CardButton label="Add a source" primary onPress={() => props.onAdd()} />
+          {!hasHosted ? <CardButton label="cadenza.mutex.solutions" onPress={() => props.onAdd(HOSTED_URL)} /> : null}
+        </View>
+      </ScrollView>
+    </View>
+  );
+}
+
+function SourceCard(props: { source: Source; signedIn: boolean; onSignIn: () => void; toast: (t: string) => void }) {
+  const { colors } = useTheme();
+  const { sources } = useShell();
+  const [name, setName] = useState(props.source.name);
+  const s = props.source;
+  const act = (f: () => Promise<void>, done: string) => () =>
+    void f().then(
+      () => props.toast(done),
+      (e: unknown) => props.toast(errorText(e)),
+    );
+  return (
+    <View style={[styles.card, { borderColor: colors.line, backgroundColor: colors.sheet }]}>
+      <TextInput
+        value={name}
+        onChangeText={setName}
+        onEndEditing={() => name.trim() !== s.name && void sources.rename(s.id, name)}
+        accessibilityLabel={`Name of ${new URL(s.url).host}`}
+        style={[styles.name, { color: colors.text }]}
+      />
+      <Text style={[styles.small, { color: colors.muted }]}>
+        {new URL(s.url).host} · {props.signedIn ? "Signed in" : "Signed out"}
+      </Text>
+      <View style={styles.row}>
+        {props.signedIn ? (
+          <CardButton label="Sign out" onPress={act(() => sources.signOut(s.id), "Signed out")} />
+        ) : (
+          <CardButton label="Sign in" primary onPress={props.onSignIn} />
+        )}
+        <CardButton label="Remove" onPress={act(() => sources.remove(s.id), "Removed from this phone")} />
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  wrap: { padding: 14, gap: 10, width: "100%", maxWidth: FORM_MAX_WIDTH, alignSelf: "center" },
+  card: { borderWidth: 1, borderRadius: 6, padding: 12, gap: 6 },
+  name: { fontFamily: MONO, fontSize: 16, fontWeight: "700", padding: 0 },
+  small: { fontFamily: MONO, fontSize: 12 },
+  row: { flexDirection: "row", gap: 8, flexWrap: "wrap" },
+});

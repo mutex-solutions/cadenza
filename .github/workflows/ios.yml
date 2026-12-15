@@ -1,0 +1,53 @@
+name: iOS
+
+# Builds the phone app for the iOS simulator from the same code as Android
+# (ADR-0004), without signing, so every change to the app proves it still
+# compiles for iOS: the native project Expo generates, the share extension,
+# the Universal Links and Keychain settings. CI calls it for pull requests
+# that touch the phone app or the packages it uses, and on every push to
+# main (.github/workflows/ci.yml). TestFlight builds need the Apple
+# developer account and are not made here.
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  simulator:
+    name: Build for the iOS simulator
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v5
+        with:
+          package_json_file: web/package.json
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: web/.nvmrc
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+
+      - name: Install
+        working-directory: web
+        run: pnpm install --frozen-lockfile
+
+      - name: Generate the native project and install pods
+        working-directory: web/apps/mobile
+        env:
+          CI: "1"
+        run: npx expo prebuild --platform ios
+
+      - name: Build (simulator, unsigned)
+        working-directory: web/apps/mobile/ios
+        run: |
+          set -o pipefail
+          xcodebuild -workspace Cadenza.xcworkspace -scheme Cadenza -configuration Release \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO build | tail -n 200

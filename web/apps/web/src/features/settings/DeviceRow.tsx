@@ -1,4 +1,5 @@
-import { timeAgo, type Device } from "@cadenza/core";
+import { timeAgo } from "@cadenza/app-state";
+import type { Device } from "@cadenza/app-transport/api";
 import { useServices } from "../../app/services.tsx";
 import { ErrorText } from "../../components/ErrorText.tsx";
 import { disablePush } from "../../lib/push.ts";

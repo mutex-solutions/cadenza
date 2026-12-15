@@ -135,7 +135,7 @@ Approved devices are listed in the app and can be removed, which signs them out.
 - **Browsers and installed web apps** (Android, desktop, iPhone with iOS 16.4+ after "Add to Home Screen") use
   Web Push. It needs no outside account: the server makes its keys on first start and keeps them in the database.
 - **The Android app** uses Expo push, with your own Expo project and Firebase credentials: build the app with EAS
-  under your Expo account (see `web/apps/android/README.md`), then set `CADENZA_EXPO=1` (and
+  under your Expo account (see `web/apps/mobile/README.md`), then set `CADENZA_EXPO=1` (and
   `CADENZA_EXPO_ACCESS_TOKEN` if your project uses enhanced security). Or send straight through FCM with
   `CADENZA_FCM_SERVICE_ACCOUNT_FILE`.
 

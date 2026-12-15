@@ -1,4 +1,4 @@
-import { ApiError } from "@cadenza/core";
+import { ApiError } from "@cadenza/app-transport";
 
 /** Shows an error in plain words, with the server's fix when it gives one. */
 export function ErrorText({ error }: { error: unknown }) {

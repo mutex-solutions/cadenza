@@ -1,4 +1,4 @@
-import type { LibraryItem } from "@cadenza/core";
+import type { LibraryItem } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { Menu, MenuItem } from "@cadenza/ui-web";
 import { artifactAction, type ArtifactAction } from "../../app/actions.ts";

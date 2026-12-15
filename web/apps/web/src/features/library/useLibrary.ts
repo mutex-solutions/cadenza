@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
-import { buildSections, rowOrder, type LibraryItem, type LibraryState, type Section } from "@cadenza/core";
+import { buildSections, rowOrder, type LibraryState, type Section } from "@cadenza/app-state";
+import type { LibraryItem } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { useServices } from "../../app/services.tsx";
 

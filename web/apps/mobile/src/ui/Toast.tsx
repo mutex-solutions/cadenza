@@ -1,0 +1,39 @@
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { MONO, useTheme } from "../theme";
+
+/** A message at the bottom, announced to screen readers, with Undo when the action can be undone (plan §5.4). */
+export function Toast(props: { text: string; onUndo?: () => void }) {
+  const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
+  return (
+    <View
+      testID="toast"
+      accessibilityLiveRegion="polite"
+      accessibilityRole="alert"
+      style={[styles.toast, { backgroundColor: colors.text, bottom: insets.bottom + 16 }]}
+    >
+      <Text style={[styles.text, { color: colors.bg }]}>{props.text}</Text>
+      {props.onUndo ? (
+        <Pressable accessibilityRole="button" onPress={props.onUndo} style={styles.undo}>
+          <Text style={[styles.text, { color: colors.bg, fontWeight: "700" }]}>Undo</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  toast: {
+    position: "absolute",
+    left: 12,
+    right: 12,
+    borderRadius: 8,
+    paddingHorizontal: 14,
+    minHeight: 48,
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  text: { fontFamily: MONO, fontSize: 14, flexShrink: 1 },
+  undo: { marginLeft: "auto", minHeight: 44, justifyContent: "center", paddingLeft: 16 },
+});

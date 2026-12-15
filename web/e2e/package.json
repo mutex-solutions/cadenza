@@ -9,7 +9,7 @@
     "typecheck": "tsc -p ."
   },
   "devDependencies": {
-    "@cadenza/core": "workspace:*",
+    "@cadenza/app-transport": "workspace:*",
     "@playwright/test": "1.65.1",
     "@types/node": "26.6.5",
     "typescript": "7.0.2"

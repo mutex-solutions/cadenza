@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { SettingsStore, settingsEvent, type SettingsState } from "@cadenza/core";
+import { SettingsStore, settingsEvent, type SettingsState } from "@cadenza/app-state";
 import { useServices } from "../../app/services.tsx";
 
 /** The Settings store for this screen: loaded on open, and again on every machine or access change. */

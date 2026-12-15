@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { machineLine, sessionsOn, type SettingsState, type SettingsStore } from "@cadenza/core";
+import { machineLine, sessionsOn, type SettingsState, type SettingsStore } from "@cadenza/app-state";
 import { MachineDialog } from "./MachineDialog.tsx";
 import type { Say } from "./Notice.tsx";
 import { PairDialog } from "./PairDialog.tsx";

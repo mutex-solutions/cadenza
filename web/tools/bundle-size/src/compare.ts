@@ -57,7 +57,10 @@ export function groupTotals(rows: Row[]): Map<Group, { before: number; after: nu
   return out;
 }
 
-/** The total change of each group (see groupTotals). */
+/**
+ * The total change of each group (see groupTotals).
+ * @internal Exported for its tests.
+ */
 export function groupDeltas(rows: Row[]): Map<Group, number> {
   return new Map([...groupTotals(rows)].map(([g, t]) => [g, t.after - t.before]));
 }

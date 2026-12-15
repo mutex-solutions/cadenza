@@ -1,0 +1,48 @@
+import { describe, expect, it, vi } from "vitest";
+import { createClient } from "@cadenza/app-transport";
+import { fileLine, publishUpload, storedType, uploadTitle } from "./uploads";
+
+describe("storedType", () => {
+  it.each([
+    ["image/png", "image/png"],
+    ["application/pdf; charset=binary", "application/pdf"],
+    ["IMAGE/JPEG", "image/jpeg"],
+    ["application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/octet-stream"],
+    [null, "application/octet-stream"],
+  ])("%s → %s", (mime, want) => expect(storedType(mime)).toBe(want));
+});
+
+describe("upload sheet lines", () => {
+  it("names the kind and size", () => {
+    expect(fileLine({ uri: "u", name: "brand-guide.pdf", type: "application/pdf", size: 2_400_000 })).toBe("PDF · 2.3 MB");
+    expect(fileLine({ uri: "u", name: "notes", type: "text/plain" })).toBe("File");
+  });
+  it("titles one or several files", () => {
+    const f = (name: string) => ({ uri: name, name, type: "x" });
+    expect(uploadTitle([f("a.pdf")])).toBe("a.pdf");
+    expect(uploadTitle([f("a.pdf"), f("b.png"), f("c.csv")])).toBe("a.pdf and 2 more");
+  });
+});
+
+describe("publishUpload", () => {
+  it("publishes the stored files as one artifact with this source's token", async () => {
+    const fetchFn = vi.fn(async () => new Response(JSON.stringify({ artifact_id: "a1", post_id: "p1", version: 1 }), { status: 200 }));
+    const client = createClient({ baseUrl: "https://cz.example.com", token: () => "tok" });
+    const out = await publishUpload(
+      client,
+      [{ sha256: "ab", size: 1, type: "image/png", name: "a.png" }],
+      "a.png",
+      fetchFn as typeof fetch,
+    );
+    expect(out.artifact_id).toBe("a1");
+    const [url, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("https://cz.example.com/v1/artifacts/uploads");
+    expect((init.headers as Record<string, string>).Authorization).toBe("Bearer tok");
+    expect(JSON.parse(String(init.body))).toEqual({ title: "a.png", files: [{ sha256: "ab", size: 1, type: "image/png", name: "a.png" }] });
+  });
+  it("turns an error answer into the server's message", async () => {
+    const fetchFn = vi.fn(async () => new Response(JSON.stringify({ error: { kind: "invalid", message: "No files" } }), { status: 400 }));
+    const client = createClient({ baseUrl: "https://cz.example.com", token: () => "tok" });
+    await expect(publishUpload(client, [], "x", fetchFn as typeof fetch)).rejects.toThrow("No files");
+  });
+});

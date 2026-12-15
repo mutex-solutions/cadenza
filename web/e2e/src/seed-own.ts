@@ -1,4 +1,5 @@
-import { endpoints, uploadFiles } from "@cadenza/core";
+import { uploadFiles } from "@cadenza/app-transport";
+import { endpoints } from "@cadenza/app-transport/api";
 import type { Owner } from "./owner.ts";
 import { ownArtifacts, type OwnKey } from "./scenario.ts";
 

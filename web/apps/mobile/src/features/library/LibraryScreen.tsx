@@ -1,0 +1,131 @@
+import { useCallback, useState } from "react";
+import { FlatList, RefreshControl, StyleSheet, Text, View } from "react-native";
+import { sourceEmptyText, isFiltering, type GroupBy, type LibraryFilter, type LibraryRow } from "@cadenza/app-state";
+import type { LibraryItem } from "@cadenza/app-transport/api";
+import { useLibrary, useShell } from "../../app/shell";
+import { MONO, useTheme } from "../../theme";
+import { FilterLine } from "./FilterLine";
+import { FilterSheet } from "./FilterSheet";
+import { GroupSheet } from "./GroupSheet";
+import { ItemRow } from "./ItemRow";
+import { LibraryHeader } from "./LibraryHeader";
+import { RowHeading } from "./RowHeading";
+import { RowMenuSheet, type RowMenuActions } from "./RowMenuSheet";
+import { SearchBox } from "./SearchBox";
+import { useLibraryView } from "./useLibraryView";
+
+/** What the library asks of the screen around it. */
+export interface LibraryScreenProps {
+  /** The artifact open beside the sidebar, highlighted. */
+  selected?: { source: string; id: string } | null;
+  /** The sidebar on a Fold or tablet: compact, no title block. */
+  sidebar?: boolean;
+  onOpen: (source: string, id: string) => void;
+  onOpenLink: (text: string) => void;
+  onSignIn: (sourceId: string) => void;
+  /** Share… and Who can read from a row's menu. */
+  menu: { share: (source: string, id: string) => void; access: (source: string, id: string) => void };
+}
+
+/** The library (plan §5.1): every source merged, the filter line, pull to refresh, long-press for a row's menu. */
+export function LibraryScreen(props: LibraryScreenProps) {
+  const { colors } = useTheme();
+  const { sources, toast } = useShell();
+  const state = useLibrary();
+  const [groupBy, setGroupBy] = useState<GroupBy>("machine");
+  const [sheet, setSheet] = useState<"filter" | "group" | null>(null);
+  const [menuItem, setMenuItem] = useState<{ source: string; item: LibraryItem } | null>(null);
+  const setFilter = useCallback((f: LibraryFilter) => void sources.library.setFilter(f), [sources.library]);
+  const view = useLibraryView(state, groupBy, setFilter);
+
+  const renderRow = useCallback(
+    ({ item: r }: { item: LibraryRow }) => {
+      if (r.kind !== "item") return <RowHeading row={r} onSignIn={props.onSignIn} />;
+      const name = r.showSource ? state.libs.find((l) => l.source.id === r.sourceId)?.source.name : undefined;
+      const sel = props.selected?.source === r.sourceId && props.selected.id === r.item.id;
+      return (
+        <ItemRow
+          item={r.item}
+          showAgent={r.showAgent}
+          sourceName={name}
+          selected={sel}
+          now={view.now}
+          onOpen={(it) => props.onOpen(r.sourceId, it.id)}
+          onMenu={(it) => setMenuItem({ source: r.sourceId, item: it })}
+        />
+      );
+    },
+    [props, state.libs, view.now],
+  );
+
+  const empty = isFiltering(state.filter)
+    ? sourceEmptyText(state.filter, view.names)
+    : "Nothing here yet. What your agents show you appears here.";
+  const src = menuItem?.source ?? "";
+  const actions: RowMenuActions = {
+    share: (it) => props.menu.share(src, it.id),
+    access: (it) => props.menu.access(src, it.id),
+    star: (it, on) => void sources.library.star(src, it.id, on),
+    toast: (t) => toast(t),
+  };
+  return (
+    <View style={[styles.root, { backgroundColor: colors.bg }]}>
+      <FlatList
+        testID="library"
+        data={view.rows}
+        keyExtractor={(r) => r.key}
+        renderItem={renderRow}
+        ListHeaderComponent={
+          <>
+            <LibraryHeader compact={props.sidebar} total={view.totals.total} needsYou={view.totals.needsYou} />
+            <SearchBox
+              value={view.query}
+              onChange={view.setQuery}
+              groupBy={groupBy}
+              onGroup={() => setSheet("group")}
+              onOpenLink={props.onOpenLink}
+            />
+            <FilterLine
+              filter={state.filter}
+              needsYou={view.totals.needsYou}
+              starred={view.totals.starred}
+              shown={view.totals.shown}
+              total={view.totals.total}
+              names={view.names}
+              onChange={setFilter}
+              onOpenFilter={() => setSheet("filter")}
+            />
+            {state.error ? <Text style={[styles.note, { color: colors.danger }]}>{state.error}</Text> : null}
+          </>
+        }
+        ListEmptyComponent={state.loading ? undefined : <Text style={[styles.note, { color: colors.muted }]}>{empty}</Text>}
+        refreshControl={
+          <RefreshControl
+            refreshing={state.refreshing}
+            onRefresh={() => void sources.library.refresh()}
+            colors={[colors.accent]}
+            tintColor={colors.accent}
+          />
+        }
+        onEndReached={() => state.libs.forEach((l) => void sources.library.loadMore(l.source.id))}
+        onEndReachedThreshold={0.5}
+        ListFooterComponent={<Text style={[styles.foot, { color: colors.muted }]}>Cadenza · a product of Mutex Solutions</Text>}
+      />
+      <FilterSheet
+        visible={sheet === "filter"}
+        filter={state.filter}
+        libs={state.libs}
+        onChange={setFilter}
+        onClose={() => setSheet(null)}
+      />
+      <GroupSheet visible={sheet === "group"} value={groupBy} onPick={setGroupBy} onClose={() => setSheet(null)} />
+      <RowMenuSheet item={menuItem?.item ?? null} actions={actions} onClose={() => setMenuItem(null)} />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+  note: { fontFamily: MONO, fontSize: 14, padding: 16 },
+  foot: { fontFamily: MONO, fontSize: 12, padding: 24, textAlign: "center" },
+});

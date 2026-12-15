@@ -1,4 +1,4 @@
-import type { Span } from "@cadenza/core";
+import type { Span } from "@cadenza/app-state";
 
 /** Inline runs of a previewed Markdown block: plain, bold, italic, code. */
 export function MdSpans({ spans }: { spans: Span[] }) {

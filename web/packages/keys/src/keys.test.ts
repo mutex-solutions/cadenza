@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { actionsFor, helpRows, isCharacterKey, KEY_LIST, matches, parseCombo, type KeyEventLike } from "./index.ts";
+import { isCharacterKey, matches, parseCombo, type KeyEventLike } from "./combo.ts";
+import { helpRows, KEY_LIST } from "./list.ts";
+import { actionsFor } from "./registry.ts";
 
 const ev = (key: string, mods: Partial<Omit<KeyEventLike, "key">> = {}): KeyEventLike => ({
   key,

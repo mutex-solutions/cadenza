@@ -1,4 +1,4 @@
-import type { Output } from "@cadenza/core";
+import type { Output } from "@cadenza/app-transport";
 import "./hosted.css";
 
 type Legal = Output<"version">["legal"];

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { isAdmin, type Me } from "@cadenza/core";
+import { isAdmin } from "@cadenza/app-state";
+import type { Me } from "@cadenza/app-transport/api";
 import { useServices } from "../../app/services.tsx";
 import { AccountList } from "./AccountList.tsx";
 import { DataSection } from "./DataSection.tsx";

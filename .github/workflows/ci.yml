@@ -526,6 +526,13 @@ jobs:
     if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && needs.changes.outputs.android == 'true' }}
     uses: ./.github/workflows/android.yml
 
+  # The same phone app, compiled for the iOS simulator (ADR-0004).
+  ios:
+    name: iOS
+    needs: [changes, lint-repo, lint-web]
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && needs.changes.outputs.android == 'true' }}
+    uses: ./.github/workflows/ios.yml
+
   # The phone flow drives the real server and CLI too. Pull requests run it
   # when the phone app, the packages it uses, or the API surface (spec, HTTP
   # API, MCP tools) change; the merge queue also runs it for every Go change,
@@ -542,7 +549,7 @@ jobs:
 
   ci-passed:
     name: CI passed
-    needs: [changes, lint-repo, lint-go, lint-web, go-test, go-macos, vulncheck, postgres, s3, keycloak, perf, build, docker, web, web-e2e, android-apk, android-e2e]
+    needs: [changes, lint-repo, lint-go, lint-web, go-test, go-macos, vulncheck, postgres, s3, keycloak, perf, build, docker, web, web-e2e, android-apk, ios, android-e2e]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

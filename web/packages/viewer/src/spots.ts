@@ -1,4 +1,4 @@
-import { clock } from "@cadenza/core";
+import { clock } from "@cadenza/app-state";
 import { h } from "./dom.ts";
 import type { Marker, Spot } from "./types.ts";
 

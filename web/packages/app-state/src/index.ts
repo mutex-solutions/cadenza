@@ -1,0 +1,101 @@
+/**
+ * @packageDocumentation
+ * What the web and phone apps share beyond talking to the server: the stores
+ * that hold cross-feature state (library, sources, settings) and the plain
+ * rules both apps follow, such as filters, grouping, row wording, links,
+ * sign-in and device approval. No DOM and no React.
+ */
+export { MAX_IMAGE_SIDE, PREVIEW_SIDE, WEBP_QUALITY, browserImageConverter, fitWithin, withExtension } from "./image.ts";
+export type { ImageConverter } from "./image.ts";
+export { NOT_A_LINK, linkOutcome, openInAppUrl, parseLink } from "./links/pastedLink.ts";
+export { agentLabel, clock, fileSize, statusLabel, timeAgo } from "./format.ts";
+export {
+  LEVEL_NAMES,
+  decisionMessage,
+  expiresIn,
+  grantLabel,
+  machineName,
+  openRequestsFor,
+  ruleLabel,
+  sessionName,
+} from "./artifact/access.ts";
+export type { Decision, Names, Rule } from "./artifact/access.ts";
+export { answerSummary, artifactCards } from "./artifact/cards.ts";
+export type { AnsweredCard } from "./artifact/cards.ts";
+export { agoText, artifactCrumbs, artifactMeta, isOwnArtifact } from "./artifact/heading.ts";
+export type { Crumb } from "./artifact/heading.ts";
+export { prefixLine, wrapSelection } from "./artifact/markdown-edit.ts";
+export { markdownBlocks } from "./artifact/markdown-preview.ts";
+export type { Span } from "./artifact/markdown-preview.ts";
+export type { Edit } from "./artifact/markdown-edit.ts";
+export { uploadProblem, uploadTitle } from "./artifact/uploads.ts";
+export { ACCESS_LEVELS, levelChangedMessage, levelTitle, narrowingNote } from "./settings/levels.ts";
+export { codeComplete, machineLine, muteFor, muteLine, pairFromLink, sessionLine, sessionLabel, sessionsOn } from "./settings/machines.ts";
+export { grantRemovedMessage, grantedArtifacts, groupGrants, muteName, requestLine } from "./settings/permissions.ts";
+export { SettingsStore, settingsEvent } from "./settings/store.ts";
+export type { SettingsState } from "./settings/store.ts";
+export { ALSO_OPTIONS, GROUP_OPTIONS, NO_FILTERS, WHO_OPTIONS, isFiltered, menuFilterCount, toggleAlso } from "./library/filters.ts";
+export type { GroupBy } from "./library/filters.ts";
+export { buildSections, rowOrder } from "./library/sections.ts";
+export type { Section, SessionBlock } from "./library/sections.ts";
+export {
+  agentInitials,
+  emptyText,
+  filterTags,
+  removeTag,
+  resultCount,
+  rowFlag,
+  rowLabel,
+  rowWhat,
+  shortAgo,
+  shortSession,
+  tabTitle,
+} from "./library/wording.ts";
+export { LibraryStore } from "./library/store.ts";
+export type { LibraryState } from "./library/store.ts";
+export {
+  EMPTY_FILTER,
+  filterCount,
+  isFiltering,
+  pick,
+  removeSourceTag,
+  resultLine,
+  sourceEmptyText,
+  sourceFilterTags,
+} from "./library/sourceFilter.ts";
+export type { FilterNames, LibraryFilter, Where } from "./library/sourceFilter.ts";
+export { libraryRows } from "./library/rows.ts";
+export type { LibraryRow, SourceLibrary } from "./library/rows.ts";
+export { kindText, rowAccessibleLabel, rowStatus } from "./library/status.ts";
+export { SourcesLibraryStore } from "./library/sourcesStore.ts";
+export type { SourcesLibraryState } from "./library/sourcesStore.ts";
+export {
+  HOSTED_URL,
+  addSource,
+  orderSources,
+  parseSources,
+  removeSource,
+  renameSource,
+  serializeSources,
+  sourceForUrl,
+} from "./sources/sources.ts";
+export type { Source } from "./sources/sources.ts";
+export { checkServerUrl } from "./sources/url.ts";
+export { looksLikeLink, parseAppLink, webUrl } from "./links/appLink.ts";
+export { APP_REDIRECT, createPkce, exchangeCode, needsRefresh, readSignInReturn, refreshTokens, signInUrl } from "./signin/appSignIn.ts";
+export type { Tokens } from "./signin/appSignIn.ts";
+export { DEVICE_POLL_MS, DeviceRefusedError, pendingLine, requestApproval, trustedLine, waitForApproval } from "./devices/approval.ts";
+export type { DeviceSignIn } from "./devices/approval.ts";
+export { accountActions, accountName, firstName, importExport, importSummary, isAdmin, megabytes, roleLabel } from "./accounts/accounts.ts";
+export {
+  appRequest,
+  deviceSubtitle,
+  emailLinkSent,
+  issuerProblem,
+  linkToken,
+  looksLikeEmail,
+  parseDomains,
+  securityEntryDetail,
+  securityEntryText,
+  signinButtons,
+} from "./signin/wording.ts";

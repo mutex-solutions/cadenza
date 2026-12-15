@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import type { Device } from "@cadenza/core";
+import type { Device } from "@cadenza/app-transport/api";
 import { useServices } from "../../app/services.tsx";
 import { ErrorText } from "../../components/ErrorText.tsx";
 import { disablePush, enablePush, forgetDeviceId, pushSupport, savedDeviceId } from "../../lib/push.ts";

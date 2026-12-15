@@ -1,4 +1,4 @@
-import { markdownBlocks } from "@cadenza/core";
+import { markdownBlocks } from "@cadenza/app-state";
 import { MdSpans as Spans } from "./MdSpans.tsx";
 
 /** The Preview tab: the draft's Markdown as text blocks (no HTML, so nothing typed runs). */

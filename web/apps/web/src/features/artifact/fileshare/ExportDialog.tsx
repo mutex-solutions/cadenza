@@ -4,7 +4,10 @@ import { ErrorText } from "../../../components/ErrorText.tsx";
 import { useAction } from "../../../lib/useAsync.ts";
 import { Dialog } from "../ui/Dialog.tsx";
 
-/** The file name an export gets, as the server names it. */
+/**
+ * The file name an export gets, as the server names it.
+ * @internal Exported for its tests.
+ */
 export function cadenzaFileName(title: string): string {
   const slug = title
     .toLowerCase()

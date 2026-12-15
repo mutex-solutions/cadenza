@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
-import { NOT_A_LINK, linkOutcome, parseLink, type Client } from "@cadenza/core";
+import { NOT_A_LINK, linkOutcome, parseLink } from "@cadenza/app-state";
+import type { Client } from "@cadenza/app-transport";
 import { artifactPath, navigate } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
 import { ErrorText } from "../../components/ErrorText.tsx";
@@ -8,7 +9,10 @@ import { useAction } from "../../lib/useAsync.ts";
 /** Where a link leads: an artifact path in this app, another page, or why it can't open. */
 export type LinkResult = { path: string } | { href: string } | { message: string };
 
-/** Asks the server what a pasted link points at (R46). */
+/**
+ * Asks the server what a pasted link points at (R46).
+ * @internal Exported for its tests.
+ */
 export async function resolveLink(client: Client, raw: string): Promise<LinkResult> {
   const link = parseLink(raw);
   if (!link) return { message: NOT_A_LINK };

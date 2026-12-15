@@ -92,7 +92,7 @@ jobs:
           CADENZA_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
         run: |
           cd web && pnpm install --frozen-lockfile
-          cd apps/android && CI=1 npx expo prebuild --platform android --no-install
+          cd apps/mobile && CI=1 npx expo prebuild --platform android --no-install
           cd android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon
           apk=app/build/outputs/apk/release/app-release.apk
           apksigner="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner"

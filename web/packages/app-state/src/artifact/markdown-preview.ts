@@ -1,0 +1,90 @@
+/**
+ * A small Markdown reader for the canvas editor's Preview tab: headings,
+ * lists, quotes, code blocks and paragraphs, with bold, italic and code
+ * inside. It makes plain data, never HTML, so nothing typed can run. The
+ * published canvas is rendered by the server.
+ */
+
+/** A run of text inside a block. */
+export interface Span {
+  text: string;
+  bold?: boolean;
+  italic?: boolean;
+  code?: boolean;
+}
+
+export type MdBlock =
+  | { kind: "heading"; level: 1 | 2 | 3; spans: Span[] }
+  | { kind: "list"; ordered: boolean; items: Span[][] }
+  | { kind: "quote"; spans: Span[] }
+  | { kind: "code"; text: string }
+  | { kind: "paragraph"; spans: Span[] };
+
+const INLINE = /(\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*|_[^_]+_)/g;
+
+/**
+ * Splits a line into plain, bold, italic and code runs.
+ * @internal Exported for its tests.
+ */
+export function inlineSpans(line: string): Span[] {
+  return line
+    .split(INLINE)
+    .filter((part) => part !== "")
+    .map((part) => {
+      if (part.startsWith("**") && part.endsWith("**") && part.length > 4) return { text: part.slice(2, -2), bold: true };
+      if (part.startsWith("`") && part.endsWith("`") && part.length > 2) return { text: part.slice(1, -1), code: true };
+      if (/^([*_]).+\1$/.test(part)) return { text: part.slice(1, -1), italic: true };
+      return { text: part };
+    });
+}
+
+const LIST_ITEM = /^\s*([-*+]|\d+[.)])\s+(.*)$/;
+const HEADING = /^(#{1,6})\s+(.*)$/;
+const STARTS_BLOCK = /^(#{1,6}\s|```|>)/;
+
+/** The lines from `from` on while `keep` holds. */
+function takeWhile(lines: string[], from: number, keep: (l: string) => boolean): string[] {
+  const out: string[] = [];
+  for (let i = from; i < lines.length && keep(lines[i] ?? ""); i++) out.push(lines[i] ?? "");
+  return out;
+}
+
+/** Reads the block that starts at line i; returns it and how many lines it used. */
+function readBlock(lines: string[], i: number): [MdBlock, number] {
+  const line = lines[i] ?? "";
+  if (line.startsWith("```")) {
+    const body = takeWhile(lines, i + 1, (l) => !l.startsWith("```"));
+    return [{ kind: "code", text: body.join("\n") }, body.length + 2];
+  }
+  const h = HEADING.exec(line);
+  if (h) return [{ kind: "heading", level: Math.min(3, h[1]?.length ?? 1) as 1 | 2 | 3, spans: inlineSpans(h[2] ?? "") }, 1];
+  if (LIST_ITEM.test(line)) {
+    const items = takeWhile(lines, i, (l) => LIST_ITEM.test(l));
+    return [
+      { kind: "list", ordered: /^\s*\d/.test(line), items: items.map((l) => inlineSpans(LIST_ITEM.exec(l)?.[2] ?? "")) },
+      items.length,
+    ];
+  }
+  if (line.startsWith(">")) {
+    const quote = takeWhile(lines, i, (l) => l.startsWith(">"));
+    return [{ kind: "quote", spans: inlineSpans(quote.map((l) => l.replace(/^>\s?/, "")).join(" ")) }, quote.length];
+  }
+  const para = takeWhile(lines, i, (l) => l.trim() !== "" && !STARTS_BLOCK.test(l) && !LIST_ITEM.test(l));
+  return [{ kind: "paragraph", spans: inlineSpans(para.map((l) => l.trim()).join(" ")) }, Math.max(1, para.length)];
+}
+
+/** Reads Markdown into blocks. */
+export function markdownBlocks(md: string): MdBlock[] {
+  const lines = md.replace(/\r\n?/g, "\n").split("\n");
+  const blocks: MdBlock[] = [];
+  for (let i = 0; i < lines.length;) {
+    if ((lines[i] ?? "").trim() === "") {
+      i++;
+      continue;
+    }
+    const [block, used] = readBlock(lines, i);
+    blocks.push(block);
+    i += used;
+  }
+  return blocks;
+}

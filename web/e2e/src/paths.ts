@@ -8,7 +8,7 @@ export const e2eDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const repoRoot = resolve(e2eDir, "../..");
 
 /** Where the binaries are: bin/ after `make web build`, or CADENZA_E2E_BIN. */
-export const binDir = process.env.CADENZA_E2E_BIN ?? join(repoRoot, "bin");
+const binDir = process.env.CADENZA_E2E_BIN ?? join(repoRoot, "bin");
 
 /** Scratch space for the servers and fake machines of a run (gitignored; /tmp is often small). */
 export const scratchDir = process.env.CADENZA_E2E_TMP ?? join(e2eDir, ".tmp");

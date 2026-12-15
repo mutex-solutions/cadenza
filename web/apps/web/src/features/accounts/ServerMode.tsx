@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { ServerMode as Mode } from "@cadenza/core";
+import type { ServerMode as Mode } from "@cadenza/app-transport/api";
 import { useServices } from "../../app/services.tsx";
 import { ErrorText } from "../../components/ErrorText.tsx";
 import { useAction } from "../../lib/useAsync.ts";

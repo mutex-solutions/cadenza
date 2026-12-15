@@ -1,5 +1,5 @@
 import { useEffect, useState, type RefObject } from "react";
-import type { LibraryItem } from "@cadenza/core";
+import type { LibraryItem } from "@cadenza/app-transport/api";
 import { useKeys } from "../../app/keys.tsx";
 import { useStar } from "./useLibrary.ts";
 

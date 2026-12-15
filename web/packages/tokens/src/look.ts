@@ -17,6 +17,7 @@ export interface Look {
   appearance: Appearance;
 }
 
+/** @internal Exported for its tests. */
 export const DEFAULT_LOOK: Look = { scheme: DEFAULT_SCHEME, font: DEFAULT_FONT_PAIR, appearance: "auto" };
 
 /** Reads a saved look (JSON), keeping only known values so an old or broken save falls back to the defaults. */

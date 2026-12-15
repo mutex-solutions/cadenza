@@ -1,0 +1,149 @@
+import { useState } from "react";
+import { Share, StyleSheet, View, useWindowDimensions } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { webUrl } from "@cadenza/app-state";
+import { useFolds } from "../../modules/cadenza-fold";
+import { AccessSheet } from "../features/artifact/AccessSheet";
+import { ArtifactScreen } from "../features/artifact/ArtifactScreen";
+import { CreateSheet } from "../features/library/CreateSheet";
+import { LibraryMenuSheet } from "../features/library/LibraryMenuSheet";
+import { LibraryScreen } from "../features/library/LibraryScreen";
+import { OpenLinkSheet } from "../features/links/OpenLinkSheet";
+import { UploadSheet, type PendingUpload } from "../features/upload/UploadSheet";
+import { sidebarFor } from "../lib/fold";
+import { pickFiles, takePhoto } from "../native/files";
+import { useTheme } from "../theme";
+import { EdgeSwipe } from "../ui/EdgeSwipe";
+import { AppBar } from "./AppBar";
+import { SourceScope, useLibrary, useShell } from "./shell";
+import { useLinkOpener } from "./useLinkOpener";
+
+/**
+ * The library, or an artifact (plan §5.3): on a phone one at a time, a
+ * swipe from the left edge goes back; on a Fold or tablet one sidebar,
+ * hidden by default, shown with the sidebar icon or a swipe from the edge.
+ */
+export function Home(props: {
+  open: { source: string; id: string } | null;
+  upload: PendingUpload | null;
+  setUpload: (u: PendingUpload | null) => void;
+}) {
+  const { colors } = useTheme();
+  const shell = useShell();
+  const { sources, nav, toast } = shell;
+  const lib = useLibrary();
+  const [sheet, setSheet] = useState<"create" | "menu" | "link" | null>(null);
+  const [access, setAccess] = useState<{ source: string; id: string } | null>(null);
+  const [shown, setShown] = useState(false);
+  const links = useLinkOpener();
+  const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const side = sidebarFor(insets.left, width - insets.left - insets.right, useFolds());
+  const needsYou = lib.libs.reduce((n, l) => n + (l.counts?.needs_you ?? 0), 0);
+
+  const share = (source: string, id: string) => {
+    const s = sources.conns[source]?.source;
+    if (s) void Share.share({ message: webUrl({ kind: "artifact", origin: new URL(s.url).origin, id }) });
+  };
+  const library = (sidebar: boolean) => (
+    <LibraryScreen
+      sidebar={sidebar}
+      selected={props.open}
+      onOpen={(source, id) => nav({ type: "open", source, id })}
+      onOpenLink={(t) => void links.open(t)}
+      onSignIn={(id) => nav({ type: "push", screen: { name: "add-source", url: sources.conns[id]?.source.url } })}
+      menu={{ share, access: (source, id) => setAccess({ source, id }) }}
+    />
+  );
+  const sidebar = side.canShow ? { shown, toggle: () => setShown((s) => !s), needsYou } : undefined;
+
+  let body;
+  if (!props.open) {
+    body = (
+      <View style={styles.fill}>
+        <AppBar onAdd={() => setSheet("create")} onMore={() => setSheet("menu")} />
+        {library(false)}
+      </View>
+    );
+  } else {
+    const o = props.open;
+    const name = (sources.list?.length ?? 0) > 1 ? sources.conns[o.source]?.source.name : undefined;
+    const artifact = (
+      <SourceScope sourceId={o.source}>
+        <ArtifactScreen key={`${o.source}/${o.id}`} id={o.id} sourceName={name} bar={{ onBack: () => nav({ type: "pop" }), sidebar }} />
+      </SourceScope>
+    );
+    body =
+      side.canShow && shown ? (
+        <View style={styles.row}>
+          <View style={[{ width: side.width, borderRightColor: colors.line }, styles.side]}>{library(true)}</View>
+          {side.gap ? <View style={{ width: side.gap }} /> : null}
+          <View style={styles.fill}>{artifact}</View>
+        </View>
+      ) : (
+        <View style={styles.fill}>
+          {artifact}
+          <EdgeSwipe onSwipe={() => (side.canShow ? setShown(true) : nav({ type: "pop" }))} />
+        </View>
+      );
+  }
+
+  return (
+    <View style={[styles.fill, { backgroundColor: colors.bg }]}>
+      {body}
+      <CreateSheet
+        visible={sheet === "create"}
+        onClose={() => setSheet(null)}
+        onCamera={() =>
+          void takePhoto().then(
+            (photos) => photos.length && props.setUpload({ files: [], photos }),
+            (e: Error) => toast(e.message),
+          )
+        }
+        onFiles={() =>
+          void pickFiles().then(
+            (files) => files.length && props.setUpload({ files }),
+            (e: Error) => toast(e.message),
+          )
+        }
+        onLink={() => setSheet("link")}
+      />
+      <LibraryMenuSheet
+        visible={sheet === "menu"}
+        onClose={() => setSheet(null)}
+        appearance={shell.appearance}
+        onAppearance={shell.setAppearance}
+        onSettings={() => nav({ type: "push", screen: { name: "settings" } })}
+        onSources={() => nav({ type: "push", screen: { name: "sources" } })}
+      />
+      <OpenLinkSheet
+        visible={sheet === "link"}
+        message={links.message}
+        onOpen={(t) => links.open(t) && setSheet(null)}
+        onClose={() => {
+          links.clear();
+          setSheet(null);
+        }}
+      />
+      <UploadSheet
+        pending={props.upload}
+        onClose={() => props.setUpload(null)}
+        onDone={(source, id) => {
+          props.setUpload(null);
+          nav({ type: "open", source, id });
+        }}
+      />
+      {access ? (
+        <SourceScope sourceId={access.source}>
+          <AccessSheet id={access.id} onClose={() => setAccess(null)} />
+        </SourceScope>
+      ) : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  row: { flex: 1, flexDirection: "row" },
+  side: { borderRightWidth: StyleSheet.hairlineWidth },
+});
