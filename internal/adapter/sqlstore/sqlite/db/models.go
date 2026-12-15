@@ -157,6 +157,9 @@ type Owner struct {
 	ID           string
 	PasswordHash string
 	CreatedAt    int64
+	Email        string
+	Name         string
+	Role         string
 }
 
 type Pairing struct {
@@ -170,6 +173,20 @@ type Pairing struct {
 	MachineName string
 	CreatedAt   int64
 	ExpiresAt   int64
+}
+
+type Passkey struct {
+	ID             string
+	OwnerID        string
+	Name           string
+	PublicKey      string
+	SignCount      int64
+	Aaguid         string
+	Transports     string
+	BackupEligible bool
+	BackupState    bool
+	CreatedAt      int64
+	LastUsedAt     int64
 }
 
 type Post struct {
@@ -204,6 +221,22 @@ type Question struct {
 	Review      bool
 }
 
+type RecoveryCode struct {
+	CodeHash  string
+	OwnerID   string
+	CreatedAt int64
+	UsedAt    sql.NullInt64
+}
+
+type RefreshToken struct {
+	TokenHash string
+	DeviceID  string
+	OwnerID   string
+	CreatedAt int64
+	ExpiresAt int64
+	UsedAt    sql.NullInt64
+}
+
 type Reply struct {
 	ID           string
 	OwnerID      string
@@ -235,6 +268,17 @@ type SearchKey struct {
 	ThreadID string
 }
 
+type SecurityLog struct {
+	ID       string
+	OwnerID  string
+	At       int64
+	Kind     string
+	Method   string
+	Device   string
+	Location string
+	Detail   string
+}
+
 type SessionCursor struct {
 	SessionID string
 	AckedSeq  int64
@@ -243,6 +287,45 @@ type SessionCursor struct {
 type Setting struct {
 	Key   string
 	Value string
+}
+
+type SigninDevice struct {
+	ID             string
+	OwnerID        string
+	Kind           string
+	Name           string
+	Location       string
+	Method         string
+	TokenHash      string
+	TokenExpiresAt int64
+	CreatedAt      int64
+	LastUsedAt     int64
+	ExpiresAt      int64
+	IdleMs         int64
+	EndedAt        sql.NullInt64
+}
+
+type SigninSetting struct {
+	ID        int64
+	Data      string
+	UpdatedAt int64
+}
+
+type SigninStep struct {
+	IDHash      string
+	Kind        string
+	OwnerID     string
+	BindingHash string
+	Data        string
+	CreatedAt   int64
+	ExpiresAt   int64
+}
+
+type SsoIdentity struct {
+	Issuer    string
+	Subject   string
+	OwnerID   string
+	CreatedAt int64
 }
 
 type Star struct {
@@ -281,11 +364,4 @@ type Thread struct {
 type ThreadsSearch struct {
 	Title      string
 	BlockNames string
-}
-
-type WebSession struct {
-	TokenHash string
-	OwnerID   string
-	CreatedAt int64
-	ExpiresAt int64
 }

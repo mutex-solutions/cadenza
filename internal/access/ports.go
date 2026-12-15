@@ -19,9 +19,7 @@ type Repo interface {
 	GetOwner(ctx context.Context) (*Owner, error)  // the single owner
 	SaveOwner(ctx context.Context, o *Owner) error // insert or update
 
-	CreateWebSession(ctx context.Context, s *WebSession) error
-	GetWebSession(ctx context.Context, tokenHash string) (*WebSession, error)
-	DeleteWebSession(ctx context.Context, tokenHash string) error
+	SigninRepo
 
 	CreateMachine(ctx context.Context, m *Machine) error
 	GetMachine(ctx context.Context, owner kernel.OwnerID, id string) (*Machine, error)

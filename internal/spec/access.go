@@ -82,6 +82,9 @@ type SetupInput struct {
 // Me describes the caller.
 type Me struct {
 	OwnerID string `json:"owner_id"`
+	Email   string `json:"email,omitempty"`
+	// NeedsPasskey asks for a passkey: this account signs in without one (R48).
+	NeedsPasskey bool `json:"needs_passkey,omitempty"`
 }
 
 // Machine is a paired machine as listed to the owner.

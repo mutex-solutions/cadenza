@@ -2,18 +2,9 @@
 SELECT * FROM owners ORDER BY created_at LIMIT 1;
 
 -- name: UpsertOwner :exec
-INSERT INTO owners (id, password_hash, created_at) VALUES (sqlc.arg(id), sqlc.arg(password_hash), sqlc.arg(created_at))
+INSERT INTO owners (id, password_hash, created_at, email, name, role)
+VALUES (sqlc.arg(id), sqlc.arg(password_hash), sqlc.arg(created_at), sqlc.arg(email), sqlc.arg(name), sqlc.arg(role))
 ON CONFLICT (id) DO UPDATE SET password_hash = excluded.password_hash;
-
--- name: CreateWebSession :exec
-INSERT INTO web_sessions (token_hash, owner_id, created_at, expires_at)
-VALUES (sqlc.arg(token_hash), sqlc.arg(owner_id), sqlc.arg(created_at), sqlc.arg(expires_at));
-
--- name: GetWebSession :one
-SELECT * FROM web_sessions WHERE token_hash = sqlc.arg(token_hash);
-
--- name: DeleteWebSession :exec
-DELETE FROM web_sessions WHERE token_hash = sqlc.arg(token_hash);
 
 -- name: CreateMachine :exec
 INSERT INTO machines (id, owner_id, name, key_hash, created_at, last_seen_at, removed_at)

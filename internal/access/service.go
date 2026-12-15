@@ -67,54 +67,17 @@ func (s *Service) ResetPassword(ctx context.Context, password string) error {
 	})
 }
 
-// Login checks the password and returns a new web session token.
-func (s *Service) Login(ctx context.Context, password string) (string, error) {
-	o, err := s.store.GetOwner(ctx)
-	if kernel.Is(err, kernel.KindNotFound) {
-		return "", kernel.Conflict("no owner password is set yet").WithFix("open the app to set it up")
-	}
-	if err != nil {
-		return "", err
-	}
-	if !VerifyPassword(password, o.PasswordHash) {
-		return "", kernel.Unauthorized("wrong password")
-	}
-	token := kernel.NewSecret(PrefixWebSession)
-	now := s.clock.Now()
-	err = s.store.CreateWebSession(ctx, &WebSession{TokenHash: kernel.HashSecret(token), Owner: o.ID, CreatedAt: now, ExpiresAt: now.Add(WebSessionTTL)})
-	return token, err
-}
-
-// Logout ends a web session.
-func (s *Service) Logout(ctx context.Context, token string) error {
-	return s.store.DeleteWebSession(ctx, kernel.HashSecret(token))
-}
-
 // Authenticate resolves any Cadenza credential to a Principal.
 func (s *Service) Authenticate(ctx context.Context, token string) (*Principal, error) {
 	switch {
-	case strings.HasPrefix(token, PrefixWebSession):
-		return s.authWeb(ctx, token)
+	case strings.HasPrefix(token, PrefixWebSession), strings.HasPrefix(token, PrefixAppAccess):
+		return s.authDevice(ctx, token)
 	case strings.HasPrefix(token, PrefixMachine):
 		return s.authMachine(ctx, token)
 	case strings.HasPrefix(token, PrefixSession):
 		return s.authSession(ctx, token)
 	}
 	return nil, kernel.Unauthorized("not a Cadenza key")
-}
-
-func (s *Service) authWeb(ctx context.Context, token string) (*Principal, error) {
-	ws, err := s.store.GetWebSession(ctx, kernel.HashSecret(token))
-	if kernel.Is(err, kernel.KindNotFound) {
-		return nil, kernel.Unauthorized("logged out").WithFix("log in again")
-	}
-	if err != nil {
-		return nil, err
-	}
-	if !s.clock.Now().Before(ws.ExpiresAt) {
-		return nil, kernel.Unauthorized("your login expired").WithFix("log in again")
-	}
-	return &Principal{Role: RoleOwner, Owner: ws.Owner}, nil
 }
 
 func (s *Service) authMachine(ctx context.Context, token string) (*Principal, error) {

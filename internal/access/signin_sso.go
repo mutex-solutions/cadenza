@@ -1,0 +1,167 @@
+package access
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"strings"
+
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/spec"
+)
+
+// SSOCallbackPath is the redirect URI to register with the provider.
+const SSOCallbackPath = "/auth/sso/callback"
+
+// ssoStep is what an SSO round trip keeps while the browser is at the provider.
+type ssoStep struct {
+	Nonce    string `json:"nonce"`
+	Verifier string `json:"verifier"`
+	Return   string `json:"return"`
+	// Link is the account signed in in this browser when it started: a first
+	// SSO sign-in links to it instead of making an account (never by email).
+	Link kernel.OwnerID `json:"link,omitempty"`
+}
+
+// RedirectURI is where the provider sends the browser back.
+func (s *Signin) RedirectURI() string { return s.d.BaseURL + SSOCallbackPath }
+
+// SSOStart begins a company SSO sign-in in the browser that asked: a fresh
+// state, nonce and PKCE verifier, kept on the server (R49). current is the
+// account already signed in in this browser, if any.
+func (s *Signin) SSOStart(ctx context.Context, c Client, current kernel.OwnerID, in spec.SSOStartInput) (spec.SSOStartOutput, error) {
+	st, err := s.settings(ctx, s.d.Store)
+	if err != nil {
+		return spec.SSOStartOutput{}, err
+	}
+	if !st.SSO.On || s.d.SSO == nil {
+		return spec.SSOStartOutput{}, kernel.Unavailable("company SSO is off on this server").WithFix("sign in another way")
+	}
+	if c.Binding == "" {
+		return spec.SSOStartOutput{}, kernel.Invalid("this browser has no sign-in cookie").WithFix("allow cookies for this site and try again")
+	}
+	step := ssoStep{Nonce: kernel.NewSecret(""), Verifier: kernel.NewSecret(""), Return: safeReturn(in.Return), Link: current}
+	state, err := s.newStep(ctx, s.d.Store, StepSSO, "", c.Binding, step, EmailLinkTTL)
+	if err != nil {
+		return spec.SSOStartOutput{}, err
+	}
+	u, err := s.d.SSO.AuthURL(ctx, st.SSO.config(), SSORequest{State: state, Nonce: step.Nonce,
+		CodeChallenge: PKCEChallenge(step.Verifier), RedirectURI: s.RedirectURI()})
+	return spec.SSOStartOutput{URL: u}, err
+}
+
+// SSOFinish is the provider sending the browser back: the state must be one
+// this browser started, the code is redeemed with the verifier, and the ID
+// token's nonce must be this attempt's. Returns where to go next.
+func (s *Signin) SSOFinish(ctx context.Context, c Client, state, code string) (Grant, string, error) {
+	var step ssoStep
+	if _, err := s.takeStep(ctx, s.d.Store, StepSSO, state, c.Binding, &step); err != nil {
+		return Grant{}, "", err
+	}
+	st, err := s.settings(ctx, s.d.Store)
+	if err != nil {
+		return Grant{}, "", err
+	}
+	if !st.SSO.On || s.d.SSO == nil {
+		return Grant{}, "", kernel.Unavailable("company SSO is off on this server").WithFix("sign in another way")
+	}
+	claims, err := s.d.SSO.Exchange(ctx, st.SSO.config(), code, step.Verifier, s.RedirectURI())
+	if err != nil {
+		return Grant{}, "", err
+	}
+	if err := checkClaims(claims, st.SSO.Issuer, step.Nonce); err != nil {
+		return Grant{}, "", err
+	}
+	acct, err := s.ssoAccount(ctx, st.SSO, claims, step.Link)
+	if err != nil {
+		return Grant{}, "", err
+	}
+	g, err := s.open(ctx, c, acct, spec.MethodSSO)
+	return g, step.Return, err
+}
+
+// checkClaims checks what the adapter can't: that the token is for this
+// attempt (nonce) and from the configured issuer. Signature, audience and
+// expiry are the adapter's.
+func checkClaims(c *SSOClaims, issuer, nonce string) error {
+	if c.Nonce == "" || !kernel.SecretEqual(c.Nonce, nonce) {
+		return kernel.Unauthorized("the sign-in answer was not for this attempt").WithFix("start signing in again")
+	}
+	if strings.TrimRight(c.Issuer, "/") != issuer || c.Subject == "" {
+		return kernel.Unauthorized("the sign-in answer came from another provider").WithFix("start signing in again")
+	}
+	return nil
+}
+
+// ssoAccount finds the account for the provider's user by issuer and
+// subject, never by email alone (R49). A first sign-in links to the account
+// signed in in this browser, or makes a new account if the person may join
+// and nobody has their email yet. Roles follow the groups each time.
+func (s *Signin) ssoAccount(ctx context.Context, cfg SSOSettings, c *SSOClaims, link kernel.OwnerID) (*Account, error) {
+	var acct *Account
+	err := s.d.Store.InTx(ctx, func(r Repo) error {
+		id, err := r.SSOAccount(ctx, c.Issuer, c.Subject)
+		switch {
+		case err == nil:
+			acct, err = r.Account(ctx, id)
+		case kernel.Is(err, kernel.KindNotFound):
+			acct, err = s.firstSSO(ctx, r, cfg, c, link)
+		}
+		if err != nil {
+			return err
+		}
+		if role := cfg.RoleFor(acct.Role, c.Groups); role != acct.Role {
+			acct.Role = role
+			return r.SetRole(ctx, acct.ID, role)
+		}
+		return nil
+	})
+	return acct, err
+}
+
+func (s *Signin) firstSSO(ctx context.Context, r Repo, cfg SSOSettings, c *SSOClaims, link kernel.OwnerID) (*Account, error) {
+	now := s.d.Clock.Now()
+	if link != "" {
+		acct, err := r.Account(ctx, link)
+		if err != nil {
+			return nil, err
+		}
+		return acct, r.LinkSSO(ctx, c.Issuer, c.Subject, acct.ID, now)
+	}
+	if !cfg.MayJoin(c) {
+		return nil, kernel.Forbidden("your company account may not join this server").WithFix("ask your admin to allow your email domain or group")
+	}
+	email, err := NormalizeEmail(c.Email)
+	if err != nil || !c.EmailVerified {
+		return nil, kernel.Forbidden("your company account has no verified email").WithFix("ask your admin to verify your email at the provider")
+	}
+	if _, err := r.AccountByEmail(ctx, email); err == nil {
+		return nil, kernel.Conflict("an account with your email exists already").
+			WithFix("sign in to it another way, then use Continue with " + cfg.Name + " once to connect it")
+	} else if !kernel.Is(err, kernel.KindNotFound) {
+		return nil, err
+	}
+	acct := &Account{ID: kernel.OwnerID(kernel.NewID("o")), Email: email, Name: clip(c.Name, 128), Role: AccountMember, CreatedAt: now}
+	if err := r.CreateAccount(ctx, acct); err != nil {
+		return nil, err
+	}
+	return acct, r.LinkSSO(ctx, c.Issuer, c.Subject, acct.ID, now)
+}
+
+func (c SSOSettings) config() SSOConfig {
+	return SSOConfig{Issuer: c.Issuer, ClientID: c.ClientID, ClientSecret: c.Secret}
+}
+
+// PKCEChallenge is the S256 challenge of a verifier (RFC 7636).
+func PKCEChallenge(verifier string) string {
+	h := sha256.Sum256([]byte(verifier))
+	return base64.RawURLEncoding.EncodeToString(h[:])
+}
+
+// safeReturn keeps a return address only if it is a path on this server.
+func safeReturn(p string) string {
+	if !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") || strings.ContainsAny(p, "\\\r\n") {
+		return "/"
+	}
+	return p
+}

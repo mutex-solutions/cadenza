@@ -1,7 +1,7 @@
 package spec
 
 // Endpoints is the whole API. Order is the order in generated docs.
-var Endpoints = []Endpoint{
+var Endpoints = append([]Endpoint{
 	// Agent calls (CLI and MCP).
 	{Name: "post", Method: "POST", Path: "/v1/posts", Auth: AuthSession, Guard: GuardArtifact, Agent: true,
 		Summary: "Post your work: a filled template or files. Starts or continues a thread. Safe to retry with the same retry_id.",
@@ -152,7 +152,7 @@ var Endpoints = []Endpoint{
 		Summary: "Sessions and machines whose access requests are refused.", Output: MuteList{}},
 	{Name: "mute-remove", Method: "DELETE", Path: "/v1/mutes/{id}", Auth: AuthOwner, Guard: GuardOwnerOnly,
 		Summary: "Take requests from a muted session or machine again."},
-}
+}, signinEndpoints...)
 
 // AgentReachable returns the endpoints an agent's session key can call.
 func AgentReachable() []Endpoint {
