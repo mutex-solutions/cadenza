@@ -2,7 +2,17 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./app/App.tsx";
 import { createServices, ServicesProvider } from "./app/services.tsx";
-import "./styles.css";
+import { applyLook, watchSystemLook } from "./theme/look.ts";
+import "./theme/tokens.gen.css";
+import "./theme/fonts.css";
+import "@cadenza/ui-web/ui.css";
+import "./app/app.css";
+import "./features/library/library.css";
+import "./legacy.css";
+
+// The saved look goes on <html> before the first render, so the page never flashes the default.
+applyLook();
+watchSystemLook();
 
 const services = createServices();
 
