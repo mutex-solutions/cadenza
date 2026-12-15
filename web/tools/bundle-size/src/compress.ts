@@ -9,10 +9,10 @@ import { promisify } from "node:util";
 import { brotliCompress, constants, gzip as gzipCb } from "node:zlib";
 
 /** Extensions worth compressing; fonts and images are compressed already. */
-export const COMPRESSIBLE = new Set([".js", ".mjs", ".css", ".svg", ".json", ".webmanifest"]);
+const COMPRESSIBLE = new Set([".js", ".mjs", ".css", ".svg", ".json", ".webmanifest"]);
 
 /** Below this size the encoding headers cost more than they save. */
-export const MIN_COMPRESS_BYTES = 1024;
+const MIN_COMPRESS_BYTES = 1024;
 
 const brotliAsync = promisify(brotliCompress);
 const gzipAsync = promisify(gzipCb);
@@ -43,7 +43,10 @@ export function listFiles(dir: string, prefix = ""): string[] {
   return out.sort();
 }
 
-/** Whether the build should write compressed copies of this file. */
+/**
+ * Whether the build should write compressed copies of this file.
+ * @internal Exported for its tests.
+ */
 export function shouldCompress(file: string, size: number): boolean {
   return COMPRESSIBLE.has(extname(file)) && size >= MIN_COMPRESS_BYTES;
 }

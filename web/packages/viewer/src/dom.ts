@@ -22,7 +22,7 @@ export function h<K extends keyof HTMLElementTagNameMap>(
 }
 
 /** True for absolute http(s) URLs, the only links Cadenza opens. */
-export function isWebUrl(url: unknown): url is string {
+function isWebUrl(url: unknown): url is string {
   if (typeof url !== "string") return false;
   try {
     const u = new URL(url);

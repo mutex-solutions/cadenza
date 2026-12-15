@@ -27,7 +27,10 @@ const ENV_EXAMPLES = new Set([".env.example", ".env.sample", ".env.template"]);
 
 const MB = 1 << 20;
 
-/** True when a file name says it holds secrets. */
+/**
+ * True when a file name says it holds secrets.
+ * @internal Exported for its tests.
+ */
 export function looksSecret(name: string): boolean {
   const base = (name.split(/[\\/]/).pop() ?? name).toLowerCase();
   const dot = base.lastIndexOf(".");
@@ -36,7 +39,7 @@ export function looksSecret(name: string): boolean {
 }
 
 /** The largest file the server stores for a content type. */
-export function maxUploadBytes(type: string): number {
+function maxUploadBytes(type: string): number {
   if (type === "video/mp4" || type.startsWith("video/")) return 500 * MB;
   if (type === "text/html") return 10 * MB;
   if (type.startsWith("image/")) return 100 * MB; // photos are resized to WebP before upload

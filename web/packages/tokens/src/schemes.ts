@@ -29,7 +29,7 @@ export interface BaseColors {
   a3: string;
 }
 
-export interface SchemeMode {
+interface SchemeMode {
   /** The name shown in the picker for this mode, e.g. "Catppuccin Latte". */
   name: string;
   colors: BaseColors;

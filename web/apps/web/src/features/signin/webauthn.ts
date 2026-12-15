@@ -18,16 +18,6 @@ function statics(): JSONCredentialStatics {
   return pkc as JSONCredentialStatics;
 }
 
-/** Whether this browser can use passkeys at all. */
-export function passkeysSupported(): boolean {
-  try {
-    statics();
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 /** Asks the device for a passkey (face, fingerprint or PIN) and returns its answer as JSON. */
 export async function getPasskey(options: unknown): Promise<unknown> {
   const publicKey = statics().parseRequestOptionsFromJSON(options);

@@ -2,7 +2,7 @@ import type { ThreadSummary } from "@cadenza/app-transport/api";
 import { agentLabel, timeAgo } from "../format.ts";
 
 /** Kinds of artifacts the owner makes; everything else an agent made. */
-export const OWNER_KINDS = ["canvas", "upload"] as const;
+const OWNER_KINDS = ["canvas", "upload"] as const;
 
 /** Anything with an artifact kind; agents' threads may have none. */
 export interface Kinded {

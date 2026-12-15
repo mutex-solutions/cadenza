@@ -1,7 +1,10 @@
 import type { FileRef, Upload } from "./api.gen.ts";
 import { ApiError, type Client } from "./client.ts";
 
-/** Lowercase hex SHA-256 of some bytes, using the platform's SubtleCrypto. */
+/**
+ * Lowercase hex SHA-256 of some bytes, using the platform's SubtleCrypto.
+ * @internal Exported for its tests.
+ */
 export async function sha256Hex(data: Blob | ArrayBuffer | Uint8Array): Promise<string> {
   let buf: ArrayBuffer;
   if (data instanceof Blob) buf = await data.arrayBuffer();
@@ -30,7 +33,10 @@ export interface UploadOptions {
   onProgress?: (done: number, total: number) => void;
 }
 
-/** Makes the FileRef the server expects for some bytes. */
+/**
+ * Makes the FileRef the server expects for some bytes.
+ * @internal Exported for its tests.
+ */
 export async function fileRef(data: Blob, name: string, type: string): Promise<FileRef> {
   return { sha256: await sha256Hex(data), size: data.size, type, name };
 }

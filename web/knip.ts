@@ -14,13 +14,24 @@ const notTestSupport = ["!src/**/test/**!", "!src/**/fixtures.ts!", "!src/**/*.f
 
 const config: KnipConfig = {
   compilers: { css: cssImports },
+  ignoreIssues: {
+    // Generated from the spec: it mirrors the whole API, used here or not.
+    "packages/app-transport/src/api.gen.ts": ["exports", "types"],
+    // The viewer's public API: viewer.js exposes it as the CadenzaViewer
+    // global, which the phone's WebView page calls outside this graph.
+    "packages/viewer/src/core.ts": ["exports", "types"],
+    "packages/viewer/src/types.ts": ["types"],
+    // Fakes and fixtures that packages publish for other workspaces' tests.
+    "packages/*/src/test/**": ["exports", "types"],
+  },
   workspaces: {
     ".": {
       project: ["*.{js,mjs,cjs,ts,css}"],
     },
     "apps/web": {
-      entry: ["scripts/*.{ts,mjs}", "src/**/*.test.{ts,tsx}"],
-      project: ["src/**/*.{ts,tsx,css}!", "scripts/**/*.{ts,mjs}", ...notTestSupport],
+      // The scripts generate files the build ships (token CSS, icons, the viewer copy).
+      entry: ["scripts/*.{ts,mjs}!", "src/**/*.test.{ts,tsx}"],
+      project: ["src/**/*.{ts,tsx,css}!", "scripts/**/*.{ts,mjs}!", ...notTestSupport],
     },
     "apps/mobile": {
       entry: ["App.tsx!", "plugins/*.js!", "modules/*/index.ts!", "src/**/*.test.{ts,tsx}"],
@@ -30,10 +41,14 @@ const config: KnipConfig = {
       ignoreDependencies: ["expo-updates"],
     },
     "packages/*": {
+      // The packages are private to this workspace: an export no app or
+      // package imports is dead, even on a package's entry point.
+      includeEntryExports: true,
       entry: ["src/**/*.test.{ts,tsx}"],
       project: ["src/**/*.{ts,tsx,css}!", "!src/**/*.gen.ts", ...notTestSupport],
     },
     "packages/viewer": {
+      includeEntryExports: true,
       entry: ["src/iife.ts!", "src/lazy/*-iife.ts!", "scripts/*.mjs", "src/**/*.test.ts"],
       project: ["src/**/*.{ts,css}!", "scripts/**/*.mjs", ...notTestSupport],
     },

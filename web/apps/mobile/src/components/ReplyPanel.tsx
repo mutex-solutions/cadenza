@@ -7,7 +7,8 @@ import { errorText, useApp } from "../context";
 import { htmlToText } from "../lib/text";
 import { pickPhotos } from "../native/photos";
 import { useTheme, type Colors } from "../theme";
-import { Button, Message } from "./ui";
+import { Button } from "../ui/Button";
+import { Message } from "../ui/Message";
 
 interface Props {
   view: ThreadView;

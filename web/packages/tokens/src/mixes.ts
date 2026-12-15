@@ -26,11 +26,15 @@ export const MIXES = {
   warnSoft: { a: "warn", weight: 0.15, b: "sheet" },
 } as const satisfies Record<string, Mix>;
 
-export type MixName = keyof typeof MIXES;
+type MixName = keyof typeof MIXES;
 
-/** Every colour of a scheme in one mode: the base and the mixes, resolved to hex. */
+/**
+ * Every colour of a scheme in one mode: the base and the mixes, resolved to hex.
+ * @internal Exported for its tests.
+ */
 export type ResolvedColors = BaseColors & Record<MixName, string>;
 
+/** @internal Exported for its tests. */
 export function resolve(colors: BaseColors): ResolvedColors {
   const out = { ...colors } as ResolvedColors;
   for (const [name, m] of Object.entries(MIXES) as [MixName, Mix][]) out[name] = mix(colors[m.a], m.weight, colors[m.b]);

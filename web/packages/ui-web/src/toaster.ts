@@ -5,8 +5,12 @@ export interface Toast {
   undo?: () => void;
 }
 
-/** How long a message stays: longer when it offers Undo. */
+/**
+ * How long a message stays: longer when it offers Undo.
+ * @internal Exported for its tests.
+ */
 export const TOAST_MS = 3400;
+/** @internal Exported for its tests. */
 export const TOAST_UNDO_MS = 6000;
 
 /**

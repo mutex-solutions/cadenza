@@ -27,7 +27,10 @@ export function sourceId(url: string): string {
   }
 }
 
-/** defaultName is the name a new source gets: "Mutex" for the hosted service, else the host's first word ("cadenza.home.lan" → "Home"). */
+/**
+ * defaultName is the name a new source gets: "Mutex" for the hosted service, else the host's first word ("cadenza.home.lan" → "Home").
+ * @internal Exported for its tests.
+ */
 export function defaultName(url: string): string {
   if (sourceId(url) === sourceId(HOSTED_URL)) return "Mutex";
   const host = sourceId(url).replace(/:\d+$/, "");

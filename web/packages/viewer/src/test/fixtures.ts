@@ -5,7 +5,7 @@ import { BUILTINS, type BuiltinTemplate } from "./builtins.ts";
 export { BUILTINS };
 
 /** A fake 64-hex sha256 derived from a string. */
-export function fakeSha(s: string): string {
+function fakeSha(s: string): string {
   let hash = 0;
   for (const c of s) hash = (hash * 31 + c.charCodeAt(0)) >>> 0;
   return hash.toString(16).padStart(8, "0").repeat(8).slice(0, 64);
@@ -32,7 +32,7 @@ const typeFor = (block: string, path: string) => {
 };
 
 /** Turns example data (local paths, plain markdown) into what the server sends (FileRefs, {md, html}, defaults). */
-export function toValue(block: string, v: unknown): unknown {
+function toValue(block: string, v: unknown): unknown {
   const o = v as Record<string, unknown>;
   const file = (x: unknown) => {
     const f = (x as { file: string }).file;

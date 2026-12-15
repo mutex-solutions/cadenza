@@ -10,7 +10,7 @@ export interface PickedPhoto {
 }
 
 /** A converted image file on the device. */
-export interface SavedImage {
+interface SavedImage {
   uri: string;
   width: number;
   height: number;
@@ -24,12 +24,18 @@ export interface PhotoDeps {
   readBlob(uri: string): Promise<Blob>;
 }
 
-/** The full and preview sizes for a photo. */
+/**
+ * The full and preview sizes for a photo.
+ * @internal Exported for its tests.
+ */
 export function photoSizes(width: number, height: number) {
   return { full: fitWithin(width, height, MAX_IMAGE_SIDE), preview: fitWithin(width, height, PREVIEW_SIDE) };
 }
 
-/** A file name for the converted photo. */
+/**
+ * A file name for the converted photo.
+ * @internal Exported for its tests.
+ */
 export function photoName(p: PickedPhoto, index: number, now: number = Date.now()): string {
   const base = p.fileName?.trim() || `photo-${now}-${index + 1}.jpg`;
   return withExtension(base.replace(/[\\/:*?"<>|]/g, "_"), "webp");

@@ -1,6 +1,9 @@
 import { openInAppUrl } from "@cadenza/app-state";
 
-/** Whether this is a phone's browser, where the Cadenza app may be installed. */
+/**
+ * Whether this is a phone's browser, where the Cadenza app may be installed.
+ * @internal Exported for its tests.
+ */
 export function isPhoneBrowser(ua: string = navigator.userAgent): boolean {
   return /Android|iPhone|iPad|iPod/.test(ua);
 }

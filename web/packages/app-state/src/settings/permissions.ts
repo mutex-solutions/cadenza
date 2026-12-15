@@ -1,7 +1,10 @@
 import type { AccessRequest, Grant, Machine, Mute, Session } from "@cadenza/app-transport/api";
 import { sessionLabel } from "./machines.ts";
 
-/** Who a grant, mute or request is for, by name: "Agents on vm0" or "Claude Code in …/shop". */
+/**
+ * Who a grant, mute or request is for, by name: "Agents on vm0" or "Claude Code in …/shop".
+ * @internal Exported for its tests.
+ */
 export function subjectName(scope: string, id: string, machines: readonly Machine[], sessions: readonly Session[]): string {
   if (scope === "machine") {
     const m = machines.find((x) => x.id === id);
@@ -12,7 +15,7 @@ export function subjectName(scope: string, id: string, machines: readonly Machin
 }
 
 /** One row in "All permissions": an artifact readable through a grant. */
-export interface PermissionRow {
+interface PermissionRow {
   grant: Grant;
   title: string;
   /** "Allowed once" for a request you allowed, "Given by you" otherwise. */
@@ -33,7 +36,7 @@ export interface PermissionNames {
 }
 
 /** A title for an artifact id, or a neutral stand-in when the library didn't return it. */
-export function titleOf(id: string, titles: ReadonlyMap<string, string>): string {
+function titleOf(id: string, titles: ReadonlyMap<string, string>): string {
   return titles.get(id) || "Untitled artifact";
 }
 

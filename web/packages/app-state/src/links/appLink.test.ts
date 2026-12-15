@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { looksLikeLink, openInCadenzaUrl, parseAppLink, webUrl, type LinkTarget } from "./appLink.ts";
+import { looksLikeLink, parseAppLink, webUrl, type LinkTarget } from "./appLink.ts";
+import { openInAppUrl } from "./pastedLink.ts";
 
 const O = "https://cadenza.mutex.solutions";
 
@@ -12,7 +13,7 @@ describe("parseAppLink", () => {
     [`${O}/s/shr_0001?x=1`, { kind: "shared", origin: O, id: "shr_0001" }],
     [`${O}/app/signin?code=c1&state=s1`, { kind: "signin", code: "c1", state: "s1" }],
     ["cadenza://signin?code=c1&state=s1", { kind: "signin", code: "c1", state: "s1" }],
-    [openInCadenzaUrl(`${O}/a/abcd`), { kind: "artifact", origin: O, id: "abcd" }],
+    [openInAppUrl(`${O}/a/abcd`), { kind: "artifact", origin: O, id: "abcd" }],
     [
       `cadenza://a/abcd?origin=${encodeURIComponent("https://home.lan:8443")}`,
       { kind: "artifact", origin: "https://home.lan:8443", id: "abcd" },
@@ -36,14 +37,14 @@ describe("parseAppLink", () => {
   });
 });
 
-describe("webUrl and openInCadenzaUrl", () => {
+describe("webUrl and openInAppUrl", () => {
   it.each([
     [{ kind: "artifact", origin: O, id: "abcd" } as const, `${O}/a/abcd`],
     [{ kind: "public", origin: O, id: "abcd" } as const, `${O}/p/abcd`],
     [{ kind: "shared", origin: O, id: "abcd" } as const, `${O}/s/abcd`],
   ])("%o → %s", (t, url) => {
     expect(webUrl(t)).toBe(url);
-    expect(parseAppLink(openInCadenzaUrl(url))).toEqual(t);
+    expect(parseAppLink(openInAppUrl(url))).toEqual(t);
   });
 });
 

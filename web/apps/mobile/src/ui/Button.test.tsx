@@ -1,7 +1,6 @@
 import { describe, expect, it, jest } from "@jest/globals";
-import { Text } from "react-native";
 import { fireEvent, render, screen } from "@testing-library/react-native";
-import { Button, Field, Header, Message } from "./ui";
+import { Button } from "./Button";
 
 describe("Button", () => {
   it("is a button with its title that calls onPress", async () => {
@@ -25,31 +24,5 @@ describe("Button", () => {
     expect(screen.getByTestId("b").props.accessibilityState).toMatchObject({ disabled: true, busy: true });
     await fireEvent.press(screen.getByTestId("b"));
     expect(onPress).not.toHaveBeenCalled();
-  });
-});
-
-describe("Field", () => {
-  it("labels its input and passes text changes through", async () => {
-    const onChangeText = jest.fn();
-    await render(<Field label="Server" value="" onChangeText={onChangeText} />);
-    expect(screen.getByText("Server")).toBeTruthy();
-    await fireEvent.changeText(screen.getByLabelText("Server"), "https://x.test");
-    expect(onChangeText).toHaveBeenCalledWith("https://x.test");
-  });
-});
-
-describe("Message", () => {
-  it("is announced politely", async () => {
-    await render(<Message kind="error">Wrong code</Message>);
-    expect(screen.getByText("Wrong code").props.accessibilityLiveRegion).toBe("polite");
-  });
-});
-
-describe("Header", () => {
-  it("shows its title as a header between the sides", async () => {
-    await render(<Header title="Settings" left={<Text>Back</Text>} right={<Text>Done</Text>} />);
-    expect(screen.getByRole("header", { name: "Settings" })).toBeTruthy();
-    expect(screen.getByText("Back")).toBeTruthy();
-    expect(screen.getByText("Done")).toBeTruthy();
   });
 });

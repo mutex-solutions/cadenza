@@ -56,7 +56,10 @@ function itemRow(c: Ctx, item: LibraryItem, showAgent: boolean, prefix = ""): Li
   return { kind: "item", key: `${prefix}${sourceId}/${item.id}`, sourceId, item, showAgent, showSource: c.many && prefix !== "" };
 }
 
-/** bandDetail is the text beside a source's name. */
+/**
+ * bandDetail is the text beside a source's name.
+ * @internal Exported for its tests.
+ */
 export function bandDetail(lib: SourceLibrary): string {
   const { host, mode } = lib.source;
   if (!lib.signedIn) return `${host} · Signed out`;

@@ -1,6 +1,7 @@
 // Links that open Cadenza (R45–R47, ADR-0013): every artifact has one web
 // link; the app also answers cadenza:// links ("Open in Cadenza" and the
 // sign-in return) and links pasted into search.
+import { KIND_OF_PREFIX, PREFIX_OF_KIND } from "./kinds.ts";
 
 /** What a link points at. */
 export type LinkTarget =
@@ -13,10 +14,6 @@ export type LinkTarget =
 export type WebTarget = Exclude<LinkTarget, { kind: "signin" }>;
 
 const ID = /^[A-Za-z0-9_-]{4,64}$/;
-
-/** Web path prefix → kind. `/t/` is the v0.1 artifact address, still accepted. */
-const PREFIXES: Record<string, WebTarget["kind"]> = { a: "artifact", t: "artifact", p: "public", s: "shared" };
-const PATH_OF: Record<WebTarget["kind"], string> = { artifact: "a", public: "p", shared: "s" };
 
 function parseUrl(text: string): URL | null {
   try {
@@ -37,7 +34,7 @@ function parseWeb(u: URL): LinkTarget | null {
   const parts = u.pathname.split("/").filter(Boolean);
   if (parts[0] === "app" && parts[1] === "signin" && parts.length === 2) return signinFrom(u);
   const [prefix, id, ...rest] = parts;
-  const kind = prefix ? PREFIXES[prefix] : undefined;
+  const kind = prefix ? KIND_OF_PREFIX[prefix] : undefined;
   if (!kind || !id || rest.length > 0 || !ID.test(id)) return null;
   return { kind, origin: u.origin, id };
 }
@@ -70,10 +67,5 @@ export function looksLikeLink(text: string): boolean {
 
 /** webUrl is the one link that works everywhere for a target (R47). */
 export function webUrl(target: WebTarget): string {
-  return `${target.origin}/${PATH_OF[target.kind]}/${target.id}`;
-}
-
-/** openInCadenzaUrl is the cadenza:// link a web page's "Open in Cadenza" uses. */
-export function openInCadenzaUrl(link: string): string {
-  return `cadenza://open?url=${encodeURIComponent(link)}`;
+  return `${target.origin}/${PREFIX_OF_KIND[target.kind]}/${target.id}`;
 }

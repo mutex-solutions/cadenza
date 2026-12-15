@@ -2,7 +2,10 @@ import type { Client } from "@cadenza/app-transport";
 
 const DEVICE_KEY = "cadenza.device";
 
-/** Decodes a base64url VAPID key into bytes for pushManager.subscribe. */
+/**
+ * Decodes a base64url VAPID key into bytes for pushManager.subscribe.
+ * @internal Exported for its tests.
+ */
 export function urlBase64ToUint8Array(base64: string): Uint8Array<ArrayBuffer> {
   const padded = base64.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (base64.length % 4)) % 4);
   const raw = atob(padded);
@@ -23,7 +26,10 @@ export function pushSupport(nav: Navigator = navigator, win: Window = window): P
   return "supported";
 }
 
-/** A short name for this browser, shown in the notification log. */
+/**
+ * A short name for this browser, shown in the notification log.
+ * @internal Exported for its tests.
+ */
 export function deviceName(ua: string = navigator.userAgent): string {
   const browser = /Edg\//.test(ua)
     ? "Edge"

@@ -8,9 +8,9 @@ import { errorFromResponse } from "@cadenza/app-transport";
 /** Where the browser returns to after signing in; the server adds the code. */
 export const APP_REDIRECT = "cadenza://signin";
 /** The server's sign-in page, opened in the browser; it hands off to the app. */
-export const SIGNIN_PATH = "/signin";
+const SIGNIN_PATH = "/signin";
 /** Redeems a code or a refresh token for tokens (POST, JSON). */
-export const TOKEN_PATH = "/v1/auth/app/token";
+const TOKEN_PATH = "/v1/auth/app/token";
 
 /** Refresh this long before the access token expires. */
 const REFRESH_MARGIN_MS = 60_000;
@@ -38,7 +38,10 @@ export interface Tokens {
 
 const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 
-/** base64url without padding (RFC 7636 appendix A). */
+/**
+ * base64url without padding (RFC 7636 appendix A).
+ * @internal Exported for its tests.
+ */
 export function base64url(bytes: Uint8Array): string {
   let out = "";
   for (let i = 0; i < bytes.length; i += 3) {

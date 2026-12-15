@@ -24,8 +24,9 @@ export function toDp(folds: RawFold[], pixelRatio: number): Fold[] {
 }
 
 /** Smallest side of a split: about a phone's width. */
-export const MIN_PANE_WIDTH = 280;
+const MIN_PANE_WIDTH = 280;
 
+/** @internal Exported for its tests. */
 export interface PaneSplit {
   twoPane: boolean;
   /** Width of the inbox list. */
@@ -45,6 +46,7 @@ export interface PaneSplit {
  * at least phone-sized. That also gives two panes on a foldable's inner
  * screen that is narrower than the usual two-pane width. Otherwise the
  * width rules from layout.ts apply.
+ * @internal Exported for its tests.
  */
 export function splitPanes(contentLeft: number, contentWidth: number, folds: Fold[]): PaneSplit {
   const hinge = folds.find((f) => f.orientation === "vertical" && (f.separating || f.state === "half_opened"));
@@ -59,7 +61,10 @@ export function splitPanes(contentLeft: number, contentWidth: number, folds: Fol
   return { twoPane: l.twoPane, listWidth: l.listWidth, gap: 0, atHinge: false };
 }
 
-/** The sidebar's width on a Fold or tablet (plan §5.2), unless a hinge sets it. */
+/**
+ * The sidebar's width on a Fold or tablet (plan §5.2), unless a hinge sets it.
+ * @internal Exported for its tests.
+ */
 export const SIDEBAR_WIDTH = 304;
 
 export interface SidebarLayout {

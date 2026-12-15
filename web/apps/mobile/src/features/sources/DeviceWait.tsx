@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { DeviceRefusedError, requestApproval, waitForApproval, type DeviceSignIn } from "@cadenza/app-state";
 import { createClient } from "@cadenza/app-transport";
-import { Message } from "../../components/ui";
+import { Message } from "../../ui/Message";
 import { errorText } from "../../context";
 import { MONO, useTheme } from "../../theme";
 import { CardButton } from "../artifact/CardButton";

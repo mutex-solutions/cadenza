@@ -8,6 +8,7 @@ import { DEVICE_KEY, SERVER_KEY, TOKEN_KEY, type SecureStoreLike } from "./sessi
  */
 export type SourceToken = ({ kind: "app" } & Tokens) | { kind: "password"; token: string };
 
+/** @internal Exported for its tests. */
 export const SOURCES_KEY = "cadenza.sources";
 const tokenKey = (id: string) => `cadenza.token.${keyPart(id)}`;
 const deviceKey = (id: string) => `cadenza.device.${keyPart(id)}`;

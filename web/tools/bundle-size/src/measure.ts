@@ -17,7 +17,10 @@ export interface FileSize {
   brotli: number;
 }
 
-/** What one HTML page loads before anything is shown, as file keys. */
+/**
+ * What one HTML page loads before anything is shown, as file keys.
+ * @internal Exported for its tests.
+ */
 export interface PageLoad {
   scripts: string[];
   styles: string[];
@@ -39,7 +42,10 @@ const FONTS = new Set([".woff2", ".woff", ".ttf", ".otf"]);
 // Vite names built files name-<8 character hash>.ext under assets/.
 const BUILD_HASH = /-[A-Za-z0-9_-]{8}(\.[a-z0-9]+)$/;
 
-/** A file's path without its build hash, so the same chunk matches across builds. */
+/**
+ * A file's path without its build hash, so the same chunk matches across builds.
+ * @internal Exported for its tests.
+ */
 export function stableKey(file: string): string {
   return file.startsWith("assets/") ? file.replace(BUILD_HASH, "$1") : file;
 }
@@ -57,7 +63,10 @@ function tags(html: string, name: string): Record<string, string>[] {
   return out;
 }
 
-/** The files an HTML page loads at startup, as paths relative to dist/. */
+/**
+ * The files an HTML page loads at startup, as paths relative to dist/.
+ * @internal Exported for its tests.
+ */
 export function pageFiles(html: string): PageLoad {
   const rel = (p: string) => p.replace(/^\//, "");
   const scripts = tags(html, "script").flatMap((a) => (a.src ? [rel(a.src)] : []));

@@ -1,6 +1,6 @@
 import type { LibraryItem, ThreadSummary, ThreadView } from "../api.gen.ts";
 
-export interface Call {
+interface Call {
   url: string;
   method: string;
   headers: Record<string, string>;

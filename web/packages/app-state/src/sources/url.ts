@@ -1,7 +1,10 @@
 /** The result of checking a server address typed by the owner. */
 export type ServerUrlCheck = { ok: true; url: string; warning?: string } | { ok: false; error: string };
 
-/** Hosts where plain http is acceptable: this device, home networks and Tailscale. */
+/**
+ * Hosts where plain http is acceptable: this device, home networks and Tailscale.
+ * @internal Exported for its tests.
+ */
 export function isPrivateHost(host: string): boolean {
   const h = host.toLowerCase().replace(/^\[|\]$/g, "");
   if (h === "localhost" || h === "127.0.0.1" || h === "::1" || h.endsWith(".local") || h.endsWith(".ts.net")) return true;

@@ -68,11 +68,6 @@ export const artifacts = {
 
 export type ArtifactKey = keyof typeof artifacts;
 
-/** Arrives while the app is open (test guide lib-arrive, web-late). */
-export const arriving = {
-  a9: { session: "s1", title: "Promo field A/B test", template: "experiment" },
-} as const satisfies Record<string, ArtifactSeed>;
-
 /** Access requests: an agent on one machine asks to read work from the other (level 2, the default). */
 export const requests = [
   { session: "s3", artifact: "a1", reason: "I want the checkout dates so the retry migration doesn't land in the same week." },

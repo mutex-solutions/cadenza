@@ -14,7 +14,7 @@ const OS: PhoneOS = Platform.OS === "ios" ? "ios" : "android";
 const APP_ID = "dev.cadenza.app";
 
 /** The EAS project id this build was made with, or "" when the self-hoster hasn't set one. */
-export function projectId(): string {
+function projectId(): string {
   const extra = Constants.expoConfig?.extra as { eas?: { projectId?: string } } | undefined;
   return extra?.eas?.projectId ?? Constants.easConfig?.projectId ?? "";
 }

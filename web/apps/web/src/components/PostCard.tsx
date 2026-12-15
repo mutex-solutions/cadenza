@@ -6,7 +6,10 @@ import { useServices } from "../app/services.tsx";
 import { Html } from "./Html.tsx";
 import { ReplyItem } from "./ReplyItem.tsx";
 
-/** Numbers pinned comments on a post 1, 2, 3… in the order they were sent. */
+/**
+ * Numbers pinned comments on a post 1, 2, 3… in the order they were sent.
+ * @internal Exported for its tests.
+ */
 export function markersFor(replies: ReplyView[]): Marker[] {
   return replies
     .flatMap((r) => (r.kind === "comment" && r.spot ? [{ id: r.id, spot: r.spot }] : []))

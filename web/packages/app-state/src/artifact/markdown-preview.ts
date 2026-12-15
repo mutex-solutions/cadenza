@@ -22,7 +22,10 @@ export type MdBlock =
 
 const INLINE = /(\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*|_[^_]+_)/g;
 
-/** Splits a line into plain, bold, italic and code runs. */
+/**
+ * Splits a line into plain, bold, italic and code runs.
+ * @internal Exported for its tests.
+ */
 export function inlineSpans(line: string): Span[] {
   return line
     .split(INLINE)

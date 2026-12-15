@@ -1,7 +1,10 @@
 import type { SecurityEntry, SigninDevice, SigninMethods } from "@cadenza/app-transport/api";
 import { timeAgo } from "../format.ts";
 
-/** How someone signed in, as a phrase after "Signed in with". */
+/**
+ * How someone signed in, as a phrase after "Signed in with".
+ * @internal Exported for its tests.
+ */
 export function methodPhrase(method: string | undefined, ssoName = "company SSO"): string {
   switch (method) {
     case "passkey":

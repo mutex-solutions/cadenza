@@ -28,32 +28,9 @@ export interface Sources {
 
 /** useSources keeps the sources in secure storage and one connection per source. */
 export function useSources(store: SourceStore): Sources {
-  const [saved, setSaved] = useState<SavedSources | undefined>(undefined);
-  // Tokens change on every refresh (R51); keep them out of React state so a
-  // refresh doesn't rebuild every connection.
-  const tokens = useRef<Record<string, SourceToken>>({});
+  const { saved, setSaved, tokens, signedOut } = useSavedSources(store);
   const libraryRef = useRef<SourcesLibraryStore | null>(null);
   const filterRef = useRef<LibraryFilter>(EMPTY_FILTER);
-
-  useEffect(() => {
-    void store.load().then(
-      (s) => {
-        tokens.current = s.tokens;
-        setSaved(s);
-      },
-      () => setSaved({ sources: [], tokens: {} }),
-    );
-  }, [store]);
-
-  const signedOut = useCallback(
-    (id: string) => {
-      if (!tokens.current[id]) return;
-      delete tokens.current[id];
-      void store.signOut(id);
-      setSaved((s) => s && { ...s, tokens: { ...tokens.current } });
-    },
-    [store],
-  );
 
   const conns = useMemo(() => {
     const out: Record<string, SourceConn> = {};
@@ -70,7 +47,7 @@ export function useSources(store: SourceStore): Sources {
     }
     return out;
     // saved.tokens changes when a source signs in or out: rebuild then.
-  }, [saved, store, signedOut]);
+  }, [saved, store, signedOut, tokens]);
 
   const list = useMemo(() => (saved ? orderSources(saved.sources) : undefined), [saved]);
   const library = useMemo(() => {
@@ -90,7 +67,7 @@ export function useSources(store: SourceStore): Sources {
       await store.saveSources(sources);
       setSaved({ sources, tokens: { ...tokens.current } });
     },
-    [store],
+    [store, setSaved, tokens],
   );
 
   return {
@@ -118,6 +95,36 @@ export function useSources(store: SourceStore): Sources {
       signedOut(id);
     },
   };
+}
+
+/** Loads the saved sources and their tokens, and forgets a source's token when it signs out. */
+function useSavedSources(store: SourceStore) {
+  const [saved, setSaved] = useState<SavedSources | undefined>(undefined);
+  // Tokens change on every refresh (R51); keep them out of React state so a
+  // refresh doesn't rebuild every connection.
+  const tokens = useRef<Record<string, SourceToken>>({});
+
+  useEffect(() => {
+    void store.load().then(
+      (s) => {
+        tokens.current = s.tokens;
+        setSaved(s);
+      },
+      () => setSaved({ sources: [], tokens: {} }),
+    );
+  }, [store]);
+
+  const signedOut = useCallback(
+    (id: string) => {
+      if (!tokens.current[id]) return;
+      delete tokens.current[id];
+      void store.signOut(id);
+      setSaved((s) => s && { ...s, tokens: { ...tokens.current } });
+    },
+    [store],
+  );
+
+  return { saved, setSaved, tokens, signedOut };
 }
 
 /** Follows each signed-in source's changes while the app is on screen, and loads the library. */

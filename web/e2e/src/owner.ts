@@ -1,7 +1,7 @@
 import { createClient, type Client } from "@cadenza/app-transport";
 
 /** The owner's password on every test server. */
-export const ownerPassword = "e2e owner password, not a secret";
+const ownerPassword = "e2e owner password, not a secret";
 
 /** The web session cookie the server reads (httpapi.CookieName). */
 export const sessionCookie = "cadenza_session";

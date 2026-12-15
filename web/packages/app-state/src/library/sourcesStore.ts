@@ -9,7 +9,7 @@ import { EMPTY_FILTER, toLibraryQuery, type LibraryFilter } from "./sourceFilter
 import type { LibraryMachine, SourceLibrary } from "./rows.ts";
 
 /** A machine seen this recently counts as online. */
-export const ONLINE_WITHIN_MS = 5 * 60_000;
+const ONLINE_WITHIN_MS = 5 * 60_000;
 const DEFAULT_PAGE = 50;
 
 /** A source and its API client; no client means signed out there. */

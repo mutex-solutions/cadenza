@@ -3,7 +3,7 @@ import { makeServices, renderWith, thread, threadView, type Routes } from "../..
 import ArtifactPage from "../ArtifactPage.tsx";
 
 export const machines = { machines: [{ id: "m_1", name: "vm0", created_at: 0, last_seen_at: 0, sessions: 1 }] };
-export const sessions = {
+const sessions = {
   sessions: [{ id: "s_3f2abc", machine_id: "m_1", machine: "vm0", agent: "codex", repo: "shop-web", created_at: 0, last_used_at: 0 }],
 };
 
@@ -63,4 +63,4 @@ export function ownView(kind: "canvas" | "upload", extra: Partial<ThreadView["th
   return threadView("t1", { thread: thread("t1", { title: "Copy rules", kind, agent: "", machine: "", ...extra }) });
 }
 
-export { threadView, thread };
+export { threadView };

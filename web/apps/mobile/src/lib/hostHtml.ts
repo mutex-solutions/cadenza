@@ -19,6 +19,7 @@ export interface HostOptions {
  * must allow inline scripts and data:/blob: media, or agent pages break; the
  * agent page's own policy still blocks every network request. No nonce is
  * used, because a nonce would turn 'unsafe-inline' off for those frames.
+ * @internal Exported for its tests.
  */
 export function hostCsp(): string {
   return [

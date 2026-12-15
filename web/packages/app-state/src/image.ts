@@ -5,10 +5,10 @@ export const PREVIEW_SIDE = 640;
 /** WebP quality used for photos. */
 export const WEBP_QUALITY = 0.8;
 /** JPEG quality when the browser cannot make WebP (older Safari). */
-export const JPEG_QUALITY = 0.85;
+const JPEG_QUALITY = 0.85;
 
 /** A photo ready to upload. */
-export interface ConvertedImage {
+interface ConvertedImage {
   /** The full image, at most MAX_IMAGE_SIDE on its longest side. */
   full: Blob;
   /** A PREVIEW_SIDE preview. */

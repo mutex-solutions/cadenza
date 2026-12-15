@@ -6,6 +6,7 @@ export function Html({ html, className }: { html: string; className?: string }) 
   return <div className={className} dangerouslySetInnerHTML={{ __html: withSafeLinks(html) }} />;
 }
 
+/** @internal Exported for its tests. */
 export function withSafeLinks(html: string): string {
   return html.replace(/<a\s/gi, '<a target="_blank" rel="noopener noreferrer" ');
 }

@@ -16,7 +16,10 @@ export function shortAgo(ms: number, now: number = Date.now()): string {
   return new Date(ms).toLocaleDateString("en", { month: "short", day: "numeric" });
 }
 
-/** The same time for screen readers: "just now", "4 minutes ago". */
+/**
+ * The same time for screen readers: "just now", "4 minutes ago".
+ * @internal Exported for its tests.
+ */
 export function spokenAgo(ms: number, now: number = Date.now()): string {
   const d = Math.max(0, now - ms);
   const say = (n: number, unit: string) => `${n} ${unit}${n === 1 ? "" : "s"} ago`;

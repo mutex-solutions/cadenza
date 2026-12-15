@@ -16,10 +16,12 @@ type BodyArg<N extends EndpointName> = [Input<N>] extends [void] ? { body?: unde
 type QueryValues = Record<string, string | number | boolean | undefined>;
 
 /** The query string an endpoint takes: its type from the spec, or plain values. */
-export type Query<N extends EndpointName> = N extends keyof EndpointQueries ? EndpointQueries[N] : QueryValues;
+type Query<N extends EndpointName> = N extends keyof EndpointQueries ? EndpointQueries[N] : QueryValues;
 
-/** Options for one call: path params, query string and JSON body, as the endpoint needs. */
-export type CallOptions<N extends EndpointName> = ParamsArg<N> &
+/**
+ * Options for one call: path params, query string and JSON body, as the endpoint needs.
+ */
+type CallOptions<N extends EndpointName> = ParamsArg<N> &
   BodyArg<N> & {
     query?: Query<N>;
     signal?: AbortSignal;
@@ -78,8 +80,10 @@ export interface ClientOptions {
   csrf?: () => string | null | undefined;
 }
 
-/** The header that carries the CSRF value. */
-export const CSRF_HEADER = "X-Cadenza-CSRF";
+/**
+ * The header that carries the CSRF value.
+ */
+const CSRF_HEADER = "X-Cadenza-CSRF";
 
 /** Reads the CSRF value from a document.cookie string; either cookie name works. */
 export function csrfFromCookies(cookies: string): string | undefined {
@@ -100,7 +104,10 @@ export interface Client {
   authHeaders(): Record<string, string>;
 }
 
-/** Fills `{name}` parts of a path; values are URL-encoded. */
+/**
+ * Fills `{name}` parts of a path; values are URL-encoded.
+ * @internal Exported for its tests.
+ */
 export function fillPath(path: string, params: Record<string, string> = {}): string {
   return path.replace(/\{(\w+)\}/g, (_, name: string) => {
     const v = params[name];
@@ -139,7 +146,7 @@ export async function errorFromResponse(res: globalThis.Response): Promise<ApiEr
  * session cookie, also to an API on another origin (split mode, ADR-0020),
  * which allows the web app's origin with credentials.
  */
-export function credentialsFor(baseUrl: string, token?: ClientOptions["token"]): RequestCredentials {
+function credentialsFor(baseUrl: string, token?: ClientOptions["token"]): RequestCredentials {
   if (token) return "omit";
   return baseUrl ? "include" : "same-origin";
 }

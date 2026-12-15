@@ -1,7 +1,5 @@
 import type { LinkResolution } from "@cadenza/app-transport/api";
-
-/** What a canonical address points at (R47). */
-export type LinkKind = "artifact" | "public" | "shared";
+import { KIND_OF_PREFIX, PREFIX_OF_KIND, type LinkKind } from "./kinds.ts";
 
 /** A parsed Cadenza link: https://<host>/<a|p|s>/<id>. */
 export interface ParsedLink {
@@ -12,8 +10,6 @@ export interface ParsedLink {
   url: string;
 }
 
-const KINDS: Record<string, LinkKind> = { a: "artifact", t: "artifact", p: "public", s: "shared" };
-const PATHS: Record<LinkKind, string> = { artifact: "a", public: "p", shared: "s" };
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
 
 /**
@@ -33,11 +29,11 @@ export function parseLink(raw: string): ParsedLink | null {
   }
   if ((u.protocol !== "https:" && u.protocol !== "http:") || !u.host || u.username || u.password) return null;
   const parts = u.pathname.replace(/^\/+|\/+$/g, "").split("/");
-  const kind = KINDS[parts[0] ?? ""];
+  const kind = KIND_OF_PREFIX[parts[0] ?? ""];
   const id = parts[1] ?? "";
   if (!kind || parts.length !== 2 || !ID.test(id)) return null;
   const host = u.host.toLowerCase();
-  return { host, kind, id, url: `${u.protocol}//${host}/${PATHS[kind]}/${id}` };
+  return { host, kind, id, url: `${u.protocol}//${host}/${PREFIX_OF_KIND[kind]}/${id}` };
 }
 
 /** The address of the Open in Cadenza button: the app opens it like a pasted link. */

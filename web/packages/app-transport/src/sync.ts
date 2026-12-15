@@ -11,8 +11,10 @@ export interface EventSourceLike {
 }
 export type EventSourceFactory = (url: string) => EventSourceLike;
 
-/** live: server-sent events; polling: asking every few seconds; offline: can't reach the server. */
-export type Connection = "connecting" | "live" | "polling" | "offline";
+/**
+ * live: server-sent events; polling: asking every few seconds; offline: can't reach the server.
+ */
+type Connection = "connecting" | "live" | "polling" | "offline";
 
 export interface SyncState {
   /** True once the inbox is known, from the saved copy or the server. */
@@ -57,7 +59,10 @@ const PAGE = 500;
 const MAX_SSE_ERRORS = 3;
 const MAX_BACKOFF_MS = 60_000;
 
-/** Whether the owner hasn't looked at this thread since it last changed (the server decides). */
+/**
+ * Whether the owner hasn't looked at this thread since it last changed (the server decides).
+ * @internal Exported for its tests.
+ */
 export function isUnread(t: ThreadSummary): boolean {
   return t.unread === true;
 }

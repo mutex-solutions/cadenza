@@ -37,7 +37,7 @@ export interface WaitOptions {
 }
 
 /** refusalText is what the new device says when approval ends without a sign-in. */
-export function refusalText(reason: DeviceRefusal): string {
+function refusalText(reason: DeviceRefusal): string {
   if (reason === "denied") return "The request was denied. Ask again if that was a mistake.";
   if (reason === "expired") return "The code expired. Ask again for a new one.";
   return "Stopped waiting for approval.";
