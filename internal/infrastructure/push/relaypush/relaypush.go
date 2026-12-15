@@ -1,0 +1,114 @@
+// Package relaypush sends notifications to the official iOS and Android apps
+// through the Cadenza push relay (ADR-0016). It implements notify.Sender for
+// the "relay" provider. What it sends carries no content: the kind of
+// notification, the artifact's id and the badge count (protocol.go).
+package relaypush
+
+import (
+	"bytes"
+	"context"
+	"crypto/ed25519"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/notify"
+)
+
+// Provider is the provider name devices register with.
+const Provider = "relay"
+
+// DefaultURL is the relay the official apps use.
+const DefaultURL = "https://push.mutex.solutions"
+
+var _ notify.Sender = (*Sender)(nil)
+
+// Config is the relay's address and this server's key.
+type Config struct {
+	URL string // e.g. DefaultURL; http only for local testing
+	// Key signs every push; the relay knows the server by its public half.
+	Key ed25519.PrivateKey
+	// HTTPClient sends the requests. Nil means a client with a 15s timeout.
+	HTTPClient *http.Client
+	// Now is the clock for time stamps; nil means time.Now.
+	Now func() time.Time
+}
+
+// Sender delivers notify.Messages through the relay.
+type Sender struct {
+	cfg  Config
+	push string // the push URL
+}
+
+// New checks cfg and returns a Sender.
+func New(cfg Config) (*Sender, error) {
+	u, err := url.Parse(cfg.URL)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+		return nil, kernel.Invalid("push relay URL %q is not an http(s) URL", cfg.URL)
+	}
+	if len(cfg.Key) != ed25519.PrivateKeySize {
+		return nil, kernel.Invalid("push relay needs an Ed25519 key")
+	}
+	if cfg.HTTPClient == nil {
+		cfg.HTTPClient = &http.Client{Timeout: 15 * time.Second}
+	}
+	if cfg.Now == nil {
+		cfg.Now = time.Now
+	}
+	return &Sender{cfg: cfg, push: strings.TrimRight(cfg.URL, "/") + PathPush}, nil
+}
+
+// Provider returns "relay".
+func (s *Sender) Provider() string { return Provider }
+
+// ServerID is this server's id at the relay; the apps register for it.
+func (s *Sender) ServerID() string { return ServerID(s.cfg.Key.Public().(ed25519.PublicKey)) }
+
+// Send signs and posts the push. Only msg's Kind, ThreadID and Badge leave
+// the server; its title and body never do.
+func (s *Sender) Send(ctx context.Context, token json.RawMessage, msg notify.Message) (notify.Result, error) {
+	var tok Token
+	if err := json.Unmarshal(token, &tok); err != nil || tok.Handle == "" || len(tok.Handle) > 1024 {
+		return notify.Result{}, kernel.Invalid(`relay token must be {"handle":"…"} from the push relay`)
+	}
+	body, err := json.Marshal(Push{V: ProtocolVersion, Handle: tok.Handle, Kind: msg.Kind, ID: msg.ThreadID, Badge: msg.Badge,
+		TS: s.cfg.Now().Unix()})
+	if err != nil {
+		return notify.Result{}, kernel.Internal(err, "encode push")
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.push, bytes.NewReader(body))
+	if err != nil {
+		return notify.Result{}, kernel.Internal(err, "build push request")
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set(HeaderKey, base64.RawURLEncoding.EncodeToString(s.cfg.Key.Public().(ed25519.PublicKey)))
+	req.Header.Set(HeaderSignature, base64.RawURLEncoding.EncodeToString(ed25519.Sign(s.cfg.Key, body)))
+	return s.do(req)
+}
+
+// do sends the request and reads the relay's answer.
+func (s *Sender) do(req *http.Request) (notify.Result, error) {
+	resp, err := s.cfg.HTTPClient.Do(req)
+	if err != nil {
+		e := kernel.Unavailable("push relay unreachable")
+		e.Err = err
+		return notify.Result{}, e
+	}
+	defer resp.Body.Close()
+	answer, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
+	switch {
+	case resp.StatusCode == http.StatusGone:
+		return notify.Result{Gone: true}, nil
+	case resp.StatusCode >= 200 && resp.StatusCode < 300:
+		return notify.Result{}, nil
+	}
+	e := kernel.Unavailable("push relay answered %d", resp.StatusCode)
+	e.Err = fmt.Errorf("%s", strings.TrimSpace(string(answer)))
+	return notify.Result{}, e
+}

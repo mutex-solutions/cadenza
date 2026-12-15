@@ -4,8 +4,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/notifydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
+	"github.com/mutex-solutions/cadenza/internal/usecase/notify"
 )
 
 // An access request notifies once, as the requester, without the
@@ -33,14 +35,7 @@ func TestAccessRequestNotifiesOnce(t *testing.T) {
 	if len(msgs) != 1 {
 		t.Fatalf("one notification for the request: %+v", msgs)
 	}
-	m := msgs[0]
-	if m.Title != "Claude Code · macbook" || !strings.HasPrefix(m.Body, "Wants to read") || m.URL != "/t/"+show.ThreadID ||
-		m.Data["request"] != req.RequestID {
-		t.Fatalf("request notification %+v", m)
-	}
-	if strings.Contains(m.Title+m.Body, "Secret") || strings.Contains(m.Title+m.Body, "ignore") {
-		t.Fatalf("the title and the reason stay in the app: %+v", m)
-	}
+	checkRequestMessage(t, msgs[0], show.ThreadID, req.RequestID)
 	if err := e.Permission.DecideRequest(ctx, owner, req.RequestID, permissiondomain.DecisionDenyMuteMachine); err != nil {
 		t.Fatal(err)
 	}
@@ -53,6 +48,19 @@ func TestAccessRequestNotifiesOnce(t *testing.T) {
 	}
 }
 
+// checkRequestMessage: the requester and a fixed sentence, opening the
+// artifact with the request; never the artifact's title or the reason.
+func checkRequestMessage(t *testing.T, m notify.Message, artifact, request string) {
+	t.Helper()
+	if m.Title != "Claude Code wants to read or publish something of yours · macbook" || m.Body != "Open the request to answer." ||
+		m.URL != "/a/"+artifact || m.Kind != notifydomain.KindRequest || m.Data["request"] != request {
+		t.Fatalf("request notification %+v", m)
+	}
+	if strings.Contains(m.Title+m.Body, "Secret") || strings.Contains(m.Title+m.Body, "ignore") {
+		t.Fatalf("the title and the reason stay in the app: %+v", m)
+	}
+}
+
 func TestReviewNotifiesWantsYourOK(t *testing.T) {
 	e, _, a := setup(t)
 	sub := e.Bus.Subscribe(20)
@@ -62,7 +70,7 @@ func TestReviewNotifiesWantsYourOK(t *testing.T) {
 	}
 	drain(t, e, sub)
 	msgs := e.Push.Messages()
-	if len(msgs) != 1 || msgs[0].Body != "Wants your OK." {
+	if len(msgs) != 1 || msgs[0].Title != "Claude Code wants your OK · vm-03" || msgs[0].Kind != notifydomain.KindReview {
 		t.Fatalf("%+v", msgs)
 	}
 }

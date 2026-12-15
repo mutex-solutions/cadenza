@@ -64,6 +64,7 @@ All settings are environment variables.
 | `CADENZA_EXPO` | | `1` to send Android notifications through Expo. |
 | `CADENZA_EXPO_ACCESS_TOKEN` | | Your own Expo access token (turns on Expo; needed if your Expo project uses enhanced push security). |
 | `CADENZA_FCM_SERVICE_ACCOUNT_FILE` | | Path to your own Firebase service account JSON, to send to Android directly through FCM. |
+| `CADENZA_PUSH_RELAY` | `https://push.mutex.solutions` | The push relay for the official iOS and Android apps; `off` turns it off, or point it at your own relay. |
 | `CADENZA_ANDROID_APP_ID` | | Android package that may open this server's links directly (App Links), e.g. `dev.cadenza.app`. With the next variable it turns on `/.well-known/assetlinks.json`. |
 | `CADENZA_ANDROID_CERT_SHA256` | | Comma-separated SHA-256 fingerprints (`AA:BB:…`) of that app's signing certificates; for a Play build, the Play App Signing certificate. |
 | `CADENZA_APPLE_APP_ID` | | `<team id>.<bundle id>` of the iOS app that may open this server's links (Universal Links). Turns on `/.well-known/apple-app-site-association`. |
@@ -139,7 +140,18 @@ Approved devices are listed in the app and can be removed, which signs them out.
   `CADENZA_EXPO_ACCESS_TOKEN` if your project uses enhanced security). Or send straight through FCM with
   `CADENZA_FCM_SERVICE_ACCOUNT_FILE`.
 
-Every send is logged; the app's settings page shows the log and has a test button.
+- **The official iOS and Android apps** get notifications through the Cadenza push relay
+  (`web/services/relay`), because only the app's publisher can send to it. Your server sends the relay only
+  "this phone, this kind, this id" and a count, signed with a key it makes on first start; the phone then
+  fetches the details from your server. The relay never sees titles or text. Set `CADENZA_PUSH_RELAY=off` to
+  stop using it, or run the same open-source relay yourself with your own app build.
+- **Android without Google services** can use UnifiedPush (for example ntfy): the app registers its
+  distributor's endpoint as provider `unifiedpush`, and your server sends it encrypted Web Push messages
+  directly, with no relay.
+
+Every send is logged; the app's settings page shows the log and has a test button. Settings → Notifications
+also chooses which kinds notify, quiet hours (held back, then one summary when they end) and private titles
+(on by default: lock screens show "Claude Code asks a question", never what it wrote).
 
 ## Links
 

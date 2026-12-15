@@ -1,0 +1,108 @@
+package notify
+
+import (
+	"github.com/mutex-solutions/cadenza/internal/domain/notifydomain"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
+)
+
+// What happened, as said after the agent's name. With private titles on the
+// title is "<agent> <phrase> · <machine>" and nothing the agent wrote shows.
+const (
+	phraseQuestion = "asks a question"
+	phraseWaiting  = "is waiting for your answer"
+	phraseReview   = "wants your OK"
+	phrasePosted   = "posted work to look at"
+	phraseReady    = "has finished"
+	phraseRequest  = "wants to read or publish something of yours"
+	phrasePublish  = "published something"
+)
+
+// Bodies with private titles off, under the agent's own title. They never
+// quote the agent: its words show only in the app (ADR-0016).
+const (
+	bodyQuestion = "Has a question for you."
+	bodyWaiting  = "Is waiting for your answer."
+	bodyReview   = "Wants your OK."
+	bodyPosted   = "Posted work to look at."
+	bodyReady    = "Finished: ready for your review."
+	bodyRequest  = "Wants to read or publish an artifact. Open the request to answer."
+	bodyPublish  = "Published a copy of its work."
+	// bodyPrivate is the body with private titles on.
+	bodyPrivate = "Open Cadenza to see it."
+	// bodyOpenRequest never offers to approve: the app does that (R13).
+	bodyOpenRequest = "Open the request to answer."
+)
+
+// note is a notification before the owner's settings shape it.
+type note struct {
+	kind   string
+	info   library.EventInfo
+	phrase string // after the agent's name, with private titles on
+	body   string // with private titles off
+}
+
+// questionNote is a question's notification: a review asks for your OK.
+func questionNote(info library.EventInfo) note {
+	switch {
+	case info.Review:
+		return note{kind: notifydomain.KindReview, info: info, phrase: phraseReview, body: bodyReview}
+	case info.Waiting:
+		return note{kind: notifydomain.KindQuestion, info: info, phrase: phraseWaiting, body: bodyWaiting}
+	}
+	return note{kind: notifydomain.KindQuestion, info: info, phrase: phraseQuestion, body: bodyQuestion}
+}
+
+// message shapes the note by the private-titles setting.
+func (n note) message(private bool) Message {
+	msg := Message{Kind: n.kind, ThreadID: n.info.ThreadID}
+	if n.info.ThreadID != "" {
+		msg.URL = ArtifactPath(n.info.ThreadID)
+	}
+	switch n.kind {
+	case notifydomain.KindShared:
+		msg.Title, msg.Body = sharedTitle(n.info, private), bodyPrivate
+		return msg
+	case notifydomain.KindDevice:
+		msg.Title, msg.Body, msg.URL = "New sign-in to your Cadenza account", "If this wasn't you, sign that device out in Settings.", "/settings"
+		return msg
+	}
+	if !private {
+		msg.Title, msg.Body = Title(n.info.Agent, n.info.Machine, n.info.Title), n.body
+		return msg
+	}
+	msg.Title, msg.Body = cut(n.info.Agent+" "+n.phrase+" · "+n.info.Machine), bodyPrivate
+	if n.kind == notifydomain.KindRequest {
+		msg.Body = bodyOpenRequest
+	}
+	return msg
+}
+
+// sharedTitle is "Mai shared something with you", with the title only when
+// private titles are off (R39).
+func sharedTitle(info library.EventInfo, private bool) string {
+	if private || info.Title == "" {
+		return cut(info.Agent + " shared something with you")
+	}
+	return cut(info.Agent + " shared “" + info.Title + "” with you")
+}
+
+// ArtifactPath is an artifact's address in the apps (R95): /a/<id>.
+func ArtifactPath(id string) string { return "/a/" + id }
+
+// Title is "<agent> · <machine> — <title>", e.g.
+// "Claude Code · vm-03 — Checkout redesign: keep promo field visible?".
+func Title(agent, machine, title string) string {
+	t := agent + " · " + machine
+	if title != "" {
+		t += " — " + title
+	}
+	return cut(t)
+}
+
+// cut keeps a title to 120 characters.
+func cut(t string) string {
+	if r := []rune(t); len(r) > 120 {
+		return string(r[:119]) + "…"
+	}
+	return t
+}

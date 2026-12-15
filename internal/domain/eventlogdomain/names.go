@@ -45,3 +45,11 @@ const (
 // EventDeviceSignedIn is appended when a new device signs in, so the apps and
 // notifications can tell the person (R53).
 const EventDeviceSignedIn = "device.signed_in"
+
+// Sharing events that notify (ADR-0016). Share requests from people you
+// haven't accepted never notify (R62), so they are not here.
+const (
+	EventCopyShared       = "copy.shared"       // an accepted contact shared something with you (R39)
+	EventCopyPublished    = "copy.published"    // an agent published a copy of its own work
+	EventPublishRequested = "publish.requested" // an agent asks to publish or send (R29, R41)
+)
