@@ -57,11 +57,9 @@ DROP VIEW attachment_names;
 -- on VACUUM (and VACUUM INTO, which backups use). A key of 0 means not
 -- indexed yet.
 --
--- Triggers fire only on inserts, deletes and block_names: SQLite compiles a
--- statement's triggers every time it runs, and the thread update every post
--- makes sets the title and session. Titles never change after a thread
--- starts; whatever renames one (owner artifacts, build step 2) also updates
--- threads_search.
+-- The triggers stay small and free of subqueries: SQLite compiles a
+-- statement's triggers every time it runs, and every post updates its
+-- thread (setting the title), so a trigger on title is compiled per post.
 CREATE TABLE search_keys (
   key       INTEGER PRIMARY KEY,
   thread_id TEXT NOT NULL UNIQUE
@@ -97,8 +95,9 @@ CREATE TRIGGER threads_search_delete AFTER DELETE ON threads WHEN OLD.search_key
   DELETE FROM search_keys WHERE key = OLD.search_key;
 END;
 
-CREATE TRIGGER threads_search_blocks AFTER UPDATE OF block_names ON threads
-WHEN OLD.search_key <> 0 AND OLD.block_names <> NEW.block_names BEGIN
+-- A new title or new block names: the old words go, the new ones come.
+CREATE TRIGGER threads_search_update AFTER UPDATE OF title, block_names ON threads
+WHEN OLD.search_key <> 0 AND (OLD.title <> NEW.title OR OLD.block_names <> NEW.block_names) BEGIN
   INSERT INTO threads_search (threads_search, rowid, title, block_names)
   VALUES ('delete', OLD.search_key, OLD.title, OLD.block_names);
   INSERT INTO threads_search (rowid, title, block_names) VALUES (NEW.search_key, NEW.title, NEW.block_names);

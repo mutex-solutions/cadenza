@@ -70,11 +70,12 @@ session or renaming a machine rewrites nothing in the index.
 
 Keeping it current costs the write path little: a post adds its block names
 in Go (`sqlstore.AttachmentNames`, one read and usually no write, as most
-posts repeat their thread's blocks); SQLite's triggers fire only on a new
-thread, a deleted one and new block names, because SQLite compiles a
-statement's triggers each time it runs and every post updates its thread.
-Titles never change after a thread starts; whatever renames one (owner
-artifacts, build step 2) must update `threads_search` too.
+posts repeat their thread's blocks). SQLite's triggers are kept small and
+free of subqueries, because SQLite compiles a statement's triggers each time
+it runs and every post updates its thread: one adds a new thread's index row,
+one removes a deleted thread's, and one swaps the words when the title or
+the block names change (a contentless index forgets a row given the exact
+text it indexed, which the trigger has in `OLD`).
 
 ## Counts
 
