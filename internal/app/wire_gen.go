@@ -88,9 +88,9 @@ func initialize(ctx context.Context, cfg Config, version Version, log *slog.Logg
 	libraryStore := infrastructure.LibraryStore(database)
 	repo := infrastructure.FilesRepo(database)
 	filesService := usecase.NewFiles(repo, blobStore, clock, service)
-	catalogRepo := infrastructure.CatalogRepo(database)
+	catalogdomainRepo := infrastructure.CatalogRepo(database)
 	renderer := markdown.New()
-	catalogService := usecase.NewCatalog(catalogRepo, renderer, clock)
+	catalogService := usecase.NewCatalog(catalogdomainRepo, renderer, clock)
 	permissionStore := infrastructure.PermissionStore(database)
 	permissionService := usecase.NewPermission(permissionStore, libraryStore, clock, bus)
 	libraryPorts := usecase.LibraryPorts{
@@ -105,13 +105,13 @@ func initialize(ctx context.Context, cfg Config, version Version, log *slog.Logg
 		Accounts:    service,
 	}
 	libraryService := usecase.NewLibrary(settings2, libraryPorts)
-	notifyRepo := infrastructure.NotifyRepo(database)
+	notifydomainRepo := infrastructure.NotifyRepo(database)
 	push, err := infrastructure.NewPush(ctx, settings, sqlstoreSettings)
 	if err != nil {
 		cleanup()
 		return nil, nil, err
 	}
-	notifyService := usecase.NewNotify(notifyRepo, push, libraryService, clock, log)
+	notifyService := usecase.NewNotify(notifydomainRepo, push, libraryService, clock, log)
 	fileshareSettings := infrastructure.FileShareSettings(sqlstoreSettings)
 	privateKey, err := infrastructure.FileSigningKey(ctx, sqlstoreSettings)
 	if err != nil {
