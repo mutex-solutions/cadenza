@@ -516,6 +516,15 @@ export interface ResponsesOutput {
   cursor: number;
 }
 
+export interface Retention {
+  archived_days: number;
+  grace_days: number;
+}
+
+export interface RetentionInput {
+  archived_days: number;
+}
+
 export interface Session {
   id: string;
   machine_id: string;
@@ -741,7 +750,9 @@ export const endpoints = {
   "artifact-rename": { method: "POST", path: "/v1/artifacts/{id}/rename", auth: "owner", summary: "Rename one of your uploads or canvases." },
   "artifact-unpublish": { method: "POST", path: "/v1/artifacts/{id}/unpublish", auth: "owner", summary: "Take back one of your artifacts: agents see nothing of it until you publish it again." },
   "artifact-publish": { method: "POST", path: "/v1/artifacts/{id}/publish", auth: "owner", summary: "Publish an unpublished artifact again, as it was." },
-  "artifact-delete": { method: "DELETE", path: "/v1/artifacts/{id}", auth: "owner", summary: "Delete one of your artifacts: hidden everywhere, its access and stars removed." },
+  "artifact-delete": { method: "DELETE", path: "/v1/artifacts/{id}", auth: "owner", summary: "Delete an artifact, yours or an agent's: gone everywhere at once, its content and files removed for good after 7 days." },
+  "retention": { method: "GET", path: "/v1/retention", auth: "owner", summary: "How long archived artifacts are kept." },
+  "retention-set": { method: "POST", path: "/v1/retention", auth: "owner", summary: "Keep archived artifacts for good (0), or delete them 30 or 90 days after archiving." },
   "access": { method: "GET", path: "/v1/access", auth: "owner", summary: "The access level: what agents can read without asking." },
   "access-level": { method: "POST", path: "/v1/access/level", auth: "owner", summary: "Set the access level. Explicit grants stay; the answer lists them." },
   "artifact-access": { method: "GET", path: "/v1/artifacts/{id}/access", auth: "owner", summary: "Who can read one artifact, and whether agents see it listed." },
@@ -819,6 +830,8 @@ export interface EndpointTypes {
   "artifact-unpublish": { input: void; output: void };
   "artifact-publish": { input: void; output: void };
   "artifact-delete": { input: void; output: void };
+  "retention": { input: void; output: Retention };
+  "retention-set": { input: RetentionInput; output: Retention };
   "access": { input: void; output: AccessSettings };
   "access-level": { input: AccessLevelInput; output: AccessLevelOutput };
   "artifact-access": { input: void; output: ArtifactAccess };

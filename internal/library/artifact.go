@@ -90,8 +90,9 @@ func (t *Thread) SetPublished(on bool, now time.Time) (bool, error) {
 	return true, nil
 }
 
-// Deletable checks that the artifact may be deleted: the owner's own.
-func (t *Thread) Deletable() error { return t.mustBeOwnerMade("deleted") }
+// Archived reports whether the artifact is archived (retention deletes
+// archived artifacts after the owner's setting).
+func (t *Thread) Archived() bool { return t.Status == spec.ThreadArchived }
 
 // touchByOwner marks a change the owner made: it moves in the library but
 // is not news to them.
