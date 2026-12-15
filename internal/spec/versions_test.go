@@ -46,3 +46,31 @@ func TestOutdatedCLIFix(t *testing.T) {
 		t.Fatalf("%q", fix)
 	}
 }
+
+// Versions reach download URLs and printed commands: only strict release
+// numbers pass (review of #42, H1).
+func TestValidVersion(t *testing.T) {
+	for _, v := range []string{"0.2.1", "v0.2.1", "10.20.30", "0.2.1-rc.1", "1.0.0-beta"} {
+		if !ValidVersion(v) {
+			t.Errorf("%q must be valid", v)
+		}
+	}
+	for _, v := range []string{"", "dev", "0.2", "0/../../../../../evil/repo/releases/download/v1", "0.2.1/../x", "0.2.1/x",
+		"0.2.1%2F..", "0.2.1?x=1", "0.2.1#x", "0.2.1-", "0.2.1-a/b", " 0.2.1", "0.2.1\n"} {
+		if ValidVersion(v) {
+			t.Errorf("%q must be refused", v)
+		}
+	}
+}
+
+func TestServerVersionNeverReachesTheFix(t *testing.T) {
+	evil := "0/../../../../../evil/repo/releases/download/v1"
+	msg, fix := NewerCLI("0.3.0", evil)
+	if strings.Contains(msg+fix, "evil") || strings.Contains(fix, "--version") {
+		t.Fatalf("%q %q", msg, fix)
+	}
+	msg, _ = OutdatedCLI("0.1.7", "x#y", "0.2.0?z")
+	if strings.ContainsAny(msg, "#?") {
+		t.Fatalf("%q", msg)
+	}
+}

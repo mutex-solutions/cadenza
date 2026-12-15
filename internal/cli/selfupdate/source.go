@@ -13,6 +13,8 @@ import (
 	"io"
 	"net/http"
 	"strings"
+
+	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 // DefaultReleases is where releases are published (RELEASING.md).
@@ -31,6 +33,10 @@ type Source struct {
 
 // ErrNotFound means the release or the asset does not exist.
 var ErrNotFound = errors.New("not found")
+
+// ErrBadVersion means a version is not a strict release number, so it
+// cannot be put into a download URL (spec.ValidVersion).
+var ErrBadVersion = errors.New("not a release version such as 0.2.1")
 
 // Latest returns the newest release's version, without the leading "v".
 // It follows no redirect: the target of BaseURL/latest names the tag, and
@@ -52,11 +58,17 @@ func (s Source) Latest(ctx context.Context) (string, error) {
 	if res.StatusCode/100 != 3 || !ok || tag == "" {
 		return "", fmt.Errorf("the releases page answered %d without naming the latest release", res.StatusCode)
 	}
+	if !spec.ValidVersion(tag) {
+		return "", fmt.Errorf("the latest release is named %q: %w", tag, ErrBadVersion)
+	}
 	return strings.TrimPrefix(tag, "v"), nil
 }
 
 // Download returns the asset name of release version.
 func (s Source) Download(ctx context.Context, version, name string) ([]byte, error) {
+	if !spec.ValidVersion(version) {
+		return nil, fmt.Errorf("version %q: %w", version, ErrBadVersion)
+	}
 	u := s.BaseURL + "/download/v" + strings.TrimPrefix(version, "v") + "/" + name
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {

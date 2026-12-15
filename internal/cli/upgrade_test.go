@@ -151,6 +151,13 @@ func TestUpgradeRefusals(t *testing.T) {
 			t.Fatalf("%d %v", code, e)
 		}
 	})
+	t.Run("version with a path", func(t *testing.T) {
+		exe := fakeInstall(t)
+		_, e, code := runUpgrade(t, rel, exe, "--version", "0/../../../../../evil/repo/releases/download/v1")
+		if code != spec.ExitError || e["kind"] != string(kernel.KindInvalid) {
+			t.Fatalf("%d %v", code, e)
+		}
+	})
 	t.Run("already the latest", func(t *testing.T) {
 		exe := fakeInstall(t)
 		o, _, code := runUpgrade(t, rel, exe, "--version", "0.1.8")

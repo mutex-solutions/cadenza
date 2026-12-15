@@ -226,3 +226,27 @@ func TestSource(t *testing.T) {
 		t.Fatal("a page with no latest release must fail")
 	}
 }
+
+// A version that is not a strict release number never reaches a URL
+// (GitHub resolves ../ in release paths; review of #42, H1).
+func TestSourceRefusesVersionsThatAreNotReleases(t *testing.T) {
+	hits := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		w.Header().Set("Location", "/r/tag/v0/../../evil")
+		w.WriteHeader(http.StatusFound)
+	}))
+	defer srv.Close()
+	s := Source{HTTP: srv.Client(), BaseURL: srv.URL + "/r"}
+	for _, v := range []string{"0/../../../../../evil/repo/releases/download/v1", "0.2.1/x", "0.2.1%2Fx", "0.2.1?x", "0.2.1#x"} {
+		if _, err := s.Download(context.Background(), v, "checksums.txt"); !errors.Is(err, ErrBadVersion) {
+			t.Errorf("%q: %v", v, err)
+		}
+	}
+	if hits != 0 {
+		t.Fatalf("%d requests went out", hits)
+	}
+	if _, err := s.Latest(context.Background()); !errors.Is(err, ErrBadVersion) {
+		t.Fatalf("a latest tag with a path must be refused: %v", err)
+	}
+}

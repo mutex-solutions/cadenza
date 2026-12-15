@@ -2,6 +2,7 @@ package spec
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 )
 
@@ -40,10 +41,30 @@ func CLIVersionOf(userAgent string) (string, bool) {
 	return v, true
 }
 
+// releaseVersion is a release number as tags carry it, without the "v":
+// 0.2.1 or 0.2.1-rc.1. Nothing else may reach a download URL or a command
+// the CLI prints, since both come from outside (a flag, a server header).
+var releaseVersion = regexp.MustCompile(`^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$`)
+
+// ValidVersion reports whether v ("0.2.1", "v0.2.1", "0.2.1-rc.1") is a
+// strict release number. Paths, slashes, escapes, queries and fragments
+// ("0/../../x", "0%2F", "1.0.0?x", "1.0.0#x") are not.
+func ValidVersion(v string) bool { return releaseVersion.MatchString(strings.TrimPrefix(v, "v")) }
+
+// shown is v for a message, or "an unknown version" when v is not a strict
+// release number: a server's version header never puts text of its
+// choosing into what the CLI prints.
+func shown(v string) string {
+	if ValidVersion(v) {
+		return v
+	}
+	return "an unknown version"
+}
+
 // OutdatedCLI is the message and fix for a CLI older than the server
 // accepts. The fix is the one command that updates that CLI.
 func OutdatedCLI(cli, server, minimum string) (msg, fix string) {
-	msg = fmt.Sprintf("this cadenza is %s; the server (%s) needs %s or newer", cli, server, minimum)
+	msg = fmt.Sprintf("this cadenza is %s; the server (%s) needs %s or newer", shown(cli), shown(server), shown(minimum))
 	if VersionOlder(cli, UpgradeSince) {
 		return msg, "update cadenza: " + ReinstallHint
 	}
@@ -53,8 +74,11 @@ func OutdatedCLI(cli, server, minimum string) (msg, fix string) {
 // NewerCLI is the message and fix for a CLI from a later release than the
 // server: calls the server does not know yet fail until one side moves.
 func NewerCLI(cli, server string) (msg, fix string) {
-	return fmt.Sprintf("this cadenza (%s) is newer than the server (%s)", cli, server),
-		fmt.Sprintf("ask whoever runs the server to upgrade it, or match it: %s --version %s", UpgradeCommand, server)
+	msg = fmt.Sprintf("this cadenza (%s) is newer than the server (%s)", shown(cli), shown(server))
+	if !ValidVersion(server) {
+		return msg, "ask whoever runs the server to upgrade it"
+	}
+	return msg, fmt.Sprintf("ask whoever runs the server to upgrade it, or match it: %s --version %s", UpgradeCommand, strings.TrimPrefix(server, "v"))
 }
 
 // VersionOlder reports whether dotted version v ("0.3.1", "v0.3.1") is older

@@ -74,6 +74,9 @@ func cmdUpgrade(ctx context.Context, a *App, args []string) error {
 		return kernel.Conflict("cadenza was installed by %s, so %s upgrades it", m.Name, m.Name).WithFix("%s", m.Command)
 	}
 	want := strings.TrimPrefix(f.str("version"), "v")
+	if want != "" && !spec.ValidVersion(want) {
+		return kernel.Invalid("--version %q is not a release version", f.str("version")).WithFix("pass a version such as 0.2.1")
+	}
 	if want == "" {
 		if want, err = a.Self.Releases.Latest(ctx); err != nil {
 			return releasesUnreachable(err)
