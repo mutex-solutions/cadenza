@@ -136,7 +136,7 @@ func (s *Service) authWeb(ctx context.Context, token string) (*accessdomain.Prin
 			return nil, err
 		}
 	}
-	return &accessdomain.Principal{Role: accessdomain.RoleOwner, Owner: ws.Owner}, nil
+	return &accessdomain.Principal{Role: accessdomain.RoleOwner, Owner: ws.Owner, WebSession: ws.TokenHash}, nil
 }
 
 func (s *Service) authMachine(ctx context.Context, token string) (*accessdomain.Principal, error) {

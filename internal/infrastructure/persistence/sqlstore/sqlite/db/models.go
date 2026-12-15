@@ -430,6 +430,7 @@ type SigninDevice struct {
 	ExpiresAt      int64
 	IdleMs         int64
 	EndedAt        sql.NullInt64
+	ParentID       string
 }
 
 type SigninSetting struct {

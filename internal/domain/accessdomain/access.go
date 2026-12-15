@@ -118,6 +118,8 @@ type Principal struct {
 	Agent       string // session
 	DeviceID    string // owner: the signed-in device
 	Method      string // owner: how that device signed in
+	// WebSession is the hash of a Local-mode device's web session (owner).
+	WebSession string
 }
 
 // KnownAgents maps known agent names to their display names. Anything else

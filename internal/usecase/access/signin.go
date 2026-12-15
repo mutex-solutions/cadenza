@@ -141,6 +141,7 @@ func (s *Signin) open(ctx context.Context, c Client, acct *Account, method strin
 		Method: method, TokenHash: kernel.HashSecret(token), CreatedAt: now, LastUsedAt: now, ExpiresAt: now.Add(accessdomain.WebSessionTTL)}
 	if method == MethodSSO {
 		d.Idle = accessdomain.SSOIdle
+		d.ExpiresAt = accessdomain.Until(true, now, d.ExpiresAt)
 	}
 	d.TokenExpiresAt = d.ExpiresAt
 	needs, err := s.withoutPasskey(ctx, acct.ID)
