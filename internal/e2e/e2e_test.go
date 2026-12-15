@@ -293,7 +293,7 @@ func TestDoneWhenScenario(t *testing.T) {
 	s.api("GET", "/v1/notifications", nil, &log)
 
 	// The web app is served by the same server.
-	res, err := http.Get(s.url + "/t/" + show["thread"].(string))
+	res, err := http.Get(s.url + "/a/" + show["thread"].(string))
 	if err != nil || res.StatusCode != 200 {
 		t.Fatalf("web app: %v", err)
 	}

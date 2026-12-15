@@ -54,6 +54,7 @@ func Actions() []Action {
 
 // Unmeasured lists the spec endpoints the benchmark leaves out, and why.
 var Unmeasured = map[string]string{
+	"link-resolve":      "one lookup when someone pastes a link; not on a hot path",
 	"report":            "public abuse report form; rare and rate limited",
 	"report-counter":    "counter-notice to a takedown; rare",
 	"reports":           "admin review list; rare",

@@ -46,7 +46,8 @@ func NewService(d Deps) *Service {
 		clock: d.Clock, pub: d.Publisher, perms: d.Permissions, sessions: d.Sessions, quota: d.Quota, baseURL: strings.TrimRight(d.BaseURL, "/")}
 }
 
-func (s *Service) threadURL(id string) string { return s.baseURL + "/t/" + id }
+// threadURL is the artifact's canonical address (R47).
+func (s *Service) threadURL(id string) string { return s.baseURL + "/a/" + id }
 
 // tx runs fn in a transaction and hands the events it recorded to the bus
 // after commit, in sequence order (see eventlog.Bus).

@@ -110,6 +110,7 @@ linters:
             - "**/internal/files/**"
             - "**/internal/notify/**"
             - "**/internal/eventlog/**"
+            - "**/internal/links/**"
             - "**/internal/legal/**"
             - "!$test"
           allow:
@@ -126,6 +127,7 @@ linters:
             - github.com/mutex-solutions/cadenza/internal/files
             - github.com/mutex-solutions/cadenza/internal/notify
             - github.com/mutex-solutions/cadenza/internal/eventlog
+            - github.com/mutex-solutions/cadenza/internal/links
             - github.com/mutex-solutions/cadenza/internal/legal
           deny: &context-deny
             - pkg: github.com/mutex-solutions/cadenza/internal/adapter
@@ -211,6 +213,7 @@ linters:
               desc: the CLI never links server contexts; shared values belong in internal/spec or internal/kernel
             - pkg: github.com/mutex-solutions/cadenza/internal/eventlog
               desc: the CLI never links server contexts; shared values belong in internal/spec or internal/kernel
+            - pkg: github.com/mutex-solutions/cadenza/internal/links
             - pkg: github.com/mutex-solutions/cadenza/internal/legal
               desc: the CLI never links server contexts; shared values belong in internal/spec or internal/kernel
         bench:
@@ -274,6 +277,11 @@ linters:
           deny:
             - pkg: github.com/mutex-solutions/cadenza/internal/eventlog/
               desc: use the eventlog API, not its sub-packages
+        no-internals-of-links:
+          files: ["$all", "!**/internal/links/**"]
+          deny:
+            - pkg: github.com/mutex-solutions/cadenza/internal/links/
+              desc: use the links service API, not its sub-packages
         no-internals-of-legal:
           files: ["$all", "!**/internal/legal/**"]
           deny:

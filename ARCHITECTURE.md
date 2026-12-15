@@ -29,7 +29,7 @@ and its use cases. Around them sit the **adapters** (storage, file storage, push
      contexts ◄── adapters        (adapters implement the contexts' ports)
    access, library, permission,   sqlstore, diskblob, s3, webpush, expopush,
    catalog, files, notify,        fcm, markdown
-   eventlog, legal
+   eventlog, legal, links
              │
              ▼
      pure rules: kernel, spec, media, template
@@ -46,7 +46,7 @@ tests; breaking one fails `make lint` with the reason and the fix.
 |---|---|---|---|
 | `internal/kernel` | the standard library | anything else | `kernel` |
 | `internal/media`, `template`, `spec` (pure rules: no I/O, shared by CLI and server) | the standard library, `kernel`, `media` | anything else | `pure-rules` |
-| A context: `access`, `account`, `library`, `permission`, `catalog`, `files`, `notify`, `eventlog`, `legal` | the standard library, `kernel`, the pure rules, other contexts' top-level package (their service API); `access` alone also `x/crypto/argon2` | adapters, `internal/server`, the CLI, `testkit`, any other module | `contexts`, `access-context` |
+| A context: `access`, `account`, `library`, `permission`, `catalog`, `files`, `notify`, `eventlog`, `legal`, `links` | the standard library, `kernel`, the pure rules, other contexts' top-level package (their service API); `access` alone also `x/crypto/argon2` | adapters, `internal/server`, the CLI, `testkit`, any other module | `contexts`, `access-context` |
 | Another context's sub-packages | — | — (from outside that context) | `no-internals-of-…` |
 | `internal/adapter/…` | anything it needs to implement a port | `internal/server`, the CLI, `testkit` | `adapters` |
 | `internal/server/httpapi`, `mcphttp` (transport) | contexts, `spec`, `kernel`, SDKs | adapters (only `internal/server`, the composition root, wires them), the CLI, `testkit` | `transport` |
@@ -80,6 +80,7 @@ and give it a `no-internals-of-…` rule.
 | `internal/notify` | context | Notifications and push devices. |
 | `internal/eventlog` | context | The numbered change log every change appends to, and the live event bus. |
 | `internal/legal` | context | What a public server owes: the terms people accept, reports, takedowns and counter-notices (the 451 for content taken down). |
+| `internal/links` | context | Addresses (R45–R47): the canonical `/a/`, `/p/`, `/s/` links, what a pasted link points at (`links/resolve`), Open in Cadenza (`cadenza://open?url=…`) and the app-link files under `/.well-known/`. |
 | `internal/adapter/sqlstore` | adapter | SQL storage: `sqlite` and `postgres` (generated from `sqlite`), one conformance suite (`storetest`). On SQLite, writes queue in Go for one writer connection, reads use their own pool, and a background checkpointer keeps the write-ahead log short. |
 | `internal/adapter/diskblob`, `internal/adapter/s3` | adapter | File storage on disk or S3. |
 | `internal/adapter/webpush`, `expopush`, `fcm` | adapter | Push providers. |

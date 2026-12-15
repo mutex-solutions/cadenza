@@ -57,7 +57,7 @@ const (
 // PublicEndpoints are the only calls that need no credentials.
 var PublicEndpoints = []string{"pair-start", "pair-poll", "version", "setup", "login",
 	"signin-methods", "passkey-login-start", "passkey-login-finish", "email-link", "email-link-finish",
-	"recovery-signin", "sso-start", "app-token", "invite-check", "invite-stop", "report", "report-counter",
+	"recovery-signin", "sso-start", "app-token", "invite-check", "invite-stop", "report", "report-counter", "link-resolve",
 	"trusted-device-request", "trusted-device-poll"}
 
 // Endpoint is one HTTP call.
