@@ -1,0 +1,127 @@
+import { expect, guideCase } from "../src/fixtures.ts";
+
+// Test guide group "Settings" (design/test-guide.html).
+
+guideCase("v6-device", "Connect a phone (Local mode)", ["settings", "devices"], async ({ app, page }) => {
+  await app.settings("devices");
+  await page.getByRole("button", { name: "Connect a phone or browser" }).click();
+  const dialog = app.dialog();
+  await expect(dialog.getByRole("img", { name: /QR/ })).toBeVisible();
+  await expect(dialog).toContainText(/\d{3} \d{3}/);
+});
+
+guideCase("v6-level-review", "Narrowing the level", ["settings"], async ({ app, page }) => {
+  await app.settings("access");
+  const levels = page.getByRole("group", { name: "What agents can read without asking" });
+  await levels.getByRole("radio", { name: /Own work/ }).check();
+  await expect(page.getByText(/still readable through permissions you gave|Agents now read/).first()).toBeVisible();
+  await levels.getByRole("radio", { name: /Same machine/ }).check();
+  await expect(levels.getByRole("radio", { name: /Same machine/ })).toBeChecked();
+});
+
+guideCase("v6-follow", "Follow the level", ["artifact", "canvas"], async ({ app }) => {
+  await app.open("u3");
+  await app.moreMenu("Who can read this");
+  await app
+    .dialog("Who can read this")
+    .getByRole("radio", { name: /Follow the level/ })
+    .check();
+  await app.page.keyboard.press("Escape");
+  await expect(app.artifact).toContainText("Same machine (the level)");
+});
+
+guideCase("v6-notify", "Notification settings", ["settings"], async ({ app, page }) => {
+  await app.settings("notifications");
+  await expect(app.heading("Notifications")).toBeVisible();
+  await expect(page.getByRole("switch", { name: "Private titles" })).toBeChecked();
+  await expect(page.getByRole("switch", { name: "Quiet hours" })).toBeVisible();
+  await expect(page.getByText(/share requests never notify/i)).toBeVisible();
+});
+
+guideCase("v6-data", "Data", ["settings", "canvas"], async ({ app, page }) => {
+  await app.settings("data");
+  await page.getByRole("combobox", { name: "Keep archived artifacts" }).selectOption({ index: 1 });
+  await page.reload();
+  await expect(page.getByRole("combobox", { name: "Keep archived artifacts" })).not.toHaveValue("");
+  await page.getByRole("button", { name: "Delete account" }).click();
+  const dialog = app.dialog();
+  await expect(dialog.getByRole("button", { name: "Delete" })).toBeDisabled();
+  await expect(dialog).toContainText(/public copies stay/i);
+  await dialog.getByRole("textbox").fill("delete");
+  await expect(dialog.getByRole("button", { name: "Delete" })).toBeEnabled();
+  await page.keyboard.press("Escape");
+});
+
+guideCase("v6-roles", "Roles and reports (Public mode)", ["settings", "publicMode"], async ({ app, page }) => {
+  await app.settings("accounts");
+  await expect(page.getByText(/never see content/i)).toBeVisible();
+  await page.getByRole("button", { name: /Reports/ }).click();
+  await page.getByRole("button", { name: "Remove the page" }).click();
+  await expect(app.toast(/./)).toBeVisible();
+});
+
+guideCase("v6-mute", "Mute a machine", ["settings"], async ({ app, page }) => {
+  await app.settings("machines");
+  await page.getByRole("button", { name: /vm0/ }).first().click();
+  const dialog = app.dialog(/vm0/);
+  const mute = dialog.getByRole("switch", { name: "Mute requests from vm0" }).or(dialog.getByRole("checkbox", { name: /Mute requests/ }));
+  await expect(dialog).toContainText(/5 per session/);
+  await expect(dialog).toContainText(/20 per machine/);
+  await mute.click();
+  await expect(mute).toBeChecked();
+  await mute.click();
+  await expect(mute).not.toBeChecked();
+});
+
+guideCase("v6-send", "An agent asks to send yours", ["artifact", "canvas", "people"], async ({ app }) => {
+  await app.open("u3");
+  const card = app.card(/wants to send this to/);
+  await expect(card).toContainText(/from Long, sent by Claude Code/);
+  await card.getByRole("button", { name: "Don't allow" }).click();
+  await app.undo();
+});
+
+guideCase("v6-delete-copies", "Delete with or without copies", ["artifact", "canvas", "sharing"], async ({ app }) => {
+  await app.open("u1");
+  await app.moreMenu("Delete");
+  await app.dialog().getByRole("button", { name: "Delete" }).click();
+  await expect(app.toast(/Copies elsewhere stay/)).toBeVisible();
+  await app.undo();
+  await app.open("u1");
+  await app.moreMenu("Delete");
+  await app.dialog().getByRole("checkbox", { name: "Also remove the copies" }).check();
+  await app.dialog().getByRole("button", { name: "Delete" }).click();
+  await expect(app.toast(/and its copies/)).toBeVisible();
+  await app.undo();
+});
+
+guideCase("set-mach", "Machines", ["settings"], async ({ app, page }) => {
+  await app.settings("machines");
+  const machines = page.getByRole("region", { name: "Machines" }).or(page.locator("section").filter({ has: app.heading("Machines") }));
+  await expect(machines).toContainText("vm0");
+  await expect(machines).toContainText("macbook");
+  await page.getByRole("button", { name: /Pair a machine/ }).click();
+  await expect(app.dialog()).toBeVisible();
+  await page.keyboard.press("Escape");
+});
+
+guideCase("set-keys", "Single-key shortcuts off", ["settings", "keyboard", "library"], async ({ app, page }) => {
+  await app.settings("keyboard");
+  await page.getByRole("switch", { name: "Single-key shortcuts" }).click();
+  await app.gotoLibrary();
+  await page.keyboard.press("?");
+  await expect(app.dialog(/Keyboard/)).toBeHidden();
+  await page.keyboard.press("Control+K");
+  await expect(app.search).toBeFocused();
+  await app.settings("keyboard");
+  await page.getByRole("switch", { name: "Single-key shortcuts" }).click();
+});
+
+guideCase("set-about", "About", ["settings", "library"], async ({ app, page }) => {
+  await app.settings();
+  await expect(app.heading("About")).toBeVisible();
+  await expect(page.getByText("Mutex Solutions").first()).toBeVisible();
+  await expect(page.getByText(/Apache 2\.0/)).toBeVisible();
+  await app.gotoLibrary();
+  await expect(page.getByRole("contentinfo")).toContainText("Cadenza · a product of Mutex Solutions");
+});

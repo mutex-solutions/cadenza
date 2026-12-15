@@ -1,0 +1,156 @@
+import type { Locator, Page } from "@playwright/test";
+import type { CliResult } from "./agent.ts";
+import type { Cadenza } from "./fixtures.ts";
+import { sessions, type OwnKey, type SessionKey } from "./scenario.ts";
+
+/** Addresses of the web app's screens. Thread URLs are /t/<id> (the server and notifications use them). */
+export const paths = {
+  library: () => "/",
+  artifact: (id: string) => `/t/${encodeURIComponent(id)}`,
+  settings: (section?: string) => (section ? `/settings/${section}` : "/settings"),
+};
+
+/**
+ * The web app as the test guide describes it, in the mock's words. Every
+ * locator lives here, so when a screen lands its specs are fixed in one place.
+ */
+export class App {
+  constructor(
+    readonly page: Page,
+    private readonly cadenza: Cadenza,
+  ) {}
+
+  /** The real id of a seeded artifact by its mock key (a1, u1, …). */
+  id(key: string): string {
+    const id = this.cadenza.seed.ids[key] ?? this.cadenza.seed.own[key as OwnKey];
+    if (!id) throw new Error(`nothing was seeded as ${key}`);
+    return id;
+  }
+
+  async gotoLibrary(): Promise<void> {
+    await this.page.goto(paths.library());
+  }
+
+  async open(key: string): Promise<void> {
+    await this.page.goto(paths.artifact(this.id(key)));
+  }
+
+  async settings(section?: string): Promise<void> {
+    await this.page.goto(paths.settings(section));
+  }
+
+  /** Runs the real CLI as one of the scenario's agent sessions. */
+  agent(key: SessionKey): { run(args: string[]): Promise<CliResult>; json<T>(args: string[]): Promise<T> } {
+    const s = sessions[key];
+    const m = this.cadenza.seed.machines[s.machine];
+    return { run: (args) => m.run(s, args), json: (args) => m.json(s, args) };
+  }
+
+  /** Posts one more artifact as an agent, e.g. one that arrives while the app is open. */
+  arrive(key: string, seed: Parameters<Cadenza["seed"]["post"]>[1]): Promise<string> {
+    return this.cadenza.seed.post(key, seed);
+  }
+
+  // Library and sidebar.
+  get sidebar(): Locator {
+    return this.page.getByRole("navigation", { name: "Sidebar" });
+  }
+  get library(): Locator {
+    return this.page.getByRole("main");
+  }
+  get search(): Locator {
+    return this.page.getByRole("searchbox", { name: "Find an artifact" });
+  }
+  get filter(): Locator {
+    return this.page.getByRole("button", { name: /^Filter/ });
+  }
+  get groupBy(): Locator {
+    return this.page.getByRole("button", { name: /^Group by/ });
+  }
+  /** The line above the list: "2 of 12 · Needs you · vm0 Clear". */
+  get resultLine(): Locator {
+    return this.page.getByRole("status").filter({ hasText: / of \d+/ });
+  }
+  chip(name: string | RegExp): Locator {
+    return this.page.getByRole("button", { name, exact: typeof name === "string" ? false : undefined });
+  }
+  row(title: string | RegExp, within: Page | Locator = this.page): Locator {
+    return within.getByRole("link", { name: title });
+  }
+  heading(name: string | RegExp): Locator {
+    return this.page.getByRole("heading", { name });
+  }
+
+  /** Picks one option in the Filter dropdown (sections Who / Where / Also / From). */
+  async pickFilter(option: string | RegExp): Promise<void> {
+    if (!(await this.menu.isVisible())) await this.filter.click();
+    await this.menu
+      .getByRole("menuitemcheckbox", { name: option })
+      .or(this.menu.getByRole("menuitemradio", { name: option }))
+      .click();
+  }
+
+  // Menus, dialogs and messages.
+  get menu(): Locator {
+    return this.page.getByRole("menu");
+  }
+  /** The ⋯ button of the artifact (or the library, on the library page). */
+  get more(): Locator {
+    return this.page.getByRole("banner").getByRole("button", { name: "More" });
+  }
+  async menuItem(name: string | RegExp): Promise<void> {
+    await this.menu.getByRole("menuitem", { name }).click();
+  }
+  /** ⋯ → item, on the artifact or library header. */
+  async moreMenu(item: string | RegExp): Promise<void> {
+    await this.more.click();
+    await this.menuItem(item);
+  }
+  /** A row's own ⋯ menu → item. */
+  async rowMenu(title: string | RegExp, item: string | RegExp): Promise<void> {
+    const row = this.row(title).first();
+    await row.hover();
+    await row.locator("..").getByRole("button", { name: "More" }).click();
+    await this.menuItem(item);
+  }
+  /** The + button: New canvas, Open a link, Open a .cadenza file. */
+  async add(item: string | RegExp): Promise<void> {
+    await this.page.getByRole("button", { name: "Add a canvas or files" }).click();
+    await this.page
+      .getByRole("button", { name: item })
+      .or(this.page.getByRole("menuitem", { name: item }))
+      .first()
+      .click();
+  }
+  dialog(name?: string | RegExp): Locator {
+    return name ? this.page.getByRole("dialog", { name }) : this.page.getByRole("dialog");
+  }
+  /** A message (toast) at the bottom: "Approved. Sent to Claude Code", with Undo. */
+  toast(text: string | RegExp): Locator {
+    return this.page.getByRole("status").filter({ hasText: text });
+  }
+  async undo(): Promise<void> {
+    await this.page.getByRole("button", { name: "Undo" }).last().click();
+  }
+  button(name: string | RegExp): Locator {
+    return this.page.getByRole("button", { name });
+  }
+
+  // Artifact page.
+  /** The header path: vm0 › shop-web › title. */
+  get crumbs(): Locator {
+    return this.page.getByRole("navigation", { name: "Where this is" });
+  }
+  get artifact(): Locator {
+    return this.page.getByRole("article", { name: "Artifact" }).or(this.page.getByRole("region", { name: "Artifact" }));
+  }
+  /** The card where an agent asks: a question, a review, or an access request. */
+  card(text: string | RegExp): Locator {
+    return this.page.getByRole("region").filter({ hasText: text }).last();
+  }
+
+  /** Presses a single-key shortcut with focus on the page body (not in a field). */
+  async key(k: string): Promise<void> {
+    await this.page.keyboard.press(k);
+  }
+}

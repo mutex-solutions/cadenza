@@ -1,0 +1,122 @@
+import { expect, guideCase } from "../src/fixtures.ts";
+
+// Test guide group "Library" (design/test-guide.html).
+
+guideCase("lib-land", "Landing on the web", ["library"], async ({ app }) => {
+  await app.gotoLibrary();
+  await expect(app.heading(/^Library/)).toBeVisible();
+  await expect(app.search).toBeVisible();
+  await expect(app.filter).toBeVisible();
+  await expect(app.heading("vm0")).toBeVisible();
+  await expect(app.heading("macbook")).toBeVisible();
+  await expect(app.row(/Checkout redesign/)).toBeVisible();
+});
+
+guideCase("lib-filter", "Filters and the result line", ["library"], async ({ app, page }) => {
+  await app.gotoLibrary();
+  await app.chip(/^Needs you/).click();
+  await app.pickFilter("vm0");
+  await page.keyboard.press("Escape");
+  await expect(app.resultLine).toContainText("Needs you");
+  await expect(app.resultLine).toContainText("vm0");
+  await expect(app.row(/Pick a job queue/)).toBeHidden();
+  await app.resultLine.getByRole("button", { name: "Clear" }).click();
+  await expect(app.resultLine).toBeHidden();
+  await expect(app.search).toBeFocused();
+});
+
+guideCase("lib-chips", "Public, Agents can read, Approved", ["library", "sharing"], async ({ app, page }) => {
+  await app.gotoLibrary();
+  for (const option of ["Public", "Agents can read", "Approved"]) {
+    await app.pickFilter(option);
+    await page.keyboard.press("Escape");
+    await expect(app.resultLine).toContainText(option);
+    await app.resultLine.getByRole("button", { name: "Clear" }).click();
+  }
+});
+
+guideCase("lib-search", "Search", ["library"], async ({ app }) => {
+  await app.gotoLibrary();
+  await app.search.fill("check");
+  await expect(app.resultLine).toContainText(/\d+ of \d+ match “check”/);
+  await expect(app.row(/Checkout redesign/)).toBeVisible();
+  await expect(app.row(/Pick a job queue/)).toBeHidden();
+  await app.search.fill("codex");
+  await expect(app.row(/Pick a job queue/)).toBeVisible();
+  await app.search.fill("verdict");
+  await expect(app.row(/Checkout tests/)).toBeVisible();
+});
+
+guideCase("lib-groupby", "Group by and From agents", ["library"], async ({ app, page }) => {
+  await app.gotoLibrary();
+  await app.groupBy.click();
+  await app.menu.getByRole("menuitemradio", { name: "Author" }).click();
+  await expect(app.heading("From agents")).toBeVisible();
+  await app.groupBy.click();
+  await app.menu.getByRole("menuitemradio", { name: "None" }).click();
+  await expect(app.heading("vm0")).toBeHidden();
+  await app.pickFilter("From agents");
+  await page.keyboard.press("Escape");
+  await expect(app.resultLine).toContainText("From agents");
+  await page.reload();
+  await expect(app.groupBy).toHaveAccessibleName(/None/);
+  await app.groupBy.click();
+  await app.menu.getByRole("menuitemradio", { name: "Machine" }).click();
+});
+
+guideCase("lib-order", "Groups stay in place", ["library"], async ({ app, page }) => {
+  await app.gotoLibrary();
+  const groups = page.getByRole("heading", { level: 3 });
+  const before = await groups.allTextContents();
+  await app.arrive("lib-order", { session: "s3", title: "Retry queue load test", template: "test-report" });
+  await expect(app.row(/Retry queue load test/)).toBeVisible({ timeout: 15_000 });
+  expect(await groups.allTextContents()).toEqual(before);
+  const macbook = page.getByRole("region", { name: /macbook/ });
+  await expect(macbook.getByRole("link").first()).toContainText("Retry queue load test");
+});
+
+guideCase("lib-star", "Star and fold", ["library", "artifact"], async ({ app, page }) => {
+  await app.open("a1");
+  await app.moreMenu("Star");
+  await expect(app.sidebar.getByRole("heading", { name: /Starred/ })).toBeVisible();
+  await app.undo();
+  await expect(app.sidebar.getByRole("heading", { name: /Starred/ })).toBeHidden();
+  await app.sidebar.getByRole("button", { name: /vm0/ }).click();
+  await page.reload();
+  await expect(app.row(/Checkout redesign/, app.sidebar)).toBeHidden();
+  await app.sidebar.getByRole("button", { name: /vm0/ }).click();
+});
+
+guideCase("lib-rowmenu", "A menu on each row", ["library"], async ({ app, page }) => {
+  await app.open("a1");
+  await app.rowMenu(/Checkout tests/, "Star");
+  await expect(app.toast(/Starred/)).toBeVisible();
+  await app.undo();
+  await app.row(/Checkout tests/, app.sidebar).click({ button: "right" });
+  await expect(app.menu.getByRole("menuitem", { name: "Copy id" })).toBeVisible();
+  await expect(app.menu.getByRole("menuitem", { name: "Delete" })).toBeHidden();
+  await page.keyboard.press("Escape");
+  await app.row(/Checkout tests/, app.sidebar).focus();
+  await page.keyboard.press(".");
+  await expect(app.menu).toBeVisible();
+});
+
+guideCase("lib-arrive", "A new artifact arrives", ["library"], async ({ app, page }) => {
+  await app.gotoLibrary();
+  await page.mouse.wheel(0, 2000);
+  await app.arrive("lib-arrive", { session: "s1", title: "Promo field A/B test", template: "experiment" });
+  await expect(app.button(/1 new artifact/)).toBeVisible({ timeout: 15_000 });
+  await app.button(/1 new artifact/).click();
+  await expect(app.row(/Promo field A\/B test/)).toBeInViewport();
+});
+
+guideCase("lib-rows", "Rows read cleanly", ["library"], async ({ app, page }) => {
+  for (const width of [412, 884, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await app.gotoLibrary();
+    for (const name of await page.getByRole("link").allTextContents()) {
+      expect(name.trim()).not.toMatch(/·$/);
+      expect(name).not.toMatch(/^\s*[A-Z]\s/);
+    }
+  }
+});
