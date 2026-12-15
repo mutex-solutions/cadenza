@@ -136,7 +136,7 @@ func initialize(ctx context.Context, cfg Config, version Version, log *slog.Logg
 		cleanup()
 		return nil, nil, err
 	}
-	fileshareService, err := usecase.NewFileShare(libraryService, filesService, blobStore, fileshareSettings, clock, privateKey)
+	fileshareService, err := usecase.NewFileShare(libraryService, filesService, blobStore, fileshareSettings, clock, privateKey, service)
 	if err != nil {
 		cleanup()
 		return nil, nil, err

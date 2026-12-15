@@ -8,6 +8,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/notifydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 	"github.com/mutex-solutions/cadenza/internal/usecase/fileshare"
 	"github.com/mutex-solutions/cadenza/internal/usecase/legal"
@@ -30,12 +31,13 @@ func NewLegal(ctx context.Context, s Settings, repo legal.Repo, clock kernel.Clo
 
 // NewFileShare builds export and opening of .cadenza files, signed with key.
 func NewFileShare(lib *library.Service, fs *files.Service, blobs files.BlobStore, settings fileshare.Settings,
-	clock kernel.Clock, key ed25519.PrivateKey) (*fileshare.Service, error) {
+	clock kernel.Clock, key ed25519.PrivateKey, accounts *account.Service) (*fileshare.Service, error) {
 	rw, ok := blobs.(fileshare.Blobs)
 	if !ok {
 		return nil, fmt.Errorf("file storage %T cannot read and write files", blobs)
 	}
-	return fileshare.NewService(fileshare.Deps{Library: lib, Files: fs, Blobs: rw, Settings: settings, Clock: clock, Key: key}), nil
+	return fileshare.NewService(fileshare.Deps{Library: lib, Files: fs, Blobs: rw, Settings: settings, Clock: clock, Key: key,
+		Quota: accounts}), nil
 }
 
 // NewLinks reads pasted links on this server's host.
