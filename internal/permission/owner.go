@@ -151,6 +151,12 @@ func (s *Service) DecideRequest(ctx context.Context, owner kernel.OwnerID, id, d
 		if err := s.applyOutcome(ctx, r, rec, out); err != nil {
 			return err
 		}
+		// req was read before any lock, so another decision or a revoke may
+		// have closed it since: UpdateRequest changes only an open request
+		// and is a Conflict otherwise, which rolls back the grant or mute
+		// above. It stays after applyOutcome's request lock: revoking takes
+		// that lock before it closes requests, so taking the request's row
+		// first would deadlock with it.
 		if err := r.UpdateRequest(ctx, req); err != nil {
 			return err
 		}

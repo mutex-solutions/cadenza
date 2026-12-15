@@ -170,6 +170,8 @@ func (r *repo) CreateRequest(ctx context.Context, x *permission.Request) error {
 	return wrap(err, "create access request")
 }
 
+// SessionLive is true for a session that isn't revoked on a machine that
+// isn't removed.
 func (r *repo) SessionLive(ctx context.Context, owner kernel.OwnerID, sessionID string) (bool, error) {
 	n, err := r.q.CountLiveSessions(ctx, db.CountLiveSessionsParams{OwnerID: string(owner), SessionID: sessionID})
 	return n > 0, wrap(err, "check the session")
@@ -206,8 +208,15 @@ func (r *repo) GetRequest(ctx context.Context, owner kernel.OwnerID, id string) 
 }
 
 func (r *repo) UpdateRequest(ctx context.Context, x *permission.Request) error {
-	return wrap(r.q.UpdateAccessRequest(ctx, db.UpdateAccessRequestParams{Status: x.Status, DecidedAt: nullMS(x.DecidedAt),
-		OwnerID: string(x.Owner), ID: x.ID}), "update access request")
+	n, err := r.q.UpdateAccessRequest(ctx, db.UpdateAccessRequestParams{Status: x.Status, DecidedAt: nullMS(x.DecidedAt),
+		OwnerID: string(x.Owner), ID: x.ID})
+	if err != nil {
+		return wrap(err, "update access request")
+	}
+	if n == 0 {
+		return kernel.Conflict("the request was answered or closed meanwhile").WithFix("reload the requests")
+	}
+	return nil
 }
 
 func (r *repo) OpenRequest(ctx context.Context, owner kernel.OwnerID, sessionID, artifactID string) (*permission.Request, error) {
@@ -306,10 +315,42 @@ func (r *repo) EndSessionAccess(ctx context.Context, owner kernel.OwnerID, sessi
 	}
 	out := make([]access.EndedAccess, 0, len(grants)+len(reqs))
 	for _, g := range grants {
-		out = append(out, access.EndedAccess{Kind: spec.EventAccessRevoked, ArtifactID: g.ArtifactID, RefID: g.ID})
+		out = append(out, access.EndedAccess{Kind: spec.EventAccessRevoked, ArtifactID: g.ArtifactID, RefID: g.ID, SessionID: sessionID})
 	}
 	for _, q := range reqs {
-		out = append(out, access.EndedAccess{Kind: spec.EventAccessDecided, ArtifactID: q.ArtifactID, RefID: q.ID})
+		out = append(out, access.EndedAccess{Kind: spec.EventAccessDecided, ArtifactID: q.ArtifactID, RefID: q.ID, SessionID: sessionID})
+	}
+	return out, nil
+}
+
+// EndMachineAccess is part of the access store: a removed machine's grants
+// and its sessions' go, and their open requests close, in the removal's
+// transaction (which holds the machine's request lock).
+func (r *repo) EndMachineAccess(ctx context.Context, owner kernel.OwnerID, machineID string) ([]access.EndedAccess, error) {
+	grants, err := r.q.MachineGrants(ctx, db.MachineGrantsParams{OwnerID: string(owner), MachineID: machineID})
+	if err != nil {
+		return nil, wrap(err, "list the machine's grants")
+	}
+	reqs, err := r.q.MachineOpenRequests(ctx, db.MachineOpenRequestsParams{OwnerID: string(owner), MachineID: machineID})
+	if err != nil {
+		return nil, wrap(err, "list the machine's requests")
+	}
+	if err := r.q.DeleteMachineGrants(ctx, db.DeleteMachineGrantsParams{OwnerID: string(owner), MachineID: machineID}); err != nil {
+		return nil, wrap(err, "remove the machine's grants")
+	}
+	if err := r.q.CloseMachineRequests(ctx, db.CloseMachineRequestsParams{OwnerID: string(owner), MachineID: machineID}); err != nil {
+		return nil, wrap(err, "close the machine's requests")
+	}
+	out := make([]access.EndedAccess, 0, len(grants)+len(reqs))
+	for _, g := range grants {
+		e := access.EndedAccess{Kind: spec.EventAccessRevoked, ArtifactID: g.ArtifactID, RefID: g.ID}
+		if g.Scope == spec.ScopeSession {
+			e.SessionID = g.SubjectID
+		}
+		out = append(out, e)
+	}
+	for _, q := range reqs {
+		out = append(out, access.EndedAccess{Kind: spec.EventAccessDecided, ArtifactID: q.ArtifactID, RefID: q.ID, SessionID: q.SessionID})
 	}
 	return out, nil
 }

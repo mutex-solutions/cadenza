@@ -76,9 +76,15 @@ func parallel(fn func(i int)) {
 	wg.Wait()
 }
 
-// liveSession stores a live agent session with this id on machineID.
+// liveSession stores a live agent session with this id on machineID, and
+// the machine if it isn't stored yet.
 func liveSession(t *testing.T, s Store, machineID, id string) {
 	t.Helper()
-	must(t, s.Access().CreateAgentSession(ctx, &access.AgentSession{ID: id, Owner: owner, MachineID: machineID, Agent: "claude-code",
+	a := s.Access()
+	if _, err := a.GetMachine(ctx, owner, machineID); kernel.Is(err, kernel.KindNotFound) {
+		must(t, a.CreateMachine(ctx, &access.Machine{ID: machineID, Owner: owner, Name: "vm", KeyHash: kernel.NewID("k"),
+			CreatedAt: t0, LastSeenAt: t0}))
+	}
+	must(t, a.CreateAgentSession(ctx, &access.AgentSession{ID: id, Owner: owner, MachineID: machineID, Agent: "claude-code",
 		ExternalID: id, KeyHash: kernel.NewID("k"), CreatedAt: t0, LastUsedAt: t0}))
 }

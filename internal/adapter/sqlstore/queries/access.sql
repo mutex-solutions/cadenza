@@ -25,10 +25,24 @@ SELECT * FROM machines WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id)
 -- name: GetMachineByKeyHash :one
 SELECT * FROM machines WHERE key_hash = sqlc.arg(key_hash);
 
--- name: UpdateMachine :exec
-UPDATE machines SET name = sqlc.arg(name), key_hash = sqlc.arg(key_hash), last_seen_at = sqlc.arg(last_seen_at),
-  removed_at = sqlc.narg(removed_at)
-WHERE id = sqlc.arg(id);
+-- Machines change one column at a time, and only while not removed: no
+-- write puts back a removed_at it read before the machine was removed.
+
+-- name: TouchMachine :exec
+UPDATE machines SET last_seen_at = sqlc.arg(last_seen_at)
+WHERE id = sqlc.arg(id) AND removed_at IS NULL;
+
+-- name: RenameMachine :execrows
+UPDATE machines SET name = sqlc.arg(name)
+WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND removed_at IS NULL;
+
+-- name: SetMachineKey :execrows
+UPDATE machines SET key_hash = sqlc.arg(key_hash)
+WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND removed_at IS NULL;
+
+-- name: RemoveMachine :execrows
+UPDATE machines SET removed_at = sqlc.arg(removed_at)
+WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND removed_at IS NULL;
 
 -- name: ListMachines :many
 SELECT m.id, m.owner_id, m.name, m.key_hash, m.created_at, m.last_seen_at, m.removed_at,
@@ -48,10 +62,12 @@ SELECT * FROM pairings WHERE id = sqlc.arg(id);
 -- name: GetPendingPairingByCode :one
 SELECT * FROM pairings WHERE code = sqlc.arg(code) AND status = 'pending' ORDER BY created_at DESC LIMIT 1;
 
--- name: UpdatePairing :exec
+-- name: UpdatePairing :execrows
+-- Moves a pairing on from the status it was read with; none if it moved on
+-- meanwhile, so two approvals or claims of one pairing can't both win.
 UPDATE pairings SET status = sqlc.arg(status), owner_id = sqlc.arg(owner_id), machine_id = sqlc.arg(machine_id),
   machine_name = sqlc.arg(machine_name)
-WHERE id = sqlc.arg(id);
+WHERE id = sqlc.arg(id) AND status = sqlc.arg(from_status);
 
 -- name: GetAgentSessionByExternal :one
 SELECT * FROM agent_sessions
@@ -68,10 +84,23 @@ INSERT INTO agent_sessions (id, owner_id, machine_id, agent, external_id, cwd, r
 VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(machine_id), sqlc.arg(agent), sqlc.arg(external_id), sqlc.arg(cwd),
   sqlc.arg(repo), sqlc.arg(key_hash), sqlc.arg(created_at), sqlc.arg(last_used_at), sqlc.narg(revoked_at));
 
--- name: UpdateAgentSession :exec
-UPDATE agent_sessions SET cwd = sqlc.arg(cwd), repo = sqlc.arg(repo), key_hash = sqlc.arg(key_hash),
-  last_used_at = sqlc.arg(last_used_at), revoked_at = sqlc.narg(revoked_at)
-WHERE id = sqlc.arg(id);
+-- Agent sessions too change only the columns a use case owns, and only
+-- while not revoked: no write puts back a revoked_at read before the revoke.
+
+-- name: TouchAgentSession :exec
+UPDATE agent_sessions SET last_used_at = sqlc.arg(last_used_at)
+WHERE id = sqlc.arg(id) AND revoked_at IS NULL;
+
+-- name: RekeyAgentSession :execrows
+-- A new key for a live session; an empty cwd or repo keeps the stored one.
+UPDATE agent_sessions SET key_hash = sqlc.arg(key_hash), last_used_at = sqlc.arg(last_used_at),
+  cwd = CASE WHEN CAST(sqlc.arg(cwd) AS TEXT) = '' THEN cwd ELSE CAST(sqlc.arg(cwd) AS TEXT) END,
+  repo = CASE WHEN CAST(sqlc.arg(repo) AS TEXT) = '' THEN repo ELSE CAST(sqlc.arg(repo) AS TEXT) END
+WHERE id = sqlc.arg(id) AND revoked_at IS NULL;
+
+-- name: RevokeAgentSession :execrows
+UPDATE agent_sessions SET revoked_at = sqlc.arg(revoked_at)
+WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND revoked_at IS NULL;
 
 -- name: ListAgentSessions :many
 SELECT s.id, s.owner_id, s.machine_id, s.agent, s.external_id, s.cwd, s.repo, s.key_hash, s.created_at, s.last_used_at, s.revoked_at,
