@@ -122,7 +122,12 @@ func sameTables(snapshot, schema []string) error {
 	return nil
 }
 
-// emptyDatabase refuses a database with tables, or drops them when forced.
+// BeforeRestoreSchema holds the tables a forced restore replaced, until the
+// next forced restore.
+const BeforeRestoreSchema = "cadenza_before_restore"
+
+// emptyDatabase refuses a database with tables or, when forced, moves them
+// into BeforeRestoreSchema, so a mistaken --force can still be undone.
 func emptyDatabase(ctx context.Context, conn *pgx.Conn, force bool) error {
 	rows, err := conn.Query(ctx, `SELECT tablename FROM pg_tables WHERE schemaname = current_schema()`)
 	if err != nil {
@@ -134,11 +139,15 @@ func emptyDatabase(ctx context.Context, conn *pgx.Conn, force bool) error {
 	}
 	if !force {
 		return kernel.Conflict("the database already has %d tables", len(tables)).
-			WithFix("restore into an empty database, or pass --force to drop its tables first")
+			WithFix("restore into an empty database, or pass --force to move its tables aside first")
+	}
+	keep := pgx.Identifier{BeforeRestoreSchema}.Sanitize()
+	if _, err := conn.Exec(ctx, "DROP SCHEMA IF EXISTS "+keep+" CASCADE; CREATE SCHEMA "+keep); err != nil {
+		return fmt.Errorf("make the schema %s: %w", BeforeRestoreSchema, err)
 	}
 	for _, t := range tables {
-		if _, err := conn.Exec(ctx, "DROP TABLE IF EXISTS "+pgx.Identifier{t}.Sanitize()+" CASCADE"); err != nil {
-			return fmt.Errorf("drop table %s: %w", t, err)
+		if _, err := conn.Exec(ctx, "ALTER TABLE "+pgx.Identifier{t}.Sanitize()+" SET SCHEMA "+keep); err != nil {
+			return fmt.Errorf("move table %s aside: %w", t, err)
 		}
 	}
 	return nil

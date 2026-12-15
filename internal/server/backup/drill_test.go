@@ -297,9 +297,39 @@ func TestRestoreDrill(t *testing.T) {
 			same(t, eng, src, dst)
 			// New rows get new numbers after a restore.
 			restored := eng.open(t, dst)
-			defer restored.Close()
 			seed(t, restored, dst.BlobDir, "second")
+			if err := restored.Close(); err != nil {
+				t.Fatal(err)
+			}
+			keptAside(t, eng, dst, out)
 		})
+	}
+}
+
+// keptAside restores again with --force and checks that the replaced
+// database was kept aside, not dropped.
+func keptAside(t *testing.T, eng engine, dst backup.Target, out string) {
+	t.Helper()
+	if _, err := backup.Restore(ctx, dst, out, true); err != nil {
+		t.Fatal(err)
+	}
+	q := `SELECT COUNT(*) FROM pg_tables WHERE schemaname = '` + postgres.BeforeRestoreSchema + `'`
+	if eng.name == "sqlite" {
+		q = `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table'`
+		db, err := sql.Open("sqlite", "file:"+strings.TrimPrefix(dst.Database, "sqlite:")+sqlite.BeforeRestoreSuffix+"?mode=ro")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer db.Close()
+		var n int
+		if err := db.QueryRow(q).Scan(&n); err != nil || n == 0 {
+			t.Fatalf("the replaced database was not kept: %d %v", n, err)
+		}
+		return
+	}
+	var n int
+	if err := eng.raw(t, dst).QueryRow(q).Scan(&n); err != nil || n == 0 {
+		t.Fatalf("the replaced tables were not kept: %d %v", n, err)
 	}
 }
 
