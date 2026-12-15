@@ -21,7 +21,7 @@ func TestNewChecksTheConfig(t *testing.T) {
 			t.Errorf("%+v was accepted", c)
 		}
 	}
-	m, err := New(Config{URL: "smtps://u:p@mail.example.com", From: "Cadenza <c@example.com>"})
+	m, err := New(Config{URL: "smtps://u@mail.example.com", From: "Cadenza <c@example.com>"})
 	if err != nil || m.addr != "mail.example.com:465" || !m.implicitTLS || m.user != "u" || !m.Enabled() {
 		t.Fatalf("smtps: %+v %v", m, err)
 	}
