@@ -15,6 +15,10 @@ type Service struct {
 	clock kernel.Clock
 	pub   Publisher
 	gate  Gate
+	// local turns on device approval (EnableLocalMode); consoleHash is the
+	// server console's key.
+	local       bool
+	consoleHash string
 }
 
 // Gate says whether an account may use the server at all (package account).
@@ -105,8 +109,33 @@ func (s *Service) Authenticate(ctx context.Context, token string) (*Principal, e
 		return s.authMachine(ctx, token)
 	case strings.HasPrefix(token, PrefixSession):
 		return s.authSession(ctx, token)
+	case strings.HasPrefix(token, PrefixConsole):
+		return s.authConsole(ctx, token)
 	}
 	return nil, kernel.Unauthorized("not a Cadenza key")
+}
+
+// authWeb resolves a session of a device approved in Local mode (web_sessions).
+func (s *Service) authWeb(ctx context.Context, token string) (*Principal, error) {
+	ws, err := s.store.GetWebSession(ctx, kernel.HashSecret(token))
+	if kernel.Is(err, kernel.KindNotFound) {
+		return nil, kernel.Unauthorized("logged out").WithFix("log in again")
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !s.clock.Now().Before(ws.ExpiresAt) {
+		return nil, kernel.Unauthorized("your login expired").WithFix("log in again")
+	}
+	if err := s.checkGate(ws.Owner); err != nil {
+		return nil, err
+	}
+	if ws.DeviceID != "" {
+		if err := s.checkDevice(ctx, ws.DeviceID); err != nil {
+			return nil, err
+		}
+	}
+	return &Principal{Role: RoleOwner, Owner: ws.Owner}, nil
 }
 
 func (s *Service) authMachine(ctx context.Context, token string) (*Principal, error) {

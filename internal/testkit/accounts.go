@@ -1,11 +1,7 @@
 package testkit
 
 import (
-	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
-	"io"
 	"sync"
 	"testing"
 
@@ -43,38 +39,12 @@ func (m *Mails) Last() account.Mail {
 	return m.Sent[len(m.Sent)-1]
 }
 
-// BlobBytes reads and writes the bytes in Blobs, as account.Blobs.
-type BlobBytes struct{ *Blobs }
-
-// Open returns a stored file's bytes.
-func (b BlobBytes) Open(_ context.Context, sha string) (io.ReadCloser, error) {
-	data, ok := b.Get(sha)
-	if !ok {
-		return nil, kernel.NotFound("file %s is not stored", sha)
-	}
-	return io.NopCloser(bytes.NewReader(data)), nil
-}
-
-// Put stores bytes after checking their size and hash.
-func (b BlobBytes) Put(_ context.Context, sha string, size int64, r io.Reader) error {
-	data, err := io.ReadAll(io.LimitReader(r, size+1))
-	if err != nil {
-		return err
-	}
-	sum := sha256.Sum256(data)
-	if int64(len(data)) != size || hex.EncodeToString(sum[:]) != sha {
-		return kernel.Invalid("file %s does not match", sha)
-	}
-	b.Blobs.Put(sha, data)
-	return nil
-}
-
 // newAccounts wires the account context onto e's store, in Public mode
 // unless mode says otherwise.
 func (e *Env) newAccounts(t testing.TB, cfg account.Config) *account.Service {
 	t.Helper()
 	svc := account.NewService(account.Deps{Store: e.Store.Account(), Settings: e.Store.Settings(), Mailer: e.Mail,
-		Archive: e.Store.Archive(), Blobs: BlobBytes{e.Blobs}, Clock: e.Clock, Config: cfg})
+		Archive: e.Store.Archive(), Blobs: e.Blobs, Clock: e.Clock, Config: cfg})
 	if err := svc.Load(context.Background()); err != nil {
 		t.Fatal(err)
 	}

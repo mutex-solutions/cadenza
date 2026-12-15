@@ -88,9 +88,9 @@ describe("routes and menus", () => {
   it("builds the ⋯ menu for each kind", () => {
     const acts = { open: vi.fn(), edit: vi.fn(), copyId: vi.fn(), togglePublished: vi.fn() };
     const hints = (s: Parameters<typeof artifactMenu>[0]) => artifactMenu(s, acts).map((i) => i.hint);
-    expect(hints({ own: false, id: "t" })).toEqual(["c", "s", "w", "i"]);
-    expect(hints({ own: true, kind: "upload", id: "t" })).toEqual(["s", "w", "i", "r", "u", "d"]);
-    expect(hints({ own: true, kind: "canvas", id: "t" })).toEqual(["e", "s", "w", "i", "r", "u", "d"]);
+    expect(hints({ own: false, id: "t" })).toEqual(["c", "s", "w", "x", "i"]);
+    expect(hints({ own: true, kind: "upload", id: "t" })).toEqual(["s", "w", "x", "i", "r", "u", "d"]);
+    expect(hints({ own: true, kind: "canvas", id: "t" })).toEqual(["e", "s", "w", "x", "i", "r", "u", "d"]);
     const unpub = artifactMenu({ own: true, kind: "canvas", unpublished: true, id: "t" }, acts).find((i) => i.hint === "u");
     expect(unpub?.label).toBe("Publish again");
     artifactMenu({ own: true, kind: "canvas", id: "t" }, acts)

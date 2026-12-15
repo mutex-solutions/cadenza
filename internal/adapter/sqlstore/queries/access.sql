@@ -5,6 +5,16 @@ SELECT * FROM owners ORDER BY created_at LIMIT 1;
 INSERT INTO owners (id, password_hash, created_at) VALUES (sqlc.arg(id), sqlc.arg(password_hash), sqlc.arg(created_at))
 ON CONFLICT (id) DO UPDATE SET password_hash = excluded.password_hash;
 
+-- name: CreateWebSession :exec
+INSERT INTO web_sessions (token_hash, owner_id, created_at, expires_at, device_id)
+VALUES (sqlc.arg(token_hash), sqlc.arg(owner_id), sqlc.arg(created_at), sqlc.arg(expires_at), sqlc.arg(device_id));
+
+-- name: GetWebSession :one
+SELECT * FROM web_sessions WHERE token_hash = sqlc.arg(token_hash);
+
+-- name: DeleteWebSession :exec
+DELETE FROM web_sessions WHERE token_hash = sqlc.arg(token_hash);
+
 -- name: CreateMachine :exec
 INSERT INTO machines (id, owner_id, name, key_hash, created_at, last_seen_at, removed_at)
 VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(name), sqlc.arg(key_hash), sqlc.arg(created_at), sqlc.arg(last_seen_at), sqlc.narg(removed_at));

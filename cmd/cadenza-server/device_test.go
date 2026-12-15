@@ -1,0 +1,134 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/mutex-solutions/cadenza/internal/server"
+	"github.com/mutex-solutions/cadenza/internal/server/httpapi"
+	"github.com/mutex-solutions/cadenza/internal/spec"
+)
+
+// A phone asks to connect to a Local server, the server console approves
+// its code, and the phone's poll signs it in (R67).
+func TestDeviceApprovedFromTheConsole(t *testing.T) {
+	cfg, err := server.LoadConfig(func(k string) string {
+		return map[string]string{"CADENZA_DATA_DIR": t.TempDir()}[k]
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := server.New(context.Background(), cfg, "test", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	srv := httptest.NewServer(s.Handler())
+	defer srv.Close()
+	cfg.Addr = strings.TrimPrefix(srv.URL, "http://")
+
+	phone := api{base: srv.URL}
+	var v spec.Version
+	phone.call(t, "GET", "/v1/version", nil, &v)
+	if v.Mode != spec.ModeLocal {
+		t.Fatalf("mode %q", v.Mode)
+	}
+	phone.call(t, "POST", "/v1/auth/setup", spec.SetupInput{Password: "correct horse battery"}, nil)
+	var req spec.DeviceRequestOutput
+	phone.call(t, "POST", "/v1/trusted-devices/requests", spec.DeviceRequestInput{Name: "Pixel 9"}, &req)
+
+	if err := runDevice(cfg, []string{"approve"}); err == nil || !strings.Contains(err.Error(), "usage") {
+		t.Fatalf("approve without a code: %v", err)
+	}
+	if err := runDevice(cfg, []string{"list"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := runDevice(cfg, []string{"approve", req.Code}); err != nil {
+		t.Fatal(err)
+	}
+	var poll spec.DevicePollOutput
+	res := phone.call(t, "POST", "/v1/trusted-devices/requests/"+req.RequestID+"/poll", spec.DevicePollInput{Secret: req.Secret}, &poll)
+	session := sessionCookie(res.Cookies())
+	if poll.Status != spec.DeviceApproved || session == nil || session.Value != poll.Token {
+		t.Fatalf("poll: %+v cookies %v", poll, res.Cookies())
+	}
+	phone.cookie = session
+	phone.call(t, "GET", "/v1/me", nil, nil)
+	if err := runDevice(cfg, []string{"deny", req.Code}); err == nil {
+		t.Fatal("denying an approved code must fail")
+	}
+}
+
+func TestDeviceCommandNeedsLocalMode(t *testing.T) {
+	cfg := server.Config{Mode: spec.ModePublic}
+	if err := runDevice(cfg, []string{"list"}); err == nil || !strings.Contains(err.Error(), "Local mode") {
+		t.Fatalf("public: %v", err)
+	}
+	cfg = server.Config{Mode: spec.ModeLocal, DataDir: t.TempDir()}
+	if err := runDevice(cfg, []string{"list"}); err == nil || !strings.Contains(err.Error(), "console key") {
+		t.Fatalf("no key: %v", err)
+	}
+}
+
+func TestLoopbackAddr(t *testing.T) {
+	for in, want := range map[string]string{":8080": "127.0.0.1:8080", "0.0.0.0:80": "127.0.0.1:80", "[::]:80": "[::1]:80",
+		"100.64.0.2:7380": "100.64.0.2:7380"} {
+		if got := loopbackAddr(in); got != want {
+			t.Errorf("loopbackAddr(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// api is a client of the test server, signed in once it has a cookie.
+type api struct {
+	base   string
+	cookie *http.Cookie
+}
+
+// call makes one API call and fails the test on any status but 2xx.
+func (a api) call(t *testing.T, method, path string, in, out any) *http.Response {
+	t.Helper()
+	var body io.Reader
+	if in != nil {
+		b, _ := json.Marshal(in)
+		body = bytes.NewReader(b)
+	}
+	req, _ := http.NewRequestWithContext(context.Background(), method, a.base+path, body)
+	req.Header.Set("Content-Type", "application/json")
+	if a.cookie != nil {
+		req.AddCookie(a.cookie)
+	}
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode >= 300 {
+		b, _ := io.ReadAll(res.Body)
+		t.Fatalf("%s %s: %d %s", method, path, res.StatusCode, b)
+	}
+	if out != nil {
+		if err := json.NewDecoder(res.Body).Decode(out); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return res
+}
+
+// sessionCookie is the session cookie among a response's cookies (the CSRF
+// cookie comes with it).
+func sessionCookie(cs []*http.Cookie) *http.Cookie {
+	for _, c := range cs {
+		if c.Name == httpapi.CookieName {
+			return c
+		}
+	}
+	return nil
+}

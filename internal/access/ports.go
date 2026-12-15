@@ -19,6 +19,11 @@ type Repo interface {
 	GetOwner(ctx context.Context) (*Owner, error)  // the single owner
 	SaveOwner(ctx context.Context, o *Owner) error // insert or update
 
+	// Web sessions of devices approved in Local mode (device approval).
+	CreateWebSession(ctx context.Context, s *WebSession) error
+	GetWebSession(ctx context.Context, tokenHash string) (*WebSession, error)
+	DeleteWebSession(ctx context.Context, tokenHash string) error
+
 	SigninRepo
 
 	CreateMachine(ctx context.Context, m *Machine) error
@@ -65,6 +70,8 @@ type Repo interface {
 	// EndMachineAccess does the same for a machine being removed: the grants
 	// to it and to its sessions go, and its sessions' open requests close.
 	EndMachineAccess(ctx context.Context, owner kernel.OwnerID, machineID string) ([]EndedAccess, error)
+
+	DeviceRepo
 
 	AppendEvent(ctx context.Context, e *eventlog.Event) error
 }

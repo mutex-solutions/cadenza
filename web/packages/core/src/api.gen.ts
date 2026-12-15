@@ -257,6 +257,10 @@ export interface Device {
   last_ok_at: number;
 }
 
+export interface DeviceCodeInput {
+  code: string;
+}
+
 export interface DeviceInput {
   provider: string;
   token: unknown;
@@ -269,6 +273,28 @@ export interface DeviceList {
 
 export interface DeviceOutput {
   device_id: string;
+}
+
+export interface DevicePollInput {
+  secret: string;
+}
+
+export interface DevicePollOutput {
+  status: string;
+  device_id?: string;
+  token?: string;
+  expires?: number;
+}
+
+export interface DeviceRequestInput {
+  name: string;
+}
+
+export interface DeviceRequestOutput {
+  request_id: string;
+  code: string;
+  secret: string;
+  expires: number;
 }
 
 export interface DoneInput {
@@ -347,12 +373,37 @@ export interface EventList {
   last: number;
 }
 
+export interface ExportFileInput {
+  sender_name?: string;
+}
+
+export interface ExportFileOutput {
+  file: FileRef;
+  url: string;
+  sender_name: string;
+  note: string;
+}
+
+export interface FileOrigin {
+  sender: string;
+  fingerprint: string;
+  title: string;
+  version: number;
+  opened_at: number;
+}
+
 export interface FileRef {
   sha256: string;
   size: number;
   type: string;
   name: string;
   preview_sha256?: string;
+}
+
+export interface FileSender {
+  name: string;
+  fingerprint: string;
+  new: boolean;
 }
 
 export interface FileURL {
@@ -556,6 +607,20 @@ export interface NotificationLog {
   items: NotificationEntry[];
 }
 
+export interface OpenFileInput {
+  file: FileRef;
+  accept?: boolean;
+}
+
+export interface OpenFileOutput {
+  status: string;
+  title: string;
+  version: number;
+  files: number;
+  sender: FileSender;
+  artifact_id?: string;
+}
+
 export interface OpenRequestInput {
   reason?: string;
 }
@@ -616,6 +681,18 @@ export interface PasskeyView {
   created_at: number;
   last_used_at?: number;
   synced: boolean;
+}
+
+export interface PendingDevice {
+  id: string;
+  name: string;
+  code: string;
+  created_at: number;
+  expires: number;
+}
+
+export interface PendingDeviceList {
+  requests: PendingDevice[];
 }
 
 export interface PostView {
@@ -989,6 +1066,18 @@ export interface ThreadView {
   posts: PostView[];
   questions: QuestionView[];
   replies: ReplyView[];
+  origin?: FileOrigin;
+}
+
+export interface TrustedDevice {
+  id: string;
+  name: string;
+  created_at: number;
+  last_seen_at: number;
+}
+
+export interface TrustedDeviceList {
+  devices: TrustedDevice[];
 }
 
 export interface Upload {
@@ -1028,6 +1117,7 @@ export interface Version {
   min_cli_version: string;
   min_app_version: string;
   setup_needed: boolean;
+  mode: string;
   legal: Legal;
 }
 
@@ -1069,6 +1159,13 @@ export const endpoints = {
   "pair-poll": { method: "POST", path: "/v1/pair/{id}/poll", auth: "none", summary: "Check whether the owner approved the pairing; returns the machine key once." },
   "pair-approve": { method: "POST", path: "/v1/pair/approve", auth: "owner", summary: "Approve a pairing code and name the machine." },
   "session-key": { method: "POST", path: "/v1/sessions", auth: "machine", summary: "Get a key for one agent session." },
+  "trusted-device-request": { method: "POST", path: "/v1/trusted-devices/requests", auth: "none", summary: "Ask to connect a new phone or browser (Local mode); returns a code to approve on a trusted device." },
+  "trusted-device-poll": { method: "POST", path: "/v1/trusted-devices/requests/{id}/poll", auth: "none", summary: "Check whether the device was approved; returns its sign-in once." },
+  "trusted-device-requests": { method: "GET", path: "/v1/trusted-devices/requests", auth: "owner", summary: "Devices waiting for approval." },
+  "trusted-device-approve": { method: "POST", path: "/v1/trusted-devices/approve", auth: "owner", summary: "Approve the device showing this code." },
+  "trusted-device-deny": { method: "POST", path: "/v1/trusted-devices/deny", auth: "owner", summary: "Deny the device showing this code." },
+  "trusted-devices": { method: "GET", path: "/v1/trusted-devices", auth: "owner", summary: "Approved phones and browsers." },
+  "trusted-device-remove": { method: "DELETE", path: "/v1/trusted-devices/{id}", auth: "owner", summary: "Remove an approved device; it is signed out." },
   "version": { method: "GET", path: "/v1/version", auth: "none", summary: "Server and API version." },
   "setup": { method: "POST", path: "/v1/auth/setup", auth: "none", summary: "Set the owner password on first run. Fails once a password exists." },
   "login": { method: "POST", path: "/v1/auth/login", auth: "none", summary: "Log in with the owner password." },
@@ -1106,6 +1203,8 @@ export const endpoints = {
   "artifact-rename": { method: "POST", path: "/v1/artifacts/{id}/rename", auth: "owner", summary: "Rename one of your uploads or canvases." },
   "artifact-unpublish": { method: "POST", path: "/v1/artifacts/{id}/unpublish", auth: "owner", summary: "Take back one of your artifacts: agents see nothing of it until you publish it again." },
   "artifact-publish": { method: "POST", path: "/v1/artifacts/{id}/publish", auth: "owner", summary: "Publish an unpublished artifact again, as it was." },
+  "artifact-export": { method: "POST", path: "/v1/artifacts/{id}/export", auth: "owner", summary: "Save an artifact's latest version as one signed .cadenza file; returns a download link." },
+  "artifact-file-open": { method: "POST", path: "/v1/artifact-files/open", auth: "owner", summary: "Open an uploaded .cadenza file read-only; from someone new it shows who and what until accepted." },
   "artifact-delete": { method: "DELETE", path: "/v1/artifacts/{id}", auth: "owner", summary: "Delete an artifact, yours or an agent's: gone everywhere at once, its content and files removed for good after 7 days." },
   "retention": { method: "GET", path: "/v1/retention", auth: "owner", summary: "How long archived artifacts are kept." },
   "retention-set": { method: "POST", path: "/v1/retention", auth: "owner", summary: "Keep archived artifacts for good (0), or delete them 30 or 90 days after archiving." },
@@ -1191,6 +1290,13 @@ export interface EndpointTypes {
   "pair-poll": { input: PairPollInput; output: PairPollOutput };
   "pair-approve": { input: PairApproveInput; output: PairApproveOutput };
   "session-key": { input: SessionKeyInput; output: SessionKeyOutput };
+  "trusted-device-request": { input: DeviceRequestInput; output: DeviceRequestOutput };
+  "trusted-device-poll": { input: DevicePollInput; output: DevicePollOutput };
+  "trusted-device-requests": { input: void; output: PendingDeviceList };
+  "trusted-device-approve": { input: DeviceCodeInput; output: TrustedDevice };
+  "trusted-device-deny": { input: DeviceCodeInput; output: void };
+  "trusted-devices": { input: void; output: TrustedDeviceList };
+  "trusted-device-remove": { input: void; output: void };
   "version": { input: void; output: Version };
   "setup": { input: SetupInput; output: LoginOutput };
   "login": { input: LoginInput; output: LoginOutput };
@@ -1228,6 +1334,8 @@ export interface EndpointTypes {
   "artifact-rename": { input: RenameArtifactInput; output: void };
   "artifact-unpublish": { input: void; output: void };
   "artifact-publish": { input: void; output: void };
+  "artifact-export": { input: ExportFileInput; output: ExportFileOutput };
+  "artifact-file-open": { input: OpenFileInput; output: OpenFileOutput };
   "artifact-delete": { input: void; output: void };
   "retention": { input: void; output: Retention };
   "retention-set": { input: RetentionInput; output: Retention };
@@ -1323,4 +1431,11 @@ export const EventReplyDelivered = "reply.delivered";
 export const EventAgentReplied = "reply.agent_replied";
 export const EventMachineChanged = "machine.changed";
 export const EventStarChanged = "star.changed";
+export const EventDeviceChanged = "device.changed";
+export const ModeLocal = "local";
+export const ModePublic = "public";
+export const DevicePending = "pending";
+export const DeviceApproved = "approved";
+export const DeviceDenied = "denied";
+export const DeviceExpired = "expired";
 export const APIVersion = 1;

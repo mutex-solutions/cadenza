@@ -110,6 +110,39 @@ func (q *Queries) CreatePairing(ctx context.Context, arg CreatePairingParams) er
 	return err
 }
 
+const createWebSession = `-- name: CreateWebSession :exec
+INSERT INTO web_sessions (token_hash, owner_id, created_at, expires_at, device_id)
+VALUES (?1, ?2, ?3, ?4, ?5)
+`
+
+type CreateWebSessionParams struct {
+	TokenHash string
+	OwnerID   string
+	CreatedAt int64
+	ExpiresAt int64
+	DeviceID  string
+}
+
+func (q *Queries) CreateWebSession(ctx context.Context, arg CreateWebSessionParams) error {
+	_, err := q.db.ExecContext(ctx, createWebSession,
+		arg.TokenHash,
+		arg.OwnerID,
+		arg.CreatedAt,
+		arg.ExpiresAt,
+		arg.DeviceID,
+	)
+	return err
+}
+
+const deleteWebSession = `-- name: DeleteWebSession :exec
+DELETE FROM web_sessions WHERE token_hash = ?1
+`
+
+func (q *Queries) DeleteWebSession(ctx context.Context, tokenHash string) error {
+	_, err := q.db.ExecContext(ctx, deleteWebSession, tokenHash)
+	return err
+}
+
 const getAgentSession = `-- name: GetAgentSession :one
 SELECT id, owner_id, machine_id, agent, external_id, cwd, repo, key_hash, created_at, last_used_at, revoked_at FROM agent_sessions WHERE owner_id = ?1 AND id = ?2
 `
@@ -285,6 +318,23 @@ func (q *Queries) GetPendingPairingByCode(ctx context.Context, code string) (Pai
 		&i.MachineName,
 		&i.CreatedAt,
 		&i.ExpiresAt,
+	)
+	return i, err
+}
+
+const getWebSession = `-- name: GetWebSession :one
+SELECT token_hash, owner_id, created_at, expires_at, device_id FROM web_sessions WHERE token_hash = ?1
+`
+
+func (q *Queries) GetWebSession(ctx context.Context, tokenHash string) (WebSession, error) {
+	row := q.db.QueryRowContext(ctx, getWebSession, tokenHash)
+	var i WebSession
+	err := row.Scan(
+		&i.TokenHash,
+		&i.OwnerID,
+		&i.CreatedAt,
+		&i.ExpiresAt,
+		&i.DeviceID,
 	)
 	return i, err
 }

@@ -8,7 +8,7 @@ import (
 func TestVersionOlder(t *testing.T) {
 	cases := map[[2]string]bool{{"0.1.0", "0.2.0"}: true, {"0.2.0", "0.1.9"}: false, {"v1.0.0", "1.0.0"}: false, {"dev", "9.9.9"}: false,
 		{"1.2", "1.2.1"}: true, {"1.10.0", "1.9.0"}: false, {"1.0.0", ""}: false, {"", "0.1.0"}: true, {"0.2.0-rc.1", "0.2.0"}: false,
-		{"af3c9d1", "0.1.0"}: false, {"af3c9d1-dirty", "0.1.0"}: false}
+		{"f8a38eb", "0.1.0"}: false, {"af3c9d1-dirty", "0.1.0"}: false}
 	for c, want := range cases {
 		if got := VersionOlder(c[0], c[1]); got != want {
 			t.Errorf("VersionOlder(%q, %q) = %v", c[0], c[1], got)

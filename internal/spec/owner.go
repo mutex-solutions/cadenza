@@ -12,6 +12,8 @@ type ThreadView struct {
 	Posts     []PostView     `json:"posts"`
 	Questions []QuestionView `json:"questions"`
 	Replies   []ReplyView    `json:"replies"`
+	// Origin is set on an artifact opened from a .cadenza file.
+	Origin *FileOrigin `json:"origin,omitempty"`
 }
 
 // PostView is one post as the owner sees it.

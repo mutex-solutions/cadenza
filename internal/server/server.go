@@ -30,6 +30,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/catalog"
 	"github.com/mutex-solutions/cadenza/internal/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/files"
+	"github.com/mutex-solutions/cadenza/internal/fileshare"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/legal"
 	"github.com/mutex-solutions/cadenza/internal/library"
@@ -77,7 +78,9 @@ type Server struct {
 	mailer  account.Mailer
 	legal   *legal.Service
 	library *library.Service // swept for deletion and retention
-	handler http.Handler
+	// fileShare exports and opens .cadenza files, also from the console.
+	fileShare *fileshare.Service
+	handler   http.Handler
 }
 
 // Option changes how New builds the server. Production passes none.
@@ -151,6 +154,13 @@ func (s *Server) build(ctx context.Context, version string) error {
 	}
 	accessSvc := access.NewService(s.store.Access(), clock, s.bus)
 	accessSvc.UseGate(accountSvc)
+	if s.cfg.Local() {
+		key := access.NewConsoleKey()
+		if err := writeConsoleKey(s.cfg.DataDir, key); err != nil {
+			return err
+		}
+		accessSvc.EnableLocalMode(key)
+	}
 	filesSvc := files.NewService(s.store.Files(), blobs, clock)
 	filesSvc.UseQuota(accountSvc)
 	catalogSvc := catalog.NewService(s.store.Catalog(), md, clock)
@@ -164,14 +174,17 @@ func (s *Server) build(ctx context.Context, version string) error {
 		TermsVersion: s.cfg.Hosted.Legal.TermsVersion}); err != nil {
 		return err
 	}
-	if s.signinSvc, err = s.signin(clock, accountSvc); err != nil {
+	if s.fileShare, err = s.newFileShare(ctx, librarySvc, filesSvc, blobs, clock); err != nil {
 		return err
 	}
 
+	if s.signinSvc, err = s.signin(clock, accountSvc); err != nil {
+		return err
+	}
 	api := httpapi.New(httpapi.Deps{Access: accessSvc, Signin: s.signinSvc, Accounts: accountSvc, Library: librarySvc, Permission: permSvc, Files: filesSvc, Catalog: catalogSvc,
-		Notify: s.notify, Events: s.store.Events(), Bus: s.bus, Clock: clock, Log: s.log, Version: version,
+		Notify: s.notify, FileShare: s.fileShare, Events: s.store.Events(), Bus: s.bus, Clock: clock, Log: s.log, Version: version,
 		MinCLIVersion: s.cfg.MinCLIVersion, MinAppVersion: s.cfg.MinAppVersion, SecureCookies: s.cfg.Secure(),
-		Legal: s.legal, LegalLinks: s.cfg.Hosted.Legal})
+		Mode: s.cfg.mode(), Legal: s.legal, LegalLinks: s.cfg.Hosted.Legal})
 	mcp := mcphttp.New(mcphttp.Deps{Access: accessSvc, Library: librarySvc, Files: filesSvc, Catalog: catalogSvc, Version: version})
 
 	mux := http.NewServeMux()
@@ -190,7 +203,8 @@ func (s *Server) build(ctx context.Context, version string) error {
 		mux.Handle("/", webapp.Handler())
 	}
 	site := takedowns(s.legal, s.cfg.Hosted.WebURL, s.crossOrigin(mux))
-	s.handler = observe.Handler(localOnly(s.secure(site), accountSvc.Mode), s.log, requests, "GET /healthz", "GET /metrics")
+	h := localOnly(s.secure(site), func() bool { return s.cfg.Local() || !accountSvc.Public() })
+	s.handler = observe.Handler(h, s.log, requests, "GET /healthz", "GET /metrics")
 	return nil
 }
 
@@ -356,7 +370,7 @@ func (s *Server) Run(ctx context.Context) error {
 	go s.sweep(ctx)
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ListenAndServe() }()
-	s.log.Info("cadenza server listening", "addr", s.cfg.Addr, "public_url", s.cfg.PublicURL)
+	s.log.Info("cadenza server listening", "addr", s.cfg.Addr, "public_url", s.cfg.PublicURL, "mode", s.cfg.mode())
 	select {
 	case err := <-errc:
 		return err

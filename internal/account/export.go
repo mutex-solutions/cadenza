@@ -114,7 +114,7 @@ func (e *exporter) row(table string, r Row) error {
 // files adds each file's bytes; a file missing from storage is listed.
 func (e *exporter) files(ctx context.Context, blobs Blobs) error {
 	for _, sha := range e.shas {
-		rc, err := blobs.Open(ctx, sha)
+		rc, err := blobs.ReadBlob(ctx, sha)
 		if kernel.Is(err, kernel.KindNotFound) {
 			e.man.Missing = append(e.man.Missing, sha)
 			continue

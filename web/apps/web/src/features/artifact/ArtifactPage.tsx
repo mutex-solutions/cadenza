@@ -93,6 +93,11 @@ export default function ArtifactPage({ id }: { id: string }) {
       <div className="cz-col">
         <h1 tabIndex={-1}>{t.title}</h1>
         <div className="cz-tempo">{artifactMeta(t)}</div>
+        {view.origin && (
+          <div className="cz-origin">
+            From a file · <b>{view.origin.sender}</b> · read-only
+          </div>
+        )}
         {!own && t.status === "active" && <div className="cz-state">Still working</div>}
         {access.access && access.access.rule !== "follow" && (
           <button type="button" className="cz-access-line" onClick={() => setDialog("who")}>

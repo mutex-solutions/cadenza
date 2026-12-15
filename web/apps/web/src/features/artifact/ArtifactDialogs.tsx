@@ -2,6 +2,7 @@ import type { PostView, ThreadSummary } from "@cadenza/core";
 import { navigate } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
 import { DeleteDialog } from "./DeleteDialog.tsx";
+import { ExportDialog } from "./fileshare/ExportDialog.tsx";
 import type { DialogName } from "./menuItems.ts";
 import type { Notify } from "./notify.ts";
 import { artifactPath } from "./paths.ts";
@@ -44,6 +45,18 @@ export function ArtifactDialogs({
           onChanged={() => void access.reload()}
         />
       ) : null;
+    case "export":
+      return (
+        <ExportDialog
+          id={id}
+          title={thread.title}
+          onClose={onClose}
+          onSaved={(name) => {
+            onClose();
+            notify.done(`Saved ${name}`);
+          }}
+        />
+      );
     case "share":
       return <ShareDialog title={thread.title} link={location.origin + artifactPath(id)} onClose={onClose} />;
     case "comment":

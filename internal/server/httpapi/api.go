@@ -20,6 +20,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/catalog"
 	"github.com/mutex-solutions/cadenza/internal/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/files"
+	"github.com/mutex-solutions/cadenza/internal/fileshare"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/legal"
 	"github.com/mutex-solutions/cadenza/internal/library"
@@ -48,11 +49,13 @@ type Deps struct {
 	Files      *files.Service
 	Catalog    *catalog.Service
 	Notify     *notify.Service
-	Events     eventlog.Reader
-	Bus        *eventlog.Bus
-	Clock      kernel.Clock
-	Log        *slog.Logger
-	Version    string
+	// FileShare exports and opens .cadenza files.
+	FileShare *fileshare.Service
+	Events    eventlog.Reader
+	Bus       *eventlog.Bus
+	Clock     kernel.Clock
+	Log       *slog.Logger
+	Version   string
 	// MinCLIVersion is the oldest CLI this server accepts; older CLIs are told to upgrade.
 	MinCLIVersion string
 	// MinAppVersion is the oldest phone app this server serves; the app
@@ -60,6 +63,8 @@ type Deps struct {
 	MinAppVersion string
 	// SecureCookies sets the Secure flag (true when served over HTTPS).
 	SecureCookies bool
+	// Mode is the server mode (spec.ModeLocal or spec.ModePublic), told to the apps.
+	Mode string
 	// Legal runs reports, takedowns and the terms people accept.
 	Legal *legal.Service
 	// LegalLinks are the terms, privacy, support and status addresses /v1/version shows.
@@ -86,7 +91,9 @@ func New(d Deps) *API {
 	maps.Copy(hs, a.signinAccountHandlers())
 	maps.Copy(hs, a.accountHandlers())
 	maps.Copy(hs, a.inviteHandlers())
+	maps.Copy(hs, a.deviceHandlers())
 	maps.Copy(hs, a.artifactHandlers())
+	maps.Copy(hs, a.fileShareHandlers())
 	maps.Copy(hs, a.legalHandlers())
 	for _, e := range spec.Endpoints {
 		h, ok := hs[e.Name]
@@ -154,7 +161,7 @@ func (a *API) wrap(e spec.Endpoint, h handler) http.Handler {
 // owner approves, with room for several machines behind one address.
 func attemptsPerMinute(endpoint string) int {
 	switch endpoint {
-	case "pair-poll":
+	case "pair-poll", "trusted-device-poll":
 		return 120
 	case "app-token": // phones behind one address renew every 15 minutes
 		return 60

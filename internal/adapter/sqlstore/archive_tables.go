@@ -70,6 +70,8 @@ var NotArchived = map[string]string{
 	"reports":           "the server's takedown reports",
 	"account_reports":   "the server's abuse reports",
 	"terms_acceptances": "terms are accepted again on the new server",
+	"trusted_devices":   "devices are approved again on the new server (R75)",
+	"device_requests":   "device approvals in progress",
 	"admin_log":         "the server's admin log",
 	"schema_migrations": "the database's own",
 	"deleted_artifacts": "artifacts waiting out their grace period before removal",

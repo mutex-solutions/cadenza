@@ -2,12 +2,11 @@ package s3
 
 import (
 	"context"
-	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"io"
 	"net/http"
-	"os"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
@@ -16,17 +15,16 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/media"
 )
 
-// Open reads a stored object's bytes (account export), the one time file
-// bytes pass through the server.
-func (s *Store) Open(ctx context.Context, sha string) (io.ReadCloser, error) {
-	if !media.ValidSHA256(sha) {
-		return nil, kernel.Invalid("s3: sha256 %q is not 64 lowercase hex characters", sha)
+// ReadBlob opens a stored object's bytes, for packing a .cadenza file.
+func (s *Store) ReadBlob(ctx context.Context, sha256 string) (io.ReadCloser, error) {
+	if !media.ValidSHA256(sha256) {
+		return nil, kernel.Invalid("s3: sha256 %q is not 64 lowercase hex characters", sha256)
 	}
-	out, err := s.api.GetObject(ctx, &s3.GetObjectInput{Bucket: aws.String(s.bucket), Key: aws.String(media.ObjectKey(sha))})
+	out, err := s.api.GetObject(ctx, &s3.GetObjectInput{Bucket: aws.String(s.bucket), Key: aws.String(media.ObjectKey(sha256))})
 	if err != nil {
 		var status interface{ HTTPStatusCode() int }
 		if errors.As(err, &status) && status.HTTPStatusCode() == http.StatusNotFound {
-			return nil, kernel.NotFound("file %s is not stored", sha)
+			return nil, kernel.NotFound("file %s is not stored", sha256)
 		}
 		e := kernel.Unavailable("s3: reading object failed")
 		e.Err = err
@@ -35,34 +33,18 @@ func (s *Store) Open(ctx context.Context, sha string) (io.ReadCloser, error) {
 	return out.Body, nil
 }
 
-// Put stores bytes that must hash to sha and be size long (account import).
-// They are checked here first, so even a store without checksums gets only
-// matching bytes; the copy in a temporary file lets the SDK sign the body.
-func (s *Store) Put(ctx context.Context, sha string, size int64, r io.Reader) error {
-	if !media.ValidSHA256(sha) {
-		return kernel.Invalid("s3: sha256 %q is not 64 lowercase hex characters", sha)
+// WriteBlob stores bytes from an opened .cadenza file under their SHA-256;
+// the store checks the checksum where it can, and the reader fails on a
+// mismatch otherwise.
+func (s *Store) WriteBlob(ctx context.Context, sha256 string, size int64, r io.Reader) error {
+	raw, err := hex.DecodeString(sha256)
+	if err != nil || !media.ValidSHA256(sha256) {
+		return kernel.Invalid("s3: sha256 %q is not 64 lowercase hex characters", sha256)
 	}
-	tmp, err := os.CreateTemp("", "cadenza-import-*")
-	if err != nil {
-		return kernel.Internal(err, "s3: temporary file")
-	}
-	defer os.Remove(tmp.Name())
-	defer tmp.Close()
-	h := sha256.New()
-	n, err := io.Copy(io.MultiWriter(tmp, h), io.LimitReader(r, size+1))
-	if err != nil {
-		return kernel.Invalid("file %s: reading failed", sha)
-	}
-	if n != size || hex.EncodeToString(h.Sum(nil)) != sha {
-		return kernel.Invalid("file %s does not match its size or SHA-256", sha)
-	}
-	if _, err := tmp.Seek(0, io.SeekStart); err != nil {
-		return kernel.Internal(err, "s3: temporary file")
-	}
-	in := &s3.PutObjectInput{Bucket: aws.String(s.bucket), Key: aws.String(media.ObjectKey(sha)), Body: tmp,
+	in := &s3.PutObjectInput{Bucket: aws.String(s.bucket), Key: aws.String(media.ObjectKey(sha256)), Body: r,
 		ContentLength: aws.Int64(size)}
 	if s.checksum == ChecksumSHA256 {
-		in.ChecksumSHA256 = aws.String(checksumHeader(sha))
+		in.ChecksumSHA256 = aws.String(base64.StdEncoding.EncodeToString(raw))
 	}
 	if _, err := s.api.PutObject(ctx, in); err != nil {
 		e := kernel.Unavailable("s3: storing object failed")

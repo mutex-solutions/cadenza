@@ -26,6 +26,9 @@ type Config struct {
 	PublicURL string // how phones and agents reach this server, e.g. https://cadenza.example.com
 	Database  string // "sqlite:<path>" or "postgres://…"
 	DataDir   string // local files: the SQLite database and trial-mode blobs
+	// Mode is local or public (ADR-0011); LoadConfig settles it from
+	// CADENZA_MODE and the addresses (see resolveMode).
+	Mode string
 
 	S3 S3Config // object storage; when Bucket is empty, files are kept on local disk (trial mode)
 
@@ -75,6 +78,7 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		Addr:      get("CADENZA_ADDR", ":8080"),
 		PublicURL: strings.TrimRight(get("CADENZA_PUBLIC_URL", "http://localhost:8080"), "/"),
 		DataDir:   get("CADENZA_DATA_DIR", "./data"),
+		Mode:      strings.ToLower(get("CADENZA_MODE", "")),
 		S3: S3Config{
 			Endpoint: get("CADENZA_S3_ENDPOINT", ""), PublicEndpoint: get("CADENZA_S3_PUBLIC_ENDPOINT", ""),
 			Region: get("CADENZA_S3_REGION", "us-east-1"), Bucket: get("CADENZA_S3_BUCKET", ""),
@@ -98,7 +102,10 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		return c, err
 	}
 	c.Hosted = loadHosted(get, c.PublicURL)
-	return c, c.validate()
+	if err := c.validate(); err != nil {
+		return c, err
+	}
+	return c, c.resolveMode()
 }
 
 func (c Config) validate() error {

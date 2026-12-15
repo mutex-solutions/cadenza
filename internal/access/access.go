@@ -41,6 +41,15 @@ type Owner struct {
 	CreatedAt    time.Time
 }
 
+// WebSession is a logged-in browser or app.
+type WebSession struct {
+	TokenHash string
+	Owner     kernel.OwnerID
+	DeviceID  string // the approved device it belongs to (Local mode); "" for a password login
+	CreatedAt time.Time
+	ExpiresAt time.Time
+}
+
 // Machine is a paired computer or VM.
 type Machine struct {
 	ID         string

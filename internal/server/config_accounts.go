@@ -3,6 +3,7 @@ package server
 import (
 	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/account"
 )
@@ -19,7 +20,7 @@ type AccountsConfig struct {
 
 // loadAccounts reads the accounts settings through get.
 func loadAccounts(get func(k, def string) string) (AccountsConfig, error) {
-	c := AccountsConfig{Mode: get("CADENZA_MODE", ""), SMTPURL: get("CADENZA_SMTP_URL", ""), SMTPFrom: get("CADENZA_SMTP_FROM", "")}
+	c := AccountsConfig{Mode: strings.ToLower(strings.TrimSpace(get("CADENZA_MODE", ""))), SMTPURL: get("CADENZA_SMTP_URL", ""), SMTPFrom: get("CADENZA_SMTP_FROM", "")}
 	if c.Mode != "" && !account.ValidMode(c.Mode) {
 		return c, fmt.Errorf("CADENZA_MODE must be local or public")
 	}

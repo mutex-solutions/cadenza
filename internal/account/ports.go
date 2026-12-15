@@ -103,9 +103,9 @@ type Archive interface {
 // Blobs reads and writes file bytes for export and import, the one time
 // bytes pass through the server.
 type Blobs interface {
-	Open(ctx context.Context, sha256 string) (io.ReadCloser, error)
-	// Put stores bytes that must hash to sha256 and be size long.
-	Put(ctx context.Context, sha256 string, size int64, r io.Reader) error
+	ReadBlob(ctx context.Context, sha256 string) (io.ReadCloser, error)
+	// WriteBlob stores bytes that must hash to sha256 and be size long.
+	WriteBlob(ctx context.Context, sha256 string, size int64, r io.Reader) error
 }
 
 // Remover takes down what a report was about (a copy on a share host,

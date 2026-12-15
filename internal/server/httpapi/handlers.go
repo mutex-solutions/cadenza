@@ -164,7 +164,7 @@ func (a *API) handlers() map[string]handler {
 			if err != nil {
 				return err
 			}
-			return ok(w, spec.Version{Server: a.d.Version, API: spec.APIVersion, MinCLIVersion: a.d.MinCLIVersion, MinAppVersion: a.d.MinAppVersion, SetupNeeded: !has, Legal: a.d.LegalLinks})
+			return ok(w, spec.Version{Server: a.d.Version, API: spec.APIVersion, MinCLIVersion: a.d.MinCLIVersion, MinAppVersion: a.d.MinAppVersion, SetupNeeded: !has, Mode: a.d.Mode, Legal: a.d.LegalLinks})
 		},
 		"login": func(w http.ResponseWriter, r *http.Request, _ *access.Principal) error {
 			var in spec.LoginInput
@@ -181,13 +181,7 @@ func (a *API) handlers() map[string]handler {
 			a.clearSession(w)
 			return done(w, a.d.Signin.Signout(r.Context(), token))
 		},
-		"thread-view": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
-			out, err := a.d.Library.ThreadView(r.Context(), p.Owner, r.PathValue("id"))
-			if err != nil {
-				return err
-			}
-			return ok(w, out)
-		},
+		"thread-view": a.threadView,
 		"thread-read": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
 			return done(w, a.d.Library.MarkRead(r.Context(), p.Owner, r.PathValue("id")))
 		},

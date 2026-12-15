@@ -2,6 +2,7 @@ package access
 
 import (
 	"context"
+	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
@@ -10,6 +11,10 @@ import (
 // The device's last use is written at most once a minute.
 func (s *Service) authDevice(ctx context.Context, token string) (*Principal, error) {
 	d, err := s.store.GetSigninDeviceByToken(ctx, kernel.HashSecret(token))
+	if kernel.Is(err, kernel.KindNotFound) && strings.HasPrefix(token, PrefixWebSession) {
+		// A device approved in Local mode signs in with a web session.
+		return s.authWeb(ctx, token)
+	}
 	if kernel.Is(err, kernel.KindNotFound) {
 		return nil, kernel.Unauthorized("signed out").WithFix("sign in again")
 	}

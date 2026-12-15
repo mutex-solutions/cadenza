@@ -184,7 +184,7 @@ func (s *Service) putFiles(ctx context.Context, blobs map[string]*zip.File) erro
 		if err != nil {
 			return kernel.Invalid("the export is damaged: %s", f.Name)
 		}
-		err = s.d.Blobs.Put(ctx, sha, int64(f.UncompressedSize64), rc)
+		err = s.d.Blobs.WriteBlob(ctx, sha, int64(f.UncompressedSize64), rc)
 		rc.Close()
 		if err != nil {
 			return err

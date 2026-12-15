@@ -21,8 +21,25 @@ func (r *repo) GetOwner(ctx context.Context) (*access.Owner, error) {
 }
 
 func (r *repo) SaveOwner(ctx context.Context, o *access.Owner) error {
-	return wrap(r.q.UpsertOwner(ctx, db.UpsertOwnerParams{ID: string(o.ID), PasswordHash: o.PasswordHash, CreatedAt: ms(o.CreatedAt)}),
-		"save owner")
+	return wrap(r.q.UpsertOwner(ctx, db.UpsertOwnerParams{ID: string(o.ID), PasswordHash: o.PasswordHash, CreatedAt: ms(o.CreatedAt)}), "save owner")
+}
+
+func (r *repo) CreateWebSession(ctx context.Context, s *access.WebSession) error {
+	return wrap(r.q.CreateWebSession(ctx, db.CreateWebSessionParams{TokenHash: s.TokenHash, OwnerID: string(s.Owner),
+		CreatedAt: ms(s.CreatedAt), ExpiresAt: ms(s.ExpiresAt), DeviceID: s.DeviceID}), "create web session")
+}
+
+func (r *repo) GetWebSession(ctx context.Context, tokenHash string) (*access.WebSession, error) {
+	s, err := r.q.GetWebSession(ctx, tokenHash)
+	if err := notFound(err, "web session"); err != nil {
+		return nil, err
+	}
+	return &access.WebSession{TokenHash: s.TokenHash, Owner: kernel.OwnerID(s.OwnerID), DeviceID: s.DeviceID,
+		CreatedAt: tm(s.CreatedAt), ExpiresAt: tm(s.ExpiresAt)}, nil
+}
+
+func (r *repo) DeleteWebSession(ctx context.Context, tokenHash string) error {
+	return wrap(r.q.DeleteWebSession(ctx, tokenHash), "delete web session")
 }
 
 func toMachine(m db.Machine) *access.Machine {

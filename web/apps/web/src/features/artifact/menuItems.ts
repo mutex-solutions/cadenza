@@ -1,7 +1,7 @@
 import type { MenuItem } from "./ui/Menu.tsx";
 
 /** The dialogs the artifact ⋯ menu opens. */
-export type DialogName = "comment" | "share" | "who" | "rename" | "delete";
+export type DialogName = "comment" | "share" | "who" | "rename" | "delete" | "export";
 
 export interface MenuState {
   /** Your own upload or canvas. */
@@ -31,6 +31,7 @@ export function artifactMenu(s: MenuState, a: MenuActions): MenuItem[] {
     s.own && s.kind === "canvas" && { label: "Edit", hint: "e", onSelect: a.edit },
     { label: "Share", hint: "s", onSelect: () => a.open("share") },
     { label: "Who can read this", sub: s.access, hint: "w", onSelect: () => a.open("who") },
+    { label: "Export as a file", sub: "One signed .cadenza file to send any way", hint: "x", onSelect: () => a.open("export") },
     { label: "Copy id for agents", sub: `cadenza open ${s.id}`, hint: "i", onSelect: a.copyId },
     s.own && { label: "Rename", hint: "r", onSelect: () => a.open("rename") },
     s.own && {

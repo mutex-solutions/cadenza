@@ -1,5 +1,5 @@
 -- Modes and accounts (ADR-0011, R34-R36, R65-R68, R75). Keep in step with
--- schema/postgres/0010_accounts.sql.
+-- schema/sqlite/0011_accounts.sql.
 
 -- Each account is its own workspace: its id is the owner_id on everything it
 -- owns. The owners table keeps the v0.1 password, a sign-in credential; this

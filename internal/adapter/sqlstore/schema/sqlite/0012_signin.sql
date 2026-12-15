@@ -1,5 +1,5 @@
 -- Signing in (build step 4a, ADR-0015). Keep in step with
--- schema/sqlite/0011_signin.sql.
+-- schema/postgres/0012_signin.sql.
 
 -- A signed-in device is a browser or phone where someone is signed in (words.md). Its
 -- token is a browser's session cookie or an app's short access token; only
@@ -21,11 +21,13 @@ CREATE TABLE signin_devices (
 );
 CREATE INDEX signin_devices_owner ON signin_devices (owner_id, ended_at);
 
--- Browsers signed in before v0.2 stay signed in, as devices.
+-- Browsers signed in with the password before v0.2 stay signed in, as
+-- devices. Sessions of devices approved in Local mode (device_id) stay in
+-- web_sessions, where device approval keeps them.
 INSERT INTO signin_devices (id, owner_id, kind, name, location, method, token_hash, token_expires_at, created_at, last_used_at, expires_at, idle_ms)
 SELECT 'd' || substr(token_hash, 1, 24), owner_id, 'browser', 'Browser', '', 'password', token_hash, expires_at, created_at, created_at, expires_at, 0
-FROM web_sessions;
-DROP TABLE web_sessions;
+FROM web_sessions WHERE device_id = '';
+DELETE FROM web_sessions WHERE device_id = '';
 
 -- An app's refresh tokens: each works once; using one again ends the device.
 CREATE TABLE refresh_tokens (
