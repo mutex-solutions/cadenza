@@ -10,7 +10,7 @@ import (
 
 // newStep stores a step and returns the secret that names it. data is
 // stored as JSON. A binding ties it to the browser that started it.
-func (s *Signin) newStep(ctx context.Context, r Repo, kind string, account kernel.OwnerID, binding string, data any, ttl time.Duration) (string, error) {
+func (s *Signin) newStep(ctx context.Context, kind string, account kernel.OwnerID, binding string, data any, ttl time.Duration) (string, error) {
 	raw, err := json.Marshal(data)
 	if err != nil {
 		return "", kernel.Internal(err, "encode sign-in step")
@@ -19,7 +19,7 @@ func (s *Signin) newStep(ctx context.Context, r Repo, kind string, account kerne
 	now := s.d.Clock.Now()
 	st := &Step{IDHash: kernel.HashSecret(secret), Kind: kind, Account: account, BindingHash: bindingHash(binding),
 		Data: raw, CreatedAt: now, ExpiresAt: now.Add(ttl)}
-	return secret, r.CreateStep(ctx, st)
+	return secret, s.d.Store.CreateStep(ctx, st)
 }
 
 // takeStep uses up a step: it must exist, be of this kind, not have expired

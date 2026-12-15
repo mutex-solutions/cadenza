@@ -7,9 +7,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
-// signinHandlers serve signing in (ADR-0015): the public calls that sign a
-// browser or app in, and the signed-in person's passkeys, devices, log and
-// the server's sign-in settings.
+// signinHandlers serve the public calls that sign a browser or app in (ADR-0015).
 func (a *API) signinHandlers() map[string]handler {
 	sg := func() *access.Signin { return a.d.Signin }
 	return map[string]handler{
@@ -49,7 +47,15 @@ func (a *API) signinHandlers() map[string]handler {
 		},
 		"sso-start": a.ssoStart,
 		"app-token": a.appToken,
-		"app-code":  a.appCode,
+	}
+}
+
+// accountHandlers serve the signed-in person's passkeys, devices and log,
+// and the server's sign-in settings.
+func (a *API) accountHandlers() map[string]handler {
+	sg := func() *access.Signin { return a.d.Signin }
+	return map[string]handler{
+		"app-code": a.appCode,
 		"passkeys": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
 			return respond(w)(sg().Passkeys(r.Context(), p.Owner))
 		},

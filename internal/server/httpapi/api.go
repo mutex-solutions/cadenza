@@ -75,6 +75,7 @@ func New(d Deps) *API {
 	hs := a.handlers()
 	maps.Copy(hs, a.libraryHandlers())
 	maps.Copy(hs, a.signinHandlers())
+	maps.Copy(hs, a.accountHandlers())
 	for _, e := range spec.Endpoints {
 		h, ok := hs[e.Name]
 		if !ok {

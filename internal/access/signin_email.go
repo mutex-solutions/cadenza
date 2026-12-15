@@ -54,7 +54,7 @@ func (s *Signin) EmailLink(ctx context.Context, c Client, email string) error {
 	if err != nil || !st.Allows(spec.MethodEmail, acct.Role) {
 		return err
 	}
-	token, err := s.newStep(ctx, s.d.Store, StepEmailLink, acct.ID, c.Binding, struct{}{}, EmailLinkTTL)
+	token, err := s.newStep(ctx, StepEmailLink, acct.ID, c.Binding, struct{}{}, EmailLinkTTL)
 	if err != nil {
 		return err
 	}

@@ -29,7 +29,7 @@ func (s *Signin) PasskeyLoginStart(ctx context.Context) (spec.CeremonyOutput, er
 	if err != nil {
 		return spec.CeremonyOutput{}, err
 	}
-	id, err := s.newStep(ctx, s.d.Store, StepPasskeyLogin, "", "", state, stepLifetimeShort)
+	id, err := s.newStep(ctx, StepPasskeyLogin, "", "", state, stepLifetimeShort)
 	return spec.CeremonyOutput{CeremonyID: id, Options: opts}, err
 }
 
@@ -131,7 +131,7 @@ func (s *Signin) AddPasskeyStart(ctx context.Context, p *Principal, name string)
 	if err != nil {
 		return spec.CeremonyOutput{}, err
 	}
-	id, err := s.newStep(ctx, s.d.Store, StepPasskeyAdd, p.Owner, "", passkeyAdd{State: state, Name: clip(strings.TrimSpace(name), 64)}, stepLifetimeShort)
+	id, err := s.newStep(ctx, StepPasskeyAdd, p.Owner, "", passkeyAdd{State: state, Name: clip(strings.TrimSpace(name), 64)}, stepLifetimeShort)
 	return spec.CeremonyOutput{CeremonyID: id, Options: opts}, err
 }
 

@@ -2,7 +2,6 @@ package access
 
 import (
 	"context"
-	"errors"
 	"net/url"
 	"strings"
 
@@ -33,7 +32,7 @@ func (s *Signin) AppCode(ctx context.Context, p *Principal, in spec.AppCodeInput
 		return spec.AppCodeOutput{}, kernel.Invalid("the app can't be reached at %q", in.Redirect).
 			WithFix("use cadenza:// or a link on this server")
 	}
-	code, err := s.newStep(ctx, s.d.Store, StepAppCode, p.Owner, "", appCode{Challenge: in.Challenge, Method: p.Method}, appCodeTTL)
+	code, err := s.newStep(ctx, StepAppCode, p.Owner, "", appCode{Challenge: in.Challenge, Method: p.Method}, appCodeTTL)
 	if err != nil {
 		return spec.AppCodeOutput{}, err
 	}
@@ -93,16 +92,13 @@ func (s *Signin) redeemCode(ctx context.Context, c Client, in spec.AppTokenInput
 	return spec.AppTokenOutput{AccessToken: access, Expires: kernel.Millis(d.TokenExpiresAt), RefreshToken: refresh}, err
 }
 
-// errReused is returned out of the renewal transaction when a refresh token
-// was used before: the device is signed out, and that must commit.
-var errReused = errors.New("refresh token reused")
-
 // refresh renews an app's sign-in. Each refresh token works once; using one
 // again means it was copied, so the device is signed out everywhere (R51).
 func (s *Signin) refresh(ctx context.Context, token string) (spec.AppTokenOutput, error) {
 	now := s.d.Clock.Now()
 	access, next := kernel.NewSecret(PrefixAppAccess), kernel.NewSecret(PrefixRefresh)
 	out := spec.AppTokenOutput{AccessToken: access, Expires: kernel.Millis(now.Add(AppAccessTTL)), RefreshToken: next}
+	var reused *RefreshToken
 	err := s.d.Store.InTx(ctx, func(r Repo) error {
 		rt, err := r.GetRefreshToken(ctx, kernel.HashSecret(token))
 		if kernel.Is(err, kernel.KindNotFound) {
@@ -116,15 +112,19 @@ func (s *Signin) refresh(ctx context.Context, token string) (spec.AppTokenOutput
 			return err
 		}
 		if !fresh {
-			return s.reuse(ctx, r, rt)
+			reused = rt
+			return nil
 		}
 		return s.renew(ctx, r, rt, kernel.HashSecret(access), kernel.HashSecret(next))
 	})
-	if errors.Is(err, errReused) {
-		return spec.AppTokenOutput{}, kernel.Unauthorized("this sign-in was used twice, so the device was signed out").
-			WithFix("sign in again; if you didn't copy the app's data, check Settings → Security log")
+	if err != nil || reused == nil {
+		return out, err
 	}
-	return out, err
+	if err := s.d.Store.InTx(ctx, func(r Repo) error { return s.reuse(ctx, r, reused) }); err != nil {
+		return spec.AppTokenOutput{}, err
+	}
+	return spec.AppTokenOutput{}, kernel.Unauthorized("this sign-in was used twice, so the device was signed out").
+		WithFix("sign in again; if you didn't copy the app's data, check Settings → Security log")
 }
 
 // renew gives a live device a new access token and the next refresh token.
@@ -147,8 +147,7 @@ func (s *Signin) renew(ctx context.Context, r Repo, rt *RefreshToken, accessHash
 		ExpiresAt: now.Add(AppRefreshTTL)})
 }
 
-// reuse signs the device out and logs the reuse; it returns errReused so the
-// caller can tell, after the transaction commits.
+// reuse signs the device out and logs the reuse.
 func (s *Signin) reuse(ctx context.Context, r Repo, rt *RefreshToken) error {
 	d, err := r.GetSigninDevice(ctx, rt.DeviceID)
 	if err != nil {
@@ -157,10 +156,7 @@ func (s *Signin) reuse(ctx context.Context, r Repo, rt *RefreshToken) error {
 	if _, err := r.EndSigninDevice(ctx, rt.Account, rt.DeviceID, s.d.Clock.Now()); err != nil {
 		return err
 	}
-	if err := s.log(ctx, r, rt.Account, spec.LogTokenReuse, d, "the device was signed out"); err != nil {
-		return err
-	}
-	return errReused
+	return s.log(ctx, r, rt.Account, spec.LogTokenReuse, d, "the device was signed out")
 }
 
 func orEnded(err error) error {

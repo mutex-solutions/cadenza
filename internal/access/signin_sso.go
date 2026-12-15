@@ -41,7 +41,7 @@ func (s *Signin) SSOStart(ctx context.Context, c Client, current kernel.OwnerID,
 		return spec.SSOStartOutput{}, kernel.Invalid("this browser has no sign-in cookie").WithFix("allow cookies for this site and try again")
 	}
 	step := ssoStep{Nonce: kernel.NewSecret(""), Verifier: kernel.NewSecret(""), Return: safeReturn(in.Return), Link: current}
-	state, err := s.newStep(ctx, s.d.Store, StepSSO, "", c.Binding, step, EmailLinkTTL)
+	state, err := s.newStep(ctx, StepSSO, "", c.Binding, step, EmailLinkTTL)
 	if err != nil {
 		return spec.SSOStartOutput{}, err
 	}
