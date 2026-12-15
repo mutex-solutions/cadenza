@@ -393,21 +393,34 @@ func TestTakeBackAndWhoCanSend(t *testing.T) {
 	}
 }
 
-// Agents publish their own work at once where agents may publish; sending
-// to a person always waits for the owner's OK, and goes out "sent by" the
-// agent (R29, R41).
-func TestAgentsShareTheirOwnWorkAndAskForTheRest(t *testing.T) {
-	w := newWorld(t)
+// agentPublishesOwnWork lists the hosts as the agent and publishes its own
+// work there at once, which tells the owner (copy.published).
+func (w *world) agentPublishesOwnWork(t *testing.T) {
+	t.Helper()
 	var hosts spec.AgentHostList
 	w.home.mustCall(t, "GET", "/v1/hosts", w.agent, nil, &hosts)
 	if len(hosts.Hosts) != 1 || hosts.Hosts[0].Name != "Mutex" || !hosts.Hosts[0].AgentsMayPublish {
 		t.Fatalf("hosts: %+v", hosts)
 	}
+	sub := w.home.Bus.Subscribe(16)
+	defer sub.Close()
 	var out spec.AgentShareOutput
 	w.home.mustCall(t, "POST", "/v1/artifacts/"+w.thread+"/share", w.agent, spec.AgentShareInput{To: "mutex"}, &out)
 	if out.Status != spec.SharePublished || !strings.Contains(out.Link, "/p/") {
 		t.Fatalf("own work: %+v", out)
 	}
+	if e := <-sub.C; e.Kind != eventlogdomain.EventCopyPublished || e.ThreadID != w.thread {
+		t.Fatalf("publishing its own work tells the owner, naming the artifact: %+v", e)
+	}
+}
+
+// Agents publish their own work at once where agents may publish; sending
+// to a person always waits for the owner's OK, and goes out "sent by" the
+// agent (R29, R41).
+func TestAgentsShareTheirOwnWorkAndAskForTheRest(t *testing.T) {
+	w := newWorld(t)
+	w.agentPublishesOwnWork(t)
+	var out spec.AgentShareOutput
 	w.home.mustCall(t, "POST", "/v1/artifacts/"+w.thread+"/share", w.agent, spec.AgentShareInput{ToPerson: "@bao", Host: "Mutex"}, &out)
 	if out.Status != spec.ShareWaiting || out.RequestID == "" || len(w.shared(t, w.bao)) != 0 {
 		t.Fatalf("a send to a person waits: %+v", out)

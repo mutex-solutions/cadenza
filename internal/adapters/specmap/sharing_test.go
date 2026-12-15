@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
@@ -30,9 +31,9 @@ func TestSharingValuesMatchTheContract(t *testing.T) {
 		"per hour":   {sharingdomain.SendsPerHour, spec.SendsPerHour},
 		"per day":    {sharingdomain.InvitesPerDay, spec.InvitesPerDay},
 		"days":       {sharingdomain.InviteDays, spec.InviteDays},
-		"shared":     {sharingdomain.EventCopyShared, spec.EventCopyShared},
+		"shared":     {eventlogdomain.EventCopyShared, spec.EventCopyShared},
 		"requested":  {sharingdomain.EventShareRequested, spec.EventShareRequested},
-		"pub asked":  {sharingdomain.EventPublishRequested, spec.EventPublishRequested},
+		"pub asked":  {eventlogdomain.EventPublishRequested, spec.EventPublishRequested},
 		"pub answer": {sharingdomain.EventPublishDecided, spec.EventPublishDecided},
 		"changed":    {sharingdomain.EventCopyChanged, spec.EventCopyChanged},
 		"decided":    {sharingdomain.EventShareDecided, spec.EventShareDecided},

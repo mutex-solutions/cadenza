@@ -21,6 +21,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -179,7 +180,7 @@ func TestDoneWhenScenario(t *testing.T) {
 	// The owner's browser registers for Web Push (the server made its keys on start).
 	var push spec.PushConfig
 	s.api("GET", "/v1/push/config", nil, &push)
-	if push.VAPIDPublicKey == "" || push.Providers[0] != "webpush" {
+	if push.VAPIDPublicKey == "" || !slices.Contains(push.Providers, "webpush") {
 		t.Fatalf("push config %+v", push)
 	}
 

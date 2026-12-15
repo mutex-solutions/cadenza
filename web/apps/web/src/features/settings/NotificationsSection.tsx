@@ -5,6 +5,7 @@ import { useServices } from "../../app/services.tsx";
 import { disablePush, enablePush, forgetDeviceId, pushSupport, savedDeviceId } from "./push.ts";
 import { DeviceRow } from "./DeviceRow.tsx";
 import type { Say } from "./Notice.tsx";
+import { NotificationPrefs } from "./NotificationPrefs.tsx";
 import { Switch } from "./Switch.tsx";
 
 const SUPPORT_NOTES = {
@@ -63,7 +64,7 @@ export function NotificationsSection({ say }: { say: Say }) {
         <li className="set-cell">
           <span className="set-tx">
             Browser notifications
-            <small>When an agent asks a question, wants your OK, or wants to read something of yours.</small>
+            <small>The tab title also shows how many things need you, like (2) Cadenza.</small>
           </span>
           <Switch
             on={!!deviceId}
@@ -82,6 +83,7 @@ export function NotificationsSection({ say }: { say: Say }) {
         </li>
       </ul>
       <ErrorText error={toggle.error ?? test.error} />
+      <NotificationPrefs say={say} />
     </section>
   );
 }

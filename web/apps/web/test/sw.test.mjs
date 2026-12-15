@@ -50,6 +50,18 @@ describe("service worker", () => {
     );
   });
 
+  it("sets the app icon's badge to the server's count where the browser can", async () => {
+    const { handlers, self } = load();
+    self.navigator = { setAppBadge: vi.fn(async () => {}), clearAppBadge: vi.fn(async () => {}) };
+    for (const badge of [3, 0, "x"]) {
+      const e = event({ data: { json: () => ({ title: "Claude Code asks a question · vm-03", url: "/a/t_1", badge }) } });
+      handlers.push(e);
+      await Promise.all(e.waits);
+    }
+    expect(self.navigator.setAppBadge).toHaveBeenCalledWith(3);
+    expect(self.navigator.clearAppBadge).toHaveBeenCalledTimes(1);
+  });
+
   it("falls back to a plain notification for odd payloads and never uses outside URLs", async () => {
     const { handlers, self } = load();
     const e = event({ data: { json: () => ({ url: "https://evil.example/x" }) } });

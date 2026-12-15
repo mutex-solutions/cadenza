@@ -1,0 +1,53 @@
+/**
+ * The official phone apps' side of the push relay (ADR-0016). The app seals
+ * its native push token at the relay for one server and gives that server only
+ * the handle; a push then carries a kind, an artifact id and a count, never
+ * text, so the app shows a fixed sentence and loads the rest from the server.
+ */
+import type { PushConfig } from "@cadenza/app-transport/api";
+
+export type PhoneOS = "android" | "ios";
+
+/** The request that seals this phone's native token at the relay for this server, or null when the server has no relay. */
+export function relayHandleRequest(
+  cfg: PushConfig,
+  os: PhoneOS,
+  nativeToken: string,
+): { url: string; body: { platform: "apns" | "fcm"; token: string; server: string } } | null {
+  if (!cfg.providers.includes("relay") || !cfg.relay_url || !cfg.relay_server) return null;
+  return {
+    url: cfg.relay_url.replace(/\/+$/, "") + "/v1/handles",
+    body: { platform: os === "ios" ? "apns" : "fcm", token: nativeToken, server: cfg.relay_server },
+  };
+}
+
+/** The relay's answer to the handle request, checked; what the app registers with the server as the "relay" token. */
+export function relayDeviceToken(answer: unknown): { handle: string } {
+  const handle = (answer as { handle?: unknown } | null)?.handle;
+  if (typeof handle !== "string" || !handle) throw new Error("The push relay did not return a handle. Try again later.");
+  return { handle };
+}
+
+/** The fixed sentence for each kind: a relay push has nothing else to show. */
+const KIND_TITLES: Record<string, string> = {
+  question: "An agent asks a question",
+  review: "An agent wants your OK",
+  request: "An agent wants to read or publish something of yours",
+  publish: "An agent published something",
+  shared: "Someone shared something with you",
+  device: "New sign-in to your Cadenza account",
+  summary: "Notifications arrived during quiet hours",
+  test: "Test notification from Cadenza",
+};
+
+/** What a relay push shows and opens. Unknown kinds still open Cadenza; an id only ever opens its artifact. */
+export function relayNotification(data: unknown): { title: string; url: string; badge: number | null } {
+  const d = (data ?? {}) as { kind?: unknown; id?: unknown; badge?: unknown };
+  const kind = typeof d.kind === "string" ? d.kind : "";
+  const id = typeof d.id === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(d.id) ? d.id : "";
+  const url = kind === "device" ? "/settings" : id ? `/a/${id}` : "/";
+  // FCM data values are strings, APNs sends a number.
+  const count = typeof d.badge === "string" && /^\d+$/.test(d.badge) ? Number(d.badge) : d.badge;
+  const badge = typeof count === "number" && Number.isInteger(count) && count >= 0 ? count : null;
+  return { title: KIND_TITLES[kind] ?? "Cadenza", url, badge };
+}

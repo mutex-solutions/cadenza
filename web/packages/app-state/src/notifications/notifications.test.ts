@@ -1,0 +1,53 @@
+import { describe, expect, it } from "vitest";
+import type { PushConfig } from "@cadenza/app-transport/api";
+import { DEFAULT_NOTIFICATION_SETTINGS as D, KIND_SWITCHES, quietLine, settingsToast, withQuietHours } from "./preferences.ts";
+import { relayDeviceToken, relayHandleRequest, relayNotification } from "./relay.ts";
+
+describe("notification settings", () => {
+  it("default to every kind with private titles on and quiet hours off", () => {
+    expect(KIND_SWITCHES.every((k) => D[k.key])).toBe(true);
+    expect(D.private_titles).toBe(true);
+    expect(quietLine(D)).toBe("Off");
+  });
+
+  it("turn quiet hours on in this device's time zone and say so", () => {
+    const on = withQuietHours(D, true, "Europe/Berlin");
+    expect(on.quiet).toEqual({ on: true, start: "22:00", end: "07:00", tz: "Europe/Berlin" });
+    expect(quietLine(on)).toBe("22:00 to 07:00. You get one summary when they end.");
+    expect(settingsToast(D, on)).toBe("Quiet hours on: 22:00 to 07:00");
+    expect(settingsToast(on, withQuietHours(on, false, ""))).toBe("Quiet hours off");
+  });
+
+  it("say what private titles do", () => {
+    expect(settingsToast(D, { ...D, private_titles: false })).toBe("Titles show on the lock screen");
+    expect(settingsToast({ ...D, private_titles: false }, D)).toBe("Private titles on");
+    expect(settingsToast(D, { ...D, question: false })).toBe("Saved");
+  });
+});
+
+describe("the push relay", () => {
+  const cfg: PushConfig = { providers: ["relay", "webpush"], relay_url: "https://relay.test/", relay_server: "s".repeat(43) };
+
+  it("seals the native token for this server only", () => {
+    expect(relayHandleRequest(cfg, "ios", "native-1")).toEqual({
+      url: "https://relay.test/v1/handles",
+      body: { platform: "apns", token: "native-1", server: "s".repeat(43) },
+    });
+    expect(relayHandleRequest(cfg, "android", "n")?.body.platform).toBe("fcm");
+    expect(relayHandleRequest({ providers: ["webpush"] }, "ios", "n")).toBeNull();
+  });
+
+  it("registers only the handle with the server", () => {
+    expect(relayDeviceToken({ handle: "h1" })).toEqual({ handle: "h1" });
+    expect(() => relayDeviceToken({})).toThrow(/handle/);
+  });
+
+  it("shows a fixed sentence for the kind, never text from the push", () => {
+    const n = relayNotification({ kind: "question", id: "t_1", badge: 2, title: "launch codes" });
+    expect(n).toEqual({ title: "An agent asks a question", url: "/a/t_1", badge: 2 });
+    expect(JSON.stringify(n)).not.toContain("launch");
+    expect(relayNotification({ kind: "device" }).url).toBe("/settings");
+    expect(relayNotification({ kind: "review", id: "t_2", badge: "4" }).badge).toBe(4);
+    expect(relayNotification({ kind: "x", id: "../evil", badge: -1 })).toEqual({ title: "Cadenza", url: "/", badge: null });
+  });
+});

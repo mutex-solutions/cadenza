@@ -1,5 +1,5 @@
 import { vi } from "vitest";
-import type { ViewerOptions } from "../types.ts";
+import type { Ctx, ViewerOptions } from "../types.ts";
 
 /** A controllable IntersectionObserver. `auto` makes every observed element visible at once. */
 export class FakeIO {
@@ -52,3 +52,8 @@ export function options(
 }
 
 export const flush = () => new Promise((r) => setTimeout(r, 0));
+
+/** A drawing context on the test document, for calling one block directly. */
+export function ctx(over: Partial<ViewerOptions> = {}): Ctx {
+  return { opts: options(over), doc: document, index: 0, cleanups: [] };
+}

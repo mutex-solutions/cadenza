@@ -687,6 +687,7 @@ export interface NotificationEntry {
   id: string;
   device: string;
   provider: string;
+  kind?: string;
   title: string;
   body: string;
   status: string;
@@ -696,6 +697,15 @@ export interface NotificationEntry {
 
 export interface NotificationLog {
   items: NotificationEntry[];
+}
+
+export interface NotificationSettings {
+  question: boolean;
+  review: boolean;
+  request: boolean;
+  publish: boolean;
+  private_titles: boolean;
+  quiet: QuietHours;
 }
 
 export interface OpenFileInput {
@@ -865,6 +875,8 @@ export interface PublishRequestList {
 export interface PushConfig {
   providers: string[];
   vapid_public_key?: string;
+  relay_url?: string;
+  relay_server?: string;
 }
 
 export interface QuestionView {
@@ -877,6 +889,13 @@ export interface QuestionView {
   replaced_by?: string;
   review?: boolean;
   created_at: number;
+}
+
+export interface QuietHours {
+  on: boolean;
+  start: string;
+  end: string;
+  tz: string;
 }
 
 export interface RecoveryCodes {
@@ -1436,6 +1455,8 @@ export const endpoints = {
   "device-remove": { method: "DELETE", path: "/v1/devices/{id}", auth: "owner", summary: "Stop notifications to a device." },
   "notification-test": { method: "POST", path: "/v1/notifications/test", auth: "owner", summary: "Send a test notification to every device." },
   "notifications": { method: "GET", path: "/v1/notifications", auth: "owner", summary: "The log of sent notifications." },
+  "notification-settings": { method: "GET", path: "/v1/notifications/settings", auth: "owner", summary: "Which kinds notify, private titles and quiet hours." },
+  "notification-settings-set": { method: "POST", path: "/v1/notifications/settings", auth: "owner", summary: "Change which kinds notify, private titles and quiet hours." },
   "artifact-upload": { method: "POST", path: "/v1/artifacts/uploads", auth: "owner", summary: "Add one or more uploaded files as one artifact, published as version 1." },
   "drafts": { method: "GET", path: "/v1/drafts", auth: "owner", summary: "Your canvas drafts, newest change first. Only you ever see drafts." },
   "draft": { method: "GET", path: "/v1/drafts/{id}", auth: "owner", summary: "One canvas draft." },
@@ -1604,6 +1625,8 @@ export interface EndpointTypes {
   "device-remove": { input: void; output: void };
   "notification-test": { input: void; output: void };
   "notifications": { input: void; output: NotificationLog };
+  "notification-settings": { input: void; output: NotificationSettings };
+  "notification-settings-set": { input: NotificationSettings; output: NotificationSettings };
   "artifact-upload": { input: UploadArtifactInput; output: PublishOutput };
   "drafts": { input: void; output: DraftList };
   "draft": { input: void; output: Draft };

@@ -81,12 +81,11 @@ const (
 // InviteTTL is how long an invite stays open (R40).
 const InviteTTL = InviteDays * 24 * time.Hour
 
-// Events sharing appends to the log.
+// Events sharing appends to the log that never notify. The ones that do
+// (copy.shared, copy.published, publish.requested) are in eventlogdomain.
 const (
-	EventCopyChanged      = "copy.changed"      // a copy the owner sent was published, updated or removed
-	EventCopyShared       = "copy.shared"       // a contact sent something: it notifies
-	EventShareRequested   = "share.requested"   // someone new sent something: it never pushes (R62)
-	EventShareDecided     = "share.decided"     // the owner answered a share request or undid it
-	EventPublishRequested = "publish.requested" // an agent asks to publish or send (R29, R41)
-	EventPublishDecided   = "publish.decided"   // the owner answered it
+	EventCopyChanged    = "copy.changed"    // a copy the owner sent was published, updated or removed
+	EventShareRequested = "share.requested" // someone new sent something: it never pushes (R62)
+	EventShareDecided   = "share.decided"   // the owner answered a share request or undid it
+	EventPublishDecided = "publish.decided" // the owner answered it
 )

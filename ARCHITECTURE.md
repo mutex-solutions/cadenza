@@ -116,7 +116,7 @@ When you add a context, add it to the `agent-side` deny list and give it a `no-i
 | `internal/adapters/observe` | adapter (in) | Request ids, one log line and metrics per request, the Prometheus text format. |
 | `internal/infrastructure/persistence/sqlstore` | adapter (out) | SQL storage: `sqlite` and `postgres` (generated from `sqlite`), one conformance suite (`storetest`). On SQLite, writes queue in Go for one writer connection, reads use their own pool, and a background checkpointer keeps the write-ahead log short. |
 | `internal/infrastructure/blob/diskblob`, `blob/s3` | adapter (out) | File storage on disk or S3. |
-| `internal/infrastructure/push/webpush`, `expopush`, `fcm` | adapter (out) | Push providers. |
+| `internal/infrastructure/push/webpush`, `relaypush`, `expopush`, `fcm` | adapter (out) | Push providers: Web Push (also UnifiedPush), the push relay for the official apps (`internal/testkit/relaytest` is a Go stand-in of the relay for tests). |
 | `internal/infrastructure/mail/smtpmail` | adapter (out) | Email over SMTP (invites, sign-in links): `account.Mailer`. |
 | `internal/infrastructure/hostclient` | adapter (out) | Calls a share host's `incoming-*` API with a host key (`sharing.Remote`). |
 | `internal/infrastructure/oidc`, `webauthn` | adapter (out) | SSO and passkeys for signing in. |
@@ -160,6 +160,7 @@ agent has a `kernel` kind and fix text. `ctx` is the first argument of anything 
 | `@cadenza/ui-web` (`web/packages/ui-web`) | Web building blocks: Menu, Dialog, Toast. | app-transport, app-state, tokens, keys, strings |
 | `@cadenza/viewer` (`web/packages/viewer`) | Renders artifacts in the locked-down viewer. | app-transport, app-state, tokens |
 | `apps/web`, `apps/mobile` | Screens and navigation; they compose the packages. | packages, never each other |
+| `services/relay` | The push relay (ADR-0016), a Cloudflare Worker: forwards a kind, an id and a count from servers to Apple and Google, never content. `pnpm dev` runs it locally under Node. | nothing in the workspace |
 | `tools/bundle-size` | Build tooling: compresses the web build and checks the bundle budgets (CONTRIBUTING.md). It lives here, not in `internal/devtools`, because it reads the web build and uses Node's Brotli. | nothing in the workspace |
 
 - Import a package by its name (`@cadenza/app-state`), never a file inside its `src/`.

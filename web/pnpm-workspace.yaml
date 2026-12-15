@@ -2,6 +2,7 @@ packages:
   - packages/*
   - apps/*
   - tools/*
+  - services/*
   - e2e
 
 # Only install versions published at least 14 days ago (owner rule), for

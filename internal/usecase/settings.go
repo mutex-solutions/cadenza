@@ -27,9 +27,11 @@ type Settings struct {
 // ConsoleKey is the local server console's key, or empty outside Local mode.
 type ConsoleKey string
 
-// Push are the push providers and the Web Push public key the apps
-// subscribe with.
+// Push are the push providers and what the apps need to register: the Web
+// Push public key, and the push relay's address and this server's id there.
 type Push struct {
 	Senders        []notify.Sender
 	VAPIDPublicKey string
+	RelayURL       string
+	RelayServer    string
 }

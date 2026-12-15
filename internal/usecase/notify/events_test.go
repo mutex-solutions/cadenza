@@ -1,0 +1,172 @@
+package notify_test
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/notifydomain"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
+)
+
+func TestSettingsRoundTripAndDefaults(t *testing.T) {
+	e, owner, _ := setup(t)
+	got, err := e.Notify.Settings(ctx, owner)
+	if err != nil || got != notifydomain.DefaultPreferences() {
+		t.Fatalf("defaults before anything is saved: %+v %v", got, err)
+	}
+	in := notifydomain.DefaultPreferences()
+	in.Question, in.PrivateTitles = false, false
+	in.Quiet = notifydomain.QuietHours{On: true, Start: "23:00", End: "06:30", TimeZone: "Europe/Berlin"}
+	if _, err := e.Notify.SaveSettings(ctx, owner, in); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ = e.Notify.Settings(ctx, owner); got != in {
+		t.Fatalf("saved %+v, read %+v", in, got)
+	}
+	in.Quiet.End = "23:00"
+	if _, err := e.Notify.SaveSettings(ctx, owner, in); !kernel.Is(err, kernel.KindInvalid) {
+		t.Fatalf("invalid quiet hours saved: %v", err)
+	}
+}
+
+func TestPrivateTitlesKeepAgentTextOffTheLockScreen(t *testing.T) {
+	for _, private := range []bool{true, false} {
+		e, owner, a := setup(t)
+		set := notifydomain.DefaultPreferences()
+		set.PrivateTitles = private
+		if _, err := e.Notify.SaveSettings(ctx, owner, set); err != nil {
+			t.Fatal(err)
+		}
+		sub := e.Bus.Subscribe(20)
+		if _, err := e.Library.Ask(ctx, a, library.AskInput{Title: "Secret plan", Text: "q?", Notify: "launch codes?", RetryID: "q1"}); err != nil {
+			t.Fatal(err)
+		}
+		drain(t, e, sub)
+		sub.Close()
+		m := e.Push.Messages()[0]
+		if shown := strings.Contains(m.Title+m.Body, "launch codes"); shown == private {
+			t.Fatalf("private titles %v: %+v", private, m)
+		}
+	}
+}
+
+// Each event that notifies does so exactly once, however often it is
+// delivered (a reconnect or a replay hands the same events over again).
+func TestEachEventNotifiesOnce(t *testing.T) {
+	e, owner, a := setup(t)
+	sub := e.Bus.Subscribe(20)
+	if _, err := e.Library.Ask(ctx, a, library.AskInput{Title: "T", Text: "q?", RetryID: "q1"}); err != nil {
+		t.Fatal(err)
+	}
+	var events []eventlogdomain.Event
+	for len(sub.C) > 0 {
+		events = append(events, <-sub.C)
+	}
+	sub.Close()
+	if len(e.Push.Messages()) != 0 {
+		t.Fatal("nothing is sent before the events are handled")
+	}
+	threadID := ""
+	for _, ev := range events {
+		if ev.ThreadID != "" {
+			threadID = ev.ThreadID
+		}
+	}
+	more := []struct {
+		kind string
+		want string
+	}{
+		{eventlogdomain.EventCopyShared, notifydomain.KindShared},
+		{eventlogdomain.EventPublishRequested, notifydomain.KindRequest},
+		{eventlogdomain.EventCopyPublished, notifydomain.KindPublish},
+		{eventlogdomain.EventDeviceSignedIn, notifydomain.KindDevice},
+	}
+	for i, m := range more {
+		events = append(events, eventlogdomain.Event{Seq: int64(1000 + i), Owner: owner, Kind: m.kind, ThreadID: threadID, At: e.Clock.Now()})
+	}
+	for range 3 {
+		for _, ev := range events {
+			if err := e.Notify.Handle(ctx, ev); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	kinds := map[string]int{}
+	for _, m := range e.Push.Messages() {
+		kinds[m.Kind]++
+	}
+	want := map[string]int{notifydomain.KindQuestion: 1, notifydomain.KindShared: 1,
+		notifydomain.KindRequest: 1, notifydomain.KindPublish: 1, notifydomain.KindDevice: 1}
+	for k, n := range want {
+		if kinds[k] != n {
+			t.Fatalf("kind %s: %d notifications, want %d (all: %v)", k, kinds[k], n, kinds)
+		}
+	}
+}
+
+func TestKindsTurnedOffDoNotNotify(t *testing.T) {
+	e, owner, a := setup(t)
+	set := notifydomain.DefaultPreferences()
+	set.Question = false
+	if _, err := e.Notify.SaveSettings(ctx, owner, set); err != nil {
+		t.Fatal(err)
+	}
+	sub := e.Bus.Subscribe(20)
+	defer sub.Close()
+	if _, err := e.Library.Ask(ctx, a, library.AskInput{Title: "T", Text: "q?", RetryID: "q1"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Library.Ask(ctx, a, library.AskInput{Title: "T", Text: "ok?", Review: true, RetryID: "q2"}); err != nil {
+		t.Fatal(err)
+	}
+	drain(t, e, sub)
+	for _, m := range e.Push.Messages() {
+		if m.Kind == notifydomain.KindQuestion {
+			t.Fatalf("questions are off: %+v", m)
+		}
+	}
+}
+
+func TestQuietHoursHoldThenSummarizeOnce(t *testing.T) {
+	e, owner, a := setup(t)
+	set := notifydomain.DefaultPreferences()
+	set.Quiet = notifydomain.QuietHours{On: true, Start: "08:00", End: "10:00", TimeZone: "UTC"} // the clock starts at 09:00 UTC
+	if _, err := e.Notify.SaveSettings(ctx, owner, set); err != nil {
+		t.Fatal(err)
+	}
+	sub := e.Bus.Subscribe(20)
+	defer sub.Close()
+	for i, text := range []string{"one?", "two?"} {
+		if _, err := e.Library.Ask(ctx, a, library.AskInput{Title: "T", Text: text, RetryID: "q" + string(rune('1'+i))}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	drain(t, e, sub)
+	if err := e.Notify.Tick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(e.Push.Messages()); n != 0 {
+		t.Fatalf("quiet hours hold everything back, got %d", n)
+	}
+	e.Clock.Advance(time.Hour) // 10:00: quiet hours are over
+	for range 2 {
+		if err := e.Notify.Tick(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	msgs := e.Push.Messages()
+	if len(msgs) != 1 || msgs[0].Kind != notifydomain.KindSummary || !strings.HasSuffix(msgs[0].Body, "notifications are waiting in Cadenza.") {
+		t.Fatalf("one summary when quiet hours end: %+v", msgs)
+	}
+	log, _ := e.Notify.Log(ctx, owner)
+	statuses := map[string]int{}
+	for _, it := range log.Items {
+		statuses[it.Status]++
+	}
+	if statuses[notifydomain.StatusHeld] != 0 || statuses[notifydomain.StatusSummarized] < 2 || statuses[notifydomain.StatusSent] != 1 {
+		t.Fatalf("log %+v", statuses)
+	}
+}

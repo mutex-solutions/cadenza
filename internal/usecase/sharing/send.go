@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
@@ -140,7 +141,7 @@ func (s *Service) reach(ctx context.Context, r Repo, rec *recorder, c *Copy, p s
 	}
 	switch d {
 	case sharingdomain.Accept:
-		return rec.add(ctx, p.Owner, sharingdomain.EventCopyShared, "", c.ID, now)
+		return rec.add(ctx, p.Owner, eventlogdomain.EventCopyShared, c.Origin.ArtifactID, c.ID, now)
 	case sharingdomain.AsRequest:
 		return rec.add(ctx, p.Owner, sharingdomain.EventShareRequested, "", c.ID, now)
 	}

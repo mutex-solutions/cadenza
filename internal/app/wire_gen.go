@@ -114,18 +114,6 @@ func initialize(ctx context.Context, cfg Config, version Version, log *slog.Logg
 		cleanup()
 		return nil, nil, err
 	}
-	notifyService := usecase.NewNotify(notifydomainRepo, push, libraryService, clock, log)
-	fileshareSettings := infrastructure.FileShareSettings(sqlstoreSettings)
-	privateKey, err := infrastructure.FileSigningKey(ctx, sqlstoreSettings)
-	if err != nil {
-		cleanup()
-		return nil, nil, err
-	}
-	fileshareService, err := usecase.NewFileShare(libraryService, filesService, blobStore, fileshareSettings, clock, privateKey)
-	if err != nil {
-		cleanup()
-		return nil, nil, err
-	}
 	remote := infrastructure.NewHostClient(settings)
 	sharingMailer := usecase.SharingMailer(mailer)
 	sharingPorts := usecase.SharingPorts{
@@ -141,6 +129,18 @@ func initialize(ctx context.Context, cfg Config, version Version, log *slog.Logg
 		Log:      log,
 	}
 	sharingService := usecase.NewSharing(settings2, sharingPorts)
+	notifyService := usecase.NewNotify(notifydomainRepo, push, libraryService, sharingService, clock, log)
+	fileshareSettings := infrastructure.FileShareSettings(sqlstoreSettings)
+	privateKey, err := infrastructure.FileSigningKey(ctx, sqlstoreSettings)
+	if err != nil {
+		cleanup()
+		return nil, nil, err
+	}
+	fileshareService, err := usecase.NewFileShare(libraryService, filesService, blobStore, fileshareSettings, clock, privateKey)
+	if err != nil {
+		cleanup()
+		return nil, nil, err
+	}
 	linksService := usecase.NewLinks(settings2, libraryService, sharingService)
 	legalRepo := infrastructure.LegalRepo(database)
 	legalService, err := usecase.NewLegal(ctx, settings2, legalRepo, clock, log)

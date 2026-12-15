@@ -1,0 +1,54 @@
+import { decode, encode } from "./b64.ts";
+
+/** Kinds of notification (spec.NotifyKinds in the server). */
+const KINDS = ["question", "review", "request", "publish", "shared", "device", "summary", "test"] as const;
+export type Kind = (typeof KINDS)[number];
+
+/** A push as the server signs it: no title, no text (ADR-0016). */
+export type Push = { v: 1; handle: string; kind: Kind; id: string; badge: number; ts: number };
+
+export const MAX_BODY = 1024;
+const MAX_SKEW_SECONDS = 300;
+const FIELDS = ["badge", "handle", "id", "kind", "ts", "v"];
+const ID = /^[A-Za-z0-9_-]{0,64}$/;
+
+/**
+ * A server's id: base64url SHA-256 of its Ed25519 public key.
+ * @internal Exported for its tests.
+ */
+export async function serverId(publicKey: Uint8Array<ArrayBuffer>): Promise<string> {
+  return encode(new Uint8Array(await crypto.subtle.digest("SHA-256", publicKey)));
+}
+
+/** Checks the Ed25519 signature over the exact body; the signer's server id, or null. */
+export async function verify(keyHeader: string | null, sigHeader: string | null, body: Uint8Array<ArrayBuffer>): Promise<string | null> {
+  try {
+    const pub = decode(keyHeader ?? "");
+    const sig = decode(sigHeader ?? "");
+    if (pub.length !== 32 || sig.length !== 64) return null;
+    const key = await crypto.subtle.importKey("raw", pub, { name: "Ed25519" }, false, ["verify"]);
+    return (await crypto.subtle.verify({ name: "Ed25519" }, key, sig, body)) ? serverId(pub) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Parses a push, accepting exactly the protocol's fields: anything else
+ * (a title, a body, any text) is refused, so the relay can't carry content
+ * even if a server tried. Null when invalid or outside the time window.
+ */
+export function parse(body: Uint8Array, nowSeconds: number): Push | null {
+  let p: Record<string, unknown>;
+  try {
+    p = JSON.parse(new TextDecoder().decode(body)) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+  if (typeof p !== "object" || p === null || Object.keys(p).sort().join() !== FIELDS.join()) return null;
+  const { v, handle, kind, id, badge, ts } = p;
+  if (v !== 1 || typeof handle !== "string" || handle.length > 512 || !KINDS.includes(kind as Kind)) return null;
+  if (typeof id !== "string" || !ID.test(id) || !Number.isInteger(badge) || (badge as number) < 0 || (badge as number) > 99999) return null;
+  if (!Number.isInteger(ts) || Math.abs(nowSeconds - (ts as number)) > MAX_SKEW_SECONDS) return null;
+  return p as Push;
+}

@@ -47,5 +47,23 @@ func (a *API) notifyRoutes() map[string]handler {
 			}
 			return ok(w, specmap.NotificationLogToSpec(out))
 		},
+		"notification-settings": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+			out, err := a.d.Notify.Settings(r.Context(), p.Owner)
+			if err != nil {
+				return err
+			}
+			return ok(w, specmap.NotificationSettingsToSpec(out))
+		},
+		"notification-settings-set": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+			var in spec.NotificationSettings
+			if err := decode(r, &in); err != nil {
+				return err
+			}
+			out, err := a.d.Notify.SaveSettings(r.Context(), p.Owner, specmap.NotificationSettingsFromSpec(in))
+			if err != nil {
+				return err
+			}
+			return ok(w, specmap.NotificationSettingsToSpec(out))
+		},
 	}
 }

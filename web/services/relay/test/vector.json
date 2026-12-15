@@ -1,0 +1,17 @@
+{
+  "handle_key": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
+  "handle": "CQkJCQkJCQkJCQkJXKf0toTSoBHOEekUxJ6B5fbRE51Hw4OvBMsoi-RWLVigx93hrBp_QBL_lEwbZJqBHjXM9WPmmBoqQkfCJlovxDgX8EX_FqfkgrGRDsaxsNdg62TLT5UcrhtkCXR577Mqzg",
+  "key": "iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w",
+  "signature": "lJWw6wWU15DKTU_iCRT-v2UzyHLZ_NJFupRAIQU86wSj0jQCGyUneRRFzMv25OzoX9gqOx3K88-KehVTzq-wCQ",
+  "body": "{\"v\":1,\"handle\":\"CQkJCQkJCQkJCQkJXKf0toTSoBHOEekUxJ6B5fbRE51Hw4OvBMsoi-RWLVigx93hrBp_QBL_lEwbZJqBHjXM9WPmmBoqQkfCJlovxDgX8EX_FqfkgrGRDsaxsNdg62TLT5UcrhtkCXR577Mqzg\",\"kind\":\"review\",\"id\":\"t_abc\",\"badge\":2,\"ts\":1797325200}",
+  "now": 1797325200,
+  "expect": {
+    "p": "apns",
+    "t": "apns-token-1",
+    "s": "NHUPmL1Z_PyUbaRaqr6TO-FUpLUJThxKv0KGZQXzyX4"
+  },
+  "push": {
+    "id": "t_abc",
+    "kind": "review"
+  }
+}

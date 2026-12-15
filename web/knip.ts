@@ -54,6 +54,11 @@ const config: KnipConfig = {
       entry: ["src/iife.ts!", "src/lazy/*-iife.ts!", "scripts/*.mjs", "src/**/*.test.ts"],
       project: ["src/**/*.{ts,css}!", "scripts/**/*.mjs", ...notTestSupport],
     },
+    // The push relay deploys on its own (Cloudflare Workers); dev.ts runs it locally.
+    "services/*": {
+      entry: ["src/index.ts!", "src/dev.ts!", "test/**/*.test.ts"],
+      project: ["src/**/*.{ts,css}!", "test/**/*.ts"],
+    },
     "tools/*": {
       entry: ["src/cli.ts!", "test/**/*.test.ts"],
       project: ["src/**/*.{ts,css}!", "test/**/*.ts"],

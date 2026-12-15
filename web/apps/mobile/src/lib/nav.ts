@@ -53,6 +53,7 @@ export function notificationTarget(data: unknown): NotificationTarget | null {
     }
   }
   if (!id && typeof d.thread_id === "string") id = d.thread_id;
+  if (!id && typeof d.id === "string") id = d.id; // a push relay's signal: kind, id, badge
   if (!id || !ID.test(id)) return null;
   return origin ? { id, origin } : { id };
 }

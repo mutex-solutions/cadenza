@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
@@ -32,7 +33,7 @@ func (s *Service) AgentShare(ctx context.Context, a library.Actor, id string, in
 			return AgentShareOutput{}, err
 		}
 		if snap.Own && h.AgentsMayPublish && h.Publishes {
-			out, err := s.publish(ctx, h, outgoing{owner: a.Owner, artifactID: id, snap: snap, sync: in.Sync, sentBy: accessdomain.AgentLabel(a.Agent)})
+			out, err := s.publish(ctx, h, outgoing{owner: a.Owner, artifactID: id, snap: snap, sync: in.Sync, sentBy: accessdomain.AgentLabel(a.Agent), ownWork: true})
 			return AgentShareOutput{Status: sharingdomain.SharePublished, Link: out.Link}, err
 		}
 		req.Dest, req.HostID, req.To = sharingdomain.DestHost, h.ID, ""
@@ -58,7 +59,7 @@ func (s *Service) request(ctx context.Context, req *sharingdomain.PublishRequest
 		if err := r.CreatePublishRequest(ctx, req); err != nil {
 			return err
 		}
-		return rec.add(ctx, req.Owner, sharingdomain.EventPublishRequested, req.ArtifactID, req.ID, req.CreatedAt)
+		return rec.add(ctx, req.Owner, eventlogdomain.EventPublishRequested, req.ArtifactID, req.ID, req.CreatedAt)
 	})
 	if err != nil {
 		return AgentShareOutput{}, err

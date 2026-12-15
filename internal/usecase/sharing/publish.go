@@ -3,6 +3,7 @@ package sharing
 import (
 	"context"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
@@ -32,6 +33,9 @@ type outgoing struct {
 	snap       library.Snapshot
 	sync       bool
 	sentBy     string
+	// ownWork: an agent published its own work without asking, which
+	// notifies the owner (copy.published).
+	ownWork bool
 }
 
 // original is the version a copy of snap is made from.
@@ -58,6 +62,11 @@ func (s *Service) publish(ctx context.Context, h *sharingdomain.Host, o outgoing
 	err = s.tx(ctx, func(r Repo, rec *recorder) error {
 		if err := r.CreateSent(ctx, sent); err != nil {
 			return err
+		}
+		if o.ownWork {
+			if err := rec.add(ctx, owner, eventlogdomain.EventCopyPublished, artifactID, sent.ID, sent.CreatedAt); err != nil {
+				return err
+			}
 		}
 		return rec.add(ctx, owner, sharingdomain.EventCopyChanged, artifactID, sent.ID, sent.CreatedAt)
 	})
