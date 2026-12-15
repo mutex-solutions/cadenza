@@ -7,34 +7,36 @@ import (
 	"context"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/sqlite/db"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 )
 
-func (r *repo) GetOwner(ctx context.Context) (*access.Owner, error) {
+func (r *repo) GetOwner(ctx context.Context) (*accessdomain.Owner, error) {
 	o, err := r.q.GetOwner(ctx)
 	if err := notFound(err, "owner"); err != nil {
 		return nil, err
 	}
-	return &access.Owner{ID: kernel.OwnerID(o.ID), PasswordHash: o.PasswordHash, CreatedAt: tm(o.CreatedAt)}, nil
+	return &accessdomain.Owner{ID: kernel.OwnerID(o.ID), PasswordHash: o.PasswordHash, CreatedAt: tm(o.CreatedAt)}, nil
 }
 
-func (r *repo) SaveOwner(ctx context.Context, o *access.Owner) error {
+func (r *repo) SaveOwner(ctx context.Context, o *accessdomain.Owner) error {
 	return wrap(r.q.UpsertOwner(ctx, db.UpsertOwnerParams{ID: string(o.ID), PasswordHash: o.PasswordHash, CreatedAt: ms(o.CreatedAt)}), "save owner")
 }
 
-func (r *repo) CreateWebSession(ctx context.Context, s *access.WebSession) error {
+func (r *repo) CreateWebSession(ctx context.Context, s *accessdomain.WebSession) error {
 	return wrap(r.q.CreateWebSession(ctx, db.CreateWebSessionParams{TokenHash: s.TokenHash, OwnerID: string(s.Owner),
 		CreatedAt: ms(s.CreatedAt), ExpiresAt: ms(s.ExpiresAt), DeviceID: s.DeviceID}), "create web session")
 }
 
-func (r *repo) GetWebSession(ctx context.Context, tokenHash string) (*access.WebSession, error) {
+func (r *repo) GetWebSession(ctx context.Context, tokenHash string) (*accessdomain.WebSession, error) {
 	s, err := r.q.GetWebSession(ctx, tokenHash)
 	if err := notFound(err, "web session"); err != nil {
 		return nil, err
 	}
-	return &access.WebSession{TokenHash: s.TokenHash, Owner: kernel.OwnerID(s.OwnerID), DeviceID: s.DeviceID,
+	return &accessdomain.WebSession{TokenHash: s.TokenHash, Owner: kernel.OwnerID(s.OwnerID), DeviceID: s.DeviceID,
 		CreatedAt: tm(s.CreatedAt), ExpiresAt: tm(s.ExpiresAt)}, nil
 }
 
@@ -42,17 +44,17 @@ func (r *repo) DeleteWebSession(ctx context.Context, tokenHash string) error {
 	return wrap(r.q.DeleteWebSession(ctx, tokenHash), "delete web session")
 }
 
-func toMachine(m db.Machine) *access.Machine {
-	return &access.Machine{ID: m.ID, Owner: kernel.OwnerID(m.OwnerID), Name: m.Name, KeyHash: m.KeyHash,
+func toMachine(m db.Machine) *accessdomain.Machine {
+	return &accessdomain.Machine{ID: m.ID, Owner: kernel.OwnerID(m.OwnerID), Name: m.Name, KeyHash: m.KeyHash,
 		CreatedAt: tm(m.CreatedAt), LastSeenAt: tm(m.LastSeenAt), RemovedAt: nullTime(m.RemovedAt)}
 }
 
-func (r *repo) CreateMachine(ctx context.Context, m *access.Machine) error {
+func (r *repo) CreateMachine(ctx context.Context, m *accessdomain.Machine) error {
 	return wrap(r.q.CreateMachine(ctx, db.CreateMachineParams{ID: m.ID, OwnerID: string(m.Owner), Name: m.Name, KeyHash: m.KeyHash,
 		CreatedAt: ms(m.CreatedAt), LastSeenAt: ms(m.LastSeenAt), RemovedAt: nullMS(m.RemovedAt)}), "create machine")
 }
 
-func (r *repo) GetMachine(ctx context.Context, owner kernel.OwnerID, id string) (*access.Machine, error) {
+func (r *repo) GetMachine(ctx context.Context, owner kernel.OwnerID, id string) (*accessdomain.Machine, error) {
 	m, err := r.q.GetMachine(ctx, db.GetMachineParams{OwnerID: string(owner), ID: id})
 	if err := notFound(err, "machine"); err != nil {
 		return nil, err
@@ -60,7 +62,7 @@ func (r *repo) GetMachine(ctx context.Context, owner kernel.OwnerID, id string) 
 	return toMachine(m), nil
 }
 
-func (r *repo) GetMachineByKeyHash(ctx context.Context, keyHash string) (*access.Machine, error) {
+func (r *repo) GetMachineByKeyHash(ctx context.Context, keyHash string) (*accessdomain.Machine, error) {
 	m, err := r.q.GetMachineByKeyHash(ctx, keyHash)
 	if err := notFound(err, "machine"); err != nil {
 		return nil, err
@@ -113,18 +115,18 @@ func (r *repo) ListMachines(ctx context.Context, owner kernel.OwnerID) ([]access
 	return out, nil
 }
 
-func toPairing(p db.Pairing) *access.Pairing {
-	return &access.Pairing{ID: p.ID, Code: p.Code, SecretHash: p.SecretHash, Hostname: p.Hostname, Status: p.Status,
+func toPairing(p db.Pairing) *accessdomain.Pairing {
+	return &accessdomain.Pairing{ID: p.ID, Code: p.Code, SecretHash: p.SecretHash, Hostname: p.Hostname, Status: p.Status,
 		Owner: kernel.OwnerID(p.OwnerID), MachineID: p.MachineID, MachineName: p.MachineName, CreatedAt: tm(p.CreatedAt), ExpiresAt: tm(p.ExpiresAt)}
 }
 
-func (r *repo) CreatePairing(ctx context.Context, p *access.Pairing) error {
+func (r *repo) CreatePairing(ctx context.Context, p *accessdomain.Pairing) error {
 	return wrap(r.q.CreatePairing(ctx, db.CreatePairingParams{ID: p.ID, Code: p.Code, SecretHash: p.SecretHash, Hostname: p.Hostname,
 		Status: p.Status, OwnerID: string(p.Owner), MachineID: p.MachineID, MachineName: p.MachineName,
 		CreatedAt: ms(p.CreatedAt), ExpiresAt: ms(p.ExpiresAt)}), "create pairing")
 }
 
-func (r *repo) GetPairing(ctx context.Context, id string) (*access.Pairing, error) {
+func (r *repo) GetPairing(ctx context.Context, id string) (*accessdomain.Pairing, error) {
 	p, err := r.q.GetPairing(ctx, id)
 	if err := notFound(err, "pairing"); err != nil {
 		return nil, err
@@ -132,7 +134,7 @@ func (r *repo) GetPairing(ctx context.Context, id string) (*access.Pairing, erro
 	return toPairing(p), nil
 }
 
-func (r *repo) GetPendingPairingByCode(ctx context.Context, code string) (*access.Pairing, error) {
+func (r *repo) GetPendingPairingByCode(ctx context.Context, code string) (*accessdomain.Pairing, error) {
 	p, err := r.q.GetPendingPairingByCode(ctx, code)
 	if err := notFound(err, "pairing"); err != nil {
 		return nil, err
@@ -140,7 +142,7 @@ func (r *repo) GetPendingPairingByCode(ctx context.Context, code string) (*acces
 	return toPairing(p), nil
 }
 
-func (r *repo) UpdatePairing(ctx context.Context, p *access.Pairing, from string) error {
+func (r *repo) UpdatePairing(ctx context.Context, p *accessdomain.Pairing, from string) error {
 	n, err := r.q.UpdatePairing(ctx, db.UpdatePairingParams{ID: p.ID, Status: p.Status, OwnerID: string(p.Owner),
 		MachineID: p.MachineID, MachineName: p.MachineName, FromStatus: from})
 	if err != nil {
@@ -152,13 +154,13 @@ func (r *repo) UpdatePairing(ctx context.Context, p *access.Pairing, from string
 	return nil
 }
 
-func toSession(s db.AgentSession) *access.AgentSession {
-	return &access.AgentSession{ID: s.ID, Owner: kernel.OwnerID(s.OwnerID), MachineID: s.MachineID, Agent: s.Agent,
+func toSession(s db.AgentSession) *accessdomain.AgentSession {
+	return &accessdomain.AgentSession{ID: s.ID, Owner: kernel.OwnerID(s.OwnerID), MachineID: s.MachineID, Agent: s.Agent,
 		ExternalID: s.ExternalID, Cwd: s.Cwd, Repo: s.Repo, KeyHash: s.KeyHash, CreatedAt: tm(s.CreatedAt),
 		LastUsedAt: tm(s.LastUsedAt), RevokedAt: nullTime(s.RevokedAt)}
 }
 
-func (r *repo) GetAgentSessionByExternal(ctx context.Context, machineID, agent, externalID string) (*access.AgentSession, error) {
+func (r *repo) GetAgentSessionByExternal(ctx context.Context, machineID, agent, externalID string) (*accessdomain.AgentSession, error) {
 	s, err := r.q.GetAgentSessionByExternal(ctx, db.GetAgentSessionByExternalParams{MachineID: machineID, Agent: agent, ExternalID: externalID})
 	if err := notFound(err, "agent session"); err != nil {
 		return nil, err
@@ -166,7 +168,7 @@ func (r *repo) GetAgentSessionByExternal(ctx context.Context, machineID, agent, 
 	return toSession(s), nil
 }
 
-func (r *repo) GetAgentSessionByKeyHash(ctx context.Context, keyHash string) (*access.AgentSession, error) {
+func (r *repo) GetAgentSessionByKeyHash(ctx context.Context, keyHash string) (*accessdomain.AgentSession, error) {
 	s, err := r.q.GetAgentSessionByKeyHash(ctx, keyHash)
 	if err := notFound(err, "agent session"); err != nil {
 		return nil, err
@@ -174,7 +176,7 @@ func (r *repo) GetAgentSessionByKeyHash(ctx context.Context, keyHash string) (*a
 	return toSession(s), nil
 }
 
-func (r *repo) GetAgentSession(ctx context.Context, owner kernel.OwnerID, id string) (*access.AgentSession, error) {
+func (r *repo) GetAgentSession(ctx context.Context, owner kernel.OwnerID, id string) (*accessdomain.AgentSession, error) {
 	s, err := r.q.GetAgentSession(ctx, db.GetAgentSessionParams{OwnerID: string(owner), ID: id})
 	if err := notFound(err, "agent session"); err != nil {
 		return nil, err
@@ -182,7 +184,7 @@ func (r *repo) GetAgentSession(ctx context.Context, owner kernel.OwnerID, id str
 	return toSession(s), nil
 }
 
-func (r *repo) CreateAgentSession(ctx context.Context, s *access.AgentSession) error {
+func (r *repo) CreateAgentSession(ctx context.Context, s *accessdomain.AgentSession) error {
 	return wrap(r.q.CreateAgentSession(ctx, db.CreateAgentSessionParams{ID: s.ID, OwnerID: string(s.Owner), MachineID: s.MachineID,
 		Agent: s.Agent, ExternalID: s.ExternalID, Cwd: s.Cwd, Repo: s.Repo, KeyHash: s.KeyHash, CreatedAt: ms(s.CreatedAt),
 		LastUsedAt: ms(s.LastUsedAt), RevokedAt: nullMS(s.RevokedAt)}), "create agent session")

@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/testkit/softauthn"
@@ -30,7 +32,7 @@ func TestPasskeyAddAndSignIn(t *testing.T) {
 		t.Fatalf("passkey sign-in: %+v %v", g, err)
 	}
 	p := e.auth(t, g.Token)
-	if p.Role != access.RoleOwner || p.Owner != e.owner.Owner || p.DeviceID != g.Device.ID {
+	if p.Role != accessdomain.RoleOwner || p.Owner != e.owner.Owner || p.DeviceID != g.Device.ID {
 		t.Fatalf("principal = %+v", p)
 	}
 	if k := e.logKinds(t); !slices.Contains(k, spec.LogSignin) || !slices.Contains(k, spec.LogPasskeyAdded) {
@@ -199,7 +201,7 @@ func TestDevicesAndSignOut(t *testing.T) {
 	if current != 1 {
 		t.Fatal("exactly one device is this one")
 	}
-	if err := e.sg.EndDevice(ctx, &access.Principal{Owner: "o_someone"}, g.Device.ID); !kernel.Is(err, kernel.KindNotFound) {
+	if err := e.sg.EndDevice(ctx, &accessdomain.Principal{Owner: "o_someone"}, g.Device.ID); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatalf("another account can't sign my device out: %v", err)
 	}
 	if err := e.sg.EndOtherDevices(ctx, e.owner); err != nil {

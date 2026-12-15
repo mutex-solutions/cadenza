@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+
 	"github.com/mutex-solutions/cadenza/internal/adapters/httpapi"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
@@ -175,7 +177,7 @@ func (b *browserHarness) anotherBrowserFinish(t *testing.T, tok string) *http.Re
 }
 
 // owner signs the owner in through the service and returns them.
-func (b *browserHarness) owner(t *testing.T) *access.Principal {
+func (b *browserHarness) owner(t *testing.T) *accessdomain.Principal {
 	t.Helper()
 	g, _, err := b.Signin.PasswordLogin(ctx, access.Client{}, "correct horse battery")
 	if err != nil {

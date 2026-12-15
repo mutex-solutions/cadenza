@@ -5,6 +5,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
@@ -125,7 +127,7 @@ func (s *Service) Sessions(ctx context.Context, owner kernel.OwnerID) (spec.Sess
 }
 
 // Session returns an agent session (for display and checks).
-func (s *Service) Session(ctx context.Context, owner kernel.OwnerID, id string) (*AgentSession, error) {
+func (s *Service) Session(ctx context.Context, owner kernel.OwnerID, id string) (*accessdomain.AgentSession, error) {
 	return s.store.GetAgentSession(ctx, owner, id)
 }
 

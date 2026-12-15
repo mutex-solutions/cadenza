@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
@@ -39,14 +41,14 @@ func TestSetupLoginLogout(t *testing.T) {
 		t.Fatal("wrong password accepted")
 	}
 	tok, err := login("correct horse battery")
-	if err != nil || !strings.HasPrefix(tok, access.PrefixWebSession) {
+	if err != nil || !strings.HasPrefix(tok, accessdomain.PrefixWebSession) {
 		t.Fatalf("login: %q %v", tok, err)
 	}
 	p, err := e.Access.Authenticate(ctx, tok)
-	if err != nil || p.Role != access.RoleOwner {
+	if err != nil || p.Role != accessdomain.RoleOwner {
 		t.Fatalf("auth: %+v %v", p, err)
 	}
-	e.Clock.Advance(access.WebSessionTTL)
+	e.Clock.Advance(accessdomain.WebSessionTTL)
 	if _, err := e.Access.Authenticate(ctx, tok); !kernel.Is(err, kernel.KindUnauthorized) {
 		t.Fatal("expired web session accepted")
 	}
@@ -104,14 +106,14 @@ func TestPairingFlow(t *testing.T) {
 		t.Fatalf("approve: %+v %v", appr, err)
 	}
 	poll, err = e.Access.PairPoll(ctx, start.PairID, start.Secret)
-	if err != nil || poll.Status != spec.PairApproved || !strings.HasPrefix(poll.MachineKey, access.PrefixMachine) {
+	if err != nil || poll.Status != spec.PairApproved || !strings.HasPrefix(poll.MachineKey, accessdomain.PrefixMachine) {
 		t.Fatalf("approved poll: %+v %v", poll, err)
 	}
 	if _, err := e.Access.PairPoll(ctx, start.PairID, start.Secret); !kernel.Is(err, kernel.KindConflict) {
 		t.Fatal("the machine key must be handed out only once")
 	}
 	p, err := e.Access.Authenticate(ctx, poll.MachineKey)
-	if err != nil || p.Role != access.RoleMachine || p.MachineName != "vm-03" {
+	if err != nil || p.Role != accessdomain.RoleMachine || p.MachineName != "vm-03" {
 		t.Fatalf("machine auth: %+v %v", p, err)
 	}
 	list, _ := e.Access.Machines(ctx, owner)
@@ -124,7 +126,7 @@ func TestPairingExpires(t *testing.T) {
 	e := testkit.New(t)
 	owner, _ := e.Owner(t)
 	start, _ := e.Access.PairStart(ctx, "box")
-	e.Clock.Advance(access.PairingTTL)
+	e.Clock.Advance(accessdomain.PairingTTL)
 	if poll, _ := e.Access.PairPoll(ctx, start.PairID, start.Secret); poll.Status != spec.PairExpired {
 		t.Fatalf("status %s", poll.Status)
 	}
@@ -159,7 +161,7 @@ func TestSessionKeys(t *testing.T) {
 		t.Fatal("replaced key still works")
 	}
 	p, err := e.Access.Authenticate(ctx, b.SessionKey)
-	if err != nil || p.Role != access.RoleSession || p.SessionID != b.SessionID || p.Agent != "claude-code" || p.MachineName != "vm-03" {
+	if err != nil || p.Role != accessdomain.RoleSession || p.SessionID != b.SessionID || p.Agent != "claude-code" || p.MachineName != "vm-03" {
 		t.Fatalf("session auth: %+v %v", p, err)
 	}
 	s, _ := e.Access.Session(ctx, owner, b.SessionID)
@@ -167,7 +169,7 @@ func TestSessionKeys(t *testing.T) {
 		t.Fatal("cwd from the first mint must be kept when later mints omit it")
 	}
 	// Idle for 7 days: the key expires; minting again revives the session.
-	e.Clock.Advance(access.SessionKeyIdleTTL)
+	e.Clock.Advance(accessdomain.SessionKeyIdleTTL)
 	if _, err := e.Access.Authenticate(ctx, b.SessionKey); !kernel.Is(err, kernel.KindUnauthorized) {
 		t.Fatal("idle key accepted")
 	}

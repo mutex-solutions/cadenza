@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
@@ -130,7 +132,7 @@ func wantNotFound(t *testing.T, err error) {
 // seed creates a machine and an agent session and returns their ids.
 func seed(t *testing.T, s Store) (machineID, sessionID string) {
 	t.Helper()
-	m := &access.Machine{ID: kernel.NewID("m"), Owner: owner, Name: "vm-03", KeyHash: kernel.NewID("k"), CreatedAt: t0, LastSeenAt: t0}
+	m := &accessdomain.Machine{ID: kernel.NewID("m"), Owner: owner, Name: "vm-03", KeyHash: kernel.NewID("k"), CreatedAt: t0, LastSeenAt: t0}
 	must(t, s.Access().CreateMachine(ctx, m))
 	return seedOn(t, s, m.ID)
 }
@@ -138,7 +140,7 @@ func seed(t *testing.T, s Store) (machineID, sessionID string) {
 // seedOn creates an agent session on machine machineID and returns their ids.
 func seedOn(t *testing.T, s Store, machineID string) (string, string) {
 	t.Helper()
-	as := &access.AgentSession{ID: kernel.NewID("s"), Owner: owner, MachineID: machineID, Agent: "claude-code", ExternalID: kernel.NewID("x"),
+	as := &accessdomain.AgentSession{ID: kernel.NewID("s"), Owner: owner, MachineID: machineID, Agent: "claude-code", ExternalID: kernel.NewID("x"),
 		KeyHash: kernel.NewID("k"), CreatedAt: t0, LastUsedAt: t0}
 	must(t, s.Access().CreateAgentSession(ctx, as))
 	return machineID, as.ID

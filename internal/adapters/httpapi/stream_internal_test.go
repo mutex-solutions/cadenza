@@ -11,9 +11,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
-	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 )
 
 var errWrite = errors.New("client went away")
@@ -68,7 +69,7 @@ func TestExtendDeadline(t *testing.T) {
 
 // streamAPI returns an API with an owner whose event log has at least two
 // events, and the sequence number of the first.
-func streamAPI(t *testing.T) (*API, *access.Principal, int64) {
+func streamAPI(t *testing.T) (*API, *accessdomain.Principal, int64) {
 	t.Helper()
 	e := testkit.New(t)
 	owner, _ := e.Owner(t)
@@ -80,12 +81,12 @@ func streamAPI(t *testing.T) (*API, *access.Principal, int64) {
 	}
 	a := New(Deps{Access: e.Access, Signin: e.Signin, Library: e.Library, Files: e.Files, Catalog: e.Catalog, Notify: e.Notify,
 		Events: e.Store.Events(), Bus: e.Bus, Clock: kernel.SystemClock{}, Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
-	return a, &access.Principal{Role: access.RoleOwner, Owner: owner}, evs[0].Seq
+	return a, &accessdomain.Principal{Role: accessdomain.RoleOwner, Owner: owner}, evs[0].Seq
 }
 
 // runStream runs the stream with a client that never disconnects; it must
 // end on its own because of the failure.
-func runStream(t *testing.T, a *API, p *access.Principal, after int64, w http.ResponseWriter) {
+func runStream(t *testing.T, a *API, p *accessdomain.Principal, after int64, w http.ResponseWriter) {
 	t.Helper()
 	r := httptest.NewRequest("GET", "/v1/events/stream?after="+strconv.FormatInt(after, 10), nil)
 	done := make(chan error, 1)

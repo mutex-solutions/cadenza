@@ -5,8 +5,9 @@ import (
 	"net/http"
 	"net/url"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 )
 
 // signinErrorPath is the web app's page that explains a failed sign-in.
@@ -20,7 +21,7 @@ func (a *API) signedInAs(r *http.Request) kernel.OwnerID {
 		return ""
 	}
 	p, err := a.d.Access.Authenticate(r.Context(), token)
-	if err != nil || p.Role != access.RoleOwner {
+	if err != nil || p.Role != accessdomain.RoleOwner {
 		return ""
 	}
 	return p.Owner

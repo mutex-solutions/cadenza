@@ -3,6 +3,8 @@ package access_test
 import (
 	"testing"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
@@ -41,7 +43,7 @@ func TestDeviceApprovalFlow(t *testing.T) {
 		t.Fatalf("approve: %+v %v", dev, err)
 	}
 	token := claimOnce(t, e, req, dev.ID)
-	if p, err := e.Access.Authenticate(ctx, token); err != nil || p.Role != access.RoleOwner || p.Owner != owner {
+	if p, err := e.Access.Authenticate(ctx, token); err != nil || p.Role != accessdomain.RoleOwner || p.Owner != owner {
 		t.Fatalf("device sign-in: %+v %v", p, err)
 	}
 	removeSignsOut(t, e, owner, dev.ID, token)
@@ -109,7 +111,7 @@ func TestDeviceDeniedAndExpired(t *testing.T) {
 // The console key is the owner only in Local mode, and only the current key.
 func TestConsoleKey(t *testing.T) {
 	e, owner, key := localEnv(t)
-	if p, err := e.Access.Authenticate(ctx, key); err != nil || p.Owner != owner || p.Role != access.RoleOwner {
+	if p, err := e.Access.Authenticate(ctx, key); err != nil || p.Owner != owner || p.Role != accessdomain.RoleOwner {
 		t.Fatalf("console: %+v %v", p, err)
 	}
 	if _, err := e.Access.Authenticate(ctx, access.NewConsoleKey()); !kernel.Is(err, kernel.KindUnauthorized) {

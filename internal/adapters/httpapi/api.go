@@ -15,6 +15,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
@@ -83,7 +85,7 @@ type API struct {
 }
 
 // handler is one endpoint's implementation.
-type handler func(w http.ResponseWriter, r *http.Request, p *access.Principal) error
+type handler func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error
 
 // New returns the HTTP API with every route from the spec registered.
 func New(d Deps) *API {
@@ -180,7 +182,7 @@ func isJSON(r *http.Request) bool {
 	return strings.HasPrefix(ct, "application/json")
 }
 
-func (a *API) authenticate(r *http.Request, need spec.Auth) (*access.Principal, error) {
+func (a *API) authenticate(r *http.Request, need spec.Auth) (*accessdomain.Principal, error) {
 	if need == spec.AuthNone {
 		return nil, nil
 	}
@@ -201,13 +203,13 @@ func (a *API) authenticate(r *http.Request, need spec.Auth) (*access.Principal, 
 	ok := false
 	switch need {
 	case spec.AuthOwner:
-		ok = p.Role == access.RoleOwner
+		ok = p.Role == accessdomain.RoleOwner
 	case spec.AuthMachine:
-		ok = p.Role == access.RoleMachine
+		ok = p.Role == accessdomain.RoleMachine
 	case spec.AuthSession:
-		ok = p.Role == access.RoleSession
+		ok = p.Role == accessdomain.RoleSession
 	case spec.AuthAny:
-		ok = p.Role == access.RoleOwner || p.Role == access.RoleSession
+		ok = p.Role == accessdomain.RoleOwner || p.Role == accessdomain.RoleSession
 	}
 	if !ok {
 		return nil, kernel.Forbidden("a %s credential cannot make this call", p.Role)
@@ -304,6 +306,6 @@ func writeErr(w http.ResponseWriter, log *slog.Logger, err error) {
 }
 
 // actor turns a session principal into a library actor.
-func actor(p *access.Principal) library.Actor {
+func actor(p *accessdomain.Principal) library.Actor {
 	return library.Actor{Owner: p.Owner, SessionID: p.SessionID, MachineID: p.MachineID, MachineName: p.MachineName, Agent: p.Agent}
 }

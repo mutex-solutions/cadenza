@@ -6,6 +6,8 @@ import (
 	"net/mail"
 	"strings"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
@@ -66,7 +68,7 @@ func emailLinkText(link, server string, c Client) string {
 	return fmt.Sprintf("Someone asked to sign in to Cadenza at %s as you, from %s (%s).\n\n"+
 		"Open this link in the same browser to sign in. It works once, for 10 minutes:\n\n%s\n\n"+
 		"If it wasn't you, ignore this email: nobody can use the link from another browser.\n",
-		server, DeviceName(c.UserAgent), c.IP, link)
+		server, accessdomain.DeviceName(c.UserAgent), c.IP, link)
 }
 
 // EmailLinkFinish signs in with a link's token, in the browser that asked.

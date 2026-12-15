@@ -4,6 +4,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 )
@@ -55,11 +57,11 @@ func testSigninAccounts(t *testing.T, a access.Store) {
 
 func testSigninDevices(t *testing.T, a access.Store) {
 	t.Helper()
-	d := &access.Device{ID: "d_1", Account: owner, Kind: access.DeviceBrowser, Name: "Firefox on Linux", Where: "203.0.113.7",
+	d := &accessdomain.Device{ID: "d_1", Account: owner, Kind: accessdomain.DeviceBrowser, Name: "Firefox on Linux", Where: "203.0.113.7",
 		Method: "passkey", TokenHash: "dt1", TokenExpiresAt: t0.Add(time.Hour), CreatedAt: t0, LastUsedAt: t0,
 		ExpiresAt: t0.Add(time.Hour), Idle: 12 * time.Hour}
 	must(t, a.CreateSigninDevice(ctx, d))
-	must(t, a.CreateSigninDevice(ctx, &access.Device{ID: "d_2", Account: owner, Kind: access.DeviceApp, Name: "Pixel", Method: "email",
+	must(t, a.CreateSigninDevice(ctx, &accessdomain.Device{ID: "d_2", Account: owner, Kind: accessdomain.DeviceApp, Name: "Pixel", Method: "email",
 		TokenHash: "dt2", TokenExpiresAt: t0, CreatedAt: t0, LastUsedAt: t0, ExpiresAt: t0.Add(time.Hour)}))
 	got, err := a.GetSigninDeviceByToken(ctx, "dt1")
 	must(t, err)

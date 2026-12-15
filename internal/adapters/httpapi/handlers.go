@@ -5,9 +5,10 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
-	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/catalog"
 )
 
@@ -16,7 +17,7 @@ func (a *API) handlers() map[string]handler {
 	hs := a.accessHandlers()
 	for name, h := range map[string]handler{
 		// Agent calls.
-		"post": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+		"post": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			var in spec.ShowInput
 			if err := decode(r, &in); err != nil {
 				return err
@@ -27,7 +28,7 @@ func (a *API) handlers() map[string]handler {
 			}
 			return writeJSON(w, http.StatusCreated, out)
 		},
-		"ask": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+		"ask": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			var in spec.AskInput
 			if err := decode(r, &in); err != nil {
 				return err
@@ -39,38 +40,38 @@ func (a *API) handlers() map[string]handler {
 			return writeJSON(w, http.StatusCreated, out)
 		},
 		"wait": a.wait,
-		"inbox": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+		"inbox": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			out, err := a.d.Library.Responses(r.Context(), actor(p))
 			if err != nil {
 				return err
 			}
 			return ok(w, out)
 		},
-		"responses-ack": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+		"responses-ack": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			var in spec.AckInput
 			if err := decode(r, &in); err != nil {
 				return err
 			}
 			return done(w, a.d.Library.Acknowledge(r.Context(), actor(p), in))
 		},
-		"reply": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+		"reply": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			var in spec.AgentReplyInput
 			if err := decode(r, &in); err != nil {
 				return err
 			}
 			return done(w, a.d.Library.AgentReply(r.Context(), actor(p), r.PathValue("id"), in.Text))
 		},
-		"done": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+		"done": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			var in spec.DoneInput
 			if err := decode(r, &in); err != nil {
 				return err
 			}
 			return done(w, a.d.Library.Done(r.Context(), actor(p), r.PathValue("id"), in.Summary))
 		},
-		"threads": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+		"threads": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			var out spec.ThreadList
 			var err error
-			if p.Role == access.RoleSession {
+			if p.Role == accessdomain.RoleSession {
 				out, err = a.d.Library.AgentThreads(r.Context(), actor(p))
 			} else {
 				out, err = a.d.Library.Inbox(r.Context(), p.Owner, r.URL.Query().Get("archived") == "1")
@@ -80,27 +81,27 @@ func (a *API) handlers() map[string]handler {
 			}
 			return ok(w, out)
 		},
-		"templates": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+		"templates": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			out, err := a.d.Catalog.List(r.Context(), p.Owner)
 			if err != nil {
 				return err
 			}
 			return ok(w, out)
 		},
-		"template": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+		"template": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			out, err := a.d.Catalog.Get(r.Context(), p.Owner, r.PathValue("name"))
 			if err != nil {
 				return err
 			}
 			return ok(w, out)
 		},
-		"add-template": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+		"add-template": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			var in spec.MakeTemplateInput
 			if err := decode(r, &in); err != nil {
 				return err
 			}
 			source := catalog.SourceOwner
-			if p.Role == access.RoleSession {
+			if p.Role == accessdomain.RoleSession {
 				source = catalog.SourceAgent
 			}
 			out, err := a.d.Catalog.Make(r.Context(), p.Owner, source, in.Definition)
@@ -113,7 +114,7 @@ func (a *API) handlers() map[string]handler {
 		"file-url": a.fileURL,
 
 		// Pairing and keys.
-		"pair-start": func(w http.ResponseWriter, r *http.Request, _ *access.Principal) error {
+		"pair-start": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
 			var in spec.PairStartInput
 			if err := decode(r, &in); err != nil {
 				return err
@@ -124,7 +125,7 @@ func (a *API) handlers() map[string]handler {
 			}
 			return writeJSON(w, http.StatusCreated, out)
 		},
-		"pair-poll": func(w http.ResponseWriter, r *http.Request, _ *access.Principal) error {
+		"pair-poll": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
 			var in spec.PairPollInput
 			if err := decode(r, &in); err != nil {
 				return err
@@ -135,7 +136,7 @@ func (a *API) handlers() map[string]handler {
 			}
 			return ok(w, out)
 		},
-		"pair-approve": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+		"pair-approve": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			var in spec.PairApproveInput
 			if err := decode(r, &in); err != nil {
 				return err
@@ -146,7 +147,7 @@ func (a *API) handlers() map[string]handler {
 			}
 			return ok(w, out)
 		},
-		"session-key": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+		"session-key": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			var in spec.SessionKeyInput
 			if err := decode(r, &in); err != nil {
 				return err
@@ -159,21 +160,21 @@ func (a *API) handlers() map[string]handler {
 		},
 
 		// Owner.
-		"version": func(w http.ResponseWriter, r *http.Request, _ *access.Principal) error {
+		"version": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
 			has, err := a.d.Access.HasOwner(r.Context())
 			if err != nil {
 				return err
 			}
 			return ok(w, spec.Version{Server: a.d.Version, API: spec.APIVersion, MinCLIVersion: a.d.MinCLIVersion, MinAppVersion: a.d.MinAppVersion, SetupNeeded: !has, Mode: a.d.Mode, Legal: a.d.LegalLinks})
 		},
-		"login": func(w http.ResponseWriter, r *http.Request, _ *access.Principal) error {
+		"login": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
 			var in spec.LoginInput
 			if err := decode(r, &in); err != nil {
 				return err
 			}
 			return a.login(w, r, in.Password)
 		},
-		"logout": func(w http.ResponseWriter, r *http.Request, _ *access.Principal) error {
+		"logout": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
 			token := bearer(r)
 			if token == "" {
 				token = a.cookieValue(r, CookieName)
@@ -182,31 +183,31 @@ func (a *API) handlers() map[string]handler {
 			return done(w, a.d.Signin.Signout(r.Context(), token))
 		},
 		"thread-view": a.threadView,
-		"thread-read": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+		"thread-read": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			return done(w, a.d.Library.MarkRead(r.Context(), p.Owner, r.PathValue("id")))
 		},
-		"sessions": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+		"sessions": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			out, err := a.d.Access.Sessions(r.Context(), p.Owner)
 			if err != nil {
 				return err
 			}
 			return ok(w, out)
 		},
-		"devices": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+		"devices": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			out, err := a.d.Notify.Devices(r.Context(), p.Owner)
 			if err != nil {
 				return err
 			}
 			return ok(w, out)
 		},
-		"thread-status": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+		"thread-status": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			var in spec.ThreadStatusInput
 			if err := decode(r, &in); err != nil {
 				return err
 			}
 			return done(w, a.d.Library.SetThreadStatus(r.Context(), p.Owner, r.PathValue("id"), in.Status))
 		},
-		"answer": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+		"answer": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			var in spec.AnswerInput
 			if err := decode(r, &in); err != nil {
 				return err
@@ -217,10 +218,10 @@ func (a *API) handlers() map[string]handler {
 			}
 			return ok(w, out)
 		},
-		"dismiss": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+		"dismiss": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			return done(w, a.d.Library.Dismiss(r.Context(), p.Owner, r.PathValue("id")))
 		},
-		"add-reply": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+		"add-reply": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			var in spec.ReplyInput
 			if err := decode(r, &in); err != nil {
 				return err
@@ -233,30 +234,30 @@ func (a *API) handlers() map[string]handler {
 		},
 		"events":        a.events,
 		"events-stream": a.stream,
-		"machines": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+		"machines": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			out, err := a.d.Access.Machines(r.Context(), p.Owner)
 			if err != nil {
 				return err
 			}
 			return ok(w, out)
 		},
-		"machine-rename": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+		"machine-rename": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			var in spec.RenameMachineInput
 			if err := decode(r, &in); err != nil {
 				return err
 			}
 			return done(w, a.d.Access.RenameMachine(r.Context(), p.Owner, r.PathValue("id"), in.Name))
 		},
-		"machine-remove": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+		"machine-remove": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			return done(w, a.d.Access.RemoveMachine(r.Context(), p.Owner, r.PathValue("id")))
 		},
-		"session-revoke": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+		"session-revoke": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			return done(w, a.d.Access.RevokeSession(r.Context(), p.Owner, r.PathValue("id")))
 		},
-		"push-config": func(w http.ResponseWriter, r *http.Request, _ *access.Principal) error {
+		"push-config": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
 			return ok(w, a.d.Notify.Config())
 		},
-		"device-register": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+		"device-register": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			var in spec.DeviceInput
 			if err := decode(r, &in); err != nil {
 				return err
@@ -267,10 +268,10 @@ func (a *API) handlers() map[string]handler {
 			}
 			return ok(w, out)
 		},
-		"device-remove": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+		"device-remove": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			return done(w, a.d.Notify.Remove(r.Context(), p.Owner, r.PathValue("id")))
 		},
-		"notification-test": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+		"notification-test": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			n, err := a.d.Notify.Test(r.Context(), p.Owner)
 			if err != nil {
 				return err
@@ -281,7 +282,7 @@ func (a *API) handlers() map[string]handler {
 			}
 			return ok(w, nil)
 		},
-		"notifications": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+		"notifications": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			out, err := a.d.Notify.Log(r.Context(), p.Owner)
 			if err != nil {
 				return err

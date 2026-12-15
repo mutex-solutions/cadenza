@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
@@ -33,19 +35,19 @@ func (s staleAccess) fire(kind string) {
 	}
 }
 
-func (s staleAccess) GetAgentSessionByKeyHash(ctx context.Context, h string) (*access.AgentSession, error) {
+func (s staleAccess) GetAgentSessionByKeyHash(ctx context.Context, h string) (*accessdomain.AgentSession, error) {
 	as, err := s.Store.GetAgentSessionByKeyHash(ctx, h)
 	s.fire("session")
 	return as, err
 }
 
-func (s staleAccess) GetMachine(ctx context.Context, owner kernel.OwnerID, id string) (*access.Machine, error) {
+func (s staleAccess) GetMachine(ctx context.Context, owner kernel.OwnerID, id string) (*accessdomain.Machine, error) {
 	m, err := s.Store.GetMachine(ctx, owner, id)
 	s.fire("machine")
 	return m, err
 }
 
-func (s staleAccess) GetMachineByKeyHash(ctx context.Context, h string) (*access.Machine, error) {
+func (s staleAccess) GetMachineByKeyHash(ctx context.Context, h string) (*accessdomain.Machine, error) {
 	m, err := s.Store.GetMachineByKeyHash(ctx, h)
 	s.fire("machine-key")
 	return m, err
@@ -56,11 +58,11 @@ func (s staleAccess) GetMachineByKeyHash(ctx context.Context, h string) (*access
 // session's agent session id is its id.
 func keyed(t *testing.T, s Store) (mID, mKey, sID, sKey string) {
 	t.Helper()
-	mKey, sKey = kernel.NewSecret(access.PrefixMachine), kernel.NewSecret(access.PrefixSession)
-	m := &access.Machine{ID: kernel.NewID("m"), Owner: owner, Name: "vm", KeyHash: kernel.HashSecret(mKey), CreatedAt: t0, LastSeenAt: t0}
+	mKey, sKey = kernel.NewSecret(accessdomain.PrefixMachine), kernel.NewSecret(accessdomain.PrefixSession)
+	m := &accessdomain.Machine{ID: kernel.NewID("m"), Owner: owner, Name: "vm", KeyHash: kernel.HashSecret(mKey), CreatedAt: t0, LastSeenAt: t0}
 	must(t, s.Access().CreateMachine(ctx, m))
 	id := kernel.NewID("s")
-	as := &access.AgentSession{ID: id, Owner: owner, MachineID: m.ID, Agent: "claude-code", ExternalID: id,
+	as := &accessdomain.AgentSession{ID: id, Owner: owner, MachineID: m.ID, Agent: "claude-code", ExternalID: id,
 		KeyHash: kernel.HashSecret(sKey), CreatedAt: t0, LastUsedAt: t0}
 	must(t, s.Access().CreateAgentSession(ctx, as))
 	return m.ID, mKey, as.ID, sKey

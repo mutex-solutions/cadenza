@@ -4,6 +4,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 )
@@ -12,7 +14,7 @@ func testAccess(t *testing.T, s Store) {
 	a := s.Access()
 	_, err := a.GetOwner(ctx)
 	wantNotFound(t, err)
-	o := &access.Owner{ID: owner, PasswordHash: "h1", CreatedAt: t0}
+	o := &accessdomain.Owner{ID: owner, PasswordHash: "h1", CreatedAt: t0}
 	must(t, a.SaveOwner(ctx, o))
 	o.PasswordHash = "h2"
 	must(t, a.SaveOwner(ctx, o))
@@ -26,9 +28,9 @@ func testAccess(t *testing.T, s Store) {
 	testMachineChanges(t, a)
 	_, err = a.GetMachine(ctx, "o_other", "m_1")
 	wantNotFound(t, err)
-	m2 := &access.Machine{ID: "m_2", Owner: owner, Name: "alpha", KeyHash: "kh3", CreatedAt: t0, LastSeenAt: t0}
+	m2 := &accessdomain.Machine{ID: "m_2", Owner: owner, Name: "alpha", KeyHash: "kh3", CreatedAt: t0, LastSeenAt: t0}
 	must(t, a.CreateMachine(ctx, m2))
-	as := &access.AgentSession{ID: "s_1", Owner: owner, MachineID: "m_2", Agent: "codex", ExternalID: "abc", Cwd: "/w", Repo: "r",
+	as := &accessdomain.AgentSession{ID: "s_1", Owner: owner, MachineID: "m_2", Agent: "codex", ExternalID: "abc", Cwd: "/w", Repo: "r",
 		KeyHash: "sk1", CreatedAt: t0, LastUsedAt: t0}
 	must(t, a.CreateAgentSession(ctx, as))
 	rows, err := a.ListMachines(ctx, owner)
@@ -44,7 +46,7 @@ func testAccess(t *testing.T, s Store) {
 // its own column, and none changes a removed machine or brings it back.
 func testMachineChanges(t *testing.T, a access.Store) {
 	t.Helper()
-	m := &access.Machine{ID: "m_1", Owner: owner, Name: "vm-03", KeyHash: "kh1", CreatedAt: t0, LastSeenAt: t0}
+	m := &accessdomain.Machine{ID: "m_1", Owner: owner, Name: "vm-03", KeyHash: "kh1", CreatedAt: t0, LastSeenAt: t0}
 	must(t, a.CreateMachine(ctx, m))
 	must(t, a.RenameMachine(ctx, owner, "m_1", "vm-04"))
 	must(t, a.SetMachineKey(ctx, owner, "m_1", "kh2"))
@@ -79,10 +81,10 @@ func testAgentSessions(t *testing.T, a access.Store) {
 	if rows[0].Sessions != 0 {
 		t.Fatal("revoked sessions must not count")
 	}
-	live := &access.AgentSession{ID: "s_2", Owner: owner, MachineID: "m_2", Agent: "claude-code", ExternalID: "def",
+	live := &accessdomain.AgentSession{ID: "s_2", Owner: owner, MachineID: "m_2", Agent: "claude-code", ExternalID: "def",
 		KeyHash: "sk3", CreatedAt: t0, LastUsedAt: t0.Add(time.Hour)}
 	must(t, a.CreateAgentSession(ctx, live))
-	gone := &access.AgentSession{ID: "s_3", Owner: owner, MachineID: "m_1", Agent: "codex", ExternalID: "x",
+	gone := &accessdomain.AgentSession{ID: "s_3", Owner: owner, MachineID: "m_1", Agent: "codex", ExternalID: "x",
 		KeyHash: "sk4", CreatedAt: t0, LastUsedAt: t0}
 	must(t, a.CreateAgentSession(ctx, gone)) // on the removed machine
 	sess, err := a.ListAgentSessions(ctx, owner)
@@ -95,21 +97,21 @@ func testAgentSessions(t *testing.T, a access.Store) {
 // testPairings pairs a new machine as "alpha" (m_2).
 func testPairings(t *testing.T, a access.Store) {
 	t.Helper()
-	p := &access.Pairing{ID: "pr_1", Code: "KQ7-4XM", SecretHash: "sh", Hostname: "box", Status: access.PairingPending,
+	p := &accessdomain.Pairing{ID: "pr_1", Code: "KQ7-4XM", SecretHash: "sh", Hostname: "box", Status: accessdomain.PairingPending,
 		CreatedAt: t0, ExpiresAt: t0.Add(10 * time.Minute)}
 	must(t, a.CreatePairing(ctx, p))
 	gp, err := a.GetPendingPairingByCode(ctx, "KQ7-4XM")
 	must(t, err)
-	gp.Status, gp.Owner, gp.MachineID, gp.MachineName = access.PairingApproved, owner, "m_2", "alpha"
-	must(t, a.UpdatePairing(ctx, gp, access.PairingPending))
-	if err := a.UpdatePairing(ctx, gp, access.PairingPending); !kernel.Is(err, kernel.KindConflict) {
+	gp.Status, gp.Owner, gp.MachineID, gp.MachineName = accessdomain.PairingApproved, owner, "m_2", "alpha"
+	must(t, a.UpdatePairing(ctx, gp, accessdomain.PairingPending))
+	if err := a.UpdatePairing(ctx, gp, accessdomain.PairingPending); !kernel.Is(err, kernel.KindConflict) {
 		t.Fatalf("a pairing approved twice: %v", err)
 	}
 	_, err = a.GetPendingPairingByCode(ctx, "KQ7-4XM")
 	wantNotFound(t, err)
 	gp, err = a.GetPairing(ctx, "pr_1")
 	must(t, err)
-	if gp.Status != access.PairingApproved || gp.MachineName != "alpha" {
+	if gp.Status != accessdomain.PairingApproved || gp.MachineName != "alpha" {
 		t.Fatalf("pairing = %+v", gp)
 	}
 }

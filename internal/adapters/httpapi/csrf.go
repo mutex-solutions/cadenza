@@ -4,8 +4,9 @@ import (
 	"net/http"
 	"net/url"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 )
 
 // safeMethod reports whether a method only reads.
@@ -50,5 +51,5 @@ func (a *API) refreshCSRF(w http.ResponseWriter, r *http.Request) {
 	if session == "" || bearer(r) != "" || a.cookieValue(r, csrfCookie) == csrfToken(session) {
 		return
 	}
-	http.SetCookie(w, a.newCookie(csrfCookie, csrfToken(session), int(access.WebSessionTTL.Seconds()), false))
+	http.SetCookie(w, a.newCookie(csrfCookie, csrfToken(session), int(accessdomain.WebSessionTTL.Seconds()), false))
 }

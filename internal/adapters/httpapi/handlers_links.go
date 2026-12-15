@@ -3,16 +3,17 @@ package httpapi
 import (
 	"net/http"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
-	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 )
 
 // linkHandlers serve links/resolve, which works signed in or not: the
 // owner's cookie or token, when there is a valid one, opens private links.
 func (a *API) linkHandlers() map[string]handler {
 	return map[string]handler{
-		"link-resolve": func(w http.ResponseWriter, r *http.Request, _ *access.Principal) error {
+		"link-resolve": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
 			out, err := a.d.Links.Resolve(r.Context(), a.optionalOwner(r), r.URL.Query().Get("url"))
 			if err != nil {
 				return err

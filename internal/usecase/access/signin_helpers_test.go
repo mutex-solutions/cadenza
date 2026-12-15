@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/webauthn"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
@@ -22,7 +24,7 @@ type signinEnv struct {
 	sg    *access.Signin
 	sso   *fakeSSO
 	dev   *softauthn.Authenticator
-	owner *access.Principal
+	owner *accessdomain.Principal
 }
 
 func newSigninEnv(t *testing.T) *signinEnv {
@@ -52,7 +54,7 @@ func browser() access.Client {
 	return access.Client{IP: "203.0.113.7", UserAgent: "Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0", Binding: "cookie-1"}
 }
 
-func (e *signinEnv) auth(t *testing.T, token string) *access.Principal {
+func (e *signinEnv) auth(t *testing.T, token string) *accessdomain.Principal {
 	t.Helper()
 	p, err := e.Access.Authenticate(ctx, token)
 	if err != nil {

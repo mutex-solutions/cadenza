@@ -4,6 +4,8 @@ import (
 	"database/sql"
 	"testing"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
@@ -92,7 +94,7 @@ func upgradedSignin(t *testing.T, s Store) {
 	}
 	d, err := s.Access().GetSigninDeviceByToken(ctx, "th_old")
 	must(t, err)
-	if d.Account != owner || d.Kind != access.DeviceBrowser || d.EndedAt != nil || d.ExpiresAt.Year() != 2100 {
+	if d.Account != owner || d.Kind != accessdomain.DeviceBrowser || d.EndedAt != nil || d.ExpiresAt.Year() != 2100 {
 		t.Fatalf("a v0.1 browser session must become a signed-in device: %+v", d)
 	}
 }

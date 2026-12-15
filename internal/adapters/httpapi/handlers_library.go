@@ -5,15 +5,16 @@ import (
 	"net/url"
 	"strconv"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
-	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 )
 
 // libraryHandlers serve the owner's library in pages, and stars.
 func (a *API) libraryHandlers() map[string]handler {
 	return map[string]handler{
-		"library": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+		"library": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			in, err := libraryQuery(r.URL.Query())
 			if err != nil {
 				return err
@@ -24,10 +25,10 @@ func (a *API) libraryHandlers() map[string]handler {
 			}
 			return ok(w, out)
 		},
-		"star": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+		"star": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			return done(w, a.d.Library.Star(r.Context(), p.Owner, r.PathValue("id")))
 		},
-		"unstar": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+		"unstar": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			return done(w, a.d.Library.Unstar(r.Context(), p.Owner, r.PathValue("id")))
 		},
 	}

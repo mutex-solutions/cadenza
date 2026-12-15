@@ -3,6 +3,8 @@ package access
 import (
 	"context"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
@@ -16,7 +18,7 @@ func (s *Service) RequestDevice(ctx context.Context, name string) (spec.DeviceRe
 	}
 	secret := kernel.NewSecret("")
 	now := s.clock.Now()
-	d := &DeviceRequest{ID: kernel.NewID("dr"), Code: NewPairingCode(), SecretHash: kernel.HashSecret(secret),
+	d := &DeviceRequest{ID: kernel.NewID("dr"), Code: accessdomain.NewPairingCode(), SecretHash: kernel.HashSecret(secret),
 		Name: deviceName(name), Status: DeviceRequestPending, CreatedAt: now, ExpiresAt: now.Add(DeviceRequestTTL)}
 	err := s.deviceTx(ctx, d.ID, func(r Repo) error { return r.CreateDeviceRequest(ctx, d) })
 	if err != nil {
@@ -73,7 +75,7 @@ func (s *Service) decideDevice(ctx context.Context, code string, decide func(Rep
 	if err := s.requireLocal(); err != nil {
 		return err
 	}
-	code = NormalizeCode(code)
+	code = accessdomain.NormalizeCode(code)
 	return s.deviceTx(ctx, code, func(r Repo) error {
 		d, err := r.GetPendingDeviceRequestByCode(ctx, code)
 		if kernel.Is(err, kernel.KindNotFound) {
@@ -128,9 +130,9 @@ func (s *Service) claimDevice(ctx context.Context, r Repo, d *DeviceRequest) (sp
 	case d.Status == DeviceRequestPending:
 		return spec.DevicePollOutput{Status: spec.DevicePending}, "", nil
 	}
-	token := kernel.NewSecret(PrefixWebSession)
+	token := kernel.NewSecret(accessdomain.PrefixWebSession)
 	expires := now.Add(DeviceSessionTTL)
-	ws := &WebSession{TokenHash: kernel.HashSecret(token), Owner: d.Owner, DeviceID: d.DeviceID, CreatedAt: now, ExpiresAt: expires}
+	ws := &accessdomain.WebSession{TokenHash: kernel.HashSecret(token), Owner: d.Owner, DeviceID: d.DeviceID, CreatedAt: now, ExpiresAt: expires}
 	if err := r.CreateWebSession(ctx, ws); err != nil {
 		return spec.DevicePollOutput{}, "", err
 	}

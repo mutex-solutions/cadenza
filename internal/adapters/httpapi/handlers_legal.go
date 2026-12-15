@@ -3,8 +3,9 @@ package httpapi
 import (
 	"net/http"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+
 	"github.com/mutex-solutions/cadenza/internal/spec"
-	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/legal"
 )
 
@@ -14,7 +15,7 @@ const reportsPerMinute = 5
 
 // setup sets the owner password on first run, once the person accepted the
 // server's current terms (when it has terms), and records that they did.
-func (a *API) setup(w http.ResponseWriter, r *http.Request, _ *access.Principal) error {
+func (a *API) setup(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
 	var in spec.SetupInput
 	if err := decode(r, &in); err != nil {
 		return err
@@ -36,7 +37,7 @@ func (a *API) setup(w http.ResponseWriter, r *http.Request, _ *access.Principal)
 func (a *API) legalHandlers() map[string]handler {
 	return map[string]handler{
 		"setup": a.setup,
-		"report": func(w http.ResponseWriter, r *http.Request, _ *access.Principal) error {
+		"report": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
 			var in spec.ReportInput
 			if err := decode(r, &in); err != nil {
 				return err
@@ -47,7 +48,7 @@ func (a *API) legalHandlers() map[string]handler {
 			}
 			return ok(w, out)
 		},
-		"report-counter": func(w http.ResponseWriter, r *http.Request, _ *access.Principal) error {
+		"report-counter": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
 			var in spec.CounterInput
 			if err := decode(r, &in); err != nil {
 				return err
@@ -58,14 +59,14 @@ func (a *API) legalHandlers() map[string]handler {
 			}
 			return ok(w, out)
 		},
-		"reports": func(w http.ResponseWriter, r *http.Request, _ *access.Principal) error {
+		"reports": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
 			out, err := a.d.Legal.List(r.Context())
 			if err != nil {
 				return err
 			}
 			return ok(w, out)
 		},
-		"report-decide": func(w http.ResponseWriter, r *http.Request, _ *access.Principal) error {
+		"report-decide": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
 			var in spec.DecideReportInput
 			if err := decode(r, &in); err != nil {
 				return err

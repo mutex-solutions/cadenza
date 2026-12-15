@@ -4,6 +4,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 )
@@ -13,7 +15,7 @@ func testDevices(t *testing.T, s Store) {
 	a := s.Access()
 	d := &access.TrustedDevice{ID: "dv_1", Owner: owner, Name: "Pixel", CreatedAt: t0, LastSeenAt: t0}
 	must(t, a.CreateTrustedDevice(ctx, d))
-	must(t, a.CreateWebSession(ctx, &access.WebSession{TokenHash: "dt1", Owner: owner, DeviceID: "dv_1", CreatedAt: t0, ExpiresAt: t0.Add(time.Hour)}))
+	must(t, a.CreateWebSession(ctx, &accessdomain.WebSession{TokenHash: "dt1", Owner: owner, DeviceID: "dv_1", CreatedAt: t0, ExpiresAt: t0.Add(time.Hour)}))
 	ws, err := a.GetWebSession(ctx, "dt1")
 	must(t, err)
 	if ws.DeviceID != "dv_1" {

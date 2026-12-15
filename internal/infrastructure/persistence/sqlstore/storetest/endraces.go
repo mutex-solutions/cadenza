@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
@@ -161,7 +163,7 @@ func authWith(machine bool) func(raceServices, racePair) (bool, error) {
 // mint gives the pair's agent session a new key: the same session if the
 // mint came first, a new one after the revoke.
 func mint(svc raceServices, p racePair) (bool, error) {
-	m := &access.Principal{Role: access.RoleMachine, Owner: owner, MachineID: p.machineID}
+	m := &accessdomain.Principal{Role: accessdomain.RoleMachine, Owner: owner, MachineID: p.machineID}
 	out, err := svc.access.MintSessionKey(ctx, m, spec.SessionKeyInput{Agent: "claude-code", AgentSessionID: p.sessionID, Cwd: "/w"})
 	return out.SessionID == p.sessionID, err
 }

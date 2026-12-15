@@ -4,6 +4,8 @@ import (
 	"context"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
@@ -16,9 +18,9 @@ type SigninRepo interface {
 	// another account has it.
 	SetAccountEmail(ctx context.Context, id kernel.OwnerID, email string) error
 
-	CreateSigninDevice(ctx context.Context, d *Device) error
-	GetSigninDevice(ctx context.Context, id string) (*Device, error)
-	GetSigninDeviceByToken(ctx context.Context, tokenHash string) (*Device, error)
+	CreateSigninDevice(ctx context.Context, d *accessdomain.Device) error
+	GetSigninDevice(ctx context.Context, id string) (*accessdomain.Device, error)
+	GetSigninDeviceByToken(ctx context.Context, tokenHash string) (*accessdomain.Device, error)
 	TouchSigninDevice(ctx context.Context, id string, at time.Time) error
 	// RenewDevice gives a live device a new token; false if it was signed out.
 	RenewSigninDevice(ctx context.Context, r DeviceRenewal) (bool, error)
@@ -27,7 +29,7 @@ type SigninRepo interface {
 	// EndOtherDevices signs out every device of the account but keep.
 	EndOtherSigninDevices(ctx context.Context, account kernel.OwnerID, keep string, at time.Time) (int, error)
 	// ListDevices lists the account's devices that are signed in at now.
-	ListSigninDevices(ctx context.Context, account kernel.OwnerID, now time.Time) ([]Device, error)
+	ListSigninDevices(ctx context.Context, account kernel.OwnerID, now time.Time) ([]accessdomain.Device, error)
 
 	CreateRefreshToken(ctx context.Context, t *RefreshToken) error
 	GetRefreshToken(ctx context.Context, tokenHash string) (*RefreshToken, error)

@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
@@ -56,7 +58,7 @@ type Client struct {
 // Grant is a finished sign-in: a new browser device and its token.
 type Grant struct {
 	Token        string
-	Device       *Device
+	Device       *accessdomain.Device
 	NeedsPasskey bool
 }
 
@@ -135,11 +137,11 @@ func (s *Signin) open(ctx context.Context, c Client, acct *Account, method strin
 		return Grant{}, kernel.Forbidden("this account is suspended").WithFix("ask the server's admins")
 	}
 	now := s.d.Clock.Now()
-	token := kernel.NewSecret(PrefixWebSession)
-	d := &Device{ID: kernel.NewID("d"), Account: acct.ID, Kind: DeviceBrowser, Name: DeviceName(c.UserAgent), Where: c.IP,
-		Method: method, TokenHash: kernel.HashSecret(token), CreatedAt: now, LastUsedAt: now, ExpiresAt: now.Add(WebSessionTTL)}
+	token := kernel.NewSecret(accessdomain.PrefixWebSession)
+	d := &accessdomain.Device{ID: kernel.NewID("d"), Account: acct.ID, Kind: accessdomain.DeviceBrowser, Name: accessdomain.DeviceName(c.UserAgent), Where: c.IP,
+		Method: method, TokenHash: kernel.HashSecret(token), CreatedAt: now, LastUsedAt: now, ExpiresAt: now.Add(accessdomain.WebSessionTTL)}
 	if method == spec.MethodSSO {
-		d.Idle = SSOIdle
+		d.Idle = accessdomain.SSOIdle
 	}
 	d.TokenExpiresAt = d.ExpiresAt
 	needs, err := s.withoutPasskey(ctx, acct.ID)
@@ -156,7 +158,7 @@ func (s *Signin) open(ctx context.Context, c Client, acct *Account, method strin
 }
 
 // addDevice stores a new device, logs it and tells the account's apps.
-func (s *Signin) addDevice(ctx context.Context, r Repo, b *eventlog.Batch, d *Device) error {
+func (s *Signin) addDevice(ctx context.Context, r Repo, b *eventlog.Batch, d *accessdomain.Device) error {
 	if err := r.CreateSigninDevice(ctx, d); err != nil {
 		return err
 	}
@@ -196,7 +198,7 @@ func (s *Signin) inTx(ctx context.Context, fn func(Repo, *eventlog.Batch) error)
 }
 
 // log writes one line of the account's security log.
-func (s *Signin) log(ctx context.Context, r Repo, account kernel.OwnerID, kind string, d *Device, detail string) error {
+func (s *Signin) log(ctx context.Context, r Repo, account kernel.OwnerID, kind string, d *accessdomain.Device, detail string) error {
 	e := &SecurityEntry{ID: kernel.NewID("sl"), Account: account, At: s.d.Clock.Now(), Kind: kind, Detail: detail}
 	if d != nil {
 		e.Method, e.Device, e.Where = d.Method, d.Name, d.Where
@@ -209,7 +211,7 @@ func (s *Signin) log(ctx context.Context, r Repo, account kernel.OwnerID, kind s
 func (s *Signin) fail(ctx context.Context, acct *Account, c Client, method string, cause error) error {
 	s.tries.add("fail:" + string(acct.ID))
 	e := &SecurityEntry{ID: kernel.NewID("sl"), Account: acct.ID, At: s.d.Clock.Now(), Kind: spec.LogSigninFailed,
-		Method: method, Device: DeviceName(c.UserAgent), Where: c.IP}
+		Method: method, Device: accessdomain.DeviceName(c.UserAgent), Where: c.IP}
 	if err := s.d.Store.AppendSecurity(ctx, e); err != nil {
 		return err
 	}

@@ -15,6 +15,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/backup"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/blob/diskblob"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/postgres"
@@ -218,7 +220,7 @@ func seedOwnerWork(t *testing.T, lib *library.Service, owner kernel.OwnerID, que
 
 // seedAccess fills every permission table: the level, an artifact's rule, a
 // grant, a request answered with a mute, and the request lock.
-func seedAccess(t *testing.T, st stores, acc *access.Service, m *access.Principal, a library.Actor, thread string) {
+func seedAccess(t *testing.T, st stores, acc *access.Service, m *accessdomain.Principal, a library.Actor, thread string) {
 	t.Helper()
 	clock, bus := kernel.SystemClock{}, eventlog.NewBus(0)
 	perms := permission.NewService(permission.Deps{Store: st.Permission(), Artifacts: library.Artifacts{Store: st.Library()},

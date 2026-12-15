@@ -9,14 +9,15 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+
 	"github.com/mutex-solutions/cadenza/internal/spec"
-	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 )
 
 // wait holds the request until the question is no longer open, the timeout
 // passes or the client leaves (plan gap G-8). The CLI calls it in a loop.
-func (a *API) wait(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+func (a *API) wait(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 	id := r.PathValue("id")
 	timeout := waitTimeout(r)
 	// Subscribe before reading so an answer between the read and the wait is not missed.
@@ -64,7 +65,7 @@ func (a *API) waitForChange(w http.ResponseWriter, r *http.Request, sub **eventl
 // requestWait holds the call until the owner answers the agent's access
 // request, the timeout passes or the client leaves; `cadenza open --wait`
 // calls it in a loop.
-func (a *API) requestWait(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+func (a *API) requestWait(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 	id := r.PathValue("id")
 	timeout := waitTimeout(r)
 	sub := a.d.Bus.Subscribe(64)
@@ -92,7 +93,7 @@ const pageSize = 500
 // events returns numbered changes after ?after=N for catching up (plan D15).
 // It stops at the bus's released number, so a change that commits late with a
 // lower number than one already returned is never skipped (issue #27).
-func (a *API) events(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+func (a *API) events(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 	after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
 	ctx := r.Context()
 	upTo := a.d.Bus.Released() // read first: everything at or below it is committed
@@ -136,7 +137,7 @@ const heartbeat = 20 * time.Second
 // out of order (issue #27): the stream subscribes first, reads stored changes
 // only up to the subscription's From (all committed), then forwards live
 // changes, which the bus delivers in order and only above From (eventlog.Bus).
-func (a *API) stream(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+func (a *API) stream(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 	after, _ := strconv.ParseInt(r.Header.Get("Last-Event-ID"), 10, 64)
 	if after == 0 {
 		after, _ = strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
@@ -165,7 +166,7 @@ func (a *API) stream(w http.ResponseWriter, r *http.Request, p *access.Principal
 // catchUp sends the stored changes after `after` and up to upTo, or "ready"
 // to a client starting fresh. It returns the last number sent, and false when
 // the stream must end.
-func (a *API) catchUp(ctx context.Context, out sse, p *access.Principal, after, upTo int64) (int64, bool) {
+func (a *API) catchUp(ctx context.Context, out sse, p *accessdomain.Principal, after, upTo int64) (int64, bool) {
 	if after == 0 {
 		return 0, out.send("ready", 0, map[string]bool{"ready": true}) == nil
 	}
@@ -201,7 +202,7 @@ func (a *API) catchUp(ctx context.Context, out sse, p *access.Principal, after, 
 
 // follow forwards live changes after last until the client leaves, a write
 // fails or the subscription lags.
-func follow(ctx context.Context, out sse, p *access.Principal, sub *eventlog.Subscription, last int64) {
+func follow(ctx context.Context, out sse, p *accessdomain.Principal, sub *eventlog.Subscription, last int64) {
 	tick := time.NewTicker(heartbeat)
 	defer tick.Stop()
 	for {

@@ -5,6 +5,8 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
@@ -23,7 +25,7 @@ type appCode struct {
 // code, valid a minute, that only the holder of the app's verifier can
 // redeem (R51). The redirect goes to the app's scheme or to this server
 // (an App Link).
-func (s *Signin) AppCode(ctx context.Context, p *Principal, in spec.AppCodeInput) (spec.AppCodeOutput, error) {
+func (s *Signin) AppCode(ctx context.Context, p *accessdomain.Principal, in spec.AppCodeInput) (spec.AppCodeOutput, error) {
 	if len(in.Challenge) != 43 {
 		return spec.AppCodeOutput{}, kernel.Invalid("the challenge must be a base64url SHA-256").WithFix("send base64url(SHA-256(verifier))")
 	}
@@ -75,13 +77,13 @@ func (s *Signin) redeemCode(ctx context.Context, c Client, in spec.AppTokenInput
 	if name == "" {
 		name = "Cadenza app"
 	}
-	d := &Device{ID: kernel.NewID("d"), Account: st.Account, Kind: DeviceApp, Name: name, Where: c.IP, Method: ac.Method,
-		CreatedAt: now, LastUsedAt: now, ExpiresAt: now.Add(AppRefreshTTL)}
+	d := &accessdomain.Device{ID: kernel.NewID("d"), Account: st.Account, Kind: accessdomain.DeviceApp, Name: name, Where: c.IP, Method: ac.Method,
+		CreatedAt: now, LastUsedAt: now, ExpiresAt: now.Add(accessdomain.AppRefreshTTL)}
 	if ac.Method == spec.MethodSSO {
-		d.Idle = SSOIdle
+		d.Idle = accessdomain.SSOIdle
 	}
-	access, refresh := kernel.NewSecret(PrefixAppAccess), kernel.NewSecret(PrefixRefresh)
-	d.TokenHash, d.TokenExpiresAt = kernel.HashSecret(access), now.Add(AppAccessTTL)
+	access, refresh := kernel.NewSecret(accessdomain.PrefixAppAccess), kernel.NewSecret(accessdomain.PrefixRefresh)
+	d.TokenHash, d.TokenExpiresAt = kernel.HashSecret(access), now.Add(accessdomain.AppAccessTTL)
 	err = s.inTx(ctx, func(r Repo, b *eventlog.Batch) error {
 		if err := s.addDevice(ctx, r, b, d); err != nil {
 			return err
@@ -96,8 +98,8 @@ func (s *Signin) redeemCode(ctx context.Context, c Client, in spec.AppTokenInput
 // again means it was copied, so the device is signed out everywhere (R51).
 func (s *Signin) refresh(ctx context.Context, token string) (spec.AppTokenOutput, error) {
 	now := s.d.Clock.Now()
-	access, next := kernel.NewSecret(PrefixAppAccess), kernel.NewSecret(PrefixRefresh)
-	out := spec.AppTokenOutput{AccessToken: access, Expires: kernel.Millis(now.Add(AppAccessTTL)), RefreshToken: next}
+	access, next := kernel.NewSecret(accessdomain.PrefixAppAccess), kernel.NewSecret(accessdomain.PrefixRefresh)
+	out := spec.AppTokenOutput{AccessToken: access, Expires: kernel.Millis(now.Add(accessdomain.AppAccessTTL)), RefreshToken: next}
 	var reused *RefreshToken
 	err := s.d.Store.InTx(ctx, func(r Repo) error {
 		rt, err := r.GetRefreshToken(ctx, kernel.HashSecret(token))
@@ -134,17 +136,17 @@ func (s *Signin) renew(ctx context.Context, r Repo, rt *RefreshToken, accessHash
 	if err != nil {
 		return err
 	}
-	d.TokenExpiresAt = now.Add(AppAccessTTL) // the old access token's expiry doesn't matter here
+	d.TokenExpiresAt = now.Add(accessdomain.AppAccessTTL) // the old access token's expiry doesn't matter here
 	if err := d.Check(now); err != nil || !now.Before(rt.ExpiresAt) {
 		return kernel.Unauthorized("this sign-in ended").WithFix("sign in again")
 	}
 	ok, err := r.RenewSigninDevice(ctx, DeviceRenewal{ID: d.ID, TokenHash: accessHash, TokenExpiresAt: d.TokenExpiresAt,
-		ExpiresAt: now.Add(AppRefreshTTL), At: now})
+		ExpiresAt: now.Add(accessdomain.AppRefreshTTL), At: now})
 	if err != nil || !ok {
 		return orEnded(err)
 	}
 	return r.CreateRefreshToken(ctx, &RefreshToken{TokenHash: nextHash, DeviceID: d.ID, Account: d.Account, CreatedAt: now,
-		ExpiresAt: now.Add(AppRefreshTTL)})
+		ExpiresAt: now.Add(accessdomain.AppRefreshTTL)})
 }
 
 // reuse signs the device out and logs the reuse.

@@ -7,6 +7,8 @@ import (
 	"context"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/sqlite/db"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -67,19 +69,19 @@ func oneRow(n int64, err error, what, doing string) error {
 	return nil
 }
 
-func toSigninDevice(d db.SigninDevice) *access.Device {
-	return &access.Device{ID: d.ID, Account: kernel.OwnerID(d.OwnerID), Kind: d.Kind, Name: d.Name, Where: d.Location, Method: d.Method,
+func toSigninDevice(d db.SigninDevice) *accessdomain.Device {
+	return &accessdomain.Device{ID: d.ID, Account: kernel.OwnerID(d.OwnerID), Kind: d.Kind, Name: d.Name, Where: d.Location, Method: d.Method,
 		TokenHash: d.TokenHash, TokenExpiresAt: tm(d.TokenExpiresAt), CreatedAt: tm(d.CreatedAt), LastUsedAt: tm(d.LastUsedAt),
 		ExpiresAt: tm(d.ExpiresAt), Idle: time.Duration(d.IdleMs) * time.Millisecond, EndedAt: nullTime(d.EndedAt)}
 }
 
-func (r *repo) CreateSigninDevice(ctx context.Context, d *access.Device) error {
+func (r *repo) CreateSigninDevice(ctx context.Context, d *accessdomain.Device) error {
 	return wrap(r.q.SigninCreateDevice(ctx, db.SigninCreateDeviceParams{ID: d.ID, OwnerID: string(d.Account), Kind: d.Kind, Name: d.Name,
 		Location: d.Where, Method: d.Method, TokenHash: d.TokenHash, TokenExpiresAt: ms(d.TokenExpiresAt), CreatedAt: ms(d.CreatedAt),
 		LastUsedAt: ms(d.LastUsedAt), ExpiresAt: ms(d.ExpiresAt), IdleMs: d.Idle.Milliseconds()}), "create device")
 }
 
-func (r *repo) GetSigninDevice(ctx context.Context, id string) (*access.Device, error) {
+func (r *repo) GetSigninDevice(ctx context.Context, id string) (*accessdomain.Device, error) {
 	d, err := r.q.SigninGetDevice(ctx, id)
 	if err := notFound(err, "signed-in device"); err != nil {
 		return nil, err
@@ -87,7 +89,7 @@ func (r *repo) GetSigninDevice(ctx context.Context, id string) (*access.Device, 
 	return toSigninDevice(d), nil
 }
 
-func (r *repo) GetSigninDeviceByToken(ctx context.Context, tokenHash string) (*access.Device, error) {
+func (r *repo) GetSigninDeviceByToken(ctx context.Context, tokenHash string) (*accessdomain.Device, error) {
 	d, err := r.q.SigninGetDeviceByToken(ctx, tokenHash)
 	if err := notFound(err, "signed-in device"); err != nil {
 		return nil, err
@@ -115,12 +117,12 @@ func (r *repo) EndOtherSigninDevices(ctx context.Context, account kernel.OwnerID
 	return int(n), wrap(err, "end other devices")
 }
 
-func (r *repo) ListSigninDevices(ctx context.Context, account kernel.OwnerID, now time.Time) ([]access.Device, error) {
+func (r *repo) ListSigninDevices(ctx context.Context, account kernel.OwnerID, now time.Time) ([]accessdomain.Device, error) {
 	rows, err := r.q.SigninListDevices(ctx, db.SigninListDevicesParams{OwnerID: string(account), Now: ms(now)})
 	if err != nil {
 		return nil, wrap(err, "list devices")
 	}
-	out := make([]access.Device, 0, len(rows))
+	out := make([]accessdomain.Device, 0, len(rows))
 	for _, d := range rows {
 		out = append(out, *toSigninDevice(d))
 	}

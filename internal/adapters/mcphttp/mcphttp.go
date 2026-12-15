@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -39,7 +41,7 @@ type principalKey struct{}
 // New returns the /mcp handler.
 func New(d Deps) http.Handler {
 	h := mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
-		p, _ := r.Context().Value(principalKey{}).(*access.Principal)
+		p, _ := r.Context().Value(principalKey{}).(*accessdomain.Principal)
 		s := mcp.NewServer(&mcp.Implementation{Name: "cadenza", Version: d.Version}, &mcp.ServerOptions{Instructions: mcptools.Instructions})
 		mcptools.Register(s, &backend{d: d, p: p}, true)
 		return s
@@ -47,7 +49,7 @@ func New(d Deps) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		token, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 		p, err := d.Access.Authenticate(r.Context(), strings.TrimSpace(token))
-		if err != nil || p.Role != access.RoleSession {
+		if err != nil || p.Role != accessdomain.RoleSession {
 			w.Header().Set("WWW-Authenticate", `Bearer realm="cadenza"`)
 			http.Error(w, "a Cadenza session key is required as a Bearer token", http.StatusUnauthorized)
 			return
@@ -59,7 +61,7 @@ func New(d Deps) http.Handler {
 // backend runs tools as one agent session, calling the services directly.
 type backend struct {
 	d Deps
-	p *access.Principal
+	p *accessdomain.Principal
 }
 
 func (b *backend) actor() library.Actor {

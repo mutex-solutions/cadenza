@@ -3,6 +3,8 @@ package httpapi
 import (
 	"net/http"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 )
@@ -11,34 +13,34 @@ import (
 func (a *API) signinHandlers() map[string]handler {
 	sg := func() *access.Signin { return a.d.Signin }
 	return map[string]handler{
-		"signin-methods": func(w http.ResponseWriter, r *http.Request, _ *access.Principal) error {
+		"signin-methods": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
 			return respond(w)(sg().Methods(r.Context()))
 		},
-		"passkey-login-start": func(w http.ResponseWriter, r *http.Request, _ *access.Principal) error {
+		"passkey-login-start": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
 			return respond(w)(sg().PasskeyLoginStart(r.Context()))
 		},
-		"passkey-login-finish": func(w http.ResponseWriter, r *http.Request, _ *access.Principal) error {
+		"passkey-login-finish": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
 			var in spec.CeremonyInput
 			if err := decode(r, &in); err != nil {
 				return err
 			}
 			return a.signedIn(w)(sg().PasskeyLoginFinish(r.Context(), a.client(w, r, false), in))
 		},
-		"email-link": func(w http.ResponseWriter, r *http.Request, _ *access.Principal) error {
+		"email-link": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
 			var in spec.EmailLinkInput
 			if err := decode(r, &in); err != nil {
 				return err
 			}
 			return done(w, sg().EmailLink(r.Context(), a.client(w, r, true), in.Email))
 		},
-		"email-link-finish": func(w http.ResponseWriter, r *http.Request, _ *access.Principal) error {
+		"email-link-finish": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
 			var in spec.EmailLinkFinishInput
 			if err := decode(r, &in); err != nil {
 				return err
 			}
 			return a.signedIn(w)(sg().EmailLinkFinish(r.Context(), a.client(w, r, false), in.Token))
 		},
-		"recovery-signin": func(w http.ResponseWriter, r *http.Request, _ *access.Principal) error {
+		"recovery-signin": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
 			var in spec.RecoveryInput
 			if err := decode(r, &in); err != nil {
 				return err
@@ -56,52 +58,52 @@ func (a *API) signinAccountHandlers() map[string]handler {
 	sg := func() *access.Signin { return a.d.Signin }
 	return map[string]handler{
 		"app-code": a.appCode,
-		"passkeys": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+		"passkeys": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			return respond(w)(sg().Passkeys(r.Context(), p.Owner))
 		},
-		"passkey-add-start": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+		"passkey-add-start": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			var in spec.PasskeyStartInput
 			if err := decode(r, &in); err != nil {
 				return err
 			}
 			return respond(w)(sg().AddPasskeyStart(r.Context(), p, in.Name))
 		},
-		"passkey-add-finish": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+		"passkey-add-finish": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			var in spec.CeremonyInput
 			if err := decode(r, &in); err != nil {
 				return err
 			}
 			return respond(w)(sg().AddPasskeyFinish(r.Context(), p, in))
 		},
-		"passkey-remove": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+		"passkey-remove": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			return done(w, sg().RemovePasskey(r.Context(), p.Owner, r.PathValue("id")))
 		},
-		"recovery-codes-new": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+		"recovery-codes-new": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			return respond(w)(sg().NewRecoveryCodes(r.Context(), p.Owner))
 		},
-		"email-address": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+		"email-address": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			var in spec.EmailAddressInput
 			if err := decode(r, &in); err != nil {
 				return err
 			}
 			return done(w, sg().SetEmail(r.Context(), p.Owner, in.Email))
 		},
-		"signin-devices": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+		"signin-devices": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			return respond(w)(sg().Devices(r.Context(), p))
 		},
-		"signin-device-end": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+		"signin-device-end": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			return done(w, sg().EndDevice(r.Context(), p, r.PathValue("id")))
 		},
-		"signin-devices-end-others": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+		"signin-devices-end-others": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			return done(w, sg().EndOtherDevices(r.Context(), p))
 		},
-		"security-log": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+		"security-log": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			return respond(w)(sg().SecurityLog(r.Context(), p.Owner))
 		},
-		"signin-settings": func(w http.ResponseWriter, r *http.Request, _ *access.Principal) error {
+		"signin-settings": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
 			return respond(w)(sg().Settings(r.Context()))
 		},
-		"signin-settings-set": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+		"signin-settings-set": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			var in spec.SigninSettings
 			if err := decode(r, &in); err != nil {
 				return err
@@ -133,7 +135,7 @@ func (a *API) login(w http.ResponseWriter, r *http.Request, password string) err
 	return ok(w, out)
 }
 
-func (a *API) ssoStart(w http.ResponseWriter, r *http.Request, _ *access.Principal) error {
+func (a *API) ssoStart(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
 	var in spec.SSOStartInput
 	if err := decode(r, &in); err != nil {
 		return err
@@ -141,7 +143,7 @@ func (a *API) ssoStart(w http.ResponseWriter, r *http.Request, _ *access.Princip
 	return respond(w)(a.d.Signin.SSOStart(r.Context(), a.client(w, r, true), a.signedInAs(r), in))
 }
 
-func (a *API) appCode(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+func (a *API) appCode(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 	var in spec.AppCodeInput
 	if err := decode(r, &in); err != nil {
 		return err
@@ -149,7 +151,7 @@ func (a *API) appCode(w http.ResponseWriter, r *http.Request, p *access.Principa
 	return respond(w)(a.d.Signin.AppCode(r.Context(), p, in))
 }
 
-func (a *API) appToken(w http.ResponseWriter, r *http.Request, _ *access.Principal) error {
+func (a *API) appToken(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
 	var in spec.AppTokenInput
 	if err := decode(r, &in); err != nil {
 		return err

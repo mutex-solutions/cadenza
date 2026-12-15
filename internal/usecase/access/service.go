@@ -4,6 +4,8 @@ import (
 	"context"
 	"strings"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
@@ -73,7 +75,7 @@ func (s *Service) Setup(ctx context.Context, password string) error {
 // with the owner role (package account reads it).
 func (s *Service) newOwner(ctx context.Context, r Repo, hash string) error {
 	now := s.clock.Now()
-	o := &Owner{ID: kernel.OwnerID(kernel.NewID("o")), PasswordHash: hash, CreatedAt: now}
+	o := &accessdomain.Owner{ID: kernel.OwnerID(kernel.NewID("o")), PasswordHash: hash, CreatedAt: now}
 	if err := r.SaveOwner(ctx, o); err != nil {
 		return err
 	}
@@ -101,13 +103,13 @@ func (s *Service) ResetPassword(ctx context.Context, password string) error {
 }
 
 // Authenticate resolves any Cadenza credential to a Principal.
-func (s *Service) Authenticate(ctx context.Context, token string) (*Principal, error) {
+func (s *Service) Authenticate(ctx context.Context, token string) (*accessdomain.Principal, error) {
 	switch {
-	case strings.HasPrefix(token, PrefixWebSession), strings.HasPrefix(token, PrefixAppAccess):
+	case strings.HasPrefix(token, accessdomain.PrefixWebSession), strings.HasPrefix(token, accessdomain.PrefixAppAccess):
 		return s.authDevice(ctx, token)
-	case strings.HasPrefix(token, PrefixMachine):
+	case strings.HasPrefix(token, accessdomain.PrefixMachine):
 		return s.authMachine(ctx, token)
-	case strings.HasPrefix(token, PrefixSession):
+	case strings.HasPrefix(token, accessdomain.PrefixSession):
 		return s.authSession(ctx, token)
 	case strings.HasPrefix(token, PrefixConsole):
 		return s.authConsole(ctx, token)
@@ -116,7 +118,7 @@ func (s *Service) Authenticate(ctx context.Context, token string) (*Principal, e
 }
 
 // authWeb resolves a session of a device approved in Local mode (web_sessions).
-func (s *Service) authWeb(ctx context.Context, token string) (*Principal, error) {
+func (s *Service) authWeb(ctx context.Context, token string) (*accessdomain.Principal, error) {
 	ws, err := s.store.GetWebSession(ctx, kernel.HashSecret(token))
 	if kernel.Is(err, kernel.KindNotFound) {
 		return nil, kernel.Unauthorized("logged out").WithFix("log in again")
@@ -135,10 +137,10 @@ func (s *Service) authWeb(ctx context.Context, token string) (*Principal, error)
 			return nil, err
 		}
 	}
-	return &Principal{Role: RoleOwner, Owner: ws.Owner}, nil
+	return &accessdomain.Principal{Role: accessdomain.RoleOwner, Owner: ws.Owner}, nil
 }
 
-func (s *Service) authMachine(ctx context.Context, token string) (*Principal, error) {
+func (s *Service) authMachine(ctx context.Context, token string) (*accessdomain.Principal, error) {
 	m, err := s.store.GetMachineByKeyHash(ctx, kernel.HashSecret(token))
 	if kernel.Is(err, kernel.KindNotFound) {
 		return nil, kernel.Unauthorized("this machine is not paired").WithFix("run `cadenza login <server-url>`")
@@ -155,10 +157,10 @@ func (s *Service) authMachine(ctx context.Context, token string) (*Principal, er
 	if err := s.touchMachine(ctx, m); err != nil {
 		return nil, err
 	}
-	return &Principal{Role: RoleMachine, Owner: m.Owner, MachineID: m.ID, MachineName: m.Name}, nil
+	return &accessdomain.Principal{Role: accessdomain.RoleMachine, Owner: m.Owner, MachineID: m.ID, MachineName: m.Name}, nil
 }
 
-func (s *Service) authSession(ctx context.Context, token string) (*Principal, error) {
+func (s *Service) authSession(ctx context.Context, token string) (*accessdomain.Principal, error) {
 	as, err := s.store.GetAgentSessionByKeyHash(ctx, kernel.HashSecret(token))
 	if kernel.Is(err, kernel.KindNotFound) {
 		return nil, kernel.Unauthorized("unknown session key")
@@ -180,7 +182,7 @@ func (s *Service) authSession(ctx context.Context, token string) (*Principal, er
 	if m.Removed() {
 		return nil, kernel.Unauthorized("this machine was removed").WithFix("run `cadenza login <server-url>` to pair it again")
 	}
-	if now.Sub(as.LastUsedAt) >= touchEvery {
+	if now.Sub(as.LastUsedAt) >= accessdomain.TouchEvery {
 		if err := s.store.TouchAgentSession(ctx, as.ID, now); err != nil {
 			return nil, err
 		}
@@ -188,15 +190,15 @@ func (s *Service) authSession(ctx context.Context, token string) (*Principal, er
 	if err := s.touchMachine(ctx, m); err != nil {
 		return nil, err
 	}
-	return &Principal{Role: RoleSession, Owner: as.Owner, MachineID: m.ID, MachineName: m.Name, SessionID: as.ID, Agent: as.Agent}, nil
+	return &accessdomain.Principal{Role: accessdomain.RoleSession, Owner: as.Owner, MachineID: m.ID, MachineName: m.Name, SessionID: as.ID, Agent: as.Agent}, nil
 }
 
 // touchMachine records that m was seen, at most once a minute. Like the
 // session's touch it writes only that column, never m as read, which may be
 // older than a removal.
-func (s *Service) touchMachine(ctx context.Context, m *Machine) error {
+func (s *Service) touchMachine(ctx context.Context, m *accessdomain.Machine) error {
 	now := s.clock.Now()
-	if now.Sub(m.LastSeenAt) < touchEvery {
+	if now.Sub(m.LastSeenAt) < accessdomain.TouchEvery {
 		return nil
 	}
 	return s.store.TouchMachine(ctx, m.ID, now)
@@ -208,9 +210,9 @@ func (s *Service) PairStart(ctx context.Context, hostname string) (spec.PairStar
 	hostname = clip(strings.TrimSpace(hostname), 64)
 	secret := kernel.NewSecret("")
 	now := s.clock.Now()
-	p := &Pairing{
-		ID: kernel.NewID("pr"), Code: NewPairingCode(), SecretHash: kernel.HashSecret(secret),
-		Hostname: hostname, Status: PairingPending, CreatedAt: now, ExpiresAt: now.Add(PairingTTL),
+	p := &accessdomain.Pairing{
+		ID: kernel.NewID("pr"), Code: accessdomain.NewPairingCode(), SecretHash: kernel.HashSecret(secret),
+		Hostname: hostname, Status: accessdomain.PairingPending, CreatedAt: now, ExpiresAt: now.Add(accessdomain.PairingTTL),
 	}
 	if err := s.store.CreatePairing(ctx, p); err != nil {
 		return spec.PairStartOutput{}, err
@@ -220,7 +222,7 @@ func (s *Service) PairStart(ctx context.Context, hostname string) (spec.PairStar
 
 // PairApprove is the owner accepting a code typed into the app.
 func (s *Service) PairApprove(ctx context.Context, owner kernel.OwnerID, code, name string) (spec.PairApproveOutput, error) {
-	code = NormalizeCode(code)
+	code = accessdomain.NormalizeCode(code)
 	var out spec.PairApproveOutput
 	batch := s.pub.Batch()
 	err := eventlog.InTx(ctx, batch, s.store.InTx, func(r Repo) error {
@@ -242,14 +244,14 @@ func (s *Service) PairApprove(ctx context.Context, owner kernel.OwnerID, code, n
 		if name == "" {
 			name = "machine"
 		}
-		m := &Machine{ID: kernel.NewID("m"), Owner: owner, Name: name, CreatedAt: now, LastSeenAt: now,
+		m := &accessdomain.Machine{ID: kernel.NewID("m"), Owner: owner, Name: name, CreatedAt: now, LastSeenAt: now,
 			// Placeholder hash until the machine claims its key; no key matches it.
 			KeyHash: "unclaimed:" + p.ID}
 		if err := r.CreateMachine(ctx, m); err != nil {
 			return err
 		}
-		p.Status, p.Owner, p.MachineID, p.MachineName = PairingApproved, owner, m.ID, m.Name
-		if err := r.UpdatePairing(ctx, p, PairingPending); err != nil {
+		p.Status, p.Owner, p.MachineID, p.MachineName = accessdomain.PairingApproved, owner, m.ID, m.Name
+		if err := r.UpdatePairing(ctx, p, accessdomain.PairingPending); err != nil {
 			return err
 		}
 		if _, err := batch.Append(ctx, r, eventlog.Event{Owner: owner, Kind: spec.EventMachineChanged, RefID: m.ID, At: now}); err != nil {
@@ -275,21 +277,21 @@ func (s *Service) PairPoll(ctx context.Context, pairID, secret string) (spec.Pai
 		}
 		now := s.clock.Now()
 		switch {
-		case p.Status == PairingClaimed:
+		case p.Status == accessdomain.PairingClaimed:
 			return kernel.Conflict("this pairing was already used").WithFix("run `cadenza login` again")
-		case p.Status == PairingPending && p.Expired(now):
+		case p.Status == accessdomain.PairingPending && p.Expired(now):
 			out.Status = spec.PairExpired
 			return nil
-		case p.Status == PairingPending:
+		case p.Status == accessdomain.PairingPending:
 			out.Status = spec.PairPending
 			return nil
 		}
-		key := kernel.NewSecret(PrefixMachine)
+		key := kernel.NewSecret(accessdomain.PrefixMachine)
 		if err := r.SetMachineKey(ctx, p.Owner, p.MachineID, kernel.HashSecret(key)); err != nil {
 			return err
 		}
-		p.Status = PairingClaimed
-		if err := r.UpdatePairing(ctx, p, PairingApproved); err != nil {
+		p.Status = accessdomain.PairingClaimed
+		if err := r.UpdatePairing(ctx, p, accessdomain.PairingApproved); err != nil {
 			return err
 		}
 		out = spec.PairPollOutput{Status: spec.PairApproved, MachineID: p.MachineID, MachineName: p.MachineName, MachineKey: key}
@@ -301,8 +303,8 @@ func (s *Service) PairPoll(ctx context.Context, pairID, secret string) (spec.Pai
 // MintSessionKey gives an agent session a key. The same agent session id
 // always maps to the same session, so resuming an agent keeps its threads; a
 // new key replaces the old one.
-func (s *Service) MintSessionKey(ctx context.Context, machine *Principal, in spec.SessionKeyInput) (spec.SessionKeyOutput, error) {
-	if machine.Role != RoleMachine {
+func (s *Service) MintSessionKey(ctx context.Context, machine *accessdomain.Principal, in spec.SessionKeyInput) (spec.SessionKeyOutput, error) {
+	if machine.Role != accessdomain.RoleMachine {
 		return spec.SessionKeyOutput{}, kernel.Forbidden("only a machine key can create session keys")
 	}
 	agent := strings.ToLower(clip(strings.TrimSpace(in.Agent), 32))
@@ -311,7 +313,7 @@ func (s *Service) MintSessionKey(ctx context.Context, machine *Principal, in spe
 		return spec.SessionKeyOutput{}, kernel.Invalid("agent and agent_session_id are required").
 			WithFix("pass --session <id>, or run cadenza inside an agent that sets its session id")
 	}
-	key := kernel.NewSecret(PrefixSession)
+	key := kernel.NewSecret(accessdomain.PrefixSession)
 	now := s.clock.Now()
 	var out spec.SessionKeyOutput
 	err := s.store.InTx(ctx, func(r Repo) error {
@@ -329,7 +331,7 @@ func (s *Service) MintSessionKey(ctx context.Context, machine *Principal, in spe
 		case !kernel.Is(err, kernel.KindNotFound):
 			return err
 		}
-		as = &AgentSession{ID: kernel.NewID("s"), Owner: machine.Owner, MachineID: machine.MachineID, Agent: agent,
+		as = &accessdomain.AgentSession{ID: kernel.NewID("s"), Owner: machine.Owner, MachineID: machine.MachineID, Agent: agent,
 			ExternalID: ext, Cwd: clip(in.Cwd, 512), Repo: clip(in.Repo, 512), KeyHash: kernel.HashSecret(key),
 			CreatedAt: now, LastUsedAt: now}
 		out = spec.SessionKeyOutput{SessionID: as.ID, SessionKey: key}

@@ -6,6 +6,8 @@ import (
 	"encoding/base64"
 	"strings"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
@@ -115,7 +117,7 @@ func (s *Signin) allowed(ctx context.Context, acct *Account, method string) erro
 }
 
 // AddPasskeyStart begins adding a passkey to the signed-in account.
-func (s *Signin) AddPasskeyStart(ctx context.Context, p *Principal, name string) (spec.CeremonyOutput, error) {
+func (s *Signin) AddPasskeyStart(ctx context.Context, p *accessdomain.Principal, name string) (spec.CeremonyOutput, error) {
 	if s.d.Passkeys == nil {
 		return spec.CeremonyOutput{}, errNoPasskeys()
 	}
@@ -137,7 +139,7 @@ func (s *Signin) AddPasskeyStart(ctx context.Context, p *Principal, name string)
 
 // AddPasskeyFinish stores the new passkey. The first one comes with
 // recovery codes (R55).
-func (s *Signin) AddPasskeyFinish(ctx context.Context, p *Principal, in spec.CeremonyInput) (spec.PasskeyAdded, error) {
+func (s *Signin) AddPasskeyFinish(ctx context.Context, p *accessdomain.Principal, in spec.CeremonyInput) (spec.PasskeyAdded, error) {
 	if s.d.Passkeys == nil {
 		return spec.PasskeyAdded{}, errNoPasskeys()
 	}
@@ -164,7 +166,7 @@ func (s *Signin) AddPasskeyFinish(ctx context.Context, p *Principal, in spec.Cer
 	return s.storePasskey(ctx, p, pk, add.Name, len(u.Credentials) == 0)
 }
 
-func (s *Signin) storePasskey(ctx context.Context, p *Principal, pk *Passkey, name string, first bool) (spec.PasskeyAdded, error) {
+func (s *Signin) storePasskey(ctx context.Context, p *accessdomain.Principal, pk *Passkey, name string, first bool) (spec.PasskeyAdded, error) {
 	now := s.d.Clock.Now()
 	pk.Account, pk.Name, pk.CreatedAt, pk.LastUsedAt = p.Owner, name, now, now
 	if pk.Name == "" {

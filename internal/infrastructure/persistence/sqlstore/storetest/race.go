@@ -5,8 +5,9 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
@@ -82,9 +83,9 @@ func liveSession(t *testing.T, s Store, machineID, id string) {
 	t.Helper()
 	a := s.Access()
 	if _, err := a.GetMachine(ctx, owner, machineID); kernel.Is(err, kernel.KindNotFound) {
-		must(t, a.CreateMachine(ctx, &access.Machine{ID: machineID, Owner: owner, Name: "vm", KeyHash: kernel.NewID("k"),
+		must(t, a.CreateMachine(ctx, &accessdomain.Machine{ID: machineID, Owner: owner, Name: "vm", KeyHash: kernel.NewID("k"),
 			CreatedAt: t0, LastSeenAt: t0}))
 	}
-	must(t, a.CreateAgentSession(ctx, &access.AgentSession{ID: id, Owner: owner, MachineID: machineID, Agent: "claude-code",
+	must(t, a.CreateAgentSession(ctx, &accessdomain.AgentSession{ID: id, Owner: owner, MachineID: machineID, Agent: "claude-code",
 		ExternalID: id, KeyHash: kernel.NewID("k"), CreatedAt: t0, LastUsedAt: t0}))
 }

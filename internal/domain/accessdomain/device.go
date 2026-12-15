@@ -1,4 +1,4 @@
-package access
+package accessdomain
 
 import (
 	"strings"

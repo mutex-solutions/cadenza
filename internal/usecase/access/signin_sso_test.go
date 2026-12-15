@@ -5,6 +5,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
@@ -44,7 +46,7 @@ func TestSSOFirstSignInMakesAMember(t *testing.T) {
 	e := newSigninEnv(t)
 	withSSO(t, e)
 	g, next, err := ssoRound(t, e, browser(), "", "good-code")
-	if err != nil || next != "/settings" || g.Device.Method != spec.MethodSSO || g.Device.Idle != access.SSOIdle {
+	if err != nil || next != "/settings" || g.Device.Method != spec.MethodSSO || g.Device.Idle != accessdomain.SSOIdle {
 		t.Fatalf("sso sign-in: %+v %q %v", g, next, err)
 	}
 	if access.PKCEChallenge(e.sso.verifier) != e.sso.lastReq.CodeChallenge || e.sso.lastReq.CodeChallenge == "" {
@@ -132,7 +134,7 @@ func TestSSOOnlyKeepsTheOwnersRecovery(t *testing.T) {
 	if err := e.sg.EmailLink(ctx, browser(), "mai@acme.dev"); err != nil || len(e.SigninMail.Sent()) != 0 {
 		t.Fatalf("with SSO only, members get no email link: %v", err)
 	}
-	e.Clock.Advance(access.SSOIdle)
+	e.Clock.Advance(accessdomain.SSOIdle)
 	_, err = e.Access.Authenticate(ctx, g.Token)
 	wantKind(t, err, kernel.KindUnauthorized)
 }
@@ -170,7 +172,7 @@ func TestAppCodeAndRenewal(t *testing.T) {
 	if p := e.auth(t, first.AccessToken); p.Owner != e.owner.Owner {
 		t.Fatal("the app is the owner")
 	}
-	e.Clock.Advance(access.AppAccessTTL)
+	e.Clock.Advance(accessdomain.AppAccessTTL)
 	_, err = e.Access.Authenticate(ctx, first.AccessToken)
 	wantKind(t, err, kernel.KindUnauthorized)
 	second, err := e.sg.AppToken(ctx, browser(), spec.AppTokenInput{Grant: spec.GrantRefresh, RefreshToken: first.RefreshToken})
@@ -179,7 +181,7 @@ func TestAppCodeAndRenewal(t *testing.T) {
 	}
 	e.auth(t, second.AccessToken)
 	list, _ := e.sg.Devices(ctx, e.owner)
-	if !slices.ContainsFunc(list.Devices, func(d spec.SigninDevice) bool { return d.Name == "Pixel 9" && d.Kind == access.DeviceApp }) {
+	if !slices.ContainsFunc(list.Devices, func(d spec.SigninDevice) bool { return d.Name == "Pixel 9" && d.Kind == accessdomain.DeviceApp }) {
 		t.Fatalf("the app is a signed-in device: %+v", list)
 	}
 }

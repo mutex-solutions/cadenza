@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
@@ -159,7 +161,7 @@ func testTransactions(t *testing.T, s Store) {
 		t.Fatal("rolled-back event was kept")
 	}
 	must(t, s.Access().InTx(ctx, func(tx access.Repo) error {
-		return tx.SaveOwner(ctx, &access.Owner{ID: owner, PasswordHash: "h", CreatedAt: t0})
+		return tx.SaveOwner(ctx, &accessdomain.Owner{ID: owner, PasswordHash: "h", CreatedAt: t0})
 	}))
 	if _, err := s.Access().GetOwner(ctx); err != nil {
 		t.Fatal("committed owner missing")

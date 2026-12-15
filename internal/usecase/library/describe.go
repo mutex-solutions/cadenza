@@ -3,8 +3,9 @@ package library
 import (
 	"context"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+
 	"github.com/mutex-solutions/cadenza/internal/spec"
-	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 )
 
@@ -32,7 +33,7 @@ func (s *Service) Describe(ctx context.Context, e eventlog.Event) (EventInfo, er
 	if err != nil {
 		return EventInfo{}, err
 	}
-	info := EventInfo{ThreadID: row.ID, ThreadStatus: row.Status, Agent: access.AgentLabel(row.Agent), Machine: row.MachineName, Title: row.Title}
+	info := EventInfo{ThreadID: row.ID, ThreadStatus: row.Status, Agent: accessdomain.AgentLabel(row.Agent), Machine: row.MachineName, Title: row.Title}
 	switch e.Kind {
 	case spec.EventQuestionAsked:
 		q, err := s.store.GetQuestion(ctx, e.Owner, e.RefID)
@@ -66,5 +67,5 @@ func (s *Service) describeRequester(ctx context.Context, e eventlog.Event) (Even
 	if err != nil {
 		return EventInfo{}, err
 	}
-	return EventInfo{ThreadID: e.ThreadID, Agent: access.AgentLabel(as.Agent), Machine: machine}, nil
+	return EventInfo{ThreadID: e.ThreadID, Agent: accessdomain.AgentLabel(as.Agent), Machine: machine}, nil
 }

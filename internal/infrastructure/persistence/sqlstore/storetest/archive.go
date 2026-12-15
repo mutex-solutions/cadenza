@@ -6,11 +6,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
-	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/catalog"
 	"github.com/mutex-solutions/cadenza/internal/usecase/files"
@@ -25,8 +26,8 @@ func fileRecord(hash string, size int64) *files.Record {
 	return &files.Record{Owner: owner, SHA256: hash, Size: size, Type: media.TypePNG, Name: "shot.png", CreatedAt: t0}
 }
 
-func ownerRecord(id string) *access.Owner {
-	return &access.Owner{ID: kernel.OwnerID(id), PasswordHash: "x", CreatedAt: t0}
+func ownerRecord(id string) *accessdomain.Owner {
+	return &accessdomain.Owner{ID: kernel.OwnerID(id), PasswordHash: "x", CreatedAt: t0}
 }
 
 // fillAccount gives owner something in every table an export carries.

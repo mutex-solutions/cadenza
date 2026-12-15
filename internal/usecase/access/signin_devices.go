@@ -3,6 +3,8 @@ package access
 import (
 	"context"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
@@ -11,7 +13,7 @@ import (
 const securityLogLength = 200
 
 // Devices lists where the account is signed in, marking the caller's device (R53).
-func (s *Signin) Devices(ctx context.Context, p *Principal) (spec.SigninDeviceList, error) {
+func (s *Signin) Devices(ctx context.Context, p *accessdomain.Principal) (spec.SigninDeviceList, error) {
 	now := s.d.Clock.Now()
 	ds, err := s.d.Store.ListSigninDevices(ctx, p.Owner, now)
 	out := spec.SigninDeviceList{Devices: make([]spec.SigninDevice, 0, len(ds))}
@@ -26,7 +28,7 @@ func (s *Signin) Devices(ctx context.Context, p *Principal) (spec.SigninDeviceLi
 }
 
 // EndDevice signs one of the account's devices out.
-func (s *Signin) EndDevice(ctx context.Context, p *Principal, id string) error {
+func (s *Signin) EndDevice(ctx context.Context, p *accessdomain.Principal, id string) error {
 	return s.d.Store.InTx(ctx, func(r Repo) error {
 		d, err := r.GetSigninDevice(ctx, id)
 		if err == nil && d.Account != p.Owner {
@@ -48,7 +50,7 @@ func (s *Signin) EndDevice(ctx context.Context, p *Principal, id string) error {
 }
 
 // EndOtherDevices signs out everywhere but the caller's device.
-func (s *Signin) EndOtherDevices(ctx context.Context, p *Principal) error {
+func (s *Signin) EndOtherDevices(ctx context.Context, p *accessdomain.Principal) error {
 	return s.d.Store.InTx(ctx, func(r Repo) error {
 		n, err := r.EndOtherSigninDevices(ctx, p.Owner, p.DeviceID, s.d.Clock.Now())
 		if err != nil || n == 0 {
@@ -67,7 +69,7 @@ func (s *Signin) Signout(ctx context.Context, token string) error {
 	if err != nil {
 		return err
 	}
-	return s.EndDevice(ctx, &Principal{Owner: d.Account, DeviceID: d.ID}, d.ID)
+	return s.EndDevice(ctx, &accessdomain.Principal{Owner: d.Account, DeviceID: d.ID}, d.ID)
 }
 
 // SecurityLog is the account's security log, newest first (R54).
@@ -88,7 +90,7 @@ func (s *Signin) Settings(ctx context.Context) (spec.SigninSettings, error) {
 }
 
 // SetSettings changes the sign-in settings and logs who did it.
-func (s *Signin) SetSettings(ctx context.Context, p *Principal, in spec.SigninSettings) (spec.SigninSettings, error) {
+func (s *Signin) SetSettings(ctx context.Context, p *accessdomain.Principal, in spec.SigninSettings) (spec.SigninSettings, error) {
 	var next Settings
 	err := s.d.Store.InTx(ctx, func(r Repo) error {
 		cur, err := s.settings(ctx, r)
@@ -111,7 +113,7 @@ func (s *Signin) SetSettings(ctx context.Context, p *Principal, in spec.SigninSe
 }
 
 // Me describes the signed-in account, asking for a passkey if it has none.
-func (s *Signin) Me(ctx context.Context, p *Principal) (spec.Me, error) {
+func (s *Signin) Me(ctx context.Context, p *accessdomain.Principal) (spec.Me, error) {
 	acct, err := s.account(ctx, p.Owner)
 	if err != nil {
 		return spec.Me{}, err

@@ -6,6 +6,8 @@ import (
 	"encoding/base32"
 	"strings"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
@@ -87,7 +89,7 @@ func (s *Signin) RecoverySignin(ctx context.Context, c Client, code string) (Gra
 		return Grant{}, err
 	}
 	if err := s.d.Store.AppendSecurity(ctx, &SecurityEntry{ID: kernel.NewID("sl"), Account: acct.ID, At: s.d.Clock.Now(),
-		Kind: spec.LogRecoveryUsed, Method: spec.MethodRecovery, Device: DeviceName(c.UserAgent), Where: c.IP}); err != nil {
+		Kind: spec.LogRecoveryUsed, Method: spec.MethodRecovery, Device: accessdomain.DeviceName(c.UserAgent), Where: c.IP}); err != nil {
 		return Grant{}, err
 	}
 	g, err := s.open(ctx, c, acct, spec.MethodRecovery)

@@ -5,6 +5,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
@@ -92,7 +94,7 @@ func (s *Service) EnableLocalMode(consoleKey string) {
 // NewConsoleKey returns a fresh key for the server console.
 func NewConsoleKey() string { return kernel.NewSecret(PrefixConsole) }
 
-func (s *Service) authConsole(ctx context.Context, token string) (*Principal, error) {
+func (s *Service) authConsole(ctx context.Context, token string) (*accessdomain.Principal, error) {
 	if !s.local || !kernel.SecretEqual(s.consoleHash, kernel.HashSecret(token)) {
 		return nil, kernel.Unauthorized("not this server's console key").WithFix("run the command on the server, as the account running it")
 	}
@@ -103,7 +105,7 @@ func (s *Service) authConsole(ctx context.Context, token string) (*Principal, er
 	if err != nil {
 		return nil, err
 	}
-	return &Principal{Role: RoleOwner, Owner: o.ID}, nil
+	return &accessdomain.Principal{Role: accessdomain.RoleOwner, Owner: o.ID}, nil
 }
 
 // checkDevice keeps a web session tied to a device only while the device is
@@ -117,7 +119,7 @@ func (s *Service) checkDevice(ctx context.Context, id string) error {
 		return err
 	}
 	now := s.clock.Now()
-	if now.Sub(d.LastSeenAt) < touchEvery {
+	if now.Sub(d.LastSeenAt) < accessdomain.TouchEvery {
 		return nil
 	}
 	return s.store.TouchTrustedDevice(ctx, d.ID, now)

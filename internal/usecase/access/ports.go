@@ -4,6 +4,8 @@ import (
 	"context"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 )
@@ -16,19 +18,19 @@ import (
 // machine isn't removed and the session isn't revoked, so no write can undo
 // a removal or a revoke committed after the read.
 type Repo interface {
-	GetOwner(ctx context.Context) (*Owner, error)  // the single owner
-	SaveOwner(ctx context.Context, o *Owner) error // insert or update
+	GetOwner(ctx context.Context) (*accessdomain.Owner, error)  // the single owner
+	SaveOwner(ctx context.Context, o *accessdomain.Owner) error // insert or update
 
 	// Web sessions of devices approved in Local mode (device approval).
-	CreateWebSession(ctx context.Context, s *WebSession) error
-	GetWebSession(ctx context.Context, tokenHash string) (*WebSession, error)
+	CreateWebSession(ctx context.Context, s *accessdomain.WebSession) error
+	GetWebSession(ctx context.Context, tokenHash string) (*accessdomain.WebSession, error)
 	DeleteWebSession(ctx context.Context, tokenHash string) error
 
 	SigninRepo
 
-	CreateMachine(ctx context.Context, m *Machine) error
-	GetMachine(ctx context.Context, owner kernel.OwnerID, id string) (*Machine, error)
-	GetMachineByKeyHash(ctx context.Context, keyHash string) (*Machine, error)
+	CreateMachine(ctx context.Context, m *accessdomain.Machine) error
+	GetMachine(ctx context.Context, owner kernel.OwnerID, id string) (*accessdomain.Machine, error)
+	GetMachineByKeyHash(ctx context.Context, keyHash string) (*accessdomain.Machine, error)
 	// TouchMachine records when a machine was last seen; nothing once it is removed.
 	TouchMachine(ctx context.Context, id string, at time.Time) error
 	// RenameMachine, SetMachineKey and RemoveMachine change a machine that
@@ -43,17 +45,17 @@ type Repo interface {
 	LockRequests(ctx context.Context, owner kernel.OwnerID, machineID string) error
 	ListMachines(ctx context.Context, owner kernel.OwnerID) ([]MachineRow, error)
 
-	CreatePairing(ctx context.Context, p *Pairing) error
-	GetPairing(ctx context.Context, id string) (*Pairing, error)
-	GetPendingPairingByCode(ctx context.Context, code string) (*Pairing, error)
+	CreatePairing(ctx context.Context, p *accessdomain.Pairing) error
+	GetPairing(ctx context.Context, id string) (*accessdomain.Pairing, error)
+	GetPendingPairingByCode(ctx context.Context, code string) (*accessdomain.Pairing, error)
 	// UpdatePairing stores p if the stored pairing still has status from; a
 	// Conflict error if it moved on meanwhile.
-	UpdatePairing(ctx context.Context, p *Pairing, from string) error
+	UpdatePairing(ctx context.Context, p *accessdomain.Pairing, from string) error
 
-	GetAgentSessionByExternal(ctx context.Context, machineID, agent, externalID string) (*AgentSession, error)
-	GetAgentSessionByKeyHash(ctx context.Context, keyHash string) (*AgentSession, error)
-	GetAgentSession(ctx context.Context, owner kernel.OwnerID, id string) (*AgentSession, error)
-	CreateAgentSession(ctx context.Context, s *AgentSession) error
+	GetAgentSessionByExternal(ctx context.Context, machineID, agent, externalID string) (*accessdomain.AgentSession, error)
+	GetAgentSessionByKeyHash(ctx context.Context, keyHash string) (*accessdomain.AgentSession, error)
+	GetAgentSession(ctx context.Context, owner kernel.OwnerID, id string) (*accessdomain.AgentSession, error)
+	CreateAgentSession(ctx context.Context, s *accessdomain.AgentSession) error
 	// TouchAgentSession records when a session was last used; nothing once it is revoked.
 	TouchAgentSession(ctx context.Context, id string, at time.Time) error
 	// RekeyAgentSession gives a live session a new key; false if it is revoked.
@@ -96,13 +98,13 @@ type Rekey struct {
 
 // SessionRow is a live agent session with its machine's name.
 type SessionRow struct {
-	AgentSession
+	accessdomain.AgentSession
 	MachineName string
 }
 
 // MachineRow is a machine with its live session count, for listings.
 type MachineRow struct {
-	Machine
+	accessdomain.Machine
 	Sessions int
 }
 

@@ -3,60 +3,61 @@ package httpapi
 import (
 	"net/http"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+
 	"github.com/mutex-solutions/cadenza/internal/spec"
-	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 )
 
 // artifactHandlers serve the owner's uploads and canvases: uploading,
 // drafts and publishing, renaming, unpublishing and deleting.
 func (a *API) artifactHandlers() map[string]handler {
 	return map[string]handler{
-		"artifact-upload": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+		"artifact-upload": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			var in spec.UploadArtifactInput
 			if err := decode(r, &in); err != nil {
 				return err
 			}
 			return created(w)(a.d.Library.Upload(r.Context(), p.Owner, in))
 		},
-		"drafts": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+		"drafts": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			return respond(w)(a.d.Library.Drafts(r.Context(), p.Owner))
 		},
-		"draft": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+		"draft": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			return respond(w)(a.d.Library.Draft(r.Context(), p.Owner, r.PathValue("id")))
 		},
-		"draft-save": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+		"draft-save": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			var in spec.DraftInput
 			if err := decode(r, &in); err != nil {
 				return err
 			}
 			return respond(w)(a.d.Library.SaveDraft(r.Context(), p.Owner, in))
 		},
-		"draft-discard": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+		"draft-discard": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			return done(w, a.d.Library.DiscardDraft(r.Context(), p.Owner, r.PathValue("id")))
 		},
-		"draft-publish": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+		"draft-publish": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			return created(w)(a.d.Library.PublishDraft(r.Context(), p.Owner, r.PathValue("id")))
 		},
-		"artifact-rename": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+		"artifact-rename": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			var in spec.RenameArtifactInput
 			if err := decode(r, &in); err != nil {
 				return err
 			}
 			return done(w, a.d.Library.Rename(r.Context(), p.Owner, r.PathValue("id"), in.Title))
 		},
-		"artifact-unpublish": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+		"artifact-unpublish": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			return done(w, a.d.Library.SetPublished(r.Context(), p.Owner, r.PathValue("id"), false))
 		},
-		"artifact-publish": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+		"artifact-publish": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			return done(w, a.d.Library.SetPublished(r.Context(), p.Owner, r.PathValue("id"), true))
 		},
-		"artifact-delete": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+		"artifact-delete": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			return done(w, a.d.Library.Delete(r.Context(), p.Owner, r.PathValue("id")))
 		},
-		"retention": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+		"retention": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			return respond(w)(a.d.Library.Retention(r.Context(), p.Owner))
 		},
-		"retention-set": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+		"retention-set": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			var in spec.RetentionInput
 			if err := decode(r, &in); err != nil {
 				return err

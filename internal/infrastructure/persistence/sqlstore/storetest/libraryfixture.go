@@ -9,10 +9,11 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
-	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
@@ -61,7 +62,7 @@ func buildLibraryFixture(t *testing.T, s Store) *libraryFixture {
 	sessions := []sess{{"vm0", "claude-code", "acme/shop"}, {"vm0", "codex", "acme/api"}, {"macbook", "hermes", "infra-tools"}}
 	ids := map[string]string{}
 	for i, name := range machines {
-		m := &access.Machine{ID: kernel.NewID("m"), Owner: owner, Name: name, KeyHash: kernel.NewID("k"),
+		m := &accessdomain.Machine{ID: kernel.NewID("m"), Owner: owner, Name: name, KeyHash: kernel.NewID("k"),
 			CreatedAt: t0.Add(time.Duration(i) * time.Hour), LastSeenAt: t0}
 		must(t, s.Access().CreateMachine(ctx, m))
 		ids[name] = m.ID
@@ -69,7 +70,7 @@ func buildLibraryFixture(t *testing.T, s Store) *libraryFixture {
 	}
 	var actors []library.Actor
 	for _, se := range sessions {
-		as := &access.AgentSession{ID: kernel.NewID("s"), Owner: owner, MachineID: ids[se.machine], Agent: se.agent,
+		as := &accessdomain.AgentSession{ID: kernel.NewID("s"), Owner: owner, MachineID: ids[se.machine], Agent: se.agent,
 			ExternalID: kernel.NewID("x"), Repo: se.repo, KeyHash: kernel.NewID("k"), CreatedAt: t0, LastUsedAt: t0}
 		must(t, s.Access().CreateAgentSession(ctx, as))
 		f.sessions = append(f.sessions, as.ID)
@@ -189,9 +190,9 @@ func addFixturePosts(t *testing.T, s Store, th *library.Thread, i int) string {
 func addOtherOwner(t *testing.T, s Store) {
 	t.Helper()
 	const other = kernel.OwnerID("o_2")
-	m := &access.Machine{ID: kernel.NewID("m"), Owner: other, Name: "vm0", KeyHash: kernel.NewID("k"), CreatedAt: t0, LastSeenAt: t0}
+	m := &accessdomain.Machine{ID: kernel.NewID("m"), Owner: other, Name: "vm0", KeyHash: kernel.NewID("k"), CreatedAt: t0, LastSeenAt: t0}
 	must(t, s.Access().CreateMachine(ctx, m))
-	as := &access.AgentSession{ID: kernel.NewID("s"), Owner: other, MachineID: m.ID, Agent: "codex", ExternalID: kernel.NewID("x"),
+	as := &accessdomain.AgentSession{ID: kernel.NewID("s"), Owner: other, MachineID: m.ID, Agent: "codex", ExternalID: kernel.NewID("x"),
 		Repo: "acme/shop", KeyHash: kernel.NewID("k"), CreatedAt: t0, LastUsedAt: t0}
 	must(t, s.Access().CreateAgentSession(ctx, as))
 	th := library.NewThread(library.Actor{Owner: other, SessionID: as.ID, MachineID: m.ID}, "Fix checkout flow login", t0.Add(time.Hour))

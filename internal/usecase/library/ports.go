@@ -5,10 +5,11 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
-	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
@@ -160,7 +161,7 @@ type Permissions interface {
 // the server. Who may continue a thread depends on its holding session.
 type Sessions interface {
 	// Session returns one agent session, revoked or not, or a NotFound error.
-	Session(ctx context.Context, owner kernel.OwnerID, id string) (*access.AgentSession, error)
+	Session(ctx context.Context, owner kernel.OwnerID, id string) (*accessdomain.AgentSession, error)
 	// MachineName is a machine's name, for notifications.
 	MachineName(ctx context.Context, owner kernel.OwnerID, id string) (string, error)
 }
