@@ -38,15 +38,20 @@ type ExitCode struct {
 }
 
 // Exit codes. Every command exits ExitOK, ExitError or ExitUnreachable; wait
-// also uses the others.
+// and open also use the others.
 const (
 	ExitOK          = 0
 	ExitAnswered    = 0
 	ExitError       = 1
 	ExitStillOpen   = 2
+	ExitWaiting     = 2 // open: the access request waits for the owner
 	ExitDismissed   = 3
+	ExitNotAllowed  = 3 // open: not found, refused, muted or over the request limit
 	ExitReplaced    = 4
 	ExitUnreachable = 5
+	// ExitPlanBlocked is what Claude Code's hooks read as "block, and tell
+	// the agent what stderr says".
+	ExitPlanBlocked = 2
 )
 
 // CommonExits are the exit codes every command can end with.
@@ -93,11 +98,11 @@ var Commands = []Command{
 	{Name: "post", Agent: true,
 		Usage:   "post [files…] --title T [--template NAME --data JSON|@file]",
 		Example: `post --title "Checkout redesign" --template ui-change --data '{"summary": "…", "after": {"file": "./after.png"}}'`,
-		Flags:   flags(valued("title", "summary", "template", "data", "thread", "notify-title", "retry-id"), switches("new"))},
+		Flags:   flags(valued("title", "summary", "template", "data", "thread", "notify-title", "retry-id"), switches("new", "review"))},
 	{Name: "ask", Agent: true,
-		Usage:   `ask "question" [--choice A]… [--waiting] [--about POST]`,
+		Usage:   `ask "question" [--choice A]… [--waiting] [--about POST] [--review]`,
 		Example: `ask "Keep the promo field visible?" --choice yes --choice no --waiting --about p_123`,
-		Flags: flags(valued("choice", "about", "thread", "title", "replaces", "notify-title", "retry-id"), switches("waiting", "new"),
+		Flags: flags(valued("choice", "about", "thread", "title", "replaces", "notify-title", "retry-id"), switches("waiting", "new", "review"),
 			[]Flag{{Name: "post", Value: true, RenamedTo: "about"}, {Name: "text", Value: true, RenamedTo: "the question as the first argument"}})},
 	{Name: "wait", Agent: true,
 		Usage: "wait <question-id> [--timeout 10m]", Example: "wait q_123 --timeout 30m",
@@ -114,16 +119,35 @@ var Commands = []Command{
 	{Name: "done", Agent: true, Usage: "done [--thread ID] [--summary S]", Example: `done --summary "Checkout redesign shipped"`,
 		Flags: valued("thread", "summary")},
 	{Name: "threads", Agent: true, Usage: "threads"},
+	{Name: "list", Agent: true, Usage: "list", Help: "What exists at your access level, each marked read or ask. Never content."},
+	{Name: "open", Agent: true, Usage: `open <id|title> [--reason "…"] [--wait --timeout 30m]`,
+		Example: `open t_123 --reason "need the checkout copy rules"`,
+		Help:    "Print an artifact's latest version; files go to .cadenza/artifacts/<id>/. Not readable yet: asks your human.",
+		Flags:   flags(valued("reason", "timeout"), switches("wait")),
+		Exits: []ExitCode{
+			{ExitOK, "readable (printed)"},
+			{ExitWaiting, "waiting for your human's OK"},
+			{ExitNotAllowed, "not found or not allowed (stderr says which)"},
+		}},
 	{Name: "templates", Agent: true, Usage: "templates [name]", Help: "List templates. With a name: show one template, its slots, guide and example."},
 	{Name: "add-template", Agent: true, Usage: "add-template <file.json|->", Example: "add-template ./my-template.json"},
 
 	{Name: "login", Usage: "login <server-url> [--no-browser]", Help: "Pair this machine with a Cadenza server (once per machine).",
 		Flags: flags(valued("name"), switches("no-browser"))},
 	{Name: "logout", Usage: "logout", Help: "Forget this machine's pairing and session keys."},
-	{Name: "setup", Usage: "setup [--agent NAME] [--project] [--check|--remove|--print]",
-		Help:  "Install the guide that teaches agents to use Cadenza: a skill for --agent claude-code, codex or gemini (default all).",
-		Flags: flags(valued("agent"), switches("project", "print", "check", "remove")),
+	{Name: "setup", Usage: "setup [--agent NAME] [--project] [--plan-check] [--check|--remove|--print]",
+		Help: "Install the guide that teaches agents to use Cadenza: a skill for --agent claude-code, codex or gemini (default all). " +
+			"--plan-check also installs Claude Code's plan-check hook.",
+		Flags: flags(valued("agent"), switches("project", "plan-check", "print", "check", "remove")),
 		Exits: []ExitCode{{ExitError, "with --check: a copy is stale or missing; the output names the fix"}}},
+	{Name: "plan-check", Usage: "plan-check [--timeout 30m]",
+		Help: "Claude Code's hook before it leaves plan mode: posts the plan for your review and holds the agent until you approve " +
+			"or ask for changes. Installed by `setup --plan-check`.",
+		Flags: valued("timeout"),
+		Exits: []ExitCode{
+			{ExitOK, "approved, or no answer was needed"},
+			{ExitPlanBlocked, "changes asked, or no answer yet (stderr tells the agent)"},
+		}},
 	{Name: "mcp", Usage: "mcp", Help: "Serve the Cadenza tools over MCP on stdin/stdout, for agents that prefer MCP."},
 	{Name: "status", Usage: "status", Help: "Show the server, this machine and the current agent session."},
 	{Name: "version", Usage: "version", Help: "Print the version."},

@@ -90,6 +90,16 @@ var agentCases = map[string]guardCase{
 		denied("POST", func(g *guarded) string { return "/v1/artifacts/" + g.hidden + "/request" }, func(*guarded) any { return spec.OpenRequestInput{} },
 			http.StatusNotFound)(t, g)
 	},
+	"access-request-wait": func(t *testing.T, g *guarded) {
+		// Another session's request is not found, as a missing one is.
+		_, asker := g.Session(t, g.Machine(t, "laptop"), "asker")
+		req, err := g.Library.RequestAccess(context.Background(), asker, g.thread, "")
+		if err != nil || req.RequestID == "" {
+			t.Fatalf("request: %+v %v", req, err)
+		}
+		denied("GET", func(*guarded) string { return "/v1/access-requests/" + req.RequestID + "/wait?timeout=0" }, noBody,
+			http.StatusNotFound)(t, g)
+	},
 	"inbox":     func(t *testing.T, g *guarded) { expectNoItems(t, g) },
 	"threads":   func(t *testing.T, g *guarded) { expectNoThreads(t, g) },
 	"artifacts": func(t *testing.T, g *guarded) { expectListedOnly(t, g) },

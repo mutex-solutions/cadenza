@@ -1,0 +1,48 @@
+package sqlite
+
+// This file is the source of postgres/reads.go: `make gen` copies it with
+// the package name and import path changed. Edit it here only.
+
+import (
+	"context"
+	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/adapter/sqlstore/sqlite/db"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/library"
+)
+
+func (r *repo) TakeBackReply(ctx context.Context, owner kernel.OwnerID, id string) (bool, error) {
+	n, err := r.q.DeleteUndeliveredReply(ctx, db.DeleteUndeliveredReplyParams{OwnerID: string(owner), ID: id})
+	return n > 0, wrap(err, "take back reply")
+}
+
+func (r *repo) MarkReplyDelivered(ctx context.Context, owner kernel.OwnerID, id string, at time.Time) (bool, error) {
+	n, err := r.q.MarkReplyDelivered(ctx, db.MarkReplyDeliveredParams{OwnerID: string(owner), ID: id, DeliveredAt: nullMS(&at)})
+	return n > 0, wrap(err, "mark reply delivered")
+}
+
+func (r *repo) RecordRead(ctx context.Context, owner kernel.OwnerID, sessionID string, v library.ReadVersion, at time.Time) error {
+	return wrap(r.q.RecordRead(ctx, db.RecordReadParams{OwnerID: string(owner), SessionID: sessionID, ArtifactID: v.ArtifactID,
+		Version: int64(v.Version), UpdatedAt: ms(at)}), "record read")
+}
+
+func (r *repo) InboxState(ctx context.Context, owner kernel.OwnerID, sessionID string) (int64, bool, error) {
+	st, err := r.q.InboxState(ctx, db.InboxStateParams{OwnerID: string(owner), SessionID: sessionID})
+	return st.AckedSeq, st.Updates != 0, wrap(err, "read inbox state")
+}
+
+func (r *repo) ArtifactUpdates(ctx context.Context, owner kernel.OwnerID, sessionID string, limit int) ([]library.UpdateRow, error) {
+	rs, err := r.q.ArtifactUpdates(ctx, db.ArtifactUpdatesParams{OwnerID: string(owner), SessionID: sessionID, RowLimit: int64(limit)})
+	if err != nil {
+		return nil, wrap(err, "list artifact updates")
+	}
+	out := make([]library.UpdateRow, 0, len(rs))
+	for _, x := range rs {
+		row := toRow(db.GetThreadRowRow{ID: x.ID, OwnerID: x.OwnerID, SessionID: x.SessionID, MachineID: x.MachineID, Title: x.Title,
+			Status: x.Status, NextSeq: x.NextSeq, CreatedAt: x.CreatedAt, UpdatedAt: x.UpdatedAt, ReadAt: x.ReadAt, Author: x.Author,
+			MachineName: x.MachineName, Agent: x.Agent, PostCount: x.PostCount, OpenQuestions: x.OpenQuestions})
+		out = append(out, library.UpdateRow{ThreadRow: row, Known: int(x.KnownVersion)})
+	}
+	return out, nil
+}

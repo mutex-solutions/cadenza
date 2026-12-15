@@ -51,7 +51,7 @@ func (a *API) handlers() map[string]handler {
 			if err := decode(r, &in); err != nil {
 				return err
 			}
-			return done(w, a.d.Library.AckReplies(r.Context(), actor(p), in.Cursor, in.ReplyIDs))
+			return done(w, a.d.Library.Acknowledge(r.Context(), actor(p), in))
 		},
 		"reply": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
 			var in spec.AgentReplyInput

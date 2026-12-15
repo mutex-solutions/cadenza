@@ -69,7 +69,7 @@ func (s *Service) Check(ctx context.Context, owner kernel.OwnerID, name string, 
 	if err != nil {
 		return library.Checked{}, err
 	}
-	out := library.Checked{Version: d.Version, Files: res.Refs, View: view}
+	out := library.Checked{Version: d.Version, Files: res.Refs, View: view, Review: d.Review}
 	if text, choices, ok := d.Question(data); ok {
 		out.Question = &library.TemplateQuestion{Text: text, Choices: choices}
 	}

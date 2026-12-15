@@ -26,8 +26,11 @@ type Question struct {
 	Status      string
 	ReplacedBy  string
 	RetryID     string
-	CreatedAt   time.Time
-	ClosedAt    *time.Time
+	// Review asks for the owner's OK (R32): it is answered with a verdict,
+	// never a choice.
+	Review    bool
+	CreatedAt time.Time
+	ClosedAt  *time.Time
 }
 
 // Open reports whether the question still waits for an answer.
@@ -43,8 +46,12 @@ func (q *Question) close(status string, now time.Time) error {
 }
 
 // Answer closes the question with an answer. A choice, when given, must be
-// one of the question's choices.
+// one of the question's choices. A review takes a verdict instead (Decide).
 func (q *Question) Answer(choice, text string, now time.Time) error {
+	if q.Review {
+		return kernel.Invalid("question %s asks for your OK", q.ID).
+			WithFix("answer it with verdict %q or %q", spec.VerdictApprove, spec.VerdictRequestChanges)
+	}
 	if choice != "" {
 		found := false
 		for _, c := range q.Choices {
@@ -61,6 +68,28 @@ func (q *Question) Answer(choice, text string, now time.Time) error {
 		return kernel.Invalid("an answer needs a choice or some text")
 	}
 	return q.close(spec.QuestionAnswered, now)
+}
+
+// Decide closes a review with the owner's verdict: approve, or request
+// changes (the text says which).
+func (q *Question) Decide(verdict string, now time.Time) error {
+	if !q.Review {
+		return kernel.Invalid("question %s is not a review", q.ID).WithFix("answer it with a choice or text")
+	}
+	if verdict != spec.VerdictApprove && verdict != spec.VerdictRequestChanges {
+		return kernel.Invalid("unknown verdict %q", verdict).WithFix("use %q or %q", spec.VerdictApprove, spec.VerdictRequestChanges)
+	}
+	return q.close(spec.QuestionAnswered, now)
+}
+
+// Reopen opens an answered question again, after the owner took the answer
+// back before the agent picked it up (ADR-0006).
+func (q *Question) Reopen() error {
+	if q.Status != spec.QuestionAnswered {
+		return kernel.Conflict("question %s is %s", q.ID, q.Status)
+	}
+	q.Status, q.ClosedAt = spec.QuestionOpen, nil
+	return nil
 }
 
 // Dismiss closes the question without an answer.

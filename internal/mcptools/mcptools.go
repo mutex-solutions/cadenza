@@ -33,6 +33,7 @@ type ShowArgs struct {
 	ThreadID    string          `json:"thread_id,omitempty" jsonschema:"continue this thread"`
 	NewThread   bool            `json:"new_thread,omitempty" jsonschema:"start a new thread"`
 	NotifyTitle string          `json:"notify_title,omitempty" jsonschema:"short title for the notification"`
+	Review      bool            `json:"review,omitempty" jsonschema:"ask your human to approve this post; wait on the returned question"`
 }
 
 // AskArgs is the ask tool's input: spec.AskInput without the retry id, which
@@ -47,12 +48,13 @@ type AskArgs struct {
 	NotifyTitle string   `json:"notify_title,omitempty"`
 	NewThread   bool     `json:"new_thread,omitempty"`
 	Title       string   `json:"title,omitempty" jsonschema:"thread title if a new thread is started"`
+	Review      bool     `json:"review,omitempty" jsonschema:"ask your human to approve; they answer approve or request changes"`
 }
 
 // Input converts the arguments to the API input with a derived retry id.
 func (a AskArgs) Input() spec.AskInput {
 	return spec.AskInput{ThreadID: a.ThreadID, PostID: a.PostID, Text: a.Text, Choices: a.Choices, Waiting: a.Waiting,
-		Replaces: a.Replaces, Notify: a.NotifyTitle, NewThread: a.NewThread, Title: a.Title, RetryID: RetryID(a)}
+		Replaces: a.Replaces, Notify: a.NotifyTitle, NewThread: a.NewThread, Title: a.Title, Review: a.Review, RetryID: RetryID(a)}
 }
 
 // MakeTemplateArgs is the make-template tool's input.
@@ -78,6 +80,18 @@ type DoneArgs struct {
 	Summary  string `json:"summary,omitempty"`
 }
 
+// OpenArgs is the open tool's input.
+type OpenArgs struct {
+	Artifact string `json:"artifact" jsonschema:"the artifact's id from list, or its title"`
+	Reason   string `json:"reason,omitempty" jsonschema:"why you need it, shown to your human if you must ask"`
+	Seconds  int    `json:"seconds,omitempty" jsonschema:"if you must ask, wait this long for the answer in this call, at most 45"`
+}
+
+// Wait is how long this call may wait for an answer to an access request.
+func (a OpenArgs) Wait() time.Duration {
+	return min(max(time.Duration(a.Seconds)*time.Second, 0), MaxWait)
+}
+
 // TemplatesArgs is the templates tool's input.
 type TemplatesArgs struct {
 	Name string `json:"name,omitempty" jsonschema:"show one template's slots, guide and example; leave out to list all"`
@@ -97,6 +111,10 @@ type Backend interface {
 	Reply(ctx context.Context, replyID, text string) (any, error)
 	Done(ctx context.Context, threadID, summary string) (any, error)
 	Threads(ctx context.Context) (any, error)
+	// List is what exists at the session's level, marked read or ask.
+	List(ctx context.Context) (any, error)
+	// Open reads an artifact, or asks the owner for access (see Open).
+	Open(ctx context.Context, in OpenArgs) (any, error)
 	Templates(ctx context.Context, name string) (any, error)
 	MakeTemplate(ctx context.Context, def json.RawMessage) (any, error)
 	// Upload is offered on the remote server only: it returns signed upload
@@ -106,13 +124,22 @@ type Backend interface {
 
 // Instructions is sent to MCP clients on connect.
 const Instructions = "Cadenza lets you post your work to your human and ask them questions; they answer from their phone. " +
-	"Prefer templates (see the templates tool). ask returns at once: keep working, then call wait or inbox later."
+	"Prefer templates (see the templates tool). ask returns at once: keep working, then call wait or inbox later. " +
+	"list shows what you may read or ask for; open reads it, or asks your human."
 
 // localTools are the tools every MCP server offers; uploadTool is offered by
 // the remote server only.
-var localTools = []string{"post", "ask", "wait", "inbox", "reply", "done", "threads", "templates", "add-template"}
+var localTools = []string{"post", "ask", "wait", "inbox", "reply", "done", "threads", "list", "open", "templates", "add-template"}
 
 const uploadTool = "upload"
+
+// Calls are the spec endpoints behind the tools (and CLI commands) named
+// for what the agent does rather than after one endpoint; every other tool
+// is the endpoint of its name.
+var Calls = map[string][]string{
+	"list": {"artifacts"},
+	"open": {"artifacts", "artifact", "artifact-request", "access-request-wait"},
+}
 
 // ToolNames are the tools Register adds, so the agent guide can cover them
 // (R97). A test checks Register adds exactly these.
@@ -150,6 +177,9 @@ func Register(s *mcp.Server, b Backend, remote bool) {
 	add(s, "reply", desc("reply", ""), func(ctx context.Context, in ReplyArgs) (any, error) { return b.Reply(ctx, in.ReplyID, in.Text) })
 	add(s, "done", desc("done", ""), func(ctx context.Context, in DoneArgs) (any, error) { return b.Done(ctx, in.ThreadID, in.Summary) })
 	add(s, "threads", desc("threads", ""), func(ctx context.Context, _ Empty) (any, error) { return b.Threads(ctx) })
+	add(s, "list", desc("artifacts", ""), func(ctx context.Context, _ Empty) (any, error) { return b.List(ctx) })
+	add(s, "open", desc("artifact", " If you can't yet: "+desc("artifact-request", " Status waiting: call open again later.")),
+		func(ctx context.Context, in OpenArgs) (any, error) { return b.Open(ctx, in) })
 	add(s, "templates", desc("templates", " With a name: "+desc("template", "")), func(ctx context.Context, in TemplatesArgs) (any, error) {
 		return b.Templates(ctx, in.Name)
 	})

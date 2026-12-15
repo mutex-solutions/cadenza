@@ -18,6 +18,7 @@ type fakeBackend struct {
 	calls  []string
 	waited time.Duration
 	ask    spec.AskInput
+	open   OpenArgs
 }
 
 func (f *fakeBackend) rec(name string) { f.calls = append(f.calls, name) }
@@ -51,6 +52,15 @@ func (f *fakeBackend) Done(context.Context, string, string) (any, error) {
 func (f *fakeBackend) Threads(context.Context) (any, error) {
 	f.rec("threads")
 	return spec.ThreadList{}, nil
+}
+func (f *fakeBackend) List(context.Context) (any, error) {
+	f.rec("list")
+	return spec.ArtifactList{}, nil
+}
+func (f *fakeBackend) Open(_ context.Context, in OpenArgs) (any, error) {
+	f.rec("open")
+	f.open = in
+	return Opened{Status: spec.OpenWaiting, RequestID: "ar_1"}, nil
 }
 func (f *fakeBackend) Templates(context.Context, string) (any, error) {
 	f.rec("templates")
@@ -109,9 +119,15 @@ func TestToolsListMatchesSpec(t *testing.T) {
 			}
 		}
 		// Every agent endpoint is reachable as a tool (template is folded into templates,
-		// responses-ack into responses).
+		// responses-ack into responses, the artifact calls into list and open).
+		covered := map[string]bool{"template": true, "responses-ack": true}
+		for _, endpoints := range Calls {
+			for _, e := range endpoints {
+				covered[e] = true
+			}
+		}
 		for _, e := range spec.Endpoints {
-			if !e.Agent || e.Name == "template" || e.Name == "responses-ack" {
+			if !e.Agent || covered[e.Name] {
 				continue
 			}
 			if _, ok := names[e.Name]; !ok {
@@ -167,6 +183,31 @@ func TestToolCalls(t *testing.T) {
 	call(t, cs, "add-template", map[string]any{"definition": map[string]any{"name": "x"}})
 	if len(b.calls) != 12 {
 		t.Fatalf("calls %v", b.calls)
+	}
+}
+
+func TestListOpenAndReviewTools(t *testing.T) {
+	cs, b := connect(t, false)
+	if r := call(t, cs, "list", map[string]any{}); r.IsError {
+		t.Fatalf("list: %s", text(r))
+	}
+	r := call(t, cs, "open", map[string]any{"artifact": "Copy rules", "reason": "need them", "seconds": 600})
+	if r.IsError || !strings.Contains(text(r), `"status":"waiting"`) || !strings.Contains(text(r), `"request":"ar_1"`) {
+		t.Fatalf("open: %s", text(r))
+	}
+	if b.open.Artifact != "Copy rules" || b.open.Reason != "need them" || b.open.Wait() != MaxWait {
+		t.Fatalf("open args %+v (wait %v): the wait is capped like wait's", b.open, b.open.Wait())
+	}
+	if (OpenArgs{Seconds: -3}).Wait() != 0 || (OpenArgs{Seconds: 5}).Wait() != 5*time.Second {
+		t.Fatal("open waits what it is asked, from 0 to MaxWait")
+	}
+	call(t, cs, "ask", map[string]any{"text": "Ship it?", "review": true})
+	if !b.ask.Review {
+		t.Fatal("ask must pass review on")
+	}
+	plain := AskArgs{Text: "Ship it?"}
+	if RetryID(plain) == RetryID(AskArgs{Text: "Ship it?", Review: true}) {
+		t.Fatal("a review and a plain question are different calls")
 	}
 }
 

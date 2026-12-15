@@ -38,16 +38,15 @@ func cmdAsk(ctx context.Context, a *App, args []string) error {
 	}
 	in := spec.AskInput{ThreadID: f.str("thread"), PostID: about, Text: prepare.Redact(text), Choices: f.all("choice"),
 		Waiting: f.bool("waiting"), Replaces: f.str("replaces"), Notify: f.str("notify-title"), NewThread: f.bool("new"), Title: f.str("title"),
-		RetryID: f.str("retry-id")}
+		Review: f.bool("review"), RetryID: f.str("retry-id")}
 	if in.RetryID == "" {
-		in.RetryID = retryID(c.sess.ID, "ask", in.Text, in.Choices, in.ThreadID, in.PostID, in.Replaces, in.NewThread)
+		in.RetryID = retryID(c.sess.ID, "ask", in.Text, in.Choices, in.ThreadID, in.PostID, in.Replaces, in.NewThread, in.Review)
 	}
 	var out spec.AskOutput
 	if err := c.call(ctx, "ask", nil, nil, in, &out); err != nil {
 		return err
 	}
-	return a.print(map[string]string{"question": out.QuestionID, "thread": out.ThreadID, "url": out.URL,
-		"next": "keep working; run `cadenza wait " + out.QuestionID + "` in the background to get the answer"})
+	return a.print(map[string]string{"question": out.QuestionID, "thread": out.ThreadID, "url": out.URL, "next": waitNext(out.QuestionID)})
 }
 
 // serverWait is how long one wait request is held by the server.
@@ -69,7 +68,24 @@ func cmdWait(ctx context.Context, a *App, args []string) error {
 	if err != nil {
 		return err
 	}
-	id := f.pos[0]
+	out, err := c.waitAnswer(ctx, f.pos[0], limit, forever)
+	if err != nil {
+		return err
+	}
+	switch out.Status {
+	case spec.QuestionAnswered:
+		return a.exit(out, spec.ExitAnswered)
+	case spec.QuestionDismissed:
+		return a.exit(out, spec.ExitDismissed)
+	case spec.QuestionReplaced:
+		return a.exit(out, spec.ExitReplaced)
+	}
+	return a.exit(out, spec.ExitStillOpen)
+}
+
+// waitAnswer waits until question id is no longer open, or limit passes
+// unless forever, one held call at a time; an answer's files are saved.
+func (c *client) waitAnswer(ctx context.Context, id string, limit time.Duration, forever bool) (spec.WaitOutput, error) {
 	deadline := time.Now().Add(limit)
 	for {
 		hold := serverWait
@@ -82,23 +98,22 @@ func cmdWait(ctx context.Context, a *App, args []string) error {
 		q := url.Values{"timeout": {strconv.Itoa(int(hold.Round(time.Second) / time.Second))}}
 		var out spec.WaitOutput
 		if err := c.call(ctx, "wait", map[string]string{"id": id}, q, nil, &out); err != nil {
-			return err
+			return out, err
 		}
-		switch out.Status {
-		case spec.QuestionAnswered:
-			if out.Answer != nil {
-				if err := c.deliverAnswer(ctx, out.Answer); err != nil {
-					return err
-				}
+		if out.Status != spec.QuestionOpen {
+			if out.Answer == nil {
+				return out, nil
 			}
-			return a.exit(out, spec.ExitAnswered)
-		case spec.QuestionDismissed:
-			return a.exit(out, spec.ExitDismissed)
-		case spec.QuestionReplaced:
-			return a.exit(out, spec.ExitReplaced)
+			err := c.deliverAnswer(ctx, out.Answer)
+			if !kernel.Is(err, kernel.KindNotFound) {
+				return out, err
+			}
+			// The owner took the answer back before it was picked up: the
+			// question is open again, so keep waiting.
+			out = spec.WaitOutput{QuestionID: out.QuestionID, Status: spec.QuestionOpen}
 		}
 		if !forever && !time.Now().Before(deadline) {
-			return a.exit(out, spec.ExitStillOpen)
+			return out, nil
 		}
 	}
 }

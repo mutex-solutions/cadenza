@@ -24,6 +24,9 @@ type Definition struct {
 	// Ask (JSON "question"), when set, makes a post with this template also ask the
 	// owner to pick one of the choices in a choices slot.
 	Ask *QuestionSpec `json:"question,omitempty"`
+	// Review, when true, makes a post with this template ask for the owner's
+	// OK, as `cadenza post --review` does (R32).
+	Review bool `json:"review,omitempty"`
 }
 
 // Slot is one named place in a template, filled with one block.

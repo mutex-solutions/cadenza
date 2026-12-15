@@ -61,8 +61,10 @@ const (
 
 // What an access request answers an agent.
 const (
-	OpenReadable = "readable" // readable now: no request was needed
+	OpenReadable = "readable" // readable now: no request was needed, or the owner allowed it
 	OpenWaiting  = "waiting"  // the request waits for the owner
+	OpenDenied   = "denied"   // the owner said no
+	OpenExpired  = "expired"  // nobody answered within 24 hours, or the session ended
 )
 
 // AccessSettings is the source's access level.
@@ -188,7 +190,9 @@ type ArtifactList struct {
 // ArtifactContent is a readable artifact's published content.
 type ArtifactContent struct {
 	Artifact ArtifactEntry `json:"artifact"`
-	Posts    []PostView    `json:"posts"`
+	// Version is the latest published version: one post is one version.
+	Version int        `json:"version"`
+	Posts   []PostView `json:"posts"`
 }
 
 // OpenRequestInput asks to read an artifact.

@@ -128,3 +128,12 @@ func (s *Service) Sessions(ctx context.Context, owner kernel.OwnerID) (spec.Sess
 func (s *Service) Session(ctx context.Context, owner kernel.OwnerID, id string) (*AgentSession, error) {
 	return s.store.GetAgentSession(ctx, owner, id)
 }
+
+// MachineName is a machine's name, for notifications.
+func (s *Service) MachineName(ctx context.Context, owner kernel.OwnerID, id string) (string, error) {
+	m, err := s.store.GetMachine(ctx, owner, id)
+	if err != nil {
+		return "", err
+	}
+	return m.Name, nil
+}

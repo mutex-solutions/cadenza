@@ -41,15 +41,17 @@ var Endpoints = []Endpoint{
 		Summary: "Get a signed download link for a stored file. An agent gets one only for files of artifacts it can read.",
 		Output:  FileURL{}},
 
-	// Agents and the access level (ADR-0001). The CLI and MCP use them from
-	// build step 3 (cadenza list, cadenza open).
-	{Name: "artifacts", Method: "GET", Path: "/v1/artifacts", Auth: AuthSession, Guard: GuardListed,
+	// Agents and the access level (ADR-0001): cadenza list and cadenza open.
+	{Name: "artifacts", Method: "GET", Path: "/v1/artifacts", Auth: AuthSession, Guard: GuardListed, Agent: true,
 		Summary: "List what exists: every listed artifact, marked read or ask. Never content.", Output: ArtifactList{}},
-	{Name: "artifact", Method: "GET", Path: "/v1/artifacts/{id}", Auth: AuthSession, Guard: GuardArtifact,
+	{Name: "artifact", Method: "GET", Path: "/v1/artifacts/{id}", Auth: AuthSession, Guard: GuardArtifact, Agent: true,
 		Summary: "Read an artifact's published content, if the access level or a grant allows it.", Output: ArtifactContent{}},
-	{Name: "artifact-request", Method: "POST", Path: "/v1/artifacts/{id}/request", Auth: AuthSession, Guard: GuardArtifact,
+	{Name: "artifact-request", Method: "POST", Path: "/v1/artifacts/{id}/request", Auth: AuthSession, Guard: GuardArtifact, Agent: true,
 		Summary: "Ask the owner to read an artifact. Readable ones need no request; repeats merge into one.",
 		Input:   OpenRequestInput{}, Output: OpenRequestOutput{}},
+	{Name: "access-request-wait", Method: "GET", Path: "/v1/access-requests/{id}/wait", Auth: AuthSession, Guard: GuardOwnSession,
+		Agent: true, Summary: "Wait for the owner to answer your access request. The server holds the call up to 30 s.",
+		Output: OpenRequestOutput{}},
 
 	// Pairing and keys.
 	{Name: "pair-start", Method: "POST", Path: "/v1/pair", Auth: AuthNone, Guard: GuardPublic,
@@ -95,6 +97,8 @@ var Endpoints = []Endpoint{
 	{Name: "add-reply", Method: "POST", Path: "/v1/replies", Auth: AuthOwner, Guard: GuardOwnerOnly,
 		Summary: "Send a note, verdict, pinned comment or sketch on a post.",
 		Input:   ReplyInput{}, Output: ReplyOutput{}},
+	{Name: "reply-take-back", Method: "POST", Path: "/v1/replies/{id}/take-back", Auth: AuthOwner, Guard: GuardOwnerOnly,
+		Summary: "Take back an answer, note or comment the agent has not picked up yet; an answered question opens again."},
 	{Name: "events", Method: "GET", Path: "/v1/events", Auth: AuthOwner, Guard: GuardOwnerOnly,
 		Summary: "Numbered changes after ?after=N, for catching up.", Output: EventList{}},
 	{Name: "events-stream", Method: "GET", Path: "/v1/events/stream", Auth: AuthOwner, Guard: GuardOwnerOnly,
