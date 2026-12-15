@@ -3,9 +3,9 @@ package library
 import (
 	"context"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
-	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 )
 
 // Library is one page of the owner's library (ADR-0010). The first page
@@ -89,7 +89,7 @@ func (s *Service) setStar(ctx context.Context, owner kernel.OwnerID, id string, 
 			return err
 		}
 		// Other devices of the owner update their star from this event.
-		_, err = rec.add(ctx, eventlog.Event{Owner: owner, Kind: spec.EventStarChanged, ThreadID: t.ID, RefID: t.ID, At: now})
+		_, err = rec.add(ctx, eventlogdomain.Event{Owner: owner, Kind: spec.EventStarChanged, ThreadID: t.ID, RefID: t.ID, At: now})
 		return err
 	})
 }

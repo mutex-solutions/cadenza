@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 )
@@ -70,7 +71,7 @@ type Repo interface {
 	ListMutes(ctx context.Context, owner kernel.OwnerID) ([]Mute, error)
 	Muted(ctx context.Context, owner kernel.OwnerID, sessionID, machineID string) (bool, error)
 
-	AppendEvent(ctx context.Context, e *eventlog.Event) error
+	AppendEvent(ctx context.Context, e *eventlogdomain.Event) error
 }
 
 // RequestRow is an open request with when its machine was last told no for

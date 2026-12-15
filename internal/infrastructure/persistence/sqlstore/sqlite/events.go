@@ -7,12 +7,12 @@ import (
 	"context"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/sqlite/db"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 )
 
-func (r *repo) AppendEvent(ctx context.Context, e *eventlog.Event) error {
+func (r *repo) AppendEvent(ctx context.Context, e *eventlogdomain.Event) error {
 	seq, err := r.q.AppendEvent(ctx, db.AppendEventParams{OwnerID: string(e.Owner), Kind: e.Kind, ThreadID: e.ThreadID,
 		RefID: e.RefID, SessionID: e.SessionID, At: ms(e.At)})
 	if err != nil {
@@ -22,14 +22,14 @@ func (r *repo) AppendEvent(ctx context.Context, e *eventlog.Event) error {
 	return nil
 }
 
-func (r *repo) ListEvents(ctx context.Context, owner kernel.OwnerID, after int64, limit int) ([]eventlog.Event, error) {
+func (r *repo) ListEvents(ctx context.Context, owner kernel.OwnerID, after int64, limit int) ([]eventlogdomain.Event, error) {
 	rows, err := r.q.ListEvents(ctx, db.ListEventsParams{OwnerID: string(owner), AfterSeq: after, RowLimit: int64(limit)})
 	if err != nil {
 		return nil, wrap(err, "list events")
 	}
-	out := make([]eventlog.Event, 0, len(rows))
+	out := make([]eventlogdomain.Event, 0, len(rows))
 	for _, e := range rows {
-		out = append(out, eventlog.Event{Seq: e.Seq, Owner: kernel.OwnerID(e.OwnerID), Kind: e.Kind, ThreadID: e.ThreadID,
+		out = append(out, eventlogdomain.Event{Seq: e.Seq, Owner: kernel.OwnerID(e.OwnerID), Kind: e.Kind, ThreadID: e.ThreadID,
 			RefID: e.RefID, SessionID: e.SessionID, At: tm(e.At)})
 	}
 	return out, nil

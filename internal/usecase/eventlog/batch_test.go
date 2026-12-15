@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
@@ -26,7 +27,7 @@ func (f fakeTx) inTx(_ context.Context, fn func(number) error) error {
 func runTx(b *Bus, tx fakeTx, fnErr error) error {
 	t := b.Batch()
 	return InTx(ctx, t, tx.inTx, func(n number) error {
-		if _, err := t.Append(ctx, n, Event{}); err != nil {
+		if _, err := t.Append(ctx, n, eventlogdomain.Event{}); err != nil {
 			return err
 		}
 		return fnErr
@@ -67,7 +68,7 @@ func TestInTxAbortsWhenFnPanics(t *testing.T) {
 		defer func() { _ = recover() }()
 		tx := b.Batch()
 		_ = InTx(ctx, tx, fakeTx{}.inTx, func(n number) error {
-			if _, err := tx.Append(ctx, n, Event{}); err != nil {
+			if _, err := tx.Append(ctx, n, eventlogdomain.Event{}); err != nil {
 				return err
 			}
 			panic("boom")

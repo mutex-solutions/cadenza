@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
-
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"

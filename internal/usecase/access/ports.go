@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
-
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 )
@@ -75,7 +75,7 @@ type Repo interface {
 
 	DeviceRepo
 
-	AppendEvent(ctx context.Context, e *eventlog.Event) error
+	AppendEvent(ctx context.Context, e *eventlogdomain.Event) error
 }
 
 // EndedAccess is a grant removed or a request closed when its session ended.

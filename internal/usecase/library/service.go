@@ -5,6 +5,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 )
@@ -65,7 +66,7 @@ type recorder struct {
 	batch *eventlog.Batch
 }
 
-func (rc *recorder) add(ctx context.Context, e eventlog.Event) (int64, error) {
+func (rc *recorder) add(ctx context.Context, e eventlogdomain.Event) (int64, error) {
 	e, err := rc.batch.Append(ctx, rc.repo, e)
 	return e.Seq, err
 }

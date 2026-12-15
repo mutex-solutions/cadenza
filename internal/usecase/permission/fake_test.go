@@ -7,9 +7,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
-	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 )
 
 // memStore is a hand-written in-memory Store for service tests. Its
@@ -21,7 +21,7 @@ type memStore struct {
 	grants   map[string]Grant
 	requests map[string]*Request
 	mutes    map[string]Mute
-	events   []eventlog.Event
+	events   []eventlogdomain.Event
 	policies int               // PolicyFor calls
 	dead     map[string]bool   // revoked sessions and removed machines
 	sessions map[string]string // the sessions SubjectLive knows, with their machine
@@ -278,7 +278,7 @@ func (m *memStore) Muted(_ context.Context, _ kernel.OwnerID, sessionID, machine
 	return false, nil
 }
 
-func (m *memStore) AppendEvent(_ context.Context, e *eventlog.Event) error {
+func (m *memStore) AppendEvent(_ context.Context, e *eventlogdomain.Event) error {
 	e.Seq = int64(len(m.events) + 1)
 	m.events = append(m.events, *e)
 	return nil

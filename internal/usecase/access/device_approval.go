@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
-
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
@@ -177,7 +177,7 @@ func (s *Service) deviceTx(ctx context.Context, ref string, fn func(Repo) error)
 		if err != nil {
 			return err
 		}
-		_, err = batch.Append(ctx, r, eventlog.Event{Owner: o.ID, Kind: spec.EventDeviceChanged, RefID: ref, At: s.clock.Now()})
+		_, err = batch.Append(ctx, r, eventlogdomain.Event{Owner: o.ID, Kind: spec.EventDeviceChanged, RefID: ref, At: s.clock.Now()})
 		return err
 	})
 }

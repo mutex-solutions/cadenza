@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 )
 
@@ -13,7 +14,7 @@ type numberingRepo struct {
 	next int64
 }
 
-func (r *numberingRepo) AppendEvent(_ context.Context, e *eventlog.Event) error {
+func (r *numberingRepo) AppendEvent(_ context.Context, e *eventlogdomain.Event) error {
 	r.next++
 	e.Seq = r.next
 	return nil
@@ -40,7 +41,7 @@ func TestTxPanicLeavesNoOpenBatch(t *testing.T) {
 			}
 		}()
 		_ = s.tx(context.Background(), func(_ Repo, rec *recorder) error {
-			if _, err := rec.add(context.Background(), eventlog.Event{Owner: "o"}); err != nil {
+			if _, err := rec.add(context.Background(), eventlogdomain.Event{Owner: "o"}); err != nil {
 				return err
 			}
 			panic("boom")
@@ -50,7 +51,7 @@ func TestTxPanicLeavesNoOpenBatch(t *testing.T) {
 		t.Fatal("the batch is still open after a panic")
 	}
 	if err := s.tx(context.Background(), func(_ Repo, rec *recorder) error {
-		_, err := rec.add(context.Background(), eventlog.Event{Owner: "o"})
+		_, err := rec.add(context.Background(), eventlogdomain.Event{Owner: "o"})
 		return err
 	}); err != nil {
 		t.Fatal(err)

@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
-
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
@@ -87,7 +87,7 @@ type Repo interface {
 	GetCursor(ctx context.Context, sessionID string) (int64, error) // 0 when unset
 	SetCursor(ctx context.Context, sessionID string, seq int64) error
 
-	AppendEvent(ctx context.Context, e *eventlog.Event) error
+	AppendEvent(ctx context.Context, e *eventlogdomain.Event) error
 
 	Stars
 	Drafts

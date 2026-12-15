@@ -10,6 +10,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/sqlite/db"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -17,7 +18,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/catalog"
-	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/notify"
@@ -91,18 +91,18 @@ func (s *Store) Catalog() catalog.Repo { return s.base() }
 func (s *Store) Notify() notify.Repo { return s.base() }
 
 // Events returns the event log reader.
-func (s *Store) Events() eventlog.Reader { return s.base() }
+func (s *Store) Events() eventlogdomain.Reader { return s.base() }
 
 // Settings returns the key-value settings store.
 func (s *Store) Settings() sqlstore.Settings { return s.base() }
 
 var (
-	_ access.Repo     = (*repo)(nil)
-	_ library.Repo    = (*repo)(nil)
-	_ files.Repo      = (*repo)(nil)
-	_ catalog.Repo    = (*repo)(nil)
-	_ notify.Repo     = (*repo)(nil)
-	_ eventlog.Reader = (*repo)(nil)
+	_ access.Repo           = (*repo)(nil)
+	_ library.Repo          = (*repo)(nil)
+	_ files.Repo            = (*repo)(nil)
+	_ catalog.Repo          = (*repo)(nil)
+	_ notify.Repo           = (*repo)(nil)
+	_ eventlogdomain.Reader = (*repo)(nil)
 )
 
 // ---- helpers

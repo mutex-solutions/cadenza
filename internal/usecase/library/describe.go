@@ -4,9 +4,8 @@ import (
 	"context"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
-
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/spec"
-	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 )
 
 // EventInfo is what a notification about an event needs: who and where, and
@@ -25,7 +24,7 @@ type EventInfo struct {
 // Describe looks up what an event is about. For an access request, the
 // agent and machine are the requester's, and the title is left out: the
 // artifact's title is not the agent's to show, and its reason is unverified.
-func (s *Service) Describe(ctx context.Context, e eventlog.Event) (EventInfo, error) {
+func (s *Service) Describe(ctx context.Context, e eventlogdomain.Event) (EventInfo, error) {
 	if e.Kind == spec.EventAccessRequested {
 		return s.describeRequester(ctx, e)
 	}
@@ -58,7 +57,7 @@ func (s *Service) Describe(ctx context.Context, e eventlog.Event) (EventInfo, er
 }
 
 // describeRequester is who asked to read an artifact.
-func (s *Service) describeRequester(ctx context.Context, e eventlog.Event) (EventInfo, error) {
+func (s *Service) describeRequester(ctx context.Context, e eventlogdomain.Event) (EventInfo, error) {
 	as, err := s.sessions.Session(ctx, e.Owner, e.SessionID)
 	if err != nil {
 		return EventInfo{}, err

@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
-
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
@@ -254,7 +254,7 @@ func (s *Service) PairApprove(ctx context.Context, owner kernel.OwnerID, code, n
 		if err := r.UpdatePairing(ctx, p, accessdomain.PairingPending); err != nil {
 			return err
 		}
-		if _, err := batch.Append(ctx, r, eventlog.Event{Owner: owner, Kind: spec.EventMachineChanged, RefID: m.ID, At: now}); err != nil {
+		if _, err := batch.Append(ctx, r, eventlogdomain.Event{Owner: owner, Kind: spec.EventMachineChanged, RefID: m.ID, At: now}); err != nil {
 			return err
 		}
 		out = spec.PairApproveOutput{MachineID: m.ID, Name: m.Name}

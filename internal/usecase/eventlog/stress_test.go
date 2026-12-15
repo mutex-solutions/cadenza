@@ -7,6 +7,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 )
 
 // fakeLog numbers events in increasing order, like storage, and keeps the
@@ -17,7 +19,7 @@ type fakeLog struct {
 	committed map[int64]bool
 }
 
-func (l *fakeLog) AppendEvent(_ context.Context, e *Event) error {
+func (l *fakeLog) AppendEvent(_ context.Context, e *eventlogdomain.Event) error {
 	e.Seq = l.next.Add(1)
 	return nil
 }
@@ -51,7 +53,7 @@ func (l *fakeLog) writer(t *testing.T, b *Bus, id, txs int) {
 		tx := b.Batch()
 		var seqs []int64
 		for range 1 + (id+i)%3 {
-			e, err := tx.Append(ctx, l, Event{Owner: "o"})
+			e, err := tx.Append(ctx, l, eventlogdomain.Event{Owner: "o"})
 			if err != nil {
 				t.Error(err)
 			}

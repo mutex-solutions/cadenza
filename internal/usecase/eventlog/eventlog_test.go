@@ -5,6 +5,8 @@ import (
 	"errors"
 	"slices"
 	"testing"
+
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 )
 
 var ctx = context.Background()
@@ -13,20 +15,22 @@ var ctx = context.Background()
 // in it, so a test decides the order in which numbers are handed out.
 type number int64
 
-func (n number) AppendEvent(_ context.Context, e *Event) error {
+func (n number) AppendEvent(_ context.Context, e *eventlogdomain.Event) error {
 	e.Seq = int64(n)
 	return nil
 }
 
 type failing struct{}
 
-func (failing) AppendEvent(context.Context, *Event) error { return errors.New("insert failed") }
+func (failing) AppendEvent(context.Context, *eventlogdomain.Event) error {
+	return errors.New("insert failed")
+}
 
 // appendN opens a batch and appends one event numbered seq.
 func appendN(t *testing.T, b *Bus, seq int64) *Batch {
 	t.Helper()
 	tx := b.Batch()
-	if _, err := tx.Append(ctx, number(seq), Event{Owner: "o"}); err != nil {
+	if _, err := tx.Append(ctx, number(seq), eventlogdomain.Event{Owner: "o"}); err != nil {
 		t.Fatal(err)
 	}
 	return tx
@@ -59,7 +63,7 @@ func TestBusDeliversInOrderToAllSubscribers(t *testing.T) {
 	defer s1.Close()
 	defer s2.Close()
 	tx := appendN(t, b, 1)
-	if _, err := tx.Append(ctx, number(2), Event{}); err != nil {
+	if _, err := tx.Append(ctx, number(2), eventlogdomain.Event{}); err != nil {
 		t.Fatal(err)
 	}
 	tx.Commit()
@@ -106,7 +110,7 @@ func TestBusWaitsForBatchThatMayOwnAGap(t *testing.T) {
 	defer s.Close()
 	rolledBack := appendN(t, b, 1)
 	slow := b.Batch()
-	if _, err := slow.Append(ctx, number(3), Event{}); err != nil {
+	if _, err := slow.Append(ctx, number(3), eventlogdomain.Event{}); err != nil {
 		t.Fatal(err)
 	}
 	appendN(t, b, 2).Commit()
@@ -139,7 +143,7 @@ func TestBusNextNumberIsNotHeldByLaterBatch(t *testing.T) {
 	defer s.Close()
 	first := appendN(t, b, 6)
 	open := b.Batch()
-	if _, err := open.Append(ctx, number(7), Event{}); err != nil {
+	if _, err := open.Append(ctx, number(7), eventlogdomain.Event{}); err != nil {
 		t.Fatal(err)
 	}
 	first.Commit() // 6 follows the released 5 with no gap
@@ -166,7 +170,7 @@ func TestFailedAppendStillClosesTheBatch(t *testing.T) {
 	s := b.Subscribe(10)
 	defer s.Close()
 	tx := b.Batch()
-	if _, err := tx.Append(ctx, failing{}, Event{}); err == nil {
+	if _, err := tx.Append(ctx, failing{}, eventlogdomain.Event{}); err == nil {
 		t.Fatal("want the store's error")
 	}
 	appendN(t, b, 2).Commit()

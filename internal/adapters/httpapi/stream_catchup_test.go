@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/adapters/httpapi"
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
@@ -39,8 +40,8 @@ func newMemEnv(t *testing.T, first, last, released int64) *memEnv {
 	return m
 }
 
-func (m *memEnv) ev(seq int64) eventlog.Event {
-	return eventlog.Event{Seq: seq, Owner: m.owner, Kind: spec.EventPostAdded}
+func (m *memEnv) ev(seq int64) eventlogdomain.Event {
+	return eventlogdomain.Event{Seq: seq, Owner: m.owner, Kind: spec.EventPostAdded}
 }
 
 // commit appends seq through a batch, commits it to the log, then to the bus.

@@ -5,10 +5,10 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
-	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 )
 
 // Inbox lists the owner's threads across all machines, newest change first.
@@ -276,6 +276,6 @@ func (s *Service) saveReply(ctx context.Context, r Repo, rec *recorder, t *Threa
 	return s.grantAttached(ctx, r, rec, t, rep)
 }
 
-func ownerEvent(owner kernel.OwnerID, kind string, t *Thread, ref string, at time.Time) eventlog.Event {
-	return eventlog.Event{Owner: owner, Kind: kind, ThreadID: t.ID, RefID: ref, SessionID: t.SessionID, At: at}
+func ownerEvent(owner kernel.OwnerID, kind string, t *Thread, ref string, at time.Time) eventlogdomain.Event {
+	return eventlogdomain.Event{Owner: owner, Kind: kind, ThreadID: t.ID, RefID: ref, SessionID: t.SessionID, At: at}
 }

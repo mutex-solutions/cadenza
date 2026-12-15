@@ -4,10 +4,10 @@ import (
 	"context"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
-	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 )
 
 // Show saves a post. Files must already be uploaded. Repeating a call with
@@ -313,8 +313,8 @@ func (s *Service) adopt(ctx context.Context, r Repo, a Actor, t *Thread) error {
 	return r.MoveUndelivered(ctx, a.Owner, t.ID, a.SessionID)
 }
 
-func (s *Service) event(a Actor, kind, threadID, ref string, at time.Time) eventlog.Event {
-	return eventlog.Event{Owner: a.Owner, Kind: kind, ThreadID: threadID, RefID: ref, SessionID: a.SessionID, At: at}
+func (s *Service) event(a Actor, kind, threadID, ref string, at time.Time) eventlogdomain.Event {
+	return eventlogdomain.Event{Owner: a.Owner, Kind: kind, ThreadID: threadID, RefID: ref, SessionID: a.SessionID, At: at}
 }
 
 func toList(rows []ThreadRow) spec.ThreadList {

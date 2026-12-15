@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/adapters/httpapi"
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
@@ -29,28 +30,28 @@ var ctx = context.Background()
 // out by numbered and becomes readable only on commit.
 type memLog struct {
 	mu        sync.Mutex
-	committed []eventlog.Event
+	committed []eventlogdomain.Event
 }
 
 // numbered appends with a number the test chose.
 type numbered int64
 
-func (n numbered) AppendEvent(_ context.Context, e *eventlog.Event) error {
+func (n numbered) AppendEvent(_ context.Context, e *eventlogdomain.Event) error {
 	e.Seq = int64(n)
 	return nil
 }
 
-func (l *memLog) commit(e eventlog.Event) {
+func (l *memLog) commit(e eventlogdomain.Event) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.committed = append(l.committed, e)
-	slices.SortFunc(l.committed, func(a, b eventlog.Event) int { return int(a.Seq - b.Seq) })
+	slices.SortFunc(l.committed, func(a, b eventlogdomain.Event) int { return int(a.Seq - b.Seq) })
 }
 
-func (l *memLog) ListEvents(_ context.Context, owner kernel.OwnerID, after int64, limit int) ([]eventlog.Event, error) {
+func (l *memLog) ListEvents(_ context.Context, owner kernel.OwnerID, after int64, limit int) ([]eventlogdomain.Event, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	var out []eventlog.Event
+	var out []eventlogdomain.Event
 	for _, e := range l.committed {
 		if e.Owner == owner && e.Seq > after && len(out) < limit {
 			out = append(out, e)
@@ -154,8 +155,8 @@ func waitSubscribers(b *eventlog.Bus, n int) {
 func TestStreamKeepsSequenceOrderWhenCommitsAreOutOfOrder(t *testing.T) {
 	e := testkit.New(t)
 	owner, tok := e.Owner(t)
-	ev := func(seq int64) eventlog.Event {
-		return eventlog.Event{Seq: seq, Owner: owner, Kind: spec.EventPostAdded}
+	ev := func(seq int64) eventlogdomain.Event {
+		return eventlogdomain.Event{Seq: seq, Owner: owner, Kind: spec.EventPostAdded}
 	}
 	log := &memLog{}
 	log.commit(ev(1))

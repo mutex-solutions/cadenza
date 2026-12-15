@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
-	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -397,11 +397,11 @@ func TestDescribe(t *testing.T) {
 	f := setup(t)
 	show, _ := f.Library.Show(ctx, f.a, spec.ShowInput{Title: "Checkout redesign", RetryID: "r1", Attachments: []spec.Attachment{f.uiChange(t)}})
 	ask, _ := f.Library.Ask(ctx, f.a, spec.AskInput{Text: "Keep promo?", Notify: "keep promo field visible?", Waiting: true, RetryID: "q1"})
-	info, err := f.Library.Describe(ctx, eventlog.Event{Owner: f.owner, Kind: spec.EventQuestionAsked, ThreadID: ask.ThreadID, RefID: ask.QuestionID})
+	info, err := f.Library.Describe(ctx, eventlogdomain.Event{Owner: f.owner, Kind: spec.EventQuestionAsked, ThreadID: ask.ThreadID, RefID: ask.QuestionID})
 	if err != nil || info.Agent != "Claude Code" || info.Machine != "vm-03" || info.Title != "keep promo field visible?" || !info.Waiting {
 		t.Fatalf("describe question %+v %v", info, err)
 	}
-	info, _ = f.Library.Describe(ctx, eventlog.Event{Owner: f.owner, Kind: spec.EventPostAdded, ThreadID: show.ThreadID, RefID: show.PostID})
+	info, _ = f.Library.Describe(ctx, eventlogdomain.Event{Owner: f.owner, Kind: spec.EventPostAdded, ThreadID: show.ThreadID, RefID: show.PostID})
 	if !info.FirstPost || info.Title != "Checkout redesign" {
 		t.Fatalf("describe post %+v", info)
 	}

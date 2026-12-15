@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
-
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
@@ -24,7 +24,7 @@ func testMaxSeq(t *testing.T, s Store) {
 	}
 	var last int64
 	for _, o := range []kernel.OwnerID{owner, "o_other"} {
-		e := &eventlog.Event{Owner: o, Kind: spec.EventPostAdded, At: t0}
+		e := &eventlogdomain.Event{Owner: o, Kind: spec.EventPostAdded, At: t0}
 		must(t, s.Library().AppendEvent(ctx, e))
 		last = e.Seq
 	}
@@ -77,7 +77,7 @@ func write(t *testing.T, s Store, bus *eventlog.Bus, rollBack bool) {
 	defer batch.Abort()
 	err := s.Library().InTx(ctx, func(tx library.Repo) error {
 		for range 2 {
-			if _, err := batch.Append(ctx, tx, eventlog.Event{Owner: owner, Kind: spec.EventPostAdded, At: t0}); err != nil {
+			if _, err := batch.Append(ctx, tx, eventlogdomain.Event{Owner: owner, Kind: spec.EventPostAdded, At: t0}); err != nil {
 				return err
 			}
 			runtime.Gosched()
@@ -146,7 +146,7 @@ func testTransactions(t *testing.T, s Store) {
 		if err := tx.CreateThread(ctx, th); err != nil {
 			return err
 		}
-		e := &eventlog.Event{Owner: owner, Kind: spec.EventThreadCreated, ThreadID: th.ID, At: t0}
+		e := &eventlogdomain.Event{Owner: owner, Kind: spec.EventThreadCreated, ThreadID: th.ID, At: t0}
 		if err := tx.AppendEvent(ctx, e); err != nil {
 			return err
 		}
@@ -176,11 +176,11 @@ func testEvents(t *testing.T, s Store) {
 	}
 	var seqs []int64
 	for i := range 5 {
-		e := &eventlog.Event{Owner: owner, Kind: spec.EventPostAdded, ThreadID: "t_1", RefID: "p", SessionID: "s", At: t0.Add(time.Duration(i) * time.Hour)}
+		e := &eventlogdomain.Event{Owner: owner, Kind: spec.EventPostAdded, ThreadID: "t_1", RefID: "p", SessionID: "s", At: t0.Add(time.Duration(i) * time.Hour)}
 		must(t, r.AppendEvent(ctx, e))
 		seqs = append(seqs, e.Seq)
 	}
-	other := &eventlog.Event{Owner: "o_other", Kind: spec.EventPostAdded, At: t0}
+	other := &eventlogdomain.Event{Owner: "o_other", Kind: spec.EventPostAdded, At: t0}
 	must(t, r.AppendEvent(ctx, other))
 	for i := 1; i < len(seqs); i++ {
 		if seqs[i] <= seqs[i-1] {

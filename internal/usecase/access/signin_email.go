@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
-
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )

@@ -5,7 +5,6 @@ import (
 	"net/url"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
-
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 

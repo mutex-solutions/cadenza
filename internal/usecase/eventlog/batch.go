@@ -4,12 +4,14 @@ import (
 	"container/heap"
 	"context"
 	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 )
 
 // Appender stores an event and sets its Seq. A context's transaction Repo
 // implements it.
 type Appender interface {
-	AppendEvent(ctx context.Context, e *Event) error
+	AppendEvent(ctx context.Context, e *eventlogdomain.Event) error
 }
 
 // Batch carries one transaction's events to the bus. Make one per
@@ -24,7 +26,7 @@ type Batch struct {
 	opened   bool
 	closed   bool
 	warned   bool // a stall was logged
-	events   []Event
+	events   []eventlogdomain.Event
 }
 
 // Batch starts a batch. Nothing is held back until its first Append.
@@ -33,7 +35,7 @@ func (b *Bus) Batch() *Batch { return &Batch{bus: b} }
 // Append stores e through to and remembers it for Commit. The batch opens on
 // the first call, before storage numbers the event, which is what lets the
 // bus tell a number that may still commit from one that never will.
-func (t *Batch) Append(ctx context.Context, to Appender, e Event) (Event, error) {
+func (t *Batch) Append(ctx context.Context, to Appender, e eventlogdomain.Event) (eventlogdomain.Event, error) {
 	if !t.opened {
 		t.bus.register(t)
 		t.opened = true
@@ -53,7 +55,7 @@ func (t *Batch) Commit() { t.close(t.events) }
 // Abort closes the batch without events, after its transaction failed.
 func (t *Batch) Abort() { t.close(nil) }
 
-func (t *Batch) close(events []Event) {
+func (t *Batch) close(events []eventlogdomain.Event) {
 	if !t.opened || t.closed {
 		return
 	}

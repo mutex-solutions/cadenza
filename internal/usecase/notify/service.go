@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
@@ -21,7 +22,7 @@ const PostCooldown = 2 * time.Minute
 
 // Describer explains an event (implemented by library.Service).
 type Describer interface {
-	Describe(ctx context.Context, e eventlog.Event) (library.EventInfo, error)
+	Describe(ctx context.Context, e eventlogdomain.Event) (library.EventInfo, error)
 }
 
 // Service sends notifications only when the owner is needed (plan D14).
@@ -139,7 +140,7 @@ const (
 // An access request notifies once: a repeat merges into it and a muted
 // agent's is refused, so neither makes an event. Its notification opens the
 // artifact with the request and never approves it (R13).
-func (s *Service) Handle(ctx context.Context, e eventlog.Event) error {
+func (s *Service) Handle(ctx context.Context, e eventlogdomain.Event) error {
 	var body string
 	switch e.Kind {
 	case spec.EventQuestionAsked, spec.EventPostAdded, spec.EventThreadReady, spec.EventAccessRequested:

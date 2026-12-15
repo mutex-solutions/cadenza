@@ -13,6 +13,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/adapters/httpapi"
 	"github.com/mutex-solutions/cadenza/internal/adapters/observe"
 	"github.com/mutex-solutions/cadenza/internal/adapters/webapp"
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/blob/diskblob"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
@@ -177,7 +178,7 @@ func (s *Server) pruneEvents(ctx context.Context) {
 	t := time.NewTicker(24 * time.Hour)
 	defer t.Stop()
 	for {
-		if n, err := s.store.Events().DeleteEventsBefore(ctx, time.Now().Add(-eventlog.Retention)); err != nil {
+		if n, err := s.store.Events().DeleteEventsBefore(ctx, time.Now().Add(-eventlogdomain.Retention)); err != nil {
 			s.log.Warn("pruning events failed", "error", err)
 		} else if n > 0 {
 			s.log.Info("pruned old events", "count", n)

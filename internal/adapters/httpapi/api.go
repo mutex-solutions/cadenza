@@ -16,7 +16,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
-
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
@@ -56,7 +56,7 @@ type Deps struct {
 	FileShare *fileshare.Service
 	// Links answers what a pasted link points at.
 	Links   *links.Service
-	Events  eventlog.Reader
+	Events  eventlogdomain.Reader
 	Bus     *eventlog.Bus
 	Clock   kernel.Clock
 	Log     *slog.Logger

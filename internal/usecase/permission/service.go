@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
@@ -133,7 +134,7 @@ func (s *Service) requestIn(ctx context.Context, r Repo, rec *recorder, req *Req
 	if err := r.CreateRequest(ctx, req); err != nil {
 		return spec.OpenRequestOutput{}, err
 	}
-	err = rec.add(ctx, eventlog.Event{Owner: req.Owner, Kind: spec.EventAccessRequested, ThreadID: req.ArtifactID, RefID: req.ID,
+	err = rec.add(ctx, eventlogdomain.Event{Owner: req.Owner, Kind: spec.EventAccessRequested, ThreadID: req.ArtifactID, RefID: req.ID,
 		SessionID: req.SessionID, At: now})
 	return spec.OpenRequestOutput{Status: spec.OpenWaiting, RequestID: req.ID}, err
 }
@@ -162,11 +163,11 @@ type recorder struct {
 	batch *eventlog.Batch
 }
 
-func (rc *recorder) add(ctx context.Context, e eventlog.Event) error {
+func (rc *recorder) add(ctx context.Context, e eventlogdomain.Event) error {
 	_, err := rc.batch.Append(ctx, rc.repo, e)
 	return err
 }
 
-func (s *Service) event(owner kernel.OwnerID, kind, artifactID, ref string, at time.Time) eventlog.Event {
-	return eventlog.Event{Owner: owner, Kind: kind, ThreadID: artifactID, RefID: ref, At: at}
+func (s *Service) event(owner kernel.OwnerID, kind, artifactID, ref string, at time.Time) eventlogdomain.Event {
+	return eventlogdomain.Event{Owner: owner, Kind: kind, ThreadID: artifactID, RefID: ref, At: at}
 }

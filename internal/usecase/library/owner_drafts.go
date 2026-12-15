@@ -4,9 +4,9 @@ import (
 	"context"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
-	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 )
 
 // Drafts are private to the owner (R3): only these owner calls read them,
@@ -147,6 +147,6 @@ func (s *Service) removeDraft(ctx context.Context, r Repo, rec *recorder, d *Dra
 	return err
 }
 
-func draftEvent(d *Draft, artifactID string, at time.Time) eventlog.Event {
-	return eventlog.Event{Owner: d.Owner, Kind: spec.EventDraftChanged, ThreadID: artifactID, RefID: d.ID, At: at}
+func draftEvent(d *Draft, artifactID string, at time.Time) eventlogdomain.Event {
+	return eventlogdomain.Event{Owner: d.Owner, Kind: spec.EventDraftChanged, ThreadID: artifactID, RefID: d.ID, At: at}
 }

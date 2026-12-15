@@ -3,6 +3,7 @@ package adapters
 import (
 	"log/slog"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
@@ -42,7 +43,7 @@ type Services struct {
 	FileShare  *fileshare.Service
 	Links      *links.Service
 	Legal      *legal.Service
-	Events     eventlog.Reader
+	Events     eventlogdomain.Reader
 	Bus        *eventlog.Bus
 	Clock      kernel.Clock
 	Log        *slog.Logger

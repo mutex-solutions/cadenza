@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
-
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
@@ -165,7 +165,7 @@ func (s *Signin) addDevice(ctx context.Context, r Repo, b *eventlog.Batch, d *ac
 	if err := s.log(ctx, r, d.Account, spec.LogSignin, d, ""); err != nil {
 		return err
 	}
-	_, err := b.Append(ctx, r, eventlog.Event{Owner: d.Account, Kind: spec.EventDeviceSignedIn, RefID: d.ID, At: d.CreatedAt})
+	_, err := b.Append(ctx, r, eventlogdomain.Event{Owner: d.Account, Kind: spec.EventDeviceSignedIn, RefID: d.ID, At: d.CreatedAt})
 	return err
 }
 

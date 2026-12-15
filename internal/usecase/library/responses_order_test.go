@@ -3,8 +3,8 @@ package library_test
 import (
 	"testing"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/spec"
-	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 )
 
 // Replies are numbered by their events, and an agent acknowledges up to the
@@ -19,7 +19,7 @@ func TestResponsesWaitForEarlierNumbersToSettle(t *testing.T) {
 	}
 	// Another writer takes the next number and has not committed yet.
 	inFlight := f.Bus.Batch()
-	if _, err := inFlight.Append(ctx, f.Store.Library(), eventlog.Event{Owner: f.owner, Kind: spec.EventPostAdded}); err != nil {
+	if _, err := inFlight.Append(ctx, f.Store.Library(), eventlogdomain.Event{Owner: f.owner, Kind: spec.EventPostAdded}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.Library.Answer(ctx, f.owner, ask.QuestionID, spec.AnswerInput{Text: "yes"}); err != nil {

@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
@@ -76,14 +77,14 @@ func WithLog(l *slog.Logger) Option { return func(b *Bus) { b.log = l } }
 // Lagged is closed, events were dropped and the subscriber should catch up
 // from storage.
 type Subscription struct {
-	C      <-chan Event
+	C      <-chan eventlogdomain.Event
 	Lagged <-chan struct{}
 	// From is the bus's released number when the subscription was opened.
 	// Every event at or below it is committed and in storage; every event
 	// above it arrives on C. A stream reads storage up to From, then follows C.
 	From int64
 
-	c      chan Event
+	c      chan eventlogdomain.Event
 	lagged chan struct{}
 	once   sync.Once
 	bus    *Bus
@@ -102,7 +103,7 @@ func NewBus(released int64, opts ...Option) *Bus {
 
 // Subscribe returns a subscription with a buffer of size n.
 func (b *Bus) Subscribe(n int) *Subscription {
-	s := &Subscription{c: make(chan Event, n), lagged: make(chan struct{}), bus: b}
+	s := &Subscription{c: make(chan eventlogdomain.Event, n), lagged: make(chan struct{}), bus: b}
 	s.C, s.Lagged = s.c, s.lagged
 	b.mu.Lock()
 	s.From = b.released
@@ -173,7 +174,7 @@ func (b *Bus) release() {
 		if bounded && next > max(horizon, b.released)+1 {
 			return
 		}
-		e := heap.Pop(&b.held).(Event)
+		e := heap.Pop(&b.held).(eventlogdomain.Event)
 		b.deliver(e)
 		b.released = max(b.released, e.Seq)
 	}
@@ -207,7 +208,7 @@ func (b *Bus) horizon() (int64, bool) {
 	return low, !first
 }
 
-func (b *Bus) deliver(e Event) {
+func (b *Bus) deliver(e eventlogdomain.Event) {
 	for s := range b.subs {
 		select {
 		case s.c <- e:
@@ -221,12 +222,12 @@ func (b *Bus) deliver(e Event) {
 }
 
 // seqHeap orders held events by sequence number.
-type seqHeap []Event
+type seqHeap []eventlogdomain.Event
 
 func (h seqHeap) Len() int           { return len(h) }
 func (h seqHeap) Less(i, j int) bool { return h[i].Seq < h[j].Seq }
 func (h seqHeap) Swap(i, j int)      { h[i], h[j] = h[j], h[i] }
-func (h *seqHeap) Push(x any)        { *h = append(*h, x.(Event)) }
+func (h *seqHeap) Push(x any)        { *h = append(*h, x.(eventlogdomain.Event)) }
 func (h *seqHeap) Pop() any {
 	old := *h
 	e := old[len(old)-1]

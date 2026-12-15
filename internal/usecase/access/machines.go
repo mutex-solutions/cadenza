@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
-
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
@@ -72,7 +72,7 @@ func (s *Service) changeMachine(ctx context.Context, owner kernel.OwnerID, id st
 		if err != nil {
 			return err
 		}
-		if _, err := batch.Append(ctx, r, eventlog.Event{Owner: owner, Kind: spec.EventMachineChanged, RefID: id, At: now}); err != nil {
+		if _, err := batch.Append(ctx, r, eventlogdomain.Event{Owner: owner, Kind: spec.EventMachineChanged, RefID: id, At: now}); err != nil {
 			return err
 		}
 		return appendEnded(ctx, batch, r, owner, ended, now)
@@ -104,7 +104,7 @@ func (s *Service) RevokeSession(ctx context.Context, owner kernel.OwnerID, id st
 // appendEnded appends an event for each grant removed or request closed.
 func appendEnded(ctx context.Context, batch *eventlog.Batch, r Repo, owner kernel.OwnerID, ended []EndedAccess, now time.Time) error {
 	for _, e := range ended {
-		ev := eventlog.Event{Owner: owner, Kind: e.Kind, ThreadID: e.ArtifactID, RefID: e.RefID, SessionID: e.SessionID, At: now}
+		ev := eventlogdomain.Event{Owner: owner, Kind: e.Kind, ThreadID: e.ArtifactID, RefID: e.RefID, SessionID: e.SessionID, At: now}
 		if _, err := batch.Append(ctx, r, ev); err != nil {
 			return err
 		}

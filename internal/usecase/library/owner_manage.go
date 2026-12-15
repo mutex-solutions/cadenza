@@ -4,9 +4,9 @@ import (
 	"context"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
-	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 )
 
 // Renaming, unpublishing and deleting the owner's own artifacts (R5). Each
@@ -99,7 +99,7 @@ func (s *Service) remove(ctx context.Context, owner kernel.OwnerID, id string, o
 			return err
 		}
 		for _, e := range ended {
-			if _, err := rec.add(ctx, eventlog.Event{Owner: owner, Kind: e.Kind, ThreadID: t.ID, RefID: e.RefID, At: now}); err != nil {
+			if _, err := rec.add(ctx, eventlogdomain.Event{Owner: owner, Kind: e.Kind, ThreadID: t.ID, RefID: e.RefID, At: now}); err != nil {
 				return err
 			}
 		}

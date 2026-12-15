@@ -1,11 +1,11 @@
 package infrastructure
 
 import (
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/catalog"
-	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 	"github.com/mutex-solutions/cadenza/internal/usecase/fileshare"
 	"github.com/mutex-solutions/cadenza/internal/usecase/legal"
@@ -41,7 +41,7 @@ func CatalogRepo(d *Database) catalog.Repo { return d.Store.Catalog() }
 func NotifyRepo(d *Database) notify.Repo { return d.Store.Notify() }
 
 // EventReader reads the numbered change log.
-func EventReader(d *Database) eventlog.Reader { return d.Store.Events() }
+func EventReader(d *Database) eventlogdomain.Reader { return d.Store.Events() }
 
 // LegalRepo is the legal context's repository.
 func LegalRepo(d *Database) legal.Repo { return d.Store.Legal() }

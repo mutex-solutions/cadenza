@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
-
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 )
@@ -33,7 +33,7 @@ func (a *API) wait(w http.ResponseWriter, r *http.Request, p *accessdomain.Princ
 		if out.Status != spec.QuestionOpen || timeout == 0 {
 			return ok(w, out)
 		}
-		changed := func(e eventlog.Event) bool { return e.Kind == spec.EventQuestionChanged && e.RefID == id }
+		changed := func(e eventlogdomain.Event) bool { return e.Kind == spec.EventQuestionChanged && e.RefID == id }
 		if done, err := a.waitForChange(w, r, &sub, deadline.C, changed, out); done {
 			return err
 		}
@@ -43,7 +43,7 @@ func (a *API) wait(w http.ResponseWriter, r *http.Request, p *accessdomain.Princ
 // waitForChange blocks until an event may have changed what the caller
 // waits on (false) or the request is finished (true), when it answers current.
 func (a *API) waitForChange(w http.ResponseWriter, r *http.Request, sub **eventlog.Subscription, deadline <-chan time.Time,
-	changed func(eventlog.Event) bool, current any) (bool, error) {
+	changed func(eventlogdomain.Event) bool, current any) (bool, error) {
 	for {
 		select {
 		case <-r.Context().Done():
@@ -80,7 +80,7 @@ func (a *API) requestWait(w http.ResponseWriter, r *http.Request, p *accessdomai
 		if out.Status != spec.OpenWaiting || timeout == 0 {
 			return ok(w, out)
 		}
-		changed := func(e eventlog.Event) bool { return e.Kind == spec.EventAccessDecided && e.RefID == id }
+		changed := func(e eventlogdomain.Event) bool { return e.Kind == spec.EventAccessDecided && e.RefID == id }
 		if done, err := a.waitForChange(w, r, &sub, deadline.C, changed, out); done {
 			return err
 		}
@@ -123,7 +123,7 @@ func (a *API) events(w http.ResponseWriter, r *http.Request, p *accessdomain.Pri
 	return ok(w, out)
 }
 
-func toSpecEvent(e eventlog.Event) spec.Event {
+func toSpecEvent(e eventlogdomain.Event) spec.Event {
 	return spec.Event{Seq: e.Seq, Kind: e.Kind, ThreadID: e.ThreadID, RefID: e.RefID, At: e.At.UnixMilli()}
 }
 
