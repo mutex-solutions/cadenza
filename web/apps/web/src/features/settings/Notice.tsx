@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 /** A short message after an action, with Undo when the action can be undone. */
 export interface NoticeMessage {
@@ -8,13 +8,15 @@ export interface NoticeMessage {
 
 /** Shows what Settings just did; announced to screen readers. */
 export function Notice({ message, onDone }: { message: NoticeMessage | null; onDone: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    raise(ref.current, !!message);
     if (!message) return;
     const t = setTimeout(onDone, 5000);
     return () => clearTimeout(t);
   }, [message, onDone]);
   return (
-    <div className="set-notice" role="status" aria-live="polite">
+    <div ref={ref} className="set-notice" role="status" aria-live="polite" popover="manual">
       {message && (
         <>
           <span>{message.text}</span>
@@ -34,6 +36,17 @@ export function Notice({ message, onDone }: { message: NoticeMessage | null; onD
       )}
     </div>
   );
+}
+
+/**
+ * Puts the notice in the top layer, above a dialog that is open, so its Undo
+ * stays reachable and it isn't hidden behind the backdrop. Browsers without
+ * popovers show it in the page.
+ */
+function raise(el: HTMLDivElement | null, show: boolean): void {
+  if (!el || typeof el.showPopover !== "function") return;
+  if (el.matches(":popover-open")) el.hidePopover();
+  if (show) el.showPopover();
 }
 
 /** The current notice and a function to show a new one. */

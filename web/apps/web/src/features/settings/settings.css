@@ -246,8 +246,12 @@ button.set-cell:hover:not(:disabled) {
 }
 .set-notice {
   position: fixed;
-  left: 50%;
-  bottom: 1.5rem;
+  inset: auto auto 1.5rem 50%;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  overflow: visible;
   transform: translateX(-50%);
   display: flex;
   gap: 0.75rem;
