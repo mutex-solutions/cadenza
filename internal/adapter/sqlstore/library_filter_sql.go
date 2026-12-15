@@ -21,16 +21,27 @@ func (b *sqlBuilder) arg(v any) string {
 	return "?"
 }
 
-// finish numbers the marks for Postgres ($1, $2, …). The queries hold no
-// other question marks.
+// finish numbers the marks for Postgres ($1, $2, …). A ? inside a quoted
+// string or name ('…' or "…", with doubled quotes inside) is text, not a
+// mark, and is left as it is. Values always go in through arg, so the
+// only ? in such quotes is one written into the query by hand.
 func (b *sqlBuilder) finish(sql string) string {
 	if b.d != Postgres {
 		return sql
 	}
 	var out strings.Builder
 	n := 0
+	var quote rune // the quote we are inside, or 0
 	for _, c := range sql {
-		if c == '?' {
+		switch {
+		case quote != 0:
+			// A doubled quote closes and reopens: the state is right either way.
+			if c == quote {
+				quote = 0
+			}
+		case c == '\'' || c == '"':
+			quote = c
+		case c == '?':
 			n++
 			out.WriteString("$" + strconv.Itoa(n))
 			continue
@@ -135,14 +146,32 @@ func (b *sqlBuilder) list(values []string) string {
 }
 
 // textMatch is a title or block-name word starting with word, through each
-// engine's full-text index.
+// engine's full-text index. The service only passes words of letters and
+// digits, but the store does not rely on it: word is split the same way,
+// every part must match, and a word with no letter or digit matches
+// nothing. So no quote, operator or column name in word ever reaches the
+// engine's search syntax.
 func (b *sqlBuilder) textMatch(owner, word string) string {
+	parts := library.SearchWords(word)
+	if len(parts) == 0 {
+		return "1 = 0"
+	}
+	conds := make([]string, len(parts))
+	for i, p := range parts {
+		conds[i] = b.indexMatch(owner, p)
+	}
+	return "(" + strings.Join(conds, " AND ") + ")"
+}
+
+// indexMatch is a title or block-name word starting with part, which holds
+// only letters and digits, so it cannot end the quotes around it.
+func (b *sqlBuilder) indexMatch(owner, part string) string {
 	if b.d == Postgres {
 		return "t.id IN (SELECT x.id FROM threads x WHERE x.owner_id = " + b.arg(owner) + " AND " + SearchVector +
-			" @@ to_tsquery('simple'::regconfig, " + b.arg("'"+word+"':*") + "))"
+			" @@ to_tsquery('simple'::regconfig, " + b.arg("'"+part+"':*") + "))"
 	}
 	// SQLite numbers each thread's index row with threads.search_key.
-	return "t.search_key IN (SELECT rowid FROM threads_search WHERE threads_search MATCH " + b.arg(`"`+word+`"*`) + ")"
+	return "t.search_key IN (SELECT rowid FROM threads_search WHERE threads_search MATCH " + b.arg(`"`+part+`"*`) + ")"
 }
 
 // SearchVector is the Postgres search document. It must stay exactly the
