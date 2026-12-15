@@ -1,0 +1,24 @@
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { makeServices, renderWith } from "../../app/test/helpers.tsx";
+import { host } from "./fixtures.ts";
+import { HostRow } from "./HostRow.tsx";
+
+describe("HostRow", () => {
+  it("renames, switches and removes a host", async () => {
+    const { services, f } = makeServices({
+      "POST /v1/share-hosts/h1": () => ({ body: host() }),
+      "DELETE /v1/share-hosts/h1": () => ({ body: {} }),
+    });
+    const changed = vi.fn();
+    renderWith(<HostRow host={host()} onChanged={changed} />, services);
+    const name = screen.getByLabelText("Name of https://mutex.test");
+    fireEvent.change(name, { target: { value: "Team" } });
+    fireEvent.blur(name);
+    await waitFor(() => expect(f.of("POST", "/v1/share-hosts/h1")[0]?.body).toEqual({ name: "Team" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /Agents may publish here/ }));
+    await waitFor(() => expect(f.of("POST", "/v1/share-hosts/h1")[1]?.body).toEqual({ agents_may_publish: false }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(f.of("DELETE", "/v1/share-hosts/h1")).toHaveLength(1));
+  });
+});

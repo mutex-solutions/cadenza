@@ -1,0 +1,86 @@
+package sharing
+
+import (
+	"context"
+	"log/slog"
+	"net/url"
+	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
+)
+
+// Service runs the sharing use cases: share hosts and the copies sent to
+// them, copies held here (public, or for a person), consent, and agents'
+// publish and send requests.
+type Service struct {
+	d   Deps
+	log *slog.Logger
+}
+
+// Deps are the Service's collaborators.
+type Deps struct {
+	Store     Store
+	Artifacts Artifacts
+	Files     Files
+	Remote    Remote
+	Renderer  Renderer
+	// Mailer sends invite emails; nil when the server has no email.
+	Mailer Mailer
+	// Accounts files reports and keeps the "stop all invites" list.
+	Accounts  Accounts
+	Clock     kernel.Clock
+	Publisher Publisher
+	Log       *slog.Logger
+	// BaseURL is this server's public address: links are made from it.
+	BaseURL string
+	Invites sharingdomain.InviteRules
+}
+
+// NewService returns the sharing service over its ports.
+func NewService(d Deps) *Service {
+	log := d.Log
+	if log == nil {
+		log = slog.New(slog.DiscardHandler)
+	}
+	return &Service{d: d, log: log}
+}
+
+// server is this server's host name, shown with every handle (R74).
+func (s *Service) server() string {
+	if u, err := url.Parse(s.d.BaseURL); err == nil && u.Host != "" {
+		return u.Host
+	}
+	return s.d.BaseURL
+}
+
+// link is a copy's address: /p/ for public, /s/ for a person (ADR-0013).
+func (s *Service) link(c *Copy) string {
+	prefix := "/s/"
+	if c.Audience == sharingdomain.AudiencePublic {
+		prefix = "/p/"
+	}
+	return s.d.BaseURL + prefix + c.Slug
+}
+
+// tx runs fn in a transaction and hands its events to the bus after commit.
+func (s *Service) tx(ctx context.Context, fn func(r Repo, rec *recorder) error) error {
+	rec := &recorder{batch: s.d.Publisher.Batch()}
+	return eventlog.InTx(ctx, rec.batch, s.d.Store.InTx, func(r Repo) error {
+		rec.repo = r
+		return fn(r, rec)
+	})
+}
+
+// recorder appends events inside a transaction through its batch.
+type recorder struct {
+	repo  Repo
+	batch *eventlog.Batch
+}
+
+func (rc *recorder) add(ctx context.Context, owner kernel.OwnerID, kind, artifactID, ref string, at time.Time) error {
+	_, err := rc.batch.Append(ctx, rc.repo, eventlogdomain.Event{Owner: owner, Kind: kind, ThreadID: artifactID, RefID: ref, At: at})
+	return err
+}

@@ -10,6 +10,7 @@ part (`store.go`, `repositories.go`, `blobs.go`, `push.go`, `mail.go`, `signin.g
 | `blob/diskblob`, `blob/s3` | File storage on disk (trial mode, with signed links) or S3 |
 | `push/webpush`, `push/expopush`, `push/fcm` | Push providers |
 | `mail/smtpmail` | Email over SMTP |
+| `hostclient` | Calls share hosts' `incoming-*` API with a host key |
 | `oidc`, `webauthn` | SSO and passkeys for signing in |
 | `markdown` | Markdown rendering |
 | `backup` | `cadenza-server backup` and `restore` |

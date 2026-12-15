@@ -7,8 +7,11 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/notifydomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/testkit"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
+	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
 func TestSettingsRoundTripAndDefaults(t *testing.T) {
@@ -84,8 +87,13 @@ func TestEachEventNotifiesOnce(t *testing.T) {
 		{eventlogdomain.EventCopyPublished, notifydomain.KindPublish},
 		{eventlogdomain.EventDeviceSignedIn, notifydomain.KindDevice},
 	}
+	shared := sharedWith(t, e, owner)
 	for i, m := range more {
-		events = append(events, eventlogdomain.Event{Seq: int64(1000 + i), Owner: owner, Kind: m.kind, ThreadID: threadID, At: e.Clock.Now()})
+		ev := eventlogdomain.Event{Seq: int64(1000 + i), Owner: owner, Kind: m.kind, ThreadID: threadID, At: e.Clock.Now()}
+		if m.kind == eventlogdomain.EventCopyShared {
+			ev.RefID = shared
+		}
+		events = append(events, ev)
 	}
 	for range 3 {
 		for _, ev := range events {
@@ -169,4 +177,29 @@ func TestQuietHoursHoldThenSummarizeOnce(t *testing.T) {
 	if statuses[notifydomain.StatusHeld] != 0 || statuses[notifydomain.StatusSummarized] < 2 || statuses[notifydomain.StatusSent] != 1 {
 		t.Fatalf("log %+v", statuses)
 	}
+}
+
+// sharedWith has a contact send owner a copy, as another server would with
+// a host key, and returns the copy's id.
+func sharedWith(t *testing.T, e *testkit.Env, owner kernel.OwnerID) string {
+	t.Helper()
+	e.Handle(t, owner, "ana")
+	bao, _ := e.Person(t, "bao")
+	if err := e.Sharing.Always(ctx, owner, string(bao), true); err != nil {
+		t.Fatal(err)
+	}
+	key, err := e.Sharing.AddHostKey(ctx, bao, "Home")
+	if err != nil {
+		t.Fatal(err)
+	}
+	k, err := e.Sharing.AuthenticateHostKey(ctx, key.Key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := e.Sharing.Receive(ctx, k, sharing.IncomingCopy{Audience: sharingdomain.AudiencePerson, To: "@ana",
+		Content: sharing.CopyContent{Title: "Plan", Kind: "post", Version: 1}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out.ID
 }

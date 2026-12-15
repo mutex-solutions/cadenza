@@ -39,6 +39,14 @@ func (c Config) publicHost() string {
 	return u.Host
 }
 
+// lowerList lowercases every item of a list.
+func lowerList(items []string) []string {
+	for i := range items {
+		items[i] = strings.ToLower(items[i])
+	}
+	return items
+}
+
 // splitList reads a comma-separated setting, dropping empty items.
 func splitList(v string) []string {
 	var out []string

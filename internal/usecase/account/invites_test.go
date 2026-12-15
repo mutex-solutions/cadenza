@@ -128,8 +128,11 @@ func TestReportsShowTheSnapshotToOneAdmin(t *testing.T) {
 	wantKind(t, err, kernel.KindForbidden, "a second admin opening the snapshot")
 	wantKind(t, e.Accounts.ResolveReport(ctx, owner, id, account.ReportResolveInput{Action: account.ReportDismissed}),
 		kernel.KindForbidden, "closing a report someone else handles")
-	wantKind(t, e.Accounts.ResolveReport(ctx, mai, id, account.ReportResolveInput{Action: account.ReportRemoved}),
-		kernel.KindUnavailable, "removing a copy before share hosts exist")
+	must(t, e.Accounts.ResolveReport(ctx, mai, id, account.ReportResolveInput{Action: account.ReportRemoved}))
+	id, err = e.Accounts.FileReport(ctx, account.NewReport{Kind: account.ReportCopy, AccountID: alex, TargetRef: "c_2", Title: "Again"})
+	must(t, err)
+	_, err = e.Accounts.OpenReport(ctx, mai, id)
+	must(t, err)
 	must(t, e.Accounts.ResolveReport(ctx, mai, id, account.ReportResolveInput{Action: account.ReportSuspended}))
 	if !e.Accounts.Suspended(alex) {
 		t.Fatal("suspending from a report must suspend the account")

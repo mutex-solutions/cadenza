@@ -1,0 +1,96 @@
+package sharingdomain
+
+import (
+	"net/mail"
+	"strings"
+
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+)
+
+// Profile is how one account appears to people on this server: its handle,
+// name and email, and who may send to it (R63, R74).
+type Profile struct {
+	Owner      kernel.OwnerID
+	Handle     string
+	Name       string
+	Email      string
+	WhoCanSend string
+}
+
+// ProfileChange is a change to a profile; nil fields stay as they are.
+type ProfileChange struct {
+	Handle     *string
+	Name       *string
+	Email      *string
+	WhoCanSend *string
+}
+
+// DefaultProfile is an account that never set anything: it asks first.
+func DefaultProfile(owner kernel.OwnerID) Profile {
+	return Profile{Owner: owner, WhoCanSend: SendersApprove}
+}
+
+// Apply changes the fields that are set, checking each.
+func (p *Profile) Apply(c ProfileChange) error {
+	if c.Handle != nil {
+		h := strings.TrimPrefix(strings.TrimSpace(*c.Handle), "@")
+		if err := CheckHandle(h); err != nil {
+			return err
+		}
+		p.Handle = h
+	}
+	if c.Name != nil {
+		if err := kernel.CheckText("name", *c.Name, 80); err != nil {
+			return err
+		}
+		p.Name = strings.TrimSpace(*c.Name)
+	}
+	if c.Email != nil {
+		if err := p.setEmail(*c.Email); err != nil {
+			return err
+		}
+	}
+	if c.WhoCanSend != nil {
+		return p.setSenders(*c.WhoCanSend)
+	}
+	return nil
+}
+
+func (p *Profile) setSenders(who string) error {
+	switch who {
+	case SendersApprove, SendersContacts, SendersNobody:
+		p.WhoCanSend = who
+		return nil
+	}
+	return kernel.Invalid("who can send is %q", who).WithFix("use %q, %q or %q", SendersApprove, SendersContacts, SendersNobody)
+}
+
+func (p *Profile) setEmail(s string) error {
+	if strings.TrimSpace(s) == "" {
+		p.Email = ""
+		return nil
+	}
+	e, err := NormalEmail(s)
+	if err != nil {
+		return err
+	}
+	p.Email = e
+	return nil
+}
+
+// Label is the person's name, or their handle when they have none.
+func (p Profile) Label() string {
+	if p.Name != "" {
+		return p.Name
+	}
+	return "@" + p.Handle
+}
+
+// NormalEmail checks an address and lowercases it.
+func NormalEmail(s string) (string, error) {
+	a, err := mail.ParseAddress(strings.TrimSpace(s))
+	if err != nil || a.Name != "" || !strings.Contains(a.Address, ".") {
+		return "", kernel.Invalid("%q is not an email address", s).WithFix("send to an email like mai@example.com, or a @handle")
+	}
+	return strings.ToLower(a.Address), nil
+}

@@ -1,0 +1,127 @@
+package sharingdomain
+
+import (
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+)
+
+// Host is a share host this server publishes copies to (R25): another
+// Cadenza server in Public or Hosted mode, or this one.
+type Host struct {
+	ID    string
+	Owner kernel.OwnerID
+	Name  string
+	URL   string
+	// Key is the host key made on the host for this server. It is the only
+	// credential a server ever holds for another (ADR-0022).
+	Key              string
+	AgentsMayPublish bool
+	Publishes        bool
+	CreatedAt        time.Time
+}
+
+// HostChange is a change to a host's settings; nil fields stay as they are.
+type HostChange struct {
+	Name             *string
+	AgentsMayPublish *bool
+	Publishes        *bool
+	Key              *string
+}
+
+// NewHost checks a host before it is added. Agents may publish there and
+// this server publishes by default (R29). An empty name is taken from the
+// address.
+func NewHost(owner kernel.OwnerID, name, rawURL, key string, now time.Time) (*Host, error) {
+	u, err := HostURL(rawURL)
+	if err != nil {
+		return nil, err
+	}
+	h := &Host{ID: kernel.NewID("h"), Owner: owner, URL: u, AgentsMayPublish: true, Publishes: true, CreatedAt: now}
+	if err := h.rename(name); err != nil {
+		return nil, err
+	}
+	if err := h.setKey(key); err != nil {
+		return nil, err
+	}
+	return h, nil
+}
+
+// Apply changes the settings that are set.
+func (h *Host) Apply(c HostChange) error {
+	if c.Name != nil {
+		if err := h.rename(*c.Name); err != nil {
+			return err
+		}
+	}
+	if c.Key != nil {
+		if err := h.setKey(*c.Key); err != nil {
+			return err
+		}
+	}
+	if c.AgentsMayPublish != nil {
+		h.AgentsMayPublish = *c.AgentsMayPublish
+	}
+	if c.Publishes != nil {
+		h.Publishes = *c.Publishes
+	}
+	return nil
+}
+
+// Named reports whether an agent's name for a host means this one: its
+// name (any case), address or id.
+func (h *Host) Named(name string) bool {
+	return strings.EqualFold(h.Name, name) || h.URL == name || h.ID == name
+}
+
+func (h *Host) rename(name string) error {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		name = defaultHostName(h.URL)
+	}
+	if err := kernel.CheckText("host name", name, 40); err != nil {
+		return err
+	}
+	h.Name = name
+	return nil
+}
+
+func (h *Host) setKey(key string) error {
+	key = strings.TrimSpace(key)
+	if !strings.HasPrefix(key, PrefixHostKey) || len(key) > kernel.MaxIDBytes {
+		return kernel.Invalid("that is not a host key").
+			WithFix("on the host, open Settings → Sources → Host keys, make one, and paste it here (it starts with %s)", PrefixHostKey)
+	}
+	h.Key = key
+	return nil
+}
+
+// HostURL checks a host's address: http(s), no path beyond "/", no query.
+func HostURL(raw string) (string, error) {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil ||
+		(u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" {
+		return "", kernel.Invalid("%q is not a server address", raw).WithFix("use the address you open Cadenza at, like https://cadenza.example.com")
+	}
+	return u.Scheme + "://" + u.Host, nil
+}
+
+// defaultHostName is the second-level label of the address (R89):
+// cadenza.mutex.solutions is "Mutex".
+func defaultHostName(u string) string {
+	host := strings.TrimPrefix(strings.TrimPrefix(u, "https://"), "http://")
+	if i := strings.IndexByte(host, ':'); i >= 0 {
+		host = host[:i]
+	}
+	parts := strings.Split(host, ".")
+	label := parts[0]
+	if len(parts) >= 2 {
+		label = parts[len(parts)-2]
+	}
+	if label == "" {
+		return "Host"
+	}
+	return strings.ToUpper(label[:1]) + label[1:]
+}

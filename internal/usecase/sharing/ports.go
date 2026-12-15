@@ -1,0 +1,86 @@
+package sharing
+
+import (
+	"context"
+
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
+	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
+	"github.com/mutex-solutions/cadenza/internal/usecase/files"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
+)
+
+// Store runs fn in one transaction. Repo methods on the Store itself run
+// outside a transaction.
+type Store interface {
+	Repo
+	InTx(ctx context.Context, fn func(Repo) error) error
+}
+
+// Publisher carries a transaction's events to the live bus in order.
+type Publisher interface {
+	Batch() *eventlog.Batch
+}
+
+// Artifacts reads the originals a copy freezes: the library's service.
+type Artifacts interface {
+	// Snapshot is the latest published version of one of the owner's artifacts.
+	Snapshot(ctx context.Context, owner kernel.OwnerID, id string) (library.Snapshot, error)
+	// AgentSnapshot is Snapshot for an agent, through the permission check
+	// (hidden or missing is "not found", listed but unreadable is refused).
+	AgentSnapshot(ctx context.Context, a library.Actor, id string) (library.Snapshot, error)
+	// LatestVersion is the artifact's latest published version.
+	LatestVersion(ctx context.Context, owner kernel.OwnerID, id string) (int, error)
+}
+
+// Files is what sharing needs from file storage: the files service.
+type Files interface {
+	PrepareUpload(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef) (files.UploadResponse, error)
+	Confirm(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef) error
+	DownloadURL(ctx context.Context, owner kernel.OwnerID, sha256 string) (files.FileURL, error)
+}
+
+// Accounts is what sharing needs from the account context: who has an
+// account here, reports for the admins (Block and report, R61) and the
+// "stop all invites" list (R73), which account invites and share invites
+// have in common.
+type Accounts interface {
+	Get(ctx context.Context, id kernel.OwnerID) (*account.Account, error)
+	ByEmail(ctx context.Context, email string) (*account.Account, error)
+	FileReport(ctx context.Context, in account.NewReport) (string, error)
+	InvitesStopped(ctx context.Context, email string) (bool, error)
+	StopInvitesTo(ctx context.Context, email string) error
+}
+
+// Conn is how this server reaches a share host.
+type Conn struct {
+	URL string
+	Key string
+}
+
+// FileSource is a file to copy to a host, with a signed link to its bytes here.
+type FileSource struct {
+	Ref media.FileRef
+	URL string
+}
+
+// Remote talks to share hosts over their API (incoming-*).
+type Remote interface {
+	// Upload stores the files the host doesn't have yet.
+	Upload(ctx context.Context, c Conn, files []FileSource) error
+	Create(ctx context.Context, c Conn, in IncomingCopy) (IncomingCopyOutput, error)
+	Update(ctx context.Context, c Conn, id string, in IncomingCopy) (IncomingCopyOutput, error)
+	Remove(ctx context.Context, c Conn, id string) error
+}
+
+// Renderer turns Markdown into safe HTML. A copy's summary is rendered
+// here, never taken as HTML from the server that sent it.
+type Renderer interface {
+	Render(md string) string
+}
+
+// Mailer sends email (invites).
+type Mailer interface {
+	Send(ctx context.Context, m account.Mail) error
+}

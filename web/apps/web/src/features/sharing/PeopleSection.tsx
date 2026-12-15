@@ -1,0 +1,94 @@
+/** Settings → People (R63, R74): your handle, who can send to you, always-accept and blocked lists. */
+import { useCallback, useEffect, useState } from "react";
+import { personLabel } from "@cadenza/app-state";
+import type { PeopleSettings } from "@cadenza/app-transport/api";
+import { ErrorText, useAction } from "@cadenza/ui-web";
+import { useServices } from "../../app/services.tsx";
+
+const SENDERS: [value: string, label: string][] = [
+  ["approve", "Anyone, after you accept"],
+  ["contacts", "Only people you always accept"],
+  ["nobody", "Nobody"],
+];
+
+export function PeopleSection() {
+  const { client } = useServices();
+  const [people, setPeople] = useState<PeopleSettings | null>(null);
+  const [handle, setHandle] = useState("");
+  const load = useCallback(() => {
+    client.call("people").then(
+      (p) => {
+        setPeople(p);
+        setHandle(p.handle);
+      },
+      () => undefined,
+    );
+  }, [client]);
+  useEffect(load, [load]);
+  const save = useAction(async (body: { handle?: string; who_can_send?: string }) => {
+    setPeople(await client.call("people-set", { body }));
+  });
+  const change = useAction(async (f: () => Promise<unknown>) => {
+    await f();
+    load();
+  });
+  if (!people) return null;
+  return (
+    <section className="set-section" aria-labelledby="set-people">
+      <h2 id="set-people" className="set-lbl">
+        People
+      </h2>
+      <label className="set-cell">
+        Your handle{" "}
+        <input
+          className="cz-field"
+          value={handle}
+          onChange={(e) => setHandle(e.target.value)}
+          onBlur={() => handle !== people.handle && void save.run({ handle })}
+        />
+      </label>
+      <label className="set-cell">
+        Who can send to you{" "}
+        <select value={people.who_can_send} onChange={(e) => void save.run({ who_can_send: e.target.value })}>
+          {SENDERS.map(([v, l]) => (
+            <option key={v} value={v}>
+              {l}
+            </option>
+          ))}
+        </select>
+      </label>
+      <h3 className="set-lbl">Always accept</h3>
+      <ul className="set-cells">
+        {people.contacts.map((p) => (
+          <li key={p.id} className="set-cell">
+            <span className="set-tx">{personLabel(p)}</span>
+            <button
+              type="button"
+              className="cz-btn"
+              onClick={() => void change.run(() => client.call("person-always-remove", { params: { id: p.id } }))}
+            >
+              Ask first
+            </button>
+          </li>
+        ))}
+        {people.contacts.length === 0 && <li className="set-cell">No one yet. Choose “Always accept” on a share request.</li>}
+      </ul>
+      <h3 className="set-lbl">Blocked</h3>
+      <ul className="set-cells">
+        {people.blocked.map((p) => (
+          <li key={p.id} className="set-cell">
+            <span className="set-tx">{personLabel(p)}</span>
+            <button
+              type="button"
+              className="cz-btn"
+              onClick={() => void change.run(() => client.call("person-unblock", { params: { id: p.id } }))}
+            >
+              Unblock
+            </button>
+          </li>
+        ))}
+      </ul>
+      <ErrorText error={save.error ?? change.error} />
+    </section>
+  );
+}

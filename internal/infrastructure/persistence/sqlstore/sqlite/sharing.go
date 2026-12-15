@@ -1,0 +1,273 @@
+package sqlite
+
+// This file is the source of postgres/sharing.go: `make gen` copies it
+// with the package name and import path changed. Edit it here only.
+
+import (
+	"context"
+	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/sqlite/db"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
+)
+
+type sharingStore struct {
+	*repo
+	s *Store
+}
+
+func (a sharingStore) InTx(ctx context.Context, fn func(sharing.Repo) error) error {
+	return a.s.inTx(ctx, func(r *repo) error { return fn(r) })
+}
+
+// Sharing returns the store for package sharing.
+func (s *Store) Sharing() sharing.Store { return sharingStore{s.base(), s} }
+
+var _ sharing.Repo = (*repo)(nil)
+
+func flag(b bool) int64 {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+// ---- share hosts and host keys
+
+func toHost(h db.ShareHost) sharingdomain.Host {
+	return sharingdomain.Host{ID: h.ID, Owner: kernel.OwnerID(h.OwnerID), Name: h.Name, URL: h.Url, Key: h.HostKey,
+		AgentsMayPublish: h.AgentsMayPublish != 0, Publishes: h.Publishes != 0, CreatedAt: tm(h.CreatedAt)}
+}
+
+func (r *repo) CreateShareHost(ctx context.Context, h *sharingdomain.Host) error {
+	return wrap(r.q.CreateShareHost(ctx, db.CreateShareHostParams{ID: h.ID, OwnerID: string(h.Owner), Name: h.Name, Url: h.URL,
+		HostKey: h.Key, AgentsMayPublish: flag(h.AgentsMayPublish), Publishes: flag(h.Publishes), CreatedAt: ms(h.CreatedAt)}), "add share host")
+}
+
+func (r *repo) GetShareHost(ctx context.Context, owner kernel.OwnerID, id string) (*sharingdomain.Host, error) {
+	h, err := r.q.GetShareHost(ctx, db.GetShareHostParams{OwnerID: string(owner), ID: id})
+	if err := notFound(err, "share host"); err != nil {
+		return nil, err
+	}
+	out := toHost(h)
+	return &out, nil
+}
+
+func (r *repo) UpdateShareHost(ctx context.Context, h *sharingdomain.Host) error {
+	return wrap(r.q.UpdateShareHost(ctx, db.UpdateShareHostParams{Name: h.Name, HostKey: h.Key, AgentsMayPublish: flag(h.AgentsMayPublish),
+		Publishes: flag(h.Publishes), OwnerID: string(h.Owner), ID: h.ID}), "update share host")
+}
+
+func (r *repo) DeleteShareHost(ctx context.Context, owner kernel.OwnerID, id string) error {
+	return wrap(r.q.DeleteShareHost(ctx, db.DeleteShareHostParams{OwnerID: string(owner), ID: id}), "remove share host")
+}
+
+func (r *repo) ListShareHosts(ctx context.Context, owner kernel.OwnerID) ([]sharingdomain.Host, error) {
+	rows, err := r.q.ListShareHosts(ctx, string(owner))
+	if err != nil {
+		return nil, wrap(err, "list share hosts")
+	}
+	out := make([]sharingdomain.Host, 0, len(rows))
+	for _, h := range rows {
+		out = append(out, toHost(h))
+	}
+	return out, nil
+}
+
+func toHostKey(k db.HostKey) sharingdomain.HostKey {
+	out := sharingdomain.HostKey{ID: k.ID, Owner: kernel.OwnerID(k.OwnerID), Label: k.Label, KeyHash: k.KeyHash, CreatedAt: tm(k.CreatedAt)}
+	if k.LastUsedAt > 0 {
+		out.LastUsedAt = tm(k.LastUsedAt)
+	}
+	return out
+}
+
+func (r *repo) CreateHostKey(ctx context.Context, k *sharingdomain.HostKey) error {
+	return wrap(r.q.CreateHostKey(ctx, db.CreateHostKeyParams{ID: k.ID, OwnerID: string(k.Owner), Label: k.Label, KeyHash: k.KeyHash,
+		CreatedAt: ms(k.CreatedAt)}), "add host key")
+}
+
+func (r *repo) HostKeyByHash(ctx context.Context, hash string) (*sharingdomain.HostKey, error) {
+	k, err := r.q.HostKeyByHash(ctx, hash)
+	if err := notFound(err, "host key"); err != nil {
+		return nil, err
+	}
+	out := toHostKey(k)
+	return &out, nil
+}
+
+func (r *repo) ListHostKeys(ctx context.Context, owner kernel.OwnerID) ([]sharingdomain.HostKey, error) {
+	rows, err := r.q.ListHostKeys(ctx, string(owner))
+	if err != nil {
+		return nil, wrap(err, "list host keys")
+	}
+	out := make([]sharingdomain.HostKey, 0, len(rows))
+	for _, k := range rows {
+		out = append(out, toHostKey(k))
+	}
+	return out, nil
+}
+
+func (r *repo) DeleteHostKey(ctx context.Context, owner kernel.OwnerID, id string) error {
+	return wrap(r.q.DeleteHostKey(ctx, db.DeleteHostKeyParams{OwnerID: string(owner), ID: id}), "remove host key")
+}
+
+func (r *repo) TouchHostKey(ctx context.Context, id string, at time.Time) error {
+	return wrap(r.q.TouchHostKey(ctx, db.TouchHostKeyParams{LastUsedAt: ms(at), ID: id}), "touch host key")
+}
+
+// ---- copies sent out
+
+func toSent(s db.SentCopy) sharingdomain.Sent {
+	return sharingdomain.Sent{ID: s.ID, Owner: kernel.OwnerID(s.OwnerID), ArtifactID: s.ArtifactID, Title: s.Title, Audience: s.Audience,
+		HostID: s.HostID, RemoteID: s.RemoteID, CopyID: s.CopyID, Link: s.Link, To: s.ToPerson, Recipient: kernel.OwnerID(s.RecipientID),
+		Version: int(s.Version), Sync: s.Sync, SentBy: s.SentBy, CreatedAt: tm(s.CreatedAt), UpdatedAt: tm(s.UpdatedAt),
+		RemovedAt: nullTime(s.RemovedAt)}
+}
+
+func toSents(rows []db.SentCopy) []sharingdomain.Sent {
+	out := make([]sharingdomain.Sent, 0, len(rows))
+	for _, s := range rows {
+		out = append(out, toSent(s))
+	}
+	return out
+}
+
+func (r *repo) CreateSent(ctx context.Context, s *sharingdomain.Sent) error {
+	return wrap(r.q.CreateSent(ctx, db.CreateSentParams{ID: s.ID, OwnerID: string(s.Owner), ArtifactID: s.ArtifactID, Title: s.Title,
+		Audience: s.Audience, HostID: s.HostID, RemoteID: s.RemoteID, CopyID: s.CopyID, Link: s.Link, ToPerson: s.To,
+		RecipientID: string(s.Recipient), Version: int64(s.Version), Sync: s.Sync, SentBy: s.SentBy, CreatedAt: ms(s.CreatedAt),
+		UpdatedAt: ms(s.UpdatedAt), RemovedAt: nullMS(s.RemovedAt)}), "record sent copy")
+}
+
+func (r *repo) GetSent(ctx context.Context, owner kernel.OwnerID, id string) (*sharingdomain.Sent, error) {
+	s, err := r.q.GetSent(ctx, db.GetSentParams{OwnerID: string(owner), ID: id})
+	if err := notFound(err, "copy"); err != nil {
+		return nil, err
+	}
+	out := toSent(s)
+	return &out, nil
+}
+
+func (r *repo) UpdateSent(ctx context.Context, s *sharingdomain.Sent) error {
+	return wrap(r.q.UpdateSent(ctx, db.UpdateSentParams{Title: s.Title, Version: int64(s.Version), Sync: s.Sync,
+		RecipientID: string(s.Recipient), UpdatedAt: ms(s.UpdatedAt), RemovedAt: nullMS(s.RemovedAt), OwnerID: string(s.Owner), ID: s.ID}),
+		"update sent copy")
+}
+
+func (r *repo) ListSent(ctx context.Context, owner kernel.OwnerID, artifactID string) ([]sharingdomain.Sent, error) {
+	rows, err := r.q.ListSent(ctx, db.ListSentParams{OwnerID: string(owner), ArtifactID: artifactID})
+	return toSents(rows), wrap(err, "list sent copies")
+}
+
+func (r *repo) ListSentTo(ctx context.Context, owner, recipient kernel.OwnerID) ([]sharingdomain.Sent, error) {
+	rows, err := r.q.ListSentTo(ctx, db.ListSentToParams{OwnerID: string(owner), RecipientID: string(recipient)})
+	return toSents(rows), wrap(err, "list copies sent to a person")
+}
+
+func (r *repo) ListAutoSync(ctx context.Context, limit int) ([]sharingdomain.Sent, error) {
+	rows, err := r.q.ListAutoSync(ctx, int64(limit))
+	return toSents(rows), wrap(err, "list copies kept in sync")
+}
+
+func (r *repo) CountPersonCopiesSince(ctx context.Context, owner kernel.OwnerID, since time.Time) (int, error) {
+	n, err := r.q.CountPersonCopiesSince(ctx, db.CountPersonCopiesSinceParams{OwnerID: string(owner), Since: ms(since)})
+	return int(n), wrap(err, "count copies sent to people")
+}
+
+// ---- copies held here and their recipients
+
+func fromCopy(x db.Copy) (sharing.Copy, error) {
+	c := sharing.Copy{ID: x.ID, Owner: kernel.OwnerID(x.OwnerID), Slug: x.Slug, Audience: x.Audience, SentBy: x.SentBy, KeyID: x.KeyID,
+		CreatedAt: tm(x.CreatedAt), UpdatedAt: tm(x.UpdatedAt), RemovedAt: nullTime(x.RemovedAt)}
+	var err error
+	if c.Content, err = fromJSON[sharing.CopyContent](x.Content); err != nil {
+		return c, kernel.Internal(err, "read copy %s", x.ID)
+	}
+	if c.Origin, err = fromJSON[sharing.CopyOrigin](x.Origin); err != nil {
+		return c, kernel.Internal(err, "read copy %s", x.ID)
+	}
+	return c, nil
+}
+
+func (r *repo) CreateCopy(ctx context.Context, c *sharing.Copy) error {
+	return wrap(r.q.CreateCopy(ctx, db.CreateCopyParams{ID: c.ID, OwnerID: string(c.Owner), Slug: c.Slug, Audience: c.Audience,
+		Content: toJSON(c.Content), Origin: toJSON(c.Origin), SentBy: c.SentBy, KeyID: c.KeyID, CreatedAt: ms(c.CreatedAt),
+		UpdatedAt: ms(c.UpdatedAt), RemovedAt: nullMS(c.RemovedAt)}), "store copy")
+}
+
+func (r *repo) GetCopy(ctx context.Context, id string) (*sharing.Copy, error) {
+	c, err := r.q.GetCopy(ctx, id)
+	if err := notFound(err, "copy"); err != nil {
+		return nil, err
+	}
+	out, err := fromCopy(c)
+	return &out, err
+}
+
+func (r *repo) GetCopyBySlug(ctx context.Context, slug string) (*sharing.Copy, error) {
+	c, err := r.q.GetCopyBySlug(ctx, slug)
+	if err := notFound(err, "copy"); err != nil {
+		return nil, err
+	}
+	out, err := fromCopy(c)
+	return &out, err
+}
+
+func (r *repo) UpdateCopy(ctx context.Context, c *sharing.Copy) error {
+	return wrap(r.q.UpdateCopy(ctx, db.UpdateCopyParams{Content: toJSON(c.Content), Origin: toJSON(c.Origin), UpdatedAt: ms(c.UpdatedAt),
+		RemovedAt: nullMS(c.RemovedAt), ID: c.ID}), "update copy")
+}
+
+func openedMS(t time.Time) int64 {
+	if t.IsZero() {
+		return 0
+	}
+	return ms(t)
+}
+
+func openedAt(v int64) time.Time {
+	if v == 0 {
+		return time.Time{}
+	}
+	return tm(v)
+}
+
+func (r *repo) CreateRecipient(ctx context.Context, rc *sharingdomain.Recipient) error {
+	return wrap(r.q.CreateRecipient(ctx, db.CreateRecipientParams{CopyID: rc.CopyID, PersonID: string(rc.Person), State: rc.State,
+		PrevState: rc.Prev, OpenedAt: openedMS(rc.OpenedAt), CreatedAt: ms(rc.CreatedAt), UpdatedAt: ms(rc.UpdatedAt)}), "add recipient")
+}
+
+func (r *repo) GetRecipient(ctx context.Context, copyID string, person kernel.OwnerID) (*sharingdomain.Recipient, error) {
+	rc, err := r.q.GetRecipient(ctx, db.GetRecipientParams{CopyID: copyID, PersonID: string(person)})
+	if err := notFound(err, "recipient"); err != nil {
+		return nil, err
+	}
+	return &sharingdomain.Recipient{CopyID: rc.CopyID, Person: kernel.OwnerID(rc.PersonID), State: rc.State, Prev: rc.PrevState,
+		OpenedAt: openedAt(rc.OpenedAt), CreatedAt: tm(rc.CreatedAt), UpdatedAt: tm(rc.UpdatedAt)}, nil
+}
+
+func (r *repo) UpdateRecipient(ctx context.Context, rc *sharingdomain.Recipient) error {
+	return wrap(r.q.UpdateRecipient(ctx, db.UpdateRecipientParams{State: rc.State, PrevState: rc.Prev, OpenedAt: openedMS(rc.OpenedAt),
+		UpdatedAt: ms(rc.UpdatedAt), CopyID: rc.CopyID, PersonID: string(rc.Person)}), "update recipient")
+}
+
+func (r *repo) ListShared(ctx context.Context, person, from kernel.OwnerID) ([]sharing.Shared, error) {
+	rows, err := r.q.ListShared(ctx, db.ListSharedParams{PersonID: string(person), FromID: string(from)})
+	if err != nil {
+		return nil, wrap(err, "list shared with you")
+	}
+	out := make([]sharing.Shared, 0, len(rows))
+	for _, x := range rows {
+		c, err := fromCopy(db.Copy{ID: x.ID, OwnerID: x.OwnerID, Slug: x.Slug, Audience: x.Audience, Content: x.Content, Origin: x.Origin,
+			SentBy: x.SentBy, KeyID: x.KeyID, CreatedAt: x.CreatedAt, UpdatedAt: x.UpdatedAt, RemovedAt: x.RemovedAt})
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, sharing.Shared{Copy: c, Recipient: sharingdomain.Recipient{CopyID: x.ID, Person: person, State: x.State, Prev: x.PrevState,
+			OpenedAt: openedAt(x.OpenedAt), CreatedAt: tm(x.ReceivedAt), UpdatedAt: tm(x.AnsweredAt)}})
+	}
+	return out, nil
+}

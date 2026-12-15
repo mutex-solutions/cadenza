@@ -1,0 +1,43 @@
+package testkit
+
+import (
+	"context"
+	"testing"
+
+	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/hostclient"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
+	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
+)
+
+// wireSharing builds the sharing service. Share hosts are reached over real
+// HTTP, so a test points a host at another Env served by httptest. Invite
+// emails go to e.Mail with the account context's.
+func (e *Env) wireSharing() {
+	e.Sharing = sharing.NewService(sharing.Deps{Store: e.Store.Sharing(), Artifacts: e.Library, Files: e.Files,
+		Remote: hostclient.New(nil, "test"), Renderer: Markdown{}, Mailer: e.Mail, Accounts: e.Accounts, Clock: e.Clock,
+		Publisher: e.Bus, BaseURL: e.BaseURL, Invites: sharingdomain.InviteRules{}})
+}
+
+// Person makes another account on this server (Public mode) with a handle
+// and the email handle@example.com, and returns its id and a web session
+// token.
+func (e *Env) Person(t testing.TB, handle string) (kernel.OwnerID, string) {
+	t.Helper()
+	if !e.Accounts.Public() {
+		e.Public(t)
+	}
+	id, tok := e.Member(t, handle+"@example.com", account.RoleMember)
+	e.Handle(t, id, handle)
+	return id, tok
+}
+
+// Handle gives an account a handle, a name and the email handle@example.com.
+func (e *Env) Handle(t testing.TB, id kernel.OwnerID, handle string) {
+	t.Helper()
+	email := handle + "@example.com"
+	if _, err := e.Sharing.SetPeople(context.Background(), id, sharing.PeopleInput{Handle: &handle, Name: &handle, Email: &email}); err != nil {
+		t.Fatal(err)
+	}
+}

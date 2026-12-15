@@ -21,6 +21,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/legal"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
+	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
 // Store is what both engines provide.
@@ -36,6 +37,7 @@ type Store interface {
 	Events() eventlogdomain.Reader
 	Settings() sqlstore.Settings
 	Legal() legal.Repo
+	Sharing() sharing.Store
 }
 
 // Run runs every test against stores made by open. Each call to open must
@@ -100,6 +102,11 @@ func Run(t *testing.T, open func(t *testing.T) Store) {
 		"ReportList":            testReportList,
 		"Terms":                 testTerms,
 		"Retention":             testRetention,
+		"ShareHosts":            testShareHosts,
+		"Copies":                testCopies,
+		"People":                testPeople,
+		"ShareInvites":          testShareInvites,
+		"PublishRequests":       testPublishRequests,
 	}
 	for name, fn := range tests {
 		t.Run(name, func(t *testing.T) { fn(t, open(t)) })

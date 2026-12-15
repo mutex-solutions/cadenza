@@ -1,0 +1,72 @@
+package publicpage
+
+import (
+	"crypto/sha256"
+	_ "embed" // the page template
+	"encoding/base64"
+	"html/template"
+	"log/slog"
+	"net/http"
+	"strings"
+
+	"github.com/mutex-solutions/cadenza/internal/usecase/access"
+	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
+)
+
+//go:embed page.html
+var pageHTML string
+
+var page = template.Must(template.New("page").Parse(pageHTML))
+
+// style is the pages' only CSS, allowed by its hash.
+const style = `body{margin:0;font:1rem/1.55 system-ui,sans-serif;color:#1d1d1f;background:#fbfbf9}` +
+	`main{max-width:46rem;margin:0 auto;padding:2rem 1.25rem 4rem}h1{font-size:1.6rem;line-height:1.25;margin:.25rem 0}` +
+	`h2{font-size:1rem;margin:1.5rem 0 .25rem}.by,.meta{color:#6b6b70;font-size:.875rem;margin:0}` +
+	`img{max-width:100%;height:auto;border:1px solid #e3e3e0;border-radius:.375rem}a{color:#2456c7}` +
+	`pre,code{font:.875rem ui-monospace,monospace}button{font:inherit;padding:.5rem 1rem}` +
+	`@media (prefers-color-scheme:dark){body{color:#ececec;background:#151516}.by,.meta{color:#a0a0a6}a{color:#7ea6ff}}`
+
+// Deps are what the pages need.
+type Deps struct {
+	Sharing *sharing.Service
+	Access  *access.Service
+	Log     *slog.Logger
+	// FileOrigins are where a copy's files may be served from: this server
+	// and object storage, as scheme://host, or scheme://*.host for a bucket
+	// addressed by subdomain. File links redirect only there.
+	FileOrigins []string
+	// Cookie names the web session cookie.
+	Cookie string
+}
+
+// Pages serves the public pages.
+type Pages struct {
+	d   Deps
+	csp string
+	mux *http.ServeMux
+}
+
+// New returns the pages' handler. Mount it at /p/, /s/ and /invites/.
+func New(d Deps) *Pages {
+	sum := sha256.Sum256([]byte(style))
+	p := &Pages{d: d, mux: http.NewServeMux(),
+		csp: "default-src 'none'; style-src 'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'; img-src 'self' " +
+			strings.Join(d.FileOrigins, " ") + "; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"}
+	p.mux.HandleFunc("GET /p/{slug}", p.public)
+	p.mux.HandleFunc("GET /p/{slug}/files/{sha}", p.publicFile)
+	p.mux.HandleFunc("GET /s/{slug}", p.person)
+	p.mux.HandleFunc("GET /s/{slug}/files/{sha}", p.personFile)
+	p.mux.HandleFunc("GET /invites/stop", p.stopForm)
+	p.mux.HandleFunc("POST /invites/stop", p.stop)
+	p.mux.HandleFunc("POST /invites/claim", p.claim)
+	p.mux.HandleFunc("GET /invites/{token}", p.inviteForm)
+	return p
+}
+
+func (p *Pages) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	h := w.Header()
+	h.Set("Content-Security-Policy", p.csp)
+	h.Set("X-Robots-Tag", "noindex, nofollow")
+	h.Set("Cache-Control", "no-store")
+	p.mux.ServeHTTP(w, r)
+}

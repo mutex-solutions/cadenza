@@ -7,7 +7,7 @@ import { OpenInCadenza } from "../links/OpenInCadenza.tsx";
 import { ArtifactBody } from "./ArtifactBody.tsx";
 import { ArtifactDialogs } from "./ArtifactDialogs.tsx";
 import { ArtifactHeader } from "./ArtifactHeader.tsx";
-import { copyText } from "./clipboard.ts";
+import { copyText } from "../../app/clipboard.ts";
 import { useKeys } from "./keys.ts";
 import { artifactMenu, type DialogName } from "./menuItems.ts";
 import type { Notify } from "./notify.ts";

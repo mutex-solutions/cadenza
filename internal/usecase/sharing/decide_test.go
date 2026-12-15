@@ -1,0 +1,72 @@
+package sharing_test
+
+import (
+	"testing"
+
+	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
+)
+
+// Always accept makes the sender a contact: their waiting requests and
+// later sends arrive accepted, and an opened copy shows "Opened" to them
+// (R61, R72). Undo stops it.
+func TestAlwaysAcceptAndUndo(t *testing.T) {
+	f := setup(t)
+	f.send(t, "@bao")
+	f.Clock.Advance(1)
+	sent := f.send(t, "@bao")
+	items := f.shared(t, f.bao)
+	_, err := f.Sharing.Decide(ctx, f.bao, items[0].ID, sharingdomain.ShareAcceptAlways)
+	must(t, err)
+	for _, it := range f.shared(t, f.bao) {
+		if it.State != sharingdomain.ShareAccepted || it.Title != "Plan" {
+			t.Fatalf("after always: %+v", it)
+		}
+	}
+	_, err = f.Sharing.SharedCopy(ctx, f.bao, items[0].ID)
+	must(t, err)
+	copies, err := f.Sharing.Copies(ctx, f.ana, f.artifact)
+	must(t, err)
+	opened := 0
+	for _, c := range copies.Copies {
+		if c.State == sharingdomain.CopyOpened {
+			opened++
+		}
+	}
+	if opened != 1 || sent.ID == "" {
+		t.Fatalf("a contact's opening shows: %+v", copies)
+	}
+	_, err = f.Sharing.Decide(ctx, f.bao, items[0].ID, sharingdomain.ShareDecline)
+	wantKind(t, err, kernel.KindConflict, "answering twice")
+	_, err = f.Sharing.Undo(ctx, f.bao, items[0].ID)
+	must(t, err)
+	page, err := f.Sharing.Person(ctx, f.bao, string(f.ana))
+	must(t, err)
+	if page.Always {
+		t.Fatal("undoing always accept keeps the contact")
+	}
+}
+
+// Block and report hides everything the sender sent, tells the admins
+// with a snapshot, and a later send fails quietly (R61, R66, R71).
+func TestBlockAndReport(t *testing.T) {
+	f := setup(t)
+	f.send(t, "@chi")
+	items := f.shared(t, f.chi)
+	_, err := f.Sharing.Decide(ctx, f.chi, items[0].ID, sharingdomain.ShareBlock)
+	must(t, err)
+	if left := f.shared(t, f.chi); len(left) != 0 {
+		t.Fatalf("blocked %+v", left)
+	}
+	reports, err := f.Accounts.Reports(ctx)
+	must(t, err)
+	if len(reports.Reports) != 1 || reports.Reports[0].Kind != account.ReportAccount || reports.Reports[0].Reporter != "chi" {
+		t.Fatalf("reports %+v", reports)
+	}
+	if s := f.send(t, "@chi"); s.State != sharingdomain.CopySent || len(f.shared(t, f.chi)) != 0 {
+		t.Fatalf("a blocked send %+v", s)
+	}
+	_, err = f.Sharing.Decide(ctx, f.chi, "c_missing", sharingdomain.ShareAcceptOnce)
+	wantKind(t, err, kernel.KindNotFound, "a share that isn't theirs")
+}

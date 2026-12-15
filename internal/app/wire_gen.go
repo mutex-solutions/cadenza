@@ -21,7 +21,7 @@ import (
 // initialize builds the whole server from its configuration. `make gen`
 // writes the body into wire_gen.go.
 func initialize(ctx context.Context, cfg Config, version Version, log *slog.Logger, wrap sqlstore.DriverWrapper) (*Server, func(), error) {
-	settings := infrastructureSettings(cfg)
+	settings := infrastructureSettings(cfg, version)
 	database, cleanup, err := infrastructure.OpenDatabase(ctx, settings, wrap, log)
 	if err != nil {
 		return nil, nil, err
@@ -49,12 +49,15 @@ func initialize(ctx context.Context, cfg Config, version Version, log *slog.Logg
 	}
 	archive := infrastructure.AccountArchive(database)
 	blobStore := infrastructure.BlobStore(blobs)
+	sharingStore := infrastructure.SharingStore(database)
+	sharingTakedowns := usecase.NewTakedowns(sharingStore, clock)
 	accountPorts := usecase.AccountPorts{
 		Store:    accountStore,
 		Settings: accountSettings,
 		Mailer:   mailer,
 		Archive:  archive,
 		Blobs:    blobStore,
+		Remover:  sharingTakedowns,
 		Clock:    clock,
 		Log:      log,
 	}
@@ -111,7 +114,22 @@ func initialize(ctx context.Context, cfg Config, version Version, log *slog.Logg
 		cleanup()
 		return nil, nil, err
 	}
-	notifyService := usecase.NewNotify(notifydomainRepo, push, libraryService, clock, log)
+	remote := infrastructure.NewHostClient(settings)
+	sharingMailer := usecase.SharingMailer(mailer)
+	sharingPorts := usecase.SharingPorts{
+		Store:    sharingStore,
+		Library:  libraryService,
+		Files:    filesService,
+		Accounts: service,
+		Remote:   remote,
+		Renderer: renderer,
+		Mailer:   sharingMailer,
+		Clock:    clock,
+		Bus:      bus,
+		Log:      log,
+	}
+	sharingService := usecase.NewSharing(settings2, sharingPorts)
+	notifyService := usecase.NewNotify(notifydomainRepo, push, libraryService, sharingService, clock, log)
 	fileshareSettings := infrastructure.FileShareSettings(sqlstoreSettings)
 	privateKey, err := infrastructure.FileSigningKey(ctx, sqlstoreSettings)
 	if err != nil {
@@ -123,7 +141,7 @@ func initialize(ctx context.Context, cfg Config, version Version, log *slog.Logg
 		cleanup()
 		return nil, nil, err
 	}
-	linksService := usecase.NewLinks(settings2, libraryService)
+	linksService := usecase.NewLinks(settings2, libraryService, sharingService)
 	legalRepo := infrastructure.LegalRepo(database)
 	legalService, err := usecase.NewLegal(ctx, settings2, legalRepo, clock, log)
 	if err != nil {
@@ -142,6 +160,7 @@ func initialize(ctx context.Context, cfg Config, version Version, log *slog.Logg
 		Notify:     notifyService,
 		FileShare:  fileshareService,
 		Links:      linksService,
+		Sharing:    sharingService,
 		Legal:      legalService,
 		Events:     reader,
 		Bus:        bus,
@@ -150,7 +169,7 @@ func initialize(ctx context.Context, cfg Config, version Version, log *slog.Logg
 	}
 	adaptersSettings := adapterSettings(cfg, version)
 	api := adapters.NewAPI(adaptersSettings, services)
-	mcp := adapters.NewMCP(adaptersSettings, accessService, libraryService, filesService, catalogService)
+	mcp := adapters.NewMCP(adaptersSettings, accessService, libraryService, filesService, catalogService, sharingService)
 	appParts := parts{
 		Config:   cfg,
 		Log:      log,

@@ -20,7 +20,7 @@ New actions start in the spec.
 
 The server is laid out by layer first (ADR-0024), and inside each layer by **bounded context**: a part
 of the product with its own rules and words (`access`, `account`, `library`, `permission`, `catalog`,
-`files`, `notify`, `eventlog`, `legal`, `links`, `fileshare`).
+`files`, `notify`, `eventlog`, `legal`, `links`, `fileshare`, `sharing`).
 
 ```
 internal/
@@ -105,16 +105,20 @@ When you add a context, add it to the `agent-side` deny list and give it a `no-i
 | `internal/usecase/notify` | use case | Notifications and push devices. |
 | `internal/usecase/eventlog` | use case | The numbered change log every change appends to, and the live event bus. |
 | `internal/usecase/legal` | use case | What a public server owes: the terms people accept, reports, takedowns and counter-notices (the 451 for content taken down). |
+| `internal/usecase/sharing` | use case | Copies and where they go (ADR-0005, ADR-0012, ADR-0022): share hosts and host keys, public copies at `/p/`, copies sent to a person at `/s/` with their consent (requests, contacts, blocks, invites), Keep in sync, and agents' `hosts` / `share` with the owner's OK. Reports and the "stop all invites" list are the account context's. |
+| `internal/domain/sharingdomain` | domain | Sharing's rules with no I/O: hosts, keys, what a sender keeps of a copy and may see, a recipient's answers, handles and look-alikes, invites and their limits, publish requests. |
 | `internal/usecase/links` | use case | Addresses (R45–R47): the canonical `/a/`, `/p/`, `/s/` links, what a pasted link points at (`links/resolve`) and the app-link files under `/.well-known/`. |
 | `internal/adapters/httpapi`, `internal/adapters/mcphttp` | adapter (in) | The HTTP API and the MCP endpoint: spec in, use case called, spec out. The API's route tables are `routes_*.go` and `handlers_*.go`, one per area. |
 | `internal/adapters/specmap` | adapter (in) | Converts the contract's types to the use cases' and back (`XFromSpec`, `XToSpec`). |
 | `internal/domain/permissiondomain` | domain | Access levels, per-artifact rules, grants, the `Policy` that decides what an agent may read. |
 | `internal/adapters/webapp` | adapter (in) | The embedded web app, served pre-compressed. |
+| `internal/adapters/publicpage` | adapter (in) | The script-free pages at `/p/`, `/s/` and `/invites/` that people read without the app. |
 | `internal/adapters/observe` | adapter (in) | Request ids, one log line and metrics per request, the Prometheus text format. |
 | `internal/infrastructure/persistence/sqlstore` | adapter (out) | SQL storage: `sqlite` and `postgres` (generated from `sqlite`), one conformance suite (`storetest`). On SQLite, writes queue in Go for one writer connection, reads use their own pool, and a background checkpointer keeps the write-ahead log short. |
 | `internal/infrastructure/blob/diskblob`, `blob/s3` | adapter (out) | File storage on disk or S3. |
 | `internal/infrastructure/push/webpush`, `relaypush`, `expopush`, `fcm` | adapter (out) | Push providers: Web Push (also UnifiedPush), the push relay for the official apps (`internal/testkit/relaytest` is a Go stand-in of the relay for tests). |
 | `internal/infrastructure/mail/smtpmail` | adapter (out) | Email over SMTP (invites, sign-in links): `account.Mailer`. |
+| `internal/infrastructure/hostclient` | adapter (out) | Calls a share host's `incoming-*` API with a host key (`sharing.Remote`). |
 | `internal/infrastructure/oidc`, `webauthn` | adapter (out) | SSO and passkeys for signing in. |
 | `internal/infrastructure/markdown` | adapter (out) | Markdown rendering. |
 | `internal/infrastructure/backup` | tooling | `cadenza-server backup` and `restore`: the archive, its manifest and checksums; the engines' copies live in `sqlstore`. |
@@ -125,7 +129,6 @@ When you add a context, add it to the `agent-side` deny list and give it a `no-i
 | `internal/bench` | tooling | Server benchmarks: data set, harness, statistics, budgets, PR comparison ([docs/benchmarks.md](docs/benchmarks.md)). |
 | `internal/devtools` | tooling | The checks behind `cmd/cadenza-check`: sizes, baselines, licences, and CI's job selection, test shards, flaky-test quarantine and CI time (CONTRIBUTING.md "CI"). |
 
-v0.2 adds the `sharing` context (copies, origins, share hosts).
 `library` was called `review` in v0.1.
 
 ### Inside a context
