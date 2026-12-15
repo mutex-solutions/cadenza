@@ -19,6 +19,7 @@ type PostView struct {
 	ID          string           `json:"id"`
 	Seq         int              `json:"seq"`
 	Title       string           `json:"title"`
+	Summary     string           `json:"summary,omitempty"` // the Markdown source: a canvas body, for editing
 	SummaryHTML string           `json:"summary_html,omitempty"`
 	Attachments []AttachmentView `json:"attachments"`
 	CreatedAt   int64            `json:"created_at"`

@@ -424,6 +424,7 @@ export interface PostView {
   id: string;
   seq: number;
   title: string;
+  summary?: string;
   summary_html?: string;
   attachments: AttachmentView[];
   created_at: number;

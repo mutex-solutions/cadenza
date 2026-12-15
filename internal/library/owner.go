@@ -22,7 +22,7 @@ func (s *Service) Inbox(ctx context.Context, owner kernel.OwnerID, includeArchiv
 
 // postView is a post as the apps and reading agents see it.
 func postView(p Post) spec.PostView {
-	pv := spec.PostView{ID: p.ID, Seq: p.Seq, Title: p.Title, SummaryHTML: p.SummaryHTML, CreatedAt: kernel.Millis(p.CreatedAt),
+	pv := spec.PostView{ID: p.ID, Seq: p.Seq, Title: p.Title, Summary: p.Summary, SummaryHTML: p.SummaryHTML, CreatedAt: kernel.Millis(p.CreatedAt),
 		Attachments: make([]spec.AttachmentView, 0, len(p.Attachments))}
 	for _, a := range p.Attachments {
 		pv.Attachments = append(pv.Attachments, spec.AttachmentView{Index: a.Index, Template: a.Template, Version: a.Version, Data: a.View, File: a.File})
