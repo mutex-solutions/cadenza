@@ -132,6 +132,12 @@ func TestPresignPutChecksumNone(t *testing.T) {
 	if len(up.Headers) != 1 || up.Headers["Content-Type"] != media.TypeOctetStream {
 		t.Errorf("headers = %v, want only octet-stream content type", up.Headers)
 	}
+	if s.VerifiesHash() {
+		t.Error("without a signed checksum the store takes any bytes: the server must never hand out a PUT for a stored file")
+	}
+	if !newStore(t, testConfig("https://s3.amazonaws.com")).VerifiesHash() {
+		t.Error("with the checksum signed, the store refuses other bytes")
+	}
 }
 
 func TestPresignUsesPublicEndpointAndVirtualHost(t *testing.T) {

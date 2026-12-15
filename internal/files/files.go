@@ -77,8 +77,29 @@ func (s *Service) FileUse(ctx context.Context, owner kernel.OwnerID, sha256, ses
 func (s *Service) PrepareAgentUpload(ctx context.Context, owner kernel.OwnerID, sessionID string, refs []media.FileRef) (spec.UploadResponse, error) {
 	return s.prepare(ctx, owner, refs, func(ctx context.Context, ref media.FileRef) (bool, error) {
 		u, err := s.repo.FileUse(ctx, owner, ref.SHA256, sessionID)
-		return u.Mine && (ref.Size == 0 || ref.Size == u.Size), err
+		if err != nil {
+			return false, err
+		}
+		if !s.blobs.VerifiesHash() {
+			// A store that takes any bytes under a hash must never be handed
+			// an upload for a stored one: it would be overwritten. Saying
+			// it exists is the lesser leak (docs/self-hosting.md).
+			return s.anyStored(ctx, u, ref.SHA256)
+		}
+		return u.Mine && (ref.Size == 0 || ref.Size == u.Size), nil
 	})
+}
+
+// anyStored reports whether the file's bytes are stored, recorded or not.
+func (s *Service) anyStored(ctx context.Context, u Use, sha256 string) (bool, error) {
+	if u.Stored {
+		return true, nil
+	}
+	_, exists, err := s.blobs.Stat(ctx, sha256)
+	if err != nil {
+		return false, kernel.Unavailable("file storage is not reachable")
+	}
+	return exists, nil
 }
 
 // ConfirmAgent is Confirm for an agent's post. A file confirmed for the first

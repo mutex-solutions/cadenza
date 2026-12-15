@@ -75,6 +75,9 @@ func (b *knownBlobs) add(ref media.FileRef) {
 	b.mu.Unlock()
 }
 
+// VerifiesHash is true: the generator stores files by their real hashes.
+func (b *knownBlobs) VerifiesHash() bool { return true }
+
 func (b *knownBlobs) PresignPut(_ context.Context, ref media.FileRef, _ time.Duration) (spec.Upload, error) {
 	return spec.Upload{SHA256: ref.SHA256, URL: "http://bench.invalid/put/" + ref.SHA256, Method: "PUT"}, nil
 }

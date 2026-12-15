@@ -46,3 +46,27 @@ func TestPrepareAndConfirmAgentUpload(t *testing.T) {
 		t.Fatalf("another session's file is not listed: %+v", out)
 	}
 }
+
+// On a store that takes any bytes under a hash (S3 with CADENZA_S3_CHECKSUM=
+// none), a stored file never gets an upload link, whoever asks and whatever
+// size they claim: the link would let them replace it.
+func TestNoOverwriteWithoutStoreChecksums(t *testing.T) {
+	s, _, blobs := newSvc()
+	blobs.anyHash = true
+	ctx := context.Background()
+	blobs.objects[shaA] = 10
+	if err := s.Confirm(ctx, "o_1", []media.FileRef{ref(shaA, 10)}); err != nil {
+		t.Fatal(err)
+	}
+	blobs.objects[shaB] = 7 // uploaded, never posted
+	for _, r := range []media.FileRef{ref(shaA, 10), ref(shaA, 99), ref(shaB, 7)} {
+		out, err := s.PrepareAgentUpload(ctx, "o_1", "s_attacker", []media.FileRef{r})
+		if err != nil || len(out.Uploads) != 0 || len(out.Existing) != 1 {
+			t.Fatalf("%s size %d: %+v, %v", r.SHA256[:4], r.Size, out, err)
+		}
+	}
+	const shaC = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+	if out, _ := s.PrepareAgentUpload(ctx, "o_1", "s_attacker", []media.FileRef{ref(shaC, 3)}); len(out.Uploads) != 1 {
+		t.Fatalf("a new file still gets an upload: %+v", out)
+	}
+}

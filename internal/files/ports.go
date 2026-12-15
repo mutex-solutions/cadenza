@@ -20,6 +20,10 @@ type BlobStore interface {
 	// PresignGet returns a signed download link that serves the file with this
 	// content type and, for downloads, this file name.
 	PresignGet(ctx context.Context, sha256, contentType, name string, ttl time.Duration) (spec.FileURL, error)
+	// VerifiesHash reports whether the store itself refuses uploaded bytes
+	// whose SHA-256 is not the one signed (so an upload can never replace a
+	// stored file with other bytes).
+	VerifiesHash() bool
 	// Stat reports whether the object exists and its size.
 	Stat(ctx context.Context, sha256 string) (size int64, exists bool, err error)
 }

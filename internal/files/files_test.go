@@ -53,7 +53,10 @@ type fakeBlobs struct {
 	fail    bool
 	puts    int
 	getTTL  time.Duration // the lifetime of the last signed download
+	anyHash bool          // takes any bytes under a hash, like S3 without checksums
 }
+
+func (f *fakeBlobs) VerifiesHash() bool { return !f.anyHash }
 
 func (f *fakeBlobs) PresignPut(_ context.Context, ref media.FileRef, ttl time.Duration) (spec.Upload, error) {
 	if f.fail {

@@ -218,6 +218,9 @@ func (b *Blobs) Get(sha string) ([]byte, bool) {
 	return d, ok
 }
 
+// VerifiesHash is true, like disk and S3 storage with checksums.
+func (b *Blobs) VerifiesHash() bool { return true }
+
 // PresignPut returns a fake upload link for ref.
 func (b *Blobs) PresignPut(_ context.Context, ref media.FileRef, ttl time.Duration) (spec.Upload, error) {
 	if b.Down {
