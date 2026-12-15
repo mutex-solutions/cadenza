@@ -33,6 +33,12 @@ An agent sees what exists (`GET /v1/artifacts`: name, author, when, and
 `read` or `ask`), never content it can't read. Asking (`POST
 /v1/artifacts/{id}/request`) creates one request per session and artifact; at
 most 5 are open per session and 20 per machine, and they expire after 24 hours.
+Agents do both with `cadenza list` and `cadenza open` (exit 0 readable, 2
+waiting, 3 not found or not allowed), and can wait on their own request
+(`GET /v1/access-requests/{id}/wait`; anyone else's is "not found"). A new
+request notifies the owner once, naming only the agent and machine: a repeat
+merges and a muted agent's is refused, so neither notifies. The notification
+opens the request; it never approves it.
 
 ## Writing: reading never implies writing
 
