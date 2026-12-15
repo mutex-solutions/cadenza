@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/access"
+	"github.com/mutex-solutions/cadenza/internal/adapter/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/adapter/sqlstore/postgres/db"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/library"
@@ -160,9 +161,17 @@ func toRequest(x db.AccessRequest) *permission.Request {
 }
 
 func (r *repo) CreateRequest(ctx context.Context, x *permission.Request) error {
-	return wrap(r.q.CreateAccessRequest(ctx, db.CreateAccessRequestParams{ID: x.ID, OwnerID: string(x.Owner), ArtifactID: x.ArtifactID,
+	err := r.q.CreateAccessRequest(ctx, db.CreateAccessRequestParams{ID: x.ID, OwnerID: string(x.Owner), ArtifactID: x.ArtifactID,
 		SessionID: x.SessionID, MachineID: x.MachineID, Reason: x.Reason, Status: x.Status, CreatedAt: ms(x.CreatedAt),
-		ExpiresAt: ms(x.ExpiresAt), DecidedAt: nullMS(x.DecidedAt)}), "create access request")
+		ExpiresAt: ms(x.ExpiresAt), DecidedAt: nullMS(x.DecidedAt)})
+	if sqlstore.IsUniqueViolation(err) {
+		return kernel.Conflict("an open request for %s exists", x.ArtifactID)
+	}
+	return wrap(err, "create access request")
+}
+
+func (r *repo) LockRequests(ctx context.Context, owner kernel.OwnerID, machineID string) error {
+	return wrap(r.q.LockRequests(ctx, db.LockRequestsParams{OwnerID: string(owner), MachineID: machineID}), "lock the machine's requests")
 }
 
 func (r *repo) GetRequest(ctx context.Context, owner kernel.OwnerID, id string) (*permission.Request, error) {

@@ -29,7 +29,12 @@ type Repo interface {
 	DeleteGrant(ctx context.Context, owner kernel.OwnerID, id string) error
 	ListGrants(ctx context.Context, owner kernel.OwnerID, artifactID string) ([]Grant, error) // "" for all
 
+	// CreateRequest stores a new request; a Conflict error if the session
+	// already has one open for the artifact.
 	CreateRequest(ctx context.Context, r *Request) error
+	// LockRequests holds the machine's request lock until the transaction
+	// ends, so concurrent requests count each other against the limits.
+	LockRequests(ctx context.Context, owner kernel.OwnerID, machineID string) error
 	GetRequest(ctx context.Context, owner kernel.OwnerID, id string) (*Request, error)
 	UpdateRequest(ctx context.Context, r *Request) error
 	// OpenRequest is the session's request for the artifact with status open

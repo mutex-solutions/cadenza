@@ -115,8 +115,15 @@ func testRequests(t *testing.T, s Store) {
 	r := s.Permission()
 	req, _ := seedRequests(t, r)
 	dup, _ := permission.NewRequest(pv1, "t_1", "again", t0)
-	if err := r.CreateRequest(ctx, dup); err == nil {
-		t.Fatal("one open request per session and artifact")
+	if err := r.CreateRequest(ctx, dup); !kernel.Is(err, kernel.KindConflict) {
+		t.Fatalf("one open request per session and artifact: %v", err)
+	}
+	otherOwner := pv1
+	otherOwner.Owner = "o_2"
+	theirs, _ := permission.NewRequest(otherOwner, "t_1", "", t0)
+	must(t, r.CreateRequest(ctx, theirs)) // the uniqueness is per owner
+	if rows, _ := r.ListOpenRequests(ctx, "o_2", t0); len(rows) != 1 || !rows[0].DeniedAt.IsZero() {
+		t.Fatalf("another owner's requests: %+v", rows)
 	}
 	open, err := r.OpenRequest(ctx, owner, pv1.SessionID, "t_1")
 	must(t, err)
@@ -205,6 +212,15 @@ func testArtifactFiles(t *testing.T, s Store) {
 		if len(ts) != 1 || ts[0].ID != th.ID || ts[0].MachineID != mID || ts[0].SessionID != sID || ts[0].Author != spec.AuthorAgent {
 			t.Fatalf("%s: %+v", h[:4], ts)
 		}
+	}
+	th2 := library.NewThread(library.Actor{Owner: owner, SessionID: sID, MachineID: mID}, "y", t0)
+	must(t, r.CreateThread(ctx, th2))
+	must(t, r.CreatePost(ctx, &library.Post{ID: "p_2", Owner: owner, ThreadID: th2.ID, Seq: 1, Title: "t", SessionID: sID,
+		RetryID: "r2", CreatedAt: t0, Files: []string{shaA}}))
+	ts, err := r.FileThreads(ctx, owner, shaA)
+	must(t, err)
+	if len(ts) != 2 || ts[0].ID > ts[1].ID {
+		t.Fatalf("a file's threads come in a fixed order (by id): %+v", ts)
 	}
 	if ts, _ := r.FileThreads(ctx, "o_2", shaA); len(ts) != 0 {
 		t.Fatal("files are per owner")

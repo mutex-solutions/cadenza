@@ -65,37 +65,57 @@ func (s *Service) Request(ctx context.Context, v Viewer, a Artifact, reason stri
 	if err != nil {
 		return spec.OpenRequestOutput{}, err
 	}
-	out := spec.OpenRequestOutput{Status: spec.OpenWaiting, RequestID: req.ID}
-	err = s.tx(ctx, func(r Repo, rec *recorder) error {
-		if m, err := r.Muted(ctx, v.Owner, v.SessionID, v.MachineID); err != nil || m {
-			return orErr(err, muted())
-		}
-		prev, err := r.OpenRequest(ctx, v.Owner, v.SessionID, a.ID)
-		switch {
-		case err == nil && !prev.Expire(now):
-			out.RequestID = prev.ID
-			return nil
-		case err == nil:
-			if err := r.UpdateRequest(ctx, prev); err != nil {
-				return err
-			}
-		case !kernel.Is(err, kernel.KindNotFound):
+	var out spec.OpenRequestOutput
+	run := func() error {
+		return s.tx(ctx, func(r Repo, rec *recorder) error {
+			var err error
+			out, err = s.requestIn(ctx, r, rec, req)
 			return err
-		}
-		forSession, forMachine, err := r.CountOpenRequests(ctx, v.Owner, v.SessionID, v.MachineID, now)
-		if err != nil {
-			return err
-		}
-		if err := CheckLimits(forSession, forMachine); err != nil {
-			return err
-		}
-		if err := r.CreateRequest(ctx, req); err != nil {
-			return err
-		}
-		return rec.add(ctx, eventlog.Event{Owner: v.Owner, Kind: spec.EventAccessRequested, ThreadID: a.ID, RefID: req.ID,
-			SessionID: v.SessionID, At: now})
-	})
+		})
+	}
+	// Two requests racing for the same session and artifact: the one that
+	// lost the insert merges into the winner's.
+	if err = run(); kernel.Is(err, kernel.KindConflict) {
+		err = run()
+	}
 	return out, err
+}
+
+// requestIn stores the request inside the transaction, or merges it into
+// the session's open one. The machine's lock comes first, so the counts
+// against the limits see every request committed before.
+func (s *Service) requestIn(ctx context.Context, r Repo, rec *recorder, req *Request) (spec.OpenRequestOutput, error) {
+	now := req.CreatedAt
+	if err := r.LockRequests(ctx, req.Owner, req.MachineID); err != nil {
+		return spec.OpenRequestOutput{}, err
+	}
+	if m, err := r.Muted(ctx, req.Owner, req.SessionID, req.MachineID); err != nil || m {
+		return spec.OpenRequestOutput{}, orErr(err, muted())
+	}
+	prev, err := r.OpenRequest(ctx, req.Owner, req.SessionID, req.ArtifactID)
+	switch {
+	case err == nil && !prev.Expire(now):
+		return spec.OpenRequestOutput{Status: spec.OpenWaiting, RequestID: prev.ID}, nil
+	case err == nil:
+		if err := r.UpdateRequest(ctx, prev); err != nil {
+			return spec.OpenRequestOutput{}, err
+		}
+	case !kernel.Is(err, kernel.KindNotFound):
+		return spec.OpenRequestOutput{}, err
+	}
+	forSession, forMachine, err := r.CountOpenRequests(ctx, req.Owner, req.SessionID, req.MachineID, now)
+	if err != nil {
+		return spec.OpenRequestOutput{}, err
+	}
+	if err := CheckLimits(forSession, forMachine); err != nil {
+		return spec.OpenRequestOutput{}, err
+	}
+	if err := r.CreateRequest(ctx, req); err != nil {
+		return spec.OpenRequestOutput{}, err
+	}
+	err = rec.add(ctx, eventlog.Event{Owner: req.Owner, Kind: spec.EventAccessRequested, ThreadID: req.ArtifactID, RefID: req.ID,
+		SessionID: req.SessionID, At: now})
+	return spec.OpenRequestOutput{Status: spec.OpenWaiting, RequestID: req.ID}, err
 }
 
 // orErr returns err if it is set, else fallback.

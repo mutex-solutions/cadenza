@@ -57,6 +57,12 @@ INSERT INTO access_requests (id, owner_id, artifact_id, session_id, machine_id, 
 VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(artifact_id), sqlc.arg(session_id), sqlc.arg(machine_id), sqlc.arg(reason),
   sqlc.arg(status), sqlc.arg(created_at), sqlc.arg(expires_at), sqlc.narg(decided_at));
 
+-- name: LockRequests :exec
+-- Takes the machine's request lock until the transaction ends: a write to
+-- one row, which both engines hold until commit.
+INSERT INTO request_locks (owner_id, machine_id) VALUES (sqlc.arg(owner_id), sqlc.arg(machine_id))
+ON CONFLICT (owner_id, machine_id) DO UPDATE SET machine_id = excluded.machine_id;
+
 -- name: GetAccessRequest :one
 SELECT * FROM access_requests WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 
@@ -78,7 +84,7 @@ WHERE owner_id = sqlc.arg(owner_id) AND machine_id = sqlc.arg(machine_id) AND st
 -- name: ListOpenAccessRequests :many
 SELECT r.id, r.owner_id, r.artifact_id, r.session_id, r.machine_id, r.reason, r.status, r.created_at, r.expires_at, r.decided_at,
   CAST(COALESCE((SELECT MAX(d.decided_at) FROM access_requests d
-    WHERE d.artifact_id = r.artifact_id AND d.machine_id = r.machine_id AND d.status = 'denied'), 0) AS BIGINT) AS denied_at
+    WHERE d.owner_id = r.owner_id AND d.artifact_id = r.artifact_id AND d.machine_id = r.machine_id AND d.status = 'denied'), 0) AS BIGINT) AS denied_at
 FROM access_requests r
 WHERE r.owner_id = sqlc.arg(owner_id) AND r.status = 'open' AND r.expires_at > sqlc.arg(now)
 ORDER BY r.created_at, r.id

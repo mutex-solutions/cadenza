@@ -72,7 +72,14 @@ CREATE TABLE access_requests (
   decided_at  BIGINT
 );
 -- One open request per session and artifact (R10); repeats merge into it.
-CREATE UNIQUE INDEX access_requests_one_open ON access_requests (session_id, artifact_id) WHERE status = 'open';
+CREATE UNIQUE INDEX access_requests_one_open ON access_requests (owner_id, session_id, artifact_id) WHERE status = 'open';
+-- One row per machine, locked by every new request on it, so concurrent
+-- requests can't both pass the limits (R70).
+CREATE TABLE request_locks (
+  owner_id   TEXT NOT NULL,
+  machine_id TEXT NOT NULL,
+  PRIMARY KEY (owner_id, machine_id)
+);
 CREATE INDEX access_requests_machine ON access_requests (machine_id, status, expires_at);
 CREATE INDEX access_requests_owner ON access_requests (owner_id, status, created_at);
 CREATE INDEX access_requests_artifact ON access_requests (artifact_id, machine_id, status);

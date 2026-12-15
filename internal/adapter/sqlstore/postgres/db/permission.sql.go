@@ -430,7 +430,7 @@ func (q *Queries) ListMutes(ctx context.Context, ownerID string) ([]Mute, error)
 const listOpenAccessRequests = `-- name: ListOpenAccessRequests :many
 SELECT r.id, r.owner_id, r.artifact_id, r.session_id, r.machine_id, r.reason, r.status, r.created_at, r.expires_at, r.decided_at,
   CAST(COALESCE((SELECT MAX(d.decided_at) FROM access_requests d
-    WHERE d.artifact_id = r.artifact_id AND d.machine_id = r.machine_id AND d.status = 'denied'), 0) AS BIGINT) AS denied_at
+    WHERE d.owner_id = r.owner_id AND d.artifact_id = r.artifact_id AND d.machine_id = r.machine_id AND d.status = 'denied'), 0) AS BIGINT) AS denied_at
 FROM access_requests r
 WHERE r.owner_id = $1 AND r.status = 'open' AND r.expires_at > $2
 ORDER BY r.created_at, r.id
@@ -489,6 +489,23 @@ func (q *Queries) ListOpenAccessRequests(ctx context.Context, arg ListOpenAccess
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockRequests = `-- name: LockRequests :exec
+INSERT INTO request_locks (owner_id, machine_id) VALUES ($1, $2)
+ON CONFLICT (owner_id, machine_id) DO UPDATE SET machine_id = excluded.machine_id
+`
+
+type LockRequestsParams struct {
+	OwnerID   string
+	MachineID string
+}
+
+// Takes the machine's request lock until the transaction ends: a write to
+// one row, which both engines hold until commit.
+func (q *Queries) LockRequests(ctx context.Context, arg LockRequestsParams) error {
+	_, err := q.db.ExecContext(ctx, lockRequests, arg.OwnerID, arg.MachineID)
+	return err
 }
 
 const openAccessRequest = `-- name: OpenAccessRequest :one

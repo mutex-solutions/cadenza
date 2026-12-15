@@ -216,6 +216,11 @@ type Reply struct {
 	AgentReplyAt sql.NullInt64
 }
 
+type RequestLock struct {
+	OwnerID   string
+	MachineID string
+}
+
 type SessionCursor struct {
 	SessionID string
 	AckedSeq  int64

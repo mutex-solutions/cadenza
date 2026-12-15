@@ -113,7 +113,14 @@ func (m *memStore) ListGrants(_ context.Context, _ kernel.OwnerID, artifactID st
 	return out, nil
 }
 
+func (m *memStore) LockRequests(context.Context, kernel.OwnerID, string) error { return nil }
+
 func (m *memStore) CreateRequest(_ context.Context, r *Request) error {
+	for _, x := range m.requests {
+		if x.SessionID == r.SessionID && x.ArtifactID == r.ArtifactID && x.Status == spec.RequestOpen {
+			return kernel.Conflict("an open request exists")
+		}
+	}
 	c := *r
 	m.requests[r.ID] = &c
 	return nil
