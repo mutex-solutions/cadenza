@@ -47,6 +47,13 @@ module.exports = {
       to: { path: "^packages/", pathNot: "^packages/(viewer|core|tokens)/" },
     },
     {
+      name: "service-imports-workspace",
+      comment: "Services (the push relay) deploy on their own: they import nothing from the apps or packages.",
+      severity: "error",
+      from: { path: "^services/([^/]+)/" },
+      to: { path: "^(apps|packages|tools)/" },
+    },
+    {
       name: "no-circular",
       comment: "Circular imports make load order matter and hide a missing module. Extract the shared part.",
       severity: "error",

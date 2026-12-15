@@ -6,22 +6,24 @@ import (
 	"log/slog"
 	"sort"
 	"strings"
-	"time"
 
-	"github.com/mutex-solutions/cadenza/internal/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/library"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
-// PostCooldown limits notifications about new posts to one per thread in
-// this window, so an agent posting progress does not buzz the phone each time.
-// Questions and "finished" always notify.
-const PostCooldown = 2 * time.Minute
-
-// Describer explains an event (implemented by library.Service).
-type Describer interface {
-	Describe(ctx context.Context, e eventlog.Event) (library.EventInfo, error)
+// Deps are what the notification service needs.
+type Deps struct {
+	Repo     Repo
+	Senders  []Sender // one per push provider
+	Describe Describer
+	Counter  Counter
+	Clock    kernel.Clock
+	Log      *slog.Logger
+	// VAPIDPublicKey is given to browsers when Web Push is on.
+	VAPIDPublicKey string
+	// RelayURL and RelayServer are given to the phone apps when the push
+	// relay is on (spec.PushConfig).
+	RelayURL, RelayServer string
 }
 
 // Service sends notifications only when the owner is needed (plan D14).
@@ -29,30 +31,34 @@ type Service struct {
 	repo     Repo
 	senders  map[string]Sender
 	describe Describer
+	counter  Counter
 	clock    kernel.Clock
 	log      *slog.Logger
-	vapidPub string
+	config   spec.PushConfig
 }
 
-// NewService returns the notification service with one sender per push provider.
-func NewService(repo Repo, senders []Sender, describe Describer, clock kernel.Clock, log *slog.Logger, vapidPublicKey string) *Service {
-	m := map[string]Sender{}
-	for _, s := range senders {
-		m[s.Provider()] = s
+// NewService returns the notification service.
+func NewService(d Deps) *Service {
+	s := &Service{repo: d.Repo, senders: map[string]Sender{}, describe: d.Describe, counter: d.Counter, clock: d.Clock, log: d.Log}
+	s.config = spec.PushConfig{Providers: []string{}}
+	for _, snd := range d.Senders {
+		s.senders[snd.Provider()] = snd
+		s.config.Providers = append(s.config.Providers, snd.Provider())
 	}
-	return &Service{repo: repo, senders: m, describe: describe, clock: clock, log: log, vapidPub: vapidPublicKey}
+	sort.Strings(s.config.Providers)
+	if _, ok := s.senders["webpush"]; ok {
+		s.config.VAPIDPublicKey = d.VAPIDPublicKey
+	}
+	if _, ok := s.senders["relay"]; ok {
+		s.config.RelayURL, s.config.RelayServer = d.RelayURL, d.RelayServer
+	}
+	return s
 }
 
 // Config tells the apps which providers they may register with.
 func (s *Service) Config() spec.PushConfig {
-	out := spec.PushConfig{Providers: []string{}}
-	for p := range s.senders {
-		out.Providers = append(out.Providers, p)
-	}
-	sort.Strings(out.Providers)
-	if _, ok := s.senders["webpush"]; ok {
-		out.VAPIDPublicKey = s.vapidPub
-	}
+	out := s.config
+	out.Providers = append([]string(nil), s.config.Providers...)
 	return out
 }
 
@@ -60,7 +66,7 @@ func (s *Service) Config() spec.PushConfig {
 func (s *Service) Register(ctx context.Context, owner kernel.OwnerID, in spec.DeviceInput) (spec.DeviceOutput, error) {
 	if _, ok := s.senders[in.Provider]; !ok {
 		return spec.DeviceOutput{}, kernel.Invalid("push provider %q is not enabled on this server", in.Provider).
-			WithFix("enabled providers: %s", strings.Join(s.Config().Providers, ", "))
+			WithFix("enabled providers: %s", strings.Join(s.config.Providers, ", "))
 	}
 	if len(in.Token) == 0 || len(in.Token) > 4096 || !json.Valid(in.Token) {
 		return spec.DeviceOutput{}, kernel.Invalid("the device token must be JSON of at most 4 KB")
@@ -115,155 +121,102 @@ func (s *Service) Log(ctx context.Context, owner kernel.OwnerID) (spec.Notificat
 	}
 	out := spec.NotificationLog{Items: []spec.NotificationEntry{}}
 	for _, e := range es {
-		out.Items = append(out.Items, spec.NotificationEntry{ID: e.ID, Device: e.DeviceID, Provider: e.Provider, Title: e.Title,
-			Body: e.Body, Status: e.Status, Error: e.Error, CreatedAt: kernel.Millis(e.CreatedAt)})
+		out.Items = append(out.Items, spec.NotificationEntry{ID: e.ID, Device: e.DeviceID, Provider: e.Provider, Kind: e.Kind,
+			Title: e.Title, Body: e.Body, Status: e.Status, Error: e.Error, CreatedAt: kernel.Millis(e.CreatedAt)})
 	}
 	return out, nil
 }
 
 // Test sends a test notification to every device and reports how many got it.
+// It ignores quiet hours: you asked for it.
 func (s *Service) Test(ctx context.Context, owner kernel.OwnerID) (sent int, err error) {
-	return s.sendAll(ctx, owner, Message{Title: "Cadenza", Body: "Test notification: this device will get Cadenza alerts.", URL: "/"}, "")
+	return s.sendAll(ctx, owner, Message{Kind: spec.NotifyTest, Title: "Cadenza", Body: "Test notification: this device will get Cadenza alerts.", URL: "/"})
 }
 
-// Bodies of the notifications. They never quote the agent: its words show
-// only in the app (ADR-0016).
-const (
-	bodyQuestion = "Has a question for you."
-	bodyWaiting  = "Is waiting for your answer."
-	bodyReview   = "Wants your OK."
-	bodyRequest  = "Wants to read an artifact. Open the request to answer."
-)
+// Settings returns the owner's notification settings, or the defaults.
+func (s *Service) Settings(ctx context.Context, owner kernel.OwnerID) (spec.NotificationSettings, error) {
+	set, err := s.settings(ctx, owner)
+	return set.NotificationSettings, err
+}
 
-// Handle decides whether an event needs the owner and, if so, notifies.
-// An access request notifies once: a repeat merges into it and a muted
-// agent's is refused, so neither makes an event. Its notification opens the
-// artifact with the request and never approves it (R13).
-func (s *Service) Handle(ctx context.Context, e eventlog.Event) error {
-	var body string
-	switch e.Kind {
-	case spec.EventQuestionAsked, spec.EventPostAdded, spec.EventThreadReady, spec.EventAccessRequested:
-	default:
-		return nil
-	}
-	info, err := s.describe.Describe(ctx, e)
+// SaveSettings checks and stores the owner's notification settings.
+func (s *Service) SaveSettings(ctx context.Context, owner kernel.OwnerID, in spec.NotificationSettings) (spec.NotificationSettings, error) {
+	set, err := NewSettings(in)
 	if err != nil {
-		return err
+		return spec.NotificationSettings{}, err
 	}
-	switch e.Kind {
-	case spec.EventAccessRequested:
-		body = bodyRequest
-	case spec.EventQuestionAsked:
-		body = questionBody(info)
-	case spec.EventPostAdded:
-		if !info.FirstPost {
-			last, err := s.repo.LastSentForThread(ctx, e.Owner, e.ThreadID)
-			if err != nil {
-				return err
-			}
-			if !last.IsZero() && s.clock.Now().Sub(last) < PostCooldown {
-				return nil
-			}
-		}
-		body = "Posted work to look at."
-	case spec.EventThreadReady:
-		body = "Finished: ready for your review."
+	raw, err := json.Marshal(set.NotificationSettings)
+	if err != nil {
+		return spec.NotificationSettings{}, kernel.Internal(err, "encode notification settings")
 	}
-	msg := Message{Title: Title(info.Agent, info.Machine, info.Title), Body: body, ThreadID: e.ThreadID, URL: "/t/" + e.ThreadID}
-	if e.Kind == spec.EventAccessRequested {
-		msg.Data = map[string]string{"request": e.RefID}
-	}
-	_, err = s.sendAll(ctx, e.Owner, msg, e.ThreadID)
-	return err
+	return set.NotificationSettings, s.repo.SaveNotifySettings(ctx, owner, raw, s.clock.Now())
 }
 
-// questionBody is what a question's notification says.
-func questionBody(info library.EventInfo) string {
+func (s *Service) settings(ctx context.Context, owner kernel.OwnerID) (Settings, error) {
+	in := DefaultSettings()
+	raw, err := s.repo.GetNotifySettings(ctx, owner)
 	switch {
-	case info.Review:
-		return bodyReview
-	case info.Waiting:
-		return bodyWaiting
+	case kernel.Is(err, kernel.KindNotFound):
+	case err != nil:
+		return Settings{}, err
+	default:
+		if err := json.Unmarshal(raw, &in); err != nil {
+			return Settings{}, kernel.Internal(err, "read notification settings")
+		}
 	}
-	return bodyQuestion
+	return NewSettings(in)
 }
 
-// Title is "<agent> · <machine> — <title>", e.g.
-// "Claude Code · vm-03 — Checkout redesign: keep promo field visible?".
-func Title(agent, machine, title string) string {
-	t := agent + " · " + machine
-	if title != "" {
-		t += " — " + title
-	}
-	if r := []rune(t); len(r) > 120 {
-		t = string(r[:119]) + "…"
-	}
-	return t
-}
-
-func (s *Service) sendAll(ctx context.Context, owner kernel.OwnerID, msg Message, threadID string) (int, error) {
+// sendAll sends msg to every active device with the current badge count,
+// logging each send and disabling devices their provider says are gone.
+func (s *Service) sendAll(ctx context.Context, owner kernel.OwnerID, msg Message) (int, error) {
 	devices, err := s.repo.ListActiveDevices(ctx, owner)
-	if err != nil {
+	if err != nil || len(devices) == 0 {
+		return 0, err
+	}
+	if msg.Badge, err = s.counter.NeedsYou(ctx, owner); err != nil {
 		return 0, err
 	}
 	sent := 0
 	for i := range devices {
-		d := &devices[i]
-		sender, ok := s.senders[d.Provider]
-		if !ok {
-			continue // provider turned off since the device registered
+		ok, err := s.sendOne(ctx, &devices[i], msg)
+		if err != nil {
+			return sent, err
 		}
-		now := s.clock.Now()
-		entry := &Entry{ID: kernel.NewID("n"), Owner: owner, DeviceID: d.ID, Provider: d.Provider, Title: msg.Title, Body: msg.Body,
-			ThreadID: threadID, Status: StatusSent, CreatedAt: now}
-		res, err := sender.Send(ctx, d.Token, msg)
-		switch {
-		case err != nil:
-			entry.Status, entry.Error = StatusFailed, err.Error()
-		case res.Gone:
-			entry.Status, entry.Error = StatusFailed, "device no longer registered; disabled"
-			d.DisabledAt = &now
-		default:
+		if ok {
 			sent++
-			d.LastOKAt = now
-		}
-		if err := s.repo.UpdateDevice(ctx, d); err != nil {
-			return sent, err
-		}
-		if err := s.repo.CreateNotification(ctx, entry); err != nil {
-			return sent, err
-		}
-		if entry.Status == StatusFailed {
-			s.log.Warn("notification failed", "device", d.ID, "provider", d.Provider, "error", entry.Error)
 		}
 	}
 	return sent, nil
 }
 
-// Run handles events from the bus until ctx ends. Sends happen one at a time
-// so a slow provider never blocks the request that caused the event.
-func (s *Service) Run(ctx context.Context, bus *eventlog.Bus) {
-	for ctx.Err() == nil {
-		sub := bus.Subscribe(256)
-		s.consume(ctx, sub)
-		sub.Close()
+// sendOne sends msg to one device and logs it; true if it was delivered.
+func (s *Service) sendOne(ctx context.Context, d *Device, msg Message) (bool, error) {
+	sender, ok := s.senders[d.Provider]
+	if !ok {
+		return false, nil // provider turned off since the device registered
 	}
-}
-
-func (s *Service) consume(ctx context.Context, sub *eventlog.Subscription) {
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-sub.Lagged:
-			s.log.Warn("notifications fell behind; some events were not checked")
-			return
-		case e := <-sub.C:
-			hctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-			if err := s.Handle(hctx, e); err != nil {
-				s.log.Warn("notification handling failed", "event", e.Seq, "kind", e.Kind, "error", err)
-			}
-			cancel()
-		}
+	now := s.clock.Now()
+	entry := &Entry{ID: kernel.NewID("n"), Owner: d.Owner, DeviceID: d.ID, Provider: d.Provider, Kind: msg.Kind, Title: msg.Title,
+		Body: msg.Body, ThreadID: msg.ThreadID, Status: StatusSent, CreatedAt: now}
+	res, err := sender.Send(ctx, d.Token, msg)
+	switch {
+	case err != nil:
+		entry.Status, entry.Error = StatusFailed, err.Error()
+	case res.Gone:
+		entry.Status, entry.Error = StatusFailed, "device no longer registered; disabled"
+		d.DisabledAt = &now
+	default:
+		d.LastOKAt = now
 	}
+	if err := s.repo.UpdateDevice(ctx, d); err != nil {
+		return false, err
+	}
+	if err := s.repo.CreateNotification(ctx, entry); err != nil {
+		return false, err
+	}
+	if entry.Status == StatusFailed {
+		s.log.Warn("notification failed", "device", d.ID, "provider", d.Provider, "error", entry.Error)
+	}
+	return entry.Status == StatusSent, nil
 }

@@ -276,7 +276,7 @@ func (r *repo) ListActiveDevices(ctx context.Context, owner kernel.OwnerID) ([]n
 func (r *repo) CreateNotification(ctx context.Context, e *notify.Entry) error {
 	return wrap(r.q.CreateNotification(ctx, db.CreateNotificationParams{ID: e.ID, OwnerID: string(e.Owner), DeviceID: e.DeviceID,
 		Provider: e.Provider, Title: e.Title, Body: e.Body, ThreadID: e.ThreadID, Status: e.Status, Error: e.Error,
-		CreatedAt: ms(e.CreatedAt)}), "log notification")
+		CreatedAt: ms(e.CreatedAt), Kind: e.Kind}), "log notification")
 }
 
 func (r *repo) ListNotifications(ctx context.Context, owner kernel.OwnerID, limit int) ([]notify.Entry, error) {
@@ -287,7 +287,7 @@ func (r *repo) ListNotifications(ctx context.Context, owner kernel.OwnerID, limi
 	out := make([]notify.Entry, 0, len(ns))
 	for _, n := range ns {
 		out = append(out, notify.Entry{ID: n.ID, Owner: kernel.OwnerID(n.OwnerID), DeviceID: n.DeviceID, Provider: n.Provider,
-			Title: n.Title, Body: n.Body, ThreadID: n.ThreadID, Status: n.Status, Error: n.Error, CreatedAt: tm(n.CreatedAt)})
+			Title: n.Title, Body: n.Body, ThreadID: n.ThreadID, Status: n.Status, Error: n.Error, CreatedAt: tm(n.CreatedAt), Kind: n.Kind})
 	}
 	return out, nil
 }

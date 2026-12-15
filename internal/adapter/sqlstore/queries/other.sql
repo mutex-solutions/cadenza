@@ -72,9 +72,29 @@ WHERE id = sqlc.arg(id);
 SELECT * FROM devices WHERE owner_id = sqlc.arg(owner_id) AND disabled_at IS NULL ORDER BY created_at;
 
 -- name: CreateNotification :exec
-INSERT INTO notifications (id, owner_id, device_id, provider, title, body, thread_id, status, error, created_at)
+INSERT INTO notifications (id, owner_id, device_id, provider, title, body, thread_id, status, error, created_at, kind)
 VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(device_id), sqlc.arg(provider), sqlc.arg(title), sqlc.arg(body),
-  sqlc.arg(thread_id), sqlc.arg(status), sqlc.arg(error), sqlc.arg(created_at));
+  sqlc.arg(thread_id), sqlc.arg(status), sqlc.arg(error), sqlc.arg(created_at), sqlc.arg(kind));
+
+-- name: GetNotifySettings :one
+SELECT settings FROM notify_settings WHERE owner_id = sqlc.arg(owner_id);
+
+-- name: SaveNotifySettings :exec
+INSERT INTO notify_settings (owner_id, settings, updated_at) VALUES (sqlc.arg(owner_id), sqlc.arg(settings), sqlc.arg(updated_at))
+ON CONFLICT (owner_id) DO UPDATE SET settings = excluded.settings, updated_at = excluded.updated_at;
+
+-- name: ClaimNotifiedEvent :execrows
+INSERT INTO notified_events (owner_id, event_seq, created_at) VALUES (sqlc.arg(owner_id), sqlc.arg(event_seq), sqlc.arg(created_at))
+ON CONFLICT (owner_id, event_seq) DO NOTHING;
+
+-- name: PruneNotifiedEvents :exec
+DELETE FROM notified_events WHERE created_at < sqlc.arg(before);
+
+-- name: ListHeldOwners :many
+SELECT DISTINCT owner_id FROM notifications WHERE status = 'held' ORDER BY owner_id;
+
+-- name: ReleaseHeldNotifications :execrows
+UPDATE notifications SET status = 'summarized' WHERE owner_id = sqlc.arg(owner_id) AND status = 'held';
 
 -- name: ListNotifications :many
 SELECT * FROM notifications WHERE owner_id = sqlc.arg(owner_id) ORDER BY created_at DESC LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);

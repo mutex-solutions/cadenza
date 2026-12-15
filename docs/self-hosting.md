@@ -63,6 +63,7 @@ All settings are environment variables.
 | `CADENZA_EXPO` | | `1` to send Android notifications through Expo. |
 | `CADENZA_EXPO_ACCESS_TOKEN` | | Your own Expo access token (turns on Expo; needed if your Expo project uses enhanced push security). |
 | `CADENZA_FCM_SERVICE_ACCOUNT_FILE` | | Path to your own Firebase service account JSON, to send to Android directly through FCM. |
+| `CADENZA_PUSH_RELAY` | `https://push.mutex.solutions` | The push relay for the official iOS and Android apps; `off` turns it off, or point it at your own relay. |
 | `CADENZA_MIN_CLI_VERSION` | release default | Older `cadenza` commands are refused with the command that updates them. |
 | `CADENZA_MIN_APP_VERSION` | release default | The oldest phone app this server serves; older apps ask to be updated. |
 | `CADENZA_METRICS_TOKEN` | (empty: `/metrics` off) | Turns on `/metrics` for scrapers that send it as a Bearer token. At least 16 characters. |
@@ -78,7 +79,18 @@ All settings are environment variables.
   `CADENZA_EXPO_ACCESS_TOKEN` if your project uses enhanced security). Or send straight through FCM with
   `CADENZA_FCM_SERVICE_ACCOUNT_FILE`.
 
-Every send is logged; the app's settings page shows the log and has a test button.
+- **The official iOS and Android apps** get notifications through the Cadenza push relay
+  (`web/services/relay`), because only the app's publisher can send to it. Your server sends the relay only
+  "this phone, this kind, this id" and a count, signed with a key it makes on first start; the phone then
+  fetches the details from your server. The relay never sees titles or text. Set `CADENZA_PUSH_RELAY=off` to
+  stop using it, or run the same open-source relay yourself with your own app build.
+- **Android without Google services** can use UnifiedPush (for example ntfy): the app registers its
+  distributor's endpoint as provider `unifiedpush`, and your server sends it encrypted Web Push messages
+  directly, with no relay.
+
+Every send is logged; the app's settings page shows the log and has a test button. Settings → Notifications
+also chooses which kinds notify, quiet hours (held back, then one summary when they end) and private titles
+(on by default: lock screens show "Claude Code asks a question", never what it wrote).
 
 ## Operating
 

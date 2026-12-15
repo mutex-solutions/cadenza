@@ -1,6 +1,8 @@
 // Package webpush sends notifications to browsers with the Web Push
 // protocol, signed with the server's VAPID key. It implements notify.Sender
-// for the "webpush" provider.
+// for the "webpush" provider, and for "unifiedpush": UnifiedPush
+// distributors (ntfy and others) take the same encrypted Web Push messages,
+// so Android phones without Google services need no relay (ADR-0016).
 package webpush
 
 import (
@@ -19,8 +21,11 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/notify"
 )
 
-// Provider is the provider name devices register with.
-const Provider = "webpush"
+// Provider names devices register with.
+const (
+	Provider            = "webpush"
+	ProviderUnifiedPush = "unifiedpush"
+)
 
 // DefaultTTL is how long a push service keeps an undelivered message.
 const DefaultTTL = 24 * time.Hour
@@ -41,6 +46,9 @@ type Config struct {
 	TTL time.Duration
 	// HTTPClient sends the requests. Nil means a client with a 30s timeout.
 	HTTPClient *http.Client
+	// Provider is the name devices register with: Provider (the default)
+	// or ProviderUnifiedPush.
+	Provider string
 }
 
 // Sender delivers notify.Messages to browser push subscriptions.
@@ -62,6 +70,9 @@ func New(cfg Config) (*Sender, error) {
 	if cfg.HTTPClient == nil {
 		cfg.HTTPClient = &http.Client{Timeout: 30 * time.Second}
 	}
+	if cfg.Provider == "" {
+		cfg.Provider = Provider
+	}
 	return &Sender{cfg: cfg}, nil
 }
 
@@ -75,8 +86,8 @@ func GenerateVAPIDKeys() (publicKey, privateKey string, err error) {
 	return publicKey, privateKey, nil
 }
 
-// Provider returns "webpush".
-func (s *Sender) Provider() string { return Provider }
+// Provider returns "webpush" or "unifiedpush".
+func (s *Sender) Provider() string { return s.cfg.Provider }
 
 // Send encrypts msg as JSON and posts it to the subscription's endpoint.
 // token is the browser's PushSubscription JSON:

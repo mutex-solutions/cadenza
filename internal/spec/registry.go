@@ -125,6 +125,10 @@ var Endpoints = []Endpoint{
 		Summary: "Send a test notification to every device."},
 	{Name: "notifications", Method: "GET", Path: "/v1/notifications", Auth: AuthOwner, Guard: GuardOwnerOnly,
 		Summary: "The log of sent notifications.", Output: NotificationLog{}},
+	{Name: "notification-settings", Method: "GET", Path: "/v1/notifications/settings", Auth: AuthOwner, Guard: GuardOwnerOnly,
+		Summary: "Which kinds notify, private titles and quiet hours.", Output: NotificationSettings{}},
+	{Name: "notification-settings-set", Method: "POST", Path: "/v1/notifications/settings", Auth: AuthOwner, Guard: GuardOwnerOnly,
+		Summary: "Change which kinds notify, private titles and quiet hours.", Input: NotificationSettings{}, Output: NotificationSettings{}},
 
 	// Who can read what (owner).
 	{Name: "access", Method: "GET", Path: "/v1/access", Auth: AuthOwner, Guard: GuardOwnerOnly,

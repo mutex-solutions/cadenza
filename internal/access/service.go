@@ -81,7 +81,15 @@ func (s *Service) Login(ctx context.Context, password string) (string, error) {
 	}
 	token := kernel.NewSecret(PrefixWebSession)
 	now := s.clock.Now()
-	err = s.store.CreateWebSession(ctx, &WebSession{TokenHash: kernel.HashSecret(token), Owner: o.ID, CreatedAt: now, ExpiresAt: now.Add(WebSessionTTL)})
+	batch := s.pub.Batch()
+	err = eventlog.InTx(ctx, batch, s.store.InTx, func(r Repo) error {
+		if err := r.CreateWebSession(ctx, &WebSession{TokenHash: kernel.HashSecret(token), Owner: o.ID, CreatedAt: now, ExpiresAt: now.Add(WebSessionTTL)}); err != nil {
+			return err
+		}
+		// A new sign-in is told to the owner's other devices (R53).
+		_, err := batch.Append(ctx, r, eventlog.Event{Owner: o.ID, Kind: spec.EventSignedIn, At: now})
+		return err
+	})
 	return token, err
 }
 

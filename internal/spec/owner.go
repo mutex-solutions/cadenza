@@ -127,7 +127,7 @@ const (
 
 // DeviceInput registers a phone or browser that receives notifications.
 type DeviceInput struct {
-	Provider string          `json:"provider"` // webpush, expo, fcm
+	Provider string          `json:"provider"` // webpush, unifiedpush, relay, expo, fcm
 	Token    json.RawMessage `json:"token"`    // provider specific: web push subscription JSON, Expo token string, FCM token
 	Name     string          `json:"name"`
 }
@@ -155,6 +155,11 @@ type DeviceList struct {
 type PushConfig struct {
 	Providers      []string `json:"providers"`
 	VAPIDPublicKey string   `json:"vapid_public_key,omitempty"`
+	// RelayURL and RelayServer are set when the "relay" provider is on: the
+	// official apps register their push token at the relay for this server
+	// id and give the server only the sealed handle it returns (ADR-0016).
+	RelayURL    string `json:"relay_url,omitempty"`
+	RelayServer string `json:"relay_server,omitempty"`
 }
 
 // NotificationLog is the most recent notifications sent.
@@ -167,9 +172,10 @@ type NotificationEntry struct {
 	ID        string `json:"id"`
 	Device    string `json:"device"`
 	Provider  string `json:"provider"`
+	Kind      string `json:"kind,omitempty"` // Notify*
 	Title     string `json:"title"`
 	Body      string `json:"body"`
-	Status    string `json:"status"` // sent, failed
+	Status    string `json:"status"` // sent, failed; held by quiet hours, then summarized
 	Error     string `json:"error,omitempty"`
 	CreatedAt int64  `json:"created_at"`
 }

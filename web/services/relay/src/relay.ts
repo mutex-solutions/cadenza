@@ -1,0 +1,65 @@
+import { open, seal, type Platform } from "./handles.ts";
+import { MAX_BODY, parse, verify } from "./push.ts";
+import type { Send } from "./upstream.ts";
+
+/** A rate limiter, as Cloudflare's rate limiting binding provides. */
+export type Limiter = { limit(o: { key: string }): Promise<{ success: boolean }> };
+
+/** Everything the relay needs, so tests and the local runner can supply their own. */
+export type Deps = {
+  key: CryptoKey; // seals and opens handles
+  send: Partial<Record<Platform, Send>>; // the platforms this relay is set up for
+  pushLimit: Limiter; // per server, and per handle
+  handleLimit: Limiter; // per client address
+  now: () => number; // milliseconds
+};
+
+const SERVER_ID = /^[A-Za-z0-9_-]{43}$/;
+
+function answer(status: number, body: Record<string, string> = {}): Response {
+  return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+}
+
+/** Serves the relay's protocol (internal/adapter/relaypush/protocol.go). */
+export async function handle(req: Request, d: Deps): Promise<Response> {
+  const path = new URL(req.url).pathname;
+  if (req.method === "POST" && path === "/v1/handles") return handles(req, d);
+  if (req.method === "POST" && path === "/v1/push") return push(req, d);
+  if (req.method === "GET" && path === "/")
+    return new Response("Cadenza push relay. It carries no content: https://github.com/mutex-solutions/cadenza\n");
+  return answer(404, { error: "not found" });
+}
+
+/** POST /v1/handles: an app seals its native push token for one server. */
+async function handles(req: Request, d: Deps): Promise<Response> {
+  const client = req.headers.get("cf-connecting-ip") ?? "local";
+  if (!(await d.handleLimit.limit({ key: `h:${client}` })).success) return answer(429, { error: "too many requests" });
+  const body = (await req.json().catch(() => null)) as { platform?: string; token?: string; server?: string } | null;
+  const platform = body?.platform as Platform | undefined;
+  if (!platform || !d.send[platform])
+    return answer(400, { error: "platform must be one this relay serves: " + Object.keys(d.send).join(", ") });
+  if (typeof body?.token !== "string" || !body.token || body.token.length > 4096) return answer(400, { error: "token is required" });
+  if (typeof body.server !== "string" || !SERVER_ID.test(body.server))
+    return answer(400, { error: "server must be the server's relay id" });
+  return answer(200, { handle: await seal(d.key, { p: platform, t: body.token, s: body.server }) });
+}
+
+/** POST /v1/push: a server's signed signal, forwarded to Apple or Google. */
+async function push(req: Request, d: Deps): Promise<Response> {
+  const body = new Uint8Array(await req.arrayBuffer());
+  if (body.length > MAX_BODY) return answer(413, { error: "push too large" });
+  const server = await verify(req.headers.get("cadenza-key"), req.headers.get("cadenza-signature"), body);
+  if (!server) return answer(401, { error: "bad signature" });
+  const p = parse(body, Math.floor(d.now() / 1000));
+  if (!p) return answer(400, { error: "bad push: only v, handle, kind, id, badge and ts are allowed, ts within 5 minutes" });
+  const sealed = await open(d.key, p.handle);
+  if (!sealed || sealed.s !== server) return answer(403, { error: "handle not made for this server" });
+  const send = d.send[sealed.p];
+  if (!send) return answer(400, { error: "platform not served" });
+  for (const key of [`s:${server}`, `d:${p.handle}`]) {
+    if (!(await d.pushLimit.limit({ key })).success) return answer(429, { error: "rate limited" });
+  }
+  const outcome = await send({ token: sealed.t, kind: p.kind, id: p.id, badge: p.badge, server });
+  if (outcome === "gone") return answer(410, { error: "token unregistered" });
+  return outcome === "sent" ? answer(202) : answer(502, { error: "push service failed" });
+}

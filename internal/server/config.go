@@ -33,6 +33,9 @@ type Config struct {
 	ExpoEnabled       bool   // send to the Android app through Expo push
 	ExpoAccessToken   string // the self-hoster's own Expo access token (optional)
 	FCMServiceAccount string // path to the self-hoster's Firebase service account JSON (optional)
+	// PushRelay is the push relay for the official iOS and Android apps
+	// (ADR-0016); empty when turned off with CADENZA_PUSH_RELAY=off.
+	PushRelay string
 
 	MinCLIVersion string // older CLIs are refused with the command that updates them
 	MinAppVersion string // older phone apps ask to be updated
@@ -41,6 +44,10 @@ type Config struct {
 	LogFormat    string // "text" (default) or "json"
 	LogLevel     string // "info" (default), "debug", "warn" or "error"
 }
+
+// DefaultPushRelay is the push relay the official apps use (ADR-0016). It
+// carries no content: a kind, an id and a count.
+const DefaultPushRelay = "https://push.mutex.solutions"
 
 // minMetricsToken is the shortest accepted CADENZA_METRICS_TOKEN.
 const minMetricsToken = 16
@@ -85,6 +92,9 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		LogLevel:          get("CADENZA_LOG_LEVEL", "info"),
 	}
 	c.Database = get("CADENZA_DATABASE", "sqlite:"+strings.TrimRight(c.DataDir, "/")+"/cadenza.db")
+	if c.PushRelay = strings.TrimRight(get("CADENZA_PUSH_RELAY", DefaultPushRelay), "/"); c.PushRelay == "off" {
+		c.PushRelay = ""
+	}
 	return c, c.validate()
 }
 

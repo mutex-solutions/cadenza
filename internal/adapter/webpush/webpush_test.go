@@ -195,3 +195,27 @@ func TestGenerateVAPIDKeys(t *testing.T) {
 		t.Fatalf("private key %q: %v", priv, err)
 	}
 }
+
+// UnifiedPush distributors take the same encrypted Web Push message, sent by
+// this server straight to the phone's distributor: no relay in the path.
+func TestUnifiedPushIsWebPushUnderItsOwnName(t *testing.T) {
+	var c captured
+	ts := pushServer(t, http.StatusCreated, &c)
+	pub, priv, err := GenerateVAPIDKeys()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := New(Config{VAPIDPublicKey: pub, VAPIDPrivateKey: priv, Subscriber: "mailto:ops@example.com", HTTPClient: ts.Client(),
+		Provider: ProviderUnifiedPush})
+	if err != nil || s.Provider() != "unifiedpush" {
+		t.Fatalf("provider %v %v", s, err)
+	}
+	if _, err := s.Send(context.Background(), subscription(t, ts.URL+"/up/xyz"), msg); err != nil {
+		t.Fatal(err)
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.header.Get("Content-Encoding") != "aes128gcm" || strings.Contains(string(c.body), "ready") {
+		t.Fatalf("UnifiedPush gets the encrypted message: %v", c.header)
+	}
+}

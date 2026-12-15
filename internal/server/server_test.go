@@ -23,6 +23,12 @@ func TestLoadConfigDefaults(t *testing.T) {
 	if c.ExpoEnabled {
 		t.Fatal("Expo is off unless configured")
 	}
+	if c.PushRelay != DefaultPushRelay {
+		t.Fatalf("the official apps' push relay is on by default: %q", c.PushRelay)
+	}
+	if off, _ := LoadConfig(env(map[string]string{"CADENZA_PUSH_RELAY": "off"})); off.PushRelay != "" {
+		t.Fatal("CADENZA_PUSH_RELAY=off turns the relay off")
+	}
 }
 
 func TestLoadConfigValidation(t *testing.T) {
@@ -95,7 +101,7 @@ func TestSecretsPersistAcrossRestarts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pub1 := s1.notify.Config().VAPIDPublicKey
+	pub1, relay1 := s1.notify.Config().VAPIDPublicKey, s1.notify.Config().RelayServer
 	s1.Close()
 	s2, err := New(context.Background(), cfg, "test", log)
 	if err != nil {
@@ -104,6 +110,10 @@ func TestSecretsPersistAcrossRestarts(t *testing.T) {
 	defer s2.Close()
 	if pub1 == "" || s2.notify.Config().VAPIDPublicKey != pub1 {
 		t.Fatal("Web Push keys must be generated once and kept")
+	}
+	if c := s2.notify.Config(); relay1 == "" || c.RelayServer != relay1 || c.RelayURL != DefaultPushRelay ||
+		strings.Join(c.Providers, ",") != "relay,unifiedpush,webpush" {
+		t.Fatalf("the push relay key must be generated once and kept, and Web Push and UnifiedPush are always on: %+v", c)
 	}
 	if err := s2.ResetPassword(context.Background(), "a long new password"); err != nil {
 		t.Fatal(err)

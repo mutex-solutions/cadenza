@@ -17,14 +17,11 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/access"
 	"github.com/mutex-solutions/cadenza/internal/adapter/diskblob"
-	"github.com/mutex-solutions/cadenza/internal/adapter/expopush"
-	"github.com/mutex-solutions/cadenza/internal/adapter/fcm"
 	"github.com/mutex-solutions/cadenza/internal/adapter/markdown"
 	"github.com/mutex-solutions/cadenza/internal/adapter/s3"
 	"github.com/mutex-solutions/cadenza/internal/adapter/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/adapter/sqlstore/postgres"
 	"github.com/mutex-solutions/cadenza/internal/adapter/sqlstore/sqlite"
-	"github.com/mutex-solutions/cadenza/internal/adapter/webpush"
 	"github.com/mutex-solutions/cadenza/internal/catalog"
 	"github.com/mutex-solutions/cadenza/internal/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/files"
@@ -128,7 +125,7 @@ func (s *Server) build(ctx context.Context, version string) error {
 	if err != nil {
 		return err
 	}
-	senders, vapidPublic, err := s.senders(ctx)
+	push, err := s.push(ctx)
 	if err != nil {
 		return err
 	}
@@ -140,7 +137,8 @@ func (s *Server) build(ctx context.Context, version string) error {
 		Clock: clock, Publisher: s.bus})
 	librarySvc := library.NewService(library.Deps{Store: s.store.Library(), Files: filesSvc, Templates: catalogSvc, Renderer: md,
 		Clock: clock, Publisher: s.bus, Permissions: permSvc, Sessions: accessSvc, BaseURL: s.cfg.PublicURL})
-	s.notify = notify.NewService(s.store.Notify(), senders, librarySvc, clock, s.log, vapidPublic)
+	s.notify = notify.NewService(notify.Deps{Repo: s.store.Notify(), Senders: push.senders, Describe: librarySvc, Counter: librarySvc,
+		Clock: clock, Log: s.log, VAPIDPublicKey: push.vapidPublic, RelayURL: s.cfg.PushRelay, RelayServer: push.relayServer})
 
 	api := httpapi.New(httpapi.Deps{Access: accessSvc, Library: librarySvc, Permission: permSvc, Files: filesSvc, Catalog: catalogSvc,
 		Notify: s.notify, Events: s.store.Events(), Bus: s.bus, Clock: clock, Log: s.log, Version: version,
@@ -183,51 +181,6 @@ func (s *Server) blobStore(ctx context.Context) (files.BlobStore, checker, http.
 	}
 	s.log.Info("trial mode: files are stored on this server's disk; set CADENZA_S3_BUCKET for real use", "dir", s.cfg.BlobDir())
 	return st, st, st.Handler(), nil
-}
-
-// senders builds the push providers: Web Push always, Expo and FCM when the
-// self-hoster configured their own credentials.
-func (s *Server) senders(ctx context.Context) ([]notify.Sender, string, error) {
-	pub, err := s.settingOr(ctx, "vapid_public", "")
-	if err != nil {
-		return nil, "", err
-	}
-	priv, err := s.settingOr(ctx, "vapid_private", "")
-	if err != nil {
-		return nil, "", err
-	}
-	if pub == "" || priv == "" {
-		if pub, priv, err = webpush.GenerateVAPIDKeys(); err != nil {
-			return nil, "", fmt.Errorf("generate Web Push keys: %w", err)
-		}
-		st := s.store.Settings()
-		if err := st.SetSetting(ctx, "vapid_public", pub); err != nil {
-			return nil, "", err
-		}
-		if err := st.SetSetting(ctx, "vapid_private", priv); err != nil {
-			return nil, "", err
-		}
-	}
-	wp, err := webpush.New(webpush.Config{VAPIDPublicKey: pub, VAPIDPrivateKey: priv, Subscriber: s.cfg.VAPIDSubject})
-	if err != nil {
-		return nil, "", fmt.Errorf("web push: %w", err)
-	}
-	senders := []notify.Sender{wp}
-	if s.cfg.ExpoEnabled {
-		senders = append(senders, expopush.New(expopush.Config{AccessToken: s.cfg.ExpoAccessToken}))
-	}
-	if s.cfg.FCMServiceAccount != "" {
-		b, err := os.ReadFile(s.cfg.FCMServiceAccount)
-		if err != nil {
-			return nil, "", fmt.Errorf("read CADENZA_FCM_SERVICE_ACCOUNT_FILE: %w", err)
-		}
-		f, err := fcm.New(fcm.Config{ServiceAccountJSON: b})
-		if err != nil {
-			return nil, "", fmt.Errorf("fcm: %w", err)
-		}
-		senders = append(senders, f)
-	}
-	return senders, pub, nil
 }
 
 func (s *Server) settingOr(ctx context.Context, key, def string) (string, error) {

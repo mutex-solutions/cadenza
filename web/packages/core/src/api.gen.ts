@@ -330,6 +330,7 @@ export interface NotificationEntry {
   id: string;
   device: string;
   provider: string;
+  kind?: string;
   title: string;
   body: string;
   status: string;
@@ -339,6 +340,15 @@ export interface NotificationEntry {
 
 export interface NotificationLog {
   items: NotificationEntry[];
+}
+
+export interface NotificationSettings {
+  question: boolean;
+  review: boolean;
+  request: boolean;
+  publish: boolean;
+  private_titles: boolean;
+  quiet: QuietHours;
 }
 
 export interface OpenRequestInput {
@@ -394,6 +404,8 @@ export interface PostView {
 export interface PushConfig {
   providers: string[];
   vapid_public_key?: string;
+  relay_url?: string;
+  relay_server?: string;
 }
 
 export interface QuestionView {
@@ -406,6 +418,13 @@ export interface QuestionView {
   replaced_by?: string;
   review?: boolean;
   created_at: number;
+}
+
+export interface QuietHours {
+  on: boolean;
+  start: string;
+  end: string;
+  tz: string;
 }
 
 export interface RenameMachineInput {
@@ -668,6 +687,8 @@ export const endpoints = {
   "device-remove": { method: "DELETE", path: "/v1/devices/{id}", auth: "owner", summary: "Stop notifications to a device." },
   "notification-test": { method: "POST", path: "/v1/notifications/test", auth: "owner", summary: "Send a test notification to every device." },
   "notifications": { method: "GET", path: "/v1/notifications", auth: "owner", summary: "The log of sent notifications." },
+  "notification-settings": { method: "GET", path: "/v1/notifications/settings", auth: "owner", summary: "Which kinds notify, private titles and quiet hours." },
+  "notification-settings-set": { method: "POST", path: "/v1/notifications/settings", auth: "owner", summary: "Change which kinds notify, private titles and quiet hours." },
   "access": { method: "GET", path: "/v1/access", auth: "owner", summary: "The access level: what agents can read without asking." },
   "access-level": { method: "POST", path: "/v1/access/level", auth: "owner", summary: "Set the access level. Explicit grants stay; the answer lists them." },
   "artifact-access": { method: "GET", path: "/v1/artifacts/{id}/access", auth: "owner", summary: "Who can read one artifact, and whether agents see it listed." },
@@ -734,6 +755,8 @@ export interface EndpointTypes {
   "device-remove": { input: void; output: void };
   "notification-test": { input: void; output: void };
   "notifications": { input: void; output: NotificationLog };
+  "notification-settings": { input: void; output: NotificationSettings };
+  "notification-settings-set": { input: NotificationSettings; output: NotificationSettings };
   "access": { input: void; output: AccessSettings };
   "access-level": { input: AccessLevelInput; output: AccessLevelOutput };
   "artifact-access": { input: void; output: ArtifactAccess };

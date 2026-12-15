@@ -80,7 +80,7 @@ and give it a `no-internals-of-…` rule.
 | `internal/eventlog` | context | The numbered change log every change appends to, and the live event bus. |
 | `internal/adapter/sqlstore` | adapter | SQL storage: `sqlite` and `postgres` (generated from `sqlite`), one conformance suite (`storetest`). On SQLite, writes queue in Go for one writer connection, reads use their own pool, and a background checkpointer keeps the write-ahead log short. |
 | `internal/adapter/diskblob`, `internal/adapter/s3` | adapter | File storage on disk or S3. |
-| `internal/adapter/webpush`, `expopush`, `fcm` | adapter | Push providers. |
+| `internal/adapter/webpush`, `relaypush`, `expopush`, `fcm` | adapter | Push providers: Web Push (also UnifiedPush), the push relay for the official apps (`relaypush/relaytest` is a Go stand-in of the relay for tests). |
 | `internal/adapter/markdown` | adapter | Markdown rendering. |
 | `internal/server` | transport | Composition root; `httpapi`, `mcphttp`, the embedded `webapp`; `/healthz` and `/metrics`. |
 | `internal/server/observe` | transport | Request ids, one log line and metrics per request, the Prometheus text format. |
@@ -119,6 +119,7 @@ agent has a `kernel` kind and fix text. `ctx` is the first argument of anything 
 | `@cadenza/core` (`web/packages/core`) | API client (types generated from the spec), sync and the live stream, stores, domain rules such as filters and grouping. No DOM, no React. | nothing in the workspace |
 | `@cadenza/viewer` (`web/packages/viewer`) | Renders artifacts in the locked-down viewer. | core, tokens (planned) |
 | `apps/web`, `apps/android` | Screens and navigation; they compose the packages. | packages, never each other |
+| `services/relay` | The push relay (ADR-0016), a Cloudflare Worker: forwards a kind, an id and a count from servers to Apple and Google, never content. `pnpm dev` runs it locally under Node. | nothing in the workspace |
 | `tools/bundle-size` | Build tooling: compresses the web build and checks the bundle budgets (CONTRIBUTING.md). It lives here, not in `internal/devtools`, because it reads the web build and uses Node's Brotli. | nothing in the workspace |
 
 - Import a package by its name (`@cadenza/core`), never a file inside its `src/`.

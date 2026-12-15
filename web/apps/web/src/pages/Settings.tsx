@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { timeAgo, type Device, type NotificationEntry, type Version } from "@cadenza/core";
 import { useServices } from "../app/services.tsx";
 import { ErrorText } from "../components/ErrorText.tsx";
+import { NotificationSettings } from "../features/notifications/NotificationSettings.tsx";
 import { disablePush, enablePush, forgetDeviceId, pushSupport, savedDeviceId } from "../lib/push.ts";
 import { useAction } from "../lib/useAsync.ts";
 
@@ -91,6 +92,7 @@ function Notifications() {
         </div>
       )}
       <ErrorText error={enable.error ?? disable.error} />
+      <NotificationSettings />
       <h3 style={{ marginTop: 16 }}>Devices that get notifications</h3>
       {devices === null && <p className="muted small">Loading…</p>}
       {devices?.length === 0 && <p className="muted small">No devices yet.</p>}

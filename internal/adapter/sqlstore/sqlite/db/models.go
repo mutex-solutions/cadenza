@@ -151,6 +151,19 @@ type Notification struct {
 	Status    string
 	Error     string
 	CreatedAt int64
+	Kind      string
+}
+
+type NotifiedEvent struct {
+	OwnerID   string
+	EventSeq  int64
+	CreatedAt int64
+}
+
+type NotifySetting struct {
+	OwnerID   string
+	Settings  string
+	UpdatedAt int64
 }
 
 type Owner struct {

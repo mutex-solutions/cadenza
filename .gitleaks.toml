@@ -9,6 +9,10 @@ description = "Placeholders and test fixtures, not real secrets"
 regexes = [
   '''cz_[a-z]+_example[A-Za-z0-9_-]*''',
 ]
+# The push relay's protocol test vector: keys made from fixed test seeds.
+paths = [
+  '''web/services/relay/test/vector\.json''',
+]
 # Test files are scanned too. Synthetic keys in tests are split across string
 # concatenations so the rules never see them whole.
 
