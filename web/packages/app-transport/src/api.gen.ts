@@ -587,6 +587,7 @@ export interface Me {
   name: string;
   mode: string;
   needs_passkey?: boolean;
+  csrf?: string;
 }
 
 export interface Mute {

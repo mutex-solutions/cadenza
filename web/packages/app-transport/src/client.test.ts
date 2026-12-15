@@ -30,6 +30,21 @@ describe("createClient", () => {
     expect(f.calls[0]!.credentials).toBe("include");
   });
 
+  it("learns the CSRF value from /v1/me when the API's cookie is out of reach (split mode)", async () => {
+    const f = fakeFetch({
+      "GET https://api.example.com/v1/me": () => ({ body: { owner_id: "o_1", csrf: "c5rf" } }),
+      "POST https://api.example.com/v1/questions/q_1/answer": () => ({ body: { reply: "r_1" } }),
+      "POST https://api.example.com/v1/auth/logout": () => ({ body: {} }),
+    });
+    const c = createClient({ baseUrl: "https://api.example.com", fetch: f.fetch, csrf: () => undefined });
+    await c.call("answer", { params: { id: "q_1" }, body: { choice: "yes" } });
+    expect(f.calls.map((x) => x.url)).toEqual(["https://api.example.com/v1/me", "https://api.example.com/v1/questions/q_1/answer"]);
+    expect(f.calls[1]!.headers["X-Cadenza-CSRF"]).toBe("c5rf");
+    await c.call("logout");
+    await c.call("answer", { params: { id: "q_1" }, body: { choice: "yes" } });
+    expect(f.calls.filter((x) => x.url.endsWith("/v1/me"))).toHaveLength(2);
+  });
+
   it("sends a typed query string, leaving out unset fields", async () => {
     const f = fakeFetch({ "GET /v1/library": () => ({ body: { items: [], as_of: 0 } }) });
     const c = createClient({ fetch: f.fetch });

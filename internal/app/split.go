@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/mutex-solutions/cadenza/internal/adapters/httpapi"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/blob/diskblob"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/legal"
@@ -54,7 +55,7 @@ func (c *crossOrigin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodOptions && r.Header.Get("Access-Control-Request-Method") != "" {
 		h.Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE")
 		h.Set("Access-Control-Allow-Headers", "Content-Type, Authorization, Last-Event-ID, "+spec.HeaderRequestID+
-			", x-amz-checksum-sha256")
+			", "+httpapi.HeaderCSRF+", x-amz-checksum-sha256")
 		h.Set("Access-Control-Max-Age", corsMaxAge)
 		w.WriteHeader(http.StatusNoContent)
 		return

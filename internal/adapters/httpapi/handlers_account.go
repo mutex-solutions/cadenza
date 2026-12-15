@@ -22,7 +22,11 @@ func (a *API) accountHandlers() map[string]handler {
 	return map[string]handler{
 		"me": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			out, err := a.d.Accounts.Me(r.Context(), p.Owner)
-			return reply(w, specmap.MeToSpec(out), err)
+			me := specmap.MeToSpec(out)
+			if session := a.cookieValue(r, CookieName); session != "" && bearer(r) == "" {
+				me.CSRF = csrfToken(session)
+			}
+			return reply(w, me, err)
 		},
 		"server-mode": func(w http.ResponseWriter, _ *http.Request, _ *accessdomain.Principal) error {
 			return ok(w, specmap.ServerModeToSpec(a.d.Accounts.ServerMode()))

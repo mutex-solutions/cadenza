@@ -92,7 +92,7 @@ func InviteOutputToSpec(v account.InviteOutput) spec.InviteOutput {
 
 // MeToSpec converts the use case's Me to the contract's.
 func MeToSpec(v account.Me) spec.Me {
-	return spec.Me(v)
+	return spec.Me{OwnerID: v.OwnerID, Role: v.Role, Email: v.Email, Name: v.Name, Mode: v.Mode, NeedsPasskey: v.NeedsPasskey}
 }
 
 // ReportResolveInputFromSpec converts the contract's ReportResolveInput to the use case's.

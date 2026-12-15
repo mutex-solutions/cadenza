@@ -94,7 +94,8 @@ func TestSplitServerAllowsOnlyTheWebApp(t *testing.T) {
 		"Access-Control-Request-Headers", "content-type")
 	if pre.StatusCode != 204 || pre.Header.Get("Access-Control-Allow-Origin") != webURL ||
 		pre.Header.Get("Access-Control-Allow-Credentials") != "true" ||
-		!strings.Contains(pre.Header.Get("Access-Control-Allow-Headers"), "Content-Type") {
+		!strings.Contains(pre.Header.Get("Access-Control-Allow-Headers"), "Content-Type") ||
+		!strings.Contains(pre.Header.Get("Access-Control-Allow-Headers"), "X-Cadenza-CSRF") {
 		t.Fatalf("preflight: %d %v", pre.StatusCode, pre.Header)
 	}
 	get := do(t, http.MethodGet, srv.URL+"/v1/version", "Origin", webURL)
