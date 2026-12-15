@@ -10,7 +10,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
-	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
 var (
@@ -84,18 +84,18 @@ func (c *content) summary() string {
 
 // attachments returns one to three attachments: mostly filled templates,
 // sometimes a file.
-func (c *content) attachments(blobs *knownBlobs) []spec.Attachment {
+func (c *content) attachments(blobs *knownBlobs) []library.AttachmentInput {
 	n := 1 + c.rng.IntN(3)
-	out := make([]spec.Attachment, 0, n)
+	out := make([]library.AttachmentInput, 0, n)
 	for range n {
 		if c.chance(0.35) {
 			f := c.files[c.rng.IntN(len(c.files))]
 			blobs.add(f)
-			out = append(out, spec.Attachment{File: &f})
+			out = append(out, library.AttachmentInput{File: &f})
 			continue
 		}
 		t := c.templates[c.rng.IntN(len(c.templates))]
-		out = append(out, spec.Attachment{Template: t.name, Data: t.data})
+		out = append(out, library.AttachmentInput{Template: t.name, Data: t.data})
 	}
 	return out
 }

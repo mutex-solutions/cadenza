@@ -144,7 +144,7 @@ const (
 func (s *Service) Handle(ctx context.Context, e eventlogdomain.Event) error {
 	var body string
 	switch e.Kind {
-	case spec.EventQuestionAsked, spec.EventPostAdded, spec.EventThreadReady, eventlogdomain.EventAccessRequested:
+	case eventlogdomain.EventQuestionAsked, eventlogdomain.EventPostAdded, eventlogdomain.EventThreadReady, eventlogdomain.EventAccessRequested:
 	default:
 		return nil
 	}
@@ -155,9 +155,9 @@ func (s *Service) Handle(ctx context.Context, e eventlogdomain.Event) error {
 	switch e.Kind {
 	case eventlogdomain.EventAccessRequested:
 		body = bodyRequest
-	case spec.EventQuestionAsked:
+	case eventlogdomain.EventQuestionAsked:
 		body = questionBody(info)
-	case spec.EventPostAdded:
+	case eventlogdomain.EventPostAdded:
 		if !info.FirstPost {
 			last, err := s.repo.LastSentForThread(ctx, e.Owner, e.ThreadID)
 			if err != nil {
@@ -168,7 +168,7 @@ func (s *Service) Handle(ctx context.Context, e eventlogdomain.Event) error {
 			}
 		}
 		body = "Posted work to look at."
-	case spec.EventThreadReady:
+	case eventlogdomain.EventThreadReady:
 		body = "Finished: ready for your review."
 	}
 	msg := Message{Title: Title(info.Agent, info.Machine, info.Title), Body: body, ThreadID: e.ThreadID, URL: "/t/" + e.ThreadID}

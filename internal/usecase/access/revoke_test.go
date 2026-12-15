@@ -9,6 +9,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
 
@@ -22,8 +23,8 @@ func TestRevokeEndsTheSessionsAccess(t *testing.T) {
 	macKey := e.Machine(t, "macbook")
 	_, reader := e.Session(t, macKey, "reader")
 	ref := e.UploadAs(t, author, "a.html", media.TypeHTML, []byte("<p>a"))
-	one, _ := e.Library.Show(ctx, author, spec.ShowInput{Title: "one", RetryID: "r1", Attachments: []spec.Attachment{{File: &ref}}})
-	two, _ := e.Library.Show(ctx, author, spec.ShowInput{Title: "two", NewThread: true, RetryID: "r2", Attachments: []spec.Attachment{{File: &ref}}})
+	one, _ := e.Library.Show(ctx, author, library.ShowInput{Title: "one", RetryID: "r1", Attachments: []library.AttachmentInput{{File: &ref}}})
+	two, _ := e.Library.Show(ctx, author, library.ShowInput{Title: "two", NewThread: true, RetryID: "r2", Attachments: []library.AttachmentInput{{File: &ref}}})
 	if _, err := e.Permission.AddGrant(ctx, owner, permission.GrantInput{ArtifactID: one.ThreadID, Scope: permissiondomain.ScopeSession, SubjectID: reader.SessionID}); err != nil {
 		t.Fatal(err)
 	}

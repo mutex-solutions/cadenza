@@ -10,10 +10,10 @@ import (
 	"unicode"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
@@ -76,7 +76,7 @@ func buildLibraryFixture(t *testing.T, s Store) *libraryFixture {
 		f.sessions = append(f.sessions, as.ID)
 		actors = append(actors, library.Actor{Owner: owner, SessionID: as.ID, MachineID: as.MachineID, Agent: se.agent})
 	}
-	statuses := []string{spec.ThreadActive, spec.ThreadApproved, spec.ThreadReady, spec.ThreadArchived, spec.ThreadActive}
+	statuses := []string{librarydomain.ThreadActive, librarydomain.ThreadApproved, librarydomain.ThreadReady, librarydomain.ThreadArchived, librarydomain.ThreadActive}
 	for i := range 24 {
 		se := sessions[i%len(sessions)]
 		// Every fourth pair shares a millisecond, so pages break ties by id.
@@ -94,7 +94,7 @@ func buildLibraryFixture(t *testing.T, s Store) *libraryFixture {
 		ref.blocks = addFixturePosts(t, s, th, i)
 		if i%3 == 0 {
 			must(t, s.Library().CreateQuestion(ctx, &library.Question{ID: kernel.NewID("q"), Owner: owner, ThreadID: th.ID,
-				SessionID: th.SessionID, Text: "which?", Status: spec.QuestionOpen, RetryID: kernel.NewID("r"), CreatedAt: at}))
+				SessionID: th.SessionID, Text: "which?", Status: librarydomain.QuestionOpen, RetryID: kernel.NewID("r"), CreatedAt: at}))
 			ref.open = 1
 		}
 		if i%4 == 1 {
@@ -206,11 +206,11 @@ func addOtherOwner(t *testing.T, s Store) {
 }
 
 // expect is what a page walk and the counts should return for f.
-func (fx *libraryFixture) expect(f library.Filter) (ids []string, counts spec.LibraryCounts) {
+func (fx *libraryFixture) expect(f library.Filter) (ids []string, counts library.LibraryCounts) {
 	var rows []library.CountRow
 	var keep []refThread
 	for _, r := range fx.threads {
-		if !f.Archived && r.status == spec.ThreadArchived {
+		if !f.Archived && r.status == librarydomain.ThreadArchived {
 			continue
 		}
 		match := r.matches(f)
@@ -260,9 +260,9 @@ func (r refThread) madeBy(who string) bool {
 	switch who {
 	case "":
 		return true
-	case spec.WhoAgents:
+	case librarydomain.WhoAgents:
 		return r.author == permissiondomain.AuthorAgent
-	case spec.WhoYours:
+	case librarydomain.WhoYours:
 		return r.author == permissiondomain.AuthorOwner
 	}
 	return false
@@ -271,9 +271,9 @@ func (r refThread) madeBy(who string) bool {
 // also is one Also choice: nothing has a public copy yet.
 func (r refThread) also(a string) bool {
 	switch a {
-	case spec.AlsoApproved:
-		return r.status == spec.ThreadApproved
-	case spec.AlsoReadable:
+	case librarydomain.AlsoApproved:
+		return r.status == librarydomain.ThreadApproved
+	case librarydomain.AlsoReadable:
 		return r.readable
 	}
 	return false

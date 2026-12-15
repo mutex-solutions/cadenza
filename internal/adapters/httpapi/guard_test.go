@@ -8,6 +8,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
 
@@ -32,19 +33,19 @@ func newGuarded(t *testing.T) *guarded {
 	authorKey, a := h.Session(t, vm0, "author")
 	intruderKey, intruder := h.Session(t, h.Machine(t, "macbook"), "intruder")
 	ref := h.UploadAs(t, a, "shot.webp", media.TypeWebP, []byte("pixels"))
-	show, err := h.Library.Show(ctx, a, spec.ShowInput{Title: "Checkout", RetryID: "r1", Attachments: []spec.Attachment{{File: &ref}}})
+	show, err := h.Library.Show(ctx, a, library.ShowInput{Title: "Checkout", RetryID: "r1", Attachments: []library.AttachmentInput{{File: &ref}}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	ask, err := h.Library.Ask(ctx, a, spec.AskInput{Text: "Keep it?", RetryID: "q1"})
+	ask, err := h.Library.Ask(ctx, a, library.AskInput{Text: "Keep it?", RetryID: "q1"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	note, err := h.Library.AddReply(ctx, owner, spec.ReplyInput{PostID: show.PostID, Kind: spec.ReplyNote, Text: "nice"})
+	note, err := h.Library.AddReply(ctx, owner, library.ReplyInput{PostID: show.PostID, Kind: spec.ReplyNote, Text: "nice"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	secret, err := h.Library.Show(ctx, a, spec.ShowInput{Title: "Secret", NewThread: true, RetryID: "r2", Attachments: []spec.Attachment{{File: &ref}}})
+	secret, err := h.Library.Show(ctx, a, library.ShowInput{Title: "Secret", NewThread: true, RetryID: "r2", Attachments: []library.AttachmentInput{{File: &ref}}})
 	if err != nil {
 		t.Fatal(err)
 	}

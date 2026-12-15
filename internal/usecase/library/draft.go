@@ -6,7 +6,6 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 // Draft is a canvas the owner is writing (R2, R3): saved as they type,
@@ -47,7 +46,7 @@ func (c DraftContent) check() error {
 	if err := checkText("title", c.Title, false, MaxTitle); err != nil {
 		return err
 	}
-	if err := checkText("body", c.Body, false, spec.MaxCanvasBody); err != nil {
+	if err := checkText("body", c.Body, false, MaxCanvasBody); err != nil {
 		return err
 	}
 	return checkFiles(c.Files)
@@ -75,12 +74,12 @@ func (d *Draft) publishable() error {
 }
 
 // Wire is the draft as the API shows it.
-func (d *Draft) Wire() spec.Draft {
+func (d *Draft) Wire() DraftView {
 	files := d.Files
 	if files == nil {
 		files = []media.FileRef{}
 	}
-	return spec.Draft{ID: d.ID, ArtifactID: d.ArtifactID, Title: d.Title, Body: d.Body, Files: files,
+	return DraftView{ID: d.ID, ArtifactID: d.ArtifactID, Title: d.Title, Body: d.Body, Files: files,
 		CreatedAt: kernel.Millis(d.CreatedAt), UpdatedAt: kernel.Millis(d.UpdatedAt)}
 }
 

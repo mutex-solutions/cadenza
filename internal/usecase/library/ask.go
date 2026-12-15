@@ -4,19 +4,20 @@ import (
 	"context"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 // Ask creates a question and returns at once (plan D12).
-func (s *Service) Ask(ctx context.Context, a Actor, in spec.AskInput) (spec.AskOutput, error) {
+func (s *Service) Ask(ctx context.Context, a Actor, in AskInput) (AskOutput, error) {
 	if err := checkAsk(in); err != nil {
-		return spec.AskOutput{}, err
+		return AskOutput{}, err
 	}
 	if prev, err := s.store.GetQuestionByRetry(ctx, a.Owner, a.SessionID, in.RetryID); err == nil {
-		return spec.AskOutput{QuestionID: prev.ID, ThreadID: prev.ThreadID, URL: s.threadURL(prev.ThreadID)}, nil
+		return AskOutput{QuestionID: prev.ID, ThreadID: prev.ThreadID, URL: s.threadURL(prev.ThreadID)}, nil
 	} else if !kernel.Is(err, kernel.KindNotFound) {
-		return spec.AskOutput{}, err
+		return AskOutput{}, err
 	}
 	// A question or post the ask names decides the thread, so then the
 	// policy covers every artifact.
@@ -24,7 +25,7 @@ func (s *Service) Ask(ctx context.Context, a Actor, in spec.AskInput) (spec.AskO
 	if in.Replaces != "" || in.PostID != "" {
 		hint = ""
 	}
-	var out spec.AskOutput
+	var out AskOutput
 	err := s.checked(ctx, a, hint, func(g *gate) error {
 		return s.tx(ctx, func(r Repo, rec *recorder) error {
 			var err error
@@ -36,11 +37,11 @@ func (s *Service) Ask(ctx context.Context, a Actor, in spec.AskInput) (spec.AskO
 }
 
 // askIn asks the question inside the transaction.
-func (s *Service) askIn(ctx context.Context, r Repo, rec *recorder, a Actor, g *gate, in spec.AskInput) (spec.AskOutput, error) {
+func (s *Service) askIn(ctx context.Context, r Repo, rec *recorder, a Actor, g *gate, in AskInput) (AskOutput, error) {
 	now := s.clock.Now()
 	threadID, replaced, err := s.askTarget(ctx, r, a, g, in)
 	if err != nil {
-		return spec.AskOutput{}, err
+		return AskOutput{}, err
 	}
 	title := in.Title
 	if title == "" {
@@ -48,30 +49,30 @@ func (s *Service) askIn(ctx context.Context, r Repo, rec *recorder, a Actor, g *
 	}
 	t, created, err := s.resolveThread(ctx, r, a, target{id: threadID, forceNew: in.NewThread, title: title, gate: g})
 	if err != nil {
-		return spec.AskOutput{}, err
+		return AskOutput{}, err
 	}
 	if !created {
 		if err := s.adopt(ctx, r, a, t); err != nil {
-			return spec.AskOutput{}, err
+			return AskOutput{}, err
 		}
 	}
 	t.Touch(now)
 	if err := s.saveThread(ctx, r, rec, a, t, created); err != nil {
-		return spec.AskOutput{}, err
+		return AskOutput{}, err
 	}
 	q, err := s.newQuestion(ctx, r, rec, a, t, questionSpec{postID: in.PostID, text: in.Text, choices: in.Choices,
 		waiting: in.Waiting, review: in.Review, notify: in.Notify, retryID: in.RetryID, at: now})
 	if err != nil {
-		return spec.AskOutput{}, err
+		return AskOutput{}, err
 	}
 	if err := s.replace(ctx, r, rec, a, replaced, q); err != nil {
-		return spec.AskOutput{}, err
+		return AskOutput{}, err
 	}
-	return spec.AskOutput{QuestionID: q.ID, ThreadID: t.ID, URL: s.threadURL(t.ID)}, nil
+	return AskOutput{QuestionID: q.ID, ThreadID: t.ID, URL: s.threadURL(t.ID)}, nil
 }
 
 // checkAsk checks a question's fields before anything is looked up.
-func checkAsk(in spec.AskInput) error {
+func checkAsk(in AskInput) error {
 	if err := checkText("text", in.Text, true, MaxQuestion); err != nil {
 		return err
 	}
@@ -101,7 +102,7 @@ func checkAsk(in spec.AskInput) error {
 // askTarget is the thread a question goes to, from the question it replaces
 // or the post it is about, and the question it replaces. Both must be in a
 // thread the agent may continue; anything else is "not found".
-func (s *Service) askTarget(ctx context.Context, r Repo, a Actor, g *gate, in spec.AskInput) (string, *Question, error) {
+func (s *Service) askTarget(ctx context.Context, r Repo, a Actor, g *gate, in AskInput) (string, *Question, error) {
 	threadID := in.ThreadID
 	var replaced *Question
 	if in.Replaces != "" {
@@ -174,7 +175,7 @@ func (s *Service) replace(ctx context.Context, r Repo, rec *recorder, a Actor, o
 	if err := r.UpdateQuestion(ctx, old); err != nil {
 		return err
 	}
-	_, err := rec.add(ctx, s.event(a, spec.EventQuestionChanged, q.ThreadID, old.ID, now))
+	_, err := rec.add(ctx, s.event(a, eventlogdomain.EventQuestionChanged, q.ThreadID, old.ID, now))
 	return err
 }
 
@@ -190,11 +191,11 @@ type questionSpec struct {
 func (s *Service) newQuestion(ctx context.Context, r Repo, rec *recorder, a Actor, t *Thread, in questionSpec) (*Question, error) {
 	q := &Question{ID: kernel.NewID("q"), Owner: a.Owner, ThreadID: t.ID, PostID: in.postID, SessionID: a.SessionID,
 		Text: in.text, TextHTML: s.render.Render(in.text), Choices: in.choices, Waiting: in.waiting, NotifyTitle: in.notify,
-		Status: spec.QuestionOpen, RetryID: in.retryID, Review: in.review, CreatedAt: in.at}
+		Status: librarydomain.QuestionOpen, RetryID: in.retryID, Review: in.review, CreatedAt: in.at}
 	if err := r.CreateQuestion(ctx, q); err != nil {
 		return nil, err
 	}
-	if _, err := rec.add(ctx, s.event(a, spec.EventQuestionAsked, t.ID, q.ID, in.at)); err != nil {
+	if _, err := rec.add(ctx, s.event(a, eventlogdomain.EventQuestionAsked, t.ID, q.ID, in.at)); err != nil {
 		return nil, err
 	}
 	return q, nil
@@ -204,25 +205,25 @@ func (s *Service) newQuestion(ctx context.Context, r Repo, rec *recorder, a Acto
 // layer waits for events and calls it again. Handing over an answer does not
 // pick it up: the agent acknowledges it (responses-ack) once its files are
 // saved, and an answer the owner took back meanwhile is then "not found".
-func (s *Service) QuestionState(ctx context.Context, a Actor, questionID string) (spec.WaitOutput, *Question, error) {
+func (s *Service) QuestionState(ctx context.Context, a Actor, questionID string) (WaitOutput, *Question, error) {
 	q, err := s.store.GetQuestion(ctx, a.Owner, questionID)
 	if err != nil && !kernel.Is(err, kernel.KindNotFound) {
-		return spec.WaitOutput{}, nil, err
+		return WaitOutput{}, nil, err
 	}
 	n := named{what: "question", id: questionID, threadID: q.threadOf(), loadErr: err, holderOnly: true}
 	if err := s.checked(ctx, a, q.threadOf(), func(g *gate) error {
 		return s.inThread(ctx, s.store, a, g, n)
 	}); err != nil {
-		return spec.WaitOutput{}, nil, err
+		return WaitOutput{}, nil, err
 	}
-	out := spec.WaitOutput{QuestionID: q.ID, Status: q.Status, ReplacedBy: q.ReplacedBy}
-	if q.Status != spec.QuestionAnswered {
+	out := WaitOutput{QuestionID: q.ID, Status: q.Status, ReplacedBy: q.ReplacedBy}
+	if q.Status != librarydomain.QuestionAnswered {
 		return out, q, nil
 	}
 	rep, err := s.store.AnswerFor(ctx, a.Owner, q.ID)
 	if kernel.Is(err, kernel.KindNotFound) {
 		// Taken back between the two reads: the question is open again.
-		out.Status = spec.QuestionOpen
+		out.Status = librarydomain.QuestionOpen
 		return out, q, nil
 	}
 	if err != nil {

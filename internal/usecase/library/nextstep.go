@@ -4,12 +4,12 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 )
 
 // NextStep is the one sentence at the top of `cadenza inbox`, telling the
 // agent what to do with what the owner sent (idea from Crit and Plannotator).
-func NextStep(items []spec.Response) string {
+func NextStep(items []Response) string {
 	if len(items) == 0 {
 		return "Nothing new from the owner. Carry on."
 	}
@@ -18,17 +18,17 @@ func NextStep(items []spec.Response) string {
 	for _, it := range items {
 		// A verdict, or the answer to a review; the latest one wins.
 		if it.Verdict != "" {
-			approved = it.Verdict == spec.VerdictApprove
-			changes = it.Verdict == spec.VerdictRequestChanges
+			approved = it.Verdict == librarydomain.VerdictApprove
+			changes = it.Verdict == librarydomain.VerdictRequestChanges
 		}
 		switch it.Kind {
-		case spec.ReplyAnswer:
+		case librarydomain.ReplyAnswer:
 			answers++
-		case spec.ReplyComment:
+		case librarydomain.ReplyComment:
 			comments++
-		case spec.ReplyNote:
+		case librarydomain.ReplyNote:
 			notes++
-		case spec.ReplySketch:
+		case librarydomain.ReplySketch:
 			sketches++
 		}
 	}

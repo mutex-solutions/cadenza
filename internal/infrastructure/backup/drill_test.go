@@ -180,11 +180,11 @@ func seed(t *testing.T, st stores, blobDir, title string) {
 	a := library.Actor{Owner: p.Owner, SessionID: p.SessionID, MachineID: p.MachineID, MachineName: p.MachineName, Agent: p.Agent}
 	page := []byte("<p>" + title + "</p>")
 	ref := putBlob(t, blobDir, page)
-	show, err := lib.Show(ctx, a, spec.ShowInput{Title: title, RetryID: "r-" + title, Attachments: []spec.Attachment{{File: &ref}}})
+	show, err := lib.Show(ctx, a, library.ShowInput{Title: title, RetryID: "r-" + title, Attachments: []library.AttachmentInput{{File: &ref}}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	q, err := lib.Ask(ctx, a, spec.AskInput{PostID: show.PostID, Text: "Ship it?", Choices: []string{"yes", "no"}, RetryID: "q-" + title})
+	q, err := lib.Ask(ctx, a, library.AskInput{PostID: show.PostID, Text: "Ship it?", Choices: []string{"yes", "no"}, RetryID: "q-" + title})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -200,17 +200,17 @@ func seed(t *testing.T, st stores, blobDir, title string) {
 // upload.
 func seedOwnerWork(t *testing.T, lib *library.Service, owner kernel.OwnerID, question string, ref media.FileRef, title string) {
 	t.Helper()
-	up, err := lib.Upload(ctx, owner, spec.UploadArtifactInput{Title: "Brand " + title, Files: []media.FileRef{ref}})
+	up, err := lib.Upload(ctx, owner, library.UploadArtifactInput{Title: "Brand " + title, Files: []media.FileRef{ref}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := lib.SaveDraft(ctx, owner, spec.DraftInput{Title: "Notes " + title, Body: "draft", Files: []media.FileRef{ref}}); err != nil {
+	if _, err := lib.SaveDraft(ctx, owner, library.DraftInput{Title: "Notes " + title, Body: "draft", Files: []media.FileRef{ref}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := lib.Answer(ctx, owner, question, spec.AnswerInput{Choice: "yes", Text: "go", Artifacts: []string{up.ArtifactID}}); err != nil {
+	if _, err := lib.Answer(ctx, owner, question, library.AnswerInput{Choice: "yes", Text: "go", Artifacts: []string{up.ArtifactID}}); err != nil {
 		t.Fatal(err)
 	}
-	gone, err := lib.Upload(ctx, owner, spec.UploadArtifactInput{Title: "Old " + title, Files: []media.FileRef{ref}})
+	gone, err := lib.Upload(ctx, owner, library.UploadArtifactInput{Title: "Old " + title, Files: []media.FileRef{ref}})
 	if err != nil {
 		t.Fatal(err)
 	}

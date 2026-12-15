@@ -5,8 +5,8 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 // Drafts are private to the owner (R3): only these owner calls read them,
@@ -17,13 +17,13 @@ import (
 // SaveDraft saves a canvas draft as the owner types: the draft id names an
 // existing draft; without one, a new draft starts, or for a published
 // canvas its draft (one per canvas) is updated.
-func (s *Service) SaveDraft(ctx context.Context, owner kernel.OwnerID, in spec.DraftInput) (spec.DraftOutput, error) {
+func (s *Service) SaveDraft(ctx context.Context, owner kernel.OwnerID, in DraftInput) (DraftOutput, error) {
 	c := DraftContent{Title: in.Title, Body: in.Body, Files: in.Files}
 	if err := c.check(); err != nil {
-		return spec.DraftOutput{}, err
+		return DraftOutput{}, err
 	}
 	if err := s.files.Confirm(ctx, owner, withPreviews(in.Files)); err != nil {
-		return spec.DraftOutput{}, err
+		return DraftOutput{}, err
 	}
 	now := s.clock.Now()
 	var d *Draft
@@ -44,14 +44,14 @@ func (s *Service) SaveDraft(ctx context.Context, owner kernel.OwnerID, in spec.D
 		return err
 	})
 	if err != nil {
-		return spec.DraftOutput{}, err
+		return DraftOutput{}, err
 	}
-	return spec.DraftOutput{ID: d.ID, UpdatedAt: kernel.Millis(d.UpdatedAt)}, nil
+	return DraftOutput{ID: d.ID, UpdatedAt: kernel.Millis(d.UpdatedAt)}, nil
 }
 
 // draftFor is the draft a save goes to, already holding the new content,
 // and whether it is new.
-func (s *Service) draftFor(ctx context.Context, r Repo, owner kernel.OwnerID, in spec.DraftInput, now time.Time) (*Draft, bool, error) {
+func (s *Service) draftFor(ctx context.Context, r Repo, owner kernel.OwnerID, in DraftInput, now time.Time) (*Draft, bool, error) {
 	c := DraftContent{Title: in.Title, Body: in.Body, Files: in.Files}
 	var d *Draft
 	var err error
@@ -81,7 +81,7 @@ func newDraft(ctx context.Context, r Repo, owner kernel.OwnerID, artifactID stri
 	if err != nil {
 		return nil, false, err
 	}
-	if n >= spec.MaxDrafts {
+	if n >= MaxDrafts {
 		return nil, false, kernel.Conflict("you have %d drafts, the most Cadenza keeps", n).
 			WithFix("publish or discard some drafts, then start a new one")
 	}
@@ -96,31 +96,31 @@ func canvasToDraft(ctx context.Context, r Repo, owner kernel.OwnerID, artifactID
 	if err != nil {
 		return err
 	}
-	if !t.OwnerMade() || t.Kind != spec.KindCanvas {
+	if !t.OwnerMade() || t.Kind != librarydomain.KindCanvas {
 		return kernel.Invalid("%s is not one of your canvases; only canvases have drafts", artifactID)
 	}
 	return nil
 }
 
 // Draft is one of the owner's drafts.
-func (s *Service) Draft(ctx context.Context, owner kernel.OwnerID, id string) (spec.Draft, error) {
+func (s *Service) Draft(ctx context.Context, owner kernel.OwnerID, id string) (DraftView, error) {
 	d, err := s.store.GetDraft(ctx, owner, id)
 	if err != nil {
-		return spec.Draft{}, err
+		return DraftView{}, err
 	}
 	return d.Wire(), nil
 }
 
 // Drafts lists the owner's drafts, newest change first: new canvases show
 // at the top of the library until published or discarded.
-func (s *Service) Drafts(ctx context.Context, owner kernel.OwnerID) (spec.DraftList, error) {
+func (s *Service) Drafts(ctx context.Context, owner kernel.OwnerID) (DraftList, error) {
 	ds, err := s.store.ListDrafts(ctx, owner)
 	if err != nil {
-		return spec.DraftList{}, err
+		return DraftList{}, err
 	}
-	out := spec.DraftList{Drafts: make([]spec.DraftSummary, 0, len(ds))}
+	out := DraftList{Drafts: make([]DraftSummary, 0, len(ds))}
 	for _, d := range ds {
-		out.Drafts = append(out.Drafts, spec.DraftSummary{ID: d.ID, ArtifactID: d.ArtifactID, Title: d.Title,
+		out.Drafts = append(out.Drafts, DraftSummary{ID: d.ID, ArtifactID: d.ArtifactID, Title: d.Title,
 			UpdatedAt: kernel.Millis(d.UpdatedAt)})
 	}
 	return out, nil
@@ -148,5 +148,5 @@ func (s *Service) removeDraft(ctx context.Context, r Repo, rec *recorder, d *Dra
 }
 
 func draftEvent(d *Draft, artifactID string, at time.Time) eventlogdomain.Event {
-	return eventlogdomain.Event{Owner: d.Owner, Kind: spec.EventDraftChanged, ThreadID: artifactID, RefID: d.ID, At: at}
+	return eventlogdomain.Event{Owner: d.Owner, Kind: eventlogdomain.EventDraftChanged, ThreadID: artifactID, RefID: d.ID, At: at}
 }

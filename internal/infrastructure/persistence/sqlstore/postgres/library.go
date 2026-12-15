@@ -12,7 +12,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/postgres/db"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -241,7 +240,7 @@ func (r *repo) ListPosts(ctx context.Context, owner kernel.OwnerID, threadID str
 // ---- library: replies
 
 func toReply(x db.Reply) (*library.Reply, error) {
-	spot, err := fromJSON[*spec.Spot](x.Spot)
+	spot, err := fromJSON[*library.Spot](x.Spot)
 	if err != nil {
 		return nil, kernel.Internal(err, "decode spot")
 	}

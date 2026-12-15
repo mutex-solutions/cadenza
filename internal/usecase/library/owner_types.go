@@ -1,0 +1,89 @@
+package library
+
+import (
+	"encoding/json"
+	"github.com/mutex-solutions/cadenza/internal/media"
+)
+
+// ThreadView is everything the apps need to show one thread.
+type ThreadView struct {
+	Thread    ThreadSummary  `json:"thread"`
+	Posts     []PostView     `json:"posts"`
+	Questions []QuestionView `json:"questions"`
+	Replies   []ReplyView    `json:"replies"`
+	// Origin is set on an artifact opened from a .cadenza file.
+	Origin *FileOrigin `json:"origin,omitempty"`
+}
+
+// PostView is one post as the owner sees it.
+type PostView struct {
+	ID          string           `json:"id"`
+	Seq         int              `json:"seq"`
+	Title       string           `json:"title"`
+	Summary     string           `json:"summary,omitempty"` // the Markdown source: a canvas body, for editing
+	SummaryHTML string           `json:"summary_html,omitempty"`
+	Attachments []AttachmentView `json:"attachments"`
+	CreatedAt   int64            `json:"created_at"`
+}
+
+// AttachmentView is a stored attachment. For templates, Data is the filled
+// data with markdown slots already rendered to sanitized HTML.
+type AttachmentView struct {
+	Index    int             `json:"index"`
+	Template string          `json:"template,omitempty"`
+	Version  int             `json:"version,omitempty"`
+	Data     json.RawMessage `json:"data,omitempty"`
+	File     *media.FileRef  `json:"file,omitempty"`
+}
+
+// QuestionView is one question as the owner sees it.
+type QuestionView struct {
+	ID         string   `json:"id"`
+	PostID     string   `json:"post_id,omitempty"`
+	TextHTML   string   `json:"text_html"`
+	Choices    []string `json:"choices,omitempty"`
+	Waiting    bool     `json:"waiting"`
+	Status     string   `json:"status"`
+	ReplacedBy string   `json:"replaced_by,omitempty"`
+	// Review: the agent asks for the owner's OK, answered with a verdict.
+	Review    bool  `json:"review,omitempty"`
+	CreatedAt int64 `json:"created_at"`
+}
+
+// ReplyView is one owner reply with the agent's answer and delivery state.
+type ReplyView struct {
+	Response
+	AgentReply   string `json:"agent_reply,omitempty"`
+	AgentReplyAt int64  `json:"agent_reply_at,omitempty"`
+	Delivered    bool   `json:"delivered"`
+}
+
+// AnswerInput answers a question. A review question takes a Verdict
+// (approve, or request_changes, usually with Text) instead of a choice.
+type AnswerInput struct {
+	Choice  string          `json:"choice,omitempty"`
+	Text    string          `json:"text,omitempty"`
+	Verdict string          `json:"verdict,omitempty"`
+	Files   []media.FileRef `json:"files,omitempty"`
+	// Artifacts are your uploads and canvases to attach: agents on the
+	// asking agent's machine get access to each (R16).
+	Artifacts []string `json:"artifacts,omitempty"`
+}
+
+// ReplyInput is a note, verdict, pinned comment or sketch on a post.
+type ReplyInput struct {
+	PostID  string          `json:"post_id"`
+	Kind    string          `json:"kind"`
+	Text    string          `json:"text,omitempty"`
+	Verdict string          `json:"verdict,omitempty"`
+	Spot    *Spot           `json:"spot,omitempty"`
+	Files   []media.FileRef `json:"files,omitempty"`
+	Extra   json.RawMessage `json:"extra,omitempty"` // sketch: text labels
+	// Artifacts are your uploads and canvases to attach, as in AnswerInput.
+	Artifacts []string `json:"artifacts,omitempty"`
+}
+
+// ReplyOutput is the reply the owner just added.
+type ReplyOutput struct {
+	ReplyID string `json:"reply"`
+}

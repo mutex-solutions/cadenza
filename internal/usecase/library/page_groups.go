@@ -3,21 +3,21 @@ package library
 import (
 	"sort"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 // Groups returns the row's group keys for each Group by choice (R87).
-func (r PageRow) Groups() spec.LibraryGroups {
+func (r PageRow) Groups() LibraryGroups {
 	if r.Author == permissiondomain.AuthorOwner {
-		return spec.LibraryGroups{Machine: spec.GroupYours, Author: spec.GroupYours}
+		return LibraryGroups{Machine: librarydomain.GroupYours, Author: librarydomain.GroupYours}
 	}
-	return spec.LibraryGroups{Machine: spec.GroupMachinePrefix + r.MachineID, Author: spec.GroupAgents}
+	return LibraryGroups{Machine: librarydomain.GroupMachinePrefix + r.MachineID, Author: librarydomain.GroupAgents}
 }
 
 // Item converts a row to its wire form.
-func (r PageRow) Item() spec.LibraryItem {
-	return spec.LibraryItem{ThreadSummary: r.Summary(), MachineID: r.MachineID, SessionID: r.SessionID, Repo: r.Repo,
+func (r PageRow) Item() LibraryItem {
+	return LibraryItem{ThreadSummary: r.Summary(), MachineID: r.MachineID, SessionID: r.SessionID, Repo: r.Repo,
 		Author: r.Author, Starred: r.Starred, NeedsYou: r.NeedsYou, Groups: r.Groups()}
 }
 
@@ -26,11 +26,11 @@ func (r PageRow) Item() spec.LibraryItem {
 // yours, then machines in the order they were paired, then shared with you;
 // Group by Author is yours, agents, shared. A group with no artifacts is
 // left out, one with artifacts but no matches stays (its heading can say so).
-func FoldCounts(rows []CountRow) spec.LibraryCounts {
-	c := spec.LibraryCounts{Machines: []spec.LibraryGroupCount{}, Authors: []spec.LibraryGroupCount{}}
-	machines := map[string]*spec.LibraryGroupCount{}
+func FoldCounts(rows []CountRow) LibraryCounts {
+	c := LibraryCounts{Machines: []LibraryGroupCount{}, Authors: []LibraryGroupCount{}}
+	machines := map[string]*LibraryGroupCount{}
 	paired := map[string]int64{}
-	authors := map[string]*spec.LibraryGroupCount{}
+	authors := map[string]*LibraryGroupCount{}
 	for _, r := range rows {
 		c.Total += r.Total
 		c.Matching += r.Matching
@@ -54,7 +54,7 @@ func FoldCounts(rows []CountRow) spec.LibraryCounts {
 	for _, k := range keys {
 		c.Machines = append(c.Machines, *machines[k])
 	}
-	for _, k := range []string{spec.GroupYours, spec.GroupAgents, spec.GroupShared} {
+	for _, k := range []string{librarydomain.GroupYours, librarydomain.GroupAgents, librarydomain.GroupShared} {
 		if a, ok := authors[k]; ok {
 			c.Authors = append(c.Authors, *a)
 		}
@@ -62,16 +62,16 @@ func FoldCounts(rows []CountRow) spec.LibraryCounts {
 	return c
 }
 
-func group(m map[string]*spec.LibraryGroupCount, key string) *spec.LibraryGroupCount {
+func group(m map[string]*LibraryGroupCount, key string) *LibraryGroupCount {
 	g, ok := m[key]
 	if !ok {
-		g = &spec.LibraryGroupCount{Key: key}
+		g = &LibraryGroupCount{Key: key}
 		m[key] = g
 	}
 	return g
 }
 
-func add(g *spec.LibraryGroupCount, r CountRow) {
+func add(g *LibraryGroupCount, r CountRow) {
 	g.Total += r.Total
 	g.Matching += r.Matching
 	g.NeedsYou += r.MatchingNeedsYou
@@ -83,9 +83,9 @@ func add(g *spec.LibraryGroupCount, r CountRow) {
 func machineBefore(a, b string, paired map[string]int64) bool {
 	rank := func(k string) int {
 		switch k {
-		case spec.GroupYours:
+		case librarydomain.GroupYours:
 			return 0
-		case spec.GroupShared:
+		case librarydomain.GroupShared:
 			return 2
 		}
 		return 1

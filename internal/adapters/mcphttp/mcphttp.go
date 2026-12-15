@@ -80,11 +80,11 @@ func (b *backend) Show(ctx context.Context, in mcptools.ShowArgs) (any, error) {
 		show.Attachments = append(show.Attachments, spec.Attachment{File: &f})
 	}
 	show.RetryID = mcptools.RetryID(in)
-	return b.d.Library.Show(ctx, b.actor(), show)
+	return specmap.Result(specmap.ShowOutputToSpec)(b.d.Library.Show(ctx, b.actor(), specmap.ShowInputFromSpec(show)))
 }
 
 func (b *backend) Ask(ctx context.Context, in spec.AskInput) (any, error) {
-	return b.d.Library.Ask(ctx, b.actor(), in)
+	return specmap.Result(specmap.AskOutputToSpec)(b.d.Library.Ask(ctx, b.actor(), specmap.AskInputFromSpec(in)))
 }
 
 // Wait polls the question until it changes or d passes.
@@ -96,15 +96,15 @@ func (b *backend) Wait(ctx context.Context, id string, d time.Duration) (any, er
 			// A cloud agent gets files by signed link itself: delivered now.
 			// Taken back at that moment: the question is open again.
 			if err = b.d.Library.AckReplies(ctx, b.actor(), 0, []string{out.Answer.ID}); kernel.Is(err, kernel.KindNotFound) {
-				out, err = spec.WaitOutput{QuestionID: out.QuestionID, Status: spec.QuestionOpen}, nil
+				out, err = library.WaitOutput{QuestionID: out.QuestionID, Status: spec.QuestionOpen}, nil
 			}
 		}
 		if err != nil || out.Status != spec.QuestionOpen || !time.Now().Before(deadline) {
-			return out, err
+			return specmap.WaitOutputToSpec(out), err
 		}
 		select {
 		case <-ctx.Done():
-			return out, nil
+			return specmap.WaitOutputToSpec(out), nil
 		case <-time.After(min(time.Second, time.Until(deadline))):
 		}
 	}
@@ -117,12 +117,13 @@ func (b *backend) Responses(ctx context.Context) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if len(out.Items) > 0 || len(out.Updates) > 0 {
-		if err := b.d.Library.Acknowledge(ctx, b.actor(), mcptools.Acknowledgement(out)); err != nil {
+	wire := specmap.ResponsesOutputToSpec(out)
+	if len(wire.Items) > 0 || len(wire.Updates) > 0 {
+		if err := b.d.Library.Acknowledge(ctx, b.actor(), specmap.AckInputFromSpec(mcptools.Acknowledgement(wire))); err != nil {
 			return nil, err
 		}
 	}
-	return out, nil
+	return wire, nil
 }
 
 func (b *backend) Reply(ctx context.Context, id, text string) (any, error) {
@@ -134,11 +135,11 @@ func (b *backend) Done(ctx context.Context, threadID, summary string) (any, erro
 }
 
 func (b *backend) Threads(ctx context.Context) (any, error) {
-	return b.d.Library.AgentThreads(ctx, b.actor())
+	return specmap.Result(specmap.ThreadListToSpec)(b.d.Library.AgentThreads(ctx, b.actor()))
 }
 
 func (b *backend) List(ctx context.Context) (any, error) {
-	return b.d.Library.Artifacts(ctx, b.actor())
+	return specmap.Result(specmap.ArtifactListToSpec)(b.d.Library.Artifacts(ctx, b.actor()))
 }
 
 // Open reads an artifact or asks for it; a cloud agent gets its files by
@@ -148,18 +149,18 @@ func (b *backend) Open(ctx context.Context, in mcptools.OpenArgs) (any, error) {
 	if err != nil || out.Content == nil || out.Content.Version == 0 {
 		return out, err
 	}
-	return out, b.d.Library.Acknowledge(ctx, b.actor(), mcptools.OpenedVersion(out.Content))
+	return out, b.d.Library.Acknowledge(ctx, b.actor(), specmap.AckInputFromSpec(mcptools.OpenedVersion(out.Content)))
 }
 
 // opener reaches artifacts through the library as the backend's session.
 type opener struct{ b *backend }
 
 func (o opener) List(ctx context.Context) (spec.ArtifactList, error) {
-	return o.b.d.Library.Artifacts(ctx, o.b.actor())
+	return specmap.Result(specmap.ArtifactListToSpec)(o.b.d.Library.Artifacts(ctx, o.b.actor()))
 }
 
 func (o opener) Read(ctx context.Context, id string) (spec.ArtifactContent, error) {
-	return o.b.d.Library.ReadArtifact(ctx, o.b.actor(), id)
+	return specmap.Result(specmap.ArtifactContentToSpec)(o.b.d.Library.ReadArtifact(ctx, o.b.actor(), id))
 }
 
 func (o opener) Request(ctx context.Context, id, reason string) (spec.OpenRequestOutput, error) {

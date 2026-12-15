@@ -9,6 +9,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
 
@@ -23,8 +24,8 @@ func TestRemoveMachineEndsItsAccess(t *testing.T) {
 	_, reader := e.Session(t, e.Machine(t, "macbook"), "reader")
 	_, other := e.Session(t, e.Machine(t, "vm1"), "other")
 	ref := e.UploadAs(t, author, "a.html", media.TypeHTML, []byte("<p>a"))
-	one, _ := e.Library.Show(ctx, author, spec.ShowInput{Title: "one", RetryID: "r1", Attachments: []spec.Attachment{{File: &ref}}})
-	two, _ := e.Library.Show(ctx, author, spec.ShowInput{Title: "two", NewThread: true, RetryID: "r2", Attachments: []spec.Attachment{{File: &ref}}})
+	one, _ := e.Library.Show(ctx, author, library.ShowInput{Title: "one", RetryID: "r1", Attachments: []library.AttachmentInput{{File: &ref}}})
+	two, _ := e.Library.Show(ctx, author, library.ShowInput{Title: "two", NewThread: true, RetryID: "r2", Attachments: []library.AttachmentInput{{File: &ref}}})
 	for _, g := range []permission.GrantInput{
 		{ArtifactID: one.ThreadID, Scope: permissiondomain.ScopeSession, SubjectID: reader.SessionID},
 		{ArtifactID: one.ThreadID, Scope: permissiondomain.ScopeMachine, SubjectID: reader.MachineID},

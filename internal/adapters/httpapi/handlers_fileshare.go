@@ -3,6 +3,7 @@ package httpapi
 import (
 	"net/http"
 
+	"github.com/mutex-solutions/cadenza/internal/adapters/specmap"
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
@@ -38,5 +39,5 @@ func (a *API) threadView(w http.ResponseWriter, r *http.Request, p *accessdomain
 	if out.Origin, err = a.d.FileShare.Origin(r.Context(), p.Owner, out.Thread.ID); err != nil {
 		return err
 	}
-	return ok(w, out)
+	return ok(w, specmap.ThreadViewToSpec(out))
 }

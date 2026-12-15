@@ -9,7 +9,6 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 // Limits on a library page and its search.
@@ -79,7 +78,7 @@ type CountRow struct {
 }
 
 // ParseFilter checks the owner's query and turns it into a Filter.
-func ParseFilter(q spec.LibraryQuery) (Filter, error) {
+func ParseFilter(q LibraryQuery) (Filter, error) {
 	for _, c := range []struct {
 		field, v string
 		max      int
@@ -91,23 +90,23 @@ func ParseFilter(q spec.LibraryQuery) (Filter, error) {
 	f := Filter{NeedsYou: q.NeedsYou, Starred: q.Starred, MachineID: q.Machine, SessionID: q.Session,
 		Archived: q.Archived, Words: SearchWords(q.Q)}
 	switch q.Who {
-	case "", spec.WhoAll:
-	case spec.WhoYours, spec.WhoAgents, spec.WhoShared:
+	case "", librarydomain.WhoAll:
+	case librarydomain.WhoYours, librarydomain.WhoAgents, librarydomain.WhoShared:
 		f.Who = q.Who
 	default:
 		return Filter{}, kernel.Invalid("unknown who %q", q.Who).
-			WithFix("use %s, %s, %s or %s", spec.WhoAll, spec.WhoYours, spec.WhoAgents, spec.WhoShared)
+			WithFix("use %s, %s, %s or %s", librarydomain.WhoAll, librarydomain.WhoYours, librarydomain.WhoAgents, librarydomain.WhoShared)
 	}
 	for _, a := range strings.Split(q.Also, ",") {
 		switch a = strings.TrimSpace(a); a {
 		case "":
-		case spec.AlsoPublic, spec.AlsoReadable, spec.AlsoApproved:
+		case librarydomain.AlsoPublic, librarydomain.AlsoReadable, librarydomain.AlsoApproved:
 			if !contains(f.Also, a) {
 				f.Also = append(f.Also, a)
 			}
 		default:
 			return Filter{}, kernel.Invalid("unknown also %q", a).
-				WithFix("use a comma-separated list of %s, %s and %s", spec.AlsoPublic, spec.AlsoReadable, spec.AlsoApproved)
+				WithFix("use a comma-separated list of %s, %s and %s", librarydomain.AlsoPublic, librarydomain.AlsoReadable, librarydomain.AlsoApproved)
 		}
 	}
 	return f, nil

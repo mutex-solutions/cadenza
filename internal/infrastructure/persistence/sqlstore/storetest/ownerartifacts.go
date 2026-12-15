@@ -6,10 +6,10 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
@@ -17,7 +17,7 @@ import (
 // ownerCanvas stores one of the owner's canvases with a version.
 func ownerCanvas(t *testing.T, s Store, title string) *library.Thread {
 	t.Helper()
-	c, err := library.NewOwnerArtifact(owner, spec.KindCanvas, title, t0)
+	c, err := library.NewOwnerArtifact(owner, librarydomain.KindCanvas, title, t0)
 	must(t, err)
 	_, err = c.PublishVersion(title, t0)
 	must(t, err)
@@ -45,7 +45,7 @@ func testOwnerArtifacts(t *testing.T, s Store) {
 		t.Fatalf("the agents' list leaves out what no agent may see: %+v", list)
 	}
 	for name, th := range map[string]library.Thread{"get": *got, "row": row.Thread, "page": rows[0].Thread} {
-		if th.Kind != spec.KindCanvas || !th.Unpublished || th.Author != permissiondomain.AuthorOwner || th.Version() != 1 {
+		if th.Kind != librarydomain.KindCanvas || !th.Unpublished || th.Author != permissiondomain.AuthorOwner || th.Version() != 1 {
 			t.Fatalf("%s: %+v", name, th)
 		}
 	}
@@ -187,7 +187,7 @@ func assertAccessEnded(t *testing.T, s Store, artifactID string) {
 func testReplyArtifacts(t *testing.T, s Store) {
 	r := s.Library()
 	_, sID := seed(t, s)
-	rep := &library.Reply{ID: "r_art", Owner: owner, ThreadID: "t_1", SessionID: sID, Kind: spec.ReplyNote, Text: "see",
+	rep := &library.Reply{ID: "r_art", Owner: owner, ThreadID: "t_1", SessionID: sID, Kind: librarydomain.ReplyNote, Text: "see",
 		Artifacts: []string{"t_a", "t_b"}, Seq: 1, CreatedAt: t0}
 	must(t, r.CreateReply(ctx, rep))
 	got, err := r.GetReply(ctx, owner, rep.ID)
@@ -195,7 +195,7 @@ func testReplyArtifacts(t *testing.T, s Store) {
 	if !slices.Equal(got.Artifacts, rep.Artifacts) {
 		t.Fatalf("artifacts %v", got.Artifacts)
 	}
-	plain := &library.Reply{ID: "r_plain", Owner: owner, ThreadID: "t_1", SessionID: sID, Kind: spec.ReplyNote, Seq: 2, CreatedAt: t0}
+	plain := &library.Reply{ID: "r_plain", Owner: owner, ThreadID: "t_1", SessionID: sID, Kind: librarydomain.ReplyNote, Seq: 2, CreatedAt: t0}
 	must(t, r.CreateReply(ctx, plain))
 	if got, _ := r.GetReply(ctx, owner, plain.ID); got.Artifacts != nil {
 		t.Fatalf("none attached: %v", got.Artifacts)

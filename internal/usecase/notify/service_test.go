@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/notifydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
@@ -31,9 +32,9 @@ func setup(t *testing.T) (*testkit.Env, kernel.OwnerID, library.Actor) {
 	return e, owner, a
 }
 
-func file(t *testing.T, e *testkit.Env, a library.Actor) spec.Attachment {
+func file(t *testing.T, e *testkit.Env, a library.Actor) library.AttachmentInput {
 	ref := e.UploadAs(t, a, "r.html", media.TypeHTML, []byte("<p>x"))
-	return spec.Attachment{File: &ref}
+	return library.AttachmentInput{File: &ref}
 }
 
 func TestTitleFormat(t *testing.T) {
@@ -104,10 +105,10 @@ func TestQuestionNotifiesWithAgentMachineAndTitle(t *testing.T) {
 	e, _, a := setup(t)
 	sub := e.Bus.Subscribe(20)
 	defer sub.Close()
-	if _, err := e.Library.Show(ctx, a, spec.ShowInput{Title: "Checkout redesign", RetryID: "r1", Attachments: []spec.Attachment{file(t, e, a)}}); err != nil {
+	if _, err := e.Library.Show(ctx, a, library.ShowInput{Title: "Checkout redesign", RetryID: "r1", Attachments: []library.AttachmentInput{file(t, e, a)}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.Library.Ask(ctx, a, spec.AskInput{Text: "Keep promo?", Notify: "keep promo field visible?", Waiting: true, RetryID: "q1"}); err != nil {
+	if _, err := e.Library.Ask(ctx, a, library.AskInput{Text: "Keep promo?", Notify: "keep promo field visible?", Waiting: true, RetryID: "q1"}); err != nil {
 		t.Fatal(err)
 	}
 	drain(t, e, sub)
@@ -125,8 +126,8 @@ func TestPostCooldownAndFinished(t *testing.T) {
 	e, owner, a := setup(t)
 	sub := e.Bus.Subscribe(50)
 	defer sub.Close()
-	show, _ := e.Library.Show(ctx, a, spec.ShowInput{Title: "Task", RetryID: "r1", Attachments: []spec.Attachment{file(t, e, a)}})
-	if _, err := e.Library.Show(ctx, a, spec.ShowInput{Title: "progress", RetryID: "r2", Attachments: []spec.Attachment{file(t, e, a)}}); err != nil {
+	show, _ := e.Library.Show(ctx, a, library.ShowInput{Title: "Task", RetryID: "r1", Attachments: []library.AttachmentInput{file(t, e, a)}})
+	if _, err := e.Library.Show(ctx, a, library.ShowInput{Title: "progress", RetryID: "r2", Attachments: []library.AttachmentInput{file(t, e, a)}}); err != nil {
 		t.Fatal(err)
 	}
 	drain(t, e, sub)
@@ -134,7 +135,7 @@ func TestPostCooldownAndFinished(t *testing.T) {
 		t.Fatalf("a second post within the cooldown must not notify, got %d", n)
 	}
 	e.Clock.Advance(notify.PostCooldown)
-	if _, err := e.Library.Show(ctx, a, spec.ShowInput{Title: "progress 2", RetryID: "r3", Attachments: []spec.Attachment{file(t, e, a)}}); err != nil {
+	if _, err := e.Library.Show(ctx, a, library.ShowInput{Title: "progress 2", RetryID: "r3", Attachments: []library.AttachmentInput{file(t, e, a)}}); err != nil {
 		t.Fatal(err)
 	}
 	drain(t, e, sub)
@@ -142,7 +143,7 @@ func TestPostCooldownAndFinished(t *testing.T) {
 		t.Fatalf("a post after the cooldown notifies, got %d", n)
 	}
 	// The owner's own status changes never notify; the agent finishing does.
-	if err := e.Library.SetThreadStatus(ctx, owner, show.ThreadID, spec.ThreadApproved); err != nil {
+	if err := e.Library.SetThreadStatus(ctx, owner, show.ThreadID, librarydomain.ThreadApproved); err != nil {
 		t.Fatal(err)
 	}
 	if err := e.Library.Done(ctx, a, show.ThreadID, ""); err != nil {
@@ -154,7 +155,7 @@ func TestPostCooldownAndFinished(t *testing.T) {
 		t.Fatalf("finished notification: %+v", msgs)
 	}
 	// Replies and deliveries never notify.
-	if _, err := e.Library.AddReply(ctx, owner, spec.ReplyInput{PostID: show.PostID, Kind: spec.ReplyNote, Text: "x"}); err != nil {
+	if _, err := e.Library.AddReply(ctx, owner, library.ReplyInput{PostID: show.PostID, Kind: librarydomain.ReplyNote, Text: "x"}); err != nil {
 		t.Fatal(err)
 	}
 	drain(t, e, sub)
@@ -196,7 +197,7 @@ func TestRunConsumesBus(t *testing.T) {
 	for e.Bus.Len() == 0 {
 		time.Sleep(time.Millisecond)
 	}
-	if _, err := e.Library.Ask(ctx, a, spec.AskInput{Title: "T", Text: "q?", RetryID: "q1"}); err != nil {
+	if _, err := e.Library.Ask(ctx, a, library.AskInput{Title: "T", Text: "q?", RetryID: "q1"}); err != nil {
 		t.Fatal(err)
 	}
 	deadline := time.Now().Add(2 * time.Second)

@@ -123,14 +123,14 @@ func (b *builder) pairMachine(ctx context.Context, i int) error {
 // its own uploads, as when an agent uploads bytes it made, so a file that
 // many sessions post is usable by each (agents may post only files they
 // uploaded or can read).
-func (b *builder) post(ctx context.Context, a library.Actor, in spec.ShowInput) (spec.ShowOutput, error) {
+func (b *builder) post(ctx context.Context, a library.Actor, in library.ShowInput) (library.ShowOutput, error) {
 	in.Attachments = b.c.attachments(b.s.blobs)
 	for _, at := range in.Attachments {
 		if at.File == nil {
 			continue
 		}
 		if err := b.s.files.RecordUpload(ctx, a.Owner, at.File.SHA256, a.SessionID, b.s.clock.Now()); err != nil {
-			return spec.ShowOutput{}, err
+			return library.ShowOutput{}, err
 		}
 	}
 	return b.s.library.Show(ctx, a, in)
@@ -141,7 +141,7 @@ func (b *builder) artifact(ctx context.Context, i int) error {
 	sess := b.c.rng.IntN(len(b.actors))
 	a := b.actors[sess]
 	b.s.clock.Advance(time.Duration(1+b.c.rng.IntN(20)) * time.Minute)
-	first, err := b.post(ctx, a, spec.ShowInput{NewThread: true, Title: b.c.title(i), Summary: b.c.summary(),
+	first, err := b.post(ctx, a, library.ShowInput{NewThread: true, Title: b.c.title(i), Summary: b.c.summary(),
 		RetryID: fmt.Sprintf("a%d-p0", i)})
 	if err != nil {
 		return err
@@ -149,7 +149,7 @@ func (b *builder) artifact(ctx context.Context, i int) error {
 	posts := []string{first.PostID}
 	for j := range b.c.extraPosts() {
 		b.s.clock.Advance(time.Duration(1+b.c.rng.IntN(10)) * time.Minute)
-		out, err := b.post(ctx, a, spec.ShowInput{ThreadID: first.ThreadID, Title: fmt.Sprintf("Round %d", j+2),
+		out, err := b.post(ctx, a, library.ShowInput{ThreadID: first.ThreadID, Title: fmt.Sprintf("Round %d", j+2),
 			Summary: b.c.summary(), RetryID: fmt.Sprintf("a%d-p%d", i, j+1)})
 		if err != nil {
 			return err

@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -26,7 +26,7 @@ func TestAskAndAnswerTakeLocksInTheSameOrder(t *testing.T) {
 	const owner = kernel.OwnerID("o_1")
 	t0 := time.Date(2026, 12, 15, 9, 0, 0, 0, time.UTC)
 	th := library.NewThread(library.Actor{Owner: owner, SessionID: "s_1", MachineID: "m_1"}, "x", t0)
-	q := &library.Question{ID: "q_1", Owner: owner, ThreadID: th.ID, SessionID: "s_1", Text: "?", Status: spec.QuestionOpen,
+	q := &library.Question{ID: "q_1", Owner: owner, ThreadID: th.ID, SessionID: "s_1", Text: "?", Status: librarydomain.QuestionOpen,
 		RetryID: "r1", CreatedAt: t0}
 	lib := s.Library()
 	must(t, lib.CreateThread(ctx, th))

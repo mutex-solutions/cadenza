@@ -3,9 +3,9 @@ package library
 import (
 	"context"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 // Exported is one artifact's latest version, as a .cadenza file holds it
@@ -60,23 +60,23 @@ type Imported struct {
 
 // Import adds an artifact opened from a .cadenza file (R78) as the owner's
 // read-only upload: its text rendered like a canvas, its files attached.
-func (s *Service) Import(ctx context.Context, owner kernel.OwnerID, in Imported) (spec.PublishOutput, error) {
+func (s *Service) Import(ctx context.Context, owner kernel.OwnerID, in Imported) (PublishOutput, error) {
 	if err := checkFiles(in.Files); err != nil {
-		return spec.PublishOutput{}, err
+		return PublishOutput{}, err
 	}
 	if err := checkText("text", in.Body, false, MaxSummary); err != nil {
-		return spec.PublishOutput{}, err
+		return PublishOutput{}, err
 	}
 	if err := s.files.Confirm(ctx, owner, withPreviews(in.Files)); err != nil {
-		return spec.PublishOutput{}, err
+		return PublishOutput{}, err
 	}
 	now := s.clock.Now()
-	t, err := NewOwnerArtifact(owner, spec.KindUpload, in.Title, now)
+	t, err := NewOwnerArtifact(owner, librarydomain.KindUpload, in.Title, now)
 	if err != nil {
-		return spec.PublishOutput{}, err
+		return PublishOutput{}, err
 	}
 	v := version{title: in.Title, body: in.Body, html: s.render.Render(in.Body), files: in.Files, at: now}
-	var out spec.PublishOutput
+	var out PublishOutput
 	err = s.tx(ctx, func(r Repo, rec *recorder) error {
 		out, err = s.publishIn(ctx, r, rec, t, true, v)
 		return err

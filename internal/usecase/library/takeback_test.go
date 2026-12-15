@@ -3,16 +3,18 @@ package library_test
 import (
 	"testing"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
 // The owner takes an answer back before the agent picks it up: the reply is
 // gone, the question is open again, and the agent never sees it (ADR-0006).
 func TestTakeBackBeforePickUp(t *testing.T) {
 	f := setup(t)
-	ask, _ := f.Library.Ask(ctx, f.a, spec.AskInput{Title: "Task", Text: "Postgres?", Choices: []string{"yes", "no"}, RetryID: "q1"})
-	ans, err := f.Library.Answer(ctx, f.owner, ask.QuestionID, spec.AnswerInput{Choice: "yes"})
+	ask, _ := f.Library.Ask(ctx, f.a, library.AskInput{Title: "Task", Text: "Postgres?", Choices: []string{"yes", "no"}, RetryID: "q1"})
+	ans, err := f.Library.Answer(ctx, f.owner, ask.QuestionID, library.AnswerInput{Choice: "yes"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -21,11 +23,11 @@ func TestTakeBackBeforePickUp(t *testing.T) {
 	if err := f.Library.TakeBack(ctx, f.owner, ans.ReplyID); err != nil {
 		t.Fatal(err)
 	}
-	if kinds := []string{(<-sub.C).Kind, (<-sub.C).Kind}; kinds[0] != spec.EventQuestionChanged || kinds[1] != spec.EventReplyTakenBack {
+	if kinds := []string{(<-sub.C).Kind, (<-sub.C).Kind}; kinds[0] != eventlogdomain.EventQuestionChanged || kinds[1] != eventlogdomain.EventReplyTakenBack {
 		t.Fatalf("events %v", kinds)
 	}
 	st, _, err := f.Library.QuestionState(ctx, f.a, ask.QuestionID)
-	if err != nil || st.Status != spec.QuestionOpen || st.Answer != nil {
+	if err != nil || st.Status != librarydomain.QuestionOpen || st.Answer != nil {
 		t.Fatalf("the question is open again: %+v %v", st, err)
 	}
 	if resp, _ := f.Library.Responses(ctx, f.a); len(resp.Items) != 0 {
@@ -35,7 +37,7 @@ func TestTakeBackBeforePickUp(t *testing.T) {
 	if len(v.Replies) != 0 || v.Thread.Open != 1 {
 		t.Fatalf("the app shows the question open again: %+v", v)
 	}
-	if _, err := f.Library.Answer(ctx, f.owner, ask.QuestionID, spec.AnswerInput{Choice: "no"}); err != nil {
+	if _, err := f.Library.Answer(ctx, f.owner, ask.QuestionID, library.AnswerInput{Choice: "no"}); err != nil {
 		t.Fatalf("the owner answers again: %v", err)
 	}
 	if err := f.Library.TakeBack(ctx, f.owner, ans.ReplyID); !kernel.Is(err, kernel.KindNotFound) {
@@ -47,8 +49,8 @@ func TestTakeBackBeforePickUp(t *testing.T) {
 // saving its files) or its inbox, it is picked up and can't be taken back.
 func TestTakeBackAfterPickUpIsRefused(t *testing.T) {
 	f := setup(t)
-	ask, _ := f.Library.Ask(ctx, f.a, spec.AskInput{Title: "Task", Text: "Postgres?", RetryID: "q1"})
-	ans, _ := f.Library.Answer(ctx, f.owner, ask.QuestionID, spec.AnswerInput{Text: "yes"})
+	ask, _ := f.Library.Ask(ctx, f.a, library.AskInput{Title: "Task", Text: "Postgres?", RetryID: "q1"})
+	ans, _ := f.Library.Answer(ctx, f.owner, ask.QuestionID, library.AnswerInput{Text: "yes"})
 	st, _, err := f.Library.QuestionState(ctx, f.a, ask.QuestionID)
 	if err != nil || st.Answer == nil {
 		t.Fatalf("%+v %v", st, err)
@@ -64,8 +66,8 @@ func TestTakeBackAfterPickUpIsRefused(t *testing.T) {
 		t.Fatal("the app shows the agent has it")
 	}
 
-	show, _ := f.Library.Show(ctx, f.a, spec.ShowInput{Title: "Task", RetryID: "r1", Attachments: []spec.Attachment{f.progress(t)}})
-	note, _ := f.Library.AddReply(ctx, f.owner, spec.ReplyInput{PostID: show.PostID, Kind: spec.ReplyNote, Text: "nice"})
+	show, _ := f.Library.Show(ctx, f.a, library.ShowInput{Title: "Task", RetryID: "r1", Attachments: []library.AttachmentInput{f.progress(t)}})
+	note, _ := f.Library.AddReply(ctx, f.owner, library.ReplyInput{PostID: show.PostID, Kind: librarydomain.ReplyNote, Text: "nice"})
 	resp, _ := f.Library.Responses(ctx, f.a)
 	if err := f.Library.Ack(ctx, f.a, resp.Cursor); err != nil {
 		t.Fatal(err)
@@ -73,7 +75,7 @@ func TestTakeBackAfterPickUpIsRefused(t *testing.T) {
 	if err := f.Library.TakeBack(ctx, f.owner, note.ReplyID); !kernel.Is(err, kernel.KindConflict) {
 		t.Fatalf("after the inbox was acknowledged: %v", err)
 	}
-	verdict, _ := f.Library.AddReply(ctx, f.owner, spec.ReplyInput{PostID: show.PostID, Kind: spec.ReplyVerdict, Verdict: spec.VerdictApprove})
+	verdict, _ := f.Library.AddReply(ctx, f.owner, library.ReplyInput{PostID: show.PostID, Kind: librarydomain.ReplyVerdict, Verdict: librarydomain.VerdictApprove})
 	if err := f.Library.TakeBack(ctx, f.owner, verdict.ReplyID); !kernel.Is(err, kernel.KindConflict) {
 		t.Fatalf("a verdict changes the status instead: %v", err)
 	}
@@ -84,8 +86,8 @@ func TestTakeBackAfterPickUpIsRefused(t *testing.T) {
 // question is open again", so the agent never acts on it.
 func TestAcknowledgingATakenBackAnswerFails(t *testing.T) {
 	f := setup(t)
-	ask, _ := f.Library.Ask(ctx, f.a, spec.AskInput{Title: "Task", Text: "Postgres?", RetryID: "q1"})
-	ans, _ := f.Library.Answer(ctx, f.owner, ask.QuestionID, spec.AnswerInput{Text: "yes"})
+	ask, _ := f.Library.Ask(ctx, f.a, library.AskInput{Title: "Task", Text: "Postgres?", RetryID: "q1"})
+	ans, _ := f.Library.Answer(ctx, f.owner, ask.QuestionID, library.AnswerInput{Text: "yes"})
 	if st, _, _ := f.Library.QuestionState(ctx, f.a, ask.QuestionID); st.Answer == nil {
 		t.Fatal("wait hands the answer over")
 	}
@@ -95,7 +97,7 @@ func TestAcknowledgingATakenBackAnswerFails(t *testing.T) {
 	if err := f.Library.AckReplies(ctx, f.a, 0, []string{ans.ReplyID}); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatalf("acknowledging what was taken back: %v", err)
 	}
-	if st, _, _ := f.Library.QuestionState(ctx, f.a, ask.QuestionID); st.Status != spec.QuestionOpen {
+	if st, _, _ := f.Library.QuestionState(ctx, f.a, ask.QuestionID); st.Status != librarydomain.QuestionOpen {
 		t.Fatalf("open again: %+v", st)
 	}
 }
@@ -103,8 +105,8 @@ func TestAcknowledgingATakenBackAnswerFails(t *testing.T) {
 // A note taken back before pick-up is gone from the inbox; nothing reopens.
 func TestTakeBackANote(t *testing.T) {
 	f := setup(t)
-	show, _ := f.Library.Show(ctx, f.a, spec.ShowInput{Title: "Task", RetryID: "r1", Attachments: []spec.Attachment{f.progress(t)}})
-	note, _ := f.Library.AddReply(ctx, f.owner, spec.ReplyInput{PostID: show.PostID, Kind: spec.ReplyNote, Text: "typo"})
+	show, _ := f.Library.Show(ctx, f.a, library.ShowInput{Title: "Task", RetryID: "r1", Attachments: []library.AttachmentInput{f.progress(t)}})
+	note, _ := f.Library.AddReply(ctx, f.owner, library.ReplyInput{PostID: show.PostID, Kind: librarydomain.ReplyNote, Text: "typo"})
 	if err := f.Library.TakeBack(ctx, f.owner, note.ReplyID); err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +114,7 @@ func TestTakeBackANote(t *testing.T) {
 		t.Fatalf("%+v", resp.Items)
 	}
 	evs, _ := f.Store.Events().ListEvents(ctx, f.owner, 0, 100)
-	if last := evs[len(evs)-1]; last.Kind != spec.EventReplyTakenBack || last.RefID != note.ReplyID {
+	if last := evs[len(evs)-1]; last.Kind != eventlogdomain.EventReplyTakenBack || last.RefID != note.ReplyID {
 		t.Fatalf("the change is in the log: %+v", last)
 	}
 }

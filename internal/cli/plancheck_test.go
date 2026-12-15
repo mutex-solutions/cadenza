@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
 // planCheck runs the hook as Claude Code does: the hook input on stdin.
@@ -46,7 +47,7 @@ func TestPlanCheckHoldsUntilApproved(t *testing.T) {
 	if _, code := w.planCheck(plan, "--timeout", "0"); code != spec.ExitPlanBlocked || w.pendingQuestion() != q {
 		t.Fatal("the same plan again waits on the same review")
 	}
-	if _, err := w.Library.Answer(context.Background(), w.owner, q, spec.AnswerInput{Verdict: spec.VerdictApprove}); err != nil {
+	if _, err := w.Library.Answer(context.Background(), w.owner, q, library.AnswerInput{Verdict: spec.VerdictApprove}); err != nil {
 		t.Fatal(err)
 	}
 	out, code := w.planCheck(plan, "--timeout", "0")
@@ -93,7 +94,7 @@ func TestPlanCheckPassesChangesToTheAgent(t *testing.T) {
 	w.login()
 	w.planCheck("Rewrite everything", "--timeout", "0")
 	q := w.pendingQuestion()
-	if _, err := w.Library.Answer(context.Background(), w.owner, q, spec.AnswerInput{Verdict: spec.VerdictRequestChanges, Text: "Smaller steps"}); err != nil {
+	if _, err := w.Library.Answer(context.Background(), w.owner, q, library.AnswerInput{Verdict: spec.VerdictRequestChanges, Text: "Smaller steps"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, code := w.planCheck("Rewrite everything", "--timeout", "0"); code != spec.ExitPlanBlocked ||

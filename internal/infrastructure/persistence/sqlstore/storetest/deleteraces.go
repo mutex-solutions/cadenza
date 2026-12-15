@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
@@ -19,7 +19,7 @@ func testDeleteRaces(t *testing.T, s Store) {
 		Clock: kernel.NewFakeClock(t0), Publisher: eventlog.NewBus(0)})
 	del := func(id string) error { return lib.Delete(ctx, owner, id) }
 	save := func(id string) error {
-		_, err := lib.SaveDraft(ctx, owner, spec.DraftInput{ArtifactID: id, Title: "Next", Body: "v2"})
+		_, err := lib.SaveDraft(ctx, owner, library.DraftInput{ArtifactID: id, Title: "Next", Body: "v2"})
 		return err
 	}
 	since, err := s.Events().LatestSeq(ctx, owner)
@@ -65,9 +65,9 @@ func eventSeqs(t *testing.T, s Store, since int64) (published, deleted map[strin
 	published, deleted = map[string]int64{}, map[string]int64{}
 	for _, e := range evs {
 		switch e.Kind {
-		case spec.EventArtifactPublished:
+		case eventlogdomain.EventArtifactPublished:
 			published[e.ThreadID] = e.Seq
-		case spec.EventArtifactDeleted:
+		case eventlogdomain.EventArtifactDeleted:
 			deleted[e.ThreadID] = e.Seq
 		}
 	}

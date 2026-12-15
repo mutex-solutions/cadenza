@@ -4,17 +4,17 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
 // postFile posts one file to a new thread and returns the thread.
 func (f *fixture) postFile(t *testing.T, ref media.FileRef) string {
 	t.Helper()
-	out, err := f.Library.Show(ctx, f.a, spec.ShowInput{NewThread: true, Title: "Report", RetryID: kernel.NewID("r"),
-		Attachments: []spec.Attachment{{File: &ref}}})
+	out, err := f.Library.Show(ctx, f.a, library.ShowInput{NewThread: true, Title: "Report", RetryID: kernel.NewID("r"),
+		Attachments: []library.AttachmentInput{{File: &ref}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,13 +38,13 @@ func TestDeletedArtifactIsPurgedAfterGrace(t *testing.T) {
 	own := f.UploadAs(t, f.a, "only.html", media.TypeHTML, []byte("<p>only here</p>"))
 	shared := f.UploadAs(t, f.a, "shared.html", media.TypeHTML, []byte("<p>shared</p>"))
 	gone := f.postFile(t, own)
-	if _, err := f.Library.Show(ctx, f.a, spec.ShowInput{ThreadID: gone, Title: "v2", RetryID: "v2",
-		Attachments: []spec.Attachment{{File: &shared}}}); err != nil {
+	if _, err := f.Library.Show(ctx, f.a, library.ShowInput{ThreadID: gone, Title: "v2", RetryID: "v2",
+		Attachments: []library.AttachmentInput{{File: &shared}}}); err != nil {
 		t.Fatal(err)
 	}
 	kept := f.postFile(t, shared)
 	posts, _ := f.Store.Library().ListPosts(ctx, f.owner, gone)
-	if _, err := f.Library.AddReply(ctx, f.owner, spec.ReplyInput{PostID: posts[0].ID, Kind: spec.ReplyNote, Text: "nice"}); err != nil {
+	if _, err := f.Library.AddReply(ctx, f.owner, library.ReplyInput{PostID: posts[0].ID, Kind: librarydomain.ReplyNote, Text: "nice"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.Library.Star(ctx, f.owner, gone); err != nil {
@@ -101,14 +101,14 @@ func expectPurged(t *testing.T, f *fixture, id, sha string) {
 // and nothing else.
 func TestRetentionDeletesOldArchived(t *testing.T) {
 	f := setup(t)
-	if r, err := f.Library.Retention(ctx, f.owner); err != nil || r.ArchivedDays != 0 || r.GraceDays != spec.DeleteGraceDays {
+	if r, err := f.Library.Retention(ctx, f.owner); err != nil || r.ArchivedDays != 0 || r.GraceDays != library.DeleteGraceDays {
 		t.Fatalf("default: %+v %v", r, err)
 	}
 	if _, err := f.Library.SetRetention(ctx, f.owner, 7); !kernel.Is(err, kernel.KindInvalid) {
 		t.Fatalf("7 days is not a choice: %v", err)
 	}
 	old, active, recent := f.post(t, "old"), f.post(t, "active"), f.post(t, "recent")
-	if err := f.Library.SetThreadStatus(ctx, f.owner, old, spec.ThreadArchived); err != nil {
+	if err := f.Library.SetThreadStatus(ctx, f.owner, old, librarydomain.ThreadArchived); err != nil {
 		t.Fatal(err)
 	}
 	if res := f.sweep(t); res.Expired != 0 {
@@ -118,7 +118,7 @@ func TestRetentionDeletesOldArchived(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.Clock.Advance(20 * 24 * time.Hour)
-	if err := f.Library.SetThreadStatus(ctx, f.owner, recent, spec.ThreadArchived); err != nil {
+	if err := f.Library.SetThreadStatus(ctx, f.owner, recent, librarydomain.ThreadArchived); err != nil {
 		t.Fatal(err)
 	}
 	f.Clock.Advance(10 * 24 * time.Hour)

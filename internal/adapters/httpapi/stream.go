@@ -32,10 +32,10 @@ func (a *API) wait(w http.ResponseWriter, r *http.Request, p *accessdomain.Princ
 			return err
 		}
 		if out.Status != spec.QuestionOpen || timeout == 0 {
-			return ok(w, out)
+			return ok(w, specmap.WaitOutputToSpec(out))
 		}
 		changed := func(e eventlogdomain.Event) bool { return e.Kind == spec.EventQuestionChanged && e.RefID == id }
-		if done, err := a.waitForChange(w, r, &sub, deadline.C, changed, out); done {
+		if done, err := a.waitForChange(w, r, &sub, deadline.C, changed, specmap.WaitOutputToSpec(out)); done {
 			return err
 		}
 	}

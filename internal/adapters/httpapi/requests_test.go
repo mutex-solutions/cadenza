@@ -8,6 +8,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
 // Waiting on an access request returns as soon as the owner answers. (The
@@ -20,7 +21,7 @@ func TestAccessRequestWaitReturnsOnTheAnswer(t *testing.T) {
 	_, author := h.Session(t, h.Machine(t, "vm0"), "author")
 	askerKey, _ := h.Session(t, h.Machine(t, "macbook"), "asker")
 	ref := h.UploadAs(t, author, "shot.webp", media.TypeWebP, []byte("pixels"))
-	show, err := h.Library.Show(context.Background(), author, spec.ShowInput{Title: "Checkout", RetryID: "r1", Attachments: []spec.Attachment{{File: &ref}}})
+	show, err := h.Library.Show(context.Background(), author, library.ShowInput{Title: "Checkout", RetryID: "r1", Attachments: []library.AttachmentInput{{File: &ref}}})
 	if err != nil {
 		t.Fatal(err)
 	}

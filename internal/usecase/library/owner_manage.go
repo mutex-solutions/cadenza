@@ -6,7 +6,6 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 // Renaming, unpublishing and deleting the owner's own artifacts (R5). Each
@@ -15,7 +14,7 @@ import (
 // Rename gives one of the owner's artifacts a new title. Search finds it by
 // the new title only: both engines' indexes follow the title column.
 func (s *Service) Rename(ctx context.Context, owner kernel.OwnerID, id, title string) error {
-	return s.ownerChange(ctx, owner, id, spec.EventArtifactRenamed, func(t *Thread, now time.Time) (bool, error) {
+	return s.ownerChange(ctx, owner, id, eventlogdomain.EventArtifactRenamed, func(t *Thread, now time.Time) (bool, error) {
 		return true, t.Rename(title, now)
 	})
 }
@@ -24,9 +23,9 @@ func (s *Service) Rename(ctx context.Context, owner kernel.OwnerID, id, title st
 // see nothing of it, grants and rules included, until it is published
 // again (on true) as it was. Doing what is already done changes nothing.
 func (s *Service) SetPublished(ctx context.Context, owner kernel.OwnerID, id string, on bool) error {
-	kind := spec.EventArtifactUnpublished
+	kind := eventlogdomain.EventArtifactUnpublished
 	if on {
-		kind = spec.EventArtifactPublished
+		kind = eventlogdomain.EventArtifactPublished
 	}
 	return s.ownerChange(ctx, owner, id, kind, func(t *Thread, now time.Time) (bool, error) {
 		return t.SetPublished(on, now)
@@ -103,7 +102,7 @@ func (s *Service) remove(ctx context.Context, owner kernel.OwnerID, id string, o
 				return err
 			}
 		}
-		_, err = rec.add(ctx, ownerEvent(owner, spec.EventArtifactDeleted, t, t.ID, now))
+		_, err = rec.add(ctx, ownerEvent(owner, eventlogdomain.EventArtifactDeleted, t, t.ID, now))
 		return err
 	})
 }

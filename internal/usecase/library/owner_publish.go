@@ -4,9 +4,10 @@ import (
 	"context"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 // ownerRetryKey is the retry id an owner's post is stored under. The posts'
@@ -20,30 +21,30 @@ func ownerRetryKey(owner kernel.OwnerID, retryID string) string {
 // as version 1 (R1). Repeating a call with the same retry id returns the
 // first result, also when both arrive at once; once that artifact is
 // deleted, a repeat is "not found".
-func (s *Service) Upload(ctx context.Context, owner kernel.OwnerID, in spec.UploadArtifactInput) (spec.PublishOutput, error) {
+func (s *Service) Upload(ctx context.Context, owner kernel.OwnerID, in UploadArtifactInput) (PublishOutput, error) {
 	if len(in.Files) == 0 {
-		return spec.PublishOutput{}, kernel.Invalid("an upload needs at least one file").WithFix("upload the files first, then pass them")
+		return PublishOutput{}, kernel.Invalid("an upload needs at least one file").WithFix("upload the files first, then pass them")
 	}
 	if err := checkFiles(in.Files); err != nil {
-		return spec.PublishOutput{}, err
+		return PublishOutput{}, err
 	}
 	title := in.Title
 	if title == "" {
 		title = in.Files[0].Name
 	}
 	if err := checkText("retry_id", in.RetryID, false, MaxRetryID); err != nil {
-		return spec.PublishOutput{}, err
+		return PublishOutput{}, err
 	}
 	if err := s.files.Confirm(ctx, owner, withPreviews(in.Files)); err != nil {
-		return spec.PublishOutput{}, err
+		return PublishOutput{}, err
 	}
 	now := s.clock.Now()
-	t, err := NewOwnerArtifact(owner, spec.KindUpload, title, now)
+	t, err := NewOwnerArtifact(owner, librarydomain.KindUpload, title, now)
 	if err != nil {
-		return spec.PublishOutput{}, err
+		return PublishOutput{}, err
 	}
 	v := version{title: title, files: in.Files, retryID: in.RetryID, at: now}
-	var out spec.PublishOutput
+	var out PublishOutput
 	run := func() error {
 		return s.tx(ctx, func(r Repo, rec *recorder) error {
 			prev, found, err := replay(ctx, r, owner, in.RetryID)
@@ -66,20 +67,20 @@ func (s *Service) Upload(ctx context.Context, owner kernel.OwnerID, in spec.Uplo
 // PublishDraft publishes a canvas draft as the canvas's next version (R3):
 // a new canvas for a draft of none. The draft goes; agents that can read the
 // canvas see the new version.
-func (s *Service) PublishDraft(ctx context.Context, owner kernel.OwnerID, id string) (spec.PublishOutput, error) {
+func (s *Service) PublishDraft(ctx context.Context, owner kernel.OwnerID, id string) (PublishOutput, error) {
 	d, err := s.store.GetDraft(ctx, owner, id)
 	if err != nil {
-		return spec.PublishOutput{}, err
+		return PublishOutput{}, err
 	}
 	if err := d.publishable(); err != nil {
-		return spec.PublishOutput{}, err
+		return PublishOutput{}, err
 	}
 	if err := s.files.Confirm(ctx, owner, withPreviews(d.Files)); err != nil {
-		return spec.PublishOutput{}, err
+		return PublishOutput{}, err
 	}
 	now := s.clock.Now()
 	v := version{title: d.Title, body: d.Body, html: s.render.Render(d.Body), files: d.Files, at: now}
-	var out spec.PublishOutput
+	var out PublishOutput
 	err = s.tx(ctx, func(r Repo, rec *recorder) error {
 		t, created, err := s.draftCanvas(ctx, r, d, now)
 		if err != nil {
@@ -106,7 +107,7 @@ func (s *Service) draftCanvas(ctx context.Context, r Repo, read *Draft, now time
 		return nil, false, kernel.Conflict("the draft changed while it was published").WithFix("publish it again")
 	}
 	if d.ArtifactID == "" {
-		t, err := NewOwnerArtifact(d.Owner, spec.KindCanvas, d.Title, now)
+		t, err := NewOwnerArtifact(d.Owner, librarydomain.KindCanvas, d.Title, now)
 		return t, true, err
 	}
 	t, err := r.GetThreadForUpdate(ctx, d.Owner, d.ArtifactID)
@@ -124,14 +125,14 @@ type version struct {
 
 // publishIn stores the next version of t inside the transaction, creating
 // t when it is new.
-func (s *Service) publishIn(ctx context.Context, r Repo, rec *recorder, t *Thread, created bool, v version) (spec.PublishOutput, error) {
+func (s *Service) publishIn(ctx context.Context, r Repo, rec *recorder, t *Thread, created bool, v version) (PublishOutput, error) {
 	now := v.at
 	seq, err := t.PublishVersion(v.title, now)
 	if err != nil {
-		return spec.PublishOutput{}, err
+		return PublishOutput{}, err
 	}
 	if err := s.saveOwnerArtifact(ctx, r, rec, t, created); err != nil {
-		return spec.PublishOutput{}, err
+		return PublishOutput{}, err
 	}
 	post := &Post{ID: kernel.NewID("p"), Owner: t.Owner, ThreadID: t.ID, Seq: seq, Title: v.title, Summary: v.body,
 		SummaryHTML: v.html, CreatedAt: now, Files: hashes(withPreviews(v.files))}
@@ -144,12 +145,12 @@ func (s *Service) publishIn(ctx context.Context, r Repo, rec *recorder, t *Threa
 		post.Attachments = append(post.Attachments, Attachment{Index: i, File: &f})
 	}
 	if err := r.CreatePost(ctx, post); err != nil {
-		return spec.PublishOutput{}, err
+		return PublishOutput{}, err
 	}
-	if _, err := rec.add(ctx, ownerEvent(t.Owner, spec.EventArtifactPublished, t, post.ID, now)); err != nil {
-		return spec.PublishOutput{}, err
+	if _, err := rec.add(ctx, ownerEvent(t.Owner, eventlogdomain.EventArtifactPublished, t, post.ID, now)); err != nil {
+		return PublishOutput{}, err
 	}
-	return spec.PublishOutput{ArtifactID: t.ID, PostID: post.ID, Version: seq}, nil
+	return PublishOutput{ArtifactID: t.ID, PostID: post.ID, Version: seq}, nil
 }
 
 // saveOwnerArtifact creates or updates the owner's artifact, recording its
@@ -161,32 +162,32 @@ func (s *Service) saveOwnerArtifact(ctx context.Context, r Repo, rec *recorder, 
 	if err := r.CreateThread(ctx, t); err != nil {
 		return err
 	}
-	_, err := rec.add(ctx, ownerEvent(t.Owner, spec.EventThreadCreated, t, t.ID, t.CreatedAt))
+	_, err := rec.add(ctx, ownerEvent(t.Owner, eventlogdomain.EventThreadCreated, t, t.ID, t.CreatedAt))
 	return err
 }
 
 // replay is the result of an upload already made with this retry id, read
 // inside the upload's transaction. Its artifact deleted since, it is "not
 // found": the upload is not made again.
-func replay(ctx context.Context, r Repo, owner kernel.OwnerID, retryID string) (spec.PublishOutput, bool, error) {
+func replay(ctx context.Context, r Repo, owner kernel.OwnerID, retryID string) (PublishOutput, bool, error) {
 	if retryID == "" {
-		return spec.PublishOutput{}, false, nil
+		return PublishOutput{}, false, nil
 	}
 	p, err := r.GetPostByRetry(ctx, owner, "", ownerRetryKey(owner, retryID))
 	switch {
 	case kernel.Is(err, kernel.KindNotFound):
-		return spec.PublishOutput{}, false, nil
+		return PublishOutput{}, false, nil
 	case err != nil:
-		return spec.PublishOutput{}, false, err
+		return PublishOutput{}, false, err
 	}
 	if _, err := r.GetThread(ctx, owner, p.ThreadID); err != nil {
 		if kernel.Is(err, kernel.KindNotFound) {
-			return spec.PublishOutput{}, true, kernel.NotFound("the upload with retry id %s was deleted", retryID).
+			return PublishOutput{}, true, kernel.NotFound("the upload with retry id %s was deleted", retryID).
 				WithFix("upload again with a new retry_id")
 		}
-		return spec.PublishOutput{}, true, err
+		return PublishOutput{}, true, err
 	}
-	return spec.PublishOutput{ArtifactID: p.ThreadID, PostID: p.ID, Version: p.Seq}, true, nil
+	return PublishOutput{ArtifactID: p.ThreadID, PostID: p.ID, Version: p.Seq}, true, nil
 }
 
 // withPreviews is the files and the previews of those that have one.

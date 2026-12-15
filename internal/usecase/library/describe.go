@@ -5,7 +5,6 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 // EventInfo is what a notification about an event needs: who and where, and
@@ -34,7 +33,7 @@ func (s *Service) Describe(ctx context.Context, e eventlogdomain.Event) (EventIn
 	}
 	info := EventInfo{ThreadID: row.ID, ThreadStatus: row.Status, Agent: accessdomain.AgentLabel(row.Agent), Machine: row.MachineName, Title: row.Title}
 	switch e.Kind {
-	case spec.EventQuestionAsked:
+	case eventlogdomain.EventQuestionAsked:
 		q, err := s.store.GetQuestion(ctx, e.Owner, e.RefID)
 		if err != nil {
 			return info, err
@@ -43,7 +42,7 @@ func (s *Service) Describe(ctx context.Context, e eventlogdomain.Event) (EventIn
 		if q.NotifyTitle != "" {
 			info.Title = q.NotifyTitle
 		}
-	case spec.EventPostAdded:
+	case eventlogdomain.EventPostAdded:
 		p, err := s.store.GetPost(ctx, e.Owner, e.RefID)
 		if err != nil {
 			return info, err

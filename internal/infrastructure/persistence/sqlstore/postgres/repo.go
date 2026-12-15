@@ -17,7 +17,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/postgres/db"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
@@ -148,7 +147,7 @@ func toJSON(v any) string {
 	switch x := v.(type) {
 	case json.RawMessage:
 		return string(x)
-	case *spec.Spot:
+	case *library.Spot:
 		if x == nil {
 			return ""
 		}

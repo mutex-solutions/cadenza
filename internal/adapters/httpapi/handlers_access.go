@@ -13,10 +13,10 @@ import (
 func (a *API) accessHandlers() map[string]handler {
 	return map[string]handler{
 		"artifacts": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
-			return respond(w)(a.d.Library.Artifacts(r.Context(), actor(p)))
+			return respond(w)(specmap.Result(specmap.ArtifactListToSpec)(a.d.Library.Artifacts(r.Context(), actor(p))))
 		},
 		"artifact": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
-			return respond(w)(a.d.Library.ReadArtifact(r.Context(), actor(p), r.PathValue("id")))
+			return respond(w)(specmap.Result(specmap.ArtifactContentToSpec)(a.d.Library.ReadArtifact(r.Context(), actor(p), r.PathValue("id"))))
 		},
 		"artifact-request": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			var in spec.OpenRequestInput

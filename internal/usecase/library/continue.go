@@ -4,12 +4,10 @@ import (
 	"context"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 )
-
-// LatestThread stands for the session's most recent open thread.
-const LatestThread = spec.LatestThread
 
 // maxAgentThreads is how many threads `cadenza threads` lists.
 const maxAgentThreads = 100
@@ -39,14 +37,14 @@ func (s *Service) agentReplyIn(ctx context.Context, r Repo, rec *recorder, a Act
 	if err := s.inThread(ctx, r, a, g, named{what: "reply", id: in.replyID, threadID: rep.threadOf(), loadErr: err}); err != nil {
 		return err
 	}
-	if rep.Kind == spec.ReplyAnswer {
+	if rep.Kind == librarydomain.ReplyAnswer {
 		return kernel.Invalid("reply %s is an answer to your question", in.replyID).WithFix("answer comments and notes only")
 	}
 	rep.AgentReply, rep.AgentReplyAt = in.text, &in.at
 	if err := r.UpdateReply(ctx, rep); err != nil {
 		return err
 	}
-	_, err = rec.add(ctx, s.event(a, spec.EventAgentReplied, rep.ThreadID, rep.ID, in.at))
+	_, err = rec.add(ctx, s.event(a, eventlogdomain.EventAgentReplied, rep.ThreadID, rep.ID, in.at))
 	return err
 }
 
@@ -69,7 +67,7 @@ func (s *Service) Done(ctx context.Context, a Actor, threadID, summary string) e
 			if err := r.UpdateThread(ctx, t); err != nil {
 				return err
 			}
-			_, err = rec.add(ctx, s.event(a, spec.EventThreadReady, t.ID, t.ID, now))
+			_, err = rec.add(ctx, s.event(a, eventlogdomain.EventThreadReady, t.ID, t.ID, now))
 			return err
 		})
 	})
@@ -97,14 +95,14 @@ func (s *Service) doneThread(ctx context.Context, r Repo, a Actor, g *gate, thre
 // pick up after /clear). Threads it can only read are in `artifacts`.
 // It always makes the same two reads, the list and the policy, so its cost
 // doesn't depend on how many of the rows are other sessions'.
-func (s *Service) AgentThreads(ctx context.Context, a Actor) (spec.ThreadList, error) {
+func (s *Service) AgentThreads(ctx context.Context, a Actor) (ThreadList, error) {
 	rows, err := s.store.ListThreads(ctx, a.Owner, a.MachineID, false, maxAgentThreads)
 	if err != nil {
-		return spec.ThreadList{}, err
+		return ThreadList{}, err
 	}
 	p, err := s.policy(ctx, a, "")
 	if err != nil {
-		return spec.ThreadList{}, err
+		return ThreadList{}, err
 	}
 	now := s.clock.Now()
 	kept := rows[:0]

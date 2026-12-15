@@ -4,7 +4,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
@@ -14,13 +13,13 @@ import (
 func TestInboxReportsNewVersionsOfWhatTheAgentRead(t *testing.T) {
 	f := setup(t)
 	_, reader := f.Session(t, f.mk, "session-2")
-	first, _ := f.Library.Show(ctx, f.a, spec.ShowInput{Title: "Checkout copy rules", RetryID: "r1", Attachments: []spec.Attachment{f.progress(t)}})
+	first, _ := f.Library.Show(ctx, f.a, library.ShowInput{Title: "Checkout copy rules", RetryID: "r1", Attachments: []library.AttachmentInput{f.progress(t)}})
 	c, err := f.Library.ReadArtifact(ctx, reader, first.ThreadID)
 	if err != nil || c.Version != 1 || len(c.Posts) != 1 {
 		t.Fatalf("read: %+v %v", c, err)
 	}
 	// As `cadenza open` does once the files are saved.
-	if err := f.Library.Acknowledge(ctx, reader, spec.AckInput{Versions: []spec.ArtifactVersion{{ArtifactID: first.ThreadID, Version: c.Version}}}); err != nil {
+	if err := f.Library.Acknowledge(ctx, reader, library.AckInput{Versions: []library.ArtifactVersion{{ArtifactID: first.ThreadID, Version: c.Version}}}); err != nil {
 		t.Fatal(err)
 	}
 	if resp, _ := f.Library.Responses(ctx, reader); len(resp.Updates) != 0 {
@@ -55,8 +54,8 @@ func TestInboxReportsNewVersionsOfWhatTheAgentRead(t *testing.T) {
 func (f *fixture) postVersions(t *testing.T, thread string, retryIDs ...string) {
 	t.Helper()
 	for _, id := range retryIDs {
-		if _, err := f.Library.Show(ctx, f.a, spec.ShowInput{Title: "Round " + id, ThreadID: thread, RetryID: id,
-			Attachments: []spec.Attachment{f.progress(t)}}); err != nil {
+		if _, err := f.Library.Show(ctx, f.a, library.ShowInput{Title: "Round " + id, ThreadID: thread, RetryID: id,
+			Attachments: []library.AttachmentInput{f.progress(t)}}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -64,21 +63,21 @@ func (f *fixture) postVersions(t *testing.T, thread string, retryIDs ...string) 
 
 // toldOnce acknowledges v and checks the inbox stops reporting it, that an
 // older version changes nothing, and that a bad version is refused.
-func toldOnce(t *testing.T, f *fixture, reader library.Actor, v spec.ArtifactVersion) {
+func toldOnce(t *testing.T, f *fixture, reader library.Actor, v library.ArtifactVersion) {
 	t.Helper()
-	if err := f.Library.Acknowledge(ctx, reader, spec.AckInput{Versions: []spec.ArtifactVersion{v}}); err != nil {
+	if err := f.Library.Acknowledge(ctx, reader, library.AckInput{Versions: []library.ArtifactVersion{v}}); err != nil {
 		t.Fatal(err)
 	}
 	if again, _ := f.Library.Responses(ctx, reader); len(again.Updates) != 0 {
 		t.Fatal("told once")
 	}
-	if err := f.Library.Acknowledge(ctx, reader, spec.AckInput{Versions: []spec.ArtifactVersion{{ArtifactID: v.ArtifactID, Version: 1}}}); err != nil {
+	if err := f.Library.Acknowledge(ctx, reader, library.AckInput{Versions: []library.ArtifactVersion{{ArtifactID: v.ArtifactID, Version: 1}}}); err != nil {
 		t.Fatal(err)
 	}
 	if again, _ := f.Library.Responses(ctx, reader); len(again.Updates) != 0 {
 		t.Fatal("an older version never lowers what the session knows")
 	}
-	if err := f.Library.Acknowledge(ctx, reader, spec.AckInput{Versions: []spec.ArtifactVersion{{ArtifactID: "", Version: 1}}}); err == nil {
+	if err := f.Library.Acknowledge(ctx, reader, library.AckInput{Versions: []library.ArtifactVersion{{ArtifactID: "", Version: 1}}}); err == nil {
 		t.Fatal("a version without an artifact is refused")
 	}
 }

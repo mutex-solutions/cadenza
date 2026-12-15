@@ -3,8 +3,8 @@ package library
 import (
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 // Question is an agent asking the owner. Lifecycle (plan §9):
@@ -34,7 +34,7 @@ type Question struct {
 }
 
 // Open reports whether the question still waits for an answer.
-func (q *Question) Open() bool { return q.Status == spec.QuestionOpen }
+func (q *Question) Open() bool { return q.Status == librarydomain.QuestionOpen }
 
 func (q *Question) close(status string, now time.Time) error {
 	if !q.Open() {
@@ -50,7 +50,7 @@ func (q *Question) close(status string, now time.Time) error {
 func (q *Question) Answer(choice, text string, now time.Time) error {
 	if q.Review {
 		return kernel.Invalid("question %s asks for your OK", q.ID).
-			WithFix("answer it with verdict %q or %q", spec.VerdictApprove, spec.VerdictRequestChanges)
+			WithFix("answer it with verdict %q or %q", librarydomain.VerdictApprove, librarydomain.VerdictRequestChanges)
 	}
 	if choice != "" {
 		found := false
@@ -67,7 +67,7 @@ func (q *Question) Answer(choice, text string, now time.Time) error {
 	if choice == "" && text == "" {
 		return kernel.Invalid("an answer needs a choice or some text")
 	}
-	return q.close(spec.QuestionAnswered, now)
+	return q.close(librarydomain.QuestionAnswered, now)
 }
 
 // Decide closes a review with the owner's verdict: approve, or request
@@ -76,28 +76,28 @@ func (q *Question) Decide(verdict string, now time.Time) error {
 	if !q.Review {
 		return kernel.Invalid("question %s is not a review", q.ID).WithFix("answer it with a choice or text")
 	}
-	if verdict != spec.VerdictApprove && verdict != spec.VerdictRequestChanges {
-		return kernel.Invalid("unknown verdict %q", verdict).WithFix("use %q or %q", spec.VerdictApprove, spec.VerdictRequestChanges)
+	if verdict != librarydomain.VerdictApprove && verdict != librarydomain.VerdictRequestChanges {
+		return kernel.Invalid("unknown verdict %q", verdict).WithFix("use %q or %q", librarydomain.VerdictApprove, librarydomain.VerdictRequestChanges)
 	}
-	return q.close(spec.QuestionAnswered, now)
+	return q.close(librarydomain.QuestionAnswered, now)
 }
 
 // Reopen opens an answered question again, after the owner took the answer
 // back before the agent picked it up (ADR-0006).
 func (q *Question) Reopen() error {
-	if q.Status != spec.QuestionAnswered {
+	if q.Status != librarydomain.QuestionAnswered {
 		return kernel.Conflict("question %s is %s", q.ID, q.Status)
 	}
-	q.Status, q.ClosedAt = spec.QuestionOpen, nil
+	q.Status, q.ClosedAt = librarydomain.QuestionOpen, nil
 	return nil
 }
 
 // Dismiss closes the question without an answer.
-func (q *Question) Dismiss(now time.Time) error { return q.close(spec.QuestionDismissed, now) }
+func (q *Question) Dismiss(now time.Time) error { return q.close(librarydomain.QuestionDismissed, now) }
 
 // ReplaceWith closes the question because the agent asked a newer one.
 func (q *Question) ReplaceWith(newID string, now time.Time) error {
-	if err := q.close(spec.QuestionReplaced, now); err != nil {
+	if err := q.close(librarydomain.QuestionReplaced, now); err != nil {
 		return err
 	}
 	q.ReplacedBy = newID

@@ -7,7 +7,6 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
@@ -233,23 +232,23 @@ const maxListPages = 10
 // Artifacts lists what the agent may see exists: the newest maxListed listed
 // artifacts, marked read or ask, never content (R24). Hidden ones are left
 // out without taking a place: it reads more pages until the list is full.
-func (s *Service) Artifacts(ctx context.Context, a Actor) (spec.ArtifactList, error) {
+func (s *Service) Artifacts(ctx context.Context, a Actor) (ArtifactList, error) {
 	p, err := s.policy(ctx, a, "")
 	if err != nil {
-		return spec.ArtifactList{}, err
+		return ArtifactList{}, err
 	}
 	return s.listVisible(ctx, a, p, maxListed)
 }
 
 // listVisible reads pages of want rows until want of them are visible to
 // the policy's viewer, the library ends, or maxListPages pass.
-func (s *Service) listVisible(ctx context.Context, a Actor, p *permission.Policy, want int) (spec.ArtifactList, error) {
-	out := spec.ArtifactList{Artifacts: []spec.ArtifactEntry{}}
+func (s *Service) listVisible(ctx context.Context, a Actor, p *permission.Policy, want int) (ArtifactList, error) {
+	out := ArtifactList{Artifacts: []ArtifactEntry{}}
 	seen := map[string]bool{}
 	for page := 0; page < maxListPages && len(out.Artifacts) < want; page++ {
 		rows, err := s.store.ListThreadsPage(ctx, a.Owner, page*want, want)
 		if err != nil {
-			return spec.ArtifactList{}, err
+			return ArtifactList{}, err
 		}
 		for i := range rows {
 			d := p.Decide(rows[i].Artifact())
@@ -267,28 +266,28 @@ func (s *Service) listVisible(ctx context.Context, a Actor, p *permission.Policy
 }
 
 // entry is a listed artifact as an agent sees it.
-func entry(r ThreadRow, d permission.Decision) spec.ArtifactEntry {
-	e := spec.ArtifactEntry{ID: r.ID, Title: r.Title, Author: r.Author, UpdatedAt: kernel.Millis(r.UpdatedAt), Access: spec.AccessAsk,
+func entry(r ThreadRow, d permission.Decision) ArtifactEntry {
+	e := ArtifactEntry{ID: r.ID, Title: r.Title, Author: r.Author, UpdatedAt: kernel.Millis(r.UpdatedAt), Access: AccessAsk,
 		Kind: r.Kind, Version: r.Posts}
 	if r.Author == permissiondomain.AuthorAgent {
 		e.Agent, e.Machine = r.Agent, r.MachineName
 	}
 	if d == permission.Read {
-		e.Access = spec.AccessRead
+		e.Access = AccessRead
 	}
 	return e
 }
 
 // ReadArtifact is a readable artifact's published content. Hidden or missing
 // is "not found"; listed but not readable answers "ask" (ADR-0003).
-func (s *Service) ReadArtifact(ctx context.Context, a Actor, id string) (spec.ArtifactContent, error) {
+func (s *Service) ReadArtifact(ctx context.Context, a Actor, id string) (ArtifactContent, error) {
 	p, err := s.policy(ctx, a, id)
 	if err != nil {
-		return spec.ArtifactContent{}, err
+		return ArtifactContent{}, err
 	}
 	row, err := s.store.GetThreadRow(ctx, a.Owner, id)
 	if err != nil && !kernel.Is(err, kernel.KindNotFound) {
-		return spec.ArtifactContent{}, err
+		return ArtifactContent{}, err
 	}
 	var t *Thread
 	if row != nil {
@@ -296,16 +295,16 @@ func (s *Service) ReadArtifact(ctx context.Context, a Actor, id string) (spec.Ar
 	}
 	switch decide(p, t) {
 	case permission.Unseen:
-		return spec.ArtifactContent{}, permission.NotFound(id)
+		return ArtifactContent{}, permission.NotFound(id)
 	case permission.Ask:
-		return spec.ArtifactContent{}, permission.NotReadable(id)
+		return ArtifactContent{}, permission.NotReadable(id)
 	}
 	posts, err := s.store.ListPosts(ctx, a.Owner, id)
 	if err != nil {
-		return spec.ArtifactContent{}, err
+		return ArtifactContent{}, err
 	}
-	out := spec.ArtifactContent{Artifact: entry(*row, permission.Read), Version: latestVersion(posts),
-		Posts: make([]spec.PostView, 0, len(posts))}
+	out := ArtifactContent{Artifact: entry(*row, permission.Read), Version: latestVersion(posts),
+		Posts: make([]PostView, 0, len(posts))}
 	for _, p := range published(row.Thread, posts) {
 		out.Posts = append(out.Posts, postView(p))
 	}

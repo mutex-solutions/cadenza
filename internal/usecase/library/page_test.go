@@ -5,30 +5,30 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 func TestParseFilter(t *testing.T) {
 	cases := []struct {
 		name string
-		in   spec.LibraryQuery
+		in   LibraryQuery
 		want Filter
 		bad  bool
 	}{
-		{"empty is everything but archived", spec.LibraryQuery{}, Filter{}, false},
-		{"all is no who", spec.LibraryQuery{Who: spec.WhoAll}, Filter{}, false},
-		{"flags and where", spec.LibraryQuery{NeedsYou: true, Starred: true, Machine: "m_1", Session: "s_1", Archived: true, Who: spec.WhoAgents},
-			Filter{NeedsYou: true, Starred: true, MachineID: "m_1", SessionID: "s_1", Archived: true, Who: spec.WhoAgents}, false},
-		{"also list, spaces and repeats", spec.LibraryQuery{Also: "approved, public,approved,"},
-			Filter{Also: []string{spec.AlsoApproved, spec.AlsoPublic}}, false},
-		{"search words", spec.LibraryQuery{Q: "Fix  checkout"}, Filter{Words: []string{"fix", "checkout"}}, false},
-		{"unknown who", spec.LibraryQuery{Who: "mine"}, Filter{}, true},
-		{"unknown also", spec.LibraryQuery{Also: "approved,secret"}, Filter{}, true},
-		{"machine not UTF-8", spec.LibraryQuery{Machine: "\xff"}, Filter{}, true},
-		{"session with NUL", spec.LibraryQuery{Session: "s\x00"}, Filter{}, true},
-		{"search too long", spec.LibraryQuery{Q: strings.Repeat("a", kernel.MaxParamBytes+1)}, Filter{}, true},
+		{"empty is everything but archived", LibraryQuery{}, Filter{}, false},
+		{"all is no who", LibraryQuery{Who: librarydomain.WhoAll}, Filter{}, false},
+		{"flags and where", LibraryQuery{NeedsYou: true, Starred: true, Machine: "m_1", Session: "s_1", Archived: true, Who: librarydomain.WhoAgents},
+			Filter{NeedsYou: true, Starred: true, MachineID: "m_1", SessionID: "s_1", Archived: true, Who: librarydomain.WhoAgents}, false},
+		{"also list, spaces and repeats", LibraryQuery{Also: "approved, public,approved,"},
+			Filter{Also: []string{librarydomain.AlsoApproved, librarydomain.AlsoPublic}}, false},
+		{"search words", LibraryQuery{Q: "Fix  checkout"}, Filter{Words: []string{"fix", "checkout"}}, false},
+		{"unknown who", LibraryQuery{Who: "mine"}, Filter{}, true},
+		{"unknown also", LibraryQuery{Also: "approved,secret"}, Filter{}, true},
+		{"machine not UTF-8", LibraryQuery{Machine: "\xff"}, Filter{}, true},
+		{"session with NUL", LibraryQuery{Session: "s\x00"}, Filter{}, true},
+		{"search too long", LibraryQuery{Q: strings.Repeat("a", kernel.MaxParamBytes+1)}, Filter{}, true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -101,11 +101,11 @@ func TestCursorRoundTrip(t *testing.T) {
 func TestRowGroupsAndItem(t *testing.T) {
 	agent := PageRow{ThreadRow: ThreadRow{Thread: Thread{ID: "t_1", MachineID: "m_1", SessionID: "s_1", Author: permissiondomain.AuthorAgent},
 		MachineName: "vm0"}, Repo: "acme/shop", Starred: true, NeedsYou: true}
-	if g := agent.Groups(); g != (spec.LibraryGroups{Machine: "m:m_1", Author: spec.GroupAgents}) {
+	if g := agent.Groups(); g != (LibraryGroups{Machine: "m:m_1", Author: librarydomain.GroupAgents}) {
 		t.Fatalf("agent groups %+v", g)
 	}
 	yours := PageRow{ThreadRow: ThreadRow{Thread: Thread{Author: permissiondomain.AuthorOwner}}}
-	if g := yours.Groups(); g != (spec.LibraryGroups{Machine: spec.GroupYours, Author: spec.GroupYours}) {
+	if g := yours.Groups(); g != (LibraryGroups{Machine: librarydomain.GroupYours, Author: librarydomain.GroupYours}) {
 		t.Fatalf("owner groups %+v", g)
 	}
 	it := agent.Item()
@@ -122,17 +122,17 @@ func TestFoldCounts(t *testing.T) {
 		{Author: permissiondomain.AuthorOwner, Total: 2, Starred: 1, Matching: 2},
 		{MachineID: "m_gone", Author: permissiondomain.AuthorAgent, Total: 1, Matching: 1, NeedsYou: 1, MatchingNeedsYou: 1},
 	}
-	want := spec.LibraryCounts{Total: 12, Matching: 6, NeedsYou: 4, Starred: 3,
-		Machines: []spec.LibraryGroupCount{
-			{Key: spec.GroupYours, Total: 2, Matching: 2},
+	want := LibraryCounts{Total: 12, Matching: 6, NeedsYou: 4, Starred: 3,
+		Machines: []LibraryGroupCount{
+			{Key: librarydomain.GroupYours, Total: 2, Matching: 2},
 			// A removed machine is no longer known: it sorts first among machines, by key.
 			{Key: "m:m_gone", Total: 1, Matching: 1, NeedsYou: 1},
 			{Key: "m:m_early", Name: "vm0", Total: 5, Matching: 3, NeedsYou: 1},
 			{Key: "m:m_late", Name: "macbook", Total: 4, Matching: 0},
 		},
-		Authors: []spec.LibraryGroupCount{
-			{Key: spec.GroupYours, Total: 2, Matching: 2},
-			{Key: spec.GroupAgents, Total: 10, Matching: 4, NeedsYou: 2},
+		Authors: []LibraryGroupCount{
+			{Key: librarydomain.GroupYours, Total: 2, Matching: 2},
+			{Key: librarydomain.GroupAgents, Total: 10, Matching: 4, NeedsYou: 2},
 		},
 	}
 	if got := FoldCounts(rows); !reflect.DeepEqual(got, want) {
@@ -145,7 +145,7 @@ func TestFoldCounts(t *testing.T) {
 }
 
 func TestMachineOrderSharedLast(t *testing.T) {
-	keys := []string{spec.GroupShared, "m:b", spec.GroupYours, "m:a"}
+	keys := []string{librarydomain.GroupShared, "m:b", librarydomain.GroupYours, "m:a"}
 	paired := map[string]int64{"m:a": 2, "m:b": 1}
 	for i := range keys {
 		for j := range keys {
@@ -154,7 +154,7 @@ func TestMachineOrderSharedLast(t *testing.T) {
 			}
 		}
 	}
-	if !machineBefore(spec.GroupYours, "m:b", paired) || !machineBefore("m:b", "m:a", paired) || !machineBefore("m:a", spec.GroupShared, paired) {
+	if !machineBefore(librarydomain.GroupYours, "m:b", paired) || !machineBefore("m:b", "m:a", paired) || !machineBefore("m:a", librarydomain.GroupShared, paired) {
 		t.Fatal("want yours, machines by pairing, shared")
 	}
 }

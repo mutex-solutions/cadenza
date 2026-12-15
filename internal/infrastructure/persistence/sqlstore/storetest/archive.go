@@ -8,10 +8,10 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/catalogdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
@@ -40,7 +40,7 @@ func fillAccount(t *testing.T, s Store) {
 	must(t, r.CreatePost(ctx, &library.Post{ID: kernel.NewID("p"), Owner: owner, ThreadID: th.ID, Seq: 1, Title: "t", SessionID: sID,
 		RetryID: "r1", CreatedAt: t0, Files: []string{sha('f')}}))
 	must(t, r.CreateReply(ctx, &library.Reply{ID: kernel.NewID("r"), Owner: owner, ThreadID: th.ID, SessionID: sID,
-		Kind: spec.ReplyNote, Text: "nice", CreatedAt: t0}))
+		Kind: librarydomain.ReplyNote, Text: "nice", CreatedAt: t0}))
 	must(t, s.Files().SaveFile(ctx, fileRecord(sha('f'), 42)))
 	must(t, s.Permission().SetLevel(ctx, owner, permission.LevelOwnWork, t0))
 	must(t, s.Catalog().CreateTemplate(ctx, &catalogdomain.Stored{Owner: owner, Name: "mine", Version: 1, Source: "custom",

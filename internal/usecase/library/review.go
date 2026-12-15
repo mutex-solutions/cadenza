@@ -4,8 +4,9 @@ import (
 	"context"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 // Reviews and taking answers back (R32, ADR-0006). A review is a question
@@ -17,10 +18,10 @@ import (
 
 // answerQuestion closes q with the owner's answer: a verdict for a review, a
 // choice or text otherwise.
-func answerQuestion(q *Question, in spec.AnswerInput, now time.Time) error {
+func answerQuestion(q *Question, in AnswerInput, now time.Time) error {
 	if q.Review && in.Choice != "" {
 		return kernel.Invalid("question %s asks for your OK, not a choice", q.ID).
-			WithFix("answer it with verdict %q or %q", spec.VerdictApprove, spec.VerdictRequestChanges)
+			WithFix("answer it with verdict %q or %q", librarydomain.VerdictApprove, librarydomain.VerdictRequestChanges)
 	}
 	if q.Review || in.Verdict != "" {
 		return q.Decide(in.Verdict, now)
@@ -40,7 +41,7 @@ func (s *Service) TakeBack(ctx context.Context, owner kernel.OwnerID, id string)
 			return err
 		}
 		switch {
-		case rep.Kind == spec.ReplyVerdict:
+		case rep.Kind == librarydomain.ReplyVerdict:
 			return kernel.Conflict("a verdict can't be taken back").WithFix("set the thread's status instead")
 		case rep.DeliveredAt != nil:
 			return pickedUp(id)
@@ -61,14 +62,14 @@ func (s *Service) TakeBack(ctx context.Context, owner kernel.OwnerID, id string)
 		if !taken {
 			return pickedUp(id)
 		}
-		_, err = rec.add(ctx, ownerEvent(owner, spec.EventReplyTakenBack, t, rep.ID, now))
+		_, err = rec.add(ctx, ownerEvent(owner, eventlogdomain.EventReplyTakenBack, t, rep.ID, now))
 		return err
 	})
 }
 
 // reopen opens the question an answer answered, if rep is one.
 func (s *Service) reopen(ctx context.Context, r Repo, rec *recorder, t *Thread, rep *Reply, now time.Time) error {
-	if rep.Kind != spec.ReplyAnswer || rep.QuestionID == "" {
+	if rep.Kind != librarydomain.ReplyAnswer || rep.QuestionID == "" {
 		return nil
 	}
 	q, err := r.GetQuestion(ctx, rep.Owner, rep.QuestionID)
@@ -81,7 +82,7 @@ func (s *Service) reopen(ctx context.Context, r Repo, rec *recorder, t *Thread, 
 	if err := r.UpdateQuestion(ctx, q); err != nil {
 		return err
 	}
-	_, err = rec.add(ctx, ownerEvent(rep.Owner, spec.EventQuestionChanged, t, q.ID, now))
+	_, err = rec.add(ctx, ownerEvent(rep.Owner, eventlogdomain.EventQuestionChanged, t, q.ID, now))
 	return err
 }
 

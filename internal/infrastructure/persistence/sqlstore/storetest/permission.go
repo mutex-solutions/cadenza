@@ -4,10 +4,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
@@ -205,7 +205,7 @@ func testArtifactFiles(t *testing.T, s Store) {
 	shaA, shaB, shaC := sha('a'), sha('b'), sha('c')
 	must(t, r.CreatePost(ctx, &library.Post{ID: "p_1", Owner: owner, ThreadID: th.ID, Seq: 1, Title: "t", SessionID: sID,
 		RetryID: "r1", CreatedAt: t0, Files: []string{shaA, shaB}}))
-	must(t, r.CreateReply(ctx, &library.Reply{ID: "r_1", Owner: owner, ThreadID: th.ID, SessionID: sID, Kind: spec.ReplyNote,
+	must(t, r.CreateReply(ctx, &library.Reply{ID: "r_1", Owner: owner, ThreadID: th.ID, SessionID: sID, Kind: librarydomain.ReplyNote,
 		Files: []media.FileRef{{SHA256: shaC, PreviewSHA256: shaA, Size: 1, Type: media.TypeWebP, Name: "c.webp"}}, CreatedAt: t0}))
 	for _, h := range []string{shaA, shaB, shaC} {
 		ts, err := r.FileThreads(ctx, owner, h)
@@ -295,7 +295,7 @@ func testThreadPages(t *testing.T, s Store) {
 	for i := range 3 {
 		th := library.NewThread(a, "x", t0.Add(time.Duration(i)*time.Minute))
 		if i == 0 {
-			must(t, th.SetStatus(spec.ThreadArchived, th.UpdatedAt))
+			must(t, th.SetStatus(librarydomain.ThreadArchived, th.UpdatedAt))
 		}
 		must(t, r.CreateThread(ctx, th))
 		ids = append([]string{th.ID}, ids...)

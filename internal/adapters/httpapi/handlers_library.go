@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"strconv"
 
+	"github.com/mutex-solutions/cadenza/internal/adapters/specmap"
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
@@ -18,11 +19,11 @@ func (a *API) libraryHandlers() map[string]handler {
 			if err != nil {
 				return err
 			}
-			out, err := a.d.Library.Library(r.Context(), p.Owner, in)
+			out, err := a.d.Library.Library(r.Context(), p.Owner, specmap.LibraryQueryFromSpec(in))
 			if err != nil {
 				return err
 			}
-			return ok(w, out)
+			return ok(w, specmap.LibraryPageToSpec(out))
 		},
 		"star": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			return done(w, a.d.Library.Star(r.Context(), p.Owner, r.PathValue("id")))

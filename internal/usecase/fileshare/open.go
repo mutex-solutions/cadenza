@@ -108,7 +108,7 @@ func (s *Service) add(ctx context.Context, owner kernel.OwnerID, f *cadenzafile.
 	if err != nil {
 		return "", err
 	}
-	origin, err := json.Marshal(spec.FileOrigin{Sender: m.Sender.Name, Fingerprint: m.Sender.Fingerprint(), Title: m.Artifact.Title,
+	origin, err := json.Marshal(library.FileOrigin{Sender: m.Sender.Name, Fingerprint: m.Sender.Fingerprint(), Title: m.Artifact.Title,
 		Version: m.Artifact.Version, OpenedAt: kernel.Millis(s.d.Clock.Now())})
 	if err != nil {
 		return "", kernel.Internal(err, "encode origin")

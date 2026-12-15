@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
-	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
 // An access request notifies once, as the requester, without the
@@ -14,7 +14,7 @@ import (
 // notifies again.
 func TestAccessRequestNotifiesOnce(t *testing.T) {
 	e, owner, a := setup(t)
-	show, err := e.Library.Show(ctx, a, spec.ShowInput{Title: "Secret pricing", RetryID: "r1", Attachments: []spec.Attachment{file(t, e, a)}})
+	show, err := e.Library.Show(ctx, a, library.ShowInput{Title: "Secret pricing", RetryID: "r1", Attachments: []library.AttachmentInput{file(t, e, a)}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +57,7 @@ func TestReviewNotifiesWantsYourOK(t *testing.T) {
 	e, _, a := setup(t)
 	sub := e.Bus.Subscribe(20)
 	defer sub.Close()
-	if _, err := e.Library.Ask(ctx, a, spec.AskInput{Title: "Release", Text: "Ship it?", Review: true, RetryID: "q1"}); err != nil {
+	if _, err := e.Library.Ask(ctx, a, library.AskInput{Title: "Release", Text: "Ship it?", Review: true, RetryID: "q1"}); err != nil {
 		t.Fatal(err)
 	}
 	drain(t, e, sub)

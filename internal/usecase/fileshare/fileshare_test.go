@@ -15,6 +15,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
 	"github.com/mutex-solutions/cadenza/internal/usecase/fileshare"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
 var ctx = context.Background()
@@ -38,7 +39,7 @@ func newSide(t *testing.T, seed byte) *side {
 func (s *side) exportPage(t *testing.T, name string) []byte {
 	t.Helper()
 	page := s.Upload("plan.html", media.TypeHTML, []byte("<p>launch</p>"))
-	up, err := s.Library.Upload(ctx, s.owner, spec.UploadArtifactInput{Title: "Launch plan", Files: []media.FileRef{page}})
+	up, err := s.Library.Upload(ctx, s.owner, library.UploadArtifactInput{Title: "Launch plan", Files: []media.FileRef{page}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,8 +125,8 @@ func TestExportsTemplateData(t *testing.T) {
 	alex := newSide(t, 1)
 	machine := alex.Machine(t, "vm")
 	_, actor := alex.Session(t, machine, "s1")
-	post, err := alex.Library.Show(ctx, actor, spec.ShowInput{NewThread: true, Title: "Notes", RetryID: "r1",
-		Attachments: []spec.Attachment{{Template: "progress", Data: []byte(`{"summary":"halfway"}`)}}})
+	post, err := alex.Library.Show(ctx, actor, library.ShowInput{NewThread: true, Title: "Notes", RetryID: "r1",
+		Attachments: []library.AttachmentInput{{Template: "progress", Data: []byte(`{"summary":"halfway"}`)}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -172,7 +173,7 @@ func retitle(t *testing.T, file []byte) []byte {
 func TestConsole(t *testing.T) {
 	alex, mai := newSide(t, 1), newSide(t, 2)
 	page := alex.Upload("plan.html", media.TypeHTML, []byte("<p>launch</p>"))
-	up, err := alex.Library.Upload(ctx, alex.owner, spec.UploadArtifactInput{Title: "Launch plan", Files: []media.FileRef{page}})
+	up, err := alex.Library.Upload(ctx, alex.owner, library.UploadArtifactInput{Title: "Launch plan", Files: []media.FileRef{page}})
 	if err != nil {
 		t.Fatal(err)
 	}
