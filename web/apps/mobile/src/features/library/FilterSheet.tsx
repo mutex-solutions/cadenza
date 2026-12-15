@@ -25,13 +25,7 @@ export function FilterSheet(props: {
     <Sheet visible={props.visible} title="Filter" onClose={props.onClose} testID="filter-sheet">
       {label("Who")}
       {WHO_OPTIONS.map((o) => (
-        <SheetItem
-          key={o.id}
-          kind="radio"
-          label={o.label}
-          checked={f.who === o.id}
-          onPress={() => props.onChange(pick(f, "who", o.id))}
-        />
+        <SheetItem key={o.id} kind="radio" label={o.label} checked={f.who === o.id} onPress={() => props.onChange(pick(f, "who", o.id))} />
       ))}
       {label("Where")}
       {whereOptions(props.libs).map((o) => (

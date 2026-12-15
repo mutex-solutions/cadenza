@@ -1,5 +1,13 @@
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { EMPTY_FILTER, filterCount, sourceFilterTags, removeSourceTag, resultLine, type FilterNames, type LibraryFilter } from "@cadenza/core";
+import {
+  EMPTY_FILTER,
+  filterCount,
+  sourceFilterTags,
+  removeSourceTag,
+  resultLine,
+  type FilterNames,
+  type LibraryFilter,
+} from "@cadenza/core";
 import { Chip } from "../../ui/Chip";
 import { MONO, useTheme } from "../../theme";
 
