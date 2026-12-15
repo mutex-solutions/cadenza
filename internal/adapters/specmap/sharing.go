@@ -1,0 +1,144 @@
+package specmap
+
+import (
+	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
+)
+
+// ShareHostInputFromSpec converts the contract's ShareHostInput to the use case's.
+func ShareHostInputFromSpec(v spec.ShareHostInput) sharing.ShareHostInput {
+	return sharing.ShareHostInput(v)
+}
+
+// ShareHostSettingsFromSpec converts the contract's ShareHostSettings to the use case's.
+func ShareHostSettingsFromSpec(v spec.ShareHostSettings) sharing.ShareHostSettings {
+	return sharing.ShareHostSettings(v)
+}
+
+// ShareHostToSpec converts the use case's ShareHost to the contract's.
+func ShareHostToSpec(v sharing.ShareHost) spec.ShareHost {
+	return spec.ShareHost{ID: v.ID, Name: v.Name, URL: v.URL, AgentsMayPublish: v.AgentsMayPublish, Publishes: v.Publishes,
+		Copies: mapSlice(v.Copies, SentCopyToSpec), CreatedAt: v.CreatedAt}
+}
+
+// ShareHostListToSpec converts the use case's ShareHostList to the contract's.
+func ShareHostListToSpec(v sharing.ShareHostList) spec.ShareHostList {
+	return spec.ShareHostList{Hosts: mapSlice(v.Hosts, ShareHostToSpec)}
+}
+
+// AgentHostListToSpec converts the use case's AgentHostList to the contract's.
+func AgentHostListToSpec(v sharing.AgentHostList) spec.AgentHostList {
+	return spec.AgentHostList{Hosts: mapSlice(v.Hosts, func(h sharing.AgentHost) spec.AgentHost { return spec.AgentHost(h) })}
+}
+
+// HostKeyListToSpec converts the use case's HostKeyList to the contract's.
+func HostKeyListToSpec(v sharing.HostKeyList) spec.HostKeyList {
+	return spec.HostKeyList{Keys: mapSlice(v.Keys, func(k sharing.HostKeyView) spec.HostKey { return spec.HostKey(k) })}
+}
+
+// HostKeyOutputToSpec converts the use case's HostKeyOutput to the contract's.
+func HostKeyOutputToSpec(v sharing.HostKeyOutput) spec.HostKeyOutput {
+	return spec.HostKeyOutput(v)
+}
+
+// SentCopyToSpec converts the use case's SentCopy to the contract's.
+func SentCopyToSpec(v sharing.SentCopy) spec.SentCopy {
+	return spec.SentCopy(v)
+}
+
+// SentCopyListToSpec converts the use case's SentCopyList to the contract's.
+func SentCopyListToSpec(v sharing.SentCopyList) spec.SentCopyList {
+	return spec.SentCopyList{Copies: mapSlice(v.Copies, SentCopyToSpec)}
+}
+
+// PublishInputFromSpec converts the contract's PublishInput to the use case's.
+func PublishInputFromSpec(v spec.PublishInput) sharing.PublishInput {
+	return sharing.PublishInput(v)
+}
+
+// SendInputFromSpec converts the contract's SendInput to the use case's.
+func SendInputFromSpec(v spec.SendInput) sharing.SendInput {
+	return sharing.SendInput(v)
+}
+
+// CopyContentToSpec converts the use case's CopyContent to the contract's.
+func CopyContentToSpec(v sharing.CopyContent) spec.CopyContent {
+	return spec.CopyContent{Title: v.Title, Kind: v.Kind, Author: v.Author, Version: v.Version, Summary: v.Summary,
+		Post: PostViewToSpec(v.Post)}
+}
+
+// CopyContentFromSpec converts the contract's CopyContent to the use case's.
+func CopyContentFromSpec(v spec.CopyContent) sharing.CopyContent {
+	return sharing.CopyContent{Title: v.Title, Kind: v.Kind, Author: v.Author, Version: v.Version, Summary: v.Summary,
+		Post: PostViewFromSpec(v.Post)}
+}
+
+// IncomingCopyFromSpec converts the contract's IncomingCopy to the use case's.
+func IncomingCopyFromSpec(v spec.IncomingCopy) sharing.IncomingCopy {
+	return sharing.IncomingCopy{Audience: v.Audience, To: v.To, SentBy: v.SentBy, Content: CopyContentFromSpec(v.Content),
+		Origin: sharing.CopyOrigin(v.Origin)}
+}
+
+// IncomingCopyOutputToSpec converts the use case's IncomingCopyOutput to the contract's.
+func IncomingCopyOutputToSpec(v sharing.IncomingCopyOutput) spec.IncomingCopyOutput {
+	return spec.IncomingCopyOutput(v)
+}
+
+// PersonToSpec converts the use case's Person to the contract's.
+func PersonToSpec(v sharing.Person) spec.Person {
+	return spec.Person(v)
+}
+
+// SharedItemToSpec converts the use case's SharedItem to the contract's.
+func SharedItemToSpec(v sharing.SharedItem) spec.SharedItem {
+	return spec.SharedItem{ID: v.ID, From: PersonToSpec(v.From), State: v.State, Kind: v.Kind, Title: v.Title, Version: v.Version,
+		SentBy: v.SentBy, Link: v.Link, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt}
+}
+
+// SharedListToSpec converts the use case's SharedList to the contract's.
+func SharedListToSpec(v sharing.SharedList) spec.SharedList {
+	return spec.SharedList{Items: mapSlice(v.Items, SharedItemToSpec)}
+}
+
+// SharedCopyToSpec converts the use case's SharedCopy to the contract's.
+func SharedCopyToSpec(v sharing.SharedCopy) spec.SharedCopy {
+	return spec.SharedCopy{Item: SharedItemToSpec(v.Item), Content: CopyContentToSpec(v.Content), Origin: spec.CopyOrigin(v.Origin)}
+}
+
+// ShareTitleToSpec converts the use case's ShareTitle to the contract's.
+func ShareTitleToSpec(v sharing.ShareTitle) spec.ShareTitle {
+	return spec.ShareTitle(v)
+}
+
+// PeopleSettingsToSpec converts the use case's PeopleSettings to the contract's.
+func PeopleSettingsToSpec(v sharing.PeopleSettings) spec.PeopleSettings {
+	return spec.PeopleSettings{Handle: v.Handle, Name: v.Name, Email: v.Email, WhoCanSend: v.WhoCanSend,
+		Contacts: mapSlice(v.Contacts, PersonToSpec), Blocked: mapSlice(v.Blocked, PersonToSpec)}
+}
+
+// PeopleInputFromSpec converts the contract's PeopleInput to the use case's.
+func PeopleInputFromSpec(v spec.PeopleInput) sharing.PeopleInput {
+	return sharing.PeopleInput(v)
+}
+
+// PersonPageToSpec converts the use case's PersonPage to the contract's.
+func PersonPageToSpec(v sharing.PersonPage) spec.PersonPage {
+	return spec.PersonPage{Person: PersonToSpec(v.Person), Sent: mapSlice(v.Sent, SentCopyToSpec),
+		Received: mapSlice(v.Received, SharedItemToSpec), Always: v.Always, Blocked: v.Blocked}
+}
+
+// AgentShareInputFromSpec converts the contract's AgentShareInput to the use case's.
+func AgentShareInputFromSpec(v spec.AgentShareInput) sharing.AgentShareInput {
+	return sharing.AgentShareInput(v)
+}
+
+// AgentShareOutputToSpec converts the use case's AgentShareOutput to the contract's.
+func AgentShareOutputToSpec(v sharing.AgentShareOutput) spec.AgentShareOutput {
+	return spec.AgentShareOutput(v)
+}
+
+// PublishRequestListToSpec converts the use case's PublishRequestList to the contract's.
+func PublishRequestListToSpec(v sharing.PublishRequestList) spec.PublishRequestList {
+	return spec.PublishRequestList{Requests: mapSlice(v.Requests,
+		func(r sharing.PublishRequestView) spec.PublishRequest { return spec.PublishRequest(r) })}
+}

@@ -14,11 +14,12 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/links"
 	"github.com/mutex-solutions/cadenza/internal/usecase/notify"
+	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
 // NewNotify builds notifications and push.
-func NewNotify(repo notifydomain.Repo, push Push, lib *library.Service, clock kernel.Clock, log *slog.Logger) *notify.Service {
-	return notify.NewService(notify.Deps{Repo: repo, Senders: push.Senders, Describe: lib, Counter: lib, Clock: clock, Log: log,
+func NewNotify(repo notifydomain.Repo, push Push, lib *library.Service, sh *sharing.Service, clock kernel.Clock, log *slog.Logger) *notify.Service {
+	return notify.NewService(notify.Deps{Repo: repo, Senders: push.Senders, Describe: Describer(lib, sh), Counter: lib, Clock: clock, Log: log,
 		VAPIDPublicKey: push.VAPIDPublicKey, RelayURL: push.RelayURL, RelayServer: push.RelayServer})
 }
 
@@ -38,6 +39,6 @@ func NewFileShare(lib *library.Service, fs *files.Service, blobs files.BlobStore
 }
 
 // NewLinks reads pasted links on this server's host.
-func NewLinks(s Settings, lib *library.Service) *links.Service {
-	return links.NewService([]string{s.PublicHost}, lib, links.NoCopies{})
+func NewLinks(s Settings, lib *library.Service, sh *sharing.Service) *links.Service {
+	return links.NewService([]string{s.PublicHost}, lib, LinkCopies(sh))
 }

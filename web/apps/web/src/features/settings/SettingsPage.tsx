@@ -6,6 +6,7 @@ import type { RouteProps } from "../../app/registry.ts";
 import { useSession } from "../../app/session.tsx";
 import { PageHeader } from "../../app/shell/PageHeader.tsx";
 import { AccountSettings } from "../accounts/AccountSettings.tsx";
+import { PeopleSection, SourcesSection } from "../sharing/index.ts";
 import { SigninSettings } from "../signin/index.ts";
 import { AboutSection } from "./AboutSection.tsx";
 import { AccessSection } from "./AccessSection.tsx";
@@ -46,6 +47,8 @@ export default function SettingsPage({ params }: RouteProps) {
         <NotificationsSection say={notice.say} />
         <AccessSection store={store} state={state} say={notice.say} />
         <RequestsSection store={store} state={state} say={notice.say} />
+        <SourcesSection />
+        <PeopleSection />
         <DataSection say={notice.say} />
         <AccountSettings />
         <AboutSection onLogout={logout} />

@@ -1,0 +1,130 @@
+package sharing
+
+import (
+	"context"
+
+	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
+
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+)
+
+// People is Settings → People (R63).
+func (s *Service) People(ctx context.Context, owner kernel.OwnerID) (PeopleSettings, error) {
+	p, err := s.d.Store.GetProfile(ctx, owner)
+	if err != nil {
+		return PeopleSettings{}, err
+	}
+	contacts, err := s.d.Store.ListContacts(ctx, owner)
+	if err != nil {
+		return PeopleSettings{}, err
+	}
+	blocked, err := s.d.Store.ListBlocked(ctx, owner)
+	if err != nil {
+		return PeopleSettings{}, err
+	}
+	return PeopleSettings{Handle: p.Handle, Name: p.Name, Email: p.Email, WhoCanSend: p.WhoCanSend,
+		Contacts: s.people(contacts, nil), Blocked: s.people(blocked, nil)}, nil
+}
+
+func (s *Service) people(ps []sharingdomain.Profile, contacts []sharingdomain.Profile) []Person {
+	out := make([]Person, 0, len(ps))
+	for _, p := range ps {
+		out = append(out, personView(p, s.server(), contacts))
+	}
+	return out
+}
+
+// SetPeople changes your handle, name, email or who can send to you.
+func (s *Service) SetPeople(ctx context.Context, owner kernel.OwnerID, in PeopleInput) (PeopleSettings, error) {
+	p, err := s.d.Store.GetProfile(ctx, owner)
+	if err != nil {
+		return PeopleSettings{}, err
+	}
+	if err := p.Apply(sharingdomain.ProfileChange(in)); err != nil {
+		return PeopleSettings{}, err
+	}
+	if err := s.d.Store.SaveProfile(ctx, p); err != nil {
+		return PeopleSettings{}, err
+	}
+	return s.People(ctx, owner)
+}
+
+// Person is everything with one person (R79).
+func (s *Service) Person(ctx context.Context, owner kernel.OwnerID, id string) (PersonPage, error) {
+	person := kernel.OwnerID(id)
+	contacts, err := s.d.Store.ListContacts(ctx, owner)
+	if err != nil {
+		return PersonPage{}, err
+	}
+	who, err := s.person(ctx, person, contacts)
+	if err != nil {
+		return PersonPage{}, err
+	}
+	page := PersonPage{Person: who, Sent: []SentCopy{}}
+	sent, err := s.d.Store.ListSentTo(ctx, owner, person)
+	if err != nil {
+		return PersonPage{}, err
+	}
+	for i := range sent {
+		w, err := s.sentWire(ctx, &sent[i], "")
+		if err != nil {
+			return PersonPage{}, err
+		}
+		page.Sent = append(page.Sent, w)
+	}
+	received, err := s.Shared(ctx, owner, id)
+	if err != nil {
+		return PersonPage{}, err
+	}
+	page.Received = received.Items
+	if page.Always, err = s.d.Store.IsContact(ctx, owner, person); err != nil {
+		return PersonPage{}, err
+	}
+	page.Blocked, err = s.d.Store.IsBlocked(ctx, owner, person)
+	return page, err
+}
+
+// Always accepts from a person from now on, or (on false) asks first again.
+func (s *Service) Always(ctx context.Context, owner kernel.OwnerID, id string, on bool) error {
+	if !on {
+		return s.d.Store.RemoveContact(ctx, owner, kernel.OwnerID(id))
+	}
+	if err := s.known(ctx, id); err != nil {
+		return err
+	}
+	return s.d.Store.AddContact(ctx, owner, kernel.OwnerID(id), s.d.Clock.Now())
+}
+
+// Block blocks a person: what they sent you disappears and stops (R71);
+// on false, unblocks them. What a block removed stays removed.
+func (s *Service) Block(ctx context.Context, owner kernel.OwnerID, id string, on bool) error {
+	person := kernel.OwnerID(id)
+	if !on {
+		return s.d.Store.RemoveBlock(ctx, owner, person)
+	}
+	if err := s.known(ctx, id); err != nil {
+		return err
+	}
+	now := s.d.Clock.Now()
+	return s.tx(ctx, func(r Repo, _ *recorder) error {
+		if err := r.AddBlock(ctx, owner, person, now); err != nil {
+			return err
+		}
+		if err := r.RemoveContact(ctx, owner, person); err != nil {
+			return err
+		}
+		return s.eachFrom(ctx, r, owner, person, "", func(o *sharingdomain.Recipient) { o.Hide(now) })
+	})
+}
+
+// known checks a person id names an account with a profile here.
+func (s *Service) known(ctx context.Context, id string) error {
+	if id == "" || len(id) > kernel.MaxIDBytes {
+		return kernel.NotFound("no such person")
+	}
+	_, err := s.d.Accounts.Get(ctx, kernel.OwnerID(id))
+	if kernel.Is(err, kernel.KindNotFound) {
+		return kernel.NotFound("no such person")
+	}
+	return err
+}

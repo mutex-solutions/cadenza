@@ -53,7 +53,10 @@ type Config struct {
 	LogFormat    string // "text" (default) or "json"
 	LogLevel     string // "info" (default), "debug", "warn" or "error"
 
-	Hosted Hosted // the web app's address, allowed web origins, legal links (hosted.go)
+	// InviteDomains, when set, are the only email domains share invites go
+	// to (R73; servers that allow SSO only set their allowed domains).
+	InviteDomains []string
+	Hosted        Hosted // the web app's address, allowed web origins, legal links (hosted.go)
 }
 
 // DefaultPushRelay is the push relay the official apps use (ADR-0016). It
@@ -114,6 +117,7 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 	if c.Accounts, err = loadAccounts(get); err != nil {
 		return c, err
 	}
+	c.InviteDomains = lowerList(splitList(get("CADENZA_INVITE_DOMAINS", "")))
 	c.Hosted = loadHosted(get, c.PublicURL)
 	if err := c.validate(); err != nil {
 		return c, err

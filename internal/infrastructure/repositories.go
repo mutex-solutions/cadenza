@@ -12,6 +12,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/legal"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
+	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
 // The repositories each context declares, served by the one database.
@@ -45,6 +46,9 @@ func EventReader(d *Database) eventlogdomain.Reader { return d.Store.Events() }
 
 // LegalRepo is the legal context's repository.
 func LegalRepo(d *Database) legal.Repo { return d.Store.Legal() }
+
+// SharingStore is the sharing context's store.
+func SharingStore(d *Database) sharing.Store { return d.Store.Sharing() }
 
 // SettingsStore keeps the server's own settings and secrets.
 func SettingsStore(d *Database) sqlstore.Settings { return d.Store.Settings() }

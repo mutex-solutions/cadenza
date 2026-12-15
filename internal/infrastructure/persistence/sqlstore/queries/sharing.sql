@@ -1,0 +1,186 @@
+-- name: CreateShareHost :exec
+INSERT INTO share_hosts (id, owner_id, name, url, host_key, agents_may_publish, publishes, created_at)
+VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(name), sqlc.arg(url), sqlc.arg(host_key), sqlc.arg(agents_may_publish),
+  sqlc.arg(publishes), sqlc.arg(created_at));
+
+-- name: GetShareHost :one
+SELECT * FROM share_hosts WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
+
+-- name: UpdateShareHost :exec
+UPDATE share_hosts SET name = sqlc.arg(name), host_key = sqlc.arg(host_key), agents_may_publish = sqlc.arg(agents_may_publish),
+  publishes = sqlc.arg(publishes)
+WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
+
+-- name: DeleteShareHost :exec
+DELETE FROM share_hosts WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
+
+-- name: ListShareHosts :many
+SELECT * FROM share_hosts WHERE owner_id = sqlc.arg(owner_id) ORDER BY created_at, id;
+
+-- name: CreateHostKey :exec
+INSERT INTO host_keys (id, owner_id, label, key_hash, created_at, last_used_at)
+VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(label), sqlc.arg(key_hash), sqlc.arg(created_at), sqlc.arg(last_used_at));
+
+-- name: HostKeyByHash :one
+SELECT * FROM host_keys WHERE key_hash = sqlc.arg(key_hash);
+
+-- name: ListHostKeys :many
+SELECT * FROM host_keys WHERE owner_id = sqlc.arg(owner_id) ORDER BY created_at, id;
+
+-- name: DeleteHostKey :exec
+DELETE FROM host_keys WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
+
+-- name: TouchHostKey :exec
+UPDATE host_keys SET last_used_at = sqlc.arg(last_used_at) WHERE id = sqlc.arg(id);
+
+-- name: CreateSent :exec
+INSERT INTO sent_copies (id, owner_id, artifact_id, title, audience, host_id, remote_id, copy_id, link, to_person, recipient_id,
+  version, sync, sent_by, created_at, updated_at, removed_at)
+VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(artifact_id), sqlc.arg(title), sqlc.arg(audience), sqlc.arg(host_id),
+  sqlc.arg(remote_id), sqlc.arg(copy_id), sqlc.arg(link), sqlc.arg(to_person), sqlc.arg(recipient_id), sqlc.arg(version),
+  sqlc.arg(sync), sqlc.arg(sent_by), sqlc.arg(created_at), sqlc.arg(updated_at), sqlc.narg(removed_at));
+
+-- name: GetSent :one
+SELECT * FROM sent_copies WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
+
+-- name: UpdateSent :exec
+UPDATE sent_copies SET title = sqlc.arg(title), version = sqlc.arg(version), sync = sqlc.arg(sync), recipient_id = sqlc.arg(recipient_id),
+  updated_at = sqlc.arg(updated_at), removed_at = sqlc.narg(removed_at)
+WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
+
+-- name: ListSent :many
+SELECT * FROM sent_copies
+WHERE owner_id = sqlc.arg(owner_id) AND (CAST(sqlc.arg(artifact_id) AS TEXT) = '' OR artifact_id = sqlc.arg(artifact_id))
+ORDER BY created_at DESC, id DESC
+LIMIT 1000;
+
+-- name: ListSentTo :many
+SELECT * FROM sent_copies WHERE owner_id = sqlc.arg(owner_id) AND recipient_id = sqlc.arg(recipient_id)
+ORDER BY created_at DESC, id DESC;
+
+-- name: ListAutoSync :many
+SELECT * FROM sent_copies WHERE sync = 'auto' AND removed_at IS NULL ORDER BY updated_at, id LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
+
+-- name: CountPersonCopiesSince :one
+SELECT COUNT(*) FROM copies WHERE owner_id = sqlc.arg(owner_id) AND audience = 'person' AND created_at >= sqlc.arg(since);
+
+-- name: CreateCopy :exec
+INSERT INTO copies (id, owner_id, slug, audience, content, origin, sent_by, key_id, created_at, updated_at, removed_at)
+VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(slug), sqlc.arg(audience), sqlc.arg(content), sqlc.arg(origin), sqlc.arg(sent_by),
+  sqlc.arg(key_id), sqlc.arg(created_at), sqlc.arg(updated_at), sqlc.narg(removed_at));
+
+-- name: GetCopy :one
+SELECT * FROM copies WHERE id = sqlc.arg(id);
+
+-- name: GetCopyBySlug :one
+SELECT * FROM copies WHERE slug = sqlc.arg(slug);
+
+-- name: UpdateCopy :exec
+UPDATE copies SET content = sqlc.arg(content), origin = sqlc.arg(origin), updated_at = sqlc.arg(updated_at),
+  removed_at = sqlc.narg(removed_at)
+WHERE id = sqlc.arg(id);
+
+-- name: CreateRecipient :exec
+INSERT INTO copy_recipients (copy_id, person_id, state, prev_state, opened_at, created_at, updated_at)
+VALUES (sqlc.arg(copy_id), sqlc.arg(person_id), sqlc.arg(state), sqlc.arg(prev_state), sqlc.arg(opened_at), sqlc.arg(created_at),
+  sqlc.arg(updated_at));
+
+-- name: GetRecipient :one
+SELECT * FROM copy_recipients WHERE copy_id = sqlc.arg(copy_id) AND person_id = sqlc.arg(person_id);
+
+-- name: UpdateRecipient :exec
+UPDATE copy_recipients SET state = sqlc.arg(state), prev_state = sqlc.arg(prev_state), opened_at = sqlc.arg(opened_at),
+  updated_at = sqlc.arg(updated_at)
+WHERE copy_id = sqlc.arg(copy_id) AND person_id = sqlc.arg(person_id);
+
+-- name: ListShared :many
+SELECT c.id, c.owner_id, c.slug, c.audience, c.content, c.origin, c.sent_by, c.key_id, c.created_at, c.updated_at, c.removed_at,
+  r.state, r.prev_state, r.opened_at, r.created_at AS received_at, r.updated_at AS answered_at
+FROM copy_recipients r JOIN copies c ON c.id = r.copy_id
+WHERE r.person_id = sqlc.arg(person_id) AND c.removed_at IS NULL
+  AND (CAST(sqlc.arg(from_id) AS TEXT) = '' OR c.owner_id = sqlc.arg(from_id))
+ORDER BY r.created_at DESC, c.id DESC
+LIMIT 1000;
+
+-- name: GetProfile :one
+SELECT * FROM share_profiles WHERE owner_id = sqlc.arg(owner_id);
+
+-- name: SaveProfile :exec
+INSERT INTO share_profiles (owner_id, handle, name, email, who_can_send)
+VALUES (sqlc.arg(owner_id), sqlc.arg(handle), sqlc.arg(name), sqlc.arg(email), sqlc.arg(who_can_send))
+ON CONFLICT (owner_id) DO UPDATE SET handle = excluded.handle, name = excluded.name, email = excluded.email,
+  who_can_send = excluded.who_can_send;
+
+-- name: ProfileByHandle :one
+SELECT * FROM share_profiles WHERE handle = sqlc.arg(handle) AND handle <> '';
+
+-- name: ProfileByEmail :one
+SELECT * FROM share_profiles WHERE email = sqlc.arg(email) AND email <> '' ORDER BY owner_id LIMIT 1;
+
+-- name: AddContact :exec
+INSERT INTO share_contacts (owner_id, person_id, created_at) VALUES (sqlc.arg(owner_id), sqlc.arg(person_id), sqlc.arg(created_at))
+ON CONFLICT (owner_id, person_id) DO NOTHING;
+
+-- name: RemoveContact :exec
+DELETE FROM share_contacts WHERE owner_id = sqlc.arg(owner_id) AND person_id = sqlc.arg(person_id);
+
+-- name: IsContact :one
+SELECT COUNT(*) FROM share_contacts WHERE owner_id = sqlc.arg(owner_id) AND person_id = sqlc.arg(person_id);
+
+-- name: ListContacts :many
+SELECT c.person_id, COALESCE(p.handle, '') AS handle, COALESCE(p.name, '') AS name, COALESCE(p.email, '') AS email,
+  COALESCE(p.who_can_send, '') AS who_can_send
+FROM share_contacts c LEFT JOIN share_profiles p ON p.owner_id = c.person_id
+WHERE c.owner_id = sqlc.arg(owner_id) ORDER BY c.created_at, c.person_id;
+
+-- name: AddBlock :exec
+INSERT INTO share_blocks (owner_id, person_id, created_at) VALUES (sqlc.arg(owner_id), sqlc.arg(person_id), sqlc.arg(created_at))
+ON CONFLICT (owner_id, person_id) DO NOTHING;
+
+-- name: RemoveBlock :exec
+DELETE FROM share_blocks WHERE owner_id = sqlc.arg(owner_id) AND person_id = sqlc.arg(person_id);
+
+-- name: IsBlocked :one
+SELECT COUNT(*) FROM share_blocks WHERE owner_id = sqlc.arg(owner_id) AND person_id = sqlc.arg(person_id);
+
+-- name: ListBlocked :many
+SELECT b.person_id, COALESCE(p.handle, '') AS handle, COALESCE(p.name, '') AS name, COALESCE(p.email, '') AS email,
+  COALESCE(p.who_can_send, '') AS who_can_send
+FROM share_blocks b LEFT JOIN share_profiles p ON p.owner_id = b.person_id
+WHERE b.owner_id = sqlc.arg(owner_id) ORDER BY b.created_at, b.person_id;
+
+-- name: CreateShareInvite :exec
+INSERT INTO share_invites (id, sender_id, email, copy_id, token_hash, created_at, expires_at, claimed_at)
+VALUES (sqlc.arg(id), sqlc.arg(sender_id), sqlc.arg(email), sqlc.arg(copy_id), sqlc.arg(token_hash), sqlc.arg(created_at),
+  sqlc.arg(expires_at), sqlc.narg(claimed_at));
+
+-- name: ShareInviteByHash :one
+SELECT * FROM share_invites WHERE token_hash = sqlc.arg(token_hash);
+
+-- name: UpdateShareInvite :exec
+UPDATE share_invites SET claimed_at = sqlc.narg(claimed_at) WHERE id = sqlc.arg(id);
+
+-- name: CountShareInvitesSince :one
+SELECT COUNT(*) FROM share_invites WHERE sender_id = sqlc.arg(sender_id) AND created_at >= sqlc.arg(since);
+
+-- name: OpenShareInviteFor :one
+SELECT COUNT(*) FROM share_invites WHERE copy_id = sqlc.arg(copy_id) AND claimed_at IS NULL AND expires_at > sqlc.arg(now);
+
+-- name: CancelShareInvites :exec
+UPDATE share_invites SET expires_at = sqlc.arg(now) WHERE email = sqlc.arg(email) AND claimed_at IS NULL AND expires_at > sqlc.arg(now);
+
+-- name: CreatePublishRequest :exec
+INSERT INTO publish_requests (id, owner_id, session_id, machine_id, agent, artifact_id, dest, host_id, to_person, sync, status,
+  created_at, decided_at)
+VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(session_id), sqlc.arg(machine_id), sqlc.arg(agent), sqlc.arg(artifact_id),
+  sqlc.arg(dest), sqlc.arg(host_id), sqlc.arg(to_person), sqlc.arg(sync), sqlc.arg(status), sqlc.arg(created_at), sqlc.arg(decided_at));
+
+-- name: GetPublishRequest :one
+SELECT * FROM publish_requests WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
+
+-- name: UpdatePublishRequest :execrows
+UPDATE publish_requests SET status = sqlc.arg(status), decided_at = sqlc.arg(decided_at)
+WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND status = 'open';
+
+-- name: ListOpenPublishRequests :many
+SELECT * FROM publish_requests WHERE owner_id = sqlc.arg(owner_id) AND status = 'open' ORDER BY created_at, id;

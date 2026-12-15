@@ -106,6 +106,9 @@ const (
 	RoleOwner   Role = "owner"
 	RoleMachine Role = "machine"
 	RoleSession Role = "session"
+	// RoleHostKey is another server publishing copies with a host key
+	// (sharing); it reaches only the copies that key made.
+	RoleHostKey Role = "host-key"
 )
 
 // Principal is an authenticated caller.
@@ -118,6 +121,7 @@ type Principal struct {
 	Agent       string // session
 	DeviceID    string // owner: the signed-in device
 	Method      string // owner: how that device signed in
+	HostKeyID   string // host key
 	// WebSession is the hash of a Local-mode device's web session (owner).
 	WebSession string
 }

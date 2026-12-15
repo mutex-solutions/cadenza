@@ -4,6 +4,7 @@ import { Icon, Menu, MenuItem } from "@cadenza/ui-web";
 import { setKeysHelp } from "../../app/help.ts";
 import { sidebarPref } from "../../app/prefs.ts";
 import { navigate } from "../../app/router.tsx";
+import { SHARED_PATH } from "../sharing/routes.ts";
 import { ThemeMenu } from "./ThemeMenu.tsx";
 
 /**
@@ -25,6 +26,9 @@ export function LibraryMenu() {
           <>
             <MenuItem hotkey="p" onSelect={run(() => navigate("/settings/machines"))}>
               {S.menu.pair}
+            </MenuItem>
+            <MenuItem hotkey="h" onSelect={run(() => navigate(SHARED_PATH))}>
+              Shared with you
             </MenuItem>
             <MenuItem hotkey="," onSelect={run(() => navigate("/settings"))}>
               {S.menu.settings}

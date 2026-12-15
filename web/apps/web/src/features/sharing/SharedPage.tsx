@@ -1,0 +1,82 @@
+/**
+ * Shared with you (R39, R60–R64): accepted copies, and share requests from
+ * people you haven't accepted, which never notify. Filter by person; Undo
+ * takes back your last answer. Agents' publish requests wait here too.
+ */
+import { useCallback, useEffect, useState } from "react";
+import type { SharedItem } from "@cadenza/app-transport/api";
+import { ErrorText, useAction } from "@cadenza/ui-web";
+import { useServices } from "../../app/services.tsx";
+import { PageHeader } from "../../app/shell/PageHeader.tsx";
+import { PublishRequests } from "./PublishRequests.tsx";
+import { RequestRow } from "./RequestRow.tsx";
+import { SharedRow } from "./SharedRow.tsx";
+
+export default function SharedPage() {
+  const { client } = useServices();
+  const [items, setItems] = useState<SharedItem[]>([]);
+  const [from, setFrom] = useState("");
+  const [last, setLast] = useState<SharedItem | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const load = useCallback(() => {
+    client.call("shared", { query: from ? { from } : {} }).then((r) => setItems(r.items), setError);
+  }, [client, from]);
+  useEffect(load, [load]);
+  const undo = useAction(async (id: string) => {
+    await client.call("shared-undo", { params: { id } });
+    setLast(null);
+    load();
+  });
+  const answered = (item: SharedItem) => {
+    setLast(item);
+    load();
+  };
+  const requests = items.filter((i) => i.state === "request");
+  const accepted = items.filter((i) => i.state === "accepted");
+  return (
+    <>
+      <PageHeader crumbs={[{ label: "Shared with you" }]} />
+      <div className="set">
+        <h1>Shared with you</h1>
+        <ErrorText error={error ?? undo.error} />
+        {last && (
+          <p className="notice" role="status">
+            Answered.{" "}
+            <button type="button" className="cz-btn" onClick={() => void undo.run(last.id)}>
+              Undo
+            </button>
+          </p>
+        )}
+        {from && (
+          <button type="button" className="cz-btn" onClick={() => setFrom("")}>
+            Everyone
+          </button>
+        )}
+        <PublishRequests />
+        {requests.length > 0 && (
+          <section className="set-section" aria-labelledby="sh-requests">
+            <h2 id="sh-requests" className="set-lbl">
+              Share requests
+            </h2>
+            <p className="set-hint">Share requests from people you haven't accepted never notify.</p>
+            <ul className="set-cells">
+              {requests.map((i) => (
+                <RequestRow key={i.id} item={i} onAnswered={answered} />
+              ))}
+            </ul>
+          </section>
+        )}
+        <ul className="set-cells" aria-label="Shared with you">
+          {accepted.map((i) => (
+            <SharedRow key={i.id} item={i} onFilter={setFrom} />
+          ))}
+          {accepted.length === 0 && requests.length === 0 && (
+            <li className="set-cell">
+              <small>Nothing shared with you yet.</small>
+            </li>
+          )}
+        </ul>
+      </div>
+    </>
+  );
+}

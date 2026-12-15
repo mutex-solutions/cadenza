@@ -1,0 +1,44 @@
+package sharing
+
+import (
+	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+)
+
+// hostView is a host as the apps show it, with the copies sent there.
+func hostView(h *sharingdomain.Host, copies []SentCopy) ShareHost {
+	if copies == nil {
+		copies = []SentCopy{}
+	}
+	return ShareHost{ID: h.ID, Name: h.Name, URL: h.URL, AgentsMayPublish: h.AgentsMayPublish, Publishes: h.Publishes,
+		Copies: copies, CreatedAt: kernel.Millis(h.CreatedAt)}
+}
+
+// sentView is a sent copy as the apps show it, with latest the original's
+// version and seen what its recipient lets the sender know.
+func sentView(s *sharingdomain.Sent, host string, latest int, seen sharingdomain.Seen) SentCopy {
+	return SentCopy{ID: s.ID, ArtifactID: s.ArtifactID, Title: s.Title, Audience: s.Audience, HostID: s.HostID, Host: host,
+		Link: s.Link, To: s.To, Version: s.Version, Behind: s.Behind(latest), Sync: s.Sync, State: s.State(seen), SentBy: s.SentBy,
+		CreatedAt: kernel.Millis(s.CreatedAt), UpdatedAt: kernel.Millis(s.UpdatedAt)}
+}
+
+// requestView is an agent's request as the app shows it.
+func requestView(r *sharingdomain.PublishRequest, host string) PublishRequestView {
+	return PublishRequestView{ID: r.ID, ArtifactID: r.ArtifactID, SessionID: r.SessionID, MachineID: r.MachineID, Agent: r.Agent,
+		Dest: r.Dest, HostID: r.HostID, Host: host, To: r.To, Sync: r.Sync, Status: r.Status, CreatedAt: kernel.Millis(r.CreatedAt)}
+}
+
+// hostKeyView is a host key without its secret.
+func hostKeyView(k sharingdomain.HostKey) HostKeyView {
+	v := HostKeyView{ID: k.ID, Label: k.Label, CreatedAt: kernel.Millis(k.CreatedAt)}
+	if !k.LastUsedAt.IsZero() {
+		v.LastUsedAt = kernel.Millis(k.LastUsedAt)
+	}
+	return v
+}
+
+// personView is a profile as others see it on server, flagged when it
+// looks like one of the viewer's contacts (R74).
+func personView(p sharingdomain.Profile, server string, contacts []sharingdomain.Profile) Person {
+	return Person{ID: string(p.Owner), Handle: p.Handle, Name: p.Name, Server: server, LooksLike: sharingdomain.LooksLike(p, contacts)}
+}

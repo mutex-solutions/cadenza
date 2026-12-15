@@ -21,6 +21,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
+	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
 // Deps are the services the tools call.
@@ -29,6 +30,7 @@ type Deps struct {
 	Library *library.Service
 	Files   *files.Service
 	Catalog *catalog.Service
+	Sharing *sharing.Service
 	Bus     *eventlog.Bus
 	Version string
 }
@@ -181,6 +183,15 @@ func (o opener) RequestState(ctx context.Context, id string, d time.Duration) (s
 		case <-time.After(min(time.Second, time.Until(deadline))):
 		}
 	}
+}
+
+func (b *backend) Hosts(ctx context.Context) (any, error) {
+	return specmap.Result(specmap.AgentHostListToSpec)(b.d.Sharing.AgentHosts(ctx, b.p.Owner))
+}
+
+func (b *backend) Share(ctx context.Context, in mcptools.ShareArgs) (any, error) {
+	out, err := b.d.Sharing.AgentShare(ctx, b.actor(), in.Artifact, specmap.AgentShareInputFromSpec(in.Input()))
+	return specmap.AgentShareOutputToSpec(out), err
 }
 
 func (b *backend) Templates(ctx context.Context, name string) (any, error) {

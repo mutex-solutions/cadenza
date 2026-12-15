@@ -1,0 +1,104 @@
+package sharing
+
+import (
+	"context"
+	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+)
+
+// Repo is the storage sharing needs. Get* methods return a kernel NotFound
+// error when nothing matches.
+type Repo interface {
+	HostRepo
+	CopyRepo
+	PeopleRepo
+	CreatePublishRequest(ctx context.Context, r *sharingdomain.PublishRequest) error
+	GetPublishRequest(ctx context.Context, owner kernel.OwnerID, id string) (*sharingdomain.PublishRequest, error)
+	UpdatePublishRequest(ctx context.Context, r *sharingdomain.PublishRequest) error
+	ListOpenPublishRequests(ctx context.Context, owner kernel.OwnerID) ([]sharingdomain.PublishRequest, error)
+	AppendEvent(ctx context.Context, e *eventlogdomain.Event) error
+}
+
+// HostRepo stores share hosts (this server's side) and host keys (the
+// host's side).
+type HostRepo interface {
+	CreateShareHost(ctx context.Context, h *sharingdomain.Host) error
+	GetShareHost(ctx context.Context, owner kernel.OwnerID, id string) (*sharingdomain.Host, error)
+	UpdateShareHost(ctx context.Context, h *sharingdomain.Host) error
+	DeleteShareHost(ctx context.Context, owner kernel.OwnerID, id string) error
+	ListShareHosts(ctx context.Context, owner kernel.OwnerID) ([]sharingdomain.Host, error)
+
+	CreateHostKey(ctx context.Context, k *sharingdomain.HostKey) error
+	// HostKeyByHash finds a key by the hash of its secret, of any owner.
+	HostKeyByHash(ctx context.Context, hash string) (*sharingdomain.HostKey, error)
+	ListHostKeys(ctx context.Context, owner kernel.OwnerID) ([]sharingdomain.HostKey, error)
+	DeleteHostKey(ctx context.Context, owner kernel.OwnerID, id string) error
+	TouchHostKey(ctx context.Context, id string, at time.Time) error
+}
+
+// CopyRepo stores copies sent out (Sent), copies held here (Copy) and who
+// they were sent to (Recipient).
+type CopyRepo interface {
+	CreateSent(ctx context.Context, s *sharingdomain.Sent) error
+	GetSent(ctx context.Context, owner kernel.OwnerID, id string) (*sharingdomain.Sent, error)
+	UpdateSent(ctx context.Context, s *sharingdomain.Sent) error
+	// ListSent lists an owner's copies sent out, newest first: of one
+	// artifact, or all with "".
+	ListSent(ctx context.Context, owner kernel.OwnerID, artifactID string) ([]sharingdomain.Sent, error)
+	// ListSentTo lists the copies an owner sent to one person here.
+	ListSentTo(ctx context.Context, owner, recipient kernel.OwnerID) ([]sharingdomain.Sent, error)
+	// ListAutoSync lists every owner's copies kept in sync and not removed.
+	ListAutoSync(ctx context.Context, limit int) ([]sharingdomain.Sent, error)
+	// CountPersonCopiesSince counts the copies an owner sent to people here since a time.
+	CountPersonCopiesSince(ctx context.Context, owner kernel.OwnerID, since time.Time) (int, error)
+
+	CreateCopy(ctx context.Context, c *Copy) error
+	GetCopy(ctx context.Context, id string) (*Copy, error)
+	GetCopyBySlug(ctx context.Context, slug string) (*Copy, error)
+	UpdateCopy(ctx context.Context, c *Copy) error
+
+	CreateRecipient(ctx context.Context, r *sharingdomain.Recipient) error
+	GetRecipient(ctx context.Context, copyID string, person kernel.OwnerID) (*sharingdomain.Recipient, error)
+	UpdateRecipient(ctx context.Context, r *sharingdomain.Recipient) error
+	// ListShared lists the copies sent to person that are not removed,
+	// newest first, from one sender or from anyone ("").
+	ListShared(ctx context.Context, person, from kernel.OwnerID) ([]Shared, error)
+}
+
+// Shared is a copy with where it stands for one recipient.
+type Shared struct {
+	Copy      Copy
+	Recipient sharingdomain.Recipient
+}
+
+// PeopleRepo stores profiles, contacts, blocks and invites.
+type PeopleRepo interface {
+	// GetProfile returns the owner's profile, or DefaultProfile when unset.
+	GetProfile(ctx context.Context, owner kernel.OwnerID) (sharingdomain.Profile, error)
+	// SaveProfile stores p; a Conflict error if another account has its handle.
+	SaveProfile(ctx context.Context, p sharingdomain.Profile) error
+	ProfileByHandle(ctx context.Context, handle string) (sharingdomain.Profile, error)
+	ProfileByEmail(ctx context.Context, email string) (sharingdomain.Profile, error)
+
+	AddContact(ctx context.Context, owner, person kernel.OwnerID, at time.Time) error // already one: nothing changes
+	RemoveContact(ctx context.Context, owner, person kernel.OwnerID) error
+	IsContact(ctx context.Context, owner, person kernel.OwnerID) (bool, error)
+	ListContacts(ctx context.Context, owner kernel.OwnerID) ([]sharingdomain.Profile, error)
+
+	AddBlock(ctx context.Context, owner, person kernel.OwnerID, at time.Time) error // already blocked: nothing changes
+	RemoveBlock(ctx context.Context, owner, person kernel.OwnerID) error
+	IsBlocked(ctx context.Context, owner, person kernel.OwnerID) (bool, error)
+	ListBlocked(ctx context.Context, owner kernel.OwnerID) ([]sharingdomain.Profile, error)
+
+	CreateShareInvite(ctx context.Context, i *sharingdomain.Invite) error
+	ShareInviteByHash(ctx context.Context, hash string) (*sharingdomain.Invite, error)
+	UpdateShareInvite(ctx context.Context, i *sharingdomain.Invite) error
+	CountShareInvitesSince(ctx context.Context, sender kernel.OwnerID, since time.Time) (int, error)
+	// CancelShareInvites closes the open invites to an address that stopped them.
+	CancelShareInvites(ctx context.Context, email string, at time.Time) error
+	// OpenShareInviteFor reports whether copyID has an unclaimed, unexpired invite.
+	OpenShareInviteFor(ctx context.Context, copyID string, now time.Time) (bool, error)
+}

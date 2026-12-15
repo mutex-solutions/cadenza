@@ -121,6 +121,22 @@ func (b *localBackend) Threads(ctx context.Context) (any, error) {
 	return out, c.call(ctx, "threads", nil, nil, nil, &out)
 }
 
+func (b *localBackend) Hosts(ctx context.Context) (any, error) {
+	c, err := b.client(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return cliSharer{c: c}.Hosts(ctx)
+}
+
+func (b *localBackend) Share(ctx context.Context, in mcptools.ShareArgs) (any, error) {
+	c, err := b.client(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return cliSharer{c: c}.Share(ctx, in)
+}
+
 func (b *localBackend) List(ctx context.Context) (any, error) {
 	c, err := b.client(ctx)
 	if err != nil {

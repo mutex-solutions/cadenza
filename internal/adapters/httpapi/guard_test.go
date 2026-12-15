@@ -105,6 +105,11 @@ var agentCases = map[string]guardCase{
 	"inbox":     func(t *testing.T, g *guarded) { expectNoItems(t, g) },
 	"threads":   func(t *testing.T, g *guarded) { expectNoThreads(t, g) },
 	"artifacts": func(t *testing.T, g *guarded) { expectListedOnly(t, g) },
+	"hosts":     allowed("GET", "/v1/hosts", nil),
+	// Sharing what it can't read is refused before any host is looked up:
+	// reading never grants publishing, and not reading never lets it ask.
+	"share": denied("POST", func(g *guarded) string { return "/v1/artifacts/" + g.thread + "/share" },
+		func(*guarded) any { return spec.AgentShareInput{To: "Mutex"} }, http.StatusForbidden),
 	"templates": allowed("GET", "/v1/templates", nil),
 	"template":  allowed("GET", "/v1/templates/progress", nil),
 	"upload":    allowed("POST", "/v1/uploads", spec.UploadRequest{Files: []media.FileRef{{SHA256: sha("new"), Size: 3, Type: media.TypePNG, Name: "a.png"}}}),

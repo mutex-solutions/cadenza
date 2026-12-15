@@ -24,8 +24,8 @@ var ProviderSet = wire.NewSet(
 	assemble,
 )
 
-func infrastructureSettings(c Config) infrastructure.Settings {
-	return infrastructure.Settings{Database: c.Database, PublicURL: c.PublicURL, BlobDir: c.BlobDir(),
+func infrastructureSettings(c Config, v Version) infrastructure.Settings {
+	return infrastructure.Settings{Version: string(v), Database: c.Database, PublicURL: c.PublicURL, BlobDir: c.BlobDir(),
 		S3: infrastructure.S3Settings{Endpoint: c.S3.Endpoint, PublicEndpoint: c.S3.PublicEndpoint, Region: c.S3.Region,
 			Bucket: c.S3.Bucket, AccessKey: c.S3.AccessKey, SecretKey: c.S3.SecretKey, Checksum: c.S3.Checksum},
 		VAPIDSubject: c.VAPIDSubject, ExpoEnabled: c.ExpoEnabled, ExpoAccessToken: c.ExpoAccessToken,
@@ -36,7 +36,7 @@ func infrastructureSettings(c Config) infrastructure.Settings {
 func usecaseSettings(c Config) usecase.Settings {
 	return usecase.Settings{Account: c.accountConfig(), PublicURL: c.PublicURL, WebURL: c.Hosted.WebURL,
 		PublicHost: c.publicHost(), Hosts: c.Hosts(), TermsVersion: c.Hosted.Legal.TermsVersion, SSOAllowHTTP: c.SSOAllowHTTP,
-		Local: c.Local()}
+		InviteDomains: c.InviteDomains, Local: c.Local()}
 }
 
 func adapterSettings(c Config, v Version) adapters.Settings {

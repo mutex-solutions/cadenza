@@ -1,7 +1,7 @@
 # internal/usecase
 
 The bounded contexts' use cases: one package per context (`access`, `account`, `library`, `permission`,
-`catalog`, `files`, `fileshare`, `notify`, `eventlog`, `legal`, `links`). The files at this level only wire
+`catalog`, `files`, `fileshare`, `notify`, `eventlog`, `legal`, `links`, `sharing`). The files at this level only wire
 them: `provider.go` is the wire set, `settings.go` what the use cases need from the configuration, and one
 file per group of constructors.
 

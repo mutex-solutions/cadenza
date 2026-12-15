@@ -1,0 +1,98 @@
+package sharing
+
+import (
+	"bytes"
+	"strings"
+	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
+
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+)
+
+// Copy is a frozen version held on this server: a public copy another
+// server (or this one) published, or a copy sent to a person here. Its
+// original is elsewhere and never changes or deletes it (R27).
+type Copy struct {
+	ID       string
+	Owner    kernel.OwnerID // the account that sent or published it here
+	Slug     string         // the unguessable part of /p/<slug> and /s/<slug>
+	Audience string
+	Content  CopyContent
+	Origin   CopyOrigin
+	// SentBy is the agent that sent it with its owner's OK (R41).
+	SentBy string
+	// KeyID is the host key that made it, which alone may change it.
+	KeyID     string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+	RemovedAt *time.Time
+}
+
+// NewCopy freezes content for an audience.
+func NewCopy(owner kernel.OwnerID, audience string, c CopyContent, o CopyOrigin, now time.Time) (*Copy, error) {
+	if audience != sharingdomain.AudiencePublic && audience != sharingdomain.AudiencePerson {
+		return nil, kernel.Invalid("a copy is %q or %q, not %q", sharingdomain.AudiencePublic, sharingdomain.AudiencePerson, audience)
+	}
+	if err := checkContent(c); err != nil {
+		return nil, err
+	}
+	return &Copy{ID: kernel.NewID("c"), Owner: owner, Slug: newSlug(), Audience: audience, Content: c, Origin: o,
+		CreatedAt: now, UpdatedAt: now}, nil
+}
+
+// newSlug is 128 random bits, the unguessable part of a copy's link (ADR-0003).
+func newSlug() string { return strings.TrimPrefix(kernel.NewID("x"), "x_") }
+
+func checkContent(c CopyContent) error {
+	if err := kernel.CheckText("title", c.Title, 200); err != nil {
+		return err
+	}
+	if c.Version < 1 {
+		return kernel.Invalid("a copy holds a published version (1 or more), not %d", c.Version)
+	}
+	return nil
+}
+
+// Replace moves the copy to a newer version of its original (Update copy).
+func (c *Copy) Replace(content CopyContent, origin CopyOrigin, now time.Time) error {
+	if c.Removed() {
+		return kernel.NotFound("copy %s was removed", c.ID).WithFix("publish a new copy")
+	}
+	if err := checkContent(content); err != nil {
+		return err
+	}
+	c.Content, c.Origin, c.UpdatedAt = content, origin, now
+	return nil
+}
+
+// Remove ends the copy: its link stops working.
+func (c *Copy) Remove(now time.Time) {
+	if c.RemovedAt == nil {
+		c.RemovedAt = &now
+	}
+}
+
+// Removed reports whether the copy was removed or taken back.
+func (c *Copy) Removed() bool { return c.RemovedAt != nil }
+
+// contentOf is what a copy of snap holds.
+func contentOf(snap library.Snapshot) CopyContent {
+	return CopyContent{Title: snap.Title, Kind: snap.Kind, Author: snap.Author, Version: snap.Version, Summary: snap.Summary, Post: snap.Post}
+}
+
+// HasFile reports whether the copy holds the file: attached, as an
+// attachment's preview, or named in a filled template's data.
+func (c *Copy) HasFile(sha256 string) bool {
+	quoted := []byte(`"` + sha256 + `"`)
+	for _, a := range c.Content.Post.Attachments {
+		if a.File != nil && (a.File.SHA256 == sha256 || a.File.PreviewSHA256 == sha256) {
+			return true
+		}
+		if bytes.Contains(a.Data, quoted) {
+			return true
+		}
+	}
+	return false
+}
