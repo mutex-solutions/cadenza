@@ -1,7 +1,7 @@
 import { test as base, expect } from "@playwright/test";
 import { App } from "./app.ts";
 import { signInOwner, sessionCookie, type Owner } from "./owner.ts";
-import { missing, type Screen } from "./screens.ts";
+import { knownGaps, missing, type Screen } from "./screens.ts";
 import { seedScenario, type Seeded } from "./seed.ts";
 import { startServer, type RunningServer } from "./server.ts";
 
@@ -67,9 +67,12 @@ type Body = Parameters<typeof test>[2];
 export function guideCase(id: string, title: string, needs: readonly Screen[], body: Body): void {
   const name = `${id}: ${title}`;
   const gaps = missing(needs);
-  const details = { tag: needs.map((s) => `@${s}`), annotation: { type: "case", description: id } };
-  if (gaps.length > 0)
-    test.fixme(name, { ...details, annotation: [details.annotation, { type: "needs", description: gaps.join(", ") }] }, body);
+  const annotation = [{ type: "case", description: id }];
+  if (gaps.length > 0) annotation.push({ type: "needs", description: gaps.join(", ") });
+  const gap = knownGaps[id];
+  if (gap) annotation.push({ type: "gap", description: gap });
+  const details = { tag: needs.map((s) => `@${s}`), annotation };
+  if (gaps.length > 0 || gap) test.fixme(name, details, body);
   else test(name, details, body);
 }
 

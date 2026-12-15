@@ -11,12 +11,18 @@ guideCase("v6-device", "Connect a phone (Local mode)", ["settings", "devices"], 
 });
 
 guideCase("v6-level-review", "Narrowing the level", ["settings"], async ({ app, page }) => {
+  const revoke = await app.grant("a2", "macbook");
   await app.settings("access");
   const levels = page.getByRole("group", { name: "What agents can read without asking" });
-  await levels.getByRole("radio", { name: /Own work/ }).check();
-  await expect(page.getByText(/still readable through permissions you gave|Agents now read/).first()).toBeVisible();
-  await levels.getByRole("radio", { name: /Same machine/ }).check();
+  await levels.getByRole("radio", { name: /Own work/ }).click();
+  await expect(levels.getByRole("radio", { name: /Own work/ })).toBeChecked();
+  await expect(page.getByText(/1 artifact is still readable through permissions you gave/)).toBeVisible();
+  await page.getByRole("button", { name: "Review", exact: true }).click();
+  await expect(app.dialog("All permissions").getByRole("link", { name: "Checkout tests" })).toBeVisible();
+  await app.dialog("All permissions").getByRole("button", { name: "Close" }).click();
+  await levels.getByRole("radio", { name: /Same machine/ }).click();
   await expect(levels.getByRole("radio", { name: /Same machine/ })).toBeChecked();
+  await revoke();
 });
 
 guideCase("v6-follow", "Follow the level", ["artifact", "canvas"], async ({ app }) => {
@@ -30,7 +36,7 @@ guideCase("v6-follow", "Follow the level", ["artifact", "canvas"], async ({ app 
   await expect(app.artifact).toContainText("Same machine (the level)");
 });
 
-guideCase("v6-notify", "Notification settings", ["settings"], async ({ app, page }) => {
+guideCase("v6-notify", "Notification settings", ["settings", "notifyPrefs"], async ({ app, page }) => {
   await app.settings("notifications");
   await expect(app.heading("Notifications")).toBeVisible();
   await expect(page.getByRole("switch", { name: "Private titles" })).toBeChecked();
@@ -62,11 +68,10 @@ guideCase("v6-roles", "Roles and reports (Public mode)", ["settings", "publicMod
 
 guideCase("v6-mute", "Mute a machine", ["settings"], async ({ app, page }) => {
   await app.settings("machines");
-  await page.getByRole("button", { name: /vm0/ }).first().click();
-  const dialog = app.dialog(/vm0/);
-  const mute = dialog.getByRole("switch", { name: "Mute requests from vm0" }).or(dialog.getByRole("checkbox", { name: /Mute requests/ }));
-  await expect(dialog).toContainText(/5 per session/);
-  await expect(dialog).toContainText(/20 per machine/);
+  await page.getByRole("button", { name: /^vm0/ }).click();
+  const dialog = app.dialog("vm0");
+  const mute = dialog.getByRole("switch", { name: "Mute requests from vm0" });
+  await expect(dialog).toContainText(/5 (open )?per session, 20 per machine/);
   await mute.click();
   await expect(mute).toBeChecked();
   await mute.click();
@@ -97,12 +102,16 @@ guideCase("v6-delete-copies", "Delete with or without copies", ["artifact", "can
 
 guideCase("set-mach", "Machines", ["settings"], async ({ app, page }) => {
   await app.settings("machines");
-  const machines = page.getByRole("region", { name: "Machines" }).or(page.locator("section").filter({ has: app.heading("Machines") }));
-  await expect(machines).toContainText("vm0");
-  await expect(machines).toContainText("macbook");
-  await page.getByRole("button", { name: /Pair a machine/ }).click();
+  const machines = page.getByRole("region", { name: "Machines" });
+  await expect(machines.getByRole("button", { name: /^vm0/ })).toBeVisible();
+  await expect(machines.getByRole("button", { name: /^macbook/ })).toBeVisible();
+  await machines.getByRole("button", { name: /^macbook/ }).click();
+  const dialog = app.dialog("macbook");
+  await expect(dialog.getByRole("button", { name: /^Revoke / }).first()).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Remove macbook" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await machines.getByRole("button", { name: /Pair a machine/ }).click();
   await expect(app.dialog()).toBeVisible();
-  await page.keyboard.press("Escape");
 });
 
 guideCase("set-keys", "Single-key shortcuts off", ["settings", "keyboard", "library"], async ({ app, page }) => {

@@ -1,7 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import type { CliResult } from "./agent.ts";
 import type { Cadenza } from "./fixtures.ts";
-import { sessions, type OwnKey, type SessionKey } from "./scenario.ts";
+import { sessions, type MachineName, type OwnKey, type SessionKey } from "./scenario.ts";
 
 /** Addresses of the web app's screens. Thread URLs are /t/<id> (the server and notifications use them). */
 export const paths = {
@@ -44,6 +44,18 @@ export class App {
     const s = sessions[key];
     const m = this.cadenza.seed.machines[s.machine];
     return { run: (args) => m.run(s, args), json: (args) => m.json(s, args) };
+  }
+
+  /** Lets every agent on a machine read an artifact (a permission beyond the level); returns a function that takes it back. */
+  async grant(key: string, machine: MachineName): Promise<() => Promise<void>> {
+    const { client } = this.cadenza.owner;
+    const m = (await client.call("machines")).machines.find((x) => x.name === machine);
+    if (!m) throw new Error(`no machine ${machine}`);
+    const g = await client.call("grant-add", { body: { artifact_id: this.id(key), scope: "machine", subject_id: m.id } });
+    return async () => {
+      const left = (await client.call("grants")).grants.some((x) => x.id === g.grant);
+      if (left) await client.call("grant-remove", { params: { id: g.grant } });
+    };
   }
 
   /** Posts one more artifact as an agent, e.g. one that arrives while the app is open. */

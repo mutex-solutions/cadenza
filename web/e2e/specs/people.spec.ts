@@ -153,11 +153,16 @@ guideCase("perm-person", "Review one person", ["settings", "people"], async ({ a
 });
 
 guideCase("perm-all", "Review all permissions", ["settings"], async ({ app, page }) => {
+  const revoke = await app.grant("a1", "macbook");
   await app.settings("access");
   await page.getByRole("button", { name: "Review all permissions" }).click();
-  const dialog = app.dialog();
-  await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText(/vm0|macbook|No permissions/);
+  const dialog = app.dialog("All permissions");
+  await expect(dialog.getByRole("heading", { name: /macbook/ })).toBeVisible();
+  await dialog.getByRole("button", { name: /^Remove .* from Checkout redesign$/ }).click();
+  await expect(app.toast("“Checkout redesign” follows the level again")).toBeVisible();
+  await app.undo();
+  await expect(dialog.getByRole("link", { name: "Checkout redesign" })).toBeVisible();
+  await revoke();
 });
 
 guideCase("file-export", "Export as a file", ["artifact", "files"], async ({ app, page }) => {

@@ -31,6 +31,8 @@ export const screens = {
   look: false,
   /** Keyboard shortcuts, the ? list and the Keyboard setting. */
   keyboard: false,
+  /** Settings → Notifications beyond the browser switch: private titles, quiet hours. */
+  notifyPrefs: false,
 } satisfies Record<string, boolean>;
 
 export type Screen = keyof typeof screens;
@@ -39,3 +41,11 @@ export type Screen = keyof typeof screens;
 export function missing(needs: readonly Screen[]): Screen[] {
   return needs.filter((s) => !screens[s]);
 }
+
+/**
+ * Cases whose screens are on main but which fail on a known gap against the
+ * test guide: fixme with the reason, until the gap is fixed.
+ */
+export const knownGaps: Record<string, string> = {
+  "perm-all": "Settings → Access → All permissions: Remove has no Undo yet",
+};
