@@ -10,6 +10,10 @@ regexes = [
   '''cz_[a-z]+_example[A-Za-z0-9_-]*''',
   # Docs: the local-hosted rehearsal's made-up metrics token.
   '''rehearsal-metrics-token-[0-9]+''',
+  # web/services/relay/test/vector.json: the Ed25519 *public* key of the push
+  # relay's test vector, made from the fixed test seed 0x01 * 32. Public keys
+  # are not secrets; the generic rule only sees a long value named "key".
+  '''iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w''',
 ]
 # Test files are scanned too. Synthetic keys in tests are split across string
 # concatenations so the rules never see them whole.

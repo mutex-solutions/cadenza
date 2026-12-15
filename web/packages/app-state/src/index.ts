@@ -33,6 +33,9 @@ export { ACCESS_LEVELS, levelChangedMessage, levelTitle, narrowingNote } from ".
 export { codeComplete, machineLine, muteFor, muteLine, pairFromLink, sessionLine, sessionLabel, sessionsOn } from "./settings/machines.ts";
 export { grantRemovedMessage, grantedArtifacts, groupGrants, muteName, requestLine } from "./settings/permissions.ts";
 export { SettingsStore, settingsEvent } from "./settings/store.ts";
+export { KIND_SWITCHES, quietLine, settingsToast, withQuietHours } from "./notifications/preferences.ts";
+export { relayDeviceToken, relayHandleRequest, relayNotification } from "./notifications/relay.ts";
+export type { PhoneOS } from "./notifications/relay.ts";
 export type { SettingsState } from "./settings/store.ts";
 export { ALSO_OPTIONS, GROUP_OPTIONS, NO_FILTERS, WHO_OPTIONS, isFiltered, menuFilterCount, toggleAlso } from "./library/filters.ts";
 export type { GroupBy } from "./library/filters.ts";

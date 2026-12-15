@@ -4,7 +4,7 @@ import { useShareIntent } from "expo-share-intent";
 import { sharedAction } from "../features/upload/shared";
 import type { PendingFile } from "../features/upload/uploads";
 import { notificationTarget, type NotificationTarget } from "../lib/nav";
-import { onNotificationTap } from "../native/notifications";
+import { onNotificationTap, onRelayPush } from "../native/notifications";
 
 /** What arrives from outside the app. */
 export interface IncomingHandlers {
@@ -34,6 +34,8 @@ export function useIncoming(ready: boolean, h: IncomingHandlers): void {
     if (a.kind === "files") handlers.current.onFiles(a.files);
     resetShareIntent();
   }, [ready, hasShareIntent, shareIntent, resetShareIntent]);
+
+  useEffect(onRelayPush, []);
 
   useEffect(() => {
     if (!ready) return;

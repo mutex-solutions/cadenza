@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { choosePushRoute, deviceToken } from "./push";
+import { choosePushRoute } from "./push";
 
 describe("choosePushRoute", () => {
   it.each([
@@ -17,16 +17,5 @@ describe("choosePushRoute", () => {
   it("says why when there is no route", () => {
     const r = choosePushRoute(["webpush"], "ios", false);
     expect(r.route === null && r.reason).toMatch(/push relay/);
-  });
-});
-
-describe("deviceToken", () => {
-  it("tells the relay which push service to use", () => {
-    expect(deviceToken("relay", "ios", "abc", "dev.cadenza.app")).toEqual({ platform: "apns", token: "abc", app: "dev.cadenza.app" });
-    expect(deviceToken("relay", "android", "abc", "dev.cadenza.app")).toEqual({ platform: "fcm", token: "abc", app: "dev.cadenza.app" });
-  });
-  it("sends a plain token to the server's own Firebase or Expo", () => {
-    expect(deviceToken("fcm", "android", "abc", "x")).toBe("abc");
-    expect(deviceToken("expo", "android", "ExponentPushToken[x]", "x")).toBe("ExponentPushToken[x]");
   });
 });
