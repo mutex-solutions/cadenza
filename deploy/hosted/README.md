@@ -1,0 +1,111 @@
+# Running the hosted service (cadenza.mutex.solutions)
+
+Hosted is Public mode run by us (ADR-0011), with the same open-source code as every self-hosted server
+(ADR-0014). Only credentials, keys and customer data are private. This folder is how we run it; a
+self-hoster who wants the same shape can copy it.
+
+## The shape (ADR-0020, split)
+
+| Part | Where | Address |
+|---|---|---|
+| Web app | Cloudflare Pages, static, at the edge | `https://cadenza.mutex.solutions` |
+| API, `/mcp`, `/healthz`, `/metrics` | one server process on one VM (or one Fly machine) | `https://cadenza-api.mutex.solutions` |
+| Database | Postgres (managed, with point-in-time recovery) | private network / TLS |
+| Files | Cloudflare R2 (S3-compatible) | signed links, straight to apps and agents |
+
+- Both hostnames share the parent `mutex.solutions`, so browsers treat them as the same site: the sign-in
+  cookie stays HttpOnly, Secure and SameSite, and the API accepts browser calls only from the web origin
+  (`CADENZA_WEB_URL`, plus any `CADENZA_CORS_ORIGINS`).
+- The web build is the same everywhere. It reads its API address from `/config.js` when it starts;
+  `pages/build.sh` writes that file for Pages.
+- The CLI, phone apps and agents use the API address (`CADENZA_PUBLIC_URL`).
+
+## Files here
+
+| File | What it is |
+|---|---|
+| `compose.yml`, `Caddyfile`, `cadenza.env.example` | The API on a VM: the server, Caddy for TLS, optional Postgres (`--profile db`). |
+| `deploy.sh` | Deploys a version: stops the old server, starts the new one, waits for `/healthz`. |
+| `fly.toml` | The same API on Fly.io instead of a VM. |
+| `pages/build.sh`, `pages/_headers` | Builds the web app for Pages with its API address and security headers. |
+| `monitoring/` | Prometheus scrape config, alert rules, blackbox probes, an Alertmanager example. |
+
+The on-call runbook is [docs/hosted/runbook.md](../../docs/hosted/runbook.md); the legal drafts are in
+[docs/hosted/legal/](../../docs/hosted/legal/). To try the whole shape on one machine first, use
+[deploy/local-hosted](../local-hosted/README.md).
+
+## One server per database: deploys stop the old one first
+
+Live updates are put in order inside the server process, so only one server may use the database. The server
+holds a Postgres advisory lock while it runs (PR #32); a second one refuses to start. So:
+
+- **Stop the old process, then start the new one.** `deploy.sh` does exactly that. A few seconds of downtime; the
+  apps reconnect and catch up on their own.
+- No blue-green, canary or overlapping rolling deploys; never run two API machines. On Fly, keep one machine and
+  the `rolling` strategy in `fly.toml`.
+- `cadenza-server backup` is safe while the server runs; `restore` and `owner reset-password` need it stopped.
+
+If the service ever needs several API instances, event ordering has to move into the database first (a
+high-water mark from `pg_current_xact_id` bounded by `pg_snapshot_xmin`, plus LISTEN/NOTIFY to wake streams
+on every instance). That is a code change, not a deploy setting.
+
+## Launch, step by step
+
+1. **DNS and TLS.** `cadenza-api.mutex.solutions` → the API VM (A/AAAA, "DNS only", or proxied with Full (strict)
+   TLS). `cadenza.mutex.solutions` → the Pages project (custom domain).
+2. **Postgres.** Create the `cadenza` database and user; note the URL with `sslmode=require`. Turn on daily
+   backups and point-in-time recovery.
+3. **R2.** Create the `cadenza` bucket and an API token limited to it. Add a CORS rule:
+   origins `https://cadenza.mutex.solutions`; methods `GET, PUT, HEAD`; headers `content-type,
+   x-amz-checksum-sha256`; expose `ETag`; max age 3600.
+4. **API VM.** Install Docker. Copy this folder, `cp cadenza.env.example cadenza.env`, fill every `CHANGE`,
+   `chmod 600 cadenza.env`, then `./deploy.sh v0.2.4`.
+5. **Web app.** `CADENZA_API_URL=https://cadenza-api.mutex.solutions CADENZA_FILES_URL=<R2 endpoint>
+   deploy/hosted/pages/build.sh`, then `wrangler pages deploy web/apps/web/dist --project-name cadenza`.
+6. **First account.** Open `https://cadenza.mutex.solutions`, set up the owner account (accept the terms), turn
+   on Public mode.
+7. **Monitoring.** Put `monitoring/` on the monitoring host with the metrics token in
+   `/etc/prometheus/cadenza-metrics-token`; route Alertmanager to the pager. Point the status page's checks at
+   `https://cadenza-api.mutex.solutions/healthz` and `https://cadenza.mutex.solutions/`.
+8. **Legal.** Publish the reviewed terms, privacy policy and takedown policy; set `CADENZA_TERMS_URL`,
+   `CADENZA_TERMS_VERSION`, `CADENZA_PRIVACY_URL`; register the designated DMCA agent.
+9. Walk the launch checklist below, then open sign-ups.
+
+## What the infra teammate must provide
+
+- **Cloudflare:** the account, a Pages project named `cadenza` with the custom domain, DNS for
+  `mutex.solutions`, and an API token for `wrangler pages deploy` (CI secret).
+- **API host:** a VM (1–2 vCPU, 2 GB RAM, Docker, SSH for deploys, in the chosen data location) or a Fly.io
+  organisation with one machine and a volume.
+- **Postgres:** managed (or self-run on the VM) Postgres 17 with daily backups, point-in-time recovery and a
+  tested restore; the connection URL.
+- **R2:** the bucket, a scoped access key and secret, the account endpoint, and the CORS rule above.
+- **Email:** an SMTP or email-API provider with SPF/DKIM/DMARC for `mutex.solutions` (needed once sign-in by email
+  link and invites land; Alertmanager can reuse it).
+- **Monitoring and on-call:** a Prometheus (or compatible, e.g. Grafana Cloud) that scrapes over HTTPS, a blackbox
+  exporter, Alertmanager routed to a pager (PagerDuty, Opsgenie, Grafana OnCall, ntfy…), and an on-call rota.
+- **Status page:** a provider (Instatus, Better Stack, Uptime Kuma…) at `status.mutex.solutions`, checking the two
+  URLs above.
+- **Support:** a support mailbox (`support@mutex.solutions`) and who answers it.
+- **Takedown:** a designated DMCA agent registered with the US Copyright Office, and an abuse mailbox.
+- **Secrets:** a secrets store for the database URL, R2 keys, metrics token, push credentials and the Cloudflare
+  token (1Password, Vault, Fly secrets, or SOPS in the infra repo). Never in this repository.
+- **Push (optional at launch):** the Expo access token / Firebase service account, and APNs via the push relay.
+
+## Launch checklist
+
+- [ ] `https://cadenza-api.mutex.solutions/healthz` answers `200` with every part `ok`.
+- [ ] The web app signs in; the cookie is set by the API host and sent on API calls from the web host.
+- [ ] A call from another origin gets no `Access-Control-Allow-Origin` (CORS refuses it).
+- [ ] Uploads and file views work from the web app (R2 CORS) and from the CLI.
+- [ ] `/metrics` answers with the token and `401` without it; Prometheus shows targets up; a test alert reaches the
+      pager.
+- [ ] `deploy.sh` with the next tag and back again (rollback) both end healthy; a second server refuses to start.
+- [ ] A backup restored into a scratch database (restore drill in the runbook).
+- [ ] Terms, privacy policy, DPA and takedown policy reviewed by a lawyer and published; sign-up records the terms
+      version.
+- [ ] A test report at `/report` reaches the on-call queue; disabling it makes the page answer `451`; a counter
+      notice is accepted.
+- [ ] Status page live; support mailbox answered; TRADEMARK.md published.
+- [ ] Quotas set for hosted accounts.
+- [ ] Threat model reviewed again, external security review done (threat model, H1).

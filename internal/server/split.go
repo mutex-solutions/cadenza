@@ -1,0 +1,104 @@
+package server
+
+import (
+	"html"
+	"net/http"
+	"net/url"
+	"slices"
+	"strings"
+
+	"github.com/mutex-solutions/cadenza/internal/adapter/diskblob"
+	"github.com/mutex-solutions/cadenza/internal/legal"
+	"github.com/mutex-solutions/cadenza/internal/spec"
+)
+
+// corsMaxAge is how long, in seconds, a browser may reuse a preflight answer.
+const corsMaxAge = "600"
+
+// crossOrigin lets the configured web origins call the API with cookies
+// (ADR-0020, split mode). On a split server it also refuses writes from any
+// other origin that a browser names: sites under the same parent domain
+// count as the same site, so SameSite cookies alone would let them write.
+type crossOrigin struct {
+	own     string
+	allowed []string
+	next    http.Handler
+}
+
+func (s *Server) crossOrigin(next http.Handler) http.Handler {
+	allowed := s.cfg.WebOrigins()
+	if len(allowed) == 0 {
+		return next
+	}
+	return &crossOrigin{own: origin(s.cfg.PublicURL), allowed: allowed, next: next}
+}
+
+func (c *crossOrigin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	o := r.Header.Get("Origin")
+	if o == "" || o == c.own || !apiPath(r.URL.Path) {
+		c.next.ServeHTTP(w, r)
+		return
+	}
+	if !slices.Contains(c.allowed, o) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			http.Error(w, "this origin may not call the Cadenza API", http.StatusForbidden)
+			return
+		}
+		c.next.ServeHTTP(w, r)
+		return
+	}
+	h := w.Header()
+	h.Set("Access-Control-Allow-Origin", o)
+	h.Set("Access-Control-Allow-Credentials", "true")
+	h.Add("Vary", "Origin")
+	if r.Method == http.MethodOptions && r.Header.Get("Access-Control-Request-Method") != "" {
+		h.Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE")
+		h.Set("Access-Control-Allow-Headers", "Content-Type, Authorization, Last-Event-ID, "+spec.HeaderRequestID+
+			", x-amz-checksum-sha256")
+		h.Set("Access-Control-Max-Age", corsMaxAge)
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	h.Set("Access-Control-Expose-Headers", strings.Join([]string{spec.HeaderRequestID, spec.HeaderServerVersion,
+		spec.HeaderMinCLIVersion, spec.HeaderMinAppVersion}, ", "))
+	c.next.ServeHTTP(w, r)
+}
+
+// apiPath reports whether a path is the API or files served from disk: the
+// parts a web app on another origin calls.
+func apiPath(p string) bool {
+	return strings.HasPrefix(p, "/v1/") || strings.HasPrefix(p, diskblob.PathPrefix)
+}
+
+// takedowns answers 451 for content a report took down, and for everything
+// under it; the report id lets the person who posted it send a
+// counter-notice.
+func takedowns(l *legal.Service, webURL string, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		id, down := l.Disabled(r.URL.Path)
+		if !down || (r.Method != http.MethodGet && r.Method != http.MethodHead) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		counter := webURL + "/report/counter?id=" + url.QueryEscape(id)
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		w.WriteHeader(http.StatusUnavailableForLegalReasons)
+		_, _ = w.Write([]byte(`<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex"><title>Taken down</title>` +
+			`<body style="font-family:system-ui;max-width:40rem;margin:4rem auto;padding:0 1rem"><h1>This content was taken down</h1>` +
+			`<p>It was removed after a report (` + html.EscapeString(id) + `). If you posted it and think this is a mistake, ` +
+			`<a href="` + html.EscapeString(counter) + `">send a counter-notice</a>.</p></body>`))
+	})
+}
+
+// toWebApp sends browsers that open the API's address to the same path on
+// the web app (split mode); the API itself never comes here.
+func toWebApp(webURL string) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			http.NotFound(w, r)
+			return
+		}
+		http.Redirect(w, r, webURL+r.URL.RequestURI(), http.StatusFound)
+	})
+}

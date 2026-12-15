@@ -1,0 +1,117 @@
+package httpapi_test
+
+import (
+	"context"
+	"io"
+	"log/slog"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/legal"
+	"github.com/mutex-solutions/cadenza/internal/server/httpapi"
+	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/testkit"
+)
+
+func phishing() spec.ReportInput {
+	return spec.ReportInput{URL: "https://cadenza.test/p/abc", Reason: spec.ReasonPhishing, Name: "Ana",
+		Email: "ana@example.com", Details: "asks for bank passwords"}
+}
+
+func TestAnyoneReportsAndOnlyTheOwnerDecides(t *testing.T) {
+	h := newHarness(t)
+	_, owner := h.Owner(t)
+	agent, _ := h.Session(t, h.Machine(t, "vm0"), "a1")
+	var rep spec.ReportOutput
+	h.mustCall(t, "POST", "/v1/reports", "", phishing(), &rep)
+	if rep.Status != spec.ReportReceived {
+		t.Fatalf("report = %+v", rep)
+	}
+	for _, token := range []string{"", agent} {
+		if code, _ := h.call(t, "GET", "/v1/reports", token, nil, nil); code != 401 && code != 403 {
+			t.Errorf("list without the owner (%q): %d", token, code)
+		}
+		if code, _ := h.call(t, "POST", "/v1/reports/"+rep.ID+"/decide", token, spec.DecideReportInput{Action: spec.ActionDisable}, nil); code != 401 && code != 403 {
+			t.Errorf("decide without the owner (%q): %d", token, code)
+		}
+	}
+	var list spec.ReportList
+	h.mustCall(t, "GET", "/v1/reports", owner, nil, &list)
+	if len(list.Reports) != 1 || list.Reports[0].Path != "/p/abc" || list.Reports[0].Email != "ana@example.com" {
+		t.Fatalf("list = %+v", list)
+	}
+	var decided spec.Report
+	h.mustCall(t, "POST", "/v1/reports/"+rep.ID+"/decide", owner, spec.DecideReportInput{Action: spec.ActionDisable, Note: "phishing kit"}, &decided)
+	if decided.Status != spec.ReportDisabled || decided.Note != "phishing kit" {
+		t.Fatalf("decided = %+v", decided)
+	}
+	if _, down := h.Legal.Disabled("/p/abc"); !down {
+		t.Fatal("the content is not down")
+	}
+	var counter spec.CounterOutput
+	h.mustCall(t, "POST", "/v1/reports/"+rep.ID+"/counter", "", spec.CounterInput{Name: "Bo", Email: "bo@example.com",
+		Address: "1 Road", Details: "it is a login demo", GoodFaithMistake: true, ConsentJurisdiction: true, Signature: "Bo"}, &counter)
+	if counter.Status != spec.ReportCountered || counter.RestoreAfter <= kernel.Millis(testkit.Start) {
+		t.Fatalf("counter = %+v", counter)
+	}
+	code, e := h.call(t, "POST", "/v1/reports/"+rep.ID+"/decide", owner, spec.DecideReportInput{Action: spec.ActionRestore}, nil)
+	if code != 409 || e.Fix == "" {
+		t.Fatalf("early restore: %d %+v", code, e)
+	}
+}
+
+func TestReportFormRefusesOtherServersAndBadInput(t *testing.T) {
+	h := newHarness(t)
+	in := phishing()
+	in.URL = "https://elsewhere.example/p/abc"
+	if code, e := h.call(t, "POST", "/v1/reports", "", in, nil); code != 400 || e.Fix == "" {
+		t.Fatalf("other server: %d %+v", code, e)
+	}
+	if code, _ := h.call(t, "POST", "/v1/reports/"+kernel.NewID("rp")+"/counter", "", spec.CounterInput{}, nil); code != 404 {
+		t.Fatalf("counter to nothing: %d", code)
+	}
+}
+
+func TestReportsAreRateLimited(t *testing.T) {
+	h := newHarness(t)
+	in := phishing()
+	in.Reason = "nope"
+	last := 0
+	for range 10 {
+		last, _ = h.call(t, "POST", "/v1/reports", "", in, nil)
+	}
+	if last != 403 {
+		t.Fatalf("the 10th report in a minute: %d", last)
+	}
+}
+
+func TestSetupNeedsTheCurrentTermsWhenTheServerHasThem(t *testing.T) {
+	e := testkit.New(t)
+	svc, err := legal.NewService(context.Background(), legal.Deps{Store: e.Store.Legal(), Clock: e.Clock,
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Hosts: []string{"cadenza.test"}, TermsVersion: "2026-12"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	links := spec.Legal{TermsURL: "https://example.com/terms", TermsVersion: "2026-12", SupportURL: "mailto:help@example.com"}
+	srv := httptest.NewServer(httpapi.New(httpapi.Deps{Access: e.Access, Library: e.Library, Legal: svc, LegalLinks: links,
+		Files: e.Files, Catalog: e.Catalog, Notify: e.Notify, Permission: e.Permission, Events: e.Store.Events(), Bus: e.Bus,
+		Clock: kernel.SystemClock{}, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Version: "test"}))
+	t.Cleanup(srv.Close)
+	h := &harness{Env: e, srv: srv}
+	var v spec.Version
+	h.mustCall(t, "GET", "/v1/version", "", nil, &v)
+	if v.Legal != links {
+		t.Fatalf("version legal = %+v", v.Legal)
+	}
+	for _, accepted := range []string{"", "2026-01"} {
+		code, e := h.call(t, "POST", "/v1/auth/setup", "", spec.SetupInput{Password: "correct horse battery", AcceptTerms: accepted}, nil)
+		if code != 400 || e.Fix == "" {
+			t.Fatalf("setup accepting %q: %d %+v", accepted, code, e)
+		}
+	}
+	h.mustCall(t, "POST", "/v1/auth/setup", "", spec.SetupInput{Password: "correct horse battery", AcceptTerms: "2026-12"}, nil)
+	if got, _, _ := svc.AcceptedTerms(context.Background(), legal.OwnerSubject); got != "2026-12" {
+		t.Fatalf("accepted terms = %q", got)
+	}
+}

@@ -29,6 +29,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/files"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/legal"
 	"github.com/mutex-solutions/cadenza/internal/library"
 	"github.com/mutex-solutions/cadenza/internal/notify"
 	"github.com/mutex-solutions/cadenza/internal/permission"
@@ -48,6 +49,7 @@ type store interface {
 	Notify() notify.Repo
 	Events() eventlog.Reader
 	Settings() sqlstore.Settings
+	Legal() legal.Repo
 	Ping(ctx context.Context) error
 	// PoolStats are the connection pools' counters, by pool name (metrics).
 	PoolStats() map[string]sql.DBStats
@@ -65,6 +67,7 @@ type Server struct {
 	release func() error // gives up the claim on the database
 	bus     *eventlog.Bus
 	notify  *notify.Service
+	legal   *legal.Service
 	handler http.Handler
 }
 
@@ -139,12 +142,17 @@ func (s *Server) build(ctx context.Context, version string) error {
 	permSvc := permission.NewService(permission.Deps{Store: s.store.Permission(), Artifacts: library.Artifacts{Store: s.store.Library()},
 		Clock: clock, Publisher: s.bus})
 	librarySvc := library.NewService(library.Deps{Store: s.store.Library(), Files: filesSvc, Templates: catalogSvc, Renderer: md,
-		Clock: clock, Publisher: s.bus, Permissions: permSvc, Sessions: accessSvc, BaseURL: s.cfg.PublicURL})
+		Clock: clock, Publisher: s.bus, Permissions: permSvc, Sessions: accessSvc, BaseURL: s.cfg.Hosted.WebURL})
 	s.notify = notify.NewService(s.store.Notify(), senders, librarySvc, clock, s.log, vapidPublic)
+	if s.legal, err = legal.NewService(ctx, legal.Deps{Store: s.store.Legal(), Clock: clock, Log: s.log, Hosts: s.cfg.Hosts(),
+		TermsVersion: s.cfg.Hosted.Legal.TermsVersion}); err != nil {
+		return err
+	}
 
 	api := httpapi.New(httpapi.Deps{Access: accessSvc, Library: librarySvc, Permission: permSvc, Files: filesSvc, Catalog: catalogSvc,
 		Notify: s.notify, Events: s.store.Events(), Bus: s.bus, Clock: clock, Log: s.log, Version: version,
-		MinCLIVersion: s.cfg.MinCLIVersion, MinAppVersion: s.cfg.MinAppVersion, SecureCookies: s.cfg.Secure()})
+		MinCLIVersion: s.cfg.MinCLIVersion, MinAppVersion: s.cfg.MinAppVersion, SecureCookies: s.cfg.Secure(),
+		Legal: s.legal, LegalLinks: s.cfg.Hosted.Legal})
 	mcp := mcphttp.New(mcphttp.Deps{Access: accessSvc, Library: librarySvc, Files: filesSvc, Catalog: catalogSvc, Version: version})
 
 	mux := http.NewServeMux()
@@ -156,8 +164,13 @@ func (s *Server) build(ctx context.Context, version string) error {
 	mux.Handle("GET /healthz", &health{s: s, storage: storage})
 	requests := observe.NewRequests()
 	mux.Handle("GET /metrics", &metrics{s: s, token: s.cfg.MetricsToken, requests: requests, streams: api.Streams, version: version})
-	mux.Handle("/", webapp.Handler())
-	s.handler = observe.Handler(s.secure(mux), s.log, requests, "GET /healthz", "GET /metrics")
+	if s.cfg.Split() {
+		mux.Handle("/", toWebApp(s.cfg.Hosted.WebURL))
+	} else {
+		mux.Handle("/", webapp.Handler())
+	}
+	site := takedowns(s.legal, s.cfg.Hosted.WebURL, s.crossOrigin(mux))
+	s.handler = observe.Handler(s.secure(site), s.log, requests, "GET /healthz", "GET /metrics")
 	return nil
 }
 

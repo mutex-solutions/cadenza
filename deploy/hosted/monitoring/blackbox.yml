@@ -1,0 +1,10 @@
+# Blackbox exporter modules for prometheus.yml's probes.
+modules:
+  http_2xx:
+    prober: http
+    timeout: 10s
+    http:
+      method: GET
+      valid_status_codes: [200]
+      fail_if_not_ssl: true
+      preferred_ip_protocol: ip4
