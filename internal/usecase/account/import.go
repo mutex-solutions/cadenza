@@ -12,7 +12,6 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 // Import limits: an export is untrusted input.
@@ -24,36 +23,36 @@ const (
 // Import adds an export to the account (R75): its files first, then its rows
 // in one transaction. Rows keep their ids, so the same export can't be
 // imported twice into one server; machines and sessions come as names only.
-func (s *Service) Import(ctx context.Context, owner kernel.OwnerID, ra io.ReaderAt, size int64) (spec.ImportOutput, error) {
+func (s *Service) Import(ctx context.Context, owner kernel.OwnerID, ra io.ReaderAt, size int64) (ImportOutput, error) {
 	if s.d.Archive == nil || s.d.Blobs == nil {
-		return spec.ImportOutput{}, kernel.Unavailable("import is not available on this server")
+		return ImportOutput{}, kernel.Unavailable("import is not available on this server")
 	}
 	zr, err := zip.NewReader(ra, size)
 	if err != nil {
-		return spec.ImportOutput{}, kernel.Invalid("this is not a Cadenza export (not a ZIP file)")
+		return ImportOutput{}, kernel.Invalid("this is not a Cadenza export (not a ZIP file)")
 	}
 	if err := readManifest(zr); err != nil {
-		return spec.ImportOutput{}, err
+		return ImportOutput{}, err
 	}
 	tables, err := readTables(zr)
 	if err != nil {
-		return spec.ImportOutput{}, err
+		return ImportOutput{}, err
 	}
 	blobs := fileEntries(zr)
 	tables = keepFilesWithBytes(tables, blobs)
 	if err := CheckRefs(tables); err != nil {
-		return spec.ImportOutput{}, err
+		return ImportOutput{}, err
 	}
 	if err := s.checkImportQuota(ctx, owner, tables); err != nil {
-		return spec.ImportOutput{}, err
+		return ImportOutput{}, err
 	}
 	if err := s.putFiles(ctx, blobs); err != nil {
-		return spec.ImportOutput{}, err
+		return ImportOutput{}, err
 	}
 	if err := s.d.Archive.ImportRows(ctx, owner, tables); err != nil {
-		return spec.ImportOutput{}, err
+		return ImportOutput{}, err
 	}
-	return spec.ImportOutput{Artifacts: len(rowsOf(tables, "threads")), Files: len(rowsOf(tables, "files"))}, nil
+	return ImportOutput{Artifacts: len(rowsOf(tables, "threads")), Files: len(rowsOf(tables, "files"))}, nil
 }
 
 func readManifest(zr *zip.Reader) error {

@@ -2,11 +2,11 @@ package library
 
 import (
 	"context"
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
-	"github.com/mutex-solutions/cadenza/internal/spec"
-	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
+	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 )
 
 // fileUse decides which files an agent may post: new ones, those its session
@@ -16,7 +16,7 @@ import (
 type fileUse struct {
 	s      *Service
 	a      Actor
-	policy *permission.Policy // loaded on first need
+	policy *permissiondomain.Policy // loaded on first need
 }
 
 func (s *Service) fileUse(a Actor) *fileUse { return &fileUse{s: s, a: a} }
@@ -43,13 +43,13 @@ func (u *fileUse) usable(ctx context.Context, sha256 string) (bool, error) {
 // holds the file now. A thread holds every file its posts used, except the
 // owner's artifacts: agents read only their latest version, so only that
 // version's files count (a file dropped from a canvas is not linkable).
-func (s *Service) fileReadable(ctx context.Context, p *permission.Policy, owner kernel.OwnerID, sha256 string) (bool, error) {
+func (s *Service) fileReadable(ctx context.Context, p *permissiondomain.Policy, owner kernel.OwnerID, sha256 string) (bool, error) {
 	threads, err := s.store.FileThreads(ctx, owner, sha256)
 	if err != nil {
 		return false, err
 	}
 	for i := range threads {
-		if p.Decide(threads[i].Artifact()) != permission.Read {
+		if p.Decide(threads[i].Artifact()) != permissiondomain.Read {
 			continue
 		}
 		if !threads[i].OwnerMade() {
@@ -106,6 +106,6 @@ func notUploaded(ref media.FileRef) error {
 
 // AgentPrepareUpload signs uploads for an agent session: existing only for
 // files the session uploaded (see files.Service.PrepareAgentUpload).
-func (s *Service) AgentPrepareUpload(ctx context.Context, a Actor, refs []media.FileRef) (spec.UploadResponse, error) {
+func (s *Service) AgentPrepareUpload(ctx context.Context, a Actor, refs []media.FileRef) (files.UploadResponse, error) {
 	return s.files.PrepareAgentUpload(ctx, a.Owner, a.SessionID, refs)
 }

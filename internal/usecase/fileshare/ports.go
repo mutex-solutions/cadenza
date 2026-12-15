@@ -6,7 +6,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
-	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -29,11 +29,11 @@ type Settings interface {
 // Library reads an artifact to export and adds an opened one.
 type Library interface {
 	Export(ctx context.Context, owner kernel.OwnerID, id string) (library.Exported, error)
-	Import(ctx context.Context, owner kernel.OwnerID, in library.Imported) (spec.PublishOutput, error)
+	Import(ctx context.Context, owner kernel.OwnerID, in library.Imported) (library.PublishOutput, error)
 }
 
 // Files records the owner's stored files and signs links to them.
 type Files interface {
 	Confirm(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef) error
-	DownloadURL(ctx context.Context, owner kernel.OwnerID, sha256 string) (spec.FileURL, error)
+	DownloadURL(ctx context.Context, owner kernel.OwnerID, sha256 string) (files.FileURL, error)
 }

@@ -5,16 +5,16 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 // Responses lists what the owner sent since the session's last
 // acknowledgement. Nothing is marked delivered until Ack (plan gap G-6).
-func (s *Service) Responses(ctx context.Context, a Actor) (spec.ResponsesOutput, error) {
+func (s *Service) Responses(ctx context.Context, a Actor) (ResponsesOutput, error) {
 	cursor, hasUpdates, err := s.store.InboxState(ctx, a.Owner, a.SessionID)
 	if err != nil {
-		return spec.ResponsesOutput{}, err
+		return ResponsesOutput{}, err
 	}
 	// A reply is numbered by its event. Stop at the bus's released number: a
 	// reply above it may sit beside a lower one that has not committed yet,
@@ -22,9 +22,9 @@ func (s *Service) Responses(ctx context.Context, a Actor) (spec.ResponsesOutput,
 	upTo := s.pub.Released()
 	reps, err := s.store.Undelivered(ctx, a.Owner, a.SessionID, cursor, 200)
 	if err != nil {
-		return spec.ResponsesOutput{}, err
+		return ResponsesOutput{}, err
 	}
-	out := spec.ResponsesOutput{Items: []spec.Response{}, Cursor: cursor}
+	out := ResponsesOutput{Items: []Response{}, Cursor: cursor}
 	for i := range reps {
 		if reps[i].Seq > upTo {
 			break
@@ -71,7 +71,7 @@ func (s *Service) AckReplies(ctx context.Context, a Actor, cursor int64, replyID
 			return err
 		}
 		if marked > 0 {
-			if _, err := rec.add(ctx, s.event(a, spec.EventReplyDelivered, "", "replies", now)); err != nil {
+			if _, err := rec.add(ctx, s.event(a, eventlogdomain.EventReplyDelivered, "", "replies", now)); err != nil {
 				return err
 			}
 		}
@@ -93,7 +93,7 @@ func (s *Service) AckReplies(ctx context.Context, a Actor, cursor int64, replyID
 			return err
 		}
 		if n > 0 {
-			_, err = rec.add(ctx, s.event(a, spec.EventReplyDelivered, "", fmt.Sprint(cursor), now))
+			_, err = rec.add(ctx, s.event(a, eventlogdomain.EventReplyDelivered, "", fmt.Sprint(cursor), now))
 		}
 		return err
 	})

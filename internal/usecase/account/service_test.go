@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 )
@@ -30,30 +29,30 @@ func must(t *testing.T, err error) {
 func TestModeSwitches(t *testing.T) {
 	e := testkit.New(t)
 	owner, _ := e.Owner(t)
-	if e.Accounts.Mode() != spec.ModeLocal || e.Accounts.ServerMode().Locked {
+	if e.Accounts.Mode() != account.ModeLocal || e.Accounts.ServerMode().Locked {
 		t.Fatalf("fresh server: %+v", e.Accounts.ServerMode())
 	}
 	me, err := e.Accounts.Me(ctx, owner)
 	must(t, err)
-	if me.Role != spec.RoleOwner || me.Mode != spec.ModeLocal {
+	if me.Role != account.RoleOwner || me.Mode != account.ModeLocal {
 		t.Fatalf("me = %+v: the first account is the owner", me)
 	}
-	out, err := e.Accounts.SetMode(ctx, owner, spec.ModePublic)
+	out, err := e.Accounts.SetMode(ctx, owner, account.ModePublic)
 	must(t, err)
-	if out.Mode != spec.ModePublic || !e.Accounts.Public() || !out.Email {
+	if out.Mode != account.ModePublic || !e.Accounts.Public() || !out.Email {
 		t.Fatalf("after switching: %+v", out)
 	}
 	_, err = e.Accounts.SetMode(ctx, owner, "hosted")
 	wantKind(t, err, kernel.KindInvalid, "an unknown mode")
 	log, err := e.Accounts.AdminLog(ctx)
 	must(t, err)
-	if len(log.Items) != 1 || log.Items[0].Action != "mode" || log.Items[0].Detail != spec.ModePublic {
+	if len(log.Items) != 1 || log.Items[0].Action != "mode" || log.Items[0].Detail != account.ModePublic {
 		t.Fatalf("log = %+v", log.Items)
 	}
 	// The setting survives a restart.
 	again := account.NewService(account.Deps{Store: e.Store.Account(), Settings: e.Store.Settings(), Clock: e.Clock})
 	must(t, again.Load(ctx))
-	if again.Mode() != spec.ModePublic {
+	if again.Mode() != account.ModePublic {
 		t.Fatal("the mode must be kept")
 	}
 }
@@ -63,12 +62,12 @@ func TestModeLockedByEnvironment(t *testing.T) {
 	e := testkit.New(t)
 	owner, _ := e.Owner(t)
 	svc := account.NewService(account.Deps{Store: e.Store.Account(), Settings: e.Store.Settings(), Clock: e.Clock,
-		Config: account.Config{ModeEnv: spec.ModePublic}})
+		Config: account.Config{ModeEnv: account.ModePublic}})
 	must(t, svc.Load(ctx))
-	if svc.Mode() != spec.ModePublic || !svc.ServerMode().Locked {
+	if svc.Mode() != account.ModePublic || !svc.ServerMode().Locked {
 		t.Fatalf("locked: %+v", svc.ServerMode())
 	}
-	_, err := svc.SetMode(ctx, owner, spec.ModeLocal)
+	_, err := svc.SetMode(ctx, owner, account.ModeLocal)
 	wantKind(t, err, kernel.KindConflict, "changing a locked mode")
 }
 
@@ -79,11 +78,11 @@ func TestLocalIsOnePersonsSpace(t *testing.T) {
 	owner, _ := e.Owner(t)
 	_, err := e.Accounts.Create(ctx, account.NewAccount{Email: "mai@acme.dev"})
 	wantKind(t, err, kernel.KindConflict, "a second account in Local mode")
-	_, err = e.Accounts.Invite(ctx, owner, spec.InviteInput{Email: "mai@acme.dev"})
+	_, err = e.Accounts.Invite(ctx, owner, account.InviteInput{Email: "mai@acme.dev"})
 	wantKind(t, err, kernel.KindConflict, "an invite in Local mode")
 	e.Public(t)
-	e.Member(t, "mai@acme.dev", spec.RoleMember)
-	_, err = e.Accounts.SetMode(ctx, owner, spec.ModeLocal)
+	e.Member(t, "mai@acme.dev", account.RoleMember)
+	_, err = e.Accounts.SetMode(ctx, owner, account.ModeLocal)
 	wantKind(t, err, kernel.KindConflict, "Local with two accounts")
 }
 
@@ -92,26 +91,26 @@ func TestLocalIsOnePersonsSpace(t *testing.T) {
 func TestRoles(t *testing.T) {
 	e := testkit.New(t)
 	owner, _ := e.Public(t)
-	mai, _ := e.Member(t, "mai@acme.dev", spec.RoleMember)
-	alex, _ := e.Member(t, "alex@acme.dev", spec.RoleMember)
+	mai, _ := e.Member(t, "mai@acme.dev", account.RoleMember)
+	alex, _ := e.Member(t, "alex@acme.dev", account.RoleMember)
 	_, err := e.Accounts.RequireAdmin(ctx, mai)
 	wantKind(t, err, kernel.KindForbidden, "a member running the server")
-	must(t, e.Accounts.SetRole(ctx, owner, mai, spec.RoleAdmin))
+	must(t, e.Accounts.SetRole(ctx, owner, mai, account.RoleAdmin))
 	if _, err := e.Accounts.RequireAdmin(ctx, mai); err != nil {
 		t.Fatalf("an admin: %v", err)
 	}
-	must(t, e.Accounts.SetRole(ctx, mai, alex, spec.RoleAdmin))
-	wantKind(t, e.Accounts.SetRole(ctx, mai, alex, spec.RoleMember), kernel.KindForbidden, "an admin demoting an admin")
-	wantKind(t, e.Accounts.SetRole(ctx, mai, owner, spec.RoleMember), kernel.KindForbidden, "changing the owner")
-	wantKind(t, e.Accounts.SetRole(ctx, mai, mai, spec.RoleMember), kernel.KindForbidden, "changing yourself")
-	wantKind(t, e.Accounts.SetRole(ctx, owner, alex, spec.RoleOwner), kernel.KindInvalid, "giving the owner role")
+	must(t, e.Accounts.SetRole(ctx, mai, alex, account.RoleAdmin))
+	wantKind(t, e.Accounts.SetRole(ctx, mai, alex, account.RoleMember), kernel.KindForbidden, "an admin demoting an admin")
+	wantKind(t, e.Accounts.SetRole(ctx, mai, owner, account.RoleMember), kernel.KindForbidden, "changing the owner")
+	wantKind(t, e.Accounts.SetRole(ctx, mai, mai, account.RoleMember), kernel.KindForbidden, "changing yourself")
+	wantKind(t, e.Accounts.SetRole(ctx, owner, alex, account.RoleOwner), kernel.KindInvalid, "giving the owner role")
 	list, err := e.Accounts.Accounts(ctx)
 	must(t, err)
 	roles := map[string]string{}
 	for _, a := range list.Accounts {
 		roles[a.ID] = a.Role
 	}
-	if len(list.Accounts) != 3 || roles[string(alex)] != spec.RoleAdmin || roles[string(owner)] != spec.RoleOwner {
+	if len(list.Accounts) != 3 || roles[string(alex)] != account.RoleAdmin || roles[string(owner)] != account.RoleOwner {
 		t.Fatalf("accounts = %+v", list.Accounts)
 	}
 }
@@ -121,10 +120,10 @@ func TestRoles(t *testing.T) {
 func TestSuspendStopsEveryCredential(t *testing.T) {
 	e := testkit.New(t)
 	owner, _ := e.Public(t)
-	mai, web := e.Member(t, "mai@acme.dev", spec.RoleMember)
+	mai, web := e.Member(t, "mai@acme.dev", account.RoleMember)
 	machineKey := pairAs(t, e, mai, "mai-laptop")
 	sessionKey, _ := e.Session(t, machineKey, "s1")
-	must(t, e.Accounts.Suspend(ctx, owner, mai, spec.AccountSuspendInput{Suspended: true, Reason: "spam"}))
+	must(t, e.Accounts.Suspend(ctx, owner, mai, account.SuspendInput{Suspended: true, Reason: "spam"}))
 	for name, key := range map[string]string{"web": web, "machine": machineKey, "session": sessionKey} {
 		_, err := e.Access.Authenticate(ctx, key)
 		wantKind(t, err, kernel.KindForbidden, name+" key of a suspended account")
@@ -132,8 +131,8 @@ func TestSuspendStopsEveryCredential(t *testing.T) {
 	_, err := e.SignIn(mai)
 	wantKind(t, err, kernel.KindForbidden, "signing in while suspended")
 	wantKind(t, e.Accounts.CheckSignIn(ctx, mai), kernel.KindForbidden, "sign-in check")
-	wantKind(t, e.Accounts.Suspend(ctx, mai, owner, spec.AccountSuspendInput{Suspended: true}), kernel.KindForbidden, "suspending the owner")
-	must(t, e.Accounts.Suspend(ctx, owner, mai, spec.AccountSuspendInput{}))
+	wantKind(t, e.Accounts.Suspend(ctx, mai, owner, account.SuspendInput{Suspended: true}), kernel.KindForbidden, "suspending the owner")
+	must(t, e.Accounts.Suspend(ctx, owner, mai, account.SuspendInput{}))
 	if _, err := e.Access.Authenticate(ctx, sessionKey); err != nil {
 		t.Fatalf("after lifting: %v", err)
 	}

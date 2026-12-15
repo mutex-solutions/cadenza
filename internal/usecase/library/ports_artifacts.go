@@ -2,10 +2,10 @@ package library
 
 import (
 	"context"
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
 
 // Drafts store the owner's canvas drafts. Get methods return a kernel
@@ -55,5 +55,5 @@ type ReplyGrants interface {
 	// grant written next in the transaction never names a removed one.
 	SubjectLive(ctx context.Context, owner kernel.OwnerID, scope, id string) (bool, error)
 	// CreateGrant stores g; a Conflict error if the same grant exists.
-	CreateGrant(ctx context.Context, g *permission.Grant) error
+	CreateGrant(ctx context.Context, g *permissiondomain.Grant) error
 }

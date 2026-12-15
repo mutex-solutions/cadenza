@@ -3,8 +3,9 @@ package library
 import (
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 // The owner's own artifacts (ADR-0002): an upload or a canvas is a thread
@@ -16,18 +17,18 @@ import (
 // NewOwnerArtifact starts an upload or a canvas of the owner's. It is
 // published by adding its first version.
 func NewOwnerArtifact(owner kernel.OwnerID, kind, title string, now time.Time) (*Thread, error) {
-	if kind != spec.KindUpload && kind != spec.KindCanvas {
-		return nil, kernel.Invalid("unknown kind %q", kind).WithFix("use %q or %q", spec.KindUpload, spec.KindCanvas)
+	if kind != librarydomain.KindUpload && kind != librarydomain.KindCanvas {
+		return nil, kernel.Invalid("unknown kind %q", kind).WithFix("use %q or %q", librarydomain.KindUpload, librarydomain.KindCanvas)
 	}
 	if err := checkText("title", title, true, MaxTitle); err != nil {
 		return nil, err
 	}
-	return &Thread{ID: kernel.NewID("t"), Owner: owner, Author: spec.AuthorOwner, Kind: kind, Title: title,
-		Status: spec.ThreadActive, NextSeq: 1, CreatedAt: now, UpdatedAt: now, ReadAt: now}, nil
+	return &Thread{ID: kernel.NewID("t"), Owner: owner, Author: permissiondomain.AuthorOwner, Kind: kind, Title: title,
+		Status: librarydomain.ThreadActive, NextSeq: 1, CreatedAt: now, UpdatedAt: now, ReadAt: now}, nil
 }
 
 // OwnerMade reports whether the owner made the artifact: an upload or a canvas.
-func (t *Thread) OwnerMade() bool { return t.Author == spec.AuthorOwner }
+func (t *Thread) OwnerMade() bool { return t.Author == permissiondomain.AuthorOwner }
 
 // Version is the number of the latest published version (0 before the first).
 func (t *Thread) Version() int { return t.NextSeq - 1 }
@@ -92,7 +93,7 @@ func (t *Thread) SetPublished(on bool, now time.Time) (bool, error) {
 
 // Archived reports whether the artifact is archived (retention deletes
 // archived artifacts after the owner's setting).
-func (t *Thread) Archived() bool { return t.Status == spec.ThreadArchived }
+func (t *Thread) Archived() bool { return t.Status == librarydomain.ThreadArchived }
 
 // touchByOwner marks a change the owner made: it moves in the library but
 // is not news to them.

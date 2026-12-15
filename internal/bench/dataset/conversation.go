@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -35,15 +35,15 @@ func (b *builder) converse(ctx context.Context, i, sess int, threadID string, po
 	}
 	if b.c.chance(verdictShare) {
 		b.m.Counts.Replies++
-		_, err := b.s.library.AddReply(ctx, b.owner, spec.ReplyInput{PostID: last, Kind: spec.ReplyVerdict,
-			Verdict: spec.VerdictRequestChanges, Text: "Close, but the empty state is missing."})
+		_, err := b.s.library.AddReply(ctx, b.owner, library.ReplyInput{PostID: last, Kind: librarydomain.ReplyVerdict,
+			Verdict: librarydomain.VerdictRequestChanges, Text: "Close, but the empty state is missing."})
 		return err
 	}
 	return nil
 }
 
 func (b *builder) question(ctx context.Context, i int, a library.Actor, threadID, postID string) error {
-	q, err := b.s.library.Ask(ctx, a, spec.AskInput{ThreadID: threadID, PostID: postID, Text: "Which approach should I take?",
+	q, err := b.s.library.Ask(ctx, a, library.AskInput{ThreadID: threadID, PostID: postID, Text: "Which approach should I take?",
 		Choices: []string{"keep it simple", "do it properly", "skip it"}, Waiting: b.c.chance(0.5), RetryID: fmt.Sprintf("a%d-q", i)})
 	if err != nil {
 		return err
@@ -53,7 +53,7 @@ func (b *builder) question(ctx context.Context, i int, a library.Actor, threadID
 	switch r := b.c.rng.Float64(); {
 	case r < answerShare:
 		b.m.Counts.Answers++
-		_, err = b.s.library.Answer(ctx, b.owner, q.QuestionID, spec.AnswerInput{Choice: "do it properly", Text: "and add a test"})
+		_, err = b.s.library.Answer(ctx, b.owner, q.QuestionID, library.AnswerInput{Choice: "do it properly", Text: "and add a test"})
 	case r < dismissShare:
 		err = b.s.library.Dismiss(ctx, b.owner, q.QuestionID)
 	}
@@ -61,7 +61,7 @@ func (b *builder) question(ctx context.Context, i int, a library.Actor, threadID
 }
 
 func (b *builder) note(ctx context.Context, a library.Actor, sess int, postID string) error {
-	out, err := b.s.library.AddReply(ctx, b.owner, spec.ReplyInput{PostID: postID, Kind: spec.ReplyNote,
+	out, err := b.s.library.AddReply(ctx, b.owner, library.ReplyInput{PostID: postID, Kind: librarydomain.ReplyNote,
 		Text: "The spacing on mobile looks off; can you check?"})
 	if err != nil {
 		return err
@@ -82,9 +82,9 @@ func (b *builder) finish(ctx context.Context, a library.Actor, threadID string) 
 	var err error
 	switch r := b.c.rng.Float64(); {
 	case r < 0.20:
-		err = b.s.library.SetThreadStatus(ctx, b.owner, threadID, spec.ThreadArchived)
+		err = b.s.library.SetThreadStatus(ctx, b.owner, threadID, librarydomain.ThreadArchived)
 	case r < 0.45:
-		err = b.s.library.SetThreadStatus(ctx, b.owner, threadID, spec.ThreadApproved)
+		err = b.s.library.SetThreadStatus(ctx, b.owner, threadID, librarydomain.ThreadApproved)
 	case r < 0.60:
 		err = b.s.library.Done(ctx, a, threadID, "All done.")
 	}

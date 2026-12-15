@@ -5,23 +5,23 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 // An agent follows its own request until the owner answers (cadenza open
 // --wait); anyone else's is "not found".
 func TestRequestStateFollowsTheOwnersAnswer(t *testing.T) {
 	for decision, want := range map[string]string{
-		spec.DecisionAllow: spec.OpenReadable, spec.DecisionAllowSession: spec.OpenReadable,
-		spec.DecisionDeny: spec.OpenDenied, spec.DecisionDenyMuteSession: spec.OpenDenied,
+		permissiondomain.DecisionAllow: permissiondomain.OpenReadable, permissiondomain.DecisionAllowSession: permissiondomain.OpenReadable,
+		permissiondomain.DecisionDeny: permissiondomain.OpenDenied, permissiondomain.DecisionDenyMuteSession: permissiondomain.OpenDenied,
 	} {
 		f := newFixture()
 		req, err := f.svc.Request(ctx, s3, canvas, "")
 		if err != nil {
 			t.Fatal(err)
 		}
-		if st, err := f.svc.RequestState(ctx, s3, req.RequestID); err != nil || st.Status != spec.OpenWaiting || st.RequestID != req.RequestID {
+		if st, err := f.svc.RequestState(ctx, s3, req.RequestID); err != nil || st.Status != permissiondomain.OpenWaiting || st.RequestID != req.RequestID {
 			t.Fatalf("open: %+v %v", st, err)
 		}
 		if err := f.svc.DecideRequest(ctx, owner, req.RequestID, decision); err != nil {
@@ -34,7 +34,7 @@ func TestRequestStateFollowsTheOwnersAnswer(t *testing.T) {
 	f := newFixture()
 	req, _ := f.svc.Request(ctx, s3, canvas, "")
 	f.clock.Advance(RequestTTL)
-	if st, _ := f.svc.RequestState(ctx, s3, req.RequestID); st.Status != spec.OpenExpired {
+	if st, _ := f.svc.RequestState(ctx, s3, req.RequestID); st.Status != permissiondomain.OpenExpired {
 		t.Fatalf("unanswered for a day: %+v", st)
 	}
 	_, otherErr := f.svc.RequestState(ctx, s2, req.RequestID)

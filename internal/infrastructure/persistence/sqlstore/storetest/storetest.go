@@ -11,10 +11,10 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/files"
@@ -163,7 +163,7 @@ func testThreads(t *testing.T, s Store) {
 	if got.ID != newer.ID {
 		t.Fatal("LatestOpenThread must pick the most recently updated")
 	}
-	must(t, newer.SetStatus(spec.ThreadArchived, t0.Add(2*time.Minute)))
+	must(t, newer.SetStatus(librarydomain.ThreadArchived, t0.Add(2*time.Minute)))
 	must(t, r.UpdateThread(ctx, newer))
 	got, _ = r.LatestOpenThread(ctx, owner, sID)
 	if got.ID != older.ID {
@@ -241,9 +241,9 @@ func testQuestions(t *testing.T, s Store) {
 	th := library.NewThread(library.Actor{Owner: owner, SessionID: sID, MachineID: mID}, "x", t0)
 	must(t, r.CreateThread(ctx, th))
 	q := &library.Question{ID: "q_1", Owner: owner, ThreadID: th.ID, SessionID: sID, Text: "keep?", TextHTML: "<p>keep?</p>",
-		Choices: []string{"yes", "no"}, Waiting: true, NotifyTitle: "n", Status: spec.QuestionOpen, RetryID: "r1", CreatedAt: t0}
+		Choices: []string{"yes", "no"}, Waiting: true, NotifyTitle: "n", Status: librarydomain.QuestionOpen, RetryID: "r1", CreatedAt: t0}
 	must(t, r.CreateQuestion(ctx, q))
-	q2 := &library.Question{ID: "q_2", Owner: owner, ThreadID: th.ID, SessionID: sID, Text: "free", Status: spec.QuestionOpen,
+	q2 := &library.Question{ID: "q_2", Owner: owner, ThreadID: th.ID, SessionID: sID, Text: "free", Status: librarydomain.QuestionOpen,
 		RetryID: "r2", CreatedAt: t0.Add(time.Second)}
 	must(t, r.CreateQuestion(ctx, q2))
 	got, err := r.GetQuestionByRetry(ctx, owner, sID, "r1")
@@ -254,7 +254,7 @@ func testQuestions(t *testing.T, s Store) {
 	must(t, got.ReplaceWith("q_2", t0))
 	must(t, r.UpdateQuestion(ctx, got))
 	got, _ = r.GetQuestion(ctx, owner, "q_1")
-	if got.Status != spec.QuestionReplaced || got.ReplacedBy != "q_2" || got.ClosedAt == nil {
+	if got.Status != librarydomain.QuestionReplaced || got.ReplacedBy != "q_2" || got.ClosedAt == nil {
 		t.Fatalf("update lost: %+v", got)
 	}
 	g2, _ := r.GetQuestion(ctx, owner, "q_2")
@@ -281,12 +281,12 @@ func testReplies(t *testing.T, s Store) {
 	mk := func(id string, seq int64, kind string) *library.Reply {
 		return &library.Reply{ID: id, Owner: owner, ThreadID: th.ID, SessionID: sID, Kind: kind, Seq: seq, CreatedAt: t0}
 	}
-	a := mk("r_1", 10, spec.ReplyAnswer)
+	a := mk("r_1", 10, librarydomain.ReplyAnswer)
 	a.QuestionID, a.Choice, a.Files = "q_1", "yes", files
-	c := mk("r_2", 11, spec.ReplyComment)
-	c.Spot = &spec.Spot{Attachment: 0, Line: 12, Quote: "x := 1"}
+	c := mk("r_2", 11, librarydomain.ReplyComment)
+	c.Spot = &library.Spot{Attachment: 0, Line: 12, Quote: "x := 1"}
 	c.Extra = json.RawMessage(`{"labels":["a"]}`)
-	n := mk("r_3", 12, spec.ReplyNote)
+	n := mk("r_3", 12, librarydomain.ReplyNote)
 	for _, x := range []*library.Reply{a, c, n} {
 		must(t, r.CreateReply(ctx, x))
 	}

@@ -3,10 +3,13 @@ package access_test
 import (
 	"testing"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
+	"github.com/mutex-solutions/cadenza/internal/usecase/access"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
 
@@ -20,14 +23,14 @@ func TestRevokeEndsTheSessionsAccess(t *testing.T) {
 	macKey := e.Machine(t, "macbook")
 	_, reader := e.Session(t, macKey, "reader")
 	ref := e.UploadAs(t, author, "a.html", media.TypeHTML, []byte("<p>a"))
-	one, _ := e.Library.Show(ctx, author, spec.ShowInput{Title: "one", RetryID: "r1", Attachments: []spec.Attachment{{File: &ref}}})
-	two, _ := e.Library.Show(ctx, author, spec.ShowInput{Title: "two", NewThread: true, RetryID: "r2", Attachments: []spec.Attachment{{File: &ref}}})
-	if _, err := e.Permission.AddGrant(ctx, owner, spec.GrantInput{ArtifactID: one.ThreadID, Scope: spec.ScopeSession, SubjectID: reader.SessionID}); err != nil {
+	one, _ := e.Library.Show(ctx, author, library.ShowInput{Title: "one", RetryID: "r1", Attachments: []library.AttachmentInput{{File: &ref}}})
+	two, _ := e.Library.Show(ctx, author, library.ShowInput{Title: "two", NewThread: true, RetryID: "r2", Attachments: []library.AttachmentInput{{File: &ref}}})
+	if _, err := e.Permission.AddGrant(ctx, owner, permission.GrantInput{ArtifactID: one.ThreadID, Scope: permissiondomain.ScopeSession, SubjectID: reader.SessionID}); err != nil {
 		t.Fatal(err)
 	}
-	v := permission.Viewer{Owner: owner, MachineID: reader.MachineID, SessionID: reader.SessionID}
-	art := permission.Artifact{ID: two.ThreadID, Owner: owner, Author: permission.AuthorAgent, MachineID: author.MachineID, SessionID: author.SessionID}
-	if out, err := e.Permission.Request(ctx, v, art, "need it"); err != nil || out.Status != spec.OpenWaiting {
+	v := permissiondomain.Viewer{Owner: owner, MachineID: reader.MachineID, SessionID: reader.SessionID}
+	art := permissiondomain.Artifact{ID: two.ThreadID, Owner: owner, Author: permissiondomain.AuthorAgent, MachineID: author.MachineID, SessionID: author.SessionID}
+	if out, err := e.Permission.Request(ctx, v, art, "need it"); err != nil || out.Status != permissiondomain.OpenWaiting {
 		t.Fatalf("request: %+v %v", out, err)
 	}
 	before, _ := e.Store.Events().LatestSeq(ctx, owner)
@@ -45,11 +48,11 @@ func TestRevokeEndsTheSessionsAccess(t *testing.T) {
 	for _, ev := range evs {
 		kinds[ev.Kind] = true
 	}
-	if !kinds[spec.EventAccessRevoked] || !kinds[spec.EventAccessDecided] {
+	if !kinds[eventlogdomain.EventAccessRevoked] || !kinds[eventlogdomain.EventAccessDecided] {
 		t.Fatalf("events %+v", evs)
 	}
 	m, _ := e.Access.Authenticate(ctx, macKey)
-	again, err := e.Access.MintSessionKey(ctx, m, spec.SessionKeyInput{Agent: "claude-code", AgentSessionID: "reader"})
+	again, err := e.Access.MintSessionKey(ctx, m, access.SessionKeyInput{Agent: "claude-code", AgentSessionID: "reader"})
 	if err != nil || again.SessionID == reader.SessionID {
 		t.Fatalf("minting again starts a new session: %+v %v", again, err)
 	}

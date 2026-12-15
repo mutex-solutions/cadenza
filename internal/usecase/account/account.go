@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 // Lifetimes and limits.
@@ -32,7 +31,7 @@ type Account struct {
 func (a *Account) Suspended() bool { return a.SuspendedAt != nil }
 
 // Admin reports whether the account may run the server: the owner or an admin.
-func (a *Account) Admin() bool { return a.Role == spec.RoleOwner || a.Role == spec.RoleAdmin }
+func (a *Account) Admin() bool { return a.Role == RoleOwner || a.Role == RoleAdmin }
 
 // Label is how admins see the account: its name, else its email, else its id.
 func (a *Account) Label() string {
@@ -107,7 +106,7 @@ func NormalizeEmail(s string) string {
 }
 
 // validRole reports whether r is a role an admin can give.
-func validRole(r string) bool { return r == spec.RoleAdmin || r == spec.RoleMember }
+func validRole(r string) bool { return r == RoleAdmin || r == RoleMember }
 
 func clip(s string, n int) string {
 	s = strings.TrimSpace(s)

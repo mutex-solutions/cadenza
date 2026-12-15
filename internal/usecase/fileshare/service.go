@@ -10,7 +10,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/cadenzafile"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
 // MaxSenderName bounds the name a file shows as its sender.
@@ -94,7 +94,7 @@ func originKey(owner kernel.OwnerID, id string) string {
 
 // Origin is where an artifact opened from a file came from; nil for any
 // other artifact.
-func (s *Service) Origin(ctx context.Context, owner kernel.OwnerID, id string) (*spec.FileOrigin, error) {
+func (s *Service) Origin(ctx context.Context, owner kernel.OwnerID, id string) (*library.FileOrigin, error) {
 	v, err := s.d.Settings.GetSetting(ctx, originKey(owner, id))
 	if kernel.Is(err, kernel.KindNotFound) {
 		return nil, nil
@@ -102,7 +102,7 @@ func (s *Service) Origin(ctx context.Context, owner kernel.OwnerID, id string) (
 	if err != nil {
 		return nil, err
 	}
-	var o spec.FileOrigin
+	var o library.FileOrigin
 	if err := json.Unmarshal([]byte(v), &o); err != nil {
 		return nil, kernel.Internal(err, "the origin of %s is unreadable", id)
 	}

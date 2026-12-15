@@ -13,7 +13,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
-	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 )
 
 // link is what a signed URL grants: one method on one file until exp
@@ -33,18 +33,18 @@ func (s *Store) VerifiesHash() bool { return true }
 // PresignPut signs a PUT of ref's bytes to Handler. The client must send the
 // returned Content-Type; Handler rejects bytes whose size or SHA-256 differ
 // from ref.
-func (s *Store) PresignPut(_ context.Context, ref media.FileRef, ttl time.Duration) (spec.Upload, error) {
+func (s *Store) PresignPut(_ context.Context, ref media.FileRef, ttl time.Duration) (files.Upload, error) {
 	if !media.ValidSHA256(ref.SHA256) {
-		return spec.Upload{}, kernel.Invalid("diskblob: sha256 %q is not 64 lowercase hex characters", ref.SHA256)
+		return files.Upload{}, kernel.Invalid("diskblob: sha256 %q is not 64 lowercase hex characters", ref.SHA256)
 	}
 	if ref.Size <= 0 || ref.Size > s.maxBytes {
-		return spec.Upload{}, kernel.Invalid("diskblob: size %d must be between 1 and %d bytes", ref.Size, s.maxBytes)
+		return files.Upload{}, kernel.Invalid("diskblob: size %d must be between 1 and %d bytes", ref.Size, s.maxBytes)
 	}
 	if ttl <= 0 {
-		return spec.Upload{}, kernel.Invalid("diskblob: link lifetime must be positive")
+		return files.Upload{}, kernel.Invalid("diskblob: link lifetime must be positive")
 	}
 	l := link{method: http.MethodPut, sha: ref.SHA256, exp: s.expiry(ttl), typ: contentType(ref.Type), size: ref.Size}
-	return spec.Upload{
+	return files.Upload{
 		SHA256:  ref.SHA256,
 		URL:     s.url(l),
 		Method:  http.MethodPut,
@@ -55,18 +55,18 @@ func (s *Store) PresignPut(_ context.Context, ref media.FileRef, ttl time.Durati
 
 // PresignGet signs a GET that Handler serves with contentType and a
 // Content-Disposition made from name.
-func (s *Store) PresignGet(_ context.Context, sha256, ct, name string, ttl time.Duration) (spec.FileURL, error) {
+func (s *Store) PresignGet(_ context.Context, sha256, ct, name string, ttl time.Duration) (files.FileURL, error) {
 	if !media.ValidSHA256(sha256) {
-		return spec.FileURL{}, kernel.Invalid("diskblob: sha256 %q is not 64 lowercase hex characters", sha256)
+		return files.FileURL{}, kernel.Invalid("diskblob: sha256 %q is not 64 lowercase hex characters", sha256)
 	}
 	if ttl <= 0 {
-		return spec.FileURL{}, kernel.Invalid("diskblob: link lifetime must be positive")
+		return files.FileURL{}, kernel.Invalid("diskblob: link lifetime must be positive")
 	}
 	if media.ValidName(name) != nil {
 		name = ""
 	}
 	l := link{method: http.MethodGet, sha: sha256, exp: s.expiry(ttl), typ: contentType(ct), name: name}
-	return spec.FileURL{URL: s.url(l), Expires: l.exp * 1000}, nil
+	return files.FileURL{URL: s.url(l), Expires: l.exp * 1000}, nil
 }
 
 // expiry rounds up to whole seconds so a link never expires early.

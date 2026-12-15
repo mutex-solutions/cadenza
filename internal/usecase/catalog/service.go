@@ -6,7 +6,6 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/catalogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/template"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
@@ -78,10 +77,10 @@ func (s *Service) Check(ctx context.Context, owner kernel.OwnerID, name string, 
 }
 
 // List returns built-ins, then custom templates.
-func (s *Service) List(ctx context.Context, owner kernel.OwnerID) (spec.TemplateList, error) {
-	out := spec.TemplateList{Templates: []spec.TemplateSummary{}}
+func (s *Service) List(ctx context.Context, owner kernel.OwnerID) (TemplateList, error) {
+	out := TemplateList{Templates: []TemplateSummary{}}
 	for _, d := range template.Builtins() {
-		out.Templates = append(out.Templates, spec.TemplateSummary{Name: d.Name, Version: template.BuiltinVersion, UseFor: d.UseFor, Source: catalogdomain.SourceBuiltin})
+		out.Templates = append(out.Templates, TemplateSummary{Name: d.Name, Version: template.BuiltinVersion, UseFor: d.UseFor, Source: catalogdomain.SourceBuiltin})
 	}
 	custom, err := s.repo.ListLatestTemplates(ctx, owner)
 	if err != nil {
@@ -92,33 +91,33 @@ func (s *Service) List(ctx context.Context, owner kernel.OwnerID) (spec.Template
 		if err != nil {
 			continue // never fail a listing over one bad row
 		}
-		out.Templates = append(out.Templates, spec.TemplateSummary{Name: st.Name, Version: st.Version, UseFor: d.UseFor, Source: st.Source})
+		out.Templates = append(out.Templates, TemplateSummary{Name: st.Name, Version: st.Version, UseFor: d.UseFor, Source: st.Source})
 	}
 	return out, nil
 }
 
 // Get returns one template with its definition, guide and example.
-func (s *Service) Get(ctx context.Context, owner kernel.OwnerID, name string) (spec.TemplateInfo, error) {
+func (s *Service) Get(ctx context.Context, owner kernel.OwnerID, name string) (TemplateInfo, error) {
 	d, source, err := s.Lookup(ctx, owner, name, 0)
 	if err != nil {
-		return spec.TemplateInfo{}, err
+		return TemplateInfo{}, err
 	}
 	def, err := json.Marshal(d)
 	if err != nil {
-		return spec.TemplateInfo{}, kernel.Internal(err, "encode template")
+		return TemplateInfo{}, kernel.Internal(err, "encode template")
 	}
-	return spec.TemplateInfo{Name: d.Name, Version: d.Version, Source: source, Definition: def, Guide: d.Guide, Example: d.Example}, nil
+	return TemplateInfo{Name: d.Name, Version: d.Version, Source: source, Definition: def, Guide: d.Guide, Example: d.Example}, nil
 }
 
 // Make stores a custom template. It is usable at once, with no approval
 // (Cadenza does not gate agents). An existing name gets a new version.
-func (s *Service) Make(ctx context.Context, owner kernel.OwnerID, source string, raw json.RawMessage) (spec.MakeTemplateOutput, error) {
+func (s *Service) Make(ctx context.Context, owner kernel.OwnerID, source string, raw json.RawMessage) (MakeTemplateOutput, error) {
 	d, err := template.ParseDefinition(raw)
 	if err != nil {
-		return spec.MakeTemplateOutput{}, err
+		return MakeTemplateOutput{}, err
 	}
 	if _, ok := template.Builtin(d.Name); ok {
-		return spec.MakeTemplateOutput{}, kernel.Conflict("%q is a built-in template", d.Name).WithFix("pick another name, e.g. %q", d.Name+"-custom")
+		return MakeTemplateOutput{}, kernel.Conflict("%q is a built-in template", d.Name).WithFix("pick another name, e.g. %q", d.Name+"-custom")
 	}
 	var lastErr error
 	for range 3 { // a concurrent Make of the same name can take our version; try again
@@ -128,17 +127,17 @@ func (s *Service) Make(ctx context.Context, owner kernel.OwnerID, source string,
 		case err == nil:
 			version = latest.Version + 1
 		case !kernel.Is(err, kernel.KindNotFound):
-			return spec.MakeTemplateOutput{}, err
+			return MakeTemplateOutput{}, err
 		}
 		d.Version = version
 		def, err := json.Marshal(d)
 		if err != nil {
-			return spec.MakeTemplateOutput{}, kernel.Internal(err, "encode template")
+			return MakeTemplateOutput{}, kernel.Internal(err, "encode template")
 		}
 		lastErr = s.repo.CreateTemplate(ctx, &catalogdomain.Stored{Owner: owner, Name: d.Name, Version: version, Source: source, Definition: def, CreatedAt: s.clock.Now()})
 		if lastErr == nil {
-			return spec.MakeTemplateOutput{Name: d.Name, Version: version, Created: version == 1}, nil
+			return MakeTemplateOutput{Name: d.Name, Version: version, Created: version == 1}, nil
 		}
 	}
-	return spec.MakeTemplateOutput{}, lastErr
+	return MakeTemplateOutput{}, lastErr
 }

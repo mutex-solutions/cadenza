@@ -6,8 +6,9 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
@@ -73,8 +74,8 @@ type endRace struct {
 // anyArtifact describes every id as an owner's canvas.
 type anyArtifact struct{}
 
-func (anyArtifact) Artifact(_ context.Context, o kernel.OwnerID, id string) (permission.Artifact, error) {
-	return permission.Artifact{ID: id, Owner: o, Author: permission.AuthorOwner}, nil
+func (anyArtifact) Artifact(_ context.Context, o kernel.OwnerID, id string) (permissiondomain.Artifact, error) {
+	return permissiondomain.Artifact{ID: id, Owner: o, Author: permissiondomain.AuthorOwner}, nil
 }
 
 // refusedBy is (true, nil) for no error, (false, nil) for an error of one of
@@ -112,24 +113,24 @@ func endRaces() []endRace {
 	grant := func(scope string) func(raceServices, racePair) (bool, error) {
 		return func(svc raceServices, p racePair) (bool, error) {
 			subject := p.sessionID
-			if scope == spec.ScopeMachine {
+			if scope == permissiondomain.ScopeMachine {
 				subject = p.machineID
 			}
-			_, err := svc.perms.AddGrant(ctx, owner, spec.GrantInput{ArtifactID: p.artifactID, Scope: scope, SubjectID: subject})
+			_, err := svc.perms.AddGrant(ctx, owner, permission.GrantInput{ArtifactID: p.artifactID, Scope: scope, SubjectID: subject})
 			return refusedBy(err, kernel.KindNotFound)
 		}
 	}
 	request := func(svc raceServices, p racePair) (bool, error) {
-		v := permission.Viewer{Owner: owner, MachineID: p.machineID, SessionID: p.sessionID}
-		_, err := svc.perms.Request(ctx, v, permission.Artifact{ID: p.artifactID + "_2", Owner: owner, Author: permission.AuthorOwner}, "")
+		v := permissiondomain.Viewer{Owner: owner, MachineID: p.machineID, SessionID: p.sessionID}
+		_, err := svc.perms.Request(ctx, v, permissiondomain.Artifact{ID: p.artifactID + "_2", Owner: owner, Author: permissiondomain.AuthorOwner}, "")
 		return refusedBy(err, kernel.KindUnauthorized)
 	}
 	return []endRace{
-		{"allow session, revoke", false, decide(spec.DecisionAllowSession)},
-		{"allow machine, remove", true, decide(spec.DecisionAllow)},
-		{"grant session, revoke", false, grant(spec.ScopeSession)},
-		{"grant session, remove", true, grant(spec.ScopeSession)},
-		{"grant machine, remove", true, grant(spec.ScopeMachine)},
+		{"allow session, revoke", false, decide(permissiondomain.DecisionAllowSession)},
+		{"allow machine, remove", true, decide(permissiondomain.DecisionAllow)},
+		{"grant session, revoke", false, grant(permissiondomain.ScopeSession)},
+		{"grant session, remove", true, grant(permissiondomain.ScopeSession)},
+		{"grant machine, remove", true, grant(permissiondomain.ScopeMachine)},
 		{"machine rule, remove", true, machineRule},
 		{"request, revoke", false, request},
 		{"request, remove", true, request},
@@ -142,7 +143,7 @@ func endRaces() []endRace {
 }
 
 func machineRule(svc raceServices, p racePair) (bool, error) {
-	in := spec.ArtifactAccessInput{Rule: spec.RuleMachine, MachineID: p.machineID}
+	in := permission.ArtifactAccessInput{Rule: permissiondomain.RuleMachine, MachineID: p.machineID}
 	return refusedBy(svc.perms.SetArtifactAccess(ctx, owner, p.artifactID, in), kernel.KindNotFound)
 }
 
@@ -163,7 +164,7 @@ func authWith(machine bool) func(raceServices, racePair) (bool, error) {
 // mint came first, a new one after the revoke.
 func mint(svc raceServices, p racePair) (bool, error) {
 	m := &accessdomain.Principal{Role: accessdomain.RoleMachine, Owner: owner, MachineID: p.machineID}
-	out, err := svc.access.MintSessionKey(ctx, m, spec.SessionKeyInput{Agent: "claude-code", AgentSessionID: p.sessionID, Cwd: "/w"})
+	out, err := svc.access.MintSessionKey(ctx, m, access.SessionKeyInput{Agent: "claude-code", AgentSessionID: p.sessionID, Cwd: "/w"})
 	return out.SessionID == p.sessionID, err
 }
 
@@ -219,7 +220,7 @@ func newRacePairs(t *testing.T, s Store) []racePair {
 	for i := range out {
 		mID, mKey, sID, sKey := keyed(t, s)
 		p := racePair{machineID: mID, machineKey: mKey, sessionID: sID, sessionKey: sKey, artifactID: "t_" + sID}
-		req, err := permission.NewRequest(permission.Viewer{Owner: owner, MachineID: mID, SessionID: sID}, p.artifactID, "", t0)
+		req, err := permission.NewRequest(permissiondomain.Viewer{Owner: owner, MachineID: mID, SessionID: sID}, p.artifactID, "", t0)
 		must(t, err)
 		must(t, s.Permission().CreateRequest(ctx, req))
 		p.requestID = req.ID
@@ -253,7 +254,7 @@ func checkEnded(t *testing.T, s Store, svc raceServices, pairs []racePair, remov
 		seq[e.Kind+" "+e.RefID] = e.Seq
 	}
 	for _, p := range pairs {
-		ruled, removed := seq[spec.EventAccessChanged+" "+p.artifactID], seq[spec.EventMachineChanged+" "+p.machineID]
+		ruled, removed := seq[eventlogdomain.EventAccessChanged+" "+p.artifactID], seq[eventlogdomain.EventMachineChanged+" "+p.machineID]
 		if ruled != 0 && (removed == 0 || ruled > removed) {
 			t.Errorf("rule naming %s set at %d, after its removal at %d", p.machineID, ruled, removed)
 		}
@@ -269,9 +270,11 @@ func testDecideTwice(t *testing.T, s Store) {
 	allows, denies := make([]error, racePairs), make([]error, racePairs)
 	raceSides(
 		func(p int) {
-			allows[p] = svc.perms.DecideRequest(ctx, owner, pairs[p].requestID, spec.DecisionAllowSession)
+			allows[p] = svc.perms.DecideRequest(ctx, owner, pairs[p].requestID, permissiondomain.DecisionAllowSession)
 		},
-		func(p int) { denies[p] = svc.perms.DecideRequest(ctx, owner, pairs[p].requestID, spec.DecisionDeny) })
+		func(p int) {
+			denies[p] = svc.perms.DecideRequest(ctx, owner, pairs[p].requestID, permissiondomain.DecisionDeny)
+		})
 	allowed := 0
 	for i, p := range pairs {
 		a, d := allows[i], denies[i]
@@ -282,9 +285,9 @@ func testDecideTwice(t *testing.T, s Store) {
 		must(t, err)
 		gs, err := s.Permission().ListGrants(ctx, owner, p.artifactID)
 		must(t, err)
-		want := spec.RequestDenied
+		want := permissiondomain.RequestDenied
 		if a == nil {
-			want, allowed = spec.RequestAllowed, allowed+1
+			want, allowed = permissiondomain.RequestAllowed, allowed+1
 		}
 		if req.Status != want || len(gs) > 1 || (len(gs) == 1) != (a == nil) {
 			t.Fatalf("request %s %s (want %s) with grants %+v", p.requestID, req.Status, want, gs)

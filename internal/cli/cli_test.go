@@ -24,6 +24,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
 // world is a real API server (in-memory database, fake storage endpoint)
@@ -219,7 +220,7 @@ func TestShowAskWaitResponses(t *testing.T) {
 	photo := w.Upload("photo.webp", "image/webp", []byte("photo-bytes"))
 	go func() {
 		time.Sleep(200 * time.Millisecond)
-		if _, err := w.Library.Answer(context.Background(), w.owner, qid, spec.AnswerInput{Choice: "yes", Text: "make it bold", Files: []media.FileRef{photo}}); err != nil {
+		if _, err := w.Library.Answer(context.Background(), w.owner, qid, library.AnswerInput{Choice: "yes", Text: "make it bold", Files: []media.FileRef{photo}}); err != nil {
 			t.Error(err)
 		}
 	}()
@@ -377,8 +378,8 @@ func TestReplyAndCommentFlow(t *testing.T) {
 	w.login()
 	w.writeFile("a.html", []byte("<p>x"))
 	show := w.mustRun("post", "--title", "x", "a.html")
-	rep, err := w.Library.AddReply(context.Background(), w.owner, spec.ReplyInput{PostID: show["post"].(string), Kind: spec.ReplyComment,
-		Text: "move left", Spot: &spec.Spot{X: 0.1, Y: 0.2}})
+	rep, err := w.Library.AddReply(context.Background(), w.owner, library.ReplyInput{PostID: show["post"].(string), Kind: spec.ReplyComment,
+		Text: "move left", Spot: &library.Spot{X: 0.1, Y: 0.2}})
 	if err != nil {
 		t.Fatal(err)
 	}

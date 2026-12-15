@@ -7,6 +7,8 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
+	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
 
 // A cloud agent lists what exists and opens it over /mcp: readable work
@@ -17,12 +19,12 @@ func TestListAndOpenOverMCP(t *testing.T) {
 	owner, _ := e.Owner(t)
 	_, author := e.Session(t, e.Machine(t, "vm0"), "author")
 	ref := e.UploadAs(t, author, "shot.webp", media.TypeWebP, []byte("pixels"))
-	show, err := e.Library.Show(ctx, author, spec.ShowInput{Title: "Checkout", RetryID: "r1", Attachments: []spec.Attachment{{File: &ref}}})
+	show, err := e.Library.Show(ctx, author, library.ShowInput{Title: "Checkout", RetryID: "r1", Attachments: []library.AttachmentInput{{File: &ref}}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	secret, _ := e.Library.Show(ctx, author, spec.ShowInput{Title: "Secret", NewThread: true, RetryID: "r2", Attachments: []spec.Attachment{{File: &ref}}})
-	if err := e.Permission.SetArtifactAccess(ctx, owner, secret.ThreadID, spec.ArtifactAccessInput{Hidden: true}); err != nil {
+	secret, _ := e.Library.Show(ctx, author, library.ShowInput{Title: "Secret", NewThread: true, RetryID: "r2", Attachments: []library.AttachmentInput{{File: &ref}}})
+	if err := e.Permission.SetArtifactAccess(ctx, owner, secret.ThreadID, permission.ArtifactAccessInput{Hidden: true}); err != nil {
 		t.Fatal(err)
 	}
 	cs := connect(t, srv.URL, cloudKey)

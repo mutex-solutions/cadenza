@@ -6,8 +6,8 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
@@ -137,7 +137,7 @@ type staleRequests struct{ permission.Repo }
 func (r staleRequests) GetRequest(ctx context.Context, owner kernel.OwnerID, id string) (*permission.Request, error) {
 	x, err := r.Repo.GetRequest(ctx, owner, id)
 	if err == nil {
-		x.Status, x.DecidedAt = spec.RequestOpen, nil
+		x.Status, x.DecidedAt = permissiondomain.RequestOpen, nil
 	}
 	return x, err
 }
@@ -150,11 +150,11 @@ func testDecideStale(t *testing.T, s Store) {
 		name, decision, status string
 		first                  func(perms *permission.Service, acc *access.Service, reqID, sID string) error
 	}{
-		{"allow after deny", spec.DecisionAllowSession, spec.RequestDenied,
+		{"allow after deny", permissiondomain.DecisionAllowSession, permissiondomain.RequestDenied,
 			func(p *permission.Service, _ *access.Service, reqID, _ string) error {
-				return p.DecideRequest(ctx, owner, reqID, spec.DecisionDeny)
+				return p.DecideRequest(ctx, owner, reqID, permissiondomain.DecisionDeny)
 			}},
-		{"allow machine after revoke", spec.DecisionAllow, spec.RequestExpired,
+		{"allow machine after revoke", permissiondomain.DecisionAllow, permissiondomain.RequestExpired,
 			func(_ *permission.Service, a *access.Service, _, sID string) error {
 				return a.RevokeSession(ctx, owner, sID)
 			}},
@@ -165,7 +165,7 @@ func testDecideStale(t *testing.T, s Store) {
 			perms := permission.NewService(permission.Deps{Store: s.Permission(), Clock: clock, Publisher: bus})
 			late := permission.NewService(permission.Deps{Store: stalePerms{s.Permission()}, Clock: clock, Publisher: bus})
 			mID, _, sID, _ := keyed(t, s)
-			req, err := permission.NewRequest(permission.Viewer{Owner: owner, MachineID: mID, SessionID: sID}, "t_"+sID, "", t0)
+			req, err := permission.NewRequest(permissiondomain.Viewer{Owner: owner, MachineID: mID, SessionID: sID}, "t_"+sID, "", t0)
 			must(t, err)
 			must(t, s.Permission().CreateRequest(ctx, req))
 			must(t, c.first(perms, acc, req.ID, sID))

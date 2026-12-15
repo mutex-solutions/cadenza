@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
-	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -55,7 +55,7 @@ func (b *sqlBuilder) finish(sql string) string {
 func (b *sqlBuilder) base(owner string, archived bool) string {
 	w := "t.owner_id = " + b.arg(owner)
 	if !archived {
-		w += " AND t.status <> '" + spec.ThreadArchived + "'"
+		w += " AND t.status <> '" + librarydomain.ThreadArchived + "'"
 	}
 	return w
 }
@@ -74,11 +74,11 @@ func (b *sqlBuilder) filter(owner string, f library.Filter) string {
 		and(b.starred(owner))
 	}
 	switch f.Who {
-	case spec.WhoYours:
-		and(factAuthor + " = '" + spec.AuthorOwner + "'")
-	case spec.WhoAgents:
-		and("(" + factAuthor + " = '" + spec.AuthorAgent + "' AND NOT " + factShared + ")")
-	case spec.WhoShared:
+	case librarydomain.WhoYours:
+		and(factAuthor + " = '" + permissiondomain.AuthorOwner + "'")
+	case librarydomain.WhoAgents:
+		and("(" + factAuthor + " = '" + permissiondomain.AuthorAgent + "' AND NOT " + factShared + ")")
+	case librarydomain.WhoShared:
 		and(factShared)
 	}
 	if f.MachineID != "" {
@@ -89,11 +89,11 @@ func (b *sqlBuilder) filter(owner string, f library.Filter) string {
 	}
 	for _, a := range f.Also {
 		switch a {
-		case spec.AlsoPublic:
+		case librarydomain.AlsoPublic:
 			and(factPublic)
-		case spec.AlsoReadable:
+		case librarydomain.AlsoReadable:
 			and(b.readable(owner))
-		case spec.AlsoApproved:
+		case librarydomain.AlsoApproved:
 			and(factApproved)
 		}
 	}

@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 // Settings are a server's sign-in choices (ADR-0015 §2). The zero value is
@@ -41,15 +40,15 @@ func DefaultSettings() Settings {
 // Allows reports whether a method may be used to sign in. With SSO only,
 // everything else is off except for the owner's own recovery (ADR-0015 §2).
 func (s Settings) Allows(method string, role AccountRole) bool {
-	if s.SSO.Only && s.SSO.On && method != spec.MethodSSO {
+	if s.SSO.Only && s.SSO.On && method != MethodSSO {
 		return role == AccountOwner
 	}
 	switch method {
-	case spec.MethodPasskey:
+	case MethodPasskey:
 		return s.Passkey
-	case spec.MethodEmail:
+	case MethodEmail:
 		return s.EmailLink
-	case spec.MethodSSO:
+	case MethodSSO:
 		return s.SSO.On
 	}
 	return true
@@ -83,7 +82,7 @@ func (s SSOSettings) RoleFor(current AccountRole, groups []string) AccountRole {
 // Apply returns the settings with an admin's changes, checked. An empty
 // client secret keeps the stored one. allowHTTP accepts an http issuer, for
 // a provider on the same machine while trying things out.
-func (s Settings) Apply(in spec.SigninSettings, allowHTTP bool) (Settings, error) {
+func (s Settings) Apply(in SigninSettings, allowHTTP bool) (Settings, error) {
 	next := Settings{Passkey: in.Passkey, EmailLink: in.EmailLink, Password: in.Password, SSO: s.SSO}
 	if in.SSO != nil {
 		sso, err := s.SSO.apply(*in.SSO, allowHTTP)
@@ -98,7 +97,7 @@ func (s Settings) Apply(in spec.SigninSettings, allowHTTP bool) (Settings, error
 	return next, nil
 }
 
-func (s SSOSettings) apply(in spec.SSOSettings, allowHTTP bool) (SSOSettings, error) {
+func (s SSOSettings) apply(in SSOSettingsView, allowHTTP bool) (SSOSettings, error) {
 	next := SSOSettings{On: in.On, Name: strings.TrimSpace(in.Name), Issuer: strings.TrimRight(strings.TrimSpace(in.Issuer), "/"),
 		ClientID: strings.TrimSpace(in.ClientID), Secret: s.Secret, Group: strings.TrimSpace(in.Group),
 		AdminGroup: strings.TrimSpace(in.AdminGroup), Only: in.Only && in.On}
@@ -126,18 +125,18 @@ func (s SSOSettings) apply(in spec.SSOSettings, allowHTTP bool) (SSOSettings, er
 }
 
 // View is the settings as an admin sees them: never the client secret.
-func (s Settings) View(mailReady bool, redirectURI string) spec.SigninSettings {
-	sso := spec.SSOSettings{On: s.SSO.On, Name: s.SSO.Name, Issuer: s.SSO.Issuer, ClientID: s.SSO.ClientID,
+func (s Settings) View(mailReady bool, redirectURI string) SigninSettings {
+	sso := SSOSettingsView{On: s.SSO.On, Name: s.SSO.Name, Issuer: s.SSO.Issuer, ClientID: s.SSO.ClientID,
 		Domains: s.SSO.Domains, Group: s.SSO.Group, AdminGroup: s.SSO.AdminGroup, Only: s.SSO.Only}
-	return spec.SigninSettings{Passkey: s.Passkey, EmailLink: s.EmailLink, Password: s.Password, SSO: &sso,
+	return SigninSettings{Passkey: s.Passkey, EmailLink: s.EmailLink, Password: s.Password, SSO: &sso,
 		MailReady: mailReady, RedirectURI: redirectURI}
 }
 
 // Methods is what the sign-in page offers.
-func (s Settings) Methods(mailReady bool) spec.SigninMethods {
-	m := spec.SigninMethods{Passkey: s.Passkey, EmailLink: s.EmailLink && mailReady, Password: s.Password}
+func (s Settings) Methods(mailReady bool) SigninMethods {
+	m := SigninMethods{Passkey: s.Passkey, EmailLink: s.EmailLink && mailReady, Password: s.Password}
 	if s.SSO.On {
-		m.SSO = &spec.SSOButton{Name: s.SSO.Name}
+		m.SSO = &SSOButton{Name: s.SSO.Name}
 		m.SSOOnly = s.SSO.Only
 	}
 	if m.SSOOnly {

@@ -3,8 +3,9 @@ package library
 import (
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 // Thread is one task. Its status follows plan §9:
@@ -33,13 +34,13 @@ type Thread struct {
 // NewThread starts a thread for an agent session.
 func NewThread(a Actor, title string, now time.Time) *Thread {
 	return &Thread{
-		ID: kernel.NewID("t"), Owner: a.Owner, SessionID: a.SessionID, MachineID: a.MachineID, Author: spec.AuthorAgent,
-		Kind: spec.KindPost, Title: title, Status: spec.ThreadActive, NextSeq: 1, CreatedAt: now, UpdatedAt: now,
+		ID: kernel.NewID("t"), Owner: a.Owner, SessionID: a.SessionID, MachineID: a.MachineID, Author: permissiondomain.AuthorAgent,
+		Kind: librarydomain.KindPost, Title: title, Status: librarydomain.ThreadActive, NextSeq: 1, CreatedAt: now, UpdatedAt: now,
 	}
 }
 
 // Open reports whether agents may still post to the thread.
-func (t *Thread) Open() bool { return t.Status != spec.ThreadArchived }
+func (t *Thread) Open() bool { return t.Status != librarydomain.ThreadArchived }
 
 // AdoptAfterIdle is how long a session must be unused before another session
 // of the same agent on the same machine may continue its threads: the agent
@@ -61,7 +62,7 @@ type Holder struct {
 // session of the same agent on the same machine once the holder is revoked
 // or unused for AdoptAfterIdle (the /clear case), which then adopts it.
 func (t *Thread) ContinuableBy(a Actor, h Holder, now time.Time) bool {
-	if t.Owner != a.Owner || t.Author != spec.AuthorAgent {
+	if t.Owner != a.Owner || t.Author != permissiondomain.AuthorAgent {
 		return false
 	}
 	if t.SessionID == a.SessionID {
@@ -81,7 +82,7 @@ func (t *Thread) AddPost(now time.Time) (int, error) {
 	}
 	seq := t.NextSeq
 	t.NextSeq++
-	t.Status = spec.ThreadActive
+	t.Status = librarydomain.ThreadActive
 	t.UpdatedAt = now
 	return seq, nil
 }
@@ -110,7 +111,7 @@ func (t *Thread) MarkReady(now time.Time) error {
 	if !t.Open() {
 		return kernel.Conflict("thread %s is archived", t.ID)
 	}
-	t.Status = spec.ThreadReady
+	t.Status = librarydomain.ThreadReady
 	t.UpdatedAt = now
 	return nil
 }
@@ -121,12 +122,12 @@ func (t *Thread) ApplyVerdict(verdict string, now time.Time) error {
 		return kernel.Conflict("thread %s is archived", t.ID).WithFix("reopen it first")
 	}
 	switch verdict {
-	case spec.VerdictApprove:
-		t.Status = spec.ThreadApproved
-	case spec.VerdictRequestChanges:
-		t.Status = spec.ThreadChangesRequested
+	case librarydomain.VerdictApprove:
+		t.Status = librarydomain.ThreadApproved
+	case librarydomain.VerdictRequestChanges:
+		t.Status = librarydomain.ThreadChangesRequested
 	default:
-		return kernel.Invalid("unknown verdict %q", verdict).WithFix("use %q or %q", spec.VerdictApprove, spec.VerdictRequestChanges)
+		return kernel.Invalid("unknown verdict %q", verdict).WithFix("use %q or %q", librarydomain.VerdictApprove, librarydomain.VerdictRequestChanges)
 	}
 	t.UpdatedAt = now
 	t.ReadAt = now
@@ -136,10 +137,10 @@ func (t *Thread) ApplyVerdict(verdict string, now time.Time) error {
 // SetStatus is the owner approving, archiving or reopening a thread.
 func (t *Thread) SetStatus(status string, now time.Time) error {
 	switch status {
-	case spec.ThreadApproved, spec.ThreadArchived, spec.ThreadActive:
+	case librarydomain.ThreadApproved, librarydomain.ThreadArchived, librarydomain.ThreadActive:
 	default:
 		return kernel.Invalid("cannot set status %q", status).
-			WithFix("use %q, %q or %q", spec.ThreadApproved, spec.ThreadArchived, spec.ThreadActive)
+			WithFix("use %q, %q or %q", librarydomain.ThreadApproved, librarydomain.ThreadArchived, librarydomain.ThreadActive)
 	}
 	t.Status = status
 	t.UpdatedAt = now

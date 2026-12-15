@@ -2,10 +2,10 @@ package library_test
 
 import (
 	"context"
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
@@ -17,7 +17,7 @@ type countingPermissions struct {
 	loads int
 }
 
-func (c *countingPermissions) Policy(ctx context.Context, v permission.Viewer, id string) (*permission.Policy, error) {
+func (c *countingPermissions) Policy(ctx context.Context, v permissiondomain.Viewer, id string) (*permissiondomain.Policy, error) {
 	c.loads++
 	return c.Service.Policy(ctx, v, id)
 }
@@ -29,12 +29,12 @@ func TestOwnWorkSkipsThePolicy(t *testing.T) {
 	perms := &countingPermissions{Service: f.Permission}
 	lib := library.NewService(library.Deps{Store: f.Store.Library(), Files: f.Files, Templates: f.Catalog, Renderer: testkit.Markdown{},
 		Clock: f.Clock, Publisher: f.Bus, Permissions: perms, Sessions: f.Access})
-	show, err := lib.Show(ctx, f.a, spec.ShowInput{Title: "x", RetryID: "r1", Attachments: []spec.Attachment{f.uiChange(t)}})
+	show, err := lib.Show(ctx, f.a, library.ShowInput{Title: "x", RetryID: "r1", Attachments: []library.AttachmentInput{f.uiChange(t)}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := lib.Show(ctx, f.a, spec.ShowInput{Title: "y", ThreadID: show.ThreadID, RetryID: "r2",
-		Attachments: []spec.Attachment{f.uiChange(t)}}); err != nil {
+	if _, err := lib.Show(ctx, f.a, library.ShowInput{Title: "y", ThreadID: show.ThreadID, RetryID: "r2",
+		Attachments: []library.AttachmentInput{f.uiChange(t)}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := lib.Done(ctx, f.a, show.ThreadID, ""); err != nil {

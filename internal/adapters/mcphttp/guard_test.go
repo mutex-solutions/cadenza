@@ -8,6 +8,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/mcptools"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
 // Every MCP tool is an agent endpoint of the spec, so the guard its HTTP
@@ -39,12 +40,12 @@ func TestToolsAreGuarded(t *testing.T) {
 	vm0 := e.Machine(t, "vm0")
 	_, author := e.Session(t, vm0, "author")
 	ref := e.UploadAs(t, author, "shot.webp", media.TypeWebP, []byte("pixels"))
-	show, err := e.Library.Show(ctx, author, spec.ShowInput{Title: "Checkout", RetryID: "r1", Attachments: []spec.Attachment{{File: &ref}}})
+	show, err := e.Library.Show(ctx, author, library.ShowInput{Title: "Checkout", RetryID: "r1", Attachments: []library.AttachmentInput{{File: &ref}}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	ask, _ := e.Library.Ask(ctx, author, spec.AskInput{Text: "Keep it?", RetryID: "q1"})
-	note, _ := e.Library.AddReply(ctx, owner, spec.ReplyInput{PostID: show.PostID, Kind: spec.ReplyNote, Text: "nice"})
+	ask, _ := e.Library.Ask(ctx, author, library.AskInput{Text: "Keep it?", RetryID: "q1"})
+	note, _ := e.Library.AddReply(ctx, owner, library.ReplyInput{PostID: show.PostID, Kind: spec.ReplyNote, Text: "nice"})
 	cs := connect(t, srv.URL, intruderKey)
 	for name, args := range map[string]any{
 		"post":  map[string]any{"title": "x", "thread_id": show.ThreadID, "file_refs": []media.FileRef{ref}},

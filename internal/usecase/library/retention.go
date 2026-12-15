@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 // Deletion and retention (ADR-0017, R5). Deleting an artifact removes its
@@ -17,7 +16,7 @@ import (
 // on share hosts are never touched by any of this.
 
 // DeleteGrace is how long a deleted artifact's content stays.
-const DeleteGrace = spec.DeleteGraceDays * 24 * time.Hour
+const DeleteGrace = DeleteGraceDays * 24 * time.Hour
 
 // sweepBatch bounds the work one sweep does per step, so a sweep never
 // holds the database long; the next sweep continues.
@@ -54,21 +53,21 @@ type Retention interface {
 }
 
 // Retention is how long the owner keeps archived artifacts.
-func (s *Service) Retention(ctx context.Context, owner kernel.OwnerID) (spec.Retention, error) {
+func (s *Service) Retention(ctx context.Context, owner kernel.OwnerID) (RetentionSetting, error) {
 	days, err := s.store.GetRetention(ctx, owner)
-	return spec.Retention{ArchivedDays: days, GraceDays: spec.DeleteGraceDays}, err
+	return RetentionSetting{ArchivedDays: days, GraceDays: DeleteGraceDays}, err
 }
 
 // SetRetention sets how long archived artifacts are kept.
-func (s *Service) SetRetention(ctx context.Context, owner kernel.OwnerID, days int) (spec.Retention, error) {
-	if !slices.Contains(spec.RetentionChoices, days) {
-		return spec.Retention{}, kernel.Invalid("keep archived artifacts for %d days is not a choice", days).
+func (s *Service) SetRetention(ctx context.Context, owner kernel.OwnerID, days int) (RetentionSetting, error) {
+	if !slices.Contains(RetentionChoices, days) {
+		return RetentionSetting{}, kernel.Invalid("keep archived artifacts for %d days is not a choice", days).
 			WithFix("use 0 (keep them), 30 or 90")
 	}
 	if err := s.store.SetRetention(ctx, owner, days, s.clock.Now()); err != nil {
-		return spec.Retention{}, err
+		return RetentionSetting{}, err
 	}
-	return spec.Retention{ArchivedDays: days, GraceDays: spec.DeleteGraceDays}, nil
+	return RetentionSetting{ArchivedDays: days, GraceDays: DeleteGraceDays}, nil
 }
 
 // SweepResult is what one sweep did.

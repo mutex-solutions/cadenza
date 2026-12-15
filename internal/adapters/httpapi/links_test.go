@@ -7,6 +7,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
 // links/resolve answers with or without credentials; only the owner's open
@@ -16,7 +17,7 @@ func TestLinkResolve(t *testing.T) {
 	_, owner := h.Owner(t)
 	sessionKey, author := h.Session(t, h.Machine(t, "vm0"), "author")
 	ref := h.UploadAs(t, author, "shot.webp", media.TypeWebP, []byte("pixels"))
-	show, err := h.Library.Show(context.Background(), author, spec.ShowInput{Title: "Checkout", RetryID: "r1", Attachments: []spec.Attachment{{File: &ref}}})
+	show, err := h.Library.Show(context.Background(), author, library.ShowInput{Title: "Checkout", RetryID: "r1", Attachments: []library.AttachmentInput{{File: &ref}}})
 	if err != nil {
 		t.Fatal(err)
 	}

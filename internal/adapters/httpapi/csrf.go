@@ -3,6 +3,7 @@ package httpapi
 import (
 	"net/http"
 	"net/url"
+	"slices"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -12,16 +13,22 @@ import (
 func safeMethod(m string) bool { return m == http.MethodGet || m == http.MethodHead }
 
 // checkOrigin refuses changes a browser sends on another site's behalf
-// (R52): a cross-site fetch, or an Origin that isn't this server. A Bearer
-// token is not sent by browsers on their own, so such calls are not checked.
+// (R52): a cross-site fetch, or an Origin that isn't this server or one of
+// the web app's configured origins (the hosted shape serves the web app from
+// its own host). A Bearer token is not sent by browsers on their own, so such
+// calls are not checked.
 func (a *API) checkOrigin(r *http.Request) error {
 	if safeMethod(r.Method) || bearer(r) != "" {
+		return nil
+	}
+	o := r.Header.Get("Origin")
+	if o != "" && slices.Contains(a.d.WebOrigins, o) {
 		return nil
 	}
 	if r.Header.Get("Sec-Fetch-Site") == "cross-site" {
 		return kernel.Forbidden("requests from other sites are refused").WithFix("use Cadenza from its own address")
 	}
-	if o := r.Header.Get("Origin"); o != "" {
+	if o != "" {
 		u, err := url.Parse(o)
 		if err != nil || u.Host != r.Host {
 			return kernel.Forbidden("requests from other sites are refused").WithFix("use Cadenza from its own address")

@@ -5,8 +5,9 @@ import (
 	"errors"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
 
@@ -21,13 +22,13 @@ import (
 const maxListed = 200
 
 // viewer is the actor as the permission check sees it.
-func (a Actor) viewer() permission.Viewer {
-	return permission.Viewer{Owner: a.Owner, MachineID: a.MachineID, SessionID: a.SessionID}
+func (a Actor) viewer() permissiondomain.Viewer {
+	return permissiondomain.Viewer{Owner: a.Owner, MachineID: a.MachineID, SessionID: a.SessionID}
 }
 
 // Artifact describes the thread for the permission check.
-func (t *Thread) Artifact() permission.Artifact {
-	return permission.Artifact{ID: t.ID, Owner: t.Owner, Author: permission.Author(t.Author), MachineID: t.MachineID, SessionID: t.SessionID,
+func (t *Thread) Artifact() permissiondomain.Artifact {
+	return permissiondomain.Artifact{ID: t.ID, Owner: t.Owner, Author: permissiondomain.Author(t.Author), MachineID: t.MachineID, SessionID: t.SessionID,
 		Unpublished: t.Unpublished}
 }
 
@@ -36,26 +37,26 @@ func (t *Thread) Artifact() permission.Artifact {
 type Artifacts struct{ Store Repo }
 
 // Artifact describes one artifact, or returns a NotFound error.
-func (x Artifacts) Artifact(ctx context.Context, owner kernel.OwnerID, id string) (permission.Artifact, error) {
+func (x Artifacts) Artifact(ctx context.Context, owner kernel.OwnerID, id string) (permissiondomain.Artifact, error) {
 	t, err := x.Store.GetThread(ctx, owner, id)
 	if kernel.Is(err, kernel.KindNotFound) {
-		return permission.Artifact{}, kernel.NotFound("thread %s not found", id)
+		return permissiondomain.Artifact{}, kernel.NotFound("thread %s not found", id)
 	}
 	if err != nil {
-		return permission.Artifact{}, err
+		return permissiondomain.Artifact{}, err
 	}
 	return t.Artifact(), nil
 }
 
 // policy loads what decides a's reads: for one thread, or all when id is "".
-func (s *Service) policy(ctx context.Context, a Actor, id string) (*permission.Policy, error) {
+func (s *Service) policy(ctx context.Context, a Actor, id string) (*permissiondomain.Policy, error) {
 	return s.perms.Policy(ctx, a.viewer(), id)
 }
 
 // decide is what the policy allows a with t; a missing thread is Unseen.
-func decide(p *permission.Policy, t *Thread) permission.Decision {
+func decide(p *permissiondomain.Policy, t *Thread) permissiondomain.Decision {
 	if t == nil {
-		return permission.Unseen
+		return permissiondomain.Unseen
 	}
 	return p.Decide(t.Artifact())
 }
@@ -70,7 +71,7 @@ var errNeedPolicy = errors.New("library: the permission policy must decide")
 // noting the holders of any others; the second run has the policy and those
 // holders.
 type gate struct {
-	policy  *permission.Policy
+	policy  *permissiondomain.Policy
 	holders map[string]Holder // by session id
 	need    []string          // first run: holders to look up
 	now     time.Time
@@ -135,7 +136,7 @@ func (s *Service) holders(ctx context.Context, owner kernel.OwnerID, ids []strin
 // owns reports whether t is a's own work: a session always reads and
 // continues it.
 func (t *Thread) owns(a Actor) bool {
-	return t.Owner == a.Owner && t.Author == spec.AuthorAgent && t.SessionID == a.SessionID
+	return t.Owner == a.Owner && t.Author == permissiondomain.AuthorAgent && t.SessionID == a.SessionID
 }
 
 // continuable checks that the agent may write to t, the thread it named by
@@ -163,9 +164,9 @@ func continuable(g *gate, a Actor, t *Thread, id string) error {
 		}
 	}
 	switch decide(g.policy, t) {
-	case permission.Unseen:
+	case permissiondomain.Unseen:
 		return permission.NotFound(id)
-	case permission.Ask:
+	case permissiondomain.Ask:
 		return permission.NotReadable(id)
 	}
 	return notYours("thread", id)
@@ -231,27 +232,27 @@ const maxListPages = 10
 // Artifacts lists what the agent may see exists: the newest maxListed listed
 // artifacts, marked read or ask, never content (R24). Hidden ones are left
 // out without taking a place: it reads more pages until the list is full.
-func (s *Service) Artifacts(ctx context.Context, a Actor) (spec.ArtifactList, error) {
+func (s *Service) Artifacts(ctx context.Context, a Actor) (ArtifactList, error) {
 	p, err := s.policy(ctx, a, "")
 	if err != nil {
-		return spec.ArtifactList{}, err
+		return ArtifactList{}, err
 	}
 	return s.listVisible(ctx, a, p, maxListed)
 }
 
 // listVisible reads pages of want rows until want of them are visible to
 // the policy's viewer, the library ends, or maxListPages pass.
-func (s *Service) listVisible(ctx context.Context, a Actor, p *permission.Policy, want int) (spec.ArtifactList, error) {
-	out := spec.ArtifactList{Artifacts: []spec.ArtifactEntry{}}
+func (s *Service) listVisible(ctx context.Context, a Actor, p *permissiondomain.Policy, want int) (ArtifactList, error) {
+	out := ArtifactList{Artifacts: []ArtifactEntry{}}
 	seen := map[string]bool{}
 	for page := 0; page < maxListPages && len(out.Artifacts) < want; page++ {
 		rows, err := s.store.ListThreadsPage(ctx, a.Owner, page*want, want)
 		if err != nil {
-			return spec.ArtifactList{}, err
+			return ArtifactList{}, err
 		}
 		for i := range rows {
 			d := p.Decide(rows[i].Artifact())
-			if d == permission.Unseen || seen[rows[i].ID] || len(out.Artifacts) == want {
+			if d == permissiondomain.Unseen || seen[rows[i].ID] || len(out.Artifacts) == want {
 				continue
 			}
 			seen[rows[i].ID] = true
@@ -265,45 +266,45 @@ func (s *Service) listVisible(ctx context.Context, a Actor, p *permission.Policy
 }
 
 // entry is a listed artifact as an agent sees it.
-func entry(r ThreadRow, d permission.Decision) spec.ArtifactEntry {
-	e := spec.ArtifactEntry{ID: r.ID, Title: r.Title, Author: r.Author, UpdatedAt: kernel.Millis(r.UpdatedAt), Access: spec.AccessAsk,
+func entry(r ThreadRow, d permissiondomain.Decision) ArtifactEntry {
+	e := ArtifactEntry{ID: r.ID, Title: r.Title, Author: r.Author, UpdatedAt: kernel.Millis(r.UpdatedAt), Access: AccessAsk,
 		Kind: r.Kind, Version: r.Posts}
-	if r.Author == spec.AuthorAgent {
+	if r.Author == permissiondomain.AuthorAgent {
 		e.Agent, e.Machine = r.Agent, r.MachineName
 	}
-	if d == permission.Read {
-		e.Access = spec.AccessRead
+	if d == permissiondomain.Read {
+		e.Access = AccessRead
 	}
 	return e
 }
 
 // ReadArtifact is a readable artifact's published content. Hidden or missing
 // is "not found"; listed but not readable answers "ask" (ADR-0003).
-func (s *Service) ReadArtifact(ctx context.Context, a Actor, id string) (spec.ArtifactContent, error) {
+func (s *Service) ReadArtifact(ctx context.Context, a Actor, id string) (ArtifactContent, error) {
 	p, err := s.policy(ctx, a, id)
 	if err != nil {
-		return spec.ArtifactContent{}, err
+		return ArtifactContent{}, err
 	}
 	row, err := s.store.GetThreadRow(ctx, a.Owner, id)
 	if err != nil && !kernel.Is(err, kernel.KindNotFound) {
-		return spec.ArtifactContent{}, err
+		return ArtifactContent{}, err
 	}
 	var t *Thread
 	if row != nil {
 		t = &row.Thread
 	}
 	switch decide(p, t) {
-	case permission.Unseen:
-		return spec.ArtifactContent{}, permission.NotFound(id)
-	case permission.Ask:
-		return spec.ArtifactContent{}, permission.NotReadable(id)
+	case permissiondomain.Unseen:
+		return ArtifactContent{}, permission.NotFound(id)
+	case permissiondomain.Ask:
+		return ArtifactContent{}, permission.NotReadable(id)
 	}
 	posts, err := s.store.ListPosts(ctx, a.Owner, id)
 	if err != nil {
-		return spec.ArtifactContent{}, err
+		return ArtifactContent{}, err
 	}
-	out := spec.ArtifactContent{Artifact: entry(*row, permission.Read), Version: latestVersion(posts),
-		Posts: make([]spec.PostView, 0, len(posts))}
+	out := ArtifactContent{Artifact: entry(*row, permissiondomain.Read), Version: latestVersion(posts),
+		Posts: make([]PostView, 0, len(posts))}
 	for _, p := range published(row.Thread, posts) {
 		out.Posts = append(out.Posts, postView(p))
 	}
@@ -311,7 +312,7 @@ func (s *Service) ReadArtifact(ctx context.Context, a Actor, id string) (spec.Ar
 }
 
 // AccessRequestState is where the agent's own access request stands.
-func (s *Service) AccessRequestState(ctx context.Context, a Actor, id string) (spec.OpenRequestOutput, error) {
+func (s *Service) AccessRequestState(ctx context.Context, a Actor, id string) (permission.OpenRequestOutput, error) {
 	return s.perms.RequestState(ctx, a.viewer(), id)
 }
 
@@ -328,12 +329,12 @@ func published(t Thread, posts []Post) []Post {
 // RequestAccess is the agent asking the owner to read an artifact (R8).
 // A missing artifact goes through the same check as a hidden one, so both
 // cost the same and answer the same.
-func (s *Service) RequestAccess(ctx context.Context, a Actor, id, reason string) (spec.OpenRequestOutput, error) {
+func (s *Service) RequestAccess(ctx context.Context, a Actor, id, reason string) (permission.OpenRequestOutput, error) {
 	t, err := getThread(ctx, s.store, a, id)
 	if err != nil {
-		return spec.OpenRequestOutput{}, err
+		return permission.OpenRequestOutput{}, err
 	}
-	art := permission.Artifact{ID: id}
+	art := permissiondomain.Artifact{ID: id}
 	if t != nil {
 		art = t.Artifact()
 	}
@@ -343,17 +344,17 @@ func (s *Service) RequestAccess(ctx context.Context, a Actor, id, reason string)
 // AgentFileURL signs a download link for an agent, only for a file of a
 // thread it can read (R23). Anything else is "not found", as for a file
 // that isn't stored.
-func (s *Service) AgentFileURL(ctx context.Context, a Actor, sha256 string) (spec.FileURL, error) {
+func (s *Service) AgentFileURL(ctx context.Context, a Actor, sha256 string) (files.FileURL, error) {
 	p, err := s.policy(ctx, a, "")
 	if err != nil {
-		return spec.FileURL{}, err
+		return files.FileURL{}, err
 	}
 	ok, err := s.fileReadable(ctx, p, a.Owner, sha256)
 	if err != nil {
-		return spec.FileURL{}, err
+		return files.FileURL{}, err
 	}
 	if !ok {
-		return spec.FileURL{}, kernel.NotFound("file not found")
+		return files.FileURL{}, kernel.NotFound("file not found")
 	}
 	return s.files.DownloadURL(ctx, a.Owner, sha256)
 }

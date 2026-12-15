@@ -4,8 +4,8 @@ import (
 	"context"
 	"strings"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/linksdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 // Service answers what a pasted link points at (links/resolve).
@@ -29,40 +29,40 @@ func NewService(hosts []string, artifacts Artifacts, copies Copies) *Service {
 // A signed-out caller learns nothing about private links, not even whether
 // they exist (R46); a signed-in one gets not found for anything missing or
 // not theirs.
-func (s *Service) Resolve(ctx context.Context, viewer kernel.OwnerID, raw string) (spec.LinkResolution, error) {
+func (s *Service) Resolve(ctx context.Context, viewer kernel.OwnerID, raw string) (LinkResolution, error) {
 	l, err := Parse(raw)
 	if err != nil {
-		return spec.LinkResolution{}, err
+		return LinkResolution{}, err
 	}
-	out := spec.LinkResolution{Kind: l.Kind, Host: l.Host, ID: l.ID, URL: l.String()}
+	out := LinkResolution{Kind: l.Kind, Host: l.Host, ID: l.ID, URL: l.String()}
 	if !s.hosts[l.Host] {
-		out.State = spec.LinkOtherHost
+		out.State = linksdomain.LinkOtherHost
 		return out, nil
 	}
-	if l.Kind == spec.LinkPublic {
-		return found(out, spec.LinkReadOnly)(s.copies.PublicCopy(ctx, l.ID))
+	if l.Kind == linksdomain.LinkPublic {
+		return found(out, linksdomain.LinkReadOnly)(s.copies.PublicCopy(ctx, l.ID))
 	}
 	if viewer == "" {
-		out.State = spec.LinkSignIn
+		out.State = linksdomain.LinkSignIn
 		return out, nil
 	}
-	if l.Kind == spec.LinkShared {
-		return found(out, spec.LinkOpen)(s.copies.SharedCopy(ctx, l.ID, viewer))
+	if l.Kind == linksdomain.LinkShared {
+		return found(out, linksdomain.LinkOpen)(s.copies.SharedCopy(ctx, l.ID, viewer))
 	}
 	title, err := s.artifacts.ArtifactTitle(ctx, viewer, l.ID)
-	return found(out, spec.LinkOpen)(Copy{Title: title}, err)
+	return found(out, linksdomain.LinkOpen)(Copy{Title: title}, err)
 }
 
 // found fills in the answer from a lookup: the title and state when it was
 // found, not found when it wasn't, and any other error as it is.
-func found(out spec.LinkResolution, state string) func(Copy, error) (spec.LinkResolution, error) {
-	return func(c Copy, err error) (spec.LinkResolution, error) {
+func found(out LinkResolution, state string) func(Copy, error) (LinkResolution, error) {
+	return func(c Copy, err error) (LinkResolution, error) {
 		switch {
 		case kernel.Is(err, kernel.KindNotFound):
-			out.State = spec.LinkNotFound
+			out.State = linksdomain.LinkNotFound
 			return out, nil
 		case err != nil:
-			return spec.LinkResolution{}, err
+			return LinkResolution{}, err
 		}
 		out.State, out.Title = state, c.Title
 		return out, nil

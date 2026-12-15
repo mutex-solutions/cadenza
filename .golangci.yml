@@ -114,10 +114,10 @@ linters:
             - github.com/mutex-solutions/cadenza/internal/domain
         usecase:
           # Use cases see the domain, the pure rules and each other's
-          # services. spec is allowed until the use cases return their own
-          # types everywhere (ARCHITECTURE.md); argon2 is password hashing, a
-          # pure function. Never an adapter, the infrastructure or an SDK:
-          # declare a port instead.
+          # services, and take and return their own types: the adapters map
+          # them to and from spec (internal/adapters/specmap). argon2 is
+          # password hashing, a pure function. Never an adapter, the
+          # infrastructure or an SDK: declare a port instead.
           list-mode: strict
           files: ["**/internal/usecase/**", "!$test"]
           allow:
@@ -126,13 +126,14 @@ linters:
             - github.com/mutex-solutions/cadenza/internal/domain
             - github.com/mutex-solutions/cadenza/internal/usecase
             - github.com/mutex-solutions/cadenza/internal/pkg
-            - github.com/mutex-solutions/cadenza/internal/spec
             - github.com/mutex-solutions/cadenza/internal/media
             - github.com/mutex-solutions/cadenza/internal/template
             - github.com/mutex-solutions/cadenza/internal/cadenzafile
             - github.com/google/wire
             - golang.org/x/crypto/argon2
           deny:
+            - pkg: github.com/mutex-solutions/cadenza/internal/spec
+              desc: use cases take and return their own types; the adapters map spec (internal/adapters/specmap)
             - pkg: github.com/mutex-solutions/cadenza/internal/app
               desc: only cmd/ and tests start the composition root
             - pkg: github.com/mutex-solutions/cadenza/internal/cli
@@ -157,6 +158,8 @@ linters:
           # ports; they never call the transport.
           files: ["**/internal/infrastructure/**", "!$test"]
           deny:
+            - pkg: github.com/mutex-solutions/cadenza/internal/spec
+              desc: the infrastructure implements the use cases' ports with their types, never the API contract's
             - pkg: github.com/mutex-solutions/cadenza/internal/adapters
               desc: the infrastructure implements ports; it never calls the transport
             - pkg: github.com/mutex-solutions/cadenza/internal/app
@@ -335,9 +338,6 @@ linters:
       - path: internal/adapters/httpapi/api_test\.go$
         linters: [gocyclo]
         text: 'of func `(TestShowAskWaitAnswerFlow)` is high'
-      - path: internal/adapters/httpapi/handlers\.go$
-        linters: [gocyclo]
-        text: 'of func `(\(\*API\)\.handlers)` is high'
       - path: internal/adapters/mcphttp/mcphttp_test\.go$
         linters: [gocyclo]
         text: 'of func `(TestCloudAgentFlow)` is high'

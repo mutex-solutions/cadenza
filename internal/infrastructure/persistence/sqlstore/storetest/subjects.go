@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
 
@@ -24,12 +24,12 @@ func testSubjectLive(t *testing.T, s Store) {
 		}))
 		return ok
 	}
-	if !live(owner, spec.ScopeSession, sID) || !live(owner, spec.ScopeMachine, mID) {
+	if !live(owner, permissiondomain.ScopeSession, sID) || !live(owner, permissiondomain.ScopeMachine, mID) {
 		t.Fatal("a new session and machine are live")
 	}
-	for _, c := range [][3]string{{"o_2", spec.ScopeSession, sID}, {"o_2", spec.ScopeMachine, mID},
-		{string(owner), spec.ScopeSession, "s_missing"}, {string(owner), spec.ScopeMachine, "m_missing"},
-		{string(owner), spec.ScopeSession, mID}, {string(owner), spec.ScopeMachine, sID}} {
+	for _, c := range [][3]string{{"o_2", permissiondomain.ScopeSession, sID}, {"o_2", permissiondomain.ScopeMachine, mID},
+		{string(owner), permissiondomain.ScopeSession, "s_missing"}, {string(owner), permissiondomain.ScopeMachine, "m_missing"},
+		{string(owner), permissiondomain.ScopeSession, mID}, {string(owner), permissiondomain.ScopeMachine, sID}} {
 		if live(kernel.OwnerID(c[0]), c[1], c[2]) {
 			t.Errorf("%s %s of %s is not live", c[1], c[2], c[0])
 		}
@@ -43,11 +43,11 @@ func testSubjectLive(t *testing.T, s Store) {
 	if _, err := a.RevokeAgentSession(ctx, owner, sID, now); err != nil {
 		t.Fatal(err)
 	}
-	if live(owner, spec.ScopeSession, sID) || !live(owner, spec.ScopeSession, other) {
+	if live(owner, permissiondomain.ScopeSession, sID) || !live(owner, permissiondomain.ScopeSession, other) {
 		t.Fatal("a revoked session is not live; the others on its machine are")
 	}
 	must(t, a.RemoveMachine(ctx, owner, mID, now))
-	if live(owner, spec.ScopeMachine, mID) || live(owner, spec.ScopeSession, other) {
+	if live(owner, permissiondomain.ScopeMachine, mID) || live(owner, permissiondomain.ScopeSession, other) {
 		t.Fatal("a removed machine is not live, nor its sessions")
 	}
 	if ok, _ := r.SessionLive(ctx, owner, other); ok {

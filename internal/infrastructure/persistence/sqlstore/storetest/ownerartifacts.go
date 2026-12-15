@@ -5,9 +5,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
@@ -15,7 +17,7 @@ import (
 // ownerCanvas stores one of the owner's canvases with a version.
 func ownerCanvas(t *testing.T, s Store, title string) *library.Thread {
 	t.Helper()
-	c, err := library.NewOwnerArtifact(owner, spec.KindCanvas, title, t0)
+	c, err := library.NewOwnerArtifact(owner, librarydomain.KindCanvas, title, t0)
 	must(t, err)
 	_, err = c.PublishVersion(title, t0)
 	must(t, err)
@@ -43,7 +45,7 @@ func testOwnerArtifacts(t *testing.T, s Store) {
 		t.Fatalf("the agents' list leaves out what no agent may see: %+v", list)
 	}
 	for name, th := range map[string]library.Thread{"get": *got, "row": row.Thread, "page": rows[0].Thread} {
-		if th.Kind != spec.KindCanvas || !th.Unpublished || th.Author != spec.AuthorOwner || th.Version() != 1 {
+		if th.Kind != librarydomain.KindCanvas || !th.Unpublished || th.Author != permissiondomain.AuthorOwner || th.Version() != 1 {
 			t.Fatalf("%s: %+v", name, th)
 		}
 	}
@@ -114,7 +116,7 @@ func testDeletedArtifacts(t *testing.T, s Store) {
 	must(t, r.RemoveStars(ctx, c.ID))
 	ended, err := r.EndArtifactAccess(ctx, owner, c.ID)
 	must(t, err)
-	if len(ended) != 2 || ended[0].Kind != spec.EventAccessRevoked || ended[1].Kind != spec.EventAccessDecided {
+	if len(ended) != 2 || ended[0].Kind != eventlogdomain.EventAccessRevoked || ended[1].Kind != eventlogdomain.EventAccessDecided {
 		t.Fatalf("one grant removed, one request closed: %+v", ended)
 	}
 	_, err = r.GetThread(ctx, owner, c.ID)
@@ -144,18 +146,18 @@ func endAccessFixture(t *testing.T, s Store, artifactID string) {
 	t.Helper()
 	p := s.Permission()
 	mID, sID := seed(t, s)
-	g, err := permission.NewGrant(permission.GrantSpec{Owner: owner, ArtifactID: artifactID, Scope: spec.ScopeMachine, SubjectID: mID,
-		Origin: spec.OriginReply, ReplyID: "r_1"}, t0)
+	g, err := permissiondomain.NewGrant(permissiondomain.GrantSpec{Owner: owner, ArtifactID: artifactID, Scope: permissiondomain.ScopeMachine, SubjectID: mID,
+		Origin: permissiondomain.OriginReply, ReplyID: "r_1"}, t0)
 	must(t, err)
 	must(t, p.CreateGrant(ctx, g))
-	rule, _ := permission.NewRule(spec.RuleAllAgents, "")
-	must(t, p.SaveArtifactSetting(ctx, owner, permission.Setting{ArtifactID: artifactID, Rule: rule, UpdatedAt: t0}))
-	req, err := permission.NewRequest(permission.Viewer{Owner: owner, MachineID: mID, SessionID: sID}, artifactID, "", t0)
+	rule, _ := permissiondomain.NewRule(permissiondomain.RuleAllAgents, "")
+	must(t, p.SaveArtifactSetting(ctx, owner, permissiondomain.Setting{ArtifactID: artifactID, Rule: rule, UpdatedAt: t0}))
+	req, err := permission.NewRequest(permissiondomain.Viewer{Owner: owner, MachineID: mID, SessionID: sID}, artifactID, "", t0)
 	must(t, err)
 	must(t, p.CreateRequest(ctx, req))
 	gs, err := p.ListGrants(ctx, owner, artifactID)
 	must(t, err)
-	if len(gs) != 1 || gs[0].ReplyID != "r_1" || gs[0].Origin != spec.OriginReply {
+	if len(gs) != 1 || gs[0].ReplyID != "r_1" || gs[0].Origin != permissiondomain.OriginReply {
 		t.Fatalf("a reply grant keeps its reply: %+v", gs)
 	}
 }
@@ -185,7 +187,7 @@ func assertAccessEnded(t *testing.T, s Store, artifactID string) {
 func testReplyArtifacts(t *testing.T, s Store) {
 	r := s.Library()
 	_, sID := seed(t, s)
-	rep := &library.Reply{ID: "r_art", Owner: owner, ThreadID: "t_1", SessionID: sID, Kind: spec.ReplyNote, Text: "see",
+	rep := &library.Reply{ID: "r_art", Owner: owner, ThreadID: "t_1", SessionID: sID, Kind: librarydomain.ReplyNote, Text: "see",
 		Artifacts: []string{"t_a", "t_b"}, Seq: 1, CreatedAt: t0}
 	must(t, r.CreateReply(ctx, rep))
 	got, err := r.GetReply(ctx, owner, rep.ID)
@@ -193,7 +195,7 @@ func testReplyArtifacts(t *testing.T, s Store) {
 	if !slices.Equal(got.Artifacts, rep.Artifacts) {
 		t.Fatalf("artifacts %v", got.Artifacts)
 	}
-	plain := &library.Reply{ID: "r_plain", Owner: owner, ThreadID: "t_1", SessionID: sID, Kind: spec.ReplyNote, Seq: 2, CreatedAt: t0}
+	plain := &library.Reply{ID: "r_plain", Owner: owner, ThreadID: "t_1", SessionID: sID, Kind: librarydomain.ReplyNote, Seq: 2, CreatedAt: t0}
 	must(t, r.CreateReply(ctx, plain))
 	if got, _ := r.GetReply(ctx, owner, plain.ID); got.Artifacts != nil {
 		t.Fatalf("none attached: %v", got.Artifacts)

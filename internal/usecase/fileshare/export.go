@@ -15,40 +15,39 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/cadenzafile"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
 // Export saves an artifact's latest version as a signed .cadenza file,
 // stores it as one of the owner's files and returns a link to it (R77).
-func (s *Service) Export(ctx context.Context, owner kernel.OwnerID, id string, in spec.ExportFileInput) (spec.ExportFileOutput, error) {
+func (s *Service) Export(ctx context.Context, owner kernel.OwnerID, id string, in ExportFileInput) (ExportFileOutput, error) {
 	name, err := s.senderName(ctx, owner, in.SenderName)
 	if err != nil {
-		return spec.ExportFileOutput{}, err
+		return ExportFileOutput{}, err
 	}
 	ex, err := s.d.Library.Export(ctx, owner, id)
 	if err != nil {
-		return spec.ExportFileOutput{}, err
+		return ExportFileOutput{}, err
 	}
 	blocks, err := blockFiles(ex.Blocks)
 	if err != nil {
-		return spec.ExportFileOutput{}, err
+		return ExportFileOutput{}, err
 	}
 	m := cadenzafile.Manifest{CreatedAt: kernel.Millis(s.d.Clock.Now()), Sender: cadenzafile.Sender{Name: name},
 		Artifact: cadenzafile.Artifact{ID: ex.ID, Title: ex.Title, Kind: ex.Kind, Version: ex.Version, Files: append(ex.Files, blocks.refs...)}}
 	ref, err := s.pack(ctx, m, ex.Body, blocks.source(s.d.Blobs.ReadBlob))
 	if err != nil {
-		return spec.ExportFileOutput{}, err
+		return ExportFileOutput{}, err
 	}
 	ref.Name = slug(ex.Title) + cadenzafile.Ext
 	if err := s.d.Files.Confirm(ctx, owner, []media.FileRef{ref}); err != nil {
-		return spec.ExportFileOutput{}, err
+		return ExportFileOutput{}, err
 	}
 	link, err := s.d.Files.DownloadURL(ctx, owner, ref.SHA256)
 	if err != nil {
-		return spec.ExportFileOutput{}, err
+		return ExportFileOutput{}, err
 	}
-	return spec.ExportFileOutput{File: ref, URL: link.URL, SenderName: name, Note: spec.ExportFileNote}, nil
+	return ExportFileOutput{File: ref, URL: link.URL, SenderName: name, Note: ExportFileNote}, nil
 }
 
 // pack writes the file to a temporary file while hashing it, then stores it.

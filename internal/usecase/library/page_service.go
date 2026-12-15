@@ -5,41 +5,40 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 // Library is one page of the owner's library (ADR-0010). The first page
 // also counts the whole library, so "5 of 1,240" and every group heading are
 // true before the rest is loaded; later pages are one read each.
-func (s *Service) Library(ctx context.Context, owner kernel.OwnerID, in spec.LibraryQuery) (spec.LibraryPage, error) {
+func (s *Service) Library(ctx context.Context, owner kernel.OwnerID, in Query) (Page, error) {
 	f, err := ParseFilter(in)
 	if err != nil {
-		return spec.LibraryPage{}, err
+		return Page{}, err
 	}
 	f.Now = kernel.Millis(s.clock.Now())
 	after, err := ParseCursor(in.Cursor)
 	if err != nil {
-		return spec.LibraryPage{}, err
+		return Page{}, err
 	}
 	limit, err := PageLimit(in.Limit)
 	if err != nil {
-		return spec.LibraryPage{}, err
+		return Page{}, err
 	}
 	if len(f.Words) > 0 {
 		// One small read: names are matched in Go (see Places).
 		places, err := s.store.LibraryPlaces(ctx, owner)
 		if err != nil {
-			return spec.LibraryPage{}, err
+			return Page{}, err
 		}
 		f.Places = places.Match(f.Words)
 	}
 	// Taken before reading: whatever commits later is in the events after
 	// it, so a client following them misses nothing (it may see a change
 	// twice, which it applies once).
-	out := spec.LibraryPage{AsOf: s.pub.Released(), Items: make([]spec.LibraryItem, 0, limit)}
+	out := Page{AsOf: s.pub.Released(), Items: make([]Item, 0, limit)}
 	rows, err := s.store.LibraryPage(ctx, owner, PageQuery{Filter: f, After: after, Limit: limit + 1})
 	if err != nil {
-		return spec.LibraryPage{}, err
+		return Page{}, err
 	}
 	if len(rows) > limit {
 		rows = rows[:limit]
@@ -53,7 +52,7 @@ func (s *Service) Library(ctx context.Context, owner kernel.OwnerID, in spec.Lib
 		// A second statement, not one snapshot with the rows (see Pages).
 		counts, err := s.store.LibraryCounts(ctx, owner, f)
 		if err != nil {
-			return spec.LibraryPage{}, err
+			return Page{}, err
 		}
 		c := FoldCounts(counts)
 		out.Counts = &c
@@ -89,7 +88,7 @@ func (s *Service) setStar(ctx context.Context, owner kernel.OwnerID, id string, 
 			return err
 		}
 		// Other devices of the owner update their star from this event.
-		_, err = rec.add(ctx, eventlogdomain.Event{Owner: owner, Kind: spec.EventStarChanged, ThreadID: t.ID, RefID: t.ID, At: now})
+		_, err = rec.add(ctx, eventlogdomain.Event{Owner: owner, Kind: eventlogdomain.EventStarChanged, ThreadID: t.ID, RefID: t.ID, At: now})
 		return err
 	})
 }

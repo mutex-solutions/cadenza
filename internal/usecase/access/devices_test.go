@@ -5,7 +5,6 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 )
@@ -31,7 +30,7 @@ func TestDeviceApprovalFlow(t *testing.T) {
 	if len(pending.Requests) != 1 || pending.Requests[0].Name != "Pixel 9 (Chrome)" || pending.Requests[0].Code != req.Code {
 		t.Fatalf("pending: %+v", pending)
 	}
-	if out, _, err := e.Access.PollDevice(ctx, req.RequestID, req.Secret); err != nil || out.Status != spec.DevicePending {
+	if out, _, err := e.Access.PollDevice(ctx, req.RequestID, req.Secret); err != nil || out.Status != access.DevicePending {
 		t.Fatalf("poll before approval: %+v %v", out, err)
 	}
 	if _, _, err := e.Access.PollDevice(ctx, req.RequestID, "wrong"); !kernel.Is(err, kernel.KindForbidden) {
@@ -70,10 +69,10 @@ func removeSignsOut(t *testing.T, e *testkit.Env, owner kernel.OwnerID, id, toke
 }
 
 // claimOnce collects an approved device's sign-in, which works only once.
-func claimOnce(t *testing.T, e *testkit.Env, req spec.DeviceRequestOutput, deviceID string) string {
+func claimOnce(t *testing.T, e *testkit.Env, req access.DeviceRequestOutput, deviceID string) string {
 	t.Helper()
 	out, token, err := e.Access.PollDevice(ctx, req.RequestID, req.Secret)
-	if err != nil || out.Status != spec.DeviceApproved || token == "" || out.Token != token || out.DeviceID != deviceID {
+	if err != nil || out.Status != access.DeviceApproved || token == "" || out.Token != token || out.DeviceID != deviceID {
 		t.Fatalf("poll after approval: %+v %v", out, err)
 	}
 	if _, _, err := e.Access.PollDevice(ctx, req.RequestID, req.Secret); !kernel.Is(err, kernel.KindConflict) {
@@ -88,7 +87,7 @@ func TestDeviceDeniedAndExpired(t *testing.T) {
 	if err := e.Access.DenyDevice(ctx, denied.Code); err != nil {
 		t.Fatal(err)
 	}
-	if out, tok, _ := e.Access.PollDevice(ctx, denied.RequestID, denied.Secret); out.Status != spec.DeviceDenied || tok != "" {
+	if out, tok, _ := e.Access.PollDevice(ctx, denied.RequestID, denied.Secret); out.Status != access.DeviceDenied || tok != "" {
 		t.Fatalf("denied: %+v", out)
 	}
 	if _, err := e.Access.ApproveDevice(ctx, owner, denied.Code); !kernel.Is(err, kernel.KindNotFound) {
@@ -99,7 +98,7 @@ func TestDeviceDeniedAndExpired(t *testing.T) {
 	if _, err := e.Access.ApproveDevice(ctx, owner, late.Code); !kernel.Is(err, kernel.KindConflict) {
 		t.Fatalf("approving an expired code: %v", err)
 	}
-	if out, _, _ := e.Access.PollDevice(ctx, late.RequestID, late.Secret); out.Status != spec.DeviceExpired {
+	if out, _, _ := e.Access.PollDevice(ctx, late.RequestID, late.Secret); out.Status != access.DeviceExpired {
 		t.Fatalf("expired: %+v", out)
 	}
 	if p, _ := e.Access.PendingDevices(ctx); len(p.Requests) != 0 {

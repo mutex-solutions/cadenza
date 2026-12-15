@@ -7,32 +7,31 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 // Show saves a post. Files must already be uploaded. Repeating a call with
 // the same retry id returns the first result without a duplicate.
-func (s *Service) Show(ctx context.Context, a Actor, in spec.ShowInput) (spec.ShowOutput, error) {
+func (s *Service) Show(ctx context.Context, a Actor, in ShowInput) (ShowOutput, error) {
 	if err := checkShow(in); err != nil {
-		return spec.ShowOutput{}, err
+		return ShowOutput{}, err
 	}
 	if prev, err := s.store.GetPostByRetry(ctx, a.Owner, a.SessionID, in.RetryID); err == nil {
 		return s.showOutput(ctx, a, prev)
 	} else if !kernel.Is(err, kernel.KindNotFound) {
-		return spec.ShowOutput{}, err
+		return ShowOutput{}, err
 	}
 	c, err := s.checkAttachments(ctx, a, in.Attachments)
 	if err != nil {
-		return spec.ShowOutput{}, err
+		return ShowOutput{}, err
 	}
 	if err := c.withReview(in.Review); err != nil {
-		return spec.ShowOutput{}, err
+		return ShowOutput{}, err
 	}
 	if err := s.fileUse(a).checkUse(ctx, c.refs); err != nil {
-		return spec.ShowOutput{}, err
+		return ShowOutput{}, err
 	}
 	if err := s.files.ConfirmAgent(ctx, a.Owner, a.SessionID, c.refs); err != nil {
-		return spec.ShowOutput{}, err
+		return ShowOutput{}, err
 	}
 	now := s.clock.Now()
 	post := &Post{ID: kernel.NewID("p"), Owner: a.Owner, Title: in.Title, Summary: in.Summary, SessionID: a.SessionID,
@@ -40,7 +39,7 @@ func (s *Service) Show(ctx context.Context, a Actor, in spec.ShowInput) (spec.Sh
 	if in.Summary != "" {
 		post.SummaryHTML = s.render.Render(in.Summary)
 	}
-	var out spec.ShowOutput
+	var out ShowOutput
 	err = s.checked(ctx, a, in.ThreadID, func(g *gate) error {
 		pl := postPlan{in: in, post: post, question: c.question, target: target{id: in.ThreadID, forceNew: in.NewThread,
 			title: in.Title, gate: g}}
@@ -55,7 +54,7 @@ func (s *Service) Show(ctx context.Context, a Actor, in spec.ShowInput) (spec.Sh
 
 // postPlan is a checked post, ready to store.
 type postPlan struct {
-	in       spec.ShowInput
+	in       ShowInput
 	post     *Post
 	question *TemplateQuestion
 	target   target
@@ -63,45 +62,45 @@ type postPlan struct {
 
 // postIn stores the post inside the transaction: its thread, the post, and
 // the question a template asks.
-func (s *Service) postIn(ctx context.Context, r Repo, rec *recorder, a Actor, pl postPlan) (spec.ShowOutput, error) {
+func (s *Service) postIn(ctx context.Context, r Repo, rec *recorder, a Actor, pl postPlan) (ShowOutput, error) {
 	now, post := pl.post.CreatedAt, pl.post
 	t, created, err := s.resolveThread(ctx, r, a, pl.target)
 	if err != nil {
-		return spec.ShowOutput{}, err
+		return ShowOutput{}, err
 	}
 	if !created {
 		if err := s.adopt(ctx, r, a, t); err != nil {
-			return spec.ShowOutput{}, err
+			return ShowOutput{}, err
 		}
 	}
 	if post.Seq, err = t.AddPost(now); err != nil {
-		return spec.ShowOutput{}, err
+		return ShowOutput{}, err
 	}
 	post.ThreadID = t.ID
 	if err := s.saveThread(ctx, r, rec, a, t, created); err != nil {
-		return spec.ShowOutput{}, err
+		return ShowOutput{}, err
 	}
 	if err := r.CreatePost(ctx, post); err != nil {
-		return spec.ShowOutput{}, err
+		return ShowOutput{}, err
 	}
-	if _, err := rec.add(ctx, s.event(a, spec.EventPostAdded, t.ID, post.ID, now)); err != nil {
-		return spec.ShowOutput{}, err
+	if _, err := rec.add(ctx, s.event(a, eventlogdomain.EventPostAdded, t.ID, post.ID, now)); err != nil {
+		return ShowOutput{}, err
 	}
-	out := spec.ShowOutput{ThreadID: t.ID, PostID: post.ID, URL: s.threadURL(t.ID)}
+	out := ShowOutput{ThreadID: t.ID, PostID: post.ID, URL: s.threadURL(t.ID)}
 	if pl.question == nil {
 		return out, nil
 	}
 	q, err := s.newQuestion(ctx, r, rec, a, t, questionSpec{postID: post.ID, text: pl.question.Text, choices: pl.question.Choices,
 		waiting: true, review: pl.question.Review, notify: pl.in.Notify, retryID: "post:" + pl.in.RetryID, at: now})
 	if err != nil {
-		return spec.ShowOutput{}, err
+		return ShowOutput{}, err
 	}
 	out.QuestionID = q.ID
 	return out, nil
 }
 
 // checkShow checks a post's fields before anything is looked up.
-func checkShow(in spec.ShowInput) error {
+func checkShow(in ShowInput) error {
 	if err := checkText("title", in.Title, true, MaxTitle); err != nil {
 		return err
 	}
@@ -142,13 +141,13 @@ func (c *checked) withReview(asked bool) error {
 		}
 		return nil
 	}
-	c.question = &TemplateQuestion{Text: spec.ReviewQuestion, Review: true}
+	c.question = &TemplateQuestion{Text: ReviewQuestion, Review: true}
 	return nil
 }
 
 // checkAttachments checks every attachment and collects its files, before
 // any transaction opens.
-func (s *Service) checkAttachments(ctx context.Context, a Actor, in []spec.Attachment) (checked, error) {
+func (s *Service) checkAttachments(ctx context.Context, a Actor, in []AttachmentInput) (checked, error) {
 	c := checked{atts: make([]Attachment, len(in))}
 	for i, at := range in {
 		switch {
@@ -173,7 +172,7 @@ func (s *Service) checkAttachments(ctx context.Context, a Actor, in []spec.Attac
 }
 
 // checkTemplate checks attachment i, a filled template, into c.
-func (s *Service) checkTemplate(ctx context.Context, a Actor, i int, at spec.Attachment, c *checked) error {
+func (s *Service) checkTemplate(ctx context.Context, a Actor, i int, at AttachmentInput, c *checked) error {
 	tc, err := s.templates.Check(ctx, a.Owner, at.Template, at.Version, at.Data)
 	if err != nil {
 		return err
@@ -210,8 +209,8 @@ func hashes(refs []media.FileRef) []string {
 	return out
 }
 
-func (s *Service) showOutput(ctx context.Context, a Actor, p *Post) (spec.ShowOutput, error) {
-	out := spec.ShowOutput{ThreadID: p.ThreadID, PostID: p.ID, URL: s.threadURL(p.ThreadID)}
+func (s *Service) showOutput(ctx context.Context, a Actor, p *Post) (ShowOutput, error) {
+	out := ShowOutput{ThreadID: p.ThreadID, PostID: p.ID, URL: s.threadURL(p.ThreadID)}
 	q, err := s.store.GetQuestionByRetry(ctx, a.Owner, a.SessionID, "post:"+p.RetryID)
 	if err == nil {
 		out.QuestionID = q.ID
@@ -283,7 +282,7 @@ func (s *Service) saveThread(ctx context.Context, r Repo, rec *recorder, a Actor
 	if err := r.CreateThread(ctx, t); err != nil {
 		return err
 	}
-	_, err := rec.add(ctx, s.event(a, spec.EventThreadCreated, t.ID, t.ID, t.UpdatedAt))
+	_, err := rec.add(ctx, s.event(a, eventlogdomain.EventThreadCreated, t.ID, t.ID, t.UpdatedAt))
 	return err
 }
 
@@ -317,8 +316,8 @@ func (s *Service) event(a Actor, kind, threadID, ref string, at time.Time) event
 	return eventlogdomain.Event{Owner: a.Owner, Kind: kind, ThreadID: threadID, RefID: ref, SessionID: a.SessionID, At: at}
 }
 
-func toList(rows []ThreadRow) spec.ThreadList {
-	out := spec.ThreadList{Threads: make([]spec.ThreadSummary, 0, len(rows))}
+func toList(rows []ThreadRow) ThreadList {
+	out := ThreadList{Threads: make([]ThreadSummary, 0, len(rows))}
 	for _, r := range rows {
 		out.Threads = append(out.Threads, r.Summary())
 	}
@@ -327,8 +326,8 @@ func toList(rows []ThreadRow) spec.ThreadList {
 
 // toResponse converts a reply to what the agent receives, with signed links
 // for its files.
-func (s *Service) toResponse(ctx context.Context, owner kernel.OwnerID, r *Reply, q *Question) (spec.Response, error) {
-	out := spec.Response{ID: r.ID, Kind: r.Kind, ThreadID: r.ThreadID, PostID: r.PostID, QuestionID: r.QuestionID,
+func (s *Service) toResponse(ctx context.Context, owner kernel.OwnerID, r *Reply, q *Question) (Response, error) {
+	out := Response{ID: r.ID, Kind: r.Kind, ThreadID: r.ThreadID, PostID: r.PostID, QuestionID: r.QuestionID,
 		Choice: r.Choice, Text: r.Text, Verdict: r.Verdict, Spot: r.Spot, Extra: r.Extra, Artifacts: r.Artifacts,
 		CreatedAt: kernel.Millis(r.CreatedAt)}
 	if q != nil {
@@ -339,7 +338,7 @@ func (s *Service) toResponse(ctx context.Context, owner kernel.OwnerID, r *Reply
 		if err != nil {
 			return out, err
 		}
-		out.Files = append(out.Files, spec.ResponseFile{FileRef: f, URL: u.URL})
+		out.Files = append(out.Files, ResponseFile{FileRef: f, URL: u.URL})
 	}
 	return out, nil
 }

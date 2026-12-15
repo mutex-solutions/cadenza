@@ -6,9 +6,9 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/sqlite"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 func small() Shape { return Shape{Artifacts: 80, Machines: 3, SessionsPerMachine: 2, Seed: 7} }
@@ -41,7 +41,7 @@ func TestBuildMakesARealisticLibrary(t *testing.T) {
 	for _, r := range rows {
 		statuses[r.Status]++
 	}
-	if statuses[spec.ThreadArchived] == 0 || statuses[spec.ThreadApproved] == 0 || statuses[spec.ThreadActive] == 0 {
+	if statuses[librarydomain.ThreadArchived] == 0 || statuses[librarydomain.ThreadApproved] == 0 || statuses[librarydomain.ThreadActive] == 0 {
 		t.Fatalf("statuses %v", statuses)
 	}
 	if _, err := st.Files().GetFile(ctx, owner, m.Files[0].SHA256); err != nil {

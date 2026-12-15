@@ -71,6 +71,9 @@ type Deps struct {
 	Legal *legal.Service
 	// LegalLinks are the terms, privacy, support and status addresses /v1/version shows.
 	LegalLinks spec.Legal
+	// WebOrigins are other origins (scheme://host[:port]) the web app is
+	// served from; a browser change from one of them passes the origin check.
+	WebOrigins []string
 }
 
 // API is the HTTP handler for /v1.
@@ -87,7 +90,13 @@ type handler func(w http.ResponseWriter, r *http.Request, p *accessdomain.Princi
 // New returns the HTTP API with every route from the spec registered.
 func New(d Deps) *API {
 	a := &API{d: d, mux: http.NewServeMux(), limiter: newLimiter(d.Clock)}
-	hs := a.handlers()
+	hs := a.accessHandlers()
+	maps.Copy(hs, a.agentRoutes())
+	maps.Copy(hs, a.catalogRoutes())
+	maps.Copy(hs, a.pairingRoutes())
+	maps.Copy(hs, a.ownerRoutes())
+	maps.Copy(hs, a.machineRoutes())
+	maps.Copy(hs, a.notifyRoutes())
 	maps.Copy(hs, a.libraryHandlers())
 	maps.Copy(hs, a.signinHandlers())
 	maps.Copy(hs, a.signinAccountHandlers())

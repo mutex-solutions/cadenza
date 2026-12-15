@@ -9,6 +9,7 @@ file per group of constructors.
 
 1. `doc.go`: what the context owns.
 2. `ports.go` (and `*_ports.go`): the interfaces it needs from storage and the outside world.
+   `*_io.go`: the inputs and outputs of its actions.
 3. `service.go`: the service and its constructor; then one file per group of actions.
 4. The aggregates (`artifact.go`, `grant.go`, …): their rules, no I/O.
 
@@ -24,8 +25,8 @@ file per group of constructors.
 
 ## Traps
 
-- Spec types (`spec.…`) still appear in many services' signatures. Moving that mapping into
-  `internal/adapters` is ongoing work: new code returns the context's own types, and the depguard `usecase`
-  rule allows `spec` only until that is done.
+- Never import `spec`: a service takes and returns the context's own types (`<topic>_io.go`), and
+  `internal/adapters/specmap` maps them. They keep their JSON tags: some are stored or exported as JSON, so a
+  renamed tag changes data on disk.
 - Aggregates with no I/O move to `internal/domain/<context>domain` when touched; keep them free of ports.
 - `eventlog.Bus` orders events in one process: only the server that holds the writer claim publishes.

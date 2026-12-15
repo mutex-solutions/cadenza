@@ -10,9 +10,10 @@ import (
 	"unicode"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
@@ -75,7 +76,7 @@ func buildLibraryFixture(t *testing.T, s Store) *libraryFixture {
 		f.sessions = append(f.sessions, as.ID)
 		actors = append(actors, library.Actor{Owner: owner, SessionID: as.ID, MachineID: as.MachineID, Agent: se.agent})
 	}
-	statuses := []string{spec.ThreadActive, spec.ThreadApproved, spec.ThreadReady, spec.ThreadArchived, spec.ThreadActive}
+	statuses := []string{librarydomain.ThreadActive, librarydomain.ThreadApproved, librarydomain.ThreadReady, librarydomain.ThreadArchived, librarydomain.ThreadActive}
 	for i := range 24 {
 		se := sessions[i%len(sessions)]
 		// Every fourth pair shares a millisecond, so pages break ties by id.
@@ -83,7 +84,7 @@ func buildLibraryFixture(t *testing.T, s Store) *libraryFixture {
 		th := library.NewThread(actors[i%len(actors)], fmt.Sprintf("%s %d", fixtureTitles[i%len(fixtureTitles)], i), at)
 		th.Status = statuses[i%len(statuses)]
 		if i%6 == 5 {
-			th.Author = spec.AuthorOwner
+			th.Author = permissiondomain.AuthorOwner
 		}
 		must(t, s.Library().CreateThread(ctx, th))
 		ref := refThread{id: th.ID, title: th.Title, machineID: th.MachineID, machine: se.machine, agent: se.agent, repo: se.repo,
@@ -93,7 +94,7 @@ func buildLibraryFixture(t *testing.T, s Store) *libraryFixture {
 		ref.blocks = addFixturePosts(t, s, th, i)
 		if i%3 == 0 {
 			must(t, s.Library().CreateQuestion(ctx, &library.Question{ID: kernel.NewID("q"), Owner: owner, ThreadID: th.ID,
-				SessionID: th.SessionID, Text: "which?", Status: spec.QuestionOpen, RetryID: kernel.NewID("r"), CreatedAt: at}))
+				SessionID: th.SessionID, Text: "which?", Status: librarydomain.QuestionOpen, RetryID: kernel.NewID("r"), CreatedAt: at}))
 			ref.open = 1
 		}
 		if i%4 == 1 {
@@ -117,7 +118,7 @@ var fixtureNow = t0.Add(24*time.Hour + 10*time.Minute)
 // returns when the open one runs out, or zero.
 func addFixtureRequest(t *testing.T, s Store, th *library.Thread, i int) time.Time {
 	t.Helper()
-	status := map[int]string{1: spec.RequestOpen, 3: spec.RequestOpen, 4: spec.RequestDenied}[i%5]
+	status := map[int]string{1: permissiondomain.RequestOpen, 3: permissiondomain.RequestOpen, 4: permissiondomain.RequestDenied}[i%5]
 	if status == "" {
 		return time.Time{}
 	}
@@ -128,7 +129,7 @@ func addFixtureRequest(t *testing.T, s Store, th *library.Thread, i int) time.Ti
 	r := &permission.Request{ID: kernel.NewID("ar"), Owner: th.Owner, ArtifactID: th.ID, SessionID: kernel.NewID("s"),
 		MachineID: th.MachineID, Status: status, CreatedAt: made, ExpiresAt: made.Add(permission.RequestTTL)}
 	must(t, s.Permission().CreateRequest(ctx, r))
-	if status != spec.RequestOpen {
+	if status != permissiondomain.RequestOpen {
 		return time.Time{}
 	}
 	return r.ExpiresAt
@@ -142,17 +143,17 @@ func addFixtureAccess(t *testing.T, s Store, th *library.Thread, i int) bool {
 	t.Helper()
 	switch i % 8 {
 	case 2:
-		must(t, s.Permission().CreateGrant(ctx, &permission.Grant{ID: kernel.NewID("g"), Owner: th.Owner, ArtifactID: th.ID,
-			Scope: spec.ScopeSession, SubjectID: th.SessionID, Origin: spec.OriginDirect, CreatedAt: th.UpdatedAt}))
+		must(t, s.Permission().CreateGrant(ctx, &permissiondomain.Grant{ID: kernel.NewID("g"), Owner: th.Owner, ArtifactID: th.ID,
+			Scope: permissiondomain.ScopeSession, SubjectID: th.SessionID, Origin: permissiondomain.OriginDirect, CreatedAt: th.UpdatedAt}))
 		return true
 	case 5, 6, 7:
-		rule := map[int]string{5: spec.RuleAllAgents, 6: spec.RuleMachine, 7: spec.RuleOwnerOnly}[i%8]
-		r, err := permission.NewRule(rule, th.MachineID)
+		rule := map[int]string{5: permissiondomain.RuleAllAgents, 6: permissiondomain.RuleMachine, 7: permissiondomain.RuleOwnerOnly}[i%8]
+		r, err := permissiondomain.NewRule(rule, th.MachineID)
 		must(t, err)
-		must(t, s.Permission().SaveArtifactSetting(ctx, th.Owner, permission.Setting{ArtifactID: th.ID, Rule: r, UpdatedAt: th.UpdatedAt}))
-		return rule != spec.RuleOwnerOnly
+		must(t, s.Permission().SaveArtifactSetting(ctx, th.Owner, permissiondomain.Setting{ArtifactID: th.ID, Rule: r, UpdatedAt: th.UpdatedAt}))
+		return rule != permissiondomain.RuleOwnerOnly
 	case 4:
-		must(t, s.Permission().SaveArtifactSetting(ctx, th.Owner, permission.Setting{ArtifactID: th.ID, Hidden: true, UpdatedAt: th.UpdatedAt}))
+		must(t, s.Permission().SaveArtifactSetting(ctx, th.Owner, permissiondomain.Setting{ArtifactID: th.ID, Hidden: true, UpdatedAt: th.UpdatedAt}))
 	}
 	return false
 }
@@ -199,17 +200,17 @@ func addOtherOwner(t *testing.T, s Store) {
 	_, err := s.Library().AddStar(ctx, other, th.ID, t0)
 	must(t, err)
 	must(t, s.Permission().CreateRequest(ctx, &permission.Request{ID: kernel.NewID("ar"), Owner: other, ArtifactID: th.ID,
-		SessionID: as.ID, MachineID: m.ID, Status: spec.RequestOpen, CreatedAt: fixtureNow, ExpiresAt: fixtureNow.Add(permission.RequestTTL)}))
-	must(t, s.Permission().CreateGrant(ctx, &permission.Grant{ID: kernel.NewID("g"), Owner: other, ArtifactID: th.ID,
-		Scope: spec.ScopeSession, SubjectID: as.ID, Origin: spec.OriginDirect, CreatedAt: t0}))
+		SessionID: as.ID, MachineID: m.ID, Status: permissiondomain.RequestOpen, CreatedAt: fixtureNow, ExpiresAt: fixtureNow.Add(permission.RequestTTL)}))
+	must(t, s.Permission().CreateGrant(ctx, &permissiondomain.Grant{ID: kernel.NewID("g"), Owner: other, ArtifactID: th.ID,
+		Scope: permissiondomain.ScopeSession, SubjectID: as.ID, Origin: permissiondomain.OriginDirect, CreatedAt: t0}))
 }
 
 // expect is what a page walk and the counts should return for f.
-func (fx *libraryFixture) expect(f library.Filter) (ids []string, counts spec.LibraryCounts) {
+func (fx *libraryFixture) expect(f library.Filter) (ids []string, counts library.Counts) {
 	var rows []library.CountRow
 	var keep []refThread
 	for _, r := range fx.threads {
-		if !f.Archived && r.status == spec.ThreadArchived {
+		if !f.Archived && r.status == librarydomain.ThreadArchived {
 			continue
 		}
 		match := r.matches(f)
@@ -259,10 +260,10 @@ func (r refThread) madeBy(who string) bool {
 	switch who {
 	case "":
 		return true
-	case spec.WhoAgents:
-		return r.author == spec.AuthorAgent
-	case spec.WhoYours:
-		return r.author == spec.AuthorOwner
+	case librarydomain.WhoAgents:
+		return r.author == permissiondomain.AuthorAgent
+	case librarydomain.WhoYours:
+		return r.author == permissiondomain.AuthorOwner
 	}
 	return false
 }
@@ -270,9 +271,9 @@ func (r refThread) madeBy(who string) bool {
 // also is one Also choice: nothing has a public copy yet.
 func (r refThread) also(a string) bool {
 	switch a {
-	case spec.AlsoApproved:
-		return r.status == spec.ThreadApproved
-	case spec.AlsoReadable:
+	case librarydomain.AlsoApproved:
+		return r.status == librarydomain.ThreadApproved
+	case librarydomain.AlsoReadable:
 		return r.readable
 	}
 	return false

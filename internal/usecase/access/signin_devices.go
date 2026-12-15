@@ -5,22 +5,22 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 )
 
 // securityLogLength is how many entries the security log shows.
 const securityLogLength = 200
 
 // Devices lists where the account is signed in, marking the caller's device (R53).
-func (s *Signin) Devices(ctx context.Context, p *accessdomain.Principal) (spec.SigninDeviceList, error) {
+func (s *Signin) Devices(ctx context.Context, p *accessdomain.Principal) (SigninDeviceList, error) {
 	now := s.d.Clock.Now()
 	ds, err := s.d.Store.ListSigninDevices(ctx, p.Owner, now)
-	out := spec.SigninDeviceList{Devices: make([]spec.SigninDevice, 0, len(ds))}
+	out := SigninDeviceList{Devices: make([]SigninDevice, 0, len(ds))}
 	for _, d := range ds {
 		if !d.SignedIn(now) {
 			continue
 		}
-		out.Devices = append(out.Devices, spec.SigninDevice{ID: d.ID, Name: d.Name, Kind: d.Kind, Where: d.Where, Method: d.Method,
+		out.Devices = append(out.Devices, SigninDevice{ID: d.ID, Name: d.Name, Kind: d.Kind, Where: d.Where, Method: d.Method,
 			CreatedAt: kernel.Millis(d.CreatedAt), LastUsedAt: kernel.Millis(d.LastUsedAt), Current: d.ID == p.DeviceID})
 	}
 	return out, err
@@ -40,9 +40,9 @@ func (s *Signin) EndDevice(ctx context.Context, p *accessdomain.Principal, id st
 		if err != nil || !ended {
 			return err
 		}
-		kind := spec.LogDeviceEnded
+		kind := LogDeviceEnded
 		if id == p.DeviceID {
-			kind = spec.LogSignout
+			kind = LogSignout
 		}
 		return s.log(ctx, r, p.Owner, kind, d, "")
 	})
@@ -55,7 +55,7 @@ func (s *Signin) EndOtherDevices(ctx context.Context, p *accessdomain.Principal)
 		if err != nil || n == 0 {
 			return err
 		}
-		return s.log(ctx, r, p.Owner, spec.LogDeviceEnded, nil, "everywhere else")
+		return s.log(ctx, r, p.Owner, LogDeviceEnded, nil, "everywhere else")
 	})
 }
 
@@ -72,24 +72,24 @@ func (s *Signin) Signout(ctx context.Context, token string) error {
 }
 
 // SecurityLog is the account's security log, newest first (R54).
-func (s *Signin) SecurityLog(ctx context.Context, account kernel.OwnerID) (spec.SecurityLog, error) {
+func (s *Signin) SecurityLog(ctx context.Context, account kernel.OwnerID) (SecurityLog, error) {
 	es, err := s.d.Store.SecurityLog(ctx, account, securityLogLength)
-	out := spec.SecurityLog{Entries: make([]spec.SecurityEntry, 0, len(es))}
+	out := SecurityLog{Entries: make([]SecurityEntryView, 0, len(es))}
 	for _, e := range es {
-		out.Entries = append(out.Entries, spec.SecurityEntry{ID: e.ID, At: kernel.Millis(e.At), Kind: e.Kind, Method: e.Method,
+		out.Entries = append(out.Entries, SecurityEntryView{ID: e.ID, At: kernel.Millis(e.At), Kind: e.Kind, Method: e.Method,
 			Device: e.Device, Where: e.Where, Detail: e.Detail})
 	}
 	return out, err
 }
 
 // Settings are the server's sign-in settings, without the SSO secret.
-func (s *Signin) Settings(ctx context.Context) (spec.SigninSettings, error) {
+func (s *Signin) Settings(ctx context.Context) (SigninSettings, error) {
 	st, err := s.settings(ctx, s.d.Store)
 	return st.View(s.mailReady(), s.RedirectURI()), err
 }
 
 // SetSettings changes the sign-in settings and logs who did it.
-func (s *Signin) SetSettings(ctx context.Context, p *accessdomain.Principal, in spec.SigninSettings) (spec.SigninSettings, error) {
+func (s *Signin) SetSettings(ctx context.Context, p *accessdomain.Principal, in SigninSettings) (SigninSettings, error) {
 	var next Settings
 	err := s.d.Store.InTx(ctx, func(r Repo) error {
 		cur, err := s.settings(ctx, r)
@@ -106,17 +106,17 @@ func (s *Signin) SetSettings(ctx context.Context, p *accessdomain.Principal, in 
 		if err := r.SaveSigninSettings(ctx, raw, s.d.Clock.Now()); err != nil {
 			return err
 		}
-		return s.log(ctx, r, p.Owner, spec.LogSettingsChanged, nil, "")
+		return s.log(ctx, r, p.Owner, LogSettingsChanged, nil, "")
 	})
 	return next.View(s.mailReady(), s.RedirectURI()), err
 }
 
 // Me describes the signed-in account, asking for a passkey if it has none.
-func (s *Signin) Me(ctx context.Context, p *accessdomain.Principal) (spec.Me, error) {
+func (s *Signin) Me(ctx context.Context, p *accessdomain.Principal) (account.Me, error) {
 	acct, err := s.account(ctx, p.Owner)
 	if err != nil {
-		return spec.Me{}, err
+		return account.Me{}, err
 	}
 	without, err := s.withoutPasskey(ctx, p.Owner)
-	return spec.Me{OwnerID: string(p.Owner), Email: acct.Email, NeedsPasskey: without && s.d.Passkeys != nil}, err
+	return account.Me{OwnerID: string(p.Owner), Email: acct.Email, NeedsPasskey: without && s.d.Passkeys != nil}, err
 }

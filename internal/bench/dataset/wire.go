@@ -9,7 +9,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/markdown"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/catalog"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
@@ -81,12 +80,12 @@ func (b *knownBlobs) add(ref media.FileRef) {
 // VerifiesHash is true: the generator stores files by their real hashes.
 func (b *knownBlobs) VerifiesHash() bool { return true }
 
-func (b *knownBlobs) PresignPut(_ context.Context, ref media.FileRef, _ time.Duration) (spec.Upload, error) {
-	return spec.Upload{SHA256: ref.SHA256, URL: "http://bench.invalid/put/" + ref.SHA256, Method: "PUT"}, nil
+func (b *knownBlobs) PresignPut(_ context.Context, ref media.FileRef, _ time.Duration) (files.Upload, error) {
+	return files.Upload{SHA256: ref.SHA256, URL: "http://bench.invalid/put/" + ref.SHA256, Method: "PUT"}, nil
 }
 
-func (b *knownBlobs) PresignGet(_ context.Context, sha, _, name string, _ time.Duration) (spec.FileURL, error) {
-	return spec.FileURL{URL: "http://bench.invalid/get/" + sha + "/" + name}, nil
+func (b *knownBlobs) PresignGet(_ context.Context, sha, _, name string, _ time.Duration) (files.FileURL, error) {
+	return files.FileURL{URL: "http://bench.invalid/get/" + sha + "/" + name}, nil
 }
 
 func (b *knownBlobs) Stat(_ context.Context, sha string) (int64, bool, error) {

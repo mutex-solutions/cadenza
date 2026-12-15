@@ -7,11 +7,9 @@
 
 args internal/cli/client.go App.do 8
 args internal/e2e/perf_test.go agentCall 7
-file-lines internal/template/check.go 587
+func-lines internal/adapters/httpapi/api_test.go TestShowAskWaitAnswerFlow 88
 func-lines internal/cli/cmd_show.go App.buildShow 101
 func-lines internal/cli/prepare/faststart.go fastStart 85
 func-lines internal/e2e/e2e_test.go TestDoneWhenScenario 126
-func-lines internal/adapters/httpapi/api_test.go TestShowAskWaitAnswerFlow 88
-func-lines internal/adapters/httpapi/handlers.go API.handlers 281
-func-lines web/packages/viewer/src/blocks.ts renderBlock 126
+func-lines web/packages/viewer/src/blocks/renderBlock.ts renderBlock 126
 func-lines web/packages/viewer/src/viewer.ts renderPost 138

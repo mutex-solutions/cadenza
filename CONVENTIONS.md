@@ -12,7 +12,8 @@ The rules every server change follows. [ARCHITECTURE.md](ARCHITECTURE.md) has th
 ## Layers
 
 - **Handlers hold no business logic and no SQL.** A handler in `internal/adapters` reads the request, calls one
-  use case and writes the answer. Mapping between spec types and use-case types belongs there.
+  use case and writes the answer. Mapping between spec types and use-case types belongs there, in `internal/adapters/specmap`;
+  a use case never imports `spec` (depguard `usecase`).
 - **Use cases know nothing about HTTP.** No `net/http`, status codes, cookies or headers in `internal/usecase`.
   They return `kernel` errors; the adapter turns a kind into a status.
 - **Authorization is declared on the route.** Each endpoint's `spec.Endpoint.Guard` says who may call it, and

@@ -6,13 +6,11 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 // Limits on what agents send.
 const (
 	MaxTitle       = 200
-	MaxSummary     = spec.MaxSummary
 	MaxRetryID     = 128
 	MaxAttachments = 20
 	MaxQuestion    = 4000
@@ -71,7 +69,7 @@ type Reply struct {
 	Choice     string
 	Text       string
 	Verdict    string
-	Spot       *spec.Spot
+	Spot       *Spot
 	Files      []media.FileRef
 	Extra      json.RawMessage
 	// Artifacts are the owner's artifacts attached to the reply; the
@@ -97,8 +95,8 @@ type ThreadRow struct {
 }
 
 // Summary converts a row to its wire form.
-func (r ThreadRow) Summary() spec.ThreadSummary {
-	return spec.ThreadSummary{
+func (r ThreadRow) Summary() ThreadSummary {
+	return ThreadSummary{
 		ID: r.ID, Title: r.Title, Status: r.Status, Machine: r.MachineName, Agent: r.Agent,
 		Posts: r.Posts, Open: r.OpenQuestions, UpdatedAt: kernel.Millis(r.UpdatedAt), Unread: r.Unread(),
 		Kind: r.Kind, Unpublished: r.Unpublished,

@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -26,7 +26,7 @@ func testThreadCounts(t *testing.T, s Store) {
 			SessionID: sID, RetryID: fmt.Sprintf("r%d", i), CreatedAt: t0}))
 	}
 	question := func(id string) *library.Question {
-		return &library.Question{ID: id, Owner: owner, ThreadID: busy.ID, SessionID: sID, Text: id, Status: spec.QuestionOpen,
+		return &library.Question{ID: id, Owner: owner, ThreadID: busy.ID, SessionID: sID, Text: id, Status: librarydomain.QuestionOpen,
 			RetryID: id, CreatedAt: t0}
 	}
 	q1, q2 := question("q_1"), question("q_2")

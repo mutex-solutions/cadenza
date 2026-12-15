@@ -13,8 +13,8 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/adapters/mcphttp"
 	"github.com/mutex-solutions/cadenza/internal/media"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
 type bearer struct {
@@ -104,7 +104,7 @@ func TestCloudAgentFlow(t *testing.T) {
 		t.Fatalf("wait: %s after %v", out, time.Since(start))
 	}
 	owner, _ := e.Owner(t)
-	if _, err := e.Library.Answer(context.Background(), owner, qid, spec.AnswerInput{Choice: "yes"}); err != nil {
+	if _, err := e.Library.Answer(context.Background(), owner, qid, library.AnswerInput{Choice: "yes"}); err != nil {
 		t.Fatal(err)
 	}
 	out, _ = call(t, cs, "wait", map[string]any{"question_id": qid})

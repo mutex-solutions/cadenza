@@ -1,0 +1,60 @@
+package librarydomain
+
+// Question statuses.
+const (
+	QuestionOpen      = "open"
+	QuestionAnswered  = "answered"
+	QuestionReplaced  = "replaced"
+	QuestionDismissed = "dismissed"
+)
+
+// Reply kinds.
+const (
+	ReplyAnswer  = "answer"
+	ReplyNote    = "note"
+	ReplyVerdict = "verdict"
+	ReplyComment = "comment"
+	ReplySketch  = "sketch"
+)
+
+// Verdicts.
+const (
+	VerdictApprove        = "approve"
+	VerdictRequestChanges = "request_changes"
+)
+
+// Thread statuses.
+const (
+	ThreadActive           = "active"
+	ThreadChangesRequested = "changes_requested"
+	ThreadReady            = "ready"
+	ThreadApproved         = "approved"
+	ThreadArchived         = "archived"
+)
+
+// Kinds of artifact (ArtifactKind).
+const (
+	KindPost   = "post"   // an agent's work, from cadenza post
+	KindUpload = "upload" // one or more files the owner added in one go
+	KindCanvas = "canvas" // a Markdown page the owner wrote, with files attached
+)
+
+// Values of LibraryQuery.Who and .Also.
+const (
+	WhoAll       = "all"
+	WhoYours     = "yours"
+	WhoAgents    = "agents"
+	WhoShared    = "shared"
+	AlsoPublic   = "public"   // has a copy on a share host
+	AlsoReadable = "readable" // agents can read it beyond the level: a grant or a wider rule
+	AlsoApproved = "approved" // you approved it
+)
+
+// Group keys.
+const (
+	GroupYours  = "yours"
+	GroupAgents = "agents"
+	GroupShared = "shared"
+	// GroupMachinePrefix starts a machine's group key, before its id.
+	GroupMachinePrefix = "m:"
+)

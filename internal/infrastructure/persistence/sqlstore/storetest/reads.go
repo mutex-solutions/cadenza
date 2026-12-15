@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -16,7 +16,7 @@ func testPickUpAndTakeBack(t *testing.T, s Store) {
 	th := library.NewThread(library.Actor{Owner: owner, SessionID: sID, MachineID: mID}, "x", t0)
 	must(t, r.CreateThread(ctx, th))
 	for i, id := range []string{"r_1", "r_2"} {
-		must(t, r.CreateReply(ctx, &library.Reply{ID: id, Owner: owner, ThreadID: th.ID, SessionID: sID, Kind: spec.ReplyNote,
+		must(t, r.CreateReply(ctx, &library.Reply{ID: id, Owner: owner, ThreadID: th.ID, SessionID: sID, Kind: librarydomain.ReplyNote,
 			Seq: int64(i + 1), CreatedAt: t0}))
 	}
 	if ok, err := r.MarkReplyDelivered(ctx, owner, "r_1", t0); err != nil || !ok {
@@ -48,7 +48,7 @@ func testReviewsAndReads(t *testing.T, s Store) {
 	mID, sID := seed(t, s)
 	th := library.NewThread(library.Actor{Owner: owner, SessionID: sID, MachineID: mID}, "Copy rules", t0)
 	must(t, r.CreateThread(ctx, th))
-	q := &library.Question{ID: "q_1", Owner: owner, ThreadID: th.ID, SessionID: sID, Text: "OK?", Status: spec.QuestionOpen,
+	q := &library.Question{ID: "q_1", Owner: owner, ThreadID: th.ID, SessionID: sID, Text: "OK?", Status: librarydomain.QuestionOpen,
 		Review: true, RetryID: "q1", CreatedAt: t0}
 	must(t, r.CreateQuestion(ctx, q))
 	if got, err := r.GetQuestion(ctx, owner, "q_1"); err != nil || !got.Review {

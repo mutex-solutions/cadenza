@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 func newService(t *testing.T, terms string) (*Service, *memRepo, *kernel.FakeClock) {
@@ -32,7 +31,7 @@ func TestTakedownDisablesThePathAndWhatIsUnderIt(t *testing.T) {
 	if _, down := s.Disabled("/p/abc"); down {
 		t.Fatal("a report alone took the content down")
 	}
-	if _, err := s.Decide(ctx, out.ID, spec.DecideReportInput{Action: spec.ActionDisable}); err != nil {
+	if _, err := s.Decide(ctx, out.ID, DecideReportInput{Action: ActionDisable}); err != nil {
 		t.Fatal(err)
 	}
 	for _, p := range []string{"/p/abc", "/p/abc/", "/p/abc/file.png", "p/abc"} {
@@ -45,7 +44,7 @@ func TestTakedownDisablesThePathAndWhatIsUnderIt(t *testing.T) {
 			t.Errorf("%s is down too", p)
 		}
 	}
-	if _, err := s.Decide(ctx, out.ID, spec.DecideReportInput{Action: spec.ActionRestore}); err != nil {
+	if _, err := s.Decide(ctx, out.ID, DecideReportInput{Action: ActionRestore}); err != nil {
 		t.Fatal(err)
 	}
 	if _, down := s.Disabled("/p/abc"); down {
@@ -57,7 +56,7 @@ func TestDisabledSurvivesARestart(t *testing.T) {
 	ctx := context.Background()
 	s, repo, clock := newService(t, "")
 	out, _ := s.Report(ctx, abuse())
-	_, _ = s.Decide(ctx, out.ID, spec.DecideReportInput{Action: spec.ActionDisable})
+	_, _ = s.Decide(ctx, out.ID, DecideReportInput{Action: ActionDisable})
 	again, err := NewService(ctx, Deps{Store: repo, Clock: clock, Log: s.d.Log, Hosts: hosts})
 	if err != nil {
 		t.Fatal(err)
@@ -72,9 +71,9 @@ func TestCountsAndList(t *testing.T) {
 	s, _, clock := newService(t, "")
 	_, _ = s.Report(ctx, abuse())
 	b, _ := s.Report(ctx, copyright())
-	_, _ = s.Decide(ctx, b.ID, spec.DecideReportInput{Action: spec.ActionDisable})
+	_, _ = s.Decide(ctx, b.ID, DecideReportInput{Action: ActionDisable})
 	c, err := s.Counter(ctx, b.ID, counter())
-	if err != nil || c.Status != spec.ReportCountered {
+	if err != nil || c.Status != ReportCountered {
 		t.Fatalf("counter: %+v, %v", c, err)
 	}
 	if open, due, _ := s.Counts(ctx); open != 1 || due != 0 {

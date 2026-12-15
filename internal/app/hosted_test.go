@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/usecase/legal"
 )
 
 const (
@@ -127,12 +128,12 @@ func TestSplitServerSendsBrowsersToTheWebApp(t *testing.T) {
 func TestTakenDownContentAnswers451(t *testing.T) {
 	s, srv := splitServer(t, nil)
 	ctx := context.Background()
-	rep, err := s.legal.Report(ctx, spec.ReportInput{URL: webURL + "/p/abc", Reason: spec.ReasonMalware, Name: "Ana",
+	rep, err := s.legal.Report(ctx, legal.ReportInput{URL: webURL + "/p/abc", Reason: spec.ReasonMalware, Name: "Ana",
 		Email: "ana@example.com", Details: "a trojan"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.legal.Decide(ctx, rep.ID, spec.DecideReportInput{Action: spec.ActionDisable}); err != nil {
+	if _, err := s.legal.Decide(ctx, rep.ID, legal.DecideReportInput{Action: spec.ActionDisable}); err != nil {
 		t.Fatal(err)
 	}
 	for _, p := range []string{"/p/abc", "/p/abc/file.png"} {

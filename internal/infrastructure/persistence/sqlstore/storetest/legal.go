@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/legal"
 )
 
@@ -14,15 +13,15 @@ import (
 func testReports(t *testing.T, s Store) {
 	repo := s.Legal()
 	at := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
-	r := &legal.Report{ID: kernel.NewID("rp"), Reason: spec.ReasonCopyright, Path: "/p/abc", Name: "Ana", Email: "ana@example.com",
-		Details: "my photo", Signature: "Ana Example", Status: spec.ReportReceived, CreatedAt: at}
+	r := &legal.Report{ID: kernel.NewID("rp"), Reason: legal.ReasonCopyright, Path: "/p/abc", Name: "Ana", Email: "ana@example.com",
+		Details: "my photo", Signature: "Ana Example", Status: legal.ReportReceived, CreatedAt: at}
 	must(t, repo.CreateReport(ctx, r))
 	if open, due, err := repo.CountReports(ctx, at); err != nil || open != 1 || due != 0 {
 		t.Fatalf("counts = %d, %d, %v", open, due, err)
 	}
-	r.Status, r.Note, r.DecidedAt = spec.ReportDisabled, "checked", at
-	must(t, repo.UpdateReport(ctx, r, spec.ReportReceived))
-	if err := repo.UpdateReport(ctx, r, spec.ReportReceived); !kernel.Is(err, kernel.KindConflict) {
+	r.Status, r.Note, r.DecidedAt = legal.ReportDisabled, "checked", at
+	must(t, repo.UpdateReport(ctx, r, legal.ReportReceived))
+	if err := repo.UpdateReport(ctx, r, legal.ReportReceived); !kernel.Is(err, kernel.KindConflict) {
 		t.Fatalf("second update from received: %v", err)
 	}
 	down, err := repo.DisablingReports(ctx)
@@ -40,12 +39,12 @@ func testReports(t *testing.T, s Store) {
 func checkCounter(t *testing.T, repo legal.Repo, r *legal.Report, at time.Time) {
 	t.Helper()
 	restore := at.AddDate(0, 0, 14)
-	r.Status = spec.ReportCountered
+	r.Status = legal.ReportCountered
 	r.Counter = &legal.Counter{Name: "Bo", Email: "bo@example.com", Address: "1 Road", Details: "mine",
 		Signature: "Bo", At: at, RestoreAfter: restore}
-	must(t, repo.UpdateReport(ctx, r, spec.ReportDisabled))
+	must(t, repo.UpdateReport(ctx, r, legal.ReportDisabled))
 	got, err := repo.GetReport(ctx, r.ID)
-	if err != nil || got.Status != spec.ReportCountered || got.Note != "checked" || !got.DecidedAt.Equal(at) ||
+	if err != nil || got.Status != legal.ReportCountered || got.Note != "checked" || !got.DecidedAt.Equal(at) ||
 		got.Counter == nil || got.Counter.Address != "1 Road" || !got.Counter.RestoreAfter.Equal(restore) {
 		t.Fatalf("stored = %+v (counter %+v), %v", got, got.Counter, err)
 	}
@@ -63,8 +62,8 @@ func testReportList(t *testing.T, s Store) {
 	at := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
 	var ids []string
 	for i := range 3 {
-		r := &legal.Report{ID: kernel.NewID("rp"), Reason: spec.ReasonOther, Path: "/p/x", Name: "A", Email: "a@example.com",
-			Details: "d", Status: spec.ReportReceived, CreatedAt: at.Add(time.Duration(i) * time.Minute)}
+		r := &legal.Report{ID: kernel.NewID("rp"), Reason: legal.ReasonOther, Path: "/p/x", Name: "A", Email: "a@example.com",
+			Details: "d", Status: legal.ReportReceived, CreatedAt: at.Add(time.Duration(i) * time.Minute)}
 		must(t, repo.CreateReport(ctx, r))
 		ids = append(ids, r.ID)
 	}

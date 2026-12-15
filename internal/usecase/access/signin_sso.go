@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 // SSOCallbackPath is the redirect URI to register with the provider.
@@ -29,25 +28,25 @@ func (s *Signin) RedirectURI() string { return s.d.BaseURL + SSOCallbackPath }
 // SSOStart begins a company SSO sign-in in the browser that asked: a fresh
 // state, nonce and PKCE verifier, kept on the server (R49). current is the
 // account already signed in in this browser, if any.
-func (s *Signin) SSOStart(ctx context.Context, c Client, current kernel.OwnerID, in spec.SSOStartInput) (spec.SSOStartOutput, error) {
+func (s *Signin) SSOStart(ctx context.Context, c Client, current kernel.OwnerID, in SSOStartInput) (SSOStartOutput, error) {
 	st, err := s.settings(ctx, s.d.Store)
 	if err != nil {
-		return spec.SSOStartOutput{}, err
+		return SSOStartOutput{}, err
 	}
 	if !st.SSO.On || s.d.SSO == nil {
-		return spec.SSOStartOutput{}, kernel.Unavailable("company SSO is off on this server").WithFix("sign in another way")
+		return SSOStartOutput{}, kernel.Unavailable("company SSO is off on this server").WithFix("sign in another way")
 	}
 	if c.Binding == "" {
-		return spec.SSOStartOutput{}, kernel.Invalid("this browser has no sign-in cookie").WithFix("allow cookies for this site and try again")
+		return SSOStartOutput{}, kernel.Invalid("this browser has no sign-in cookie").WithFix("allow cookies for this site and try again")
 	}
 	step := ssoStep{Nonce: kernel.NewSecret(""), Verifier: kernel.NewSecret(""), Return: safeReturn(in.Return), Link: current}
 	state, err := s.newStep(ctx, StepSSO, "", c.Binding, step, EmailLinkTTL)
 	if err != nil {
-		return spec.SSOStartOutput{}, err
+		return SSOStartOutput{}, err
 	}
 	u, err := s.d.SSO.AuthURL(ctx, st.SSO.config(), SSORequest{State: state, Nonce: step.Nonce,
 		CodeChallenge: PKCEChallenge(step.Verifier), RedirectURI: s.RedirectURI()})
-	return spec.SSOStartOutput{URL: u}, err
+	return SSOStartOutput{URL: u}, err
 }
 
 // SSOFinish is the provider sending the browser back: the state must be one
@@ -76,7 +75,7 @@ func (s *Signin) SSOFinish(ctx context.Context, c Client, state, code string) (G
 	if err != nil {
 		return Grant{}, "", err
 	}
-	g, err := s.open(ctx, c, acct, spec.MethodSSO)
+	g, err := s.open(ctx, c, acct, MethodSSO)
 	return g, step.Return, err
 }
 

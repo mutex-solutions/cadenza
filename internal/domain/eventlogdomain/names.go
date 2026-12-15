@@ -1,0 +1,47 @@
+package eventlogdomain
+
+// Events about the owner's artifacts. The event's thread is the artifact.
+const (
+	// EventArtifactPublished is a new version (ref: its post), or an
+	// unpublished artifact published again (ref: the artifact).
+	EventArtifactPublished   = "artifact.published"
+	EventArtifactUnpublished = "artifact.unpublished"
+	EventArtifactRenamed     = "artifact.renamed"
+	EventArtifactDeleted     = "artifact.deleted"
+	// EventDraftChanged is a draft saved, discarded or published (ref: the
+	// draft). Its thread is the canvas, or empty for a canvas not published yet.
+	EventDraftChanged = "draft.changed"
+)
+
+// EventDeviceChanged is sent when a device asked to connect, was approved,
+// denied or removed. The app refreshes its device list and pending requests.
+const EventDeviceChanged = "device.changed"
+
+// EventStarChanged is a star added or removed; its thread is the artifact.
+const EventStarChanged = "star.changed"
+
+// Event kinds.
+const (
+	EventThreadCreated   = "thread.created"
+	EventThreadStatus    = "thread.status"
+	EventThreadReady     = "thread.ready" // the agent finished (cadenza done)
+	EventPostAdded       = "post.added"
+	EventQuestionAsked   = "question.asked"
+	EventQuestionChanged = "question.changed"
+	EventReplyAdded      = "reply.added"
+	EventReplyDelivered  = "reply.delivered"
+	EventReplyTakenBack  = "reply.taken_back" // the owner took back a reply the agent had not picked up
+	EventAgentReplied    = "reply.agent_replied"
+	EventMachineChanged  = "machine.changed"
+	// Who can read what. The event's thread is the artifact, when there is one.
+	EventAccessLevel     = "access.level"     // the access level changed
+	EventAccessChanged   = "access.changed"   // an artifact's rule or Hidden changed, or a mute
+	EventAccessGranted   = "access.granted"   // a grant was given
+	EventAccessRevoked   = "access.revoked"   // a grant was removed
+	EventAccessRequested = "access.requested" // an agent asked to read an artifact
+	EventAccessDecided   = "access.decided"   // the owner answered a request
+)
+
+// EventDeviceSignedIn is appended when a new device signs in, so the apps and
+// notifications can tell the person (R53).
+const EventDeviceSignedIn = "device.signed_in"

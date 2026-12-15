@@ -5,9 +5,10 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
@@ -18,11 +19,11 @@ import (
 type storedFiles struct{}
 
 func (storedFiles) Confirm(context.Context, kernel.OwnerID, []media.FileRef) error { return nil }
-func (storedFiles) DownloadURL(context.Context, kernel.OwnerID, string) (spec.FileURL, error) {
-	return spec.FileURL{}, nil
+func (storedFiles) DownloadURL(context.Context, kernel.OwnerID, string) (files.FileURL, error) {
+	return files.FileURL{}, nil
 }
-func (storedFiles) PrepareAgentUpload(context.Context, kernel.OwnerID, string, []media.FileRef) (spec.UploadResponse, error) {
-	return spec.UploadResponse{}, nil
+func (storedFiles) PrepareAgentUpload(context.Context, kernel.OwnerID, string, []media.FileRef) (files.UploadResponse, error) {
+	return files.UploadResponse{}, nil
 }
 func (storedFiles) FileUse(context.Context, kernel.OwnerID, string, string) (files.Use, error) {
 	return files.Use{}, nil
@@ -61,9 +62,9 @@ func testOwnerChangeRaces(t *testing.T, s Store) {
 			return firstErr(stillUnpublished(th), renamed(th))
 		}},
 		{"archive, rename", func(lib *library.Service, id string) error {
-			return lib.SetThreadStatus(ctx, owner, id, spec.ThreadArchived)
+			return lib.SetThreadStatus(ctx, owner, id, librarydomain.ThreadArchived)
 		}, rename, func(th *library.Thread) error {
-			if th.Status != spec.ThreadArchived {
+			if th.Status != librarydomain.ThreadArchived {
 				return fmt.Errorf("status %q", th.Status)
 			}
 			return renamed(th)
@@ -95,11 +96,11 @@ func testNothingOutlivesADelete(t *testing.T, s Store) {
 	must(t, s.Library().RemoveArtifact(ctx, c, t0))
 	perms := permission.NewService(permission.Deps{Store: s.Permission(), Artifacts: anyArtifact{}, Clock: kernel.NewFakeClock(t0),
 		Publisher: eventlog.NewBus(0)})
-	v := permission.Viewer{Owner: owner, MachineID: mID, SessionID: sID}
+	v := permissiondomain.Viewer{Owner: owner, MachineID: mID, SessionID: sID}
 	if _, err := perms.Request(ctx, v, stale, "stale"); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatalf("request: %v", err)
 	}
-	if _, err := perms.AddGrant(ctx, owner, spec.GrantInput{ArtifactID: c.ID, Scope: spec.ScopeMachine, SubjectID: mID}); !kernel.Is(err, kernel.KindNotFound) {
+	if _, err := perms.AddGrant(ctx, owner, permission.GrantInput{ArtifactID: c.ID, Scope: permissiondomain.ScopeMachine, SubjectID: mID}); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatalf("grant: %v", err)
 	}
 	if rs, _ := s.Permission().ListOpenRequests(ctx, owner, t0); len(rs) != 0 {
@@ -114,10 +115,10 @@ func testUploadDoubleSubmit(t *testing.T, s Store) {
 	lib := library.NewService(library.Deps{Store: s.Library(), Files: storedFiles{}, Renderer: plainText{},
 		Clock: kernel.NewFakeClock(t0), Publisher: eventlog.NewBus(0)})
 	ref := media.FileRef{SHA256: sha('e'), Size: 3, Type: media.TypePDF, Name: "plan.pdf"}
-	outs := make([]spec.PublishOutput, raceCalls)
+	outs := make([]library.PublishOutput, raceCalls)
 	errs := make([]error, raceCalls)
 	parallel(func(i int) {
-		outs[i], errs[i] = lib.Upload(ctx, owner, spec.UploadArtifactInput{Files: []media.FileRef{ref}, RetryID: "twice"})
+		outs[i], errs[i] = lib.Upload(ctx, owner, library.UploadArtifactInput{Files: []media.FileRef{ref}, RetryID: "twice"})
 	})
 	for i := range outs {
 		if errs[i] != nil || outs[i] != outs[0] {
@@ -156,7 +157,7 @@ func runOwnerRace(t *testing.T, s Store, lib *library.Service, r ownerRace) {
 // publishDraft saves a draft of the canvas, as the app does, and publishes
 // it as the canvas's next version.
 func publishDraft(lib *library.Service, id string) error {
-	d, err := lib.SaveDraft(ctx, owner, spec.DraftInput{ArtifactID: id, Title: "Next", Body: "v2"})
+	d, err := lib.SaveDraft(ctx, owner, library.DraftInput{ArtifactID: id, Title: "Next", Body: "v2"})
 	if err != nil {
 		return err
 	}

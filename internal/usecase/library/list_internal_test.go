@@ -6,9 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
-	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
 
 // pageRepo serves ListThreadsPage from a fixed list, newest first.
@@ -29,18 +28,18 @@ func (r *pageRepo) ListThreadsPage(_ context.Context, _ kernel.OwnerID, offset, 
 // Hidden artifacts don't take places in an agent's list: it reads on until
 // the list is full.
 func TestHiddenRowsDontTakeListSlots(t *testing.T) {
-	v := permission.Viewer{Owner: "o_1", MachineID: "m_1", SessionID: "s_1"}
+	v := permissiondomain.Viewer{Owner: "o_1", MachineID: "m_1", SessionID: "s_1"}
 	repo := &pageRepo{}
-	var hidden []permission.Setting
+	var hidden []permissiondomain.Setting
 	for i := range 5 {
-		th := Thread{ID: fmt.Sprintf("t_%d", i), Owner: "o_1", Author: spec.AuthorAgent, MachineID: "m_1", SessionID: "s_9"}
+		th := Thread{ID: fmt.Sprintf("t_%d", i), Owner: "o_1", Author: permissiondomain.AuthorAgent, MachineID: "m_1", SessionID: "s_9"}
 		repo.rows = append(repo.rows, ThreadRow{Thread: th})
 		if i < 3 {
-			hidden = append(hidden, permission.Setting{ArtifactID: th.ID, Hidden: true})
+			hidden = append(hidden, permissiondomain.Setting{ArtifactID: th.ID, Hidden: true})
 		}
 	}
 	s := &Service{store: storeOf{Repo: repo}}
-	p := permission.NewPolicy(v, permission.LevelSameMachine, hidden, nil)
+	p := permissiondomain.NewPolicy(v, permissiondomain.LevelSameMachine, hidden, nil)
 	out, err := s.listVisible(context.Background(), Actor{Owner: "o_1", MachineID: "m_1", SessionID: "s_1"}, p, 2)
 	if err != nil {
 		t.Fatal(err)
@@ -77,11 +76,11 @@ func (r *machineRepo) ListThreads(context.Context, kernel.OwnerID, string, bool,
 // countingPerms is a Permissions that hands out one policy and counts loads.
 type countingPerms struct {
 	Permissions
-	policy *permission.Policy
+	policy *permissiondomain.Policy
 	loads  int
 }
 
-func (c *countingPerms) Policy(context.Context, permission.Viewer, string) (*permission.Policy, error) {
+func (c *countingPerms) Policy(context.Context, permissiondomain.Viewer, string) (*permissiondomain.Policy, error) {
 	c.loads++
 	return c.policy, nil
 }
@@ -94,7 +93,7 @@ func agentThreadReads(t *testing.T, mine, idle int) int {
 	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
 	repo := &machineRepo{}
 	for i := range mine + idle {
-		th := Thread{ID: fmt.Sprintf("t_%d", i), Owner: "o_1", Author: spec.AuthorAgent, MachineID: "m_1", SessionID: "s_1"}
+		th := Thread{ID: fmt.Sprintf("t_%d", i), Owner: "o_1", Author: permissiondomain.AuthorAgent, MachineID: "m_1", SessionID: "s_1"}
 		var h Holder
 		if i >= mine {
 			th.SessionID = "s_old"
@@ -102,7 +101,7 @@ func agentThreadReads(t *testing.T, mine, idle int) int {
 		}
 		repo.rows = append(repo.rows, ThreadRow{Thread: th, Holder: h})
 	}
-	perms := &countingPerms{policy: permission.NewPolicy(a.viewer(), permission.LevelSameMachine, nil, nil)}
+	perms := &countingPerms{policy: permissiondomain.NewPolicy(a.viewer(), permissiondomain.LevelSameMachine, nil, nil)}
 	s := &Service{store: storeOf{Repo: repo}, perms: perms, clock: kernel.NewFakeClock(now)}
 	out, err := s.AgentThreads(context.Background(), a)
 	if err != nil {

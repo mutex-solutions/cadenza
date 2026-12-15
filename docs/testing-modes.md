@@ -86,10 +86,9 @@ explains.
 | Public | Company SSO: Bob signs in through the Keycloak login page. Email link: the owner asks for a link, the test reads it from Mailpit and signs in. Passkey: the owner adds one in Settings with Chromium's virtual authenticator, then signs in with it in a fresh browser (the passkey is removed afterwards) |
 | Hosted | The terms the server publishes and the owner accepted at setup; the web host reads through the API host; the public report form (see below) |
 
-**Known failure, hosted:** the report form is marked `test.fail`. The API refuses every browser `POST` whose `Origin`
-is not the API's own host ("requests from other sites are refused", `httpapi.checkOrigin`), so in the split shape
-the web host's reports, sign-ins and other changes are refused. Flip the test back to `test()` once the check
-accepts `CADENZA_WEB_URL`'s origin ([#74](https://github.com/mutex-solutions/cadenza/issues/74)).
+The report form is sent from the web host to the API host: the API's origin check (`httpapi.checkOrigin`) accepts
+`CADENZA_WEB_URL`'s origin and `CADENZA_CORS_ORIGINS` as well as its own
+([#74](https://github.com/mutex-solutions/cadenza/issues/74)).
 
 The terms checkbox itself shows only on a server's first run; the hosted script accepts the terms through that same
 setup call, and the web app's unit tests cover the checkbox.

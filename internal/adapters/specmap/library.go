@@ -1,0 +1,322 @@
+package specmap
+
+import (
+	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
+)
+
+// AckInputFromSpec converts the contract's AckInput to the use case's.
+func AckInputFromSpec(v spec.AckInput) library.AckInput {
+	return library.AckInput{
+		Cursor:   v.Cursor,
+		ReplyIDs: v.ReplyIDs,
+		Versions: mapSlice(v.Versions, ArtifactVersionFromSpec),
+	}
+}
+
+// AnswerInputFromSpec converts the contract's AnswerInput to the use case's.
+func AnswerInputFromSpec(v spec.AnswerInput) library.AnswerInput {
+	return library.AnswerInput(v)
+}
+
+// ArtifactContentToSpec converts the use case's ArtifactContent to the contract's.
+func ArtifactContentToSpec(v library.ArtifactContent) spec.ArtifactContent {
+	return spec.ArtifactContent{
+		Artifact: ArtifactEntryToSpec(v.Artifact),
+		Version:  v.Version,
+		Posts:    mapSlice(v.Posts, PostViewToSpec),
+	}
+}
+
+// ArtifactEntryToSpec converts the use case's ArtifactEntry to the contract's.
+func ArtifactEntryToSpec(v library.ArtifactEntry) spec.ArtifactEntry {
+	return spec.ArtifactEntry(v)
+}
+
+// ArtifactListToSpec converts the use case's ArtifactList to the contract's.
+func ArtifactListToSpec(v library.ArtifactList) spec.ArtifactList {
+	return spec.ArtifactList{
+		Artifacts: mapSlice(v.Artifacts, ArtifactEntryToSpec),
+	}
+}
+
+// ArtifactUpdateToSpec converts the use case's ArtifactUpdate to the contract's.
+func ArtifactUpdateToSpec(v library.ArtifactUpdate) spec.ArtifactUpdate {
+	return spec.ArtifactUpdate{
+		ArtifactVersion: ArtifactVersionToSpec(v.ArtifactVersion),
+		Title:           v.Title,
+		Text:            v.Text,
+	}
+}
+
+// ArtifactVersionFromSpec converts the contract's ArtifactVersion to the use case's.
+func ArtifactVersionFromSpec(v spec.ArtifactVersion) library.ArtifactVersion {
+	return library.ArtifactVersion(v)
+}
+
+// ArtifactVersionToSpec converts the use case's ArtifactVersion to the contract's.
+func ArtifactVersionToSpec(v library.ArtifactVersion) spec.ArtifactVersion {
+	return spec.ArtifactVersion(v)
+}
+
+// AskInputFromSpec converts the contract's AskInput to the use case's.
+func AskInputFromSpec(v spec.AskInput) library.AskInput {
+	return library.AskInput(v)
+}
+
+// AskOutputToSpec converts the use case's AskOutput to the contract's.
+func AskOutputToSpec(v library.AskOutput) spec.AskOutput {
+	return spec.AskOutput(v)
+}
+
+// AttachmentFromSpec converts the contract's Attachment to the use case's.
+func AttachmentFromSpec(v spec.Attachment) library.AttachmentInput {
+	return library.AttachmentInput(v)
+}
+
+// AttachmentViewToSpec converts the use case's AttachmentView to the contract's.
+func AttachmentViewToSpec(v library.AttachmentView) spec.AttachmentView {
+	return spec.AttachmentView(v)
+}
+
+// DraftToSpec converts the use case's Draft to the contract's.
+func DraftToSpec(v library.DraftView) spec.Draft {
+	return spec.Draft(v)
+}
+
+// DraftInputFromSpec converts the contract's DraftInput to the use case's.
+func DraftInputFromSpec(v spec.DraftInput) library.DraftInput {
+	return library.DraftInput(v)
+}
+
+// DraftListToSpec converts the use case's DraftList to the contract's.
+func DraftListToSpec(v library.DraftList) spec.DraftList {
+	return spec.DraftList{
+		Drafts: mapSlice(v.Drafts, DraftSummaryToSpec),
+	}
+}
+
+// DraftOutputToSpec converts the use case's DraftOutput to the contract's.
+func DraftOutputToSpec(v library.DraftOutput) spec.DraftOutput {
+	return spec.DraftOutput(v)
+}
+
+// DraftSummaryToSpec converts the use case's DraftSummary to the contract's.
+func DraftSummaryToSpec(v library.DraftSummary) spec.DraftSummary {
+	return spec.DraftSummary(v)
+}
+
+// FileOriginToSpec converts the use case's FileOrigin to the contract's.
+func FileOriginToSpec(v library.FileOrigin) spec.FileOrigin {
+	return spec.FileOrigin(v)
+}
+
+// LibraryCountsToSpec converts the use case's LibraryCounts to the contract's.
+func LibraryCountsToSpec(v library.Counts) spec.LibraryCounts {
+	return spec.LibraryCounts{
+		Total:    v.Total,
+		Matching: v.Matching,
+		NeedsYou: v.NeedsYou,
+		Starred:  v.Starred,
+		Machines: mapSlice(v.Machines, LibraryGroupCountToSpec),
+		Authors:  mapSlice(v.Authors, LibraryGroupCountToSpec),
+	}
+}
+
+// LibraryGroupCountToSpec converts the use case's LibraryGroupCount to the contract's.
+func LibraryGroupCountToSpec(v library.GroupCount) spec.LibraryGroupCount {
+	return spec.LibraryGroupCount(v)
+}
+
+// LibraryGroupsToSpec converts the use case's LibraryGroups to the contract's.
+func LibraryGroupsToSpec(v library.GroupKeys) spec.LibraryGroups {
+	return spec.LibraryGroups(v)
+}
+
+// LibraryItemToSpec converts the use case's LibraryItem to the contract's.
+func LibraryItemToSpec(v library.Item) spec.LibraryItem {
+	return spec.LibraryItem{
+		ThreadSummary: ThreadSummaryToSpec(v.ThreadSummary),
+		MachineID:     v.MachineID,
+		SessionID:     v.SessionID,
+		Repo:          v.Repo,
+		Author:        v.Author,
+		Starred:       v.Starred,
+		NeedsYou:      v.NeedsYou,
+		Groups:        LibraryGroupsToSpec(v.Groups),
+	}
+}
+
+// LibraryPageToSpec converts the use case's LibraryPage to the contract's.
+func LibraryPageToSpec(v library.Page) spec.LibraryPage {
+	return spec.LibraryPage{
+		Items:  mapSlice(v.Items, LibraryItemToSpec),
+		Next:   v.Next,
+		Counts: mapPtr(v.Counts, LibraryCountsToSpec),
+		AsOf:   v.AsOf,
+	}
+}
+
+// LibraryQueryFromSpec converts the contract's LibraryQuery to the use case's.
+func LibraryQueryFromSpec(v spec.LibraryQuery) library.Query {
+	return library.Query(v)
+}
+
+// PostViewToSpec converts the use case's PostView to the contract's.
+func PostViewToSpec(v library.PostView) spec.PostView {
+	return spec.PostView{
+		ID:          v.ID,
+		Seq:         v.Seq,
+		Title:       v.Title,
+		Summary:     v.Summary,
+		SummaryHTML: v.SummaryHTML,
+		Attachments: mapSlice(v.Attachments, AttachmentViewToSpec),
+		CreatedAt:   v.CreatedAt,
+	}
+}
+
+// PublishOutputToSpec converts the use case's PublishOutput to the contract's.
+func PublishOutputToSpec(v library.PublishOutput) spec.PublishOutput {
+	return spec.PublishOutput(v)
+}
+
+// QuestionViewToSpec converts the use case's QuestionView to the contract's.
+func QuestionViewToSpec(v library.QuestionView) spec.QuestionView {
+	return spec.QuestionView(v)
+}
+
+// ReplyInputFromSpec converts the contract's ReplyInput to the use case's.
+func ReplyInputFromSpec(v spec.ReplyInput) library.ReplyInput {
+	return library.ReplyInput{
+		PostID:    v.PostID,
+		Kind:      v.Kind,
+		Text:      v.Text,
+		Verdict:   v.Verdict,
+		Spot:      mapPtr(v.Spot, SpotFromSpec),
+		Files:     v.Files,
+		Extra:     v.Extra,
+		Artifacts: v.Artifacts,
+	}
+}
+
+// ReplyOutputToSpec converts the use case's ReplyOutput to the contract's.
+func ReplyOutputToSpec(v library.ReplyOutput) spec.ReplyOutput {
+	return spec.ReplyOutput(v)
+}
+
+// ReplyViewToSpec converts the use case's ReplyView to the contract's.
+func ReplyViewToSpec(v library.ReplyView) spec.ReplyView {
+	return spec.ReplyView{
+		Response:     ResponseToSpec(v.Response),
+		AgentReply:   v.AgentReply,
+		AgentReplyAt: v.AgentReplyAt,
+		Delivered:    v.Delivered,
+	}
+}
+
+// ResponseToSpec converts the use case's Response to the contract's.
+func ResponseToSpec(v library.Response) spec.Response {
+	return spec.Response{
+		ID:         v.ID,
+		Kind:       v.Kind,
+		ThreadID:   v.ThreadID,
+		PostID:     v.PostID,
+		QuestionID: v.QuestionID,
+		Question:   v.Question,
+		Choice:     v.Choice,
+		Text:       v.Text,
+		Verdict:    v.Verdict,
+		Spot:       mapPtr(v.Spot, SpotToSpec),
+		Files:      mapSlice(v.Files, ResponseFileToSpec),
+		Extra:      v.Extra,
+		Artifacts:  v.Artifacts,
+		CreatedAt:  v.CreatedAt,
+	}
+}
+
+// ResponseFileToSpec converts the use case's ResponseFile to the contract's.
+func ResponseFileToSpec(v library.ResponseFile) spec.ResponseFile {
+	return spec.ResponseFile(v)
+}
+
+// ResponsesOutputToSpec converts the use case's ResponsesOutput to the contract's.
+func ResponsesOutputToSpec(v library.ResponsesOutput) spec.ResponsesOutput {
+	return spec.ResponsesOutput{
+		NextStep: v.NextStep,
+		Items:    mapSlice(v.Items, ResponseToSpec),
+		Updates:  mapSlice(v.Updates, ArtifactUpdateToSpec),
+		Cursor:   v.Cursor,
+	}
+}
+
+// RetentionToSpec converts the use case's Retention to the contract's.
+func RetentionToSpec(v library.RetentionSetting) spec.Retention {
+	return spec.Retention(v)
+}
+
+// ShowInputFromSpec converts the contract's ShowInput to the use case's.
+func ShowInputFromSpec(v spec.ShowInput) library.ShowInput {
+	return library.ShowInput{
+		ThreadID:    v.ThreadID,
+		NewThread:   v.NewThread,
+		Title:       v.Title,
+		Summary:     v.Summary,
+		Notify:      v.Notify,
+		RetryID:     v.RetryID,
+		Attachments: mapSlice(v.Attachments, AttachmentFromSpec),
+		Review:      v.Review,
+	}
+}
+
+// ShowOutputToSpec converts the use case's ShowOutput to the contract's.
+func ShowOutputToSpec(v library.ShowOutput) spec.ShowOutput {
+	return spec.ShowOutput(v)
+}
+
+// SpotFromSpec converts the contract's Spot to the use case's.
+func SpotFromSpec(v spec.Spot) library.Spot {
+	return library.Spot(v)
+}
+
+// SpotToSpec converts the use case's Spot to the contract's.
+func SpotToSpec(v library.Spot) spec.Spot {
+	return spec.Spot(v)
+}
+
+// ThreadListToSpec converts the use case's ThreadList to the contract's.
+func ThreadListToSpec(v library.ThreadList) spec.ThreadList {
+	return spec.ThreadList{
+		Threads: mapSlice(v.Threads, ThreadSummaryToSpec),
+	}
+}
+
+// ThreadSummaryToSpec converts the use case's ThreadSummary to the contract's.
+func ThreadSummaryToSpec(v library.ThreadSummary) spec.ThreadSummary {
+	return spec.ThreadSummary(v)
+}
+
+// ThreadViewToSpec converts the use case's ThreadView to the contract's.
+func ThreadViewToSpec(v library.ThreadView) spec.ThreadView {
+	return spec.ThreadView{
+		Thread:    ThreadSummaryToSpec(v.Thread),
+		Posts:     mapSlice(v.Posts, PostViewToSpec),
+		Questions: mapSlice(v.Questions, QuestionViewToSpec),
+		Replies:   mapSlice(v.Replies, ReplyViewToSpec),
+		Origin:    mapPtr(v.Origin, FileOriginToSpec),
+	}
+}
+
+// UploadArtifactInputFromSpec converts the contract's UploadArtifactInput to the use case's.
+func UploadArtifactInputFromSpec(v spec.UploadArtifactInput) library.UploadArtifactInput {
+	return library.UploadArtifactInput(v)
+}
+
+// WaitOutputToSpec converts the use case's WaitOutput to the contract's.
+func WaitOutputToSpec(v library.WaitOutput) spec.WaitOutput {
+	return spec.WaitOutput{
+		QuestionID: v.QuestionID,
+		Status:     v.Status,
+		Answer:     mapPtr(v.Answer, ResponseToSpec),
+		ReplacedBy: v.ReplacedBy,
+	}
+}

@@ -19,7 +19,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/sqlite"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/catalog"
@@ -149,7 +148,7 @@ func (e *Env) Session(t testing.TB, machineKey, agentSessionID string) (string, 
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := e.Access.MintSessionKey(ctx, m, spec.SessionKeyInput{Agent: "claude-code", AgentSessionID: agentSessionID})
+	out, err := e.Access.MintSessionKey(ctx, m, access.SessionKeyInput{Agent: "claude-code", AgentSessionID: agentSessionID})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -271,20 +270,20 @@ func (b *Blobs) WriteBlob(_ context.Context, sha string, size int64, r io.Reader
 func (b *Blobs) VerifiesHash() bool { return true }
 
 // PresignPut returns a fake upload link for ref.
-func (b *Blobs) PresignPut(_ context.Context, ref media.FileRef, ttl time.Duration) (spec.Upload, error) {
+func (b *Blobs) PresignPut(_ context.Context, ref media.FileRef, ttl time.Duration) (files.Upload, error) {
 	if b.Down {
-		return spec.Upload{}, kernel.Unavailable("down")
+		return files.Upload{}, kernel.Unavailable("down")
 	}
-	return spec.Upload{SHA256: ref.SHA256, URL: b.base() + "/put/" + ref.SHA256, Method: "PUT",
+	return files.Upload{SHA256: ref.SHA256, URL: b.base() + "/put/" + ref.SHA256, Method: "PUT",
 		Headers: map[string]string{"Content-Type": ref.Type}}, nil
 }
 
 // PresignGet returns a fake download link for sha.
-func (b *Blobs) PresignGet(_ context.Context, sha, typ, name string, ttl time.Duration) (spec.FileURL, error) {
+func (b *Blobs) PresignGet(_ context.Context, sha, typ, name string, ttl time.Duration) (files.FileURL, error) {
 	if b.Down {
-		return spec.FileURL{}, kernel.Unavailable("down")
+		return files.FileURL{}, kernel.Unavailable("down")
 	}
-	return spec.FileURL{URL: b.base() + "/get/" + sha + "/" + name}, nil
+	return files.FileURL{URL: b.base() + "/get/" + sha + "/" + name}, nil
 }
 
 // Stat reports the size of sha and whether it is stored.

@@ -5,8 +5,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 var t0 = time.Date(2026, 11, 11, 9, 0, 0, 0, time.UTC)
@@ -17,32 +18,32 @@ func actor(session string) Actor {
 
 func TestThreadLifecycle(t *testing.T) {
 	th := NewThread(actor("s_1"), "Checkout redesign", t0)
-	if th.Status != spec.ThreadActive || th.NextSeq != 1 || !kernel.HasPrefix(th.ID, "t") {
+	if th.Status != librarydomain.ThreadActive || th.NextSeq != 1 || !kernel.HasPrefix(th.ID, "t") {
 		t.Fatalf("bad new thread %+v", th)
 	}
 	seq, err := th.AddPost(t0)
 	if err != nil || seq != 1 || th.NextSeq != 2 {
 		t.Fatalf("AddPost = %d, %v", seq, err)
 	}
-	if err := th.ApplyVerdict(spec.VerdictRequestChanges, t0); err != nil || th.Status != spec.ThreadChangesRequested {
+	if err := th.ApplyVerdict(librarydomain.VerdictRequestChanges, t0); err != nil || th.Status != librarydomain.ThreadChangesRequested {
 		t.Fatalf("request changes: %v %s", err, th.Status)
 	}
-	if seq, _ := th.AddPost(t0.Add(time.Minute)); seq != 2 || th.Status != spec.ThreadActive {
+	if seq, _ := th.AddPost(t0.Add(time.Minute)); seq != 2 || th.Status != librarydomain.ThreadActive {
 		t.Fatalf("a new post must answer the change request: seq %d status %s", seq, th.Status)
 	}
 	if !th.UpdatedAt.Equal(t0.Add(time.Minute)) {
 		t.Fatal("UpdatedAt not moved")
 	}
-	if err := th.MarkReady(t0); err != nil || th.Status != spec.ThreadReady {
+	if err := th.MarkReady(t0); err != nil || th.Status != librarydomain.ThreadReady {
 		t.Fatal("MarkReady failed")
 	}
-	if err := th.ApplyVerdict(spec.VerdictApprove, t0); err != nil || th.Status != spec.ThreadApproved {
+	if err := th.ApplyVerdict(librarydomain.VerdictApprove, t0); err != nil || th.Status != librarydomain.ThreadApproved {
 		t.Fatal("approve failed")
 	}
 	if err := th.ApplyVerdict("maybe", t0); !kernel.Is(err, kernel.KindInvalid) {
 		t.Fatal("unknown verdict accepted")
 	}
-	if err := th.SetStatus(spec.ThreadArchived, t0); err != nil || th.Open() {
+	if err := th.SetStatus(librarydomain.ThreadArchived, t0); err != nil || th.Open() {
 		t.Fatal("archive failed")
 	}
 	if _, err := th.AddPost(t0); !kernel.Is(err, kernel.KindConflict) || !strings.Contains(err.Error(), "--new") {
@@ -51,13 +52,13 @@ func TestThreadLifecycle(t *testing.T) {
 	if err := th.MarkReady(t0); !kernel.Is(err, kernel.KindConflict) {
 		t.Fatal("ready on archived thread")
 	}
-	if err := th.ApplyVerdict(spec.VerdictApprove, t0); !kernel.Is(err, kernel.KindConflict) {
+	if err := th.ApplyVerdict(librarydomain.VerdictApprove, t0); !kernel.Is(err, kernel.KindConflict) {
 		t.Fatal("verdict on archived thread")
 	}
-	if err := th.SetStatus(spec.ThreadReady, t0); !kernel.Is(err, kernel.KindInvalid) {
+	if err := th.SetStatus(librarydomain.ThreadReady, t0); !kernel.Is(err, kernel.KindInvalid) {
 		t.Fatal("owner may not set ready")
 	}
-	if err := th.SetStatus(spec.ThreadActive, t0); err != nil || !th.Open() {
+	if err := th.SetStatus(librarydomain.ThreadActive, t0); err != nil || !th.Open() {
 		t.Fatal("reopen failed")
 	}
 }
@@ -77,13 +78,13 @@ func TestThreadUnread(t *testing.T) {
 	if !th.Unread() {
 		t.Fatal("a new post makes it unread")
 	}
-	if err := th.ApplyVerdict(spec.VerdictApprove, t0.Add(2*time.Minute)); err != nil {
+	if err := th.ApplyVerdict(librarydomain.VerdictApprove, t0.Add(2*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	if th.Unread() {
 		t.Fatal("the owner's own verdict is not news")
 	}
-	if err := th.SetStatus(spec.ThreadArchived, t0.Add(3*time.Minute)); err != nil {
+	if err := th.SetStatus(librarydomain.ThreadArchived, t0.Add(3*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	if th.Unread() {
@@ -108,7 +109,7 @@ func TestContinuableBy(t *testing.T) {
 	stranger := other
 	stranger.Owner = "o_2"
 	canvas := *th
-	canvas.Author = spec.AuthorOwner
+	canvas.Author = permissiondomain.AuthorOwner
 	cases := []struct {
 		name string
 		th   *Thread
@@ -146,7 +147,7 @@ func TestThreadAdoption(t *testing.T) {
 
 func TestQuestionLifecycle(t *testing.T) {
 	newQ := func() *Question {
-		return &Question{ID: "q_1", Status: spec.QuestionOpen, Choices: []string{"yes", "no"}}
+		return &Question{ID: "q_1", Status: librarydomain.QuestionOpen, Choices: []string{"yes", "no"}}
 	}
 	q := newQ()
 	if err := q.Answer("maybe", "", t0); !kernel.Is(err, kernel.KindInvalid) {
@@ -155,7 +156,7 @@ func TestQuestionLifecycle(t *testing.T) {
 	if err := q.Answer("", "", t0); !kernel.Is(err, kernel.KindInvalid) {
 		t.Fatal("empty answer accepted")
 	}
-	if err := q.Answer("yes", "and keep it", t0); err != nil || q.Status != spec.QuestionAnswered || q.ClosedAt == nil {
+	if err := q.Answer("yes", "and keep it", t0); err != nil || q.Status != librarydomain.QuestionAnswered || q.ClosedAt == nil {
 		t.Fatalf("answer failed: %v", err)
 	}
 	if err := q.Dismiss(t0); !kernel.Is(err, kernel.KindConflict) {
@@ -166,11 +167,11 @@ func TestQuestionLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	q = newQ()
-	if err := q.Dismiss(t0); err != nil || q.Status != spec.QuestionDismissed {
+	if err := q.Dismiss(t0); err != nil || q.Status != librarydomain.QuestionDismissed {
 		t.Fatal("dismiss failed")
 	}
 	q = newQ()
-	if err := q.ReplaceWith("q_2", t0); err != nil || q.Status != spec.QuestionReplaced || q.ReplacedBy != "q_2" {
+	if err := q.ReplaceWith("q_2", t0); err != nil || q.Status != librarydomain.QuestionReplaced || q.ReplacedBy != "q_2" {
 		t.Fatal("replace failed")
 	}
 	if err := q.ReplaceWith("q_3", t0); !kernel.Is(err, kernel.KindConflict) || q.ReplacedBy != "q_2" {
@@ -180,17 +181,17 @@ func TestQuestionLifecycle(t *testing.T) {
 
 func TestNextStep(t *testing.T) {
 	cases := []struct {
-		items []spec.Response
+		items []Response
 		want  string
 	}{
 		{nil, "Nothing new"},
-		{[]spec.Response{{Kind: spec.ReplyAnswer}}, "Use the answers below and carry on. The owner sent 1 answer."},
-		{[]spec.Response{{Kind: spec.ReplyComment}, {Kind: spec.ReplyComment}, {Kind: spec.ReplyVerdict, Verdict: spec.VerdictRequestChanges}},
+		{[]Response{{Kind: librarydomain.ReplyAnswer}}, "Use the answers below and carry on. The owner sent 1 answer."},
+		{[]Response{{Kind: librarydomain.ReplyComment}, {Kind: librarydomain.ReplyComment}, {Kind: librarydomain.ReplyVerdict, Verdict: librarydomain.VerdictRequestChanges}},
 			"Changes requested: address every comment and note below, then post a new version with `cadenza post`. The owner sent 2 comments."},
-		{[]spec.Response{{Kind: spec.ReplyVerdict, Verdict: spec.VerdictApprove}}, "Approved: carry on with the next step."},
-		{[]spec.Response{{Kind: spec.ReplyNote}, {Kind: spec.ReplySketch}, {Kind: spec.ReplySketch}, {Kind: spec.ReplyAnswer}},
+		{[]Response{{Kind: librarydomain.ReplyVerdict, Verdict: librarydomain.VerdictApprove}}, "Approved: carry on with the next step."},
+		{[]Response{{Kind: librarydomain.ReplyNote}, {Kind: librarydomain.ReplySketch}, {Kind: librarydomain.ReplySketch}, {Kind: librarydomain.ReplyAnswer}},
 			"Read each item below and act on it; reply to comments with `cadenza reply <id> <text>` when done. The owner sent 1 answer, 1 note and 2 sketches."},
-		{[]spec.Response{{Kind: spec.ReplyVerdict, Verdict: spec.VerdictRequestChanges}, {Kind: spec.ReplyVerdict, Verdict: spec.VerdictApprove}},
+		{[]Response{{Kind: librarydomain.ReplyVerdict, Verdict: librarydomain.VerdictRequestChanges}, {Kind: librarydomain.ReplyVerdict, Verdict: librarydomain.VerdictApprove}},
 			"Approved"},
 	}
 	for _, c := range cases {
@@ -219,7 +220,7 @@ func TestTextHelpers(t *testing.T) {
 }
 
 func TestThreadRowSummary(t *testing.T) {
-	r := ThreadRow{Thread: Thread{ID: "t_1", Title: "x", Status: spec.ThreadActive, UpdatedAt: t0}, MachineName: "vm-03", Agent: "claude-code", Posts: 2, OpenQuestions: 1}
+	r := ThreadRow{Thread: Thread{ID: "t_1", Title: "x", Status: librarydomain.ThreadActive, UpdatedAt: t0}, MachineName: "vm-03", Agent: "claude-code", Posts: 2, OpenQuestions: 1}
 	s := r.Summary()
 	if s.ID != "t_1" || s.Machine != "vm-03" || s.Posts != 2 || s.Open != 1 || s.UpdatedAt != t0.UnixMilli() {
 		t.Fatalf("bad summary %+v", s)

@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 var (
@@ -15,51 +14,51 @@ var (
 	monday = time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
 )
 
-func abuse() spec.ReportInput {
-	return spec.ReportInput{URL: "https://cadenza.example.com/p/abc", Reason: spec.ReasonPhishing, Name: "Ana",
+func abuse() ReportInput {
+	return ReportInput{URL: "https://cadenza.example.com/p/abc", Reason: ReasonPhishing, Name: "Ana",
 		Email: "ana@example.com", Details: "asks for bank passwords"}
 }
 
-func copyright() spec.ReportInput {
+func copyright() ReportInput {
 	in := abuse()
-	in.Reason, in.GoodFaith, in.Accurate, in.Signature = spec.ReasonCopyright, true, true, "Ana Example"
+	in.Reason, in.GoodFaith, in.Accurate, in.Signature = ReasonCopyright, true, true, "Ana Example"
 	return in
 }
 
-func counter() spec.CounterInput {
-	return spec.CounterInput{Name: "Bo", Email: "bo@example.com", Address: "1 Road, Town", Details: "I wrote it",
+func counter() CounterInput {
+	return CounterInput{Name: "Bo", Email: "bo@example.com", Address: "1 Road, Town", Details: "I wrote it",
 		GoodFaithMistake: true, ConsentJurisdiction: true, Signature: "Bo Example"}
 }
 
 func TestNewReportAcceptsAbuseAndCopyright(t *testing.T) {
-	for _, in := range []spec.ReportInput{abuse(), copyright()} {
+	for _, in := range []ReportInput{abuse(), copyright()} {
 		r, err := NewReport(in, hosts, monday)
 		if err != nil {
 			t.Fatalf("%s: %v", in.Reason, err)
 		}
-		if r.Path != "/p/abc" || r.Status != spec.ReportReceived || !kernel.HasPrefix(r.ID, "rp") || r.Disables() {
+		if r.Path != "/p/abc" || r.Status != ReportReceived || !kernel.HasPrefix(r.ID, "rp") || r.Disables() {
 			t.Fatalf("report = %+v", r)
 		}
 	}
 }
 
 func TestNewReportRefusesBadInput(t *testing.T) {
-	cases := map[string]func(*spec.ReportInput){
-		"unknown reason":      func(in *spec.ReportInput) { in.Reason = "spam" },
-		"no name":             func(in *spec.ReportInput) { in.Name = " " },
-		"no details":          func(in *spec.ReportInput) { in.Details = "" },
-		"bad email":           func(in *spec.ReportInput) { in.Email = "ana at example" },
-		"other host":          func(in *spec.ReportInput) { in.URL = "https://evil.example.net/p/abc" },
-		"not a URL":           func(in *spec.ReportInput) { in.URL = "/p/abc" },
-		"front page":          func(in *spec.ReportInput) { in.URL = "https://cadenza.example.com/" },
-		"the API":             func(in *spec.ReportInput) { in.URL = "https://api.example.com/v1/version" },
-		"dot-dot to the API":  func(in *spec.ReportInput) { in.URL = "https://api.example.com/p/../v1/me" },
-		"the report form":     func(in *spec.ReportInput) { in.URL = "https://cadenza.example.com/report" },
-		"too long":            func(in *spec.ReportInput) { in.Details = strings.Repeat("x", maxDetails+1) },
-		"NUL byte":            func(in *spec.ReportInput) { in.Name = "a\x00b" },
-		"copyright unsigned":  func(in *spec.ReportInput) { in.Reason = spec.ReasonCopyright },
-		"copyright no oath":   func(in *spec.ReportInput) { *in = copyright(); in.Accurate = false },
-		"copyright no belief": func(in *spec.ReportInput) { *in = copyright(); in.GoodFaith = false },
+	cases := map[string]func(*ReportInput){
+		"unknown reason":      func(in *ReportInput) { in.Reason = "spam" },
+		"no name":             func(in *ReportInput) { in.Name = " " },
+		"no details":          func(in *ReportInput) { in.Details = "" },
+		"bad email":           func(in *ReportInput) { in.Email = "ana at example" },
+		"other host":          func(in *ReportInput) { in.URL = "https://evil.example.net/p/abc" },
+		"not a URL":           func(in *ReportInput) { in.URL = "/p/abc" },
+		"front page":          func(in *ReportInput) { in.URL = "https://cadenza.example.com/" },
+		"the API":             func(in *ReportInput) { in.URL = "https://api.example.com/v1/version" },
+		"dot-dot to the API":  func(in *ReportInput) { in.URL = "https://api.example.com/p/../v1/me" },
+		"the report form":     func(in *ReportInput) { in.URL = "https://cadenza.example.com/report" },
+		"too long":            func(in *ReportInput) { in.Details = strings.Repeat("x", maxDetails+1) },
+		"NUL byte":            func(in *ReportInput) { in.Name = "a\x00b" },
+		"copyright unsigned":  func(in *ReportInput) { in.Reason = ReasonCopyright },
+		"copyright no oath":   func(in *ReportInput) { *in = copyright(); in.Accurate = false },
+		"copyright no belief": func(in *ReportInput) { *in = copyright(); in.GoodFaith = false },
 	}
 	for name, change := range cases {
 		in := abuse()
@@ -79,8 +78,8 @@ func TestTargetPathIsCleanedAndHostIsCaseBlind(t *testing.T) {
 
 func TestDecideMovesThroughTheStates(t *testing.T) {
 	steps := []struct{ action, want string }{
-		{spec.ActionDisable, spec.ReportDisabled},
-		{spec.ActionRestore, spec.ReportRestored},
+		{ActionDisable, ReportDisabled},
+		{ActionRestore, ReportRestored},
 	}
 	r, _ := NewReport(abuse(), hosts, monday)
 	for _, s := range steps {
@@ -95,14 +94,14 @@ func TestDecideMovesThroughTheStates(t *testing.T) {
 
 func TestDecideRefusesWrongMoves(t *testing.T) {
 	r, _ := NewReport(abuse(), hosts, monday)
-	if err := r.Decide(spec.ActionRestore, "", monday); !kernel.Is(err, kernel.KindConflict) {
+	if err := r.Decide(ActionRestore, "", monday); !kernel.Is(err, kernel.KindConflict) {
 		t.Fatalf("restore before disable: %v", err)
 	}
 	if err := r.Decide("delete", "", monday); !kernel.Is(err, kernel.KindInvalid) {
 		t.Fatalf("unknown action: %v", err)
 	}
-	_ = r.Decide(spec.ActionReject, "", monday)
-	if err := r.Decide(spec.ActionDisable, "", monday); !kernel.Is(err, kernel.KindConflict) {
+	_ = r.Decide(ActionReject, "", monday)
+	if err := r.Decide(ActionDisable, "", monday); !kernel.Is(err, kernel.KindConflict) {
 		t.Fatalf("disable after reject: %v", err)
 	}
 }
@@ -112,34 +111,34 @@ func TestCounterWaitsTenBusinessDaysBeforeRestore(t *testing.T) {
 	if err := r.AddCounter(counter(), monday); !kernel.Is(err, kernel.KindConflict) {
 		t.Fatalf("counter before takedown: %v", err)
 	}
-	_ = r.Decide(spec.ActionDisable, "", monday)
-	if err := r.AddCounter(counter(), monday); err != nil || r.Status != spec.ReportCountered || !r.Disables() {
+	_ = r.Decide(ActionDisable, "", monday)
+	if err := r.AddCounter(counter(), monday); err != nil || r.Status != ReportCountered || !r.Disables() {
 		t.Fatalf("counter: %v, %+v", err, r)
 	}
 	want := monday.AddDate(0, 0, 14) // two full weeks
 	if !r.Counter.RestoreAfter.Equal(want) {
 		t.Fatalf("restore after %v, want %v", r.Counter.RestoreAfter, want)
 	}
-	if err := r.Decide(spec.ActionRestore, "", want.Add(-time.Minute)); !kernel.Is(err, kernel.KindConflict) {
+	if err := r.Decide(ActionRestore, "", want.Add(-time.Minute)); !kernel.Is(err, kernel.KindConflict) {
 		t.Fatalf("early restore: %v", err)
 	}
-	if err := r.Decide(spec.ActionRestore, "", want); err != nil || r.Status != spec.ReportRestored {
+	if err := r.Decide(ActionRestore, "", want); err != nil || r.Status != ReportRestored {
 		t.Fatalf("restore on time: %v", err)
 	}
 }
 
 func TestCounterNeedsEveryPart(t *testing.T) {
-	cases := map[string]func(*spec.CounterInput){
-		"no address":       func(in *spec.CounterInput) { in.Address = "" },
-		"no signature":     func(in *spec.CounterInput) { in.Signature = "" },
-		"no oath":          func(in *spec.CounterInput) { in.GoodFaithMistake = false },
-		"no consent":       func(in *spec.CounterInput) { in.ConsentJurisdiction = false },
-		"bad email":        func(in *spec.CounterInput) { in.Email = "bo" },
-		"address too long": func(in *spec.CounterInput) { in.Address = strings.Repeat("a", maxAddress+1) },
+	cases := map[string]func(*CounterInput){
+		"no address":       func(in *CounterInput) { in.Address = "" },
+		"no signature":     func(in *CounterInput) { in.Signature = "" },
+		"no oath":          func(in *CounterInput) { in.GoodFaithMistake = false },
+		"no consent":       func(in *CounterInput) { in.ConsentJurisdiction = false },
+		"bad email":        func(in *CounterInput) { in.Email = "bo" },
+		"address too long": func(in *CounterInput) { in.Address = strings.Repeat("a", maxAddress+1) },
 	}
 	for name, change := range cases {
 		r, _ := NewReport(copyright(), hosts, monday)
-		_ = r.Decide(spec.ActionDisable, "", monday)
+		_ = r.Decide(ActionDisable, "", monday)
 		in := counter()
 		change(&in)
 		if err := r.AddCounter(in, monday); !kernel.Is(err, kernel.KindInvalid) {
@@ -150,12 +149,12 @@ func TestCounterNeedsEveryPart(t *testing.T) {
 
 func TestUpholdKeepsContentDown(t *testing.T) {
 	r, _ := NewReport(copyright(), hosts, monday)
-	_ = r.Decide(spec.ActionDisable, "", monday)
+	_ = r.Decide(ActionDisable, "", monday)
 	_ = r.AddCounter(counter(), monday)
-	if err := r.Decide(spec.ActionUphold, "court case filed", monday); err != nil || !r.Disables() {
+	if err := r.Decide(ActionUphold, "court case filed", monday); err != nil || !r.Disables() {
 		t.Fatalf("uphold: %v, %+v", err, r)
 	}
-	if err := r.Decide(spec.ActionRestore, "", monday.AddDate(1, 0, 0)); !kernel.Is(err, kernel.KindConflict) {
+	if err := r.Decide(ActionRestore, "", monday.AddDate(1, 0, 0)); !kernel.Is(err, kernel.KindConflict) {
 		t.Fatalf("restore after uphold: %v", err)
 	}
 }

@@ -7,7 +7,6 @@ import (
 	"net/url"
 	"slices"
 	"strings"
-	"unicode/utf8"
 )
 
 // markdown marks a normalized string that Render turns into {"md", "html"}.
@@ -62,223 +61,26 @@ func checkBlock(c *checker, s Slot, v any) any {
 	return out
 }
 
-// need records that where holds the wrong kind of value.
-func (c *checker) need(where, noun, shape string) {
-	c.add(where+" needs "+noun, "pass "+shape)
+// compact renders a JSON value briefly for error messages.
+func compact(v any) string {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	_ = enc.Encode(v) // values here came from decodeJSON, so they always encode
+	s := strings.TrimSpace(buf.String())
+	if len(s) > 60 {
+		s = s[:57] + "..."
+	}
+	return s
 }
 
-// str checks a string field: type, emptiness and length in characters.
-func (c *checker) str(where string, v any, limit int, required bool) (string, bool) {
-	s, ok := v.(string)
-	if !ok {
-		c.add(where+" must be a string", `pass a JSON string, e.g. "..."`)
-		return "", false
+func sortedKeys(m map[string]any) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
 	}
-	if required && strings.TrimSpace(s) == "" {
-		c.add(where+" is empty", "write some text there")
-		return "", false
-	}
-	if n := utf8.RuneCountInString(s); n > limit {
-		c.add(fmt.Sprintf("%s is %d characters; the limit is %d", where, n, limit),
-			"shorten it, or put the full text in a file and show that")
-		return "", false
-	}
-	return s, true
-}
-
-// obj checks that v is an object with no keys outside allowed.
-func (c *checker) obj(where string, v any, noun, shape string, allowed ...string) (map[string]any, bool) {
-	m, ok := v.(map[string]any)
-	if !ok {
-		c.need(where, noun, shape)
-		return nil, false
-	}
-	good := true
-	for _, k := range sortedKeys(m) {
-		if !slices.Contains(allowed, k) {
-			c.add(fmt.Sprintf("%s has unknown field %q", where, k), "use only: "+strings.Join(allowed, ", "))
-			good = false
-		}
-	}
-	return m, good
-}
-
-// arr checks that v is a non-empty array of at most max items.
-func (c *checker) arr(where string, v any, noun, shape string, limit int) ([]any, bool) {
-	a, ok := v.([]any)
-	if !ok {
-		c.need(where, noun, shape)
-		return nil, false
-	}
-	if len(a) == 0 {
-		c.add(where+" is empty", "add at least one item, or leave the slot out")
-		return nil, false
-	}
-	if len(a) > limit {
-		c.add(fmt.Sprintf("%s has %d items; the limit is %d", where, len(a), limit),
-			fmt.Sprintf("keep the %d most important", limit))
-		return nil, false
-	}
-	return a, true
-}
-
-// field returns a required field of m, recording a problem when it is missing.
-func (c *checker) field(m map[string]any, where, key, shape string) (any, bool) {
-	v, ok := m[key]
-	if !ok || v == nil {
-		c.add(fmt.Sprintf("%s needs field %q", where, key), "pass "+shape)
-		return nil, false
-	}
-	return v, true
-}
-
-// optStr copies an optional short string field of m into out.
-func (c *checker) optStr(m, out map[string]any, where, key string) {
-	v, ok := m[key]
-	if !ok || v == nil {
-		return
-	}
-	if s, ok := c.str(fmt.Sprintf("%s field %q", where, key), v, MaxShortChars, false); ok {
-		out[key] = s
-	}
-}
-
-func item(where string, i int) string { return fmt.Sprintf("%s item %d", where, i+1) }
-
-func checkText(c *checker, where string, v any, lim int) any {
-	if _, ok := v.(string); !ok {
-		c.need(where, specs[BlockText].noun, specs[BlockText].shape)
-		return nil
-	}
-	s, ok := c.str(where, v, lim, true)
-	if !ok {
-		return nil
-	}
-	return markdown(s)
-}
-
-func checkCallout(c *checker, where string, v any, lim int) any {
-	shape := specs[BlockCallout].shape
-	m, ok := c.obj(where, v, specs[BlockCallout].noun, shape, "tone", "text")
-	if !ok {
-		return nil
-	}
-	out := map[string]any{"tone": "info"}
-	if t, present := m["tone"]; present && t != nil {
-		if s, isStr := t.(string); !isStr || !slices.Contains(Tones, s) {
-			c.add(fmt.Sprintf("%s has tone %s", where, compact(t)), "use one of: "+strings.Join(Tones, ", "))
-		} else {
-			out["tone"] = s
-		}
-	}
-	if t, ok := c.field(m, where, "text", shape); ok {
-		if s, ok := c.str(where+` field "text"`, t, lim, true); ok {
-			out["text"] = markdown(s)
-		}
-	}
-	return out
-}
-
-func checkChecklist(c *checker, where string, v any, lim int) any {
-	shape := specs[BlockChecklist].shape
-	a, ok := c.arr(where, v, specs[BlockChecklist].noun, shape, lim)
-	if !ok {
-		return nil
-	}
-	out := make([]any, 0, len(a))
-	for i, it := range a {
-		w := item(where, i)
-		m, ok := c.obj(w, it, "a checklist item", `{"text": "Write tests", "done": false}`, "text", "done")
-		if !ok {
-			continue
-		}
-		o := map[string]any{"done": false}
-		if t, ok := c.field(m, w, "text", `{"text": "Write tests", "done": false}`); ok {
-			if s, ok := c.str(w+` field "text"`, t, MaxTextChars, true); ok {
-				o["text"] = markdown(s)
-			}
-		}
-		if d, present := m["done"]; present && d != nil {
-			if b, isBool := d.(bool); isBool {
-				o["done"] = b
-			} else {
-				c.add(w+` field "done" must be true or false`, `pass "done": true or "done": false`)
-			}
-		}
-		out = append(out, o)
-	}
-	return out
-}
-
-func checkList(c *checker, where string, v any, lim int) any {
-	a, ok := c.arr(where, v, specs[BlockList].noun, specs[BlockList].shape, lim)
-	if !ok {
-		return nil
-	}
-	out := make([]any, 0, len(a))
-	for i, it := range a {
-		if s, ok := c.str(item(where, i), it, MaxTextChars, true); ok {
-			out = append(out, markdown(s))
-		}
-	}
-	return out
-}
-
-func checkGallery(c *checker, where string, v any, lim int) any {
-	shape := c.galleryShape()
-	a, ok := c.arr(where, v, specs[BlockGallery].noun, shape, lim)
-	if !ok {
-		return nil
-	}
-	itemShape := strings.TrimSuffix(strings.TrimPrefix(shape, "["), "]")
-	out := make([]any, 0, len(a))
-	for i, it := range a {
-		w := item(where, i)
-		m, ok := c.obj(w, it, "an image with an optional caption", itemShape, "file", "caption")
-		if !ok {
-			continue
-		}
-		o := map[string]any{}
-		if f, ok := c.field(m, w, "file", itemShape); ok {
-			if t := c.fileTarget(w, f, BlockImage); t != nil {
-				o["file"] = t
-			}
-		}
-		c.optStr(m, o, w, "caption")
-		out = append(out, o)
-	}
-	return out
-}
-
-func checkCompare(c *checker, where string, v any) any {
-	shape := c.compareShape()
-	m, ok := c.obj(where, v, specs[BlockCompare].noun, shape, "before", "after", "caption")
-	if !ok {
-		return nil
-	}
-	out := map[string]any{}
-	for _, side := range []string{"before", "after"} {
-		if f, ok := c.field(m, where, side, shape); ok {
-			if fv := c.fileValue(fmt.Sprintf("%s field %q", where, side), f, BlockImage); fv != nil {
-				out[side] = fv
-			}
-		}
-	}
-	c.optStr(m, out, where, "caption")
-	return out
-}
-
-func checkChart(c *checker, where string, v any) any {
-	m, ok := v.(map[string]any)
-	if !ok {
-		c.need(where, specs[BlockChart].noun, specs[BlockChart].shape)
-		return nil
-	}
-	if len(m) == 0 {
-		c.add(where+" is an empty chart", "pass a Vega-Lite spec, e.g. "+specs[BlockChart].shape)
-		return nil
-	}
-	return m
+	slices.Sort(keys)
+	return keys
 }
 
 func checkTable(c *checker, where string, v any, lim int) any {
@@ -392,85 +194,6 @@ func checkMetrics(c *checker, where string, v any, lim int) any {
 	return out
 }
 
-// numOrStr accepts a JSON number or a short non-empty string such as "1.2 s".
-func (c *checker) numOrStr(where string, v any) (any, bool) {
-	switch x := v.(type) {
-	case json.Number:
-		return x, true
-	case string:
-		if strings.TrimSpace(x) != "" && utf8.RuneCountInString(x) <= MaxShortChars {
-			return x, true
-		}
-	}
-	c.add(where+" must be a number or a short string", `pass e.g. 120 or "1.2 s"`)
-	return nil, false
-}
-
-func checkCode(c *checker, where string, v any) any {
-	shape := specs[BlockCode].shape
-	m, ok := c.obj(where, v, specs[BlockCode].noun, shape, "language", "code", "filename")
-	if !ok {
-		return nil
-	}
-	out := map[string]any{}
-	if b, ok := c.field(m, where, "code", shape); ok {
-		if s, ok := c.str(where+` field "code"`, b, MaxCodeChars, true); ok {
-			out["code"] = s
-		}
-	}
-	c.optStr(m, out, where, "language")
-	c.optStr(m, out, where, "filename")
-	return out
-}
-
-func checkDiff(c *checker, where string, v any) any {
-	shape := specs[BlockDiff].shape
-	m, ok := c.obj(where, v, specs[BlockDiff].noun, shape, "diff", "filename")
-	if !ok {
-		return nil
-	}
-	out := map[string]any{}
-	if b, ok := c.field(m, where, "diff", shape); ok {
-		if s, ok := c.str(where+` field "diff"`, b, MaxCodeChars, true); ok {
-			if !looksLikeDiff(s) {
-				c.add(where+` field "diff" is not a unified diff (no "@@" hunk line)`,
-					"pass unified diff text, e.g. the output of git diff")
-			} else {
-				out["diff"] = s
-			}
-		}
-	}
-	c.optStr(m, out, where, "filename")
-	return out
-}
-
-// looksLikeDiff reports whether s has at least one unified-diff hunk header.
-func looksLikeDiff(s string) bool {
-	for line := range strings.SplitSeq(s, "\n") {
-		if strings.HasPrefix(line, "@@") {
-			return true
-		}
-	}
-	return false
-}
-
-func checkDiagram(c *checker, where string, v any) any {
-	shape := specs[BlockDiagram].shape
-	m, ok := c.obj(where, v, specs[BlockDiagram].noun, shape, "mermaid")
-	if !ok {
-		return nil
-	}
-	b, ok := c.field(m, where, "mermaid", shape)
-	if !ok {
-		return nil
-	}
-	s, ok := c.str(where+` field "mermaid"`, b, MaxMermaidChars, true)
-	if !ok {
-		return nil
-	}
-	return map[string]any{"mermaid": s}
-}
-
 func checkLinks(c *checker, where string, v any, lim int) any {
 	shape := specs[BlockLinks].shape
 	a, ok := c.arr(where, v, specs[BlockLinks].noun, shape, lim)
@@ -562,26 +285,4 @@ func checkChoices(c *checker, where string, v any, lim int) any {
 		out = append(out, o)
 	}
 	return out
-}
-
-// compact renders a JSON value briefly for error messages.
-func compact(v any) string {
-	var buf bytes.Buffer
-	enc := json.NewEncoder(&buf)
-	enc.SetEscapeHTML(false)
-	_ = enc.Encode(v) // values here came from decodeJSON, so they always encode
-	s := strings.TrimSpace(buf.String())
-	if len(s) > 60 {
-		s = s[:57] + "..."
-	}
-	return s
-}
-
-func sortedKeys(m map[string]any) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
-	return keys
 }

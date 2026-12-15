@@ -6,7 +6,6 @@ import (
 	"sync/atomic"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 // Config is how the server's operator set accounts up (CADENZA_* settings).
@@ -52,7 +51,7 @@ func NewService(d Deps) *Service {
 		d.Config.InvitesPerDay = DefaultInvitesPerDay
 	}
 	s := &Service{d: d, suspended: map[kernel.OwnerID]bool{}, quotas: map[kernel.OwnerID]Quota{}}
-	s.mode.Store(spec.ModeLocal)
+	s.mode.Store(ModeLocal)
 	return s
 }
 
@@ -97,9 +96,9 @@ func (s *Service) adoptOwners(ctx context.Context) error {
 		}
 		for i := range owners {
 			a := owners[i]
-			a.Role = spec.RoleMember
+			a.Role = RoleMember
 			if n == 0 && i == 0 {
-				a.Role = spec.RoleOwner
+				a.Role = RoleOwner
 			}
 			if err := r.CreateAccount(ctx, &a); err != nil {
 				return err
@@ -146,12 +145,12 @@ func (s *Service) get(ctx context.Context, id kernel.OwnerID) (*Account, error) 
 }
 
 // Me describes the signed-in person.
-func (s *Service) Me(ctx context.Context, id kernel.OwnerID) (spec.Me, error) {
+func (s *Service) Me(ctx context.Context, id kernel.OwnerID) (Me, error) {
 	a, err := s.get(ctx, id)
 	if err != nil {
-		return spec.Me{}, err
+		return Me{}, err
 	}
-	return spec.Me{OwnerID: string(a.ID), Role: a.Role, Email: a.Email, Name: a.Name, Mode: s.Mode()}, nil
+	return Me{OwnerID: string(a.ID), Role: a.Role, Email: a.Email, Name: a.Name, Mode: s.Mode()}, nil
 }
 
 // RequireAdmin returns the account if it may run the server (owner or
@@ -177,22 +176,22 @@ func (s *Service) log(ctx context.Context, r Repo, actor kernel.OwnerID, action,
 }
 
 // AdminLog is what admins did, newest first, with names for ids.
-func (s *Service) AdminLog(ctx context.Context) (spec.AdminLog, error) {
+func (s *Service) AdminLog(ctx context.Context) (AdminLog, error) {
 	acts, err := s.d.Store.ListActions(ctx)
 	if err != nil {
-		return spec.AdminLog{}, err
+		return AdminLog{}, err
 	}
 	names, err := s.labels(ctx)
 	if err != nil {
-		return spec.AdminLog{}, err
+		return AdminLog{}, err
 	}
-	out := spec.AdminLog{Items: []spec.AdminAction{}}
+	out := AdminLog{Items: []AdminAction{}}
 	for _, a := range acts {
 		target := a.Target
 		if n, ok := names[kernel.OwnerID(target)]; ok {
 			target = n
 		}
-		out.Items = append(out.Items, spec.AdminAction{At: kernel.Millis(a.At), Actor: names[a.Actor], Action: a.Action,
+		out.Items = append(out.Items, AdminAction{At: kernel.Millis(a.At), Actor: names[a.Actor], Action: a.Action,
 			Target: target, Detail: a.Detail})
 	}
 	return out, nil

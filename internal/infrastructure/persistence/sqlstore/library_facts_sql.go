@@ -1,6 +1,8 @@
 package sqlstore
 
-import "github.com/mutex-solutions/cadenza/internal/spec"
+import (
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
+)
 
 // The library facts that need arguments (see the fact constants in
 // library_sql.go). Each subquery does not depend on the row, so the engine
@@ -17,7 +19,7 @@ func (b *sqlBuilder) starred(owner string) string {
 // time). Approvals and publish requests join it as their tables arrive.
 func (b *sqlBuilder) needsYou(owner string, now int64) string {
 	return "(t.open_questions > 0 OR t.id IN (SELECT ar.artifact_id FROM access_requests ar WHERE ar.owner_id = " + b.arg(owner) +
-		" AND ar.status = '" + spec.RequestOpen + "' AND ar.expires_at > " + b.arg(now) + "))"
+		" AND ar.status = '" + permissiondomain.RequestOpen + "' AND ar.expires_at > " + b.arg(now) + "))"
 }
 
 // readable is whether agents can read the artifact beyond the level because
@@ -29,5 +31,5 @@ func (b *sqlBuilder) needsYou(owner string, now int64) string {
 func (b *sqlBuilder) readable(owner string) string {
 	return "(t.id IN (SELECT g.artifact_id FROM grants g WHERE g.owner_id = " + b.arg(owner) + ")" +
 		" OR t.id IN (SELECT aa.artifact_id FROM artifact_access aa WHERE aa.owner_id = " + b.arg(owner) +
-		" AND aa.rule IN ('" + spec.RuleMachine + "', '" + spec.RuleAllAgents + "')))"
+		" AND aa.rule IN ('" + permissiondomain.RuleMachine + "', '" + permissiondomain.RuleAllAgents + "')))"
 }

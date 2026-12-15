@@ -8,8 +8,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -17,12 +18,12 @@ import (
 // fixture and compares each page walk and the counts with the Go model.
 func testLibraryFilters(t *testing.T, s Store) {
 	fx := buildLibraryFixture(t, s)
-	alsos := [][]string{nil, {spec.AlsoPublic}, {spec.AlsoReadable}, {spec.AlsoApproved}, {spec.AlsoPublic, spec.AlsoApproved},
-		{spec.AlsoReadable, spec.AlsoApproved}, {spec.AlsoPublic, spec.AlsoReadable}, {spec.AlsoPublic, spec.AlsoReadable, spec.AlsoApproved}}
+	alsos := [][]string{nil, {librarydomain.AlsoPublic}, {librarydomain.AlsoReadable}, {librarydomain.AlsoApproved}, {librarydomain.AlsoPublic, librarydomain.AlsoApproved},
+		{librarydomain.AlsoReadable, librarydomain.AlsoApproved}, {librarydomain.AlsoPublic, librarydomain.AlsoReadable}, {librarydomain.AlsoPublic, librarydomain.AlsoReadable, librarydomain.AlsoApproved}}
 	n := 0
 	for _, need := range []bool{false, true} {
 		for _, star := range []bool{false, true} {
-			for _, who := range []string{"", spec.WhoYours, spec.WhoAgents, spec.WhoShared} {
+			for _, who := range []string{"", librarydomain.WhoYours, librarydomain.WhoAgents, librarydomain.WhoShared} {
 				for _, machine := range append([]string{""}, fx.machines...) {
 					for _, also := range alsos {
 						for _, archived := range []bool{false, true} {
@@ -317,7 +318,7 @@ func checkFixtureCovers(t *testing.T, fx *libraryFixture) {
 	t.Helper()
 	var owners, readable, requests, expired int
 	for _, r := range fx.threads {
-		owners += b2i(r.author == spec.AuthorOwner)
+		owners += b2i(r.author == permissiondomain.AuthorOwner)
 		readable += b2i(r.readable)
 		requests += b2i(r.open == 0 && r.needsYou(fx.now))
 		expired += b2i(!r.request.IsZero() && !r.needsYou(fx.now))

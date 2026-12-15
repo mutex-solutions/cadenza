@@ -6,14 +6,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 func canvas(t *testing.T) *Thread {
 	t.Helper()
-	c, err := NewOwnerArtifact("o1", spec.KindCanvas, "Copy rules", t0)
+	c, err := NewOwnerArtifact("o1", librarydomain.KindCanvas, "Copy rules", t0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -25,12 +25,12 @@ func TestNewOwnerArtifact(t *testing.T) {
 		kind, title string
 		ok          bool
 	}{
-		{spec.KindUpload, "Mockups", true},
-		{spec.KindCanvas, "Copy rules", true},
-		{spec.KindPost, "Copy rules", false},
+		{librarydomain.KindUpload, "Mockups", true},
+		{librarydomain.KindCanvas, "Copy rules", true},
+		{librarydomain.KindPost, "Copy rules", false},
 		{"", "Copy rules", false},
-		{spec.KindCanvas, "  ", false},
-		{spec.KindCanvas, strings.Repeat("x", MaxTitle+1), false},
+		{librarydomain.KindCanvas, "  ", false},
+		{librarydomain.KindCanvas, strings.Repeat("x", MaxTitle+1), false},
 	} {
 		a, err := NewOwnerArtifact("o1", c.kind, c.title, t0)
 		if (err == nil) != c.ok {
@@ -127,7 +127,7 @@ func TestDraftContent(t *testing.T) {
 	}{
 		{"empty saves", DraftContent{}, true},
 		{"text and a file", DraftContent{Title: "Plan", Body: "# Goal", Files: []media.FileRef{ok}}, true},
-		{"long body", DraftContent{Body: strings.Repeat("x", spec.MaxCanvasBody+1)}, false},
+		{"long body", DraftContent{Body: strings.Repeat("x", MaxCanvasBody+1)}, false},
 		{"long title", DraftContent{Title: strings.Repeat("x", MaxTitle+1)}, false},
 		{"secrets file", DraftContent{Files: []media.FileRef{secret}}, false},
 		{"too many files", DraftContent{Files: tooMany}, false},

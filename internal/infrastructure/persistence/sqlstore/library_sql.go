@@ -1,7 +1,7 @@
 package sqlstore
 
 import (
-	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -21,7 +21,7 @@ const (
 const (
 	// factAuthor is who made the artifact (ADR-0002).
 	factAuthor   = `t.author`
-	factApproved = `(t.status = '` + spec.ThreadApproved + `')`
+	factApproved = `(t.status = '` + librarydomain.ThreadApproved + `')`
 	// factPublic: a copy on a share host. No copies exist before sharing.
 	factPublic = `(1 = 0)`
 	// factShared: shared with you by someone else. Nothing is before sharing.

@@ -17,13 +17,13 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/catalogdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/backup"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/blob/diskblob"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/postgres"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/sqlite"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/catalog"
@@ -171,7 +171,7 @@ func seed(t *testing.T, st stores, blobDir, title string) {
 		t.Fatal(err)
 	}
 	m, _ := acc.Authenticate(ctx, poll.MachineKey)
-	key, err := acc.MintSessionKey(ctx, m, spec.SessionKeyInput{Agent: "claude-code", AgentSessionID: "s-" + title})
+	key, err := acc.MintSessionKey(ctx, m, access.SessionKeyInput{Agent: "claude-code", AgentSessionID: "s-" + title})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -179,11 +179,11 @@ func seed(t *testing.T, st stores, blobDir, title string) {
 	a := library.Actor{Owner: p.Owner, SessionID: p.SessionID, MachineID: p.MachineID, MachineName: p.MachineName, Agent: p.Agent}
 	page := []byte("<p>" + title + "</p>")
 	ref := putBlob(t, blobDir, page)
-	show, err := lib.Show(ctx, a, spec.ShowInput{Title: title, RetryID: "r-" + title, Attachments: []spec.Attachment{{File: &ref}}})
+	show, err := lib.Show(ctx, a, library.ShowInput{Title: title, RetryID: "r-" + title, Attachments: []library.AttachmentInput{{File: &ref}}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	q, err := lib.Ask(ctx, a, spec.AskInput{PostID: show.PostID, Text: "Ship it?", Choices: []string{"yes", "no"}, RetryID: "q-" + title})
+	q, err := lib.Ask(ctx, a, library.AskInput{PostID: show.PostID, Text: "Ship it?", Choices: []string{"yes", "no"}, RetryID: "q-" + title})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -199,17 +199,17 @@ func seed(t *testing.T, st stores, blobDir, title string) {
 // upload.
 func seedOwnerWork(t *testing.T, lib *library.Service, owner kernel.OwnerID, question string, ref media.FileRef, title string) {
 	t.Helper()
-	up, err := lib.Upload(ctx, owner, spec.UploadArtifactInput{Title: "Brand " + title, Files: []media.FileRef{ref}})
+	up, err := lib.Upload(ctx, owner, library.UploadArtifactInput{Title: "Brand " + title, Files: []media.FileRef{ref}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := lib.SaveDraft(ctx, owner, spec.DraftInput{Title: "Notes " + title, Body: "draft", Files: []media.FileRef{ref}}); err != nil {
+	if _, err := lib.SaveDraft(ctx, owner, library.DraftInput{Title: "Notes " + title, Body: "draft", Files: []media.FileRef{ref}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := lib.Answer(ctx, owner, question, spec.AnswerInput{Choice: "yes", Text: "go", Artifacts: []string{up.ArtifactID}}); err != nil {
+	if _, err := lib.Answer(ctx, owner, question, library.AnswerInput{Choice: "yes", Text: "go", Artifacts: []string{up.ArtifactID}}); err != nil {
 		t.Fatal(err)
 	}
-	gone, err := lib.Upload(ctx, owner, spec.UploadArtifactInput{Title: "Old " + title, Files: []media.FileRef{ref}})
+	gone, err := lib.Upload(ctx, owner, library.UploadArtifactInput{Title: "Old " + title, Files: []media.FileRef{ref}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -225,26 +225,26 @@ func seedAccess(t *testing.T, st stores, acc *access.Service, m *accessdomain.Pr
 	clock, bus := kernel.SystemClock{}, eventlog.NewBus(0)
 	perms := permission.NewService(permission.Deps{Store: st.Permission(), Artifacts: library.Artifacts{Store: st.Library()},
 		Clock: clock, Publisher: bus})
-	if _, err := perms.SetLevel(ctx, a.Owner, spec.LevelOwnWork); err != nil {
+	if _, err := perms.SetLevel(ctx, a.Owner, permissiondomain.LevelOwnWork); err != nil {
 		t.Fatal(err)
 	}
-	if err := perms.SetArtifactAccess(ctx, a.Owner, thread, spec.ArtifactAccessInput{Rule: spec.RuleMachine, MachineID: a.MachineID}); err != nil {
+	if err := perms.SetArtifactAccess(ctx, a.Owner, thread, permission.ArtifactAccessInput{Rule: permissiondomain.RuleMachine, MachineID: a.MachineID}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := perms.AddGrant(ctx, a.Owner, spec.GrantInput{ArtifactID: thread, Scope: spec.ScopeSession, SubjectID: a.SessionID}); err != nil {
+	if _, err := perms.AddGrant(ctx, a.Owner, permission.GrantInput{ArtifactID: thread, Scope: permissiondomain.ScopeSession, SubjectID: a.SessionID}); err != nil {
 		t.Fatal(err)
 	}
-	other, err := acc.MintSessionKey(ctx, m, spec.SessionKeyInput{Agent: "codex", AgentSessionID: "other-" + thread})
+	other, err := acc.MintSessionKey(ctx, m, access.SessionKeyInput{Agent: "codex", AgentSessionID: "other-" + thread})
 	if err != nil {
 		t.Fatal(err)
 	}
-	v := permission.Viewer{Owner: a.Owner, MachineID: a.MachineID, SessionID: other.SessionID}
-	canvas := permission.Artifact{ID: thread + "-canvas", Owner: a.Owner, Author: permission.AuthorOwner}
+	v := permissiondomain.Viewer{Owner: a.Owner, MachineID: a.MachineID, SessionID: other.SessionID}
+	canvas := permissiondomain.Artifact{ID: thread + "-canvas", Owner: a.Owner, Author: permissiondomain.AuthorOwner}
 	out, err := perms.Request(ctx, v, canvas, "to check")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := perms.DecideRequest(ctx, a.Owner, out.RequestID, spec.DecisionDenyMuteSession); err != nil {
+	if err := perms.DecideRequest(ctx, a.Owner, out.RequestID, permissiondomain.DecisionDenyMuteSession); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -4,10 +4,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
+	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
 
 // R5, #45: deleting hides the artifact everywhere at once and takes its
@@ -16,22 +18,22 @@ func TestDeleteHidesEverywhere(t *testing.T) {
 	f := setup(t)
 	c := f.canvas(t, "Secret plan", "plan")
 	file := f.Upload("plan.pdf", media.TypePDF, []byte("plan"))
-	d, _ := f.Library.SaveDraft(ctx, f.owner, spec.DraftInput{ArtifactID: c.ArtifactID, Title: "Secret plan", Body: "v2",
+	d, _ := f.Library.SaveDraft(ctx, f.owner, library.DraftInput{ArtifactID: c.ArtifactID, Title: "Secret plan", Body: "v2",
 		Files: []media.FileRef{file}})
 	kept := f.canvas(t, "Other plan", "other")
 	_ = f.Library.Star(ctx, f.owner, c.ArtifactID)
 	_ = f.Library.Star(ctx, f.owner, kept.ArtifactID)
 	_, mac := f.Session(t, f.Machine(t, "macbook"), "mac-1")
-	if _, err := f.Permission.AddGrant(ctx, f.owner, spec.GrantInput{ArtifactID: c.ArtifactID, Scope: spec.ScopeMachine,
+	if _, err := f.Permission.AddGrant(ctx, f.owner, permission.GrantInput{ArtifactID: c.ArtifactID, Scope: permissiondomain.ScopeMachine,
 		SubjectID: f.a.MachineID}); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.Permission.SetArtifactAccess(ctx, f.owner, c.ArtifactID, spec.ArtifactAccessInput{Rule: spec.RuleAllAgents}); err != nil {
+	if err := f.Permission.SetArtifactAccess(ctx, f.owner, c.ArtifactID, permission.ArtifactAccessInput{Rule: permissiondomain.RuleAllAgents}); err != nil {
 		t.Fatal(err)
 	}
-	f.setLevel(t, spec.LevelOwnWork)
-	_ = f.Permission.SetArtifactAccess(ctx, f.owner, c.ArtifactID, spec.ArtifactAccessInput{Rule: spec.RuleOwnerOnly})
-	if out, err := f.Library.RequestAccess(ctx, mac, c.ArtifactID, "to read it"); err != nil || out.Status != spec.OpenWaiting {
+	f.setLevel(t, permissiondomain.LevelOwnWork)
+	_ = f.Permission.SetArtifactAccess(ctx, f.owner, c.ArtifactID, permission.ArtifactAccessInput{Rule: permissiondomain.RuleOwnerOnly})
+	if out, err := f.Library.RequestAccess(ctx, mac, c.ArtifactID, "to read it"); err != nil || out.Status != permissiondomain.OpenWaiting {
 		t.Fatalf("a request waits: %+v %v", out, err)
 	}
 
@@ -58,7 +60,7 @@ func assertDeleted(t *testing.T, f *fixture, id, kept, draft string) {
 	if _, err := f.Library.ThreadView(ctx, f.owner, id); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatalf("the owner no longer sees it: %v", err)
 	}
-	for _, q := range []spec.LibraryQuery{{}, {Archived: true}, {Q: "plan"}, {Starred: true}, {Who: spec.WhoYours}} {
+	for _, q := range []library.Query{{}, {Archived: true}, {Q: "plan"}, {Starred: true}, {Who: librarydomain.WhoYours}} {
 		p := f.page(t, q)
 		if len(p.Items) != 1 || p.Items[0].ID != kept || p.Counts.Total != 1 || p.Counts.Starred != 1 {
 			t.Fatalf("%+v: only the other canvas is left: %+v %+v", q, ids(p.Items), p.Counts)
@@ -86,29 +88,29 @@ func assertDeleted(t *testing.T, f *fixture, id, kept, draft string) {
 func TestWhoCanReadOwnerArtifacts(t *testing.T) {
 	f := setup(t)
 	up := f.upload(t, "Mockups", "m")
-	for l := spec.LevelOwnWork; l <= spec.LevelAllAgents; l++ {
+	for l := permissiondomain.LevelOwnWork; l <= permissiondomain.LevelAllAgents; l++ {
 		f.setLevel(t, l)
 		if readable(t, f, f.a, up.ArtifactID, kernel.KindForbidden) {
 			t.Fatalf("level %d opened the owner's upload", l)
 		}
 	}
-	f.setLevel(t, spec.LevelEverything)
+	f.setLevel(t, permissiondomain.LevelEverything)
 	if !readable(t, f, f.a, up.ArtifactID, kernel.KindForbidden) {
 		t.Fatal("level 4 opens it")
 	}
-	_ = f.Permission.SetArtifactAccess(ctx, f.owner, up.ArtifactID, spec.ArtifactAccessInput{Rule: spec.RuleOwnerOnly})
+	_ = f.Permission.SetArtifactAccess(ctx, f.owner, up.ArtifactID, permission.ArtifactAccessInput{Rule: permissiondomain.RuleOwnerOnly})
 	if readable(t, f, f.a, up.ArtifactID, kernel.KindForbidden) {
 		t.Fatal("Only you narrows level 4")
 	}
-	f.setLevel(t, spec.LevelSameMachine)
-	_ = f.Permission.SetArtifactAccess(ctx, f.owner, up.ArtifactID, spec.ArtifactAccessInput{Rule: spec.RuleMachine, MachineID: f.a.MachineID})
+	f.setLevel(t, permissiondomain.LevelSameMachine)
+	_ = f.Permission.SetArtifactAccess(ctx, f.owner, up.ArtifactID, permission.ArtifactAccessInput{Rule: permissiondomain.RuleMachine, MachineID: f.a.MachineID})
 	if !readable(t, f, f.a, up.ArtifactID, kernel.KindForbidden) {
 		t.Fatal("a machine rule opens it below level 4")
 	}
-	if p := f.page(t, spec.LibraryQuery{Also: spec.AlsoReadable}); len(p.Items) != 1 {
+	if p := f.page(t, library.Query{Also: librarydomain.AlsoReadable}); len(p.Items) != 1 {
 		t.Fatalf("it counts as readable beyond the level: %+v", p.Items)
 	}
-	_ = f.Permission.SetArtifactAccess(ctx, f.owner, up.ArtifactID, spec.ArtifactAccessInput{Rule: spec.RuleFollow, Hidden: true})
+	_ = f.Permission.SetArtifactAccess(ctx, f.owner, up.ArtifactID, permission.ArtifactAccessInput{Rule: permissiondomain.RuleFollow, Hidden: true})
 	if readable(t, f, f.a, up.ArtifactID, kernel.KindNotFound) {
 		t.Fatal("Hidden looks missing")
 	}
@@ -122,14 +124,14 @@ func TestAttachToReplyGrantsTheMachine(t *testing.T) {
 	_, sibling := f.Session(t, f.mk, "session-2")
 	_, mac := f.Session(t, f.Machine(t, "macbook"), "mac-1")
 	thread := f.post(t, "Checkout")
-	q, err := f.Library.Ask(ctx, f.a, spec.AskInput{ThreadID: thread, Text: "Which colours?", RetryID: "q1"})
+	q, err := f.Library.Ask(ctx, f.a, library.AskInput{ThreadID: thread, Text: "Which colours?", RetryID: "q1"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if readable(t, f, f.a, up.ArtifactID, kernel.KindForbidden) {
 		t.Fatal("level 2 does not cover the owner's upload")
 	}
-	ans, err := f.Library.Answer(ctx, f.owner, q.QuestionID, spec.AnswerInput{Text: "See the guide",
+	ans, err := f.Library.Answer(ctx, f.owner, q.QuestionID, library.AnswerInput{Text: "See the guide",
 		Artifacts: []string{up.ArtifactID, up.ArtifactID}})
 	if err != nil {
 		t.Fatal(err)
@@ -144,8 +146,8 @@ func TestAttachToReplyGrantsTheMachine(t *testing.T) {
 		}
 	}
 	gs, _ := f.Permission.Grants(ctx, f.owner)
-	if len(gs.Grants) != 1 || gs.Grants[0].Origin != spec.OriginReply || gs.Grants[0].ReplyID != ans.ReplyID ||
-		gs.Grants[0].Scope != spec.ScopeMachine || gs.Grants[0].SubjectID != f.a.MachineID {
+	if len(gs.Grants) != 1 || gs.Grants[0].Origin != permissiondomain.OriginReply || gs.Grants[0].ReplyID != ans.ReplyID ||
+		gs.Grants[0].Scope != permissiondomain.ScopeMachine || gs.Grants[0].SubjectID != f.a.MachineID {
 		t.Fatalf("one grant from the reply: %+v", gs)
 	}
 	in, err := f.Library.Responses(ctx, f.a)
@@ -160,7 +162,7 @@ func TestAttachToReplyGrantsTheMachine(t *testing.T) {
 func attachAgainKeepsOneGrant(t *testing.T, f *fixture, thread, artifact string) {
 	t.Helper()
 	posts, _ := f.Library.ThreadView(ctx, f.owner, thread)
-	if _, err := f.Library.AddReply(ctx, f.owner, spec.ReplyInput{PostID: posts.Posts[0].ID, Kind: spec.ReplyNote, Text: "again",
+	if _, err := f.Library.AddReply(ctx, f.owner, library.ReplyInput{PostID: posts.Posts[0].ID, Kind: librarydomain.ReplyNote, Text: "again",
 		Artifacts: []string{artifact}}); err != nil {
 		t.Fatal(err)
 	}
@@ -176,7 +178,7 @@ func TestAttachToReplyRefusals(t *testing.T) {
 	thread := f.post(t, "Checkout")
 	view, _ := f.Library.ThreadView(ctx, f.owner, thread)
 	note := func(post string, ids ...string) error {
-		_, err := f.Library.AddReply(ctx, f.owner, spec.ReplyInput{PostID: post, Kind: spec.ReplyNote, Text: "see", Artifacts: ids})
+		_, err := f.Library.AddReply(ctx, f.owner, library.ReplyInput{PostID: post, Kind: librarydomain.ReplyNote, Text: "see", Artifacts: ids})
 		return err
 	}
 	if err := note(view.Posts[0].ID, other); !kernel.Is(err, kernel.KindInvalid) {

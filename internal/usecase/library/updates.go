@@ -3,11 +3,10 @@ package library
 import (
 	"context"
 	"fmt"
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
-	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
 
 // New versions of what an agent read (R19): the agent acknowledges the
@@ -22,7 +21,7 @@ const maxUpdates = 50
 
 // updates lists new versions of artifacts the session read and can still
 // read. The policy is loaded only when there is something to report.
-func (s *Service) updates(ctx context.Context, a Actor) ([]spec.ArtifactUpdate, error) {
+func (s *Service) updates(ctx context.Context, a Actor) ([]ArtifactUpdate, error) {
 	rows, err := s.store.ArtifactUpdates(ctx, a.Owner, a.SessionID, maxUpdates)
 	if err != nil || len(rows) == 0 {
 		return nil, err
@@ -31,21 +30,21 @@ func (s *Service) updates(ctx context.Context, a Actor) ([]spec.ArtifactUpdate, 
 	if err != nil {
 		return nil, err
 	}
-	var out []spec.ArtifactUpdate
+	var out []ArtifactUpdate
 	for i := range rows {
 		row := &rows[i]
-		if row.owns(a) || p.Decide(row.Artifact()) != permission.Read {
+		if row.owns(a) || p.Decide(row.Artifact()) != permissiondomain.Read {
 			continue
 		}
 		v := row.NextSeq - 1
-		out = append(out, spec.ArtifactUpdate{ArtifactVersion: spec.ArtifactVersion{ArtifactID: row.ID, Version: v},
+		out = append(out, ArtifactUpdate{ArtifactVersion: ArtifactVersion{ArtifactID: row.ID, Version: v},
 			Title: row.Title, Text: fmt.Sprintf("%s: version %d", row.Title, v)})
 	}
 	return out, nil
 }
 
 // recordSeen records the versions the agent acknowledged being told about.
-func (s *Service) recordSeen(ctx context.Context, a Actor, versions []spec.ArtifactVersion) error {
+func (s *Service) recordSeen(ctx context.Context, a Actor, versions []ArtifactVersion) error {
 	if len(versions) > maxUpdates {
 		return kernel.Invalid("acknowledge at most %d versions at once", maxUpdates)
 	}
@@ -54,7 +53,7 @@ func (s *Service) recordSeen(ctx context.Context, a Actor, versions []spec.Artif
 		if v.ArtifactID == "" || v.Version < 1 {
 			return kernel.Invalid("a version needs an artifact id and a number from 1")
 		}
-		if err := s.store.RecordRead(ctx, a.Owner, a.SessionID, ReadVersion{ArtifactID: v.ArtifactID, Version: v.Version}, now); err != nil {
+		if err := s.store.RecordRead(ctx, a.Owner, a.SessionID, ReadVersion(v), now); err != nil {
 			return err
 		}
 	}
@@ -63,7 +62,7 @@ func (s *Service) recordSeen(ctx context.Context, a Actor, versions []spec.Artif
 
 // Acknowledge is responses-ack: replies up to the cursor and by id, and the
 // new versions the agent was told about.
-func (s *Service) Acknowledge(ctx context.Context, a Actor, in spec.AckInput) error {
+func (s *Service) Acknowledge(ctx context.Context, a Actor, in AckInput) error {
 	if err := s.AckReplies(ctx, a, in.Cursor, in.ReplyIDs); err != nil {
 		return err
 	}
@@ -71,7 +70,7 @@ func (s *Service) Acknowledge(ctx context.Context, a Actor, in spec.AckInput) er
 }
 
 // withUpdates adds the new versions to the inbox's next step.
-func withUpdates(step string, ups []spec.ArtifactUpdate) string {
+func withUpdates(step string, ups []ArtifactUpdate) string {
 	if len(ups) == 0 {
 		return step
 	}
