@@ -143,9 +143,13 @@ func (b *backend) List(ctx context.Context) (any, error) {
 }
 
 // Open reads an artifact or asks for it; a cloud agent gets its files by
-// signed link itself.
+// signed link itself, so the version it read is acknowledged at once.
 func (b *backend) Open(ctx context.Context, in mcptools.OpenArgs) (any, error) {
-	return mcptools.Open(ctx, opener{b: b}, in.Artifact, in.Reason, in.Wait())
+	out, err := mcptools.Open(ctx, opener{b: b}, in.Artifact, in.Reason, in.Wait())
+	if err != nil || out.Content == nil || out.Content.Version == 0 {
+		return out, err
+	}
+	return out, b.d.Library.Acknowledge(ctx, b.actor(), mcptools.OpenedVersion(out.Content))
 }
 
 // opener reaches artifacts through the library as the backend's session.

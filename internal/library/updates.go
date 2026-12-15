@@ -10,9 +10,11 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
-// New versions of what an agent read (R19): opening an artifact records the
-// version the session read; `cadenza inbox` reports newer versions of those
-// it can still read, once each (acknowledging them records them too).
+// New versions of what an agent read (R19): the agent acknowledges the
+// version it opened (responses-ack with versions, which `cadenza open` sends
+// once its files are saved, so reading stays a read); `cadenza inbox` reports
+// newer versions of those it can still read, once each (acknowledging them
+// records them too).
 
 // maxUpdates bounds how many new versions one inbox reports, and how many
 // one acknowledgement records.

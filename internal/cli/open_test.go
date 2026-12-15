@@ -31,6 +31,7 @@ func readable(f *fakeAPI) {
 		body := "bytes of " + sha[:1]
 		f.handle("GET /blob/"+sha, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(body)) })
 	}
+	f.answer("POST /v1/responses/ack", map[string]bool{"ok": true})
 }
 
 // askOnly makes the artifact listed but not readable, and the request wait.
@@ -61,6 +62,11 @@ func TestOpenReadablePrintsAndSavesFiles(t *testing.T) {
 	}
 	if f.called("POST "+openPath+"/request") != 0 {
 		t.Fatal("a readable artifact needs no request")
+	}
+	var ack spec.AckInput
+	f.body("POST /v1/responses/ack", &ack)
+	if len(ack.Versions) != 1 || ack.Versions[0] != (spec.ArtifactVersion{ArtifactID: openID, Version: 2}) {
+		t.Fatalf("the version read is acknowledged once files are saved: %+v", ack)
 	}
 }
 

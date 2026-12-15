@@ -305,11 +305,7 @@ func (s *Service) ReadArtifact(ctx context.Context, a Actor, id string) (spec.Ar
 	for _, p := range posts {
 		out.Posts = append(out.Posts, postView(p))
 	}
-	// Remembered so the inbox can say when a newer version comes (R19).
-	if out.Version > 0 && !t.owns(a) {
-		err = s.store.RecordRead(ctx, a.Owner, a.SessionID, ReadVersion{ArtifactID: id, Version: out.Version}, s.clock.Now())
-	}
-	return out, err
+	return out, nil
 }
 
 // AccessRequestState is where the agent's own access request stands.

@@ -124,6 +124,12 @@ func Acknowledgement(out spec.ResponsesOutput) spec.AckInput {
 	return in
 }
 
+// OpenedVersion acknowledges the version of an artifact the agent opened,
+// so the inbox tells it of newer ones (R19).
+func OpenedVersion(c *spec.ArtifactContent) spec.AckInput {
+	return spec.AckInput{Versions: []spec.ArtifactVersion{{ArtifactID: c.Artifact.ID, Version: c.Version}}}
+}
+
 // MatchTitle returns the artifacts titled title, ignoring case; with none,
 // those whose title contains it.
 func MatchTitle(list []spec.ArtifactEntry, title string) []spec.ArtifactEntry {

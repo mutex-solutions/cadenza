@@ -18,6 +18,10 @@ func TestInboxReportsNewVersionsOfWhatTheAgentRead(t *testing.T) {
 	if err != nil || c.Version != 1 || len(c.Posts) != 1 {
 		t.Fatalf("read: %+v %v", c, err)
 	}
+	// As `cadenza open` does once the files are saved.
+	if err := f.Library.Acknowledge(ctx, reader, spec.AckInput{Versions: []spec.ArtifactVersion{{ArtifactID: first.ThreadID, Version: c.Version}}}); err != nil {
+		t.Fatal(err)
+	}
 	if resp, _ := f.Library.Responses(ctx, reader); len(resp.Updates) != 0 {
 		t.Fatalf("nothing new yet: %+v", resp.Updates)
 	}

@@ -136,7 +136,8 @@ type opened struct {
 }
 
 // showOpened saves the latest version's files under
-// .cadenza/artifacts/<id>/ and returns what to print.
+// .cadenza/artifacts/<id>/, then acknowledges the version so the inbox can
+// tell of newer ones (R19), and returns what to print.
 func (a *App) showOpened(ctx context.Context, c *client, res mcptools.Opened) (opened, error) {
 	ct := res.Content
 	out := opened{Status: res.Status, Artifact: ct.Artifact, Version: ct.Version}
@@ -157,5 +158,5 @@ func (a *App) showOpened(ctx context.Context, c *client, res mcptools.Opened) (o
 		}
 		out.Files = append(out.Files, p)
 	}
-	return out, nil
+	return out, c.call(ctx, "responses-ack", nil, nil, mcptools.OpenedVersion(ct), nil)
 }
