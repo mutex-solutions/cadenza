@@ -149,8 +149,8 @@ func (a *API) wrap(e spec.Endpoint, h handler) http.Handler {
 			return
 		}
 		p, err := a.authenticate(r, e.Auth)
-		if err == nil && e.Guard == spec.GuardAdmin && !p.Admin() {
-			err = kernel.Forbidden("only admins can do this").WithFix("ask the server's owner or an admin")
+		if err == nil {
+			err = checkPersonGuard(e.Guard, p)
 		}
 		if err != nil {
 			writeErr(w, a.d.Log, err)
