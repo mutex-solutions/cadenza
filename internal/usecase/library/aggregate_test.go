@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
@@ -108,7 +109,7 @@ func TestContinuableBy(t *testing.T) {
 	stranger := other
 	stranger.Owner = "o_2"
 	canvas := *th
-	canvas.Author = spec.AuthorOwner
+	canvas.Author = permissiondomain.AuthorOwner
 	cases := []struct {
 		name string
 		th   *Thread

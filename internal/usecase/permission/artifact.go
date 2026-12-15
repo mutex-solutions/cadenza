@@ -1,8 +1,8 @@
 package permission
 
 import (
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 // Author is who made an artifact.
@@ -10,8 +10,8 @@ type Author string
 
 // The authors.
 const (
-	AuthorAgent Author = spec.AuthorAgent
-	AuthorOwner Author = spec.AuthorOwner
+	AuthorAgent Author = permissiondomain.AuthorAgent
+	AuthorOwner Author = permissiondomain.AuthorOwner
 )
 
 // Artifact is what the check needs to know about an artifact. The library

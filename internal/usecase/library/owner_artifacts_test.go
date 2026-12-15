@@ -5,11 +5,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
+	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
 
 // upload adds a file the owner uploaded as one artifact.
@@ -102,7 +104,7 @@ func TestUploadsAreYours(t *testing.T) {
 	f.post(t, "Checkout")
 	up := f.upload(t, "Mockups", "m")
 	p := f.page(t, spec.LibraryQuery{Who: spec.WhoYours})
-	if len(p.Items) != 1 || p.Items[0].ID != up.ArtifactID || p.Items[0].Author != spec.AuthorOwner || p.Counts.Matching != 1 ||
+	if len(p.Items) != 1 || p.Items[0].ID != up.ArtifactID || p.Items[0].Author != permissiondomain.AuthorOwner || p.Counts.Matching != 1 ||
 		p.Counts.Total != 2 {
 		t.Fatalf("Yours keeps it: %+v", p)
 	}
@@ -157,7 +159,7 @@ func TestUploadRefusals(t *testing.T) {
 // R3: drafts are private; agents see a canvas only once it is published.
 func TestDraftsArePrivate(t *testing.T) {
 	f := setup(t)
-	f.setLevel(t, spec.LevelEverything)
+	f.setLevel(t, permissiondomain.LevelEverything)
 	img := f.Upload("chart.webp", media.TypeWebP, []byte("chart"))
 	d, err := f.Library.SaveDraft(ctx, f.owner, spec.DraftInput{Title: "Copy rules", Body: "![c](file:" + img.SHA256 + ")",
 		Files: []media.FileRef{img}})
@@ -186,7 +188,7 @@ func TestDraftsArePrivate(t *testing.T) {
 // R3: each publish is a version; agents read only the latest one.
 func TestCanvasVersions(t *testing.T) {
 	f := setup(t)
-	f.setLevel(t, spec.LevelEverything)
+	f.setLevel(t, permissiondomain.LevelEverything)
 	v1 := f.canvas(t, "Copy rules", "Draft one")
 	draft := f.saveTwice(t, v1.ArtifactID)
 	got, err := f.Library.ReadArtifact(ctx, f.a, v1.ArtifactID)
@@ -228,7 +230,7 @@ func (f *fixture) saveTwice(t *testing.T, canvas string) string {
 // neither linkable nor attachable any more (Fable's review of #49).
 func TestDroppedFilesCloseWithTheVersion(t *testing.T) {
 	f := setup(t)
-	f.setLevel(t, spec.LevelEverything)
+	f.setLevel(t, permissiondomain.LevelEverything)
 	img := f.Upload("chart.webp", media.TypeWebP, []byte("old chart"))
 	d, _ := f.Library.SaveDraft(ctx, f.owner, spec.DraftInput{Title: "Plan", Body: "v1", Files: []media.FileRef{img}})
 	v1, err := f.Library.PublishDraft(ctx, f.owner, d.ID)
@@ -339,9 +341,9 @@ func TestRename(t *testing.T) {
 // included, until it is published again as it was.
 func TestUnpublish(t *testing.T) {
 	f := setup(t)
-	f.setLevel(t, spec.LevelEverything)
+	f.setLevel(t, permissiondomain.LevelEverything)
 	up := f.upload(t, "Mockups", "m")
-	if _, err := f.Permission.AddGrant(ctx, f.owner, spec.GrantInput{ArtifactID: up.ArtifactID, Scope: spec.ScopeSession,
+	if _, err := f.Permission.AddGrant(ctx, f.owner, permission.GrantInput{ArtifactID: up.ArtifactID, Scope: permissiondomain.ScopeSession,
 		SubjectID: f.a.SessionID}); err != nil {
 		t.Fatal(err)
 	}

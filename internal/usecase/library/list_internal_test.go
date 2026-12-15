@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
 
@@ -33,7 +33,7 @@ func TestHiddenRowsDontTakeListSlots(t *testing.T) {
 	repo := &pageRepo{}
 	var hidden []permission.Setting
 	for i := range 5 {
-		th := Thread{ID: fmt.Sprintf("t_%d", i), Owner: "o_1", Author: spec.AuthorAgent, MachineID: "m_1", SessionID: "s_9"}
+		th := Thread{ID: fmt.Sprintf("t_%d", i), Owner: "o_1", Author: permissiondomain.AuthorAgent, MachineID: "m_1", SessionID: "s_9"}
 		repo.rows = append(repo.rows, ThreadRow{Thread: th})
 		if i < 3 {
 			hidden = append(hidden, permission.Setting{ArtifactID: th.ID, Hidden: true})
@@ -94,7 +94,7 @@ func agentThreadReads(t *testing.T, mine, idle int) int {
 	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
 	repo := &machineRepo{}
 	for i := range mine + idle {
-		th := Thread{ID: fmt.Sprintf("t_%d", i), Owner: "o_1", Author: spec.AuthorAgent, MachineID: "m_1", SessionID: "s_1"}
+		th := Thread{ID: fmt.Sprintf("t_%d", i), Owner: "o_1", Author: permissiondomain.AuthorAgent, MachineID: "m_1", SessionID: "s_1"}
 		var h Holder
 		if i >= mine {
 			th.SessionID = "s_old"

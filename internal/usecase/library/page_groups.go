@@ -3,12 +3,13 @@ package library
 import (
 	"sort"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 // Groups returns the row's group keys for each Group by choice (R87).
 func (r PageRow) Groups() spec.LibraryGroups {
-	if r.Author == spec.AuthorOwner {
+	if r.Author == permissiondomain.AuthorOwner {
 		return spec.LibraryGroups{Machine: spec.GroupYours, Author: spec.GroupYours}
 	}
 	return spec.LibraryGroups{Machine: spec.GroupMachinePrefix + r.MachineID, Author: spec.GroupAgents}
@@ -38,7 +39,7 @@ func FoldCounts(rows []CountRow) spec.LibraryCounts {
 		row := PageRow{ThreadRow: ThreadRow{Thread: Thread{MachineID: r.MachineID, Author: r.Author}}}
 		g := row.Groups()
 		m := group(machines, g.Machine)
-		if r.Author != spec.AuthorOwner {
+		if r.Author != permissiondomain.AuthorOwner {
 			m.Name = r.MachineName
 			paired[g.Machine] = r.PairedAt
 		}

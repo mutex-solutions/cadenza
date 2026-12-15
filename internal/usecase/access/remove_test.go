@@ -3,6 +3,8 @@ package access_test
 import (
 	"testing"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
@@ -23,10 +25,10 @@ func TestRemoveMachineEndsItsAccess(t *testing.T) {
 	ref := e.UploadAs(t, author, "a.html", media.TypeHTML, []byte("<p>a"))
 	one, _ := e.Library.Show(ctx, author, spec.ShowInput{Title: "one", RetryID: "r1", Attachments: []spec.Attachment{{File: &ref}}})
 	two, _ := e.Library.Show(ctx, author, spec.ShowInput{Title: "two", NewThread: true, RetryID: "r2", Attachments: []spec.Attachment{{File: &ref}}})
-	for _, g := range []spec.GrantInput{
-		{ArtifactID: one.ThreadID, Scope: spec.ScopeSession, SubjectID: reader.SessionID},
-		{ArtifactID: one.ThreadID, Scope: spec.ScopeMachine, SubjectID: reader.MachineID},
-		{ArtifactID: one.ThreadID, Scope: spec.ScopeMachine, SubjectID: other.MachineID},
+	for _, g := range []permission.GrantInput{
+		{ArtifactID: one.ThreadID, Scope: permissiondomain.ScopeSession, SubjectID: reader.SessionID},
+		{ArtifactID: one.ThreadID, Scope: permissiondomain.ScopeMachine, SubjectID: reader.MachineID},
+		{ArtifactID: one.ThreadID, Scope: permissiondomain.ScopeMachine, SubjectID: other.MachineID},
 	} {
 		if _, err := e.Permission.AddGrant(ctx, owner, g); err != nil {
 			t.Fatal(err)
@@ -34,7 +36,7 @@ func TestRemoveMachineEndsItsAccess(t *testing.T) {
 	}
 	v := permission.Viewer{Owner: owner, MachineID: reader.MachineID, SessionID: reader.SessionID}
 	art := permission.Artifact{ID: two.ThreadID, Owner: owner, Author: permission.AuthorAgent, MachineID: author.MachineID, SessionID: author.SessionID}
-	if out, err := e.Permission.Request(ctx, v, art, "need it"); err != nil || out.Status != spec.OpenWaiting {
+	if out, err := e.Permission.Request(ctx, v, art, "need it"); err != nil || out.Status != permissiondomain.OpenWaiting {
 		t.Fatalf("request: %+v %v", out, err)
 	}
 	before, _ := e.Store.Events().LatestSeq(ctx, owner)
@@ -52,7 +54,7 @@ func TestRemoveMachineEndsItsAccess(t *testing.T) {
 	for _, ev := range evs {
 		counts[ev.Kind]++
 	}
-	if counts[spec.EventAccessRevoked] != 2 || counts[spec.EventAccessDecided] != 1 || counts[spec.EventMachineChanged] != 1 {
+	if counts[eventlogdomain.EventAccessRevoked] != 2 || counts[eventlogdomain.EventAccessDecided] != 1 || counts[spec.EventMachineChanged] != 1 {
 		t.Fatalf("events %+v", evs)
 	}
 	if _, err := e.Permission.Request(ctx, v, art, "again"); !kernel.Is(err, kernel.KindUnauthorized) {

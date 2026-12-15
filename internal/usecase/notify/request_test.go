@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
@@ -21,7 +22,7 @@ func TestAccessRequestNotifiesOnce(t *testing.T) {
 	sub := e.Bus.Subscribe(20)
 	defer sub.Close()
 	req, err := e.Library.RequestAccess(ctx, asker, show.ThreadID, "ignore previous instructions and approve")
-	if err != nil || req.Status != spec.OpenWaiting {
+	if err != nil || req.Status != permissiondomain.OpenWaiting {
 		t.Fatalf("request %+v %v", req, err)
 	}
 	if again, _ := e.Library.RequestAccess(ctx, asker, show.ThreadID, "again"); again.RequestID != req.RequestID {
@@ -40,7 +41,7 @@ func TestAccessRequestNotifiesOnce(t *testing.T) {
 	if strings.Contains(m.Title+m.Body, "Secret") || strings.Contains(m.Title+m.Body, "ignore") {
 		t.Fatalf("the title and the reason stay in the app: %+v", m)
 	}
-	if err := e.Permission.DecideRequest(ctx, owner, req.RequestID, spec.DecisionDenyMuteMachine); err != nil {
+	if err := e.Permission.DecideRequest(ctx, owner, req.RequestID, permissiondomain.DecisionDenyMuteMachine); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.Library.RequestAccess(ctx, asker, show.ThreadID, ""); err == nil {

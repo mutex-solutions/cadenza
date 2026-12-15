@@ -9,7 +9,6 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 type memRepo struct {
@@ -58,20 +57,20 @@ type fakeBlobs struct {
 
 func (f *fakeBlobs) VerifiesHash() bool { return !f.anyHash }
 
-func (f *fakeBlobs) PresignPut(_ context.Context, ref media.FileRef, ttl time.Duration) (spec.Upload, error) {
+func (f *fakeBlobs) PresignPut(_ context.Context, ref media.FileRef, ttl time.Duration) (Upload, error) {
 	if f.fail {
-		return spec.Upload{}, errors.New("down")
+		return Upload{}, errors.New("down")
 	}
 	f.puts++
-	return spec.Upload{SHA256: ref.SHA256, URL: "https://s3/" + ref.SHA256, Method: "PUT"}, nil
+	return Upload{SHA256: ref.SHA256, URL: "https://s3/" + ref.SHA256, Method: "PUT"}, nil
 }
 
-func (f *fakeBlobs) PresignGet(_ context.Context, sha, typ, name string, ttl time.Duration) (spec.FileURL, error) {
+func (f *fakeBlobs) PresignGet(_ context.Context, sha, typ, name string, ttl time.Duration) (FileURL, error) {
 	f.getTTL = ttl
 	if f.fail {
-		return spec.FileURL{}, errors.New("down")
+		return FileURL{}, errors.New("down")
 	}
-	return spec.FileURL{URL: "https://s3/" + sha + "?type=" + typ + "&name=" + name}, nil
+	return FileURL{URL: "https://s3/" + sha + "?type=" + typ + "&name=" + name}, nil
 }
 
 func (f *fakeBlobs) Stat(_ context.Context, sha string) (int64, bool, error) {

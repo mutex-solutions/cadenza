@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 // memStore is a hand-written in-memory Store for service tests. Its
@@ -151,11 +151,11 @@ func (m *memStore) SessionLive(_ context.Context, _ kernel.OwnerID, id string) (
 // live only in its own scope.
 func (m *memStore) SubjectLive(ctx context.Context, owner kernel.OwnerID, scope, id string) (bool, error) {
 	switch scope {
-	case spec.ScopeSession:
+	case permissiondomain.ScopeSession:
 		_, known := m.sessions[id]
 		live, err := m.SessionLive(ctx, owner, id)
 		return known && live, err
-	case spec.ScopeMachine:
+	case permissiondomain.ScopeMachine:
 		return m.machines[id] && !m.dead[id], nil
 	}
 	return false, kernel.Invalid("unknown scope %q", scope)
@@ -163,7 +163,7 @@ func (m *memStore) SubjectLive(ctx context.Context, owner kernel.OwnerID, scope,
 
 func (m *memStore) CreateRequest(_ context.Context, r *Request) error {
 	for _, x := range m.requests {
-		if x.SessionID == r.SessionID && x.ArtifactID == r.ArtifactID && x.Status == spec.RequestOpen {
+		if x.SessionID == r.SessionID && x.ArtifactID == r.ArtifactID && x.Status == permissiondomain.RequestOpen {
 			return kernel.Conflict("an open request exists")
 		}
 	}
@@ -186,7 +186,7 @@ func (m *memStore) GetRequest(_ context.Context, _ kernel.OwnerID, id string) (*
 
 // UpdateRequest changes only an open request, as the stores do.
 func (m *memStore) UpdateRequest(_ context.Context, r *Request) error {
-	if cur, ok := m.requests[r.ID]; !ok || cur.Status != spec.RequestOpen {
+	if cur, ok := m.requests[r.ID]; !ok || cur.Status != permissiondomain.RequestOpen {
 		return kernel.Conflict("the request was answered or closed meanwhile")
 	}
 	c := *r
@@ -196,7 +196,7 @@ func (m *memStore) UpdateRequest(_ context.Context, r *Request) error {
 
 func (m *memStore) OpenRequest(_ context.Context, _ kernel.OwnerID, sessionID, artifactID string) (*Request, error) {
 	for _, r := range m.requests {
-		if r.SessionID == sessionID && r.ArtifactID == artifactID && r.Status == spec.RequestOpen {
+		if r.SessionID == sessionID && r.ArtifactID == artifactID && r.Status == permissiondomain.RequestOpen {
 			c := *r
 			return &c, nil
 		}
@@ -207,7 +207,7 @@ func (m *memStore) OpenRequest(_ context.Context, _ kernel.OwnerID, sessionID, a
 func (m *memStore) CountOpenRequests(_ context.Context, _ kernel.OwnerID, sessionID, machineID string, now time.Time) (int, int, error) {
 	var s, mm int
 	for _, r := range m.requests {
-		if r.StatusAt(now) != spec.RequestOpen {
+		if r.StatusAt(now) != permissiondomain.RequestOpen {
 			continue
 		}
 		if r.SessionID == sessionID {
@@ -223,12 +223,12 @@ func (m *memStore) CountOpenRequests(_ context.Context, _ kernel.OwnerID, sessio
 func (m *memStore) ListOpenRequests(_ context.Context, _ kernel.OwnerID, now time.Time) ([]RequestRow, error) {
 	var out []RequestRow
 	for _, r := range m.requests {
-		if r.StatusAt(now) != spec.RequestOpen {
+		if r.StatusAt(now) != permissiondomain.RequestOpen {
 			continue
 		}
 		row := RequestRow{Request: *r}
 		for _, d := range m.requests {
-			if d.Status == spec.RequestDenied && d.ArtifactID == r.ArtifactID && d.MachineID == r.MachineID && d.DecidedAt != nil {
+			if d.Status == permissiondomain.RequestDenied && d.ArtifactID == r.ArtifactID && d.MachineID == r.MachineID && d.DecidedAt != nil {
 				row.DeniedAt = *d.DecidedAt
 			}
 		}
@@ -271,7 +271,7 @@ func (m *memStore) ListMutes(context.Context, kernel.OwnerID) ([]Mute, error) {
 
 func (m *memStore) Muted(_ context.Context, _ kernel.OwnerID, sessionID, machineID string) (bool, error) {
 	for _, mu := range m.mutes {
-		if (mu.Scope == spec.ScopeSession && mu.SubjectID == sessionID) || (mu.Scope == spec.ScopeMachine && mu.SubjectID == machineID) {
+		if (mu.Scope == permissiondomain.ScopeSession && mu.SubjectID == sessionID) || (mu.Scope == permissiondomain.ScopeMachine && mu.SubjectID == machineID) {
 			return true, nil
 		}
 	}

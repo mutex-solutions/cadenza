@@ -144,7 +144,7 @@ const (
 func (s *Service) Handle(ctx context.Context, e eventlogdomain.Event) error {
 	var body string
 	switch e.Kind {
-	case spec.EventQuestionAsked, spec.EventPostAdded, spec.EventThreadReady, spec.EventAccessRequested:
+	case spec.EventQuestionAsked, spec.EventPostAdded, spec.EventThreadReady, eventlogdomain.EventAccessRequested:
 	default:
 		return nil
 	}
@@ -153,7 +153,7 @@ func (s *Service) Handle(ctx context.Context, e eventlogdomain.Event) error {
 		return err
 	}
 	switch e.Kind {
-	case spec.EventAccessRequested:
+	case eventlogdomain.EventAccessRequested:
 		body = bodyRequest
 	case spec.EventQuestionAsked:
 		body = questionBody(info)
@@ -172,7 +172,7 @@ func (s *Service) Handle(ctx context.Context, e eventlogdomain.Event) error {
 		body = "Finished: ready for your review."
 	}
 	msg := Message{Title: Title(info.Agent, info.Machine, info.Title), Body: body, ThreadID: e.ThreadID, URL: "/t/" + e.ThreadID}
-	if e.Kind == spec.EventAccessRequested {
+	if e.Kind == eventlogdomain.EventAccessRequested {
 		msg.Data = map[string]string{"request": e.RefID}
 	}
 	_, err = s.sendAll(ctx, e.Owner, msg, e.ThreadID)

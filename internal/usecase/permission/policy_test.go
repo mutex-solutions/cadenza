@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 )
 
 const owner = "o_1"
@@ -81,7 +81,7 @@ func TestHiddenOpensOnlyWithAGrant(t *testing.T) {
 			t.Errorf("level %d: hidden is %s, want unseen", l, d)
 		}
 	}
-	g := mustGrant(t, spec.ScopeSession, "s_2", post.ID)
+	g := mustGrant(t, permissiondomain.ScopeSession, "s_2", post.ID)
 	if d := NewPolicy(s2, LevelOwnWork, hidden, []Grant{*g}).Decide(post); d != Read {
 		t.Fatalf("a grant must open a hidden artifact, got %s", d)
 	}
@@ -107,19 +107,19 @@ func TestRules(t *testing.T) {
 		viewer   Viewer
 		want     Decision
 	}{
-		{"only you narrows level 4", rule(spec.RuleOwnerOnly, ""), LevelEverything, s2, Ask},
-		{"only you still lets the author read", rule(spec.RuleOwnerOnly, ""), LevelEverything, s1, Read},
-		{"one machine widens level 1", rule(spec.RuleMachine, "m_mac"), LevelOwnWork, s3, Read},
-		{"one machine narrows level 3", rule(spec.RuleMachine, "m_mac"), LevelAllAgents, s2, Ask},
-		{"all agents widens level 1", rule(spec.RuleAllAgents, ""), LevelOwnWork, s3, Read},
-		{"follow is the level", rule(spec.RuleFollow, ""), LevelSameMachine, s3, Ask},
+		{"only you narrows level 4", rule(permissiondomain.RuleOwnerOnly, ""), LevelEverything, s2, Ask},
+		{"only you still lets the author read", rule(permissiondomain.RuleOwnerOnly, ""), LevelEverything, s1, Read},
+		{"one machine widens level 1", rule(permissiondomain.RuleMachine, "m_mac"), LevelOwnWork, s3, Read},
+		{"one machine narrows level 3", rule(permissiondomain.RuleMachine, "m_mac"), LevelAllAgents, s2, Ask},
+		{"all agents widens level 1", rule(permissiondomain.RuleAllAgents, ""), LevelOwnWork, s3, Read},
+		{"follow is the level", rule(permissiondomain.RuleFollow, ""), LevelSameMachine, s3, Ask},
 	}
 	for _, c := range cases {
 		if got := NewPolicy(c.viewer, c.level, c.settings, nil).Decide(post); got != c.want {
 			t.Errorf("%s: %s, want %s", c.name, got, c.want)
 		}
 	}
-	all := rule(spec.RuleAllAgents, "")
+	all := rule(permissiondomain.RuleAllAgents, "")
 	if d := NewPolicy(s3, LevelOwnWork, all, nil).Decide(canvas); d != Ask {
 		t.Errorf("a rule on one artifact must not open another: %s", d)
 	}
@@ -127,8 +127,8 @@ func TestRules(t *testing.T) {
 
 // Grants open what the level doesn't, for the session or machine they name.
 func TestGrants(t *testing.T) {
-	session := mustGrant(t, spec.ScopeSession, "s_3", canvas.ID)
-	machine := mustGrant(t, spec.ScopeMachine, "m_mac", canvas.ID)
+	session := mustGrant(t, permissiondomain.ScopeSession, "s_3", canvas.ID)
+	machine := mustGrant(t, permissiondomain.ScopeMachine, "m_mac", canvas.ID)
 	if d := NewPolicy(s3, LevelOwnWork, nil, []Grant{*session}).Decide(canvas); d != Read {
 		t.Errorf("session grant: %s", d)
 	}
@@ -153,8 +153,8 @@ func TestGrants(t *testing.T) {
 // Taking over another session's thread needs it seen, not hidden and not
 // "Only you", whatever the level or grants say.
 func TestAdoptable(t *testing.T) {
-	ownerOnly, _ := NewRule(spec.RuleOwnerOnly, "")
-	grant := mustGrant(t, spec.ScopeSession, s2.SessionID, post.ID)
+	ownerOnly, _ := NewRule(permissiondomain.RuleOwnerOnly, "")
+	grant := mustGrant(t, permissiondomain.ScopeSession, s2.SessionID, post.ID)
 	cases := []struct {
 		name     string
 		level    Level
@@ -176,7 +176,7 @@ func TestAdoptable(t *testing.T) {
 }
 
 func TestNarrowingKeepsGrants(t *testing.T) {
-	g := mustGrant(t, spec.ScopeMachine, "m_mac", post.ID)
+	g := mustGrant(t, permissiondomain.ScopeMachine, "m_mac", post.ID)
 	for _, l := range []Level{LevelEverything, LevelAllAgents, LevelSameMachine, LevelOwnWork} {
 		if d := NewPolicy(s3, l, nil, []Grant{*g}).Decide(post); d != Read {
 			t.Errorf("level %d: granted artifact is %s", l, d)
@@ -201,24 +201,24 @@ func TestParseLevel(t *testing.T) {
 }
 
 func TestNewRule(t *testing.T) {
-	if _, err := NewRule(spec.RuleMachine, ""); err == nil {
+	if _, err := NewRule(permissiondomain.RuleMachine, ""); err == nil {
 		t.Error("a machine rule needs a machine")
 	}
 	if _, err := NewRule("everyone", ""); err == nil {
 		t.Error("unknown rule accepted")
 	}
-	r, err := NewRule(spec.RuleMachine, "m_1")
-	if err != nil || r.Kind() != spec.RuleMachine || r.MachineID() != "m_1" || r.Follows() {
+	r, err := NewRule(permissiondomain.RuleMachine, "m_1")
+	if err != nil || r.Kind() != permissiondomain.RuleMachine || r.MachineID() != "m_1" || r.Follows() {
 		t.Fatalf("machine rule = %+v, %v", r, err)
 	}
-	if FollowLevel.Kind() != spec.RuleFollow || !(Setting{}).IsDefault() || (Setting{Hidden: true}).IsDefault() {
+	if FollowLevel.Kind() != permissiondomain.RuleFollow || !(Setting{}).IsDefault() || (Setting{Hidden: true}).IsDefault() {
 		t.Error("the zero setting must follow the level and be listed")
 	}
 }
 
 func mustGrant(t *testing.T, scope, subject, artifactID string) *Grant {
 	t.Helper()
-	g, err := NewGrant(GrantSpec{Owner: owner, ArtifactID: artifactID, Scope: scope, SubjectID: subject, Origin: spec.OriginDirect}, t0)
+	g, err := NewGrant(GrantSpec{Owner: owner, ArtifactID: artifactID, Scope: scope, SubjectID: subject, Origin: permissiondomain.OriginDirect}, t0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -227,20 +227,20 @@ func mustGrant(t *testing.T, scope, subject, artifactID string) *Grant {
 
 func TestNewGrantChecks(t *testing.T) {
 	bad := []GrantSpec{
-		{Owner: owner, Scope: spec.ScopeSession, SubjectID: "s", Origin: spec.OriginDirect},
-		{Owner: owner, ArtifactID: "t", Scope: "everyone", SubjectID: "s", Origin: spec.OriginDirect},
-		{Owner: owner, ArtifactID: "t", Scope: spec.ScopeMachine, Origin: spec.OriginDirect},
-		{Owner: owner, ArtifactID: "t", Scope: spec.ScopeMachine, SubjectID: "m", Origin: "magic"},
-		{Owner: owner, ArtifactID: "t", Scope: spec.ScopeMachine, SubjectID: "m", Origin: spec.OriginReply}, // which reply?
+		{Owner: owner, Scope: permissiondomain.ScopeSession, SubjectID: "s", Origin: permissiondomain.OriginDirect},
+		{Owner: owner, ArtifactID: "t", Scope: "everyone", SubjectID: "s", Origin: permissiondomain.OriginDirect},
+		{Owner: owner, ArtifactID: "t", Scope: permissiondomain.ScopeMachine, Origin: permissiondomain.OriginDirect},
+		{Owner: owner, ArtifactID: "t", Scope: permissiondomain.ScopeMachine, SubjectID: "m", Origin: "magic"},
+		{Owner: owner, ArtifactID: "t", Scope: permissiondomain.ScopeMachine, SubjectID: "m", Origin: permissiondomain.OriginReply}, // which reply?
 	}
 	for _, g := range bad {
 		if _, err := NewGrant(g, t0); err == nil {
 			t.Errorf("NewGrant(%+v) accepted", g)
 		}
 	}
-	g, err := NewGrant(GrantSpec{Owner: owner, ArtifactID: "t", Scope: spec.ScopeMachine, SubjectID: "m", Origin: spec.OriginReply,
+	g, err := NewGrant(GrantSpec{Owner: owner, ArtifactID: "t", Scope: permissiondomain.ScopeMachine, SubjectID: "m", Origin: permissiondomain.OriginReply,
 		ReplyID: "r_1"}, t0)
-	if err != nil || g.Wire().ReplyID != "r_1" || g.Wire().Origin != spec.OriginReply {
+	if err != nil || g.Wire().ReplyID != "r_1" || g.Wire().Origin != permissiondomain.OriginReply {
 		t.Fatalf("a grant from a reply names it: %+v %v", g, err)
 	}
 }
@@ -250,8 +250,8 @@ func TestNewGrantChecks(t *testing.T) {
 func TestUnpublishedIsUnseen(t *testing.T) {
 	taken := canvas
 	taken.Unpublished = true
-	rules := []Setting{{ArtifactID: canvas.ID, Rule: Rule{kind: spec.RuleAllAgents}}}
-	grants := []Grant{{Owner: owner, ArtifactID: canvas.ID, Scope: spec.ScopeSession, SubjectID: s1.SessionID}}
+	rules := []Setting{{ArtifactID: canvas.ID, Rule: Rule{kind: permissiondomain.RuleAllAgents}}}
+	grants := []Grant{{Owner: owner, ArtifactID: canvas.ID, Scope: permissiondomain.ScopeSession, SubjectID: s1.SessionID}}
 	for _, p := range []*Policy{
 		NewPolicy(s1, LevelEverything, nil, nil),
 		NewPolicy(s1, LevelOwnWork, rules, nil),

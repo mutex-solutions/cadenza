@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
@@ -30,11 +31,11 @@ func testLevelsAndSettings(t *testing.T, s Store) {
 	if set, err := r.GetArtifactSetting(ctx, owner, "t_1"); err != nil || !set.IsDefault() || set.ArtifactID != "t_1" {
 		t.Fatalf("unset setting = %+v, %v", set, err)
 	}
-	rule, _ := permission.NewRule(spec.RuleMachine, "m_mac")
+	rule, _ := permission.NewRule(permissiondomain.RuleMachine, "m_mac")
 	must(t, r.SaveArtifactSetting(ctx, owner, permission.Setting{ArtifactID: "t_1", Rule: rule, Hidden: true, UpdatedAt: t0}))
 	set, err := r.GetArtifactSetting(ctx, owner, "t_1")
 	must(t, err)
-	if set.Rule.Kind() != spec.RuleMachine || set.Rule.MachineID() != "m_mac" || !set.Hidden {
+	if set.Rule.Kind() != permissiondomain.RuleMachine || set.Rule.MachineID() != "m_mac" || !set.Hidden {
 		t.Fatalf("setting round trip: %+v", set)
 	}
 	if other, _ := r.GetArtifactSetting(ctx, "o_2", "t_1"); !other.IsDefault() {
@@ -48,22 +49,22 @@ func testLevelsAndSettings(t *testing.T, s Store) {
 
 func testGrants(t *testing.T, s Store) {
 	r := s.Permission()
-	g := newGrant(t, "t_1", spec.ScopeSession, pv1.SessionID)
+	g := newGrant(t, "t_1", permissiondomain.ScopeSession, pv1.SessionID)
 	must(t, r.CreateGrant(ctx, g))
-	if err := r.CreateGrant(ctx, newGrant(t, "t_1", spec.ScopeSession, pv1.SessionID)); !kernel.Is(err, kernel.KindConflict) {
+	if err := r.CreateGrant(ctx, newGrant(t, "t_1", permissiondomain.ScopeSession, pv1.SessionID)); !kernel.Is(err, kernel.KindConflict) {
 		t.Fatalf("the same grant twice: %v", err)
 	}
-	must(t, r.CreateGrant(ctx, newGrant(t, "t_2", spec.ScopeMachine, pv1.MachineID)))
+	must(t, r.CreateGrant(ctx, newGrant(t, "t_2", permissiondomain.ScopeMachine, pv1.MachineID)))
 	got, err := r.GetGrant(ctx, owner, g.ID)
 	must(t, err)
-	if got.ArtifactID != "t_1" || got.Scope != spec.ScopeSession || got.SubjectID != "s_1" || !got.CreatedAt.Equal(t0) {
+	if got.ArtifactID != "t_1" || got.Scope != permissiondomain.ScopeSession || got.SubjectID != "s_1" || !got.CreatedAt.Equal(t0) {
 		t.Fatalf("grant round trip: %+v", got)
 	}
 	_, err = r.GetGrant(ctx, "o_2", g.ID)
 	wantNotFound(t, err)
 	all, _ := r.ListGrants(ctx, owner, "")
 	one, _ := r.ListGrants(ctx, owner, "t_2")
-	if len(all) != 2 || len(one) != 1 || one[0].Scope != spec.ScopeMachine {
+	if len(all) != 2 || len(one) != 1 || one[0].Scope != permissiondomain.ScopeMachine {
 		t.Fatalf("lists: all %d, t_2 %d", len(all), len(one))
 	}
 	must(t, r.DeleteGrant(ctx, owner, g.ID))
@@ -77,9 +78,9 @@ func testPolicyFor(t *testing.T, s Store) {
 	must(t, r.SetLevel(ctx, owner, permission.LevelOwnWork, t0))
 	must(t, r.SaveArtifactSetting(ctx, owner, permission.Setting{ArtifactID: "t_1", Hidden: true, UpdatedAt: t0}))
 	must(t, r.SaveArtifactSetting(ctx, owner, permission.Setting{ArtifactID: "t_2", Hidden: true, UpdatedAt: t0}))
-	must(t, r.CreateGrant(ctx, newGrant(t, "t_1", spec.ScopeSession, pv1.SessionID)))
-	must(t, r.CreateGrant(ctx, newGrant(t, "t_2", spec.ScopeMachine, pv1.MachineID)))
-	must(t, r.CreateGrant(ctx, newGrant(t, "t_3", spec.ScopeSession, "s_other")))
+	must(t, r.CreateGrant(ctx, newGrant(t, "t_1", permissiondomain.ScopeSession, pv1.SessionID)))
+	must(t, r.CreateGrant(ctx, newGrant(t, "t_2", permissiondomain.ScopeMachine, pv1.MachineID)))
+	must(t, r.CreateGrant(ctx, newGrant(t, "t_3", permissiondomain.ScopeSession, "s_other")))
 	level, settings, grants, err := r.PolicyFor(ctx, pv1, "")
 	must(t, err)
 	if level != permission.LevelOwnWork || len(settings) != 2 || len(grants) != 2 {
@@ -90,7 +91,7 @@ func testPolicyFor(t *testing.T, s Store) {
 		t.Fatalf("s_2 on t_1: %+v %+v", settings, grants)
 	}
 	_, _, grants, _ = r.PolicyFor(ctx, pv2, "t_2")
-	if len(grants) != 1 || grants[0].Scope != spec.ScopeMachine || grants[0].Owner != owner {
+	if len(grants) != 1 || grants[0].Scope != permissiondomain.ScopeMachine || grants[0].Owner != owner {
 		t.Fatalf("s_2 shares vm0's machine grant on t_2: %+v", grants)
 	}
 	level, settings, grants, _ = r.PolicyFor(ctx, permission.Viewer{Owner: "o_2", MachineID: "m_vm0", SessionID: "s_1"}, "")
@@ -142,7 +143,7 @@ func testRequests(t *testing.T, s Store) {
 func testRequestDecisions(t *testing.T, s Store) {
 	r := s.Permission()
 	req, other := seedRequests(t, r)
-	if _, err := req.Decide(spec.DecisionDeny, t0.Add(time.Minute)); err != nil {
+	if _, err := req.Decide(permissiondomain.DecisionDeny, t0.Add(time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	must(t, r.UpdateRequest(ctx, req))
@@ -150,7 +151,7 @@ func testRequestDecisions(t *testing.T, s Store) {
 	wantNotFound(t, err)
 	got, err := r.GetRequest(ctx, owner, req.ID)
 	must(t, err)
-	if got.Status != spec.RequestDenied || got.DecidedAt == nil {
+	if got.Status != permissiondomain.RequestDenied || got.DecidedAt == nil {
 		t.Fatalf("decided request %+v", got)
 	}
 	again, _ := permission.NewRequest(pv1, "t_1", "", t0.Add(2*time.Minute))
@@ -168,9 +169,9 @@ func testMutes(t *testing.T, s Store) {
 	if m, err := r.Muted(ctx, owner, pv1.SessionID, pv1.MachineID); err != nil || m {
 		t.Fatalf("muted before any mute: %v %v", m, err)
 	}
-	mu, _ := permission.NewMute(owner, spec.ScopeMachine, pv1.MachineID, t0)
+	mu, _ := permission.NewMute(owner, permissiondomain.ScopeMachine, pv1.MachineID, t0)
 	must(t, r.CreateMute(ctx, mu))
-	again, _ := permission.NewMute(owner, spec.ScopeMachine, pv1.MachineID, t0)
+	again, _ := permission.NewMute(owner, permissiondomain.ScopeMachine, pv1.MachineID, t0)
 	must(t, r.CreateMute(ctx, again))
 	if list, _ := r.ListMutes(ctx, owner); len(list) != 1 || list[0].ID != mu.ID {
 		t.Fatalf("a repeated mute is kept once: %+v", list)
@@ -183,7 +184,7 @@ func testMutes(t *testing.T, s Store) {
 	}
 	got, err := r.GetMute(ctx, owner, mu.ID)
 	must(t, err)
-	if got.Scope != spec.ScopeMachine || got.SubjectID != pv1.MachineID {
+	if got.Scope != permissiondomain.ScopeMachine || got.SubjectID != pv1.MachineID {
 		t.Fatalf("mute round trip %+v", got)
 	}
 	must(t, r.DeleteMute(ctx, owner, mu.ID))
@@ -198,7 +199,7 @@ func testArtifactFiles(t *testing.T, s Store) {
 	mID, sID := seed(t, s)
 	th := library.NewThread(library.Actor{Owner: owner, SessionID: sID, MachineID: mID}, "x", t0)
 	must(t, r.CreateThread(ctx, th))
-	if got, _ := r.GetThread(ctx, owner, th.ID); got.Author != spec.AuthorAgent {
+	if got, _ := r.GetThread(ctx, owner, th.ID); got.Author != permissiondomain.AuthorAgent {
 		t.Fatalf("author %q", got.Author)
 	}
 	shaA, shaB, shaC := sha('a'), sha('b'), sha('c')
@@ -209,7 +210,7 @@ func testArtifactFiles(t *testing.T, s Store) {
 	for _, h := range []string{shaA, shaB, shaC} {
 		ts, err := r.FileThreads(ctx, owner, h)
 		must(t, err)
-		if len(ts) != 1 || ts[0].ID != th.ID || ts[0].MachineID != mID || ts[0].SessionID != sID || ts[0].Author != spec.AuthorAgent {
+		if len(ts) != 1 || ts[0].ID != th.ID || ts[0].MachineID != mID || ts[0].SessionID != sID || ts[0].Author != permissiondomain.AuthorAgent {
 			t.Fatalf("%s: %+v", h[:4], ts)
 		}
 	}
@@ -268,8 +269,8 @@ func testRevokedSessions(t *testing.T, s Store) {
 
 	r := s.Permission()
 	v := permission.Viewer{Owner: owner, MachineID: mID, SessionID: fresh.ID}
-	must(t, r.CreateGrant(ctx, newGrant(t, "t_1", spec.ScopeSession, fresh.ID)))
-	must(t, r.CreateGrant(ctx, newGrant(t, "t_2", spec.ScopeMachine, mID)))
+	must(t, r.CreateGrant(ctx, newGrant(t, "t_1", permissiondomain.ScopeSession, fresh.ID)))
+	must(t, r.CreateGrant(ctx, newGrant(t, "t_2", permissiondomain.ScopeMachine, mID)))
 	req, _ := permission.NewRequest(v, "t_3", "", t0)
 	must(t, r.CreateRequest(ctx, req))
 	ended, err := a.EndSessionAccess(ctx, owner, fresh.ID)
@@ -277,7 +278,7 @@ func testRevokedSessions(t *testing.T, s Store) {
 	if len(ended) != 2 {
 		t.Fatalf("ended %+v", ended)
 	}
-	if gs, _ := r.ListGrants(ctx, owner, ""); len(gs) != 1 || gs[0].Scope != spec.ScopeMachine {
+	if gs, _ := r.ListGrants(ctx, owner, ""); len(gs) != 1 || gs[0].Scope != permissiondomain.ScopeMachine {
 		t.Fatalf("only the session's own grants go: %+v", gs)
 	}
 	if rows, _ := r.ListOpenRequests(ctx, owner, t0); len(rows) != 0 {
@@ -329,7 +330,7 @@ func sha(c byte) string {
 func newGrant(t *testing.T, artifactID, scope, subject string) *permission.Grant {
 	t.Helper()
 	g, err := permission.NewGrant(permission.GrantSpec{Owner: owner, ArtifactID: artifactID, Scope: scope, SubjectID: subject,
-		Origin: spec.OriginDirect}, t0)
+		Origin: permissiondomain.OriginDirect}, t0)
 	must(t, err)
 	return g
 }

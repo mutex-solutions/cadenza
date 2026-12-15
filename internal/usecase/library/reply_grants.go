@@ -3,8 +3,9 @@ package library
 import (
 	"context"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
 
@@ -48,7 +49,7 @@ func (s *Service) grantAttached(ctx context.Context, r Repo, rec *recorder, t *T
 		return kernel.Invalid("%s is yours, so there is no agent to share with", t.ID).
 			WithFix("attach artifacts to a reply on an agent's work")
 	}
-	live, err := r.SubjectLive(ctx, rep.Owner, spec.ScopeMachine, t.MachineID)
+	live, err := r.SubjectLive(ctx, rep.Owner, permissiondomain.ScopeMachine, t.MachineID)
 	if err != nil {
 		return err
 	}
@@ -98,8 +99,8 @@ func (s *Service) attachable(ctx context.Context, r Repo, owner kernel.OwnerID, 
 // machineID to read artifact a, and its event.
 func (s *Service) grantForReply(ctx context.Context, r Repo, rec *recorder, a *Thread, rep *Reply, machineID string) error {
 	now := rep.CreatedAt
-	g, err := permission.NewGrant(permission.GrantSpec{Owner: a.Owner, ArtifactID: a.ID, Scope: spec.ScopeMachine,
-		SubjectID: machineID, Origin: spec.OriginReply, ReplyID: rep.ID}, now)
+	g, err := permission.NewGrant(permission.GrantSpec{Owner: a.Owner, ArtifactID: a.ID, Scope: permissiondomain.ScopeMachine,
+		SubjectID: machineID, Origin: permissiondomain.OriginReply, ReplyID: rep.ID}, now)
 	if err != nil {
 		return err
 	}
@@ -110,6 +111,6 @@ func (s *Service) grantForReply(ctx context.Context, r Repo, rec *recorder, a *T
 	if err != nil {
 		return err
 	}
-	_, err = rec.add(ctx, ownerEvent(a.Owner, spec.EventAccessGranted, a, g.ID, now))
+	_, err = rec.add(ctx, ownerEvent(a.Owner, eventlogdomain.EventAccessGranted, a, g.ID, now))
 	return err
 }

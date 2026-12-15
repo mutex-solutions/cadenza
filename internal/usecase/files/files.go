@@ -6,7 +6,6 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 // Link lifetimes.
@@ -59,7 +58,7 @@ func NewService(repo Repo, blobs BlobStore, clock kernel.Clock) *Service {
 func (s *Service) UseQuota(q Quota) { s.quota = q }
 
 // PrepareUpload returns a signed upload for each file not yet stored.
-func (s *Service) PrepareUpload(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef) (spec.UploadResponse, error) {
+func (s *Service) PrepareUpload(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef) (UploadResponse, error) {
 	return s.prepare(ctx, owner, refs, func(ctx context.Context, ref media.FileRef) (bool, error) { return s.stored(ctx, owner, ref) })
 }
 
@@ -80,7 +79,7 @@ func (s *Service) FileUse(ctx context.Context, owner kernel.OwnerID, sha256, ses
 // or not, gets a signed upload, so a hash says nothing about what is stored
 // or how big it is. (Posting a stored file still works if the agent can read
 // a thread that has it: the library checks that when it posts.)
-func (s *Service) PrepareAgentUpload(ctx context.Context, owner kernel.OwnerID, sessionID string, refs []media.FileRef) (spec.UploadResponse, error) {
+func (s *Service) PrepareAgentUpload(ctx context.Context, owner kernel.OwnerID, sessionID string, refs []media.FileRef) (UploadResponse, error) {
 	return s.prepare(ctx, owner, refs, func(ctx context.Context, ref media.FileRef) (bool, error) {
 		u, err := s.repo.FileUse(ctx, owner, ref.SHA256, sessionID)
 		if err != nil {
@@ -118,17 +117,17 @@ func (s *Service) ConfirmAgent(ctx context.Context, owner kernel.OwnerID, sessio
 
 // prepare signs an upload for each file that isExisting says is not there.
 func (s *Service) prepare(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef,
-	isExisting func(context.Context, media.FileRef) (bool, error)) (spec.UploadResponse, error) {
+	isExisting func(context.Context, media.FileRef) (bool, error)) (UploadResponse, error) {
 	if len(refs) == 0 || len(refs) > 100 {
-		return spec.UploadResponse{}, kernel.Invalid("send 1 to 100 files, got %d", len(refs))
+		return UploadResponse{}, kernel.Invalid("send 1 to 100 files, got %d", len(refs))
 	}
-	out := spec.UploadResponse{Uploads: []spec.Upload{}, Existing: []string{}}
+	out := UploadResponse{Uploads: []Upload{}, Existing: []string{}}
 	seen := map[string]bool{}
 	var fresh []media.FileRef
 	var add int64
 	for _, ref := range refs {
 		if err := ref.Validate(); err != nil {
-			return spec.UploadResponse{}, err
+			return UploadResponse{}, err
 		}
 		if seen[ref.SHA256] {
 			continue
@@ -136,7 +135,7 @@ func (s *Service) prepare(ctx context.Context, owner kernel.OwnerID, refs []medi
 		seen[ref.SHA256] = true
 		stored, err := isExisting(ctx, ref)
 		if err != nil {
-			return spec.UploadResponse{}, err
+			return UploadResponse{}, err
 		}
 		if stored {
 			out.Existing = append(out.Existing, ref.SHA256)
@@ -146,13 +145,13 @@ func (s *Service) prepare(ctx context.Context, owner kernel.OwnerID, refs []medi
 	}
 	if s.quota != nil && len(fresh) > 0 {
 		if err := s.quota.AllowBytes(ctx, owner, add); err != nil {
-			return spec.UploadResponse{}, err
+			return UploadResponse{}, err
 		}
 	}
 	for _, ref := range fresh {
 		up, err := s.blobs.PresignPut(ctx, ref, UploadTTL)
 		if err != nil {
-			return spec.UploadResponse{}, kernel.Unavailable("file storage is not reachable").WithFix("check the server's storage settings")
+			return UploadResponse{}, kernel.Unavailable("file storage is not reachable").WithFix("check the server's storage settings")
 		}
 		out.Uploads = append(out.Uploads, up)
 	}
@@ -221,17 +220,17 @@ func (s *Service) confirm(ctx context.Context, owner kernel.OwnerID, refs []medi
 }
 
 // DownloadURL signs a link to a file the owner has.
-func (s *Service) DownloadURL(ctx context.Context, owner kernel.OwnerID, sha256 string) (spec.FileURL, error) {
+func (s *Service) DownloadURL(ctx context.Context, owner kernel.OwnerID, sha256 string) (FileURL, error) {
 	if !media.ValidSHA256(sha256) {
-		return spec.FileURL{}, kernel.Invalid("bad sha256")
+		return FileURL{}, kernel.Invalid("bad sha256")
 	}
 	rec, err := s.repo.GetFile(ctx, owner, sha256)
 	if err != nil {
-		return spec.FileURL{}, err
+		return FileURL{}, err
 	}
 	u, err := s.blobs.PresignGet(ctx, rec.SHA256, rec.Type, rec.Name, DownloadTTL)
 	if err != nil {
-		return spec.FileURL{}, kernel.Unavailable("file storage is not reachable")
+		return FileURL{}, kernel.Unavailable("file storage is not reachable")
 	}
 	return u, nil
 }

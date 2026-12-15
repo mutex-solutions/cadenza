@@ -3,57 +3,58 @@ package permission
 import (
 	"context"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 // Settings returns the access level.
-func (s *Service) Settings(ctx context.Context, owner kernel.OwnerID) (spec.AccessSettings, error) {
+func (s *Service) Settings(ctx context.Context, owner kernel.OwnerID) (AccessSettings, error) {
 	l, err := s.store.GetLevel(ctx, owner)
-	return spec.AccessSettings{Level: int(l)}, err
+	return AccessSettings{Level: int(l)}, err
 }
 
 // SetLevel changes the access level at once (R6). Grants and per-artifact
 // rules stay (R69); the answer lists every grant so the app can show what
 // stays readable beyond a narrower level.
-func (s *Service) SetLevel(ctx context.Context, owner kernel.OwnerID, n int) (spec.AccessLevelOutput, error) {
+func (s *Service) SetLevel(ctx context.Context, owner kernel.OwnerID, n int) (AccessLevelOutput, error) {
 	l, err := ParseLevel(n)
 	if err != nil {
-		return spec.AccessLevelOutput{}, err
+		return AccessLevelOutput{}, err
 	}
 	now := s.clock.Now()
 	err = s.tx(ctx, func(r Repo, rec *recorder) error {
 		if err := r.SetLevel(ctx, owner, l, now); err != nil {
 			return err
 		}
-		return rec.add(ctx, s.event(owner, spec.EventAccessLevel, "", "", now))
+		return rec.add(ctx, s.event(owner, eventlogdomain.EventAccessLevel, "", "", now))
 	})
 	if err != nil {
-		return spec.AccessLevelOutput{}, err
+		return AccessLevelOutput{}, err
 	}
 	grants, err := s.Grants(ctx, owner)
-	return spec.AccessLevelOutput{Level: int(l), Grants: grants.Grants}, err
+	return AccessLevelOutput{Level: int(l), Grants: grants.Grants}, err
 }
 
 // ArtifactAccess is who can read one artifact (R15).
-func (s *Service) ArtifactAccess(ctx context.Context, owner kernel.OwnerID, artifactID string) (spec.ArtifactAccess, error) {
+func (s *Service) ArtifactAccess(ctx context.Context, owner kernel.OwnerID, artifactID string) (ArtifactAccess, error) {
 	if _, err := s.artifacts.Artifact(ctx, owner, artifactID); err != nil {
-		return spec.ArtifactAccess{}, err
+		return ArtifactAccess{}, err
 	}
 	set, err := s.store.GetArtifactSetting(ctx, owner, artifactID)
 	if err != nil {
-		return spec.ArtifactAccess{}, err
+		return ArtifactAccess{}, err
 	}
 	grants, err := s.store.ListGrants(ctx, owner, artifactID)
 	if err != nil {
-		return spec.ArtifactAccess{}, err
+		return ArtifactAccess{}, err
 	}
-	return spec.ArtifactAccess{ArtifactID: artifactID, Rule: set.Rule.Kind(), MachineID: set.Rule.MachineID(), Hidden: set.Hidden,
+	return ArtifactAccess{ArtifactID: artifactID, Rule: set.Rule.Kind(), MachineID: set.Rule.MachineID(), Hidden: set.Hidden,
 		Grants: wireGrants(grants)}, nil
 }
 
 // SetArtifactAccess sets one artifact's rule and Hidden flag (R15, R17, R24a).
-func (s *Service) SetArtifactAccess(ctx context.Context, owner kernel.OwnerID, artifactID string, in spec.ArtifactAccessInput) error {
+func (s *Service) SetArtifactAccess(ctx context.Context, owner kernel.OwnerID, artifactID string, in ArtifactAccessInput) error {
 	rule, err := NewRule(in.Rule, in.MachineID)
 	if err != nil {
 		return err
@@ -65,7 +66,7 @@ func (s *Service) SetArtifactAccess(ctx context.Context, owner kernel.OwnerID, a
 	set := Setting{ArtifactID: artifactID, Rule: rule, Hidden: in.Hidden, UpdatedAt: now}
 	return s.tx(ctx, func(r Repo, rec *recorder) error {
 		if m := rule.MachineID(); m != "" {
-			if err := checkSubject(ctx, r, owner, spec.ScopeMachine, m); err != nil {
+			if err := checkSubject(ctx, r, owner, permissiondomain.ScopeMachine, m); err != nil {
 				return err
 			}
 		}
@@ -75,25 +76,25 @@ func (s *Service) SetArtifactAccess(ctx context.Context, owner kernel.OwnerID, a
 		if err := r.SaveArtifactSetting(ctx, owner, set); err != nil {
 			return err
 		}
-		return rec.add(ctx, s.event(owner, spec.EventAccessChanged, artifactID, artifactID, now))
+		return rec.add(ctx, s.event(owner, eventlogdomain.EventAccessChanged, artifactID, artifactID, now))
 	})
 }
 
 // Grants is every explicit permission, for the review list (R80).
-func (s *Service) Grants(ctx context.Context, owner kernel.OwnerID) (spec.GrantList, error) {
+func (s *Service) Grants(ctx context.Context, owner kernel.OwnerID) (GrantList, error) {
 	gs, err := s.store.ListGrants(ctx, owner, "")
-	return spec.GrantList{Grants: wireGrants(gs)}, err
+	return GrantList{Grants: wireGrants(gs)}, err
 }
 
 // AddGrant lets a session or a machine read an artifact without a request.
-func (s *Service) AddGrant(ctx context.Context, owner kernel.OwnerID, in spec.GrantInput) (spec.GrantOutput, error) {
+func (s *Service) AddGrant(ctx context.Context, owner kernel.OwnerID, in GrantInput) (GrantOutput, error) {
 	g, err := NewGrant(GrantSpec{Owner: owner, ArtifactID: in.ArtifactID, Scope: in.Scope, SubjectID: in.SubjectID,
-		Origin: spec.OriginDirect}, s.clock.Now())
+		Origin: permissiondomain.OriginDirect}, s.clock.Now())
 	if err != nil {
-		return spec.GrantOutput{}, err
+		return GrantOutput{}, err
 	}
 	if _, err := s.artifacts.Artifact(ctx, owner, in.ArtifactID); err != nil {
-		return spec.GrantOutput{}, err
+		return GrantOutput{}, err
 	}
 	err = s.tx(ctx, func(r Repo, rec *recorder) error {
 		if err := checkSubject(ctx, r, owner, g.Scope, g.SubjectID); err != nil {
@@ -105,9 +106,9 @@ func (s *Service) AddGrant(ctx context.Context, owner kernel.OwnerID, in spec.Gr
 		if err := r.CreateGrant(ctx, g); err != nil {
 			return err
 		}
-		return rec.add(ctx, s.event(owner, spec.EventAccessGranted, g.ArtifactID, g.ID, g.CreatedAt))
+		return rec.add(ctx, s.event(owner, eventlogdomain.EventAccessGranted, g.ArtifactID, g.ID, g.CreatedAt))
 	})
-	return spec.GrantOutput{GrantID: g.ID}, err
+	return GrantOutput{GrantID: g.ID}, err
 }
 
 // RemoveGrant takes a permission away; the agent's next read is checked
@@ -122,18 +123,18 @@ func (s *Service) RemoveGrant(ctx context.Context, owner kernel.OwnerID, id stri
 		if err := r.DeleteGrant(ctx, owner, id); err != nil {
 			return err
 		}
-		return rec.add(ctx, s.event(owner, spec.EventAccessRevoked, g.ArtifactID, g.ID, now))
+		return rec.add(ctx, s.event(owner, eventlogdomain.EventAccessRevoked, g.ArtifactID, g.ID, now))
 	})
 }
 
 // Requests lists the access requests waiting for an answer.
-func (s *Service) Requests(ctx context.Context, owner kernel.OwnerID) (spec.AccessRequestList, error) {
+func (s *Service) Requests(ctx context.Context, owner kernel.OwnerID) (AccessRequestList, error) {
 	now := s.clock.Now()
 	rows, err := s.store.ListOpenRequests(ctx, owner, now)
 	if err != nil {
-		return spec.AccessRequestList{}, err
+		return AccessRequestList{}, err
 	}
-	out := spec.AccessRequestList{Requests: make([]spec.AccessRequest, 0, len(rows))}
+	out := AccessRequestList{Requests: make([]AccessRequest, 0, len(rows))}
 	for i := range rows {
 		out.Requests = append(out.Requests, rows[i].Wire(now, rows[i].DeniedAt))
 	}
@@ -166,7 +167,7 @@ func (s *Service) DecideRequest(ctx context.Context, owner kernel.OwnerID, id, d
 		if err := r.UpdateRequest(ctx, req); err != nil {
 			return err
 		}
-		e := s.event(owner, spec.EventAccessDecided, req.ArtifactID, req.ID, now)
+		e := s.event(owner, eventlogdomain.EventAccessDecided, req.ArtifactID, req.ID, now)
 		e.SessionID = req.SessionID
 		return rec.add(ctx, e)
 	})
@@ -193,7 +194,7 @@ func (s *Service) applyOutcome(ctx context.Context, r Repo, rec *recorder, out O
 		return err
 	}
 	g := out.Grant
-	return rec.add(ctx, s.event(g.Owner, spec.EventAccessGranted, g.ArtifactID, g.ID, g.CreatedAt))
+	return rec.add(ctx, s.event(g.Owner, eventlogdomain.EventAccessGranted, g.ArtifactID, g.ID, g.CreatedAt))
 }
 
 // checkArtifact returns a NotFound error if the artifact was deleted, under
@@ -223,7 +224,7 @@ func checkSubject(ctx context.Context, r Repo, owner kernel.OwnerID, scope, id s
 		return err
 	case live:
 		return nil
-	case scope == spec.ScopeSession:
+	case scope == permissiondomain.ScopeSession:
 		return kernel.NotFound("session %s not found", id).WithFix("pick a live session from the sessions list")
 	default:
 		return kernel.NotFound("machine %s not found", id).WithFix("pick a machine from the machines list")
@@ -231,9 +232,9 @@ func checkSubject(ctx context.Context, r Repo, owner kernel.OwnerID, scope, id s
 }
 
 // Mutes lists the muted sessions and machines.
-func (s *Service) Mutes(ctx context.Context, owner kernel.OwnerID) (spec.MuteList, error) {
+func (s *Service) Mutes(ctx context.Context, owner kernel.OwnerID) (MuteList, error) {
 	ms, err := s.store.ListMutes(ctx, owner)
-	out := spec.MuteList{Mutes: make([]spec.Mute, 0, len(ms))}
+	out := MuteList{Mutes: make([]MuteView, 0, len(ms))}
 	for _, m := range ms {
 		out.Mutes = append(out.Mutes, m.Wire())
 	}
@@ -250,12 +251,12 @@ func (s *Service) RemoveMute(ctx context.Context, owner kernel.OwnerID, id strin
 		if err := r.DeleteMute(ctx, owner, id); err != nil {
 			return err
 		}
-		return rec.add(ctx, s.event(owner, spec.EventAccessChanged, "", id, now))
+		return rec.add(ctx, s.event(owner, eventlogdomain.EventAccessChanged, "", id, now))
 	})
 }
 
-func wireGrants(gs []Grant) []spec.Grant {
-	out := make([]spec.Grant, 0, len(gs))
+func wireGrants(gs []Grant) []GrantView {
+	out := make([]GrantView, 0, len(gs))
 	for _, g := range gs {
 		out = append(out, g.Wire())
 	}

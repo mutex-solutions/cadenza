@@ -5,7 +5,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
-	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
 
@@ -106,6 +106,6 @@ func notUploaded(ref media.FileRef) error {
 
 // AgentPrepareUpload signs uploads for an agent session: existing only for
 // files the session uploaded (see files.Service.PrepareAgentUpload).
-func (s *Service) AgentPrepareUpload(ctx context.Context, a Actor, refs []media.FileRef) (spec.UploadResponse, error) {
+func (s *Service) AgentPrepareUpload(ctx context.Context, a Actor, refs []media.FileRef) (files.UploadResponse, error) {
 	return s.files.PrepareAgentUpload(ctx, a.Owner, a.SessionID, refs)
 }

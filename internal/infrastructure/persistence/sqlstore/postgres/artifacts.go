@@ -6,11 +6,11 @@ import (
 	"context"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/postgres/db"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -125,10 +125,10 @@ func (r *repo) EndArtifactAccess(ctx context.Context, owner kernel.OwnerID, arti
 	}
 	out := make([]library.EndedAccess, 0, len(grants)+len(reqs))
 	for _, id := range grants {
-		out = append(out, library.EndedAccess{Kind: spec.EventAccessRevoked, RefID: id})
+		out = append(out, library.EndedAccess{Kind: eventlogdomain.EventAccessRevoked, RefID: id})
 	}
 	for _, id := range reqs {
-		out = append(out, library.EndedAccess{Kind: spec.EventAccessDecided, RefID: id})
+		out = append(out, library.EndedAccess{Kind: eventlogdomain.EventAccessDecided, RefID: id})
 	}
 	return out, nil
 }

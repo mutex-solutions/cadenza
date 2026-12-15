@@ -3,21 +3,21 @@ package permission
 import (
 	"testing"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 // reopen makes GetRequest return the request as it was before it closed: a
 // decision that read it before another one committed.
-func reopen(r *Request) { r.Status, r.DecidedAt = spec.RequestOpen, nil }
+func reopen(r *Request) { r.Status, r.DecidedAt = permissiondomain.RequestOpen, nil }
 
 // An allow and a deny of one request at once: the one that read the request
 // before the other committed gets a Conflict and changes nothing, so no
 // grant is left on a denied request, and no denial on an allowed one.
 func TestDecideAfterAnotherDecisionConflicts(t *testing.T) {
 	for _, c := range []struct{ first, second, status string }{
-		{spec.DecisionDeny, spec.DecisionAllow, spec.RequestDenied},
-		{spec.DecisionAllowSession, spec.DecisionDeny, spec.RequestAllowed},
+		{permissiondomain.DecisionDeny, permissiondomain.DecisionAllow, permissiondomain.RequestDenied},
+		{permissiondomain.DecisionAllowSession, permissiondomain.DecisionDeny, permissiondomain.RequestAllowed},
 	} {
 		f := newFixture()
 		out, err := f.svc.Request(ctx, s3, canvas, "")
@@ -47,12 +47,12 @@ func TestAllowAfterRevokeClosedTheRequest(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.store.dead = map[string]bool{s3.SessionID: true}
-	f.store.requests[out.RequestID].Status = spec.RequestExpired // as revoking closes it
+	f.store.requests[out.RequestID].Status = permissiondomain.RequestExpired // as revoking closes it
 	f.store.staleRead = reopen
-	if err := f.svc.DecideRequest(ctx, owner, out.RequestID, spec.DecisionAllow); !kernel.Is(err, kernel.KindConflict) {
+	if err := f.svc.DecideRequest(ctx, owner, out.RequestID, permissiondomain.DecisionAllow); !kernel.Is(err, kernel.KindConflict) {
 		t.Fatalf("allowing a closed request: %v", err)
 	}
-	if len(f.store.grants) != 0 || f.store.requests[out.RequestID].Status != spec.RequestExpired {
+	if len(f.store.grants) != 0 || f.store.requests[out.RequestID].Status != permissiondomain.RequestExpired {
 		t.Fatalf("grants %+v, status %s", f.store.grants, f.store.requests[out.RequestID].Status)
 	}
 }
@@ -60,9 +60,9 @@ func TestAllowAfterRevokeClosedTheRequest(t *testing.T) {
 // A grant names a session or a machine in its own scope only.
 func TestGrantSubjectInItsScope(t *testing.T) {
 	f := newFixture()
-	for _, in := range []spec.GrantInput{
-		{ArtifactID: canvas.ID, Scope: spec.ScopeMachine, SubjectID: s1.SessionID},
-		{ArtifactID: canvas.ID, Scope: spec.ScopeSession, SubjectID: s1.MachineID},
+	for _, in := range []GrantInput{
+		{ArtifactID: canvas.ID, Scope: permissiondomain.ScopeMachine, SubjectID: s1.SessionID},
+		{ArtifactID: canvas.ID, Scope: permissiondomain.ScopeSession, SubjectID: s1.MachineID},
 	} {
 		if _, err := f.svc.AddGrant(ctx, owner, in); !kernel.Is(err, kernel.KindNotFound) {
 			t.Errorf("%s grant to %s: %v", in.Scope, in.SubjectID, err)
@@ -84,12 +84,12 @@ func TestNoAccessForSessionsOfRemovedMachines(t *testing.T) {
 	if _, err := f.svc.Request(ctx, s3, post, ""); !kernel.Is(err, kernel.KindUnauthorized) {
 		t.Fatalf("a removed machine's session asked: %v", err)
 	}
-	for _, d := range []string{spec.DecisionAllowSession, spec.DecisionAllow} {
+	for _, d := range []string{permissiondomain.DecisionAllowSession, permissiondomain.DecisionAllow} {
 		if err := f.svc.DecideRequest(ctx, owner, out.RequestID, d); !kernel.Is(err, kernel.KindNotFound) {
 			t.Fatalf("%s for a removed machine: %v", d, err)
 		}
 	}
-	in := spec.GrantInput{ArtifactID: canvas.ID, Scope: spec.ScopeSession, SubjectID: s3.SessionID}
+	in := GrantInput{ArtifactID: canvas.ID, Scope: permissiondomain.ScopeSession, SubjectID: s3.SessionID}
 	if _, err := f.svc.AddGrant(ctx, owner, in); !kernel.Is(err, kernel.KindNotFound) || len(f.store.grants) != 0 {
 		t.Fatalf("grant to a removed machine's session: %v %+v", err, f.store.grants)
 	}

@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
@@ -73,7 +74,7 @@ func TestLibraryFirstPageCounts(t *testing.T) {
 	}
 	it := first.Items[0]
 	want := spec.LibraryGroups{Machine: machine.Key, Author: spec.GroupAgents}
-	if it.Author != spec.AuthorAgent || it.Groups != want || it.Agent != "claude-code" || it.SessionID != f.a.SessionID {
+	if it.Author != permissiondomain.AuthorAgent || it.Groups != want || it.Agent != "claude-code" || it.SessionID != f.a.SessionID {
 		t.Fatalf("item %+v", it)
 	}
 }

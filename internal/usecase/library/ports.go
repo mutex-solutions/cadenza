@@ -9,7 +9,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
@@ -132,10 +131,10 @@ type Files interface {
 	// the owner. A post is saved only after this passes.
 	Confirm(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef) error
 	// DownloadURL signs a link to a stored file.
-	DownloadURL(ctx context.Context, owner kernel.OwnerID, sha256 string) (spec.FileURL, error)
+	DownloadURL(ctx context.Context, owner kernel.OwnerID, sha256 string) (files.FileURL, error)
 	// PrepareAgentUpload signs uploads for an agent, listing as existing only
 	// the stored files this session uploaded.
-	PrepareAgentUpload(ctx context.Context, owner kernel.OwnerID, sessionID string, refs []media.FileRef) (spec.UploadResponse, error)
+	PrepareAgentUpload(ctx context.Context, owner kernel.OwnerID, sessionID string, refs []media.FileRef) (files.UploadResponse, error)
 	// FileUse is how the session relates to a stored file.
 	FileUse(ctx context.Context, owner kernel.OwnerID, sha256, sessionID string) (files.Use, error)
 	// ConfirmAgent is Confirm for an agent's post, recording the session as
@@ -152,9 +151,9 @@ type Permissions interface {
 	// Policy loads what decides v's reads, for one artifact or, with "", all.
 	Policy(ctx context.Context, v permission.Viewer, artifactID string) (*permission.Policy, error)
 	// Request is v asking the owner to read a.
-	Request(ctx context.Context, v permission.Viewer, a permission.Artifact, reason string) (spec.OpenRequestOutput, error)
+	Request(ctx context.Context, v permission.Viewer, a permission.Artifact, reason string) (permission.OpenRequestOutput, error)
 	// RequestState is where v's own access request stands.
-	RequestState(ctx context.Context, v permission.Viewer, id string) (spec.OpenRequestOutput, error)
+	RequestState(ctx context.Context, v permission.Viewer, id string) (permission.OpenRequestOutput, error)
 }
 
 // Sessions finds agent sessions: the access context's service, wired in by

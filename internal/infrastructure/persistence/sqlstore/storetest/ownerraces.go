@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
@@ -18,11 +19,11 @@ import (
 type storedFiles struct{}
 
 func (storedFiles) Confirm(context.Context, kernel.OwnerID, []media.FileRef) error { return nil }
-func (storedFiles) DownloadURL(context.Context, kernel.OwnerID, string) (spec.FileURL, error) {
-	return spec.FileURL{}, nil
+func (storedFiles) DownloadURL(context.Context, kernel.OwnerID, string) (files.FileURL, error) {
+	return files.FileURL{}, nil
 }
-func (storedFiles) PrepareAgentUpload(context.Context, kernel.OwnerID, string, []media.FileRef) (spec.UploadResponse, error) {
-	return spec.UploadResponse{}, nil
+func (storedFiles) PrepareAgentUpload(context.Context, kernel.OwnerID, string, []media.FileRef) (files.UploadResponse, error) {
+	return files.UploadResponse{}, nil
 }
 func (storedFiles) FileUse(context.Context, kernel.OwnerID, string, string) (files.Use, error) {
 	return files.Use{}, nil
@@ -99,7 +100,7 @@ func testNothingOutlivesADelete(t *testing.T, s Store) {
 	if _, err := perms.Request(ctx, v, stale, "stale"); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatalf("request: %v", err)
 	}
-	if _, err := perms.AddGrant(ctx, owner, spec.GrantInput{ArtifactID: c.ID, Scope: spec.ScopeMachine, SubjectID: mID}); !kernel.Is(err, kernel.KindNotFound) {
+	if _, err := perms.AddGrant(ctx, owner, permission.GrantInput{ArtifactID: c.ID, Scope: permissiondomain.ScopeMachine, SubjectID: mID}); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatalf("grant: %v", err)
 	}
 	if rs, _ := s.Permission().ListOpenRequests(ctx, owner, t0); len(rs) != 0 {

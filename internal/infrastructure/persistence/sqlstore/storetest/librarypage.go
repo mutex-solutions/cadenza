@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
@@ -317,7 +318,7 @@ func checkFixtureCovers(t *testing.T, fx *libraryFixture) {
 	t.Helper()
 	var owners, readable, requests, expired int
 	for _, r := range fx.threads {
-		owners += b2i(r.author == spec.AuthorOwner)
+		owners += b2i(r.author == permissiondomain.AuthorOwner)
 		readable += b2i(r.readable)
 		requests += b2i(r.open == 0 && r.needsYou(fx.now))
 		expired += b2i(!r.request.IsZero() && !r.needsYou(fx.now))

@@ -9,6 +9,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/mutex-solutions/cadenza/internal/adapters/specmap"
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/catalogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -162,7 +163,7 @@ func (o opener) Read(ctx context.Context, id string) (spec.ArtifactContent, erro
 }
 
 func (o opener) Request(ctx context.Context, id, reason string) (spec.OpenRequestOutput, error) {
-	return o.b.d.Library.RequestAccess(ctx, o.b.actor(), id, reason)
+	return specmap.Result(specmap.OpenRequestOutputToSpec)(o.b.d.Library.RequestAccess(ctx, o.b.actor(), id, reason))
 }
 
 // RequestState polls the request until the owner answers or d passes.
@@ -171,11 +172,11 @@ func (o opener) RequestState(ctx context.Context, id string, d time.Duration) (s
 	for {
 		out, err := o.b.d.Library.AccessRequestState(ctx, o.b.actor(), id)
 		if err != nil || out.Status != spec.OpenWaiting || !time.Now().Before(deadline) {
-			return out, err
+			return specmap.OpenRequestOutputToSpec(out), err
 		}
 		select {
 		case <-ctx.Done():
-			return out, nil
+			return specmap.OpenRequestOutputToSpec(out), nil
 		case <-time.After(min(time.Second, time.Until(deadline))):
 		}
 	}

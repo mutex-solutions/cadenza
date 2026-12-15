@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/adapters/specmap"
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/spec"
@@ -78,10 +79,10 @@ func (a *API) requestWait(w http.ResponseWriter, r *http.Request, p *accessdomai
 			return err
 		}
 		if out.Status != spec.OpenWaiting || timeout == 0 {
-			return ok(w, out)
+			return ok(w, specmap.OpenRequestOutputToSpec(out))
 		}
 		changed := func(e eventlogdomain.Event) bool { return e.Kind == spec.EventAccessDecided && e.RefID == id }
-		if done, err := a.waitForChange(w, r, &sub, deadline.C, changed, out); done {
+		if done, err := a.waitForChange(w, r, &sub, deadline.C, changed, specmap.OpenRequestOutputToSpec(out)); done {
 			return err
 		}
 	}

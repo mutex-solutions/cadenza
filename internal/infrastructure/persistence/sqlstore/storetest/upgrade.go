@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
@@ -63,7 +64,7 @@ func Upgrade(t *testing.T, db *sql.DB, engine string, open func(t *testing.T) St
 	upgradedAccount(t, s)
 	th, err := s.Library().GetThread(ctx, owner, "t_old")
 	must(t, err)
-	if th.Author != spec.AuthorAgent || th.Kind != spec.KindPost || th.Unpublished {
+	if th.Author != permissiondomain.AuthorAgent || th.Kind != spec.KindPost || th.Unpublished {
 		t.Fatalf("a v0.1 thread is an agent's published work, got %+v", th)
 	}
 	if r, err := s.Library().GetReply(ctx, owner, "r_old"); err != nil || r.Artifacts != nil {

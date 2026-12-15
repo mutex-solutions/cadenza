@@ -6,6 +6,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
+	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
 
 // An agent that opened another's artifact hears of its new versions in the
@@ -42,7 +43,7 @@ func TestInboxReportsNewVersionsOfWhatTheAgentRead(t *testing.T) {
 
 	// A new version of something the owner then hides is not reported.
 	f.postVersions(t, first.ThreadID, "r4")
-	if err := f.Permission.SetArtifactAccess(ctx, f.owner, first.ThreadID, spec.ArtifactAccessInput{Hidden: true}); err != nil {
+	if err := f.Permission.SetArtifactAccess(ctx, f.owner, first.ThreadID, permission.ArtifactAccessInput{Hidden: true}); err != nil {
 		t.Fatal(err)
 	}
 	if hidden, _ := f.Library.Responses(ctx, reader); len(hidden.Updates) != 0 {

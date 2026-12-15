@@ -3,6 +3,7 @@ package library
 import (
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
@@ -22,12 +23,12 @@ func NewOwnerArtifact(owner kernel.OwnerID, kind, title string, now time.Time) (
 	if err := checkText("title", title, true, MaxTitle); err != nil {
 		return nil, err
 	}
-	return &Thread{ID: kernel.NewID("t"), Owner: owner, Author: spec.AuthorOwner, Kind: kind, Title: title,
+	return &Thread{ID: kernel.NewID("t"), Owner: owner, Author: permissiondomain.AuthorOwner, Kind: kind, Title: title,
 		Status: spec.ThreadActive, NextSeq: 1, CreatedAt: now, UpdatedAt: now, ReadAt: now}, nil
 }
 
 // OwnerMade reports whether the owner made the artifact: an upload or a canvas.
-func (t *Thread) OwnerMade() bool { return t.Author == spec.AuthorOwner }
+func (t *Thread) OwnerMade() bool { return t.Author == permissiondomain.AuthorOwner }
 
 // Version is the number of the latest published version (0 before the first).
 func (t *Thread) Version() int { return t.NextSeq - 1 }

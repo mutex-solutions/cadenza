@@ -5,8 +5,8 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 )
 
@@ -50,23 +50,23 @@ func policyFrom(ctx context.Context, r Repo, v Viewer, artifactID string) (*Poli
 // request; unseen is "not found", worded as for a missing artifact. A repeat
 // merges into the open request (R10). Muted sessions and machines, and
 // sessions or machines at their limit, are refused (R12, R70).
-func (s *Service) Request(ctx context.Context, v Viewer, a Artifact, reason string) (spec.OpenRequestOutput, error) {
+func (s *Service) Request(ctx context.Context, v Viewer, a Artifact, reason string) (OpenRequestOutput, error) {
 	p, err := s.Policy(ctx, v, a.ID)
 	if err != nil {
-		return spec.OpenRequestOutput{}, err
+		return OpenRequestOutput{}, err
 	}
 	switch p.Decide(a) {
 	case Unseen:
-		return spec.OpenRequestOutput{}, NotFound(a.ID)
+		return OpenRequestOutput{}, NotFound(a.ID)
 	case Read:
-		return spec.OpenRequestOutput{Status: spec.OpenReadable}, nil
+		return OpenRequestOutput{Status: permissiondomain.OpenReadable}, nil
 	}
 	now := s.clock.Now()
 	req, err := NewRequest(v, a.ID, reason, now)
 	if err != nil {
-		return spec.OpenRequestOutput{}, err
+		return OpenRequestOutput{}, err
 	}
-	var out spec.OpenRequestOutput
+	var out OpenRequestOutput
 	run := func() error {
 		return s.tx(ctx, func(r Repo, rec *recorder) error {
 			var err error
@@ -84,59 +84,59 @@ func (s *Service) Request(ctx context.Context, v Viewer, a Artifact, reason stri
 
 // RequestState is where v's own access request stands (cadenza open
 // --wait). Another session's request, or none, is "not found".
-func (s *Service) RequestState(ctx context.Context, v Viewer, id string) (spec.OpenRequestOutput, error) {
+func (s *Service) RequestState(ctx context.Context, v Viewer, id string) (OpenRequestOutput, error) {
 	r, err := s.store.GetRequest(ctx, v.Owner, id)
 	if err != nil && !kernel.Is(err, kernel.KindNotFound) {
-		return spec.OpenRequestOutput{}, err
+		return OpenRequestOutput{}, err
 	}
 	if err != nil || r.SessionID != v.SessionID {
-		return spec.OpenRequestOutput{}, kernel.NotFound("access request %s not found", id).
+		return OpenRequestOutput{}, kernel.NotFound("access request %s not found", id).
 			WithFix("run `cadenza open <id>` again to ask")
 	}
-	return spec.OpenRequestOutput{Status: r.AgentStatus(s.clock.Now()), RequestID: r.ID}, nil
+	return OpenRequestOutput{Status: r.AgentStatus(s.clock.Now()), RequestID: r.ID}, nil
 }
 
 // requestIn stores the request inside the transaction, or merges it into
 // the session's open one. The machine's lock comes first, so the counts
 // against the limits see every request committed before.
-func (s *Service) requestIn(ctx context.Context, r Repo, rec *recorder, req *Request) (spec.OpenRequestOutput, error) {
+func (s *Service) requestIn(ctx context.Context, r Repo, rec *recorder, req *Request) (OpenRequestOutput, error) {
 	now := req.CreatedAt
 	if err := r.LockRequests(ctx, req.Owner, req.MachineID); err != nil {
-		return spec.OpenRequestOutput{}, err
+		return OpenRequestOutput{}, err
 	}
 	if live, err := r.SessionLive(ctx, req.Owner, req.SessionID); err != nil || !live {
-		return spec.OpenRequestOutput{}, orErr(err, sessionEnded())
+		return OpenRequestOutput{}, orErr(err, sessionEnded())
 	}
 	if m, err := r.Muted(ctx, req.Owner, req.SessionID, req.MachineID); err != nil || m {
-		return spec.OpenRequestOutput{}, orErr(err, muted())
+		return OpenRequestOutput{}, orErr(err, muted())
 	}
 	if err := checkArtifact(ctx, r, req.Owner, req.ArtifactID); err != nil {
-		return spec.OpenRequestOutput{}, err
+		return OpenRequestOutput{}, err
 	}
 	prev, err := r.OpenRequest(ctx, req.Owner, req.SessionID, req.ArtifactID)
 	switch {
 	case err == nil && !prev.Expire(now):
-		return spec.OpenRequestOutput{Status: spec.OpenWaiting, RequestID: prev.ID}, nil
+		return OpenRequestOutput{Status: permissiondomain.OpenWaiting, RequestID: prev.ID}, nil
 	case err == nil:
 		if err := r.UpdateRequest(ctx, prev); err != nil {
-			return spec.OpenRequestOutput{}, err
+			return OpenRequestOutput{}, err
 		}
 	case !kernel.Is(err, kernel.KindNotFound):
-		return spec.OpenRequestOutput{}, err
+		return OpenRequestOutput{}, err
 	}
 	forSession, forMachine, err := r.CountOpenRequests(ctx, req.Owner, req.SessionID, req.MachineID, now)
 	if err != nil {
-		return spec.OpenRequestOutput{}, err
+		return OpenRequestOutput{}, err
 	}
 	if err := CheckLimits(forSession, forMachine); err != nil {
-		return spec.OpenRequestOutput{}, err
+		return OpenRequestOutput{}, err
 	}
 	if err := r.CreateRequest(ctx, req); err != nil {
-		return spec.OpenRequestOutput{}, err
+		return OpenRequestOutput{}, err
 	}
-	err = rec.add(ctx, eventlogdomain.Event{Owner: req.Owner, Kind: spec.EventAccessRequested, ThreadID: req.ArtifactID, RefID: req.ID,
+	err = rec.add(ctx, eventlogdomain.Event{Owner: req.Owner, Kind: eventlogdomain.EventAccessRequested, ThreadID: req.ArtifactID, RefID: req.ID,
 		SessionID: req.SessionID, At: now})
-	return spec.OpenRequestOutput{Status: spec.OpenWaiting, RequestID: req.ID}, err
+	return OpenRequestOutput{Status: permissiondomain.OpenWaiting, RequestID: req.ID}, err
 }
 
 // orErr returns err if it is set, else fallback.

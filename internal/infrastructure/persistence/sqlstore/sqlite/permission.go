@@ -7,10 +7,11 @@ import (
 	"context"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/sqlite/db"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
@@ -180,13 +181,13 @@ func (r *repo) SessionLive(ctx context.Context, owner kernel.OwnerID, sessionID 
 
 func (r *repo) SubjectLive(ctx context.Context, owner kernel.OwnerID, scope, id string) (bool, error) {
 	switch scope {
-	case spec.ScopeSession:
+	case permissiondomain.ScopeSession:
 		err := r.q.LockSessionRequests(ctx, db.LockSessionRequestsParams{OwnerID: string(owner), SessionID: id})
 		if err != nil {
 			return false, wrap(err, "lock the session's requests")
 		}
 		return r.SessionLive(ctx, owner, id)
-	case spec.ScopeMachine:
+	case permissiondomain.ScopeMachine:
 		if err := r.q.LockMachineRequests(ctx, db.LockMachineRequestsParams{OwnerID: string(owner), MachineID: id}); err != nil {
 			return false, wrap(err, "lock the machine's requests")
 		}
@@ -329,10 +330,10 @@ func (r *repo) EndSessionAccess(ctx context.Context, owner kernel.OwnerID, sessi
 	}
 	out := make([]access.EndedAccess, 0, len(grants)+len(reqs))
 	for _, g := range grants {
-		out = append(out, access.EndedAccess{Kind: spec.EventAccessRevoked, ArtifactID: g.ArtifactID, RefID: g.ID, SessionID: sessionID})
+		out = append(out, access.EndedAccess{Kind: eventlogdomain.EventAccessRevoked, ArtifactID: g.ArtifactID, RefID: g.ID, SessionID: sessionID})
 	}
 	for _, q := range reqs {
-		out = append(out, access.EndedAccess{Kind: spec.EventAccessDecided, ArtifactID: q.ArtifactID, RefID: q.ID, SessionID: sessionID})
+		out = append(out, access.EndedAccess{Kind: eventlogdomain.EventAccessDecided, ArtifactID: q.ArtifactID, RefID: q.ID, SessionID: sessionID})
 	}
 	return out, nil
 }
@@ -357,14 +358,14 @@ func (r *repo) EndMachineAccess(ctx context.Context, owner kernel.OwnerID, machi
 	}
 	out := make([]access.EndedAccess, 0, len(grants)+len(reqs))
 	for _, g := range grants {
-		e := access.EndedAccess{Kind: spec.EventAccessRevoked, ArtifactID: g.ArtifactID, RefID: g.ID}
-		if g.Scope == spec.ScopeSession {
+		e := access.EndedAccess{Kind: eventlogdomain.EventAccessRevoked, ArtifactID: g.ArtifactID, RefID: g.ID}
+		if g.Scope == permissiondomain.ScopeSession {
 			e.SessionID = g.SubjectID
 		}
 		out = append(out, e)
 	}
 	for _, q := range reqs {
-		out = append(out, access.EndedAccess{Kind: spec.EventAccessDecided, ArtifactID: q.ArtifactID, RefID: q.ID, SessionID: q.SessionID})
+		out = append(out, access.EndedAccess{Kind: eventlogdomain.EventAccessDecided, ArtifactID: q.ArtifactID, RefID: q.ID, SessionID: q.SessionID})
 	}
 	return out, nil
 }

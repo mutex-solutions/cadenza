@@ -14,7 +14,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
-	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 )
 
 // MaxTTL is the longest a SigV4 link can stay valid.
@@ -28,12 +28,12 @@ func (s *Store) VerifiesHash() bool { return s.checksum == ChecksumSHA256 }
 // returned headers are exactly the ones the client must send; they are part
 // of the signature. In ChecksumSHA256 mode they include
 // x-amz-checksum-sha256, so the store refuses bytes with another hash.
-func (s *Store) PresignPut(ctx context.Context, ref media.FileRef, ttl time.Duration) (spec.Upload, error) {
+func (s *Store) PresignPut(ctx context.Context, ref media.FileRef, ttl time.Duration) (files.Upload, error) {
 	if err := checkTTL(ttl); err != nil {
-		return spec.Upload{}, err
+		return files.Upload{}, err
 	}
 	if !media.ValidSHA256(ref.SHA256) {
-		return spec.Upload{}, kernel.Invalid("s3: sha256 %q is not 64 lowercase hex characters", ref.SHA256)
+		return files.Upload{}, kernel.Invalid("s3: sha256 %q is not 64 lowercase hex characters", ref.SHA256)
 	}
 	in := &s3.PutObjectInput{
 		Bucket:      aws.String(s.bucket),
@@ -45,13 +45,13 @@ func (s *Store) PresignPut(ctx context.Context, ref media.FileRef, ttl time.Dura
 	}
 	req, err := s.presign.PresignPutObject(ctx, in, s3.WithPresignExpires(ttl))
 	if err != nil {
-		return spec.Upload{}, kernel.Internal(err, "s3: signing upload failed")
+		return files.Upload{}, kernel.Internal(err, "s3: signing upload failed")
 	}
 	exp, err := expiry(req.URL)
 	if err != nil {
-		return spec.Upload{}, kernel.Internal(err, "s3: signed upload link is malformed")
+		return files.Upload{}, kernel.Internal(err, "s3: signed upload link is malformed")
 	}
-	return spec.Upload{
+	return files.Upload{
 		SHA256:  ref.SHA256,
 		URL:     req.URL,
 		Method:  req.Method,
@@ -62,12 +62,12 @@ func (s *Store) PresignPut(ctx context.Context, ref media.FileRef, ttl time.Dura
 
 // PresignGet signs a GET that the store answers with contentType and a
 // Content-Disposition from disposition(contentType, name).
-func (s *Store) PresignGet(ctx context.Context, sha256, ct, name string, ttl time.Duration) (spec.FileURL, error) {
+func (s *Store) PresignGet(ctx context.Context, sha256, ct, name string, ttl time.Duration) (files.FileURL, error) {
 	if err := checkTTL(ttl); err != nil {
-		return spec.FileURL{}, err
+		return files.FileURL{}, err
 	}
 	if !media.ValidSHA256(sha256) {
-		return spec.FileURL{}, kernel.Invalid("s3: sha256 %q is not 64 lowercase hex characters", sha256)
+		return files.FileURL{}, kernel.Invalid("s3: sha256 %q is not 64 lowercase hex characters", sha256)
 	}
 	in := &s3.GetObjectInput{
 		Bucket:                     aws.String(s.bucket),
@@ -77,13 +77,13 @@ func (s *Store) PresignGet(ctx context.Context, sha256, ct, name string, ttl tim
 	}
 	req, err := s.presign.PresignGetObject(ctx, in, s3.WithPresignExpires(ttl))
 	if err != nil {
-		return spec.FileURL{}, kernel.Internal(err, "s3: signing download failed")
+		return files.FileURL{}, kernel.Internal(err, "s3: signing download failed")
 	}
 	exp, err := expiry(req.URL)
 	if err != nil {
-		return spec.FileURL{}, kernel.Internal(err, "s3: signed download link is malformed")
+		return files.FileURL{}, kernel.Internal(err, "s3: signed download link is malformed")
 	}
-	return spec.FileURL{URL: req.URL, Expires: exp}, nil
+	return files.FileURL{URL: req.URL, Expires: exp}, nil
 }
 
 func checkTTL(ttl time.Duration) error {

@@ -5,8 +5,10 @@ import (
 	"errors"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
 
@@ -135,7 +137,7 @@ func (s *Service) holders(ctx context.Context, owner kernel.OwnerID, ids []strin
 // owns reports whether t is a's own work: a session always reads and
 // continues it.
 func (t *Thread) owns(a Actor) bool {
-	return t.Owner == a.Owner && t.Author == spec.AuthorAgent && t.SessionID == a.SessionID
+	return t.Owner == a.Owner && t.Author == permissiondomain.AuthorAgent && t.SessionID == a.SessionID
 }
 
 // continuable checks that the agent may write to t, the thread it named by
@@ -268,7 +270,7 @@ func (s *Service) listVisible(ctx context.Context, a Actor, p *permission.Policy
 func entry(r ThreadRow, d permission.Decision) spec.ArtifactEntry {
 	e := spec.ArtifactEntry{ID: r.ID, Title: r.Title, Author: r.Author, UpdatedAt: kernel.Millis(r.UpdatedAt), Access: spec.AccessAsk,
 		Kind: r.Kind, Version: r.Posts}
-	if r.Author == spec.AuthorAgent {
+	if r.Author == permissiondomain.AuthorAgent {
 		e.Agent, e.Machine = r.Agent, r.MachineName
 	}
 	if d == permission.Read {
@@ -311,7 +313,7 @@ func (s *Service) ReadArtifact(ctx context.Context, a Actor, id string) (spec.Ar
 }
 
 // AccessRequestState is where the agent's own access request stands.
-func (s *Service) AccessRequestState(ctx context.Context, a Actor, id string) (spec.OpenRequestOutput, error) {
+func (s *Service) AccessRequestState(ctx context.Context, a Actor, id string) (permission.OpenRequestOutput, error) {
 	return s.perms.RequestState(ctx, a.viewer(), id)
 }
 
@@ -328,10 +330,10 @@ func published(t Thread, posts []Post) []Post {
 // RequestAccess is the agent asking the owner to read an artifact (R8).
 // A missing artifact goes through the same check as a hidden one, so both
 // cost the same and answer the same.
-func (s *Service) RequestAccess(ctx context.Context, a Actor, id, reason string) (spec.OpenRequestOutput, error) {
+func (s *Service) RequestAccess(ctx context.Context, a Actor, id, reason string) (permission.OpenRequestOutput, error) {
 	t, err := getThread(ctx, s.store, a, id)
 	if err != nil {
-		return spec.OpenRequestOutput{}, err
+		return permission.OpenRequestOutput{}, err
 	}
 	art := permission.Artifact{ID: id}
 	if t != nil {
@@ -343,17 +345,17 @@ func (s *Service) RequestAccess(ctx context.Context, a Actor, id, reason string)
 // AgentFileURL signs a download link for an agent, only for a file of a
 // thread it can read (R23). Anything else is "not found", as for a file
 // that isn't stored.
-func (s *Service) AgentFileURL(ctx context.Context, a Actor, sha256 string) (spec.FileURL, error) {
+func (s *Service) AgentFileURL(ctx context.Context, a Actor, sha256 string) (files.FileURL, error) {
 	p, err := s.policy(ctx, a, "")
 	if err != nil {
-		return spec.FileURL{}, err
+		return files.FileURL{}, err
 	}
 	ok, err := s.fileReadable(ctx, p, a.Owner, sha256)
 	if err != nil {
-		return spec.FileURL{}, err
+		return files.FileURL{}, err
 	}
 	if !ok {
-		return spec.FileURL{}, kernel.NotFound("file not found")
+		return files.FileURL{}, kernel.NotFound("file not found")
 	}
 	return s.files.DownloadURL(ctx, a.Owner, sha256)
 }

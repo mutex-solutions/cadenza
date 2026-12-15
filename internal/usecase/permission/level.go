@@ -1,8 +1,8 @@
 package permission
 
 import (
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 // Level is what agents can read without asking, one setting per source (R6).
@@ -10,10 +10,10 @@ type Level int
 
 // The four levels.
 const (
-	LevelOwnWork     Level = spec.LevelOwnWork
-	LevelSameMachine Level = spec.LevelSameMachine
-	LevelAllAgents   Level = spec.LevelAllAgents
-	LevelEverything  Level = spec.LevelEverything
+	LevelOwnWork     Level = permissiondomain.LevelOwnWork
+	LevelSameMachine Level = permissiondomain.LevelSameMachine
+	LevelAllAgents   Level = permissiondomain.LevelAllAgents
+	LevelEverything  Level = permissiondomain.LevelEverything
 	// DefaultLevel is same machine: an agent there can already read the
 	// machine's files, and it is how v0.1 behaves, so nothing changes on upgrade.
 	DefaultLevel = LevelSameMachine

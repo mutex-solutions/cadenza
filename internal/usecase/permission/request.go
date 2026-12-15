@@ -4,8 +4,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 // Request limits (R10, R70, threat T4): a compromised machine can't flood
@@ -43,14 +43,14 @@ func NewRequest(v Viewer, artifactID, reason string, now time.Time) (*Request, e
 			WithFix("say in a sentence why you need it")
 	}
 	return &Request{ID: kernel.NewID("ar"), Owner: v.Owner, ArtifactID: artifactID, SessionID: v.SessionID, MachineID: v.MachineID,
-		Reason: reason, Status: spec.RequestOpen, CreatedAt: now, ExpiresAt: now.Add(RequestTTL)}, nil
+		Reason: reason, Status: permissiondomain.RequestOpen, CreatedAt: now, ExpiresAt: now.Add(RequestTTL)}, nil
 }
 
 // StatusAt is the request's status at now: an open request past its expiry
 // is expired.
 func (r *Request) StatusAt(now time.Time) string {
-	if r.Status == spec.RequestOpen && !now.Before(r.ExpiresAt) {
-		return spec.RequestExpired
+	if r.Status == permissiondomain.RequestOpen && !now.Before(r.ExpiresAt) {
+		return permissiondomain.RequestExpired
 	}
 	return r.Status
 }
@@ -58,22 +58,22 @@ func (r *Request) StatusAt(now time.Time) string {
 // AgentStatus is the request as the agent that made it sees it.
 func (r *Request) AgentStatus(now time.Time) string {
 	switch r.StatusAt(now) {
-	case spec.RequestAllowed:
-		return spec.OpenReadable
-	case spec.RequestDenied:
-		return spec.OpenDenied
-	case spec.RequestExpired:
-		return spec.OpenExpired
+	case permissiondomain.RequestAllowed:
+		return permissiondomain.OpenReadable
+	case permissiondomain.RequestDenied:
+		return permissiondomain.OpenDenied
+	case permissiondomain.RequestExpired:
+		return permissiondomain.OpenExpired
 	}
-	return spec.OpenWaiting
+	return permissiondomain.OpenWaiting
 }
 
 // Expire closes an open request that ran out, so a new one can take its place.
 func (r *Request) Expire(now time.Time) bool {
-	if r.StatusAt(now) != spec.RequestExpired || r.Status == spec.RequestExpired {
+	if r.StatusAt(now) != permissiondomain.RequestExpired || r.Status == permissiondomain.RequestExpired {
 		return false
 	}
-	r.Status = spec.RequestExpired
+	r.Status = permissiondomain.RequestExpired
 	return true
 }
 
@@ -86,31 +86,31 @@ type Outcome struct {
 
 // Decide answers the request (R12). Only an open request can be answered.
 func (r *Request) Decide(decision string, now time.Time) (Outcome, error) {
-	if st := r.StatusAt(now); st != spec.RequestOpen {
+	if st := r.StatusAt(now); st != permissiondomain.RequestOpen {
 		return Outcome{}, kernel.Conflict("the request is %s", st).WithFix("only open requests can be answered")
 	}
 	var out Outcome
 	var err error
 	switch decision {
-	case spec.DecisionAllow, spec.DecisionAllowSession:
-		scope, subject := spec.ScopeMachine, r.MachineID
-		if decision == spec.DecisionAllowSession {
-			scope, subject = spec.ScopeSession, r.SessionID
+	case permissiondomain.DecisionAllow, permissiondomain.DecisionAllowSession:
+		scope, subject := permissiondomain.ScopeMachine, r.MachineID
+		if decision == permissiondomain.DecisionAllowSession {
+			scope, subject = permissiondomain.ScopeSession, r.SessionID
 		}
 		out.Grant, err = NewGrant(GrantSpec{Owner: r.Owner, ArtifactID: r.ArtifactID, Scope: scope, SubjectID: subject,
-			Origin: spec.OriginRequest, RequestID: r.ID}, now)
-		r.Status = spec.RequestAllowed
-	case spec.DecisionDeny:
-		r.Status = spec.RequestDenied
-	case spec.DecisionDenyMuteSession:
-		out.Mute, err = NewMute(r.Owner, spec.ScopeSession, r.SessionID, now)
-		r.Status = spec.RequestDenied
-	case spec.DecisionDenyMuteMachine:
-		out.Mute, err = NewMute(r.Owner, spec.ScopeMachine, r.MachineID, now)
-		r.Status = spec.RequestDenied
+			Origin: permissiondomain.OriginRequest, RequestID: r.ID}, now)
+		r.Status = permissiondomain.RequestAllowed
+	case permissiondomain.DecisionDeny:
+		r.Status = permissiondomain.RequestDenied
+	case permissiondomain.DecisionDenyMuteSession:
+		out.Mute, err = NewMute(r.Owner, permissiondomain.ScopeSession, r.SessionID, now)
+		r.Status = permissiondomain.RequestDenied
+	case permissiondomain.DecisionDenyMuteMachine:
+		out.Mute, err = NewMute(r.Owner, permissiondomain.ScopeMachine, r.MachineID, now)
+		r.Status = permissiondomain.RequestDenied
 	default:
 		return Outcome{}, kernel.Invalid("unknown decision %q", decision).WithFix("use %q, %q, %q, %q or %q",
-			spec.DecisionAllow, spec.DecisionAllowSession, spec.DecisionDeny, spec.DecisionDenyMuteSession, spec.DecisionDenyMuteMachine)
+			permissiondomain.DecisionAllow, permissiondomain.DecisionAllowSession, permissiondomain.DecisionDeny, permissiondomain.DecisionDenyMuteSession, permissiondomain.DecisionDenyMuteMachine)
 	}
 	if err != nil {
 		return Outcome{}, err
@@ -138,8 +138,8 @@ const limitFix = "carry on with what you can read (`cadenza list` marks it read)
 	"answers a request or it expires after 24 hours"
 
 // Wire is the request as the owner's apps show it.
-func (r *Request) Wire(now time.Time, deniedAt time.Time) spec.AccessRequest {
-	out := spec.AccessRequest{ID: r.ID, ArtifactID: r.ArtifactID, SessionID: r.SessionID, MachineID: r.MachineID,
+func (r *Request) Wire(now time.Time, deniedAt time.Time) AccessRequest {
+	out := AccessRequest{ID: r.ID, ArtifactID: r.ArtifactID, SessionID: r.SessionID, MachineID: r.MachineID,
 		Reason: r.Reason, Status: r.StatusAt(now), CreatedAt: kernel.Millis(r.CreatedAt), ExpiresAt: kernel.Millis(r.ExpiresAt)}
 	if !deniedAt.IsZero() {
 		out.DeniedAt = kernel.Millis(deniedAt)
@@ -158,7 +158,7 @@ type Mute struct {
 
 // NewMute checks and makes a mute.
 func NewMute(owner kernel.OwnerID, scope, subjectID string, now time.Time) (*Mute, error) {
-	if scope != spec.ScopeSession && scope != spec.ScopeMachine {
+	if scope != permissiondomain.ScopeSession && scope != permissiondomain.ScopeMachine {
 		return nil, kernel.Invalid("unknown mute scope %q", scope)
 	}
 	if owner == "" || subjectID == "" {
@@ -168,6 +168,6 @@ func NewMute(owner kernel.OwnerID, scope, subjectID string, now time.Time) (*Mut
 }
 
 // Wire is the mute as the API shows it.
-func (m Mute) Wire() spec.Mute {
-	return spec.Mute{ID: m.ID, Scope: m.Scope, SubjectID: m.SubjectID, CreatedAt: kernel.Millis(m.CreatedAt)}
+func (m Mute) Wire() MuteView {
+	return MuteView{ID: m.ID, Scope: m.Scope, SubjectID: m.SubjectID, CreatedAt: kernel.Millis(m.CreatedAt)}
 }

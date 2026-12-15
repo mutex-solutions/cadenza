@@ -3,8 +3,8 @@ package permission
 import (
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 // Grant is an explicit permission for one session, or every session on one
@@ -39,8 +39,8 @@ func NewGrant(g GrantSpec, now time.Time) (*Grant, error) {
 	if g.Owner == "" || g.ArtifactID == "" {
 		return nil, kernel.Invalid("a grant needs an artifact").WithFix("pass artifact_id")
 	}
-	if g.Scope != spec.ScopeSession && g.Scope != spec.ScopeMachine {
-		return nil, kernel.Invalid("unknown grant scope %q", g.Scope).WithFix("use %q or %q", spec.ScopeSession, spec.ScopeMachine)
+	if g.Scope != permissiondomain.ScopeSession && g.Scope != permissiondomain.ScopeMachine {
+		return nil, kernel.Invalid("unknown grant scope %q", g.Scope).WithFix("use %q or %q", permissiondomain.ScopeSession, permissiondomain.ScopeMachine)
 	}
 	if g.SubjectID == "" {
 		return nil, kernel.Invalid("a grant needs the %s it is for", g.Scope).WithFix("pass subject_id")
@@ -55,9 +55,9 @@ func NewGrant(g GrantSpec, now time.Time) (*Grant, error) {
 // checkOrigin checks where a grant came from: a reply grant names its reply.
 func checkOrigin(g GrantSpec) error {
 	switch g.Origin {
-	case spec.OriginDirect, spec.OriginRequest:
+	case permissiondomain.OriginDirect, permissiondomain.OriginRequest:
 		return nil
-	case spec.OriginReply:
+	case permissiondomain.OriginReply:
 		if g.ReplyID == "" {
 			return kernel.Invalid("a grant from a reply needs the reply")
 		}
@@ -72,16 +72,16 @@ func (g Grant) Covers(v Viewer, artifactID string) bool {
 		return false
 	}
 	switch g.Scope {
-	case spec.ScopeSession:
+	case permissiondomain.ScopeSession:
 		return g.SubjectID == v.SessionID
-	case spec.ScopeMachine:
+	case permissiondomain.ScopeMachine:
 		return g.SubjectID == v.MachineID
 	}
 	return false
 }
 
 // Wire is the grant as the API shows it.
-func (g Grant) Wire() spec.Grant {
-	return spec.Grant{ID: g.ID, ArtifactID: g.ArtifactID, Scope: g.Scope, SubjectID: g.SubjectID, Origin: g.Origin,
+func (g Grant) Wire() GrantView {
+	return GrantView{ID: g.ID, ArtifactID: g.ArtifactID, Scope: g.Scope, SubjectID: g.SubjectID, Origin: g.Origin,
 		RequestID: g.RequestID, ReplyID: g.ReplyID, CreatedAt: kernel.Millis(g.CreatedAt)}
 }

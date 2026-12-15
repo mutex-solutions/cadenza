@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
@@ -98,28 +99,28 @@ func TestCursorRoundTrip(t *testing.T) {
 }
 
 func TestRowGroupsAndItem(t *testing.T) {
-	agent := PageRow{ThreadRow: ThreadRow{Thread: Thread{ID: "t_1", MachineID: "m_1", SessionID: "s_1", Author: spec.AuthorAgent},
+	agent := PageRow{ThreadRow: ThreadRow{Thread: Thread{ID: "t_1", MachineID: "m_1", SessionID: "s_1", Author: permissiondomain.AuthorAgent},
 		MachineName: "vm0"}, Repo: "acme/shop", Starred: true, NeedsYou: true}
 	if g := agent.Groups(); g != (spec.LibraryGroups{Machine: "m:m_1", Author: spec.GroupAgents}) {
 		t.Fatalf("agent groups %+v", g)
 	}
-	yours := PageRow{ThreadRow: ThreadRow{Thread: Thread{Author: spec.AuthorOwner}}}
+	yours := PageRow{ThreadRow: ThreadRow{Thread: Thread{Author: permissiondomain.AuthorOwner}}}
 	if g := yours.Groups(); g != (spec.LibraryGroups{Machine: spec.GroupYours, Author: spec.GroupYours}) {
 		t.Fatalf("owner groups %+v", g)
 	}
 	it := agent.Item()
 	if it.ID != "t_1" || it.Machine != "vm0" || it.MachineID != "m_1" || it.SessionID != "s_1" || it.Repo != "acme/shop" ||
-		!it.Starred || !it.NeedsYou || it.Author != spec.AuthorAgent || it.Groups.Machine != "m:m_1" {
+		!it.Starred || !it.NeedsYou || it.Author != permissiondomain.AuthorAgent || it.Groups.Machine != "m:m_1" {
 		t.Fatalf("item %+v", it)
 	}
 }
 
 func TestFoldCounts(t *testing.T) {
 	rows := []CountRow{
-		{MachineID: "m_late", MachineName: "macbook", PairedAt: 200, Author: spec.AuthorAgent, Total: 4, NeedsYou: 1, Starred: 2, Matching: 0},
-		{MachineID: "m_early", MachineName: "vm0", PairedAt: 100, Author: spec.AuthorAgent, Total: 5, NeedsYou: 2, Starred: 0, Matching: 3, MatchingNeedsYou: 1},
-		{Author: spec.AuthorOwner, Total: 2, Starred: 1, Matching: 2},
-		{MachineID: "m_gone", Author: spec.AuthorAgent, Total: 1, Matching: 1, NeedsYou: 1, MatchingNeedsYou: 1},
+		{MachineID: "m_late", MachineName: "macbook", PairedAt: 200, Author: permissiondomain.AuthorAgent, Total: 4, NeedsYou: 1, Starred: 2, Matching: 0},
+		{MachineID: "m_early", MachineName: "vm0", PairedAt: 100, Author: permissiondomain.AuthorAgent, Total: 5, NeedsYou: 2, Starred: 0, Matching: 3, MatchingNeedsYou: 1},
+		{Author: permissiondomain.AuthorOwner, Total: 2, Starred: 1, Matching: 2},
+		{MachineID: "m_gone", Author: permissiondomain.AuthorAgent, Total: 1, Matching: 1, NeedsYou: 1, MatchingNeedsYou: 1},
 	}
 	want := spec.LibraryCounts{Total: 12, Matching: 6, NeedsYou: 4, Starred: 3,
 		Machines: []spec.LibraryGroupCount{

@@ -3,19 +3,19 @@ package permission
 import (
 	"context"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 // AddMute refuses access requests from a live session or machine, from
 // Settings rather than as the answer to a request. Muting the same one again
 // returns the mute it already has.
-func (s *Service) AddMute(ctx context.Context, owner kernel.OwnerID, in spec.MuteInput) (spec.Mute, error) {
+func (s *Service) AddMute(ctx context.Context, owner kernel.OwnerID, in MuteInput) (MuteView, error) {
 	m, err := NewMute(owner, in.Scope, in.SubjectID, s.clock.Now())
 	if err != nil {
-		return spec.Mute{}, err
+		return MuteView{}, err
 	}
-	var out spec.Mute
+	var out MuteView
 	err = s.tx(ctx, func(r Repo, rec *recorder) error {
 		if err := checkSubject(ctx, r, owner, m.Scope, m.SubjectID); err != nil {
 			return err
@@ -31,7 +31,7 @@ func (s *Service) AddMute(ctx context.Context, owner kernel.OwnerID, in spec.Mut
 		if stored.ID != m.ID {
 			return nil
 		}
-		return rec.add(ctx, s.event(owner, spec.EventAccessChanged, "", m.ID, m.CreatedAt))
+		return rec.add(ctx, s.event(owner, eventlogdomain.EventAccessChanged, "", m.ID, m.CreatedAt))
 	})
 	return out, err
 }

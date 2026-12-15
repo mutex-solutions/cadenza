@@ -17,6 +17,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/catalogdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/backup"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/blob/diskblob"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/postgres"
@@ -225,13 +226,13 @@ func seedAccess(t *testing.T, st stores, acc *access.Service, m *accessdomain.Pr
 	clock, bus := kernel.SystemClock{}, eventlog.NewBus(0)
 	perms := permission.NewService(permission.Deps{Store: st.Permission(), Artifacts: library.Artifacts{Store: st.Library()},
 		Clock: clock, Publisher: bus})
-	if _, err := perms.SetLevel(ctx, a.Owner, spec.LevelOwnWork); err != nil {
+	if _, err := perms.SetLevel(ctx, a.Owner, permissiondomain.LevelOwnWork); err != nil {
 		t.Fatal(err)
 	}
-	if err := perms.SetArtifactAccess(ctx, a.Owner, thread, spec.ArtifactAccessInput{Rule: spec.RuleMachine, MachineID: a.MachineID}); err != nil {
+	if err := perms.SetArtifactAccess(ctx, a.Owner, thread, permission.ArtifactAccessInput{Rule: permissiondomain.RuleMachine, MachineID: a.MachineID}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := perms.AddGrant(ctx, a.Owner, spec.GrantInput{ArtifactID: thread, Scope: spec.ScopeSession, SubjectID: a.SessionID}); err != nil {
+	if _, err := perms.AddGrant(ctx, a.Owner, permission.GrantInput{ArtifactID: thread, Scope: permissiondomain.ScopeSession, SubjectID: a.SessionID}); err != nil {
 		t.Fatal(err)
 	}
 	other, err := acc.MintSessionKey(ctx, m, spec.SessionKeyInput{Agent: "codex", AgentSessionID: "other-" + thread})
@@ -244,7 +245,7 @@ func seedAccess(t *testing.T, st stores, acc *access.Service, m *accessdomain.Pr
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := perms.DecideRequest(ctx, a.Owner, out.RequestID, spec.DecisionDenyMuteSession); err != nil {
+	if err := perms.DecideRequest(ctx, a.Owner, out.RequestID, permissiondomain.DecisionDenyMuteSession); err != nil {
 		t.Fatal(err)
 	}
 }

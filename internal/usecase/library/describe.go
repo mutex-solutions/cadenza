@@ -25,7 +25,7 @@ type EventInfo struct {
 // agent and machine are the requester's, and the title is left out: the
 // artifact's title is not the agent's to show, and its reason is unverified.
 func (s *Service) Describe(ctx context.Context, e eventlogdomain.Event) (EventInfo, error) {
-	if e.Kind == spec.EventAccessRequested {
+	if e.Kind == eventlogdomain.EventAccessRequested {
 		return s.describeRequester(ctx, e)
 	}
 	row, err := s.store.GetThreadRow(ctx, e.Owner, e.ThreadID)

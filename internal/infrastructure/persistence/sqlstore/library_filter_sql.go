@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
@@ -75,9 +76,9 @@ func (b *sqlBuilder) filter(owner string, f library.Filter) string {
 	}
 	switch f.Who {
 	case spec.WhoYours:
-		and(factAuthor + " = '" + spec.AuthorOwner + "'")
+		and(factAuthor + " = '" + permissiondomain.AuthorOwner + "'")
 	case spec.WhoAgents:
-		and("(" + factAuthor + " = '" + spec.AuthorAgent + "' AND NOT " + factShared + ")")
+		and("(" + factAuthor + " = '" + permissiondomain.AuthorAgent + "' AND NOT " + factShared + ")")
 	case spec.WhoShared:
 		and(factShared)
 	}

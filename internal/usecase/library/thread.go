@@ -3,6 +3,7 @@ package library
 import (
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
@@ -33,7 +34,7 @@ type Thread struct {
 // NewThread starts a thread for an agent session.
 func NewThread(a Actor, title string, now time.Time) *Thread {
 	return &Thread{
-		ID: kernel.NewID("t"), Owner: a.Owner, SessionID: a.SessionID, MachineID: a.MachineID, Author: spec.AuthorAgent,
+		ID: kernel.NewID("t"), Owner: a.Owner, SessionID: a.SessionID, MachineID: a.MachineID, Author: permissiondomain.AuthorAgent,
 		Kind: spec.KindPost, Title: title, Status: spec.ThreadActive, NextSeq: 1, CreatedAt: now, UpdatedAt: now,
 	}
 }
@@ -61,7 +62,7 @@ type Holder struct {
 // session of the same agent on the same machine once the holder is revoked
 // or unused for AdoptAfterIdle (the /clear case), which then adopts it.
 func (t *Thread) ContinuableBy(a Actor, h Holder, now time.Time) bool {
-	if t.Owner != a.Owner || t.Author != spec.AuthorAgent {
+	if t.Owner != a.Owner || t.Author != permissiondomain.AuthorAgent {
 		return false
 	}
 	if t.SessionID == a.SessionID {
