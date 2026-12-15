@@ -428,6 +428,63 @@ jobs:
       - run: pnpm -r test
       - run: pnpm --filter @cadenza/web build
 
+  # The test guide as Playwright tests (web/e2e): the built web app inside a
+  # real cadenza-server, seeded through the real CLI. Runs on any web or
+  # server change, in shards, and keeps traces of failed tests.
+  web-e2e:
+    name: Web e2e (shard ${{ matrix.shard }})
+    needs: [changes, lint-repo, lint-go, lint-web]
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && (needs.changes.outputs.go == 'true' || needs.changes.outputs.web == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-go
+        with:
+          build-cache: e2e
+      - uses: pnpm/action-setup@v5
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: web/.nvmrc
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - name: Build the server with the web app, and the CLI
+        run: make web build
+      - name: Playwright's version
+        id: pw
+        working-directory: web/e2e
+        run: echo "version=$(pnpm exec playwright --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
+      - name: Chromium and its system libraries
+        working-directory: web/e2e
+        run: pnpm exec playwright install --with-deps --only-shell chromium
+      - name: Test guide cases (shard ${{ matrix.shard }} of ${{ strategy.job-total }})
+        working-directory: web/e2e
+        env:
+          CADENZA_E2E_PREBUILT: "1"
+          SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+        run: pnpm exec playwright test --shard="$SHARD"
+      - name: Traces and report of failed tests
+        if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: web-e2e-${{ matrix.shard }}
+          path: |
+            web/e2e/test-results/
+            web/e2e/playwright-report/
+          retention-days: 7
+
   android-apk:
     name: Android
     needs: [changes, lint-repo, lint-web]
@@ -450,7 +507,7 @@ jobs:
 
   ci-passed:
     name: CI passed
-    needs: [changes, lint-repo, lint-go, lint-web, go-test, go-macos, vulncheck, postgres, s3, perf, build, docker, web, android-apk, android-e2e]
+    needs: [changes, lint-repo, lint-go, lint-web, go-test, go-macos, vulncheck, postgres, s3, perf, build, docker, web, web-e2e, android-apk, android-e2e]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

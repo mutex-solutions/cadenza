@@ -1,0 +1,67 @@
+import { expect, guideCase } from "../src/fixtures.ts";
+
+// Test guide group "When an agent asks" (design/test-guide.html).
+
+guideCase("ask-q", "Answer a question", ["artifact"], async ({ app, page, cadenza }) => {
+  await app.open("a3");
+  await page.keyboard.press("r");
+  await page.keyboard.press("2");
+  await page.getByRole("textbox", { name: /note/i }).fill("Redis is already on the roadmap");
+  await page.keyboard.press("Enter");
+  const card = app.card("Which job queue should payments use?");
+  await expect(card).toContainText(/You answered.*Asynq \(Redis\)/);
+  const got = await app.agent("s3").json<{ status: string }>(["wait", cadenza.seed.questions.a3!, "--timeout", "5s"]);
+  expect(got.status).toBe("answered");
+  await expect(card).toContainText(/picked it up/);
+  await card.getByRole("button", { name: "Answer again" }).click();
+  await expect(card.getByRole("radio", { name: /River/ })).toBeVisible();
+});
+
+guideCase("ask-ok", "Approve and undo", ["artifact", "library"], async ({ app, page }) => {
+  await app.open("a2");
+  await page.keyboard.press("a");
+  await expect(app.toast("Approved. Sent to Claude Code")).toBeVisible();
+  await page.keyboard.press("Control+Z");
+  await expect(app.card("Two tests fail").getByRole("button", { name: "Approve" })).toBeVisible();
+  await app.button("Approve").click();
+  await app.gotoLibrary();
+  await app.pickFilter("Approved");
+  await expect(app.row(/Checkout tests/)).toBeVisible();
+});
+
+guideCase("ask-change", "Ask for changes on a block", ["artifact"], async ({ app, page }) => {
+  await app.open("a1");
+  await page.keyboard.press("c");
+  await app
+    .dialog()
+    .getByRole("button", { name: /Before and after|Summary/ })
+    .first()
+    .click();
+  await app.dialog().getByRole("textbox").fill("Say Promo code, not Coupon.");
+  await app.dialog().getByRole("button", { name: "Send" }).click();
+  await expect(app.artifact.getByText("Say Promo code, not Coupon.")).toBeVisible();
+});
+
+guideCase("ask-read", "Access request", ["artifact", "library"], async ({ app }) => {
+  await app.open("a1");
+  const card = app.card(/wants to read/);
+  await expect(card).toContainText("Codex");
+  await expect(card).toContainText("payments-api");
+  await expect(card).toContainText(/unverified/i);
+  await expect(card).toContainText("I want the checkout dates");
+  await expect(card.getByRole("button", { name: /Allow on macbook/ })).toBeVisible();
+  await expect(card.getByRole("button", { name: "Only this session" })).toBeVisible();
+  await expect(card.getByRole("button", { name: "Don't allow" })).toBeVisible();
+  await card.getByRole("button", { name: "Only this session" }).click();
+  await expect(app.toast(/Allowed/)).toBeVisible();
+  await app.undo();
+  await expect(card.getByRole("button", { name: "Only this session" })).toBeVisible();
+});
+
+guideCase("ask-pub", "Publish request", ["artifact", "sharing", "canvas"], async ({ app }) => {
+  await app.open("u2");
+  const card = app.card(/wants to publish/);
+  await expect(card).toContainText("finance team");
+  await card.getByRole("button", { name: "Don't allow" }).click();
+  await expect(app.toast(/Nothing leaves your server/)).toBeVisible();
+});

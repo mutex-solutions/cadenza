@@ -1,0 +1,38 @@
+import { describe, expect, it } from "vitest";
+import { inlineSpans, markdownBlocks } from "./markdown-preview.ts";
+
+describe("markdown preview", () => {
+  it("splits inline runs", () => {
+    expect(inlineSpans("a **b** `c` *d* _e_")).toEqual([
+      { text: "a " },
+      { text: "b", bold: true },
+      { text: " " },
+      { text: "c", code: true },
+      { text: " " },
+      { text: "d", italic: true },
+      { text: " " },
+      { text: "e", italic: true },
+    ]);
+    expect(inlineSpans("")).toEqual([]);
+  });
+
+  it("reads blocks", () => {
+    const md = "# Title\n\nOne\ntwo **bold**\n\n- a\n- b\n1. x\n\n> q1\n> q2\n\n```\ncode <b>\n```\n#### deep";
+    expect(markdownBlocks(md)).toEqual([
+      { kind: "heading", level: 1, spans: [{ text: "Title" }] },
+      { kind: "paragraph", spans: [{ text: "One two " }, { text: "bold", bold: true }] },
+      { kind: "list", ordered: false, items: [[{ text: "a" }], [{ text: "b" }], [{ text: "x" }]] },
+      { kind: "quote", spans: [{ text: "q1 q2" }] },
+      { kind: "code", text: "code <b>" },
+      { kind: "heading", level: 3, spans: [{ text: "deep" }] },
+    ]);
+  });
+
+  it("keeps an unclosed code block to the end", () => {
+    expect(markdownBlocks("```\nx\ny")).toEqual([{ kind: "code", text: "x\ny" }]);
+  });
+
+  it("reads Windows line ends and ordered lists", () => {
+    expect(markdownBlocks("1. a\r\n2) b")).toEqual([{ kind: "list", ordered: true, items: [[{ text: "a" }], [{ text: "b" }]] }]);
+  });
+});

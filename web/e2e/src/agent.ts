@@ -1,0 +1,93 @@
+import { execFile, spawn } from "node:child_process";
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { cliBin } from "./paths.ts";
+import type { Owner } from "./owner.ts";
+
+/** One agent session on a fake machine: what the CLI reads from the agent's environment. */
+export interface Session {
+  /** CADENZA_AGENT, e.g. "claude-code". */
+  readonly agent: string;
+  /** The agent's own session id (CADENZA_SESSION). */
+  readonly id: string;
+  /** Repository name; the session works in a checkout whose origin ends in it. */
+  readonly repo: string;
+}
+
+/** The result of one CLI command. */
+export interface CliResult {
+  readonly code: number;
+  readonly stdout: string;
+  readonly stderr: string;
+}
+
+/**
+ * A machine paired with the server through the real `cadenza login`, with its
+ * own config folder. Agents on it run the real CLI.
+ */
+export class Machine {
+  private constructor(
+    readonly name: string,
+    private readonly dir: string,
+  ) {}
+
+  /** Runs `cadenza login`, reads the pairing code it prints, and approves it as the owner. */
+  static async pair(serverUrl: string, owner: Owner, name: string, root: string): Promise<Machine> {
+    const dir = join(root, "machines", name);
+    await mkdir(dir, { recursive: true });
+    const m = new Machine(name, dir);
+    const login = spawn(cliBin(), ["login", serverUrl, "--name", name, "--no-browser"], { env: m.env() });
+    let stderr = "";
+    const exited = new Promise<number>((r) => login.once("exit", (c) => r(c ?? 1)));
+    const code = await new Promise<string>((resolve, reject) => {
+      login.stderr.on("data", (b: Buffer) => {
+        stderr += b.toString();
+        const found = /Pairing code: (\S+)/.exec(stderr);
+        if (found?.[1]) resolve(found[1]);
+      });
+      void exited.then((c) => reject(new Error(`cadenza login exited with ${c}: ${stderr}`)));
+    });
+    await owner.client.call("pair-approve", { body: { code, name } });
+    if ((await exited) !== 0) throw new Error(`cadenza login failed: ${stderr}`);
+    return m;
+  }
+
+  /** Runs one CLI command as an agent session; never throws on a non-zero exit. */
+  async run(session: Session, args: string[]): Promise<CliResult> {
+    const cwd = await this.checkout(session.repo);
+    return new Promise((resolve) => {
+      execFile(cliBin(), args, { cwd, env: this.env(session) }, (err, stdout, stderr) => {
+        const code = err ? (typeof err.code === "number" ? err.code : 1) : 0;
+        resolve({ code, stdout, stderr });
+      });
+    });
+  }
+
+  /** Runs a command that must succeed and returns its JSON output. */
+  async json<T>(session: Session, args: string[]): Promise<T> {
+    const r = await this.run(session, args);
+    if (r.code !== 0) throw new Error(`cadenza ${args.join(" ")} exited with ${r.code}: ${r.stderr}`);
+    return JSON.parse(r.stdout) as T;
+  }
+
+  /** Writes a file into the session's checkout, for posts that attach files. */
+  async file(session: Session, name: string, content: string | Uint8Array): Promise<string> {
+    const path = join(await this.checkout(session.repo), name);
+    await writeFile(path, content);
+    return path;
+  }
+
+  private env(session?: Session): NodeJS.ProcessEnv {
+    const env: NodeJS.ProcessEnv = { PATH: process.env.PATH, HOME: this.dir, CADENZA_CONFIG_DIR: join(this.dir, "config") };
+    if (session) Object.assign(env, { CADENZA_AGENT: session.agent, CADENZA_SESSION: session.id });
+    return env;
+  }
+
+  /** A folder that looks like a git checkout of the repo, so the CLI names the session's repo. */
+  private async checkout(repo: string): Promise<string> {
+    const dir = join(this.dir, "code", repo);
+    await mkdir(join(dir, ".git"), { recursive: true });
+    await writeFile(join(dir, ".git", "config"), `[remote "origin"]\n\turl = https://github.com/acme/${repo}.git\n`);
+    return dir;
+  }
+}

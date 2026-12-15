@@ -116,7 +116,8 @@ Every send is logged; the app's settings page shows the log and has a test butto
   this at startup and tells you the fix if someone changed it.
 - `cadenza-server owner reset-password` sets a new owner password (reads it from stdin). Stop the server first:
   like a second server, it needs the database to itself.
-- Back up regularly; see [Backups](#backups).
+- Back up regularly; see [Backups](#backups) and the short checklist in [backups.md](backups.md).
+- Sizes and rates the server is measured for, and when to move to Postgres: [limits.md](limits.md).
 - The change log keeps 30 days; apps that were offline longer reload everything.
 
 ## Backups
@@ -156,6 +157,12 @@ same volume and environment, e.g.
   Files are **merged**, not replaced: files already in the folder stay, since a file's name is its content.
 - **Test your backups:** restore one into a scratch data folder (`CADENZA_DATA_DIR=/tmp/check cadenza-server
   restore …`) now and then. CI runs the same drill on SQLite and Postgres for every change.
+
+## Share hosts
+
+> **Lands with v0.2.x** (planned for v0.2.2). A private server publishes public links through a share host: another
+> Cadenza server in Public mode that keeps frozen copies. Any server you run in Public mode can be one. See
+> [share hosts](share-hosts.md), and [limits](limits.md) for when to run it on Postgres.
 
 ## Health, logs and metrics
 

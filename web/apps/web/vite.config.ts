@@ -5,6 +5,9 @@ import { defineConfig } from "vite";
 // served): what each chunk is made of. CI keeps it as an artifact.
 const bundleMap = process.env.BUNDLE_MAP === "1";
 
+// `pnpm dev` sends API calls to a local server; CADENZA_API picks another one.
+const api = process.env.CADENZA_API ?? "http://localhost:8080";
+
 // The Go server embeds dist/ and serves it at "/", with unknown paths
 // falling back to index.html (thread URLs are /t/<id>). Build settings follow
 // CONTRIBUTING.md "Bundle size": modern browsers only (no legacy build or
@@ -14,8 +17,8 @@ export default defineConfig({
   plugins: bundleMap ? [visualizer({ filename: "bundle-map.html", gzipSize: true })] : [],
   server: {
     proxy: {
-      "/v1": { target: "http://localhost:8080", ws: false },
-      "/blob": { target: "http://localhost:8080" },
+      "/v1": { target: api, ws: false },
+      "/blob": { target: api },
     },
   },
   build: {

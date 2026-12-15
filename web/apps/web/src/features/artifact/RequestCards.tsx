@@ -1,0 +1,42 @@
+import { artifactCards, type ThreadView } from "@cadenza/core";
+import { AccessRequestCard } from "./cards/AccessRequestCard.tsx";
+import { AnsweredCard } from "./cards/AnsweredCard.tsx";
+import { AskCard } from "./cards/AskCard.tsx";
+import { ReviewCard } from "./cards/ReviewCard.tsx";
+import type { Notify } from "./notify.ts";
+import type { AccessData } from "./useArtifactAccess.ts";
+
+/**
+ * The cards above an artifact's body, only when an agent asks (R32): its
+ * review, its questions, your answers it hasn't picked up, then requests to
+ * read this. Keys go to the first card of each kind.
+ */
+export function RequestCards({
+  view,
+  access,
+  agent,
+  keys,
+  notify,
+}: {
+  view: ThreadView;
+  access: AccessData;
+  agent: string;
+  keys: boolean;
+  notify: Notify;
+}) {
+  const cards = artifactCards(view);
+  return (
+    <div className="cz-cards" id="requests">
+      {cards.review && <ReviewCard key={cards.review.id} q={cards.review} agent={agent} keys={keys} notify={notify} />}
+      {cards.questions.map((q, i) => (
+        <AskCard key={q.id} q={q} agent={agent} keys={keys && i === 0} notify={notify} />
+      ))}
+      {cards.answered.map((c) => (
+        <AnsweredCard key={c.reply.id} card={c} agent={agent} notify={notify} />
+      ))}
+      {access.requests.map((r, i) => (
+        <AccessRequestCard key={r.id} req={r} names={access.names} keys={keys && i === 0} notify={notify} />
+      ))}
+    </div>
+  );
+}
