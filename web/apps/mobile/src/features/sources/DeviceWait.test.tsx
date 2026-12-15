@@ -13,7 +13,10 @@ const REQ = { request_id: "r1", code: "KQ7-4XM", secret: "s", expires: Date.now(
 
 describe("DeviceWait", () => {
   it("asks to connect under this phone's name, shows the code and hands over the sign-in once approved", async () => {
-    mockFake.current = fakeClient({ "trusted-device-request": REQ, "trusted-device-poll": { status: "approved", token: "tok", device_id: "d9" } });
+    mockFake.current = fakeClient({
+      "trusted-device-request": REQ,
+      "trusted-device-poll": { status: "approved", token: "tok", device_id: "d9" },
+    });
     const onApproved = jest.fn();
     await render(<DeviceWait url="http://cz.local" name="Pixel 9 (Cadenza app)" onApproved={onApproved} onCancel={() => undefined} />);
     expect(await screen.findByLabelText("Code KQ7-4XM")).toBeTruthy();

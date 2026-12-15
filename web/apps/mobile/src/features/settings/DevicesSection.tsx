@@ -59,7 +59,8 @@ export function DevicesSection(props: { title: string }) {
       setBusy(false);
     }
   }
-  const approve = (c: string) => act(async () => `${(await client.call("trusted-device-approve", { body: { code: c } })).name} is connected`);
+  const approve = (c: string) =>
+    act(async () => `${(await client.call("trusted-device-approve", { body: { code: c } })).name} is connected`);
   const deny = (p: PendingDevice) =>
     act(async () => {
       await client.call("trusted-device-deny", { body: { code: p.code } });
@@ -77,7 +78,9 @@ export function DevicesSection(props: { title: string }) {
       <Text accessibilityRole="header" style={[styles.h, { color: colors.text }]}>
         {props.title}
       </Text>
-      <Text style={[styles.p, { color: colors.muted }]}>Local mode has no accounts. Each new device is approved once from one you already trust.</Text>
+      <Text style={[styles.p, { color: colors.muted }]}>
+        Local mode has no accounts. Each new device is approved once from one you already trust.
+      </Text>
       {devices.map((d) => (
         <View key={d.id} style={styles.row}>
           <View style={styles.grow}>
@@ -97,7 +100,13 @@ export function DevicesSection(props: { title: string }) {
         </View>
       ))}
       <Field label="Or type the code" value={code} onChangeText={setCode} autoCapitalize="characters" autoCorrect={false} />
-      <Button title="Approve" kind="primary" disabled={busy || !code.trim()} onPress={() => void approve(code.trim())} testID="device-approve-code" />
+      <Button
+        title="Approve"
+        kind="primary"
+        disabled={busy || !code.trim()}
+        onPress={() => void approve(code.trim())}
+        testID="device-approve-code"
+      />
       {info ? <Message>{info}</Message> : null}
       {error ? <Message kind="error">{error}</Message> : null}
     </View>

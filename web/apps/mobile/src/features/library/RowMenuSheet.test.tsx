@@ -1,0 +1,48 @@
+import { describe, expect, it, jest } from "@jest/globals";
+import * as Clipboard from "expo-clipboard";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { libItem } from "../../test/library";
+import { SafeArea } from "../../test/safeArea";
+import { RowMenuSheet } from "./RowMenuSheet";
+
+jest.mock("expo-clipboard", () => ({ setStringAsync: jest.fn(async () => true) }));
+
+function actions() {
+  return { star: jest.fn(), share: jest.fn(), access: jest.fn(), toast: jest.fn() };
+}
+
+describe("RowMenuSheet", () => {
+  it("is closed with no item", async () => {
+    await render(<RowMenuSheet item={null} actions={actions()} onClose={() => undefined} />, { wrapper: SafeArea });
+    expect(screen.queryByRole("menuitem")).toBeNull();
+  });
+  it("is titled by the item and stars it", async () => {
+    const a = actions();
+    const onClose = jest.fn();
+    const item = libItem("a1", { title: "Checkout" });
+    await render(<RowMenuSheet item={item} actions={a} onClose={onClose} />, { wrapper: SafeArea });
+    expect(screen.getByRole("header", { name: "Checkout" })).toBeTruthy();
+    await fireEvent.press(screen.getByRole("menuitem", { name: "Star" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(a.star).toHaveBeenCalledWith(item, true);
+  });
+  it("unstars a starred item; Share and Who can read pass the item", async () => {
+    const a = actions();
+    const item = libItem("a1", { starred: true, title: "" });
+    await render(<RowMenuSheet item={item} actions={a} onClose={() => undefined} />, { wrapper: SafeArea });
+    expect(screen.getByRole("header", { name: "Untitled" })).toBeTruthy();
+    await fireEvent.press(screen.getByRole("menuitem", { name: "Unstar" }));
+    expect(a.star).toHaveBeenCalledWith(item, false);
+    await fireEvent.press(screen.getByRole("menuitem", { name: "Share…" }));
+    expect(a.share).toHaveBeenCalledWith(item);
+    await fireEvent.press(screen.getByRole("menuitem", { name: "Who can read" }));
+    expect(a.access).toHaveBeenCalledWith(item);
+  });
+  it("copies the open command and says so", async () => {
+    const a = actions();
+    await render(<RowMenuSheet item={libItem("a1")} actions={a} onClose={() => undefined} />, { wrapper: SafeArea });
+    await fireEvent.press(screen.getByRole("menuitem", { name: "Copy id, cadenza open a1" }));
+    expect(Clipboard.setStringAsync).toHaveBeenCalledWith("cadenza open a1");
+    await waitFor(() => expect(a.toast).toHaveBeenCalledWith("Copied"));
+  });
+});

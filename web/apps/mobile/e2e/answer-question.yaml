@@ -1,4 +1,4 @@
-# Maestro flow: the owner logs in, opens the agent's thread and answers its
+# Maestro flow: the owner signs in, opens the agent's artifact and answers its
 # question. Run by scripts/android-e2e.sh, which starts a real Cadenza server,
 # has the real CLI show work and ask, and checks the agent's `cadenza wait`
 # receives the answer. Inputs: SERVER_URL, PASSWORD, THREAD_TITLE, QUESTION, CHOICE.
@@ -26,21 +26,21 @@ appId: dev.cadenza.app
 - hideKeyboard
 - tapOn:
     id: "login"
-# The inbox lists the thread the agent started.
+# The library lists the artifact the agent started.
 - extendedWaitUntil:
     visible: ${THREAD_TITLE}
     timeout: 30000
 - tapOn: ${THREAD_TITLE}
-# The post renders (the viewer runs in a WebView).
+# The artifact opens with the agent's question as a card.
 - extendedWaitUntil:
     visible:
-      id: "reply-bar"
+      id: "ask-card"
     timeout: 30000
-- tapOn:
-    id: "reply-bar"
 - assertVisible: ${QUESTION}
 - tapOn: ${CHOICE}
-- tapOn: "Send answer"
+- tapOn:
+    id: "send-answer"
 - extendedWaitUntil:
-    visible: "Answer: ${CHOICE}"
+    notVisible:
+      id: "ask-card"
     timeout: 20000
