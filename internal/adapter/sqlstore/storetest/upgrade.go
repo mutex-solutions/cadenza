@@ -15,6 +15,12 @@ const v01Schema = 2
 // refers to an image and its preview, and a reply with a photo. Literal
 // values keep the SQL the same on both engines.
 var legacyRows = []string{
+	// Text that is not JSON must not fail the upgrade.
+	`INSERT INTO attachments (post_id, idx, template, version, data, view, file)
+	 VALUES ('p_old', 2, 'ui-change', 1, '{not json', '{}', 'nor this')`,
+	`INSERT INTO replies (id, owner_id, thread_id, post_id, question_id, session_id, kind, choice, text, verdict, spot, files,
+	 extra, seq, created_at, agent_reply)
+	 VALUES ('r_bad', 'o_1', 't_old', 'p_old', '', 's_old', 'note', '', '', '', '', '[{broken', '', 2, 1, '')`,
 	`INSERT INTO threads (id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, read_at)
 	 VALUES ('t_old', 'o_1', 's_old', 'm_old', 'Old thread', 'active', 2, 1, 1, 0)`,
 	`INSERT INTO posts (id, owner_id, thread_id, seq, title, summary, summary_html, session_id, retry_id, created_at)

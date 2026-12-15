@@ -96,13 +96,27 @@ CREATE TABLE file_uploads (
   PRIMARY KEY (owner_id, sha256, session_id)
 );
 
+-- The back-fill below reads JSON columns written as text. A value that is
+-- empty or not valid JSON is skipped rather than failing the migration
+-- (SQLite's back-fill uses json_valid the same way).
+CREATE FUNCTION pg_temp.cadenza_try_jsonb(t TEXT) RETURNS JSONB LANGUAGE plpgsql IMMUTABLE AS $$
+BEGIN
+  IF t IS NULL OR t = '' THEN
+    RETURN NULL;
+  END IF;
+  RETURN t::jsonb;
+EXCEPTION WHEN others THEN
+  RETURN NULL;
+END
+$$;
+
 -- Files already posted: attachments (a file, or a template's files and
 -- previews anywhere in its data) and the owner's replies.
 INSERT INTO artifact_files (owner_id, sha256, thread_id)
 SELECT DISTINCT p.owner_id, h.sha, p.thread_id
 FROM attachments a
 JOIN posts p ON p.id = a.post_id
-CROSS JOIN LATERAL (VALUES (NULLIF(a.file, '')::jsonb), (NULLIF(a.data, '')::jsonb)) AS docs(doc)
+CROSS JOIN LATERAL (VALUES (pg_temp.cadenza_try_jsonb(a.file)), (pg_temp.cadenza_try_jsonb(a.data))) AS docs(doc)
 CROSS JOIN LATERAL (
   SELECT jsonb_path_query(docs.doc, 'lax $.**.sha256') #>> '{}' AS sha
   UNION ALL
@@ -115,10 +129,12 @@ INSERT INTO artifact_files (owner_id, sha256, thread_id)
 SELECT DISTINCT r.owner_id, h.sha, r.thread_id
 FROM replies r
 CROSS JOIN LATERAL (
-  SELECT jsonb_path_query(NULLIF(r.files, '')::jsonb, 'lax $.**.sha256') #>> '{}' AS sha
+  SELECT jsonb_path_query(pg_temp.cadenza_try_jsonb(r.files), 'lax $.**.sha256') #>> '{}' AS sha
   UNION ALL
-  SELECT jsonb_path_query(NULLIF(r.files, '')::jsonb, 'lax $.**.preview_sha256') #>> '{}'
+  SELECT jsonb_path_query(pg_temp.cadenza_try_jsonb(r.files), 'lax $.**.preview_sha256') #>> '{}'
 ) AS h
 WHERE h.sha <> ''
 ON CONFLICT DO NOTHING;
 
+
+DROP FUNCTION pg_temp.cadenza_try_jsonb(TEXT);
