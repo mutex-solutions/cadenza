@@ -458,7 +458,7 @@ func (r *repo) CreatePost(ctx context.Context, p *library.Post) error {
 			return wrap(err, "create attachment")
 		}
 	}
-	return nil
+	return r.addBlockNames(ctx, p)
 }
 
 func (r *repo) withAttachments(ctx context.Context, p db.Post) (*library.Post, error) {

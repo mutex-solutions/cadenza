@@ -20,8 +20,9 @@ DROP INDEX threads_owner_updated;
 -- names and file names, each set once. Search reads them with the title.
 ALTER TABLE threads ADD COLUMN block_names TEXT NOT NULL DEFAULT '';
 
--- What one attachment adds to block_names. Data and file are JSON written by
--- the server; a value that is not valid JSON adds nothing instead of failing.
+-- What one attachment adds to block_names, as sqlstore.AttachmentNames
+-- works it out. Data and file are JSON written by the server; a value that
+-- is not valid JSON adds nothing instead of failing.
 CREATE VIEW attachment_names AS
 SELECT a.post_id, a.idx, trim(
   a.template || ' ' ||
@@ -39,46 +40,28 @@ UPDATE threads SET block_names = COALESCE((
         WHERE p.thread_id = threads.id AND an.names <> '' GROUP BY an.names ORDER BY first_use) n
 ), '');
 
--- Each attachment adds its names unless the thread has them already; the
--- list stops growing at 2,000 characters.
-CREATE TRIGGER attachments_block_names AFTER INSERT ON attachments BEGIN
-  UPDATE threads
-  SET block_names = substr(trim(block_names || ' ' ||
-    (SELECT an.names FROM attachment_names an WHERE an.post_id = NEW.post_id AND an.idx = NEW.idx)), 1, 2000)
-  WHERE id = (SELECT p.thread_id FROM posts p WHERE p.id = NEW.post_id)
-    AND instr(' ' || block_names || ' ',
-      ' ' || (SELECT an.names FROM attachment_names an WHERE an.post_id = NEW.post_id AND an.idx = NEW.idx) || ' ') = 0;
-END;
+-- The view served the back-fill only; new posts add their names in Go
+-- (sqlstore.AttachmentNames), where the data is already at hand.
+DROP VIEW attachment_names;
 
--- Which agent made each thread, as search reads it: the agent and the repo
--- of its session. Kept on the row so one full-text query covers them; the
--- trigger below follows a thread handed to another session. Machine names
--- are not copied (a rename would rewrite every row of the machine): search
--- matches them through the machines table.
-ALTER TABLE threads ADD COLUMN search_place TEXT NOT NULL DEFAULT '';
-
-CREATE VIEW thread_places AS
-SELECT t.id, trim(COALESCE(s.agent, '') || ' ' || COALESCE(s.repo, '')) AS place
-FROM threads t
-LEFT JOIN agent_sessions s ON s.id = t.session_id;
-
-UPDATE threads SET search_place = (SELECT p.place FROM thread_places p WHERE p.id = threads.id);
-
-CREATE TRIGGER threads_place_insert AFTER INSERT ON threads BEGIN
-  UPDATE threads SET search_place = (SELECT p.place FROM thread_places p WHERE p.id = NEW.id) WHERE id = NEW.id;
-END;
-
-CREATE TRIGGER threads_place_update AFTER UPDATE OF session_id ON threads WHEN OLD.session_id <> NEW.session_id BEGIN
-  UPDATE threads SET search_place = (SELECT p.place FROM thread_places p WHERE p.id = NEW.id) WHERE id = NEW.id;
-END;
-
--- Full-text search over titles, block names and places (FTS5). Words are
--- split on anything that is not a letter or digit, like the Postgres index,
--- and matched by prefix. Each thread's index row is numbered by its
--- search_key, from search_keys: threads has no INTEGER PRIMARY KEY, so its
--- rowids may change on VACUUM (and VACUUM INTO, which backups use) and
--- can't number the index. Queries compare numbers, never read the index's
--- copy of the text.
+-- Full-text search over titles and block names (FTS5). Words are split on
+-- anything that is not a letter or digit, like the Postgres index, and
+-- matched by prefix. Agents, repos and machines are matched in their own
+-- tables, so handing a thread to another session or renaming a machine
+-- rewrites nothing here.
+--
+-- The index is contentless and keeps only which rows hold each word
+-- (detail=none): enough for prefix and AND queries, and the cheapest to
+-- write. Each thread's index row is numbered by its search_key, from
+-- search_keys: threads has no INTEGER PRIMARY KEY, so its rowids may change
+-- on VACUUM (and VACUUM INTO, which backups use). A key of 0 means not
+-- indexed yet.
+--
+-- Triggers fire only on inserts, deletes and block_names: SQLite compiles a
+-- statement's triggers every time it runs, and the thread update every post
+-- makes sets the title and session. Titles never change after a thread
+-- starts; whatever renames one (owner artifacts, build step 2) also updates
+-- threads_search.
 CREATE TABLE search_keys (
   key       INTEGER PRIMARY KEY,
   thread_id TEXT NOT NULL UNIQUE
@@ -86,14 +69,14 @@ CREATE TABLE search_keys (
 ALTER TABLE threads ADD COLUMN search_key INTEGER NOT NULL DEFAULT 0;
 
 CREATE VIRTUAL TABLE threads_search USING fts5(
-  title, block_names, search_place,
+  title, block_names,
+  content = '', columnsize = 0, detail = 'none',
   tokenize = 'unicode61 remove_diacritics 0', prefix = '2 3'
 );
 
 INSERT INTO search_keys (thread_id) SELECT id FROM threads ORDER BY created_at, id;
 UPDATE threads SET search_key = (SELECT k.key FROM search_keys k WHERE k.thread_id = threads.id);
-INSERT INTO threads_search (rowid, title, block_names, search_place)
-SELECT search_key, title, block_names, search_place FROM threads;
+INSERT INTO threads_search (rowid, title, block_names) SELECT search_key, title, block_names FROM threads;
 
 -- The counts read every artifact of the owner: this index holds all they
 -- look at, so they never read the rows; it also walks one machine (Where)
@@ -102,22 +85,21 @@ CREATE INDEX threads_owner_machine ON threads (owner_id, machine_id, updated_at,
 
 CREATE TRIGGER threads_search_insert AFTER INSERT ON threads BEGIN
   INSERT INTO search_keys (thread_id) VALUES (NEW.id);
-  UPDATE threads SET search_key = (SELECT k.key FROM search_keys k WHERE k.thread_id = NEW.id) WHERE id = NEW.id;
-  INSERT INTO threads_search (rowid, title, block_names, search_place)
-  VALUES ((SELECT k.key FROM search_keys k WHERE k.thread_id = NEW.id), NEW.title, NEW.block_names,
-    -- read, not NEW.search_place: the place trigger may not have run yet
-    (SELECT p.place FROM thread_places p WHERE p.id = NEW.id));
+  UPDATE threads SET search_key = last_insert_rowid() WHERE id = NEW.id;
+  INSERT INTO threads_search (rowid, title, block_names) VALUES (last_insert_rowid(), NEW.title, NEW.block_names);
 END;
 
-CREATE TRIGGER threads_search_delete AFTER DELETE ON threads BEGIN
-  DELETE FROM threads_search WHERE rowid = (SELECT k.key FROM search_keys k WHERE k.thread_id = OLD.id);
-  DELETE FROM search_keys WHERE thread_id = OLD.id;
+-- A contentless index forgets a row given exactly the text it was indexed
+-- with, which the threads row still holds in OLD.
+CREATE TRIGGER threads_search_delete AFTER DELETE ON threads WHEN OLD.search_key <> 0 BEGIN
+  INSERT INTO threads_search (threads_search, rowid, title, block_names)
+  VALUES ('delete', OLD.search_key, OLD.title, OLD.block_names);
+  DELETE FROM search_keys WHERE key = OLD.search_key;
 END;
 
--- Only new searchable text touches the index; a post bumping updated_at or
--- the owner reading a thread does not.
-CREATE TRIGGER threads_search_update AFTER UPDATE OF title, block_names, search_place ON threads
-WHEN OLD.title <> NEW.title OR OLD.block_names <> NEW.block_names OR OLD.search_place <> NEW.search_place BEGIN
-  UPDATE threads_search SET title = NEW.title, block_names = NEW.block_names, search_place = NEW.search_place
-  WHERE rowid = (SELECT k.key FROM search_keys k WHERE k.thread_id = NEW.id);
+CREATE TRIGGER threads_search_blocks AFTER UPDATE OF block_names ON threads
+WHEN OLD.search_key <> 0 AND OLD.block_names <> NEW.block_names BEGIN
+  INSERT INTO threads_search (threads_search, rowid, title, block_names)
+  VALUES ('delete', OLD.search_key, OLD.title, OLD.block_names);
+  INSERT INTO threads_search (rowid, title, block_names) VALUES (NEW.search_key, NEW.title, NEW.block_names);
 END;

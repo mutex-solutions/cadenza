@@ -87,23 +87,25 @@ func (b *sqlBuilder) filter(owner string, f library.Filter) string {
 	return w.String()
 }
 
-// search is every word matching: a word of the title, the block names, the
-// agent or the repo that starts with it (one full-text lookup per word), or
-// part of the machine's name. Every subquery is independent of the row, so
-// the engine builds each set once per query.
+// search is every word matching: the start of a word of the title or the
+// block names (the full-text index), or part of the machine's name, the
+// agent or the repo. Every subquery is independent of the row, so the
+// engine builds each set once per query and a row costs a lookup per set.
 func (b *sqlBuilder) search(owner string, words []string) string {
 	conds := make([]string, len(words))
 	for i, w := range words {
 		like := "%" + w + "%" // words hold letters and digits only: nothing to escape or quote
 		conds[i] = "(" + b.textMatch(owner, w) +
 			" OR t.machine_id IN (SELECT mm.id FROM machines mm WHERE mm.owner_id = " + b.arg(owner) +
-			" AND lower(mm.name) LIKE " + b.arg(like) + "))"
+			" AND lower(mm.name) LIKE " + b.arg(like) + ")" +
+			" OR t.session_id IN (SELECT ss.id FROM agent_sessions ss WHERE ss.owner_id = " + b.arg(owner) +
+			" AND (lower(ss.agent) LIKE " + b.arg(like) + " OR lower(ss.repo) LIKE " + b.arg(like) + ")))"
 	}
 	return strings.Join(conds, " AND ")
 }
 
-// textMatch is a word of the search document starting with word, through
-// each engine's full-text index.
+// textMatch is a title or block-name word starting with word, through each
+// engine's full-text index.
 func (b *sqlBuilder) textMatch(owner, word string) string {
 	if b.d == Postgres {
 		return "t.id IN (SELECT x.id FROM threads x WHERE x.owner_id = " + b.arg(owner) + " AND " + SearchVector +
@@ -115,5 +117,4 @@ func (b *sqlBuilder) textMatch(owner, word string) string {
 
 // SearchVector is the Postgres search document. It must stay exactly the
 // expression of the threads_search index (schema/postgres/0004_library.sql).
-const SearchVector = `to_tsvector('simple'::regconfig,
-  regexp_replace(x.title || ' ' || x.block_names || ' ' || x.search_place, '[^[:alnum:]]+', ' ', 'g'))`
+const SearchVector = `to_tsvector('simple'::regconfig, regexp_replace(x.title || ' ' || x.block_names, '[^[:alnum:]]+', ' ', 'g'))`

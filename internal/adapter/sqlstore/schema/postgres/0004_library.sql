@@ -25,8 +25,9 @@ CREATE INDEX threads_owner_machine ON threads (owner_id, machine_id, updated_at,
 -- names and file names, each set once. Search reads them with the title.
 ALTER TABLE threads ADD COLUMN block_names TEXT NOT NULL DEFAULT '';
 
--- What one attachment adds to block_names. Data and file are JSON written by
--- the server; a value that is not valid JSON adds nothing instead of failing.
+-- What one attachment adds to block_names, as sqlstore.AttachmentNames
+-- works it out. Data and file are JSON written by the server; a value that
+-- is not valid JSON adds nothing instead of failing.
 CREATE FUNCTION attachment_names(template TEXT, data TEXT, file TEXT) RETURNS TEXT LANGUAGE plpgsql IMMUTABLE AS $$
 DECLARE
   keys TEXT := '';
@@ -63,54 +64,16 @@ UPDATE threads SET block_names = COALESCE((
   WHERE n.names <> ''
 ), '');
 
--- Each attachment adds its names unless the thread has them already; the
--- list stops growing at 2,000 characters.
-CREATE FUNCTION threads_add_block_names() RETURNS trigger LANGUAGE plpgsql AS $$
-DECLARE
-  names TEXT := attachment_names(NEW.template, NEW.data, NEW.file);
-BEGIN
-  IF names <> '' THEN
-    UPDATE threads SET block_names = left(btrim(block_names || ' ' || names), 2000)
-    WHERE id = (SELECT p.thread_id FROM posts p WHERE p.id = NEW.post_id)
-      AND position(' ' || names || ' ' IN ' ' || block_names || ' ') = 0;
-  END IF;
-  RETURN NULL;
-END $$;
+-- The function served the back-fill only; new posts add their names in Go
+-- (sqlstore.AttachmentNames), where the data is already at hand.
+DROP FUNCTION attachment_names(TEXT, TEXT, TEXT);
 
-CREATE TRIGGER attachments_block_names AFTER INSERT ON attachments
-FOR EACH ROW EXECUTE FUNCTION threads_add_block_names();
-
--- Which agent made each thread, as search reads it: the agent and the repo
--- of its session. Kept on the row so one full-text query covers them; the
--- trigger below follows a thread handed to another session. Machine names
--- are not copied (a rename would rewrite every row of the machine): search
--- matches them through the machines table.
-ALTER TABLE threads ADD COLUMN search_place TEXT NOT NULL DEFAULT '';
-
-CREATE FUNCTION thread_place(session TEXT) RETURNS TEXT LANGUAGE sql STABLE AS $$
-  SELECT COALESCE((SELECT btrim(s.agent || ' ' || s.repo) FROM agent_sessions s WHERE s.id = session), '')
-$$;
-
-UPDATE threads SET search_place = thread_place(session_id);
-
-CREATE FUNCTION threads_set_place() RETURNS trigger LANGUAGE plpgsql AS $$
-BEGIN
-  NEW.search_place := thread_place(NEW.session_id);
-  RETURN NEW;
-END $$;
-
-CREATE TRIGGER threads_place_insert BEFORE INSERT ON threads
-FOR EACH ROW EXECUTE FUNCTION threads_set_place();
-
-CREATE TRIGGER threads_place_update BEFORE UPDATE OF session_id ON threads
-FOR EACH ROW WHEN (OLD.session_id <> NEW.session_id) EXECUTE FUNCTION threads_set_place();
-
--- Full-text search over titles, block names and places. Words are split on
+-- Full-text search over titles and block names. Words are split on
 -- anything that is not a letter or digit, like SQLite's unicode61
 -- tokenizer, and matched by prefix; the 'simple' configuration neither stems
--- nor drops words. Queries must repeat this expression exactly to use the
--- index (sqlstore.SearchVector).
+-- nor drops words. Agents, repos and machines are matched in their own
+-- tables. Queries must repeat this expression exactly to use the index
+-- (sqlstore.SearchVector).
 CREATE INDEX threads_search ON threads USING gin (
-  to_tsvector('simple'::regconfig,
-    regexp_replace(title || ' ' || block_names || ' ' || search_place, '[^[:alnum:]]+', ' ', 'g'))
+  to_tsvector('simple'::regconfig, regexp_replace(title || ' ' || block_names, '[^[:alnum:]]+', ' ', 'g'))
 );

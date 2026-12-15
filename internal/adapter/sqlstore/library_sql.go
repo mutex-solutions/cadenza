@@ -58,38 +58,40 @@ LIMIT ` + b.arg(q.Limit)
 
 // LibraryCountsSQL is the query that counts the library per machine and
 // author, with and without the filter. The whole library is one pass over
-// the owner's rows (on an index that holds every column it reads); with a
-// filter, the matching rows are a second pass that the engine starts from
-// the filter's best index (the search, a machine), not from every row.
-// Machines are joined to the groups, not to the rows.
+// the owner's rows, in machine order on an index that holds every column it
+// reads; with a filter, the matching rows are a second pass. Each pass is
+// grouped on its own and the machines joined to the groups, not the rows;
+// the caller adds up the rows of the same group (library.FoldCounts).
 func LibraryCountsSQL(d Dialect, owner string, f library.Filter) (string, []any) {
 	b := &sqlBuilder{d: d}
-	// Arguments follow their marks, in the order the text is written; the
-	// filter's own go after the second pass's owner.
-	head := `SELECT t.machine_id, ` + factAuthor + ` AS author, 1 AS total, ` + boolean(factNeedsYou) + ` AS needs_you, ` +
-		boolean(b.starred(owner)) + ` AS starred, `
 	fb := &sqlBuilder{d: d}
 	filter := fb.filter(owner, f)
-	var all string
+	// Arguments follow their marks, in the order the text is written.
+	all := counts{total: "COUNT(*)", needsYou: sum(factNeedsYou), starred: sum(b.starred(owner)), matching: "0", matchingNeedsYou: "0"}
 	if filter == "" {
 		// Unfiltered, every row matches: one pass counts both.
-		all = head + `1 AS matching, ` + boolean(factNeedsYou) + ` AS matching_needs_you FROM threads t WHERE ` +
-			b.base(owner, f.Archived)
-	} else {
-		all = head + `0 AS matching, 0 AS matching_needs_you FROM threads t WHERE ` + b.base(owner, f.Archived) + `
-    UNION ALL
-    SELECT t.machine_id, ` + factAuthor + `, 0, 0, 0, 1, ` + boolean(factNeedsYou) + ` FROM threads t WHERE ` +
-			b.base(owner, f.Archived) + filter
+		all.matching, all.matchingNeedsYou = "COUNT(*)", sum(factNeedsYou)
+	}
+	sql := all.pass(b.base(owner, f.Archived))
+	if filter != "" {
+		matches := counts{total: "0", needsYou: "0", starred: "0", matching: "COUNT(*)", matchingNeedsYou: sum(factNeedsYou)}
+		sql += "\nUNION ALL\n" + matches.pass(b.base(owner, f.Archived)+filter)
 		b.args = append(b.args, fb.args...)
 	}
-	sql := `SELECT g.machine_id, COALESCE(m.name, ''), COALESCE(m.created_at, 0), g.author, g.total, g.needs_you, g.starred,
-  g.matching, g.matching_needs_you
-FROM (
-  SELECT x.machine_id, x.author, SUM(x.total) AS total, SUM(x.needs_you) AS needs_you, SUM(x.starred) AS starred,
-    SUM(x.matching) AS matching, SUM(x.matching_needs_you) AS matching_needs_you
-  FROM (` + all + `) x
-  GROUP BY x.machine_id, x.author
-) g
-LEFT JOIN machines m ON m.id = g.machine_id`
 	return b.finish(sql), b.args
 }
+
+// counts are the SQL of the counts one pass makes.
+type counts struct{ total, needsYou, starred, matching, matchingNeedsYou string }
+
+// pass groups the owner's rows where holds by machine and author.
+func (c counts) pass(where string) string {
+	return `SELECT g.machine_id, COALESCE(m.name, ''), COALESCE(m.created_at, 0), g.author, g.total, g.needs_you, g.starred,
+  g.matching, g.matching_needs_you
+FROM (SELECT t.machine_id, ` + factAuthor + ` AS author, ` + c.total + ` AS total, ` + c.needsYou + ` AS needs_you, ` +
+		c.starred + ` AS starred, ` + c.matching + ` AS matching, ` + c.matchingNeedsYou + ` AS matching_needs_you
+  FROM threads t WHERE ` + where + ` GROUP BY t.machine_id) g
+LEFT JOIN machines m ON m.id = g.machine_id`
+}
+
+func sum(cond string) string { return "SUM(" + boolean(cond) + ")" }

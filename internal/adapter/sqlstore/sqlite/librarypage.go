@@ -56,6 +56,24 @@ func (a libraryStore) LibraryCounts(ctx context.Context, owner kernel.OwnerID, f
 	return out, wrap(rows.Err(), "count library")
 }
 
+// addBlockNames adds a new post's block names to its thread, for search.
+// Most posts repeat blocks their thread has: that costs one read and no write.
+func (r *repo) addBlockNames(ctx context.Context, p *library.Post) error {
+	sets := make([]string, 0, len(p.Attachments))
+	for _, a := range p.Attachments {
+		sets = append(sets, sqlstore.AttachmentNames(a))
+	}
+	current, err := r.q.GetBlockNames(ctx, p.ThreadID)
+	if err := notFound(err, "thread"); err != nil {
+		return err
+	}
+	names, changed := sqlstore.MergeBlockNames(current, sets)
+	if !changed {
+		return nil
+	}
+	return wrap(r.q.SetBlockNames(ctx, db.SetBlockNamesParams{ID: p.ThreadID, BlockNames: names}), "save block names")
+}
+
 func (r *repo) AddStar(ctx context.Context, owner kernel.OwnerID, artifactID string, at time.Time) (bool, error) {
 	n, err := r.q.AddStar(ctx, db.AddStarParams{OwnerID: string(owner), ArtifactID: artifactID, CreatedAt: ms(at)})
 	return n > 0, wrap(err, "add star")

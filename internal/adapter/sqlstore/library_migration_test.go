@@ -9,9 +9,10 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/library"
 )
 
-// Migration 4 fills block_names and the search index for threads that
-// existed before it, skips JSON it can't read, and from then on the trigger
-// and the index follow new attachments and new titles, on both engines.
+// Migration 4 fills block_names (as sqlstore.AttachmentNames would) and the
+// search index for threads that existed before it, skips JSON it can't
+// read, and from then on the index follows new titles and block names, on
+// both engines.
 func TestLibraryMigrationBackfillsSearch(t *testing.T) {
 	eachEngine(t, "cadenza_library_migration_test", testLibraryBackfill)
 }
@@ -37,13 +38,8 @@ func testLibraryBackfill(t *testing.T, d *sql.DB, engine string) {
 	}
 	wantBlocks(t, d, engine, map[string]string{"t_1": "bug-fix root_cause shot.png", "t_2": "plan"})
 
-	exec(t, d, engine,
-		`INSERT INTO posts (id, owner_id, thread_id, seq, title, summary, summary_html, session_id, retry_id, created_at)
-		 VALUES ('p_4', 'o', 't_2', 2, '', '', '', 's', 'r4', 0)`,
-		`INSERT INTO attachments (post_id, idx, template, version, data, view, file)
-		 VALUES ('p_4', 0, 'plan', 1, '{"steps":[]}', '', ''), ('p_4', 1, 'plan', 1, '{"steps":[1]}', '', '')`,
-		`UPDATE threads SET title = 'Renamed report' WHERE id = 't_2'`)
-	wantBlocks(t, d, engine, map[string]string{"t_1": "bug-fix root_cause shot.png", "t_2": "plan plan steps"})
+	// A new title, and new block names as the store writes them, reach the index.
+	exec(t, d, engine, `UPDATE threads SET title = 'Renamed report', block_names = 'plan steps' WHERE id = 't_2'`)
 
 	for q, want := range map[string][]string{
 		"fix": {"t_1"}, "check": {"t_1"}, "root": {"t_1"}, "shot": {"t_1"}, "png": {"t_1"}, "bug fix": {"t_1"},

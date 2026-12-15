@@ -32,12 +32,6 @@ type Attachment struct {
 	File     string
 }
 
-type AttachmentName struct {
-	PostID string
-	Idx    int64
-	Names  string
-}
-
 type Device struct {
 	ID         string
 	OwnerID    string
@@ -206,19 +200,12 @@ type Thread struct {
 	PostCount     int64
 	OpenQuestions int64
 	BlockNames    string
-	SearchPlace   string
 	SearchKey     int64
 }
 
-type ThreadPlace struct {
-	ID    string
-	Place string
-}
-
 type ThreadsSearch struct {
-	Title       string
-	BlockNames  string
-	SearchPlace string
+	Title      string
+	BlockNames string
 }
 
 type WebSession struct {

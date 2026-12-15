@@ -44,25 +44,30 @@ changes the filter, the row flags and the counts together.
 The query is split like the indexes split text: runs of letters and digits,
 lowercased, at most 8 words. Every word must match, either
 
-- the start of a word of the title, the block names (template names, slot
-  names and file names the artifact's posts used), the agent or the repo,
-  through the full-text index; or
-- part of the machine's name.
+- the start of a word of the title or the block names (template names, slot
+  names and file names the artifact's posts used), through the full-text
+  index; or
+- part of the machine's name, the agent or the repo, in their own tables.
 
 | Engine | Index |
 |---|---|
-| SQLite | FTS5, `unicode61` tokenizer, prefix indexes for 2 and 3 characters. Its rows are numbered by `threads.search_key` (from `search_keys`), not by `threads.rowid`, which `VACUUM` and backups may renumber |
+| SQLite | FTS5, `unicode61` tokenizer, prefix indexes for 2 and 3 characters, contentless with `detail=none` (it stores only which rows hold each word, the cheapest to write). Its rows are numbered by `threads.search_key` (from `search_keys`), not by `threads.rowid`, which `VACUUM` and backups may renumber |
 | Postgres | GIN over `to_tsvector('simple', …)` of the same text with every run of non-alphanumerics made a space, queried with `'word':*` prefixes |
 
 Why full text rather than trigrams: both engines then match the same thing
 (word prefixes), Postgres needs no extension (`pg_trgm` is not available
 everywhere), and SQLite's FTS5 ships in the driver. Trigrams would find the
 middle of words but need three characters and differ between the engines.
+Agents, repos and machines are short names, matched as substrings, so
+handing a thread to another session or renaming a machine rewrites nothing.
 
-Triggers keep the text current: block names grow as posts arrive, and a
-thread handed to another session gets that session's agent and repo.
-Machine names are matched in the machines table, so renaming a machine
-rewrites nothing.
+Keeping it current costs the write path little: a post adds its block names
+in Go (`sqlstore.AttachmentNames`, one read and usually no write, as most
+posts repeat their thread's blocks); SQLite's triggers fire only on a new
+thread, a deleted one and new block names, because SQLite compiles a
+statement's triggers each time it runs and every post updates its thread.
+Titles never change after a thread starts; whatever renames one (owner
+artifacts, build step 2) must update `threads_search` too.
 
 ## Counts
 
@@ -74,6 +79,6 @@ order (R86): yours, machines as they were paired, shared with you;
 (`groups.machine`, `groups.author`), so the app places it without
 reshuffling.
 
-The counts are one statement: a pass over the owner's rows on an index that
+The counts are one statement: a pass over the owner's rows in machine order on an index that
 holds every column it reads, plus, when a filter is set, a pass over the
 matching rows only.

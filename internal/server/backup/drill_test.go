@@ -224,7 +224,9 @@ func putBlob(t *testing.T, blobDir string, b []byte) media.FileRef {
 // dump is every row of every table, as text, sorted.
 func dump(t *testing.T, db *sql.DB, eng string) map[string][]string {
 	t.Helper()
-	q := `SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`
+	// A contentless full-text table can't be read back; its shadow tables,
+	// which hold the whole index, are compared instead.
+	q := `SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND sql NOT LIKE 'CREATE VIRTUAL TABLE%'`
 	if eng == "postgres" {
 		q = `SELECT tablename FROM pg_tables WHERE schemaname = current_schema()`
 	}
