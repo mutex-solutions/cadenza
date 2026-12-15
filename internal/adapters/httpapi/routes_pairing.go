@@ -1,0 +1,59 @@
+package httpapi
+
+import (
+	"net/http"
+
+	"github.com/mutex-solutions/cadenza/internal/adapters/specmap"
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+	"github.com/mutex-solutions/cadenza/internal/spec"
+)
+
+// pairingRoutes pair a machine and mint session keys.
+func (a *API) pairingRoutes() map[string]handler {
+	return map[string]handler{
+		"pair-start": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
+			var in spec.PairStartInput
+			if err := decode(r, &in); err != nil {
+				return err
+			}
+			out, err := a.d.Access.PairStart(r.Context(), in.Hostname)
+			if err != nil {
+				return err
+			}
+			return writeJSON(w, http.StatusCreated, specmap.PairStartOutputToSpec(out))
+		},
+		"pair-poll": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
+			var in spec.PairPollInput
+			if err := decode(r, &in); err != nil {
+				return err
+			}
+			out, err := a.d.Access.PairPoll(r.Context(), r.PathValue("id"), in.Secret)
+			if err != nil {
+				return err
+			}
+			return ok(w, specmap.PairPollOutputToSpec(out))
+		},
+		"pair-approve": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+			var in spec.PairApproveInput
+			if err := decode(r, &in); err != nil {
+				return err
+			}
+			out, err := a.d.Access.PairApprove(r.Context(), p.Owner, in.Code, in.Name)
+			if err != nil {
+				return err
+			}
+			return ok(w, specmap.PairApproveOutputToSpec(out))
+		},
+		"session-key": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+			var in spec.SessionKeyInput
+			if err := decode(r, &in); err != nil {
+				return err
+			}
+			out, err := a.d.Access.MintSessionKey(r.Context(), p, specmap.SessionKeyInputFromSpec(in))
+			if err != nil {
+				return err
+			}
+			return ok(w, specmap.SessionKeyOutputToSpec(out))
+		},
+	}
+}

@@ -110,23 +110,3 @@ func (a *API) upload(w http.ResponseWriter, r *http.Request, p *accessdomain.Pri
 	}
 	return respond(w)(specmap.Result(specmap.UploadResponseToSpec)(a.d.Files.PrepareUpload(r.Context(), p.Owner, in.Files)))
 }
-
-// respond writes a service's answer, or returns its error.
-func respond(w http.ResponseWriter) func(out any, err error) error {
-	return func(out any, err error) error {
-		if err != nil {
-			return err
-		}
-		return ok(w, out)
-	}
-}
-
-// created is respond for a call that made something: 201 Created.
-func created(w http.ResponseWriter) func(out any, err error) error {
-	return func(out any, err error) error {
-		if err != nil {
-			return err
-		}
-		return writeJSON(w, http.StatusCreated, out)
-	}
-}

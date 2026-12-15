@@ -338,9 +338,6 @@ linters:
       - path: internal/adapters/httpapi/api_test\.go$
         linters: [gocyclo]
         text: 'of func `(TestShowAskWaitAnswerFlow)` is high'
-      - path: internal/adapters/httpapi/handlers\.go$
-        linters: [gocyclo]
-        text: 'of func `(\(\*API\)\.handlers)` is high'
       - path: internal/adapters/mcphttp/mcphttp_test\.go$
         linters: [gocyclo]
         text: 'of func `(TestCloudAgentFlow)` is high'
