@@ -62,7 +62,10 @@ func Run(t *testing.T, open func(t *testing.T) Store) {
 		"RevokedSessions":     testRevokedSessions,
 		"RequestRace":         testRequestRace,
 		"SubjectLive":         testSubjectLive,
-		"DecideRaces":         testDecideRaces,
+		"TouchKeepsEnds":      testTouchKeepsEnds,
+		"DecideStale":         testDecideStale,
+		"EndRaces":            testEndRaces,
+		"DecideTwice":         testDecideTwice,
 		"ThreadPages":         testThreadPages,
 		"LibraryFilters":      testLibraryFilters,
 		"LibrarySearch":       testLibrarySearch,
@@ -104,13 +107,18 @@ func wantNotFound(t *testing.T, err error) {
 // seed creates a machine and an agent session and returns their ids.
 func seed(t *testing.T, s Store) (machineID, sessionID string) {
 	t.Helper()
-	a := s.Access()
 	m := &access.Machine{ID: kernel.NewID("m"), Owner: owner, Name: "vm-03", KeyHash: kernel.NewID("k"), CreatedAt: t0, LastSeenAt: t0}
-	must(t, a.CreateMachine(ctx, m))
-	as := &access.AgentSession{ID: kernel.NewID("s"), Owner: owner, MachineID: m.ID, Agent: "claude-code", ExternalID: kernel.NewID("x"),
+	must(t, s.Access().CreateMachine(ctx, m))
+	return seedOn(t, s, m.ID)
+}
+
+// seedOn creates an agent session on machine machineID and returns their ids.
+func seedOn(t *testing.T, s Store, machineID string) (string, string) {
+	t.Helper()
+	as := &access.AgentSession{ID: kernel.NewID("s"), Owner: owner, MachineID: machineID, Agent: "claude-code", ExternalID: kernel.NewID("x"),
 		KeyHash: kernel.NewID("k"), CreatedAt: t0, LastUsedAt: t0}
-	must(t, a.CreateAgentSession(ctx, as))
-	return m.ID, as.ID
+	must(t, s.Access().CreateAgentSession(ctx, as))
+	return machineID, as.ID
 }
 
 func testThreads(t *testing.T, s Store) {

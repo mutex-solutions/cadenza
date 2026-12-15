@@ -75,10 +75,8 @@ func testLibrarySearch(t *testing.T, s Store) {
 // session (as after /clear): search finds them by their new place only.
 func searchFollowsPlaces(t *testing.T, s Store, fx *libraryFixture) {
 	t.Helper()
-	m, err := s.Access().GetMachine(ctx, owner, fx.machines[1])
-	must(t, err)
-	m.Name = "VM-MÜNCHEN"
-	must(t, s.Access().UpdateMachine(ctx, m))
+	const renamed = "VM-MÜNCHEN"
+	must(t, s.Access().RenameMachine(ctx, owner, fx.machines[1], renamed))
 	th, err := s.Library().GetThread(ctx, owner, fx.threads[0].id) // claude-code in acme/shop on vm0
 	must(t, err)
 	th.SessionID = fx.sessions[1] // codex in acme/api, also on vm0
@@ -88,8 +86,8 @@ func searchFollowsPlaces(t *testing.T, s Store, fx *libraryFixture) {
 		if r.id == th.ID {
 			r.sessionID, r.agent, r.repo = th.SessionID, "codex", "acme/api"
 		}
-		if r.machineID == m.ID {
-			r.machine = m.Name
+		if r.machineID == fx.machines[1] {
+			r.machine = renamed
 		}
 	}
 	for _, q := range []string{"münchen", "MÜNCHEN", "vm-mün", "ünch", "macbook", "codex", "api", "shop", "claude"} {

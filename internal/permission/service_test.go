@@ -26,7 +26,8 @@ func newFixture() fixture {
 		id := fmt.Sprintf("t_%02d", i)
 		arts[id] = Artifact{ID: id, Owner: owner, Author: AuthorOwner}
 	}
-	st.subjects = map[string]bool{s1.SessionID: true, s2.SessionID: true, s3.SessionID: true, s1.MachineID: true, s3.MachineID: true}
+	st.sessions = map[string]string{s1.SessionID: s1.MachineID, s2.SessionID: s2.MachineID, s3.SessionID: s3.MachineID}
+	st.machines = map[string]bool{s1.MachineID: true, s3.MachineID: true}
 	svc := NewService(Deps{Store: st, Artifacts: arts, Clock: clock, Publisher: eventlog.NewBus(0)})
 	return fixture{svc: svc, store: st, clock: clock}
 }

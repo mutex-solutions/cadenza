@@ -1,0 +1,139 @@
+package access
+
+import (
+	"context"
+	"strings"
+	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/eventlog"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/spec"
+)
+
+// Machines lists the owner's machines that are not removed.
+func (s *Service) Machines(ctx context.Context, owner kernel.OwnerID) (spec.MachineList, error) {
+	rows, err := s.store.ListMachines(ctx, owner)
+	if err != nil {
+		return spec.MachineList{}, err
+	}
+	out := spec.MachineList{Machines: []spec.Machine{}}
+	for _, m := range rows {
+		out.Machines = append(out.Machines, spec.Machine{ID: m.ID, Name: m.Name, CreatedAt: kernel.Millis(m.CreatedAt),
+			LastSeenAt: kernel.Millis(m.LastSeenAt), Sessions: m.Sessions})
+	}
+	return out, nil
+}
+
+// RenameMachine changes a machine's display name.
+func (s *Service) RenameMachine(ctx context.Context, owner kernel.OwnerID, id, name string) error {
+	name = clip(strings.TrimSpace(name), 64)
+	if name == "" {
+		return kernel.Invalid("the name is empty")
+	}
+	return s.changeMachine(ctx, owner, id, func(r Repo, _ time.Time) ([]EndedAccess, error) {
+		return nil, r.RenameMachine(ctx, owner, id, name)
+	})
+}
+
+// RemoveMachine stops the machine's keys at once, and ends what it and its
+// sessions were given: their grants go and their open access requests close.
+// What it showed stays.
+func (s *Service) RemoveMachine(ctx context.Context, owner kernel.OwnerID, id string) error {
+	return s.changeMachine(ctx, owner, id, func(r Repo, now time.Time) ([]EndedAccess, error) {
+		// Under the machine's request lock, taken first: an owner allowing
+		// its request, or one of its sessions asking, at the same moment
+		// either sees it removed or commits first and is ended here.
+		if err := r.LockRequests(ctx, owner, id); err != nil {
+			return nil, err
+		}
+		if err := r.RemoveMachine(ctx, owner, id, now); err != nil {
+			return nil, err
+		}
+		return r.EndMachineAccess(ctx, owner, id)
+	})
+}
+
+// changeMachine runs change on a machine that isn't removed, in one
+// transaction, with a machine event and an event for each access it ended.
+func (s *Service) changeMachine(ctx context.Context, owner kernel.OwnerID, id string, change func(Repo, time.Time) ([]EndedAccess, error)) error {
+	batch := s.pub.Batch()
+	return eventlog.InTx(ctx, batch, s.store.InTx, func(r Repo) error {
+		m, err := r.GetMachine(ctx, owner, id)
+		if err != nil {
+			return err
+		}
+		if m.Removed() {
+			return kernel.NotFound("machine %s was removed", id)
+		}
+		now := s.clock.Now()
+		ended, err := change(r, now)
+		if err != nil {
+			return err
+		}
+		if _, err := batch.Append(ctx, r, eventlog.Event{Owner: owner, Kind: spec.EventMachineChanged, RefID: id, At: now}); err != nil {
+			return err
+		}
+		return appendEnded(ctx, batch, r, owner, ended, now)
+	})
+}
+
+// RevokeSession stops one agent session's key.
+func (s *Service) RevokeSession(ctx context.Context, owner kernel.OwnerID, id string) error {
+	batch := s.pub.Batch()
+	return eventlog.InTx(ctx, batch, s.store.InTx, func(r Repo) error {
+		if _, err := r.GetAgentSession(ctx, owner, id); err != nil {
+			return err
+		}
+		now := s.clock.Now()
+		revoked, err := r.RevokeAgentSession(ctx, owner, id, now)
+		if err != nil || !revoked {
+			return err // revoked already, and its access ended then
+		}
+		// Revoking is final (minting again starts a new session), and what
+		// the session was given ends with it.
+		ended, err := r.EndSessionAccess(ctx, owner, id)
+		if err != nil {
+			return err
+		}
+		return appendEnded(ctx, batch, r, owner, ended, now)
+	})
+}
+
+// appendEnded appends an event for each grant removed or request closed.
+func appendEnded(ctx context.Context, batch *eventlog.Batch, r Repo, owner kernel.OwnerID, ended []EndedAccess, now time.Time) error {
+	for _, e := range ended {
+		ev := eventlog.Event{Owner: owner, Kind: e.Kind, ThreadID: e.ArtifactID, RefID: e.RefID, SessionID: e.SessionID, At: now}
+		if _, err := batch.Append(ctx, r, ev); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Sessions lists live agent sessions, most recently used first.
+func (s *Service) Sessions(ctx context.Context, owner kernel.OwnerID) (spec.SessionList, error) {
+	rows, err := s.store.ListAgentSessions(ctx, owner)
+	if err != nil {
+		return spec.SessionList{}, err
+	}
+	out := spec.SessionList{Sessions: []spec.Session{}}
+	for _, r := range rows {
+		out.Sessions = append(out.Sessions, spec.Session{ID: r.ID, MachineID: r.MachineID, Machine: r.MachineName, Agent: r.Agent,
+			Cwd: r.Cwd, Repo: r.Repo, CreatedAt: kernel.Millis(r.CreatedAt), LastUsedAt: kernel.Millis(r.LastUsedAt)})
+	}
+	return out, nil
+}
+
+// Session returns an agent session (for display and checks).
+func (s *Service) Session(ctx context.Context, owner kernel.OwnerID, id string) (*AgentSession, error) {
+	return s.store.GetAgentSession(ctx, owner, id)
+}
+
+// MachineName is a machine's name, for notifications.
+func (s *Service) MachineName(ctx context.Context, owner kernel.OwnerID, id string) (string, error) {
+	m, err := s.store.GetMachine(ctx, owner, id)
+	if err != nil {
+		return "", err
+	}
+	return m.Name, nil
+}

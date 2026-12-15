@@ -2,6 +2,7 @@ package permission
 
 import (
 	"context"
+	"maps"
 	"sort"
 	"sync"
 	"time"
@@ -12,7 +13,7 @@ import (
 )
 
 // memStore is a hand-written in-memory Store for service tests. Its
-// transactions are not isolated; the tests are sequential.
+// transactions roll back but are not isolated; the tests are sequential.
 type memStore struct {
 	mu       sync.Mutex
 	levels   map[kernel.OwnerID]Level
@@ -21,9 +22,13 @@ type memStore struct {
 	requests map[string]*Request
 	mutes    map[string]Mute
 	events   []eventlog.Event
-	policies int             // PolicyFor calls
-	dead     map[string]bool // revoked sessions
-	subjects map[string]bool // live sessions and machines that SubjectLive knows, by id
+	policies int               // PolicyFor calls
+	dead     map[string]bool   // revoked sessions and removed machines
+	sessions map[string]string // the sessions SubjectLive knows, with their machine
+	machines map[string]bool   // the machines SubjectLive knows
+	// staleRead, if set, changes what GetRequest returns: a copy read before
+	// another transaction committed.
+	staleRead func(*Request)
 }
 
 func newMemStore() *memStore {
@@ -31,7 +36,21 @@ func newMemStore() *memStore {
 		requests: map[string]*Request{}, mutes: map[string]Mute{}}
 }
 
-func (m *memStore) InTx(_ context.Context, fn func(Repo) error) error { return fn(m) }
+// InTx runs fn and, if it fails, puts back the grants, requests and mutes
+// it changed, as a rollback would.
+func (m *memStore) InTx(_ context.Context, fn func(Repo) error) error {
+	grants, mutes := maps.Clone(m.grants), maps.Clone(m.mutes)
+	requests := make(map[string]*Request, len(m.requests))
+	for id, r := range m.requests {
+		c := *r
+		requests[id] = &c
+	}
+	err := fn(m)
+	if err != nil {
+		m.grants, m.requests, m.mutes = grants, requests, mutes
+	}
+	return err
+}
 
 func (m *memStore) PolicyFor(_ context.Context, v Viewer, artifactID string) (Level, []Setting, []Grant, error) {
 	m.mu.Lock()
@@ -117,12 +136,24 @@ func (m *memStore) ListGrants(_ context.Context, _ kernel.OwnerID, artifactID st
 
 func (m *memStore) LockRequests(context.Context, kernel.OwnerID, string) error { return nil }
 
+// SessionLive is true unless the session was revoked or its machine removed;
+// a session it doesn't know is on no machine.
 func (m *memStore) SessionLive(_ context.Context, _ kernel.OwnerID, id string) (bool, error) {
-	return !m.dead[id], nil
+	return !m.dead[id] && !m.dead[m.sessions[id]], nil
 }
 
-func (m *memStore) SubjectLive(_ context.Context, _ kernel.OwnerID, _, id string) (bool, error) {
-	return m.subjects[id] && !m.dead[id], nil
+// SubjectLive knows sessions and machines apart, as the stores do: an id is
+// live only in its own scope.
+func (m *memStore) SubjectLive(ctx context.Context, owner kernel.OwnerID, scope, id string) (bool, error) {
+	switch scope {
+	case spec.ScopeSession:
+		_, known := m.sessions[id]
+		live, err := m.SessionLive(ctx, owner, id)
+		return known && live, err
+	case spec.ScopeMachine:
+		return m.machines[id] && !m.dead[id], nil
+	}
+	return false, kernel.Invalid("unknown scope %q", scope)
 }
 
 func (m *memStore) CreateRequest(_ context.Context, r *Request) error {
@@ -142,10 +173,17 @@ func (m *memStore) GetRequest(_ context.Context, _ kernel.OwnerID, id string) (*
 		return nil, kernel.NotFound("request not found")
 	}
 	c := *r
+	if m.staleRead != nil {
+		m.staleRead(&c)
+	}
 	return &c, nil
 }
 
+// UpdateRequest changes only an open request, as the stores do.
 func (m *memStore) UpdateRequest(_ context.Context, r *Request) error {
+	if cur, ok := m.requests[r.ID]; !ok || cur.Status != spec.RequestOpen {
+		return kernel.Conflict("the request was answered or closed meanwhile")
+	}
 	c := *r
 	m.requests[r.ID] = &c
 	return nil

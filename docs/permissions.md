@@ -83,15 +83,31 @@ upload link as for a new file, so a hash tells it nothing about what is stored
 or how big. Download links are signed for files of threads it can read, and
 live 5 minutes.
 
-## Revoking a session
+## Revoking a session or removing a machine
 
-Revoking is final. The same agent session id starts a **new** session (new
-id, new key) afterwards. The revoked session's grants are removed and its open
-access requests close, in the revoke's transaction, each with an event.
+Both are final, and what was given ends with them (R100). The same agent
+session id starts a **new** session (new id, new key) after a revoke; a
+removed machine pairs again as a new machine. In the revoke's or the
+removal's own transaction, each with an event:
 
-Allowing a request, adding a grant and setting a machine rule check the
-session or machine they name inside their own transaction, under the
-machine's request lock, which revoking a session and removing a machine
-also take. An allow racing a revoke either commits first (and the revoke
-removes its grant) or sees the session revoked and grants nothing; one
-racing a machine's removal grants only if it committed before.
+- revoking a session removes its grants and closes its open access requests;
+- removing a machine removes the grants to the machine and to each of its
+  sessions, and closes its sessions' open access requests. Its sessions stop
+  working with it: their keys are refused, they can't ask, and nothing can be
+  granted to them.
+
+A machine is never written back whole from a copy read earlier: the last-used
+time, the name and the key each change on their own, and only while the
+machine isn't removed; the same holds for a session and its revoke. So a key
+in use, a rename or a new session key at the moment the owner revokes or
+removes never brings the session or the machine back.
+
+Allowing a request, adding a grant, setting a machine rule and asking for
+access check the session or machine they name inside their own transaction,
+under the machine's request lock, which revoking a session and removing a
+machine also take. One racing a revoke or a removal either commits first
+(and the revoke or removal then ends what it gave) or sees the session or
+machine ended and does nothing. Answering a request changes it only while it
+is still open: of an allow and a deny at the same moment, or an allow and a
+revoke that closed the request, only the first counts, and the other is
+refused with a conflict.
