@@ -22,10 +22,15 @@ test("the signed-in web app on its own host talks to the API host", async ({ app
 // the value from /v1/me and sends it with each change.
 test("the signed-in web app on its own host makes changes", async ({ app, page }) => {
   await app.open("a2");
-  await page.keyboard.press("a");
-  await expect(app.toast("Approved. Sent to Claude Code")).toBeVisible();
-  await page.keyboard.press("Control+Z");
-  await expect(app.card("Two tests fail").getByRole("button", { name: "Approve" })).toBeVisible();
+  const ask = page.getByRole("region", { name: "Claude Code wants your OK" });
+  const approve = ask.getByRole("button", { name: "Approve" });
+  const takeBack = page.getByRole("button", { name: "Take back" });
+  await expect(approve.or(takeBack)).toBeVisible();
+  if (await takeBack.isVisible()) await takeBack.click(); // an earlier run left it approved
+  await approve.click();
+  await expect(page.getByText("You approved")).toBeVisible();
+  await takeBack.click();
+  await expect(ask.getByRole("button", { name: "Approve" })).toBeVisible();
 });
 
 // A change from the web host passes the API's origin check because the
