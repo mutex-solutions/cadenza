@@ -16,7 +16,7 @@ the rules every change follows in [CONVENTIONS.md](CONVENTIONS.md), the full gui
 | `internal/usecase/<context>` | One package per bounded context: its services, their inputs and outputs, aggregates and ports |
 | `internal/adapters` | Inbound: the HTTP API, MCP, the spec mapping (`specmap`), the embedded web app, request logging and metrics |
 | `internal/infrastructure` | Outbound: SQL storage, file storage, push, email, SSO, passkeys, Markdown, backup |
-| `internal/pkg` | Small helpers the server layers share, each named for what it does (none yet: add one only when two layers need it) |
+| `internal/pkg` | Small helpers the server layers share, each named for what it does: `safedial` (HTTP clients that reach only public addresses) |
 | `internal/app` | The composition root: configuration, wire, HTTP routing, background jobs |
 | `internal/cli` | The agent CLI; it reaches the server only over HTTP |
 | `internal/testkit`, `internal/e2e`, `internal/bench`, `internal/devtools` | Test wiring, whole-system tests, benchmarks, repository checks |

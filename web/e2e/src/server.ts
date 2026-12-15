@@ -29,6 +29,8 @@ export async function startServer(): Promise<RunningServer> {
       CADENZA_DATA_DIR: join(dir, "data"),
       CADENZA_DATABASE: `sqlite:${join(dir, "data", "cadenza.db")}`,
       CADENZA_MODE: "local",
+      // Share hosts in these tests are other servers on this computer.
+      CADENZA_SHARE_HOSTS_LOOPBACK: "1",
       CADENZA_LOG_LEVEL: "warn",
     },
     stdio: ["ignore", "pipe", "pipe"],

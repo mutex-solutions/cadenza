@@ -79,7 +79,7 @@ SELECT * FROM devices WHERE owner_id = sqlc.arg(owner_id) AND provider = sqlc.ar
 -- name: UpdateDevice :exec
 UPDATE devices SET name = sqlc.arg(name), last_ok_at = sqlc.arg(last_ok_at), disabled_at = sqlc.narg(disabled_at),
   signin_ref = sqlc.arg(signin_ref)
-WHERE id = sqlc.arg(id);
+WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 
 -- name: ListActiveDevices :many
 SELECT * FROM devices WHERE owner_id = sqlc.arg(owner_id) AND disabled_at IS NULL ORDER BY created_at;

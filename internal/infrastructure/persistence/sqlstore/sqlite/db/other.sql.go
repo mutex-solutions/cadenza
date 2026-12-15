@@ -732,7 +732,7 @@ func (q *Queries) SetSetting(ctx context.Context, arg SetSettingParams) error {
 const updateDevice = `-- name: UpdateDevice :exec
 UPDATE devices SET name = ?1, last_ok_at = ?2, disabled_at = ?3,
   signin_ref = ?4
-WHERE id = ?5
+WHERE owner_id = ?5 AND id = ?6
 `
 
 type UpdateDeviceParams struct {
@@ -740,6 +740,7 @@ type UpdateDeviceParams struct {
 	LastOkAt   int64
 	DisabledAt sql.NullInt64
 	SigninRef  string
+	OwnerID    string
 	ID         string
 }
 
@@ -749,6 +750,7 @@ func (q *Queries) UpdateDevice(ctx context.Context, arg UpdateDeviceParams) erro
 		arg.LastOkAt,
 		arg.DisabledAt,
 		arg.SigninRef,
+		arg.OwnerID,
 		arg.ID,
 	)
 	return err

@@ -270,7 +270,7 @@ func (r *repo) GetDeviceByToken(ctx context.Context, owner kernel.OwnerID, provi
 }
 
 func (r *repo) UpdateDevice(ctx context.Context, d *notifydomain.Device) error {
-	return wrap(r.q.UpdateDevice(ctx, db.UpdateDeviceParams{ID: d.ID, Name: d.Name, LastOkAt: ms(d.LastOKAt), DisabledAt: nullMS(d.DisabledAt),
+	return wrap(r.q.UpdateDevice(ctx, db.UpdateDeviceParams{OwnerID: string(d.Owner), ID: d.ID, Name: d.Name, LastOkAt: ms(d.LastOKAt), DisabledAt: nullMS(d.DisabledAt),
 		SigninRef: d.SignIn}), "update device")
 }
 
