@@ -61,6 +61,7 @@ All settings are environment variables.
 | `CADENZA_S3_ACCESS_KEY`, `CADENZA_S3_SECRET_KEY` | | Credentials. |
 | `CADENZA_S3_CHECKSUM` | `sha256` | `none` for stores that reject checksum headers. |
 | `CADENZA_VAPID_SUBJECT` | `mailto:admin@localhost` | Your contact address for browser push services. |
+| `CADENZA_WEBPUSH_SERVICES` | (the browsers' own) | Comma-separated hosts a browser's push subscription may point at; each also allows its subdomains. The default is `fcm.googleapis.com,push.services.mozilla.com,push.apple.com,notify.windows.com` (Chrome, Firefox, Safari, Edge). |
 | `CADENZA_EXPO` | | `1` to send Android notifications through Expo. |
 | `CADENZA_EXPO_ACCESS_TOKEN` | | Your own Expo access token (turns on Expo; needed if your Expo project uses enhanced push security). |
 | `CADENZA_FCM_SERVICE_ACCOUNT_FILE` | | Path to your own Firebase service account JSON, to send to Android directly through FCM. |
@@ -147,7 +148,9 @@ Approved devices are listed in the app and can be removed, which signs them out.
   stop using it, or run the same open-source relay yourself with your own app build.
 - **Android without Google services** can use UnifiedPush (for example ntfy): the app registers its
   distributor's endpoint as provider `unifiedpush`, and your server sends it encrypted Web Push messages
-  directly, with no relay.
+  directly, with no relay. The distributor must be reachable at a public address: push messages are never
+  sent to loopback, private, link-local or multicast addresses (checked on the address actually dialled),
+  go through no proxy and follow no redirects.
 
 Every send is logged; the app's settings page shows the log and has a test button. Settings → Notifications
 also chooses which kinds notify, quiet hours (held back, then one summary when they end) and private titles

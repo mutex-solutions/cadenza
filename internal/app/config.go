@@ -38,6 +38,9 @@ type Config struct {
 	// PushRelay is the push relay for the official iOS and Android apps
 	// (ADR-0016); empty when turned off with CADENZA_PUSH_RELAY=off.
 	PushRelay string
+	// WebPushServices are the hosts browsers' push subscriptions may point
+	// at (CADENZA_WEBPUSH_SERVICES); empty means the browsers' own services.
+	WebPushServices []string
 
 	Apps linksdomain.Apps // the phone apps this server's links open directly
 
@@ -97,6 +100,7 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		ExpoEnabled:       get("CADENZA_EXPO", "") == "1" || get("CADENZA_EXPO_ACCESS_TOKEN", "") != "",
 		ExpoAccessToken:   get("CADENZA_EXPO_ACCESS_TOKEN", ""),
 		FCMServiceAccount: get("CADENZA_FCM_SERVICE_ACCOUNT_FILE", ""),
+		WebPushServices:   splitList(get("CADENZA_WEBPUSH_SERVICES", "")),
 		Apps: linksdomain.Apps{AndroidPackage: get("CADENZA_ANDROID_APP_ID", ""), AndroidCerts: splitList(get("CADENZA_ANDROID_CERT_SHA256", "")),
 			AppleAppID: get("CADENZA_APPLE_APP_ID", "")},
 		MinCLIVersion: get("CADENZA_MIN_CLI_VERSION", DefaultMinCLIVersion),

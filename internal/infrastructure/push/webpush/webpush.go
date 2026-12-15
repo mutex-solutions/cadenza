@@ -39,11 +39,17 @@ type Config struct {
 	// TTL is how long push services keep a message for an offline browser.
 	// Zero means DefaultTTL.
 	TTL time.Duration
-	// HTTPClient sends the requests. Nil means a client with a 30s timeout.
+	// HTTPClient sends the requests. Nil means a client that dials only
+	// public addresses and follows no redirects; tests pass their own.
 	HTTPClient *http.Client
 	// Provider is the name devices register with: Provider (the default)
 	// or ProviderUnifiedPush.
 	Provider string
+	// Services are the push services a "webpush" endpoint's host must be
+	// (or be under); nil means DefaultServices. UnifiedPush distributors are
+	// self-hosted anywhere, so "unifiedpush" endpoints are not checked
+	// against it: they only have to be on the public internet.
+	Services []string
 }
 
 // Sender delivers notify.Messages to browser push subscriptions.
@@ -63,10 +69,13 @@ func New(cfg Config) (*Sender, error) {
 		cfg.TTL = DefaultTTL
 	}
 	if cfg.HTTPClient == nil {
-		cfg.HTTPClient = &http.Client{Timeout: 30 * time.Second}
+		cfg.HTTPClient = publicClient()
 	}
 	if cfg.Provider == "" {
 		cfg.Provider = Provider
+	}
+	if cfg.Services == nil {
+		cfg.Services = DefaultServices
 	}
 	return &Sender{cfg: cfg}, nil
 }
@@ -89,7 +98,7 @@ func (s *Sender) Provider() string { return s.cfg.Provider }
 // {"endpoint": "...", "keys": {"p256dh": "...", "auth": "..."}}.
 // A 404 or 410 from the push service means the subscription is gone.
 func (s *Sender) Send(ctx context.Context, token json.RawMessage, msg notify.Message) (notify.Result, error) {
-	sub, err := parseToken(token)
+	sub, err := s.parseToken(token)
 	if err != nil {
 		return notify.Result{}, err
 	}
@@ -125,8 +134,9 @@ func (s *Sender) Send(ctx context.Context, token json.RawMessage, msg notify.Mes
 }
 
 // parseToken decodes and checks a PushSubscription. The endpoint must be
-// https so the server only posts to real push services over TLS.
-func parseToken(token json.RawMessage) (*wp.Subscription, error) {
+// https so the server only posts to real push services over TLS, and for
+// "webpush" one of the known browser push services.
+func (s *Sender) parseToken(token json.RawMessage) (*wp.Subscription, error) {
 	var sub wp.Subscription
 	if err := json.Unmarshal(token, &sub); err != nil {
 		return nil, kernel.Invalid("web push token is not a PushSubscription JSON object").
@@ -135,6 +145,10 @@ func parseToken(token json.RawMessage) (*wp.Subscription, error) {
 	u, err := url.Parse(sub.Endpoint)
 	if err != nil || u.Scheme != "https" || u.Host == "" {
 		return nil, kernel.Invalid("web push endpoint %q is not an https URL", sub.Endpoint)
+	}
+	if s.cfg.Provider == Provider && !knownService(u.Hostname(), s.cfg.Services) {
+		return nil, kernel.Invalid("web push endpoint host %q is not a known push service", u.Hostname()).
+			WithFix("subscribe from a browser, or add the service's host to CADENZA_WEBPUSH_SERVICES")
 	}
 	if sub.Keys.P256dh == "" || sub.Keys.Auth == "" {
 		return nil, kernel.Invalid("web push token is missing keys.p256dh or keys.auth")
