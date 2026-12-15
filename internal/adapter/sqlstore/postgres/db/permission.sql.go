@@ -26,6 +26,21 @@ func (q *Queries) AddArtifactFile(ctx context.Context, arg AddArtifactFileParams
 	return err
 }
 
+const closeSessionRequests = `-- name: CloseSessionRequests :exec
+UPDATE access_requests SET status = 'expired'
+WHERE owner_id = $1 AND session_id = $2 AND status = 'open'
+`
+
+type CloseSessionRequestsParams struct {
+	OwnerID   string
+	SessionID string
+}
+
+func (q *Queries) CloseSessionRequests(ctx context.Context, arg CloseSessionRequestsParams) error {
+	_, err := q.db.ExecContext(ctx, closeSessionRequests, arg.OwnerID, arg.SessionID)
+	return err
+}
+
 const countMutes = `-- name: CountMutes :one
 SELECT CAST(COUNT(*) AS BIGINT) FROM mutes
 WHERE owner_id = $1
@@ -211,6 +226,20 @@ type DeleteMuteParams struct {
 
 func (q *Queries) DeleteMute(ctx context.Context, arg DeleteMuteParams) error {
 	_, err := q.db.ExecContext(ctx, deleteMute, arg.OwnerID, arg.ID)
+	return err
+}
+
+const deleteSessionGrants = `-- name: DeleteSessionGrants :exec
+DELETE FROM grants WHERE owner_id = $1 AND scope = 'session' AND subject_id = $2
+`
+
+type DeleteSessionGrantsParams struct {
+	OwnerID   string
+	SessionID string
+}
+
+func (q *Queries) DeleteSessionGrants(ctx context.Context, arg DeleteSessionGrantsParams) error {
+	_, err := q.db.ExecContext(ctx, deleteSessionGrants, arg.OwnerID, arg.SessionID)
 	return err
 }
 
@@ -593,6 +622,82 @@ func (q *Queries) SaveArtifactAccess(ctx context.Context, arg SaveArtifactAccess
 	return err
 }
 
+const sessionGrants = `-- name: SessionGrants :many
+SELECT id, artifact_id FROM grants
+WHERE owner_id = $1 AND scope = 'session' AND subject_id = $2
+`
+
+type SessionGrantsParams struct {
+	OwnerID   string
+	SessionID string
+}
+
+type SessionGrantsRow struct {
+	ID         string
+	ArtifactID string
+}
+
+func (q *Queries) SessionGrants(ctx context.Context, arg SessionGrantsParams) ([]SessionGrantsRow, error) {
+	rows, err := q.db.QueryContext(ctx, sessionGrants, arg.OwnerID, arg.SessionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SessionGrantsRow{}
+	for rows.Next() {
+		var i SessionGrantsRow
+		if err := rows.Scan(&i.ID, &i.ArtifactID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const sessionOpenRequests = `-- name: SessionOpenRequests :many
+SELECT id, artifact_id FROM access_requests
+WHERE owner_id = $1 AND session_id = $2 AND status = 'open'
+`
+
+type SessionOpenRequestsParams struct {
+	OwnerID   string
+	SessionID string
+}
+
+type SessionOpenRequestsRow struct {
+	ID         string
+	ArtifactID string
+}
+
+func (q *Queries) SessionOpenRequests(ctx context.Context, arg SessionOpenRequestsParams) ([]SessionOpenRequestsRow, error) {
+	rows, err := q.db.QueryContext(ctx, sessionOpenRequests, arg.OwnerID, arg.SessionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SessionOpenRequestsRow{}
+	for rows.Next() {
+		var i SessionOpenRequestsRow
+		if err := rows.Scan(&i.ID, &i.ArtifactID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const setLevel = `-- name: SetLevel :exec
 INSERT INTO access_levels (owner_id, level, updated_at) VALUES ($1, $2, $3)
 ON CONFLICT (owner_id) DO UPDATE SET level = excluded.level, updated_at = excluded.updated_at
@@ -613,6 +718,7 @@ const threadsWithFile = `-- name: ThreadsWithFile :many
 SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.author
 FROM artifact_files f JOIN threads t ON t.id = f.thread_id AND t.owner_id = f.owner_id
 WHERE f.owner_id = $1 AND f.sha256 = $2
+ORDER BY f.thread_id
 LIMIT 100
 `
 

@@ -171,7 +171,7 @@ func (q *Queries) GetAgentSession(ctx context.Context, arg GetAgentSessionParams
 
 const getAgentSessionByExternal = `-- name: GetAgentSessionByExternal :one
 SELECT id, owner_id, machine_id, agent, external_id, cwd, repo, key_hash, created_at, last_used_at, revoked_at FROM agent_sessions
-WHERE machine_id = ?1 AND agent = ?2 AND external_id = ?3
+WHERE machine_id = ?1 AND agent = ?2 AND external_id = ?3 AND revoked_at IS NULL
 `
 
 type GetAgentSessionByExternalParams struct {

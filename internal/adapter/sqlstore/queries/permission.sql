@@ -112,4 +112,20 @@ ON CONFLICT (owner_id, sha256, thread_id) DO NOTHING;
 SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.author
 FROM artifact_files f JOIN threads t ON t.id = f.thread_id AND t.owner_id = f.owner_id
 WHERE f.owner_id = sqlc.arg(owner_id) AND f.sha256 = sqlc.arg(sha256)
+ORDER BY f.thread_id
 LIMIT 100;
+
+-- name: SessionGrants :many
+SELECT id, artifact_id FROM grants
+WHERE owner_id = sqlc.arg(owner_id) AND scope = 'session' AND subject_id = sqlc.arg(session_id);
+
+-- name: DeleteSessionGrants :exec
+DELETE FROM grants WHERE owner_id = sqlc.arg(owner_id) AND scope = 'session' AND subject_id = sqlc.arg(session_id);
+
+-- name: SessionOpenRequests :many
+SELECT id, artifact_id FROM access_requests
+WHERE owner_id = sqlc.arg(owner_id) AND session_id = sqlc.arg(session_id) AND status = 'open';
+
+-- name: CloseSessionRequests :exec
+UPDATE access_requests SET status = 'expired'
+WHERE owner_id = sqlc.arg(owner_id) AND session_id = sqlc.arg(session_id) AND status = 'open';

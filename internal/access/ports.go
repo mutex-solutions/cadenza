@@ -36,7 +36,19 @@ type Repo interface {
 	// ListAgentSessions lists unrevoked sessions on machines that are not removed.
 	ListAgentSessions(ctx context.Context, owner kernel.OwnerID) ([]SessionRow, error)
 
+	// EndSessionAccess removes what the permission context gave a session:
+	// its grants, and its open access requests (closed as expired). It runs
+	// in the revoke's transaction, so a revoked session keeps nothing.
+	EndSessionAccess(ctx context.Context, owner kernel.OwnerID, sessionID string) ([]EndedAccess, error)
+
 	AppendEvent(ctx context.Context, e *eventlog.Event) error
+}
+
+// EndedAccess is a grant removed or a request closed when its session ended.
+type EndedAccess struct {
+	Kind       string // spec.EventAccessRevoked for a grant, spec.EventAccessDecided for a request
+	ArtifactID string
+	RefID      string // the grant or request
 }
 
 // SessionRow is a live agent session with its machine's name.

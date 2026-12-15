@@ -55,7 +55,7 @@ WHERE id = sqlc.arg(id);
 
 -- name: GetAgentSessionByExternal :one
 SELECT * FROM agent_sessions
-WHERE machine_id = sqlc.arg(machine_id) AND agent = sqlc.arg(agent) AND external_id = sqlc.arg(external_id);
+WHERE machine_id = sqlc.arg(machine_id) AND agent = sqlc.arg(agent) AND external_id = sqlc.arg(external_id) AND revoked_at IS NULL;
 
 -- name: GetAgentSessionByKeyHash :one
 SELECT * FROM agent_sessions WHERE key_hash = sqlc.arg(key_hash);

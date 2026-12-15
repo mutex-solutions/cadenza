@@ -214,6 +214,52 @@ func testArtifactFiles(t *testing.T, s Store) {
 	}
 }
 
+// A revoked session is final: its agent session id can start a new live
+// session, never two live ones; and ending its access drops its grants and
+// closes its open requests.
+func testRevokedSessions(t *testing.T, s Store) {
+	a := s.Access()
+	mID, sID := seed(t, s)
+	old, err := a.GetAgentSession(ctx, owner, sID)
+	must(t, err)
+	now := t0.Add(time.Hour)
+	old.RevokedAt = &now
+	must(t, a.UpdateAgentSession(ctx, old))
+	_, err = a.GetAgentSessionByExternal(ctx, mID, old.Agent, old.ExternalID)
+	wantNotFound(t, err)
+	fresh := *old
+	fresh.ID, fresh.KeyHash, fresh.RevokedAt = kernel.NewID("s"), kernel.NewID("k"), nil
+	must(t, a.CreateAgentSession(ctx, &fresh))
+	got, err := a.GetAgentSessionByExternal(ctx, mID, old.Agent, old.ExternalID)
+	must(t, err)
+	if got.ID != fresh.ID {
+		t.Fatalf("the live session is the new one, got %s", got.ID)
+	}
+	twin := fresh
+	twin.ID, twin.KeyHash = kernel.NewID("s"), kernel.NewID("k")
+	if err := a.CreateAgentSession(ctx, &twin); err == nil {
+		t.Fatal("two live sessions for one agent session id")
+	}
+
+	r := s.Permission()
+	v := permission.Viewer{Owner: owner, MachineID: mID, SessionID: fresh.ID}
+	must(t, r.CreateGrant(ctx, newGrant(t, "t_1", spec.ScopeSession, fresh.ID)))
+	must(t, r.CreateGrant(ctx, newGrant(t, "t_2", spec.ScopeMachine, mID)))
+	req, _ := permission.NewRequest(v, "t_3", "", t0)
+	must(t, r.CreateRequest(ctx, req))
+	ended, err := a.EndSessionAccess(ctx, owner, fresh.ID)
+	must(t, err)
+	if len(ended) != 2 {
+		t.Fatalf("ended %+v", ended)
+	}
+	if gs, _ := r.ListGrants(ctx, owner, ""); len(gs) != 1 || gs[0].Scope != spec.ScopeMachine {
+		t.Fatalf("only the session's own grants go: %+v", gs)
+	}
+	if rows, _ := r.ListOpenRequests(ctx, owner, t0); len(rows) != 0 {
+		t.Fatalf("its open requests close: %+v", rows)
+	}
+}
+
 func sha(c byte) string {
 	b := make([]byte, 64)
 	for i := range b {

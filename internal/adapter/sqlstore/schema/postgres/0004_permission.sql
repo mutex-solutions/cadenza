@@ -3,6 +3,11 @@
 -- and which files belong to it, which the checks need. Keep in step with
 -- schema/sqlite/0004_permission.sql.
 
+-- Revoking a session is final: the same agent session id starts a new
+-- session afterwards, so only live sessions are unique per agent session id.
+ALTER TABLE agent_sessions DROP CONSTRAINT agent_sessions_machine_id_agent_external_id_key;
+CREATE UNIQUE INDEX agent_sessions_live ON agent_sessions (machine_id, agent, external_id) WHERE revoked_at IS NULL;
+
 -- Who made the thread: an agent, or (from v0.2) the owner (ADR-0002).
 ALTER TABLE threads ADD COLUMN author TEXT NOT NULL DEFAULT 'agent';
 

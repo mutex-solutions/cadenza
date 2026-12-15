@@ -7,10 +7,12 @@ import (
 	"context"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/access"
 	"github.com/mutex-solutions/cadenza/internal/adapter/sqlstore/sqlite/db"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/library"
 	"github.com/mutex-solutions/cadenza/internal/permission"
+	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 type permissionStore struct {
@@ -249,6 +251,33 @@ func (r *repo) ListMutes(ctx context.Context, owner kernel.OwnerID) ([]permissio
 func (r *repo) Muted(ctx context.Context, owner kernel.OwnerID, sessionID, machineID string) (bool, error) {
 	n, err := r.q.CountMutes(ctx, db.CountMutesParams{OwnerID: string(owner), SessionID: sessionID, MachineID: machineID})
 	return n > 0, wrap(err, "check mutes")
+}
+
+// EndSessionAccess is part of the access store: a revoked session's grants
+// go and its open requests close, in the revoke's transaction.
+func (r *repo) EndSessionAccess(ctx context.Context, owner kernel.OwnerID, sessionID string) ([]access.EndedAccess, error) {
+	grants, err := r.q.SessionGrants(ctx, db.SessionGrantsParams{OwnerID: string(owner), SessionID: sessionID})
+	if err != nil {
+		return nil, wrap(err, "list the session's grants")
+	}
+	reqs, err := r.q.SessionOpenRequests(ctx, db.SessionOpenRequestsParams{OwnerID: string(owner), SessionID: sessionID})
+	if err != nil {
+		return nil, wrap(err, "list the session's requests")
+	}
+	if err := r.q.DeleteSessionGrants(ctx, db.DeleteSessionGrantsParams{OwnerID: string(owner), SessionID: sessionID}); err != nil {
+		return nil, wrap(err, "remove the session's grants")
+	}
+	if err := r.q.CloseSessionRequests(ctx, db.CloseSessionRequestsParams{OwnerID: string(owner), SessionID: sessionID}); err != nil {
+		return nil, wrap(err, "close the session's requests")
+	}
+	out := make([]access.EndedAccess, 0, len(grants)+len(reqs))
+	for _, g := range grants {
+		out = append(out, access.EndedAccess{Kind: spec.EventAccessRevoked, ArtifactID: g.ArtifactID, RefID: g.ID})
+	}
+	for _, q := range reqs {
+		out = append(out, access.EndedAccess{Kind: spec.EventAccessDecided, ArtifactID: q.ArtifactID, RefID: q.ID})
+	}
+	return out, nil
 }
 
 // FileThreads is part of the library's store: the threads a file belongs to.

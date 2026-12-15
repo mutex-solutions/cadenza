@@ -304,7 +304,7 @@ func (s *Service) MintSessionKey(ctx context.Context, machine *Principal, in spe
 		case err != nil:
 			return err
 		default:
-			as.KeyHash, as.LastUsedAt, as.RevokedAt = kernel.HashSecret(key), now, nil
+			as.KeyHash, as.LastUsedAt = kernel.HashSecret(key), now
 			if in.Cwd != "" {
 				as.Cwd = clip(in.Cwd, 512)
 			}
@@ -374,14 +374,33 @@ func (s *Service) changeMachine(ctx context.Context, owner kernel.OwnerID, id st
 
 // RevokeSession stops one agent session's key.
 func (s *Service) RevokeSession(ctx context.Context, owner kernel.OwnerID, id string) error {
-	return s.store.InTx(ctx, func(r Repo) error {
+	batch := s.pub.Batch()
+	return eventlog.InTx(ctx, batch, s.store.InTx, func(r Repo) error {
 		as, err := r.GetAgentSession(ctx, owner, id)
 		if err != nil {
 			return err
 		}
+		if as.RevokedAt != nil {
+			return nil
+		}
 		now := s.clock.Now()
 		as.RevokedAt = &now
-		return r.UpdateAgentSession(ctx, as)
+		if err := r.UpdateAgentSession(ctx, as); err != nil {
+			return err
+		}
+		// Revoking is final (minting again starts a new session), and what
+		// the session was given ends with it.
+		ended, err := r.EndSessionAccess(ctx, owner, id)
+		if err != nil {
+			return err
+		}
+		for _, e := range ended {
+			ev := eventlog.Event{Owner: owner, Kind: e.Kind, ThreadID: e.ArtifactID, RefID: e.RefID, SessionID: id, At: now}
+			if _, err := batch.Append(ctx, r, ev); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 }
 

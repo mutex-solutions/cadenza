@@ -3,6 +3,28 @@
 -- and which files belong to it, which the checks need. Keep in step with
 -- schema/postgres/0004_permission.sql.
 
+-- Revoking a session is final: the same agent session id starts a new
+-- session afterwards, so only live sessions are unique per agent session id.
+-- SQLite can't drop a table constraint, so the table is rebuilt.
+CREATE TABLE agent_sessions_new (
+  id           TEXT PRIMARY KEY,
+  owner_id     TEXT NOT NULL,
+  machine_id   TEXT NOT NULL,
+  agent        TEXT NOT NULL,
+  external_id  TEXT NOT NULL,
+  cwd          TEXT NOT NULL,
+  repo         TEXT NOT NULL,
+  key_hash     TEXT NOT NULL UNIQUE,
+  created_at   BIGINT NOT NULL,
+  last_used_at BIGINT NOT NULL,
+  revoked_at   BIGINT
+);
+INSERT INTO agent_sessions_new (id, owner_id, machine_id, agent, external_id, cwd, repo, key_hash, created_at, last_used_at, revoked_at)
+SELECT id, owner_id, machine_id, agent, external_id, cwd, repo, key_hash, created_at, last_used_at, revoked_at FROM agent_sessions;
+DROP TABLE agent_sessions;
+ALTER TABLE agent_sessions_new RENAME TO agent_sessions;
+CREATE UNIQUE INDEX agent_sessions_live ON agent_sessions (machine_id, agent, external_id) WHERE revoked_at IS NULL;
+
 -- Who made the thread: an agent, or (from v0.2) the owner (ADR-0002).
 ALTER TABLE threads ADD COLUMN author TEXT NOT NULL DEFAULT 'agent';
 
