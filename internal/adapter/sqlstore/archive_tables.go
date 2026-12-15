@@ -43,6 +43,7 @@ var ArchiveTables = []ArchiveTable{
 	{Name: "artifact_access"},
 	{Name: "grants"},
 	{Name: "stars"},
+	{Name: "drafts"},
 }
 
 // NotArchived are the tables an export leaves out, and why.
@@ -68,6 +69,7 @@ var NotArchived = map[string]string{
 	"reports":           "the server's abuse reports",
 	"admin_log":         "the server's admin log",
 	"schema_migrations": "the database's own",
+	"deleted_artifacts": "artifacts waiting out their grace period before removal",
 }
 
 // Column is a table column and whether it holds a boolean.

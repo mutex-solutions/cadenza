@@ -34,6 +34,10 @@ func (s *Service) Invite(ctx context.Context, actor kernel.OwnerID, in spec.Invi
 	if !validRole(role) {
 		return spec.InviteOutput{}, kernel.Invalid("the role is admin or member, not %q", in.Role)
 	}
+	// The inviter may be a password owner set up since Load.
+	if _, err := s.get(ctx, actor); err != nil {
+		return spec.InviteOutput{}, err
+	}
 	token := kernel.NewSecret(PrefixInvite)
 	now := s.d.Clock.Now()
 	inv := &Invite{ID: kernel.NewID("iv"), TokenHash: kernel.HashSecret(token), Email: email, Role: role, InvitedBy: actor,

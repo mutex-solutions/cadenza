@@ -191,10 +191,6 @@ func (a *API) handlers() map[string]handler {
 			http.SetCookie(w, a.cookie("", -1))
 			return done(w, a.d.Access.Logout(r.Context(), token))
 		},
-		"me": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
-			out, err := a.d.Accounts.Me(r.Context(), p.Owner)
-			return reply(w, out, err)
-		},
 		"thread-view": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
 			out, err := a.d.Library.ThreadView(r.Context(), p.Owner, r.PathValue("id"))
 			if err != nil {

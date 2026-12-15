@@ -28,6 +28,11 @@ func testAccounts(t *testing.T, s Store) {
 	}
 	_, err = r.GetAccountByEmail(ctx, "")
 	wantNotFound(t, err)
+	testRolesAndSuspension(t, r)
+	testQuotasAndUsage(t, s)
+}
+
+func testRolesAndSuspension(t *testing.T, r account.Store) {
 	if ok, err := r.SetRole(ctx, "o_1", spec.RoleMember); err != nil || ok {
 		t.Fatalf("the owner's role must not change: %v %v", ok, err)
 	}
@@ -50,7 +55,6 @@ func testAccounts(t *testing.T, s Store) {
 	if len(ids) != 1 || ids[0] != "o_2" || len(all) != 2 || all[1].Role != spec.RoleAdmin || n != 2 {
 		t.Fatalf("suspended %v, all %+v, count %d", ids, all, n)
 	}
-	testQuotasAndUsage(t, s)
 }
 
 func testQuotasAndUsage(t *testing.T, s Store) {

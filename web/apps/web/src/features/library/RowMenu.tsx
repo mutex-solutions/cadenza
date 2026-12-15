@@ -1,0 +1,66 @@
+import type { LibraryItem } from "@cadenza/core";
+import { S } from "@cadenza/strings";
+import { Menu, MenuItem } from "@cadenza/ui-web";
+import { artifactAction, type ArtifactAction } from "../../app/actions.ts";
+import { navigate } from "../../app/router.tsx";
+import { useServices } from "../../app/services.tsx";
+import { Icon } from "../../components/Icon.tsx";
+import { useStar } from "./useLibrary.ts";
+
+/**
+ * A row's ⋯ menu (plan 5.2): Star, Share, Who can read, Copy id, and Rename
+ * and Delete for your own artifacts. The artifact screen runs Share, Who can
+ * read, Rename and Delete; the menu opens it with the action in the address.
+ */
+export function RowMenu({ item }: { item: LibraryItem }) {
+  const { toaster } = useServices();
+  const star = useStar();
+  const own = item.author === "yours";
+  const go = (a: ArtifactAction) => navigate(artifactAction(item.id, a));
+  const copy = () => {
+    void navigator.clipboard?.writeText(item.id).then(
+      () => toaster.show(S.toast.copied),
+      () => toaster.show(item.id),
+    );
+  };
+  return (
+    <Menu label={S.library.rowMenu(item.title)} button={<Icon name="more" />} buttonClass="ibtn row-more" tabIndex={-1}>
+      {(close) => {
+        const run = (f: () => void) => () => {
+          close();
+          f();
+        };
+        return (
+          <>
+            <MenuItem hotkey="*" onSelect={run(() => star(item))}>
+              {item.starred ? S.menu.unstar : S.menu.star}
+            </MenuItem>
+            {item.author !== "shared" && (
+              <>
+                <MenuItem hotkey="s" onSelect={run(() => go("share"))}>
+                  {S.menu.share}
+                </MenuItem>
+                <MenuItem hotkey="w" onSelect={run(() => go("access"))}>
+                  {S.menu.whoCanRead}
+                </MenuItem>
+              </>
+            )}
+            <MenuItem hotkey="i" onSelect={run(copy)}>
+              {S.menu.copyId}
+            </MenuItem>
+            {own && (
+              <>
+                <MenuItem hotkey="r" onSelect={run(() => go("rename"))}>
+                  {S.menu.rename}
+                </MenuItem>
+                <MenuItem hotkey="d" danger onSelect={run(() => go("delete"))}>
+                  {S.menu.delete}
+                </MenuItem>
+              </>
+            )}
+          </>
+        );
+      }}
+    </Menu>
+  );
+}

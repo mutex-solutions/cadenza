@@ -6,6 +6,7 @@ import { DataSection } from "./DataSection.tsx";
 import { Invites } from "./Invites.tsx";
 import { Reports } from "./Reports.tsx";
 import { ServerMode } from "./ServerMode.tsx";
+import "./accounts.css";
 
 /**
  * The Settings sections for modes and accounts (ADR-0011): Server mode for
@@ -22,12 +23,12 @@ export function AccountSettings() {
   if (!me) return null;
   const admin = isAdmin(me);
   return (
-    <>
+    <div className="legacy acc">
       <ServerMode canChange={admin} onChange={load} />
       {admin && <AccountList me={me} />}
       {admin && me.mode === "public" && <Invites />}
       {admin && <Reports />}
       <DataSection />
-    </>
+    </div>
   );
 }

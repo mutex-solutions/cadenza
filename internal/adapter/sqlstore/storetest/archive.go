@@ -45,6 +45,8 @@ func fillAccount(t *testing.T, s Store) {
 	must(t, s.Permission().SetLevel(ctx, owner, permission.LevelOwnWork, t0))
 	must(t, s.Catalog().CreateTemplate(ctx, &catalog.Stored{Owner: owner, Name: "mine", Version: 1, Source: "custom",
 		Definition: []byte(`{"name":"mine"}`), CreatedAt: t0}))
+	must(t, r.CreateDraft(ctx, &library.Draft{ID: kernel.NewID("d"), Owner: owner, Title: "plan", Body: "draft",
+		CreatedAt: t0, UpdatedAt: t0}))
 }
 
 // export reads every row an account has, by table.

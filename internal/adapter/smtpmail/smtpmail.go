@@ -96,7 +96,10 @@ func (m *Mailer) dial(ctx context.Context) (*smtp.Client, error) {
 		return nil, err
 	}
 	if dl, ok := ctx.Deadline(); ok {
-		conn.SetDeadline(dl)
+		if err := conn.SetDeadline(dl); err != nil {
+			_ = conn.Close()
+			return nil, err
+		}
 	}
 	if m.implicitTLS {
 		conn = tls.Client(conn, m.tlsConfig)

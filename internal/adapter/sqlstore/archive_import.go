@@ -32,7 +32,7 @@ func ImportRows(ctx context.Context, tx *sql.Tx, d Dialect, owner kernel.OwnerID
 		if len(rows) == 0 {
 			continue
 		}
-		if err := importTable(ctx, tx, d, t, owner, rows, now); err != nil {
+		if err := importTable(ctx, importTarget{tx: tx, d: d, owner: owner, now: now}, t, rows); err != nil {
 			return err
 		}
 	}
@@ -48,7 +48,17 @@ func archived(name string) bool {
 	return false
 }
 
-func importTable(ctx context.Context, tx *sql.Tx, d Dialect, t ArchiveTable, owner kernel.OwnerID, rows []account.Row, now int64) error {
+// importTarget is where one import writes: its transaction, dialect, the
+// account the rows join, and the import time.
+type importTarget struct {
+	tx    *sql.Tx
+	d     Dialect
+	owner kernel.OwnerID
+	now   int64
+}
+
+func importTable(ctx context.Context, in importTarget, t ArchiveTable, rows []account.Row) error {
+	tx, d, owner, now := in.tx, in.d, in.owner, in.now
 	all, err := Columns(ctx, tx, d, t.Name)
 	if err != nil {
 		return err
@@ -63,7 +73,8 @@ func importTable(ctx context.Context, tx *sql.Tx, d Dialect, t ArchiveTable, own
 		}
 	}
 	if t.Replace {
-		if _, err := tx.ExecContext(ctx, "DELETE FROM "+t.Name+" WHERE owner_id = "+placeholder(d, 1), string(owner)); err != nil {
+		del := "DELETE FROM " + t.Name + " WHERE owner_id = " + placeholder(d, 1) //nolint:gosec // t.Name comes from the fixed archive table list
+		if _, err := tx.ExecContext(ctx, del, string(owner)); err != nil {
 			return kernel.Internal(err, "import %s", t.Name)
 		}
 	}
@@ -119,7 +130,7 @@ func insertRow(ctx context.Context, tx *sql.Tx, d Dialect, t ArchiveTable, cols 
 		}
 		args[i] = v
 	}
-	q := "INSERT INTO " + t.Name + " (" + strings.Join(names, ", ") + ") VALUES (" + strings.Join(marks, ", ") + ") ON CONFLICT DO NOTHING"
+	q := "INSERT INTO " + t.Name + " (" + strings.Join(names, ", ") + ") VALUES (" + strings.Join(marks, ", ") + ") ON CONFLICT DO NOTHING" //nolint:gosec // table and column names come from the fixed archive table list; values are bound
 	if _, err := tx.ExecContext(ctx, q, args...); err != nil {
 		return kernel.Invalid("the export doesn't fit this server: %s: %v", t.Name, err)
 	}

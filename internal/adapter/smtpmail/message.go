@@ -38,8 +38,9 @@ func Message(from string, m account.Mail, now time.Time) []byte {
 	header("Content-Transfer-Encoding", "quoted-printable")
 	b.WriteString("\r\n")
 	w := quotedprintable.NewWriter(&b)
-	w.Write([]byte(strings.ReplaceAll(m.Text, "\n", "\r\n")))
-	w.Close()
+	// Writing into a bytes.Buffer can't fail.
+	_, _ = w.Write([]byte(strings.ReplaceAll(m.Text, "\n", "\r\n")))
+	_ = w.Close()
 	return b.Bytes()
 }
 

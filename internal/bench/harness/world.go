@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/bench/dataset"
+	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
@@ -33,7 +34,8 @@ type World struct {
 	addrs    *addrPool
 	seq      atomic.Int64
 
-	queue []string // filled by an action's Setup, used by its calls
+	queue []string      // filled by an action's Setup, used by its calls
+	file  media.FileRef // a stored file the owner's uploads use (ownerFile)
 	pairs []spec.PairStartOutput
 	watch *watcher // the owner's live stream, once opened
 }

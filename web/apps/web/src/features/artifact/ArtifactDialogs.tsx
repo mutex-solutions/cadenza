@@ -1,0 +1,89 @@
+import type { PostView, ThreadSummary } from "@cadenza/core";
+import { navigate } from "../../app/router.tsx";
+import { useServices } from "../../app/services.tsx";
+import { DeleteDialog } from "./DeleteDialog.tsx";
+import type { DialogName } from "./menuItems.ts";
+import type { Notify } from "./notify.ts";
+import { artifactPath } from "./paths.ts";
+import { RenameDialog } from "./RenameDialog.tsx";
+import { ShareDialog } from "./ShareDialog.tsx";
+import type { AccessData } from "./useArtifactAccess.ts";
+import { WhoCanReadDialog } from "./WhoCanReadDialog.tsx";
+import { WriteDialog } from "./WriteDialog.tsx";
+
+/** Whichever dialog the ⋯ menu (or its key) opened on an artifact. */
+export function ArtifactDialogs({
+  open,
+  onClose,
+  thread,
+  post,
+  access,
+  agent,
+  notify,
+}: {
+  open: DialogName | null;
+  onClose: () => void;
+  thread: ThreadSummary;
+  post?: PostView;
+  access: AccessData & { reload: () => Promise<void> };
+  agent: string;
+  notify: Notify;
+}) {
+  const { client } = useServices();
+  const id = thread.id;
+  switch (open) {
+    case null:
+      return null;
+    case "who":
+      return access.access ? (
+        <WhoCanReadDialog
+          access={access.access}
+          level={access.level}
+          names={access.names}
+          onClose={onClose}
+          onChanged={() => void access.reload()}
+        />
+      ) : null;
+    case "share":
+      return <ShareDialog title={thread.title} link={location.origin + artifactPath(id)} onClose={onClose} />;
+    case "comment":
+      return post ? (
+        <WriteDialog
+          title="Comment"
+          placeholder="What should change?"
+          hint={`${agent} reads it the next time it checks.`}
+          action="Add comment"
+          onClose={onClose}
+          onSend={async (text) => {
+            const out = await client.call("add-reply", { body: { post_id: post.id, kind: "note", text } });
+            onClose();
+            notify.done("Comment added", () => client.call("reply-take-back", { params: { id: out.reply } }));
+          }}
+        />
+      ) : null;
+    case "rename":
+      return (
+        <RenameDialog
+          title={thread.title}
+          onClose={onClose}
+          onRename={async (title) => {
+            const before = thread.title;
+            await client.call("artifact-rename", { params: { id }, body: { title } });
+            onClose();
+            notify.done("Renamed", () => client.call("artifact-rename", { params: { id }, body: { title: before } }));
+          }}
+        />
+      );
+    case "delete":
+      return (
+        <DeleteDialog
+          title={thread.title}
+          onClose={onClose}
+          onDelete={async () => {
+            await client.call("artifact-delete", { params: { id } });
+            navigate("/");
+          }}
+        />
+      );
+  }
+}

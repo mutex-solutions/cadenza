@@ -36,12 +36,42 @@ func (u *fileUse) usable(ctx context.Context, sha256 string) (bool, error) {
 		}
 		u.policy = p
 	}
-	threads, err := u.s.store.FileThreads(ctx, u.a.Owner, sha256)
+	return u.s.fileReadable(ctx, u.policy, u.a.Owner, sha256)
+}
+
+// fileReadable reports whether the policy's agent can read a thread that
+// holds the file now. A thread holds every file its posts used, except the
+// owner's artifacts: agents read only their latest version, so only that
+// version's files count (a file dropped from a canvas is not linkable).
+func (s *Service) fileReadable(ctx context.Context, p *permission.Policy, owner kernel.OwnerID, sha256 string) (bool, error) {
+	threads, err := s.store.FileThreads(ctx, owner, sha256)
 	if err != nil {
 		return false, err
 	}
 	for i := range threads {
-		if u.policy.Decide(threads[i].Artifact()) == permission.Read {
+		if p.Decide(threads[i].Artifact()) != permission.Read {
+			continue
+		}
+		if !threads[i].OwnerMade() {
+			return true, nil
+		}
+		ok, err := s.inLatestVersion(ctx, owner, threads[i].ID, sha256)
+		if err != nil || ok {
+			return ok, err
+		}
+	}
+	return false, nil
+}
+
+// inLatestVersion reports whether the artifact's latest post holds the file
+// or its preview.
+func (s *Service) inLatestVersion(ctx context.Context, owner kernel.OwnerID, id, sha256 string) (bool, error) {
+	posts, err := s.store.ListPosts(ctx, owner, id)
+	if err != nil || len(posts) == 0 {
+		return false, err
+	}
+	for _, a := range posts[len(posts)-1].Attachments {
+		if a.File != nil && (a.File.SHA256 == sha256 || a.File.PreviewSHA256 == sha256) {
 			return true, nil
 		}
 	}

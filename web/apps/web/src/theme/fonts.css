@@ -1,0 +1,15 @@
+/*
+ * The four font pairs (ADR-0008), served by Cadenza from the open-licence
+ * files (SIL OFL 1.1) bundled by Fontsource: variable WOFF2, split by script
+ * with unicode-range, so a browser downloads only the scripts and the pair
+ * the page uses. Static families load just the two weights the app uses.
+ */
+@import "@fontsource-variable/geist-mono/wght.css";
+@import "@fontsource-variable/geist/wght.css";
+@import "@fontsource/ibm-plex-mono/400.css";
+@import "@fontsource/ibm-plex-mono/600.css";
+@import "@fontsource-variable/ibm-plex-sans/wght.css";
+@import "@fontsource-variable/jetbrains-mono/wght.css";
+@import "@fontsource-variable/fira-code/wght.css";
+@import "@fontsource/fira-sans/400.css";
+@import "@fontsource/fira-sans/600.css";

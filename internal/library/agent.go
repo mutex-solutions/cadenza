@@ -329,7 +329,8 @@ func toList(rows []ThreadRow) spec.ThreadList {
 // for its files.
 func (s *Service) toResponse(ctx context.Context, owner kernel.OwnerID, r *Reply, q *Question) (spec.Response, error) {
 	out := spec.Response{ID: r.ID, Kind: r.Kind, ThreadID: r.ThreadID, PostID: r.PostID, QuestionID: r.QuestionID,
-		Choice: r.Choice, Text: r.Text, Verdict: r.Verdict, Spot: r.Spot, Extra: r.Extra, CreatedAt: kernel.Millis(r.CreatedAt)}
+		Choice: r.Choice, Text: r.Text, Verdict: r.Verdict, Spot: r.Spot, Extra: r.Extra, Artifacts: r.Artifacts,
+		CreatedAt: kernel.Millis(r.CreatedAt)}
 	if q != nil {
 		out.Question = q.Text
 	}

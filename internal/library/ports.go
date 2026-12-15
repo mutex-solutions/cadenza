@@ -19,6 +19,11 @@ import (
 type Repo interface {
 	CreateThread(ctx context.Context, t *Thread) error
 	GetThread(ctx context.Context, owner kernel.OwnerID, id string) (*Thread, error)
+	// GetThreadForUpdate is GetThread holding the thread's row lock until
+	// the transaction ends: a change read through it and written back can't
+	// undo, or be undone by, another change made meanwhile (Postgres runs
+	// transactions side by side; SQLite one at a time).
+	GetThreadForUpdate(ctx context.Context, owner kernel.OwnerID, id string) (*Thread, error)
 	UpdateThread(ctx context.Context, t *Thread) error
 	// CountThreads is how many artifacts the owner has, for the quota.
 	CountThreads(ctx context.Context, owner kernel.OwnerID) (int64, error)
@@ -28,8 +33,9 @@ type Repo interface {
 	// ListThreads lists threads, newest change first. An empty machineID means
 	// all machines; archived threads are included only when asked.
 	ListThreads(ctx context.Context, owner kernel.OwnerID, machineID string, includeArchived bool, limit int) ([]ThreadRow, error)
-	// ListThreadsPage lists all threads, archived too, newest change first,
-	// skipping offset of them.
+	// ListThreadsPage lists all published threads, archived too, newest
+	// change first, skipping offset of them. Unpublished ones are left out:
+	// no agent may see them.
 	ListThreadsPage(ctx context.Context, owner kernel.OwnerID, offset, limit int) ([]ThreadRow, error)
 
 	CreatePost(ctx context.Context, p *Post) error // with its attachments
@@ -83,6 +89,9 @@ type Repo interface {
 	AppendEvent(ctx context.Context, e *eventlog.Event) error
 
 	Stars
+	Drafts
+	Removal
+	ReplyGrants
 }
 
 // ReadVersion is a version of an artifact a session knows.

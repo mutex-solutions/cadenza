@@ -73,7 +73,7 @@ and give it a `no-internals-of-…` rule.
 | `internal/media`, `internal/template` | pure | File formats and limits; template blocks and validation. |
 | `internal/access` | context | Owner sign-in, machines, pairing, session keys. |
 | `internal/account` | context | How the server runs and who has a workspace (ADR-0011): Local or Public mode, accounts and roles, invites, quotas, reports and the admins' log, and export and import of one account. Sign-in methods call its hooks (`Create`, `AcceptInvite`, `ByEmail`, `CheckSignIn`). |
-| `internal/library` | context | Artifacts (in the code still "threads"), posts, questions, replies, delivery to agents, stars, the library in pages ([docs/library.md](docs/library.md)). |
+| `internal/library` | context | Artifacts (in the code still "threads"), posts, questions, replies, delivery to agents, stars, your uploads, canvases and drafts, the library in pages ([docs/library.md](docs/library.md)). |
 | `internal/permission` | context | Who can read what (ADR-0001): the access level, per-artifact rules and Hidden, grants, access requests and mutes. Every agent read asks its `Policy`; `spec.Endpoint.Guard` says how each call is checked ([docs/permissions.md](docs/permissions.md)). |
 | `internal/catalog` | context | The template catalog. |
 | `internal/files` | context | Content-addressed files and their limits. |

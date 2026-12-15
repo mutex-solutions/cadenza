@@ -19,6 +19,10 @@ const maxImport = 4 << 30
 func (a *API) accountHandlers() map[string]handler {
 	acc := func(r *http.Request) kernel.OwnerID { return kernel.OwnerID(r.PathValue("id")) }
 	return map[string]handler{
+		"me": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+			out, err := a.d.Accounts.Me(r.Context(), p.Owner)
+			return reply(w, out, err)
+		},
 		"server-mode": func(w http.ResponseWriter, _ *http.Request, _ *access.Principal) error {
 			return ok(w, a.d.Accounts.ServerMode())
 		},
