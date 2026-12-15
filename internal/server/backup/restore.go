@@ -29,6 +29,14 @@ const maxManifest = 64 << 20
 // force given) and its server stopped; the schema is then migrated to this
 // release. Files are copied into t.BlobDir when the backup has them.
 func Restore(ctx context.Context, t Target, file string, force bool) (Manifest, error) {
+	total, database, err := measure(file)
+	if err != nil {
+		return Manifest{}, err
+	}
+	free, freeErr := freeBytes(t.WorkDir)
+	if err := checkSpace(total, database, t.MaxBytes, free, freeErr); err != nil {
+		return Manifest{}, err
+	}
 	work, err := os.MkdirTemp(t.WorkDir, ".cadenza-restore-*")
 	if err != nil {
 		return Manifest{}, fmt.Errorf("make a work folder: %w", err)

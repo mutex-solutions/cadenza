@@ -29,6 +29,8 @@ type Target struct {
 	BlobDir string
 	// WorkDir holds temporary copies while a backup is written or read.
 	WorkDir string
+	// MaxBytes bounds what a restore unpacks; 0 is DefaultMaxBytes.
+	MaxBytes int64
 }
 
 func (t Target) engine() (string, string) {
