@@ -149,8 +149,8 @@ func (a *API) wrap(e spec.Endpoint, h handler) http.Handler {
 			return
 		}
 		p, err := a.authenticate(r, e.Auth)
-		if err == nil && e.Guard == spec.GuardAdmin {
-			_, err = a.d.Accounts.RequireAdmin(r.Context(), p.Owner)
+		if err == nil && e.Guard == spec.GuardAdmin && !p.Admin() {
+			err = kernel.Forbidden("only admins can do this").WithFix("ask the server's owner or an admin")
 		}
 		if err != nil {
 			writeErr(w, a.d.Log, err)
@@ -209,13 +209,13 @@ func (a *API) authenticate(r *http.Request, need spec.Auth) (*accessdomain.Princ
 	ok := false
 	switch need {
 	case spec.AuthOwner:
-		ok = p.Role == accessdomain.RoleOwner
+		ok = p.Person()
 	case spec.AuthMachine:
 		ok = p.Role == accessdomain.RoleMachine
 	case spec.AuthSession:
 		ok = p.Role == accessdomain.RoleSession
 	case spec.AuthAny:
-		ok = p.Role == accessdomain.RoleOwner || p.Role == accessdomain.RoleSession
+		ok = p.Person() || p.Role == accessdomain.RoleSession
 	}
 	if !ok {
 		return nil, kernel.Forbidden("a %s credential cannot make this call", p.Role)

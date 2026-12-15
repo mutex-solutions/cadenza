@@ -4,6 +4,7 @@ import { makeServices, renderWith } from "../../app/test/helpers.tsx";
 import { DevicesPanel } from "./DevicesPanel.tsx";
 import { PasskeyBanner } from "./PasskeyBanner.tsx";
 import { PasskeysPanel } from "./PasskeysPanel.tsx";
+import { SigninSettings } from "./SigninSettings.tsx";
 import { SigninMethodsPanel } from "./SigninMethodsPanel.tsx";
 import { stubPasskeys } from "./webauthn.fake.ts";
 
@@ -49,6 +50,26 @@ describe("Settings → Sign-in", () => {
     expect(await screen.findByText("Acme SSO · acme.dev · SSO only")).toBeTruthy();
     expect(saved.sso).toMatchObject({ on: true, client_secret: "s3cret", domains: ["acme.dev"], only: true });
     expect(screen.getByRole("switch", { name: "Email link" }).getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("shows the server's sign-in methods to admins only", async () => {
+    const page = (role: string) =>
+      makeServices({
+        "GET /v1/me": () => ({ body: { owner_id: "o", role } }),
+        "GET /v1/auth/settings": () => ({ body: settings }),
+        "GET /v1/auth/passkeys": () => ({ body: { passkeys: [] } }),
+        "GET /v1/auth/devices": () => ({ body: { devices: [] } }),
+      });
+    const member = page("member");
+    const { unmount } = renderWith(<SigninSettings />, member.services);
+    expect(await screen.findByRole("button", { name: "Add a passkey" })).toBeTruthy();
+    await waitFor(() => expect(member.f.of("GET", "/v1/me")).toHaveLength(1));
+    expect(screen.queryByRole("heading", { name: "Sign-in" })).toBeNull();
+    expect(member.f.of("GET", "/v1/auth/settings")).toHaveLength(0);
+    unmount();
+
+    renderWith(<SigninSettings />, page("admin").services);
+    expect(await screen.findByRole("heading", { name: "Sign-in" })).toBeTruthy();
   });
 });
 
