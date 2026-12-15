@@ -52,12 +52,15 @@ type Repo interface {
 	SetCursor(ctx context.Context, sessionID string, seq int64) error
 
 	AppendEvent(ctx context.Context, e *eventlog.Event) error
+
+	Stars
 }
 
 // Store runs fn in one transaction. Repo methods on the Store itself run
 // outside a transaction.
 type Store interface {
 	Repo
+	Pages
 	InTx(ctx context.Context, fn func(Repo) error) error
 }
 

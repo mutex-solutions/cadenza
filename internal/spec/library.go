@@ -1,0 +1,124 @@
+package spec
+
+// LibraryQuery is the query string of GET /v1/library: one page of the
+// owner's library, narrowed by the filter line (R91) and the search box.
+// Every field is optional; together they must all hold.
+type LibraryQuery struct {
+	// Cursor is the previous page's next; empty for the first page.
+	Cursor string `json:"cursor,omitempty"`
+	// Limit is the page size, 1 to 200; 50 when unset.
+	Limit int `json:"limit,omitempty"`
+	// Q searches titles, block names, agents, machines and repos. Every word
+	// must match: a word of the title or block names that starts with it, or
+	// part of the agent, machine or repo name.
+	Q string `json:"q,omitempty"`
+	// NeedsYou keeps artifacts waiting for you: open questions, and (as they
+	// arrive) approvals and access and publish requests.
+	NeedsYou bool `json:"need,omitempty"`
+	// Starred keeps your starred artifacts.
+	Starred bool `json:"star,omitempty"`
+	// Who is all, yours, agents or shared.
+	Who string `json:"who,omitempty"`
+	// Machine keeps one machine's artifacts (Where).
+	Machine string `json:"machine,omitempty"`
+	// Session keeps one agent session's artifacts.
+	Session string `json:"session,omitempty"`
+	// Also is a comma-separated list of public, readable and approved.
+	Also string `json:"also,omitempty"`
+	// Archived includes archived artifacts.
+	Archived bool `json:"archived,omitempty"`
+}
+
+// Values of LibraryQuery.Who and .Also.
+const (
+	WhoAll       = "all"
+	WhoYours     = "yours"
+	WhoAgents    = "agents"
+	WhoShared    = "shared"
+	AlsoPublic   = "public"   // has a copy on a share host
+	AlsoReadable = "readable" // agents can read it beyond the level: a grant or a wider rule
+	AlsoApproved = "approved" // you approved it
+)
+
+// Who made an artifact (ADR-0002).
+const (
+	AuthorAgent = "agent"
+	AuthorOwner = "owner"
+)
+
+// LibraryPage is one page of the library, newest change first.
+type LibraryPage struct {
+	Items []LibraryItem `json:"items"`
+	// Next is the cursor of the following page; empty on the last one.
+	Next string `json:"next,omitempty"`
+	// Counts come with the first page only: they cover the whole library,
+	// not just what was loaded.
+	Counts *LibraryCounts `json:"counts,omitempty"`
+	// AsOf is the last event the first page includes. Pages are stable:
+	// an artifact that changes later moves above the cursor and is not
+	// repeated; follow the events after AsOf to show it.
+	AsOf int64 `json:"as_of"`
+}
+
+// LibraryItem is one artifact in the library.
+type LibraryItem struct {
+	ThreadSummary
+	MachineID string `json:"machine_id,omitempty"`
+	SessionID string `json:"session_id,omitempty"`
+	Repo      string `json:"repo,omitempty"`
+	Author    string `json:"author"`
+	Starred   bool   `json:"starred,omitempty"`
+	NeedsYou  bool   `json:"needs_you,omitempty"`
+	// Groups are this item's group keys for each Group by choice (R87).
+	// Starred items also sit in Starred at the top, whatever the choice.
+	Groups LibraryGroups `json:"groups"`
+}
+
+// LibraryGroups are an item's group keys. Machine is "yours", "shared" or
+// "m:<machine id>"; Author is "yours", "agents" or "shared". Group by None
+// needs no key.
+type LibraryGroups struct {
+	Machine string `json:"machine"`
+	Author  string `json:"author"`
+}
+
+// LibraryCounts make the filter line and the result line true for the
+// whole library: "5 of 23", Needs you N, ★ N, and each group's heading.
+type LibraryCounts struct {
+	// Total is every artifact (archived ones only when asked for).
+	Total int `json:"total"`
+	// Matching is how many the filter and search keep.
+	Matching int `json:"matching"`
+	// NeedsYou and Starred count the whole library, for the chips.
+	NeedsYou int `json:"needs_you"`
+	Starred  int `json:"starred"`
+	// Machines are the Group by Machine groups in their fixed order (R86):
+	// yours, each machine in the order it was paired, shared with you.
+	Machines []LibraryGroupCount `json:"machines"`
+	// Authors are the Group by Author groups: yours, agents, shared.
+	Authors []LibraryGroupCount `json:"authors"`
+}
+
+// LibraryGroupCount is one group's heading. Groups with no artifacts at
+// all are left out.
+type LibraryGroupCount struct {
+	Key  string `json:"key"`
+	Name string `json:"name,omitempty"` // the machine's name
+	// Total is the group's artifacts; Matching those the filter keeps;
+	// NeedsYou those of Matching that need you.
+	Total    int `json:"total"`
+	Matching int `json:"matching"`
+	NeedsYou int `json:"needs_you"`
+}
+
+// Group keys.
+const (
+	GroupYours  = "yours"
+	GroupAgents = "agents"
+	GroupShared = "shared"
+	// GroupMachinePrefix starts a machine's group key, before its id.
+	GroupMachinePrefix = "m:"
+)
+
+// EventStarChanged is a star added or removed; its thread is the artifact.
+const EventStarChanged = "star.changed"
