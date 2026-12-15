@@ -1,0 +1,123 @@
+package access
+
+import (
+	"context"
+	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
+)
+
+// Repo is the storage access needs. Get* methods return a kernel NotFound
+// error when nothing matches.
+//
+// Machines and agent sessions are never written back whole from a copy read
+// earlier: each change writes only its own columns, and only while the
+// machine isn't removed and the session isn't revoked, so no write can undo
+// a removal or a revoke committed after the read.
+type Repo interface {
+	GetOwner(ctx context.Context) (*accessdomain.Owner, error)  // the single owner
+	SaveOwner(ctx context.Context, o *accessdomain.Owner) error // insert or update
+
+	// Web sessions of devices approved in Local mode (device approval).
+	CreateWebSession(ctx context.Context, s *accessdomain.WebSession) error
+	GetWebSession(ctx context.Context, tokenHash string) (*accessdomain.WebSession, error)
+	DeleteWebSession(ctx context.Context, tokenHash string) error
+
+	SigninRepo
+
+	CreateMachine(ctx context.Context, m *accessdomain.Machine) error
+	GetMachine(ctx context.Context, owner kernel.OwnerID, id string) (*accessdomain.Machine, error)
+	GetMachineByKeyHash(ctx context.Context, keyHash string) (*accessdomain.Machine, error)
+	// TouchMachine records when a machine was last seen; nothing once it is removed.
+	TouchMachine(ctx context.Context, id string, at time.Time) error
+	// RenameMachine, SetMachineKey and RemoveMachine change a machine that
+	// isn't removed; a NotFound error if it is, or doesn't exist.
+	RenameMachine(ctx context.Context, owner kernel.OwnerID, id, name string) error
+	SetMachineKey(ctx context.Context, owner kernel.OwnerID, id, keyHash string) error
+	RemoveMachine(ctx context.Context, owner kernel.OwnerID, id string, at time.Time) error
+	// LockRequests holds the machine's access-request lock until the
+	// transaction ends. Removing a machine takes it, as the permission
+	// context does to check a machine before granting to it, so no grant
+	// names a machine removed meanwhile.
+	LockRequests(ctx context.Context, owner kernel.OwnerID, machineID string) error
+	ListMachines(ctx context.Context, owner kernel.OwnerID) ([]MachineRow, error)
+
+	CreatePairing(ctx context.Context, p *accessdomain.Pairing) error
+	GetPairing(ctx context.Context, id string) (*accessdomain.Pairing, error)
+	GetPendingPairingByCode(ctx context.Context, code string) (*accessdomain.Pairing, error)
+	// UpdatePairing stores p if the stored pairing still has status from; a
+	// Conflict error if it moved on meanwhile.
+	UpdatePairing(ctx context.Context, p *accessdomain.Pairing, from string) error
+
+	GetAgentSessionByExternal(ctx context.Context, machineID, agent, externalID string) (*accessdomain.AgentSession, error)
+	GetAgentSessionByKeyHash(ctx context.Context, keyHash string) (*accessdomain.AgentSession, error)
+	GetAgentSession(ctx context.Context, owner kernel.OwnerID, id string) (*accessdomain.AgentSession, error)
+	CreateAgentSession(ctx context.Context, s *accessdomain.AgentSession) error
+	// TouchAgentSession records when a session was last used; nothing once it is revoked.
+	TouchAgentSession(ctx context.Context, id string, at time.Time) error
+	// RekeyAgentSession gives a live session a new key; false if it is revoked.
+	RekeyAgentSession(ctx context.Context, k Rekey) (bool, error)
+	// RevokeAgentSession revokes a live session; false if it was revoked already.
+	RevokeAgentSession(ctx context.Context, owner kernel.OwnerID, id string, at time.Time) (bool, error)
+	// ListAgentSessions lists unrevoked sessions on machines that are not removed.
+	ListAgentSessions(ctx context.Context, owner kernel.OwnerID) ([]SessionRow, error)
+
+	// EndSessionAccess removes what the permission context gave a session:
+	// its grants, and its open access requests (closed as expired). It runs
+	// in the revoke's transaction, so a revoked session keeps nothing.
+	EndSessionAccess(ctx context.Context, owner kernel.OwnerID, sessionID string) ([]EndedAccess, error)
+	// EndMachineAccess does the same for a machine being removed: the grants
+	// to it and to its sessions go, and its sessions' open requests close.
+	EndMachineAccess(ctx context.Context, owner kernel.OwnerID, machineID string) ([]EndedAccess, error)
+
+	DeviceRepo
+
+	AppendEvent(ctx context.Context, e *eventlogdomain.Event) error
+}
+
+// EndedAccess is a grant removed or a request closed when its session ended.
+type EndedAccess struct {
+	Kind       string // spec.EventAccessRevoked for a grant, spec.EventAccessDecided for a request
+	ArtifactID string
+	RefID      string // the grant or request
+	SessionID  string // the session it was for; "" for a grant to a machine
+}
+
+// Rekey is a new key for an agent session that resumed. An empty Cwd or Repo
+// keeps the stored one.
+type Rekey struct {
+	SessionID string
+	KeyHash   string
+	Cwd       string
+	Repo      string
+	At        time.Time
+}
+
+// SessionRow is a live agent session with its machine's name.
+type SessionRow struct {
+	accessdomain.AgentSession
+	MachineName string
+}
+
+// MachineRow is a machine with its live session count, for listings.
+type MachineRow struct {
+	accessdomain.Machine
+	Sessions int
+}
+
+// Store runs fn in one transaction. Repo methods on the Store itself run
+// outside a transaction.
+type Store interface {
+	Repo
+	InTx(ctx context.Context, fn func(Repo) error) error
+}
+
+// Publisher carries a transaction's events to the live bus in sequence order:
+// append through a Batch, Commit it after the transaction commits, Abort it
+// otherwise (see eventlog.Bus).
+type Publisher interface {
+	Batch() *eventlog.Batch
+}

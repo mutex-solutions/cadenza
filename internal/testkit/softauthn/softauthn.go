@@ -1,8 +1,3 @@
-// Package softauthn is a software passkey authenticator for tests: it answers
-// the options a server sends to navigator.credentials.create and .get the way
-// a browser and a platform authenticator would, with ES256 keys held in
-// memory. Options let a test tamper with an answer (another challenge, an
-// old counter) to check that the server refuses it.
 package softauthn
 
 import (
@@ -60,9 +55,8 @@ func New() *Authenticator { return &Authenticator{} }
 type Option func(*answer)
 
 type answer struct {
-	challenge  []byte
-	counter    *uint32
-	credential []byte
+	challenge []byte
+	counter   *uint32
 }
 
 // WithChallenge signs this challenge instead of the one in the options.
@@ -71,9 +65,6 @@ func WithChallenge(c []byte) Option { return func(a *answer) { a.challenge = c }
 // WithCounter reports this signature counter instead of the next one; the
 // stored counter does not move.
 func WithCounter(n uint32) Option { return func(a *answer) { a.counter = &n } }
-
-// WithCredential answers with this credential instead of the newest match.
-func WithCredential(id []byte) Option { return func(a *answer) { a.credential = id } }
 
 // Counter is a credential's current signature counter.
 func (a *Authenticator) Counter(id []byte) uint32 {
@@ -132,7 +123,7 @@ func (a *Authenticator) Get(options []byte, origin string, opts ...Option) ([]by
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	c := a.pick(rpID, o.Allow, ans.credential)
+	c := a.pick(rpID, o.Allow)
 	if c == nil {
 		return nil, ErrNoCredential
 	}
@@ -175,12 +166,12 @@ func (a *Authenticator) holdsAny(rpID string, ds []descriptor) bool {
 	return false
 }
 
-// pick is the credential to answer with: the one asked for, else the newest
-// for rpID that the allow list (if any) names.
-func (a *Authenticator) pick(rpID string, allow []descriptor, want []byte) *credential {
+// pick is the credential to answer with: the newest for rpID that the allow
+// list (if any) names.
+func (a *Authenticator) pick(rpID string, allow []descriptor) *credential {
 	for i := len(a.creds) - 1; i >= 0; i-- {
 		c := a.creds[i]
-		if c.rpID != rpID || (want != nil && string(c.id) != string(want)) {
+		if c.rpID != rpID {
 			continue
 		}
 		if len(allow) == 0 || named(allow, c.id) {

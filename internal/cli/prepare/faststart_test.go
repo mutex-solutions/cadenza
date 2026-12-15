@@ -19,7 +19,7 @@ func runFastStart(t *testing.T, file []byte) ([]byte, []string) {
 		t.Fatal(err)
 	}
 	res := out.Bytes()
-	boxes, err := readBoxes(bytes.NewReader(res), 0, int64(len(res)))
+	boxes, err := readBoxes(bytes.NewReader(res), int64(len(res)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,7 +40,7 @@ func runFastStart(t *testing.T, file []byte) ([]byte, []string) {
 
 func TestFastStartMovesMoov(t *testing.T) {
 	file, _ := buildMP4(mp4Opts{})
-	boxes, _ := readBoxes(bytes.NewReader(file), 0, int64(len(file)))
+	boxes, _ := readBoxes(bytes.NewReader(file), int64(len(file)))
 	if !needsFastStart(boxes) {
 		t.Fatal("moov-after-mdat not detected")
 	}
@@ -78,7 +78,7 @@ func TestFastStartUpgradesToCo64(t *testing.T) {
 
 func TestFastStartAlreadyFast(t *testing.T) {
 	file, _ := buildMP4(mp4Opts{moovFirst: true})
-	boxes, _ := readBoxes(bytes.NewReader(file), 0, int64(len(file)))
+	boxes, _ := readBoxes(bytes.NewReader(file), int64(len(file)))
 	if needsFastStart(boxes) {
 		t.Fatal("fast-start file flagged")
 	}
@@ -108,18 +108,18 @@ func TestReadBoxesErrors(t *testing.T) {
 		"short 64-bit":  cat(u32(1), []byte("mdat")),
 	}
 	for name, f := range cases {
-		if _, err := readBoxes(bytes.NewReader(f), 0, int64(len(f))); !errors.Is(err, errBadMP4) {
+		if _, err := readBoxes(bytes.NewReader(f), int64(len(f))); !errors.Is(err, errBadMP4) {
 			t.Errorf("%s: want errBadMP4, got %v", name, err)
 		}
 	}
 	// A 64-bit size above MaxInt64 would turn negative as an int64.
 	huge := cat(u32(1), []byte("mdat"), []byte{0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff})
-	if _, err := readBoxes(bytes.NewReader(huge), 0, int64(len(huge))); !errors.Is(err, errBadMP4) || !strings.Contains(err.Error(), "box size 18446744073709551615") {
+	if _, err := readBoxes(bytes.NewReader(huge), int64(len(huge))); !errors.Is(err, errBadMP4) || !strings.Contains(err.Error(), "box size 18446744073709551615") {
 		t.Errorf("64-bit size over MaxInt64: want the box-size error, got %v", err)
 	}
 	// size 0 means "to the end of the file".
 	f := cat(ftyp, u32(0), []byte("mdat"), payload(1))
-	boxes, err := readBoxes(bytes.NewReader(f), 0, int64(len(f)))
+	boxes, err := readBoxes(bytes.NewReader(f), int64(len(f)))
 	if err != nil || len(boxes) != 2 || boxes[1].size != int64(8+chunk) {
 		t.Fatalf("size-0 box: %v %+v", err, boxes)
 	}

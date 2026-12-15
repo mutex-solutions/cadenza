@@ -3,14 +3,14 @@ package dataset
 import (
 	"context"
 	"fmt"
-	"github.com/mutex-solutions/cadenza/internal/access"
+	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"time"
 
-	"github.com/mutex-solutions/cadenza/internal/adapter/sqlstore"
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/library"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
 // builder holds the state of one build.

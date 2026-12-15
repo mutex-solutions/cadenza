@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mutex-solutions/cadenza/internal/server"
+	"github.com/mutex-solutions/cadenza/internal/app"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
@@ -23,7 +23,7 @@ const deviceUsage = "usage: cadenza-server device list | approve <code> | deny <
 // runDevice is the server console approving devices in Local mode (R67):
 // it calls the running server on this computer with the console key from
 // the data folder.
-func runDevice(cfg server.Config, args []string) error {
+func runDevice(cfg app.Config, args []string) error {
 	if !cfg.Local() {
 		return fmt.Errorf("device approval is for Local mode; this server runs in %s mode", cfg.Mode)
 	}
@@ -64,8 +64,8 @@ type console struct {
 	http *http.Client
 }
 
-func newConsole(cfg server.Config) (*console, error) {
-	b, err := os.ReadFile(filepath.Join(cfg.DataDir, server.ConsoleKeyFile))
+func newConsole(cfg app.Config) (*console, error) {
+	b, err := os.ReadFile(filepath.Join(cfg.DataDir, app.ConsoleKeyFile))
 	if err != nil {
 		return nil, fmt.Errorf("read the console key (is the server running with CADENZA_DATA_DIR=%s, as this account?): %w", cfg.DataDir, err)
 	}

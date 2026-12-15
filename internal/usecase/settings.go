@@ -1,0 +1,32 @@
+package usecase
+
+import (
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
+	"github.com/mutex-solutions/cadenza/internal/usecase/notify"
+)
+
+// Settings are the parts of the server's configuration the use cases need;
+// the composition root fills them from the environment.
+type Settings struct {
+	Account account.Config
+	// PublicURL is how phones and agents reach the API (sign-in links, SSO).
+	PublicURL string
+	// WebURL is where people open the web app (links in artifacts).
+	WebURL string
+	// PublicHost is the API's host name, for reading pasted links.
+	PublicHost string
+	// Hosts are every host name the server answers on (reports).
+	Hosts        []string
+	TermsVersion string
+	SSOAllowHTTP bool
+}
+
+// ConsoleKey is the local server console's key, or empty outside Local mode.
+type ConsoleKey string
+
+// Push are the push providers and the Web Push public key the apps
+// subscribe with.
+type Push struct {
+	Senders        []notify.Sender
+	VAPIDPublicKey string
+}

@@ -1,0 +1,33 @@
+package httpapi
+
+import (
+	"net/http"
+
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/spec"
+)
+
+// linkHandlers serve links/resolve, which works signed in or not: the
+// owner's cookie or token, when there is a valid one, opens private links.
+func (a *API) linkHandlers() map[string]handler {
+	return map[string]handler{
+		"link-resolve": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
+			out, err := a.d.Links.Resolve(r.Context(), a.optionalOwner(r), r.URL.Query().Get("url"))
+			if err != nil {
+				return err
+			}
+			return ok(w, out)
+		},
+	}
+}
+
+// optionalOwner is the signed-in owner, or empty for anyone else: no
+// credentials, expired ones, or an agent's key.
+func (a *API) optionalOwner(r *http.Request) kernel.OwnerID {
+	p, err := a.authenticate(r, spec.AuthOwner)
+	if err != nil {
+		return ""
+	}
+	return p.Owner
+}

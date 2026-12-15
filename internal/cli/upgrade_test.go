@@ -19,9 +19,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mutex-solutions/cadenza/internal/adapters/httpapi"
 	"github.com/mutex-solutions/cadenza/internal/cli/selfupdate"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/server/httpapi"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
 )

@@ -13,7 +13,7 @@ export interface ParsedLink {
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
 
 /**
- * Reads a pasted link the way the server does (internal/links.Parse): the
+ * Reads a pasted link the way the server does (internal/usecase/links.Parse): the
  * scheme may be missing, /t/ is the old artifact address, and a
  * cadenza://open?url=… link is unwrapped. Anything else is null.
  */

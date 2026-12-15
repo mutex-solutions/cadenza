@@ -1,0 +1,115 @@
+package account
+
+import (
+	"context"
+	"io"
+	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/spec"
+)
+
+// Repo is the storage accounts need. Get* methods return a kernel NotFound
+// error when nothing matches.
+type Repo interface {
+	CreateAccount(ctx context.Context, a *Account) error
+	GetAccount(ctx context.Context, id kernel.OwnerID) (*Account, error)
+	GetAccountByEmail(ctx context.Context, email string) (*Account, error)
+	ListAccounts(ctx context.Context) ([]Account, error)
+	CountAccounts(ctx context.Context) (int64, error)
+	SuspendedAccounts(ctx context.Context) ([]kernel.OwnerID, error)
+	// SetRole and SetSuspended change an account that is not the owner;
+	// false when there is none.
+	SetRole(ctx context.Context, id kernel.OwnerID, role string) (bool, error)
+	SetSuspended(ctx context.Context, id kernel.OwnerID, at *time.Time) (bool, error)
+	// OwnersWithoutAccount are v0.1 owners (password sign-in) with no account
+	// row yet: the first run's, or one made by `cadenza-server owner`.
+	OwnersWithoutAccount(ctx context.Context) ([]Account, error)
+
+	// Usage counts artifacts, stored bytes and live machines: of one account,
+	// or of every account by id.
+	Usage(ctx context.Context, id kernel.OwnerID) (spec.Usage, error)
+	AllUsage(ctx context.Context) (map[kernel.OwnerID]spec.Usage, error)
+	// AllQuotas are the accounts with their own limits.
+	AllQuotas(ctx context.Context) (map[kernel.OwnerID]Quota, error)
+	SetQuota(ctx context.Context, id kernel.OwnerID, q Quota, at time.Time) error
+	DeleteQuota(ctx context.Context, id kernel.OwnerID) error
+
+	CreateInvite(ctx context.Context, i *Invite) error
+	GetInviteByToken(ctx context.Context, tokenHash string) (*Invite, error)
+	OpenInvites(ctx context.Context, now time.Time) ([]Invite, error)
+	CountInvitesSince(ctx context.Context, by kernel.OwnerID, since time.Time) (int64, error)
+	// CloseInvite closes an open invite; false if it was closed already.
+	CloseInvite(ctx context.Context, id string, acceptedBy kernel.OwnerID, at time.Time) (bool, error)
+	CloseInvitesTo(ctx context.Context, email string, at time.Time) error
+	InviteStopped(ctx context.Context, email string) (bool, error)
+	AddInviteStop(ctx context.Context, email string, at time.Time) error
+
+	CreateAccountReport(ctx context.Context, r *Report) error
+	GetAccountReport(ctx context.Context, id string) (*Report, error)
+	ListAccountReports(ctx context.Context) ([]Report, error)
+	// ClaimAccountReport makes admin the report's handler unless it has one.
+	ClaimAccountReport(ctx context.Context, id string, admin kernel.OwnerID) error
+	// CloseAccountReport closes an open report; false if it was closed already.
+	CloseAccountReport(ctx context.Context, id, status, note string, at time.Time) (bool, error)
+
+	AddAction(ctx context.Context, a *Action) error
+	ListActions(ctx context.Context) ([]Action, error)
+}
+
+// Store runs fn in one transaction.
+type Store interface {
+	Repo
+	InTx(ctx context.Context, fn func(Repo) error) error
+}
+
+// Settings are the server's own settings (the mode).
+type Settings interface {
+	GetSetting(ctx context.Context, key string) (string, error)
+	SetSetting(ctx context.Context, key, value string) error
+}
+
+// Mail is one email.
+type Mail struct {
+	To      string
+	Subject string
+	Text    string
+}
+
+// Mailer sends email (adapter/smtpmail). Enabled is false when the server has
+// no way to send; invites then show their link to copy.
+type Mailer interface {
+	Enabled() bool
+	Send(ctx context.Context, m Mail) error
+}
+
+// Row is one table row in an export, by column name.
+type Row map[string]any
+
+// Table is one table's rows.
+type Table struct {
+	Name string
+	Rows []Row
+}
+
+// Archive reads and writes everything one account owns, table by table
+// (infrastructure/persistence/sqlstore). Export calls emit for each row; Import adds the tables
+// to an account in one transaction and refuses rows whose ids are taken.
+type Archive interface {
+	ExportRows(ctx context.Context, owner kernel.OwnerID, emit func(table string, r Row) error) error
+	ImportRows(ctx context.Context, owner kernel.OwnerID, tables []Table) error
+}
+
+// Blobs reads and writes file bytes for export and import, the one time
+// bytes pass through the server.
+type Blobs interface {
+	ReadBlob(ctx context.Context, sha256 string) (io.ReadCloser, error)
+	// WriteBlob stores bytes that must hash to sha256 and be size long.
+	WriteBlob(ctx context.Context, sha256 string, size int64, r io.Reader) error
+}
+
+// Remover takes down what a report was about (a copy on a share host,
+// ADR-0005); share hosts provide it. Nil until they do.
+type Remover interface {
+	RemoveReported(ctx context.Context, r Report) error
+}

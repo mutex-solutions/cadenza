@@ -12,8 +12,9 @@ make check                  # every lint and check below, then all Go tests with
 cd web && pnpm -r test
 ```
 
-`make lint` runs the checks alone: gofmt, go vet and golangci-lint (`lint-go`); file and function sizes and
-dependency licences (`lint-repo`); ESLint, import boundaries, duplicates and Prettier (`lint-web`). CI runs
+`make lint` runs the checks alone: gofmt, go vet, `wire check`, golangci-lint and dead code (`lint-go`, which
+runs `lint-dead`); file and function sizes and dependency licences (`lint-repo`); ESLint, import boundaries,
+duplicates and Prettier (`lint-web`). CI runs
 the same checks in its first jobs, so the first failure shows in about a minute (see [CI](#ci)).
 
 Tests need no network and no services: storage tests run on in-memory SQLite, object storage and push providers are
@@ -30,8 +31,9 @@ reads under 25 ms, idle memory under 60 MB, a templated `cadenza post` under 300
 
 ## How the code is organised
 
-See [ARCHITECTURE.md](ARCHITECTURE.md): the bounded contexts, the dependency rule, the package table and where
-new code goes. Names come from the word list in [internal/kernel/words.md](internal/kernel/words.md).
+See [ARCHITECTURE.md](ARCHITECTURE.md): the layers and bounded contexts, the dependency rule, the package table
+and where new code goes; [CONVENTIONS.md](CONVENTIONS.md) for the rules every change follows; and
+[AGENTS.md](AGENTS.md) for the short map coding agents read first. Names come from the word list in [internal/kernel/words.md](internal/kernel/words.md).
 
 ## Code guidelines
 
@@ -74,7 +76,13 @@ quietly breaking it.
 ### Tooling
 
 - Go: `gofmt`, `go vet`, golangci-lint ([.golangci.yml](.golangci.yml): staticcheck, errcheck, errorlint, gosec,
-  revive, gocyclo, depguard, dupl, misspell, contextcheck, nilerr), tests with `-race`.
+  revive, gocyclo, depguard, dupl, misspell, contextcheck, nilerr, unused, unparam), tests with `-race`.
+- Dead code: `make lint-dead` ([scripts/deadcode.sh](scripts/deadcode.sh)) runs `deadcode` twice, with tests as
+  roots and without, and fails on any function no program reaches. Code only tests use is dead too: move it into
+  a `_test.go` file or delete it. The few kept on purpose are listed, each with its reason, in
+  [scripts/deadcode-allow.txt](scripts/deadcode-allow.txt).
+- Wiring: the server is built by [google/wire](https://github.com/google/wire) v0.7.0 from each layer's
+  `provider.go`; `make lint` runs `wire check`.
 - TypeScript: strict `tsc` with `noUncheckedIndexedAccess`; ESLint with typescript-eslint, jsx-a11y and React hooks
   ([web/eslint.config.mjs](web/eslint.config.mjs)); import boundaries with dependency-cruiser; Prettier.
 - A lint disable names the rule and says why on the same line:
@@ -86,7 +94,7 @@ quietly breaking it.
 ### Rules review checks
 
 - Every change to a thread, post, question or reply appends an event in the same transaction.
-- Interfaces live in the package that uses them (its `ports.go`); adapters implement them.
+- Interfaces live in the package that uses them (its `ports.go`); infrastructure implements them.
 - Errors that reach agents are `kernel` errors with a plain message and, where possible, the exact fix.
 
 ### What review rejects
@@ -128,7 +136,7 @@ Errors for agents state the cause and the exact fix.
 ## Generated files
 
 `make gen` regenerates sqlc code (needs [sqlc](https://sqlc.dev)), `postgres/repo.go` and `postgres/events.go` (copied
-from the `sqlite/` ones), `web/packages/app-transport/src/api.gen.ts` and the agent guide (`internal/guide/cadenza.md`, `SKILL.md` and
+from the `sqlite/` ones), the server's wiring (`internal/app/wire_gen.go`), `web/packages/app-transport/src/api.gen.ts` and the agent guide (`internal/guide/cadenza.md`, `SKILL.md` and
 `docs/cadenza.md`). Edit the sources, never the output. CI fails if generated files are stale, and if the guide leaves
 out an agent command (with each of its flags in its own row), exit code or MCP tool (`internal/spec/commands.go`,
 `mcptools.ToolNames`), or names a command or flag the spec no longer has.
@@ -156,7 +164,7 @@ and unit tests in about 3, and a docs-only change in about one. A change that sl
   `go.mod`) and on every push to main. macOS runners are scarce: jobs have waited over 15 minutes for one,
   and a job that never got one fails **CI passed** (re-run it).
 - **The phone e2e flow** runs on pull requests that touch the phone app, the packages it uses, or the API
-  surface the phone and agents call (`internal/spec`, `internal/server/httpapi`, `internal/mcptools`). The
+  surface the phone and agents call (`internal/spec`, `internal/adapters/httpapi`, `internal/mcptools`). The
   merge queue also runs it for every Go change, so a server change that breaks the phone does not reach
   main; until the queue is on, other server changes are caught by the run on main.
 - **Fail fast.** Lint runs first, in parallel per part; tests wait for it.

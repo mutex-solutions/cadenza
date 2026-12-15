@@ -1,0 +1,18 @@
+# cmd
+
+The programs. Each `main` package is thin: it parses arguments and calls into `internal/`.
+
+| Program | What it is |
+|---|---|
+| `cadenza` | The agent CLI (`internal/cli`); runs on agent machines, talks to the server over HTTP |
+| `cadenza-server` | The server (`internal/app`), plus console commands: `owner`, `backup`, `restore`, `device`, `export`, `open` |
+| `cadenza-gen` | Writes the TypeScript API types and the agent guide from `internal/spec` (`make gen`) |
+| `cadenza-check` | Repository checks: sizes, baselines, licences, CI job selection, shards, quarantine, CI time (`internal/devtools`) |
+| `cadenza-bench` | Server benchmarks (`internal/bench`, docs/benchmarks.md) |
+
+## Rules here
+
+- No business logic in a `main` package; put it in the package it belongs to and test it there.
+- `cadenza-server` builds the server only through `app.New`; never construct services by hand here.
+- `cadenza` imports nothing on the server side (depguard rule `agent-side`).
+- `make build` writes both shipped binaries to `bin/`.

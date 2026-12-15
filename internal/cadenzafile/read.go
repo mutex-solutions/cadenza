@@ -2,7 +2,6 @@ package cadenzafile
 
 import (
 	"archive/zip"
-	"bytes"
 	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/base64"
@@ -235,11 +234,6 @@ func (c *checked) Read(p []byte) (int, error) {
 }
 
 func (c *checked) Close() error { return c.rc.Close() }
-
-// Bytes opens a .cadenza file held in memory.
-func Bytes(b []byte, lim Limits) (*File, error) {
-	return Open(bytes.NewReader(b), int64(len(b)), lim)
-}
 
 // String names the artifact and sender, for logs and the console.
 func (f *File) String() string {

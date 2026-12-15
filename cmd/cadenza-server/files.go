@@ -6,15 +6,15 @@ import (
 	"os"
 	"strings"
 
+	"github.com/mutex-solutions/cadenza/internal/app"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/server"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 // withOwner runs fn on a started server as its owner.
-func withOwner(cfg server.Config, fn func(ctx context.Context, s *server.Server, owner kernel.OwnerID) error) error {
+func withOwner(cfg app.Config, fn func(ctx context.Context, s *app.Server, owner kernel.OwnerID) error) error {
 	ctx := context.Background()
-	s, err := server.New(ctx, cfg, Version, cfg.Logger(os.Stderr))
+	s, err := app.New(ctx, cfg, Version, cfg.Logger(os.Stderr))
 	if err != nil {
 		return err
 	}
@@ -27,7 +27,7 @@ func withOwner(cfg server.Config, fn func(ctx context.Context, s *server.Server,
 }
 
 // runExport saves an artifact as a signed .cadenza file (ADR-0021).
-func runExport(cfg server.Config, args []string) error {
+func runExport(cfg app.Config, args []string) error {
 	var pos []string
 	var in spec.ExportFileInput
 	for i := 0; i < len(args); i++ {
@@ -44,7 +44,7 @@ func runExport(cfg server.Config, args []string) error {
 	if len(pos) != 2 {
 		return fmt.Errorf("usage: cadenza-server export <artifact-id> <file.cadenza> [--name <sender>]")
 	}
-	return withOwner(cfg, func(ctx context.Context, s *server.Server, owner kernel.OwnerID) error {
+	return withOwner(cfg, func(ctx context.Context, s *app.Server, owner kernel.OwnerID) error {
 		f, err := os.Create(pos[1]) //nolint:gosec // the operator names the file to write on their own server
 		if err != nil {
 			return err
@@ -62,7 +62,7 @@ func runExport(cfg server.Config, args []string) error {
 }
 
 // runOpen opens a .cadenza file read-only; a file from someone new needs --accept.
-func runOpen(cfg server.Config, args []string) error {
+func runOpen(cfg app.Config, args []string) error {
 	accept := false
 	var pos []string
 	for _, a := range args {
@@ -78,7 +78,7 @@ func runOpen(cfg server.Config, args []string) error {
 	if len(pos) != 1 {
 		return fmt.Errorf("usage: cadenza-server open <file.cadenza> [--accept]")
 	}
-	return withOwner(cfg, func(ctx context.Context, s *server.Server, owner kernel.OwnerID) error {
+	return withOwner(cfg, func(ctx context.Context, s *app.Server, owner kernel.OwnerID) error {
 		out, err := s.FileShare().OpenPath(ctx, owner, pos[0], accept)
 		if err != nil {
 			return err

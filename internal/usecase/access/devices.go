@@ -1,0 +1,140 @@
+package access
+
+import (
+	"context"
+	"strings"
+	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+)
+
+// Local mode device approval (R67, ADR-0011): a new phone or browser asks to
+// connect and shows a code; a device the owner already trusts, or the
+// server console, approves it once. The device then holds a long web
+// session tied to it, so removing the device signs it out.
+
+// Device lifetimes.
+const (
+	DeviceRequestTTL = 10 * time.Minute
+	// DeviceSessionTTL is how long an approved device stays signed in
+	// without being approved again.
+	DeviceSessionTTL = 365 * 24 * time.Hour
+)
+
+// PrefixConsole marks the server console's key: written to the data folder
+// at start, readable only by the account running the server.
+const PrefixConsole = "cz_ck_"
+
+// Device request statuses. Claimed means the device collected its session.
+const (
+	DeviceRequestPending  = "pending"
+	DeviceRequestApproved = "approved"
+	DeviceRequestDenied   = "denied"
+	DeviceRequestClaimed  = "claimed"
+)
+
+// TrustedDevice is a phone or browser approved in Local mode.
+type TrustedDevice struct {
+	ID         string
+	Owner      kernel.OwnerID
+	Name       string
+	CreatedAt  time.Time
+	LastSeenAt time.Time
+	RemovedAt  *time.Time
+}
+
+// Removed reports whether the owner removed the device.
+func (d *TrustedDevice) Removed() bool { return d.RemovedAt != nil }
+
+// DeviceRequest is one new device asking to connect.
+type DeviceRequest struct {
+	ID         string
+	Code       string
+	SecretHash string
+	Name       string
+	Status     string
+	Owner      kernel.OwnerID // set on approval
+	DeviceID   string         // set on approval
+	CreatedAt  time.Time
+	ExpiresAt  time.Time
+}
+
+// Expired reports whether the request can no longer be approved or claimed.
+func (d *DeviceRequest) Expired(now time.Time) bool { return !now.Before(d.ExpiresAt) }
+
+// DeviceRepo is the storage device approval needs.
+type DeviceRepo interface {
+	CreateTrustedDevice(ctx context.Context, d *TrustedDevice) error
+	GetTrustedDevice(ctx context.Context, id string) (*TrustedDevice, error)
+	ListTrustedDevices(ctx context.Context, owner kernel.OwnerID) ([]TrustedDevice, error)
+	// TouchTrustedDevice records when a device was last seen; nothing once removed.
+	TouchTrustedDevice(ctx context.Context, id string, at time.Time) error
+	// RemoveTrustedDevice removes a device that isn't removed and deletes its
+	// web sessions; a NotFound error if there is no such device.
+	RemoveTrustedDevice(ctx context.Context, owner kernel.OwnerID, id string, at time.Time) error
+
+	CreateDeviceRequest(ctx context.Context, d *DeviceRequest) error
+	GetDeviceRequest(ctx context.Context, id string) (*DeviceRequest, error)
+	GetPendingDeviceRequestByCode(ctx context.Context, code string) (*DeviceRequest, error)
+	ListPendingDeviceRequests(ctx context.Context, now time.Time) ([]DeviceRequest, error)
+	// UpdateDeviceRequest stores d if the stored request still has status
+	// from; a Conflict error if it moved on meanwhile.
+	UpdateDeviceRequest(ctx context.Context, d *DeviceRequest, from string) error
+}
+
+// EnableLocalMode turns on device approval and accepts consoleKey (from the
+// server's data folder) as the owner. Call it once, before serving.
+func (s *Service) EnableLocalMode(consoleKey string) {
+	s.local = true
+	s.consoleHash = kernel.HashSecret(consoleKey)
+}
+
+// NewConsoleKey returns a fresh key for the server console.
+func NewConsoleKey() string { return kernel.NewSecret(PrefixConsole) }
+
+func (s *Service) authConsole(ctx context.Context, token string) (*accessdomain.Principal, error) {
+	if !s.local || !kernel.SecretEqual(s.consoleHash, kernel.HashSecret(token)) {
+		return nil, kernel.Unauthorized("not this server's console key").WithFix("run the command on the server, as the account running it")
+	}
+	o, err := s.store.GetOwner(ctx)
+	if kernel.Is(err, kernel.KindNotFound) {
+		return nil, kernel.Conflict("the server is not set up yet").WithFix("open the app on this computer to set it up")
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &accessdomain.Principal{Role: accessdomain.RoleOwner, Owner: o.ID}, nil
+}
+
+// checkDevice keeps a web session tied to a device only while the device is
+// approved, and records when it was last seen.
+func (s *Service) checkDevice(ctx context.Context, id string) error {
+	d, err := s.store.GetTrustedDevice(ctx, id)
+	if kernel.Is(err, kernel.KindNotFound) || (err == nil && d.Removed()) {
+		return kernel.Unauthorized("this device was removed").WithFix("connect it again from a device you trust")
+	}
+	if err != nil {
+		return err
+	}
+	now := s.clock.Now()
+	if now.Sub(d.LastSeenAt) < accessdomain.TouchEvery {
+		return nil
+	}
+	return s.store.TouchTrustedDevice(ctx, d.ID, now)
+}
+
+func (s *Service) requireLocal() error {
+	if !s.local {
+		return kernel.Forbidden("device approval is for servers in Local mode").WithFix("log in with the owner password")
+	}
+	return nil
+}
+
+func deviceName(name string) string {
+	name = clip(strings.TrimSpace(name), 64)
+	if name == "" {
+		return "New device"
+	}
+	return name
+}

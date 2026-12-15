@@ -1,0 +1,219 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/adapters"
+	"github.com/mutex-solutions/cadenza/internal/adapters/httpapi"
+	"github.com/mutex-solutions/cadenza/internal/adapters/observe"
+	"github.com/mutex-solutions/cadenza/internal/adapters/webapp"
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
+	"github.com/mutex-solutions/cadenza/internal/infrastructure"
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/blob/diskblob"
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/access"
+	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
+	"github.com/mutex-solutions/cadenza/internal/usecase/fileshare"
+	"github.com/mutex-solutions/cadenza/internal/usecase/legal"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
+	"github.com/mutex-solutions/cadenza/internal/usecase/notify"
+)
+
+// Server is a running Cadenza.
+type Server struct {
+	cfg    Config
+	log    *slog.Logger
+	db     *infrastructure.Database
+	store  infrastructure.Store
+	bus    *eventlog.Bus
+	notify *notify.Service
+	// signinSvc is signing in; its expired steps are cleaned while running.
+	signinSvc *access.Signin
+	legal     *legal.Service
+	library   *library.Service // swept for deletion and retention
+	// fileShare exports and opens .cadenza files, also from the console.
+	fileShare *fileshare.Service
+	handler   http.Handler
+}
+
+// Option changes how New builds the server. Production passes none.
+type Option func(*options)
+
+type options struct {
+	wrapDriver sqlstore.DriverWrapper
+}
+
+// WithDriverWrapper wraps the database driver, so the benchmarks can count
+// queries and time them (internal/bench).
+func WithDriverWrapper(w sqlstore.DriverWrapper) Option {
+	return func(o *options) { o.wrapDriver = w }
+}
+
+// New opens storage and builds every service (wire_gen.go). Close releases
+// them.
+func New(ctx context.Context, cfg Config, version string, log *slog.Logger, opts ...Option) (*Server, error) {
+	var o options
+	for _, opt := range opts {
+		opt(&o)
+	}
+	s, _, err := initialize(ctx, cfg, Version(version), log, o.wrapDriver)
+	return s, err
+}
+
+// parts are what assemble puts together.
+type parts struct {
+	Config   Config
+	Log      *slog.Logger
+	DB       *infrastructure.Database
+	Bus      *eventlog.Bus
+	Blobs    infrastructure.Blobs
+	Services adapters.Services
+	API      *httpapi.API
+	MCP      adapters.MCP
+	Version  Version
+}
+
+// assemble routes the API, MCP, links, health, metrics and the web app, and
+// wraps them in the security, local-mode and logging layers.
+func assemble(p parts) *Server {
+	cfg, log, svc, api, blobs := p.Config, p.Log, p.Services, p.API, p.Blobs
+	s := &Server{cfg: cfg, log: log, db: p.DB, store: p.DB.Store, bus: p.Bus, notify: svc.Notify, signinSvc: svc.Signin,
+		legal: svc.Legal, library: svc.Library, fileShare: svc.FileShare}
+	mux := http.NewServeMux()
+	mux.Handle("/v1/", api)
+	mux.Handle("/mcp", p.MCP)
+	mux.HandleFunc("GET "+access.SSOCallbackPath, api.SSOCallback)
+	if blobs.Handler != nil {
+		mux.Handle(diskblob.PathPrefix, blobs.Handler)
+	}
+	s.handleLinks(mux)
+	mux.Handle("GET /healthz", &health{s: s, storage: blobs.Check})
+	requests := observe.NewRequests()
+	mux.Handle("GET /metrics", &metrics{s: s, token: cfg.MetricsToken, requests: requests, streams: api.Streams, version: string(p.Version)})
+	if cfg.Split() {
+		mux.Handle("/", toWebApp(cfg.Hosted.WebURL))
+	} else {
+		mux.Handle("/", webapp.Handler())
+	}
+	site := takedowns(s.legal, cfg.Hosted.WebURL, s.crossOrigin(mux))
+	h := localOnly(s.secure(site), func() bool { return cfg.Local() || !svc.Accounts.Public() })
+	s.handler = observe.Handler(h, log, requests, "GET /healthz", "GET /metrics")
+	return s
+}
+
+// secure adds security headers to every response.
+func (s *Server) secure(next http.Handler) http.Handler {
+	csp := s.contentSecurityPolicy()
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Referrer-Policy", "no-referrer")
+		h.Set("X-Frame-Options", "DENY")
+		if !strings.HasPrefix(r.URL.Path, diskblob.PathPrefix) {
+			h.Set("Content-Security-Policy", csp)
+		}
+		if s.cfg.Secure() {
+			h.Set("Strict-Transport-Security", "max-age=31536000")
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// contentSecurityPolicy lets the app load files from object storage and run
+// agent webpages only inside sandboxed frames.
+func (s *Server) contentSecurityPolicy() string {
+	storage := ""
+	for _, e := range []string{s.cfg.S3.PublicEndpoint, s.cfg.S3.Endpoint} {
+		if u, err := url.Parse(e); err == nil && u.Host != "" {
+			storage += " " + u.Scheme + "://" + u.Host
+			if s.cfg.S3.Bucket != "" {
+				storage += " " + u.Scheme + "://*." + u.Host // virtual-host style buckets
+			}
+			break
+		}
+	}
+	return "default-src 'self'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; " +
+		"img-src 'self' data: blob:" + storage + "; media-src 'self' blob:" + storage + "; connect-src 'self'" + storage + "; " +
+		"frame-src 'self' blob: data:; worker-src 'self' blob:; font-src 'self' data:; object-src 'none'; base-uri 'none'; " +
+		"frame-ancestors 'none'; form-action 'self'"
+}
+
+// Handler is the server's HTTP handler (for tests).
+func (s *Server) Handler() http.Handler { return s.handler }
+
+// Run serves until ctx ends, then shuts down gracefully.
+func (s *Server) Run(ctx context.Context) error {
+	srv := &http.Server{Addr: s.cfg.Addr, Handler: s.handler, ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout: time.Minute, IdleTimeout: 2 * time.Minute}
+	go s.notify.Run(ctx, s.bus)
+	go s.pruneEvents(ctx)
+	go s.cleanSteps(ctx, s.signinSvc)
+	go s.sweep(ctx)
+	errc := make(chan error, 1)
+	go func() { errc <- srv.ListenAndServe() }()
+	s.log.Info("cadenza server listening", "addr", s.cfg.Addr, "public_url", s.cfg.PublicURL, "mode", s.cfg.mode())
+	select {
+	case err := <-errc:
+		return err
+	case <-ctx.Done():
+	}
+	// ctx is already cancelled here; shutdown needs a fresh deadline of its own.
+	shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := srv.Shutdown(shutdown); err != nil && !errors.Is(err, http.ErrServerClosed) { //nolint:contextcheck // ctx is done; shutdown gets its own deadline
+		return err
+	}
+	return nil
+}
+
+// pruneEvents deletes events older than the retention window once a day.
+func (s *Server) pruneEvents(ctx context.Context) {
+	t := time.NewTicker(24 * time.Hour)
+	defer t.Stop()
+	for {
+		if n, err := s.store.Events().DeleteEventsBefore(ctx, time.Now().Add(-eventlogdomain.Retention)); err != nil {
+			s.log.Warn("pruning events failed", "error", err)
+		} else if n > 0 {
+			s.log.Info("pruned old events", "count", n)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+// sweep deletes archived artifacts past retention and removes deleted
+// artifacts for good after their grace period, every hour (ADR-0017).
+func (s *Server) sweep(ctx context.Context) {
+	t := time.NewTicker(time.Hour)
+	defer t.Stop()
+	for {
+		if res, err := s.library.Sweep(ctx); err != nil {
+			s.log.Warn("deletion sweep failed", "error", err)
+		} else if res.Expired > 0 || res.Purged > 0 {
+			s.log.Info("deletion sweep", "archived_deleted", res.Expired, "purged", res.Purged)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+// ResetPassword sets the owner password from the command line.
+func (s *Server) ResetPassword(ctx context.Context, password string) error {
+	return access.NewService(s.store.Access(), kernel.SystemClock{}, s.bus).ResetPassword(ctx, password)
+}
+
+// Close gives up the claim on the database and releases storage.
+func (s *Server) Close() error { return s.db.Close() }

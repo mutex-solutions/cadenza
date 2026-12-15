@@ -42,6 +42,6 @@ Thumbs.db
 .playwright-mcp/
 
 # Built web app, copied in by `make web`
-/internal/server/webapp/dist/*
-!/internal/server/webapp/dist/.gitkeep
+/internal/adapters/webapp/dist/*
+!/internal/adapters/webapp/dist/.gitkeep
 /web/apps/mobile/modules/*/android/build/

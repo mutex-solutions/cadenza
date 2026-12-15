@@ -1,0 +1,32 @@
+package infrastructure
+
+// Settings are the parts of the server's configuration the infrastructure
+// needs; the composition root fills them from the environment.
+type Settings struct {
+	Database  string // "sqlite:<path>" or "postgres://…"
+	PublicURL string
+	// BlobDir is where files are kept on disk in trial mode; empty with S3.
+	BlobDir string
+	S3      S3Settings
+
+	VAPIDSubject      string
+	ExpoEnabled       bool
+	ExpoAccessToken   string
+	FCMServiceAccount string // path to a Firebase service account JSON file
+
+	SMTPURL  string
+	SMTPFrom string
+
+	SSOAllowHTTP bool
+}
+
+// S3Settings name any S3-compatible store; an empty Bucket means trial mode.
+type S3Settings struct {
+	Endpoint       string
+	PublicEndpoint string
+	Region         string
+	Bucket         string
+	AccessKey      string
+	SecretKey      string
+	Checksum       string
+}

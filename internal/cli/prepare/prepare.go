@@ -1,8 +1,3 @@
-// Package prepare turns a local file into bytes Cadenza can store, before
-// anything is uploaded. Images become WebP with a preview, MP4 videos are
-// checked and made fast-start, HTML pages must be one self-contained file,
-// and files that look like secrets are refused. All work is local and pure
-// Go: no cgo, no system libraries, and ffmpeg only when the caller allows it.
 package prepare
 
 import (
@@ -182,7 +177,7 @@ func File(ctx context.Context, path string, opts Options) (*Prepared, error) {
 	case media.SourcePDF:
 		p, err = preparePassThrough(path, st.Size(), media.TypePDF, opts.Limits.PDFBytes)
 	case media.SourceMermaid, media.SourceVega, media.SourceText:
-		p, err = prepareInline(path, src, st.Size(), opts.Limits.InlineBytes)
+		p, err = prepareInline(path, st.Size(), opts.Limits.InlineBytes)
 	default:
 		p, err = preparePassThrough(path, st.Size(), media.TypeOctetStream, opts.Limits.OtherBytes)
 	}
@@ -228,7 +223,7 @@ func preparePassThrough(path string, size int64, contentType string, limit int64
 	return &Prepared{File: ref, Path: path}, nil
 }
 
-func prepareInline(path string, src media.Source, size, limit int64) (*Prepared, error) {
+func prepareInline(path string, size, limit int64) (*Prepared, error) {
 	if size > limit {
 		return nil, tooBig(path, size, limit, "shorten the text, or attach it as a file with a .txt name")
 	}

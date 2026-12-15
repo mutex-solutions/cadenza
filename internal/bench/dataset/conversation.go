@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/mutex-solutions/cadenza/internal/library"
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
 // Shares of threads that get each kind of conversation.

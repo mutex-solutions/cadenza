@@ -1,8 +1,3 @@
-// Package compare judges a change against main from repeated benchmark runs
-// made on the same machine: per action and quantile it applies a one-sided
-// Mann-Whitney test to the per-run values, and counts a regression only when
-// the change is both significant and large enough to matter. It also checks
-// the change's runs against the budgets, and writes the PR comment.
 package compare
 
 import (
@@ -87,12 +82,6 @@ type Inputs struct {
 	// History are previous nights' full-tier runs: the nightly compares its
 	// p99 with them (tailRegressions). Empty on pull requests.
 	History []result.Run
-}
-
-// Compare judges head runs against base runs. Base may be empty (main has no
-// benchmark yet): then only the budgets are checked.
-func Compare(base, head []result.Run) Report {
-	return Judge(Inputs{Base: base, Head: head})
 }
 
 // Judge judges in.Head against in.Base, with the one-off checks from

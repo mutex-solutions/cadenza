@@ -1,0 +1,63 @@
+package app
+
+import (
+	"github.com/google/wire"
+
+	"github.com/mutex-solutions/cadenza/internal/adapters"
+	"github.com/mutex-solutions/cadenza/internal/infrastructure"
+	"github.com/mutex-solutions/cadenza/internal/usecase"
+	"github.com/mutex-solutions/cadenza/internal/usecase/access"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
+)
+
+// Version is the server's release, told to clients.
+type Version string
+
+// ProviderSet turns the configuration into each layer's settings and
+// assembles the server.
+var ProviderSet = wire.NewSet(
+	infrastructureSettings,
+	usecaseSettings,
+	adapterSettings,
+	consoleKey,
+	wire.Struct(new(parts), "*"),
+	assemble,
+)
+
+func infrastructureSettings(c Config) infrastructure.Settings {
+	return infrastructure.Settings{Database: c.Database, PublicURL: c.PublicURL, BlobDir: c.BlobDir(),
+		S3: infrastructure.S3Settings{Endpoint: c.S3.Endpoint, PublicEndpoint: c.S3.PublicEndpoint, Region: c.S3.Region,
+			Bucket: c.S3.Bucket, AccessKey: c.S3.AccessKey, SecretKey: c.S3.SecretKey, Checksum: c.S3.Checksum},
+		VAPIDSubject: c.VAPIDSubject, ExpoEnabled: c.ExpoEnabled, ExpoAccessToken: c.ExpoAccessToken,
+		FCMServiceAccount: c.FCMServiceAccount, SMTPURL: c.Accounts.SMTPURL, SMTPFrom: c.Accounts.SMTPFrom,
+		SSOAllowHTTP: c.SSOAllowHTTP}
+}
+
+func usecaseSettings(c Config) usecase.Settings {
+	return usecase.Settings{Account: c.accountConfig(), PublicURL: c.PublicURL, WebURL: c.Hosted.WebURL,
+		PublicHost: c.publicHost(), Hosts: c.Hosts(), TermsVersion: c.Hosted.Legal.TermsVersion, SSOAllowHTTP: c.SSOAllowHTTP}
+}
+
+func adapterSettings(c Config, v Version) adapters.Settings {
+	return adapters.Settings{Version: string(v), MinCLIVersion: c.MinCLIVersion, MinAppVersion: c.MinAppVersion,
+		SecureCookies: c.Secure(), Mode: c.mode(), LegalLinks: c.Hosted.Legal}
+}
+
+// consoleKey makes a fresh console key in Local mode and writes it to the
+// data folder for `cadenza-server device`.
+func consoleKey(c Config) (usecase.ConsoleKey, error) {
+	if !c.Local() {
+		return "", nil
+	}
+	key := access.NewConsoleKey()
+	if err := writeConsoleKey(c.DataDir, key); err != nil {
+		return "", err
+	}
+	return usecase.ConsoleKey(key), nil
+}
+
+// accountConfig is the account context's view of the settings.
+func (c Config) accountConfig() account.Config {
+	return account.Config{ModeEnv: c.Accounts.Mode, PublicURL: c.PublicURL, InvitesPerDay: c.Accounts.InvitesPerDay,
+		DefaultQuota: account.Quota{MaxArtifacts: c.Accounts.QuotaItems, MaxBytes: c.Accounts.QuotaMB << 20}}
+}

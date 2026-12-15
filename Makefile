@@ -1,4 +1,4 @@
-.PHONY: build install clean test test-postgres lint lint-go lint-web lint-repo size-baseline fmt gen check bench bench-server web
+.PHONY: build install clean test test-postgres lint lint-go lint-dead lint-web lint-repo size-baseline fmt gen check bench bench-server web
 
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -ldflags "-s -w -X main.Version=$(VERSION)"
@@ -8,6 +8,8 @@ GOTAGS  := -tags nodynamic
 # Pinned linter; set GOLANGCI_LINT=golangci-lint to use an installed binary.
 GOLANGCI_VERSION ?= v2.15.0
 GOLANGCI_LINT    ?= go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_VERSION)
+# Compile-time dependency injection (internal/app/wire.go).
+WIRE ?= go run github.com/google/wire/cmd/wire@v0.7.0
 
 build:
 	CGO_ENABLED=0 go build $(GOTAGS) $(LDFLAGS) -o bin/cadenza ./cmd/cadenza/
@@ -27,16 +29,22 @@ test:
 # Runs the store tests against a real Postgres too, e.g.
 #   make test-postgres CADENZA_TEST_POSTGRES='postgres://postgres:cadenza@localhost:5432/cadenza?sslmode=disable'
 test-postgres:
-	CADENZA_TEST_POSTGRES='$(CADENZA_TEST_POSTGRES)' go test -race ./internal/adapter/sqlstore/... ./internal/server/backup/...
+	CADENZA_TEST_POSTGRES='$(CADENZA_TEST_POSTGRES)' go test -race ./internal/infrastructure/persistence/sqlstore/... ./internal/infrastructure/backup/...
 
 # Every check of the code guidelines (CONTRIBUTING.md). CI runs the same in
 # its first job. The web part needs `cd web && pnpm install` once.
 lint: lint-go lint-repo lint-web
 
-lint-go:
+lint-go: lint-dead
 	@test -z "$$(gofmt -l .)" || (echo "gofmt needed:"; gofmt -l .; exit 1)
 	go vet $(GOTAGS) ./...
+	$(WIRE) check ./internal/app
 	$(GOLANGCI_LINT) run ./...
+
+# Functions no program reaches, with and without tests as roots
+# (scripts/deadcode-allow.txt lists the few kept on purpose).
+lint-dead:
+	./scripts/deadcode.sh
 
 # File and function sizes, baselines that only shrink (compared with
 # origin/main) and dependency licences.
@@ -57,10 +65,11 @@ fmt:
 	gofmt -w .
 
 # Regenerate everything generated: sqlc output, the Postgres repository, the
-# TypeScript API types, and the agent guide and skill.
+# server's wiring, the TypeScript API types, and the agent guide and skill.
 gen:
-	cd internal/adapter/sqlstore && $(SQLC) generate
+	cd internal/infrastructure/persistence/sqlstore && $(SQLC) generate
 	sh scripts/gen-postgres-repo.sh
+	$(WIRE) gen ./internal/app
 	go run ./cmd/cadenza-gen
 
 check: lint
@@ -78,7 +87,7 @@ bench-server:
 # server sends those and inflates the .gz for clients that accept neither.
 web:
 	cd web && pnpm install --frozen-lockfile && pnpm --filter @cadenza/web build
-	rm -rf internal/server/webapp/dist && mkdir -p internal/server/webapp/dist
-	cp -r web/apps/web/dist/. internal/server/webapp/dist/
-	node web/tools/bundle-size/src/cli.ts prune internal/server/webapp/dist
-	touch internal/server/webapp/dist/.gitkeep
+	rm -rf internal/adapters/webapp/dist && mkdir -p internal/adapters/webapp/dist
+	cp -r web/apps/web/dist/. internal/adapters/webapp/dist/
+	node web/tools/bundle-size/src/cli.ts prune internal/adapters/webapp/dist
+	touch internal/adapters/webapp/dist/.gitkeep

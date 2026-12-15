@@ -5,16 +5,17 @@ import (
 	"sync"
 	"time"
 
-	"github.com/mutex-solutions/cadenza/internal/access"
-	"github.com/mutex-solutions/cadenza/internal/adapter/markdown"
-	"github.com/mutex-solutions/cadenza/internal/catalog"
-	"github.com/mutex-solutions/cadenza/internal/eventlog"
-	"github.com/mutex-solutions/cadenza/internal/files"
+	"github.com/mutex-solutions/cadenza/internal/domain/catalogdomain"
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/markdown"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/library"
 	"github.com/mutex-solutions/cadenza/internal/media"
-	"github.com/mutex-solutions/cadenza/internal/permission"
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/usecase/access"
+	"github.com/mutex-solutions/cadenza/internal/usecase/catalog"
+	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
+	"github.com/mutex-solutions/cadenza/internal/usecase/files"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
+	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
 
 // Store is what both database engines provide that the generator needs.
@@ -23,7 +24,7 @@ type Store interface {
 	Library() library.Store
 	Permission() permission.Store
 	Files() files.Repo
-	Catalog() catalog.Repo
+	Catalog() catalogdomain.Repo
 }
 
 // start is the generated library's first moment; the clock moves forward a

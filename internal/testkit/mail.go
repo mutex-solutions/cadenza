@@ -4,7 +4,7 @@ import (
 	"context"
 	"sync"
 
-	"github.com/mutex-solutions/cadenza/internal/access"
+	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 )
 
 // Mail is an outbox that keeps every message instead of sending it.

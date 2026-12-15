@@ -163,7 +163,7 @@ func buildMP4(o mp4Opts) ([]byte, []uint64) {
 func offsetsIn(t *testing.T, file []byte) ([]uint64, []string) {
 	t.Helper()
 	r := bytes.NewReader(file)
-	boxes, err := readBoxes(r, 0, int64(len(file)))
+	boxes, err := readBoxes(r, int64(len(file)))
 	if err != nil {
 		t.Fatal(err)
 	}

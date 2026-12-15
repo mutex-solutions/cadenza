@@ -1,8 +1,8 @@
 # Who can read and write what
 
 How Cadenza decides what an agent may do with an artifact. The code is the
-`permission` context (`internal/permission`) and the checks in
-`internal/library/access.go`; every agent endpoint declares its guard in
+`permission` context (`internal/usecase/permission`) and the checks in
+`internal/usecase/library/access.go`; every agent endpoint declares its guard in
 `internal/spec` (`Endpoint.Guard`), and a test fails if one has no guard or
 no test of it.
 

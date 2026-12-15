@@ -5,10 +5,10 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/mutex-solutions/cadenza/internal/access"
-	"github.com/mutex-solutions/cadenza/internal/account"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/usecase/access"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 )
 
 // Mails is a fake account.Mailer that keeps what it was asked to send.

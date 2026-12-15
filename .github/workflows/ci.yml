@@ -150,6 +150,10 @@ jobs:
           version: v2.15.0
       - name: go vet
         run: go vet -tags nodynamic ./...
+      - name: Wiring
+        run: go run github.com/google/wire/cmd/wire@v0.7.0 check ./internal/app
+      - name: Dead code
+        run: make lint-dead
 
   lint-web:
     name: Lint web (ESLint, imports, duplicates, Prettier, types)
@@ -304,7 +308,7 @@ jobs:
         env:
           CADENZA_TEST_POSTGRES: postgres://postgres:cadenza@localhost:5432/cadenza?sslmode=disable
           FLAKY: ${{ needs.changes.outputs.flaky }}
-        run: go test -race ${FLAKY:+-skip "$FLAKY"} ./internal/adapter/sqlstore/... ./internal/server/backup/...
+        run: go test -race ${FLAKY:+-skip "$FLAKY"} ./internal/infrastructure/persistence/sqlstore/... ./internal/infrastructure/backup/...
 
   s3:
     name: Go S3 adapter on a real store (SeaweedFS)
@@ -333,7 +337,7 @@ jobs:
           CADENZA_TEST_S3_BUCKET: cadenza
           CADENZA_TEST_S3_ACCESS_KEY: cikey
           CADENZA_TEST_S3_SECRET_KEY: cisecret123
-        run: go test -count=1 -run RealStore -v ./internal/adapter/s3
+        run: go test -count=1 -run RealStore -v ./internal/infrastructure/blob/s3
 
   keycloak:
     name: Keycloak (SSO)
@@ -352,7 +356,7 @@ jobs:
         run: |
           docker run -d --name keycloak -p 8080:8080 -p 9000:9000 \
             -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD=admin -e KC_HEALTH_ENABLED=true \
-            -v "$GITHUB_WORKSPACE/internal/adapter/oidc/testdata:/opt/keycloak/data/import:ro" \
+            -v "$GITHUB_WORKSPACE/internal/infrastructure/oidc/testdata:/opt/keycloak/data/import:ro" \
             quay.io/keycloak/keycloak:26.8.2-3@sha256:7e66a96e4739239070aeaf72e4c5decf0f7f682cfc725b9f7ea2b336eaba38b3 \
             start-dev --import-realm
           for i in $(seq 1 90); do curl -sf localhost:9000/health/ready >/dev/null && exit 0; sleep 2; done
@@ -361,7 +365,7 @@ jobs:
       - name: Test against Keycloak
         env:
           CADENZA_TEST_KEYCLOAK: http://localhost:8080
-        run: go test -race -count=1 -run Keycloak -v ./internal/adapter/oidc/
+        run: go test -race -count=1 -run Keycloak -v ./internal/infrastructure/oidc/
 
   perf:
     name: Integration test and performance budgets

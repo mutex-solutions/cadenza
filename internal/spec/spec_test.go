@@ -87,7 +87,7 @@ func TestEveryEndpointHasAFittingGuard(t *testing.T) {
 }
 
 // AgentReachable lists the endpoints an agent's key can call; transport
-// tests check each guard behaves (internal/server/httpapi).
+// tests check each guard behaves (internal/adapters/httpapi).
 func TestAgentReachableIsEverySessionCall(t *testing.T) {
 	n := 0
 	for _, e := range Endpoints {

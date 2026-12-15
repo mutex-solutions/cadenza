@@ -39,7 +39,7 @@ All optional, all must hold. They match the mock's filter line (R91):
 From (a person) comes with sharing with people. Until then `who=shared` and
 `also=public` match nothing: the facts they read (shares, copies) do not
 exist yet. Each fact is one SQL expression in
-`internal/adapter/sqlstore/library_sql.go` (or a method in
+`internal/infrastructure/persistence/sqlstore/library_sql.go` (or a method in
 `library_facts_sql.go` when it needs arguments), so a new one changes the
 filter, the row flags and the counts together.
 

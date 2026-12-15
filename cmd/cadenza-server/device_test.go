@@ -11,21 +11,21 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mutex-solutions/cadenza/internal/server"
-	"github.com/mutex-solutions/cadenza/internal/server/httpapi"
+	"github.com/mutex-solutions/cadenza/internal/adapters/httpapi"
+	"github.com/mutex-solutions/cadenza/internal/app"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 // A phone asks to connect to a Local server, the server console approves
 // its code, and the phone's poll signs it in (R67).
 func TestDeviceApprovedFromTheConsole(t *testing.T) {
-	cfg, err := server.LoadConfig(func(k string) string {
+	cfg, err := app.LoadConfig(func(k string) string {
 		return map[string]string{"CADENZA_DATA_DIR": t.TempDir()}[k]
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := server.New(context.Background(), cfg, "test", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	s, err := app.New(context.Background(), cfg, "test", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,11 +67,11 @@ func TestDeviceApprovedFromTheConsole(t *testing.T) {
 }
 
 func TestDeviceCommandNeedsLocalMode(t *testing.T) {
-	cfg := server.Config{Mode: spec.ModePublic}
+	cfg := app.Config{Mode: spec.ModePublic}
 	if err := runDevice(cfg, []string{"list"}); err == nil || !strings.Contains(err.Error(), "Local mode") {
 		t.Fatalf("public: %v", err)
 	}
-	cfg = server.Config{Mode: spec.ModeLocal, DataDir: t.TempDir()}
+	cfg = app.Config{Mode: spec.ModeLocal, DataDir: t.TempDir()}
 	if err := runDevice(cfg, []string{"list"}); err == nil || !strings.Contains(err.Error(), "console key") {
 		t.Fatalf("no key: %v", err)
 	}

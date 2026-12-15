@@ -105,7 +105,7 @@ func TestComparisonCatchesAnInjectedSlowAction(t *testing.T) {
 	base := repeat(Fault{})
 	// 25 ms: well above the noise of a slow, shared CI runner under -race.
 	head := repeat(Fault{SlowEndpoint: "thread-view", Delay: 25 * time.Millisecond})
-	rep := compare.Compare(base, head)
+	rep := compare.Judge(compare.Inputs{Base: base, Head: head})
 	var regressed []string
 	for _, row := range rep.Rows {
 		if row.Cells["p50"].Regression {

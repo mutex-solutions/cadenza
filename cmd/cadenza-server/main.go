@@ -1,6 +1,3 @@
-// Command cadenza-server runs the Cadenza server: the API, the web app,
-// notifications and MCP for cloud agents. Configuration is read from
-// CADENZA_* environment variables; see docs/self-hosting.md.
 package main
 
 import (
@@ -13,8 +10,8 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/mutex-solutions/cadenza/internal/server"
-	"github.com/mutex-solutions/cadenza/internal/server/backup"
+	"github.com/mutex-solutions/cadenza/internal/app"
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/backup"
 )
 
 // Version is set at build time with -ldflags "-X main.Version=…".
@@ -68,7 +65,7 @@ func run(args []string) error {
 	default:
 		return fmt.Errorf("unknown command %q\n\n%s", cmd, usage)
 	}
-	cfg, err := server.LoadConfig(os.Getenv)
+	cfg, err := app.LoadConfig(os.Getenv)
 	if err != nil {
 		return err
 	}
@@ -88,7 +85,7 @@ func run(args []string) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	s, err := server.New(ctx, cfg, Version, cfg.Logger(os.Stderr))
+	s, err := app.New(ctx, cfg, Version, cfg.Logger(os.Stderr))
 	if err != nil {
 		return err
 	}
@@ -96,7 +93,7 @@ func run(args []string) error {
 	return s.Run(ctx)
 }
 
-func resetPassword(cfg server.Config, args []string) error {
+func resetPassword(cfg app.Config, args []string) error {
 	if len(args) < 1 || args[0] != "reset-password" {
 		return fmt.Errorf("usage: cadenza-server owner reset-password")
 	}
@@ -106,7 +103,7 @@ func resetPassword(cfg server.Config, args []string) error {
 		return fmt.Errorf("read password: %w", err)
 	}
 	ctx := context.Background()
-	s, err := server.New(ctx, cfg, Version, cfg.Logger(os.Stderr))
+	s, err := app.New(ctx, cfg, Version, cfg.Logger(os.Stderr))
 	if err != nil {
 		return err
 	}
@@ -119,14 +116,14 @@ func resetPassword(cfg server.Config, args []string) error {
 }
 
 // target is the configured server as backup and restore see it.
-func target(cfg server.Config) (backup.Target, error) {
+func target(cfg app.Config) (backup.Target, error) {
 	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
 		return backup.Target{}, fmt.Errorf("create the data folder: %w", err)
 	}
 	return backup.Target{Database: cfg.Database, BlobDir: cfg.BlobDir(), WorkDir: cfg.DataDir}, nil
 }
 
-func runBackup(cfg server.Config, args []string) error {
+func runBackup(cfg app.Config, args []string) error {
 	if len(args) != 1 || strings.HasPrefix(args[0], "-") {
 		return fmt.Errorf("usage: cadenza-server backup <file>")
 	}
@@ -142,7 +139,7 @@ func runBackup(cfg server.Config, args []string) error {
 		"storage": m.Storage, "note": storageNote(m.Storage)})
 }
 
-func runRestore(cfg server.Config, args []string) error {
+func runRestore(cfg app.Config, args []string) error {
 	var file string
 	force := false
 	for _, a := range args {

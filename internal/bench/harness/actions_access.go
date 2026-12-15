@@ -8,7 +8,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
-// Per-address limits of the calls that need no login (internal/server/httpapi).
+// Per-address limits of the calls that need no login (internal/adapters/httpapi).
 const (
 	pairStartsPerAddr = 10
 	pairPollsPerAddr  = 120

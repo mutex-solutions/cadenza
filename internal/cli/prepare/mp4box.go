@@ -27,11 +27,11 @@ type box struct {
 	hdr  int64 // header length: 8, or 16 with a 64-bit size
 }
 
-// readBoxes lists the boxes in r between start and end.
-func readBoxes(r io.ReaderAt, start, end int64) ([]box, error) {
+// readBoxes lists the boxes in the first end bytes of r.
+func readBoxes(r io.ReaderAt, end int64) ([]box, error) {
 	var out []box
 	var h [16]byte
-	for off := start; off < end; {
+	for off := int64(0); off < end; {
 		if end-off < 8 {
 			return nil, fmt.Errorf("%w: %d stray bytes at %d", errBadMP4, end-off, off)
 		}
