@@ -92,3 +92,10 @@ func (b *knownBlobs) Stat(_ context.Context, sha string) (int64, bool, error) {
 	n, ok := b.sizes[sha]
 	return n, ok, nil
 }
+
+func (b *knownBlobs) Delete(_ context.Context, sha string) error {
+	b.mu.Lock()
+	delete(b.sizes, sha)
+	b.mu.Unlock()
+	return nil
+}

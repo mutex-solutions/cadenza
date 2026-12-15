@@ -149,7 +149,12 @@ var Endpoints = []Endpoint{
 	{Name: "artifact-publish", Method: "POST", Path: "/v1/artifacts/{id}/publish", Auth: AuthOwner, Guard: GuardOwnerOnly,
 		Summary: "Publish an unpublished artifact again, as it was."},
 	{Name: "artifact-delete", Method: "DELETE", Path: "/v1/artifacts/{id}", Auth: AuthOwner, Guard: GuardOwnerOnly,
-		Summary: "Delete one of your artifacts: hidden everywhere, its access and stars removed."},
+		Summary: "Delete an artifact, yours or an agent's: gone everywhere at once, its content and files removed for good after 7 days."},
+	{Name: "retention", Method: "GET", Path: "/v1/retention", Auth: AuthOwner, Guard: GuardOwnerOnly,
+		Summary: "How long archived artifacts are kept.", Output: Retention{}},
+	{Name: "retention-set", Method: "POST", Path: "/v1/retention", Auth: AuthOwner, Guard: GuardOwnerOnly,
+		Summary: "Keep archived artifacts for good (0), or delete them 30 or 90 days after archiving.",
+		Input:   RetentionInput{}, Output: Retention{}},
 
 	// Who can read what (owner).
 	{Name: "access", Method: "GET", Path: "/v1/access", Auth: AuthOwner, Guard: GuardOwnerOnly,
