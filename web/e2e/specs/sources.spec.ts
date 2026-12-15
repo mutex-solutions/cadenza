@@ -20,7 +20,8 @@ guideCase("src-one", "One source, nothing changes", ["library", "artifact"], asy
   await app.open("a1");
   await expect(app.crumbs).not.toContainText("Home");
   await app.moreMenu("Who can read this");
-  await expect(app.dialog("Who can read this")).not.toContainText("Agents on");
+  // No "Agents on Home" subtitle; "Agents on one machine" is a choice, not a source.
+  await expect(app.dialog("Who can read this")).not.toContainText(/Agents on (?!one machine)/);
 });
 
 guideCase("src-filter", "One filter line", ["library"], async ({ app, page }) => {

@@ -1,5 +1,6 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { agentLabel, artifactCrumbs, artifactMeta, isOwnArtifact, ruleLabel } from "@cadenza/app-state";
+import { ApiError } from "@cadenza/app-transport";
 import { ErrorText } from "@cadenza/ui-web";
 import { Link, navigate } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
@@ -8,7 +9,7 @@ import { ArtifactBody } from "./ArtifactBody.tsx";
 import { ArtifactDialogs } from "./ArtifactDialogs.tsx";
 import { ArtifactHeader } from "./ArtifactHeader.tsx";
 import { copyText } from "../../app/clipboard.ts";
-import { useKeys } from "./keys.ts";
+import { focusRequest, useKeys } from "./keys.ts";
 import { artifactMenu, type DialogName } from "./menuItems.ts";
 import type { Notify } from "./notify.ts";
 import { artifactPath, editPath } from "./paths.ts";
@@ -25,8 +26,9 @@ import "./artifact.css";
  * agent asks, then the artifact itself.
  */
 export default function ArtifactPage({ id }: { id: string }) {
-  const { client } = useServices();
+  const { client, library } = useServices();
   const { view, error, refresh } = useArtifactView(id);
+  const listed = useSyncExternalStore(library.subscribe, library.getState).items.find((it) => it.id === id);
   const access = useArtifactAccess(id);
   const { toast, show, runUndo } = useToast();
   const [dialog, setDialog] = useState<DialogName | null>(null);
@@ -55,9 +57,15 @@ export default function ArtifactPage({ id }: { id: string }) {
   const own = !!t && isOwnArtifact(t);
   const accessText = access.access && ruleLabel(access.access, access.level, access.names);
   const menu = artifactMenu(
-    { own, kind: t?.kind, unpublished: t?.unpublished, access: accessText, id },
+    { own, kind: t?.kind, unpublished: t?.unpublished, access: accessText, id, starred: listed?.starred },
     {
       open: setDialog,
+      toggleStar: () => {
+        const on = !listed?.starred;
+        const run = (v: boolean) => library.setStar(id, v).catch(() => show("Couldn't change the star. Try again."));
+        void run(on);
+        show(on ? "Starred" : "Unstarred", () => run(!on));
+      },
       edit: () => navigate(editPath(id)),
       copyId: () => void copyText(`cadenza open ${id}`).then((ok) => show(ok ? "Copied" : "Your browser didn't allow copying")),
       togglePublished: () => {
@@ -73,12 +81,21 @@ export default function ArtifactPage({ id }: { id: string }) {
   // An open review takes c for Change… (plan §5.6); the menu keeps the rest.
   const reviewOpen = !!view?.questions.some((q) => q.review && q.status === "open");
   const menuKeys = menu.filter((m) => m.hint && !(reviewOpen && m.hint === "c")).map((m) => [m.hint as string, m.onSelect]);
-  useKeys(Object.fromEntries(menuKeys), !!view && !dialog);
+  const keyMap: Record<string, () => void> = Object.fromEntries(menuKeys);
+  const menuR = keyMap.r;
+  // r goes to the card where the agent asks; with none, it stays the menu's key (Rename).
+  useKeys({ ...keyMap, r: () => focusRequest() || menuR?.() }, !!view && !dialog);
 
   if (!view || !t) {
     return error ? (
       <div className="cz-col">
-        <ErrorText error={error} />
+        {error instanceof ApiError && error.kind === "not_found" ? (
+          <p className="error" role="alert">
+            Artifact not found
+          </p>
+        ) : (
+          <ErrorText error={error} />
+        )}
         <Link to="/">Back to the library</Link>
       </div>
     ) : (
@@ -90,7 +107,10 @@ export default function ArtifactPage({ id }: { id: string }) {
   const round = pickedRound ?? view.posts.length - 1;
   return (
     <div className="cz-art">
-      <ArtifactHeader crumbs={artifactCrumbs(t)} menu={menu} />
+      <ArtifactHeader
+        crumbs={artifactCrumbs(t, listed?.session_id ? { id: listed.session_id, repo: listed.repo } : undefined)}
+        menu={menu}
+      />
       <div className="cz-col">
         <h1 tabIndex={-1}>{t.title}</h1>
         <div className="cz-tempo">{artifactMeta(t)}</div>

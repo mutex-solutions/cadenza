@@ -94,9 +94,15 @@ func (s *Service) Answer(ctx context.Context, owner kernel.OwnerID, questionID s
 		if err := r.UpdateQuestion(ctx, q); err != nil {
 			return err
 		}
-		t, err := r.GetThread(ctx, owner, q.ThreadID)
+		t, err := r.GetThreadForUpdate(ctx, owner, q.ThreadID)
 		if err != nil {
 			return err
+		}
+		if q.Review {
+			// Your OK on a review is the thread's verdict too: Approved shows it.
+			if err := s.setVerdict(ctx, r, rec, t, in.Verdict, now); err != nil {
+				return err
+			}
 		}
 		rep := &Reply{ID: kernel.NewID("r"), Owner: owner, ThreadID: q.ThreadID, PostID: q.PostID, QuestionID: q.ID,
 			SessionID: t.SessionID, Kind: librarydomain.ReplyAnswer, Choice: in.Choice, Text: in.Text, Verdict: in.Verdict, Files: in.Files,
@@ -164,13 +170,7 @@ func (s *Service) AddReply(ctx context.Context, owner kernel.OwnerID, in ReplyIn
 			return err
 		}
 		if in.Kind == librarydomain.ReplyVerdict {
-			if err := t.ApplyVerdict(in.Verdict, now); err != nil {
-				return err
-			}
-			if err := r.UpdateThread(ctx, t); err != nil {
-				return err
-			}
-			if _, err := rec.add(ctx, ownerEvent(owner, eventlogdomain.EventThreadStatus, t, t.ID, now)); err != nil {
+			if err := s.setVerdict(ctx, r, rec, t, in.Verdict, now); err != nil {
 				return err
 			}
 		}

@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { emptyText, isFiltered, type LibraryState } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { ErrorText, Icon } from "@cadenza/ui-web";
+import { foldedPref } from "../../app/prefs.ts";
 import { useServices } from "../../app/services.tsx";
 import { LibraryRow } from "./LibraryRow.tsx";
 import { SessionHead } from "./SessionHead.tsx";
@@ -29,6 +30,18 @@ function useLoadMore(more: boolean) {
   return end;
 }
 
+/** The groups you folded by clicking their heading (the mock's ## vm0), kept on this device. */
+function useFolded(): [Set<string>, (key: string) => void] {
+  const raw = foldedPref.use();
+  const folded = new Set(raw.split(",").filter(Boolean));
+  const toggle = (key: string) => {
+    const next = new Set(folded);
+    if (!next.delete(key)) next.add(key);
+    foldedPref.set([...next].join(","));
+  };
+  return [folded, toggle];
+}
+
 /** The library's headings and rows, for the full page and the sidebar alike. */
 export function LibraryList({ state, compact, currentId }: LibraryListProps) {
   const { library } = useServices();
@@ -36,6 +49,7 @@ export function LibraryList({ state, compact, currentId }: LibraryListProps) {
   const machineName = useMachineName(state);
   const list = useRef<HTMLDivElement>(null);
   const end = useLoadMore(!!state.next);
+  const [folded, toggleFold] = useFolded();
   const tabbable = useListKeys(list, rows, currentId);
   const now = Date.now();
 
@@ -65,29 +79,38 @@ export function LibraryList({ state, compact, currentId }: LibraryListProps) {
         <section key={sec.key} className="lsec" aria-label={sec.title || S.library.title}>
           {sec.title && (
             <h2 className={`mach${sec.kind === "starred" ? " star-h" : ""}`}>
-              {sec.kind === "starred" && <Icon name="star" size={14} filled />}
-              {sec.title}
-              {sec.note && <span className="note">{sec.note}</span>}
+              {sec.kind === "starred" ? (
+                <>
+                  <Icon name="star" size={14} filled />
+                  {sec.title}
+                </>
+              ) : (
+                <button type="button" className="fold" aria-expanded={!folded.has(sec.key)} onClick={() => toggleFold(sec.key)}>
+                  {sec.title}
+                  {sec.note && <span className="note">{sec.note}</span>}
+                </button>
+              )}
             </h2>
           )}
-          {sec.blocks.map((b) => (
-            <div key={b.key} className="sess">
-              {b.head && <SessionHead head={b.head} now={now} />}
-              <ul className="group">
-                {b.items.map((it) => (
-                  <LibraryRow
-                    key={it.id}
-                    item={it}
-                    agentInHeading={!!b.head}
-                    compact={compact}
-                    current={it.id === currentId}
-                    tabbable={it.id === tabbable}
-                    now={now}
-                  />
-                ))}
-              </ul>
-            </div>
-          ))}
+          {!folded.has(sec.key) &&
+            sec.blocks.map((b) => (
+              <div key={b.key} className="sess">
+                {b.head && <SessionHead head={b.head} now={now} />}
+                <ul className="group">
+                  {b.items.map((it) => (
+                    <LibraryRow
+                      key={it.id}
+                      item={it}
+                      agentInHeading={!!b.head}
+                      compact={compact}
+                      current={it.id === currentId}
+                      tabbable={it.id === tabbable}
+                      now={now}
+                    />
+                  ))}
+                </ul>
+              </div>
+            ))}
         </section>
       ))}
       {state.next && (

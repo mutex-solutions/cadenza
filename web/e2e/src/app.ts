@@ -31,8 +31,10 @@ export class App {
     await this.page.goto(paths.library());
   }
 
+  /** Opens a seeded artifact and waits until it shows, so keys pressed next reach it. */
   async open(key: string): Promise<void> {
     await this.page.goto(paths.artifact(this.id(key)));
+    await this.page.getByRole("heading", { level: 1 }).first().waitFor();
   }
 
   async settings(section?: string): Promise<void> {
@@ -106,9 +108,9 @@ export class App {
   get menu(): Locator {
     return this.page.getByRole("menu");
   }
-  /** The ⋯ button of the artifact (or the library, on the library page). */
+  /** The ⋯ button of the artifact (in its header, inside main) or of the library (the page's banner). */
   get more(): Locator {
-    return this.page.getByRole("banner").getByRole("button", { name: "More" });
+    return this.page.getByRole("banner").or(this.page.getByRole("main")).getByRole("button", { name: "More", exact: true });
   }
   async menuItem(name: string | RegExp): Promise<void> {
     await this.menu.getByRole("menuitem", { name }).click();
@@ -158,7 +160,11 @@ export class App {
   }
   /** The card where an agent asks: a question, a review, or an access request. */
   card(text: string | RegExp): Locator {
-    return this.page.getByRole("region").filter({ hasText: text }).last();
+    // Not the artifact's own sections ("Attachment 1 of 1"), which may quote the same words.
+    return this.page
+      .getByRole("region", { name: /^(?!Attachment )/ })
+      .filter({ hasText: text })
+      .last();
   }
 
   /** Presses a single-key shortcut with focus on the page body (not in a field). */

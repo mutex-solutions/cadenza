@@ -53,6 +53,9 @@ export const sidebarPref = makePref<boolean>("cadenza.sidebar", true, bool);
 /** Single-key shortcuts (WCAG 2.1.4); Settings → Keyboard turns them off. */
 export const singleKeysPref = makePref<boolean>("cadenza.keys.single", true, bool);
 
+/** Library groups you folded (their keys, comma-separated); they stay folded after a reload. */
+export const foldedPref = makePref<string>("cadenza.folded", "", () => true);
+
 /** Group by in the library. */
 export const groupByPref = makePref<"machine" | "author" | "none">("cadenza.groupBy", "machine", (r) =>
   ["machine", "author", "none"].includes(r),

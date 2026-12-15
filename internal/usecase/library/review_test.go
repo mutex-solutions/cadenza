@@ -54,6 +54,33 @@ func TestReviewVerdictReachesTheAgent(t *testing.T) {
 	}
 }
 
+// Your OK on a review makes the thread approved (the library's Approved
+// filter); taking it back before the agent sees it makes it active again.
+func TestReviewVerdictSetsTheThreadStatus(t *testing.T) {
+	f := setup(t)
+	out, _ := f.Library.Show(ctx, f.a, library.ShowInput{Title: "Checkout", RetryID: "r1", Review: true, Attachments: []library.AttachmentInput{f.progress(t)}})
+	ans, err := f.Library.Answer(ctx, f.owner, out.QuestionID, library.AnswerInput{Verdict: librarydomain.VerdictApprove})
+	if err != nil {
+		t.Fatal(err)
+	}
+	status := func() string {
+		v, err := f.Library.ThreadView(ctx, f.owner, out.ThreadID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v.Thread.Status
+	}
+	if s := status(); s != librarydomain.ThreadApproved {
+		t.Fatalf("approving the review approves the thread: %s", s)
+	}
+	if err := f.Library.TakeBack(ctx, f.owner, ans.ReplyID); err != nil {
+		t.Fatal(err)
+	}
+	if s := status(); s != librarydomain.ThreadActive {
+		t.Fatalf("taking the OK back makes the thread active again: %s", s)
+	}
+}
+
 func TestAskReviewAndItsLimits(t *testing.T) {
 	f := setup(t)
 	ask, err := f.Library.Ask(ctx, f.a, library.AskInput{Text: "Ship it?", Review: true, RetryID: "q1", Title: "Release"})

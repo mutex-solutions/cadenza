@@ -16,6 +16,16 @@ export function statusLabel(status: string): string {
   }
 }
 
+/** A repo as the mock names it: `https://github.com/acme/shop-web.git` → `shop-web`. */
+export function repoName(repo: string): string {
+  const name = repo
+    .replace(/[/\s]+$/, "")
+    .split(/[/:]/)
+    .pop()
+    ?.replace(/\.git$/, "");
+  return name || repo;
+}
+
 /** Display names for agent ids the server sends. */
 export function agentLabel(agent: string): string {
   switch (agent) {

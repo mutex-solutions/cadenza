@@ -1,4 +1,4 @@
-import { agentInitials, agentLabel, shortAgo, shortSession, type SessionBlock } from "@cadenza/app-state";
+import { agentInitials, agentLabel, repoName, shortAgo, shortSession, type SessionBlock } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { useServices } from "../../app/services.tsx";
 
@@ -18,7 +18,7 @@ export function SessionHead({ head, now }: { head: NonNullable<SessionBlock["hea
           title={S.library.sessionFilter}
           onClick={() => library.setFilters((f) => ({ ...f, session: head.sessionId }))}
         >
-          {head.repo}
+          {repoName(head.repo)}
         </button>
       )}
       <span className="when">

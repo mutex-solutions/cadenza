@@ -65,19 +65,19 @@ export function expiresIn(expiresAt: number, now: number = Date.now()): string {
 /** What the owner can answer to an access request (R12). */
 export type Decision = "allow" | "allow-session" | "deny" | "deny-mute-session" | "deny-mute-machine";
 
-/** The message after answering a request, e.g. "Agents on vm0 can read this". */
+/** The message after answering a request, e.g. "Agents on vm0 can read it". */
 export function decisionMessage(decision: Decision, req: AccessRequest, names: Names): string {
   const who = sessionName(names, req.session_id);
   switch (decision) {
     case "allow":
-      return `Agents on ${machineName(names, req.machine_id)} can read this`;
+      return `Agents on ${machineName(names, req.machine_id)} can read it`;
     case "allow-session":
-      return `${who} can read this`;
+      return `${who} can read it`;
     case "deny":
-      return `You said no to ${who}`;
+      return `Said no to ${who}`;
     case "deny-mute-session":
-      return `You said no to ${who}, and muted it`;
+      return `Said no, and muted ${who}`;
     case "deny-mute-machine":
-      return `You said no, and muted ${machineName(names, req.machine_id)}`;
+      return `Said no, and muted ${machineName(names, req.machine_id)}`;
   }
 }

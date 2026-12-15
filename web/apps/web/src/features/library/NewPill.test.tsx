@@ -3,9 +3,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import { arrivals, NewPill } from "./NewPill.tsx";
 import { libItem } from "../../app/test/helpers.tsx";
 
-const old = libItem("t1", { updated_at: "2026-12-01T10:00:00Z" });
-const fresh = libItem("t9", { updated_at: "2026-12-01T11:00:00Z" });
-const older = libItem("t0", { updated_at: "2026-11-01T10:00:00Z" });
+const old = libItem("t1", { updated_at: 1_000 });
+const fresh = libItem("t9", { updated_at: 2_000 });
+const older = libItem("t0", { updated_at: 500 });
 
 function scrollTo(y: number) {
   Object.defineProperty(window, "scrollY", { value: y, configurable: true });

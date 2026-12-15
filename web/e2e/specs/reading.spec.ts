@@ -14,7 +14,7 @@ guideCase("web-sidebar", "Sidebar on by default", ["library", "artifact"], async
 
 guideCase("web-crumb", "Path filters the session", ["library", "artifact"], async ({ app }) => {
   await app.open("a1");
-  await app.crumbs.getByRole("link", { name: "shop-web" }).click();
+  await app.crumbs.getByRole("button", { name: "shop-web" }).click();
   await expect(app.row(/Checkout tests/, app.sidebar)).toBeVisible();
   await expect(app.row(/Pick a job queue/, app.sidebar)).toBeHidden();
 });

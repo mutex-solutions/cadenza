@@ -8,7 +8,7 @@ const screens = {
   /** Full-page library, sidebar, filters, groups, row menus, routes (build/web-shell-library). */
   library: true,
   /** Artifact page: header path, ⋯ menu, question and review cards, Share, Who can read (build/web-artifact). */
-  artifact: false,
+  artifact: true,
   /** Canvas editor, drop and paste uploads, rename, unpublish, delete (owner artifacts in the web app). */
   canvas: false,
   /** v0.2 Settings: access levels, permissions review, machines, requests, notifications, about (build/web-settings). */
@@ -48,4 +48,7 @@ export function missing(needs: readonly Screen[]): Screen[] {
  */
 export const knownGaps: Record<string, string> = {
   "perm-all": "Settings → Access → All permissions: Remove has no Undo yet",
+  "ask-q": "Answer again once the agent has the answer needs a correction reply on the server (#ISSUE_ANSWER_AGAIN)",
+  "ask-change": "Change… on a review can't point at a block yet (#ISSUE_REVIEW_BLOCK)",
+  "ask-read": "Undo after answering an access request removes the grant but doesn't reopen the request (#ISSUE_REQUEST_UNDO)",
 };

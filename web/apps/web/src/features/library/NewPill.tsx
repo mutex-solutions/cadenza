@@ -18,17 +18,17 @@ const showMs = 5000;
  * (the next page loading) are not arrivals.
  * @internal Exported for its tests.
  */
-export function arrivals(seen: ReadonlySet<string>, newest: string, items: readonly LibraryItem[]): string[] {
+export function arrivals(seen: ReadonlySet<string>, newest: number, items: readonly LibraryItem[]): string[] {
   return items.filter((it) => !seen.has(it.id) && it.updated_at > newest).map((it) => it.id);
 }
 
 export function NewPill({ items }: { items: readonly LibraryItem[] }) {
-  const seen = useRef<{ ids: Set<string>; newest: string } | null>(null);
+  const seen = useRef<{ ids: Set<string>; newest: number } | null>(null);
   const [count, setCount] = useState(0);
 
   useEffect(() => {
     const prev = seen.current;
-    const newest = items.reduce((m, it) => (it.updated_at > m ? it.updated_at : m), prev?.newest ?? "");
+    const newest = items.reduce((m, it) => (it.updated_at > m ? it.updated_at : m), prev?.newest ?? 0);
     if (!prev) {
       if (items.length) seen.current = { ids: new Set(items.map((it) => it.id)), newest };
       return;

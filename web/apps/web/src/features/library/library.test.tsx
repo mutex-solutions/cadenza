@@ -43,6 +43,22 @@ describe("full-page library", () => {
     expect(document.activeElement).toBe(screen.getByRole("searchbox", { name: "Find an artifact" }));
   });
 
+  it("folds a machine group from its heading, and keeps it folded", async () => {
+    const { services } = makeServices(routes);
+    const view = renderWith(<LibraryPage />, services);
+    await screen.findByRole("link", { name: /^Checkout redesign/ });
+    const heading = screen.getByRole("button", { name: /^vm0/ });
+    expect(heading.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(heading);
+    expect(screen.queryByRole("link", { name: /^Checkout redesign/ })).toBeNull();
+    view.unmount();
+    renderWith(<LibraryPage />, makeServices(routes).services);
+    const again = await screen.findByRole("button", { name: /^vm0/ });
+    expect(again.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(again);
+    expect(await screen.findByRole("link", { name: /^Checkout redesign/ })).toBeTruthy();
+  });
+
   it("opens a row's ⋯ menu on right-click", async () => {
     const { services } = makeServices(routes);
     renderWith(<LibraryPage />, services);

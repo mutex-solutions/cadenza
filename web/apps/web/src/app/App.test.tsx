@@ -149,7 +149,7 @@ describe("shell", () => {
     fireEvent.click(screen.getByRole("button", { name: "Hide sidebar" }));
     expect(screen.queryByRole("complementary", { name: "Sidebar" })).toBeNull();
     const nav = screen.getByRole("navigation", { name: "Where this is" });
-    expect(nav.textContent).toMatch(/^Library›\s*vm-03›\s*Claude Code›\s*Checkout redesign/);
+    expect(nav.textContent).toMatch(/^Library›\s*vm-03›\s*shop-web›\s*Checkout redesign/);
     fireEvent.keyDown(document.body, { key: "L", shiftKey: true });
     expect(await screen.findByRole("complementary", { name: "Sidebar" })).toBeTruthy();
   });
