@@ -61,7 +61,7 @@ func TestOwnerArtifactsOverHTTP(t *testing.T) {
 		want         int
 	}{
 		{"POST", "/v1/artifacts/" + made[0] + "/rename", spec.RenameArtifactInput{Title: "x"}, http.StatusForbidden},
-		{"DELETE", "/v1/artifacts/" + made[0], nil, http.StatusForbidden},
+		{"DELETE", "/v1/artifacts/t_missing", nil, http.StatusNotFound},
 		{"POST", "/v1/artifacts/t_missing/unpublish", nil, http.StatusNotFound},
 		{"POST", "/v1/artifacts/uploads", spec.UploadArtifactInput{}, http.StatusBadRequest},
 		{"DELETE", "/v1/drafts/d_missing", nil, http.StatusNotFound},

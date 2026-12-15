@@ -71,11 +71,21 @@ func (r *repo) PurgeArtifact(ctx context.Context, owner kernel.OwnerID, id strin
 		{"posts", func() error { return r.q.PurgePosts(ctx, db.PurgePostsParams{OwnerID: o, ThreadID: id}) }},
 		{"questions", func() error { return r.q.PurgeQuestions(ctx, db.PurgeQuestionsParams{OwnerID: o, ThreadID: id}) }},
 		{"replies", func() error { return r.q.PurgeReplies(ctx, db.PurgeRepliesParams{OwnerID: o, ThreadID: id}) }},
-		{"reads", func() error { return r.q.PurgeArtifactReads(ctx, db.PurgeArtifactReadsParams{OwnerID: o, ArtifactID: id}) }},
-		{"requests", func() error { return r.q.PurgeArtifactRequests(ctx, db.PurgeArtifactRequestsParams{OwnerID: o, ArtifactID: id}) }},
-		{"file uses", func() error { return r.q.PurgeArtifactFiles(ctx, db.PurgeArtifactFilesParams{OwnerID: o, ThreadID: id}) }},
-		{"notifications", func() error { return r.q.PurgeNotifications(ctx, db.PurgeNotificationsParams{OwnerID: o, ThreadID: id}) }},
-		{"deleted mark", func() error { return r.q.PurgeDeletedArtifact(ctx, db.PurgeDeletedArtifactParams{OwnerID: o, ArtifactID: id}) }},
+		{"reads", func() error {
+			return r.q.PurgeArtifactReads(ctx, db.PurgeArtifactReadsParams{OwnerID: o, ArtifactID: id})
+		}},
+		{"requests", func() error {
+			return r.q.PurgeArtifactRequests(ctx, db.PurgeArtifactRequestsParams{OwnerID: o, ArtifactID: id})
+		}},
+		{"file uses", func() error {
+			return r.q.PurgeArtifactFiles(ctx, db.PurgeArtifactFilesParams{OwnerID: o, ThreadID: id})
+		}},
+		{"notifications", func() error {
+			return r.q.PurgeNotifications(ctx, db.PurgeNotificationsParams{OwnerID: o, ThreadID: id})
+		}},
+		{"deleted mark", func() error {
+			return r.q.PurgeDeletedArtifact(ctx, db.PurgeDeletedArtifactParams{OwnerID: o, ArtifactID: id})
+		}},
 	}
 	for _, s := range steps {
 		if err := s.run(); err != nil {

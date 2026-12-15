@@ -274,3 +274,12 @@ button.set-cell:hover:not(:disabled) {
 .set-dialog-body > button.block {
   margin-top: 0.75rem;
 }
+.set-seg {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.set-seg [aria-checked="true"] {
+  border-color: var(--ink);
+  font-weight: 600;
+}
