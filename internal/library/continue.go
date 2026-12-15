@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/permission"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
@@ -101,11 +102,24 @@ func (s *Service) AgentThreads(ctx context.Context, a Actor) (spec.ThreadList, e
 		return spec.ThreadList{}, err
 	}
 	now := s.clock.Now()
+	var p *permission.Policy // loaded once a row is another session's
 	kept := rows[:0]
 	for i := range rows {
-		if rows[i].ContinuableBy(a, rows[i].Holder, now) {
-			kept = append(kept, rows[i])
+		t := &rows[i].Thread
+		if !t.ContinuableBy(a, rows[i].Holder, now) {
+			continue
 		}
+		if !t.owns(a) {
+			if p == nil {
+				if p, err = s.policy(ctx, a, ""); err != nil {
+					return spec.ThreadList{}, err
+				}
+			}
+			if !p.Adoptable(t.Artifact()) {
+				continue
+			}
+		}
+		kept = append(kept, rows[i])
 	}
 	return toList(kept), nil
 }

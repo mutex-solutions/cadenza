@@ -150,6 +150,31 @@ func TestGrants(t *testing.T) {
 
 // Changing the level never removes a grant (R69): narrowing to level 1
 // leaves what was granted readable.
+// Taking over another session's thread needs it seen, not hidden and not
+// "Only you", whatever the level or grants say.
+func TestAdoptable(t *testing.T) {
+	ownerOnly, _ := NewRule(spec.RuleOwnerOnly, "")
+	grant := mustGrant(t, spec.ScopeSession, s2.SessionID, post.ID)
+	cases := []struct {
+		name     string
+		level    Level
+		settings []Setting
+		grants   []Grant
+		want     bool
+	}{
+		{"listed at level 1", LevelOwnWork, nil, nil, true},
+		{"readable at level 2", LevelSameMachine, nil, nil, true},
+		{"hidden", LevelEverything, []Setting{{ArtifactID: post.ID, Hidden: true}}, nil, false},
+		{"hidden even with a grant", LevelEverything, []Setting{{ArtifactID: post.ID, Hidden: true}}, []Grant{*grant}, false},
+		{"only you", LevelEverything, []Setting{{ArtifactID: post.ID, Rule: ownerOnly}}, []Grant{*grant}, false},
+	}
+	for _, c := range cases {
+		if got := NewPolicy(s2, c.level, c.settings, c.grants).Adoptable(post); got != c.want {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
 func TestNarrowingKeepsGrants(t *testing.T) {
 	g := mustGrant(t, spec.ScopeMachine, "m_mac", post.ID)
 	for _, l := range []Level{LevelEverything, LevelAllAgents, LevelSameMachine, LevelOwnWork} {

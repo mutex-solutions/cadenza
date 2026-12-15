@@ -1,5 +1,7 @@
 package permission
 
+import "github.com/mutex-solutions/cadenza/internal/spec"
+
 // Decision is what an agent may do with one artifact. The zero Decision is
 // Unseen: anything the check does not positively allow is denied.
 type Decision int
@@ -84,6 +86,18 @@ func (p *Policy) Decide(a Artifact) Decision {
 		return Unseen
 	}
 	return Ask
+}
+
+// Adoptable reports whether the policy lets the viewer take over a, another
+// session's thread (the same agent after /clear): it must see it, and the
+// owner must not have hidden it or set it to "Only you". Those need the
+// owner to lift the setting first.
+func (p *Policy) Adoptable(a Artifact) bool {
+	if p.Decide(a) == Unseen {
+		return false
+	}
+	s := p.settings[a.ID]
+	return !s.Hidden && s.Rule.Kind() != spec.RuleOwnerOnly
 }
 
 func (p *Policy) granted(artifactID string) bool {

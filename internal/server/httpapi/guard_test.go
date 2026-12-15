@@ -20,6 +20,7 @@ type guarded struct {
 	thread, hidden          string
 	question, note, file    string
 	intruderID, vm0         string
+	authorID                string
 }
 
 func newGuarded(t *testing.T) *guarded {
@@ -50,7 +51,7 @@ func newGuarded(t *testing.T) *guarded {
 		t.Fatal(err)
 	}
 	return &guarded{harness: h, owner: ownerToken, author: authorKey, intruder: intruderKey, thread: show.ThreadID,
-		hidden: secret.ThreadID, question: ask.QuestionID, note: note.ReplyID, file: ref.SHA256, intruderID: intruder.SessionID, vm0: vm0}
+		hidden: secret.ThreadID, question: ask.QuestionID, note: note.ReplyID, file: ref.SHA256, intruderID: intruder.SessionID, vm0: vm0, authorID: a.SessionID}
 }
 
 // guardCase calls one endpoint as the intruder and checks it reached nothing.

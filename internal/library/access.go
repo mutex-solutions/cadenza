@@ -157,7 +157,7 @@ func continuable(g *gate, a Actor, t *Thread, id string) error {
 		if !ok {
 			return errNeedPolicy // the thread changed hands between the runs
 		}
-		if t.ContinuableBy(a, h, g.now) {
+		if t.ContinuableBy(a, h, g.now) && g.policy.Adoptable(t.Artifact()) {
 			return nil
 		}
 	}

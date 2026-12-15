@@ -51,7 +51,19 @@ tries to write to it.
 When the second case happens, the new session **adopts** the thread: it
 becomes the holder, and the owner's replies not yet delivered to the old
 session move to it. Delivered replies stay where they were. A live session's
-undelivered replies never move.
+undelivered replies never move. Taking over also needs the policy: the new
+session must see the thread, and the owner must not have hidden it or set it to
+"Only you"; such threads stay with no session until the owner lifts the
+setting. The holder itself always keeps its own thread.
+
+What this means for the owner:
+
+- **Revoking a session doesn't take its threads away from its machine.** The
+  same agent on that machine can continue them after 10 minutes. To stop that,
+  remove the machine, archive the thread, or hide it.
+- **The agent kind is a label the machine chooses** (`claude-code`, `codex`,
+  …), not a proof of anything. The real boundary is the machine key: whoever
+  holds it can start sessions of any kind.
 
 ## Files
 

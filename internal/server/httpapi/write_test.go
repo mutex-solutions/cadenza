@@ -82,3 +82,29 @@ func TestSameMachineCantTakeOverALiveThread(t *testing.T) {
 		t.Fatalf("the adopting session receives the undelivered note: %+v", moved.Items)
 	}
 }
+
+// Fable's probe: the owner hides vm0's thread (or sets it to Only you) and
+// revokes its session; a new session of the same agent on vm0 can't take
+// it over, and doesn't see it listed. The owner has to lift the setting.
+func TestAdoptionNeedsThePolicy(t *testing.T) {
+	for _, set := range []spec.ArtifactAccessInput{{Hidden: true}, {Rule: spec.RuleOwnerOnly}} {
+		g := newGuarded(t)
+		g.mustCall(t, "POST", "/v1/artifacts/"+g.thread+"/access", g.owner, set, nil)
+		g.mustCall(t, "DELETE", "/v1/sessions/"+g.authorID, g.owner, nil, nil)
+		successor := g.sessionOnVM0(t)
+		code, _ := g.call(t, "POST", "/v1/posts", successor, postBody(g), nil)
+		if want := http.StatusNotFound; set.Hidden && code != want {
+			t.Fatalf("hidden: post by a successor %d, want %d", code, want)
+		}
+		if code < 400 {
+			t.Fatalf("%+v: a successor took the thread over (%d)", set, code)
+		}
+		var list spec.ThreadList
+		g.mustCall(t, "GET", "/v1/threads", successor, nil, &list)
+		if len(list.Threads) != 0 {
+			t.Fatalf("%+v: listed to a successor: %+v", set, list.Threads)
+		}
+		g.mustCall(t, "POST", "/v1/artifacts/"+g.thread+"/access", g.owner, spec.ArtifactAccessInput{Rule: spec.RuleFollow}, nil)
+		g.mustCall(t, "POST", "/v1/posts", successor, postBody(g), nil) // lifted: the successor continues
+	}
+}
