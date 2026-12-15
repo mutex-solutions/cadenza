@@ -1,0 +1,33 @@
+import { useCallback, useEffect, useState } from "react";
+import { isAdmin, type Me } from "@cadenza/core";
+import { useServices } from "../../app/services.tsx";
+import { AccountList } from "./AccountList.tsx";
+import { DataSection } from "./DataSection.tsx";
+import { Invites } from "./Invites.tsx";
+import { Reports } from "./Reports.tsx";
+import { ServerMode } from "./ServerMode.tsx";
+
+/**
+ * The Settings sections for modes and accounts (ADR-0011): Server mode for
+ * everyone (changed by admins), Accounts, Invites and Reports for admins,
+ * and Data (export and import).
+ */
+export function AccountSettings() {
+  const { client } = useServices();
+  const [me, setMe] = useState<Me | null>(null);
+  const load = useCallback(() => {
+    client.call("me").then(setMe, () => undefined);
+  }, [client]);
+  useEffect(load, [load]);
+  if (!me) return null;
+  const admin = isAdmin(me);
+  return (
+    <>
+      <ServerMode canChange={admin} onChange={load} />
+      {admin && <AccountList me={me} />}
+      {admin && me.mode === "public" && <Invites />}
+      {admin && <Reports />}
+      <DataSection />
+    </>
+  );
+}

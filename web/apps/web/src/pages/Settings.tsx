@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { timeAgo, type Device, type NotificationEntry, type Version } from "@cadenza/core";
 import { useServices } from "../app/services.tsx";
 import { ErrorText } from "../components/ErrorText.tsx";
+import { AccountSettings } from "../features/accounts/AccountSettings.tsx";
 import { disablePush, enablePush, forgetDeviceId, pushSupport, savedDeviceId } from "../lib/push.ts";
 import { useAction } from "../lib/useAsync.ts";
 
@@ -182,6 +183,7 @@ export default function SettingsPage({ onLogout }: { onLogout: () => void }) {
     <div className="page-narrow stack">
       <h1>Settings</h1>
       <Notifications />
+      <AccountSettings />
       <section className="panel" aria-labelledby="account-title">
         <h2 id="account-title">Account</h2>
         <div className="row">

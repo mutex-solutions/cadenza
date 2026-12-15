@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/access"
+	"github.com/mutex-solutions/cadenza/internal/account"
 	"github.com/mutex-solutions/cadenza/internal/adapter/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/catalog"
 	"github.com/mutex-solutions/cadenza/internal/eventlog"
@@ -25,6 +26,8 @@ import (
 // Store is what both engines provide.
 type Store interface {
 	Access() access.Store
+	Account() account.Store
+	Archive() account.Archive
 	Library() library.Store
 	Permission() permission.Store
 	Files() files.Repo
@@ -77,6 +80,11 @@ func Run(t *testing.T, open func(t *testing.T) Store) {
 		"SearchFollowsTitle":  testSearchFollowsTitle,
 		"PickUpTakeBack":      testPickUpAndTakeBack,
 		"ReviewsAndReads":     testReviewsAndReads,
+		"Accounts":            testAccounts,
+		"Invites":             testInvites,
+		"ReportsAndLog":       testReportsAndLog,
+		"OwnersWithout":       testOwnersWithoutAccount,
+		"ArchiveSameServer":   testArchiveSameServer,
 	}
 	for name, fn := range tests {
 		t.Run(name, func(t *testing.T) { fn(t, open(t)) })

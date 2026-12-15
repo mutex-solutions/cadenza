@@ -18,6 +18,10 @@ type NewAccount struct {
 // the server is the owner. In Local mode only that one exists (R68); more
 // come through invites in Public mode (AcceptInvite).
 func (s *Service) Create(ctx context.Context, in NewAccount) (*Account, error) {
+	// A password owner set up since Load is the first account, not this one.
+	if err := s.adoptOwners(ctx); err != nil {
+		return nil, err
+	}
 	var out *Account
 	err := s.d.Store.InTx(ctx, func(r Repo) error {
 		n, err := r.CountAccounts(ctx)
