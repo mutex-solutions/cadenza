@@ -73,3 +73,24 @@ func TestLibraryRefusalsOverHTTP(t *testing.T) {
 		}
 	}
 }
+
+// Without a valid owner token, the library and the stars answer 401 and
+// change nothing.
+func TestLibraryAnonymousOverHTTP(t *testing.T) {
+	h, owner, _, made := libraryHarness(t)
+	calls := [][2]string{{"GET", "/v1/library"}, {"GET", "/v1/library?q=checkout&star=1"},
+		{"POST", "/v1/artifacts/" + made[0] + "/star"}, {"DELETE", "/v1/artifacts/" + made[0] + "/star"},
+		{"POST", "/v1/artifacts/t_missing/star"}}
+	for _, token := range []string{"", "not-a-token", owner + "x"} {
+		for _, c := range calls {
+			if code, e := h.call(t, c[0], c[1], token, nil, nil); code != http.StatusUnauthorized || e.Kind != "unauthorized" {
+				t.Errorf("%s %s with token %q: %d %+v", c[0], c[1], token, code, e)
+			}
+		}
+	}
+	var page spec.LibraryPage
+	h.mustCall(t, "GET", "/v1/library?star=1", owner, nil, &page)
+	if len(page.Items) != 0 || page.Counts.Starred != 0 {
+		t.Fatalf("an anonymous star stuck: %+v", page)
+	}
+}
