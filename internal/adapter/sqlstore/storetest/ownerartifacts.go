@@ -89,8 +89,8 @@ func testDrafts(t *testing.T, s Store) {
 	}
 }
 
-// testDeletedArtifacts: a deleted artifact is gone from every read, and
-// what removal takes with it goes.
+// testDeletedArtifacts: a deleted artifact is gone from every read,
+// search included, and what removal takes with it goes.
 func testDeletedArtifacts(t *testing.T, s Store) {
 	r := s.Library()
 	c := ownerCanvas(t, s, "Secret plan")
@@ -106,8 +106,8 @@ func testDeletedArtifacts(t *testing.T, s Store) {
 	must(t, err)
 	endAccessFixture(t, s, c.ID)
 
-	must(t, c.MarkDeleted(t0.Add(time.Hour)))
-	must(t, r.UpdateThread(ctx, c))
+	must(t, r.RemoveArtifact(ctx, c, t0.Add(time.Hour)))
+	wantNotFound(t, r.RemoveArtifact(ctx, c, t0.Add(time.Hour)))
 	must(t, r.RemoveStars(ctx, c.ID))
 	ended, err := r.EndArtifactAccess(ctx, owner, c.ID)
 	must(t, err)

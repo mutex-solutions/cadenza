@@ -160,6 +160,23 @@ func (q *Queries) DeleteDraft(ctx context.Context, arg DeleteDraftParams) error 
 	return err
 }
 
+const deleteThread = `-- name: DeleteThread :execrows
+DELETE FROM threads WHERE owner_id = $1 AND id = $2
+`
+
+type DeleteThreadParams struct {
+	OwnerID string
+	ID      string
+}
+
+func (q *Queries) DeleteThread(ctx context.Context, arg DeleteThreadParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteThread, arg.OwnerID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const getArtifactDraft = `-- name: GetArtifactDraft :one
 SELECT id, owner_id, artifact_id, title, body, files, created_at, updated_at FROM drafts WHERE owner_id = $1 AND artifact_id = $2 AND artifact_id <> ''
 `
@@ -251,6 +268,28 @@ func (q *Queries) ListDrafts(ctx context.Context, ownerID string) ([]ListDraftsR
 		return nil, err
 	}
 	return items, nil
+}
+
+const recordDeletedArtifact = `-- name: RecordDeletedArtifact :exec
+INSERT INTO deleted_artifacts (owner_id, artifact_id, kind, deleted_at)
+VALUES ($1, $2, $3, $4)
+`
+
+type RecordDeletedArtifactParams struct {
+	OwnerID    string
+	ArtifactID string
+	Kind       string
+	DeletedAt  int64
+}
+
+func (q *Queries) RecordDeletedArtifact(ctx context.Context, arg RecordDeletedArtifactParams) error {
+	_, err := q.db.ExecContext(ctx, recordDeletedArtifact,
+		arg.OwnerID,
+		arg.ArtifactID,
+		arg.Kind,
+		arg.DeletedAt,
+	)
+	return err
 }
 
 const updateDraft = `-- name: UpdateDraft :exec

@@ -90,18 +90,8 @@ func (t *Thread) SetPublished(on bool, now time.Time) (bool, error) {
 	return true, nil
 }
 
-// MarkDeleted hides the owner's artifact everywhere. Its rows and files are
-// removed later, with deletion and retention (ADR-0017, build step 4e),
-// which finds deleted artifacts by status and the time of the delete in
-// UpdatedAt.
-func (t *Thread) MarkDeleted(now time.Time) error {
-	if err := t.mustBeOwnerMade("deleted"); err != nil {
-		return err
-	}
-	t.Status = spec.ThreadDeleted
-	t.UpdatedAt = now
-	return nil
-}
+// Deletable checks that the artifact may be deleted: the owner's own.
+func (t *Thread) Deletable() error { return t.mustBeOwnerMade("deleted") }
 
 // touchByOwner marks a change the owner made: it moves in the library but
 // is not news to them.

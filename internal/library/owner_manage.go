@@ -56,11 +56,12 @@ func (s *Service) ownerChange(ctx context.Context, owner kernel.OwnerID, id, kin
 	})
 }
 
-// Delete deletes one of the owner's artifacts (R5): it is hidden everywhere
-// at once, and its grants, rule, open requests, stars and draft go in the
-// same transaction, so nothing opens it again. Its rows and files stay
-// until deletion and retention removes them after the grace period
-// (ADR-0017, build step 4e), which finds them by status deleted.
+// Delete deletes one of the owner's artifacts (R5): its row goes, so it is
+// gone from every read at once, and its grants, rule, open requests, stars
+// and draft go in the same transaction, so nothing opens it again. Its
+// posts and files stay until deletion and retention removes them after the
+// grace period (ADR-0017, build step 4e), starting from the deleted list
+// RemoveArtifact records.
 func (s *Service) Delete(ctx context.Context, owner kernel.OwnerID, id string) error {
 	now := s.clock.Now()
 	return s.tx(ctx, func(r Repo, rec *recorder) error {
@@ -68,10 +69,10 @@ func (s *Service) Delete(ctx context.Context, owner kernel.OwnerID, id string) e
 		if err != nil {
 			return err
 		}
-		if err := t.MarkDeleted(now); err != nil {
+		if err := t.Deletable(); err != nil {
 			return err
 		}
-		if err := r.UpdateThread(ctx, t); err != nil {
+		if err := r.RemoveArtifact(ctx, t, now); err != nil {
 			return err
 		}
 		if err := r.RemoveStars(ctx, t.ID); err != nil {

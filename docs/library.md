@@ -88,14 +88,16 @@ group is Yours, and `who=yours` keeps them.
   only.
 - **Unpublish** sets `unpublished`: every agent then gets "not found", grants
   and rules included, until `publish` puts it back as it was.
-- **Delete** sets the status to `deleted`. Every read of `threads` leaves
-  those rows out (the queries, the page and count filter, the file check),
-  and the delete's transaction removes the stars, the grants, the rule and
-  Hidden flag, the open access requests (closed as expired) and the draft,
-  each with its event. The rows and the files stay for deletion and
-  retention (build step 4e, ADR-0017), which finds them by
-  `status = 'deleted'` and the delete's time in `updated_at`.
-  Agents' work is not deleted through this call yet.
+- **Delete** removes the artifact's `threads` row and records it in
+  `deleted_artifacts` (owner, id, kind, when). With the row gone, no read
+  needs a filter: pages and counts stay as cheap as before (a `status`
+  check on every row cost the library about 10%), SQLite's delete trigger
+  drops its search words, and the file check's join no longer finds it.
+  The same transaction removes the stars, the grants, the rule and Hidden
+  flag, the open access requests (closed as expired) and the draft, each
+  with its event. Its posts, replies and files stay for deletion and
+  retention (build step 4e, ADR-0017), which starts from
+  `deleted_artifacts`. Agents' work is not deleted through this call yet.
 
 ## Search
 

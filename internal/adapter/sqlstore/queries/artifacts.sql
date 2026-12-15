@@ -24,6 +24,13 @@ DELETE FROM drafts WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 SELECT id, artifact_id, title, created_at, updated_at FROM drafts WHERE owner_id = sqlc.arg(owner_id)
 ORDER BY updated_at DESC, id DESC LIMIT 500;
 
+-- name: RecordDeletedArtifact :exec
+INSERT INTO deleted_artifacts (owner_id, artifact_id, kind, deleted_at)
+VALUES (sqlc.arg(owner_id), sqlc.arg(artifact_id), sqlc.arg(kind), sqlc.arg(deleted_at));
+
+-- name: DeleteThread :execrows
+DELETE FROM threads WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
+
 -- name: DeleteArtifactStars :exec
 -- Every owner's stars on the artifact (#45): stars has no foreign key.
 DELETE FROM stars WHERE artifact_id = sqlc.arg(artifact_id);

@@ -192,7 +192,8 @@ func seed(t *testing.T, st stores, blobDir, title string) {
 }
 
 // seedOwnerWork adds the owner's own work: an upload attached to the
-// answer to question (a grant from a reply), and a canvas draft.
+// answer to question (a grant from a reply), a canvas draft, and a deleted
+// upload.
 func seedOwnerWork(t *testing.T, lib *library.Service, owner kernel.OwnerID, question string, ref media.FileRef, title string) {
 	t.Helper()
 	up, err := lib.Upload(ctx, owner, spec.UploadArtifactInput{Title: "Brand " + title, Files: []media.FileRef{ref}})
@@ -203,6 +204,13 @@ func seedOwnerWork(t *testing.T, lib *library.Service, owner kernel.OwnerID, que
 		t.Fatal(err)
 	}
 	if _, err := lib.Answer(ctx, owner, question, spec.AnswerInput{Choice: "yes", Text: "go", Artifacts: []string{up.ArtifactID}}); err != nil {
+		t.Fatal(err)
+	}
+	gone, err := lib.Upload(ctx, owner, spec.UploadArtifactInput{Title: "Old " + title, Files: []media.FileRef{ref}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := lib.Delete(ctx, owner, gone.ArtifactID); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -419,7 +427,7 @@ func same(t *testing.T, eng engine, src, dst backup.Target) {
 			t.Errorf("table %s differs:\n src %v\n dst %v", table, rows, got[table])
 		}
 	}
-	if len(got) != len(want) || len(want["events"]) == 0 || len(want["drafts"]) == 0 {
+	if len(got) != len(want) || len(want["events"]) == 0 || len(want["drafts"]) == 0 || len(want["deleted_artifacts"]) == 0 {
 		t.Fatalf("tables: %d vs %d", len(got), len(want))
 	}
 	if a, b := listFiles(t, filepath.Join(src.BlobDir, "sha256")), listFiles(t, filepath.Join(dst.BlobDir, "sha256")); !slices.Equal(a, b) || len(a) != 1 {

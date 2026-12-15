@@ -24,6 +24,19 @@ CREATE TABLE drafts (
 CREATE INDEX drafts_owner ON drafts (owner_id, updated_at);
 CREATE UNIQUE INDEX drafts_artifact ON drafts (owner_id, artifact_id) WHERE artifact_id <> '';
 
+-- Deleted artifacts. Deleting removes the artifact's threads row, so no
+-- read has to filter it out (and SQLite's search trigger drops its words);
+-- its posts, replies and files stay until deletion and retention removes
+-- them after the grace period (ADR-0017), starting from this list.
+CREATE TABLE deleted_artifacts (
+  owner_id    TEXT NOT NULL,
+  artifact_id TEXT NOT NULL,
+  kind        TEXT NOT NULL,
+  deleted_at  BIGINT NOT NULL,
+  PRIMARY KEY (owner_id, artifact_id)
+);
+CREATE INDEX deleted_artifacts_at ON deleted_artifacts (deleted_at);
+
 -- The owner's artifacts attached to a reply, as a JSON list of ids.
 ALTER TABLE replies ADD COLUMN artifacts TEXT NOT NULL DEFAULT '';
 -- The reply a grant came from, for grants given by attaching (origin reply).

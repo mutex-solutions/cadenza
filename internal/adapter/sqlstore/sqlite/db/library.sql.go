@@ -424,7 +424,7 @@ func (q *Queries) GetReply(ctx context.Context, arg GetReplyParams) (Reply, erro
 }
 
 const getThread = `-- name: GetThread :one
-SELECT id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, read_at, post_count, open_questions, author, block_names, search_key, kind, unpublished FROM threads WHERE owner_id = ?1 AND id = ?2 AND status <> 'deleted'
+SELECT id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, read_at, post_count, open_questions, author, block_names, search_key, kind, unpublished FROM threads WHERE owner_id = ?1 AND id = ?2
 `
 
 type GetThreadParams struct {
@@ -432,7 +432,6 @@ type GetThreadParams struct {
 	ID      string
 }
 
-// Deleted artifacts are hidden everywhere: every read of threads leaves them out.
 func (q *Queries) GetThread(ctx context.Context, arg GetThreadParams) (Thread, error) {
 	row := q.db.QueryRowContext(ctx, getThread, arg.OwnerID, arg.ID)
 	var i Thread
@@ -465,7 +464,7 @@ SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_s
 FROM threads t
 LEFT JOIN machines m ON m.id = t.machine_id
 LEFT JOIN agent_sessions s ON s.id = t.session_id
-WHERE t.owner_id = ?1 AND t.id = ?2 AND t.status <> 'deleted'
+WHERE t.owner_id = ?1 AND t.id = ?2
 `
 
 type GetThreadRowParams struct {
@@ -520,7 +519,7 @@ func (q *Queries) GetThreadRow(ctx context.Context, arg GetThreadRowParams) (Get
 
 const latestOpenThread = `-- name: LatestOpenThread :one
 SELECT id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, read_at, post_count, open_questions, author, block_names, search_key, kind, unpublished FROM threads
-WHERE owner_id = ?1 AND session_id = ?2 AND status NOT IN ('archived', 'deleted')
+WHERE owner_id = ?1 AND session_id = ?2 AND status <> 'archived'
 ORDER BY updated_at DESC LIMIT 1
 `
 
@@ -781,7 +780,7 @@ SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_s
 FROM threads t
 LEFT JOIN machines m ON m.id = t.machine_id
 LEFT JOIN agent_sessions s ON s.id = t.session_id
-WHERE t.owner_id = ?1 AND t.status <> 'deleted'
+WHERE t.owner_id = ?1
 ORDER BY t.updated_at DESC
 LIMIT CAST(?2 AS BIGINT)
 `
@@ -859,7 +858,7 @@ SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_s
 FROM threads t
 LEFT JOIN machines m ON m.id = t.machine_id
 LEFT JOIN agent_sessions s ON s.id = t.session_id
-WHERE t.owner_id = ?1 AND t.status NOT IN ('archived', 'deleted')
+WHERE t.owner_id = ?1 AND t.status <> 'archived'
 ORDER BY t.updated_at DESC
 LIMIT CAST(?2 AS BIGINT)
 `
@@ -938,7 +937,7 @@ SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_s
 FROM threads t
 LEFT JOIN machines m ON m.id = t.machine_id
 LEFT JOIN agent_sessions s ON s.id = t.session_id
-WHERE t.owner_id = ?1 AND t.machine_id = ?2 AND t.status NOT IN ('archived', 'deleted')
+WHERE t.owner_id = ?1 AND t.machine_id = ?2 AND t.status <> 'archived'
 ORDER BY t.updated_at DESC
 LIMIT CAST(?3 AS BIGINT)
 `
@@ -1023,7 +1022,7 @@ SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_s
 FROM threads t
 LEFT JOIN machines m ON m.id = t.machine_id
 LEFT JOIN agent_sessions s ON s.id = t.session_id
-WHERE t.owner_id = ?1 AND t.status <> 'deleted'
+WHERE t.owner_id = ?1
 ORDER BY t.updated_at DESC, t.id
 LIMIT CAST(?3 AS BIGINT) OFFSET CAST(?2 AS BIGINT)
 `

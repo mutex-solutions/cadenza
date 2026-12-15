@@ -2,6 +2,7 @@ package library
 
 import (
 	"context"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/permission"
@@ -21,9 +22,13 @@ type Drafts interface {
 	ListDrafts(ctx context.Context, owner kernel.OwnerID) ([]Draft, error)
 }
 
-// Removal is what deleting an artifact removes with it, in the delete's
+// Removal is deleting an artifact and what goes with it, in one
 // transaction, so nothing of it is left that could open it again.
 type Removal interface {
+	// RemoveArtifact deletes t's row, so every read of artifacts leaves it
+	// out, and records it as deleted at at. Its posts, replies and files
+	// stay until deletion and retention removes them (ADR-0017).
+	RemoveArtifact(ctx context.Context, t *Thread, at time.Time) error
 	// RemoveStars deletes every owner's star on the artifact (#45).
 	RemoveStars(ctx context.Context, artifactID string) error
 	// EndArtifactAccess removes what the permission context holds for the

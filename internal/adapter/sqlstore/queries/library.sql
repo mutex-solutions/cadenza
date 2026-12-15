@@ -6,8 +6,7 @@ VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(session_id), sqlc.arg(machine
   sqlc.arg(unpublished));
 
 -- name: GetThread :one
--- Deleted artifacts are hidden everywhere: every read of threads leaves them out.
-SELECT * FROM threads WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND status <> 'deleted';
+SELECT * FROM threads WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 
 -- name: UpdateThread :exec
 UPDATE threads SET session_id = sqlc.arg(session_id), title = sqlc.arg(title), status = sqlc.arg(status),
@@ -17,7 +16,7 @@ WHERE id = sqlc.arg(id);
 
 -- name: LatestOpenThread :one
 SELECT * FROM threads
-WHERE owner_id = sqlc.arg(owner_id) AND session_id = sqlc.arg(session_id) AND status NOT IN ('archived', 'deleted')
+WHERE owner_id = sqlc.arg(owner_id) AND session_id = sqlc.arg(session_id) AND status <> 'archived'
 ORDER BY updated_at DESC LIMIT 1;
 
 -- name: GetThreadRow :one
@@ -27,7 +26,7 @@ SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_s
 FROM threads t
 LEFT JOIN machines m ON m.id = t.machine_id
 LEFT JOIN agent_sessions s ON s.id = t.session_id
-WHERE t.owner_id = sqlc.arg(owner_id) AND t.id = sqlc.arg(id) AND t.status <> 'deleted';
+WHERE t.owner_id = sqlc.arg(owner_id) AND t.id = sqlc.arg(id);
 
 -- name: ListThreadsAll :many
 SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_seq, t.created_at, t.updated_at, t.read_at, t.author,
@@ -36,7 +35,7 @@ SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_s
 FROM threads t
 LEFT JOIN machines m ON m.id = t.machine_id
 LEFT JOIN agent_sessions s ON s.id = t.session_id
-WHERE t.owner_id = sqlc.arg(owner_id) AND t.status <> 'deleted'
+WHERE t.owner_id = sqlc.arg(owner_id)
 ORDER BY t.updated_at DESC
 LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
 
@@ -47,7 +46,7 @@ SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_s
 FROM threads t
 LEFT JOIN machines m ON m.id = t.machine_id
 LEFT JOIN agent_sessions s ON s.id = t.session_id
-WHERE t.owner_id = sqlc.arg(owner_id) AND t.status <> 'deleted'
+WHERE t.owner_id = sqlc.arg(owner_id)
 ORDER BY t.updated_at DESC, t.id
 LIMIT CAST(sqlc.arg(row_limit) AS BIGINT) OFFSET CAST(sqlc.arg(row_offset) AS BIGINT);
 
@@ -58,7 +57,7 @@ SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_s
 FROM threads t
 LEFT JOIN machines m ON m.id = t.machine_id
 LEFT JOIN agent_sessions s ON s.id = t.session_id
-WHERE t.owner_id = sqlc.arg(owner_id) AND t.status NOT IN ('archived', 'deleted')
+WHERE t.owner_id = sqlc.arg(owner_id) AND t.status <> 'archived'
 ORDER BY t.updated_at DESC
 LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
 
@@ -70,7 +69,7 @@ SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_s
 FROM threads t
 LEFT JOIN machines m ON m.id = t.machine_id
 LEFT JOIN agent_sessions s ON s.id = t.session_id
-WHERE t.owner_id = sqlc.arg(owner_id) AND t.machine_id = sqlc.arg(machine_id) AND t.status NOT IN ('archived', 'deleted')
+WHERE t.owner_id = sqlc.arg(owner_id) AND t.machine_id = sqlc.arg(machine_id) AND t.status <> 'archived'
 ORDER BY t.updated_at DESC
 LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
 

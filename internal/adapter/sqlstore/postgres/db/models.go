@@ -66,6 +66,13 @@ type Attachment struct {
 	File     string
 }
 
+type DeletedArtifact struct {
+	OwnerID    string
+	ArtifactID string
+	Kind       string
+	DeletedAt  int64
+}
+
 type Device struct {
 	ID         string
 	OwnerID    string

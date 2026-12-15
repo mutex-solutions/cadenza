@@ -14,11 +14,6 @@ const (
 	KindCanvas = "canvas" // a Markdown page the owner wrote, with files attached
 )
 
-// ThreadDeleted is the status of a deleted artifact. Deleted artifacts are
-// hidden everywhere, so no list or view ever shows the status; their rows and
-// files are removed later (build step 4e, ADR-0017).
-const ThreadDeleted = "deleted"
-
 // MaxCanvasBody is the longest canvas body, in characters.
 const MaxCanvasBody = 100000
 

@@ -4,6 +4,7 @@ package postgres
 
 import (
 	"context"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/adapter/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/adapter/sqlstore/postgres/db"
@@ -71,7 +72,19 @@ func (r *repo) ListDrafts(ctx context.Context, owner kernel.OwnerID) ([]library.
 	return out, nil
 }
 
-// ---- library: what deleting an artifact removes
+// ---- library: deleting an artifact and what goes with it
+
+func (r *repo) RemoveArtifact(ctx context.Context, t *library.Thread, at time.Time) error {
+	n, err := r.q.DeleteThread(ctx, db.DeleteThreadParams{OwnerID: string(t.Owner), ID: t.ID})
+	if err != nil {
+		return wrap(err, "delete artifact")
+	}
+	if n == 0 {
+		return kernel.NotFound("thread %s not found", t.ID)
+	}
+	return wrap(r.q.RecordDeletedArtifact(ctx, db.RecordDeletedArtifactParams{OwnerID: string(t.Owner), ArtifactID: t.ID, Kind: t.Kind,
+		DeletedAt: ms(at)}), "record the deleted artifact")
+}
 
 func (r *repo) RemoveStars(ctx context.Context, artifactID string) error {
 	return wrap(r.q.DeleteArtifactStars(ctx, artifactID), "remove the artifact's stars")

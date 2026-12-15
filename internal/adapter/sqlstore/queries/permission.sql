@@ -128,7 +128,7 @@ ON CONFLICT (owner_id, sha256, thread_id) DO NOTHING;
 -- The threads a stored file belongs to, as the permission check needs them.
 SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.author, t.unpublished
 FROM artifact_files f JOIN threads t ON t.id = f.thread_id AND t.owner_id = f.owner_id
-WHERE f.owner_id = sqlc.arg(owner_id) AND f.sha256 = sqlc.arg(sha256) AND t.status <> 'deleted'
+WHERE f.owner_id = sqlc.arg(owner_id) AND f.sha256 = sqlc.arg(sha256)
 ORDER BY f.thread_id
 LIMIT 100;
 
