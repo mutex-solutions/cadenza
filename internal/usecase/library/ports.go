@@ -1,0 +1,196 @@
+package library
+
+import (
+	"context"
+	"encoding/json"
+	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/usecase/access"
+	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
+	"github.com/mutex-solutions/cadenza/internal/usecase/files"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
+	"github.com/mutex-solutions/cadenza/internal/spec"
+)
+
+// Repo is the storage the library needs. Get* methods return a kernel NotFound
+// error when nothing matches.
+type Repo interface {
+	CreateThread(ctx context.Context, t *Thread) error
+	GetThread(ctx context.Context, owner kernel.OwnerID, id string) (*Thread, error)
+	// GetThreadForUpdate is GetThread holding the thread's row lock until
+	// the transaction ends: a change read through it and written back can't
+	// undo, or be undone by, another change made meanwhile (Postgres runs
+	// transactions side by side; SQLite one at a time).
+	GetThreadForUpdate(ctx context.Context, owner kernel.OwnerID, id string) (*Thread, error)
+	UpdateThread(ctx context.Context, t *Thread) error
+	// CountThreads is how many artifacts the owner has, for the quota.
+	CountThreads(ctx context.Context, owner kernel.OwnerID) (int64, error)
+	// LatestOpenThread is the session's most recently updated open thread.
+	LatestOpenThread(ctx context.Context, owner kernel.OwnerID, sessionID string) (*Thread, error)
+	GetThreadRow(ctx context.Context, owner kernel.OwnerID, id string) (*ThreadRow, error)
+	// ListThreads lists threads, newest change first. An empty machineID means
+	// all machines; archived threads are included only when asked.
+	ListThreads(ctx context.Context, owner kernel.OwnerID, machineID string, includeArchived bool, limit int) ([]ThreadRow, error)
+	// ListThreadsPage lists all published threads, archived too, newest
+	// change first, skipping offset of them. Unpublished ones are left out:
+	// no agent may see them.
+	ListThreadsPage(ctx context.Context, owner kernel.OwnerID, offset, limit int) ([]ThreadRow, error)
+
+	CreatePost(ctx context.Context, p *Post) error // with its attachments
+	GetPostByRetry(ctx context.Context, owner kernel.OwnerID, sessionID, retryID string) (*Post, error)
+	GetPost(ctx context.Context, owner kernel.OwnerID, id string) (*Post, error)
+	ListPosts(ctx context.Context, owner kernel.OwnerID, threadID string) ([]Post, error)
+
+	CreateQuestion(ctx context.Context, q *Question) error
+	GetQuestion(ctx context.Context, owner kernel.OwnerID, id string) (*Question, error)
+	GetQuestionByRetry(ctx context.Context, owner kernel.OwnerID, sessionID, retryID string) (*Question, error)
+	UpdateQuestion(ctx context.Context, q *Question) error
+	ListQuestions(ctx context.Context, owner kernel.OwnerID, threadID string) ([]Question, error)
+
+	CreateReply(ctx context.Context, r *Reply) error
+	GetReply(ctx context.Context, owner kernel.OwnerID, id string) (*Reply, error)
+	UpdateReply(ctx context.Context, r *Reply) error
+	ListReplies(ctx context.Context, owner kernel.OwnerID, threadID string) ([]Reply, error)
+	// AnswerFor is the answer reply to a question.
+	AnswerFor(ctx context.Context, owner kernel.OwnerID, questionID string) (*Reply, error)
+	// Undelivered lists the session's replies with Seq > after, oldest first.
+	Undelivered(ctx context.Context, owner kernel.OwnerID, sessionID string, after int64, limit int) ([]Reply, error)
+	// MarkDelivered sets DeliveredAt on the session's replies with Seq <= upTo.
+	MarkDelivered(ctx context.Context, owner kernel.OwnerID, sessionID string, upTo int64, at time.Time) (int, error)
+	// MoveUndelivered hands a thread's undelivered replies to another session.
+	MoveUndelivered(ctx context.Context, owner kernel.OwnerID, threadID, toSessionID string) error
+	// TakeBackReply deletes a reply the agent has not picked up; false if
+	// it has (or the reply is gone).
+	TakeBackReply(ctx context.Context, owner kernel.OwnerID, id string) (bool, error)
+	// MarkReplyDelivered marks one reply picked up; false if it already was,
+	// or was taken back.
+	MarkReplyDelivered(ctx context.Context, owner kernel.OwnerID, id string, at time.Time) (bool, error)
+
+	// RecordRead remembers that the session knows v (it opened it or was
+	// told of it); a lower version than the one stored changes nothing.
+	RecordRead(ctx context.Context, owner kernel.OwnerID, sessionID string, v ReadVersion, at time.Time) error
+	// InboxState is the session's acknowledged cursor (0 when unset) and
+	// whether ArtifactUpdates has anything, in one read: the inbox's first.
+	InboxState(ctx context.Context, owner kernel.OwnerID, sessionID string) (cursor int64, updates bool, err error)
+	// ArtifactUpdates lists the artifacts the session read that have a newer
+	// version since, newest change first.
+	ArtifactUpdates(ctx context.Context, owner kernel.OwnerID, sessionID string, limit int) ([]UpdateRow, error)
+
+	// FileThreads lists the threads a stored file belongs to (with what the
+	// permission check needs of each), at most 100: a file in more threads is
+	// checked against 100 of them, so the check may deny, never over-allow.
+	FileThreads(ctx context.Context, owner kernel.OwnerID, sha256 string) ([]Thread, error)
+
+	GetCursor(ctx context.Context, sessionID string) (int64, error) // 0 when unset
+	SetCursor(ctx context.Context, sessionID string, seq int64) error
+
+	AppendEvent(ctx context.Context, e *eventlog.Event) error
+
+	Stars
+	Drafts
+	Removal
+	Retention
+	ReplyGrants
+}
+
+// ReadVersion is a version of an artifact a session knows.
+type ReadVersion struct {
+	ArtifactID string
+	Version    int
+}
+
+// UpdateRow is an artifact with a version newer than the one the session
+// knows (Known).
+type UpdateRow struct {
+	ThreadRow
+	Known int
+}
+
+// Store runs fn in one transaction. Repo methods on the Store itself run
+// outside a transaction.
+type Store interface {
+	Repo
+	Pages
+	InTx(ctx context.Context, fn func(Repo) error) error
+}
+
+// Publisher carries a transaction's events to the live bus in sequence order:
+// append through a Batch, Commit it after the transaction commits, Abort it
+// otherwise (see eventlog.Bus). Released is the highest number at or below
+// which every event (and so every reply) is committed.
+type Publisher interface {
+	Batch() *eventlog.Batch
+	Released() int64
+}
+
+// Files is what the library needs from file storage.
+type Files interface {
+	// Confirm checks that every file's bytes are stored, recording them for
+	// the owner. A post is saved only after this passes.
+	Confirm(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef) error
+	// DownloadURL signs a link to a stored file.
+	DownloadURL(ctx context.Context, owner kernel.OwnerID, sha256 string) (spec.FileURL, error)
+	// PrepareAgentUpload signs uploads for an agent, listing as existing only
+	// the stored files this session uploaded.
+	PrepareAgentUpload(ctx context.Context, owner kernel.OwnerID, sessionID string, refs []media.FileRef) (spec.UploadResponse, error)
+	// FileUse is how the session relates to a stored file.
+	FileUse(ctx context.Context, owner kernel.OwnerID, sha256, sessionID string) (files.Use, error)
+	// ConfirmAgent is Confirm for an agent's post, recording the session as
+	// the uploader of files confirmed for the first time.
+	ConfirmAgent(ctx context.Context, owner kernel.OwnerID, sessionID string, refs []media.FileRef) error
+	// DropUnused deletes the bytes of files no owner keeps a record of any
+	// more (after a purge forgot them).
+	DropUnused(ctx context.Context, sha256s []string) error
+}
+
+// Permissions decides what agents may read: the permission context's
+// service, wired in by the server.
+type Permissions interface {
+	// Policy loads what decides v's reads, for one artifact or, with "", all.
+	Policy(ctx context.Context, v permission.Viewer, artifactID string) (*permission.Policy, error)
+	// Request is v asking the owner to read a.
+	Request(ctx context.Context, v permission.Viewer, a permission.Artifact, reason string) (spec.OpenRequestOutput, error)
+	// RequestState is where v's own access request stands.
+	RequestState(ctx context.Context, v permission.Viewer, id string) (spec.OpenRequestOutput, error)
+}
+
+// Sessions finds agent sessions: the access context's service, wired in by
+// the server. Who may continue a thread depends on its holding session.
+type Sessions interface {
+	// Session returns one agent session, revoked or not, or a NotFound error.
+	Session(ctx context.Context, owner kernel.OwnerID, id string) (*access.AgentSession, error)
+	// MachineName is a machine's name, for notifications.
+	MachineName(ctx context.Context, owner kernel.OwnerID, id string) (string, error)
+}
+
+// Templates checks filled templates.
+type Templates interface {
+	Check(ctx context.Context, owner kernel.OwnerID, name string, version int, data json.RawMessage) (Checked, error)
+}
+
+// Checked is a validated, rendered template attachment.
+type Checked struct {
+	Version int
+	Files   []media.FileRef
+	View    json.RawMessage
+	// Question is set when the template asks something (the options template).
+	Question *TemplateQuestion
+	// Review is the template's default: posts with it ask for the owner's OK.
+	Review bool
+}
+
+// TemplateQuestion is the question a post asks: a template's, with its fixed
+// choices, or a review.
+type TemplateQuestion struct {
+	Text    string
+	Choices []string
+	Review  bool
+}
+
+// Quota is the most artifacts an account may have (package account); 0
+// means no limit. It answers from memory, inside the library's transaction.
+type Quota interface {
+	ArtifactLimit(owner kernel.OwnerID) int64
+}

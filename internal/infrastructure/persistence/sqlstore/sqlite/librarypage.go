@@ -10,7 +10,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/sqlite/db"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/library"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
 // LibraryPage reads one page of the library on the read pool.

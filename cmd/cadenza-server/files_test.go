@@ -12,7 +12,7 @@ import (
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/cadenzafile"
-	"github.com/mutex-solutions/cadenza/internal/server"
+	"github.com/mutex-solutions/cadenza/internal/adapters/server"
 )
 
 // writeFile writes a signed .cadenza file with text only, from someone new.

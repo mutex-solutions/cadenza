@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mutex-solutions/cadenza/internal/library"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
 // A copy whose search index disagrees with its threads is damaged: restore

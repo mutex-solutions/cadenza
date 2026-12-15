@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mutex-solutions/cadenza/internal/server"
-	"github.com/mutex-solutions/cadenza/internal/server/httpapi"
+	"github.com/mutex-solutions/cadenza/internal/adapters/server"
+	"github.com/mutex-solutions/cadenza/internal/adapters/httpapi"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 

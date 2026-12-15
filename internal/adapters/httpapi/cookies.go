@@ -1,0 +1,91 @@
+package httpapi
+
+import (
+	"net/http"
+	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/usecase/access"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+)
+
+// Browser cookies (R52). Over HTTPS each name gets the __Host- prefix: the
+// browser then only accepts it Secure, for this host, on every path.
+const (
+	// CookieName holds a browser's session token (HttpOnly).
+	CookieName = "cadenza_session"
+	// csrfCookie holds the value the web app echoes in HeaderCSRF; scripts
+	// on this site can read it, other sites can't.
+	csrfCookie = "cadenza_csrf"
+	// bindingCookie ties a sign-in started in this browser (email link,
+	// SSO) to it (HttpOnly).
+	bindingCookie = "cadenza_signin"
+	// HeaderCSRF must carry the csrf cookie's value on every change made
+	// with the session cookie.
+	HeaderCSRF  = "X-Cadenza-CSRF"
+	bindingLife = 15 * time.Minute
+)
+
+// name is a cookie's name on this server.
+func (a *API) name(base string) string {
+	if a.d.SecureCookies {
+		return "__Host-" + base
+	}
+	return base
+}
+
+// cookieValue reads a cookie by its name on this server, or "".
+func (a *API) cookieValue(r *http.Request, base string) string {
+	if c, err := r.Cookie(a.name(base)); err == nil {
+		return c.Value
+	}
+	if c, err := r.Cookie(base); err == nil && base == CookieName {
+		return c.Value // a session from before v0.2, named without the prefix
+	}
+	return ""
+}
+
+func (a *API) newCookie(base, value string, maxAge int, httpOnly bool) *http.Cookie {
+	return &http.Cookie{ //nolint:gosec // Secure follows the server's TLS setting (SecureCookies)
+		Name: a.name(base), Value: value, Path: "/", MaxAge: maxAge, HttpOnly: httpOnly,
+		Secure: a.d.SecureCookies, SameSite: http.SameSiteLaxMode}
+}
+
+// setSession gives the browser its session and the matching CSRF value.
+func (a *API) setSession(w http.ResponseWriter, token string, expires time.Time) {
+	age := int(expires.Sub(a.d.Clock.Now()) / time.Second)
+	http.SetCookie(w, a.newCookie(CookieName, token, age, true))
+	http.SetCookie(w, a.newCookie(csrfCookie, csrfToken(token), age, false))
+}
+
+// clearSession removes the session and CSRF cookies.
+func (a *API) clearSession(w http.ResponseWriter) {
+	http.SetCookie(w, a.newCookie(CookieName, "", -1, true))
+	http.SetCookie(w, a.newCookie(csrfCookie, "", -1, false))
+}
+
+// binding returns the browser's sign-in cookie, setting a new one if it has none.
+func (a *API) binding(w http.ResponseWriter, r *http.Request) string {
+	if v := a.cookieValue(r, bindingCookie); v != "" {
+		return v
+	}
+	v := kernel.NewSecret("")
+	http.SetCookie(w, a.newCookie(bindingCookie, v, int(bindingLife/time.Second), true))
+	return v
+}
+
+// csrfToken is derived from the session token, so only someone who can read
+// this site's cookies can send it, and it changes with every new session.
+func csrfToken(session string) string {
+	return kernel.HashSecret("csrf:" + session)[:32]
+}
+
+// client describes the caller of a sign-in call.
+func (a *API) client(w http.ResponseWriter, r *http.Request, bind bool) access.Client {
+	c := access.Client{IP: clientIP(r), UserAgent: r.UserAgent(), OldToken: a.cookieValue(r, CookieName)}
+	if bind {
+		c.Binding = a.binding(w, r)
+	} else {
+		c.Binding = a.cookieValue(r, bindingCookie)
+	}
+	return c
+}

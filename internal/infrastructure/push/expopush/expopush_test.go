@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/notify"
+	"github.com/mutex-solutions/cadenza/internal/usecase/notify"
 )
 
 const goodToken = `"ExponentPushToken[abc123_-XYZ]"` //nolint:gosec // synthetic device token for tests

@@ -9,5 +9,5 @@
 ^internal/testkit/
 # Test seams: tests inject a fake clock and list the agent-reachable routes
 # through these; programs use the defaults.
-^internal/eventlog/bus\.go:[0-9]+:[0-9]+: unreachable func: WithClock$
+^internal/usecase/eventlog/bus\.go:[0-9]+:[0-9]+: unreachable func: WithClock$
 ^internal/spec/registry\.go:[0-9]+:[0-9]+: unreachable func: AgentReachable$

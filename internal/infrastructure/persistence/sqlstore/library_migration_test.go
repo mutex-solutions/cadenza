@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/mutex-solutions/cadenza/internal/library"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
 // Migration 4 fills block_names (as sqlstore.AttachmentNames would) and the

@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mutex-solutions/cadenza/internal/access"
+	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/postgres/db"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )

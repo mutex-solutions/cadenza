@@ -20,10 +20,10 @@ New actions start in the spec.
 
 The server is split into **bounded contexts**, each one package that owns part of the product, its rules
 and its use cases. Around them sit the **adapters** (storage, file storage, push, Markdown), and
-`internal/server`, which wires everything together and speaks HTTP and MCP.
+`internal/adapters/server`, which wires everything together and speaks HTTP and MCP.
 
 ```
-           internal/server  (composition root, HTTP, MCP, web app)
+           internal/adapters/server  (composition root, HTTP, MCP, web app)
              │        │
              ▼        ▼
      contexts ◄── adapters        (adapters implement the contexts' ports)
@@ -46,12 +46,12 @@ tests; breaking one fails `make lint` with the reason and the fix.
 |---|---|---|---|
 | `internal/kernel` | the standard library | anything else | `kernel` |
 | `internal/media`, `template`, `spec` (pure rules: no I/O, shared by CLI and server) | the standard library, `kernel`, `media` | anything else | `pure-rules` |
-| A context: `access`, `account`, `library`, `permission`, `catalog`, `files`, `notify`, `eventlog`, `legal`, `links` | the standard library, `kernel`, the pure rules, other contexts' top-level package (their service API); `access` alone also `x/crypto/argon2` | adapters, `internal/server`, the CLI, `testkit`, any other module | `contexts`, `access-context` |
+| A context: `access`, `account`, `library`, `permission`, `catalog`, `files`, `notify`, `eventlog`, `legal`, `links` | the standard library, `kernel`, the pure rules, other contexts' top-level package (their service API); `access` alone also `x/crypto/argon2` | adapters, `internal/adapters/server`, the CLI, `testkit`, any other module | `contexts`, `access-context` |
 | Another context's sub-packages | — | — (from outside that context) | `no-internals-of-…` |
-| `internal/adapter/…` | anything it needs to implement a port | `internal/server`, the CLI, `testkit` | `adapters` |
-| `internal/server/httpapi`, `mcphttp` (transport) | contexts, `spec`, `kernel`, SDKs | adapters (only `internal/server`, the composition root, wires them), the CLI, `testkit` | `transport` |
-| `internal/bench/…`, `cmd/cadenza-bench` (server benchmarks) | contexts, adapters, `internal/server`, `spec`, `kernel` | `testkit`, the CLI; and nothing else imports them | `bench`, `no-bench-in-product` |
-| `internal/cli`, `internal/mcptools`, `cmd/cadenza` (run on agent machines) | `spec`, `kernel`, the pure rules, `guide`, `mcptools`, SDKs | `internal/server`, adapters, `testkit`, any context | `agent-side` |
+| `internal/adapter/…` | anything it needs to implement a port | `internal/adapters/server`, the CLI, `testkit` | `adapters` |
+| `internal/adapters/httpapi`, `mcphttp` (transport) | contexts, `spec`, `kernel`, SDKs | adapters (only `internal/adapters/server`, the composition root, wires them), the CLI, `testkit` | `transport` |
+| `internal/bench/…`, `cmd/cadenza-bench` (server benchmarks) | contexts, adapters, `internal/adapters/server`, `spec`, `kernel` | `testkit`, the CLI; and nothing else imports them | `bench`, `no-bench-in-product` |
+| `internal/cli`, `internal/mcptools`, `cmd/cadenza` (run on agent machines) | `spec`, `kernel`, the pure rules, `guide`, `mcptools`, SDKs | `internal/adapters/server`, adapters, `testkit`, any context | `agent-side` |
 
 - A context declares the interface it needs in its `ports.go`; an adapter implements it.
 - **Contexts talk through each other's service API or through events**, never through another context's
@@ -71,23 +71,23 @@ and give it a `no-internals-of-…` rule.
 | `internal/kernel` | pure | Ids, error kinds with fix text, secrets, the clock. The glossary is `words.md` here. |
 | `internal/spec` | pure | The contract: wire types, routes, agent commands and errors. |
 | `internal/media`, `internal/template` | pure | File formats and limits; template blocks and validation. |
-| `internal/access` | context | Owner sign-in, machines, pairing, session keys. |
-| `internal/account` | context | How the server runs and who has a workspace (ADR-0011): Local or Public mode, accounts and roles, invites, quotas, reports and the admins' log, and export and import of one account. Sign-in methods call its hooks (`Create`, `AcceptInvite`, `ByEmail`, `CheckSignIn`). |
-| `internal/library` | context | Artifacts (in the code still "threads"), posts, questions, replies, delivery to agents, stars, your uploads, canvases and drafts, the library in pages ([docs/library.md](docs/library.md)). |
-| `internal/permission` | context | Who can read what (ADR-0001): the access level, per-artifact rules and Hidden, grants, access requests and mutes. Every agent read asks its `Policy`; `spec.Endpoint.Guard` says how each call is checked ([docs/permissions.md](docs/permissions.md)). |
-| `internal/catalog` | context | The template catalog. |
-| `internal/files` | context | Content-addressed files and their limits. |
-| `internal/notify` | context | Notifications and push devices. |
-| `internal/eventlog` | context | The numbered change log every change appends to, and the live event bus. |
-| `internal/legal` | context | What a public server owes: the terms people accept, reports, takedowns and counter-notices (the 451 for content taken down). |
-| `internal/links` | context | Addresses (R45–R47): the canonical `/a/`, `/p/`, `/s/` links, what a pasted link points at (`links/resolve`), Open in Cadenza (`cadenza://open?url=…`) and the app-link files under `/.well-known/`. |
+| `internal/usecase/access` | context | Owner sign-in, machines, pairing, session keys. |
+| `internal/usecase/account` | context | How the server runs and who has a workspace (ADR-0011): Local or Public mode, accounts and roles, invites, quotas, reports and the admins' log, and export and import of one account. Sign-in methods call its hooks (`Create`, `AcceptInvite`, `ByEmail`, `CheckSignIn`). |
+| `internal/usecase/library` | context | Artifacts (in the code still "threads"), posts, questions, replies, delivery to agents, stars, your uploads, canvases and drafts, the library in pages ([docs/library.md](docs/library.md)). |
+| `internal/usecase/permission` | context | Who can read what (ADR-0001): the access level, per-artifact rules and Hidden, grants, access requests and mutes. Every agent read asks its `Policy`; `spec.Endpoint.Guard` says how each call is checked ([docs/permissions.md](docs/permissions.md)). |
+| `internal/usecase/catalog` | context | The template catalog. |
+| `internal/usecase/files` | context | Content-addressed files and their limits. |
+| `internal/usecase/notify` | context | Notifications and push devices. |
+| `internal/usecase/eventlog` | context | The numbered change log every change appends to, and the live event bus. |
+| `internal/usecase/legal` | context | What a public server owes: the terms people accept, reports, takedowns and counter-notices (the 451 for content taken down). |
+| `internal/usecase/links` | context | Addresses (R45–R47): the canonical `/a/`, `/p/`, `/s/` links, what a pasted link points at (`links/resolve`), Open in Cadenza (`cadenza://open?url=…`) and the app-link files under `/.well-known/`. |
 | `internal/infrastructure/persistence/sqlstore` | adapter | SQL storage: `sqlite` and `postgres` (generated from `sqlite`), one conformance suite (`storetest`). On SQLite, writes queue in Go for one writer connection, reads use their own pool, and a background checkpointer keeps the write-ahead log short. |
 | `internal/infrastructure/blob/diskblob`, `internal/infrastructure/blob/s3` | adapter | File storage on disk or S3. |
 | `internal/infrastructure/push/webpush`, `expopush`, `fcm` | adapter | Push providers. |
 | `internal/infrastructure/mail/smtpmail` | adapter | Email over SMTP (invites; sign-in links later): `account.Mailer`. |
 | `internal/infrastructure/markdown` | adapter | Markdown rendering. |
-| `internal/server` | transport | Composition root; `httpapi`, `mcphttp`, the embedded `webapp`; `/healthz` and `/metrics`. |
-| `internal/server/observe` | transport | Request ids, one log line and metrics per request, the Prometheus text format. |
+| `internal/adapters/server` | transport | Composition root; `httpapi`, `mcphttp`, the embedded `webapp`; `/healthz` and `/metrics`. |
+| `internal/adapters/observe` | transport | Request ids, one log line and metrics per request, the Prometheus text format. |
 | `internal/infrastructure/backup` | tooling | `cadenza-server backup` and `restore`: the archive, its manifest and checksums; the engines' copies live in `sqlstore`. |
 | `internal/cli` | program | The agent CLI; `cli/prepare` converts files before upload; `cli/selfupdate` is `cadenza upgrade`. |
 | `internal/mcptools`, `internal/guide` | shared | MCP tool definitions; the generated agent guide and skill. |
@@ -143,7 +143,7 @@ import apps; apps never import each other; nobody imports another package's `src
 |---|---|
 | A new API call or agent command | `internal/spec` first, then the owning context's service, then `make gen` |
 | A rule about artifacts, access or sharing | The owning context's aggregate, with a pure test |
-| Something a context needs from the outside world | An interface in its `ports.go`, implemented in `internal/adapter/…`, wired in `internal/server` |
+| Something a context needs from the outside world | An interface in its `ports.go`, implemented in `internal/adapter/…`, wired in `internal/adapters/server` |
 | A database query | `internal/infrastructure/persistence/sqlstore`, in the file for its aggregate, with a `storetest` case |
 | A small shared Go helper | A small package named for what it does (`kernel/ids`, `httpx`), never `utils` |
 | Shared TypeScript logic | `@cadenza/core`, as a pure function with a unit test |

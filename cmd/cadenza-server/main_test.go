@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mutex-solutions/cadenza/internal/server"
+	"github.com/mutex-solutions/cadenza/internal/adapters/server"
 )
 
 func TestRunCommands(t *testing.T) {

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mutex-solutions/cadenza/internal/account"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 )
 
 // Address is the bare address in a sender such as "Cadenza <c@example.com>".

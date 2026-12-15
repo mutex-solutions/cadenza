@@ -7,9 +7,9 @@ github.com/mutex-solutions/cadenza/internal/cli 120
 github.com/mutex-solutions/cadenza/internal/cli/prepare 100
 github.com/mutex-solutions/cadenza/internal/e2e 80
 github.com/mutex-solutions/cadenza/internal/bench/harness 55
-github.com/mutex-solutions/cadenza/internal/library 28
-github.com/mutex-solutions/cadenza/internal/server/httpapi 25
+github.com/mutex-solutions/cadenza/internal/usecase/library 28
+github.com/mutex-solutions/cadenza/internal/adapters/httpapi 25
 github.com/mutex-solutions/cadenza/internal/bench/dataset 14
-github.com/mutex-solutions/cadenza/internal/access 14
-github.com/mutex-solutions/cadenza/internal/notify 14
-github.com/mutex-solutions/cadenza/internal/server/mcphttp 9
+github.com/mutex-solutions/cadenza/internal/usecase/access 14
+github.com/mutex-solutions/cadenza/internal/usecase/notify 14
+github.com/mutex-solutions/cadenza/internal/adapters/mcphttp 9

@@ -9,11 +9,11 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/mutex-solutions/cadenza/internal/access"
+	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/library"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/media"
-	"github.com/mutex-solutions/cadenza/internal/permission"
+	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 

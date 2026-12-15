@@ -9,7 +9,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/sqlite/db"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/library"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
 func (r *repo) TakeBackReply(ctx context.Context, owner kernel.OwnerID, id string) (bool, error) {

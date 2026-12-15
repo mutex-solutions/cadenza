@@ -1,0 +1,42 @@
+package httpapi
+
+import (
+	"net/http"
+
+	"github.com/mutex-solutions/cadenza/internal/usecase/access"
+	"github.com/mutex-solutions/cadenza/internal/spec"
+)
+
+// fileShareHandlers serve .cadenza files (ADR-0021): export an artifact,
+// open an uploaded file.
+func (a *API) fileShareHandlers() map[string]handler {
+	return map[string]handler{
+		"artifact-export": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+			var in spec.ExportFileInput
+			if err := decode(r, &in); err != nil {
+				return err
+			}
+			return created(w)(a.d.FileShare.Export(r.Context(), p.Owner, r.PathValue("id"), in))
+		},
+		"artifact-file-open": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+			var in spec.OpenFileInput
+			if err := decode(r, &in); err != nil {
+				return err
+			}
+			return respond(w)(a.d.FileShare.Open(r.Context(), p.Owner, in))
+		},
+	}
+}
+
+// threadView is one artifact with everything in it and, when it was opened
+// from a .cadenza file, where it came from.
+func (a *API) threadView(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+	out, err := a.d.Library.ThreadView(r.Context(), p.Owner, r.PathValue("id"))
+	if err != nil {
+		return err
+	}
+	if out.Origin, err = a.d.FileShare.Origin(r.Context(), p.Owner, out.Thread.ID); err != nil {
+		return err
+	}
+	return ok(w, out)
+}

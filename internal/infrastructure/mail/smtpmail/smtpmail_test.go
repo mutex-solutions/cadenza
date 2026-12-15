@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mutex-solutions/cadenza/internal/account"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 )
 
 // New refuses addresses that aren't smtp:// or smtps:// and a missing sender.

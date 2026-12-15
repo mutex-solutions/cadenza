@@ -1,0 +1,203 @@
+package access_test
+
+import (
+	"net/url"
+	"slices"
+	"testing"
+
+	"github.com/mutex-solutions/cadenza/internal/usecase/access"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/spec"
+)
+
+const issuer = "https://id.acme.dev/realms/acme"
+
+// withSSO turns SSO on for acme.dev with an admin group.
+func withSSO(t *testing.T, e *signinEnv) {
+	t.Helper()
+	_, err := e.sg.SetSettings(ctx, e.owner, spec.SigninSettings{Passkey: true, EmailLink: true, SSO: &spec.SSOSettings{
+		On: true, Name: "Acme SSO", Issuer: issuer, ClientID: "cadenza", ClientSecret: "s3cret", Domains: []string{"acme.dev"},
+		AdminGroup: "cadenza-admins"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.sso.claims = access.SSOClaims{Issuer: issuer, Subject: "sub-mai", Email: "mai@acme.dev", EmailVerified: true, Name: "Mai"}
+}
+
+// ssoRound starts an SSO sign-in in c and comes back with code; the
+// provider answers with e.sso.claims, given the nonce it was sent.
+func ssoRound(t *testing.T, e *signinEnv, c access.Client, current kernel.OwnerID, code string) (access.Grant, string, error) {
+	t.Helper()
+	out, err := e.sg.SSOStart(ctx, c, current, spec.SSOStartInput{Return: "/settings"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, _ := url.Parse(out.URL)
+	if e.sso.claims.Nonce == "" {
+		e.sso.claims.Nonce = e.sso.lastReq.Nonce
+		defer func() { e.sso.claims.Nonce = "" }()
+	}
+	return e.sg.SSOFinish(ctx, c, u.Query().Get("state"), code)
+}
+
+func TestSSOFirstSignInMakesAMember(t *testing.T) {
+	e := newSigninEnv(t)
+	withSSO(t, e)
+	g, next, err := ssoRound(t, e, browser(), "", "good-code")
+	if err != nil || next != "/settings" || g.Device.Method != spec.MethodSSO || g.Device.Idle != access.SSOIdle {
+		t.Fatalf("sso sign-in: %+v %q %v", g, next, err)
+	}
+	if access.PKCEChallenge(e.sso.verifier) != e.sso.lastReq.CodeChallenge || e.sso.lastReq.CodeChallenge == "" {
+		t.Fatal("the code is redeemed with the verifier of the S256 challenge sent")
+	}
+	acct, _ := e.Store.Access().Account(ctx, g.Device.Account)
+	if acct.Role != access.AccountMember || acct.Email != "mai@acme.dev" || acct.ID == e.owner.Owner {
+		t.Fatalf("account = %+v", acct)
+	}
+	e.sso.claims.Email = "mai.new@acme.dev"
+	e.sso.claims.Groups = []string{"cadenza-admins"}
+	again, _, err := ssoRound(t, e, browser(), "", "good-code")
+	if err != nil || again.Device.Account != acct.ID {
+		t.Fatalf("matched by issuer and subject, not email: %+v %v", again, err)
+	}
+	if acct, _ = e.Store.Access().Account(ctx, acct.ID); acct.Role != access.AccountAdmin {
+		t.Fatal("the admin group makes an admin at sign-in")
+	}
+	e.sso.claims.Groups = nil
+	_, _, _ = ssoRound(t, e, browser(), "", "good-code")
+	if acct, _ = e.Store.Access().Account(ctx, acct.ID); acct.Role != access.AccountMember {
+		t.Fatal("leaving the admin group takes admin away at the next sign-in")
+	}
+}
+
+func TestSSORefusals(t *testing.T) {
+	e := newSigninEnv(t)
+	withSSO(t, e)
+	e.sso.claims.Nonce = "a nonce from another attempt"
+	_, _, err := ssoRound(t, e, browser(), "", "good-code")
+	wantKind(t, err, kernel.KindUnauthorized)
+	e.sso.claims.Nonce = ""
+
+	e.sso.claims.Issuer = "https://evil.example.com"
+	_, _, err = ssoRound(t, e, browser(), "", "good-code")
+	wantKind(t, err, kernel.KindUnauthorized)
+	e.sso.claims.Issuer = issuer
+
+	_, _, err = ssoRound(t, e, browser(), "", "bad-code")
+	wantKind(t, err, kernel.KindUnauthorized)
+
+	out, _ := e.sg.SSOStart(ctx, browser(), "", spec.SSOStartInput{Return: "//evil.example.com"})
+	u, _ := url.Parse(out.URL)
+	other := browser()
+	other.Binding = "another browser"
+	_, _, err = e.sg.SSOFinish(ctx, other, u.Query().Get("state"), "good-code")
+	wantKind(t, err, kernel.KindUnauthorized)
+
+	e.sso.claims.Email, e.sso.claims.Subject = "eve@other.dev", "sub-eve"
+	_, _, err = ssoRound(t, e, browser(), "", "good-code")
+	wantKind(t, err, kernel.KindForbidden)
+
+	if err := e.sg.SetEmail(ctx, e.owner.Owner, "boss@acme.dev"); err != nil {
+		t.Fatal(err)
+	}
+	e.sso.claims.Email, e.sso.claims.Subject = "boss@acme.dev", "sub-boss"
+	_, _, err = ssoRound(t, e, browser(), "", "good-code")
+	wantKind(t, err, kernel.KindConflict) // never matched by email alone
+	g, _, err := ssoRound(t, e, browser(), e.owner.Owner, "good-code")
+	if err != nil || g.Device.Account != e.owner.Owner {
+		t.Fatalf("signed in, the owner connects their SSO account: %+v %v", g, err)
+	}
+}
+
+func TestSSOOnlyKeepsTheOwnersRecovery(t *testing.T) {
+	e := newSigninEnv(t)
+	codes := e.addPasskey(t).RecoveryCodes
+	withSSO(t, e)
+	s, _ := e.sg.Settings(ctx)
+	s.SSO.Only = true
+	if _, err := e.sg.SetSettings(ctx, e.owner, s); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.sg.RecoverySignin(ctx, browser(), codes[0]); err != nil {
+		t.Fatalf("the owner can still recover with SSO only: %v", err)
+	}
+	g, _, err := ssoRound(t, e, browser(), "", "good-code")
+	if err != nil {
+		t.Fatal(err)
+	}
+	member := e.auth(t, g.Token)
+	if err := e.sg.SetEmail(ctx, member.Owner, "mai@acme.dev"); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.sg.EmailLink(ctx, browser(), "mai@acme.dev"); err != nil || len(e.SigninMail.Sent()) != 0 {
+		t.Fatalf("with SSO only, members get no email link: %v", err)
+	}
+	e.Clock.Advance(access.SSOIdle)
+	_, err = e.Access.Authenticate(ctx, g.Token)
+	wantKind(t, err, kernel.KindUnauthorized)
+}
+
+// appSignIn hands the owner's browser sign-in to an app and redeems it.
+func appSignIn(t *testing.T, e *signinEnv) spec.AppTokenOutput {
+	t.Helper()
+	verifier := kernel.NewSecret("")
+	code, err := e.sg.AppCode(ctx, e.owner, spec.AppCodeInput{Challenge: access.PKCEChallenge(verifier), Redirect: "cadenza://signin"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, _ := url.Parse(code.URL)
+	in := spec.AppTokenInput{Grant: spec.GrantCode, Code: u.Query().Get("code"), Verifier: "not the verifier", DeviceName: "Pixel 9"}
+	_, err = e.sg.AppToken(ctx, browser(), in)
+	wantKind(t, err, kernel.KindUnauthorized)
+	code, _ = e.sg.AppCode(ctx, e.owner, spec.AppCodeInput{Challenge: access.PKCEChallenge(verifier), Redirect: "cadenza://signin"})
+	u, _ = url.Parse(code.URL)
+	in.Code, in.Verifier = u.Query().Get("code"), verifier
+	out, err := e.sg.AppToken(ctx, browser(), in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.sg.AppToken(ctx, browser(), in); !kernel.Is(err, kernel.KindUnauthorized) {
+		t.Fatalf("a code works once: %v", err)
+	}
+	return out
+}
+
+func TestAppCodeAndRenewal(t *testing.T) {
+	e := newSigninEnv(t)
+	_, err := e.sg.AppCode(ctx, e.owner, spec.AppCodeInput{Challenge: access.PKCEChallenge("v"), Redirect: "https://evil.example.com/cb"})
+	wantKind(t, err, kernel.KindInvalid)
+	first := appSignIn(t, e)
+	if p := e.auth(t, first.AccessToken); p.Owner != e.owner.Owner {
+		t.Fatal("the app is the owner")
+	}
+	e.Clock.Advance(access.AppAccessTTL)
+	_, err = e.Access.Authenticate(ctx, first.AccessToken)
+	wantKind(t, err, kernel.KindUnauthorized)
+	second, err := e.sg.AppToken(ctx, browser(), spec.AppTokenInput{Grant: spec.GrantRefresh, RefreshToken: first.RefreshToken})
+	if err != nil || second.RefreshToken == first.RefreshToken {
+		t.Fatalf("renewal gives a new refresh token: %v", err)
+	}
+	e.auth(t, second.AccessToken)
+	list, _ := e.sg.Devices(ctx, e.owner)
+	if !slices.ContainsFunc(list.Devices, func(d spec.SigninDevice) bool { return d.Name == "Pixel 9" && d.Kind == access.DeviceApp }) {
+		t.Fatalf("the app is a signed-in device: %+v", list)
+	}
+}
+
+func TestRefreshTokenReuseSignsTheDeviceOut(t *testing.T) {
+	e := newSigninEnv(t)
+	first := appSignIn(t, e)
+	second, err := e.sg.AppToken(ctx, browser(), spec.AppTokenInput{Grant: spec.GrantRefresh, RefreshToken: first.RefreshToken})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = e.sg.AppToken(ctx, browser(), spec.AppTokenInput{Grant: spec.GrantRefresh, RefreshToken: first.RefreshToken})
+	wantKind(t, err, kernel.KindUnauthorized)
+	_, err = e.Access.Authenticate(ctx, second.AccessToken)
+	wantKind(t, err, kernel.KindUnauthorized)
+	_, err = e.sg.AppToken(ctx, browser(), spec.AppTokenInput{Grant: spec.GrantRefresh, RefreshToken: second.RefreshToken})
+	wantKind(t, err, kernel.KindUnauthorized)
+	if k := e.logKinds(t); !slices.Contains(k, spec.LogTokenReuse) {
+		t.Fatalf("reuse is in the security log: %v", k)
+	}
+}

@@ -5,10 +5,10 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/mutex-solutions/cadenza/internal/access"
-	"github.com/mutex-solutions/cadenza/internal/eventlog"
+	"github.com/mutex-solutions/cadenza/internal/usecase/access"
+	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/permission"
+	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
 
 // raceCalls is how many requests run at once in the race tests.

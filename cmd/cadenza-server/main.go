@@ -13,7 +13,7 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/mutex-solutions/cadenza/internal/server"
+	"github.com/mutex-solutions/cadenza/internal/adapters/server"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/backup"
 )
 

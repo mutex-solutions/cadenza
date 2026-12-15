@@ -15,7 +15,7 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
-COPY --from=web /src/web/apps/web/dist/ internal/server/webapp/dist/
+COPY --from=web /src/web/apps/web/dist/ internal/adapters/webapp/dist/
 ARG VERSION=dev
 RUN CGO_ENABLED=0 go build -tags nodynamic -ldflags "-s -w -X main.Version=${VERSION}" -o /cadenza-server ./cmd/cadenza-server
 # An empty data folder owned by the distroless "nonroot" user (65532), so a

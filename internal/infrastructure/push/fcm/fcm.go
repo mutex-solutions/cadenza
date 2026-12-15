@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/notify"
+	"github.com/mutex-solutions/cadenza/internal/usecase/notify"
 )
 
 // DefaultEndpoint is the FCM API base URL.

@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/permission"
+	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 

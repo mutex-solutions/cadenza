@@ -83,7 +83,7 @@ bench-server:
 # server sends those and inflates the .gz for clients that accept neither.
 web:
 	cd web && pnpm install --frozen-lockfile && pnpm --filter @cadenza/web build
-	rm -rf internal/server/webapp/dist && mkdir -p internal/server/webapp/dist
-	cp -r web/apps/web/dist/. internal/server/webapp/dist/
-	node web/tools/bundle-size/src/cli.ts prune internal/server/webapp/dist
-	touch internal/server/webapp/dist/.gitkeep
+	rm -rf internal/adapters/webapp/dist && mkdir -p internal/adapters/webapp/dist
+	cp -r web/apps/web/dist/. internal/adapters/webapp/dist/
+	node web/tools/bundle-size/src/cli.ts prune internal/adapters/webapp/dist
+	touch internal/adapters/webapp/dist/.gitkeep

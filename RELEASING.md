@@ -59,7 +59,7 @@ What a release may change, and how long older clients keep working:
   saying the new name, and is left out of help and the agent guide (`renamed` in `internal/cli/app.go`,
   `RenamedTo` in `internal/spec/commands.go`). The release after that removes it and says so in its notes.
 - **Older CLIs keep working** against newer servers within those limits. When a release needs a newer CLI,
-  raise `DefaultMinCLIVersion` in `internal/server/config.go` (never past a release that is at least 90 days old
+  raise `DefaultMinCLIVersion` in `internal/adapters/server/config.go` (never past a release that is at least 90 days old
   unless a security fix requires it) and say so in the release notes. Every call from an older CLI then fails with
   one line: `this cadenza is 0.1.7; the server (0.3.0) needs 0.2.0 or newer`, and the fix is `cadenza upgrade`
   (or the install command, for CLIs from before `cadenza upgrade`). `GET /v1/version` stays open, so

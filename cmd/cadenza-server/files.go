@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/server"
+	"github.com/mutex-solutions/cadenza/internal/adapters/server"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 

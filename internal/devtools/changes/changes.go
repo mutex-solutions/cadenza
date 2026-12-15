@@ -79,11 +79,11 @@ var rules = []rule{
 	{regexp.MustCompile(`^scripts/android-e2e\.sh$|^\.github/workflows/android(-e2e)?\.yml$`), []Area{Android, E2E}},
 	// The API the phone and the agents call: the phone flow runs on it too,
 	// until the merge queue (which runs the flow for every Go change) is on.
-	{regexp.MustCompile(`^internal/(spec|server/httpapi|mcptools)/`), []Area{E2E}},
+	{regexp.MustCompile(`^internal/(spec|adapters/httpapi|mcptools)/`), []Area{E2E}},
 	// Code that behaves differently per operating system, the packages the
 	// CLI is built from, and dependency changes, which can bring in code
 	// that does.
-	{regexp.MustCompile(`^internal/(cli|bench/harness|adapter/diskblob|media|kernel|spec|template|mcptools|guide)/|^cmd/cadenza/|^go\.(mod|sum)$`), []Area{MacOS}},
+	{regexp.MustCompile(`^internal/(cli|bench/harness|infrastructure/blob/diskblob|media|kernel|spec|template|mcptools|guide)/|^cmd/cadenza/|^go\.(mod|sum)$`), []Area{MacOS}},
 	{regexp.MustCompile(`_(darwin|windows|unix|linux|other|bsd)(_test)?\.go$`), []Area{MacOS}},
 }
 

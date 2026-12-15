@@ -112,10 +112,10 @@ func TestRenamedFollowsMovedFiles(t *testing.T) {
 		`internal/review/agent\.go$ \(\*Service\)\.Ask`:   0,
 		"file-lines internal/other.go":                    600,
 	}
-	got := before.Renamed(map[string]string{"internal/review/agent.go": "internal/library/agent.go"})
+	got := before.Renamed(map[string]string{"internal/review/agent.go": "internal/usecase/library/agent.go"})
 	want := Entries{
-		"func-lines internal/library/agent.go Service.Ask": 97,
-		`internal/library/agent\.go$ \(\*Service\)\.Ask`:   0,
+		"func-lines internal/usecase/library/agent.go Service.Ask": 97,
+		`internal/usecase/library/agent\.go$ \(\*Service\)\.Ask`:   0,
 		"file-lines internal/other.go":                     600,
 	}
 	if !reflect.DeepEqual(got, want) {

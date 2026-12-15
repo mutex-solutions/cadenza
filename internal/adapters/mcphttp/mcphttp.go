@@ -1,0 +1,199 @@
+// Package mcphttp serves Cadenza's MCP tools over Streamable HTTP at /mcp,
+// for cloud agents with nothing installed (plan D3). Callers authenticate
+// with a session key as a Bearer token; files are uploaded by signed link
+// (the upload tool) before they are shown.
+package mcphttp
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/mutex-solutions/cadenza/internal/usecase/access"
+	"github.com/mutex-solutions/cadenza/internal/usecase/catalog"
+	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
+	"github.com/mutex-solutions/cadenza/internal/usecase/files"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
+	"github.com/mutex-solutions/cadenza/internal/mcptools"
+	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/spec"
+)
+
+// Deps are the services the tools call.
+type Deps struct {
+	Access  *access.Service
+	Library *library.Service
+	Files   *files.Service
+	Catalog *catalog.Service
+	Bus     *eventlog.Bus
+	Version string
+}
+
+type principalKey struct{}
+
+// New returns the /mcp handler.
+func New(d Deps) http.Handler {
+	h := mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
+		p, _ := r.Context().Value(principalKey{}).(*access.Principal)
+		s := mcp.NewServer(&mcp.Implementation{Name: "cadenza", Version: d.Version}, &mcp.ServerOptions{Instructions: mcptools.Instructions})
+		mcptools.Register(s, &backend{d: d, p: p}, true)
+		return s
+	}, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		token, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		p, err := d.Access.Authenticate(r.Context(), strings.TrimSpace(token))
+		if err != nil || p.Role != access.RoleSession {
+			w.Header().Set("WWW-Authenticate", `Bearer realm="cadenza"`)
+			http.Error(w, "a Cadenza session key is required as a Bearer token", http.StatusUnauthorized)
+			return
+		}
+		h.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), principalKey{}, p)))
+	})
+}
+
+// backend runs tools as one agent session, calling the services directly.
+type backend struct {
+	d Deps
+	p *access.Principal
+}
+
+func (b *backend) actor() library.Actor {
+	return library.Actor{Owner: b.p.Owner, SessionID: b.p.SessionID, MachineID: b.p.MachineID, MachineName: b.p.MachineName, Agent: b.p.Agent}
+}
+
+func (b *backend) Show(ctx context.Context, in mcptools.ShowArgs) (any, error) {
+	if len(in.Files) > 0 {
+		return nil, kernel.Invalid("this server cannot read files on your machine").
+			WithFix("upload them with the upload tool and pass file_refs, or run `cadenza mcp` locally")
+	}
+	show := spec.ShowInput{ThreadID: in.ThreadID, NewThread: in.NewThread, Title: in.Title, Summary: in.Summary, Notify: in.NotifyTitle,
+		Review: in.Review}
+	if in.Template != "" {
+		show.Attachments = append(show.Attachments, spec.Attachment{Template: in.Template, Data: in.DataJSON()})
+	}
+	for i := range in.FileRefs {
+		f := in.FileRefs[i]
+		show.Attachments = append(show.Attachments, spec.Attachment{File: &f})
+	}
+	show.RetryID = mcptools.RetryID(in)
+	return b.d.Library.Show(ctx, b.actor(), show)
+}
+
+func (b *backend) Ask(ctx context.Context, in spec.AskInput) (any, error) {
+	return b.d.Library.Ask(ctx, b.actor(), in)
+}
+
+// Wait polls the question until it changes or d passes.
+func (b *backend) Wait(ctx context.Context, id string, d time.Duration) (any, error) {
+	deadline := time.Now().Add(d)
+	for {
+		out, _, err := b.d.Library.QuestionState(ctx, b.actor(), id)
+		if err == nil && out.Answer != nil {
+			// A cloud agent gets files by signed link itself: delivered now.
+			// Taken back at that moment: the question is open again.
+			if err = b.d.Library.AckReplies(ctx, b.actor(), 0, []string{out.Answer.ID}); kernel.Is(err, kernel.KindNotFound) {
+				out, err = spec.WaitOutput{QuestionID: out.QuestionID, Status: spec.QuestionOpen}, nil
+			}
+		}
+		if err != nil || out.Status != spec.QuestionOpen || !time.Now().Before(deadline) {
+			return out, err
+		}
+		select {
+		case <-ctx.Done():
+			return out, nil
+		case <-time.After(min(time.Second, time.Until(deadline))):
+		}
+	}
+}
+
+// Responses returns and acknowledges new replies; a cloud agent downloads
+// any files from the signed links itself.
+func (b *backend) Responses(ctx context.Context) (any, error) {
+	out, err := b.d.Library.Responses(ctx, b.actor())
+	if err != nil {
+		return nil, err
+	}
+	if len(out.Items) > 0 || len(out.Updates) > 0 {
+		if err := b.d.Library.Acknowledge(ctx, b.actor(), mcptools.Acknowledgement(out)); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+func (b *backend) Reply(ctx context.Context, id, text string) (any, error) {
+	return map[string]bool{"ok": true}, b.d.Library.AgentReply(ctx, b.actor(), id, text)
+}
+
+func (b *backend) Done(ctx context.Context, threadID, summary string) (any, error) {
+	return map[string]bool{"ok": true}, b.d.Library.Done(ctx, b.actor(), threadID, summary)
+}
+
+func (b *backend) Threads(ctx context.Context) (any, error) {
+	return b.d.Library.AgentThreads(ctx, b.actor())
+}
+
+func (b *backend) List(ctx context.Context) (any, error) {
+	return b.d.Library.Artifacts(ctx, b.actor())
+}
+
+// Open reads an artifact or asks for it; a cloud agent gets its files by
+// signed link itself, so the version it read is acknowledged at once.
+func (b *backend) Open(ctx context.Context, in mcptools.OpenArgs) (any, error) {
+	out, err := mcptools.Open(ctx, opener{b: b}, in.Artifact, in.Reason, in.Wait())
+	if err != nil || out.Content == nil || out.Content.Version == 0 {
+		return out, err
+	}
+	return out, b.d.Library.Acknowledge(ctx, b.actor(), mcptools.OpenedVersion(out.Content))
+}
+
+// opener reaches artifacts through the library as the backend's session.
+type opener struct{ b *backend }
+
+func (o opener) List(ctx context.Context) (spec.ArtifactList, error) {
+	return o.b.d.Library.Artifacts(ctx, o.b.actor())
+}
+
+func (o opener) Read(ctx context.Context, id string) (spec.ArtifactContent, error) {
+	return o.b.d.Library.ReadArtifact(ctx, o.b.actor(), id)
+}
+
+func (o opener) Request(ctx context.Context, id, reason string) (spec.OpenRequestOutput, error) {
+	return o.b.d.Library.RequestAccess(ctx, o.b.actor(), id, reason)
+}
+
+// RequestState polls the request until the owner answers or d passes.
+func (o opener) RequestState(ctx context.Context, id string, d time.Duration) (spec.OpenRequestOutput, error) {
+	deadline := time.Now().Add(d)
+	for {
+		out, err := o.b.d.Library.AccessRequestState(ctx, o.b.actor(), id)
+		if err != nil || out.Status != spec.OpenWaiting || !time.Now().Before(deadline) {
+			return out, err
+		}
+		select {
+		case <-ctx.Done():
+			return out, nil
+		case <-time.After(min(time.Second, time.Until(deadline))):
+		}
+	}
+}
+
+func (b *backend) Templates(ctx context.Context, name string) (any, error) {
+	if name != "" {
+		return b.d.Catalog.Get(ctx, b.p.Owner, name)
+	}
+	return b.d.Catalog.List(ctx, b.p.Owner)
+}
+
+func (b *backend) MakeTemplate(ctx context.Context, def json.RawMessage) (any, error) {
+	return b.d.Catalog.Make(ctx, b.p.Owner, catalog.SourceAgent, def)
+}
+
+func (b *backend) Upload(ctx context.Context, refs []media.FileRef) (any, error) {
+	return b.d.Library.AgentPrepareUpload(ctx, b.actor(), refs)
+}

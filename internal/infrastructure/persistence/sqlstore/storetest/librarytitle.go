@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/mutex-solutions/cadenza/internal/library"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
 // testSearchFollowsTitle renames a thread (title only, then again after a

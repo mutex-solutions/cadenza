@@ -11,7 +11,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/sqlite/db"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/legal"
+	"github.com/mutex-solutions/cadenza/internal/usecase/legal"
 )
 
 // Legal returns the repo for package legal.

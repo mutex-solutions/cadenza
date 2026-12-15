@@ -156,7 +156,7 @@ and unit tests in about 3, and a docs-only change in about one. A change that sl
   `go.mod`) and on every push to main. macOS runners are scarce: jobs have waited over 15 minutes for one,
   and a job that never got one fails **CI passed** (re-run it).
 - **The phone e2e flow** runs on pull requests that touch the phone app, the packages it uses, or the API
-  surface the phone and agents call (`internal/spec`, `internal/server/httpapi`, `internal/mcptools`). The
+  surface the phone and agents call (`internal/spec`, `internal/adapters/httpapi`, `internal/mcptools`). The
   merge queue also runs it for every Go change, so a server change that breaks the phone does not reach
   main; until the queue is on, other server changes are caught by the run on main.
 - **Fail fast.** Lint runs first, in parallel per part; tests wait for it.
