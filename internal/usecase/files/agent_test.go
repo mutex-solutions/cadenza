@@ -9,8 +9,7 @@ import (
 )
 
 // An agent learns nothing from a hash: a stored file it didn't post first
-// gets a signed upload like a new one, whatever size it claims. The session
-// whose post confirms a file first is its uploader.
+// gets a signed upload like a new one, whatever size it claims.
 func TestPrepareAndConfirmAgentUpload(t *testing.T) {
 	s, _, blobs := newSvc()
 	ctx := context.Background()
@@ -27,6 +26,13 @@ func TestPrepareAndConfirmAgentUpload(t *testing.T) {
 	if use, _ := s.FileUse(ctx, "o_1", shaA, "s_1"); !use.Stored || use.Mine {
 		t.Fatalf("someone else's file: %+v", use)
 	}
+}
+
+// The session whose post confirms a file first is its uploader; only it
+// sees the file as existing.
+func TestFirstPosterIsTheUploader(t *testing.T) {
+	s, _, blobs := newSvc()
+	ctx := context.Background()
 	if _, err := s.PrepareAgentUpload(ctx, "o_1", "s_1", []media.FileRef{ref(shaB, 5)}); err != nil {
 		t.Fatal(err)
 	}
