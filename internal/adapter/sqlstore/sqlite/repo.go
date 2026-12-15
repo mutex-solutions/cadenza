@@ -26,18 +26,15 @@ import (
 // Store is the database. Its domain views (Access, Library, …) satisfy each
 // domain's Store interface.
 type Store struct {
-	db *sql.DB
-	q  *db.Queries
+	p *sqlstore.Pools // reads, writes and transactions, each to its pool
+	q *db.Queries
 }
 
-// DB exposes the underlying handle (for health checks and tests).
-func (s *Store) DB() *sql.DB { return s.db }
-
 // Close closes the database.
-func (s *Store) Close() error { return s.db.Close() }
+func (s *Store) Close() error { return s.p.Close() }
 
 // Ping checks the database is reachable.
-func (s *Store) Ping(ctx context.Context) error { return s.db.PingContext(ctx) }
+func (s *Store) Ping(ctx context.Context) error { return s.p.Ping(ctx) }
 
 // repo runs queries on the database or inside one transaction.
 type repo struct{ q *db.Queries }
@@ -45,10 +42,11 @@ type repo struct{ q *db.Queries }
 func (s *Store) base() *repo { return &repo{q: s.q} }
 
 func (s *Store) inTx(ctx context.Context, fn func(*repo) error) error {
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, done, err := s.p.Begin(ctx)
 	if err != nil {
 		return kernel.Internal(err, "begin transaction")
 	}
+	defer done()
 	if err := fn(&repo{q: s.q.WithTx(tx)}); err != nil {
 		tx.Rollback()
 		return err
@@ -518,62 +516,6 @@ func (r *repo) ListPosts(ctx context.Context, owner kernel.OwnerID, threadID str
 		post := toPost(p)
 		post.Attachments = byPost[p.ID]
 		out = append(out, post)
-	}
-	return out, nil
-}
-
-// ---- library: questions
-
-func toQuestion(q db.Question) (*library.Question, error) {
-	choices, err := fromJSON[[]string](q.Choices)
-	if err != nil {
-		return nil, kernel.Internal(err, "decode choices")
-	}
-	return &library.Question{ID: q.ID, Owner: kernel.OwnerID(q.OwnerID), ThreadID: q.ThreadID, PostID: q.PostID, SessionID: q.SessionID,
-		Text: q.Text, TextHTML: q.TextHtml, Choices: choices, Waiting: q.Waiting, NotifyTitle: q.NotifyTitle, Status: q.Status,
-		ReplacedBy: q.ReplacedBy, RetryID: q.RetryID, CreatedAt: tm(q.CreatedAt), ClosedAt: nullTime(q.ClosedAt)}, nil
-}
-
-func (r *repo) CreateQuestion(ctx context.Context, q *library.Question) error {
-	return wrap(r.q.CreateQuestion(ctx, db.CreateQuestionParams{ID: q.ID, OwnerID: string(q.Owner), ThreadID: q.ThreadID, PostID: q.PostID,
-		SessionID: q.SessionID, Text: q.Text, TextHtml: q.TextHTML, Choices: toJSON(q.Choices), Waiting: q.Waiting,
-		NotifyTitle: q.NotifyTitle, Status: q.Status, ReplacedBy: q.ReplacedBy, RetryID: q.RetryID, CreatedAt: ms(q.CreatedAt),
-		ClosedAt: nullMS(q.ClosedAt)}), "create question")
-}
-
-func (r *repo) GetQuestion(ctx context.Context, owner kernel.OwnerID, id string) (*library.Question, error) {
-	q, err := r.q.GetQuestion(ctx, db.GetQuestionParams{OwnerID: string(owner), ID: id})
-	if err := notFound(err, "question"); err != nil {
-		return nil, err
-	}
-	return toQuestion(q)
-}
-
-func (r *repo) GetQuestionByRetry(ctx context.Context, owner kernel.OwnerID, sessionID, retryID string) (*library.Question, error) {
-	q, err := r.q.GetQuestionByRetry(ctx, db.GetQuestionByRetryParams{OwnerID: string(owner), SessionID: sessionID, RetryID: retryID})
-	if err := notFound(err, "question"); err != nil {
-		return nil, err
-	}
-	return toQuestion(q)
-}
-
-func (r *repo) UpdateQuestion(ctx context.Context, q *library.Question) error {
-	return wrap(r.q.UpdateQuestion(ctx, db.UpdateQuestionParams{ID: q.ID, Status: q.Status, ReplacedBy: q.ReplacedBy,
-		ClosedAt: nullMS(q.ClosedAt)}), "update question")
-}
-
-func (r *repo) ListQuestions(ctx context.Context, owner kernel.OwnerID, threadID string) ([]library.Question, error) {
-	qs, err := r.q.ListQuestions(ctx, db.ListQuestionsParams{OwnerID: string(owner), ThreadID: threadID})
-	if err != nil {
-		return nil, wrap(err, "list questions")
-	}
-	out := make([]library.Question, 0, len(qs))
-	for _, q := range qs {
-		qq, err := toQuestion(q)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, *qq)
 	}
 	return out, nil
 }

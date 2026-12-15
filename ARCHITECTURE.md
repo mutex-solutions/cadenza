@@ -76,7 +76,7 @@ and give it a `no-internals-of-…` rule.
 | `internal/files` | context | Content-addressed files and their limits. |
 | `internal/notify` | context | Notifications and push devices. |
 | `internal/eventlog` | context | The numbered change log every change appends to, and the live event bus. |
-| `internal/adapter/sqlstore` | adapter | SQL storage: `sqlite` and `postgres` (generated from `sqlite`), one conformance suite (`storetest`). |
+| `internal/adapter/sqlstore` | adapter | SQL storage: `sqlite` and `postgres` (generated from `sqlite`), one conformance suite (`storetest`). On SQLite, writes queue in Go for one writer connection, reads use their own pool, and a background checkpointer keeps the write-ahead log short. |
 | `internal/adapter/diskblob`, `internal/adapter/s3` | adapter | File storage on disk or S3. |
 | `internal/adapter/webpush`, `expopush`, `fcm` | adapter | Push providers. |
 | `internal/adapter/markdown` | adapter | Markdown rendering. |

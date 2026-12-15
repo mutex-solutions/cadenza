@@ -109,8 +109,8 @@ func TestGraceful(t *testing.T) {
 
 func TestSettled(t *testing.T) {
 	base := counts{goroutines: 10, conns: 1}
-	if !settled(base, counts{goroutines: 15, conns: 4}) || settled(base, counts{goroutines: 16, conns: 1}) ||
-		settled(base, counts{goroutines: 10, conns: 5}) {
+	if !settled(base, counts{goroutines: 15, conns: 5}) || settled(base, counts{goroutines: 16, conns: 1}) ||
+		settled(base, counts{goroutines: 10, conns: 6}) {
 		t.Fatal("settle rule wrong")
 	}
 }

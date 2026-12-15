@@ -38,7 +38,7 @@ func (s *Store) ClaimWriter(ctx context.Context) (release func() error, err erro
 func (s *Store) filePath(ctx context.Context) (string, error) {
 	var seq int
 	var name, file string
-	if err := s.db.QueryRowContext(ctx, "PRAGMA database_list").Scan(&seq, &name, &file); err != nil {
+	if err := s.p.Write.QueryRowContext(ctx, "PRAGMA database_list").Scan(&seq, &name, &file); err != nil {
 		return "", fmt.Errorf("find the database file: %w", err)
 	}
 	return file, nil

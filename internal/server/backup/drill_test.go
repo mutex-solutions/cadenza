@@ -396,3 +396,46 @@ func TestRestoreRefusals(t *testing.T) {
 		}
 	})
 }
+
+// Rows come with their thread counts; the count triggers must not add the
+// posts again, whatever order the tables load in (#39's counts).
+func TestPostgresRestoreKeepsTheCounts(t *testing.T) {
+	admin := os.Getenv("CADENZA_TEST_POSTGRES")
+	if admin == "" {
+		t.Skip("CADENZA_TEST_POSTGRES not set")
+	}
+	eng := postgresEngine(admin)
+	src, dst := eng.fresh(t, "counts_src"), eng.fresh(t, "counts_dst")
+	st := eng.open(t, src)
+	seed(t, st, src.BlobDir, "counted")
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	v, tables, err := postgres.Snapshot(ctx, src.Database, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Threads first, so every post and question insert finds its thread.
+	slices.SortStableFunc(tables, func(a, b string) int {
+		return boolInt(b == "threads") - boolInt(a == "threads")
+	})
+	if err := postgres.Restore(ctx, dst.Database, postgres.RestoreInput{Dir: dir, Tables: tables, SchemaVersion: v}); err != nil {
+		t.Fatal(err)
+	}
+	want, got := tableRows(t, eng.raw(t, src), "threads"), tableRows(t, eng.raw(t, dst), "threads")
+	if !slices.Equal(want, got) {
+		t.Fatalf("threads differ after restore:\n src %v\n dst %v", want, got)
+	}
+	var posts int
+	if err := eng.raw(t, dst).QueryRow(`SELECT post_count FROM threads`).Scan(&posts); err != nil || posts != 1 {
+		t.Fatalf("post_count %d %v", posts, err)
+	}
+}
+
+func boolInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}

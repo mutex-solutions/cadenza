@@ -6,6 +6,7 @@ import (
 	"runtime"
 	"sort"
 
+	"github.com/mutex-solutions/cadenza/internal/adapter/sqlstore/sqlite"
 	"github.com/mutex-solutions/cadenza/internal/server/observe"
 )
 
@@ -49,7 +50,7 @@ func (m *metrics) families() []observe.Family {
 	g := func(name, help string, v float64) observe.Family {
 		return observe.Family{Name: name, Type: "gauge", Help: help, Samples: []observe.Sample{{Value: v}}}
 	}
-	fams := m.poolFamilies()
+	fams := append(m.poolFamilies(), m.walFamilies()...)
 	return append(fams,
 		g("cadenza_bus_subscribers", "Live event bus subscriptions (streams, waiting agents, notifications).", float64(bus.Subscribers)),
 		g("cadenza_bus_open_batches", "Writes whose transaction has not ended.", float64(bus.OpenBatches)),
@@ -62,6 +63,38 @@ func (m *metrics) families() []observe.Family {
 		observe.Family{Name: "cadenza_build_info", Type: "gauge", Help: "The running build; always 1.",
 			Samples: []observe.Sample{{Labels: []string{"version", m.version, "go_version", runtime.Version()}, Value: 1}}},
 	)
+}
+
+// walReporter is a store that checkpoints a write-ahead log (SQLite).
+type walReporter interface {
+	WALStats() (sqlite.WALStats, bool)
+}
+
+// walFamilies are SQLite's checkpointer counters; none for Postgres or an
+// in-memory database.
+func (m *metrics) walFamilies() []observe.Family {
+	w, ok := m.s.store.(walReporter)
+	if !ok {
+		return nil
+	}
+	st, ok := w.WALStats()
+	if !ok {
+		return nil
+	}
+	failing := 0.0
+	if st.Failing {
+		failing = 1
+	}
+	one := func(name, typ, help string, v float64) observe.Family {
+		return observe.Family{Name: name, Type: typ, Help: help, Samples: []observe.Sample{{Value: v}}}
+	}
+	return []observe.Family{
+		one("cadenza_sqlite_wal_pages", "gauge", "Pages in the SQLite write-ahead log at the last checkpoint.", float64(st.LogPages)),
+		one("cadenza_sqlite_checkpoints_total", "counter", "SQLite checkpoint passes.", float64(st.Checkpoints)),
+		one("cadenza_sqlite_wal_restarts_total", "counter", "Times the SQLite write-ahead log was restarted.", float64(st.Restarts)),
+		one("cadenza_sqlite_checkpoint_failures_total", "counter", "SQLite checkpoint passes that failed.", float64(st.Failures)),
+		one("cadenza_sqlite_checkpoint_failing", "gauge", "1 while the last SQLite checkpoint failed.", failing),
+	}
 }
 
 // poolFamilies are the database connection pools, one sample per pool.

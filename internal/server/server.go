@@ -85,7 +85,7 @@ func New(ctx context.Context, cfg Config, version string, log *slog.Logger, opts
 	for _, opt := range opts {
 		opt(&o)
 	}
-	st, err := openStore(ctx, cfg, o.wrapDriver)
+	st, err := openStore(ctx, cfg, o.wrapDriver, log)
 	if err != nil {
 		return nil, err
 	}
@@ -108,14 +108,14 @@ func New(ctx context.Context, cfg Config, version string, log *slog.Logger, opts
 	return s, nil
 }
 
-func openStore(ctx context.Context, cfg Config, wrap sqlstore.DriverWrapper) (store, error) {
+func openStore(ctx context.Context, cfg Config, wrap sqlstore.DriverWrapper, log *slog.Logger) (store, error) {
 	if path, ok := strings.CutPrefix(cfg.Database, "sqlite:"); ok {
 		if path != ":memory:" {
 			if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 				return nil, fmt.Errorf("create database folder: %w", err)
 			}
 		}
-		return sqlite.OpenWrapped(ctx, path, wrap)
+		return sqlite.OpenWrapped(ctx, path, wrap, log)
 	}
 	return postgres.OpenWrapped(ctx, cfg.Database, wrap)
 }

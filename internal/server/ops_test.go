@@ -104,7 +104,8 @@ func TestMetricsNeedTheToken(t *testing.T) {
 		t.Fatalf("%d %v", res.StatusCode, res.Header)
 	}
 	for _, want := range []string{`cadenza_http_requests_total{route="GET /v1/version",status="200"} 1`,
-		`cadenza_db_open_connections{pool="main"}`, "cadenza_bus_subscribers ", "cadenza_bus_lag_events 0", "cadenza_sse_streams 0",
+		`cadenza_db_open_connections{pool="write"}`, `cadenza_db_open_connections{pool="read"}`,
+		"cadenza_sqlite_wal_pages ", "cadenza_sqlite_checkpoints_total ", "cadenza_sqlite_checkpoint_failing 0", "cadenza_bus_subscribers ", "cadenza_bus_lag_events 0", "cadenza_sse_streams 0",
 		"go_goroutines ", `cadenza_build_info{version="0.9.1",go_version="go`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("metrics lack %s", want)

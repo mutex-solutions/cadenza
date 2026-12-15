@@ -132,7 +132,9 @@ same volume and environment, e.g.
 - **`GET /healthz`** checks that the database reads and writes and that file storage works (a file written and
   removed on disk, or the bucket answering). It answers `200` with
   `{"database":"ok","status":"ok","storage":"ok"}`, or `503` with the failing part marked `failing`. Causes go to
-  the log, never to the answer. A result is reused for 2 seconds and each check times out after 3, so probing it
+  the log, never to the answer. On SQLite the database check also fails while the server cannot checkpoint the
+  write-ahead log (copy it into the database file, every second, and restart it when it is long), for example when
+  reads that never finish keep it in use; the log says why. A result is reused for 2 seconds and each check times out after 3, so probing it
   often is cheap.
 - **Request logs:** one line per request with `request_id`, `method`, `route` (the pattern, such as
   `GET /v1/threads/{id}`, never the path with its ids), `status`, `duration_ms` and `bytes`. Query strings,

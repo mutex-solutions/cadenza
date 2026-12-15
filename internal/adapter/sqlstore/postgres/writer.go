@@ -21,7 +21,7 @@ func (s *Store) ClaimWriter(ctx context.Context) (release func() error, err erro
 	if err := s.checkEventSequence(ctx); err != nil {
 		return nil, err
 	}
-	conn, err := s.db.Conn(ctx)
+	conn, err := s.p.Write.Conn(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("claim database: %w", err)
 	}
@@ -43,7 +43,7 @@ func (s *Store) ClaimWriter(ctx context.Context) (release func() error, err erro
 // two connections would then hand out numbers out of order.
 func (s *Store) checkEventSequence(ctx context.Context) error {
 	var cache int64
-	err := s.db.QueryRowContext(ctx,
+	err := s.p.Write.QueryRowContext(ctx,
 		"SELECT seqcache FROM pg_sequence WHERE seqrelid = pg_get_serial_sequence('events', 'seq')::regclass").Scan(&cache)
 	if err != nil {
 		return fmt.Errorf("check the events sequence: %w", err)

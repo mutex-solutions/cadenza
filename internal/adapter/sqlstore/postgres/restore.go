@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 
@@ -48,7 +49,7 @@ func Restore(ctx context.Context, url string, in RestoreInput) (err error) {
 	if err := emptyDatabase(ctx, conn, in.Force); err != nil {
 		return err
 	}
-	if err := sqlstore.MigrateTo(ctx, st.db, "postgres", in.SchemaVersion); err != nil {
+	if err := sqlstore.MigrateTo(ctx, st.p.Write, "postgres", in.SchemaVersion); err != nil {
 		return err
 	}
 	built, err := listTables(ctx, conn)
@@ -61,7 +62,7 @@ func Restore(ctx context.Context, url string, in RestoreInput) (err error) {
 	if err := load(ctx, conn, in); err != nil {
 		return err
 	}
-	return sqlstore.Migrate(ctx, st.db, "postgres")
+	return sqlstore.Migrate(ctx, st.p.Write, "postgres")
 }
 
 // connect opens the database without migrating it: the schema is rebuilt
@@ -74,13 +75,13 @@ func connect(ctx context.Context, url string) (*Store, error) {
 	if err := sdb.PingContext(ctx); err != nil {
 		return nil, errors.Join(fmt.Errorf("open postgres: %w", err), sdb.Close())
 	}
-	return &Store{db: sdb}, nil
+	return &Store{p: sqlstore.SharedPool(sdb)}, nil
 }
 
 // claim takes the advisory lock a running server holds, without the event
 // sequence check (the events table may not exist yet).
 func (s *Store) claim(ctx context.Context) (func() error, error) {
-	conn, err := s.db.Conn(ctx)
+	conn, err := s.p.Write.Conn(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("claim database: %w", err)
 	}
@@ -150,26 +151,64 @@ func emptyDatabase(ctx context.Context, conn *pgx.Conn, force bool) error {
 			return fmt.Errorf("move table %s aside: %w", t, err)
 		}
 	}
+	return moveFunctions(ctx, conn, keep)
+}
+
+// moveFunctions moves the schema's functions (the count triggers') aside
+// with the tables, so the migrations can create them again.
+func moveFunctions(ctx context.Context, conn *pgx.Conn, keep string) error {
+	rows, err := conn.Query(ctx, `SELECT p.oid::regprocedure::text FROM pg_proc p
+		JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = current_schema()`)
+	if err != nil {
+		return err
+	}
+	funcs, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return err
+	}
+	for _, f := range funcs {
+		if _, err := conn.Exec(ctx, "ALTER FUNCTION "+f+" SET SCHEMA "+keep); err != nil {
+			return fmt.Errorf("move function %s aside: %w", f, err)
+		}
+	}
 	return nil
 }
 
 // load copies every table in, in one transaction, then moves each identity
-// past the highest row so new rows get new numbers.
+// past the highest row so new rows get new numbers. The schema's own
+// triggers are off while it loads: the rows come with what they computed
+// (thread counts), and counting the posts again would double it.
 func load(ctx context.Context, conn *pgx.Conn, in RestoreInput) error {
 	tx, err := conn.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback(context.WithoutCancel(ctx)) //nolint:errcheck // after Commit it does nothing
+	if err := setTriggers(ctx, tx, in.Tables, "DISABLE"); err != nil {
+		return err
+	}
 	for _, t := range in.Tables {
 		if err := copyIn(ctx, tx.Conn(), t, filepath.Join(in.Dir, t+".copy")); err != nil {
 			return err
 		}
 	}
+	if err := setTriggers(ctx, tx, in.Tables, "ENABLE"); err != nil {
+		return err
+	}
 	if err := resetIdentities(ctx, tx); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
+}
+
+// setTriggers turns the user triggers of tables off (DISABLE) or on (ENABLE).
+func setTriggers(ctx context.Context, tx pgx.Tx, tables []string, action string) error {
+	for _, t := range tables {
+		if _, err := tx.Exec(ctx, "ALTER TABLE "+pgx.Identifier{t}.Sanitize()+" "+action+" TRIGGER USER"); err != nil {
+			return fmt.Errorf("%s the triggers of %s: %w", strings.ToLower(action), t, err)
+		}
+	}
+	return nil
 }
 
 func copyIn(ctx context.Context, conn *pgx.Conn, table, path string) error {
