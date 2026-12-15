@@ -176,6 +176,24 @@ func (r *repo) SessionLive(ctx context.Context, owner kernel.OwnerID, sessionID 
 	return n > 0, wrap(err, "check the session")
 }
 
+func (r *repo) SubjectLive(ctx context.Context, owner kernel.OwnerID, scope, id string) (bool, error) {
+	switch scope {
+	case spec.ScopeSession:
+		err := r.q.LockSessionRequests(ctx, db.LockSessionRequestsParams{OwnerID: string(owner), SessionID: id})
+		if err != nil {
+			return false, wrap(err, "lock the session's requests")
+		}
+		return r.SessionLive(ctx, owner, id)
+	case spec.ScopeMachine:
+		if err := r.q.LockMachineRequests(ctx, db.LockMachineRequestsParams{OwnerID: string(owner), MachineID: id}); err != nil {
+			return false, wrap(err, "lock the machine's requests")
+		}
+		n, err := r.q.CountLiveMachines(ctx, db.CountLiveMachinesParams{OwnerID: string(owner), MachineID: id})
+		return n > 0, wrap(err, "check the machine")
+	}
+	return false, kernel.Invalid("unknown scope %q", scope)
+}
+
 func (r *repo) LockRequests(ctx context.Context, owner kernel.OwnerID, machineID string) error {
 	return wrap(r.q.LockRequests(ctx, db.LockRequestsParams{OwnerID: string(owner), MachineID: machineID}), "lock the machine's requests")
 }

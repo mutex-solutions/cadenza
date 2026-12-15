@@ -41,6 +41,23 @@ func (q *Queries) CloseSessionRequests(ctx context.Context, arg CloseSessionRequ
 	return err
 }
 
+const countLiveMachines = `-- name: CountLiveMachines :one
+SELECT CAST(COUNT(*) AS BIGINT) FROM machines
+WHERE owner_id = $1 AND id = $2 AND removed_at IS NULL
+`
+
+type CountLiveMachinesParams struct {
+	OwnerID   string
+	MachineID string
+}
+
+func (q *Queries) CountLiveMachines(ctx context.Context, arg CountLiveMachinesParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countLiveMachines, arg.OwnerID, arg.MachineID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const countLiveSessions = `-- name: CountLiveSessions :one
 SELECT CAST(COUNT(*) AS BIGINT) FROM agent_sessions
 WHERE owner_id = $1 AND id = $2 AND revoked_at IS NULL
@@ -506,6 +523,25 @@ func (q *Queries) ListOpenAccessRequests(ctx context.Context, arg ListOpenAccess
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockMachineRequests = `-- name: LockMachineRequests :exec
+INSERT INTO request_locks (owner_id, machine_id)
+SELECT m.owner_id, m.id FROM machines m WHERE m.owner_id = $1 AND m.id = $2
+ON CONFLICT (owner_id, machine_id) DO UPDATE SET machine_id = excluded.machine_id
+`
+
+type LockMachineRequestsParams struct {
+	OwnerID   string
+	MachineID string
+}
+
+// LockRequests for a machine that exists, so an id that names none stores
+// no lock row: granting to a machine checks it under this lock, and
+// removing the machine takes it too.
+func (q *Queries) LockMachineRequests(ctx context.Context, arg LockMachineRequestsParams) error {
+	_, err := q.db.ExecContext(ctx, lockMachineRequests, arg.OwnerID, arg.MachineID)
+	return err
 }
 
 const lockRequests = `-- name: LockRequests :exec
