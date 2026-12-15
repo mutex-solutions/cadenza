@@ -104,7 +104,7 @@ func (s *Service) authConsole(ctx context.Context, token string) (*accessdomain.
 	if err != nil {
 		return nil, err
 	}
-	return &accessdomain.Principal{Role: accessdomain.RoleOwner, Owner: o.ID}, nil
+	return s.person(ctx, o.ID)
 }
 
 // checkDevice keeps a web session tied to a device only while the device is

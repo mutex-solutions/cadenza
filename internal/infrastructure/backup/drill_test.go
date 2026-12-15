@@ -179,6 +179,9 @@ func seed(t *testing.T, st stores, blobDir, title string) {
 	a := library.Actor{Owner: p.Owner, SessionID: p.SessionID, MachineID: p.MachineID, MachineName: p.MachineName, Agent: p.Agent}
 	page := []byte("<p>" + title + "</p>")
 	ref := putBlob(t, blobDir, page)
+	if _, err := lib.AgentPrepareUpload(ctx, a, []media.FileRef{ref}); err != nil {
+		t.Fatal(err)
+	}
 	show, err := lib.Show(ctx, a, library.ShowInput{Title: title, RetryID: "r-" + title, Attachments: []library.AttachmentInput{{File: &ref}}})
 	if err != nil {
 		t.Fatal(err)

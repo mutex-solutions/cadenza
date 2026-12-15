@@ -75,8 +75,9 @@ func (r *repo) GetThreadForUpdate(ctx context.Context, owner kernel.OwnerID, id 
 }
 
 func (r *repo) UpdateThread(ctx context.Context, t *library.Thread) error {
-	return wrap(r.q.UpdateThread(ctx, db.UpdateThreadParams{ID: t.ID, SessionID: t.SessionID, Title: t.Title, Status: t.Status,
-		NextSeq: int64(t.NextSeq), UpdatedAt: ms(t.UpdatedAt), ReadAt: ms(t.ReadAt), Unpublished: t.Unpublished}), "update thread")
+	n, err := r.q.UpdateThread(ctx, db.UpdateThreadParams{OwnerID: string(t.Owner), ID: t.ID, SessionID: t.SessionID, Title: t.Title,
+		Status: t.Status, NextSeq: int64(t.NextSeq), UpdatedAt: ms(t.UpdatedAt), ReadAt: ms(t.ReadAt), Unpublished: t.Unpublished})
+	return updated(n, err, "thread", t.ID)
 }
 
 func (r *repo) CountThreads(ctx context.Context, owner kernel.OwnerID) (int64, error) {
@@ -181,7 +182,7 @@ func (r *repo) CreatePost(ctx context.Context, p *library.Post) error {
 
 func (r *repo) withAttachments(ctx context.Context, p db.Post) (*library.Post, error) {
 	post := toPost(p)
-	atts, err := r.q.ListAttachments(ctx, p.ID)
+	atts, err := r.q.ListAttachments(ctx, db.ListAttachmentsParams{OwnerID: p.OwnerID, PostID: p.ID})
 	if err != nil {
 		return nil, wrap(err, "list attachments")
 	}
@@ -308,8 +309,9 @@ func (r *repo) GetReply(ctx context.Context, owner kernel.OwnerID, id string) (*
 }
 
 func (r *repo) UpdateReply(ctx context.Context, x *library.Reply) error {
-	return wrap(r.q.UpdateReply(ctx, db.UpdateReplyParams{ID: x.ID, DeliveredAt: nullMS(x.DeliveredAt), AgentReply: x.AgentReply,
-		AgentReplyAt: nullMS(x.AgentReplyAt)}), "update reply")
+	n, err := r.q.UpdateReply(ctx, db.UpdateReplyParams{OwnerID: string(x.Owner), ID: x.ID, DeliveredAt: nullMS(x.DeliveredAt),
+		AgentReply: x.AgentReply, AgentReplyAt: nullMS(x.AgentReplyAt)})
+	return updated(n, err, "reply", x.ID)
 }
 
 func (r *repo) ListReplies(ctx context.Context, owner kernel.OwnerID, threadID string) ([]library.Reply, error) {

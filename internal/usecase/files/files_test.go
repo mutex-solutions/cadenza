@@ -14,6 +14,28 @@ import (
 type memRepo struct {
 	recs    map[string]Record
 	uploads map[string]bool // owner+sha+session
+	grants  map[string]grant
+}
+
+type grant struct {
+	size int64
+	at   time.Time
+}
+
+func (m *memRepo) GrantUpload(_ context.Context, owner kernel.OwnerID, sha string, size int64, at, _ time.Time) error {
+	if m.grants == nil {
+		m.grants = map[string]grant{}
+	}
+	m.grants[string(owner)+sha] = grant{size: size, at: at}
+	return nil
+}
+
+func (m *memRepo) UploadGrant(_ context.Context, owner kernel.OwnerID, sha string, since time.Time) (int64, error) {
+	g, ok := m.grants[string(owner)+sha]
+	if !ok || g.at.Before(since) {
+		return 0, kernel.NotFound("no upload grant")
+	}
+	return g.size, nil
 }
 
 func (m *memRepo) RecordUpload(_ context.Context, owner kernel.OwnerID, sha, session string, _ time.Time) error {
@@ -92,14 +114,27 @@ func newSvc() (*Service, *memRepo, *fakeBlobs) {
 	return NewService(r, b, kernel.NewFakeClock(time.Now())), r, b
 }
 
+// uploadAs asks for an upload of r as owner and puts its bytes, as the
+// apps do before posting.
+func uploadAs(t *testing.T, s *Service, blobs *fakeBlobs, owner kernel.OwnerID, r media.FileRef) {
+	t.Helper()
+	if _, err := s.PrepareUpload(context.Background(), owner, []media.FileRef{r}); err != nil {
+		t.Fatal(err)
+	}
+	blobs.objects[r.SHA256] = r.Size
+}
+
 func ref(sha string, size int64) media.FileRef {
 	return media.FileRef{SHA256: sha, Size: size, Type: media.TypeWebP, Name: "a.webp"}
 }
 
-func TestPrepareUploadOnlySignsNewFiles(t *testing.T) {
+func TestPrepareUploadOnlySignsFilesTheOwnerHasNot(t *testing.T) {
 	s, repo, blobs := newSvc()
 	ctx := context.Background()
-	blobs.objects[shaA] = 10 // already in the bucket, not yet recorded
+	uploadAs(t, s, blobs, "o_1", ref(shaA, 10))
+	if err := s.Confirm(ctx, "o_1", []media.FileRef{ref(shaA, 10)}); err != nil {
+		t.Fatal(err)
+	}
 	out, err := s.PrepareUpload(ctx, "o_1", []media.FileRef{ref(shaA, 10), ref(shaB, 20), ref(shaB, 20)})
 	if err != nil {
 		t.Fatal(err)
@@ -107,14 +142,84 @@ func TestPrepareUploadOnlySignsNewFiles(t *testing.T) {
 	if len(out.Existing) != 1 || out.Existing[0] != shaA || len(out.Uploads) != 1 || out.Uploads[0].SHA256 != shaB {
 		t.Fatalf("unexpected %+v", out)
 	}
-	if _, err := repo.GetFile(ctx, "o_1", shaA); err != nil {
-		t.Fatal("found object should be recorded")
+	// Bytes in the bucket for another account are uploaded again, and
+	// asking records nothing.
+	out, _ = s.PrepareUpload(ctx, "o_2", []media.FileRef{ref(shaA, 10)})
+	if len(out.Existing) != 0 || len(out.Uploads) != 1 {
+		t.Fatalf("another owner's stored file must look new: %+v", out)
+	}
+	if _, err := repo.GetFile(ctx, "o_2", shaA); !kernel.Is(err, kernel.KindNotFound) {
+		t.Fatal("asking for an upload recorded the file")
 	}
 	// A size mismatch means the object is not the one described: upload again.
-	blobs.objects[shaB] = 99
-	out, _ = s.PrepareUpload(ctx, "o_1", []media.FileRef{ref(shaB, 20)})
+	out, _ = s.PrepareUpload(ctx, "o_1", []media.FileRef{ref(shaA, 11)})
 	if len(out.Uploads) != 1 {
 		t.Fatal("size mismatch must require an upload")
+	}
+}
+
+// Knowing a hash, with or without a size, gets no one another account's
+// file: confirming it needs an upload this owner was handed, at the size
+// stored, not long ago.
+func TestNoClaimByHash(t *testing.T) {
+	s, _, blobs := newSvc()
+	ctx := context.Background()
+	uploadAs(t, s, blobs, "o_owner", ref(shaA, 10))
+	for _, r := range []media.FileRef{ref(shaA, 10), {SHA256: shaA, Type: media.TypeWebP}} {
+		if err := s.Confirm(ctx, "o_thief", []media.FileRef{r}); !kernel.Is(err, kernel.KindInvalid) {
+			t.Fatalf("size %d claimed without an upload: %v", r.Size, err)
+		}
+		if err := s.ConfirmAgent(ctx, "o_thief", "s_1", []media.FileRef{r}); !kernel.Is(err, kernel.KindInvalid) {
+			t.Fatalf("an agent claimed size %d without an upload: %v", r.Size, err)
+		}
+	}
+	if _, err := s.DownloadURL(ctx, "o_thief", shaA); !kernel.Is(err, kernel.KindNotFound) {
+		t.Fatal("the hash alone signed a download")
+	}
+	// An upload handed out at another size does not match the stored bytes.
+	if _, err := s.PrepareUpload(ctx, "o_thief", []media.FileRef{ref(shaA, 11)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Confirm(ctx, "o_thief", []media.FileRef{{SHA256: shaA, Type: media.TypeWebP}}); !kernel.Is(err, kernel.KindInvalid) {
+		t.Fatalf("a preview with no size claimed a grant at the wrong size: %v", err)
+	}
+	// An upload at the stored size, checked by the store, does.
+	if _, err := s.PrepareUpload(ctx, "o_thief", []media.FileRef{ref(shaA, 10)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Confirm(ctx, "o_thief", []media.FileRef{ref(shaA, 10)}); err != nil {
+		t.Fatalf("after uploading the bytes: %v", err)
+	}
+}
+
+func TestUploadGrantExpires(t *testing.T) {
+	clock := kernel.NewFakeClock(time.Now())
+	blobs := &fakeBlobs{objects: map[string]int64{}}
+	s := NewService(&memRepo{recs: map[string]Record{}}, blobs, clock)
+	uploadAs(t, s, blobs, "o_1", ref(shaA, 10))
+	clock.Advance(UploadGrantTTL + time.Minute)
+	if err := s.Confirm(context.Background(), "o_1", []media.FileRef{ref(shaA, 10)}); !kernel.Is(err, kernel.KindInvalid) {
+		t.Fatalf("an old grant still counts: %v", err)
+	}
+}
+
+// Files the server wrote itself (an export, a .cadenza file's contents) are
+// adopted without an upload, if stored at their size.
+func TestAdopt(t *testing.T) {
+	s, _, blobs := newSvc()
+	ctx := context.Background()
+	if err := s.Adopt(ctx, "o_1", []media.FileRef{ref(shaA, 10)}); !kernel.Is(err, kernel.KindInvalid) {
+		t.Fatalf("nothing stored: %v", err)
+	}
+	blobs.objects[shaA] = 10
+	if err := s.Adopt(ctx, "o_1", []media.FileRef{ref(shaA, 11)}); !kernel.Is(err, kernel.KindInvalid) {
+		t.Fatalf("wrong size: %v", err)
+	}
+	if err := s.Adopt(ctx, "o_1", []media.FileRef{ref(shaA, 10)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Confirm(ctx, "o_1", []media.FileRef{ref(shaA, 10)}); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -140,12 +245,12 @@ func TestConfirm(t *testing.T) {
 	if !kernel.Is(err, kernel.KindInvalid) || !strings.Contains(err.Error(), "not uploaded") {
 		t.Fatalf("missing file: %v", err)
 	}
-	blobs.objects[shaA] = 10
+	uploadAs(t, s, blobs, "o_1", ref(shaA, 10))
 	if err := s.Confirm(ctx, "o_1", []media.FileRef{ref(shaA, 10)}); err != nil {
 		t.Fatal(err)
 	}
 	// Previews are confirmed with size 0.
-	blobs.objects[shaB] = 5
+	uploadAs(t, s, blobs, "o_1", ref(shaB, 5))
 	if err := s.Confirm(ctx, "o_1", []media.FileRef{{SHA256: shaB, Type: media.TypeWebP}}); err != nil {
 		t.Fatal(err)
 	}
@@ -163,7 +268,7 @@ func TestDownloadURL(t *testing.T) {
 	if _, err := s.DownloadURL(ctx, "o_1", shaA); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatal("unknown file signed")
 	}
-	blobs.objects[shaA] = 10
+	uploadAs(t, s, blobs, "o_1", ref(shaA, 10))
 	if err := s.Confirm(ctx, "o_1", []media.FileRef{ref(shaA, 10)}); err != nil {
 		t.Fatal(err)
 	}

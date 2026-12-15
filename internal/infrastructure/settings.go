@@ -18,6 +18,9 @@ type Settings struct {
 	// PushRelay is the push relay for the official apps (ADR-0016); empty
 	// when turned off.
 	PushRelay string
+	// WebPushServices are the push services browsers' subscriptions may
+	// point at; nil means webpush.DefaultServices.
+	WebPushServices []string
 
 	SMTPURL  string
 	SMTPFrom string

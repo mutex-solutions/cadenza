@@ -17,6 +17,7 @@ import (
 type memRecords struct {
 	recs    map[string]files.Record
 	uploads map[string]bool
+	grants  map[string]int64
 }
 
 func (m *memRecords) GetFile(_ context.Context, _ kernel.OwnerID, sha string) (*files.Record, error) {
@@ -39,6 +40,19 @@ func (m *memRecords) RecordUpload(_ context.Context, _ kernel.OwnerID, sha, sess
 	return nil
 }
 
+func (m *memRecords) GrantUpload(_ context.Context, _ kernel.OwnerID, sha string, size int64, _, _ time.Time) error {
+	m.grants[sha] = size
+	return nil
+}
+
+func (m *memRecords) UploadGrant(_ context.Context, _ kernel.OwnerID, sha string, _ time.Time) (int64, error) {
+	size, ok := m.grants[sha]
+	if !ok {
+		return 0, kernel.NotFound("no upload grant")
+	}
+	return size, nil
+}
+
 func (m *memRecords) FileUse(_ context.Context, _ kernel.OwnerID, sha, session string) (files.Use, error) {
 	r, ok := m.recs[sha]
 	if !ok {
@@ -58,7 +72,7 @@ func TestChecksumNoneNeverSignsAPutForAStoredFile(t *testing.T) {
 	cfg := testConfig(srv.URL)
 	cfg.ChecksumMode = ChecksumNone
 	store := newStore(t, cfg)
-	svc := files.NewService(&memRecords{recs: map[string]files.Record{}, uploads: map[string]bool{}}, store, kernel.NewFakeClock(time.Now()))
+	svc := files.NewService(&memRecords{recs: map[string]files.Record{}, uploads: map[string]bool{}, grants: map[string]int64{}}, store, kernel.NewFakeClock(time.Now()))
 	ctx := context.Background()
 
 	data := []byte("the owner's report")

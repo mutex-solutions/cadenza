@@ -40,7 +40,7 @@ func (s *Service) Export(ctx context.Context, owner kernel.OwnerID, id string, i
 		return ExportFileOutput{}, err
 	}
 	ref.Name = slug(ex.Title) + cadenzafile.Ext
-	if err := s.d.Files.Confirm(ctx, owner, []media.FileRef{ref}); err != nil {
+	if err := s.d.Files.Adopt(ctx, owner, []media.FileRef{ref}); err != nil {
 		return ExportFileOutput{}, err
 	}
 	link, err := s.d.Files.DownloadURL(ctx, owner, ref.SHA256)

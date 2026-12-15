@@ -14,7 +14,7 @@ func TestOwnerArtifactsOverHTTP(t *testing.T) {
 	h, owner, agent, made := libraryHarness(t)
 	h.mustCall(t, "POST", "/v1/access/level", owner, spec.AccessLevelInput{Level: spec.LevelEverything}, nil)
 	pdf := media.FileRef{SHA256: sha("plan"), Size: 4, Type: media.TypePDF, Name: "plan.pdf"}
-	h.Blobs.Put(pdf.SHA256, []byte("plan"))
+	h.upload(t, owner, pdf, []byte("plan"))
 
 	var up spec.PublishOutput
 	if code, e := h.call(t, "POST", "/v1/artifacts/uploads", owner, spec.UploadArtifactInput{Files: []media.FileRef{pdf}}, &up); code != http.StatusCreated {
@@ -77,7 +77,7 @@ func TestOwnerArtifactsOverHTTP(t *testing.T) {
 func TestAttachToAnswerOverHTTP(t *testing.T) {
 	h, owner, agent, made := libraryHarness(t)
 	pdf := media.FileRef{SHA256: sha("guide"), Size: 5, Type: media.TypePDF, Name: "guide.pdf"}
-	h.Blobs.Put(pdf.SHA256, []byte("guide"))
+	h.upload(t, owner, pdf, []byte("guide"))
 	var up spec.PublishOutput
 	h.mustCall(t, "POST", "/v1/artifacts/uploads", owner, spec.UploadArtifactInput{Title: "Brand guide", Files: []media.FileRef{pdf}}, &up)
 	if code, _ := h.call(t, "GET", "/v1/artifacts/"+up.ArtifactID, agent, nil, nil); code != http.StatusForbidden {

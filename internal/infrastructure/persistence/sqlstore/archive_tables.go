@@ -61,6 +61,7 @@ var NotArchived = map[string]string{
 	"request_locks":     "a lock, no data",
 	"mutes":             "they name machines and sessions, which pair again",
 	"file_uploads":      "which session posted a file first; sessions start again",
+	"upload_grants":     "uploads in progress; the import records its files itself",
 	"artifact_reads":    "which versions agents read; sessions start again",
 	"session_cursors":   "agent inbox positions; sessions start again",
 	"search_keys":       "the search index, rebuilt on import",

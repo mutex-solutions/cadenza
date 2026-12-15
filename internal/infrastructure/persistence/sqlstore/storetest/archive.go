@@ -134,6 +134,12 @@ func testArchiveSameServer(t *testing.T, s Store) {
 	if !kernel.Is(err, kernel.KindConflict) {
 		t.Fatalf("import into the same server: %v, want a conflict", err)
 	}
+	// Another account's ids and the importer's own get the same answer,
+	// with no count: an import must not measure other accounts.
+	again := s.Archive().ImportRows(ctx, owner, tablesOf(rows))
+	if again == nil || again.Error() != err.Error() || strings.ContainsAny(err.Error(), "0123456789") {
+		t.Fatalf("answers differ or carry a count: %q and %v", err, again)
+	}
 	if got := export(t, s, mover); len(got) != 0 {
 		t.Fatalf("a refused import wrote %d tables", len(got))
 	}

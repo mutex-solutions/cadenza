@@ -4,7 +4,6 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/usecase/files"
@@ -63,7 +62,7 @@ func (p *Pages) viewer(ctx context.Context, r *http.Request) (kernel.OwnerID, er
 	if err != nil {
 		return "", err
 	}
-	if pr.Role != accessdomain.RoleOwner {
+	if !pr.Person() {
 		return "", kernel.Unauthorized("not signed in")
 	}
 	return pr.Owner, nil

@@ -30,16 +30,15 @@ func (s *Service) Suspend(ctx context.Context, actor, id kernel.OwnerID, in Susp
 }
 
 // SetQuota sets one account's limits; zero for both goes back to the
-// server's defaults.
+// server's defaults. Like any change to another account, admins set
+// members' limits, only the owner sets an admin's, and nobody sets the
+// owner's or their own.
 func (s *Service) SetQuota(ctx context.Context, actor, id kernel.OwnerID, in QuotaInput) error {
 	if in.MaxArtifacts < 0 || in.MaxBytes < 0 {
 		return kernel.Invalid("limits are 0 (the default) or more")
 	}
 	q := Quota(in)
-	err := s.d.Store.InTx(ctx, func(r Repo) error {
-		if _, err := r.GetAccount(ctx, id); err != nil {
-			return err
-		}
+	err := s.changeOther(ctx, actor, id, func(r Repo, _, _ *Account) error {
 		var err error
 		if q == (Quota{}) {
 			err = r.DeleteQuota(ctx, id)

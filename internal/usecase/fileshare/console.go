@@ -51,5 +51,8 @@ func (s *Service) OpenPath(ctx context.Context, owner kernel.OwnerID, path strin
 	if err := s.d.Blobs.WriteBlob(ctx, ref.SHA256, size, f); err != nil {
 		return OpenFileOutput{}, err
 	}
+	if err := s.d.Files.Adopt(ctx, owner, []media.FileRef{ref}); err != nil {
+		return OpenFileOutput{}, err
+	}
 	return s.Open(ctx, owner, OpenFileInput{File: ref, Accept: accept})
 }

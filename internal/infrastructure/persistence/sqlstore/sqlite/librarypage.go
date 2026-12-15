@@ -84,7 +84,7 @@ func (r *repo) addBlockNames(ctx context.Context, p *library.Post) error {
 	for _, a := range p.Attachments {
 		sets = append(sets, sqlstore.AttachmentNames(a))
 	}
-	current, err := r.q.GetBlockNames(ctx, p.ThreadID)
+	current, err := r.q.GetBlockNames(ctx, db.GetBlockNamesParams{OwnerID: string(p.Owner), ID: p.ThreadID})
 	if err := notFound(err, "thread"); err != nil {
 		return err
 	}
@@ -92,7 +92,7 @@ func (r *repo) addBlockNames(ctx context.Context, p *library.Post) error {
 	if !changed {
 		return nil
 	}
-	return wrap(r.q.SetBlockNames(ctx, db.SetBlockNamesParams{ID: p.ThreadID, BlockNames: names}), "save block names")
+	return wrap(r.q.SetBlockNames(ctx, db.SetBlockNamesParams{OwnerID: string(p.Owner), ID: p.ThreadID, BlockNames: names}), "save block names")
 }
 
 func (r *repo) AddStar(ctx context.Context, owner kernel.OwnerID, artifactID string, at time.Time) (bool, error) {
