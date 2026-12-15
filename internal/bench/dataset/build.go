@@ -9,7 +9,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -103,7 +102,7 @@ func (b *builder) pairMachine(ctx context.Context, i int) error {
 	}
 	for j := range b.m.Shape.SessionsPerMachine {
 		sess := Session{Machine: i, Agent: b.c.pick(agents), External: fmt.Sprintf("bench-%d-%d", i, j)}
-		out, err := b.s.access.MintSessionKey(ctx, machine, spec.SessionKeyInput{Agent: sess.Agent, AgentSessionID: sess.External,
+		out, err := b.s.access.MintSessionKey(ctx, machine, access.SessionKeyInput{Agent: sess.Agent, AgentSessionID: sess.External,
 			Cwd: fmt.Sprintf("/home/dev/project-%d", j)})
 		if err != nil {
 			return err

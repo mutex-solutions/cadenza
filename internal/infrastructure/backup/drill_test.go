@@ -24,7 +24,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/sqlite"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/catalog"
@@ -172,7 +171,7 @@ func seed(t *testing.T, st stores, blobDir, title string) {
 		t.Fatal(err)
 	}
 	m, _ := acc.Authenticate(ctx, poll.MachineKey)
-	key, err := acc.MintSessionKey(ctx, m, spec.SessionKeyInput{Agent: "claude-code", AgentSessionID: "s-" + title})
+	key, err := acc.MintSessionKey(ctx, m, access.SessionKeyInput{Agent: "claude-code", AgentSessionID: "s-" + title})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -235,7 +234,7 @@ func seedAccess(t *testing.T, st stores, acc *access.Service, m *accessdomain.Pr
 	if _, err := perms.AddGrant(ctx, a.Owner, permission.GrantInput{ArtifactID: thread, Scope: permissiondomain.ScopeSession, SubjectID: a.SessionID}); err != nil {
 		t.Fatal(err)
 	}
-	other, err := acc.MintSessionKey(ctx, m, spec.SessionKeyInput{Agent: "codex", AgentSessionID: "other-" + thread})
+	other, err := acc.MintSessionKey(ctx, m, access.SessionKeyInput{Agent: "codex", AgentSessionID: "other-" + thread})
 	if err != nil {
 		t.Fatal(err)
 	}

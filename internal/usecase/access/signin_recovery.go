@@ -8,7 +8,6 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 // Recovery codes (R55): ten, each 50 random bits written as two groups of
@@ -56,15 +55,15 @@ func (s *Signin) replaceCodes(ctx context.Context, r Repo, account kernel.OwnerI
 }
 
 // NewRecoveryCodes replaces the account's recovery codes.
-func (s *Signin) NewRecoveryCodes(ctx context.Context, account kernel.OwnerID) (spec.RecoveryCodes, error) {
-	var out spec.RecoveryCodes
+func (s *Signin) NewRecoveryCodes(ctx context.Context, account kernel.OwnerID) (RecoveryCodes, error) {
+	var out RecoveryCodes
 	err := s.d.Store.InTx(ctx, func(r Repo) error {
 		codes, err := s.replaceCodes(ctx, r, account)
 		if err != nil {
 			return err
 		}
 		out.Codes = codes
-		return s.log(ctx, r, account, spec.LogRecoveryNew, nil, "")
+		return s.log(ctx, r, account, LogRecoveryNew, nil, "")
 	})
 	return out, err
 }
@@ -88,10 +87,10 @@ func (s *Signin) RecoverySignin(ctx context.Context, c Client, code string) (Gra
 		return Grant{}, err
 	}
 	if err := s.d.Store.AppendSecurity(ctx, &SecurityEntry{ID: kernel.NewID("sl"), Account: acct.ID, At: s.d.Clock.Now(),
-		Kind: spec.LogRecoveryUsed, Method: spec.MethodRecovery, Device: accessdomain.DeviceName(c.UserAgent), Where: c.IP}); err != nil {
+		Kind: LogRecoveryUsed, Method: MethodRecovery, Device: accessdomain.DeviceName(c.UserAgent), Where: c.IP}); err != nil {
 		return Grant{}, err
 	}
-	g, err := s.open(ctx, c, acct, spec.MethodRecovery)
+	g, err := s.open(ctx, c, acct, MethodRecovery)
 	g.NeedsPasskey = true
 	return g, err
 }

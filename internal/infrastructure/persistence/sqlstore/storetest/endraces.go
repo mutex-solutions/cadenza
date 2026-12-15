@@ -9,7 +9,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
@@ -165,7 +164,7 @@ func authWith(machine bool) func(raceServices, racePair) (bool, error) {
 // mint came first, a new one after the revoke.
 func mint(svc raceServices, p racePair) (bool, error) {
 	m := &accessdomain.Principal{Role: accessdomain.RoleMachine, Owner: owner, MachineID: p.machineID}
-	out, err := svc.access.MintSessionKey(ctx, m, spec.SessionKeyInput{Agent: "claude-code", AgentSessionID: p.sessionID, Cwd: "/w"})
+	out, err := svc.access.MintSessionKey(ctx, m, access.SessionKeyInput{Agent: "claude-code", AgentSessionID: p.sessionID, Cwd: "/w"})
 	return out.SessionID == p.sessionID, err
 }
 
@@ -255,7 +254,7 @@ func checkEnded(t *testing.T, s Store, svc raceServices, pairs []racePair, remov
 		seq[e.Kind+" "+e.RefID] = e.Seq
 	}
 	for _, p := range pairs {
-		ruled, removed := seq[eventlogdomain.EventAccessChanged+" "+p.artifactID], seq[spec.EventMachineChanged+" "+p.machineID]
+		ruled, removed := seq[eventlogdomain.EventAccessChanged+" "+p.artifactID], seq[eventlogdomain.EventMachineChanged+" "+p.machineID]
 		if ruled != 0 && (removed == 0 || ruled > removed) {
 			t.Errorf("rule naming %s set at %d, after its removal at %d", p.machineID, ruled, removed)
 		}

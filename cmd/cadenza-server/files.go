@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/mutex-solutions/cadenza/internal/adapters/specmap"
 	"github.com/mutex-solutions/cadenza/internal/app"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
@@ -49,7 +50,7 @@ func runExport(cfg app.Config, args []string) error {
 		if err != nil {
 			return err
 		}
-		out, err := s.FileShare().ExportTo(ctx, owner, pos[0], in, f)
+		out, err := s.FileShare().ExportTo(ctx, owner, pos[0], specmap.ExportFileInputFromSpec(in), f)
 		if cerr := f.Close(); err == nil {
 			err = cerr
 		}

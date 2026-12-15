@@ -123,7 +123,7 @@ func (a *API) handlers() map[string]handler {
 			if err != nil {
 				return err
 			}
-			return writeJSON(w, http.StatusCreated, out)
+			return writeJSON(w, http.StatusCreated, specmap.PairStartOutputToSpec(out))
 		},
 		"pair-poll": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
 			var in spec.PairPollInput
@@ -134,7 +134,7 @@ func (a *API) handlers() map[string]handler {
 			if err != nil {
 				return err
 			}
-			return ok(w, out)
+			return ok(w, specmap.PairPollOutputToSpec(out))
 		},
 		"pair-approve": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			var in spec.PairApproveInput
@@ -145,18 +145,18 @@ func (a *API) handlers() map[string]handler {
 			if err != nil {
 				return err
 			}
-			return ok(w, out)
+			return ok(w, specmap.PairApproveOutputToSpec(out))
 		},
 		"session-key": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			var in spec.SessionKeyInput
 			if err := decode(r, &in); err != nil {
 				return err
 			}
-			out, err := a.d.Access.MintSessionKey(r.Context(), p, in)
+			out, err := a.d.Access.MintSessionKey(r.Context(), p, specmap.SessionKeyInputFromSpec(in))
 			if err != nil {
 				return err
 			}
-			return ok(w, out)
+			return ok(w, specmap.SessionKeyOutputToSpec(out))
 		},
 
 		// Owner.
@@ -191,14 +191,14 @@ func (a *API) handlers() map[string]handler {
 			if err != nil {
 				return err
 			}
-			return ok(w, out)
+			return ok(w, specmap.SessionListToSpec(out))
 		},
 		"devices": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			out, err := a.d.Notify.Devices(r.Context(), p.Owner)
 			if err != nil {
 				return err
 			}
-			return ok(w, out)
+			return ok(w, specmap.DeviceListToSpec(out))
 		},
 		"thread-status": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			var in spec.ThreadStatusInput
@@ -239,7 +239,7 @@ func (a *API) handlers() map[string]handler {
 			if err != nil {
 				return err
 			}
-			return ok(w, out)
+			return ok(w, specmap.MachineListToSpec(out))
 		},
 		"machine-rename": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			var in spec.RenameMachineInput
@@ -255,18 +255,18 @@ func (a *API) handlers() map[string]handler {
 			return done(w, a.d.Access.RevokeSession(r.Context(), p.Owner, r.PathValue("id")))
 		},
 		"push-config": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
-			return ok(w, a.d.Notify.Config())
+			return ok(w, specmap.PushConfigToSpec(a.d.Notify.Config()))
 		},
 		"device-register": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			var in spec.DeviceInput
 			if err := decode(r, &in); err != nil {
 				return err
 			}
-			out, err := a.d.Notify.Register(r.Context(), p.Owner, in)
+			out, err := a.d.Notify.Register(r.Context(), p.Owner, specmap.DeviceInputFromSpec(in))
 			if err != nil {
 				return err
 			}
-			return ok(w, out)
+			return ok(w, specmap.DeviceOutputToSpec(out))
 		},
 		"device-remove": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			return done(w, a.d.Notify.Remove(r.Context(), p.Owner, r.PathValue("id")))
@@ -287,7 +287,7 @@ func (a *API) handlers() map[string]handler {
 			if err != nil {
 				return err
 			}
-			return ok(w, out)
+			return ok(w, specmap.NotificationLogToSpec(out))
 		},
 	} {
 		hs[name] = h

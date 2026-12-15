@@ -9,7 +9,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/cadenzafile"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -17,45 +16,45 @@ import (
 // checked before anything else; a file from someone not accepted before
 // only shows who sent what, until the owner accepts them. Opened, it is a
 // new read-only artifact marked with where it came from.
-func (s *Service) Open(ctx context.Context, owner kernel.OwnerID, in spec.OpenFileInput) (spec.OpenFileOutput, error) {
+func (s *Service) Open(ctx context.Context, owner kernel.OwnerID, in OpenFileInput) (OpenFileOutput, error) {
 	if err := in.File.Validate(); err != nil {
-		return spec.OpenFileOutput{}, err
+		return OpenFileOutput{}, err
 	}
 	if err := s.d.Files.Confirm(ctx, owner, []media.FileRef{in.File}); err != nil {
-		return spec.OpenFileOutput{}, err
+		return OpenFileOutput{}, err
 	}
 	tmp, err := s.fetch(ctx, in.File)
 	if err != nil {
-		return spec.OpenFileOutput{}, err
+		return OpenFileOutput{}, err
 	}
 	defer os.Remove(tmp.Name())
 	defer tmp.Close()
 	f, err := cadenzafile.Open(tmp, in.File.Size, s.d.Limits)
 	if err != nil {
-		return spec.OpenFileOutput{}, err
+		return OpenFileOutput{}, err
 	}
 	m := f.Manifest
 	if err := checkName(m.Sender.Name); err != nil {
-		return spec.OpenFileOutput{}, kernel.Invalid("not a valid Cadenza file: its sender name is not allowed")
+		return OpenFileOutput{}, kernel.Invalid("not a valid Cadenza file: its sender name is not allowed")
 	}
 	known, err := s.known(ctx, owner, m.Sender.Key)
 	if err != nil {
-		return spec.OpenFileOutput{}, err
+		return OpenFileOutput{}, err
 	}
-	out := spec.OpenFileOutput{Status: spec.OpenFileNeedsOK, Title: m.Artifact.Title, Version: m.Artifact.Version,
-		Files: len(m.Artifact.Files), Sender: spec.FileSender{Name: m.Sender.Name, Fingerprint: m.Sender.Fingerprint(), New: !known}}
+	out := OpenFileOutput{Status: OpenFileNeedsOK, Title: m.Artifact.Title, Version: m.Artifact.Version,
+		Files: len(m.Artifact.Files), Sender: FileSender{Name: m.Sender.Name, Fingerprint: m.Sender.Fingerprint(), New: !known}}
 	if !known && !in.Accept {
 		return out, nil
 	}
 	if out.ArtifactID, err = s.add(ctx, owner, f); err != nil {
-		return spec.OpenFileOutput{}, err
+		return OpenFileOutput{}, err
 	}
 	if !known {
 		if err := s.d.Settings.SetSetting(ctx, acceptedKey(owner, m.Sender.Key), m.Sender.Name); err != nil {
-			return spec.OpenFileOutput{}, err
+			return OpenFileOutput{}, err
 		}
 	}
-	out.Status = spec.OpenFileOpened
+	out.Status = OpenFileOpened
 	return out, nil
 }
 

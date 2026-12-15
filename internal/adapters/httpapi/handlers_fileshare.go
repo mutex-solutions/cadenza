@@ -17,14 +17,14 @@ func (a *API) fileShareHandlers() map[string]handler {
 			if err := decode(r, &in); err != nil {
 				return err
 			}
-			return created(w)(a.d.FileShare.Export(r.Context(), p.Owner, r.PathValue("id"), in))
+			return created(w)(specmap.Result(specmap.ExportFileOutputToSpec)(a.d.FileShare.Export(r.Context(), p.Owner, r.PathValue("id"), specmap.ExportFileInputFromSpec(in))))
 		},
 		"artifact-file-open": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			var in spec.OpenFileInput
 			if err := decode(r, &in); err != nil {
 				return err
 			}
-			return respond(w)(a.d.FileShare.Open(r.Context(), p.Owner, in))
+			return respond(w)(specmap.Result(specmap.OpenFileOutputToSpec)(a.d.FileShare.Open(r.Context(), p.Owner, specmap.OpenFileInputFromSpec(in))))
 		},
 	}
 }

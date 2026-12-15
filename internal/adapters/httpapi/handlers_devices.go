@@ -3,6 +3,7 @@ package httpapi
 import (
 	"net/http"
 
+	"github.com/mutex-solutions/cadenza/internal/adapters/specmap"
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
@@ -21,18 +22,18 @@ func (a *API) deviceHandlers() map[string]handler {
 			if err != nil {
 				return err
 			}
-			return writeJSON(w, http.StatusCreated, out)
+			return writeJSON(w, http.StatusCreated, specmap.DeviceRequestOutputToSpec(out))
 		},
 		"trusted-device-poll": a.devicePoll,
 		"trusted-device-requests": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
-			return respond(w)(a.d.Access.PendingDevices(r.Context()))
+			return respond(w)(specmap.Result(specmap.PendingDeviceListToSpec)(a.d.Access.PendingDevices(r.Context())))
 		},
 		"trusted-device-approve": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			var in spec.DeviceCodeInput
 			if err := decode(r, &in); err != nil {
 				return err
 			}
-			return respond(w)(a.d.Access.ApproveDevice(r.Context(), p.Owner, in.Code))
+			return respond(w)(specmap.Result(specmap.TrustedDeviceToSpec)(a.d.Access.ApproveDevice(r.Context(), p.Owner, in.Code)))
 		},
 		"trusted-device-deny": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
 			var in spec.DeviceCodeInput
@@ -42,7 +43,7 @@ func (a *API) deviceHandlers() map[string]handler {
 			return done(w, a.d.Access.DenyDevice(r.Context(), in.Code))
 		},
 		"trusted-devices": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
-			return respond(w)(a.d.Access.Devices(r.Context(), p.Owner))
+			return respond(w)(specmap.Result(specmap.TrustedDeviceListToSpec)(a.d.Access.Devices(r.Context(), p.Owner)))
 		},
 		"trusted-device-remove": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			return done(w, a.d.Access.RemoveDevice(r.Context(), p.Owner, r.PathValue("id")))
@@ -64,5 +65,5 @@ func (a *API) devicePoll(w http.ResponseWriter, r *http.Request, _ *accessdomain
 	if token != "" {
 		a.setSession(w, token, a.d.Clock.Now().Add(access.DeviceSessionTTL))
 	}
-	return ok(w, out)
+	return ok(w, specmap.DevicePollOutputToSpec(out))
 }

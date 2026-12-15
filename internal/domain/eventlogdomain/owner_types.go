@@ -12,6 +12,7 @@ const (
 	EventReplyDelivered  = "reply.delivered"
 	EventReplyTakenBack  = "reply.taken_back" // the owner took back a reply the agent had not picked up
 	EventAgentReplied    = "reply.agent_replied"
+	EventMachineChanged  = "machine.changed"
 	// Who can read what. The event's thread is the artifact, when there is one.
 	EventAccessLevel     = "access.level"     // the access level changed
 	EventAccessChanged   = "access.changed"   // an artifact's rule or Hidden changed, or a mute

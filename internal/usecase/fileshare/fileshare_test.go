@@ -12,7 +12,6 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
 	"github.com/mutex-solutions/cadenza/internal/usecase/fileshare"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
@@ -43,11 +42,11 @@ func (s *side) exportPage(t *testing.T, name string) []byte {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := s.share.Export(ctx, s.owner, up.ArtifactID, spec.ExportFileInput{SenderName: name})
+	out, err := s.share.Export(ctx, s.owner, up.ArtifactID, fileshare.ExportFileInput{SenderName: name})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out.File.Name != "launch-plan.cadenza" || out.URL == "" || (name != "" && out.SenderName != name) || out.Note != spec.ExportFileNote {
+	if out.File.Name != "launch-plan.cadenza" || out.URL == "" || (name != "" && out.SenderName != name) || out.Note != fileshare.ExportFileNote {
 		t.Fatalf("export: %+v", out)
 	}
 	b, ok := s.Blobs.Get(out.File.SHA256)
@@ -57,10 +56,10 @@ func (s *side) exportPage(t *testing.T, name string) []byte {
 	return b
 }
 
-func (s *side) open(t *testing.T, file []byte, accept bool) (spec.OpenFileOutput, error) {
+func (s *side) open(t *testing.T, file []byte, accept bool) (fileshare.OpenFileOutput, error) {
 	t.Helper()
 	ref := s.Upload("in.cadenza", media.TypeOctetStream, file)
-	return s.share.Open(ctx, s.owner, spec.OpenFileInput{File: ref, Accept: accept})
+	return s.share.Open(ctx, s.owner, fileshare.OpenFileInput{File: ref, Accept: accept})
 }
 
 // A file from someone new shows who and what first; accepted, it opens as
@@ -71,8 +70,8 @@ func TestExportAndOpen(t *testing.T) {
 	file := alex.exportPage(t, "Alex Le")
 
 	out, err := mai.open(t, file, false)
-	want := spec.OpenFileOutput{Status: spec.OpenFileNeedsOK, Title: "Launch plan", Version: 1, Files: 1,
-		Sender: spec.FileSender{Name: "Alex Le", Fingerprint: out.Sender.Fingerprint, New: true}}
+	want := fileshare.OpenFileOutput{Status: fileshare.OpenFileNeedsOK, Title: "Launch plan", Version: 1, Files: 1,
+		Sender: fileshare.FileSender{Name: "Alex Le", Fingerprint: out.Sender.Fingerprint, New: true}}
 	if err != nil || out != want {
 		t.Fatalf("from someone new: %+v %v", out, err)
 	}
@@ -81,13 +80,13 @@ func TestExportAndOpen(t *testing.T) {
 	}
 
 	out, err = mai.open(t, file, true)
-	if err != nil || out.Status != spec.OpenFileOpened || out.ArtifactID == "" {
+	if err != nil || out.Status != fileshare.OpenFileOpened || out.ArtifactID == "" {
 		t.Fatalf("accepted: %+v %v", out, err)
 	}
 	mai.checkOpened(t, out)
 
 	again, err := mai.open(t, alex.exportPage(t, ""), false)
-	if err != nil || again.Status != spec.OpenFileOpened || again.Sender.New || again.Sender.Name != "Alex Le" {
+	if err != nil || again.Status != fileshare.OpenFileOpened || again.Sender.New || again.Sender.Name != "Alex Le" {
 		t.Fatalf("an accepted sender, name kept: %+v %v", again, err)
 	}
 }
@@ -96,7 +95,7 @@ func TestExportAndOpen(t *testing.T) {
 func TestOwnFileOpens(t *testing.T) {
 	alex := newSide(t, 1)
 	out, err := alex.open(t, alex.exportPage(t, "Alex"), false)
-	if err != nil || out.Status != spec.OpenFileOpened || out.Sender.New {
+	if err != nil || out.Status != fileshare.OpenFileOpened || out.Sender.New {
 		t.Fatalf("%+v %v", out, err)
 	}
 }
@@ -108,14 +107,14 @@ func TestRefusals(t *testing.T) {
 	if _, err := mai.open(t, bad, true); err == nil || !strings.Contains(err.Error(), "not a valid Cadenza file") {
 		t.Fatalf("tampered: %v", err)
 	}
-	if _, err := alex.share.Export(ctx, alex.owner, "t_missing", spec.ExportFileInput{}); !kernel.Is(err, kernel.KindNotFound) {
+	if _, err := alex.share.Export(ctx, alex.owner, "t_missing", fileshare.ExportFileInput{}); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatalf("missing artifact: %v", err)
 	}
-	if _, err := alex.share.Export(ctx, alex.owner, "t_x", spec.ExportFileInput{SenderName: "bad\nname"}); !kernel.Is(err, kernel.KindInvalid) {
+	if _, err := alex.share.Export(ctx, alex.owner, "t_x", fileshare.ExportFileInput{SenderName: "bad\nname"}); !kernel.Is(err, kernel.KindInvalid) {
 		t.Fatalf("control characters in the name: %v", err)
 	}
 	ghost := media.FileRef{SHA256: strings.Repeat("a", 64), Size: 10, Type: media.TypeOctetStream, Name: "x.cadenza"}
-	if _, err := mai.share.Open(ctx, mai.owner, spec.OpenFileInput{File: ghost}); err == nil {
+	if _, err := mai.share.Open(ctx, mai.owner, fileshare.OpenFileInput{File: ghost}); err == nil {
 		t.Fatal("opened a file that was never uploaded")
 	}
 }
@@ -130,7 +129,7 @@ func TestExportsTemplateData(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := alex.share.Export(ctx, alex.owner, post.ThreadID, spec.ExportFileInput{})
+	out, err := alex.share.Export(ctx, alex.owner, post.ThreadID, fileshare.ExportFileInput{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -179,15 +178,15 @@ func TestConsole(t *testing.T) {
 	}
 	path := t.TempDir() + "/launch.cadenza"
 	f, _ := os.Create(path)
-	if _, err := alex.share.ExportTo(ctx, alex.owner, up.ArtifactID, spec.ExportFileInput{SenderName: "Alex"}, f); err != nil {
+	if _, err := alex.share.ExportTo(ctx, alex.owner, up.ArtifactID, fileshare.ExportFileInput{SenderName: "Alex"}, f); err != nil {
 		t.Fatal(err)
 	}
 	f.Close()
 	out, err := mai.share.OpenPath(ctx, mai.owner, path, false)
-	if err != nil || out.Status != spec.OpenFileNeedsOK {
+	if err != nil || out.Status != fileshare.OpenFileNeedsOK {
 		t.Fatalf("%+v %v", out, err)
 	}
-	if out, err = mai.share.OpenPath(ctx, mai.owner, path, true); err != nil || out.Status != spec.OpenFileOpened {
+	if out, err = mai.share.OpenPath(ctx, mai.owner, path, true); err != nil || out.Status != fileshare.OpenFileOpened {
 		t.Fatalf("%+v %v", out, err)
 	}
 	if _, err := mai.share.OpenPath(ctx, mai.owner, path+".missing", true); err == nil {
@@ -197,7 +196,7 @@ func TestConsole(t *testing.T) {
 
 // checkOpened checks the artifact a file opened as: its title, its file's
 // bytes and its origin.
-func (s *side) checkOpened(t *testing.T, out spec.OpenFileOutput) {
+func (s *side) checkOpened(t *testing.T, out fileshare.OpenFileOutput) {
 	t.Helper()
 	v, err := s.Library.ThreadView(ctx, s.owner, out.ArtifactID)
 	if err != nil {

@@ -19,7 +19,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/sqlite"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/catalog"
@@ -149,7 +148,7 @@ func (e *Env) Session(t testing.TB, machineKey, agentSessionID string) (string, 
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := e.Access.MintSessionKey(ctx, m, spec.SessionKeyInput{Agent: "claude-code", AgentSessionID: agentSessionID})
+	out, err := e.Access.MintSessionKey(ctx, m, access.SessionKeyInput{Agent: "claude-code", AgentSessionID: agentSessionID})
 	if err != nil {
 		t.Fatal(err)
 	}

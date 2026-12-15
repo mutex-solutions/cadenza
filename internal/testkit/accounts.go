@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 )
@@ -74,7 +73,7 @@ func (e *Env) Member(t testing.TB, email, role string) (kernel.OwnerID, string) 
 // SignIn signs an account in on a new browser, as a finished email link
 // would, and returns the browser's session token.
 func (e *Env) SignIn(id kernel.OwnerID) (string, error) {
-	g, err := e.Signin.Open(context.Background(), access.Client{UserAgent: "testkit"}, id, spec.MethodEmail)
+	g, err := e.Signin.Open(context.Background(), access.Client{UserAgent: "testkit"}, id, access.MethodEmail)
 	return g.Token, err
 }
 

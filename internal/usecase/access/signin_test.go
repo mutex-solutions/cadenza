@@ -8,7 +8,6 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/testkit/softauthn"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 )
@@ -27,14 +26,14 @@ func TestPasskeyAddAndSignIn(t *testing.T) {
 		t.Fatal("only the first passkey comes with recovery codes")
 	}
 	g, err := e.passkeyLogin(t, browser())
-	if err != nil || g.NeedsPasskey || g.Device.Method != spec.MethodPasskey || g.Device.Name != "Firefox on Linux" {
+	if err != nil || g.NeedsPasskey || g.Device.Method != access.MethodPasskey || g.Device.Name != "Firefox on Linux" {
 		t.Fatalf("passkey sign-in: %+v %v", g, err)
 	}
 	p := e.auth(t, g.Token)
 	if p.Role != accessdomain.RoleOwner || p.Owner != e.owner.Owner || p.DeviceID != g.Device.ID {
 		t.Fatalf("principal = %+v", p)
 	}
-	if k := e.logKinds(t); !slices.Contains(k, spec.LogSignin) || !slices.Contains(k, spec.LogPasskeyAdded) {
+	if k := e.logKinds(t); !slices.Contains(k, access.LogSignin) || !slices.Contains(k, access.LogPasskeyAdded) {
 		t.Fatalf("security log = %v", k)
 	}
 }
@@ -53,14 +52,14 @@ func TestPasskeyRefusals(t *testing.T) {
 	}
 	start, _ := e.sg.PasskeyLoginStart(ctx)
 	resp, _ := e.dev.Get(start.Options, origin)
-	in := spec.CeremonyInput{CeremonyID: start.CeremonyID, Response: resp}
+	in := access.CeremonyInput{CeremonyID: start.CeremonyID, Response: resp}
 	if _, err := e.sg.PasskeyLoginFinish(ctx, browser(), in); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.sg.PasskeyLoginFinish(ctx, browser(), in); !kernel.Is(err, kernel.KindUnauthorized) {
 		t.Fatalf("a ceremony works once: %v", err)
 	}
-	if k := e.logKinds(t); !slices.Contains(k, spec.LogSigninFailed) {
+	if k := e.logKinds(t); !slices.Contains(k, access.LogSigninFailed) {
 		t.Fatalf("failures are logged: %v", k)
 	}
 }
@@ -95,12 +94,12 @@ func TestUpgradedPasswordUntilAPasskey(t *testing.T) {
 	if m, _ := e.sg.Methods(ctx); m.Password {
 		t.Fatal("once a passkey exists the password is off")
 	}
-	_, err = e.sg.SetSettings(ctx, e.owner, spec.SigninSettings{Passkey: true, EmailLink: true, Password: true})
+	_, err = e.sg.SetSettings(ctx, e.owner, access.SigninSettings{Passkey: true, EmailLink: true, Password: true})
 	if err != nil {
 		t.Fatal(err)
 	}
 	_, out, err := e.sg.PasswordLogin(ctx, browser(), "correct horse battery")
-	if err != nil || out.SecondFactor != spec.MethodPasskey || out.Token != "" {
+	if err != nil || out.SecondFactor != access.MethodPasskey || out.Token != "" {
 		t.Fatalf("with passwords on, a password needs the passkey too: %+v %v", out, err)
 	}
 }
@@ -110,7 +109,7 @@ func TestRecoveryCodes(t *testing.T) {
 	codes := e.addPasskey(t).RecoveryCodes
 	typed := strings.ToUpper(strings.ReplaceAll(codes[3], "-", " "))
 	g, err := e.sg.RecoverySignin(ctx, browser(), typed)
-	if err != nil || !g.NeedsPasskey || g.Device.Method != spec.MethodRecovery {
+	if err != nil || !g.NeedsPasskey || g.Device.Method != access.MethodRecovery {
 		t.Fatalf("recovery sign-in: %+v %v", g, err)
 	}
 	_, err = e.sg.RecoverySignin(ctx, browser(), codes[3])
@@ -146,7 +145,7 @@ func TestEmailLink(t *testing.T) {
 	_ = e.sg.EmailLink(ctx, browser(), "long@example.com")
 	tok = linkToken(t, e.SigninMail)
 	g, err := e.sg.EmailLinkFinish(ctx, browser(), tok)
-	if err != nil || g.Device.Method != spec.MethodEmail {
+	if err != nil || g.Device.Method != access.MethodEmail {
 		t.Fatalf("email link sign-in: %+v %v", g, err)
 	}
 	_, err = e.sg.EmailLinkFinish(ctx, browser(), tok)
@@ -215,13 +214,13 @@ func TestDevicesAndSignOut(t *testing.T) {
 
 func TestSettingsChecks(t *testing.T) {
 	e := newSigninEnv(t)
-	_, err := e.sg.SetSettings(ctx, e.owner, spec.SigninSettings{})
+	_, err := e.sg.SetSettings(ctx, e.owner, access.SigninSettings{})
 	wantKind(t, err, kernel.KindInvalid)
-	bad := spec.SigninSettings{Passkey: true, SSO: &spec.SSOSettings{On: true, Issuer: "http://id.example.com", ClientID: "c", ClientSecret: "s"}}
+	bad := access.SigninSettings{Passkey: true, SSO: &access.SSOSettingsView{On: true, Issuer: "http://id.example.com", ClientID: "c", ClientSecret: "s"}}
 	_, err = e.sg.SetSettings(ctx, e.owner, bad)
 	wantKind(t, err, kernel.KindInvalid)
 	good := bad
-	good.SSO = &spec.SSOSettings{On: true, Name: "Acme SSO", Issuer: "https://id.example.com/", ClientID: "c", ClientSecret: "s",
+	good.SSO = &access.SSOSettingsView{On: true, Name: "Acme SSO", Issuer: "https://id.example.com/", ClientID: "c", ClientSecret: "s",
 		Domains: []string{"@Acme.dev"}, Only: true}
 	out, err := e.sg.SetSettings(ctx, e.owner, good)
 	if err != nil || out.SSO.ClientSecret != "" || out.SSO.Issuer != "https://id.example.com" || out.SSO.Domains[0] != "acme.dev" {

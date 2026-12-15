@@ -7,8 +7,8 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
+	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
@@ -52,7 +52,7 @@ func TestRevokeEndsTheSessionsAccess(t *testing.T) {
 		t.Fatalf("events %+v", evs)
 	}
 	m, _ := e.Access.Authenticate(ctx, macKey)
-	again, err := e.Access.MintSessionKey(ctx, m, spec.SessionKeyInput{Agent: "claude-code", AgentSessionID: "reader"})
+	again, err := e.Access.MintSessionKey(ctx, m, access.SessionKeyInput{Agent: "claude-code", AgentSessionID: "reader"})
 	if err != nil || again.SessionID == reader.SessionID {
 		t.Fatalf("minting again starts a new session: %+v %v", again, err)
 	}

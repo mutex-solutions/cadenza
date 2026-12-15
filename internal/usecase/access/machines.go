@@ -8,19 +8,18 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 )
 
 // Machines lists the owner's machines that are not removed.
-func (s *Service) Machines(ctx context.Context, owner kernel.OwnerID) (spec.MachineList, error) {
+func (s *Service) Machines(ctx context.Context, owner kernel.OwnerID) (MachineList, error) {
 	rows, err := s.store.ListMachines(ctx, owner)
 	if err != nil {
-		return spec.MachineList{}, err
+		return MachineList{}, err
 	}
-	out := spec.MachineList{Machines: []spec.Machine{}}
+	out := MachineList{Machines: []Machine{}}
 	for _, m := range rows {
-		out.Machines = append(out.Machines, spec.Machine{ID: m.ID, Name: m.Name, CreatedAt: kernel.Millis(m.CreatedAt),
+		out.Machines = append(out.Machines, Machine{ID: m.ID, Name: m.Name, CreatedAt: kernel.Millis(m.CreatedAt),
 			LastSeenAt: kernel.Millis(m.LastSeenAt), Sessions: m.Sessions})
 	}
 	return out, nil
@@ -72,7 +71,7 @@ func (s *Service) changeMachine(ctx context.Context, owner kernel.OwnerID, id st
 		if err != nil {
 			return err
 		}
-		if _, err := batch.Append(ctx, r, eventlogdomain.Event{Owner: owner, Kind: spec.EventMachineChanged, RefID: id, At: now}); err != nil {
+		if _, err := batch.Append(ctx, r, eventlogdomain.Event{Owner: owner, Kind: eventlogdomain.EventMachineChanged, RefID: id, At: now}); err != nil {
 			return err
 		}
 		return appendEnded(ctx, batch, r, owner, ended, now)
@@ -113,14 +112,14 @@ func appendEnded(ctx context.Context, batch *eventlog.Batch, r Repo, owner kerne
 }
 
 // Sessions lists live agent sessions, most recently used first.
-func (s *Service) Sessions(ctx context.Context, owner kernel.OwnerID) (spec.SessionList, error) {
+func (s *Service) Sessions(ctx context.Context, owner kernel.OwnerID) (SessionList, error) {
 	rows, err := s.store.ListAgentSessions(ctx, owner)
 	if err != nil {
-		return spec.SessionList{}, err
+		return SessionList{}, err
 	}
-	out := spec.SessionList{Sessions: []spec.Session{}}
+	out := SessionList{Sessions: []Session{}}
 	for _, r := range rows {
-		out.Sessions = append(out.Sessions, spec.Session{ID: r.ID, MachineID: r.MachineID, Machine: r.MachineName, Agent: r.Agent,
+		out.Sessions = append(out.Sessions, Session{ID: r.ID, MachineID: r.MachineID, Machine: r.MachineName, Agent: r.Agent,
 			Cwd: r.Cwd, Repo: r.Repo, CreatedAt: kernel.Millis(r.CreatedAt), LastUsedAt: kernel.Millis(r.LastUsedAt)})
 	}
 	return out, nil

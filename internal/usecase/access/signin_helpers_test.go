@@ -8,7 +8,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/webauthn"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
 	"github.com/mutex-solutions/cadenza/internal/testkit/softauthn"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
@@ -63,7 +62,7 @@ func (e *signinEnv) auth(t *testing.T, token string) *accessdomain.Principal {
 }
 
 // addPasskey registers a passkey on e.dev for the owner and returns the answer.
-func (e *signinEnv) addPasskey(t *testing.T) spec.PasskeyAdded {
+func (e *signinEnv) addPasskey(t *testing.T) access.PasskeyAdded {
 	t.Helper()
 	start, err := e.sg.AddPasskeyStart(ctx, e.owner, "Laptop")
 	if err != nil {
@@ -73,7 +72,7 @@ func (e *signinEnv) addPasskey(t *testing.T) spec.PasskeyAdded {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := e.sg.AddPasskeyFinish(ctx, e.owner, spec.CeremonyInput{CeremonyID: start.CeremonyID, Response: resp})
+	out, err := e.sg.AddPasskeyFinish(ctx, e.owner, access.CeremonyInput{CeremonyID: start.CeremonyID, Response: resp})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +90,7 @@ func (e *signinEnv) passkeyLogin(t *testing.T, c access.Client, opts ...softauth
 	if err != nil {
 		t.Fatal(err)
 	}
-	return e.sg.PasskeyLoginFinish(ctx, c, spec.CeremonyInput{CeremonyID: start.CeremonyID, Response: resp})
+	return e.sg.PasskeyLoginFinish(ctx, c, access.CeremonyInput{CeremonyID: start.CeremonyID, Response: resp})
 }
 
 // logKinds lists the owner's security log kinds, newest first.

@@ -7,7 +7,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
@@ -55,7 +54,7 @@ func TestRemoveMachineEndsItsAccess(t *testing.T) {
 	for _, ev := range evs {
 		counts[ev.Kind]++
 	}
-	if counts[eventlogdomain.EventAccessRevoked] != 2 || counts[eventlogdomain.EventAccessDecided] != 1 || counts[spec.EventMachineChanged] != 1 {
+	if counts[eventlogdomain.EventAccessRevoked] != 2 || counts[eventlogdomain.EventAccessDecided] != 1 || counts[eventlogdomain.EventMachineChanged] != 1 {
 		t.Fatalf("events %+v", evs)
 	}
 	if _, err := e.Permission.Request(ctx, v, art, "again"); !kernel.Is(err, kernel.KindUnauthorized) {

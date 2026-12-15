@@ -7,7 +7,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 )
 
@@ -206,7 +205,7 @@ func (s *Service) touchMachine(ctx context.Context, m *accessdomain.Machine) err
 
 // PairStart begins pairing. The code is shown to the person at the machine;
 // the secret stays with the CLI and proves it started this pairing.
-func (s *Service) PairStart(ctx context.Context, hostname string) (spec.PairStartOutput, error) {
+func (s *Service) PairStart(ctx context.Context, hostname string) (PairStartOutput, error) {
 	hostname = clip(strings.TrimSpace(hostname), 64)
 	secret := kernel.NewSecret("")
 	now := s.clock.Now()
@@ -215,15 +214,15 @@ func (s *Service) PairStart(ctx context.Context, hostname string) (spec.PairStar
 		Hostname: hostname, Status: accessdomain.PairingPending, CreatedAt: now, ExpiresAt: now.Add(accessdomain.PairingTTL),
 	}
 	if err := s.store.CreatePairing(ctx, p); err != nil {
-		return spec.PairStartOutput{}, err
+		return PairStartOutput{}, err
 	}
-	return spec.PairStartOutput{PairID: p.ID, Code: p.Code, Secret: secret, Expires: kernel.Millis(p.ExpiresAt)}, nil
+	return PairStartOutput{PairID: p.ID, Code: p.Code, Secret: secret, Expires: kernel.Millis(p.ExpiresAt)}, nil
 }
 
 // PairApprove is the owner accepting a code typed into the app.
-func (s *Service) PairApprove(ctx context.Context, owner kernel.OwnerID, code, name string) (spec.PairApproveOutput, error) {
+func (s *Service) PairApprove(ctx context.Context, owner kernel.OwnerID, code, name string) (PairApproveOutput, error) {
 	code = accessdomain.NormalizeCode(code)
-	var out spec.PairApproveOutput
+	var out PairApproveOutput
 	batch := s.pub.Batch()
 	err := eventlog.InTx(ctx, batch, s.store.InTx, func(r Repo) error {
 		p, err := r.GetPendingPairingByCode(ctx, code)
@@ -254,10 +253,10 @@ func (s *Service) PairApprove(ctx context.Context, owner kernel.OwnerID, code, n
 		if err := r.UpdatePairing(ctx, p, accessdomain.PairingPending); err != nil {
 			return err
 		}
-		if _, err := batch.Append(ctx, r, eventlogdomain.Event{Owner: owner, Kind: spec.EventMachineChanged, RefID: m.ID, At: now}); err != nil {
+		if _, err := batch.Append(ctx, r, eventlogdomain.Event{Owner: owner, Kind: eventlogdomain.EventMachineChanged, RefID: m.ID, At: now}); err != nil {
 			return err
 		}
-		out = spec.PairApproveOutput{MachineID: m.ID, Name: m.Name}
+		out = PairApproveOutput{MachineID: m.ID, Name: m.Name}
 		return nil
 	})
 	return out, err
@@ -265,8 +264,8 @@ func (s *Service) PairApprove(ctx context.Context, owner kernel.OwnerID, code, n
 
 // PairPoll is the CLI checking on its pairing. The machine key is returned on
 // the first poll after approval and never again.
-func (s *Service) PairPoll(ctx context.Context, pairID, secret string) (spec.PairPollOutput, error) {
-	var out spec.PairPollOutput
+func (s *Service) PairPoll(ctx context.Context, pairID, secret string) (PairPollOutput, error) {
+	var out PairPollOutput
 	err := s.store.InTx(ctx, func(r Repo) error {
 		p, err := r.GetPairing(ctx, pairID)
 		if err != nil {
@@ -280,10 +279,10 @@ func (s *Service) PairPoll(ctx context.Context, pairID, secret string) (spec.Pai
 		case p.Status == accessdomain.PairingClaimed:
 			return kernel.Conflict("this pairing was already used").WithFix("run `cadenza login` again")
 		case p.Status == accessdomain.PairingPending && p.Expired(now):
-			out.Status = spec.PairExpired
+			out.Status = PairExpired
 			return nil
 		case p.Status == accessdomain.PairingPending:
-			out.Status = spec.PairPending
+			out.Status = PairPending
 			return nil
 		}
 		key := kernel.NewSecret(accessdomain.PrefixMachine)
@@ -294,7 +293,7 @@ func (s *Service) PairPoll(ctx context.Context, pairID, secret string) (spec.Pai
 		if err := r.UpdatePairing(ctx, p, accessdomain.PairingApproved); err != nil {
 			return err
 		}
-		out = spec.PairPollOutput{Status: spec.PairApproved, MachineID: p.MachineID, MachineName: p.MachineName, MachineKey: key}
+		out = PairPollOutput{Status: PairApproved, MachineID: p.MachineID, MachineName: p.MachineName, MachineKey: key}
 		return nil
 	})
 	return out, err
@@ -303,19 +302,19 @@ func (s *Service) PairPoll(ctx context.Context, pairID, secret string) (spec.Pai
 // MintSessionKey gives an agent session a key. The same agent session id
 // always maps to the same session, so resuming an agent keeps its threads; a
 // new key replaces the old one.
-func (s *Service) MintSessionKey(ctx context.Context, machine *accessdomain.Principal, in spec.SessionKeyInput) (spec.SessionKeyOutput, error) {
+func (s *Service) MintSessionKey(ctx context.Context, machine *accessdomain.Principal, in SessionKeyInput) (SessionKeyOutput, error) {
 	if machine.Role != accessdomain.RoleMachine {
-		return spec.SessionKeyOutput{}, kernel.Forbidden("only a machine key can create session keys")
+		return SessionKeyOutput{}, kernel.Forbidden("only a machine key can create session keys")
 	}
 	agent := strings.ToLower(clip(strings.TrimSpace(in.Agent), 32))
 	ext := clip(strings.TrimSpace(in.AgentSessionID), 128)
 	if agent == "" || ext == "" {
-		return spec.SessionKeyOutput{}, kernel.Invalid("agent and agent_session_id are required").
+		return SessionKeyOutput{}, kernel.Invalid("agent and agent_session_id are required").
 			WithFix("pass --session <id>, or run cadenza inside an agent that sets its session id")
 	}
 	key := kernel.NewSecret(accessdomain.PrefixSession)
 	now := s.clock.Now()
-	var out spec.SessionKeyOutput
+	var out SessionKeyOutput
 	err := s.store.InTx(ctx, func(r Repo) error {
 		as, err := r.GetAgentSessionByExternal(ctx, machine.MachineID, agent, ext)
 		switch {
@@ -325,7 +324,7 @@ func (s *Service) MintSessionKey(ctx context.Context, machine *accessdomain.Prin
 			ok, err := r.RekeyAgentSession(ctx, Rekey{SessionID: as.ID, KeyHash: kernel.HashSecret(key), Cwd: clip(in.Cwd, 512),
 				Repo: clip(in.Repo, 512), At: now})
 			if err != nil || ok {
-				out = spec.SessionKeyOutput{SessionID: as.ID, SessionKey: key}
+				out = SessionKeyOutput{SessionID: as.ID, SessionKey: key}
 				return err
 			}
 		case !kernel.Is(err, kernel.KindNotFound):
@@ -334,7 +333,7 @@ func (s *Service) MintSessionKey(ctx context.Context, machine *accessdomain.Prin
 		as = &accessdomain.AgentSession{ID: kernel.NewID("s"), Owner: machine.Owner, MachineID: machine.MachineID, Agent: agent,
 			ExternalID: ext, Cwd: clip(in.Cwd, 512), Repo: clip(in.Repo, 512), KeyHash: kernel.HashSecret(key),
 			CreatedAt: now, LastUsedAt: now}
-		out = spec.SessionKeyOutput{SessionID: as.ID, SessionKey: key}
+		out = SessionKeyOutput{SessionID: as.ID, SessionKey: key}
 		return r.CreateAgentSession(ctx, as)
 	})
 	return out, err

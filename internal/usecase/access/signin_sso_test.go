@@ -7,7 +7,6 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 )
 
@@ -16,7 +15,7 @@ const issuer = "https://id.acme.dev/realms/acme"
 // withSSO turns SSO on for acme.dev with an admin group.
 func withSSO(t *testing.T, e *signinEnv) {
 	t.Helper()
-	_, err := e.sg.SetSettings(ctx, e.owner, spec.SigninSettings{Passkey: true, EmailLink: true, SSO: &spec.SSOSettings{
+	_, err := e.sg.SetSettings(ctx, e.owner, access.SigninSettings{Passkey: true, EmailLink: true, SSO: &access.SSOSettingsView{
 		On: true, Name: "Acme SSO", Issuer: issuer, ClientID: "cadenza", ClientSecret: "s3cret", Domains: []string{"acme.dev"},
 		AdminGroup: "cadenza-admins"}})
 	if err != nil {
@@ -29,7 +28,7 @@ func withSSO(t *testing.T, e *signinEnv) {
 // provider answers with e.sso.claims, given the nonce it was sent.
 func ssoRound(t *testing.T, e *signinEnv, c access.Client, current kernel.OwnerID, code string) (access.Grant, string, error) {
 	t.Helper()
-	out, err := e.sg.SSOStart(ctx, c, current, spec.SSOStartInput{Return: "/settings"})
+	out, err := e.sg.SSOStart(ctx, c, current, access.SSOStartInput{Return: "/settings"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +44,7 @@ func TestSSOFirstSignInMakesAMember(t *testing.T) {
 	e := newSigninEnv(t)
 	withSSO(t, e)
 	g, next, err := ssoRound(t, e, browser(), "", "good-code")
-	if err != nil || next != "/settings" || g.Device.Method != spec.MethodSSO || g.Device.Idle != accessdomain.SSOIdle {
+	if err != nil || next != "/settings" || g.Device.Method != access.MethodSSO || g.Device.Idle != accessdomain.SSOIdle {
 		t.Fatalf("sso sign-in: %+v %q %v", g, next, err)
 	}
 	if access.PKCEChallenge(e.sso.verifier) != e.sso.lastReq.CodeChallenge || e.sso.lastReq.CodeChallenge == "" {
@@ -87,7 +86,7 @@ func TestSSORefusals(t *testing.T) {
 	_, _, err = ssoRound(t, e, browser(), "", "bad-code")
 	wantKind(t, err, kernel.KindUnauthorized)
 
-	out, _ := e.sg.SSOStart(ctx, browser(), "", spec.SSOStartInput{Return: "//evil.example.com"})
+	out, _ := e.sg.SSOStart(ctx, browser(), "", access.SSOStartInput{Return: "//evil.example.com"})
 	u, _ := url.Parse(out.URL)
 	other := browser()
 	other.Binding = "another browser"
@@ -139,18 +138,18 @@ func TestSSOOnlyKeepsTheOwnersRecovery(t *testing.T) {
 }
 
 // appSignIn hands the owner's browser sign-in to an app and redeems it.
-func appSignIn(t *testing.T, e *signinEnv) spec.AppTokenOutput {
+func appSignIn(t *testing.T, e *signinEnv) access.AppTokenOutput {
 	t.Helper()
 	verifier := kernel.NewSecret("")
-	code, err := e.sg.AppCode(ctx, e.owner, spec.AppCodeInput{Challenge: access.PKCEChallenge(verifier), Redirect: "cadenza://signin"})
+	code, err := e.sg.AppCode(ctx, e.owner, access.AppCodeInput{Challenge: access.PKCEChallenge(verifier), Redirect: "cadenza://signin"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	u, _ := url.Parse(code.URL)
-	in := spec.AppTokenInput{Grant: spec.GrantCode, Code: u.Query().Get("code"), Verifier: "not the verifier", DeviceName: "Pixel 9"}
+	in := access.AppTokenInput{Grant: access.GrantCode, Code: u.Query().Get("code"), Verifier: "not the verifier", DeviceName: "Pixel 9"}
 	_, err = e.sg.AppToken(ctx, browser(), in)
 	wantKind(t, err, kernel.KindUnauthorized)
-	code, _ = e.sg.AppCode(ctx, e.owner, spec.AppCodeInput{Challenge: access.PKCEChallenge(verifier), Redirect: "cadenza://signin"})
+	code, _ = e.sg.AppCode(ctx, e.owner, access.AppCodeInput{Challenge: access.PKCEChallenge(verifier), Redirect: "cadenza://signin"})
 	u, _ = url.Parse(code.URL)
 	in.Code, in.Verifier = u.Query().Get("code"), verifier
 	out, err := e.sg.AppToken(ctx, browser(), in)
@@ -165,7 +164,7 @@ func appSignIn(t *testing.T, e *signinEnv) spec.AppTokenOutput {
 
 func TestAppCodeAndRenewal(t *testing.T) {
 	e := newSigninEnv(t)
-	_, err := e.sg.AppCode(ctx, e.owner, spec.AppCodeInput{Challenge: access.PKCEChallenge("v"), Redirect: "https://evil.example.com/cb"})
+	_, err := e.sg.AppCode(ctx, e.owner, access.AppCodeInput{Challenge: access.PKCEChallenge("v"), Redirect: "https://evil.example.com/cb"})
 	wantKind(t, err, kernel.KindInvalid)
 	first := appSignIn(t, e)
 	if p := e.auth(t, first.AccessToken); p.Owner != e.owner.Owner {
@@ -174,13 +173,13 @@ func TestAppCodeAndRenewal(t *testing.T) {
 	e.Clock.Advance(accessdomain.AppAccessTTL)
 	_, err = e.Access.Authenticate(ctx, first.AccessToken)
 	wantKind(t, err, kernel.KindUnauthorized)
-	second, err := e.sg.AppToken(ctx, browser(), spec.AppTokenInput{Grant: spec.GrantRefresh, RefreshToken: first.RefreshToken})
+	second, err := e.sg.AppToken(ctx, browser(), access.AppTokenInput{Grant: access.GrantRefresh, RefreshToken: first.RefreshToken})
 	if err != nil || second.RefreshToken == first.RefreshToken {
 		t.Fatalf("renewal gives a new refresh token: %v", err)
 	}
 	e.auth(t, second.AccessToken)
 	list, _ := e.sg.Devices(ctx, e.owner)
-	if !slices.ContainsFunc(list.Devices, func(d spec.SigninDevice) bool { return d.Name == "Pixel 9" && d.Kind == accessdomain.DeviceApp }) {
+	if !slices.ContainsFunc(list.Devices, func(d access.SigninDevice) bool { return d.Name == "Pixel 9" && d.Kind == accessdomain.DeviceApp }) {
 		t.Fatalf("the app is a signed-in device: %+v", list)
 	}
 }
@@ -188,17 +187,17 @@ func TestAppCodeAndRenewal(t *testing.T) {
 func TestRefreshTokenReuseSignsTheDeviceOut(t *testing.T) {
 	e := newSigninEnv(t)
 	first := appSignIn(t, e)
-	second, err := e.sg.AppToken(ctx, browser(), spec.AppTokenInput{Grant: spec.GrantRefresh, RefreshToken: first.RefreshToken})
+	second, err := e.sg.AppToken(ctx, browser(), access.AppTokenInput{Grant: access.GrantRefresh, RefreshToken: first.RefreshToken})
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = e.sg.AppToken(ctx, browser(), spec.AppTokenInput{Grant: spec.GrantRefresh, RefreshToken: first.RefreshToken})
+	_, err = e.sg.AppToken(ctx, browser(), access.AppTokenInput{Grant: access.GrantRefresh, RefreshToken: first.RefreshToken})
 	wantKind(t, err, kernel.KindUnauthorized)
 	_, err = e.Access.Authenticate(ctx, second.AccessToken)
 	wantKind(t, err, kernel.KindUnauthorized)
-	_, err = e.sg.AppToken(ctx, browser(), spec.AppTokenInput{Grant: spec.GrantRefresh, RefreshToken: second.RefreshToken})
+	_, err = e.sg.AppToken(ctx, browser(), access.AppTokenInput{Grant: access.GrantRefresh, RefreshToken: second.RefreshToken})
 	wantKind(t, err, kernel.KindUnauthorized)
-	if k := e.logKinds(t); !slices.Contains(k, spec.LogTokenReuse) {
+	if k := e.logKinds(t); !slices.Contains(k, access.LogTokenReuse) {
 		t.Fatalf("reuse is in the security log: %v", k)
 	}
 }

@@ -8,7 +8,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 )
 
@@ -63,8 +62,8 @@ type Grant struct {
 }
 
 // Output is the grant as the API returns it.
-func (g Grant) Output() spec.SigninOutput {
-	return spec.SigninOutput{Token: g.Token, Expires: kernel.Millis(g.Device.ExpiresAt), NeedsPasskey: g.NeedsPasskey}
+func (g Grant) Output() SigninOutput {
+	return SigninOutput{Token: g.Token, Expires: kernel.Millis(g.Device.ExpiresAt), NeedsPasskey: g.NeedsPasskey}
 }
 
 // mailReady reports whether email can be sent.
@@ -88,10 +87,10 @@ func (s *Signin) settings(ctx context.Context, r Repo) (Settings, error) {
 
 // Methods is what the sign-in page offers. A server upgraded from v0.1
 // shows the password while its owner has no passkey (R48).
-func (s *Signin) Methods(ctx context.Context) (spec.SigninMethods, error) {
+func (s *Signin) Methods(ctx context.Context) (SigninMethods, error) {
 	st, err := s.settings(ctx, s.d.Store)
 	if err != nil {
-		return spec.SigninMethods{}, err
+		return SigninMethods{}, err
 	}
 	m := st.Methods(s.mailReady())
 	m.Passkey = m.Passkey && s.d.Passkeys != nil
@@ -140,7 +139,7 @@ func (s *Signin) open(ctx context.Context, c Client, acct *Account, method strin
 	token := kernel.NewSecret(accessdomain.PrefixWebSession)
 	d := &accessdomain.Device{ID: kernel.NewID("d"), Account: acct.ID, Kind: accessdomain.DeviceBrowser, Name: accessdomain.DeviceName(c.UserAgent), Where: c.IP,
 		Method: method, TokenHash: kernel.HashSecret(token), CreatedAt: now, LastUsedAt: now, ExpiresAt: now.Add(accessdomain.WebSessionTTL)}
-	if method == spec.MethodSSO {
+	if method == MethodSSO {
 		d.Idle = accessdomain.SSOIdle
 	}
 	d.TokenExpiresAt = d.ExpiresAt
@@ -162,10 +161,10 @@ func (s *Signin) addDevice(ctx context.Context, r Repo, b *eventlog.Batch, d *ac
 	if err := r.CreateSigninDevice(ctx, d); err != nil {
 		return err
 	}
-	if err := s.log(ctx, r, d.Account, spec.LogSignin, d, ""); err != nil {
+	if err := s.log(ctx, r, d.Account, LogSignin, d, ""); err != nil {
 		return err
 	}
-	_, err := b.Append(ctx, r, eventlogdomain.Event{Owner: d.Account, Kind: spec.EventDeviceSignedIn, RefID: d.ID, At: d.CreatedAt})
+	_, err := b.Append(ctx, r, eventlogdomain.Event{Owner: d.Account, Kind: eventlogdomain.EventDeviceSignedIn, RefID: d.ID, At: d.CreatedAt})
 	return err
 }
 
@@ -210,7 +209,7 @@ func (s *Signin) log(ctx context.Context, r Repo, account kernel.OwnerID, kind s
 // cause (or the error writing the record).
 func (s *Signin) fail(ctx context.Context, acct *Account, c Client, method string, cause error) error {
 	s.tries.add("fail:" + string(acct.ID))
-	e := &SecurityEntry{ID: kernel.NewID("sl"), Account: acct.ID, At: s.d.Clock.Now(), Kind: spec.LogSigninFailed,
+	e := &SecurityEntry{ID: kernel.NewID("sl"), Account: acct.ID, At: s.d.Clock.Now(), Kind: LogSigninFailed,
 		Method: method, Device: accessdomain.DeviceName(c.UserAgent), Where: c.IP}
 	if err := s.d.Store.AppendSecurity(ctx, e); err != nil {
 		return err

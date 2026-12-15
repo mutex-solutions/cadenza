@@ -8,7 +8,6 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 // EmailLinkPath is the web app's page that finishes an email link. The token
@@ -52,7 +51,7 @@ func (s *Signin) EmailLink(ctx context.Context, c Client, email string) error {
 		return err
 	}
 	st, err := s.settings(ctx, s.d.Store)
-	if err != nil || !st.Allows(spec.MethodEmail, acct.Role) {
+	if err != nil || !st.Allows(MethodEmail, acct.Role) {
 		return err
 	}
 	token, err := s.newStep(ctx, StepEmailLink, acct.ID, c.Binding, struct{}{}, EmailLinkTTL)
@@ -80,10 +79,10 @@ func (s *Signin) EmailLinkFinish(ctx context.Context, c Client, token string) (G
 	if err != nil {
 		return Grant{}, err
 	}
-	if err := s.allowed(ctx, acct, spec.MethodEmail); err != nil {
+	if err := s.allowed(ctx, acct, MethodEmail); err != nil {
 		return Grant{}, err
 	}
-	return s.open(ctx, c, acct, spec.MethodEmail)
+	return s.open(ctx, c, acct, MethodEmail)
 }
 
 // SetEmail sets the address the account's sign-in links go to.
@@ -96,6 +95,6 @@ func (s *Signin) SetEmail(ctx context.Context, account kernel.OwnerID, email str
 		if err := r.SetAccountEmail(ctx, account, addr); err != nil {
 			return err
 		}
-		return s.log(ctx, r, account, spec.LogEmailChanged, nil, addr)
+		return s.log(ctx, r, account, LogEmailChanged, nil, addr)
 	})
 }

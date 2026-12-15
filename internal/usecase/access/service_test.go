@@ -8,7 +8,6 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 )
@@ -90,7 +89,7 @@ func TestPairingFlow(t *testing.T) {
 		t.Fatal(err)
 	}
 	poll, err := e.Access.PairPoll(ctx, start.PairID, start.Secret)
-	if err != nil || poll.Status != spec.PairPending || poll.MachineKey != "" {
+	if err != nil || poll.Status != access.PairPending || poll.MachineKey != "" {
 		t.Fatalf("pending poll: %+v %v", poll, err)
 	}
 	if _, err := e.Access.PairPoll(ctx, start.PairID, "wrong"); !kernel.Is(err, kernel.KindForbidden) {
@@ -105,7 +104,7 @@ func TestPairingFlow(t *testing.T) {
 		t.Fatalf("approve: %+v %v", appr, err)
 	}
 	poll, err = e.Access.PairPoll(ctx, start.PairID, start.Secret)
-	if err != nil || poll.Status != spec.PairApproved || !strings.HasPrefix(poll.MachineKey, accessdomain.PrefixMachine) {
+	if err != nil || poll.Status != access.PairApproved || !strings.HasPrefix(poll.MachineKey, accessdomain.PrefixMachine) {
 		t.Fatalf("approved poll: %+v %v", poll, err)
 	}
 	if _, err := e.Access.PairPoll(ctx, start.PairID, start.Secret); !kernel.Is(err, kernel.KindConflict) {
@@ -126,7 +125,7 @@ func TestPairingExpires(t *testing.T) {
 	owner, _ := e.Owner(t)
 	start, _ := e.Access.PairStart(ctx, "box")
 	e.Clock.Advance(accessdomain.PairingTTL)
-	if poll, _ := e.Access.PairPoll(ctx, start.PairID, start.Secret); poll.Status != spec.PairExpired {
+	if poll, _ := e.Access.PairPoll(ctx, start.PairID, start.Secret); poll.Status != access.PairExpired {
 		t.Fatalf("status %s", poll.Status)
 	}
 	if _, err := e.Access.PairApprove(ctx, owner, start.Code, "box"); !kernel.Is(err, kernel.KindConflict) {
@@ -140,19 +139,19 @@ func TestSessionKeys(t *testing.T) {
 	mk := e.Machine(t, "vm-03")
 	m, _ := e.Access.Authenticate(ctx, mk)
 	ownerP, _ := e.Access.Authenticate(ctx, ownerTok)
-	if _, err := e.Access.MintSessionKey(ctx, ownerP, spec.SessionKeyInput{Agent: "x", AgentSessionID: "y"}); !kernel.Is(err, kernel.KindForbidden) {
+	if _, err := e.Access.MintSessionKey(ctx, ownerP, access.SessionKeyInput{Agent: "x", AgentSessionID: "y"}); !kernel.Is(err, kernel.KindForbidden) {
 		t.Fatal("only machine keys may mint session keys")
 	}
-	if _, err := e.Access.MintSessionKey(ctx, m, spec.SessionKeyInput{Agent: "claude-code"}); !kernel.Is(err, kernel.KindInvalid) ||
+	if _, err := e.Access.MintSessionKey(ctx, m, access.SessionKeyInput{Agent: "claude-code"}); !kernel.Is(err, kernel.KindInvalid) ||
 		!strings.Contains(err.Error(), "--session") {
 		t.Fatalf("missing session id must explain --session: %v", err)
 	}
-	a, err := e.Access.MintSessionKey(ctx, m, spec.SessionKeyInput{Agent: "Claude-Code", AgentSessionID: "abc", Cwd: "/w"})
+	a, err := e.Access.MintSessionKey(ctx, m, access.SessionKeyInput{Agent: "Claude-Code", AgentSessionID: "abc", Cwd: "/w"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	// Resume: same agent session id, same session, new key; the old key stops.
-	b, err := e.Access.MintSessionKey(ctx, m, spec.SessionKeyInput{Agent: "claude-code", AgentSessionID: "abc"})
+	b, err := e.Access.MintSessionKey(ctx, m, access.SessionKeyInput{Agent: "claude-code", AgentSessionID: "abc"})
 	if err != nil || b.SessionID != a.SessionID || b.SessionKey == a.SessionKey {
 		t.Fatalf("resume: %+v vs %+v", a, b)
 	}
@@ -172,7 +171,7 @@ func TestSessionKeys(t *testing.T) {
 	if _, err := e.Access.Authenticate(ctx, b.SessionKey); !kernel.Is(err, kernel.KindUnauthorized) {
 		t.Fatal("idle key accepted")
 	}
-	c, _ := e.Access.MintSessionKey(ctx, m, spec.SessionKeyInput{Agent: "claude-code", AgentSessionID: "abc"})
+	c, _ := e.Access.MintSessionKey(ctx, m, access.SessionKeyInput{Agent: "claude-code", AgentSessionID: "abc"})
 	if c.SessionID != a.SessionID {
 		t.Fatal("expired session must be revived, not replaced")
 	}
@@ -184,7 +183,7 @@ func TestSessionKeys(t *testing.T) {
 		t.Fatal("revoked key accepted")
 	}
 	// Revoking is final: the same agent session id starts a new session.
-	d, err := e.Access.MintSessionKey(ctx, m, spec.SessionKeyInput{Agent: "claude-code", AgentSessionID: "abc"})
+	d, err := e.Access.MintSessionKey(ctx, m, access.SessionKeyInput{Agent: "claude-code", AgentSessionID: "abc"})
 	if err != nil || d.SessionID == c.SessionID {
 		t.Fatalf("a revoked session must never come back: %+v, %v", d, err)
 	}

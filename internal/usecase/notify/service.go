@@ -11,7 +11,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/notifydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
@@ -46,8 +45,8 @@ func NewService(repo notifydomain.Repo, senders []Sender, describe Describer, cl
 }
 
 // Config tells the apps which providers they may register with.
-func (s *Service) Config() spec.PushConfig {
-	out := spec.PushConfig{Providers: []string{}}
+func (s *Service) Config() PushConfig {
+	out := PushConfig{Providers: []string{}}
 	for p := range s.senders {
 		out.Providers = append(out.Providers, p)
 	}
@@ -59,13 +58,13 @@ func (s *Service) Config() spec.PushConfig {
 }
 
 // Register adds a device, or re-enables and renames one with the same token.
-func (s *Service) Register(ctx context.Context, owner kernel.OwnerID, in spec.DeviceInput) (spec.DeviceOutput, error) {
+func (s *Service) Register(ctx context.Context, owner kernel.OwnerID, in DeviceInput) (DeviceOutput, error) {
 	if _, ok := s.senders[in.Provider]; !ok {
-		return spec.DeviceOutput{}, kernel.Invalid("push provider %q is not enabled on this server", in.Provider).
+		return DeviceOutput{}, kernel.Invalid("push provider %q is not enabled on this server", in.Provider).
 			WithFix("enabled providers: %s", strings.Join(s.Config().Providers, ", "))
 	}
 	if len(in.Token) == 0 || len(in.Token) > 4096 || !json.Valid(in.Token) {
-		return spec.DeviceOutput{}, kernel.Invalid("the device token must be JSON of at most 4 KB")
+		return DeviceOutput{}, kernel.Invalid("the device token must be JSON of at most 4 KB")
 	}
 	name := strings.TrimSpace(in.Name)
 	if len(name) > 64 {
@@ -76,23 +75,23 @@ func (s *Service) Register(ctx context.Context, owner kernel.OwnerID, in spec.De
 	switch {
 	case err == nil:
 		d.Name, d.DisabledAt, d.LastOKAt = name, nil, now
-		return spec.DeviceOutput{DeviceID: d.ID}, s.repo.UpdateDevice(ctx, d)
+		return DeviceOutput{DeviceID: d.ID}, s.repo.UpdateDevice(ctx, d)
 	case !kernel.Is(err, kernel.KindNotFound):
-		return spec.DeviceOutput{}, err
+		return DeviceOutput{}, err
 	}
 	d = &notifydomain.Device{ID: kernel.NewID("d"), Owner: owner, Provider: in.Provider, Token: in.Token, Name: name, CreatedAt: now, LastOKAt: now}
-	return spec.DeviceOutput{DeviceID: d.ID}, s.repo.CreateDevice(ctx, d)
+	return DeviceOutput{DeviceID: d.ID}, s.repo.CreateDevice(ctx, d)
 }
 
 // Devices lists active devices, without their tokens.
-func (s *Service) Devices(ctx context.Context, owner kernel.OwnerID) (spec.DeviceList, error) {
+func (s *Service) Devices(ctx context.Context, owner kernel.OwnerID) (DeviceList, error) {
 	ds, err := s.repo.ListActiveDevices(ctx, owner)
 	if err != nil {
-		return spec.DeviceList{}, err
+		return DeviceList{}, err
 	}
-	out := spec.DeviceList{Devices: []spec.Device{}}
+	out := DeviceList{Devices: []Device{}}
 	for _, d := range ds {
-		out.Devices = append(out.Devices, spec.Device{ID: d.ID, Provider: d.Provider, Name: d.Name,
+		out.Devices = append(out.Devices, Device{ID: d.ID, Provider: d.Provider, Name: d.Name,
 			CreatedAt: kernel.Millis(d.CreatedAt), LastOKAt: kernel.Millis(d.LastOKAt)})
 	}
 	return out, nil
@@ -110,14 +109,14 @@ func (s *Service) Remove(ctx context.Context, owner kernel.OwnerID, id string) e
 }
 
 // Log returns recent sends, newest first.
-func (s *Service) Log(ctx context.Context, owner kernel.OwnerID) (spec.NotificationLog, error) {
+func (s *Service) Log(ctx context.Context, owner kernel.OwnerID) (NotificationLog, error) {
 	es, err := s.repo.ListNotifications(ctx, owner, 100)
 	if err != nil {
-		return spec.NotificationLog{}, err
+		return NotificationLog{}, err
 	}
-	out := spec.NotificationLog{Items: []spec.NotificationEntry{}}
+	out := NotificationLog{Items: []NotificationEntry{}}
 	for _, e := range es {
-		out.Items = append(out.Items, spec.NotificationEntry{ID: e.ID, Device: e.DeviceID, Provider: e.Provider, Title: e.Title,
+		out.Items = append(out.Items, NotificationEntry{ID: e.ID, Device: e.DeviceID, Provider: e.Provider, Title: e.Title,
 			Body: e.Body, Status: e.Status, Error: e.Error, CreatedAt: kernel.Millis(e.CreatedAt)})
 	}
 	return out, nil
