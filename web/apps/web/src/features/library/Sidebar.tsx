@@ -2,6 +2,7 @@ import { S } from "@cadenza/strings";
 import { sidebarPref } from "../../app/prefs.ts";
 import { Link } from "../../app/router.tsx";
 import { Icon } from "../../components/Icon.tsx";
+import { AddMenu } from "../artifact/AddMenu.tsx";
 import { FilterLine } from "./FilterLine.tsx";
 import { GroupByMenu } from "./GroupByMenu.tsx";
 import { LibraryList } from "./LibraryList.tsx";
@@ -39,6 +40,7 @@ export function Sidebar({ currentId }: { currentId?: string }) {
           )}
         </Link>
         <span className="spacer" />
+        <AddMenu />
         <LibraryMenu />
       </div>
       <div className="side-tools">

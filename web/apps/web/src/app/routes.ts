@@ -1,6 +1,6 @@
+import { artifactRoutes } from "../features/artifact/routes.tsx";
 import { libraryRoutes } from "../features/library/routes.ts";
 import { settingsRoutes } from "../features/settings/routes.ts";
-import { interimArtifactRoutes } from "../pages/interimRoutes.ts";
 import { combine } from "./registry.ts";
 
 /**
@@ -9,4 +9,4 @@ import { combine } from "./registry.ts";
  * plugging one in is one line here. Only the library loads with the app;
  * every other screen is a React.lazy chunk (bundle budget, guidelines §9).
  */
-export const { routes: ROUTES, redirects: REDIRECTS } = combine([libraryRoutes, interimArtifactRoutes, settingsRoutes]);
+export const { routes: ROUTES, redirects: REDIRECTS } = combine([libraryRoutes, artifactRoutes, settingsRoutes]);

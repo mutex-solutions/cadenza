@@ -6,6 +6,22 @@ export function focusables(root: HTMLElement): HTMLElement[] {
   return [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => !el.hasAttribute("hidden"));
 }
 
+/** Keeps Tab inside box: from the last control back to the first, and the other way. */
+export function trapTab(e: Pick<KeyboardEvent, "key" | "shiftKey" | "preventDefault">, box: HTMLElement): void {
+  if (e.key !== "Tab") return;
+  const f = focusables(box);
+  const first = f[0];
+  const last = f[f.length - 1];
+  if (!first || !last) return;
+  if (e.shiftKey && document.activeElement === first) {
+    e.preventDefault();
+    last.focus();
+  } else if (!e.shiftKey && document.activeElement === last) {
+    e.preventDefault();
+    first.focus();
+  }
+}
+
 /** Items of a menu (menuitem, menuitemradio, menuitemcheckbox) that can take focus. */
 export function menuItems(root: HTMLElement): HTMLElement[] {
   return [...root.querySelectorAll<HTMLElement>('[role^="menuitem"]:not([aria-disabled="true"])')];

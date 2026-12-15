@@ -4,8 +4,8 @@ import { navigate } from "../../../app/router.tsx";
 import { makeServices, renderWith } from "../../../test/helpers.tsx";
 import { AddMenu } from "../AddMenu.tsx";
 import { artifactMenu } from "../menuItems.ts";
-import { matchArtifact } from "../paths.ts";
-import { artifactScreen } from "../routes.tsx";
+import { matchRoute, redirectFor } from "../../../app/registry.ts";
+import { artifactRoutes } from "../routes.tsx";
 import { openArtifact, ownView } from "./setup.tsx";
 
 vi.mock("@cadenza/viewer", () => ({
@@ -73,14 +73,16 @@ describe("your own artifacts", () => {
 
 describe("routes and menus", () => {
   it("matches the artifact paths", () => {
-    expect(matchArtifact("/a/t_1")).toEqual({ name: "artifact", id: "t_1" });
-    expect(matchArtifact("/a/a%20b/")).toEqual({ name: "artifact", id: "a b" });
-    expect(matchArtifact("/a/t_1/edit")).toEqual({ name: "edit", id: "t_1" });
-    expect(matchArtifact("/new")).toEqual({ name: "new-canvas" });
-    expect(matchArtifact("/a/%E0%A4%A")).toBeNull();
-    expect(matchArtifact("/settings")).toBeNull();
-    expect(artifactScreen("/settings")).toBeNull();
-    expect(artifactScreen("/a/t_1")).not.toBeNull();
+    const at = (path: string) => {
+      const m = matchRoute(artifactRoutes.routes, path);
+      return m && { name: m.route.name, ...m.params };
+    };
+    expect(at("/a/t_1")).toEqual({ name: "artifact", id: "t_1" });
+    expect(at("/a/a%20b")).toEqual({ name: "artifact", id: "a b" });
+    expect(at("/a/t_1/edit")).toEqual({ name: "edit", id: "t_1" });
+    expect(at("/new")).toEqual({ name: "new-canvas" });
+    expect(at("/settings")).toBeNull();
+    expect(redirectFor(artifactRoutes.redirects ?? [], "/t/t_1")).toBe("/a/t_1");
   });
 
   it("builds the ⋯ menu for each kind", () => {

@@ -1,25 +1,31 @@
-import { lazy, type ReactNode } from "react";
-import { matchArtifact } from "./paths.ts";
+import { lazy } from "react";
+import type { FeatureRoutes, RouteProps } from "../../app/registry.ts";
 
-// Both screens load on demand, keeping the first load small (bundle budget).
-const ArtifactPage = lazy(() => import("./ArtifactPage.tsx"));
-const CanvasEditor = lazy(() => import("./editor/CanvasEditor.tsx"));
+// Each screen loads on demand, keeping the first load small (bundle budget).
+// The key starts a fresh screen when the address moves to another artifact.
+const ArtifactScreen = lazy(() =>
+  import("./ArtifactPage.tsx").then(({ default: Page }) => ({
+    default: ({ params }: RouteProps) => <Page key={params.id} id={params.id ?? ""} />,
+  })),
+);
+const EditScreen = lazy(() =>
+  import("./editor/CanvasEditor.tsx").then(({ default: Editor }) => ({
+    default: ({ params }: RouteProps) => <Editor key={`edit-${params.id}`} id={params.id} />,
+  })),
+);
+const NewCanvasScreen = lazy(() =>
+  import("./editor/CanvasEditor.tsx").then(({ default: Editor }) => ({ default: () => <Editor key="new" /> })),
+);
 
 /**
- * The artifact feature's screens for the app's routes: `/a/<id>` reads one,
- * `/a/<id>/edit` edits your canvas, `/new` starts one. Null for other paths.
- * The shell renders it inside its Suspense.
+ * The artifact feature's screens: `/a/<id>` reads one, `/a/<id>/edit` edits
+ * your canvas, `/new` starts one. Old thread links (/t/<id>) lead to /a/<id>.
  */
-export function artifactScreen(path: string): ReactNode | null {
-  const r = matchArtifact(path);
-  switch (r?.name) {
-    case "artifact":
-      return <ArtifactPage key={r.id} id={r.id} />;
-    case "edit":
-      return <CanvasEditor key={`edit-${r.id}`} id={r.id} />;
-    case "new-canvas":
-      return <CanvasEditor key="new" />;
-    default:
-      return null;
-  }
-}
+export const artifactRoutes: FeatureRoutes = {
+  routes: [
+    { name: "artifact", pattern: "/a/:id", frame: "sidebar", component: ArtifactScreen },
+    { name: "edit", pattern: "/a/:id/edit", frame: "sidebar", component: EditScreen },
+    { name: "new-canvas", pattern: "/new", frame: "sidebar", component: NewCanvasScreen },
+  ],
+  redirects: [{ from: "/t/:id", to: "/a/:id" }],
+};

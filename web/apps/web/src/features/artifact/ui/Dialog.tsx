@@ -1,23 +1,6 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
+import { focusables, trapTab } from "@cadenza/ui-web";
 import "./ui.css";
-
-const FOCUSABLE =
-  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
-/** Keeps Tab inside box: from the last control back to the first, and the other way. */
-function trapTab(e: KeyboardEvent, box: HTMLElement) {
-  const all = [...box.querySelectorAll<HTMLElement>(FOCUSABLE)];
-  const first = all[0];
-  const last = all[all.length - 1];
-  if (!first || !last) return;
-  if (e.shiftKey && document.activeElement === first) {
-    e.preventDefault();
-    last.focus();
-  } else if (!e.shiftKey && document.activeElement === last) {
-    e.preventDefault();
-    first.focus();
-  }
-}
 
 /**
  * A dialog centred in the window that scrolls inside itself (plan §5.2): for
@@ -36,13 +19,13 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null;
     const el = box.current;
-    const first = el?.querySelector<HTMLElement>("[data-autofocus]") ?? el?.querySelector<HTMLElement>(FOCUSABLE);
+    const first = el?.querySelector<HTMLElement>("[data-autofocus]") ?? (el && focusables(el)[0]);
     first?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.stopPropagation();
         close.current();
-      } else if (e.key === "Tab" && el) trapTab(e, el);
+      } else if (el) trapTab(e, el);
     };
     document.addEventListener("keydown", onKey, true);
     return () => {
