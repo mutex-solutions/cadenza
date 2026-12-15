@@ -74,10 +74,17 @@ var Unmeasured = map[string]string{
 	"access-request-wait": "holds the call until the owner answers; its check is one indexed read of the request",
 	"reply-take-back": "each call needs a reply the agent has not picked up; one conditional delete and its event, " +
 		"like grant-remove",
-	"artifact-export":    "packs and stores a whole artifact's files; bounded by the file limits, rare and owner-only",
-	"artifact-file-open": "reads and unpacks an uploaded file; bounded by the file limits, rare and owner-only",
-	"retention":          "one primary-key read of a settings row",
-	"retention-set":      "one upsert of a settings row; changed rarely, from Settings",
+	"trusted-device-request":  "rate-limited like pair-start, which is measured; one insert and its event",
+	"trusted-device-poll":     "needs a device request each; one indexed read, like pair-poll",
+	"trusted-device-approve":  "each call needs a pending request; one insert, one conditional update and an event",
+	"trusted-device-deny":     "each call needs a pending request; one conditional update and an event",
+	"trusted-device-remove":   "destructive; each call needs an approved device",
+	"trusted-devices":         "one indexed read of a short list, like devices",
+	"trusted-device-requests": "one indexed read of a short list, like devices",
+	"retention":               "one primary-key read of a settings row",
+	"retention-set":           "one upsert of a settings row; changed rarely, from Settings",
+	"artifact-export":         "packs and stores a whole artifact's files; bounded by the file limits, rare and owner-only",
+	"artifact-file-open":      "reads and unpacks an uploaded file; bounded by the file limits, rare and owner-only",
 }
 
 // background returns the call the background mix makes.

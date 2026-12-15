@@ -26,7 +26,7 @@ func (r *repo) SaveOwner(ctx context.Context, o *access.Owner) error {
 
 func (r *repo) CreateWebSession(ctx context.Context, s *access.WebSession) error {
 	return wrap(r.q.CreateWebSession(ctx, db.CreateWebSessionParams{TokenHash: s.TokenHash, OwnerID: string(s.Owner),
-		CreatedAt: ms(s.CreatedAt), ExpiresAt: ms(s.ExpiresAt)}), "create web session")
+		CreatedAt: ms(s.CreatedAt), ExpiresAt: ms(s.ExpiresAt), DeviceID: s.DeviceID}), "create web session")
 }
 
 func (r *repo) GetWebSession(ctx context.Context, tokenHash string) (*access.WebSession, error) {
@@ -34,7 +34,8 @@ func (r *repo) GetWebSession(ctx context.Context, tokenHash string) (*access.Web
 	if err := notFound(err, "web session"); err != nil {
 		return nil, err
 	}
-	return &access.WebSession{TokenHash: s.TokenHash, Owner: kernel.OwnerID(s.OwnerID), CreatedAt: tm(s.CreatedAt), ExpiresAt: tm(s.ExpiresAt)}, nil
+	return &access.WebSession{TokenHash: s.TokenHash, Owner: kernel.OwnerID(s.OwnerID), DeviceID: s.DeviceID,
+		CreatedAt: tm(s.CreatedAt), ExpiresAt: tm(s.ExpiresAt)}, nil
 }
 
 func (r *repo) DeleteWebSession(ctx context.Context, tokenHash string) error {

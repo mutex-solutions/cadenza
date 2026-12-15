@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeServices, renderWith } from "../../../test/helpers.tsx";
 import { SessionProvider } from "../../../app/session.tsx";
@@ -43,14 +43,6 @@ describe("Settings page", () => {
     expect(screen.getByText("Mutex Solutions")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Log out" }));
     expect(onLogout).toHaveBeenCalled();
-  });
-
-  it("shows Local-mode device approval as coming", async () => {
-    const { services } = makeServices(settingsRoutes());
-    renderWith(<SettingsPage params={{}} />, services);
-    const devices = await screen.findByRole("region", { name: "Your devices" });
-    expect(within(devices).getByText("This browser")).toBeTruthy();
-    expect(within(devices).getByText(/Coming with the next server update/)).toBeTruthy();
   });
 
   it("shows a load error from the server", async () => {

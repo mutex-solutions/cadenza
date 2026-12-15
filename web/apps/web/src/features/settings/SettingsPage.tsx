@@ -38,7 +38,7 @@ export default function SettingsPage({ params }: RouteProps) {
         <h1>Settings</h1>
         <ErrorText error={state.error} />
         {!state.loaded && <p className="set-hint loading">Loading…</p>}
-        <DevicesSection />
+        <DevicesSection say={notice.say} />
         <MachinesSection store={store} state={state} say={notice.say} pairing={pairing} setPairing={setPairing} />
         <NotificationsSection say={notice.say} />
         <AccessSection store={store} state={state} say={notice.say} />
