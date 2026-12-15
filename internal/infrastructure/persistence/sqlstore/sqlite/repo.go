@@ -124,6 +124,19 @@ func wrap(err error, what string) error {
 	return nil
 }
 
+// updated turns an update scoped to its owner into an error: NotFound when
+// no row of that owner has the id, so a write can never reach another
+// account's row.
+func updated(n int64, err error, what, id string) error {
+	if err != nil {
+		return kernel.Internal(err, "update %s", what)
+	}
+	if n == 0 {
+		return kernel.NotFound("%s %s not found", what, id)
+	}
+	return nil
+}
+
 func ms(t time.Time) int64 { return kernel.Millis(t) }
 
 func tm(v int64) time.Time { return kernel.FromMillis(v) }

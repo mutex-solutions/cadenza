@@ -54,6 +54,7 @@ func Run(t *testing.T, open func(t *testing.T) Store) {
 		"EventOrder":            testEventOrder,
 		"Files":                 testFiles,
 		"UploadGrants":          testUploadGrants,
+		"OwnerScopedWrites":     testOwnerScopedWrites,
 		"Catalog":               testCatalog,
 		"Notify":                testNotify,
 		"Settings":              testSettings,

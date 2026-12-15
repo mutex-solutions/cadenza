@@ -14,11 +14,11 @@ SELECT * FROM threads WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 -- and written back can't undo another change made meanwhile.
 UPDATE threads SET next_seq = next_seq WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 
--- name: UpdateThread :exec
+-- name: UpdateThread :execrows
 UPDATE threads SET session_id = sqlc.arg(session_id), title = sqlc.arg(title), status = sqlc.arg(status),
   next_seq = sqlc.arg(next_seq), updated_at = sqlc.arg(updated_at), read_at = sqlc.arg(read_at),
   unpublished = sqlc.arg(unpublished)
-WHERE id = sqlc.arg(id);
+WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 
 -- name: LatestOpenThread :one
 SELECT * FROM threads
@@ -100,7 +100,8 @@ SELECT * FROM posts WHERE owner_id = sqlc.arg(owner_id) AND session_id = sqlc.ar
 SELECT * FROM posts WHERE owner_id = sqlc.arg(owner_id) AND thread_id = sqlc.arg(thread_id) ORDER BY seq;
 
 -- name: ListAttachments :many
-SELECT * FROM attachments WHERE post_id = sqlc.arg(post_id) ORDER BY idx;
+SELECT a.* FROM attachments a JOIN posts p ON p.id = a.post_id
+WHERE p.owner_id = sqlc.arg(owner_id) AND a.post_id = sqlc.arg(post_id) ORDER BY a.idx;
 
 -- name: ListThreadAttachments :many
 SELECT a.* FROM attachments a JOIN posts p ON p.id = a.post_id
@@ -125,11 +126,12 @@ SELECT * FROM questions WHERE owner_id = sqlc.arg(owner_id) AND session_id = sql
 -- open-questions trigger locks the thread after the question, while asking
 -- locks the thread first; taking it first everywhere avoids a deadlock.
 UPDATE threads SET open_questions = open_questions
-WHERE id = (SELECT q.thread_id FROM questions q WHERE q.id = sqlc.arg(question_id));
+WHERE threads.owner_id = sqlc.arg(owner_id)
+  AND id = (SELECT q.thread_id FROM questions q WHERE q.owner_id = sqlc.arg(owner_id) AND q.id = sqlc.arg(question_id));
 
--- name: UpdateQuestion :exec
+-- name: UpdateQuestion :execrows
 UPDATE questions SET status = sqlc.arg(status), replaced_by = sqlc.arg(replaced_by), closed_at = sqlc.narg(closed_at)
-WHERE id = sqlc.arg(id);
+WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 
 -- name: ListQuestions :many
 SELECT * FROM questions WHERE owner_id = sqlc.arg(owner_id) AND thread_id = sqlc.arg(thread_id) ORDER BY created_at, id;
@@ -145,10 +147,10 @@ VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(thread_id), sqlc.arg(post_id)
 -- name: GetReply :one
 SELECT * FROM replies WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 
--- name: UpdateReply :exec
+-- name: UpdateReply :execrows
 UPDATE replies SET delivered_at = sqlc.narg(delivered_at), agent_reply = sqlc.arg(agent_reply),
   agent_reply_at = sqlc.narg(agent_reply_at)
-WHERE id = sqlc.arg(id);
+WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 
 -- name: ListReplies :many
 SELECT * FROM replies WHERE owner_id = sqlc.arg(owner_id) AND thread_id = sqlc.arg(thread_id) ORDER BY seq;
