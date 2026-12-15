@@ -61,15 +61,20 @@ func TestAllowingARequestOverHTTP(t *testing.T) {
 	}
 }
 
-// Allowing a request from a machine removed since it asked answers at once
-// with 404 and grants nothing.
+// Removing a machine closes its open requests: allowing one from a machine
+// removed since it asked answers at once with 409 and grants nothing.
 func TestAllowingARemovedMachineOverHTTP(t *testing.T) {
 	h, owner, _, made := libraryHarness(t)
 	reader, actor := h.Session(t, h.Machine(t, "vm-04"), "s2")
 	var req spec.OpenRequestOutput
 	h.mustCall(t, "POST", "/v1/artifacts/"+made[0]+"/request", reader, spec.OpenRequestInput{}, &req)
 	h.mustCall(t, "DELETE", "/v1/machines/"+actor.MachineID, owner, nil, nil)
-	if code := decide(t, h, owner, req.RequestID, spec.DecisionAllow); code != http.StatusNotFound {
+	var open spec.AccessRequestList
+	h.mustCall(t, "GET", "/v1/access-requests", owner, nil, &open)
+	if len(open.Requests) != 0 {
+		t.Fatalf("a removed machine's requests close: %+v", open.Requests)
+	}
+	if code := decide(t, h, owner, req.RequestID, spec.DecisionAllow); code != http.StatusConflict {
 		t.Fatalf("allowing a removed machine: %d", code)
 	}
 	var grants spec.GrantList
