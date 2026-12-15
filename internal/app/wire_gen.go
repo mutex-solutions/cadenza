@@ -129,14 +129,32 @@ func initialize(ctx context.Context, cfg Config, version Version, log *slog.Logg
 		Log:      log,
 	}
 	sharingService := usecase.NewSharing(settings2, sharingPorts)
-	notifyService := usecase.NewNotify(notifydomainRepo, push, libraryService, sharingService, clock, log)
+	notifyPorts := usecase.NotifyPorts{
+		Repo:    notifydomainRepo,
+		Push:    push,
+		Library: libraryService,
+		Sharing: sharingService,
+		Access:  accessService,
+		Clock:   clock,
+		Log:     log,
+	}
+	notifyService := usecase.NewNotify(notifyPorts)
 	fileshareSettings := infrastructure.FileShareSettings(sqlstoreSettings)
 	privateKey, err := infrastructure.FileSigningKey(ctx, sqlstoreSettings)
 	if err != nil {
 		cleanup()
 		return nil, nil, err
 	}
-	fileshareService, err := usecase.NewFileShare(libraryService, filesService, blobStore, fileshareSettings, clock, privateKey)
+	fileSharePorts := usecase.FileSharePorts{
+		Library:  libraryService,
+		Files:    filesService,
+		Blobs:    blobStore,
+		Settings: fileshareSettings,
+		Clock:    clock,
+		Key:      privateKey,
+		Accounts: service,
+	}
+	fileshareService, err := usecase.NewFileShare(fileSharePorts)
 	if err != nil {
 		cleanup()
 		return nil, nil, err

@@ -84,7 +84,7 @@ func claimOnce(t *testing.T, e *testkit.Env, req access.DeviceRequestOutput, dev
 func TestDeviceDeniedAndExpired(t *testing.T) {
 	e, owner, _ := localEnv(t)
 	denied, _ := e.Access.RequestDevice(ctx, "")
-	if err := e.Access.DenyDevice(ctx, denied.Code); err != nil {
+	if err := e.Access.DenyDevice(ctx, "", denied.Code); err != nil {
 		t.Fatal(err)
 	}
 	if out, tok, _ := e.Access.PollDevice(ctx, denied.RequestID, denied.Secret); out.Status != access.DeviceDenied || tok != "" {

@@ -27,6 +27,24 @@ beforeEach(() => {
   sidebarPref.set(true);
 });
 
+describe("handing the sign-in to an app", () => {
+  it("asks before a signed-in browser signs an app in", async () => {
+    history.replaceState(null, "", "/signin?app_challenge=ch&app_redirect=cadenza%3A%2F%2Fsignin");
+    const { services, f } = makeServices({
+      ...signedIn,
+      "GET /v1/library": () => libPage([]),
+      "POST /v1/auth/app/code": () => ({ body: { url: "cadenza://signin?code=c" } }),
+    });
+    renderWith(<App />, services);
+    expect(await screen.findByRole("heading", { name: "Sign in the app?" })).toBeTruthy();
+    expect(screen.getByText(location.host)).toBeTruthy();
+    expect(f.of("POST", "/v1/auth/app/code")).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(location.pathname).toBe("/"));
+    expect(f.of("POST", "/v1/auth/app/code")).toHaveLength(0);
+  });
+});
+
 describe("first run and login", () => {
   it("asks for a new password on first run and saves it", async () => {
     const { services, f } = makeServices({

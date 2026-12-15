@@ -84,7 +84,7 @@ func (s *Service) fetch(ctx context.Context, ref media.FileRef) (*os.File, error
 // known reports whether the owner exported files with this key or accepted
 // its sender before.
 func (s *Service) known(ctx context.Context, owner kernel.OwnerID, key string) (bool, error) {
-	if key == s.ownKey() {
+	if key == s.ownKey(owner) {
 		return true, nil
 	}
 	_, err := s.d.Settings.GetSetting(ctx, acceptedKey(owner, key))
@@ -97,12 +97,16 @@ func (s *Service) known(ctx context.Context, owner kernel.OwnerID, key string) (
 // add stores the file's files the server does not have yet, adds the
 // artifact and records its origin.
 func (s *Service) add(ctx context.Context, owner kernel.OwnerID, f *cadenzafile.File) (string, error) {
+	if err := s.charge(ctx, owner, f); err != nil {
+		return "", err
+	}
 	m := f.Manifest
 	for _, sha := range f.Hashes() {
 		if err := s.storeFile(ctx, f, sha); err != nil {
 			return "", err
 		}
 	}
+	// The files become the owner's, so they count against the owner's storage.
 	if err := s.d.Files.Adopt(ctx, owner, ownedFiles(f)); err != nil {
 		return "", err
 	}
@@ -116,6 +120,19 @@ func (s *Service) add(ctx context.Context, owner kernel.OwnerID, f *cadenzafile.
 		return "", kernel.Internal(err, "encode origin")
 	}
 	return out.ArtifactID, s.d.Settings.SetSetting(ctx, originKey(owner, out.ArtifactID), string(origin))
+}
+
+// charge refuses a file whose contents would take the owner over their
+// storage limit, before any of it is written (T14).
+func (s *Service) charge(ctx context.Context, owner kernel.OwnerID, f *cadenzafile.File) error {
+	if s.d.Quota == nil {
+		return nil
+	}
+	var total int64
+	for _, sha := range f.Hashes() {
+		total += f.Size(sha)
+	}
+	return s.d.Quota.AllowBytes(ctx, owner, total)
 }
 
 // ownedFiles are the refs of every file inside f, named where the manifest

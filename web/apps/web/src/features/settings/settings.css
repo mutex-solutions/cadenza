@@ -105,6 +105,20 @@ button.set-cell:hover:not(:disabled) {
 .set-never {
   margin: 0.75rem 0.25rem;
 }
+.set-details {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.25rem 0.75rem;
+  margin: 0.5rem 0.25rem;
+  font-size: 0.8125rem;
+}
+.set-details dt {
+  color: var(--muted);
+}
+.set-details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
 .set-row {
   display: flex;
   align-items: center;

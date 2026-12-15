@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -17,6 +18,10 @@ const AppScheme = "cadenza"
 type appCode struct {
 	Challenge string `json:"challenge"`
 	Method    string `json:"method"`
+	// Parent is the sign-in the code was minted from (Device.Parent).
+	Parent string `json:"parent"`
+	// Until caps the app's sign-in at its parent's when that is SSO's.
+	Until int64 `json:"until,omitempty"`
 }
 
 // AppCode hands the browser's sign-in to the app that opened it: a one-time
@@ -32,7 +37,15 @@ func (s *Signin) AppCode(ctx context.Context, p *accessdomain.Principal, in AppC
 		return AppCodeOutput{}, kernel.Invalid("the app can't be reached at %q", in.Redirect).
 			WithFix("use cadenza:// or a link on this server")
 	}
-	code, err := s.newStep(ctx, StepAppCode, p.Owner, "", appCode{Challenge: in.Challenge, Method: p.Method}, appCodeTTL)
+	parent, parentID, err := appParent(ctx, s.d.Store, p)
+	if err != nil {
+		return AppCodeOutput{}, err
+	}
+	ac := appCode{Challenge: in.Challenge, Method: p.Method, Parent: parentID}
+	if parent != nil && parent.Method == MethodSSO {
+		ac.Until = kernel.Millis(parent.ExpiresAt)
+	}
+	code, err := s.newStep(ctx, StepAppCode, p.Owner, "", ac, appCodeTTL)
 	if err != nil {
 		return AppCodeOutput{}, err
 	}
@@ -76,9 +89,13 @@ func (s *Signin) redeemCode(ctx context.Context, c Client, in AppTokenInput) (Ap
 		name = "Cadenza app"
 	}
 	d := &accessdomain.Device{ID: kernel.NewID("d"), Account: st.Account, Kind: accessdomain.DeviceApp, Name: name, Where: c.IP, Method: ac.Method,
-		CreatedAt: now, LastUsedAt: now, ExpiresAt: now.Add(accessdomain.AppRefreshTTL)}
+		CreatedAt: now, LastUsedAt: now, ExpiresAt: accessdomain.Until(ac.Method == MethodSSO, now, now.Add(accessdomain.AppRefreshTTL)),
+		Parent: ac.Parent}
 	if ac.Method == MethodSSO {
 		d.Idle = accessdomain.SSOIdle
+		if until := time.UnixMilli(ac.Until); ac.Until > 0 && until.Before(d.ExpiresAt) {
+			d.ExpiresAt = until
+		}
 	}
 	access, refresh := kernel.NewSecret(accessdomain.PrefixAppAccess), kernel.NewSecret(accessdomain.PrefixRefresh)
 	d.TokenHash, d.TokenExpiresAt = kernel.HashSecret(access), now.Add(accessdomain.AppAccessTTL)
@@ -138,13 +155,25 @@ func (s *Signin) renew(ctx context.Context, r Repo, rt *RefreshToken, accessHash
 	if err := d.Check(now); err != nil || !now.Before(rt.ExpiresAt) {
 		return kernel.Unauthorized("this sign-in ended").WithFix("sign in again")
 	}
+	if err := parentSignedIn(ctx, r, d, now); err != nil {
+		return err
+	}
+	if s.d.Gate != nil && s.d.Gate.Suspended(d.Account) {
+		return kernel.Forbidden("this account is suspended").WithFix("ask the server's admins")
+	}
+	// An SSO sign-in never renews past its cap: after it the provider is
+	// asked again whether the person still belongs (T7).
+	expires := accessdomain.Until(d.Method == MethodSSO, d.CreatedAt, now.Add(accessdomain.AppRefreshTTL))
+	if d.Method == MethodSSO && expires.After(d.ExpiresAt) {
+		expires = d.ExpiresAt
+	}
 	ok, err := r.RenewSigninDevice(ctx, DeviceRenewal{ID: d.ID, TokenHash: accessHash, TokenExpiresAt: d.TokenExpiresAt,
-		ExpiresAt: now.Add(accessdomain.AppRefreshTTL), At: now})
+		ExpiresAt: expires, At: now})
 	if err != nil || !ok {
 		return orEnded(err)
 	}
 	return r.CreateRefreshToken(ctx, &RefreshToken{TokenHash: nextHash, DeviceID: d.ID, Account: d.Account, CreatedAt: now,
-		ExpiresAt: now.Add(accessdomain.AppRefreshTTL)})
+		ExpiresAt: expires})
 }
 
 // reuse signs the device out and logs the reuse.

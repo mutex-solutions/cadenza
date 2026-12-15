@@ -26,8 +26,11 @@ type Deps struct {
 	Blobs    Blobs
 	Settings Settings
 	Clock    kernel.Clock
-	// Key signs every exported file; its public half identifies the sender.
+	// Key is the server's key; each account signs with one derived from it.
 	Key ed25519.PrivateKey
+	// Quota refuses opening a file over the account's storage limit; nil
+	// for none.
+	Quota Quota
 	// TempDir holds files while they are packed or opened ("" for the system's).
 	TempDir string
 	Limits  cadenzafile.Limits
@@ -42,10 +45,6 @@ func NewService(d Deps) *Service {
 		d.Limits = cadenzafile.DefaultLimits
 	}
 	return &Service{d: d}
-}
-
-func (s *Service) ownKey() string {
-	return cadenzafile.PublicKey(s.d.Key.Public().(ed25519.PublicKey))
 }
 
 func (s *Service) tempFile(pattern string) (*os.File, error) {

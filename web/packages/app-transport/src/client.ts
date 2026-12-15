@@ -163,6 +163,24 @@ export function createClient(opts: ClientOptions = {}): Client {
   const url = (name: EndpointName, params?: Record<string, string>, query?: object) =>
     baseUrl + fillPath(endpoints[name].path, params) + queryString(query);
 
+  // The CSRF value /v1/me returned: a web app on another origin than the API
+  // can't read the API's cookie, so it keeps the value in memory instead.
+  let learnedCsrf: string | undefined;
+  const csrfFor = async (name: EndpointName): Promise<string | undefined> => {
+    if (opts.token || endpoints[name].method === "GET") return undefined;
+    const fromCookie = opts.csrf?.();
+    if (fromCookie) return fromCookie;
+    // Only an API on another origin keeps its cookie out of reach.
+    if (baseUrl && !learnedCsrf && !endpoints[name].path.startsWith("/v1/auth/")) {
+      try {
+        await call("me");
+      } catch {
+        // signed out: the change itself gets the server's answer
+      }
+    }
+    return learnedCsrf;
+  };
+
   async function call<N extends EndpointName>(name: N, ...args: CallArgs<N>): Promise<Output<N>> {
     const o = (args[0] ?? {}) as {
       params?: Record<string, string>;
@@ -177,7 +195,7 @@ export function createClient(opts: ClientOptions = {}): Client {
       headers["Content-Type"] = "application/json";
       body = JSON.stringify(o.body);
     }
-    const csrf = !opts.token && ep.method !== "GET" ? opts.csrf?.() : undefined;
+    const csrf = await csrfFor(name);
     if (csrf) headers[CSRF_HEADER] = csrf;
     let res: globalThis.Response;
     try {
@@ -192,14 +210,21 @@ export function createClient(opts: ClientOptions = {}): Client {
       if (err instanceof DOMException && err.name === "AbortError") throw err;
       throw new ApiError("offline", "Can't reach the Cadenza server. Check your connection.", 0);
     }
+    // Signing in or out starts a new session, with a new CSRF value.
+    if (ep.path.startsWith("/v1/auth/")) learnedCsrf = undefined;
     if (!res.ok) {
       const err = await errorFromResponse(res);
-      if (err.unauthorized) opts.onUnauthorized?.();
+      if (err.unauthorized) {
+        learnedCsrf = undefined;
+        opts.onUnauthorized?.();
+      }
       throw err;
     }
     const text = await res.text();
     if (!text) return undefined as Output<N>;
-    return JSON.parse(text) as Output<N>;
+    const out = JSON.parse(text) as Output<N>;
+    if (name === "me") learnedCsrf = (out as { csrf?: string }).csrf || undefined;
+    return out;
   }
 
   return { baseUrl, call, url: url as Client["url"], authHeaders };

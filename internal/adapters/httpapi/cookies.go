@@ -81,7 +81,8 @@ func csrfToken(session string) string {
 
 // client describes the caller of a sign-in call.
 func (a *API) client(w http.ResponseWriter, r *http.Request, bind bool) access.Client {
-	c := access.Client{IP: clientIP(r, a.d.TrustedProxies), UserAgent: r.UserAgent(), OldToken: a.cookieValue(r, CookieName)}
+	c := access.Client{IP: clientIP(r, a.d.TrustedProxies), UserAgent: r.UserAgent(), OldToken: a.cookieValue(r, CookieName),
+		Loopback: loopback(r)}
 	if bind {
 		c.Binding = a.binding(w, r)
 	} else {

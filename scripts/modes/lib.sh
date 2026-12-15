@@ -79,12 +79,13 @@ get_cred() { sed -n "s/^$2=//p" "$1/credentials.env" 2>/dev/null | head -1; }
 # json_field <field>: reads JSON on stdin and prints one top-level field.
 json_field() { python3 -I -c 'import json,sys; v=json.load(sys.stdin).get(sys.argv[1]); print("" if v is None else v)' "$1"; }
 
-# owner_setup <state> [terms-version]: the first run's owner password
-# (random, kept in credentials.env) and the session token it returns.
+# owner_setup <state> [terms-version] [setup-token]: the first run's owner
+# password (random, kept in credentials.env) and the session token it
+# returns. A server reached through a proxy needs the setup token from its log.
 owner_setup() {
   password=$(get_cred "$1" OWNER_PASSWORD)
   [ -n "$password" ] || { password=$(secret); put_cred "$1" OWNER_PASSWORD "$password"; }
-  body=$(python3 -I -c 'import json,sys; b={"password":sys.argv[1]}; sys.argv[2] and b.update(accept_terms=sys.argv[2]); print(json.dumps(b))' "$password" "${2:-}")
+  body=$(python3 -I -c 'import json,sys; b={"password":sys.argv[1]}; sys.argv[2] and b.update(accept_terms=sys.argv[2]); sys.argv[3] and b.update(setup_token=sys.argv[3]); print(json.dumps(b))' "$password" "${2:-}" "${3:-}")
   out=$(printf '%s' "$body" | curl -sf $curl_opts -XPOST -H 'Content-Type: application/json' --data-binary @- \
     "$(cat "$1/api_url")/v1/auth/setup") || die "owner setup failed (already set up? run the clean command first)"
   put_cred "$1" OWNER_TOKEN "$(printf '%s' "$out" | json_field token)"

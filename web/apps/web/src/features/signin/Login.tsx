@@ -13,9 +13,13 @@ export function Login({ setup, legal, onDone }: { setup: boolean; legal?: Legal;
   const [again, setAgain] = useState("");
   const [mismatch, setMismatch] = useState(false);
   const [accepted, setAccepted] = useState(false);
+  const [token, setToken] = useState("");
   const terms = setup ? legal?.terms_version : undefined;
   const action = useAction(async () => {
-    if (setup) await client.call("setup", { body: { password, accept_terms: accepted ? terms : undefined } });
+    if (setup)
+      await client.call("setup", {
+        body: { password, accept_terms: accepted ? terms : undefined, setup_token: token.trim() || undefined },
+      });
     else await client.call("login", { body: { password } });
     onDone();
   });
@@ -60,6 +64,15 @@ export function Login({ setup, legal, onDone }: { setup: boolean; legal?: Legal;
           <div className="field">
             <label htmlFor="pw2">Type it again</label>
             <input id="pw2" type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} required />
+          </div>
+        )}
+        {setup && (
+          <div className="field">
+            <label htmlFor="setup-token">Setup token</label>
+            <input id="setup-token" autoComplete="off" spellCheck={false} value={token} onChange={(e) => setToken(e.target.value)} />
+            <p className="muted">
+              From the server's log, starting cz_setup_. Not needed when you open Cadenza on the server's own computer.
+            </p>
           </div>
         )}
         {terms && (

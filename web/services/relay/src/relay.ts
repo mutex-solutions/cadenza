@@ -1,4 +1,5 @@
-import { open, seal, type Platform } from "./handles.ts";
+import { encode, utf8 } from "./b64.ts";
+import { open, seal, type Platform, type Sealed } from "./handles.ts";
 import { MAX_BODY, parse, verify } from "./push.ts";
 import type { Send } from "./upstream.ts";
 
@@ -9,7 +10,7 @@ export type Limiter = { limit(o: { key: string }): Promise<{ success: boolean }>
 export type Deps = {
   key: CryptoKey; // seals and opens handles
   send: Partial<Record<Platform, Send>>; // the platforms this relay is set up for
-  pushLimit: Limiter; // per server, and per handle
+  pushLimit: Limiter; // per server, and per phone
   handleLimit: Limiter; // per client address
   now: () => number; // milliseconds
 };
@@ -18,6 +19,11 @@ const SERVER_ID = /^[A-Za-z0-9_-]{43}$/;
 
 function answer(status: number, body: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+}
+
+/** A phone's rate-limit key: a hash of its platform and native token, never the token itself. */
+async function phoneKey(s: Sealed): Promise<string> {
+  return encode(new Uint8Array(await crypto.subtle.digest("SHA-256", utf8(`${s.p}:${s.t}`))));
 }
 
 /** Serves the relay's protocol (internal/infrastructure/push/relaypush/protocol.go). */
@@ -56,7 +62,9 @@ async function push(req: Request, d: Deps): Promise<Response> {
   if (!sealed || sealed.s !== server) return answer(403, { error: "handle not made for this server" });
   const send = d.send[sealed.p];
   if (!send) return answer(400, { error: "platform not served" });
-  for (const key of [`s:${server}`, `d:${p.handle}`]) {
+  // Per phone, not per handle: anyone can seal the same token again, under
+  // as many made-up server keys as they like, for a fresh handle (T11).
+  for (const key of [`s:${server}`, `t:${await phoneKey(sealed)}`]) {
     if (!(await d.pushLimit.limit({ key })).success) return answer(429, { error: "rate limited" });
   }
   const outcome = await send({ token: sealed.t, kind: p.kind, id: p.id, badge: p.badge, server });

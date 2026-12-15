@@ -137,6 +137,21 @@ type Principal struct {
 	DeviceID    string // owner: the signed-in device
 	Method      string // owner: how that device signed in
 	HostKeyID   string // host key
+	// WebSession is the hash of a Local-mode device's web session (owner).
+	WebSession string
+}
+
+// SignIn names the owner's sign-in a request came with, for things that
+// should end with it: a device ID, or ParentWebSession and a session hash.
+// "" for the console and non-owner keys.
+func (p *Principal) SignIn() string {
+	switch {
+	case p.DeviceID != "":
+		return p.DeviceID
+	case p.WebSession != "":
+		return ParentWebSession + p.WebSession
+	}
+	return ""
 }
 
 // Person reports whether the caller is a signed-in person, whatever their role.

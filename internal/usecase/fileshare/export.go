@@ -3,6 +3,7 @@ package fileshare
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -35,7 +36,7 @@ func (s *Service) Export(ctx context.Context, owner kernel.OwnerID, id string, i
 	}
 	m := cadenzafile.Manifest{CreatedAt: kernel.Millis(s.d.Clock.Now()), Sender: cadenzafile.Sender{Name: name},
 		Artifact: cadenzafile.Artifact{ID: ex.ID, Title: ex.Title, Kind: ex.Kind, Version: ex.Version, Files: append(ex.Files, blocks.refs...)}}
-	ref, err := s.pack(ctx, m, ex.Body, blocks.source(s.d.Blobs.ReadBlob))
+	ref, err := s.pack(ctx, s.accountKey(owner), m, ex.Body, blocks.source(s.d.Blobs.ReadBlob))
 	if err != nil {
 		return ExportFileOutput{}, err
 	}
@@ -51,7 +52,7 @@ func (s *Service) Export(ctx context.Context, owner kernel.OwnerID, id string, i
 }
 
 // pack writes the file to a temporary file while hashing it, then stores it.
-func (s *Service) pack(ctx context.Context, m cadenzafile.Manifest, body string, src cadenzafile.Source) (media.FileRef, error) {
+func (s *Service) pack(ctx context.Context, key ed25519.PrivateKey, m cadenzafile.Manifest, body string, src cadenzafile.Source) (media.FileRef, error) {
 	tmp, err := s.tempFile("export-*" + cadenzafile.Ext)
 	if err != nil {
 		return media.FileRef{}, err
@@ -59,7 +60,7 @@ func (s *Service) pack(ctx context.Context, m cadenzafile.Manifest, body string,
 	defer os.Remove(tmp.Name())
 	defer tmp.Close()
 	h := sha256.New()
-	if err := cadenzafile.Write(ctx, io.MultiWriter(tmp, h), m, body, s.d.Key, src); err != nil {
+	if err := cadenzafile.Write(ctx, io.MultiWriter(tmp, h), m, body, key, src); err != nil {
 		return media.FileRef{}, err
 	}
 	size, err := tmp.Seek(0, io.SeekCurrent)

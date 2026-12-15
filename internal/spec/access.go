@@ -80,6 +80,9 @@ type SetupInput struct {
 	// AcceptTerms is the terms version the person accepted
 	// (Version.Legal.TermsVersion); required when the server has terms.
 	AcceptTerms string `json:"accept_terms,omitempty"`
+	// SetupToken is the one-time token the server prints in its log at
+	// first start; not needed on the server's own computer.
+	SetupToken string `json:"setup_token,omitempty"`
 }
 
 // Me describes the caller.
@@ -91,6 +94,10 @@ type Me struct {
 	Mode    string `json:"mode"` // the server's mode: local or public
 	// NeedsPasskey asks for a passkey: this account signs in without one (R48).
 	NeedsPasskey bool `json:"needs_passkey,omitempty"`
+	// CSRF is the value a browser signed in with the session cookie sends
+	// as X-Cadenza-CSRF with every change. A web app on another origin
+	// can't read the API's cookie, so it learns the value here.
+	CSRF string `json:"csrf,omitempty"`
 }
 
 // Machine is a paired machine as listed to the owner.

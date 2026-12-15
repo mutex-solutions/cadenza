@@ -1,0 +1,169 @@
+package access_test
+
+import (
+	"net/url"
+	"testing"
+
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/access"
+)
+
+// ssoAdmin signs Mai in with SSO as a member of the admin group.
+func ssoAdmin(t *testing.T, e *signinEnv) (access.Grant, *accessdomain.Principal) {
+	t.Helper()
+	withSSO(t, e)
+	e.sso.claims.Groups = []string{"cadenza-admins"}
+	g, _, err := ssoRound(t, e, browser(), "", "good-code")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return g, e.auth(t, g.Token)
+}
+
+func TestRecoveryCodesObeySSOOnly(t *testing.T) {
+	e := newSigninEnv(t)
+	_, mai := ssoAdmin(t, e)
+	codes, err := e.sg.NewRecoveryCodes(ctx, mai.Owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, _ := e.sg.Settings(ctx)
+	s.SSO.Only = true
+	if _, err := e.sg.SetSettings(ctx, e.owner, s); err != nil {
+		t.Fatal(err)
+	}
+	_, err = e.sg.RecoverySignin(ctx, browser(), codes.Codes[0])
+	wantKind(t, err, kernel.KindForbidden)
+}
+
+func TestRecoveryDropsTheProvidersAdminRole(t *testing.T) {
+	e := newSigninEnv(t)
+	_, mai := ssoAdmin(t, e)
+	codes, err := e.sg.NewRecoveryCodes(ctx, mai.Owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.sg.RecoverySignin(ctx, browser(), codes.Codes[0]); err != nil {
+		t.Fatal(err)
+	}
+	if acct, _ := e.Store.Access().Account(ctx, mai.Owner); acct.Role != access.AccountMember {
+		t.Fatalf("a recovery code keeps no role the provider gave: %s", acct.Role)
+	}
+}
+
+func TestSSOMembershipIsCheckedAtEverySignIn(t *testing.T) {
+	e := newSigninEnv(t)
+	withSSO(t, e)
+	if _, _, err := ssoRound(t, e, browser(), "", "good-code"); err != nil {
+		t.Fatal(err)
+	}
+	e.sso.claims.Email = "mai@former-employer.dev"
+	_, _, err := ssoRound(t, e, browser(), "", "good-code")
+	wantKind(t, err, kernel.KindForbidden)
+}
+
+func TestSSOSignInsHaveAMaximumAge(t *testing.T) {
+	e := newSigninEnv(t)
+	g, mai := ssoAdmin(t, e)
+	if limit := g.Device.CreatedAt.Add(accessdomain.SSOMaxAge); g.Device.ExpiresAt.After(limit) {
+		t.Fatalf("an SSO browser session ends by %v, not %v", limit, g.Device.ExpiresAt)
+	}
+	app := appSignInAs(t, e, mai)
+	for range 2 * accessdomain.SSOMaxAge / accessdomain.SSOIdle {
+		e.Clock.Advance(accessdomain.SSOIdle / 2)
+		next, err := e.sg.AppToken(ctx, browser(), access.AppTokenInput{Grant: access.GrantRefresh, RefreshToken: app.RefreshToken})
+		if err != nil {
+			wantKind(t, err, kernel.KindUnauthorized)
+			return
+		}
+		app = next
+	}
+	t.Fatal("an SSO app renews past the provider's check")
+}
+
+func TestAppsEndWithTheBrowserTheyCameFrom(t *testing.T) {
+	e := newSigninEnv(t)
+	token := ownerToken(t, e)
+	app := appSignIn(t, e)
+	e.auth(t, app.AccessToken)
+	if err := e.sg.Signout(ctx, token); err != nil {
+		t.Fatal(err)
+	}
+	_, err := e.Access.Authenticate(ctx, app.AccessToken)
+	wantKind(t, err, kernel.KindUnauthorized)
+	_, err = e.sg.AppToken(ctx, browser(), access.AppTokenInput{Grant: access.GrantRefresh, RefreshToken: app.RefreshToken})
+	wantKind(t, err, kernel.KindUnauthorized)
+}
+
+func TestAnAppCannotSignAnotherAppIn(t *testing.T) {
+	e := newSigninEnv(t)
+	app := e.auth(t, appSignIn(t, e).AccessToken)
+	_, err := e.sg.AppCode(ctx, app, access.AppCodeInput{Challenge: access.PKCEChallenge("v"), Redirect: "cadenza://signin"})
+	wantKind(t, err, kernel.KindForbidden)
+}
+
+func TestLocalLogoutAndDeviceRemovalEndApps(t *testing.T) {
+	e := newSigninEnv(t)
+	e.Access.EnableLocalMode(access.NewConsoleKey())
+	approve := func() (string, string) {
+		req, err := e.Access.RequestDevice(ctx, "Tablet")
+		if err != nil {
+			t.Fatal(err)
+		}
+		dev, err := e.Access.ApproveDevice(ctx, e.owner.Owner, req.Code)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, _, err := e.Access.PollDevice(ctx, req.RequestID, req.Secret)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out.Token, dev.ID
+	}
+	token, _ := approve()
+	app := appSignInAs(t, e, e.auth(t, token))
+	if err := e.sg.Signout(ctx, token); err != nil {
+		t.Fatal(err)
+	}
+	for _, tok := range []string{token, app.AccessToken} {
+		_, err := e.Access.Authenticate(ctx, tok)
+		wantKind(t, err, kernel.KindUnauthorized)
+	}
+
+	token, id := approve()
+	app = appSignInAs(t, e, e.auth(t, token))
+	if err := e.Access.RemoveDevice(ctx, e.owner.Owner, id); err != nil {
+		t.Fatal(err)
+	}
+	_, err := e.Access.Authenticate(ctx, app.AccessToken)
+	wantKind(t, err, kernel.KindUnauthorized)
+}
+
+// appSignInAs hands p's sign-in to an app and redeems it.
+func appSignInAs(t *testing.T, e *signinEnv, p *accessdomain.Principal) access.AppTokenOutput {
+	t.Helper()
+	verifier := kernel.NewSecret("")
+	code, err := e.sg.AppCode(ctx, p, access.AppCodeInput{Challenge: access.PKCEChallenge(verifier), Redirect: "cadenza://signin"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, _ := url.Parse(code.URL)
+	out, err := e.sg.AppToken(ctx, browser(), access.AppTokenInput{Grant: access.GrantCode, Code: u.Query().Get("code"), Verifier: verifier})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// ownerToken signs the owner in on a fresh browser and returns its token,
+// replacing e.owner.
+func ownerToken(t *testing.T, e *signinEnv) string {
+	t.Helper()
+	g, _, err := e.sg.PasswordLogin(ctx, browser(), "correct horse battery")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.owner = e.auth(t, g.Token)
+	return g.Token
+}

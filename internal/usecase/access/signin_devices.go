@@ -63,7 +63,8 @@ func (s *Signin) EndOtherDevices(ctx context.Context, p *accessdomain.Principal)
 func (s *Signin) Signout(ctx context.Context, token string) error {
 	d, err := s.d.Store.GetSigninDeviceByToken(ctx, kernel.HashSecret(token))
 	if kernel.Is(err, kernel.KindNotFound) {
-		return nil
+		// A Local-mode device's web session: logging out ends it here too.
+		return s.d.Store.DeleteWebSession(ctx, kernel.HashSecret(token))
 	}
 	if err != nil {
 		return err

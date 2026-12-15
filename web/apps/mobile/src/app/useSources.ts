@@ -86,6 +86,8 @@ export function useSources(store: SourceStore): Sources {
     },
     rename: (id, name) => persist(renameSource(saved?.sources ?? [], id, name)),
     async remove(id) {
+      // Sign out on the server too, so the app's sign-in and its push stop there.
+      await conns[id]?.client.call("logout").catch(() => undefined);
       await store.signOut(id);
       delete tokens.current[id];
       await persist(removeSource(saved?.sources ?? [], id));

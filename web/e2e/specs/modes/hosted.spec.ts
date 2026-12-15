@@ -18,6 +18,21 @@ test("the signed-in web app on its own host talks to the API host", async ({ app
   await expect(page.getByText("Checkout redesign").first()).toBeVisible();
 });
 
+// The API's CSRF cookie is out of the web host's reach, so the app learns
+// the value from /v1/me and sends it with each change.
+test("the signed-in web app on its own host makes changes", async ({ app, page }) => {
+  await app.open("a2");
+  const ask = page.getByRole("region", { name: "Claude Code wants your OK" });
+  const approve = ask.getByRole("button", { name: "Approve" });
+  const takeBack = page.getByRole("button", { name: "Take back" });
+  await expect(approve.or(takeBack)).toBeVisible();
+  if (await takeBack.isVisible()) await takeBack.click(); // an earlier run left it approved
+  await approve.click();
+  await expect(page.getByText("You approved")).toBeVisible();
+  await takeBack.click();
+  await expect(ask.getByRole("button", { name: "Approve" })).toBeVisible();
+});
+
 // A change from the web host passes the API's origin check because the
 // check accepts CADENZA_WEB_URL's origin (#74).
 test("anyone can send a report from the web host; the owner sees it", async ({ browser, cadenza }) => {

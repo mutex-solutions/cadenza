@@ -20,6 +20,9 @@ func (a *API) setup(w http.ResponseWriter, r *http.Request, _ *accessdomain.Prin
 	if err := decode(r, &in); err != nil {
 		return err
 	}
+	if err := a.d.Access.CheckSetup(in.SetupToken, loopback(r)); err != nil {
+		return err
+	}
 	if err := a.d.Legal.CheckTerms(in.AcceptTerms); err != nil {
 		return err
 	}

@@ -110,6 +110,9 @@ func (s *Signin) ssoAccount(ctx context.Context, cfg SSOSettings, c *SSOClaims, 
 		if err != nil {
 			return err
 		}
+		if acct.Role != AccountOwner && !cfg.MayJoin(c) {
+			return errMayNotJoin()
+		}
 		if role := cfg.RoleFor(acct.Role, c.Groups); role != acct.Role {
 			acct.Role = role
 			return r.SetSigninRole(ctx, acct.ID, role)
@@ -129,7 +132,7 @@ func (s *Signin) firstSSO(ctx context.Context, r Repo, cfg SSOSettings, c *SSOCl
 		return acct, r.LinkSSO(ctx, c.Issuer, c.Subject, acct.ID, now)
 	}
 	if !cfg.MayJoin(c) {
-		return nil, kernel.Forbidden("your company account may not join this server").WithFix("ask your admin to allow your email domain or group")
+		return nil, errMayNotJoin()
 	}
 	email, err := NormalizeEmail(c.Email)
 	if err != nil || !c.EmailVerified {
@@ -146,6 +149,12 @@ func (s *Signin) firstSSO(ctx context.Context, r Repo, cfg SSOSettings, c *SSOCl
 		return nil, err
 	}
 	return acct, r.LinkSSO(ctx, c.Issuer, c.Subject, acct.ID, now)
+}
+
+// errMayNotJoin is the answer to someone the provider vouched for but the
+// server's domain or group rules leave out, at every sign-in (T7).
+func errMayNotJoin() error {
+	return kernel.Forbidden("your company account may not join this server").WithFix("ask your admin to allow your email domain or group")
 }
 
 func (c SSOSettings) config() SSOConfig {

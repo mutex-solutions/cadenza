@@ -24,6 +24,9 @@ type Deps struct {
 	// RelayURL and RelayServer are given to the phone apps when the push
 	// relay is on.
 	RelayURL, RelayServer string
+	// SignIns tells whether a device's sign-in still holds; nil keeps
+	// every device.
+	SignIns SignIns
 }
 
 // Service sends notifications only when the owner is needed (plan D14).
@@ -35,11 +38,13 @@ type Service struct {
 	clock    kernel.Clock
 	log      *slog.Logger
 	config   PushConfig
+	signIns  SignIns
 }
 
 // NewService returns the notification service.
 func NewService(d Deps) *Service {
-	s := &Service{repo: d.Repo, senders: map[string]Sender{}, describe: d.Describe, counter: d.Counter, clock: d.Clock, log: d.Log}
+	s := &Service{repo: d.Repo, senders: map[string]Sender{}, describe: d.Describe, counter: d.Counter, clock: d.Clock, log: d.Log,
+		signIns: d.SignIns}
 	s.config = PushConfig{Providers: []string{}}
 	for _, snd := range d.Senders {
 		s.senders[snd.Provider()] = snd
@@ -68,8 +73,13 @@ func (s *Service) Config() PushConfig {
 	return out
 }
 
+// MaxDevices is how many devices one account may get notifications on.
+const MaxDevices = 20
+
 // Register adds a device, or re-enables and renames one with the same token.
-func (s *Service) Register(ctx context.Context, owner kernel.OwnerID, in DeviceInput) (DeviceOutput, error) {
+// signIn is the sign-in it registers from; the device stops getting
+// notifications when that sign-in ends.
+func (s *Service) Register(ctx context.Context, owner kernel.OwnerID, signIn string, in DeviceInput) (DeviceOutput, error) {
 	if _, ok := s.senders[in.Provider]; !ok {
 		return DeviceOutput{}, kernel.Invalid("push provider %q is not enabled on this server", in.Provider).
 			WithFix("enabled providers: %s", strings.Join(s.config.Providers, ", "))
@@ -85,12 +95,21 @@ func (s *Service) Register(ctx context.Context, owner kernel.OwnerID, in DeviceI
 	d, err := s.repo.GetDeviceByToken(ctx, owner, in.Provider, in.Token)
 	switch {
 	case err == nil:
-		d.Name, d.DisabledAt, d.LastOKAt = name, nil, now
+		d.Name, d.DisabledAt, d.LastOKAt, d.SignIn = name, nil, now, signIn
 		return DeviceOutput{DeviceID: d.ID}, s.repo.UpdateDevice(ctx, d)
 	case !kernel.Is(err, kernel.KindNotFound):
 		return DeviceOutput{}, err
 	}
-	d = &notifydomain.Device{ID: kernel.NewID("d"), Owner: owner, Provider: in.Provider, Token: in.Token, Name: name, CreatedAt: now, LastOKAt: now}
+	active, err := s.repo.ListActiveDevices(ctx, owner)
+	if err != nil {
+		return DeviceOutput{}, err
+	}
+	if len(active) >= MaxDevices {
+		return DeviceOutput{}, kernel.Conflict("this account already gets notifications on %d devices", MaxDevices).
+			WithFix("remove a device in Settings → Notifications first")
+	}
+	d = &notifydomain.Device{ID: kernel.NewID("d"), Owner: owner, Provider: in.Provider, Token: in.Token, Name: name, CreatedAt: now, LastOKAt: now,
+		SignIn: signIn}
 	return DeviceOutput{DeviceID: d.ID}, s.repo.CreateDevice(ctx, d)
 }
 
@@ -152,6 +171,12 @@ func (s *Service) sendAll(ctx context.Context, owner kernel.OwnerID, msg Message
 	}
 	sent := 0
 	for i := range devices {
+		if live, err := s.stillSignedIn(ctx, &devices[i]); err != nil || !live {
+			if err != nil {
+				return sent, err
+			}
+			continue
+		}
 		ok, err := s.sendOne(ctx, &devices[i], msg)
 		if err != nil {
 			return sent, err
@@ -172,7 +197,9 @@ func (s *Service) sendOne(ctx context.Context, d *notifydomain.Device, msg Messa
 	now := s.clock.Now()
 	entry := &notifydomain.Entry{ID: kernel.NewID("n"), Owner: d.Owner, DeviceID: d.ID, Provider: d.Provider, Kind: msg.Kind,
 		Title: msg.Title, Body: msg.Body, ThreadID: msg.ThreadID, Status: notifydomain.StatusSent, CreatedAt: now}
-	res, err := sender.Send(ctx, d.Token, msg)
+	sctx, cancel := context.WithTimeout(ctx, SendTimeout)
+	res, err := sender.Send(sctx, d.Token, msg)
+	cancel()
 	switch {
 	case err != nil:
 		entry.Status, entry.Error = notifydomain.StatusFailed, err.Error()

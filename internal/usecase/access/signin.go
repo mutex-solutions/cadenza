@@ -26,6 +26,9 @@ type SigninDeps struct {
 	AllowHTTPIssuer bool
 	// Gate refuses a suspended account (package account); nil lets everyone in.
 	Gate Gate
+	// Local is a server in Local mode: other devices connect by approval,
+	// so the password signs in only on the server's own computer (T5).
+	Local bool
 }
 
 // Signin implements signing in to Public and Hosted servers (ADR-0015):
@@ -52,6 +55,8 @@ type Client struct {
 	Binding string
 	// OldToken is a session the browser already had; signing in replaces it.
 	OldToken string
+	// Loopback is a request from the server's own computer, not forwarded.
+	Loopback bool
 }
 
 // Grant is a finished sign-in: a new browser device and its token.
@@ -141,6 +146,7 @@ func (s *Signin) open(ctx context.Context, c Client, acct *Account, method strin
 		Method: method, TokenHash: kernel.HashSecret(token), CreatedAt: now, LastUsedAt: now, ExpiresAt: now.Add(accessdomain.WebSessionTTL)}
 	if method == MethodSSO {
 		d.Idle = accessdomain.SSOIdle
+		d.ExpiresAt = accessdomain.Until(true, now, d.ExpiresAt)
 	}
 	d.TokenExpiresAt = d.ExpiresAt
 	needs, err := s.withoutPasskey(ctx, acct.ID)
@@ -208,7 +214,7 @@ func (s *Signin) log(ctx context.Context, r Repo, account kernel.OwnerID, kind s
 // fail records a failed sign-in for an account, counts it, and returns
 // cause (or the error writing the record).
 func (s *Signin) fail(ctx context.Context, acct *Account, c Client, method string, cause error) error {
-	s.tries.add("fail:" + string(acct.ID))
+	s.tries.fail(failKey(acct.ID, c.IP))
 	e := &SecurityEntry{ID: kernel.NewID("sl"), Account: acct.ID, At: s.d.Clock.Now(), Kind: LogSigninFailed,
 		Method: method, Device: accessdomain.DeviceName(c.UserAgent), Where: c.IP}
 	if err := s.d.Store.AppendSecurity(ctx, e); err != nil {
@@ -217,10 +223,14 @@ func (s *Signin) fail(ctx context.Context, acct *Account, c Client, method strin
 	return cause
 }
 
-// slowed reports whether an account had too many failures lately.
-func (s *Signin) slowed(account kernel.OwnerID) bool {
-	return s.tries.over("fail:"+string(account), failuresPerAccount)
+// slowed reports whether an account must wait before trying again from ip.
+// Failures count per account and address, so guesses from one place never
+// lock the owner out from another (T5).
+func (s *Signin) slowed(account kernel.OwnerID, ip string) bool {
+	return s.tries.waiting(failKey(account, ip))
 }
+
+func failKey(account kernel.OwnerID, ip string) string { return "fail:" + string(account) + "@" + ip }
 
 // account returns an account, which must exist.
 func (s *Signin) account(ctx context.Context, id kernel.OwnerID) (*Account, error) {

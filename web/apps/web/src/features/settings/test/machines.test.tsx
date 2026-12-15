@@ -41,7 +41,10 @@ describe("Settings → Machines", () => {
     renderWith(<SettingsPage params={{ "*": "machines" }} />, services);
     const dialog = await screen.findByRole("dialog", { name: "Pair a machine" });
     expect((within(dialog).getByLabelText("Code") as HTMLInputElement).value).toBe("9A9-QFP");
-    expect(within(dialog).getByText(/waiting for your approval/)).toBeTruthy();
+    expect(within(dialog).getByText(/ran/)).toBeTruthy();
+    const details = within(dialog).getByLabelText("Machine details");
+    expect(details.textContent).toContain("dev-laptop");
+    expect(document.activeElement).not.toBe(within(dialog).getByRole("button", { name: "Approve" }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Approve" }));
     expect(await screen.findByText(/dev-laptop is paired/)).toBeTruthy();
     expect(f.of("POST", "/v1/pair/approve")[0]!.body).toEqual({ code: "9A9-QFP", name: "dev-laptop" });

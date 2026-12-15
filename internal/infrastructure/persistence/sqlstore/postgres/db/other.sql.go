@@ -59,9 +59,9 @@ func (q *Queries) ClaimNotifiedEvent(ctx context.Context, arg ClaimNotifiedEvent
 }
 
 const createDevice = `-- name: CreateDevice :exec
-INSERT INTO devices (id, owner_id, provider, token, name, created_at, last_ok_at, disabled_at)
+INSERT INTO devices (id, owner_id, provider, token, name, created_at, last_ok_at, disabled_at, signin_ref)
 VALUES ($1, $2, $3, $4, $5, $6,
-  $7, $8)
+  $7, $8, $9)
 `
 
 type CreateDeviceParams struct {
@@ -73,6 +73,7 @@ type CreateDeviceParams struct {
 	CreatedAt  int64
 	LastOkAt   int64
 	DisabledAt sql.NullInt64
+	SigninRef  string
 }
 
 func (q *Queries) CreateDevice(ctx context.Context, arg CreateDeviceParams) error {
@@ -85,6 +86,7 @@ func (q *Queries) CreateDevice(ctx context.Context, arg CreateDeviceParams) erro
 		arg.CreatedAt,
 		arg.LastOkAt,
 		arg.DisabledAt,
+		arg.SigninRef,
 	)
 	return err
 }
@@ -204,7 +206,7 @@ func (q *Queries) FileUse(ctx context.Context, arg FileUseParams) (FileUseRow, e
 }
 
 const getDevice = `-- name: GetDevice :one
-SELECT id, owner_id, provider, token, name, created_at, last_ok_at, disabled_at FROM devices WHERE owner_id = $1 AND id = $2
+SELECT id, owner_id, provider, token, name, created_at, last_ok_at, disabled_at, signin_ref FROM devices WHERE owner_id = $1 AND id = $2
 `
 
 type GetDeviceParams struct {
@@ -224,12 +226,13 @@ func (q *Queries) GetDevice(ctx context.Context, arg GetDeviceParams) (Device, e
 		&i.CreatedAt,
 		&i.LastOkAt,
 		&i.DisabledAt,
+		&i.SigninRef,
 	)
 	return i, err
 }
 
 const getDeviceByToken = `-- name: GetDeviceByToken :one
-SELECT id, owner_id, provider, token, name, created_at, last_ok_at, disabled_at FROM devices WHERE owner_id = $1 AND provider = $2 AND token = $3
+SELECT id, owner_id, provider, token, name, created_at, last_ok_at, disabled_at, signin_ref FROM devices WHERE owner_id = $1 AND provider = $2 AND token = $3
 `
 
 type GetDeviceByTokenParams struct {
@@ -250,6 +253,7 @@ func (q *Queries) GetDeviceByToken(ctx context.Context, arg GetDeviceByTokenPara
 		&i.CreatedAt,
 		&i.LastOkAt,
 		&i.DisabledAt,
+		&i.SigninRef,
 	)
 	return i, err
 }
@@ -416,7 +420,7 @@ func (q *Queries) LatestTemplate(ctx context.Context, arg LatestTemplateParams) 
 }
 
 const listActiveDevices = `-- name: ListActiveDevices :many
-SELECT id, owner_id, provider, token, name, created_at, last_ok_at, disabled_at FROM devices WHERE owner_id = $1 AND disabled_at IS NULL ORDER BY created_at
+SELECT id, owner_id, provider, token, name, created_at, last_ok_at, disabled_at, signin_ref FROM devices WHERE owner_id = $1 AND disabled_at IS NULL ORDER BY created_at
 `
 
 func (q *Queries) ListActiveDevices(ctx context.Context, ownerID string) ([]Device, error) {
@@ -437,6 +441,7 @@ func (q *Queries) ListActiveDevices(ctx context.Context, ownerID string) ([]Devi
 			&i.CreatedAt,
 			&i.LastOkAt,
 			&i.DisabledAt,
+			&i.SigninRef,
 		); err != nil {
 			return nil, err
 		}
@@ -725,14 +730,17 @@ func (q *Queries) SetSetting(ctx context.Context, arg SetSettingParams) error {
 }
 
 const updateDevice = `-- name: UpdateDevice :exec
-UPDATE devices SET name = $1, last_ok_at = $2, disabled_at = $3
-WHERE id = $4
+UPDATE devices SET name = $1, last_ok_at = $2, disabled_at = $3,
+  signin_ref = $4
+WHERE owner_id = $5 AND id = $6
 `
 
 type UpdateDeviceParams struct {
 	Name       string
 	LastOkAt   int64
 	DisabledAt sql.NullInt64
+	SigninRef  string
+	OwnerID    string
 	ID         string
 }
 
@@ -741,6 +749,8 @@ func (q *Queries) UpdateDevice(ctx context.Context, arg UpdateDeviceParams) erro
 		arg.Name,
 		arg.LastOkAt,
 		arg.DisabledAt,
+		arg.SigninRef,
+		arg.OwnerID,
 		arg.ID,
 	)
 	return err

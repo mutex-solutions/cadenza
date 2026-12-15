@@ -20,7 +20,7 @@ func (a *API) notifyRoutes() map[string]handler {
 			if err := decode(r, &in); err != nil {
 				return err
 			}
-			out, err := a.d.Notify.Register(r.Context(), p.Owner, specmap.DeviceInputFromSpec(in))
+			out, err := a.d.Notify.Register(r.Context(), p.Owner, p.SignIn(), specmap.DeviceInputFromSpec(in))
 			if err != nil {
 				return err
 			}

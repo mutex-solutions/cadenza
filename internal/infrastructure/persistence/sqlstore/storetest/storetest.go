@@ -401,12 +401,18 @@ func testNotify(t *testing.T, s Store) {
 		t.Fatalf("device: %+v", got)
 	}
 	off := t0.Add(time.Hour)
-	got.DisabledAt, got.Name = &off, "Pixel 6a"
+	stranger := *got
+	stranger.Owner, stranger.Name, stranger.SignIn = "o_someone_else", "taken over", "d_theirs"
+	must(t, n.UpdateDevice(ctx, &stranger)) // another owner's update matches no row
+	if g, _ := n.GetDevice(ctx, owner, "d_1"); g.Name != "Pixel" || g.SignIn != "" {
+		t.Fatalf("an update for another owner changed the device: %+v", g)
+	}
+	got.DisabledAt, got.Name, got.SignIn = &off, "Pixel 6a", "d_browser"
 	must(t, n.UpdateDevice(ctx, got))
 	if ds, _ := n.ListActiveDevices(ctx, owner); len(ds) != 0 {
 		t.Fatal("disabled devices are not active")
 	}
-	if g, _ := n.GetDevice(ctx, owner, "d_1"); g.Name != "Pixel 6a" || g.DisabledAt == nil {
+	if g, _ := n.GetDevice(ctx, owner, "d_1"); g.Name != "Pixel 6a" || g.DisabledAt == nil || g.SignIn != "d_browser" {
 		t.Fatal("device update lost")
 	}
 	last, err := n.LastSentForThread(ctx, owner, "t_1")

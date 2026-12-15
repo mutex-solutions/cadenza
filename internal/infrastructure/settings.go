@@ -26,6 +26,9 @@ type Settings struct {
 	SMTPFrom string
 
 	SSOAllowHTTP bool
+	// ShareHostsLoopback lets share hosts be on this computer, for tests
+	// and trials with every server on one machine; never in production.
+	ShareHostsLoopback bool
 }
 
 // S3Settings name any S3-compatible store; an empty Bucket means trial mode.

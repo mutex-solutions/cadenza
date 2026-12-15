@@ -71,13 +71,13 @@ func oneRow(n int64, err error, what, doing string) error {
 func toSigninDevice(d db.SigninDevice) *accessdomain.Device {
 	return &accessdomain.Device{ID: d.ID, Account: kernel.OwnerID(d.OwnerID), Kind: d.Kind, Name: d.Name, Where: d.Location, Method: d.Method,
 		TokenHash: d.TokenHash, TokenExpiresAt: tm(d.TokenExpiresAt), CreatedAt: tm(d.CreatedAt), LastUsedAt: tm(d.LastUsedAt),
-		ExpiresAt: tm(d.ExpiresAt), Idle: time.Duration(d.IdleMs) * time.Millisecond, EndedAt: nullTime(d.EndedAt)}
+		ExpiresAt: tm(d.ExpiresAt), Idle: time.Duration(d.IdleMs) * time.Millisecond, EndedAt: nullTime(d.EndedAt), Parent: d.ParentID}
 }
 
 func (r *repo) CreateSigninDevice(ctx context.Context, d *accessdomain.Device) error {
 	return wrap(r.q.SigninCreateDevice(ctx, db.SigninCreateDeviceParams{ID: d.ID, OwnerID: string(d.Account), Kind: d.Kind, Name: d.Name,
 		Location: d.Where, Method: d.Method, TokenHash: d.TokenHash, TokenExpiresAt: ms(d.TokenExpiresAt), CreatedAt: ms(d.CreatedAt),
-		LastUsedAt: ms(d.LastUsedAt), ExpiresAt: ms(d.ExpiresAt), IdleMs: d.Idle.Milliseconds()}), "create device")
+		LastUsedAt: ms(d.LastUsedAt), ExpiresAt: ms(d.ExpiresAt), IdleMs: d.Idle.Milliseconds(), ParentID: d.Parent}), "create device")
 }
 
 func (r *repo) GetSigninDevice(ctx context.Context, id string) (*accessdomain.Device, error) {

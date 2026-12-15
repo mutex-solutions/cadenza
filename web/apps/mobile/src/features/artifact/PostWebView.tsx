@@ -3,7 +3,8 @@ import { Linking, ScrollView, StyleSheet, Text, View } from "react-native";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import type { ShouldStartLoadRequest } from "react-native-webview/lib/WebViewTypes";
 import type { Spot } from "@cadenza/app-transport/api";
-import { jsCall, parseBridgeMessage, type HostMarker, type HostPost } from "../../lib/bridge";
+import { fromHost, jsCall, type HostMarker, type HostPost } from "../../lib/bridge";
+import { newBridgeKey } from "../../native/bridgeKey";
 import { buildHostHtml } from "../../lib/hostHtml";
 import { htmlToText } from "../../lib/text";
 import { useTheme } from "../../theme";
@@ -46,7 +47,8 @@ export function PostWebView(props: Props) {
   const web = useRef<Web>(null);
   const [mounted, setMounted] = useState(false);
   const [ready, setReady] = useState(false);
-  const html = useMemo(() => buildHostHtml({ serverUrl: props.serverUrl, theme: scheme }), [props.serverUrl, scheme]);
+  const key = useMemo(newBridgeKey, []);
+  const html = useMemo(() => buildHostHtml({ serverUrl: props.serverUrl, theme: scheme, key }), [props.serverUrl, scheme, key]);
 
   useEffect(() => {
     // Wait for the first frame to be drawn, then create the WebView.
@@ -72,7 +74,7 @@ export function PostWebView(props: Props) {
   }));
 
   function onMessage(e: WebViewMessageEvent) {
-    const m = parseBridgeMessage(e.nativeEvent.data);
+    const m = fromHost(e.nativeEvent.data, key);
     if (!m) return;
     switch (m.type) {
       case "ready":

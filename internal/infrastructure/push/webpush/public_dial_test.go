@@ -4,12 +4,12 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"net/netip"
 	"net/url"
 	"sync/atomic"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/safedial"
 )
 
 // countingTransport records that a request was made and answers 201.
@@ -82,7 +82,7 @@ func TestUnifiedPushRefusesPrivateAddressesAtDial(t *testing.T) {
 	s := defaultSender(t, ProviderUnifiedPush, nil)
 	for _, endpoint := range []string{ts.URL + "/up", "https://localhost:" + u.Port() + "/up"} {
 		_, err := s.Send(context.Background(), subscription(t, endpoint), msg)
-		if !kernel.Is(err, kernel.KindUnavailable) || !errors.Is(err, errNotPublic) {
+		if !kernel.Is(err, kernel.KindUnavailable) || !errors.Is(err, safedial.ErrNotPublic) {
 			t.Errorf("%s: err = %v, want refused as not public", endpoint, err)
 		}
 	}
@@ -90,42 +90,6 @@ func TestUnifiedPushRefusesPrivateAddressesAtDial(t *testing.T) {
 	defer c.mu.Unlock()
 	if c.body != nil {
 		t.Fatal("the private server was reached")
-	}
-}
-
-func TestPublicAddr(t *testing.T) {
-	cases := map[string]bool{
-		"8.8.8.8": true, "1.1.1.1": true, "2606:4700:4700::1111": true, "142.250.4.95": true,
-		"127.0.0.1": false, "10.1.2.3": false, "172.16.0.1": false, "192.168.1.1": false, "169.254.169.254": false,
-		"100.64.0.1": false, "0.0.0.0": false, "224.0.0.1": false, "255.255.255.255": false, "198.18.0.1": false,
-		"::1": false, "::": false, "fe80::1": false, "fc00::1": false, "fd12::1": false, "ff02::1": false,
-		"::ffff:127.0.0.1": false, "::ffff:10.0.0.1": false, "64:ff9b::a00:1": false, "2002:a00:1::": false,
-	}
-	for ip, want := range cases {
-		if got := publicAddr(netip.MustParseAddr(ip)); got != want {
-			t.Errorf("publicAddr(%s) = %v, want %v", ip, got, want)
-		}
-	}
-}
-
-func TestRefuseNonPublicChecksTheDialledAddress(t *testing.T) {
-	if err := refuseNonPublic("tcp", "8.8.8.8:443", nil); err != nil {
-		t.Fatalf("public: %v", err)
-	}
-	for _, addr := range []string{"127.0.0.1:443", "[::1]:443", "[fe80::1%eth0]:443", "not-an-address"} {
-		if err := refuseNonPublic("tcp", addr, nil); !errors.Is(err, errNotPublic) {
-			t.Errorf("%s: err = %v", addr, err)
-		}
-	}
-}
-
-func TestPublicClientFollowsNoRedirects(t *testing.T) {
-	c := publicClient()
-	if c.CheckRedirect == nil || !errors.Is(c.CheckRedirect(nil, nil), http.ErrUseLastResponse) {
-		t.Fatal("redirects are followed")
-	}
-	if tr, ok := c.Transport.(*http.Transport); !ok || tr.Proxy != nil {
-		t.Fatal("the push client must not use a proxy")
 	}
 }
 

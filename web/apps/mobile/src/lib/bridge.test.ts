@@ -1,7 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { MAX_MESSAGE, jsCall, parseBridgeMessage, parseSpot, safeJson } from "./bridge";
+import { MAX_MESSAGE, fromHost, jsCall, parseBridgeMessage, parseSpot, safeJson } from "./bridge";
 
 const SHA = "a".repeat(64);
+
+describe("fromHost", () => {
+  it("takes only messages carrying the host page's key, not an agent frame's", () => {
+    const open = { type: "open", url: "https://go.dev" };
+    expect(fromHost(JSON.stringify({ ...open, k: "s3cret" }), "s3cret")).toEqual(open);
+    expect(fromHost(JSON.stringify(open), "s3cret")).toBeNull();
+    expect(fromHost(JSON.stringify({ ...open, k: "guess" }), "s3cret")).toBeNull();
+    expect(fromHost(JSON.stringify({ ...open, k: "" }), "")).toBeNull();
+    expect(fromHost("not json", "s3cret")).toBeNull();
+  });
+});
 
 describe("parseBridgeMessage", () => {
   it("accepts each known message", () => {

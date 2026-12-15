@@ -163,6 +163,14 @@ func TestChartTableMetricsBlocks(t *testing.T) {
 	})
 }
 
+func TestChartLosesUsermeta(t *testing.T) {
+	spec := map[string]any{"mark": "bar", "usermeta": map[string]any{"embedOptions": map[string]any{"actions": true}}}
+	out, ok := checkChart(&checker{}, "slot", spec).(map[string]any)
+	if _, kept := out["usermeta"]; !ok || kept || out["mark"] != "bar" {
+		t.Fatalf("a chart keeps no usermeta, which could set the viewer's embed options: %v", out)
+	}
+}
+
 func TestCodeDiffDiagramBlocks(t *testing.T) {
 	diff := `"--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b"`
 	runBlockCases(t, []blockCase{

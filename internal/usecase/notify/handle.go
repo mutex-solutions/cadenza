@@ -39,7 +39,8 @@ func (s *Service) Handle(ctx context.Context, e eventlogdomain.Event) error {
 	if n.kind == notifydomain.KindRequest && e.RefID != "" {
 		msg.Data = map[string]string{"request": e.RefID}
 	}
-	if set.QuietAt(s.clock.Now()) {
+	// A new sign-in may be someone else: it is never held back (T6).
+	if set.QuietAt(s.clock.Now()) && n.kind != notifydomain.KindDevice {
 		return s.hold(ctx, e.Owner, msg)
 	}
 	_, err = s.sendAll(ctx, e.Owner, msg)

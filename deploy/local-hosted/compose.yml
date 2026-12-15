@@ -23,6 +23,9 @@ services:
     # then restarts; a retry covers that gap.
     restart: unless-stopped
     environment:
+      # Public mode with accounts, as hosted: *.localhost would otherwise
+      # count as a private address and start Local mode.
+      CADENZA_MODE: public
       CADENZA_PUBLIC_URL: https://api.cadenza.localhost${CADENZA_HTTPS_PORT_SUFFIX:-}
       CADENZA_WEB_URL: https://app.cadenza.localhost${CADENZA_HTTPS_PORT_SUFFIX:-}
       CADENZA_DATABASE: postgres://cadenza:rehearsal@postgres:5432/cadenza?sslmode=disable

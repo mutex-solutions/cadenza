@@ -1,6 +1,7 @@
 #!/bin/sh
 # Hosted rehearsal test stack: deploy/local-hosted (the web app and the API
-# on two HTTPS hostnames under Caddy's local CA, Postgres, terms set), built
+# on two HTTPS hostnames under Caddy's local CA, Postgres, terms set, Public
+# mode with accounts), built
 # from this checkout and seeded through the real CLI and API.
 #
 #   scripts/modes/hosted.sh [up]    build the images, start, seed, print the URLs
@@ -9,6 +10,7 @@
 #   scripts/modes/hosted.sh clean   stop and delete the data and volumes
 #
 # CADENZA_MODES_HOSTED_PORT (9443) is the HTTPS port; 443 is often taken.
+# CADENZA_MODES_HOSTED_PROJECT names the compose project, for a second stack.
 # Nothing is added to the system trust store: the scripts pass the CA to
 # curl, node (NODE_EXTRA_CA_CERTS) and the CLI (SSL_CERT_FILE), and
 # Playwright ignores certificate errors for this mode.
@@ -19,7 +21,7 @@ mode=hosted
 port="${CADENZA_MODES_HOSTED_PORT:-9443}"
 web="https://app.cadenza.localhost:$port"
 apiurl="https://api.cadenza.localhost:$port"
-compose="docker compose -p cadenza-modes-hosted -f $root/deploy/local-hosted/compose.yml"
+compose="docker compose -p ${CADENZA_MODES_HOSTED_PROJECT:-cadenza-modes-hosted} -f $root/deploy/local-hosted/compose.yml"
 export CADENZA_HTTPS_PORT="$port" CADENZA_HTTPS_PORT_SUFFIX=":$port"
 state=$(state_dir $mode)
 server_log="$compose logs cadenza"
@@ -28,8 +30,10 @@ up() {
   [ ! -f "$state/stack.json" ] || die "already seeded: scripts/modes/hosted.sh clean first, or scripts/modes/hosted.sh start"
   start
   terms=$(curl -sf $curl_opts "$apiurl/v1/version" | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["legal"].get("terms_version",""))')
-  say "Owner setup, accepting terms $terms"
-  owner_setup "$state" "$terms"
+  say "Owner setup, accepting terms $terms, with the setup token from the server's log"
+  token=$($compose logs cadenza 2>/dev/null | grep -o 'cz_setup_[A-Za-z0-9_-]*' | tail -1)
+  [ -n "$token" ] || die "no setup token in the server's log"
+  owner_setup "$state" "$terms" "$token"
   # The CLI and node trust the local CA through these.
   SSL_CERT_FILE="$state/ca-bundle.crt" NODE_EXTRA_CA_CERTS="$state/caddy-root.crt" seed "$state"
   summary "$state" $mode \

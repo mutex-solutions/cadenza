@@ -51,7 +51,11 @@ type Config struct {
 	// SSOAllowHTTP accepts an SSO provider without TLS, for trying SSO with
 	// a provider on the same machine; never in production.
 	SSOAllowHTTP bool
-	Accounts     AccountsConfig // the mode, email and limits
+	// ShareHostsLoopback (CADENZA_SHARE_HOSTS_LOOPBACK=1) lets share hosts be
+	// on this computer, for tests and trials; share hosts are otherwise
+	// reached only on public addresses. Never in production.
+	ShareHostsLoopback bool
+	Accounts           AccountsConfig // the mode, email and limits
 
 	// TrustedProxies are the reverse proxies in front of the server
 	// (CADENZA_TRUSTED_PROXIES): only their X-Forwarded-For is believed.
@@ -111,12 +115,13 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		WebPushServices:   splitList(get("CADENZA_WEBPUSH_SERVICES", "")),
 		Apps: linksdomain.Apps{AndroidPackage: get("CADENZA_ANDROID_APP_ID", ""), AndroidCerts: splitList(get("CADENZA_ANDROID_CERT_SHA256", "")),
 			AppleAppID: get("CADENZA_APPLE_APP_ID", "")},
-		MinCLIVersion: get("CADENZA_MIN_CLI_VERSION", DefaultMinCLIVersion),
-		MinAppVersion: get("CADENZA_MIN_APP_VERSION", DefaultMinAppVersion),
-		SSOAllowHTTP:  get("CADENZA_SSO_ALLOW_HTTP", "") == "1",
-		MetricsToken:  get("CADENZA_METRICS_TOKEN", ""),
-		LogFormat:     get("CADENZA_LOG_FORMAT", "text"),
-		LogLevel:      get("CADENZA_LOG_LEVEL", "info"),
+		MinCLIVersion:      get("CADENZA_MIN_CLI_VERSION", DefaultMinCLIVersion),
+		MinAppVersion:      get("CADENZA_MIN_APP_VERSION", DefaultMinAppVersion),
+		SSOAllowHTTP:       get("CADENZA_SSO_ALLOW_HTTP", "") == "1",
+		ShareHostsLoopback: get("CADENZA_SHARE_HOSTS_LOOPBACK", "") == "1",
+		MetricsToken:       get("CADENZA_METRICS_TOKEN", ""),
+		LogFormat:          get("CADENZA_LOG_FORMAT", "text"),
+		LogLevel:           get("CADENZA_LOG_LEVEL", "info"),
 	}
 	if c.PushRelay = strings.TrimRight(get("CADENZA_PUSH_RELAY", DefaultPushRelay), "/"); c.PushRelay == "off" {
 		c.PushRelay = ""

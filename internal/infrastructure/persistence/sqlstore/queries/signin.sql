@@ -6,9 +6,9 @@
 UPDATE accounts SET email = sqlc.arg(email) WHERE id = sqlc.arg(id);
 
 -- name: SigninCreateDevice :exec
-INSERT INTO signin_devices (id, owner_id, kind, name, location, method, token_hash, token_expires_at, created_at, last_used_at, expires_at, idle_ms)
+INSERT INTO signin_devices (id, owner_id, kind, name, location, method, token_hash, token_expires_at, created_at, last_used_at, expires_at, idle_ms, parent_id)
 VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(kind), sqlc.arg(name), sqlc.arg(location), sqlc.arg(method), sqlc.arg(token_hash),
-  sqlc.arg(token_expires_at), sqlc.arg(created_at), sqlc.arg(last_used_at), sqlc.arg(expires_at), sqlc.arg(idle_ms));
+  sqlc.arg(token_expires_at), sqlc.arg(created_at), sqlc.arg(last_used_at), sqlc.arg(expires_at), sqlc.arg(idle_ms), sqlc.arg(parent_id));
 
 -- name: SigninGetDeviceByToken :one
 SELECT * FROM signin_devices WHERE token_hash = sqlc.arg(token_hash);

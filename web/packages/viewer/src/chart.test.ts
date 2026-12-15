@@ -19,4 +19,12 @@ describe("lazy chart module", () => {
     await expect(loader.load()).rejects.toThrow(/network/);
     await expect(loader.sanitize()).rejects.toThrow(/network/);
   });
+
+  it("drops usermeta, so a spec can't override the embed options", async () => {
+    const { renderChart } = await import("./lazy/chart.ts");
+    embed.mockClear();
+    await renderChart(document.createElement("div"), { mark: "bar", usermeta: { embedOptions: { actions: true, ast: false } } });
+    const calls = embed.mock.calls as unknown as [HTMLElement, unknown, Record<string, unknown>][];
+    expect(calls[0]![1]).toEqual({ mark: "bar" });
+  });
 });

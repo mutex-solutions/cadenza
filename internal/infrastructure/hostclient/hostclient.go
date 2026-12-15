@@ -19,7 +19,7 @@ import (
 // timeout bounds one call to a host; file transfers get their own.
 const (
 	timeout     = 30 * time.Second
-	fileTimeout = 5 * time.Minute
+	FileTimeout = 5 * time.Minute // the longest a file copy may take
 	maxErrBody  = 64 << 10
 )
 
@@ -48,17 +48,22 @@ type errorBody struct {
 
 // Client calls share hosts.
 type Client struct {
+	// HTTP reaches share hosts and their uploads: addresses a person typed
+	// or a host sent, so production passes a safedial client.
 	HTTP *http.Client
+	// Own reads this server's own signed file links.
+	Own *http.Client
 	// Version is this server's, sent as the User-Agent.
 	Version string
 }
 
-// New returns a client over hc (http.DefaultClient when nil).
+// New returns a client that reaches hosts over hc (http.DefaultClient when
+// nil) and reads this server's own links with http.DefaultClient.
 func New(hc *http.Client, version string) *Client {
 	if hc == nil {
 		hc = http.DefaultClient
 	}
-	return &Client{HTTP: hc, Version: version}
+	return &Client{HTTP: hc, Own: http.DefaultClient, Version: version}
 }
 
 var _ sharing.Remote = (*Client)(nil)
@@ -90,13 +95,13 @@ func (c *Client) Upload(ctx context.Context, conn sharing.Conn, sources []sharin
 
 // copyFile streams one file from its link here to the host's upload.
 func (c *Client) copyFile(ctx context.Context, from string, to files.Upload) error {
-	ctx, cancel := context.WithTimeout(ctx, fileTimeout)
+	ctx, cancel := context.WithTimeout(ctx, FileTimeout)
 	defer cancel()
 	get, err := http.NewRequestWithContext(ctx, http.MethodGet, from, nil)
 	if err != nil {
 		return kernel.Internal(err, "read a file to copy")
 	}
-	res, err := c.HTTP.Do(get)
+	res, err := c.Own.Do(get)
 	if err != nil {
 		return kernel.Unavailable("reading a file to copy failed: %v", err)
 	}

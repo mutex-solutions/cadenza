@@ -13,6 +13,7 @@ import (
 	wp "github.com/SherClockHolmes/webpush-go"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/safedial"
 	"github.com/mutex-solutions/cadenza/internal/usecase/notify"
 )
 
@@ -69,7 +70,7 @@ func New(cfg Config) (*Sender, error) {
 		cfg.TTL = DefaultTTL
 	}
 	if cfg.HTTPClient == nil {
-		cfg.HTTPClient = publicClient()
+		cfg.HTTPClient = safedial.Client(safedial.Options{})
 	}
 	if cfg.Provider == "" {
 		cfg.Provider = Provider

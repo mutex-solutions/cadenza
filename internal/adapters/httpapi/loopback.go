@@ -1,0 +1,30 @@
+package httpapi
+
+import (
+	"net"
+	"net/http"
+	"net/netip"
+)
+
+// proxyHeaders are set by a proxy in front of the server; a request that
+// carries any of them came from somewhere else, whatever its address.
+var proxyHeaders = []string{"X-Forwarded-For", "X-Real-Ip", "Forwarded", "Cf-Connecting-Ip", "True-Client-Ip", "X-Client-Ip", "Fly-Client-Ip"}
+
+// loopback reports whether a request came from the server's own computer:
+// a loopback address, not forwarded by a proxy.
+func loopback(r *http.Request) bool {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		host = r.RemoteAddr
+	}
+	ip, err := netip.ParseAddr(host)
+	if err != nil || !ip.Unmap().IsLoopback() {
+		return false
+	}
+	for _, h := range proxyHeaders {
+		if r.Header.Get(h) != "" {
+			return false
+		}
+	}
+	return true
+}

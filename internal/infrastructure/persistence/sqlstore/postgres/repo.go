@@ -243,12 +243,12 @@ func (r *repo) ListLatestTemplates(ctx context.Context, owner kernel.OwnerID) ([
 
 func toDevice(d db.Device) notifydomain.Device {
 	return notifydomain.Device{ID: d.ID, Owner: kernel.OwnerID(d.OwnerID), Provider: d.Provider, Token: raw(d.Token), Name: d.Name,
-		CreatedAt: tm(d.CreatedAt), LastOKAt: tm(d.LastOkAt), DisabledAt: nullTime(d.DisabledAt)}
+		CreatedAt: tm(d.CreatedAt), LastOKAt: tm(d.LastOkAt), DisabledAt: nullTime(d.DisabledAt), SignIn: d.SigninRef}
 }
 
 func (r *repo) CreateDevice(ctx context.Context, d *notifydomain.Device) error {
 	return wrap(r.q.CreateDevice(ctx, db.CreateDeviceParams{ID: d.ID, OwnerID: string(d.Owner), Provider: d.Provider,
-		Token: string(d.Token), Name: d.Name, CreatedAt: ms(d.CreatedAt), LastOkAt: ms(d.LastOKAt), DisabledAt: nullMS(d.DisabledAt)}), "create device")
+		Token: string(d.Token), Name: d.Name, CreatedAt: ms(d.CreatedAt), LastOkAt: ms(d.LastOKAt), DisabledAt: nullMS(d.DisabledAt), SigninRef: d.SignIn}), "create device")
 }
 
 func (r *repo) GetDevice(ctx context.Context, owner kernel.OwnerID, id string) (*notifydomain.Device, error) {
@@ -270,7 +270,8 @@ func (r *repo) GetDeviceByToken(ctx context.Context, owner kernel.OwnerID, provi
 }
 
 func (r *repo) UpdateDevice(ctx context.Context, d *notifydomain.Device) error {
-	return wrap(r.q.UpdateDevice(ctx, db.UpdateDeviceParams{ID: d.ID, Name: d.Name, LastOkAt: ms(d.LastOKAt), DisabledAt: nullMS(d.DisabledAt)}), "update device")
+	return wrap(r.q.UpdateDevice(ctx, db.UpdateDeviceParams{OwnerID: string(d.Owner), ID: d.ID, Name: d.Name, LastOkAt: ms(d.LastOKAt), DisabledAt: nullMS(d.DisabledAt),
+		SigninRef: d.SignIn}), "update device")
 }
 
 func (r *repo) ListActiveDevices(ctx context.Context, owner kernel.OwnerID) ([]notifydomain.Device, error) {

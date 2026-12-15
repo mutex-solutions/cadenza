@@ -7,7 +7,8 @@ import type { Say } from "./Notice.tsx";
 /**
  * Pair a machine: the code `cadenza login` shows, and a name. Opened from the
  * link that command prints (?pair=KQ7-4XM&name=vm-03), both are filled in and
- * approving is the one thing left to do.
+ * shown for checking against the terminal; Approve is never focused, because
+ * anyone can send such a link and one Enter would pair their machine.
  */
 export function PairDialog({ store, say, onClose }: { store: SettingsStore; say: Say; onClose: () => void }) {
   const [fromLink] = useState(() => pairFromLink(window.location.search));
@@ -28,7 +29,10 @@ export function PairDialog({ store, say, onClose }: { store: SettingsStore; say:
       <form onSubmit={submit} className="set-form">
         <p className="set-hint">
           {fromLink.code ? (
-            "A machine is waiting for your approval. Check the code matches the one in its terminal, then press Approve."
+            <>
+              A link asks you to pair a machine. Approve only if you ran <code className="mono">cadenza login</code> on it yourself and its
+              terminal shows this code.
+            </>
           ) : (
             <>
               On the machine, run <code className="mono">cadenza login</code>. Enter the code it shows.
@@ -46,19 +50,21 @@ export function PairDialog({ store, say, onClose }: { store: SettingsStore; say:
           value={code}
           onChange={(e) => setCode(e.target.value)}
           placeholder="KQ7-4XM"
-          // eslint-disable-next-line jsx-a11y/no-autofocus -- the dialog opened to type this code
-          autoFocus={!fromLink.code}
+          // eslint-disable-next-line jsx-a11y/no-autofocus -- the dialog opened to type or check this code
+          autoFocus
         />
         <label htmlFor="pair-name">Name</label>
         <input id="pair-name" type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="vm-03" />
+        {fromLink.code && (
+          <dl className="set-details" aria-label="Machine details">
+            <dt>Code in the link</dt>
+            <dd className="mono">{fromLink.code}</dd>
+            <dt>Machine name in the link</dt>
+            <dd>{fromLink.name || "none"}</dd>
+          </dl>
+        )}
         <ErrorText error={pair.error} />
-        <button
-          className="primary"
-          type="submit"
-          // eslint-disable-next-line jsx-a11y/no-autofocus -- opened from an approve link, approving is the one thing to do
-          autoFocus={!!fromLink.code}
-          disabled={pair.busy || !codeComplete(code) || !name.trim()}
-        >
+        <button className="primary" type="submit" disabled={pair.busy || !codeComplete(code) || !name.trim()}>
           Approve
         </button>
       </form>

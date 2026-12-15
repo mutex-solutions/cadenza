@@ -21,7 +21,15 @@ const (
 	AppAccessTTL = 15 * time.Minute
 	// AppRefreshTTL is how long an app stays signed in without opening.
 	AppRefreshTTL = 30 * 24 * time.Hour
+	// SSOMaxAge is the longest a device signed in with SSO stays signed in,
+	// renewals included: the provider is asked again after it, so a person
+	// removed there loses access (T7).
+	SSOMaxAge = 7 * 24 * time.Hour
 )
+
+// ParentWebSession starts a device's Parent when it was signed in from a
+// Local-mode web session; the session's token hash follows.
+const ParentWebSession = "ws:"
 
 // Device is a browser or phone where someone is signed in (words.md). Its
 // token is a browser's session cookie or an app's access token.
@@ -40,6 +48,20 @@ type Device struct {
 	// Idle, when set, ends the device after that long unused.
 	Idle    time.Duration
 	EndedAt *time.Time
+	// Parent is the sign-in an app device was handed from: a device ID, or
+	// ParentWebSession and a session hash. The app is signed out with it.
+	Parent string
+}
+
+// Until is the latest a device created at created may stay signed in,
+// however often it renews: wanted, or less for a device signed in with SSO.
+func Until(sso bool, created, wanted time.Time) time.Time {
+	if sso {
+		if limit := created.Add(SSOMaxAge); limit.Before(wanted) {
+			return limit
+		}
+	}
+	return wanted
 }
 
 // Check returns why the device's token no longer signs in at now, or nil.

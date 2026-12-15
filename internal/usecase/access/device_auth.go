@@ -29,6 +29,9 @@ func (s *Service) authDevice(ctx context.Context, token string) (*accessdomain.P
 	if err := s.checkGate(d.Account); err != nil {
 		return nil, err
 	}
+	if err := parentSignedIn(ctx, s.store, d, now); err != nil {
+		return nil, err
+	}
 	if now.Sub(d.LastUsedAt) >= accessdomain.TouchEvery {
 		if err := s.store.TouchSigninDevice(ctx, d.ID, now); err != nil {
 			return nil, err

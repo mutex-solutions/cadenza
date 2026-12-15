@@ -389,9 +389,9 @@ func (q *Queries) SetAccountEmail(ctx context.Context, arg SetAccountEmailParams
 }
 
 const signinCreateDevice = `-- name: SigninCreateDevice :exec
-INSERT INTO signin_devices (id, owner_id, kind, name, location, method, token_hash, token_expires_at, created_at, last_used_at, expires_at, idle_ms)
+INSERT INTO signin_devices (id, owner_id, kind, name, location, method, token_hash, token_expires_at, created_at, last_used_at, expires_at, idle_ms, parent_id)
 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7,
-  ?8, ?9, ?10, ?11, ?12)
+  ?8, ?9, ?10, ?11, ?12, ?13)
 `
 
 type SigninCreateDeviceParams struct {
@@ -407,6 +407,7 @@ type SigninCreateDeviceParams struct {
 	LastUsedAt     int64
 	ExpiresAt      int64
 	IdleMs         int64
+	ParentID       string
 }
 
 func (q *Queries) SigninCreateDevice(ctx context.Context, arg SigninCreateDeviceParams) error {
@@ -423,6 +424,7 @@ func (q *Queries) SigninCreateDevice(ctx context.Context, arg SigninCreateDevice
 		arg.LastUsedAt,
 		arg.ExpiresAt,
 		arg.IdleMs,
+		arg.ParentID,
 	)
 	return err
 }
@@ -466,7 +468,7 @@ func (q *Queries) SigninEndOtherDevices(ctx context.Context, arg SigninEndOtherD
 }
 
 const signinGetDevice = `-- name: SigninGetDevice :one
-SELECT id, owner_id, kind, name, location, method, token_hash, token_expires_at, created_at, last_used_at, expires_at, idle_ms, ended_at FROM signin_devices WHERE id = ?1
+SELECT id, owner_id, kind, name, location, method, token_hash, token_expires_at, created_at, last_used_at, expires_at, idle_ms, ended_at, parent_id FROM signin_devices WHERE id = ?1
 `
 
 func (q *Queries) SigninGetDevice(ctx context.Context, id string) (SigninDevice, error) {
@@ -486,12 +488,13 @@ func (q *Queries) SigninGetDevice(ctx context.Context, id string) (SigninDevice,
 		&i.ExpiresAt,
 		&i.IdleMs,
 		&i.EndedAt,
+		&i.ParentID,
 	)
 	return i, err
 }
 
 const signinGetDeviceByToken = `-- name: SigninGetDeviceByToken :one
-SELECT id, owner_id, kind, name, location, method, token_hash, token_expires_at, created_at, last_used_at, expires_at, idle_ms, ended_at FROM signin_devices WHERE token_hash = ?1
+SELECT id, owner_id, kind, name, location, method, token_hash, token_expires_at, created_at, last_used_at, expires_at, idle_ms, ended_at, parent_id FROM signin_devices WHERE token_hash = ?1
 `
 
 func (q *Queries) SigninGetDeviceByToken(ctx context.Context, tokenHash string) (SigninDevice, error) {
@@ -511,12 +514,13 @@ func (q *Queries) SigninGetDeviceByToken(ctx context.Context, tokenHash string) 
 		&i.ExpiresAt,
 		&i.IdleMs,
 		&i.EndedAt,
+		&i.ParentID,
 	)
 	return i, err
 }
 
 const signinListDevices = `-- name: SigninListDevices :many
-SELECT id, owner_id, kind, name, location, method, token_hash, token_expires_at, created_at, last_used_at, expires_at, idle_ms, ended_at FROM signin_devices
+SELECT id, owner_id, kind, name, location, method, token_hash, token_expires_at, created_at, last_used_at, expires_at, idle_ms, ended_at, parent_id FROM signin_devices
 WHERE owner_id = ?1 AND ended_at IS NULL AND expires_at > ?2
 ORDER BY last_used_at DESC
 `
@@ -549,6 +553,7 @@ func (q *Queries) SigninListDevices(ctx context.Context, arg SigninListDevicesPa
 			&i.ExpiresAt,
 			&i.IdleMs,
 			&i.EndedAt,
+			&i.ParentID,
 		); err != nil {
 			return nil, err
 		}

@@ -106,7 +106,8 @@ func assemble(p parts) *Server {
 		mux.Handle("/", webapp.Handler())
 	}
 	site := takedowns(s.legal, cfg.Hosted.WebURL, s.crossOrigin(mux))
-	h := localOnly(s.secure(site), func() bool { return cfg.Local() || !svc.Accounts.Public() })
+	h := checkHost(cfg.Hosts(), localOnly(s.secure(site), func() bool { return cfg.Local() || !svc.Accounts.Public() }))
+	s.announceSetup(svc.Access)
 	s.handler = observe.Handler(h, log, requests, "GET /healthz", "GET /metrics")
 	return s
 }

@@ -86,6 +86,9 @@ func (s *Signin) RecoverySignin(ctx context.Context, c Client, code string) (Gra
 	if err != nil {
 		return Grant{}, err
 	}
+	if err := s.recoveryAllowed(ctx, acct); err != nil {
+		return Grant{}, err
+	}
 	if err := s.d.Store.AppendSecurity(ctx, &SecurityEntry{ID: kernel.NewID("sl"), Account: acct.ID, At: s.d.Clock.Now(),
 		Kind: LogRecoveryUsed, Method: MethodRecovery, Device: accessdomain.DeviceName(c.UserAgent), Where: c.IP}); err != nil {
 		return Grant{}, err
@@ -93,6 +96,24 @@ func (s *Signin) RecoverySignin(ctx context.Context, c Client, code string) (Gra
 	g, err := s.open(ctx, c, acct, MethodRecovery)
 	g.NeedsPasskey = true
 	return g, err
+}
+
+// recoveryAllowed refuses a recovery code where the server signs in with
+// SSO only (everyone but the owner), and takes away an admin role the
+// provider's groups gave: only an SSO sign-in can confirm it again (T7).
+func (s *Signin) recoveryAllowed(ctx context.Context, acct *Account) error {
+	st, err := s.settings(ctx, s.d.Store)
+	if err != nil {
+		return err
+	}
+	if !st.Allows(MethodRecovery, acct.Role) {
+		return kernel.Forbidden("this server signs in with SSO only").WithFix("use Continue with %s", st.SSO.Name)
+	}
+	if st.SSO.On && st.SSO.AdminGroup != "" && acct.Role == AccountAdmin {
+		acct.Role = AccountMember
+		return s.d.Store.SetSigninRole(ctx, acct.ID, AccountMember)
+	}
+	return nil
 }
 
 func errWrongCode() error {

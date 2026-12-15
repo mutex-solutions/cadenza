@@ -665,6 +665,7 @@ export interface Me {
   name: string;
   mode: string;
   needs_passkey?: boolean;
+  csrf?: string;
 }
 
 export interface Mute {
@@ -1137,6 +1138,7 @@ export interface SessionList {
 export interface SetupInput {
   password: string;
   accept_terms?: string;
+  setup_token?: string;
 }
 
 export interface ShareDecisionInput {
