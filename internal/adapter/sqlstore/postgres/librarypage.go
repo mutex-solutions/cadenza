@@ -13,16 +13,16 @@ import (
 )
 
 // LibraryPage reads one page of the library on the read pool.
-func (a libraryStore) LibraryPage(ctx context.Context, owner kernel.OwnerID, q library.PageQuery) ([]library.LibraryRow, error) {
+func (a libraryStore) LibraryPage(ctx context.Context, owner kernel.OwnerID, q library.PageQuery) ([]library.PageRow, error) {
 	query, args := sqlstore.LibraryPageSQL(dialect, string(owner), q)
 	rows, err := a.s.p.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, wrap(err, "list library")
 	}
 	defer rows.Close()
-	out := make([]library.LibraryRow, 0, q.Limit)
+	out := make([]library.PageRow, 0, q.Limit)
 	for rows.Next() {
-		var r library.LibraryRow
+		var r library.PageRow
 		var ownerID string
 		var created, updated, read int64
 		if err := rows.Scan(&r.ID, &ownerID, &r.SessionID, &r.MachineID, &r.Title, &r.Status, &r.NextSeq, &created, &updated,

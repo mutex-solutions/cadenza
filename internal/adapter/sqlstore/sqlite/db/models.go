@@ -162,6 +162,11 @@ type Reply struct {
 	AgentReplyAt sql.NullInt64
 }
 
+type SearchKey struct {
+	Key      int64
+	ThreadID string
+}
+
 type SessionCursor struct {
 	SessionID string
 	AckedSeq  int64
@@ -201,11 +206,19 @@ type Thread struct {
 	PostCount     int64
 	OpenQuestions int64
 	BlockNames    string
+	SearchPlace   string
+	SearchKey     int64
+}
+
+type ThreadPlace struct {
+	ID    string
+	Place string
 }
 
 type ThreadsSearch struct {
-	Title      string
-	BlockNames string
+	Title       string
+	BlockNames  string
+	SearchPlace string
 }
 
 type WebSession struct {

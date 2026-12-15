@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
@@ -48,33 +49,56 @@ func ids(items []spec.LibraryItem) []string {
 	return out
 }
 
-func TestLibraryPagesAndCounts(t *testing.T) {
-	f := setup(t)
+// fiveThreads posts five threads and returns them newest first.
+func (f *fixture) fiveThreads(t *testing.T) []string {
+	t.Helper()
 	var made []string
-	for i := range 5 {
-		made = append(made, f.post(t, "Fix checkout "+[]string{"alpha", "bravo", "charlie", "delta", "echo"}[i]))
+	for _, w := range []string{"alpha", "bravo", "charlie", "delta", "echo"} {
+		made = append(made, f.post(t, "Fix checkout "+w))
 	}
-	slices.Reverse(made) // newest first
+	slices.Reverse(made)
+	return made
+}
+
+func TestLibraryFirstPageCounts(t *testing.T) {
+	f := setup(t)
+	made := f.fiveThreads(t)
 	first := f.page(t, spec.LibraryQuery{Limit: 2})
 	if !slices.Equal(ids(first.Items), made[:2]) || first.Next == "" || first.Counts == nil {
 		t.Fatalf("first page %+v", first)
 	}
-	c := first.Counts
-	if c.Total != 5 || c.Matching != 5 || len(c.Machines) != 1 || c.Machines[0].Name != "vm-03" || c.Machines[0].Total != 5 {
+	machine := spec.LibraryGroupCount{Key: spec.GroupMachinePrefix + f.a.MachineID, Name: "vm-03", Total: 5, Matching: 5}
+	if c := first.Counts; c.Total != 5 || c.Matching != 5 || !slices.Equal(c.Machines, []spec.LibraryGroupCount{machine}) {
 		t.Fatalf("counts %+v", c)
 	}
-	if it := first.Items[0]; it.Author != spec.AuthorAgent || it.Groups.Machine != spec.GroupMachinePrefix+f.a.MachineID ||
-		it.Agent != "claude-code" || it.SessionID != f.a.SessionID {
+	it := first.Items[0]
+	want := spec.LibraryGroups{Machine: machine.Key, Author: spec.GroupAgents}
+	if it.Author != spec.AuthorAgent || it.Groups != want || it.Agent != "claude-code" || it.SessionID != f.a.SessionID {
 		t.Fatalf("item %+v", it)
 	}
-	second := f.page(t, spec.LibraryQuery{Limit: 2, Cursor: first.Next})
-	third := f.page(t, spec.LibraryQuery{Limit: 2, Cursor: second.Next})
-	if second.Counts != nil || third.Counts != nil {
-		t.Fatal("only the first page counts")
+}
+
+func TestLibraryCursorPages(t *testing.T) {
+	f := setup(t)
+	made := f.fiveThreads(t)
+	var got []string
+	next := ""
+	for page := 0; page == 0 || next != ""; page++ {
+		p := f.page(t, spec.LibraryQuery{Limit: 2, Cursor: next})
+		if (page == 0) != (p.Counts != nil) {
+			t.Fatalf("page %d: counts %v; only the first page counts", page, p.Counts)
+		}
+		got = append(got, ids(p.Items)...)
+		next = p.Next
 	}
-	if !slices.Equal(ids(second.Items), made[2:4]) || !slices.Equal(ids(third.Items), made[4:]) || third.Next != "" {
-		t.Fatalf("later pages %v %v next %q", ids(second.Items), ids(third.Items), third.Next)
+	if !slices.Equal(got, made) {
+		t.Fatalf("pages %v, want %v", got, made)
 	}
+}
+
+func TestLibrarySearchCounts(t *testing.T) {
+	f := setup(t)
+	made := f.fiveThreads(t)
 	search := f.page(t, spec.LibraryQuery{Q: "checkout del"})
 	if !slices.Equal(ids(search.Items), []string{made[1]}) || search.Counts.Matching != 1 || search.Counts.Total != 5 {
 		t.Fatalf("search %v counts %+v", ids(search.Items), search.Counts)
@@ -122,14 +146,7 @@ func TestStarAndUnstar(t *testing.T) {
 	other := f.post(t, "other")
 	sub := f.Bus.Subscribe(10)
 	defer sub.Close()
-	for range 2 {
-		if err := f.Library.Star(ctx, f.owner, id); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if e := <-sub.C; e.Kind != spec.EventStarChanged || e.ThreadID != id {
-		t.Fatalf("event %+v", e)
-	}
+	f.starTwice(t, id, true, sub)
 	p := f.page(t, spec.LibraryQuery{Starred: true})
 	if !slices.Equal(ids(p.Items), []string{id}) || !p.Items[0].Starred || p.Counts.Starred != 1 || p.Counts.Total != 2 {
 		t.Fatalf("starred page %v counts %+v", ids(p.Items), p.Counts)
@@ -137,23 +154,34 @@ func TestStarAndUnstar(t *testing.T) {
 	if all := f.page(t, spec.LibraryQuery{}); all.Items[0].ID != other {
 		t.Fatal("a star must not move the artifact")
 	}
+	f.starTwice(t, id, false, sub)
+	for _, err := range []error{f.Library.Star(ctx, f.owner, "t_missing"), f.Library.Star(ctx, "o_other", id)} {
+		if !kernel.Is(err, kernel.KindNotFound) {
+			t.Fatalf("want not found, got %v", err)
+		}
+	}
+}
+
+// starTwice stars or unstars twice: the first records one event, the
+// second nothing.
+func (f *fixture) starTwice(t *testing.T, id string, on bool, sub *eventlog.Subscription) {
+	t.Helper()
 	for range 2 {
-		if err := f.Library.Unstar(ctx, f.owner, id); err != nil {
+		set := f.Library.Unstar
+		if on {
+			set = f.Library.Star
+		}
+		if err := set(ctx, f.owner, id); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if e := <-sub.C; e.Kind != spec.EventStarChanged {
-		t.Fatalf("unstar event %+v", e)
+	if e := <-sub.C; e.Kind != spec.EventStarChanged || e.ThreadID != id {
+		t.Fatalf("event %+v", e)
 	}
 	select {
 	case e := <-sub.C:
 		t.Fatalf("starring or unstarring again must record nothing, got %+v", e)
 	default:
-	}
-	for _, err := range []error{f.Library.Star(ctx, f.owner, "t_missing"), f.Library.Star(ctx, "o_other", id)} {
-		if !kernel.Is(err, kernel.KindNotFound) {
-			t.Fatalf("want not found, got %v", err)
-		}
 	}
 }
 

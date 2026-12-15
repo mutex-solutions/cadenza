@@ -49,8 +49,8 @@ type PageQuery struct {
 	Limit  int
 }
 
-// LibraryRow is one artifact as the library lists it.
-type LibraryRow struct {
+// PageRow is one artifact as a library page lists it.
+type PageRow struct {
 	ThreadRow
 	Repo     string
 	Author   string // spec.AuthorAgent or spec.AuthorOwner
@@ -61,14 +61,14 @@ type LibraryRow struct {
 // CountRow is the library counted per machine and author, as the store
 // returns it: every count in the page header comes from these rows.
 type CountRow struct {
-	MachineID   string
-	MachineName string
-	PairedAt    int64 // when the machine was paired, for the group order (R86)
-	Author      string
-	Total       int // artifacts, ignoring the filter
-	NeedsYou    int // of Total
-	Starred     int // of Total
-	Matching    int // artifacts the filter and search match
+	MachineID        string
+	MachineName      string
+	PairedAt         int64 // when the machine was paired, for the group order (R86)
+	Author           string
+	Total            int // artifacts, ignoring the filter
+	NeedsYou         int // of Total
+	Starred          int // of Total
+	Matching         int // artifacts the filter and search match
 	MatchingNeedsYou int // of Matching
 }
 

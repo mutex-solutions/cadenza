@@ -183,14 +183,15 @@ func (r refThread) matches(f library.Filter) bool {
 }
 
 func (r refThread) matchesWord(w string) bool {
-	for _, tok := range strings.FieldsFunc(strings.ToLower(r.title+" "+r.blocks), func(c rune) bool {
+	text := strings.Join([]string{r.title, r.blocks, r.agent, r.repo}, " ")
+	for _, tok := range strings.FieldsFunc(strings.ToLower(text), func(c rune) bool {
 		return !unicode.IsLetter(c) && !unicode.IsDigit(c)
 	}) {
 		if strings.HasPrefix(tok, w) {
 			return true
 		}
 	}
-	return strings.Contains(r.machine, w) || strings.Contains(r.agent, w) || strings.Contains(r.repo, w)
+	return strings.Contains(r.machine, w)
 }
 
 func b2i(b bool) int {

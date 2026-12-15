@@ -71,7 +71,7 @@ and give it a `no-internals-of-…` rule.
 | `internal/spec` | pure | The contract: wire types, routes, agent commands and errors. |
 | `internal/media`, `internal/template` | pure | File formats and limits; template blocks and validation. |
 | `internal/access` | context | Owner sign-in, machines, pairing, session keys (accounts and roles in v0.2). |
-| `internal/library` | context | Artifacts (in the code still "threads"), posts, questions, replies, delivery to agents. |
+| `internal/library` | context | Artifacts (in the code still "threads"), posts, questions, replies, delivery to agents, stars, the library in pages ([docs/library.md](docs/library.md)). |
 | `internal/catalog` | context | The template catalog. |
 | `internal/files` | context | Content-addressed files and their limits. |
 | `internal/notify` | context | Notifications and push devices. |

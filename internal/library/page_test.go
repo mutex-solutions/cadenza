@@ -94,12 +94,12 @@ func TestCursorRoundTrip(t *testing.T) {
 }
 
 func TestRowGroupsAndItem(t *testing.T) {
-	agent := LibraryRow{ThreadRow: ThreadRow{Thread: Thread{ID: "t_1", MachineID: "m_1", SessionID: "s_1"}, MachineName: "vm0"},
+	agent := PageRow{ThreadRow: ThreadRow{Thread: Thread{ID: "t_1", MachineID: "m_1", SessionID: "s_1"}, MachineName: "vm0"},
 		Author: spec.AuthorAgent, Repo: "acme/shop", Starred: true, NeedsYou: true}
 	if g := agent.Groups(); g != (spec.LibraryGroups{Machine: "m:m_1", Author: spec.GroupAgents}) {
 		t.Fatalf("agent groups %+v", g)
 	}
-	yours := LibraryRow{Author: spec.AuthorOwner}
+	yours := PageRow{Author: spec.AuthorOwner}
 	if g := yours.Groups(); g != (spec.LibraryGroups{Machine: spec.GroupYours, Author: spec.GroupYours}) {
 		t.Fatalf("owner groups %+v", g)
 	}

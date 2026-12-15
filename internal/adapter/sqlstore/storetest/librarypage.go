@@ -63,6 +63,36 @@ func testLibrarySearch(t *testing.T, s Store) {
 			t.Errorf("search %q found nothing in any combination", q)
 		}
 	}
+	searchFollowsPlaces(t, s, fx)
+}
+
+// searchFollowsPlaces renames a machine and hands a thread to another
+// session (as after /clear): search finds them by their new place only.
+func searchFollowsPlaces(t *testing.T, s Store, fx *libraryFixture) {
+	t.Helper()
+	m, err := s.Access().GetMachine(ctx, owner, fx.machines[1])
+	must(t, err)
+	m.Name = "studio"
+	must(t, s.Access().UpdateMachine(ctx, m))
+	th, err := s.Library().GetThread(ctx, owner, fx.threads[0].id) // claude-code in acme/shop on vm0
+	must(t, err)
+	th.SessionID = fx.sessions[1] // codex in acme/api, also on vm0
+	must(t, s.Library().UpdateThread(ctx, th))
+	for i := range fx.threads {
+		r := &fx.threads[i]
+		if r.id == th.ID {
+			r.sessionID, r.agent, r.repo = th.SessionID, "codex", "acme/api"
+		}
+		if r.machineID == m.ID {
+			r.machine = "studio"
+		}
+	}
+	for _, q := range []string{"studio", "tud", "macbook", "codex", "api", "shop", "claude"} {
+		checkFilter(t, s, fx, library.Filter{Words: library.SearchWords(q), Archived: true})
+	}
+	if ids := walk(t, s, library.Filter{Words: library.SearchWords("codex api"), Archived: true}, 50); !slices.Contains(ids, th.ID) {
+		t.Fatal("a thread handed to another session is not found at its new place")
+	}
 }
 
 // checkFilter walks every page of f three rows at a time and checks the
@@ -118,15 +148,27 @@ func testLibraryRows(t *testing.T, s Store) {
 	for _, r := range rows {
 		i := slices.IndexFunc(fx.threads, func(x refThread) bool { return x.id == r.ID })
 		ref := fx.threads[i]
-		if r.Owner != owner || r.MachineName != ref.machine || r.Agent != ref.agent || r.Repo != ref.repo ||
-			r.SessionID != ref.sessionID || r.Status != ref.status || !r.UpdatedAt.Equal(ref.updated) ||
-			r.Starred != ref.starred || r.NeedsYou != (ref.open > 0) || r.OpenQuestions != ref.open || r.Author != spec.AuthorAgent {
-			t.Fatalf("row %+v, want %+v", r, ref)
+		posts := 0
+		if ref.blocks != "" {
+			posts = 2
 		}
-		if ref.blocks != "" && r.Posts != 2 {
-			t.Fatalf("row %s has %d posts, want 2", r.ID, r.Posts)
+		want := rowFacts{owner, ref.machine, ref.agent, ref.repo, ref.sessionID, ref.status, spec.AuthorAgent,
+			kernel.Millis(ref.updated), ref.open, posts, ref.starred, ref.open > 0}
+		got := rowFacts{r.Owner, r.MachineName, r.Agent, r.Repo, r.SessionID, r.Status, r.Author,
+			kernel.Millis(r.UpdatedAt), r.OpenQuestions, r.Posts, r.Starred, r.NeedsYou}
+		if got != want {
+			t.Fatalf("row %s: %+v, want %+v", r.ID, got, want)
 		}
 	}
+}
+
+// rowFacts is what a page row says about its artifact, comparable at once.
+type rowFacts struct {
+	owner                                         kernel.OwnerID
+	machine, agent, repo, session, status, author string
+	updated                                       int64
+	open, posts                                   int
+	starred, needsYou                             bool
 }
 
 // testStars checks starring is idempotent, per owner, and leaves the

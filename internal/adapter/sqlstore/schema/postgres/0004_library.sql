@@ -16,6 +16,11 @@ CREATE TABLE stars (
 CREATE INDEX threads_owner_page ON threads (owner_id, updated_at, id);
 DROP INDEX threads_owner_updated;
 
+-- The counts read every artifact of the owner: this index holds all they
+-- look at, so they never read the rows; it also walks one machine (Where)
+-- newest first.
+CREATE INDEX threads_owner_machine ON threads (owner_id, machine_id, updated_at, id, status, open_questions, session_id);
+
 -- The names of the blocks each thread's posts used: template names, slot
 -- names and file names, each set once. Search reads them with the title.
 ALTER TABLE threads ADD COLUMN block_names TEXT NOT NULL DEFAULT '';
@@ -75,10 +80,37 @@ END $$;
 CREATE TRIGGER attachments_block_names AFTER INSERT ON attachments
 FOR EACH ROW EXECUTE FUNCTION threads_add_block_names();
 
--- Full-text search over titles and block names. Words are split on anything
--- that is not a letter or digit, like SQLite's unicode61 tokenizer, and
--- matched by prefix; the 'simple' configuration neither stems nor drops
--- words. Queries must repeat this expression exactly to use the index.
+-- Which agent made each thread, as search reads it: the agent and the repo
+-- of its session. Kept on the row so one full-text query covers them; the
+-- trigger below follows a thread handed to another session. Machine names
+-- are not copied (a rename would rewrite every row of the machine): search
+-- matches them through the machines table.
+ALTER TABLE threads ADD COLUMN search_place TEXT NOT NULL DEFAULT '';
+
+CREATE FUNCTION thread_place(session TEXT) RETURNS TEXT LANGUAGE sql STABLE AS $$
+  SELECT COALESCE((SELECT btrim(s.agent || ' ' || s.repo) FROM agent_sessions s WHERE s.id = session), '')
+$$;
+
+UPDATE threads SET search_place = thread_place(session_id);
+
+CREATE FUNCTION threads_set_place() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  NEW.search_place := thread_place(NEW.session_id);
+  RETURN NEW;
+END $$;
+
+CREATE TRIGGER threads_place_insert BEFORE INSERT ON threads
+FOR EACH ROW EXECUTE FUNCTION threads_set_place();
+
+CREATE TRIGGER threads_place_update BEFORE UPDATE OF session_id ON threads
+FOR EACH ROW WHEN (OLD.session_id <> NEW.session_id) EXECUTE FUNCTION threads_set_place();
+
+-- Full-text search over titles, block names and places. Words are split on
+-- anything that is not a letter or digit, like SQLite's unicode61
+-- tokenizer, and matched by prefix; the 'simple' configuration neither stems
+-- nor drops words. Queries must repeat this expression exactly to use the
+-- index (sqlstore.SearchVector).
 CREATE INDEX threads_search ON threads USING gin (
-  to_tsvector('simple'::regconfig, regexp_replace(title || ' ' || block_names, '[^[:alnum:]]+', ' ', 'g'))
+  to_tsvector('simple'::regconfig,
+    regexp_replace(title || ' ' || block_names || ' ' || search_place, '[^[:alnum:]]+', ' ', 'g'))
 );

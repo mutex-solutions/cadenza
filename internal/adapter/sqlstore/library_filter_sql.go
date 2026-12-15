@@ -1,0 +1,119 @@
+package sqlstore
+
+import (
+	"strconv"
+	"strings"
+
+	"github.com/mutex-solutions/cadenza/internal/library"
+	"github.com/mutex-solutions/cadenza/internal/spec"
+)
+
+func boolean(cond string) string { return "CASE WHEN " + cond + " THEN 1 ELSE 0 END" }
+
+// sqlBuilder collects arguments while a query is written with ? marks.
+type sqlBuilder struct {
+	d    Dialect
+	args []any
+}
+
+func (b *sqlBuilder) arg(v any) string {
+	b.args = append(b.args, v)
+	return "?"
+}
+
+// finish numbers the marks for Postgres ($1, $2, …). The queries hold no
+// other question marks.
+func (b *sqlBuilder) finish(sql string) string {
+	if b.d != Postgres {
+		return sql
+	}
+	var out strings.Builder
+	n := 0
+	for _, c := range sql {
+		if c == '?' {
+			n++
+			out.WriteString("$" + strconv.Itoa(n))
+			continue
+		}
+		out.WriteRune(c)
+	}
+	return out.String()
+}
+
+// starred is whether the owner starred the artifact. The subquery does not
+// depend on the row, so it runs once per query, not once per row.
+func (b *sqlBuilder) starred(owner string) string {
+	return "t.id IN (SELECT st.artifact_id FROM stars st WHERE st.owner_id = " + b.arg(owner) + ")"
+}
+
+func (b *sqlBuilder) base(owner string, archived bool) string {
+	w := "t.owner_id = " + b.arg(owner)
+	if !archived {
+		w += " AND t.status <> '" + spec.ThreadArchived + "'"
+	}
+	return w
+}
+
+// filter is the filter and search as " AND …" conditions, or "".
+func (b *sqlBuilder) filter(owner string, f library.Filter) string {
+	var w strings.Builder
+	and := func(cond string) { w.WriteString(" AND " + cond) }
+	if len(f.Words) > 0 {
+		and(b.search(owner, f.Words))
+	}
+	if f.NeedsYou {
+		and(factNeedsYou)
+	}
+	if f.Starred {
+		and(b.starred(owner))
+	}
+	switch f.Who {
+	case spec.WhoYours:
+		and(factAuthor + " = '" + spec.AuthorOwner + "'")
+	case spec.WhoAgents:
+		and("(" + factAuthor + " = '" + spec.AuthorAgent + "' AND NOT " + factShared + ")")
+	case spec.WhoShared:
+		and(factShared)
+	}
+	if f.MachineID != "" {
+		and("t.machine_id = " + b.arg(f.MachineID))
+	}
+	if f.SessionID != "" {
+		and("t.session_id = " + b.arg(f.SessionID))
+	}
+	for _, a := range f.Also {
+		and(map[string]string{spec.AlsoPublic: factPublic, spec.AlsoReadable: factReadable, spec.AlsoApproved: factApproved}[a])
+	}
+	return w.String()
+}
+
+// search is every word matching: a word of the title, the block names, the
+// agent or the repo that starts with it (one full-text lookup per word), or
+// part of the machine's name. Every subquery is independent of the row, so
+// the engine builds each set once per query.
+func (b *sqlBuilder) search(owner string, words []string) string {
+	conds := make([]string, len(words))
+	for i, w := range words {
+		like := "%" + w + "%" // words hold letters and digits only: nothing to escape or quote
+		conds[i] = "(" + b.textMatch(owner, w) +
+			" OR t.machine_id IN (SELECT mm.id FROM machines mm WHERE mm.owner_id = " + b.arg(owner) +
+			" AND lower(mm.name) LIKE " + b.arg(like) + "))"
+	}
+	return strings.Join(conds, " AND ")
+}
+
+// textMatch is a word of the search document starting with word, through
+// each engine's full-text index.
+func (b *sqlBuilder) textMatch(owner, word string) string {
+	if b.d == Postgres {
+		return "t.id IN (SELECT x.id FROM threads x WHERE x.owner_id = " + b.arg(owner) + " AND " + SearchVector +
+			" @@ to_tsquery('simple'::regconfig, " + b.arg("'"+word+"':*") + "))"
+	}
+	// SQLite numbers each thread's index row with threads.search_key.
+	return "t.search_key IN (SELECT rowid FROM threads_search WHERE threads_search MATCH " + b.arg(`"`+word+`"*`) + ")"
+}
+
+// SearchVector is the Postgres search document. It must stay exactly the
+// expression of the threads_search index (schema/postgres/0004_library.sql).
+const SearchVector = `to_tsvector('simple'::regconfig,
+  regexp_replace(x.title || ' ' || x.block_names || ' ' || x.search_place, '[^[:alnum:]]+', ' ', 'g'))`

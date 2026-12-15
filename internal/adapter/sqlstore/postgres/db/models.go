@@ -195,6 +195,7 @@ type Thread struct {
 	PostCount     int64
 	OpenQuestions int64
 	BlockNames    string
+	SearchPlace   string
 }
 
 type WebSession struct {

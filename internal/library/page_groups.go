@@ -7,7 +7,7 @@ import (
 )
 
 // Groups returns the row's group keys for each Group by choice (R87).
-func (r LibraryRow) Groups() spec.LibraryGroups {
+func (r PageRow) Groups() spec.LibraryGroups {
 	if r.Author == spec.AuthorOwner {
 		return spec.LibraryGroups{Machine: spec.GroupYours, Author: spec.GroupYours}
 	}
@@ -15,7 +15,7 @@ func (r LibraryRow) Groups() spec.LibraryGroups {
 }
 
 // Item converts a row to its wire form.
-func (r LibraryRow) Item() spec.LibraryItem {
+func (r PageRow) Item() spec.LibraryItem {
 	return spec.LibraryItem{ThreadSummary: r.Summary(), MachineID: r.MachineID, SessionID: r.SessionID, Repo: r.Repo,
 		Author: r.Author, Starred: r.Starred, NeedsYou: r.NeedsYou, Groups: r.Groups()}
 }
@@ -35,7 +35,7 @@ func FoldCounts(rows []CountRow) spec.LibraryCounts {
 		c.Matching += r.Matching
 		c.NeedsYou += r.NeedsYou
 		c.Starred += r.Starred
-		row := LibraryRow{ThreadRow: ThreadRow{Thread: Thread{MachineID: r.MachineID}}, Author: r.Author}
+		row := PageRow{ThreadRow: ThreadRow{Thread: Thread{MachineID: r.MachineID}}, Author: r.Author}
 		g := row.Groups()
 		m := group(machines, g.Machine)
 		if r.Author != spec.AuthorOwner {
