@@ -112,6 +112,9 @@ same volume and environment, e.g.
 - **What is in a backup:** the whole database and, in trial mode, the files on disk, in one `.tar.gz` with a
   `manifest.json` (the cadenza-server version, the database engine, the schema version, and a SHA-256 for every
   entry).
+- **A backup holds secrets.** The database has the owner password hash, machine and session key hashes, the
+  link-signing secret and the Web Push keys, and your files are in it too. Store backups as privately as the server
+  itself: readable only by you, encrypted if they leave the machine (`age`, `gpg`, or an encrypted bucket).
 - **Consistent while serving.** SQLite is copied with `VACUUM INTO` and Postgres with `COPY` of every table, each
   inside one read transaction, so a backup of a running server is a single moment. The database is copied before
   the files; files are only ever added, so every file the copy names is in the backup.
@@ -120,10 +123,15 @@ same volume and environment, e.g.
 - **Files in S3 are not included.** They are named by their SHA-256 and never change, so back the bucket up on its
   own with your store's replication or a copy tool (`rclone sync`, `aws s3 sync`). Restoring the database and the
   bucket from about the same time is enough: a file the database names is never deleted.
-- **Restore** checks every entry against the manifest before it writes anything, refuses a database or file folder
-  that already holds data (pass `--force` to replace it), refuses while a server runs on that database (the same
-  claim a second server would hit), and then migrates the schema to this release. It restores into the same
-  engine it was taken from; a backup made by a newer cadenza-server needs that version or later.
+- **Restore** checks every entry against the manifest, every file against its SHA-256 name, the SQLite copy with
+  `PRAGMA integrity_check`, and that there is room (the unpacked size plus the database once more) before it
+  writes anything. It refuses a database or file folder that already holds data, refuses while a server runs on
+  that database (the same claim a second server would hit), and then migrates the schema to this release. It
+  restores into the same engine it was taken from; a backup made by a newer cadenza-server needs that version or
+  later.
+- **`--force`** replaces the database but keeps the old one aside until the next forced restore: SQLite as
+  `<database file>.before-restore`, Postgres as the tables (and functions) in the schema `cadenza_before_restore`.
+  Files are **merged**, not replaced: files already in the folder stay, since a file's name is its content.
 - **Test your backups:** restore one into a scratch data folder (`CADENZA_DATA_DIR=/tmp/check cadenza-server
   restore …`) now and then. CI runs the same drill on SQLite and Postgres for every change.
 
@@ -139,13 +147,16 @@ same volume and environment, e.g.
 - **Request logs:** one line per request with `request_id`, `method`, `route` (the pattern, such as
   `GET /v1/threads/{id}`, never the path with its ids), `status`, `duration_ms` and `bytes`. Query strings,
   headers, cookies, keys and content are never logged. Health checks and scrapes log at `debug` only.
+- **Panics** in a request are logged at `error` with the request id and the stack, counted in
+  `cadenza_http_panics_total`, and answered with `500`.
 - **Request ids:** a well-formed `X-Request-Id` from your proxy (up to 64 letters, digits, `.`, `_`, `-`, `:`) is
   kept; otherwise the server makes one. It is returned on every response and as `request_id` in error bodies, so
   a user's error can be found in the log.
 - **`GET /metrics`** (Prometheus text format) is off until you set `CADENZA_METRICS_TOKEN`; scrapers then send
   `Authorization: Bearer <token>`. It is not "local only" because behind a reverse proxy every request looks
-  local. It has requests and their durations per route pattern and status, database connection pools, the live
-  event bus (subscribers, held events, lag, dropped subscribers), open live streams, goroutines and the build
+  local. It has requests and their durations per route pattern and status, database connection pools
+  (`write` and `read` on SQLite, `main` on Postgres), SQLite's write-ahead log checkpoints (`cadenza_sqlite_*`),
+  the live event bus (subscribers, held events, lag, dropped subscribers), open live streams, goroutines and the build
   (`cadenza_build_info`). A Prometheus job:
 
   ```yaml
