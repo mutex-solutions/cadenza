@@ -76,13 +76,19 @@ group is Yours, and `who=yours` keeps them.
   (`POST /v1/artifacts/uploads`). A canvas body is the post's Markdown;
   files attached inside it are written `![name](file:<sha256>)` and are the
   post's attachments. Agents read only the latest version; the owner's
-  thread view keeps every one.
+  thread view keeps every one. So only the latest version's files count
+  for an agent's download link or attachment: a file a later version
+  dropped closes with it. An upload's `retry_id` is kept per owner and
+  checked inside its transaction: a double submit returns the first
+  upload, and a repeat after its delete is "not found".
 - **Drafts** (`/v1/drafts`) live in their own table: a draft of a new
   canvas, or at most one per published canvas. No agent call reads the
   table, and a draft's files belong to no artifact until it is published,
   so no agent gets a link to them. Publishing a draft
   (`POST /v1/drafts/{id}/publish`) makes the next version and removes it.
-  The list carries titles only; open one draft to get its content.
+  The list carries titles only; open one draft to get its content. An
+  owner keeps at most `spec.MaxDrafts` (200) drafts, and the list holds
+  all of them.
 - **Rename** writes the title: SQLite's `threads_search_update` trigger and
   Postgres's expression index both follow it, so search finds the new name
   only.
@@ -101,6 +107,14 @@ group is Yours, and `who=yours` keeps them.
   with its event. Its posts, replies and files stay for deletion and
   retention (build step 4e, ADR-0017), which starts from
   `deleted_artifacts`. Agents' work is not deleted through this call yet.
+- **One change at a time.** Every change the owner makes to an artifact
+  (mark read, status, rename, publish and unpublish, delete, publishing or
+  saving a draft, attaching it, a verdict) loads it with
+  `GetThreadForUpdate`, which takes the row lock first. Postgres runs
+  transactions side by side, so without it a change would write back
+  what it read and undo another (an unpublish, a title, `next_seq`).
+  Access requests, grants and rules lock the row too and refuse an
+  artifact in `deleted_artifacts`, so nothing outlives a delete.
 
 ## Search
 

@@ -33,7 +33,8 @@ On top of the level:
   Drafts are never seen at all: no agent call reads them.
 - **Attaching to a reply**: attaching your upload or canvas to an answer or
   a note gives agents on the asking agent's machine a grant for it (origin
-  `reply`, with the reply's id), in the reply's transaction. The machine,
+  `reply`, with the reply's id), in the reply's transaction. An unpublished
+  or deleted artifact can't be attached, and each refusal says why. The machine,
   as with Allow and R16, because sessions restart often. The agent's inbox
   lists the attached ids (`artifacts`); the grant is removed like any other.
 
