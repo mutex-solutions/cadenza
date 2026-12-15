@@ -220,3 +220,19 @@ func TestCloseStopsDelivery(t *testing.T) {
 	appendN(t, b, 1).Commit()
 	wantSeqs(t, s)
 }
+
+func TestBusStats(t *testing.T) {
+	b := NewBus(0)
+	slow := b.Subscribe(1)
+	defer slow.Close()
+	first, second := appendN(t, b, 1), appendN(t, b, 2)
+	second.Commit()
+	got := b.Stats()
+	if got != (Stats{Subscribers: 1, OpenBatches: 1, Held: 1, Lag: 2}) {
+		t.Fatalf("while 1 may still commit: %+v", got)
+	}
+	first.Commit()
+	if got := b.Stats(); got != (Stats{Subscribers: 1, Lagged: 1}) {
+		t.Fatalf("after both: %+v", got)
+	}
+}

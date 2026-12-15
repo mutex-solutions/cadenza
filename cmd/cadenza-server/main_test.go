@@ -1,8 +1,14 @@
 package main
 
 import (
+	"context"
+	"log/slog"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/mutex-solutions/cadenza/internal/server"
 )
 
 func TestRunCommands(t *testing.T) {
@@ -21,5 +27,39 @@ func TestRunCommands(t *testing.T) {
 	t.Setenv("CADENZA_PUBLIC_URL", "not a url")
 	if err := run([]string{"serve"}); err == nil {
 		t.Fatal("bad config must fail")
+	}
+}
+
+// Backup and restore through the commands, on a trial server that ran once.
+func TestBackupAndRestoreCommands(t *testing.T) {
+	src, dst := t.TempDir(), t.TempDir()
+	out := filepath.Join(t.TempDir(), "b.tar.gz")
+	t.Setenv("CADENZA_DATA_DIR", src)
+	for _, bad := range [][]string{{"backup"}, {"backup", "--x"}, {"restore"}, {"restore", "a", "b"}} {
+		if err := run(bad); err == nil || !strings.Contains(err.Error(), "usage") {
+			t.Errorf("%v: %v", bad, err)
+		}
+	}
+	cfg, err := server.LoadConfig(os.Getenv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := server.New(context.Background(), cfg, "test", slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	if err := run([]string{"backup", out}); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CADENZA_DATA_DIR", dst)
+	if err := run([]string{"restore", out}); err != nil {
+		t.Fatal(err)
+	}
+	if err := run([]string{"restore", out}); err == nil {
+		t.Fatal("a second restore into a full folder needs --force")
+	}
+	if err := run([]string{"restore", out, "--force"}); err != nil {
+		t.Fatal(err)
 	}
 }

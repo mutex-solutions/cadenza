@@ -277,7 +277,7 @@ jobs:
           govulncheck -tags nodynamic ./...
 
   postgres:
-    name: Go store tests on Postgres
+    name: Go store tests and the restore drill on Postgres
     needs: [changes, lint-repo, lint-go]
     if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && needs.changes.outputs.go == 'true' }}
     runs-on: ubuntu-latest
@@ -301,7 +301,7 @@ jobs:
         env:
           CADENZA_TEST_POSTGRES: postgres://postgres:cadenza@localhost:5432/cadenza?sslmode=disable
           FLAKY: ${{ needs.changes.outputs.flaky }}
-        run: go test -race ${FLAKY:+-skip "$FLAKY"} ./internal/adapter/sqlstore/...
+        run: go test -race ${FLAKY:+-skip "$FLAKY"} ./internal/adapter/sqlstore/... ./internal/server/backup/...
 
   s3:
     name: Go S3 adapter on a real store (SeaweedFS)

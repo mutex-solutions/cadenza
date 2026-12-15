@@ -17,6 +17,7 @@ const (
 	KindUnauthorized Kind = "unauthorized" // no or bad credentials
 	KindForbidden    Kind = "forbidden"    // credentials are fine but may not do this
 	KindUnavailable  Kind = "unavailable"  // a dependency (storage, push) is down
+	KindOutdated     Kind = "outdated"     // the client is older than the server accepts; Fix is the update command
 	KindInternal     Kind = "internal"     // a bug
 )
 

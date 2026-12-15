@@ -5,8 +5,19 @@ package server
 
 import (
 	"fmt"
+	"io"
+	"log/slog"
 	"net/url"
+	"path/filepath"
 	"strings"
+)
+
+// The oldest CLI and phone app this release serves (RELEASING.md,
+// "Deprecation policy"). Raise them only for a change older clients cannot
+// handle; a self-hoster can still override them.
+const (
+	DefaultMinCLIVersion = "0.1.0"
+	DefaultMinAppVersion = "0.1.0"
 )
 
 // Config is read from CADENZA_* environment variables (see docs/self-hosting.md).
@@ -23,8 +34,16 @@ type Config struct {
 	ExpoAccessToken   string // the self-hoster's own Expo access token (optional)
 	FCMServiceAccount string // path to the self-hoster's Firebase service account JSON (optional)
 
-	MinCLIVersion string
+	MinCLIVersion string // older CLIs are refused with the command that updates them
+	MinAppVersion string // older phone apps ask to be updated
+
+	MetricsToken string // turns on /metrics, for scrapers that send it as a Bearer token
+	LogFormat    string // "text" (default) or "json"
+	LogLevel     string // "info" (default), "debug", "warn" or "error"
 }
+
+// minMetricsToken is the shortest accepted CADENZA_METRICS_TOKEN.
+const minMetricsToken = 16
 
 // S3Config is any S3-compatible store.
 type S3Config struct {
@@ -59,7 +78,11 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		ExpoEnabled:       get("CADENZA_EXPO", "") == "1" || get("CADENZA_EXPO_ACCESS_TOKEN", "") != "",
 		ExpoAccessToken:   get("CADENZA_EXPO_ACCESS_TOKEN", ""),
 		FCMServiceAccount: get("CADENZA_FCM_SERVICE_ACCOUNT_FILE", ""),
-		MinCLIVersion:     get("CADENZA_MIN_CLI_VERSION", "0.1.0"),
+		MinCLIVersion:     get("CADENZA_MIN_CLI_VERSION", DefaultMinCLIVersion),
+		MinAppVersion:     get("CADENZA_MIN_APP_VERSION", DefaultMinAppVersion),
+		MetricsToken:      get("CADENZA_METRICS_TOKEN", ""),
+		LogFormat:         get("CADENZA_LOG_FORMAT", "text"),
+		LogLevel:          get("CADENZA_LOG_LEVEL", "info"),
 	}
 	c.Database = get("CADENZA_DATABASE", "sqlite:"+strings.TrimRight(c.DataDir, "/")+"/cadenza.db")
 	return c, c.validate()
@@ -79,11 +102,51 @@ func (c Config) validate() error {
 	if c.S3.Checksum != "sha256" && c.S3.Checksum != "none" {
 		return fmt.Errorf("CADENZA_S3_CHECKSUM must be sha256 or none")
 	}
-	return nil
+	return c.validateOps()
 }
 
 // Secure reports whether the public URL is HTTPS (cookies get the Secure flag).
 func (c Config) Secure() bool { return strings.HasPrefix(c.PublicURL, "https://") }
 
+// BlobDir is where files are kept on local disk in trial mode; empty when
+// they are in S3.
+func (c Config) BlobDir() string {
+	if !c.Trial() {
+		return ""
+	}
+	return filepath.Join(c.DataDir, "blobs")
+}
+
 // Trial reports whether files are kept on local disk instead of S3.
 func (c Config) Trial() bool { return c.S3.Bucket == "" }
+
+// validateOps checks the settings for running the server: metrics and logs.
+func (c Config) validateOps() error {
+	if c.MetricsToken != "" && len(c.MetricsToken) < minMetricsToken {
+		return fmt.Errorf("CADENZA_METRICS_TOKEN must be at least %d characters (for example: openssl rand -hex 32)", minMetricsToken)
+	}
+	if c.LogFormat != "text" && c.LogFormat != "json" {
+		return fmt.Errorf("CADENZA_LOG_FORMAT must be text or json")
+	}
+	_, err := c.logLevel()
+	return err
+}
+
+// Logger is the server's structured log on w, in the configured format and
+// level.
+func (c Config) Logger(w io.Writer) *slog.Logger {
+	level, _ := c.logLevel() // checked by LoadConfig
+	opts := &slog.HandlerOptions{Level: level}
+	if c.LogFormat == "json" {
+		return slog.New(slog.NewJSONHandler(w, opts))
+	}
+	return slog.New(slog.NewTextHandler(w, opts))
+}
+
+func (c Config) logLevel() (slog.Level, error) {
+	var l slog.Level
+	if err := l.UnmarshalText([]byte(c.LogLevel)); err != nil {
+		return l, fmt.Errorf("CADENZA_LOG_LEVEL must be debug, info, warn or error")
+	}
+	return l, nil
+}

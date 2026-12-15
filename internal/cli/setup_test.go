@@ -39,8 +39,14 @@ func (m *machine) path(rel string) string { return filepath.Join(m.dir, filepath
 // run runs the CLI at version and returns stdout, stderr and the exit code.
 func (m *machine) run(version string, args ...string) (string, string, int) {
 	m.t.Helper()
+	return m.runEnv(nil, version, args...)
+}
+
+// runEnv is run with environment variables set.
+func (m *machine) runEnv(env map[string]string, version string, args ...string) (string, string, int) {
+	m.t.Helper()
 	var out, errOut bytes.Buffer
-	a := &App{Stdout: &out, Stderr: &errOut, Getenv: func(string) string { return "" }, ConfigDir: m.path("config"),
+	a := &App{Stdout: &out, Stderr: &errOut, Getenv: func(k string) string { return env[k] }, ConfigDir: m.path("config"),
 		Cwd: m.path(m.cwd), Home: m.path("home"), Version: version}
 	code := a.Run(args)
 	return out.String(), errOut.String(), code

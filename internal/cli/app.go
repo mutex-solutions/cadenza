@@ -39,6 +39,8 @@ type App struct {
 	Sleep func(context.Context, time.Duration) error
 	// OpenURL opens a link in the desktop browser; nil where there is none.
 	OpenURL func(string) error
+	// Self is how `cadenza upgrade` finds releases and replaces this binary.
+	Self Self
 }
 
 // NewApp returns an App wired to the real process environment.
@@ -48,7 +50,7 @@ func NewApp(version string) *App {
 	host, _ := os.Hostname()
 	return &App{Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr, Getenv: os.Getenv,
 		HTTP: &http.Client{Timeout: 0}, Cwd: cwd, Home: home, Version: version, Hostname: host, Sleep: sleepCtx,
-		OpenURL: desktopOpener(runtime.GOOS, os.Getenv)}
+		OpenURL: desktopOpener(runtime.GOOS, os.Getenv), Self: defaultSelf()}
 }
 
 func sleepCtx(ctx context.Context, d time.Duration) error {
@@ -75,7 +77,7 @@ type command struct {
 var runners = map[string]func(ctx context.Context, a *App, args []string) error{
 	"login": cmdLogin, "logout": cmdLogout, "post": cmdShow, "ask": cmdAsk, "wait": cmdWait, "inbox": cmdResponses,
 	"reply": cmdReply, "done": cmdDone, "threads": cmdThreads, "templates": cmdTemplates, "add-template": cmdMakeTemplate,
-	"setup": cmdSetup, "mcp": cmdMCP, "status": cmdStatus, "version": cmdVersion,
+	"setup": cmdSetup, "mcp": cmdMCP, "status": cmdStatus, "version": cmdVersion, "upgrade": cmdUpgrade,
 }
 
 // renamed are old command names, kept for one release.
@@ -120,7 +122,7 @@ func (a *App) Run(args []string) int {
 	if cmd.renamedTo != "" {
 		a.deprecated(args[0], cmd.renamedTo)
 	}
-	if cmd.Name != "setup" {
+	if cmd.Name != "setup" && a.Getenv(noGuideRefreshEnv) != "1" {
 		a.refreshGuides()
 	}
 	err := cmd.run(ctx, a, args[1:])

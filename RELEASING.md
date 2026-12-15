@@ -48,8 +48,36 @@ cadenza version
 cadenza-server version
 ```
 
-When a release changes the API in a way older CLIs cannot handle, raise `CADENZA_MIN_CLI_VERSION`'s default in
-`internal/server/config.go`; older CLIs are then told to update.
+## Deprecation policy
+
+What a release may change, and how long older clients keep working:
+
+- **The API stays `/v1` for all of 0.x.** Fields and calls are added, never changed in meaning. A field or call that
+  goes away is first marked deprecated in its release notes and keeps working for **at least two minor releases
+  and at least 90 days**, whichever is longer.
+- **Renamed agent commands and flags keep their old name for one minor release**: it still works, prints one line
+  saying the new name, and is left out of help and the agent guide (`renamed` in `internal/cli/app.go`,
+  `RenamedTo` in `internal/spec/commands.go`). The release after that removes it and says so in its notes.
+- **Older CLIs keep working** against newer servers within those limits. When a release needs a newer CLI,
+  raise `DefaultMinCLIVersion` in `internal/server/config.go` (never past a release that is at least 90 days old
+  unless a security fix requires it) and say so in the release notes. Every call from an older CLI then fails with
+  one line: `this cadenza is 0.1.7; the server (0.3.0) needs 0.2.0 or newer`, and the fix is `cadenza upgrade`
+  (or the install command, for CLIs from before `cadenza upgrade`). `GET /v1/version` stays open, so
+  `cadenza status` explains too. Self-hosters can override it with `CADENZA_MIN_CLI_VERSION`.
+- **A CLI newer than its server** (a later minor release) works for everything the server knows; a call the
+  server lacks fails with a note that the CLI is newer and how to match the two (`cadenza upgrade --version
+  <server version>`, or upgrade the server).
+- **Phone apps** read `min_app_version` (`DefaultMinAppVersion`, `CADENZA_MIN_APP_VERSION`) from `/v1/version` or
+  the `Cadenza-Min-App-Version` header on any response, and ask to be updated when they are older.
+- Every `/v1` response carries `Cadenza-Server-Version`, `Cadenza-Min-Cli-Version` and `Cadenza-Min-App-Version`.
+
+## Self-update and signatures
+
+`cadenza upgrade` downloads `cadenza_<os>_<arch>.tar.gz` (zip on Windows) and `checksums.txt` from the release,
+checks the archive's SHA-256, runs the new binary's `version` before and after swapping it in, and keeps the old
+binary until then. Releases are not signed yet; the checksum file comes from the same release over HTTPS. When
+releases get signatures (cosign or minisign), `internal/cli/selfupdate` verifies them before the checksum, and
+this section says how. Don't rename the archives or `checksums.txt`: older CLIs look for these names.
 
 ## Android app
 

@@ -127,6 +127,9 @@ var Commands = []Command{
 	{Name: "mcp", Usage: "mcp", Help: "Serve the Cadenza tools over MCP on stdin/stdout, for agents that prefer MCP."},
 	{Name: "status", Usage: "status", Help: "Show the server, this machine and the current agent session."},
 	{Name: "version", Usage: "version", Help: "Print the version."},
+	{Name: "upgrade", Usage: "upgrade [--version V] [--check]",
+		Help:  "Replace this cadenza with the latest release, or --version V, after checking its checksum. --check only reports.",
+		Flags: flags(valued("version"), switches("check"))},
 }
 
 // LookupCommand returns the command with this name.

@@ -55,6 +55,9 @@ func SerialWriter(write, read *sql.DB, readers int) *Pools {
 // Run attaches background upkeep, already started, to the pools.
 func (p *Pools) Run(bg Background) { p.bg = bg }
 
+// Upkeep is the background upkeep Run attached, or nil (metrics read it).
+func (p *Pools) Upkeep() Background { return p.bg }
+
 // LockWrite waits for the right to write, in arrival order, or for ctx to
 // end. The caller must call unlock exactly once when its write is done.
 func (p *Pools) LockWrite(ctx context.Context) (unlock func(), err error) {
