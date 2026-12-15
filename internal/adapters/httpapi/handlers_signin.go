@@ -156,5 +156,5 @@ func (a *API) appToken(w http.ResponseWriter, r *http.Request, _ *accessdomain.P
 	if err := decode(r, &in); err != nil {
 		return err
 	}
-	return respond(w)(specmap.Result(specmap.AppTokenOutputToSpec)(a.d.Signin.AppToken(r.Context(), access.Client{IP: clientIP(r), UserAgent: r.UserAgent()}, specmap.AppTokenInputFromSpec(in))))
+	return respond(w)(specmap.Result(specmap.AppTokenOutputToSpec)(a.d.Signin.AppToken(r.Context(), access.Client{IP: clientIP(r, a.d.TrustedProxies), UserAgent: r.UserAgent()}, specmap.AppTokenInputFromSpec(in))))
 }

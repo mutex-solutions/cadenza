@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net/netip"
 	"net/url"
 	"path/filepath"
 	"strings"
@@ -51,6 +52,10 @@ type Config struct {
 	// a provider on the same machine; never in production.
 	SSOAllowHTTP bool
 	Accounts     AccountsConfig // the mode, email and limits
+
+	// TrustedProxies are the reverse proxies in front of the server
+	// (CADENZA_TRUSTED_PROXIES): only their X-Forwarded-For is believed.
+	TrustedProxies []netip.Prefix
 
 	MetricsToken string // turns on /metrics, for scrapers that send it as a Bearer token
 	LogFormat    string // "text" (default) or "json"
@@ -113,8 +118,11 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 	if c.PushRelay = strings.TrimRight(get("CADENZA_PUSH_RELAY", DefaultPushRelay), "/"); c.PushRelay == "off" {
 		c.PushRelay = ""
 	}
-	c.Database = get("CADENZA_DATABASE", "sqlite:"+strings.TrimRight(c.DataDir, "/")+"/cadenza.db")
 	var err error
+	if c.TrustedProxies, err = parseProxies(get("CADENZA_TRUSTED_PROXIES", "")); err != nil {
+		return c, err
+	}
+	c.Database = get("CADENZA_DATABASE", "sqlite:"+strings.TrimRight(c.DataDir, "/")+"/cadenza.db")
 	if c.Accounts, err = loadAccounts(get); err != nil {
 		return c, err
 	}

@@ -71,6 +71,7 @@ All settings are environment variables.
 | `CADENZA_APPLE_APP_ID` | | `<team id>.<bundle id>` of the iOS app that may open this server's links (Universal Links). Turns on `/.well-known/apple-app-site-association`. |
 | `CADENZA_MIN_CLI_VERSION` | release default | Older `cadenza` commands are refused with the command that updates them. |
 | `CADENZA_MIN_APP_VERSION` | release default | The oldest phone app this server serves; older apps ask to be updated. |
+| `CADENZA_TRUSTED_PROXIES` | (empty: none) | Comma-separated addresses or CIDR ranges of your reverse proxies, e.g. `127.0.0.1,10.0.0.0/8`. Only requests arriving from one of them have `X-Forwarded-For` read, and the client is the rightmost address in it that is not one of your proxies; sign-in rate limits and the security log then see real clients instead of the proxy. Leave it empty when nothing sits in front of the server: a client could otherwise pick its own address. |
 | `CADENZA_METRICS_TOKEN` | (empty: `/metrics` off) | Turns on `/metrics` for scrapers that send it as a Bearer token. At least 16 characters. |
 | `CADENZA_LOG_FORMAT` | `text` | `json` for one JSON object per line (log shippers). |
 | `CADENZA_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |
