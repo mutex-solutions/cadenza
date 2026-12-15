@@ -16,6 +16,7 @@ set -euo pipefail
 . "$(dirname "$0")/lib.sh"
 
 sdk="${ANDROID_HOME:-$HOME/Android/Sdk}"
+export ANDROID_HOME="$sdk"
 avd="${CADENZA_AVD:-pixel6a}"
 adb="$sdk/platform-tools/adb"
 state="$modes_dir/local"
