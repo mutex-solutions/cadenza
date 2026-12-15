@@ -1020,7 +1020,7 @@ SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_s
 FROM threads t
 LEFT JOIN machines m ON m.id = t.machine_id
 LEFT JOIN agent_sessions s ON s.id = t.session_id
-WHERE t.owner_id = $1
+WHERE t.owner_id = $1 AND NOT t.unpublished
 ORDER BY t.updated_at DESC, t.id
 LIMIT CAST($3 AS BIGINT) OFFSET CAST($2 AS BIGINT)
 `
@@ -1051,6 +1051,8 @@ type ListThreadsPageRow struct {
 	OpenQuestions int64
 }
 
+// The agents' list: unpublished artifacts are left out here, as no agent
+// may see them, so a few of them at the top never cost a second page.
 func (q *Queries) ListThreadsPage(ctx context.Context, arg ListThreadsPageParams) ([]ListThreadsPageRow, error) {
 	rows, err := q.db.QueryContext(ctx, listThreadsPage, arg.OwnerID, arg.RowOffset, arg.RowLimit)
 	if err != nil {

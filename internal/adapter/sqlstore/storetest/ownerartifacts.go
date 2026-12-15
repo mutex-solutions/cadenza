@@ -39,7 +39,10 @@ func testOwnerArtifacts(t *testing.T, s Store) {
 	must(t, err)
 	list, err := r.ListThreadsPage(ctx, owner, 0, 10)
 	must(t, err)
-	for name, th := range map[string]library.Thread{"get": *got, "row": row.Thread, "page": rows[0].Thread, "list": list[0].Thread} {
+	if len(list) != 0 {
+		t.Fatalf("the agents' list leaves out what no agent may see: %+v", list)
+	}
+	for name, th := range map[string]library.Thread{"get": *got, "row": row.Thread, "page": rows[0].Thread} {
 		if th.Kind != spec.KindCanvas || !th.Unpublished || th.Author != spec.AuthorOwner || th.Version() != 1 {
 			t.Fatalf("%s: %+v", name, th)
 		}

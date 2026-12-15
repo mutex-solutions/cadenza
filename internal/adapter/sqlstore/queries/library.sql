@@ -40,13 +40,15 @@ ORDER BY t.updated_at DESC
 LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
 
 -- name: ListThreadsPage :many
+-- The agents' list: unpublished artifacts are left out here, as no agent
+-- may see them, so a few of them at the top never cost a second page.
 SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_seq, t.created_at, t.updated_at, t.read_at, t.author,
   t.kind, t.unpublished, COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent,
   t.post_count, t.open_questions
 FROM threads t
 LEFT JOIN machines m ON m.id = t.machine_id
 LEFT JOIN agent_sessions s ON s.id = t.session_id
-WHERE t.owner_id = sqlc.arg(owner_id)
+WHERE t.owner_id = sqlc.arg(owner_id) AND NOT t.unpublished
 ORDER BY t.updated_at DESC, t.id
 LIMIT CAST(sqlc.arg(row_limit) AS BIGINT) OFFSET CAST(sqlc.arg(row_offset) AS BIGINT);
 

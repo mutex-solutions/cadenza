@@ -87,7 +87,10 @@ group is Yours, and `who=yours` keeps them.
   Postgres's expression index both follow it, so search finds the new name
   only.
 - **Unpublish** sets `unpublished`: every agent then gets "not found", grants
-  and rules included, until `publish` puts it back as it was.
+  and rules included, until `publish` puts it back as it was. The agents'
+  list (`GET /v1/artifacts`) leaves unpublished rows out in SQL: it fills
+  200 visible rows, and a few unseen ones at the top would otherwise cost
+  it a second page.
 - **Delete** removes the artifact's `threads` row and records it in
   `deleted_artifacts` (owner, id, kind, when). With the row gone, no read
   needs a filter: pages and counts stay as cheap as before (a `status`
