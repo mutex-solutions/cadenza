@@ -37,6 +37,8 @@ type Repo interface {
 	// FileUse is the stored file and whether RecordUpload noted the session for
 	// it; the zero Use when the owner has no record of the file.
 	FileUse(ctx context.Context, owner kernel.OwnerID, sha256, sessionID string) (Use, error)
+	// FileHolders is how many owners keep a record of the file.
+	FileHolders(ctx context.Context, sha256 string) (int, error)
 }
 
 // Service decides which files need uploading, confirms uploads and signs
@@ -218,4 +220,23 @@ func (s *Service) DownloadURL(ctx context.Context, owner kernel.OwnerID, sha256 
 		return spec.FileURL{}, kernel.Unavailable("file storage is not reachable")
 	}
 	return u, nil
+}
+
+// DropUnused deletes the bytes of each file no owner keeps a record of any
+// more. A purge forgets the owner's record first, in its transaction; a
+// file another owner still has stays.
+func (s *Service) DropUnused(ctx context.Context, sha256s []string) error {
+	for _, sha := range sha256s {
+		n, err := s.repo.FileHolders(ctx, sha)
+		if err != nil {
+			return err
+		}
+		if n > 0 {
+			continue
+		}
+		if err := s.blobs.Delete(ctx, sha); err != nil {
+			return err
+		}
+	}
+	return nil
 }

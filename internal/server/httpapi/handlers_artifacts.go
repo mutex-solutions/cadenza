@@ -53,5 +53,15 @@ func (a *API) artifactHandlers() map[string]handler {
 		"artifact-delete": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
 			return done(w, a.d.Library.Delete(r.Context(), p.Owner, r.PathValue("id")))
 		},
+		"retention": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+			return respond(w)(a.d.Library.Retention(r.Context(), p.Owner))
+		},
+		"retention-set": func(w http.ResponseWriter, r *http.Request, p *access.Principal) error {
+			var in spec.RetentionInput
+			if err := decode(r, &in); err != nil {
+				return err
+			}
+			return respond(w)(a.d.Library.SetRetention(r.Context(), p.Owner, in.ArchivedDays))
+		},
 	}
 }

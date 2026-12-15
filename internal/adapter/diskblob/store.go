@@ -109,3 +109,17 @@ func (s *Store) Stat(_ context.Context, sha256 string) (int64, bool, error) {
 func (s *Store) path(sha256 string) string {
 	return filepath.Join(s.dir, "sha256", sha256[:2], sha256[2:])
 }
+
+// Delete removes the file; a file that is not there is already deleted.
+func (s *Store) Delete(_ context.Context, sha256 string) error {
+	if !media.ValidSHA256(sha256) {
+		return kernel.Invalid("diskblob: sha256 %q is not 64 lowercase hex characters", sha256)
+	}
+	err := os.Remove(s.path(sha256))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		e := kernel.Unavailable("diskblob: deleting file failed")
+		e.Err = err
+		return e
+	}
+	return nil
+}

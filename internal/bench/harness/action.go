@@ -77,6 +77,8 @@ var Unmeasured = map[string]string{
 	"trusted-device-remove":   "destructive; each call needs an approved device",
 	"trusted-devices":         "one indexed read of a short list, like devices",
 	"trusted-device-requests": "one indexed read of a short list, like devices",
+	"retention":               "one primary-key read of a settings row",
+	"retention-set":           "one upsert of a settings row; changed rarely, from Settings",
 }
 
 // background returns the call the background mix makes.

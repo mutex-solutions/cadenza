@@ -262,6 +262,12 @@ type RequestLock struct {
 	MachineID string
 }
 
+type RetentionSetting struct {
+	OwnerID      string
+	ArchivedDays int64
+	UpdatedAt    int64
+}
+
 type SearchKey struct {
 	Key      int64
 	ThreadID string
