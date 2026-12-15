@@ -64,6 +64,9 @@ func fits(m Manifest, t Target, force bool) error {
 		return kernel.Invalid("this is a %s backup and the server uses %s", m.Engine, engine).
 			WithFix("restore it into a server configured with the same database engine")
 	}
+	if err := m.checkDatabase(); err != nil {
+		return err
+	}
 	latest, err := sqlstore.LatestVersion(engine)
 	if err != nil {
 		return err

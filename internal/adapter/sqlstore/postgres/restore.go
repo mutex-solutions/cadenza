@@ -51,6 +51,13 @@ func Restore(ctx context.Context, url string, in RestoreInput) (err error) {
 	if err := sqlstore.MigrateTo(ctx, st.db, "postgres", in.SchemaVersion); err != nil {
 		return err
 	}
+	built, err := listTables(ctx, conn)
+	if err != nil {
+		return err
+	}
+	if err := sameTables(in.Tables, built); err != nil {
+		return err
+	}
 	if err := load(ctx, conn, in); err != nil {
 		return err
 	}
@@ -83,6 +90,36 @@ func (s *Store) claim(ctx context.Context) (func() error, error) {
 	}
 	// Closing the connection ends the session, which drops the lock.
 	return conn.Close, nil
+}
+
+// listTables lists the schema's tables without schema_migrations.
+func listTables(ctx context.Context, conn *pgx.Conn) ([]string, error) {
+	rows, err := conn.Query(ctx, `SELECT tablename FROM pg_tables WHERE schemaname = current_schema() AND tablename <> $1`, migrationsTable)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
+// sameTables checks that a snapshot's tables are exactly the ones the
+// schema at its version has: no table missing, none extra, none twice. Table
+// names become file names and SQL identifiers, so only known ones pass.
+func sameTables(snapshot, schema []string) error {
+	known := map[string]bool{}
+	for _, t := range schema {
+		known[t] = true
+	}
+	seen := map[string]bool{}
+	for _, t := range snapshot {
+		if !known[t] || seen[t] {
+			return fmt.Errorf("the backup lists table %q, which the schema at its version does not have (or lists it twice): the backup is damaged", t)
+		}
+		seen[t] = true
+	}
+	if len(seen) != len(known) {
+		return fmt.Errorf("the backup has %d tables and the schema at its version %d: the backup is damaged", len(seen), len(known))
+	}
+	return nil
 }
 
 // emptyDatabase refuses a database with tables, or drops them when forced.

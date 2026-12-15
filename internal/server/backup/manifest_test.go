@@ -29,3 +29,30 @@ func TestManifestCheck(t *testing.T) {
 		t.Fatal("another format must fail")
 	}
 }
+
+// Database entries must match the engine's tables exactly (review of #42, M3).
+func TestCheckDatabase(t *testing.T) {
+	pg := func(tables []string, paths ...string) Manifest {
+		m := Manifest{Engine: "postgres", Tables: tables}
+		for _, p := range paths {
+			m.Entries = append(m.Entries, Entry{Path: p})
+		}
+		return m
+	}
+	if err := pg([]string{"a", "b"}, "database/a.copy", "database/b.copy", "files/sha256/ab/cd").checkDatabase(); err != nil {
+		t.Fatal(err)
+	}
+	for name, m := range map[string]Manifest{
+		"twice":        pg([]string{"a", "a"}, "database/a.copy"),
+		"no copy":      pg([]string{"a", "b"}, "database/a.copy"),
+		"stray file":   pg([]string{"a"}, "database/a.copy", "database/z.copy"),
+		"path in name": pg([]string{"../a"}, "database/../a.copy"),
+		"sqlite extra": {Engine: "sqlite", Entries: []Entry{{Path: sqliteFile}, {Path: "database/x"}}},
+		"sqlite none":  {Engine: "sqlite"},
+		"unknown":      {Engine: "mysql"},
+	} {
+		if err := m.checkDatabase(); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}

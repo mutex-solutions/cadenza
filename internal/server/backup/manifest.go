@@ -79,6 +79,41 @@ func (m Manifest) check(got map[string]Entry) error {
 	return nil
 }
 
+// checkDatabase checks the database entries against the engine: SQLite
+// has exactly its one file; Postgres lists each table once, with one copy
+// file each and no other files.
+func (m Manifest) checkDatabase() error {
+	want := map[string]bool{}
+	switch m.Engine {
+	case "sqlite":
+		want[sqliteFile] = true
+	case "postgres":
+		for _, t := range m.Tables {
+			p := databaseDir + t + ".copy"
+			if want[p] || !allowedPath(p) || strings.Contains(t, "/") {
+				return fmt.Errorf("the manifest lists table %q twice or under an unusable name: the backup is damaged", t)
+			}
+			want[p] = true
+		}
+	default:
+		return fmt.Errorf("the manifest names an unknown engine %q", m.Engine)
+	}
+	have := 0
+	for _, e := range m.Entries {
+		if !strings.HasPrefix(e.Path, databaseDir) {
+			continue
+		}
+		if !want[e.Path] {
+			return fmt.Errorf("the backup holds %s, which its manifest's tables do not account for", e.Path)
+		}
+		have++
+	}
+	if have != len(want) {
+		return fmt.Errorf("the backup holds %d database files where its manifest needs %d", have, len(want))
+	}
+	return nil
+}
+
 // allowedPath reports whether an archive entry may be extracted: a relative
 // path under database/ or files/, with no way out of the staging folder.
 func allowedPath(p string) bool {
