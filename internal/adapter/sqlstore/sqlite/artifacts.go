@@ -87,6 +87,13 @@ func (r *repo) RemoveArtifact(ctx context.Context, t *library.Thread, at time.Ti
 		DeletedAt: ms(at)}), "record the deleted artifact")
 }
 
+// WasDeleted reports whether the artifact was deleted (it is in
+// deleted_artifacts).
+func (r *repo) WasDeleted(ctx context.Context, owner kernel.OwnerID, artifactID string) (bool, error) {
+	n, err := r.q.CountDeletedArtifact(ctx, db.CountDeletedArtifactParams{OwnerID: string(owner), ArtifactID: artifactID})
+	return n > 0, wrap(err, "check the deleted artifacts")
+}
+
 func (r *repo) RemoveStars(ctx context.Context, artifactID string) error {
 	return wrap(r.q.DeleteArtifactStars(ctx, artifactID), "remove the artifact's stars")
 }

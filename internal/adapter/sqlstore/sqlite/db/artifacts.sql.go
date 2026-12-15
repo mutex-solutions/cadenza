@@ -88,6 +88,22 @@ func (q *Queries) CloseArtifactRequests(ctx context.Context, arg CloseArtifactRe
 	return err
 }
 
+const countDeletedArtifact = `-- name: CountDeletedArtifact :one
+SELECT CAST(COUNT(*) AS BIGINT) FROM deleted_artifacts WHERE owner_id = ?1 AND artifact_id = ?2
+`
+
+type CountDeletedArtifactParams struct {
+	OwnerID    string
+	ArtifactID string
+}
+
+func (q *Queries) CountDeletedArtifact(ctx context.Context, arg CountDeletedArtifactParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countDeletedArtifact, arg.OwnerID, arg.ArtifactID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const createDraft = `-- name: CreateDraft :exec
 
 INSERT INTO drafts (id, owner_id, artifact_id, title, body, files, created_at, updated_at)

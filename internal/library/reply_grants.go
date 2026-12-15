@@ -57,21 +57,41 @@ func (s *Service) grantAttached(ctx context.Context, r Repo, rec *recorder, t *T
 			WithFix("send the reply without attached artifacts")
 	}
 	for _, id := range rep.Artifacts {
-		a, err := r.GetThreadForUpdate(ctx, rep.Owner, id)
-		if kernel.Is(err, kernel.KindNotFound) {
-			return kernel.NotFound("artifact %s not found", id).WithFix("attach one of your uploads or canvases")
-		}
+		a, err := s.attachable(ctx, r, rep.Owner, id)
 		if err != nil {
 			return err
-		}
-		if !a.OwnerMade() {
-			return kernel.Invalid("%s is an agent's work; only your uploads and canvases can be attached", id)
 		}
 		if err := s.grantForReply(ctx, r, rec, a, rep, t.MachineID); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// attachable loads one of the owner's artifacts to attach, under its row
+// lock: published uploads and canvases only, each refusal saying why.
+func (s *Service) attachable(ctx context.Context, r Repo, owner kernel.OwnerID, id string) (*Thread, error) {
+	a, err := r.GetThreadForUpdate(ctx, owner, id)
+	if kernel.Is(err, kernel.KindNotFound) {
+		gone, err := r.WasDeleted(ctx, owner, id)
+		if err != nil {
+			return nil, err
+		}
+		if gone {
+			return nil, kernel.Conflict("%s was deleted, so it can't be attached", id).WithFix("attach another of your uploads or canvases")
+		}
+		return nil, kernel.NotFound("artifact %s not found", id).WithFix("attach one of your uploads or canvases")
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !a.OwnerMade() {
+		return nil, kernel.Invalid("%s is an agent's work; only your uploads and canvases can be attached", id)
+	}
+	if a.Unpublished {
+		return nil, kernel.Conflict("%s is unpublished, so no agent could read it", id).WithFix("publish it again, then attach it")
+	}
+	return a, nil
 }
 
 // grantForReply stores one grant from reply rep, for the agents on

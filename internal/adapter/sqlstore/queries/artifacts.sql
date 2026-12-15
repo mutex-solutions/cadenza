@@ -28,6 +28,9 @@ ORDER BY updated_at DESC, id DESC LIMIT 500;
 INSERT INTO deleted_artifacts (owner_id, artifact_id, kind, deleted_at)
 VALUES (sqlc.arg(owner_id), sqlc.arg(artifact_id), sqlc.arg(kind), sqlc.arg(deleted_at));
 
+-- name: CountDeletedArtifact :one
+SELECT CAST(COUNT(*) AS BIGINT) FROM deleted_artifacts WHERE owner_id = sqlc.arg(owner_id) AND artifact_id = sqlc.arg(artifact_id);
+
 -- name: DeleteThread :execrows
 DELETE FROM threads WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 

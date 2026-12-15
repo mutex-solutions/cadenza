@@ -29,6 +29,8 @@ type Removal interface {
 	// out, and records it as deleted at at. Its posts, replies and files
 	// stay until deletion and retention removes them (ADR-0017).
 	RemoveArtifact(ctx context.Context, t *Thread, at time.Time) error
+	// WasDeleted reports whether the artifact was deleted.
+	WasDeleted(ctx context.Context, owner kernel.OwnerID, artifactID string) (bool, error)
 	// RemoveStars deletes every owner's star on the artifact (#45).
 	RemoveStars(ctx context.Context, artifactID string) error
 	// EndArtifactAccess removes what the permission context holds for the

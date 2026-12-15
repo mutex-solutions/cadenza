@@ -1,6 +1,7 @@
 package library_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -179,6 +180,16 @@ func TestAttachToReplyRefusals(t *testing.T) {
 	}
 	if err := note(view.Posts[0].ID, "t_missing"); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatalf("a missing artifact: %v", err)
+	}
+	hidden := f.upload(t, "Taken back", "t")
+	_ = f.Library.SetPublished(ctx, f.owner, hidden.ArtifactID, false)
+	if err := note(view.Posts[0].ID, hidden.ArtifactID); !kernel.Is(err, kernel.KindConflict) || !strings.Contains(err.Error(), "unpublished") {
+		t.Fatalf("an unpublished artifact: %v", err)
+	}
+	gone := f.upload(t, "Gone", "g")
+	_ = f.Library.Delete(ctx, f.owner, gone.ArtifactID)
+	if err := note(view.Posts[0].ID, gone.ArtifactID); !kernel.Is(err, kernel.KindConflict) || !strings.Contains(err.Error(), "deleted") {
+		t.Fatalf("a deleted artifact: %v", err)
 	}
 	own, _ := f.Library.ThreadView(ctx, f.owner, up.ArtifactID)
 	if err := note(own.Posts[0].ID, up.ArtifactID); !kernel.Is(err, kernel.KindInvalid) {
