@@ -6,8 +6,8 @@ import (
 	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
 
 // New versions of what an agent read (R19): the agent acknowledges the

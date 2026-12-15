@@ -5,8 +5,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 )
 
 // Service implements the library's use cases.

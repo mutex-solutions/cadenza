@@ -5,8 +5,8 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/usecase/legal"
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/usecase/legal"
 )
 
 // testReports stores a report, takes it down, counters it, and checks the

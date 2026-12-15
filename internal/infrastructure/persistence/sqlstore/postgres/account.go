@@ -6,11 +6,11 @@ import (
 	"context"
 	"time"
 
-	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/postgres/db"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 )
 
 type accountStore struct {

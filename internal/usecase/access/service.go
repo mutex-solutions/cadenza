@@ -4,9 +4,9 @@ import (
 	"context"
 	"strings"
 
-	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 )
 
 // Service implements access's use cases.

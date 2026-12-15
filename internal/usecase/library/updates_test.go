@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
 // An agent that opened another's artifact hears of its new versions in the

@@ -4,8 +4,8 @@ import (
 	"net/http"
 	"net/url"
 
-	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 )
 
 // safeMethod reports whether a method only reads.

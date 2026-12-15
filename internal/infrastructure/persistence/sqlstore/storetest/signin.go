@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 )
 
 // testSignin checks the storage of signing in; the owner o_1 exists.

@@ -5,11 +5,11 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/mutex-solutions/cadenza/internal/usecase/access"
-	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/oidc"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/webauthn"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/access"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 )
 
 // cleanStepsEvery is how often expired sign-in steps are deleted.

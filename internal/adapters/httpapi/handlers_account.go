@@ -6,9 +6,9 @@ import (
 	"os"
 	"time"
 
-	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 )
 
 // maxImport is the largest export an import takes.

@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 )
 
 // memRecords is a files.Repo in memory.

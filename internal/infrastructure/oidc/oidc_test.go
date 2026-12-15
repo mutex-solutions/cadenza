@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 )
 
 var testNow = time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)

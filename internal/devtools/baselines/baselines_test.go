@@ -116,7 +116,7 @@ func TestRenamedFollowsMovedFiles(t *testing.T) {
 	want := Entries{
 		"func-lines internal/usecase/library/agent.go Service.Ask": 97,
 		`internal/usecase/library/agent\.go$ \(\*Service\)\.Ask`:   0,
-		"file-lines internal/other.go":                     600,
+		"file-lines internal/other.go":                             600,
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)

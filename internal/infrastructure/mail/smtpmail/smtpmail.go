@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 )
 
 // Config says how to reach the SMTP server.

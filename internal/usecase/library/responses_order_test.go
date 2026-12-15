@@ -3,8 +3,8 @@ package library_test
 import (
 	"testing"
 
-	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 )
 
 // Replies are numbered by their events, and an agent acknowledges up to the

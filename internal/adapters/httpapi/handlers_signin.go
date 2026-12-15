@@ -3,8 +3,8 @@ package httpapi
 import (
 	"net/http"
 
-	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 )
 
 // signinHandlers serve the public calls that sign a browser or app in (ADR-0015).

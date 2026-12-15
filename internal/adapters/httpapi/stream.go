@@ -9,9 +9,9 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 // wait holds the request until the question is no longer open, the timeout

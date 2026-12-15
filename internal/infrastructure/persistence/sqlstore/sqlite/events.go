@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/sqlite/db"
-	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 )
 
 func (r *repo) AppendEvent(ctx context.Context, e *eventlog.Event) error {

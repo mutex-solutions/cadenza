@@ -3,8 +3,8 @@ package httpapi
 import (
 	"net/http"
 
-	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 )
 
 // fileShareHandlers serve .cadenza files (ADR-0021): export an artifact,

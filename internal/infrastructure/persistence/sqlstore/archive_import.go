@@ -8,8 +8,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 )
 
 // importChunk is how many ids one existence check names.

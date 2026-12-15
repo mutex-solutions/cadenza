@@ -5,10 +5,10 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/mutex-solutions/cadenza/internal/usecase/access"
-	"github.com/mutex-solutions/cadenza/internal/usecase/catalog"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/usecase/access"
+	"github.com/mutex-solutions/cadenza/internal/usecase/catalog"
 )
 
 // handlers maps every spec endpoint name to its implementation.

@@ -4,9 +4,9 @@ import (
 	"context"
 	"time"
 
-	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 )
 
 // Service runs the permission use cases: the check agents' calls go

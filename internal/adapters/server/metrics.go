@@ -7,8 +7,8 @@ import (
 	"runtime"
 	"sort"
 
-	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/sqlite"
 	"github.com/mutex-solutions/cadenza/internal/adapters/observe"
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/sqlite"
 )
 
 // metrics answers /metrics in the Prometheus text format. It is off unless

@@ -1,8 +1,8 @@
 package sqlstore
 
 import (
-	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
 // Dialect is where the two engines' SQL differs: placeholders and search.

@@ -5,10 +5,10 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/webauthn"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/testkit/softauthn"
+	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 )
 
 const origin = "https://cadenza.example.com"

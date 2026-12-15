@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/template"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
 // Service lists, shows, creates and checks templates. It implements

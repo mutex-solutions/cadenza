@@ -3,9 +3,9 @@ package access
 import (
 	"context"
 
-	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 )
 
 // RequestDevice is a new phone or browser asking to connect. The code is

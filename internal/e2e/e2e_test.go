@@ -26,9 +26,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/adapters/server"
 	"github.com/mutex-solutions/cadenza/internal/cli"
 	"github.com/mutex-solutions/cadenza/internal/media"
-	"github.com/mutex-solutions/cadenza/internal/adapters/server"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 

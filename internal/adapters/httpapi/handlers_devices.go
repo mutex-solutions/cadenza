@@ -3,8 +3,8 @@ package httpapi
 import (
 	"net/http"
 
-	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 )
 
 // deviceHandlers serve Local mode device approval (R67): a new phone or

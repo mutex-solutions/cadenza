@@ -7,9 +7,9 @@ import (
 	"context"
 	"time"
 
-	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/sqlite/db"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 )
 
 // Invites, reports and the admins' log (account.Repo).

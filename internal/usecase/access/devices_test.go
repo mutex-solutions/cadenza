@@ -3,10 +3,10 @@ package access_test
 import (
 	"testing"
 
-	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
+	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 )
 
 func localEnv(t *testing.T) (*testkit.Env, kernel.OwnerID, string) {

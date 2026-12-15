@@ -3,9 +3,9 @@ package httpapi
 import (
 	"net/http"
 
-	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 )
 
 // linkHandlers serve links/resolve, which works signed in or not: the

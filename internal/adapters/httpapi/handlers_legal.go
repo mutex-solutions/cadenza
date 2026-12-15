@@ -3,9 +3,9 @@ package httpapi
 import (
 	"net/http"
 
+	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/legal"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 // reportsPerMinute is how many reports or counter-notices one address may

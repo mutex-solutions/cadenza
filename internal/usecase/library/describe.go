@@ -3,9 +3,9 @@ package library
 import (
 	"context"
 
+	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 // EventInfo is what a notification about an event needs: who and where, and

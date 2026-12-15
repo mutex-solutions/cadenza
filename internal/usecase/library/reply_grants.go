@@ -4,8 +4,8 @@ import (
 	"context"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
 
 // MaxReplyArtifacts is how many of the owner's artifacts one reply may attach.

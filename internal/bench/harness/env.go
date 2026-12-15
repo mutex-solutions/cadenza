@@ -16,10 +16,10 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/postgres"
+	"github.com/mutex-solutions/cadenza/internal/adapters/server"
 	"github.com/mutex-solutions/cadenza/internal/bench/dataset"
 	"github.com/mutex-solutions/cadenza/internal/bench/sqlcount"
-	"github.com/mutex-solutions/cadenza/internal/adapters/server"
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/postgres"
 )
 
 // slowQuery is the threshold of the slow-query log.

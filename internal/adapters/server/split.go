@@ -8,8 +8,8 @@ import (
 	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/blob/diskblob"
-	"github.com/mutex-solutions/cadenza/internal/usecase/legal"
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/usecase/legal"
 )
 
 // corsMaxAge is how long, in seconds, a browser may reuse a preflight answer.
