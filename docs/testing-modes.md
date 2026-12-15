@@ -89,7 +89,7 @@ explains.
 **Known failure, hosted:** the report form is marked `test.fail`. The API refuses every browser `POST` whose `Origin`
 is not the API's own host ("requests from other sites are refused", `httpapi.checkOrigin`), so in the split shape
 the web host's reports, sign-ins and other changes are refused. Flip the test back to `test()` once the check
-accepts `CADENZA_WEB_URL`'s origin.
+accepts `CADENZA_WEB_URL`'s origin ([#74](https://github.com/mutex-solutions/cadenza/issues/74)).
 
 The terms checkbox itself shows only on a server's first run; the hosted script accepts the terms through that same
 setup call, and the web app's unit tests cover the checkbox.

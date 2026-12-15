@@ -21,7 +21,7 @@ test("the signed-in web app on its own host talks to the API host", async ({ app
 // Known failure: the API's origin check (httpapi.checkOrigin) wants the
 // Origin's host to be the API host, so every browser POST from the separate
 // web host is refused with "requests from other sites are refused". Flip
-// back to test() when the check accepts CADENZA_WEB_URL's origin.
+// back to test() when the check accepts CADENZA_WEB_URL's origin (#74).
 test.fail("anyone can send a report from the web host; the owner sees it", async ({ browser, cadenza }) => {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true });
   const details = `e2e report ${Date.now()}`;
