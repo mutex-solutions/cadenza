@@ -63,7 +63,11 @@ All settings are environment variables.
 | `CADENZA_EXPO` | | `1` to send Android notifications through Expo. |
 | `CADENZA_EXPO_ACCESS_TOKEN` | | Your own Expo access token (turns on Expo; needed if your Expo project uses enhanced push security). |
 | `CADENZA_FCM_SERVICE_ACCOUNT_FILE` | | Path to your own Firebase service account JSON, to send to Android directly through FCM. |
-| `CADENZA_MIN_CLI_VERSION` | release default | Older `cadenza` commands are told to update. |
+| `CADENZA_MIN_CLI_VERSION` | release default | Older `cadenza` commands are refused with the command that updates them. |
+| `CADENZA_MIN_APP_VERSION` | release default | The oldest phone app this server serves; older apps ask to be updated. |
+| `CADENZA_METRICS_TOKEN` | (empty: `/metrics` off) | Turns on `/metrics` for scrapers that send it as a Bearer token. At least 16 characters. |
+| `CADENZA_LOG_FORMAT` | `text` | `json` for one JSON object per line (log shippers). |
+| `CADENZA_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |
 
 ## Notifications
 
@@ -88,11 +92,84 @@ Every send is logged; the app's settings page shows the log and has a test butto
   up on their own after the few seconds of downtime.
 - The Postgres `events` sequence must hand out one number at a time (`CACHE 1`, the default). The server checks
   this at startup and tells you the fix if someone changed it.
-- `GET /healthz` answers `ok` when the database is reachable. On SQLite it also fails while the server cannot
-  checkpoint the write-ahead log (copy it into the database file, every second, and restart it when it is long),
-  for example when reads that never finish keep it in use; the server log says why.
 - `cadenza-server owner reset-password` sets a new owner password (reads it from stdin). Stop the server first:
   like a second server, it needs the database to itself.
-- Back up the database. Files in storage are named by their SHA-256 and never change, so storage backups are
-  simple copies.
+- Back up regularly; see [Backups](#backups).
 - The change log keeps 30 days; apps that were offline longer reload everything.
+
+## Backups
+
+```sh
+cadenza-server backup /backups/cadenza-$(date +%F).tar.gz     # safe while the server runs
+cadenza-server restore /backups/cadenza-2026-12-15.tar.gz     # stop the server first
+```
+
+Both read the same `CADENZA_*` settings as the server. With Docker, run them in the server's image with the
+same volume and environment, e.g.
+`docker run --rm -v cadenza:/data -v "$PWD":/backups ghcr.io/mutex-solutions/cadenza backup /backups/cadenza.tar.gz`
+(for `restore`, stop the server container first).
+
+- **What is in a backup:** the whole database and, in trial mode, the files on disk, in one `.tar.gz` with a
+  `manifest.json` (the cadenza-server version, the database engine, the schema version, and a SHA-256 for every
+  entry).
+- **A backup holds secrets.** The database has the owner password hash, machine and session key hashes, the
+  link-signing secret and the Web Push keys, and your files are in it too. Store backups as privately as the server
+  itself: readable only by you, encrypted if they leave the machine (`age`, `gpg`, or an encrypted bucket).
+- **Consistent while serving.** SQLite is copied with `VACUUM INTO` and Postgres with `COPY` of every table, each
+  inside one read transaction, so a backup of a running server is a single moment. The database is copied before
+  the files; files are only ever added, so every file the copy names is in the backup.
+- **Postgres** needs no `pg_dump`: the server's own connection does the copy, so it works from the distroless
+  image and against any Postgres version the server supports. `pg_dump` remains a fine extra safety net.
+- **Files in S3 are not included.** They are named by their SHA-256 and never change, so back the bucket up on its
+  own with your store's replication or a copy tool (`rclone sync`, `aws s3 sync`). Restoring the database and the
+  bucket from about the same time is enough: a file the database names is never deleted.
+- **Restore** checks every entry against the manifest, every file against its SHA-256 name, the SQLite copy with
+  `PRAGMA integrity_check`, and that there is room (the unpacked size plus the database once more) before it
+  writes anything. It refuses a database or file folder that already holds data, refuses while a server runs on
+  that database (the same claim a second server would hit), and then migrates the schema to this release. It
+  restores into the same engine it was taken from; a backup made by a newer cadenza-server needs that version or
+  later.
+- **`--force`** replaces the database but keeps the old one aside until the next forced restore: SQLite as
+  `<database file>.before-restore`, Postgres as the tables (and functions) in the schema `cadenza_before_restore`.
+  Files are **merged**, not replaced: files already in the folder stay, since a file's name is its content.
+- **Test your backups:** restore one into a scratch data folder (`CADENZA_DATA_DIR=/tmp/check cadenza-server
+  restore …`) now and then. CI runs the same drill on SQLite and Postgres for every change.
+
+## Health, logs and metrics
+
+- **`GET /healthz`** checks that the database reads and writes and that file storage works (a file written and
+  removed on disk, or the bucket answering). It answers `200` with
+  `{"database":"ok","status":"ok","storage":"ok"}`, or `503` with the failing part marked `failing`. Causes go to
+  the log, never to the answer. On SQLite the database check also fails while the server cannot checkpoint the
+  write-ahead log (copy it into the database file, every second, and restart it when it is long), for example when
+  reads that never finish keep it in use; the log says why. A result is reused for 2 seconds and each check times out after 3, so probing it
+  often is cheap.
+- **Request logs:** one line per request with `request_id`, `method`, `route` (the pattern, such as
+  `GET /v1/threads/{id}`, never the path with its ids), `status`, `duration_ms` and `bytes`. Query strings,
+  headers, cookies, keys and content are never logged. Health checks and scrapes log at `debug` only.
+- **Panics** in a request are logged at `error` with the request id and the stack, counted in
+  `cadenza_http_panics_total`, and answered with `500`.
+- **Request ids:** a well-formed `X-Request-Id` from your proxy (up to 64 letters, digits, `.`, `_`, `-`, `:`) is
+  kept; otherwise the server makes one. It is returned on every response and as `request_id` in error bodies, so
+  a user's error can be found in the log.
+- **`GET /metrics`** (Prometheus text format) is off until you set `CADENZA_METRICS_TOKEN`; scrapers then send
+  `Authorization: Bearer <token>`. It is not "local only" because behind a reverse proxy every request looks
+  local. It has requests and their durations per route pattern and status, database connection pools
+  (`write` and `read` on SQLite, `main` on Postgres), SQLite's write-ahead log checkpoints (`cadenza_sqlite_*`),
+  the live event bus (subscribers, held events, lag, dropped subscribers), open live streams, goroutines and the build
+  (`cadenza_build_info`). A Prometheus job:
+
+  ```yaml
+  - job_name: cadenza
+    scheme: https
+    authorization: {credentials_file: /etc/prometheus/cadenza-token}
+    static_configs: [{targets: ["cadenza.example.com"]}]
+  ```
+
+## Updating the agent CLI
+
+`cadenza upgrade` replaces the CLI with the latest release (or `--version 0.2.1`) after checking the download
+against the release's `checksums.txt`; `--check` only reports. It refuses, with the right command, when Homebrew,
+Nix or Scoop installed it, or when it may not write to its folder. When the server needs a newer CLI, every
+command prints one line saying so and how to update; see [RELEASING.md](../RELEASING.md#deprecation-policy) for
+how long older CLIs keep working.

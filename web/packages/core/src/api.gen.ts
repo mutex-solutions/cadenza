@@ -92,6 +92,7 @@ export interface ErrorBody {
   kind: string;
   message: string;
   fix?: string;
+  request_id?: string;
 }
 
 export interface Event {
@@ -468,6 +469,7 @@ export interface Version {
   server: string;
   api: number;
   min_cli_version: string;
+  min_app_version: string;
   setup_needed: boolean;
 }
 

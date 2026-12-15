@@ -1,0 +1,89 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"sync"
+	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/spec"
+)
+
+// Health check limits: each check gets healthTimeout, and a result is
+// reused for healthCacheFor, so probing /healthz in a loop cannot load the
+// database (the write check takes SQLite's one write lock).
+const (
+	healthTimeout  = 3 * time.Second
+	healthCacheFor = 2 * time.Second
+)
+
+// healthKey is the setting the database write check rewrites.
+const healthKey = "health_checked_at"
+
+// checker is a part of the server /healthz checks.
+type checker interface {
+	Check(ctx context.Context) error
+}
+
+// health answers /healthz: whether the database reads and writes and the
+// file storage works. The public answer names each part ok or failing and
+// nothing more; the cause goes to the log with the request id.
+type health struct {
+	s       *Server
+	storage checker
+	mu      sync.Mutex
+	at      time.Time
+	last    map[string]string
+	healthy bool
+}
+
+func (h *health) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	parts, ok := h.result(r.Context(), w.Header().Get(spec.HeaderRequestID))
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	status := http.StatusOK
+	if !ok {
+		status = http.StatusServiceUnavailable
+	}
+	w.WriteHeader(status)
+	if err := json.NewEncoder(w).Encode(parts); err != nil {
+		h.s.log.Debug("writing the health answer", "error", err)
+	}
+}
+
+// result runs the checks, or returns the last result while it is fresh.
+// One check runs at a time; requests that arrive meanwhile wait for it.
+func (h *health) result(ctx context.Context, requestID string) (map[string]string, bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.last != nil && time.Since(h.at) < healthCacheFor {
+		return h.last, h.healthy
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), healthTimeout)
+	defer cancel()
+	checks := map[string]func(context.Context) error{"database": h.database, "storage": h.storage.Check}
+	out, ok := map[string]string{}, true
+	for name, check := range checks {
+		out[name] = "ok"
+		if err := check(ctx); err != nil {
+			out[name], ok = "failing", false
+			h.s.log.Warn("health check failed", "part", name, "error", err, "request_id", requestID)
+		}
+	}
+	out["status"] = "ok"
+	if !ok {
+		out["status"] = "unavailable"
+	}
+	h.at, h.last, h.healthy = time.Now(), out, ok
+	return out, ok
+}
+
+// database reads (ping) and writes one small setting through the same path
+// every other write takes.
+func (h *health) database(ctx context.Context) error {
+	if err := h.s.store.Ping(ctx); err != nil {
+		return err
+	}
+	return h.s.store.Settings().SetSetting(ctx, healthKey, time.Now().UTC().Format(time.RFC3339))
+}

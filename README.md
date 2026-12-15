@@ -157,7 +157,7 @@ Run one server per database: a second server on the same database refuses to sta
 starting a new version.
 
 To update: `docker pull ghcr.io/mutex-solutions/cadenza`, then remove and start the container again (your data
-stays in the `cadenza` volume). Update the command on each machine by running the install script again.
+stays in the `cadenza` volume). Update the command on each machine with `cadenza upgrade` (or by running the install script again).
 
 ## Status
 

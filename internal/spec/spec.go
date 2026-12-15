@@ -32,6 +32,11 @@ type Endpoint struct {
 	Agent bool
 }
 
+// HeaderRequestID names a request in the server's logs. The server keeps a
+// well-formed one it is sent (from a proxy) and makes one otherwise, and
+// returns it on every response and in error bodies.
+const HeaderRequestID = "X-Request-Id"
+
 // Error is the body of every non-2xx response.
 type Error struct {
 	Error ErrorBody `json:"error"`
@@ -42,6 +47,8 @@ type ErrorBody struct {
 	Kind    string `json:"kind"`
 	Message string `json:"message"`
 	Fix     string `json:"fix,omitempty"`
+	// RequestID names the request in the server's logs (X-Request-Id).
+	RequestID string `json:"request_id,omitempty"`
 }
 
 // Version is returned by GET /v1/version.
@@ -49,6 +56,9 @@ type Version struct {
 	Server        string `json:"server"`
 	API           int    `json:"api"`
 	MinCLIVersion string `json:"min_cli_version"`
+	// MinAppVersion is the oldest phone app the server serves; older apps
+	// ask to be updated.
+	MinAppVersion string `json:"min_app_version"`
 	// SetupNeeded is true until the owner password is set.
 	SetupNeeded bool `json:"setup_needed"`
 }

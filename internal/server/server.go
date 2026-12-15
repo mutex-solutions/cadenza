@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"crypto/rand"
+	"database/sql"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -32,6 +33,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/notify"
 	"github.com/mutex-solutions/cadenza/internal/server/httpapi"
 	"github.com/mutex-solutions/cadenza/internal/server/mcphttp"
+	"github.com/mutex-solutions/cadenza/internal/server/observe"
 	"github.com/mutex-solutions/cadenza/internal/server/webapp"
 )
 
@@ -45,6 +47,8 @@ type store interface {
 	Events() eventlog.Reader
 	Settings() sqlstore.Settings
 	Ping(ctx context.Context) error
+	// PoolStats are the connection pools' counters, by pool name (metrics).
+	PoolStats() map[string]sql.DBStats
 	// ClaimWriter makes this process the database's only writer (the live
 	// event bus orders events in one process), until release.
 	ClaimWriter(ctx context.Context) (release func() error, err error)
@@ -118,7 +122,7 @@ func openStore(ctx context.Context, cfg Config, wrap sqlstore.DriverWrapper, log
 
 func (s *Server) build(ctx context.Context, version string) error {
 	clock := kernel.SystemClock{}
-	blobs, blobHandler, err := s.blobStore(ctx)
+	blobs, storage, blobHandler, err := s.blobStore(ctx)
 	if err != nil {
 		return err
 	}
@@ -136,6 +140,7 @@ func (s *Server) build(ctx context.Context, version string) error {
 
 	api := httpapi.New(httpapi.Deps{Access: accessSvc, Library: librarySvc, Files: filesSvc, Catalog: catalogSvc, Notify: s.notify,
 		Events: s.store.Events(), Bus: s.bus, Clock: clock, Log: s.log, Version: version, MinCLIVersion: s.cfg.MinCLIVersion,
+		MinAppVersion: s.cfg.MinAppVersion,
 		SecureCookies: s.cfg.Secure()})
 	mcp := mcphttp.New(mcphttp.Deps{Access: accessSvc, Library: librarySvc, Files: filesSvc, Catalog: catalogSvc, Version: version})
 
@@ -145,39 +150,36 @@ func (s *Server) build(ctx context.Context, version string) error {
 	if blobHandler != nil {
 		mux.Handle(diskblob.PathPrefix, blobHandler)
 	}
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
-		if err := s.store.Ping(r.Context()); err != nil {
-			http.Error(w, "database unreachable", http.StatusServiceUnavailable)
-			return
-		}
-		w.Write([]byte("ok\n"))
-	})
+	mux.Handle("GET /healthz", &health{s: s, storage: storage})
+	requests := observe.NewRequests()
+	mux.Handle("GET /metrics", &metrics{s: s, token: s.cfg.MetricsToken, requests: requests, streams: api.Streams, version: version})
 	mux.Handle("/", webapp.Handler())
-	s.handler = s.secure(mux)
+	s.handler = observe.Handler(s.secure(mux), s.log, requests, "GET /healthz", "GET /metrics")
 	return nil
 }
 
-// blobStore returns S3, or local disk in trial mode (with its HTTP handler).
-func (s *Server) blobStore(ctx context.Context) (files.BlobStore, http.Handler, error) {
+// blobStore returns S3, or local disk in trial mode (with its HTTP handler),
+// and the check /healthz runs on it.
+func (s *Server) blobStore(ctx context.Context) (files.BlobStore, checker, http.Handler, error) {
 	if !s.cfg.Trial() {
 		st, err := s3.New(s3.Config{Endpoint: s.cfg.S3.Endpoint, PublicEndpoint: s.cfg.S3.PublicEndpoint, Region: s.cfg.S3.Region,
 			Bucket: s.cfg.S3.Bucket, AccessKey: s.cfg.S3.AccessKey, SecretKey: s.cfg.S3.SecretKey, ChecksumMode: s.cfg.S3.Checksum})
 		if err != nil {
-			return nil, nil, fmt.Errorf("object storage: %w", err)
+			return nil, nil, nil, fmt.Errorf("object storage: %w", err)
 		}
-		return st, nil, nil
+		return st, st, nil, nil
 	}
 	secret, err := s.secret(ctx, "blob_signing_secret")
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	key, _ := hex.DecodeString(secret)
-	st, err := diskblob.New(diskblob.Config{Dir: filepath.Join(s.cfg.DataDir, "blobs"), BaseURL: s.cfg.PublicURL, Secret: key})
+	st, err := diskblob.New(diskblob.Config{Dir: s.cfg.BlobDir(), BaseURL: s.cfg.PublicURL, Secret: key})
 	if err != nil {
-		return nil, nil, fmt.Errorf("local file storage: %w", err)
+		return nil, nil, nil, fmt.Errorf("local file storage: %w", err)
 	}
-	s.log.Info("trial mode: files are stored on this server's disk; set CADENZA_S3_BUCKET for real use", "dir", filepath.Join(s.cfg.DataDir, "blobs"))
-	return st, st.Handler(), nil
+	s.log.Info("trial mode: files are stored on this server's disk; set CADENZA_S3_BUCKET for real use", "dir", s.cfg.BlobDir())
+	return st, st, st.Handler(), nil
 }
 
 // senders builds the push providers: Web Push always, Expo and FCM when the

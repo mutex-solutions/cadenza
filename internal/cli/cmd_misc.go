@@ -173,8 +173,8 @@ func cmdStatus(ctx context.Context, a *App, args []string) error {
 		return err
 	}
 	out["server_version"] = v.Server
-	if olderThan(a.Version, v.MinCLIVersion) {
-		out["update"] = "this cadenza is older than the server needs (" + v.MinCLIVersion + "); reinstall it with install.sh"
+	if note := versionNote(a.Version, v); note != "" {
+		out["update"] = note
 	}
 	if sess, err := a.resolveSession(f); err == nil {
 		out["agent"], out["agent_session"] = sess.Agent, sess.ID
@@ -182,36 +182,4 @@ func cmdStatus(ctx context.Context, a *App, args []string) error {
 		out["agent_session"] = "none found: pass --session <id>"
 	}
 	return a.print(out)
-}
-
-// olderThan compares dotted versions like "0.3.1"; "dev" is never older.
-func olderThan(v, minimum string) bool {
-	if v == "dev" || minimum == "" {
-		return false
-	}
-	pv, pm := strings.Split(strings.TrimPrefix(v, "v"), "."), strings.Split(strings.TrimPrefix(minimum, "v"), ".")
-	for i := 0; i < len(pv) || i < len(pm); i++ {
-		var a, b int
-		if i < len(pv) {
-			a = atoi(pv[i])
-		}
-		if i < len(pm) {
-			b = atoi(pm[i])
-		}
-		if a != b {
-			return a < b
-		}
-	}
-	return false
-}
-
-func atoi(s string) int {
-	n := 0
-	for _, c := range s {
-		if c < '0' || c > '9' {
-			break
-		}
-		n = n*10 + int(c-'0')
-	}
-	return n
 }
