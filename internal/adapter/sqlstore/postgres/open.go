@@ -33,5 +33,6 @@ func OpenWrapped(ctx context.Context, url string, wrap sqlstore.DriverWrapper) (
 		sdb.Close()
 		return nil, err
 	}
-	return &Store{db: sdb, q: db.New(sdb)}, nil
+	pools := sqlstore.SharedPool(sdb)
+	return &Store{p: pools, q: db.New(pools)}, nil
 }

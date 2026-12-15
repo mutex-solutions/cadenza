@@ -4,8 +4,13 @@ package sqlite
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
+	"log/slog"
 	"net/url"
+	"runtime"
+	"strconv"
 	"strings"
 
 	_ "modernc.org/sqlite" // registers the "sqlite" driver
@@ -14,48 +19,130 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/adapter/sqlstore/sqlite/db"
 )
 
+// Connection pools of a database file. SQLite runs one write at a time, so
+// writes share one connection and queue for it in Go (sqlstore.Pools); in WAL
+// mode reads never wait for the writer, so they get a pool of their own.
+const (
+	minReaders = 4
+	maxReaders = 16
+	// idleReaders stay open between bursts.
+	idleReaders = 2
+	// busyTimeoutMs bounds how long a statement waits for a lock held by
+	// another process (this one never contends with itself).
+	busyTimeoutMs = 5000
+)
+
 // Open opens (creating if needed) the database file at path and applies the
 // schema. Use ":memory:" for a private in-memory database (tests).
 func Open(ctx context.Context, path string) (*Store, error) {
-	return OpenWrapped(ctx, path, nil)
+	return OpenWrapped(ctx, path, nil, nil)
 }
 
 // OpenWrapped is Open with the database driver wrapped by wrap (benchmarks
-// count queries this way). A nil wrap is the plain driver.
-func OpenWrapped(ctx context.Context, path string, wrap sqlstore.DriverWrapper) (*Store, error) {
-	dsn := dsnFor(path)
-	sdb, err := sqlstore.OpenDB("sqlite", dsn, wrap)
+// count queries this way) and log for background upkeep (default
+// slog.Default()). A nil wrap is the plain driver.
+func OpenWrapped(ctx context.Context, path string, wrap sqlstore.DriverWrapper, log *slog.Logger) (*Store, error) {
+	if log == nil {
+		log = slog.Default()
+	}
+	pools, err := openPools(ctx, path, wrap, log)
 	if err != nil {
 		return nil, fmt.Errorf("open sqlite: %w", err)
 	}
-	if path == ":memory:" {
-		// Every connection to ":memory:" is a separate database; keep one.
-		sdb.SetMaxOpenConns(1)
-	} else {
-		// SQLite allows one writer; a few connections let reads continue.
-		sdb.SetMaxOpenConns(4)
-	}
-	if err := sdb.PingContext(ctx); err != nil {
-		sdb.Close()
+	if err := pools.Ping(ctx); err != nil {
+		pools.Close()
 		return nil, fmt.Errorf("open sqlite: %w", err)
 	}
-	if err := sqlstore.Migrate(ctx, sdb, "sqlite"); err != nil {
-		sdb.Close()
+	if err := sqlstore.Migrate(ctx, pools.Write, "sqlite"); err != nil {
+		pools.Close()
 		return nil, err
 	}
-	return &Store{db: sdb, q: db.New(sdb)}, nil
+	return &Store{p: pools, q: db.New(pools)}, nil
 }
 
-func dsnFor(path string) string {
+// openPools opens the writer, the readers and the checkpointer of a file,
+// or one connection for everything in memory (every connection to
+// ":memory:" is a separate database).
+func openPools(ctx context.Context, path string, wrap sqlstore.DriverWrapper, log *slog.Logger) (*sqlstore.Pools, error) {
+	if path == ":memory:" {
+		mem, err := openPool(path, wrap, 1, roleMemory)
+		if err != nil {
+			return nil, err
+		}
+		return sqlstore.SerialWriter(mem, mem, 1), nil
+	}
+	w, err := openPool(path, wrap, 1, roleWriter)
+	if err != nil {
+		return nil, err
+	}
+	// The writer runs first, so the file is in WAL mode before anyone reads.
+	if err := w.PingContext(ctx); err != nil {
+		return nil, errors.Join(err, w.Close())
+	}
+	n := readers()
+	r, err := openPool(path, wrap, n, roleReader)
+	if err != nil {
+		return nil, errors.Join(err, w.Close())
+	}
+	r.SetMaxIdleConns(idleReaders)
+	// Upkeep, not anybody's query: the checkpointer is left out of what a
+	// wrapped driver counts (queries per action, the slow-query log).
+	c, err := openPool(path, nil, 1, roleCheckpointer)
+	if err != nil {
+		return nil, errors.Join(err, r.Close(), w.Close())
+	}
+	pools := sqlstore.SerialWriter(w, r, n)
+	cp := newCheckpointer(c, pools, log, restartOverPages)
+	cp.start(ctx, checkpointEvery)
+	pools.Run(cp)
+	return pools, nil
+}
+
+// readers is the size of the read pool: one per CPU, within bounds.
+func readers() int { return min(max(runtime.NumCPU(), minReaders), maxReaders) }
+
+func openPool(path string, wrap sqlstore.DriverWrapper, conns int, r role) (*sql.DB, error) {
+	d, err := sqlstore.OpenDB("sqlite", dsnFor(path, r), wrap)
+	if err != nil {
+		return nil, err
+	}
+	d.SetMaxOpenConns(conns)
+	d.SetMaxIdleConns(conns)
+	return d, nil
+}
+
+// role is what a connection is for; it decides its settings.
+type role int
+
+const (
+	roleMemory role = iota
+	roleWriter
+	roleReader
+	roleCheckpointer
+)
+
+func dsnFor(path string, r role) string {
+	busy := busyTimeoutMs
+	if r == roleCheckpointer {
+		busy = 0 // it retries in Go (see checkpoint.go)
+	}
 	pragmas := url.Values{}
-	for _, p := range []string{"busy_timeout(5000)", "foreign_keys(1)", "synchronous(NORMAL)"} {
+	for _, p := range []string{"busy_timeout(" + strconv.Itoa(busy) + ")", "foreign_keys(1)", "synchronous(NORMAL)"} {
 		pragmas.Add("_pragma", p)
 	}
-	if path != ":memory:" {
+	switch r {
+	case roleWriter:
 		pragmas.Add("_pragma", "journal_mode(WAL)")
-		// Take the write lock when a transaction starts, so two writers wait
-		// for each other instead of failing with "database is locked".
+		// The checkpointer copies the log; commits never do (see checkpoint.go).
+		pragmas.Add("_pragma", "wal_autocheckpoint(0)")
+		// Take the write lock when a transaction starts, so a writer in
+		// another process waits instead of failing with "database is locked".
 		pragmas.Set("_txlock", "immediate")
+	case roleReader:
+		pragmas.Add("_pragma", "query_only(1)")
+	}
+	if r == roleWriter || r == roleCheckpointer {
+		pragmas.Add("_pragma", "journal_size_limit("+strconv.Itoa(walSizeLimit)+")")
 	}
 	if strings.HasPrefix(path, "file:") {
 		return path + "&" + pragmas.Encode()

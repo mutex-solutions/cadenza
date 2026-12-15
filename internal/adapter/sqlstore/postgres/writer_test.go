@@ -52,7 +52,7 @@ func TestClaimWriterRefusesACachedSequence(t *testing.T) {
 	ctx := context.Background()
 	reset(t, url)
 	s := openForTest(t, url)
-	if _, err := s.DB().ExecContext(ctx, "ALTER TABLE events ALTER COLUMN seq SET CACHE 20"); err != nil {
+	if _, err := s.p.Write.ExecContext(ctx, "ALTER TABLE events ALTER COLUMN seq SET CACHE 20"); err != nil {
 		t.Fatal(err)
 	}
 	_, err := s.ClaimWriter(ctx)

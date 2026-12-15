@@ -18,9 +18,7 @@ ORDER BY updated_at DESC LIMIT 1;
 
 -- name: GetThreadRow :one
 SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_seq, t.created_at, t.updated_at, t.read_at,
-  COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent,
-  (SELECT COUNT(*) FROM posts p WHERE p.thread_id = t.id) AS post_count,
-  (SELECT COUNT(*) FROM questions q WHERE q.thread_id = t.id AND q.status = 'open') AS open_questions
+  COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent, t.post_count, t.open_questions
 FROM threads t
 LEFT JOIN machines m ON m.id = t.machine_id
 LEFT JOIN agent_sessions s ON s.id = t.session_id
@@ -28,9 +26,7 @@ WHERE t.owner_id = sqlc.arg(owner_id) AND t.id = sqlc.arg(id);
 
 -- name: ListThreadsAll :many
 SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_seq, t.created_at, t.updated_at, t.read_at,
-  COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent,
-  (SELECT COUNT(*) FROM posts p WHERE p.thread_id = t.id) AS post_count,
-  (SELECT COUNT(*) FROM questions q WHERE q.thread_id = t.id AND q.status = 'open') AS open_questions
+  COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent, t.post_count, t.open_questions
 FROM threads t
 LEFT JOIN machines m ON m.id = t.machine_id
 LEFT JOIN agent_sessions s ON s.id = t.session_id
@@ -40,9 +36,7 @@ LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
 
 -- name: ListThreadsOpen :many
 SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_seq, t.created_at, t.updated_at, t.read_at,
-  COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent,
-  (SELECT COUNT(*) FROM posts p WHERE p.thread_id = t.id) AS post_count,
-  (SELECT COUNT(*) FROM questions q WHERE q.thread_id = t.id AND q.status = 'open') AS open_questions
+  COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent, t.post_count, t.open_questions
 FROM threads t
 LEFT JOIN machines m ON m.id = t.machine_id
 LEFT JOIN agent_sessions s ON s.id = t.session_id
@@ -52,9 +46,7 @@ LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
 
 -- name: ListThreadsOpenOnMachine :many
 SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_seq, t.created_at, t.updated_at, t.read_at,
-  COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent,
-  (SELECT COUNT(*) FROM posts p WHERE p.thread_id = t.id) AS post_count,
-  (SELECT COUNT(*) FROM questions q WHERE q.thread_id = t.id AND q.status = 'open') AS open_questions
+  COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent, t.post_count, t.open_questions
 FROM threads t
 LEFT JOIN machines m ON m.id = t.machine_id
 LEFT JOIN agent_sessions s ON s.id = t.session_id
@@ -100,6 +92,13 @@ SELECT * FROM questions WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id
 
 -- name: GetQuestionByRetry :one
 SELECT * FROM questions WHERE owner_id = sqlc.arg(owner_id) AND session_id = sqlc.arg(session_id) AND retry_id = sqlc.arg(retry_id);
+
+-- name: LockQuestionThread :exec
+-- Takes the row lock of a question's thread. Run before UpdateQuestion: the
+-- open-questions trigger locks the thread after the question, while asking
+-- locks the thread first; taking it first everywhere avoids a deadlock.
+UPDATE threads SET open_questions = open_questions
+WHERE id = (SELECT q.thread_id FROM questions q WHERE q.id = sqlc.arg(question_id));
 
 -- name: UpdateQuestion :exec
 UPDATE questions SET status = sqlc.arg(status), replaced_by = sqlc.arg(replaced_by), closed_at = sqlc.narg(closed_at)
