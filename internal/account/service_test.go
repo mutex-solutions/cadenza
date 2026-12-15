@@ -107,7 +107,11 @@ func TestRoles(t *testing.T) {
 	wantKind(t, e.Accounts.SetRole(ctx, owner, alex, spec.RoleOwner), kernel.KindInvalid, "giving the owner role")
 	list, err := e.Accounts.Accounts(ctx)
 	must(t, err)
-	if len(list.Accounts) != 3 || list.Accounts[2].Role != spec.RoleAdmin {
+	roles := map[string]string{}
+	for _, a := range list.Accounts {
+		roles[a.ID] = a.Role
+	}
+	if len(list.Accounts) != 3 || roles[string(alex)] != spec.RoleAdmin || roles[string(owner)] != spec.RoleOwner {
 		t.Fatalf("accounts = %+v", list.Accounts)
 	}
 }
