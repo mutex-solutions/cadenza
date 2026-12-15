@@ -1,3 +1,8 @@
+/**
+ * @packageDocumentation
+ * Web building blocks the web app composes: menus, dialogs, toasts, icons,
+ * error text, and the useAction hook. React, no app logic.
+ */
 export { Dialog } from "./Dialog.tsx";
 export { ErrorText } from "./ErrorText.tsx";
 export { Icon, Logo } from "./Icon.tsx";

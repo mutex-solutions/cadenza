@@ -1,4 +1,4 @@
-import { renderBlock } from "./blocks.ts";
+import { renderBlock } from "./blocks/renderBlock.ts";
 import { h } from "./dom.ts";
 import { plainFile } from "./media.ts";
 import { MarkerLayer, spotFor } from "./spots.ts";

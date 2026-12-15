@@ -1,3 +1,8 @@
+/**
+ * @packageDocumentation
+ * The artifact viewer for the web app: `renderPost`, with charts and diagrams
+ * loaded on demand.
+ */
 import { setLazyLoaders } from "./lazy.ts";
 
 export { renderPost } from "./core.ts";

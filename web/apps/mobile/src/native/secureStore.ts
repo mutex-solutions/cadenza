@@ -1,3 +1,4 @@
+/** The session store's keychain (iOS) / keystore (Android) backend, over expo-secure-store. */
 import * as SecureStore from "expo-secure-store";
 import type { SecureStoreLike } from "../lib/session";
 
