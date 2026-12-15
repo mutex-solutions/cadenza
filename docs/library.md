@@ -16,7 +16,10 @@ types are `spec.LibraryQuery` and `spec.LibraryPage`; the web gets them in
   pages do not repeat it. The first page's `as_of` is the event number it
   includes; follow the events after it (`/v1/events/stream`) to show what
   changed. A change may arrive both ways; apply it once, by id.
-- The first page also carries `counts`; later pages are one read each.
+- The first page also carries `counts`; later pages are one read each, and a
+  search adds one small read of the owner's names. Page and counts are
+  separate statements: a change committed between them can show in one and
+  not yet the other, until its event arrives.
 
 ## Filters
 
@@ -47,7 +50,11 @@ lowercased, at most 8 words. Every word must match, either
 - the start of a word of the title or the block names (template names, slot
   names and file names the artifact's posts used), through the full-text
   index; or
-- part of the machine's name, the agent or the repo, in their own tables.
+- part of the name of the machine, the agent or the repo, ignoring case in
+  any language ("münchen" finds `VM-MÜNCHEN`). These are matched in Go:
+  one small read lists the owner's machines, agents and repos, and the page
+  and counts then filter by the matching ids. SQLite's `lower()` and `LIKE`
+  fold only ASCII, so matching them in SQL would differ between engines.
 
 | Engine | Index |
 |---|---|
@@ -58,8 +65,8 @@ Why full text rather than trigrams: both engines then match the same thing
 (word prefixes), Postgres needs no extension (`pg_trgm` is not available
 everywhere), and SQLite's FTS5 ships in the driver. Trigrams would find the
 middle of words but need three characters and differ between the engines.
-Agents, repos and machines are short names, matched as substrings, so
-handing a thread to another session or renaming a machine rewrites nothing.
+Because names are matched where they live, handing a thread to another
+session or renaming a machine rewrites nothing in the index.
 
 Keeping it current costs the write path little: a post adds its block names
 in Go (`sqlstore.AttachmentNames`, one read and usually no write, as most

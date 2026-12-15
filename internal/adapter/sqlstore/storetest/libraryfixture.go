@@ -190,8 +190,11 @@ func (r refThread) matchesWord(w string) bool {
 			return true
 		}
 	}
-	return strings.Contains(r.machine, w) || strings.Contains(r.agent, w) || strings.Contains(r.repo, w)
+	return containsFold(r.machine, w) || containsFold(r.agent, w) || containsFold(r.repo, w)
 }
+
+// containsFold is whether name holds w (lowercase) in any case.
+func containsFold(name, w string) bool { return strings.Contains(strings.ToLower(name), w) }
 
 func b2i(b bool) int {
 	if b {

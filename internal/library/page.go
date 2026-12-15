@@ -31,7 +31,10 @@ type Filter struct {
 	Also      []string // spec.AlsoPublic, spec.AlsoReadable, spec.AlsoApproved; all must hold
 	// Words are the search terms, lowercased letters and digits; every one
 	// must match the title, a block name, the agent, the machine or the repo.
-	Words    []string
+	Words []string
+	// Places are, per word, the machines, agents and repos whose names it
+	// matches (Places.Match); without them words match text only.
+	Places   []PlaceMatch
 	Archived bool // include archived artifacts
 }
 

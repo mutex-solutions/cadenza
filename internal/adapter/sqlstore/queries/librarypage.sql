@@ -10,3 +10,11 @@ SELECT block_names FROM threads WHERE id = sqlc.arg(id);
 
 -- name: SetBlockNames :exec
 UPDATE threads SET block_names = sqlc.arg(block_names) WHERE id = sqlc.arg(id);
+
+-- name: LibraryPlaces :many
+-- The owner's machine names, agents and repos, which search matches in Go.
+SELECT 'machine' AS kind, m.id AS value, m.name FROM machines m WHERE m.owner_id = sqlc.arg(owner_id)
+UNION ALL
+SELECT DISTINCT 'agent', s.agent, '' FROM agent_sessions s WHERE s.owner_id = sqlc.arg(owner_id)
+UNION ALL
+SELECT DISTINCT 'repo', r.repo, '' FROM agent_sessions r WHERE r.owner_id = sqlc.arg(owner_id);

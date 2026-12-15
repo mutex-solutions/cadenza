@@ -59,7 +59,7 @@ func (b *sqlBuilder) filter(owner string, f library.Filter) string {
 	var w strings.Builder
 	and := func(cond string) { w.WriteString(" AND " + cond) }
 	if len(f.Words) > 0 {
-		and(b.search(owner, f.Words))
+		and(b.search(owner, f.Words, f.Places))
 	}
 	if f.NeedsYou {
 		and(factNeedsYou)
@@ -88,20 +88,50 @@ func (b *sqlBuilder) filter(owner string, f library.Filter) string {
 }
 
 // search is every word matching: the start of a word of the title or the
-// block names (the full-text index), or part of the machine's name, the
-// agent or the repo. Every subquery is independent of the row, so the
-// engine builds each set once per query and a row costs a lookup per set.
-func (b *sqlBuilder) search(owner string, words []string) string {
+// block names (the full-text index), or part of the name of the machine,
+// the agent or the repo (matched in Go beforehand: places[i] is word i's).
+// Every subquery is independent of the row, so the engine builds each set
+// once per query and a row costs a lookup per set.
+func (b *sqlBuilder) search(owner string, words []string, places []library.PlaceMatch) string {
 	conds := make([]string, len(words))
 	for i, w := range words {
-		like := "%" + w + "%" // words hold letters and digits only: nothing to escape or quote
-		conds[i] = "(" + b.textMatch(owner, w) +
-			" OR t.machine_id IN (SELECT mm.id FROM machines mm WHERE mm.owner_id = " + b.arg(owner) +
-			" AND lower(mm.name) LIKE " + b.arg(like) + ")" +
-			" OR t.session_id IN (SELECT ss.id FROM agent_sessions ss WHERE ss.owner_id = " + b.arg(owner) +
-			" AND (lower(ss.agent) LIKE " + b.arg(like) + " OR lower(ss.repo) LIKE " + b.arg(like) + ")))"
+		c := b.textMatch(owner, w)
+		if i < len(places) {
+			c += b.placeMatch(owner, places[i])
+		}
+		conds[i] = "(" + c + ")"
 	}
 	return strings.Join(conds, " AND ")
+}
+
+// placeMatch is " OR …" for the machines, agents and repos a word matched.
+func (b *sqlBuilder) placeMatch(owner string, p library.PlaceMatch) string {
+	var w string
+	if len(p.MachineIDs) > 0 {
+		w += " OR t.machine_id IN (" + b.list(p.MachineIDs) + ")"
+	}
+	if len(p.Agents)+len(p.Repos) == 0 {
+		return w
+	}
+	// Marks in text order: the owner, then the agents, then the repos.
+	w += " OR t.session_id IN (SELECT ss.id FROM agent_sessions ss WHERE ss.owner_id = " + b.arg(owner) + " AND ("
+	var by []string
+	if len(p.Agents) > 0 {
+		by = append(by, "ss.agent IN ("+b.list(p.Agents)+")")
+	}
+	if len(p.Repos) > 0 {
+		by = append(by, "ss.repo IN ("+b.list(p.Repos)+")")
+	}
+	return w + strings.Join(by, " OR ") + "))"
+}
+
+// list is one mark per value, comma-separated.
+func (b *sqlBuilder) list(values []string) string {
+	marks := make([]string, len(values))
+	for i, v := range values {
+		marks[i] = b.arg(v)
+	}
+	return strings.Join(marks, ", ")
 }
 
 // textMatch is a title or block-name word starting with word, through each

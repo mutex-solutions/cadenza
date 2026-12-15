@@ -17,6 +17,8 @@ type Pages interface {
 	// LibraryCounts counts the library per machine and author, with and
 	// without the filter, in one read.
 	LibraryCounts(ctx context.Context, owner kernel.OwnerID, f Filter) ([]CountRow, error)
+	// LibraryPlaces lists the owner's machines, agents and repos.
+	LibraryPlaces(ctx context.Context, owner kernel.OwnerID) (Places, error)
 }
 
 // Stars are the owner's marks on artifacts (R83).

@@ -55,6 +55,26 @@ func (a libraryStore) LibraryCounts(ctx context.Context, owner kernel.OwnerID, f
 	return out, wrap(rows.Err(), "count library")
 }
 
+// LibraryPlaces lists the owner's machines, agents and repos.
+func (a libraryStore) LibraryPlaces(ctx context.Context, owner kernel.OwnerID) (library.Places, error) {
+	rows, err := a.q.LibraryPlaces(ctx, string(owner))
+	if err != nil {
+		return library.Places{}, wrap(err, "list places")
+	}
+	var p library.Places
+	for _, r := range rows {
+		switch r.Kind {
+		case "machine":
+			p.Machines = append(p.Machines, library.Place{ID: r.Value, Name: r.Name})
+		case "agent":
+			p.Agents = append(p.Agents, r.Value)
+		default:
+			p.Repos = append(p.Repos, r.Value)
+		}
+	}
+	return p, nil
+}
+
 // addBlockNames adds a new post's block names to its thread, for search.
 // Most posts repeat blocks their thread has: that costs one read and no write.
 func (r *repo) addBlockNames(ctx context.Context, p *library.Post) error {

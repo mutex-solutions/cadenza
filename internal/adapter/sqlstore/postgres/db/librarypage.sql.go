@@ -39,6 +39,44 @@ func (q *Queries) GetBlockNames(ctx context.Context, id string) (string, error) 
 	return block_names, err
 }
 
+const libraryPlaces = `-- name: LibraryPlaces :many
+SELECT 'machine' AS kind, m.id AS value, m.name FROM machines m WHERE m.owner_id = $1
+UNION ALL
+SELECT DISTINCT 'agent', s.agent, '' FROM agent_sessions s WHERE s.owner_id = $1
+UNION ALL
+SELECT DISTINCT 'repo', r.repo, '' FROM agent_sessions r WHERE r.owner_id = $1
+`
+
+type LibraryPlacesRow struct {
+	Kind  string
+	Value string
+	Name  string
+}
+
+// The owner's machine names, agents and repos, which search matches in Go.
+func (q *Queries) LibraryPlaces(ctx context.Context, ownerID string) ([]LibraryPlacesRow, error) {
+	rows, err := q.db.QueryContext(ctx, libraryPlaces, ownerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LibraryPlacesRow{}
+	for rows.Next() {
+		var i LibraryPlacesRow
+		if err := rows.Scan(&i.Kind, &i.Value, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const removeStar = `-- name: RemoveStar :execrows
 DELETE FROM stars WHERE owner_id = $1 AND artifact_id = $2
 `

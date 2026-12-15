@@ -24,6 +24,14 @@ func (s *Service) Library(ctx context.Context, owner kernel.OwnerID, in spec.Lib
 	if err != nil {
 		return spec.LibraryPage{}, err
 	}
+	if len(f.Words) > 0 {
+		// One small read: names are matched in Go (see Places).
+		places, err := s.store.LibraryPlaces(ctx, owner)
+		if err != nil {
+			return spec.LibraryPage{}, err
+		}
+		f.Places = places.Match(f.Words)
+	}
 	// Taken before reading: whatever commits later is in the events after
 	// it, so a client following them misses nothing (it may see a change
 	// twice, which it applies once).

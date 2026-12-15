@@ -72,7 +72,7 @@ func searchFollowsPlaces(t *testing.T, s Store, fx *libraryFixture) {
 	t.Helper()
 	m, err := s.Access().GetMachine(ctx, owner, fx.machines[1])
 	must(t, err)
-	m.Name = "studio"
+	m.Name = "VM-MÜNCHEN"
 	must(t, s.Access().UpdateMachine(ctx, m))
 	th, err := s.Library().GetThread(ctx, owner, fx.threads[0].id) // claude-code in acme/shop on vm0
 	must(t, err)
@@ -84,13 +84,13 @@ func searchFollowsPlaces(t *testing.T, s Store, fx *libraryFixture) {
 			r.sessionID, r.agent, r.repo = th.SessionID, "codex", "acme/api"
 		}
 		if r.machineID == m.ID {
-			r.machine = "studio"
+			r.machine = m.Name
 		}
 	}
-	for _, q := range []string{"studio", "tud", "macbook", "codex", "api", "shop", "claude"} {
+	for _, q := range []string{"münchen", "MÜNCHEN", "vm-mün", "ünch", "macbook", "codex", "api", "shop", "claude"} {
 		checkFilter(t, s, fx, library.Filter{Words: library.SearchWords(q), Archived: true})
 	}
-	if ids := walk(t, s, library.Filter{Words: library.SearchWords("codex api"), Archived: true}, 50); !slices.Contains(ids, th.ID) {
+	if ids := walk(t, s, resolve(t, s, library.Filter{Words: library.SearchWords("codex api"), Archived: true}), 50); !slices.Contains(ids, th.ID) {
 		t.Fatal("a thread handed to another session is not found at its new place")
 	}
 }
@@ -100,6 +100,7 @@ func searchFollowsPlaces(t *testing.T, s Store, fx *libraryFixture) {
 func checkFilter(t *testing.T, s Store, fx *libraryFixture, f library.Filter) int {
 	t.Helper()
 	want, wantCounts := fx.expect(f)
+	f = resolve(t, s, f)
 	got := walk(t, s, f, 3)
 	if !slices.Equal(got, want) {
 		t.Fatalf("filter %+v: pages give %v, want %v", f, got, want)
@@ -110,6 +111,18 @@ func checkFilter(t *testing.T, s Store, fx *libraryFixture, f library.Filter) in
 		t.Fatalf("filter %+v: counts %+v, want %+v", f, c, wantCounts)
 	}
 	return len(want)
+}
+
+// resolve matches f's words against the owner's machines, agents and repos,
+// as the service does before reading a page.
+func resolve(t *testing.T, s Store, f library.Filter) library.Filter {
+	t.Helper()
+	if len(f.Words) > 0 {
+		places, err := s.Library().LibraryPlaces(ctx, owner)
+		must(t, err)
+		f.Places = places.Match(f.Words)
+	}
+	return f
 }
 
 // walk returns the ids of every page of f, failing on a repeated id.
