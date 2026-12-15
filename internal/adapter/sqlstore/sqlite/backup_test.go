@@ -70,7 +70,7 @@ func TestRestoreChecksTheCopy(t *testing.T) {
 	for i := 4096; i < len(b); i++ { // keep the header page, wreck the rest
 		b[i] ^= 0x5a
 	}
-	if err := os.WriteFile(bad, b, 0o600); err != nil {
+	if err := os.WriteFile(bad, b, 0o600); err != nil { //nolint:gosec // a test file in a temp folder
 		t.Fatal(err)
 	}
 	if err := Restore(context.Background(), bad, filepath.Join(t.TempDir(), "x.db"), v, false); err == nil {

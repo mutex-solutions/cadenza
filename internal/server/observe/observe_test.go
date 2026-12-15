@@ -2,6 +2,7 @@ package observe
 
 import (
 	"bytes"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -169,7 +170,7 @@ func TestHandlerRecoversPanics(t *testing.T) {
 		}
 	}
 	defer func() {
-		if p := recover(); p != http.ErrAbortHandler {
+		if p, _ := recover().(error); !errors.Is(p, http.ErrAbortHandler) {
 			t.Fatalf("ErrAbortHandler must pass through: %v", p)
 		}
 	}()
