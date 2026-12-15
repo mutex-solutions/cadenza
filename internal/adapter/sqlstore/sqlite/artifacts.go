@@ -60,6 +60,11 @@ func (r *repo) DeleteDraft(ctx context.Context, owner kernel.OwnerID, id string)
 	return wrap(r.q.DeleteDraft(ctx, db.DeleteDraftParams{OwnerID: string(owner), ID: id}), "delete draft")
 }
 
+func (r *repo) CountDrafts(ctx context.Context, owner kernel.OwnerID) (int, error) {
+	n, err := r.q.CountDrafts(ctx, string(owner))
+	return int(n), wrap(err, "count drafts")
+}
+
 func (r *repo) ListDrafts(ctx context.Context, owner kernel.OwnerID) ([]library.Draft, error) {
 	xs, err := r.q.ListDrafts(ctx, string(owner))
 	if err != nil {

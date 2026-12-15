@@ -64,17 +64,29 @@ func (s *Service) draftFor(ctx context.Context, r Repo, owner kernel.OwnerID, in
 		}
 		d, err = r.ArtifactDraft(ctx, owner, in.ArtifactID)
 		if kernel.Is(err, kernel.KindNotFound) {
-			d, err = NewDraft(owner, in.ArtifactID, c, now)
-			return d, true, err
+			return newDraft(ctx, r, owner, in.ArtifactID, c, now)
 		}
 	default:
-		d, err = NewDraft(owner, "", c, now)
-		return d, true, err
+		return newDraft(ctx, r, owner, "", c, now)
 	}
 	if err != nil {
 		return nil, false, err
 	}
 	return d, false, d.Update(c, now)
+}
+
+// newDraft starts a draft, if the owner has fewer than spec.MaxDrafts.
+func newDraft(ctx context.Context, r Repo, owner kernel.OwnerID, artifactID string, c DraftContent, now time.Time) (*Draft, bool, error) {
+	n, err := r.CountDrafts(ctx, owner)
+	if err != nil {
+		return nil, false, err
+	}
+	if n >= spec.MaxDrafts {
+		return nil, false, kernel.Conflict("you have %d drafts, the most Cadenza keeps", n).
+			WithFix("publish or discard some drafts, then start a new one")
+	}
+	d, err := NewDraft(owner, artifactID, c, now)
+	return d, true, err
 }
 
 // canvasToDraft checks that a draft may change artifactID: it must be one of

@@ -1,6 +1,7 @@
 package library_test
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -247,6 +248,37 @@ func TestDroppedFilesCloseWithTheVersion(t *testing.T) {
 	_, err = f.Library.Show(ctx, f.a, spec.ShowInput{Title: "Copy", RetryID: "copy", Attachments: []spec.Attachment{{File: &img}}})
 	if !kernel.Is(err, kernel.KindInvalid) {
 		t.Fatalf("nor can an agent attach it: %v", err)
+	}
+}
+
+// Drafts are capped per owner, and the list holds every one of them
+// (Fable's review of #49).
+func TestDraftCap(t *testing.T) {
+	f := setup(t)
+	c := f.canvas(t, "Plan", "Ship")
+	for i := range spec.MaxDrafts {
+		if _, err := f.Library.SaveDraft(ctx, f.owner, spec.DraftInput{Title: fmt.Sprint("Draft ", i)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := f.Library.SaveDraft(ctx, f.owner, spec.DraftInput{Title: "One more"}); !kernel.Is(err, kernel.KindConflict) {
+		t.Fatalf("a new draft past the cap: %v", err)
+	}
+	if _, err := f.Library.SaveDraft(ctx, f.owner, spec.DraftInput{ArtifactID: c.ArtifactID, Title: "Plan"}); !kernel.Is(err, kernel.KindConflict) {
+		t.Fatalf("a canvas's new draft past the cap: %v", err)
+	}
+	ds, err := f.Library.Drafts(ctx, f.owner)
+	if err != nil || len(ds.Drafts) != spec.MaxDrafts {
+		t.Fatalf("the list holds all %d drafts: %d %v", spec.MaxDrafts, len(ds.Drafts), err)
+	}
+	if _, err := f.Library.SaveDraft(ctx, f.owner, spec.DraftInput{ID: ds.Drafts[0].ID, Title: "Still saves"}); err != nil {
+		t.Fatalf("saving into an existing draft: %v", err)
+	}
+	if err := f.Library.DiscardDraft(ctx, f.owner, ds.Drafts[1].ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Library.SaveDraft(ctx, f.owner, spec.DraftInput{Title: "Room again"}); err != nil {
+		t.Fatalf("after a discard: %v", err)
 	}
 }
 

@@ -20,9 +20,13 @@ WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 DELETE FROM drafts WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 
 -- name: ListDrafts :many
--- What the library lists of each draft: never the body or files.
+-- What the library lists of each draft: never the body or files. Every
+-- draft: spec.MaxDrafts bounds them.
 SELECT id, artifact_id, title, created_at, updated_at FROM drafts WHERE owner_id = sqlc.arg(owner_id)
-ORDER BY updated_at DESC, id DESC LIMIT 500;
+ORDER BY updated_at DESC, id DESC;
+
+-- name: CountDrafts :one
+SELECT CAST(COUNT(*) AS BIGINT) FROM drafts WHERE owner_id = sqlc.arg(owner_id);
 
 -- name: RecordDeletedArtifact :exec
 INSERT INTO deleted_artifacts (owner_id, artifact_id, kind, deleted_at)

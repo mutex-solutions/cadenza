@@ -17,9 +17,10 @@ type Drafts interface {
 	ArtifactDraft(ctx context.Context, owner kernel.OwnerID, artifactID string) (*Draft, error)
 	UpdateDraft(ctx context.Context, d *Draft) error
 	DeleteDraft(ctx context.Context, owner kernel.OwnerID, id string) error
-	// ListDrafts lists the owner's drafts, newest change first, at most
-	// 500, without their body and files.
+	// ListDrafts lists all the owner's drafts, newest change first,
+	// without their body and files.
 	ListDrafts(ctx context.Context, owner kernel.OwnerID) ([]Draft, error)
+	CountDrafts(ctx context.Context, owner kernel.OwnerID) (int, error)
 }
 
 // Removal is deleting an artifact and what goes with it, in one

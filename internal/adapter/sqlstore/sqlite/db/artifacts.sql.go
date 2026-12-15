@@ -104,6 +104,17 @@ func (q *Queries) CountDeletedArtifact(ctx context.Context, arg CountDeletedArti
 	return column_1, err
 }
 
+const countDrafts = `-- name: CountDrafts :one
+SELECT CAST(COUNT(*) AS BIGINT) FROM drafts WHERE owner_id = ?1
+`
+
+func (q *Queries) CountDrafts(ctx context.Context, ownerID string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countDrafts, ownerID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const createDraft = `-- name: CreateDraft :exec
 
 INSERT INTO drafts (id, owner_id, artifact_id, title, body, files, created_at, updated_at)
@@ -245,7 +256,7 @@ func (q *Queries) GetDraft(ctx context.Context, arg GetDraftParams) (Draft, erro
 
 const listDrafts = `-- name: ListDrafts :many
 SELECT id, artifact_id, title, created_at, updated_at FROM drafts WHERE owner_id = ?1
-ORDER BY updated_at DESC, id DESC LIMIT 500
+ORDER BY updated_at DESC, id DESC
 `
 
 type ListDraftsRow struct {
@@ -256,7 +267,8 @@ type ListDraftsRow struct {
 	UpdatedAt  int64
 }
 
-// What the library lists of each draft: never the body or files.
+// What the library lists of each draft: never the body or files. Every
+// draft: spec.MaxDrafts bounds them.
 func (q *Queries) ListDrafts(ctx context.Context, ownerID string) ([]ListDraftsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listDrafts, ownerID)
 	if err != nil {

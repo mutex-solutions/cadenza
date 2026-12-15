@@ -17,6 +17,10 @@ const (
 // MaxCanvasBody is the longest canvas body, in characters.
 const MaxCanvasBody = 100000
 
+// MaxDrafts is how many canvas drafts one owner may keep at once; the
+// drafts list always holds all of them.
+const MaxDrafts = 200
+
 // Events about the owner's artifacts. The event's thread is the artifact.
 const (
 	// EventArtifactPublished is a new version (ref: its post), or an
