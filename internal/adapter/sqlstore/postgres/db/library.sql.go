@@ -1107,6 +1107,26 @@ func (q *Queries) LockQuestionThread(ctx context.Context, questionID string) err
 	return err
 }
 
+const lockThread = `-- name: LockThread :execrows
+UPDATE threads SET next_seq = next_seq WHERE owner_id = $1 AND id = $2
+`
+
+type LockThreadParams struct {
+	OwnerID string
+	ID      string
+}
+
+// Takes the thread's row lock until the transaction ends (a write to the
+// row, which both engines hold until commit), so a change read after it
+// and written back can't undo another change made meanwhile.
+func (q *Queries) LockThread(ctx context.Context, arg LockThreadParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, lockThread, arg.OwnerID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const markDelivered = `-- name: MarkDelivered :execrows
 UPDATE replies SET delivered_at = $1
 WHERE owner_id = $2 AND session_id = $3 AND seq <= $4 AND delivered_at IS NULL

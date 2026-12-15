@@ -34,13 +34,14 @@ func (s *Service) SetPublished(ctx context.Context, owner kernel.OwnerID, id str
 }
 
 // ownerChange runs one change the owner makes to a thread in a
-// transaction: load it, apply change, save it and record an event of kind.
+// transaction: load it under its row lock, apply change, save it and record
+// an event of kind.
 // A change that reports nothing changed saves and records nothing.
 func (s *Service) ownerChange(ctx context.Context, owner kernel.OwnerID, id, kind string,
 	change func(t *Thread, now time.Time) (bool, error)) error {
 	now := s.clock.Now()
 	return s.tx(ctx, func(r Repo, rec *recorder) error {
-		t, err := r.GetThread(ctx, owner, id)
+		t, err := r.GetThreadForUpdate(ctx, owner, id)
 		if err != nil {
 			return err
 		}
@@ -65,7 +66,7 @@ func (s *Service) ownerChange(ctx context.Context, owner kernel.OwnerID, id, kin
 func (s *Service) Delete(ctx context.Context, owner kernel.OwnerID, id string) error {
 	now := s.clock.Now()
 	return s.tx(ctx, func(r Repo, rec *recorder) error {
-		t, err := r.GetThread(ctx, owner, id)
+		t, err := r.GetThreadForUpdate(ctx, owner, id)
 		if err != nil {
 			return err
 		}

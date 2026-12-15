@@ -80,7 +80,7 @@ func (s *Service) draftFor(ctx context.Context, r Repo, owner kernel.OwnerID, in
 // canvasToDraft checks that a draft may change artifactID: it must be one of
 // the owner's canvases. Uploads have no drafts; agents' work is theirs.
 func canvasToDraft(ctx context.Context, r Repo, owner kernel.OwnerID, artifactID string) error {
-	t, err := r.GetThread(ctx, owner, artifactID)
+	t, err := r.GetThreadForUpdate(ctx, owner, artifactID)
 	if err != nil {
 		return err
 	}

@@ -19,6 +19,11 @@ import (
 type Repo interface {
 	CreateThread(ctx context.Context, t *Thread) error
 	GetThread(ctx context.Context, owner kernel.OwnerID, id string) (*Thread, error)
+	// GetThreadForUpdate is GetThread holding the thread's row lock until
+	// the transaction ends: a change read through it and written back can't
+	// undo, or be undone by, another change made meanwhile (Postgres runs
+	// transactions side by side; SQLite one at a time).
+	GetThreadForUpdate(ctx context.Context, owner kernel.OwnerID, id string) (*Thread, error)
 	UpdateThread(ctx context.Context, t *Thread) error
 	// LatestOpenThread is the session's most recently updated open thread.
 	LatestOpenThread(ctx context.Context, owner kernel.OwnerID, sessionID string) (*Thread, error)

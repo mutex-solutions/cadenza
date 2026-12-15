@@ -158,7 +158,7 @@ func (s *Service) AddReply(ctx context.Context, owner kernel.OwnerID, in spec.Re
 		if in.Spot != nil && (in.Spot.Attachment < 0 || in.Spot.Attachment >= len(p.Attachments)) {
 			return kernel.Invalid("spot points at attachment %d; the post has %d", in.Spot.Attachment, len(p.Attachments))
 		}
-		t, err := r.GetThread(ctx, owner, p.ThreadID)
+		t, err := r.GetThreadForUpdate(ctx, owner, p.ThreadID)
 		if err != nil {
 			return err
 		}
@@ -220,7 +220,7 @@ func checkReplyKind(in spec.ReplyInput) error {
 // devices learn of it on their next reload.
 func (s *Service) MarkRead(ctx context.Context, owner kernel.OwnerID, id string) error {
 	return s.store.InTx(ctx, func(r Repo) error {
-		t, err := r.GetThread(ctx, owner, id)
+		t, err := r.GetThreadForUpdate(ctx, owner, id)
 		if err != nil {
 			return err
 		}

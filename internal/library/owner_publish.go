@@ -94,7 +94,7 @@ func (s *Service) draftCanvas(ctx context.Context, r Repo, read *Draft, now time
 		t, err := NewOwnerArtifact(d.Owner, spec.KindCanvas, d.Title, now)
 		return t, true, err
 	}
-	t, err := r.GetThread(ctx, d.Owner, d.ArtifactID)
+	t, err := r.GetThreadForUpdate(ctx, d.Owner, d.ArtifactID)
 	return t, false, err
 }
 

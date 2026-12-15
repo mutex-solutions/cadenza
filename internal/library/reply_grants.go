@@ -57,7 +57,7 @@ func (s *Service) grantAttached(ctx context.Context, r Repo, rec *recorder, t *T
 			WithFix("send the reply without attached artifacts")
 	}
 	for _, id := range rep.Artifacts {
-		a, err := r.GetThread(ctx, rep.Owner, id)
+		a, err := r.GetThreadForUpdate(ctx, rep.Owner, id)
 		if kernel.Is(err, kernel.KindNotFound) {
 			return kernel.NotFound("artifact %s not found", id).WithFix("attach one of your uploads or canvases")
 		}

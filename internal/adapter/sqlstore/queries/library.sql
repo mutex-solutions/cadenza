@@ -8,6 +8,12 @@ VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(session_id), sqlc.arg(machine
 -- name: GetThread :one
 SELECT * FROM threads WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 
+-- name: LockThread :execrows
+-- Takes the thread's row lock until the transaction ends (a write to the
+-- row, which both engines hold until commit), so a change read after it
+-- and written back can't undo another change made meanwhile.
+UPDATE threads SET next_seq = next_seq WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
+
 -- name: UpdateThread :exec
 UPDATE threads SET session_id = sqlc.arg(session_id), title = sqlc.arg(title), status = sqlc.arg(status),
   next_seq = sqlc.arg(next_seq), updated_at = sqlc.arg(updated_at), read_at = sqlc.arg(read_at),

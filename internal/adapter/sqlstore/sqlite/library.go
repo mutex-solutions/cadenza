@@ -63,6 +63,18 @@ func (r *repo) GetThread(ctx context.Context, owner kernel.OwnerID, id string) (
 	return toThread(t), nil
 }
 
+// GetThreadForUpdate locks the thread's row, then reads it.
+func (r *repo) GetThreadForUpdate(ctx context.Context, owner kernel.OwnerID, id string) (*library.Thread, error) {
+	n, err := r.q.LockThread(ctx, db.LockThreadParams{OwnerID: string(owner), ID: id})
+	if err != nil {
+		return nil, wrap(err, "lock thread")
+	}
+	if n == 0 {
+		return nil, kernel.NotFound("thread %s not found", id)
+	}
+	return r.GetThread(ctx, owner, id)
+}
+
 func (r *repo) UpdateThread(ctx context.Context, t *library.Thread) error {
 	return wrap(r.q.UpdateThread(ctx, db.UpdateThreadParams{ID: t.ID, SessionID: t.SessionID, Title: t.Title, Status: t.Status,
 		NextSeq: int64(t.NextSeq), UpdatedAt: ms(t.UpdatedAt), ReadAt: ms(t.ReadAt), Unpublished: t.Unpublished}), "update thread")

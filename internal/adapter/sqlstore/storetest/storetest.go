@@ -79,6 +79,7 @@ func Run(t *testing.T, open func(t *testing.T) Store) {
 		"Drafts":              testDrafts,
 		"DeletedArtifacts":    testDeletedArtifacts,
 		"ReplyArtifacts":      testReplyArtifacts,
+		"OwnerChangeRaces":    testOwnerChangeRaces,
 	}
 	for name, fn := range tests {
 		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
