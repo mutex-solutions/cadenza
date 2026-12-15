@@ -344,7 +344,7 @@ linters:
       - path: internal/spec/spec_test\.go$
         linters: [gocyclo]
         text: 'of func `(TestEndpointsAreWellFormed)` is high'
-      - path: internal/template/check\.go$
+      - path: internal/template/check(_[a-z]+)?\.go$
         linters: [gocyclo]
         text: 'of func `(checkBlock|checkChoices|checkMetrics|checkTable)` is high'
       - path: internal/template/definition\.go$
