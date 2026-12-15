@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { NOT_A_LINK, linkOutcome, parseLink, type Client } from "@cadenza/core";
-import { navigate, threadPath } from "../../app/router.tsx";
+import { artifactPath, navigate } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
 import { ErrorText } from "../../components/ErrorText.tsx";
 import { useAction } from "../../lib/useAsync.ts";
@@ -13,7 +13,7 @@ export async function resolveLink(client: Client, raw: string): Promise<LinkResu
   const link = parseLink(raw);
   if (!link) return { message: NOT_A_LINK };
   const out = linkOutcome(await client.call("link-resolve", { query: { url: link.url } }));
-  if ("open" in out) return { path: threadPath(out.open) };
+  if ("open" in out) return { path: artifactPath(out.open) };
   if ("visit" in out) return { href: out.visit };
   return { message: out.message };
 }
@@ -45,7 +45,7 @@ export default function OpenLinkPage({
     void open.run(value);
   };
   return (
-    <div className="page-narrow stack">
+    <div className="legacy page-narrow stack">
       <h1>Open a link</h1>
       <form className="panel" onSubmit={submit}>
         <div className="field">

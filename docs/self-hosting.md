@@ -51,6 +51,7 @@ All settings are environment variables.
 |---|---|---|
 | `CADENZA_PUBLIC_URL` | `http://localhost:8080` | The address phones and agents use. Links and cookies depend on it. |
 | `CADENZA_ADDR` | `:8080` | Listen address. |
+| `CADENZA_MODE` | `local` if the URL and listen address are private, else `public` | `local` or `public`; see [Local mode](#local-mode). |
 | `CADENZA_DATA_DIR` | `./data` | Local files: the SQLite database and trial-mode uploads. |
 | `CADENZA_DATABASE` | `sqlite:$CADENZA_DATA_DIR/cadenza.db` | `sqlite:<path>` or `postgres://user:pass@host/db`. |
 | `CADENZA_S3_BUCKET` | (empty: trial mode) | Bucket for files. Setting it turns on S3. |
@@ -71,6 +72,63 @@ All settings are environment variables.
 | `CADENZA_METRICS_TOKEN` | (empty: `/metrics` off) | Turns on `/metrics` for scrapers that send it as a Bearer token. At least 16 characters. |
 | `CADENZA_LOG_FORMAT` | `text` | `json` for one JSON object per line (log shippers). |
 | `CADENZA_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |
+| `CADENZA_WEB_URL` | `CADENZA_PUBLIC_URL` | Where people open the web app. Another origin turns on the split shape (below). |
+| `CADENZA_CORS_ORIGINS` | | More web origins allowed to call the API from a browser, comma-separated (preview deploys). |
+| `CADENZA_TERMS_URL`, `CADENZA_TERMS_VERSION` | | Your terms of service and their version. Set both or neither; with them, first-run setup (and sign-up, once accounts land) needs the current version accepted, and the server records who accepted which version. Bump the version when people must accept again. |
+| `CADENZA_PRIVACY_URL`, `CADENZA_SUPPORT_URL`, `CADENZA_STATUS_URL` | | Links the apps show: your privacy policy, support (`https://` or `mailto:`) and status page. |
+
+## One port, or web and API on separate domains
+
+By default one program on one port serves everything: the web app at `/`, the API under `/v1/`, agents at
+`/mcp`. To put the web app somewhere else (Cloudflare Pages, any static host) and keep the API on its own domain
+(ADR-0020):
+
+1. Build the web app once (`cd web && pnpm --filter @cadenza/web build`) and replace `dist/config.js` with
+   `window.cadenzaConfig = { apiUrl: "https://cadenza-api.example.com" };`. The same build works everywhere; only
+   this file changes. `deploy/hosted/pages/build.sh` does both for Cloudflare Pages.
+2. Run the server with `CADENZA_PUBLIC_URL=https://cadenza-api.example.com` (what the CLI, phones and agents use)
+   and `CADENZA_WEB_URL=https://cadenza.example.com`.
+
+The server then allows the web app's origin to call the API with its sign-in cookie, refuses writes that a
+browser sends from any other origin, links to artifacts on the web app's address, and sends browsers that open the
+API's address to the web app. **Use two names under one parent domain** (`cadenza.example.com` and
+`cadenza-api.example.com`): browsers count them as the same site, so the sign-in cookie keeps its `SameSite`
+protection. Fully unrelated domains are not supported by the web app yet. Allow the web app's origin in your
+object store's CORS rule too.
+
+`deploy/local-hosted/` runs this shape on one machine with local HTTPS, and `deploy/hosted/` is how
+cadenza.mutex.solutions runs it.
+
+## Reports and takedowns
+
+A server open to the public gets reports. Anyone can report a page or file on it at `<web app>/report` (a
+copyright takedown notice or an abuse report); nothing changes until you decide. As the owner, list them with
+`GET /v1/reports` and decide with `POST /v1/reports/{id}/decide` and `{"action": "disable" | "reject" | "restore" |
+"uphold", "note": "…"}`. Disabled content answers `451` with a link to the counter-notice form
+(`<web app>/report/counter`); after a counter-notice the content may be restored once 10 business days have passed,
+unless the reporter went to court (uphold). `/metrics` has `cadenza_reports_open` and
+`cadenza_takedowns_restore_due` for alerts. [docs/hosted/runbook.md](hosted/runbook.md) has the operator's steps.
+
+## Local mode
+
+Local mode is one person's server on a private network: loopback, home networks (10/8, 172.16/12, 192.168/16,
+IPv6 ULA) and Tailscale (100.64/10, `*.ts.net`). With `CADENZA_MODE=local` the server refuses to start if
+`CADENZA_PUBLIC_URL` or `CADENZA_ADDR` is a public address, and it refuses every request that comes from, or was
+forwarded (`X-Forwarded-For`, `Forwarded`, …) from, a public address. Unset, the mode is `local` when both
+settings are private and `public` otherwise, so a server already on the internet keeps working after an upgrade.
+
+A new phone or browser connects once by approval: it asks to connect and shows a code, and you approve the code
+in the app on a device you already use (Settings, Your devices), or on the server's own computer:
+
+```sh
+cadenza-server device list            # phones and browsers waiting, with their codes
+cadenza-server device approve KQ7-4XM
+cadenza-server device deny KQ7-4XM
+```
+
+These commands talk to the running server with a key it writes to `$CADENZA_DATA_DIR/console.key` at start
+(readable only by the account running the server), so run them as that account with the same configuration.
+Approved devices are listed in the app and can be removed, which signs them out. The owner password keeps working.
 
 ## Notifications
 
@@ -106,7 +164,8 @@ and `CADENZA_APPLE_APP_ID` variables above; without them the well-known files an
   this at startup and tells you the fix if someone changed it.
 - `cadenza-server owner reset-password` sets a new owner password (reads it from stdin). Stop the server first:
   like a second server, it needs the database to itself.
-- Back up regularly; see [Backups](#backups).
+- Back up regularly; see [Backups](#backups) and the short checklist in [backups.md](backups.md).
+- Sizes and rates the server is measured for, and when to move to Postgres: [limits.md](limits.md).
 - The change log keeps 30 days; apps that were offline longer reload everything.
 
 ## Backups
@@ -146,6 +205,12 @@ same volume and environment, e.g.
   Files are **merged**, not replaced: files already in the folder stay, since a file's name is its content.
 - **Test your backups:** restore one into a scratch data folder (`CADENZA_DATA_DIR=/tmp/check cadenza-server
   restore …`) now and then. CI runs the same drill on SQLite and Postgres for every change.
+
+## Share hosts
+
+> **Lands with v0.2.x** (planned for v0.2.2). A private server publishes public links through a share host: another
+> Cadenza server in Public mode that keeps frozen copies. Any server you run in Public mode can be one. See
+> [share hosts](share-hosts.md), and [limits](limits.md) for when to run it on Postgres.
 
 ## Health, logs and metrics
 

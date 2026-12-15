@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeServices, renderWith } from "../../test/helpers.tsx";
+import { AddMenu } from "../artifact/AddMenu.tsx";
 import { isPhoneBrowser, OpenInCadenza } from "./OpenInCadenza.tsx";
 import OpenLinkPage, { resolveLink } from "./OpenLink.tsx";
 
@@ -65,5 +66,15 @@ describe("Open in Cadenza", () => {
     expect(screen.getByRole("link", { name: "Open in Cadenza" }).getAttribute("href")).toBe(
       "cadenza://open?url=https%3A%2F%2Fc.example.com%2Fa%2Ft_1",
     );
+  });
+});
+
+describe("the + menu", () => {
+  it("offers Open a link", async () => {
+    const { services } = makeServices({});
+    renderWith(<AddMenu />, services);
+    fireEvent.click(screen.getByRole("button", { name: "Add a canvas or files" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Open a link/ }));
+    expect(location.pathname).toBe("/open");
   });
 });

@@ -27,7 +27,8 @@ func (a Actor) viewer() permission.Viewer {
 
 // Artifact describes the thread for the permission check.
 func (t *Thread) Artifact() permission.Artifact {
-	return permission.Artifact{ID: t.ID, Owner: t.Owner, Author: permission.Author(t.Author), MachineID: t.MachineID, SessionID: t.SessionID}
+	return permission.Artifact{ID: t.ID, Owner: t.Owner, Author: permission.Author(t.Author), MachineID: t.MachineID, SessionID: t.SessionID,
+		Unpublished: t.Unpublished}
 }
 
 // Artifacts describes the library's artifacts to the permission context,
@@ -265,7 +266,8 @@ func (s *Service) listVisible(ctx context.Context, a Actor, p *permission.Policy
 
 // entry is a listed artifact as an agent sees it.
 func entry(r ThreadRow, d permission.Decision) spec.ArtifactEntry {
-	e := spec.ArtifactEntry{ID: r.ID, Title: r.Title, Author: r.Author, UpdatedAt: kernel.Millis(r.UpdatedAt), Access: spec.AccessAsk}
+	e := spec.ArtifactEntry{ID: r.ID, Title: r.Title, Author: r.Author, UpdatedAt: kernel.Millis(r.UpdatedAt), Access: spec.AccessAsk,
+		Kind: r.Kind, Version: r.Posts}
 	if r.Author == spec.AuthorAgent {
 		e.Agent, e.Machine = r.Agent, r.MachineName
 	}
@@ -302,7 +304,7 @@ func (s *Service) ReadArtifact(ctx context.Context, a Actor, id string) (spec.Ar
 	}
 	out := spec.ArtifactContent{Artifact: entry(*row, permission.Read), Version: latestVersion(posts),
 		Posts: make([]spec.PostView, 0, len(posts))}
-	for _, p := range posts {
+	for _, p := range published(row.Thread, posts) {
 		out.Posts = append(out.Posts, postView(p))
 	}
 	return out, nil
@@ -311,6 +313,16 @@ func (s *Service) ReadArtifact(ctx context.Context, a Actor, id string) (spec.Ar
 // AccessRequestState is where the agent's own access request stands.
 func (s *Service) AccessRequestState(ctx context.Context, a Actor, id string) (spec.OpenRequestOutput, error) {
 	return s.perms.RequestState(ctx, a.viewer(), id)
+}
+
+// published is what an agent reads of t's posts: every round of an
+// agent's work, and only the latest version of the owner's upload or
+// canvas (R3). Earlier versions stay, for the owner.
+func published(t Thread, posts []Post) []Post {
+	if !t.OwnerMade() || len(posts) == 0 {
+		return posts
+	}
+	return posts[len(posts)-1:]
 }
 
 // RequestAccess is the agent asking the owner to read an artifact (R8).
@@ -336,14 +348,12 @@ func (s *Service) AgentFileURL(ctx context.Context, a Actor, sha256 string) (spe
 	if err != nil {
 		return spec.FileURL{}, err
 	}
-	threads, err := s.store.FileThreads(ctx, a.Owner, sha256)
+	ok, err := s.fileReadable(ctx, p, a.Owner, sha256)
 	if err != nil {
 		return spec.FileURL{}, err
 	}
-	for i := range threads {
-		if p.Decide(threads[i].Artifact()) == permission.Read {
-			return s.files.DownloadURL(ctx, a.Owner, sha256)
-		}
+	if !ok {
+		return spec.FileURL{}, kernel.NotFound("file not found")
 	}
-	return spec.FileURL{}, kernel.NotFound("file not found")
+	return s.files.DownloadURL(ctx, a.Owner, sha256)
 }

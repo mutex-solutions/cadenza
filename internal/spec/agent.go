@@ -122,7 +122,10 @@ type Response struct {
 	Spot       *Spot           `json:"spot,omitempty"`
 	Files      []ResponseFile  `json:"files,omitempty"`
 	Extra      json.RawMessage `json:"extra,omitempty"`
-	CreatedAt  int64           `json:"created_at"`
+	// Artifacts are the owner's artifacts attached to the reply. Your
+	// machine can read them now: open each one by its id.
+	Artifacts []string `json:"artifacts,omitempty"`
+	CreatedAt int64    `json:"created_at"`
 }
 
 // ResponseFile is a file the owner attached. The server gives a signed URL;
@@ -204,6 +207,12 @@ type ThreadSummary struct {
 	Open      int    `json:"open_questions"`
 	Unread    bool   `json:"unread,omitempty"`
 	UpdatedAt int64  `json:"updated_at"`
+	// Kind is post, upload or canvas. For an upload or a canvas, Posts is
+	// the number of published versions.
+	Kind string `json:"kind"`
+	// Unpublished: the owner took the artifact back; agents see nothing of
+	// it until it is published again.
+	Unpublished bool `json:"unpublished,omitempty"`
 }
 
 // ThreadList is a page of threads.

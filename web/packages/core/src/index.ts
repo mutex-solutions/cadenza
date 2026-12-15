@@ -12,3 +12,52 @@ export type { BrowserImageDeps, ConvertedImage, ImageConverter } from "./image.t
 export { NOT_A_LINK, linkOutcome, openInAppUrl, parseLink } from "./links.ts";
 export type { LinkKind, LinkOutcome, ParsedLink } from "./links.ts";
 export { agentLabel, clock, fileSize, postLabel, statusLabel, timeAgo } from "./format.ts";
+export * from "./artifact/index.ts";
+export { ACCESS_LEVELS, DEFAULT_LEVEL, levelChangedMessage, levelTitle, narrowingNote } from "./settings/levels.ts";
+export type { AccessLevel } from "./settings/levels.ts";
+export {
+  codeComplete,
+  machineLine,
+  muteFor,
+  muteLine,
+  normalizeCode,
+  pairFromLink,
+  sessionLine,
+  sessionLabel,
+  sessionsOn,
+  shortPath,
+} from "./settings/machines.ts";
+export { grantRemovedMessage, grantedArtifacts, groupGrants, muteName, requestLine, subjectName, titleOf } from "./settings/permissions.ts";
+export type { PermissionGroup, PermissionNames, PermissionRow } from "./settings/permissions.ts";
+export { SettingsStore, settingsEvent } from "./settings/store.ts";
+export type { SettingsState } from "./settings/store.ts";
+export {
+  ALSO_OPTIONS,
+  GROUP_OPTIONS,
+  NO_FILTERS,
+  WHO_OPTIONS,
+  isFiltered,
+  menuFilterCount,
+  toQuery,
+  toggleAlso,
+} from "./library/filters.ts";
+export type { Also, GroupBy, LibraryFilters, Who } from "./library/filters.ts";
+export { buildSections, rowOrder } from "./library/sections.ts";
+export type { Section, SessionBlock } from "./library/sections.ts";
+export {
+  agentInitials,
+  emptyText,
+  filterTags,
+  removeTag,
+  resultCount,
+  rowFlag,
+  rowLabel,
+  rowWhat,
+  shortAgo,
+  shortSession,
+  spokenAgo,
+  tabTitle,
+} from "./library/wording.ts";
+export type { FilterTag } from "./library/wording.ts";
+export { LibraryStore } from "./library/store.ts";
+export type { LibraryState, LibraryStoreOptions } from "./library/store.ts";

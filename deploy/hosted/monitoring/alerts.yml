@@ -1,0 +1,83 @@
+# Alerts for the hosted service. severity "page" wakes the on-call person;
+# "ticket" waits for working hours. Every alert links to its runbook section.
+# A Go test checks that every cadenza_* metric named here exists in /metrics.
+groups:
+  - name: cadenza-availability
+    rules:
+      - alert: CadenzaDown
+        expr: up{job="cadenza"} == 0 or probe_success{instance=~".*/healthz"} == 0
+        for: 2m
+        labels: {severity: page}
+        annotations:
+          summary: "The Cadenza API is not answering"
+          runbook: docs/hosted/runbook.md#cadenzadown
+      - alert: WebAppDown
+        expr: probe_success{instance="https://cadenza.mutex.solutions/"} == 0
+        for: 5m
+        labels: {severity: page}
+        annotations:
+          summary: "The web app on Cloudflare Pages is not answering"
+          runbook: docs/hosted/runbook.md#webappdown
+      - alert: HealthzFailing
+        expr: probe_http_status_code{instance=~".*/healthz"} == 503
+        for: 2m
+        labels: {severity: page}
+        annotations:
+          summary: "/healthz says the database or file storage is failing"
+          runbook: docs/hosted/runbook.md#healthzfailing
+
+  - name: cadenza-performance
+    rules:
+      - alert: HighErrorRate
+        expr: |
+          sum(rate(cadenza_http_requests_total{status=~"5.."}[10m]))
+            / clamp_min(sum(rate(cadenza_http_requests_total[10m])), 1e-9) > 0.05
+        for: 10m
+        labels: {severity: page}
+        annotations:
+          summary: "More than 5% of requests fail with a server error"
+          runbook: docs/hosted/runbook.md#higherrorrate
+      - alert: SlowRequests
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(cadenza_http_request_duration_seconds_bucket{route!~".*stream.*|.*wait.*"}[10m]))) > 1
+        for: 10m
+        labels: {severity: ticket}
+        annotations:
+          summary: "p95 request time is over 1 s (streams and waits excluded)"
+          runbook: docs/hosted/runbook.md#slowrequests
+      - alert: Panics
+        expr: increase(cadenza_http_panics_total[15m]) > 0
+        labels: {severity: ticket}
+        annotations:
+          summary: "A request handler panicked; the stack is in the log with its request id"
+          runbook: docs/hosted/runbook.md#panics
+      - alert: DBPoolSaturated
+        expr: sum(rate(cadenza_db_wait_count_total[5m])) > 1
+        for: 10m
+        labels: {severity: ticket}
+        annotations:
+          summary: "Queries are waiting for a free database connection"
+          runbook: docs/hosted/runbook.md#dbpoolsaturated
+      - alert: BusLag
+        expr: cadenza_bus_lag_events > 1000
+        for: 5m
+        labels: {severity: page}
+        annotations:
+          summary: "Live updates are not reaching apps and agents"
+          runbook: docs/hosted/runbook.md#buslag
+
+  - name: cadenza-takedown
+    rules:
+      - alert: ReportWaiting
+        expr: cadenza_reports_open > 0
+        for: 24h
+        labels: {severity: ticket}
+        annotations:
+          summary: "A takedown or abuse report has waited a day for a decision"
+          runbook: docs/hosted/runbook.md#reportwaiting
+      - alert: RestoreDue
+        expr: cadenza_takedowns_restore_due > 0
+        labels: {severity: ticket}
+        annotations:
+          summary: "A counter-noticed takedown's waiting period ended: restore it or record court action"
+          runbook: docs/hosted/runbook.md#restoredue

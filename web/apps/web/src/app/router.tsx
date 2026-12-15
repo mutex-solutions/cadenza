@@ -1,34 +1,7 @@
 import { useSyncExternalStore, type AnchorHTMLAttributes, type MouseEvent } from "react";
 
-/** The screens of the app. An artifact's address is /a/<id> (R47); the old /t/<id> still opens it. */
-export type Route =
-  | { name: "inbox" }
-  | { name: "archived" }
-  | { name: "thread"; id: string }
-  | { name: "machines" }
-  | { name: "settings" }
-  | { name: "open-link" }
-  | { name: "notfound"; path: string };
-
-export function match(path: string): Route {
-  const p = path.replace(/\/+$/, "") || "/";
-  if (p === "/") return { name: "inbox" };
-  if (p === "/archived") return { name: "archived" };
-  if (p === "/machines") return { name: "machines" };
-  if (p === "/settings") return { name: "settings" };
-  if (p === "/open") return { name: "open-link" };
-  const t = /^\/[at]\/([^/]+)$/.exec(p);
-  if (t?.[1]) {
-    try {
-      return { name: "thread", id: decodeURIComponent(t[1]) };
-    } catch {
-      return { name: "notfound", path };
-    }
-  }
-  return { name: "notfound", path };
-}
-
-export function threadPath(id: string): string {
+/** The address of an artifact (plan: /a/<id>). Agents, notifications and share links use it. */
+export function artifactPath(id: string): string {
   return `/a/${encodeURIComponent(id)}`;
 }
 
@@ -46,6 +19,7 @@ function subscribe(f: () => void) {
   };
 }
 
+/** Goes to an address in the app without reloading; Back and Forward work. */
 export function navigate(to: string, opts: { replace?: boolean } = {}): void {
   if (to === location.pathname + location.search) return;
   if (opts.replace) history.replaceState(null, "", to);
@@ -59,8 +33,9 @@ export function usePath(): string {
   return useSyncExternalStore(subscribe, () => location.pathname);
 }
 
-export function useRoute(): Route {
-  return match(usePath());
+/** The current query string, e.g. "?do=share"; re-renders on navigation. */
+export function useSearch(): string {
+  return useSyncExternalStore(subscribe, () => location.search);
 }
 
 /** An <a> that navigates without reloading (unless opened in a new tab). */

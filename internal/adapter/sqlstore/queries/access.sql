@@ -6,8 +6,8 @@ INSERT INTO owners (id, password_hash, created_at) VALUES (sqlc.arg(id), sqlc.ar
 ON CONFLICT (id) DO UPDATE SET password_hash = excluded.password_hash;
 
 -- name: CreateWebSession :exec
-INSERT INTO web_sessions (token_hash, owner_id, created_at, expires_at)
-VALUES (sqlc.arg(token_hash), sqlc.arg(owner_id), sqlc.arg(created_at), sqlc.arg(expires_at));
+INSERT INTO web_sessions (token_hash, owner_id, created_at, expires_at, device_id)
+VALUES (sqlc.arg(token_hash), sqlc.arg(owner_id), sqlc.arg(created_at), sqlc.arg(expires_at), sqlc.arg(device_id));
 
 -- name: GetWebSession :one
 SELECT * FROM web_sessions WHERE token_hash = sqlc.arg(token_hash);

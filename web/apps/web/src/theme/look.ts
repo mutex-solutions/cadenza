@@ -1,0 +1,66 @@
+import { useSyncExternalStore } from "react";
+import { modeOf, readLook, THEME_ATTRS, type Look } from "@cadenza/tokens";
+
+const KEY = "cadenza.look";
+const DARK = "(prefers-color-scheme: dark)";
+
+function saved(): string | null {
+  try {
+    return localStorage.getItem(KEY);
+  } catch {
+    return null; // storage blocked (private mode): the defaults it is
+  }
+}
+
+let current: Look = readLook(saved());
+const listeners = new Set<() => void>();
+
+function prefersDark(): boolean {
+  return typeof matchMedia === "function" && matchMedia(DARK).matches;
+}
+
+/** Puts the look on <html> (scheme, light or dark, font pair); the token stylesheet does the rest. */
+export function applyLook(look: Look = current, root: HTMLElement = document.documentElement): void {
+  const mode = modeOf(look, prefersDark());
+  root.setAttribute(THEME_ATTRS.scheme, look.scheme);
+  root.setAttribute(THEME_ATTRS.mode, mode);
+  root.setAttribute(THEME_ATTRS.font, look.font);
+  const bg = getComputedStyle(root).getPropertyValue("--bg").trim();
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", bg);
+}
+
+/** Changes the look, saves it on this device and applies it at once. */
+export function setLook(patch: Partial<Look>): void {
+  current = { ...current, ...patch };
+  try {
+    localStorage.setItem(KEY, JSON.stringify(current));
+  } catch {
+    // Not saved (storage blocked); it still applies until the page reloads.
+  }
+  applyLook(current);
+  for (const f of listeners) f();
+}
+
+/** Starts following the device's light or dark setting while Appearance is Auto. */
+export function watchSystemLook(): () => void {
+  if (typeof matchMedia !== "function") return () => {};
+  const mq = matchMedia(DARK);
+  const on = () => current.appearance === "auto" && applyLook(current);
+  mq.addEventListener("change", on);
+  return () => mq.removeEventListener("change", on);
+}
+
+function subscribe(f: () => void) {
+  listeners.add(f);
+  return () => listeners.delete(f);
+}
+
+/** The current look; re-renders when it changes. */
+export function useLook(): Look {
+  return useSyncExternalStore(subscribe, () => current);
+}
+
+/** For tests: forget the in-memory look and read storage again. */
+export function reloadLook(): void {
+  current = readLook(saved());
+}

@@ -1,4 +1,4 @@
-import type { ThreadSummary, ThreadView } from "../api.gen.ts";
+import type { LibraryItem, ThreadSummary, ThreadView } from "../api.gen.ts";
 
 export interface Call {
   url: string;
@@ -46,10 +46,24 @@ export function thread(id: string, updated = 1000, extra: Partial<ThreadSummary>
     posts: 1,
     open_questions: 0,
     updated_at: updated,
+    kind: "post",
     ...extra,
   };
 }
 
 export function threadView(id: string, updated = 1000): ThreadView {
   return { thread: thread(id, updated), posts: [], questions: [], replies: [] };
+}
+
+/** One library row from agent session s1 on machine m1 ("vm0"). */
+export function libraryItem(id: string, extra: Partial<LibraryItem> = {}): LibraryItem {
+  return {
+    ...thread(id, 1000, { title: `Title ${id}`, machine: "vm0", agent: "codex" }),
+    author: "agents",
+    machine_id: "m1",
+    session_id: "s1",
+    repo: "shop-web",
+    groups: { machine: "m:m1", author: "agents" },
+    ...extra,
+  };
 }

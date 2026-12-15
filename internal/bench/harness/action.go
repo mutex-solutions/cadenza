@@ -45,6 +45,7 @@ func Actions() []Action {
 	all = append(all, agentActions()...)
 	all = append(all, accessActions()...)
 	all = append(all, libraryActions()...)
+	all = append(all, artifactActions()...)
 	all = append(all, permissionActions()...)
 	all = append(all, liveActions()...)
 	sort.Slice(all, func(i, j int) bool { return all[i].Name < all[j].Name })
@@ -53,6 +54,11 @@ func Actions() []Action {
 
 // Unmeasured lists the spec endpoints the benchmark leaves out, and why.
 var Unmeasured = map[string]string{
+	"link-resolve":      "one lookup when someone pastes a link; not on a hot path",
+	"report":            "public abuse report form; rare and rate limited",
+	"report-counter":    "counter-notice to a takedown; rare",
+	"reports":           "admin review list; rare",
+	"report-decide":     "admin decision on a report; rare",
 	"setup":             "runs once per install",
 	"logout":            "each call needs a fresh login, which is measured",
 	"machine-remove":    "destructive admin action; its cost is one update",
@@ -63,11 +69,23 @@ var Unmeasured = map[string]string{
 	"grant-remove":      "one indexed delete and its event, like session-revoke",
 	"grant-add":         "each call needs a live session not yet granted; one insert and its event, like session-revoke",
 	"mute-remove":       "needs a mute; one indexed delete and its event",
+	"mute-add":          "each call needs a live session or machine not yet muted; one insert and its event, like grant-add",
 	"access-request-decide": "each call needs an open request, at most 5 per session; " +
 		"asking (artifact-request) and granting (grant-add) are measured",
 	"access-request-wait": "holds the call until the owner answers; its check is one indexed read of the request",
 	"reply-take-back": "each call needs a reply the agent has not picked up; one conditional delete and its event, " +
 		"like grant-remove",
+	"trusted-device-request":  "rate-limited like pair-start, which is measured; one insert and its event",
+	"trusted-device-poll":     "needs a device request each; one indexed read, like pair-poll",
+	"trusted-device-approve":  "each call needs a pending request; one insert, one conditional update and an event",
+	"trusted-device-deny":     "each call needs a pending request; one conditional update and an event",
+	"trusted-device-remove":   "destructive; each call needs an approved device",
+	"trusted-devices":         "one indexed read of a short list, like devices",
+	"trusted-device-requests": "one indexed read of a short list, like devices",
+	"retention":               "one primary-key read of a settings row",
+	"retention-set":           "one upsert of a settings row; changed rarely, from Settings",
+	"artifact-export":         "packs and stores a whole artifact's files; bounded by the file limits, rare and owner-only",
+	"artifact-file-open":      "reads and unpacks an uploaded file; bounded by the file limits, rare and owner-only",
 }
 
 // background returns the call the background mix makes.

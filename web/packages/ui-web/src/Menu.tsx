@@ -1,0 +1,155 @@
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { menuItems, moveFocus } from "./focus.ts";
+
+export interface MenuProps {
+  /** The button's accessible name, e.g. "More". */
+  label: string;
+  /** What the button shows (an icon, a word). */
+  button: ReactNode;
+  /** The menu's content; `close` closes it and puts focus back on the button. */
+  children: (close: () => void) => ReactNode;
+  buttonClass?: string;
+  /** Opened from outside, e.g. by a key. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  /** A title on the button, e.g. "Filter · f". */
+  title?: string;
+  /** -1 keeps the button out of the Tab order (a row's menu opens with "." instead). */
+  tabIndex?: number;
+}
+
+/**
+ * A button that drops a menu down under itself (plan 5.2: menus drop down,
+ * never leaving the screen). Arrow keys move, a letter runs the item that
+ * shows it, Esc closes and returns focus to the button.
+ */
+export function Menu({ label, button, children, buttonClass, open: openProp, onOpenChange, title, tabIndex }: MenuProps) {
+  const [own, setOwn] = useState(false);
+  const open = openProp ?? own;
+  const id = useId();
+  const btn = useRef<HTMLButtonElement>(null);
+  const pop = useRef<HTMLDivElement>(null);
+  const [flip, setFlip] = useState(false);
+
+  const setOpen = useCallback(
+    (v: boolean) => {
+      setOwn(v);
+      onOpenChange?.(v);
+    },
+    [onOpenChange],
+  );
+  const close = useCallback(() => {
+    setOpen(false);
+    btn.current?.focus();
+  }, [setOpen]);
+
+  useLayoutEffect(() => {
+    if (!open || !pop.current) return;
+    const r = pop.current.getBoundingClientRect();
+    setFlip(r.right > window.innerWidth);
+  }, [open]);
+
+  // On opening, and when the content changes under focus (a sub-page), focus the first item.
+  useLayoutEffect(() => {
+    const el = pop.current;
+    if (!open || !el || el.contains(document.activeElement)) return;
+    (menuItems(el)[0] ?? el).focus();
+  });
+
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => {
+      const t = e.target as Node;
+      if (!pop.current?.contains(t) && !btn.current?.contains(t)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", away);
+    return () => document.removeEventListener("pointerdown", away);
+  }, [open, setOpen]);
+
+  const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (!pop.current) return;
+    const items = menuItems(pop.current);
+    if (e.key === "Escape") close();
+    else if (e.key === "ArrowDown") moveFocus(items, 1);
+    else if (e.key === "ArrowUp") moveFocus(items, -1);
+    else if (e.key === "Home") items[0]?.focus();
+    else if (e.key === "End") items[items.length - 1]?.focus();
+    else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !(e.target instanceof HTMLInputElement)) {
+      const hit = items.find((el) => el.dataset.hotkey === e.key.toLowerCase());
+      if (!hit) return;
+      hit.click();
+    } else return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+
+  return (
+    <span className="menu-wrap">
+      <button
+        ref={btn}
+        type="button"
+        className={buttonClass ?? "ibtn"}
+        aria-label={label}
+        title={title}
+        tabIndex={tabIndex}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={open ? id : undefined}
+        onClick={() => setOpen(!open)}
+      >
+        {button}
+      </button>
+      {open && (
+        // The popup handles arrow keys for the items inside it (WAI-ARIA menu pattern).
+        <div ref={pop} id={id} role="menu" aria-label={label} tabIndex={-1} className={`menu${flip ? " menu-end" : ""}`} onKeyDown={onKey}>
+          {children(close)}
+        </div>
+      )}
+    </span>
+  );
+}
+
+export interface MenuItemProps {
+  children: ReactNode;
+  onSelect: () => void;
+  /** A letter that runs it while the menu is open; shown at the end of the row. */
+  hotkey?: string;
+  /** For radio choices (Group by, Theme): shows a check and reads as checked. */
+  checked?: boolean;
+  /** With checked: one of several that can be on together (menuitemcheckbox), not a single choice. */
+  multi?: boolean;
+  /** Smaller words under the label. */
+  hint?: string;
+  danger?: boolean;
+}
+
+/** One row of a Menu. */
+export function MenuItem({ children, onSelect, hotkey, checked, multi, hint, danger }: MenuItemProps) {
+  const radio = checked !== undefined;
+  return (
+    <button
+      type="button"
+      role={radio ? (multi ? "menuitemcheckbox" : "menuitemradio") : "menuitem"}
+      aria-checked={radio ? checked : undefined}
+      tabIndex={-1}
+      className={`mi${danger ? " danger" : ""}`}
+      data-hotkey={hotkey}
+      onClick={onSelect}
+    >
+      {radio && (
+        <span className="mi-ck" aria-hidden="true">
+          {checked ? "✓" : ""}
+        </span>
+      )}
+      <span className="mi-tx">
+        {children}
+        {hint && <small>{hint}</small>}
+      </span>
+      {hotkey && (
+        <kbd className="kh" aria-hidden="true">
+          {hotkey}
+        </kbd>
+      )}
+    </button>
+  );
+}

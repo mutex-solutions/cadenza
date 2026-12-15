@@ -1,0 +1,69 @@
+import { useState } from "react";
+import type { FileRef, OpenFileOutput } from "@cadenza/core";
+import { navigate } from "../../../app/router.tsx";
+import { useServices } from "../../../app/services.tsx";
+import { ErrorText } from "../../../components/ErrorText.tsx";
+import { useAction } from "../../../lib/useAsync.ts";
+import { artifactPath } from "../paths.ts";
+import { Dialog } from "../ui/Dialog.tsx";
+
+/**
+ * + → Open a .cadenza file (R78, ADR-0021): it opens read-only. From
+ * someone new it first shows who sent what, and opens only if you say so.
+ */
+export function OpenFileDialog({ onClose }: { onClose: () => void }) {
+  const { client, upload } = useServices();
+  const [file, setFile] = useState<FileRef | null>(null);
+  const [preview, setPreview] = useState<OpenFileOutput | null>(null);
+  const open = useAction(async (ref: FileRef, accept: boolean) => {
+    const out = await client.call("artifact-file-open", { body: { file: ref, accept } });
+    if (out.status === "opened" && out.artifact_id) {
+      onClose();
+      navigate(artifactPath(out.artifact_id));
+      return;
+    }
+    setFile(ref);
+    setPreview(out);
+  });
+  const choose = useAction(async (picked: File) => {
+    const [ref] = await upload([picked]);
+    if (ref) await open.run(ref, false);
+  });
+  const busy = open.busy || choose.busy;
+  return (
+    <Dialog title="Open a .cadenza file" onClose={onClose}>
+      {preview && file ? (
+        <>
+          <p className="cz-hint" role="alert">
+            <b>{preview.sender.name}</b> <span className="mono">({preview.sender.fingerprint})</span> is new to you. They sent “
+            {preview.title}” (v
+            {preview.version}, {preview.files} {preview.files === 1 ? "file" : "files"}).
+          </p>
+          <div className="cz-send two">
+            <button type="button" className="cz-btn" onClick={onClose} data-autofocus>
+              Don't open
+            </button>
+            <button type="button" className="cz-btn primary" disabled={busy} onClick={() => void open.run(file, true)}>
+              Open it
+            </button>
+          </div>
+        </>
+      ) : (
+        <label className="cz-btn wide">
+          {busy ? "Opening…" : "Choose a file"}
+          <input
+            type="file"
+            accept=".cadenza"
+            hidden
+            disabled={busy}
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) void choose.run(f);
+            }}
+          />
+        </label>
+      )}
+      <ErrorText error={open.error ?? choose.error} />
+    </Dialog>
+  );
+}

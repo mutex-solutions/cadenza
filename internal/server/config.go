@@ -28,6 +28,9 @@ type Config struct {
 	PublicURL string // how phones and agents reach this server, e.g. https://cadenza.example.com
 	Database  string // "sqlite:<path>" or "postgres://…"
 	DataDir   string // local files: the SQLite database and trial-mode blobs
+	// Mode is local or public (ADR-0011); LoadConfig settles it from
+	// CADENZA_MODE and the addresses (see resolveMode).
+	Mode string
 
 	S3 S3Config // object storage; when Bucket is empty, files are kept on local disk (trial mode)
 
@@ -44,6 +47,8 @@ type Config struct {
 	MetricsToken string // turns on /metrics, for scrapers that send it as a Bearer token
 	LogFormat    string // "text" (default) or "json"
 	LogLevel     string // "info" (default), "debug", "warn" or "error"
+
+	Hosted Hosted // the web app's address, allowed web origins, legal links (hosted.go)
 }
 
 // minMetricsToken is the shortest accepted CADENZA_METRICS_TOKEN.
@@ -72,6 +77,7 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		Addr:      get("CADENZA_ADDR", ":8080"),
 		PublicURL: strings.TrimRight(get("CADENZA_PUBLIC_URL", "http://localhost:8080"), "/"),
 		DataDir:   get("CADENZA_DATA_DIR", "./data"),
+		Mode:      strings.ToLower(get("CADENZA_MODE", "")),
 		S3: S3Config{
 			Endpoint: get("CADENZA_S3_ENDPOINT", ""), PublicEndpoint: get("CADENZA_S3_PUBLIC_ENDPOINT", ""),
 			Region: get("CADENZA_S3_REGION", "us-east-1"), Bucket: get("CADENZA_S3_BUCKET", ""),
@@ -91,7 +97,11 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		LogLevel:      get("CADENZA_LOG_LEVEL", "info"),
 	}
 	c.Database = get("CADENZA_DATABASE", "sqlite:"+strings.TrimRight(c.DataDir, "/")+"/cadenza.db")
-	return c, c.validate()
+	c.Hosted = loadHosted(get, c.PublicURL)
+	if err := c.validate(); err != nil {
+		return c, err
+	}
+	return c, c.resolveMode()
 }
 
 func (c Config) validate() error {
@@ -107,6 +117,9 @@ func (c Config) validate() error {
 	}
 	if c.S3.Checksum != "sha256" && c.S3.Checksum != "none" {
 		return fmt.Errorf("CADENZA_S3_CHECKSUM must be sha256 or none")
+	}
+	if err := c.Hosted.validate(); err != nil {
+		return err
 	}
 	return c.validateOps()
 }

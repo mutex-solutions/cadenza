@@ -13,7 +13,7 @@ export function isPhoneBrowser(ua: string = navigator.userAgent): boolean {
 export function OpenInCadenza({ path, ua, origin = location.origin }: { path: string; ua?: string; origin?: string }) {
   if (!isPhoneBrowser(ua)) return null;
   return (
-    <p className="notice row">
+    <p className="legacy notice row">
       <span>Have the Cadenza app?</span>
       <span className="spacer" />
       <a href={openInAppUrl(origin + path)}>Open in Cadenza</a>

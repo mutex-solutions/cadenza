@@ -45,6 +45,25 @@ func TestRequestReadableNeedsNone(t *testing.T) {
 	}
 }
 
+// An artifact deleted after the caller looked it up takes no request,
+// grant or rule: its delete already removed those (Fable's review of #49).
+func TestNothingOutlivesADelete(t *testing.T) {
+	f := newFixture()
+	f.store.deleted = map[string]bool{canvas.ID: true}
+	if _, err := f.svc.Request(ctx, s2, canvas, "stale"); !kernel.Is(err, kernel.KindNotFound) {
+		t.Fatalf("request: %v", err)
+	}
+	if _, err := f.svc.AddGrant(ctx, owner, spec.GrantInput{ArtifactID: canvas.ID, Scope: spec.ScopeMachine, SubjectID: s1.MachineID}); !kernel.Is(err, kernel.KindNotFound) {
+		t.Fatalf("grant: %v", err)
+	}
+	if err := f.svc.SetArtifactAccess(ctx, owner, canvas.ID, spec.ArtifactAccessInput{Rule: spec.RuleAllAgents}); !kernel.Is(err, kernel.KindNotFound) {
+		t.Fatalf("rule: %v", err)
+	}
+	if len(f.store.requests)+len(f.store.grants)+len(f.store.settings)+len(f.store.events) != 0 {
+		t.Fatal("nothing is written for a deleted artifact")
+	}
+}
+
 // Hidden is "not found", exactly as for a missing artifact (R9).
 func TestRequestHiddenIsNotFound(t *testing.T) {
 	f := newFixture()

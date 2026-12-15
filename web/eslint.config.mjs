@@ -55,12 +55,22 @@ export default tseslint.config(
     rules: { "@typescript-eslint/no-non-null-assertion": "off" },
   },
   {
+    // Playwright fixtures pass values on with a function named `use`, and a
+    // fixture that needs no other fixture takes `{}`: neither is React.
+    files: ["e2e/**"],
+    rules: { "react-hooks/rules-of-hooks": "off", "no-empty-pattern": "off" },
+  },
+  {
     files: ["**/*.{js,mjs,cjs}", "**/vite.config.ts", "**/vitest.config.ts"],
     languageOptions: { globals: { ...globals.node } },
   },
   {
     files: ["apps/web/public/sw.js"],
     languageOptions: { globals: { ...globals.serviceworker } },
+  },
+  {
+    files: ["apps/web/public/config.js"],
+    languageOptions: { sourceType: "script", globals: { ...globals.browser } },
   },
   {
     files: ["apps/android/**/*.js"],

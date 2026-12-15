@@ -18,11 +18,14 @@ type Thread struct {
 	SessionID string // the agent session that receives replies
 	MachineID string
 	Author    string // spec.AuthorAgent, or spec.AuthorOwner for the owner's uploads and canvases
-	Title     string
-	Status    string
-	NextSeq   int
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	Kind      string // spec.KindPost for an agent's, spec.KindUpload or spec.KindCanvas for the owner's
+	// Unpublished: the owner took it back; agents see nothing of it.
+	Unpublished bool
+	Title       string
+	Status      string
+	NextSeq     int
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
 	// ReadAt is when the owner last looked; a thread updated after it is unread.
 	ReadAt time.Time
 }
@@ -31,7 +34,7 @@ type Thread struct {
 func NewThread(a Actor, title string, now time.Time) *Thread {
 	return &Thread{
 		ID: kernel.NewID("t"), Owner: a.Owner, SessionID: a.SessionID, MachineID: a.MachineID, Author: spec.AuthorAgent,
-		Title: title, Status: spec.ThreadActive, NextSeq: 1, CreatedAt: now, UpdatedAt: now,
+		Kind: spec.KindPost, Title: title, Status: spec.ThreadActive, NextSeq: 1, CreatedAt: now, UpdatedAt: now,
 	}
 }
 

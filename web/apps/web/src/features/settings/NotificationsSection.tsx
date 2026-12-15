@@ -1,0 +1,88 @@
+import { useCallback, useEffect, useState } from "react";
+import type { Device } from "@cadenza/core";
+import { useServices } from "../../app/services.tsx";
+import { ErrorText } from "../../components/ErrorText.tsx";
+import { disablePush, enablePush, forgetDeviceId, pushSupport, savedDeviceId } from "../../lib/push.ts";
+import { useAction } from "../../lib/useAsync.ts";
+import { DeviceRow } from "./DeviceRow.tsx";
+import type { Say } from "./Notice.tsx";
+import { Switch } from "./Switch.tsx";
+
+const SUPPORT_NOTES = {
+  "ios-needs-install":
+    "On iPhone, first add Cadenza to your Home Screen (Share, then Add to Home Screen), and open it from there. Then turn notifications on.",
+  unsupported: "This browser can't show notifications from Cadenza.",
+  supported: "",
+};
+
+/** Settings → Notifications: browser notifications on or off, the devices that get them, and a test. */
+export function NotificationsSection({ say }: { say: Say }) {
+  const { client } = useServices();
+  const support = pushSupport();
+  const [deviceId, setDeviceId] = useState<string | null>(savedDeviceId());
+  const [devices, setDevices] = useState<Device[]>([]);
+
+  // The server's device list is the truth; the saved id only says which one is this browser.
+  const load = useCallback(() => {
+    client
+      .call("devices")
+      .then((r) => {
+        setDevices(r.devices);
+        const mine = savedDeviceId();
+        if (mine && !r.devices.some((d) => d.id === mine)) {
+          forgetDeviceId();
+          setDeviceId(null);
+        }
+      })
+      .catch(() => setDevices([]));
+  }, [client]);
+  useEffect(load, [load]);
+
+  const toggle = useAction(async () => {
+    if (deviceId) {
+      await disablePush(client);
+      setDeviceId(null);
+      say("Notifications are off for this browser");
+    } else {
+      setDeviceId(await enablePush(client));
+      say("Notifications are on for this browser");
+    }
+    load();
+  });
+  const test = useAction(async () => {
+    await client.call("notification-test");
+    say("Sent. It should arrive within a few seconds.");
+  });
+
+  return (
+    <section className="set-section" aria-labelledby="set-notifications">
+      <h2 id="set-notifications" className="set-lbl">
+        Notifications
+      </h2>
+      {SUPPORT_NOTES[support] && <p className="set-note">{SUPPORT_NOTES[support]}</p>}
+      <ul className="set-cells">
+        <li className="set-cell">
+          <span className="set-tx">
+            Browser notifications
+            <small>When an agent asks a question, wants your OK, or wants to read something of yours.</small>
+          </span>
+          <Switch
+            on={!!deviceId}
+            label="Browser notifications"
+            onToggle={() => void toggle.run()}
+            disabled={support !== "supported" || toggle.busy}
+          />
+        </li>
+        {devices.map((d) => (
+          <DeviceRow key={d.id} device={d} mine={d.id === deviceId} onRemoved={load} say={say} />
+        ))}
+        <li>
+          <button type="button" className="set-cell set-add" disabled={test.busy} onClick={() => void test.run()}>
+            Send a test notification
+          </button>
+        </li>
+      </ul>
+      <ErrorText error={toggle.error ?? test.error} />
+    </section>
+  );
+}
