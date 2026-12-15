@@ -40,5 +40,7 @@ type Quota interface {
 // Files records the owner's stored files and signs links to them.
 type Files interface {
 	Confirm(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef) error
+	// Adopt records files whose bytes the server wrote for the owner.
+	Adopt(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef) error
 	DownloadURL(ctx context.Context, owner kernel.OwnerID, sha256 string) (files.FileURL, error)
 }

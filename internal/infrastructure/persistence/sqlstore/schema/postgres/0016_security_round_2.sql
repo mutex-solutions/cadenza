@@ -1,5 +1,5 @@
 -- Security fixes after the v0.2 review. Keep in step with
--- schema/sqlite/0015_security_round_2.sql.
+-- schema/sqlite/0016_security_round_2.sql.
 
 -- An app device signed in from another sign-in (its parent): a browser's
 -- device id, or "ws:" and the hash of a Local-mode web session. The app is

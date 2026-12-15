@@ -46,8 +46,8 @@ var signinEndpoints = []Endpoint{
 		Guard: GuardOwnerOnly, Summary: "Sign out everywhere else."},
 	{Name: "security-log", Method: "GET", Path: "/v1/auth/log", Auth: AuthOwner, Guard: GuardOwnerOnly,
 		Summary: "Sign-ins, failures, setting changes and detected token reuse, newest first.", Output: SecurityLog{}},
-	{Name: "signin-settings", Method: "GET", Path: "/v1/auth/settings", Auth: AuthOwner, Guard: GuardOwnerOnly,
+	{Name: "signin-settings", Method: "GET", Path: "/v1/auth/settings", Auth: AuthOwner, Guard: GuardAdmin,
 		Summary: "This server's sign-in methods and company SSO.", Output: SigninSettings{}},
-	{Name: "signin-settings-set", Method: "POST", Path: "/v1/auth/settings", Auth: AuthOwner, Guard: GuardOwnerOnly,
+	{Name: "signin-settings-set", Method: "POST", Path: "/v1/auth/settings", Auth: AuthOwner, Guard: GuardAdmin,
 		Summary: "Change the sign-in methods and company SSO.", Input: SigninSettings{}, Output: SigninSettings{}},
 }

@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"net/url"
 
-	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
@@ -20,7 +19,7 @@ func (a *API) signedInAs(r *http.Request) kernel.OwnerID {
 		return ""
 	}
 	p, err := a.d.Access.Authenticate(r.Context(), token)
-	if err != nil || p.Role != accessdomain.RoleOwner {
+	if err != nil || !p.Person() {
 		return ""
 	}
 	return p.Owner

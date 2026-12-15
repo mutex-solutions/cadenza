@@ -98,18 +98,33 @@ func (s *AgentSession) Usable(now time.Time) bool {
 	return s.RevokedAt == nil && now.Sub(s.LastUsedAt) < SessionKeyIdleTTL
 }
 
-// Role is what kind of caller a Principal is.
+// Role is what kind of caller a Principal is. A person's role is their
+// account's role, read on every request, so a demoted admin loses admin calls
+// at once.
 type Role string
 
-// The roles a principal can have.
+// The roles a principal can have. Owner, admin and member are people signed
+// in on a browser or phone; machine and session are agents' keys.
 const (
-	RoleOwner   Role = "owner"
+	RoleOwner   Role = "owner"  // the server's owner account; there is one
+	RoleAdmin   Role = "admin"  // an account that runs the server with the owner
+	RoleMember  Role = "member" // an account with its own workspace and nothing more
 	RoleMachine Role = "machine"
 	RoleSession Role = "session"
 	// RoleHostKey is another server publishing copies with a host key
 	// (sharing); it reaches only the copies that key made.
 	RoleHostKey Role = "host-key"
 )
+
+// PersonRole is the principal role of an account role; anything unknown is a
+// member, the least a person can do.
+func PersonRole(accountRole string) Role {
+	switch r := Role(accountRole); r {
+	case RoleOwner, RoleAdmin:
+		return r
+	}
+	return RoleMember
+}
 
 // Principal is an authenticated caller.
 type Principal struct {
@@ -138,6 +153,14 @@ func (p *Principal) SignIn() string {
 	}
 	return ""
 }
+
+// Person reports whether the caller is a signed-in person, whatever their role.
+func (p *Principal) Person() bool {
+	return p.Role == RoleOwner || p.Role == RoleAdmin || p.Role == RoleMember
+}
+
+// Admin reports whether the caller is a person who runs the server: the owner or an admin.
+func (p *Principal) Admin() bool { return p.Role == RoleOwner || p.Role == RoleAdmin }
 
 // KnownAgents maps known agent names to their display names. Anything else
 // is stored as given, lowercased.

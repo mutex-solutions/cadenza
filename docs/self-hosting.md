@@ -31,7 +31,7 @@ signed SHA-256 checksum so the store rejects bytes that don't match.
 | Store | Notes |
 |---|---|
 | SeaweedFS 4.48+, Garage, AWS S3, Cloudflare R2 | Checksums supported. SeaweedFS 3.x accepts mismatched bytes: use 4.48 or later (tested in CI). |
-| Backblaze B2 | Rejects checksum headers: set `CADENZA_S3_CHECKSUM=none`. The server still checks each file's size. Without checksums the store would take any bytes under a file's key, so the server never hands out an upload link for a file it already stores: an agent asking to upload one is told it exists. An agent that knows a file's hash can therefore learn that it is stored (never read it: posting or downloading still needs access). |
+| Backblaze B2 | Rejects checksum headers: set `CADENZA_S3_CHECKSUM=none`. The server still checks each file's size. Without checksums the store would take any bytes under a file's key, so the server never hands out an upload link for a file it already stores: asking to upload a file your account already has is told it exists, and asking to upload one stored only for another account is refused. Someone who knows a file's hash can therefore learn that it is stored, never read it: a file becomes an account's only after that account uploaded the bytes. Use a store with checksums if two accounts must be able to upload the same file. |
 | MinIO | The community edition is archived (2026); prefer another store. |
 
 The bucket needs CORS so the web app can upload photos and load files. For example with the AWS CLI:
@@ -61,6 +61,7 @@ All settings are environment variables.
 | `CADENZA_S3_ACCESS_KEY`, `CADENZA_S3_SECRET_KEY` | | Credentials. |
 | `CADENZA_S3_CHECKSUM` | `sha256` | `none` for stores that reject checksum headers. |
 | `CADENZA_VAPID_SUBJECT` | `mailto:admin@localhost` | Your contact address for browser push services. |
+| `CADENZA_WEBPUSH_SERVICES` | (the browsers' own) | Comma-separated hosts a browser's push subscription may point at; each also allows its subdomains. The default is `fcm.googleapis.com,push.services.mozilla.com,push.apple.com,notify.windows.com` (Chrome, Firefox, Safari, Edge). |
 | `CADENZA_EXPO` | | `1` to send Android notifications through Expo. |
 | `CADENZA_EXPO_ACCESS_TOKEN` | | Your own Expo access token (turns on Expo; needed if your Expo project uses enhanced push security). |
 | `CADENZA_FCM_SERVICE_ACCOUNT_FILE` | | Path to your own Firebase service account JSON, to send to Android directly through FCM. |
@@ -70,6 +71,7 @@ All settings are environment variables.
 | `CADENZA_APPLE_APP_ID` | | `<team id>.<bundle id>` of the iOS app that may open this server's links (Universal Links). Turns on `/.well-known/apple-app-site-association`. |
 | `CADENZA_MIN_CLI_VERSION` | release default | Older `cadenza` commands are refused with the command that updates them. |
 | `CADENZA_MIN_APP_VERSION` | release default | The oldest phone app this server serves; older apps ask to be updated. |
+| `CADENZA_TRUSTED_PROXIES` | (empty: none) | Comma-separated addresses or CIDR ranges of your reverse proxies, e.g. `127.0.0.1,10.0.0.0/8`. Only requests arriving from one of them have `X-Forwarded-For` read, and the client is the rightmost address in it that is not one of your proxies; sign-in rate limits and the security log then see real clients instead of the proxy. Leave it empty when nothing sits in front of the server: a client could otherwise pick its own address. |
 | `CADENZA_METRICS_TOKEN` | (empty: `/metrics` off) | Turns on `/metrics` for scrapers that send it as a Bearer token. At least 16 characters. |
 | `CADENZA_LOG_FORMAT` | `text` | `json` for one JSON object per line (log shippers). |
 | `CADENZA_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |
@@ -147,7 +149,9 @@ Approved devices are listed in the app and can be removed, which signs them out.
   stop using it, or run the same open-source relay yourself with your own app build.
 - **Android without Google services** can use UnifiedPush (for example ntfy): the app registers its
   distributor's endpoint as provider `unifiedpush`, and your server sends it encrypted Web Push messages
-  directly, with no relay.
+  directly, with no relay. The distributor must be reachable at a public address: push messages are never
+  sent to loopback, private, link-local or multicast addresses (checked on the address actually dialled),
+  go through no proxy and follow no redirects.
 
 Every send is logged; the app's settings page shows the log and has a test button. Settings → Notifications
 also chooses which kinds notify, quiet hours (held back, then one summary when they end) and private titles

@@ -116,6 +116,16 @@ func (s *Service) Suspended(id kernel.OwnerID) bool {
 	return s.suspended[id]
 }
 
+// Role is the account's role. It reads storage, so a role an admin changes
+// applies from the person's next request (access.Gate).
+func (s *Service) Role(ctx context.Context, id kernel.OwnerID) (string, error) {
+	a, err := s.get(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	return a.Role, nil
+}
+
 func (s *Service) setSuspended(id kernel.OwnerID, on bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -151,22 +161,6 @@ func (s *Service) Me(ctx context.Context, id kernel.OwnerID) (Me, error) {
 		return Me{}, err
 	}
 	return Me{OwnerID: string(a.ID), Role: a.Role, Email: a.Email, Name: a.Name, Mode: s.Mode()}, nil
-}
-
-// RequireAdmin returns the account if it may run the server (owner or
-// admin), else a Forbidden error.
-func (s *Service) RequireAdmin(ctx context.Context, id kernel.OwnerID) (*Account, error) {
-	a, err := s.get(ctx, id)
-	if kernel.Is(err, kernel.KindNotFound) {
-		return nil, kernel.Forbidden("only admins can do this")
-	}
-	if err != nil {
-		return nil, err
-	}
-	if !a.Admin() {
-		return nil, kernel.Forbidden("only admins can do this").WithFix("ask the server's owner or an admin")
-	}
-	return a, nil
 }
 
 // log records what an admin did.

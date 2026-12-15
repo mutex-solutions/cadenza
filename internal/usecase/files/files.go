@@ -11,6 +11,9 @@ import (
 // Link lifetimes.
 const (
 	UploadTTL = 15 * time.Minute
+	// UploadGrantTTL is how long after an upload was handed out its file
+	// can be confirmed (posted, attached) for the first time.
+	UploadGrantTTL = 24 * time.Hour
 	// DownloadTTL is short so that taking access away works almost at once
 	// (R20, ADR-0003); the apps ask for a fresh link when one runs out.
 	DownloadTTL = 5 * time.Minute
@@ -38,6 +41,13 @@ type Repo interface {
 	FileUse(ctx context.Context, owner kernel.OwnerID, sha256, sessionID string) (Use, error)
 	// FileHolders is how many owners keep a record of the file.
 	FileHolders(ctx context.Context, sha256 string) (int, error)
+	// GrantUpload notes that the owner was handed an upload of the file at
+	// this size (replacing an earlier grant) and drops the owner's grants
+	// made before expired.
+	GrantUpload(ctx context.Context, owner kernel.OwnerID, sha256 string, size int64, at, expired time.Time) error
+	// UploadGrant is the size of the owner's upload grant for the file made
+	// at or after since; a NotFound error if there is none.
+	UploadGrant(ctx context.Context, owner kernel.OwnerID, sha256 string, since time.Time) (int64, error)
 }
 
 // Service decides which files need uploading, confirms uploads and signs
@@ -58,9 +68,17 @@ func NewService(repo Repo, blobs BlobStore, clock kernel.Clock) *Service {
 // UseQuota checks each upload of new files against q.
 func (s *Service) UseQuota(q Quota) { s.quota = q }
 
-// PrepareUpload returns a signed upload for each file not yet stored.
+// PrepareUpload returns a signed upload for each file the owner has no
+// record of. Bytes another account stored are never listed as existing: the
+// owner uploads them like anyone else, so a hash alone gets no one a file.
 func (s *Service) PrepareUpload(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef) (UploadResponse, error) {
-	return s.prepare(ctx, owner, refs, func(ctx context.Context, ref media.FileRef) (bool, error) { return s.stored(ctx, owner, ref) })
+	return s.prepare(ctx, owner, refs, func(ctx context.Context, ref media.FileRef) (bool, error) {
+		rec, err := s.repo.GetFile(ctx, owner, ref.SHA256)
+		if kernel.Is(err, kernel.KindNotFound) {
+			return false, nil
+		}
+		return err == nil && rec.Size == ref.Size, err
+	})
 }
 
 // Use is how an agent session relates to a stored file.
@@ -88,24 +106,12 @@ func (s *Service) PrepareAgentUpload(ctx context.Context, owner kernel.OwnerID, 
 		}
 		if !s.blobs.VerifiesHash() {
 			// A store that takes any bytes under a hash must never be handed
-			// an upload for a stored one: it would be overwritten. Saying
-			// it exists is the lesser leak (docs/self-hosting.md).
-			return s.anyStored(ctx, u, ref.SHA256)
+			// an upload for a file it holds: it would be overwritten. Saying
+			// the owner has it is the lesser leak (docs/self-hosting.md).
+			return u.Stored, nil
 		}
 		return u.Mine && (ref.Size == 0 || ref.Size == u.Size), nil
 	})
-}
-
-// anyStored reports whether the file's bytes are stored, recorded or not.
-func (s *Service) anyStored(ctx context.Context, u Use, sha256 string) (bool, error) {
-	if u.Stored {
-		return true, nil
-	}
-	_, exists, err := s.blobs.Stat(ctx, sha256)
-	if err != nil {
-		return false, kernel.Unavailable("file storage is not reachable")
-	}
-	return exists, nil
 }
 
 // ConfirmAgent is Confirm for an agent's post. A file confirmed for the first
@@ -150,23 +156,50 @@ func (s *Service) prepare(ctx context.Context, owner kernel.OwnerID, refs []medi
 		}
 	}
 	for _, ref := range fresh {
-		up, err := s.blobs.PresignPut(ctx, ref, UploadTTL)
+		up, err := s.grantUpload(ctx, owner, ref)
 		if err != nil {
-			return UploadResponse{}, kernel.Unavailable("file storage is not reachable").WithFix("check the server's storage settings")
+			return UploadResponse{}, err
 		}
 		out.Uploads = append(out.Uploads, up)
 	}
 	return out, nil
 }
 
-// stored reports whether ref's bytes exist, recording them for owner if so.
-func (s *Service) stored(ctx context.Context, owner kernel.OwnerID, ref media.FileRef) (bool, error) {
-	ok, _, err := s.storedNew(ctx, owner, ref)
-	return ok, err
+// grantUpload signs an upload of ref and notes it for owner, so confirming
+// the file later records it as the owner's.
+func (s *Service) grantUpload(ctx context.Context, owner kernel.OwnerID, ref media.FileRef) (Upload, error) {
+	if !s.blobs.VerifiesHash() {
+		if err := s.refuseOverwrite(ctx, ref.SHA256); err != nil {
+			return Upload{}, err
+		}
+	}
+	up, err := s.blobs.PresignPut(ctx, ref, UploadTTL)
+	if err != nil {
+		return Upload{}, kernel.Unavailable("file storage is not reachable").WithFix("check the server's storage settings")
+	}
+	now := s.clock.Now()
+	return up, s.repo.GrantUpload(ctx, owner, ref.SHA256, ref.Size, now, now.Add(-UploadGrantTTL))
 }
 
-// storedNew is stored, also reporting whether this call made the record: the
-// first time anyone confirmed the file.
+// refuseOverwrite refuses an upload of bytes already stored, on a store that
+// would take any bytes under their hash and so replace someone's file.
+func (s *Service) refuseOverwrite(ctx context.Context, sha256 string) error {
+	_, exists, err := s.blobs.Stat(ctx, sha256)
+	if err != nil {
+		return kernel.Unavailable("file storage is not reachable")
+	}
+	if exists {
+		return kernel.Conflict("this server's file storage can't check uploads, so a file stored for another account can't be uploaded again").
+			WithFix("ask the server's admin to turn on upload checksums (CADENZA_S3_CHECKSUM=sha256)")
+	}
+	return nil
+}
+
+// storedNew reports whether the owner has ref's bytes, recording them if
+// the owner uploaded them and this is the first time they are confirmed
+// (created). Bytes stored for another account count only after this owner
+// was handed an upload of them at the size stored: knowing a hash, with or
+// without a size, claims nothing.
 func (s *Service) storedNew(ctx context.Context, owner kernel.OwnerID, ref media.FileRef) (ok, created bool, err error) {
 	rec, err := s.repo.GetFile(ctx, owner, ref.SHA256)
 	if err == nil {
@@ -175,14 +208,45 @@ func (s *Service) storedNew(ctx context.Context, owner kernel.OwnerID, ref media
 	if !kernel.Is(err, kernel.KindNotFound) {
 		return false, false, err
 	}
+	granted, err := s.repo.UploadGrant(ctx, owner, ref.SHA256, s.clock.Now().Add(-UploadGrantTTL))
+	if kernel.Is(err, kernel.KindNotFound) {
+		return false, false, nil
+	}
+	if err != nil {
+		return false, false, err
+	}
 	defer s.locks.lock(ref.SHA256)()
 	size, exists, err := s.blobs.Stat(ctx, ref.SHA256)
 	if err != nil {
 		return false, false, kernel.Unavailable("file storage is not reachable")
 	}
-	if !exists || (ref.Size != 0 && size != ref.Size) {
+	if !exists || size != granted || (ref.Size != 0 && size != ref.Size) {
 		return false, false, nil
 	}
+	return s.record(ctx, owner, ref, size)
+}
+
+// Adopt records files whose bytes the server itself wrote for the owner
+// (an export, or the files inside a .cadenza file the owner opened), after
+// checking they are stored at their size.
+func (s *Service) Adopt(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef) error {
+	for _, ref := range refs {
+		size, exists, err := s.blobs.Stat(ctx, ref.SHA256)
+		if err != nil {
+			return kernel.Unavailable("file storage is not reachable")
+		}
+		if !exists || (ref.Size != 0 && size != ref.Size) {
+			return kernel.Invalid("file %s is not stored", ref.SHA256[:12])
+		}
+		if _, _, err := s.record(ctx, owner, ref, size); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// record saves the owner's record of a stored file.
+func (s *Service) record(ctx context.Context, owner kernel.OwnerID, ref media.FileRef, size int64) (ok, created bool, err error) {
 	typ, name := ref.Type, ref.Name
 	if typ == "" {
 		typ = media.TypeOctetStream

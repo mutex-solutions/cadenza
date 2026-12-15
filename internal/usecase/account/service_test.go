@@ -93,11 +93,12 @@ func TestRoles(t *testing.T) {
 	owner, _ := e.Public(t)
 	mai, _ := e.Member(t, "mai@acme.dev", account.RoleMember)
 	alex, _ := e.Member(t, "alex@acme.dev", account.RoleMember)
-	_, err := e.Accounts.RequireAdmin(ctx, mai)
-	wantKind(t, err, kernel.KindForbidden, "a member running the server")
+	if r, err := e.Accounts.Role(ctx, mai); err != nil || r != account.RoleMember {
+		t.Fatalf("a new member's role: %q %v", r, err)
+	}
 	must(t, e.Accounts.SetRole(ctx, owner, mai, account.RoleAdmin))
-	if _, err := e.Accounts.RequireAdmin(ctx, mai); err != nil {
-		t.Fatalf("an admin: %v", err)
+	if r, err := e.Accounts.Role(ctx, mai); err != nil || r != account.RoleAdmin {
+		t.Fatalf("an admin's role: %q %v", r, err)
 	}
 	must(t, e.Accounts.SetRole(ctx, mai, alex, account.RoleAdmin))
 	wantKind(t, e.Accounts.SetRole(ctx, mai, alex, account.RoleMember), kernel.KindForbidden, "an admin demoting an admin")

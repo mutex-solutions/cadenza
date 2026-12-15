@@ -30,7 +30,8 @@ func NewPush(ctx context.Context, s Settings, st sqlstore.Settings) (usecase.Pus
 	}
 	out := usecase.Push{VAPIDPublicKey: pub}
 	for _, provider := range []string{webpush.Provider, webpush.ProviderUnifiedPush} {
-		wp, err := webpush.New(webpush.Config{VAPIDPublicKey: pub, VAPIDPrivateKey: priv, Subscriber: s.VAPIDSubject, Provider: provider})
+		wp, err := webpush.New(webpush.Config{VAPIDPublicKey: pub, VAPIDPrivateKey: priv, Subscriber: s.VAPIDSubject, Provider: provider,
+			Services: s.WebPushServices})
 		if err != nil {
 			return usecase.Push{}, fmt.Errorf("web push: %w", err)
 		}

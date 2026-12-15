@@ -89,8 +89,12 @@ func (s *Signin) Settings(ctx context.Context) (SigninSettings, error) {
 	return st.View(s.mailReady(), s.RedirectURI()), err
 }
 
-// SetSettings changes the sign-in settings and logs who did it.
+// SetSettings changes the sign-in settings and logs who did it. They are the
+// whole server's, so only the owner or an admin changes them.
 func (s *Signin) SetSettings(ctx context.Context, p *accessdomain.Principal, in SigninSettings) (SigninSettings, error) {
+	if !p.Admin() {
+		return SigninSettings{}, kernel.Forbidden("only admins change how people sign in").WithFix("ask the server's owner or an admin")
+	}
 	var next Settings
 	err := s.d.Store.InTx(ctx, func(r Repo) error {
 		cur, err := s.settings(ctx, r)

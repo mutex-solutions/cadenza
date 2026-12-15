@@ -15,7 +15,7 @@ func libraryHarness(t *testing.T) (h *harness, owner, agent string, made []strin
 	_, owner = h.Owner(t)
 	agent, _ = h.Session(t, h.Machine(t, "vm-03"), "s1")
 	page := media.FileRef{SHA256: sha("page"), Size: 4, Type: media.TypeHTML, Name: "page.html"}
-	h.Blobs.Put(page.SHA256, []byte("page"))
+	h.upload(t, agent, page, []byte("page"))
 	for _, title := range []string{"Fix checkout", "Login page", "Billing export"} {
 		var out spec.ShowOutput
 		h.mustCall(t, "POST", "/v1/posts", agent, spec.ShowInput{Title: title, NewThread: true, RetryID: title,

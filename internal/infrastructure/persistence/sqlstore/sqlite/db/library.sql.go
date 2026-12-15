@@ -558,11 +558,17 @@ func (q *Queries) LatestOpenThread(ctx context.Context, arg LatestOpenThreadPara
 }
 
 const listAttachments = `-- name: ListAttachments :many
-SELECT post_id, idx, template, version, data, "view", file FROM attachments WHERE post_id = ?1 ORDER BY idx
+SELECT a.post_id, a.idx, a.template, a.version, a.data, a."view", a.file FROM attachments a JOIN posts p ON p.id = a.post_id
+WHERE p.owner_id = ?1 AND a.post_id = ?2 ORDER BY a.idx
 `
 
-func (q *Queries) ListAttachments(ctx context.Context, postID string) ([]Attachment, error) {
-	rows, err := q.db.QueryContext(ctx, listAttachments, postID)
+type ListAttachmentsParams struct {
+	OwnerID string
+	PostID  string
+}
+
+func (q *Queries) ListAttachments(ctx context.Context, arg ListAttachmentsParams) ([]Attachment, error) {
+	rows, err := q.db.QueryContext(ctx, listAttachments, arg.OwnerID, arg.PostID)
 	if err != nil {
 		return nil, err
 	}
@@ -1103,14 +1109,20 @@ func (q *Queries) ListThreadsPage(ctx context.Context, arg ListThreadsPageParams
 
 const lockQuestionThread = `-- name: LockQuestionThread :exec
 UPDATE threads SET open_questions = open_questions
-WHERE id = (SELECT q.thread_id FROM questions q WHERE q.id = ?1)
+WHERE threads.owner_id = ?1
+  AND id = (SELECT q.thread_id FROM questions q WHERE q.owner_id = ?1 AND q.id = ?2)
 `
+
+type LockQuestionThreadParams struct {
+	OwnerID    string
+	QuestionID string
+}
 
 // Takes the row lock of a question's thread. Run before UpdateQuestion: the
 // open-questions trigger locks the thread after the question, while asking
 // locks the thread first; taking it first everywhere avoids a deadlock.
-func (q *Queries) LockQuestionThread(ctx context.Context, questionID string) error {
-	_, err := q.db.ExecContext(ctx, lockQuestionThread, questionID)
+func (q *Queries) LockQuestionThread(ctx context.Context, arg LockQuestionThreadParams) error {
+	_, err := q.db.ExecContext(ctx, lockQuestionThread, arg.OwnerID, arg.QuestionID)
 	return err
 }
 
@@ -1252,56 +1264,66 @@ func (q *Queries) Undelivered(ctx context.Context, arg UndeliveredParams) ([]Rep
 	return items, nil
 }
 
-const updateQuestion = `-- name: UpdateQuestion :exec
+const updateQuestion = `-- name: UpdateQuestion :execrows
 UPDATE questions SET status = ?1, replaced_by = ?2, closed_at = ?3
-WHERE id = ?4
+WHERE owner_id = ?4 AND id = ?5
 `
 
 type UpdateQuestionParams struct {
 	Status     string
 	ReplacedBy string
 	ClosedAt   sql.NullInt64
+	OwnerID    string
 	ID         string
 }
 
-func (q *Queries) UpdateQuestion(ctx context.Context, arg UpdateQuestionParams) error {
-	_, err := q.db.ExecContext(ctx, updateQuestion,
+func (q *Queries) UpdateQuestion(ctx context.Context, arg UpdateQuestionParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateQuestion,
 		arg.Status,
 		arg.ReplacedBy,
 		arg.ClosedAt,
+		arg.OwnerID,
 		arg.ID,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
-const updateReply = `-- name: UpdateReply :exec
+const updateReply = `-- name: UpdateReply :execrows
 UPDATE replies SET delivered_at = ?1, agent_reply = ?2,
   agent_reply_at = ?3
-WHERE id = ?4
+WHERE owner_id = ?4 AND id = ?5
 `
 
 type UpdateReplyParams struct {
 	DeliveredAt  sql.NullInt64
 	AgentReply   string
 	AgentReplyAt sql.NullInt64
+	OwnerID      string
 	ID           string
 }
 
-func (q *Queries) UpdateReply(ctx context.Context, arg UpdateReplyParams) error {
-	_, err := q.db.ExecContext(ctx, updateReply,
+func (q *Queries) UpdateReply(ctx context.Context, arg UpdateReplyParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateReply,
 		arg.DeliveredAt,
 		arg.AgentReply,
 		arg.AgentReplyAt,
+		arg.OwnerID,
 		arg.ID,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
-const updateThread = `-- name: UpdateThread :exec
+const updateThread = `-- name: UpdateThread :execrows
 UPDATE threads SET session_id = ?1, title = ?2, status = ?3,
   next_seq = ?4, updated_at = ?5, read_at = ?6,
   unpublished = ?7
-WHERE id = ?8
+WHERE owner_id = ?8 AND id = ?9
 `
 
 type UpdateThreadParams struct {
@@ -1312,11 +1334,12 @@ type UpdateThreadParams struct {
 	UpdatedAt   int64
 	ReadAt      int64
 	Unpublished bool
+	OwnerID     string
 	ID          string
 }
 
-func (q *Queries) UpdateThread(ctx context.Context, arg UpdateThreadParams) error {
-	_, err := q.db.ExecContext(ctx, updateThread,
+func (q *Queries) UpdateThread(ctx context.Context, arg UpdateThreadParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateThread,
 		arg.SessionID,
 		arg.Title,
 		arg.Status,
@@ -1324,7 +1347,11 @@ func (q *Queries) UpdateThread(ctx context.Context, arg UpdateThreadParams) erro
 		arg.UpdatedAt,
 		arg.ReadAt,
 		arg.Unpublished,
+		arg.OwnerID,
 		arg.ID,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }

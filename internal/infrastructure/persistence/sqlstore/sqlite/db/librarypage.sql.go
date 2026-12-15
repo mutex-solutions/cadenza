@@ -29,11 +29,16 @@ func (q *Queries) AddStar(ctx context.Context, arg AddStarParams) (int64, error)
 }
 
 const getBlockNames = `-- name: GetBlockNames :one
-SELECT block_names FROM threads WHERE id = ?1
+SELECT block_names FROM threads WHERE owner_id = ?1 AND id = ?2
 `
 
-func (q *Queries) GetBlockNames(ctx context.Context, id string) (string, error) {
-	row := q.db.QueryRowContext(ctx, getBlockNames, id)
+type GetBlockNamesParams struct {
+	OwnerID string
+	ID      string
+}
+
+func (q *Queries) GetBlockNames(ctx context.Context, arg GetBlockNamesParams) (string, error) {
+	row := q.db.QueryRowContext(ctx, getBlockNames, arg.OwnerID, arg.ID)
 	var block_names string
 	err := row.Scan(&block_names)
 	return block_names, err
@@ -95,15 +100,16 @@ func (q *Queries) RemoveStar(ctx context.Context, arg RemoveStarParams) (int64, 
 }
 
 const setBlockNames = `-- name: SetBlockNames :exec
-UPDATE threads SET block_names = ?1 WHERE id = ?2
+UPDATE threads SET block_names = ?1 WHERE owner_id = ?2 AND id = ?3
 `
 
 type SetBlockNamesParams struct {
 	BlockNames string
+	OwnerID    string
 	ID         string
 }
 
 func (q *Queries) SetBlockNames(ctx context.Context, arg SetBlockNamesParams) error {
-	_, err := q.db.ExecContext(ctx, setBlockNames, arg.BlockNames, arg.ID)
+	_, err := q.db.ExecContext(ctx, setBlockNames, arg.BlockNames, arg.OwnerID, arg.ID)
 	return err
 }

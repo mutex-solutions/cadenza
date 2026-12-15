@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"maps"
 	"net/http"
+	"net/netip"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -66,6 +67,9 @@ type Deps struct {
 	// MinAppVersion is the oldest phone app this server serves; the app
 	// compares it with its own version and asks to be updated.
 	MinAppVersion string
+	// TrustedProxies are the proxies in front of the server whose
+	// X-Forwarded-For is believed (CADENZA_TRUSTED_PROXIES); none by default.
+	TrustedProxies []netip.Prefix
 	// SecureCookies sets the Secure flag (true when served over HTTPS).
 	SecureCookies bool
 	// Mode is the server mode (spec.ModeLocal or spec.ModePublic), told to the apps.
@@ -146,7 +150,7 @@ func (a *API) wrap(e spec.Endpoint, h handler) http.Handler {
 			writeErr(w, a.d.Log, kernel.Invalid("send the body as JSON").WithFix("set Content-Type: application/json"))
 			return
 		}
-		if e.Auth == spec.AuthNone && r.Method == http.MethodPost && !a.limiter.allow(clientIP(r)+e.Name, attemptsPerMinute(e.Name), time.Minute) {
+		if e.Auth == spec.AuthNone && r.Method == http.MethodPost && !a.limiter.allow(clientIP(r, a.d.TrustedProxies)+e.Name, attemptsPerMinute(e.Name), time.Minute) {
 			writeErr(w, a.d.Log, &kernel.Error{Kind: kernel.KindForbidden, Msg: "too many attempts", Fix: "wait a minute and try again"})
 			return
 		}
@@ -155,8 +159,8 @@ func (a *API) wrap(e spec.Endpoint, h handler) http.Handler {
 			return
 		}
 		p, err := a.authenticate(r, e.Auth)
-		if err == nil && e.Guard == spec.GuardAdmin {
-			_, err = a.d.Accounts.RequireAdmin(r.Context(), p.Owner)
+		if err == nil {
+			err = checkPersonGuard(e.Guard, p)
 		}
 		if err != nil {
 			writeErr(w, a.d.Log, err)
@@ -218,13 +222,13 @@ func (a *API) authenticate(r *http.Request, need spec.Auth) (*accessdomain.Princ
 	ok := false
 	switch need {
 	case spec.AuthOwner:
-		ok = p.Role == accessdomain.RoleOwner
+		ok = p.Person()
 	case spec.AuthMachine:
 		ok = p.Role == accessdomain.RoleMachine
 	case spec.AuthSession:
 		ok = p.Role == accessdomain.RoleSession
 	case spec.AuthAny:
-		ok = p.Role == accessdomain.RoleOwner || p.Role == accessdomain.RoleSession
+		ok = p.Person() || p.Role == accessdomain.RoleSession
 	}
 	if !ok {
 		return nil, kernel.Forbidden("a %s credential cannot make this call", p.Role)
@@ -238,14 +242,6 @@ func bearer(r *http.Request) string {
 		return strings.TrimSpace(t)
 	}
 	return ""
-}
-
-func clientIP(r *http.Request) string {
-	host := r.RemoteAddr
-	if i := strings.LastIndexByte(host, ':'); i > 0 {
-		host = host[:i]
-	}
-	return host
 }
 
 // decode reads a JSON body into v.

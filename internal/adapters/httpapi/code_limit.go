@@ -14,7 +14,7 @@ const codesPerMinute = 20
 
 // limitCodes refuses an address that typed too many codes this minute.
 func (a *API) limitCodes(r *http.Request) error {
-	if a.limiter.allow(clientIP(r)+"#codes", codesPerMinute, time.Minute) {
+	if a.limiter.allow(clientIP(r, a.d.TrustedProxies)+"#codes", codesPerMinute, time.Minute) {
 		return nil
 	}
 	return &kernel.Error{Kind: kernel.KindForbidden, Msg: "too many codes tried", Fix: "wait a minute and try again"}

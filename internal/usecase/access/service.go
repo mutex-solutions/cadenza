@@ -26,10 +26,12 @@ type Service struct {
 	guesses *attempts
 }
 
-// Gate says whether an account may use the server at all (package account).
-// It is asked on every request, so it answers from memory.
+// Gate says whether an account may use the server at all, and in what role
+// (package account). Suspended is asked on every request, so it answers from
+// memory; Role is asked on every person's request.
 type Gate interface {
 	Suspended(owner kernel.OwnerID) bool
+	Role(ctx context.Context, owner kernel.OwnerID) (string, error)
 }
 
 // UseGate makes every credential of a suspended account stop working.
@@ -41,6 +43,23 @@ func (s *Service) checkGate(owner kernel.OwnerID) error {
 		return kernel.Forbidden("this account is suspended").WithFix("ask the server's admins")
 	}
 	return nil
+}
+
+// person is the principal of a person signed in to account owner, in their
+// account's role. With no gate (tests of this package alone) the person is a
+// member.
+func (s *Service) person(ctx context.Context, owner kernel.OwnerID) (*accessdomain.Principal, error) {
+	if s.gate == nil {
+		return &accessdomain.Principal{Role: accessdomain.RoleMember, Owner: owner}, nil
+	}
+	role, err := s.gate.Role(ctx, owner)
+	if kernel.Is(err, kernel.KindNotFound) {
+		return nil, kernel.Unauthorized("this account no longer exists").WithFix("sign in again")
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &accessdomain.Principal{Role: accessdomain.PersonRole(role), Owner: owner}, nil
 }
 
 // NewService returns the access service over its ports.
@@ -140,7 +159,12 @@ func (s *Service) authWeb(ctx context.Context, token string) (*accessdomain.Prin
 			return nil, err
 		}
 	}
-	return &accessdomain.Principal{Role: accessdomain.RoleOwner, Owner: ws.Owner, WebSession: ws.TokenHash}, nil
+	p, err := s.person(ctx, ws.Owner)
+	if err != nil {
+		return nil, err
+	}
+	p.WebSession = ws.TokenHash
+	return p, nil
 }
 
 func (s *Service) authMachine(ctx context.Context, token string) (*accessdomain.Principal, error) {

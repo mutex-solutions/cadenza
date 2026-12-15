@@ -63,7 +63,8 @@ func newSender(t *testing.T, client *http.Client) (*Sender, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := New(Config{VAPIDPublicKey: pub, VAPIDPrivateKey: priv, Subscriber: "mailto:ops@example.com", HTTPClient: client})
+	s, err := New(Config{VAPIDPublicKey: pub, VAPIDPrivateKey: priv, Subscriber: "mailto:ops@example.com", HTTPClient: client,
+		Services: []string{"127.0.0.1", "push.example"}})
 	if err != nil {
 		t.Fatal(err)
 	}

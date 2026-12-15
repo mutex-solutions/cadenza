@@ -23,7 +23,9 @@ type Guard string
 const (
 	// GuardPublic: no credentials; only the calls listed in PublicEndpoints.
 	GuardPublic Guard = "public"
-	// GuardOwnerOnly: the owner's credentials; an agent's key is refused.
+	// GuardOwnerOnly: a signed-in person (owner, admin or member) acting on
+	// their own account only; an agent's key is refused. Anything that reads
+	// or changes the whole server is GuardAdmin instead.
 	GuardOwnerOnly Guard = "owner-only"
 	// GuardMachineKey: a machine key, which can only mint session keys for its machine.
 	GuardMachineKey Guard = "machine-key"
@@ -44,6 +46,7 @@ const (
 	// hash already means knowing the content.
 	GuardUpload Guard = "upload"
 	// GuardAdmin: a person whose account is an admin or the owner. It reaches
+	// the server's settings (mode, sign-in, devices waiting in Local mode),
 	// accounts, invites, quotas and reports, never anyone's content beyond a
 	// report's snapshot (R66).
 	GuardAdmin Guard = "admin"

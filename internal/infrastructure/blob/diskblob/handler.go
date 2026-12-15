@@ -58,10 +58,9 @@ func (s *Store) put(w http.ResponseWriter, r *http.Request, sha string) {
 		http.Error(w, "Content-Length does not match the signed size", http.StatusBadRequest)
 		return
 	}
-	if _, err := os.Stat(s.path(sha)); err == nil {
-		w.WriteHeader(http.StatusOK) // content addressed: already stored
-		return
-	}
+	// Bytes already stored are read and checked like new ones: the upload
+	// is how an account shows it has the file (files.storedNew), so
+	// answering 200 unread would hand anyone a file by its hash.
 	body := http.MaxBytesReader(w, r.Body, l.size)
 	code, msg := s.store(body, sha, l.size)
 	if code != http.StatusOK {

@@ -2,6 +2,7 @@ package adapters
 
 import (
 	"log/slog"
+	"net/netip"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -33,6 +34,8 @@ type Settings struct {
 	// shape's CADENZA_WEB_URL and CADENZA_CORS_ORIGINS); browsers there may
 	// make changes like the API's own origin.
 	WebOrigins []string
+	// TrustedProxies are the proxies whose X-Forwarded-For names the client.
+	TrustedProxies []netip.Prefix
 }
 
 // Services are the use cases the HTTP API calls.

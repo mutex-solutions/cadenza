@@ -29,7 +29,7 @@ func infrastructureSettings(c Config, v Version) infrastructure.Settings {
 		S3: infrastructure.S3Settings{Endpoint: c.S3.Endpoint, PublicEndpoint: c.S3.PublicEndpoint, Region: c.S3.Region,
 			Bucket: c.S3.Bucket, AccessKey: c.S3.AccessKey, SecretKey: c.S3.SecretKey, Checksum: c.S3.Checksum},
 		VAPIDSubject: c.VAPIDSubject, ExpoEnabled: c.ExpoEnabled, ExpoAccessToken: c.ExpoAccessToken,
-		FCMServiceAccount: c.FCMServiceAccount, PushRelay: c.PushRelay, SMTPURL: c.Accounts.SMTPURL, SMTPFrom: c.Accounts.SMTPFrom,
+		FCMServiceAccount: c.FCMServiceAccount, PushRelay: c.PushRelay, WebPushServices: c.WebPushServices, SMTPURL: c.Accounts.SMTPURL, SMTPFrom: c.Accounts.SMTPFrom,
 		SSOAllowHTTP: c.SSOAllowHTTP}
 }
 
@@ -41,7 +41,7 @@ func usecaseSettings(c Config) usecase.Settings {
 
 func adapterSettings(c Config, v Version) adapters.Settings {
 	return adapters.Settings{Version: string(v), MinCLIVersion: c.MinCLIVersion, MinAppVersion: c.MinAppVersion,
-		SecureCookies: c.Secure(), Mode: c.mode(), LegalLinks: c.Hosted.Legal, WebOrigins: c.WebOrigins()}
+		SecureCookies: c.Secure(), Mode: c.mode(), LegalLinks: c.Hosted.Legal, WebOrigins: c.WebOrigins(), TrustedProxies: c.TrustedProxies}
 }
 
 // consoleKey makes a fresh console key in Local mode and writes it to the

@@ -37,5 +37,10 @@ func (s *Service) authDevice(ctx context.Context, token string) (*accessdomain.P
 			return nil, err
 		}
 	}
-	return &accessdomain.Principal{Role: accessdomain.RoleOwner, Owner: d.Account, DeviceID: d.ID, Method: d.Method}, nil
+	p, err := s.person(ctx, d.Account)
+	if err != nil {
+		return nil, err
+	}
+	p.DeviceID, p.Method = d.ID, d.Method
+	return p, nil
 }

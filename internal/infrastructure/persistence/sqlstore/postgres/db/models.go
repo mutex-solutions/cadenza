@@ -612,6 +612,13 @@ type TrustedDevice struct {
 	RemovedAt  sql.NullInt64
 }
 
+type UploadGrant struct {
+	OwnerID   string
+	Sha256    string
+	Size      int64
+	CreatedAt int64
+}
+
 type WebSession struct {
 	TokenHash string
 	OwnerID   string

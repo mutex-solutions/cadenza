@@ -170,8 +170,11 @@ func boolValue(d Dialect, b bool) any {
 	return int64(0)
 }
 
-// checkIDsFree refuses rows whose ids exist on this server already (the
-// same export imported twice, or into the server it came from).
+// checkIDsFree refuses rows whose ids exist on this server already: the
+// same export imported twice, or into the server it came from. Ids are
+// primary keys, so an id another account holds can't be taken either. Every
+// case gets the same answer with no count or table, so an import can't be
+// used to learn how much another account holds.
 func checkIDsFree(ctx context.Context, tx *sql.Tx, d Dialect, table string, rows []account.Row) error {
 	for start := 0; start < len(rows); start += importChunk {
 		end := min(start+importChunk, len(rows))
@@ -182,13 +185,13 @@ func checkIDsFree(ctx context.Context, tx *sql.Tx, d Dialect, table string, rows
 			args = append(args, id)
 			marks = append(marks, placeholder(d, len(args)))
 		}
-		var n int64
-		q := "SELECT COUNT(*) FROM " + table + " WHERE id IN (" + strings.Join(marks, ", ") + ")"
-		if err := tx.QueryRowContext(ctx, q, args...).Scan(&n); err != nil {
+		var taken int64
+		q := "SELECT CASE WHEN EXISTS (SELECT 1 FROM " + table + " WHERE id IN (" + strings.Join(marks, ", ") + ")) THEN 1 ELSE 0 END"
+		if err := tx.QueryRowContext(ctx, q, args...).Scan(&taken); err != nil {
 			return kernel.Internal(err, "import %s", table)
 		}
-		if n > 0 {
-			return kernel.Conflict("this server already has what this export holds (%d %s)", n, table).
+		if taken != 0 {
+			return kernel.Conflict("this export can't be imported here: what it holds is already on this server").
 				WithFix("an export can be imported once per server")
 		}
 	}

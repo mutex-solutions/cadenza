@@ -47,11 +47,12 @@ func (r *repo) GetQuestionByRetry(ctx context.Context, owner kernel.OwnerID, ses
 // UpdateQuestion locks the question's thread before the question, the order
 // every other change to both takes (see LockQuestionThread).
 func (r *repo) UpdateQuestion(ctx context.Context, q *library.Question) error {
-	if err := r.q.LockQuestionThread(ctx, q.ID); err != nil {
+	if err := r.q.LockQuestionThread(ctx, db.LockQuestionThreadParams{OwnerID: string(q.Owner), QuestionID: q.ID}); err != nil {
 		return wrap(err, "lock thread")
 	}
-	return wrap(r.q.UpdateQuestion(ctx, db.UpdateQuestionParams{ID: q.ID, Status: q.Status, ReplacedBy: q.ReplacedBy,
-		ClosedAt: nullMS(q.ClosedAt)}), "update question")
+	n, err := r.q.UpdateQuestion(ctx, db.UpdateQuestionParams{OwnerID: string(q.Owner), ID: q.ID, Status: q.Status,
+		ReplacedBy: q.ReplacedBy, ClosedAt: nullMS(q.ClosedAt)})
+	return updated(n, err, "question", q.ID)
 }
 
 func (r *repo) ListQuestions(ctx context.Context, owner kernel.OwnerID, threadID string) ([]library.Question, error) {
