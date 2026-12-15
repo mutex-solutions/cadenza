@@ -201,6 +201,33 @@ func (f *fixture) saveTwice(t *testing.T, canvas string) string {
 	return second.ID
 }
 
+// Agents read only the latest version, so a file dropped from a canvas is
+// neither linkable nor attachable any more (Fable's review of #49).
+func TestDroppedFilesCloseWithTheVersion(t *testing.T) {
+	f := setup(t)
+	f.setLevel(t, spec.LevelEverything)
+	img := f.Upload("chart.webp", media.TypeWebP, []byte("old chart"))
+	d, _ := f.Library.SaveDraft(ctx, f.owner, spec.DraftInput{Title: "Plan", Body: "v1", Files: []media.FileRef{img}})
+	v1, err := f.Library.PublishDraft(ctx, f.owner, d.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Library.AgentFileURL(ctx, f.a, img.SHA256); err != nil {
+		t.Fatalf("version 1's file is readable: %v", err)
+	}
+	d, _ = f.Library.SaveDraft(ctx, f.owner, spec.DraftInput{ArtifactID: v1.ArtifactID, Title: "Plan", Body: "v2 without the chart"})
+	if _, err := f.Library.PublishDraft(ctx, f.owner, d.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Library.AgentFileURL(ctx, f.a, img.SHA256); !kernel.Is(err, kernel.KindNotFound) {
+		t.Fatalf("a file version 2 dropped has no link: %v", err)
+	}
+	_, err = f.Library.Show(ctx, f.a, spec.ShowInput{Title: "Copy", RetryID: "copy", Attachments: []spec.Attachment{{File: &img}}})
+	if !kernel.Is(err, kernel.KindInvalid) {
+		t.Fatalf("nor can an agent attach it: %v", err)
+	}
+}
+
 func TestDraftRules(t *testing.T) {
 	f := setup(t)
 	up := f.upload(t, "Mockups", "m")

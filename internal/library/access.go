@@ -342,14 +342,12 @@ func (s *Service) AgentFileURL(ctx context.Context, a Actor, sha256 string) (spe
 	if err != nil {
 		return spec.FileURL{}, err
 	}
-	threads, err := s.store.FileThreads(ctx, a.Owner, sha256)
+	ok, err := s.fileReadable(ctx, p, a.Owner, sha256)
 	if err != nil {
 		return spec.FileURL{}, err
 	}
-	for i := range threads {
-		if p.Decide(threads[i].Artifact()) == permission.Read {
-			return s.files.DownloadURL(ctx, a.Owner, sha256)
-		}
+	if !ok {
+		return spec.FileURL{}, kernel.NotFound("file not found")
 	}
-	return spec.FileURL{}, kernel.NotFound("file not found")
+	return s.files.DownloadURL(ctx, a.Owner, sha256)
 }
