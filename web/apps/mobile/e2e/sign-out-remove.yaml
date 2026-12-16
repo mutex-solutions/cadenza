@@ -1,0 +1,39 @@
+# Sign out and remove a server (test guide src-signout, pl-signin): Sign out
+# keeps the source, signed out, with Sign in; signing in again brings the
+# library back; Remove takes the last source off and returns to the first
+# screen. Inputs: SERVER_URL, PASSWORD.
+appId: dev.cadenza.app
+---
+- runFlow: steps/sign-in.yaml
+- tapOn:
+    id: "library-more"
+- tapOn: "Sources.*"
+- tapOn: "Sign out"
+- extendedWaitUntil:
+    visible: "Signed out"
+    timeout: 10000
+- assertVisible: ".* · Signed out"
+- assertVisible: "Sign in"
+# Sign in again from the card.
+- tapOn: "Sign in"
+- extendedWaitUntil:
+    visible:
+      id: "password"
+    timeout: 5000
+- tapOn:
+    id: "password"
+- inputText: ${PASSWORD}
+- hideKeyboard
+- tapOn:
+    id: "login"
+- extendedWaitUntil:
+    visible: "Signed in to .*"
+    timeout: 20000
+- assertVisible: ".* · Signed in"
+# Remove the only source: the app is back at its first screen.
+- tapOn: "Remove"
+- extendedWaitUntil:
+    visible:
+      id: "server-url"
+    timeout: 10000
+- assertVisible: "See what your agents made, and answer what they ask."

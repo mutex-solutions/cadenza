@@ -1,0 +1,33 @@
+# Search (test guide lib-search): filters as you type, matching titles, with
+# the result line "N of M match “…”"; Clear empties it. Inputs: SERVER_URL,
+# PASSWORD.
+appId: dev.cadenza.app
+---
+- runFlow: steps/sign-in.yaml
+- tapOn:
+    id: "search"
+- inputText: "checkout"
+- hideKeyboard
+- assertVisible: "3 of \\d+ match “checkout”"
+- assertVisible: "Checkout copy rules"
+- assertVisible: "Checkout tests"
+- assertVisible: "Checkout redesign"
+- assertNotVisible: "(★ )?Pick a job queue"
+- tapOn:
+    id: "search"
+- eraseText: 10
+- inputText: "job queue"
+- hideKeyboard
+- assertVisible: "1 of \\d+ match “job queue”"
+- assertVisible: "(★ )?Pick a job queue"
+- assertNotVisible: "Checkout tests"
+# Nothing matches: the line says 0.
+- tapOn:
+    id: "search"
+- eraseText: 10
+- inputText: "zzzz-nothing"
+- hideKeyboard
+- assertVisible: "0 of \\d+ match “zzzz-nothing”"
+- tapOn: "Clear"
+- assertNotVisible: "0 of \\d+ match .*"
+- assertVisible: "Filter ▾"

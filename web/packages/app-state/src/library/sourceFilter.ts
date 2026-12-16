@@ -60,7 +60,8 @@ export function toLibraryQuery(f: LibraryFilter, sourceId: string): LibraryQuery
 
 function parseWhere(value: string): Where | null {
   if (value.startsWith("src:")) return { source: value.slice(4) };
-  const m = /^m:([^:]+):(.+)$/.exec(value);
+  // A source id is a host and may carry a port ("10.0.2.2:18480"); a machine id never has a colon.
+  const m = /^m:(.+):([^:]+)$/.exec(value);
   if (m?.[1] && m[2]) return { source: m[1], machine: m[2] };
   return null;
 }

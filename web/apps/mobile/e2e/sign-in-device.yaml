@@ -1,0 +1,32 @@
+# Sign in on a Local mode server (R67, test guide v6-device): Continue in the
+# browser asks the server to connect this phone and shows a code; once the
+# owner approves that code from a trusted device (here the API, as the owner),
+# the phone opens the library. Inputs: SERVER_URL, API_URL, OWNER_TOKEN.
+appId: dev.cadenza.app
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "server-url"
+    timeout: 60000
+- tapOn:
+    id: "server-url"
+- inputText: ${SERVER_URL}
+- hideKeyboard
+- tapOn:
+    id: "signin-browser"
+- extendedWaitUntil:
+    visible:
+      id: "device-code"
+    timeout: 15000
+- assertVisible: "Approve this phone"
+- assertVisible: "Waiting for approval…"
+- copyTextFrom:
+    id: "device-code"
+- runScript: steps/approve-device.js
+- extendedWaitUntil:
+    visible:
+      id: "library"
+    timeout: 30000
+- assertVisible: "Signed in to .*"

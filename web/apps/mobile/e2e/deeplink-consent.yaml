@@ -1,0 +1,32 @@
+# The cadenza:// hand-off: an app sign-in link shows the consent screen, and
+# only "Sign in the app" sends the browser on to cadenza://signin, which opens
+# the app. The app started no sign-in, so it ignores the code and stays on its
+# first screen. Inputs: WEB_URL, PASSWORD, SIGNIN_LINK.
+appId: dev.cadenza.app
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "server-url"
+    timeout: 60000
+- runFlow: steps/web-sign-in.yaml
+- openLink:
+    link: ${SIGNIN_LINK}
+    browser: true
+- extendedWaitUntil:
+    visible: "Sign in the app?"
+    timeout: 20000
+- tapOn: "Sign in the app"
+# Chrome may ask before leaving for another app.
+- runFlow:
+    when:
+      visible: "Open in .*|Continue|Open"
+    commands:
+      - tapOn: "Open in .*|Continue|Open"
+- extendedWaitUntil:
+    visible:
+      id: "server-url"
+    timeout: 20000
+- assertNotVisible:
+    id: "library"
