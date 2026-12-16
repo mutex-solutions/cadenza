@@ -8,7 +8,9 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/sqlite"
@@ -58,6 +60,9 @@ func TestPublicURLDeployModeIsConsistent(t *testing.T) {
 	t.Cleanup(srv.Close)
 
 	checkPublicVersion(t, srv)
+	if _, err := os.Stat(filepath.Join(cfg.DataDir, ConsoleKeyFile)); err != nil {
+		t.Fatalf("the console key must be written in Public mode too: %v", err)
+	}
 	token := setupPublicOwner(t, srv)
 	checkPublicMe(t, srv, token)
 	checkPublicServerMode(t, srv, token)
@@ -164,10 +169,128 @@ func seedUpgradedOwner(t *testing.T, dbPath string) {
 	}
 }
 
+// A LAN server started in Public mode (a stored setting on a private
+// address) can switch to Local and back while serving: devices can then
+// sign in by approval and the console key works, then Public signs in with
+// the password again.
+func TestRuntimeModeSwitchBothDirections(t *testing.T) {
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "cadenza.db")
+	seedUpgradedOwner(t, dbPath) // an owner and stored server_mode=public
+	cfg, err := LoadConfig(env(map[string]string{
+		"CADENZA_PUBLIC_URL": "http://192.168.1.10:8080",
+		"CADENZA_DATA_DIR":   dir,
+		"CADENZA_DATABASE":   "sqlite:" + dbPath,
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := New(context.Background(), cfg, "test", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	srv := httptest.NewServer(s.Handler())
+	t.Cleanup(srv.Close)
+
+	expectMode(t, srv, spec.ModePublic)
+	expectMethodsPassword(t, srv, true)
+	code, body := remoteLogin(t, srv)
+	var login spec.LoginOutput
+	if code != http.StatusOK || json.Unmarshal(body, &login) != nil || login.Token == "" {
+		t.Fatalf("Public remote login: %d %s", code, body)
+	}
+	setServerMode(t, srv, login.Token, spec.ModeLocal)
+	expectMode(t, srv, spec.ModeLocal)
+	expectMethodsPassword(t, srv, false)
+	if code, body := remoteLogin(t, srv); code != http.StatusForbidden {
+		t.Fatalf("Local remote password login must be refused: %d %s", code, body)
+	}
+	deviceSignIn(t, srv, readConsoleKey(t, dir))
+
+	setServerMode(t, srv, login.Token, spec.ModePublic)
+	expectMode(t, srv, spec.ModePublic)
+	expectMethodsPassword(t, srv, true)
+	if code, body := remoteLogin(t, srv); code != http.StatusOK {
+		t.Fatalf("Public remote login after switching back: %d %s", code, body)
+	}
+	code, body = modeCall(t, srv, modeReq{method: http.MethodPost, path: "/v1/trusted-devices/requests",
+		body: []byte(`{"name":"tablet"}`), lan: true})
+	if code != http.StatusForbidden {
+		t.Fatalf("device request in Public mode must be refused: %d %s", code, body)
+	}
+}
+
+func expectMethodsPassword(t *testing.T, srv *httptest.Server, want bool) {
+	t.Helper()
+	var m spec.SigninMethods
+	code, body := modeCall(t, srv, modeReq{method: http.MethodGet, path: "/v1/auth/methods", lan: true})
+	if code != http.StatusOK || json.Unmarshal(body, &m) != nil || m.Password != want {
+		t.Fatalf("methods password = %v, want %v (%d %s)", m.Password, want, code, body)
+	}
+}
+
+func remoteLogin(t *testing.T, srv *httptest.Server) (int, []byte) {
+	t.Helper()
+	body := []byte(`{"password":"correct horse battery"}`)
+	return modeCall(t, srv, modeReq{method: http.MethodPost, path: "/v1/auth/login", body: body, lan: true})
+}
+
+func setServerMode(t *testing.T, srv *httptest.Server, token, mode string) {
+	t.Helper()
+	body, _ := json.Marshal(spec.ServerModeInput{Mode: mode})
+	var out spec.ServerMode
+	code, raw := modeCall(t, srv, modeReq{method: http.MethodPost, path: "/v1/server/mode", bearer: token, body: body})
+	if code != http.StatusOK || json.Unmarshal(raw, &out) != nil || out.Mode != mode {
+		t.Fatalf("set mode %s: %d %s", mode, code, raw)
+	}
+}
+
+func expectMode(t *testing.T, srv *httptest.Server, want string) {
+	t.Helper()
+	var v spec.Version
+	code, body := modeCall(t, srv, modeReq{method: http.MethodGet, path: "/v1/version", lan: true})
+	if code != http.StatusOK || json.Unmarshal(body, &v) != nil || v.Mode != want {
+		t.Fatalf("version mode = %q, want %q (%d %s)", v.Mode, want, code, body)
+	}
+}
+
+func readConsoleKey(t *testing.T, dataDir string) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(dataDir, ConsoleKeyFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.TrimSpace(string(b))
+}
+
+// deviceSignIn asks from a LAN device and has the server console approve it.
+func deviceSignIn(t *testing.T, srv *httptest.Server, consoleKey string) {
+	t.Helper()
+	code, body := modeCall(t, srv, modeReq{method: http.MethodPost, path: "/v1/trusted-devices/requests",
+		body: []byte(`{"name":"LAN browser"}`), lan: true})
+	var req spec.DeviceRequestOutput
+	if code != http.StatusCreated || json.Unmarshal(body, &req) != nil || req.Code == "" {
+		t.Fatalf("device request in Local mode: %d %s", code, body)
+	}
+	approve, _ := json.Marshal(spec.DeviceCodeInput{Code: req.Code})
+	code, body = modeCall(t, srv, modeReq{method: http.MethodPost, path: "/v1/trusted-devices/approve", bearer: consoleKey, body: approve})
+	if code != http.StatusOK {
+		t.Fatalf("console approve: %d %s", code, body)
+	}
+	poll, _ := json.Marshal(map[string]string{"secret": req.Secret})
+	code, body = modeCall(t, srv, modeReq{method: http.MethodPost, path: "/v1/trusted-devices/requests/" + req.RequestID + "/poll",
+		body: poll, lan: true})
+	var out spec.DevicePollOutput
+	if code != http.StatusOK || json.Unmarshal(body, &out) != nil || out.Status != spec.DeviceApproved || out.Token == "" {
+		t.Fatalf("device poll: %d %s", code, body)
+	}
+}
+
 type modeReq struct {
 	method, path, bearer string
 	body                 []byte
-	public               bool
+	public, lan          bool
 }
 
 func modeCall(t *testing.T, srv *httptest.Server, r modeReq) (int, []byte) {
@@ -184,6 +307,9 @@ func modeCall(t *testing.T, srv *httptest.Server, r modeReq) (int, []byte) {
 	}
 	if r.public {
 		req.Header.Set("X-Forwarded-For", "203.0.113.9")
+	}
+	if r.lan {
+		req.Header.Set("X-Forwarded-For", "192.168.1.20")
 	}
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {

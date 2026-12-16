@@ -12,6 +12,7 @@ import (
 func NewAccess(st access.Store, clock kernel.Clock, bus *eventlog.Bus, accounts *account.Service, console ConsoleKey) *access.Service {
 	svc := access.NewService(st, clock, bus)
 	svc.UseGate(accounts)
+	svc.UseLocalMode(func() bool { return accounts != nil && !accounts.Public() })
 	if console != "" {
 		svc.EnableLocalMode(string(console))
 	}

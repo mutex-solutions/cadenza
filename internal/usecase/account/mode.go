@@ -58,6 +58,10 @@ func (s *Service) SetMode(ctx context.Context, actor kernel.OwnerID, mode string
 		return ServerMode{}, kernel.Conflict("CADENZA_MODE sets the mode to %s", s.d.Config.ModeEnv).
 			WithFix("change CADENZA_MODE in the server's environment and restart it")
 	}
+	if mode == ModeLocal && s.d.Config.PublicAddress != "" {
+		return ServerMode{}, kernel.Invalid("Local mode refuses a public address, but %s is public", s.d.Config.PublicAddress).
+			WithFix("use a private CADENZA_PUBLIC_URL and CADENZA_ADDR, or keep Public mode")
+	}
 	err := s.d.Store.InTx(ctx, func(r Repo) error {
 		if mode == ModeLocal {
 			n, err := r.CountAccounts(ctx)

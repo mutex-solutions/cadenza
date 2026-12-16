@@ -2,6 +2,7 @@ package account_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -106,6 +107,23 @@ func TestModePrecedence(t *testing.T) {
 		_, err := svc.SetMode(ctx, owner, account.ModeLocal)
 		wantKind(t, err, kernel.KindConflict, "changing a locked mode")
 	})
+}
+
+// Switching to Local refuses a server with a public address, like startup
+// with CADENZA_MODE=local does.
+func TestSetModeRefusesLocalWithPublicAddress(t *testing.T) {
+	e := testkit.New(t)
+	owner, _ := e.Owner(t)
+	svc := account.NewService(account.Deps{Store: e.Store.Account(), Settings: e.Store.Settings(), Clock: e.Clock,
+		Config: account.Config{DefaultMode: account.ModePublic, PublicAddress: "CADENZA_PUBLIC_URL https://cadenza.example.com"}})
+	must(t, svc.Load(ctx))
+	_, err := svc.SetMode(ctx, owner, account.ModeLocal)
+	if !kernel.Is(err, kernel.KindInvalid) || !strings.Contains(err.Error(), "public address") {
+		t.Fatalf("Local with a public address: %v", err)
+	}
+	if svc.Mode() != account.ModePublic {
+		t.Fatalf("mode changed to %q", svc.Mode())
+	}
 }
 
 // Local is one person's space (R68): no second account, no invites, and a

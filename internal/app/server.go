@@ -92,11 +92,6 @@ type parts struct {
 // wraps them in the security, local-mode and logging layers.
 func assemble(p parts) *Server {
 	cfg, log, svc, api, blobs := p.Config, p.Log, p.Services, p.API, p.Blobs
-	// A stored setting can decide the mode when CADENZA_MODE is unset; keep
-	// the server's config in step with the effective mode.
-	if svc.Accounts != nil {
-		cfg.Mode = svc.Accounts.Mode()
-	}
 	s := &Server{cfg: cfg, log: log, db: p.DB, store: p.DB.Store, bus: p.Bus, notify: svc.Notify, signinSvc: svc.Signin,
 		accounts: svc.Accounts, legal: svc.Legal, library: svc.Library, fileShare: svc.FileShare, sharing: svc.Sharing, writerLost: p.DB.Lost}
 	mux := http.NewServeMux()
