@@ -38,6 +38,23 @@ describe("Settings → Your devices", () => {
     expect(await screen.findByText("Removed Galaxy Z Fold 8. It's signed out")).toBeTruthy();
   });
 
+  it("shows a retryable error instead of an empty device list", async () => {
+    let fail = true;
+    const { services } = makeServices(
+      localRoutes({
+        "GET /v1/trusted-devices": () =>
+          fail ? { status: 500, body: { error: { kind: "internal", message: "devices down" } } } : { body: { devices: [] } },
+      }),
+    );
+    renderWith(<SettingsPage params={{}} />, services);
+    const section = await screen.findByRole("region", { name: "Your devices" });
+    expect(await within(section).findByText("devices down")).toBeTruthy();
+    expect(within(section).queryByText("No devices yet.")).toBeNull();
+    fail = false;
+    fireEvent.click(within(section).getByRole("button", { name: "Try again" }));
+    expect(await within(section).findByText("No devices yet.")).toBeTruthy();
+  });
+
   it("approves a waiting device by its code", async () => {
     const { services, f } = makeServices(
       localRoutes({

@@ -20,9 +20,11 @@ export function NotificationsSection({ say }: { say: Say }) {
   const support = pushSupport();
   const [deviceId, setDeviceId] = useState<string | null>(savedDeviceId());
   const [devices, setDevices] = useState<Device[]>([]);
+  const [loadError, setLoadError] = useState<unknown>(null);
 
   // The server's device list is the truth; the saved id only says which one is this browser.
   const load = useCallback(() => {
+    setLoadError(null);
     client
       .call("devices")
       .then((r) => {
@@ -33,7 +35,7 @@ export function NotificationsSection({ say }: { say: Say }) {
           setDeviceId(null);
         }
       })
-      .catch(() => setDevices([]));
+      .catch((e: unknown) => setLoadError(e));
   }, [client]);
   useEffect(load, [load]);
 
@@ -81,7 +83,7 @@ export function NotificationsSection({ say }: { say: Say }) {
           </button>
         </li>
       </ul>
-      <ErrorText error={toggle.error ?? test.error} />
+      <ErrorText error={toggle.error ?? test.error ?? loadError} onRetry={loadError ? load : undefined} />
       <NotificationPrefs say={say} />
     </section>
   );

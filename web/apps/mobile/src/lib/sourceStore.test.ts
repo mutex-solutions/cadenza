@@ -53,12 +53,24 @@ describe("source store", () => {
     expect(saved.sources).toHaveLength(2);
   });
 
-  it("keeps a push registration's route and relay expiry, and reads older id-only records", async () => {
+  it("keeps a push registration's route, relay server and expiry, and reads older id-only records", async () => {
     const mem = memStore();
     const store = createSourceStore(mem);
     const source = "home";
-    await store.setDevice(source, { deviceId: "d1", route: "relay", registeredAt: 1000, expiresAt: 2000 });
-    expect(await store.getDevice(source)).toEqual({ deviceId: "d1", route: "relay", registeredAt: 1000, expiresAt: 2000 });
+    await store.setDevice(source, {
+      deviceId: "d1",
+      route: "relay",
+      relayServer: "s".repeat(43),
+      registeredAt: 1000,
+      expiresAt: 2000,
+    });
+    expect(await store.getDevice(source)).toEqual({
+      deviceId: "d1",
+      route: "relay",
+      relayServer: "s".repeat(43),
+      registeredAt: 1000,
+      expiresAt: 2000,
+    });
     mem.data.set(`cadenza.device.${source}`, "old-device");
     expect(await store.getDevice(source)).toEqual({ deviceId: "old-device" });
     mem.data.set(`cadenza.device.${source}`, "{broken");

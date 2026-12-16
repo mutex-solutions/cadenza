@@ -1,35 +1,12 @@
-import { useEffect, useRef } from "react";
-
-/** True when a key press belongs to a field, a dialog or a menu, or has a modifier: single-key shortcuts leave it alone. */
-function isTyping(e: KeyboardEvent): boolean {
-  if (e.ctrlKey || e.metaKey || e.altKey) return true;
-  const t = e.target as HTMLElement | null;
-  return !!t?.closest?.("input, textarea, select, [contenteditable], [role=dialog], [role=menu]");
-}
-
 /**
- * Single-key shortcuts while reading an artifact (plan §5.6: a approve, c
- * comment, y n allow or not, r the request). Until the app's key registry
- * lands (ADR-0009) each card registers its own.
+ * Reading-pane shortcuts: keys belong to the artifact only while focus is
+ * not in the sidebar or library list.
  */
-export function useKeys(map: Record<string, (() => void) | undefined>, on = true): void {
-  const latest = useRef(map);
-  useEffect(() => {
-    latest.current = map;
-  });
-  useEffect(() => {
-    if (!on) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (isTyping(e)) return;
-      const f = latest.current[e.key];
-      if (f) {
-        e.preventDefault();
-        f();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [on]);
+export function inReadingPane(target: EventTarget | null = document.activeElement): boolean {
+  const inSidebar = (el: Element | null) => !!(el && el.closest(".sidebar, .lib-list"));
+  const t = target instanceof Element ? target : null;
+  const a = document.activeElement instanceof Element ? document.activeElement : null;
+  return !inSidebar(t) && !inSidebar(a);
 }
 
 /**
