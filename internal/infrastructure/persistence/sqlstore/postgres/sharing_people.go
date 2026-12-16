@@ -49,14 +49,6 @@ func (r *repo) ProfileByHandle(ctx context.Context, handle string) (sharingdomai
 	return toProfile(p), nil
 }
 
-func (r *repo) ProfileByEmail(ctx context.Context, email string) (sharingdomain.Profile, error) {
-	p, err := r.q.ProfileByEmail(ctx, email)
-	if err := notFound(err, "person"); err != nil {
-		return sharingdomain.Profile{}, err
-	}
-	return toProfile(p), nil
-}
-
 func (r *repo) AddContact(ctx context.Context, owner, person kernel.OwnerID, at time.Time) error {
 	return wrap(r.q.AddContact(ctx, db.AddContactParams{OwnerID: string(owner), PersonID: string(person), CreatedAt: ms(at)}), "add contact")
 }
@@ -135,7 +127,14 @@ func (r *repo) ShareInviteByHash(ctx context.Context, hash string) (*sharingdoma
 }
 
 func (r *repo) UpdateShareInvite(ctx context.Context, i *sharingdomain.Invite) error {
-	return wrap(r.q.UpdateShareInvite(ctx, db.UpdateShareInviteParams{ClaimedAt: nullMS(i.ClaimedAt), ID: i.ID}), "update invite")
+	n, err := r.q.UpdateShareInvite(ctx, db.UpdateShareInviteParams{ClaimedAt: nullMS(i.ClaimedAt), ID: i.ID})
+	if err != nil {
+		return wrap(err, "update invite")
+	}
+	if n == 0 {
+		return kernel.NotFound("this invite is no longer open").WithFix("ask the sender to send it again")
+	}
+	return nil
 }
 
 func (r *repo) CountShareInvitesSince(ctx context.Context, sender kernel.OwnerID, since time.Time) (int, error) {

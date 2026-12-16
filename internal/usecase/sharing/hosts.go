@@ -10,7 +10,7 @@ import (
 
 // AddHost adds a share host (R25). Its key was made on the host.
 func (s *Service) AddHost(ctx context.Context, owner kernel.OwnerID, in ShareHostInput) (ShareHost, error) {
-	h, err := sharingdomain.NewHost(owner, in.Name, in.URL, in.Key, s.d.Clock.Now())
+	h, err := sharingdomain.NewHost(owner, in.Name, in.URL, in.Key, s.d.Clock.Now(), s.d.AllowLoopback)
 	if err != nil {
 		return ShareHost{}, err
 	}

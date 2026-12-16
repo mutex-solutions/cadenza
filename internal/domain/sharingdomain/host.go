@@ -1,6 +1,7 @@
 package sharingdomain
 
 import (
+	"net"
 	"net/url"
 	"strings"
 	"time"
@@ -33,9 +34,9 @@ type HostChange struct {
 
 // NewHost checks a host before it is added. Agents may publish there and
 // this server publishes by default (R29). An empty name is taken from the
-// address.
-func NewHost(owner kernel.OwnerID, name, rawURL, key string, now time.Time) (*Host, error) {
-	u, err := HostURL(rawURL)
+// address. allowLoopback permits plain http for a host on this computer.
+func NewHost(owner kernel.OwnerID, name, rawURL, key string, now time.Time, allowLoopback bool) (*Host, error) {
+	u, err := HostURL(rawURL, allowLoopback)
 	if err != nil {
 		return nil, err
 	}
@@ -98,14 +99,36 @@ func (h *Host) setKey(key string) error {
 	return nil
 }
 
-// HostURL checks a host's address: http(s), no path beyond "/", no query.
-func HostURL(raw string) (string, error) {
+// HostURL checks a host's address: https, no path beyond "/", no query.
+// Plain http is allowed only for a loopback address when allowLoopback is
+// set (tests and trials with every server on one machine).
+func HostURL(raw string, allowLoopback bool) (string, error) {
 	u, err := url.Parse(strings.TrimSpace(raw))
-	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil ||
-		(u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" {
-		return "", kernel.Invalid("%q is not a server address", raw).WithFix("use the address you open Cadenza at, like https://cadenza.example.com")
+	if err != nil || u.Host == "" || u.User != nil || (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" {
+		return "", invalidHostURL(raw)
+	}
+	switch u.Scheme {
+	case "https":
+	case "http":
+		if !allowLoopback || !loopbackHost(u.Hostname()) {
+			return "", invalidHostURL(raw)
+		}
+	default:
+		return "", invalidHostURL(raw)
 	}
 	return u.Scheme + "://" + u.Host, nil
+}
+
+func invalidHostURL(raw string) error {
+	return kernel.Invalid("%q is not a server address", raw).WithFix("use the address you open Cadenza at, like https://cadenza.example.com")
+}
+
+func loopbackHost(host string) bool {
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 // defaultHostName is the second-level label of the address (R89):

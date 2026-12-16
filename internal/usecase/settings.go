@@ -22,6 +22,9 @@ type Settings struct {
 	// go to (R73).
 	InviteDomains []string
 	SSOAllowHTTP  bool
+	// ShareHostsLoopback lets share hosts be on this computer with plain
+	// http, for tests and trials; never in production.
+	ShareHostsLoopback bool
 	// Local is a server in Local mode.
 	Local bool
 }

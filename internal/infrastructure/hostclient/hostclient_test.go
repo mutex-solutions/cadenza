@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -89,6 +90,52 @@ func TestCallsTheHost(t *testing.T) {
 	}
 	if _, ok := h.got["DELETE /v1/incoming/copies/c_1"]; !ok {
 		t.Fatalf("remove went to %v", h.got)
+	}
+}
+
+// A share host's JSON answer is bounded: a huge body is refused, never
+// buffered whole.
+func TestHostAnswerTooLarge(t *testing.T) {
+	h := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"id":"`+strings.Repeat("x", maxResponseBody)+`"}`)
+	}))
+	defer h.Close()
+	_, err := New(nil, "test").Create(context.Background(), sharing.Conn{URL: h.URL, Key: "k"}, sharing.IncomingCopy{})
+	if !kernel.Is(err, kernel.KindUnavailable) || !strings.Contains(err.Error(), "larger") {
+		t.Fatalf("a huge answer from the host: %v", err)
+	}
+}
+
+// Upload copies no more files than were offered, whatever the host asks for.
+func TestUploadListIsCapped(t *testing.T) {
+	var puts atomic.Int32
+	var base string
+	h := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case pathUploads:
+			_ = json.NewEncoder(w).Encode(files.UploadResponse{Uploads: []files.Upload{
+				{SHA256: "ab", URL: base + "/put", Method: http.MethodPut},
+				{SHA256: "ab", URL: base + "/put", Method: http.MethodPut},
+			}})
+		case "/src":
+			_, _ = w.Write([]byte("bytes"))
+		case "/put":
+			puts.Add(1)
+			w.WriteHeader(http.StatusOK)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer h.Close()
+	base = h.URL
+	src := sharing.FileSource{Ref: media.FileRef{SHA256: "ab"}, URL: h.URL + "/src"}
+	err := New(nil, "test").Upload(context.Background(), sharing.Conn{URL: h.URL, Key: "k"}, []sharing.FileSource{src})
+	if !kernel.Is(err, kernel.KindUnavailable) {
+		t.Fatalf("more uploads than files offered: %v", err)
+	}
+	if puts.Load() != 0 {
+		t.Fatalf("copied %d files for a request of one", puts.Load())
 	}
 }
 

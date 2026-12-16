@@ -122,26 +122,55 @@ func (s *Service) accepted(ctx context.Context, owner kernel.OwnerID, id string)
 	return row, nil
 }
 
-// visible is a copy sent to owner that they can see; anything else is
-// "not found", as a missing one is.
-func (s *Service) visible(ctx context.Context, r Repo, owner kernel.OwnerID, id string) (*Shared, error) {
-	missing := kernel.NotFound("nothing shared with you is %s", id)
+func missingShare(id string) error {
+	return kernel.NotFound("nothing shared with you is %s", id)
+}
+
+// shared is the copy sent to owner with its recipient row, unless the copy
+// was removed or is not theirs.
+func (s *Service) shared(ctx context.Context, r Repo, owner kernel.OwnerID, id string) (*Shared, error) {
 	c, err := r.GetCopy(ctx, id)
 	if kernel.Is(err, kernel.KindNotFound) {
-		return nil, missing
+		return nil, missingShare(id)
 	}
 	if err != nil {
 		return nil, err
 	}
 	rc, err := r.GetRecipient(ctx, id, owner)
 	if kernel.Is(err, kernel.KindNotFound) {
-		return nil, missing
+		return nil, missingShare(id)
 	}
 	if err != nil {
 		return nil, err
 	}
-	if c.Removed() || !rc.Visible() && rc.Prev == "" {
-		return nil, missing
+	if c.Removed() {
+		return nil, missingShare(id)
 	}
 	return &Shared{Copy: *c, Recipient: *rc}, nil
+}
+
+// visible is a copy sent to owner that they can see; anything else is
+// "not found", as a missing one is.
+func (s *Service) visible(ctx context.Context, r Repo, owner kernel.OwnerID, id string) (*Shared, error) {
+	row, err := s.shared(ctx, r, owner, id)
+	if err != nil {
+		return nil, err
+	}
+	if !row.Recipient.Visible() {
+		return nil, missingShare(id)
+	}
+	return row, nil
+}
+
+// undoable is a copy sent to owner that can still be answered back: one
+// they see, or one hidden by a decline or block that Undo brings back.
+func (s *Service) undoable(ctx context.Context, r Repo, owner kernel.OwnerID, id string) (*Shared, error) {
+	row, err := s.shared(ctx, r, owner, id)
+	if err != nil {
+		return nil, err
+	}
+	if !row.Recipient.Visible() && row.Recipient.Prev == "" {
+		return nil, missingShare(id)
+	}
+	return row, nil
 }

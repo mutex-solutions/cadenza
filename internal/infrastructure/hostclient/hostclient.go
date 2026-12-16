@@ -21,6 +21,8 @@ const (
 	timeout     = 30 * time.Second
 	FileTimeout = 5 * time.Minute // the longest a file copy may take
 	maxErrBody  = 64 << 10
+	// maxResponseBody bounds every JSON answer a share host sends.
+	maxResponseBody = 4 << 20
 )
 
 // The paths of the host's incoming-* calls (spec.SharingEndpoints); the
@@ -80,6 +82,9 @@ func (c *Client) Upload(ctx context.Context, conn sharing.Conn, sources []sharin
 	var out files.UploadResponse
 	if err := c.call(ctx, conn, http.MethodPost, pathUploads, uploadRequest{Files: refs}, &out); err != nil {
 		return err
+	}
+	if len(out.Uploads) > len(refs) {
+		return kernel.Unavailable("the share host asked for more files than were offered")
 	}
 	for _, u := range out.Uploads {
 		from, ok := src[u.SHA256]
@@ -184,7 +189,14 @@ func (c *Client) call(ctx context.Context, conn sharing.Conn, method, path strin
 	if out == nil {
 		return nil
 	}
-	if err := json.NewDecoder(res.Body).Decode(out); err != nil {
+	raw, err := io.ReadAll(io.LimitReader(res.Body, maxResponseBody+1))
+	if err != nil {
+		return kernel.Unavailable("reading the share host's answer failed: %v", err)
+	}
+	if len(raw) > maxResponseBody {
+		return kernel.Unavailable("the share host sent an answer larger than %d MB", maxResponseBody>>20)
+	}
+	if err := json.Unmarshal(raw, out); err != nil {
 		return kernel.Unavailable("the share host sent an answer that isn't Cadenza's: %v", err)
 	}
 	return nil

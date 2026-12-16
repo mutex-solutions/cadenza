@@ -37,6 +37,9 @@ type Deps struct {
 	// BaseURL is this server's public address: links are made from it.
 	BaseURL string
 	Invites sharingdomain.InviteRules
+	// AllowLoopback lets a share host be on this computer with plain http,
+	// for tests and trials; never in production.
+	AllowLoopback bool
 }
 
 // NewService returns the sharing service over its ports.
