@@ -3,6 +3,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./app/App.tsx";
 import { createServices, ServicesProvider } from "./app/services.tsx";
+import { applyTextSize } from "./app/prefs.ts";
 import { applyLook, watchSystemLook } from "./theme/look.ts";
 import "./theme/tokens.gen.css";
 import "./theme/fonts.css";
@@ -11,8 +12,9 @@ import "./app/app.css";
 import "./features/library/library.css";
 import "./legacy.css";
 
-// The saved look goes on <html> before the first render, so the page never flashes the default.
+// The saved look and text size go on <html> before the first render, so the page never flashes the default.
 applyLook();
+applyTextSize();
 watchSystemLook();
 
 const services = createServices();

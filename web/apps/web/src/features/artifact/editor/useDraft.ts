@@ -14,15 +14,20 @@ export type DraftStatus = "loading" | "clean" | "restored" | "saving" | "saved" 
 
 const SAVE_AFTER_MS = 800;
 
-/** Where the editor starts: your draft of this canvas, else the published version, else empty. */
-async function startingPoint(client: Client, artifactId?: string): Promise<{ draftId?: string; content: DraftContent }> {
+/**
+ * Where the editor starts: the draft asked for (a new canvas left as a
+ * draft), your draft of this canvas, else the published version, else empty.
+ */
+async function startingPoint(client: Client, artifactId?: string, draftId?: string): Promise<{ draftId?: string; content: DraftContent }> {
+  const load = async (id: string) => {
+    const d = await client.call("draft", { params: { id } });
+    return { draftId: d.id, content: { title: d.title, body: d.body, files: d.files } };
+  };
+  if (draftId) return load(draftId);
   if (!artifactId) return { content: { title: "", body: "", files: [] } };
   const { drafts } = await client.call("drafts");
   const mine = drafts.find((d) => d.artifact_id === artifactId);
-  if (mine) {
-    const d = await client.call("draft", { params: { id: mine.id } });
-    return { draftId: d.id, content: { title: d.title, body: d.body, files: d.files } };
-  }
+  if (mine) return load(mine.id);
   const v = await client.call("thread-view", { params: { id: artifactId } });
   const latest = [...v.posts].sort((a, b) => b.seq - a.seq)[0];
   const files = (latest?.attachments ?? []).flatMap((a) => (a.file ? [a.file] : []));
@@ -33,7 +38,7 @@ async function startingPoint(client: Client, artifactId?: string): Promise<{ dra
  * A canvas draft (R3): loads where to start, saves on its own a moment after
  * each change (drafts are private), and publishes or discards it.
  */
-export function useDraft(artifactId?: string) {
+export function useDraft(artifactId?: string, startDraft?: string) {
   const { client } = useServices();
   const [content, setContent] = useState<DraftContent>({ title: "", body: "", files: [] });
   const [status, setStatus] = useState<DraftStatus>("loading");
@@ -44,7 +49,7 @@ export function useDraft(artifactId?: string) {
 
   useEffect(() => {
     let live = true;
-    startingPoint(client, artifactId).then(
+    startingPoint(client, artifactId, startDraft).then(
       (s) => {
         if (!live) return;
         draftId.current = s.draftId;
@@ -62,7 +67,7 @@ export function useDraft(artifactId?: string) {
       live = false;
       clearTimeout(pending.current);
     };
-  }, [client, artifactId]);
+  }, [client, artifactId, startDraft]);
 
   const save = useCallback(async () => {
     clearTimeout(pending.current);
@@ -84,10 +89,21 @@ export function useDraft(artifactId?: string) {
       latest.current = { ...latest.current, ...patch };
       setContent(latest.current);
       clearTimeout(pending.current);
-      pending.current = setTimeout(() => void save().catch(() => undefined), SAVE_AFTER_MS);
+      pending.current = setTimeout(() => {
+        pending.current = undefined;
+        void save().catch(() => undefined);
+      }, SAVE_AFTER_MS);
     },
     [save],
   );
+
+  /** Saves a change still waiting for its moment, e.g. when you leave the editor (it stays a draft). */
+  const flush = useCallback(async () => {
+    if (pending.current === undefined) return;
+    clearTimeout(pending.current);
+    pending.current = undefined;
+    await save();
+  }, [save]);
 
   /** Saves what's there (with a title) and publishes it as the next version. */
   const publish = useCallback(async () => {
@@ -100,9 +116,10 @@ export function useDraft(artifactId?: string) {
   /** Throws the draft away; the published canvas stays as it is. */
   const discard = useCallback(async () => {
     clearTimeout(pending.current);
+    pending.current = undefined;
     if (draftId.current) await client.call("draft-discard", { params: { id: draftId.current } });
     draftId.current = undefined;
   }, [client]);
 
-  return { content, status, error, change, publish, discard, hasDraft: () => !!draftId.current };
+  return { content, status, error, change, flush, publish, discard, hasDraft: () => !!draftId.current };
 }

@@ -7,6 +7,21 @@
 html {
   -webkit-text-size-adjust: 100%;
 }
+/* Settings → Text size, as the mock has it: a little denser on a desktop. */
+html[data-text-size="s"] {
+  font-size: 87.5%;
+}
+html[data-text-size="l"] {
+  font-size: 112.5%;
+}
+@media (min-width: 64rem) and (pointer: fine) {
+  html[data-text-size="s"] {
+    font-size: 81.25%;
+  }
+  html[data-text-size="l"] {
+    font-size: 106.25%;
+  }
+}
 body {
   margin: 0;
   background: var(--bg);

@@ -99,6 +99,12 @@ export class SettingsStore {
     await this.load();
   }
 
+  /** Undo for Remove: gives the same reading permission again. */
+  async restoreGrant(g: Pick<Grant, "artifact_id" | "scope" | "subject_id">): Promise<void> {
+    await this.client.call("grant-add", { body: { artifact_id: g.artifact_id, scope: g.scope, subject_id: g.subject_id } });
+    await this.load();
+  }
+
   /** Refuses access requests from every session on a machine. */
   async muteMachine(machineId: string): Promise<void> {
     await this.client.call("mute-add", { body: { scope: "machine", subject_id: machineId } });

@@ -20,10 +20,11 @@ const STATUS: Record<DraftStatus, string> = {
 /**
  * The canvas editor (R2, R3, plan §5.7): title, Write / Preview, a small
  * toolbar, attached files, an autosaved private draft, and Publish, which
- * makes the next version agents can read.
+ * makes the next version agents can read. A new canvas left as a draft
+ * opens again from its row in Yours (draftId).
  */
-export default function CanvasEditor({ id }: { id?: string }) {
-  const draft = useDraft(id);
+export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: string }) {
+  const draft = useDraft(id, draftId);
   const [mode, setMode] = useState<"write" | "preview">("write");
   const area = useRef<HTMLTextAreaElement>(null);
   const titleBox = useRef<HTMLInputElement>(null);
@@ -49,7 +50,16 @@ export default function CanvasEditor({ id }: { id?: string }) {
     const out = await draft.publish();
     navigate(artifactPath(out.artifact_id));
   });
-  const close = async () => navigate(id ? artifactPath(id) : "/");
+  // Leaving keeps your draft: a change still waiting to be saved is saved
+  // first. If that fails you stay, and the status line says it wasn't saved.
+  const close = async () => {
+    try {
+      await draft.flush();
+    } catch {
+      return;
+    }
+    navigate(id ? artifactPath(id) : "/");
+  };
   const discard = useAction(async () => {
     await draft.discard();
     await close();

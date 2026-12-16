@@ -1,8 +1,7 @@
 import { muteLine, type SettingsStore } from "@cadenza/app-state";
 import type { Machine, Mute } from "@cadenza/app-transport/api";
-import { ErrorText, useAction } from "@cadenza/ui-web";
+import { ErrorText, Switch, useAction } from "@cadenza/ui-web";
 import type { Say } from "./Notice.tsx";
-import { Switch } from "./Switch.tsx";
 
 /** Mute requests from a machine: its agents can't ask you for anything while it is on. */
 export function MuteMachine({

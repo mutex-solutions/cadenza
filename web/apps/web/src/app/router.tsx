@@ -5,6 +5,11 @@ export function artifactPath(id: string): string {
   return `/a/${encodeURIComponent(id)}`;
 }
 
+/** The editor on a draft of a new canvas, from its row in Yours. */
+export function draftPath(id: string): string {
+  return `/new/${encodeURIComponent(id)}`;
+}
+
 const listeners = new Set<() => void>();
 const notify = () => {
   for (const f of listeners) f();

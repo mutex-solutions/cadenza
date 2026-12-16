@@ -18,7 +18,7 @@ export function ReviewCard({ q, agent, keys, notify }: { q: QuestionView; agent:
 
   const answer = useAction(async (verdict: "approve" | "request_changes", text?: string) => {
     const out = await client.call("answer", { params: { id: q.id }, body: { verdict, text } });
-    notify.done(verdict === "approve" ? "Approved" : "Sent: what should change", async () => {
+    notify.done(verdict === "approve" ? `Approved. Sent to ${agent}` : "Sent: what should change", async () => {
       await client.call("reply-take-back", { params: { id: out.reply } });
       notify.changed();
     });

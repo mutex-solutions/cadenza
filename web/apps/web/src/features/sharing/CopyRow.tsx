@@ -13,17 +13,24 @@ export function CopyRow({ copy, onChanged }: { copy: SentCopy; onChanged: () => 
   const id = copy.id;
   const behind = behindLabel(copy);
   const removed = copy.state === "removed";
+  const synced = copy.sync === "auto";
+  // The mock names the host on each control: "Keep the copy on Mutex share in sync".
+  const where = copy.host ? `on ${copy.host}` : "";
   return (
     <li className="cz-dest">
       <div className="cz-dest-h">
         <b>{copyWhere(copy)}</b>
         <small>
           {copyStateLabel(copy)} · v{copy.version}
-          {behind && ` · ${behind}`}
+          {!removed && ` · ${behind || "up to date"}`}
           {copy.sent_by && ` · sent by ${copy.sent_by}`}
         </small>
       </div>
-      {copy.link && !removed && <input className="cz-field" readOnly value={copy.link} aria-label="Copy link" />}
+      {copy.link && !removed && (
+        <a className="cz-mono" href={copy.link} target="_blank" rel="noreferrer">
+          {copy.link}
+        </a>
+      )}
       {!removed && (
         <div className="row">
           {behind && (
@@ -36,22 +43,25 @@ export function CopyRow({ copy, onChanged }: { copy: SentCopy; onChanged: () => 
               Update copy
             </button>
           )}
-          <label>
-            <input
-              type="checkbox"
-              checked={copy.sync === "auto"}
+          <span className="cz-switch-row">
+            <span>Keep in sync</span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={synced}
+              aria-label={where ? `Keep the copy ${where} in sync` : "Keep the copy in sync"}
+              className="cz-switch"
               disabled={act.busy}
-              onChange={(e) => void act.run(() => client.call("copy-sync", { params: { id }, body: { sync: e.target.checked } }))}
-            />{" "}
-            Keep in sync
-          </label>
+              onClick={() => void act.run(() => client.call("copy-sync", { params: { id }, body: { sync: !synced } }))}
+            />
+          </span>
           <button
             type="button"
             className="cz-btn"
             disabled={act.busy}
             onClick={() => void act.run(() => client.call("copy-remove", { params: { id } }))}
           >
-            Remove
+            {copy.audience === "public" && copy.host ? `Remove copy from ${copy.host}` : "Remove"}
           </button>
         </div>
       )}

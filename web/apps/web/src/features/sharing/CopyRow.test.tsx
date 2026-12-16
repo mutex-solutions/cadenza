@@ -16,10 +16,16 @@ describe("CopyRow", () => {
     expect(screen.getByText(/2 versions behind/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Update copy" }));
     await waitFor(() => expect(f.of("POST", "/v1/copies/sc1/update")).toHaveLength(1));
-    fireEvent.click(screen.getByRole("checkbox", { name: /Keep in sync/ }));
+    fireEvent.click(screen.getByRole("switch", { name: "Keep the copy on Mutex in sync" }));
     await waitFor(() => expect(f.of("POST", "/v1/copies/sc1/sync")[0]?.body).toEqual({ sync: true }));
-    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove copy from Mutex" }));
     await waitFor(() => expect(changed).toHaveBeenCalledTimes(3));
+  });
+  it("says a current copy is up to date, and links to it", () => {
+    const { services } = makeServices({});
+    renderWith(<CopyRow copy={sent()} onChanged={() => {}} />, services);
+    expect(screen.getByText(/up to date/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "https://mutex.test/p/x" })).toBeTruthy();
   });
   it("shows a person's copy as Sent, never declined", () => {
     const { services } = makeServices({});

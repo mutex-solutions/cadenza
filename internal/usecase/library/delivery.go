@@ -3,6 +3,7 @@ package library
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
@@ -66,12 +67,13 @@ func (s *Service) AckReplies(ctx context.Context, a Actor, cursor int64, replyID
 	}
 	now := s.clock.Now()
 	return s.tx(ctx, func(r Repo, rec *recorder) error {
-		marked, err := markDelivered(ctx, r, a, replyIDs, now)
+		threads, err := markDelivered(ctx, r, a, replyIDs, now)
 		if err != nil {
 			return err
 		}
-		if marked > 0 {
-			if _, err := rec.add(ctx, s.event(a, eventlogdomain.EventReplyDelivered, "", "replies", now)); err != nil {
+		// One event per thread, so an app showing that thread sees "has it" at once.
+		for _, thread := range threads {
+			if _, err := rec.add(ctx, s.event(a, eventlogdomain.EventReplyDelivered, thread, "replies", now)); err != nil {
 				return err
 			}
 		}
@@ -99,11 +101,12 @@ func (s *Service) AckReplies(ctx context.Context, a Actor, cursor int64, replyID
 	})
 }
 
-// markDelivered marks the listed replies delivered and returns how many were
-// not already. A reply the owner takes back at the same moment is gone: only
-// one of the two changes an undelivered reply (see TakeBack).
-func markDelivered(ctx context.Context, r Repo, a Actor, replyIDs []string, now time.Time) (int, error) {
-	marked := 0
+// markDelivered marks the listed replies delivered and returns the threads of
+// those that were not already, each once. A reply the owner takes back at the
+// same moment is gone: only one of the two changes an undelivered reply (see
+// TakeBack).
+func markDelivered(ctx context.Context, r Repo, a Actor, replyIDs []string, now time.Time) ([]string, error) {
+	var marked []string
 	for _, id := range replyIDs {
 		// Only replies addressed to this session; any other id, existing or
 		// not, gets the same answer.
@@ -128,7 +131,9 @@ func markDelivered(ctx context.Context, r Repo, a Actor, replyIDs []string, now 
 			}
 			continue
 		}
-		marked++
+		if !slices.Contains(marked, rep.ThreadID) {
+			marked = append(marked, rep.ThreadID)
+		}
 	}
 	return marked, nil
 }

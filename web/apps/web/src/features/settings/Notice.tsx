@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 /** A short message after an action, with Undo when the action can be undone. */
 export interface NoticeMessage {
@@ -9,13 +10,15 @@ export interface NoticeMessage {
 /** Shows what Settings just did; announced to screen readers. */
 export function Notice({ message, onDone }: { message: NoticeMessage | null; onDone: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
+  const host = useDialogHost(message);
   useEffect(() => {
     raise(ref.current, !!message);
     if (!message) return;
     const t = setTimeout(onDone, 5000);
     return () => clearTimeout(t);
-  }, [message, onDone]);
-  return (
+    // host: the notice moved in or out of a dialog and is shown again there.
+  }, [message, onDone, host]);
+  const notice = (
     <div ref={ref} className="set-notice" role="status" aria-live="polite" popover="manual">
       {message && (
         <>
@@ -36,6 +39,26 @@ export function Notice({ message, onDone }: { message: NoticeMessage | null; onD
       )}
     </div>
   );
+  return host ? createPortal(notice, host) : notice;
+}
+
+/**
+ * Outside an open modal dialog everything is inert, the top layer too: while
+ * one is open the notice goes inside it, so its Undo can be pressed. Looked
+ * up after the change is on screen, and given up when that dialog goes.
+ */
+function useDialogHost(message: NoticeMessage | null): HTMLDialogElement | null {
+  const [host, setHost] = useState<HTMLDialogElement | null>(null);
+  useLayoutEffect(() => {
+    const open = message ? document.querySelectorAll<HTMLDialogElement>("dialog[open]") : [];
+    const d = open[open.length - 1] ?? null;
+    setHost(d);
+    if (!d) return;
+    const gone = new MutationObserver(() => !d.isConnected && setHost(null));
+    gone.observe(document.body, { childList: true, subtree: true });
+    return () => gone.disconnect();
+  }, [message]);
+  return host;
 }
 
 /**

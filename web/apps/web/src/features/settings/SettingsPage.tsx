@@ -12,10 +12,12 @@ import { AboutSection } from "./AboutSection.tsx";
 import { AccessSection } from "./AccessSection.tsx";
 import { DataSection } from "./DataSection.tsx";
 import { DevicesSection } from "./DevicesSection.tsx";
+import { KeyboardSection } from "./KeyboardSection.tsx";
 import { MachinesSection } from "./MachinesSection.tsx";
 import { Notice, useNotice } from "./Notice.tsx";
 import { NotificationsSection } from "./NotificationsSection.tsx";
 import { RequestsSection } from "./RequestsSection.tsx";
+import { TextSizeSection } from "./TextSizeSection.tsx";
 import { useSettings } from "./useSettings.ts";
 import "./settings.css";
 
@@ -44,12 +46,14 @@ export default function SettingsPage({ params }: RouteProps) {
         <SigninSettings />
         <DevicesSection say={notice.say} />
         <MachinesSection store={store} state={state} say={notice.say} pairing={pairing} setPairing={setPairing} />
+        <TextSizeSection />
         <NotificationsSection say={notice.say} />
         <AccessSection store={store} state={state} say={notice.say} />
         <RequestsSection store={store} state={state} say={notice.say} />
         <SourcesSection />
         <PeopleSection />
         <DataSection say={notice.say} />
+        <KeyboardSection />
         <AccountSettings />
         <AboutSection onLogout={logout} />
         <Notice message={notice.message} onDone={notice.clear} />

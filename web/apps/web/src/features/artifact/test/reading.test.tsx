@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { openArtifact, question, threadView } from "./setup.tsx";
+import { openArtifact, ownView, question, threadView } from "./setup.tsx";
 
 vi.mock("@cadenza/viewer", () => ({
   renderPost: (el: HTMLElement, attachments: unknown[]) => {
@@ -17,13 +17,19 @@ describe("reading an artifact", () => {
     const { f } = openArtifact();
     expect(await screen.findByRole("heading", { level: 1, name: "Thread t1" })).toBeTruthy();
     const nav = screen.getByRole("navigation", { name: "Where this is" });
-    expect(nav.textContent).toContain("Library");
+    expect(nav.textContent).not.toContain("Library");
     expect(nav.textContent).toContain("vm-03");
     expect(nav.textContent).toContain("Claude Code");
     expect(screen.getByText("Still working")).toBeTruthy();
     expect(screen.getByText("viewer with 1 attachment(s)")).toBeTruthy();
     await waitFor(() => expect(f.of("POST", "/v1/threads/t1/read")).toHaveLength(1));
     expect(screen.queryByRole("tablist", { name: "Rounds" })).toBeNull();
+  });
+
+  it("puts focus on the title when it opens with nothing focused", async () => {
+    openArtifact();
+    const title = await screen.findByRole("heading", { level: 1, name: "Thread t1" });
+    expect(document.activeElement).toBe(title);
   });
 
   it("steps through rounds with tabs and [ ]", async () => {
@@ -39,17 +45,22 @@ describe("reading an artifact", () => {
     expect(within(tabs).getByRole("tab", { name: "Round 2" }).getAttribute("aria-selected")).toBe("true");
   });
 
-  it("says when it can't load", async () => {
+  it("says a missing artifact is not found", async () => {
     openArtifact(undefined, {
       "GET /v1/threads/t1": () => ({ status: 404, body: { error: { kind: "not_found", message: "no such artifact" } } }),
     });
-    expect(await screen.findByText("no such artifact")).toBeTruthy();
+    expect(await screen.findByText("Artifact not found")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Back to the library" })).toBeTruthy();
   });
 
   it("shows who can read it when that isn't the level", async () => {
     openArtifact(undefined, {}, { access: { artifact_id: "t1", rule: "owner", hidden: false, grants: [] } });
     expect(await screen.findByRole("button", { name: "Readable by Only you" })).toBeTruthy();
+  });
+
+  it("always says who can read your own, the level included", async () => {
+    openArtifact(ownView("upload"), {}, { access: { artifact_id: "t1", rule: "follow", hidden: false, grants: [] } });
+    expect(await screen.findByRole("button", { name: "Readable by Same machine (the level)" })).toBeTruthy();
   });
 });
 
@@ -78,6 +89,24 @@ describe("questions", () => {
     await waitFor(() => expect(f.of("POST", "/v1/replies/r_9/take-back")).toHaveLength(1));
   });
 
+  it("stars it from the ⋯ menu, with Undo", async () => {
+    const { f } = openArtifact(undefined, { "POST /v1/artifacts/t1/star": ok, "DELETE /v1/artifacts/t1/star": ok });
+    await screen.findByRole("heading", { level: 1, name: "Thread t1" });
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    fireEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: /^Star/ }));
+    await waitFor(() => expect(f.of("POST", "/v1/artifacts/t1/star")).toHaveLength(1));
+    expect(await screen.findByText("Starred")).toBeTruthy();
+  });
+
+  it("r puts you in the question, a number picks a choice", async () => {
+    openArtifact(threadView("t1", { questions: [question("q_1", { choices: ["Retry once", "Give up"] })] }));
+    await screen.findByRole("radiogroup", { name: "Choices" });
+    key("r");
+    expect(document.activeElement).toBe(screen.getByRole("radio", { name: /Retry once/ }));
+    key("2");
+    expect(screen.getByRole("radio", { name: /Give up/ }).getAttribute("aria-checked")).toBe("true");
+  });
+
   it("ctrl Z undoes the last action while its message shows", async () => {
     const { f } = openArtifact(threadView("t1", { questions: [question("q_1", { choices: [] })] }), {
       "POST /v1/questions/q_1/answer": () => ({ body: { reply: "r_9" } }),
@@ -86,7 +115,7 @@ describe("questions", () => {
     const box = await screen.findByRole("textbox", { name: "Your answer" });
     fireEvent.change(box, { target: { value: "yes" } });
     fireEvent.keyDown(box, { key: "Enter", ctrlKey: true });
-    await screen.findByText("Sent");
+    await screen.findByText("Sent to Claude Code");
     key("z", { ctrlKey: true });
     await waitFor(() => expect(f.of("POST", "/v1/replies/r_9/take-back")).toHaveLength(1));
   });
@@ -102,9 +131,9 @@ describe("questions", () => {
     const card = await screen.findByRole("region", { name: "Your answer" });
     expect(card.textContent).toContain("You answered Retry once");
     expect(card.textContent).toContain("Not picked up yet");
-    fireEvent.click(within(card).getByRole("button", { name: "Take back" }));
+    fireEvent.click(within(card).getByRole("button", { name: "Change" }));
     await waitFor(() => expect(f.of("POST", "/v1/replies/r_1/take-back")).toHaveLength(1));
-    expect(await screen.findByText("Taken back")).toBeTruthy();
+    expect(await screen.findByText("Taken back. Nothing was sent")).toBeTruthy();
   });
 });
 
@@ -117,7 +146,7 @@ describe("reviews", () => {
     await screen.findByRole("region", { name: "Claude Code wants your OK" });
     key("a");
     await waitFor(() => expect(f.of("POST", "/v1/questions/q_r/answer")[0]?.body).toEqual({ verdict: "approve" }));
-    expect(await screen.findByText("Approved")).toBeTruthy();
+    expect(await screen.findByText("Approved. Sent to Claude Code")).toBeTruthy();
   });
 
   it("asks what should change", async () => {

@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { ServicesProvider } from "../../app/services.tsx";
 import { makeServices, renderWith } from "../../app/test/helpers.tsx";
 import { host, sent } from "./fixtures.ts";
 import { PublicLinkForm } from "./PublicLinkForm.tsx";
@@ -10,9 +11,20 @@ describe("PublicLinkForm", () => {
     const done = vi.fn();
     renderWith(<PublicLinkForm id="t_1" hosts={[host()]} onDone={done} />, services);
     fireEvent.click(screen.getByRole("checkbox", { name: /Keep in sync/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Make public link" }));
+    fireEvent.click(screen.getByRole("button", { name: "Publish a copy" }));
     await waitFor(() => expect(done).toHaveBeenCalled());
     expect(f.of("POST", "/v1/artifacts/t_1/copies")[0]?.body).toEqual({ host_id: "h1", sync: true });
+  });
+  it("can publish once the hosts arrive after it first shows", async () => {
+    const { services, f } = makeServices({ "POST /v1/artifacts/t_1/copies": () => ({ body: sent() }) });
+    const view = renderWith(<PublicLinkForm id="t_1" hosts={[]} onDone={() => {}} />, services);
+    view.rerender(
+      <ServicesProvider value={services}>
+        <PublicLinkForm id="t_1" hosts={[host()]} onDone={() => {}} />
+      </ServicesProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Publish a copy" }));
+    await waitFor(() => expect(f.of("POST", "/v1/artifacts/t_1/copies")[0]?.body).toMatchObject({ host_id: "h1" }));
   });
   it("points to Settings without a host that publishes", () => {
     const { services } = makeServices({});
