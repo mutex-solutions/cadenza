@@ -120,7 +120,7 @@ func (s *Service) closeEarlierReviews(ctx context.Context, r Repo, rec *recorder
 	if t.OpenQuestions == 0 {
 		return nil
 	}
-	qs, err := r.ListQuestions(ctx, a.Owner, t.ID)
+	qs, err := r.ListOpenReviews(ctx, a.Owner, t.ID)
 	if err != nil {
 		return err
 	}

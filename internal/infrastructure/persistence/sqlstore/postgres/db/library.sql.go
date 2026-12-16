@@ -1212,6 +1212,56 @@ func (q *Queries) MoveUndelivered(ctx context.Context, arg MoveUndeliveredParams
 	return err
 }
 
+const openReviewQuestions = `-- name: OpenReviewQuestions :many
+SELECT id, owner_id, thread_id, post_id, session_id, text, text_html, choices, waiting, notify_title, status, replaced_by, retry_id, created_at, closed_at, review FROM questions WHERE owner_id = $1 AND thread_id = $2
+  AND status = 'open' AND review = 1 ORDER BY created_at, id
+`
+
+type OpenReviewQuestionsParams struct {
+	OwnerID  string
+	ThreadID string
+}
+
+func (q *Queries) OpenReviewQuestions(ctx context.Context, arg OpenReviewQuestionsParams) ([]Question, error) {
+	rows, err := q.db.QueryContext(ctx, openReviewQuestions, arg.OwnerID, arg.ThreadID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Question{}
+	for rows.Next() {
+		var i Question
+		if err := rows.Scan(
+			&i.ID,
+			&i.OwnerID,
+			&i.ThreadID,
+			&i.PostID,
+			&i.SessionID,
+			&i.Text,
+			&i.TextHtml,
+			&i.Choices,
+			&i.Waiting,
+			&i.NotifyTitle,
+			&i.Status,
+			&i.ReplacedBy,
+			&i.RetryID,
+			&i.CreatedAt,
+			&i.ClosedAt,
+			&i.Review,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const setCursor = `-- name: SetCursor :exec
 INSERT INTO session_cursors (session_id, acked_seq) VALUES ($1, $2)
 ON CONFLICT (session_id) DO UPDATE SET acked_seq = excluded.acked_seq

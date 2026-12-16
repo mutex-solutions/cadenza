@@ -52,6 +52,8 @@ type Repo interface {
 	// a conflict when another writer closed it first.
 	CloseQuestion(ctx context.Context, q *Question) error
 	ListQuestions(ctx context.Context, owner kernel.OwnerID, threadID string) ([]Question, error)
+	// ListOpenReviews lists the open review questions of one thread.
+	ListOpenReviews(ctx context.Context, owner kernel.OwnerID, threadID string) ([]Question, error)
 
 	CreateReply(ctx context.Context, r *Reply) error
 	GetReply(ctx context.Context, owner kernel.OwnerID, id string) (*Reply, error)

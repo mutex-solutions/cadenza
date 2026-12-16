@@ -71,6 +71,22 @@ func (r *repo) CloseQuestion(ctx context.Context, q *library.Question) error {
 	return nil
 }
 
+func (r *repo) ListOpenReviews(ctx context.Context, owner kernel.OwnerID, threadID string) ([]library.Question, error) {
+	qs, err := r.q.OpenReviewQuestions(ctx, db.OpenReviewQuestionsParams{OwnerID: string(owner), ThreadID: threadID})
+	if err != nil {
+		return nil, wrap(err, "list open reviews")
+	}
+	out := make([]library.Question, 0, len(qs))
+	for _, q := range qs {
+		qq, err := toQuestion(q)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *qq)
+	}
+	return out, nil
+}
+
 func (r *repo) ListQuestions(ctx context.Context, owner kernel.OwnerID, threadID string) ([]library.Question, error) {
 	qs, err := r.q.ListQuestions(ctx, db.ListQuestionsParams{OwnerID: string(owner), ThreadID: threadID})
 	if err != nil {

@@ -142,6 +142,10 @@ WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND status = 'open';
 -- name: ListQuestions :many
 SELECT * FROM questions WHERE owner_id = sqlc.arg(owner_id) AND thread_id = sqlc.arg(thread_id) ORDER BY created_at, id;
 
+-- name: OpenReviewQuestions :many
+SELECT * FROM questions WHERE owner_id = sqlc.arg(owner_id) AND thread_id = sqlc.arg(thread_id)
+  AND status = 'open' AND review = 1 ORDER BY created_at, id;
+
 -- name: CreateReply :exec
 INSERT INTO replies (id, owner_id, thread_id, post_id, question_id, session_id, kind, choice, text, verdict, spot, files,
   extra, seq, created_at, delivered_at, agent_reply, agent_reply_at, artifacts)
