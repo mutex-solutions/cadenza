@@ -1,4 +1,4 @@
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { makeServices, renderWith } from "../../app/test/helpers.tsx";
 import { Reports } from "./Reports.tsx";
@@ -34,9 +34,50 @@ describe("Reports", () => {
     expect(await screen.findByText(/Connect your wallet/)).toBeTruthy();
     expect(screen.getByText(/You see only this snapshot, not their other content/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Suspend Alex" }));
+    const confirm = screen.getByRole("dialog", { name: "Suspend Alex?" });
+    expect(f.of("POST", "/v1/admin/reports/rp_1/resolve")).toHaveLength(0);
+    fireEvent.click(within(confirm).getByRole("button", { name: "Suspend Alex" }));
     expect(await screen.findByText("Account suspended")).toBeTruthy();
     expect(f.of("POST", "/v1/admin/reports/rp_1/resolve")[0]?.body).toEqual({ action: "suspended" });
     expect(await screen.findByText("None open")).toBeTruthy();
+  });
+
+  it("asks before removing the page, and keeps the error if it fails", async () => {
+    let calls = 0;
+    const { services, f } = makeServices({
+      "GET /v1/admin/reports": () => ({ body: { reports: [summary] } }),
+      "GET /v1/admin/reports/rp_1": () => ({ body: { ...summary, snapshot: "snap" } }),
+      "POST /v1/admin/reports/rp_1/resolve": () => {
+        calls += 1;
+        return calls === 1 ? { status: 500, body: { error: { kind: "internal", message: "still open" } } } : { body: {} };
+      },
+    });
+    renderWith(<Reports />, services);
+    fireEvent.click(await screen.findByRole("button", { name: "Open" }));
+    await screen.findByText("snap");
+    fireEvent.click(screen.getByRole("button", { name: "Remove the page" }));
+    const confirm = screen.getByRole("dialog", { name: "Remove the page?" });
+    fireEvent.click(within(confirm).getByRole("button", { name: "Cancel" }));
+    expect(f.of("POST", "/v1/admin/reports/rp_1/resolve")).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Remove the page" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Remove the page?" })).getByRole("button", { name: "Remove the page" }));
+    expect(await screen.findByText("still open")).toBeTruthy();
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Remove the page?" })).getByRole("button", { name: "Remove the page" }));
+    expect(await screen.findByText("Page removed")).toBeTruthy();
+  });
+
+  it("shows a retryable error instead of None open when reports fail to load", async () => {
+    let fail = true;
+    const { services } = makeServices({
+      "GET /v1/admin/reports": () =>
+        fail ? { status: 500, body: { error: { kind: "internal", message: "reports down" } } } : { body: { reports: [] } },
+    });
+    renderWith(<Reports />, services);
+    expect(await screen.findByText("reports down")).toBeTruthy();
+    expect(screen.queryByText("None open")).toBeNull();
+    fail = false;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(screen.getByText("None open")).toBeTruthy());
   });
 
   it("says when another admin handles the report", async () => {

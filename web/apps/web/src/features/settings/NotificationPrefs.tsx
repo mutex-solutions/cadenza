@@ -1,5 +1,5 @@
 /** Settings → Notifications: which kinds notify, private titles and quiet hours (ADR-0016). */
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { KIND_SWITCHES, quietLine, settingsToast, withQuietHours } from "@cadenza/app-state";
 import type { NotificationSettings } from "@cadenza/app-transport/api";
 import { ErrorText, Switch, useAction } from "@cadenza/ui-web";
@@ -11,9 +11,11 @@ export function NotificationPrefs({ say }: { say: Say }) {
   const { client } = useServices();
   const [prefs, setPrefs] = useState<NotificationSettings | null>(null);
   const [loadError, setLoadError] = useState<unknown>(null);
-  useEffect(() => {
+  const load = useCallback(() => {
+    setLoadError(null);
     client.call("notification-settings").then(setPrefs, setLoadError);
   }, [client]);
+  useEffect(load, [load]);
 
   const save = useAction(async (next: NotificationSettings) => {
     if (!prefs) return;
@@ -22,7 +24,7 @@ export function NotificationPrefs({ say }: { say: Say }) {
     setPrefs(saved);
   });
 
-  if (!prefs) return <ErrorText error={loadError} />;
+  if (!prefs) return <ErrorText error={loadError} onRetry={load} />;
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   return (
     <>

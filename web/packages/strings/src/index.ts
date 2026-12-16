@@ -20,6 +20,10 @@ export const S = {
     signedIn: "Signed in",
     signedOut: "Signed out",
   },
+  signin: {
+    title: "Sign in",
+    submit: "Sign in",
+  },
   library: {
     title: "Library",
     search: "Find an artifact",

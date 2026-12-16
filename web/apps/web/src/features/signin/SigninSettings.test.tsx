@@ -1,9 +1,10 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeServices, renderWith } from "../../app/test/helpers.tsx";
 import { DevicesPanel } from "./DevicesPanel.tsx";
 import { PasskeyBanner } from "./PasskeyBanner.tsx";
 import { PasskeysPanel } from "./PasskeysPanel.tsx";
+import { RecoveryCodesDialog } from "./RecoveryCodesDialog.tsx";
 import { SigninSettings } from "./SigninSettings.tsx";
 import { SigninMethodsPanel } from "./SigninMethodsPanel.tsx";
 import { stubPasskeys } from "./webauthn.fake.ts";
@@ -109,7 +110,59 @@ describe("passkeys", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(await screen.findByText(/Synced/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Remove Passkey" }));
+    const confirm = screen.getByRole("dialog", { name: "Remove passkey “Passkey”?" });
+    expect(f.of("DELETE", "/v1/auth/passkeys/p1")).toHaveLength(0);
+    fireEvent.click(within(confirm).getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(f.of("DELETE", "/v1/auth/passkeys/p1")).toHaveLength(1));
+  });
+
+  it("shows a retryable error instead of an empty passkey list", async () => {
+    let fail = true;
+    const { services } = makeServices({
+      "GET /v1/auth/passkeys": () =>
+        fail ? { status: 500, body: { error: { kind: "internal", message: "passkeys down" } } } : { body: { passkeys: [] } },
+    });
+    renderWith(<PasskeysPanel />, services);
+    expect(await screen.findByText("passkeys down")).toBeTruthy();
+    expect(screen.queryByText(/None yet/)).toBeNull();
+    fail = false;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText(/None yet/)).toBeTruthy();
+  });
+
+  it("closes the recovery codes dialog with Escape and keeps focus inside", () => {
+    const onClose = vi.fn();
+    render(<RecoveryCodesDialog codes={["aaaaa-bbbbb"]} onClose={onClose} />);
+    const dialog = screen.getByRole("dialog", { name: "Your recovery codes" });
+    expect(dialog.getAttribute("aria-modal")).toBe("true");
+    const saved = within(dialog).getByRole("button", { name: "I saved them" });
+    saved.focus();
+    fireEvent.keyDown(saved, { key: "Tab" });
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("closes the company SSO dialog with Escape", async () => {
+    const { services } = makeServices({ "GET /v1/auth/settings": () => ({ body: settings }) });
+    renderWith(<SigninMethodsPanel />, services);
+    fireEvent.click(await screen.findByRole("button", { name: /Company SSO/ }));
+    const dialog = screen.getByRole("dialog", { name: "Company SSO" });
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Company SSO" })).toBeNull();
+  });
+
+  it("shows a retryable error instead of an empty signed-in devices list", async () => {
+    let fail = true;
+    const { services } = makeServices({
+      "GET /v1/auth/devices": () =>
+        fail ? { status: 500, body: { error: { kind: "internal", message: "devices down" } } } : { body: { devices: [] } },
+    });
+    renderWith(<DevicesPanel />, services);
+    expect(await screen.findByText("devices down")).toBeTruthy();
+    fail = false;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(screen.queryByText("devices down")).toBeNull());
   });
 
   it("asks for a passkey when the account has none", async () => {
@@ -156,5 +209,7 @@ describe("signed-in devices and the security log", () => {
     const log = await screen.findByRole("dialog", { name: "Security log" });
     expect(await within(log).findByText("Sign-in used twice: the device was signed out")).toBeTruthy();
     expect(within(log).getByText("Signed in with a passkey")).toBeTruthy();
+    fireEvent.keyDown(log, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Security log" })).toBeNull();
   });
 });

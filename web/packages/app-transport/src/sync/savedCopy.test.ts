@@ -1,7 +1,7 @@
 /** SyncEngine's offline copy: dropping it and keeping it small. */
 import { describe, expect, it } from "vitest";
 import { createClient } from "../client.ts";
-import { memoryStorage } from "../storage.ts";
+import { memoryStorage, type KV } from "../storage.ts";
 import { fakeFetch, thread, threadView } from "../test/fakes.ts";
 import { SyncEngine } from "./SyncEngine.ts";
 import { flush, installSyncTestClock } from "./test/fakeEventSource.ts";
@@ -46,6 +46,35 @@ describe("SyncEngine saved copy", () => {
     expect(sync.getState().inbox).toEqual([]);
     expect(sync.getState().threads).toEqual({});
     expect(storage.dump()["sync:v1"]).toBeUndefined();
+  });
+
+  it("clear() cancels a startup still reading the saved copy", async () => {
+    let releaseSaved!: (v: unknown) => void;
+    const savedGate = new Promise<unknown>((resolve) => (releaseSaved = resolve));
+    const storage: KV = {
+      async get<T>() {
+        return (await savedGate) as T | undefined;
+      },
+      async set() {},
+      async delete() {},
+    };
+    let polls = 0;
+    const f = fakeFetch({
+      "GET /v1/events": () => {
+        polls += 1;
+        return { body: { events: [], last: 1 } };
+      },
+      "GET /v1/threads": () => ({ body: { threads: [] } }),
+    });
+    const sync = new SyncEngine({ client: createClient({ fetch: f.fetch }), storage, eventSource: null });
+    const starting = sync.start();
+    await sync.clear();
+    releaseSaved({ v: 1, inbox: [thread("cached")], threads: {}, order: [], cursor: 1 });
+    await starting;
+    await flush(10);
+    expect(sync.getState().inbox).toEqual([]);
+    expect(sync.getState().ready).toBe(false);
+    expect(polls).toBe(0);
   });
 
   it("keeps only the most recent threads in the copy", async () => {
