@@ -3,9 +3,13 @@ package account_test
 import (
 	"archive/zip"
 	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"io"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
@@ -13,6 +17,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
+	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -137,5 +142,102 @@ func TestFailedImportLeavesNoBlobs(t *testing.T) {
 	wantKind(t, err, kernel.KindConflict, "rows that do not fit")
 	if _, ok := dst.Blobs.Get(ref.SHA256); ok {
 		t.Fatal("a failed import left its file bytes behind")
+	}
+}
+
+// archiveHook runs onFail inside ImportRows before delegating to the real
+// archive, as a concurrent account recording the same blob would.
+type archiveHook struct {
+	account.Archive
+	onFail func() error
+}
+
+func (a archiveHook) ImportRows(ctx context.Context, owner kernel.OwnerID, tables []account.Table) error {
+	if err := a.onFail(); err != nil {
+		return err
+	}
+	return a.Archive.ImportRows(ctx, owner, tables)
+}
+
+// A failed import must not delete a blob another account already holds, even
+// when this import was the one that wrote the bytes first.
+func TestFailedImportKeepsABlobAnotherAccountHolds(t *testing.T) {
+	data := bytes.Repeat([]byte{9}, 2<<20)
+	sum := sha256.Sum256(data)
+	sha := hex.EncodeToString(sum[:])
+	src := testkit.New(t)
+	srcOwner, _ := src.Owner(t)
+	ref := src.Upload("data.bin", media.TypeOctetStream, data)
+	if _, err := src.Library.Upload(ctx, srcOwner, library.UploadArtifactInput{Title: "Data", Files: []media.FileRef{ref}}); err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	must(t, src.Accounts.Export(ctx, srcOwner, &buf))
+
+	dst := testkit.New(t)
+	owner, _ := dst.Public(t)
+	bob, _ := dst.Member(t, "bob@example.com", account.RoleMember)
+	dropper := files.NewDropper(dst.Store.Files(), dst.Blobs)
+	held := false
+	archive := archiveHook{Archive: dst.Store.Archive(), onFail: func() error {
+		if err := dst.Store.Files().SaveFile(ctx, &files.Record{Owner: bob, SHA256: sha, Size: int64(len(data)),
+			Type: media.TypeOctetStream, Name: "bob.bin", CreatedAt: dst.Clock.Now()}); err != nil {
+			return err
+		}
+		held = true
+		return kernel.Conflict("rows do not fit")
+	}}
+	svc := account.NewService(account.Deps{Store: dst.Store.Account(), Settings: dst.Store.Settings(), Archive: archive,
+		Blobs: dst.Blobs, Sweeper: dropper, Clock: dst.Clock})
+	must(t, svc.Load(ctx))
+	_, err := svc.Import(ctx, owner, bytes.NewReader(buf.Bytes()), int64(buf.Len()))
+	wantKind(t, err, kernel.KindConflict, "rows that do not fit")
+	if !held {
+		t.Fatal("the other account never held the blob")
+	}
+	if _, ok := dst.Blobs.Get(sha); !ok {
+		t.Fatal("a failed import deleted a blob another account holds")
+	}
+}
+
+// Two accounts importing the same file at once: one import fails its rows,
+// but the blob the winner holds stays.
+func TestConcurrentImportsOfSameFileKeepTheBlob(t *testing.T) {
+	file := exportWithFile(t)
+	data := bytes.Repeat([]byte{9}, 2<<20)
+	sum := sha256.Sum256(data)
+	sha := hex.EncodeToString(sum[:])
+	dst := testkit.New(t)
+	owner, _ := dst.Public(t)
+	bob, _ := dst.Member(t, "bob@example.com", account.RoleMember)
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	errs := make([]error, 2)
+	for i, who := range []kernel.OwnerID{owner, bob} {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			errs[i] = importInto(t, dst, who, file)
+		}()
+	}
+	close(start)
+	wg.Wait()
+	ok, conflict := 0, 0
+	for _, err := range errs {
+		switch {
+		case err == nil:
+			ok++
+		case kernel.Is(err, kernel.KindConflict):
+			conflict++
+		default:
+			t.Fatalf("concurrent import: %v", err)
+		}
+	}
+	if ok != 1 || conflict != 1 {
+		t.Fatalf("%d succeeded, %d conflicted; want one each", ok, conflict)
+	}
+	if _, exists := dst.Blobs.Get(sha); !exists {
+		t.Fatal("the failed import deleted the winner's blob")
 	}
 }

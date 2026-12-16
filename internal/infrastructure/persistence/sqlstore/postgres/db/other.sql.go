@@ -39,6 +39,18 @@ func (q *Queries) AppendEvent(ctx context.Context, arg AppendEventParams) (int64
 	return seq, err
 }
 
+const claimHeldNotifications = `-- name: ClaimHeldNotifications :execrows
+UPDATE notifications SET status = 'summarizing' WHERE owner_id = $1 AND status = 'held'
+`
+
+func (q *Queries) ClaimHeldNotifications(ctx context.Context, ownerID string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, claimHeldNotifications, ownerID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const claimNotifiedEvent = `-- name: ClaimNotifiedEvent :execrows
 INSERT INTO notified_events (owner_id, event_seq, created_at) VALUES ($1, $2, $3)
 ON CONFLICT (owner_id, event_seq) DO NOTHING
@@ -232,6 +244,18 @@ func (q *Queries) FileUse(ctx context.Context, arg FileUseParams) (FileUseRow, e
 	return i, err
 }
 
+const finishHeldNotifications = `-- name: FinishHeldNotifications :execrows
+UPDATE notifications SET status = 'summarized' WHERE owner_id = $1 AND status = 'summarizing'
+`
+
+func (q *Queries) FinishHeldNotifications(ctx context.Context, ownerID string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, finishHeldNotifications, ownerID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const getDevice = `-- name: GetDevice :one
 SELECT id, owner_id, provider, token, name, created_at, last_ok_at, disabled_at, signin_ref FROM devices WHERE owner_id = $1 AND id = $2
 `
@@ -401,6 +425,24 @@ func (q *Queries) GrantUpload(ctx context.Context, arg GrantUploadParams) error 
 		arg.CreatedAt,
 	)
 	return err
+}
+
+const lastFailedNotificationForDevice = `-- name: LastFailedNotificationForDevice :one
+SELECT CAST(COALESCE(MAX(created_at), 0) AS BIGINT) AS last_at FROM notifications
+WHERE owner_id = $1 AND device_id = $2 AND kind = $3 AND status = 'failed'
+`
+
+type LastFailedNotificationForDeviceParams struct {
+	OwnerID  string
+	DeviceID string
+	Kind     string
+}
+
+func (q *Queries) LastFailedNotificationForDevice(ctx context.Context, arg LastFailedNotificationForDeviceParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, lastFailedNotificationForDevice, arg.OwnerID, arg.DeviceID, arg.Kind)
+	var last_at int64
+	err := row.Scan(&last_at)
+	return last_at, err
 }
 
 const lastNotificationForThread = `-- name: LastNotificationForThread :one
@@ -573,7 +615,7 @@ func (q *Queries) ListEventsAfter(ctx context.Context, arg ListEventsAfterParams
 }
 
 const listHeldOwners = `-- name: ListHeldOwners :many
-SELECT DISTINCT owner_id FROM notifications WHERE status = 'held' ORDER BY owner_id
+SELECT DISTINCT owner_id FROM notifications WHERE status IN ('held', 'summarizing') ORDER BY owner_id
 `
 
 func (q *Queries) ListHeldOwners(ctx context.Context) ([]string, error) {
@@ -734,18 +776,6 @@ func (q *Queries) RecordUpload(ctx context.Context, arg RecordUploadParams) erro
 	return err
 }
 
-const releaseHeldNotifications = `-- name: ReleaseHeldNotifications :execrows
-UPDATE notifications SET status = 'summarized' WHERE owner_id = $1 AND status = 'held'
-`
-
-func (q *Queries) ReleaseHeldNotifications(ctx context.Context, ownerID string) (int64, error) {
-	result, err := q.db.ExecContext(ctx, releaseHeldNotifications, ownerID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
-}
-
 const saveFile = `-- name: SaveFile :exec
 INSERT INTO files (owner_id, sha256, size, type, name, created_at)
 VALUES ($1, $2, $3, $4, $5, $6)
@@ -801,6 +831,15 @@ type SetSettingParams struct {
 
 func (q *Queries) SetSetting(ctx context.Context, arg SetSettingParams) error {
 	_, err := q.db.ExecContext(ctx, setSetting, arg.Key, arg.Value)
+	return err
+}
+
+const unclaimHeldNotifications = `-- name: UnclaimHeldNotifications :exec
+UPDATE notifications SET status = 'held' WHERE owner_id = $1 AND status = 'summarizing'
+`
+
+func (q *Queries) UnclaimHeldNotifications(ctx context.Context, ownerID string) error {
+	_, err := q.db.ExecContext(ctx, unclaimHeldNotifications, ownerID)
 	return err
 }
 

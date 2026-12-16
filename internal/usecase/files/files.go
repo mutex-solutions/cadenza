@@ -64,16 +64,24 @@ type Repo interface {
 // Service decides which files need uploading, confirms uploads and signs
 // downloads.
 type Service struct {
-	repo  Repo
-	blobs BlobStore
-	clock kernel.Clock
-	quota Quota
-	locks shaLocks
+	repo    Repo
+	blobs   BlobStore
+	clock   kernel.Clock
+	quota   Quota
+	dropper *Dropper
 }
 
 // NewService returns the files service over its ports.
 func NewService(repo Repo, blobs BlobStore, clock kernel.Clock) *Service {
-	return &Service{repo: repo, blobs: blobs, clock: clock}
+	return &Service{repo: repo, blobs: blobs, clock: clock, dropper: NewDropper(repo, blobs)}
+}
+
+// UseDropper shares a dropper, and its locks, with another context's blob
+// writes and cleanup (account import).
+func (s *Service) UseDropper(d *Dropper) {
+	if d != nil {
+		s.dropper = d
+	}
 }
 
 // UseQuota checks each upload of new files against q.
@@ -227,7 +235,7 @@ func (s *Service) storedNew(ctx context.Context, owner kernel.OwnerID, ref media
 	if grant.UploadID == "" {
 		return false, false, nil
 	}
-	defer s.locks.lock(ref.SHA256)()
+	defer s.dropper.Lock(ref.SHA256)()
 	size, matched, err := s.blobMatchesGrant(ctx, ref, grant)
 	if err != nil || !matched {
 		return false, false, err
@@ -363,21 +371,5 @@ func (s *Service) DownloadURL(ctx context.Context, owner kernel.OwnerID, sha256 
 // more. A purge forgets the owner's record first, in its transaction; a
 // file another owner still has stays.
 func (s *Service) DropUnused(ctx context.Context, sha256s []string) error {
-	for _, sha := range sha256s {
-		if err := s.dropIfUnused(ctx, sha); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// dropIfUnused deletes sha's bytes if nobody holds them, with no upload
-// recording them in between.
-func (s *Service) dropIfUnused(ctx context.Context, sha string) error {
-	defer s.locks.lock(sha)()
-	n, err := s.repo.FileHolders(ctx, sha)
-	if err != nil || n > 0 {
-		return err
-	}
-	return s.blobs.Delete(ctx, sha)
+	return s.dropper.DropUnused(ctx, sha256s)
 }

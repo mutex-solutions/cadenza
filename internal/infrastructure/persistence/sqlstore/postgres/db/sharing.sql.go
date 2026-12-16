@@ -56,6 +56,27 @@ func (q *Queries) CancelShareInvites(ctx context.Context, arg CancelShareInvites
 	return err
 }
 
+const claimPublishRequest = `-- name: ClaimPublishRequest :execrows
+UPDATE publish_requests SET status = 'publishing', decided_at = $1
+WHERE owner_id = $2 AND id = $3 AND status = 'open'
+`
+
+type ClaimPublishRequestParams struct {
+	DecidedAt int64
+	OwnerID   string
+	ID        string
+}
+
+// An allow claims the open request before its copy goes out, so a concurrent
+// deny or allow loses the claim.
+func (q *Queries) ClaimPublishRequest(ctx context.Context, arg ClaimPublishRequestParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, claimPublishRequest, arg.DecidedAt, arg.OwnerID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const countPersonCopiesSince = `-- name: CountPersonCopiesSince :one
 SELECT COUNT(*) FROM copies WHERE owner_id = $1 AND audience = 'person' AND created_at >= $2
 `
@@ -361,6 +382,32 @@ type DeleteShareHostParams struct {
 func (q *Queries) DeleteShareHost(ctx context.Context, arg DeleteShareHostParams) error {
 	_, err := q.db.ExecContext(ctx, deleteShareHost, arg.OwnerID, arg.ID)
 	return err
+}
+
+const finishPublishRequest = `-- name: FinishPublishRequest :execrows
+UPDATE publish_requests SET status = $1, decided_at = $2
+WHERE owner_id = $3 AND id = $4 AND status = 'publishing'
+`
+
+type FinishPublishRequestParams struct {
+	Status    string
+	DecidedAt int64
+	OwnerID   string
+	ID        string
+}
+
+// Completes a claimed allow once its copy is recorded.
+func (q *Queries) FinishPublishRequest(ctx context.Context, arg FinishPublishRequestParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, finishPublishRequest,
+		arg.Status,
+		arg.DecidedAt,
+		arg.OwnerID,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const getCopy = `-- name: GetCopy :one
@@ -773,9 +820,12 @@ func (q *Queries) ListHostKeys(ctx context.Context, ownerID string) ([]HostKey, 
 }
 
 const listOpenPublishRequests = `-- name: ListOpenPublishRequests :many
-SELECT id, owner_id, session_id, machine_id, agent, artifact_id, dest, host_id, to_person, sync, status, created_at, decided_at FROM publish_requests WHERE owner_id = $1 AND status = 'open' ORDER BY created_at, id
+SELECT id, owner_id, session_id, machine_id, agent, artifact_id, dest, host_id, to_person, sync, status, created_at, decided_at FROM publish_requests WHERE owner_id = $1 AND status IN ('open', 'publishing')
+ORDER BY created_at, id
 `
 
+// Requests waiting for the owner: open, or claimed by an allow whose copy may
+// still be carried out after a crash.
 func (q *Queries) ListOpenPublishRequests(ctx context.Context, ownerID string) ([]PublishRequest, error) {
 	rows, err := q.db.QueryContext(ctx, listOpenPublishRequests, ownerID)
 	if err != nil {
@@ -1058,6 +1108,25 @@ func (q *Queries) ProfileByHandle(ctx context.Context, handle string) (ShareProf
 		&i.WhoCanSend,
 	)
 	return i, err
+}
+
+const releasePublishRequest = `-- name: ReleasePublishRequest :execrows
+UPDATE publish_requests SET status = 'open', decided_at = 0
+WHERE owner_id = $1 AND id = $2 AND status = 'publishing'
+`
+
+type ReleasePublishRequestParams struct {
+	OwnerID string
+	ID      string
+}
+
+// Puts a claimed allow whose copy failed back to open for another try.
+func (q *Queries) ReleasePublishRequest(ctx context.Context, arg ReleasePublishRequestParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, releasePublishRequest, arg.OwnerID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const removeBlock = `-- name: RemoveBlock :exec

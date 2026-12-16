@@ -29,19 +29,39 @@ type PublishRequest struct {
 	DecidedAt  time.Time
 }
 
+// CheckDecision validates the owner's answer to a publish request.
+func CheckDecision(decision string) error {
+	switch decision {
+	case PublishAllow, PublishDeny:
+		return nil
+	}
+	return kernel.Invalid("unknown answer %q", decision).WithFix("use %q or %q", PublishAllow, PublishDeny)
+}
+
 // Decide answers the request once.
 func (r *PublishRequest) Decide(decision string, now time.Time) error {
+	if err := CheckDecision(decision); err != nil {
+		return err
+	}
 	if r.Status != RequestOpen {
 		return kernel.Conflict("this request was already answered")
 	}
-	switch decision {
-	case PublishAllow:
+	if decision == PublishAllow {
 		r.Status = RequestAllowed
-	case PublishDeny:
+	} else {
 		r.Status = RequestDenied
-	default:
-		return kernel.Invalid("unknown answer %q", decision).WithFix("use %q or %q", PublishAllow, PublishDeny)
 	}
+	r.DecidedAt = now
+	return nil
+}
+
+// ClaimAllow moves an open request to publishing before its side effect runs,
+// so a concurrent answer cannot also win.
+func (r *PublishRequest) ClaimAllow(now time.Time) error {
+	if r.Status != RequestOpen {
+		return kernel.Conflict("this request was already answered")
+	}
+	r.Status = RequestPublishing
 	r.DecidedAt = now
 	return nil
 }

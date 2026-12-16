@@ -12,10 +12,17 @@ import (
 // account's wrong codes too.
 const codesPerMinute = 20
 
-// limitCodes refuses an address that typed too many codes this minute.
+// limitCodes refuses an address that typed too many wrong codes this minute.
+// Only failed tries are counted (codeFailed): a busy owner or a benchmark
+// approving real codes never uses up the allowance.
 func (a *API) limitCodes(r *http.Request) error {
-	if a.limiter.allow(clientIP(r, a.d.TrustedProxies)+"#codes", codesPerMinute, time.Minute) {
+	if a.limiter.under(clientIP(r, a.d.TrustedProxies)+"#codes", codesPerMinute, time.Minute) {
 		return nil
 	}
 	return &kernel.Error{Kind: kernel.KindForbidden, Msg: "too many codes tried", Fix: "wait a minute and try again"}
+}
+
+// codeFailed counts a code that did not work against the address's minute.
+func (a *API) codeFailed(r *http.Request) {
+	a.limiter.allow(clientIP(r, a.d.TrustedProxies)+"#codes", codesPerMinute, time.Minute)
 }

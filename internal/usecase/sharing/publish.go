@@ -33,6 +33,9 @@ type outgoing struct {
 	snap       library.Snapshot
 	sync       bool
 	sentBy     string
+	// sentID is the stable id of the sent copy for an owner-approved request
+	// that may be retried; empty for other copies.
+	sentID string
 	// ownWork: an agent published its own work without asking, which
 	// notifies the owner (copy.published).
 	ownWork bool
@@ -58,6 +61,9 @@ func (s *Service) publish(ctx context.Context, h *sharingdomain.Host, o outgoing
 		return SentCopy{}, err
 	}
 	sent := sharingdomain.NewSent(original(owner, artifactID, snap), sharingdomain.AudiencePublic, sync, s.d.Clock.Now())
+	if o.sentID != "" {
+		sent.ID = o.sentID
+	}
 	sent.HostID, sent.RemoteID, sent.Link, sent.SentBy = h.ID, out.ID, out.Link, sentBy
 	err = s.tx(ctx, func(r Repo, rec *recorder) error {
 		if err := r.CreateSent(ctx, sent); err != nil {

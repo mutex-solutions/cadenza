@@ -34,6 +34,9 @@ The on-call runbook is [docs/hosted/runbook.md](../../docs/hosted/runbook.md); t
 [docs/hosted/legal/](../../docs/hosted/legal/). To try the whole shape on one machine first, use
 [deploy/local-hosted](../local-hosted/README.md).
 
+Deploys can run from CI after a successful release or by hand with a tag: see
+[docs/deploying-hosted.md](../../docs/deploying-hosted.md) for the workflow and the secrets and variables it needs.
+
 ## One server per database: deploys stop the old one first
 
 Live updates are put in order inside the server process, so only one server may use the database. The server
@@ -117,7 +120,9 @@ values for the hosted service, to set once their settings exist:
 - **Support:** a support mailbox (`support@mutex.solutions`) and who answers it.
 - **Takedown:** a designated DMCA agent registered with the US Copyright Office, and an abuse mailbox.
 - **Secrets:** a secrets store for the database URL, R2 keys, metrics token, push credentials and the Cloudflare
-  token (1Password, Vault, Fly secrets, or SOPS in the infra repo). Never in this repository.
+  token (1Password, Vault, Fly secrets, or SOPS in the infra repo). Never in this repository. For deploys from CI,
+  add the GitHub `hosted` environment secrets and variables listed in
+  [docs/deploying-hosted.md](../../docs/deploying-hosted.md).
 - **Push (optional at launch):** the Expo access token / Firebase service account, and APNs via the push relay.
 
 ## Launch checklist
