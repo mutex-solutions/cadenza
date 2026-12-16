@@ -94,5 +94,7 @@ you** and **★** numbers, and each group's heading.
 ## What agents see
 
 `cadenza list` gives an agent only what exists at its access level: names, authors, times and whether each item is
-`read` or `ask` — never content. Hidden and unpublished artifacts, and drafts, look exactly like ids that don't
-exist. See [Who can read and write what](permissions.md).
+`read` or `ask` — never content. Unpublished artifacts, drafts, and Hidden artifacts the agent has no grant or
+matching explicit rule for look exactly like ids that don't exist. Hidden still allows a session's own work,
+covering grants and matching Who-can-read rules; Unpublish is the stronger cut for your own uploads and canvases.
+See [Who can read and write what](permissions.md).

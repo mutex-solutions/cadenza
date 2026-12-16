@@ -66,10 +66,13 @@ on every instance). That is a code change, not a deploy setting.
    origins `https://cadenza.mutex.solutions`; methods `GET, PUT, HEAD`; headers `content-type,
    x-amz-checksum-sha256, x-amz-meta-upload-id`; expose `ETag`; max age 3600.
 4. **API VM.** Install Docker. Copy this folder, `cp cadenza.env.example cadenza.env`, fill every `CHANGE`,
-   `chmod 600 cadenza.env` (the example sets `CADENZA_MODE=public`; keep it). On a fresh VM, bring the stack up
-   once with `docker compose up -d` so **Caddy** (TLS/reverse proxy) and an initial API container start:
-   `./deploy.sh` only restarts `cadenza` with `--no-deps` and does not start Caddy. Then deploy a tag with
-   `./deploy.sh v0.2.4`.
+   `chmod 600 cadenza.env` (the example sets `CADENZA_MODE=public`; keep it). If the compose file's optional
+   `postgres` service still references `${POSTGRES_PASSWORD:?...}` (it does in the current file, even though that
+   service is behind the `db` profile), Compose requires `POSTGRES_PASSWORD` at interpolation time: export it in
+   your shell or set it in a `.env` file next to `compose.yml` for every `docker compose` and `deploy.sh` call,
+   even when using managed Postgres. On a fresh VM, bring the stack up once with `docker compose up -d` so
+   **Caddy** (TLS/reverse proxy) and an initial API container start: `./deploy.sh` only restarts `cadenza` with
+   `--no-deps` and does not start Caddy. Then deploy a real release tag with `./deploy.sh <tag>`.
 5. **Web app.** `CADENZA_API_URL=https://cadenza-api.mutex.solutions CADENZA_FILES_URL=<R2 endpoint>
    deploy/hosted/pages/build.sh`, then `wrangler pages deploy web/apps/web/dist --project-name cadenza`.
 6. **First account.** Read the setup token on the API host (`docker compose logs cadenza | grep -o 'cz_setup_[A-Za-z0-9_-]*'`),

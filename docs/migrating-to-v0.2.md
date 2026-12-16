@@ -54,7 +54,8 @@ The default matches v0.1, so agents keep what they could read. Two things do cha
 
 Rules agents should know (the guide tells them):
 
-- Hidden work looks exactly like an id that doesn't exist.
+- Hidden work looks exactly like an id that doesn't exist unless the agent made it, has a covering grant, or matches
+  an explicit Who-can-read rule; Unpublish is the stronger cut for your own uploads and canvases.
 - At most 5 open requests per session and 20 per machine; requests expire after 24 hours or when the session ends.
   After a no, don't ask again.
 - **Reading never gives writing.** Only the session holding a thread can post to it. After `/clear`, the same agent

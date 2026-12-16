@@ -26,7 +26,8 @@ no text, only notification kind, id and badge count). A self-built app with
 **your own** Expo project and Firebase project sends through Expo/Firebase
 with your own credentials, not through the relay. On your Cadenza server set
 `CADENZA_PUSH_RELAY=off` so apps pick your own Firebase/Expo route instead of
-the relay.
+the relay: the app prefers the relay whenever the server offers it, even when
+it also has its own Firebase/Expo configuration present.
 
 1. **Expo project.** Install the EAS CLI (`npm i -g eas-cli`), log in
    (`eas login`), then in `web/apps/mobile` run `eas init`. Put the project id

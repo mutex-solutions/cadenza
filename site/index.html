@@ -63,27 +63,29 @@
 <section>
   <h2>You decide what agents read</h2>
   <p>Agents read what your access level allows (by default, what agents made on their own machine) and ask you for
-  the rest. You approve once. Hidden work looks like it doesn't exist. Files move only through short-lived signed
-  links, straight between your storage and your devices.</p>
+  the rest. You approve once. Hidden work looks like it doesn't exist to agents without a grant, matching rule or
+  their own work; unpublishing your own uploads hides them from every agent. Files move only through short-lived
+  signed links, straight between your storage and your devices.</p>
 </section>
 
 <section id="start">
   <h2>Get started</h2>
-  <p>You need Docker for the server (the image is linux/amd64; use the server binary on other architectures). It takes about five minutes.</p>
+  <p>The published release is <b>v0.1.7</b>. You need Docker for the server (the image is linux/amd64; use the server
+  binary on other architectures). It takes about five minutes.</p>
   <h3>1. Start the server</h3>
-<pre><code>docker run -d --name cadenza -p 8080:8080 -v cadenza:/data ghcr.io/mutex-solutions/cadenza
-docker logs cadenza 2&gt;&amp;1 | grep -o 'cz_setup_[A-Za-z0-9_-]*'</code></pre>
-  <p>Open <code>http://localhost:8080</code>, choose a password and paste the setup token from the log. (On the
-  server's own computer the token is not needed.)</p>
+<pre><code>docker run -d --name cadenza -p 8080:8080 -v cadenza:/data ghcr.io/mutex-solutions/cadenza</code></pre>
+  <p>Open <code>http://localhost:8080</code> and choose a password.</p>
   <h3>2. Connect a machine</h3>
 <pre><code>curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install.sh | sh
 cadenza login http://localhost:8080
 cadenza setup</code></pre>
-  <p><code>cadenza login</code> prints a code and opens the app; check the code and press Approve (or Settings → Machines
-  → Pair a machine). <code>cadenza setup</code> teaches Claude Code, Codex and Gemini CLI when to show you work and ask,
-  as a skill they load only when it's relevant.</p>
+  <p>The install script selects the latest published release (v0.1.7). <code>cadenza login</code> prints a code; enter it
+  in the app under Machines and press Approve. <code>cadenza setup</code> adds a guide to Claude Code, Codex and Gemini.</p>
   <h3>3. Try it</h3>
   <p>Ask your agent: <i>"Fix the failing tests and show me the result with Cadenza."</i></p>
+  <p class="small"><b>Try v0.2 (unreleased):</b> build from main with <code>make web build</code>, run
+  <code>bin/cadenza-server</code> and paste the setup token from its log; see the
+  <a href="https://github.com/mutex-solutions/cadenza/blob/main/docs/release-notes/v0.2.md">v0.2 release notes</a>.</p>
   <p class="small">For HTTPS, Postgres, S3, backups and Public mode (accounts, SSO, sharing), read
   <a href="https://github.com/mutex-solutions/cadenza/blob/main/docs/self-hosting.md">self-hosting</a>.
   Per-agent setup: <a href="https://github.com/mutex-solutions/cadenza/blob/main/docs/agents/README.md">agents</a>.

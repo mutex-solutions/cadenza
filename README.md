@@ -40,32 +40,25 @@ There are three pieces:
 
 ## Get started
 
+There are two paths:
+
+- **Published release (v0.1.7)** — what the Docker image `:latest` and the install script currently give you.
+  Start here for a working install.
+- **v0.2 from source (unreleased pre-release)** — what is on `main` today; build it yourself until v0.2.4 is
+  tagged.
+
+### Published release (v0.1.7)
+
 You need Docker for the server. This takes about five minutes.
 
-The quick start runs in **Local mode** (one person, reachable only from this computer and your private network).
-**Public mode** adds accounts, passkeys, company sign-in, invites, roles and public links; pick it with
-`CADENZA_MODE=public` or in the app under **Settings → Server mode**. See the
-[Public mode walkthrough](docs/self-hosting.md#public-mode-walkthrough).
-
-> [!NOTE]
-> The container image is built for **linux/amd64 only**. On arm64 machines, use the `cadenza-server` binary from
-> the releases or build from source. For a real deployment see [self-hosting](docs/self-hosting.md).
-
-### 1. Start the server
+#### 1. Start the server
 
 ```sh
 docker run -d --name cadenza -p 8080:8080 -v cadenza:/data ghcr.io/mutex-solutions/cadenza
 ```
 
-Read the first-run setup token from the server log:
-
-```sh
-docker logs cadenza 2>&1 | grep -o 'cz_setup_[A-Za-z0-9_-]*'
-```
-
-Open **http://localhost:8080**, choose a password, and paste the setup token when asked. (Docker forwards your
-browser's connection from the container network, so the server asks for the token; opening Cadenza on the server's
-own computer does not need it.) You'll see an empty inbox.
+Open **http://localhost:8080** and choose a password. You'll see an empty inbox. (v0.1.7 has no setup token;
+the v0.2 pre-release adds one, see below.)
 
 > [!TIP]
 > **Want to answer from your phone?** The phone must be able to reach the server, so use your computer's
@@ -77,11 +70,9 @@ own computer does not need it.) You'll see an empty inbox.
 > ```
 >
 > Replace `192.168.1.20` with your computer's address (`ip addr` on Linux, `ipconfig getifaddr en0` on a Mac). With
-> [Tailscale](https://tailscale.com), use the machine's Tailscale address and it works from anywhere. A new phone or
-> browser then asks to connect; approve it in the app under **Settings → Your devices** (or with
-> `cadenza-server device list` and `cadenza-server device approve <code>` on the server).
+> [Tailscale](https://tailscale.com), use the machine's Tailscale address and it works from anywhere.
 
-### 2. Connect a machine
+#### 2. Connect a machine
 
 On each machine where your agents run:
 
@@ -90,8 +81,9 @@ curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/instal
 cadenza login http://localhost:8080
 ```
 
-`cadenza login` prints a code and opens the app. Check the code and press **Approve** (or open
-**Settings → Machines → Pair a machine** and enter the code and a name). The terminal says `paired`.
+The install script selects the latest published release (currently v0.1.7). `cadenza login` shows a code like
+`KQ7-4XM`. In the app, go to **Machines**, type the code and a name, and press **Approve**. The terminal says
+`paired`.
 
 Then teach your agents to use it:
 
@@ -99,14 +91,13 @@ Then teach your agents to use it:
 cadenza setup
 ```
 
-This installs the guide your agents load when it is relevant: a skill for Claude Code, Codex and Gemini CLI, and
-a plain guide for others. The guide itself is [docs/cadenza.md](docs/cadenza.md). For per-agent setup, options and
-troubleshooting see [Setting up your agents](docs/agents/README.md).
+In v0.1.7 this adds a short guide to Claude Code, Codex and Gemini so they know when to show you work and ask
+questions. (v0.2 installs the guide as a skill instead.)
 
 (On Windows, download `cadenza_windows_amd64.zip` from the [latest release](https://github.com/mutex-solutions/cadenza/releases/latest) instead of
 using the install script.)
 
-### 3. Try it
+#### 3. Try it
 
 Ask your agent to do something and to check with you, for example *"Fix the failing tests and show me the result
 with Cadenza"*. Or try it by hand:
@@ -124,27 +115,61 @@ cadenza wait --session try q_…     # use the question id the ask command print
 
 (`--session` is only needed by hand. Agents have their own session id, so each agent's questions stay together.)
 
-### 4. Get the phone app (optional)
+#### 4. Get the Android app (optional)
 
-**Android:** open the latest release on your phone and download **`cadenza-android-arm64.apk`**:
-[github.com/mutex-solutions/cadenza/releases/latest](https://github.com/mutex-solutions/cadenza/releases/latest).
-Android asks you to allow installing apps from your browser. Open the app, enter the server address from step 1
-and your password (in Local mode, approve the new phone under **Settings → Your devices**). **The ready-made APK
-is built without a Firebase client configuration, so it cannot receive push notifications**; it shows new
-questions while it's open. To get notifications, build your own app with your own Firebase project (and Expo
-credentials if you use them): [web/apps/mobile/README.md](web/apps/mobile/README.md). The Cadenza push relay
-(`https://push.mutex.solutions`, run by Mutex Solutions) is for official app builds configured with the app's
-push credentials; it carries only kind, id and badge count, never titles or text, and the phone fetches details
-from your server. Set `CADENZA_PUSH_RELAY=off` to turn the relay off.
-
-**iOS:** the same codebase builds an iOS app; CI builds it for the simulator on every change. TestFlight and the
-App Store need your own Apple developer account; build it from source as described in
-[web/apps/mobile/README.md](web/apps/mobile/README.md#ios). Notifications in a configured build use the same
-relay by default.
+Open the [latest release](https://github.com/mutex-solutions/cadenza/releases/latest) on your phone and download
+**`cadenza-android-arm64.apk`**. Android asks you to allow installing apps from your browser. Open the app, enter
+the server address from step 1 and your password. The ready-made APK is built without a Firebase client
+configuration, so it cannot receive push notifications; it shows new questions while it's open. To get
+notifications, build your own app with your own Firebase project (see the v0.1.7 tag's Android README at
+<https://github.com/mutex-solutions/cadenza/blob/v0.1.7/web/apps/android/README.md>), or use the web app over
+HTTPS described below.
 
 **No app install:** serve Cadenza over HTTPS (see [Running it for real](#running-it-for-real), or `tailscale serve`),
 open it in your phone's browser and choose **Add to Home Screen**. The web app then sends notifications by itself,
 on Android and on iPhone (iOS 16.4+). Browsers only allow this over HTTPS.
+
+### Try v0.2 from source (unreleased pre-release)
+
+The Docker image `:latest` and `install.sh` still select v0.1.7. Until v0.2.4 is tagged, build v0.2 from `main`
+(Go 1.26+, Node 24, pnpm 10):
+
+```sh
+make web build          # bin/cadenza-server and bin/cadenza, with the web app embedded
+./bin/cadenza-server    # trial mode; the setup token is printed in its log while no owner exists
+```
+
+Or build the container locally:
+
+```sh
+docker build -t cadenza:v0.2-dev .
+docker run -d --name cadenza -p 8080:8080 -v cadenza:/data cadenza:v0.2-dev
+docker logs cadenza 2>&1 | grep -o 'cz_setup_[A-Za-z0-9_-]*'
+```
+
+Open **http://localhost:8080**, choose a password and paste the setup token when asked. (Opening Cadenza on the
+server's own computer does not need the token; from another computer, including a browser reaching a Docker
+container, it does.) The container image is built for **linux/amd64 only**; on arm64 use the built binary or
+`make web build`.
+
+A fresh v0.2 database starts in **Local mode** (one person, reachable only on your computer and private network);
+a new browser or phone asks to connect and is approved under **Settings → Your devices**. **Public mode** adds
+accounts, passkeys, company sign-in, invites, roles and public links: set `CADENZA_MODE=public` explicitly, with
+HTTPS and Postgres ([Public mode walkthrough](docs/self-hosting.md#public-mode-walkthrough)). The iOS app is part
+of this line: CI builds it for the simulator, and the repository includes TestFlight tooling; it has not been
+tested on a physical device.
+
+On each machine where agents run, use the `cadenza` you built (build it there too until v0.2.4 is tagged):
+
+```sh
+export PATH="$PWD/bin:$PATH"             # or run ./bin/cadenza
+cadenza login http://localhost:8080      # opens the app; check the code and press Approve (or Settings → Machines → Pair a machine)
+cadenza setup                            # v0.2 installs the guide as a skill for Claude Code, Codex and Gemini CLI
+```
+
+The guide itself is [docs/cadenza.md](docs/cadenza.md); per-agent setup and options are in
+[Setting up your agents](docs/agents/README.md) (v0.2; for v0.1.7 see that release's README). Try it with the
+examples in [Short examples](docs/examples.md), and see the [v0.2 release notes](docs/release-notes/v0.2.md).
 
 ## What agents can show you
 
@@ -153,7 +178,7 @@ on Android and on iPhone (iOS 16.4+). Browsers only allow this over HTTPS.
 - **Files**: images, short videos, PDFs, charts, diagrams and single-file web pages.
 - **Questions** with choices or free text. Asking never blocks the agent: it keeps working and picks up the answer
   later.
-- **Your own work**: upload files or write a Markdown canvas, then share it with an agent when you want to.
+- **Your own work** (v0.2): upload files or write a Markdown canvas, then share it with an agent when you want to.
 
 And how you can answer: pick a choice, write a note, add a photo, pin a comment to a spot in a screenshot, sketch,
 or approve / request changes.
@@ -173,14 +198,15 @@ quotas. Deployment tooling for the planned hosted service (not launched yet) is 
 Run one server per database: a second server on the same database refuses to start, so stop the old one before
 starting a new version.
 
-To update: `docker pull ghcr.io/mutex-solutions/cadenza`, then remove and start the container again (your data
-stays in the `cadenza` volume). Update the command on each machine with `cadenza upgrade` (or by running the install script again).
+To update a published release: `docker pull ghcr.io/mutex-solutions/cadenza`, then remove and start the container
+again (your data stays in the `cadenza` volume). Update the command on each machine by running the install script
+again (v0.1.7 has no `cadenza upgrade`; v0.2 adds it with `cadenza upgrade --version`).
 
 ## Documentation
 
 Start at the [documentation index](docs/README.md). Handy entries:
 
-- [Setting up your agents](docs/agents/README.md): Claude Code, Codex, Gemini CLI and others
+- [Setting up your agents](docs/agents/README.md): Claude Code, Codex, Gemini CLI and others (v0.2)
 - [Short examples](docs/examples.md) and [FAQ / troubleshooting](docs/faq.md)
 - [Moving agents to v0.2](docs/migrating-to-v0.2.md) and the [v0.2 release notes](docs/release-notes/v0.2.md)
 - [Self-hosting](docs/self-hosting.md), [backups](docs/backups.md) and [limits](docs/limits.md)

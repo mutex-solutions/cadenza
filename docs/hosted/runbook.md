@@ -123,8 +123,9 @@ so Caddy is running, before using `deploy.sh` for version deploys. The web app d
 
 ## Rollback
 
-Run **Deploy to hosted** by hand with the previous tag (or on the VM, `./deploy.sh v0.2.4` and then rebuild and
-deploy the web app at that tag). The workflow deploys the API first and then the web app at the same tag.
+Run **Deploy to hosted** by hand with the previously deployed release tag (or on the VM, `./deploy.sh <previous-tag>`
+and then rebuild and deploy the web app at that tag). The workflow deploys the API first and then the web app at
+the same tag.
 
 **Do not assume migrations only add.** Migration 0020 moves account email addresses out of `email` into
 `pending_email`, so a previous release that reads `email` would see accounts without addresses. Before rolling
@@ -133,16 +134,27 @@ the database backup taken before the deploy; when in doubt, restore the pre-depl
 
 ## Restore drill (monthly)
 
-1. Take a backup: `docker compose exec cadenza /cadenza-server backup /data/drill.tar.gz`.
-2. Create a **new, empty scratch database** (never production or a second schema in it) and restore into it with the
-   same image:
-   `docker run --rm -v cadenza-data:/data -e CADENZA_DATABASE=<scratch url> ghcr.io/mutex-solutions/cadenza:<tag> restore /data/drill.tar.gz`.
+1. Take a backup inside the running container and copy the archive out of the compose project's volume (Compose
+   prefixes the volume name, e.g. `hosted_cadenza-data`, so `-v cadenza-data` does not name it):
+   ```sh
+   docker compose exec cadenza /cadenza-server backup /data/drill.tar.gz
+   docker compose cp cadenza:/data/drill.tar.gz ./drill.tar.gz
+   ```
+2. Create a **new, empty scratch database** (never production or a second schema in it) and restore from the copied
+   file with the same image and only scratch settings (clear `CADENZA_*` from the environment; pass an explicit
+   scratch `CADENZA_DATABASE` and data dir):
+   ```sh
+   docker run --rm -v "$PWD/drill.tar.gz:/drill.tar.gz:ro" \
+     -e CADENZA_DATABASE='<scratch url>' -e CADENZA_DATA_DIR=/tmp/cadenza-drill \
+     ghcr.io/mutex-solutions/cadenza:<tag> restore /drill.tar.gz
+   ```
 3. Restore the R2 snapshot matching that backup into a **separate scratch bucket** — never point the scratch server
    at the production R2 bucket, because a scratch server runs the sweep and can delete objects. Start a separate
-   server on another port against only the scratch database and scratch bucket, with outbound integrations isolated
-   (no SMTP, `CADENZA_PUSH_RELAY=off`, no Expo/FCM credentials, outbound network blocked from share hosts), open a
-   few artifacts and **check their attachments actually open** (download a file and view an image), not just that
-   the library lists them. Then drop the scratch database and bucket and delete the drill file (it holds secrets).
+   server on another port with a clean environment pointed only at the scratch database and scratch bucket, with
+   outbound integrations isolated (no SMTP, `CADENZA_PUSH_RELAY=off`, no Expo/FCM credentials, outbound network
+   blocked from share hosts), open a few artifacts and **check their attachments actually open** (download a file
+   and view an image), not just that the library lists them. Then drop the scratch database and bucket and delete
+   the drill file (it holds secrets).
 
 R2 files are not in the database backups, and they are not immortal: deleted artifacts are purged 7 days after
 deletion (archived artifacts after the owner's 30/90-day retention) and files no account holds are deleted from the

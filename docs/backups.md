@@ -68,22 +68,48 @@ people, send pushes, or contact share hosts and sync to them.
 ## Test it
 
 Restore into a scratch place now and then, and **verify a restored attachment actually opens** (download a file,
-open an image) — not just that the library lists artifacts. For SQLite:
+open an image) — not just that the library lists artifacts. The scratch processes must not inherit your production
+configuration:
+
+- **Clear the whole environment.** `CADENZA_DATA_DIR` does not override an explicit `CADENZA_DATABASE`,
+  `CADENZA_S3_*` or SMTP setting already in your shell; a scratch process could otherwise connect to production
+  storage. Start both the restore and the scratch server with `env -i` (or unset every `CADENZA_*` variable), and
+  pass only scratch values explicitly.
+- **Use fresh scratch targets.** Create a new temp dir with `mktemp -d` (mode 700) and use an explicit scratch
+  SQLite path, or for a Postgres/S3 backup create a **new empty Postgres database** and a separate scratch bucket
+  restored from the matching snapshot. Never production.
+- **Isolate outbound integrations.** Leave `CADENZA_SMTP_URL` and `CADENZA_SMTP_FROM` unset, set
+  `CADENZA_PUSH_RELAY=off`, pass no Expo/FCM credentials and block outbound network (separate network namespace or
+  firewall with no route to the internet or production storage) so the restored database's share hosts cannot be
+  contacted and nothing can email or push.
+
+For a SQLite trial-mode backup:
 
 ```sh
-CADENZA_DATA_DIR=/tmp/cadenza-check cadenza-server restore /backups/cadenza-2026-12-15.tar.gz
-# start a scratch server on loopback against that data, with outbound integrations off
-CADENZA_ADDR=127.0.0.1:18080 CADENZA_PUBLIC_URL=http://127.0.0.1:18080 \
-  CADENZA_DATA_DIR=/tmp/cadenza-check CADENZA_PUSH_RELAY=off \
+SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/cadenza-check.XXXXXX")
+chmod 700 "$SCRATCH"
+env -i PATH="$PATH" HOME="$HOME" \
+  CADENZA_DATA_DIR="$SCRATCH" \
+  CADENZA_DATABASE="sqlite:$SCRATCH/cadenza.db" \
+  CADENZA_PUSH_RELAY=off \
+  cadenza-server restore /backups/cadenza-2026-12-15.tar.gz
+env -i PATH="$PATH" HOME="$HOME" \
+  CADENZA_DATA_DIR="$SCRATCH" \
+  CADENZA_DATABASE="sqlite:$SCRATCH/cadenza.db" \
+  CADENZA_ADDR=127.0.0.1:18080 \
+  CADENZA_PUBLIC_URL=http://127.0.0.1:18080 \
+  CADENZA_PUSH_RELAY=off \
   cadenza-server
-# open a few artifacts and files at http://127.0.0.1:18080, then delete /tmp/cadenza-check
+# open a few artifacts and files at http://127.0.0.1:18080; check an attachment opens, then:
+rm -rf "$SCRATCH"
 ```
 
-For Postgres, create a new empty database for the drill, restore the backup file into it with the same image or
-binary and the scratch `CADENZA_DATABASE`, start a server on a different port, and check a few attachments. In S3
-mode point the scratch server only at the **scratch bucket** restored from the matching snapshot, with the outbound
-isolation above; never at the production bucket. Delete the scratch database, scratch bucket and folder afterwards
-(they contain secrets). CI runs the restore drill on SQLite and Postgres for every change.
+For a Postgres/S3 backup, use the same clean `env -i` environment with only scratch values: the scratch Postgres
+database as `CADENZA_DATABASE`, a fresh `CADENZA_DATA_DIR`, and for S3 a separate scratch bucket/endpoint and
+credentials filled from the matching snapshot. Start the scratch server with those values plus
+`CADENZA_ADDR=127.0.0.1:18080`, `CADENZA_PUBLIC_URL=http://127.0.0.1:18080` and `CADENZA_PUSH_RELAY=off`.
+Never point it at the production bucket. Delete the scratch database, scratch bucket and folder afterwards (they
+contain secrets). CI runs the restore drill on SQLite and Postgres for every change.
 
 ## Before upgrading
 
@@ -108,6 +134,12 @@ nothing is partially written.
 templates, the access level and retention settings, per-artifact "Who can read this" rules, grants and reply
 grants, stars and drafts. Machines and agent sessions are included only as names for history, marked removed or
 revoked with no working key.
+
+**Missing files are skipped on import.** If the source storage could not supply a file when exporting, the
+export's `manifest.json` lists it under `missing_files`; import skips that file and strips its references instead of
+refusing the whole export. Before retiring the source server, open `manifest.json` from the export `.zip` and check
+`missing_files`; if it is non-empty, recover the files from source storage (or its versions) and export again. After
+importing, open migrated attachments to confirm they arrived before shutting the source down.
 
 **What it does not carry (known limit, issue #81):** contacts (always-accept list), blocks, people profile/handle,
 share hosts, host keys, sent or held copies and copy references/recipients, share invites, notification settings,

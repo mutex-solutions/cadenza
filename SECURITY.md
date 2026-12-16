@@ -25,8 +25,9 @@ it serves (`CADENZA_MIN_CLI_VERSION`, `CADENZA_MIN_APP_VERSION`); see [RELEASING
   be revoked one by one. Revoking is final: it ends the session's grants and closes its open requests.
 - **What an agent reads** follows the owner's access level (default: everything agents made on its own machine, as
   in v0.1), per-artifact rules, Hidden, and explicit grants. Anything else it must ask for, and the owner approves
-  in the app; a notification never approves. Hidden artifacts look exactly like ids that don't exist. Every endpoint
-  an agent can call declares its guard, and a test fails if one doesn't. The rules: [docs/permissions.md](docs/permissions.md).
+  in the app; a notification never approves. Hidden artifacts the agent has no covering grant or explicit rule for
+  (and that are not its own work) look exactly like ids that don't exist. Every endpoint an agent can call declares
+  its guard, and a test fails if one doesn't. The rules: [docs/permissions.md](docs/permissions.md).
 - **Reading never gives writing.** Only the session that holds a thread can add to it.
 - Agents running as the same system user on one machine can read each other's keys. Use separate users when that
   matters. The real boundary is the machine key; the agent kind (`claude-code`, `codex`) is a label, not a proof.
@@ -63,7 +64,8 @@ the artifact's title nor the agent's reason.
   releases is built without a Firebase client configuration, so it does not receive push notifications.
   Self-hosters can set `CADENZA_PUSH_RELAY=off` or run their own relay with their own app build.
 - **Android apps built with the self-hoster's own Expo/Firebase project** send through Expo or Firebase using the
-  self-hoster's own credentials.
+  self-hoster's own credentials only when the server sets `CADENZA_PUSH_RELAY=off`; the app prefers the relay
+  whenever the server offers it, even with its own Firebase/Expo configuration present.
 - **Browsers and clients registering a UnifiedPush endpoint** send directly to the browser vendor's push service or
   the user's distributor; push endpoints are checked to be public push services and are never sent to private or
   loopback addresses. The shipped phone apps do not register a UnifiedPush distributor in this release.

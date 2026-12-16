@@ -1,14 +1,24 @@
 # Short examples
 
+These examples use **v0.2**, which is unreleased on `main`. Until v0.2.4 is tagged, the install script and the
+Docker `:latest` image give **v0.1.7** (older command names, no setup-token flow, and `setup` writes a guide block
+instead of a skill); see that release's README for v0.1.7 commands. Build v0.2 from source first:
+
+```sh
+make web build
+export PATH="$PWD/bin:$PATH"   # bin/cadenza and bin/cadenza-server
+```
+
 Copy-paste commands for common tasks. Agents read the full guide in [cadenza.md](cadenza.md); this page is for
 people trying things by hand and for operators. Replace ids (`t_…`, `q_…`), URLs and paths with your own.
 
 ## Pair a machine (once per machine)
 
+Build `cadenza` from source on that machine too (until v0.2.4 is tagged), then:
+
 ```sh
-curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install.sh | sh
-cadenza login https://cadenza.example.com     # check the code in the app and press Approve
-cadenza setup                                 # installs the agent skill/guide
+cadenza login https://cadenza.example.com     # opens the app; check the code and press Approve
+cadenza setup                                 # installs the v0.2 agent skill
 cadenza status                                # server, machine and current session
 ```
 
@@ -92,21 +102,43 @@ cadenza-server open launch-plan.cadenza --accept   # accept a new sender and add
 
 ## Back up and check a restore
 
+`cadenza-server backup <file>` is safe while the server runs. For a restore drill, first make sure the scratch
+process cannot inherit production settings:
+
+- `CADENZA_DATA_DIR` does **not** override an explicit `CADENZA_DATABASE`, `CADENZA_S3_*` or SMTP setting from
+  your shell. Clear the environment with `env -i` (or unset every `CADENZA_*` variable) and pass only scratch
+  values; never reuse production credentials or endpoints.
+- Use a freshly created temp dir (`mktemp -d`, mode 700) and an explicit scratch SQLite path — or, for a
+  Postgres/S3 backup, a new empty scratch Postgres database and a separate scratch bucket restored from the
+  matching snapshot (never production storage: a scratch server's sweep can delete objects).
+- Isolate outbound integrations: leave SMTP unset, set `CADENZA_PUSH_RELAY=off`, pass no Expo/FCM credentials,
+  and block outbound network (separate network namespace or firewall) so the restored share hosts cannot be
+  contacted and nothing can email or push.
+
 ```sh
 cadenza-server backup /backups/cadenza-$(date +%F).tar.gz     # safe while the server runs
 
-# Restore drill into an isolated SQLite data folder (stop nothing in production):
-CADENZA_DATA_DIR=/tmp/cadenza-check cadenza-server restore /backups/cadenza-2026-12-15.tar.gz
-CADENZA_ADDR=127.0.0.1:18080 CADENZA_PUBLIC_URL=http://127.0.0.1:18080 \
-  CADENZA_DATA_DIR=/tmp/cadenza-check CADENZA_PUSH_RELAY=off \
+SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/cadenza-check.XXXXXX")
+chmod 700 "$SCRATCH"
+env -i PATH="$PATH" HOME="$HOME" \
+  CADENZA_DATA_DIR="$SCRATCH" \
+  CADENZA_DATABASE="sqlite:$SCRATCH/cadenza.db" \
+  CADENZA_PUSH_RELAY=off \
+  cadenza-server restore /backups/cadenza-2026-12-15.tar.gz
+env -i PATH="$PATH" HOME="$HOME" \
+  CADENZA_DATA_DIR="$SCRATCH" \
+  CADENZA_DATABASE="sqlite:$SCRATCH/cadenza.db" \
+  CADENZA_ADDR=127.0.0.1:18080 \
+  CADENZA_PUBLIC_URL=http://127.0.0.1:18080 \
+  CADENZA_PUSH_RELAY=off \
   cadenza-server
-# open a few artifacts and attachments at http://127.0.0.1:18080, then delete /tmp/cadenza-check
+# open artifacts and attachments at http://127.0.0.1:18080, then:
+rm -rf "$SCRATCH"
 ```
 
-For Postgres, create a new empty database and pass its URL as `CADENZA_DATABASE`; never restore a drill into
-production. For S3 mode, use a separate scratch bucket restored from the matching snapshot (never the production
-bucket, which a scratch server's sweep could delete from), unset SMTP, keep `CADENZA_PUSH_RELAY=off` and block
-outbound network so the scratch server cannot contact share hosts. See [backups](backups.md).
+For Postgres/S3, use the same clean environment with only scratch targets: a new empty scratch Postgres database,
+fresh `CADENZA_DATA_DIR`, and a separate scratch bucket restored from the matching snapshot. See
+[backups](backups.md#test-it).
 
 ## Move an account to another server
 

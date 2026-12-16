@@ -4,24 +4,34 @@ Cadenza is one server program plus S3-compatible storage. It runs comfortably on
 
 ## Trial (one minute)
 
+### Published release (v0.1.7)
+
 ```sh
 docker run -d --name cadenza -p 8080:8080 -v cadenza:/data ghcr.io/mutex-solutions/cadenza
 ```
 
 or download `cadenza-server` from the releases and run it. The container image is `linux/amd64` only; on other
-architectures (for example arm64) use the `cadenza-server` binary or `make web build` (which embeds the web app;
-`make build` alone omits it). Trial mode keeps everything in `CADENZA_DATA_DIR`: a SQLite database and uploaded
-files on local disk.
+architectures (for example arm64) use the `cadenza-server` release binary. Open the server in a browser and set the
+owner password. (v0.1.7 has no setup token.) Trial mode keeps everything in `CADENZA_DATA_DIR`: a SQLite database
+and uploaded files on local disk.
 
-While the server has no owner it prints a one-time setup token in its log:
+### v0.2 from source (unreleased)
+
+The `:latest` image and release binaries still select v0.1.7 until v0.2.4 is tagged. Build v0.2 with
+`make web build` (which embeds the web app in `bin/cadenza-server` and `bin/cadenza`; `make build` alone omits
+the web bundle), or build the container with `docker build -t cadenza:v0.2-dev .` and use it in place of the
+image above.
+
+While a v0.2 server has no owner it prints a one-time setup token in its log:
 
 ```sh
 docker logs cadenza 2>&1 | grep -o 'cz_setup_[A-Za-z0-9_-]*'
 ```
 
-Open the server in a browser and set the owner password. Opened on the server's own computer (loopback) no token
-is needed; from any other computer — including a browser reaching a Docker container — paste the token from the
-log. If you lose it, restart the server while it still has no owner to print a new one.
+(for `./bin/cadenza-server`, read its stderr). Open the server in a browser and set the owner password. Opened on
+the server's own computer (loopback) no token is needed; from any other computer — including a browser reaching a
+Docker container — paste the token from the log. If you lose it, restart the server while it still has no owner to
+print a new one.
 
 ## Real use
 
@@ -29,11 +39,16 @@ Use `deploy/docker-compose.yml` as a starting point: the server, Postgres and Se
 
 1. Pick two HTTPS hostnames, one for the app (`cadenza.example.com`) and one for storage
    (`files.cadenza.example.com`), and point a TLS reverse proxy (Caddy, nginx, Traefik) at ports 8080 and 8333.
-2. Change every value marked `CHANGE` in the compose file and `seaweedfs-s3.json`.
+2. Change every value marked `CHANGE` in the compose file and `seaweedfs-s3.json`. Make sure
+   `CADENZA_MODE: public` is under the `cadenza` service's `environment`; if the recipe you copied does not set
+   it, add it, because a fresh database otherwise starts in Local mode. The compose file uses `:latest`, which is
+   still v0.1.7 until v0.2.4 is tagged; to run the v0.2 pre-release build `docker build -t cadenza:v0.2-dev .`
+   and use that image instead.
 3. Create the bucket and allow browser uploads (CORS), shown below.
-4. `docker compose up -d`, read the setup token from `docker compose logs cadenza`, open the app and set the owner
-   password.
-5. On each machine: install `cadenza`, run `cadenza login https://cadenza.example.com` and `cadenza setup`.
+4. `docker compose up -d`. For v0.2, read the setup token from `docker compose logs cadenza` and paste it in the
+   setup page when asked; v0.1.7 (`:latest` today) just asks for the owner password.
+5. On each machine: install `cadenza` (from source with `make web build` for v0.2 until v0.2.4 is tagged), run
+   `cadenza login https://cadenza.example.com` and `cadenza setup`.
 
 ### Storage
 
@@ -141,8 +156,11 @@ unless the reporter went to court (uphold). `/metrics` has `cadenza_reports_open
 Local mode is one person's server on a private network: loopback, home networks (10/8, 172.16/12, 192.168/16,
 IPv6 ULA) and Tailscale (100.64/10, `*.ts.net`). With `CADENZA_MODE=local` the server refuses to start if
 `CADENZA_PUBLIC_URL` or `CADENZA_ADDR` is a public address, and it refuses every request that comes from, or was
-forwarded (`X-Forwarded-For`, `Forwarded`, …) from, a public address. Unset, the mode is `local` when both
-settings are private and `public` otherwise, so a server already on the internet keeps working after an upgrade.
+forwarded (`X-Forwarded-For`, `Forwarded`, …) from, a public address. **A fresh database starts in Local account
+mode** when `CADENZA_MODE` is unset, and refuses public requests until an admin sets the mode under
+**Settings → Server mode** (or starts again with `CADENZA_MODE=public`). A server upgraded from v0.1 starts Public
+if it has an owner, so an internet-facing server keeps working after the upgrade; set `CADENZA_MODE=public`
+explicitly for any new Public deployment.
 
 A new phone or browser connects once by approval: it asks to connect and shows a code, and you approve the code
 in the app on a device you already use (Settings, Your devices), or on the server's own computer:
@@ -218,9 +236,10 @@ server (see [limits](limits.md)).
 - **An Android app you build** can use Expo push with your own Expo project and Firebase credentials: build the
   app with EAS under your Expo account (see `web/apps/mobile/README.md`), then set `CADENZA_EXPO=1` (and
   `CADENZA_EXPO_ACCESS_TOKEN` if your project uses enhanced security). Or send straight through FCM with
-  `CADENZA_FCM_SERVICE_ACCOUNT_FILE`. The release APK attached to releases is built without a Firebase client
-  configuration, so it cannot get a push token and does not receive notifications until built with your own
-  project.
+  `CADENZA_FCM_SERVICE_ACCOUNT_FILE`. **Direct Expo/FCM delivery requires `CADENZA_PUSH_RELAY=off` on the server**:
+  the app prefers the relay whenever the server offers it, even when it also has its own Firebase/Expo
+  configuration. The release APK attached to releases is built without a Firebase client configuration, so it
+  cannot get a push token and does not receive notifications until built with your own project.
 
 - **Configured official iOS and Android app builds** (built with the app's own push credentials) get notifications
   through the Cadenza push relay (`web/services/relay`), because only the app's publisher can send to it. By
@@ -230,8 +249,9 @@ server (see [limits](limits.md)).
   phone then fetches the details from your server. The relay never sees titles or text for a notification. A
   phone's sealed handle lasts 90 days; the official app renews it automatically before it expires, or sooner if the
   server reports it gone. Set `CADENZA_PUSH_RELAY=off` to stop using the relay, or run the same open-source relay
-  yourself with your own app build. Notifications you build into your own app with your own Expo project or
-  Firebase credentials go through those services with your own keys, not through the Cadenza relay.
+  yourself with your own app build. Notifications built into your own app with your own Expo project or Firebase
+  credentials go through those services with your own keys only when `CADENZA_PUSH_RELAY=off`; otherwise the app
+  chooses the relay route the server offers.
 - **UnifiedPush (server support; shipped apps do not register one)**: the server accepts a device registered with
   provider `unifiedpush` pointing at a distributor's endpoint (for example ntfy, registered through the device API)
   and sends it encrypted Web Push messages directly, with no relay. The shipped iOS and Android apps do not select
@@ -314,16 +334,19 @@ same volume and environment, e.g.
 - **`--force`** replaces the database but keeps the old one aside until the next forced restore: SQLite as
   `<database file>.before-restore`, Postgres as the tables (and functions) in the schema `cadenza_before_restore`.
   Files are **merged**, not replaced: files already in the folder stay, since a file's name is its content.
-- **Test your backups into an isolated place:** restore into a scratch SQLite data folder
-  (`CADENZA_DATA_DIR=/tmp/check cadenza-server restore …`) or a **new, separate Postgres database** — never a
-  production database or a second schema in it. In S3 mode point the scratch server only at a **separate scratch
-  bucket** filled from the bucket snapshot matching the backup time, never at the production bucket (a scratch
-  server runs the sweep and can delete objects). Isolate outbound connections too: unset `CADENZA_SMTP_URL` and
-  `CADENZA_SMTP_FROM`, set `CADENZA_PUSH_RELAY=off`, supply no Expo/FCM credentials, and block outbound network
-  so it cannot contact share hosts or your mail server. Start a separate server process against that restored copy
-  on another port, open a few restored artifacts and **verify their attachments actually open** (a download and an
-  image), not just that the list loads. Then delete the scratch database, scratch bucket and folder; the restore
-  file holds secrets. CI runs the same restore drill on SQLite and Postgres for every change.
+- **Test your backups into an isolated place:** start the scratch process with a **clean environment** (`env -i`,
+  or unset every `CADENZA_*` variable): `CADENZA_DATA_DIR` alone does not override an explicit `CADENZA_DATABASE`
+  or `CADENZA_S3_*` still set in your shell, so a scratch server could otherwise operate against production. Pass
+  only scratch values: a freshly created temp dir (`mktemp -d`, mode 700) and explicit scratch SQLite path, or a
+  **new, separate Postgres database** — never a production database or a second schema in it. In S3 mode point the
+  scratch server only at a **separate scratch bucket** filled from the bucket snapshot matching the backup time,
+  never at the production bucket (a scratch server runs the sweep and can delete objects). Isolate outbound
+  connections too: leave SMTP unset, set `CADENZA_PUSH_RELAY=off`, supply no Expo/FCM credentials, and block
+  outbound network so it cannot contact share hosts or your mail server. Start a separate server process against
+  that restored copy on loopback on another port, open a few restored artifacts and **verify their attachments
+  actually open** (a download and an image), not just that the list loads. Then delete the scratch database,
+  scratch bucket and folder; the restore file holds secrets. CI runs the same restore drill on SQLite and Postgres
+  for every change. The exact commands are in [backups.md](backups.md#test-it).
 
 ## Sending one artifact as a file
 

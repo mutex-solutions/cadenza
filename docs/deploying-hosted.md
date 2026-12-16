@@ -57,14 +57,18 @@ Set the variables as repository (or environment) variables.
 cadenza`), so it does not start Caddy on a fresh VM. Bring the stack up once with `docker compose up -d` in
 `HOSTED_DEPLOY_DIR` (which starts Caddy and an initial API container) before using `deploy.sh` for version
 deploys; see [deploy/hosted/README.md](../deploy/hosted/README.md#launch-step-by-step). Ensure `cadenza.env` sets
-`CADENZA_MODE=public` — without it a fresh database starts in Local mode.
+`CADENZA_MODE=public` — without it a fresh database starts in Local mode. If the compose file's optional
+`postgres` service still references `${POSTGRES_PASSWORD:?...}` (it does in the current file), Compose requires
+`POSTGRES_PASSWORD` in the environment or a `.env` file next to `compose.yml` for every compose invocation, even
+when its profile is off and you use managed Postgres.
 
 ## Rollback
 
-Run **Deploy to hosted** by hand with the previous tag (for example `v0.2.3` while `v0.2.4` is live). It deploys
-that tag's API first and then that tag's web app, using the same preflight and ordering, so both components return
-to the same version. The web app on Cloudflare Pages also keeps its earlier deployments in the Pages dashboard if
-only the static site needs rolling back.
+Run **Deploy to hosted** by hand with the previously deployed release tag (`<previous-tag>` — it must be a real
+tag in this repository, because preflight rejects unknown tags). It deploys that tag's API first and then that
+tag's web app, using the same preflight and ordering, so both components return to the same version. The web app
+on Cloudflare Pages also keeps its earlier deployments in the Pages dashboard if only the static site needs
+rolling back.
 
 **Do not assume migrations only add.** Migration 0020, for example, moves account email addresses out of the
 `email` column into `pending_email`; a previous release that reads `email` would see accounts without addresses.

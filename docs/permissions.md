@@ -19,14 +19,23 @@ On top of the level:
 
 - **Who can read this**, per artifact: follow the level (default), only you, agents on one machine, or all agents.
   Anything other than "follow the level" replaces the level for that artifact.
-- **Hidden**: the artifact is not listed and is not covered by the level, at any level. To an agent it looks
-  exactly like an id that doesn't exist.
+- **Hidden**: hides the artifact from listings and stops the access level from applying at any level. An agent with
+  no other reason to read it gets "not found", as if the id didn't exist. Hidden does **not** override explicit
+  access: a session still reads its own work; a grant covering the session or its machine still opens it; and an
+  explicit **Who can read this** rule that covers the agent (one machine or all agents) still opens it. Hidden
+  threads also cannot be taken over after `/clear` while hidden. To hide something from every agent, remove its
+  grants and rules too, or use Unpublish for one of your uploads or canvases.
 - **Grants**: an explicit yes for one session or one machine, from an access request or given directly. Changing
   the level never removes a grant.
-- A session always reads its own work, even under "Only you" or Hidden. The app says so: "Only you (except the
-  agent that made it)".
-- **Unpublished**: one of your artifacts you took back. No agent sees it, whatever the level, rules or grants say,
-  until you publish it again. Drafts are never seen at all: no agent call reads them.
+- A session always reads its own work, even under "Only you" or Hidden (unless the artifact is unpublished). The
+  app says so: "Only you (except the agent that made it)".
+- **Unpublished**: one of your uploads or canvases you took back. No agent sees it, whatever the level, rules or
+  grants say, until you publish it again; its rules and grants are kept for then. Drafts are never seen at all:
+  no agent call reads them.
+  **Hidden vs Unpublish:** Hidden is a flag on any artifact and leaves its rules and grants in place, so those
+  explicit choices still let their agents read it. Unpublish is the stronger cut for your own uploads and
+  canvases — invisible to every agent including grants and rules — and is what to use when you want nothing to
+  reach an agent.
 - **Attaching to a reply**: attaching your upload or canvas to an answer or a note gives agents on the asking
   agent's machine a grant for it (recorded as coming from that reply). It is a machine grant because sessions
   restart often. An unpublished or deleted artifact can't be attached, and each refusal says why. The agent's

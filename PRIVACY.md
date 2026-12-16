@@ -38,7 +38,9 @@ self-hoster can turn the relay off or run their own.
     Apple). The notification content (the agent's short title and the fixed message) is delivered through that
     service.
   - **An Android app built with your own Expo or Firebase project** sends notification content through Expo
-    push and Firebase Cloud Messaging using your server operator's credentials.
+    push and Firebase Cloud Messaging using your server operator's credentials **only when the server sets
+    `CADENZA_PUSH_RELAY=off`**. The app prefers the relay whenever the server offers it, even when it also has its
+    own Firebase/Expo configuration; with the relay on, notifications use the relay route above.
 
   Private titles are on by default: lock screens show the agent and machine (for example "Claude Code asks a
   question") and never what the agent wrote. Turning private titles off lets the agent's short title and message
@@ -64,6 +66,13 @@ The host can be a server you run, your company's, or a third-party server (inclu
 add it). The host stores the copy to serve its `/p/` or `/s/` link until you remove it or take it back; if **Keep in
 sync** is on, your server sends each new version to that host automatically. A copy already seen cannot be taken
 back. `.cadenza` files leave your server only when you send them yourself.
+
+For remote person-to-person sharing, the recipient identifier you type — an email address or an `@handle` — is also
+sent to that share host along with the copy, so the host can find the person or send them an invite; if you send
+from your own server instead, the identifier stays on your server. When the recipient has no account, the server or
+host emails them an invite containing the copy link through its configured mail service (SMTP or its own provider).
+The host stores the recipient identifier and the delivery/consent state (accepted, declined, blocked) to deliver
+the copy and honour their choices.
 
 ## Your data
 

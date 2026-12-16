@@ -1,5 +1,10 @@
 # Setting up your agents
 
+> **v0.2 only (unreleased).** These instructions describe the v0.2 line on `main`. Until v0.2.4 is tagged, the
+> install script and released binaries install v0.1.7, whose `cadenza setup` writes a marked guide block into
+> `CLAUDE.md` / `AGENTS.md` / `GEMINI.md` instead of installing a skill. Build `bin/cadenza` from source
+> (`make web build`) to use the skill installation below.
+
 Every agent uses Cadenza the same way: it runs the `cadenza` command (or its MCP tools) and follows the guide,
 [docs/cadenza.md](../cadenza.md). What differs per agent is where the guide goes, how the agent's session is found,
 and a few agent-specific settings.
@@ -7,7 +12,7 @@ and a few agent-specific settings.
 First, on each machine (once):
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install.sh | sh  # or build bin/cadenza from source for v0.2
 cadenza login https://cadenza.example.com     # approve the code in the app under Machines
 cadenza setup                                 # installs the guide for every agent below
 ```

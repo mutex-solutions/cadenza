@@ -71,8 +71,11 @@ For Claude Code: `~/.claude/skills/cadenza/SKILL.md`. For Codex and Gemini CLI:
 ### An agent cannot see something it should read
 
 Check the server's **Settings → Access** level and the artifact's **Who can read this** rule and Hidden flag
-([permissions](permissions.md)). An agent can ask for access; you must approve it in the app. Hidden and unpublished
-artifacts look like they do not exist to agents.
+([permissions](permissions.md)). An agent can ask for access; you must approve it in the app. **Hidden** stops the
+artifact appearing in lists and stops the access level from applying, but it does not override explicit access: a
+session still reads its own work, and a grant or a matching **Who can read this** rule still opens it. To hide one
+of your uploads or canvases from every agent regardless of rules and grants, **Unpublish** it. Hidden artifacts
+with no covering grant or rule, unpublished artifacts, and drafts look like they do not exist.
 
 ### `cadenza` says my CLI is too old
 
@@ -117,8 +120,9 @@ level and retention settings, per-artifact rules, grants, stars, and machine/ses
 **not** carry contacts, blocks, your handle/profile, share hosts, host keys, sent or held copies and copy
 references, share invites, notification settings, or sign-in credentials (known limit, issue #81): recreate people
 settings under **Settings → People**, add share hosts again with new host keys, pair machines and sign in on
-devices. A whole-server backup restores only into the same database engine. See
-[backups](backups.md#moving-between-servers-or-modes).
+devices. Check the export's `manifest.json` for `missing_files` and open migrated attachments before retiring the
+source: import skips files that were missing from source storage and strips their references. A whole-server backup
+restores only into the same database engine. See [backups](backups.md#moving-between-servers-or-modes).
 
 ### How do I send one artifact to someone outside Cadenza?
 
@@ -141,9 +145,10 @@ need the database lock, so stop the running server first (or use the web app whi
   get a push token and does not receive notifications until you build the app with your own Firebase project
   ([mobile README](../web/apps/mobile/README.md)). Configured official builds use the Cadenza push relay
   (`https://push.mutex.solutions`) by default, which carries only kind, id and badge count; the phone fetches the
-  rest from your server. If the server sets `CADENZA_PUSH_RELAY=off`, the relay is off and a self-built app uses its
-  own Firebase/Expo route. The relay handle renews automatically before its 90-day expiry. The server supports a
-  UnifiedPush provider, but the shipped apps do not register a UnifiedPush distributor yet.
+  rest from your server. Direct Expo/FCM delivery in a self-built app requires **`CADENZA_PUSH_RELAY=off` on the
+  server**: the app prefers the relay whenever the server offers it, even when it also has its own Firebase/Expo
+  configuration. The relay handle renews automatically before its 90-day expiry. The server supports a UnifiedPush
+  provider, but the shipped apps do not register a UnifiedPush distributor yet.
 - Check **Settings → Notifications** quiet hours and which kinds notify.
 
 ### Is there a push relay, and does it see my work?
