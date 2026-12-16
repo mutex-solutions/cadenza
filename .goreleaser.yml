@@ -52,6 +52,23 @@ archives:
 checksum:
   name_template: "checksums.txt"
 
+# Sign and notarize the macOS binaries with the Developer ID Application
+# certificate and App Store Connect API key set in release.yml. Skipped when
+# MACOS_SIGN_P12 is unset (local snapshot builds, forks).
+notarize:
+  macos:
+    - enabled: '{{ isEnvSet "MACOS_SIGN_P12" }}'
+      ids: [cadenza, cadenza-server]
+      sign:
+        certificate: '{{ .Env.MACOS_SIGN_P12 }}'
+        password: '{{ .Env.MACOS_SIGN_PASSWORD }}'
+      notarize:
+        issuer_id: '{{ .Env.MACOS_NOTARY_ISSUER_ID }}'
+        key_id: '{{ .Env.MACOS_NOTARY_KEY_ID }}'
+        key: '{{ .Env.MACOS_NOTARY_KEY }}'
+        wait: true
+        timeout: 20m
+
 changelog:
   sort: asc
   filters:
