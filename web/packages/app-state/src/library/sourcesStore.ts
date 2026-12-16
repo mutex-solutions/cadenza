@@ -45,6 +45,8 @@ interface Loaded {
   signedIn: boolean;
   reachable: boolean;
   lastOk?: number;
+  /** The filter query these rows were loaded with, so a reload keeps the same rows. */
+  query: string;
 }
 
 function hostOf(url: string): string {
@@ -155,30 +157,43 @@ export class SourcesLibraryStore {
     const id = conn.source.id;
     const had = this.loaded.get(id);
     const query = toLibraryQuery(this.state.filter, id);
+    const queryKey = query ? JSON.stringify(query) : "";
     if (!conn.client) {
-      this.loaded.set(id, { items: [], machines: [], signedIn: false, reachable: true });
+      this.loaded.set(id, { items: [], machines: [], signedIn: false, reachable: true, query: queryKey });
       return this.publish();
     }
     if (!query) return this.publish();
+    // Keep how many rows the person already loaded when reloading the same view.
+    const loaded = had?.query === queryKey ? had.items.length : 0;
+    const limit = Math.max(this.pageSize, loaded);
     try {
       const [page, machines] = await Promise.all([
-        conn.client.call("library", { query: { ...query, limit: this.pageSize } }),
+        conn.client.call("library", { query: { ...query, limit } }),
         conn.client.call("machines"),
       ]);
       if (gen !== this.gen) return;
-      this.loaded.set(id, this.fromPage(page, machines.machines));
+      this.loaded.set(id, this.fromPage(page, machines.machines, queryKey));
       this.publish();
     } catch (err) {
       if (gen === this.gen) this.failed(id, had, err);
     }
   }
 
-  private fromPage(page: LibraryPage, machines: Machine[]): Loaded {
-    return { items: page.items, counts: page.counts, next: page.next, machines, signedIn: true, reachable: true, lastOk: this.now() };
+  private fromPage(page: LibraryPage, machines: Machine[], query: string): Loaded {
+    return {
+      items: page.items,
+      counts: page.counts,
+      next: page.next,
+      machines,
+      signedIn: true,
+      reachable: true,
+      lastOk: this.now(),
+      query,
+    };
   }
 
   private failed(id: string, had: Loaded | undefined, err: unknown): void {
-    const base: Loaded = had ?? { items: [], machines: [], signedIn: true, reachable: true };
+    const base: Loaded = had ?? { items: [], machines: [], signedIn: true, reachable: true, query: "" };
     if (err instanceof ApiError && err.unauthorized) this.loaded.set(id, { ...base, items: [], signedIn: false });
     else if (err instanceof ApiError && err.offline) this.loaded.set(id, { ...base, reachable: false });
     else this.state = { ...this.state, error: errorText(err) };

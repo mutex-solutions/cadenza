@@ -1,4 +1,4 @@
-import { Suspense, useEffect } from "react";
+import { Component, Suspense, useEffect, type ReactNode } from "react";
 import { tabTitle } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { ToastView } from "@cadenza/ui-web";
@@ -21,6 +21,34 @@ function NotFound({ path }: { path: string }) {
       <Link to="/">{S.app.goLibrary}</Link>
     </main>
   );
+}
+
+/**
+ * Shows a reload message instead of a white page when a screen or its lazy chunk fails to load.
+ * @internal Exported for its tests.
+ */
+export class ShellErrorBoundary extends Component<{ resetKey: string; children: ReactNode }, { failed: boolean }> {
+  override state = { failed: false };
+
+  static getDerivedStateFromError(): { failed: boolean } {
+    return { failed: true };
+  }
+
+  override componentDidUpdate(prev: Readonly<{ resetKey: string; children: ReactNode }>): void {
+    if (this.state.failed && prev.resetKey !== this.props.resetKey) this.setState({ failed: false });
+  }
+
+  override render(): ReactNode {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <main id="main" className="lib-msg" role="alert">
+        <p>{S.app.loadFailed}</p>
+        <button type="button" className="btn" onClick={() => window.location.reload()}>
+          {S.app.reload}
+        </button>
+      </main>
+    );
+  }
 }
 
 /**
@@ -78,7 +106,7 @@ export function Shell() {
       <a className="skip" href="#main">
         {S.app.skip}
       </a>
-      {body}
+      <ShellErrorBoundary resetKey={path}>{body}</ShellErrorBoundary>
       <UploadHost />
       <ToastView toaster={toaster} />
       {help && <KeysHelp />}

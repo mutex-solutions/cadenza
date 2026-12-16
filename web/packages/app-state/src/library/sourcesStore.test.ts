@@ -126,6 +126,34 @@ describe("SourcesLibraryStore", () => {
     expect(b.calls.filter((c) => c.name === "library")).toHaveLength(1);
   });
 
+  it("keeps the loaded row count across change-event reloads and pull to refresh, but resets it for a new filter", async () => {
+    const a = fakeClient([
+      page([libItem("a1"), libItem("a2")], "c1"),
+      page([libItem("a3")]),
+      page([libItem("a1"), libItem("a2"), libItem("a3")]),
+      page([libItem("a1"), libItem("a2"), libItem("a3")]),
+      page([libItem("a1")]),
+    ]);
+    const s = store([{ source: src("a"), client: a.client }]);
+    await s.setFilter({ ...EMPTY_FILTER, q: "x" });
+    await s.loadMore("a");
+    expect(s.getState().libs[0]?.items).toHaveLength(3);
+
+    await s.reload("a");
+    expect(s.getState().libs[0]?.items).toHaveLength(3);
+    await s.refresh();
+    expect(s.getState().libs[0]?.items).toHaveLength(3);
+    expect(a.calls.filter((c) => c.name === "library").map((c) => c.opts)).toEqual([
+      { query: { q: "x", limit: 2 } },
+      { query: { q: "x", limit: 2, cursor: "c1" } },
+      { query: { q: "x", limit: 3 } },
+      { query: { q: "x", limit: 3 } },
+    ]);
+
+    await s.setFilter({ ...EMPTY_FILTER, q: "y" });
+    expect(a.calls.filter((c) => c.name === "library").at(-1)?.opts).toEqual({ query: { q: "y", limit: 2 } });
+  });
+
   it("stars at once and puts it back when the server refuses", async () => {
     const a = fakeClient([page([libItem("a1")])]);
     const s = store([{ source: src("a"), client: a.client }]);

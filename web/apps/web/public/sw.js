@@ -2,6 +2,16 @@
    installed app opens offline. API calls (/v1/) and files (/blob/) are never cached. */
 const SHELL = "cadenza-shell-v1";
 
+/** Public copies and invite pages are rendered by the server, not the app shell. */
+function isServerPage(pathname) {
+  return pathname.startsWith("/p/") || pathname.startsWith("/s/") || pathname.startsWith("/invites/");
+}
+
+/** Clears the caches that can hold a signed-in app or a copy page. */
+function clearPrivateCaches() {
+  return caches.keys().then((keys) => Promise.all(keys.filter((k) => k.startsWith("cadenza-")).map((k) => caches.delete(k))));
+}
+
 self.addEventListener("install", (event) => {
   self.skipWaiting();
   event.waitUntil(
@@ -21,13 +31,32 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+self.addEventListener("message", (event) => {
+  if (!event.data || event.data.type !== "clear-private-caches") return;
+  event.waitUntil(clearPrivateCaches());
+});
+
 self.addEventListener("fetch", (event) => {
   const req = event.request;
-  if (req.method !== "GET") return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+  if (req.method === "POST" && url.pathname === "/v1/auth/logout") {
+    // Signing out drops the offline shell and anything cached while signed in.
+    event.respondWith(
+      clearPrivateCaches()
+        .catch(() => undefined)
+        .then(() => fetch(req)),
+    );
+    return;
+  }
+  if (req.method !== "GET") return;
   if (url.pathname.startsWith("/v1/") || url.pathname.startsWith("/blob/")) return;
   if (req.mode === "navigate") {
+    if (isServerPage(url.pathname)) {
+      // Never replace the app shell with a public or private copy page.
+      event.respondWith(fetch(req));
+      return;
+    }
     // Network first, so a new version shows at once; the saved shell when offline.
     event.respondWith(
       fetch(req)

@@ -138,6 +138,37 @@ describe("service worker", () => {
     expect(cache.put).toHaveBeenCalledWith("/", expect.any(Response));
   });
 
+  it("never replaces the saved shell with a public or private copy page", async () => {
+    const shell = new Response("<html>shell</html>");
+    const fetchImpl = vi.fn(async () => new Response("<html>copy</html>", { status: 200 }));
+    const { handlers, cache, store } = load({ fetchImpl });
+    store.set("/", shell);
+    for (const path of ["/p/pub123", "/s/priv123"]) {
+      const e = event({ request: { method: "GET", url: `https://cz.test${path}`, mode: "navigate" } });
+      handlers.fetch(e);
+      const res = await e.responded;
+      expect(await res.text()).toBe("<html>copy</html>");
+    }
+    await new Promise((r) => setTimeout(r, 0));
+    expect(cache.put).not.toHaveBeenCalled();
+    expect(store.get("/")).toBe(shell);
+  });
+
+  it("clears private caches on sign-out and on a clear message", async () => {
+    const fetchImpl = vi.fn(async () => new Response("{}", { status: 200 }));
+    const { handlers, caches } = load({ fetchImpl });
+    const e = event({ request: { method: "POST", url: "https://cz.test/v1/auth/logout", mode: "cors" } });
+    handlers.fetch(e);
+    await e.responded;
+    expect(caches.delete).toHaveBeenCalledWith("cadenza-shell-v1");
+    expect(caches.delete).not.toHaveBeenCalledWith("old");
+    caches.delete.mockClear();
+    const msg = event({ data: { type: "clear-private-caches" } });
+    handlers.message(msg);
+    await Promise.all(msg.waits);
+    expect(caches.delete).toHaveBeenCalledWith("cadenza-shell-v1");
+  });
+
   it("caches built assets", async () => {
     const fetchImpl = vi.fn(async () => new Response("js", { status: 200 }));
     const { handlers, cache } = load({ fetchImpl });

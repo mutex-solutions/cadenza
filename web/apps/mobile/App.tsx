@@ -11,7 +11,7 @@ import { SettingsScreen } from "./src/features/settings/SettingsScreen";
 import { SignInScreen } from "./src/features/sources/SignInScreen";
 import { SourcesScreen } from "./src/features/sources/SourcesScreen";
 import type { PendingUpload } from "./src/features/upload/UploadSheet";
-import { navReducer } from "./src/lib/nav";
+import { navReducer, sourceForNotification } from "./src/lib/nav";
 import { createSourceStore } from "./src/lib/sourceStore";
 import { useAppearance } from "./src/native/appearance";
 import { secureStore } from "./src/native/secureStore";
@@ -91,10 +91,22 @@ function Screens(props: { stack: ReturnType<typeof navReducer> }) {
     onLink: (t) => void links.open(t),
     onFiles: (files) => setUpload({ files }),
     onNotification: (t) => {
-      const s = t.origin ? list.find((x) => new URL(x.url).origin === t.origin) : list[0];
-      if (!s) return;
-      if (t.shared) nav({ type: "reset", screen: { name: "library" } });
-      else if (t.id) nav({ type: "open", source: s.id, id: t.id });
+      const open = (s: (typeof list)[number] | undefined) => {
+        if (!s) return;
+        if (t.shared) nav({ type: "reset", screen: { name: "library" } });
+        else if (t.id) nav({ type: "open", source: s.id, id: t.id });
+      };
+      if (t.origin || !t.server) {
+        open(sourceForNotification(list, t, new Map()));
+        return;
+      }
+      // A relay push names its server by the relay id this phone stored with the source's push route.
+      void Promise.all(list.map(async (s) => [s.id, (await sourceStore.getDevice(s.id))?.relayServer] as const))
+        .then((pairs) => {
+          const map = new Map(pairs.filter((pair): pair is readonly [string, string] => typeof pair[1] === "string"));
+          open(sourceForNotification(list, t, map));
+        })
+        .catch(() => open(undefined));
     },
   });
 

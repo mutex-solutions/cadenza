@@ -9,6 +9,8 @@ export interface DeviceRegistration {
   deviceId: string;
   /** The route it registered with; absent in records saved before routes were kept. */
   route?: PushRoute;
+  /** The relay's id for this source, so a relay push tap can find its source. */
+  relayServer?: string;
   /** When the relay handle was minted (Unix ms). */
   registeredAt?: number;
   /** When the relay handle expires (Unix ms); only relay handles expire. */
@@ -118,15 +120,21 @@ async function registerRoute(
   const out = await d.client.call("device-register", {
     body: { provider: route, token: minted.token, name: d.deviceName },
   });
-  const registered = registrationOf(out.device_id, route, minted.mintedAt);
+  const registered = registrationOf(out.device_id, route, minted.mintedAt, cfg.relay_server);
   await d.devices.set(registered);
   if (old && old.deviceId !== registered.deviceId) await removeDevice(d.client, old.deviceId);
   return registered;
 }
 
-function registrationOf(deviceId: string, route: PushRoute, registeredAt: number): DeviceRegistration {
+function registrationOf(deviceId: string, route: PushRoute, registeredAt: number, relayServer?: string): DeviceRegistration {
   if (route !== "relay") return { deviceId, route, registeredAt };
-  return { deviceId, route, registeredAt, expiresAt: registeredAt + RELAY_HANDLE_TTL_MS };
+  return {
+    deviceId,
+    route,
+    ...(relayServer ? { relayServer } : {}),
+    registeredAt,
+    expiresAt: registeredAt + RELAY_HANDLE_TTL_MS,
+  };
 }
 
 async function mintRelayHandle(

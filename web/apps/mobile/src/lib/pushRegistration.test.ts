@@ -113,7 +113,13 @@ describe("ensurePushRegistration", () => {
 
     const out = await ensurePushRegistration(s.d);
 
-    expect(out).toEqual({ deviceId: "d-new", route: "relay", registeredAt: now, expiresAt: now + RELAY_HANDLE_TTL_MS });
+    expect(out).toEqual({
+      deviceId: "d-new",
+      route: "relay",
+      relayServer: SERVER,
+      registeredAt: now,
+      expiresAt: now + RELAY_HANDLE_TTL_MS,
+    });
     expect(s.mem.set).toHaveBeenCalledWith(out);
     expect(s.fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = s.fetchMock.mock.calls[0]!;
@@ -178,7 +184,13 @@ describe("ensurePushRegistration", () => {
 
     const out = await ensurePushRegistration(s.d);
 
-    expect(out).toEqual({ deviceId: "d-new", route: "relay", registeredAt: T0 + 1000, expiresAt: T0 + 1000 + RELAY_HANDLE_TTL_MS });
+    expect(out).toEqual({
+      deviceId: "d-new",
+      route: "relay",
+      relayServer: SERVER,
+      registeredAt: T0 + 1000,
+      expiresAt: T0 + 1000 + RELAY_HANDLE_TTL_MS,
+    });
     expect(s.fetchMock).toHaveBeenCalledTimes(1);
     expect(paramsOf(s.calls, "device-remove")).toEqual({ id: "d-old" });
   });
@@ -191,7 +203,13 @@ describe("ensurePushRegistration", () => {
 
     const out = await ensurePushRegistration(s.d);
 
-    expect(out).toEqual({ deviceId: "d-new", route: "relay", registeredAt: T0, expiresAt: T0 + RELAY_HANDLE_TTL_MS });
+    expect(out).toEqual({
+      deviceId: "d-new",
+      route: "relay",
+      relayServer: SERVER,
+      registeredAt: T0,
+      expiresAt: T0 + RELAY_HANDLE_TTL_MS,
+    });
     expect(s.fetchMock).toHaveBeenCalledTimes(1);
     expect(paramsOf(s.calls, "device-remove")).toEqual({ id: "d-old" });
   });
@@ -237,7 +255,13 @@ describe("enablePushNotifications", () => {
 
     const out = await enablePushNotifications(s.d);
 
-    expect(out).toEqual({ deviceId: "d-new", route: "relay", registeredAt: T0, expiresAt: T0 + RELAY_HANDLE_TTL_MS });
+    expect(out).toEqual({
+      deviceId: "d-new",
+      route: "relay",
+      relayServer: SERVER,
+      registeredAt: T0,
+      expiresAt: T0 + RELAY_HANDLE_TTL_MS,
+    });
     expect(s.mem.set).toHaveBeenCalledWith(out);
     expect(s.d.askPermission).toHaveBeenCalledTimes(1);
     expect(bodyOf(s.calls, "device-register")).toEqual({

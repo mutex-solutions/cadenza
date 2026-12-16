@@ -41,20 +41,20 @@ export function relayDeviceToken(answer: unknown): { handle: string } {
   return { handle };
 }
 
-/** The fixed sentence for each kind: a relay push has nothing else to show. */
-const KIND_TITLES: Record<string, string> = {
-  question: "An agent asks a question",
-  review: "An agent wants your OK",
-  request: "An agent wants to read or publish something of yours",
-  publish: "An agent published something",
-  shared: "Someone shared something with you",
-  device: "New sign-in to your Cadenza account",
-  summary: "Notifications arrived during quiet hours",
-  test: "Test notification from Cadenza",
+/** The fixed wording for each kind: a relay push has nothing else to show. */
+const WORDING: Record<string, { title: string; body: string }> = {
+  question: { title: "An agent asks a question", body: "Open Cadenza to see it." },
+  review: { title: "An agent wants your OK", body: "Open Cadenza to see it." },
+  request: { title: "An agent wants to read or publish something of yours", body: "Open the request to answer." },
+  publish: { title: "An agent published something", body: "Open Cadenza to see it." },
+  shared: { title: "Someone shared something with you", body: "Open Cadenza to see it." },
+  device: { title: "New sign-in to your Cadenza account", body: "If this wasn't you, sign that device out in Settings." },
+  summary: { title: "Notifications arrived during quiet hours", body: "Open Cadenza to see them." },
+  test: { title: "Test notification from Cadenza", body: "Notifications are working." },
 };
 
 /** What a relay push shows and opens. Unknown kinds still open Cadenza; an id only ever opens its artifact. */
-export function relayNotification(data: unknown): { title: string; url: string; badge: number | null } {
+export function relayNotification(data: unknown): { title: string; body: string; url: string; badge: number | null } {
   const d = (data ?? {}) as { kind?: unknown; id?: unknown; badge?: unknown };
   const kind = typeof d.kind === "string" ? d.kind : "";
   const id = typeof d.id === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(d.id) ? d.id : "";
@@ -62,5 +62,6 @@ export function relayNotification(data: unknown): { title: string; url: string; 
   // FCM data values are strings, APNs sends a number.
   const count = typeof d.badge === "string" && /^\d+$/.test(d.badge) ? Number(d.badge) : d.badge;
   const badge = typeof count === "number" && Number.isInteger(count) && count >= 0 ? count : null;
-  return { title: KIND_TITLES[kind] ?? "Cadenza", url, badge };
+  const { title, body } = WORDING[kind] ?? { title: "Cadenza", body: "Open Cadenza to see it." };
+  return { title, body, url, badge };
 }
