@@ -47,6 +47,9 @@ type dispatcher struct {
 	wg     sync.WaitGroup
 	mu     sync.Mutex
 	queues map[kernel.OwnerID]chan eventlogdomain.Event
+	// pending counts senders waiting to enqueue for an owner, so an idle
+	// worker can't stop its queue while a catch-up sender still holds it.
+	pending map[kernel.OwnerID]int
 }
 
 // follow routes live events from sub, and when sub lags resubscribes and
@@ -110,7 +113,11 @@ func (d *dispatcher) catchUp(ctx context.Context, after, upTo int64) error {
 			if e.Seq > upTo {
 				return nil
 			}
-			d.route(ctx, e)
+			// Catch-up waits for room in the owner's queue: a dropped event
+			// here would be lost once the cursor moves past it.
+			if err := d.routeWait(ctx, e); err != nil {
+				return err
+			}
 			after = e.Seq
 		}
 		if len(evs) < catchUpPage {
@@ -124,18 +131,52 @@ func (d *dispatcher) catchUp(ctx context.Context, after, upTo int64) error {
 func (d *dispatcher) route(ctx context.Context, e eventlogdomain.Event) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	q, ok := d.queues[e.Owner]
-	if !ok {
-		q = make(chan eventlogdomain.Event, ownerQueue)
-		d.queues[e.Owner] = q
-		d.wg.Add(1)
-		go d.work(ctx, e.Owner, q)
-	}
+	q := d.queueLocked(ctx, e.Owner)
 	select {
 	case q <- e:
 	default:
 		d.s.log.Warn("an account's notifications fell behind; an event was not checked", "event", e.Seq, "kind", e.Kind)
 	}
+}
+
+// routeWait queues e for its owner and waits until the queue has room. It is
+// used for catch-up, where the cursor may not move past an event that was
+// not queued.
+func (d *dispatcher) routeWait(ctx context.Context, e eventlogdomain.Event) error {
+	d.mu.Lock()
+	q := d.queueLocked(ctx, e.Owner)
+	if d.pending == nil {
+		d.pending = map[kernel.OwnerID]int{}
+	}
+	d.pending[e.Owner]++
+	d.mu.Unlock()
+	defer func() {
+		d.mu.Lock()
+		d.pending[e.Owner]--
+		if d.pending[e.Owner] == 0 {
+			delete(d.pending, e.Owner)
+		}
+		d.mu.Unlock()
+	}()
+	select {
+	case q <- e:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// queueLocked returns owner's queue, starting its worker when needed. The
+// caller holds d.mu.
+func (d *dispatcher) queueLocked(ctx context.Context, owner kernel.OwnerID) chan eventlogdomain.Event {
+	q, ok := d.queues[owner]
+	if !ok {
+		q = make(chan eventlogdomain.Event, ownerQueue)
+		d.queues[owner] = q
+		d.wg.Add(1)
+		go d.work(ctx, owner, q)
+	}
+	return q
 }
 
 // work handles one owner's events in order, and ends once idle.
@@ -168,7 +209,7 @@ func (d *dispatcher) work(ctx context.Context, owner kernel.OwnerID, q chan even
 func (d *dispatcher) stopIdle(owner kernel.OwnerID, q chan eventlogdomain.Event) bool {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if len(q) > 0 {
+	if len(q) > 0 || d.pending[owner] > 0 {
 		return false
 	}
 	delete(d.queues, owner)

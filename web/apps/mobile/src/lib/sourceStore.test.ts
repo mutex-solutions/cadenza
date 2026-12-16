@@ -25,7 +25,7 @@ describe("source store", () => {
     expect(saved.sources).toHaveLength(1);
     const id = saved.sources[0]?.id ?? "";
     expect(saved.tokens[id]).toEqual({ kind: "password", token: "tok" });
-    expect(await store.deviceId(id)).toBe("dev1");
+    expect(await store.getDevice(id)).toEqual({ deviceId: "dev1" });
     expect(mem.data.has(TOKEN_KEY)).toBe(false);
     expect(mem.data.has(SOURCES_KEY)).toBe(true);
     // Loading again reads the migrated list.
@@ -51,6 +51,20 @@ describe("source store", () => {
     saved = await store.load();
     expect(saved.tokens[b.source.id]).toBeUndefined();
     expect(saved.sources).toHaveLength(2);
+  });
+
+  it("keeps a push registration's route and relay expiry, and reads older id-only records", async () => {
+    const mem = memStore();
+    const store = createSourceStore(mem);
+    const source = "home";
+    await store.setDevice(source, { deviceId: "d1", route: "relay", registeredAt: 1000, expiresAt: 2000 });
+    expect(await store.getDevice(source)).toEqual({ deviceId: "d1", route: "relay", registeredAt: 1000, expiresAt: 2000 });
+    mem.data.set(`cadenza.device.${source}`, "old-device");
+    expect(await store.getDevice(source)).toEqual({ deviceId: "old-device" });
+    mem.data.set(`cadenza.device.${source}`, "{broken");
+    expect(await store.getDevice(source)).toBeNull();
+    mem.data.set(`cadenza.device.${source}`, '{"deviceId":""}');
+    expect(await store.getDevice(source)).toBeNull();
   });
 
   it("treats a damaged token as signed out", async () => {

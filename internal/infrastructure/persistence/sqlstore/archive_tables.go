@@ -42,6 +42,7 @@ var ArchiveTables = []ArchiveTable{
 	{Name: "access_levels", Replace: true},
 	{Name: "artifact_access"},
 	{Name: "grants"},
+	{Name: "reply_grants"},
 	{Name: "stars"},
 	{Name: "drafts"},
 	{Name: "retention_settings", Replace: true},

@@ -127,7 +127,42 @@ func (r *repo) CreateGrant(ctx context.Context, g *permissiondomain.Grant) error
 	if n == 0 {
 		return kernel.Conflict("that %s can already read %s", g.Scope, g.ArtifactID)
 	}
+	if g.Origin == permissiondomain.OriginReply && g.ReplyID != "" {
+		return r.linkReplyGrant(ctx, g.Owner, g.ReplyID, g.ID)
+	}
 	return nil
+}
+
+// GrantForReply stores g for a reply, or links the reply to the matching
+// grant when one already exists from another reply. It reports whether a
+// grant row was created.
+func (r *repo) GrantForReply(ctx context.Context, g *permissiondomain.Grant) (bool, error) {
+	err := r.CreateGrant(ctx, g)
+	if err == nil {
+		return true, nil
+	}
+	if !kernel.Is(err, kernel.KindConflict) {
+		return false, err
+	}
+	existing, err := r.q.GrantBySubject(ctx, db.GrantBySubjectParams{OwnerID: string(g.Owner), ArtifactID: g.ArtifactID,
+		Scope: g.Scope, SubjectID: g.SubjectID})
+	if err != nil {
+		return false, wrap(err, "find the existing grant")
+	}
+	// A grant from another reply is shared with this reply; a direct or
+	// requested grant belongs to nobody's reply and stays when one is taken
+	// back.
+	if existing.Origin == permissiondomain.OriginReply {
+		if err := r.linkReplyGrant(ctx, g.Owner, g.ReplyID, existing.ID); err != nil {
+			return false, err
+		}
+	}
+	return false, nil
+}
+
+func (r *repo) linkReplyGrant(ctx context.Context, owner kernel.OwnerID, replyID, grantID string) error {
+	return wrap(r.q.LinkReplyGrant(ctx, db.LinkReplyGrantParams{OwnerID: string(owner), ReplyID: replyID, GrantID: grantID}),
+		"link the reply's grant")
 }
 
 func (r *repo) GetGrant(ctx context.Context, owner kernel.OwnerID, id string) (*permissiondomain.Grant, error) {
@@ -140,21 +175,35 @@ func (r *repo) GetGrant(ctx context.Context, owner kernel.OwnerID, id string) (*
 }
 
 func (r *repo) DeleteGrant(ctx context.Context, owner kernel.OwnerID, id string) error {
+	if err := r.q.DeleteGrantReplyLinks(ctx, db.DeleteGrantReplyLinksParams{OwnerID: string(owner), GrantID: id}); err != nil {
+		return wrap(err, "delete grant reply links")
+	}
 	return wrap(r.q.DeleteGrant(ctx, db.DeleteGrantParams{OwnerID: string(owner), ID: id}), "delete grant")
 }
 
-// DeleteReplyGrants removes the grants attached to one reply and returns
-// them, in the reply's take-back transaction.
+// DeleteReplyGrants removes one reply's link to its grants, deletes the
+// grants no other reply still needs, and returns those removed, in the
+// reply's take-back transaction.
 func (r *repo) DeleteReplyGrants(ctx context.Context, owner kernel.OwnerID, replyID string) ([]permissiondomain.Grant, error) {
 	rows, err := r.q.ReplyGrantsFor(ctx, db.ReplyGrantsForParams{OwnerID: string(owner), ReplyID: replyID})
 	if err != nil {
 		return nil, wrap(err, "list the reply's grants")
 	}
-	if err := r.q.DeleteReplyGrantsFor(ctx, db.DeleteReplyGrantsForParams{OwnerID: string(owner), ReplyID: replyID}); err != nil {
-		return nil, wrap(err, "remove the reply's grants")
+	if err := r.q.DeleteReplyGrantLinks(ctx, db.DeleteReplyGrantLinksParams{OwnerID: string(owner), ReplyID: replyID}); err != nil {
+		return nil, wrap(err, "remove the reply's grant links")
 	}
 	out := make([]permissiondomain.Grant, 0, len(rows))
 	for _, g := range rows {
+		left, err := r.q.GrantReplyLinkCount(ctx, db.GrantReplyLinkCountParams{OwnerID: string(owner), GrantID: g.ID})
+		if err != nil {
+			return nil, wrap(err, "count the grant's replies")
+		}
+		if left > 0 {
+			continue
+		}
+		if err := r.q.DeleteGrant(ctx, db.DeleteGrantParams{OwnerID: string(owner), ID: g.ID}); err != nil {
+			return nil, wrap(err, "remove the reply's grant")
+		}
 		out = append(out, toGrant(g))
 	}
 	return out, nil
@@ -341,6 +390,11 @@ func (r *repo) EndSessionAccess(ctx context.Context, owner kernel.OwnerID, sessi
 	if err := r.q.DeleteSessionGrants(ctx, db.DeleteSessionGrantsParams{OwnerID: string(owner), SessionID: sessionID}); err != nil {
 		return nil, wrap(err, "remove the session's grants")
 	}
+	for _, g := range grants {
+		if err := r.q.DeleteGrantReplyLinks(ctx, db.DeleteGrantReplyLinksParams{OwnerID: string(owner), GrantID: g.ID}); err != nil {
+			return nil, wrap(err, "remove the session's grant reply links")
+		}
+	}
 	if err := r.q.CloseSessionRequests(ctx, db.CloseSessionRequestsParams{OwnerID: string(owner), SessionID: sessionID}); err != nil {
 		return nil, wrap(err, "close the session's requests")
 	}
@@ -373,6 +427,11 @@ func (r *repo) EndMachineAccess(ctx context.Context, owner kernel.OwnerID, machi
 	}
 	if err := r.q.DeleteMachineGrants(ctx, db.DeleteMachineGrantsParams{OwnerID: string(owner), MachineID: machineID}); err != nil {
 		return nil, wrap(err, "remove the machine's grants")
+	}
+	for _, g := range grants {
+		if err := r.q.DeleteGrantReplyLinks(ctx, db.DeleteGrantReplyLinksParams{OwnerID: string(owner), GrantID: g.ID}); err != nil {
+			return nil, wrap(err, "remove the machine's grant reply links")
+		}
 	}
 	if err := r.q.CloseMachineRequests(ctx, db.CloseMachineRequestsParams{OwnerID: string(owner), MachineID: machineID}); err != nil {
 		return nil, wrap(err, "close the machine's requests")

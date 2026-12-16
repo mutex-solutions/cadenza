@@ -215,6 +215,97 @@ func testDeleteReplyGrants(t *testing.T, s Store) {
 	}
 }
 
+// testReplyGrantIndependence: two replies attaching the same artifact to one
+// machine share a grant; taking back one reply keeps the grant for the
+// other, and taking back the last revokes it.
+func testReplyGrantIndependence(t *testing.T, s Store) {
+	mID, sID := seed(t, s)
+	v := permissiondomain.Viewer{Owner: owner, MachineID: mID, SessionID: sID}
+	first, created := replyGrant(t, s, mID, "r_1", "t_shared")
+	if !created {
+		t.Fatal("the first reply must create the grant")
+	}
+	second, created := replyGrant(t, s, mID, "r_2", "t_shared")
+	if created {
+		t.Fatalf("the second reply must reuse the grant: %+v", second)
+	}
+	if gs := replyGrantRows(t, s, "t_shared"); len(gs) != 1 || gs[0].ID != first.ID {
+		t.Fatalf("both replies share one grant: %+v", gs)
+	}
+	if n := replyPolicyGrants(t, s, v, "t_shared"); n != 1 {
+		t.Fatalf("the machine reads through the shared grant: %d grants", n)
+	}
+	removed, err := s.Library().DeleteReplyGrants(ctx, owner, "r_1")
+	must(t, err)
+	if len(removed) != 0 {
+		t.Fatalf("taking back r_1 removed %+v, want nothing", removed)
+	}
+	if n := replyPolicyGrants(t, s, v, "t_shared"); n != 1 {
+		t.Fatalf("r_2 still needs the grant: %d grants", n)
+	}
+	removed, err = s.Library().DeleteReplyGrants(ctx, owner, "r_2")
+	must(t, err)
+	if !slices.Equal(replyGrantIDs(removed), []string{first.ID}) {
+		t.Fatalf("taking back r_2 removed %+v, want %s", removed, first.ID)
+	}
+	if n := replyPolicyGrants(t, s, v, "t_shared"); n != 0 {
+		t.Fatalf("both replies taken back, access must go: %d grants", n)
+	}
+}
+
+// testReplyGrantLeavesDirectGrant: taking back a reply leaves a direct grant
+// for the same artifact and machine in place.
+func testReplyGrantLeavesDirectGrant(t *testing.T, s Store) {
+	p := s.Permission()
+	mID, _ := seed(t, s)
+	direct := newGrant(t, "t_direct", permissiondomain.ScopeMachine, mID)
+	must(t, p.CreateGrant(ctx, direct))
+	third, created := replyGrant(t, s, mID, "r_3", "t_direct")
+	if created {
+		t.Fatalf("a reply must not create a second grant beside a direct one: %+v", third)
+	}
+	removed, err := s.Library().DeleteReplyGrants(ctx, owner, "r_3")
+	must(t, err)
+	if len(removed) != 0 {
+		t.Fatalf("taking back r_3 removed %+v", removed)
+	}
+	if gs := replyGrantRows(t, s, "t_direct"); len(gs) != 1 || gs[0].ID != direct.ID {
+		t.Fatalf("the direct grant stays: %+v", gs)
+	}
+}
+
+func replyGrant(t *testing.T, s Store, machineID, reply, artifact string) (*permissiondomain.Grant, bool) {
+	t.Helper()
+	g, err := permissiondomain.NewGrant(permissiondomain.GrantSpec{Owner: owner, ArtifactID: artifact,
+		Scope: permissiondomain.ScopeMachine, SubjectID: machineID, Origin: permissiondomain.OriginReply, ReplyID: reply}, t0)
+	must(t, err)
+	created, err := s.Library().GrantForReply(ctx, g)
+	must(t, err)
+	return g, created
+}
+
+func replyGrantRows(t *testing.T, s Store, artifact string) []permissiondomain.Grant {
+	t.Helper()
+	gs, err := s.Permission().ListGrants(ctx, owner, artifact)
+	must(t, err)
+	return gs
+}
+
+func replyPolicyGrants(t *testing.T, s Store, v permissiondomain.Viewer, artifact string) int {
+	t.Helper()
+	_, _, grants, err := s.Permission().PolicyFor(ctx, v, artifact)
+	must(t, err)
+	return len(grants)
+}
+
+func replyGrantIDs(grants []permissiondomain.Grant) []string {
+	ids := make([]string, 0, len(grants))
+	for _, g := range grants {
+		ids = append(ids, g.ID)
+	}
+	return ids
+}
+
 // testReplyArtifacts: a reply keeps the artifacts it attached.
 func testReplyArtifacts(t *testing.T, s Store) {
 	r := s.Library()
