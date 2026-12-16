@@ -7,6 +7,8 @@ cadenza setup --agent claude-code              # or plain `cadenza setup` for ev
 cadenza setup --agent claude-code --plan-check # optional: plans come to you for review first
 ```
 
+- Or install the skill as a plugin from this repository: `/plugin marketplace add mutex-solutions/cadenza`, then
+  `/plugin install cadenza@mutex-solutions`. The plugin carries only the skill; the `cadenza` CLI is still needed.
 - The guide goes to `~/.claude/skills/cadenza/SKILL.md` as a skill: Claude Code loads it only when the task calls for
   it. With `--project`, it goes to `.claude/skills/cadenza/SKILL.md` in the current project instead (commit it to
   share it with your team).

@@ -1,0 +1,14 @@
+{
+  "name": "cadenza",
+  "displayName": "cadenza",
+  "version": "0.2.4",
+  "description": "Show your work to your human and ask them questions with the cadenza CLI: artifacts, reviews and decisions from your phone or laptop",
+  "author": {
+    "name": "mutex-solutions",
+    "url": "https://github.com/mutex-solutions"
+  },
+  "homepage": "https://github.com/mutex-solutions/cadenza",
+  "repository": "https://github.com/mutex-solutions/cadenza",
+  "license": "Apache-2.0",
+  "keywords": ["claude-code", "coding-agents", "artifacts", "human-in-the-loop"]
+}

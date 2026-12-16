@@ -167,6 +167,16 @@ cadenza login http://localhost:8080      # opens the app; check the code and pre
 cadenza setup                            # v0.2 installs the guide as a skill for Claude Code, Codex and Gemini CLI
 ```
 
+In Claude Code you can also install the same skill as a plugin straight from this repository, without
+`cadenza setup`:
+
+```text
+/plugin install cadenza --marketplace mutex-solutions/cadenza
+```
+
+or in two steps: `/plugin marketplace add mutex-solutions/cadenza`, then `/plugin install cadenza@mutex-solutions`.
+The plugin carries only the skill; the `cadenza` CLI is installed as above first.
+
 The guide itself is [docs/cadenza.md](docs/cadenza.md); per-agent setup and options are in
 [Setting up your agents](docs/agents/README.md) (v0.2; for v0.1.7 see that release's README). Try it with the
 examples in [Short examples](docs/examples.md), and see the [v0.2 release notes](docs/release-notes/v0.2.md).

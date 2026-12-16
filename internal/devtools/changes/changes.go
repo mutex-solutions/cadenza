@@ -46,14 +46,14 @@ type rule struct {
 // guide) and Markdown test data (golden files) are not prose here.
 var noCI = regexp.MustCompile(`^(?:` +
 	`.*\.md|LICENSE|NOTICE|\.editorconfig|\.gitleaks\.toml|` +
-	`site/.*|` +
+	`site/.*|\.claude-plugin/.*|` +
 	`\.github/ISSUE_TEMPLATE/.*|\.github/dependabot\.yml|` +
 	`\.github/workflows/(?:bench|bundle-size|gitleaks|ci-health|release|android-release|android-firebase|android-play|ios-testflight)\.yml` +
 	`)$`)
 
 // generated matches files cadenza-gen writes: hand edits to them must meet
 // the generated-files check in the Go lint.
-var generated = regexp.MustCompile(`^(?:docs/cadenza\.md|internal/guide/.*|web/packages/app-transport/src/api\.gen\.ts)$`)
+var generated = regexp.MustCompile(`^(?:docs/cadenza\.md|internal/guide/.*|skills/cadenza/SKILL\.md|web/packages/app-transport/src/api\.gen\.ts)$`)
 
 // rules are checked in full for every path: a path sets the union of the
 // areas of the rules it matches. A path that matches neither noCI nor any
