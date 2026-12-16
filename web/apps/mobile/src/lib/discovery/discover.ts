@@ -16,6 +16,7 @@ export interface DiscoveryNative {
   start(): void;
   stop(): void;
   addListener(event: "onAnnounce", listener: (announce: unknown) => void): DiscoverySubscription;
+  addListener(event: "onError", listener: (error: unknown) => void): DiscoverySubscription;
 }
 
 export interface DiscoveryOptions {
@@ -49,22 +50,31 @@ export function discover(options: DiscoveryOptions): DiscoveryHandle {
   const report = (error: unknown) => options.onError?.(error);
   const store = new ServerStore();
   let stopped = false;
-  let removeListener: () => void = () => undefined;
+  let removeListeners: (() => void)[] = [];
   let timer: unknown;
   let hasTimer = false;
   let started = false;
 
   const emit = () => options.onServers(store.list());
+  const clearListeners = () => {
+    for (const remove of removeListeners) remove();
+    removeListeners = [];
+  };
 
   try {
-    const subscription = native.addListener("onAnnounce", (raw) => {
+    const announceSubscription = native.addListener("onAnnounce", (raw) => {
       if (stopped) return;
       const server = parseAnnounce(raw);
       if (!server) return;
       store.record(server, now());
       emit();
     });
-    removeListener = () => subscription.remove();
+    removeListeners.push(() => announceSubscription.remove());
+    const errorSubscription = native.addListener("onError", (error) => {
+      if (stopped) return;
+      report(error);
+    });
+    removeListeners.push(() => errorSubscription.remove());
     native.start();
     started = true;
     timer = schedule(() => {
@@ -74,7 +84,7 @@ export function discover(options: DiscoveryOptions): DiscoveryHandle {
     hasTimer = true;
   } catch (error) {
     report(error);
-    removeListener();
+    clearListeners();
     if (started) {
       try {
         native.stop();
@@ -93,7 +103,7 @@ export function discover(options: DiscoveryOptions): DiscoveryHandle {
         cancel(timer);
         hasTimer = false;
       }
-      removeListener();
+      clearListeners();
       try {
         native.stop();
       } catch (error) {

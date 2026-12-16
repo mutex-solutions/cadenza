@@ -1,5 +1,5 @@
-import { describe, expect, it, jest } from "@jest/globals";
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { afterEach, describe, expect, it, jest } from "@jest/globals";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import type { DiscoveredServer } from "../../lib/discovery/protocol";
 import { FoundOnNetwork } from "./FoundOnNetwork";
 
@@ -14,9 +14,13 @@ const WORK: DiscoveredServer = {
   serverId: "work",
   name: "Work",
   mode: "public",
-  url: "https://cadenza.work.example",
+  url: "https://work.local",
   version: "0.2.4",
 };
+
+afterEach(() => {
+  jest.useRealTimers();
+});
 
 describe("FoundOnNetwork", () => {
   it("quietly says it is looking while scanning and nothing is found", async () => {
@@ -24,6 +28,20 @@ describe("FoundOnNetwork", () => {
     const line = screen.getByText("Looking for servers on your network…");
     expect(line.props.accessibilityLiveRegion).toBe("polite");
     expect(screen.queryByText("Found on this network")).toBeNull();
+  });
+
+  it("stops promising a scan after 25 seconds with nothing found", async () => {
+    jest.useFakeTimers();
+    await render(<FoundOnNetwork servers={[]} scanning onChoose={() => undefined} />);
+    expect(screen.getByText("Looking for servers on your network…")).toBeTruthy();
+    await act(async () => {
+      jest.advanceTimersByTime(24_999);
+    });
+    expect(screen.getByText("Looking for servers on your network…")).toBeTruthy();
+    await act(async () => {
+      jest.advanceTimersByTime(1);
+    });
+    expect(screen.queryByText("Looking for servers on your network…")).toBeNull();
   });
 
   it("shows nothing when scanning stopped with no servers", async () => {
@@ -44,7 +62,7 @@ describe("FoundOnNetwork", () => {
     expect(screen.getByText("Public")).toBeTruthy();
     expect(screen.getByTestId("discovered-home")).toBeTruthy();
     expect(screen.getByTestId("discovered-work")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Work, Public, https://cadenza.work.example" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Work, Public, https://work.local" })).toBeTruthy();
 
     await fireEvent.press(screen.getByTestId("discovered-work"));
     expect(onChoose).toHaveBeenCalledWith(WORK);

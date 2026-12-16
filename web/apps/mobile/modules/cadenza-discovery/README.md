@@ -11,21 +11,33 @@ UDP IPv4 multicast, stdlib only, no extra npm dependencies.
   `{"cadenza":1,"type":"probe","nonce":"<random base64url>"}`
 - Announce (server → group, and unicast reply after a probe):
   `{"cadenza":1,"type":"announce","server_id":"...","name":"...","mode":"local"|"public","url":"http://host:port","version":"0.2.4"}`
-- No secrets travel on the wire. The app treats every announce as a hint: `src/lib/discovery/protocol.ts` validates `cadenza === 1`, `type === "announce"`, and an `http`/`https` URL with a host and no userinfo; the store dedupes by `server_id` and expires entries not seen for 15 seconds.
+- **Keep the intervals in sync:** the server announces to the group every **10 seconds**; the phone keeps a server for **15 seconds** without an announce (`ANNOUNCE_TTL_MS`). `10s < 15s` leaves room for one lost announcement. Changing either interval alone can make servers flicker or disappear.
+- No secrets travel on the wire. The app treats every announce as a hint: `src/lib/discovery/protocol.ts` validates `cadenza === 1`, `type === "announce"`, and an `http`/`https` URL on a private, link-local or `.local` host with no userinfo; it strips control and bidi-override characters from the name and caps it at 128 characters; the store dedupes by `server_id` and expires entries not seen for 15 seconds.
+- Native events: `onAnnounce` with each valid announce object, and `onError` with `{"message": "..."}` when the socket cannot start or fails. The UI stops showing "Looking for servers on your network…" on an error or after 25 seconds.
 
 ## Permissions
 
-- **Android:** `ACCESS_NETWORK_STATE` (active interface), `ACCESS_WIFI_STATE` and `CHANGE_WIFI_MULTICAST_STATE` (Wi-Fi `MulticastLock`, held only while discovering). Declared in `web/apps/mobile/app.json` → `expo.android.permissions`.
-- **iOS:** `NSLocalNetworkUsageDescription` in `web/apps/mobile/app.json` → `expo.ios.infoPlist`: "Cadenza looks for servers on your local network." iOS shows the local network permission prompt on first use on a real device.
+- **Android:** `ACCESS_NETWORK_STATE` (active interface and Wi-Fi change callbacks), `ACCESS_WIFI_STATE` and `CHANGE_WIFI_MULTICAST_STATE` (Wi-Fi `MulticastLock`, held only while discovering). Declared in `web/apps/mobile/app.json` → `expo.android.permissions`.
+- **Android local-network permission (future):** Android 16+ local-network protections introduce a runtime `ACCESS_LOCAL_NETWORK` permission (opt-in in current releases); when the app targets that API, declare and request it in addition to the Wi-Fi permissions above.
+- **iOS requires the multicast networking entitlement `com.apple.developer.networking.multicast`.** Apple must approve the entitlement request and it must be added to the app's provisioning profile before signed builds can join `NWMulticastGroup` on device. Without it the group cannot join and the module emits `onError`, so the UI stops promising a scan. `NSLocalNetworkUsageDescription` is also required in `web/apps/mobile/app.json` → `expo.ios.infoPlist` ("Cadenza looks for servers on your local network."); iOS shows the local network permission prompt on first use on a real device.
 
 ## Platforms and files
 
 - `index.ts` — optional native module lookup (`requireOptionalNativeModule("CadenzaDiscovery")`); null on web/tests.
-- `android/src/main/java/dev/cadenza/discovery/` — `CadenzaDiscoveryModule.kt` (Expo module lifecycle), `DiscoverySession.kt` (UDP socket binding, group join, probe loop), `DiscoveryWire.kt` (probe payload, announce filter), `NetworkInterfaces.kt` (Wi-Fi / multicast interface selection).
-- `ios/` — `CadenzaDiscoveryModule.swift` (Expo module, `NWConnectionGroup` receiver + `NWConnection` UDP probe sender), `DiscoveryWire.swift` (probe payload, announce filter), `CadenzaDiscovery.podspec`.
+- `android/src/main/java/dev/cadenza/discovery/`
+  - `CadenzaDiscoveryModule.kt` — Expo module lifecycle, restarts discovery on network changes
+  - `DiscoverySession.kt` — UDP socket binding, group join, probe loop, close/lock release
+  - `DiscoveryWire.kt` — probe payload, announce filter (raw field types preserved)
+  - `NetworkInterfaces.kt` — Wi-Fi / multicast interface selection
+  - `NetworkWatcher.kt` — `ConnectivityManager` Wi-Fi callback that restarts discovery
+- `android/src/test/java/dev/cadenza/discovery/DiscoveryWireTest.kt` — plain JVM tests for announce parsing and probe nonce format.
+- `ios/`
+  - `CadenzaDiscoveryModule.swift` — Expo module, `NWConnectionGroup` receiving and sending probes on the bound 53320 socket
+  - `DiscoveryWire.swift` — probe payload, announce filter (raw field types preserved)
+  - `CadenzaDiscovery.podspec`
 
 ## Verification
 
-- Android Kotlin compiles in the release build (`./gradlew assembleRelease -PreactNativeArchitectures=x86_64 ...`); App manifest includes the three permissions above.
-- iOS is built for the simulator in CI; it needs no simulator permission prompt.
-- Multicast does not pass reliably on Android emulators or the iOS simulator: real-device verification is required on a phone on the same Wi-Fi as a server (notes in the phone README). Verify the iOS local network permission prompt appears and lists the server; if the OS blocks multicast on a device, the iOS multicast entitlement may need to be added to the provisioning profile.
+- Android Kotlin compiles in the release build (`./gradlew assembleRelease -PreactNativeArchitectures=x86_64 ...`); plain JVM tests run with `./gradlew :cadenza-discovery:testDebugUnitTest`; the app manifest includes the three permissions above.
+- iOS is built for the simulator in CI; it needs no simulator permission prompt, but the simulator does not pass multicast.
+- Multicast does not pass reliably on Android emulators or the iOS simulator: real-device verification is required on a phone on the same Wi-Fi as a server. Verify the iOS local network permission prompt appears and lists the server; a signed iOS build also needs the approved multicast entitlement. The Android Wi-Fi-change restart is verified on a real phone because emulators cannot switch Wi-Fi networks.

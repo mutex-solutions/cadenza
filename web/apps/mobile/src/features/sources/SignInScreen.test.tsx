@@ -1,5 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { afterAll, afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { AppState } from "react-native";
 import type { DiscoveredServer } from "../../lib/discovery/protocol";
 import { signInInBrowser } from "../../native/browserSignIn";
 import { useDiscovery } from "../../native/discovery";
@@ -16,25 +17,33 @@ jest.mock("@cadenza/app-transport", () => ({
 }));
 jest.mock("../../native/browserSignIn", () => ({ signInInBrowser: jest.fn() }));
 jest.mock("../../native/deviceName", () => ({ deviceName: () => "Pixel 9 (Cadenza app)" }));
-jest.mock("../../native/discovery", () => ({ useDiscovery: jest.fn(() => []) }));
+jest.mock("../../native/discovery", () => ({ useDiscovery: jest.fn(() => ({ servers: [], failed: false })) }));
 
 const browser = jest.mocked(signInInBrowser);
 const discovery = jest.mocked(useDiscovery);
 const APP_TOKEN = { kind: "app" as const, access: "a", refresh: "r", expiresAt: 0 };
+const EMPTY_DISCOVERY = { servers: [], failed: false };
 
 async function typeUrl(url: string) {
   await fireEvent.changeText(screen.getByLabelText("Server address"), url);
 }
+
+const originalAppState = AppState.currentState;
+
+afterAll(() => {
+  Object.defineProperty(AppState, "currentState", { value: originalAppState, configurable: true });
+});
 
 afterEach(() => {
   jest.useRealTimers();
 });
 
 beforeEach(() => {
+  Object.defineProperty(AppState, "currentState", { value: "active", configurable: true });
   browser.mockReset();
   mockFake.baseUrls = [];
   discovery.mockReset();
-  discovery.mockReturnValue([]);
+  discovery.mockReturnValue(EMPTY_DISCOVERY);
 });
 
 describe("SignInScreen", () => {
@@ -145,19 +154,51 @@ describe("SignInScreen", () => {
   });
 
   it("says it is looking on the network while scanning and nothing is found", async () => {
-    discovery.mockReturnValue([]);
+    discovery.mockReturnValue(EMPTY_DISCOVERY);
     await render(<SignInScreen first onDone={async () => undefined} />);
     expect(discovery).toHaveBeenCalledWith(true);
     expect(screen.getByText("Looking for servers on your network…")).toBeTruthy();
     expect(screen.queryByText("Found on this network")).toBeNull();
   });
 
+  it("pauses discovery while the app is in the background and resumes when active", async () => {
+    let onChange: ((state: string) => void) | null = null;
+    const before = AppState.currentState;
+    Object.defineProperty(AppState, "currentState", { value: "active", configurable: true });
+    const remove = jest.fn();
+    const spy = jest.spyOn(AppState, "addEventListener").mockImplementation((_type, handler) => {
+      onChange = handler as unknown as (state: string) => void;
+      return { remove } as unknown as ReturnType<typeof AppState.addEventListener>;
+    });
+    try {
+      await render(<SignInScreen first onDone={async () => undefined} />);
+      expect(discovery).toHaveBeenLastCalledWith(true);
+      await act(async () => {
+        onChange?.("background");
+      });
+      expect(discovery).toHaveBeenLastCalledWith(false);
+      await act(async () => {
+        onChange?.("active");
+      });
+      expect(discovery).toHaveBeenLastCalledWith(true);
+    } finally {
+      spy.mockRestore();
+      Object.defineProperty(AppState, "currentState", { value: before, configurable: true });
+    }
+  });
+
+  it("stops promising a scan when discovery reports a failure", async () => {
+    discovery.mockReturnValue({ servers: [], failed: true });
+    await render(<SignInScreen first onDone={async () => undefined} />);
+    expect(screen.queryByText("Looking for servers on your network…")).toBeNull();
+  });
+
   it("lists servers found on the network, fills the address on tap, and still waits for Continue", async () => {
     const found: DiscoveredServer[] = [
       { serverId: "home", name: "Home server", mode: "local", url: "http://192.168.1.5:7380", version: "0.2.4" },
-      { serverId: "work", name: "Work", mode: "public", url: "https://cadenza.work.example", version: "0.2.4" },
+      { serverId: "work", name: "Work", mode: "public", url: "https://work.local", version: "0.2.4" },
     ];
-    discovery.mockImplementation((active: boolean) => (active ? found : []));
+    discovery.mockImplementation((active: boolean) => ({ servers: active ? found : [], failed: false }));
     mockFake.current = fakeClient({ version: { mode: "public" } });
     browser.mockResolvedValue(APP_TOKEN);
     const onDone = jest.fn(async (_u: string, _t: unknown) => undefined);
@@ -192,12 +233,26 @@ describe("SignInScreen", () => {
     const found: DiscoveredServer[] = [
       { serverId: "home", name: "Home server", mode: "local", url: "http://192.168.1.5:7380", version: "0.2.4" },
     ];
-    discovery.mockImplementation((active: boolean) => (active ? found : []));
+    discovery.mockImplementation((active: boolean) => ({ servers: active ? found : [], failed: false }));
     await render(<SignInScreen first onDone={async () => undefined} />);
     await fireEvent.press(screen.getByTestId("discovered-home"));
     expect(screen.getByText("Found on your network")).toBeTruthy();
     await typeUrl("https://cadenza.example.com");
     expect(screen.queryByText("Found on your network")).toBeNull();
     expect(screen.getByLabelText("Server address").props.value).toBe("https://cadenza.example.com");
+  });
+
+  it("restarts discovery when the address is cleared after choosing a server", async () => {
+    const found: DiscoveredServer[] = [
+      { serverId: "home", name: "Home server", mode: "local", url: "http://192.168.1.5:7380", version: "0.2.4" },
+    ];
+    discovery.mockImplementation((active: boolean) => ({ servers: active ? found : [], failed: false }));
+    await render(<SignInScreen first onDone={async () => undefined} />);
+    await fireEvent.press(screen.getByTestId("discovered-home"));
+    expect(discovery).toHaveBeenLastCalledWith(false);
+    await typeUrl("");
+    expect(discovery).toHaveBeenLastCalledWith(true);
+    expect(screen.getByText("Found on this network")).toBeTruthy();
+    expect(screen.queryByText("Found on your network")).toBeNull();
   });
 });

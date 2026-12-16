@@ -1,5 +1,5 @@
-import { useCallback, useState } from "react";
-import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text } from "react-native";
+import { useCallback, useEffect, useState } from "react";
+import { AppState, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text } from "react-native";
 import { checkServerUrl, type DeviceSignIn } from "@cadenza/app-state";
 import { createClient } from "@cadenza/app-transport";
 import { Field } from "../../ui/Field";
@@ -17,6 +17,11 @@ import { DeviceWait } from "./DeviceWait";
 import { FoundOnNetwork } from "./FoundOnNetwork";
 
 const FOUND_NOTE = "Found on your network";
+
+/** AppState is null before its first event on some platforms; treat that as active. */
+function isAppActive(state: string | null | undefined): boolean {
+  return state === "active" || state == null;
+}
 
 /**
  * Add a source and sign in (R43, R51): offers servers found on the local
@@ -39,9 +44,16 @@ export function SignInScreen(props: {
   const [info, setInfo] = useState("");
   const [foundNote, setFoundNote] = useState(false);
   const [scanning, setScanning] = useState(true);
+  const [appActive, setAppActive] = useState(() => isAppActive(AppState.currentState));
   const [approving, setApproving] = useState<string | null>(null);
-  const servers = useDiscovery(scanning && !approving);
+  const discovering = scanning && !approving && !busy && appActive;
+  const { servers, failed } = useDiscovery(discovering);
   const { onDone } = props;
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (state) => setAppActive(isAppActive(state)));
+    return () => subscription?.remove();
+  }, []);
 
   function choose(server: DiscoveredServer) {
     setUrl(server.url);
@@ -54,6 +66,7 @@ export function SignInScreen(props: {
   function typeUrl(next: string) {
     setUrl(next);
     setFoundNote(false);
+    if (!next.trim()) setScanning(true);
   }
   const approved = useCallback(
     (s: DeviceSignIn) => {
@@ -98,7 +111,7 @@ export function SignInScreen(props: {
                 ? "See what your agents made, and answer what they ask."
                 : "Your own server, cadenza.mutex.solutions, or your company's."}
             </Text>
-            <FoundOnNetwork servers={servers} scanning={scanning && !approving} onChoose={choose} />
+            <FoundOnNetwork servers={servers} scanning={discovering && !failed} onChoose={choose} />
             <Field
               testID="server-url"
               label="Server address"

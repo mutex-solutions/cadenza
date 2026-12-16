@@ -15,6 +15,8 @@ enum DiscoveryWire {
   }
 
   /// Parses a valid announce datagram into the object JavaScript receives, or nil.
+  /// Field values are passed through without coercion so TypeScript validates
+  /// their types exactly as it does for the Android module.
   static func parseAnnounce(_ data: Data) -> [String: Any?]? {
     guard !data.isEmpty, data.count <= maxDatagram else { return nil }
     guard
@@ -25,11 +27,22 @@ enum DiscoveryWire {
       let type = json["type"] as? String,
       type == "announce"
     else { return nil }
-    var announce: [String: Any?] = [:]
-    for (key, value) in json {
-      announce[key] = value
+    return [
+      "cadenza": primitive(json["cadenza"]),
+      "type": primitive(json["type"]),
+      "server_id": primitive(json["server_id"]),
+      "name": primitive(json["name"]),
+      "mode": primitive(json["mode"]),
+      "url": primitive(json["url"]),
+      "version": primitive(json["version"]),
+    ]
+  }
+
+  private static func primitive(_ value: Any?) -> Any? {
+    if value is String || value is NSNumber {
+      return value
     }
-    return announce
+    return nil
   }
 
   private static func randomNonce() -> String {

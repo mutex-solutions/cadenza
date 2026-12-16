@@ -5,14 +5,16 @@ import type { DiscoveryNative } from "./discover";
 import { useDiscovery } from "./useDiscovery";
 
 function fakeNative() {
-  let listener: ((raw: unknown) => void) | null = null;
-  const remove = jest.fn(() => {
-    listener = null;
-  });
+  const listeners = new Map<string, (payload: unknown) => void>();
+  const removes: jest.Mock[] = [];
   const start = jest.fn();
   const stop = jest.fn();
-  const addListener = jest.fn((_event: "onAnnounce", next: (raw: unknown) => void) => {
-    listener = next;
+  const addListener = jest.fn((event: "onAnnounce" | "onError", next: (payload: unknown) => void) => {
+    listeners.set(event, next);
+    const remove = jest.fn(() => {
+      if (listeners.get(event) === next) listeners.delete(event);
+    });
+    removes.push(remove);
     return { remove };
   });
   const native: DiscoveryNative = { start, stop, addListener };
@@ -21,19 +23,27 @@ function fakeNative() {
     start,
     stop,
     addListener,
-    remove,
+    removes,
     emit(raw: unknown) {
-      listener?.(raw);
+      listeners.get("onAnnounce")?.(raw);
+    },
+    emitError(error: unknown) {
+      listeners.get("onError")?.(error);
     },
     listenerCount() {
-      return listener ? 1 : 0;
+      return listeners.size;
     },
   };
 }
 
 function Probe(props: { native: DiscoveryNative | null; active: boolean }) {
-  const servers = useDiscovery(props.native, props.active);
-  return <Text testID="servers">{servers.map((s) => `${s.serverId}:${s.mode}`).join(",")}</Text>;
+  const { servers, failed } = useDiscovery(props.native, props.active);
+  return (
+    <>
+      <Text testID="servers">{servers.map((s) => `${s.serverId}:${s.mode}`).join(",")}</Text>
+      <Text testID="failed">{failed ? "failed" : "ok"}</Text>
+    </>
+  );
 }
 
 const ANNOUNCE = {
@@ -52,6 +62,7 @@ beforeEach(() => {
 
 afterEach(() => {
   jest.useRealTimers();
+  jest.restoreAllMocks();
 });
 
 describe("useDiscovery", () => {
@@ -59,7 +70,7 @@ describe("useDiscovery", () => {
     const fake = fakeNative();
     const { rerender, unmount } = await render(<Probe native={fake.native} active />);
     expect(fake.start).toHaveBeenCalledTimes(1);
-    expect(fake.listenerCount()).toBe(1);
+    expect(fake.listenerCount()).toBe(2);
 
     await act(async () => {
       fake.emit(ANNOUNCE);
@@ -77,18 +88,39 @@ describe("useDiscovery", () => {
     expect(fake.stop).toHaveBeenCalledTimes(1);
     expect(fake.listenerCount()).toBe(0);
     expect(screen.getByTestId("servers").props.children).toBe("");
+    expect(screen.getByTestId("failed").props.children).toBe("ok");
 
     await act(async () => {
       rerender(<Probe native={fake.native} active />);
     });
     expect(fake.start).toHaveBeenCalledTimes(2);
-    expect(fake.listenerCount()).toBe(1);
+    expect(fake.listenerCount()).toBe(2);
 
     await act(async () => {
       unmount();
     });
     expect(fake.stop).toHaveBeenCalledTimes(2);
     expect(fake.listenerCount()).toBe(0);
+    expect(fake.removes).toHaveLength(4);
+    expect(fake.removes.every((remove) => remove.mock.calls.length === 1)).toBe(true);
+  });
+
+  it("reports failed when the native module emits an error, and resets on deactivation", async () => {
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
+    const fake = fakeNative();
+    const { rerender } = await render(<Probe native={fake.native} active />);
+    expect(screen.getByTestId("failed").props.children).toBe("ok");
+
+    await act(async () => {
+      fake.emitError({ message: "multicast entitlement missing" });
+    });
+    expect(screen.getByTestId("failed").props.children).toBe("failed");
+    expect(warn).toHaveBeenCalledWith("LAN discovery failed", { message: "multicast entitlement missing" });
+
+    await act(async () => {
+      rerender(<Probe native={fake.native} active={false} />);
+    });
+    expect(screen.getByTestId("failed").props.children).toBe("ok");
   });
 
   it("does not start the native module while inactive or without a native module", async () => {
@@ -100,5 +132,6 @@ describe("useDiscovery", () => {
 
     await render(<Probe native={null} active />);
     expect(screen.getByTestId("servers").props.children).toBe("");
+    expect(screen.getByTestId("failed").props.children).toBe("ok");
   });
 });

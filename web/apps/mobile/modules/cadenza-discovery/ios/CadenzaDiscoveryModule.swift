@@ -1,7 +1,7 @@
 // Native LAN discovery over UDP multicast: a NWConnectionGroup receives
-// announces on 239.255.77.77:53320 (multicast and unicast) and a NWConnection
-// UDP sender probes immediately and every 2 seconds. Announces are hints;
-// the app validates them and never connects without the person tapping one.
+// announces and sends probes on 239.255.77.77:53320 (multicast and unicast),
+// so unicast replies arrive on the same socket. Announces are hints; the app
+// validates them and never connects without the person tapping one.
 
 import ExpoModulesCore
 import Foundation
@@ -10,15 +10,14 @@ import Network
 public class CadenzaDiscoveryModule: Module {
   private let queue = DispatchQueue(label: "dev.cadenza.discovery")
   private var group: NWConnectionGroup?
-  private var sender: NWConnection?
   private var timer: DispatchSourceTimer?
   private var running = false
-  private var senderReady = false
+  private var groupReady = false
   private var sentInitialProbe = false
 
   public func definition() -> ModuleDefinition {
     Name("CadenzaDiscovery")
-    Events("onAnnounce")
+    Events("onAnnounce", "onError")
 
     Function("start") { [weak self] in
       guard let self = self else { return }
@@ -48,9 +47,17 @@ public class CadenzaDiscoveryModule: Module {
     }
   }
 
+  private func reportError(_ message: String) {
+    NSLog("CadenzaDiscovery: %@", message)
+    sendEvent("onError", ["message": message])
+  }
+
   private func startOnQueue() {
     guard !running else { return }
-    guard let port = NWEndpoint.Port(rawValue: DiscoveryWire.port) else { return }
+    guard let port = NWEndpoint.Port(rawValue: DiscoveryWire.port) else {
+      reportError("Invalid multicast port \(DiscoveryWire.port)")
+      return
+    }
 
     let multicast: NWMulticastGroup
     do {
@@ -59,7 +66,7 @@ public class CadenzaDiscoveryModule: Module {
         disableUnicast: false
       )
     } catch {
-      NSLog("CadenzaDiscovery: could not join multicast group: %@", String(describing: error))
+      reportError("Could not join the local network multicast group: \(error)")
       return
     }
 
@@ -70,37 +77,31 @@ public class CadenzaDiscoveryModule: Module {
     receiver.setReceiveHandler(maximumMessageSize: DiscoveryWire.maxDatagram, rejectOversizedMessages: true) { [weak self] _, content, _ in
       self?.handlePacket(content)
     }
-    receiver.stateUpdateHandler = { state in
-      if case .failed(let error) = state {
-        NSLog("CadenzaDiscovery: receive group failed: %@", String(describing: error))
-      }
-    }
-
-    let probeSender = NWConnection(host: NWEndpoint.Host(DiscoveryWire.host), port: port, using: .udp)
-    probeSender.stateUpdateHandler = { [weak self] state in
+    receiver.stateUpdateHandler = { [weak self] state in
       guard let self = self else { return }
       switch state {
       case .ready:
-        self.senderReady = true
-        if !self.sentInitialProbe {
+        self.groupReady = true
+        if self.running && !self.sentInitialProbe {
           self.sentInitialProbe = true
           self.sendProbe()
         }
+      case .waiting(let error):
+        self.groupReady = false
+        NSLog("CadenzaDiscovery: receive group waiting: %@", String(describing: error))
       case .failed(let error):
-        self.senderReady = false
-        NSLog("CadenzaDiscovery: probe sender failed: %@", String(describing: error))
+        self.groupReady = false
+        self.reportError("Local network discovery failed: \(error)")
       default:
         break
       }
     }
 
     running = true
-    senderReady = false
+    groupReady = false
     sentInitialProbe = false
     group = receiver
-    sender = probeSender
     receiver.start(queue: queue)
-    probeSender.start(queue: queue)
 
     let probeTimer = DispatchSource.makeTimerSource(queue: queue)
     probeTimer.schedule(deadline: .now() + .seconds(DiscoveryWire.probeIntervalSeconds), repeating: .seconds(DiscoveryWire.probeIntervalSeconds))
@@ -113,20 +114,18 @@ public class CadenzaDiscoveryModule: Module {
 
   private func stopOnQueue() {
     running = false
+    groupReady = false
+    sentInitialProbe = false
     timer?.cancel()
     timer = nil
     group?.cancel()
     group = nil
-    sender?.cancel()
-    sender = nil
-    senderReady = false
-    sentInitialProbe = false
   }
 
   private func sendProbe() {
-    guard running, senderReady, let sender = sender, let data = DiscoveryWire.probePayload() else { return }
+    guard running, groupReady, let group = group, let data = DiscoveryWire.probePayload() else { return }
     guard data.count <= DiscoveryWire.maxDatagram else { return }
-    sender.send(content: data, completion: .contentProcessed { error in
+    group.send(content: data, to: nil, message: .default, completion: { error in
       if let error = error {
         NSLog("CadenzaDiscovery: sending probe failed: %@", String(describing: error))
       }

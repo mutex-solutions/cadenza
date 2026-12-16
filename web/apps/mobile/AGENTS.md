@@ -37,5 +37,8 @@ pnpm --filter @cadenza/mobile android     # needs the Android SDK
 - LAN discovery (`modules/cadenza-discovery`) cannot be tested on most
   emulators: multicast needs a real phone on the same Wi-Fi as the server.
   iOS prompts for local network access on first use
-  (`NSLocalNetworkUsageDescription` in `app.json`); Android needs the Wi-Fi
-  multicast and network-state permissions in `app.json`.
+  (`NSLocalNetworkUsageDescription` in `app.json`) and requires Apple's
+  `com.apple.developer.networking.multicast` entitlement for signed builds;
+  Android needs the Wi-Fi multicast and network-state permissions in
+  `app.json`, plus future local-network permission support noted in the
+  module README.

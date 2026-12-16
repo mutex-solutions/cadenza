@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { server, wire } from "../../test/discovery";
-import { MAX_ANNOUNCE_BYTES, PROTOCOL_VERSION, parseAnnounce } from "./protocol";
+import { MAX_ANNOUNCE_BYTES, MAX_NAME_LENGTH, PROTOCOL_VERSION, parseAnnounce } from "./protocol";
 
 describe("protocol constants", () => {
   it("match the wire contract", () => {
     expect(PROTOCOL_VERSION).toBe(1);
     expect(MAX_ANNOUNCE_BYTES).toBe(2048);
+    expect(MAX_NAME_LENGTH).toBe(128);
   });
 });
 
@@ -13,9 +14,9 @@ describe("parseAnnounce", () => {
   it("accepts a valid announce as an object or a JSON string", () => {
     expect(parseAnnounce(wire())).toEqual(server());
     expect(parseAnnounce(JSON.stringify(wire()))).toEqual(server());
-    expect(
-      parseAnnounce(wire({ server_id: "work", name: " Work ", mode: "public", url: "https://cadenza.work.example", version: "0.2.5" })),
-    ).toEqual(server({ serverId: "work", name: "Work", mode: "public", url: "https://cadenza.work.example", version: "0.2.5" }));
+    expect(parseAnnounce(wire({ server_id: "work", name: " Work ", mode: "public", url: "https://work.local", version: "0.2.5" }))).toEqual(
+      server({ serverId: "work", name: "Work", mode: "public", url: "https://work.local", version: "0.2.5" }),
+    );
   });
 
   it("trims the server id and url, ignores extra fields, and falls back to the host for a blank name", () => {
@@ -58,17 +59,51 @@ describe("parseAnnounce", () => {
     expect(parseAnnounce(atLimit + " ")).toBeNull();
   });
 
-  it("accepts only http/https URLs with a host and no userinfo", () => {
+  it("strips control and bidi-override characters and caps names at 128 characters", () => {
+    const unsafe = String.fromCodePoint(0x0007, 0x202e, 0x2066);
+    const unsafeTrail = String.fromCodePoint(0x202c, 0x200f);
+    expect(parseAnnounce(wire({ name: `  Home${unsafe} Server${unsafeTrail}  ` }))?.name).toBe("Home Server");
+    expect(parseAnnounce(wire({ name: String.fromCodePoint(0x0000, 0x202e, 0x2066, 0x20) }))?.name).toBe("192.168.1.5:7380");
+    expect(parseAnnounce(wire({ name: "A".repeat(200) }))?.name).toBe("A".repeat(MAX_NAME_LENGTH));
+    expect(parseAnnounce(wire({ name: "😀".repeat(130) }))?.name).toBe("😀".repeat(MAX_NAME_LENGTH));
+  });
+
+  it("accepts only http/https URLs on private, link-local or .local hosts with no userinfo", () => {
     for (const url of [
+      "http://10.0.0.5:7380",
+      "http://172.16.0.1:7380",
+      "http://172.31.255.254:7380",
       "http://192.168.1.5:7380",
-      "https://cadenza.example.com",
-      "https://cadenza.example.com/base",
+      "http://169.254.1.2:7380",
+      "http://127.0.0.1:7380",
+      "http://localhost:7380",
+      "https://cadenza.local",
+      "https://my-server.local:8443/base",
+      "HTTP://Home.LOCAL:7380",
       "http://[::1]:53320",
-      "HTTP://Cadenza.Example:7380",
+      "http://[fd12:3456::1]:7380",
+      "http://[fc::1]:7380",
+      "http://[fe80::1]:7380",
+      "http://[::ffff:192.168.1.5]:7380",
     ]) {
       expect(parseAnnounce(wire({ url })), url).not.toBeNull();
     }
     for (const url of [
+      "https://cadenza.example.com",
+      "https://cadenza.work.example",
+      "http://8.8.8.8:7380",
+      "http://172.15.0.1:7380",
+      "http://172.32.0.1:7380",
+      "http://192.169.1.1:7380",
+      "http://169.253.1.1:7380",
+      "http://100.64.0.1:7380",
+      "http://evil.com:7380",
+      "https://foo.local.attacker.com",
+      "http://local",
+      "http://.local",
+      "http://foo..local",
+      "http://foo.local.",
+      "http://[2001:db8::1]:7380",
       "ftp://192.168.1.5",
       "file:///etc/passwd",
       "javascript:alert(1)",
@@ -83,7 +118,7 @@ describe("parseAnnounce", () => {
       "http://user@192.168.1.5:7380",
       "http://user:secret@192.168.1.5:7380",
       "http://@192.168.1.5:7380",
-      "https://user@cadenza.example.com",
+      "https://user@cadenza.local",
       undefined,
       42,
     ]) {

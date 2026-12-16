@@ -1,9 +1,12 @@
+import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import type { DiscoveredServer } from "../../lib/discovery/protocol";
 import { MONO, useTheme } from "../../theme";
 
 const FOUND_TITLE = "Found on this network";
 const SCANNING = "Looking for servers on your network…";
+/** Stop promising a scan when no native error arrives (e.g. iOS without multicast entitlement). */
+const SCANNING_NOTICE_MS = 25_000;
 
 function modeLabel(mode: DiscoveredServer["mode"]): string {
   return mode === "local" ? "Local" : "Public";
@@ -16,8 +19,19 @@ function modeLabel(mode: DiscoveredServer["mode"]): string {
  */
 export function FoundOnNetwork(props: { servers: DiscoveredServer[]; scanning: boolean; onChoose: (server: DiscoveredServer) => void }) {
   const { colors } = useTheme();
+  const [noticeExpired, setNoticeExpired] = useState(false);
+
+  useEffect(() => {
+    if (!props.scanning || props.servers.length > 0) {
+      setNoticeExpired(false);
+      return;
+    }
+    const timer = setTimeout(() => setNoticeExpired(true), SCANNING_NOTICE_MS);
+    return () => clearTimeout(timer);
+  }, [props.scanning, props.servers.length]);
+
   if (props.servers.length === 0) {
-    return props.scanning ? (
+    return props.scanning && !noticeExpired ? (
       <Text accessibilityLiveRegion="polite" style={[styles.scanning, { color: colors.muted }]}>
         {SCANNING}
       </Text>
