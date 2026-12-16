@@ -29,12 +29,29 @@ Groups** capability (`group.dev.cadenza.app`); the app also has **Associated Dom
    - `Cadenza App Store` for `dev.cadenza.app`
    - `Cadenza Share App Store` for `dev.cadenza.app.share-extension`
 
-   Download both `.mobileprovision` files.
+   Download both `.mobileprovision` files. If you change an App ID's capabilities later (for example to assign
+   the App Group after the profiles already exist), Apple marks those profiles **Invalid**; edit and save each
+   profile again to regenerate it, then update the two `*_PROFILE_BASE64` secrets.
 4. **App Store Connect API key.** Users and Access → Integrations → App Store Connect API → Team Keys → Generate
    API Key, role **App Manager**. Download the `.p8` once and note the **Key ID** and **Issuer ID**.
 5. **Internal testers.** In App Store Connect → TestFlight → Internal Testing, create an internal tester group
-   (for example `Internal Testers`) and add the team members who should test. The API key's App Manager role can
-   also manage testers.
+   (for example `Internal Testers`), let it access all builds (the workflow uploads the IPA without waiting for
+   processing or assigning builds), and add the team members who should test. The App Manager API key can also
+   manage testers.
+
+### External testers (no App Store Connect seats)
+
+Internal testers must be App Store Connect team users. Team users are included in the flat Apple Developer
+Program fee, but each one takes an App Store Connect user seat and gets access to App Store Connect. For people
+who only need to install the build, use an **external** TestFlight group instead:
+
+1. In TestFlight → External Testing, create a group (for example `External Testers`) and add their email
+   addresses. They do not need App Store Connect accounts.
+2. In TestFlight → Test Information, fill the beta app description, feedback email, privacy policy URL and the
+   Beta App Review contact. Every external tester can see the builds once approved.
+3. Assign the processed build to the external group and submit it for **Beta App Review**. Once approved,
+   TestFlight emails the testers their invitation. Each later build needs to be assigned and submitted for
+   review again; the workflow only uploads the build.
 
 ## GitHub secrets
 

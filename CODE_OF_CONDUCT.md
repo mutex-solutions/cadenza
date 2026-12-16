@@ -5,5 +5,6 @@ This project follows the
 
 Be respectful and assume good faith. Harassment is not tolerated.
 
-Report unacceptable behavior privately to a maintainer of the
-[mutex-solutions](https://github.com/mutex-solutions) organization.
+Report unacceptable behavior privately by email to **security@mutex.solutions** (read by the maintainers), or
+contact a maintainer of the [mutex-solutions](https://github.com/mutex-solutions) organization privately on GitHub.
+Reports are handled confidentially.

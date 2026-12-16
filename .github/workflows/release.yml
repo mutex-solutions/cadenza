@@ -87,6 +87,13 @@ jobs:
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Developer ID Application certificate + App Store Connect API key:
+          # signs and notarizes the darwin binaries before archiving.
+          MACOS_SIGN_P12: ${{ secrets.MACOS_SIGN_P12 }}
+          MACOS_SIGN_PASSWORD: ${{ secrets.MACOS_SIGN_PASSWORD }}
+          MACOS_NOTARY_KEY: ${{ secrets.ASC_KEY_P8_BASE64 }}
+          MACOS_NOTARY_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          MACOS_NOTARY_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
 
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4

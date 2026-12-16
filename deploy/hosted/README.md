@@ -1,5 +1,9 @@
 # Running the hosted service (cadenza.mutex.solutions)
 
+> **Not launched yet.** The legal texts are drafts ([docs/hosted/legal](../../docs/hosted/legal/README.md)) and
+> the launch checklist below is open. This folder is the deployment shape and runbook, not an announcement that
+> the service is available.
+
 Hosted is Public mode run by us (ADR-0011), with the same open-source code as every self-hosted server
 (ADR-0014). Only credentials, keys and customer data are private. This folder is how we run it; a
 self-hoster who wants the same shape can copy it.
@@ -63,14 +67,21 @@ on every instance). That is a code change, not a deploy setting.
    origins `https://cadenza.mutex.solutions`; methods `GET, PUT, HEAD`; headers `content-type,
    x-amz-checksum-sha256, x-amz-meta-upload-id`; expose `ETag`; max age 3600.
 4. **API VM.** Install Docker. Copy this folder, `cp cadenza.env.example cadenza.env`, fill every `CHANGE`,
-   `chmod 600 cadenza.env`, then `./deploy.sh v0.2.4`. `cadenza.env.example` sets `CADENZA_TRUSTED_PROXIES` to
-   Caddy's fixed address on the compose network (`172.30.0.2/32`); keep it in step with `compose.yml` so rate
-   limits and the security log see real clients instead of Caddy. On Fly.io, also add the app's ingress IPv4 from
-   `fly ips list` to `CADENZA_TRUSTED_PROXIES` (see `fly.toml`).
+   `chmod 600 cadenza.env` (the example sets `CADENZA_MODE=public`; keep it). `cadenza.env.example` sets
+   `CADENZA_TRUSTED_PROXIES` to Caddy's fixed address on the compose network (`172.30.0.2/32`); keep it in
+   step with `compose.yml` so rate limits and the security log see real clients instead of Caddy. Managed
+   Postgres needs no `POSTGRES_PASSWORD`. To run Postgres on the same VM instead, use the optional
+   `compose.db.yml` layer (`POSTGRES_PASSWORD=... docker compose -f compose.yml -f compose.db.yml --profile db up -d`);
+   it requires `POSTGRES_PASSWORD`, as its header and `cadenza.env.example` say. On a fresh VM, bring the stack
+   up once with `docker compose up -d` so **Caddy** (TLS/reverse proxy) and an initial API container start:
+   `./deploy.sh` only restarts `cadenza` with `--no-deps` and does not start Caddy. Then deploy a real release
+   tag with `./deploy.sh <tag>`. On Fly.io, also add the app's ingress IPv4 from `fly ips list` to
+   `CADENZA_TRUSTED_PROXIES` (see `fly.toml`).
 5. **Web app.** `CADENZA_API_URL=https://cadenza-api.mutex.solutions CADENZA_FILES_URL=<R2 endpoint>
    deploy/hosted/pages/build.sh`, then `wrangler pages deploy web/apps/web/dist --project-name cadenza`.
-6. **First account.** Open `https://cadenza.mutex.solutions`, set up the owner account (accept the terms), turn
-   on Public mode.
+6. **First account.** Read the setup token on the API host (`docker compose logs cadenza | grep -o 'cz_setup_[A-Za-z0-9_-]*'`),
+   open `https://cadenza.mutex.solutions`, set up the owner account (paste the token, accept the terms), and
+   confirm Public mode (`CADENZA_MODE=public` from `cadenza.env` locks it).
 7. **Monitoring.** Put `monitoring/` on the monitoring host with the metrics token in
    `/etc/prometheus/cadenza-metrics-token`; route Alertmanager to the pager. Point the status page's checks at
    `https://cadenza-api.mutex.solutions/healthz` and `https://cadenza.mutex.solutions/`.
@@ -80,19 +91,20 @@ on every instance). That is a code change, not a deploy setting.
 
 ## Quotas for hosted accounts
 
-Per-account quotas arrive with accounts (build step 4) and are open code like everything else. The starting
-values for the hosted service, to set once their settings exist:
+Quotas are open code. Only **artifacts** and **stored file megabytes** have configurable quotas in this release;
+set them as server defaults with `CADENZA_QUOTA_ARTIFACTS` and `CADENZA_QUOTA_MB` (`0` = no limit), and override
+one account with `POST /v1/accounts/{id}/quota` (`{"max_artifacts":N,"max_bytes":N}`; both `0` clears the
+override). Growth limits that are not configurable per account yet (largest single file, public copies, machines)
+are shown for reference and are not enforced as account quotas.
 
-| Limit | Hosted | Self-hosted default |
+| Limit | Hosted target | Self-hosted default |
 |---|---|---|
-| Storage per account (files, after dedupe) | 2 GB | none |
-| Largest single file | 100 MB | the server's file limit |
-| Artifacts per account | 10,000 | none |
-| Public copies per account | 200 | none |
-| Paired machines per account | 10 | none |
-| Invites per account per day | 20 | 20 |
+| Storage per account (files, after dedupe) | 2 GB (`CADENZA_QUOTA_MB=2048`) | none |
+| Artifacts per account | 10,000 (`CADENZA_QUOTA_ARTIFACTS=10000`) | none |
+| Invites per account per day | 20 (`CADENZA_INVITES_PER_DAY=20`) | 20 |
 | Reports and counter-notices per address | 5 a minute | 5 a minute (built in) |
 | Sign-in and setup attempts per address | 10 a minute | 10 a minute (built in) |
+| Share copies to people per account | 60 an hour, 20 invites a day | same (built in) |
 
 ## Abuse handling
 
@@ -100,11 +112,11 @@ values for the hosted service, to set once their settings exist:
   `content reported` warning and raises `cadenza_reports_open`; the `ReportWaiting` alert opens a ticket if one
   waits a day. Decisions, counter-notices and the 10-business-day wait are in the runbook.
 - **Takedown:** disabling a report makes its address, and everything under it, answer `451` on the API host,
-  with a link to the counter-notice form. Public pages (`/p/`, `/s/`, build step 4b) are served by the API host;
-  if they are later served from the web domain, Pages must send those paths to the API so the `451` applies.
+  with a link to the counter-notice form. Public pages (`/p/`, `/s/`) are served by the API host; if they are
+  ever served from the web domain, Pages must send those paths to the API so the `451` applies.
 - **Rate limits** on every call that needs no sign-in, and quotas per account (above).
-- **Repeat infringers:** look up earlier reports for the same account in `GET /v1/reports` before deciding; closing
-  accounts arrives with accounts (step 4).
+- **Repeat infringers:** look up earlier reports for the same account in `GET /v1/reports` before deciding;
+  account suspension exists today (Settings → Accounts); permanent account deletion is not implemented yet.
 
 ## What the infra teammate must provide
 
@@ -115,8 +127,9 @@ values for the hosted service, to set once their settings exist:
 - **Postgres:** managed (or self-run on the VM) Postgres 17 with daily backups, point-in-time recovery and a
   tested restore; the connection URL.
 - **R2:** the bucket, a scoped access key and secret, the account endpoint, and the CORS rule above.
-- **Email:** an SMTP or email-API provider with SPF/DKIM/DMARC for `mutex.solutions` (needed once sign-in by email
-  link and invites land; Alertmanager can reuse it).
+- **Email:** an SMTP or email-API provider with SPF/DKIM/DMARC for `mutex.solutions`, set as `CADENZA_SMTP_URL`
+  and `CADENZA_SMTP_FROM` (needed for email sign-in links, email verification and invites; Alertmanager can reuse
+  it).
 - **Monitoring and on-call:** a Prometheus (or compatible, e.g. Grafana Cloud) that scrapes over HTTPS, a blackbox
   exporter, Alertmanager routed to a pager (PagerDuty, Opsgenie, Grafana OnCall, ntfy…), and an on-call rota.
 - **Status page:** a provider (Instatus, Better Stack, Uptime Kuma…) at `status.mutex.solutions`, checking the two

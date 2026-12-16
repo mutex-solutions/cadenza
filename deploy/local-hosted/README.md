@@ -1,6 +1,6 @@
 # Rehearse the hosted shape on your machine
 
-The hosted service runs the web app and the API on two hostnames (ADR-0020). This folder runs the same shape
+The hosted deployment runs the web app and the API on two hostnames (ADR-0020). This folder runs the same shape
 locally, with real HTTPS:
 
 | Part | Here | Hosted |
