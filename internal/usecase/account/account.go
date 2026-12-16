@@ -19,12 +19,17 @@ const (
 
 // Account is one workspace and the person who signs in to it.
 type Account struct {
-	ID          kernel.OwnerID
-	Email       string
-	Name        string
-	Role        string // spec.RoleOwner, RoleAdmin or RoleMember
-	CreatedAt   time.Time
-	SuspendedAt *time.Time
+	ID kernel.OwnerID
+	// Email is the verified address; empty until one is verified. It is the
+	// only address that identifies the account.
+	Email string
+	// PendingEmail is an address waiting for its emailed verification link;
+	// it is not an identity and must never route shares or sign-in.
+	PendingEmail string
+	Name         string
+	Role         string // spec.RoleOwner, RoleAdmin or RoleMember
+	CreatedAt    time.Time
+	SuspendedAt  *time.Time
 }
 
 // Suspended reports whether an admin suspended the account.

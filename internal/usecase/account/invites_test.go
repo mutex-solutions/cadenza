@@ -58,6 +58,30 @@ func TestInviteAndAccept(t *testing.T) {
 	}
 }
 
+// A pending, unverified address on another account does not count as an
+// account, so an invite to it goes through; Me shows the pending address.
+func TestPendingEmailDoesNotBlockInvite(t *testing.T) {
+	e := testkit.New(t)
+	owner, _ := e.Public(t)
+	squat, _ := e.Member(t, "squat@acme.dev", account.RoleMember)
+	must(t, e.Signin.SetEmail(ctx, squat, "mai@acme.dev"))
+	out, err := e.Accounts.Invite(ctx, owner, account.InviteInput{Email: "mai@acme.dev"})
+	must(t, err)
+	if out.Email != "mai@acme.dev" {
+		t.Fatalf("invite = %+v", out)
+	}
+	me, err := e.Accounts.Me(ctx, squat)
+	must(t, err)
+	if me.Email != "squat@acme.dev" || me.PendingEmail != "mai@acme.dev" {
+		t.Fatalf("me with pending email = %+v", me)
+	}
+	a, err := e.Accounts.AcceptInvite(ctx, tokenOf(t, out.Link), "mai@acme.dev", "Mai")
+	must(t, err)
+	if a.Email != "mai@acme.dev" {
+		t.Fatalf("accepted account = %+v", a)
+	}
+}
+
 // Invites run out after 14 days, can be cancelled, and with email off the
 // link is there to copy.
 func TestInviteExpiresAndRevokes(t *testing.T) {

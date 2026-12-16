@@ -108,7 +108,8 @@ type SSOClaims struct {
 // Accounts is the account model as sign-in needs it. Accounts and roles are
 // their own build step; until they land, the adapter serves the owner.
 type Accounts interface {
-	// AccountByEmail finds the account with this email; NotFound if none.
+	// AccountByEmail finds the account with this verified email; NotFound if
+	// none. A pending address never matches.
 	AccountByEmail(ctx context.Context, email string) (*Account, error)
 	// Account returns one account; NotFound if none.
 	Account(ctx context.Context, id kernel.OwnerID) (*Account, error)
@@ -130,9 +131,14 @@ const (
 
 // Account is a person who can sign in.
 type Account struct {
-	ID        kernel.OwnerID
-	Email     string
-	Name      string
-	Role      AccountRole
-	CreatedAt time.Time
+	ID kernel.OwnerID
+	// Email is the verified address; empty until one is verified. Only it
+	// routes sign-in links and conflicts.
+	Email string
+	// PendingEmail is an address waiting for verification; it is never an
+	// identity until verified.
+	PendingEmail string
+	Name         string
+	Role         AccountRole
+	CreatedAt    time.Time
 }

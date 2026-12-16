@@ -138,12 +138,15 @@ func (s *Signin) firstSSO(ctx context.Context, r Repo, cfg SSOSettings, c *SSOCl
 	if err != nil || !c.EmailVerified {
 		return nil, kernel.Forbidden("your company account has no verified email").WithFix("ask your admin to verify your email at the provider")
 	}
+	// Only a verified address collides; a pending claim by someone else does
+	// not block the provider-verified person.
 	if _, err := r.AccountByEmail(ctx, email); err == nil {
 		return nil, kernel.Conflict("an account with your email exists already").
 			WithFix("sign in to it another way, then use Continue with %s once to connect it", cfg.Name)
 	} else if !kernel.Is(err, kernel.KindNotFound) {
 		return nil, err
 	}
+	// The provider verified the address, so it identifies the new account at once.
 	acct := &Account{ID: kernel.OwnerID(kernel.NewID("o")), Email: email, Name: clip(c.Name, 128), Role: AccountMember, CreatedAt: now}
 	if err := r.CreateSigninAccount(ctx, acct); err != nil {
 		return nil, err

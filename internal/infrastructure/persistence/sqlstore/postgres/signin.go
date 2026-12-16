@@ -16,7 +16,8 @@ import (
 // Sign-in reads and makes accounts in the accounts table (package account
 // owns the rules; an SSO first sign-in that may join adds one here).
 func toSigninAccount(a db.Account) *access.Account {
-	return &access.Account{ID: kernel.OwnerID(a.ID), Email: a.Email, Name: a.Name, Role: access.AccountRole(a.Role), CreatedAt: tm(a.CreatedAt)}
+	return &access.Account{ID: kernel.OwnerID(a.ID), Email: a.Email, PendingEmail: a.PendingEmail, Name: a.Name,
+		Role: access.AccountRole(a.Role), CreatedAt: tm(a.CreatedAt)}
 }
 
 func (r *repo) Account(ctx context.Context, id kernel.OwnerID) (*access.Account, error) {
@@ -36,7 +37,8 @@ func (r *repo) AccountByEmail(ctx context.Context, email string) (*access.Accoun
 }
 
 func (r *repo) CreateSigninAccount(ctx context.Context, a *access.Account) error {
-	err := r.q.CreateAccount(ctx, db.CreateAccountParams{ID: string(a.ID), CreatedAt: ms(a.CreatedAt), Email: a.Email, Name: a.Name, Role: string(a.Role)})
+	err := r.q.CreateAccount(ctx, db.CreateAccountParams{ID: string(a.ID), CreatedAt: ms(a.CreatedAt), Email: a.Email,
+		PendingEmail: a.PendingEmail, Name: a.Name, Role: string(a.Role)})
 	if sqlstore.IsUniqueViolation(err) {
 		return kernel.Conflict("an account with this email exists already")
 	}
@@ -48,12 +50,17 @@ func (r *repo) SetSigninRole(ctx context.Context, id kernel.OwnerID, role access
 	return oneRow(n, err, "account", "set role")
 }
 
-func (r *repo) SetAccountEmail(ctx context.Context, id kernel.OwnerID, email string) error {
-	n, err := r.q.SetAccountEmail(ctx, db.SetAccountEmailParams{ID: string(id), Email: email})
+func (r *repo) SetPendingAccountEmail(ctx context.Context, id kernel.OwnerID, email string) error {
+	n, err := r.q.SetPendingAccountEmail(ctx, db.SetPendingAccountEmailParams{ID: string(id), Email: email})
+	return oneRow(n, err, "account", "set pending email")
+}
+
+func (r *repo) VerifyAccountEmail(ctx context.Context, id kernel.OwnerID, email string) (bool, error) {
+	n, err := r.q.VerifyAccountEmail(ctx, db.VerifyAccountEmailParams{ID: string(id), Email: email})
 	if sqlstore.IsUniqueViolation(err) {
-		return kernel.Conflict("another account uses this email").WithFix("use another address")
+		return false, kernel.Conflict("another account uses this email").WithFix("use another address")
 	}
-	return oneRow(n, err, "account", "set email")
+	return n > 0, wrap(err, "verify account email")
 }
 
 // oneRow is the error of a change that must touch one row: NotFound if none.

@@ -10,7 +10,7 @@ import (
 // Attempt limits per account (R54). Limits per address are the HTTP layer's;
 // failed sign-ins back off instead (backoff.go).
 const (
-	linksPerAccount = 3 // email links sent to one address per window
+	emailsPerWindow = 3 // sign-in or verification emails to one address or account per window
 	attemptWindow   = 10 * time.Minute
 	maxTracked      = 10000 // keys kept before the oldest window is dropped
 )

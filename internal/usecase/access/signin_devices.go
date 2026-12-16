@@ -123,5 +123,5 @@ func (s *Signin) Me(ctx context.Context, p *accessdomain.Principal) (account.Me,
 		return account.Me{}, err
 	}
 	without, err := s.withoutPasskey(ctx, p.Owner)
-	return account.Me{OwnerID: string(p.Owner), Email: acct.Email, NeedsPasskey: without && s.d.Passkeys != nil}, err
+	return account.Me{OwnerID: string(p.Owner), Email: acct.Email, PendingEmail: acct.PendingEmail, NeedsPasskey: without && s.d.Passkeys != nil}, err
 }

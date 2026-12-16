@@ -1,0 +1,192 @@
+package access
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+)
+
+// EmailVerifyPath is the web app's page that verifies a pending email. The
+// token travels in the fragment, so it never reaches a server log or a mail
+// scanner's request.
+const EmailVerifyPath = "/account/verify-email"
+
+// EmailVerifyTTL is how long a verification link works.
+const EmailVerifyTTL = 24 * time.Hour
+
+// emailVerifyData is what a verification step remembers: the address it
+// proves, alongside the account the step is bound to.
+type emailVerifyData struct {
+	Email string `json:"email"`
+}
+
+// SetEmail asks to make email the account's verified email for sign-in links
+// and sharing. The address stays pending until the person opens the emailed
+// link; the verified address keeps working meanwhile. The link works once,
+// for EmailVerifyTTL, and names this account and address.
+func (s *Signin) SetEmail(ctx context.Context, account kernel.OwnerID, email string) error {
+	addr, err := NormalizeEmail(email)
+	if err != nil {
+		return err
+	}
+	if !s.mailReady() {
+		// Local setups need no email; an address can only become identity
+		// through a verification email, so without a mailer it stays unset.
+		return kernel.Unavailable("this server can't send email").WithFix("ask your admin to set up email")
+	}
+	if s.tries.over(verifyKey(account), emailsPerWindow) {
+		return errSlowDown()
+	}
+	var token string
+	var send bool
+	err = s.d.Store.InTx(ctx, func(r Repo) error {
+		acct, err := r.Account(ctx, account)
+		if err != nil {
+			return err
+		}
+		if acct.Email == addr {
+			if acct.PendingEmail != "" {
+				return r.SetPendingAccountEmail(ctx, account, "")
+			}
+			return nil
+		}
+		if err := s.checkVerifiedFree(ctx, r, account, addr); err != nil {
+			return err
+		}
+		if err := r.SetPendingAccountEmail(ctx, account, addr); err != nil {
+			return err
+		}
+		token, err = s.addStep(ctx, r, StepEmailVerify, account, "", emailVerifyData{Email: addr}, EmailVerifyTTL)
+		if err != nil {
+			return err
+		}
+		send = true
+		return nil
+	})
+	if err != nil || !send {
+		return err
+	}
+	s.tries.add(verifyKey(account))
+	return s.sendVerifyEmail(ctx, addr, token)
+}
+
+// ResendVerification sends a new verification link to the pending address.
+func (s *Signin) ResendVerification(ctx context.Context, account kernel.OwnerID) error {
+	if !s.mailReady() {
+		return kernel.Unavailable("this server can't send email").WithFix("ask your admin to set up email")
+	}
+	if s.tries.over(verifyKey(account), emailsPerWindow) {
+		return errSlowDown()
+	}
+	var token, addr string
+	err := s.d.Store.InTx(ctx, func(r Repo) error {
+		acct, err := r.Account(ctx, account)
+		if err != nil {
+			return err
+		}
+		if acct.PendingEmail == "" {
+			return kernel.Invalid("there is no email address waiting to be verified").WithFix("set an email address first")
+		}
+		if err := s.checkVerifiedFree(ctx, r, account, acct.PendingEmail); err != nil {
+			return err
+		}
+		addr = acct.PendingEmail
+		token, err = s.addStep(ctx, r, StepEmailVerify, account, "", emailVerifyData{Email: addr}, EmailVerifyTTL)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	s.tries.add(verifyKey(account))
+	return s.sendVerifyEmail(ctx, addr, token)
+}
+
+// VerifyEmail proves a pending address with the single-use token from its
+// email. The token names the account and address; the address must still be
+// that account's pending one, and another account's verified address is a
+// Conflict.
+func (s *Signin) VerifyEmail(ctx context.Context, token string) error {
+	return s.d.Store.InTx(ctx, func(r Repo) error {
+		var data emailVerifyData
+		st, err := s.takeVerifyStep(ctx, r, token, &data)
+		if err != nil {
+			return err
+		}
+		acct, err := r.Account(ctx, st.Account)
+		if err != nil {
+			return errVerifyLinkUsed()
+		}
+		if data.Email == "" || acct.PendingEmail != data.Email {
+			return errVerifyLinkUsed()
+		}
+		if err := s.checkVerifiedFree(ctx, r, acct.ID, data.Email); err != nil {
+			return err
+		}
+		ok, err := r.VerifyAccountEmail(ctx, acct.ID, data.Email)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return errVerifyLinkUsed()
+		}
+		return s.log(ctx, r, acct.ID, LogEmailChanged, nil, data.Email)
+	})
+}
+
+// checkVerifiedFree refuses addr when another account has verified it. A
+// pending address on another account never blocks it.
+func (s *Signin) checkVerifiedFree(ctx context.Context, r Repo, account kernel.OwnerID, addr string) error {
+	other, err := r.AccountByEmail(ctx, addr)
+	if kernel.Is(err, kernel.KindNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if other.ID != account {
+		return kernel.Conflict("another account uses this email").WithFix("use another address")
+	}
+	return nil
+}
+
+func (s *Signin) takeVerifyStep(ctx context.Context, r Repo, token string, into *emailVerifyData) (*Step, error) {
+	st, err := r.TakeStep(ctx, StepEmailVerify, kernel.HashSecret(strings.TrimSpace(token)))
+	if kernel.Is(err, kernel.KindNotFound) {
+		return nil, errVerifyLinkUsed()
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !s.d.Clock.Now().Before(st.ExpiresAt) {
+		return nil, kernel.Unauthorized("this verification link expired").WithFix("ask for a new verification email")
+	}
+	if err := json.Unmarshal(st.Data, into); err != nil {
+		return nil, kernel.Internal(err, "read verification step")
+	}
+	return st, nil
+}
+
+func errVerifyLinkUsed() error {
+	return kernel.Unauthorized("this verification link was already used or never started").
+		WithFix("ask for a new verification email")
+}
+
+func (s *Signin) sendVerifyEmail(ctx context.Context, addr, token string) error {
+	link := s.d.BaseURL + EmailVerifyPath + "#token=" + token
+	return s.d.Mailer.Send(ctx, Mail{To: addr, Subject: "Verify your email for Cadenza", Text: emailVerifyText(addr, link, s.d.BaseURL)})
+}
+
+func emailVerifyText(addr, link, server string) string {
+	return fmt.Sprintf("Verify %s as the email for your Cadenza account at %s.\n\n"+
+		"Open this link to verify it. It works once, for 24 hours:\n\n%s\n\n"+
+		"If you didn't ask for this, ignore this email: the address stays pending and can't be used.\n",
+		addr, server, link)
+}
+
+func verifyKey(account kernel.OwnerID) string {
+	return "verify:" + string(account)
+}

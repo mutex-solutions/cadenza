@@ -18,6 +18,32 @@ func TestThreadCountsMigrationBackfills(t *testing.T) {
 
 // eachEngine runs fn on an empty in-memory SQLite database, and on Postgres
 // in its own schema when CADENZA_TEST_POSTGRES is set.
+// Migration 17 moves existing account emails to pending: an address that was
+// never verified under v0.2's unreleased accounts must not stay routable.
+func TestEmailVerificationMigrationMovesEmailsToPending(t *testing.T) {
+	eachEngine(t, "cadenza_email_migration_test", testEmailVerificationMigration)
+}
+
+func testEmailVerificationMigration(t *testing.T, d *sql.DB, engine string) {
+	ctx := context.Background()
+	if err := MigrateTo(ctx, d, engine, 16); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.ExecContext(ctx, `INSERT INTO accounts (id, email, name, role, created_at) VALUES ('o_old', 'old@example.com', 'Old', 'member', 0)`); err != nil {
+		t.Fatal(err)
+	}
+	if err := Migrate(ctx, d, engine); err != nil {
+		t.Fatal(err)
+	}
+	var email, pending string
+	if err := d.QueryRowContext(ctx, rebind(engine, `SELECT email, pending_email FROM accounts WHERE id = ?`), "o_old").Scan(&email, &pending); err != nil {
+		t.Fatal(err)
+	}
+	if email != "" || pending != "old@example.com" {
+		t.Fatalf("old account after migration: email %q, pending %q", email, pending)
+	}
+}
+
 func eachEngine(t *testing.T, schema string, fn func(t *testing.T, d *sql.DB, engine string)) {
 	t.Helper()
 	t.Run("sqlite", func(t *testing.T) {

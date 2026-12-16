@@ -367,12 +367,12 @@ func (q *Queries) SaveSigninSettings(ctx context.Context, arg SaveSigninSettings
 	return err
 }
 
-const setAccountEmail = `-- name: SetAccountEmail :execrows
+const setPendingAccountEmail = `-- name: SetPendingAccountEmail :execrows
 
-UPDATE accounts SET email = ?1 WHERE id = ?2
+UPDATE accounts SET pending_email = ?1 WHERE id = ?2
 `
 
-type SetAccountEmailParams struct {
+type SetPendingAccountEmailParams struct {
 	Email string
 	ID    string
 }
@@ -380,8 +380,8 @@ type SetAccountEmailParams struct {
 // Signing in (ADR-0015): accounts as sign-in sees them, signin_devices, refresh
 // tokens, passkeys, recovery codes, sign-in steps, SSO identities, the
 // security log and the settings.
-func (q *Queries) SetAccountEmail(ctx context.Context, arg SetAccountEmailParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, setAccountEmail, arg.Email, arg.ID)
+func (q *Queries) SetPendingAccountEmail(ctx context.Context, arg SetPendingAccountEmailParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setPendingAccountEmail, arg.Email, arg.ID)
 	if err != nil {
 		return 0, err
 	}
@@ -686,6 +686,24 @@ type UseRefreshTokenParams struct {
 
 func (q *Queries) UseRefreshToken(ctx context.Context, arg UseRefreshTokenParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, useRefreshToken, arg.UsedAt, arg.TokenHash)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const verifyAccountEmail = `-- name: VerifyAccountEmail :execrows
+UPDATE accounts SET email = pending_email, pending_email = ''
+WHERE id = ?1 AND pending_email = ?2
+`
+
+type VerifyAccountEmailParams struct {
+	ID    string
+	Email string
+}
+
+func (q *Queries) VerifyAccountEmail(ctx context.Context, arg VerifyAccountEmailParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, verifyAccountEmail, arg.ID, arg.Email)
 	if err != nil {
 		return 0, err
 	}

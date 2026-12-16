@@ -25,32 +25,58 @@ func testSigninAccounts(t *testing.T, a access.Store) {
 	t.Helper()
 	// The owner's account (package account adopts it from owners at start).
 	must(t, a.CreateSigninAccount(ctx, &access.Account{ID: owner, Role: access.AccountOwner, CreatedAt: t0}))
-	must(t, a.SetAccountEmail(ctx, owner, "me@example.com"))
+	testPendingEmail(t, a)
+	testEmailConflict(t, a)
+	must(t, a.SetSigninRole(ctx, "o_2", access.AccountAdmin))
+	got, err := a.Account(ctx, "o_2")
+	must(t, err)
+	if got.Role != access.AccountAdmin || got.Email != "you@example.com" || got.PendingEmail != "me@example.com" {
+		t.Fatalf("account = %+v", got)
+	}
+	wantNotFound(t, a.SetSigninRole(ctx, "o_none", access.AccountAdmin))
+	if o, err := a.GetOwner(ctx); err != nil || o.ID != owner {
+		t.Fatalf("the first account stays the owner: %+v %v", o, err)
+	}
+}
+
+func testPendingEmail(t *testing.T, a access.Store) {
+	t.Helper()
+	must(t, a.SetPendingAccountEmail(ctx, owner, "me@example.com"))
+	pending, err := a.Account(ctx, owner)
+	must(t, err)
+	if pending.Email != "" || pending.PendingEmail != "me@example.com" {
+		t.Fatalf("pending account = %+v", pending)
+	}
+	_, err = a.AccountByEmail(ctx, "me@example.com")
+	wantNotFound(t, err) // a pending address never identifies an account
+	ok, err := a.VerifyAccountEmail(ctx, owner, "me@example.com")
+	must(t, err)
+	if !ok {
+		t.Fatal("verify pending email")
+	}
 	acct, err := a.AccountByEmail(ctx, "me@example.com")
 	must(t, err)
-	if acct.ID != owner || acct.Role != access.AccountOwner {
+	if acct.ID != owner || acct.Role != access.AccountOwner || acct.PendingEmail != "" {
 		t.Fatalf("account by email = %+v", acct)
+	}
+	if ok, err := a.VerifyAccountEmail(ctx, owner, "me@example.com"); err != nil || ok {
+		t.Fatalf("verifying a cleared address: %v %v", ok, err)
 	}
 	_, err = a.AccountByEmail(ctx, "")
 	wantNotFound(t, err)
+}
+
+func testEmailConflict(t *testing.T, a access.Store) {
+	t.Helper()
 	other := &access.Account{ID: "o_2", Email: "me@example.com", Role: access.AccountMember, CreatedAt: t0}
 	if err := a.CreateSigninAccount(ctx, other); !kernel.Is(err, kernel.KindConflict) {
 		t.Fatalf("two accounts with one email: %v", err)
 	}
 	other.Email = "you@example.com"
 	must(t, a.CreateSigninAccount(ctx, other))
-	if err := a.SetAccountEmail(ctx, "o_2", "me@example.com"); !kernel.Is(err, kernel.KindConflict) {
-		t.Fatalf("taking another account's email: %v", err)
-	}
-	must(t, a.SetSigninRole(ctx, "o_2", access.AccountAdmin))
-	got, err := a.Account(ctx, "o_2")
-	must(t, err)
-	if got.Role != access.AccountAdmin || got.Email != "you@example.com" {
-		t.Fatalf("account = %+v", got)
-	}
-	wantNotFound(t, a.SetSigninRole(ctx, "o_none", access.AccountAdmin))
-	if o, err := a.GetOwner(ctx); err != nil || o.ID != owner {
-		t.Fatalf("the first account stays the owner: %+v %v", o, err)
+	must(t, a.SetPendingAccountEmail(ctx, "o_2", "me@example.com"))
+	if _, err := a.VerifyAccountEmail(ctx, "o_2", "me@example.com"); !kernel.Is(err, kernel.KindConflict) {
+		t.Fatalf("taking another account's verified email: %v", err)
 	}
 }
 

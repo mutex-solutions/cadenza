@@ -2,8 +2,12 @@
 -- tokens, passkeys, recovery codes, sign-in steps, SSO identities, the
 -- security log and the settings.
 
--- name: SetAccountEmail :execrows
-UPDATE accounts SET email = sqlc.arg(email) WHERE id = sqlc.arg(id);
+-- name: SetPendingAccountEmail :execrows
+UPDATE accounts SET pending_email = sqlc.arg(email) WHERE id = sqlc.arg(id);
+
+-- name: VerifyAccountEmail :execrows
+UPDATE accounts SET email = pending_email, pending_email = ''
+WHERE id = sqlc.arg(id) AND pending_email = sqlc.arg(email);
 
 -- name: SigninCreateDevice :exec
 INSERT INTO signin_devices (id, owner_id, kind, name, location, method, token_hash, token_expires_at, created_at, last_used_at, expires_at, idle_ms, parent_id)

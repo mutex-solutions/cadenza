@@ -48,6 +48,7 @@ func (s *Service) create(ctx context.Context, r Repo, in NewAccount, first bool)
 			return nil, err
 		}
 	}
+	// NewAccount emails are verified: invite acceptance and provider SSO prove the address.
 	role := RoleMember
 	if first {
 		role = RoleOwner
@@ -59,7 +60,8 @@ func (s *Service) create(ctx context.Context, r Repo, in NewAccount, first bool)
 	return a, r.CreateAccount(ctx, a)
 }
 
-// ByEmail finds the account with this address (email-link and SSO sign-in).
+// ByEmail finds the account with this verified address (email-link and SSO
+// sign-in, shares, invites). A pending address is never returned.
 func (s *Service) ByEmail(ctx context.Context, email string) (*Account, error) {
 	e := NormalizeEmail(email)
 	if e == "" {

@@ -114,18 +114,50 @@ func wantKind(t *testing.T, err error, k kernel.Kind) {
 	}
 }
 
+func must(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func wantMe(t *testing.T, e *signinEnv, email, pending string) {
+	t.Helper()
+	me, err := e.sg.Me(ctx, e.owner)
+	must(t, err)
+	if me.Email != email || me.PendingEmail != pending {
+		t.Fatalf("me = email %q pending %q, want %q %q", me.Email, me.PendingEmail, email, pending)
+	}
+}
+
 // linkToken pulls the token out of the last sign-in email.
 func linkToken(t *testing.T, m *testkit.Mail) string {
 	t.Helper()
+	return mailToken(t, m, access.EmailLinkPath)
+}
+
+// verifyToken pulls the token out of the last verification email.
+func verifyToken(t *testing.T, m *testkit.Mail) string {
+	t.Helper()
+	return mailToken(t, m, access.EmailVerifyPath)
+}
+
+// mailToken finds the newest email whose link opens path and returns its token.
+func mailToken(t *testing.T, m *testkit.Mail, path string) string {
+	t.Helper()
 	sent := m.Sent()
-	if len(sent) == 0 {
-		t.Fatal("no email sent")
+	for i := len(sent) - 1; i >= 0; i-- {
+		if !strings.Contains(sent[i].Text, path+"#token=") {
+			continue
+		}
+		_, tok, ok := strings.Cut(sent[i].Text, "#token=")
+		if !ok {
+			t.Fatalf("no link in %q", sent[i].Text)
+		}
+		return strings.Fields(tok)[0]
 	}
-	_, tok, ok := strings.Cut(sent[len(sent)-1].Text, "#token=")
-	if !ok {
-		t.Fatalf("no link in %q", sent[len(sent)-1].Text)
-	}
-	return strings.Fields(tok)[0]
+	t.Fatalf("no email with %s in %d sent", path, len(sent))
+	return ""
 }
 
 // fakeSSO is a provider that answers with the claims it is given, and

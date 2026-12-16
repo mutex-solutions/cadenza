@@ -157,8 +157,10 @@ type target struct {
 	stopped bool
 }
 
-// findPerson resolves @handle or email to an account here. The account
-// context is read here, outside the transaction that stores the copy.
+// findPerson resolves @handle or email to an account here. Only a verified
+// email matches an account: a pending address is treated as unclaimed and
+// gets an invite, never a copy delivered to someone else's account. The
+// account context is read here, outside the transaction that stores the copy.
 func (s *Service) findPerson(ctx context.Context, to string) (target, error) {
 	if !strings.Contains(to, "@") || strings.HasPrefix(to, "@") {
 		h := strings.TrimPrefix(to, "@")

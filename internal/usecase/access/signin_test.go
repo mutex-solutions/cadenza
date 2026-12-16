@@ -118,6 +118,9 @@ func TestEmailLink(t *testing.T) {
 	if err := e.sg.SetEmail(ctx, e.owner.Owner, "Long@Example.com"); err != nil {
 		t.Fatal(err)
 	}
+	if err := e.sg.VerifyEmail(ctx, verifyToken(t, e.SigninMail)); err != nil {
+		t.Fatal(err)
+	}
 	if err := e.sg.EmailLink(ctx, browser(), "long@example.com"); err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +147,7 @@ func TestEmailLink(t *testing.T) {
 	for range 3 {
 		_ = e.sg.EmailLink(ctx, browser(), "long@example.com")
 	}
-	if n := len(e.SigninMail.Sent()); n != 6 {
+	if n := len(e.SigninMail.Sent()); n != 7 { // one verification mail, then six sign-in links
 		t.Fatalf("at most 3 links per address per 10 minutes, sent %d", n)
 	}
 }

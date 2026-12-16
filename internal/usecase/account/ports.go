@@ -13,6 +13,8 @@ import (
 type Repo interface {
 	CreateAccount(ctx context.Context, a *Account) error
 	GetAccount(ctx context.Context, id kernel.OwnerID) (*Account, error)
+	// GetAccountByEmail finds an account by its verified address; pending
+	// addresses never match.
 	GetAccountByEmail(ctx context.Context, email string) (*Account, error)
 	ListAccounts(ctx context.Context) ([]Account, error)
 	CountAccounts(ctx context.Context) (int64, error)

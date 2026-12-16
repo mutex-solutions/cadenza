@@ -160,7 +160,7 @@ func (s *Service) Me(ctx context.Context, id kernel.OwnerID) (Me, error) {
 	if err != nil {
 		return Me{}, err
 	}
-	return Me{OwnerID: string(a.ID), Role: a.Role, Email: a.Email, Name: a.Name, Mode: s.Mode()}, nil
+	return Me{OwnerID: string(a.ID), Role: a.Role, Email: a.Email, PendingEmail: a.PendingEmail, Name: a.Name, Mode: s.Mode()}, nil
 }
 
 // log records what an admin did.

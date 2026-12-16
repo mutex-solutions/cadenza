@@ -24,10 +24,17 @@ func NormalizeEmail(email string) (string, error) {
 	return strings.ToLower(a.Address), nil
 }
 
+// emailLinkData is what a sign-in step remembers: the verified address the
+// link was sent to, so finishing checks the account still uses it.
+type emailLinkData struct {
+	Email string `json:"email"`
+}
+
 // EmailLink sends a one-time link to the address if it belongs to an
-// account that may sign in this way. The answer is the same either way, so
-// it never says whether an account exists (ADR-0015 §3). The link works in
-// the browser that asked (c.Binding) for 10 minutes.
+// account that may sign in this way. Only a verified address matches. The
+// answer is the same either way, so it never says whether an account exists
+// (ADR-0015 §3). The link works in the browser that asked (c.Binding) for
+// 10 minutes.
 func (s *Signin) EmailLink(ctx context.Context, c Client, email string) error {
 	addr, err := NormalizeEmail(email)
 	if err != nil {
@@ -39,7 +46,7 @@ func (s *Signin) EmailLink(ctx context.Context, c Client, email string) error {
 	if c.Binding == "" {
 		return kernel.Invalid("this browser has no sign-in cookie").WithFix("allow cookies for this site and try again")
 	}
-	if s.tries.over("link:"+addr, linksPerAccount) {
+	if s.tries.over("link:"+addr, emailsPerWindow) {
 		return nil
 	}
 	s.tries.add("link:" + addr)
@@ -54,7 +61,7 @@ func (s *Signin) EmailLink(ctx context.Context, c Client, email string) error {
 	if err != nil || !st.Allows(MethodEmail, acct.Role) {
 		return err
 	}
-	token, err := s.newStep(ctx, StepEmailLink, acct.ID, c.Binding, struct{}{}, EmailLinkTTL)
+	token, err := s.newStep(ctx, StepEmailLink, acct.ID, c.Binding, emailLinkData{Email: addr}, EmailLinkTTL)
 	if err != nil {
 		return err
 	}
@@ -71,7 +78,8 @@ func emailLinkText(link, server string, c Client) string {
 
 // EmailLinkFinish signs in with a link's token, in the browser that asked.
 func (s *Signin) EmailLinkFinish(ctx context.Context, c Client, token string) (Grant, error) {
-	st, err := s.takeStep(ctx, s.d.Store, StepEmailLink, token, c.Binding, nil)
+	var data emailLinkData
+	st, err := s.takeStep(ctx, s.d.Store, StepEmailLink, token, c.Binding, &data)
 	if err != nil {
 		return Grant{}, err
 	}
@@ -79,22 +87,12 @@ func (s *Signin) EmailLinkFinish(ctx context.Context, c Client, token string) (G
 	if err != nil {
 		return Grant{}, err
 	}
+	if data.Email == "" || acct.Email != data.Email {
+		return Grant{}, kernel.Unauthorized("this sign-in email is no longer verified").
+			WithFix("sign in again with your current email")
+	}
 	if err := s.allowed(ctx, acct, MethodEmail); err != nil {
 		return Grant{}, err
 	}
 	return s.open(ctx, c, acct, MethodEmail)
-}
-
-// SetEmail sets the address the account's sign-in links go to.
-func (s *Signin) SetEmail(ctx context.Context, account kernel.OwnerID, email string) error {
-	addr, err := NormalizeEmail(email)
-	if err != nil {
-		return err
-	}
-	return s.d.Store.InTx(ctx, func(r Repo) error {
-		if err := r.SetAccountEmail(ctx, account, addr); err != nil {
-			return err
-		}
-		return s.log(ctx, r, account, LogEmailChanged, nil, addr)
-	})
 }

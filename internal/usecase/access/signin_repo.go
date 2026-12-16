@@ -13,9 +13,14 @@ import (
 // column at a time and only while not ended, so nothing undoes a sign-out.
 type SigninRepo interface {
 	Accounts
-	// SetAccountEmail sets the address sign-in links go to; Conflict if
-	// another account has it.
-	SetAccountEmail(ctx context.Context, id kernel.OwnerID, email string) error
+	// SetPendingAccountEmail stores the address waiting for verification;
+	// the verified email stays active until it is verified. An empty address
+	// clears any pending one.
+	SetPendingAccountEmail(ctx context.Context, id kernel.OwnerID, email string) error
+	// VerifyAccountEmail makes the pending address its account's verified
+	// email and clears pending; false if that address was not pending.
+	// Conflict if another account has verified it.
+	VerifyAccountEmail(ctx context.Context, id kernel.OwnerID, email string) (bool, error)
 
 	CreateSigninDevice(ctx context.Context, d *accessdomain.Device) error
 	GetSigninDevice(ctx context.Context, id string) (*accessdomain.Device, error)
@@ -90,6 +95,7 @@ const (
 	StepPasskeyLogin  = "passkey-login"
 	StepPasskeyAdd    = "passkey-add"
 	StepEmailLink     = "email-link"
+	StepEmailVerify   = "email-verify"
 	StepSSO           = "sso"
 	StepAppCode       = "app-code"
 	StepSecondFactor  = "second-factor"
