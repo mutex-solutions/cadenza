@@ -23,10 +23,7 @@ function NotFound({ path }: { path: string }) {
   );
 }
 
-/**
- * Shows a reload message instead of a white page when a screen or its lazy chunk fails to load.
- * @internal Exported for its tests.
- */
+/** Shows a reload message instead of a white page when a screen or its lazy chunk fails to load. */
 export class ShellErrorBoundary extends Component<{ resetKey: string; children: ReactNode }, { failed: boolean }> {
   override state = { failed: false };
 

@@ -117,7 +117,7 @@ describe("service worker", () => {
   });
 
   it("serves the saved shell for page loads when offline", async () => {
-    const shell = new Response("<html>shell</html>");
+    const shell = new Response('<html><body><div id="root"></div></body></html>');
     const fetchImpl = vi.fn(async () => {
       throw new TypeError("offline");
     });
@@ -129,27 +129,35 @@ describe("service worker", () => {
   });
 
   it("saves the shell after a successful page load", async () => {
-    const fetchImpl = vi.fn(async () => new Response("<html>new</html>", { status: 200 }));
+    const fetchImpl = vi.fn(async () => new Response('<html><body><div id="root"></div></body></html>', { status: 200 }));
     const { handlers, cache } = load({ fetchImpl });
     const e = event({ request: { method: "GET", url: "https://cz.test/", mode: "navigate" } });
     handlers.fetch(e);
     await e.responded;
-    await new Promise((r) => setTimeout(r, 0));
     expect(cache.put).toHaveBeenCalledWith("/", expect.any(Response));
   });
 
-  it("never replaces the saved shell with a public or private copy page", async () => {
-    const shell = new Response("<html>shell</html>");
-    const fetchImpl = vi.fn(async () => new Response("<html>copy</html>", { status: 200 }));
+  it("never replaces the saved shell with a server page or a non-shell response", async () => {
+    const shell = new Response('<html><body><div id="root"></div></body></html>');
+    const responses = {
+      "/healthz": new Response('{"status":"ok"}', { status: 200, headers: { "content-type": "application/json" } }),
+      "/.well-known/assetlinks.json": new Response("[]", {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+      "/p/pub123": new Response("<html><main>copy</main></html>", { status: 200, headers: { "content-type": "text/html" } }),
+      "/s/priv123": new Response("<html><main>copy</main></html>", { status: 200, headers: { "content-type": "text/html" } }),
+      "/elsewhere": new Response("<html><body>other page</body></html>", { status: 200 }),
+    };
+    const fetchImpl = vi.fn(async (req) => responses[new URL(req.url).pathname]);
     const { handlers, cache, store } = load({ fetchImpl });
     store.set("/", shell);
-    for (const path of ["/p/pub123", "/s/priv123"]) {
+    for (const path of Object.keys(responses)) {
       const e = event({ request: { method: "GET", url: `https://cz.test${path}`, mode: "navigate" } });
       handlers.fetch(e);
       const res = await e.responded;
-      expect(await res.text()).toBe("<html>copy</html>");
+      expect(res.ok).toBe(true);
     }
-    await new Promise((r) => setTimeout(r, 0));
     expect(cache.put).not.toHaveBeenCalled();
     expect(store.get("/")).toBe(shell);
   });

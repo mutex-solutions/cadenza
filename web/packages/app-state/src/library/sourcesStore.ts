@@ -11,6 +11,8 @@ import type { LibraryMachine, SourceLibrary } from "./rows.ts";
 /** A machine seen this recently counts as online. */
 const ONLINE_WITHIN_MS = 5 * 60_000;
 const DEFAULT_PAGE = 50;
+/** The server's largest page for a library query. */
+const MAX_LIMIT = 200;
 
 /** A source and its API client; no client means signed out there. */
 export interface SourceConnection {
@@ -68,6 +70,8 @@ export class SourcesLibraryStore {
   private readonly pageSize: number;
   private readonly loaded = new Map<string, Loaded>();
   private readonly listeners = new Set<() => void>();
+  private readonly reloadSeq = new Map<string, number>();
+  private readonly moreVersion = new Map<string, number>();
   private gen = 0;
   private state: SourcesLibraryState = { libs: [], loading: false, refreshing: false, error: null, filter: EMPTY_FILTER };
 
@@ -105,15 +109,23 @@ export class SourcesLibraryStore {
     const conn = this.conns.find((c) => c.source.id === id);
     const had = this.loaded.get(id);
     const query = conn && toLibraryQuery(this.state.filter, id);
-    if (!conn?.client || !had?.next || !query) return;
+    const queryKey = query ? JSON.stringify(query) : "";
+    if (!conn?.client || !had?.next || !query || had.query !== queryKey) return;
+    const cursor = had.next;
     const gen = this.gen;
     try {
-      const page = await conn.client.call("library", { query: { ...query, limit: this.pageSize, cursor: had.next } });
+      const page = await conn.client.call("library", { query: { ...query, limit: this.pageSize, cursor } });
       if (gen !== this.gen) return;
-      this.loaded.set(id, { ...had, items: [...had.items, ...page.items], next: page.next });
+      const cur = this.loaded.get(id);
+      if (!cur || cur.query !== queryKey) return;
+      const have = new Set(cur.items.map((i) => i.id));
+      const items = [...cur.items, ...page.items.filter((i) => !have.has(i.id))];
+      this.moreVersion.set(id, (this.moreVersion.get(id) ?? 0) + 1);
+      this.loaded.set(id, { ...cur, items, next: page.next });
       this.publish();
     } catch (err) {
-      this.failed(id, had, err);
+      if (gen !== this.gen) return;
+      this.failed(id, this.loaded.get(id) ?? had, err);
     }
   }
 
@@ -163,33 +175,47 @@ export class SourcesLibraryStore {
       return this.publish();
     }
     if (!query) return this.publish();
+    const seq = (this.reloadSeq.get(id) ?? 0) + 1;
+    this.reloadSeq.set(id, seq);
+    const beforeMore = this.moreVersion.get(id) ?? 0;
     // Keep how many rows the person already loaded when reloading the same view.
-    const loaded = had?.query === queryKey ? had.items.length : 0;
-    const limit = Math.max(this.pageSize, loaded);
+    const want = Math.max(this.pageSize, had?.query === queryKey ? had.items.length : 0);
     try {
-      const [page, machines] = await Promise.all([
-        conn.client.call("library", { query: { ...query, limit } }),
+      const [first, machines] = await Promise.all([
+        conn.client.call("library", { query: { ...query, limit: Math.min(MAX_LIMIT, want) } }),
         conn.client.call("machines"),
       ]);
-      if (gen !== this.gen) return;
-      this.loaded.set(id, this.fromPage(page, machines.machines, queryKey));
+      let items = first.items;
+      let next = first.next;
+      while (items.length < want && next) {
+        if (gen !== this.gen || seq !== this.reloadSeq.get(id)) return;
+        const cursor = next;
+        const more: LibraryPage = await conn.client.call("library", {
+          query: { ...query, limit: Math.min(MAX_LIMIT, want - items.length), cursor },
+        });
+        items = [...items, ...more.items];
+        next = more.next;
+        if (more.items.length === 0 || next === cursor) break;
+      }
+      if (gen !== this.gen || seq !== this.reloadSeq.get(id)) return;
+      const current = this.loaded.get(id);
+      if (current?.query === queryKey && (this.moreVersion.get(id) ?? 0) !== beforeMore && current.items.length > items.length) {
+        return; // a page arrived while this reload was in flight; don't shrink the list
+      }
+      this.loaded.set(id, {
+        items,
+        counts: first.counts,
+        next,
+        machines: machines.machines,
+        signedIn: true,
+        reachable: true,
+        lastOk: this.now(),
+        query: queryKey,
+      });
       this.publish();
     } catch (err) {
-      if (gen === this.gen) this.failed(id, had, err);
+      if (gen === this.gen && seq === this.reloadSeq.get(id)) this.failed(id, this.loaded.get(id) ?? had, err);
     }
-  }
-
-  private fromPage(page: LibraryPage, machines: Machine[], query: string): Loaded {
-    return {
-      items: page.items,
-      counts: page.counts,
-      next: page.next,
-      machines,
-      signedIn: true,
-      reachable: true,
-      lastOk: this.now(),
-      query,
-    };
   }
 
   private failed(id: string, had: Loaded | undefined, err: unknown): void {

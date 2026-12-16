@@ -61,8 +61,9 @@ export async function enablePushNotifications(d: PushRegistrationDeps): Promise<
 /**
  * Renews a saved registration without prompting: when the relay handle is in
  * its renewal window (or a legacy handle has no recorded lifetime), when the
- * server reported it gone after a 410, or when the server no longer has it and
- * it was not removed by the owner.
+ * server reported it gone after a 410, when the server no longer has it and
+ * it was not removed by the owner, or when a live relay registration predates
+ * the saved relay server id (backfilled without minting a new handle).
  */
 export async function ensurePushRegistration(d: PushRegistrationDeps): Promise<DeviceRegistration | null> {
   const saved = await d.devices.get();
@@ -76,13 +77,39 @@ export async function ensurePushRegistration(d: PushRegistrationDeps): Promise<D
   const route = saved.route ?? routeFromProvider(status.provider);
   if (!route) return null;
   const current = route === saved.route ? saved : { ...saved, route };
-  if (!needsRenewal(current, d.now(), status.gone)) {
+  const renewal = needsRenewal(current, d.now(), status.gone);
+  const backfill = route === "relay" && !current.relayServer;
+  if (!renewal && !backfill) {
     if (route !== saved.route) await d.devices.set(current);
     return current;
   }
   const cfg = await d.client.call("push-config");
-  if (!cfg.providers.includes(route)) return current;
+  if (!cfg.providers.includes(route)) {
+    if (route !== saved.route) await d.devices.set(current);
+    return current;
+  }
+  if (!renewal) {
+    const updated = cfg.relay_server ? { ...current, relayServer: cfg.relay_server } : current;
+    if (updated !== current || route !== saved.route) await d.devices.set(updated);
+    return updated;
+  }
   return registerRoute(d, cfg, route, current);
+}
+
+/**
+ * The relay server id for one source: from its saved push registration, or
+ * from push-config when the record predates the id. A missing id is written
+ * back to the registration without re-minting the handle.
+ */
+export async function relayServerOf(client: Client, devices: DeviceRegistrations): Promise<string | undefined> {
+  const saved = await devices.get();
+  if (saved?.relayServer) return saved.relayServer;
+  const cfg = await client.call("push-config");
+  const relayServer = cfg.relay_server;
+  if (saved && relayServer && (saved.route === "relay" || saved.route === undefined)) {
+    await devices.set({ ...saved, relayServer });
+  }
+  return relayServer;
 }
 
 interface ServerStatus {

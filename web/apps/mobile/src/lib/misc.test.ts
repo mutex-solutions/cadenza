@@ -105,6 +105,12 @@ describe("navigation", () => {
       { shared: true, server: "relay-server-id" },
     ],
     [{ url: "/shared" }, { shared: true }],
+    [{ kind: "device", badge: "1" }, { settings: true }],
+    [
+      { kind: "device", server: "relay-server-id" },
+      { settings: true, server: "relay-server-id" },
+    ],
+    [{ url: "/settings" }, { settings: true }],
     [{ url: "/machines" }, null],
     [{ thread_id: "../x" }, null],
     [null, null],

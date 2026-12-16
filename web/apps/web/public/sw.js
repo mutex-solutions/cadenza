@@ -7,6 +7,16 @@ function isServerPage(pathname) {
   return pathname.startsWith("/p/") || pathname.startsWith("/s/") || pathname.startsWith("/invites/");
 }
 
+/** True only for the built index.html app shell, not health checks, well-known files or server pages. */
+async function isShellResponse(res) {
+  if (!res.ok) return false;
+  try {
+    return (await res.clone().text()).includes('<div id="root"');
+  } catch {
+    return false;
+  }
+}
+
 /** Clears the caches that can hold a signed-in app or a copy page. */
 function clearPrivateCaches() {
   return caches.keys().then((keys) => Promise.all(keys.filter((k) => k.startsWith("cadenza-")).map((k) => caches.delete(k))));
@@ -60,10 +70,10 @@ self.addEventListener("fetch", (event) => {
     // Network first, so a new version shows at once; the saved shell when offline.
     event.respondWith(
       fetch(req)
-        .then((res) => {
-          if (res.ok) {
+        .then(async (res) => {
+          if (await isShellResponse(res)) {
             const copy = res.clone();
-            caches
+            await caches
               .open(SHELL)
               .then((c) => c.put("/", copy))
               .catch(() => undefined);
