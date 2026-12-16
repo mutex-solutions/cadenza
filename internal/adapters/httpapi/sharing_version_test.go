@@ -21,15 +21,19 @@ func TestPublishChosenVersionOverHTTP(t *testing.T) {
 
 	var pub spec.SentCopy
 	w.home.mustCall(t, "POST", "/v1/artifacts/"+w.thread+"/copies", w.owner, spec.PublishInput{HostID: w.hostID, Version: 1}, &pub)
-	if pub.Version != 1 {
-		t.Fatalf("published version %d, want 1", pub.Version)
+	if pub.Version != 1 || pub.Behind != 1 {
+		t.Fatalf("published version %d behind %d, want 1 behind 1", pub.Version, pub.Behind)
 	}
 	_, body := w.page(t, pub.Link, "")
 	if !strings.Contains(body, "Version 1") || strings.Contains(body, "Second round") {
 		t.Fatalf("the copy is not version 1: %s", body)
 	}
 
-	code, _ := w.home.call(t, "POST", "/v1/artifacts/"+w.thread+"/copies", w.owner, spec.PublishInput{HostID: w.hostID, Version: 9}, nil)
+	code, _ := w.home.call(t, "POST", "/v1/artifacts/"+w.thread+"/copies", w.owner, spec.PublishInput{HostID: w.hostID, Version: 1, Sync: true}, nil)
+	if code != http.StatusBadRequest {
+		t.Fatalf("older version with Keep in sync answer: %d", code)
+	}
+	code, _ = w.home.call(t, "POST", "/v1/artifacts/"+w.thread+"/copies", w.owner, spec.PublishInput{HostID: w.hostID, Version: 9}, nil)
 	if code != http.StatusBadRequest {
 		t.Fatalf("a missing version answer: %d", code)
 	}

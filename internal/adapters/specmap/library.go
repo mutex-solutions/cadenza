@@ -196,7 +196,8 @@ func PostViewFromSpec(v spec.PostView) library.PostView {
 
 // PublishOutputToSpec converts the use case's PublishOutput to the contract's.
 func PublishOutputToSpec(v library.PublishOutput) spec.PublishOutput {
-	return spec.PublishOutput(v)
+	return spec.PublishOutput{ArtifactID: v.ArtifactID, PostID: v.PostID, Version: v.Version,
+		Rule: v.Rule, MachineID: v.MachineID, Hidden: v.Hidden}
 }
 
 // QuestionViewToSpec converts the use case's QuestionView to the contract's.

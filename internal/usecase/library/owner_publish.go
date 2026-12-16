@@ -56,7 +56,10 @@ func (s *Service) Upload(ctx context.Context, owner kernel.OwnerID, in UploadArt
 			prev, found, err := replay(ctx, r, owner, in.RetryID)
 			if found || err != nil {
 				out = prev
-				return err
+				if err != nil {
+					return err
+				}
+				return checkReplayAudience(ctx, r, owner, prev.ArtifactID, in.RetryID, aud)
 			}
 			if out, err = s.publishIn(ctx, r, rec, t, true, v); err != nil {
 				return err
@@ -69,7 +72,25 @@ func (s *Service) Upload(ctx context.Context, owner kernel.OwnerID, in UploadArt
 	if err = run(); kernel.Is(err, kernel.KindConflict) && in.RetryID != "" {
 		err = run()
 	}
+	if err == nil {
+		out.Rule, out.MachineID, out.Hidden = rule.Kind(), rule.MachineID(), in.Hidden
+	}
 	return out, err
+}
+
+// checkReplayAudience refuses a retry that asks for a different audience
+// than the upload already stored: repeating a retry id never changes who
+// can read the artifact.
+func checkReplayAudience(ctx context.Context, r Repo, owner kernel.OwnerID, artifactID, retryID string, aud uploadAudience) error {
+	set, err := r.GetArtifactSetting(ctx, owner, artifactID)
+	if err != nil {
+		return err
+	}
+	if set.Rule.Kind() == aud.rule.Kind() && set.Rule.MachineID() == aud.rule.MachineID() && set.Hidden == aud.hidden {
+		return nil
+	}
+	return kernel.Conflict("the upload with retry id %s was already made with a different audience", retryID).
+		WithFix("use a new retry_id to upload with the audience you choose")
 }
 
 // uploadAudience is the audience an upload was created with.

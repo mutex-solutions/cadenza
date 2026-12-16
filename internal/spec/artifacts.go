@@ -56,6 +56,11 @@ type PublishOutput struct {
 	ArtifactID string `json:"artifact_id"`
 	PostID     string `json:"post_id"`
 	Version    int    `json:"version"`
+	// Rule, MachineID and Hidden echo the audience in effect for an upload
+	// (R15, R17, R24a), so a new app can tell an older server ignored them.
+	Rule      string `json:"rule,omitempty"`
+	MachineID string `json:"machine_id,omitempty"`
+	Hidden    bool   `json:"hidden,omitempty"`
 }
 
 // DraftInput saves a canvas draft (R2, R3). Without an id it starts a new

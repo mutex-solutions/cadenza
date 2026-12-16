@@ -46,10 +46,11 @@ type EndedAccess struct {
 	RefID string // the grant or request
 }
 
-// ArtifactSettings stores an owner artifact's rule and Hidden flag in the
-// transaction that creates the artifact, so it never exists with another
-// audience.
+// ArtifactSettings reads and stores an owner artifact's rule and Hidden flag
+// in the transaction that creates the artifact, so it never exists with
+// another audience.
 type ArtifactSettings interface {
+	GetArtifactSetting(ctx context.Context, owner kernel.OwnerID, artifactID string) (permissiondomain.Setting, error)
 	SaveArtifactSetting(ctx context.Context, owner kernel.OwnerID, s permissiondomain.Setting) error
 }
 

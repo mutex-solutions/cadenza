@@ -11,12 +11,12 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
 
-// Snapshot is one published version of one of the owner's artifacts, or the
-// latest when no version is given.
-func (s *Service) Snapshot(ctx context.Context, owner kernel.OwnerID, id string, version ...int) (Snapshot, error) {
-	v, err := requestedVersion(version)
-	if err != nil {
-		return Snapshot{}, err
+// Snapshot is one published version of one of the owner's artifacts; a
+// version of 0 is the latest.
+func (s *Service) Snapshot(ctx context.Context, owner kernel.OwnerID, id string, version int) (Snapshot, error) {
+	if version < 0 {
+		return Snapshot{}, kernel.Invalid("a version is 0 or more, got %d", version).
+			WithFix("pass a published version, or 0 for the latest")
 	}
 	row, err := s.store.GetThreadRow(ctx, owner, id)
 	if kernel.Is(err, kernel.KindNotFound) {
@@ -25,13 +25,13 @@ func (s *Service) Snapshot(ctx context.Context, owner kernel.OwnerID, id string,
 	if err != nil {
 		return Snapshot{}, err
 	}
-	return s.snapshot(ctx, row, v)
+	return s.snapshot(ctx, row, version)
 }
 
 // AgentSnapshot is Snapshot for an agent, through the permission check:
 // hidden or missing is "not found", listed but unreadable is refused. Own
 // says whether it may publish it without asking.
-func (s *Service) AgentSnapshot(ctx context.Context, a Actor, id string, version ...int) (Snapshot, error) {
+func (s *Service) AgentSnapshot(ctx context.Context, a Actor, id string) (Snapshot, error) {
 	p, err := s.policy(ctx, a, id)
 	if err != nil {
 		return Snapshot{}, err
@@ -50,11 +50,7 @@ func (s *Service) AgentSnapshot(ctx context.Context, a Actor, id string, version
 	case permissiondomain.Ask:
 		return Snapshot{}, permission.NotReadable(id)
 	}
-	v, err := requestedVersion(version)
-	if err != nil {
-		return Snapshot{}, err
-	}
-	snap, err := s.snapshot(ctx, row, v)
+	snap, err := s.snapshot(ctx, row, 0)
 	snap.Own = row.ContinuableBy(a, row.Holder, s.clock.Now())
 	return snap, err
 }
@@ -66,23 +62,6 @@ func (s *Service) LatestVersion(ctx context.Context, owner kernel.OwnerID, id st
 		return 0, err
 	}
 	return row.Posts, nil
-}
-
-// requestedVersion turns the optional version argument into a positive
-// version, or 0 for the latest.
-func requestedVersion(version []int) (int, error) {
-	switch len(version) {
-	case 0:
-		return 0, nil
-	case 1:
-		if version[0] < 0 {
-			return 0, kernel.Invalid("a version is 0 or more, got %d", version[0]).
-				WithFix("pass a published version, or leave it out for the latest")
-		}
-		return version[0], nil
-	default:
-		return 0, kernel.Invalid("pass at most one version")
-	}
 }
 
 func (s *Service) snapshot(ctx context.Context, row *ThreadRow, version int) (Snapshot, error) {
@@ -117,7 +96,11 @@ func (s *Service) snapshot(ctx context.Context, row *ThreadRow, version int) (Sn
 	if row.Author == permissiondomain.AuthorAgent {
 		author = accessdomain.AgentLabel(row.Agent)
 	}
-	snap := Snapshot{Title: row.Title, Kind: librarydomain.KindPost, Author: author, Version: chosen.Seq,
+	title := chosen.Title
+	if title == "" {
+		title = row.Title
+	}
+	snap := Snapshot{Title: title, Kind: librarydomain.KindPost, Author: author, Version: chosen.Seq,
 		Summary: chosen.Summary, Post: postView(chosen)}
 	files, err := s.postFiles(ctx, row.Owner, chosen)
 	snap.Files = files

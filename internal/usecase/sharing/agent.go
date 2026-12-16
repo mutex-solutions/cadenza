@@ -225,7 +225,7 @@ func (s *Service) finishAllowed(ctx context.Context, owner kernel.OwnerID, req *
 
 // carryOut publishes or sends what the owner allowed.
 func (s *Service) carryOut(ctx context.Context, req *sharingdomain.PublishRequest) (AgentShareOutput, error) {
-	snap, err := s.d.Artifacts.Snapshot(ctx, req.Owner, req.ArtifactID)
+	snap, err := s.d.Artifacts.Snapshot(ctx, req.Owner, req.ArtifactID, 0)
 	if err != nil {
 		return AgentShareOutput{}, err
 	}

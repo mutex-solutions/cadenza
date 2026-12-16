@@ -22,7 +22,27 @@ func (s *Service) Publish(ctx context.Context, owner kernel.OwnerID, artifactID 
 	if err != nil {
 		return SentCopy{}, err
 	}
+	if err := s.checkSyncVersion(ctx, owner, artifactID, in.Version, in.Sync); err != nil {
+		return SentCopy{}, err
+	}
 	return s.publish(ctx, h, outgoing{owner: owner, artifactID: artifactID, snap: snap, sync: in.Sync})
+}
+
+// checkSyncVersion refuses Keep in sync on an older version: a sync would
+// immediately replace the chosen version with the latest (R28).
+func (s *Service) checkSyncVersion(ctx context.Context, owner kernel.OwnerID, artifactID string, version int, sync bool) error {
+	if !sync || version == 0 {
+		return nil
+	}
+	latest, err := s.d.Artifacts.LatestVersion(ctx, owner, artifactID)
+	if err != nil {
+		return err
+	}
+	if version < latest {
+		return kernel.Invalid("cannot keep version %d in sync: version %d is the latest", version, latest).
+			WithFix("turn off Keep in sync, or share the latest version")
+	}
+	return nil
 }
 
 // outgoing is a copy about to leave: whose artifact, the version frozen,
@@ -80,7 +100,11 @@ func (s *Service) publish(ctx context.Context, h *sharingdomain.Host, o outgoing
 	if err != nil {
 		return SentCopy{}, err
 	}
-	return sentView(sent, h.Name, snap.Version, sharingdomain.Seen{}), nil
+	latest, err := s.latestVersion(ctx, owner, artifactID, snap.Version)
+	if err != nil {
+		return SentCopy{}, err
+	}
+	return sentView(sent, h.Name, latest, sharingdomain.Seen{}), nil
 }
 
 // incoming is the copy as a host receives it, with its origin (R92).

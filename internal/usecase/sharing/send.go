@@ -30,6 +30,9 @@ func (s *Service) Send(ctx context.Context, owner kernel.OwnerID, artifactID str
 	if err != nil {
 		return SentCopy{}, err
 	}
+	if err := s.checkSyncVersion(ctx, owner, artifactID, in.Version, in.Sync); err != nil {
+		return SentCopy{}, err
+	}
 	return s.send(ctx, sending{owner: owner, artifactID: artifactID, snap: snap, in: in})
 }
 
@@ -104,7 +107,11 @@ func (s *Service) sendRemote(ctx context.Context, m sending) (SentCopy, error) {
 	if err != nil {
 		return SentCopy{}, err
 	}
-	return sentView(sent, h.Name, m.snap.Version, sharingdomain.Seen{Invited: out.State == sharingdomain.CopyInvited}), nil
+	latest, err := s.latestVersion(ctx, m.owner, m.artifactID, m.snap.Version)
+	if err != nil {
+		return SentCopy{}, err
+	}
+	return sentView(sent, h.Name, latest, sharingdomain.Seen{Invited: out.State == sharingdomain.CopyInvited}), nil
 }
 
 // delivered is where a person copy went: an account here, or an invite.

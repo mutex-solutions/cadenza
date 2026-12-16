@@ -56,11 +56,11 @@ func (a *failingArtifacts) LatestVersion(_ context.Context, _ kernel.OwnerID, id
 	return a.latest[id], nil
 }
 
-func (a *failingArtifacts) Snapshot(context.Context, kernel.OwnerID, string, ...int) (library.Snapshot, error) {
+func (a *failingArtifacts) Snapshot(context.Context, kernel.OwnerID, string, int) (library.Snapshot, error) {
 	return library.Snapshot{}, kernel.Unavailable("not used")
 }
 
-func (a *failingArtifacts) AgentSnapshot(context.Context, library.Actor, string, ...int) (library.Snapshot, error) {
+func (a *failingArtifacts) AgentSnapshot(context.Context, library.Actor, string) (library.Snapshot, error) {
 	return library.Snapshot{}, kernel.Unavailable("not used")
 }
 
@@ -160,11 +160,11 @@ func (dueArtifacts) LatestVersion(context.Context, kernel.OwnerID, string) (int,
 	return 2, nil
 }
 
-func (dueArtifacts) Snapshot(context.Context, kernel.OwnerID, string, ...int) (library.Snapshot, error) {
+func (dueArtifacts) Snapshot(context.Context, kernel.OwnerID, string, int) (library.Snapshot, error) {
 	return library.Snapshot{Version: 2, Title: "Plan"}, nil
 }
 
-func (dueArtifacts) AgentSnapshot(context.Context, library.Actor, string, ...int) (library.Snapshot, error) {
+func (dueArtifacts) AgentSnapshot(context.Context, library.Actor, string) (library.Snapshot, error) {
 	return library.Snapshot{}, kernel.Unavailable("not used")
 }
 

@@ -21,7 +21,7 @@ var SharingEndpoints = []Endpoint{
 	{Name: "artifact-copies", Method: "GET", Path: "/v1/artifacts/{id}/copies", Auth: AuthOwner, Guard: GuardOwnerOnly,
 		Summary: "The copies of one artifact you sent: public links and people.", Output: SentCopyList{}},
 	{Name: "copy-publish", Method: "POST", Path: "/v1/artifacts/{id}/copies", Auth: AuthOwner, Guard: GuardOwnerOnly,
-		Summary: "Publish a frozen copy of the chosen version (default latest) to a share host; returns the public link.",
+		Summary: "Publish a frozen copy of the chosen version (default latest) to a share host; Keep in sync needs the latest version.",
 		Input:   PublishInput{}, Output: SentCopy{}},
 	{Name: "copy-send", Method: "POST", Path: "/v1/artifacts/{id}/send", Auth: AuthOwner, Guard: GuardOwnerOnly,
 		Summary: "Send a frozen copy to a person by @handle or email. Someone without an account gets an invite.",

@@ -34,6 +34,9 @@ func TestUploadOnlyYouWithTheArtifact(t *testing.T) {
 	if err != nil || acc.Rule != permissiondomain.RuleOwnerOnly || acc.Hidden {
 		t.Fatalf("access %+v %v", acc, err)
 	}
+	if up.Rule != permissiondomain.RuleOwnerOnly || up.Hidden {
+		t.Fatalf("upload output does not echo its audience: %+v", up)
+	}
 	if readable(t, f, f.a, up.ArtifactID, kernel.KindForbidden) {
 		t.Fatal("Only you lets an agent read the upload")
 	}
@@ -64,8 +67,37 @@ func TestUploadMachineAndHiddenAudience(t *testing.T) {
 	if err != nil || !acc.Hidden {
 		t.Fatalf("hidden access %+v %v", acc, err)
 	}
+	if hidden.Rule != permissiondomain.RuleFollow || !hidden.Hidden {
+		t.Fatalf("hidden upload output does not echo its audience: %+v", hidden)
+	}
 	if readable(t, f, f.a, hidden.ArtifactID, kernel.KindNotFound) {
 		t.Fatal("a hidden upload looks present to agents")
+	}
+}
+
+// Repeating a retry id with the same audience returns the first result;
+// asking for a different audience is refused and leaves the artifact as it
+// was.
+func TestUploadRetryChecksAudience(t *testing.T) {
+	f := setup(t)
+	f.setLevel(t, permissiondomain.LevelEverything)
+	ref := f.Upload("plan.pdf", media.TypePDF, []byte("plan"))
+	in := library.UploadArtifactInput{Files: []media.FileRef{ref}, RetryID: "same", Rule: permissiondomain.RuleOwnerOnly}
+	first, err := f.Library.Upload(ctx, f.owner, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := f.Library.Upload(ctx, f.owner, in)
+	if err != nil || again != first {
+		t.Fatalf("same audience replay: %+v %v, want %+v", again, err, first)
+	}
+	in.Rule = permissiondomain.RuleAllAgents
+	if _, err := f.Library.Upload(ctx, f.owner, in); !kernel.Is(err, kernel.KindConflict) {
+		t.Fatalf("changed audience replay: %v, want conflict", err)
+	}
+	acc, err := f.Permission.ArtifactAccess(ctx, f.owner, first.ArtifactID)
+	if err != nil || acc.Rule != permissiondomain.RuleOwnerOnly {
+		t.Fatalf("replay changed the audience: %+v %v", acc, err)
 	}
 }
 

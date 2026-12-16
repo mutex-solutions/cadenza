@@ -858,6 +858,9 @@ export interface PublishOutput {
   artifact_id: string;
   post_id: string;
   version: number;
+  rule?: string;
+  machine_id?: string;
+  hidden?: boolean;
 }
 
 export interface PublishRequest {
@@ -1547,7 +1550,7 @@ export const endpoints = {
   "share-host-set": { method: "POST", path: "/v1/share-hosts/{id}", auth: "owner", summary: "Rename a share host, change its key, or switch agents' publishing and your server's publishing." },
   "share-host-remove": { method: "DELETE", path: "/v1/share-hosts/{id}", auth: "owner", summary: "Forget a share host. The copies on it stay until you remove them there." },
   "artifact-copies": { method: "GET", path: "/v1/artifacts/{id}/copies", auth: "owner", summary: "The copies of one artifact you sent: public links and people." },
-  "copy-publish": { method: "POST", path: "/v1/artifacts/{id}/copies", auth: "owner", summary: "Publish a frozen copy of the chosen version (default latest) to a share host; returns the public link." },
+  "copy-publish": { method: "POST", path: "/v1/artifacts/{id}/copies", auth: "owner", summary: "Publish a frozen copy of the chosen version (default latest) to a share host; Keep in sync needs the latest version." },
   "copy-send": { method: "POST", path: "/v1/artifacts/{id}/send", auth: "owner", summary: "Send a frozen copy to a person by @handle or email. Someone without an account gets an invite." },
   "copy-update": { method: "POST", path: "/v1/copies/{id}/update", auth: "owner", summary: "Update a copy to the original's latest version." },
   "copy-sync": { method: "POST", path: "/v1/copies/{id}/sync", auth: "owner", summary: "Turn Keep in sync on or off for one copy." },
