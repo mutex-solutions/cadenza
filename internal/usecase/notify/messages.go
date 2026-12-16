@@ -52,16 +52,20 @@ func questionNote(info library.EventInfo) note {
 	return note{kind: notifydomain.KindQuestion, info: info, phrase: phraseQuestion, body: bodyQuestion}
 }
 
+// SharedPath is Shared with you in the apps: a shared copy is not an
+// artifact, so its notification opens that screen.
+const SharedPath = "/shared"
+
 // message shapes the note by the private-titles setting.
 func (n note) message(private bool) Message {
+	if n.kind == notifydomain.KindShared {
+		return Message{Kind: n.kind, Title: sharedTitle(n.info, private), Body: bodyPrivate, URL: SharedPath}
+	}
 	msg := Message{Kind: n.kind, ThreadID: n.info.ThreadID}
 	if n.info.ThreadID != "" {
 		msg.URL = ArtifactPath(n.info.ThreadID)
 	}
 	switch n.kind {
-	case notifydomain.KindShared:
-		msg.Title, msg.Body = sharedTitle(n.info, private), bodyPrivate
-		return msg
 	case notifydomain.KindDevice:
 		msg.Title, msg.Body, msg.URL = "New sign-in to your Cadenza account", "If this wasn't you, sign that device out in Settings.", "/settings"
 		return msg

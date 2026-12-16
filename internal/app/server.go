@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/adapters"
@@ -149,37 +150,55 @@ func (s *Server) contentSecurityPolicy() string {
 // Handler is the server's HTTP handler (for tests).
 func (s *Server) Handler() http.Handler { return s.handler }
 
-// Run serves until ctx ends, then shuts down gracefully. If the database
-// writer claim is lost, it stops serving at once and returns the error.
+// Run serves until ctx ends, then shuts down gracefully and waits for every
+// background worker before returning, so Close never races a worker. If the
+// database writer claim is lost, it stops serving at once and returns the
+// error.
 func (s *Server) Run(ctx context.Context) error {
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
+	runCtx, stop := context.WithCancel(ctx)
+	defer stop()
 	srv := &http.Server{Addr: s.cfg.Addr, Handler: s.handler, ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout: time.Minute, IdleTimeout: 2 * time.Minute}
-	go s.notify.Run(ctx, s.bus)
-	go s.pruneEvents(ctx)
-	go s.cleanSteps(ctx, s.signinSvc)
-	go s.sweep(ctx)
-	go s.sharing.RunSync(ctx)
+	var workers sync.WaitGroup
+	start := func(job func(context.Context)) {
+		workers.Add(1)
+		go func() {
+			defer workers.Done()
+			job(runCtx)
+		}()
+	}
+	start(func(ctx context.Context) { s.notify.Run(ctx, s.bus) })
+	start(s.pruneEvents)
+	start(func(ctx context.Context) { s.cleanSteps(ctx, s.signinSvc) })
+	start(s.sweep)
+	start(func(ctx context.Context) { s.sharing.RunSync(ctx) })
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ListenAndServe() }()
 	s.log.Info("cadenza server listening", "addr", s.cfg.Addr, "public_url", s.cfg.PublicURL, "mode", s.cfg.mode())
 	var lost error
 	select {
 	case err := <-errc:
+		stop()
+		workers.Wait()
 		return err
 	case lost = <-s.writerLost:
 		s.log.Error("lost the database writer lock; stopping", "error", lost)
-		if err := srv.Close(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		stop()
+		err := srv.Close()
+		workers.Wait()
+		if err != nil && !errors.Is(err, http.ErrServerClosed) {
 			return errors.Join(lost, err)
 		}
 		return lost
 	case <-ctx.Done():
 	}
+	stop()
 	// ctx is already cancelled here; shutdown needs a fresh deadline of its own.
 	shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if err := srv.Shutdown(shutdown); err != nil && !errors.Is(err, http.ErrServerClosed) { //nolint:contextcheck // ctx is done; shutdown gets its own deadline
+	err := srv.Shutdown(shutdown) //nolint:contextcheck // ctx is done; shutdown gets its own deadline
+	workers.Wait()
+	if err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
 	return nil

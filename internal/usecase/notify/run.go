@@ -26,6 +26,9 @@ const (
 	idleAfter = time.Minute
 )
 
+// catchUpPage is how many stored events one catch-up read fetches.
+const catchUpPage = 500
+
 // Run handles events from the bus until ctx ends, one queue per owner, and
 // checks quiet hours every TickEvery. Sends happen off the request that
 // caused the event, so a slow provider never blocks it.
@@ -34,11 +37,7 @@ func (s *Service) Run(ctx context.Context, bus *eventlog.Bus) {
 	defer d.wg.Wait()
 	d.wg.Add(1)
 	go d.tick(ctx)
-	for ctx.Err() == nil {
-		sub := bus.Subscribe(256)
-		d.consume(ctx, sub)
-		sub.Close()
-	}
+	d.follow(ctx, bus, bus.Subscribe(256))
 }
 
 // dispatcher hands each event to its owner's worker, starting one when
@@ -50,18 +49,75 @@ type dispatcher struct {
 	queues map[kernel.OwnerID]chan eventlogdomain.Event
 }
 
-func (d *dispatcher) consume(ctx context.Context, sub *eventlog.Subscription) {
+// follow routes live events from sub, and when sub lags resubscribes and
+// catches up from the event log so no committed event is lost.
+func (d *dispatcher) follow(ctx context.Context, bus *eventlog.Bus, sub *eventlog.Subscription) {
+	defer sub.Close()
+	after := sub.From
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-sub.Lagged:
-			d.s.log.Warn("notifications fell behind; some events were not checked")
-			return
+			d.s.log.Warn("notifications fell behind; catching up from the event log")
+			next := bus.Subscribe(256)
+			for {
+				err := d.catchUp(ctx, after, next.From)
+				if err == nil {
+					break
+				}
+				if ctx.Err() != nil {
+					next.Close()
+					return
+				}
+				d.s.log.Warn("notification catch-up failed; retrying", "error", err)
+				select {
+				case <-ctx.Done():
+					next.Close()
+					return
+				case <-time.After(time.Second):
+				}
+			}
+			after = next.From
+			sub.Close()
+			sub = next
 		case e := <-sub.C:
 			d.route(ctx, e)
+			if e.Seq > after {
+				after = e.Seq
+			}
 		}
 	}
+}
+
+// catchUp handles every stored event after after, up to upTo.
+func (d *dispatcher) catchUp(ctx context.Context, after, upTo int64) error {
+	if d.s.events == nil {
+		return nil
+	}
+	for after < upTo {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		evs, err := d.s.events.ListEventsAfter(ctx, after, catchUpPage)
+		if err != nil {
+			return err
+		}
+		if len(evs) == 0 {
+			return nil
+		}
+		for _, e := range evs {
+			if e.Seq > upTo {
+				return nil
+			}
+			d.route(ctx, e)
+			after = e.Seq
+		}
+		if len(evs) < catchUpPage {
+			return nil
+		}
+	}
+	return nil
 }
 
 // route queues e for its owner; a full queue drops it, for that owner only.

@@ -50,8 +50,9 @@ type CopyRepo interface {
 	ListSent(ctx context.Context, owner kernel.OwnerID, artifactID string) ([]sharingdomain.Sent, error)
 	// ListSentTo lists the copies an owner sent to one person here.
 	ListSentTo(ctx context.Context, owner, recipient kernel.OwnerID) ([]sharingdomain.Sent, error)
-	// ListAutoSync lists every owner's copies kept in sync and not removed.
-	ListAutoSync(ctx context.Context, limit int) ([]sharingdomain.Sent, error)
+	// ListAutoSync lists copies kept in sync, not removed and behind their
+	// original, after the (updated_at, id) cursor, oldest first.
+	ListAutoSync(ctx context.Context, afterUpdatedAt time.Time, afterID string, limit int) ([]sharingdomain.Sent, error)
 	// CountPersonCopiesSince counts the copies an owner sent to people here since a time.
 	CountPersonCopiesSince(ctx context.Context, owner kernel.OwnerID, since time.Time) (int, error)
 

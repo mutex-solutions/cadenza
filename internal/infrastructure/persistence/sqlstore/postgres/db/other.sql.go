@@ -58,6 +58,17 @@ func (q *Queries) ClaimNotifiedEvent(ctx context.Context, arg ClaimNotifiedEvent
 	return result.RowsAffected()
 }
 
+const countHeldNotifications = `-- name: CountHeldNotifications :one
+SELECT CAST(COUNT(*) AS BIGINT) FROM notifications WHERE owner_id = $1 AND status = 'held'
+`
+
+func (q *Queries) CountHeldNotifications(ctx context.Context, ownerID string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countHeldNotifications, ownerID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const createDevice = `-- name: CreateDevice :exec
 INSERT INTO devices (id, owner_id, provider, token, name, created_at, last_ok_at, disabled_at, signin_ref)
 VALUES ($1, $2, $3, $4, $5, $6,
@@ -468,6 +479,46 @@ type ListEventsParams struct {
 
 func (q *Queries) ListEvents(ctx context.Context, arg ListEventsParams) ([]Event, error) {
 	rows, err := q.db.QueryContext(ctx, listEvents, arg.OwnerID, arg.AfterSeq, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Event{}
+	for rows.Next() {
+		var i Event
+		if err := rows.Scan(
+			&i.Seq,
+			&i.OwnerID,
+			&i.Kind,
+			&i.ThreadID,
+			&i.RefID,
+			&i.SessionID,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listEventsAfter = `-- name: ListEventsAfter :many
+SELECT seq, owner_id, kind, thread_id, ref_id, session_id, at FROM events WHERE seq > $1 ORDER BY seq LIMIT CAST($2 AS BIGINT)
+`
+
+type ListEventsAfterParams struct {
+	AfterSeq int64
+	RowLimit int64
+}
+
+func (q *Queries) ListEventsAfter(ctx context.Context, arg ListEventsAfterParams) ([]Event, error) {
+	rows, err := q.db.QueryContext(ctx, listEventsAfter, arg.AfterSeq, arg.RowLimit)
 	if err != nil {
 		return nil, err
 	}

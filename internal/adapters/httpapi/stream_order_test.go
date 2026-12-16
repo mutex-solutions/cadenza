@@ -60,6 +60,18 @@ func (l *memLog) ListEvents(_ context.Context, owner kernel.OwnerID, after int64
 	return out, nil
 }
 
+func (l *memLog) ListEventsAfter(_ context.Context, after int64, limit int) ([]eventlogdomain.Event, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	var out []eventlogdomain.Event
+	for _, e := range l.committed {
+		if e.Seq > after && len(out) < limit {
+			out = append(out, e)
+		}
+	}
+	return out, nil
+}
+
 func (l *memLog) OldestSeq(context.Context, kernel.OwnerID) (int64, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()

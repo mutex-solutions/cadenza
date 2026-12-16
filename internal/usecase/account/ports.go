@@ -105,6 +105,10 @@ type Blobs interface {
 	ReadBlob(ctx context.Context, sha256 string) (io.ReadCloser, error)
 	// WriteBlob stores bytes that must hash to sha256 and be size long.
 	WriteBlob(ctx context.Context, sha256 string, size int64, r io.Reader) error
+	// Stat reports whether the bytes are already stored and their size.
+	Stat(ctx context.Context, sha256 string) (int64, bool, error)
+	// Delete removes bytes an import wrote when its rows could not be added.
+	Delete(ctx context.Context, sha256 string) error
 }
 
 // Remover takes down what a report was about (a copy on a share host,

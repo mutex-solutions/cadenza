@@ -43,6 +43,30 @@ func TestAgentSendsWaitForTheOwner(t *testing.T) {
 	wantKind(t, err, kernel.KindConflict, "answering twice")
 }
 
+// If carrying out an allowed publish or send fails, the request stays open
+// so it can be tried again instead of being marked allowed for nothing.
+func TestAllowedPublishFailureLeavesTheRequestOpen(t *testing.T) {
+	f := setup(t)
+	out, err := f.Sharing.AgentShare(ctx, f.agent, f.artifact, sharing.AgentShareInput{ToPerson: "@bao"})
+	must(t, err)
+	if err := f.Library.Delete(ctx, f.ana, f.artifact); err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.Sharing.DecidePublish(ctx, f.ana, out.RequestID, sharingdomain.PublishAllow)
+	wantKind(t, err, kernel.KindNotFound, "publishing a deleted original")
+	reqs, err := f.Sharing.PublishRequests(ctx, f.ana)
+	must(t, err)
+	found := false
+	for _, req := range reqs.Requests {
+		if req.ID == out.RequestID {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("the failed request was marked answered: %+v", reqs.Requests)
+	}
+}
+
 // One session may have only so many requests waiting (R70).
 func TestAgentRequestsPerSession(t *testing.T) {
 	f := setup(t)

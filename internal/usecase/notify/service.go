@@ -3,6 +3,7 @@ package notify
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"sort"
 	"strings"
@@ -17,6 +18,7 @@ type Deps struct {
 	Senders  []Sender // one per push provider
 	Describe Describer
 	Counter  Counter
+	Events   Events
 	Clock    kernel.Clock
 	Log      *slog.Logger
 	// VAPIDPublicKey is given to browsers when Web Push is on.
@@ -35,6 +37,7 @@ type Service struct {
 	senders  map[string]Sender
 	describe Describer
 	counter  Counter
+	events   Events
 	clock    kernel.Clock
 	log      *slog.Logger
 	config   PushConfig
@@ -43,8 +46,8 @@ type Service struct {
 
 // NewService returns the notification service.
 func NewService(d Deps) *Service {
-	s := &Service{repo: d.Repo, senders: map[string]Sender{}, describe: d.Describe, counter: d.Counter, clock: d.Clock, log: d.Log,
-		signIns: d.SignIns}
+	s := &Service{repo: d.Repo, senders: map[string]Sender{}, describe: d.Describe, counter: d.Counter, events: d.Events,
+		clock: d.Clock, log: d.Log, signIns: d.SignIns}
 	s.config = PushConfig{Providers: []string{}}
 	for _, snd := range d.Senders {
 		s.senders[snd.Provider()] = snd
@@ -170,22 +173,24 @@ func (s *Service) sendAll(ctx context.Context, owner kernel.OwnerID, msg Message
 		return 0, err
 	}
 	sent := 0
+	var errs []error
 	for i := range devices {
 		if live, err := s.stillSignedIn(ctx, &devices[i]); err != nil || !live {
 			if err != nil {
-				return sent, err
+				errs = append(errs, err)
 			}
 			continue
 		}
 		ok, err := s.sendOne(ctx, &devices[i], msg)
 		if err != nil {
-			return sent, err
+			errs = append(errs, err)
+			continue
 		}
 		if ok {
 			sent++
 		}
 	}
-	return sent, nil
+	return sent, errors.Join(errs...)
 }
 
 // sendOne sends msg to one device and logs it; true if it was delivered.

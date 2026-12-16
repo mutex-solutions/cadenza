@@ -128,6 +128,8 @@ func (q *Queries) FileHolders(ctx context.Context, sha256 string) (int64, error)
 const fileReferenced = `-- name: FileReferenced :one
 SELECT CAST((SELECT COUNT(*) FROM artifact_files f WHERE f.owner_id = ?1 AND f.sha256 = ?2)
   + (SELECT COUNT(*) FROM drafts d WHERE d.owner_id = ?1 AND d.files LIKE '%' || ?2 || '%')
+  + (SELECT COUNT(*) FROM copies c WHERE c.owner_id = ?1 AND c.removed_at IS NULL
+      AND c.content LIKE '%' || ?2 || '%')
   AS BIGINT)
 `
 
@@ -136,7 +138,8 @@ type FileReferencedParams struct {
 	Sha256  string
 }
 
-// Whether any artifact, or any canvas draft, still uses the owner's file.
+// Whether any artifact, canvas draft or live held copy of the owner still
+// uses the owner's file: a copy is frozen and keeps its files (R27).
 func (q *Queries) FileReferenced(ctx context.Context, arg FileReferencedParams) (int64, error) {
 	row := q.db.QueryRowContext(ctx, fileReferenced, arg.OwnerID, arg.Sha256)
 	var column_1 int64
