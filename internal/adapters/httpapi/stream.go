@@ -229,9 +229,6 @@ func (a *API) follow(ctx context.Context, out sse, p *accessdomain.Principal, to
 			if e.Owner != p.Owner || e.Seq <= last {
 				continue
 			}
-			if !a.stillSignedIn(ctx, token) {
-				return
-			}
 			if out.send("change", e.Seq, toSpecEvent(e)) != nil {
 				return
 			}
