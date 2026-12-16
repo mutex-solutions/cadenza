@@ -21,8 +21,8 @@ export function NotificationsSection(props: { title: string }) {
   const [info, setInfo] = useState("");
 
   const load = useCallback(async () => {
-    // The server's list is the truth; the saved id only says which device is this phone.
-    let mine = await ids.get();
+    // The server's list is the truth; the saved registration only says which device is this phone.
+    let mine = (await ids.get())?.deviceId ?? null;
     try {
       const list = (await client.call("devices")).devices;
       setDevices(list);

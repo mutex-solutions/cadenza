@@ -178,6 +178,32 @@ describe("handles", () => {
     expect(after.sent).toHaveLength(0);
   });
 
+  it("re-registers a legacy handle with a fresh lifetime once the old one expires", async () => {
+    const pair = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])) as CryptoKeyPair;
+    const pub = new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey));
+    const server = await serverId(pub);
+    const relayKey = await handleKey(vector.handle_key);
+    const legacy = await sealRaw(relayKey, { p: "fcm", t: "legacy", s: server });
+    const legacyExpires = LEGACY_HANDLE_ISSUED_AT + HANDLE_TTL_SECONDS;
+    const r = await relay({ now: legacyExpires });
+
+    const old = await signedPush(pair, pub, legacy, legacyExpires);
+    expect((await r.call("/v1/push", old.body, old.headers)).status).toBe(410);
+
+    const res = await r.call("/v1/handles", JSON.stringify({ platform: "fcm", token: "legacy", server }));
+    expect(res.status).toBe(200);
+    const { handle: fresh } = (await res.json()) as { handle: string };
+    expect(await open(relayKey, fresh)).toEqual({
+      p: "fcm",
+      t: "legacy",
+      s: server,
+      iat: legacyExpires,
+      exp: legacyExpires + HANDLE_TTL_SECONDS,
+    });
+    const next = await signedPush(pair, pub, fresh, legacyExpires);
+    expect((await r.call("/v1/push", next.body, next.headers)).status).toBe(202);
+  });
+
   it("seals a token for one server and only this relay can open it", async () => {
     const r = await relay();
     const server = vector.expect.s;

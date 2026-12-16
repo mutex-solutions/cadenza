@@ -112,7 +112,8 @@ A build of your own for another domain sets `CADENZA_LINK_HOST` when building (`
 
 ## What is automated
 
-- **On every `v*` tag** (and by hand from **Actions → Android to Google Play → Run workflow**, choosing the track):
+- **After the Release workflow succeeds for a `v*` tag** (and by hand from **Actions → Android to Google Play →
+  Run workflow**, choosing the track; a rejected tag never distributes):
   1. versionName from the tag (`v0.1.5` → `0.1.5`), versionCode = 1000000 + the workflow's run number, so it
      always grows;
   2. builds the AAB for arm64, armv7 and x86_64, signed with your upload key (the build fails if it would be

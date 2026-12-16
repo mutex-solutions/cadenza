@@ -149,8 +149,9 @@ Approved devices are listed in the app and can be removed, which signs them out.
 - **The official iOS and Android apps** get notifications through the Cadenza push relay
   (`web/services/relay`), because only the app's publisher can send to it. Your server sends the relay only
   "this phone, this kind, this id" and a count, signed with a key it makes on first start; the phone then
-  fetches the details from your server. The relay never sees titles or text. Set `CADENZA_PUSH_RELAY=off` to
-  stop using it, or run the same open-source relay yourself with your own app build.
+  fetches the details from your server. The relay never sees titles or text. A phone's sealed handle lasts
+  90 days; the official app renews it automatically before it expires, or sooner if the server reports it gone.
+  Set `CADENZA_PUSH_RELAY=off` to stop using it, or run the same open-source relay yourself with your own app build.
 - **Android without Google services** can use UnifiedPush (for example ntfy): the app registers its
   distributor's endpoint as provider `unifiedpush`, and your server sends it encrypted Web Push messages
   directly, with no relay. The distributor must be reachable at a public address: push messages are never

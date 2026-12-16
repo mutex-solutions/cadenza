@@ -2,13 +2,15 @@ name: Android to Firebase App Distribution
 
 # Builds the Android APK signed with your own upload key and sends it to your
 # testers through Firebase App Distribution (they install it from the
-# "App Tester" app). Runs on version tags and by hand. Pull requests that touch
-# this workflow build and sign the APK but do not send it.
+# "App Tester" app). Runs after the Release workflow succeeds for a version tag,
+# and by hand. Pull requests that touch this workflow build and sign the APK
+# but do not send it. A rejected tag never distributes.
 # Needs the secrets listed in docs/android-firebase-setup.md; without them it
 # stops with a notice instead of failing.
 on:
-  push:
-    tags: ["v*"]
+  workflow_run:
+    workflows: ["Release"]
+    types: [completed]
   pull_request:
     paths: [".github/workflows/android-firebase.yml"]
   workflow_dispatch:
@@ -21,7 +23,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: android-firebase-${{ github.ref }}
+  group: android-firebase-${{ github.event.workflow_run.head_branch || github.ref }}
   cancel-in-progress: false
 
 env:
@@ -30,12 +32,19 @@ env:
 jobs:
   apk:
     name: Build, sign and distribute the APK
+    if: >-
+      ${{ github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      startsWith(github.event.workflow_run.head_branch, 'v')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
       HAS_KEY: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 != '' }}
       HAS_FIREBASE: ${{ secrets.FIREBASE_APP_ID != '' && secrets.FIREBASE_SERVICE_ACCOUNT_JSON != '' }}
       DISTRIBUTE: ${{ github.event_name != 'pull_request' }}
+      RELEASE_TAG: ${{ github.event.workflow_run.head_branch }}
     steps:
       - name: Check the secrets are set
         run: |
@@ -47,13 +56,18 @@ jobs:
 
       - uses: actions/checkout@v6
         if: env.HAS_KEY == 'true'
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && format('refs/tags/{0}', github.event.workflow_run.head_branch) || github.ref }}
 
       - name: Version for this build
         if: env.HAS_KEY == 'true'
         run: |
           # Same scheme as the other Android workflows: versionCode always grows.
           code=$((1000000 + GITHUB_RUN_NUMBER))
-          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then name="${GITHUB_REF_NAME#v}"; else name="0.0.0-dev.${GITHUB_RUN_NUMBER}"; fi
+          tag=""
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_run" ]; then tag="${RELEASE_TAG}"; fi
+          if [ -z "$tag" ] && [ "${GITHUB_REF_TYPE}" = "tag" ]; then tag="${GITHUB_REF_NAME}"; fi
+          if [ -n "$tag" ]; then name="${tag#v}"; else name="0.0.0-dev.${GITHUB_RUN_NUMBER}"; fi
           echo "CADENZA_VERSION_CODE=$code" >> "$GITHUB_ENV"
           echo "CADENZA_VERSION_NAME=$name" >> "$GITHUB_ENV"
           echo "Building $name ($code)"
