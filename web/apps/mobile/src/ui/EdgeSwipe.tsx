@@ -7,7 +7,8 @@ import { PanResponder, StyleSheet, View, type PanResponderInstance } from "react
  */
 export const EDGE_SWIPE_DISTANCE = 60;
 
-/** How far from the left a wide-screen swipe may start, past Android's back area. */
+/** How far from the left a wide-screen swipe may start, past Android's back area.
+ * @internal Exported for its tests. */
 export const EDGE_SWIPE_WIDE_WIDTH = 48;
 
 /** Horizontal right swipe that travels far enough to count. */
@@ -40,8 +41,7 @@ export function EdgeSwipe(props: { onSwipe: () => void }) {
  */
 export function useWideSwipe(onSwipe: () => void): PanResponderInstance {
   return useMemo(
-    () =>
-      makeSwipe(onSwipe, (x0, dx, dy) => x0 <= EDGE_SWIPE_WIDE_WIDTH && dx > 10 && Math.abs(dy) < Math.abs(dx)),
+    () => makeSwipe(onSwipe, (x0, dx, dy) => x0 <= EDGE_SWIPE_WIDE_WIDTH && dx > 10 && Math.abs(dy) < Math.abs(dx)),
     [onSwipe],
   );
 }
