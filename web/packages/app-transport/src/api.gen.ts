@@ -392,6 +392,10 @@ export interface EmailLinkInput {
   email: string;
 }
 
+export interface EmailVerifyInput {
+  token: string;
+}
+
 export interface Error {
   error: ErrorBody;
 }
@@ -662,6 +666,7 @@ export interface Me {
   owner_id: string;
   role: string;
   email: string;
+  pending_email?: string;
   name: string;
   mode: string;
   needs_passkey?: boolean;
@@ -1494,6 +1499,7 @@ export const endpoints = {
   "passkey-login-finish": { method: "POST", path: "/v1/auth/passkey/finish", auth: "none", summary: "Finish signing in with a passkey." },
   "email-link": { method: "POST", path: "/v1/auth/email", auth: "none", summary: "Email a one-time sign-in link, valid 10 minutes, for this browser. Never says whether the account exists." },
   "email-link-finish": { method: "POST", path: "/v1/auth/email/finish", auth: "none", summary: "Sign in with an emailed link, in the browser that asked for it." },
+  "email-verify": { method: "POST", path: "/v1/auth/email/verify", auth: "none", summary: "Verify a pending email address with the single-use token from its email." },
   "recovery-signin": { method: "POST", path: "/v1/auth/recovery", auth: "none", summary: "Sign in with a recovery code; each works once." },
   "sso-start": { method: "POST", path: "/v1/auth/sso/start", auth: "none", summary: "Start a company SSO sign-in; the browser goes to the returned address." },
   "app-token": { method: "POST", path: "/v1/auth/app/token", auth: "none", summary: "An app exchanges its one-time code, or renews; a refresh token works once, and reuse signs the device out." },
@@ -1503,7 +1509,8 @@ export const endpoints = {
   "passkey-add-finish": { method: "POST", path: "/v1/auth/passkeys/finish", auth: "owner", summary: "Finish adding a passkey; the first one comes with recovery codes." },
   "passkey-remove": { method: "DELETE", path: "/v1/auth/passkeys/{id}", auth: "owner", summary: "Remove a passkey." },
   "recovery-codes-new": { method: "POST", path: "/v1/auth/recovery-codes", auth: "owner", summary: "New recovery codes; the old ones stop working." },
-  "email-address": { method: "POST", path: "/v1/auth/email-address", auth: "owner", summary: "Set the email address sign-in links go to." },
+  "email-address": { method: "POST", path: "/v1/auth/email-address", auth: "owner", summary: "Set the email address sign-in links and shares go to; the new address works once verified." },
+  "email-verify-resend": { method: "POST", path: "/v1/auth/email/verify/resend", auth: "owner", summary: "Send a new verification email to the pending address." },
   "signin-devices": { method: "GET", path: "/v1/auth/devices", auth: "owner", summary: "Browsers and phones where you are signed in." },
   "signin-device-end": { method: "DELETE", path: "/v1/auth/devices/{id}", auth: "owner", summary: "Sign out one device." },
   "signin-devices-end-others": { method: "POST", path: "/v1/auth/devices/end-others", auth: "owner", summary: "Sign out everywhere else." },
@@ -1664,6 +1671,7 @@ export interface EndpointTypes {
   "passkey-login-finish": { input: CeremonyInput; output: SigninOutput };
   "email-link": { input: EmailLinkInput; output: void };
   "email-link-finish": { input: EmailLinkFinishInput; output: SigninOutput };
+  "email-verify": { input: EmailVerifyInput; output: void };
   "recovery-signin": { input: RecoveryInput; output: SigninOutput };
   "sso-start": { input: SSOStartInput; output: SSOStartOutput };
   "app-token": { input: AppTokenInput; output: AppTokenOutput };
@@ -1674,6 +1682,7 @@ export interface EndpointTypes {
   "passkey-remove": { input: void; output: void };
   "recovery-codes-new": { input: void; output: RecoveryCodes };
   "email-address": { input: EmailAddressInput; output: void };
+  "email-verify-resend": { input: void; output: void };
   "signin-devices": { input: void; output: SigninDeviceList };
   "signin-device-end": { input: void; output: void };
   "signin-devices-end-others": { input: void; output: void };

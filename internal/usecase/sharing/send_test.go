@@ -1,6 +1,7 @@
 package sharing_test
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -44,6 +45,44 @@ func TestProfileEmailCannotShadowAnotherAccount(t *testing.T) {
 	}
 	if got := f.shared(t, f.bao); len(got) != 0 {
 		t.Fatalf("the attacker's account received %+v", got)
+	}
+}
+
+// A pending, unverified address on someone else's account never receives a
+// share; it is treated as unclaimed (an invite), and only routes to the
+// account after the owner verifies it.
+func TestPendingEmailDoesNotReceiveShares(t *testing.T) {
+	f := setup(t)
+	squatter, _ := f.Member(t, "squat@acme.dev", account.RoleMember)
+	if err := f.Signin.SetEmail(ctx, squatter, "victim@acme.dev"); err != nil {
+		t.Fatal(err)
+	}
+	sent := f.send(t, "victim@acme.dev")
+	if sent.State != sharingdomain.CopyInvited {
+		t.Fatalf("a pending address must be treated as unclaimed: %+v", sent)
+	}
+	if got := f.shared(t, squatter); len(got) != 0 {
+		t.Fatalf("the squatter's account received %+v", got)
+	}
+	if mail := f.Mail.Last(); mail.To != "victim@acme.dev" {
+		t.Fatalf("the invite goes to the address: %+v", mail)
+	}
+	mails := f.SigninMail.Sent()
+	if len(mails) != 1 {
+		t.Fatalf("verification mails = %+v", mails)
+	}
+	_, tok, ok := strings.Cut(mails[0].Text, "#token=")
+	if !ok {
+		t.Fatalf("no verification link in %q", mails[0].Text)
+	}
+	if err := f.Signin.VerifyEmail(ctx, strings.Fields(tok)[0]); err != nil {
+		t.Fatal(err)
+	}
+	if sent = f.send(t, "victim@acme.dev"); sent.State != sharingdomain.CopySent {
+		t.Fatalf("after verification the address routes to the account: %+v", sent)
+	}
+	if got := f.shared(t, squatter); len(got) != 1 || got[0].State != sharingdomain.ShareRequest {
+		t.Fatalf("verified account's shares = %+v", got)
 	}
 }
 

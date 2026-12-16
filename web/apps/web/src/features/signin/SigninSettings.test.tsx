@@ -52,6 +52,21 @@ describe("Settings → Sign-in", () => {
     expect(screen.getByRole("switch", { name: "Email link" }).getAttribute("aria-checked")).toBe("false");
   });
 
+  it("shows a pending email address and resends its verification email", async () => {
+    const { services, f } = makeServices({
+      "GET /v1/me": () => ({ body: { owner_id: "o", role: "member", email: "old@acme.dev", pending_email: "new@acme.dev" } }),
+      "GET /v1/auth/passkeys": () => ({ body: { passkeys: [] } }),
+      "GET /v1/auth/devices": () => ({ body: { devices: [] } }),
+      "POST /v1/auth/email/verify/resend": () => ({ body: {} }),
+    });
+    renderWith(<SigninSettings />, services);
+    expect(await screen.findByText(/Waiting for you to verify new@acme.dev/)).toBeTruthy();
+    expect(screen.getByText("Sign-in email: old@acme.dev")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Resend verification email" }));
+    expect(await screen.findByText("Verification email sent to new@acme.dev")).toBeTruthy();
+    expect(f.of("POST", "/v1/auth/email/verify/resend")).toHaveLength(1);
+  });
+
   it("shows the server's sign-in methods to admins only", async () => {
     const page = (role: string) =>
       makeServices({

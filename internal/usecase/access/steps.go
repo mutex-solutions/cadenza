@@ -8,17 +8,26 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// newStep stores a step and returns the secret that names it. data is
-// stored as JSON. A binding ties it to the browser that started it.
-func (s *Signin) newStep(ctx context.Context, kind string, account kernel.OwnerID, binding string, data any, ttl time.Duration) (string, error) {
+// makeStep builds a step and its secret. data is stored as JSON. A binding
+// ties it to the browser that started it.
+func (s *Signin) makeStep(kind string, account kernel.OwnerID, binding string, data any, ttl time.Duration) (string, *Step, error) {
 	raw, err := json.Marshal(data)
 	if err != nil {
-		return "", kernel.Internal(err, "encode sign-in step")
+		return "", nil, kernel.Internal(err, "encode sign-in step")
 	}
 	secret := kernel.NewSecret("")
 	now := s.d.Clock.Now()
 	st := &Step{IDHash: kernel.HashSecret(secret), Kind: kind, Account: account, BindingHash: bindingHash(binding),
 		Data: raw, CreatedAt: now, ExpiresAt: now.Add(ttl)}
+	return secret, st, nil
+}
+
+// newStep stores a step and returns the secret that names it.
+func (s *Signin) newStep(ctx context.Context, kind string, account kernel.OwnerID, binding string, data any, ttl time.Duration) (string, error) {
+	secret, st, err := s.makeStep(kind, account, binding, data, ttl)
+	if err != nil {
+		return "", err
+	}
 	return secret, s.d.Store.CreateStep(ctx, st)
 }
 

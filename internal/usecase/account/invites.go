@@ -62,7 +62,8 @@ func (s *Service) Invite(ctx context.Context, actor kernel.OwnerID, in InviteInp
 }
 
 // checkInvite refuses an invite over the daily limit, to an address that
-// stopped invites, or to someone who has an account. It returns the inviter.
+// stopped invites, or to someone who has an account (only a verified email
+// counts; a pending address never blocks an invite). It returns the inviter.
 func (s *Service) checkInvite(ctx context.Context, r Repo, actor kernel.OwnerID, email string, now time.Time) (*Account, error) {
 	n, err := r.CountInvitesSince(ctx, actor, now.Add(-24*time.Hour))
 	if err != nil {
@@ -199,7 +200,8 @@ func (s *Service) StopInvitesTo(ctx context.Context, email string) error {
 }
 
 // AcceptInvite makes the account an invite is for (sign-in's hook): sign-in
-// has checked the person controls email, which must be the invited address.
+// has checked the person controls email, which must be the invited address,
+// so the new account's email is verified at once.
 func (s *Service) AcceptInvite(ctx context.Context, token, email, name string) (*Account, error) {
 	if !s.Public() {
 		return nil, kernel.Conflict("this server is in Local mode, which has no other accounts")

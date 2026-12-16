@@ -3,6 +3,7 @@ import { SourceScope, useShell } from "../../app/shell";
 import { FORM_MAX_WIDTH } from "../../lib/layout";
 import { APPEARANCES, MONO, useTheme } from "../../theme";
 import { SheetItem } from "../../ui/SheetItem";
+import { AccountEmailSection } from "./AccountEmailSection";
 import { DevicesSection } from "./DevicesSection";
 import { NotificationPrefs } from "./NotificationPrefs";
 import { NotificationsSection } from "./NotificationsSection";
@@ -32,6 +33,7 @@ export function SettingsScreen() {
           .filter((s) => sources.conns[s.id]?.signedIn)
           .map((s) => (
             <SourceScope key={s.id} sourceId={s.id}>
+              {sources.conns[s.id]?.client ? <AccountEmailSection /> : null}
               <NotificationsSection title={many ? `Notifications · ${s.name}` : "Notifications"} />
               <NotificationPrefs />
               <DevicesSection title={many ? `Devices · ${s.name}` : "Devices"} />

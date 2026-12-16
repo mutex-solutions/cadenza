@@ -100,6 +100,9 @@ func TestSSORefusals(t *testing.T) {
 	if err := e.sg.SetEmail(ctx, e.owner.Owner, "boss@acme.dev"); err != nil {
 		t.Fatal(err)
 	}
+	if err := e.sg.VerifyEmail(ctx, verifyToken(t, e.SigninMail)); err != nil {
+		t.Fatal(err)
+	}
 	e.sso.claims.Email, e.sso.claims.Subject = "boss@acme.dev", "sub-boss"
 	_, _, err = ssoRound(t, e, browser(), "", "good-code")
 	wantKind(t, err, kernel.KindConflict) // never matched by email alone
@@ -107,6 +110,29 @@ func TestSSORefusals(t *testing.T) {
 	if err != nil || g.Device.Account != e.owner.Owner {
 		t.Fatalf("signed in, the owner connects their SSO account: %+v %v", g, err)
 	}
+}
+
+// A pending, unverified claim on an address never blocks the provider-verified
+// person from joining, and the squatter cannot verify it afterwards.
+func TestPendingEmailDoesNotBlockSSOFirstSignIn(t *testing.T) {
+	e := newSigninEnv(t)
+	withSSO(t, e)
+	if err := e.sg.SetEmail(ctx, e.owner.Owner, "mai@acme.dev"); err != nil {
+		t.Fatal(err)
+	}
+	tok := verifyToken(t, e.SigninMail)
+	g, _, err := ssoRound(t, e, browser(), "", "good-code")
+	if err != nil {
+		t.Fatalf("SSO first sign-in by the real owner: %v", err)
+	}
+	if g.Device.Account == e.owner.Owner {
+		t.Fatal("the SSO sign-in must not join the pending squatter's account")
+	}
+	acct, err := e.Store.Access().Account(ctx, g.Device.Account)
+	if err != nil || acct.Email != "mai@acme.dev" {
+		t.Fatalf("new SSO account = %+v %v", acct, err)
+	}
+	wantKind(t, e.sg.VerifyEmail(ctx, tok), kernel.KindConflict)
 }
 
 func TestSSOOnlyKeepsTheOwnersRecovery(t *testing.T) {

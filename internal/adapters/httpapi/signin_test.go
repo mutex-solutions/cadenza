@@ -31,7 +31,7 @@ type browserHarness struct {
 func newBrowser(t *testing.T) *browserHarness {
 	t.Helper()
 	e := testkit.New(t)
-	api := httpapi.New(httpapi.Deps{Access: e.Access, Signin: e.Signin, Library: e.Library, Sharing: e.Sharing, Permission: e.Permission, Files: e.Files,
+	api := httpapi.New(httpapi.Deps{Access: e.Access, Signin: e.Signin, Accounts: e.Accounts, Library: e.Library, Sharing: e.Sharing, Permission: e.Permission, Files: e.Files,
 		Catalog: e.Catalog, Notify: e.Notify, Events: e.Store.Events(), Bus: e.Bus, Clock: e.Clock,
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Version: "test", MinCLIVersion: "0.1.0", SecureCookies: true,
 		WebOrigins: []string{webOrigin}})
@@ -144,6 +144,15 @@ func TestEmailLinkIsBoundToTheBrowser(t *testing.T) {
 	if err := b.Signin.SetEmail(ctx, p.Owner, "me@example.com"); err != nil {
 		t.Fatal(err)
 	}
+	sent := b.SigninMail.Sent()
+	if len(sent) != 1 || !strings.Contains(sent[0].Text, access.EmailVerifyPath) {
+		t.Fatalf("verification mail = %+v", sent)
+	}
+	_, tok, _ := strings.Cut(sent[0].Text, "#token=")
+	tok = strings.Fields(tok)[0]
+	if res := b.do(t, "POST", "/v1/auth/email/verify", spec.EmailVerifyInput{Token: tok}, nil); res.StatusCode != 200 {
+		t.Fatalf("verify email: %d", res.StatusCode)
+	}
 	known := b.do(t, "POST", "/v1/auth/email", spec.EmailLinkInput{Email: "me@example.com"}, nil)
 	unknown := b.do(t, "POST", "/v1/auth/email", spec.EmailLinkInput{Email: "nobody@example.com"}, nil)
 	if unknown.StatusCode != 200 || known.StatusCode != 200 {
@@ -153,12 +162,41 @@ func TestEmailLinkIsBoundToTheBrowser(t *testing.T) {
 	if bind == nil || !bind.HttpOnly {
 		t.Fatalf("asking for a link sets the sign-in cookie: %+v", bind)
 	}
-	sent := b.SigninMail.Sent()
-	_, tok, _ := strings.Cut(sent[0].Text, "#token=")
+	sent = b.SigninMail.Sent()
+	if len(sent) != 2 || !strings.Contains(sent[1].Text, access.EmailLinkPath) {
+		t.Fatalf("sign-in mail = %+v", sent)
+	}
+	_, tok, _ = strings.Cut(sent[1].Text, "#token=")
 	tok = strings.Fields(tok)[0]
 	res := b.anotherBrowserFinish(t, tok)
 	if res.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("another browser can't use the link: %d", res.StatusCode)
+	}
+}
+
+func TestEmailVerificationShowsPendingOverHTTP(t *testing.T) {
+	b := newBrowser(t)
+	if res := b.do(t, "POST", "/v1/auth/login", spec.LoginInput{Password: "correct horse battery"}, nil); res.StatusCode != 200 {
+		t.Fatalf("login: %d", res.StatusCode)
+	}
+	csrf := b.cookie("__Host-cadenza_csrf").Value
+	headers := map[string]string{httpapi.HeaderCSRF: csrf}
+	if res := b.do(t, "POST", "/v1/auth/email-address", spec.EmailAddressInput{Email: "new@example.com"}, headers); res.StatusCode != 200 {
+		t.Fatalf("email-address: %d", res.StatusCode)
+	}
+	res := b.do(t, "GET", "/v1/me", nil, nil)
+	var me spec.Me
+	if err := json.NewDecoder(res.Body).Decode(&me); err != nil {
+		t.Fatal(err)
+	}
+	if me.Email != "" || me.PendingEmail != "new@example.com" {
+		t.Fatalf("me with pending email = %+v", me)
+	}
+	if res := b.do(t, "POST", "/v1/auth/email/verify/resend", nil, headers); res.StatusCode != 200 {
+		t.Fatalf("resend: %d", res.StatusCode)
+	}
+	if sent := b.SigninMail.Sent(); len(sent) != 2 || sent[1].To != "new@example.com" {
+		t.Fatalf("verification mails = %+v", sent)
 	}
 }
 

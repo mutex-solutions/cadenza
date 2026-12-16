@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeServices, renderWith } from "../../app/test/helpers.tsx";
 import { EmailLinkPage } from "./EmailLinkPage.tsx";
 import { SigninPage } from "./SigninPage.tsx";
+import { VerifyEmailPage } from "./VerifyEmailPage.tsx";
 import { stubPasskeys } from "./webauthn.fake.ts";
 
 const methods = { passkey: true, email_link: true, password: false, sso: { name: "Acme SSO" } };
@@ -130,5 +131,30 @@ describe("email link page", () => {
     renderWith(<EmailLinkPage onDone={() => {}} />, services);
     expect(await screen.findByText("this sign-in was started in another browser")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Back to sign in" })).toBeTruthy();
+  });
+});
+
+describe("email verification page", () => {
+  it("uses the token from the fragment once and drops it from the address", async () => {
+    history.replaceState(null, "", "/account/verify-email#token=tok1");
+    const { services, f } = makeServices({ "POST /v1/auth/email/verify": () => ({ body: {} }) });
+    renderWith(<VerifyEmailPage />, services);
+    expect(await screen.findByRole("heading", { name: "Email verified" })).toBeTruthy();
+    expect(f.of("POST", "/v1/auth/email/verify")[0]!.body).toEqual({ token: "tok1" });
+    expect(location.hash).toBe("");
+    expect(screen.getByRole("link", { name: "Open Cadenza" })).toBeTruthy();
+  });
+
+  it("explains a verification link that doesn't work", async () => {
+    history.replaceState(null, "", "/account/verify-email#token=old");
+    const { services } = makeServices({
+      "POST /v1/auth/email/verify": () => ({
+        status: 401,
+        body: { error: { kind: "unauthorized", message: "this verification link expired" } },
+      }),
+    });
+    renderWith(<VerifyEmailPage />, services);
+    expect(await screen.findByText("this verification link expired")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Back to Cadenza" })).toBeTruthy();
   });
 });

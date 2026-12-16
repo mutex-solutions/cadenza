@@ -28,13 +28,14 @@ type AccessRequest struct {
 }
 
 type Account struct {
-	ID          string
-	Email       string
-	Name        string
-	Role        string
-	CreatedAt   int64
-	SuspendedAt sql.NullInt64
-	RoleFromSso bool
+	ID           string
+	Email        string
+	Name         string
+	Role         string
+	CreatedAt    int64
+	SuspendedAt  sql.NullInt64
+	RoleFromSso  bool
+	PendingEmail string
 }
 
 type AccountReport struct {

@@ -31,13 +31,13 @@ func (s *Store) Archive() account.Archive { return archive{s} }
 var _ account.Repo = (*repo)(nil)
 
 func accountOf(a db.Account) *account.Account {
-	return &account.Account{ID: kernel.OwnerID(a.ID), Email: a.Email, Name: a.Name, Role: a.Role, CreatedAt: tm(a.CreatedAt),
-		SuspendedAt: nullTime(a.SuspendedAt)}
+	return &account.Account{ID: kernel.OwnerID(a.ID), Email: a.Email, PendingEmail: a.PendingEmail, Name: a.Name, Role: a.Role,
+		CreatedAt: tm(a.CreatedAt), SuspendedAt: nullTime(a.SuspendedAt)}
 }
 
 func (r *repo) CreateAccount(ctx context.Context, a *account.Account) error {
-	return wrap(r.q.CreateAccount(ctx, db.CreateAccountParams{ID: string(a.ID), Email: a.Email, Name: a.Name, Role: a.Role,
-		RoleFromSso: false, CreatedAt: ms(a.CreatedAt)}), "create account")
+	return wrap(r.q.CreateAccount(ctx, db.CreateAccountParams{ID: string(a.ID), Email: a.Email, PendingEmail: a.PendingEmail,
+		Name: a.Name, Role: a.Role, RoleFromSso: false, CreatedAt: ms(a.CreatedAt)}), "create account")
 }
 
 func (r *repo) GetAccount(ctx context.Context, id kernel.OwnerID) (*account.Account, error) {

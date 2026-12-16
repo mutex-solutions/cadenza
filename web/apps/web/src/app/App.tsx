@@ -3,7 +3,7 @@ import { appRequest } from "@cadenza/app-state";
 import { ApiError, type Output } from "@cadenza/app-transport";
 import { S } from "@cadenza/strings";
 import { ErrorText } from "@cadenza/ui-web";
-import { AppConsent, EmailLinkPage, Login, PasskeyBanner, SigninPage } from "../features/signin/index.ts";
+import { AppConsent, EmailLinkPage, Login, PasskeyBanner, SigninPage, VerifyEmailPage } from "../features/signin/index.ts";
 import { KeyProvider } from "./keys.tsx";
 import { matchRoute } from "./registry.ts";
 import { usePath } from "./router.tsx";
@@ -33,7 +33,15 @@ function remembered(): boolean {
 }
 
 export function App() {
-  const match = matchRoute(ROUTES, usePath());
+  const path = usePath();
+  if (path === "/account/verify-email") {
+    return (
+      <main id="main" className="legacy">
+        <VerifyEmailPage />
+      </main>
+    );
+  }
+  const match = matchRoute(ROUTES, path);
   if (match?.route.public) {
     const Screen = match.route.component;
     return (

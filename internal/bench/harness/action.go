@@ -145,8 +145,8 @@ const signinReason = "a sign-in step: needs a passkey, an inbox, an SSO provider
 
 func init() {
 	for _, name := range []string{"signin-methods", "passkey-login-start", "passkey-login-finish", "email-link", "email-link-finish",
-		"recovery-signin", "sso-start", "app-token", "app-code", "passkeys", "passkey-add-start", "passkey-add-finish",
-		"passkey-remove", "recovery-codes-new", "email-address", "signin-devices", "signin-device-end",
+		"email-verify", "recovery-signin", "sso-start", "app-token", "app-code", "passkeys", "passkey-add-start", "passkey-add-finish",
+		"passkey-remove", "recovery-codes-new", "email-address", "email-verify-resend", "signin-devices", "signin-device-end",
 		"signin-devices-end-others", "security-log", "signin-settings", "signin-settings-set"} {
 		Unmeasured[name] = signinReason
 	}

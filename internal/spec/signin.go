@@ -191,9 +191,15 @@ type SSOSettings struct {
 	Only         bool     `json:"only,omitempty"`
 }
 
-// EmailAddressInput sets the signed-in account's email for sign-in links.
+// EmailAddressInput asks to make an address the signed-in account's email for
+// sign-in links and sharing. It becomes identity only after verification.
 type EmailAddressInput struct {
 	Email string `json:"email"`
+}
+
+// EmailVerifyInput proves a pending email address with the token from its email.
+type EmailVerifyInput struct {
+	Token string `json:"token"`
 }
 
 // AppCodeInput asks for a one-time code for the app that opened this

@@ -1,13 +1,14 @@
 -- Accounts, invites, quotas, reports and the admins' log (package account).
 
 -- name: CreateAccount :exec
-INSERT INTO accounts (id, email, name, role, role_from_sso, created_at, suspended_at)
-VALUES (sqlc.arg(id), sqlc.arg(email), sqlc.arg(name), sqlc.arg(role), sqlc.arg(role_from_sso), sqlc.arg(created_at), NULL);
+INSERT INTO accounts (id, email, pending_email, name, role, role_from_sso, created_at, suspended_at)
+VALUES (sqlc.arg(id), sqlc.arg(email), sqlc.arg(pending_email), sqlc.arg(name), sqlc.arg(role), sqlc.arg(role_from_sso), sqlc.arg(created_at), NULL);
 
 -- name: GetAccount :one
 SELECT * FROM accounts WHERE id = sqlc.arg(id);
 
 -- name: GetAccountByEmail :one
+-- Only verified addresses live in email; a pending address never matches.
 SELECT * FROM accounts WHERE email = sqlc.arg(email) AND email <> '';
 
 -- name: ListAccounts :many

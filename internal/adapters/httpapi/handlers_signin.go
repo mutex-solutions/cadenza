@@ -40,6 +40,13 @@ func (a *API) signinHandlers() map[string]handler {
 			}
 			return a.signedIn(w)(sg().EmailLinkFinish(r.Context(), a.client(w, r, false), in.Token))
 		},
+		"email-verify": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
+			var in spec.EmailVerifyInput
+			if err := decode(r, &in); err != nil {
+				return err
+			}
+			return done(w, sg().VerifyEmail(r.Context(), in.Token))
+		},
 		"recovery-signin": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
 			var in spec.RecoveryInput
 			if err := decode(r, &in); err != nil {
@@ -87,6 +94,9 @@ func (a *API) signinAccountHandlers() map[string]handler {
 				return err
 			}
 			return done(w, sg().SetEmail(r.Context(), p.Owner, in.Email))
+		},
+		"email-verify-resend": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+			return done(w, sg().ResendVerification(r.Context(), p.Owner))
 		},
 		"signin-devices": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			return respond(w)(specmap.Result(specmap.SigninDeviceListToSpec)(sg().Devices(r.Context(), p)))
