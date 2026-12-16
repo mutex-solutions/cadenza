@@ -1,10 +1,23 @@
 # Security
 
+## Supported versions
+
+| Version | Supported |
+|---|---|
+| v0.2 line (`0.2.x`) | Yes — security fixes are made here |
+| `0.1.x` and earlier | No — upgrade to v0.2 |
+
+Only the latest minor release line receives fixes. The server tells older CLIs and phone apps the minimum version
+it serves (`CADENZA_MIN_CLI_VERSION`, `CADENZA_MIN_APP_VERSION`); see [RELEASING.md](RELEASING.md#deprecation-policy).
+
 ## Trust model
 
-- **One owner per workspace.** On a server in Local mode (and every server today) the owner logs in with a password
-  (argon2id). Web sessions are random tokens stored as SHA-256 hashes, sent as an HttpOnly, SameSite=Lax cookie (or
-  a Bearer token from the Android app). Servers with many accounts are described [below](#servers-with-many-accounts).
+- **Local mode** is one owner's server on a private network. First-run setup needs the one-time token from the
+  server's log unless it is opened on the server's own computer. A new browser or phone asks to connect and is
+  approved once from a trusted device (or with `cadenza-server device approve`), and the owner password signs in
+  only on the server's own computer. Web sessions are random tokens stored as SHA-256 hashes, sent as an HttpOnly,
+  SameSite cookie (or a Bearer token from a phone app). Servers with accounts are described
+  [below](#servers-with-many-accounts).
 - **Machines** are paired once with a short code the owner types into the app. A machine key can only create
   session keys for that machine. Removing a machine stops its keys at once and ends the access given to it and its
   sessions.
@@ -12,14 +25,18 @@
   be revoked one by one. Revoking is final: it ends the session's grants and closes its open requests.
 - **What an agent reads** follows the owner's access level (default: everything agents made on its own machine, as
   in v0.1), per-artifact rules, Hidden, and explicit grants. Anything else it must ask for, and the owner approves
-  in the app; a notification never approves. Hidden artifacts look exactly like ids that don't exist. Every endpoint
-  an agent can call declares its guard, and a test fails if one doesn't. The rules: [docs/permissions.md](docs/permissions.md).
+  in the app; a notification never approves. Hidden artifacts the agent has no covering grant or explicit rule for
+  (and that are not its own work) look exactly like ids that don't exist. Every endpoint an agent can call declares
+  its guard, and a test fails if one doesn't. The rules: [docs/permissions.md](docs/permissions.md).
 - **Reading never gives writing.** Only the session that holds a thread can add to it.
 - Agents running as the same system user on one machine can read each other's keys. Use separate users when that
   matters. The real boundary is the machine key; the agent kind (`claude-code`, `codex`) is a label, not a proof.
-- **Files** never pass through the server. It signs short-lived upload and download links (5 minutes) for
-  S3-compatible storage, and signs a download link only for a file of a thread the caller can read. Uploads carry a
-  signed SHA-256 checksum, so storage rejects bytes that don't match.
+- **Files** with S3-compatible storage never pass through the server: it signs short-lived upload and download
+  links (5 minutes) and signs a download link only for a file of a thread the caller can read; uploads carry a
+  signed SHA-256 checksum, so storage rejects bytes that don't match. In trial mode files are kept on the server's
+  local disk under `CADENZA_DATA_DIR` and served by the server through the same short-lived signed links. In either
+  mode, whoever operates the server, database or bucket can read the stored files; a stored file becomes an
+  account's only after that account proves it uploaded the bytes (see [files and uploads](docs/self-hosting.md)).
 
 ## What an agent can show
 
@@ -35,14 +52,25 @@
 
 ## Notifications
 
-Notifications carry the agent, the machine and the agent's short title, never the work itself. An access request's
-notification carries neither the artifact's title nor the agent's reason. Android notifications go through Expo or
-Firebase using the self-hoster's own credentials.
+Notifications carry the agent, the machine and the agent's short title (private titles are on by default and keep
+agent text off lock screens); they never carry the work itself. An access request's notification carries neither
+the artifact's title nor the agent's reason.
+
+- **Configured official iOS and Android app builds** use the Cadenza push relay at `https://push.mutex.solutions`,
+  run by Mutex Solutions, unless the server turns it off. At registration the app sends the relay its native push
+  token, platform and this server's relay id to obtain a sealed handle; the server sends the relay only that
+  handle, the notification kind, an artifact id and a badge count, signed with the server's key. The relay never
+  sees notification titles or text, and the phone fetches details from the server. The release APK attached to
+  releases is built without a Firebase client configuration, so it does not receive push notifications.
+  Self-hosters can set `CADENZA_PUSH_RELAY=off` or run their own relay with their own app build.
+- **Android apps built with the self-hoster's own Expo/Firebase project** send through Expo or Firebase using the
+  self-hoster's own credentials only when the server sets `CADENZA_PUSH_RELAY=off`; the app prefers the relay
+  whenever the server offers it, even with its own Firebase/Expo configuration present.
+- **Browsers and clients registering a UnifiedPush endpoint** send directly to the browser vendor's push service or
+  the user's distributor; push endpoints are checked to be public push services and are never sent to private or
+  loopback addresses. The shipped phone apps do not register a UnifiedPush distributor in this release.
 
 ## Servers with many accounts
-
-> **Lands with v0.2.x** (planned for v0.2.2, Public mode). This section describes the design; check it against the
-> release that ships Public mode.
 
 A server in **Public mode** has sign-in and more than one account. It is meant for teams, companies and share hosts.
 What protects people on it:
@@ -55,12 +83,14 @@ What protects people on it:
   actions go to the security log.
 - **Sign-in:** passkeys first, one-time email links, company SSO through OpenID Connect (authorization code with
   PKCE, `state` and `nonce`, full ID token checks; accounts matched by issuer and subject, never by email alone).
-  Passwords are off unless an admin turns them on, and then need a passkey or a second factor. Roles are re-read
-  from the identity provider at every sign-in and renewal, so a leaver loses access the day they are removed. See
+  Passwords are off unless an admin turns them on, and then need a passkey as a second step. Roles and membership
+  are re-read from the identity provider at every SSO sign-in, not when a token is renewed; SSO sessions end after
+  12 hours without use and last at most 7 days, after which the provider is asked again. See
   [docs/sso-keycloak.md](docs/sso-keycloak.md).
 - **Sessions:** HttpOnly, Secure, SameSite cookies with CSRF protection and a new session after sign-in; phones get
   a short access token and a refresh token that rotates on every use (reuse signs that device out everywhere).
-  Everyone can see and end their signed-in devices; a new device is notified.
+  Everyone can see and end their signed-in devices; a new device is notified. A device handed to an app ends with
+  the sign-in it came from.
 - **Limits:** sign-in attempts are rate limited per account and per address, and replies never reveal whether an
   account exists. Quotas per account. Invites are limited per account per day, and every invite email has a link to
   stop all invites to that address.
@@ -68,17 +98,20 @@ What protects people on it:
   recipient accepts once, always (a contact), declines, or blocks and reports. Senders never learn of a decline or a
   block. Requests never push.
 - **Public pages** (`/p/`) are frozen read-only copies with a strict content policy, `noindex` by default, an
-  optional expiry, and Report this page. See [docs/share-hosts.md](docs/share-hosts.md).
+  optional expiry, and **Report this page**. See [docs/share-hosts.md](docs/share-hosts.md).
+- **Email verification**: an email address identifies an account only after the person opens its verification
+  link; shares, invites and email-link sign-in never route to a pending address.
 
 What the operator of a Public server should know:
 
 - **The operator can technically read stored data.** Content is not end-to-end encrypted. Whoever runs the server,
-  its database or its bucket can read what is stored there; admin roles in the app don't change that. Tell your
-  users who operates the server.
-- **Run it over HTTPS only**, with `CADENZA_PUBLIC_URL` set to the public `https` address. Secure cookies and
+  its database or its bucket can read what is stored there (including files kept on local disk in trial mode);
+  admin roles in the app don't change that. Tell your users who operates the server.
+- **Set `CADENZA_MODE=public` explicitly** for a Public deployment; a fresh database starts in Local mode without
+  it. **Run it over HTTPS only**, with `CADENZA_PUBLIC_URL` set to the public `https` address. Secure cookies and
   passkeys depend on it.
-- **Keep the number of admins small**, and use SSO only on company servers so leavers lose access with their
-  company login.
+- **Keep the number of admins small**, and use SSO only on company servers so leavers lose access when their
+  company login is removed (at their next SSO sign-in or when the session expires).
 - **Backups contain every account** and their secrets' hashes. Store them as privately as the server
   ([docs/backups.md](docs/backups.md)).
 - Use Postgres and watch `/metrics` and the security log ([docs/limits.md](docs/limits.md)).
@@ -94,4 +127,9 @@ publish `checksums.txt`, which `cadenza upgrade` checks. Releases are not signed
 
 Report vulnerabilities privately through
 [GitHub security advisories](https://github.com/mutex-solutions/cadenza/security/advisories/new).
-Do not open a public issue. Include a description, steps to reproduce, and the impact.
+Do not open a public issue. If you cannot use GitHub advisories, email **security@mutex.solutions** with the same
+information. Include a description, steps to reproduce, and the impact.
+
+We aim to acknowledge reports within 3 business days, give an initial assessment within 10 business days, and
+coordinate disclosure after a fix is available. Please give us a reasonable time to fix the issue before
+publishing details.
