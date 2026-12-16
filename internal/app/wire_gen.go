@@ -13,6 +13,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/markdown"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/usecase"
+	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 	"log/slog"
 )
 
@@ -49,6 +50,8 @@ func initialize(ctx context.Context, cfg Config, version Version, log *slog.Logg
 	}
 	archive := infrastructure.AccountArchive(database)
 	blobStore := infrastructure.BlobStore(blobs)
+	repo := infrastructure.FilesRepo(database)
+	dropper := files.NewDropper(repo, blobStore)
 	sharingStore := infrastructure.SharingStore(database)
 	sharingTakedowns := usecase.NewTakedowns(sharingStore, clock)
 	accountPorts := usecase.AccountPorts{
@@ -57,6 +60,7 @@ func initialize(ctx context.Context, cfg Config, version Version, log *slog.Logg
 		Mailer:   mailer,
 		Archive:  archive,
 		Blobs:    blobStore,
+		Sweeper:  dropper,
 		Remover:  sharingTakedowns,
 		Clock:    clock,
 		Log:      log,
@@ -89,8 +93,7 @@ func initialize(ctx context.Context, cfg Config, version Version, log *slog.Logg
 	}
 	signin := usecase.NewSignin(settings2, signinPorts)
 	libraryStore := infrastructure.LibraryStore(database)
-	repo := infrastructure.FilesRepo(database)
-	filesService := usecase.NewFiles(repo, blobStore, clock, service)
+	filesService := usecase.NewFiles(repo, blobStore, clock, service, dropper)
 	catalogdomainRepo := infrastructure.CatalogRepo(database)
 	renderer := markdown.New()
 	catalogService := usecase.NewCatalog(catalogdomainRepo, renderer, clock)

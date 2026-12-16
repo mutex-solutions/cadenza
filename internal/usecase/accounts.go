@@ -17,6 +17,9 @@ type AccountPorts struct {
 	Mailer   account.Mailer
 	Archive  account.Archive
 	Blobs    files.BlobStore
+	// Sweeper removes import blobs no owner holds any more, under the
+	// locks uploads use.
+	Sweeper *files.Dropper
 	// Remover takes down reported copies (the sharing context).
 	Remover account.Remover
 	Clock   kernel.Clock
@@ -28,7 +31,7 @@ type AccountPorts struct {
 func NewAccount(ctx context.Context, s Settings, p AccountPorts) (*account.Service, error) {
 	bytes, _ := p.Blobs.(account.Blobs) // disk and S3 storage both read and write bytes
 	svc := account.NewService(account.Deps{Store: p.Store, Settings: p.Settings, Mailer: p.Mailer, Archive: p.Archive,
-		Blobs: bytes, Remover: p.Remover, Clock: p.Clock, Config: s.Account})
+		Blobs: bytes, Sweeper: p.Sweeper, Remover: p.Remover, Clock: p.Clock, Config: s.Account})
 	if err := svc.Load(ctx); err != nil {
 		return nil, fmt.Errorf("accounts: %w", err)
 	}

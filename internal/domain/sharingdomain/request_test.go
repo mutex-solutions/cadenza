@@ -19,6 +19,19 @@ func TestPublishRequestDecidesOnce(t *testing.T) {
 	}
 }
 
+func TestPublishRequestClaimsAllowOnce(t *testing.T) {
+	r := &PublishRequest{Status: RequestOpen}
+	if err := r.ClaimAllow(now); err != nil || r.Status != RequestPublishing || !r.DecidedAt.Equal(now) {
+		t.Fatalf("claim: %+v %v", r, err)
+	}
+	if err := r.ClaimAllow(now); !kernel.Is(err, kernel.KindConflict) {
+		t.Fatalf("claimed twice: %v", err)
+	}
+	if err := r.Decide(PublishDeny, now); !kernel.Is(err, kernel.KindConflict) {
+		t.Fatalf("deny after claim: %v", err)
+	}
+}
+
 func TestCheckOpenLimitsEachSession(t *testing.T) {
 	open := make([]PublishRequest, MaxOpenPerSession)
 	for i := range open {

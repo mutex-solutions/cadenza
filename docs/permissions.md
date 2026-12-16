@@ -103,7 +103,9 @@ removal's own transaction, each with an event:
 - removing a machine removes the grants to the machine and to each of its
   sessions, and closes its sessions' open access requests. Its sessions stop
   working with it: their keys are refused, they can't ask, and nothing can be
-  granted to them.
+  granted to them. An artifact whose rule named the machine becomes
+  owner-only: the rule covered no one else, and falling back to the level
+  could open it wider.
 
 A machine is never written back whole from a copy read earlier: the last-used
 time, the name and the key each change on their own, and only while the
