@@ -21,8 +21,8 @@ const PENDING: PendingUpload = {
   ],
 };
 
-function shellWith(ids: { id: string; name: string; signedIn: boolean }[]) {
-  const clients = new Map(ids.map((s) => [s.id, fakeClient()]));
+function shellWith(ids: { id: string; name: string; signedIn: boolean }[], handlers: Parameters<typeof fakeClient>[0] = {}) {
+  const clients = new Map(ids.map((s) => [s.id, fakeClient(handlers)]));
   const shell = fakeShell({
     sources: {
       list: ids.map((s) => ({ id: s.id, name: s.name, url: `https://${s.id}.test` })),
@@ -62,7 +62,7 @@ describe("UploadSheet", () => {
     read.mockResolvedValue(items);
     const refs = [{ sha256: "s", size: 1, type: "application/pdf", name: "spec.pdf" }];
     upload.mockResolvedValue(refs);
-    publish.mockResolvedValue({ artifact_id: "new1" });
+    publish.mockResolvedValue({ artifact_id: "new1", rule: "owner", hidden: false });
     const p = props();
     await renderInApp(<UploadSheet pending={PENDING} {...p} />, { shell });
     await fireEvent.press(screen.getByRole("button", { name: "Upload" }));
@@ -76,6 +76,7 @@ describe("UploadSheet", () => {
       expect.stringMatching(/^phone-/),
     );
     expect(shell.toast).toHaveBeenCalledWith("Uploaded");
+    expect(client("a").call).not.toHaveBeenCalled();
     expect(p.onDone).toHaveBeenCalledWith("a", "new1");
   });
   it("shows progress while uploading", async () => {
@@ -98,7 +99,7 @@ describe("UploadSheet", () => {
     ]);
     read.mockResolvedValue([]);
     upload.mockResolvedValue([]);
-    publish.mockResolvedValue({ artifact_id: "new2" });
+    publish.mockResolvedValue({ artifact_id: "new2", rule: "owner", hidden: false });
     const p = props();
     await renderInApp(<UploadSheet pending={PENDING} {...p} />, { shell });
     expect(screen.getByRole("radio", { name: "To: Home" }).props.accessibilityState.checked).toBe(true);
@@ -136,7 +137,7 @@ describe("UploadSheet", () => {
     const photo = { data: new Blob(["img"]), name: "photo-1.webp", type: "image/webp" };
     read.mockResolvedValue([]);
     upload.mockResolvedValue([]);
-    publish.mockResolvedValue({ artifact_id: "n" });
+    publish.mockResolvedValue({ artifact_id: "n", rule: "owner", hidden: false });
     await renderInApp(<UploadSheet pending={{ files: [], photos: [photo] }} {...props()} />, { shell });
     expect(screen.getByText("photo-1.webp")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Upload" }));
@@ -161,7 +162,7 @@ describe("UploadSheet", () => {
         server.set(retryId, "new3");
         throw new Error("connection lost");
       }
-      return { artifact_id: server.get(retryId)! };
+      return { artifact_id: server.get(retryId)!, rule: "owner", hidden: false };
     });
     const p = props();
     await renderInApp(<UploadSheet pending={PENDING} {...p} />, { shell });
@@ -174,5 +175,20 @@ describe("UploadSheet", () => {
     expect(seen[0]).toMatch(/^phone-/);
     expect(seen[1]).toBe(seen[0]);
     expect(server.size).toBe(1);
+  });
+  it("applies Only you separately and warns when an older server ignores the audience", async () => {
+    const { shell, client } = shellWith([{ id: "a", name: "Home", signedIn: true }], { "artifact-access-set": () => ({}) });
+    read.mockResolvedValue([]);
+    upload.mockResolvedValue([]);
+    publish.mockResolvedValue({ artifact_id: "old1" });
+    const p = props();
+    await renderInApp(<UploadSheet pending={PENDING} {...p} />, { shell });
+    await fireEvent.press(screen.getByRole("button", { name: "Upload" }));
+    await waitFor(() => expect(p.onDone).toHaveBeenCalledWith("a", "old1"));
+    expect(client("a").call).toHaveBeenCalledWith("artifact-access-set", {
+      params: { id: "old1" },
+      body: { rule: "owner", hidden: false },
+    });
+    expect(shell.toast).toHaveBeenCalledWith(expect.stringMatching(/older/));
   });
 });

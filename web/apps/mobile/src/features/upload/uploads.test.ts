@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createClient } from "@cadenza/app-transport";
-import { fileLine, publishUpload, storedType, uploadRetryId, uploadTitle } from "./uploads";
+import { fileLine, publishUpload, storedType, uploadIsOwnerOnly, uploadRetryId, uploadTitle } from "./uploads";
 
 describe("storedType", () => {
   it.each([
@@ -29,7 +29,10 @@ describe("upload sheet lines", () => {
 
 describe("publishUpload", () => {
   it("publishes the stored files as one artifact with this source's token", async () => {
-    const fetchFn = vi.fn(async () => new Response(JSON.stringify({ artifact_id: "a1", post_id: "p1", version: 1 }), { status: 200 }));
+    const fetchFn = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ artifact_id: "a1", post_id: "p1", version: 1, rule: "owner", hidden: false }), { status: 200 }),
+    );
     const client = createClient({ baseUrl: "https://cz.example.com", token: () => "tok" });
     const out = await publishUpload(
       client,
@@ -40,6 +43,7 @@ describe("publishUpload", () => {
       fetchFn as typeof fetch,
     );
     expect(out.artifact_id).toBe("a1");
+    expect(uploadIsOwnerOnly(out)).toBe(true);
     const [url, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("https://cz.example.com/v1/artifacts/uploads");
     expect((init.headers as Record<string, string>).Authorization).toBe("Bearer tok");
@@ -50,6 +54,12 @@ describe("publishUpload", () => {
       rule: "owner",
       hidden: false,
     });
+  });
+  it("treats a response without the echoed owner rule as not applied", () => {
+    expect(uploadIsOwnerOnly({ artifact_id: "a" })).toBe(false);
+    expect(uploadIsOwnerOnly({ artifact_id: "a", rule: "owner", hidden: false })).toBe(true);
+    expect(uploadIsOwnerOnly({ artifact_id: "a", rule: "owner", hidden: true })).toBe(false);
+    expect(uploadIsOwnerOnly({ artifact_id: "a", rule: "agents", hidden: false })).toBe(false);
   });
   it("turns an error answer into the server's message", async () => {
     const fetchFn = vi.fn(async () => new Response(JSON.stringify({ error: { kind: "invalid", message: "No files" } }), { status: 400 }));

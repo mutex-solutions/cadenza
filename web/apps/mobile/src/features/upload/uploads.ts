@@ -31,16 +31,23 @@ export function uploadTitle(files: PendingFile[]): string {
   return files.length > 1 ? `${first} and ${files.length - 1} more` : first;
 }
 
-/** What publishing an upload returns: the new artifact. */
+/** What publishing an upload returns: the new artifact and its audience echo. */
 export interface Published {
   artifact_id: string;
-}
-
-/** Who can read an upload: the subject and rule are stored with the upload. */
-interface UploadAudience {
-  rule: "follow" | "owner" | "machine" | "agents";
+  rule?: string;
   machine_id?: string;
   hidden?: boolean;
+}
+
+/** Who can read an upload: the phone always creates it as only you. */
+interface UploadAudience {
+  rule: "owner";
+  hidden: boolean;
+}
+
+/** uploadIsOwnerOnly reports whether the server echoed the only-you audience the phone asked for. */
+export function uploadIsOwnerOnly(out: Published): boolean {
+  return out.rule === "owner" && !out.machine_id && !out.hidden;
 }
 
 /** A new retry id for one upload; repeating it after a failed answer finds the first artifact. */
@@ -70,8 +77,7 @@ export async function publishUpload(
       files,
       retry_id: retryId,
       rule: audience.rule,
-      machine_id: audience.machine_id,
-      hidden: audience.hidden ?? false,
+      hidden: audience.hidden,
     }),
   });
   if (!res.ok) throw await errorFromResponse(res);
