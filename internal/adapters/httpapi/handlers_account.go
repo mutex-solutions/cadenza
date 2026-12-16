@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"errors"
 	"io"
 	"net/http"
 	"os"
@@ -12,8 +13,13 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
-// maxImport is the largest export an import takes.
-const maxImport = 4 << 30
+// maxImport is the largest export an import takes. uploadReadTimeout gives a
+// slow import an hour to finish; the server's ReadTimeout stops a body after
+// a minute otherwise.
+const (
+	maxImport         = 4 << 30
+	uploadReadTimeout = time.Hour
+)
 
 // accountHandlers serve modes and accounts (ADR-0011). GuardAdmin calls are
 // checked in wrap before they get here.
@@ -148,6 +154,16 @@ func (a *API) export(w http.ResponseWriter, r *http.Request, p *accessdomain.Pri
 	return nil
 }
 
+// extendUploadDeadline gives a large or slow upload an hour instead of the
+// server's one-minute ReadTimeout. Test recorders can't set deadlines.
+func extendUploadDeadline(w http.ResponseWriter) error {
+	err := http.NewResponseController(w).SetReadDeadline(time.Now().Add(uploadReadTimeout))
+	if errors.Is(err, http.ErrNotSupported) {
+		return nil
+	}
+	return err
+}
+
 // importAccount spools the uploaded ZIP to a temporary file (a ZIP is read
 // from its end) and adds it to the caller's account.
 func (a *API) importAccount(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
@@ -157,6 +173,9 @@ func (a *API) importAccount(w http.ResponseWriter, r *http.Request, p *accessdom
 	}
 	defer os.Remove(tmp.Name())
 	defer tmp.Close()
+	if err := extendUploadDeadline(w); err != nil {
+		return kernel.Internal(err, "extend the upload deadline")
+	}
 	n, err := io.Copy(tmp, http.MaxBytesReader(w, r.Body, maxImport))
 	if err != nil {
 		return kernel.Invalid("reading the upload failed, or it is larger than 4 GB")

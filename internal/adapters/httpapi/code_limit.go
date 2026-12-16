@@ -2,9 +2,11 @@ package httpapi
 
 import (
 	"net/http"
+	"net/netip"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/ipkey"
 )
 
 // codesPerMinute is how many pairing or device codes one address may try a
@@ -16,7 +18,7 @@ const codesPerMinute = 20
 // Only failed tries are counted (codeFailed): a busy owner or a benchmark
 // approving real codes never uses up the allowance.
 func (a *API) limitCodes(r *http.Request) error {
-	if a.limiter.under(clientIP(r, a.d.TrustedProxies)+"#codes", codesPerMinute, time.Minute) {
+	if a.limiter.under(codeLimitKey(r, a.d.TrustedProxies), codesPerMinute, time.Minute) {
 		return nil
 	}
 	return &kernel.Error{Kind: kernel.KindForbidden, Msg: "too many codes tried", Fix: "wait a minute and try again"}
@@ -24,5 +26,9 @@ func (a *API) limitCodes(r *http.Request) error {
 
 // codeFailed counts a code that did not work against the address's minute.
 func (a *API) codeFailed(r *http.Request) {
-	a.limiter.allow(clientIP(r, a.d.TrustedProxies)+"#codes", codesPerMinute, time.Minute)
+	a.limiter.allow(codeLimitKey(r, a.d.TrustedProxies), codesPerMinute, time.Minute)
+}
+
+func codeLimitKey(r *http.Request, trusted []netip.Prefix) string {
+	return ipkey.Key(clientIP(r, trusted)) + "#codes"
 }

@@ -25,6 +25,15 @@ func ExportRows(ctx context.Context, q Querier, d Dialect, owner kernel.OwnerID,
 	return nil
 }
 
+func hasColumn(cols []Column, name string) bool {
+	for _, c := range cols {
+		if c.Name == name {
+			return true
+		}
+	}
+	return false
+}
+
 func exportTable(ctx context.Context, q Querier, d Dialect, t ArchiveTable, owner kernel.OwnerID, emit func(string, account.Row) error) error {
 	all, err := Columns(ctx, q, d, t.Name)
 	if err != nil {
@@ -35,10 +44,24 @@ func exportTable(ctx context.Context, q Querier, d Dialect, t ArchiveTable, owne
 	for i, c := range cols {
 		names[i] = "x." + c.Name
 	}
-	query := "SELECT " + strings.Join(names, ", ") + " FROM " + t.Name + " x WHERE x.owner_id = " + placeholder(d, 1)
-	if t.ViaPosts {
-		query = "SELECT " + strings.Join(names, ", ") + " FROM " + t.Name + " x JOIN posts p ON p.id = x.post_id WHERE p.owner_id = " +
+	colsSQL := strings.Join(names, ", ")
+	query := "SELECT " + colsSQL + " FROM " + t.Name + " x WHERE x.owner_id = " + placeholder(d, 1)
+	switch {
+	case t.ViaPosts:
+		// Posts and their attachments stay for a grace period after their
+		// thread is deleted; an export must not carry them, or importing it
+		// finds references to a thread the export lacks.
+		query = "SELECT " + colsSQL + " FROM " + t.Name + " x JOIN posts p ON p.id = x.post_id" +
+			" JOIN threads t ON t.id = p.thread_id AND t.owner_id = p.owner_id WHERE p.owner_id = " +
 			placeholder(d, 1) + " ORDER BY x.post_id, x.idx"
+	case hasColumn(cols, "thread_id"):
+		query = "SELECT " + colsSQL + " FROM " + t.Name + " x JOIN threads t ON t.id = x.thread_id AND t.owner_id = x.owner_id" +
+			" WHERE x.owner_id = " + placeholder(d, 1)
+	case hasColumn(cols, "artifact_id"):
+		// A draft can be unattached (artifact_id ''); every other artifact_id
+		// must name a thread this owner still has.
+		query = "SELECT " + colsSQL + " FROM " + t.Name + " x LEFT JOIN threads t ON t.id = x.artifact_id AND t.owner_id = x.owner_id" +
+			" WHERE x.owner_id = " + placeholder(d, 1) + " AND (x.artifact_id = '' OR t.id IS NOT NULL)"
 	}
 	rows, err := q.QueryContext(ctx, query, string(owner))
 	if err != nil {

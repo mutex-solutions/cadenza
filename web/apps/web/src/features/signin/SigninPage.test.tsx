@@ -78,7 +78,7 @@ describe("sign-in page", () => {
     expect(await screen.findByText("the sign-in answer was not for this attempt")).toBeTruthy();
   });
 
-  it("hands the sign-in to the app that opened it", async () => {
+  it("asks before handing a fresh sign-in to the app that opened it", async () => {
     history.replaceState(null, "", "/signin?app_challenge=ch&app_redirect=cadenza%3A%2F%2Fsignin");
     const go = vi.fn();
     const onDone = vi.fn();
@@ -90,6 +90,10 @@ describe("sign-in page", () => {
     renderWith(<SigninPage onDone={onDone} go={go} />, services);
     fireEvent.change(await screen.findByLabelText("Password"), { target: { value: "correct horse" } });
     fireEvent.click(screen.getByRole("button", { name: "Sign in with the password" }));
+    expect(await screen.findByRole("heading", { name: "Sign in the app?" })).toBeTruthy();
+    expect(screen.getByText(location.host)).toBeTruthy();
+    expect(f.of("POST", "/v1/auth/app/code")).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Sign in the app" }));
     await waitFor(() => expect(go).toHaveBeenCalledWith("cadenza://signin?code=k"));
     expect(f.of("POST", "/v1/auth/app/code")[0]!.body).toEqual({ challenge: "ch", redirect: "cadenza://signin" });
     expect(onDone).not.toHaveBeenCalled();
@@ -156,5 +160,19 @@ describe("email verification page", () => {
     renderWith(<VerifyEmailPage />, services);
     expect(await screen.findByText("this verification link expired")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Back to Cadenza" })).toBeTruthy();
+  });
+
+  it("asks a signed-out browser to sign in to the account being verified", async () => {
+    history.replaceState(null, "", "/account/verify-email#token=tok1");
+    const { services } = makeServices({
+      "POST /v1/auth/email/verify": () => ({
+        status: 401,
+        body: { error: { kind: "unauthorized", message: "no credentials", fix: "sign in" } },
+      }),
+    });
+    renderWith(<VerifyEmailPage />, services);
+    expect(await screen.findByRole("heading", { name: "Sign in to verify your email" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Sign in" })).toBeTruthy();
+    expect(screen.queryByText("no credentials")).toBeNull();
   });
 });

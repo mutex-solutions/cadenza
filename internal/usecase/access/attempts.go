@@ -42,21 +42,34 @@ func (a *attempts) over(key string, limit int) bool {
 	return w.n >= limit
 }
 
-// add counts one event for key.
+// add counts one event for key. When the table is full it drops only
+// expired windows and leaves existing counters alone; a flood of new keys
+// must not wipe the limits already counted for everyone else.
 func (a *attempts) add(key string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	now := a.clock.Now()
 	if len(a.seen) >= maxTracked {
-		a.seen = map[string]window{}
+		for k, w := range a.seen {
+			if now.Sub(w.start) >= attemptWindow {
+				delete(a.seen, k)
+			}
+		}
+		if len(a.seen) >= maxTracked {
+			return
+		}
 	}
-	w := a.current(key)
+	w := a.currentAt(now, key)
 	w.n++
 	a.seen[key] = w
 }
 
 // current is key's window, restarted if it ran out. Callers hold mu.
 func (a *attempts) current(key string) window {
-	now := a.clock.Now()
+	return a.currentAt(a.clock.Now(), key)
+}
+
+func (a *attempts) currentAt(now time.Time, key string) window {
 	w, ok := a.seen[key]
 	if !ok || now.Sub(w.start) >= attemptWindow {
 		return window{start: now}

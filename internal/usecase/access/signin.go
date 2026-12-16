@@ -8,8 +8,14 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/ipkey"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 )
+
+// signinFailuresPerAccount caps wrong sign-ins across every address an
+// account is tried from in one window (R54), so rotating addresses cannot
+// guess one account without bound.
+const signinFailuresPerAccount = 10
 
 // SigninDeps are the ports signing in uses. Passkeys, Mailer and SSO may be
 // nil: that method is then unavailable.
@@ -214,6 +220,7 @@ func (s *Signin) log(ctx context.Context, r Repo, account kernel.OwnerID, kind s
 // fail records a failed sign-in for an account, counts it, and returns
 // cause (or the error writing the record).
 func (s *Signin) fail(ctx context.Context, acct *Account, c Client, method string, cause error) error {
+	s.tries.add(accountFailKey(acct.ID))
 	s.tries.fail(failKey(acct.ID, c.IP))
 	e := &SecurityEntry{ID: kernel.NewID("sl"), Account: acct.ID, At: s.d.Clock.Now(), Kind: LogSigninFailed,
 		Method: method, Device: accessdomain.DeviceName(c.UserAgent), Where: c.IP}
@@ -225,12 +232,17 @@ func (s *Signin) fail(ctx context.Context, acct *Account, c Client, method strin
 
 // slowed reports whether an account must wait before trying again from ip.
 // Failures count per account and address, so guesses from one place never
-// lock the owner out from another (T5).
+// lock the owner out from another (T5), with a cap per account across all
+// addresses so rotating IPs cannot guess without bound.
 func (s *Signin) slowed(account kernel.OwnerID, ip string) bool {
-	return s.tries.waiting(failKey(account, ip))
+	return s.tries.waiting(failKey(account, ip)) || s.tries.over(accountFailKey(account), signinFailuresPerAccount)
 }
 
-func failKey(account kernel.OwnerID, ip string) string { return "fail:" + string(account) + "@" + ip }
+func failKey(account kernel.OwnerID, ip string) string {
+	return "fail:" + string(account) + "@" + ipkey.Key(ip)
+}
+
+func accountFailKey(account kernel.OwnerID) string { return "fail-account:" + string(account) }
 
 // account returns an account, which must exist.
 func (s *Signin) account(ctx context.Context, id kernel.OwnerID) (*Account, error) {

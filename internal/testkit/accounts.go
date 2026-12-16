@@ -45,7 +45,8 @@ func (m *Mails) Last() account.Mail {
 func (e *Env) newAccounts(t testing.TB, cfg account.Config, dropper *files.Dropper) *account.Service {
 	t.Helper()
 	svc := account.NewService(account.Deps{Store: e.Store.Account(), Settings: e.Store.Settings(), Mailer: e.Mail,
-		Archive: e.Store.Archive(), Blobs: e.Blobs, Sweeper: dropper, Remover: sharing.NewTakedowns(e.Store.Sharing(), e.Clock), Clock: e.Clock, Config: cfg})
+		Archive: e.Store.Archive(), Blobs: e.Blobs, Sweeper: dropper, Remover: sharing.NewTakedowns(e.Store.Sharing(), e.Clock),
+		Renderer: Markdown{}, Clock: e.Clock, Config: cfg})
 	if err := svc.Load(context.Background()); err != nil {
 		t.Fatal(err)
 	}

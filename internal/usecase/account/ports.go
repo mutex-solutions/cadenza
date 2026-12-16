@@ -93,6 +93,12 @@ type Table struct {
 	Rows []Row
 }
 
+// Renderer turns Markdown into sanitized HTML. Import re-renders stored HTML
+// from its Markdown source instead of trusting the archive's copy.
+type Renderer interface {
+	Render(markdown string) string
+}
+
 // Archive reads and writes everything one account owns, table by table
 // (infrastructure/persistence/sqlstore). Export calls emit for each row; Import adds the tables
 // to an account in one transaction and refuses rows whose ids are taken.

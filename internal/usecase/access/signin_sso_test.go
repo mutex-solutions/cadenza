@@ -3,6 +3,7 @@ package access_test
 import (
 	"net/url"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
@@ -100,7 +101,7 @@ func TestSSORefusals(t *testing.T) {
 	if err := e.sg.SetEmail(ctx, e.owner.Owner, "boss@acme.dev"); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.sg.VerifyEmail(ctx, verifyToken(t, e.SigninMail)); err != nil {
+	if err := e.sg.VerifyEmail(ctx, e.owner.Owner, verifyToken(t, e.SigninMail)); err != nil {
 		t.Fatal(err)
 	}
 	e.sso.claims.Email, e.sso.claims.Subject = "boss@acme.dev", "sub-boss"
@@ -132,7 +133,7 @@ func TestPendingEmailDoesNotBlockSSOFirstSignIn(t *testing.T) {
 	if err != nil || acct.Email != "mai@acme.dev" {
 		t.Fatalf("new SSO account = %+v %v", acct, err)
 	}
-	wantKind(t, e.sg.VerifyEmail(ctx, tok), kernel.KindConflict)
+	wantKind(t, e.sg.VerifyEmail(ctx, e.owner.Owner, tok), kernel.KindConflict)
 }
 
 func TestSSOOnlyKeepsTheOwnersRecovery(t *testing.T) {
@@ -186,6 +187,38 @@ func appSignIn(t *testing.T, e *signinEnv) access.AppTokenOutput {
 		t.Fatalf("a code works once: %v", err)
 	}
 	return out
+}
+
+func TestAppCodeOnlyRedirectsToTheAppLinks(t *testing.T) {
+	e := newSigninEnv(t)
+	challenge := access.PKCEChallenge("v")
+	for _, redirect := range []string{
+		"https://cadenza.test/blob/" + strings.Repeat("a", 64) + "?type=text/html",
+		"https://cadenza.test/a/t_1",
+		"https://cadenza.test/app/signin/extra",
+		"https://cadenza.test/app/signin/",
+		"https://evil.example.com/app/signin",
+		"cadenza://elsewhere",
+		"cadenza://signin/extra",
+	} {
+		_, err := e.sg.AppCode(ctx, e.owner, access.AppCodeInput{Challenge: challenge, Redirect: redirect})
+		wantKind(t, err, kernel.KindInvalid)
+	}
+	for _, redirect := range []string{
+		"cadenza://signin",
+		"cadenza://signin?state=s",
+		"https://cadenza.test/app/signin",
+		"https://cadenza.test/app/signin?state=s",
+	} {
+		out, err := e.sg.AppCode(ctx, e.owner, access.AppCodeInput{Challenge: challenge, Redirect: redirect})
+		if err != nil {
+			t.Fatalf("%s: %v", redirect, err)
+		}
+		u, err := url.Parse(out.URL)
+		if err != nil || u.Query().Get("code") == "" || u.Query().Get("state") != "s" && strings.Contains(redirect, "state=s") {
+			t.Fatalf("%s -> %q", redirect, out.URL)
+		}
+	}
 }
 
 func TestAppCodeAndRenewal(t *testing.T) {

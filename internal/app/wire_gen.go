@@ -54,6 +54,7 @@ func initialize(ctx context.Context, cfg Config, version Version, log *slog.Logg
 	dropper := files.NewDropper(repo, blobStore)
 	sharingStore := infrastructure.SharingStore(database)
 	sharingTakedowns := usecase.NewTakedowns(sharingStore, clock)
+	renderer := markdown.New()
 	accountPorts := usecase.AccountPorts{
 		Store:    accountStore,
 		Settings: accountSettings,
@@ -62,6 +63,7 @@ func initialize(ctx context.Context, cfg Config, version Version, log *slog.Logg
 		Blobs:    blobStore,
 		Sweeper:  dropper,
 		Remover:  sharingTakedowns,
+		Renderer: renderer,
 		Clock:    clock,
 		Log:      log,
 	}
@@ -95,7 +97,6 @@ func initialize(ctx context.Context, cfg Config, version Version, log *slog.Logg
 	libraryStore := infrastructure.LibraryStore(database)
 	filesService := usecase.NewFiles(repo, blobStore, clock, service, dropper)
 	catalogdomainRepo := infrastructure.CatalogRepo(database)
-	renderer := markdown.New()
 	catalogService := usecase.NewCatalog(catalogdomainRepo, renderer, clock)
 	permissionStore := infrastructure.PermissionStore(database)
 	permissionService := usecase.NewPermission(permissionStore, libraryStore, clock, bus)

@@ -40,12 +40,12 @@ func (a *API) signinHandlers() map[string]handler {
 			}
 			return a.signedIn(w)(sg().EmailLinkFinish(r.Context(), a.client(w, r, false), in.Token))
 		},
-		"email-verify": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
+		"email-verify": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			var in spec.EmailVerifyInput
 			if err := decode(r, &in); err != nil {
 				return err
 			}
-			return done(w, sg().VerifyEmail(r.Context(), in.Token))
+			return done(w, sg().VerifyEmail(r.Context(), p.Owner, in.Token))
 		},
 		"recovery-signin": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
 			var in spec.RecoveryInput

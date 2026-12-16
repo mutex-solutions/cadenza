@@ -36,6 +36,18 @@ func TestArchiveFromSQLite(t *testing.T) {
 	storetest.RoundTrip(t, from, to)
 }
 
+// The same export made while a deleted artifact waits for its purge still
+// imports into Postgres.
+func TestArchiveAfterDeleteFromSQLite(t *testing.T) {
+	to := openTest(t)
+	from, err := sqlite.Open(context.Background(), ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { from.Close() })
+	storetest.RoundTripAfterDelete(t, from, to)
+}
+
 // Every Postgres table is exported or left out on purpose.
 func TestArchiveCoversEveryTable(t *testing.T) {
 	s := openTest(t)

@@ -35,7 +35,7 @@ func (s *Signin) AppCode(ctx context.Context, p *accessdomain.Principal, in AppC
 	u, err := url.Parse(in.Redirect)
 	if err != nil || !s.appRedirect(u) {
 		return AppCodeOutput{}, kernel.Invalid("the app can't be reached at %q", in.Redirect).
-			WithFix("use cadenza:// or a link on this server")
+			WithFix("use cadenza://signin or %s", appLinkPath)
 	}
 	parent, parentID, err := appParent(ctx, s.d.Store, p)
 	if err != nil {
@@ -55,12 +55,20 @@ func (s *Signin) AppCode(ctx context.Context, p *accessdomain.Principal, in AppC
 	return AppCodeOutput{URL: u.String()}, nil
 }
 
+// appLinkPath is the one web path that hands a sign-in back to the app. Any
+// other path on this server (a signed file link, for example) could run
+// script on the server's own origin and read the code appended to it.
+const appLinkPath = "/app/signin"
+
 func (s *Signin) appRedirect(u *url.URL) bool {
+	if u.User != nil || u.Fragment != "" {
+		return false
+	}
 	if u.Scheme == AppScheme {
-		return true
+		return u.Host == "signin" && u.Path == ""
 	}
 	base, err := url.Parse(s.d.BaseURL)
-	return err == nil && u.Scheme == "https" && u.Host == base.Host
+	return err == nil && u.Scheme == "https" && u.Host == base.Host && u.Path == appLinkPath
 }
 
 // AppToken redeems an app's one-time code or renews its sign-in.

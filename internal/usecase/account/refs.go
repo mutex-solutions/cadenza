@@ -33,10 +33,18 @@ func keyColumn(table string) string {
 func CheckRefs(tables []Table) error {
 	keys := map[string]map[string]bool{}
 	for _, t := range tables {
+		if _, dup := keys[t.Name]; dup {
+			return kernel.Invalid("the export has two %s tables", t.Name).
+				WithFix("export it again from the server it came from")
+		}
 		col := keyColumn(t.Name)
 		set := map[string]bool{}
-		for _, r := range t.Rows {
-			if v, ok := r[col].(string); ok {
+		for i, r := range t.Rows {
+			if v, ok := r[col].(string); ok && v != "" {
+				if set[v] {
+					return kernel.Invalid("the export is damaged: %s row %d: %s %q appears twice", t.Name, i+1, col, v).
+						WithFix("export it again from the server it came from")
+				}
 				set[v] = true
 			}
 		}

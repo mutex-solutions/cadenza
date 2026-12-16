@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
-import { signinButtons } from "@cadenza/app-state";
+import { appRequest, signinButtons } from "@cadenza/app-state";
 import type { SigninMethods } from "@cadenza/app-transport/api";
 import { ErrorText, Logo, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
+import { AppConsent } from "./AppConsent.tsx";
 import { EmailForm } from "./EmailForm.tsx";
 import { CodeForm } from "./CodeForm.tsx";
 import { PasswordForm } from "./PasswordForm.tsx";
-import { getPasskey, handOffToApp } from "./webauthn.ts";
+import { getPasskey } from "./webauthn.ts";
 
 export interface SigninProps {
   /** Called once signed in (and no app was waiting for the sign-in). */
@@ -21,20 +22,27 @@ export function SigninPage({ onDone, go = (u) => location.assign(u) }: SigninPro
   const [methods, setMethods] = useState<SigninMethods | null>(null);
   const [say, setSay] = useState("");
   const [loadError, setLoadError] = useState<unknown>(null);
+  const [consenting, setConsenting] = useState(false);
   const callbackError = new URLSearchParams(location.search).get("error");
   useEffect(() => {
     client.call("signin-methods").then(setMethods, setLoadError);
   }, [client]);
 
-  const finish = async () => {
-    if (!(await handOffToApp(client, location.search, go))) onDone();
+  const finish = () => {
+    // An app waiting for this sign-in gets its code only after the person
+    // confirms, even when they just signed in themselves.
+    if (appRequest(location.search)) {
+      setConsenting(true);
+      return;
+    }
+    onDone();
   };
   const passkey = useAction(async () => {
     setSay("Your device asks for your fingerprint, face or PIN…");
     const start = await client.call("passkey-login-start");
     const response = await getPasskey(start.options);
     await client.call("passkey-login-finish", { body: { ceremony_id: start.ceremony_id, response } });
-    await finish();
+    finish();
   });
   const sso = useAction(async () => {
     const out = await client.call("sso-start", { body: { return: "/" + location.search } });
@@ -42,6 +50,7 @@ export function SigninPage({ onDone, go = (u) => location.assign(u) }: SigninPro
   });
 
   const b = methods ? signinButtons(methods) : null;
+  if (consenting) return <AppConsent go={go} onCancel={onDone} />;
   return (
     <main className="auth card signin">
       <span className="brand">
@@ -69,8 +78,8 @@ export function SigninPage({ onDone, go = (u) => location.assign(u) }: SigninPro
       <ErrorText error={passkey.error ?? sso.error} />
       {b && (b.passkey || b.sso) && (b.email || b.password) && <div className="or">or</div>}
       {b?.email && <EmailForm />}
-      {b?.password && <PasswordForm onDone={() => void finish()} onSecondFactor={() => void passkey.run()} />}
-      {b && !methods?.sso_only && <CodeForm onDone={() => void finish()} />}
+      {b?.password && <PasswordForm onDone={finish} onSecondFactor={() => void passkey.run()} />}
+      {b && !methods?.sso_only && <CodeForm onDone={finish} />}
       <p className="msg" role="status" aria-live="polite">
         {passkey.busy ? say : ""}
       </p>

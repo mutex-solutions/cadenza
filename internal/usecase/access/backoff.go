@@ -27,14 +27,22 @@ func backoffAfter(n int) time.Duration {
 	return min(time.Second<<shift, maxBackoff)
 }
 
-// fail counts a failed sign-in for key.
+// fail counts a failed sign-in for key. A full table drops only expired
+// failures and keeps active ones, so new keys cannot reset every backoff.
 func (a *attempts) fail(key string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if len(a.failed) >= maxTracked {
-		a.failed = map[string]failure{}
-	}
 	now := a.clock.Now()
+	if len(a.failed) >= maxTracked {
+		for k, f := range a.failed {
+			if now.Sub(f.last) >= 2*maxBackoff {
+				delete(a.failed, k)
+			}
+		}
+		if len(a.failed) >= maxTracked {
+			return
+		}
+	}
 	f := a.failed[key]
 	if now.Sub(f.last) >= 2*maxBackoff {
 		f.n = 0

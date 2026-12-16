@@ -15,12 +15,18 @@ import (
 
 // IncomingUpload signs uploads for a copy's files, to the key owner's storage.
 func (s *Service) IncomingUpload(ctx context.Context, k *sharingdomain.HostKey, refs []media.FileRef) (files.UploadResponse, error) {
+	if err := s.checkActive(k.Owner); err != nil {
+		return files.UploadResponse{}, err
+	}
 	return s.d.Files.PrepareUpload(ctx, k.Owner, refs)
 }
 
 // Receive stores a copy another server sent with k: public at /p/, or for
 // a person here (with their consent).
 func (s *Service) Receive(ctx context.Context, k *sharingdomain.HostKey, in IncomingCopy) (IncomingCopyOutput, error) {
+	if err := s.checkActive(k.Owner); err != nil {
+		return IncomingCopyOutput{}, err
+	}
 	if err := s.d.Files.Confirm(ctx, k.Owner, copyFiles(in.Content)); err != nil {
 		return IncomingCopyOutput{}, err
 	}
@@ -59,6 +65,9 @@ func (s *Service) Receive(ctx context.Context, k *sharingdomain.HostKey, in Inco
 
 // ReceiveUpdate replaces a copy k made with a newer version.
 func (s *Service) ReceiveUpdate(ctx context.Context, k *sharingdomain.HostKey, id string, in IncomingCopy) (IncomingCopyOutput, error) {
+	if err := s.checkActive(k.Owner); err != nil {
+		return IncomingCopyOutput{}, err
+	}
 	if err := s.d.Files.Confirm(ctx, k.Owner, copyFiles(in.Content)); err != nil {
 		return IncomingCopyOutput{}, err
 	}
@@ -77,6 +86,9 @@ func (s *Service) ReceiveUpdate(ctx context.Context, k *sharingdomain.HostKey, i
 
 // ReceiveRemove removes a copy k made: its link stops working.
 func (s *Service) ReceiveRemove(ctx context.Context, k *sharingdomain.HostKey, id string) error {
+	if err := s.checkActive(k.Owner); err != nil {
+		return err
+	}
 	c, err := s.keyCopy(ctx, k, id)
 	if err != nil {
 		return err

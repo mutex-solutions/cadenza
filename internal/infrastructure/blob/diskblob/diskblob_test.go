@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -243,8 +244,11 @@ func TestGetDispositionAndSandbox(t *testing.T) {
 	e.upload(t, page, media.TypeHTML)
 	link, _ := e.store.PresignGet(ctx, shaHex(page), media.TypeHTML, "page.html", time.Minute)
 	resp, _ := do(t, http.MethodGet, link.URL, nil, nil)
-	if resp.Header.Get("Content-Security-Policy") != "sandbox allow-scripts allow-popups" {
+	if resp.Header.Get("Content-Security-Policy") != "sandbox; default-src 'none'" {
 		t.Errorf("html CSP = %q", resp.Header.Get("Content-Security-Policy"))
+	}
+	if resp.Header.Get("Content-Disposition") != "attachment; filename=page.html" {
+		t.Errorf("html disposition = %q", resp.Header.Get("Content-Disposition"))
 	}
 
 	link, _ = e.store.PresignGet(ctx, shaHex(page), "text/x-unknown", "../evil name.sh", time.Minute)
@@ -257,6 +261,56 @@ func TestGetDispositionAndSandbox(t *testing.T) {
 	resp, _ = do(t, http.MethodGet, link.URL, nil, nil)
 	if resp.Header.Get("Content-Disposition") != `attachment; filename="notes v2.txt"` {
 		t.Errorf("disp = %q", resp.Header.Get("Content-Disposition"))
+	}
+}
+
+// A large upload sent slower than the server's ReadTimeout still succeeds;
+// the handler extends the deadline before reading the body.
+func TestSlowUploadOutlivesServerReadTimeout(t *testing.T) {
+	dir := t.TempDir()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	srv := &http.Server{Handler: mux, ReadTimeout: 500 * time.Millisecond}
+	go func() { _ = srv.Serve(ln) }()
+	t.Cleanup(func() { _ = srv.Close() })
+	store, err := New(Config{Dir: dir, BaseURL: "http://" + ln.Addr().String() + "/", Secret: testSecret, Clock: kernel.NewFakeClock(testStart)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux.Handle(PathPrefix, store.Handler())
+	data := []byte("a slow upload")
+	up, err := store.PresignPut(context.Background(), "u_1", ref(data, media.TypeOctetStream), time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pr, pw := io.Pipe()
+	go func() {
+		time.Sleep(1500 * time.Millisecond)
+		_, _ = pw.Write(data)
+		_ = pw.Close()
+	}()
+	req, err := http.NewRequest(http.MethodPut, up.URL, pr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.ContentLength = int64(len(data))
+	for k, v := range up.Headers {
+		req.Header.Set(k, v)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		b, _ := io.ReadAll(resp.Body)
+		t.Fatalf("slow PUT = %d %s", resp.StatusCode, b)
+	}
+	if size, ok, err := store.Stat(context.Background(), up.SHA256); err != nil || !ok || size != int64(len(data)) {
+		t.Fatalf("stored blob = %d %v %v", size, ok, err)
 	}
 }
 

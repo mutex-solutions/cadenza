@@ -1499,7 +1499,7 @@ export const endpoints = {
   "passkey-login-finish": { method: "POST", path: "/v1/auth/passkey/finish", auth: "none", summary: "Finish signing in with a passkey." },
   "email-link": { method: "POST", path: "/v1/auth/email", auth: "none", summary: "Email a one-time sign-in link, valid 10 minutes, for this browser. Never says whether the account exists." },
   "email-link-finish": { method: "POST", path: "/v1/auth/email/finish", auth: "none", summary: "Sign in with an emailed link, in the browser that asked for it." },
-  "email-verify": { method: "POST", path: "/v1/auth/email/verify", auth: "none", summary: "Verify a pending email address with the single-use token from its email." },
+  "email-verify": { method: "POST", path: "/v1/auth/email/verify", auth: "owner", summary: "Verify a pending email address with the single-use token from its email, while signed in to that account." },
   "recovery-signin": { method: "POST", path: "/v1/auth/recovery", auth: "none", summary: "Sign in with a recovery code; each works once." },
   "sso-start": { method: "POST", path: "/v1/auth/sso/start", auth: "none", summary: "Start a company SSO sign-in; the browser goes to the returned address." },
   "app-token": { method: "POST", path: "/v1/auth/app/token", auth: "none", summary: "An app exchanges its one-time code, or renews; a refresh token works once, and reuse signs the device out." },
