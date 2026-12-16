@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -250,11 +251,60 @@ func TestRefreshTokenReuseSignsTheDeviceOut(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	e.Clock.Advance(access.RefreshGrace + time.Second)
 	_, err = e.sg.AppToken(ctx, browser(), access.AppTokenInput{Grant: access.GrantRefresh, RefreshToken: first.RefreshToken})
 	wantKind(t, err, kernel.KindUnauthorized)
 	_, err = e.Access.Authenticate(ctx, second.AccessToken)
 	wantKind(t, err, kernel.KindUnauthorized)
 	_, err = e.sg.AppToken(ctx, browser(), access.AppTokenInput{Grant: access.GrantRefresh, RefreshToken: second.RefreshToken})
+	wantKind(t, err, kernel.KindUnauthorized)
+	if k := e.logKinds(t); !slices.Contains(k, access.LogTokenReuse) {
+		t.Fatalf("reuse is in the security log: %v", k)
+	}
+}
+
+func TestRefreshTokenReplayWithinGraceReturnsSameTokens(t *testing.T) {
+	e := newSigninEnv(t)
+	first := appSignIn(t, e)
+	second, err := e.sg.AppToken(ctx, browser(), access.AppTokenInput{Grant: access.GrantRefresh, RefreshToken: first.RefreshToken})
+	if err != nil || second.RefreshToken == first.RefreshToken {
+		t.Fatalf("first refresh = %+v %v", second, err)
+	}
+	replay, err := e.sg.AppToken(ctx, browser(), access.AppTokenInput{Grant: access.GrantRefresh, RefreshToken: first.RefreshToken})
+	if err != nil {
+		t.Fatalf("replay within grace: %v", err)
+	}
+	if replay != second {
+		t.Fatalf("replay = %+v, want the same tokens %+v", replay, second)
+	}
+	if _, err := e.Access.Authenticate(ctx, second.AccessToken); err != nil {
+		t.Fatalf("the device stays signed in: %v", err)
+	}
+	if k := e.logKinds(t); slices.Contains(k, access.LogTokenReuse) {
+		t.Fatalf("a retry within grace must not be logged as reuse: %v", k)
+	}
+	e.Clock.Advance(access.RefreshGrace - time.Second)
+	again, err := e.sg.AppToken(ctx, browser(), access.AppTokenInput{Grant: access.GrantRefresh, RefreshToken: first.RefreshToken})
+	if err != nil || again != second {
+		t.Fatalf("replay before the window ends = %+v %v", again, err)
+	}
+}
+
+func TestRefreshTokenReplayWithAnOlderTokenIsRefused(t *testing.T) {
+	e := newSigninEnv(t)
+	first := appSignIn(t, e)
+	second, err := e.sg.AppToken(ctx, browser(), access.AppTokenInput{Grant: access.GrantRefresh, RefreshToken: first.RefreshToken})
+	if err != nil {
+		t.Fatal(err)
+	}
+	third, err := e.sg.AppToken(ctx, browser(), access.AppTokenInput{Grant: access.GrantRefresh, RefreshToken: second.RefreshToken})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// first is now two rotations old, still inside its grace window.
+	_, err = e.sg.AppToken(ctx, browser(), access.AppTokenInput{Grant: access.GrantRefresh, RefreshToken: first.RefreshToken})
+	wantKind(t, err, kernel.KindUnauthorized)
+	_, err = e.Access.Authenticate(ctx, third.AccessToken)
 	wantKind(t, err, kernel.KindUnauthorized)
 	if k := e.logKinds(t); !slices.Contains(k, access.LogTokenReuse) {
 		t.Fatalf("reuse is in the security log: %v", k)

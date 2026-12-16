@@ -42,13 +42,14 @@ type SigninDeps struct {
 // company SSO, apps' one-time codes and refresh tokens, devices and the
 // security log.
 type Signin struct {
-	d     SigninDeps
-	tries *attempts
+	d      SigninDeps
+	tries  *attempts
+	graces *refreshGraces
 }
 
 // NewSignin returns the sign-in use cases over their ports.
 func NewSignin(d SigninDeps) *Signin {
-	return &Signin{d: d, tries: newAttempts(d.Clock)}
+	return &Signin{d: d, tries: newAttempts(d.Clock), graces: newRefreshGraces()}
 }
 
 // Client is who is asking to sign in: where from, with what, and what the
