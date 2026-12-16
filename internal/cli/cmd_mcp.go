@@ -7,7 +7,6 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/mutex-solutions/cadenza/internal/cli/prepare"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/mcptools"
 	"github.com/mutex-solutions/cadenza/internal/media"
@@ -109,7 +108,7 @@ func (b *localBackend) Done(ctx context.Context, threadID, summary string) (any,
 		return nil, err
 	}
 	id := orDefault(threadID, spec.LatestThread)
-	return map[string]bool{"ok": true}, c.call(ctx, "done", map[string]string{"id": id}, nil, spec.DoneInput{Summary: prepare.Redact(summary)}, nil)
+	return map[string]bool{"ok": true}, c.call(ctx, "done", map[string]string{"id": id}, nil, spec.DoneInput{Summary: media.Redact(summary)}, nil)
 }
 
 func (b *localBackend) Threads(ctx context.Context) (any, error) {
@@ -152,7 +151,7 @@ func (b *localBackend) Open(ctx context.Context, in mcptools.OpenArgs) (any, err
 	if err != nil {
 		return nil, err
 	}
-	res, err := mcptools.Open(ctx, cliOpener{c: c}, in.Artifact, prepare.Redact(in.Reason), in.Wait())
+	res, err := mcptools.Open(ctx, cliOpener{c: c}, in.Artifact, in.Reason, in.Wait())
 	if err != nil || res.Status != spec.OpenReadable {
 		return res, err
 	}

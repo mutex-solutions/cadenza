@@ -270,6 +270,11 @@ func testQuestions(t *testing.T, s Store) {
 	q2 := &library.Question{ID: "q_2", Owner: owner, ThreadID: th.ID, SessionID: sID, Text: "free", Status: librarydomain.QuestionOpen,
 		RetryID: "r2", CreatedAt: t0.Add(time.Second)}
 	must(t, r.CreateQuestion(ctx, q2))
+	dup := *q
+	dup.ID = "q_dup"
+	if err := r.CreateQuestion(ctx, &dup); !kernel.Is(err, kernel.KindConflict) {
+		t.Fatalf("duplicate question retry id must be a conflict, got %v", err)
+	}
 	got, err := r.GetQuestionByRetry(ctx, owner, sID, "r1")
 	must(t, err)
 	if len(got.Choices) != 2 || !got.Waiting || got.NotifyTitle != "n" || got.ClosedAt != nil {
