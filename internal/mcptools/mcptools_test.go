@@ -15,16 +15,20 @@ import (
 )
 
 type fakeBackend struct {
-	calls  []string
-	waited time.Duration
-	ask    spec.AskInput
-	open   OpenArgs
+	calls       []string
+	waited      time.Duration
+	ask         spec.AskInput
+	show        ShowArgs
+	open        OpenArgs
+	replyText   string
+	doneSummary string
 }
 
 func (f *fakeBackend) rec(name string) { f.calls = append(f.calls, name) }
 
 func (f *fakeBackend) Show(_ context.Context, in ShowArgs) (any, error) {
 	f.rec("post")
+	f.show = in
 	return spec.ShowOutput{ThreadID: "t_1", PostID: "p_1"}, nil
 }
 func (f *fakeBackend) Ask(_ context.Context, in spec.AskInput) (any, error) {
@@ -41,12 +45,14 @@ func (f *fakeBackend) Responses(context.Context) (any, error) {
 	f.rec("inbox")
 	return spec.ResponsesOutput{}, nil
 }
-func (f *fakeBackend) Reply(context.Context, string, string) (any, error) {
+func (f *fakeBackend) Reply(_ context.Context, _ string, text string) (any, error) {
 	f.rec("reply")
+	f.replyText = text
 	return nil, errors.New("reply r_9 not found")
 }
-func (f *fakeBackend) Done(context.Context, string, string) (any, error) {
+func (f *fakeBackend) Done(_ context.Context, _ string, summary string) (any, error) {
 	f.rec("done")
+	f.doneSummary = summary
 	return map[string]bool{"ok": true}, nil
 }
 func (f *fakeBackend) Threads(context.Context) (any, error) {
@@ -194,16 +200,51 @@ func TestToolCalls(t *testing.T) {
 	}
 }
 
-// The MCP ask tool redacts secret-looking text, as `cadenza ask` does.
+func redactedOK(s, secret string) bool {
+	return !strings.Contains(s, secret) && strings.Contains(s, "[redacted api-key]")
+}
+
+// MCP ask redacts secret-looking text in every free-text field it sends.
 func TestAskRedactsSecrets(t *testing.T) {
 	cs, b := connect(t, false)
 	secret := "sk-ant-" + "api03-" + strings.Repeat("x", 30)
-	call(t, cs, "ask", map[string]any{"text": "use key " + secret})
-	if strings.Contains(b.ask.Text, secret) || !strings.Contains(b.ask.Text, "[redacted api-key]") {
-		t.Fatalf("the ask text must be redacted, got %q", b.ask.Text)
+	call(t, cs, "ask", map[string]any{"text": "use key " + secret, "title": "title " + secret,
+		"notify_title": "notify " + secret, "choices": []string{"choice " + secret}})
+	for _, field := range []string{b.ask.Text, b.ask.Title, b.ask.Notify} {
+		if !redactedOK(field, secret) {
+			t.Fatalf("ask field must be redacted, got %q", field)
+		}
 	}
-	if in := (AskArgs{Text: "token " + secret}).Input(); strings.Contains(in.Text, secret) {
-		t.Fatalf("AskArgs.Input must redact too, got %q", in.Text)
+	if len(b.ask.Choices) != 1 || !redactedOK(b.ask.Choices[0], secret) {
+		t.Fatalf("choice must be redacted, got %q", b.ask.Choices)
+	}
+	in := AskArgs{Text: "token " + secret, Title: secret, NotifyTitle: secret, Choices: []string{secret}}.Input()
+	if !redactedOK(in.Text+in.Title+in.Notify+strings.Join(in.Choices, " "), secret) {
+		t.Fatalf("AskArgs.Input must redact every field: %+v", in)
+	}
+}
+
+// Every other MCP tool redacts secret-looking text it forwards.
+func TestOtherMCPToolsRedactSecrets(t *testing.T) {
+	cs, b := connect(t, false)
+	secret := "sk-ant-" + "api03-" + strings.Repeat("x", 30)
+	call(t, cs, "post", map[string]any{"title": "title " + secret, "summary": "summary " + secret, "notify_title": "notify " + secret})
+	for _, field := range []string{b.show.Title, b.show.Summary, b.show.NotifyTitle} {
+		if !redactedOK(field, secret) {
+			t.Fatalf("post field must be redacted, got %q", field)
+		}
+	}
+	call(t, cs, "reply", map[string]any{"reply_id": "r_9", "text": "fixed " + secret})
+	if !redactedOK(b.replyText, secret) {
+		t.Fatalf("reply text must be redacted, got %q", b.replyText)
+	}
+	call(t, cs, "done", map[string]any{"summary": "done " + secret})
+	if !redactedOK(b.doneSummary, secret) {
+		t.Fatalf("done summary must be redacted, got %q", b.doneSummary)
+	}
+	call(t, cs, "open", map[string]any{"artifact": "t_1", "reason": "need " + secret})
+	if !redactedOK(b.open.Reason, secret) {
+		t.Fatalf("open reason must be redacted, got %q", b.open.Reason)
 	}
 }
 

@@ -138,6 +138,40 @@ func TestCloudAgentFlow(t *testing.T) {
 	}
 }
 
+// The cloud MCP backend redacts secret-looking text in post and ask fields
+// just as the CLI does.
+func TestCloudAgentRedactsText(t *testing.T) {
+	e, srv, sk := setup(t)
+	cs := connect(t, srv.URL, sk)
+	secret := "sk-ant-" + "api03-" + strings.Repeat("x", 30)
+	out, isErr := call(t, cs, "post", map[string]any{"title": "Title " + secret, "summary": "Sum " + secret,
+		"template": "progress", "data": map[string]any{"summary": "slot " + secret}})
+	if isErr {
+		t.Fatalf("post: %s", out)
+	}
+	out, isErr = call(t, cs, "ask", map[string]any{"text": "Ask " + secret, "choices": []string{"choice " + secret},
+		"title": "Ask title " + secret, "notify_title": "notify " + secret})
+	if isErr || !strings.Contains(out, `"question":"q_`) {
+		t.Fatalf("ask: %s", out)
+	}
+	owner, _ := e.Owner(t)
+	threads, err := e.Library.Inbox(context.Background(), owner, false)
+	if err != nil || len(threads.Threads) == 0 {
+		t.Fatalf("threads: %+v %v", threads, err)
+	}
+	v, err := e.Library.ThreadView(context.Background(), owner, threads.Threads[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := v.Thread.Title + v.Posts[0].Title + v.Posts[0].Summary + string(v.Posts[0].Attachments[0].Data)
+	if len(v.Questions) > 0 {
+		text += strings.Join(v.Questions[0].Choices, " ")
+	}
+	if strings.Contains(text, secret) || !strings.Contains(text, "[redacted api-key]") {
+		t.Fatalf("cloud MCP stored a secret: %q", text)
+	}
+}
+
 // An identical MCP ask dedupes while open and creates a new question after
 // the earlier one was answered.
 func TestCloudAgentAskRetryOnlyWhileOpen(t *testing.T) {

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -235,6 +236,134 @@ func TestLegacySingleServerConfigStillLoads(t *testing.T) {
 	}
 	if _, key, err = a.loadConfig("https://old.example"); err != nil || key != "old-key" {
 		t.Fatalf("old pairing lost on login: %q %v", key, err)
+	}
+}
+
+func TestNormalizeServerCanonicalises(t *testing.T) {
+	cases := map[string]string{
+		"HTTPS://Example.COM:443/":  "https://example.com",
+		"https://example.com:443":   "https://example.com",
+		"http://Example.com:80/a/":  "http://example.com/a",
+		"https://example.com:8443/": "https://example.com:8443",
+		"https://[::1]:443/":        "https://[::1]",
+		"https://example.com":       "https://example.com",
+	}
+	for in, want := range cases {
+		if got := normalizeServer(in); got != want {
+			t.Errorf("normalizeServer(%q) = %q, want %q", in, got, want)
+		}
+	}
+	h := newCLIHarness(t)
+	a := h.app(io.Discard, io.Discard)
+	must(t, a.saveConfig(&Config{Server: "HTTPS://Cadenza.Example:443/", MachineName: "x"}, "key-one"))
+	cfg, key, err := a.loadConfig("https://cadenza.example")
+	if err != nil || key != "key-one" || cfg.Server != "https://cadenza.example" {
+		t.Fatalf("lookup by canonical URL: %+v %q %v", cfg, key, err)
+	}
+}
+
+func TestSaveConfigRefusesDamagedConfig(t *testing.T) {
+	h := newCLIHarness(t)
+	must(t, os.MkdirAll(h.configDir, 0o700))
+	must(t, os.WriteFile(filepath.Join(h.configDir, "config.json"), []byte("{broken"), 0o600))
+	a := h.app(io.Discard, io.Discard)
+	err := a.saveConfig(&Config{Server: "https://new.example", MachineName: "new"}, "new-key")
+	if !kernel.Is(err, kernel.KindInvalid) {
+		t.Fatalf("damaged config must not be overwritten silently: %v", err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(h.configDir, "config.json")); string(b) != "{broken" {
+		t.Fatalf("damaged config was overwritten: %q", b)
+	}
+}
+
+func TestConcurrentSaveConfigKeepsAllPairings(t *testing.T) {
+	h := newCLIHarness(t)
+	const n = 8
+	var wg sync.WaitGroup
+	errs := make(chan error, n)
+	for i := range n {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			server := fmt.Sprintf("https://server-%d.example", i)
+			a := h.app(io.Discard, io.Discard)
+			if err := a.saveConfig(&Config{Server: server, MachineName: server}, fmt.Sprintf("key-%d", i)); err != nil {
+				errs <- err
+			}
+		}(i)
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Fatal(err)
+	}
+	a := h.app(io.Discard, io.Discard)
+	for i := range n {
+		server := fmt.Sprintf("https://server-%d.example", i)
+		_, key, err := a.loadConfig(server)
+		if err != nil || key != fmt.Sprintf("key-%d", i) {
+			t.Fatalf("pairing %d lost: %q %v", i, key, err)
+		}
+	}
+}
+
+func TestLegacySessionKeysAreRemoved(t *testing.T) {
+	h := newCLIHarness(t)
+	a := h.app(io.Discard, io.Discard)
+	must(t, a.saveConfig(&Config{Server: "https://x.example", MachineName: "x"}, "key"))
+	sessions := filepath.Join(h.configDir, "sessions")
+	legacy := filepath.Join(sessions, "claude-code__sess-old.key")
+	scoped := filepath.Join(sessions, strings.Repeat("a", 16)+"__claude-code__sess-1.key")
+	must(t, os.WriteFile(legacy, []byte("old\n"), 0o600))
+	must(t, os.WriteFile(scoped, []byte("new\n"), 0o600))
+	if _, _, err := a.loadConfig("https://x.example"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(legacy); !os.IsNotExist(err) {
+		t.Fatalf("legacy session key was not removed: %v", err)
+	}
+	if _, err := os.Stat(scoped); err != nil {
+		t.Fatalf("scoped session key was removed: %v", err)
+	}
+}
+
+func TestLogoutForgetsEveryPairing(t *testing.T) {
+	h := newCLIHarness(t)
+	a := h.app(io.Discard, io.Discard)
+	must(t, a.saveConfig(&Config{Server: "https://one.example", MachineName: "one"}, "key-one"))
+	must(t, a.saveConfig(&Config{Server: "https://two.example", MachineName: "two"}, "key-two"))
+	must(t, a.saveSessionKey("https://one.example", "claude-code", "sess-1", "session-one"))
+	must(t, a.saveSessionKey("https://two.example", "claude-code", "sess-1", "session-two"))
+	if _, errOut, code := h.run("logout"); code != 0 {
+		t.Fatalf("logout: exit %d %s", code, errOut)
+	}
+	for _, server := range []string{"https://one.example", "https://two.example"} {
+		if _, key, err := a.loadConfig(server); err == nil || key != "" {
+			t.Fatalf("%s still paired: %q %v", server, key, err)
+		}
+	}
+	for _, sub := range []string{"sessions", "keys"} {
+		if _, err := os.Stat(filepath.Join(h.configDir, sub)); !os.IsNotExist(err) {
+			t.Fatalf("%s still exists: %v", sub, err)
+		}
+	}
+}
+
+func TestNoConfigDirIsQuiet(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	var out, errOut bytes.Buffer
+	a := &App{Stdout: &out, Stderr: &errOut, Getenv: func(string) string { return "" },
+		HTTP: http.DefaultClient, Cwd: dir, Home: "", Version: "0.1.0", Hostname: "vm-03",
+		Sleep: func(context.Context, time.Duration) error { return nil }}
+	if code := a.Run([]string{"version"}); code != 0 || errOut.Len() != 0 {
+		t.Fatalf("version with no config dir: exit %d stderr %q", code, errOut.String())
+	}
+	out.Reset()
+	errOut.Reset()
+	a.Run([]string{"setup", "--agent", "bogus"})
+	if strings.Contains(errOut.String(), "add  to") || !strings.Contains(errOut.String(), "use claude-code, codex, gemini or all") {
+		t.Fatalf("setup fix leaked an empty guide path: %q", errOut.String())
 	}
 }
 

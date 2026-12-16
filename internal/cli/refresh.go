@@ -14,6 +14,9 @@ import (
 // refreshed only when the CLI runs inside that project. Each failure is
 // reported once, with its fix; the command the agent ran still runs.
 func (a *App) refreshGuides() {
+	if _, err := a.configDir(); err != nil {
+		return // no config directory: nothing could have been installed
+	}
 	rec, err := a.loadRecord()
 	if err != nil {
 		fmt.Fprintf(a.Stderr, "cadenza: could not read which agent guides are installed: %v\n", err)

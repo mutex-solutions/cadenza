@@ -2,6 +2,7 @@ package library
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
@@ -9,9 +10,14 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// Ask creates a question and returns at once (plan D12). A retry replays the
-// earlier question only while it is still open; asking the same question
-// again after it was answered creates a new one.
+// maxAskRetryChain bounds how many answered questions an automatic retry id
+// may walk through, so a retry can never loop forever.
+const maxAskRetryChain = 64
+
+// Ask creates a question and returns at once (plan D12). An automatic retry
+// id (cli-/auto-) replays the earlier question only while it is still open,
+// then advances to a new one; an explicit retry id always replays the first
+// question so a lost response can be retried safely even after an answer.
 func (s *Service) Ask(ctx context.Context, a Actor, in AskInput) (AskOutput, error) {
 	if err := checkAsk(in); err != nil {
 		return AskOutput{}, err
@@ -38,16 +44,37 @@ func (s *Service) Ask(ctx context.Context, a Actor, in AskInput) (AskOutput, err
 			return err
 		})
 	})
+	if kernel.Is(err, kernel.KindConflict) {
+		// A concurrent retry with the same retry id won the unique index;
+		// return its question as a normal replay.
+		if existing, gerr := s.store.GetQuestionByRetry(ctx, a.Owner, a.SessionID, in.RetryID); gerr == nil {
+			return AskOutput{QuestionID: existing.ID, ThreadID: existing.ThreadID, URL: s.threadURL(existing.ThreadID)}, nil
+		}
+	}
 	return out, err
 }
 
-// replayOpenAsk follows the retry-id chain for base. A question still open
-// is returned for replay; each closed question advances to a fresh retry id
-// derived from it, so the same question asked again after an answer gets a
-// new question while a retry of that new call still finds it.
+func isAutoAskRetryID(id string) bool {
+	return strings.HasPrefix(id, "cli-") || strings.HasPrefix(id, "auto-")
+}
+
+// replayOpenAsk resolves base to an existing question or the retry id of
+// the question to create. Explicit retry ids replay their question whatever
+// its status; automatic ones follow a bounded chain, replaying an open
+// question and deriving a fresh retry id after each closed one.
 func (s *Service) replayOpenAsk(ctx context.Context, a Actor, base string) (*Question, string, error) {
+	if !isAutoAskRetryID(base) {
+		prev, err := s.store.GetQuestionByRetry(ctx, a.Owner, a.SessionID, base)
+		if err != nil && !kernel.Is(err, kernel.KindNotFound) {
+			return nil, "", err
+		}
+		if err == nil {
+			return prev, "", nil
+		}
+		return nil, base, nil
+	}
 	retryID := base
-	for {
+	for closed := 0; ; closed++ {
 		prev, err := s.store.GetQuestionByRetry(ctx, a.Owner, a.SessionID, retryID)
 		if kernel.Is(err, kernel.KindNotFound) {
 			return nil, retryID, nil
@@ -57,6 +84,10 @@ func (s *Service) replayOpenAsk(ctx context.Context, a Actor, base string) (*Que
 		}
 		if prev.Open() {
 			return prev, "", nil
+		}
+		if closed >= maxAskRetryChain {
+			return nil, "", kernel.Conflict("ask retry id %s has too many earlier questions", base).
+				WithFix("pass a new --retry-id or ask without one")
 		}
 		retryID = nextRetryID(base, prev.ID)
 	}

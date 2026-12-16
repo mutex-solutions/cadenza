@@ -3,11 +3,15 @@ package cli
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
+	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
@@ -46,8 +50,32 @@ func (a *App) configDir() (string, error) {
 		WithFix("set HOME, or set CADENZA_CONFIG_DIR to a directory you can write to")
 }
 
+// normalizeServer canonicalises a server URL so case, a default port and a
+// trailing slash name the same pairing.
 func normalizeServer(server string) string {
-	return strings.TrimRight(server, "/")
+	s := strings.TrimSpace(server)
+	u, err := url.Parse(s)
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return strings.TrimRight(s, "/")
+	}
+	u.Scheme = strings.ToLower(u.Scheme)
+	host := strings.ToLower(u.Hostname())
+	port := u.Port()
+	if (u.Scheme == "http" && port == "80") || (u.Scheme == "https" && port == "443") {
+		port = ""
+	}
+	switch {
+	case port != "":
+		u.Host = net.JoinHostPort(host, port)
+	case strings.Contains(host, ":"):
+		u.Host = "[" + host + "]"
+	default:
+		u.Host = host
+	}
+	u.Path = strings.TrimRight(u.Path, "/")
+	u.RawPath = ""
+	u.Fragment = ""
+	return u.String()
 }
 
 func serverKeyPath(dir, server string) string {
@@ -90,11 +118,14 @@ func (a *App) loadConfig(serverOverride string) (*Config, string, error) {
 		return nil, "", kernel.Unauthorized("this machine is not paired with a Cadenza server").WithFix("%s", fix)
 	}
 	legacy := len(raw.Pairings) == 0
-	pairings := raw.Pairings
+	pairings := map[string]Pairing{}
 	if legacy {
-		pairings = map[string]Pairing{}
 		if raw.Server != "" {
 			pairings[normalizeServer(raw.Server)] = Pairing{MachineID: raw.MachineID, MachineName: raw.MachineName}
+		}
+	} else {
+		for server, p := range raw.Pairings {
+			pairings[normalizeServer(server)] = p
 		}
 	}
 	target := a.requestedServer(serverOverride)
@@ -120,8 +151,29 @@ func (a *App) loadConfig(serverOverride string) (*Config, string, error) {
 	if err != nil {
 		return nil, "", kernel.Unauthorized("this machine's key for %s is missing", target).WithFix("run `cadenza login %s` again", target)
 	}
+	a.cleanLegacySessionKeys(dir)
 	return &Config{Server: target, MachineID: pairing.MachineID, MachineName: pairing.MachineName},
 		strings.TrimSpace(string(key)), nil
+}
+
+var scopedSessionKey = regexp.MustCompile(`^[0-9a-f]{16}__`)
+
+// cleanLegacySessionKeys removes pre-pairing session keys, which had no
+// server tag and are orphaned now that keys are scoped per server.
+func (a *App) cleanLegacySessionKeys(dir string) {
+	entries, err := os.ReadDir(filepath.Join(dir, "sessions"))
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".key") || scopedSessionKey.MatchString(e.Name()) {
+			continue
+		}
+		p := filepath.Join(dir, "sessions", e.Name())
+		if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			fmt.Fprintf(a.Stderr, "cadenza: could not remove old session key %s: %v\n", p, err)
+		}
+	}
 }
 
 func (a *App) requestedServer(override string) string {
@@ -139,13 +191,45 @@ func (a *App) writeServerKey(dir, server, key string) error {
 	return writeFileAtomic(p, []byte(strings.TrimSpace(key)+"\n"), 0o600)
 }
 
+// acquireConfigLock serialises read-modify-write updates of config.json.
+func acquireConfigLock(dir string) (func(), error) {
+	lock := filepath.Join(dir, ".config.lock")
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		err := os.Mkdir(lock, 0o700)
+		if err == nil {
+			return func() { _ = os.Remove(lock) }, nil
+		}
+		if !errors.Is(err, fs.ErrExist) {
+			return nil, err
+		}
+		if time.Now().After(deadline) {
+			return nil, kernel.Conflict("the config directory is busy: another cadenza is updating it").WithFix("try again")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
 func (a *App) saveConfig(c *Config, machineKey string) error {
 	dir, err := a.configDir()
 	if err != nil {
 		return err
 	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	unlock, err := acquireConfigLock(dir)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	old, err := readConfigFile(dir)
+	if err != nil {
+		return kernel.Invalid("%s is damaged", filepath.Join(dir, "config.json")).
+			WithFix("fix or delete it, then run `cadenza login <server-url>` again")
+	}
 	pairings := map[string]Pairing{}
-	if old, err := readConfigFile(dir); err == nil && old != nil {
+	if old != nil {
 		if len(old.Pairings) > 0 {
 			for server, p := range old.Pairings {
 				pairings[normalizeServer(server)] = p
@@ -166,6 +250,7 @@ func (a *App) saveConfig(c *Config, machineKey string) error {
 	if err := os.MkdirAll(filepath.Join(dir, "sessions"), 0o700); err != nil {
 		return err
 	}
+	a.cleanLegacySessionKeys(dir)
 	if err := a.writeServerKey(dir, target, machineKey); err != nil {
 		return err
 	}

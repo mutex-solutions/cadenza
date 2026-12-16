@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -15,9 +16,32 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
-// httpTimeout bounds one API call: it outlasts a held wait poll and a file
-// upload, and a hung connection fails instead of hanging forever.
-const httpTimeout = 2 * time.Minute
+// Timeouts: JSON calls get a per-call context deadline, while file transfers
+// have no total cap; their connections still fail on a dead dial, TLS
+// handshake or response header.
+const (
+	apiCallTimeout        = 60 * time.Second
+	dialTimeout           = 10 * time.Second
+	tlsHandshakeTimeout   = 10 * time.Second
+	responseHeaderTimeout = 45 * time.Second
+)
+
+// newHTTPClient returns the CLI's HTTP client: no total timeout, because a
+// large video upload or download may take many minutes.
+func newHTTPClient() *http.Client {
+	rt, ok := http.DefaultTransport.(*http.Transport)
+	var tr *http.Transport
+	if ok {
+		tr = rt.Clone()
+	} else {
+		tr = &http.Transport{}
+	}
+	dialer := &net.Dialer{Timeout: dialTimeout, KeepAlive: 30 * time.Second}
+	tr.DialContext = dialer.DialContext
+	tr.TLSHandshakeTimeout = tlsHandshakeTimeout
+	tr.ResponseHeaderTimeout = responseHeaderTimeout
+	return &http.Client{Transport: tr}
+}
 
 // client calls the server as one agent session.
 type client struct {
@@ -99,7 +123,9 @@ func (a *App) do(ctx context.Context, server, name string, params map[string]str
 		}
 		body = bytes.NewReader(b)
 	}
-	req, err := http.NewRequestWithContext(ctx, e.Method, u, body)
+	callCtx, cancel := context.WithTimeout(ctx, apiCallTimeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(callCtx, e.Method, u, body)
 	if err != nil {
 		return kernel.Invalid("bad server URL %q", server).WithFix("run `cadenza login <server-url>` again")
 	}
@@ -125,11 +151,15 @@ func (a *App) do(ctx context.Context, server, name string, params map[string]str
 	}
 	if res.StatusCode >= 300 {
 		var se spec.Error
-		if json.Unmarshal(raw, &se) != nil || se.Error.Kind == "" {
+		if json.Unmarshal(raw, &se) == nil && se.Error.Kind != "" {
+			ke := &kernel.Error{Kind: kernel.Kind(se.Error.Kind), Msg: se.Error.Message, Fix: se.Error.Fix}
+			return a.explainNewer(ke, res.Header.Get(spec.HeaderServerVersion))
+		}
+		if res.StatusCode >= 500 {
 			return kernel.Unavailable("the server answered %d", res.StatusCode).WithFix("check that %s is a Cadenza server", server)
 		}
-		ke := &kernel.Error{Kind: kernel.Kind(se.Error.Kind), Msg: se.Error.Message, Fix: se.Error.Fix}
-		return a.explainNewer(ke, res.Header.Get(spec.HeaderServerVersion))
+		return kernel.Invalid("the server answered %d, which is not a Cadenza error", res.StatusCode).
+			WithFix("check that %s is a Cadenza server", server)
 	}
 	if out != nil && len(raw) > 0 {
 		if err := json.Unmarshal(raw, out); err != nil {

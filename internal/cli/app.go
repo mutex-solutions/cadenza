@@ -45,7 +45,7 @@ func NewApp(version string) *App {
 	home, _ := os.UserHomeDir()
 	host, _ := os.Hostname()
 	return &App{Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr, Getenv: os.Getenv,
-		HTTP: &http.Client{Timeout: httpTimeout}, Cwd: cwd, Home: home, Version: version, Hostname: host, Sleep: sleepCtx,
+		HTTP: newHTTPClient(), Cwd: cwd, Home: home, Version: version, Hostname: host, Sleep: sleepCtx,
 		OpenURL: desktopOpener(runtime.GOOS, os.Getenv), Self: defaultSelf()}
 }
 

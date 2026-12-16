@@ -9,7 +9,6 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/mutex-solutions/cadenza/internal/cli/prepare"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
@@ -50,8 +49,9 @@ type AskArgs struct {
 // Input converts the arguments to the API input with a derived retry id and
 // secret-looking text redacted, as the CLI commands do.
 func (a AskArgs) Input() spec.AskInput {
-	return spec.AskInput{ThreadID: a.ThreadID, PostID: a.PostID, Text: prepare.Redact(a.Text), Choices: a.Choices, Waiting: a.Waiting,
-		Replaces: a.Replaces, Notify: a.NotifyTitle, NewThread: a.NewThread, Title: a.Title, Review: a.Review, RetryID: RetryID(a)}
+	return spec.AskInput{ThreadID: a.ThreadID, PostID: a.PostID, Text: media.Redact(a.Text), Choices: media.RedactAll(a.Choices),
+		Waiting: a.Waiting, Replaces: a.Replaces, Notify: media.Redact(a.NotifyTitle), NewThread: a.NewThread,
+		Title: media.Redact(a.Title), Review: a.Review, RetryID: RetryID(a)}
 }
 
 // MakeTemplateArgs is the make-template tool's input.
@@ -176,6 +176,7 @@ func Register(s *mcp.Server, b Backend, remote bool) {
 		return e.Summary + extra
 	}
 	add(s, "post", desc("post", " Pass a template with data, or files."), func(ctx context.Context, in ShowArgs) (any, error) {
+		in.Title, in.Summary, in.NotifyTitle = media.Redact(in.Title), media.Redact(in.Summary), media.Redact(in.NotifyTitle)
 		return b.Show(ctx, in)
 	})
 	add(s, "ask", desc("ask", ""), func(ctx context.Context, in AskArgs) (any, error) {
@@ -189,12 +190,19 @@ func Register(s *mcp.Server, b Backend, remote bool) {
 		return b.Wait(ctx, in.QuestionID, d)
 	})
 	add(s, "inbox", desc("inbox", ""), func(ctx context.Context, _ Empty) (any, error) { return b.Responses(ctx) })
-	add(s, "reply", desc("reply", ""), func(ctx context.Context, in ReplyArgs) (any, error) { return b.Reply(ctx, in.ReplyID, in.Text) })
-	add(s, "done", desc("done", ""), func(ctx context.Context, in DoneArgs) (any, error) { return b.Done(ctx, in.ThreadID, in.Summary) })
+	add(s, "reply", desc("reply", ""), func(ctx context.Context, in ReplyArgs) (any, error) {
+		return b.Reply(ctx, in.ReplyID, media.Redact(in.Text))
+	})
+	add(s, "done", desc("done", ""), func(ctx context.Context, in DoneArgs) (any, error) {
+		return b.Done(ctx, in.ThreadID, media.Redact(in.Summary))
+	})
 	add(s, "threads", desc("threads", ""), func(ctx context.Context, _ Empty) (any, error) { return b.Threads(ctx) })
 	add(s, "list", desc("artifacts", ""), func(ctx context.Context, _ Empty) (any, error) { return b.List(ctx) })
 	add(s, "open", desc("artifact", " If you can't yet: "+desc("artifact-request", " Status waiting: call open again later.")),
-		func(ctx context.Context, in OpenArgs) (any, error) { return b.Open(ctx, in) })
+		func(ctx context.Context, in OpenArgs) (any, error) {
+			in.Reason = media.Redact(in.Reason)
+			return b.Open(ctx, in)
+		})
 	add(s, "hosts", desc("hosts", ""), func(ctx context.Context, _ Empty) (any, error) { return b.Hosts(ctx) })
 	add(s, "share", desc("share", " Status waiting: your human decides in the app."), func(ctx context.Context, in ShareArgs) (any, error) {
 		return b.Share(ctx, in)

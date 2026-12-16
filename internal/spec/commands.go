@@ -143,7 +143,7 @@ var Commands = []Command{
 
 	{Name: "login", Usage: "login <server-url> [--no-browser]", Help: "Pair this machine with a Cadenza server (once per machine).",
 		Flags: flags(valued("name"), switches("no-browser"))},
-	{Name: "logout", Usage: "logout", Help: "Forget this machine's pairing and session keys."},
+	{Name: "logout", Usage: "logout", Help: "Forget every server pairing of this machine and all session keys."},
 	{Name: "setup", Usage: "setup [--agent NAME] [--project] [--plan-check] [--check|--remove|--print]",
 		Help: "Install the guide that teaches agents to use Cadenza: a skill for --agent claude-code, codex or gemini (default all). " +
 			"--plan-check also installs Claude Code's plan-check hook.",

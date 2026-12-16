@@ -3,11 +3,16 @@ package cli
 import (
 	"bytes"
 	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
@@ -49,6 +54,21 @@ func TestAskSameQuestionAfterAnswerIsNew(t *testing.T) {
 	}
 }
 
+// An explicit --retry-id remains idempotent after the question is answered.
+func TestCLIExplicitRetryIDAfterAnswerReplays(t *testing.T) {
+	w := newWorld(t)
+	w.login()
+	first := w.mustRun("ask", "Ship it?", "--retry-id", "explicit-1")
+	q1 := first["question"].(string)
+	if _, err := w.Library.Answer(context.Background(), w.owner, q1, library.AnswerInput{Text: "yes"}); err != nil {
+		t.Fatal(err)
+	}
+	again := w.mustRun("ask", "Ship it?", "--retry-id", "explicit-1")
+	if again["question"] != q1 {
+		t.Fatalf("explicit retry id after answer must replay: %v", again)
+	}
+}
+
 // `cadenza done <thread-id>` finishes that thread, not the latest one, and an
 // unknown id is an error.
 func TestDoneHonoursPositionalThreadAndRejectsUnknown(t *testing.T) {
@@ -74,6 +94,129 @@ func TestDoneHonoursPositionalThreadAndRejectsUnknown(t *testing.T) {
 	}
 	if _, code := w.run("done", one, two); code != spec.ExitError {
 		t.Fatal("done takes one thread id")
+	}
+}
+
+func responseFile(sha, name, url string) spec.ResponseFile {
+	return spec.ResponseFile{FileRef: media.FileRef{SHA256: sha, Size: 1, Type: media.TypeHTML, Name: name}, URL: url}
+}
+
+// A failed download is not acknowledged and does not stop later files from
+// being tried; a retry can deliver the answer once storage is back.
+func TestWaitLeavesAnswerUnackedOnDownloadFailure(t *testing.T) {
+	h := newCLIHarness(t)
+	f := newFakeAPI(t)
+	h.pair(f.srv.URL)
+	failed := strings.Repeat("a", 64)
+	ok := strings.Repeat("b", 64)
+	f.handle("GET /v1/questions/q_1/wait", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(spec.WaitOutput{QuestionID: "q_1", Status: spec.QuestionAnswered,
+			Answer: &spec.Response{ID: "r_1", Kind: spec.ReplyAnswer, Text: "here", Files: []spec.ResponseFile{
+				responseFile(failed, "fail.txt", f.srv.URL+"/blob/fail"),
+				responseFile(ok, "ok.txt", f.srv.URL+"/blob/ok"),
+			}}})
+	})
+	f.handle("GET /blob/fail", func(w http.ResponseWriter, r *http.Request) { http.Error(w, "down", http.StatusServiceUnavailable) })
+	f.handle("GET /blob/ok", func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, "saved") })
+	f.answer("POST /v1/responses/ack", map[string]bool{"ok": true})
+	_, _, code := h.run("wait", "q_1", "--timeout", "0")
+	if code != spec.ExitUnreachable {
+		t.Fatalf("wait exit %d", code)
+	}
+	if f.called("POST /v1/responses/ack") != 0 {
+		t.Fatal("a failed download must not be acknowledged")
+	}
+	if b, err := os.ReadFile(filepath.Join(h.cwd, ".cadenza", "responses", "r_1", "ok.txt")); err != nil || string(b) != "saved" {
+		t.Fatalf("later file was not attempted: %q %v", b, err)
+	}
+}
+
+func TestInboxLeavesAnswerUnackedOnDownloadFailure(t *testing.T) {
+	h := newCLIHarness(t)
+	f := newFakeAPI(t)
+	h.pair(f.srv.URL)
+	sha := strings.Repeat("c", 64)
+	item := spec.Response{ID: "r_2", Kind: spec.ReplyAnswer, Text: "hi there",
+		Files: []spec.ResponseFile{responseFile(sha, "note.txt", f.srv.URL+"/blob/note")}}
+	f.answer("GET /v1/responses", spec.ResponsesOutput{NextStep: "x", Items: []spec.Response{item}, Cursor: 1})
+	f.handle("GET /blob/note", func(w http.ResponseWriter, r *http.Request) { http.Error(w, "down", http.StatusServiceUnavailable) })
+	f.answer("POST /v1/responses/ack", map[string]bool{"ok": true})
+	_, _, code := h.run("inbox")
+	if code != spec.ExitUnreachable || f.called("POST /v1/responses/ack") != 0 {
+		t.Fatalf("inbox failure: exit %d acks %d", code, f.called("POST /v1/responses/ack"))
+	}
+	f.handle("GET /blob/note", func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, "saved") })
+	out, errOut, code := h.run("inbox")
+	if code != 0 || !strings.Contains(out, "hi there") || f.called("POST /v1/responses/ack") != 1 {
+		t.Fatalf("inbox retry: exit %d %s %s", code, out, errOut)
+	}
+	if b, err := os.ReadFile(filepath.Join(h.cwd, ".cadenza", "responses", "r_2", "note.txt")); err != nil || string(b) != "saved" {
+		t.Fatalf("retried file: %q %v", b, err)
+	}
+}
+
+// CLI commands redact secret-looking text in every free-text field they send.
+func TestCLIRedactsSecrets(t *testing.T) {
+	f := newFakeAPI(t)
+	secret := "sk-ant-" + "api03-" + strings.Repeat("x", 30)
+	f.answer("POST /v1/questions", spec.AskOutput{QuestionID: "q_1", ThreadID: "t_1"})
+	if r := f.run("", "ask", "use "+secret, "--title", "title "+secret, "--notify-title", "notify "+secret,
+		"--choice", "choice "+secret); r.code != 0 {
+		t.Fatalf("ask: exit %d %s", r.code, r.errOut.String())
+	}
+	var ask spec.AskInput
+	f.body("POST /v1/questions", &ask)
+	if strings.Contains(ask.Text+ask.Title+ask.Notify+strings.Join(ask.Choices, " "), secret) || !strings.Contains(ask.Text, "[redacted api-key]") {
+		t.Fatalf("ask body not redacted: %+v", ask)
+	}
+
+	f.answer("POST /v1/posts", spec.ShowOutput{ThreadID: "t_1", PostID: "p_1"})
+	if r := f.run("", "post", "--title", "title "+secret, "--summary", "summary "+secret, "--notify-title", "notify "+secret,
+		"--template", "progress", "--data", `{"summary":"slot `+secret+`"}`); r.code != 0 {
+		t.Fatalf("post: exit %d %s", r.code, r.errOut.String())
+	}
+	var show spec.ShowInput
+	f.body("POST /v1/posts", &show)
+	if strings.Contains(show.Title+show.Summary+show.Notify, secret) || len(show.Attachments) != 1 ||
+		strings.Contains(string(show.Attachments[0].Data), secret) {
+		t.Fatalf("post body not redacted: %+v", show)
+	}
+
+	f.answer("POST /v1/replies/r_1/agent-reply", map[string]bool{"ok": true})
+	if r := f.run("", "reply", "r_1", "fixed "+secret); r.code != 0 {
+		t.Fatalf("reply: exit %d %s", r.code, r.errOut.String())
+	}
+	var reply spec.AgentReplyInput
+	f.body("POST /v1/replies/r_1/agent-reply", &reply)
+	if strings.Contains(reply.Text, secret) || !strings.Contains(reply.Text, "[redacted api-key]") {
+		t.Fatalf("reply not redacted: %q", reply.Text)
+	}
+
+	f.answer("POST /v1/threads/t_1/done", map[string]bool{"ok": true})
+	if r := f.run("", "done", "t_1", "--summary", "done "+secret); r.code != 0 {
+		t.Fatalf("done: exit %d %s", r.code, r.errOut.String())
+	}
+	var done spec.DoneInput
+	f.body("POST /v1/threads/t_1/done", &done)
+	if strings.Contains(done.Summary, secret) || !strings.Contains(done.Summary, "[redacted api-key]") {
+		t.Fatalf("done not redacted: %q", done.Summary)
+	}
+}
+
+// A body that ends early is a storage/network failure, not a local write
+// failure, so the answer stays unacknowledged.
+func TestDownloadBodyFailureIsUnavailable(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Length", "100")
+		w.WriteHeader(http.StatusOK)
+		_, _ = io.WriteString(w, "short")
+	}))
+	t.Cleanup(srv.Close)
+	a := &App{HTTP: http.DefaultClient, Cwd: t.TempDir()}
+	_, err := a.download(context.Background(), srv.URL+"/file", filepath.Join(t.TempDir(), "d"), "f.txt")
+	if !kernel.Is(err, kernel.KindUnavailable) {
+		t.Fatalf("truncated body must be unavailable: %v", err)
 	}
 }
 
