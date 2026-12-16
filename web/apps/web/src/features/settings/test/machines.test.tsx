@@ -240,6 +240,9 @@ describe("Settings → Machines", () => {
     fireEvent.click(await screen.findByRole("button", { name: /vm-01 1 session/ }));
     const dialog = screen.getByRole("dialog", { name: "vm-01" });
     fireEvent.click(within(dialog).getByRole("button", { name: "Revoke Claude Code in github.com/acme/shop" }));
+    const confirm = screen.getByRole("dialog", { name: "Revoke Claude Code in github.com/acme/shop?" });
+    expect(f.of("DELETE", "/v1/sessions/s_1")).toHaveLength(0);
+    fireEvent.click(within(confirm).getByRole("button", { name: "Revoke" }));
     await waitFor(() => expect(f.of("DELETE", "/v1/sessions/s_1")).toHaveLength(1));
     expect(await within(dialog).findByText("No live sessions.")).toBeTruthy();
 

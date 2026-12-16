@@ -1,7 +1,9 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Confirm } from "./Confirm.tsx";
 import { Dialog } from "./Dialog.tsx";
+import { ErrorText } from "./ErrorText.tsx";
 import { Menu, MenuItem } from "./Menu.tsx";
 import { ToastView } from "./ToastView.tsx";
 import { Toaster, TOAST_MS, TOAST_UNDO_MS } from "./toaster.ts";
@@ -92,6 +94,57 @@ describe("Dialog", () => {
     fireEvent.keyDown(dlg, { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(document.activeElement).toBe(opener);
+  });
+});
+
+function ConfirmDemo({ onConfirm }: { onConfirm: () => Promise<void> }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button onClick={() => setOpen(true)}>Remove</button>
+      {open && (
+        <Confirm title="Remove it?" confirmLabel="Remove" danger onConfirm={onConfirm} onClose={() => setOpen(false)}>
+          <p>It goes away.</p>
+        </Confirm>
+      )}
+    </>
+  );
+}
+
+describe("Confirm", () => {
+  it("runs the action, closes on success and returns focus", async () => {
+    const onConfirm = vi.fn(async () => {});
+    render(<ConfirmDemo onConfirm={onConfirm} />);
+    const opener = screen.getByRole("button", { name: "Remove" });
+    opener.focus();
+    fireEvent.click(opener);
+    const dialog = screen.getByRole("dialog", { name: "Remove it?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+    await act(async () => undefined);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it("stays open with the error when the action fails", async () => {
+    const onConfirm = vi.fn(async () => {
+      throw new Error("nope");
+    });
+    render(<ConfirmDemo onConfirm={onConfirm} />);
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Remove it?" })).getByRole("button", { name: "Remove" }));
+    expect(await screen.findByText("nope")).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "Remove it?" })).toBeTruthy();
+  });
+});
+
+describe("ErrorText", () => {
+  it("shows a retry button when given one", () => {
+    const retry = vi.fn();
+    render(<ErrorText error={new Error("down")} onRetry={retry} />);
+    expect(screen.getByRole("alert").textContent).toContain("down");
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(retry).toHaveBeenCalledTimes(1);
   });
 });
 

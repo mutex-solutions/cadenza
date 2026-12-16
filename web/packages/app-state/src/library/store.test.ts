@@ -101,7 +101,7 @@ describe("LibraryStore", () => {
   });
 
   it("stop clears the account's rows, counts, search and ready flag", async () => {
-    const { store } = setup(() => ({ items: [item("a")], counts, as_of: 1 }));
+    const { store, queries } = setup(() => ({ items: [item("a")], counts, as_of: 1 }));
     await store.reload();
     store.setFilters((f) => ({ ...f, q: "secret" }));
     await vi.runAllTimersAsync();
@@ -117,5 +117,8 @@ describe("LibraryStore", () => {
       loadingMore: false,
     });
     expect(store.getState().error).toBeUndefined();
+    const before = queries().length;
+    await store.reload();
+    expect(queries()).toHaveLength(before + 1);
   });
 });

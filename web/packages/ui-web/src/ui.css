@@ -124,6 +124,40 @@ kbd.kh {
   overflow: auto;
   padding: 0.5rem 1.25rem 1.25rem;
 }
+.dlg-confirm p {
+  margin: 0 0 0.5rem;
+}
+.dlg-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+.dlg-btn {
+  min-height: 2.25rem;
+  padding: 0.375rem 0.875rem;
+  border-radius: 0.375rem;
+  background: var(--sheet3);
+  color: var(--ink);
+  font-weight: 600;
+}
+.dlg-btn-primary {
+  background: var(--pencil);
+  color: var(--onPencil);
+}
+.dlg-btn-danger {
+  background: var(--bad);
+  color: #fff;
+}
+.dlg-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.error-retry {
+  margin-left: 0.5rem;
+  color: inherit;
+  text-decoration: underline;
+}
 
 .toast {
   position: fixed;

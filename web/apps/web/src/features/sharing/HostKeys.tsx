@@ -10,11 +10,13 @@ import { useServices } from "../../app/services.tsx";
 export function HostKeys() {
   const { client } = useServices();
   const [keys, setKeys] = useState<HostKey[]>([]);
+  const [loadError, setLoadError] = useState<unknown>(null);
   const [fresh, setFresh] = useState("");
   const load = useCallback(() => {
+    setLoadError(null);
     client.call("host-keys").then(
       (r) => setKeys(r.keys),
-      () => undefined,
+      (e: unknown) => setLoadError(e),
     );
   }, [client]);
   useEffect(load, [load]);
@@ -51,6 +53,7 @@ export function HostKeys() {
           </button>
         </li>
       </ul>
+      <ErrorText error={loadError} onRetry={load} />
       <ErrorText error={make.error ?? stop.error} />
     </section>
   );

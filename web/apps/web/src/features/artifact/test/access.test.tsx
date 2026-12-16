@@ -7,7 +7,7 @@ vi.mock("@cadenza/viewer", () => ({
 }));
 
 const ok = () => ({ body: {} });
-const key = (k: string) => act(() => void fireEvent.keyDown(window, { key: k }));
+const key = (k: string) => act(() => void fireEvent.keyDown(document.body, { key: k }));
 
 describe("access requests", () => {
   it("shows who asks, their unchecked reason, and allows on the machine with y; Undo removes the permission", async () => {
