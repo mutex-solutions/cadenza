@@ -144,7 +144,7 @@ SELECT * FROM questions WHERE owner_id = sqlc.arg(owner_id) AND thread_id = sqlc
 
 -- name: OpenReviewQuestions :many
 SELECT * FROM questions WHERE owner_id = sqlc.arg(owner_id) AND thread_id = sqlc.arg(thread_id)
-  AND status = 'open' AND review = 1 ORDER BY created_at, id;
+  AND status = 'open' AND review ORDER BY created_at, id;
 
 -- name: CreateReply :exec
 INSERT INTO replies (id, owner_id, thread_id, post_id, question_id, session_id, kind, choice, text, verdict, spot, files,

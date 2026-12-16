@@ -1214,7 +1214,7 @@ func (q *Queries) MoveUndelivered(ctx context.Context, arg MoveUndeliveredParams
 
 const openReviewQuestions = `-- name: OpenReviewQuestions :many
 SELECT id, owner_id, thread_id, post_id, session_id, text, text_html, choices, waiting, notify_title, status, replaced_by, retry_id, created_at, closed_at, review FROM questions WHERE owner_id = $1 AND thread_id = $2
-  AND status = 'open' AND review = 1 ORDER BY created_at, id
+  AND status = 'open' AND review ORDER BY created_at, id
 `
 
 type OpenReviewQuestionsParams struct {
