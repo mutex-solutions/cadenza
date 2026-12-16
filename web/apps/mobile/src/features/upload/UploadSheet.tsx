@@ -53,10 +53,14 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
       } else {
         // An older server ignored the audience in the upload call: apply it
         // now and tell the person it took a second step.
-        await conn.client.call("artifact-access-set", {
-          params: { id: out.artifact_id },
-          body: { rule: "owner", hidden: false },
-        });
+        try {
+          await conn.client.call("artifact-access-set", {
+            params: { id: out.artifact_id },
+            body: { rule: "owner", hidden: false },
+          });
+        } catch {
+          throw new Error("Uploaded, but Only you was not applied. Try again.");
+        }
         toast("Uploaded. This server is older: Only you was applied separately.");
       }
       props.onDone(conn.source.id, out.artifact_id);

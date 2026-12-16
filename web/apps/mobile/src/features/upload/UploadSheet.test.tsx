@@ -191,4 +191,21 @@ describe("UploadSheet", () => {
     });
     expect(shell.toast).toHaveBeenCalledWith(expect.stringMatching(/older/));
   });
+  it("says the upload exists when the Only you fallback fails", async () => {
+    const { shell } = shellWith([{ id: "a", name: "Home", signedIn: true }], {
+      "artifact-access-set": () => {
+        throw new Error("Forbidden");
+      },
+    });
+    read.mockResolvedValue([]);
+    upload.mockResolvedValue([]);
+    publish.mockResolvedValue({ artifact_id: "old1" });
+    const p = props();
+    await renderInApp(<UploadSheet pending={PENDING} {...p} />, { shell });
+    await fireEvent.press(screen.getByRole("button", { name: "Upload" }));
+    expect(await screen.findByText("Uploaded, but Only you was not applied. Try again.")).toBeTruthy();
+    expect(p.onDone).not.toHaveBeenCalled();
+    expect(shell.toast).not.toHaveBeenCalled();
+    expect(screen.getByTestId("upload-done").props.accessibilityState).toEqual({ disabled: false, busy: false });
+  });
 });
