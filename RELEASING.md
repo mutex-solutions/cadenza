@@ -20,8 +20,8 @@ Releases are built by GoReleaser when a version tag is pushed.
 3. Tag and push:
 
    ```sh
-   git tag -a v0.1.0 -m "cadenza v0.1.0"
-   git push origin v0.1.0
+   git tag -a v0.2.4 -m "cadenza v0.2.4"
+   git push origin v0.2.4
    ```
 
 `.github/workflows/release.yml` then:
@@ -35,12 +35,31 @@ Releases are built by GoReleaser when a version tag is pushed.
   `checksums.txt` as a GitHub release,
 - pushes the server image (`linux/amd64`) to `ghcr.io/mutex-solutions/cadenza`; `latest` moves only for stable
   `vX.Y.Z` tags, prereleases stay pinned to their tag (arm64 waits for a cross-compiling Dockerfile),
-- regenerates `Formula/cadenza.rb` in `mutex-solutions/homebrew-tap`.
+- regenerates `Formula/cadenza.rb` in `mutex-solutions/homebrew-tap` when the tap deploy key secret is set. The
+  workflow updates the tap for **every** tag, prereleases included; only the `latest` image tag is restricted to
+  stable `vX.Y.Z`. (If the tap should follow stable tags only, the workflow needs a condition there.)
 
-After the release succeeds, `.github/workflows/deploy-hosted.yml` deploys the hosted API and web app behind the
-`hosted` environment approval. Its preflight job checks every required secret and variable and the tag first and
-fails the whole run if anything is missing, so the API and web app never deploy mismatched versions; see
-[docs/deploying-hosted.md](docs/deploying-hosted.md).
+After the release succeeds, `.github/workflows/deploy-hosted.yml` deploys the hosted service behind the `hosted`
+environment approval, in this order:
+
+1. `preflight` checks every required secret and variable, and that the tag exists and is a safe `v*` tag. If
+   anything is missing the whole run stops before either component deploys, so API and web never deploy mismatched
+   versions.
+2. `api` runs `deploy/hosted/deploy.sh <tag>` on the API VM. It pulls the server image for that tag, **stops the
+   old server, then starts the new one** (only one server may hold the database lock) and waits for `/healthz`.
+3. `web` builds the web app at the same tag with `deploy/hosted/pages/build.sh` and deploys it to Cloudflare
+   Pages. The web app reads its API address from `/config.js` at start-up, which is why the API goes first; the
+   old web app keeps working against the new API across one release (keep changes compatible with the previous
+   web build).
+
+**Rollback** is the same workflow run with the previous tag: Actions → **Deploy to hosted** → **Run workflow**,
+enter the previous `v*` tag. It deploys that tag's API first and then its web app, with the same preflight and
+ordering. **Do not assume database migrations only add.** For example, migration 0020 moves account email addresses
+out of `email` into `pending_email`, so a previous release reading `email` would see accounts without addresses.
+Before rolling back, confirm the previous release can run on the migrated schema (check its release notes and
+migrations) or restore the database backup taken before the deploy; when unsure, restore the pre-deployment backup
+([runbook](docs/hosted/runbook.md#rollback), [backups](docs/backups.md#before-upgrading)). See
+[docs/deploying-hosted.md](docs/deploying-hosted.md) for the secrets and variables.
 
 `install.sh`, `install.ps1` and `brew install mutex-solutions/tap/cadenza` read from that release.
 

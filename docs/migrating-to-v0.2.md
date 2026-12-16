@@ -54,7 +54,8 @@ The default matches v0.1, so agents keep what they could read. Two things do cha
 
 Rules agents should know (the guide tells them):
 
-- Hidden work looks exactly like an id that doesn't exist.
+- Hidden work looks exactly like an id that doesn't exist unless the agent made it, has a covering grant, or matches
+  an explicit Who-can-read rule; Unpublish is the stronger cut for your own uploads and canvases.
 - At most 5 open requests per session and 20 per machine; requests expire after 24 hours or when the session ends.
   After a no, don't ask again.
 - **Reading never gives writing.** Only the session holding a thread can post to it. After `/clear`, the same agent
@@ -85,13 +86,13 @@ A v0.1 CLI keeps working against a v0.2 server until the server raises its minim
 command fails with one line such as `this cadenza is 0.1.7; the server (0.3.0) needs 0.2.0 or newer` and the fix.
 Self-hosters can set `CADENZA_MIN_CLI_VERSION`.
 
-## 6. Lands with v0.2.x
-
-These agent commands are planned for v0.2.2 (with share hosts and sharing with people) and are not on `main` yet:
+## 6. Share hosts and sending to people
 
 - `cadenza hosts`: the share hosts this server publishes to, and whether agents may publish there.
 - `cadenza share <id> --to <host> [--sync]`: publish a frozen public copy. An agent publishes its own work without
   asking; anything else becomes a publish request you approve.
 - `cadenza share <id> --to-person <email|@handle>`: send to a person. Always needs your OK; the recipient sees "sent
-  by <agent>".
-- `cadenza post --from <id>`: record what the work is based on.
+  by <agent>". Someone without an account gets an invite link and signs in (company SSO creates accounts) before
+  collecting the copy as a share request.
+
+See [share hosts](share-hosts.md).

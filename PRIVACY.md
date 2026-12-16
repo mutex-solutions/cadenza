@@ -1,36 +1,93 @@
 # Cadenza privacy policy
 
-Last updated: 2026-11-13
+Last updated: 2026-12-16
 
-Cadenza is self-hosted software. The Cadenza apps (the Android app and the web app) connect only to the Cadenza
-server that **you** enter, which you or your organization run. The Cadenza project does not run a service, and
-it receives none of your data.
+Cadenza is self-hosted software. The Cadenza apps (the Android and iOS apps and the web app) connect only to the
+Cadenza server that **you** enter, which you or your organization run. If you use the hosted service at
+[cadenza.mutex.solutions](https://cadenza.mutex.solutions) when it is available, Mutex Solutions operates that
+server for you using the same open-source code. The Cadenza project itself does not collect data from self-hosted
+servers.
+
+Two optional network services run by Mutex Solutions are described below: the hosted service (not launched yet)
+and the default push relay for configured official phone app builds. Neither is required to use Cadenza; a
+self-hoster can turn the relay off or run their own.
 
 ## What the apps handle
 
 - **Your server address, password and session token.** The password is sent only to your server when you sign in.
-  The session token is stored on the device (Android: encrypted secure storage).
+  The session token is stored on the device (Android and iOS: encrypted secure storage; web app: its sign-in
+  cookie).
 - **Work your agents show you and your answers to it** (text, images, videos, documents, pages). This is loaded
-  from and sent to your server. The Android app keeps a copy in memory while it runs.
+  from and sent to your server. The phone apps keep a copy on the device only as needed to show the current work
+  and your local settings.
 - **Photos.** The camera or photo library is used only when you choose to attach a photo to an answer. The photo
   is resized on the device and sent to your server. Nothing is read from your photos otherwise.
-- **Notifications.** If your server has phone notifications turned on, the app registers a push token with your
-  server. Notifications are delivered through Expo and Firebase Cloud Messaging with credentials your server's
-  operator sets up; the notification text (the agent's short title) passes through those services.
+- **Notifications.** If your server has phone notifications turned on, the app registers a push token (or, for
+  configured official apps, a sealed handle from the Cadenza push relay) with your server. How notifications travel
+  depends on the route your server offers:
+  - **Configured official iOS and Android apps** use the Cadenza push relay at
+    [push.mutex.solutions](https://push.mutex.solutions) by default. To get a handle, the app sends the relay its
+    native push token (APNs or FCM), the platform (`apns` or `fcm`) and this server's relay id; the relay returns
+    an opaque sealed handle, which the app registers with your server instead of the native token. When a
+    notification is sent, your server sends the relay a signed message with that handle, the notification kind,
+    an artifact id and a badge count; the relay unlocks the handle and forwards the wake-up through Apple or
+    Google. The relay never receives titles, text, names or your work from the server; the phone fetches the
+    details from your server. A self-hoster can turn this off with `CADENZA_PUSH_RELAY=off` or point it at their
+    own relay with their own app build.
+  - **Browsers and installed web apps** use the browser vendor's Web Push service (for example Mozilla, Google or
+    Apple). The notification content (the agent's short title and the fixed message) is delivered through that
+    service.
+  - **An Android app built with your own Expo or Firebase project** sends notification content through Expo
+    push and Firebase Cloud Messaging using your server operator's credentials **only when the server sets
+    `CADENZA_PUSH_RELAY=off`**. The app prefers the relay whenever the server offers it, even when it also has its
+    own Firebase/Expo configuration; with the relay on, notifications use the relay route above.
+
+  Private titles are on by default: lock screens show the agent and machine (for example "Claude Code asks a
+  question") and never what the agent wrote. Turning private titles off lets the agent's short title and message
+  go through the push route above.
 
 ## What the apps do not do
 
 - No analytics, advertising, tracking or crash reporting.
 - No location, microphone or contacts access.
-- No data is sold or shared with anyone other than your own server and, for notifications only, the push
-  services above.
+- No data is sold or shared with anyone other than your own server, the share hosts you publish or send to (see
+  Publishing and sharing), and for notifications only the push services described above (which may include the
+  Cadenza push relay if your server uses it).
+- A self-hosted server contacts other services only when configured or used: the default push relay (for
+  configured official phone apps), the SMTP server its operator sets, the S3-compatible storage bucket it is
+  configured with, the browser push services for Web Push, and any share host you add or publish/send to (below).
+  It does not connect to the hosted service unless you add it as a share host.
+
+## Publishing and sharing
+
+When you publish a public copy or send a copy to a person, your server sends that frozen copy to the share host you
+chose: the artifact's title, text/content, files and metadata (version, sender name, and your server's address).
+The host can be a server you run, your company's, or a third-party server (including cadenza.mutex.solutions if you
+add it). The host stores the copy to serve its `/p/` or `/s/` link until you remove it or take it back; if **Keep in
+sync** is on, your server sends each new version to that host automatically. A copy already seen cannot be taken
+back. `.cadenza` files leave your server only when you send them yourself.
+
+For remote person-to-person sharing, the recipient identifier you type — an email address or an `@handle` — is also
+sent to that share host along with the copy, so the host can find the person or send them an invite; if you send
+from your own server instead, the identifier stays on your server. When the recipient has no account, the server or
+host emails them an invite containing the copy link through its configured mail service (SMTP or its own provider).
+The host stores the recipient identifier and the delivery/consent state (accepted, declined, blocked) to deliver
+the copy and honour their choices.
 
 ## Your data
 
-All data lives on your Cadenza server, under the control of whoever runs it. To delete your data, delete it on
-the server, or ask the server's operator. Uninstalling the app removes everything it stored on the device.
+All data lives on the Cadenza server you or your operator run, under the control of whoever runs it. That includes
+the database, and the uploaded files: in trial mode they are stored on the server's disk, and with S3-compatible
+storage they are stored in the bucket the operator configured (apps and agents fetch them through short-lived
+signed links directly from that storage). Whoever operates the server, its database or its bucket can read what is
+stored there; on a Public-mode server, admin roles in the app never open other people's content, but they do not
+change what the operator can access on the infrastructure.
+
+To delete your data, delete it in the app or on the server, or ask the server's operator. Deleting an artifact in
+Cadenza removes it from view at once; its stored content is purged after 7 days (archived artifacts can be set to
+be deleted after 30 or 90 days). Uninstalling the app removes everything it stored on the device.
 
 ## Contact
 
 Questions: open an issue at <https://github.com/mutex-solutions/cadenza/issues>. Security problems: see
-[SECURITY.md](SECURITY.md).
+[SECURITY.md](SECURITY.md). For the hosted service, see the operator's published terms and privacy policy.
