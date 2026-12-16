@@ -126,6 +126,133 @@ describe("SourcesLibraryStore", () => {
     expect(b.calls.filter((c) => c.name === "library")).toHaveLength(1);
   });
 
+  it("keeps the loaded row count across change-event reloads and pull to refresh, but resets it for a new filter", async () => {
+    const a = fakeClient([
+      page([libItem("a1"), libItem("a2")], "c1"),
+      page([libItem("a3")]),
+      page([libItem("a1"), libItem("a2"), libItem("a3")]),
+      page([libItem("a1"), libItem("a2"), libItem("a3")]),
+      page([libItem("a1")]),
+    ]);
+    const s = store([{ source: src("a"), client: a.client }]);
+    await s.setFilter({ ...EMPTY_FILTER, q: "x" });
+    await s.loadMore("a");
+    expect(s.getState().libs[0]?.items).toHaveLength(3);
+
+    await s.reload("a");
+    expect(s.getState().libs[0]?.items).toHaveLength(3);
+    await s.refresh();
+    expect(s.getState().libs[0]?.items).toHaveLength(3);
+    expect(a.calls.filter((c) => c.name === "library").map((c) => c.opts)).toEqual([
+      { query: { q: "x", limit: 2 } },
+      { query: { q: "x", limit: 2, cursor: "c1" } },
+      { query: { q: "x", limit: 3 } },
+      { query: { q: "x", limit: 3 } },
+    ]);
+
+    await s.setFilter({ ...EMPTY_FILTER, q: "y" });
+    expect(a.calls.filter((c) => c.name === "library").at(-1)?.opts).toEqual({ query: { q: "y", limit: 2 } });
+  });
+
+  it("restores 250 loaded rows with bounded cursor pages on reload", async () => {
+    const pages = [
+      page(
+        Array.from({ length: 50 }, (_, i) => libItem(`a${i}`)),
+        "p2",
+      ),
+      page(
+        Array.from({ length: 50 }, (_, i) => libItem(`b${i}`)),
+        "p3",
+      ),
+      page(
+        Array.from({ length: 50 }, (_, i) => libItem(`c${i}`)),
+        "p4",
+      ),
+      page(
+        Array.from({ length: 50 }, (_, i) => libItem(`d${i}`)),
+        "p5",
+      ),
+      page(
+        Array.from({ length: 50 }, (_, i) => libItem(`e${i}`)),
+        "p6",
+      ),
+      // reload: first 200, then the remaining 50
+      page(
+        Array.from({ length: 200 }, (_, i) => libItem(`r${i}`)),
+        "r200",
+      ),
+      page(Array.from({ length: 50 }, (_, i) => libItem(`s${i}`))),
+    ];
+    const a = fakeClient(pages);
+    const s = new SourcesLibraryStore({ connections: [{ source: src("a"), client: a.client }], now: () => NOW, pageSize: 50 });
+    await s.refresh();
+    for (let i = 0; i < 4; i++) await s.loadMore("a");
+    expect(s.getState().libs[0]?.items).toHaveLength(250);
+
+    await s.reload("a");
+    expect(s.getState().libs[0]?.items).toHaveLength(250);
+    const reloadCalls = a.calls.filter((c) => c.name === "library").slice(5);
+    expect(reloadCalls.map((c) => c.opts)).toEqual([{ query: { limit: 200 } }, { query: { limit: 50, cursor: "r200" } }]);
+  });
+
+  it.each([
+    ["reload first", "more first"],
+    ["reload first", "reload first"],
+    ["more first", "more first"],
+    ["more first", "reload first"],
+  ] as const)("coordinates a quiet reload and loadMore started %s, finishing %s", async (start, finish) => {
+    const gates: Record<"reload" | "more", () => void> = {
+      reload: () => undefined,
+      more: () => undefined,
+    };
+    const waits: Record<"reload" | "more", Promise<void>> = {
+      reload: new Promise((r) => (gates.reload = r)),
+      more: new Promise((r) => (gates.more = r)),
+    };
+    let first = true;
+    const client = {
+      baseUrl: "",
+      authHeaders: () => ({}),
+      url: () => "",
+      call: async (name: string, opts?: unknown) => {
+        if (name === "machines") return { machines: [] };
+        if (first) {
+          first = false;
+          return page([libItem("a1"), libItem("a2")], "c1");
+        }
+        const q = (opts as { query: { cursor?: string } }).query;
+        if (q.cursor) {
+          await waits.more;
+          return page([libItem("a3"), libItem("a4")]);
+        }
+        await waits.reload;
+        return page([libItem("a1"), libItem("a2")], "c1");
+      },
+    } as unknown as Client;
+    const s = store([{ source: src("a"), client }]);
+    await s.refresh();
+    let reload: Promise<void>;
+    let more: Promise<void>;
+    if (start === "reload first") {
+      reload = s.reload("a");
+      more = s.loadMore("a");
+    } else {
+      more = s.loadMore("a");
+      reload = s.reload("a");
+    }
+    if (finish === "more first") {
+      gates.more();
+      await more;
+      gates.reload();
+    } else {
+      gates.reload();
+      await reload;
+      gates.more();
+    }
+    await Promise.all([reload, more]);
+    expect(s.getState().libs[0]?.items.map((i) => i.id)).toEqual(["a1", "a2", "a3", "a4"]);
+  });
+
   it("stars at once and puts it back when the server refuses", async () => {
     const a = fakeClient([page([libItem("a1")])]);
     const s = store([{ source: src("a"), client: a.client }]);

@@ -32,7 +32,7 @@ async function verifyJWT(jwt: string, key: CryptoKey, algo: AlgorithmIdentifier 
 const delivery = { token: "tok/1", kind: "question" as const, id: "t_1", badge: 4, server: "srv" };
 
 describe("fcm", () => {
-  it("gets a token with a signed assertion and sends a data-only message", async () => {
+  it("gets a token with a signed assertion and sends fixed wording for the kind with its data", async () => {
     const key = await pem("RSA");
     const account = JSON.stringify({
       project_id: "cadenza",
@@ -52,8 +52,29 @@ describe("fcm", () => {
     const assertion = new URLSearchParams(String(calls[0]!.init.body)).get("assertion")!;
     expect(await verifyJWT(assertion, key.publicKey, { name: "RSASSA-PKCS1-v1_5" })).toBe(true);
     expect(JSON.parse(String(calls[1]!.init.body))).toEqual({
-      message: { token: "tok/1", data: { kind: "question", id: "t_1", badge: "4", server: "srv" }, android: { priority: "HIGH" } },
+      message: {
+        token: "tok/1",
+        notification: { title: "An agent asks a question", body: "Open Cadenza to see it." },
+        data: { kind: "question", id: "t_1", badge: "4", server: "srv" },
+        android: { priority: "HIGH" },
+      },
     });
+  });
+
+  it.each([
+    ["question", "An agent asks a question", "Open Cadenza to see it."],
+    ["review", "An agent wants your OK", "Open Cadenza to see it."],
+    ["shared", "Someone shared something with you", "Open Cadenza to see it."],
+    ["device", "New sign-in to your Cadenza account", "If this wasn't you, sign that device out in Settings."],
+    ["test", "Test notification from Cadenza", "Notifications are working."],
+  ] as const)("gives %s a fixed generic title and body, never content", async (kind, title, body) => {
+    const key = await pem("RSA");
+    const account = JSON.stringify({ project_id: "p", client_email: "e", private_key: key.pem });
+    const { calls, f } = fakeFetch([Response.json({ access_token: "at", expires_in: 3600 }), new Response("{}")]);
+    const send = fcm(account, f, Date.now);
+    await send({ ...delivery, kind });
+    const message = (JSON.parse(String(calls[1]!.init.body)) as { message: { notification: unknown } }).message;
+    expect(message.notification).toEqual({ title, body });
   });
 
   it("maps an unregistered token to gone and other errors to failed", async () => {
@@ -68,7 +89,7 @@ describe("fcm", () => {
 });
 
 describe("apns", () => {
-  it("sends the kind as a localized alert with an ES256 token", async () => {
+  it("sends fixed wording and the tap data under body with an ES256 token", async () => {
     const key = await pem("EC");
     const { calls, f } = fakeFetch([new Response(null, { status: 200 })]);
     const send = apns({ key: key.pem, keyId: "KID", teamId: "TEAM", topic: "dev.cadenza.app", host: "apns.test" }, f, Date.now);
@@ -80,11 +101,23 @@ describe("apns", () => {
     const jwt = headers.authorization!.replace("bearer ", "");
     expect(await verifyJWT(jwt, key.publicKey, { name: "ECDSA", hash: "SHA-256" })).toBe(true);
     expect(JSON.parse(String(call.init.body))).toEqual({
-      aps: { alert: { "loc-key": "push.question" }, badge: 4, sound: "default", "mutable-content": 1 },
-      kind: "question",
-      id: "t_1",
-      server: "srv",
+      aps: {
+        alert: { title: "An agent asks a question", body: "Open Cadenza to see it." },
+        badge: 4,
+        sound: "default",
+        "mutable-content": 1,
+      },
+      body: { kind: "question", id: "t_1", badge: 4, server: "srv" },
     });
+  });
+
+  it("never sends an unshipped loc-key string", async () => {
+    const key = await pem("EC");
+    const { calls, f } = fakeFetch([new Response(null, { status: 200 })]);
+    const send = apns({ key: key.pem, keyId: "K", teamId: "T", topic: "t" }, f, Date.now);
+    await send({ ...delivery, kind: "shared" });
+    const body = JSON.parse(String(calls[0]!.init.body)) as { aps: { alert: Record<string, unknown> } };
+    expect(body.aps.alert).toEqual({ title: "Someone shared something with you", body: "Open Cadenza to see it." });
   });
 
   it("maps 410 and BadDeviceToken to gone", async () => {

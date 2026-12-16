@@ -51,6 +51,7 @@ function parseDevice(text: string | null): DeviceRegistration | null {
     if (typeof saved.deviceId !== "string" || !saved.deviceId) return null;
     const registration: DeviceRegistration = { deviceId: saved.deviceId };
     if (saved.route && ROUTES.includes(saved.route)) registration.route = saved.route;
+    if (typeof saved.relayServer === "string" && saved.relayServer) registration.relayServer = saved.relayServer;
     if (typeof saved.registeredAt === "number" && Number.isFinite(saved.registeredAt)) registration.registeredAt = saved.registeredAt;
     if (typeof saved.expiresAt === "number" && Number.isFinite(saved.expiresAt)) registration.expiresAt = saved.expiresAt;
     return registration;

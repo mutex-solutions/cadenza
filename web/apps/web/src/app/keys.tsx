@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { actionsFor, type KeyId } from "@cadenza/keys";
 import { singleKeysPref } from "./prefs.ts";
 
@@ -22,9 +22,9 @@ function typingIn(t: EventTarget | null): boolean {
   );
 }
 
-/** Menus and dialogs handle their own keys; the app's shortcuts wait until they close. */
+/** Menus and dialogs (including native ones) handle their own keys; the app's shortcuts wait until they close. */
 function insidePopup(t: EventTarget | null): boolean {
-  return t instanceof Element && !!t.closest('[role="dialog"], [role="menu"]');
+  return t instanceof Element && !!t.closest('[role="dialog"], [role="menu"], dialog[open]');
 }
 
 /**
@@ -69,5 +69,6 @@ export function useKeys(handlers: KeyHandlers): void {
   const reg = useContext(Ctx);
   const ref = useRef(handlers);
   ref.current = handlers;
-  useEffect(() => reg?.add(ref), [reg]);
+  // Layout effect: the handler is ready as soon as the screen is on the page.
+  useLayoutEffect(() => reg?.add(ref), [reg]);
 }

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { createClient } from "@cadenza/app-transport";
 import { sourceAuth } from "./sourceAuth";
 import type { SourceToken } from "./sourceStore";
 
@@ -50,5 +51,83 @@ describe("sourceAuth", () => {
     const s = setup({ kind: "app", access: "acc1", refresh: "ref1", expiresAt: 9_000_000 });
     await s.auth.fetch("https://a.example.com/v1/me", { headers: { Authorization: "Bearer acc1" } });
     expect(s.save).not.toHaveBeenCalled();
+  });
+
+  it("keeps the tokens when a refresh fails offline or with a 5xx, and retries on the next call", async () => {
+    for (const fail of [
+      new TypeError("offline"),
+      new Response(JSON.stringify({ error: { kind: "unavailable", message: "down" } }), { status: 503 }),
+    ]) {
+      let current: SourceToken | null = { kind: "app", access: "acc1", refresh: "ref1", expiresAt: 1_000_030 };
+      let calls = 0;
+      let onUnauthorized = 0;
+      const fetchFn = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        calls++;
+        if (url.endsWith("/v1/auth/app/token")) {
+          if (calls === 1) {
+            if (fail instanceof Response) return fail;
+            throw fail;
+          }
+          return json({ access_token: "acc2", refresh_token: "ref2", expires: 1_999_000 });
+        }
+        return json({ auth: (init?.headers as Record<string, string> | undefined)?.Authorization });
+      });
+      const save = vi.fn(async (t: SourceToken) => {
+        current = t;
+      });
+      const auth = sourceAuth({
+        origin: "https://a.example.com",
+        get: () => current,
+        save,
+        fetch: fetchFn as typeof fetch,
+        now: () => 1_000_000,
+      });
+      const client = createClient({
+        baseUrl: "https://a.example.com",
+        token: auth.token,
+        fetch: auth.fetch,
+        onUnauthorized: () => onUnauthorized++,
+      });
+
+      const err = await client.call("me").catch((e: unknown) => e);
+      expect(err).toBeTruthy();
+      expect(onUnauthorized).toBe(0);
+      expect(save).not.toHaveBeenCalled();
+      expect(current).toMatchObject({ kind: "app", access: "acc1", refresh: "ref1" });
+
+      // The next call tries the refresh again and sends the new access token.
+      await expect(client.call("me")).resolves.toMatchObject({ auth: "Bearer acc2" });
+      expect(save).toHaveBeenCalledTimes(1);
+      expect(current).toMatchObject({ kind: "app", access: "acc2", refresh: "ref2" });
+    }
+  });
+
+  it("treats a 401 from the refresh endpoint as signed out", async () => {
+    const current: SourceToken = { kind: "app", access: "acc1", refresh: "ref1", expiresAt: 1_000_030 };
+    let onUnauthorized = 0;
+    const fetchFn = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).endsWith("/v1/auth/app/token")) {
+        return json({ error: { kind: "unauthorized", message: "this sign-in ended", fix: "sign in again" } }, 401);
+      }
+      return json({ ok: true });
+    });
+    const auth = sourceAuth({
+      origin: "https://a.example.com",
+      get: () => current,
+      save: vi.fn(async () => undefined),
+      fetch: fetchFn as typeof fetch,
+      now: () => 1_000_000,
+    });
+    const client = createClient({
+      baseUrl: "https://a.example.com",
+      token: auth.token,
+      fetch: auth.fetch,
+      onUnauthorized: () => onUnauthorized++,
+    });
+    const err = await client.call("me").catch((e: unknown) => e);
+    expect(err).toMatchObject({ status: 401, unauthorized: true, message: "this sign-in ended" });
+    expect(onUnauthorized).toBe(1);
+    expect(fetchFn).toHaveBeenCalledTimes(1); // the API call is not sent with the expired token
   });
 });

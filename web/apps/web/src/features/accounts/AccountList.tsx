@@ -8,10 +8,15 @@ import { AccountRow } from "./AccountRow.tsx";
 export function AccountList({ me }: { me: Me }) {
   const { client } = useServices();
   const [accounts, setAccounts] = useState<Account[] | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const load = useCallback(() => {
+    setError(null);
     client.call("accounts").then(
       (r) => setAccounts(r.accounts),
-      () => setAccounts([]),
+      (e: unknown) => {
+        setAccounts(null);
+        setError(e);
+      },
     );
   }, [client]);
   useEffect(load, [load]);
@@ -26,7 +31,8 @@ export function AccountList({ me }: { me: Me }) {
   return (
     <section className="panel" aria-labelledby="accounts-title">
       <h2 id="accounts-title">Accounts</h2>
-      {accounts === null && <p className="muted small">Loading…</p>}
+      {error ? <ErrorText error={error} onRetry={load} /> : null}
+      {!error && accounts === null && <p className="muted small">Loading…</p>}
       {accounts && (
         <ul className="list" aria-label="Accounts">
           {accounts.map((a) => (
