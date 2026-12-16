@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"net/netip"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -26,6 +27,7 @@ type unicastSend struct {
 
 // fakeTransport implements Transport over channels, with no socket.
 type fakeTransport struct {
+	mu        sync.RWMutex
 	ifaces    []netip.Prefix
 	multicast chan multicastSend
 	unicast   chan unicastSend
@@ -36,11 +38,21 @@ type fakeTransport struct {
 }
 
 func newFakeTransport(ifaces ...netip.Prefix) *fakeTransport {
-	return &fakeTransport{ifaces: ifaces, multicast: make(chan multicastSend, 8), unicast: make(chan unicastSend, 8),
+	return &fakeTransport{ifaces: slices.Clone(ifaces), multicast: make(chan multicastSend, 8), unicast: make(chan unicastSend, 8),
 		incoming: make(chan Packet, 8), closed: make(chan struct{})}
 }
 
-func (f *fakeTransport) Interfaces() []netip.Prefix { return f.ifaces }
+func (f *fakeTransport) Interfaces() []netip.Prefix {
+	f.mu.RLock()
+	defer f.mu.RUnlock()
+	return slices.Clone(f.ifaces)
+}
+
+func (f *fakeTransport) setIfaces(ifaces ...netip.Prefix) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.ifaces = slices.Clone(ifaces)
+}
 
 func (f *fakeTransport) SendMulticast(data []byte, iface netip.Addr) error {
 	select {
@@ -380,21 +392,69 @@ func TestRunForcedLoopbackAnnouncesWithLoopbackURL(t *testing.T) {
 	waitDone(t, done)
 }
 
-func TestRunWithNoTargetsClosesTransport(t *testing.T) {
-	tr := newFakeTransport(prefix("127.0.0.1", 8))
+func TestHandleRefusesNewSourcesWhenRateLimitFull(t *testing.T) {
+	a := builtAnnouncer(t, validConfig(), prefix("10.0.0.5", 24))
+	data := probe(t, "bm9uY2U")
+	now := time.Unix(1000, 0)
+	for i := range maxReplySources {
+		ip := netip.AddrFrom4([4]byte{10, 0, byte(i >> 8), byte(i)})
+		from := netip.AddrPortFrom(ip, 5555)
+		if _, _, ok := a.handle(Packet{Data: data, From: from}, now); !ok {
+			t.Fatalf("source %d not answered", i)
+		}
+	}
+	extra := netip.MustParseAddrPort("10.9.0.1:5555")
+	if _, _, ok := a.handle(Packet{Data: data, From: extra}, now); ok {
+		t.Fatal("replied to a new source while the rate-limit map was full")
+	}
+	if len(a.lastReply) != maxReplySources {
+		t.Fatalf("map grew to %d, want %d", len(a.lastReply), maxReplySources)
+	}
+	if _, _, ok := a.handle(Packet{Data: data, From: extra}, now.Add(ReplyInterval)); !ok {
+		t.Fatal("no reply after the window freed map entries")
+	}
+}
+
+func TestRunRetriesInterfacesOnTick(t *testing.T) {
+	tr := newFakeTransport()
+	tickers := make(chan *fakeTicker, 1)
 	cfg := validConfig()
 	cfg.Open = func(context.Context) (Transport, error) { return tr, nil }
+	cfg.NewTicker = func(d time.Duration) Ticker {
+		tk := newFakeTicker(d)
+		tickers <- tk
+		return tk
+	}
 	a, err := New(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
-	a.Run(context.Background())
-	if tr.closeN.Load() != 1 {
-		t.Fatalf("transport closes = %d, want once", tr.closeN.Load())
-	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { a.Run(ctx); done <- nil }()
+	tk := recv(t, tickers)
 	select {
 	case s := <-tr.multicast:
-		t.Fatalf("unexpected multicast: %+v", s)
+		t.Fatalf("announced without interfaces: %+v", s)
 	default:
+	}
+	tr.setIfaces(prefix("192.168.1.5", 24))
+	tk.ch <- time.Unix(1, 0)
+	first := recv(t, tr.multicast)
+	m, err := Decode(first.data)
+	if err != nil || m.URL != "http://192.168.1.5:8080" || first.iface != netip.MustParseAddr("192.168.1.5") {
+		t.Fatalf("first refreshed announce = %s (%+v, %v)", first.data, first.iface, err)
+	}
+	tr.setIfaces(prefix("10.0.0.8", 24))
+	tk.ch <- time.Unix(2, 0)
+	second := recv(t, tr.multicast)
+	m, err = Decode(second.data)
+	if err != nil || m.URL != "http://10.0.0.8:8080" || second.iface != netip.MustParseAddr("10.0.0.8") {
+		t.Fatalf("announce after address change = %s (%+v, %v)", second.data, second.iface, err)
+	}
+	cancel()
+	waitDone(t, done)
+	if tr.closeN.Load() != 1 {
+		t.Fatalf("transport closes = %d, want once", tr.closeN.Load())
 	}
 }

@@ -132,7 +132,7 @@ func (e *Env) Machine(t testing.TB, name string) string {
 	t.Helper()
 	ctx := context.Background()
 	owner, _ := e.Owner(t)
-	start, err := e.Access.PairStart(ctx, name)
+	start, err := e.Access.PairStart(ctx, name, true)
 	if err != nil {
 		t.Fatal(err)
 	}

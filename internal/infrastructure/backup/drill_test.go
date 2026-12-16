@@ -162,7 +162,7 @@ func seed(t *testing.T, st stores, blobDir, title string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	start, err := acc.PairStart(ctx, "vm-1")
+	start, err := acc.PairStart(ctx, "vm-1", true)
 	if err != nil {
 		t.Fatal(err)
 	}

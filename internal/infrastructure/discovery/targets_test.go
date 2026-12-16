@@ -10,7 +10,7 @@ func prefix(addr string, bits int) netip.Prefix {
 }
 
 func TestTargetsFor(t *testing.T) {
-	lan := []netip.Prefix{prefix("10.0.0.5", 24), prefix("192.168.1.7", 24), prefix("127.0.0.1", 8)}
+	lan := []netip.Prefix{prefix("10.0.0.5", 24), prefix("192.168.1.7", 24), prefix("203.0.113.5", 24), prefix("127.0.0.1", 8)}
 	cases := []struct {
 		name   string
 		addr   string
@@ -19,7 +19,8 @@ func TestTargetsFor(t *testing.T) {
 		urls   []string
 		fail   bool
 	}{
-		{name: "wildcard picks each LAN address", addr: ":8080", ifaces: lan, urls: []string{"http://10.0.0.5:8080", "http://192.168.1.7:8080"}},
+		{name: "wildcard picks each private address", addr: ":8080", ifaces: lan, urls: []string{"http://10.0.0.5:8080", "http://192.168.1.7:8080"}},
+		{name: "wildcard includes link-local", addr: ":8080", ifaces: []netip.Prefix{prefix("169.254.1.5", 16)}, urls: []string{"http://169.254.1.5:8080"}},
 		{name: "zero host is wildcard", addr: "0.0.0.0:9000", ifaces: lan, urls: []string{"http://10.0.0.5:9000", "http://192.168.1.7:9000"}},
 		{name: "ipv6 zero host is wildcard", addr: "[::]:9000", ifaces: lan, urls: []string{"http://10.0.0.5:9000", "http://192.168.1.7:9000"}},
 		{name: "loopback listen skips", addr: "127.0.0.1:8080", ifaces: lan},
@@ -28,6 +29,7 @@ func TestTargetsFor(t *testing.T) {
 		{name: "forced localhost", addr: "localhost:8080", ifaces: lan, allow: true, urls: []string{"http://127.0.0.1:8080"}},
 		{name: "specific LAN ip", addr: "192.168.1.7:8080", ifaces: lan, urls: []string{"http://192.168.1.7:8080"}},
 		{name: "specific LAN ip without matching interface", addr: "192.168.1.7:8080", ifaces: []netip.Prefix{prefix("10.0.0.5", 24)}, urls: []string{"http://192.168.1.7:8080"}},
+		{name: "specific public ip skips", addr: "203.0.113.5:8080", ifaces: lan},
 		{name: "no LAN interfaces", addr: ":8080", ifaces: []netip.Prefix{prefix("127.0.0.1", 8)}},
 		{name: "malformed address", addr: "8080", fail: true},
 		{name: "missing port", addr: ":", fail: true},

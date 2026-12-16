@@ -49,7 +49,7 @@ owner on two devices) makes about 18.
 | Change log for apps that were offline | 30 days (longer: the app reloads everything) |
 | Thread takeover after `/clear` | the old session idle 10 minutes |
 | Servers per database | one (a second refuses to start) |
-| LAN discovery | UDP multicast TTL 1; datagrams at most 2,048 bytes; one probe reply per source per 500 ms |
+| LAN discovery | UDP multicast TTL 1; datagrams at most 2,048 bytes; one probe reply per source per 500 ms; announced hosts are private or link-local; waiting list at most 50 pairings |
 
 There is no fixed limit on the number of threads, versions, machines or sessions; the measured sizes above are
 what is known to stay within budget.

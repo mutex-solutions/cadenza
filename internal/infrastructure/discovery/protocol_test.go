@@ -109,7 +109,6 @@ func TestDecodeRejectsMalformed(t *testing.T) {
 		"not json":         []byte("probe"),
 		"json array":       []byte("[]"),
 		"wrong type":       []byte(`{"cadenza":1,"type":"probe","nonce":5}`),
-		"unknown field":    []byte(`{"cadenza":1,"type":"probe","nonce":"bm9uY2U","secret":"leak"}`),
 		"unknown announce": []byte(`{"cadenza":1,"type":"announce","server_id":"s","name":"b","mode":"local","url":"http://h:1","version":"1","email":"a@b"}`),
 		"extra junk":       []byte(`{"cadenza":1,"type":"probe","nonce":"bm9uY2U"} trailing`),
 	}
@@ -119,6 +118,19 @@ func TestDecodeRejectsMalformed(t *testing.T) {
 				t.Fatalf("Decode accepted %q", data)
 			}
 		})
+	}
+}
+
+func TestDecodeProbeIgnoresUnknownFields(t *testing.T) {
+	data := []byte(`{"cadenza":1,"type":"probe","nonce":"bm9uY2U","future":true,"nested":{"x":1}}`)
+	m, err := Decode(data)
+	if err != nil || m.Type != TypeProbe || m.Nonce != "bm9uY2U" {
+		t.Fatalf("probe with future fields = %+v, %v", m, err)
+	}
+	huge := append([]byte(`{"cadenza":1,"type":"probe","nonce":"bm9uY2U","extra":"`), bytes.Repeat([]byte("a"), MaxDatagram)...)
+	huge = append(huge, []byte(`"}`)...)
+	if _, err := Decode(huge); err == nil {
+		t.Fatal("a future field must not escape the datagram size limit")
 	}
 }
 

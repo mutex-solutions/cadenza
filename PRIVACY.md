@@ -57,9 +57,10 @@ self-hoster can turn the relay off or run their own.
   configured official phone apps), the SMTP server its operator sets, the S3-compatible storage bucket it is
   configured with, the browser push services for Web Push, and any share host you add or publish/send to (below).
   It does not connect to the hosted service unless you add it as a share host.
-- **LAN discovery** is on by default: the server answers probes on the local network and announces only its
-  host name, mode (local or public), LAN address, a random stable server id and version. It never announces
-  content, secrets, email addresses, user names or pairing codes; the apps send only a random probe nonce. Set
+- **LAN discovery** is on by default in Local mode (off in Public mode unless `CADENZA_DISCOVERY=on`): the
+  server answers probes on the local network and announces only its host name, mode (local or public), private
+  or link-local LAN address, a random stable server id and version. It never announces content, secrets, email
+  addresses, user names, public addresses or pairing codes; the apps send only a random probe nonce. Set
   `CADENZA_DISCOVERY=off` to turn discovery off.
 
 ## Publishing and sharing

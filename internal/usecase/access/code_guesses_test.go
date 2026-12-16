@@ -10,7 +10,7 @@ import (
 
 func TestPairingCodeGuessesAreLimitedPerAccount(t *testing.T) {
 	e := testkit.New(t)
-	start, err := e.Access.PairStart(ctx, "victim-laptop")
+	start, err := e.Access.PairStart(ctx, "victim-laptop", true)
 	if err != nil {
 		t.Fatal(err)
 	}

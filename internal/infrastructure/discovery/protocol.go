@@ -72,19 +72,30 @@ func (m Message) Encode() ([]byte, error) {
 }
 
 // Decode parses and validates one datagram. A malformed message is ignored by
-// callers, never answered.
+// callers, never answered. Probes ignore unknown fields so a newer phone can
+// add one before servers understand it; announces reject them.
 func Decode(data []byte) (Message, error) {
 	if len(data) == 0 || len(data) > MaxDatagram {
 		return Message{}, fmt.Errorf("discovery: datagram must be 1..%d bytes", MaxDatagram)
 	}
-	var m Message
-	dec := json.NewDecoder(bytes.NewReader(data))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&m); err != nil {
+	var head struct {
+		Type string `json:"type"`
+	}
+	if err := json.Unmarshal(data, &head); err != nil {
 		return Message{}, fmt.Errorf("discovery: decode message: %w", err)
 	}
-	if err := dec.Decode(&struct{}{}); err != io.EOF {
-		return Message{}, errors.New("discovery: trailing data after message")
+	var m Message
+	if head.Type == TypeAnnounce {
+		dec := json.NewDecoder(bytes.NewReader(data))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&m); err != nil {
+			return Message{}, fmt.Errorf("discovery: decode message: %w", err)
+		}
+		if err := dec.Decode(&struct{}{}); err != io.EOF {
+			return Message{}, errors.New("discovery: trailing data after message")
+		}
+	} else if err := json.Unmarshal(data, &m); err != nil {
+		return Message{}, fmt.Errorf("discovery: decode message: %w", err)
 	}
 	if err := m.Validate(); err != nil {
 		return Message{}, err

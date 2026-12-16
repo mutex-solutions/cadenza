@@ -153,10 +153,10 @@ container, it does.) The container image is built for **linux/amd64 only**; on a
 `make web build`.
 
 A fresh v0.2 database starts in **Local mode** (one person, reachable only on your computer and private network);
-a new browser or phone asks to connect and is approved under **Settings → Your devices**. On a local network the
+a new browser or phone asks to connect and is approved under **Settings → Your devices**. In Local mode the
 server announces itself so the apps can find it, and **Pair a machine** lists machines waiting on the network;
-nothing secret is announced and `CADENZA_DISCOVERY=off` turns it off ([LAN discovery](docs/lan-discovery.md)).
-**Public mode** adds
+nothing secret or public is announced, Public mode leaves discovery off by default, and `CADENZA_DISCOVERY=off`
+turns it off ([LAN discovery](docs/lan-discovery.md)). **Public mode** adds
 accounts, passkeys, company sign-in, invites, roles and public links: set `CADENZA_MODE=public` explicitly, with
 HTTPS and Postgres ([Public mode walkthrough](docs/self-hosting.md#public-mode-walkthrough)). The iOS app is part
 of this line: CI builds it for the simulator, and the repository includes TestFlight tooling; it has not been

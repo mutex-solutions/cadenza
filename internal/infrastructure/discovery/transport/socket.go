@@ -26,7 +26,7 @@ func Listen(ctx context.Context) (discovery.Transport, error) {
 	if !ok {
 		return nil, errors.Join(errors.New("discovery: listener is not a UDP socket"), pc.Close())
 	}
-	t := &udpTransport{conn: conn}
+	t := &udpTransport{conn: conn, joined: map[netip.Addr]bool{}}
 	if err := t.configure(); err != nil {
 		return nil, errors.Join(err, conn.Close())
 	}
@@ -45,19 +45,19 @@ func reuseControl(_, _ string, c syscall.RawConn) error {
 // udpTransport is the real IPv4 multicast socket.
 type udpTransport struct {
 	conn   *net.UDPConn
+	mu     sync.Mutex
 	ifaces []netip.Prefix
+	joined map[netip.Addr]bool
 	sendMu sync.Mutex
 }
 
 var multicastAddr = netip.AddrPortFrom(netip.MustParseAddr(discovery.Group), discovery.Port)
 
 // configure sets the link-local TTL, keeps multicast loopback on for local
-// apps, and joins the group on every multicast-capable IPv4 interface.
+// apps, and joins the group on every multicast-capable IPv4 interface that is
+// up right now. With no network yet the socket stays open; refresh on each
+// Interfaces call joins interfaces as they appear.
 func (t *udpTransport) configure() error {
-	ifaces, err := multicastInterfaces()
-	if err != nil {
-		return err
-	}
 	if err := t.control(func(fd uintptr) error {
 		if err := setMulticastTTL(fd, discovery.TTL); err != nil {
 			return err
@@ -66,28 +66,41 @@ func (t *udpTransport) configure() error {
 	}); err != nil {
 		return fmt.Errorf("discovery: set multicast options: %w", err)
 	}
+	t.refresh()
+	return nil
+}
+
+// refresh lists the current up multicast IPv4 interfaces, joins any new ones,
+// and replaces the cached list so DHCP and late-starting networks are picked
+// up without restarting the server.
+func (t *udpTransport) refresh() {
+	ifaces, err := multicastInterfaces()
+	if err != nil {
+		return
+	}
 	group := netip.MustParseAddr(discovery.Group).As4()
-	var firstErr error
-	joined := make([]netip.Prefix, 0, len(ifaces))
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	current := make([]netip.Prefix, 0, len(ifaces))
 	for _, p := range ifaces {
-		iface := p.Addr().As4()
-		err := t.control(func(fd uintptr) error { return joinMulticastGroup(fd, group, iface) })
-		if err != nil {
-			if firstErr == nil {
-				firstErr = err
-			}
+		ip := p.Addr().Unmap()
+		if !ip.Is4() {
 			continue
 		}
-		joined = append(joined, p)
-	}
-	if len(joined) == 0 {
-		if firstErr != nil {
-			return fmt.Errorf("discovery: join multicast group: %w", firstErr)
+		if !t.joined[ip] {
+			err := t.control(func(fd uintptr) error { return joinMulticastGroup(fd, group, ip.As4()) })
+			if err != nil {
+				continue
+			}
+			if t.joined == nil {
+				t.joined = map[netip.Addr]bool{}
+			}
+			t.joined[ip] = true
 		}
-		return errors.New("discovery: no up multicast IPv4 interface")
+		current = append(current, p)
 	}
-	t.ifaces = joined
-	return nil
+	slices.SortFunc(current, func(a, b netip.Prefix) int { return a.Addr().Compare(b.Addr()) })
+	t.ifaces = current
 }
 
 func (t *udpTransport) control(fn func(fd uintptr) error) error {
@@ -157,8 +170,14 @@ func v4Addr(ip net.IP) (netip.Addr, bool) {
 	return addr.Unmap(), ok
 }
 
-// Interfaces returns a copy of the interfaces the socket joined.
-func (t *udpTransport) Interfaces() []netip.Prefix { return slices.Clone(t.ifaces) }
+// Interfaces refreshes the multicast memberships and returns a copy of the
+// current interfaces the socket joined.
+func (t *udpTransport) Interfaces() []netip.Prefix {
+	t.refresh()
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return slices.Clone(t.ifaces)
+}
 
 // SendMulticast sends data to the group through iface.
 func (t *udpTransport) SendMulticast(data []byte, iface netip.Addr) error {

@@ -91,22 +91,23 @@ func (q *Queries) CreateOwner(ctx context.Context, arg CreateOwnerParams) error 
 }
 
 const createPairing = `-- name: CreatePairing :exec
-INSERT INTO pairings (id, code, secret_hash, hostname, status, owner_id, machine_id, machine_name, created_at, expires_at)
+INSERT INTO pairings (id, code, secret_hash, hostname, status, owner_id, machine_id, machine_name, private_origin, created_at, expires_at)
 VALUES ($1, $2, $3, $4, $5, $6,
-  $7, $8, $9, $10)
+  $7, $8, $9, $10, $11)
 `
 
 type CreatePairingParams struct {
-	ID          string
-	Code        string
-	SecretHash  string
-	Hostname    string
-	Status      string
-	OwnerID     string
-	MachineID   string
-	MachineName string
-	CreatedAt   int64
-	ExpiresAt   int64
+	ID            string
+	Code          string
+	SecretHash    string
+	Hostname      string
+	Status        string
+	OwnerID       string
+	MachineID     string
+	MachineName   string
+	PrivateOrigin bool
+	CreatedAt     int64
+	ExpiresAt     int64
 }
 
 func (q *Queries) CreatePairing(ctx context.Context, arg CreatePairingParams) error {
@@ -119,6 +120,7 @@ func (q *Queries) CreatePairing(ctx context.Context, arg CreatePairingParams) er
 		arg.OwnerID,
 		arg.MachineID,
 		arg.MachineName,
+		arg.PrivateOrigin,
 		arg.CreatedAt,
 		arg.ExpiresAt,
 	)
@@ -294,7 +296,7 @@ func (q *Queries) GetOwner(ctx context.Context) (Owner, error) {
 }
 
 const getPairing = `-- name: GetPairing :one
-SELECT id, code, secret_hash, hostname, status, owner_id, machine_id, machine_name, created_at, expires_at FROM pairings WHERE id = $1
+SELECT id, code, secret_hash, hostname, status, owner_id, machine_id, machine_name, created_at, expires_at, private_origin FROM pairings WHERE id = $1
 `
 
 func (q *Queries) GetPairing(ctx context.Context, id string) (Pairing, error) {
@@ -311,12 +313,13 @@ func (q *Queries) GetPairing(ctx context.Context, id string) (Pairing, error) {
 		&i.MachineName,
 		&i.CreatedAt,
 		&i.ExpiresAt,
+		&i.PrivateOrigin,
 	)
 	return i, err
 }
 
 const getPendingPairingByCode = `-- name: GetPendingPairingByCode :one
-SELECT id, code, secret_hash, hostname, status, owner_id, machine_id, machine_name, created_at, expires_at FROM pairings WHERE code = $1 AND status = 'pending' ORDER BY created_at DESC LIMIT 1
+SELECT id, code, secret_hash, hostname, status, owner_id, machine_id, machine_name, created_at, expires_at, private_origin FROM pairings WHERE code = $1 AND status = 'pending' ORDER BY created_at DESC LIMIT 1
 `
 
 func (q *Queries) GetPendingPairingByCode(ctx context.Context, code string) (Pairing, error) {
@@ -333,6 +336,7 @@ func (q *Queries) GetPendingPairingByCode(ctx context.Context, code string) (Pai
 		&i.MachineName,
 		&i.CreatedAt,
 		&i.ExpiresAt,
+		&i.PrivateOrigin,
 	)
 	return i, err
 }
@@ -465,9 +469,14 @@ func (q *Queries) ListMachines(ctx context.Context, ownerID string) ([]ListMachi
 }
 
 const listPendingPairings = `-- name: ListPendingPairings :many
-SELECT id, code, secret_hash, hostname, status, owner_id, machine_id, machine_name, created_at, expires_at FROM pairings WHERE status = 'pending' AND expires_at > $1 ORDER BY created_at, id
+SELECT id, code, secret_hash, hostname, status, owner_id, machine_id, machine_name, created_at, expires_at, private_origin FROM pairings
+WHERE status = 'pending' AND expires_at > $1 AND private_origin = TRUE
+ORDER BY created_at, id
+LIMIT 50
 `
 
+// Only pairings started from a private or loopback address may appear in the
+// one-click "Waiting on this network" list; public-origin attempts stay out.
 func (q *Queries) ListPendingPairings(ctx context.Context, now int64) ([]Pairing, error) {
 	rows, err := q.db.QueryContext(ctx, listPendingPairings, now)
 	if err != nil {
@@ -488,6 +497,7 @@ func (q *Queries) ListPendingPairings(ctx context.Context, now int64) ([]Pairing
 			&i.MachineName,
 			&i.CreatedAt,
 			&i.ExpiresAt,
+			&i.PrivateOrigin,
 		); err != nil {
 			return nil, err
 		}

@@ -60,7 +60,17 @@ func targetsFor(addr string, ifaces []netip.Prefix, allowLoopback bool) ([]annou
 		}
 		return loopbackTargets(port, ifaces), nil
 	}
+	if !isLANAddr(ip) {
+		return nil, nil
+	}
 	return specificTargets(ip, port, ifaces), nil
+}
+
+// isLANAddr reports whether ip is a private or IPv4 link-local address an app
+// may connect to; public addresses are never announced.
+func isLANAddr(ip netip.Addr) bool {
+	ip = ip.Unmap()
+	return ip.IsPrivate() || ip.IsLinkLocalUnicast()
 }
 
 func wildcardTargets(port string, ifaces []netip.Prefix, allowLoopback bool) []announceTarget {
@@ -70,7 +80,11 @@ func wildcardTargets(port string, ifaces []netip.Prefix, allowLoopback bool) []a
 		if !ip.Is4() || ip.IsUnspecified() {
 			continue
 		}
-		if ip.IsLoopback() && !allowLoopback {
+		if ip.IsLoopback() {
+			if !allowLoopback {
+				continue
+			}
+		} else if !isLANAddr(ip) {
 			continue
 		}
 		out = append(out, announceTarget{iface: ip, prefix: p, url: urlFor(ip, port)})
@@ -96,13 +110,13 @@ func specificTargets(ip netip.Addr, port string, ifaces []netip.Prefix) []announ
 	var send []netip.Prefix
 	for _, p := range ifaces {
 		addr := p.Addr().Unmap()
-		if addr.Is4() && !addr.IsLoopback() && p.Contains(ip) {
+		if addr.Is4() && isLANAddr(addr) && p.Contains(ip) {
 			send = append(send, p)
 		}
 	}
 	if len(send) == 0 {
 		for _, p := range ifaces {
-			if addr := p.Addr().Unmap(); addr.Is4() && !addr.IsLoopback() {
+			if addr := p.Addr().Unmap(); addr.Is4() && isLANAddr(addr) {
 				send = append(send, p)
 			}
 		}

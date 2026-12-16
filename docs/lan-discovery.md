@@ -19,40 +19,61 @@ Only these five fields leave the server: `server_id` (a random stable id kept in
 owner id or secret), `name` (the computer's host name, or `Cadenza` if unavailable), `mode`, `url`, and
 `version`. No secrets, keys, content, email addresses, user names or pairing codes are ever multicast.
 
-The `url` is the address LAN peers reach this server at:
+The `url` is the address LAN peers reach this server at, and its host is always a private or link-local IP
+literal (never a public address and never a `.local` host name, matching the phone app's announced-host
+restriction):
 
-- `CADENZA_ADDR=:8080` or `0.0.0.0:8080`: one URL per up multicast IPv4 interface, using that interface's LAN
-  address (`http://192.168.1.5:8080`), sent on that interface;
-- a specific non-loopback listen IP: `http://<that-ip>:<port>`;
+- `CADENZA_ADDR=:8080` or `0.0.0.0:8080`: one URL per up multicast IPv4 interface whose address is private
+  (RFC 1918) or link-local, using that interface's address (`http://192.168.1.5:8080`), sent on that
+  interface; public interface addresses are ignored;
+- a specific non-loopback listen IP: `http://<that-ip>:<port>` when that address is private or link-local;
+  a public listen address skips discovery;
 - `CADENZA_PUBLIC_URL` is **not** used (behind Caddy or a hosted proxy it names the public host, not the LAN
   address);
 - a loopback-only listen address (`127.0.0.1`, `localhost`, `::1`) skips discovery entirely. Tests can set
   `AllowLoopback` directly on the announcer.
 
 The socket listens on UDP `53320` with address reuse so several local servers or processes can share the
-port, joins the group on every up multicast IPv4 interface, and sends with link-local TTL `1`. The server
-answers probes from private or loopback source IPs only; public and link-local sources are ignored. Probe
-reply rate: at most one per source IP per `500 ms`. Incoming messages are strictly validated: `cadenza` 1,
-the known type, bounded fields, no unknown JSON fields, and for announces an `http(s)` URL with a host and no
-userinfo. Malformed messages are ignored. Servers answer probes only and ignore announces (including their own
-echo).
+port, joins the group on every up multicast IPv4 interface, and sends with link-local TTL `1`. It re-lists
+the interfaces and joins any new ones on every 10-second tick, so a server started before its network is up
+or after a DHCP address change picks up the current LAN address without a restart. With systemd, order the
+unit after the network (`After=network-online.target` and `Wants=network-online.target`) so the first
+announcement already has the LAN address.
 
-If multicast cannot be opened or joined (for example a container with no multicast interface), the server logs
-one warning and keeps running without discovery.
+The server answers probes from private or loopback source IPs only; public and link-local sources are
+ignored. Probe reply rate: at most one per source IP per `500 ms`, and the rate-limit map refuses new sources
+once it is full (expired entries are pruned first). Incoming messages are validated for `cadenza` 1, the
+known type and bounded fields; announces must use an `http(s)` URL with a host and no userinfo and reject
+unknown JSON fields, while probes ignore unknown fields so a newer app can add one before servers understand
+it (the 2048-byte size limit still applies). Malformed messages are ignored. Servers answer probes only and
+ignore announces (including their own echo).
+
+If multicast cannot be opened or the announcement cannot be configured (for example a container with no
+multicast interface or an invalid server name), the server logs one warning and keeps running without
+discovery.
 
 ## Pair dialog and pending pairings
 
 The web **Pair a machine** dialog polls `GET /v1/discover/pending` while open. That owner/admin authenticated
-call lists this server's pending, unexpired pairings (`id`, `code`, `name`, `hostname`, `expires_at`); codes
-are only ever returned over this authenticated API, never multicast. The dialog shows a **Waiting on this
-network** list with machine name/hostname, the code in mono for checking the machine's terminal, and an
-Approve button; approving uses the same pairing flow and still requires the owner's click. The manual code form
-and pairing links behave as before.
+call lists this server's pending, unexpired pairings (`id`, `code`, `name`, `hostname`, `expires_at`) that
+started from a private or loopback address, at most 50, oldest first. `POST /v1/pair` is public, so pairing
+records the source address at start; a pairing started from a public source never appears in the one-click
+list (its code can still be typed in manually). The list is hidden in Public mode and for non-admin accounts,
+and the dialog stops polling if the API answers 401/403. When two waiting rows share a name, the dialog warns
+clearly and marks both rows, because codes — not names — identify the machine: check the code on the machine's
+terminal before approving.
+
+Codes are only ever returned over this authenticated API, never multicast. The dialog shows a **Waiting on this
+network** list with machine name/hostname, the code in mono for checking the machine's terminal, and an Approve
+button; approving uses the same pairing flow and still requires the owner's click. The manual code form and
+pairing links behave as before.
 
 ## Turning it off
 
-`CADENZA_DISCOVERY=off` disables discovery; unset or `on` enables it (default). See
-[Self-hosting](self-hosting.md#configuration).
+`CADENZA_DISCOVERY` follows the server mode: it is `on` by default in Local mode and `off` by default in
+Public mode (a Public server behind a TLS proxy must not announce a cleartext LAN URL by accident). Set
+`CADENZA_DISCOVERY=on` to opt in explicitly in Public mode, or `CADENZA_DISCOVERY=off` to disable discovery in
+any mode. See [Self-hosting](self-hosting.md#configuration).
 
 ## Auditing and manual smoke
 

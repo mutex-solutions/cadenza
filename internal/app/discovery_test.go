@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"net"
@@ -10,31 +11,51 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/discovery"
 )
 
 func TestLoadConfigDiscovery(t *testing.T) {
 	cases := []struct {
-		value string
-		want  bool
-		fail  bool
+		name string
+		env  map[string]string
+		want bool
+		fail bool
 	}{
-		{"", true, false},
-		{"on", true, false},
-		{"ON", true, false},
-		{"off", false, false},
-		{"maybe", false, true},
+		{"local default on", nil, true, false},
+		{"local explicit on", map[string]string{"CADENZA_DISCOVERY": "on"}, true, false},
+		{"local explicit ON", map[string]string{"CADENZA_DISCOVERY": "ON"}, true, false},
+		{"local explicit off", map[string]string{"CADENZA_DISCOVERY": "off"}, false, false},
+		{"public default off", map[string]string{"CADENZA_MODE": "public"}, false, false},
+		{"public auto mode off", map[string]string{"CADENZA_PUBLIC_URL": "https://cadenza.example.com"}, false, false},
+		{"public explicit on", map[string]string{"CADENZA_MODE": "public", "CADENZA_DISCOVERY": "on"}, true, false},
+		{"public explicit off", map[string]string{"CADENZA_MODE": "public", "CADENZA_DISCOVERY": "off"}, false, false},
+		{"invalid", map[string]string{"CADENZA_DISCOVERY": "maybe"}, false, true},
 	}
 	for _, c := range cases {
-		cfg, err := LoadConfig(env(map[string]string{"CADENZA_DISCOVERY": c.value}))
+		cfg, err := LoadConfig(env(c.env))
 		if (err != nil) != c.fail {
-			t.Errorf("CADENZA_DISCOVERY=%q: error %v, want fail=%v", c.value, err, c.fail)
+			t.Errorf("%s: error %v, want fail=%v", c.name, err, c.fail)
 			continue
 		}
 		if !c.fail && cfg.Discovery != c.want {
-			t.Errorf("CADENZA_DISCOVERY=%q: Discovery=%v, want %v", c.value, cfg.Discovery, c.want)
+			t.Errorf("%s: Discovery=%v, want %v", c.name, cfg.Discovery, c.want)
 		}
+	}
+}
+
+func TestDiscoveryNameClipsAtRuneBoundary(t *testing.T) {
+	if got := discoveryNameFrom("box", nil); got != "box" {
+		t.Fatalf("short name = %q", got)
+	}
+	if got := discoveryNameFrom("", errors.New("no host name")); got != "Cadenza" {
+		t.Fatalf("fallback = %q", got)
+	}
+	long := strings.Repeat("😀", 64)
+	got := discoveryNameFrom(long, nil)
+	if len(got) > maxDiscoveryNameBytes || len(got) > 128 || !utf8.ValidString(got) || !strings.HasPrefix(long, got) {
+		t.Fatalf("clipped name has %d bytes, valid=%v, prefix=%v", len(got), utf8.ValidString(got), strings.HasPrefix(long, got))
 	}
 }
 
@@ -74,6 +95,18 @@ func TestServerBuildsDiscoveryAnnouncer(t *testing.T) {
 	defer off.Close()
 	if off.discovery != nil {
 		t.Fatal("CADENZA_DISCOVERY=off must not build an announcer")
+	}
+	publicCfg, err := LoadConfig(env(map[string]string{"CADENZA_DATA_DIR": t.TempDir(), "CADENZA_MODE": "public"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	public, err := New(context.Background(), publicCfg, "0.2.4", log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer public.Close()
+	if public.discovery != nil {
+		t.Fatal("discovery is off by default in Public mode")
 	}
 }
 

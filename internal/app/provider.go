@@ -3,6 +3,7 @@ package app
 import (
 	"os"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/google/wire"
 
@@ -37,18 +38,29 @@ func infrastructureSettings(c Config, v Version) infrastructure.Settings {
 		SSOAllowHTTP: c.SSOAllowHTTP, SSOAllowLoopback: c.SSOAllowLoopback, ShareHostsLoopback: c.ShareHostsLoopback}
 }
 
+// maxDiscoveryNameBytes stays below discovery's 128-byte announce field limit.
+const maxDiscoveryNameBytes = 120
+
 // discoveryName is the display name LAN peers see: the computer's host name,
 // or the product name when it cannot be read.
 func discoveryName() string {
 	host, err := os.Hostname()
+	return discoveryNameFrom(host, err)
+}
+
+func discoveryNameFrom(host string, err error) string {
 	if err != nil || strings.TrimSpace(host) == "" {
 		return "Cadenza"
 	}
-	name := []rune(strings.TrimSpace(host))
-	if len(name) > 120 {
-		name = name[:120]
+	name := strings.TrimSpace(host)
+	if len(name) <= maxDiscoveryNameBytes {
+		return name
 	}
-	return string(name)
+	cut := maxDiscoveryNameBytes
+	for cut > 0 && !utf8.RuneStart(name[cut]) {
+		cut--
+	}
+	return name[:cut]
 }
 
 func usecaseSettings(c Config) usecase.Settings {

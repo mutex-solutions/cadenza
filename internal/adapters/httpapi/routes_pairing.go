@@ -5,6 +5,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/adapters/specmap"
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+	"github.com/mutex-solutions/cadenza/internal/pkg/privatesource"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
@@ -16,7 +17,7 @@ func (a *API) pairingRoutes() map[string]handler {
 			if err := decode(r, &in); err != nil {
 				return err
 			}
-			out, err := a.d.Access.PairStart(r.Context(), in.Hostname)
+			out, err := a.d.Access.PairStart(r.Context(), in.Hostname, privatesource.Request(r))
 			if err != nil {
 				return err
 			}

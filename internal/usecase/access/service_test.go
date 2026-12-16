@@ -84,7 +84,7 @@ func TestResetPassword(t *testing.T) {
 func TestPairingFlow(t *testing.T) {
 	e := testkit.New(t)
 	owner, _ := e.Owner(t)
-	start, err := e.Access.PairStart(ctx, "vm-03")
+	start, err := e.Access.PairStart(ctx, "vm-03", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,7 +123,7 @@ func TestPairingFlow(t *testing.T) {
 func TestPairingExpires(t *testing.T) {
 	e := testkit.New(t)
 	owner, _ := e.Owner(t)
-	start, _ := e.Access.PairStart(ctx, "box")
+	start, _ := e.Access.PairStart(ctx, "box", true)
 	e.Clock.Advance(accessdomain.PairingTTL)
 	if poll, _ := e.Access.PairPoll(ctx, start.PairID, start.Secret); poll.Status != access.PairExpired {
 		t.Fatalf("status %s", poll.Status)

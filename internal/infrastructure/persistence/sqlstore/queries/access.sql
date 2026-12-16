@@ -54,9 +54,9 @@ WHERE m.owner_id = sqlc.arg(owner_id) AND m.removed_at IS NULL
 ORDER BY m.name;
 
 -- name: CreatePairing :exec
-INSERT INTO pairings (id, code, secret_hash, hostname, status, owner_id, machine_id, machine_name, created_at, expires_at)
+INSERT INTO pairings (id, code, secret_hash, hostname, status, owner_id, machine_id, machine_name, private_origin, created_at, expires_at)
 VALUES (sqlc.arg(id), sqlc.arg(code), sqlc.arg(secret_hash), sqlc.arg(hostname), sqlc.arg(status), sqlc.arg(owner_id),
-  sqlc.arg(machine_id), sqlc.arg(machine_name), sqlc.arg(created_at), sqlc.arg(expires_at));
+  sqlc.arg(machine_id), sqlc.arg(machine_name), sqlc.arg(private_origin), sqlc.arg(created_at), sqlc.arg(expires_at));
 
 -- name: GetPairing :one
 SELECT * FROM pairings WHERE id = sqlc.arg(id);
@@ -65,7 +65,12 @@ SELECT * FROM pairings WHERE id = sqlc.arg(id);
 SELECT * FROM pairings WHERE code = sqlc.arg(code) AND status = 'pending' ORDER BY created_at DESC LIMIT 1;
 
 -- name: ListPendingPairings :many
-SELECT * FROM pairings WHERE status = 'pending' AND expires_at > sqlc.arg(now) ORDER BY created_at, id;
+-- Only pairings started from a private or loopback address may appear in the
+-- one-click "Waiting on this network" list; public-origin attempts stay out.
+SELECT * FROM pairings
+WHERE status = 'pending' AND expires_at > sqlc.arg(now) AND private_origin = TRUE
+ORDER BY created_at, id
+LIMIT 50;
 
 -- name: UpdatePairing :execrows
 -- Moves a pairing on from the status it was read with; none if it moved on

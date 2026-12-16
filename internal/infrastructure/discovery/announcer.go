@@ -29,8 +29,9 @@ type target struct {
 }
 
 // Run announces the server until ctx ends, answering probes with a unicast
-// announcement. If the network is unavailable it logs one warning and
-// returns; the server keeps running.
+// announcement. If the transport cannot open or configure it logs one warning
+// and returns; with no private interface yet it keeps running and retries on
+// each tick.
 func (a *Announcer) Run(ctx context.Context) {
 	if !a.cfg.AllowLoopback && isLoopbackListen(a.cfg.Addr) {
 		return
@@ -54,11 +55,12 @@ func (a *Announcer) Run(ctx context.Context) {
 		a.warn("LAN discovery unavailable; continuing without it", err)
 		return
 	}
-	if len(targets) == 0 {
-		return
-	}
 	a.targets = targets
-	a.sendMulticast(tr)
+	if len(targets) > 0 {
+		a.sendMulticast(tr)
+	} else {
+		a.warn("LAN discovery has no private LAN address yet; will retry", errors.New("no private IPv4 interface"))
+	}
 	ticker := a.newTicker(AnnounceInterval)
 	defer ticker.Stop()
 	packets := make(chan Packet)
@@ -66,6 +68,21 @@ func (a *Announcer) Run(ctx context.Context) {
 	recvDone := make(chan struct{})
 	go a.receiveLoop(ctx, tr, packets, recvErr, recvDone)
 	a.serve(ctx, serveState{tr: tr, ticks: ticker.Chan(), packets: packets, errc: recvErr, closeTr: closeTr, recvDone: recvDone})
+}
+
+// tick re-reads the transport's interfaces and announces on any current
+// targets, so a server started before its network is up or after a DHCP
+// change picks up the current LAN address without a restart.
+func (a *Announcer) tick(tr Transport) {
+	targets, err := a.buildTargets(tr.Interfaces())
+	if err != nil {
+		a.warn("LAN discovery unavailable; continuing without it", err)
+		return
+	}
+	a.targets = targets
+	if len(targets) > 0 {
+		a.sendMulticast(tr)
+	}
 }
 
 type serveState struct {
@@ -134,7 +151,7 @@ func (a *Announcer) serve(ctx context.Context, s serveState) {
 			<-s.recvDone
 			return
 		case <-s.ticks:
-			a.sendMulticast(s.tr)
+			a.tick(s.tr)
 		case p := <-s.packets:
 			reply, to, ok := a.handle(p, a.now())
 			if !ok {
@@ -186,6 +203,9 @@ func (a *Announcer) allowReply(src netip.Addr, now time.Time) bool {
 			if !now.Before(last.Add(ReplyInterval)) {
 				delete(a.lastReply, k)
 			}
+		}
+		if len(a.lastReply) >= maxReplySources {
+			return false
 		}
 	}
 	a.lastReply[key] = now

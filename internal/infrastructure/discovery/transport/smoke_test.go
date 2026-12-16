@@ -34,6 +34,10 @@ func TestSmokeAnnouncers(t *testing.T) {
 	if err != nil {
 		t.Skipf("multicast is unavailable on this host: %v", err)
 	}
+	if len(check.Interfaces()) == 0 {
+		_ = check.Close()
+		t.Skip("no up multicast IPv4 interface")
+	}
 	if err := check.Close(); err != nil {
 		t.Fatal(err)
 	}

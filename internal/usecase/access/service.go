@@ -35,6 +35,8 @@ type Service struct {
 type Gate interface {
 	Suspended(owner kernel.OwnerID) bool
 	Role(ctx context.Context, owner kernel.OwnerID) (string, error)
+	// Public reports whether the server is in Public mode.
+	Public() bool
 }
 
 // UseGate makes every credential of a suspended account stop working.
@@ -244,13 +246,16 @@ func (s *Service) touchMachine(ctx context.Context, m *accessdomain.Machine) err
 
 // PairStart begins pairing. The code is shown to the person at the machine;
 // the secret stays with the CLI and proves it started this pairing.
-func (s *Service) PairStart(ctx context.Context, hostname string) (PairStartOutput, error) {
+// privateOrigin records that the caller came from a private or loopback
+// address; only those pairings appear in the one-click waiting list.
+func (s *Service) PairStart(ctx context.Context, hostname string, privateOrigin bool) (PairStartOutput, error) {
 	hostname = clip(strings.TrimSpace(hostname), 64)
 	secret := kernel.NewSecret("")
 	now := s.clock.Now()
 	p := &accessdomain.Pairing{
 		ID: kernel.NewID("pr"), Code: accessdomain.NewPairingCode(), SecretHash: kernel.HashSecret(secret),
-		Hostname: hostname, Status: accessdomain.PairingPending, CreatedAt: now, ExpiresAt: now.Add(accessdomain.PairingTTL),
+		Hostname: hostname, Status: accessdomain.PairingPending, PrivateOrigin: privateOrigin,
+		CreatedAt: now, ExpiresAt: now.Add(accessdomain.PairingTTL),
 	}
 	if err := s.store.CreatePairing(ctx, p); err != nil {
 		return PairStartOutput{}, err
@@ -259,9 +264,13 @@ func (s *Service) PairStart(ctx context.Context, hostname string) (PairStartOutp
 }
 
 // PendingPairings lists the machines waiting for approval whose codes have
-// not expired. This is the only place pairing codes are read in bulk; they
-// never go on the local network.
+// not expired and whose pairing started on the local network. Public mode has
+// no "on this network" list. This is the only place pairing codes are read in
+// bulk; they never go on the local network.
 func (s *Service) PendingPairings(ctx context.Context) (PendingPairingList, error) {
+	if s.gate != nil && s.gate.Public() {
+		return PendingPairingList{Pending: make([]PendingPairing, 0)}, nil
+	}
 	rows, err := s.store.ListPendingPairings(ctx, s.clock.Now())
 	if err != nil {
 		return PendingPairingList{}, err
