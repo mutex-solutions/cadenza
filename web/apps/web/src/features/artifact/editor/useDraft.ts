@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
 import type { Client } from "@cadenza/app-transport";
 import type { FileRef } from "@cadenza/app-transport/api";
 import { useServices } from "../../../app/services.tsx";
@@ -34,6 +34,35 @@ async function startingPoint(client: Client, artifactId?: string, draftId?: stri
   return { content: { title: v.thread.title, body: latest?.summary ?? "", files } };
 }
 
+/** Loads where the editor starts and reports it; a late answer after unmount is dropped. */
+function useStartingDraft(
+  client: Client,
+  artifactId: string | undefined,
+  startDraft: string | undefined,
+  draftId: MutableRefObject<string | undefined>,
+  latest: MutableRefObject<DraftContent>,
+  settle: (content: DraftContent, status: DraftStatus, error?: unknown) => void,
+): void {
+  useEffect(() => {
+    let live = true;
+    startingPoint(client, artifactId, startDraft).then(
+      (s) => {
+        if (!live) return;
+        draftId.current = s.draftId;
+        latest.current = s.content;
+        settle(s.content, s.draftId ? "restored" : "clean");
+      },
+      (e: unknown) => {
+        if (!live) return;
+        settle(latest.current, "error", e);
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [client, artifactId, startDraft, draftId, latest, settle]);
+}
+
 /**
  * A canvas draft (R3): loads where to start, saves on its own a moment after
  * each change (drafts are private), and publishes or discards it.
@@ -47,27 +76,13 @@ export function useDraft(artifactId?: string, startDraft?: string) {
   const pending = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const latest = useRef(content);
 
-  useEffect(() => {
-    let live = true;
-    startingPoint(client, artifactId, startDraft).then(
-      (s) => {
-        if (!live) return;
-        draftId.current = s.draftId;
-        latest.current = s.content;
-        setContent(s.content);
-        setStatus(s.draftId ? "restored" : "clean");
-      },
-      (e: unknown) => {
-        if (!live) return;
-        setError(e);
-        setStatus("error");
-      },
-    );
-    return () => {
-      live = false;
-      clearTimeout(pending.current);
-    };
-  }, [client, artifactId, startDraft]);
+  const settle = useCallback((c: DraftContent, next: DraftStatus, e?: unknown) => {
+    if (e !== undefined) setError(e);
+    setContent(c);
+    setStatus(next);
+  }, []);
+  useStartingDraft(client, artifactId, startDraft, draftId, latest, settle);
+  useEffect(() => () => clearTimeout(pending.current), []);
 
   const save = useCallback(async () => {
     clearTimeout(pending.current);
