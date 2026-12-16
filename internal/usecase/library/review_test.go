@@ -209,6 +209,77 @@ func TestConcurrentRoundAndReviewVerdictNeverApprovesUnseenWork(t *testing.T) {
 	}
 }
 
+// answerReviewConcurrently sends approve and request_changes at the same
+// moment from two goroutines, like two devices answering one review.
+func answerReviewConcurrently(f *fixture, questionID, postID string) (approveErr, changesErr error) {
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		<-start
+		_, approveErr = f.Library.Answer(ctx, f.owner, questionID, library.AnswerInput{
+			Verdict: librarydomain.VerdictApprove, PostID: postID})
+	}()
+	go func() {
+		defer wg.Done()
+		<-start
+		_, changesErr = f.Library.Answer(ctx, f.owner, questionID, library.AnswerInput{
+			Verdict: librarydomain.VerdictRequestChanges, Text: "not yet", PostID: postID})
+	}()
+	close(start)
+	wg.Wait()
+	return approveErr, changesErr
+}
+
+// reviewWinner checks exactly one answer won, the loser got a conflict, and
+// returns the winning verdict.
+func reviewWinner(t *testing.T, approveErr, changesErr error) string {
+	t.Helper()
+	if approveErr == nil && changesErr == nil {
+		t.Fatal("both review answers succeeded")
+	}
+	if approveErr != nil && changesErr != nil {
+		t.Fatal("neither review answer succeeded")
+	}
+	winner, loserErr, verdict := approveErr, changesErr, librarydomain.VerdictApprove
+	if approveErr != nil {
+		winner, loserErr, verdict = changesErr, approveErr, librarydomain.VerdictRequestChanges
+	}
+	if winner != nil || !kernel.Is(loserErr, kernel.KindConflict) {
+		t.Fatalf("loser error %v (winner %v)", loserErr, winner)
+	}
+	return verdict
+}
+
+func checkReviewAnswer(t *testing.T, f *fixture, threadID, wantVerdict string) {
+	t.Helper()
+	v, err := f.Library.ThreadView(ctx, f.owner, threadID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantStatus := librarydomain.ThreadApproved
+	if wantVerdict == librarydomain.VerdictRequestChanges {
+		wantStatus = librarydomain.ThreadChangesRequested
+	}
+	if v.Thread.Status != wantStatus {
+		t.Fatalf("thread status %q, want %q", v.Thread.Status, wantStatus)
+	}
+	answers := 0
+	for _, r := range v.Replies {
+		if r.Kind != librarydomain.ReplyAnswer {
+			continue
+		}
+		answers++
+		if r.Verdict != wantVerdict {
+			t.Fatalf("stored verdict %q, want %q", r.Verdict, wantVerdict)
+		}
+	}
+	if answers != 1 {
+		t.Fatalf("got %d answer replies, want 1", answers)
+	}
+}
+
 // Two devices answering the same review with opposite verdicts: exactly one
 // answer is accepted and the other gets a conflict, never an overwrite.
 func TestConcurrentReviewAnswersOnlyOneWins(t *testing.T) {
@@ -219,60 +290,8 @@ func TestConcurrentReviewAnswersOnlyOneWins(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		inputs := []library.AnswerInput{
-			{Verdict: librarydomain.VerdictApprove, PostID: out.PostID},
-			{Verdict: librarydomain.VerdictRequestChanges, Text: "not yet", PostID: out.PostID},
-		}
-		start := make(chan struct{})
-		errs := make([]error, len(inputs))
-		var wg sync.WaitGroup
-		for i, in := range inputs {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				<-start
-				_, errs[i] = f.Library.Answer(ctx, f.owner, out.QuestionID, in)
-			}()
-		}
-		close(start)
-		wg.Wait()
-		winner := -1
-		for i, err := range errs {
-			switch {
-			case err == nil:
-				if winner >= 0 {
-					t.Fatal("both review answers succeeded")
-				}
-				winner = i
-			case !kernel.Is(err, kernel.KindConflict):
-				t.Fatalf("losing answer error: %v", err)
-			}
-		}
-		if winner < 0 {
-			t.Fatal("neither review answer succeeded")
-		}
-		v, err := f.Library.ThreadView(ctx, f.owner, out.ThreadID)
-		if err != nil {
-			t.Fatal(err)
-		}
-		wantStatus := librarydomain.ThreadApproved
-		if inputs[winner].Verdict == librarydomain.VerdictRequestChanges {
-			wantStatus = librarydomain.ThreadChangesRequested
-		}
-		if v.Thread.Status != wantStatus {
-			t.Fatalf("thread status %q, want winner %q", v.Thread.Status, wantStatus)
-		}
-		answers := 0
-		for _, r := range v.Replies {
-			if r.Kind == librarydomain.ReplyAnswer {
-				answers++
-				if r.Verdict != inputs[winner].Verdict {
-					t.Fatalf("stored verdict %q, want winner %q", r.Verdict, inputs[winner].Verdict)
-				}
-			}
-		}
-		if answers != 1 {
-			t.Fatalf("got %d answer replies, want 1", answers)
-		}
+		approveErr, changesErr := answerReviewConcurrently(f, out.QuestionID, out.PostID)
+		want := reviewWinner(t, approveErr, changesErr)
+		checkReviewAnswer(t, f, out.ThreadID, want)
 	}
 }

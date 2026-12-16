@@ -44,10 +44,12 @@ describe("SyncEngine response generations", () => {
     const newer = sync.refreshThread("t1");
     await flush(0);
     expect(resolvers).toHaveLength(2);
-    resolvers[1]({ body: threadView("t1", 3) });
+    const [resolveOlder, resolveNewer] = resolvers;
+    if (!resolveOlder || !resolveNewer) throw new Error("both requests should be pending");
+    resolveNewer({ body: threadView("t1", 3) });
     await newer;
     expect(sync.getState().threads.t1!.thread.updated_at).toBe(3);
-    resolvers[0]({ body: threadView("t1", 2) });
+    resolveOlder({ body: threadView("t1", 2) });
     await older;
     await flush(10);
     expect(sync.getState().threads.t1!.thread.updated_at).toBe(3);
