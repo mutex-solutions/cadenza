@@ -31,8 +31,9 @@ type PairApproveOutput struct {
 }
 
 // PairOrigin is where a pairing request came from. Private is true for a
-// private or loopback address with no public forwarding hop; Addr tells
-// machines on that network apart and is kept only in memory.
+// private or loopback address with no public forwarding hop; Addr is the
+// peer address (or the client a trusted proxy names), tells machines on that
+// network apart and is kept only in memory.
 type PairOrigin struct {
 	Private bool
 	Addr    string

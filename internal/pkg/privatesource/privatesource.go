@@ -42,39 +42,6 @@ func Request(r *http.Request) bool {
 	return true
 }
 
-// Client names the address a request started from: the first address in the
-// forwarding headers when a proxy added them, otherwise the peer. It is only
-// meaningful when Request reports a private origin, and is used to tell
-// machines on the same network apart, not to authorize anything.
-func Client(r *http.Request) netip.Addr {
-	for _, h := range forwardHeaders {
-		for _, v := range r.Header.Values(h) {
-			if ip, ok := firstForwarded(v); ok {
-				return ip
-			}
-		}
-	}
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		host = r.RemoteAddr
-	}
-	ip, err := netip.ParseAddr(host)
-	if err != nil {
-		return netip.Addr{}
-	}
-	return ip.Unmap()
-}
-
-// firstForwarded returns the first address in one forwarding header value.
-func firstForwarded(v string) (netip.Addr, bool) {
-	for _, part := range forwardedParts(v) {
-		if ip, err := netip.ParseAddr(part); err == nil {
-			return ip.Unmap(), true
-		}
-	}
-	return netip.Addr{}, false
-}
-
 // forwardedPrivate checks every address in one forwarding header value,
 // such as "203.0.113.7, 10.0.0.2" or `for="[2001:db8::1]:443";proto=https`.
 func forwardedPrivate(v string) bool {

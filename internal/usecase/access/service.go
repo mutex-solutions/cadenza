@@ -2,6 +2,7 @@ package access
 
 import (
 	"context"
+	"net/netip"
 	"strings"
 	"time"
 
@@ -276,12 +277,26 @@ const listedPerSource = 3
 // listPairingFrom counts one waiting-list row for addr, or reports false once
 // addr has used its share.
 func (s *Service) listPairingFrom(addr string) bool {
-	key := "pair-listed:" + addr
+	key := "pair-listed:" + sourceKey(addr)
 	if s.listed.over(key, listedPerSource) {
 		return false
 	}
 	s.listed.add(key)
 	return true
+}
+
+// sourceKey groups an address with its neighbours: IPv6 hosts pick any
+// address in their /64, so the whole /64 counts as one source.
+func sourceKey(addr string) string {
+	ip, err := netip.ParseAddr(addr)
+	if err != nil {
+		return addr
+	}
+	ip = ip.Unmap()
+	if ip.Is4() {
+		return ip.String()
+	}
+	return netip.PrefixFrom(ip, 64).Masked().String()
 }
 
 // PendingPairings lists the machines waiting for approval whose codes have

@@ -52,30 +52,3 @@ func TestRequest(t *testing.T) {
 		})
 	}
 }
-
-func TestClient(t *testing.T) {
-	cases := []struct {
-		name    string
-		remote  string
-		headers map[string]string
-		want    string
-	}{
-		{name: "peer", remote: "192.168.1.9:5000", want: "192.168.1.9"},
-		{name: "mapped peer", remote: "[::ffff:10.0.0.3]:5000", want: "10.0.0.3"},
-		{name: "first forwarded", remote: "127.0.0.1:5000", headers: map[string]string{"X-Forwarded-For": "10.0.0.4, 192.168.0.2"}, want: "10.0.0.4"},
-		{name: "Forwarded for", remote: "127.0.0.1:5000", headers: map[string]string{"Forwarded": `proto=https;for="[fd00::9]:443"`}, want: "fd00::9"},
-		{name: "unparseable forwarded falls back to peer", remote: "127.0.0.1:5000", headers: map[string]string{"X-Forwarded-For": "unknown"}, want: "127.0.0.1"},
-		{name: "invalid peer", remote: "nope", want: "invalid IP"},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			r := &http.Request{RemoteAddr: c.remote, Header: http.Header{}}
-			for k, v := range c.headers {
-				r.Header.Set(k, v)
-			}
-			if got := Client(r).String(); got != c.want {
-				t.Fatalf("Client = %s, want %s", got, c.want)
-			}
-		})
-	}
-}

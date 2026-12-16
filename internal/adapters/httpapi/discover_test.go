@@ -3,9 +3,13 @@ package httpapi_test
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"net/netip"
+	"slices"
 	"testing"
 
+	"github.com/mutex-solutions/cadenza/internal/adapters/httpapi"
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
@@ -60,6 +64,36 @@ func TestDiscoverPendingIsEmptyInPublicMode(t *testing.T) {
 	h.mustCall(t, "GET", "/v1/discover/pending", owner, nil, &list)
 	if list.Pending == nil || len(list.Pending) != 0 {
 		t.Fatalf("pending in Public mode = %+v, want an empty list", list.Pending)
+	}
+}
+
+func TestDiscoverPendingIgnoresRotatingForwardedHeader(t *testing.T) {
+	h := newHarness(t)
+	_, owner := h.Owner(t)
+	for i := range 9 {
+		pairAs(t, h, spec.PairStartInput{Hostname: fmt.Sprintf("spam-%d", i)}, "X-Forwarded-For", fmt.Sprintf("10.9.0.%d", i+1))
+	}
+	var list spec.PendingPairingList
+	h.mustCall(t, "GET", "/v1/discover/pending", owner, nil, &list)
+	if len(list.Pending) != 3 {
+		t.Fatalf("pending = %d rows from one peer with a rotating header, want 3", len(list.Pending))
+	}
+}
+
+func TestDiscoverPendingSpoofedVictimKeepsVictimShare(t *testing.T) {
+	trusted := []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}
+	h := newHarnessWith(t, func(d *httpapi.Deps) { d.TrustedProxies = trusted })
+	_, owner := h.Owner(t)
+	// Behind the trusted proxy the attacker (10.0.0.66) writes the victim's
+	// address first; the proxy appends the real peer.
+	for range 3 {
+		pairAs(t, h, spec.PairStartInput{Hostname: "build-box"}, "X-Forwarded-For", "10.0.0.50, 10.0.0.66")
+	}
+	victim := pairAs(t, h, spec.PairStartInput{Hostname: "build-box"}, "X-Forwarded-For", "10.0.0.50")
+	var list spec.PendingPairingList
+	h.mustCall(t, "GET", "/v1/discover/pending", owner, nil, &list)
+	if len(list.Pending) != 4 || !slices.ContainsFunc(list.Pending, func(p spec.PendingPairing) bool { return p.ID == victim.PairID }) {
+		t.Fatalf("pending = %+v, want the attacker's 3 rows and the victim's", list.Pending)
 	}
 }
 

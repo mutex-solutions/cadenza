@@ -34,14 +34,15 @@ the standard library. The user-facing and audit note is [docs/lan-discovery.md](
   restart (systemd units should use `network-online.target`). Transport `Interfaces()` refreshes memberships,
   keyed by interface index because the kernel keeps one membership per interface (a second or changed address
   on a joined interface answers EADDRINUSE, treated as joined); an interface whose addresses can't be read is
-  skipped.
+  skipped, and a failed interface listing keeps the previous list for that tick.
 - Discovery is best-effort: failure to open the multicast socket or configure the announcement logs one
   warning and `NewDiscovery` returns nil instead of failing `app.New`; with no private interface yet the
   announcer logs one warning and retries on each tick. It is on by default in Local mode and off by default in
   Public mode unless `CADENZA_DISCOVERY=on`.
 - Pairing codes are never on the network. The authenticated `GET /v1/discover/pending` owner/admin call is the
   only way the pair dialog reads them. The list is empty in Public mode, includes only pairings started from a
-  private or loopback source (at most 50), and approving still requires the owner's click; the web hides the
+  private or loopback source (at most 50, at most 3 per source address per 10 minutes, the source being the
+  peer or the client a trusted proxy names), and approving still requires the owner's click; the web hides the
   list for non-admins and flags duplicate waiting names.
 
 ## Map

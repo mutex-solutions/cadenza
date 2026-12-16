@@ -61,9 +61,14 @@ call lists this server's pending, unexpired pairings (`id`, `code`, `name`, `hos
 started from a private or loopback address, at most 50, oldest first. `POST /v1/pair` is public, so pairing
 records at start whether the source address was private; a pairing started from a public source never appears
 in the one-click list (its code can still be typed in manually). One source address adds at most 3 rows per
-10-minute pairing lifetime (counted in memory; the address is not stored), so a single host on the network
-cannot push the real machine off the list; further pairings from it still work by typing the code. When the
-list is full the dialog says more machines are waiting and points to the code form. The list is hidden in Public mode and for non-admin accounts,
+10-minute window (counted in memory; the address is not stored; an IPv6 /64 counts as one source), which
+limits how far one host on the network can push the real machine off the list. It is a limit, not a
+guarantee: a host with many IPv4 aliases can still fill the list, so check the code on the machine's terminal,
+or type it, as always. Further pairings from a source still work by typing the code. The source is the
+connection's peer address; a forwarding header counts only when the peer is in `CADENZA_TRUSTED_PROXIES`.
+Behind a reverse proxy without `CADENZA_TRUSTED_PROXIES` every client is the proxy's address, so all clients
+share one share of 3 rows. When the list is full the dialog says more machines are waiting and points to the
+code form. The list is hidden in Public mode and for non-admin accounts,
 and the dialog stops polling if the API answers 401/403. When two waiting rows share a name, the dialog warns
 clearly and marks both rows, because codes — not names — identify the machine: check the code on the machine's
 terminal before approving.

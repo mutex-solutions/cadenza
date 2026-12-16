@@ -18,7 +18,9 @@ func (a *API) pairingRoutes() map[string]handler {
 			if err := decode(r, &in); err != nil {
 				return err
 			}
-			origin := access.PairOrigin{Private: privatesource.Request(r), Addr: privatesource.Client(r).String()}
+			// The cap key is the peer, or the client a trusted proxy names; never
+			// a forwarding header the client wrote itself.
+			origin := access.PairOrigin{Private: privatesource.Request(r), Addr: clientIP(r, a.d.TrustedProxies)}
 			out, err := a.d.Access.PairStart(r.Context(), in.Hostname, origin)
 			if err != nil {
 				return err
