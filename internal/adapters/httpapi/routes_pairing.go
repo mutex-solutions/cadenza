@@ -7,6 +7,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/pkg/privatesource"
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 )
 
 // pairingRoutes pair a machine and mint session keys.
@@ -17,7 +18,8 @@ func (a *API) pairingRoutes() map[string]handler {
 			if err := decode(r, &in); err != nil {
 				return err
 			}
-			out, err := a.d.Access.PairStart(r.Context(), in.Hostname, privatesource.Request(r))
+			origin := access.PairOrigin{Private: privatesource.Request(r), Addr: privatesource.Client(r).String()}
+			out, err := a.d.Access.PairStart(r.Context(), in.Hostname, origin)
 			if err != nil {
 				return err
 			}

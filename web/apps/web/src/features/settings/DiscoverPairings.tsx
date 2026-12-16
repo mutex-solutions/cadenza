@@ -7,6 +7,9 @@ import { useServices } from "../../app/services.tsx";
 /** How often the dialog asks for machines waiting on this server. */
 const PENDING_POLL_MS = 2000;
 
+/** The server lists at most this many waiting machines (GET /v1/discover/pending). */
+const PENDING_LIST_MAX = 50;
+
 function pairingLabel(p: PendingPairing): string {
   return p.name || p.hostname || "Machine";
 }
@@ -90,6 +93,11 @@ export function DiscoverPairings({
         <p className="set-hint set-warning" role="alert">
           More than one machine is waiting as {duplicates.map((name) => `"${name}"`).join(", ")}. Check the code on each machine's terminal
           before approving.
+        </p>
+      )}
+      {pending.length >= PENDING_LIST_MAX && (
+        <p className="set-hint" role="note">
+          More machines are waiting than fit here. If yours isn't listed, type the code from its terminal below.
         </p>
       )}
       {pending.length === 0 ? (

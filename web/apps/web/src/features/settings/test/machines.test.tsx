@@ -130,6 +130,27 @@ describe("Settings → Machines", () => {
     expect(within(dialog).getAllByRole("button", { name: "Approve dinh-laptop" })).toHaveLength(2);
   });
 
+  it("says when the waiting list is full", async () => {
+    const pending = Array.from({ length: 50 }, (_, i) => ({
+      id: `pr_${i}`,
+      code: `AAA-${String(i).padStart(3, "0")}`,
+      name: `box-${i}`,
+      hostname: `box-${i}`,
+      expires_at: 9e12,
+    }));
+    const { services } = makeServices(
+      settingsRoutes({
+        "GET /v1/me": meAs(),
+        "GET /v1/discover/pending": () => ({ body: { pending } }),
+      }),
+    );
+    renderWith(<SettingsPage params={{}} />, services);
+    fireEvent.click(await screen.findByRole("button", { name: "+ Pair a machine" }));
+    const dialog = await screen.findByRole("dialog", { name: "Pair a machine" });
+    const note = await within(dialog).findByRole("note");
+    expect(note.textContent).toMatch(/More machines are waiting than fit here/);
+  });
+
   it("hides the waiting list in Public mode without polling", async () => {
     const waiting = { id: "pr_1", code: "KQ7-4XM", name: "vm-03", hostname: "vm-03", expires_at: 9e12 };
     const { services, f } = makeServices(

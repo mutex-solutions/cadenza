@@ -30,6 +30,14 @@ type PairApproveOutput struct {
 	Name      string `json:"name"`
 }
 
+// PairOrigin is where a pairing request came from. Private is true for a
+// private or loopback address with no public forwarding hop; Addr tells
+// machines on that network apart and is kept only in memory.
+type PairOrigin struct {
+	Private bool
+	Addr    string
+}
+
 // PendingPairing is a machine waiting for the owner to approve its pairing.
 type PendingPairing struct {
 	ID        string `json:"id"`

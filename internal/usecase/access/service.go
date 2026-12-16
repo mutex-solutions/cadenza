@@ -25,6 +25,9 @@ type Service struct {
 	setupHash string
 	// guesses counts each account's wrong pairing and device codes.
 	guesses *attempts
+	// listed counts the pairings each private address put in the waiting
+	// list within one pairing lifetime.
+	listed *attempts
 	// mints shares one key mint across concurrent callers for one session.
 	mints *mintGroups
 }
@@ -69,7 +72,7 @@ func (s *Service) person(ctx context.Context, owner kernel.OwnerID) (*accessdoma
 
 // NewService returns the access service over its ports.
 func NewService(store Store, clock kernel.Clock, pub Publisher) *Service {
-	return &Service{store: store, clock: clock, pub: pub, guesses: newAttempts(clock), mints: newMintGroups()}
+	return &Service{store: store, clock: clock, pub: pub, guesses: newAttempts(clock), listed: newAttempts(clock), mints: newMintGroups()}
 }
 
 // HasOwner reports whether first-run setup is done.
@@ -245,11 +248,14 @@ func (s *Service) touchMachine(ctx context.Context, m *accessdomain.Machine) err
 }
 
 // PairStart begins pairing. The code is shown to the person at the machine;
-// the secret stays with the CLI and proves it started this pairing.
-// privateOrigin records that the caller came from a private or loopback
-// address; only those pairings appear in the one-click waiting list.
-func (s *Service) PairStart(ctx context.Context, hostname string, privateOrigin bool) (PairStartOutput, error) {
+// the secret stays with the CLI and proves it started this pairing. Only
+// pairings from a private origin appear in the one-click waiting list, at
+// most listedPerSource per address per pairing lifetime, so one host on the
+// network cannot push the real machine off the list. Others still pair when
+// their code is typed in.
+func (s *Service) PairStart(ctx context.Context, hostname string, origin PairOrigin) (PairStartOutput, error) {
 	hostname = clip(strings.TrimSpace(hostname), 64)
+	privateOrigin := origin.Private && s.listPairingFrom(origin.Addr)
 	secret := kernel.NewSecret("")
 	now := s.clock.Now()
 	p := &accessdomain.Pairing{
@@ -261,6 +267,21 @@ func (s *Service) PairStart(ctx context.Context, hostname string, privateOrigin 
 		return PairStartOutput{}, err
 	}
 	return PairStartOutput{PairID: p.ID, Code: p.Code, Secret: secret, Expires: kernel.Millis(p.ExpiresAt)}, nil
+}
+
+// listedPerSource caps the waiting-list rows one address can add per
+// pairing lifetime (attemptWindow equals accessdomain.PairingTTL).
+const listedPerSource = 3
+
+// listPairingFrom counts one waiting-list row for addr, or reports false once
+// addr has used its share.
+func (s *Service) listPairingFrom(addr string) bool {
+	key := "pair-listed:" + addr
+	if s.listed.over(key, listedPerSource) {
+		return false
+	}
+	s.listed.add(key)
+	return true
 }
 
 // PendingPairings lists the machines waiting for approval whose codes have
