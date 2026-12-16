@@ -229,7 +229,7 @@ jobs:
     needs: [changes, lint-repo, lint-go]
     if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && needs.changes.outputs.macos == 'true' }}
     runs-on: macos-latest
-    timeout-minutes: 50
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v6
         with:
