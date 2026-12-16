@@ -53,10 +53,12 @@ environment approval, in this order:
 
 **Rollback** is the same workflow run with the previous tag: Actions → **Deploy to hosted** → **Run workflow**,
 enter the previous `v*` tag. It deploys that tag's API first and then its web app, with the same preflight and
-ordering. Database migrations only add, so the previous release runs on a migrated database unless that release's
-notes say otherwise; if they do, restore the backup taken before the deploy
-([runbook](docs/hosted/runbook.md#rollback)). See [docs/deploying-hosted.md](docs/deploying-hosted.md) for the
-secrets and variables.
+ordering. **Do not assume database migrations only add.** For example, migration 0020 moves account email addresses
+out of `email` into `pending_email`, so a previous release reading `email` would see accounts without addresses.
+Before rolling back, confirm the previous release can run on the migrated schema (check its release notes and
+migrations) or restore the database backup taken before the deploy; when unsure, restore the pre-deployment backup
+([runbook](docs/hosted/runbook.md#rollback), [backups](docs/backups.md#before-upgrading)). See
+[docs/deploying-hosted.md](docs/deploying-hosted.md) for the secrets and variables.
 
 `install.sh`, `install.ps1` and `brew install mutex-solutions/tap/cadenza` read from that release.
 

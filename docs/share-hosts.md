@@ -2,7 +2,7 @@
 
 Your own Cadenza server can stay private at home or on your network. To give someone a link that works anywhere,
 you send a **frozen copy** of one artifact to a **share host**: any Cadenza server in Public mode. That can be your
-own public server, your company's, or the hosted option cadenza.mutex.solutions.
+own public server, your company's, or the planned hosted deployment at cadenza.mutex.solutions (not launched yet).
 
 ## How it works
 
@@ -11,8 +11,10 @@ own public server, your company's, or the hosted option cadenza.mutex.solutions.
   server.
 - **Separate, never deleted for you.** Your server keeps the original and a reference to the copy (host, link, when,
   which version). Deleting, unpublishing or changing access at home does not delete the copy, and the host never
-  changes anything at home. Removing a copy is its own action: **Remove**. When you delete an original, the dialog
-  offers to remove its copies too (off by default).
+  changes anything at home. Removing a copy is its own action: open **⋯ → Share** and press **Remove copy from
+  <host>** (or **Remove** on a copy sent to a person). The delete dialog only deletes the original for you and
+  agents; it does not offer to remove remote copies, and copies already seen or downloaded stay on people's
+  machines. If you want a public link gone, remove the copy before deleting the original.
 - **Updates are manual by default.** The share dialog says when a copy is behind; press **Update** on the copy.
   Turn on **Keep in sync** for one artifact, or **Keep new public copies in sync** in **Settings → Sources**, and
   your server pushes each new version itself.
@@ -34,9 +36,9 @@ own public server, your company's, or the hosted option cadenza.mutex.solutions.
 Each host has **This server publishes copies here** and **Agents may publish here** (on by default). The second
 covers public copies of agents' own work only.
 
-The phone app offers cadenza.mutex.solutions as a built-in **source** to sign in to. To publish copies there from
-the web app, make a host key in your account on cadenza.mutex.solutions and add it under **Settings → Sources** as
-above.
+The phone app lists cadenza.mutex.solutions as a built-in **source** to sign in to. When the hosted service is
+available, make a host key in your account there and add it under **Settings → Sources** as above to publish
+copies to it.
 
 ## Publish
 

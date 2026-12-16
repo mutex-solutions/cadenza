@@ -23,22 +23,26 @@ set up, a new token is printed; the old one stops working.
 - **Public mode** is for a team, company or share host: accounts with owner/admin/member roles, passkeys, email
   links, company SSO, invites, quotas and public links.
 
-The server picks Local when `CADENZA_PUBLIC_URL` and `CADENZA_ADDR` are private, Public otherwise; set
-`CADENZA_MODE=local` or `public` to lock it, or change it under **Settings → Server mode** when `CADENZA_MODE` is
-unset. A Public server with other accounts cannot switch back to Local. See
-[self-hosting.md](self-hosting.md#public-mode-walkthrough).
+A **new database starts in Local mode** until an admin switches it under **Settings → Server mode**, unless
+`CADENZA_MODE` is set. For a Public deployment set `CADENZA_MODE=public` explicitly (and in `cadenza.env`): a
+fresh install without it starts Local and does not serve Public-mode sign-up and public links, and with
+`CADENZA_MODE` unset the setting can be changed later. `CADENZA_MODE` locks the mode; a Public server with other
+accounts cannot switch back to Local. See [self-hosting.md](self-hosting.md#public-mode-walkthrough).
 
 ### Can I use Cadenza without running a server?
 
-Mutex Solutions runs a hosted option at [cadenza.mutex.solutions](https://cadenza.mutex.solutions) using the same
-open-source code. It is Public mode; the operator can read stored data (see [SECURITY.md](../SECURITY.md)). If you
-want your own data, self-host.
+The repository includes deployment tooling for a hosted Public-mode service at
+[cadenza.mutex.solutions](https://cadenza.mutex.solutions), run by Mutex Solutions with the same open-source code,
+but that service is **not launched yet** (its legal texts are drafts and the launch checklist is open). For now,
+self-host. When a hosted service is offered, its operator can read stored data
+(see [SECURITY.md](../SECURITY.md)); self-hosting keeps your data on your own infrastructure.
 
 ### Why does Docker fail with `exec format error` or a platform warning?
 
 The container image is built for **linux/amd64 only**. On arm64 machines (for example Apple Silicon or arm64 Linux),
-use the `cadenza-server` binary from the releases or run `make build`. The release binaries cover linux and darwin
-on amd64 and arm64.
+use the `cadenza-server` binary from the releases or run `make web build` (which builds the server with the
+embedded web app; `make build` alone omits the web bundle). The release binaries cover linux and darwin on amd64
+and arm64.
 
 ### How do I reach the server from my phone?
 
@@ -106,9 +110,14 @@ version when restoring an old database backup. See [backups](backups.md).
 ### How do I move from SQLite to Postgres, or to another server?
 
 Use **Settings → Data → Export everything** on the source account and **Import an export** on the target server.
-The export includes artifacts, files (read from storage), versions, drafts, permissions, contacts, blocks, copy
-references and settings. Machines and devices are not exported: pair again and sign in on devices. A whole-server
-backup restores only into the same database engine. See
+Import into an **empty destination account**: the import replaces that account's access-level and retention
+settings with the export's values, so importing into an account already in use loses its current access level and
+retention. The export carries artifacts, files (read from storage), versions, replies, drafts, templates, access
+level and retention settings, per-artifact rules, grants, stars, and machine/session names as history only. It does
+**not** carry contacts, blocks, your handle/profile, share hosts, host keys, sent or held copies and copy
+references, share invites, notification settings, or sign-in credentials (known limit, issue #81): recreate people
+settings under **Settings → People**, add share hosts again with new host keys, pair machines and sign in on
+devices. A whole-server backup restores only into the same database engine. See
 [backups](backups.md#moving-between-servers-or-modes).
 
 ### How do I send one artifact to someone outside Cadenza?
@@ -116,7 +125,9 @@ backup restores only into the same database engine. See
 Export it as a signed `.cadenza` file: **⋯ → Export as a file** in the web app, or
 `cadenza-server export <artifact-id> <file.cadenza> [--name <sender>]`. The recipient opens it read-only with
 **+ → Open a `.cadenza` file** or `cadenza-server open <file.cadenza> [--accept]`. A file from a new sender shows
-who sent it until accepted. See [self-hosting](self-hosting.md#sending-one-artifact-as-a-file).
+who sent it until accepted. The `cadenza-server export`/`open` commands start the server against its database and
+need the database lock, so stop the running server first (or use the web app while it runs). See
+[self-hosting](self-hosting.md#sending-one-artifact-as-a-file).
 
 ## Notifications
 
@@ -126,20 +137,24 @@ who sent it until accepted. See [self-hosting](self-hosting.md#sending-one-artif
   iPhone, add the site to the Home Screen first (iOS 16.4+). Check **Settings → Notifications → Send a test** and
   its log.
 - **Phone app:** make sure notifications are on for that server in the app and allowed by the phone's OS. The
-  official Android and iOS apps get notifications through the Cadenza push relay (`https://push.mutex.solutions`)
-  by default, which carries only kind, id and badge count; the phone fetches the rest from your server. If the
-  server sets `CADENZA_PUSH_RELAY=off`, the official app has no notification route unless the server offers
-  Firebase/Expo credentials for a self-built app. The relay handle renews automatically before its 90-day expiry.
+  ready-made Android APK attached to releases is built **without a Firebase client configuration**, so it cannot
+  get a push token and does not receive notifications until you build the app with your own Firebase project
+  ([mobile README](../web/apps/mobile/README.md)). Configured official builds use the Cadenza push relay
+  (`https://push.mutex.solutions`) by default, which carries only kind, id and badge count; the phone fetches the
+  rest from your server. If the server sets `CADENZA_PUSH_RELAY=off`, the relay is off and a self-built app uses its
+  own Firebase/Expo route. The relay handle renews automatically before its 90-day expiry. The server supports a
+  UnifiedPush provider, but the shipped apps do not register a UnifiedPush distributor yet.
 - Check **Settings → Notifications** quiet hours and which kinds notify.
 
 ### Is there a push relay, and does it see my work?
 
-Yes, by default for the official iOS and Android apps: `CADENZA_PUSH_RELAY` defaults to
-`https://push.mutex.solutions`, a relay run by Mutex Solutions. The server sends it a signed message containing the
-phone's sealed handle, notification kind, artifact id and badge count — never titles, text or your work. The phone
-then fetches details from your server. Set `CADENZA_PUSH_RELAY=off` to stop using it, or run
-`web/services/relay` yourself with your own app build. Browsers use the browser vendor's own Web Push service. See
-[PRIVACY.md](../PRIVACY.md) and [SECURITY.md](../SECURITY.md).
+Yes, by default for configured official iOS and Android app builds: `CADENZA_PUSH_RELAY` defaults to
+`https://push.mutex.solutions`, a relay run by Mutex Solutions. At registration the app sends the relay its native
+push token, platform and this server's relay id, and receives a sealed handle. When sending a notification your
+server sends the relay a signed message containing that handle, the notification kind, an artifact id and badge
+count — never titles, text or your work; the phone then fetches details from your server. Set
+`CADENZA_PUSH_RELAY=off` to stop using it, or run `web/services/relay` yourself with your own app build. Browsers
+use the browser vendor's own Web Push service. See [PRIVACY.md](../PRIVACY.md) and [SECURITY.md](../SECURITY.md).
 
 ## Public mode
 

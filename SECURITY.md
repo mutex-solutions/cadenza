@@ -55,15 +55,18 @@ Notifications carry the agent, the machine and the agent's short title (private 
 agent text off lock screens); they never carry the work itself. An access request's notification carries neither
 the artifact's title nor the agent's reason.
 
-- **Official iOS and Android apps** use the Cadenza push relay at `https://push.mutex.solutions`, run by Mutex
-  Solutions, unless the server turns it off. The server sends the relay only the phone's sealed handle, the
-  notification kind, an artifact id and a badge count, signed with the server's key; the relay never sees titles
-  or text, and the phone fetches details from the server. Self-hosters can set `CADENZA_PUSH_RELAY=off` or run
-  their own relay with their own app build.
+- **Configured official iOS and Android app builds** use the Cadenza push relay at `https://push.mutex.solutions`,
+  run by Mutex Solutions, unless the server turns it off. At registration the app sends the relay its native push
+  token, platform and this server's relay id to obtain a sealed handle; the server sends the relay only that
+  handle, the notification kind, an artifact id and a badge count, signed with the server's key. The relay never
+  sees notification titles or text, and the phone fetches details from the server. The release APK attached to
+  releases is built without a Firebase client configuration, so it does not receive push notifications.
+  Self-hosters can set `CADENZA_PUSH_RELAY=off` or run their own relay with their own app build.
 - **Android apps built with the self-hoster's own Expo/Firebase project** send through Expo or Firebase using the
   self-hoster's own credentials.
-- **Browsers and UnifiedPush** send directly to the browser vendor's push service or the user's distributor; push
-  endpoints are checked to be public push services and are never sent to private or loopback addresses.
+- **Browsers and clients registering a UnifiedPush endpoint** send directly to the browser vendor's push service or
+  the user's distributor; push endpoints are checked to be public push services and are never sent to private or
+  loopback addresses. The shipped phone apps do not register a UnifiedPush distributor in this release.
 
 ## Servers with many accounts
 
@@ -102,7 +105,8 @@ What the operator of a Public server should know:
 - **The operator can technically read stored data.** Content is not end-to-end encrypted. Whoever runs the server,
   its database or its bucket can read what is stored there (including files kept on local disk in trial mode);
   admin roles in the app don't change that. Tell your users who operates the server.
-- **Run it over HTTPS only**, with `CADENZA_PUBLIC_URL` set to the public `https` address. Secure cookies and
+- **Set `CADENZA_MODE=public` explicitly** for a Public deployment; a fresh database starts in Local mode without
+  it. **Run it over HTTPS only**, with `CADENZA_PUBLIC_URL` set to the public `https` address. Secure cookies and
   passkeys depend on it.
 - **Keep the number of admins small**, and use SSO only on company servers so leavers lose access when their
   company login is removed (at their next SSO sign-in or when the session expires).

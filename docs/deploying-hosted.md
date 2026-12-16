@@ -53,12 +53,22 @@ Set the variables as repository (or environment) variables.
 `deploy.sh` pulls `ghcr.io/mutex-solutions/cadenza:<tag>`, stops the old server, starts the new one and waits for
 `/healthz`. It needs Docker and a filled `cadenza.env` in `HOSTED_DEPLOY_DIR`. The image is `linux/amd64`.
 
+**First-time bootstrap:** `deploy.sh` starts only the `cadenza` service (`docker compose up -d --no-deps
+cadenza`), so it does not start Caddy on a fresh VM. Bring the stack up once with `docker compose up -d` in
+`HOSTED_DEPLOY_DIR` (which starts Caddy and an initial API container) before using `deploy.sh` for version
+deploys; see [deploy/hosted/README.md](../deploy/hosted/README.md#launch-step-by-step). Ensure `cadenza.env` sets
+`CADENZA_MODE=public` — without it a fresh database starts in Local mode.
+
 ## Rollback
 
 Run **Deploy to hosted** by hand with the previous tag (for example `v0.2.3` while `v0.2.4` is live). It deploys
 that tag's API first and then that tag's web app, using the same preflight and ordering, so both components return
 to the same version. The web app on Cloudflare Pages also keeps its earlier deployments in the Pages dashboard if
-only the static site needs rolling back. Before rolling back a release whose notes say it changed existing data
-rather than only adding migrations, restore the database backup taken before the deploy instead; otherwise the
-previous release runs on the newer schema (migrations only add). See the
+only the static site needs rolling back.
+
+**Do not assume migrations only add.** Migration 0020, for example, moves account email addresses out of the
+`email` column into `pending_email`; a previous release that reads `email` would see accounts without addresses.
+Before rolling back, confirm that the previous release can run on the migrated schema (its release notes and
+migrations) or restore the database backup taken before the deploy; when unsure, restore the pre-deployment backup,
+which is also what [backups.md](backups.md#before-upgrading) requires before going back. See the
 [runbook](hosted/runbook.md#rollback).

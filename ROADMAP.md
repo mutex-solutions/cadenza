@@ -2,14 +2,15 @@
 
 Where Cadenza is and what is planned next. This is a direction, not a dated promise; follow
 [issues](https://github.com/mutex-solutions/cadenza/issues) and the [changelog](CHANGELOG.md) for what has
-actually shipped. The current line is v0.2 (version v0.2.4); its [release notes](docs/release-notes/v0.2.md) list
-what is in it and its known limits.
+actually shipped. The latest release tag is v0.1.7. The v0.2 line (version v0.2.4) is an unreleased pre-release in
+development on `main`; its [release notes](docs/release-notes/v0.2.md) list what is in it and its known limits, and
+the hosted service at cadenza.mutex.solutions is not launched.
 
 ## Now: finish and harden v0.2
 
 - **Public mode and hosted readiness**: close the gaps listed under known limits in the v0.2 notes — the account
   invite sign-up page, account deletion and data erasure, editing an account's email and quotas from the web app —
-  and finish the operator checklist for the hosted service (legal review and publication, marked DMCA agent,
+  and finish the operator checklist before any hosted launch (legal review and publication, marked DMCA agent,
   monitoring and support).
 - **Security and correctness**: keep acting on external review findings; see [SECURITY.md](SECURITY.md) for the
   supported version and reporting process.

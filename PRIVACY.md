@@ -4,12 +4,13 @@ Last updated: 2026-12-16
 
 Cadenza is self-hosted software. The Cadenza apps (the Android and iOS apps and the web app) connect only to the
 Cadenza server that **you** enter, which you or your organization run. If you use the hosted service at
-[cadenza.mutex.solutions](https://cadenza.mutex.solutions), Mutex Solutions runs that server for you; it uses the
-same open-source code. The Cadenza project itself does not collect data from self-hosted servers.
+[cadenza.mutex.solutions](https://cadenza.mutex.solutions) when it is available, Mutex Solutions operates that
+server for you using the same open-source code. The Cadenza project itself does not collect data from self-hosted
+servers.
 
-Two optional network services run by Mutex Solutions are described below: the hosted service and the default push
-relay for the official phone apps. Neither is required to use Cadenza; a self-hoster can turn the relay off or run
-their own.
+Two optional network services run by Mutex Solutions are described below: the hosted service (not launched yet)
+and the default push relay for configured official phone app builds. Neither is required to use Cadenza; a
+self-hoster can turn the relay off or run their own.
 
 ## What the apps handle
 
@@ -21,15 +22,18 @@ their own.
   and your local settings.
 - **Photos.** The camera or photo library is used only when you choose to attach a photo to an answer. The photo
   is resized on the device and sent to your server. Nothing is read from your photos otherwise.
-- **Notifications.** If your server has phone notifications turned on, the app registers a push token (or, for the
-  official apps, a sealed handle from the Cadenza push relay) with your server. How notifications travel depends on
-  the route your server offers:
-  - **The official iOS and Android apps** use the Cadenza push relay at
-    [push.mutex.solutions](https://push.mutex.solutions) by default. Your server sends the relay only a signed
-    message with the phone's sealed handle, the notification kind, an artifact id and a badge count. The relay
-    never receives titles, text, names or your work; the phone fetches the details from your server. A
-    self-hoster can turn this off with `CADENZA_PUSH_RELAY=off` or point it at their own relay with their own app
-    build.
+- **Notifications.** If your server has phone notifications turned on, the app registers a push token (or, for
+  configured official apps, a sealed handle from the Cadenza push relay) with your server. How notifications travel
+  depends on the route your server offers:
+  - **Configured official iOS and Android apps** use the Cadenza push relay at
+    [push.mutex.solutions](https://push.mutex.solutions) by default. To get a handle, the app sends the relay its
+    native push token (APNs or FCM), the platform (`apns` or `fcm`) and this server's relay id; the relay returns
+    an opaque sealed handle, which the app registers with your server instead of the native token. When a
+    notification is sent, your server sends the relay a signed message with that handle, the notification kind,
+    an artifact id and a badge count; the relay unlocks the handle and forwards the wake-up through Apple or
+    Google. The relay never receives titles, text, names or your work from the server; the phone fetches the
+    details from your server. A self-hoster can turn this off with `CADENZA_PUSH_RELAY=off` or point it at their
+    own relay with their own app build.
   - **Browsers and installed web apps** use the browser vendor's Web Push service (for example Mozilla, Google or
     Apple). The notification content (the agent's short title and the fixed message) is delivered through that
     service.
@@ -44,10 +48,22 @@ their own.
 
 - No analytics, advertising, tracking or crash reporting.
 - No location, microphone or contacts access.
-- No data is sold or shared with anyone other than your own server and, for notifications only, the push services
-  described above (which may include the Cadenza push relay if your server uses it).
-- A self-hosted server does not connect to the hosted service or the relay unless its operator leaves the default
-  push relay on.
+- No data is sold or shared with anyone other than your own server, the share hosts you publish or send to (see
+  Publishing and sharing), and for notifications only the push services described above (which may include the
+  Cadenza push relay if your server uses it).
+- A self-hosted server contacts other services only when configured or used: the default push relay (for
+  configured official phone apps), the SMTP server its operator sets, the S3-compatible storage bucket it is
+  configured with, the browser push services for Web Push, and any share host you add or publish/send to (below).
+  It does not connect to the hosted service unless you add it as a share host.
+
+## Publishing and sharing
+
+When you publish a public copy or send a copy to a person, your server sends that frozen copy to the share host you
+chose: the artifact's title, text/content, files and metadata (version, sender name, and your server's address).
+The host can be a server you run, your company's, or a third-party server (including cadenza.mutex.solutions if you
+add it). The host stores the copy to serve its `/p/` or `/s/` link until you remove it or take it back; if **Keep in
+sync** is on, your server sends each new version to that host automatically. A copy already seen cannot be taken
+back. `.cadenza` files leave your server only when you send them yourself.
 
 ## Your data
 

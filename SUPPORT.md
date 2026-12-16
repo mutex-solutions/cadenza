@@ -26,7 +26,7 @@ self-hosted server for you.
 
 ## Hosted service
 
-If you use the hosted service at [cadenza.mutex.solutions](https://cadenza.mutex.solutions) (run by Mutex
-Solutions), contact **support@mutex.solutions** for account and service questions; see the service's published
-terms, privacy policy and status page (`CADENZA_SUPPORT_URL` and `CADENZA_STATUS_URL` on that server). Never send
-your password or session token.
+A hosted service at cadenza.mutex.solutions (run by Mutex Solutions) is **not launched yet**; the deployment
+shape and open launch checklist are in [deploy/hosted](deploy/hosted/README.md), and the legal texts are drafts in
+[docs/hosted/legal](docs/hosted/legal/README.md). Until launch, use GitHub Issues and Discussions for support. When
+it launches, support will be **support@mutex.solutions**; never send your password or session token.

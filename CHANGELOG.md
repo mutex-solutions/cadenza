@@ -3,9 +3,11 @@
 Version tags are created from `main` through the release process ([RELEASING.md](RELEASING.md)). Notes for the
 current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
-## v0.2 — v0.2.4
+## v0.2 (unreleased pre-release; version v0.2.4)
 
-Everything since v0.1.7, in the v0.2 line (version v0.2.4; the tag is created from `main` by the release process).
+Everything since v0.1.7, in development on `main` for the v0.2 line. The latest release tag is **v0.1.7**;
+v0.2.0–v0.2.3 are development milestones, not tagged releases, and the v0.2.4 tag is created from `main` by the
+release process when the release is ready.
 
 ### Added
 
@@ -19,20 +21,25 @@ Everything since v0.1.7, in the v0.2 line (version v0.2.4; the tag is created fr
 - A new web app: full-page library, sidebar, Terminal themes, keyboard and screen-reader support, `/a/<id>` links
   with `/t/<id>` redirects (#54, #57, #60, #68).
 - Local mode device approval from a trusted device or `cadenza-server device` (#62).
-- Public mode: accounts and roles, invites, quotas, SMTP email, per-account export and import (#63).
+- Public mode: accounts and roles, invites, quotas, SMTP email, per-account export and import (#63). Export/import
+  carries artifacts, files, versions, rules, grants, drafts and access/retention settings (import replaces the
+  destination's access level and retention); it excludes contacts, blocks, share hosts, host keys, copy references,
+  invites and notification settings (issue #81).
 - Sign-in: passkeys, email links with verified addresses, recovery codes, company SSO through OpenID Connect,
   signed-in devices, security log and rotating app refresh tokens (#68, #120).
 - Share hosts, host keys, public copies at `/p/`, sending to people with consent at `/s/`, share invites,
   contacts, blocks and agent `hosts` / `share` commands (#80).
 - Signed `.cadenza` files: export and read-only open in the app and with `cadenza-server export` / `open` (#66).
-- Notification settings, quiet hours, private titles, badge counts, UnifiedPush and the push relay for the
-  official phone apps; the relay service lives in `web/services/relay` (#78, #79).
+- Notification settings, quiet hours, private titles, badge counts, server-side UnifiedPush provider support
+  (not registered by the shipped apps) and the push relay for configured official phone builds; the relay service
+  lives in `web/services/relay` (#78, #79).
 - iOS and Android phone apps from one codebase: multiple servers, shared viewer, answers with photos, links,
-  device approval, sharing and relay notifications (#53, #60, #101).
+  device approval, sharing and notification settings; the release APK has no Firebase client configuration so
+  push is off in it until built with your own Firebase/Expo project (#53, #60, #101).
 - Operations: `cadenza-server backup` / `restore` on SQLite and Postgres, `/healthz`, `/metrics`, request logs
   with request ids, JSON logs (#42).
-- Hosted deployment shape and workflow: split web/API hosts, preflight, API then web deploy, rollback by tag, and
-  legal/report/counter-notice pages (#57, #112).
+- Hosted deployment tooling (not launched): split web/API hosts, preflight, API then web deploy, rollback by tag,
+  and legal/report/counter-notice pages; legal texts remain drafts and the launch checklist is open (#57, #112).
 - Report and counter-notice forms at `/report` and `/report/counter`; terms acceptance at first-run setup (#57).
 
 ### Changed
@@ -65,6 +72,13 @@ Everything since v0.1.7, in the v0.2 line (version v0.2.4; the tag is created fr
 - Account invite sign-up acceptance is not wired in the web app; add accounts through company SSO.
 - Account deletion is not implemented in the app yet.
 - Setting an account email and per-account quotas are API calls; server defaults are environment variables.
+- Account export/import excludes contacts, blocks, share hosts, host keys, copy references, invites and
+  notification settings, and import replaces the destination's access-level and retention settings; import into an
+  empty account (issue #81).
 - The server container image is `linux/amd64` only; the server binary covers linux/darwin amd64/arm64.
-- Phone apps are tested on the Android emulator only; iOS builds for the simulator.
+- Phone apps are tested on the Android emulator only; iOS builds for the simulator. The release APK has no
+  Firebase client configuration, so push notifications are off in it until built with your own Firebase project;
+  the shipped apps do not register a UnifiedPush distributor.
+- The hosted service at cadenza.mutex.solutions is not launched; legal texts are drafts and the launch checklist
+  is open.
 - Release artefacts are checksum-verified but not signed (#43).

@@ -16,8 +16,9 @@ questions with buttons. Your phone buzzes, you look, you tap an answer, and the 
 open a terminal.
 
 It is **self-hosted and open source**: one small server you run, and your files stay on your machines and your
-storage. Mutex Solutions also runs a hosted option at [cadenza.mutex.solutions](https://cadenza.mutex.solutions)
-with the same open-source code.
+storage. The repository also includes the deployment tooling for a hosted Public-mode service at
+[cadenza.mutex.solutions](https://cadenza.mutex.solutions) (run by Mutex Solutions with the same open-source
+code; not launched yet).
 
 ## How it works
 
@@ -128,16 +129,18 @@ cadenza wait --session try q_…     # use the question id the ask command print
 **Android:** open the latest release on your phone and download **`cadenza-android-arm64.apk`**:
 [github.com/mutex-solutions/cadenza/releases/latest](https://github.com/mutex-solutions/cadenza/releases/latest).
 Android asks you to allow installing apps from your browser. Open the app, enter the server address from step 1
-and your password (in Local mode, approve the new phone under **Settings → Your devices**). The ready-made APK gets
-notifications through the Cadenza push relay by default: the server sends only the notification kind, an id and a
-badge count, never titles or text, and the phone fetches the details from your server. Set
-`CADENZA_PUSH_RELAY=off` to turn the relay off, or build your own app with your own Firebase and Expo credentials
-([how to build your own](web/apps/mobile/README.md)). Without notifications the app shows new questions while
-it's open.
+and your password (in Local mode, approve the new phone under **Settings → Your devices**). **The ready-made APK
+is built without a Firebase client configuration, so it cannot receive push notifications**; it shows new
+questions while it's open. To get notifications, build your own app with your own Firebase project (and Expo
+credentials if you use them): [web/apps/mobile/README.md](web/apps/mobile/README.md). The Cadenza push relay
+(`https://push.mutex.solutions`, run by Mutex Solutions) is for official app builds configured with the app's
+push credentials; it carries only kind, id and badge count, never titles or text, and the phone fetches details
+from your server. Set `CADENZA_PUSH_RELAY=off` to turn the relay off.
 
 **iOS:** the same codebase builds an iOS app; CI builds it for the simulator on every change. TestFlight and the
 App Store need your own Apple developer account; build it from source as described in
-[web/apps/mobile/README.md](web/apps/mobile/README.md#ios). Notifications use the same push relay by default.
+[web/apps/mobile/README.md](web/apps/mobile/README.md#ios). Notifications in a configured build use the same
+relay by default.
 
 **No app install:** serve Cadenza over HTTPS (see [Running it for real](#running-it-for-real), or `tailscale serve`),
 open it in your phone's browser and choose **Add to Home Screen**. The web app then sends notifications by itself,
@@ -164,8 +167,8 @@ The quick start keeps everything in one Docker volume, which is fine for trying 
 For long-term use (HTTPS, Postgres, S3 storage, backups, notifications) follow
 **[docs/self-hosting.md](docs/self-hosting.md)**. For teams, the
 [Public mode walkthrough](docs/self-hosting.md#public-mode-walkthrough) covers SMTP, company SSO, invites and
-quotas; [docs/hosted/runbook.md](docs/hosted/runbook.md) and
-[deploy/hosted](deploy/hosted/README.md) describe the hosted shape.
+quotas. Deployment tooling for the planned hosted service (not launched yet) is in
+[docs/hosted/runbook.md](docs/hosted/runbook.md) and [deploy/hosted](deploy/hosted/README.md).
 
 Run one server per database: a second server on the same database refuses to start, so stop the old one before
 starting a new version.
@@ -187,9 +190,12 @@ Start at the [documentation index](docs/README.md). Handy entries:
 
 ## Status
 
-Cadenza v0.2 (version v0.2.4). It works end to end with real agents, but expect rough edges. The Android app has
-been tested on the Android emulator only; the iOS app is built for the simulator in CI and has not been tested on
-a physical device. [Issues](https://github.com/mutex-solutions/cadenza/issues) and pull requests are welcome.
+The latest release tag is **v0.1.7**. The v0.2 line (version v0.2.4) is an **unreleased pre-release** in
+development on `main`; see the [v0.2 release notes](docs/release-notes/v0.2.md). It works end to end with real
+agents, but expect rough edges. The Android app has been tested on the Android emulator only, and the release APK
+cannot receive push notifications until built with a Firebase client configuration; the iOS app is built for the
+simulator in CI and has not been tested on a physical device. The hosted service at cadenza.mutex.solutions is not
+launched. [Issues](https://github.com/mutex-solutions/cadenza/issues) and pull requests are welcome.
 
 ## Contributing
 

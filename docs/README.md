@@ -27,9 +27,10 @@ deeper, grouped by who they are for.
 - [Benchmarks](benchmarks.md): what is measured and how to run it.
 - Android distribution setup: [Firebase App Distribution](android-firebase-setup.md),
   [Google Play](android-play-setup.md).
-- Hosted service: [deploying hosted](deploying-hosted.md), [hosted runbook](hosted/runbook.md), and
-  [deploy/hosted](../deploy/hosted/README.md). The hosted legal texts are drafts in
-  [hosted/legal](hosted/legal/README.md) until a lawyer reviews and publishes them.
+- Hosted service (planned; not launched yet): [deploying hosted](deploying-hosted.md)
+  [hosted runbook](hosted/runbook.md), and [deploy/hosted](../deploy/hosted/README.md). The hosted legal texts are
+  drafts in [hosted/legal](hosted/legal/README.md) until a lawyer reviews and publishes them, and the launch
+  checklist is open.
 
 ## Contributing and project
 

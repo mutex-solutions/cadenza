@@ -5,12 +5,13 @@ Cadenza is one server program plus S3-compatible storage. It runs comfortably on
 ## Trial (one minute)
 
 ```sh
-docker run -p 8080:8080 -v cadenza:/data ghcr.io/mutex-solutions/cadenza
+docker run -d --name cadenza -p 8080:8080 -v cadenza:/data ghcr.io/mutex-solutions/cadenza
 ```
 
 or download `cadenza-server` from the releases and run it. The container image is `linux/amd64` only; on other
-architectures (for example arm64) use the `cadenza-server` binary or `make build`. Trial mode keeps everything in
-`CADENZA_DATA_DIR`: a SQLite database and uploaded files on local disk.
+architectures (for example arm64) use the `cadenza-server` binary or `make web build` (which embeds the web app;
+`make build` alone omits it). Trial mode keeps everything in `CADENZA_DATA_DIR`: a SQLite database and uploaded
+files on local disk.
 
 While the server has no owner it prints a one-time setup token in its log:
 
@@ -65,7 +66,7 @@ All settings are environment variables.
 |---|---|---|
 | `CADENZA_PUBLIC_URL` | `http://localhost:8080` | The address phones and agents use. Links and cookies depend on it. |
 | `CADENZA_ADDR` | `:8080` | Listen address. |
-| `CADENZA_MODE` | `local` if the URL and listen address are private, else `public` | `local` or `public`; see [Local mode](#local-mode) and [Public mode walkthrough](#public-mode-walkthrough). When set it locks **Settings → Server mode**. |
+| `CADENZA_MODE` | (empty: Local on a new database; a v0.1 database with an owner starts Public) | `local` or `public`. Set `CADENZA_MODE=public` explicitly for a Public-mode deployment: without it a fresh database starts in Local mode. When set it locks **Settings → Server mode**; see [Local mode](#local-mode) and [Public mode walkthrough](#public-mode-walkthrough). |
 | `CADENZA_DATA_DIR` | `./data` | Local files: the SQLite database and trial-mode uploads. |
 | `CADENZA_DATABASE` | `sqlite:$CADENZA_DATA_DIR/cadenza.db` | `sqlite:<path>` or `postgres://user:pass@host/db`. |
 | `CADENZA_S3_BUCKET` | (empty: trial mode) | Bucket for files. Setting it turns on S3. |
@@ -79,7 +80,7 @@ All settings are environment variables.
 | `CADENZA_EXPO` | | `1` to send Android notifications through Expo. |
 | `CADENZA_EXPO_ACCESS_TOKEN` | | Your own Expo access token (turns on Expo; needed if your Expo project uses enhanced push security). |
 | `CADENZA_FCM_SERVICE_ACCOUNT_FILE` | | Path to your own Firebase service account JSON, to send to Android directly through FCM. |
-| `CADENZA_PUSH_RELAY` | `https://push.mutex.solutions` | The push relay for the official iOS and Android apps, run by Mutex Solutions; it carries only the notification kind, an id and a badge count, never text. `off` turns it off, or point it at your own relay. |
+| `CADENZA_PUSH_RELAY` | `https://push.mutex.solutions` | The push relay for configured official iOS and Android app builds, run by Mutex Solutions; at registration the app sends its native token, platform and this server's relay id to it; notification sends carry only the notification kind, an id and a badge count, never text. `off` turns it off, or point it at your own relay. |
 | `CADENZA_SMTP_URL` | (empty: email off) | SMTP server for sign-in links, email verification and invites: `smtp://user:password@host:587` (STARTTLS) or `smtps://user:password@host:465` (TLS from the start). Without it those emails are not sent. |
 | `CADENZA_SMTP_FROM` | | Sender for those emails, e.g. `Cadenza <cadenza@example.com>`. Required when `CADENZA_SMTP_URL` is set. |
 | `CADENZA_QUOTA_ARTIFACTS` | `0` (no limit) | Default artifact limit per account in Public mode. Admins can override it for one account (`POST /v1/accounts/{id}/quota`). |
@@ -122,8 +123,8 @@ API's address to the web app. **Use two names under one parent domain** (`cadenz
 protection. Fully unrelated domains are not supported by the web app yet. Allow the web app's origin in your
 object store's CORS rule too.
 
-`deploy/local-hosted/` runs this shape on one machine with local HTTPS, and `deploy/hosted/` is how
-cadenza.mutex.solutions runs it.
+`deploy/local-hosted/` runs this shape on one machine with local HTTPS, and `deploy/hosted/` is the deployment
+shape for the planned hosted service at cadenza.mutex.solutions (not launched yet).
 
 ## Reports and takedowns
 
@@ -160,12 +161,13 @@ Approved devices are listed in the app and can be removed, which signs them out.
 
 Public mode is for a team, a company or a share host: accounts (owner, admin and member), each its own workspace,
 passkeys, email links, company SSO, invites, per-account quotas, public links and sending to people. Local mode is
-one person's private server and refuses public addresses. The mode is `local` by default when the public URL and
-listen address are private and `public` otherwise; `CADENZA_MODE=local` or `public` locks it, otherwise an admin
-can switch under **Settings → Server mode**. Switching back to Local is refused while more than one account exists.
-Use HTTPS (`CADENZA_PUBLIC_URL=https://…`) and Postgres for a public server (see [limits](limits.md)).
+one person's private server and refuses public addresses. **A fresh database starts in Local mode** unless
+`CADENZA_MODE=public` is set: set it explicitly for a Public deployment (in `cadenza.env`, compose or the service
+environment). It locks **Settings → Server mode**; without it an admin can switch there. Switching back to Local is
+refused while more than one account exists. Use HTTPS (`CADENZA_PUBLIC_URL=https://…`) and Postgres for a public
+server (see [limits](limits.md)).
 
-1. **First run.** Start the server with `CADENZA_MODE=public`, read the setup token from its log
+1. **First run.** Start the server with `CADENZA_MODE=public` (required on a new database), read the setup token from its log
    (`docker logs cadenza 2>&1 | grep -o 'cz_setup_[A-Za-z0-9_-]*'`), open the app, choose the owner password and
    paste the token. If the server has terms (`CADENZA_TERMS_URL` and `CADENZA_TERMS_VERSION`), the setup page
    shows the checkbox to accept them. Add a passkey under **Settings → Your passkeys** and keep the recovery codes.
@@ -213,25 +215,29 @@ Use HTTPS (`CADENZA_PUBLIC_URL=https://…`) and Postgres for a public server (s
 
 - **Browsers and installed web apps** (Android, desktop, iPhone with iOS 16.4+ after "Add to Home Screen") use
   Web Push. It needs no outside account: the server makes its keys on first start and keeps them in the database.
-- **The Android app** uses Expo push, with your own Expo project and Firebase credentials: build the app with EAS
-  under your Expo account (see `web/apps/mobile/README.md`), then set `CADENZA_EXPO=1` (and
+- **An Android app you build** can use Expo push with your own Expo project and Firebase credentials: build the
+  app with EAS under your Expo account (see `web/apps/mobile/README.md`), then set `CADENZA_EXPO=1` (and
   `CADENZA_EXPO_ACCESS_TOKEN` if your project uses enhanced security). Or send straight through FCM with
-  `CADENZA_FCM_SERVICE_ACCOUNT_FILE`.
+  `CADENZA_FCM_SERVICE_ACCOUNT_FILE`. The release APK attached to releases is built without a Firebase client
+  configuration, so it cannot get a push token and does not receive notifications until built with your own
+  project.
 
-- **The official iOS and Android apps** get notifications through the Cadenza push relay
-  (`web/services/relay`), because only the app's publisher can send to it. By default that is
-  `https://push.mutex.solutions`, the relay run by Mutex Solutions; your server sends it only "this phone, this
-  kind, this id" and a badge count, signed with a key it makes on first start, and the phone then fetches the
-  details from your server. The relay never sees titles or text. A phone's sealed handle lasts 90 days; the
-  official app renews it automatically before it expires, or sooner if the server reports it gone. Set
-  `CADENZA_PUSH_RELAY=off` to stop using the relay, or run the same open-source relay yourself with your own app
-  build. Notifications you build into your own app with your own Expo project or Firebase credentials go through
-  those services with your own keys, not through the Cadenza relay.
-- **Android without Google services** can use UnifiedPush (for example ntfy): the app registers its
-  distributor's endpoint as provider `unifiedpush`, and your server sends it encrypted Web Push messages
-  directly, with no relay. The distributor must be reachable at a public address: push messages are never
-  sent to loopback, private, link-local or multicast addresses (checked on the address actually dialled),
-  go through no proxy and follow no redirects.
+- **Configured official iOS and Android app builds** (built with the app's own push credentials) get notifications
+  through the Cadenza push relay (`web/services/relay`), because only the app's publisher can send to it. By
+  default that is `https://push.mutex.solutions`, the relay run by Mutex Solutions. At registration the app sends
+  the relay its native push token, platform and this server's relay id and gets a sealed handle; your server sends
+  it only "this phone, this kind, this id" and a badge count, signed with a key it makes on first start, and the
+  phone then fetches the details from your server. The relay never sees titles or text for a notification. A
+  phone's sealed handle lasts 90 days; the official app renews it automatically before it expires, or sooner if the
+  server reports it gone. Set `CADENZA_PUSH_RELAY=off` to stop using the relay, or run the same open-source relay
+  yourself with your own app build. Notifications you build into your own app with your own Expo project or
+  Firebase credentials go through those services with your own keys, not through the Cadenza relay.
+- **UnifiedPush (server support; shipped apps do not register one)**: the server accepts a device registered with
+  provider `unifiedpush` pointing at a distributor's endpoint (for example ntfy, registered through the device API)
+  and sends it encrypted Web Push messages directly, with no relay. The shipped iOS and Android apps do not select
+  or register a UnifiedPush distributor in this release. The distributor must be reachable at a public address:
+  push messages are never sent to loopback, private, link-local or multicast addresses (checked on the address
+  actually dialled), go through no proxy and follow no redirects.
 
 Every send is logged; the app's settings page shows the log and has a test button. Settings → Notifications
 also chooses which kinds notify, quiet hours (held back, then one summary when they end) and private titles
@@ -296,8 +302,9 @@ same volume and environment, e.g.
   folder per day; plain `rclone sync` mirrors deletions) and keep them **at least as long as your database
   backups**, including the retention window above. Deleting content is part of normal use, so a file an older
   database backup names may already be gone from the live bucket. To restore a database backup taken at time T,
-  the bucket must contain the files that existed at T: the live bucket for recent backups, or the matching
-  version/snapshot for older ones. Newer files in the bucket are harmless.
+  the bucket must contain the files that existed at T: use the matching version/snapshot, or the live bucket only
+  if you know nothing has been purged since T. Newer files in the bucket are harmless. Never run a restore drill
+  against the production bucket.
 - **Restore** checks every entry against the manifest, every file against its SHA-256 name, the SQLite copy with
   `PRAGMA integrity_check`, and that there is room (the unpacked size plus the database once more) before it
   writes anything. It refuses a database or file folder that already holds data, refuses while a server runs on
@@ -309,11 +316,14 @@ same volume and environment, e.g.
   Files are **merged**, not replaced: files already in the folder stay, since a file's name is its content.
 - **Test your backups into an isolated place:** restore into a scratch SQLite data folder
   (`CADENZA_DATA_DIR=/tmp/check cadenza-server restore …`) or a **new, separate Postgres database** — never a
-  production database or a second schema in it. Start a separate server process against that restored copy on
-  another port (`CADENZA_DATABASE=…`, another `CADENZA_DATA_DIR`, and the bucket matching that backup time), open
-  a few restored artifacts and **verify their attachments actually open** (a download and an image), not just that
-  the list loads. Then delete the scratch database and folder; the restore file holds secrets. CI runs the same
-  restore drill on SQLite and Postgres for every change.
+  production database or a second schema in it. In S3 mode point the scratch server only at a **separate scratch
+  bucket** filled from the bucket snapshot matching the backup time, never at the production bucket (a scratch
+  server runs the sweep and can delete objects). Isolate outbound connections too: unset `CADENZA_SMTP_URL` and
+  `CADENZA_SMTP_FROM`, set `CADENZA_PUSH_RELAY=off`, supply no Expo/FCM credentials, and block outbound network
+  so it cannot contact share hosts or your mail server. Start a separate server process against that restored copy
+  on another port, open a few restored artifacts and **verify their attachments actually open** (a download and an
+  image), not just that the list loads. Then delete the scratch database, scratch bucket and folder; the restore
+  file holds secrets. CI runs the same restore drill on SQLite and Postgres for every change.
 
 ## Sending one artifact as a file
 
@@ -325,6 +335,10 @@ cadenza-server export t_123 launch-plan.cadenza --name "Alex Le"   # with the se
 cadenza-server open launch-plan.cadenza                            # prints sender, title and version
 cadenza-server open launch-plan.cadenza --accept                   # a first sender needs --accept
 ```
+
+These commands open the server against its configured database, as every server process does, so **stop the
+running server first** (one server per database); otherwise the command fails with the database-lock error. While
+the server runs, use the web app's **Export as a file** and **Open a `.cadenza` file** instead.
 
 - The export is the artifact's latest version: text, files and filled template data, signed with the account's key.
   Whoever receives it can pass it on; they cannot change it without breaking the signature.
@@ -341,8 +355,9 @@ cadenza-server open launch-plan.cadenza --accept                   # a first sen
 ## Share hosts
 
 A private server publishes public links through a share host: another Cadenza server in Public mode that keeps
-frozen copies. Any server you run in Public mode can be one, as can the hosted option cadenza.mutex.solutions.
-See [share hosts](share-hosts.md), and [limits](limits.md) for when to run it on Postgres.
+frozen copies. Any server you run in Public mode can be one, and the deployment tooling for cadenza.mutex.solutions
+(not launched yet) is included. See [share hosts](share-hosts.md), and [limits](limits.md) for when to run it on
+Postgres.
 
 ## Health, logs and metrics
 

@@ -91,8 +91,10 @@ Postgres writes are slower per call (every commit syncs to disk: a post takes ab
 ms on SQLite), so a small install is a little faster on SQLite.
 
 **Moving:** a whole-server backup restores only into the engine it was taken from. Moving from SQLite to Postgres
-goes through account export and import: **Settings → Data → Export everything**, then **Import an export** on the
-Postgres server. Machines and devices are not exported, so pair them and sign in again after moving
-([backups](backups.md#moving-between-servers-or-modes)).
+goes through account export and import: **Settings → Data → Export everything**, then **Import an export** into an
+empty account on the Postgres server. Machines and devices are not exported, and neither are contacts, blocks,
+share hosts or copy references; pair machines, sign in on devices and recreate those after moving. Import replaces
+the destination's access-level and retention settings.
+See [backups](backups.md#moving-between-servers-or-modes).
 
 Either way there is **one server process per database**: run more than one and the second refuses to start.

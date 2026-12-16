@@ -14,6 +14,15 @@ cadenza status                                # server, machine and current sess
 
 `cadenza login` opens the app with the code filled in; you can also use **Settings → Machines → Pair a machine**.
 
+## Manual agent commands need a session
+
+The CLI refuses to guess an agent session: it reads `--session`, then `CADENZA_SESSION`, then the agent's own
+variable (Claude Code, Codex and Gemini set theirs). For the manual commands below, set one first:
+
+```sh
+export CADENZA_SESSION=try CADENZA_AGENT=other
+```
+
 ## Post work with a template
 
 ```sh
@@ -22,14 +31,21 @@ cadenza post --title "Checkout redesign" --template ui-change \
 ```
 
 Other templates: `cadenza templates` lists them; `cadenza templates test-report` shows one template's slots and
-example. `cadenza post --review --title "Release checklist"` asks you to Approve or Request changes.
+example. To ask for your approval, add `--review` and real content, for example the `plan` template:
+
+```sh
+cadenza post --review --title "GitHub sign-in" --template plan \
+  --data '{"goal": "Users can sign in with GitHub as well as email.", "steps": [{"text": "Add OAuth app settings", "done": true}, {"text": "Callback handler and account linking", "done": false}]}'
+```
+
+You then Approve or Request changes in the app.
 
 ## Ask a question and wait for the answer
 
 ```sh
-cadenza ask --session try "Deploy to staging now?" --choice yes --choice later --waiting
+cadenza ask "Deploy to staging now?" --choice yes --choice later --waiting
 # prints the question id, e.g. q_abc123
-cadenza wait --session try q_abc123 --timeout 30m
+cadenza wait q_abc123 --timeout 30m
 # {"status":"answered","answer":{"choice":"yes", …}}
 ```
 
@@ -61,16 +77,18 @@ sent. See [share hosts](share-hosts.md).
 
 ## Export and open a `.cadenza` file
 
+These commands start the server against its configured database and take the single-server database lock: **stop
+the running server first**, or use the web app (**⋯ → Export as a file**, **+ → Open a `.cadenza` file**) while
+it runs.
+
 ```sh
-# On the machine with the server's CADENZA_* settings:
+# With the server's CADENZA_* settings, server stopped:
 cadenza-server export t_123 launch-plan.cadenza --name "Alex Le"
 
-# On the receiver's machine (same server settings):
+# On the receiver's server (same settings, server stopped):
 cadenza-server open launch-plan.cadenza            # shows sender, title, version; not added yet if new
 cadenza-server open launch-plan.cadenza --accept   # accept a new sender and add it read-only
 ```
-
-In the web app: **⋯ → Export as a file**, and **+ → Open a `.cadenza` file**.
 
 ## Back up and check a restore
 
@@ -80,19 +98,26 @@ cadenza-server backup /backups/cadenza-$(date +%F).tar.gz     # safe while the s
 # Restore drill into an isolated SQLite data folder (stop nothing in production):
 CADENZA_DATA_DIR=/tmp/cadenza-check cadenza-server restore /backups/cadenza-2026-12-15.tar.gz
 CADENZA_ADDR=127.0.0.1:18080 CADENZA_PUBLIC_URL=http://127.0.0.1:18080 \
-  CADENZA_DATA_DIR=/tmp/cadenza-check cadenza-server
+  CADENZA_DATA_DIR=/tmp/cadenza-check CADENZA_PUSH_RELAY=off \
+  cadenza-server
 # open a few artifacts and attachments at http://127.0.0.1:18080, then delete /tmp/cadenza-check
 ```
 
 For Postgres, create a new empty database and pass its URL as `CADENZA_DATABASE`; never restore a drill into
-production. Pair the restored bucket version when testing old backups. See [backups](backups.md).
+production. For S3 mode, use a separate scratch bucket restored from the matching snapshot (never the production
+bucket, which a scratch server's sweep could delete from), unset SMTP, keep `CADENZA_PUSH_RELAY=off` and block
+outbound network so the scratch server cannot contact share hosts. See [backups](backups.md).
 
 ## Move an account to another server
 
 1. On the old server: **Settings → Data → Export everything**; save the `.zip` somewhere private (it contains your
    content and settings).
-2. On the new server, sign in to the account: **Settings → Data → Import an export**, pick the file. Machines and
-   devices pair and sign in again.
+2. On the new server, sign in to a **new/empty account**: **Settings → Data → Import an export**, pick the file.
+   Importing replaces the destination account's access-level and retention settings with the export's values, so
+   don't import into an account already in use.
+3. Recreate what the export does not carry: people settings (handle, contacts, blocks) under **Settings → People**;
+   share hosts with new host keys; machine pairing and device sign-ins. Sent/held copies stay where they went
+   (known limit, issue #81).
 
 This works between SQLite and Postgres. See [backups](backups.md#moving-between-servers-or-modes).
 
