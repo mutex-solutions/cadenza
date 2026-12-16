@@ -96,9 +96,9 @@ func (s *Service) snapshot(ctx context.Context, row *ThreadRow, version int) (Sn
 	if row.Author == permissiondomain.AuthorAgent {
 		author = accessdomain.AgentLabel(row.Agent)
 	}
-	title := chosen.Title
-	if title == "" {
-		title = row.Title
+	title := row.Title
+	if chosen.Seq != latest.Seq && chosen.Title != "" {
+		title = chosen.Title
 	}
 	snap := Snapshot{Title: title, Kind: librarydomain.KindPost, Author: author, Version: chosen.Seq,
 		Summary: chosen.Summary, Post: postView(chosen)}

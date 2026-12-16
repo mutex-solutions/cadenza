@@ -106,3 +106,16 @@ func TestUploadRefusesBadAudienceOverHTTP(t *testing.T) {
 		t.Fatalf("a refused audience made an artifact: %d, want %d", after.Counts.Total, before.Counts.Total)
 	}
 }
+
+// A changed-audience retry returns 409 naming the existing artifact.
+func TestUploadRetryConflictNamesArtifactOverHTTP(t *testing.T) {
+	s := newUploadServer(t)
+	in := spec.UploadArtifactInput{Files: []media.FileRef{s.pdf}, RetryID: "conflict", Rule: spec.RuleOwnerOnly}
+	var up spec.PublishOutput
+	s.h.mustCall(t, "POST", "/v1/artifacts/uploads", s.owner, in, &up)
+	in.Rule = spec.RuleAllAgents
+	code, e := s.h.call(t, "POST", "/v1/artifacts/uploads", s.owner, in, nil)
+	if code != http.StatusConflict || e.ArtifactID != up.ArtifactID {
+		t.Fatalf("conflict: %d %+v, want conflict naming %s", code, e, up.ArtifactID)
+	}
+}

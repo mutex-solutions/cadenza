@@ -10,6 +10,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
+	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
 
 // uploadWith creates an owner upload of ref with in's audience.
@@ -99,6 +100,83 @@ func TestUploadRetryChecksAudience(t *testing.T) {
 	if err != nil || acc.Rule != permissiondomain.RuleOwnerOnly {
 		t.Fatalf("replay changed the audience: %+v %v", acc, err)
 	}
+}
+
+// A retry that omits the audience against a stored non-default audience
+// asks for a different audience and is refused too.
+func TestUploadRetryOmittedAudienceConflicts(t *testing.T) {
+	f := setup(t)
+	ref := f.Upload("plan.pdf", media.TypePDF, []byte("plan"))
+	in := library.UploadArtifactInput{Files: []media.FileRef{ref}, RetryID: "omit", Rule: permissiondomain.RuleOwnerOnly}
+	first, err := f.Library.Upload(ctx, f.owner, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	omitted := in
+	omitted.Rule, omitted.MachineID, omitted.Hidden = "", "", false
+	if _, err := f.Library.Upload(ctx, f.owner, omitted); !kernel.Is(err, kernel.KindConflict) {
+		t.Fatalf("omitted audience replay: %v, want conflict", err)
+	}
+	acc, err := f.Permission.ArtifactAccess(ctx, f.owner, first.ArtifactID)
+	if err != nil || acc.Rule != permissiondomain.RuleOwnerOnly {
+		t.Fatalf("omitted replay changed the audience: %+v %v", acc, err)
+	}
+}
+
+// A late retry after the owner changed Who can read returns the first result
+// and leaves the owner's newer setting in place.
+func TestUploadRetryAfterOwnerChangeReturnsFirst(t *testing.T) {
+	f := setup(t)
+	ref := f.Upload("plan.pdf", media.TypePDF, []byte("plan"))
+	in := library.UploadArtifactInput{Files: []media.FileRef{ref}, RetryID: "late", Rule: permissiondomain.RuleOwnerOnly}
+	first, err := f.Library.Upload(ctx, f.owner, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Permission.SetArtifactAccess(ctx, f.owner, first.ArtifactID, permission.ArtifactAccessInput{Rule: permissiondomain.RuleAllAgents}); err != nil {
+		t.Fatal(err)
+	}
+	again, err := f.Library.Upload(ctx, f.owner, in)
+	if err != nil || again != first {
+		t.Fatalf("late retry: %+v %v, want %+v", again, err, first)
+	}
+	acc, err := f.Permission.ArtifactAccess(ctx, f.owner, first.ArtifactID)
+	if err != nil || acc.Rule != permissiondomain.RuleAllAgents {
+		t.Fatalf("late retry changed the owner's setting: %+v %v", acc, err)
+	}
+}
+
+// A replay conflict is final: the transaction is not run a second time as
+// if it had lost the insert.
+func TestUploadReplayConflictRunsOnce(t *testing.T) {
+	f := setup(t)
+	calls := 0
+	lib := library.NewService(library.Deps{Store: countingStore{Store: f.Store.Library(), calls: &calls}, Files: f.Files,
+		Templates: f.Catalog, Renderer: testkit.Markdown{}, Clock: f.Clock, Publisher: f.Bus,
+		Permissions: f.Permission, Sessions: f.Access, Quota: f.Accounts, BaseURL: f.BaseURL})
+	ref := f.Upload("plan.pdf", media.TypePDF, []byte("plan"))
+	in := library.UploadArtifactInput{Files: []media.FileRef{ref}, RetryID: "once", Rule: permissiondomain.RuleOwnerOnly}
+	if _, err := lib.Upload(ctx, f.owner, in); err != nil {
+		t.Fatal(err)
+	}
+	calls = 0
+	in.Rule = permissiondomain.RuleAllAgents
+	if _, err := lib.Upload(ctx, f.owner, in); !kernel.Is(err, kernel.KindConflict) {
+		t.Fatalf("changed audience replay: %v", err)
+	}
+	if calls != 1 {
+		t.Fatalf("replay conflict ran %d transactions, want 1", calls)
+	}
+}
+
+type countingStore struct {
+	library.Store
+	calls *int
+}
+
+func (s countingStore) InTx(ctx context.Context, fn func(library.Repo) error) error {
+	(*s.calls)++
+	return s.Store.InTx(ctx, fn)
 }
 
 // An unknown rule or missing machine refuses the upload without making an

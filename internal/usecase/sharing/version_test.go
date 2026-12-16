@@ -7,6 +7,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/testkit"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
@@ -30,6 +31,26 @@ func (r *recordingRemote) Update(context.Context, sharing.Conn, string, sharing.
 }
 
 func (r *recordingRemote) Remove(context.Context, sharing.Conn, string) error { return nil }
+
+// failingLatestService fails LatestVersion on demand, for the error path
+// check before a remote copy leaves.
+type failingLatestService struct {
+	*library.Service
+	fail bool
+}
+
+func (a *failingLatestService) LatestVersion(ctx context.Context, owner kernel.OwnerID, id string) (int, error) {
+	if a.fail {
+		return 0, kernel.Unavailable("original is unreachable")
+	}
+	return a.Service.LatestVersion(ctx, owner, id)
+}
+
+func sharingServiceWith(f *fixture, remote sharing.Remote, artifacts sharing.Artifacts) *sharing.Service {
+	return sharing.NewService(sharing.Deps{Store: f.Store.Sharing(), Artifacts: artifacts, Files: f.Files, Remote: remote,
+		Renderer: testkit.Markdown{}, Mailer: f.Mail, Accounts: f.Accounts, Clock: f.Clock, Publisher: f.Bus,
+		BaseURL: f.BaseURL, Invites: sharingdomain.InviteRules{}, AllowLoopback: true})
+}
 
 // Publishing freezes the version chosen when it was pressed, not whichever
 // one arrived later; the latest stays the default, and a missing version is
@@ -154,5 +175,75 @@ func TestSendRemoteReportsBehind(t *testing.T) {
 	must(t, err)
 	if latest.Version != 2 || latest.Behind != 0 {
 		t.Fatalf("remote latest send version %d behind %d", latest.Version, latest.Behind)
+	}
+}
+
+// A transient LatestVersion error happens before a remote copy is made, so
+// a retry cannot publish a second copy.
+func TestLatestVersionFailureDoesNotCreateCopy(t *testing.T) {
+	f := setup(t)
+	h, err := f.Sharing.AddHost(ctx, f.ana, sharing.ShareHostInput{URL: "https://host.test", Key: sharingdomain.PrefixHostKey + "k"})
+	must(t, err)
+	remote := &recordingRemote{}
+	art := &failingLatestService{Service: f.Library, fail: true}
+	svc := sharingServiceWith(f, remote, art)
+	if _, err := svc.Publish(ctx, f.ana, f.artifact, sharing.PublishInput{HostID: h.ID}); !kernel.Is(err, kernel.KindUnavailable) {
+		t.Fatalf("publish with latest down: %v", err)
+	}
+	if _, err := svc.Send(ctx, f.ana, f.artifact, sharing.SendInput{To: "@bao", HostID: h.ID}); !kernel.Is(err, kernel.KindUnavailable) {
+		t.Fatalf("remote send with latest down: %v", err)
+	}
+	if len(remote.created) != 0 {
+		t.Fatalf("a failed latest lookup still created %d remote copies", len(remote.created))
+	}
+	art.fail = false
+	sent, err := svc.Publish(ctx, f.ana, f.artifact, sharing.PublishInput{HostID: h.ID})
+	must(t, err)
+	if sent.Version != 1 || len(remote.created) != 1 {
+		t.Fatalf("retry after recovery: %+v, %d copies", sent, len(remote.created))
+	}
+}
+
+// Turning on Keep in sync for a behind copy updates it to the latest first,
+// so the next sync cannot silently replace a chosen older round.
+func TestSetSyncUpdatesBehindCopy(t *testing.T) {
+	f := setup(t)
+	sent := f.send(t, "@bao")
+	items := f.shared(t, f.bao)
+	if _, err := f.Sharing.Decide(ctx, f.bao, items[0].ID, sharingdomain.ShareAcceptAlways); err != nil {
+		t.Fatal(err)
+	}
+	f.publish(t, f.artifact)
+	on, err := f.Sharing.SetSync(ctx, f.ana, sent.ID, true)
+	must(t, err)
+	if on.Version != 2 || on.Behind != 0 || on.Sync != sharingdomain.SyncAuto {
+		t.Fatalf("sync on behind copy: %+v", on)
+	}
+	got, err := f.Sharing.SharedCopy(ctx, f.bao, items[0].ID)
+	must(t, err)
+	if got.Content.Version != 2 {
+		t.Fatalf("held copy stayed at version %d", got.Content.Version)
+	}
+}
+
+// Publishing a renamed canvas uses its current thread title, not the
+// title recorded on its old post.
+func TestPublishRenamedCanvasUsesCurrentTitle(t *testing.T) {
+	f := setup(t)
+	d, err := f.Library.SaveDraft(ctx, f.ana, library.DraftInput{Title: "Secret codename", Body: "one"})
+	must(t, err)
+	canvas, err := f.Library.PublishDraft(ctx, f.ana, d.ID)
+	must(t, err)
+	if err := f.Library.Rename(ctx, f.ana, canvas.ArtifactID, "Public name"); err != nil {
+		t.Fatal(err)
+	}
+	h, err := f.Sharing.AddHost(ctx, f.ana, sharing.ShareHostInput{URL: "https://host.test", Key: sharingdomain.PrefixHostKey + "k"})
+	must(t, err)
+	remote := &recordingRemote{}
+	svc := testService(f, f.Store.Sharing(), remote)
+	sent, err := svc.Publish(ctx, f.ana, canvas.ArtifactID, sharing.PublishInput{HostID: h.ID})
+	must(t, err)
+	if sent.Title != "Public name" || len(remote.created) != 1 || remote.created[0].Content.Title != "Public name" {
+		t.Fatalf("renamed publish %+v %+v", sent, remote.created)
 	}
 }

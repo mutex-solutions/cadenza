@@ -85,6 +85,10 @@ func (s *Service) sendRemote(ctx context.Context, m sending) (SentCopy, error) {
 	if err != nil {
 		return SentCopy{}, err
 	}
+	latest, err := s.latestVersion(ctx, m.owner, m.artifactID, m.snap.Version)
+	if err != nil {
+		return SentCopy{}, err
+	}
 	conn := Conn{URL: h.URL, Key: h.Key}
 	if err := s.pushFiles(ctx, m.owner, conn, m.snap.Files); err != nil {
 		return SentCopy{}, err
@@ -104,10 +108,6 @@ func (s *Service) sendRemote(ctx context.Context, m sending) (SentCopy, error) {
 		}
 		return rec.add(ctx, m.owner, sharingdomain.EventCopyChanged, m.artifactID, sent.ID, sent.CreatedAt)
 	})
-	if err != nil {
-		return SentCopy{}, err
-	}
-	latest, err := s.latestVersion(ctx, m.owner, m.artifactID, m.snap.Version)
 	if err != nil {
 		return SentCopy{}, err
 	}

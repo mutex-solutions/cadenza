@@ -49,28 +49,12 @@ func (s *Service) Upload(ctx context.Context, owner kernel.OwnerID, in UploadArt
 		return PublishOutput{}, err
 	}
 	v := version{title: title, files: in.Files, retryID: in.RetryID, at: now}
-	aud := uploadAudience{rule: rule, hidden: in.Hidden, at: now}
-	var out PublishOutput
-	run := func() error {
-		return s.tx(ctx, func(r Repo, rec *recorder) error {
-			prev, found, err := replay(ctx, r, owner, in.RetryID)
-			if found || err != nil {
-				out = prev
-				if err != nil {
-					return err
-				}
-				return checkReplayAudience(ctx, r, owner, prev.ArtifactID, in.RetryID, aud)
-			}
-			if out, err = s.publishIn(ctx, r, rec, t, true, v); err != nil {
-				return err
-			}
-			return s.applyUploadAudience(ctx, r, rec, t, aud)
-		})
-	}
+	attempt := uploadAttempt{owner: owner, retryID: in.RetryID, t: t, v: v, aud: uploadAudience{rule: rule, hidden: in.Hidden, at: now}}
+	out, attemptedInsert, err := s.uploadOnce(ctx, attempt)
 	// Two uploads with the same retry id at once: the one that lost the
-	// insert returns the winner's.
-	if err = run(); kernel.Is(err, kernel.KindConflict) && in.RetryID != "" {
-		err = run()
+	// insert returns the winner's. A replay conflict is not retried.
+	if kernel.Is(err, kernel.KindConflict) && in.RetryID != "" && attemptedInsert {
+		out, _, err = s.uploadOnce(ctx, attempt)
 	}
 	if err == nil {
 		out.Rule, out.MachineID, out.Hidden = rule.Kind(), rule.MachineID(), in.Hidden
@@ -78,19 +62,59 @@ func (s *Service) Upload(ctx context.Context, owner kernel.OwnerID, in UploadArt
 	return out, err
 }
 
+// uploadAttempt is one try at storing a new owner upload.
+type uploadAttempt struct {
+	owner   kernel.OwnerID
+	retryID string
+	t       *Thread
+	v       version
+	aud     uploadAudience
+}
+
+// uploadOnce stores the upload, or replays the one with the same retry id.
+func (s *Service) uploadOnce(ctx context.Context, a uploadAttempt) (PublishOutput, bool, error) {
+	var out PublishOutput
+	attemptedInsert := false
+	err := s.tx(ctx, func(r Repo, rec *recorder) error {
+		prev, found, err := replay(ctx, r, a.owner, a.retryID)
+		if found || err != nil {
+			out = prev
+			if err != nil {
+				return err
+			}
+			return checkReplayAudience(ctx, r, a.owner, prev.ArtifactID, a.retryID, a.aud)
+		}
+		attemptedInsert = true
+		if out, err = s.publishIn(ctx, r, rec, a.t, true, a.v); err != nil {
+			return err
+		}
+		return s.applyUploadAudience(ctx, r, rec, a.t, a.aud)
+	})
+	return out, attemptedInsert, err
+}
+
 // checkReplayAudience refuses a retry that asks for a different audience
-// than the upload already stored: repeating a retry id never changes who
-// can read the artifact.
+// than the upload was made with. An owner change made after the upload
+// stays in effect, and the retry still returns the first result.
 func checkReplayAudience(ctx context.Context, r Repo, owner kernel.OwnerID, artifactID, retryID string, aud uploadAudience) error {
+	t, err := r.GetThread(ctx, owner, artifactID)
+	if err != nil {
+		return err
+	}
 	set, err := r.GetArtifactSetting(ctx, owner, artifactID)
 	if err != nil {
 		return err
+	}
+	// Owner changes are dated after creation (see permission.SetArtifactAccess).
+	if set.UpdatedAt.After(t.CreatedAt) {
+		return nil
 	}
 	if set.Rule.Kind() == aud.rule.Kind() && set.Rule.MachineID() == aud.rule.MachineID() && set.Hidden == aud.hidden {
 		return nil
 	}
 	return kernel.Conflict("the upload with retry id %s was already made with a different audience", retryID).
-		WithFix("use a new retry_id to upload with the audience you choose")
+		WithFix("use a new retry_id to upload with the audience you choose").
+		WithArtifact(artifactID)
 }
 
 // uploadAudience is the audience an upload was created with.

@@ -79,6 +79,62 @@ func TestSnapshotUsesChosenVersionTitle(t *testing.T) {
 	}
 }
 
+// The latest snapshot follows the thread's current title (a rename), while an
+// older explicit version keeps its own recorded title.
+func TestRenamedCanvasSnapshotUsesCurrentTitle(t *testing.T) {
+	f := setup(t)
+	c := f.canvas(t, "Secret codename", "one")
+	d, err := f.Library.SaveDraft(ctx, f.owner, library.DraftInput{ArtifactID: c.ArtifactID, Title: "Second name", Body: "two"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Library.PublishDraft(ctx, f.owner, d.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Library.Rename(ctx, f.owner, c.ArtifactID, "Public name"); err != nil {
+		t.Fatal(err)
+	}
+	latest, err := f.Library.Snapshot(ctx, f.owner, c.ArtifactID, 0)
+	if err != nil || latest.Title != "Public name" || latest.Version != 2 {
+		t.Fatalf("renamed latest snapshot %+v %v", latest, err)
+	}
+	older, err := f.Library.Snapshot(ctx, f.owner, c.ArtifactID, 1)
+	if err != nil || older.Title != "Secret codename" {
+		t.Fatalf("explicit older version title %+v %v", older, err)
+	}
+	latestExplicit, err := f.Library.Snapshot(ctx, f.owner, c.ArtifactID, 2)
+	if err != nil || latestExplicit.Title != "Public name" {
+		t.Fatalf("explicit latest version title %+v %v", latestExplicit, err)
+	}
+}
+
+// Multi-round agent work: the latest snapshot uses the thread title, while
+// an older explicit version uses that round's title.
+func TestAgentRoundsSnapshotTitles(t *testing.T) {
+	f := setup(t)
+	first, err := f.Library.Show(ctx, f.a, library.ShowInput{Title: "Plan", Summary: "one", RetryID: "r1", Attachments: []library.AttachmentInput{f.uiChange(t)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, round := range []struct{ title, summary, retry string }{
+		{"Round 2", "two", "r2"},
+		{"Final", "three", "r3"},
+	} {
+		if _, err := f.Library.Show(ctx, f.a, library.ShowInput{Title: round.title, Summary: round.summary, ThreadID: first.ThreadID,
+			RetryID: round.retry, Attachments: []library.AttachmentInput{f.uiChange(t)}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	latest, err := f.Library.Snapshot(ctx, f.owner, first.ThreadID, 0)
+	if err != nil || latest.Title != "Plan" || latest.Version != 3 || latest.Summary != "three" {
+		t.Fatalf("latest agent round %+v %v", latest, err)
+	}
+	older, err := f.Library.Snapshot(ctx, f.owner, first.ThreadID, 2)
+	if err != nil || older.Title != "Round 2" || older.Version != 2 {
+		t.Fatalf("older agent round %+v %v", older, err)
+	}
+}
+
 func TestAgentSnapshotChecksPermission(t *testing.T) {
 	f := setup(t)
 	out, err := f.Library.Show(ctx, f.a, library.ShowInput{Title: "Mine", Summary: "x", RetryID: "r1", Attachments: []library.AttachmentInput{f.uiChange(t)}})

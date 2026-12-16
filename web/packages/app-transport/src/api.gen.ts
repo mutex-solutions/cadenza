@@ -405,6 +405,7 @@ export interface ErrorBody {
   message: string;
   fix?: string;
   request_id?: string;
+  artifact_id?: string;
 }
 
 export interface Event {
@@ -1551,9 +1552,9 @@ export const endpoints = {
   "share-host-remove": { method: "DELETE", path: "/v1/share-hosts/{id}", auth: "owner", summary: "Forget a share host. The copies on it stay until you remove them there." },
   "artifact-copies": { method: "GET", path: "/v1/artifacts/{id}/copies", auth: "owner", summary: "The copies of one artifact you sent: public links and people." },
   "copy-publish": { method: "POST", path: "/v1/artifacts/{id}/copies", auth: "owner", summary: "Publish a frozen copy of the chosen version (default latest) to a share host; Keep in sync needs the latest version." },
-  "copy-send": { method: "POST", path: "/v1/artifacts/{id}/send", auth: "owner", summary: "Send a frozen copy to a person by @handle or email. Someone without an account gets an invite." },
+  "copy-send": { method: "POST", path: "/v1/artifacts/{id}/send", auth: "owner", summary: "Send a frozen copy of the chosen version (default latest) to a person; Keep in sync needs the latest. Someone without an account gets an invite." },
   "copy-update": { method: "POST", path: "/v1/copies/{id}/update", auth: "owner", summary: "Update a copy to the original's latest version." },
-  "copy-sync": { method: "POST", path: "/v1/copies/{id}/sync", auth: "owner", summary: "Turn Keep in sync on or off for one copy." },
+  "copy-sync": { method: "POST", path: "/v1/copies/{id}/sync", auth: "owner", summary: "Turn Keep in sync on or off for one copy; turning it on updates a behind copy to the latest first." },
   "copy-remove": { method: "DELETE", path: "/v1/copies/{id}", auth: "owner", summary: "Remove a public copy from its host, or take a copy back from a person. They may have seen it already." },
   "host-keys": { method: "GET", path: "/v1/host-keys", auth: "owner", summary: "Keys other servers use to publish copies to your account here." },
   "host-key-add": { method: "POST", path: "/v1/host-keys", auth: "owner", summary: "Make a host key for another server; it is shown once." },

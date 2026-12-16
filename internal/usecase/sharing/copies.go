@@ -92,11 +92,24 @@ func (s *Service) replaceHeld(ctx context.Context, r Repo, sent *sharingdomain.S
 	return r.UpdateCopy(ctx, c)
 }
 
-// SetSync turns Keep in sync on or off for one copy.
+// SetSync turns Keep in sync on or off for one copy. Turning it on for a
+// copy frozen at an older version updates the copy to the latest version
+// first, so the next sync never surprises by replacing the chosen round.
 func (s *Service) SetSync(ctx context.Context, owner kernel.OwnerID, id string, on bool) (SentCopy, error) {
 	sent, err := s.sent(ctx, owner, id)
 	if err != nil {
 		return SentCopy{}, err
+	}
+	if on && !sent.Removed() {
+		latest, err := s.latestVersion(ctx, sent.Owner, sent.ArtifactID, sent.Version)
+		if err != nil {
+			return SentCopy{}, err
+		}
+		if latest > sent.Version {
+			if err := s.update(ctx, sent); err != nil {
+				return SentCopy{}, err
+			}
+		}
 	}
 	sent.SetSync(on)
 	sent.UpdatedAt = s.d.Clock.Now()
