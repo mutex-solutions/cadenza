@@ -1,0 +1,99 @@
+package cli
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func newHelpApp(t *testing.T) (*App, *bytes.Buffer, *bytes.Buffer, string) {
+	t.Helper()
+	dir := t.TempDir()
+	stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
+	a := &App{Stdin: strings.NewReader(""), Stdout: stdout, Stderr: stderr, Getenv: func(string) string { return "" },
+		ConfigDir: filepath.Join(dir, "config"), Cwd: dir, Home: dir, Version: "0.1.0", Hostname: "vm"}
+	return a, stdout, stderr, dir
+}
+
+func TestCommandHelpNeverChangesDisk(t *testing.T) {
+	configFiles := map[string]string{
+		"config.json":      "{}\n",
+		"machine.key":      "secret\n",
+		"sessions/s1.json": "{}\n",
+	}
+	for _, flag := range []string{"--help", "-h"} {
+		t.Run(flag, func(t *testing.T) {
+			a, stdout, stderr, dir := newHelpApp(t)
+			cfgDir := filepath.Join(dir, "config")
+			if err := os.MkdirAll(filepath.Join(cfgDir, "sessions"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			for name, body := range configFiles {
+				p := filepath.Join(cfgDir, filepath.FromSlash(name))
+				if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if code := a.Run([]string{"logout", flag}); code != 0 {
+				t.Fatalf("logout %s: exit %d, stderr %s", flag, code, stderr.String())
+			}
+			if stderr.Len() != 0 {
+				t.Fatalf("logout %s wrote stderr: %s", flag, stderr.String())
+			}
+			out := stdout.String()
+			for _, want := range []string{"cadenza logout", "Usage:", "Flags:", "Exit codes:"} {
+				if !strings.Contains(out, want) {
+					t.Errorf("logout %s help lacks %q:\n%s", flag, want, out)
+				}
+			}
+			for name, body := range configFiles {
+				p := filepath.Join(cfgDir, filepath.FromSlash(name))
+				got, err := os.ReadFile(p)
+				if err != nil || string(got) != body {
+					t.Errorf("logout %s changed %s: %q, %v", flag, name, got, err)
+				}
+			}
+		})
+	}
+}
+
+func TestAskHelpIsPerCommand(t *testing.T) {
+	a, stdout, stderr, _ := newHelpApp(t)
+	if code := a.Run([]string{"ask", "--help"}); code != 0 {
+		t.Fatalf("ask --help: exit %d, stderr %s", code, stderr.String())
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("ask --help wrote stderr: %s", stderr.String())
+	}
+	out := stdout.String()
+	for _, want := range []string{
+		"cadenza ask", "Usage:", "--choice VALUE", "Example:",
+		`ask "Keep the promo field visible?"`, "Exit codes:", "0  done",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("ask help lacks %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestHelpSubcommandPrintsCommandHelp(t *testing.T) {
+	a, stdout, stderr, _ := newHelpApp(t)
+	if code := a.Run([]string{"help", "share"}); code != 0 {
+		t.Fatalf("help share: exit %d, stderr %s", code, stderr.String())
+	}
+	out := stdout.String()
+	for _, want := range []string{
+		"cadenza share", "Usage:", "--to-person VALUE", "Example:", "share t_123 --to Mutex", "Exit codes:", "--sync",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("help share lacks %q:\n%s", want, out)
+		}
+	}
+	// Both forms print the same command help.
+	a2, stdout2, _, _ := newHelpApp(t)
+	if code := a2.Run([]string{"share", "-h"}); code != 0 || stdout2.String() != out {
+		t.Fatalf("share -h differs from help share (exit %d):\n%s", code, stdout2.String())
+	}
+}

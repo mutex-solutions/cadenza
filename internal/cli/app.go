@@ -106,16 +106,15 @@ func (a *App) deprecated(old, now string) {
 func (a *App) Run(args []string) int {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	if len(args) == 0 || args[0] == "help" || args[0] == "--help" || args[0] == "-h" {
+	if len(args) == 0 {
 		a.usage()
 		return 0
 	}
-	cmd, ok := commands()[args[0]]
-	if !ok {
-		fmt.Fprintf(a.Stderr, "cadenza: unknown command %q\n\n", args[0])
-		a.usage()
-		return spec.ExitError
+	// Help never dispatches a command, so no command or guide refresh runs.
+	if code, done := a.helpCommand(args); done {
+		return code
 	}
+	cmd := commands()[args[0]]
 	if cmd.renamedTo != "" {
 		a.deprecated(args[0], cmd.renamedTo)
 	}
@@ -150,7 +149,7 @@ func (a *App) usage() {
 		c := commands()[n]
 		fmt.Fprintf(a.Stdout, "  cadenza %-*s  %s\n", width, c.Usage, firstSentence(c.Summary()))
 	}
-	fmt.Fprintln(a.Stdout, "\nGlobal: --session <id> (agent session, if your agent sets none), --server <url>.\nGuide: cadenza setup, or https://github.com/mutex-solutions/cadenza/blob/main/docs/cadenza.md")
+	fmt.Fprintln(a.Stdout, "\nGlobal: --session <id> (agent session, if your agent sets none), --server <url>.\nHelp: cadenza help <command>, or cadenza <command> --help.\nGuide: cadenza setup, or https://github.com/mutex-solutions/cadenza/blob/main/docs/cadenza.md")
 }
 
 func firstSentence(s string) string {
