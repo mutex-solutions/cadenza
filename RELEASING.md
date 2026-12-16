@@ -29,7 +29,8 @@ Releases are built by GoReleaser when a version tag is pushed.
 - verifies the tag is on `main` and CI passed on that commit,
 - builds the web app and embeds it in the server,
 - builds `cadenza` for linux, darwin and windows and `cadenza-server` for linux and darwin, amd64 and arm64,
-  both with `-tags=nodynamic` (never load a system libwebp),
+  both with `-tags=nodynamic` (never load a system libwebp); the darwin binaries are signed with the Developer ID
+  Application certificate and notarized by Apple when the signing secrets are set,
 - publishes `cadenza_<os>_<arch>.tar.gz` (zip on Windows), `cadenza-server_<os>_<arch>.tar.gz` and
   `checksums.txt` as a GitHub release,
 - pushes the server image (`linux/amd64`) to `ghcr.io/mutex-solutions/cadenza`; `latest` moves only for stable
@@ -86,9 +87,12 @@ What a release may change, and how long older clients keep working:
 
 `cadenza upgrade` downloads `cadenza_<os>_<arch>.tar.gz` (zip on Windows) and `checksums.txt` from the release,
 checks the archive's SHA-256, runs the new binary's `version` before and after swapping it in, and keeps the old
-binary until then. Releases are not signed yet; the checksum file comes from the same release over HTTPS. When
-releases get signatures (cosign or minisign), `internal/cli/selfupdate` verifies them before the checksum, and
-this section says how. Don't rename the archives or `checksums.txt`: older CLIs look for these names.
+binary until then. The checksum file comes from the same release over HTTPS. The darwin builds are additionally
+signed with a Developer ID Application certificate and notarized by Apple (see
+[docs/macos-notarization-setup.md](docs/macos-notarization-setup.md)); the checksum flow is unchanged. Tarball
+signatures (cosign or minisign) are not in place yet; when they are, `internal/cli/selfupdate` verifies them before
+the checksum, and this section says how. Don't rename the archives or `checksums.txt`: older CLIs look for these
+names.
 
 ## Android app
 
