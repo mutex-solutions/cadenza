@@ -111,8 +111,11 @@ var EngineFactor = map[string]float64{"sqlite": 1, "postgres": 2.5}
 const (
 	// MaxStartup is server start on the standard library: open, migrate, wire.
 	MaxStartup = time.Second
-	// MaxBinaryBytes is the cadenza-server binary as `make build` makes it.
-	MaxBinaryBytes = 40 << 20
+	// MaxBinaryBytes is the cadenza-server binary as `make build` makes it:
+	// accounts, SSO, passkeys, sharing, notifications and the Postgres store
+	// took v0.2 from 40 MB to about 43 MB; 48 MB leaves headroom for one
+	// more feature round before the budget is revisited.
+	MaxBinaryBytes = 48 << 20
 	// MaxImageBytes is the container image.
 	MaxImageBytes = 60 << 20
 	// LeakBytesPerRequest is the steady heap growth per request a soak tolerates.
