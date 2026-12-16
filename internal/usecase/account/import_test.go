@@ -6,11 +6,13 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"io"
 	"regexp"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -197,6 +199,73 @@ func TestFailedImportKeepsABlobAnotherAccountHolds(t *testing.T) {
 	}
 	if _, ok := dst.Blobs.Get(sha); !ok {
 		t.Fatal("a failed import deleted a blob another account holds")
+	}
+}
+
+// exportWithFiles exports an account that uploaded count distinct small
+// files, split across artifacts of at most MaxAttachments.
+func exportWithFiles(t *testing.T, count int) []byte {
+	t.Helper()
+	e := testkit.New(t)
+	owner, _ := e.Owner(t)
+	for start := 0; start < count; start += library.MaxAttachments {
+		n := min(library.MaxAttachments, count-start)
+		refs := make([]media.FileRef, n)
+		for j := range refs {
+			i := start + j
+			refs[j] = e.Upload(fmt.Sprintf("file-%03d.txt", i), media.TypeOctetStream, []byte(fmt.Sprintf("file %d", i)))
+		}
+		_, err := e.Library.Upload(ctx, owner, library.UploadArtifactInput{Title: fmt.Sprintf("Batch %d", start), Files: refs})
+		must(t, err)
+	}
+	var buf bytes.Buffer
+	must(t, e.Accounts.Export(ctx, owner, &buf))
+	return buf.Bytes()
+}
+
+// Concurrent imports of more files than the dropper has lock stripes must
+// not deadlock, and one still fails its rows while the winner's blobs stay.
+func TestConcurrentImportsOfManyFiles(t *testing.T) {
+	file := exportWithFiles(t, 70) // more than 64 stripes: some must share one
+	dst := testkit.New(t)
+	owner, _ := dst.Public(t)
+	bob, _ := dst.Member(t, "bob@example.com", account.RoleMember)
+	start := make(chan struct{})
+	done := make(chan error, 2)
+	for _, who := range []kernel.OwnerID{owner, bob} {
+		go func(who kernel.OwnerID) {
+			<-start
+			done <- importInto(t, dst, who, file)
+		}(who)
+	}
+	close(start)
+	ok, conflict := 0, 0
+	for range 2 {
+		select {
+		case err := <-done:
+			switch {
+			case err == nil:
+				ok++
+			case kernel.Is(err, kernel.KindConflict):
+				conflict++
+			default:
+				t.Fatalf("concurrent multi-file import: %v", err)
+			}
+		case <-time.After(30 * time.Second):
+			t.Fatal("concurrent multi-file imports deadlocked")
+		}
+	}
+	if ok != 1 || conflict != 1 {
+		t.Fatalf("%d succeeded, %d conflicted; want one each", ok, conflict)
+	}
+	stored := int64(0)
+	for _, who := range []kernel.OwnerID{owner, bob} {
+		u, err := dst.Accounts.Usage(ctx, who)
+		must(t, err)
+		stored += u.Bytes
+	}
+	if stored == 0 {
+		t.Fatal("the winning import stored no files")
 	}
 }
 
