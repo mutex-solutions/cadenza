@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 )
@@ -33,5 +34,22 @@ func TestImportExtendsTheReadDeadline(t *testing.T) {
 	}
 	if importTimeout(maxImport) != importMaxTimeout || importTimeout(-1) != importMaxTimeout {
 		t.Fatalf("large/unknown timeouts = %v / %v, want cap %v", importTimeout(maxImport), importTimeout(-1), importMaxTimeout)
+	}
+	if importMaxTimeout != time.Duration(maxImport/importMinRate)*time.Second+importGrace {
+		t.Fatalf("cap %v does not cover the largest import at the minimum rate", importMaxTimeout)
+	}
+}
+
+// An oversized declared import is refused before any body is spooled.
+func TestImportRefusesOversizedContentLength(t *testing.T) {
+	req := httptest.NewRequest("POST", "/v1/account/import", nil)
+	req.ContentLength = maxImport + 1
+	w := httptest.NewRecorder()
+	var a API
+	if err := a.importAccount(w, req, nil); err != nil {
+		t.Fatal(err)
+	}
+	if w.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("oversized import = %d, want 413", w.Code)
 	}
 }

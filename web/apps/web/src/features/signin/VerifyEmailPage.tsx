@@ -20,6 +20,7 @@ export function VerifyEmailPage({ go = (u) => location.assign(u) }: { go?: (url:
   const [needsSignIn, setNeedsSignIn] = useState(false);
   const [wrongAccount, setWrongAccount] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const tokenRef = useRef("");
   const started = useRef(false);
   useEffect(() => {
     if (started.current) return;
@@ -32,6 +33,7 @@ export function VerifyEmailPage({ go = (u) => location.assign(u) }: { go?: (url:
       setError(new Error("This verification link has no code. Ask for a new one from Settings."));
       return;
     }
+    tokenRef.current = token;
     const finish = () => {
       sessionStorage.removeItem(TOKEN_STORAGE);
       setDone(true);
@@ -63,6 +65,7 @@ export function VerifyEmailPage({ go = (u) => location.assign(u) }: { go?: (url:
     } catch {
       // Signed out here either way.
     }
+    if (tokenRef.current) sessionStorage.setItem(TOKEN_STORAGE, tokenRef.current);
     go(`/signin?return=${encodeURIComponent(VERIFY_PATH)}`);
   };
   return (
@@ -90,7 +93,10 @@ export function VerifyEmailPage({ go = (u) => location.assign(u) }: { go?: (url:
       )}
       {needsSignIn && (
         <>
-          <p>This link verifies the email for the account signed in to it. Sign in to that account to continue.</p>
+          <p>
+            This link verifies the email for the account signed in to it. Sign in to that account, and open the link in the browser where
+            you're signed in.
+          </p>
           <a className="button wide" href={`/signin?return=${encodeURIComponent(VERIFY_PATH)}`}>
             Sign in
           </a>

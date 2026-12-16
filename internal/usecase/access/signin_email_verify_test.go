@@ -197,10 +197,18 @@ func TestVerificationNeedsTheAccountsSession(t *testing.T) {
 	if err := e.sg.SetEmail(ctx, e.owner.Owner, "colleague@acme.dev"); err != nil {
 		t.Fatal(err)
 	}
-	wantKind(t, e.sg.VerifyEmail(ctx, other.ID, verifyToken(t, e.SigninMail)), kernel.KindForbidden)
+	tok := verifyToken(t, e.SigninMail)
+	wantKind(t, e.sg.VerifyEmail(ctx, other.ID, tok), kernel.KindForbidden)
 	if me, _ := e.sg.Me(ctx, e.owner); me.PendingEmail != "colleague@acme.dev" || me.Email != "" {
 		t.Fatalf("a refused verification must not verify the address: %+v", me)
 	}
-	must(t, e.sg.ResendVerification(ctx, e.owner.Owner))
-	wantKind(t, e.sg.VerifyEmail(ctx, "", verifyToken(t, e.SigninMail)), kernel.KindForbidden)
+	wantKind(t, e.sg.VerifyEmail(ctx, "", tok), kernel.KindForbidden)
+	// Refusals roll back: the same token still works when the right account
+	// opens it.
+	must(t, e.sg.VerifyEmail(ctx, e.owner.Owner, tok))
+	me, err := e.sg.Me(ctx, e.owner)
+	must(t, err)
+	if me.Email != "colleague@acme.dev" || me.PendingEmail != "" {
+		t.Fatalf("the right account's verification did not apply: %+v", me)
+	}
 }

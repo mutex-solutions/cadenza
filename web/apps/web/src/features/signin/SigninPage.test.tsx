@@ -4,6 +4,7 @@ import { makeServices, renderWith } from "../../app/test/helpers.tsx";
 import { EmailLinkPage } from "./EmailLinkPage.tsx";
 import { SigninPage } from "./SigninPage.tsx";
 import { VerifyEmailPage } from "./VerifyEmailPage.tsx";
+import { rememberReturn, takeReturn } from "./returnPath.ts";
 import { stubPasskeys } from "./webauthn.fake.ts";
 
 const methods = { passkey: true, email_link: true, password: false, sso: { name: "Acme SSO" } };
@@ -110,24 +111,30 @@ describe("sign-in page", () => {
     expect(f.of("POST", "/v1/auth/sso/start")[0]!.body).toEqual({ return: "/account/verify-email" });
   });
 
-  it.each(["/%5Cevil.example", "/%09/evil.example", "/%0A/evil.example", "/%7F/evil.example"])(
-    "refuses an unsafe return path %s",
-    async (ret) => {
-      history.replaceState(null, "", "/signin?return=" + ret);
-      const go = vi.fn();
-      const onDone = vi.fn();
-      const { services } = makeServices({
-        "GET /v1/auth/methods": () => ({ body: { ...methods, password: true } }),
-        "POST /v1/auth/login": () => ({ body: { token: "t" } }),
-      });
-      const { unmount } = renderWith(<SigninPage onDone={onDone} go={go} />, services);
-      fireEvent.change(await screen.findByLabelText("Password"), { target: { value: "correct horse" } });
-      fireEvent.click(screen.getByRole("button", { name: "Sign in with the password" }));
-      await waitFor(() => expect(onDone).toHaveBeenCalled());
-      expect(go).not.toHaveBeenCalled();
-      unmount();
-    },
-  );
+  it.each([
+    "/%5Cevil.example",
+    "/%09/evil.example",
+    "/%0A/evil.example",
+    "/%7F/evil.example",
+    "/.//evil.example",
+    "/a/..//evil.example",
+    "/%2e//evil.example",
+    "/%2e%2e//evil.example",
+  ])("refuses an unsafe return path %s", async (ret) => {
+    history.replaceState(null, "", "/signin?return=" + ret);
+    const go = vi.fn();
+    const onDone = vi.fn();
+    const { services } = makeServices({
+      "GET /v1/auth/methods": () => ({ body: { ...methods, password: true } }),
+      "POST /v1/auth/login": () => ({ body: { token: "t" } }),
+    });
+    const { unmount } = renderWith(<SigninPage onDone={onDone} go={go} />, services);
+    fireEvent.change(await screen.findByLabelText("Password"), { target: { value: "correct horse" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in with the password" }));
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(go).not.toHaveBeenCalled();
+    unmount();
+  });
 
   it("shows the reason an SSO sign-in failed", async () => {
     history.replaceState(null, "", "/signin?error=the+sign-in+answer+was+not+for+this+attempt");
@@ -255,6 +262,7 @@ describe("email verification page", () => {
     });
     renderWith(<VerifyEmailPage />, services);
     expect(await screen.findByRole("heading", { name: "Sign in to verify your email" })).toBeTruthy();
+    expect(screen.getByText(/open the link in the browser where you're signed in/i)).toBeTruthy();
     expect(screen.getByRole("link", { name: "Sign in" }).getAttribute("href")).toBe("/signin?return=%2Faccount%2Fverify-email");
     expect(sessionStorage.getItem("cadenza.verifyEmailToken")).toBe("tok1");
     expect(screen.queryByText("no credentials")).toBeNull();
@@ -285,6 +293,31 @@ describe("email verification page", () => {
     expect(sessionStorage.getItem("cadenza.verifyEmailToken")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Sign out and continue" }));
     await waitFor(() => expect(go).toHaveBeenCalledWith("/signin?return=%2Faccount%2Fverify-email"));
+    expect(sessionStorage.getItem("cadenza.verifyEmailToken")).toBe("tok1");
     expect(f.of("POST", "/v1/auth/logout")).toHaveLength(1);
+  });
+});
+
+describe("remembered return paths", () => {
+  it.each(["/.//evil.example", "/a/..//evil.example", "/%2e//evil.example", "/%2e%2e//evil.example"])(
+    "ignores a normalized protocol-relative path %s",
+    (p) => {
+      rememberReturn(p);
+      expect(takeReturn()).toBeUndefined();
+    },
+  );
+
+  it("consumes a fresh path and ignores one older than fifteen minutes", () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(1_000_000);
+      rememberReturn("/account/verify-email");
+      expect(takeReturn(1_000_000 + 14 * 60_000)).toBe("/account/verify-email");
+      expect(takeReturn(1_000_000 + 14 * 60_000)).toBeUndefined();
+      rememberReturn("/account/verify-email");
+      expect(takeReturn(1_000_000 + 16 * 60_000)).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -15,12 +15,13 @@ import (
 
 // maxImport is the largest export an import takes. Import bodies get a
 // bounded read time scaled to their declared size instead of the server's
-// one-minute ReadTimeout.
+// one-minute ReadTimeout; the cap covers the largest import at the minimum
+// rate plus the grace period.
 const (
 	maxImport        = 4 << 30
 	importGrace      = 30 * time.Second
 	importMinRate    = 1 << 20 // bytes per second
-	importMaxTimeout = 30 * time.Minute
+	importMaxTimeout = time.Duration(maxImport/importMinRate)*time.Second + importGrace
 )
 
 func importTimeout(size int64) time.Duration {
@@ -181,6 +182,10 @@ func extendUploadDeadline(w http.ResponseWriter, size int64) error {
 // importAccount spools the uploaded ZIP to a temporary file (a ZIP is read
 // from its end) and adds it to the caller's account.
 func (a *API) importAccount(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+	if r.ContentLength > maxImport {
+		http.Error(w, "the export is larger than 4 GB", http.StatusRequestEntityTooLarge)
+		return nil
+	}
 	tmp, err := os.CreateTemp("", "cadenza-import-*.zip")
 	if err != nil {
 		return kernel.Internal(err, "temporary file")

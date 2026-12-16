@@ -7,7 +7,7 @@ import { AppConsent } from "./AppConsent.tsx";
 import { EmailForm } from "./EmailForm.tsx";
 import { CodeForm } from "./CodeForm.tsx";
 import { PasswordForm } from "./PasswordForm.tsx";
-import { safeReturn } from "./returnPath.ts";
+import { rememberReturn, safeReturn } from "./returnPath.ts";
 import { getPasskey } from "./webauthn.ts";
 
 export interface SigninProps {
@@ -31,6 +31,7 @@ export function SigninPage({ onDone, go = (u) => location.assign(u) }: SigninPro
   }, [client]);
 
   const finish = () => {
+    rememberReturn(undefined);
     // An app waiting for this sign-in gets its code only after the person
     // confirms, even when they just signed in themselves.
     if (appRequest(location.search)) {
@@ -51,6 +52,7 @@ export function SigninPage({ onDone, go = (u) => location.assign(u) }: SigninPro
     finish();
   });
   const sso = useAction(async () => {
+    rememberReturn(undefined);
     const back = appRequest(location.search) ? "/signin" + location.search : (returnTo ?? "/signin");
     const out = await client.call("sso-start", { body: { return: back } });
     go(out.url);
