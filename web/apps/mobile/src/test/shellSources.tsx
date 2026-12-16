@@ -6,7 +6,8 @@ import type { ReactNode } from "react";
 import { EMPTY_FILTER, type Source, type SourceLibrary } from "@cadenza/app-state";
 import type { Client } from "@cadenza/app-transport";
 import { ShellContext, type Shell } from "../app/shell";
-import { AppContext, type AppContextValue, type DeviceIds } from "../context";
+import { AppContext, type AppContextValue } from "../context";
+import type { DeviceRegistration, DeviceRegistrations } from "../lib/pushRegistration";
 import { SafeArea } from "./safeArea";
 
 const EMPTY_LIBRARY = { loading: false, refreshing: false, error: null, filter: EMPTY_FILTER };
@@ -17,18 +18,18 @@ export function aSource(url: string, name?: string): Source {
   return { id: host, name: name ?? host, url, addedAt: 0 };
 }
 
-/** This phone's push device id for one source, in memory. */
-export function memDeviceIds(initial: string | null = null): DeviceIds & { current: () => string | null } {
-  let id = initial;
+/** This phone's push registration for one source, in memory. */
+export function memDeviceIds(initial: string | null = null): DeviceRegistrations & { current: () => string | null } {
+  let saved: DeviceRegistration | null = initial ? { deviceId: initial } : null;
   return {
-    get: jest.fn(async () => id),
-    set: jest.fn(async (d: string) => {
-      id = d;
+    get: jest.fn(async () => saved),
+    set: jest.fn(async (registration: DeviceRegistration) => {
+      saved = registration;
     }),
     clear: jest.fn(async () => {
-      id = null;
+      saved = null;
     }),
-    current: () => id,
+    current: () => saved?.deviceId ?? null,
   };
 }
 
@@ -54,9 +55,9 @@ export function shellOf(
     signOut: jest.fn(async (_id: string) => undefined),
   };
   const store = {
-    deviceId: jest.fn(async (_id: string) => null),
-    setDeviceId: jest.fn(async () => undefined),
-    clearDeviceId: jest.fn(async () => undefined),
+    getDevice: jest.fn(async (_id: string) => null),
+    setDevice: jest.fn(async () => undefined),
+    clearDevice: jest.fn(async () => undefined),
   };
   const shell = {
     sources,
@@ -78,7 +79,7 @@ export function shellOf(
 }
 
 /** One source with this client and push device ids, as SourceScope gives it. */
-export function InSourceWithDevices(props: { client: Client; devices: DeviceIds; children: ReactNode }) {
+export function InSourceWithDevices(props: { client: Client; devices: DeviceRegistrations; children: ReactNode }) {
   const value = { sourceId: "home", client: props.client, serverUrl: "http://cz.local", devices: props.devices, nav: () => undefined };
   return <AppContext.Provider value={value as unknown as AppContextValue}>{props.children}</AppContext.Provider>;
 }

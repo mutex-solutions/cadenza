@@ -2,11 +2,15 @@ import { Platform } from "react-native";
 import Constants from "expo-constants";
 import * as Device from "expo-device";
 import * as Notifications from "expo-notifications";
-import { relayDeviceToken, relayHandleRequest, relayNotification, type PhoneOS } from "@cadenza/app-state";
+import { relayNotification, type PhoneOS } from "@cadenza/app-state";
 import type { Client } from "@cadenza/app-transport";
-import type { PushConfig } from "@cadenza/app-transport/api";
-import type { DeviceIds } from "../context";
-import { choosePushRoute, type PushRoute } from "../lib/push";
+import {
+  enablePushNotifications,
+  ensurePushRegistration,
+  type DeviceRegistrations,
+  type PushRegistrationDeps,
+} from "../lib/pushRegistration";
+import type { PushRoute } from "../lib/push";
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }),
@@ -20,6 +24,10 @@ function projectId(): string {
   return extra?.eas?.projectId ?? Constants.easConfig?.projectId ?? "";
 }
 
+function nativeDeviceName(): string {
+  return Device.modelName ?? (OS === "ios" ? "iPhone" : "Android phone");
+}
+
 async function askPermission(): Promise<void> {
   if (OS === "android") {
     await Notifications.setNotificationChannelAsync("default", { name: "Cadenza", importance: Notifications.AndroidImportance.HIGH });
@@ -29,34 +37,38 @@ async function askPermission(): Promise<void> {
   if (!perm.granted) throw new Error(`Notifications are off for Cadenza. Turn them on in ${OS === "ios" ? "iOS" : "Android"} settings.`);
 }
 
-/** Asks for permission, gets this phone's push token for the route the server offers, and registers it there. */
-export async function enableNotifications(client: Client, devices: DeviceIds): Promise<void> {
-  const cfg = await client.call("push-config");
-  const pick = choosePushRoute(cfg.providers, OS, projectId() !== "");
-  if (pick.route === null) throw new Error(pick.reason);
-  await askPermission();
-  const native =
-    pick.route === "expo"
-      ? (await Notifications.getExpoPushTokenAsync({ projectId: projectId() })).data
-      : String((await Notifications.getDevicePushTokenAsync()).data);
-  const out = await client.call("device-register", {
-    body: {
-      provider: pick.route,
-      token: await registeredToken(cfg, pick.route, native),
-      name: Device.modelName ?? (OS === "ios" ? "iPhone" : "Android phone"),
-    },
-  });
-  await devices.set(out.device_id);
+async function hasPermission(): Promise<boolean> {
+  return (await Notifications.getPermissionsAsync()).granted;
 }
 
-/** What the server gets for this phone: its own Firebase or Expo token, or for the relay only a sealed handle. */
-async function registeredToken(cfg: PushConfig, route: PushRoute, native: string): Promise<unknown> {
-  if (route !== "relay") return native;
-  const req = relayHandleRequest(cfg, OS, native);
-  if (!req) throw new Error("This server's push relay is not set up.");
-  const res = await fetch(req.url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(req.body) });
-  if (!res.ok) throw new Error(`The push relay refused this phone (${res.status}). Try again later.`);
-  return relayDeviceToken(await res.json());
+async function nativeToken(route: PushRoute): Promise<string> {
+  if (route === "expo") return (await Notifications.getExpoPushTokenAsync({ projectId: projectId() })).data;
+  return String((await Notifications.getDevicePushTokenAsync()).data);
+}
+
+function deps(client: Client, devices: DeviceRegistrations): PushRegistrationDeps {
+  return {
+    client,
+    devices,
+    now: Date.now,
+    os: OS,
+    hasExpoProject: projectId() !== "",
+    deviceName: nativeDeviceName(),
+    fetch: (input, init) => globalThis.fetch(input, init),
+    askPermission,
+    hasPermission,
+    nativeToken,
+  };
+}
+
+/** Asks for permission, gets this phone's push token for the route the server offers, and registers it there. */
+export async function enableNotifications(client: Client, devices: DeviceRegistrations): Promise<void> {
+  await enablePushNotifications(deps(client, devices));
+}
+
+/** Renews this source's saved registration without prompting when its relay handle is due or the server lost it. */
+export async function ensureNotifications(client: Client, devices: DeviceRegistrations): Promise<void> {
+  await ensurePushRegistration(deps(client, devices));
 }
 
 /**
@@ -75,9 +87,9 @@ export function onRelayPush(): () => void {
 }
 
 /** Stops notifications to this phone from one source. */
-export async function disableNotifications(client: Client, devices: DeviceIds): Promise<void> {
-  const id = await devices.get();
-  if (id) await client.call("device-remove", { params: { id } }).catch(() => undefined);
+export async function disableNotifications(client: Client, devices: DeviceRegistrations): Promise<void> {
+  const registration = await devices.get();
+  if (registration) await client.call("device-remove", { params: { id: registration.deviceId } }).catch(() => undefined);
   await devices.clear();
 }
 

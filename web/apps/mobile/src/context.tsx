@@ -2,13 +2,7 @@ import { createContext, useContext, useSyncExternalStore } from "react";
 import type { Client, SyncEngine, SyncState } from "@cadenza/app-transport";
 import type { FileUrlCache } from "./lib/fileUrls";
 import type { NavAction } from "./lib/nav";
-
-/** The push device this phone registered with one source, if any. */
-export interface DeviceIds {
-  get(): Promise<string | null>;
-  set(id: string): Promise<void>;
-  clear(): Promise<void>;
-}
+import type { DeviceRegistrations } from "./lib/pushRegistration";
 
 /** One source, as the screens inside it (artifact, notifications) see it. */
 export interface AppContextValue {
@@ -17,7 +11,7 @@ export interface AppContextValue {
   sync: SyncEngine;
   serverUrl: string;
   files: FileUrlCache;
-  devices: DeviceIds;
+  devices: DeviceRegistrations;
   nav: (a: NavAction) => void;
 }
 

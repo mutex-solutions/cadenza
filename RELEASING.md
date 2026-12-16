@@ -37,7 +37,9 @@ Releases are built by GoReleaser when a version tag is pushed.
 - regenerates `Formula/cadenza.rb` in `mutex-solutions/homebrew-tap`.
 
 After the release succeeds, `.github/workflows/deploy-hosted.yml` deploys the hosted API and web app behind the
-`hosted` environment approval; see [docs/deploying-hosted.md](docs/deploying-hosted.md).
+`hosted` environment approval. Its preflight job checks every required secret and variable and the tag first and
+fails the whole run if anything is missing, so the API and web app never deploy mismatched versions; see
+[docs/deploying-hosted.md](docs/deploying-hosted.md).
 
 `install.sh`, `install.ps1` and `brew install mutex-solutions/tap/cadenza` read from that release.
 
@@ -90,17 +92,21 @@ this section says how. Don't rename the archives or `checksums.txt`: older CLIs 
 
 ## Android app
 
-Each version tag also runs `.github/workflows/android-release.yml`, which builds (with `android.yml`) `cadenza-android-arm64.apk` and attaches it
-to the release, for installing on a phone with `adb install`. It waits for the Release workflow to create the
-release before uploading (and creates it if it is still missing after a few minutes). That APK is signed with the
+After the Release workflow succeeds for a version tag, `.github/workflows/android-release.yml` builds (with
+`android.yml`) `cadenza-android-arm64.apk` and attaches it to that release, for installing on a phone with
+`adb install`. It only runs for a successful Release workflow on a `v*` tag pushed to this repository, and it
+refuses to create a release: if the release does not exist it fails with an error, so a rejected tag (for example,
+one whose commit is not on `main` or has no green CI run) never gets a release or APK. That APK is signed with the
 build's debug key: fine for your own devices, not for the Play Store. To attach an APK to an existing release, run
-the workflow by hand with the tag.
+the workflow by hand with the tag; a missing release still fails instead of creating one.
 
-Each version tag also sends a build signed with your own upload key to testers, when the secrets are set:
-`.github/workflows/android-firebase.yml` through Firebase App Distribution (testers install from App Tester; see
-[docs/android-firebase-setup.md](docs/android-firebase-setup.md)) and `.github/workflows/android-play.yml` to a
-Google Play testing track (see [docs/android-play-setup.md](docs/android-play-setup.md)). Google Play requires a
-yearly target SDK update: plan it into the yearly upgrade window with the other dependency updates.
+The same Release-success gate applies to the test distributions, which send a build signed with your own upload
+key when the secrets are set: `.github/workflows/android-firebase.yml` through Firebase App Distribution (testers
+install from App Tester; see [docs/android-firebase-setup.md](docs/android-firebase-setup.md)) and
+`.github/workflows/android-play.yml` to a Google Play testing track (see
+[docs/android-play-setup.md](docs/android-play-setup.md)). Both still run by hand for builds that are not tied to
+a release; a rejected tag triggers neither. Google Play requires a yearly target SDK update: plan it into the
+yearly upgrade window with the other dependency updates.
 
 ## Homebrew tap
 

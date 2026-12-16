@@ -1,0 +1,151 @@
+/** Push registration for one source, including automatic relay-handle renewal. */
+import { RELAY_HANDLE_RENEW_BEFORE_MS, RELAY_HANDLE_TTL_MS, relayDeviceToken, relayHandleRequest, type PhoneOS } from "@cadenza/app-state";
+import type { Client } from "@cadenza/app-transport";
+import type { PushConfig } from "@cadenza/app-transport/api";
+import { choosePushRoute, type PushRoute } from "./push";
+
+/** How this phone registered for notifications with one source; no push token or handle is kept. */
+export interface DeviceRegistration {
+  deviceId: string;
+  /** The route it registered with; absent in records saved before routes were kept. */
+  route?: PushRoute;
+  /** When the relay handle was minted (Unix ms). */
+  registeredAt?: number;
+  /** When the relay handle expires (Unix ms); only relay handles expire. */
+  expiresAt?: number;
+}
+
+/** Where the phone keeps its push registration for one source. */
+export interface DeviceRegistrations {
+  get(): Promise<DeviceRegistration | null>;
+  set(registration: DeviceRegistration): Promise<void>;
+  clear(): Promise<void>;
+}
+
+/** What push registration needs from the phone and the source; tests supply fakes. */
+export interface PushRegistrationDeps {
+  client: Client;
+  devices: DeviceRegistrations;
+  now: () => number;
+  os: PhoneOS;
+  hasExpoProject: boolean;
+  deviceName: string;
+  fetch: typeof fetch;
+  askPermission: () => Promise<void>;
+  hasPermission: () => Promise<boolean>;
+  nativeToken: (route: PushRoute) => Promise<string>;
+}
+
+/** The server's notification log says this when a provider (the relay, for an expired handle) answered 410 Gone. */
+const GONE_ERROR_MARKER = "no longer registered";
+
+/** @internal Exported for its tests. Whether a registration should be minted again: relay renewal window, legacy record, or server-reported gone. */
+export function needsRenewal(reg: DeviceRegistration, now: number, gone = false): boolean {
+  if (gone) return true;
+  if (reg.route !== "relay") return false;
+  if (reg.expiresAt === undefined) return true;
+  return now >= reg.expiresAt - RELAY_HANDLE_RENEW_BEFORE_MS;
+}
+
+/** Asks for permission, gets this phone's push token for the route the server offers, and registers it there. */
+export async function enablePushNotifications(d: PushRegistrationDeps): Promise<DeviceRegistration> {
+  const cfg = await d.client.call("push-config");
+  const pick = choosePushRoute(cfg.providers, d.os, d.hasExpoProject);
+  if (pick.route === null) throw new Error(pick.reason);
+  await d.askPermission();
+  return registerRoute(d, cfg, pick.route, await d.devices.get());
+}
+
+/**
+ * Renews a saved registration without prompting: when the relay handle is in
+ * its renewal window (or a legacy handle has no recorded lifetime), when the
+ * server reported it gone after a 410, or when the server no longer has it and
+ * it was not removed by the owner.
+ */
+export async function ensurePushRegistration(d: PushRegistrationDeps): Promise<DeviceRegistration | null> {
+  const saved = await d.devices.get();
+  if (!saved || !(await d.hasPermission())) return null;
+  const status = await serverStatus(d.client, saved.deviceId);
+  if (!status.active && !status.gone) {
+    // The owner removed this phone elsewhere; respect that instead of re-adding it.
+    await d.devices.clear();
+    return null;
+  }
+  const route = saved.route ?? routeFromProvider(status.provider);
+  if (!route) return null;
+  const current = route === saved.route ? saved : { ...saved, route };
+  if (!needsRenewal(current, d.now(), status.gone)) {
+    if (route !== saved.route) await d.devices.set(current);
+    return current;
+  }
+  const cfg = await d.client.call("push-config");
+  if (!cfg.providers.includes(route)) return current;
+  return registerRoute(d, cfg, route, current);
+}
+
+interface ServerStatus {
+  active: { id: string; provider: string } | null;
+  gone: boolean;
+  provider?: string;
+}
+
+async function serverStatus(client: Client, deviceId: string): Promise<ServerStatus> {
+  const list = await client.call("devices");
+  const active = list.devices.find((x) => x.id === deviceId) ?? null;
+  if (active) return { active, gone: false, provider: active.provider };
+  const log = await client.call("notifications");
+  const failed = log.items.find((n) => n.device === deviceId && n.status === "failed" && isGoneError(n.error));
+  if (!failed) return { active: null, gone: false };
+  return { active: null, gone: true, provider: failed.provider };
+}
+
+function isGoneError(error: string | undefined): boolean {
+  return typeof error === "string" && error.includes(GONE_ERROR_MARKER);
+}
+
+function routeFromProvider(provider: string | undefined): PushRoute | undefined {
+  return provider === "relay" || provider === "fcm" || provider === "expo" ? provider : undefined;
+}
+
+async function registerRoute(
+  d: PushRegistrationDeps,
+  cfg: PushConfig,
+  route: PushRoute,
+  old: DeviceRegistration | null,
+): Promise<DeviceRegistration> {
+  const native = await d.nativeToken(route);
+  const minted = route === "relay" ? await mintRelayHandle(d, cfg, native) : { token: native, mintedAt: d.now() };
+  const out = await d.client.call("device-register", {
+    body: { provider: route, token: minted.token, name: d.deviceName },
+  });
+  const registered = registrationOf(out.device_id, route, minted.mintedAt);
+  await d.devices.set(registered);
+  if (old && old.deviceId !== registered.deviceId) await removeDevice(d.client, old.deviceId);
+  return registered;
+}
+
+function registrationOf(deviceId: string, route: PushRoute, registeredAt: number): DeviceRegistration {
+  if (route !== "relay") return { deviceId, route, registeredAt };
+  return { deviceId, route, registeredAt, expiresAt: registeredAt + RELAY_HANDLE_TTL_MS };
+}
+
+async function mintRelayHandle(
+  d: PushRegistrationDeps,
+  cfg: PushConfig,
+  native: string,
+): Promise<{ token: { handle: string }; mintedAt: number }> {
+  const req = relayHandleRequest(cfg, d.os, native);
+  if (!req) throw new Error("This server's push relay is not set up.");
+  const res = await d.fetch(req.url, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(req.body),
+  });
+  if (!res.ok) throw new Error(`The push relay refused this phone (${res.status}). Try again later.`);
+  return { token: relayDeviceToken(await res.json()), mintedAt: d.now() };
+}
+
+/** Drops the device whose handle was replaced; best effort because an expired handle's device is already disabled. */
+async function removeDevice(client: Client, deviceId: string): Promise<void> {
+  await client.call("device-remove", { params: { id: deviceId } }).catch(() => undefined);
+}

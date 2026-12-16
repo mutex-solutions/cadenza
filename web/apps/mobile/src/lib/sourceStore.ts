@@ -1,4 +1,6 @@
 import { addSource, parseSources, serializeSources, type Source, type Tokens } from "@cadenza/app-state";
+import type { PushRoute } from "./push";
+import type { DeviceRegistration } from "./pushRegistration";
 import { DEVICE_KEY, SERVER_KEY, TOKEN_KEY, type SecureStoreLike } from "./session";
 
 /**
@@ -36,6 +38,25 @@ function parseToken(text: string | null): SourceToken | null {
     // a value written by an older build: treated as signed out
   }
   return null;
+}
+
+const ROUTES: readonly PushRoute[] = ["relay", "fcm", "expo"];
+
+function parseDevice(text: string | null): DeviceRegistration | null {
+  if (!text) return null;
+  // Older builds stored only the device id; keep it so the first renewal can add the metadata.
+  if (!text.startsWith("{")) return { deviceId: text };
+  try {
+    const saved = JSON.parse(text) as Partial<DeviceRegistration>;
+    if (typeof saved.deviceId !== "string" || !saved.deviceId) return null;
+    const registration: DeviceRegistration = { deviceId: saved.deviceId };
+    if (saved.route && ROUTES.includes(saved.route)) registration.route = saved.route;
+    if (typeof saved.registeredAt === "number" && Number.isFinite(saved.registeredAt)) registration.registeredAt = saved.registeredAt;
+    if (typeof saved.expiresAt === "number" && Number.isFinite(saved.expiresAt)) registration.expiresAt = saved.expiresAt;
+    return registration;
+  } catch {
+    return null;
+  }
 }
 
 /** Keeps sources and their tokens in the Keychain (iOS) or Keystore-backed storage (Android). */
@@ -77,9 +98,9 @@ export function createSourceStore(store: SecureStoreLike, now: () => number = Da
       await store.deleteItemAsync(tokenKey(id));
       await store.deleteItemAsync(deviceKey(id));
     },
-    deviceId: (id: string) => store.getItemAsync(deviceKey(id)),
-    setDeviceId: (id: string, device: string) => store.setItemAsync(deviceKey(id), device),
-    clearDeviceId: (id: string) => store.deleteItemAsync(deviceKey(id)),
+    getDevice: (id: string) => store.getItemAsync(deviceKey(id)).then(parseDevice),
+    setDevice: (id: string, registration: DeviceRegistration) => store.setItemAsync(deviceKey(id), JSON.stringify(registration)),
+    clearDevice: (id: string) => store.deleteItemAsync(deviceKey(id)),
   };
 }
 export type SourceStore = ReturnType<typeof createSourceStore>;

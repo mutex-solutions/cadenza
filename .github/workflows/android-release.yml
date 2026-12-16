@@ -1,16 +1,18 @@
 name: Android release
 
-# On a version tag (or when run by hand with a tag) builds the Android APK
-# (android.yml) and attaches it to that GitHub release, so it can be installed
-# on a phone with `adb install`. Kept apart from android.yml so CI, which
-# calls android.yml on pull requests, never needs write access.
+# After the Release workflow succeeds for a version tag (or when run by hand
+# with a tag of an existing release) builds the Android APK (android.yml) and
+# attaches it to that GitHub release, so it can be installed on a phone with
+# `adb install`. Kept apart from android.yml so CI, which calls android.yml on
+# pull requests, never needs write access.
 on:
-  push:
-    tags: ["v*"]
+  workflow_run:
+    workflows: ["Release"]
+    types: [completed]
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag to attach the APK to, e.g. v0.1.0"
+        description: "Existing release tag to attach the APK to, e.g. v0.1.0"
         required: true
 
 permissions:
@@ -19,9 +21,15 @@ permissions:
 jobs:
   build:
     name: Android
+    if: >-
+      ${{ github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      startsWith(github.event.workflow_run.head_branch, 'v')) }}
     uses: ./.github/workflows/android.yml
     with:
-      tag: ${{ inputs.tag || github.ref_name }}
+      tag: ${{ inputs.tag || github.event.workflow_run.head_branch }}
 
   release:
     name: Attach the APK to the release
@@ -37,19 +45,28 @@ jobs:
       - name: Attach to the release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.tag || github.ref_name }}
+          TAG: ${{ inputs.tag || github.event.workflow_run.head_branch }}
         run: |
-          # GoReleaser creates the release in the Release workflow, in parallel
-          # with the Android build; wait for it before uploading.
-          for attempt in $(seq 1 36); do
+          case "$TAG" in
+            v*) ;;
+            *) echo "::error::Expected a release tag like v0.2.4, got '$TAG'."; exit 1 ;;
+          esac
+          if ! printf '%s' "$TAG" | grep -Eq '^[A-Za-z0-9._-]+$'; then
+            echo "::error::Refusing a tag with unexpected characters: $TAG"
+            exit 1
+          fi
+          # GoReleaser publishes the release in the Release workflow. Never
+          # create one here: a rejected tag must not get a release attached.
+          found=false
+          for attempt in $(seq 1 12); do
             if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              found=true
               break
             fi
-            if [ "$attempt" -eq 36 ]; then
-              echo "Release $TAG not found after 6 minutes; creating it."
-              gh release create "$TAG" --verify-tag --title "$TAG" --notes "Cadenza $TAG" --repo "$GITHUB_REPOSITORY"
-              break
-            fi
-            sleep 10
+            sleep 5
           done
+          if [ "$found" != true ]; then
+            echo "::error::Release $TAG does not exist. The Release workflow did not succeed for this tag (or the tag was rejected); refusing to publish the APK." >&2
+            exit 1
+          fi
           gh release upload "$TAG" cadenza-android-arm64.apk --clobber --repo "$GITHUB_REPOSITORY"
