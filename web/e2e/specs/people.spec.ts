@@ -177,11 +177,17 @@ guideCase("file-export", "Export as a file", ["artifact", "files"], async ({ app
 });
 
 guideCase("file-open", "Open a .cadenza file", ["library", "files", "people"], async ({ app, page }) => {
+  // A real signed file from someone new: the share host's owner exports one.
+  const file = await app.fileFromSomeoneElse("Roadmap, Q1", "Mai Tran");
   await app.gotoLibrary();
-  const chooser = page.waitForEvent("filechooser");
   await app.add("Open a .cadenza file");
-  await (await chooser).setFiles({ name: "roadmap-q1.cadenza", mimeType: "application/octet-stream", buffer: Buffer.from("{}") });
-  await expect(page.getByText(/From a file · /)).toBeVisible();
+  const sheet = app.dialog("Open a .cadenza file");
+  const chooser = page.waitForEvent("filechooser");
+  await sheet.getByText("Choose a file").click();
+  await (await chooser).setFiles({ name: file.name, mimeType: "application/octet-stream", buffer: file.buffer });
+  await expect(sheet).toContainText(/Mai Tran .* is new to you/);
+  await sheet.getByRole("button", { name: "Open it" }).click();
+  await expect(page.getByText(/From a file · Mai Tran · read-only/)).toBeVisible();
 });
 
 manualCase("pl-applinks", "Links open the app", "App Links need the native app on a phone; covered by the phone app's e2e flow");

@@ -2,6 +2,7 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import type { CliResult } from "./agent.ts";
 import type { Cadenza } from "./fixtures.ts";
 import { sessions, type MachineName, type OwnKey, type SessionKey } from "./scenario.ts";
+import { fileFromSomeoneElse } from "./seed-share.ts";
 
 /** Addresses of the web app's screens. Thread URLs are /t/<id> (the server and notifications use them). */
 const paths = {
@@ -58,6 +59,13 @@ export class App {
       const left = (await client.call("grants")).grants.some((x) => x.id === g.grant);
       if (left) await client.call("grant-remove", { params: { id: g.grant } });
     };
+  }
+
+  /** A .cadenza file from someone else (the share host's owner), to open here. */
+  fileFromSomeoneElse(title: string, sender: string): Promise<{ name: string; buffer: Buffer }> {
+    const host = this.cadenza.seed.host;
+    if (!host) throw new Error("no share host was seeded");
+    return fileFromSomeoneElse(host, title, sender);
   }
 
   /** Posts one more artifact as an agent, e.g. one that arrives while the app is open. */

@@ -9,6 +9,8 @@ const shareHostName = "Mutex share";
 export interface SeededHost {
   readonly id: string;
   readonly server: RunningServer;
+  /** The host's own owner: someone else, who can send you a .cadenza file. */
+  readonly owner: Owner;
 }
 
 /**
@@ -26,11 +28,26 @@ export async function seedShareHost(owner: Owner, canvasId: string | undefined):
       await owner.client.call("copy-publish", { params: { id: canvasId }, body: { host_id: host.id } });
       await newVersion(owner, canvasId);
     }
-    return { id: host.id, server };
+    return { id: host.id, server, owner: hostOwner };
   } catch (e) {
     await server.stop();
     throw e;
   }
+}
+
+/**
+ * A .cadenza file someone else made: a canvas on the host, exported there
+ * under `sender`, as the bytes a browser would pick.
+ */
+export async function fileFromSomeoneElse(host: SeededHost, title: string, sender: string): Promise<{ name: string; buffer: Buffer }> {
+  const { client } = host.owner;
+  const draft = await client.call("draft-save", { body: { title, body: `# ${title}\n\nMade on another server.` } });
+  const made = await client.call("draft-publish", { params: { id: draft.id } });
+  const out = await client.call("artifact-export", { params: { id: made.artifact_id }, body: { sender_name: sender } });
+  const res = await fetch(new URL(out.url, host.server.url));
+  if (!res.ok) throw new Error(`download ${out.url}: ${res.status}`);
+  const name = `${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.cadenza`;
+  return { name, buffer: Buffer.from(await res.arrayBuffer()) };
 }
 
 /** Publishes the next version of a canvas, so copies of the last one are behind. */

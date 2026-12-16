@@ -22,9 +22,9 @@ const screens = {
   /** Public mode: sign-in page, SSO, accounts and roles, signed-in devices, security log (v0.2.2). */
   publicMode: true,
   /** Local mode device approval: connect a phone or browser with a code (v0.2.1). */
-  devices: false,
+  devices: true,
   /** Export as a .cadenza file and open one (v0.2.1). */
-  files: false,
+  files: true,
   /** Phone and Fold layouts of the web app: edge swipe, pull to check, long-press sheets. */
   phone: false,
   /** Themes, text size and fonts. */
@@ -88,6 +88,8 @@ export const knownGaps: Record<string, string> = {
   "pl-mode":
     "Switching Local ↔ Public in Settings would change the worker's shared server; it is locked by CADENZA_MODE there (#ISSUE_PUBLIC_E2E)",
   "au-devices": "Signing a device out has no Undo yet, and the seed has no second signed-in device (#ISSUE_DELETE_UNDO)",
-  "v6-data": "Settings → Data has no Delete account yet (#83)",
+  "v6-device": "Connect a phone shows no QR code of this server's address, as the mock does (#ISSUE_DEVICE_QR)",
+  "src-import-dup": "Opening a .cadenza file you already have doesn't say so, and has no Add anyway (#ISSUE_FILE_DUP)",
+  "v6-data":"Settings → Data has no Delete account yet (#83)",
   "ask-read": "Undo after answering an access request removes the grant but doesn't reopen the request (#ISSUE_DELETE_UNDO)",
 };

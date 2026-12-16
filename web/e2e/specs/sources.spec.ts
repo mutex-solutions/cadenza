@@ -91,8 +91,9 @@ guideCase("src-import-dup", "Opening a file you already have", ["library", "file
   await app.dialog().getByRole("button", { name: "Save file" }).click();
   const path = await (await download).path();
   await app.gotoLibrary();
-  const chooser = page.waitForEvent("filechooser");
   await app.add("Open a .cadenza file");
+  const chooser = page.waitForEvent("filechooser");
+  await app.dialog("Open a .cadenza file").getByText("Choose a file").click();
   await (await chooser).setFiles(path);
   await expect(page.getByText(/You already have this: Checkout redesign/)).toBeVisible();
   await expect(app.button("Add anyway")).toBeVisible();
