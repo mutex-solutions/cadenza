@@ -59,8 +59,11 @@ discovery.
 The web **Pair a machine** dialog polls `GET /v1/discover/pending` while open. That owner/admin authenticated
 call lists this server's pending, unexpired pairings (`id`, `code`, `name`, `hostname`, `expires_at`) that
 started from a private or loopback address, at most 50, oldest first. `POST /v1/pair` is public, so pairing
-records the source address at start; a pairing started from a public source never appears in the one-click
-list (its code can still be typed in manually). The list is hidden in Public mode and for non-admin accounts,
+records at start whether the source address was private; a pairing started from a public source never appears
+in the one-click list (its code can still be typed in manually). One source address adds at most 3 rows per
+10-minute pairing lifetime (counted in memory; the address is not stored), so a single host on the network
+cannot push the real machine off the list; further pairings from it still work by typing the code. When the
+list is full the dialog says more machines are waiting and points to the code form. The list is hidden in Public mode and for non-admin accounts,
 and the dialog stops polling if the API answers 401/403. When two waiting rows share a name, the dialog warns
 clearly and marks both rows, because codes — not names — identify the machine: check the code on the machine's
 terminal before approving.
@@ -72,10 +75,21 @@ pairing links behave as before.
 
 ## Turning it off
 
-`CADENZA_DISCOVERY` follows the server mode: it is `on` by default in Local mode and `off` by default in
-Public mode (a Public server behind a TLS proxy must not announce a cleartext LAN URL by accident). Set
-`CADENZA_DISCOVERY=on` to opt in explicitly in Public mode, or `CADENZA_DISCOVERY=off` to disable discovery in
-any mode. See [Self-hosting](self-hosting.md#configuration).
+When `CADENZA_DISCOVERY` is unset, its default comes from the mode the server **starts** in: `on` in Local mode,
+`off` in Public mode (a Public server behind a TLS proxy must not announce a cleartext LAN URL by accident).
+The announced `mode` is that start-up mode too, as is `mode` in `GET /v1/version`. Switching mode in
+**Settings → Server mode** changes the discovery default and the announced mode only after a restart; the
+waiting list in the pair dialog follows the switch at once. Set `CADENZA_DISCOVERY=on` to opt in explicitly in
+Public mode, or `CADENZA_DISCOVERY=off` to disable discovery in any mode. See
+[Self-hosting](self-hosting.md#configuration).
+
+## Docker
+
+With Docker's default bridge network (`-p 8080:8080`) the container sits on its own private network: multicast
+from the LAN never reaches it and its announcements name the container's address, so apps on the LAN do not
+see the server. On Linux run the container with `--network host` (and no `-p`) for discovery to work; on
+Docker Desktop (macOS, Windows) host networking does not reach the LAN, so type the server address in the app
+instead.
 
 ## Auditing and manual smoke
 

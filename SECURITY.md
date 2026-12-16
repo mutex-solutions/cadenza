@@ -31,6 +31,10 @@ it serves (`CADENZA_MIN_CLI_VERSION`, `CADENZA_MIN_APP_VERSION`); see [RELEASING
   or loopback source (never in Public mode), and the web list is hidden for non-admins and flags duplicate
   names. Discovery never trusts or approves anything by itself; pairing still needs the owner's click. Set
   `CADENZA_DISCOVERY=off` to disable it. See [docs/lan-discovery.md](docs/lan-discovery.md).
+- **Private-address checks** (Local mode's "own network only" rule and the pairing origin above) trust the peer
+  address and every forwarding header. A proxy that forwards without adding a header (for example Docker
+  Desktop's userland proxy, where every client shows as `172.17.0.1`) makes every client look private; put a
+  proxy that sets `X-Forwarded-For` in front, or use host networking.
 - **Agent sessions** each get their own key, tied to the agent's session id. Keys expire after 7 days unused and can
   be revoked one by one. Revoking is final: it ends the session's grants and closes its open requests.
 - **What an agent reads** follows the owner's access level (default: everything agents made on its own machine, as

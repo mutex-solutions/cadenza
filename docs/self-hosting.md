@@ -164,7 +164,10 @@ lists the server's pending pairings that started from a private address under **
 refreshes every 2 seconds while open; the list is hidden in Public mode and for non-admin accounts, duplicate
 waiting names are flagged, codes come only from the authenticated `GET /v1/discover/pending` call, and
 approving still needs a click. Loopback-only servers are not announced, and interfaces are re-checked each
-tick so late networks and DHCP changes work (order systemd units after `network-online.target`). Protocol,
+tick so late networks and DHCP changes work (order systemd units after `network-online.target`). With Docker,
+discovery needs `--network host` on Linux; the default bridge (`-p 8080:8080`) hides it from the LAN. The
+default and the announced mode follow the mode the server started in; a switch in **Settings → Server mode**
+applies to discovery after a restart. Protocol,
 security rules and a manual smoke recipe: [LAN discovery](lan-discovery.md).
 
 ## Local mode
