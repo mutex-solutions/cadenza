@@ -67,11 +67,11 @@ func TestExtendDeadline(t *testing.T) {
 }
 
 // streamAPI returns an API with an owner whose event log has at least two
-// events, and the sequence number of the first.
-func streamAPI(t *testing.T) (*API, *accessdomain.Principal, int64) {
+// events, the owner's token and the sequence number of the first event.
+func streamAPI(t *testing.T) (*API, *accessdomain.Principal, string, int64) {
 	t.Helper()
 	e := testkit.New(t)
-	owner, _ := e.Owner(t)
+	owner, tok := e.Owner(t)
 	e.Machine(t, "vm0")
 	e.Machine(t, "vm1")
 	evs, err := e.Store.Events().ListEvents(context.Background(), owner, 0, 10)
@@ -80,14 +80,15 @@ func streamAPI(t *testing.T) (*API, *accessdomain.Principal, int64) {
 	}
 	a := New(Deps{Access: e.Access, Signin: e.Signin, Library: e.Library, Files: e.Files, Catalog: e.Catalog, Notify: e.Notify,
 		Events: e.Store.Events(), Bus: e.Bus, Clock: kernel.SystemClock{}, Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
-	return a, &accessdomain.Principal{Role: accessdomain.RoleOwner, Owner: owner}, evs[0].Seq
+	return a, &accessdomain.Principal{Role: accessdomain.RoleOwner, Owner: owner}, tok, evs[0].Seq
 }
 
 // runStream runs the stream with a client that never disconnects; it must
 // end on its own because of the failure.
-func runStream(t *testing.T, a *API, p *accessdomain.Principal, after int64, w http.ResponseWriter) {
+func runStream(t *testing.T, a *API, p *accessdomain.Principal, token string, after int64, w http.ResponseWriter) {
 	t.Helper()
 	r := httptest.NewRequest("GET", "/v1/events/stream?after="+strconv.FormatInt(after, 10), nil)
+	r.Header.Set("Authorization", "Bearer "+token)
 	done := make(chan error, 1)
 	go func() { done <- a.stream(w, r, p) }()
 	select {
@@ -101,18 +102,18 @@ func runStream(t *testing.T, a *API, p *accessdomain.Principal, after int64, w h
 }
 
 func TestStreamStopsOnFailedIDWrite(t *testing.T) {
-	a, p, first := streamAPI(t)
+	a, p, tok, first := streamAPI(t)
 	w := &streamWriter{header: http.Header{}, failWrite: true}
-	runStream(t, a, p, first, w)
+	runStream(t, a, p, tok, first, w)
 	if w.writes != 1 {
 		t.Errorf("writes = %d: after the id line failed, nothing more may be written", w.writes)
 	}
 }
 
 func TestStreamStopsOnFailedDeadline(t *testing.T) {
-	a, p, first := streamAPI(t)
+	a, p, tok, first := streamAPI(t)
 	w := deadlineWriter{&streamWriter{header: http.Header{}, deadlineErr: errWrite}}
-	runStream(t, a, p, first, w)
+	runStream(t, a, p, tok, first, w)
 	if w.writes != 0 {
 		t.Errorf("writes = %d: a write must not start without a deadline", w.writes)
 	}

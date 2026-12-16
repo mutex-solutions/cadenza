@@ -114,8 +114,9 @@ type Accounts interface {
 	Account(ctx context.Context, id kernel.OwnerID) (*Account, error)
 	// CreateSigninAccount adds an account (a first SSO sign-in that may join).
 	CreateSigninAccount(ctx context.Context, a *Account) error
-	// SetSigninRole changes an account's role, as the provider's groups say.
-	SetSigninRole(ctx context.Context, id kernel.OwnerID, role AccountRole) error
+	// SetSigninRole changes an account's role; fromSSO marks an admin role
+	// the provider's admin group gave.
+	SetSigninRole(ctx context.Context, id kernel.OwnerID, role AccountRole, fromSSO bool) error
 }
 
 // AccountRole is an account's role on a Public or Hosted server.
@@ -130,9 +131,10 @@ const (
 
 // Account is a person who can sign in.
 type Account struct {
-	ID        kernel.OwnerID
-	Email     string
-	Name      string
-	Role      AccountRole
-	CreatedAt time.Time
+	ID          kernel.OwnerID
+	Email       string
+	Name        string
+	Role        AccountRole
+	RoleFromSSO bool // the admin role came from the provider's admin group
+	CreatedAt   time.Time
 }

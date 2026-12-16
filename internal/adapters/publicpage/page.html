@@ -31,6 +31,7 @@
 {{- if .Form}}
 <form method="post" action="{{.Form.Action}}">
 <input type="hidden" name="token" value="{{.Form.Token}}">
+<input type="hidden" name="csrf" value="{{.Form.CSRF}}">
 <button type="submit">{{.Form.Button}}</button>
 </form>
 {{- end}}

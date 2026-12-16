@@ -2,11 +2,11 @@ package httpapi
 
 import (
 	"net/http"
-	"net/url"
 	"slices"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/weborigin"
 )
 
 // safeMethod reports whether a method only reads.
@@ -28,11 +28,8 @@ func (a *API) checkOrigin(r *http.Request) error {
 	if r.Header.Get("Sec-Fetch-Site") == "cross-site" {
 		return kernel.Forbidden("requests from other sites are refused").WithFix("use Cadenza from its own address")
 	}
-	if o != "" {
-		u, err := url.Parse(o)
-		if err != nil || u.Host != r.Host {
-			return kernel.Forbidden("requests from other sites are refused").WithFix("use Cadenza from its own address")
-		}
+	if o != "" && !weborigin.Same(r, o, a.d.SecureCookies) {
+		return kernel.Forbidden("requests from other sites are refused").WithFix("use Cadenza from its own address")
 	}
 	return nil
 }

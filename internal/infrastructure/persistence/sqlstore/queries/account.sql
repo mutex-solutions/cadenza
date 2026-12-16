@@ -1,8 +1,8 @@
 -- Accounts, invites, quotas, reports and the admins' log (package account).
 
 -- name: CreateAccount :exec
-INSERT INTO accounts (id, email, name, role, created_at, suspended_at)
-VALUES (sqlc.arg(id), sqlc.arg(email), sqlc.arg(name), sqlc.arg(role), sqlc.arg(created_at), NULL);
+INSERT INTO accounts (id, email, name, role, role_from_sso, created_at, suspended_at)
+VALUES (sqlc.arg(id), sqlc.arg(email), sqlc.arg(name), sqlc.arg(role), sqlc.arg(role_from_sso), sqlc.arg(created_at), NULL);
 
 -- name: GetAccount :one
 SELECT * FROM accounts WHERE id = sqlc.arg(id);
@@ -20,7 +20,7 @@ SELECT COUNT(*) FROM accounts;
 SELECT id FROM accounts WHERE suspended_at IS NOT NULL;
 
 -- name: SetAccountRole :execrows
-UPDATE accounts SET role = sqlc.arg(role) WHERE id = sqlc.arg(id) AND role <> 'owner';
+UPDATE accounts SET role = sqlc.arg(role), role_from_sso = sqlc.arg(role_from_sso) WHERE id = sqlc.arg(id) AND role <> 'owner';
 
 -- name: SetAccountSuspended :execrows
 UPDATE accounts SET suspended_at = sqlc.narg(suspended_at) WHERE id = sqlc.arg(id) AND role <> 'owner';

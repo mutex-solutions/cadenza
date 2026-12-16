@@ -32,6 +32,17 @@ func TestLoadConfigDefaults(t *testing.T) {
 	}
 }
 
+func TestSSOAllowTrialSettings(t *testing.T) {
+	c, err := LoadConfig(env(map[string]string{"CADENZA_SSO_ALLOW_HTTP": "1", "CADENZA_SSO_ALLOW_LOOPBACK": "1"}))
+	if err != nil || !c.SSOAllowHTTP || !c.SSOAllowLoopback {
+		t.Fatalf("SSO trial settings: %+v %v", c, err)
+	}
+	d, err := LoadConfig(env(nil))
+	if err != nil || d.SSOAllowHTTP || d.SSOAllowLoopback {
+		t.Fatalf("SSO trial settings must be off by default: %+v %v", d, err)
+	}
+}
+
 func TestLoadConfigValidation(t *testing.T) {
 	bad := []map[string]string{
 		{"CADENZA_PUBLIC_URL": "cadenza.example.com"},

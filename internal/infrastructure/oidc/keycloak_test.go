@@ -145,7 +145,7 @@ func (k *keycloak) rawIDToken(s *SSO, l login) string {
 }
 
 func newKeycloakSSO(now func() time.Time) *SSO {
-	return New(Options{AllowHTTP: true, Now: now})
+	return New(Options{AllowHTTP: true, AllowLoopback: true, Now: now})
 }
 
 func TestKeycloakLoginWithGroups(t *testing.T) {

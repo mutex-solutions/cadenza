@@ -147,6 +147,7 @@ func (a *API) stream(w http.ResponseWriter, r *http.Request, p *accessdomain.Pri
 	defer sub.Close()
 	a.streams.Add(1)
 	defer a.streams.Add(-1)
+	token := a.credential(r)
 
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("X-Accel-Buffering", "no")
@@ -159,7 +160,7 @@ func (a *API) stream(w http.ResponseWriter, r *http.Request, p *accessdomain.Pri
 	}
 	last, open := a.catchUp(r.Context(), out, p, after, sub.From)
 	if open {
-		follow(r.Context(), out, p, sub, last)
+		a.follow(r.Context(), out, p, token, sub, last)
 	}
 	return nil // write errors end the stream quietly; the client reconnects
 }
@@ -202,9 +203,11 @@ func (a *API) catchUp(ctx context.Context, out sse, p *accessdomain.Principal, a
 }
 
 // follow forwards live changes after last until the client leaves, a write
-// fails or the subscription lags.
-func follow(ctx context.Context, out sse, p *accessdomain.Principal, sub *eventlog.Subscription, last int64) {
-	tick := time.NewTicker(heartbeat)
+// fails, the subscription lags or the sign-in is no longer valid. Each
+// heartbeat re-checks the sign-in, so a signed-out, suspended or removed
+// account stops receiving events within one check.
+func (a *API) follow(ctx context.Context, out sse, p *accessdomain.Principal, token string, sub *eventlog.Subscription, last int64) {
+	tick := time.NewTicker(a.recheck)
 	defer tick.Stop()
 	for {
 		select {
@@ -214,6 +217,9 @@ func follow(ctx context.Context, out sse, p *accessdomain.Principal, sub *eventl
 			_ = out.send("reset", 0, map[string]bool{"reset": true}) // closing anyway; the client reconnects either way
 			return
 		case <-tick.C:
+			if !a.stillSignedIn(ctx, token) {
+				return
+			}
 			if out.ping() != nil {
 				return
 			}
@@ -223,12 +229,26 @@ func follow(ctx context.Context, out sse, p *accessdomain.Principal, sub *eventl
 			if e.Owner != p.Owner || e.Seq <= last {
 				continue
 			}
+			if !a.stillSignedIn(ctx, token) {
+				return
+			}
 			if out.send("change", e.Seq, toSpecEvent(e)) != nil {
 				return
 			}
 			last = e.Seq
 		}
 	}
+}
+
+// stillSignedIn reports whether token still signs a person in: the session
+// is not ended or expired, the account is not suspended or gone, and the
+// device it belongs to is still there.
+func (a *API) stillSignedIn(ctx context.Context, token string) bool {
+	if token == "" || a.d.Access == nil {
+		return false
+	}
+	_, err := a.d.Access.Authenticate(ctx, token)
+	return err == nil
 }
 
 // sse writes server-sent events, each with a fresh write deadline.

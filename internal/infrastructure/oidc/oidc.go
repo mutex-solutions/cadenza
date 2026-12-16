@@ -10,6 +10,7 @@ import (
 	"golang.org/x/oauth2"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/safedial"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 )
 
@@ -26,12 +27,15 @@ var _ access.SSO = (*SSO)(nil)
 
 // Options configures the adapter.
 type Options struct {
-	// Client makes every request to providers. Nil means a client with
-	// DefaultTimeout.
+	// Client makes every request to providers. Nil means a safedial client
+	// with DefaultTimeout: only public addresses, unless AllowLoopback.
 	Client *http.Client
 	// AllowHTTP accepts issuers on plain http: only for tests and a local
 	// Keycloak. Real providers are always https.
 	AllowHTTP bool
+	// AllowLoopback also accepts providers on this computer's own
+	// addresses: only for tests and trials with every server on one machine.
+	AllowLoopback bool
 	// DiscoveryTTL is how long an issuer's discovery document is kept.
 	DiscoveryTTL time.Duration
 	// Now is the clock for token expiry and the cache. Nil means time.Now.
@@ -49,7 +53,7 @@ type SSO struct {
 // New returns the adapter.
 func New(o Options) *SSO {
 	if o.Client == nil {
-		o.Client = &http.Client{Timeout: DefaultTimeout}
+		o.Client = safedial.Client(safedial.Options{Timeout: DefaultTimeout, AllowLoopback: o.AllowLoopback})
 	}
 	if o.DiscoveryTTL <= 0 {
 		o.DiscoveryTTL = DefaultDiscoveryTTL
