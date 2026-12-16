@@ -13,6 +13,11 @@ import (
 func (a *App) helpCommand(args []string) (code int, done bool) {
 	if args[0] == "help" || args[0] == "--help" || args[0] == "-h" {
 		if args[0] == "help" && len(args) > 1 && args[1] != "-h" && args[1] != "--help" {
+			if args[1] == "help" {
+				a.commandHelp(command{Command: spec.Command{Name: "help", Usage: "help [command]",
+					Help: "Show help for cadenza or one of its commands.", Example: "help share"}})
+				return 0, true
+			}
 			cmd, ok := commands()[args[1]]
 			if !ok {
 				a.unknownCommand(args[1])
@@ -29,7 +34,7 @@ func (a *App) helpCommand(args []string) (code int, done bool) {
 		a.unknownCommand(args[0])
 		return spec.ExitError, true
 	}
-	if helpRequested(args[1:]) {
+	if helpRequested(cmd.Command, args[1:]) {
 		a.commandHelp(cmd)
 		return 0, true
 	}
@@ -41,15 +46,32 @@ func (a *App) unknownCommand(name string) {
 	a.usage()
 }
 
-// helpRequested reports whether args asks for help with -h or --help before
-// a "--" separator.
-func helpRequested(args []string) bool {
-	for _, arg := range args {
-		if arg == "--" {
+// helpRequested reports whether args asks for help with -h or --help as a
+// flag before any positional argument. It skips the values of value-taking
+// flags so a title or text that happens to be "-h" is not help.
+func helpRequested(c spec.Command, args []string) bool {
+	valued := map[string]bool{}
+	for _, f := range spec.GlobalFlags {
+		if f.Value {
+			valued[f.Name] = true
+		}
+	}
+	for _, f := range c.Flags {
+		if f.Value {
+			valued[f.Name] = true
+		}
+	}
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		if arg == "--" || !strings.HasPrefix(arg, "-") || arg == "-" {
 			return false
 		}
 		if arg == "-h" || arg == "--help" {
 			return true
+		}
+		name := strings.TrimLeft(arg, "-")
+		if valued[name] {
+			i++ // skip the flag's value
 		}
 	}
 	return false

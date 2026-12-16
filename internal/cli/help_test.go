@@ -2,10 +2,14 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
 func newHelpApp(t *testing.T) (*App, *bytes.Buffer, *bytes.Buffer, string) {
@@ -95,5 +99,42 @@ func TestHelpSubcommandPrintsCommandHelp(t *testing.T) {
 	a2, stdout2, _, _ := newHelpApp(t)
 	if code := a2.Run([]string{"share", "-h"}); code != 0 || stdout2.String() != out {
 		t.Fatalf("share -h differs from help share (exit %d):\n%s", code, stdout2.String())
+	}
+}
+
+func TestHelpForHelp(t *testing.T) {
+	a, stdout, stderr, _ := newHelpApp(t)
+	if code := a.Run([]string{"help", "help"}); code != 0 {
+		t.Fatalf("help help: exit %d, stderr %s", code, stderr.String())
+	}
+	out := stdout.String()
+	for _, want := range []string{"cadenza help", "Usage:", "cadenza help [command]", "Example:", "cadenza help share", "Exit codes:"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("help help lacks %q:\n%s", want, out)
+		}
+	}
+}
+
+// "-h" as a flag value or as positional text is data, not a help request.
+func TestDashHAsValueOrTextIsData(t *testing.T) {
+	w := newWorld(t)
+	w.login()
+	w.writeFile("a.html", []byte("<p>x"))
+	show := w.mustRun("post", "--title", "-h", "a.html")
+	view, _ := w.Library.ThreadView(context.Background(), w.owner, show["thread"].(string))
+	if view.Thread.Title != "-h" {
+		t.Fatalf("post title = %q, want -h", view.Thread.Title)
+	}
+	rep, err := w.Library.AddReply(context.Background(), w.owner, library.ReplyInput{PostID: show["post"].(string),
+		Kind: spec.ReplyComment, Text: "move left", Spot: &library.Spot{X: 0.1, Y: 0.2}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out := w.mustRun("reply", rep.ReplyID, "-h"); out["ok"] != true {
+		t.Fatalf("reply -h = %v", out)
+	}
+	view, _ = w.Library.ThreadView(context.Background(), w.owner, show["thread"].(string))
+	if view.Replies[0].AgentReply != "-h" {
+		t.Fatalf("agent reply = %q, want -h", view.Replies[0].AgentReply)
 	}
 }
