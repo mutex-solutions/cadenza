@@ -17,6 +17,7 @@ export function ShareDialog({
   title,
   link,
   version,
+  latest,
   onClose,
 }: {
   id: string;
@@ -24,6 +25,8 @@ export function ShareDialog({
   link: string;
   /** The round on screen; omitted when the artifact has no selected round. */
   version?: number;
+  /** The number of published versions, for showing which round is shared. */
+  latest?: number;
   onClose: () => void;
 }) {
   const { client } = useServices();
@@ -40,8 +43,13 @@ export function ShareDialog({
   return (
     <Dialog title="Share" onClose={onClose}>
       <p className="cz-hint">Send “{title}” to a person, or make a read-only public link.</p>
+      {version !== undefined && latest !== undefined && latest > 0 ? (
+        <p className="cz-hint">
+          Sharing version {version} of {latest}
+        </p>
+      ) : null}
       <OwnLink link={link} />
-      <PublicLinkForm id={id} hosts={hosts} version={version} onDone={load} />
+      <PublicLinkForm id={id} hosts={hosts} version={version} latest={latest} onDone={load} />
       <SendForm id={id} hosts={hosts} version={version} onDone={load} />
       {copies.length > 0 && (
         <ul className="cz-copies" aria-label="Copies you sent">

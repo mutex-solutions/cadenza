@@ -49,7 +49,7 @@ describe("reading an artifact", () => {
     const v = threadView("t1");
     const p1 = v.posts[0]!;
     const { f } = openArtifact(
-      { ...v, posts: [p1, { ...p1, id: "p_2", seq: 2, title: "Second", attachments: [] }] },
+      { ...v, thread: { ...v.thread, posts: 2 }, posts: [p1, { ...p1, id: "p_2", seq: 2, title: "Second", attachments: [] }] },
       {
         "GET /v1/share-hosts": () => ({
           body: {
@@ -81,6 +81,8 @@ describe("reading an artifact", () => {
     key("[");
     key("s");
     const dialog = await screen.findByRole("dialog", { name: "Share" });
+    expect(within(dialog).getByText("Sharing version 1 of 2")).toBeTruthy();
+    expect((within(dialog).getByRole("checkbox", { name: /Keep in sync/ }) as HTMLInputElement).disabled).toBe(true);
     fireEvent.click(await within(dialog).findByRole("button", { name: "Publish a copy" }));
     await waitFor(() => expect(f.of("POST", "/v1/artifacts/t1/copies")[0]?.body).toMatchObject({ host_id: "h1", version: 1 }));
   });
