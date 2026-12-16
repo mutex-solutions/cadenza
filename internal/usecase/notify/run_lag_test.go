@@ -19,6 +19,9 @@ import (
 type lagRepo struct {
 	notifydomain.Repo
 	claimed chan int64
+	// before runs inside ClaimEvent, before claimed receives seq; a test uses
+	// it to stall one owner's worker.
+	before func(seq int64)
 }
 
 func (r *lagRepo) GetNotifySettings(context.Context, kernel.OwnerID) (json.RawMessage, error) {
@@ -26,6 +29,9 @@ func (r *lagRepo) GetNotifySettings(context.Context, kernel.OwnerID) (json.RawMe
 }
 
 func (r *lagRepo) ClaimEvent(_ context.Context, _ kernel.OwnerID, seq int64, _ time.Time) (bool, error) {
+	if r.before != nil {
+		r.before(seq)
+	}
 	r.claimed <- seq
 	return true, nil
 }
@@ -119,4 +125,75 @@ func TestNotificationsCatchUpFromTheLogAfterBusLag(t *testing.T) {
 			t.Fatalf("event %d was dropped: %v", seq, seen)
 		}
 	}
+}
+
+// A catch-up replay for one owner more than ownerQueue events long waits for
+// its blocked worker instead of dropping the overflow while advancing the
+// cursor.
+func TestNotificationsCatchUpWaitsForABlockedOwner(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	const total = 200
+	bus := eventlog.NewBus(0)
+	sub := bus.Subscribe(1)
+	events := &lagEvents{}
+	for seq := int64(1); seq <= total; seq++ {
+		e := eventlogdomain.Event{Owner: "o_1", Kind: eventlogdomain.EventDeviceSignedIn}
+		events.events = append(events.events, eventlogdomain.Event{Seq: seq, Owner: "o_1", Kind: eventlogdomain.EventDeviceSignedIn})
+		batch := bus.Batch()
+		if _, err := batch.Append(ctx, fixedSeq(seq), e); err != nil {
+			t.Fatal(err)
+		}
+		batch.Commit()
+	}
+	blocked, release := make(chan struct{}), make(chan struct{})
+	repo := &lagRepo{claimed: make(chan int64, total+16)}
+	repo.before = func(seq int64) {
+		if seq == 1 {
+			close(blocked)
+			<-release
+		}
+	}
+	svc := NewService(Deps{Repo: repo, Events: events, Clock: kernel.SystemClock{},
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	d := &dispatcher{s: svc, queues: map[kernel.OwnerID]chan eventlogdomain.Event{}}
+	done := make(chan struct{})
+	go func() {
+		d.follow(ctx, bus, sub)
+		close(done)
+	}()
+	select {
+	case <-blocked:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the first replayed event did not reach the worker")
+	}
+	// Let the worker run: the catch-up must deliver every event despite the
+	// owner's queue being far smaller than the replay.
+	close(release)
+	seen := map[int64]bool{}
+	deadline := time.After(10 * time.Second)
+	for len(seen) < total {
+		select {
+		case seq := <-repo.claimed:
+			seen[seq] = true
+		case <-deadline:
+			t.Fatalf("claimed %d of %d events; missing %v", len(seen), total, missing(seen, total))
+		}
+	}
+	cancel()
+	<-done
+	d.wg.Wait()
+	if len(seen) != total {
+		t.Fatalf("claimed %d of %d events", len(seen), total)
+	}
+}
+
+func missing(seen map[int64]bool, total int) []int64 {
+	var out []int64
+	for seq := int64(1); seq <= int64(total); seq++ {
+		if !seen[seq] {
+			out = append(out, seq)
+		}
+	}
+	return out
 }

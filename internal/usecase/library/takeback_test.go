@@ -92,6 +92,87 @@ func TestTakeBackRevokesReplyGrants(t *testing.T) {
 	}
 }
 
+// Two replies attach the same artifact to one machine. Taking back the first
+// keeps the machine's access for the second; taking back the second revokes
+// the grant.
+func TestTakeBackOneReplyKeepsGrantForAnother(t *testing.T) {
+	f := setup(t)
+	up := f.upload(t, "Brand guide", "guide")
+	postID := firstPostID(t, f, f.post(t, "Checkout"))
+	firstID := replyAttaching(t, f, postID, "first", up.ArtifactID)
+	secondID := replyAttaching(t, f, postID, "second", up.ArtifactID)
+	if !readable(t, f, f.a, up.ArtifactID, kernel.KindForbidden) {
+		t.Fatal("the replies' grant opens the artifact")
+	}
+	grantID := onlyGrantID(t, f)
+	if err := f.Library.TakeBack(ctx, f.owner, firstID); err != nil {
+		t.Fatal(err)
+	}
+	if !readable(t, f, f.a, up.ArtifactID, kernel.KindForbidden) {
+		t.Fatal("the second reply still needs the grant")
+	}
+	if got := onlyGrantID(t, f); got != grantID {
+		t.Fatalf("the shared grant changed from %s to %s", grantID, got)
+	}
+	if hasRevokedEvent(t, f, grantID) {
+		t.Fatal("taking back the first reply must not revoke the grant")
+	}
+	if err := f.Library.TakeBack(ctx, f.owner, secondID); err != nil {
+		t.Fatal(err)
+	}
+	if readable(t, f, f.a, up.ArtifactID, kernel.KindForbidden) {
+		t.Fatal("taking back the last reply revokes the grant")
+	}
+	if gs, err := f.Permission.Grants(ctx, f.owner); err != nil || len(gs.Grants) != 0 {
+		t.Fatalf("the grant is gone: %+v %v", gs, err)
+	}
+	if !hasRevokedEvent(t, f, grantID) {
+		t.Fatal("the final take-back revokes the grant with its event")
+	}
+}
+
+func firstPostID(t *testing.T, f *fixture, thread string) string {
+	t.Helper()
+	view, err := f.Library.ThreadView(ctx, f.owner, thread)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return view.Posts[0].ID
+}
+
+func replyAttaching(t *testing.T, f *fixture, postID, text, artifact string) string {
+	t.Helper()
+	out, err := f.Library.AddReply(ctx, f.owner, library.ReplyInput{PostID: postID, Kind: librarydomain.ReplyNote,
+		Text: text, Artifacts: []string{artifact}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out.ReplyID
+}
+
+func onlyGrantID(t *testing.T, f *fixture) string {
+	t.Helper()
+	gs, err := f.Permission.Grants(ctx, f.owner)
+	if err != nil || len(gs.Grants) != 1 {
+		t.Fatalf("want one grant: %+v %v", gs, err)
+	}
+	return gs.Grants[0].ID
+}
+
+func hasRevokedEvent(t *testing.T, f *fixture, grantID string) bool {
+	t.Helper()
+	evs, err := f.Store.Events().ListEvents(ctx, f.owner, 0, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range evs {
+		if e.Kind == eventlogdomain.EventAccessRevoked && e.RefID == grantID {
+			return true
+		}
+	}
+	return false
+}
+
 // Once the agent acknowledges an answer (as `cadenza wait` does after
 // saving its files) or its inbox, it is picked up and can't be taken back.
 func TestTakeBackAfterPickUpIsRefused(t *testing.T) {

@@ -44,6 +44,11 @@ ON CONFLICT (owner_id, artifact_id, scope, subject_id) DO NOTHING;
 -- name: GetGrant :one
 SELECT * FROM grants WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 
+-- name: GrantBySubject :one
+SELECT * FROM grants
+WHERE owner_id = sqlc.arg(owner_id) AND artifact_id = sqlc.arg(artifact_id)
+  AND scope = sqlc.arg(scope) AND subject_id = sqlc.arg(subject_id);
+
 -- name: DeleteGrant :exec
 DELETE FROM grants WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 
@@ -52,13 +57,27 @@ SELECT * FROM grants
 WHERE owner_id = sqlc.arg(owner_id) AND (CAST(sqlc.arg(artifact_id) AS TEXT) = '' OR artifact_id = sqlc.arg(artifact_id))
 ORDER BY created_at, id;
 
--- name: ReplyGrantsFor :many
-SELECT * FROM grants
-WHERE owner_id = sqlc.arg(owner_id) AND origin = 'reply' AND reply_id = sqlc.arg(reply_id)
-ORDER BY created_at, id;
+-- name: LinkReplyGrant :exec
+INSERT INTO reply_grants (owner_id, reply_id, grant_id)
+VALUES (sqlc.arg(owner_id), sqlc.arg(reply_id), sqlc.arg(grant_id))
+ON CONFLICT (owner_id, reply_id, grant_id) DO NOTHING;
 
--- name: DeleteReplyGrantsFor :exec
-DELETE FROM grants WHERE owner_id = sqlc.arg(owner_id) AND origin = 'reply' AND reply_id = sqlc.arg(reply_id);
+-- name: ReplyGrantsFor :many
+SELECT g.id, g.owner_id, g.artifact_id, g.scope, g.subject_id, g.origin, g.request_id, g.created_at, g.reply_id
+FROM reply_grants rg
+JOIN grants g ON g.owner_id = rg.owner_id AND g.id = rg.grant_id
+WHERE rg.owner_id = sqlc.arg(owner_id) AND rg.reply_id = sqlc.arg(reply_id)
+ORDER BY g.created_at, g.id;
+
+-- name: DeleteReplyGrantLinks :exec
+DELETE FROM reply_grants WHERE owner_id = sqlc.arg(owner_id) AND reply_id = sqlc.arg(reply_id);
+
+-- name: GrantReplyLinkCount :one
+SELECT CAST(COUNT(*) AS BIGINT) FROM reply_grants
+WHERE owner_id = sqlc.arg(owner_id) AND grant_id = sqlc.arg(grant_id);
+
+-- name: DeleteGrantReplyLinks :exec
+DELETE FROM reply_grants WHERE owner_id = sqlc.arg(owner_id) AND grant_id = sqlc.arg(grant_id);
 
 -- name: CreateAccessRequest :exec
 INSERT INTO access_requests (id, owner_id, artifact_id, session_id, machine_id, reason, status, created_at, expires_at, decided_at)

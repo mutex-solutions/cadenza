@@ -103,12 +103,12 @@ func (s *Service) grantForReply(ctx context.Context, r Repo, rec *recorder, a *T
 	if err != nil {
 		return err
 	}
-	err = r.CreateGrant(ctx, g)
-	if kernel.Is(err, kernel.KindConflict) {
-		return nil
-	}
+	created, err := r.GrantForReply(ctx, g)
 	if err != nil {
 		return err
+	}
+	if !created {
+		return nil
 	}
 	_, err = rec.add(ctx, ownerEvent(a.Owner, eventlogdomain.EventAccessGranted, a, g.ID, now))
 	return err

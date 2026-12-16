@@ -118,6 +118,11 @@ func (r *repo) EndArtifactAccess(ctx context.Context, owner kernel.OwnerID, arti
 	if err := r.q.DeleteArtifactGrants(ctx, db.DeleteArtifactGrantsParams{OwnerID: o, ArtifactID: artifactID}); err != nil {
 		return nil, wrap(err, "remove the artifact's grants")
 	}
+	for _, id := range grants {
+		if err := r.q.DeleteGrantReplyLinks(ctx, db.DeleteGrantReplyLinksParams{OwnerID: o, GrantID: id}); err != nil {
+			return nil, wrap(err, "remove the artifact's grant reply links")
+		}
+	}
 	if err := r.q.DeleteArtifactAccess(ctx, db.DeleteArtifactAccessParams{OwnerID: o, ArtifactID: artifactID}); err != nil {
 		return nil, wrap(err, "remove the artifact's rule")
 	}

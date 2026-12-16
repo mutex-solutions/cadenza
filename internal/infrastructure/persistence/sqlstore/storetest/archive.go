@@ -39,8 +39,13 @@ func fillAccount(t *testing.T, s Store) {
 	must(t, r.CreateThread(ctx, th))
 	must(t, r.CreatePost(ctx, &library.Post{ID: kernel.NewID("p"), Owner: owner, ThreadID: th.ID, Seq: 1, Title: "t", SessionID: sID,
 		RetryID: "r1", CreatedAt: t0, Files: []string{sha('f')}}))
-	must(t, r.CreateReply(ctx, &library.Reply{ID: kernel.NewID("r"), Owner: owner, ThreadID: th.ID, SessionID: sID,
+	repID := kernel.NewID("r")
+	must(t, r.CreateReply(ctx, &library.Reply{ID: repID, Owner: owner, ThreadID: th.ID, SessionID: sID,
 		Kind: librarydomain.ReplyNote, Text: "nice", CreatedAt: t0}))
+	replyGrant, err := permissiondomain.NewGrant(permissiondomain.GrantSpec{Owner: owner, ArtifactID: th.ID,
+		Scope: permissiondomain.ScopeMachine, SubjectID: mID, Origin: permissiondomain.OriginReply, ReplyID: repID}, t0)
+	must(t, err)
+	must(t, s.Permission().CreateGrant(ctx, replyGrant))
 	must(t, s.Files().SaveFile(ctx, fileRecord(sha('f'), 42)))
 	must(t, s.Permission().SetLevel(ctx, owner, permissiondomain.LevelOwnWork, t0))
 	must(t, s.Catalog().CreateTemplate(ctx, &catalogdomain.Stored{Owner: owner, Name: "mine", Version: 1, Source: "custom",

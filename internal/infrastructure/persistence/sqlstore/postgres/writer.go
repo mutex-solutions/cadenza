@@ -54,9 +54,13 @@ func (s *Store) claimWriter(ctx context.Context, every time.Duration, wake <-cha
 	if err != nil {
 		return nil, fmt.Errorf("claim database: %w", err)
 	}
+	if s.writerFence == nil {
+		s.writerFence = &writerFence{}
+	}
+	s.writerFence.Claim(conn.PID())
 	monitorCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	c := &writerClaim{
-		cancel: cancel, conn: conn, every: every, wake: wake,
+		cancel: cancel, conn: conn, every: every, wake: wake, fence: s.writerFence,
 		lost: make(chan error, 1), done: make(chan struct{}),
 		timeout: writerCheckTimeout, attempts: writerReconnectAttempts, pause: writerReconnectPause,
 		ping: func(ctx context.Context, conn heldConn) error { return conn.PingContext(ctx) },
@@ -75,7 +79,7 @@ func (s *Store) claimWriter(ctx context.Context, every time.Duration, wake <-cha
 }
 
 // takeWriterConn opens a connection and tries to take the writer lock on it.
-func (s *Store) takeWriterConn(ctx context.Context) (*sql.Conn, error) {
+func (s *Store) takeWriterConn(ctx context.Context) (heldConn, error) {
 	conn, err := s.p.Write.Conn(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("connect: %w", err)
@@ -87,14 +91,28 @@ func (s *Store) takeWriterConn(ctx context.Context) (*sql.Conn, error) {
 	if !got {
 		return nil, errors.Join(sqlstore.OtherWriterError(), conn.Close())
 	}
-	return conn, nil
+	var pid int32
+	if err := conn.QueryRowContext(ctx, "SELECT pg_backend_pid()").Scan(&pid); err != nil {
+		return nil, errors.Join(fmt.Errorf("read the writer connection's backend pid: %w", err), conn.Close())
+	}
+	return &lockConn{Conn: conn, pid: pid}, nil
 }
+
+// lockConn is the dedicated connection holding the advisory lock, with the
+// backend PID that pg_locks names as its holder.
+type lockConn struct {
+	*sql.Conn
+	pid int32
+}
+
+func (c *lockConn) PID() int32 { return c.pid }
 
 // heldConn is the dedicated connection holding the advisory lock.
 type heldConn interface {
 	PingContext(context.Context) error
 	ExecContext(context.Context, string, ...any) (sql.Result, error)
 	Close() error
+	PID() int32
 }
 
 // writerClaim is one held writer lock and the goroutine watching its
@@ -111,6 +129,7 @@ type writerClaim struct {
 	ping      func(context.Context, heldConn) error
 	reconnect func(context.Context) (heldConn, error)
 	wait      func(context.Context, time.Duration) error
+	fence     sqlstore.WriterFence
 
 	mu         sync.Mutex
 	conn       heldConn
@@ -163,6 +182,9 @@ func (c *writerClaim) renew(parent context.Context) error {
 	if parent.Err() != nil {
 		return parent.Err()
 	}
+	if c.fence != nil {
+		c.fence.Unconfirmed()
+	}
 	c.mu.Lock()
 	if c.conn == conn {
 		c.conn = nil
@@ -187,6 +209,9 @@ func (c *writerClaim) renew(parent context.Context) error {
 			}
 			c.conn = newConn
 			c.mu.Unlock()
+			if c.fence != nil {
+				c.fence.Claim(newConn.PID())
+			}
 			return nil
 		}
 		if parent.Err() != nil {
@@ -217,6 +242,9 @@ func (c *writerClaim) release() error {
 	c.once.Do(func() {
 		c.cancel()
 		<-c.done
+		if c.fence != nil {
+			c.fence.Unconfirmed()
+		}
 		c.mu.Lock()
 		conn := c.conn
 		c.conn = nil

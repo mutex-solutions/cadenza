@@ -286,6 +286,20 @@ func (q *Queries) DeleteGrant(ctx context.Context, arg DeleteGrantParams) error 
 	return err
 }
 
+const deleteGrantReplyLinks = `-- name: DeleteGrantReplyLinks :exec
+DELETE FROM reply_grants WHERE owner_id = $1 AND grant_id = $2
+`
+
+type DeleteGrantReplyLinksParams struct {
+	OwnerID string
+	GrantID string
+}
+
+func (q *Queries) DeleteGrantReplyLinks(ctx context.Context, arg DeleteGrantReplyLinksParams) error {
+	_, err := q.db.ExecContext(ctx, deleteGrantReplyLinks, arg.OwnerID, arg.GrantID)
+	return err
+}
+
 const deleteMachineGrants = `-- name: DeleteMachineGrants :exec
 DELETE FROM grants
 WHERE grants.owner_id = $1 AND ((grants.scope = 'machine' AND grants.subject_id = $2)
@@ -317,17 +331,17 @@ func (q *Queries) DeleteMute(ctx context.Context, arg DeleteMuteParams) error {
 	return err
 }
 
-const deleteReplyGrantsFor = `-- name: DeleteReplyGrantsFor :exec
-DELETE FROM grants WHERE owner_id = $1 AND origin = 'reply' AND reply_id = $2
+const deleteReplyGrantLinks = `-- name: DeleteReplyGrantLinks :exec
+DELETE FROM reply_grants WHERE owner_id = $1 AND reply_id = $2
 `
 
-type DeleteReplyGrantsForParams struct {
+type DeleteReplyGrantLinksParams struct {
 	OwnerID string
 	ReplyID string
 }
 
-func (q *Queries) DeleteReplyGrantsFor(ctx context.Context, arg DeleteReplyGrantsForParams) error {
-	_, err := q.db.ExecContext(ctx, deleteReplyGrantsFor, arg.OwnerID, arg.ReplyID)
+func (q *Queries) DeleteReplyGrantLinks(ctx context.Context, arg DeleteReplyGrantLinksParams) error {
+	_, err := q.db.ExecContext(ctx, deleteReplyGrantLinks, arg.OwnerID, arg.ReplyID)
 	return err
 }
 
@@ -452,6 +466,75 @@ func (q *Queries) GetMute(ctx context.Context, arg GetMuteParams) (Mute, error) 
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const grantBySubject = `-- name: GrantBySubject :one
+SELECT id, owner_id, artifact_id, scope, subject_id, origin, request_id, created_at, reply_id FROM grants
+WHERE owner_id = $1 AND artifact_id = $2
+  AND scope = $3 AND subject_id = $4
+`
+
+type GrantBySubjectParams struct {
+	OwnerID    string
+	ArtifactID string
+	Scope      string
+	SubjectID  string
+}
+
+func (q *Queries) GrantBySubject(ctx context.Context, arg GrantBySubjectParams) (Grant, error) {
+	row := q.db.QueryRowContext(ctx, grantBySubject,
+		arg.OwnerID,
+		arg.ArtifactID,
+		arg.Scope,
+		arg.SubjectID,
+	)
+	var i Grant
+	err := row.Scan(
+		&i.ID,
+		&i.OwnerID,
+		&i.ArtifactID,
+		&i.Scope,
+		&i.SubjectID,
+		&i.Origin,
+		&i.RequestID,
+		&i.CreatedAt,
+		&i.ReplyID,
+	)
+	return i, err
+}
+
+const grantReplyLinkCount = `-- name: GrantReplyLinkCount :one
+SELECT CAST(COUNT(*) AS BIGINT) FROM reply_grants
+WHERE owner_id = $1 AND grant_id = $2
+`
+
+type GrantReplyLinkCountParams struct {
+	OwnerID string
+	GrantID string
+}
+
+func (q *Queries) GrantReplyLinkCount(ctx context.Context, arg GrantReplyLinkCountParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, grantReplyLinkCount, arg.OwnerID, arg.GrantID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const linkReplyGrant = `-- name: LinkReplyGrant :exec
+INSERT INTO reply_grants (owner_id, reply_id, grant_id)
+VALUES ($1, $2, $3)
+ON CONFLICT (owner_id, reply_id, grant_id) DO NOTHING
+`
+
+type LinkReplyGrantParams struct {
+	OwnerID string
+	ReplyID string
+	GrantID string
+}
+
+func (q *Queries) LinkReplyGrant(ctx context.Context, arg LinkReplyGrantParams) error {
+	_, err := q.db.ExecContext(ctx, linkReplyGrant, arg.OwnerID, arg.ReplyID, arg.GrantID)
+	return err
 }
 
 const listGrants = `-- name: ListGrants :many
@@ -875,9 +958,11 @@ func (q *Queries) PolicyRows(ctx context.Context, arg PolicyRowsParams) ([]Polic
 }
 
 const replyGrantsFor = `-- name: ReplyGrantsFor :many
-SELECT id, owner_id, artifact_id, scope, subject_id, origin, request_id, created_at, reply_id FROM grants
-WHERE owner_id = $1 AND origin = 'reply' AND reply_id = $2
-ORDER BY created_at, id
+SELECT g.id, g.owner_id, g.artifact_id, g.scope, g.subject_id, g.origin, g.request_id, g.created_at, g.reply_id
+FROM reply_grants rg
+JOIN grants g ON g.owner_id = rg.owner_id AND g.id = rg.grant_id
+WHERE rg.owner_id = $1 AND rg.reply_id = $2
+ORDER BY g.created_at, g.id
 `
 
 type ReplyGrantsForParams struct {

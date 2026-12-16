@@ -408,6 +408,12 @@ type Reply struct {
 	Artifacts    string
 }
 
+type ReplyGrant struct {
+	OwnerID string
+	ReplyID string
+	GrantID string
+}
+
 type Report struct {
 	ID               string
 	Reason           string
