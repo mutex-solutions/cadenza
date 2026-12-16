@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeServices, renderWith } from "../../../app/test/helpers.tsx";
 import SettingsPage from "../SettingsPage.tsx";
 import { machine, session, settingsRoutes } from "./fixtures.ts";
@@ -49,6 +49,56 @@ describe("Settings → Machines", () => {
     expect(await screen.findByText(/dev-laptop is paired/)).toBeTruthy();
     expect(f.of("POST", "/v1/pair/approve")[0]!.body).toEqual({ code: "9A9-QFP", name: "dev-laptop" });
     expect(window.location.search).toBe("");
+  });
+
+  it("lists a machine waiting on this network and approves it after a click", async () => {
+    const waiting = { id: "pr_1", code: "KQ7-4XM", name: "Build box", hostname: "build-01.lan", expires_at: 9e12 };
+    const { services, f } = makeServices(
+      settingsRoutes({
+        "GET /v1/discover/pending": () => ({ body: { pending: [waiting] } }),
+        "POST /v1/pair/approve": () => ({ body: { machine_id: "m_2", name: "Build box" } }),
+      }),
+    );
+    renderWith(<SettingsPage params={{}} />, services);
+    fireEvent.click(await screen.findByRole("button", { name: "+ Pair a machine" }));
+    const dialog = await screen.findByRole("dialog", { name: "Pair a machine" });
+    expect(within(dialog).getByRole("heading", { name: "Waiting on this network" })).toBeTruthy();
+    const list = within(dialog).getByRole("list", { name: "Waiting on this network" });
+    expect(await within(list).findByText("Build box")).toBeTruthy();
+    expect(within(list).getByText(/build-01\.lan/)).toBeTruthy();
+    expect(within(list).getByText("KQ7-4XM").className).toContain("mono");
+    expect(document.activeElement).toBe(within(dialog).getByLabelText("Code"));
+    fireEvent.click(within(list).getByRole("button", { name: "Approve Build box" }));
+    expect(await screen.findByText(/Build box is paired/)).toBeTruthy();
+    expect(f.of("POST", "/v1/pair/approve")[0]!.body).toEqual({ code: "KQ7-4XM", name: "Build box" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("refreshes the waiting list while the dialog is open", async () => {
+    vi.useFakeTimers();
+    let pending: unknown[] = [];
+    const { services, f } = makeServices(settingsRoutes({ "GET /v1/discover/pending": () => ({ body: { pending } }) }));
+    const view = renderWith(<SettingsPage params={{}} />, services);
+    try {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      fireEvent.click(screen.getByRole("button", { name: "+ Pair a machine" }));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(f.of("GET", "/v1/discover/pending")).toHaveLength(1);
+      pending = [{ id: "pr_2", code: "AAA-BBB", name: "vm-04", hostname: "vm-04", expires_at: 9e12 }];
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2000);
+      });
+      expect(screen.getByText("AAA-BBB")).toBeTruthy();
+      expect(f.of("GET", "/v1/discover/pending").length).toBeGreaterThanOrEqual(2);
+    } finally {
+      view.unmount();
+      vi.clearAllTimers();
+      vi.useRealTimers();
+    }
   });
 
   it("shows the server's error for a wrong code", async () => {
