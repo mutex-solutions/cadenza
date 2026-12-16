@@ -1,0 +1,64 @@
+# Fold open (test guide ph-fold, 884 dp wide): an artifact opens full width,
+# the sidebar icon (with the needs-you count) shows the library beside it and
+# hides it again; picking a row in the sidebar opens it beside the list.
+# android.sh runs fold-* flows with the screen set to 1768x2208 at 320 dpi.
+# Inputs: SERVER_URL, PASSWORD.
+appId: dev.cadenza.app
+---
+- runFlow: steps/sign-in.yaml
+- runFlow:
+    file: steps/open-artifact.yaml
+    env:
+      ARTIFACT: "Checkout tests"
+# Hidden by default: no Back, the sidebar icon instead.
+- assertNotVisible:
+    id: "back"
+- assertNotVisible:
+    id: "library"
+- tapOn: "Show the library.*"
+- extendedWaitUntil:
+    visible:
+      id: "library"
+    timeout: 5000
+- assertVisible:
+    id: "artifact-title"
+    text: "Checkout tests"
+# A row found in the sidebar opens beside it, and the sidebar stays.
+- runFlow:
+    when:
+      visible: "Clear"
+    commands:
+      - tapOn: "Clear"
+- tapOn:
+    id: "search"
+- eraseText: 60
+- inputText: "job queue"
+- hideKeyboard
+- tapOn:
+    text: "(★ )?Pick a job queue"
+    below:
+      id: "chip-filter"
+- extendedWaitUntil:
+    visible:
+      id: "artifact-title"
+      text: "Pick a job queue"
+    timeout: 15000
+- assertVisible:
+    id: "library"
+- tapOn: "Hide the sidebar.*"
+- extendedWaitUntil:
+    notVisible:
+      id: "library"
+    timeout: 5000
+# A swipe from the left edge shows it again, and opens no row.
+- swipe:
+    start: "4%, 50%"
+    end: "40%, 50%"
+    duration: 400
+- extendedWaitUntil:
+    visible:
+      id: "library"
+    timeout: 5000
+- assertVisible:
+    id: "artifact-title"
+    text: "(★ )?Pick a job queue"

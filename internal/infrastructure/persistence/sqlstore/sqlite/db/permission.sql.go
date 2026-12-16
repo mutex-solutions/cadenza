@@ -41,6 +41,25 @@ func (q *Queries) CloseMachineRequests(ctx context.Context, arg CloseMachineRequ
 	return err
 }
 
+const closeMachineRules = `-- name: CloseMachineRules :exec
+UPDATE artifact_access SET rule = 'owner', machine_id = ''
+WHERE owner_id = ?1 AND rule = 'machine' AND machine_id = ?2
+`
+
+type CloseMachineRulesParams struct {
+	OwnerID   string
+	MachineID string
+}
+
+// CloseMachineRules makes rules naming a removed machine owner-only. The rule
+// covered no other machine, and resetting it to follow the level would widen
+// access to every agent the level allows. Hidden is kept: it is the owner's
+// separate choice.
+func (q *Queries) CloseMachineRules(ctx context.Context, arg CloseMachineRulesParams) error {
+	_, err := q.db.ExecContext(ctx, closeMachineRules, arg.OwnerID, arg.MachineID)
+	return err
+}
+
 const closeSessionRequests = `-- name: CloseSessionRequests :exec
 UPDATE access_requests SET status = 'expired'
 WHERE owner_id = ?1 AND session_id = ?2 AND status = 'open'
@@ -250,21 +269,6 @@ type DeleteArtifactAccessParams struct {
 
 func (q *Queries) DeleteArtifactAccess(ctx context.Context, arg DeleteArtifactAccessParams) error {
 	_, err := q.db.ExecContext(ctx, deleteArtifactAccess, arg.OwnerID, arg.ArtifactID)
-	return err
-}
-
-const deleteDefaultMachineRules = `-- name: DeleteDefaultMachineRules :exec
-DELETE FROM artifact_access
-WHERE owner_id = ?1 AND rule = 'machine' AND machine_id = ?2 AND hidden = 0
-`
-
-type DeleteDefaultMachineRulesParams struct {
-	OwnerID   string
-	MachineID string
-}
-
-func (q *Queries) DeleteDefaultMachineRules(ctx context.Context, arg DeleteDefaultMachineRulesParams) error {
-	_, err := q.db.ExecContext(ctx, deleteDefaultMachineRules, arg.OwnerID, arg.MachineID)
 	return err
 }
 
@@ -744,7 +748,6 @@ type MachineRulesParams struct {
 }
 
 // MachineRules lists artifact rules naming a machine that is removed next.
-// Hidden is kept when the rule is cleared: it is the owner's separate choice.
 func (q *Queries) MachineRules(ctx context.Context, arg MachineRulesParams) ([]string, error) {
 	rows, err := q.db.QueryContext(ctx, machineRules, arg.OwnerID, arg.MachineID)
 	if err != nil {
@@ -913,21 +916,6 @@ func (q *Queries) ReplyGrantsFor(ctx context.Context, arg ReplyGrantsForParams) 
 		return nil, err
 	}
 	return items, nil
-}
-
-const resetMachineRules = `-- name: ResetMachineRules :exec
-UPDATE artifact_access SET rule = 'follow', machine_id = ''
-WHERE owner_id = ?1 AND rule = 'machine' AND machine_id = ?2
-`
-
-type ResetMachineRulesParams struct {
-	OwnerID   string
-	MachineID string
-}
-
-func (q *Queries) ResetMachineRules(ctx context.Context, arg ResetMachineRulesParams) error {
-	_, err := q.db.ExecContext(ctx, resetMachineRules, arg.OwnerID, arg.MachineID)
-	return err
 }
 
 const saveArtifactAccess = `-- name: SaveArtifactAccess :exec

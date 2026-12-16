@@ -66,9 +66,10 @@ const (
 
 // Statuses of a publish request.
 const (
-	RequestOpen    = "open"
-	RequestAllowed = "allowed"
-	RequestDenied  = "denied"
+	RequestOpen       = "open"
+	RequestPublishing = "publishing" // claimed by an allow; the copy is going out
+	RequestAllowed    = "allowed"
+	RequestDenied     = "denied"
 )
 
 // Limits (R73).

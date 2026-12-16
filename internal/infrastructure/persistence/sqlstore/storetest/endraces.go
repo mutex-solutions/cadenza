@@ -240,8 +240,12 @@ func checkEnded(t *testing.T, s Store, svc raceServices, pairs []racePair, remov
 			t.Fatalf("session %s's key works after the end: %v", p.sessionID, err)
 		}
 		if remove {
-			if set, err := s.Permission().GetArtifactSetting(ctx, owner, p.artifactID); err != nil || set.Rule.MachineID() != "" {
-				t.Fatalf("removed machine %s still named by a rule: %+v %v", p.machineID, set, err)
+			set, err := s.Permission().GetArtifactSetting(ctx, owner, p.artifactID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if set.Rule.MachineID() != "" || (!set.Rule.Follows() && set.Rule.Kind() != permissiondomain.RuleOwnerOnly) {
+				t.Fatalf("removed machine %s left rule %+v, want owner-only or none", p.machineID, set)
 			}
 		}
 	}

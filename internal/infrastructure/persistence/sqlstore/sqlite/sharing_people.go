@@ -190,6 +190,35 @@ func (r *repo) UpdatePublishRequest(ctx context.Context, p *sharingdomain.Publis
 	return nil
 }
 
+// ClaimPublishRequest moves an open request to publishing; false if it was
+// answered or claimed first.
+func (r *repo) ClaimPublishRequest(ctx context.Context, owner kernel.OwnerID, id string, at time.Time) (bool, error) {
+	n, err := r.q.ClaimPublishRequest(ctx, db.ClaimPublishRequestParams{DecidedAt: ms(at), OwnerID: string(owner), ID: id})
+	if err != nil {
+		return false, wrap(err, "claim publish request")
+	}
+	return n > 0, nil
+}
+
+// FinishPublishRequest stores the answer of a claimed request.
+func (r *repo) FinishPublishRequest(ctx context.Context, p *sharingdomain.PublishRequest) error {
+	n, err := r.q.FinishPublishRequest(ctx, db.FinishPublishRequestParams{Status: p.Status, DecidedAt: ms(p.DecidedAt),
+		OwnerID: string(p.Owner), ID: p.ID})
+	if err != nil {
+		return wrap(err, "finish publish request")
+	}
+	if n == 0 {
+		return kernel.Conflict("this request was already answered")
+	}
+	return nil
+}
+
+// ReleasePublishRequest returns a claimed request to open for a retry.
+func (r *repo) ReleasePublishRequest(ctx context.Context, owner kernel.OwnerID, id string) error {
+	_, err := r.q.ReleasePublishRequest(ctx, db.ReleasePublishRequestParams{OwnerID: string(owner), ID: id})
+	return wrap(err, "release publish request")
+}
+
 func (r *repo) ListOpenPublishRequests(ctx context.Context, owner kernel.OwnerID) ([]sharingdomain.PublishRequest, error) {
 	rows, err := r.q.ListOpenPublishRequests(ctx, string(owner))
 	if err != nil {

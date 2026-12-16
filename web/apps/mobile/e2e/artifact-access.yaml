@@ -1,0 +1,46 @@
+# Access request (test guide ask-read): an agent on another machine asks to
+# read an artifact. The card says who, where and its unverified reason;
+# Allow answers one request, Don't allow and mute another.
+# Inputs: SERVER_URL, PASSWORD, ACCESS_TITLE, MUTE_TITLE, ACCESS_REASON (fresh
+# requests from a macbook session).
+appId: dev.cadenza.app
+---
+- runFlow: steps/sign-in.yaml
+- runFlow:
+    file: steps/open-artifact.yaml
+    env:
+      ARTIFACT: ${ACCESS_TITLE}
+- extendedWaitUntil:
+    visible:
+      id: "access-card"
+    timeout: 15000
+- assertVisible: "Codex on macbook wants to read this"
+- assertVisible: "“${ACCESS_REASON}”"
+- assertVisible: "The agent's own words, not checked.*"
+- assertVisible: "Only this session"
+- tapOn:
+    id: "allow"
+- extendedWaitUntil:
+    visible: "Allowed on the machine"
+    timeout: 10000
+- assertNotVisible:
+    id: "access-card"
+- tapOn:
+    id: "back"
+# The second request: Don't allow and mute offers the session or the machine.
+- runFlow:
+    file: steps/open-artifact.yaml
+    env:
+      ARTIFACT: ${MUTE_TITLE}
+- extendedWaitUntil:
+    visible:
+      id: "access-card"
+    timeout: 15000
+- tapOn: "Don't allow and mute"
+- assertVisible: "Mute macbook"
+- tapOn: "Mute this session"
+- extendedWaitUntil:
+    visible: "Not allowed, session muted"
+    timeout: 10000
+- assertNotVisible:
+    id: "access-card"

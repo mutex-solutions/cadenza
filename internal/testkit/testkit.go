@@ -72,12 +72,14 @@ func New(t testing.TB) *Env {
 	e := &Env{Store: st, Clock: kernel.NewFakeClock(Start), Bus: eventlog.NewBus(0), Blobs: NewBlobs(), Push: &Push{Name: "webpush"},
 		BaseURL: "https://cadenza.test"}
 	e.Mail = &Mails{}
-	e.Accounts = e.newAccounts(t, account.Config{PublicURL: e.BaseURL})
+	dropper := files.NewDropper(st.Files(), e.Blobs)
+	e.Accounts = e.newAccounts(t, account.Config{PublicURL: e.BaseURL}, dropper)
 	e.Access = access.NewService(st.Access(), e.Clock, e.Bus)
 	e.SigninMail = &Mail{}
 	e.Signin = access.NewSignin(access.SigninDeps{Store: st.Access(), Clock: e.Clock, Pub: e.Bus, Mailer: e.SigninMail, BaseURL: e.BaseURL, Gate: e.Accounts})
 	e.Access.UseGate(e.Accounts)
 	e.Files = files.NewService(st.Files(), e.Blobs, e.Clock)
+	e.Files.UseDropper(dropper)
 	e.Files.UseQuota(e.Accounts)
 	e.Catalog = catalog.NewService(st.Catalog(), Markdown{}, e.Clock)
 	e.Permission = permission.NewService(permission.Deps{Store: st.Permission(), Artifacts: library.Artifacts{Store: st.Library()},

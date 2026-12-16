@@ -26,6 +26,8 @@ builds:
     binary: cadenza-server
     env:
       - CGO_ENABLED=0
+    flags:
+      - -tags=nodynamic
     goos: [linux, darwin]
     goarch: [amd64, arm64]
     ldflags:

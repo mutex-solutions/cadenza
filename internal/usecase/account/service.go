@@ -29,6 +29,7 @@ type Deps struct {
 	Mailer   Mailer
 	Archive  Archive
 	Blobs    Blobs
+	Sweeper  BlobSweeper
 	Remover  Remover
 	Clock    kernel.Clock
 	Config   Config

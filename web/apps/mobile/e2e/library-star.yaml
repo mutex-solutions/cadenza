@@ -1,0 +1,43 @@
+# Star (test guide lib-star): long-press → Star marks the row ★ and gives the
+# library a ★ chip that filters to starred; Unstar takes it back.
+# Inputs: SERVER_URL, PASSWORD.
+appId: dev.cadenza.app
+---
+- runFlow: steps/sign-in.yaml
+- tapOn:
+    id: "search"
+- inputText: "job queue"
+- hideKeyboard
+# A run that stopped half-way may have left it starred: start unstarred.
+- runFlow:
+    when:
+      visible: "★ Pick a job queue"
+    commands:
+      - longPressOn: "★ Pick a job queue"
+      - tapOn: "Unstar"
+      - extendedWaitUntil:
+          visible: "Pick a job queue"
+          timeout: 10000
+- longPressOn: "Pick a job queue"
+- extendedWaitUntil:
+    visible:
+      id: "row-menu"
+    timeout: 5000
+- tapOn: "Star"
+- extendedWaitUntil:
+    visible: "★ Pick a job queue"
+    timeout: 10000
+# Clear the search: the ★ chip filters to what is starred.
+- tapOn: "Clear"
+- tapOn: "Starred, \\d+"
+- assertVisible: "Starred ×"
+- assertVisible: "★ Pick a job queue"
+- assertNotVisible: "Checkout tests"
+# Undo it: Unstar from the same menu.
+- longPressOn: "★ Pick a job queue"
+- tapOn: "Unstar"
+- extendedWaitUntil:
+    notVisible: "★ Pick a job queue"
+    timeout: 10000
+- tapOn: "Clear"
+- assertVisible: "Filter ▾"

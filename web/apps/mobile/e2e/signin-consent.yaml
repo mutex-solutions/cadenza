@@ -1,0 +1,23 @@
+# The consent screen before an app sign-in from a browser link: a signed-in
+# browser that opens a link carrying an app's challenge asks "Sign in the
+# app?" first, since any page can link there; Cancel hands nothing to the
+# app and stays in the browser. Inputs: WEB_URL, PASSWORD, SIGNIN_LINK.
+appId: com.android.chrome
+---
+- runFlow: steps/web-sign-in.yaml
+- openLink:
+    link: ${SIGNIN_LINK}
+    browser: true
+- extendedWaitUntil:
+    visible: "Sign in the app?"
+    timeout: 20000
+- assertVisible: ".*the Cadenza app on this device.*"
+- assertVisible: ".*If you followed a link, cancel.*"
+- assertVisible: "Sign in the app"
+- tapOn: "Cancel"
+- extendedWaitUntil:
+    notVisible: "Sign in the app?"
+    timeout: 10000
+# Still in the browser, and the app was not opened.
+- assertVisible:
+    id: "com.android.chrome:id/url_bar"

@@ -1,0 +1,12 @@
+# Pull to check (test guide ph-basics): pulling the library down checks for
+# new work and says Up to date when done. Inputs: SERVER_URL, PASSWORD.
+appId: dev.cadenza.app
+---
+- runFlow: steps/sign-in.yaml
+- swipe:
+    start: "50%, 35%"
+    end: "50%, 85%"
+    duration: 600
+- extendedWaitUntil:
+    visible: "Up to date"
+    timeout: 15000

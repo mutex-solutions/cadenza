@@ -1,0 +1,39 @@
+# Settings → Notifications (test guide v6-notify): which kinds notify, Private
+# titles on by default, Quiet hours 22:00 to 07:00 with a summary, and a note
+# that share requests never notify. Each switch is turned back at the end, as
+# the server keeps them. Inputs: SERVER_URL, PASSWORD.
+appId: dev.cadenza.app
+---
+- runFlow: steps/sign-in.yaml
+- tapOn:
+    id: "library-more"
+- tapOn:
+    id: "menu-settings"
+- scrollUntilVisible:
+    element: "Private titles.*"
+    direction: DOWN
+- assertVisible: "When an agent asks a question"
+- assertVisible:
+    text: "Private titles.*"
+    checked: true
+- assertVisible: "Share requests from people you haven't accepted never notify."
+- tapOn: "Private titles.*"
+- extendedWaitUntil:
+    visible: "Titles show on the lock screen"
+    timeout: 10000
+- assertVisible:
+    text: "Private titles.*"
+    checked: false
+- tapOn: "Private titles.*"
+- extendedWaitUntil:
+    visible: "Private titles on"
+    timeout: 10000
+- tapOn: "Quiet hours.*"
+- extendedWaitUntil:
+    visible: "Quiet hours on: 22:00 to 07:00"
+    timeout: 10000
+- assertVisible: "Quiet hours, 22:00 to 07:00. You get one summary when they end."
+- tapOn: "Quiet hours.*"
+- extendedWaitUntil:
+    visible: "Quiet hours off"
+    timeout: 10000

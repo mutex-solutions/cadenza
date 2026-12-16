@@ -1,36 +1,14 @@
-# Maestro flow: the owner signs in, opens the agent's artifact and answers its
-# question. Run by scripts/android-e2e.sh, which starts a real Cadenza server,
-# has the real CLI show work and ask, and checks the agent's `cadenza wait`
-# receives the answer. Inputs: SERVER_URL, PASSWORD, THREAD_TITLE, QUESTION, CHOICE.
+# The owner signs in, opens the agent's artifact and answers its question
+# (test guide ask-q). scripts/modes/android.sh has the real CLI show work and
+# ask, and checks the agent's `cadenza wait` receives the answer.
+# Inputs: SERVER_URL, PASSWORD, THREAD_TITLE, QUESTION, CHOICE.
 appId: dev.cadenza.app
 ---
-- launchApp:
-    clearState: true
-# If the system still shows an "isn't responding" dialog, keep waiting.
+- runFlow: steps/sign-in.yaml
 - runFlow:
-    when:
-      visible: "Wait"
-    commands:
-      - tapOn: "Wait"
-# Cold start on a CI emulator can take a while: wait for the login screen.
-- extendedWaitUntil:
-    visible:
-      id: "server-url"
-    timeout: 60000
-- tapOn:
-    id: "server-url"
-- inputText: ${SERVER_URL}
-- tapOn:
-    id: "password"
-- inputText: ${PASSWORD}
-- hideKeyboard
-- tapOn:
-    id: "login"
-# The library lists the artifact the agent started.
-- extendedWaitUntil:
-    visible: ${THREAD_TITLE}
-    timeout: 30000
-- tapOn: ${THREAD_TITLE}
+    file: steps/open-artifact.yaml
+    env:
+      ARTIFACT: ${THREAD_TITLE}
 # The artifact opens with the agent's question as a card.
 - extendedWaitUntil:
     visible:

@@ -18,6 +18,13 @@ type Repo interface {
 	CreatePublishRequest(ctx context.Context, r *sharingdomain.PublishRequest) error
 	GetPublishRequest(ctx context.Context, owner kernel.OwnerID, id string) (*sharingdomain.PublishRequest, error)
 	UpdatePublishRequest(ctx context.Context, r *sharingdomain.PublishRequest) error
+	// ClaimPublishRequest moves an open request to publishing; false if it
+	// was answered or claimed first.
+	ClaimPublishRequest(ctx context.Context, owner kernel.OwnerID, id string, at time.Time) (bool, error)
+	// FinishPublishRequest stores the answer of a claimed request.
+	FinishPublishRequest(ctx context.Context, r *sharingdomain.PublishRequest) error
+	// ReleasePublishRequest returns a claimed request to open for a retry.
+	ReleasePublishRequest(ctx context.Context, owner kernel.OwnerID, id string) error
 	ListOpenPublishRequests(ctx context.Context, owner kernel.OwnerID) ([]sharingdomain.PublishRequest, error)
 	AppendEvent(ctx context.Context, e *eventlogdomain.Event) error
 }

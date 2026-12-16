@@ -169,8 +169,9 @@ func testMintSessionRace(t *testing.T, s Store) {
 	}
 }
 
-// testRemoveMachineClearsRules: removing a machine clears artifact rules that
-// name it, keeping Hidden; another machine's rule stays.
+// testRemoveMachineClearsRules: removing a machine makes artifact rules that
+// name it owner-only, keeping Hidden, so access never widens; another
+// machine's rule stays.
 func testRemoveMachineClearsRules(t *testing.T, s Store) {
 	t.Helper()
 	svc, since := seedMachineRules(t, s)
@@ -204,12 +205,13 @@ func seedMachineRules(t *testing.T, s Store) (*access.Service, int64) {
 
 func checkMachineRulesCleared(t *testing.T, s Store) {
 	t.Helper()
-	if set, err := s.Permission().GetArtifactSetting(ctx, owner, "t_plain"); err != nil || !set.IsDefault() {
-		t.Fatalf("plain rule left after removal: %+v %v", set, err)
+	if set, err := s.Permission().GetArtifactSetting(ctx, owner, "t_plain"); err != nil ||
+		set.Rule.Kind() != permissiondomain.RuleOwnerOnly || set.Rule.MachineID() != "" || set.Hidden {
+		t.Fatalf("plain rule must become owner-only after removal: %+v %v", set, err)
 	}
 	if set, err := s.Permission().GetArtifactSetting(ctx, owner, "t_hidden"); err != nil ||
-		set.Rule.Kind() != permissiondomain.RuleFollow || !set.Hidden {
-		t.Fatalf("hidden rule must clear to follow and stay hidden: %+v %v", set, err)
+		set.Rule.Kind() != permissiondomain.RuleOwnerOnly || set.Rule.MachineID() != "" || !set.Hidden {
+		t.Fatalf("hidden rule must become owner-only and stay hidden: %+v %v", set, err)
 	}
 	if set, err := s.Permission().GetArtifactSetting(ctx, owner, "t_kept"); err != nil ||
 		set.Rule.Kind() != permissiondomain.RuleMachine || set.Rule.MachineID() != "m_kept" {

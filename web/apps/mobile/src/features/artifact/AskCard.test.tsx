@@ -70,7 +70,7 @@ describe("AskCard", () => {
     expect(screen.queryByTestId("ask-note")).toBeNull();
     await fireEvent.press(screen.getByRole("button", { name: "Approve" }));
     expect(s.client.call).toHaveBeenCalledWith("answer", { params: { id: "q1" }, body: { verdict: "approve" } });
-    expect(s.shell.toast.mock.calls[0]![0]).toBe("Approved");
+    expect(s.shell.toast.mock.calls[0]![0]).toBe("Approved. Sent to Codex");
   });
   it("a review's Ask for changes needs a note before Send", async () => {
     const s = setup(aQuestion({ review: true }));

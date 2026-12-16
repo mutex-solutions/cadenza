@@ -2,6 +2,7 @@ package kernel
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base32"
 	"strings"
 )
@@ -25,6 +26,14 @@ func NewID(prefix string) string {
 		panic("kernel: crypto/rand failed: " + err.Error())
 	}
 	return prefix + "_" + idEncoding.EncodeToString(b[:])
+}
+
+// DerivedID returns a stable id with prefix for seed, in the same shape as
+// NewID. The same prefix and seed always give the same id, so a retried
+// side effect can find what its first attempt recorded.
+func DerivedID(prefix, seed string) string {
+	sum := sha256.Sum256([]byte(seed))
+	return prefix + "_" + idEncoding.EncodeToString(sum[:16])
 }
 
 // HasPrefix reports whether id was made by NewID with this prefix, today or

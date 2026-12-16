@@ -190,5 +190,24 @@ SELECT * FROM publish_requests WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc
 UPDATE publish_requests SET status = sqlc.arg(status), decided_at = sqlc.arg(decided_at)
 WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND status = 'open';
 
+-- name: ClaimPublishRequest :execrows
+-- An allow claims the open request before its copy goes out, so a concurrent
+-- deny or allow loses the claim.
+UPDATE publish_requests SET status = 'publishing', decided_at = sqlc.arg(decided_at)
+WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND status = 'open';
+
+-- name: FinishPublishRequest :execrows
+-- Completes a claimed allow once its copy is recorded.
+UPDATE publish_requests SET status = sqlc.arg(status), decided_at = sqlc.arg(decided_at)
+WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND status = 'publishing';
+
+-- name: ReleasePublishRequest :execrows
+-- Puts a claimed allow whose copy failed back to open for another try.
+UPDATE publish_requests SET status = 'open', decided_at = 0
+WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND status = 'publishing';
+
 -- name: ListOpenPublishRequests :many
-SELECT * FROM publish_requests WHERE owner_id = sqlc.arg(owner_id) AND status = 'open' ORDER BY created_at, id;
+-- Requests waiting for the owner: open, or claimed by an allow whose copy may
+-- still be carried out after a crash.
+SELECT * FROM publish_requests WHERE owner_id = sqlc.arg(owner_id) AND status IN ('open', 'publishing')
+ORDER BY created_at, id;

@@ -356,8 +356,8 @@ func (r *repo) EndSessionAccess(ctx context.Context, owner kernel.OwnerID, sessi
 
 // EndMachineAccess is part of the access store: a removed machine's grants
 // and its sessions' go, its open requests close, and artifact rules naming it
-// clear (keeping Hidden), in the removal's transaction (which holds the
-// machine's request lock).
+// become owner-only (keeping Hidden), in the removal's transaction (which
+// holds the machine's request lock).
 func (r *repo) EndMachineAccess(ctx context.Context, owner kernel.OwnerID, machineID string) ([]access.EndedAccess, error) {
 	grants, err := r.q.MachineGrants(ctx, db.MachineGrantsParams{OwnerID: string(owner), MachineID: machineID})
 	if err != nil {
@@ -377,11 +377,8 @@ func (r *repo) EndMachineAccess(ctx context.Context, owner kernel.OwnerID, machi
 	if err := r.q.CloseMachineRequests(ctx, db.CloseMachineRequestsParams{OwnerID: string(owner), MachineID: machineID}); err != nil {
 		return nil, wrap(err, "close the machine's requests")
 	}
-	if err := r.q.DeleteDefaultMachineRules(ctx, db.DeleteDefaultMachineRulesParams{OwnerID: string(owner), MachineID: machineID}); err != nil {
-		return nil, wrap(err, "remove the machine's rules")
-	}
-	if err := r.q.ResetMachineRules(ctx, db.ResetMachineRulesParams{OwnerID: string(owner), MachineID: machineID}); err != nil {
-		return nil, wrap(err, "clear the machine's rules")
+	if err := r.q.CloseMachineRules(ctx, db.CloseMachineRulesParams{OwnerID: string(owner), MachineID: machineID}); err != nil {
+		return nil, wrap(err, "close the machine's rules")
 	}
 	out := make([]access.EndedAccess, 0, len(grants)+len(reqs)+len(rules))
 	for _, g := range grants {
