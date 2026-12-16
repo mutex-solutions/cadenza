@@ -26,9 +26,15 @@ func fill(t *testing.T, s *Store, prefix string, n int) {
 
 // newTestCheckpointer is a checkpointer on its own connection to the
 // store's file that restarts logs longer than restartAt pages. It does not
-// tick; tests call pass.
+// tick; tests call pass. The store's own checkpointer is stopped first:
+// two checkpointers on one file race for SQLite's checkpoint lock, and under
+// load the background tick made these tests flaky (issue #61).
 func newTestCheckpointer(t *testing.T, s *Store, path string, restartAt int64) *checkpointer {
 	t.Helper()
+	if bg := s.p.Upkeep(); bg != nil {
+		bg.Stop()
+		s.p.Run(nil)
+	}
 	c, err := openPool(path, nil, 1, roleCheckpointer)
 	if err != nil {
 		t.Fatal(err)
