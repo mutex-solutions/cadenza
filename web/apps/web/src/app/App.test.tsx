@@ -23,6 +23,24 @@ const signedIn = {
   "GET /v1/threads": () => ({ body: { threads: [] } }),
 };
 
+/** An artifact from Claude Code waiting for a review. */
+function reviewView() {
+  return threadView("t1", {
+    thread: thread("t1", { title: "Checkout redesign" }),
+    questions: [
+      {
+        id: "q_r",
+        post_id: "p_1",
+        text_html: "<p>Turn it on?</p>",
+        waiting: true,
+        status: "open",
+        review: true,
+        created_at: Date.now() - 1000,
+      },
+    ],
+  });
+}
+
 beforeEach(() => {
   history.replaceState(null, "", "/");
   sidebarPref.set(true);
@@ -254,20 +272,6 @@ describe("shell", () => {
   });
 
   it("keeps artifact shortcuts in the reading pane while a sidebar row is focused", async () => {
-    const view = threadView("t1", {
-      thread: thread("t1", { title: "Checkout redesign" }),
-      questions: [
-        {
-          id: "q_r",
-          post_id: "p_1",
-          text_html: "<p>Turn it on?</p>",
-          waiting: true,
-          status: "open",
-          review: true,
-          created_at: Date.now() - 1000,
-        },
-      ],
-    });
     const { services, f } = makeServices({
       ...routes,
       "GET /v1/library": () =>
@@ -275,7 +279,7 @@ describe("shell", () => {
           libItem("t1", { title: "Checkout redesign", needs_you: true, open_questions: 1 }),
           libItem("t2", { title: "Other artifact" }),
         ]),
-      "GET /v1/threads/t1": () => ({ body: view }),
+      "GET /v1/threads/t1": () => ({ body: reviewView() }),
       "GET /v1/machines": () => ({ body: { machines: [{ id: "m1", name: "vm0", created_at: 0, last_seen_at: 0, sessions: 1 }] } }),
       "GET /v1/sessions": () => ({
         body: { sessions: [{ id: "s1", machine_id: "m1", machine: "vm0", agent: "codex", repo: "x", created_at: 0, last_used_at: 0 }] },
@@ -317,24 +321,10 @@ describe("shell", () => {
   });
 
   it("uses one shared undo handler for Ctrl+Z on an artifact", async () => {
-    const view = threadView("t1", {
-      thread: thread("t1", { title: "Checkout redesign" }),
-      questions: [
-        {
-          id: "q_r",
-          post_id: "p_1",
-          text_html: "<p>Turn it on?</p>",
-          waiting: true,
-          status: "open",
-          review: true,
-          created_at: Date.now() - 1000,
-        },
-      ],
-    });
     const { services, f } = makeServices({
       ...routes,
       "GET /v1/library": () => libPage([libItem("t1", { title: "Checkout redesign" })]),
-      "GET /v1/threads/t1": () => ({ body: view }),
+      "GET /v1/threads/t1": () => ({ body: reviewView() }),
       "POST /v1/questions/q_r/answer": () => ({ body: { reply: "r_1" } }),
       "POST /v1/replies/r_1/take-back": () => ({ body: {} }),
     });
