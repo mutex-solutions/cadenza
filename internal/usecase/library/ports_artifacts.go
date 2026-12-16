@@ -54,9 +54,12 @@ type ReplyGrants interface {
 	// context's grants do: removing a machine takes the same lock, so a
 	// grant written next in the transaction never names a removed one.
 	SubjectLive(ctx context.Context, owner kernel.OwnerID, scope, id string) (bool, error)
-	// CreateGrant stores g; a Conflict error if the same grant exists.
-	CreateGrant(ctx context.Context, g *permissiondomain.Grant) error
-	// DeleteReplyGrants removes the grants attached to replyID and returns
-	// them, so taking back a reply revokes what it granted.
+	// GrantForReply stores g, or links the reply to the equivalent grant
+	// another reply already created, and reports whether a new grant was
+	// stored. A direct or requested grant is left to its own origin.
+	GrantForReply(ctx context.Context, g *permissiondomain.Grant) (bool, error)
+	// DeleteReplyGrants removes replyID's links to its grants and deletes the
+	// grants no other reply still needs, returning the deleted grants so
+	// taking back a reply revokes only what it alone added.
 	DeleteReplyGrants(ctx context.Context, owner kernel.OwnerID, replyID string) ([]permissiondomain.Grant, error)
 }

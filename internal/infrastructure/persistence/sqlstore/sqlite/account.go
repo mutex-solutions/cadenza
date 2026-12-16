@@ -175,5 +175,5 @@ func (a archive) ImportRows(ctx context.Context, owner kernel.OwnerID, tables []
 		tx.Rollback()
 		return err
 	}
-	return wrap(tx.Commit(), "commit import")
+	return a.s.commit(ctx, tx, "commit import")
 }

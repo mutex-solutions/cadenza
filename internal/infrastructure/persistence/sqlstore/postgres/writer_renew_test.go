@@ -37,6 +37,8 @@ func (c *fakeWriterConn) Close() error {
 	return nil
 }
 
+func (c *fakeWriterConn) PID() int32 { return 0 }
+
 func (c *fakeWriterConn) isClosed() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
