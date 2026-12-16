@@ -1,13 +1,18 @@
 package library_test
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"sync"
 	"testing"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/testkit"
+	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -293,6 +298,255 @@ func TestConcurrentReviewAnswersOnlyOneWins(t *testing.T) {
 		approveErr, changesErr := answerReviewConcurrently(f, out.QuestionID, out.PostID)
 		want := reviewWinner(t, approveErr, changesErr)
 		checkReviewAnswer(t, f, out.ThreadID, want)
+	}
+}
+
+// showRound posts another round with or without a review question.
+func showRound(t *testing.T, f *fixture, threadID, retryID string, review bool) library.ShowOutput {
+	t.Helper()
+	out, err := f.Library.Show(ctx, f.a, library.ShowInput{ThreadID: threadID, Title: "Round " + retryID, RetryID: retryID,
+		Review: review, Attachments: []library.AttachmentInput{f.progress(t)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// questionView finds one question in a thread's owner view.
+func questionView(t *testing.T, f *fixture, threadID, questionID string) library.QuestionView {
+	t.Helper()
+	v, err := f.Library.ThreadView(ctx, f.owner, threadID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range v.Questions {
+		if q.ID == questionID {
+			return q
+		}
+	}
+	t.Fatalf("question %s not in thread %s", questionID, threadID)
+	return library.QuestionView{}
+}
+
+// sawEvent reports whether the subscription received a matching change.
+func sawEvent(sub *eventlog.Subscription, kind, threadID, refID string) bool {
+	for {
+		select {
+		case e := <-sub.C:
+			if e.Kind == kind && e.ThreadID == threadID && e.RefID == refID {
+				return true
+			}
+		default:
+			return false
+		}
+	}
+}
+
+// A new review round replaces the earlier open review, points it at the new
+// review, and tells live clients the question changed.
+func TestNewRoundClosesEarlierReviewQuestion(t *testing.T) {
+	f := setup(t)
+	first := showRound(t, f, "", "r1", true)
+	sub := f.Bus.Subscribe(20)
+	defer sub.Close()
+	second := showRound(t, f, first.ThreadID, "r2", true)
+	old := questionView(t, f, first.ThreadID, first.QuestionID)
+	if old.Status != librarydomain.QuestionReplaced || old.ReplacedBy != second.QuestionID {
+		t.Fatalf("earlier review %+v, want replaced by %s", old, second.QuestionID)
+	}
+	fresh := questionView(t, f, first.ThreadID, second.QuestionID)
+	if fresh.Status != librarydomain.QuestionOpen || !fresh.Review {
+		t.Fatalf("new review %+v", fresh)
+	}
+	if !sawEvent(sub, eventlogdomain.EventQuestionChanged, first.ThreadID, first.QuestionID) {
+		t.Fatal("no question.changed event for the earlier review")
+	}
+	if _, err := f.Library.Answer(ctx, f.owner, first.QuestionID, library.AnswerInput{
+		Verdict: librarydomain.VerdictApprove}); !kernel.Is(err, kernel.KindConflict) {
+		t.Fatalf("answering the replaced review: want conflict, got %v", err)
+	}
+}
+
+// A new round without a review dismisses the earlier review instead of
+// leaving it open forever; live clients get question.changed.
+func TestRoundWithoutReviewDismissesEarlierReviewQuestion(t *testing.T) {
+	f := setup(t)
+	first := showRound(t, f, "", "r1", true)
+	sub := f.Bus.Subscribe(20)
+	defer sub.Close()
+	second := showRound(t, f, first.ThreadID, "r2", false)
+	if second.QuestionID != "" {
+		t.Fatalf("a round without review asked a question: %s", second.QuestionID)
+	}
+	old := questionView(t, f, first.ThreadID, first.QuestionID)
+	if old.Status != librarydomain.QuestionDismissed || old.ReplacedBy != "" {
+		t.Fatalf("earlier review %+v, want dismissed", old)
+	}
+	if !sawEvent(sub, eventlogdomain.EventQuestionChanged, first.ThreadID, first.QuestionID) {
+		t.Fatal("no question.changed event for the dismissed review")
+	}
+	if _, err := f.Library.Answer(ctx, f.owner, first.QuestionID, library.AnswerInput{
+		Verdict: librarydomain.VerdictApprove}); !kernel.Is(err, kernel.KindConflict) {
+		t.Fatalf("answering the dismissed review: want conflict, got %v", err)
+	}
+}
+
+// A post-less ask --review is also closed by the next round.
+func TestPostlessAskReviewClosedByNewRound(t *testing.T) {
+	f := setup(t)
+	post := showRound(t, f, "", "r1", false)
+	ask, err := f.Library.Ask(ctx, f.a, library.AskInput{ThreadID: post.ThreadID, Text: "Ship it?", Review: true, RetryID: "q1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if q := questionView(t, f, post.ThreadID, ask.QuestionID); q.PostID != "" || !q.Review {
+		t.Fatalf("post-less review %+v", q)
+	}
+	sub := f.Bus.Subscribe(20)
+	defer sub.Close()
+	showRound(t, f, post.ThreadID, "r2", false)
+	old := questionView(t, f, post.ThreadID, ask.QuestionID)
+	if old.Status != librarydomain.QuestionDismissed || old.ReplacedBy != "" {
+		t.Fatalf("post-less review %+v, want dismissed", old)
+	}
+	if !sawEvent(sub, eventlogdomain.EventQuestionChanged, post.ThreadID, ask.QuestionID) {
+		t.Fatal("no question.changed event for the post-less review")
+	}
+}
+
+// Asking another review replaces the earlier open one, so a thread has one
+// answerable review card rather than duplicates.
+func TestAskReviewReplacesEarlierOpenReview(t *testing.T) {
+	f := setup(t)
+	post := showRound(t, f, "", "r1", false)
+	first, err := f.Library.Ask(ctx, f.a, library.AskInput{ThreadID: post.ThreadID, PostID: post.PostID,
+		Text: "Ship it?", Review: true, RetryID: "q1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sub := f.Bus.Subscribe(20)
+	defer sub.Close()
+	second, err := f.Library.Ask(ctx, f.a, library.AskInput{ThreadID: post.ThreadID, PostID: post.PostID,
+		Text: "Ship it now?", Review: true, RetryID: "q2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := questionView(t, f, post.ThreadID, first.QuestionID)
+	if old.Status != librarydomain.QuestionReplaced || old.ReplacedBy != second.QuestionID {
+		t.Fatalf("first review %+v, want replaced by %s", old, second.QuestionID)
+	}
+	fresh := questionView(t, f, post.ThreadID, second.QuestionID)
+	if fresh.Status != librarydomain.QuestionOpen || !fresh.Review {
+		t.Fatalf("second review %+v", fresh)
+	}
+	if !sawEvent(sub, eventlogdomain.EventQuestionChanged, post.ThreadID, first.QuestionID) {
+		t.Fatal("no question.changed event for the replaced review")
+	}
+}
+
+// ask --review for an older round is rejected up front with a conflict and
+// a fix; the latest round is accepted.
+func TestAskReviewRejectsOlderRound(t *testing.T) {
+	f := setup(t)
+	first := showRound(t, f, "", "r1", false)
+	second := showRound(t, f, first.ThreadID, "r2", false)
+	_, err := f.Library.Ask(ctx, f.a, library.AskInput{ThreadID: first.ThreadID, PostID: first.PostID, Text: "Ship it?",
+		Review: true, RetryID: "q1"})
+	var ke *kernel.Error
+	if !kernel.Is(err, kernel.KindConflict) || !errors.As(err, &ke) || ke.Fix != "ask on the latest post" {
+		t.Fatalf("ask review on older round: %v", err)
+	}
+	ask, err := f.Library.Ask(ctx, f.a, library.AskInput{ThreadID: first.ThreadID, PostID: second.PostID, Text: "Ship it?",
+		Review: true, RetryID: "q2"})
+	if err != nil || ask.QuestionID == "" {
+		t.Fatalf("ask review on latest round: %+v %v", ask, err)
+	}
+}
+
+// serviceWithStore builds the library service over a wrapped store, for
+// tests that make a storage read return stale or counting state.
+func serviceWithStore(f *fixture, store library.Store) *library.Service {
+	return library.NewService(library.Deps{Store: store, Files: f.Files, Templates: f.Catalog, Renderer: testkit.Markdown{},
+		Clock: f.Clock, Publisher: f.Bus, Permissions: f.Permission, Sessions: f.Access, Quota: f.Accounts, BaseURL: f.BaseURL})
+}
+
+// staleCountStore makes unlocked thread reads show no open questions, as if
+// another transaction's ask --review committed after the read.
+type staleCountStore struct {
+	library.Store
+}
+
+func (s staleCountStore) InTx(ctx context.Context, fn func(library.Repo) error) error {
+	return s.Store.InTx(ctx, func(r library.Repo) error { return fn(staleCountRepo{Repo: r}) })
+}
+
+type staleCountRepo struct {
+	library.Repo
+}
+
+func (r staleCountRepo) GetThread(ctx context.Context, owner kernel.OwnerID, id string) (*library.Thread, error) {
+	t, err := r.Repo.GetThread(ctx, owner, id)
+	if err == nil && t != nil {
+		t.OpenQuestions = 0
+	}
+	return t, err
+}
+
+// A new round uses the locked thread read, so an unlocked read's stale
+// open-question count cannot make it skip closing an open review.
+func TestNewRoundUsesLockedThreadReadForOpenReviews(t *testing.T) {
+	f := setup(t)
+	first := showRound(t, f, "", "r1", true)
+	svc := serviceWithStore(f, staleCountStore{f.Store.Library()})
+	second, err := svc.Show(ctx, f.a, library.ShowInput{ThreadID: first.ThreadID, Title: "Round r2", RetryID: "r2",
+		Attachments: []library.AttachmentInput{f.progress(t)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := questionView(t, f, first.ThreadID, first.QuestionID)
+	if old.Status != librarydomain.QuestionDismissed || old.ReplacedBy != "" || second.QuestionID != "" {
+		t.Fatalf("review left open after new round: %+v (second %+v)", old, second)
+	}
+}
+
+// countingReviewsStore records how often ListOpenReviews runs.
+type countingReviewsStore struct {
+	library.Store
+	calls *int
+}
+
+func (s countingReviewsStore) InTx(ctx context.Context, fn func(library.Repo) error) error {
+	return s.Store.InTx(ctx, func(r library.Repo) error { return fn(countingReviewsRepo{Repo: r, calls: s.calls}) })
+}
+
+type countingReviewsRepo struct {
+	library.Repo
+	calls *int
+}
+
+func (r countingReviewsRepo) ListOpenReviews(ctx context.Context, owner kernel.OwnerID, threadID string) ([]library.Question, error) {
+	(*r.calls)++
+	return r.Repo.ListOpenReviews(ctx, owner, threadID)
+}
+
+// With no open questions on the thread, a post skips listing open reviews
+// while still creating its own review question.
+func TestNewRoundWithNoOpenQuestionsSkipsReviewLookup(t *testing.T) {
+	f := setup(t)
+	first := showRound(t, f, "", "r1", false)
+	calls := 0
+	svc := serviceWithStore(f, countingReviewsStore{Store: f.Store.Library(), calls: &calls})
+	second, err := svc.Show(ctx, f.a, library.ShowInput{ThreadID: first.ThreadID, Title: "Round r2", RetryID: "r2", Review: true,
+		Attachments: []library.AttachmentInput{f.progress(t)}})
+	if err != nil || second.QuestionID == "" {
+		t.Fatalf("review post: %+v %v", second, err)
+	}
+	if calls != 0 {
+		t.Fatalf("ListOpenReviews called %d times with no open questions", calls)
+	}
+	q := questionView(t, f, first.ThreadID, second.QuestionID)
+	if q.Status != librarydomain.QuestionOpen || !q.Review {
+		t.Fatalf("new review %+v", q)
 	}
 }
 

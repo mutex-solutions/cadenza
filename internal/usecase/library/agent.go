@@ -101,14 +101,13 @@ func (s *Service) postIn(ctx context.Context, r Repo, rec *recorder, a Actor, pl
 	if asked != nil && asked.Review {
 		replacement = asked
 	}
-	if err := s.closeEarlierReviews(ctx, r, rec, a, t, earlierReviews{postID: post.ID, replacement: replacement, now: now}); err != nil {
+	if err := s.closeEarlierReviews(ctx, r, rec, a, t, earlierReviews{replacement: replacement, now: now}); err != nil {
 		return ShowOutput{}, err
 	}
 	return out, nil
 }
 
 type earlierReviews struct {
-	postID      string
 	replacement *Question
 	now         time.Time
 }
@@ -126,7 +125,7 @@ func (s *Service) closeEarlierReviews(ctx context.Context, r Repo, rec *recorder
 	}
 	for i := range qs {
 		q := &qs[i]
-		if !q.Open() || !q.Review || q.PostID == in.postID {
+		if !q.Open() || !q.Review || (in.replacement != nil && q.ID == in.replacement.ID) {
 			continue
 		}
 		if in.replacement != nil {
@@ -292,7 +291,7 @@ func (s *Service) resolveThread(ctx context.Context, r Repo, a Actor, tg target)
 	case tg.id != "" && tg.forceNew:
 		return nil, false, kernel.Invalid("thread_id and new_thread cannot be used together")
 	case tg.id != "":
-		t, err := getThread(ctx, r, a, tg.id)
+		t, err := getThreadForUpdate(ctx, r, a, tg.id)
 		if err != nil {
 			return nil, false, err
 		}
@@ -307,6 +306,10 @@ func (s *Service) resolveThread(ctx context.Context, r Repo, a Actor, tg target)
 	default:
 		t, err := r.LatestOpenThread(ctx, a.Owner, a.SessionID)
 		if err == nil {
+			t, err = r.GetThreadForUpdate(ctx, a.Owner, t.ID)
+			if err != nil {
+				return nil, false, err
+			}
 			return t, false, nil
 		}
 		if !kernel.Is(err, kernel.KindNotFound) {
