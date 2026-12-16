@@ -13,7 +13,7 @@ vi.mock("@cadenza/viewer", () => ({
 }));
 
 const ok = () => ({ body: {} });
-const key = (k: string) => act(() => void fireEvent.keyDown(window, { key: k }));
+const key = (k: string) => act(() => void fireEvent.keyDown(document.body, { key: k }));
 
 describe("your own artifacts", () => {
   it("reads as yours, with Edit, Rename, Unpublish and Delete in the menu and no Comment", async () => {
@@ -75,6 +75,18 @@ describe("your own artifacts", () => {
 });
 
 describe("routes and menus", () => {
+  it.each([
+    ["share", "Share"],
+    ["access", "Who can read this"],
+    ["rename", "Rename"],
+    ["delete", "Delete “Copy rules”?"],
+  ] as const)("opens the %s dialog from the row menu's ?do= address", async (action, dialogName) => {
+    navigate(`/a/t1?do=${action}`);
+    openArtifact(ownView("upload"));
+    expect(await screen.findByRole("dialog", { name: dialogName })).toBeTruthy();
+    expect(location.search).toBe("");
+  });
+
   it("matches the artifact paths", () => {
     const at = (path: string) => {
       const m = matchRoute(artifactRoutes.routes, path);

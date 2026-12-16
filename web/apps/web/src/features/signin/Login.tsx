@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { S } from "@cadenza/strings";
 import type { Output } from "@cadenza/app-transport";
 import { ErrorText, Logo, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
@@ -6,7 +7,7 @@ import { LegalLinks } from "../hosted/LegalLinks.tsx";
 
 type Legal = Output<"version">["legal"];
 
-/** First run (set the owner password) or log in. */
+/** First run (set the owner password) or sign in. */
 export function Login({ setup, legal, onDone }: { setup: boolean; legal?: Legal; onDone: () => void }) {
   const { client } = useServices();
   const [password, setPassword] = useState("");
@@ -40,10 +41,10 @@ export function Login({ setup, legal, onDone }: { setup: boolean; legal?: Legal;
         <Logo size={28} />
         Cadenza
       </span>
-      <h1>{setup ? "Set your password" : "Log in"}</h1>
+      <h1>{setup ? "Set your password" : S.signin.title}</h1>
       <p className="muted">
         {setup
-          ? "This is a new Cadenza server. Choose the password you'll use to log in. Only you can see what your agents show."
+          ? "This is a new Cadenza server. Choose the password you'll use to sign in. Only you can see what your agents show."
           : "Enter your Cadenza password."}
       </p>
       <form onSubmit={submit}>
@@ -99,7 +100,7 @@ export function Login({ setup, legal, onDone }: { setup: boolean; legal?: Legal;
         {mismatch && <p className="error">The two passwords are different.</p>}
         <ErrorText error={action.error} />
         <button className="primary" type="submit" disabled={action.busy || !password} style={{ width: "100%" }}>
-          {action.busy ? "Please wait…" : setup ? "Save password" : "Log in"}
+          {action.busy ? "Please wait…" : setup ? "Save password" : S.signin.submit}
         </button>
       </form>
       <LegalLinks legal={legal} />

@@ -46,17 +46,28 @@ describe("the push relay", () => {
     expect(() => relayDeviceToken({})).toThrow(/handle/);
   });
 
-  it("shows a fixed sentence for the kind, never text from the push", () => {
+  it("shows fixed wording for the kind, never text from the push", () => {
     const n = relayNotification({ kind: "question", id: "t_1", badge: 2, title: "launch codes" });
-    expect(n).toEqual({ title: "An agent asks a question", url: "/a/t_1", badge: 2 });
+    expect(n).toEqual({
+      title: "An agent asks a question",
+      body: "Open Cadenza to see it.",
+      url: "/a/t_1",
+      badge: 2,
+    });
     expect(JSON.stringify(n)).not.toContain("launch");
     expect(relayNotification({ kind: "device" }).url).toBe("/settings");
     expect(relayNotification({ kind: "shared", id: "c_1", badge: "0" })).toEqual({
       title: "Someone shared something with you",
+      body: "Open Cadenza to see it.",
       url: "/shared",
       badge: 0,
     });
     expect(relayNotification({ kind: "review", id: "t_2", badge: "4" }).badge).toBe(4);
-    expect(relayNotification({ kind: "x", id: "../evil", badge: -1 })).toEqual({ title: "Cadenza", url: "/", badge: null });
+    expect(relayNotification({ kind: "x", id: "../evil", badge: -1 })).toEqual({
+      title: "Cadenza",
+      body: "Open Cadenza to see it.",
+      url: "/",
+      badge: null,
+    });
   });
 });
