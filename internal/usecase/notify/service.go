@@ -89,12 +89,18 @@ const MaxDevices = 20
 // signIn is the sign-in it registers from; the device stops getting
 // notifications when that sign-in ends.
 func (s *Service) Register(ctx context.Context, owner kernel.OwnerID, signIn string, in DeviceInput) (DeviceOutput, error) {
-	if _, ok := s.senders[in.Provider]; !ok {
+	sender, ok := s.senders[in.Provider]
+	if !ok {
 		return DeviceOutput{}, kernel.Invalid("push provider %q is not enabled on this server", in.Provider).
 			WithFix("enabled providers: %s", strings.Join(s.config.Providers, ", "))
 	}
 	if len(in.Token) == 0 || len(in.Token) > 4096 || !json.Valid(in.Token) {
 		return DeviceOutput{}, kernel.Invalid("the device token must be JSON of at most 4 KB")
+	}
+	if v, ok := sender.(TokenValidator); ok {
+		if err := v.ValidateToken(in.Token); err != nil {
+			return DeviceOutput{}, err
+		}
 	}
 	name := strings.TrimSpace(in.Name)
 	if len(name) > 64 {

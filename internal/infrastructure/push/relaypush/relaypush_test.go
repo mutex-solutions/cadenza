@@ -195,6 +195,24 @@ func TestHandleLengthLimit(t *testing.T) {
 	}
 }
 
+// Device registration refuses a handle the sender would reject, so it is
+// never stored and left failing on every send.
+func TestRegistrationRefusesOverlongHandle(t *testing.T) {
+	_, s, _ := world(t)
+	e := testkit.New(t)
+	svc := notify.NewService(notify.Deps{Repo: e.Store.Notify(), Senders: []notify.Sender{s}, Describe: e.Library, Counter: e.Library,
+		Events: e.Store.Events(), Clock: e.Clock, Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	owner, _ := e.Owner(t)
+	tok, _ := json.Marshal(relaypush.Token{Handle: strings.Repeat("h", relaypush.MaxHandleLength+1)})
+	_, err := svc.Register(ctx, owner, "", notify.DeviceInput{Provider: relaypush.Provider, Token: tok})
+	if !kernel.Is(err, kernel.KindInvalid) {
+		t.Fatalf("over-long handle registration: %v", err)
+	}
+	if list, err := svc.Devices(ctx, owner); err != nil || len(list.Devices) != 0 {
+		t.Fatalf("the refused device must not be stored: %+v %v", list, err)
+	}
+}
+
 func TestGoneAndForeignHandles(t *testing.T) {
 	relay, s, srv := world(t)
 	relay.Unregister("native-2")

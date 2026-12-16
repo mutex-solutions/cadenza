@@ -70,12 +70,28 @@ func (s *Sender) Provider() string { return Provider }
 // ServerID is this server's id at the relay; the apps register for it.
 func (s *Sender) ServerID() string { return ServerID(s.cfg.Key.Public().(ed25519.PublicKey)) }
 
+// parseToken checks the app's registered relay token.
+func parseToken(raw json.RawMessage) (Token, error) {
+	var tok Token
+	if err := json.Unmarshal(raw, &tok); err != nil || tok.Handle == "" || len(tok.Handle) > MaxHandleLength {
+		return Token{}, kernel.Invalid(`relay token must be {"handle":"…"} from the push relay`)
+	}
+	return tok, nil
+}
+
+// ValidateToken rejects an over-long or malformed relay handle at device
+// registration, before it is stored and every send would fail.
+func (s *Sender) ValidateToken(token json.RawMessage) error {
+	_, err := parseToken(token)
+	return err
+}
+
 // Send signs and posts the push. Only msg's Kind, ThreadID and Badge leave
 // the server; its title and body never do.
 func (s *Sender) Send(ctx context.Context, token json.RawMessage, msg notify.Message) (notify.Result, error) {
-	var tok Token
-	if err := json.Unmarshal(token, &tok); err != nil || tok.Handle == "" || len(tok.Handle) > MaxHandleLength {
-		return notify.Result{}, kernel.Invalid(`relay token must be {"handle":"…"} from the push relay`)
+	tok, err := parseToken(token)
+	if err != nil {
+		return notify.Result{}, err
 	}
 	body, err := json.Marshal(Push{V: ProtocolVersion, Handle: tok.Handle, Kind: msg.Kind, ID: msg.ThreadID, Badge: msg.Badge,
 		TS: s.cfg.Now().Unix()})
