@@ -25,8 +25,10 @@ type Thread struct {
 	Title       string
 	Status      string
 	NextSeq     int
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	// OpenQuestions is the count kept by the storage triggers, for quick checks.
+	OpenQuestions int
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
 	// ReadAt is when the owner last looked; a thread updated after it is unread.
 	ReadAt time.Time
 }

@@ -117,6 +117,9 @@ type earlierReviews struct {
 // stay open forever after a newer round; with a new review question they
 // point at it, otherwise they are dismissed.
 func (s *Service) closeEarlierReviews(ctx context.Context, r Repo, rec *recorder, a Actor, t *Thread, in earlierReviews) error {
+	if t.OpenQuestions == 0 {
+		return nil
+	}
 	qs, err := r.ListQuestions(ctx, a.Owner, t.ID)
 	if err != nil {
 		return err

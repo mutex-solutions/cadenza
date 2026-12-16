@@ -220,7 +220,7 @@ func TestTextHelpers(t *testing.T) {
 }
 
 func TestThreadRowSummary(t *testing.T) {
-	r := ThreadRow{Thread: Thread{ID: "t_1", Title: "x", Status: librarydomain.ThreadActive, UpdatedAt: t0}, MachineName: "vm-03", Agent: "claude-code", Posts: 2, OpenQuestions: 1}
+	r := ThreadRow{Thread: Thread{ID: "t_1", Title: "x", Status: librarydomain.ThreadActive, UpdatedAt: t0, OpenQuestions: 1}, MachineName: "vm-03", Agent: "claude-code", Posts: 2}
 	s := r.Summary()
 	if s.ID != "t_1" || s.Machine != "vm-03" || s.Posts != 2 || s.Open != 1 || s.UpdatedAt != t0.UnixMilli() {
 		t.Fatalf("bad summary %+v", s)
