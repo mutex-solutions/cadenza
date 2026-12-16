@@ -183,15 +183,15 @@ and unit tests in about 3, and a docs-only change in about one. A change that sl
   reporting without failing the build. The PR that fixes it removes the line. The nightly **CI health**
   workflow fails when an entry is older than 30 days or its issue is closed. Never retry a test until it
   passes.
-- **Required and advisory checks.** Make two checks required for `main`: **CI passed** and **Secret scan**.
+- **Required and advisory checks.** Two checks are required for `main`: **CI passed** and **Secret scan**.
   **CI passed** fails when any job that ran failed, was cancelled or never got a runner, and passes when
   jobs were skipped because their part did not change. The rest are advisory: **Benchmark verdict** and
   **Bundle size against main** comment on the pull request and run only when their part changed, so a
   required one would wait forever on other pull requests; review them like a failing test.
-- **Merge queue (the owner turns it on).** CI, the secret scan, the quick benchmark tier and the bundle
-  budgets run on `merge_group`. Turn on "Require merge queue" for `main` in the repository's rules, with the
-  two required checks above. The queue runs the same selection against the queue's base, plus the phone
-  flow for every Go change.
+- **Merge queue.** `main` takes changes only through the merge queue: **CI passed** and **Secret scan**
+  are required and merges are squashed. CI, the secret scan, the quick benchmark tier and the bundle
+  budgets run on `merge_group`. The queue runs the same selection against the queue's base, plus the
+  phone flow for every Go change. Only the owner creates release tags (`v*`).
 - **CI time.** Each run's **CI passed** job prints how long the attempt took and warns past 10 minutes; the
   nightly **CI health** workflow reports the median and slowest of the last 50 pull request runs
   (`cadenza-check ci-time`) and warns when the median is over.
