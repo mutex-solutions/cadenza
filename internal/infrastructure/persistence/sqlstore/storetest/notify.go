@@ -60,6 +60,13 @@ func notifyClaims(t *testing.T, r notifydomain.Repo) {
 
 func notifyHeld(t *testing.T, r notifydomain.Repo) {
 	ctx := context.Background()
+	seedHeld(ctx, t, r)
+	notifyHeldClaims(ctx, t, r)
+	notifyHeldFinishes(ctx, t, r)
+}
+
+func seedHeld(ctx context.Context, t *testing.T, r notifydomain.Repo) {
+	t.Helper()
 	for i, status := range []string{notifydomain.StatusHeld, notifydomain.StatusHeld, notifydomain.StatusSent} {
 		e := &notifydomain.Entry{ID: "n_" + string(rune('a'+i)), Owner: "o_1", Kind: "question", Status: status, CreatedAt: notifyNow}
 		if err := r.CreateNotification(ctx, e); err != nil {
@@ -72,6 +79,10 @@ func notifyHeld(t *testing.T, r notifydomain.Repo) {
 	if n, err := r.CountHeld(ctx, "o_1"); err != nil || n != 2 {
 		t.Fatalf("held count %d %v", n, err)
 	}
+}
+
+func notifyHeldClaims(ctx context.Context, t *testing.T, r notifydomain.Repo) {
+	t.Helper()
 	if n, err := r.ClaimHeld(ctx, "o_1"); err != nil || n != 2 {
 		t.Fatalf("claimed %d %v", n, err)
 	}
@@ -90,6 +101,10 @@ func notifyHeld(t *testing.T, r notifydomain.Repo) {
 	if n, _ := r.CountHeld(ctx, "o_1"); n != 2 {
 		t.Fatalf("unclaimed rows are held again: %d", n)
 	}
+}
+
+func notifyHeldFinishes(ctx context.Context, t *testing.T, r notifydomain.Repo) {
+	t.Helper()
 	if n, err := r.ClaimHeld(ctx, "o_1"); err != nil || n != 2 {
 		t.Fatalf("claimed again %d %v", n, err)
 	}
