@@ -74,7 +74,7 @@ func (s *Sender) ServerID() string { return ServerID(s.cfg.Key.Public().(ed25519
 // the server; its title and body never do.
 func (s *Sender) Send(ctx context.Context, token json.RawMessage, msg notify.Message) (notify.Result, error) {
 	var tok Token
-	if err := json.Unmarshal(token, &tok); err != nil || tok.Handle == "" || len(tok.Handle) > 1024 {
+	if err := json.Unmarshal(token, &tok); err != nil || tok.Handle == "" || len(tok.Handle) > MaxHandleLength {
 		return notify.Result{}, kernel.Invalid(`relay token must be {"handle":"…"} from the push relay`)
 	}
 	body, err := json.Marshal(Push{V: ProtocolVersion, Handle: tok.Handle, Kind: msg.Kind, ID: msg.ThreadID, Badge: msg.Badge,

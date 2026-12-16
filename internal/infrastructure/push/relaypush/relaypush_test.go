@@ -168,6 +168,33 @@ func TestExpiredHandleDisablesDevice(t *testing.T) {
 	}
 }
 
+// The relay accepts a token at the maximum length and the sender pushes the
+// resulting maximum-length handle.
+func TestMaxLengthTokenRoundTrip(t *testing.T) {
+	relay, s, srv := world(t)
+	token := strings.Repeat("t", relaypush.MaxTokenLength)
+	tok := register(t, srv, s.ServerID(), token)
+	var out relaypush.Token
+	if err := json.Unmarshal(tok, &out); err != nil || len(out.Handle) > relaypush.MaxHandleLength {
+		t.Fatalf("max token handle: %+v %v", out, err)
+	}
+	if _, err := s.Send(ctx, tok, notify.Message{Kind: notifydomain.KindTest}); err != nil {
+		t.Fatal(err)
+	}
+	if d := relay.Delivered(); len(d) != 1 || d[0].Token != token {
+		t.Fatalf("delivered %+v", d)
+	}
+}
+
+// The sender refuses a handle over the shared maximum length.
+func TestHandleLengthLimit(t *testing.T) {
+	_, s, _ := world(t)
+	tok, _ := json.Marshal(relaypush.Token{Handle: strings.Repeat("h", relaypush.MaxHandleLength+1)})
+	if _, err := s.Send(ctx, tok, notify.Message{Kind: notifydomain.KindTest}); !kernel.Is(err, kernel.KindInvalid) {
+		t.Fatalf("an over-long handle must be invalid: %v", err)
+	}
+}
+
 func TestGoneAndForeignHandles(t *testing.T) {
 	relay, s, srv := world(t)
 	relay.Unregister("native-2")

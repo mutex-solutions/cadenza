@@ -66,7 +66,8 @@ func (r *Relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 
 func (r *Relay) handles(w http.ResponseWriter, req *http.Request) {
 	var in struct{ Platform, Token, Server string }
-	if json.NewDecoder(req.Body).Decode(&in) != nil || (in.Platform != "fcm" && in.Platform != "apns") || in.Token == "" || in.Server == "" {
+	if json.NewDecoder(req.Body).Decode(&in) != nil || (in.Platform != "fcm" && in.Platform != "apns") ||
+		in.Token == "" || len(in.Token) > relaypush.MaxTokenLength || in.Server == "" {
 		http.Error(w, "bad handle request", http.StatusBadRequest)
 		return
 	}
@@ -76,14 +77,18 @@ func (r *Relay) handles(w http.ResponseWriter, req *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+	if len(h) > relaypush.MaxHandleLength {
+		http.Error(w, "token is too long", http.StatusBadRequest)
+		return
+	}
 	_ = json.NewEncoder(w).Encode(map[string]string{"handle": h})
 }
 
 var idPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{0,64}$`)
 
 func (r *Relay) push(w http.ResponseWriter, req *http.Request) {
-	body, err := io.ReadAll(io.LimitReader(req.Body, 1025))
-	if err != nil || len(body) > 1024 {
+	body, err := io.ReadAll(io.LimitReader(req.Body, relaypush.MaxBodyBytes+1))
+	if err != nil || len(body) > relaypush.MaxBodyBytes {
 		http.Error(w, "push too large", http.StatusRequestEntityTooLarge)
 		return
 	}
@@ -136,8 +141,8 @@ func (r *Relay) parse(body []byte) (relaypush.Push, bool) {
 	var p relaypush.Push
 	dec := json.NewDecoder(bytes.NewReader(body))
 	dec.DisallowUnknownFields()
-	if dec.Decode(&p) != nil || p.V != relaypush.ProtocolVersion || !slices.Contains(notifydomain.Kinds, p.Kind) ||
-		!idPattern.MatchString(p.ID) || p.Badge < 0 || p.Badge > 99999 {
+	if dec.Decode(&p) != nil || p.V != relaypush.ProtocolVersion || len(p.Handle) > relaypush.MaxHandleLength ||
+		!slices.Contains(notifydomain.Kinds, p.Kind) || !idPattern.MatchString(p.ID) || p.Badge < 0 || p.Badge > 99999 {
 		return p, false
 	}
 	skew := r.now().Unix() - p.TS
