@@ -6,6 +6,9 @@ RETURNING seq;
 -- name: ListEvents :many
 SELECT * FROM events WHERE owner_id = sqlc.arg(owner_id) AND seq > sqlc.arg(after_seq) ORDER BY seq LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
 
+-- name: ListEventsAfter :many
+SELECT * FROM events WHERE seq > sqlc.arg(after_seq) ORDER BY seq LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
+
 -- name: OldestEventSeq :one
 SELECT CAST(COALESCE(MIN(seq), 0) AS BIGINT) AS oldest FROM events WHERE owner_id = sqlc.arg(owner_id);
 
@@ -105,6 +108,9 @@ DELETE FROM notified_events WHERE created_at < sqlc.arg(before);
 
 -- name: ListHeldOwners :many
 SELECT DISTINCT owner_id FROM notifications WHERE status = 'held' ORDER BY owner_id;
+
+-- name: CountHeldNotifications :one
+SELECT CAST(COUNT(*) AS BIGINT) FROM notifications WHERE owner_id = sqlc.arg(owner_id) AND status = 'held';
 
 -- name: ReleaseHeldNotifications :execrows
 UPDATE notifications SET status = 'summarized' WHERE owner_id = sqlc.arg(owner_id) AND status = 'held';

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
@@ -84,4 +85,57 @@ func TestImportRefusesRowsThatDecodeTooLarge(t *testing.T) {
 	e := testkit.New(t)
 	owner, _ := e.Owner(t)
 	wantKind(t, importInto(t, e, owner, bomb), kernel.KindInvalid, "a row bomb")
+}
+
+// An export whose storage was missing a file lists it under missing_files;
+// importing it brings what is left instead of refusing the whole export.
+func TestMissingFileExportImportsTheRest(t *testing.T) {
+	src := testkit.New(t)
+	owner, _ := src.Owner(t)
+	data := []byte("<p>missing later</p>")
+	ref := src.Upload("plan.html", media.TypeHTML, data)
+	if _, err := src.Library.Upload(ctx, owner, library.UploadArtifactInput{Title: "Plan", Files: []media.FileRef{ref}}); err != nil {
+		t.Fatal(err)
+	}
+	must(t, src.Blobs.Delete(ctx, ref.SHA256))
+	var buf bytes.Buffer
+	must(t, src.Accounts.Export(ctx, owner, &buf))
+	dst := testkit.New(t)
+	dest, _ := dst.Owner(t)
+	out, err := dst.Accounts.Import(ctx, dest, bytes.NewReader(buf.Bytes()), int64(buf.Len()))
+	must(t, err)
+	if out.Artifacts != 1 || out.Files != 0 {
+		t.Fatalf("imported %+v", out)
+	}
+	if _, ok := dst.Blobs.Get(ref.SHA256); ok {
+		t.Fatal("the missing file's bytes appeared from nowhere")
+	}
+	usage, err := dst.Accounts.Usage(ctx, dest)
+	if err != nil || usage.Artifacts != 1 {
+		t.Fatalf("the artifact was not imported: %+v %v", usage, err)
+	}
+}
+
+// When the rows cannot be added, the file bytes the import wrote are removed.
+func TestFailedImportLeavesNoBlobs(t *testing.T) {
+	src := testkit.New(t)
+	srcOwner, _ := src.Owner(t)
+	data := bytes.Repeat([]byte{9}, 2<<20)
+	ref := src.Upload("data.bin", media.TypeOctetStream, data)
+	up, err := src.Library.Upload(ctx, srcOwner, library.UploadArtifactInput{Title: "Data", Files: []media.FileRef{ref}})
+	must(t, err)
+	var buf bytes.Buffer
+	must(t, src.Accounts.Export(ctx, srcOwner, &buf))
+
+	dst := testkit.New(t)
+	owner, _ := dst.Owner(t)
+	taken, err := library.NewOwnerArtifact(owner, librarydomain.KindUpload, "Taken", dst.Clock.Now())
+	must(t, err)
+	taken.ID = up.ArtifactID
+	must(t, dst.Store.Library().CreateThread(ctx, taken))
+	_, err = dst.Accounts.Import(ctx, owner, bytes.NewReader(buf.Bytes()), int64(buf.Len()))
+	wantKind(t, err, kernel.KindConflict, "rows that do not fit")
+	if _, ok := dst.Blobs.Get(ref.SHA256); ok {
+		t.Fatal("a failed import left its file bytes behind")
+	}
 }

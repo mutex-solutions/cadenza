@@ -34,6 +34,20 @@ func (r *repo) ListEvents(ctx context.Context, owner kernel.OwnerID, after int64
 	return out, nil
 }
 
+// ListEventsAfter lists every owner's events after a sequence number.
+func (r *repo) ListEventsAfter(ctx context.Context, after int64, limit int) ([]eventlogdomain.Event, error) {
+	rows, err := r.q.ListEventsAfter(ctx, db.ListEventsAfterParams{AfterSeq: after, RowLimit: int64(limit)})
+	if err != nil {
+		return nil, wrap(err, "list events")
+	}
+	out := make([]eventlogdomain.Event, 0, len(rows))
+	for _, e := range rows {
+		out = append(out, eventlogdomain.Event{Seq: e.Seq, Owner: kernel.OwnerID(e.OwnerID), Kind: e.Kind, ThreadID: e.ThreadID,
+			RefID: e.RefID, SessionID: e.SessionID, At: tm(e.At)})
+	}
+	return out, nil
+}
+
 func (r *repo) OldestSeq(ctx context.Context, owner kernel.OwnerID) (int64, error) {
 	v, err := r.q.OldestEventSeq(ctx, string(owner))
 	return v, wrap(err, "oldest event")

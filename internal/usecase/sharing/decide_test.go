@@ -48,6 +48,30 @@ func TestAlwaysAcceptAndUndo(t *testing.T) {
 	}
 }
 
+// Blocking via a share decision drops the sender as a contact too (like
+// Settings → People → Block); Undo lifts the block without making them a
+// contact again.
+func TestBlockViaShareDecisionDropsTheContact(t *testing.T) {
+	f := setup(t)
+	f.send(t, "@chi")
+	items := f.shared(t, f.chi)
+	must(t, f.Sharing.Always(ctx, f.chi, string(f.ana), true))
+	_, err := f.Sharing.Decide(ctx, f.chi, items[0].ID, sharingdomain.ShareBlock)
+	must(t, err)
+	people, err := f.Sharing.People(ctx, f.chi)
+	must(t, err)
+	if len(people.Contacts) != 0 || len(people.Blocked) != 1 {
+		t.Fatalf("blocking via the share kept the contact: %+v", people)
+	}
+	_, err = f.Sharing.Undo(ctx, f.chi, items[0].ID)
+	must(t, err)
+	people, err = f.Sharing.People(ctx, f.chi)
+	must(t, err)
+	if len(people.Contacts) != 0 || len(people.Blocked) != 0 {
+		t.Fatalf("undo brought back the contact or block: %+v", people)
+	}
+}
+
 // A declined or blocked share does not pass for visible: its title, content
 // and files stay hidden, while Undo still brings it back.
 func TestHiddenShareDoesNotLeakTitleOrContent(t *testing.T) {

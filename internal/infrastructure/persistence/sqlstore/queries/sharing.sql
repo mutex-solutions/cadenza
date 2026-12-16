@@ -59,7 +59,17 @@ SELECT * FROM sent_copies WHERE owner_id = sqlc.arg(owner_id) AND recipient_id =
 ORDER BY created_at DESC, id DESC;
 
 -- name: ListAutoSync :many
-SELECT * FROM sent_copies WHERE sync = 'auto' AND removed_at IS NULL ORDER BY updated_at, id LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
+-- Copies kept in sync whose original exists and has a newer published
+-- version, after (updated_at, id) for paging. Up-to-date copies never take
+-- a slot, and failing ones cannot starve the rest.
+SELECT sc.id, sc.owner_id, sc.artifact_id, sc.title, sc.audience, sc.host_id, sc.remote_id, sc.copy_id, sc.link,
+  sc.to_person, sc.recipient_id, sc.version, sc.sync, sc.sent_by, sc.created_at, sc.updated_at, sc.removed_at
+FROM sent_copies sc
+JOIN threads t ON t.id = sc.artifact_id AND t.owner_id = sc.owner_id
+WHERE sc.sync = 'auto' AND sc.removed_at IS NULL AND t.post_count > sc.version
+  AND (CAST(sqlc.arg(after_id) AS TEXT) = '' OR sc.updated_at > sqlc.arg(after_updated_at)
+    OR (sc.updated_at = sqlc.arg(after_updated_at) AND sc.id > sqlc.arg(after_id)))
+ORDER BY sc.updated_at, sc.id LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
 
 -- name: CountPersonCopiesSince :one
 SELECT COUNT(*) FROM copies WHERE owner_id = sqlc.arg(owner_id) AND audience = 'person' AND created_at >= sqlc.arg(since);

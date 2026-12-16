@@ -27,6 +27,9 @@ const Retention = 30 * 24 * time.Hour
 // Reader reads the stored log, for catching up and pruning.
 type Reader interface {
 	ListEvents(ctx context.Context, owner kernel.OwnerID, after int64, limit int) ([]Event, error)
+	// ListEventsAfter lists every owner's events after a sequence number,
+	// for workers that follow the whole bus and fell behind.
+	ListEventsAfter(ctx context.Context, after int64, limit int) ([]Event, error)
 	OldestSeq(ctx context.Context, owner kernel.OwnerID) (int64, error)
 	LatestSeq(ctx context.Context, owner kernel.OwnerID) (int64, error)
 	// MaxSeq is the highest number in the log, of any owner. It seeds the

@@ -48,7 +48,7 @@ func TestOneAccountsEndpointCannotStallAnother(t *testing.T) {
 	owner, _ := e.Public(t)
 	push := &tarpit{}
 	svc := notify.NewService(notify.Deps{Repo: e.Store.Notify(), Senders: []notify.Sender{push}, Describe: usecase.Describer(e.Library, e.Sharing),
-		Counter: e.Library, Clock: e.Clock, Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
+		Counter: e.Library, Events: e.Store.Events(), Clock: e.Clock, Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	register := func(who kernel.OwnerID, endpoint string) {
 		if _, err := svc.Register(ctx, who, "", notify.DeviceInput{Provider: notify.ProviderWebPush, Token: json.RawMessage(`{"endpoint":"` + endpoint + `"}`)}); err != nil {
 			t.Fatal(err)

@@ -96,6 +96,8 @@ describe("navigation", () => {
     ],
     [{ thread_id: "t_9" }, { id: "t_9" }],
     [{ kind: "question", id: "t_7", badge: "2", server: "relay-server-id" }, { id: "t_7" }],
+    [{ kind: "shared", id: "c_1", badge: "0" }, { shared: true }],
+    [{ url: "/shared" }, { shared: true }],
     [{ url: "/machines" }, null],
     [{ thread_id: "../x" }, null],
     [null, null],

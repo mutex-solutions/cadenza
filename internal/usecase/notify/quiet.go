@@ -2,6 +2,7 @@ package notify
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
@@ -35,17 +36,24 @@ func (s *Service) Tick(ctx context.Context) error {
 }
 
 // summarize sends the owner one summary of what quiet hours held back,
-// once they are over.
+// once they are over. The held notifications stay held until at least one
+// device got the summary, so a failed send is tried again next tick.
 func (s *Service) summarize(ctx context.Context, owner kernel.OwnerID) error {
 	set, err := s.settings(ctx, owner)
 	if err != nil || set.QuietAt(s.clock.Now()) {
 		return err
 	}
-	n, err := s.repo.ReleaseHeld(ctx, owner)
+	n, err := s.repo.CountHeld(ctx, owner)
 	if err != nil || n == 0 {
 		return err
 	}
-	_, err = s.sendAll(ctx, owner, summaryMessage(n))
+	sent, err := s.sendAll(ctx, owner, summaryMessage(n))
+	if sent == 0 {
+		return err
+	}
+	if _, rerr := s.repo.ReleaseHeld(ctx, owner); rerr != nil {
+		return errors.Join(err, rerr)
+	}
 	return err
 }
 

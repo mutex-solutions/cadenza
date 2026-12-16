@@ -50,6 +50,20 @@ describe("service worker", () => {
     );
   });
 
+  it("opens Shared with you for a shared-with-you notification", async () => {
+    const win = { url: "https://cz.test/", focus: vi.fn(async () => win), navigate: vi.fn(async () => {}) };
+    const { handlers } = load({ wins: [win] });
+    const e = event({
+      data: { json: () => ({ title: "Mai shared something with you", body: "Open Cadenza to see it.", url: "/shared" }) },
+    });
+    handlers.push(e);
+    await Promise.all(e.waits);
+    const click = event({ notification: { close: vi.fn(), data: { url: "/shared" } } });
+    handlers.notificationclick(click);
+    await Promise.all(click.waits);
+    expect(win.navigate).toHaveBeenCalledWith("https://cz.test/shared");
+  });
+
   it("sets the app icon's badge to the server's count where the browser can", async () => {
     const { handlers, self } = load();
     self.navigator = { setAppBadge: vi.fn(async () => {}), clearAppBadge: vi.fn(async () => {}) };

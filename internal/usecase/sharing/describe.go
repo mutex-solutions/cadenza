@@ -9,7 +9,8 @@ import (
 
 // DescribeShared is what a copy.shared notification says (R39): who sent
 // the copy and its title. The recipient sees it only once accepted, which
-// is when the event is appended.
+// is when the event is appended. A copy is not an artifact, so ThreadID is
+// left empty; the notification opens Shared with you.
 func (s *Service) DescribeShared(ctx context.Context, recipient kernel.OwnerID, copyID string) (library.EventInfo, error) {
 	row, err := s.visible(ctx, s.d.Store, recipient, copyID)
 	if err != nil {
@@ -19,5 +20,5 @@ func (s *Service) DescribeShared(ctx context.Context, recipient kernel.OwnerID, 
 	if err != nil {
 		return library.EventInfo{}, err
 	}
-	return library.EventInfo{ThreadID: row.Copy.ID, Agent: from.Label(), Title: row.Copy.Content.Title}, nil
+	return library.EventInfo{Agent: from.Label(), Title: row.Copy.Content.Title}, nil
 }

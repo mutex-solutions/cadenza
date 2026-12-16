@@ -92,7 +92,9 @@ function Screens(props: { stack: ReturnType<typeof navReducer> }) {
     onFiles: (files) => setUpload({ files }),
     onNotification: (t) => {
       const s = t.origin ? list.find((x) => new URL(x.url).origin === t.origin) : list[0];
-      if (s) nav({ type: "open", source: s.id, id: t.id });
+      if (!s) return;
+      if (t.shared) nav({ type: "reset", screen: { name: "library" } });
+      else if (t.id) nav({ type: "open", source: s.id, id: t.id });
     },
   });
 

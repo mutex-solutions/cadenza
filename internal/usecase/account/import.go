@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"path"
 	"strconv"
@@ -58,11 +59,12 @@ func (s *Service) Import(ctx context.Context, owner kernel.OwnerID, ra io.Reader
 	if err := s.checkImportQuota(ctx, owner, tables); err != nil {
 		return ImportOutput{}, err
 	}
-	if err := s.putFiles(ctx, blobs); err != nil {
-		return ImportOutput{}, err
+	written, err := s.putFiles(ctx, blobs)
+	if err != nil {
+		return ImportOutput{}, errors.Join(err, s.dropBlobs(ctx, written))
 	}
 	if err := s.d.Archive.ImportRows(ctx, owner, tables); err != nil {
-		return ImportOutput{}, err
+		return ImportOutput{}, errors.Join(err, s.dropBlobs(ctx, written))
 	}
 	return ImportOutput{Artifacts: len(rowsOf(tables, "threads")), Files: len(rowsOf(tables, "files"))}, nil
 }
@@ -157,9 +159,12 @@ func fileEntries(zr *zip.Reader) map[string]*zip.File {
 	return out
 }
 
-// keepFilesWithBytes drops file rows whose bytes the export lacks: owning a
-// file means bringing it, never just naming its hash.
+// keepFilesWithBytes drops file rows whose bytes the export lacks and every
+// reference to those files, so an export whose storage was missing a file
+// (its manifest lists it) still imports what is left. Owning a file means
+// bringing it, never just naming its hash.
 func keepFilesWithBytes(tables []Table, blobs map[string]*zip.File) []Table {
+	missing := map[string]bool{}
 	for i := range tables {
 		if tables[i].Name != "files" {
 			continue
@@ -168,11 +173,155 @@ func keepFilesWithBytes(tables []Table, blobs map[string]*zip.File) []Table {
 		for _, r := range tables[i].Rows {
 			if sha, _ := r["sha256"].(string); blobs[sha] != nil {
 				kept = append(kept, r)
+			} else if sha != "" {
+				missing[sha] = true
 			}
 		}
 		tables[i].Rows = kept
 	}
+	if len(missing) == 0 {
+		return tables
+	}
+	for i := range tables {
+		switch tables[i].Name {
+		case "artifact_files":
+			tables[i].Rows = pruneRows(tables[i].Rows, func(r Row) bool {
+				sha, _ := r["sha256"].(string)
+				return missing[sha]
+			})
+		case "attachments":
+			tables[i].Rows = pruneAttachments(tables[i].Rows, missing)
+		case "drafts", "replies":
+			tables[i].Rows = pruneFileLists(tables[i].Rows, missing)
+		}
+	}
 	return tables
+}
+
+func pruneRows(rows []Row, drop func(Row) bool) []Row {
+	kept := rows[:0]
+	for _, r := range rows {
+		if !drop(r) {
+			kept = append(kept, r)
+		}
+	}
+	return kept
+}
+
+// pruneAttachments removes an attachment that was only a missing file, and
+// strips missing file references from template data and views.
+func pruneAttachments(rows []Row, missing map[string]bool) []Row {
+	kept := rows[:0]
+	for _, r := range rows {
+		raw, _ := r["file"].(string)
+		file, removed := pruneJSONText(raw, missing, true)
+		tmpl, _ := r["template"].(string)
+		if removed && tmpl == "" {
+			continue
+		}
+		if file != raw {
+			r["file"] = file
+		}
+		for _, col := range []string{"data", "view"} {
+			if s, ok := r[col].(string); ok && s != "" {
+				if out, _ := pruneJSONText(s, missing, false); out != s {
+					r[col] = out
+				}
+			}
+		}
+		kept = append(kept, r)
+	}
+	return kept
+}
+
+// pruneFileLists filters a JSON list of file references (drafts and
+// replies), leaving it empty when none remain.
+func pruneFileLists(rows []Row, missing map[string]bool) []Row {
+	for _, r := range rows {
+		s, ok := r["files"].(string)
+		if !ok || s == "" {
+			continue
+		}
+		out, _ := pruneJSONText(s, missing, false)
+		if out == "[]" {
+			out = ""
+		}
+		r["files"] = out
+	}
+	return rows
+}
+
+// pruneJSONText strips file references to missing files from a JSON value.
+// It returns the encoded value and whether the whole value was one missing
+// file reference.
+func pruneJSONText(s string, missing map[string]bool, wholeRef bool) (string, bool) {
+	if s == "" {
+		return s, false
+	}
+	dec := json.NewDecoder(strings.NewReader(s))
+	dec.UseNumber()
+	var v any
+	if err := dec.Decode(&v); err != nil {
+		return s, false
+	}
+	out, removed, changed := pruneValue(v, missing)
+	if removed {
+		if wholeRef {
+			return "", true
+		}
+		return s, false
+	}
+	if !changed {
+		return s, false
+	}
+	b, err := json.Marshal(out)
+	if err != nil {
+		return s, false
+	}
+	return string(b), false
+}
+
+// pruneValue drops maps that are file references to missing files and
+// preview references to missing previews. removed reports that the whole
+// value was such a reference; changed reports that anything was dropped.
+func pruneValue(v any, missing map[string]bool) (out any, removed, changed bool) {
+	switch x := v.(type) {
+	case map[string]any:
+		if sha, ok := x["sha256"].(string); ok && missing[sha] {
+			return nil, true, true
+		}
+		if prev, ok := x["preview_sha256"].(string); ok && missing[prev] {
+			delete(x, "preview_sha256")
+			changed = true
+		}
+		for k, child := range x {
+			val, drop, diff := pruneValue(child, missing)
+			if drop {
+				delete(x, k)
+				changed = true
+			} else if diff {
+				x[k] = val
+				changed = true
+			}
+		}
+		return x, false, changed
+	case []any:
+		out := make([]any, 0, len(x))
+		for _, child := range x {
+			val, drop, diff := pruneValue(child, missing)
+			if drop {
+				changed = true
+				continue
+			}
+			if diff {
+				changed = true
+			}
+			out = append(out, val)
+		}
+		return out, false, changed
+	default:
+		return v, false, false
+	}
 }
 
 // sizeFromBytes sets each file row's size to its bytes in the export, so the
@@ -213,21 +362,45 @@ func (s *Service) checkImportQuota(ctx context.Context, owner kernel.OwnerID, ta
 	return s.allowArtifacts(ctx, owner, int64(len(rowsOf(tables, "threads"))))
 }
 
-// putFiles stores each file's bytes; storage checks they match the hash.
-func (s *Service) putFiles(ctx context.Context, blobs map[string]*zip.File) error {
+// putFiles stores each file's bytes; storage checks they match the hash. It
+// returns the hashes it newly wrote, so a failed import can remove them.
+func (s *Service) putFiles(ctx context.Context, blobs map[string]*zip.File) ([]string, error) {
+	var written []string
 	for sha, f := range blobs {
 		if f.UncompressedSize64 > uint64(media.MaxVideoBytes) {
-			return kernel.Invalid("file %s in the export is too large", sha)
+			return written, kernel.Invalid("file %s in the export is too large", sha)
+		}
+		_, exists, err := s.d.Blobs.Stat(ctx, sha)
+		if err != nil {
+			return written, err
 		}
 		rc, err := f.Open()
 		if err != nil {
-			return kernel.Invalid("the export is damaged: %s", f.Name)
+			return written, kernel.Invalid("the export is damaged: %s", f.Name)
+		}
+		if !exists {
+			written = append(written, sha)
 		}
 		err = s.d.Blobs.WriteBlob(ctx, sha, int64(f.UncompressedSize64), rc)
 		rc.Close()
 		if err != nil {
-			return err
+			return written, err
 		}
 	}
-	return nil
+	return written, nil
+}
+
+// dropBlobs removes the bytes an import wrote when its rows did not go in.
+func (s *Service) dropBlobs(ctx context.Context, shas []string) error {
+	if len(shas) == 0 {
+		return nil
+	}
+	ctx = context.WithoutCancel(ctx)
+	var errs []error
+	for _, sha := range shas {
+		if err := s.d.Blobs.Delete(ctx, sha); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
 }

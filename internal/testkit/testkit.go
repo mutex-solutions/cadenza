@@ -94,7 +94,7 @@ func New(t testing.TB) *Env {
 		Clock: e.Clock, Key: ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize)), TempDir: t.TempDir(), Quota: e.Accounts})
 	e.wireSharing()
 	e.Notify = notify.NewService(notify.Deps{Repo: st.Notify(), Senders: []notify.Sender{e.Push}, Describe: usecase.Describer(e.Library, e.Sharing), Counter: e.Library,
-		Clock: e.Clock, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), VAPIDPublicKey: "vapid-public", SignIns: e.Access})
+		Events: st.Events(), Clock: e.Clock, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), VAPIDPublicKey: "vapid-public", SignIns: e.Access})
 	e.Links = links.NewService([]string{strings.TrimPrefix(e.BaseURL, "https://")}, e.Library, usecase.LinkCopies(e.Sharing))
 	return e
 }

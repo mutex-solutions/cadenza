@@ -47,3 +47,9 @@ type Describer interface {
 type Counter interface {
 	NeedsYou(ctx context.Context, owner kernel.OwnerID) (int, error)
 }
+
+// Events reads the stored change log after a sequence number, so a worker
+// that fell behind the bus catches up instead of dropping events.
+type Events interface {
+	ListEventsAfter(ctx context.Context, after int64, limit int) ([]eventlogdomain.Event, error)
+}

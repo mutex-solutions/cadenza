@@ -27,23 +27,26 @@ export function navReducer(stack: Screen[], a: NavAction): Screen[] {
   }
 }
 
-/** What a notification opens: an artifact id, and its server when the notification names one. */
+/** What a notification opens: an artifact id, Sharing with you, and its server when the notification names one. */
 export interface NotificationTarget {
-  id: string;
+  id?: string;
   origin?: string;
+  shared?: boolean;
 }
 
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
 
 /**
- * Finds the artifact a notification points at: data.url ("/a/<id>", or v0.1's
- * "/t/<id>", on its server) or data.thread_id, with data.server naming the
- * source. Notifications only ever open things (ADR-0016).
+ * Finds what a notification points at: data.url ("/a/<id>", or v0.1's
+ * "/t/<id>", on its server), data.thread_id, or the push relay's kind and
+ * id. A shared-with-you notification opens Shared with you, never an
+ * artifact; notifications only ever open things (ADR-0016).
  */
 export function notificationTarget(data: unknown): NotificationTarget | null {
   if (typeof data !== "object" || data === null) return null;
   const d = data as Record<string, unknown>;
   let origin = typeof d.server === "string" && /^https?:\/\/[^/]+$/.test(d.server) ? d.server : undefined;
+  if (d.kind === "shared" || d.url === "/shared") return origin ? { shared: true, origin } : { shared: true };
   let id: string | undefined;
   if (typeof d.url === "string") {
     const m = /^(https?:\/\/[^/]+)?\/[at]\/([^/?#]+)/.exec(d.url);

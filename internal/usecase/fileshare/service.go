@@ -28,8 +28,8 @@ type Deps struct {
 	Clock    kernel.Clock
 	// Key is the server's key; each account signs with one derived from it.
 	Key ed25519.PrivateKey
-	// Quota refuses opening a file over the account's storage limit; nil
-	// for none.
+	// Quota refuses opening or exporting a file over the account's storage
+	// limit; nil for none.
 	Quota Quota
 	// TempDir holds files while they are packed or opened ("" for the system's).
 	TempDir string
