@@ -56,10 +56,52 @@ async function handles(req: Request, d: Deps): Promise<Response> {
   return answer(200, { handle });
 }
 
+/**
+ * Reads at most limit bytes from req. It checks Content-Length first and
+ * cancels an oversized stream instead of buffering the whole body, so an
+ * unauthenticated caller cannot make the relay read a huge push.
+ */
+async function boundedBody(req: Request, limit: number): Promise<Uint8Array<ArrayBuffer> | null> {
+  const declared = req.headers.get("content-length");
+  if (declared !== null) {
+    const n = Number(declared);
+    if (!Number.isFinite(n) || n < 0) return null;
+    if (n > limit) {
+      await req.body?.cancel().catch(() => undefined);
+      return null;
+    }
+  }
+  const reader = req.body?.getReader();
+  if (!reader) return new Uint8Array();
+  const chunks: Uint8Array<ArrayBuffer>[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.length;
+      if (total > limit) {
+        await reader.cancel().catch(() => undefined);
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const body = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    body.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return body;
+}
+
 /** POST /v1/push: a server's signed signal, forwarded to Apple or Google. */
 async function push(req: Request, d: Deps): Promise<Response> {
-  const body = new Uint8Array(await req.arrayBuffer());
-  if (body.length > MAX_BODY) return answer(413, { error: "push too large" });
+  const body = await boundedBody(req, MAX_BODY);
+  if (!body) return answer(413, { error: "push too large" });
   const server = await verify(req.headers.get("cadenza-key"), req.headers.get("cadenza-signature"), body);
   if (!server) return answer(401, { error: "bad signature" });
   const now = Math.floor(d.now() / 1000);

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { decode, encode, utf8 } from "../src/b64.ts";
 import { HANDLE_TTL_SECONDS, handleKey, open, seal } from "../src/handles.ts";
 import { memoryLimiter } from "../src/limits.ts";
-import { MAX_HANDLE, MAX_TOKEN, serverId } from "../src/push.ts";
+import { MAX_BODY, MAX_HANDLE, MAX_TOKEN, serverId } from "../src/push.ts";
 import { handle, type Deps } from "../src/relay.ts";
 import type { Delivery, Outcome } from "../src/upstream.ts";
 
@@ -34,7 +34,7 @@ async function relay(opts: { outcome?: Outcome; now?: number; key?: string } = {
   };
   const call = (path: string, body: string, headers: Record<string, string> = {}) =>
     handle(new Request(`http://relay${path}`, { method: "POST", body, headers }), deps);
-  return { sent, call };
+  return { sent, call, deps };
 }
 
 const vectorHeaders = { "cadenza-key": vector.key, "cadenza-signature": vector.signature };
@@ -107,6 +107,50 @@ describe("push", () => {
     const codes = [];
     for (let i = 0; i < 4; i++) codes.push((await r.call("/v1/push", vector.body, vectorHeaders)).status);
     expect(codes).toEqual([202, 202, 202, 429]);
+  });
+});
+
+describe("push body limit", () => {
+  it("refuses an oversized Content-Length before reading the body", async () => {
+    const r = await relay();
+    let pulled = 0;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulled++;
+        controller.enqueue(new Uint8Array(MAX_BODY + 1));
+        controller.close();
+      },
+    });
+    const req = new Request("http://relay/v1/push", {
+      method: "POST",
+      body: stream,
+      duplex: "half",
+      headers: { "content-length": String(MAX_BODY + 1) },
+    } as RequestInit);
+    const res = await handle(req, r.deps);
+    expect(res.status).toBe(413);
+    expect(pulled).toBe(0);
+  });
+
+  it("stops reading a stream over the limit without Content-Length", async () => {
+    const r = await relay();
+    let pulled = 0;
+    const totalChunks = 10;
+    const chunk = new Uint8Array(1024);
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (pulled >= totalChunks) {
+          controller.close();
+          return;
+        }
+        pulled++;
+        controller.enqueue(chunk);
+      },
+    });
+    const req = new Request("http://relay/v1/push", { method: "POST", body: stream, duplex: "half" } as RequestInit);
+    const res = await handle(req, r.deps);
+    expect(res.status).toBe(413);
+    expect(pulled).toBeLessThan(totalChunks);
   });
 });
 
