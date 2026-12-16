@@ -6,7 +6,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -24,9 +23,12 @@ func cmdLogin(ctx context.Context, a *App, args []string) error {
 	if len(f.pos) != 1 {
 		return kernel.Invalid("login needs the server URL").WithFix("cadenza login https://cadenza.example.com")
 	}
-	server := strings.TrimRight(f.pos[0], "/")
+	server := normalizeServer(f.pos[0])
 	if u, err := url.Parse(server); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return kernel.Invalid("%q is not a server URL", f.pos[0]).WithFix("use the full address, e.g. https://cadenza.example.com")
+	}
+	if _, err := a.configDir(); err != nil {
+		return err
 	}
 	var v spec.Version
 	if err := a.do(ctx, server, "version", nil, nil, "", nil, &v); err != nil {
@@ -68,14 +70,19 @@ func cmdLogin(ctx context.Context, a *App, args []string) error {
 }
 
 func cmdLogout(_ context.Context, a *App, _ []string) error {
-	dir := a.configDir()
+	dir, err := a.configDir()
+	if err != nil {
+		return err
+	}
 	for _, p := range []string{"config.json", "machine.key"} {
 		if err := os.Remove(filepath.Join(dir, p)); err != nil && !os.IsNotExist(err) {
 			return err
 		}
 	}
-	if err := os.RemoveAll(filepath.Join(dir, "sessions")); err != nil {
-		return err
+	for _, sub := range []string{"sessions", "keys"} {
+		if err := os.RemoveAll(filepath.Join(dir, sub)); err != nil {
+			return err
+		}
 	}
 	return a.print(map[string]string{"logged_out": dir, "note": "remove the machine in the app too, so its key stops working on the server"})
 }

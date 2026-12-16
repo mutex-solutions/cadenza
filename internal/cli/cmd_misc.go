@@ -9,6 +9,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/mcptools"
+	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
@@ -32,16 +33,27 @@ func cmdResponses(ctx context.Context, a *App, args []string) error {
 }
 
 // responses fetches new replies, saves their files, then acknowledges them,
-// so nothing is lost if this process dies halfway (plan gap G-6).
+// so nothing is lost if this process dies halfway (plan gap G-6). A reply
+// whose files cannot be saved is still printed and acknowledged.
 func (c *client) responses(ctx context.Context, ack bool) (spec.ResponsesOutput, error) {
 	var out spec.ResponsesOutput
 	if err := c.call(ctx, "inbox", nil, nil, nil, &out); err != nil {
 		return out, err
 	}
+	var transient error
 	for i := range out.Items {
 		if err := c.a.saveResponseFiles(ctx, &out.Items[i]); err != nil {
-			return out, err
+			if kernel.Is(err, kernel.KindUnavailable) {
+				if transient == nil {
+					transient = err
+				}
+				continue
+			}
+			c.a.warnResponseSave(err)
 		}
+	}
+	if transient != nil {
+		return out, transient
 	}
 	if ack && (len(out.Items) > 0 || len(out.Updates) > 0) {
 		if err := c.call(ctx, "responses-ack", nil, nil, mcptools.Acknowledgement(out), nil); err != nil {
@@ -63,7 +75,7 @@ func cmdReply(ctx context.Context, a *App, args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := c.call(ctx, "reply", map[string]string{"id": f.pos[0]}, nil, spec.AgentReplyInput{Text: strings.Join(f.pos[1:], " ")}, nil); err != nil {
+	if err := c.call(ctx, "reply", map[string]string{"id": f.pos[0]}, nil, spec.AgentReplyInput{Text: media.Redact(strings.Join(f.pos[1:], " "))}, nil); err != nil {
 		return err
 	}
 	return a.print(map[string]bool{"ok": true})
@@ -74,12 +86,22 @@ func cmdDone(ctx context.Context, a *App, args []string) error {
 	if err != nil {
 		return err
 	}
+	if len(f.pos) > 1 {
+		return kernel.Invalid("done takes at most one thread id").WithFix("cadenza done [thread-id] [--summary S]")
+	}
+	threadID := f.str("thread")
+	if len(f.pos) == 1 {
+		if threadID != "" {
+			return kernel.Invalid("give the thread id once").WithFix("cadenza done [thread-id] [--summary S]")
+		}
+		threadID = f.pos[0]
+	}
 	c, err := a.agentClient(ctx, f)
 	if err != nil {
 		return err
 	}
-	id := orDefault(f.str("thread"), spec.LatestThread)
-	if err := c.call(ctx, "done", map[string]string{"id": id}, nil, spec.DoneInput{Summary: f.str("summary")}, nil); err != nil {
+	id := orDefault(threadID, spec.LatestThread)
+	if err := c.call(ctx, "done", map[string]string{"id": id}, nil, spec.DoneInput{Summary: media.Redact(f.str("summary"))}, nil); err != nil {
 		return err
 	}
 	return a.print(map[string]bool{"ok": true})
@@ -164,7 +186,7 @@ func cmdStatus(ctx context.Context, a *App, args []string) error {
 	if err != nil {
 		return err
 	}
-	cfg, _, err := a.loadConfig()
+	cfg, _, err := a.loadConfig(f.str("server"))
 	if err != nil {
 		return err
 	}

@@ -6,6 +6,7 @@ package sqlite
 import (
 	"context"
 
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/sqlite/db"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
@@ -22,10 +23,14 @@ func toQuestion(q db.Question) (*library.Question, error) {
 }
 
 func (r *repo) CreateQuestion(ctx context.Context, q *library.Question) error {
-	return wrap(r.q.CreateQuestion(ctx, db.CreateQuestionParams{ID: q.ID, OwnerID: string(q.Owner), ThreadID: q.ThreadID, PostID: q.PostID,
+	err := r.q.CreateQuestion(ctx, db.CreateQuestionParams{ID: q.ID, OwnerID: string(q.Owner), ThreadID: q.ThreadID, PostID: q.PostID,
 		SessionID: q.SessionID, Text: q.Text, TextHtml: q.TextHTML, Choices: toJSON(q.Choices), Waiting: q.Waiting,
 		NotifyTitle: q.NotifyTitle, Status: q.Status, ReplacedBy: q.ReplacedBy, RetryID: q.RetryID, CreatedAt: ms(q.CreatedAt),
-		ClosedAt: nullMS(q.ClosedAt), Review: q.Review}), "create question")
+		ClosedAt: nullMS(q.ClosedAt), Review: q.Review})
+	if sqlstore.IsUniqueViolation(err) {
+		return kernel.Conflict("a question with retry id %s exists", q.RetryID).WithFix("retry: the existing question is returned")
+	}
+	return wrap(err, "create question")
 }
 
 func (r *repo) GetQuestion(ctx context.Context, owner kernel.OwnerID, id string) (*library.Question, error) {
