@@ -200,6 +200,48 @@ func TestDevicesAndSignOut(t *testing.T) {
 	}
 }
 
+// Signing out everywhere else from an app keeps that app signed in: it is
+// detached from the browser that handed it the sign-in, and the browser and
+// other devices are signed out.
+func TestSignOutEverywhereElseFromAnAppKeepsTheApp(t *testing.T) {
+	e := newSigninEnv(t)
+	e.addPasskey(t)
+	browserGrant, err := e.passkeyLogin(t, browser())
+	if err != nil {
+		t.Fatal(err)
+	}
+	browserPrincipal := e.auth(t, browserGrant.Token)
+	verifier := kernel.NewSecret("")
+	code, err := e.sg.AppCode(ctx, browserPrincipal, access.AppCodeInput{Challenge: access.PKCEChallenge(verifier), Redirect: "cadenza://signin"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	codeURL := code.URL
+	_, codeToken, _ := strings.Cut(codeURL, "code=")
+	codeToken, _, _ = strings.Cut(codeToken, "&")
+	app, err := e.sg.AppToken(ctx, browser(), access.AppTokenInput{Grant: access.GrantCode, Code: codeToken, Verifier: verifier, DeviceName: "Phone"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	appPrincipal := e.auth(t, app.AccessToken)
+	other, err := e.passkeyLogin(t, access.Client{IP: "198.51.100.9", UserAgent: "Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.sg.EndOtherDevices(ctx, appPrincipal); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Access.Authenticate(ctx, app.AccessToken); err != nil {
+		t.Fatalf("the app that asked to sign out everywhere else was signed out: %v", err)
+	}
+	if _, err := e.Access.Authenticate(ctx, browserGrant.Token); !kernel.Is(err, kernel.KindUnauthorized) {
+		t.Fatalf("the browser that handed off the app is still signed in: %v", err)
+	}
+	if _, err := e.Access.Authenticate(ctx, other.Token); !kernel.Is(err, kernel.KindUnauthorized) {
+		t.Fatalf("another device is still signed in: %v", err)
+	}
+}
+
 func TestSettingsChecks(t *testing.T) {
 	e := newSigninEnv(t)
 	_, err := e.sg.SetSettings(ctx, e.owner, access.SigninSettings{})

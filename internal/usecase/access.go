@@ -32,5 +32,6 @@ type SigninPorts struct {
 // NewSignin builds signing in: passkeys, the email link, SSO and devices.
 func NewSignin(s Settings, p SigninPorts) *access.Signin {
 	return access.NewSignin(access.SigninDeps{Store: p.Store, Clock: p.Clock, Pub: p.Bus, Mailer: signinMail{m: p.Mailer},
-		Gate: p.Accounts, SSO: p.SSO, Passkeys: p.Passkeys, BaseURL: s.PublicURL, AllowHTTPIssuer: s.SSOAllowHTTP, Local: s.Local})
+		Gate: p.Accounts, Invites: p.Accounts, SSO: p.SSO, Passkeys: p.Passkeys, BaseURL: s.PublicURL,
+		AllowHTTPIssuer: s.SSOAllowHTTP, Local: s.Local})
 }

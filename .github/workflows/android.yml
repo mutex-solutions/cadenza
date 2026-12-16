@@ -25,21 +25,21 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: ${{ inputs.tag || github.ref }}
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}
           persist-credentials: false
 
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
           java-version: "21"
 
-      - uses: pnpm/action-setup@v5
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
         with:
           package_json_file: web/package.json
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version-file: web/.nvmrc
           cache: pnpm
@@ -52,7 +52,7 @@ jobs:
       # Gradle's dependencies, wrapper and build cache (ADR-0019). Saved by
       # main only; a pull request restores main's newest.
       - if: github.ref == 'refs/heads/main'
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             ~/.gradle/caches
@@ -60,7 +60,7 @@ jobs:
           key: gradle-apk-arm64-${{ hashFiles('web/pnpm-lock.yaml') }}-${{ github.sha }}
           restore-keys: gradle-apk-arm64-
       - if: github.ref != 'refs/heads/main'
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             ~/.gradle/caches
@@ -78,14 +78,19 @@ jobs:
           case "$ref" in v*) echo "CADENZA_VERSION_NAME=${ref#v}" >> "$GITHUB_ENV" ;; esac
           echo "CADENZA_VERSION_CODE=$((1000000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
 
+      # The APK attached to GitHub releases is intentionally debug-signed for
+      # sideloading. Firebase and Play builds use their own upload key.
       - name: Generate the native project
         working-directory: web/apps/mobile
         env:
           CI: "1"
+          CADENZA_ALLOW_DEBUG_SIGNING: "1"
         run: npx expo prebuild --platform android --no-install
 
       - name: Build (arm64, the Pixel 6a's architecture)
         working-directory: web/apps/mobile/android
+        env:
+          CADENZA_ALLOW_DEBUG_SIGNING: "1"
         run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon --build-cache
 
       - name: Check the size budgets (web/size-budgets.json)
@@ -99,7 +104,7 @@ jobs:
           cp "$apk" cadenza-android-arm64.apk
           exit "$status"
 
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:
           name: cadenza-android-arm64
           path: cadenza-android-arm64.apk

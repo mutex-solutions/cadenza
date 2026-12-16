@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
@@ -28,15 +29,20 @@ const style = `body{margin:0;font:1rem/1.55 system-ui,sans-serif;color:#1d1d1f;b
 
 // Deps are what the pages need.
 type Deps struct {
-	Sharing *sharing.Service
-	Access  *access.Service
-	Log     *slog.Logger
+	Sharing  *sharing.Service
+	Access   *access.Service
+	Accounts *account.Service
+	Signin   *access.Signin
+	Log      *slog.Logger
 	// FileOrigins are where a copy's files may be served from: this server
 	// and object storage, as scheme://host, or scheme://*.host for a bucket
 	// addressed by subdomain. File links redirect only there.
 	FileOrigins []string
 	// Cookie names the web session cookie.
 	Cookie string
+	// SigninCookie names the sign-in binding cookie for invite sign-up; the
+	// API reads the same cookie when finishing the emailed link.
+	SigninCookie string
 	// SecureCookies sets the Secure flag (true when served over HTTPS).
 	SecureCookies bool
 }
@@ -48,7 +54,7 @@ type Pages struct {
 	mux *http.ServeMux
 }
 
-// New returns the pages' handler. Mount it at /p/, /s/ and /invites/.
+// New returns the pages' handler. Mount it at /p/, /s/, /invites/ and /invite/.
 func New(d Deps) *Pages {
 	sum := sha256.Sum256([]byte(style))
 	p := &Pages{d: d, mux: http.NewServeMux(),
@@ -62,6 +68,8 @@ func New(d Deps) *Pages {
 	p.mux.HandleFunc("POST /invites/stop", p.stop)
 	p.mux.HandleFunc("POST /invites/claim", p.claim)
 	p.mux.HandleFunc("GET /invites/{token}", p.inviteForm)
+	p.mux.HandleFunc("GET /invite/{token}", p.accountInviteForm)
+	p.mux.HandleFunc("POST /invite/accept", p.accountInviteAccept)
 	return p
 }
 

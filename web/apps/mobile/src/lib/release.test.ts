@@ -21,11 +21,22 @@ const GRADLE = `android {
 }`;
 
 describe("release signing plugin", () => {
-  it("adds a release config from CI variables and uses it only when the upload key is set", () => {
+  it("adds a release config from CI variables and never falls back to the debug key", () => {
     const out = signing.setReleaseSigning(GRADLE);
     expect(out).toContain("System.getenv('CADENZA_UPLOAD_STORE_FILE')");
     expect(out).toContain("keyAlias System.getenv('CADENZA_UPLOAD_KEY_ALIAS')");
-    expect(out).toContain("signingConfig System.getenv('CADENZA_UPLOAD_STORE_FILE') ? signingConfigs.release : signingConfigs.debug");
+    expect(out).toContain("signingConfig signingConfigs.release");
+    expect(out).not.toContain("? signingConfigs.release : signingConfigs.debug");
+    for (const name of [
+      "CADENZA_UPLOAD_STORE_FILE",
+      "CADENZA_UPLOAD_STORE_PASSWORD",
+      "CADENZA_UPLOAD_KEY_ALIAS",
+      "CADENZA_UPLOAD_KEY_PASSWORD",
+    ]) {
+      expect(out).toContain(`'${name}'`);
+    }
+    expect(out).toContain("GradleException");
+    expect(out).toContain("CADENZA_ALLOW_DEBUG_SIGNING");
     // The debug build type keeps the debug key.
     expect(out).toMatch(/debug \{\n\s+signingConfig signingConfigs\.debug/);
     expect(signing.setReleaseSigning(out)).toBe(out); // running prebuild twice changes nothing

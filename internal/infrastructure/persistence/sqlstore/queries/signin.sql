@@ -37,6 +37,10 @@ WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND ended_at IS NULL;
 UPDATE signin_devices SET ended_at = sqlc.arg(ended_at)
 WHERE owner_id = sqlc.arg(owner_id) AND id <> sqlc.arg(keep) AND ended_at IS NULL;
 
+-- name: SigninClearDeviceParent :execrows
+UPDATE signin_devices SET parent_id = ''
+WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND parent_id <> '';
+
 -- name: SigninListDevices :many
 SELECT * FROM signin_devices
 WHERE owner_id = sqlc.arg(owner_id) AND ended_at IS NULL AND expires_at > sqlc.arg(now)

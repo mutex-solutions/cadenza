@@ -152,7 +152,7 @@ func (a *App) download(ctx context.Context, url, dir, name string) (string, erro
 		return "", err
 	}
 	name = filepath.Base(strings.ReplaceAll(name, "\\", "/"))
-	if name == "." || name == "/" || name == "" {
+	if name == "." || name == ".." || name == "/" || name == "" {
 		name = "file"
 	}
 	dst := filepath.Join(dir, name)
@@ -190,14 +190,77 @@ func (a *App) download(ctx context.Context, url, dir, name string) (string, erro
 	return rel, nil
 }
 
+// safePathPart reports whether s is one safe directory name under .cadenza:
+// server ids are letters, digits, '_' and '-' only. No dots or separators.
+func safePathPart(s string) bool {
+	if s == "" || len(s) > 128 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && (c < '0' || c > '9') && c != '_' && c != '-' {
+			return false
+		}
+	}
+	return true
+}
+
+// responseDir is the folder for one response's files, which must stay under
+// .cadenza/responses even if the server sent an odd id.
+func (a *App) responseDir(id string) (string, error) {
+	if !safePathPart(id) {
+		return "", kernel.Internal(nil, "server sent an invalid response id %q", id).
+			WithFix("update cadenza; if it keeps failing, ask the server's admin")
+	}
+	root := filepath.Join(a.Cwd, ".cadenza", "responses")
+	dir := filepath.Join(root, id)
+	rel, err := filepath.Rel(root, dir)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
+		return "", kernel.Internal(nil, "server sent a response id outside the responses folder: %q", id)
+	}
+	return dir, nil
+}
+
+// uniqueName keeps two files with the same name in one folder apart, so a
+// later file never overwrites an earlier one the agent was told to read.
+func uniqueName(name string, used map[string]bool) string {
+	base := filepath.Base(strings.ReplaceAll(name, "\\", "/"))
+	if base == "." || base == ".." || base == "/" || base == "" {
+		base = "file"
+	}
+	ext := filepath.Ext(base)
+	stem := strings.TrimSuffix(base, ext)
+	out := base
+	for n := 2; used[strings.ToLower(out)]; n++ {
+		out = fmt.Sprintf("%s-%d%s", stem, n, ext)
+	}
+	used[strings.ToLower(out)] = true
+	return out
+}
+
 // saveResponseFiles downloads a response's files under .cadenza/responses/<id>/.
 func (a *App) saveResponseFiles(ctx context.Context, r *spec.Response) error {
+	downloadable := false
+	for i := range r.Files {
+		if r.Files[i].URL != "" {
+			downloadable = true
+			break
+		}
+	}
+	if !downloadable {
+		return nil
+	}
+	dir, err := a.responseDir(r.ID)
+	if err != nil {
+		return err
+	}
+	used := map[string]bool{}
 	for i := range r.Files {
 		f := &r.Files[i]
 		if f.URL == "" {
 			continue
 		}
-		p, err := a.download(ctx, f.URL, filepath.Join(a.Cwd, ".cadenza", "responses", r.ID), f.Name)
+		p, err := a.download(ctx, f.URL, dir, uniqueName(f.Name, used))
 		if err != nil {
 			return err
 		}

@@ -7,6 +7,7 @@
 services:
   postgres:
     image: postgres:17
+    networks: [edge]
     environment:
       POSTGRES_USER: cadenza
       POSTGRES_PASSWORD: rehearsal
@@ -37,6 +38,10 @@ services:
       CADENZA_PRIVACY_URL: https://github.com/mutex-solutions/cadenza/blob/main/docs/hosted/legal/privacy.md
       CADENZA_SUPPORT_URL: https://github.com/mutex-solutions/cadenza/issues
       CADENZA_STATUS_URL: https://github.com/mutex-solutions/cadenza/blob/main/deploy/local-hosted/README.md#status-page
+      # Caddy is the only proxy in front of the API, at the fixed address
+      # below on the compose network.
+      CADENZA_TRUSTED_PROXIES: 172.30.1.2/32
+    networks: [edge]
     volumes: ["cadenza-data:/data"]
     depends_on:
       postgres: {condition: service_healthy}
@@ -49,6 +54,9 @@ services:
     # Another host port, e.g. 8443: set CADENZA_HTTPS_PORT=8443 and
     # CADENZA_HTTPS_PORT_SUFFIX=:8443, because the origins then carry the port.
     ports: ["${CADENZA_HTTPS_PORT:-443}:443"]
+    networks:
+      edge:
+        ipv4_address: 172.30.1.2
     environment:
       CADENZA_API_ORIGIN: "https://api.cadenza.localhost${CADENZA_HTTPS_PORT_SUFFIX:-}"
     volumes: ["caddy-data:/data"]
@@ -58,3 +66,9 @@ volumes:
   postgres-data:
   cadenza-data:
   caddy-data:
+
+networks:
+  edge:
+    ipam:
+      config:
+        - subnet: 172.30.1.0/24

@@ -17,6 +17,8 @@ Use `deploy/docker-compose.yml` as a starting point: the server, Postgres and Se
 
 1. Pick two HTTPS hostnames, one for the app (`cadenza.example.com`) and one for storage
    (`files.cadenza.example.com`), and point a TLS reverse proxy (Caddy, nginx, Traefik) at ports 8080 and 8333.
+   If the proxy reaches the server from another machine or container, set `CADENZA_TRUSTED_PROXIES` to its address
+   or subnet (see Configuration) so rate limits and the security log see real clients.
 2. Change every value marked `CHANGE` in the compose file and `seaweedfs-s3.json`.
 3. Create the bucket and allow browser uploads (CORS), shown below.
 4. `docker compose up -d`, open the app, set the owner password.

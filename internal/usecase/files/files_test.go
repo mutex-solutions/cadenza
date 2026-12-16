@@ -344,6 +344,57 @@ func TestConcurrentConfirmConsumesOnce(t *testing.T) {
 	}
 }
 
+type quotaRepo struct {
+	repo *memRepo
+	max  int64
+}
+
+func (q *quotaRepo) AllowBytes(_ context.Context, owner kernel.OwnerID, add int64) error {
+	q.repo.mu.Lock()
+	defer q.repo.mu.Unlock()
+	var n int64
+	for _, r := range q.repo.recs {
+		if r.Owner == owner {
+			n += r.Size
+		}
+	}
+	if n+add > q.max {
+		return kernel.Forbidden("this account has reached its storage limit")
+	}
+	return nil
+}
+
+// Preparing several uploads that each fit the quota must not let all of
+// them confirm: bytes are charged when a file is first recorded.
+func TestQuotaIsCheckedAgainWhenConfirming(t *testing.T) {
+	s, repo, blobs := newSvc()
+	ctx := context.Background()
+	q := &quotaRepo{repo: repo, max: 1 << 20}
+	s.UseQuota(q)
+	refs := make([]media.FileRef, 5)
+	for i := range refs {
+		refs[i] = ref(strings.Repeat(string(rune('a'+i)), 64), 1<<20)
+		if _, err := s.PrepareUpload(ctx, "o_1", []media.FileRef{refs[i]}); err != nil {
+			t.Fatalf("prepare %d: %v", i, err)
+		}
+		blobs.put(refs[i].SHA256, refs[i].Size)
+	}
+	if err := s.Confirm(ctx, "o_1", []media.FileRef{refs[0]}); err != nil {
+		t.Fatal(err)
+	}
+	for i, r := range refs[1:] {
+		if err := s.Confirm(ctx, "o_1", []media.FileRef{r}); !kernel.Is(err, kernel.KindForbidden) {
+			t.Fatalf("confirm %d over quota: %v", i+1, err)
+		}
+	}
+	if _, err := repo.GetFile(ctx, "o_1", refs[1].SHA256); !kernel.Is(err, kernel.KindNotFound) {
+		t.Fatalf("an over-quota file was recorded: %v", err)
+	}
+	if err := s.Confirm(ctx, "o_1", []media.FileRef{refs[0]}); err != nil {
+		t.Fatalf("re-confirming a recorded file must not charge it again: %v", err)
+	}
+}
+
 func TestUploadGrantExpires(t *testing.T) {
 	clock := kernel.NewFakeClock(time.Now())
 	blobs := &fakeBlobs{objects: map[string]int64{}}

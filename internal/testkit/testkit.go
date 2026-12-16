@@ -77,7 +77,8 @@ func New(t testing.TB) *Env {
 	e.Accounts = e.newAccounts(t, account.Config{PublicURL: e.BaseURL}, dropper)
 	e.Access = access.NewService(st.Access(), e.Clock, e.Bus)
 	e.SigninMail = &Mail{}
-	e.Signin = access.NewSignin(access.SigninDeps{Store: st.Access(), Clock: e.Clock, Pub: e.Bus, Mailer: e.SigninMail, BaseURL: e.BaseURL, Gate: e.Accounts})
+	e.Signin = access.NewSignin(access.SigninDeps{Store: st.Access(), Clock: e.Clock, Pub: e.Bus, Mailer: e.SigninMail, BaseURL: e.BaseURL,
+		Gate: e.Accounts, Invites: e.Accounts})
 	e.Access.UseGate(e.Accounts)
 	e.Files = files.NewService(st.Files(), e.Blobs, e.Clock)
 	e.Files.UseDropper(dropper)

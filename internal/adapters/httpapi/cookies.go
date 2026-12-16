@@ -16,9 +16,10 @@ const (
 	// csrfCookie holds the value the web app echoes in HeaderCSRF; scripts
 	// on this site can read it, other sites can't.
 	csrfCookie = "cadenza_csrf"
-	// bindingCookie ties a sign-in started in this browser (email link,
-	// SSO) to it (HttpOnly).
-	bindingCookie = "cadenza_signin"
+	// BindingCookieName ties a sign-in started in this browser (email link,
+	// SSO) to it (HttpOnly). The public invite page sets the same cookie so
+	// its emailed link finishes in that browser.
+	BindingCookieName = "cadenza_signin"
 	// HeaderCSRF must carry the csrf cookie's value on every change made
 	// with the session cookie.
 	HeaderCSRF  = "X-Cadenza-CSRF"
@@ -33,13 +34,12 @@ func (a *API) name(base string) string {
 	return base
 }
 
-// cookieValue reads a cookie by its name on this server, or "".
+// cookieValue reads a cookie by its name on this server, or "". Over HTTPS
+// only the __Host- name is accepted; the unprefixed v0.1 session name is
+// never read.
 func (a *API) cookieValue(r *http.Request, base string) string {
 	if c, err := r.Cookie(a.name(base)); err == nil {
 		return c.Value
-	}
-	if c, err := r.Cookie(base); err == nil && base == CookieName {
-		return c.Value // a session from before v0.2, named without the prefix
 	}
 	return ""
 }
@@ -74,11 +74,11 @@ func (a *API) clearSession(w http.ResponseWriter) {
 
 // binding returns the browser's sign-in cookie, setting a new one if it has none.
 func (a *API) binding(w http.ResponseWriter, r *http.Request) string {
-	if v := a.cookieValue(r, bindingCookie); v != "" {
+	if v := a.cookieValue(r, BindingCookieName); v != "" {
 		return v
 	}
 	v := kernel.NewSecret("")
-	http.SetCookie(w, a.newCookie(bindingCookie, v, int(bindingLife/time.Second), true))
+	http.SetCookie(w, a.newCookie(BindingCookieName, v, int(bindingLife/time.Second), true))
 	return v
 }
 
@@ -95,7 +95,7 @@ func (a *API) client(w http.ResponseWriter, r *http.Request, bind bool) access.C
 	if bind {
 		c.Binding = a.binding(w, r)
 	} else {
-		c.Binding = a.cookieValue(r, bindingCookie)
+		c.Binding = a.cookieValue(r, BindingCookieName)
 	}
 	return c
 }

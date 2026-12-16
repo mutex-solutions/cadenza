@@ -69,6 +69,9 @@ type Service struct {
 	clock   kernel.Clock
 	quota   Quota
 	dropper *Dropper
+	// quotaLocks serializes one owner's quota check with the record that
+	// charges it, so concurrent confirms cannot both fit under the limit.
+	quotaLocks shaLocks
 }
 
 // NewService returns the files service over its ports.
@@ -236,9 +239,23 @@ func (s *Service) storedNew(ctx context.Context, owner kernel.OwnerID, ref media
 		return false, false, nil
 	}
 	defer s.dropper.Lock(ref.SHA256)()
+	// Another confirm may have recorded this file while we waited for the
+	// lock: then it is already stored and nothing new is charged.
+	if found, ok, err := s.storedRecord(ctx, owner, ref); err != nil || found {
+		return ok, false, err
+	}
 	size, matched, err := s.blobMatchesGrant(ctx, ref, grant)
 	if err != nil || !matched {
 		return false, false, err
+	}
+	// Quota is checked again at the moment a record is committed, not only
+	// when the upload was prepared: many prepared grants must not all confirm
+	// past the limit, and a file already recorded costs nothing.
+	if s.quota != nil {
+		defer s.quotaLocks.lock(string(owner))()
+		if err := s.quota.AllowBytes(ctx, owner, size); err != nil {
+			return false, false, err
+		}
 	}
 	ok, created, err = s.record(ctx, owner, ref, size)
 	if err != nil || !created {
