@@ -33,8 +33,9 @@ Groups** capability (`group.dev.cadenza.app`); the app also has **Associated Dom
 4. **App Store Connect API key.** Users and Access → Integrations → App Store Connect API → Team Keys → Generate
    API Key, role **App Manager**. Download the `.p8` once and note the **Key ID** and **Issuer ID**.
 5. **Internal testers.** In App Store Connect → TestFlight → Internal Testing, create an internal tester group
-   (for example `Internal Testers`) and add the team members who should test. The API key's App Manager role can
-   also manage testers.
+   (for example `Internal Testers`), let it access all builds (the workflow uploads the IPA without waiting for
+   processing or assigning builds), and add the team members who should test. The App Manager API key can also
+   manage testers.
 
 ## GitHub secrets
 
