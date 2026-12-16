@@ -68,6 +68,7 @@ export function NotificationPrefs({ say }: { say: Say }) {
           />
         </li>
       </ul>
+      <p className="set-note">Share requests from people you haven't accepted never notify.</p>
       <ErrorText error={save.error} />
     </>
   );

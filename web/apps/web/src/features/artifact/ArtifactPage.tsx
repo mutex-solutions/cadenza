@@ -1,4 +1,4 @@
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { agentLabel, artifactCrumbs, artifactMeta, isOwnArtifact, ruleLabel } from "@cadenza/app-state";
 import { ApiError } from "@cadenza/app-transport";
 import { ErrorText } from "@cadenza/ui-web";
@@ -33,6 +33,14 @@ export default function ArtifactPage({ id }: { id: string }) {
   const { toast, show, runUndo } = useToast();
   const [dialog, setDialog] = useState<DialogName | null>(null);
   const [pickedRound, setRound] = useState<number | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const loaded = !!view;
+  // Focus never disappears (plan 5.6): arriving with nothing focused (j, k,
+  // a link, Back), the artifact's title takes it. A row still focused in the
+  // sidebar keeps it.
+  useEffect(() => {
+    if (loaded && (!document.activeElement || document.activeElement === document.body)) heading.current?.focus({ preventScroll: true });
+  }, [loaded]);
 
   const reloadAccess = access.reload;
   const notify: Notify = useMemo(() => {
@@ -112,7 +120,9 @@ export default function ArtifactPage({ id }: { id: string }) {
         menu={menu}
       />
       <div className="cz-col">
-        <h1 tabIndex={-1}>{t.title}</h1>
+        <h1 tabIndex={-1} ref={heading}>
+          {t.title}
+        </h1>
         <div className="cz-tempo">
           {artifactMeta(t)}
           {own && t.kind === "canvas" && (

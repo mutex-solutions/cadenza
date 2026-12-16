@@ -24,7 +24,7 @@ guideCase("kb-tab", "Tab through the app", ["library"], async ({ app, page }) =>
 guideCase("kb-keys", "Every key", ["artifact", "keyboard"], async ({ app, page }) => {
   await app.open("a3");
   await page.keyboard.press("?");
-  const keys = app.dialog(/Keyboard/);
+  const keys = app.dialog("Keys");
   await expect(keys).toBeVisible();
   await expect(keys).toContainText("ctrl K");
   await page.keyboard.press("Escape");

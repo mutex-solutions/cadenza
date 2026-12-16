@@ -38,7 +38,7 @@ guideCase("v6-notify", "Notification settings", ["settings", "notifyPrefs"], asy
   await expect(app.heading("Notifications")).toBeVisible();
   await expect(page.getByRole("switch", { name: "Private titles" })).toBeChecked();
   await expect(page.getByRole("switch", { name: "Quiet hours" })).toBeVisible();
-  await expect(page.getByText(/share requests never notify/i)).toBeVisible();
+  await expect(page.getByText(/share requests .* never notify/i)).toBeVisible();
 });
 
 guideCase("v6-data", "Data", ["settings", "canvas"], async ({ app, page }) => {
@@ -118,7 +118,7 @@ guideCase("set-keys", "Single-key shortcuts off", ["settings", "keyboard", "libr
   await page.getByRole("switch", { name: "Single-key shortcuts" }).click();
   await app.gotoLibrary();
   await page.keyboard.press("?");
-  await expect(app.dialog(/Keyboard/)).toBeHidden();
+  await expect(app.dialog("Keys")).toBeHidden();
   await page.keyboard.press("Control+K");
   await expect(app.search).toBeFocused();
   await app.settings("keyboard");

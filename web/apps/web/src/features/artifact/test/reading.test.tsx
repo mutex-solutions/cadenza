@@ -26,6 +26,12 @@ describe("reading an artifact", () => {
     expect(screen.queryByRole("tablist", { name: "Rounds" })).toBeNull();
   });
 
+  it("puts focus on the title when it opens with nothing focused", async () => {
+    openArtifact();
+    const title = await screen.findByRole("heading", { level: 1, name: "Thread t1" });
+    expect(document.activeElement).toBe(title);
+  });
+
   it("steps through rounds with tabs and [ ]", async () => {
     const v = threadView("t1");
     const p1 = v.posts[0]!;

@@ -30,9 +30,9 @@ const screens = {
   /** Themes, text size and fonts. */
   look: true,
   /** Keyboard shortcuts, the ? list and the Keyboard setting. */
-  keyboard: false,
+  keyboard: true,
   /** Settings → Notifications beyond the browser switch: private titles, quiet hours. */
-  notifyPrefs: false,
+  notifyPrefs: true,
 } satisfies Record<string, boolean>;
 
 export type Screen = keyof typeof screens;
