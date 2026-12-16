@@ -20,7 +20,7 @@ const screens = {
   /** More than one source, bands, copies across sources (v0.2.3). */
   sources: true,
   /** Public mode: sign-in page, SSO, accounts and roles, signed-in devices, security log (v0.2.2). */
-  publicMode: false,
+  publicMode: true,
   /** Local mode device approval: connect a phone or browser with a code (v0.2.1). */
   devices: false,
   /** Export as a .cadenza file and open one (v0.2.1). */
@@ -83,6 +83,11 @@ export const knownGaps: Record<string, string> = {
       "The web app has one source: more than one (bands, the source in paths and messages, Save a copy) is phone-only (#ISSUE_WEB_SOURCES)",
     ]),
   ),
+  "au-page": "The sign-in page in Public mode needs a Public-mode server; each worker runs a Local one (#ISSUE_PUBLIC_E2E)",
+  "v6-roles": "Accounts and reports need a Public-mode server with a second account and a report (#ISSUE_PUBLIC_E2E)",
+  "pl-mode":
+    "Switching Local ↔ Public in Settings would change the worker's shared server; it is locked by CADENZA_MODE there (#ISSUE_PUBLIC_E2E)",
+  "au-devices": "Signing a device out has no Undo yet, and the seed has no second signed-in device (#ISSUE_DELETE_UNDO)",
   "v6-data": "Settings → Data has no Delete account yet (#83)",
-  "ask-read": "Undo after answering an access request removes the grant but doesn't reopen the request (#ISSUE_REQUEST_UNDO)",
+  "ask-read": "Undo after answering an access request removes the grant but doesn't reopen the request (#ISSUE_DELETE_UNDO)",
 };
