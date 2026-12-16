@@ -9,10 +9,15 @@ import { InviteForm } from "./InviteForm.tsx";
 export function Invites() {
   const { client } = useServices();
   const [invites, setInvites] = useState<Invite[] | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const load = useCallback(() => {
+    setError(null);
     client.call("invites").then(
       (r) => setInvites(r.invites),
-      () => setInvites([]),
+      (e: unknown) => {
+        setInvites(null);
+        setError(e);
+      },
     );
   }, [client]);
   useEffect(load, [load]);
@@ -24,6 +29,7 @@ export function Invites() {
     <section className="panel" aria-labelledby="invites-title">
       <h2 id="invites-title">Invites</h2>
       <InviteForm onSent={load} />
+      {error ? <ErrorText error={error} onRetry={load} /> : null}
       {invites && invites.length > 0 && (
         <ul className="list" aria-label="Pending invites">
           {invites.map((i) => (

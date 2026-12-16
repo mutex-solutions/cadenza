@@ -141,5 +141,7 @@ describe("wording", () => {
   it("counts what needs you in the tab title", () => {
     expect(tabTitle(0)).toBe("Cadenza");
     expect(tabTitle(2)).toBe("(2) Cadenza");
+    expect(tabTitle(0, "Library")).toBe("Library · Cadenza");
+    expect(tabTitle(2, "Checkout redesign")).toBe("(2) Checkout redesign · Cadenza");
   });
 });

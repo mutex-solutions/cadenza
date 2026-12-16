@@ -1,4 +1,4 @@
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { makeServices, renderWith } from "../../app/test/helpers.tsx";
 import { ServerMode } from "./ServerMode.tsx";
@@ -36,8 +36,21 @@ describe("ServerMode", () => {
     });
     renderWith(<ServerMode canChange />, services);
     fireEvent.click(await screen.findByRole("button", { name: "Local" }));
-    expect(await screen.findByRole("alert")).toBeTruthy();
-    expect(screen.getByText(/this server has 3 accounts/)).toBeTruthy();
+    const confirm = screen.getByRole("dialog", { name: "Switch to Local mode?" });
+    fireEvent.click(within(confirm).getByRole("button", { name: "Switch to Local" }));
+    expect(await within(confirm).findByRole("alert")).toBeTruthy();
+    expect(within(confirm).getByText(/this server has 3 accounts/)).toBeTruthy();
+  });
+
+  it("asks before switching to Local, and Cancel leaves the mode alone", async () => {
+    const { services, f } = makeServices({ "GET /v1/server/mode": () => ({ body: mode("public") }) });
+    renderWith(<ServerMode canChange />, services);
+    fireEvent.click(await screen.findByRole("button", { name: "Local" }));
+    const confirm = screen.getByRole("dialog", { name: "Switch to Local mode?" });
+    fireEvent.click(within(confirm).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(f.of("POST", "/v1/server/mode")).toHaveLength(0);
+    expect(screen.getByRole("button", { name: "Public" }).getAttribute("aria-pressed")).toBe("true");
   });
 
   it("lets only admins change it", async () => {

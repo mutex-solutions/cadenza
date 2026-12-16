@@ -1,9 +1,11 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { memoryStorage } from "@cadenza/app-transport";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { stubPasskeys } from "../features/signin/webauthn.fake.ts";
 import { App } from "./App.tsx";
 import { sidebarPref } from "./prefs.ts";
 import { navigate } from "./router.tsx";
-import { libItem, libPage, makeServices, renderWith, thread } from "./test/helpers.tsx";
+import { libItem, libPage, makeServices, renderWith, thread, threadView } from "./test/helpers.tsx";
 
 vi.mock("@cadenza/viewer", () => ({
   renderPost: (el: HTMLElement) => {
@@ -22,10 +24,50 @@ const signedIn = {
   "GET /v1/threads": () => ({ body: { threads: [] } }),
 };
 
+/** An artifact from Claude Code waiting for a review. */
+function reviewView() {
+  return threadView("t1", {
+    thread: thread("t1", { title: "Checkout redesign" }),
+    questions: [
+      {
+        id: "q_r",
+        post_id: "p_1",
+        text_html: "<p>Turn it on?</p>",
+        waiting: true,
+        status: "open",
+        review: true,
+        created_at: Date.now() - 1000,
+      },
+    ],
+  });
+}
+
 beforeEach(() => {
   history.replaceState(null, "", "/");
   sidebarPref.set(true);
 });
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  Reflect.deleteProperty(navigator, "serviceWorker");
+});
+
+function stubCacheStorage(keys = ["cadenza-shell-v1", "other"]) {
+  const postMessage = vi.fn();
+  const deleted: string[] = [];
+  vi.stubGlobal("caches", {
+    keys: vi.fn(async () => keys),
+    delete: vi.fn(async (key: string) => {
+      deleted.push(key);
+      return true;
+    }),
+  });
+  Object.defineProperty(navigator, "serviceWorker", {
+    value: { controller: { postMessage } },
+    configurable: true,
+  });
+  return { postMessage, deleted };
+}
 
 describe("handing the sign-in to an app", () => {
   it("asks before a signed-in browser signs an app in", async () => {
@@ -36,7 +78,8 @@ describe("handing the sign-in to an app", () => {
       "POST /v1/auth/app/code": () => ({ body: { url: "cadenza://signin?code=c" } }),
     });
     renderWith(<App />, services);
-    expect(await screen.findByRole("heading", { name: "Sign in the app?" })).toBeTruthy();
+    const heading = await screen.findByRole("heading", { name: "Sign in the app?" });
+    expect(heading.closest(".legacy")).toBeTruthy();
     expect(screen.getByText(location.host)).toBeTruthy();
     expect(f.of("POST", "/v1/auth/app/code")).toHaveLength(0);
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
@@ -106,17 +149,25 @@ describe("first run and login", () => {
     expect(f.of("POST", "/v1/auth/login")).toHaveLength(2);
   });
 
-  it("goes back to login when the session expires", async () => {
+  it("goes back to login and clears the offline copy when the session expires", async () => {
     let expired = false;
-    const { services } = makeServices({
-      ...signedIn,
-      "GET /v1/library": () => (expired ? unauthorized : libPage([])),
+    const storage = memoryStorage({
+      "sync:v1": { v: 1, inbox: [thread("t1")], threads: {}, order: [], cursor: 1 },
     });
+    const { services } = makeServices(
+      {
+        ...signedIn,
+        "GET /v1/library": () => (expired ? unauthorized : libPage([])),
+      },
+      { storage },
+    );
     renderWith(<App />, services);
     expect(await screen.findByText(/Nothing here yet/)).toBeTruthy();
     expired = true;
     await act(() => services.library.reload());
     expect(await screen.findByRole("heading", { name: "Sign in" })).toBeTruthy();
+    await waitFor(() => expect(storage.dump()["sync:v1"]).toBeUndefined());
+    expect(services.sync.getState().inbox).toEqual([]);
   });
 
   it("shows a retry screen when the server can't be reached on first open", async () => {
@@ -124,6 +175,17 @@ describe("first run and login", () => {
     renderWith(<App />, services);
     expect(await screen.findByText("Can't open Cadenza")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+  });
+
+  it("styles the public sign-in page inside the legacy wrapper", async () => {
+    const { services } = makeServices({
+      "GET /v1/version": () => version(),
+      "GET /v1/me": () => unauthorized,
+      ...passwordOnly,
+    });
+    renderWith(<App />, services);
+    const heading = await screen.findByRole("heading", { name: "Sign in" });
+    expect(heading.closest(".legacy")).toBeTruthy();
   });
 });
 
@@ -144,8 +206,17 @@ describe("shell", () => {
     const { services } = makeServices(routes);
     renderWith(<App />, services);
     expect(await screen.findByRole("heading", { level: 1, name: /Library/ })).toBeTruthy();
-    await waitFor(() => expect(document.title).toBe("(1) Cadenza"));
+    await waitFor(() => expect(document.title).toBe("(1) Library · Cadenza"));
     expect(screen.getByText("Cadenza · a product of Mutex Solutions")).toBeTruthy();
+  });
+
+  it("names the open artifact or page in the tab title", async () => {
+    const { services } = makeServices(routes);
+    renderWith(<App />, services);
+    fireEvent.click(await screen.findByRole("link", { name: /^Checkout redesign/ }));
+    await waitFor(() => expect(document.title).toBe("(1) Checkout redesign · Cadenza"));
+    act(() => navigate("/settings"));
+    await waitFor(() => expect(document.title).toBe("(1) Settings · Cadenza"));
   });
 
   it("opens an artifact at /a/<id> beside the sidebar, and hides and shows the sidebar", async () => {
@@ -193,6 +264,173 @@ describe("shell", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
     expect(await screen.findByRole("heading", { name: "Sign in" })).toBeTruthy();
     expect(f.of("POST", "/v1/auth/logout")).toHaveLength(1);
+    expect(services.library.getState()).toMatchObject({ items: [], ready: false, loading: false });
+    expect(services.library.getState().counts).toBeUndefined();
+  });
+
+  it("resets the library after logout so the next account fetches its own rows", async () => {
+    history.replaceState(null, "", "/settings");
+    let phase: "a" | "b" = "a";
+    const { services, f } = makeServices({
+      "GET /v1/version": () => version(),
+      "GET /v1/auth/methods": () => ({ body: { passkey: false, email_link: false, password: true } }),
+      "GET /v1/me": () => ({ body: { owner_id: phase } }),
+      "GET /v1/library": () => libPage(phase === "a" ? [libItem("t1", { title: "Alice work" })] : [libItem("t2", { title: "Bob work" })]),
+      "GET /v1/threads": () => ({ body: { threads: [] } }),
+      "GET /v1/notifications": () => ({ body: { items: [] } }),
+      "POST /v1/auth/logout": () => {
+        phase = "b";
+        return { body: {} };
+      },
+      "POST /v1/auth/login": () => ({ body: { token: "t", expires: 1 } }),
+    });
+    renderWith(<App />, services);
+    fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    expect(await screen.findByRole("heading", { name: "Sign in" })).toBeTruthy();
+    fireEvent.change(await screen.findByLabelText("Password"), { target: { value: "pw" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in with the password" }));
+    expect(await screen.findByText("Bob work")).toBeTruthy();
+    expect(screen.queryByText("Alice work")).toBeNull();
+    expect(f.of("GET", "/v1/library")).toHaveLength(2);
+  });
+
+  it("keeps artifact shortcuts in the reading pane while a sidebar row is focused", async () => {
+    const { services, f } = makeServices({
+      ...routes,
+      "GET /v1/library": () =>
+        libPage([
+          libItem("t1", { title: "Checkout redesign", needs_you: true, open_questions: 1 }),
+          libItem("t2", { title: "Other artifact" }),
+        ]),
+      "GET /v1/threads/t1": () => ({ body: reviewView() }),
+      "GET /v1/machines": () => ({ body: { machines: [{ id: "m1", name: "vm0", created_at: 0, last_seen_at: 0, sessions: 1 }] } }),
+      "GET /v1/sessions": () => ({
+        body: { sessions: [{ id: "s1", machine_id: "m1", machine: "vm0", agent: "codex", repo: "x", created_at: 0, last_used_at: 0 }] },
+      }),
+      "GET /v1/access-requests": () => ({
+        body: {
+          requests: [
+            {
+              id: "ar_1",
+              artifact_id: "t1",
+              session_id: "s1",
+              machine_id: "m1",
+              reason: "need it",
+              status: "open",
+              created_at: Date.now() - 1000,
+              expires_at: Date.now() + 100_000,
+            },
+          ],
+        },
+      }),
+      "POST /v1/questions/q_r/answer": () => ({ body: { reply: "r_1" } }),
+      "POST /v1/access-requests/ar_1/decide": () => ({ body: {} }),
+      "POST /v1/artifacts/t2/star": () => ({ body: {} }),
+      "POST /v1/artifacts/t1/star": () => ({ body: {} }),
+    });
+    renderWith(<App />, services);
+    fireEvent.click(await screen.findByRole("link", { name: /^Checkout redesign/ }));
+    await screen.findByRole("heading", { level: 1, name: "Checkout redesign" });
+    await screen.findByRole("region", { name: /wants to read this/ });
+    const row = await screen.findByRole("link", { name: /^Other artifact/ });
+    act(() => row.focus());
+    act(() => void fireEvent.keyDown(document.body, { key: "a" }));
+    act(() => void fireEvent.keyDown(document.body, { key: "y" }));
+    act(() => void fireEvent.keyDown(document.body, { key: "*" }));
+    await waitFor(() => expect(f.of("POST", "/v1/artifacts/t2/star")).toHaveLength(1));
+    expect(f.of("POST", "/v1/artifacts/t1/star")).toHaveLength(0);
+    expect(f.of("POST", "/v1/questions/q_r/answer")).toHaveLength(0);
+    expect(f.of("POST", "/v1/access-requests/ar_1/decide")).toHaveLength(0);
+  });
+
+  it("uses one shared undo handler for Ctrl+Z on an artifact", async () => {
+    const { services, f } = makeServices({
+      ...routes,
+      "GET /v1/library": () => libPage([libItem("t1", { title: "Checkout redesign" })]),
+      "GET /v1/threads/t1": () => ({ body: reviewView() }),
+      "POST /v1/questions/q_r/answer": () => ({ body: { reply: "r_1" } }),
+      "POST /v1/replies/r_1/take-back": () => ({ body: {} }),
+    });
+    renderWith(<App />, services);
+    fireEvent.click(await screen.findByRole("link", { name: /^Checkout redesign/ }));
+    await screen.findByRole("region", { name: "Claude Code wants your OK" });
+    act(() => void fireEvent.keyDown(document.body, { key: "a" }));
+    await screen.findByText("Approved. Sent to Claude Code");
+    act(() => void fireEvent.keyDown(document.body, { key: "z", ctrlKey: true }));
+    await waitFor(() => expect(f.of("POST", "/v1/replies/r_1/take-back")).toHaveLength(1));
+  });
+
+  it("clears private caches on logout even when the API is on another origin and logout fails", async () => {
+    history.replaceState(null, "", "/settings");
+    const { services } = makeServices(
+      {
+        ...signedIn,
+        "GET /v1/library": () => libPage([]),
+        "GET /v1/notifications": () => ({ body: { items: [] } }),
+        "POST /v1/auth/logout": () => ({ status: 500, body: { error: { kind: "internal", message: "down" } } }),
+      },
+      { baseUrl: "https://api.example" },
+    );
+    const cached = stubCacheStorage();
+    renderWith(<App />, services);
+    fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    expect(await screen.findByRole("heading", { name: "Sign in" })).toBeTruthy();
+    await waitFor(() => expect(cached.deleted).toEqual(["cadenza-shell-v1"]));
+    expect(cached.postMessage).toHaveBeenCalledWith({ type: "clear-private-caches" });
+  });
+
+  it("does not show account A's library to account B signing in with a passkey", async () => {
+    history.replaceState(null, "", "/settings");
+    stubPasskeys({ id: "cred-b" });
+    let account: "a" | "b" = "a";
+    const { services, f } = makeServices({
+      ...signedIn,
+      "GET /v1/me": () => ({ body: { owner_id: account } }),
+      "GET /v1/auth/methods": () => ({ body: { passkey: true, email_link: false, password: false } }),
+      "GET /v1/library": () =>
+        libPage([libItem(account === "a" ? "tA" : "tB", { title: account === "a" ? "Alpha account" : "Beta account" })]),
+      "GET /v1/notifications": () => ({ body: { items: [] } }),
+      "POST /v1/auth/logout": () => ({ body: {} }),
+      "POST /v1/auth/passkey/start": () => ({ body: { ceremony_id: "c1", options: { challenge: "x" } } }),
+      "POST /v1/auth/passkey/finish": () => ({ body: { token: "t", expires: 1 } }),
+    });
+    renderWith(<App />, services);
+    expect(await screen.findByRole("link", { name: /^Alpha account/ })).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    expect(await screen.findByRole("heading", { name: "Sign in" })).toBeTruthy();
+    account = "b";
+    fireEvent.click(await screen.findByRole("button", { name: "Continue with a passkey" }));
+    expect(await screen.findByRole("link", { name: /^Beta account/ })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /^Alpha account/ })).toBeNull();
+    expect(f.of("GET", "/v1/library").length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("resets account state on a 401 so the next passkey sign-in loads its own library", async () => {
+    stubPasskeys({ id: "cred-b" });
+    let account: "a" | "b" = "a";
+    let expired = false;
+    const { services, f } = makeServices({
+      ...signedIn,
+      "GET /v1/me": () => ({ body: { owner_id: account } }),
+      "GET /v1/auth/methods": () => ({ body: { passkey: true, email_link: false, password: false } }),
+      "GET /v1/library": () =>
+        expired
+          ? unauthorized
+          : libPage([libItem(account === "a" ? "tA" : "tB", { title: account === "a" ? "Alpha account" : "Beta account" })]),
+      "POST /v1/auth/passkey/start": () => ({ body: { ceremony_id: "c1", options: { challenge: "x" } } }),
+      "POST /v1/auth/passkey/finish": () => ({ body: { token: "t", expires: 1 } }),
+    });
+    renderWith(<App />, services);
+    expect(await screen.findByRole("link", { name: /^Alpha account/ })).toBeTruthy();
+    expired = true;
+    await act(() => services.library.reload());
+    expect(await screen.findByRole("heading", { name: "Sign in" })).toBeTruthy();
+    account = "b";
+    expired = false;
+    fireEvent.click(await screen.findByRole("button", { name: "Continue with a passkey" }));
+    expect(await screen.findByRole("link", { name: /^Beta account/ })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /^Alpha account/ })).toBeNull();
+    expect(f.of("GET", "/v1/library").length).toBeGreaterThanOrEqual(2);
   });
 
   it("opens the key list with ? and Settings with ,", async () => {

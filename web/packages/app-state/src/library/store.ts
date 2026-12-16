@@ -143,9 +143,19 @@ export class LibraryStore {
     }
   }
 
-  /** Stops a pending refresh, e.g. on sign-out. */
+  /** Stops pending work and clears the signed-in account's data, e.g. on sign-out. */
   stop(): void {
     clearTimeout(this.timer);
     this.seq++;
+    this.set({
+      filters: NO_FILTERS,
+      items: [],
+      counts: undefined,
+      next: undefined,
+      ready: false,
+      loading: false,
+      loadingMore: false,
+      error: undefined,
+    });
   }
 }

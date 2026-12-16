@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { FileUrlCache, URL_MARGIN_MS } from "./fileUrls";
 import { deviceRows, shouldMarkRead } from "./inbox";
-import { navReducer, notificationTarget, type Screen } from "./nav";
+import { navReducer, notificationTarget, sourceForNotification, type Screen } from "./nav";
 import { photoName, photoSizes, preparePhoto } from "./photo";
 import { htmlToText } from "./text";
 
@@ -95,15 +95,41 @@ describe("navigation", () => {
       { id: "t_81", origin: "https://cz.example.com" },
     ],
     [{ thread_id: "t_9" }, { id: "t_9" }],
-    [{ kind: "question", id: "t_7", badge: "2", server: "relay-server-id" }, { id: "t_7" }],
+    [
+      { kind: "question", id: "t_7", badge: "2", server: "relay-server-id" },
+      { id: "t_7", server: "relay-server-id" },
+    ],
     [{ kind: "shared", id: "c_1", badge: "0" }, { shared: true }],
+    [
+      { kind: "shared", id: "c_1", server: "relay-server-id" },
+      { shared: true, server: "relay-server-id" },
+    ],
     [{ url: "/shared" }, { shared: true }],
+    [{ kind: "device", badge: "1" }, { settings: true }],
+    [
+      { kind: "device", server: "relay-server-id" },
+      { settings: true, server: "relay-server-id" },
+    ],
+    [{ url: "/settings" }, { settings: true }],
     [{ url: "/machines" }, null],
     [{ thread_id: "../x" }, null],
     [null, null],
     ["t_1", null],
   ])("finds what notification data %j opens", (data, want) => {
     expect(notificationTarget(data)).toEqual(want);
+  });
+
+  it("routes a relay notification to the source whose push route registered that relay server", () => {
+    const home = { id: "home", url: "https://home.example.com" };
+    const work = { id: "work", url: "https://work.example.com" };
+    const servers = new Map([
+      ["home", "relay-home"],
+      ["work", "relay-work"],
+    ]);
+    expect(sourceForNotification([home, work], { id: "t_1", server: "relay-work" }, servers)).toBe(work);
+    expect(sourceForNotification([home, work], { id: "t_1", origin: "https://home.example.com" }, servers)).toBe(home);
+    expect(sourceForNotification([home, work], { id: "t_1", server: "relay-gone" }, servers)).toBeUndefined();
+    expect(sourceForNotification([home, work], { id: "t_1" }, servers)).toBe(home);
   });
 });
 
