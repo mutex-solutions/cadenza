@@ -97,8 +97,10 @@ Cadenza works from other apps. CI builds it for the simulator on every change to
 (`.github/workflows/ios.yml`). To build it yourself on a Mac: `npx expo prebuild --platform ios`, then open
 `ios/Cadenza.xcworkspace` in Xcode, pick your team for the app and the share extension, and run.
 
-TestFlight and the App Store need the Apple developer account; the server for the link domain sets
-`CADENZA_APPLE_APP_ID` so Universal Links verify (see `docs/self-hosting.md`).
+TestFlight and the App Store need the Apple developer account. `.github/workflows/ios-testflight.yml` builds the
+signed release IPA and uploads it to TestFlight after a `v*` Release tag (or by hand); see
+`docs/ios-testflight-setup.md`. The server for the link domain sets `CADENZA_APPLE_APP_ID` so Universal Links
+verify (see `docs/self-hosting.md`).
 
 ## Links
 
