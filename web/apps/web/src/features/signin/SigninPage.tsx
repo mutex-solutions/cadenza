@@ -7,6 +7,7 @@ import { AppConsent } from "./AppConsent.tsx";
 import { EmailForm } from "./EmailForm.tsx";
 import { CodeForm } from "./CodeForm.tsx";
 import { PasswordForm } from "./PasswordForm.tsx";
+import { safeReturn } from "./returnPath.ts";
 import { getPasskey } from "./webauthn.ts";
 
 export interface SigninProps {
@@ -14,13 +15,6 @@ export interface SigninProps {
   onDone: () => void;
   /** Where the browser goes next (SSO, an app); tests pass a fake. */
   go?: (url: string) => void;
-}
-
-/** A relative path to come back to after signing in, or undefined. */
-function safeReturn(search: string): string | undefined {
-  const p = new URLSearchParams(search).get("return");
-  if (!p || !p.startsWith("/") || p.startsWith("//") || p.includes("://")) return undefined;
-  return p;
 }
 
 /** The sign-in page: passkey first, then company SSO, then the email link (ADR-0015). */
@@ -90,7 +84,7 @@ export function SigninPage({ onDone, go = (u) => location.assign(u) }: SigninPro
       )}
       <ErrorText error={passkey.error ?? sso.error} />
       {b && (b.passkey || b.sso) && (b.email || b.password) && <div className="or">or</div>}
-      {b?.email && <EmailForm />}
+      {b?.email && <EmailForm returnTo={returnTo} />}
       {b?.password && <PasswordForm onDone={finish} onSecondFactor={() => void passkey.run()} />}
       {b && !methods?.sso_only && <CodeForm onDone={finish} />}
       <p className="msg" role="status" aria-live="polite">

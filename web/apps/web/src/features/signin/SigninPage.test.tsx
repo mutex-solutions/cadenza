@@ -110,6 +110,25 @@ describe("sign-in page", () => {
     expect(f.of("POST", "/v1/auth/sso/start")[0]!.body).toEqual({ return: "/account/verify-email" });
   });
 
+  it.each(["/%5Cevil.example", "/%09/evil.example", "/%0A/evil.example", "/%7F/evil.example"])(
+    "refuses an unsafe return path %s",
+    async (ret) => {
+      history.replaceState(null, "", "/signin?return=" + ret);
+      const go = vi.fn();
+      const onDone = vi.fn();
+      const { services } = makeServices({
+        "GET /v1/auth/methods": () => ({ body: { ...methods, password: true } }),
+        "POST /v1/auth/login": () => ({ body: { token: "t" } }),
+      });
+      const { unmount } = renderWith(<SigninPage onDone={onDone} go={go} />, services);
+      fireEvent.change(await screen.findByLabelText("Password"), { target: { value: "correct horse" } });
+      fireEvent.click(screen.getByRole("button", { name: "Sign in with the password" }));
+      await waitFor(() => expect(onDone).toHaveBeenCalled());
+      expect(go).not.toHaveBeenCalled();
+      unmount();
+    },
+  );
+
   it("shows the reason an SSO sign-in failed", async () => {
     history.replaceState(null, "", "/signin?error=the+sign-in+answer+was+not+for+this+attempt");
     const { services } = makeServices({ "GET /v1/auth/methods": () => ({ body: methods }) });
@@ -175,6 +194,27 @@ describe("email link page", () => {
     expect(await screen.findByText("this sign-in was started in another browser")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Back to sign in" })).toBeTruthy();
   });
+
+  it("carries a return path from the email request through the emailed link", async () => {
+    history.replaceState(null, "", "/signin?return=%2Faccount%2Fverify-email");
+    const first = makeServices({
+      "GET /v1/auth/methods": () => ({ body: methods }),
+      "POST /v1/auth/email": () => ({ body: {} }),
+    });
+    const { unmount } = renderWith(<SigninPage onDone={() => {}} />, first.services);
+    fireEvent.change(await screen.findByLabelText("Email"), { target: { value: "you@acme.dev" } });
+    fireEvent.click(screen.getByRole("button", { name: "Email me a sign-in link" }));
+    await screen.findByText("If you@acme.dev can sign in here, a link is on its way. Check your inbox.");
+    unmount();
+
+    history.replaceState(null, "", "/signin/email#token=tok1");
+    const go = vi.fn();
+    const onDone = vi.fn();
+    const second = makeServices({ "POST /v1/auth/email/finish": () => ({ body: { token: "t" } }) });
+    renderWith(<EmailLinkPage onDone={onDone} go={go} />, second.services);
+    await waitFor(() => expect(go).toHaveBeenCalledWith("/account/verify-email"));
+    expect(onDone).not.toHaveBeenCalled();
+  });
 });
 
 describe("email verification page", () => {
@@ -228,5 +268,23 @@ describe("email verification page", () => {
     expect(await screen.findByRole("heading", { name: "Email verified" })).toBeTruthy();
     expect(f.of("POST", "/v1/auth/email/verify")[0]!.body).toEqual({ token: "tok9" });
     expect(sessionStorage.getItem("cadenza.verifyEmailToken")).toBeNull();
+  });
+
+  it("clears the token on a wrong-account 403 and offers sign out and continue", async () => {
+    history.replaceState(null, "", "/account/verify-email#token=tok1");
+    const go = vi.fn();
+    const { services, f } = makeServices({
+      "POST /v1/auth/email/verify": () => ({
+        status: 403,
+        body: { error: { kind: "forbidden", message: "this verification link is for another account" } },
+      }),
+      "POST /v1/auth/logout": () => ({ body: {} }),
+    });
+    renderWith(<VerifyEmailPage go={go} />, services);
+    expect(await screen.findByText("this verification link is for another account")).toBeTruthy();
+    expect(sessionStorage.getItem("cadenza.verifyEmailToken")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Sign out and continue" }));
+    await waitFor(() => expect(go).toHaveBeenCalledWith("/signin?return=%2Faccount%2Fverify-email"));
+    expect(f.of("POST", "/v1/auth/logout")).toHaveLength(1);
   });
 });

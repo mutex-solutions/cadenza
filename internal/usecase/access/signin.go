@@ -14,8 +14,11 @@ import (
 )
 
 // signinFailuresPerAccount is how many wrong passwords across addresses an
-// account may get before password sign-in backs off. Known-good addresses
-// and passkeys are not blocked by it (R54, T5).
+// account may get before password sign-in backs off (R54, T5). Known-good
+// addresses and passkeys are not blocked by it. An attacker can keep the
+// account-wide backoff running with about six guesses an hour, but passkeys,
+// email links, recovery codes and known-good addresses still work. Known-good
+// addresses are remembered in memory only, so a restart forgets them.
 const signinFailuresPerAccount = 10
 
 // SigninDeps are the ports signing in uses. Passkeys, Mailer and SSO may be

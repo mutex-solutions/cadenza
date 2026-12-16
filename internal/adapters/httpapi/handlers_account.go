@@ -13,13 +13,27 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
-// maxImport is the largest export an import takes. uploadReadTimeout gives a
-// slow import an hour to finish; the server's ReadTimeout stops a body after
-// a minute otherwise.
+// maxImport is the largest export an import takes. Import bodies get a
+// bounded read time scaled to their declared size instead of the server's
+// one-minute ReadTimeout.
 const (
-	maxImport         = 4 << 30
-	uploadReadTimeout = time.Hour
+	maxImport        = 4 << 30
+	importGrace      = 30 * time.Second
+	importMinRate    = 1 << 20 // bytes per second
+	importMaxTimeout = 30 * time.Minute
 )
+
+func importTimeout(size int64) time.Duration {
+	if size < 0 {
+		size = maxImport
+	}
+	secs := (size + importMinRate - 1) / importMinRate
+	d := importGrace + time.Duration(secs)*time.Second
+	if d > importMaxTimeout {
+		return importMaxTimeout
+	}
+	return d
+}
 
 // accountHandlers serve modes and accounts (ADR-0011). GuardAdmin calls are
 // checked in wrap before they get here.
@@ -154,10 +168,10 @@ func (a *API) export(w http.ResponseWriter, r *http.Request, p *accessdomain.Pri
 	return nil
 }
 
-// extendUploadDeadline gives a large or slow upload an hour instead of the
-// server's one-minute ReadTimeout. Test recorders can't set deadlines.
-func extendUploadDeadline(w http.ResponseWriter) error {
-	err := http.NewResponseController(w).SetReadDeadline(time.Now().Add(uploadReadTimeout))
+// extendUploadDeadline gives an import body time to arrive, scaled to its
+// declared size. Test recorders can't set deadlines.
+func extendUploadDeadline(w http.ResponseWriter, size int64) error {
+	err := http.NewResponseController(w).SetReadDeadline(time.Now().Add(importTimeout(size)))
 	if errors.Is(err, http.ErrNotSupported) {
 		return nil
 	}
@@ -173,7 +187,7 @@ func (a *API) importAccount(w http.ResponseWriter, r *http.Request, p *accessdom
 	}
 	defer os.Remove(tmp.Name())
 	defer tmp.Close()
-	if err := extendUploadDeadline(w); err != nil {
+	if err := extendUploadDeadline(w, r.ContentLength); err != nil {
 		return kernel.Internal(err, "extend the upload deadline")
 	}
 	n, err := io.Copy(tmp, http.MaxBytesReader(w, r.Body, maxImport))

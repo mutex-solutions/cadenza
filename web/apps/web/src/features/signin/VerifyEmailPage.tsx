@@ -13,11 +13,13 @@ const TOKEN_STORAGE = "cadenza.verifyEmailToken";
  * a server log; it is used once, and kept in sessionStorage while the person
  * signs in and comes back to this page.
  */
-export function VerifyEmailPage() {
+export function VerifyEmailPage({ go = (u) => location.assign(u) }: { go?: (url: string) => void } = {}) {
   const { client } = useServices();
   const [error, setError] = useState<unknown>(null);
   const [done, setDone] = useState(false);
   const [needsSignIn, setNeedsSignIn] = useState(false);
+  const [wrongAccount, setWrongAccount] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const started = useRef(false);
   useEffect(() => {
     if (started.current) return;
@@ -35,6 +37,12 @@ export function VerifyEmailPage() {
       setDone(true);
     };
     client.call("email-verify", { body: { token } }).then(finish, (e: unknown) => {
+      if (e instanceof ApiError && e.status === 403 && e.kind === "forbidden") {
+        sessionStorage.removeItem(TOKEN_STORAGE);
+        setWrongAccount(true);
+        setError(e);
+        return;
+      }
       if (e instanceof ApiError && e.status === 401 && e.kind === "unauthorized") {
         client.call("me").then(
           () => setError(e),
@@ -48,6 +56,15 @@ export function VerifyEmailPage() {
       setError(e);
     });
   }, [client]);
+  const signOut = async () => {
+    setSigningOut(true);
+    try {
+      await client.call("logout");
+    } catch {
+      // Signed out here either way.
+    }
+    go(`/signin?return=${encodeURIComponent(VERIFY_PATH)}`);
+  };
   return (
     <div className="auth card signin">
       <span className="brand">
@@ -78,6 +95,11 @@ export function VerifyEmailPage() {
             Sign in
           </a>
         </>
+      )}
+      {wrongAccount && (
+        <button className="primary wide" disabled={signingOut} onClick={() => void signOut()}>
+          Sign out and continue
+        </button>
       )}
       <ErrorText error={error} />
       {error !== null && (
