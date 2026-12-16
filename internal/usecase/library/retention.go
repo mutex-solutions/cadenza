@@ -48,8 +48,14 @@ type Retention interface {
 	DueDeletions(ctx context.Context, before time.Time, limit int) ([]DeletedRef, error)
 	// PurgeArtifact removes every row left of a deleted artifact and the
 	// owner's records of files nothing else of theirs uses (no artifact, no
-	// draft, no held copy), and returns those files.
+	// draft, no held copy), and returns those files. It also records them as
+	// pending deletions in the same transaction.
 	PurgeArtifact(ctx context.Context, owner kernel.OwnerID, id string) ([]string, error)
+	// PendingFiles lists files whose bytes still need deleting, oldest key
+	// first, at most limit.
+	PendingFiles(ctx context.Context, limit int) ([]string, error)
+	// ClearPendingFiles forgets files whose deletion storage accepted.
+	ClearPendingFiles(ctx context.Context, sha256s []string) error
 }
 
 // Retention is how long the owner keeps archived artifacts.
@@ -84,6 +90,9 @@ func (s *Service) Sweep(ctx context.Context) (SweepResult, error) {
 	expired, err := s.expireArchived(ctx)
 	res.Expired = expired
 	if err != nil {
+		return res, err
+	}
+	if err := s.retryPending(ctx); err != nil {
 		return res, err
 	}
 	res.Purged, err = s.purgeDue(ctx)
@@ -128,9 +137,31 @@ func (s *Service) purgeDue(ctx context.Context) (int, error) {
 		if err != nil {
 			return i, err
 		}
-		if err := s.files.DropUnused(ctx, unused); err != nil {
+		if err := s.dropPending(ctx, unused); err != nil {
 			return i, err
 		}
 	}
 	return len(due), nil
+}
+
+// retryPending deletes files a previous purge could not delete from storage.
+func (s *Service) retryPending(ctx context.Context) error {
+	shas, err := s.store.PendingFiles(ctx, sweepBatch)
+	if err != nil || len(shas) == 0 {
+		return err
+	}
+	return s.dropPending(ctx, shas)
+}
+
+// dropPending deletes the bytes of files recorded as pending garbage and
+// clears their records only once storage accepted the deletion, so a failed
+// delete is retried on the next sweep.
+func (s *Service) dropPending(ctx context.Context, shas []string) error {
+	if len(shas) == 0 {
+		return nil
+	}
+	if err := s.files.DropUnused(ctx, shas); err != nil {
+		return err
+	}
+	return s.store.ClearPendingFiles(ctx, shas)
 }

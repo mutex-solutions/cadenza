@@ -1,9 +1,9 @@
 -- name: CreateThread :exec
 INSERT INTO threads (id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, read_at, author,
-  kind, unpublished)
+  kind, unpublished, summary)
 VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(session_id), sqlc.arg(machine_id), sqlc.arg(title), sqlc.arg(status),
   sqlc.arg(next_seq), sqlc.arg(created_at), sqlc.arg(updated_at), sqlc.arg(read_at), sqlc.arg(author), sqlc.arg(kind),
-  sqlc.arg(unpublished));
+  sqlc.arg(unpublished), sqlc.arg(summary));
 
 -- name: GetThread :one
 SELECT * FROM threads WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
@@ -17,7 +17,7 @@ UPDATE threads SET next_seq = next_seq WHERE owner_id = sqlc.arg(owner_id) AND i
 -- name: UpdateThread :execrows
 UPDATE threads SET session_id = sqlc.arg(session_id), title = sqlc.arg(title), status = sqlc.arg(status),
   next_seq = sqlc.arg(next_seq), updated_at = sqlc.arg(updated_at), read_at = sqlc.arg(read_at),
-  unpublished = sqlc.arg(unpublished)
+  unpublished = sqlc.arg(unpublished), summary = sqlc.arg(summary)
 WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 
 -- name: LatestOpenThread :one
@@ -27,7 +27,7 @@ ORDER BY updated_at DESC LIMIT 1;
 
 -- name: GetThreadRow :one
 SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_seq, t.created_at, t.updated_at, t.read_at, t.author,
-  t.kind, t.unpublished, COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent,
+  t.kind, t.unpublished, t.summary, COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent,
   t.post_count, t.open_questions
 FROM threads t
 LEFT JOIN machines m ON m.id = t.machine_id
@@ -36,7 +36,7 @@ WHERE t.owner_id = sqlc.arg(owner_id) AND t.id = sqlc.arg(id);
 
 -- name: ListThreadsAll :many
 SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_seq, t.created_at, t.updated_at, t.read_at, t.author,
-  t.kind, t.unpublished, COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent,
+  t.kind, t.unpublished, t.summary, COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent,
   t.post_count, t.open_questions
 FROM threads t
 LEFT JOIN machines m ON m.id = t.machine_id
@@ -49,7 +49,7 @@ LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
 -- The agents' list: unpublished artifacts are left out here, as no agent
 -- may see them, so a few of them at the top never cost a second page.
 SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_seq, t.created_at, t.updated_at, t.read_at, t.author,
-  t.kind, t.unpublished, COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent,
+  t.kind, t.unpublished, t.summary, COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent,
   t.post_count, t.open_questions
 FROM threads t
 LEFT JOIN machines m ON m.id = t.machine_id
@@ -60,7 +60,7 @@ LIMIT CAST(sqlc.arg(row_limit) AS BIGINT) OFFSET CAST(sqlc.arg(row_offset) AS BI
 
 -- name: ListThreadsOpen :many
 SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_seq, t.created_at, t.updated_at, t.read_at, t.author,
-  t.kind, t.unpublished, COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent,
+  t.kind, t.unpublished, t.summary, COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent,
   t.post_count, t.open_questions
 FROM threads t
 LEFT JOIN machines m ON m.id = t.machine_id
@@ -71,7 +71,7 @@ LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
 
 -- name: ListThreadsOpenOnMachine :many
 SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_seq, t.created_at, t.updated_at, t.read_at, t.author,
-  t.kind, t.unpublished, COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent,
+  t.kind, t.unpublished, t.summary, COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent,
   COALESCE(s.id, '') AS holder_id, COALESCE(s.last_used_at, 0) AS holder_last_used, s.revoked_at AS holder_revoked_at,
   t.post_count, t.open_questions
 FROM threads t
@@ -162,7 +162,7 @@ ORDER BY seq DESC LIMIT 1;
 -- name: Undelivered :many
 SELECT * FROM replies
 WHERE owner_id = sqlc.arg(owner_id) AND session_id = sqlc.arg(session_id) AND seq > sqlc.arg(after_seq) AND delivered_at IS NULL
-ORDER BY seq
+ORDER BY seq, created_at, id
 LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
 
 -- name: MarkDelivered :execrows
@@ -170,7 +170,13 @@ UPDATE replies SET delivered_at = sqlc.arg(delivered_at)
 WHERE owner_id = sqlc.arg(owner_id) AND session_id = sqlc.arg(session_id) AND seq <= sqlc.arg(up_to) AND delivered_at IS NULL;
 
 -- name: MoveUndelivered :exec
-UPDATE replies SET session_id = sqlc.arg(to_session_id)
+-- Adoption hands the undelivered replies to a new session. Replies whose
+-- sequence is at or behind the destination's acknowledged cursor get a
+-- fresh delivery sequence (the adopting post or question's event number,
+-- or above the cursor), so the session still receives them; newer ones
+-- keep their place.
+UPDATE replies SET session_id = sqlc.arg(to_session_id),
+  seq = CASE WHEN seq <= sqlc.arg(cursor) THEN sqlc.arg(seq) ELSE seq END
 WHERE owner_id = sqlc.arg(owner_id) AND thread_id = sqlc.arg(thread_id) AND delivered_at IS NULL;
 
 -- name: GetCursor :one

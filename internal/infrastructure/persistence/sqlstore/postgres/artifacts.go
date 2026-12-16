@@ -42,6 +42,18 @@ func (r *repo) GetDraft(ctx context.Context, owner kernel.OwnerID, id string) (*
 	return toDraft(x)
 }
 
+// GetDraftForUpdate locks the draft's row, then reads it.
+func (r *repo) GetDraftForUpdate(ctx context.Context, owner kernel.OwnerID, id string) (*library.Draft, error) {
+	n, err := r.q.LockDraft(ctx, db.LockDraftParams{OwnerID: string(owner), ID: id})
+	if err != nil {
+		return nil, wrap(err, "lock draft")
+	}
+	if n == 0 {
+		return nil, kernel.NotFound("draft %s not found", id)
+	}
+	return r.GetDraft(ctx, owner, id)
+}
+
 func (r *repo) ArtifactDraft(ctx context.Context, owner kernel.OwnerID, artifactID string) (*library.Draft, error) {
 	x, err := r.q.GetArtifactDraft(ctx, db.GetArtifactDraftParams{OwnerID: string(owner), ArtifactID: artifactID})
 	if err := notFound(err, "draft"); err != nil {
@@ -51,8 +63,9 @@ func (r *repo) ArtifactDraft(ctx context.Context, owner kernel.OwnerID, artifact
 }
 
 func (r *repo) UpdateDraft(ctx context.Context, d *library.Draft) error {
-	return wrap(r.q.UpdateDraft(ctx, db.UpdateDraftParams{OwnerID: string(d.Owner), ID: d.ID, Title: d.Title, Body: d.Body,
-		Files: toJSON(d.Files), UpdatedAt: ms(d.UpdatedAt)}), "update draft")
+	n, err := r.q.UpdateDraft(ctx, db.UpdateDraftParams{OwnerID: string(d.Owner), ID: d.ID, Title: d.Title, Body: d.Body,
+		Files: toJSON(d.Files), UpdatedAt: ms(d.UpdatedAt)})
+	return updated(n, err, "draft", d.ID)
 }
 
 func (r *repo) DeleteDraft(ctx context.Context, owner kernel.OwnerID, id string) error {

@@ -1326,6 +1326,7 @@ export interface ThreadSummary {
   updated_at: number;
   kind: string;
   unpublished?: boolean;
+  summary?: string;
 }
 
 export interface ThreadView {

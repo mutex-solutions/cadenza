@@ -113,6 +113,9 @@ func (r *repo) forgetUnused(ctx context.Context, owner string, shas []string) ([
 		if err := r.q.ForgetFileUploads(ctx, db.ForgetFileUploadsParams{OwnerID: owner, Sha256: sha}); err != nil {
 			return nil, wrap(err, "forget a file's uploader")
 		}
+		if err := r.q.AddPendingFile(ctx, sha); err != nil {
+			return nil, wrap(err, "record a pending file deletion")
+		}
 		gone = append(gone, sha)
 	}
 	return gone, nil
@@ -122,4 +125,20 @@ func (r *repo) forgetUnused(ctx context.Context, owner string, shas []string) ([
 func (r *repo) FileHolders(ctx context.Context, sha256 string) (int, error) {
 	n, err := r.q.FileHolders(ctx, sha256)
 	return int(n), wrap(err, "count a file's owners")
+}
+
+// PendingFiles lists the files whose bytes still need deleting.
+func (r *repo) PendingFiles(ctx context.Context, limit int) ([]string, error) {
+	shas, err := r.q.ListPendingFiles(ctx, int64(limit))
+	return shas, wrap(err, "list pending file deletions")
+}
+
+// ClearPendingFiles forgets files whose deletion storage accepted.
+func (r *repo) ClearPendingFiles(ctx context.Context, sha256s []string) error {
+	for _, sha := range sha256s {
+		if err := r.q.ClearPendingFile(ctx, sha); err != nil {
+			return wrap(err, "clear a pending file deletion")
+		}
+	}
+	return nil
 }

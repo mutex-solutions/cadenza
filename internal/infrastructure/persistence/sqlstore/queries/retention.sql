@@ -65,3 +65,12 @@ DELETE FROM file_uploads WHERE owner_id = sqlc.arg(owner_id) AND sha256 = sqlc.a
 
 -- name: FileHolders :one
 SELECT CAST(COUNT(*) AS BIGINT) FROM files WHERE sha256 = sqlc.arg(sha256);
+
+-- name: AddPendingFile :exec
+INSERT INTO pending_file_deletions (sha256) VALUES (sqlc.arg(sha256)) ON CONFLICT (sha256) DO NOTHING;
+
+-- name: ListPendingFiles :many
+SELECT sha256 FROM pending_file_deletions ORDER BY sha256 LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
+
+-- name: ClearPendingFile :exec
+DELETE FROM pending_file_deletions WHERE sha256 = sqlc.arg(sha256);

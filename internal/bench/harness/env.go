@@ -9,7 +9,10 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/app"
@@ -42,10 +45,18 @@ type DatasetInfo struct {
 	BuildSeconds float64 `json:"build_seconds"`
 }
 
+// DestructiveEnv is the explicit opt-in for wiping a Postgres database.
+const DestructiveEnv = "CADENZA_BENCH_ALLOW_DESTRUCTIVE"
+
 // Engine is a database to run on.
 type Engine struct {
 	Name        string // "sqlite" or "postgres"
-	PostgresURL string // for postgres: a database the run may wipe
+	PostgresURL string // for postgres: a disposable database the run may wipe
+	// AllowDestructive opts this run into dropping the database's public
+	// schema. Without it (and without DestructiveEnv=1) Postgres refuses.
+	AllowDestructive bool
+	// Warn receives the destructive warning; nil writes to os.Stderr.
+	Warn io.Writer
 }
 
 // Start prepares the data set for shape on engine and starts a server on it
@@ -91,7 +102,7 @@ func (e *Env) Close() error {
 // prepare returns the database URL to serve and the data set in it.
 func prepare(ctx context.Context, eng Engine, shape dataset.Shape, cacheDir, workDir string) (string, DatasetInfo, dataset.Manifest, error) {
 	if eng.Name == "postgres" {
-		m, err := buildPostgres(ctx, eng.PostgresURL, shape)
+		m, err := buildPostgres(ctx, eng, shape)
 		info := DatasetInfo{Counts: m.Counts, Engine: eng.Name, BuildSeconds: m.BuildSeconds}
 		return eng.PostgresURL, info, m, err
 	}
@@ -109,11 +120,20 @@ func prepare(ctx context.Context, eng Engine, shape dataset.Shape, cacheDir, wor
 
 // buildPostgres wipes the database and builds the data set in it. Postgres
 // data sets are not cached: the full tier runs rarely and builds fresh.
-func buildPostgres(ctx context.Context, url string, shape dataset.Shape) (dataset.Manifest, error) {
-	if url == "" {
-		return dataset.Manifest{}, fmt.Errorf("postgres needs CADENZA_TEST_POSTGRES: a database the benchmark may wipe")
+func buildPostgres(ctx context.Context, eng Engine, shape dataset.Shape) (dataset.Manifest, error) {
+	if err := checkDestructive(eng, os.Getenv); err != nil {
+		return dataset.Manifest{}, err
 	}
-	db, err := sql.Open("pgx", url)
+	name, err := disposableDatabase(eng.PostgresURL)
+	if err != nil {
+		return dataset.Manifest{}, err
+	}
+	warn := eng.Warn
+	if warn == nil {
+		warn = os.Stderr
+	}
+	fmt.Fprint(warn, destructiveWarning(name))
+	db, err := sql.Open("pgx", eng.PostgresURL)
 	if err != nil {
 		return dataset.Manifest{}, err
 	}
@@ -122,10 +142,43 @@ func buildPostgres(ctx context.Context, url string, shape dataset.Shape) (datase
 	if err != nil {
 		return dataset.Manifest{}, fmt.Errorf("reset postgres: %w", err)
 	}
-	st, err := postgres.Open(ctx, url)
+	st, err := postgres.Open(ctx, eng.PostgresURL)
 	if err != nil {
 		return dataset.Manifest{}, err
 	}
 	defer st.Close()
 	return dataset.Build(ctx, st, shape)
+}
+
+// destructiveWarning is the prominent notice printed before the schema drop.
+func destructiveWarning(name string) string {
+	return fmt.Sprintf("WARNING: destructive benchmark setup: dropping the entire public schema of postgres database %q. Every table and row in it will be deleted; use only a disposable database.\n", name)
+}
+
+// checkDestructive requires the explicit destructive opt-in and a URL.
+func checkDestructive(eng Engine, getenv func(string) string) error {
+	if eng.PostgresURL == "" {
+		return fmt.Errorf("postgres needs CADENZA_TEST_POSTGRES: a disposable database the benchmark may wipe")
+	}
+	if eng.AllowDestructive || getenv(DestructiveEnv) == "1" {
+		return nil
+	}
+	return fmt.Errorf("refusing to wipe a postgres database without an explicit opt-in: benchmarks drop and recreate its entire public schema; use a disposable database and pass -destructive-db or set %s=1", DestructiveEnv)
+}
+
+// disposableDatabase checks that url names a database, and not one of
+// Postgres's own system databases, and returns its name.
+func disposableDatabase(raw string) (string, error) {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return "", fmt.Errorf("postgres URL is not valid: %w", err)
+	}
+	name := strings.TrimPrefix(u.Path, "/")
+	switch name {
+	case "":
+		return "", fmt.Errorf("postgres URL must name a disposable database")
+	case "postgres", "template0", "template1":
+		return "", fmt.Errorf("refusing to wipe postgres system database %q: use a disposable database", name)
+	}
+	return name, nil
 }

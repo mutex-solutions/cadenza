@@ -21,13 +21,13 @@ import (
 func toThread(t db.Thread) *library.Thread {
 	return &library.Thread{ID: t.ID, Owner: kernel.OwnerID(t.OwnerID), SessionID: t.SessionID, MachineID: t.MachineID,
 		Author: t.Author, Kind: t.Kind, Unpublished: t.Unpublished, Title: t.Title, Status: t.Status, NextSeq: int(t.NextSeq),
-		CreatedAt: tm(t.CreatedAt), UpdatedAt: tm(t.UpdatedAt), ReadAt: tm(t.ReadAt)}
+		CreatedAt: tm(t.CreatedAt), UpdatedAt: tm(t.UpdatedAt), ReadAt: tm(t.ReadAt), Summary: t.Summary}
 }
 
 func toRow(r db.GetThreadRowRow) library.ThreadRow {
 	t := toThread(db.Thread{ID: r.ID, OwnerID: r.OwnerID, SessionID: r.SessionID, MachineID: r.MachineID, Title: r.Title,
 		Status: r.Status, NextSeq: r.NextSeq, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, ReadAt: r.ReadAt, Author: r.Author,
-		Kind: r.Kind, Unpublished: r.Unpublished})
+		Kind: r.Kind, Unpublished: r.Unpublished, Summary: r.Summary})
 	return library.ThreadRow{Thread: *t, MachineName: r.MachineName, Agent: r.Agent, Posts: int(r.PostCount), OpenQuestions: int(r.OpenQuestions)}
 }
 
@@ -42,7 +42,7 @@ func (r *repo) listOnMachine(ctx context.Context, owner kernel.OwnerID, machineI
 	for _, x := range rs {
 		row := toRow(db.GetThreadRowRow{ID: x.ID, OwnerID: x.OwnerID, SessionID: x.SessionID, MachineID: x.MachineID, Title: x.Title,
 			Status: x.Status, NextSeq: x.NextSeq, CreatedAt: x.CreatedAt, UpdatedAt: x.UpdatedAt, ReadAt: x.ReadAt, Author: x.Author,
-			Kind: x.Kind, Unpublished: x.Unpublished, MachineName: x.MachineName, Agent: x.Agent, PostCount: x.PostCount, OpenQuestions: x.OpenQuestions})
+			Kind: x.Kind, Unpublished: x.Unpublished, Summary: x.Summary, MachineName: x.MachineName, Agent: x.Agent, PostCount: x.PostCount, OpenQuestions: x.OpenQuestions})
 		row.Holder = library.Holder{Found: x.HolderID != "", Agent: x.Agent, Revoked: x.HolderRevokedAt.Valid, LastUsed: tm(x.HolderLastUsed)}
 		out = append(out, row)
 	}
@@ -52,7 +52,7 @@ func (r *repo) listOnMachine(ctx context.Context, owner kernel.OwnerID, machineI
 func (r *repo) CreateThread(ctx context.Context, t *library.Thread) error {
 	return wrap(r.q.CreateThread(ctx, db.CreateThreadParams{ID: t.ID, OwnerID: string(t.Owner), SessionID: t.SessionID,
 		MachineID: t.MachineID, Title: t.Title, Status: t.Status, NextSeq: int64(t.NextSeq), CreatedAt: ms(t.CreatedAt),
-		UpdatedAt: ms(t.UpdatedAt), ReadAt: ms(t.ReadAt), Author: t.Author, Kind: t.Kind, Unpublished: t.Unpublished}), "create thread")
+		UpdatedAt: ms(t.UpdatedAt), ReadAt: ms(t.ReadAt), Author: t.Author, Kind: t.Kind, Unpublished: t.Unpublished, Summary: t.Summary}), "create thread")
 }
 
 func (r *repo) GetThread(ctx context.Context, owner kernel.OwnerID, id string) (*library.Thread, error) {
@@ -77,7 +77,7 @@ func (r *repo) GetThreadForUpdate(ctx context.Context, owner kernel.OwnerID, id 
 
 func (r *repo) UpdateThread(ctx context.Context, t *library.Thread) error {
 	n, err := r.q.UpdateThread(ctx, db.UpdateThreadParams{OwnerID: string(t.Owner), ID: t.ID, SessionID: t.SessionID, Title: t.Title,
-		Status: t.Status, NextSeq: int64(t.NextSeq), UpdatedAt: ms(t.UpdatedAt), ReadAt: ms(t.ReadAt), Unpublished: t.Unpublished})
+		Status: t.Status, NextSeq: int64(t.NextSeq), UpdatedAt: ms(t.UpdatedAt), ReadAt: ms(t.ReadAt), Unpublished: t.Unpublished, Summary: t.Summary})
 	return updated(n, err, "thread", t.ID)
 }
 
@@ -345,8 +345,22 @@ func (r *repo) MarkDelivered(ctx context.Context, owner kernel.OwnerID, sessionI
 	return int(n), wrap(err, "mark delivered")
 }
 
+// MoveUndelivered hands a thread's undelivered replies to toSessionID with
+// a fresh delivery sequence: the latest event of the thread (or the
+// destination cursor, when it is ahead), so a session already acknowledging
+// later events still receives them.
 func (r *repo) MoveUndelivered(ctx context.Context, owner kernel.OwnerID, threadID, toSessionID string) error {
-	return wrap(r.q.MoveUndelivered(ctx, db.MoveUndeliveredParams{OwnerID: string(owner), ThreadID: threadID, ToSessionID: toSessionID}), "move replies")
+	eventSeq, err := r.q.LatestThreadEventSeq(ctx, db.LatestThreadEventSeqParams{OwnerID: string(owner), ThreadID: threadID})
+	if err != nil {
+		return wrap(err, "read the thread's latest event")
+	}
+	cursor, err := r.GetCursor(ctx, toSessionID)
+	if err != nil {
+		return err
+	}
+	seq := max(eventSeq, cursor+1)
+	return wrap(r.q.MoveUndelivered(ctx, db.MoveUndeliveredParams{OwnerID: string(owner), ThreadID: threadID, ToSessionID: toSessionID,
+		Seq: seq, Cursor: cursor}), "move replies")
 }
 
 func (r *repo) GetCursor(ctx context.Context, sessionID string) (int64, error) {

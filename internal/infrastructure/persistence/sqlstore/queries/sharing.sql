@@ -44,8 +44,14 @@ VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(artifact_id), sqlc.arg(title)
 SELECT * FROM sent_copies WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 
 -- name: UpdateSent :exec
-UPDATE sent_copies SET title = sqlc.arg(title), version = sqlc.arg(version), sync = sqlc.arg(sync), recipient_id = sqlc.arg(recipient_id),
+-- Version-related columns only: an update in flight must not overwrite a
+-- sync setting changed meanwhile (SetSentSync owns sync).
+UPDATE sent_copies SET title = sqlc.arg(title), version = sqlc.arg(version), recipient_id = sqlc.arg(recipient_id),
   updated_at = sqlc.arg(updated_at), removed_at = sqlc.narg(removed_at)
+WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
+
+-- name: SetSentSync :execrows
+UPDATE sent_copies SET sync = sqlc.arg(sync), updated_at = sqlc.arg(updated_at)
 WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 
 -- name: ListSent :many
@@ -111,6 +117,13 @@ WHERE r.person_id = sqlc.arg(person_id) AND c.removed_at IS NULL
   AND (CAST(sqlc.arg(from_id) AS TEXT) = '' OR c.owner_id = sqlc.arg(from_id))
 ORDER BY r.created_at DESC, c.id DESC
 LIMIT 1000;
+
+-- name: ListAcceptedShares :many
+-- Copies accepted by person, for the library's Shared with you rows.
+SELECT c.id, c.content, c.created_at, c.updated_at
+FROM copy_recipients r JOIN copies c ON c.id = r.copy_id
+WHERE r.person_id = sqlc.arg(person_id) AND r.state = 'accepted' AND c.removed_at IS NULL
+ORDER BY c.updated_at DESC, c.id DESC;
 
 -- name: GetProfile :one
 SELECT * FROM share_profiles WHERE owner_id = sqlc.arg(owner_id);

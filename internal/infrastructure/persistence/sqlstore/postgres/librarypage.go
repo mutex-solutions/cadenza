@@ -4,16 +4,22 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
+	"sort"
+	"strings"
 	"time"
+	"unicode"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/postgres/db"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
-// LibraryPage reads one page of the library on the read pool.
+// LibraryPage reads one page of the library on the read pool, merging the
+// copies accepted by the owner as Shared with you rows.
 func (a libraryStore) LibraryPage(ctx context.Context, owner kernel.OwnerID, q library.PageQuery) ([]library.PageRow, error) {
 	query, args := sqlstore.LibraryPageSQL(dialect, string(owner), q)
 	rows, err := a.s.p.QueryContext(ctx, query, args...)
@@ -27,16 +33,43 @@ func (a libraryStore) LibraryPage(ctx context.Context, owner kernel.OwnerID, q l
 		var ownerID string
 		var created, updated, read int64
 		if err := rows.Scan(&r.ID, &ownerID, &r.SessionID, &r.MachineID, &r.Title, &r.Status, &r.NextSeq, &created, &updated,
-			&read, &r.MachineName, &r.Agent, &r.Repo, &r.Posts, &r.OpenQuestions, &r.Author, &r.Kind, &r.Unpublished, &r.Starred, &r.NeedsYou); err != nil {
+			&read, &r.MachineName, &r.Agent, &r.Repo, &r.Posts, &r.OpenQuestions, &r.Author, &r.Kind, &r.Unpublished, &r.Thread.Summary,
+			&r.Starred, &r.NeedsYou); err != nil {
 			return nil, wrap(err, "read library row")
 		}
 		r.Owner, r.CreatedAt, r.UpdatedAt, r.ReadAt = kernel.OwnerID(ownerID), tm(created), tm(updated), tm(read)
 		out = append(out, r)
 	}
-	return out, wrap(rows.Err(), "list library")
+	if err := wrap(rows.Err(), "list library"); err != nil {
+		return nil, err
+	}
+	if !couldHaveShares(q.Filter) {
+		return out, nil
+	}
+	shares, err := a.shareRows(ctx, owner)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range shares {
+		if sharedRowMatches(q.Filter, r) && afterCursor(q.After, r) {
+			out = append(out, r)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		if !a.UpdatedAt.Equal(b.UpdatedAt) {
+			return a.UpdatedAt.After(b.UpdatedAt)
+		}
+		return a.ID > b.ID
+	})
+	if len(out) > q.Limit {
+		out = out[:q.Limit]
+	}
+	return out, nil
 }
 
-// LibraryCounts counts the library per machine and author on the read pool.
+// LibraryCounts counts the library per machine and author on the read pool,
+// including the copies accepted by the owner as Shared with you rows.
 func (a libraryStore) LibraryCounts(ctx context.Context, owner kernel.OwnerID, f library.Filter) ([]library.CountRow, error) {
 	query, args := sqlstore.LibraryCountsSQL(dialect, string(owner), f)
 	rows, err := a.s.p.QueryContext(ctx, query, args...)
@@ -53,7 +86,105 @@ func (a libraryStore) LibraryCounts(ctx context.Context, owner kernel.OwnerID, f
 		}
 		out = append(out, c)
 	}
-	return out, wrap(rows.Err(), "count library")
+	if err := wrap(rows.Err(), "count library"); err != nil {
+		return nil, err
+	}
+	shares, err := a.shareRows(ctx, owner)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range shares {
+		match := 0
+		if sharedRowMatches(f, r) {
+			match = 1
+		}
+		out = append(out, library.CountRow{Author: r.Author, Total: 1, Matching: match})
+	}
+	return out, nil
+}
+
+// shareContent is what a shared copy's JSON contributes to a library row.
+type shareContent struct {
+	Title   string `json:"title"`
+	Kind    string `json:"kind"`
+	Author  string `json:"author"`
+	Version int    `json:"version"`
+}
+
+// shareRows are the copies accepted by owner, as Shared with you rows.
+func (a libraryStore) shareRows(ctx context.Context, owner kernel.OwnerID) ([]library.PageRow, error) {
+	rows, err := a.q.ListAcceptedShares(ctx, string(owner))
+	if err != nil {
+		return nil, wrap(err, "list accepted shares")
+	}
+	out := make([]library.PageRow, 0, len(rows))
+	for _, x := range rows {
+		var c shareContent
+		if err := json.Unmarshal([]byte(x.Content), &c); err != nil {
+			return nil, kernel.Internal(err, "read shared copy %s", x.ID)
+		}
+		version := c.Version
+		if version < 1 {
+			version = 1
+		}
+		kind := c.Kind
+		if kind == "" {
+			kind = librarydomain.KindPost
+		}
+		out = append(out, library.PageRow{ThreadRow: library.ThreadRow{
+			Thread: library.Thread{ID: x.ID, Owner: owner, Author: permissiondomain.AuthorShared, Kind: kind, Title: c.Title,
+				Status: librarydomain.ThreadActive, NextSeq: version + 1, CreatedAt: tm(x.CreatedAt), UpdatedAt: tm(x.UpdatedAt),
+				ReadAt: tm(x.UpdatedAt)},
+			Agent: c.Author, Posts: version}})
+	}
+	return out, nil
+}
+
+// couldHaveShares reports whether a filter can keep an accepted share.
+func couldHaveShares(f library.Filter) bool {
+	if f.NeedsYou || f.Starred || f.MachineID != "" || f.SessionID != "" || len(f.Also) > 0 {
+		return false
+	}
+	return f.Who == "" || f.Who == librarydomain.WhoAll || f.Who == librarydomain.WhoShared
+}
+
+// sharedRowMatches applies the filter to a Shared with you row. Shares are
+// not public copies, grants, approved work, starred or waiting on the owner;
+// search matches their title.
+func sharedRowMatches(f library.Filter, r library.PageRow) bool {
+	if f.NeedsYou || f.Starred || f.MachineID != "" || f.SessionID != "" || len(f.Also) > 0 {
+		return false
+	}
+	if f.Who != "" && f.Who != librarydomain.WhoAll && f.Who != librarydomain.WhoShared {
+		return false
+	}
+	for _, w := range f.Words {
+		if !titleHasWord(r.Title, w) {
+			return false
+		}
+	}
+	return true
+}
+
+// titleHasWord reports whether a title has a word starting with w.
+func titleHasWord(title, w string) bool {
+	for _, tok := range strings.FieldsFunc(strings.ToLower(title), func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
+	}) {
+		if strings.HasPrefix(tok, w) {
+			return true
+		}
+	}
+	return false
+}
+
+// afterCursor reports whether r comes after the page cursor (newest first).
+func afterCursor(c *library.Cursor, r library.PageRow) bool {
+	if c == nil {
+		return true
+	}
+	ms := kernel.Millis(r.UpdatedAt)
+	return ms < c.UpdatedAt || (ms == c.UpdatedAt && r.ID < c.ID)
 }
 
 // LibraryPlaces lists the owner's machines, agents and repos.

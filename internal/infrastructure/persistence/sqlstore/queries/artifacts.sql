@@ -12,7 +12,11 @@ SELECT * FROM drafts WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 -- name: GetArtifactDraft :one
 SELECT * FROM drafts WHERE owner_id = sqlc.arg(owner_id) AND artifact_id = sqlc.arg(artifact_id) AND artifact_id <> '';
 
--- name: UpdateDraft :exec
+-- name: LockDraft :execrows
+-- Takes the draft's row lock until the transaction ends, as LockThread does.
+UPDATE drafts SET title = title WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
+
+-- name: UpdateDraft :execrows
 UPDATE drafts SET title = sqlc.arg(title), body = sqlc.arg(body), files = sqlc.arg(files), updated_at = sqlc.arg(updated_at)
 WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 

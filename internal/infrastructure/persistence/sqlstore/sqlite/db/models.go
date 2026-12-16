@@ -317,6 +317,10 @@ type Passkey struct {
 	LastUsedAt     int64
 }
 
+type PendingFileDeletion struct {
+	Sha256 string
+}
+
 type Post struct {
 	ID          string
 	OwnerID     string
@@ -615,6 +619,7 @@ type Thread struct {
 	SearchKey     int64
 	Kind          string
 	Unpublished   bool
+	Summary       string
 }
 
 type ThreadsSearch struct {

@@ -298,6 +298,24 @@ func (q *Queries) ListDrafts(ctx context.Context, ownerID string) ([]ListDraftsR
 	return items, nil
 }
 
+const lockDraft = `-- name: LockDraft :execrows
+UPDATE drafts SET title = title WHERE owner_id = $1 AND id = $2
+`
+
+type LockDraftParams struct {
+	OwnerID string
+	ID      string
+}
+
+// Takes the draft's row lock until the transaction ends, as LockThread does.
+func (q *Queries) LockDraft(ctx context.Context, arg LockDraftParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, lockDraft, arg.OwnerID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const recordDeletedArtifact = `-- name: RecordDeletedArtifact :exec
 INSERT INTO deleted_artifacts (owner_id, artifact_id, kind, deleted_at)
 VALUES ($1, $2, $3, $4)
@@ -320,7 +338,7 @@ func (q *Queries) RecordDeletedArtifact(ctx context.Context, arg RecordDeletedAr
 	return err
 }
 
-const updateDraft = `-- name: UpdateDraft :exec
+const updateDraft = `-- name: UpdateDraft :execrows
 UPDATE drafts SET title = $1, body = $2, files = $3, updated_at = $4
 WHERE owner_id = $5 AND id = $6
 `
@@ -334,8 +352,8 @@ type UpdateDraftParams struct {
 	ID        string
 }
 
-func (q *Queries) UpdateDraft(ctx context.Context, arg UpdateDraftParams) error {
-	_, err := q.db.ExecContext(ctx, updateDraft,
+func (q *Queries) UpdateDraft(ctx context.Context, arg UpdateDraftParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateDraft,
 		arg.Title,
 		arg.Body,
 		arg.Files,
@@ -343,5 +361,8 @@ func (q *Queries) UpdateDraft(ctx context.Context, arg UpdateDraftParams) error 
 		arg.OwnerID,
 		arg.ID,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }

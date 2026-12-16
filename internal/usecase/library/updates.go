@@ -19,26 +19,59 @@ import (
 // one acknowledgement records.
 const maxUpdates = 50
 
+// maxUpdatePages bounds the reads one inbox makes while filtered rows are
+// skipped, so a large library of the agent's own work cannot make it unbounded.
+const maxUpdatePages = 100
+
+// updatePager is implemented by the SQL store so updates can read an offset page.
+type updatePager interface {
+	ArtifactUpdatesPage(ctx context.Context, owner kernel.OwnerID, sessionID string, offset, limit int) ([]UpdateRow, error)
+}
+
 // updates lists new versions of artifacts the session read and can still
-// read. The policy is loaded only when there is something to report.
+// read, paging until it has maxUpdates eligible ones or runs out. The policy
+// is loaded only when there is something to report.
 func (s *Service) updates(ctx context.Context, a Actor) ([]ArtifactUpdate, error) {
-	rows, err := s.store.ArtifactUpdates(ctx, a.Owner, a.SessionID, maxUpdates)
-	if err != nil || len(rows) == 0 {
-		return nil, err
-	}
-	p, err := s.policy(ctx, a, "")
-	if err != nil {
-		return nil, err
-	}
 	var out []ArtifactUpdate
-	for i := range rows {
-		row := &rows[i]
-		if row.owns(a) || p.Decide(row.Artifact()) != permissiondomain.Read {
-			continue
+	var policy *permissiondomain.Policy
+	pager, canPage := s.store.(updatePager)
+	for page := 0; page < maxUpdatePages && len(out) < maxUpdates; page++ {
+		if page > 0 && !canPage {
+			break
 		}
-		v := row.NextSeq - 1
-		out = append(out, ArtifactUpdate{ArtifactVersion: ArtifactVersion{ArtifactID: row.ID, Version: v},
-			Title: row.Title, Text: fmt.Sprintf("%s: version %d", row.Title, v)})
+		var rows []UpdateRow
+		var err error
+		if canPage {
+			rows, err = pager.ArtifactUpdatesPage(ctx, a.Owner, a.SessionID, page*maxUpdates, maxUpdates)
+		} else {
+			rows, err = s.store.ArtifactUpdates(ctx, a.Owner, a.SessionID, maxUpdates)
+		}
+		if err != nil {
+			return nil, err
+		}
+		if len(rows) == 0 {
+			break
+		}
+		if policy == nil {
+			if policy, err = s.policy(ctx, a, ""); err != nil {
+				return nil, err
+			}
+		}
+		for i := range rows {
+			row := &rows[i]
+			if row.owns(a) || policy.Decide(row.Artifact()) != permissiondomain.Read {
+				continue
+			}
+			v := row.NextSeq - 1
+			out = append(out, ArtifactUpdate{ArtifactVersion: ArtifactVersion{ArtifactID: row.ID, Version: v},
+				Title: row.Title, Text: fmt.Sprintf("%s: version %d", row.Title, v)})
+			if len(out) == maxUpdates {
+				break
+			}
+		}
+		if len(rows) < maxUpdates {
+			break
+		}
 	}
 	return out, nil
 }

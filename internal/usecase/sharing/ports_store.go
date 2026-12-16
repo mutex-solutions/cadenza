@@ -51,7 +51,11 @@ type HostRepo interface {
 type CopyRepo interface {
 	CreateSent(ctx context.Context, s *sharingdomain.Sent) error
 	GetSent(ctx context.Context, owner kernel.OwnerID, id string) (*sharingdomain.Sent, error)
+	// UpdateSent updates the version-related columns of a sent copy; it never
+	// changes sync, which SetSentSync owns.
 	UpdateSent(ctx context.Context, s *sharingdomain.Sent) error
+	// SetSentSync changes only the copy's sync setting and update time.
+	SetSentSync(ctx context.Context, owner kernel.OwnerID, id, sync string, at time.Time) error
 	// ListSent lists an owner's copies sent out, newest first: of one
 	// artifact, or all with "".
 	ListSent(ctx context.Context, owner kernel.OwnerID, artifactID string) ([]sharingdomain.Sent, error)

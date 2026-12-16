@@ -99,19 +99,27 @@ func (s *Service) PublishDraft(ctx context.Context, owner kernel.OwnerID, id str
 // before it: a save in between fails the publish rather than publishing
 // text that differs from the draft.
 func (s *Service) draftCanvas(ctx context.Context, r Repo, read *Draft, now time.Time) (*Thread, bool, error) {
-	d, err := r.GetDraft(ctx, read.Owner, read.ID)
+	// Take the thread lock before the draft lock, as save and delete do, so
+	// publishing a canvas draft cannot deadlock with either.
+	var t *Thread
+	if read.ArtifactID != "" {
+		var err error
+		if t, err = r.GetThreadForUpdate(ctx, read.Owner, read.ArtifactID); err != nil {
+			return nil, false, err
+		}
+	}
+	d, err := r.GetDraftForUpdate(ctx, read.Owner, read.ID)
 	if err != nil {
 		return nil, false, err
 	}
 	if !d.UpdatedAt.Equal(read.UpdatedAt) {
 		return nil, false, kernel.Conflict("the draft changed while it was published").WithFix("publish it again")
 	}
-	if d.ArtifactID == "" {
-		t, err := NewOwnerArtifact(d.Owner, librarydomain.KindCanvas, d.Title, now)
-		return t, true, err
+	if t != nil {
+		return t, false, nil
 	}
-	t, err := r.GetThreadForUpdate(ctx, d.Owner, d.ArtifactID)
-	return t, false, err
+	t, err = NewOwnerArtifact(d.Owner, librarydomain.KindCanvas, d.Title, now)
+	return t, true, err
 }
 
 // version is what one publish adds: the title, a canvas's Markdown body

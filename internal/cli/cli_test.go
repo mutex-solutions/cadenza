@@ -254,8 +254,8 @@ func TestShowAskWaitResponses(t *testing.T) {
 	}
 	w.mustRun("done", "--summary", "shipped")
 	v, _ = w.Library.ThreadView(context.Background(), w.owner, thread)
-	if v.Thread.Status != spec.ThreadReady {
-		t.Fatalf("done: status %s", v.Thread.Status)
+	if v.Thread.Status != spec.ThreadReady || v.Thread.Summary != "shipped" {
+		t.Fatalf("done: status %s summary %q", v.Thread.Status, v.Thread.Summary)
 	}
 }
 

@@ -636,6 +636,49 @@ func (q *Queries) IsContact(ctx context.Context, arg IsContactParams) (int64, er
 	return count, err
 }
 
+const listAcceptedShares = `-- name: ListAcceptedShares :many
+SELECT c.id, c.content, c.created_at, c.updated_at
+FROM copy_recipients r JOIN copies c ON c.id = r.copy_id
+WHERE r.person_id = ?1 AND r.state = 'accepted' AND c.removed_at IS NULL
+ORDER BY c.updated_at DESC, c.id DESC
+`
+
+type ListAcceptedSharesRow struct {
+	ID        string
+	Content   string
+	CreatedAt int64
+	UpdatedAt int64
+}
+
+// Copies accepted by person, for the library's Shared with you rows.
+func (q *Queries) ListAcceptedShares(ctx context.Context, personID string) ([]ListAcceptedSharesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listAcceptedShares, personID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAcceptedSharesRow{}
+	for rows.Next() {
+		var i ListAcceptedSharesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Content,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listAutoSync = `-- name: ListAutoSync :many
 SELECT sc.id, sc.owner_id, sc.artifact_id, sc.title, sc.audience, sc.host_id, sc.remote_id, sc.copy_id, sc.link,
   sc.to_person, sc.recipient_id, sc.version, sc.sync, sc.sent_by, sc.created_at, sc.updated_at, sc.removed_at
@@ -1183,6 +1226,31 @@ func (q *Queries) SaveProfile(ctx context.Context, arg SaveProfileParams) error 
 	return err
 }
 
+const setSentSync = `-- name: SetSentSync :execrows
+UPDATE sent_copies SET sync = ?1, updated_at = ?2
+WHERE owner_id = ?3 AND id = ?4
+`
+
+type SetSentSyncParams struct {
+	Sync      string
+	UpdatedAt int64
+	OwnerID   string
+	ID        string
+}
+
+func (q *Queries) SetSentSync(ctx context.Context, arg SetSentSyncParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setSentSync,
+		arg.Sync,
+		arg.UpdatedAt,
+		arg.OwnerID,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const shareInviteByHash = `-- name: ShareInviteByHash :one
 SELECT id, sender_id, email, copy_id, token_hash, created_at, expires_at, claimed_at FROM share_invites WHERE token_hash = ?1
 `
@@ -1295,15 +1363,14 @@ func (q *Queries) UpdateRecipient(ctx context.Context, arg UpdateRecipientParams
 }
 
 const updateSent = `-- name: UpdateSent :exec
-UPDATE sent_copies SET title = ?1, version = ?2, sync = ?3, recipient_id = ?4,
-  updated_at = ?5, removed_at = ?6
-WHERE owner_id = ?7 AND id = ?8
+UPDATE sent_copies SET title = ?1, version = ?2, recipient_id = ?3,
+  updated_at = ?4, removed_at = ?5
+WHERE owner_id = ?6 AND id = ?7
 `
 
 type UpdateSentParams struct {
 	Title       string
 	Version     int64
-	Sync        string
 	RecipientID string
 	UpdatedAt   int64
 	RemovedAt   sql.NullInt64
@@ -1311,11 +1378,12 @@ type UpdateSentParams struct {
 	ID          string
 }
 
+// Version-related columns only: an update in flight must not overwrite a
+// sync setting changed meanwhile (SetSentSync owns sync).
 func (q *Queries) UpdateSent(ctx context.Context, arg UpdateSentParams) error {
 	_, err := q.db.ExecContext(ctx, updateSent,
 		arg.Title,
 		arg.Version,
-		arg.Sync,
 		arg.RecipientID,
 		arg.UpdatedAt,
 		arg.RemovedAt,

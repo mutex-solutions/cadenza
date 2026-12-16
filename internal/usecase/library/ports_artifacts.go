@@ -13,6 +13,9 @@ import (
 type Drafts interface {
 	CreateDraft(ctx context.Context, d *Draft) error
 	GetDraft(ctx context.Context, owner kernel.OwnerID, id string) (*Draft, error)
+	// GetDraftForUpdate is GetDraft holding the draft's row lock until the
+	// transaction ends, so a save cannot slip in before a publish deletes it.
+	GetDraftForUpdate(ctx context.Context, owner kernel.OwnerID, id string) (*Draft, error)
 	// ArtifactDraft is the draft of a published canvas.
 	ArtifactDraft(ctx context.Context, owner kernel.OwnerID, artifactID string) (*Draft, error)
 	UpdateDraft(ctx context.Context, d *Draft) error

@@ -60,7 +60,9 @@ type Repo interface {
 	Undelivered(ctx context.Context, owner kernel.OwnerID, sessionID string, after int64, limit int) ([]Reply, error)
 	// MarkDelivered sets DeliveredAt on the session's replies with Seq <= upTo.
 	MarkDelivered(ctx context.Context, owner kernel.OwnerID, sessionID string, upTo int64, at time.Time) (int, error)
-	// MoveUndelivered hands a thread's undelivered replies to another session.
+	// MoveUndelivered hands a thread's undelivered replies to another session
+	// with a fresh delivery sequence, so a session already past the old
+	// numbers still receives them.
 	MoveUndelivered(ctx context.Context, owner kernel.OwnerID, threadID, toSessionID string) error
 	// TakeBackReply deletes a reply the agent has not picked up; false if
 	// it has (or the reply is gone).

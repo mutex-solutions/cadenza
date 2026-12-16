@@ -29,6 +29,8 @@ type Thread struct {
 	UpdatedAt   time.Time
 	// ReadAt is when the owner last looked; a thread updated after it is unread.
 	ReadAt time.Time
+	// Summary is the agent's sentence on what it finished (cadenza done).
+	Summary string
 }
 
 // NewThread starts a thread for an agent session.
