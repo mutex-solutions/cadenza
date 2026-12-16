@@ -27,6 +27,14 @@ func (s *Service) SyncDue(ctx context.Context) (int, error) {
 		if err != nil {
 			return n, err
 		}
+		// The updates below move each copy's UpdatedAt past the page's
+		// cursor, so advance it from the rows as listed, not after update.
+		var nextAfter time.Time
+		var nextID string
+		if len(sent) == syncBatch {
+			last := sent[len(sent)-1]
+			nextAfter, nextID = last.UpdatedAt, last.ID
+		}
 		for i := range sent {
 			latest, err := s.d.Artifacts.LatestVersion(ctx, sent[i].Owner, sent[i].ArtifactID)
 			if err != nil {
@@ -45,8 +53,7 @@ func (s *Service) SyncDue(ctx context.Context) (int, error) {
 		if len(sent) < syncBatch {
 			return n, nil
 		}
-		last := sent[len(sent)-1]
-		after, afterID = last.UpdatedAt, last.ID
+		after, afterID = nextAfter, nextID
 	}
 }
 

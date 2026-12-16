@@ -72,6 +72,11 @@ func notifyHeld(t *testing.T, r notifydomain.Repo) {
 	if n, err := r.CountHeld(ctx, "o_1"); err != nil || n != 2 {
 		t.Fatalf("held count %d %v", n, err)
 	}
+	notifyHeldClaims(t, r)
+}
+
+func notifyHeldClaims(t *testing.T, r notifydomain.Repo) {
+	ctx := context.Background()
 	if n, err := r.ClaimHeld(ctx, "o_1"); err != nil || n != 2 {
 		t.Fatalf("claimed %d %v", n, err)
 	}
@@ -90,6 +95,11 @@ func notifyHeld(t *testing.T, r notifydomain.Repo) {
 	if n, _ := r.CountHeld(ctx, "o_1"); n != 2 {
 		t.Fatalf("unclaimed rows are held again: %d", n)
 	}
+	notifyHeldFinishes(t, r)
+}
+
+func notifyHeldFinishes(t *testing.T, r notifydomain.Repo) {
+	ctx := context.Background()
 	if n, err := r.ClaimHeld(ctx, "o_1"); err != nil || n != 2 {
 		t.Fatalf("claimed again %d %v", n, err)
 	}
