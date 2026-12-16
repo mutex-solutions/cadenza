@@ -92,7 +92,7 @@ function SignedIn() {
   useEffect(() => {
     services.unauthorized.handler = () => {
       remember(false);
-      services.library.stop();
+      services.library.reset();
       void sync.clear();
       setAuth("login");
     };
@@ -125,7 +125,7 @@ function SignedIn() {
           // Signed out here either way; the server forgets the session when it expires.
         }
         remember(false);
-        services.library.stop();
+        services.library.reset();
         await sync.clear();
         setAuth("login");
       },

@@ -1,4 +1,4 @@
-import { render } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { KeyProvider, useKeys } from "./keys.tsx";
 import { singleKeysPref } from "./prefs.ts";
@@ -43,5 +43,25 @@ describe("the app key registry", () => {
     press({}, (e) => e.preventDefault());
     press({ isComposing: true });
     expect(approve).not.toHaveBeenCalled();
+  });
+
+  it("waits while a native dialog is open, so Escape closes it instead of navigating", () => {
+    const back = vi.fn();
+    function Back() {
+      useKeys({ back });
+      return null;
+    }
+    render(
+      <KeyProvider>
+        <Back />
+        <dialog open>
+          <button type="button">Close</button>
+        </dialog>
+      </KeyProvider>,
+    );
+    const close = screen.getByRole("button", { name: "Close" });
+    close.focus();
+    fireEvent.keyDown(close, { key: "Escape" });
+    expect(back).not.toHaveBeenCalled();
   });
 });

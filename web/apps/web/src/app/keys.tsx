@@ -22,9 +22,9 @@ function typingIn(t: EventTarget | null): boolean {
   );
 }
 
-/** Menus and dialogs handle their own keys; the app's shortcuts wait until they close. */
+/** Menus and dialogs (including native ones) handle their own keys; the app's shortcuts wait until they close. */
 function insidePopup(t: EventTarget | null): boolean {
-  return t instanceof Element && !!t.closest('[role="dialog"], [role="menu"]');
+  return t instanceof Element && !!t.closest('[role="dialog"], [role="menu"], dialog[open]');
 }
 
 /**

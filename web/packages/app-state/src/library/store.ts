@@ -148,4 +148,20 @@ export class LibraryStore {
     clearTimeout(this.timer);
     this.seq++;
   }
+
+  /** Forgets the account's rows, counts and filters, e.g. on sign-out or a 401. */
+  reset(): void {
+    clearTimeout(this.timer);
+    this.seq++;
+    this.set({
+      filters: NO_FILTERS,
+      items: [],
+      counts: undefined,
+      next: undefined,
+      ready: false,
+      loading: false,
+      loadingMore: false,
+      error: undefined,
+    });
+  }
 }

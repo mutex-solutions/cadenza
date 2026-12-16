@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { agentLabel, artifactCrumbs, artifactMeta, isOwnArtifact, ruleLabel } from "@cadenza/app-state";
 import type { KeyId } from "@cadenza/keys";
 import { ApiError } from "@cadenza/app-transport";
@@ -12,13 +12,11 @@ import { ArtifactBody } from "./ArtifactBody.tsx";
 import { ArtifactDialogs } from "./ArtifactDialogs.tsx";
 import { ArtifactHeader } from "./ArtifactHeader.tsx";
 import { copyText } from "../../app/clipboard.ts";
-import { focusRequest } from "./keys.ts";
+import { focusRequest, inReadingPane } from "./keys.ts";
 import { artifactMenu, type DialogName } from "./menuItems.ts";
 import type { Notify } from "./notify.ts";
 import { artifactPath, editPath } from "./paths.ts";
 import { RequestCards } from "./RequestCards.tsx";
-import { Toast } from "./ui/Toast.tsx";
-import { useToast } from "./ui/useToast.ts";
 import { useArtifactAccess } from "./useArtifactAccess.ts";
 import { useArtifactView } from "./useArtifactView.ts";
 import "./artifact.css";
@@ -49,11 +47,11 @@ const DIALOG_FOR_ACTION: Record<ArtifactAction, DialogName> = {
  * agent asks, then the artifact itself.
  */
 export default function ArtifactPage({ id }: { id: string }) {
-  const { client, library } = useServices();
+  const { client, library, toaster } = useServices();
   const { view, error, refresh } = useArtifactView(id);
   const listed = useSyncExternalStore(library.subscribe, library.getState).items.find((it) => it.id === id);
   const access = useArtifactAccess(id);
-  const { toast, show, runUndo } = useToast();
+  const show = useCallback((text: string, undo?: () => void) => toaster.show(text, undo), [toaster]);
   const [dialog, setDialog] = useState<DialogName | null>(null);
   const [pickedRound, setRound] = useState<number | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -72,9 +70,8 @@ export default function ArtifactPage({ id }: { id: string }) {
       refresh();
       void reloadAccess();
     };
-    const undoThen = (undo: () => Promise<void>) => async () => {
-      await undo();
-      changed();
+    const undoThen = (undo: () => Promise<void>) => () => {
+      void undo().then(changed, (e: unknown) => show(e instanceof Error ? e.message : String(e)));
     };
     return {
       changed,
@@ -129,17 +126,20 @@ export default function ArtifactPage({ id }: { id: string }) {
     const id = MENU_KEY_IDS[m.hint];
     if (!id) continue;
     const select = m.onSelect;
-    handlers[id] = () => {
+    handlers[id] = (e) => {
+      if (!inReadingPane(e.target)) return false;
       select();
     };
   }
   const rename = menu.find((m) => m.hint === "r")?.onSelect;
   // r goes to the card where the agent asks; with none, it stays the menu's key (Rename).
-  handlers.request = () => {
+  handlers.request = (e) => {
+    if (!inReadingPane(e.target)) return false;
     if (focusRequest()) return;
     if (!rename) return false;
     rename();
   };
+  handlers.undo = () => toaster.undo();
   useKeys(view && !dialog ? handlers : {});
 
   if (!view || !t) {
@@ -212,7 +212,6 @@ export default function ArtifactPage({ id }: { id: string }) {
         agent={agent}
         notify={notify}
       />
-      <Toast toast={toast} onUndo={runUndo} />
     </div>
   );
 }

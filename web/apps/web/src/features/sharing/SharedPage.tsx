@@ -3,7 +3,7 @@
  * people you haven't accepted, which never notify. Filter by person; Undo
  * takes back your last answer. Agents' publish requests wait here too.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { SharedItem } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
@@ -14,12 +14,28 @@ import { SharedRow } from "./SharedRow.tsx";
 
 export default function SharedPage() {
   const { client } = useServices();
-  const [items, setItems] = useState<SharedItem[]>([]);
+  const [items, setItems] = useState<SharedItem[] | null>(null);
   const [from, setFrom] = useState("");
   const [last, setLast] = useState<SharedItem | null>(null);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<unknown>(null);
+  const seq = useRef(0);
   const load = useCallback(() => {
-    client.call("shared", { query: from ? { from } : {} }).then((r) => setItems(r.items), setError);
+    const n = ++seq.current;
+    setLoading(true);
+    setError(null);
+    client.call("shared", { query: from ? { from } : {} }).then(
+      (r) => {
+        if (n !== seq.current) return;
+        setItems(r.items);
+        setLoading(false);
+      },
+      (e: unknown) => {
+        if (n !== seq.current) return;
+        setLoading(false);
+        setError(e);
+      },
+    );
   }, [client, from]);
   useEffect(load, [load]);
   const undo = useAction(async (id: string) => {
@@ -31,14 +47,15 @@ export default function SharedPage() {
     setLast(item);
     load();
   };
-  const requests = items.filter((i) => i.state === "request");
-  const accepted = items.filter((i) => i.state === "accepted");
+  const requests = (items ?? []).filter((i) => i.state === "request");
+  const accepted = (items ?? []).filter((i) => i.state === "accepted");
   return (
     <>
       <PageHeader crumbs={[{ label: "Shared with you" }]} />
       <div className="set">
         <h1>Shared with you</h1>
         <ErrorText error={error} onRetry={load} />
+        {loading && items === null && !error ? <p className="small muted">Loading…</p> : null}
         <ErrorText error={undo.error} />
         {last && (
           <p className="notice" role="status">
@@ -71,7 +88,7 @@ export default function SharedPage() {
           {accepted.map((i) => (
             <SharedRow key={i.id} item={i} onFilter={setFrom} />
           ))}
-          {accepted.length === 0 && requests.length === 0 && (
+          {items !== null && !error && accepted.length === 0 && requests.length === 0 && (
             <li className="set-cell">
               <small>Nothing shared with you yet.</small>
             </li>

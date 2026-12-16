@@ -3,6 +3,7 @@ import type { AccessRequest } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useKeys } from "../../../app/keys.tsx";
 import { useServices } from "../../../app/services.tsx";
+import { inReadingPane } from "../keys.ts";
 import type { Notify } from "../notify.ts";
 
 /**
@@ -29,7 +30,20 @@ export function AccessRequestCard({ req, names, keys, notify }: { req: AccessReq
     notify.changed();
   };
 
-  useKeys(keys && !decide.busy ? { allow: () => void decide.run("allow"), deny: () => void decide.run("deny") } : {});
+  useKeys(
+    keys && !decide.busy
+      ? {
+          allow: (e) => {
+            if (!inReadingPane(e.target)) return false;
+            void decide.run("allow");
+          },
+          deny: (e) => {
+            if (!inReadingPane(e.target)) return false;
+            void decide.run("deny");
+          },
+        }
+      : {},
+  );
 
   return (
     <section className="cz-ask req" aria-label={`${who} wants to read this`}>

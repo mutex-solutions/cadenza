@@ -6,6 +6,7 @@ import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useKeys } from "../../../app/keys.tsx";
 import { useServices } from "../../../app/services.tsx";
 import { Html } from "../post/Html.tsx";
+import { inReadingPane } from "../keys.ts";
 import type { Notify } from "../notify.ts";
 import { WriteDialog } from "../WriteDialog.tsx";
 
@@ -29,8 +30,14 @@ export function ReviewCard({ q, agent, keys, notify }: { q: QuestionView; agent:
   useKeys(
     keys && !changing
       ? {
-          approve: () => void answer.run("approve"),
-          comment: () => setChanging(true),
+          approve: (e) => {
+            if (!inReadingPane(e.target)) return false;
+            void answer.run("approve");
+          },
+          comment: (e) => {
+            if (!inReadingPane(e.target)) return false;
+            setChanging(true);
+          },
         }
       : {},
   );

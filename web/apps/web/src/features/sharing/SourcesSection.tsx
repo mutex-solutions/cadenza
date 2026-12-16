@@ -14,11 +14,23 @@ import { HostRow } from "./HostRow.tsx";
 
 export function SourcesSection() {
   const { client } = useServices();
-  const [hosts, setHosts] = useState<ShareHost[]>([]);
+  const [hosts, setHosts] = useState<ShareHost[] | null>(null);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<unknown>(null);
   const syncNew = syncNewCopiesPref.use();
   const load = useCallback(() => {
-    client.call("share-hosts").then((r) => setHosts(r.hosts), setError);
+    setLoading(true);
+    setError(null);
+    client.call("share-hosts").then(
+      (r) => {
+        setHosts(r.hosts);
+        setLoading(false);
+      },
+      (e: unknown) => {
+        setLoading(false);
+        setError(e);
+      },
+    );
   }, [client]);
   useEffect(load, [load]);
   return (
@@ -27,8 +39,9 @@ export function SourcesSection() {
         <h2 id="set-sources" className="set-lbl">
           Sources
         </h2>
+        {loading && hosts === null && !error ? <p className="set-hint">Loading…</p> : null}
         <ul className="set-cells">
-          {hosts.map((h) => (
+          {hosts?.map((h) => (
             <HostRow key={h.id} host={h} onChanged={load} />
           ))}
         </ul>

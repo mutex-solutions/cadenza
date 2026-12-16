@@ -5,6 +5,7 @@ import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useKeys } from "../../../app/keys.tsx";
 import { useServices } from "../../../app/services.tsx";
 import { Html } from "../post/Html.tsx";
+import { inReadingPane } from "../keys.ts";
 import type { Notify } from "../notify.ts";
 
 /**
@@ -33,6 +34,7 @@ export function AskCard({ q, agent, keys, notify }: { q: QuestionView; agent: st
     keys
       ? {
           pick: (e) => {
+            if (!inReadingPane(e.target)) return false;
             const choice = choices[Number(e.key) - 1];
             if (!choice) return false;
             setChoice(choice);

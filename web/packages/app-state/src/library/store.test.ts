@@ -99,4 +99,25 @@ describe("LibraryStore", () => {
     expect(store.getState().filters).toEqual(NO_FILTERS);
     expect(queries()).toEqual([]);
   });
+
+  it("resets account-specific state on sign-out so the next account fetches", async () => {
+    const { store, queries } = setup(() => ({ items: [item("a")], counts, as_of: 1 }));
+    await store.reload();
+    store.setFilters((f) => ({ ...f, need: true }));
+    await vi.runAllTimersAsync();
+    store.reset();
+    expect(store.getState()).toMatchObject({
+      items: [],
+      counts: undefined,
+      next: undefined,
+      ready: false,
+      loading: false,
+      loadingMore: false,
+    });
+    expect(store.getState().filters).toEqual(NO_FILTERS);
+    expect(store.getState().error).toBeUndefined();
+    const before = queries().length;
+    await store.reload();
+    expect(queries()).toHaveLength(before + 1);
+  });
 });

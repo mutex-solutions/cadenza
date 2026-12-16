@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App.tsx";
 import { sidebarPref } from "./prefs.ts";
 import { navigate } from "./router.tsx";
-import { libItem, libPage, makeServices, renderWith, thread } from "./test/helpers.tsx";
+import { libItem, libPage, makeServices, renderWith, thread, threadView } from "./test/helpers.tsx";
 
 vi.mock("@cadenza/viewer", () => ({
   renderPost: (el: HTMLElement) => {
@@ -223,6 +223,97 @@ describe("shell", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
     expect(await screen.findByRole("heading", { name: "Sign in" })).toBeTruthy();
     expect(f.of("POST", "/v1/auth/logout")).toHaveLength(1);
+    expect(services.library.getState()).toMatchObject({ items: [], ready: false, loading: false });
+    expect(services.library.getState().counts).toBeUndefined();
+  });
+
+  it("resets the library after logout so the next account fetches its own rows", async () => {
+    history.replaceState(null, "", "/settings");
+    let phase: "a" | "b" = "a";
+    const { services, f } = makeServices({
+      "GET /v1/version": () => version(),
+      "GET /v1/auth/methods": () => ({ body: { passkey: false, email_link: false, password: true } }),
+      "GET /v1/me": () => ({ body: { owner_id: phase } }),
+      "GET /v1/library": () => libPage(phase === "a" ? [libItem("t1", { title: "Alice work" })] : [libItem("t2", { title: "Bob work" })]),
+      "GET /v1/threads": () => ({ body: { threads: [] } }),
+      "GET /v1/notifications": () => ({ body: { items: [] } }),
+      "POST /v1/auth/logout": () => {
+        phase = "b";
+        return { body: {} };
+      },
+      "POST /v1/auth/login": () => ({ body: { token: "t", expires: 1 } }),
+    });
+    renderWith(<App />, services);
+    fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    expect(await screen.findByRole("heading", { name: "Sign in" })).toBeTruthy();
+    fireEvent.change(await screen.findByLabelText("Password"), { target: { value: "pw" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in with the password" }));
+    expect(await screen.findByText("Bob work")).toBeTruthy();
+    expect(screen.queryByText("Alice work")).toBeNull();
+    expect(f.of("GET", "/v1/library")).toHaveLength(2);
+  });
+
+  it("keeps artifact shortcuts in the reading pane while a sidebar row is focused", async () => {
+    const view = threadView("t1", {
+      thread: thread("t1", { title: "Checkout redesign" }),
+      questions: [
+        {
+          id: "q_r",
+          post_id: "p_1",
+          text_html: "<p>Turn it on?</p>",
+          waiting: true,
+          status: "open",
+          review: true,
+          created_at: Date.now() - 1000,
+        },
+      ],
+    });
+    const { services, f } = makeServices({
+      ...routes,
+      "GET /v1/library": () =>
+        libPage([
+          libItem("t1", { title: "Checkout redesign", needs_you: true, open_questions: 1 }),
+          libItem("t2", { title: "Other artifact" }),
+        ]),
+      "GET /v1/threads/t1": () => ({ body: view }),
+      "GET /v1/machines": () => ({ body: { machines: [{ id: "m1", name: "vm0", created_at: 0, last_seen_at: 0, sessions: 1 }] } }),
+      "GET /v1/sessions": () => ({
+        body: { sessions: [{ id: "s1", machine_id: "m1", machine: "vm0", agent: "codex", repo: "x", created_at: 0, last_used_at: 0 }] },
+      }),
+      "GET /v1/access-requests": () => ({
+        body: {
+          requests: [
+            {
+              id: "ar_1",
+              artifact_id: "t1",
+              session_id: "s1",
+              machine_id: "m1",
+              reason: "need it",
+              status: "open",
+              created_at: Date.now() - 1000,
+              expires_at: Date.now() + 100_000,
+            },
+          ],
+        },
+      }),
+      "POST /v1/questions/q_r/answer": () => ({ body: { reply: "r_1" } }),
+      "POST /v1/access-requests/ar_1/decide": () => ({ body: {} }),
+      "POST /v1/artifacts/t2/star": () => ({ body: {} }),
+      "POST /v1/artifacts/t1/star": () => ({ body: {} }),
+    });
+    renderWith(<App />, services);
+    fireEvent.click(await screen.findByRole("link", { name: /^Checkout redesign/ }));
+    await screen.findByRole("heading", { level: 1, name: "Checkout redesign" });
+    await screen.findByRole("region", { name: /wants to read this/ });
+    const row = await screen.findByRole("link", { name: /^Other artifact/ });
+    act(() => row.focus());
+    act(() => void fireEvent.keyDown(row, { key: "a" }));
+    act(() => void fireEvent.keyDown(row, { key: "y" }));
+    act(() => void fireEvent.keyDown(row, { key: "*" }));
+    await waitFor(() => expect(f.of("POST", "/v1/artifacts/t2/star")).toHaveLength(1));
+    expect(f.of("POST", "/v1/artifacts/t1/star")).toHaveLength(0);
+    expect(f.of("POST", "/v1/questions/q_r/answer")).toHaveLength(0);
+    expect(f.of("POST", "/v1/access-requests/ar_1/decide")).toHaveLength(0);
   });
 
   it("opens the key list with ? and Settings with ,", async () => {

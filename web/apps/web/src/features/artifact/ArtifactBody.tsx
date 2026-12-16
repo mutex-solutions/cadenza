@@ -1,5 +1,6 @@
 import type { PostView, ReplyView } from "@cadenza/app-transport/api";
 import { useKeys } from "../../app/keys.tsx";
+import { inReadingPane } from "./keys.ts";
 import { PostCard } from "./post/PostCard.tsx";
 
 const noViewer = () => {};
@@ -24,12 +25,12 @@ export function ArtifactBody({
   useKeys(
     keys && posts.length > 1
       ? {
-          "round-prev": () => {
-            if (round <= 0) return false;
+          "round-prev": (e) => {
+            if (!inReadingPane(e.target) || round <= 0) return false;
             onRound(round - 1);
           },
-          "round-next": () => {
-            if (round >= posts.length - 1) return false;
+          "round-next": (e) => {
+            if (!inReadingPane(e.target) || round >= posts.length - 1) return false;
             onRound(round + 1);
           },
         }

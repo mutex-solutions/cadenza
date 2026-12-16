@@ -1,4 +1,5 @@
 import type { AccessRequest, ArtifactAccess, QuestionView, ThreadView } from "@cadenza/app-transport/api";
+import { ToastView } from "@cadenza/ui-web";
 import { KeyProvider } from "../../../app/keys.tsx";
 import { makeServices, renderWith, thread, threadView, type Routes } from "../../../app/test/helpers.tsx";
 import ArtifactPage from "../ArtifactPage.tsx";
@@ -59,6 +60,7 @@ export function openArtifact(
   renderWith(
     <KeyProvider>
       <ArtifactPage id="t1" />
+      <ToastView toaster={made.services.toaster} />
     </KeyProvider>,
     made.services,
   );
