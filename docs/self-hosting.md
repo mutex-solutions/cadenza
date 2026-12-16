@@ -208,13 +208,15 @@ same volume and environment, e.g.
   link-signing secret and the Web Push keys, and your files are in it too. Store backups as privately as the server
   itself: readable only by you, encrypted if they leave the machine (`age`, `gpg`, or an encrypted bucket).
 - **Consistent while serving.** SQLite is copied with `VACUUM INTO` and Postgres with `COPY` of every table, each
-  inside one read transaction, so a backup of a running server is a single moment. The database is copied before
-  the files; files are only ever added, so every file the copy names is in the backup.
+  inside one read transaction, so a backup of a running server is a single moment. The database is copied first,
+  with the file hashes it references; the files are copied after it and the backup fails if any referenced file
+  is missing (for example because deletion removed it while the backup ran), so it never silently leaves one out.
 - **Postgres** needs no `pg_dump`: the server's own connection does the copy, so it works from the distroless
   image and against any Postgres version the server supports. `pg_dump` remains a fine extra safety net.
-- **Files in S3 are not included.** They are named by their SHA-256 and never change, so back the bucket up on its
-  own with your store's replication or a copy tool (`rclone sync`, `aws s3 sync`). Restoring the database and the
-  bucket from about the same time is enough: a file the database names is never deleted.
+- **Files in S3 are not included.** They are named by their SHA-256 and never change, but deletion and retention
+  remove files no account holds any more. Back the bucket up on its own with your store's replication or a copy
+  tool (`rclone sync`, `aws s3 sync`), and keep a copy from the same time as the database backup: a later bucket
+  copy can lack a file the database snapshot names, and restoring needs every file that snapshot references.
 - **Restore** checks every entry against the manifest, every file against its SHA-256 name, the SQLite copy with
   `PRAGMA integrity_check`, and that there is room (the unpacked size plus the database once more) before it
   writes anything. It refuses a database or file folder that already holds data, refuses while a server runs on

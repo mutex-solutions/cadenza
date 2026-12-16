@@ -7,12 +7,13 @@ The full reference (what a backup holds, how restore checks it, `--force`) is
 
 | Part | How |
 |---|---|
-| The database (SQLite or Postgres), and files on local disk in trial mode | `cadenza-server backup <file>`, safe while the server runs |
-| Files in S3 | Your store's replication, or `rclone sync` / `aws s3 sync` of the bucket. Files are named by their hash and never change, so a plain sync is enough |
+| The database (SQLite or Postgres), and files on local disk in trial mode | `cadenza-server backup <file>`, safe while the server runs; it fails rather than omit a file the database names if deletion removed that file during the backup |
+| Files in S3 | Your store's replication, or `rclone sync` / `aws s3 sync` of the bucket. Files are named by their hash and never change, but deletion and retention do remove files nothing references any more; keep a bucket copy from the same time as the database backup (or keep deleted versions) |
 | Your environment (`CADENZA_*` settings, compose file, reverse proxy config) | Keep it in version control or with the backups. Leave secrets out of version control |
 
-Restoring the database and the bucket from about the same time is enough: a file the database names is never
-deleted from the bucket.
+Restoring the database and the bucket from about the same time is enough only when the bucket copy still holds
+every file the database snapshot names: a later bucket copy can lack a file that deletion or retention removed
+after the database snapshot was taken. Check that both come from the same moment, or keep old file versions.
 
 ## A nightly backup
 
@@ -46,6 +47,9 @@ Restore into a scratch folder now and then:
 ```sh
 CADENZA_DATA_DIR=/tmp/cadenza-check cadenza-server restore /backups/cadenza-2026-12-15.tar.gz
 ```
+
+A disk backup contains every file the database snapshot references; if a deletion removed one while the backup
+was running, the backup fails and leaves nothing to restore rather than silently missing it.
 
 CI runs the same restore drill on SQLite and Postgres for every change.
 
