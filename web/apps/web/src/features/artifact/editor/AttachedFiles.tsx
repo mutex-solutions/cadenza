@@ -8,7 +8,15 @@ import { useServices } from "../../../app/services.tsx";
  * Files attached to a canvas (R2): Attach uploads them (photos become WebP),
  * each can be removed. They publish with the canvas, below its text.
  */
-export function AttachedFiles({ files, onChange }: { files: FileRef[]; onChange: (files: FileRef[]) => void }) {
+export function AttachedFiles({
+  files,
+  onChange,
+  disabled,
+}: {
+  files: FileRef[];
+  onChange: (files: FileRef[]) => void;
+  disabled?: boolean;
+}) {
   const { upload } = useServices();
   const input = useRef<HTMLInputElement>(null);
   const attach = useAction(async (picked: File[]) => {
@@ -26,13 +34,18 @@ export function AttachedFiles({ files, onChange }: { files: FileRef[]; onChange:
           <li key={f.sha256} className="ok">
             <b>{f.name}</b>
             <small>{fileSize(f.size)}</small>
-            <button type="button" className="cz-link" onClick={() => onChange(files.filter((x) => x.sha256 !== f.sha256))}>
+            <button
+              type="button"
+              className="cz-link"
+              disabled={disabled}
+              onClick={() => onChange(files.filter((x) => x.sha256 !== f.sha256))}
+            >
               Remove
             </button>
           </li>
         ))}
       </ul>
-      <button type="button" className="cz-btn" disabled={attach.busy} onClick={() => input.current?.click()}>
+      <button type="button" className="cz-btn" disabled={disabled || attach.busy} onClick={() => input.current?.click()}>
         {attach.busy ? "Attaching…" : "Attach files"}
       </button>
       <input
@@ -40,11 +53,12 @@ export function AttachedFiles({ files, onChange }: { files: FileRef[]; onChange:
         type="file"
         multiple
         hidden
+        disabled={disabled}
         aria-label="Attach files"
         onChange={(e) => {
           const picked = e.target.files ? [...e.target.files] : [];
           e.target.value = "";
-          if (picked.length) void attach.run(picked);
+          if (!disabled && picked.length) void attach.run(picked);
         }}
       />
       <ErrorText error={attach.error} />

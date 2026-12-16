@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { SigninSettings } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
@@ -18,9 +18,11 @@ export function SigninMethodsPanel() {
   const [s, setS] = useState<SigninSettings | null>(null);
   const [editing, setEditing] = useState(false);
   const [loadError, setLoadError] = useState<unknown>(null);
-  useEffect(() => {
+  const load = useCallback(() => {
+    setLoadError(null);
     client.call("signin-settings").then(setS, setLoadError);
   }, [client]);
+  useEffect(load, [load]);
   const save = useAction(async (next: SigninSettings) => {
     setS(await client.call("signin-settings-set", { body: next }));
   });
@@ -28,7 +30,7 @@ export function SigninMethodsPanel() {
   return (
     <section className="panel" aria-labelledby="signin-title">
       <h2 id="signin-title">Sign-in</h2>
-      <ErrorText error={loadError} />
+      <ErrorText error={loadError} onRetry={load} />
       {s && (
         <div className="cell-g">
           <Switch

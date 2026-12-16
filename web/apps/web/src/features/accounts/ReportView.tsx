@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { firstName, timeAgo } from "@cadenza/app-state";
 import type { ReportView as Report } from "@cadenza/app-transport/api";
-import { ErrorText, useAction } from "@cadenza/ui-web";
+import { Confirm, ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 
 const DONE: Record<string, string> = {
@@ -14,16 +14,19 @@ const DONE: Record<string, string> = {
 export function ReportView({ id, onClosed }: { id: string; onClosed: (message: string) => void }) {
   const { client } = useServices();
   const [report, setReport] = useState<Report | null>(null);
-  const open = useAction(async () => setReport(await client.call("account-report", { params: { id } })));
-  const { run } = open;
-  useEffect(() => {
-    void run();
-  }, [run]);
-  const resolve = useAction(async (action: string) => {
+  const [openError, setOpenError] = useState<unknown>(null);
+  const [confirming, setConfirming] = useState<"removed" | "suspended" | null>(null);
+  const load = useCallback(() => {
+    setOpenError(null);
+    client.call("account-report", { params: { id } }).then(setReport, setOpenError);
+  }, [client, id]);
+  useEffect(load, [load]);
+  const resolve = async (action: string) => {
     await client.call("account-report-resolve", { params: { id }, body: { action } });
     onClosed(DONE[action] ?? "Report closed");
-  });
-  if (!report) return <ErrorText error={open.error} />;
+  };
+  const dismiss = useAction(() => resolve("dismissed"));
+  if (!report) return <ErrorText error={openError} onRetry={load} />;
   const owner = report.account_name || "unknown";
   return (
     <div className="stack" aria-label="Report">
@@ -35,18 +38,40 @@ export function ReportView({ id, onClosed }: { id: string; onClosed: (message: s
       <pre className="notice snapshot">{report.snapshot}</pre>
       {report.status === "open" && (
         <div className="row">
-          <button disabled={resolve.busy} onClick={() => void resolve.run("dismissed")}>
+          <button disabled={dismiss.busy} onClick={() => void dismiss.run()}>
             Dismiss
           </button>
-          <button disabled={resolve.busy} onClick={() => void resolve.run("removed")}>
+          <button disabled={dismiss.busy} onClick={() => setConfirming("removed")}>
             Remove the page
           </button>
-          <button className="bad" disabled={resolve.busy} onClick={() => void resolve.run("suspended")}>
+          <button className="bad" disabled={dismiss.busy} onClick={() => setConfirming("suspended")}>
             Suspend {firstName(owner)}
           </button>
         </div>
       )}
-      <ErrorText error={resolve.error} />
+      <ErrorText error={dismiss.error} />
+      {confirming === "removed" && (
+        <Confirm
+          title="Remove the page?"
+          confirmLabel="Remove the page"
+          danger
+          onClose={() => setConfirming(null)}
+          onConfirm={() => resolve("removed")}
+        >
+          <p>“{report.title}” stops being reachable. This cannot be undone.</p>
+        </Confirm>
+      )}
+      {confirming === "suspended" && (
+        <Confirm
+          title={`Suspend ${firstName(owner)}?`}
+          confirmLabel={`Suspend ${firstName(owner)}`}
+          danger
+          onClose={() => setConfirming(null)}
+          onConfirm={() => resolve("suspended")}
+        >
+          <p>{firstName(owner)}&apos;s account is suspended and their pages stop being reachable.</p>
+        </Confirm>
+      )}
     </div>
   );
 }

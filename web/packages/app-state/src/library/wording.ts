@@ -118,7 +118,8 @@ export function shortSession(id: string): string {
   return id.replace(/^[a-z]+_/, "").slice(0, 4);
 }
 
-/** The tab title: `(2) Cadenza` while two things need you. */
-export function tabTitle(needsYou: number): string {
-  return needsYou > 0 ? `(${needsYou}) Cadenza` : "Cadenza";
+/** The tab title: `(2) Checkout redesign · Cadenza` while two things need you. */
+export function tabTitle(needsYou: number, page?: string): string {
+  const label = page ? `${page} · ` : "";
+  return needsYou > 0 ? `(${needsYou}) ${label}Cadenza` : `${label}Cadenza`;
 }

@@ -14,6 +14,13 @@ export const S = {
     loadFailed: "This page didn't load. Check your connection, then reload.",
     reload: "Reload",
   },
+  artifact: {
+    askForChanges: "Ask for changes",
+  },
+  signin: {
+    title: "Sign in",
+    submit: "Sign in",
+  },
   library: {
     title: "Library",
     search: "Find an artifact",

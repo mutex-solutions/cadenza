@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { ReportSummary } from "@cadenza/app-transport/api";
+import { ErrorText } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { ReportView } from "./ReportView.tsx";
 
@@ -7,12 +8,17 @@ import { ReportView } from "./ReportView.tsx";
 export function Reports() {
   const { client } = useServices();
   const [reports, setReports] = useState<ReportSummary[] | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const [openID, setOpenID] = useState<string | null>(null);
   const [done, setDone] = useState("");
   const load = useCallback(() => {
+    setError(null);
     client.call("account-reports").then(
       (r) => setReports(r.reports),
-      () => setReports([]),
+      (e: unknown) => {
+        setReports(null);
+        setError(e);
+      },
     );
   }, [client]);
   useEffect(load, [load]);
@@ -25,7 +31,13 @@ export function Reports() {
   return (
     <section className="panel" aria-labelledby="reports-title">
       <h2 id="reports-title">Reports</h2>
-      <p className="small muted">{open.length ? `${open.length} open` : "None open"}</p>
+      {error ? (
+        <ErrorText error={error} onRetry={load} />
+      ) : reports === null ? (
+        <p className="small muted">Loading…</p>
+      ) : (
+        <p className="small muted">{open.length ? `${open.length} open` : "None open"}</p>
+      )}
       {done && (
         <p className="small" role="status">
           {done}
