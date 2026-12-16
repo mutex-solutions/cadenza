@@ -6,13 +6,42 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
+
+// Timeouts: JSON calls get a per-call context deadline, while file transfers
+// have no total cap; their connections still fail on a dead dial, TLS
+// handshake or response header.
+const (
+	apiCallTimeout        = 60 * time.Second
+	dialTimeout           = 10 * time.Second
+	tlsHandshakeTimeout   = 10 * time.Second
+	responseHeaderTimeout = 45 * time.Second
+)
+
+// newHTTPClient returns the CLI's HTTP client: no total timeout, because a
+// large video upload or download may take many minutes.
+func newHTTPClient() *http.Client {
+	rt, ok := http.DefaultTransport.(*http.Transport)
+	var tr *http.Transport
+	if ok {
+		tr = rt.Clone()
+	} else {
+		tr = &http.Transport{}
+	}
+	dialer := &net.Dialer{Timeout: dialTimeout, KeepAlive: 30 * time.Second}
+	tr.DialContext = dialer.DialContext
+	tr.TLSHandshakeTimeout = tlsHandshakeTimeout
+	tr.ResponseHeaderTimeout = responseHeaderTimeout
+	return &http.Client{Transport: tr}
+}
 
 // client calls the server as one agent session.
 type client struct {
@@ -26,18 +55,16 @@ type client struct {
 // agentClient loads the pairing and the agent session's key, minting one if
 // this session has none yet.
 func (a *App) agentClient(ctx context.Context, f *flags) (*client, error) {
-	cfg, mk, err := a.loadConfig()
+	cfg, mk, err := a.loadConfig(f.str("server"))
 	if err != nil {
 		return nil, err
-	}
-	if s := f.str("server"); s != "" {
-		cfg.Server = strings.TrimRight(s, "/")
 	}
 	sess, err := a.resolveSession(f)
 	if err != nil {
 		return nil, err
 	}
-	c := &client{a: a, server: cfg.Server, machineKey: mk, sess: sess, sessionKey: a.loadSessionKey(sess.Agent, sess.ID)}
+	c := &client{a: a, server: cfg.Server, machineKey: mk, sess: sess,
+		sessionKey: a.loadSessionKey(cfg.Server, sess.Agent, sess.ID)}
 	if c.sessionKey == "" {
 		if err := c.mint(ctx); err != nil {
 			return nil, err
@@ -46,7 +73,8 @@ func (a *App) agentClient(ctx context.Context, f *flags) (*client, error) {
 	return c, nil
 }
 
-// mint gets a new key for this agent session using the machine key.
+// mint gets a new key for this agent session using the machine key. When
+// the key cannot be saved, the run continues with it in memory and says so.
 func (c *client) mint(ctx context.Context) error {
 	var out spec.SessionKeyOutput
 	in := spec.SessionKeyInput{Agent: c.sess.Agent, AgentSessionID: c.sess.ID, Cwd: c.a.Cwd, Repo: gitRemote(c.a.Cwd)}
@@ -54,7 +82,10 @@ func (c *client) mint(ctx context.Context) error {
 		return err
 	}
 	c.sessionKey = out.SessionKey
-	return c.a.saveSessionKey(c.sess.Agent, c.sess.ID, out.SessionKey)
+	if err := c.a.saveSessionKey(c.server, c.sess.Agent, c.sess.ID, out.SessionKey); err != nil {
+		fmt.Fprintf(c.a.Stderr, "cadenza: could not save the session key: %v; this run uses it in memory\n", err)
+	}
+	return nil
 }
 
 // call makes an API call as the session. An expired or replaced session key
@@ -92,7 +123,9 @@ func (a *App) do(ctx context.Context, server, name string, params map[string]str
 		}
 		body = bytes.NewReader(b)
 	}
-	req, err := http.NewRequestWithContext(ctx, e.Method, u, body)
+	callCtx, cancel := context.WithTimeout(ctx, apiCallTimeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(callCtx, e.Method, u, body)
 	if err != nil {
 		return kernel.Invalid("bad server URL %q", server).WithFix("run `cadenza login <server-url>` again")
 	}
@@ -118,11 +151,15 @@ func (a *App) do(ctx context.Context, server, name string, params map[string]str
 	}
 	if res.StatusCode >= 300 {
 		var se spec.Error
-		if json.Unmarshal(raw, &se) != nil || se.Error.Kind == "" {
+		if json.Unmarshal(raw, &se) == nil && se.Error.Kind != "" {
+			ke := &kernel.Error{Kind: kernel.Kind(se.Error.Kind), Msg: se.Error.Message, Fix: se.Error.Fix}
+			return a.explainNewer(ke, res.Header.Get(spec.HeaderServerVersion))
+		}
+		if res.StatusCode >= 500 {
 			return kernel.Unavailable("the server answered %d", res.StatusCode).WithFix("check that %s is a Cadenza server", server)
 		}
-		ke := &kernel.Error{Kind: kernel.Kind(se.Error.Kind), Msg: se.Error.Message, Fix: se.Error.Fix}
-		return a.explainNewer(ke, res.Header.Get(spec.HeaderServerVersion))
+		return kernel.Invalid("the server answered %d, which is not a Cadenza error", res.StatusCode).
+			WithFix("check that %s is a Cadenza server", server)
 	}
 	if out != nil && len(raw) > 0 {
 		if err := json.Unmarshal(raw, out); err != nil {

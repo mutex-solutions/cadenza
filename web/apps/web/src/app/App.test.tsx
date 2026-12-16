@@ -285,6 +285,9 @@ describe("shell", () => {
       "POST /v1/auth/login": () => ({ body: { token: "t", expires: 1 } }),
     });
     renderWith(<App />, services);
+    // The first account's rows must have loaded before signing out, or the
+    // count below races the first fetch on a loaded machine.
+    await waitFor(() => expect(f.of("GET", "/v1/library")).toHaveLength(1));
     fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
     expect(await screen.findByRole("heading", { name: "Sign in" })).toBeTruthy();
     fireEvent.change(await screen.findByLabelText("Password"), { target: { value: "pw" } });
@@ -445,9 +448,9 @@ describe("shell", () => {
     const dlg = await screen.findByRole("dialog", { name: "Keys" });
     expect(dlg.textContent).toContain("Find an artifact");
     fireEvent.keyDown(dlg, { key: "Escape" });
-    expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     fireEvent.keyDown(document.body, { key: "," });
-    expect(location.pathname).toBe("/settings");
+    await waitFor(() => expect(location.pathname).toBe("/settings"));
     act(() => navigate("/"));
   });
 });

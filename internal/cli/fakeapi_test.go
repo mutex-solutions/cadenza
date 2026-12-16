@@ -108,7 +108,7 @@ func (f *fakeAPI) run(stdin string, args ...string) *fakeRun {
 	if err := a.saveConfig(&Config{Server: f.srv.URL, MachineName: "vm-03"}, "machine-key"); err != nil {
 		f.t.Fatal(err)
 	}
-	if err := a.saveSessionKey("claude-code", "sess-1", "session-key"); err != nil {
+	if err := a.saveSessionKey(f.srv.URL, "claude-code", "sess-1", "session-key"); err != nil {
 		f.t.Fatal(err)
 	}
 	res.code = a.Run(args)

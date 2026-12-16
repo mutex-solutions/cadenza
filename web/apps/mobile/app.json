@@ -10,7 +10,7 @@
     "platforms": ["android", "ios"],
     "android": {
       "package": "dev.cadenza.app",
-      "permissions": ["CAMERA", "POST_NOTIFICATIONS"],
+      "permissions": ["CAMERA", "POST_NOTIFICATIONS", "ACCESS_NETWORK_STATE", "ACCESS_WIFI_STATE", "CHANGE_WIFI_MULTICAST_STATE"],
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO",
         "android.permission.ACCESS_FINE_LOCATION",
@@ -24,7 +24,8 @@
         "usesNonExemptEncryption": false
       },
       "infoPlist": {
-        "UIBackgroundModes": ["remote-notification"]
+        "UIBackgroundModes": ["remote-notification"],
+        "NSLocalNetworkUsageDescription": "Cadenza looks for servers on your local network."
       }
     },
     "plugins": [

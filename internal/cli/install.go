@@ -82,7 +82,14 @@ func (a *App) placements(agent, dir string) []placement {
 }
 
 // guidePath is the plain copy of the guide, for agents setup does not know.
-func (a *App) guidePath() string { return filepath.Join(a.configDir(), "cadenza.md") }
+// Commands that write it fail earlier when there is no config directory.
+func (a *App) guidePath() string {
+	dir, err := a.configDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(dir, "cadenza.md")
+}
 
 // wanted is what the copy at p should hold, stamped with version.
 func wanted(p placement, version string) string {
