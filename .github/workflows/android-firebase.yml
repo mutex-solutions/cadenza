@@ -6,7 +6,9 @@ name: Android to Firebase App Distribution
 # and by hand. Pull requests that touch this workflow build and sign the APK
 # but do not send it. A rejected tag never distributes.
 # Needs the secrets listed in docs/android-firebase-setup.md; without them it
-# stops with a notice instead of failing.
+# stops with a notice instead of failing. Google Cloud access uses Workload
+# Identity Federation from this GitHub Actions job: no service account key
+# secret is stored.
 on:
   workflow_run:
     workflows: ["Release"]
@@ -32,6 +34,9 @@ env:
 jobs:
   apk:
     name: Build, sign and distribute the APK
+    permissions:
+      contents: read
+      id-token: write
     if: >-
       ${{ github.event_name != 'workflow_run' ||
       (github.event.workflow_run.conclusion == 'success' &&
@@ -42,7 +47,7 @@ jobs:
     timeout-minutes: 45
     env:
       HAS_KEY: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 != '' }}
-      HAS_FIREBASE: ${{ secrets.FIREBASE_APP_ID != '' && secrets.FIREBASE_SERVICE_ACCOUNT_JSON != '' }}
+      HAS_FIREBASE: ${{ secrets.FIREBASE_APP_ID != '' && secrets.GCP_WORKLOAD_IDENTITY_PROVIDER != '' && secrets.GCP_SERVICE_ACCOUNT != '' }}
       DISTRIBUTE: ${{ github.event_name != 'pull_request' }}
       RELEASE_TAG: ${{ github.event.workflow_run.head_branch }}
     steps:
@@ -125,20 +130,26 @@ jobs:
           esac
           cp "$apk" "$GITHUB_WORKSPACE/cadenza-android-arm64.apk"
 
+      - name: Authenticate to Google Cloud
+        id: google-auth
+        if: env.HAS_KEY == 'true' && env.HAS_FIREBASE == 'true' && env.DISTRIBUTE == 'true'
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+
       - name: Distribute to testers
         if: env.HAS_KEY == 'true' && env.HAS_FIREBASE == 'true' && env.DISTRIBUTE == 'true'
         env:
           FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
-          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ steps.google-auth.outputs.credentials_file_path }}
           GROUPS: ${{ vars.FIREBASE_TESTER_GROUPS || 'testers' }}
           NOTES_INPUT: ${{ inputs.release_notes }}
         run: |
-          printf '%s' "$FIREBASE_SERVICE_ACCOUNT_JSON" > "$RUNNER_TEMP/firebase.json"
-          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/firebase.json"
           notes="${NOTES_INPUT:-Cadenza $CADENZA_VERSION_NAME ($CADENZA_VERSION_CODE): $(git log -1 --format=%s)}"
           npx --yes "firebase-tools@$FIREBASE_TOOLS_VERSION" appdistribution:distribute cadenza-android-arm64.apk \
             --app "$FIREBASE_APP_ID" --groups "$GROUPS" --release-notes "$notes"
 
-      - name: Remove the keys
+      - name: Remove the upload key
         if: always()
-        run: rm -f "$RUNNER_TEMP/upload.jks" "$RUNNER_TEMP/firebase.json"
+        run: rm -f "$RUNNER_TEMP/upload.jks"
