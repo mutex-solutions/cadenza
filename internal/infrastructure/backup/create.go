@@ -13,6 +13,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -43,6 +44,13 @@ func (t Target) engine() (string, string) {
 // Create writes a backup of t to out, which must not exist yet. version is
 // the running cadenza-server's.
 func Create(ctx context.Context, t Target, out, version string) (Manifest, error) {
+	return create(ctx, t, out, version, nil)
+}
+
+// create is Create with afterSnapshot run between the database snapshot and
+// copying the files; tests use it to delete a blob in that window. Production
+// passes nil.
+func create(ctx context.Context, t Target, out, version string, afterSnapshot func()) (Manifest, error) {
 	if _, err := os.Stat(out); err == nil {
 		return Manifest{}, fmt.Errorf("%s already exists; pick another name", out)
 	}
@@ -53,15 +61,20 @@ func Create(ctx context.Context, t Target, out, version string) (Manifest, error
 	defer os.RemoveAll(work)
 	engine, db := t.engine()
 	m := Manifest{Format: Format, CadenzaVersion: version, CreatedAt: time.Now().UTC(), Engine: engine, Storage: StorageS3}
-	// The database first: files are only ever added, so every file the
-	// copied database names is already on disk when the files are copied.
+	// The database first, with the hashes its files table references:
+	// deletion and retention can remove those bytes from disk while the
+	// backup copies them, so the files are verified against this list.
+	var refs []string
 	if engine == "sqlite" {
-		m.SchemaVersion, err = sqlite.Snapshot(ctx, db, filepath.Join(work, sqliteName))
+		m.SchemaVersion, refs, err = sqlite.Snapshot(ctx, db, filepath.Join(work, sqliteName))
 	} else {
-		m.SchemaVersion, m.Tables, err = postgres.Snapshot(ctx, db, work)
+		m.SchemaVersion, m.Tables, refs, err = postgres.Snapshot(ctx, db, work)
 	}
 	if err != nil {
 		return Manifest{}, err
+	}
+	if afterSnapshot != nil {
+		afterSnapshot()
 	}
 	partial := out + ".partial"
 	f, err := os.OpenFile(partial, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
@@ -69,6 +82,9 @@ func Create(ctx context.Context, t Target, out, version string) (Manifest, error
 		return Manifest{}, fmt.Errorf("create the backup file: %w", err)
 	}
 	err = writeArchive(f, work, t.BlobDir, &m)
+	if err == nil && t.BlobDir != "" {
+		err = checkReferencedFiles(&m, refs)
+	}
 	if err = errors.Join(err, f.Sync(), f.Close()); err != nil {
 		return Manifest{}, errors.Join(err, os.Remove(partial))
 	}
@@ -83,10 +99,13 @@ func Create(ctx context.Context, t Target, out, version string) (Manifest, error
 func writeArchive(w io.Writer, work, blobDir string, m *Manifest) error {
 	gz := gzip.NewWriter(w)
 	a := &archive{tw: tar.NewWriter(gz), m: m}
-	err := addTree(a, work, databaseDir)
+	err := addTree(a, work, databaseDir, false)
 	if err == nil && blobDir != "" {
 		m.Storage = StorageDisk
-		err = addTree(a, filepath.Join(blobDir, "sha256"), filesDir+"sha256/")
+		// Retention may delete a file no owner holds while the tree is
+		// walked; skipping a vanished entry keeps copying the rest, and
+		// checkReferencedFiles afterwards fails if the database needs it.
+		err = addTree(a, filepath.Join(blobDir, "sha256"), filesDir+"sha256/", true)
 	}
 	if err != nil {
 		return err
@@ -111,11 +130,19 @@ type archive struct {
 }
 
 // addTree adds every regular file under dir as prefix + its relative path.
-// A missing dir adds nothing (a server that never stored a file).
-func addTree(a *archive, dir, prefix string) error {
+// When tolerateMissing is set, entries that disappear while the tree is
+// walked are skipped (a missing root adds nothing: a server that never
+// stored a file); otherwise any error fails the backup.
+func addTree(a *archive, dir, prefix string, tolerateMissing bool) error {
 	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
+		if err != nil {
+			if tolerateMissing && errors.Is(err, fs.ErrNotExist) {
+				return nil
+			}
 			return err
+		}
+		if d.IsDir() {
+			return nil
 		}
 		rel, err := filepath.Rel(dir, p)
 		if err != nil {
@@ -123,6 +150,9 @@ func addTree(a *archive, dir, prefix string) error {
 		}
 		name := prefix + filepath.ToSlash(rel)
 		if err := a.add(p, name); err != nil {
+			if tolerateMissing && errors.Is(err, fs.ErrNotExist) {
+				return nil
+			}
 			return err
 		}
 		if strings.HasPrefix(name, filesDir) {
@@ -130,10 +160,39 @@ func addTree(a *archive, dir, prefix string) error {
 		}
 		return nil
 	})
-	if errors.Is(err, fs.ErrNotExist) {
+	if tolerateMissing && errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
 	return err
+}
+
+// checkReferencedFiles fails unless the archive holds every file hash the
+// database snapshot references. A file deleted from disk while the backup
+// ran must not turn into a silently incomplete backup.
+func checkReferencedFiles(m *Manifest, shas []string) error {
+	if len(shas) == 0 {
+		return nil
+	}
+	have := make(map[string]bool, m.Files)
+	for _, e := range m.Entries {
+		rest, ok := strings.CutPrefix(e.Path, filesDir+"sha256/")
+		if !ok || strings.Count(rest, "/") != 1 {
+			continue
+		}
+		have[strings.ReplaceAll(rest, "/", "")] = true
+	}
+	var missing []string
+	for _, sha := range shas {
+		if !have[sha] {
+			missing = append(missing, sha)
+		}
+	}
+	if len(missing) == 0 {
+		return nil
+	}
+	sort.Strings(missing)
+	return fmt.Errorf("backup is incomplete: the database references %d stored file(s) missing from disk (for example %s); file storage changed while the backup ran, so run it again",
+		len(missing), missing[0])
 }
 
 func (a *archive) add(path, name string) error {

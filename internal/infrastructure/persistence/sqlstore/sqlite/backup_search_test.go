@@ -28,7 +28,7 @@ func TestRestoreChecksTheSearchIndex(t *testing.T) {
 		t.Fatal(err)
 	}
 	cp := filepath.Join(t.TempDir(), "copy.sqlite")
-	v, err := Snapshot(ctx, path, cp)
+	v, _, err := Snapshot(ctx, path, cp)
 	if err != nil {
 		t.Fatal(err)
 	}

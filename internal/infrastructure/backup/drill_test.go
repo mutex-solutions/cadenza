@@ -513,7 +513,7 @@ func TestPostgresRestoreKeepsTheCounts(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	v, tables, err := postgres.Snapshot(ctx, src.Database, dir)
+	v, tables, _, err := postgres.Snapshot(ctx, src.Database, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
