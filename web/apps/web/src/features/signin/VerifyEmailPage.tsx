@@ -7,7 +7,7 @@ import { useServices } from "../../app/services.tsx";
  * /account/verify-email#token=…: proves a pending email address. The token
  * travels in the fragment, so it never reaches a server log; it is used once.
  */
-export default function VerifyEmailPage() {
+export function VerifyEmailPage() {
   const { client } = useServices();
   const [error, setError] = useState<unknown>(null);
   const [done, setDone] = useState(false);
@@ -16,7 +16,7 @@ export default function VerifyEmailPage() {
     if (started.current) return;
     started.current = true;
     const token = linkToken(location.hash);
-    history.replaceState(null, "", "/");
+    history.replaceState(null, "", location.pathname);
     if (!token) {
       setError(new Error("This verification link has no code. Ask for a new one from Settings."));
       return;

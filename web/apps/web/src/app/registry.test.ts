@@ -12,7 +12,6 @@ describe("route registry", () => {
     ["/settings", "settings", { "*": "" }],
     ["/settings/machines", "settings", { "*": "machines" }],
     ["/settings/access/levels", "settings", { "*": "access/levels" }],
-    ["/account/verify-email", "verify-email", {}],
   ])("matches %s", (path, name, params) => {
     const m = matchRoute(ROUTES, path);
     expect(m?.route.name).toBe(name);
@@ -48,7 +47,6 @@ describe("route registry", () => {
       "report-counter",
       "open-link",
       "shared",
-      "verify-email",
     ]);
   });
 });

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeServices, renderWith } from "../../app/test/helpers.tsx";
 import { EmailLinkPage } from "./EmailLinkPage.tsx";
 import { SigninPage } from "./SigninPage.tsx";
-import VerifyEmailPage from "./VerifyEmailPage.tsx";
+import { VerifyEmailPage } from "./VerifyEmailPage.tsx";
 import { stubPasskeys } from "./webauthn.fake.ts";
 
 const methods = { passkey: true, email_link: true, password: false, sso: { name: "Acme SSO" } };

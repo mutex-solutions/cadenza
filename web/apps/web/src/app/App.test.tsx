@@ -45,6 +45,17 @@ describe("handing the sign-in to an app", () => {
   });
 });
 
+describe("email verification link", () => {
+  it("opens the verification page without signing in", async () => {
+    history.replaceState(null, "", "/account/verify-email#token=tok1");
+    expect(location.pathname).toBe("/account/verify-email");
+    const { services, f } = makeServices({ "POST /v1/auth/email/verify": () => ({ body: {} }) });
+    renderWith(<App />, services);
+    expect(await screen.findByRole("heading", { name: "Email verified" })).toBeTruthy();
+    expect(f.of("POST", "/v1/auth/email/verify")[0]!.body).toEqual({ token: "tok1" });
+  });
+});
+
 describe("first run and login", () => {
   it("asks for a new password on first run and saves it", async () => {
     const { services, f } = makeServices({
