@@ -14,12 +14,17 @@ import type { Say } from "./Notice.tsx";
 export function DevicesSection({ say }: { say: Say }) {
   const { client } = useServices();
   const [local, setLocal] = useState(false);
-  const [devices, setDevices] = useState<TrustedDevice[]>([]);
+  const [devices, setDevices] = useState<TrustedDevice[] | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const [connecting, setConnecting] = useState(false);
   const load = useCallback(() => {
+    setError(null);
     client.call("trusted-devices").then(
       (r) => setDevices(r.devices),
-      () => setDevices([]),
+      (e: unknown) => {
+        setDevices(null);
+        setError(e);
+      },
     );
   }, [client]);
   useEffect(() => {
@@ -38,10 +43,17 @@ export function DevicesSection({ say }: { say: Say }) {
       <h2 id="set-devices" className="set-lbl">
         Your devices
       </h2>
+      {error ? <ErrorText error={error} onRetry={load} /> : null}
+      {!error && devices === null && <p className="set-hint">Loading…</p>}
       <ul className="set-cells">
-        {devices.map((d) => (
+        {devices?.map((d) => (
           <TrustedRow key={d.id} device={d} onRemoved={load} say={say} />
         ))}
+        {!error && devices?.length === 0 && (
+          <li className="set-cell">
+            <small>No devices yet.</small>
+          </li>
+        )}
         <li className="set-cell">
           <button type="button" className="set-link" onClick={() => setConnecting(true)}>
             + Connect a phone or browser

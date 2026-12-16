@@ -5,5 +5,6 @@
 ## Checklist
 
 - [ ] Every new or changed piece of code has tests.
-- [ ] `make check` passes (gofmt, vet, generated files, Go and web tests).
+- [ ] `make check` passes (lint and Go tests). It does not run web tests: when you touched `web/`, `cd web && pnpm -r test` also passes.
+- [ ] If you changed the spec, database schema, generated types or wiring, `make gen` was run and its output committed (CI checks for stale generated files).
 - [ ] User-facing behaviour is documented (`docs/` or command help).

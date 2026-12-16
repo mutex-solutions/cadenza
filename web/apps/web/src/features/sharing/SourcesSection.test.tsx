@@ -29,4 +29,19 @@ describe("SourcesSection", () => {
     expect(syncNewCopiesPref.get()).toBe(true);
     syncNewCopiesPref.set(false);
   });
+
+  it("shows a failed host load with retry and clears the error on success", async () => {
+    let fail = true;
+    const { services } = makeServices({
+      "GET /v1/share-hosts": () =>
+        fail ? { status: 500, body: { error: { kind: "internal", message: "hosts down" } } } : { body: { hosts: [host()] } },
+      "GET /v1/host-keys": () => ({ body: { keys: [] } }),
+    });
+    renderWith(<SourcesSection />, services);
+    expect(await screen.findByText("hosts down")).toBeTruthy();
+    fail = false;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByDisplayValue("Mutex")).toBeTruthy();
+    expect(screen.queryByText("hosts down")).toBeNull();
+  });
 });

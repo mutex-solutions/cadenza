@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { issuerProblem, parseDomains } from "@cadenza/app-state";
 import type { SigninSettings } from "@cadenza/app-transport/api";
-import { ErrorText, useAction } from "@cadenza/ui-web";
+import { Dialog, ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { Field } from "./Field.tsx";
 import { Switch } from "./Switch.tsx";
@@ -51,9 +51,8 @@ export function SSOSheet({ settings, onSaved, onClose, go = (u) => location.assi
     if (!p) void save.run();
   };
   return (
-    <div className="sheet" role="dialog" aria-modal="true" aria-labelledby="sso-title">
-      <form className="sheet-body" onSubmit={submit}>
-        <h2 id="sso-title">Company SSO</h2>
+    <Dialog title="Company SSO" onClose={onClose}>
+      <form onSubmit={submit}>
         <p className="small muted">
           OpenID Connect: works with Keycloak, Authentik, Okta, Entra ID and Google Workspace. Redirect URI:{" "}
           <span className="mono">{settings.redirect_uri}</span>
@@ -96,6 +95,6 @@ export function SSOSheet({ settings, onSaved, onClose, go = (u) => location.assi
           </button>
         </div>
       </form>
-    </div>
+    </Dialog>
   );
 }

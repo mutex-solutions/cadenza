@@ -107,32 +107,61 @@ a counter-notice and the waiting period), `close` (done, nothing more to do).
 
 ## Deploy
 
+Normally the [Deploy to hosted](../deploying-hosted.md) workflow runs after a successful release (or by hand with
+a tag): preflight, API first, then the web app. On the VM directly:
+
 ```sh
 ./deploy.sh v0.2.5
 ```
 
 It stops the running server, starts the new one and waits for `/healthz`. Never start a new server next to the old
-one: only one server may use the database (advisory lock), so the new one would refuse to start. Deploy the web
-app separately (`pages/build.sh`, then `wrangler pages deploy`); web and API are compatible across one release.
+one: only one server may use the database (advisory lock), so the new one would refuse to start. `deploy.sh`
+updates only the `cadenza` service (`--no-deps`): on a fresh VM bring the stack up once with `docker compose up -d`
+so Caddy is running, before using `deploy.sh` for version deploys. The web app deploys after the API
+(`pages/build.sh`, then `wrangler pages deploy`); the API goes first because the web app gets its API address from
+`/config.js`, and web and API are kept compatible across one release.
 
 ## Rollback
 
-```sh
-./deploy.sh v0.2.4        # the previous tag
-```
+Run **Deploy to hosted** by hand with the previously deployed release tag (or on the VM, `./deploy.sh <previous-tag>`
+and then rebuild and deploy the web app at that tag). The workflow deploys the API first and then the web app at
+the same tag.
 
-Database migrations only add, so the previous release runs on a migrated database unless the release notes say
-otherwise; when they do, restore the backup taken before the deploy instead.
+**Do not assume migrations only add.** Migration 0020 moves account email addresses out of `email` into
+`pending_email`, so a previous release that reads `email` would see accounts without addresses. Before rolling
+back, confirm the previous release can run on the migrated schema (its release notes and migrations) or restore
+the database backup taken before the deploy; when in doubt, restore the pre-deployment backup.
 
 ## Restore drill (monthly)
 
-1. Take a backup: `docker compose exec cadenza /cadenza-server backup /data/drill.tar.gz`.
-2. Create a scratch database and restore into it with the same image:
-   `docker run --rm -v cadenza-data:/data -e CADENZA_DATABASE=<scratch url> ghcr.io/mutex-solutions/cadenza:<tag> restore /data/drill.tar.gz`.
-3. Start a server on the scratch database on another port and check a few artifacts load. Then drop the scratch
-   database and delete the drill file (it holds secrets).
+1. Take a backup inside the running container and copy the archive out of the compose project's volume (Compose
+   prefixes the volume name, e.g. `hosted_cadenza-data`, so `-v cadenza-data` does not name it):
+   ```sh
+   docker compose exec cadenza /cadenza-server backup /data/drill.tar.gz
+   docker compose cp cadenza:/data/drill.tar.gz ./drill.tar.gz
+   ```
+2. Create a **new, empty scratch database** (never production or a second schema in it) and restore from the copied
+   file with the same image and only scratch settings (clear `CADENZA_*` from the environment; pass an explicit
+   scratch `CADENZA_DATABASE` and data dir):
+   ```sh
+   docker run --rm -v "$PWD/drill.tar.gz:/drill.tar.gz:ro" \
+     -e CADENZA_DATABASE='<scratch url>' -e CADENZA_DATA_DIR=/tmp/cadenza-drill \
+     ghcr.io/mutex-solutions/cadenza:<tag> restore /drill.tar.gz
+   ```
+3. Restore the R2 snapshot matching that backup into a **separate scratch bucket** — never point the scratch server
+   at the production R2 bucket, because a scratch server runs the sweep and can delete objects. Start a separate
+   server on another port with a clean environment pointed only at the scratch database and scratch bucket, with
+   outbound integrations isolated (no SMTP, `CADENZA_PUSH_RELAY=off`, no Expo/FCM credentials, outbound network
+   blocked from share hosts), open a few artifacts and **check their attachments actually open** (download a file
+   and view an image), not just that the library lists them. Then drop the scratch database and bucket and delete
+   the drill file (it holds secrets).
 
-R2 files are not in backups; they never change, so bucket replication or `rclone sync` covers them.
+R2 files are not in the database backups, and they are not immortal: deleted artifacts are purged 7 days after
+deletion (archived artifacts after the owner's 30/90-day retention) and files no account holds are deleted from the
+bucket. Keep bucket versioning or replication **at least as long as the database backup retention**, and restore
+the bucket version that matches the backup date into the scratch bucket for drills. `rclone sync` mirrors
+deletions; keep versions or dated copies ([backups](../../docs/backups.md)). See the launch checklist in
+[deploy/hosted/README.md](../../deploy/hosted/README.md).
 
 ## Status page and support
 

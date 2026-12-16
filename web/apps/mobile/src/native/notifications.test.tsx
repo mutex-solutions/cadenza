@@ -1,0 +1,59 @@
+import { beforeEach, describe, expect, it, jest } from "@jest/globals";
+import * as Notifications from "expo-notifications";
+import { onRelayPush } from "./notifications";
+
+type Received = { request: { content: { title?: string | null; data?: Record<string, string> } } };
+
+jest.mock("expo-notifications", () => ({
+  setNotificationHandler: jest.fn(),
+  addNotificationReceivedListener: jest.fn(),
+  scheduleNotificationAsync: jest.fn(async () => "n1"),
+  setBadgeCountAsync: jest.fn(async () => true),
+  getLastNotificationResponse: jest.fn(() => null),
+  addNotificationResponseReceivedListener: jest.fn(() => ({ remove: jest.fn() })),
+}));
+
+describe("relay push display", () => {
+  let received: ((n: Received) => void) | undefined;
+
+  beforeEach(() => {
+    jest.mocked(Notifications.scheduleNotificationAsync).mockClear();
+    jest.mocked(Notifications.setBadgeCountAsync).mockClear();
+    received = undefined;
+    jest.mocked(Notifications.addNotificationReceivedListener).mockImplementation((fn) => {
+      received = fn as unknown as (n: Received) => void;
+      return { remove: jest.fn() } as ReturnType<typeof Notifications.addNotificationReceivedListener>;
+    });
+  });
+
+  it("shows a data-only relay push with the fixed wording for its kind and the badge count", () => {
+    const stop = onRelayPush();
+    received?.({
+      request: { content: { title: null, data: { kind: "question", id: "t_1", badge: "2", server: "srv" } } },
+    });
+    expect(Notifications.scheduleNotificationAsync).toHaveBeenCalledWith({
+      content: {
+        title: "An agent asks a question",
+        body: "Open Cadenza to see it.",
+        data: { kind: "question", id: "t_1", badge: "2", server: "srv", url: "/a/t_1" },
+      },
+      trigger: null,
+    });
+    expect(Notifications.setBadgeCountAsync).toHaveBeenCalledWith(2);
+    stop();
+  });
+
+  it("leaves a push that already carries the fixed title to the system", () => {
+    const stop = onRelayPush();
+    received?.({
+      request: {
+        content: {
+          title: "An agent asks a question",
+          data: { kind: "question", id: "t_1", badge: "2", server: "srv" },
+        },
+      },
+    });
+    expect(Notifications.scheduleNotificationAsync).not.toHaveBeenCalled();
+    stop();
+  });
+});
