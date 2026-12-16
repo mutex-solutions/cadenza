@@ -194,6 +194,19 @@ func TestToolCalls(t *testing.T) {
 	}
 }
 
+// The MCP ask tool redacts secret-looking text, as `cadenza ask` does.
+func TestAskRedactsSecrets(t *testing.T) {
+	cs, b := connect(t, false)
+	secret := "sk-ant-" + "api03-" + strings.Repeat("x", 30)
+	call(t, cs, "ask", map[string]any{"text": "use key " + secret})
+	if strings.Contains(b.ask.Text, secret) || !strings.Contains(b.ask.Text, "[redacted api-key]") {
+		t.Fatalf("the ask text must be redacted, got %q", b.ask.Text)
+	}
+	if in := (AskArgs{Text: "token " + secret}).Input(); strings.Contains(in.Text, secret) {
+		t.Fatalf("AskArgs.Input must redact too, got %q", in.Text)
+	}
+}
+
 func TestListOpenAndReviewTools(t *testing.T) {
 	cs, b := connect(t, false)
 	if r := call(t, cs, "list", map[string]any{}); r.IsError {

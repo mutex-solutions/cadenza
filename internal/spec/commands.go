@@ -116,7 +116,7 @@ var Commands = []Command{
 	{Name: "inbox", Agent: true, Usage: "inbox [--no-ack]", Example: "inbox",
 		Flags: flags(switches("no-ack"), []Flag{{Name: "peek", RenamedTo: "no-ack"}})},
 	{Name: "reply", Agent: true, Usage: `reply <reply-id> "text"`, Example: `reply r_123 "fixed in round 2"`},
-	{Name: "done", Agent: true, Usage: "done [--thread ID] [--summary S]", Example: `done --summary "Checkout redesign shipped"`,
+	{Name: "done", Agent: true, Usage: "done [thread-id] [--summary S]", Example: `done --summary "Checkout redesign shipped"`,
 		Flags: valued("thread", "summary")},
 	{Name: "threads", Agent: true, Usage: "threads"},
 	{Name: "list", Agent: true, Usage: "list", Help: "What exists at your access level, each marked read or ask. Never content."},

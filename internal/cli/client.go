@@ -9,10 +9,15 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
+
+// httpTimeout bounds one API call: it outlasts a held wait poll and a file
+// upload, and a hung connection fails instead of hanging forever.
+const httpTimeout = 2 * time.Minute
 
 // client calls the server as one agent session.
 type client struct {
@@ -26,18 +31,16 @@ type client struct {
 // agentClient loads the pairing and the agent session's key, minting one if
 // this session has none yet.
 func (a *App) agentClient(ctx context.Context, f *flags) (*client, error) {
-	cfg, mk, err := a.loadConfig()
+	cfg, mk, err := a.loadConfig(f.str("server"))
 	if err != nil {
 		return nil, err
-	}
-	if s := f.str("server"); s != "" {
-		cfg.Server = strings.TrimRight(s, "/")
 	}
 	sess, err := a.resolveSession(f)
 	if err != nil {
 		return nil, err
 	}
-	c := &client{a: a, server: cfg.Server, machineKey: mk, sess: sess, sessionKey: a.loadSessionKey(sess.Agent, sess.ID)}
+	c := &client{a: a, server: cfg.Server, machineKey: mk, sess: sess,
+		sessionKey: a.loadSessionKey(cfg.Server, sess.Agent, sess.ID)}
 	if c.sessionKey == "" {
 		if err := c.mint(ctx); err != nil {
 			return nil, err
@@ -46,7 +49,8 @@ func (a *App) agentClient(ctx context.Context, f *flags) (*client, error) {
 	return c, nil
 }
 
-// mint gets a new key for this agent session using the machine key.
+// mint gets a new key for this agent session using the machine key. When
+// the key cannot be saved, the run continues with it in memory and says so.
 func (c *client) mint(ctx context.Context) error {
 	var out spec.SessionKeyOutput
 	in := spec.SessionKeyInput{Agent: c.sess.Agent, AgentSessionID: c.sess.ID, Cwd: c.a.Cwd, Repo: gitRemote(c.a.Cwd)}
@@ -54,7 +58,10 @@ func (c *client) mint(ctx context.Context) error {
 		return err
 	}
 	c.sessionKey = out.SessionKey
-	return c.a.saveSessionKey(c.sess.Agent, c.sess.ID, out.SessionKey)
+	if err := c.a.saveSessionKey(c.server, c.sess.Agent, c.sess.ID, out.SessionKey); err != nil {
+		fmt.Fprintf(c.a.Stderr, "cadenza: could not save the session key: %v; this run uses it in memory\n", err)
+	}
+	return nil
 }
 
 // call makes an API call as the session. An expired or replaced session key

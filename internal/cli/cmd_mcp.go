@@ -75,6 +75,7 @@ func (b *localBackend) Ask(ctx context.Context, in spec.AskInput) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	in.Text = prepare.Redact(in.Text)
 	var out spec.AskOutput
 	return out, c.call(ctx, "ask", nil, nil, in, &out)
 }

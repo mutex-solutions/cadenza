@@ -9,6 +9,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/mutex-solutions/cadenza/internal/cli/prepare"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
@@ -46,9 +47,10 @@ type AskArgs struct {
 	Review      bool     `json:"review,omitempty" jsonschema:"ask your human to approve; they answer approve or request changes"`
 }
 
-// Input converts the arguments to the API input with a derived retry id.
+// Input converts the arguments to the API input with a derived retry id and
+// secret-looking text redacted, as the CLI commands do.
 func (a AskArgs) Input() spec.AskInput {
-	return spec.AskInput{ThreadID: a.ThreadID, PostID: a.PostID, Text: a.Text, Choices: a.Choices, Waiting: a.Waiting,
+	return spec.AskInput{ThreadID: a.ThreadID, PostID: a.PostID, Text: prepare.Redact(a.Text), Choices: a.Choices, Waiting: a.Waiting,
 		Replaces: a.Replaces, Notify: a.NotifyTitle, NewThread: a.NewThread, Title: a.Title, Review: a.Review, RetryID: RetryID(a)}
 }
 

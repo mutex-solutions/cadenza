@@ -26,7 +26,8 @@ func (a *App) refreshGuides() {
 	// The attempt is recorded even when a copy failed, so the failure is
 	// reported once per upgrade, not on every command.
 	if err := a.saveRecord(rec); err != nil {
-		res.failures = append(res.failures, failureLine(a.recordPath(), err))
+		p, _ := a.recordPath()
+		res.failures = append(res.failures, failureLine(p, err))
 	}
 	if res.changed > 0 {
 		fmt.Fprintf(a.Stderr, "cadenza: updated the installed agent guide to %s (%d files); see `cadenza setup --check`\n",

@@ -32,7 +32,8 @@ func cmdResponses(ctx context.Context, a *App, args []string) error {
 }
 
 // responses fetches new replies, saves their files, then acknowledges them,
-// so nothing is lost if this process dies halfway (plan gap G-6).
+// so nothing is lost if this process dies halfway (plan gap G-6). A reply
+// whose files cannot be saved is still printed and acknowledged.
 func (c *client) responses(ctx context.Context, ack bool) (spec.ResponsesOutput, error) {
 	var out spec.ResponsesOutput
 	if err := c.call(ctx, "inbox", nil, nil, nil, &out); err != nil {
@@ -40,7 +41,7 @@ func (c *client) responses(ctx context.Context, ack bool) (spec.ResponsesOutput,
 	}
 	for i := range out.Items {
 		if err := c.a.saveResponseFiles(ctx, &out.Items[i]); err != nil {
-			return out, err
+			c.a.warnResponseSave(err)
 		}
 	}
 	if ack && (len(out.Items) > 0 || len(out.Updates) > 0) {
@@ -74,11 +75,21 @@ func cmdDone(ctx context.Context, a *App, args []string) error {
 	if err != nil {
 		return err
 	}
+	if len(f.pos) > 1 {
+		return kernel.Invalid("done takes at most one thread id").WithFix("cadenza done [thread-id] [--summary S]")
+	}
+	threadID := f.str("thread")
+	if len(f.pos) == 1 {
+		if threadID != "" {
+			return kernel.Invalid("give the thread id once").WithFix("cadenza done [thread-id] [--summary S]")
+		}
+		threadID = f.pos[0]
+	}
 	c, err := a.agentClient(ctx, f)
 	if err != nil {
 		return err
 	}
-	id := orDefault(f.str("thread"), spec.LatestThread)
+	id := orDefault(threadID, spec.LatestThread)
 	if err := c.call(ctx, "done", map[string]string{"id": id}, nil, spec.DoneInput{Summary: f.str("summary")}, nil); err != nil {
 		return err
 	}
@@ -164,7 +175,7 @@ func cmdStatus(ctx context.Context, a *App, args []string) error {
 	if err != nil {
 		return err
 	}
-	cfg, _, err := a.loadConfig()
+	cfg, _, err := a.loadConfig(f.str("server"))
 	if err != nil {
 		return err
 	}

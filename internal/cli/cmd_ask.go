@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"fmt"
 	"net/url"
 	"strconv"
 	"strings"
@@ -52,6 +53,13 @@ func cmdAsk(ctx context.Context, a *App, args []string) error {
 // serverWait is how long one wait request is held by the server.
 const serverWait = 25 * time.Second
 
+// Retry backoff for a poll that failed with a transient error, such as a
+// server restart.
+const (
+	waitRetryInitial = time.Second
+	waitRetryMax     = 30 * time.Second
+)
+
 func cmdWait(ctx context.Context, a *App, args []string) error {
 	f, err := parseCommandFlags("wait", args)
 	if err != nil {
@@ -84,9 +92,12 @@ func cmdWait(ctx context.Context, a *App, args []string) error {
 }
 
 // waitAnswer waits until question id is no longer open, or limit passes
-// unless forever, one held call at a time; an answer's files are saved.
+// unless forever, one held call at a time; an answer's files are saved. A
+// poll that fails because the server is briefly unreachable is retried with
+// backoff instead of ending the wait.
 func (c *client) waitAnswer(ctx context.Context, id string, limit time.Duration, forever bool) (spec.WaitOutput, error) {
 	deadline := time.Now().Add(limit)
+	delay := waitRetryInitial
 	for {
 		hold := serverWait
 		if !forever {
@@ -98,8 +109,24 @@ func (c *client) waitAnswer(ctx context.Context, id string, limit time.Duration,
 		q := url.Values{"timeout": {strconv.Itoa(int(hold.Round(time.Second) / time.Second))}}
 		var out spec.WaitOutput
 		if err := c.call(ctx, "wait", map[string]string{"id": id}, q, nil, &out); err != nil {
-			return out, err
+			if !kernel.Is(err, kernel.KindUnavailable) {
+				return out, err
+			}
+			pause := delay
+			if !forever {
+				left := time.Until(deadline)
+				if left <= 0 {
+					return out, err
+				}
+				pause = min(pause, left)
+			}
+			if serr := c.a.sleep(ctx, pause); serr != nil {
+				return out, err
+			}
+			delay = min(delay*2, waitRetryMax)
+			continue
 		}
+		delay = waitRetryInitial
 		if out.Status != spec.QuestionOpen {
 			if out.Answer == nil {
 				return out, nil
@@ -119,12 +146,25 @@ func (c *client) waitAnswer(ctx context.Context, id string, limit time.Duration,
 }
 
 // deliverAnswer saves the answer's files, then acknowledges it, so
-// `responses` does not repeat it and the apps show it as delivered.
+// `responses` does not repeat it and the apps show it as delivered. An
+// answer whose files cannot be saved is still acknowledged: its text and
+// links are printed and the inbox is not blocked by it.
 func (c *client) deliverAnswer(ctx context.Context, ans *spec.Response) error {
 	if err := c.a.saveResponseFiles(ctx, ans); err != nil {
-		return err
+		c.a.warnResponseSave(err)
 	}
 	return c.call(ctx, "responses-ack", nil, nil, spec.AckInput{ReplyIDs: []string{ans.ID}}, nil)
+}
+
+func (a *App) sleep(ctx context.Context, d time.Duration) error {
+	if a.Sleep != nil {
+		return a.Sleep(ctx, d)
+	}
+	return sleepCtx(ctx, d)
+}
+
+func (a *App) warnResponseSave(err error) {
+	fmt.Fprintf(a.Stderr, "cadenza: could not save an answer's files: %v; the answer's links stay available\n", err)
 }
 
 // parseTimeout reads --timeout: a Go duration ("10m", "1h30m"), plain

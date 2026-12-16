@@ -137,3 +137,34 @@ func TestCloudAgentFlow(t *testing.T) {
 		t.Fatalf("unknown reply: %s", out)
 	}
 }
+
+// An identical MCP ask dedupes while open and creates a new question after
+// the earlier one was answered.
+func TestCloudAgentAskRetryOnlyWhileOpen(t *testing.T) {
+	e, srv, sk := setup(t)
+	cs := connect(t, srv.URL, sk)
+	qid := regexp.MustCompile(`q_[a-z2-7]+`)
+	args := map[string]any{"text": "Ship it?"}
+	out, _ := call(t, cs, "ask", args)
+	first := qid.FindString(out)
+	if first == "" {
+		t.Fatalf("ask: %s", out)
+	}
+	out, _ = call(t, cs, "ask", args)
+	if qid.FindString(out) != first {
+		t.Fatalf("a retry while open must return the same question: %s", out)
+	}
+	owner, _ := e.Owner(t)
+	if _, err := e.Library.Answer(context.Background(), owner, first, library.AnswerInput{Text: "yes"}); err != nil {
+		t.Fatal(err)
+	}
+	out, _ = call(t, cs, "ask", args)
+	second := qid.FindString(out)
+	if second == "" || second == first {
+		t.Fatalf("re-asking after an answer must create a new question: %s", out)
+	}
+	out, _ = call(t, cs, "ask", args)
+	if qid.FindString(out) != second {
+		t.Fatalf("a retry of the new ask must return it: %s", out)
+	}
+}

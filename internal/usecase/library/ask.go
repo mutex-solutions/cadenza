@@ -9,16 +9,21 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// Ask creates a question and returns at once (plan D12).
+// Ask creates a question and returns at once (plan D12). A retry replays the
+// earlier question only while it is still open; asking the same question
+// again after it was answered creates a new one.
 func (s *Service) Ask(ctx context.Context, a Actor, in AskInput) (AskOutput, error) {
 	if err := checkAsk(in); err != nil {
 		return AskOutput{}, err
 	}
-	if prev, err := s.store.GetQuestionByRetry(ctx, a.Owner, a.SessionID, in.RetryID); err == nil {
-		return AskOutput{QuestionID: prev.ID, ThreadID: prev.ThreadID, URL: s.threadURL(prev.ThreadID)}, nil
-	} else if !kernel.Is(err, kernel.KindNotFound) {
+	prev, retryID, err := s.replayOpenAsk(ctx, a, in.RetryID)
+	if err != nil {
 		return AskOutput{}, err
 	}
+	if prev != nil {
+		return AskOutput{QuestionID: prev.ID, ThreadID: prev.ThreadID, URL: s.threadURL(prev.ThreadID)}, nil
+	}
+	in.RetryID = retryID
 	// A question or post the ask names decides the thread, so then the
 	// policy covers every artifact.
 	hint := in.ThreadID
@@ -26,7 +31,7 @@ func (s *Service) Ask(ctx context.Context, a Actor, in AskInput) (AskOutput, err
 		hint = ""
 	}
 	var out AskOutput
-	err := s.checked(ctx, a, hint, func(g *gate) error {
+	err = s.checked(ctx, a, hint, func(g *gate) error {
 		return s.tx(ctx, func(r Repo, rec *recorder) error {
 			var err error
 			out, err = s.askIn(ctx, r, rec, a, g, in)
@@ -34,6 +39,33 @@ func (s *Service) Ask(ctx context.Context, a Actor, in AskInput) (AskOutput, err
 		})
 	})
 	return out, err
+}
+
+// replayOpenAsk follows the retry-id chain for base. A question still open
+// is returned for replay; each closed question advances to a fresh retry id
+// derived from it, so the same question asked again after an answer gets a
+// new question while a retry of that new call still finds it.
+func (s *Service) replayOpenAsk(ctx context.Context, a Actor, base string) (*Question, string, error) {
+	retryID := base
+	for {
+		prev, err := s.store.GetQuestionByRetry(ctx, a.Owner, a.SessionID, retryID)
+		if kernel.Is(err, kernel.KindNotFound) {
+			return nil, retryID, nil
+		}
+		if err != nil {
+			return nil, "", err
+		}
+		if prev.Open() {
+			return prev, "", nil
+		}
+		retryID = nextRetryID(base, prev.ID)
+	}
+}
+
+// nextRetryID derives the retry id after prev from the original retry id and
+// prev's unique id, deterministically and short enough for MaxRetryID.
+func nextRetryID(base, prevID string) string {
+	return "ask:" + kernel.HashSecret(base + "\x00" + prevID)[:32]
 }
 
 // askIn asks the question inside the transaction.
