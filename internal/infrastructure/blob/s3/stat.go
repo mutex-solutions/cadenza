@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
@@ -15,8 +16,16 @@ import (
 // Stat asks the store for the object's size with a HEAD request. A missing
 // object is (0, false, nil); any other failure is kernel.KindUnavailable.
 func (s *Store) Stat(ctx context.Context, sha256 string) (int64, bool, error) {
+	size, _, exists, err := s.head(ctx, sha256)
+	return size, exists, err
+}
+
+// head returns the object's size and the upload id stored in its
+// x-amz-meta-upload-id metadata ("" when none). A missing object is
+// (0, "", false, nil); any other failure is kernel.KindUnavailable.
+func (s *Store) head(ctx context.Context, sha256 string) (int64, string, bool, error) {
 	if !media.ValidSHA256(sha256) {
-		return 0, false, kernel.Invalid("s3: sha256 %q is not 64 lowercase hex characters", sha256)
+		return 0, "", false, kernel.Invalid("s3: sha256 %q is not 64 lowercase hex characters", sha256)
 	}
 	out, err := s.api.HeadObject(ctx, &s3.HeadObjectInput{
 		Bucket: aws.String(s.bucket),
@@ -25,11 +34,18 @@ func (s *Store) Stat(ctx context.Context, sha256 string) (int64, bool, error) {
 	if err != nil {
 		var status interface{ HTTPStatusCode() int }
 		if errors.As(err, &status) && status.HTTPStatusCode() == http.StatusNotFound {
-			return 0, false, nil
+			return 0, "", false, nil
 		}
 		e := kernel.Unavailable("s3: checking object failed")
 		e.Err = err
-		return 0, false, e
+		return 0, "", false, e
 	}
-	return aws.ToInt64(out.ContentLength), true, nil
+	uploadID := ""
+	for k, v := range out.Metadata {
+		if strings.EqualFold(k, "upload-id") {
+			uploadID = v
+			break
+		}
+	}
+	return aws.ToInt64(out.ContentLength), uploadID, true, nil
 }

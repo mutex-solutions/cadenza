@@ -13,15 +13,17 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 )
 
-// memRecords is a files.Repo in memory.
+// memRecords is a files.Repo in memory, keyed by owner and sha.
 type memRecords struct {
 	recs    map[string]files.Record
 	uploads map[string]bool
-	grants  map[string]int64
+	grants  map[string]files.Grant
 }
 
-func (m *memRecords) GetFile(_ context.Context, _ kernel.OwnerID, sha string) (*files.Record, error) {
-	r, ok := m.recs[sha]
+func ownerKey(owner kernel.OwnerID, sha string) string { return string(owner) + sha }
+
+func (m *memRecords) GetFile(_ context.Context, owner kernel.OwnerID, sha string) (*files.Record, error) {
+	r, ok := m.recs[ownerKey(owner, sha)]
 	if !ok {
 		return nil, kernel.NotFound("file not found")
 	}
@@ -31,34 +33,52 @@ func (m *memRecords) GetFile(_ context.Context, _ kernel.OwnerID, sha string) (*
 func (m *memRecords) FileHolders(context.Context, string) (int, error) { return 0, nil }
 
 func (m *memRecords) SaveFile(_ context.Context, r *files.Record) error {
-	m.recs[r.SHA256] = *r
-	return nil
-}
-
-func (m *memRecords) RecordUpload(_ context.Context, _ kernel.OwnerID, sha, session string, _ time.Time) error {
-	m.uploads[sha+session] = true
-	return nil
-}
-
-func (m *memRecords) GrantUpload(_ context.Context, _ kernel.OwnerID, sha string, size int64, _, _ time.Time) error {
-	m.grants[sha] = size
-	return nil
-}
-
-func (m *memRecords) UploadGrant(_ context.Context, _ kernel.OwnerID, sha string, _ time.Time) (int64, error) {
-	size, ok := m.grants[sha]
-	if !ok {
-		return 0, kernel.NotFound("no upload grant")
+	if m.recs == nil {
+		m.recs = map[string]files.Record{}
 	}
-	return size, nil
+	if _, ok := m.recs[ownerKey(r.Owner, r.SHA256)]; !ok {
+		m.recs[ownerKey(r.Owner, r.SHA256)] = *r
+	}
+	return nil
 }
 
-func (m *memRecords) FileUse(_ context.Context, _ kernel.OwnerID, sha, session string) (files.Use, error) {
-	r, ok := m.recs[sha]
+func (m *memRecords) RecordUpload(_ context.Context, owner kernel.OwnerID, sha, session string, _ time.Time) error {
+	if m.uploads == nil {
+		m.uploads = map[string]bool{}
+	}
+	m.uploads[ownerKey(owner, sha)+session] = true
+	return nil
+}
+
+func (m *memRecords) GrantUpload(_ context.Context, owner kernel.OwnerID, sha string, g files.Grant, _, _ time.Time) error {
+	if m.grants == nil {
+		m.grants = map[string]files.Grant{}
+	}
+	m.grants[ownerKey(owner, sha)] = g
+	return nil
+}
+
+func (m *memRecords) UploadGrant(_ context.Context, owner kernel.OwnerID, sha string, _ time.Time) (files.Grant, error) {
+	g, ok := m.grants[ownerKey(owner, sha)]
+	if !ok {
+		return files.Grant{}, kernel.NotFound("no upload grant")
+	}
+	return g, nil
+}
+
+func (m *memRecords) ConsumeUploadGrant(_ context.Context, owner kernel.OwnerID, sha, uploadID string) error {
+	if g, ok := m.grants[ownerKey(owner, sha)]; ok && g.UploadID == uploadID {
+		delete(m.grants, ownerKey(owner, sha))
+	}
+	return nil
+}
+
+func (m *memRecords) FileUse(_ context.Context, owner kernel.OwnerID, sha, session string) (files.Use, error) {
+	r, ok := m.recs[ownerKey(owner, sha)]
 	if !ok {
 		return files.Use{}, nil
 	}
-	return files.Use{Stored: true, Size: r.Size, Mine: m.uploads[sha+session]}, nil
+	return files.Use{Stored: true, Size: r.Size, Mine: m.uploads[ownerKey(owner, sha)+session]}, nil
 }
 
 // With CADENZA_S3_CHECKSUM=none the store takes any bytes under a key, so an
@@ -72,7 +92,7 @@ func TestChecksumNoneNeverSignsAPutForAStoredFile(t *testing.T) {
 	cfg := testConfig(srv.URL)
 	cfg.ChecksumMode = ChecksumNone
 	store := newStore(t, cfg)
-	svc := files.NewService(&memRecords{recs: map[string]files.Record{}, uploads: map[string]bool{}, grants: map[string]int64{}}, store, kernel.NewFakeClock(time.Now()))
+	svc := files.NewService(&memRecords{recs: map[string]files.Record{}, uploads: map[string]bool{}, grants: map[string]files.Grant{}}, store, kernel.NewFakeClock(time.Now()))
 	ctx := context.Background()
 
 	data := []byte("the owner's report")

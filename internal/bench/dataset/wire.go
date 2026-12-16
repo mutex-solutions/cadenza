@@ -67,8 +67,9 @@ func wire(st Store) *services {
 // says it holds. File bytes never pass through the server, so the library
 // only needs their metadata to be valid.
 type knownBlobs struct {
-	mu    sync.Mutex
-	sizes map[string]int64
+	mu     sync.Mutex
+	sizes  map[string]int64
+	proofs map[string]string
 }
 
 func (b *knownBlobs) add(ref media.FileRef) {
@@ -77,10 +78,20 @@ func (b *knownBlobs) add(ref media.FileRef) {
 	b.mu.Unlock()
 }
 
+// prove records uploadID as the proof that an upload wrote sha.
+func (b *knownBlobs) prove(sha, uploadID string) {
+	b.mu.Lock()
+	if b.proofs == nil {
+		b.proofs = map[string]string{}
+	}
+	b.proofs[sha] = uploadID
+	b.mu.Unlock()
+}
+
 // VerifiesHash is true: the generator stores files by their real hashes.
 func (b *knownBlobs) VerifiesHash() bool { return true }
 
-func (b *knownBlobs) PresignPut(_ context.Context, ref media.FileRef, _ time.Duration) (files.Upload, error) {
+func (b *knownBlobs) PresignPut(_ context.Context, _ string, ref media.FileRef, _ time.Duration) (files.Upload, error) {
 	return files.Upload{SHA256: ref.SHA256, URL: "http://bench.invalid/put/" + ref.SHA256, Method: "PUT"}, nil
 }
 
@@ -95,9 +106,17 @@ func (b *knownBlobs) Stat(_ context.Context, sha string) (int64, bool, error) {
 	return n, ok, nil
 }
 
+func (b *knownBlobs) UploadProof(_ context.Context, sha string) (int64, string, bool, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	n, ok := b.sizes[sha]
+	return n, b.proofs[sha], ok, nil
+}
+
 func (b *knownBlobs) Delete(_ context.Context, sha string) error {
 	b.mu.Lock()
 	delete(b.sizes, sha)
+	delete(b.proofs, sha)
 	b.mu.Unlock()
 	return nil
 }

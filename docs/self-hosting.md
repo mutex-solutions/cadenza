@@ -34,13 +34,15 @@ signed SHA-256 checksum so the store rejects bytes that don't match.
 | Backblaze B2 | Rejects checksum headers: set `CADENZA_S3_CHECKSUM=none`. The server still checks each file's size. Without checksums the store would take any bytes under a file's key, so the server never hands out an upload link for a file it already stores: asking to upload a file your account already has is told it exists, and asking to upload one stored only for another account is refused. Someone who knows a file's hash can therefore learn that it is stored, never read it: a file becomes an account's only after that account uploaded the bytes. Use a store with checksums if two accounts must be able to upload the same file. |
 | MinIO | The community edition is archived (2026); prefer another store. |
 
-The bucket needs CORS so the web app can upload photos and load files. For example with the AWS CLI:
+The bucket needs CORS so the web app can upload photos and load files; uploads send the signed
+`x-amz-meta-upload-id` header, which the rule must allow. For example with the AWS CLI:
 
 ```sh
 aws --endpoint-url https://files.cadenza.example.com s3api create-bucket --bucket cadenza
 aws --endpoint-url https://files.cadenza.example.com s3api put-bucket-cors --bucket cadenza --cors-configuration '{
   "CORSRules": [{"AllowedOrigins": ["https://cadenza.example.com"], "AllowedMethods": ["GET", "PUT", "HEAD"],
-                 "AllowedHeaders": ["content-type", "x-amz-checksum-sha256"], "ExposeHeaders": ["ETag"], "MaxAgeSeconds": 3600}]}'
+                 "AllowedHeaders": ["content-type", "x-amz-checksum-sha256", "x-amz-meta-upload-id"],
+                 "ExposeHeaders": ["ETag"], "MaxAgeSeconds": 3600}]}'
 ```
 
 ## Configuration

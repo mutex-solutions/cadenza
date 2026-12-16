@@ -58,6 +58,22 @@ func (q *Queries) ClaimNotifiedEvent(ctx context.Context, arg ClaimNotifiedEvent
 	return result.RowsAffected()
 }
 
+const consumeUploadGrant = `-- name: ConsumeUploadGrant :exec
+DELETE FROM upload_grants
+WHERE owner_id = ?1 AND sha256 = ?2 AND upload_id = ?3
+`
+
+type ConsumeUploadGrantParams struct {
+	OwnerID  string
+	Sha256   string
+	UploadID string
+}
+
+func (q *Queries) ConsumeUploadGrant(ctx context.Context, arg ConsumeUploadGrantParams) error {
+	_, err := q.db.ExecContext(ctx, consumeUploadGrant, arg.OwnerID, arg.Sha256, arg.UploadID)
+	return err
+}
+
 const countHeldNotifications = `-- name: CountHeldNotifications :one
 SELECT CAST(COUNT(*) AS BIGINT) FROM notifications WHERE owner_id = ?1 AND status = 'held'
 `
@@ -339,7 +355,7 @@ func (q *Queries) GetTemplate(ctx context.Context, arg GetTemplateParams) (Templ
 }
 
 const getUploadGrant = `-- name: GetUploadGrant :one
-SELECT size FROM upload_grants
+SELECT size, upload_id FROM upload_grants
 WHERE owner_id = ?1 AND sha256 = ?2 AND created_at >= ?3
 `
 
@@ -349,23 +365,30 @@ type GetUploadGrantParams struct {
 	Since   int64
 }
 
-func (q *Queries) GetUploadGrant(ctx context.Context, arg GetUploadGrantParams) (int64, error) {
+type GetUploadGrantRow struct {
+	Size     int64
+	UploadID string
+}
+
+func (q *Queries) GetUploadGrant(ctx context.Context, arg GetUploadGrantParams) (GetUploadGrantRow, error) {
 	row := q.db.QueryRowContext(ctx, getUploadGrant, arg.OwnerID, arg.Sha256, arg.Since)
-	var size int64
-	err := row.Scan(&size)
-	return size, err
+	var i GetUploadGrantRow
+	err := row.Scan(&i.Size, &i.UploadID)
+	return i, err
 }
 
 const grantUpload = `-- name: GrantUpload :exec
-INSERT INTO upload_grants (owner_id, sha256, size, created_at)
-VALUES (?1, ?2, ?3, ?4)
-ON CONFLICT (owner_id, sha256) DO UPDATE SET size = excluded.size, created_at = excluded.created_at
+INSERT INTO upload_grants (owner_id, sha256, size, upload_id, created_at)
+VALUES (?1, ?2, ?3, ?4, ?5)
+ON CONFLICT (owner_id, sha256) DO UPDATE SET size = excluded.size, upload_id = excluded.upload_id,
+  created_at = excluded.created_at
 `
 
 type GrantUploadParams struct {
 	OwnerID   string
 	Sha256    string
 	Size      int64
+	UploadID  string
 	CreatedAt int64
 }
 
@@ -374,6 +397,7 @@ func (q *Queries) GrantUpload(ctx context.Context, arg GrantUploadParams) error 
 		arg.OwnerID,
 		arg.Sha256,
 		arg.Size,
+		arg.UploadID,
 		arg.CreatedAt,
 	)
 	return err

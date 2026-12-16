@@ -57,7 +57,7 @@ on every instance). That is a code change, not a deploy setting.
    backups and point-in-time recovery.
 3. **R2.** Create the `cadenza` bucket and an API token limited to it. Add a CORS rule:
    origins `https://cadenza.mutex.solutions`; methods `GET, PUT, HEAD`; headers `content-type,
-   x-amz-checksum-sha256`; expose `ETag`; max age 3600.
+   x-amz-checksum-sha256, x-amz-meta-upload-id`; expose `ETag`; max age 3600.
 4. **API VM.** Install Docker. Copy this folder, `cp cadenza.env.example cadenza.env`, fill every `CHANGE`,
    `chmod 600 cadenza.env`, then `./deploy.sh v0.2.4`.
 5. **Web app.** `CADENZA_API_URL=https://cadenza-api.mutex.solutions CADENZA_FILES_URL=<R2 endpoint>

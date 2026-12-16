@@ -117,5 +117,10 @@ func (s *Store) Delete(_ context.Context, sha256 string) error {
 		e.Err = err
 		return e
 	}
+	if err := s.removeProof(sha256); err != nil {
+		e := kernel.Unavailable("diskblob: deleting upload proof failed")
+		e.Err = err
+		return e
+	}
 	return nil
 }

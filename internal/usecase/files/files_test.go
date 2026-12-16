@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -12,33 +13,50 @@ import (
 )
 
 type memRepo struct {
+	mu      sync.Mutex
 	recs    map[string]Record
 	uploads map[string]bool // owner+sha+session
 	grants  map[string]grant
 }
 
 type grant struct {
-	size int64
-	at   time.Time
+	Grant
+	at time.Time
 }
 
-func (m *memRepo) GrantUpload(_ context.Context, owner kernel.OwnerID, sha string, size int64, at, _ time.Time) error {
+func (m *memRepo) GrantUpload(_ context.Context, owner kernel.OwnerID, sha string, g Grant, at, _ time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	if m.grants == nil {
 		m.grants = map[string]grant{}
 	}
-	m.grants[string(owner)+sha] = grant{size: size, at: at}
+	m.grants[string(owner)+sha] = grant{Grant: g, at: at}
 	return nil
 }
 
-func (m *memRepo) UploadGrant(_ context.Context, owner kernel.OwnerID, sha string, since time.Time) (int64, error) {
+func (m *memRepo) UploadGrant(_ context.Context, owner kernel.OwnerID, sha string, since time.Time) (Grant, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	g, ok := m.grants[string(owner)+sha]
 	if !ok || g.at.Before(since) {
-		return 0, kernel.NotFound("no upload grant")
+		return Grant{}, kernel.NotFound("no upload grant")
 	}
-	return g.size, nil
+	return g.Grant, nil
+}
+
+func (m *memRepo) ConsumeUploadGrant(_ context.Context, owner kernel.OwnerID, sha, uploadID string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	key := string(owner) + sha
+	if g, ok := m.grants[key]; ok && g.UploadID == uploadID {
+		delete(m.grants, key)
+	}
+	return nil
 }
 
 func (m *memRepo) RecordUpload(_ context.Context, owner kernel.OwnerID, sha, session string, _ time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	if m.uploads == nil {
 		m.uploads = map[string]bool{}
 	}
@@ -47,6 +65,8 @@ func (m *memRepo) RecordUpload(_ context.Context, owner kernel.OwnerID, sha, ses
 }
 
 func (m *memRepo) FileUse(_ context.Context, owner kernel.OwnerID, sha, session string) (Use, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	r, ok := m.recs[string(owner)+sha]
 	if !ok {
 		return Use{}, nil
@@ -55,6 +75,8 @@ func (m *memRepo) FileUse(_ context.Context, owner kernel.OwnerID, sha, session 
 }
 
 func (m *memRepo) GetFile(_ context.Context, owner kernel.OwnerID, sha string) (*Record, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	r, ok := m.recs[string(owner)+sha]
 	if !ok {
 		return nil, kernel.NotFound("no file")
@@ -63,6 +85,11 @@ func (m *memRepo) GetFile(_ context.Context, owner kernel.OwnerID, sha string) (
 }
 
 func (m *memRepo) SaveFile(_ context.Context, r *Record) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.recs == nil {
+		m.recs = map[string]Record{}
+	}
 	if _, ok := m.recs[string(r.Owner)+r.SHA256]; !ok {
 		m.recs[string(r.Owner)+r.SHA256] = *r
 	}
@@ -70,20 +97,26 @@ func (m *memRepo) SaveFile(_ context.Context, r *Record) error {
 }
 
 type fakeBlobs struct {
-	objects map[string]int64
-	fail    bool
-	puts    int
-	getTTL  time.Duration // the lifetime of the last signed download
-	anyHash bool          // takes any bytes under a hash, like S3 without checksums
+	objects    map[string]int64
+	proofs     map[string]string
+	lastUpload map[string]string
+	fail       bool
+	puts       int
+	getTTL     time.Duration // the lifetime of the last signed download
+	anyHash    bool          // takes any bytes under a hash, like S3 without checksums
 }
 
 func (f *fakeBlobs) VerifiesHash() bool { return !f.anyHash }
 
-func (f *fakeBlobs) PresignPut(_ context.Context, ref media.FileRef, ttl time.Duration) (Upload, error) {
+func (f *fakeBlobs) PresignPut(_ context.Context, uploadID string, ref media.FileRef, ttl time.Duration) (Upload, error) {
 	if f.fail {
 		return Upload{}, errors.New("down")
 	}
 	f.puts++
+	if f.lastUpload == nil {
+		f.lastUpload = map[string]string{}
+	}
+	f.lastUpload[ref.SHA256] = uploadID
 	return Upload{SHA256: ref.SHA256, URL: "https://s3/" + ref.SHA256, Method: "PUT"}, nil
 }
 
@@ -101,6 +134,29 @@ func (f *fakeBlobs) Stat(_ context.Context, sha string) (int64, bool, error) {
 	}
 	n, ok := f.objects[sha]
 	return n, ok, nil
+}
+
+func (f *fakeBlobs) UploadProof(_ context.Context, sha string) (int64, string, bool, error) {
+	if f.fail {
+		return 0, "", false, errors.New("down")
+	}
+	n, ok := f.objects[sha]
+	if !ok {
+		return 0, "", false, nil
+	}
+	return n, f.proofs[sha], true, nil
+}
+
+// put simulates a client PUT through the latest upload signed for sha.
+func (f *fakeBlobs) put(sha string, size int64) {
+	if f.objects == nil {
+		f.objects = map[string]int64{}
+	}
+	if f.proofs == nil {
+		f.proofs = map[string]string{}
+	}
+	f.objects[sha] = size
+	f.proofs[sha] = f.lastUpload[sha]
 }
 
 const (
@@ -121,7 +177,7 @@ func uploadAs(t *testing.T, s *Service, blobs *fakeBlobs, owner kernel.OwnerID, 
 	if _, err := s.PrepareUpload(context.Background(), owner, []media.FileRef{r}); err != nil {
 		t.Fatal(err)
 	}
-	blobs.objects[r.SHA256] = r.Size
+	blobs.put(r.SHA256, r.Size)
 }
 
 func ref(sha string, size int64) media.FileRef {
@@ -158,37 +214,133 @@ func TestPrepareUploadOnlySignsFilesTheOwnerHasNot(t *testing.T) {
 	}
 }
 
+// expectUnclaimed checks that owner cannot confirm ref by a person's or an
+// agent's path or download it.
+func expectUnclaimed(t *testing.T, s *Service, owner kernel.OwnerID, r media.FileRef) {
+	t.Helper()
+	if err := s.Confirm(context.Background(), owner, []media.FileRef{r}); !kernel.Is(err, kernel.KindInvalid) {
+		t.Fatalf("size %d claimed without an upload: %v", r.Size, err)
+	}
+	if err := s.ConfirmAgent(context.Background(), owner, "s_1", []media.FileRef{r}); !kernel.Is(err, kernel.KindInvalid) {
+		t.Fatalf("an agent claimed size %d without an upload: %v", r.Size, err)
+	}
+	if _, err := s.DownloadURL(context.Background(), owner, r.SHA256); !kernel.Is(err, kernel.KindNotFound) {
+		t.Fatal("a download was signed without an upload")
+	}
+}
+
 // Knowing a hash, with or without a size, gets no one another account's
-// file: confirming it needs an upload this owner was handed, at the size
-// stored, not long ago.
+// file: confirming it needs bytes written through this owner's own grant,
+// at the size stored, not long ago. Asking for a grant and never PUTting
+// claims nothing even though the blob is already stored.
 func TestNoClaimByHash(t *testing.T) {
-	s, _, blobs := newSvc()
+	s, repo, blobs := newSvc()
 	ctx := context.Background()
 	uploadAs(t, s, blobs, "o_owner", ref(shaA, 10))
-	for _, r := range []media.FileRef{ref(shaA, 10), {SHA256: shaA, Type: media.TypeWebP}} {
-		if err := s.Confirm(ctx, "o_thief", []media.FileRef{r}); !kernel.Is(err, kernel.KindInvalid) {
-			t.Fatalf("size %d claimed without an upload: %v", r.Size, err)
-		}
-		if err := s.ConfirmAgent(ctx, "o_thief", "s_1", []media.FileRef{r}); !kernel.Is(err, kernel.KindInvalid) {
-			t.Fatalf("an agent claimed size %d without an upload: %v", r.Size, err)
-		}
+	if err := s.Confirm(ctx, "o_owner", []media.FileRef{ref(shaA, 10)}); err != nil {
+		t.Fatal(err)
 	}
-	if _, err := s.DownloadURL(ctx, "o_thief", shaA); !kernel.Is(err, kernel.KindNotFound) {
-		t.Fatal("the hash alone signed a download")
+	ownerProof := blobs.proofs[shaA]
+	if ownerProof == "" {
+		t.Fatal("the owner's upload left no proof")
 	}
+	expectUnclaimed(t, s, "o_thief", ref(shaA, 10))
+	expectUnclaimed(t, s, "o_thief", media.FileRef{SHA256: shaA, Type: media.TypeWebP})
+	// A grant at the stored size, with no PUT through it, does not claim the
+	// owner's bytes: the blob's proof is still the owner's grant.
+	if _, err := s.PrepareUpload(ctx, "o_thief", []media.FileRef{ref(shaA, 10)}); err != nil {
+		t.Fatal(err)
+	}
+	if blobs.proofs[shaA] != ownerProof {
+		t.Fatal("only a PUT writes the blob's proof")
+	}
+	expectUnclaimed(t, s, "o_thief", ref(shaA, 10))
 	// An upload handed out at another size does not match the stored bytes.
 	if _, err := s.PrepareUpload(ctx, "o_thief", []media.FileRef{ref(shaA, 11)}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Confirm(ctx, "o_thief", []media.FileRef{{SHA256: shaA, Type: media.TypeWebP}}); !kernel.Is(err, kernel.KindInvalid) {
-		t.Fatalf("a preview with no size claimed a grant at the wrong size: %v", err)
-	}
-	// An upload at the stored size, checked by the store, does.
+	expectUnclaimed(t, s, "o_thief", media.FileRef{SHA256: shaA, Type: media.TypeWebP})
+	// Uploading the bytes through this owner's grant at the stored size does.
 	if _, err := s.PrepareUpload(ctx, "o_thief", []media.FileRef{ref(shaA, 10)}); err != nil {
 		t.Fatal(err)
 	}
+	blobs.put(shaA, 10)
 	if err := s.Confirm(ctx, "o_thief", []media.FileRef{ref(shaA, 10)}); err != nil {
 		t.Fatalf("after uploading the bytes: %v", err)
+	}
+	if _, err := repo.UploadGrant(ctx, "o_thief", shaA, time.Time{}); !kernel.Is(err, kernel.KindNotFound) {
+		t.Fatalf("the grant was not consumed: %v", err)
+	}
+	if _, err := s.DownloadURL(ctx, "o_thief", shaA); err != nil {
+		t.Fatalf("owner of the file can't download it: %v", err)
+	}
+}
+
+// A blob the server wrote itself (no upload proof) is not claimed by an
+// upload grant: the bytes must have come through a granted PUT.
+func TestClaimNeedsStoredProof(t *testing.T) {
+	s, _, blobs := newSvc()
+	ctx := context.Background()
+	blobs.objects[shaA] = 10 // stored without a proof
+	if _, err := s.PrepareUpload(ctx, "o_1", []media.FileRef{ref(shaA, 10)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Confirm(ctx, "o_1", []media.FileRef{ref(shaA, 10)}); !kernel.Is(err, kernel.KindInvalid) {
+		t.Fatalf("a blob with no upload proof was claimed: %v", err)
+	}
+	blobs.put(shaA, 10)
+	if err := s.Confirm(ctx, "o_1", []media.FileRef{ref(shaA, 10)}); err != nil {
+		t.Fatalf("after a PUT through the grant: %v", err)
+	}
+}
+
+// Two owners uploading the same bytes through their own grants both get a
+// record; the last PUT's proof wins and the other's earlier record stays.
+func TestTwoOwnersUploadSameBytes(t *testing.T) {
+	s, _, blobs := newSvc()
+	ctx := context.Background()
+	uploadAs(t, s, blobs, "o_alice", ref(shaA, 10))
+	if err := s.Confirm(ctx, "o_alice", []media.FileRef{ref(shaA, 10)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.PrepareUpload(ctx, "o_bob", []media.FileRef{ref(shaA, 10)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Confirm(ctx, "o_bob", []media.FileRef{ref(shaA, 10)}); !kernel.Is(err, kernel.KindInvalid) {
+		t.Fatalf("bob claimed before uploading: %v", err)
+	}
+	blobs.put(shaA, 10)
+	if err := s.Confirm(ctx, "o_bob", []media.FileRef{ref(shaA, 10)}); err != nil {
+		t.Fatalf("bob after uploading: %v", err)
+	}
+	for _, owner := range []kernel.OwnerID{"o_alice", "o_bob"} {
+		if _, err := s.DownloadURL(ctx, owner, shaA); err != nil {
+			t.Fatalf("%s can't download after both uploaded: %v", owner, err)
+		}
+	}
+	out, err := s.PrepareUpload(ctx, "o_alice", []media.FileRef{ref(shaA, 10)})
+	if err != nil || len(out.Existing) != 1 || len(out.Uploads) != 0 {
+		t.Fatalf("alice's own file must need no upload: %+v %v", out, err)
+	}
+}
+
+// Concurrently confirming the same upload by one owner records one row and
+// consumes the grant.
+func TestConcurrentConfirmConsumesOnce(t *testing.T) {
+	s, _, blobs := newSvc()
+	ctx := context.Background()
+	uploadAs(t, s, blobs, "o_1", ref(shaA, 10))
+	errs := make(chan error, 2)
+	for range 2 {
+		go func() { errs <- s.Confirm(ctx, "o_1", []media.FileRef{ref(shaA, 10)}) }()
+	}
+	for range 2 {
+		if err := <-errs; err != nil {
+			t.Fatalf("concurrent confirm: %v", err)
+		}
+	}
+	if _, err := s.DownloadURL(ctx, "o_1", shaA); err != nil {
+		t.Fatalf("download after concurrent confirm: %v", err)
 	}
 }
 
@@ -293,10 +445,13 @@ func (f *fakeBlobs) Delete(_ context.Context, sha string) error {
 		return errors.New("down")
 	}
 	delete(f.objects, sha)
+	delete(f.proofs, sha)
 	return nil
 }
 
 func (m *memRepo) FileHolders(_ context.Context, sha string) (int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	n := 0
 	for _, r := range m.recs {
 		if r.SHA256 == sha {
