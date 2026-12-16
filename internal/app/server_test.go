@@ -2,12 +2,14 @@ package app
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func env(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
@@ -127,5 +129,26 @@ func TestRunStopsOnCancel(t *testing.T) {
 	cancel()
 	if err := <-done; err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestRunStopsWithTheWriterLossError(t *testing.T) {
+	s := newServer(t)
+	s.cfg.Addr = "127.0.0.1:0"
+	lost := make(chan error, 1)
+	s.writerLost = lost
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- s.Run(ctx) }()
+	want := errors.New("lost the database writer lock")
+	lost <- want
+	select {
+	case err := <-done:
+		if !errors.Is(err, want) {
+			t.Fatalf("Run returned %v, want %v", err, want)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Run did not stop after the writer lock was lost")
 	}
 }

@@ -34,6 +34,9 @@ func (s *Store) ClaimWriter(ctx context.Context) (release func() error, err erro
 	return f.Close, nil // closing the file releases the lock
 }
 
+// WriterLost is nil: closing the lock file ends the claim with the process.
+func (s *Store) WriterLost() <-chan error { return s.writerLost }
+
 // filePath is the main database's file, or "" for an in-memory one.
 func (s *Store) filePath(ctx context.Context) (string, error) {
 	var seq int

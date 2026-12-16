@@ -27,6 +27,9 @@ import (
 type Store struct {
 	p *sqlstore.Pools // reads, writes and transactions, each to its pool
 	q *db.Queries
+	// writerLost is the active claim's loss channel on engines whose claim
+	// can be lost (Postgres); nil on SQLite.
+	writerLost <-chan error
 }
 
 // Close closes the database.
