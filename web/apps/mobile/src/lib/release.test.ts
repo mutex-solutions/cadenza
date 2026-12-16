@@ -25,8 +25,10 @@ describe("release signing plugin", () => {
     const out = signing.setReleaseSigning(GRADLE);
     expect(out).toContain("System.getenv('CADENZA_UPLOAD_STORE_FILE')");
     expect(out).toContain("keyAlias System.getenv('CADENZA_UPLOAD_KEY_ALIAS')");
-    expect(out).toContain("signingConfig signingConfigs.release");
-    expect(out).not.toContain("? signingConfigs.release : signingConfigs.debug");
+    expect(out).toContain(
+      "signingConfig System.getenv('CADENZA_ALLOW_DEBUG_SIGNING') == '1' ? signingConfigs.debug : signingConfigs.release",
+    );
+    expect(out).not.toContain("System.getenv('CADENZA_UPLOAD_STORE_FILE') ? signingConfigs.release : signingConfigs.debug");
     for (const name of [
       "CADENZA_UPLOAD_STORE_FILE",
       "CADENZA_UPLOAD_STORE_PASSWORD",

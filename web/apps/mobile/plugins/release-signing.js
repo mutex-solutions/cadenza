@@ -21,12 +21,9 @@ const REQUIRED_ENV = [
 const RELEASE_CONFIG = `
         release {
             // Play upload key, from CI environment variables (see plugins/release-signing.js).
-            if (System.getenv('CADENZA_ALLOW_DEBUG_SIGNING') == '1') {
-                storeFile signingConfigs.debug.storeFile
-                storePassword signingConfigs.debug.storePassword
-                keyAlias signingConfigs.debug.keyAlias
-                keyPassword signingConfigs.debug.keyPassword
-            } else {
+            // Release builds fail when it is missing; CADENZA_ALLOW_DEBUG_SIGNING=1
+            // is the only opt-in to an intentionally debug-signed test build.
+            if (System.getenv('CADENZA_ALLOW_DEBUG_SIGNING') != '1') {
                 def missing = [${REQUIRED_ENV.map((name) => `'${name}'`).join(", ")}].findAll { !System.getenv(it) }
                 if (!missing.isEmpty()) {
                     throw new GradleException("Release signing is missing " + missing.join(', ') + ". Set the upload key variables, or CADENZA_ALLOW_DEBUG_SIGNING=1 for an intentionally debug-signed test build.")
@@ -48,7 +45,10 @@ function setReleaseSigning(gradle) {
   let out = gradle.replace(configs, (m) => m + `        ${MARK}${RELEASE_CONFIG}\n`);
   const release = /(buildTypes \{[\s\S]*?release \{[\s\S]*?)signingConfig signingConfigs\.debug/;
   if (!release.test(out)) throw new Error("app/build.gradle has no release build type using the debug key");
-  out = out.replace(release, "$1signingConfig signingConfigs.release");
+  out = out.replace(
+    release,
+    "$1signingConfig System.getenv('CADENZA_ALLOW_DEBUG_SIGNING') == '1' ? signingConfigs.debug : signingConfigs.release",
+  );
   return out;
 }
 
