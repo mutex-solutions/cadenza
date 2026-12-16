@@ -21,6 +21,30 @@ mailpit="http://localhost:18494"
 compose="docker compose -f $root/deploy/test-modes/public/compose.yml"
 state=$(state_dir $mode)
 
+# verify_owner_email <state>: open the verification link Mailpit caught, as the owner would.
+verify_owner_email() {
+  token=""
+  for _ in $(seq 1 30); do
+    token=$(curl -sf "http://localhost:18494/api/v1/search?query=to:owner@acme.dev" | python3 -I -c '
+import json, re, sys, urllib.request
+d = json.load(sys.stdin)
+for m in d.get("messages", []):
+    if "Verify your email" not in m.get("Subject", ""):
+        continue
+    with urllib.request.urlopen("http://localhost:18494/api/v1/message/" + m["ID"]) as r:
+        text = json.load(r).get("Text", "")
+    hit = re.search(r"#token=([A-Za-z0-9_-]+)", text)
+    if hit:
+        print(hit.group(1))
+        break
+' 2>/dev/null || true)
+    [ -n "$token" ] && break
+    sleep 1
+  done
+  [ -n "$token" ] || die "no email verification link for owner@acme.dev in Mailpit"
+  api "$1" POST /v1/auth/email/verify "{\"token\":\"$token\"}" >/dev/null
+}
+
 up() {
   [ ! -f "$state/stack.json" ] || die "already seeded: scripts/modes/public.sh clean first, or scripts/modes/public.sh start"
   build
@@ -28,6 +52,7 @@ up() {
   owner_setup "$state"
   say "Owner email, sign-in methods and company SSO (Keycloak realm cadenza)"
   api "$state" POST /v1/auth/email-address '{"email":"owner@acme.dev"}' >/dev/null
+  verify_owner_email "$state"
   api "$state" POST /v1/auth/settings "$(sso_settings)" >/dev/null
   seed "$state"
   say "Second account: bob@acme.dev signs in through Keycloak"
