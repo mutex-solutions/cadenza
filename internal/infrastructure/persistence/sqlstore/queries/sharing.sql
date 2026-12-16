@@ -59,7 +59,17 @@ SELECT * FROM sent_copies WHERE owner_id = sqlc.arg(owner_id) AND recipient_id =
 ORDER BY created_at DESC, id DESC;
 
 -- name: ListAutoSync :many
-SELECT * FROM sent_copies WHERE sync = 'auto' AND removed_at IS NULL ORDER BY updated_at, id LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
+-- Copies kept in sync whose original exists and has a newer published
+-- version, after (updated_at, id) for paging. Up-to-date copies never take
+-- a slot, and failing ones cannot starve the rest.
+SELECT sc.id, sc.owner_id, sc.artifact_id, sc.title, sc.audience, sc.host_id, sc.remote_id, sc.copy_id, sc.link,
+  sc.to_person, sc.recipient_id, sc.version, sc.sync, sc.sent_by, sc.created_at, sc.updated_at, sc.removed_at
+FROM sent_copies sc
+JOIN threads t ON t.id = sc.artifact_id AND t.owner_id = sc.owner_id
+WHERE sc.sync = 'auto' AND sc.removed_at IS NULL AND t.post_count > sc.version
+  AND (CAST(sqlc.arg(after_id) AS TEXT) = '' OR sc.updated_at > sqlc.arg(after_updated_at)
+    OR (sc.updated_at = sqlc.arg(after_updated_at) AND sc.id > sqlc.arg(after_id)))
+ORDER BY sc.updated_at, sc.id LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
 
 -- name: CountPersonCopiesSince :one
 SELECT COUNT(*) FROM copies WHERE owner_id = sqlc.arg(owner_id) AND audience = 'person' AND created_at >= sqlc.arg(since);
@@ -114,9 +124,6 @@ ON CONFLICT (owner_id) DO UPDATE SET handle = excluded.handle, name = excluded.n
 -- name: ProfileByHandle :one
 SELECT * FROM share_profiles WHERE handle = sqlc.arg(handle) AND handle <> '';
 
--- name: ProfileByEmail :one
-SELECT * FROM share_profiles WHERE email = sqlc.arg(email) AND email <> '' ORDER BY owner_id LIMIT 1;
-
 -- name: AddContact :exec
 INSERT INTO share_contacts (owner_id, person_id, created_at) VALUES (sqlc.arg(owner_id), sqlc.arg(person_id), sqlc.arg(created_at))
 ON CONFLICT (owner_id, person_id) DO NOTHING;
@@ -157,8 +164,9 @@ VALUES (sqlc.arg(id), sqlc.arg(sender_id), sqlc.arg(email), sqlc.arg(copy_id), s
 -- name: ShareInviteByHash :one
 SELECT * FROM share_invites WHERE token_hash = sqlc.arg(token_hash);
 
--- name: UpdateShareInvite :exec
-UPDATE share_invites SET claimed_at = sqlc.narg(claimed_at) WHERE id = sqlc.arg(id);
+-- name: UpdateShareInvite :execrows
+-- Only while the invite is unclaimed; 0 rows means another claim won.
+UPDATE share_invites SET claimed_at = sqlc.narg(claimed_at) WHERE id = sqlc.arg(id) AND claimed_at IS NULL;
 
 -- name: CountShareInvitesSince :one
 SELECT COUNT(*) FROM share_invites WHERE sender_id = sqlc.arg(sender_id) AND created_at >= sqlc.arg(since);

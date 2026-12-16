@@ -70,6 +70,8 @@ type Repo interface {
 	PruneClaims(ctx context.Context, before time.Time) error
 	// HeldOwners lists owners with notifications held back by quiet hours.
 	HeldOwners(ctx context.Context) ([]kernel.OwnerID, error)
+	// CountHeld is how many notifications quiet hours hold back for owner.
+	CountHeld(ctx context.Context, owner kernel.OwnerID) (int, error)
 	// ReleaseHeld marks the owner's held notifications summarized and
 	// returns how many there were.
 	ReleaseHeld(ctx context.Context, owner kernel.OwnerID) (int, error)

@@ -68,6 +68,9 @@ func notifyHeld(t *testing.T, r notifydomain.Repo) {
 	if owners, err := r.HeldOwners(ctx); err != nil || len(owners) != 1 || owners[0] != "o_1" {
 		t.Fatalf("held owners %v %v", owners, err)
 	}
+	if n, err := r.CountHeld(ctx, "o_1"); err != nil || n != 2 {
+		t.Fatalf("held count %d %v", n, err)
+	}
 	if n, err := r.ReleaseHeld(ctx, "o_1"); err != nil || n != 2 {
 		t.Fatalf("released %d %v", n, err)
 	}

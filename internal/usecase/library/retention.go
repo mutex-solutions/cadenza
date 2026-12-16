@@ -48,7 +48,7 @@ type Retention interface {
 	DueDeletions(ctx context.Context, before time.Time, limit int) ([]DeletedRef, error)
 	// PurgeArtifact removes every row left of a deleted artifact and the
 	// owner's records of files nothing else of theirs uses (no artifact, no
-	// draft), and returns those files.
+	// draft, no held copy), and returns those files.
 	PurgeArtifact(ctx context.Context, owner kernel.OwnerID, id string) ([]string, error)
 }
 

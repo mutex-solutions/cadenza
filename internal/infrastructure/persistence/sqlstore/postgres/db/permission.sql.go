@@ -253,6 +253,21 @@ func (q *Queries) DeleteArtifactAccess(ctx context.Context, arg DeleteArtifactAc
 	return err
 }
 
+const deleteDefaultMachineRules = `-- name: DeleteDefaultMachineRules :exec
+DELETE FROM artifact_access
+WHERE owner_id = $1 AND rule = 'machine' AND machine_id = $2 AND hidden = 0
+`
+
+type DeleteDefaultMachineRulesParams struct {
+	OwnerID   string
+	MachineID string
+}
+
+func (q *Queries) DeleteDefaultMachineRules(ctx context.Context, arg DeleteDefaultMachineRulesParams) error {
+	_, err := q.db.ExecContext(ctx, deleteDefaultMachineRules, arg.OwnerID, arg.MachineID)
+	return err
+}
+
 const deleteGrant = `-- name: DeleteGrant :exec
 DELETE FROM grants WHERE owner_id = $1 AND id = $2
 `
@@ -295,6 +310,20 @@ type DeleteMuteParams struct {
 
 func (q *Queries) DeleteMute(ctx context.Context, arg DeleteMuteParams) error {
 	_, err := q.db.ExecContext(ctx, deleteMute, arg.OwnerID, arg.ID)
+	return err
+}
+
+const deleteReplyGrantsFor = `-- name: DeleteReplyGrantsFor :exec
+DELETE FROM grants WHERE owner_id = $1 AND origin = 'reply' AND reply_id = $2
+`
+
+type DeleteReplyGrantsForParams struct {
+	OwnerID string
+	ReplyID string
+}
+
+func (q *Queries) DeleteReplyGrantsFor(ctx context.Context, arg DeleteReplyGrantsForParams) error {
+	_, err := q.db.ExecContext(ctx, deleteReplyGrantsFor, arg.OwnerID, arg.ReplyID)
 	return err
 }
 
@@ -703,6 +732,42 @@ func (q *Queries) MachineOpenRequests(ctx context.Context, arg MachineOpenReques
 	return items, nil
 }
 
+const machineRules = `-- name: MachineRules :many
+SELECT artifact_id FROM artifact_access
+WHERE owner_id = $1 AND rule = 'machine' AND machine_id = $2
+ORDER BY artifact_id
+`
+
+type MachineRulesParams struct {
+	OwnerID   string
+	MachineID string
+}
+
+// MachineRules lists artifact rules naming a machine that is removed next.
+// Hidden is kept when the rule is cleared: it is the owner's separate choice.
+func (q *Queries) MachineRules(ctx context.Context, arg MachineRulesParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, machineRules, arg.OwnerID, arg.MachineID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var artifact_id string
+		if err := rows.Scan(&artifact_id); err != nil {
+			return nil, err
+		}
+		items = append(items, artifact_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const openAccessRequest = `-- name: OpenAccessRequest :one
 SELECT id, owner_id, artifact_id, session_id, machine_id, reason, status, created_at, expires_at, decided_at FROM access_requests
 WHERE owner_id = $1 AND session_id = $2 AND artifact_id = $3 AND status = 'open'
@@ -804,6 +869,65 @@ func (q *Queries) PolicyRows(ctx context.Context, arg PolicyRowsParams) ([]Polic
 		return nil, err
 	}
 	return items, nil
+}
+
+const replyGrantsFor = `-- name: ReplyGrantsFor :many
+SELECT id, owner_id, artifact_id, scope, subject_id, origin, request_id, created_at, reply_id FROM grants
+WHERE owner_id = $1 AND origin = 'reply' AND reply_id = $2
+ORDER BY created_at, id
+`
+
+type ReplyGrantsForParams struct {
+	OwnerID string
+	ReplyID string
+}
+
+func (q *Queries) ReplyGrantsFor(ctx context.Context, arg ReplyGrantsForParams) ([]Grant, error) {
+	rows, err := q.db.QueryContext(ctx, replyGrantsFor, arg.OwnerID, arg.ReplyID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Grant{}
+	for rows.Next() {
+		var i Grant
+		if err := rows.Scan(
+			&i.ID,
+			&i.OwnerID,
+			&i.ArtifactID,
+			&i.Scope,
+			&i.SubjectID,
+			&i.Origin,
+			&i.RequestID,
+			&i.CreatedAt,
+			&i.ReplyID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const resetMachineRules = `-- name: ResetMachineRules :exec
+UPDATE artifact_access SET rule = 'follow', machine_id = ''
+WHERE owner_id = $1 AND rule = 'machine' AND machine_id = $2
+`
+
+type ResetMachineRulesParams struct {
+	OwnerID   string
+	MachineID string
+}
+
+func (q *Queries) ResetMachineRules(ctx context.Context, arg ResetMachineRulesParams) error {
+	_, err := q.db.ExecContext(ctx, resetMachineRules, arg.OwnerID, arg.MachineID)
+	return err
 }
 
 const saveArtifactAccess = `-- name: SaveArtifactAccess :exec

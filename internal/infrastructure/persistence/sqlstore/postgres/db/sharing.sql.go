@@ -590,11 +590,27 @@ func (q *Queries) IsContact(ctx context.Context, arg IsContactParams) (int64, er
 }
 
 const listAutoSync = `-- name: ListAutoSync :many
-SELECT id, owner_id, artifact_id, title, audience, host_id, remote_id, copy_id, link, to_person, recipient_id, version, sync, sent_by, created_at, updated_at, removed_at FROM sent_copies WHERE sync = 'auto' AND removed_at IS NULL ORDER BY updated_at, id LIMIT CAST($1 AS BIGINT)
+SELECT sc.id, sc.owner_id, sc.artifact_id, sc.title, sc.audience, sc.host_id, sc.remote_id, sc.copy_id, sc.link,
+  sc.to_person, sc.recipient_id, sc.version, sc.sync, sc.sent_by, sc.created_at, sc.updated_at, sc.removed_at
+FROM sent_copies sc
+JOIN threads t ON t.id = sc.artifact_id AND t.owner_id = sc.owner_id
+WHERE sc.sync = 'auto' AND sc.removed_at IS NULL AND t.post_count > sc.version
+  AND (CAST($1 AS TEXT) = '' OR sc.updated_at > $2
+    OR (sc.updated_at = $2 AND sc.id > $1))
+ORDER BY sc.updated_at, sc.id LIMIT CAST($3 AS BIGINT)
 `
 
-func (q *Queries) ListAutoSync(ctx context.Context, rowLimit int64) ([]SentCopy, error) {
-	rows, err := q.db.QueryContext(ctx, listAutoSync, rowLimit)
+type ListAutoSyncParams struct {
+	AfterID        string
+	AfterUpdatedAt int64
+	RowLimit       int64
+}
+
+// Copies kept in sync whose original exists and has a newer published
+// version, after (updated_at, id) for paging. Up-to-date copies never take
+// a slot, and failing ones cannot starve the rest.
+func (q *Queries) ListAutoSync(ctx context.Context, arg ListAutoSyncParams) ([]SentCopy, error) {
+	rows, err := q.db.QueryContext(ctx, listAutoSync, arg.AfterID, arg.AfterUpdatedAt, arg.RowLimit)
 	if err != nil {
 		return nil, err
 	}
@@ -1027,23 +1043,6 @@ func (q *Queries) OpenShareInviteFor(ctx context.Context, arg OpenShareInviteFor
 	return count, err
 }
 
-const profileByEmail = `-- name: ProfileByEmail :one
-SELECT owner_id, handle, name, email, who_can_send FROM share_profiles WHERE email = $1 AND email <> '' ORDER BY owner_id LIMIT 1
-`
-
-func (q *Queries) ProfileByEmail(ctx context.Context, email string) (ShareProfile, error) {
-	row := q.db.QueryRowContext(ctx, profileByEmail, email)
-	var i ShareProfile
-	err := row.Scan(
-		&i.OwnerID,
-		&i.Handle,
-		&i.Name,
-		&i.Email,
-		&i.WhoCanSend,
-	)
-	return i, err
-}
-
 const profileByHandle = `-- name: ProfileByHandle :one
 SELECT owner_id, handle, name, email, who_can_send FROM share_profiles WHERE handle = $1 AND handle <> ''
 `
@@ -1284,8 +1283,8 @@ func (q *Queries) UpdateShareHost(ctx context.Context, arg UpdateShareHostParams
 	return err
 }
 
-const updateShareInvite = `-- name: UpdateShareInvite :exec
-UPDATE share_invites SET claimed_at = $1 WHERE id = $2
+const updateShareInvite = `-- name: UpdateShareInvite :execrows
+UPDATE share_invites SET claimed_at = $1 WHERE id = $2 AND claimed_at IS NULL
 `
 
 type UpdateShareInviteParams struct {
@@ -1293,7 +1292,11 @@ type UpdateShareInviteParams struct {
 	ID        string
 }
 
-func (q *Queries) UpdateShareInvite(ctx context.Context, arg UpdateShareInviteParams) error {
-	_, err := q.db.ExecContext(ctx, updateShareInvite, arg.ClaimedAt, arg.ID)
-	return err
+// Only while the invite is unclaimed; 0 rows means another claim won.
+func (q *Queries) UpdateShareInvite(ctx context.Context, arg UpdateShareInviteParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateShareInvite, arg.ClaimedAt, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }

@@ -56,13 +56,13 @@ func chooseEncoding(acceptEncoding string, e *entry) encoding {
 func (s static) send(w http.ResponseWriter, r *http.Request, p string, enc encoding) {
 	f, err := s.files.Open(p + enc.ext)
 	if err != nil {
-		http.Error(w, "web app file unreadable", http.StatusInternalServerError)
+		unavailable(w)
 		return
 	}
 	defer f.Close()
 	st, err := f.Stat()
 	if err != nil {
-		http.Error(w, "web app file unreadable", http.StatusInternalServerError)
+		unavailable(w)
 		return
 	}
 	writeHead(w, p, enc.name, st.Size())
@@ -78,13 +78,13 @@ func (s static) send(w http.ResponseWriter, r *http.Request, p string, enc encod
 func (s static) inflate(w http.ResponseWriter, r *http.Request, p string, size int64) {
 	f, err := s.files.Open(p + gzipCopy.ext)
 	if err != nil {
-		http.Error(w, "web app file unreadable", http.StatusInternalServerError)
+		unavailable(w)
 		return
 	}
 	defer f.Close()
 	zr, err := gzip.NewReader(f)
 	if err != nil {
-		http.Error(w, "web app file unreadable", http.StatusInternalServerError)
+		unavailable(w)
 		return
 	}
 	defer zr.Close()
@@ -94,6 +94,17 @@ func (s static) inflate(w http.ResponseWriter, r *http.Request, p string, size i
 		// failed copy has no one left to report to.
 		io.CopyN(w, zr, size) //nolint:errcheck // see above
 	}
+}
+
+// unavailable reports a file that cannot be read, dropping the caching and
+// negotiation headers already set for the file so the error isn't cached or
+// revalidated as if it were the file.
+func unavailable(w http.ResponseWriter) {
+	h := w.Header()
+	h.Del("Cache-Control")
+	h.Del("ETag")
+	h.Del("Vary")
+	http.Error(w, "web app file unreadable", http.StatusInternalServerError)
 }
 
 // writeHead sends a 200 with p's type and the given encoding and length.

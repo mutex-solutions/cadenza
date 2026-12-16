@@ -227,7 +227,7 @@ jobs:
     needs: [changes, lint-repo, lint-go]
     if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && needs.changes.outputs.macos == 'true' }}
     runs-on: macos-latest
-    timeout-minutes: 30
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v6
         with:
@@ -237,10 +237,12 @@ jobs:
           build-cache: macos
       - name: go vet
         run: go vet -tags nodynamic ./...
+      # The slowest packages (library, httpapi) pass Go's default 10 minute
+      # timeout on the macOS runner; 25 minutes leaves room under load.
       - name: Test
         env:
           FLAKY: ${{ needs.changes.outputs.flaky }}
-        run: go test -tags nodynamic -race ${FLAKY:+-skip "$FLAKY"} ./...
+        run: go test -tags nodynamic -race -timeout 25m ${FLAKY:+-skip "$FLAKY"} ./...
 
   # Quarantined tests run on their own and report, but never fail the build
   # (and "CI passed" does not wait for them). Each has an issue to fix it.

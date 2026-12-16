@@ -7,16 +7,11 @@ import (
 )
 
 func TestHostChecksItsAddressAndKey(t *testing.T) {
-	h, err := NewHost("o", "", "https://cadenza.mutex.solutions/", PrefixHostKey+"x", now)
+	h, err := NewHost("o", "", "https://cadenza.mutex.solutions/", PrefixHostKey+"x", now, false)
 	if err != nil || h.Name != "Mutex" || h.URL != "https://cadenza.mutex.solutions" || !h.AgentsMayPublish || !h.Publishes {
 		t.Fatalf("host: %+v %v", h, err)
 	}
-	for _, u := range []string{"ftp://x.y", "https://u:p@x.y", "https://x.y/path", "x.y", "https://x.y/?q=1"} {
-		if _, err := HostURL(u); err == nil {
-			t.Errorf("%q accepted", u)
-		}
-	}
-	if _, err := NewHost("o", "", "https://x.y", "cz_mk_machine", now); !kernel.Is(err, kernel.KindInvalid) {
+	if _, err := NewHost("o", "", "https://x.y", "cz_mk_machine", now, false); !kernel.Is(err, kernel.KindInvalid) {
 		t.Fatalf("a machine key as host key: %v", err)
 	}
 	off := false
@@ -25,6 +20,23 @@ func TestHostChecksItsAddressAndKey(t *testing.T) {
 	}
 	if !h.Named("mutex") || !h.Named(h.URL) || h.Named("other") {
 		t.Fatal("an agent names a host by its name, address or id")
+	}
+}
+
+func TestHostURLRequiresHTTPSExceptLoopback(t *testing.T) {
+	for _, u := range []string{"ftp://x.y", "https://u:p@x.y", "https://x.y/path", "x.y", "https://x.y/?q=1",
+		"http://cadenza.example.com", "http://localhost:8080"} {
+		if _, err := HostURL(u, false); err == nil {
+			t.Errorf("%q accepted without the loopback setting", u)
+		}
+	}
+	if _, err := HostURL("http://cadenza.example.com", true); err == nil {
+		t.Error("plain http to a public host accepted with the loopback setting")
+	}
+	for _, u := range []string{"http://localhost:8080", "http://127.0.0.1:8080", "http://[::1]:8080"} {
+		if _, err := HostURL(u, true); err != nil {
+			t.Errorf("%q rejected for a loopback host with the setting: %v", u, err)
+		}
 	}
 }
 

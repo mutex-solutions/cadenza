@@ -36,7 +36,7 @@ func (s *Service) Export(ctx context.Context, owner kernel.OwnerID, id string, i
 	}
 	m := cadenzafile.Manifest{CreatedAt: kernel.Millis(s.d.Clock.Now()), Sender: cadenzafile.Sender{Name: name},
 		Artifact: cadenzafile.Artifact{ID: ex.ID, Title: ex.Title, Kind: ex.Kind, Version: ex.Version, Files: append(ex.Files, blocks.refs...)}}
-	ref, err := s.pack(ctx, s.accountKey(owner), m, ex.Body, blocks.source(s.d.Blobs.ReadBlob))
+	ref, err := s.pack(ctx, owner, s.accountKey(owner), m, ex.Body, blocks.source(s.d.Blobs.ReadBlob))
 	if err != nil {
 		return ExportFileOutput{}, err
 	}
@@ -51,8 +51,10 @@ func (s *Service) Export(ctx context.Context, owner kernel.OwnerID, id string, i
 	return ExportFileOutput{File: ref, URL: link.URL, SenderName: name, Note: ExportFileNote}, nil
 }
 
-// pack writes the file to a temporary file while hashing it, then stores it.
-func (s *Service) pack(ctx context.Context, key ed25519.PrivateKey, m cadenzafile.Manifest, body string, src cadenzafile.Source) (media.FileRef, error) {
+// pack writes the file to a temporary file while hashing it, charges its
+// size against the owner's storage quota, then stores it.
+func (s *Service) pack(ctx context.Context, owner kernel.OwnerID, key ed25519.PrivateKey, m cadenzafile.Manifest, body string,
+	src cadenzafile.Source) (media.FileRef, error) {
 	tmp, err := s.tempFile("export-*" + cadenzafile.Ext)
 	if err != nil {
 		return media.FileRef{}, err
@@ -71,6 +73,11 @@ func (s *Service) pack(ctx context.Context, key ed25519.PrivateKey, m cadenzafil
 	if size > media.MaxBytes(ref.Type) {
 		return media.FileRef{}, kernel.Invalid("the file would be %s; the limit is %s", media.HumanSize(size),
 			media.HumanSize(media.MaxBytes(ref.Type))).WithFix("export an artifact with smaller files")
+	}
+	if s.d.Quota != nil {
+		if err := s.d.Quota.AllowBytes(ctx, owner, size); err != nil {
+			return media.FileRef{}, err
+		}
 	}
 	if _, err := tmp.Seek(0, io.SeekStart); err != nil {
 		return media.FileRef{}, err

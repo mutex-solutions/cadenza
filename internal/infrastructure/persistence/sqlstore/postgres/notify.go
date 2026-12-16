@@ -53,6 +53,12 @@ func (r *repo) HeldOwners(ctx context.Context) ([]kernel.OwnerID, error) {
 	return out, nil
 }
 
+// CountHeld is how many notifications quiet hours hold back for owner.
+func (r *repo) CountHeld(ctx context.Context, owner kernel.OwnerID) (int, error) {
+	n, err := r.q.CountHeldNotifications(ctx, string(owner))
+	return int(n), wrap(err, "count held notifications")
+}
+
 // ReleaseHeld marks the owner's held notifications summarized and returns
 // how many there were.
 func (r *repo) ReleaseHeld(ctx context.Context, owner kernel.OwnerID) (int, error) {

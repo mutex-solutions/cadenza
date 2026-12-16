@@ -129,12 +129,14 @@ func initialize(ctx context.Context, cfg Config, version Version, log *slog.Logg
 		Log:      log,
 	}
 	sharingService := usecase.NewSharing(settings2, sharingPorts)
+	reader := infrastructure.EventReader(database)
 	notifyPorts := usecase.NotifyPorts{
 		Repo:    notifydomainRepo,
 		Push:    push,
 		Library: libraryService,
 		Sharing: sharingService,
 		Access:  accessService,
+		Events:  reader,
 		Clock:   clock,
 		Log:     log,
 	}
@@ -166,7 +168,6 @@ func initialize(ctx context.Context, cfg Config, version Version, log *slog.Logg
 		cleanup()
 		return nil, nil, err
 	}
-	reader := infrastructure.EventReader(database)
 	services := adapters.Services{
 		Access:     accessService,
 		Signin:     signin,

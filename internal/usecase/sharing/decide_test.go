@@ -48,6 +48,64 @@ func TestAlwaysAcceptAndUndo(t *testing.T) {
 	}
 }
 
+// Blocking via a share decision drops the sender as a contact too (like
+// Settings → People → Block); Undo lifts the block without making them a
+// contact again.
+func TestBlockViaShareDecisionDropsTheContact(t *testing.T) {
+	f := setup(t)
+	f.send(t, "@chi")
+	items := f.shared(t, f.chi)
+	must(t, f.Sharing.Always(ctx, f.chi, string(f.ana), true))
+	_, err := f.Sharing.Decide(ctx, f.chi, items[0].ID, sharingdomain.ShareBlock)
+	must(t, err)
+	people, err := f.Sharing.People(ctx, f.chi)
+	must(t, err)
+	if len(people.Contacts) != 0 || len(people.Blocked) != 1 {
+		t.Fatalf("blocking via the share kept the contact: %+v", people)
+	}
+	_, err = f.Sharing.Undo(ctx, f.chi, items[0].ID)
+	must(t, err)
+	people, err = f.Sharing.People(ctx, f.chi)
+	must(t, err)
+	if len(people.Contacts) != 0 || len(people.Blocked) != 0 {
+		t.Fatalf("undo brought back the contact or block: %+v", people)
+	}
+}
+
+// A declined or blocked share does not pass for visible: its title, content
+// and files stay hidden, while Undo still brings it back.
+func TestHiddenShareDoesNotLeakTitleOrContent(t *testing.T) {
+	f := setup(t)
+	f.send(t, "@bao")
+	items := f.shared(t, f.bao)
+	_, err := f.Sharing.Decide(ctx, f.bao, items[0].ID, sharingdomain.ShareDecline)
+	must(t, err)
+	assertShareHidden(t, f, f.bao, items[0].ID)
+	_, err = f.Sharing.Undo(ctx, f.bao, items[0].ID)
+	must(t, err)
+	if back := f.shared(t, f.bao); len(back) != 1 {
+		t.Fatalf("undo brings the declined share back: %+v", back)
+	}
+	_, err = f.Sharing.Decide(ctx, f.bao, items[0].ID, sharingdomain.ShareBlock)
+	must(t, err)
+	assertShareHidden(t, f, f.bao, items[0].ID)
+	_, err = f.Sharing.Undo(ctx, f.bao, items[0].ID)
+	must(t, err)
+}
+
+func assertShareHidden(t *testing.T, f *fixture, owner kernel.OwnerID, id string) {
+	t.Helper()
+	if _, err := f.Sharing.SharedTitle(ctx, owner, id); !kernel.Is(err, kernel.KindNotFound) {
+		t.Fatalf("title of a hidden share: %v", err)
+	}
+	if _, err := f.Sharing.SharedCopy(ctx, owner, id); !kernel.Is(err, kernel.KindNotFound) {
+		t.Fatalf("content of a hidden share: %v", err)
+	}
+	if _, err := f.Sharing.SharedFile(ctx, owner, id, f.file.SHA256); !kernel.Is(err, kernel.KindNotFound) {
+		t.Fatalf("file of a hidden share: %v", err)
+	}
+}
+
 // Block and report hides everything the sender sent, tells the admins
 // with a snapshot, and a later send fails quietly (R61, R66, R71).
 func TestBlockAndReport(t *testing.T) {

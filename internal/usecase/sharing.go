@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/notifydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
@@ -27,6 +28,8 @@ type NotifyPorts struct {
 	Sharing *sharing.Service
 	// Access tells whether the sign-in a push device came from still holds.
 	Access *access.Service
+	// Events reads the stored log for catching up after lag.
+	Events eventlogdomain.Reader
 	Clock  kernel.Clock
 	Log    *slog.Logger
 }
@@ -34,8 +37,8 @@ type NotifyPorts struct {
 // NewNotify builds notifications and push.
 func NewNotify(p NotifyPorts) *notify.Service {
 	return notify.NewService(notify.Deps{Repo: p.Repo, Senders: p.Push.Senders, Describe: Describer(p.Library, p.Sharing), Counter: p.Library,
-		Clock: p.Clock, Log: p.Log, VAPIDPublicKey: p.Push.VAPIDPublicKey, RelayURL: p.Push.RelayURL, RelayServer: p.Push.RelayServer,
-		SignIns: p.Access})
+		Events: p.Events, Clock: p.Clock, Log: p.Log, VAPIDPublicKey: p.Push.VAPIDPublicKey, RelayURL: p.Push.RelayURL,
+		RelayServer: p.Push.RelayServer, SignIns: p.Access})
 }
 
 // NewLegal builds reports, takedowns and the terms people accept.

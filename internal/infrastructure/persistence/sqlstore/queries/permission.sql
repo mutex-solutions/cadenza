@@ -52,6 +52,14 @@ SELECT * FROM grants
 WHERE owner_id = sqlc.arg(owner_id) AND (CAST(sqlc.arg(artifact_id) AS TEXT) = '' OR artifact_id = sqlc.arg(artifact_id))
 ORDER BY created_at, id;
 
+-- name: ReplyGrantsFor :many
+SELECT * FROM grants
+WHERE owner_id = sqlc.arg(owner_id) AND origin = 'reply' AND reply_id = sqlc.arg(reply_id)
+ORDER BY created_at, id;
+
+-- name: DeleteReplyGrantsFor :exec
+DELETE FROM grants WHERE owner_id = sqlc.arg(owner_id) AND origin = 'reply' AND reply_id = sqlc.arg(reply_id);
+
 -- name: CreateAccessRequest :exec
 INSERT INTO access_requests (id, owner_id, artifact_id, session_id, machine_id, reason, status, created_at, expires_at, decided_at)
 VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(artifact_id), sqlc.arg(session_id), sqlc.arg(machine_id), sqlc.arg(reason),
@@ -174,6 +182,21 @@ DELETE FROM grants
 WHERE grants.owner_id = sqlc.arg(owner_id) AND ((grants.scope = 'machine' AND grants.subject_id = sqlc.arg(machine_id))
   OR (grants.scope = 'session' AND grants.subject_id IN
     (SELECT s.id FROM agent_sessions s WHERE s.owner_id = grants.owner_id AND s.machine_id = sqlc.arg(machine_id))));
+
+-- MachineRules lists artifact rules naming a machine that is removed next.
+-- Hidden is kept when the rule is cleared: it is the owner's separate choice.
+-- name: MachineRules :many
+SELECT artifact_id FROM artifact_access
+WHERE owner_id = sqlc.arg(owner_id) AND rule = 'machine' AND machine_id = sqlc.arg(machine_id)
+ORDER BY artifact_id;
+
+-- name: DeleteDefaultMachineRules :exec
+DELETE FROM artifact_access
+WHERE owner_id = sqlc.arg(owner_id) AND rule = 'machine' AND machine_id = sqlc.arg(machine_id) AND hidden = 0;
+
+-- name: ResetMachineRules :exec
+UPDATE artifact_access SET rule = 'follow', machine_id = ''
+WHERE owner_id = sqlc.arg(owner_id) AND rule = 'machine' AND machine_id = sqlc.arg(machine_id);
 
 -- name: MachineOpenRequests :many
 SELECT id, artifact_id, session_id FROM access_requests

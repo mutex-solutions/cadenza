@@ -2,11 +2,13 @@ package storetest
 
 import (
 	"context"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
@@ -21,7 +23,7 @@ var at = time.Date(2026, 12, 15, 9, 0, 0, 0, time.UTC)
 // Hosts and host keys round-trip, and a key is found by its hash alone.
 func testShareHosts(t *testing.T, s Store) {
 	ctx, st := context.Background(), sharingOf(t, s)
-	h, err := sharingdomain.NewHost("o1", "", "https://cadenza.mutex.solutions", sharingdomain.PrefixHostKey+"abc", at)
+	h, err := sharingdomain.NewHost("o1", "", "https://cadenza.mutex.solutions", sharingdomain.PrefixHostKey+"abc", at, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,16 +58,13 @@ func testShareHosts(t *testing.T, s Store) {
 func testCopies(t *testing.T, s Store) {
 	ctx, st := context.Background(), sharingOf(t, s)
 	content := sharing.CopyContent{Title: "Checkout", Kind: "post", Version: 2, Summary: "hi"}
-	c, err := sharing.NewCopy("mai", sharingdomain.AudiencePerson, content, sharing.CopyOrigin{ArtifactID: "t_1", Version: 2}, at)
+	c, err := sharing.NewCopy(owner, sharingdomain.AudiencePerson, content, sharing.CopyOrigin{ArtifactID: "t_1", Version: 2}, at)
 	if err != nil {
 		t.Fatal(err)
 	}
 	must(t, st.CreateCopy(ctx, c))
 	must(t, st.CreateRecipient(ctx, sharingdomain.NewRecipient(c.ID, "bao", sharingdomain.AsRequest, false, at)))
-	sent := sharingdomain.NewSent(sharingdomain.Original{Owner: "mai", ArtifactID: "t_1", Title: "Checkout", Version: 2}, sharingdomain.AudiencePerson, true, at)
-	sent.CopyID, sent.Recipient = c.ID, "bao"
-	must(t, st.CreateSent(ctx, sent))
-
+	sent := createDueSent(t, s, c)
 	rows, err := st.ListShared(ctx, "bao", "")
 	if err != nil || len(rows) != 1 || rows[0].Copy.Content.Title != "Checkout" || rows[0].Recipient.State != sharingdomain.ShareRequest {
 		t.Fatalf("shared: %+v %v", rows, err)
@@ -73,17 +72,42 @@ func testCopies(t *testing.T, s Store) {
 	if rows, _ := st.ListShared(ctx, "bao", "someone-else"); len(rows) != 0 {
 		t.Fatalf("filtered by another sender: %+v", rows)
 	}
-	auto, err := st.ListAutoSync(ctx, 10)
-	if err != nil || len(auto) != 1 || auto[0].ID != sent.ID {
-		t.Fatalf("auto sync: %+v %v", auto, err)
-	}
-	if n, err := st.CountPersonCopiesSince(ctx, "mai", at); err != nil || n != 1 {
+	checkDueCursor(t, st, sent)
+	if n, err := st.CountPersonCopiesSince(ctx, owner, at); err != nil || n != 1 {
 		t.Fatalf("count: %d %v", n, err)
 	}
-	if to, err := st.ListSentTo(ctx, "mai", "bao"); err != nil || len(to) != 1 {
+	if to, err := st.ListSentTo(ctx, owner, "bao"); err != nil || len(to) != 1 {
 		t.Fatalf("sent to: %+v %v", to, err)
 	}
 	removeCopy(t, st, c, sent)
+}
+
+// createDueSent stores a sent copy whose original is two posts ahead of it.
+func createDueSent(t *testing.T, s Store, c *sharing.Copy) *sharingdomain.Sent {
+	t.Helper()
+	mID, sID := seed(t, s)
+	th := library.NewThread(library.Actor{Owner: owner, SessionID: sID, MachineID: mID}, "Checkout", t0)
+	must(t, s.Library().CreateThread(ctx, th))
+	for i := 1; i <= 2; i++ {
+		must(t, s.Library().CreatePost(ctx, &library.Post{ID: "p_auto_" + string(rune('0'+i)), Owner: owner, ThreadID: th.ID,
+			Seq: i, Title: "v", SessionID: sID, RetryID: "auto" + string(rune('0'+i)), CreatedAt: t0}))
+	}
+	sent := sharingdomain.NewSent(sharingdomain.Original{Owner: owner, ArtifactID: th.ID, Title: "Checkout", Version: 1},
+		sharingdomain.AudiencePerson, true, at)
+	sent.CopyID, sent.Recipient = c.ID, "bao"
+	must(t, s.Sharing().CreateSent(ctx, sent))
+	return sent
+}
+
+func checkDueCursor(t *testing.T, st sharing.Store, sent *sharingdomain.Sent) {
+	t.Helper()
+	auto, err := st.ListAutoSync(ctx, time.Time{}, "", 10)
+	if err != nil || len(auto) != 1 || auto[0].ID != sent.ID {
+		t.Fatalf("auto sync: %+v %v", auto, err)
+	}
+	if page, err := st.ListAutoSync(ctx, sent.UpdatedAt, sent.ID, 10); err != nil || len(page) != 0 {
+		t.Fatalf("after the cursor: %+v %v", page, err)
+	}
 }
 
 // removeCopy removes a held copy and what was sent: neither is shared nor
@@ -97,7 +121,7 @@ func removeCopy(t *testing.T, st sharing.Store, c *sharing.Copy, sent *sharingdo
 	}
 	sent.Remove(at)
 	must(t, st.UpdateSent(ctx, sent))
-	if auto, _ := st.ListAutoSync(ctx, 10); len(auto) != 0 {
+	if auto, _ := st.ListAutoSync(ctx, time.Time{}, "", 10); len(auto) != 0 {
 		t.Fatalf("a removed copy still syncs: %+v", auto)
 	}
 	bySlug, err := st.GetCopyBySlug(ctx, c.Slug)
@@ -117,9 +141,6 @@ func testPeople(t *testing.T, s Store) {
 		t.Fatalf("a taken handle: %v", err)
 	}
 	must(t, st.SaveProfile(ctx, sharingdomain.Profile{Owner: "bao", WhoCanSend: sharingdomain.SendersApprove})) // no handle yet: no clash
-	if p, err := st.ProfileByEmail(ctx, "mai@example.com"); err != nil || p.Owner != "mai" {
-		t.Fatalf("by email: %+v %v", p, err)
-	}
 	must(t, st.AddContact(ctx, "bao", "mai", at))
 	must(t, st.AddContact(ctx, "bao", "mai", at))
 	must(t, st.AddBlock(ctx, "bao", "eve", at))
@@ -151,6 +172,64 @@ func testShareInvites(t *testing.T, s Store) {
 	}
 	if n, _ := st.CountShareInvitesSince(ctx, "mai", at); n != 1 {
 		t.Fatalf("invites counted: %d", n)
+	}
+}
+
+// Concurrent claims of one share invite: the conditional update lets exactly
+// one win; every other claim is not found. On Postgres the updates really
+// run side by side; on SQLite they queue on its one writer.
+func testShareInviteClaimRace(t *testing.T, s Store) {
+	const claims = 12
+	st := sharingOf(t, s)
+	content := sharing.CopyContent{Title: "Checkout", Kind: "post", Version: 1}
+	c, err := sharing.NewCopy("mai", sharingdomain.AudiencePerson, content, sharing.CopyOrigin{ArtifactID: "t_1", Version: 1}, at)
+	must(t, err)
+	must(t, st.CreateCopy(ctx, c))
+	inv, token := sharingdomain.NewInvite("mai", "race@example.com", c.ID, at)
+	must(t, st.CreateShareInvite(ctx, inv))
+	hash := kernel.HashSecret(token)
+
+	ready := make(chan struct{}, claims)
+	start := make(chan struct{})
+	errs := make([]error, claims)
+	var wg sync.WaitGroup
+	for i := range claims {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			got, err := st.ShareInviteByHash(ctx, hash)
+			if err != nil {
+				errs[i] = err
+				ready <- struct{}{}
+				return
+			}
+			ready <- struct{}{}
+			<-start
+			claimed := at.Add(time.Duration(i) * time.Second)
+			got.ClaimedAt = &claimed
+			errs[i] = st.UpdateShareInvite(ctx, got)
+		}()
+	}
+	for range claims {
+		<-ready
+	}
+	close(start)
+	wg.Wait()
+
+	won := 0
+	for i, err := range errs {
+		switch {
+		case err == nil:
+			won++
+		case !kernel.Is(err, kernel.KindNotFound):
+			t.Fatalf("claim %d: %v", i, err)
+		}
+	}
+	if won != 1 {
+		t.Fatalf("%d claims won, want exactly one", won)
+	}
+	if got, err := st.ShareInviteByHash(ctx, hash); err != nil || got.ClaimedAt == nil {
+		t.Fatalf("the invite is claimed: %+v %v", got, err)
 	}
 }
 

@@ -50,8 +50,9 @@ type CopyRepo interface {
 	ListSent(ctx context.Context, owner kernel.OwnerID, artifactID string) ([]sharingdomain.Sent, error)
 	// ListSentTo lists the copies an owner sent to one person here.
 	ListSentTo(ctx context.Context, owner, recipient kernel.OwnerID) ([]sharingdomain.Sent, error)
-	// ListAutoSync lists every owner's copies kept in sync and not removed.
-	ListAutoSync(ctx context.Context, limit int) ([]sharingdomain.Sent, error)
+	// ListAutoSync lists copies kept in sync, not removed and behind their
+	// original, after the (updated_at, id) cursor, oldest first.
+	ListAutoSync(ctx context.Context, afterUpdatedAt time.Time, afterID string, limit int) ([]sharingdomain.Sent, error)
 	// CountPersonCopiesSince counts the copies an owner sent to people here since a time.
 	CountPersonCopiesSince(ctx context.Context, owner kernel.OwnerID, since time.Time) (int, error)
 
@@ -81,7 +82,6 @@ type PeopleRepo interface {
 	// SaveProfile stores p; a Conflict error if another account has its handle.
 	SaveProfile(ctx context.Context, p sharingdomain.Profile) error
 	ProfileByHandle(ctx context.Context, handle string) (sharingdomain.Profile, error)
-	ProfileByEmail(ctx context.Context, email string) (sharingdomain.Profile, error)
 
 	AddContact(ctx context.Context, owner, person kernel.OwnerID, at time.Time) error // already one: nothing changes
 	RemoveContact(ctx context.Context, owner, person kernel.OwnerID) error

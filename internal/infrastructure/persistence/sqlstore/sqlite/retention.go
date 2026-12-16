@@ -95,8 +95,8 @@ func (r *repo) PurgeArtifact(ctx context.Context, owner kernel.OwnerID, id strin
 	return r.forgetUnused(ctx, o, shas)
 }
 
-// forgetUnused drops the owner's record of each file no artifact or draft
-// uses any more, and returns those files.
+// forgetUnused drops the owner's record of each file no artifact, draft or
+// held copy uses any more, and returns those files.
 func (r *repo) forgetUnused(ctx context.Context, owner string, shas []string) ([]string, error) {
 	var gone []string
 	for _, sha := range shas {

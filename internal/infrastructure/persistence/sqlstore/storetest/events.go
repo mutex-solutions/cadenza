@@ -160,7 +160,7 @@ func testTransactions(t *testing.T, s Store) {
 		t.Fatal("rolled-back event was kept")
 	}
 	must(t, s.Access().InTx(ctx, func(tx access.Repo) error {
-		return tx.SaveOwner(ctx, &accessdomain.Owner{ID: owner, PasswordHash: "h", CreatedAt: t0})
+		return tx.CreateOwner(ctx, &accessdomain.Owner{ID: owner, PasswordHash: "h", CreatedAt: t0})
 	}))
 	if _, err := s.Access().GetOwner(ctx); err != nil {
 		t.Fatal("committed owner missing")
@@ -191,6 +191,7 @@ func testEvents(t *testing.T, s Store) {
 	if len(got) != 2 || got[0].Seq != seqs[2] || got[0].ThreadID != "t_1" || got[0].SessionID != "s" || !got[0].At.Equal(t0.Add(2*time.Hour)) {
 		t.Fatalf("ListEvents: %+v", got)
 	}
+	checkEventsAfter(t, ev, seqs)
 	latest, _ := ev.LatestSeq(ctx, owner)
 	oldest, _ := ev.OldestSeq(ctx, owner)
 	if latest != seqs[4] || oldest != seqs[0] {
@@ -203,5 +204,14 @@ func testEvents(t *testing.T, s Store) {
 	}
 	if oldest, _ = ev.OldestSeq(ctx, owner); oldest != seqs[2] {
 		t.Fatalf("oldest after prune %d", oldest)
+	}
+}
+
+func checkEventsAfter(t *testing.T, ev eventlogdomain.Reader, seqs []int64) {
+	t.Helper()
+	all, err := ev.ListEventsAfter(ctx, seqs[1], 10)
+	must(t, err)
+	if len(all) != 4 || all[0].Seq != seqs[2] || all[2].Seq != seqs[4] || all[3].Owner != "o_other" {
+		t.Fatalf("ListEventsAfter: %+v", all)
 	}
 }

@@ -46,6 +46,9 @@ type Store interface {
 	// ClaimWriter makes this process the database's only writer (the live
 	// event bus orders events in one process), until release.
 	ClaimWriter(ctx context.Context) (release func() error, err error)
+	// WriterLost delivers an error if the active claim is lost while running
+	// (Postgres); nil when the claim cannot be lost.
+	WriterLost() <-chan error
 	Close() error
 }
 
@@ -54,6 +57,8 @@ type Store interface {
 type Database struct {
 	Store   Store
 	Release func() error
+	// Lost delivers an error if the writer claim is lost while the server runs.
+	Lost <-chan error
 }
 
 // Close gives up the claim on the database and releases it.
@@ -73,7 +78,7 @@ func OpenDatabase(ctx context.Context, s Settings, wrap sqlstore.DriverWrapper, 
 		st.Close()
 		return nil, nil, err
 	}
-	db := &Database{Store: st, Release: release}
+	db := &Database{Store: st, Release: release, Lost: st.WriterLost()}
 	return db, func() { _ = db.Close() }, nil
 }
 

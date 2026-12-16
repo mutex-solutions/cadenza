@@ -51,6 +51,11 @@ describe("the push relay", () => {
     expect(n).toEqual({ title: "An agent asks a question", url: "/a/t_1", badge: 2 });
     expect(JSON.stringify(n)).not.toContain("launch");
     expect(relayNotification({ kind: "device" }).url).toBe("/settings");
+    expect(relayNotification({ kind: "shared", id: "c_1", badge: "0" })).toEqual({
+      title: "Someone shared something with you",
+      url: "/shared",
+      badge: 0,
+    });
     expect(relayNotification({ kind: "review", id: "t_2", badge: "4" }).badge).toBe(4);
     expect(relayNotification({ kind: "x", id: "../evil", badge: -1 })).toEqual({ title: "Cadenza", url: "/", badge: null });
   });

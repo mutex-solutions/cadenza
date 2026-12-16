@@ -70,7 +70,8 @@ func (r *Relay) handles(w http.ResponseWriter, req *http.Request) {
 		http.Error(w, "bad handle request", http.StatusBadRequest)
 		return
 	}
-	h, err := Seal(r.key, Sealed{Platform: in.Platform, Token: in.Token, Server: in.Server})
+	now := r.now().Unix()
+	h, err := Seal(r.key, Sealed{Platform: in.Platform, Token: in.Token, Server: in.Server, Iat: now, Exp: now + relaypush.HandleTTLSeconds})
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -99,6 +100,10 @@ func (r *Relay) push(w http.ResponseWriter, req *http.Request) {
 	sealed, err := Open(r.key, p.Handle)
 	if err != nil || sealed.Server != server {
 		http.Error(w, "handle not made for this server", http.StatusForbidden)
+		return
+	}
+	if sealed.Exp <= r.now().Unix() {
+		http.Error(w, "handle expired", http.StatusForbidden)
 		return
 	}
 	r.mu.Lock()

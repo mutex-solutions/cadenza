@@ -17,7 +17,7 @@ import (
 func (e *Env) wireSharing() {
 	e.Sharing = sharing.NewService(sharing.Deps{Store: e.Store.Sharing(), Artifacts: e.Library, Files: e.Files,
 		Remote: hostclient.New(nil, "test"), Renderer: Markdown{}, Mailer: e.Mail, Accounts: e.Accounts, Clock: e.Clock,
-		Publisher: e.Bus, BaseURL: e.BaseURL, Invites: sharingdomain.InviteRules{}})
+		Publisher: e.Bus, BaseURL: e.BaseURL, Invites: sharingdomain.InviteRules{}, AllowLoopback: true})
 }
 
 // Person makes another account on this server (Public mode) with a handle

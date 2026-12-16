@@ -68,6 +68,10 @@ func Run(t *testing.T, open func(t *testing.T) Store) {
 		"Mutes":                 testMutes,
 		"ArtifactFiles":         testArtifactFiles,
 		"RevokedSessions":       testRevokedSessions,
+		"SetupRace":             testSetupRace,
+		"ResetPasswordRace":     testResetPasswordRace,
+		"MintSessionRace":       testMintSessionRace,
+		"RemoveMachineRules":    testRemoveMachineClearsRules,
 		"RequestRace":           testRequestRace,
 		"SubjectLive":           testSubjectLive,
 		"TouchKeepsEnds":        testTouchKeepsEnds,
@@ -87,6 +91,7 @@ func Run(t *testing.T, open func(t *testing.T) Store) {
 		"Drafts":                testDrafts,
 		"DeletedArtifacts":      testDeletedArtifacts,
 		"ReplyArtifacts":        testReplyArtifacts,
+		"DeleteReplyGrants":     testDeleteReplyGrants,
 		"OwnerChangeRaces":      testOwnerChangeRaces,
 		"NothingOutlivesDelete": testNothingOutlivesADelete,
 		"DeleteRaces":           testDeleteRaces,
@@ -108,6 +113,7 @@ func Run(t *testing.T, open func(t *testing.T) Store) {
 		"Copies":                testCopies,
 		"People":                testPeople,
 		"ShareInvites":          testShareInvites,
+		"ShareInviteClaimRace":  testShareInviteClaimRace,
 		"PublishRequests":       testPublishRequests,
 	}
 	for name, fn := range tests {

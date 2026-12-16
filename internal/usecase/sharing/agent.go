@@ -91,7 +91,9 @@ func (s *Service) PublishRequests(ctx context.Context, owner kernel.OwnerID) (Pu
 }
 
 // DecidePublish answers an agent's publish or send request. Allowed, it
-// goes out under the owner's name, "sent by" the agent (R41).
+// goes out under the owner's name, "sent by" the agent (R41). The request
+// is marked allowed only once the copy went out, so a failed publish or
+// send leaves it open to try again.
 func (s *Service) DecidePublish(ctx context.Context, owner kernel.OwnerID, id, decision string) (AgentShareOutput, error) {
 	req, err := s.d.Store.GetPublishRequest(ctx, owner, id)
 	if kernel.Is(err, kernel.KindNotFound) {
@@ -103,16 +105,27 @@ func (s *Service) DecidePublish(ctx context.Context, owner kernel.OwnerID, id, d
 	if err := req.Decide(decision, s.d.Clock.Now()); err != nil {
 		return AgentShareOutput{}, err
 	}
-	err = s.tx(ctx, func(r Repo, rec *recorder) error {
+	if req.Status == sharingdomain.RequestDenied {
+		return AgentShareOutput{Status: req.Status}, s.recordDecision(ctx, owner, req)
+	}
+	out, err := s.carryOut(ctx, req)
+	if err != nil {
+		return AgentShareOutput{}, err
+	}
+	if err := s.recordDecision(ctx, owner, req); err != nil {
+		return AgentShareOutput{}, err
+	}
+	return out, nil
+}
+
+// recordDecision stores the request's answer and appends its event.
+func (s *Service) recordDecision(ctx context.Context, owner kernel.OwnerID, req *sharingdomain.PublishRequest) error {
+	return s.tx(ctx, func(r Repo, rec *recorder) error {
 		if err := r.UpdatePublishRequest(ctx, req); err != nil {
 			return err
 		}
 		return rec.add(ctx, owner, sharingdomain.EventPublishDecided, req.ArtifactID, req.ID, req.DecidedAt)
 	})
-	if err != nil || req.Status == sharingdomain.RequestDenied {
-		return AgentShareOutput{Status: req.Status}, err
-	}
-	return s.carryOut(ctx, req)
 }
 
 // carryOut publishes or sends what the owner allowed.

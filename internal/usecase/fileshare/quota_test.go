@@ -13,6 +13,18 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
+// incompressible makes data that the export ZIP cannot shrink much.
+func incompressible(n int) []byte {
+	b := make([]byte, n)
+	seed := []byte{1, 2, 3}
+	for i := 0; i < n; i += 32 {
+		sum := sha256.Sum256(append(seed, byte(i/32)))
+		copy(b[i:], sum[:])
+		seed = sum[:]
+	}
+	return b
+}
+
 // sharedServer is a Public server whose file sharing knows the accounts'
 // quotas, as the real one does.
 func sharedServer(t *testing.T) *side {
@@ -66,6 +78,49 @@ func TestOpeningAFileCountsAgainstTheQuota(t *testing.T) {
 	}
 	if u, _ := mai.Accounts.Usage(ctx, bob); u.Bytes < 2<<20 {
 		t.Fatalf("the opened files count as the owner's: %d bytes", u.Bytes)
+	}
+}
+
+// Exporting stores a packed .cadenza file as one of the owner's files, so
+// it counts against the same storage quota as opening one.
+func TestExportCountsAgainstTheQuota(t *testing.T) {
+	s := sharedServer(t)
+	bob, _ := s.Member(t, "bob@example.com", account.RoleMember)
+	big := uploadAs(t, s, bob, "data.bin", media.TypeOctetStream, incompressible(2<<20))
+	up, err := s.Library.Upload(ctx, bob, library.UploadArtifactInput{Title: "Data", Files: []media.FileRef{big}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, err := s.Accounts.Usage(ctx, bob)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Accounts.SetQuota(ctx, s.owner, bob, account.QuotaInput{MaxBytes: 1 << 20}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.share.Export(ctx, bob, up.ArtifactID, fileshare.ExportFileInput{}); !kernel.Is(err, kernel.KindForbidden) {
+		t.Fatalf("export over the quota: %v", err)
+	}
+	afterBlocked, err := s.Accounts.Usage(ctx, bob)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if afterBlocked.Bytes != before.Bytes {
+		t.Fatalf("a refused export stored bytes: %d -> %d", before.Bytes, afterBlocked.Bytes)
+	}
+	if err := s.Accounts.SetQuota(ctx, s.owner, bob, account.QuotaInput{MaxBytes: 10 << 20}); err != nil {
+		t.Fatal(err)
+	}
+	out, err := s.share.Export(ctx, bob, up.ArtifactID, fileshare.ExportFileInput{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	afterAllowed, err := s.Accounts.Usage(ctx, bob)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if afterAllowed.Bytes < before.Bytes+out.File.Size {
+		t.Fatalf("the exported file was not counted: %d, want at least %d", afterAllowed.Bytes, before.Bytes+out.File.Size)
 	}
 }
 

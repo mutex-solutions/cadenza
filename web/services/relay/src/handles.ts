@@ -1,8 +1,11 @@
 import { decode, encode, utf8 } from "./b64.ts";
 
-/** What a handle seals: a phone's native push token and the server it is for. */
-export type Sealed = { p: Platform; t: string; s: string };
+/** What a handle seals: a phone's native push token, the server it is for, and its lifetime (Unix seconds). */
+export type Sealed = { p: Platform; t: string; s: string; iat: number; exp: number };
 export type Platform = "fcm" | "apns";
+
+/** How long a handle works: 90 days (relaypush.HandleTTLSeconds). */
+export const HANDLE_TTL_SECONDS = 90 * 24 * 60 * 60;
 
 const AAD = utf8("cadenza-relay-handle-v1");
 
@@ -29,8 +32,17 @@ export async function open(key: CryptoKey, handle: string): Promise<Sealed | nul
     const raw = decode(handle);
     if (raw.length < 12 + 16) return null;
     const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: raw.slice(0, 12), additionalData: AAD }, key, raw.slice(12));
-    const s = JSON.parse(new TextDecoder().decode(plain)) as Sealed;
-    return (s.p === "fcm" || s.p === "apns") && typeof s.t === "string" && typeof s.s === "string" ? s : null;
+    const s = JSON.parse(new TextDecoder().decode(plain)) as Partial<Sealed>;
+    const valid =
+      (s.p === "fcm" || s.p === "apns") &&
+      typeof s.t === "string" &&
+      typeof s.s === "string" &&
+      typeof s.iat === "number" &&
+      Number.isInteger(s.iat) &&
+      typeof s.exp === "number" &&
+      Number.isInteger(s.exp) &&
+      s.exp > s.iat;
+    return valid ? (s as Sealed) : null;
   } catch {
     return null; // tampered, made with another key, or not base64url
   }

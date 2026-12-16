@@ -35,11 +35,27 @@ func TestServesAppWithFallback(t *testing.T) {
 	if r := get(h, "GET", "/favicon.ico"); r.Code != 404 {
 		t.Fatal("missing files with extensions must 404")
 	}
-	if r := get(h, "POST", "/"); r.Code != 405 {
-		t.Fatal("POST must be refused")
+	if r := get(h, "POST", "/"); r.Code != 405 || r.Header().Get("Allow") != "GET, HEAD" {
+		t.Fatalf("POST: %d, Allow %q; want 405 with Allow: GET, HEAD", r.Code, r.Header().Get("Allow"))
 	}
 	if r := get(h, "GET", "/manifest.webmanifest"); r.Code != 200 {
 		t.Fatal("root files must be served")
+	}
+}
+
+func TestAssetsFolderAndGitkeepAreNotServed(t *testing.T) {
+	h := handler(fstest.MapFS{
+		"index.html":      {Data: []byte("<html>app</html>")},
+		"assets/app-1.js": {Data: []byte("js")},
+		".gitkeep":        {Data: []byte("keep")},
+	})
+	for _, p := range []string{"/assets", "/assets/", "/assets//", "/.gitkeep"} {
+		if r := get(h, "GET", p); r.Code != 404 {
+			t.Errorf("%s: %d, want 404", p, r.Code)
+		}
+	}
+	if r := get(h, "GET", "/assets/app-1.js"); r.Code != 200 || r.Body.String() != "js" {
+		t.Errorf("/assets/app-1.js: %d %q", r.Code, r.Body)
 	}
 }
 

@@ -18,7 +18,7 @@ func TestDescribeShared(t *testing.T) {
 	d := usecase.Describer(f.Library, f.Sharing)
 	info, err := d.Describe(ctx, eventlogdomain.Event{Owner: f.bao, Kind: eventlogdomain.EventCopyShared, RefID: id})
 	must(t, err)
-	if info.Agent != "ana" || info.Title != "Plan" {
+	if info.Agent != "ana" || info.Title != "Plan" || info.ThreadID != "" {
 		t.Fatalf("info %+v", info)
 	}
 	_, err = f.Sharing.DescribeShared(ctx, f.chi, id)

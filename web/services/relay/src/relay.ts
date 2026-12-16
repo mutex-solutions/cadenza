@@ -1,5 +1,5 @@
 import { encode, utf8 } from "./b64.ts";
-import { open, seal, type Platform, type Sealed } from "./handles.ts";
+import { HANDLE_TTL_SECONDS, open, seal, type Platform, type Sealed } from "./handles.ts";
 import { MAX_BODY, parse, verify } from "./push.ts";
 import type { Send } from "./upstream.ts";
 
@@ -47,7 +47,8 @@ async function handles(req: Request, d: Deps): Promise<Response> {
   if (typeof body?.token !== "string" || !body.token || body.token.length > 4096) return answer(400, { error: "token is required" });
   if (typeof body.server !== "string" || !SERVER_ID.test(body.server))
     return answer(400, { error: "server must be the server's relay id" });
-  return answer(200, { handle: await seal(d.key, { p: platform, t: body.token, s: body.server }) });
+  const iat = Math.floor(d.now() / 1000);
+  return answer(200, { handle: await seal(d.key, { p: platform, t: body.token, s: body.server, iat, exp: iat + HANDLE_TTL_SECONDS }) });
 }
 
 /** POST /v1/push: a server's signed signal, forwarded to Apple or Google. */
@@ -56,10 +57,12 @@ async function push(req: Request, d: Deps): Promise<Response> {
   if (body.length > MAX_BODY) return answer(413, { error: "push too large" });
   const server = await verify(req.headers.get("cadenza-key"), req.headers.get("cadenza-signature"), body);
   if (!server) return answer(401, { error: "bad signature" });
-  const p = parse(body, Math.floor(d.now() / 1000));
+  const now = Math.floor(d.now() / 1000);
+  const p = parse(body, now);
   if (!p) return answer(400, { error: "bad push: only v, handle, kind, id, badge and ts are allowed, ts within 5 minutes" });
   const sealed = await open(d.key, p.handle);
   if (!sealed || sealed.s !== server) return answer(403, { error: "handle not made for this server" });
+  if (sealed.exp <= now) return answer(403, { error: "handle expired" });
   const send = d.send[sealed.p];
   if (!send) return answer(400, { error: "platform not served" });
   // Per phone, not per handle: anyone can seal the same token again, under

@@ -24,12 +24,13 @@ test("the signed-in web app on its own host makes changes", async ({ app, page }
   await app.open("a2");
   const ask = page.getByRole("region", { name: "Claude Code wants your OK" });
   const approve = ask.getByRole("button", { name: "Approve" });
-  const takeBack = page.getByRole("button", { name: "Take back" });
-  await expect(approve.or(takeBack)).toBeVisible();
-  if (await takeBack.isVisible()) await takeBack.click(); // an earlier run left it approved
+  const answered = page.getByRole("region", { name: "Your answer" });
+  const change = answered.getByRole("button", { name: "Change" });
+  await expect(approve.or(change)).toBeVisible();
+  if (await change.isVisible()) await change.click(); // an earlier run left it approved
   await approve.click();
-  await expect(page.getByText("You approved")).toBeVisible();
-  await takeBack.click();
+  await expect(app.toast("Approved. Sent to Claude Code")).toBeVisible();
+  await change.click();
   await expect(ask.getByRole("button", { name: "Approve" })).toBeVisible();
 });
 

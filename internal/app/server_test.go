@@ -2,12 +2,19 @@ package app
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/notify"
 )
 
 func env(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
@@ -127,5 +134,103 @@ func TestRunStopsOnCancel(t *testing.T) {
 	cancel()
 	if err := <-done; err != nil {
 		t.Fatal(err)
+	}
+}
+
+// blockingSender holds one notification send until released, so the test
+// can observe that Run waits for its worker before returning.
+type blockingSender struct {
+	started chan struct{}
+	release chan struct{}
+}
+
+func (b *blockingSender) Provider() string { return notify.ProviderWebPush }
+
+func (b *blockingSender) Send(context.Context, json.RawMessage, notify.Message) (notify.Result, error) {
+	close(b.started)
+	<-b.release
+	return notify.Result{}, nil
+}
+
+type zeroNeeds struct{}
+
+func (zeroNeeds) NeedsYou(context.Context, kernel.OwnerID) (int, error) { return 0, nil }
+
+type fixedSeq int64
+
+func (s fixedSeq) AppendEvent(_ context.Context, e *eventlogdomain.Event) error {
+	e.Seq = int64(s)
+	return nil
+}
+
+// Run must not return (and let main close the database) while a
+// notification worker is still finishing.
+func TestRunWaitsForNotificationWorkers(t *testing.T) {
+	s := newServer(t)
+	s.cfg.Addr = "127.0.0.1:0"
+	sender := &blockingSender{started: make(chan struct{}), release: make(chan struct{})}
+	svc := notify.NewService(notify.Deps{Repo: s.store.Notify(), Senders: []notify.Sender{sender}, Counter: zeroNeeds{},
+		Events: s.store.Events(), Clock: kernel.SystemClock{}, Log: s.log})
+	s.notify = svc
+	owner := kernel.OwnerID("o_worker_test")
+	if _, err := svc.Register(context.Background(), owner, "", notify.DeviceInput{Provider: notify.ProviderWebPush,
+		Token: json.RawMessage(`{"endpoint":"https://push.test/1"}`), Name: "Test"}); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- s.Run(ctx) }()
+	deadline := time.Now().Add(2 * time.Second)
+	for s.bus.Len() == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("notify never subscribed to the bus")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	batch := s.bus.Batch()
+	if _, err := batch.Append(ctx, fixedSeq(1), eventlogdomain.Event{Owner: owner, Kind: eventlogdomain.EventDeviceSignedIn}); err != nil {
+		t.Fatal(err)
+	}
+	batch.Commit()
+	select {
+	case <-sender.started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the notification worker never started its send")
+	}
+	cancel()
+	select {
+	case err := <-done:
+		t.Fatalf("Run returned before its worker stopped: %v", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(sender.release)
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Run did not return after its worker stopped")
+	}
+}
+
+func TestRunStopsWithTheWriterLossError(t *testing.T) {
+	s := newServer(t)
+	s.cfg.Addr = "127.0.0.1:0"
+	lost := make(chan error, 1)
+	s.writerLost = lost
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- s.Run(ctx) }()
+	want := errors.New("lost the database writer lock")
+	lost <- want
+	select {
+	case err := <-done:
+		if !errors.Is(err, want) {
+			t.Fatalf("Run returned %v, want %v", err, want)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Run did not stop after the writer lock was lost")
 	}
 }

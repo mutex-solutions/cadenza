@@ -1,9 +1,11 @@
 -- name: GetOwner :one
 SELECT * FROM owners ORDER BY created_at LIMIT 1;
 
--- name: UpsertOwner :exec
-INSERT INTO owners (id, password_hash, created_at) VALUES (sqlc.arg(id), sqlc.arg(password_hash), sqlc.arg(created_at))
-ON CONFLICT (id) DO UPDATE SET password_hash = excluded.password_hash;
+-- name: CreateOwner :exec
+INSERT INTO owners (id, password_hash, created_at) VALUES (sqlc.arg(id), sqlc.arg(password_hash), sqlc.arg(created_at));
+
+-- name: UpdateOwnerPassword :execrows
+UPDATE owners SET password_hash = sqlc.arg(password_hash) WHERE id = sqlc.arg(id);
 
 -- name: CreateWebSession :exec
 INSERT INTO web_sessions (token_hash, owner_id, created_at, expires_at, device_id)

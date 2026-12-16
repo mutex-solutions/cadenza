@@ -172,10 +172,6 @@ func (s *Service) findPerson(ctx context.Context, to string) (target, error) {
 	if err != nil {
 		return target{}, err
 	}
-	p, err := s.d.Store.ProfileByEmail(ctx, email)
-	if !kernel.Is(err, kernel.KindNotFound) {
-		return target{person: p}, err
-	}
 	a, err := s.d.Accounts.ByEmail(ctx, email)
 	if kernel.Is(err, kernel.KindNotFound) {
 		stopped, err := s.d.Accounts.InvitesStopped(ctx, email)
@@ -184,7 +180,7 @@ func (s *Service) findPerson(ctx context.Context, to string) (target, error) {
 	if err != nil {
 		return target{}, err
 	}
-	p, err = s.d.Store.GetProfile(ctx, a.ID)
+	p, err := s.d.Store.GetProfile(ctx, a.ID)
 	return target{person: p}, err
 }
 

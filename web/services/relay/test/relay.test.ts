@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { decode, encode, utf8 } from "../src/b64.ts";
-import { handleKey, open, seal } from "../src/handles.ts";
+import { HANDLE_TTL_SECONDS, handleKey, open, seal } from "../src/handles.ts";
 import { memoryLimiter } from "../src/limits.ts";
 import { serverId } from "../src/push.ts";
 import { handle, type Deps } from "../src/relay.ts";
@@ -14,7 +14,7 @@ const vector = JSON.parse(readFileSync(new URL("./vector.json", import.meta.url)
   signature: string;
   body: string;
   now: number;
-  expect: { p: string; t: string; s: string };
+  expect: { p: string; t: string; s: string; iat: number; exp: number };
   push: { kind: string; id: string };
 };
 
@@ -48,7 +48,13 @@ describe("push", () => {
     const pair = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])) as CryptoKeyPair;
     const pub = new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey));
     const r = await relay();
-    const h = await seal(await handleKey(vector.handle_key), { p: "fcm", t: "tok", s: await serverId(pub) });
+    const h = await seal(await handleKey(vector.handle_key), {
+      p: "fcm",
+      t: "tok",
+      s: await serverId(pub),
+      iat: vector.now,
+      exp: vector.now + HANDLE_TTL_SECONDS,
+    });
     const signed = async (body: object) => {
       const raw = utf8(JSON.stringify(body));
       const sig = new Uint8Array(await crypto.subtle.sign({ name: "Ed25519" }, pair.privateKey, raw));
@@ -72,6 +78,25 @@ describe("push", () => {
     expect(r.sent).toHaveLength(0);
   });
 
+  it("refuses an expired handle even when its push is signed", async () => {
+    const pair = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])) as CryptoKeyPair;
+    const pub = new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey));
+    const r = await relay();
+    const h = await seal(await handleKey(vector.handle_key), {
+      p: "fcm",
+      t: "tok",
+      s: await serverId(pub),
+      iat: vector.now - 100,
+      exp: vector.now - 1,
+    });
+    const body = JSON.stringify({ v: 1, handle: h, kind: "question", id: "t_1", badge: 0, ts: vector.now });
+    const raw = utf8(body);
+    const sig = new Uint8Array(await crypto.subtle.sign({ name: "Ed25519" }, pair.privateKey, raw));
+    const res = await r.call("/v1/push", body, { "cadenza-key": encode(pub), "cadenza-signature": encode(sig) });
+    expect(res.status).toBe(403);
+    expect(r.sent).toHaveLength(0);
+  });
+
   it("answers 410 when Apple or Google says the token is gone, and rate limits", async () => {
     const gone = await relay({ outcome: "gone" });
     expect((await gone.call("/v1/push", vector.body, vectorHeaders)).status).toBe(410);
@@ -91,7 +116,13 @@ describe("push limits", () => {
       // A new made-up server key and a fresh handle for the same phone each time.
       const pair = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])) as CryptoKeyPair;
       const pub = new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey));
-      const h = await seal(relayKey, { p: "fcm", t: "victim-phone", s: await serverId(pub) });
+      const h = await seal(relayKey, {
+        p: "fcm",
+        t: "victim-phone",
+        s: await serverId(pub),
+        iat: vector.now,
+        exp: vector.now + HANDLE_TTL_SECONDS,
+      });
       const raw = utf8(JSON.stringify({ v: 1, handle: h, kind: "question", id: "t_1", badge: 0, ts: vector.now }));
       const sig = new Uint8Array(await crypto.subtle.sign({ name: "Ed25519" }, pair.privateKey, raw));
       const res = await r.call("/v1/push", new TextDecoder().decode(raw), { "cadenza-key": encode(pub), "cadenza-signature": encode(sig) });
@@ -108,7 +139,13 @@ describe("handles", () => {
     const res = await r.call("/v1/handles", JSON.stringify({ platform: "apns", token: "native", server }));
     const { handle: h } = (await res.json()) as { handle: string };
     expect(h).not.toContain("native");
-    expect(await open(await handleKey(vector.handle_key), h)).toEqual({ p: "apns", t: "native", s: server });
+    expect(await open(await handleKey(vector.handle_key), h)).toEqual({
+      p: "apns",
+      t: "native",
+      s: server,
+      iat: vector.now,
+      exp: vector.now + HANDLE_TTL_SECONDS,
+    });
     expect(await open(await handleKey(encode(new Uint8Array(32))), h)).toBeNull();
     expect(decode(h).length).toBeGreaterThan(28);
   });

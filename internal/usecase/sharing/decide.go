@@ -10,7 +10,8 @@ import (
 
 // Decide answers a share request (R61). Always accept makes the sender a
 // contact and accepts their other requests; Block and report blocks them,
-// hides everything they sent and tells the admins (R71).
+// drops them as a contact, hides everything they sent and tells the admins
+// (R71). Undo lifts a block but never makes the sender a contact again.
 func (s *Service) Decide(ctx context.Context, owner kernel.OwnerID, id, decision string) (SharedItem, error) {
 	now := s.d.Clock.Now()
 	var row *Shared
@@ -56,6 +57,9 @@ func (s *Service) follow(ctx context.Context, r Repo, row *Shared, decision stri
 		if err := r.AddBlock(ctx, owner, sender, now); err != nil {
 			return err
 		}
+		if err := r.RemoveContact(ctx, owner, sender); err != nil {
+			return err
+		}
 		return s.eachFrom(ctx, r, owner, sender, row.Copy.ID, func(o *sharingdomain.Recipient) { o.Hide(now) })
 	}
 	return nil
@@ -89,7 +93,7 @@ func (s *Service) Undo(ctx context.Context, owner kernel.OwnerID, id string) (Sh
 	var row *Shared
 	err := s.tx(ctx, func(r Repo, rec *recorder) error {
 		var err error
-		if row, err = s.visible(ctx, r, owner, id); err != nil {
+		if row, err = s.undoable(ctx, r, owner, id); err != nil {
 			return err
 		}
 		was := row.Recipient.State

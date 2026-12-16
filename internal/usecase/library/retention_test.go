@@ -5,9 +5,11 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
+	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
 // postFile posts one file to a new thread and returns the thread.
@@ -94,6 +96,44 @@ func expectPurged(t *testing.T, f *fixture, id, sha string) {
 	}
 	if gone, _ := f.Store.Library().WasDeleted(ctx, f.owner, id); gone {
 		t.Fatal("the deleted mark is left")
+	}
+}
+
+// A held copy is frozen and keeps its files (R27): purging the original
+// after DeleteGrace must not remove a file the copy still refers to.
+func TestDeletedArtifactKeepsFilesUsedByHeldCopy(t *testing.T) {
+	f := setup(t)
+	bao, _ := f.Person(t, "bao")
+	ref := f.Upload("plan.html", media.TypeHTML, []byte("<p>copy me</p>"))
+	up, err := f.Library.Upload(ctx, f.owner, library.UploadArtifactInput{Title: "Plan", Files: []media.FileRef{ref}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Sharing.Send(ctx, f.owner, up.ArtifactID, sharing.SendInput{To: "@bao"}); err != nil {
+		t.Fatal(err)
+	}
+	items, err := f.Sharing.Shared(ctx, bao, "")
+	if err != nil || len(items.Items) != 1 {
+		t.Fatalf("shared %+v %v", items, err)
+	}
+	if _, err := f.Sharing.Decide(ctx, bao, items.Items[0].ID, sharingdomain.ShareAcceptOnce); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Library.Delete(ctx, f.owner, up.ArtifactID); err != nil {
+		t.Fatal(err)
+	}
+	f.Clock.Advance(library.DeleteGrace)
+	if res := f.sweep(t); res.Purged != 1 {
+		t.Fatalf("sweep after grace: %+v", res)
+	}
+	if _, ok := f.Blobs.Get(ref.SHA256); !ok {
+		t.Fatal("the shared copy's file was deleted with the original")
+	}
+	if _, err := f.Store.Files().GetFile(ctx, f.owner, ref.SHA256); err != nil {
+		t.Fatalf("the copy's file record: %v", err)
+	}
+	if _, err := f.Sharing.SharedFile(ctx, bao, items.Items[0].ID, ref.SHA256); err != nil {
+		t.Fatalf("the copy's file link: %v", err)
 	}
 }
 

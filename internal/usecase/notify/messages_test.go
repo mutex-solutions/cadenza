@@ -8,11 +8,11 @@ import (
 )
 
 func TestSharedWithYouShowsTheTitleOnlyWhenNotPrivate(t *testing.T) {
-	n := note{kind: notifydomain.KindShared, info: library.EventInfo{ThreadID: "t_1", Agent: "Mai", Title: "Onboarding flow"}}
-	if m := n.message(true); m.Title != "Mai shared something with you" || m.URL != "/a/t_1" {
+	n := note{kind: notifydomain.KindShared, info: library.EventInfo{ThreadID: "c_1", Agent: "Mai", Title: "Onboarding flow"}}
+	if m := n.message(true); m.Title != "Mai shared something with you" || m.URL != SharedPath || m.ThreadID != "" {
 		t.Fatalf("private: %+v", m)
 	}
-	if m := n.message(false); m.Title != "Mai shared “Onboarding flow” with you" {
+	if m := n.message(false); m.Title != "Mai shared “Onboarding flow” with you" || m.URL != SharedPath || m.ThreadID != "" {
 		t.Fatalf("not private: %+v", m)
 	}
 }
