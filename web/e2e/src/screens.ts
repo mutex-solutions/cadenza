@@ -16,7 +16,7 @@ const screens = {
   /** Public copies and share hosts (v0.2.2). */
   sharing: true,
   /** People: sending to a person, share requests, contacts, blocking (v0.2.2). */
-  people: false,
+  people: true,
   /** More than one source, bands, copies across sources (v0.2.3). */
   sources: false,
   /** Public mode: sign-in page, SSO, accounts and roles, signed-in devices, security log (v0.2.2). */
@@ -56,6 +56,14 @@ export const knownGaps: Record<string, string> = {
   "v6-delete-copies": "Delete is immediate on the server, so its message has no Undo yet (#ISSUE_DELETE_UNDO)",
   "ask-pub":
     "An agent's publish request shows only on the Shared page: no card on the artifact, and no reason from the agent (#ISSUE_PUBLISH_CARD)",
+  "pl-shared": "Needs a Public-mode source in the seed where Mai Tran and Alex Le share with you (#ISSUE_PEOPLE_SEED)",
+  "pl-notify": "Needs a Public-mode source in the seed where Mai Tran and Alex Le share with you (#ISSUE_PEOPLE_SEED)",
+  "pl-consent": "Needs a Public-mode source in the seed where Mai Tran and Alex Le share with you (#ISSUE_PEOPLE_SEED)",
+  "pl-people": "Needs a Public-mode source in the seed where Mai Tran and Alex Le share with you (#ISSUE_PEOPLE_SEED)",
+  "perm-person": "Needs a Public-mode source in the seed where Mai Tran and Alex Le share with you (#ISSUE_PEOPLE_SEED)",
+  "pl-send": "Needs a Public-mode source in the seed where Alex Le has an account to send to (#ISSUE_PEOPLE_SEED)",
+  "pl-link": "Open a link is a page, not the mock's dialog, and a public link has no Save to library (#ISSUE_OPEN_LINK)",
+  "v6-send": "An agent's send request shows only on the Shared page: no card on the artifact (#ISSUE_PUBLISH_CARD)",
   "v6-data": "Settings → Data has no Delete account yet (#83)",
   "ask-read": "Undo after answering an access request removes the grant but doesn't reopen the request (#ISSUE_REQUEST_UNDO)",
 };

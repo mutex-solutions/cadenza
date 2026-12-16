@@ -57,10 +57,10 @@ guideCase("pl-send", "Send to a person", ["artifact", "canvas", "people"], async
   await app.open("u1");
   await app.moreMenu("Share");
   const dialog = app.dialog(/^Share/);
-  await dialog.getByRole("combobox", { name: "Email or @handle" }).fill("@alex");
+  await dialog.getByRole("textbox", { name: "Email or @handle" }).fill("@alex");
   await dialog.getByRole("button", { name: "Send" }).click();
   await expect(dialog).toContainText(/Alex Le.*just now/);
-  await dialog.getByRole("combobox", { name: "Email or @handle" }).fill("someone@unknown.example");
+  await dialog.getByRole("textbox", { name: "Email or @handle" }).fill("someone@unknown.example");
   await dialog.getByRole("button", { name: "Send" }).click();
   await expect(dialog).toContainText(/expires in 14 days/);
   await dialog.getByRole("button", { name: /Remove Alex Le/ }).click();
