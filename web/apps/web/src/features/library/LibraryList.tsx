@@ -55,6 +55,14 @@ export function LibraryList({ state, compact, currentId }: LibraryListProps) {
   const tabbable = useListKeys(list, rows, currentId);
   const drafts = useDrafts();
   const now = Date.now();
+  const draftRows =
+    drafts.length > 0 && !isFiltered(state.filters) ? (
+      <ul className="group">
+        {drafts.map((d) => (
+          <DraftRow key={d.id} draft={d} compact={compact} now={now} />
+        ))}
+      </ul>
+    ) : null;
 
   if (!state.ready) return <p className="muted lib-msg">{S.app.loading}</p>;
   if (state.error && !state.items.length)
@@ -66,7 +74,7 @@ export function LibraryList({ state, compact, currentId }: LibraryListProps) {
         </button>
       </div>
     );
-  if (!rows.length)
+  if (!rows.length && !draftRows)
     return isFiltered(state.filters) ? (
       <div className="lib-empty">
         <b>{emptyText(state.filters, machineName)}</b>
@@ -76,14 +84,6 @@ export function LibraryList({ state, compact, currentId }: LibraryListProps) {
       <p className="lib-empty">{S.library.empty}</p>
     );
 
-  const draftRows =
-    drafts.length > 0 && !isFiltered(state.filters) ? (
-      <ul className="group">
-        {drafts.map((d) => (
-          <DraftRow key={d.id} draft={d} compact={compact} now={now} />
-        ))}
-      </ul>
-    ) : null;
   const yours = sections.some((sec) => sec.kind === "yours");
 
   return (

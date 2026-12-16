@@ -14,14 +14,16 @@ const SENDERS: [value: string, label: string][] = [
 export function PeopleSection() {
   const { client } = useServices();
   const [people, setPeople] = useState<PeopleSettings | null>(null);
+  const [loadError, setLoadError] = useState<unknown>(null);
   const [handle, setHandle] = useState("");
   const load = useCallback(() => {
+    setLoadError(null);
     client.call("people").then(
       (p) => {
         setPeople(p);
         setHandle(p.handle);
       },
-      () => undefined,
+      (e: unknown) => setLoadError(e),
     );
   }, [client]);
   useEffect(load, [load]);
@@ -32,7 +34,16 @@ export function PeopleSection() {
     await f();
     load();
   });
-  if (!people) return null;
+  if (!people) {
+    return loadError ? (
+      <section className="set-section" aria-labelledby="set-people">
+        <h2 id="set-people" className="set-lbl">
+          People
+        </h2>
+        <ErrorText error={loadError} onRetry={load} />
+      </section>
+    ) : null;
+  }
   return (
     <section className="set-section" aria-labelledby="set-people">
       <h2 id="set-people" className="set-lbl">

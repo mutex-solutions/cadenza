@@ -42,9 +42,12 @@ export function useShellKeys(reading: boolean, rows: LibraryItem[], currentId: s
       sidebarPref.set(true);
       requestAnimationFrame(() => document.querySelector<HTMLInputElement>(".sidebar input[type=search]")?.focus());
     },
-    star: () => {
+    star: (e) => {
       const cur = rows[at];
-      if (!reading || !cur || document.activeElement?.closest(".lib-list")) return false;
+      const inSidebar = (el: Element | null) => !!(el && el.closest(".sidebar, .lib-list"));
+      const target = e.target instanceof Element ? e.target : null;
+      const active = document.activeElement instanceof Element ? document.activeElement : null;
+      if (!reading || !cur || inSidebar(target) || inSidebar(active)) return false;
       star(cur);
     },
     back: () => {

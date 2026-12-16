@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { timeAgo } from "@cadenza/app-state";
 import type { PasskeyView } from "@cadenza/app-transport/api";
-import { ErrorText, useAction } from "@cadenza/ui-web";
+import { Confirm, ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { RecoveryCodesDialog } from "./RecoveryCodesDialog.tsx";
 import { usePasskeyAdder } from "./usePasskeyAdder.ts";
@@ -10,11 +10,17 @@ import { usePasskeyAdder } from "./usePasskeyAdder.ts";
 export function PasskeysPanel() {
   const { client } = useServices();
   const [list, setList] = useState<PasskeyView[] | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const [removing, setRemoving] = useState<PasskeyView | null>(null);
   const [codes, setCodes] = useState<string[] | null>(null);
   const load = useCallback(() => {
+    setError(null);
     client.call("passkeys").then(
       (r) => setList(r.passkeys),
-      () => setList([]),
+      (e: unknown) => {
+        setList(null);
+        setError(e);
+      },
     );
   }, [client]);
   useEffect(load, [load]);
@@ -22,15 +28,12 @@ export function PasskeysPanel() {
     if (c?.length) setCodes(c);
     load();
   });
-  const remove = useAction(async (id: string) => {
-    await client.call("passkey-remove", { params: { id } });
-    load();
-  });
   const fresh = useAction(async () => setCodes((await client.call("recovery-codes-new")).codes));
   return (
     <section className="panel" aria-labelledby="passkeys-title">
       <h2 id="passkeys-title">Your passkeys</h2>
-      {list?.length === 0 && <p className="small muted">None yet. A passkey is the safest way to sign in.</p>}
+      {error ? <ErrorText error={error} onRetry={load} /> : null}
+      {!error && list?.length === 0 && <p className="small muted">None yet. A passkey is the safest way to sign in.</p>}
       {list && list.length > 0 && (
         <ul className="list" aria-label="Passkeys">
           {list.map((p) => (
@@ -41,7 +44,7 @@ export function PasskeysPanel() {
                   {p.synced ? "Synced" : "This device only"} · added {timeAgo(p.created_at)}
                 </div>
               </div>
-              <button className="danger" onClick={() => void remove.run(p.id)} aria-label={`Remove ${p.name}`}>
+              <button className="danger" onClick={() => setRemoving(p)} aria-label={`Remove ${p.name}`}>
                 Remove
               </button>
             </li>
@@ -54,7 +57,21 @@ export function PasskeysPanel() {
         </button>
         {list && list.length > 0 && <button onClick={() => void fresh.run()}>New recovery codes</button>}
       </div>
-      <ErrorText error={add.error ?? remove.error ?? fresh.error} />
+      <ErrorText error={add.error ?? fresh.error} />
+      {removing && (
+        <Confirm
+          title={`Remove passkey “${removing.name}”?`}
+          confirmLabel="Remove"
+          danger
+          onClose={() => setRemoving(null)}
+          onConfirm={async () => {
+            await client.call("passkey-remove", { params: { id: removing.id } });
+            load();
+          }}
+        >
+          <p>You can no longer sign in with this passkey on this account. You can add it again later.</p>
+        </Confirm>
+      )}
       {codes && <RecoveryCodesDialog codes={codes} onClose={() => setCodes(null)} />}
     </section>
   );
