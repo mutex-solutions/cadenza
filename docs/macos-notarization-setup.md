@@ -49,7 +49,7 @@ snapshots and forks); a release tag in this repository has all five secrets set.
   runtime and an Apple timestamp, then submits it to Apple's notary service and waits for acceptance.
 - The signed, notarized binaries are packed into the usual tarballs and listed in `checksums.txt`; the Homebrew
   tap and `install.sh` keep working unchanged.
-- A rejected or timed-out notarization fails the release job instead of publishing an unsigned macOS build.
+- A rejected notarization fails the release job; each binary waits up to 20 minutes for Apple's answer.
 - To check a downloaded release binary locally:
 
   ```sh
