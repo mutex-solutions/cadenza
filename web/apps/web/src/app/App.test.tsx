@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { memoryStorage } from "@cadenza/app-transport";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { stubPasskeys } from "../features/signin/webauthn.fake.ts";
 import { App } from "./App.tsx";
 import { sidebarPref } from "./prefs.ts";
 import { navigate } from "./router.tsx";
@@ -45,6 +46,28 @@ beforeEach(() => {
   history.replaceState(null, "", "/");
   sidebarPref.set(true);
 });
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  Reflect.deleteProperty(navigator, "serviceWorker");
+});
+
+function stubCacheStorage(keys = ["cadenza-shell-v1", "other"]) {
+  const postMessage = vi.fn();
+  const deleted: string[] = [];
+  vi.stubGlobal("caches", {
+    keys: vi.fn(async () => keys),
+    delete: vi.fn(async (key: string) => {
+      deleted.push(key);
+      return true;
+    }),
+  });
+  Object.defineProperty(navigator, "serviceWorker", {
+    value: { controller: { postMessage } },
+    configurable: true,
+  });
+  return { postMessage, deleted };
+}
 
 describe("handing the sign-in to an app", () => {
   it("asks before a signed-in browser signs an app in", async () => {
@@ -335,6 +358,79 @@ describe("shell", () => {
     await screen.findByText("Approved. Sent to Claude Code");
     act(() => void fireEvent.keyDown(document.body, { key: "z", ctrlKey: true }));
     await waitFor(() => expect(f.of("POST", "/v1/replies/r_1/take-back")).toHaveLength(1));
+  });
+
+  it("clears private caches on logout even when the API is on another origin and logout fails", async () => {
+    history.replaceState(null, "", "/settings");
+    const { services } = makeServices(
+      {
+        ...signedIn,
+        "GET /v1/library": () => libPage([]),
+        "GET /v1/notifications": () => ({ body: { items: [] } }),
+        "POST /v1/auth/logout": () => ({ status: 500, body: { error: { kind: "internal", message: "down" } } }),
+      },
+      { baseUrl: "https://api.example" },
+    );
+    const cached = stubCacheStorage();
+    renderWith(<App />, services);
+    fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    expect(await screen.findByRole("heading", { name: "Sign in" })).toBeTruthy();
+    await waitFor(() => expect(cached.deleted).toEqual(["cadenza-shell-v1"]));
+    expect(cached.postMessage).toHaveBeenCalledWith({ type: "clear-private-caches" });
+  });
+
+  it("does not show account A's library to account B signing in with a passkey", async () => {
+    history.replaceState(null, "", "/settings");
+    stubPasskeys({ id: "cred-b" });
+    let account: "a" | "b" = "a";
+    const { services, f } = makeServices({
+      ...signedIn,
+      "GET /v1/me": () => ({ body: { owner_id: account } }),
+      "GET /v1/auth/methods": () => ({ body: { passkey: true, email_link: false, password: false } }),
+      "GET /v1/library": () =>
+        libPage([libItem(account === "a" ? "tA" : "tB", { title: account === "a" ? "Alpha account" : "Beta account" })]),
+      "GET /v1/notifications": () => ({ body: { items: [] } }),
+      "POST /v1/auth/logout": () => ({ body: {} }),
+      "POST /v1/auth/passkey/start": () => ({ body: { ceremony_id: "c1", options: { challenge: "x" } } }),
+      "POST /v1/auth/passkey/finish": () => ({ body: { token: "t", expires: 1 } }),
+    });
+    renderWith(<App />, services);
+    expect(await screen.findByRole("link", { name: /^Alpha account/ })).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    expect(await screen.findByRole("heading", { name: "Sign in" })).toBeTruthy();
+    account = "b";
+    fireEvent.click(await screen.findByRole("button", { name: "Continue with a passkey" }));
+    expect(await screen.findByRole("link", { name: /^Beta account/ })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /^Alpha account/ })).toBeNull();
+    expect(f.of("GET", "/v1/library").length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("resets account state on a 401 so the next passkey sign-in loads its own library", async () => {
+    stubPasskeys({ id: "cred-b" });
+    let account: "a" | "b" = "a";
+    let expired = false;
+    const { services, f } = makeServices({
+      ...signedIn,
+      "GET /v1/me": () => ({ body: { owner_id: account } }),
+      "GET /v1/auth/methods": () => ({ body: { passkey: true, email_link: false, password: false } }),
+      "GET /v1/library": () =>
+        expired
+          ? unauthorized
+          : libPage([libItem(account === "a" ? "tA" : "tB", { title: account === "a" ? "Alpha account" : "Beta account" })]),
+      "POST /v1/auth/passkey/start": () => ({ body: { ceremony_id: "c1", options: { challenge: "x" } } }),
+      "POST /v1/auth/passkey/finish": () => ({ body: { token: "t", expires: 1 } }),
+    });
+    renderWith(<App />, services);
+    expect(await screen.findByRole("link", { name: /^Alpha account/ })).toBeTruthy();
+    expired = true;
+    await act(() => services.library.reload());
+    expect(await screen.findByRole("heading", { name: "Sign in" })).toBeTruthy();
+    account = "b";
+    expired = false;
+    fireEvent.click(await screen.findByRole("button", { name: "Continue with a passkey" }));
+    expect(await screen.findByRole("link", { name: /^Beta account/ })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /^Alpha account/ })).toBeNull();
+    expect(f.of("GET", "/v1/library").length).toBeGreaterThanOrEqual(2);
   });
 
   it("opens the key list with ? and Settings with ,", async () => {

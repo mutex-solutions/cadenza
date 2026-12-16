@@ -1,5 +1,10 @@
 # Setting up your agents
 
+> **v0.2 only (unreleased).** These instructions describe the v0.2 line on `main`. Until v0.2.4 is tagged, the
+> install script and released binaries install v0.1.7, whose `cadenza setup` writes a marked guide block into
+> `CLAUDE.md` / `AGENTS.md` / `GEMINI.md` instead of installing a skill. Build `bin/cadenza` from source
+> (`make web build`) to use the skill installation below.
+
 Every agent uses Cadenza the same way: it runs the `cadenza` command (or its MCP tools) and follows the guide,
 [docs/cadenza.md](../cadenza.md). What differs per agent is where the guide goes, how the agent's session is found,
 and a few agent-specific settings.
@@ -7,7 +12,7 @@ and a few agent-specific settings.
 First, on each machine (once):
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install.sh | sh  # or build bin/cadenza from source for v0.2
 cadenza login https://cadenza.example.com     # approve the code in the app under Machines
 cadenza setup                                 # installs the guide for every agent below
 ```
@@ -25,10 +30,17 @@ cadenza setup                                 # installs the guide for every age
 
 - `--agent claude-code|codex|gemini` installs for one agent only; `--project` installs into the current project
   (`.claude/skills/`, `.agents/skills/`) instead of your home folder.
+- `--plan-check` (Claude Code, all agents or with `--agent claude-code`) also adds Claude Code's plan-check hook;
+  see [Claude Code](claude-code.md#plan-check).
 - `--check` lists stale or missing copies with the command that fixes each (exit 1 if any); `--remove` uninstalls;
   `--print` prints the guide.
+- Older versions of setup wrote the guide as a marked block in `CLAUDE.md`, `AGENTS.md` or `GEMINI.md`. Setup
+  removes that block so the guide is not loaded twice, and leaves the rest of the file as it was. Symlinked files
+  stay symlinks; the file they point to is updated.
 - Each copy carries the CLI version. After `cadenza upgrade`, the first `cadenza` command refreshes the copies that
-  still exist and says so in one line. It never recreates a copy you deleted.
+  still exist and says so in one line. It never recreates a copy you deleted, and it refreshes a project's copies
+  only when `cadenza` runs inside that project. Copies an older version installed in a project are not found: run
+  `cadenza setup --project` there again.
 
 ## Sessions
 

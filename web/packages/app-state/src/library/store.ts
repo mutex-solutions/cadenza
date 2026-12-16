@@ -143,14 +143,8 @@ export class LibraryStore {
     }
   }
 
-  /** Stops a pending refresh, e.g. on sign-out. */
+  /** Stops pending work and clears the signed-in account's data, e.g. on sign-out. */
   stop(): void {
-    clearTimeout(this.timer);
-    this.seq++;
-  }
-
-  /** Forgets the account's rows, counts and filters, e.g. on sign-out or a 401. */
-  reset(): void {
     clearTimeout(this.timer);
     this.seq++;
     this.set({

@@ -22,22 +22,26 @@ describe("SyncEngine saved copy", () => {
     expect(sync.getState().inbox).toEqual([]);
   });
 
-  it("clear() ignores a delayed inbox or thread reply so it cannot repopulate the copy", async () => {
-    const storage = memoryStorage();
-    let answerInbox!: (r: { body: unknown }) => void;
-    let answerThread!: (r: { body: unknown }) => void;
+  it("ignores requests that finish after clear() so nothing repopulates the memory or saved copy", async () => {
+    let release: (() => void) | undefined;
+    const gate = new Promise<void>((r) => (release = r));
     const f = fakeFetch({
-      "GET /v1/events": () => ({ body: { events: [], last: 1 } }),
-      "GET /v1/threads": () => new Promise((resolve) => (answerInbox = resolve)),
-      "GET /v1/threads/a": () => new Promise((resolve) => (answerThread = resolve)),
+      "GET /v1/threads": async () => {
+        await gate;
+        return { body: { threads: [thread("old-account")] } };
+      },
+      "GET /v1/threads/a": async () => {
+        await gate;
+        return { body: threadView("a") };
+      },
     });
-    const sync = new SyncEngine({ client: createClient({ fetch: f.fetch }), storage, eventSource: null });
+    const storage = memoryStorage({ "sync:v1": { v: 1, inbox: [thread("saved")], threads: {}, order: [], cursor: 1 } });
+    const sync = new SyncEngine({ client: createClient({ fetch: f.fetch }), storage, eventSource: null, pollMs: 1000 });
     const inbox = sync.refreshInbox();
-    const threadLoad = sync.refreshThread("a");
+    const one = sync.refreshThread("a");
     await sync.clear();
-    answerInbox({ body: { threads: [thread("late")] } });
-    answerThread({ body: threadView("a") });
-    await Promise.all([inbox, threadLoad]);
+    release?.();
+    await Promise.all([inbox, one]);
     await flush(10);
     expect(sync.getState().inbox).toEqual([]);
     expect(sync.getState().threads).toEqual({});

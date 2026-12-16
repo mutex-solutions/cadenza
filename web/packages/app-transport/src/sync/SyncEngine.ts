@@ -30,8 +30,9 @@ export class SyncEngine {
   private backoff = 0;
   private running = false;
   private persistTimer: ReturnType<typeof setTimeout> | null = null;
-  /** Bumped by clear() so answers to requests started before it are ignored. */
-  private generation = 0;
+  private saving: Promise<void> | null = null;
+  /** Bumped by clear(), so responses from the previous session are ignored. */
+  private gen = 0;
 
   constructor(opts: SyncOptions) {
     // An option passed as undefined keeps its default: spreading it would set the
@@ -56,9 +57,9 @@ export class SyncEngine {
   async start(): Promise<void> {
     if (this.running) return;
     this.running = true;
-    const gen = this.generation;
+    const gen = this.gen;
     const saved = await loadSavedCopy(this.o.storage);
-    if (gen !== this.generation || !this.running) return;
+    if (gen !== this.gen) return;
     if (saved) {
       this.order = saved.order ?? [];
       this.set({ ready: true, fromCache: true, inbox: saved.inbox, threads: saved.threads, cursor: saved.cursor });
@@ -76,14 +77,15 @@ export class SyncEngine {
 
   /** Drops the saved copy, e.g. on logout. */
   async clear(): Promise<void> {
-    this.generation += 1;
     this.stop();
+    this.gen++;
+    this.order = [];
+    this.state = EMPTY;
     if (this.persistTimer) {
       clearTimeout(this.persistTimer);
       this.persistTimer = null;
     }
-    this.order = [];
-    this.state = EMPTY;
+    await this.saving;
     await deleteSavedCopy(this.o.storage);
     this.emit();
   }
@@ -110,10 +112,10 @@ export class SyncEngine {
 
   /** Fetches one thread now. */
   async refreshThread(id: string): Promise<ThreadView> {
-    const gen = this.generation;
+    const gen = this.gen;
     try {
       const view = await this.o.client.call("thread-view", { params: { id } });
-      if (gen !== this.generation) return view;
+      if (gen !== this.gen) return view;
       this.touch(id);
       const threads = { ...this.state.threads, [id]: view };
       for (const old of this.order.slice(this.o.maxCachedThreads)) delete threads[old];
@@ -123,21 +125,21 @@ export class SyncEngine {
       this.persist();
       return view;
     } catch (err) {
-      if (gen === this.generation) this.fail(err);
+      if (gen === this.gen) this.fail(err);
       throw err;
     }
   }
 
   /** Fetches the inbox now. */
   async refreshInbox(): Promise<void> {
-    const gen = this.generation;
+    const gen = this.gen;
     try {
       const { threads } = await this.o.client.call("threads");
-      if (gen !== this.generation) return;
+      if (gen !== this.gen) return;
       this.set({ inbox: threads, ready: true, fromCache: false, error: undefined });
       this.persist();
     } catch (err) {
-      if (gen === this.generation) this.fail(err);
+      if (gen === this.gen) this.fail(err);
     }
   }
 
@@ -146,7 +148,7 @@ export class SyncEngine {
    * shows as read at once; the server's answer comes with the next refresh.
    */
   async markRead(id: string): Promise<void> {
-    const gen = this.generation;
+    const gen = this.gen;
     const clear = <T extends { unread?: boolean }>(t: T): T => (t.unread ? { ...t, unread: false } : t);
     const view = this.state.threads[id];
     this.set({
@@ -157,7 +159,7 @@ export class SyncEngine {
     try {
       await this.o.client.call("thread-read", { params: { id } });
     } catch (err) {
-      if (gen === this.generation) this.fail(err);
+      if (gen === this.gen) this.fail(err);
     }
   }
 
@@ -169,6 +171,7 @@ export class SyncEngine {
 
   private openStream(factory: EventSourceFactory): void {
     this.set({ connection: this.state.connection === "live" ? "live" : "connecting" });
+    const gen = this.gen;
     const c = this.state.cursor;
     const url = this.o.client.url("events-stream", undefined, c > 0 ? { after: c } : undefined);
     let es: EventSourceLike;
@@ -179,28 +182,27 @@ export class SyncEngine {
       return;
     }
     this.es = es;
-    const gen = this.generation;
     listenToStream(es, {
       alive: () => {
-        if (gen !== this.generation) return;
+        if (gen !== this.gen || !this.running) return;
         this.sseErrors = 0;
         if (this.state.connection !== "live") this.set({ connection: "live" });
       },
       opened: () => {
-        if (gen !== this.generation) return;
+        if (gen !== this.gen || !this.running) return;
         this.debouncer.run("inbox", () => this.reloadAll());
       },
       change: (e) => {
-        if (gen !== this.generation) return;
+        if (gen !== this.gen || !this.running) return;
         this.apply([e]);
       },
       reset: () => {
-        if (gen !== this.generation) return;
+        if (gen !== this.gen || !this.running) return;
         this.closeStream();
         void this.reset().then(() => this.connect());
       },
       error: (closedForGood) => {
-        if (gen !== this.generation) return;
+        if (gen !== this.gen || !this.running) return;
         this.sseErrors++;
         // EventSource retries by itself (sending Last-Event-ID). Give up after a few
         // failures in a row, or when it closed for good (e.g. 401), and poll instead.
@@ -233,38 +235,38 @@ export class SyncEngine {
 
   private async poll(): Promise<void> {
     if (!this.running) return;
-    const gen = this.generation;
+    const gen = this.gen;
     try {
       if (this.state.cursor === 0) {
-        const cursor = await newestChange(this.o.client);
-        if (gen !== this.generation) return;
-        this.set({ cursor });
+        const newest = await newestChange(this.o.client);
+        if (!this.running || gen !== this.gen) return;
+        this.set({ cursor: newest });
         await this.reloadAll();
-        if (gen !== this.generation) return;
+        if (!this.running || gen !== this.gen) return;
       } else {
         const outcome = await readChanges(
           this.o.client,
           () => this.state.cursor,
           (events, last) => {
-            if (gen !== this.generation) return;
+            if (!this.running || gen !== this.gen) return;
             if (events.length) this.apply(events);
             if (last > this.state.cursor) this.set({ cursor: last });
           },
         );
-        if (gen !== this.generation) return;
+        if (!this.running || gen !== this.gen) return;
         if (outcome === "reset") await this.reset();
-        if (gen !== this.generation) return;
+        if (!this.running || gen !== this.gen) return;
       }
       this.backoff = 0;
       this.set({ connection: "polling", error: undefined });
       this.persist();
     } catch (err) {
-      if (gen !== this.generation) return;
+      if (gen !== this.gen || !this.running) return;
       this.fail(err);
       if (err instanceof ApiError && err.unauthorized) return; // the app shows the login screen
       this.backoff = Math.min(this.backoff ? this.backoff * 2 : this.o.pollMs * 2, MAX_BACKOFF_MS);
     }
-    if (!this.running || gen !== this.generation) return;
+    if (!this.running || gen !== this.gen) return;
     this.pollTimer = setTimeout(() => void this.poll(), this.backoff || this.o.pollMs);
   }
 
@@ -312,12 +314,16 @@ export class SyncEngine {
 
   private persist(): void {
     if (this.persistTimer) return;
-    const gen = this.generation;
+    const gen = this.gen;
     this.persistTimer = setTimeout(() => {
       this.persistTimer = null;
-      if (gen !== this.generation) return;
+      if (gen !== this.gen) return;
       const s = this.state;
-      writeSavedCopy(this.o.storage, { v: 1, inbox: s.inbox, threads: s.threads, order: this.order, cursor: s.cursor });
+      const saving = writeSavedCopy(this.o.storage, { v: 1, inbox: s.inbox, threads: s.threads, order: this.order, cursor: s.cursor });
+      this.saving = saving;
+      void saving.finally(() => {
+        if (this.saving === saving) this.saving = null;
+      });
     }, 0);
   }
 
