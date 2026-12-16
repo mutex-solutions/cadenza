@@ -18,7 +18,7 @@ const screens = {
   /** People: sending to a person, share requests, contacts, blocking (v0.2.2). */
   people: true,
   /** More than one source, bands, copies across sources (v0.2.3). */
-  sources: false,
+  sources: true,
   /** Public mode: sign-in page, SSO, accounts and roles, signed-in devices, security log (v0.2.2). */
   publicMode: false,
   /** Local mode device approval: connect a phone or browser with a code (v0.2.1). */
@@ -64,6 +64,25 @@ export const knownGaps: Record<string, string> = {
   "pl-send": "Needs a Public-mode source in the seed where Alex Le has an account to send to (#ISSUE_PEOPLE_SEED)",
   "pl-link": "Open a link is a page, not the mock's dialog, and a public link has no Save to library (#ISSUE_OPEN_LINK)",
   "v6-send": "An agent's send request shows only on the Shared page: no card on the artifact (#ISSUE_PUBLISH_CARD)",
+  ...Object.fromEntries(
+    [
+      "acct",
+      "pl-signin",
+      "src-bands",
+      "src-path",
+      "src-copy",
+      "src-copy-gone",
+      "src-agent-cross",
+      "src-signout",
+      "src-share",
+      "src-settings",
+      "src-notify",
+      "src-address",
+    ].map((id) => [
+      id,
+      "The web app has one source: more than one (bands, the source in paths and messages, Save a copy) is phone-only (#ISSUE_WEB_SOURCES)",
+    ]),
+  ),
   "v6-data": "Settings → Data has no Delete account yet (#83)",
   "ask-read": "Undo after answering an access request removes the grant but doesn't reopen the request (#ISSUE_REQUEST_UNDO)",
 };
