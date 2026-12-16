@@ -92,6 +92,9 @@ platform :ios do
         config.build_settings["CODE_SIGN_STYLE"] = "Manual"
         config.build_settings["DEVELOPMENT_TEAM"] = team_id
         config.build_settings["CODE_SIGN_IDENTITY"] = "Apple Distribution"
+        # Exported projects carry "iPhone Developer" for this SDK at the
+        # project level; set the SDK-qualified key too so archive uses our cert.
+        config.build_settings["CODE_SIGN_IDENTITY[sdk=iphoneos*]"] = "Apple Distribution"
         config.build_settings["PROVISIONING_PROFILE_SPECIFIER"] = profile
         config.build_settings["PRODUCT_BUNDLE_IDENTIFIER"] = bundle_id
       end
