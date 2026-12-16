@@ -1,7 +1,7 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { PanResponder, type GestureResponderEvent, type PanResponderCallbacks, type PanResponderGestureState } from "react-native";
 import { render, screen } from "@testing-library/react-native";
-import { EDGE_SWIPE_DISTANCE, EDGE_SWIPE_WIDE_WIDTH, EdgeSwipe } from "./EdgeSwipe";
+import { EDGE_SWIPE_DISTANCE, EDGE_SWIPE_WIDE_WIDTH, EdgeSwipe, useWideSwipe } from "./EdgeSwipe";
 
 const gesture = (dx: number, dy = 0) => ({ dx, dy }) as PanResponderGestureState;
 const event = {} as GestureResponderEvent;
@@ -17,11 +17,23 @@ async function renderEdge(onSwipe: () => void): Promise<PanResponderCallbacks> {
 }
 
 describe("EdgeSwipe", () => {
-  it("reaches past the system back area on a wide screen", async () => {
-    await render(<EdgeSwipe wide onSwipe={() => undefined} />);
-    const style = (screen.toJSON() as unknown as { props: { style: object[] } }).props.style;
-    expect(style).toContainEqual({ width: EDGE_SWIPE_WIDE_WIDTH });
-    expect(EDGE_SWIPE_WIDE_WIDTH).toBeGreaterThan(20);
+  it("claims a wide-screen swipe only near the left edge, without a strip", async () => {
+    const create = jest.spyOn(PanResponder, "create");
+    const Probe = () => {
+      useWideSwipe(() => undefined);
+      return null;
+    };
+    // render the hook; PanResponder.create is called once with capture callbacks
+    await render(<Probe />);
+    const config = create.mock.calls.at(-1)?.[0];
+    create.mockRestore();
+    if (!config) throw new Error("PanResponder.create not called");
+    const at = (x0: number, dx: number, dy = 0) => ({ x0, dx, dy }) as PanResponderGestureState;
+    expect(config.onMoveShouldSetPanResponderCapture?.(event, at(30, 20))).toBe(true);
+    expect(config.onMoveShouldSetPanResponderCapture?.(event, at(EDGE_SWIPE_WIDE_WIDTH + 5, 20))).toBe(false);
+    expect(config.onMoveShouldSetPanResponderCapture?.(event, at(30, 20, 40))).toBe(false);
+    expect(config.onMoveShouldSetPanResponderCapture?.(event, at(30, 4))).toBe(false);
+    expect(config.onMoveShouldSetPanResponder?.(event, gesture(30))).toBe(false);
   });
   it("is hidden from screen readers", async () => {
     await renderEdge(() => undefined);

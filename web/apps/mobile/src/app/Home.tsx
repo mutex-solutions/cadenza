@@ -13,7 +13,7 @@ import { UploadSheet, type PendingUpload } from "../features/upload/UploadSheet"
 import { sidebarFor } from "../lib/fold";
 import { pickFiles, takePhoto } from "../native/files";
 import { useTheme } from "../theme";
-import { EdgeSwipe } from "../ui/EdgeSwipe";
+import { EdgeSwipe, useWideSwipe } from "../ui/EdgeSwipe";
 import { AppBar } from "./AppBar";
 import { SourceScope, useLibrary, useShell } from "./shell";
 import { useLinkOpener } from "./useLinkOpener";
@@ -56,6 +56,8 @@ export function Home(props: {
     />
   );
   const sidebar = side.canShow ? { shown, toggle: () => setShown((s) => !s), needsYou } : undefined;
+  const swipeOpen = () => (side.canShow ? setShown(true) : nav({ type: "pop" }));
+  const wideSwipe = useWideSwipe(swipeOpen);
 
   let body;
   if (!props.open) {
@@ -81,9 +83,9 @@ export function Home(props: {
           <View style={styles.fill}>{artifact}</View>
         </View>
       ) : (
-        <View style={styles.fill}>
+        <View style={styles.fill} {...(side.canShow ? wideSwipe.panHandlers : {})}>
           {artifact}
-          <EdgeSwipe wide={side.canShow} onSwipe={() => (side.canShow ? setShown(true) : nav({ type: "pop" }))} />
+          {side.canShow ? null : <EdgeSwipe onSwipe={swipeOpen} />}
         </View>
       );
   }
