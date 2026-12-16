@@ -1,8 +1,8 @@
 /**
  * The "1 new artifact" pill on the full-page library (test guide lib-arrive):
  * when artifacts arrive while you are scrolled down, it says how many; a
- * click goes back to the top, where they are. It goes away at the top, on
- * its own after a few seconds, or when clicked.
+ * click brings the newest into view (under its machine, so not always at the
+ * top). It goes away at the top, on its own after a few seconds, or when clicked.
  */
 import { useEffect, useRef, useState } from "react";
 import type { LibraryItem } from "@cadenza/app-transport/api";
@@ -24,7 +24,8 @@ export function arrivals(seen: ReadonlySet<string>, newest: number, items: reado
 
 export function NewPill({ items }: { items: readonly LibraryItem[] }) {
   const seen = useRef<{ ids: Set<string>; newest: number } | null>(null);
-  const [count, setCount] = useState(0);
+  const [fresh, setFresh] = useState<string[]>([]);
+  const count = fresh.length;
 
   useEffect(() => {
     const prev = seen.current;
@@ -36,14 +37,14 @@ export function NewPill({ items }: { items: readonly LibraryItem[] }) {
     const added = arrivals(prev.ids, prev.newest, items);
     for (const it of items) prev.ids.add(it.id);
     prev.newest = newest;
-    if (added.length && window.scrollY > scrolledDown) setCount((n) => n + added.length);
+    if (added.length && window.scrollY > scrolledDown) setFresh((f) => [...added, ...f]);
   }, [items]);
 
   useEffect(() => {
     if (!count) return;
-    const atTop = () => window.scrollY <= scrolledDown && setCount(0);
+    const atTop = () => window.scrollY <= scrolledDown && setFresh([]);
     window.addEventListener("scroll", atTop, { passive: true });
-    const t = setTimeout(() => setCount(0), showMs);
+    const t = setTimeout(() => setFresh([]), showMs);
     return () => {
       window.removeEventListener("scroll", atTop);
       clearTimeout(t);
@@ -56,8 +57,10 @@ export function NewPill({ items }: { items: readonly LibraryItem[] }) {
       type="button"
       className="newpill"
       onClick={() => {
-        setCount(0);
-        window.scrollTo({ top: 0 });
+        const row = document.querySelector(`[data-row="${CSS.escape(fresh[0] ?? "")}"]`);
+        setFresh([]);
+        if (row) row.scrollIntoView({ block: "center" });
+        else window.scrollTo({ top: 0 });
       }}
     >
       <Icon name="up" size={16} />

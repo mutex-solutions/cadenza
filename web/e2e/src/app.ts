@@ -152,7 +152,7 @@ export class App {
     return this.page.getByRole("status").filter({ hasText: text });
   }
   async undo(): Promise<void> {
-    await this.page.getByRole("button", { name: "Undo" }).last().click();
+    await this.page.getByRole("button", { name: "Undo" }).filter({ visible: true }).last().click();
   }
   button(name: string | RegExp): Locator {
     return this.page.getByRole("button", { name });

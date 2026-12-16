@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { arrivals, NewPill } from "./NewPill.tsx";
 import { libItem } from "../../app/test/helpers.tsx";
 
@@ -20,12 +20,18 @@ describe("arrivals", () => {
 });
 
 describe("NewPill", () => {
-  it("says how many arrived while scrolled down, and goes to the top on click", () => {
+  it("says how many arrived while scrolled down, and brings the newest into view on click", () => {
     const { rerender } = render(<NewPill items={[old]} />);
     scrollTo(600);
     rerender(<NewPill items={[fresh, old]} />);
     const pill = screen.getByRole("button", { name: "1 new artifact" });
+    const row = document.createElement("a");
+    row.dataset.row = "t9";
+    row.scrollIntoView = vi.fn();
+    document.body.append(row);
     fireEvent.click(pill);
+    expect(row.scrollIntoView).toHaveBeenCalled();
+    row.remove();
     expect(screen.queryByRole("button", { name: /new artifact/ })).toBeNull();
   });
 
