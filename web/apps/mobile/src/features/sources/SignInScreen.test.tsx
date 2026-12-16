@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import type { DiscoveredServer } from "../../lib/discovery/protocol";
 import { signInInBrowser } from "../../native/browserSignIn";
+import { useDiscovery } from "../../native/discovery";
 import { fakeClient } from "../../test/source";
 import { SignInScreen } from "./SignInScreen";
 
@@ -14,8 +16,10 @@ jest.mock("@cadenza/app-transport", () => ({
 }));
 jest.mock("../../native/browserSignIn", () => ({ signInInBrowser: jest.fn() }));
 jest.mock("../../native/deviceName", () => ({ deviceName: () => "Pixel 9 (Cadenza app)" }));
+jest.mock("../../native/discovery", () => ({ useDiscovery: jest.fn(() => []) }));
 
 const browser = jest.mocked(signInInBrowser);
+const discovery = jest.mocked(useDiscovery);
 const APP_TOKEN = { kind: "app" as const, access: "a", refresh: "r", expiresAt: 0 };
 
 async function typeUrl(url: string) {
@@ -29,6 +33,8 @@ afterEach(() => {
 beforeEach(() => {
   browser.mockReset();
   mockFake.baseUrls = [];
+  discovery.mockReset();
+  discovery.mockReturnValue([]);
 });
 
 describe("SignInScreen", () => {
@@ -136,5 +142,62 @@ describe("SignInScreen", () => {
     expect(screen.getByLabelText("Server address")).toBeTruthy();
     expect(screen.queryByText("Approve this phone")).toBeNull();
     expect(screen.getByText(/isn't encrypted/)).toBeTruthy();
+  });
+
+  it("says it is looking on the network while scanning and nothing is found", async () => {
+    discovery.mockReturnValue([]);
+    await render(<SignInScreen first onDone={async () => undefined} />);
+    expect(discovery).toHaveBeenCalledWith(true);
+    expect(screen.getByText("Looking for servers on your network…")).toBeTruthy();
+    expect(screen.queryByText("Found on this network")).toBeNull();
+  });
+
+  it("lists servers found on the network, fills the address on tap, and still waits for Continue", async () => {
+    const found: DiscoveredServer[] = [
+      { serverId: "home", name: "Home server", mode: "local", url: "http://192.168.1.5:7380", version: "0.2.4" },
+      { serverId: "work", name: "Work", mode: "public", url: "https://cadenza.work.example", version: "0.2.4" },
+    ];
+    discovery.mockImplementation((active: boolean) => (active ? found : []));
+    mockFake.current = fakeClient({ version: { mode: "public" } });
+    browser.mockResolvedValue(APP_TOKEN);
+    const onDone = jest.fn(async (_u: string, _t: unknown) => undefined);
+    await render(<SignInScreen first onDone={onDone} />);
+
+    expect(screen.getByText("Found on this network")).toBeTruthy();
+    expect(screen.queryByText("Looking for servers on your network…")).toBeNull();
+    expect(screen.getByText("Home server")).toBeTruthy();
+    expect(screen.getByText("Local")).toBeTruthy();
+    expect(screen.getByText("Work")).toBeTruthy();
+    expect(screen.getByText("Public")).toBeTruthy();
+    expect(screen.getByText("http://192.168.1.5:7380")).toBeTruthy();
+    expect(screen.getByTestId("discovered-home")).toBeTruthy();
+    expect(screen.getByTestId("discovered-work")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Home server, Local, http://192.168.1.5:7380" })).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId("discovered-home"));
+    expect(screen.getByLabelText("Server address").props.value).toBe("http://192.168.1.5:7380");
+    expect(screen.getByText("Found on your network")).toBeTruthy();
+    expect(discovery).toHaveBeenLastCalledWith(false);
+    expect(screen.queryByText("Home server")).toBeNull();
+    expect(mockFake.baseUrls).toEqual([]);
+    expect(browser).not.toHaveBeenCalled();
+    expect(onDone).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByTestId("signin-browser"));
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith("http://192.168.1.5:7380", APP_TOKEN));
+    expect(browser).toHaveBeenCalledWith("http://192.168.1.5:7380");
+  });
+
+  it("clears the found note when the address is edited by hand", async () => {
+    const found: DiscoveredServer[] = [
+      { serverId: "home", name: "Home server", mode: "local", url: "http://192.168.1.5:7380", version: "0.2.4" },
+    ];
+    discovery.mockImplementation((active: boolean) => (active ? found : []));
+    await render(<SignInScreen first onDone={async () => undefined} />);
+    await fireEvent.press(screen.getByTestId("discovered-home"));
+    expect(screen.getByText("Found on your network")).toBeTruthy();
+    await typeUrl("https://cadenza.example.com");
+    expect(screen.queryByText("Found on your network")).toBeNull();
+    expect(screen.getByLabelText("Server address").props.value).toBe("https://cadenza.example.com");
   });
 });

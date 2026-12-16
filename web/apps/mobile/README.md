@@ -66,6 +66,14 @@ app with your own Firebase/Expo project uses only services you own.
 - Use an `https://` server address. Plain `http://` is accepted only for
   your own network or Tailscale (10.x, 192.168.x, 172.16–31.x, 100.64–127.x,
   `*.ts.net`, `localhost`).
+- The Add a source screen looks for Cadenza servers on the same network over
+  UDP multicast (`239.255.77.77:53320`, `modules/cadenza-discovery`) and lists
+  them as hints above the server address field. Tapping a server only fills
+  the address; sign-in and device approval run as usual. Android declares the
+  Wi-Fi multicast and network-state permissions in `app.json`; iOS asks for
+  local network access on first use (`NSLocalNetworkUsageDescription`). Most
+  emulators cannot pass multicast, so check the list on a real phone on the
+  same Wi-Fi as a server.
 - The login token is kept in Android's secure storage (`expo-secure-store`).
 - While the app is open it checks for changes every 5 seconds; when it's
   closed, notifications take over (only in a build configured for push, as

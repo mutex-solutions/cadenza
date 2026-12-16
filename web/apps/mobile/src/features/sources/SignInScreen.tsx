@@ -5,16 +5,22 @@ import { createClient } from "@cadenza/app-transport";
 import { Field } from "../../ui/Field";
 import { Message } from "../../ui/Message";
 import { errorText } from "../../context";
+import type { DiscoveredServer } from "../../lib/discovery/protocol";
 import { FORM_MAX_WIDTH } from "../../lib/layout";
 import type { SourceToken } from "../../lib/sourceStore";
 import { signInInBrowser } from "../../native/browserSignIn";
 import { deviceName } from "../../native/deviceName";
+import { useDiscovery } from "../../native/discovery";
 import { MONO, useTheme } from "../../theme";
 import { CardButton } from "../artifact/CardButton";
 import { DeviceWait } from "./DeviceWait";
+import { FoundOnNetwork } from "./FoundOnNetwork";
+
+const FOUND_NOTE = "Found on your network";
 
 /**
- * Add a source and sign in (R43, R51): the server's own sign-in page in the
+ * Add a source and sign in (R43, R51): offers servers found on the local
+ * network as suggestions, then signs in through the server's own page in the
  * browser (passkey, email link, SSO), which comes back to the app; a Local
  * mode server approves the phone from a trusted device instead (R67); and a
  * server still on a v0.1 password takes the password here.
@@ -31,8 +37,24 @@ export function SignInScreen(props: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [info, setInfo] = useState("");
+  const [foundNote, setFoundNote] = useState(false);
+  const [scanning, setScanning] = useState(true);
   const [approving, setApproving] = useState<string | null>(null);
+  const servers = useDiscovery(scanning && !approving);
   const { onDone } = props;
+
+  function choose(server: DiscoveredServer) {
+    setUrl(server.url);
+    setFoundNote(true);
+    setError("");
+    setInfo("");
+    setScanning(false);
+  }
+
+  function typeUrl(next: string) {
+    setUrl(next);
+    setFoundNote(false);
+  }
   const approved = useCallback(
     (s: DeviceSignIn) => {
       if (!approving) return;
@@ -76,16 +98,18 @@ export function SignInScreen(props: {
                 ? "See what your agents made, and answer what they ask."
                 : "Your own server, cadenza.mutex.solutions, or your company's."}
             </Text>
+            <FoundOnNetwork servers={servers} scanning={scanning && !approving} onChoose={choose} />
             <Field
               testID="server-url"
               label="Server address"
               value={url}
-              onChangeText={setUrl}
+              onChangeText={typeUrl}
               placeholder="https://cadenza.example.com"
               autoCapitalize="none"
               autoCorrect={false}
               keyboardType="url"
             />
+            {foundNote ? <Message>{FOUND_NOTE}</Message> : null}
             <CardButton
               label="Continue in the browser"
               primary

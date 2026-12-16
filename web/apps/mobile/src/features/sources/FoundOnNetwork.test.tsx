@@ -1,0 +1,52 @@
+import { describe, expect, it, jest } from "@jest/globals";
+import { fireEvent, render, screen } from "@testing-library/react-native";
+import type { DiscoveredServer } from "../../lib/discovery/protocol";
+import { FoundOnNetwork } from "./FoundOnNetwork";
+
+const HOME: DiscoveredServer = {
+  serverId: "home",
+  name: "Home server",
+  mode: "local",
+  url: "http://192.168.1.5:7380",
+  version: "0.2.4",
+};
+const WORK: DiscoveredServer = {
+  serverId: "work",
+  name: "Work",
+  mode: "public",
+  url: "https://cadenza.work.example",
+  version: "0.2.4",
+};
+
+describe("FoundOnNetwork", () => {
+  it("quietly says it is looking while scanning and nothing is found", async () => {
+    await render(<FoundOnNetwork servers={[]} scanning onChoose={() => undefined} />);
+    const line = screen.getByText("Looking for servers on your network…");
+    expect(line.props.accessibilityLiveRegion).toBe("polite");
+    expect(screen.queryByText("Found on this network")).toBeNull();
+  });
+
+  it("shows nothing when scanning stopped with no servers", async () => {
+    await render(<FoundOnNetwork servers={[]} scanning={false} onChoose={() => undefined} />);
+    expect(screen.queryByText("Looking for servers on your network…")).toBeNull();
+    expect(screen.queryByText("Found on this network")).toBeNull();
+  });
+
+  it("lists servers with a mode badge, url and accessible button, and reports a tap", async () => {
+    const onChoose = jest.fn();
+    await render(<FoundOnNetwork servers={[HOME, WORK]} scanning onChoose={onChoose} />);
+
+    expect(screen.getByRole("header", { name: "Found on this network" })).toBeTruthy();
+    expect(screen.queryByText("Looking for servers on your network…")).toBeNull();
+    expect(screen.getByText("Home server")).toBeTruthy();
+    expect(screen.getByText("Local")).toBeTruthy();
+    expect(screen.getByText(WORK.url)).toBeTruthy();
+    expect(screen.getByText("Public")).toBeTruthy();
+    expect(screen.getByTestId("discovered-home")).toBeTruthy();
+    expect(screen.getByTestId("discovered-work")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Work, Public, https://cadenza.work.example" })).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId("discovered-work"));
+    expect(onChoose).toHaveBeenCalledWith(WORK);
+  });
+});
