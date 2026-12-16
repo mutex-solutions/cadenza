@@ -29,11 +29,12 @@ type fakeS3 struct {
 	t       *testing.T
 	mu      sync.Mutex
 	objects map[string][]byte // path -> bytes
+	uploads map[string]string // path -> x-amz-meta-upload-id
 	heads   map[string]int    // path -> forced HEAD status
 }
 
 func newFakeS3(t *testing.T) *fakeS3 {
-	return &fakeS3{t: t, objects: map[string][]byte{}, heads: map[string]int{}}
+	return &fakeS3{t: t, objects: map[string][]byte{}, uploads: map[string]string{}, heads: map[string]int{}}
 }
 
 func (f *fakeS3) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -51,6 +52,9 @@ func (f *fakeS3) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		w.Header().Set("Content-Length", strconv.Itoa(len(b)))
+		if id := f.uploads[r.URL.Path]; id != "" {
+			w.Header().Set("X-Amz-Meta-Upload-Id", id)
+		}
 		w.WriteHeader(http.StatusOK)
 	case http.MethodPut:
 		if msg := verifyPresigned(r); msg != "" {
@@ -66,6 +70,7 @@ func (f *fakeS3) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		f.objects[r.URL.Path] = body
+		f.uploads[r.URL.Path] = r.Header.Get("X-Amz-Meta-Upload-Id")
 		w.WriteHeader(http.StatusOK)
 	case http.MethodGet:
 		if msg := verifyPresigned(r); msg != "" {

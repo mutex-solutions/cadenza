@@ -26,8 +26,9 @@ func (r *racingBlobs) Delete(ctx context.Context, sha string) error {
 func TestASweepNeverLeavesAnUploadWithoutBytes(t *testing.T) {
 	ctx := context.Background()
 	repo := &memRepo{recs: map[string]Record{}}
-	blobs := &racingBlobs{fakeBlobs: &fakeBlobs{objects: map[string]int64{shaA: 10}}}
+	blobs := &racingBlobs{fakeBlobs: &fakeBlobs{objects: map[string]int64{}}}
 	s := NewService(repo, blobs, kernel.NewFakeClock(time.Now()))
+	uploadAs(t, s, blobs.fakeBlobs, "o_1", ref(shaA, 10))
 	confirmed := make(chan error, 1)
 	blobs.during = func() {
 		go func() { confirmed <- s.Confirm(ctx, "o_1", []media.FileRef{ref(shaA, 10)}) }()

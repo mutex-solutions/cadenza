@@ -11,9 +11,11 @@ import (
 // BlobStore is object storage addressed by media.ObjectKey(sha256).
 // Implementations: infrastructure/blob/s3 (real use) and infrastructure/blob/diskblob (trial mode).
 type BlobStore interface {
-	// PresignPut returns a signed upload for ref. The store must reject bytes
-	// whose SHA-256 does not match ref.SHA256 where it can (S3 checksum header).
-	PresignPut(ctx context.Context, ref media.FileRef, ttl time.Duration) (Upload, error)
+	// PresignPut returns a signed upload for ref under uploadID. The store must
+	// reject bytes whose SHA-256 does not match ref.SHA256 where it can (S3
+	// checksum header) and record uploadID as the object's proof when the PUT
+	// succeeds.
+	PresignPut(ctx context.Context, uploadID string, ref media.FileRef, ttl time.Duration) (Upload, error)
 	// PresignGet returns a signed download link that serves the file with this
 	// content type and, for downloads, this file name.
 	PresignGet(ctx context.Context, sha256, contentType, name string, ttl time.Duration) (FileURL, error)
@@ -23,6 +25,10 @@ type BlobStore interface {
 	VerifiesHash() bool
 	// Stat reports whether the object exists and its size.
 	Stat(ctx context.Context, sha256 string) (size int64, exists bool, err error)
+	// UploadProof reports the object's size and the id of the upload that
+	// wrote it ("" when the server wrote the bytes itself or the store cannot
+	// tell). exists is false when no object is stored.
+	UploadProof(ctx context.Context, sha256 string) (size int64, uploadID string, exists bool, err error)
 	// Delete removes the object; deleting one that is not there succeeds.
 	Delete(ctx context.Context, sha256 string) error
 }

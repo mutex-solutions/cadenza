@@ -1,6 +1,7 @@
 package backup_test
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -8,6 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -178,10 +181,16 @@ func seed(t *testing.T, st stores, blobDir, title string) {
 	p, _ := acc.Authenticate(ctx, key.SessionKey)
 	a := library.Actor{Owner: p.Owner, SessionID: p.SessionID, MachineID: p.MachineID, MachineName: p.MachineName, Agent: p.Agent}
 	page := []byte("<p>" + title + "</p>")
-	ref := putBlob(t, blobDir, page)
-	if _, err := lib.AgentPrepareUpload(ctx, a, []media.FileRef{ref}); err != nil {
+	sum := sha256.Sum256(page)
+	ref := media.FileRef{SHA256: hex.EncodeToString(sum[:]), Size: int64(len(page)), Type: media.TypeHTML, Name: "page.html"}
+	out, err := lib.AgentPrepareUpload(ctx, a, []media.FileRef{ref})
+	if err != nil {
 		t.Fatal(err)
 	}
+	if len(out.Uploads) != 1 {
+		t.Fatalf("upload for %s: %+v", ref.SHA256[:8], out)
+	}
+	putBlob(t, blobs, out.Uploads[0], page)
 	show, err := lib.Show(ctx, a, library.ShowInput{Title: title, RetryID: "r-" + title, Attachments: []library.AttachmentInput{{File: &ref}}})
 	if err != nil {
 		t.Fatal(err)
@@ -272,18 +281,19 @@ func findable(t *testing.T, st stores, titles ...string) {
 	}
 }
 
-// putBlob stores b where disk storage keeps it, as an upload would.
-func putBlob(t *testing.T, blobDir string, b []byte) media.FileRef {
-	sum := sha256.Sum256(b)
-	h := hex.EncodeToString(sum[:])
-	p := filepath.Join(blobDir, "sha256", h[:2], h[2:])
-	if err := os.MkdirAll(filepath.Dir(p), 0o750); err != nil {
-		t.Fatal(err)
+// putBlob sends b to a signed upload link through the disk handler, the
+// way the CLI does, so the stored blob carries its upload proof.
+func putBlob(t *testing.T, blobs *diskblob.Store, up files.Upload, b []byte) {
+	t.Helper()
+	req := httptest.NewRequest(up.Method, up.URL, bytes.NewReader(b))
+	for k, v := range up.Headers {
+		req.Header.Set(k, v)
 	}
-	if err := os.WriteFile(p, b, 0o600); err != nil {
-		t.Fatal(err)
+	rec := httptest.NewRecorder()
+	blobs.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("upload PUT = %d %s", rec.Code, rec.Body.String())
 	}
-	return media.FileRef{SHA256: h, Size: int64(len(b)), Type: media.TypeHTML, Name: "page.html"}
 }
 
 // dump is every row of every table, as text, sorted.

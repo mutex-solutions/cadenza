@@ -41,16 +41,21 @@ SELECT f.size, CAST((SELECT COUNT(*) FROM file_uploads u
 FROM files f WHERE f.owner_id = sqlc.arg(owner_id) AND f.sha256 = sqlc.arg(sha256);
 
 -- name: GrantUpload :exec
-INSERT INTO upload_grants (owner_id, sha256, size, created_at)
-VALUES (sqlc.arg(owner_id), sqlc.arg(sha256), sqlc.arg(size), sqlc.arg(created_at))
-ON CONFLICT (owner_id, sha256) DO UPDATE SET size = excluded.size, created_at = excluded.created_at;
+INSERT INTO upload_grants (owner_id, sha256, size, upload_id, created_at)
+VALUES (sqlc.arg(owner_id), sqlc.arg(sha256), sqlc.arg(size), sqlc.arg(upload_id), sqlc.arg(created_at))
+ON CONFLICT (owner_id, sha256) DO UPDATE SET size = excluded.size, upload_id = excluded.upload_id,
+  created_at = excluded.created_at;
 
 -- name: DeleteUploadGrantsBefore :exec
 DELETE FROM upload_grants WHERE owner_id = sqlc.arg(owner_id) AND created_at < sqlc.arg(before);
 
 -- name: GetUploadGrant :one
-SELECT size FROM upload_grants
+SELECT size, upload_id FROM upload_grants
 WHERE owner_id = sqlc.arg(owner_id) AND sha256 = sqlc.arg(sha256) AND created_at >= sqlc.arg(since);
+
+-- name: ConsumeUploadGrant :exec
+DELETE FROM upload_grants
+WHERE owner_id = sqlc.arg(owner_id) AND sha256 = sqlc.arg(sha256) AND upload_id = sqlc.arg(upload_id);
 
 -- name: CreateTemplate :exec
 INSERT INTO templates (owner_id, name, version, source, definition, created_at)

@@ -42,7 +42,7 @@ func TestRealStore(t *testing.T) {
 	if _, ok, err := s.Stat(ctx, ref.SHA256); err != nil || ok {
 		t.Fatalf("Stat before upload = %v %v", ok, err)
 	}
-	up, err := s.PresignPut(ctx, ref, time.Minute)
+	up, err := s.PresignPut(ctx, "u_integration", ref, time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,6 +70,9 @@ func TestRealStore(t *testing.T) {
 	}
 	if size, ok, err := s.Stat(ctx, ref.SHA256); err != nil || !ok || size != ref.Size {
 		t.Fatalf("Stat after upload = %d %v %v", size, ok, err)
+	}
+	if size, proof, ok, err := s.UploadProof(ctx, ref.SHA256); err != nil || !ok || size != ref.Size || proof != "u_integration" {
+		t.Fatalf("UploadProof after upload = %d %q %v %v", size, proof, ok, err)
 	}
 	link, err := s.PresignGet(ctx, ref.SHA256, ref.Type, ref.Name, time.Minute)
 	if err != nil {
