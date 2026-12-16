@@ -170,16 +170,20 @@ func addTree(a *archive, dir, prefix string, tolerateMissing bool) error {
 // database snapshot references. A file deleted from disk while the backup
 // ran must not turn into a silently incomplete backup.
 func checkReferencedFiles(m *Manifest, shas []string) error {
-	if len(shas) == 0 {
-		return nil
-	}
 	have := make(map[string]bool, m.Files)
 	for _, e := range m.Entries {
 		rest, ok := strings.CutPrefix(e.Path, filesDir+"sha256/")
-		if !ok || strings.Count(rest, "/") != 1 {
+		if !ok {
 			continue
 		}
-		have[strings.ReplaceAll(rest, "/", "")] = true
+		want := strings.ReplaceAll(rest, "/", "")
+		if strings.Count(rest, "/") != 1 || e.SHA256 != want {
+			return fmt.Errorf("stored file %s does not match its hash %s (content is %s): file storage is corrupt", e.Path, want, e.SHA256)
+		}
+		have[want] = true
+	}
+	if len(shas) == 0 {
+		return nil
 	}
 	var missing []string
 	for _, sha := range shas {
@@ -191,8 +195,9 @@ func checkReferencedFiles(m *Manifest, shas []string) error {
 		return nil
 	}
 	sort.Strings(missing)
-	return fmt.Errorf("backup is incomplete: the database references %d stored file(s) missing from disk (for example %s); file storage changed while the backup ran, so run it again",
-		len(missing), missing[0])
+	return fmt.Errorf("backup is incomplete: the database references %d stored file(s) missing from disk: %s; "+
+		"if deletion was running while the backup ran, run it again, otherwise restore them from another backup or remove their database rows",
+		len(missing), strings.Join(missing, ", "))
 }
 
 func (a *archive) add(path, name string) error {

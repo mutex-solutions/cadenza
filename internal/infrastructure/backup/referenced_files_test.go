@@ -64,7 +64,8 @@ func TestBackupFailsIfAReferencedFileDisappearsDuringBackup(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
-	if err == nil || !strings.Contains(err.Error(), "incomplete") || !strings.Contains(err.Error(), sha) {
+	if err == nil || !strings.Contains(err.Error(), "incomplete") || !strings.Contains(err.Error(), sha) ||
+		!strings.Contains(err.Error(), "run it again") {
 		t.Fatalf("a backup missing a referenced file must fail: %v", err)
 	}
 	if _, statErr := os.Stat(out); statErr == nil {
@@ -120,6 +121,35 @@ func TestBackupFailsWhenRetentionDeletesAReferencedFileDuringBackup(t *testing.T
 	})
 	if err == nil || !strings.Contains(err.Error(), "incomplete") || !strings.Contains(err.Error(), sha) {
 		t.Fatalf("a backup after retention deleted a referenced file must fail: %v", err)
+	}
+}
+
+// A stored file whose bytes no longer hash to its name is corrupt and fails
+// the backup instead of being archived under the wrong name.
+func TestBackupFailsWhenAStoredFileDoesNotMatchItsHash(t *testing.T) {
+	target, sha, blob, _, _ := blobTarget(t)
+	if err := os.WriteFile(blob, []byte("corrupt bytes"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(t.TempDir(), "b.tar.gz")
+	_, err := Create(context.Background(), target, out, "0.9.0")
+	if err == nil || !strings.Contains(err.Error(), "does not match its hash") || !strings.Contains(err.Error(), sha) {
+		t.Fatalf("a corrupt stored file must fail the backup: %v", err)
+	}
+}
+
+// The incomplete error lists every missing hash and advice for both a race
+// and a permanently missing file.
+func TestBackupMissingErrorListsHashesAndBothCases(t *testing.T) {
+	target, sha, blob, _, _ := blobTarget(t)
+	if err := os.Remove(blob); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(t.TempDir(), "b.tar.gz")
+	_, err := Create(context.Background(), target, out, "0.9.0")
+	if err == nil || !strings.Contains(err.Error(), sha) || !strings.Contains(err.Error(), "run it again") ||
+		!strings.Contains(err.Error(), "restore them") {
+		t.Fatalf("missing file error: %v", err)
 	}
 }
 
