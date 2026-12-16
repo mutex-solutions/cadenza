@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { Machine, type CliResult } from "./agent.ts";
 import type { Owner } from "./owner.ts";
 import { seedOwnArtifacts } from "./seed-own.ts";
+import { seedShareHost, type SeededHost } from "./seed-share.ts";
 import { repoRoot } from "./paths.ts";
 import { artifacts, requests, sessions, type ArtifactKey, type ArtifactSeed, type MachineName, type OwnKey } from "./scenario.ts";
 
@@ -15,6 +16,8 @@ export interface Seeded {
   readonly questions: Record<string, string>;
   /** Your own artifacts; empty until the server has the owner-artifact endpoints. */
   readonly own: Partial<Record<OwnKey, string>>;
+  /** The share host, with a public copy of u1 one version behind; none on a mode stack. */
+  readonly host?: SeededHost;
   /** Posts one more artifact as its session, e.g. one that "arrives" during a test. */
   post(key: string, seed: ArtifactSeed): Promise<string>;
 }
@@ -40,7 +43,8 @@ export async function seedScenario(serverUrl: string, owner: Owner, dir: string)
   for (const [key, seed] of Object.entries(artifacts)) await post(key, seed);
   for (const r of requests) await askToRead(machines, r.session, ids[r.artifact as ArtifactKey]!, r.reason);
   const own = await seedOwnArtifacts(owner);
-  return { machines, ids, questions, own, post };
+  const host = await seedShareHost(owner, own.u1);
+  return { machines, ids, questions, own, host, post };
 }
 
 /** Posts one seeded artifact as its session, with its question and done state. */

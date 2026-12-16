@@ -56,6 +56,9 @@ export const singleKeysPref = makePref<boolean>("cadenza.keys.single", true, boo
 /** Library groups you folded (their keys, comma-separated); they stay folded after a reload. */
 export const foldedPref = makePref<string>("cadenza.folded", "", () => true);
 
+/** Share → Public link starts with Keep in sync on (Settings → Sources). */
+export const syncNewCopiesPref = makePref<boolean>("cadenza.sync.new-copies", false, bool);
+
 /** Group by in the library. */
 export const groupByPref = makePref<"machine" | "author" | "none">("cadenza.groupBy", "machine", (r) =>
   ["machine", "author", "none"].includes(r),

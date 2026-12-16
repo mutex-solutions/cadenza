@@ -14,6 +14,6 @@ describe("ShareDialog", () => {
     expect(screen.getByText("Link on your server")).toBeTruthy();
     expect(screen.getByText("Send to a person")).toBeTruthy();
     expect(await screen.findByText("Public link on Mutex")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Make public link" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Publish a copy" })).toBeTruthy();
   });
 });

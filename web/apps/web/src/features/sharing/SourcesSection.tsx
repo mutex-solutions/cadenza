@@ -1,10 +1,12 @@
 /**
  * Settings → Sources: the share hosts this server publishes copies to
- * (R25, R96), each with its switches, and the keys other servers use here.
+ * (R25, R96), each with its switches, whether new public copies keep in
+ * sync (kept on this device), and the keys other servers use here.
  */
 import { useCallback, useEffect, useState } from "react";
 import type { ShareHost } from "@cadenza/app-transport/api";
-import { ErrorText } from "@cadenza/ui-web";
+import { ErrorText, Switch } from "@cadenza/ui-web";
+import { syncNewCopiesPref } from "../../app/prefs.ts";
 import { useServices } from "../../app/services.tsx";
 import { AddHostForm } from "./AddHostForm.tsx";
 import { HostKeys } from "./HostKeys.tsx";
@@ -14,6 +16,7 @@ export function SourcesSection() {
   const { client } = useServices();
   const [hosts, setHosts] = useState<ShareHost[]>([]);
   const [error, setError] = useState<unknown>(null);
+  const syncNew = syncNewCopiesPref.use();
   const load = useCallback(() => {
     client.call("share-hosts").then((r) => setHosts(r.hosts), setError);
   }, [client]);
@@ -30,6 +33,13 @@ export function SourcesSection() {
           ))}
         </ul>
         <AddHostForm onAdded={load} />
+        <div className="set-cell">
+          <span className="set-tx">
+            Keep new public copies in sync
+            <small>Off: a copy changes only when you press Update. You can change it for each artifact in Share.</small>
+          </span>
+          <Switch on={syncNew} label="Keep new public copies in sync" onToggle={() => syncNewCopiesPref.set(!syncNew)} />
+        </div>
         <ErrorText error={error} />
       </section>
       <HostKeys />

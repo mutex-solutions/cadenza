@@ -14,7 +14,7 @@ const screens = {
   /** v0.2 Settings: access levels, permissions review, machines, requests, notifications, about (build/web-settings). */
   settings: true,
   /** Public copies and share hosts (v0.2.2). */
-  sharing: false,
+  sharing: true,
   /** People: sending to a person, share requests, contacts, blocking (v0.2.2). */
   people: false,
   /** More than one source, bands, copies across sources (v0.2.3). */
@@ -52,6 +52,10 @@ export const knownGaps: Record<string, string> = {
   "ask-change": "Change… on a review can't point at a block yet (#ISSUE_REVIEW_BLOCK)",
   "own-edit": "The editor can't say how many agents read the canvas: the server gives no reader count yet (#ISSUE_READERS)",
   "own-manage": "Delete is immediate on the server, so its message has no Undo yet (#ISSUE_DELETE_UNDO)",
+  "sh-copy": "Remove copy is immediate on the host, so it has no Undo yet (#ISSUE_DELETE_UNDO)",
+  "v6-delete-copies": "Delete is immediate on the server, so its message has no Undo yet (#ISSUE_DELETE_UNDO)",
+  "ask-pub":
+    "An agent's publish request shows only on the Shared page: no card on the artifact, and no reason from the agent (#ISSUE_PUBLISH_CARD)",
   "v6-data": "Settings → Data has no Delete account yet (#83)",
   "ask-read": "Undo after answering an access request removes the grant but doesn't reopen the request (#ISSUE_REQUEST_UNDO)",
 };

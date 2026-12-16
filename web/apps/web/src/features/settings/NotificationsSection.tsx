@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Device } from "@cadenza/app-transport/api";
-import { ErrorText, useAction } from "@cadenza/ui-web";
+import { ErrorText, Switch, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { disablePush, enablePush, forgetDeviceId, pushSupport, savedDeviceId } from "./push.ts";
 import { DeviceRow } from "./DeviceRow.tsx";
 import type { Say } from "./Notice.tsx";
 import { NotificationPrefs } from "./NotificationPrefs.tsx";
-import { Switch } from "./Switch.tsx";
 
 const SUPPORT_NOTES = {
   "ios-needs-install":

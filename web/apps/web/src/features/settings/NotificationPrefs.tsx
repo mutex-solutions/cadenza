@@ -2,10 +2,9 @@
 import { useEffect, useState } from "react";
 import { KIND_SWITCHES, quietLine, settingsToast, withQuietHours } from "@cadenza/app-state";
 import type { NotificationSettings } from "@cadenza/app-transport/api";
-import { ErrorText, useAction } from "@cadenza/ui-web";
+import { ErrorText, Switch, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import type { Say } from "./Notice.tsx";
-import { Switch } from "./Switch.tsx";
 
 /** The owner's choices, saved on the server so every device follows them. */
 export function NotificationPrefs({ say }: { say: Say }) {

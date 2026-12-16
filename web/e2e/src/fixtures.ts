@@ -40,11 +40,13 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
         return;
       }
       const server = await startServer();
+      let seed: Seeded | undefined;
       try {
         const owner = await signInOwner(server.url);
-        const seed = await seedScenario(server.url, owner, server.dir);
+        seed = await seedScenario(server.url, owner, server.dir);
         await use({ server, owner, seed });
       } finally {
+        await seed?.host?.server.stop();
         await server.stop();
       }
     },

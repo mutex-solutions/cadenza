@@ -2,6 +2,7 @@ package sqlstore
 
 import (
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -22,8 +23,9 @@ const (
 	// factAuthor is who made the artifact (ADR-0002).
 	factAuthor   = `t.author`
 	factApproved = `(t.status = '` + librarydomain.ThreadApproved + `')`
-	// factPublic: a copy on a share host. No copies exist before sharing.
-	factPublic = `(1 = 0)`
+	// factPublic: a public copy on a share host that was not removed.
+	factPublic = `EXISTS (SELECT 1 FROM sent_copies sc WHERE sc.owner_id = t.owner_id AND sc.artifact_id = t.id
+  AND sc.audience = '` + sharingdomain.AudiencePublic + `' AND sc.removed_at IS NULL)`
 	// factShared: shared with you by someone else. Nothing is before sharing.
 	factShared = `(1 = 0)`
 )

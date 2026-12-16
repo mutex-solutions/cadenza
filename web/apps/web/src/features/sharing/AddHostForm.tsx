@@ -23,7 +23,7 @@ export function AddHostForm({ onAdded }: { onAdded: () => void }) {
     <form className="set-cell stack" onSubmit={submit} aria-label="Add a share host">
       <input
         className="cz-field"
-        aria-label="Address"
+        aria-label="Address of the share host"
         placeholder="https://cadenza.example.com"
         value={url}
         onChange={(e) => setUrl(e.target.value)}

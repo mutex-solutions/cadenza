@@ -12,6 +12,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
@@ -32,6 +33,7 @@ type refThread struct {
 	// without one.
 	request  time.Time
 	readable bool // a grant or a rule that lets agents in
+	public   bool // a public copy on a share host, not removed
 }
 
 // needsYou is the plan's Needs you at now (unix milliseconds).
@@ -92,6 +94,7 @@ func buildLibraryFixture(t *testing.T, s Store) *libraryFixture {
 		ref.request = addFixtureRequest(t, s, th, i)
 		ref.readable = addFixtureAccess(t, s, th, i)
 		ref.blocks = addFixturePosts(t, s, th, i)
+		ref.public = addFixtureCopies(t, s, th, i)
 		if i%3 == 0 {
 			must(t, s.Library().CreateQuestion(ctx, &library.Question{ID: kernel.NewID("q"), Owner: owner, ThreadID: th.ID,
 				SessionID: th.SessionID, Text: "which?", Status: librarydomain.QuestionOpen, RetryID: kernel.NewID("r"), CreatedAt: at}))
@@ -107,6 +110,29 @@ func buildLibraryFixture(t *testing.T, s Store) *libraryFixture {
 	addOtherOwner(t, s)
 	f.now, f.later = kernel.Millis(fixtureNow), kernel.Millis(fixtureNow.Add(48*time.Hour))
 	return f
+}
+
+// addFixtureCopies sends copies of some threads: a public one, a public one
+// removed since, or one to a person. Only the first makes it public.
+func addFixtureCopies(t *testing.T, s Store, th *library.Thread, i int) bool {
+	t.Helper()
+	send := func(audience string, removed bool) {
+		sent := sharingdomain.NewSent(sharingdomain.Original{Owner: th.Owner, ArtifactID: th.ID, Title: th.Title, Version: 1}, audience, false, t0)
+		if removed {
+			sent.Remove(t0)
+		}
+		must(t, s.Sharing().CreateSent(ctx, sent))
+	}
+	switch i % 7 {
+	case 1:
+		send(sharingdomain.AudiencePublic, false)
+		return true
+	case 3:
+		send(sharingdomain.AudiencePublic, true)
+	case 5:
+		send(sharingdomain.AudiencePerson, false)
+	}
+	return false
 }
 
 // fixtureNow is between the fixture's access requests running out: the
@@ -268,9 +294,11 @@ func (r refThread) madeBy(who string) bool {
 	return false
 }
 
-// also is one Also choice: nothing has a public copy yet.
+// also is one Also choice.
 func (r refThread) also(a string) bool {
 	switch a {
+	case librarydomain.AlsoPublic:
+		return r.public
 	case librarydomain.AlsoApproved:
 		return r.status == librarydomain.ThreadApproved
 	case librarydomain.AlsoReadable:
