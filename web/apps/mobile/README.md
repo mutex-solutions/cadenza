@@ -68,8 +68,9 @@ Release build on a Pixel 6a emulator profile (Android 15, x86_64 on KVM), Novemb
 
 Every release has `cadenza-android-arm64.apk` attached (debug-signed, for your own phone; native libraries are
 unpacked at install, so it also runs on x86_64 emulators with arm64 translation):
-`adb install -r cadenza-android-arm64.apk`. To build it yourself: `npx expo prebuild --platform android`, then
-`cd android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a`.
+`adb install -r cadenza-android-arm64.apk`. To build it yourself (debug-signed for sideloading):
+`CADENZA_ALLOW_DEBUG_SIGNING=1 npx expo prebuild --platform android`, then
+`cd android && CADENZA_ALLOW_DEBUG_SIGNING=1 ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a`.
 
 ## iOS
 
