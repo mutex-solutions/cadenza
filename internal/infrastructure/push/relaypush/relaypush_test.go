@@ -88,8 +88,9 @@ func TestSendCarriesKindIDAndBadgeOnly(t *testing.T) {
 	}
 }
 
-// A handle past its expiry is refused, even for its own server.
-func TestExpiredHandleIsRefused(t *testing.T) {
+// A handle past its expiry answers 410 Gone, even for its own server, so the
+// server disables the device and the app registers a fresh handle.
+func TestExpiredHandleIsGone(t *testing.T) {
 	_, s, _ := world(t)
 	now := time.Now().Unix()
 	handle, err := relaytest.Seal(handleKey, relaytest.Sealed{Platform: "fcm", Token: "old", Server: s.ServerID(),
@@ -98,8 +99,72 @@ func TestExpiredHandleIsRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	tok, _ := json.Marshal(relaypush.Token{Handle: handle})
-	if _, err := s.Send(ctx, tok, notify.Message{Kind: notifydomain.KindTest}); !kernel.Is(err, kernel.KindUnavailable) {
-		t.Fatalf("an expired handle is refused: %v", err)
+	res, err := s.Send(ctx, tok, notify.Message{Kind: notifydomain.KindTest})
+	if err != nil || !res.Gone {
+		t.Fatalf("an expired handle must be gone: %+v %v", res, err)
+	}
+}
+
+// Handles sealed before lifetimes existed work during the migration window
+// and are gone after it.
+func TestLegacyHandleWorksUntilCutoffThenIsGone(t *testing.T) {
+	key := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{1}, 32))
+	now := time.Unix(relaytest.LegacyHandleIssuedAt+100, 0)
+	relay := relaytest.New(handleKey, func() time.Time { return now })
+	srv := httptest.NewServer(relay)
+	t.Cleanup(srv.Close)
+	s, err := relaypush.New(relaypush.Config{URL: srv.URL, Key: key, Now: func() time.Time { return now }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	handle, err := relaytest.Seal(handleKey, relaytest.Sealed{Platform: "fcm", Token: "legacy", Server: s.ServerID()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tok, _ := json.Marshal(relaypush.Token{Handle: handle})
+	if _, err := s.Send(ctx, tok, notify.Message{Kind: notifydomain.KindTest}); err != nil {
+		t.Fatalf("a legacy handle during the migration window: %v", err)
+	}
+	if d := relay.Delivered(); len(d) != 1 || d[0].Token != "legacy" {
+		t.Fatalf("delivered %+v", d)
+	}
+	now = time.Unix(relaytest.LegacyHandleIssuedAt+relaypush.HandleTTLSeconds, 0)
+	res, err := s.Send(ctx, tok, notify.Message{Kind: notifydomain.KindTest})
+	if err != nil || !res.Gone {
+		t.Fatalf("a legacy handle past the migration window must be gone: %+v %v", res, err)
+	}
+}
+
+// An expired handle's 410 disables the device, so it stops being retried
+// until the app registers a new one.
+func TestExpiredHandleDisablesDevice(t *testing.T) {
+	now := time.Now().Unix()
+	relay := relaytest.New(handleKey, func() time.Time { return time.Unix(now, 0) })
+	srv := httptest.NewServer(relay)
+	t.Cleanup(srv.Close)
+	key := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{2}, 32))
+	s, err := relaypush.New(relaypush.Config{URL: srv.URL, Key: key, Now: func() time.Time { return time.Unix(now, 0) }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	handle, err := relaytest.Seal(handleKey, relaytest.Sealed{Platform: "fcm", Token: "phone", Server: s.ServerID(),
+		Iat: now - 200, Exp: now - 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := testkit.New(t)
+	svc := notify.NewService(notify.Deps{Repo: e.Store.Notify(), Senders: []notify.Sender{s}, Describe: e.Library, Counter: e.Library,
+		Events: e.Store.Events(), Clock: e.Clock, Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	owner, _ := e.Owner(t)
+	tok, _ := json.Marshal(relaypush.Token{Handle: handle})
+	if _, err := svc.Register(ctx, owner, "", notify.DeviceInput{Provider: relaypush.Provider, Token: tok}); err != nil {
+		t.Fatal(err)
+	}
+	if sent, err := svc.Test(ctx, owner); err != nil || sent != 0 {
+		t.Fatalf("test send to an expired handle: sent %d, err %v", sent, err)
+	}
+	if list, err := svc.Devices(ctx, owner); err != nil || len(list.Devices) != 0 {
+		t.Fatalf("devices after 410 = %+v, %v; want the expired one disabled", list, err)
 	}
 }
 

@@ -7,6 +7,9 @@ import { serverId } from "../src/push.ts";
 import { handle, type Deps } from "../src/relay.ts";
 import type { Delivery, Outcome } from "../src/upstream.ts";
 
+/** When legacy handles without iat/exp are treated as issued (2026-12-16 00:00 UTC). */
+const LEGACY_HANDLE_ISSUED_AT = Date.UTC(2026, 11, 16) / 1000;
+
 /** The Go server's signed push (internal/infrastructure/push/relaypush/vector_test.go). */
 const vector = JSON.parse(readFileSync(new URL("./vector.json", import.meta.url), "utf8")) as {
   handle_key: string;
@@ -78,7 +81,7 @@ describe("push", () => {
     expect(r.sent).toHaveLength(0);
   });
 
-  it("refuses an expired handle even when its push is signed", async () => {
+  it("answers 410 Gone for an expired handle even when its push is signed", async () => {
     const pair = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])) as CryptoKeyPair;
     const pub = new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey));
     const r = await relay();
@@ -93,7 +96,7 @@ describe("push", () => {
     const raw = utf8(body);
     const sig = new Uint8Array(await crypto.subtle.sign({ name: "Ed25519" }, pair.privateKey, raw));
     const res = await r.call("/v1/push", body, { "cadenza-key": encode(pub), "cadenza-signature": encode(sig) });
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(410);
     expect(r.sent).toHaveLength(0);
   });
 
@@ -133,6 +136,48 @@ describe("push limits", () => {
 });
 
 describe("handles", () => {
+  async function sealRaw(key: CryptoKey, value: unknown): Promise<string> {
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = new Uint8Array(
+      await crypto.subtle.encrypt(
+        { name: "AES-GCM", iv, additionalData: utf8("cadenza-relay-handle-v1") },
+        key,
+        utf8(JSON.stringify(value)),
+      ),
+    );
+    const out = new Uint8Array(12 + ct.length);
+    out.set(iv);
+    out.set(ct, 12);
+    return encode(out);
+  }
+
+  async function signedPush(pair: CryptoKeyPair, pub: Uint8Array, handle: string, now: number) {
+    const body = JSON.stringify({ v: 1, handle, kind: "question", id: "t_1", badge: 0, ts: now });
+    const sig = new Uint8Array(await crypto.subtle.sign({ name: "Ed25519" }, pair.privateKey, utf8(body)));
+    return { body, headers: { "cadenza-key": encode(pub), "cadenza-signature": encode(sig) } };
+  }
+
+  it("accepts legacy handles without a lifetime during the migration window, then expires them", async () => {
+    const pair = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])) as CryptoKeyPair;
+    const pub = new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey));
+    const server = await serverId(pub);
+    const relayKey = await handleKey(vector.handle_key);
+    const legacy = await sealRaw(relayKey, { p: "fcm", t: "legacy", s: server });
+    const expires = LEGACY_HANDLE_ISSUED_AT + HANDLE_TTL_SECONDS;
+    expect(await open(relayKey, legacy)).toEqual({ p: "fcm", t: "legacy", s: server, iat: LEGACY_HANDLE_ISSUED_AT, exp: expires });
+
+    const during = await relay({ now: vector.now });
+    const req = await signedPush(pair, pub, legacy, vector.now);
+    expect((await during.call("/v1/push", req.body, req.headers)).status).toBe(202);
+    expect(during.sent).toHaveLength(1);
+
+    const after = await relay({ now: expires });
+    const old = await signedPush(pair, pub, legacy, expires);
+    const expired = await after.call("/v1/push", old.body, old.headers);
+    expect(expired.status).toBe(410);
+    expect(after.sent).toHaveLength(0);
+  });
+
   it("seals a token for one server and only this relay can open it", async () => {
     const r = await relay();
     const server = vector.expect.s;

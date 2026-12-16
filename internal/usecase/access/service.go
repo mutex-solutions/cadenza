@@ -25,6 +25,8 @@ type Service struct {
 	setupHash string
 	// guesses counts each account's wrong pairing and device codes.
 	guesses *attempts
+	// mints shares one key mint across concurrent callers for one session.
+	mints *mintGroups
 }
 
 // Gate says whether an account may use the server at all, and in what role
@@ -65,7 +67,7 @@ func (s *Service) person(ctx context.Context, owner kernel.OwnerID) (*accessdoma
 
 // NewService returns the access service over its ports.
 func NewService(store Store, clock kernel.Clock, pub Publisher) *Service {
-	return &Service{store: store, clock: clock, pub: pub, guesses: newAttempts(clock)}
+	return &Service{store: store, clock: clock, pub: pub, guesses: newAttempts(clock), mints: newMintGroups()}
 }
 
 // HasOwner reports whether first-run setup is done.
@@ -341,7 +343,8 @@ func (s *Service) PairPoll(ctx context.Context, pairID, secret string) (PairPoll
 
 // MintSessionKey gives an agent session a key. The same agent session id
 // always maps to the same session, so resuming an agent keeps its threads; a
-// new key replaces the old one.
+// new key replaces the old one. Concurrent mints for one session share the
+// first key instead of replacing each other.
 func (s *Service) MintSessionKey(ctx context.Context, machine *accessdomain.Principal, in SessionKeyInput) (SessionKeyOutput, error) {
 	if machine.Role != accessdomain.RoleMachine {
 		return SessionKeyOutput{}, kernel.Forbidden("only a machine key can create session keys")
@@ -352,16 +355,32 @@ func (s *Service) MintSessionKey(ctx context.Context, machine *accessdomain.Prin
 		return SessionKeyOutput{}, kernel.Invalid("agent and agent_session_id are required").
 			WithFix("pass --session <id>, or run cadenza inside an agent that sets its session id")
 	}
+	group := mintKey{owner: machine.Owner, machineID: machine.MachineID, agent: agent, external: ext}
+	call, leader := s.mints.join(group)
+	if !leader {
+		select {
+		case <-call.done:
+			return call.out, call.err
+		case <-ctx.Done():
+			return SessionKeyOutput{}, ctx.Err()
+		}
+	}
+	defer s.mints.leave(group, call)
 	key := kernel.NewSecret(accessdomain.PrefixSession)
 	now := s.clock.Now()
 	m := mintAttempt{machine: machine, in: in, agent: agent, external: ext, key: key, now: now}
-	// Two first mints racing for one agent session id: the one that lost the
-	// insert retries and rekeys the winner's session, returning it.
 	err := s.store.InTx(ctx, func(r Repo) error { return m.attempt(ctx, r) })
 	if kernel.Is(err, kernel.KindConflict) {
-		err = s.store.InTx(ctx, func(r Repo) error { return m.attempt(ctx, r) })
+		err = kernel.Conflict("another request minted a session key for this agent session at the same time").
+			WithFix("run the command again")
 	}
-	return m.out, err
+	out := m.out
+	if err != nil {
+		out = SessionKeyOutput{}
+	}
+	call.out, call.err = out, err
+	close(call.done)
+	return out, err
 }
 
 // mintAttempt is one MintSessionKey transaction; its out is the session it
