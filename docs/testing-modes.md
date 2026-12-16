@@ -18,7 +18,7 @@ go to the stack's `credentials.env` (mode 600), whose path it prints.
 scripts/modes/local.sh            # build, start, seed
 scripts/modes/smoke.sh local      # CLI and API flows, PASS/FAIL per step
 scripts/modes/e2e.sh local        # Playwright: the smoke spec and the Local-only specs
-scripts/modes/android.sh app.apk  # the phone app on the Pixel 6a emulator (Local only)
+scripts/modes/android.sh app.apk  # the phone app's Maestro flows on the Pixel 6a emulator (Local only)
 scripts/modes/local.sh down       # stop, keep the data;  `start` starts it again
 scripts/modes/local.sh clean      # stop and delete everything
 ```
@@ -95,12 +95,20 @@ setup call, and the web app's unit tests cover the checkbox.
 
 ## The phone
 
-`scripts/modes/android.sh [app.apk]` runs against the Local stack: it boots the `pixel6a` AVD headless through
-`sg kvm`, installs the APK, has `vm0` post and ask through the real CLI, runs the Maestro flow
-`web/apps/mobile/e2e/answer-question.yaml` (the owner signs in on the phone and answers), and checks the agent's
-`cadenza wait` gets the answer. Without an APK it builds a release one for x86_64 the way CI does (a debug APK
-loads its JavaScript from Metro, so it does not run on its own). Maestro 2.12.0, CI's version, is downloaded into
-the cache folder if it is not on `PATH`. `CADENZA_AVD` picks another AVD; `ANDROID_HOME` the SDK.
+`scripts/modes/android.sh [app.apk] [flow ...]` runs the Maestro flows in `web/apps/mobile/e2e` against the Local
+stack, one per phone case of the test guide: sign-in (password, Local mode device approval, the browser's "Sign in
+the app?" consent before a `cadenza://` hand-off), the library (filters, search, star, pull to check), an artifact
+(read, approve and undo, ask for changes, access requests, answer a question), long-press, swipe back, Settings
+(notifications, theme), a second source, sign out and remove, and the Fold's two panes. It boots the `pixel6a` AVD
+headless through `sg kvm`, installs the APK, has `vm0` and `macbook` post, ask and ask to read through the real CLI,
+starts a second empty Local server for "add a source" (port + 1, `CADENZA_MODES_SECOND_PORT`), runs each flow and
+prints `PASS` or `FAIL` per flow, with its log and screenshots under `<modes dir>/android/<flow>/`. Name flows to run
+only those (`scripts/modes/android.sh app.apk swipe-back fold-two-pane`); flows tagged `known-issue` (an app gap
+with an open issue) run only when named. `fold-*` flows run with the screen at 1768x2208, 320 dpi (884 dp, the
+Fold's inner screen) and reset it afterwards. `answer-question` also checks the agent's `cadenza wait` gets the
+answer. Without an APK it builds a release one for x86_64 the way CI does (a debug APK loads its JavaScript from
+Metro, so it does not run on its own). Maestro 2.12.0, CI's version, is downloaded into the cache folder if it is
+not on `PATH`. `CADENZA_AVD` picks another AVD; `ANDROID_HOME` the SDK.
 
 ## Ports
 

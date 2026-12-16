@@ -92,7 +92,13 @@ export function AskCard(props: { q: QuestionView; agent: string; onDone: () => v
             />
           ) : (
             <>
-              <CardButton testID="approve" label="Approve" primary busy={busy} onPress={() => send({ verdict: "approve" }, "Approved")} />
+              <CardButton
+                testID="approve"
+                label="Approve"
+                primary
+                busy={busy}
+                onPress={() => send({ verdict: "approve" }, `Approved. Sent to ${agentLabel(props.agent)}`)}
+              />
               <CardButton label="Ask for changes" onPress={() => setChanges(true)} />
             </>
           )

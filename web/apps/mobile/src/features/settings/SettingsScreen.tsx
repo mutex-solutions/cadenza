@@ -4,10 +4,11 @@ import { FORM_MAX_WIDTH } from "../../lib/layout";
 import { APPEARANCES, MONO, useTheme } from "../../theme";
 import { SheetItem } from "../../ui/SheetItem";
 import { DevicesSection } from "./DevicesSection";
+import { NotificationPrefs } from "./NotificationPrefs";
 import { NotificationsSection } from "./NotificationsSection";
 import { ScreenBar } from "./ScreenBar";
 
-/** Settings (plan §5.10): Style, Sources, Notifications and Local mode devices per source, About. */
+/** Settings (plan §5.10): Appearance, Sources, Notifications and Local mode devices per source, About. */
 export function SettingsScreen() {
   const { colors } = useTheme();
   const { sources, nav, appearance, setAppearance } = useShell();
@@ -17,7 +18,7 @@ export function SettingsScreen() {
       <ScreenBar title="Settings" onBack={() => nav({ type: "pop" })} />
       <ScrollView contentContainerStyle={styles.wrap}>
         <Text accessibilityRole="header" style={[styles.h, { color: colors.text }]}>
-          Style
+          Appearance
         </Text>
         {APPEARANCES.map((a) => (
           <SheetItem key={a.value} kind="radio" label={a.label} checked={appearance === a.value} onPress={() => setAppearance(a.value)} />
@@ -32,6 +33,7 @@ export function SettingsScreen() {
           .map((s) => (
             <SourceScope key={s.id} sourceId={s.id}>
               <NotificationsSection title={many ? `Notifications · ${s.name}` : "Notifications"} />
+              <NotificationPrefs />
               <DevicesSection title={many ? `Devices · ${s.name}` : "Devices"} />
             </SourceScope>
           ))}

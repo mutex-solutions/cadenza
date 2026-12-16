@@ -11,6 +11,7 @@ jest.mock("./NotificationsSection", () => {
     NotificationsSection: (p: { title: string }) => <Text>{`${p.title} for ${useApp().sourceId}`}</Text>,
   };
 });
+jest.mock("./NotificationPrefs", () => ({ NotificationPrefs: () => null }));
 jest.mock("./DevicesSection", () => {
   const { Text } = jest.requireActual<typeof import("react-native")>("react-native");
   return { DevicesSection: (p: { title: string }) => <Text>{p.title}</Text> };
@@ -20,9 +21,10 @@ const HOME = aSource("http://cz.local", "Home");
 const WORK = aSource("https://cadenza.work.example", "Work");
 
 describe("SettingsScreen", () => {
-  it("picks a style, and goes back and to sources", async () => {
+  it("picks an appearance, and goes back and to sources", async () => {
     const { shell, Wrapper } = shellOf([HOME]);
     await render(<SettingsScreen />, { wrapper: Wrapper });
+    expect(screen.getByRole("header", { name: "Appearance" })).toBeTruthy();
     expect(screen.getByRole("radio", { name: "Auto" })).toBeChecked();
     await fireEvent.press(screen.getByRole("radio", { name: "Dark" }));
     expect(shell.setAppearance).toHaveBeenCalledWith("dark");

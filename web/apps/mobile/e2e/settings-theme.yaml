@@ -1,0 +1,42 @@
+# Theme (test guide look-schemes, phone part): Settings → Appearance and the
+# library's ⋯ → Theme pick Auto, Light or Dark, and both show the same choice.
+# Inputs: SERVER_URL, PASSWORD.
+appId: dev.cadenza.app
+---
+- runFlow: steps/sign-in.yaml
+- tapOn:
+    id: "library-more"
+- tapOn:
+    id: "menu-settings"
+- assertVisible: "Appearance"
+- assertVisible:
+    text: "Auto"
+    checked: true
+- tapOn: "Dark"
+- assertVisible:
+    text: "Dark"
+    checked: true
+- assertVisible:
+    text: "Auto"
+    checked: false
+- tapOn:
+    id: "back"
+# The library menu's Theme shows the same choice and changes it too.
+- tapOn:
+    id: "library-more"
+- assertVisible: "Theme, Dark"
+- tapOn: "Theme, Dark"
+- assertVisible:
+    text: "Dark"
+    checked: true
+- tapOn: "Light"
+- assertVisible:
+    text: "Light"
+    checked: true
+- tapOn: "‹ Back"
+- assertVisible: "Theme, Light"
+- tapOn: "Theme, Light"
+- tapOn: "Auto"
+- back
+- assertVisible:
+    id: "library"

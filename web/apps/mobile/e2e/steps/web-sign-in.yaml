@@ -1,0 +1,29 @@
+# Sub-flow: Chrome on the phone, fresh, signs in to the web app with the
+# owner password, so the next app sign-in link finds a signed-in browser.
+# Inputs: WEB_URL, PASSWORD.
+appId: com.android.chrome
+---
+- clearState: com.android.chrome
+- openLink:
+    link: ${WEB_URL}
+    browser: true
+# Chrome's own first-run questions, when they show.
+- runFlow:
+    when:
+      visible: "Use without an account"
+    commands:
+      - tapOn: "Use without an account"
+- runFlow:
+    when:
+      visible: "No thanks"
+    commands:
+      - tapOn: "No thanks"
+- extendedWaitUntil:
+    visible: "Sign in with the password"
+    timeout: 30000
+- tapOn: "Password"
+- inputText: ${PASSWORD}
+- tapOn: "Sign in with the password"
+- extendedWaitUntil:
+    notVisible: "Sign in with the password"
+    timeout: 15000

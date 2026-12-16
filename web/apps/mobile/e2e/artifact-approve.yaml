@@ -1,0 +1,30 @@
+# Approve and undo (test guide ask-ok): Approve sends the OK to the agent and
+# the message offers Undo, which takes it back before the agent picks it up.
+# Inputs: SERVER_URL, PASSWORD, REVIEW_TITLE (a fresh --review post).
+appId: dev.cadenza.app
+---
+- runFlow: steps/sign-in.yaml
+- runFlow:
+    file: steps/open-artifact.yaml
+    env:
+      ARTIFACT: ${REVIEW_TITLE}
+- extendedWaitUntil:
+    visible:
+      id: "ask-card"
+    timeout: 15000
+- assertVisible: "Claude Code wants your OK.*"
+- tapOn:
+    id: "approve"
+- extendedWaitUntil:
+    visible: "Approved. Sent to Claude Code"
+    timeout: 10000
+- assertNotVisible:
+    id: "ask-card"
+- tapOn: "Undo"
+# Taken back: the review waits for an answer again.
+- extendedWaitUntil:
+    visible:
+      id: "ask-card"
+    timeout: 10000
+- assertVisible:
+    id: "approve"

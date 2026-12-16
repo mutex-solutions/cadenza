@@ -1,0 +1,27 @@
+# Swipe back (test guide ph-basics): on a phone a swipe from the left edge of
+# an artifact goes back to the library. Inputs: SERVER_URL, PASSWORD.
+appId: dev.cadenza.app
+---
+- runFlow: steps/sign-in.yaml
+- runFlow:
+    file: steps/open-artifact.yaml
+    env:
+      ARTIFACT: "Pick a job queue"
+- swipe:
+    start: "1%, 50%"
+    end: "75%, 50%"
+    duration: 400
+- extendedWaitUntil:
+    visible:
+      id: "library"
+    timeout: 5000
+- assertNotVisible:
+    id: "artifact-title"
+# The system Back does the same.
+- runFlow:
+    file: steps/open-artifact.yaml
+    env:
+      ARTIFACT: "Pick a job queue"
+- back
+- assertVisible:
+    id: "library"

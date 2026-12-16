@@ -1,0 +1,18 @@
+# Long-press one of yours (test guide ph-long, own-manage; the mock's row
+# menu): your uploads and canvases add Rename and Delete to the sheet. Not
+# in the app yet: #88.
+# Inputs: SERVER_URL, PASSWORD.
+appId: dev.cadenza.app
+tags:
+  - known-issue
+---
+- runFlow: steps/sign-in.yaml
+- longPressOn: "Checkout copy rules"
+- extendedWaitUntil:
+    visible:
+      id: "row-menu"
+    timeout: 5000
+- assertVisible: "Star"
+- assertVisible: "Copy id.*"
+- assertVisible: "Rename"
+- assertVisible: "Delete"

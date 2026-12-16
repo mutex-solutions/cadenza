@@ -51,6 +51,8 @@ describe("pick", () => {
     [{ where: { source: "home", machine: "vm0" } }, "who", "agents", { who: "agents", where: { source: "home", machine: "vm0" } }],
     [{}, "where", "src:mutex", { where: { source: "mutex" } }],
     [{}, "where", "m:home:vm0", { where: { source: "home", machine: "vm0" } }],
+    [{}, "where", "m:10.0.2.2:18480:m_vm0", { where: { source: "10.0.2.2:18480", machine: "m_vm0" } }],
+    [{}, "where", "src:10.0.2.2:18480", { where: { source: "10.0.2.2:18480" } }],
     [{ where: { source: "home" } }, "where", "all", { where: null }],
     [{}, "also", "public", { also: ["public"] }],
     [{ also: ["public"] }, "also", "public", { also: [] }],

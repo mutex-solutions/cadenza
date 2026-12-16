@@ -45,13 +45,22 @@ export function useLibraryView(state: SourcesLibraryState, groupBy: GroupBy, set
   const [query, setQuery] = useState(state.filter.q);
   const latest = useRef(state.filter);
   latest.current = state.filter;
+  // The last search this box sent: the filter echoing it back must not undo what was typed since.
+  const sent = useRef(state.filter.q);
   useEffect(() => {
     if (query === latest.current.q) return;
-    const t = setTimeout(() => setFilter({ ...latest.current, q: query }), SEARCH_DEBOUNCE_MS);
+    const t = setTimeout(() => {
+      sent.current = query;
+      setFilter({ ...latest.current, q: query });
+    }, SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(t);
   }, [query, setFilter]);
   // Clear (or a removed tag) can empty the search from outside the box.
-  useEffect(() => setQuery(state.filter.q), [state.filter.q]);
+  useEffect(() => {
+    if (state.filter.q === sent.current) return;
+    sent.current = state.filter.q;
+    setQuery(state.filter.q);
+  }, [state.filter.q]);
 
   const now = Date.now();
   const rows: LibraryRow[] = useMemo(() => libraryRows(state.libs, groupBy, { now }), [state.libs, groupBy, now]);
