@@ -55,6 +55,9 @@ importers:
       '@cadenza/app-transport':
         specifier: workspace:*
         version: link:../../packages/app-transport
+      '@cadenza/strings':
+        specifier: workspace:*
+        version: link:../../packages/strings
       expo:
         specifier: 58.0.20
         version: 58.0.20(@babel/core@7.29.7)(@expo/dom-webview@58.0.2)(react-dom@19.3.0(react@19.3.0))(react-native-webview@14.0.1(react-native@0.88.0(@babel/core@7.29.7)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@babel/core@7.29.7)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)(typescript@7.0.2)

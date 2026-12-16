@@ -2,6 +2,7 @@ import { useCallback, useState } from "react";
 import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text } from "react-native";
 import { checkServerUrl, type DeviceSignIn } from "@cadenza/app-state";
 import { createClient } from "@cadenza/app-transport";
+import { S } from "@cadenza/strings";
 import { Field } from "../../ui/Field";
 import { Message } from "../../ui/Message";
 import { errorText } from "../../context";
@@ -36,7 +37,10 @@ export function SignInScreen(props: {
   const approved = useCallback(
     (s: DeviceSignIn) => {
       if (!approving) return;
-      void onDone(approving, { kind: "password", token: s.token }).catch((err: unknown) => setError(errorText(err)));
+      const token: SourceToken = s.deviceId
+        ? { kind: "password", token: s.token, deviceId: s.deviceId }
+        : { kind: "password", token: s.token };
+      void onDone(approving, token).catch((err: unknown) => setError(errorText(err)));
       setApproving(null);
     },
     [approving, onDone],
@@ -106,7 +110,13 @@ export function SignInScreen(props: {
             />
             {info ? <Message>{info}</Message> : null}
             {error ? <Message kind="error">{error}</Message> : null}
-            <CardButton testID="login" label="Log in" busy={busy} disabled={!url || !password} onPress={() => void run("password")} />
+            <CardButton
+              testID="login"
+              label={S.account.signIn}
+              busy={busy}
+              disabled={!url || !password}
+              onPress={() => void run("password")}
+            />
             {props.onCancel ? (
               <Pressable accessibilityRole="button" onPress={props.onCancel} style={styles.cancel}>
                 <Text style={[styles.cancelText, { color: colors.accentInk }]}>Cancel</Text>
@@ -128,7 +138,7 @@ async function serverMode(url: string): Promise<string> {
 async function passwordLogin(url: string, password: string): Promise<SourceToken> {
   const client = createClient({ baseUrl: url, token: () => null });
   const v = await client.call("version");
-  if (v.setup_needed) throw new Error(`This server has no password yet. Open ${url} in a browser to set one, then log in here.`);
+  if (v.setup_needed) throw new Error(`This server has no password yet. Open ${url} in a browser to set one, then sign in here.`);
   const out = await client.call("login", { body: { password } });
   return { kind: "password", token: out.token };
 }

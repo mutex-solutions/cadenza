@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { agentLabel, timeAgo } from "@cadenza/app-state";
+import { S } from "@cadenza/strings";
 import type { QuestionView } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
@@ -84,28 +85,28 @@ export function AskCard(props: { q: QuestionView; agent: string; onDone: () => v
         {q.review ? (
           changes ? (
             <CardButton
-              label="Send"
+              label={S.artifact.send}
               primary
               busy={busy}
               disabled={!text}
-              onPress={() => send({ verdict: "request_changes", text }, "Changes asked for")}
+              onPress={() => send({ verdict: "request_changes", text }, S.artifact.changesAskedFor)}
             />
           ) : (
             <>
+              <CardButton testID="ask-changes" label={S.artifact.askForChanges} onPress={() => setChanges(true)} />
               <CardButton
                 testID="approve"
-                label="Approve"
+                label={S.artifact.approve}
                 primary
                 busy={busy}
                 onPress={() => send({ verdict: "approve" }, `Approved. Sent to ${agentLabel(props.agent)}`)}
               />
-              <CardButton label="Ask for changes" onPress={() => setChanges(true)} />
             </>
           )
         ) : (
           <CardButton
             testID="send-answer"
-            label="Send"
+            label={S.artifact.send}
             primary
             busy={busy}
             disabled={!choice && !text}

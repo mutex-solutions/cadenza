@@ -14,7 +14,7 @@ function setup(view: ThreadView | undefined, sidebar?: { shown: boolean; toggle:
     machines: () => ({ machines: [] }),
   });
   const shell = fakeShell();
-  const props = { onBack: jest.fn(), onComment: jest.fn(), onChanged: jest.fn() };
+  const props = { onBack: jest.fn(), onChanged: jest.fn() };
   return { client, shell, props, ui: <ArtifactBar view={view} sidebar={sidebar} {...props} /> };
 }
 
@@ -37,14 +37,14 @@ describe("ArtifactBar", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Show the library, 2 need you" }));
     expect(toggle).toHaveBeenCalledTimes(1);
   });
-  it("⋯ opens the menu titled with the artifact; Comment closes it and calls onComment", async () => {
+  it("⋯ opens the menu titled with the artifact and has no dead block-comment control", async () => {
     const s = setup(aView());
     await renderInApp(s.ui, s);
     expect(screen.queryByText("Login redesign")).toBeNull();
     await openMenu();
     expect(screen.getByText("Login redesign")).toBeTruthy();
-    await fireEvent.press(screen.getByRole("menuitem", { name: "Comment on a block" }));
-    expect(s.props.onComment).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("menuitem", { name: "Comment on a block" })).toBeNull();
+    await fireEvent.press(screen.getByRole("menuitem", { name: "Who can read this" }));
     expect(screen.queryByText("Login redesign")).toBeNull();
   });
   it("Archive sets the status, refreshes and offers Reopen as undo", async () => {

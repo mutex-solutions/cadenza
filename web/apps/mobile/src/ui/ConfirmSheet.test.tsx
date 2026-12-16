@@ -1,0 +1,46 @@
+import { describe, expect, it, jest } from "@jest/globals";
+import { fireEvent, render, screen } from "@testing-library/react-native";
+import { SafeArea } from "../test/safeArea";
+import { ConfirmSheet } from "./ConfirmSheet";
+
+describe("ConfirmSheet", () => {
+  it("shows the question, what changes and Keep it / Remove, calling each action", async () => {
+    const onConfirm = jest.fn();
+    const onCancel = jest.fn();
+    await render(
+      <ConfirmSheet
+        visible
+        title="Remove Home from this phone?"
+        message="Nothing on Home changes."
+        confirmLabel="Remove"
+        cancelLabel="Keep it"
+        danger
+        onConfirm={onConfirm}
+        onCancel={onCancel}
+      />,
+      { wrapper: SafeArea },
+    );
+    expect(screen.getByRole("header", { name: "Remove Home from this phone?" })).toBeTruthy();
+    expect(screen.getByText("Nothing on Home changes.")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Keep it" }));
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    await fireEvent.press(screen.getByRole("button", { name: "Remove" }));
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders nothing when hidden", async () => {
+    await render(
+      <ConfirmSheet
+        visible={false}
+        title="Remove?"
+        message="Nothing changes."
+        confirmLabel="Remove"
+        cancelLabel="Keep it"
+        onConfirm={() => undefined}
+        onCancel={() => undefined}
+      />,
+      { wrapper: SafeArea },
+    );
+    expect(screen.queryByText("Nothing changes.")).toBeNull();
+  });
+});

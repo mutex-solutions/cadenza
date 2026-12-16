@@ -12,6 +12,8 @@ export interface AppContextValue {
   serverUrl: string;
   files: FileUrlCache;
   devices: DeviceRegistrations;
+  /** The server's id for this phone in Local mode, when it is known. */
+  trustedDeviceId?: string;
   nav: (a: NavAction) => void;
 }
 

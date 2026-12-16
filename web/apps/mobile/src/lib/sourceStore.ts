@@ -8,7 +8,7 @@ import { DEVICE_KEY, SERVER_KEY, TOKEN_KEY, type SecureStoreLike } from "./sessi
  * rotating tokens, or a session token from a v0.1 server's password login
  * or a Local mode device approval (R67).
  */
-export type SourceToken = ({ kind: "app" } & Tokens) | { kind: "password"; token: string };
+export type SourceToken = ({ kind: "app" } & Tokens) | { kind: "password"; token: string; deviceId?: string };
 
 /** @internal Exported for its tests. */
 export const SOURCES_KEY = "cadenza.sources";
@@ -30,7 +30,11 @@ function parseToken(text: string | null): SourceToken | null {
   if (!text) return null;
   try {
     const t = JSON.parse(text) as Partial<SourceToken>;
-    if (t.kind === "password" && typeof t.token === "string") return { kind: "password", token: t.token };
+    if (t.kind === "password" && typeof t.token === "string") {
+      const out: SourceToken = { kind: "password", token: t.token };
+      if (typeof t.deviceId === "string" && t.deviceId) out.deviceId = t.deviceId;
+      return out;
+    }
     if (t.kind === "app" && typeof t.access === "string" && typeof t.refresh === "string" && typeof t.expiresAt === "number") {
       return { kind: "app", access: t.access, refresh: t.refresh, expiresAt: t.expiresAt };
     }

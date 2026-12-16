@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { RELAY_HANDLE_RENEW_BEFORE_MS, RELAY_HANDLE_TTL_MS } from "@cadenza/app-state";
 import type { Client } from "@cadenza/app-transport";
 import {
+  disablePushRegistration,
   enablePushNotifications,
   ensurePushRegistration,
   needsRenewal,
@@ -269,5 +270,30 @@ describe("enablePushNotifications", () => {
     await enablePushNotifications(s.d);
 
     expect(paramsOf(s.calls, "device-remove")).toBeUndefined();
+  });
+});
+
+describe("disablePushRegistration", () => {
+  const saved: DeviceRegistration = { deviceId: "d-old", route: "relay", registeredAt: T0, expiresAt: T0 + RELAY_HANDLE_TTL_MS };
+
+  it("keeps the registration when removal fails, then forgets it on retry", async () => {
+    const offline = setup({ saved, answers: { "device-remove": new Error("Offline") } });
+    await expect(disablePushRegistration(offline.d)).rejects.toThrow("Offline");
+    expect(offline.mem.clear).not.toHaveBeenCalled();
+    expect(offline.mem.current()).toEqual(saved);
+
+    const answers = { "device-remove": undefined };
+    const online = setup({ saved: offline.mem.current(), answers });
+    await disablePushRegistration(online.d);
+    expect(paramsOf(online.calls, "device-remove")).toEqual({ id: "d-old" });
+    expect(online.mem.clear).toHaveBeenCalledTimes(1);
+    expect(online.mem.current()).toBeNull();
+  });
+
+  it("does nothing when this phone is not registered", async () => {
+    const s = setup({ answers: {} });
+    await disablePushRegistration(s.d);
+    expect(s.calls).toEqual([]);
+    expect(s.mem.clear).not.toHaveBeenCalled();
   });
 });

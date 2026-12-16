@@ -41,10 +41,10 @@ describe("source store", () => {
     if (!b.ok) throw new Error(b.error);
     await store.saveSources(b.list);
     await store.setToken(a.source.id, { kind: "app", access: "acc", refresh: "ref", expiresAt: 99 });
-    await store.setToken(b.source.id, { kind: "password", token: "p" });
+    await store.setToken(b.source.id, { kind: "password", token: "p", deviceId: "dv_1" });
     let saved = await store.load();
     expect(saved.tokens[a.source.id]).toEqual({ kind: "app", access: "acc", refresh: "ref", expiresAt: 99 });
-    expect(saved.tokens[b.source.id]).toEqual({ kind: "password", token: "p" });
+    expect(saved.tokens[b.source.id]).toEqual({ kind: "password", token: "p", deviceId: "dv_1" });
     // Secure-store keys hold only safe characters, whatever the id.
     for (const k of mem.data.keys()) expect(k).toMatch(/^[A-Za-z0-9._-]+$/);
     await store.signOut(b.source.id);

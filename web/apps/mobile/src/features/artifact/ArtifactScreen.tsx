@@ -1,9 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { statusLabel, timeAgo } from "@cadenza/app-state";
 import type { ThreadView } from "@cadenza/app-transport/api";
-import { PostWebView, type PostWebViewHandle } from "./PostWebView";
-import { ReplyPanel } from "./reply/ReplyPanel";
+import { PostWebView } from "./PostWebView";
 import { errorText, useApp, useSync } from "../../context";
 import type { HostPost } from "../../lib/bridge";
 import { MONO, useTheme } from "../../theme";
@@ -28,8 +27,6 @@ export function ArtifactScreen(props: {
   const { sync, serverUrl, files } = useApp();
   const view: ThreadView | undefined = useSync().threads[props.id];
   const [error, setError] = useState("");
-  const [panel, setPanel] = useState(false);
-  const web = useRef<PostWebViewHandle>(null);
   const req = useArtifactRequests(props.id, view);
   useMarkRead(props.id, view);
 
@@ -48,7 +45,7 @@ export function ArtifactScreen(props: {
   const open = (view?.questions ?? []).filter((q) => q.status === "open");
   return (
     <View style={[styles.root, { backgroundColor: colors.bg }]}>
-      <ArtifactBar {...props.bar} view={view} onComment={() => setPanel(true)} onChanged={refresh} />
+      <ArtifactBar {...props.bar} view={view} onChanged={refresh} />
       {!t ? (
         <Text style={[styles.note, { color: error ? colors.danger : colors.muted }]}>{error || "Loading…"}</Text>
       ) : (
@@ -74,25 +71,7 @@ export function ArtifactScreen(props: {
               <AccessCard key={r.id} req={r} session={req.sessionOf(r.session_id)} onDone={() => void req.reload()} />
             ))}
           </ScrollView>
-          <PostWebView
-            ref={web}
-            serverUrl={serverUrl}
-            posts={posts}
-            markers={markers}
-            resolveFile={(sha) => files.get(sha)}
-            onSpot={() => setPanel(true)}
-          />
-          {view ? (
-            <ReplyPanel
-              view={view}
-              visible={panel}
-              onClose={() => setPanel(false)}
-              spot={null}
-              onPickSpot={() => undefined}
-              onClearSpot={() => undefined}
-              onSent={refresh}
-            />
-          ) : null}
+          <PostWebView serverUrl={serverUrl} posts={posts} markers={markers} resolveFile={(sha) => files.get(sha)} />
         </>
       )}
     </View>

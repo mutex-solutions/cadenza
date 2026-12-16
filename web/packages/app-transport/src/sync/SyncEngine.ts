@@ -30,6 +30,12 @@ export class SyncEngine {
   private backoff = 0;
   private running = false;
   private persistTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The last change number whose refreshes all succeeded; this is what the saved copy keeps. */
+  private checkpoint = 0;
+  /** Refreshes owed for applied changes, by debouncer key, with the newest version asked for. */
+  private pending = new Map<string, number>();
+  private refreshVersion = 0;
+  private reloading = 0;
 
   constructor(opts: SyncOptions) {
     // An option passed as undefined keeps its default: spreading it would set the
@@ -55,9 +61,13 @@ export class SyncEngine {
     if (this.running) return;
     this.running = true;
     const saved = await loadSavedCopy(this.o.storage);
+    this.pending.clear();
     if (saved) {
       this.order = saved.order ?? [];
+      this.checkpoint = saved.cursor;
       this.set({ ready: true, fromCache: true, inbox: saved.inbox, threads: saved.threads, cursor: saved.cursor });
+    } else {
+      this.checkpoint = 0;
     }
     this.connect();
   }
@@ -68,12 +78,18 @@ export class SyncEngine {
     this.closeStream();
     this.stopPollTimer();
     this.debouncer.cancelAll();
+    if (this.persistTimer) {
+      clearTimeout(this.persistTimer);
+      this.persistTimer = null;
+    }
   }
 
   /** Drops the saved copy, e.g. on logout. */
   async clear(): Promise<void> {
     this.stop();
     this.order = [];
+    this.pending.clear();
+    this.checkpoint = 0;
     this.state = EMPTY;
     await deleteSavedCopy(this.o.storage);
     this.emit();
@@ -109,6 +125,7 @@ export class SyncEngine {
       this.order = this.order.slice(0, this.o.maxCachedThreads);
       const inbox = this.state.inbox.map((t) => (t.id === id ? { ...t, ...view.thread } : t));
       this.set({ threads, inbox, error: undefined });
+      this.settle();
       this.persist();
       return view;
     } catch (err) {
@@ -117,14 +134,17 @@ export class SyncEngine {
     }
   }
 
-  /** Fetches the inbox now. */
-  async refreshInbox(): Promise<void> {
+  /** Fetches the inbox now; true when it arrived. */
+  async refreshInbox(): Promise<boolean> {
     try {
       const { threads } = await this.o.client.call("threads");
       this.set({ inbox: threads, ready: true, fromCache: false, error: undefined });
+      this.settle();
       this.persist();
+      return true;
     } catch (err) {
       this.fail(err);
+      return false;
     }
   }
 
@@ -170,7 +190,7 @@ export class SyncEngine {
         this.sseErrors = 0;
         if (this.state.connection !== "live") this.set({ connection: "live" });
       },
-      opened: () => this.debouncer.run("inbox", () => this.reloadAll()),
+      opened: () => this.scheduleRefresh("inbox", () => this.reloadAll()),
       change: (e) => this.apply([e]),
       reset: () => {
         this.closeStream();
@@ -226,6 +246,7 @@ export class SyncEngine {
       }
       this.backoff = 0;
       this.set({ connection: "polling", error: undefined });
+      this.settle();
       this.persist();
     } catch (err) {
       this.fail(err);
@@ -243,29 +264,69 @@ export class SyncEngine {
       this.o.onEvent?.(e);
       if (e.thread && this.state.threads[e.thread]) {
         const id = e.thread;
-        this.debouncer.run(`thread:${id}`, () =>
+        this.scheduleRefresh(`thread:${id}`, () =>
           this.refreshThread(id).then(
-            () => undefined,
-            () => undefined,
+            () => true,
+            () => false,
           ),
         );
       }
     }
     if (cursor !== this.state.cursor) this.set({ cursor });
-    this.debouncer.run("inbox", () => this.refreshInbox());
+    this.scheduleRefresh("inbox", () => this.refreshInbox());
     this.persist();
+  }
+
+  /** Queues a refresh under key; the checkpoint waits until every queued refresh succeeds. */
+  private scheduleRefresh(key: string, work: () => Promise<boolean>): void {
+    const version = ++this.refreshVersion;
+    this.pending.set(key, version);
+    this.debouncer.run(key, () => {
+      void work().then(
+        (ok) => {
+          if (!ok || this.pending.get(key) !== version) return;
+          this.pending.delete(key);
+          this.settle();
+          this.persist();
+        },
+        () => undefined,
+      );
+    });
+  }
+
+  /** Advances the saved cursor only when no refresh is owed. */
+  private settle(): void {
+    if (this.pending.size === 0 && this.reloading === 0) this.checkpoint = this.state.cursor;
   }
 
   /** Too far behind: forget the cursor and reload everything. */
   private async reset(): Promise<void> {
+    this.pending.clear();
+    this.debouncer.cancelAll();
     this.set({ cursor: 0 });
     if (!this.o.eventSource) return; // polling finds the newest number itself
     await this.reloadAll();
   }
 
-  private async reloadAll(): Promise<void> {
-    await this.refreshInbox();
-    await Promise.all(this.order.map((id) => this.refreshThread(id).catch(() => undefined)));
+  private async reloadAll(): Promise<boolean> {
+    this.reloading++;
+    let ok = false;
+    try {
+      ok = await this.refreshInbox();
+      const results = await Promise.all(
+        this.order.map((id) =>
+          this.refreshThread(id).then(
+            () => true,
+            () => false,
+          ),
+        ),
+      );
+      ok = ok && results.every(Boolean);
+      return ok;
+    } finally {
+      this.reloading--;
+      if (ok) this.settle();
+    }
   }
 
   private touch(id: string): void {
@@ -283,7 +344,7 @@ export class SyncEngine {
     this.persistTimer = setTimeout(() => {
       this.persistTimer = null;
       const s = this.state;
-      writeSavedCopy(this.o.storage, { v: 1, inbox: s.inbox, threads: s.threads, order: this.order, cursor: s.cursor });
+      writeSavedCopy(this.o.storage, { v: 1, inbox: s.inbox, threads: s.threads, order: this.order, cursor: this.checkpoint });
     }, 0);
   }
 

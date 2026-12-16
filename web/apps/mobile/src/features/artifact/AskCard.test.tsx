@@ -68,6 +68,7 @@ describe("AskCard", () => {
     expect(screen.getByText(/Codex wants your OK/)).toBeTruthy();
     expect(screen.queryByRole("radio")).toBeNull();
     expect(screen.queryByTestId("ask-note")).toBeNull();
+    expect(screen.getByRole("button", { name: "Ask for changes" })).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Approve" }));
     expect(s.client.call).toHaveBeenCalledWith("answer", { params: { id: "q1" }, body: { verdict: "approve" } });
     expect(s.shell.toast.mock.calls[0]![0]).toBe("Approved. Sent to Codex");
@@ -84,6 +85,6 @@ describe("AskCard", () => {
       params: { id: "q1" },
       body: { verdict: "request_changes", text: "Bigger buttons" },
     });
-    expect(s.shell.toast.mock.calls[0]![0]).toBe("Changes asked for");
+    expect(s.shell.toast.mock.calls[0]![0]).toBe("Asked for changes");
   });
 });

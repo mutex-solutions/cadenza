@@ -107,6 +107,14 @@ function routeFromProvider(provider: string | undefined): PushRoute | undefined 
   return provider === "relay" || provider === "fcm" || provider === "expo" ? provider : undefined;
 }
 
+/** Stops notifications to this phone from one source, clearing the saved registration only once the server confirms. */
+export async function disablePushRegistration(d: Pick<PushRegistrationDeps, "client" | "devices">): Promise<void> {
+  const registration = await d.devices.get();
+  if (!registration) return;
+  await d.client.call("device-remove", { params: { id: registration.deviceId } });
+  await d.devices.clear();
+}
+
 async function registerRoute(
   d: PushRegistrationDeps,
   cfg: PushConfig,

@@ -79,12 +79,11 @@ describe("ArtifactScreen", () => {
       Object.defineProperty(AppState, "currentState", before);
     }
   });
-  it("⋯ → Comment on a block opens the reply panel", async () => {
+  it("⋯ has no dead comment-on-a-block control", async () => {
     const s = setup(aView(), []);
     await show(<ArtifactScreen id="t1" bar={bar} />, s);
-    expect(screen.queryByRole("header", { name: "Reply" })).toBeNull();
     await fireEvent.press(screen.getByRole("button", { name: "More" }));
-    await fireEvent.press(screen.getByRole("menuitem", { name: "Comment on a block" }));
-    expect(screen.getByRole("header", { name: "Reply" })).toBeTruthy();
+    expect(screen.queryByRole("menuitem", { name: "Comment on a block" })).toBeNull();
+    expect(screen.getByRole("menuitem", { name: "Who can read this" })).toBeTruthy();
   });
 });

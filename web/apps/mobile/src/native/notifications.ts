@@ -5,6 +5,7 @@ import * as Notifications from "expo-notifications";
 import { relayNotification, type PhoneOS } from "@cadenza/app-state";
 import type { Client } from "@cadenza/app-transport";
 import {
+  disablePushRegistration,
   enablePushNotifications,
   ensurePushRegistration,
   type DeviceRegistrations,
@@ -86,11 +87,9 @@ export function onRelayPush(): () => void {
   return () => sub.remove();
 }
 
-/** Stops notifications to this phone from one source. */
+/** Stops notifications to this phone from one source; a failed removal keeps the registration for a retry. */
 export async function disableNotifications(client: Client, devices: DeviceRegistrations): Promise<void> {
-  const registration = await devices.get();
-  if (registration) await client.call("device-remove", { params: { id: registration.deviceId } }).catch(() => undefined);
-  await devices.clear();
+  await disablePushRegistration({ client, devices });
 }
 
 /** Calls onData when the owner taps a notification, including the one that opened the app. Notifications only open things. */

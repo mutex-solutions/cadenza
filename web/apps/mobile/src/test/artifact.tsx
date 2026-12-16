@@ -7,7 +7,7 @@ import type { ReactElement } from "react";
 import { render } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import type { Client, SyncEngine, SyncState } from "@cadenza/app-transport";
-import type { AccessRequest, QuestionView, ReplyView, Session, ThreadSummary, ThreadView } from "@cadenza/app-transport/api";
+import type { AccessRequest, QuestionView, Session, ThreadSummary, ThreadView } from "@cadenza/app-transport/api";
 import { ShellContext, type Shell } from "../app/shell";
 import { AppContext, type AppContextValue } from "../context";
 import type { FileUrlCache } from "../lib/fileUrls";
@@ -96,10 +96,6 @@ export function aThread(over: Partial<ThreadSummary> = {}): ThreadSummary {
 
 export function aQuestion(over: Partial<QuestionView> = {}): QuestionView {
   return { id: "q1", text_html: "<p>Which colour?</p>", choices: ["Red", "Blue"], waiting: true, status: "open", created_at: NOW, ...over };
-}
-
-export function aReply(over: Partial<ReplyView> = {}): ReplyView {
-  return { id: "r1", kind: "note", thread: "t1", post: "p1", text: "Looks good", delivered: false, created_at: NOW, ...over };
 }
 
 export function aView(over: Partial<ThreadView> = {}): ThreadView {
