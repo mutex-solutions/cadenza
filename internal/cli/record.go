@@ -27,21 +27,31 @@ type install struct {
 // same reports whether two installs are for the same agent and place.
 func (in install) same(other install) bool { return in.Agent == other.Agent && in.Dir == other.Dir }
 
-func (a *App) recordPath() string { return filepath.Join(a.configDir(), "installed.json") }
+func (a *App) recordPath() (string, error) {
+	dir, err := a.configDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "installed.json"), nil
+}
 
 // loadRecord reads the install record. Without one, the global copies an
 // older CLI installed (it kept no record) are found where it put them, with
 // no version, so they count as stale. Project copies an older CLI installed
 // are not found: running `cadenza setup --project` there again replaces them.
 func (a *App) loadRecord() (installRecord, error) {
-	text, err := readIfExists(a.recordPath())
+	p, err := a.recordPath()
+	if err != nil {
+		return installRecord{}, err
+	}
+	text, err := readIfExists(p)
 	if err != nil {
 		return installRecord{}, err
 	}
 	var rec installRecord
 	if text != "" {
 		if err := json.Unmarshal([]byte(text), &rec); err != nil {
-			return rec, kernel.Invalid("%s is damaged", a.recordPath()).WithFix("delete it and run `cadenza setup` again")
+			return rec, kernel.Invalid("%s is damaged", p).WithFix("delete it and run `cadenza setup` again")
 		}
 		return rec, nil
 	}
@@ -74,18 +84,26 @@ func (a *App) olderInstalls() (installRecord, error) {
 
 // saveRecord writes the record, unless it already says exactly that.
 func (a *App) saveRecord(rec installRecord) error {
+	p, err := a.recordPath()
+	if err != nil {
+		return err
+	}
 	b, err := json.MarshalIndent(rec, "", "  ")
 	if err != nil {
 		return err
 	}
 	b = append(b, '\n')
-	if old, err := readIfExists(a.recordPath()); err != nil || old == string(b) {
+	if old, err := readIfExists(p); err != nil || old == string(b) {
 		return err
 	}
-	if err := os.MkdirAll(a.configDir(), 0o700); err != nil {
+	dir, err := a.configDir()
+	if err != nil {
 		return err
 	}
-	return writeFileAtomic(a.recordPath(), b, 0o600)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	return writeFileAtomic(p, b, 0o600)
 }
 
 // add records in unless the record has it already.

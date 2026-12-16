@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -146,6 +147,23 @@ func (c *client) put(ctx context.Context, up spec.Upload, open func() (io.ReadCl
 	return last
 }
 
+// bodyReadError marks a failure reading a download's response body, which is
+// a storage/network failure, not a local write failure.
+type bodyReadError struct{ err error }
+
+func (e bodyReadError) Error() string { return e.err.Error() }
+func (e bodyReadError) Unwrap() error { return e.err }
+
+type classifiedReader struct{ r io.Reader }
+
+func (c classifiedReader) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	if err != nil && err != io.EOF {
+		return n, bodyReadError{err: err}
+	}
+	return n, err
+}
+
 // downloadDest is dir/name with a safe base name, refusing to replace a
 // symlink at the destination.
 func downloadDest(dir, name string) (string, string, error) {
@@ -186,8 +204,13 @@ func (a *App) download(ctx context.Context, url, dir, name string) (string, erro
 		return "", err
 	}
 	defer os.Remove(tmp.Name())
-	if _, err := io.Copy(tmp, res.Body); err != nil {
+	if _, err := io.Copy(tmp, classifiedReader{r: res.Body}); err != nil {
 		tmp.Close()
+		var br bodyReadError
+		if errors.As(err, &br) {
+			return "", &kernel.Error{Kind: kernel.KindUnavailable, Msg: fmt.Sprintf("downloading %s failed", name),
+				Fix: "check the network; retry the command (it is safe to retry)", Err: br.err}
+		}
 		return "", fmt.Errorf("download %s: %w", name, err)
 	}
 	if err := tmp.Close(); err != nil {
@@ -309,7 +332,10 @@ func uniqueName(name string, used map[string]bool) string {
 	return out
 }
 
-// saveResponseFiles downloads a response's files under .cadenza/responses/<id>/.
+// saveResponseFiles downloads every file of a response under
+// .cadenza/responses/<id>/, trying each one even if another fails. Local
+// write errors and transient download errors are returned together; callers
+// can tell them apart with kernel.Is(err, kernel.KindUnavailable).
 func (a *App) saveResponseFiles(ctx context.Context, r *spec.Response) error {
 	downloadable := false
 	for i := range r.Files {
@@ -326,6 +352,7 @@ func (a *App) saveResponseFiles(ctx context.Context, r *spec.Response) error {
 		return err
 	}
 	used := map[string]bool{}
+	var local, transient []error
 	for i := range r.Files {
 		f := &r.Files[i]
 		if f.URL == "" {
@@ -333,9 +360,15 @@ func (a *App) saveResponseFiles(ctx context.Context, r *spec.Response) error {
 		}
 		p, err := a.download(ctx, f.URL, dir, uniqueName(f.Name, used))
 		if err != nil {
-			return err
+			if kernel.Is(err, kernel.KindUnavailable) {
+				transient = append(transient, err)
+			} else {
+				local = append(local, err)
+			}
+			continue
 		}
 		f.Path, f.URL = p, ""
 	}
-	return nil
+	errs := append(append([]error{}, transient...), local...)
+	return errors.Join(errs...)
 }

@@ -10,7 +10,6 @@ import (
 	"os"
 	"strings"
 
-	"github.com/mutex-solutions/cadenza/internal/cli/prepare"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
@@ -67,8 +66,8 @@ func waitNext(id string) string {
 // every file first.
 func (a *App) buildShow(ctx context.Context, c *client, f *flags) (spec.ShowInput, []string, func(), error) {
 	noop := func() {}
-	in := spec.ShowInput{Title: prepare.Redact(f.str("title")), Summary: prepare.Redact(f.str("summary")), ThreadID: f.str("thread"),
-		NewThread: f.bool("new"), Notify: f.str("notify-title")}
+	in := spec.ShowInput{Title: media.Redact(f.str("title")), Summary: media.Redact(f.str("summary")), ThreadID: f.str("thread"),
+		NewThread: f.bool("new"), Notify: media.Redact(f.str("notify-title"))}
 	if in.Title == "" {
 		return in, nil, noop, kernel.Invalid("--title is required").WithFix(`pass --title "what this is"`)
 	}
@@ -208,13 +207,7 @@ func (a *App) readData(v string) (json.RawMessage, error) {
 }
 
 // redactJSON hides secret-looking text inside template data, keeping it valid JSON.
-func redactJSON(data json.RawMessage) json.RawMessage {
-	r := json.RawMessage(prepare.Redact(string(data)))
-	if json.Valid(r) {
-		return r
-	}
-	return data
-}
+func redactJSON(data json.RawMessage) json.RawMessage { return media.RedactJSON(data) }
 
 // retryID makes the same call produce the same id, so retrying is safe.
 func retryID(parts ...any) string {
