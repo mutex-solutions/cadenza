@@ -1,12 +1,15 @@
 package webapp
 
 import (
+	"compress/gzip"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
+	"path"
 	"strings"
 )
 
@@ -62,14 +65,21 @@ func buildCatalog(files fs.FS) (map[string]*entry, error) {
 		if err != nil || d.IsDir() {
 			return err
 		}
-		switch {
-		case strings.HasSuffix(p, brotliCopy.ext):
-			get(strings.TrimSuffix(p, brotliCopy.ext)).br = true
-		case strings.HasSuffix(p, gzipCopy.ext):
-			get(strings.TrimSuffix(p, gzipCopy.ext)).gz = true
-		default:
-			get(p).raw = true
+		if path.Base(p) == ".gitkeep" {
+			return nil
 		}
+		if base, ok := compressedBase(p); ok {
+			if strings.HasSuffix(p, brotliCopy.ext) {
+				get(base).br = true
+			} else {
+				get(base).gz = true
+			}
+			return nil
+		}
+		if strings.HasSuffix(p, brotliCopy.ext) || strings.HasSuffix(p, gzipCopy.ext) {
+			return nil // a real .gz/.br file, not a compressed copy the build wrote
+		}
+		get(p).raw = true
 		return nil
 	})
 	if err != nil {
@@ -87,8 +97,35 @@ func buildCatalog(files fs.FS) (map[string]*entry, error) {
 	return out, nil
 }
 
+// compressedBase returns the source path of a compressed copy the build
+// writes next to a file it compresses. A real .gz or .br file elsewhere in
+// the build (a pre-compressed download, say) is not a copy of its stem and
+// is rejected.
+func compressedBase(p string) (string, bool) {
+	for _, enc := range encodings {
+		if base, ok := strings.CutSuffix(p, enc.ext); ok {
+			return base, compressible(base)
+		}
+	}
+	return "", false
+}
+
+// compressible reports whether the web build compresses this file type
+// (web/tools/bundle-size/src/compress.ts). Files of other types keep their
+// original names and are never compressed copies.
+func compressible(p string) bool {
+	switch path.Ext(p) {
+	case ".js", ".mjs", ".css", ".svg", ".json", ".webmanifest":
+		return true
+	default:
+		return false
+	}
+}
+
 // measure fills in the uncompressed size and, for revalidated files, the
 // content hash (of the file, or of its gzip copy when the file was pruned).
+// A pruned file's gzip copy is verified once at startup: a damaged build
+// fails here instead of serving a truncated reply cached for a year.
 func (e *entry) measure(files fs.FS, p string) error {
 	source := p
 	if !e.raw {
@@ -108,16 +145,45 @@ func (e *entry) measure(files fs.FS, p string) error {
 		if e.size, err = gzipSize(f, st.Size()); err != nil {
 			return err
 		}
+		if err := verifyGzip(f, e.size); err != nil {
+			return err
+		}
 	}
 	if revalidated(p) {
 		h := sha256.New()
-		if _, err := seekStart(f); err != nil {
+		if err := rewind(f); err != nil {
 			return err
 		}
 		if _, err := io.Copy(h, f); err != nil {
 			return err
 		}
 		e.tag = hex.EncodeToString(h.Sum(nil)[:12])
+	}
+	return nil
+}
+
+// verifyGzip inflates a pruned file's gzip copy once, checking its header,
+// checksum and that the inflated length matches ISIZE.
+func verifyGzip(f fs.File, isize int64) error {
+	if err := rewind(f); err != nil {
+		return err
+	}
+	zr, err := gzip.NewReader(f)
+	if err != nil {
+		return fmt.Errorf("gzip copy unreadable: %w", err)
+	}
+	// One byte past the announced length both bounds the inflate and makes
+	// the reader consume the trailer, checking the checksum.
+	n, copyErr := io.CopyN(io.Discard, zr, isize+1)
+	closeErr := zr.Close()
+	if copyErr != nil && !errors.Is(copyErr, io.EOF) {
+		return fmt.Errorf("gzip copy unreadable: %w", copyErr)
+	}
+	if closeErr != nil {
+		return fmt.Errorf("gzip copy unreadable: %w", closeErr)
+	}
+	if n != isize {
+		return fmt.Errorf("gzip copy inflates to %d bytes, trailer says %d", n, isize)
 	}
 	return nil
 }
@@ -140,11 +206,12 @@ func gzipSize(f fs.File, length int64) (int64, error) {
 	return int64(binary.LittleEndian.Uint32(trailer[:])), nil
 }
 
-// seekStart rewinds f for a second read.
-func seekStart(f fs.File) (int64, error) {
+// rewind moves f back to its start for a second read.
+func rewind(f fs.File) error {
 	rs, ok := f.(io.Seeker)
 	if !ok {
-		return 0, fmt.Errorf("file can't be read twice")
+		return fmt.Errorf("file can't be read twice")
 	}
-	return rs.Seek(0, io.SeekStart)
+	_, err := rs.Seek(0, io.SeekStart)
+	return err
 }

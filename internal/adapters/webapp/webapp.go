@@ -37,6 +37,7 @@ func handler(files fs.FS) http.Handler {
 	assets := static{files: files}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			w.Header().Set("Allow", "GET, HEAD")
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
@@ -50,9 +51,9 @@ func handler(files fs.FS) http.Handler {
 			assets.serve(w, r, p, e)
 			return
 		}
-		// A missing asset is a 404, not the app; so are the compressed
-		// copies themselves (app.js.br), which are only sent as app.js.
-		if p != "index.html" && (strings.HasPrefix(p, "assets/") || path.Ext(p) != "") {
+		// A missing asset is a 404, not the app; so are the assets folder
+		// itself and compressed copies (app.js.br), only sent as app.js.
+		if p != "index.html" && (p == "assets" || strings.HasPrefix(p, "assets/") || path.Ext(p) != "") {
 			http.NotFound(w, r)
 			return
 		}
