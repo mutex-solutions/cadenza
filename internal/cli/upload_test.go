@@ -56,6 +56,73 @@ func TestResponseFilesRejectUnsafeIDs(t *testing.T) {
 	}
 }
 
+// Artifact ids get the same safe folder check as response ids.
+func TestArtifactDirRejectsUnsafeIDs(t *testing.T) {
+	cwd := t.TempDir()
+	a := &App{Cwd: cwd}
+	for _, id := range []string{"../../..", "..", "a/b", `a\b`, "", "t.with.dot"} {
+		if _, err := a.artifactDir(id); err == nil {
+			t.Errorf("artifact id %q was accepted", id)
+		}
+	}
+	dir, err := a.artifactDir("t_ok")
+	if err != nil || dir != filepath.Join(cwd, ".cadenza", "artifacts", "t_ok") {
+		t.Fatalf("artifact dir = %q %v", dir, err)
+	}
+}
+
+// A repository cannot redirect downloads by shipping a symlink where the CLI
+// stores files.
+func TestResponseFilesRefuseSymlinkedFolders(t *testing.T) {
+	for _, name := range []string{".cadenza", filepath.Join(".cadenza", "responses"), filepath.Join(".cadenza", "responses", "r_x")} {
+		t.Run(strings.NewReplacer(string(filepath.Separator), "_").Replace(name), func(t *testing.T) {
+			cwd, target := t.TempDir(), t.TempDir()
+			if err := os.MkdirAll(filepath.Join(cwd, filepath.Dir(name)), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(target, filepath.Join(cwd, name)); err != nil {
+				t.Skipf("symlinks unavailable: %v", err)
+			}
+			srv := fileServer(t, map[string]string{"/file": "content"})
+			a := &App{Cwd: cwd, HTTP: http.DefaultClient}
+			r := &spec.Response{ID: "r_x", Files: []spec.ResponseFile{{FileRef: media.FileRef{Name: ".bashrc"}, URL: srv.URL + "/file"}}}
+			if err := a.saveResponseFiles(context.Background(), r); err == nil {
+				t.Fatalf("symlink %s was followed", name)
+			}
+			if _, err := os.Stat(filepath.Join(target, ".bashrc")); !os.IsNotExist(err) {
+				t.Fatalf("a download wrote through the symlink: %v", err)
+			}
+		})
+	}
+}
+
+// An existing symlink at the destination file is refused, not overwritten
+// through to its target.
+func TestResponseFilesRefuseSymlinkedDestination(t *testing.T) {
+	cwd, target := t.TempDir(), t.TempDir()
+	dir := filepath.Join(cwd, ".cadenza", "responses", "r_x")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	secret := filepath.Join(target, "secret")
+	if err := os.WriteFile(secret, []byte("original"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(secret, filepath.Join(dir, "a.txt")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	srv := fileServer(t, map[string]string{"/file": "replaced"})
+	a := &App{Cwd: cwd, HTTP: http.DefaultClient}
+	r := &spec.Response{ID: "r_x", Files: []spec.ResponseFile{{FileRef: media.FileRef{Name: "a.txt"}, URL: srv.URL + "/file"}}}
+	if err := a.saveResponseFiles(context.Background(), r); err == nil {
+		t.Fatal("a symlink destination was accepted")
+	}
+	got, err := os.ReadFile(secret)
+	if err != nil || string(got) != "original" {
+		t.Fatalf("the symlink target was overwritten: %q %v", got, err)
+	}
+}
+
 // Two files with the same name in one response keep separate paths and
 // contents instead of the second overwriting the first.
 func TestResponseFilesKeepSameNamesApart(t *testing.T) {

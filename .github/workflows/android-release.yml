@@ -23,6 +23,8 @@ jobs:
     name: Validate the release tag
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    outputs:
+      sha: ${{ steps.tag.outputs.sha }}
     if: >-
       ${{ github.event_name == 'workflow_dispatch' ||
       (github.event.workflow_run.conclusion == 'success' &&
@@ -32,8 +34,10 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
+          ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
       - name: Check the tag points to the Release commit
+        id: tag
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag || github.event.workflow_run.head_branch }}
@@ -52,6 +56,7 @@ jobs:
     uses: ./.github/workflows/android.yml
     with:
       tag: ${{ inputs.tag || github.event.workflow_run.head_branch }}
+      sha: ${{ needs.preflight.outputs.sha }}
 
   release:
     name: Attach the APK to the release

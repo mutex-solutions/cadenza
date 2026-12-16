@@ -146,16 +146,29 @@ func (c *client) put(ctx context.Context, up spec.Upload, open func() (io.ReadCl
 	return last
 }
 
-// download saves a file from a signed link to dir/name and returns the path.
-func (a *App) download(ctx context.Context, url, dir, name string) (string, error) {
-	if err := os.MkdirAll(dir, 0o755); err != nil { //nolint:gosec // the agent's own output folder for downloaded files
-		return "", err
-	}
+// downloadDest is dir/name with a safe base name, refusing to replace a
+// symlink at the destination.
+func downloadDest(dir, name string) (string, string, error) {
 	name = filepath.Base(strings.ReplaceAll(name, "\\", "/"))
 	if name == "." || name == ".." || name == "/" || name == "" {
 		name = "file"
 	}
 	dst := filepath.Join(dir, name)
+	if fi, err := os.Lstat(dst); err == nil && fi.Mode()&os.ModeSymlink != 0 {
+		return "", "", kernel.Internal(nil, "refusing to replace symlink %s", dst)
+	}
+	return dst, name, nil
+}
+
+// download saves a file from a signed link to dir/name and returns the path.
+func (a *App) download(ctx context.Context, url, dir, name string) (string, error) {
+	if err := ensureDirNoSymlinks(a.Cwd, dir); err != nil {
+		return "", err
+	}
+	dst, name, err := downloadDest(dir, name)
+	if err != nil {
+		return "", err
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return "", err
@@ -205,20 +218,78 @@ func safePathPart(s string) bool {
 	return true
 }
 
-// responseDir is the folder for one response's files, which must stay under
-// .cadenza/responses even if the server sent an odd id.
-func (a *App) responseDir(id string) (string, error) {
+// outputDir is the folder for one server id under .cadenza/<kind>/, kept
+// inside that folder even if the server sent an odd id.
+func (a *App) outputDir(kind, what, id string) (string, error) {
 	if !safePathPart(id) {
-		return "", kernel.Internal(nil, "server sent an invalid response id %q", id).
+		return "", kernel.Internal(nil, "server sent an invalid %s id %q", what, id).
 			WithFix("update cadenza; if it keeps failing, ask the server's admin")
 	}
-	root := filepath.Join(a.Cwd, ".cadenza", "responses")
+	root := filepath.Join(a.Cwd, ".cadenza", kind)
 	dir := filepath.Join(root, id)
 	rel, err := filepath.Rel(root, dir)
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
-		return "", kernel.Internal(nil, "server sent a response id outside the responses folder: %q", id)
+		return "", kernel.Internal(nil, "server sent a %s id outside the %s folder: %q", what, kind, id)
 	}
 	return dir, nil
+}
+
+// responseDir is the folder for one response's files.
+func (a *App) responseDir(id string) (string, error) {
+	return a.outputDir("responses", "response", id)
+}
+
+// artifactDir is the folder for one artifact's files.
+func (a *App) artifactDir(id string) (string, error) {
+	return a.outputDir("artifacts", "artifact", id)
+}
+
+// ensureDirNoSymlinks creates dir under base without following a symlink at
+// any step below base, so a repository cannot redirect downloaded files
+// elsewhere by shipping a .cadenza link.
+func ensureDirNoSymlinks(base, dir string) error {
+	if err := os.MkdirAll(base, 0o755); err != nil { //nolint:gosec // the agent's working directory
+		return err
+	}
+	rel, err := filepath.Rel(base, dir)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
+		return kernel.Internal(nil, "refusing to write outside %s", base)
+	}
+	if rel == "." {
+		return nil
+	}
+	cur := base
+	for _, part := range strings.Split(rel, string(filepath.Separator)) {
+		if part == "" || part == "." {
+			continue
+		}
+		cur = filepath.Join(cur, part)
+		if err := ensureSafeDirStep(cur); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ensureSafeDirStep creates cur if needed, and refuses a symlink or file.
+func ensureSafeDirStep(cur string) error {
+	fi, err := os.Lstat(cur)
+	if os.IsNotExist(err) {
+		if err := os.Mkdir(cur, 0o755); err != nil && !os.IsExist(err) { //nolint:gosec // the agent's own output folder
+			return err
+		}
+		fi, err = os.Lstat(cur)
+	}
+	if err != nil {
+		return err
+	}
+	if fi.Mode()&os.ModeSymlink != 0 {
+		return kernel.Internal(nil, "refusing to write through symlink %s", cur)
+	}
+	if !fi.IsDir() {
+		return kernel.Internal(nil, "%s is not a folder", cur)
+	}
+	return nil
 }
 
 // uniqueName keeps two files with the same name in one folder apart, so a

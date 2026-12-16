@@ -59,10 +59,12 @@ jobs:
             echo "::notice::Firebase secrets are not set; building only. See docs/android-firebase-setup.md."
           fi
 
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        if: env.HAS_KEY == 'true'
+      - name: Check out the default branch for the tag check
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        if: env.HAS_KEY == 'true' && github.event_name == 'workflow_run'
         with:
-          ref: ${{ github.event_name == 'workflow_run' && format('refs/tags/{0}', github.event.workflow_run.head_branch) || github.ref }}
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
 
       - name: Validate the release tag
         if: env.HAS_KEY == 'true' && github.event_name == 'workflow_run'
@@ -71,6 +73,12 @@ jobs:
           TAG: ${{ github.event.workflow_run.head_branch }}
           EXPECTED_SHA: ${{ github.event.workflow_run.head_sha }}
         run: sh scripts/check-release-tag.sh
+
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        if: env.HAS_KEY == 'true'
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.ref }}
+          persist-credentials: false
 
       - name: Version for this build
         if: env.HAS_KEY == 'true'

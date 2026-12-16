@@ -2,6 +2,9 @@ package files
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"strings"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -71,6 +74,9 @@ type Service struct {
 	dropper *Dropper
 	// quotaLocks serializes one owner's quota check with the record that
 	// charges it, so concurrent confirms cannot both fit under the limit.
+	// Other paths that add stored bytes (fileshare open/export, account
+	// import) check quota before their own writes and are not serialized by
+	// this lock.
 	quotaLocks shaLocks
 }
 
@@ -348,24 +354,57 @@ func (s *Service) Confirm(ctx context.Context, owner kernel.OwnerID, refs []medi
 }
 
 // confirm checks every file is stored, calling first for each file
-// confirmed for the first time.
+// confirmed for the first time. If a later file fails, earlier files stay
+// recorded; the error says which ones so the caller knows what is already
+// kept.
 func (s *Service) confirm(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef, first func(context.Context, media.FileRef) error) error {
+	var kept []string
 	for _, ref := range refs {
 		ok, created, err := s.storedNew(ctx, owner, ref)
 		if err != nil {
-			return err
+			return withKeptHint(err, kept)
 		}
 		if !ok {
 			return kernel.Invalid("file %q (%s) is not uploaded", ref.Name, ref.SHA256[:12]).
 				WithFix("upload it first: cadenza does this for you; retry the command")
 		}
-		if created && first != nil {
-			if err := first(ctx, ref); err != nil {
-				return err
+		if created {
+			kept = append(kept, ref.Name)
+			if first != nil {
+				if err := first(ctx, ref); err != nil {
+					return err
+				}
 			}
 		}
 	}
 	return nil
+}
+
+// withKeptHint adds the names of files already recorded before a later
+// failure, keeping the error's kind and original fix text.
+func withKeptHint(err error, kept []string) error {
+	if len(kept) == 0 {
+		return err
+	}
+	var ke *kernel.Error
+	if !errors.As(err, &ke) {
+		return err
+	}
+	names := make([]string, len(kept))
+	for i, name := range kept {
+		if name == "" {
+			name = "file"
+		}
+		names[i] = fmt.Sprintf("%q", name)
+	}
+	out := *ke
+	hint := "already stored and counted toward the quota: " + strings.Join(names, ", ")
+	if out.Fix == "" {
+		out.Fix = hint
+	} else {
+		out.Fix += "; " + hint
+	}
+	return &out
 }
 
 // DownloadURL signs a link to a file the owner has.

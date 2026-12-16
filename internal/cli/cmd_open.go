@@ -4,7 +4,6 @@ import (
 	"context"
 	"math"
 	"net/url"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -146,7 +145,10 @@ func (a *App) showOpened(ctx context.Context, c *client, res mcptools.Opened) (o
 	}
 	post := ct.Posts[len(ct.Posts)-1]
 	out.Post = &post
-	dir := filepath.Join(a.Cwd, ".cadenza", "artifacts", filepath.Base(ct.Artifact.ID))
+	dir, err := a.artifactDir(ct.Artifact.ID)
+	if err != nil {
+		return out, err
+	}
 	used := map[string]bool{}
 	for _, ref := range postFiles(post) {
 		var u spec.FileURL

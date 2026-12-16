@@ -41,3 +41,6 @@ if [ -n "$expected" ] && [ "$sha" != "$expected" ]; then
 	echo "::error::Tag $tag points to $sha, not the triggering commit $expected; refusing." >&2
 	exit 1
 fi
+if [ -n "${GITHUB_OUTPUT:-}" ]; then
+	echo "sha=$sha" >> "$GITHUB_OUTPUT"
+fi

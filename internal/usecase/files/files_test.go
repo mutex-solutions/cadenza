@@ -395,6 +395,38 @@ func TestQuotaIsCheckedAgainWhenConfirming(t *testing.T) {
 	}
 }
 
+// A multi-file confirm that fails over quota halfway says which earlier
+// files were kept, and keeps only those.
+func TestConfirmOverQuotaNamesAlreadyStoredFiles(t *testing.T) {
+	s, repo, blobs := newSvc()
+	ctx := context.Background()
+	s.UseQuota(&quotaRepo{repo: repo, max: 1 << 20})
+	first := ref(shaA, 600<<10)
+	first.Name = "first.bin"
+	second := ref(shaB, 600<<10)
+	second.Name = "second.bin"
+	for _, r := range []media.FileRef{first, second} {
+		if _, err := s.PrepareUpload(ctx, "o_1", []media.FileRef{r}); err != nil {
+			t.Fatal(err)
+		}
+		blobs.put(r.SHA256, r.Size)
+	}
+	err := s.Confirm(ctx, "o_1", []media.FileRef{first, second})
+	if !kernel.Is(err, kernel.KindForbidden) {
+		t.Fatalf("confirm over quota: %v", err)
+	}
+	var ke *kernel.Error
+	if !errors.As(err, &ke) || !strings.Contains(ke.Fix, `"first.bin"`) || strings.Contains(ke.Fix, `"second.bin"`) {
+		t.Fatalf("the error must name the kept file: %+v", err)
+	}
+	if _, err := repo.GetFile(ctx, "o_1", shaA); err != nil {
+		t.Fatalf("the first file must be kept: %v", err)
+	}
+	if _, err := repo.GetFile(ctx, "o_1", shaB); !kernel.Is(err, kernel.KindNotFound) {
+		t.Fatalf("the second file must not be kept: %v", err)
+	}
+}
+
 func TestUploadGrantExpires(t *testing.T) {
 	clock := kernel.NewFakeClock(time.Now())
 	blobs := &fakeBlobs{objects: map[string]int64{}}

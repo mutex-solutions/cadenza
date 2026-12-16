@@ -1,14 +1,17 @@
 package access_test
 
 import (
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/testkit"
 	"github.com/mutex-solutions/cadenza/internal/testkit/softauthn"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 )
 
 func TestPasskeyAddAndSignIn(t *testing.T) {
@@ -239,6 +242,58 @@ func TestSignOutEverywhereElseFromAnAppKeepsTheApp(t *testing.T) {
 	}
 	if _, err := e.Access.Authenticate(ctx, other.Token); !kernel.Is(err, kernel.KindUnauthorized) {
 		t.Fatalf("another device is still signed in: %v", err)
+	}
+}
+
+// If an admin turns email links off after an invite link was sent but before
+// the emailed link is opened, finishing the link must not create the account
+// or close the invite.
+func TestInviteSignUpRechecksSettingsBeforeAccepting(t *testing.T) {
+	e := testkit.New(t)
+	ownerID, ownerToken := e.Public(t)
+	inv, err := e.Accounts.Invite(ctx, ownerID, account.InviteInput{Email: "mai@acme.dev"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	inviteToken := strings.TrimPrefix(inv.Link, e.BaseURL+account.InvitePath)
+	c := access.Client{Binding: "invite-browser"}
+	if err := e.Signin.InviteEmailLink(ctx, c, inviteToken); err != nil {
+		t.Fatal(err)
+	}
+	sent := e.SigninMail.Sent()
+	if len(sent) != 1 {
+		t.Fatalf("invite mails = %d", len(sent))
+	}
+	stepToken := ""
+	for _, field := range strings.Fields(sent[0].Text) {
+		u, err := url.Parse(field)
+		if err != nil || !strings.HasSuffix(u.Path, access.EmailLinkPath) {
+			continue
+		}
+		q, err := url.ParseQuery(u.Fragment)
+		if err != nil {
+			t.Fatal(err)
+		}
+		stepToken = q.Get("token")
+	}
+	if stepToken == "" {
+		t.Fatalf("no step token in %q", sent[0].Text)
+	}
+	owner, err := e.Access.Authenticate(ctx, ownerToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Signin.SetSettings(ctx, owner, access.SigninSettings{Passkey: true, EmailLink: false}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Signin.EmailLinkFinish(ctx, c, stepToken); !kernel.Is(err, kernel.KindForbidden) {
+		t.Fatalf("email link finish after email sign-in turned off: %v", err)
+	}
+	if _, err := e.Accounts.ByEmail(ctx, "mai@acme.dev"); !kernel.Is(err, kernel.KindNotFound) {
+		t.Fatalf("the account was created despite email sign-in being off: %v", err)
+	}
+	if _, err := e.Accounts.CheckInvite(ctx, inviteToken); err != nil {
+		t.Fatalf("the invite must stay open: %v", err)
 	}
 }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/mail"
+	"net/url"
 	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
@@ -26,11 +27,10 @@ func NormalizeEmail(email string) (string, error) {
 
 // emailLinkData is what a sign-in step remembers: the verified address the
 // link was sent to, so finishing checks the account still uses it. An invite
-// sign-up also carries the invite token and the name to give the account.
+// sign-up also carries the invite token.
 type emailLinkData struct {
 	Email       string `json:"email"`
 	InviteToken string `json:"invite_token,omitempty"`
-	Name        string `json:"name,omitempty"`
 }
 
 // EmailLink sends a one-time link to the address if it belongs to an
@@ -82,7 +82,7 @@ func emailLinkText(link, server string, c Client) string {
 // InviteEmailLink emails the invited address a one-time link that finishes
 // making its account. The link is bound to this browser like a sign-in link;
 // the click proves the address, so the account is verified when it is made.
-func (s *Signin) InviteEmailLink(ctx context.Context, c Client, token, name string) error {
+func (s *Signin) InviteEmailLink(ctx context.Context, c Client, token string) error {
 	if s.d.Invites == nil {
 		return kernel.Unavailable("invites are not available on this server")
 	}
@@ -96,6 +96,26 @@ func (s *Signin) InviteEmailLink(ctx context.Context, c Client, token, name stri
 	if c.Binding == "" {
 		return kernel.Invalid("this browser has no sign-in cookie").WithFix("allow cookies for this site and try again")
 	}
+	if err := s.emailSignInAllowed(ctx); err != nil {
+		return err
+	}
+	if s.tries.over("link:"+email, emailsPerWindow) {
+		return nil
+	}
+	s.tries.add("link:" + email)
+	inviteToken := strings.TrimSpace(token)
+	data := emailLinkData{Email: email, InviteToken: inviteToken}
+	secret, err := s.newStep(ctx, StepEmailLink, "", c.Binding, data, EmailLinkTTL)
+	if err != nil {
+		return err
+	}
+	link := s.d.BaseURL + EmailLinkPath + "#token=" + secret + "&invite=" + url.QueryEscape(inviteToken)
+	return s.d.Mailer.Send(ctx, Mail{To: email, Subject: "Make your Cadenza account", Text: inviteLinkText(link, s.d.BaseURL)})
+}
+
+// emailSignInAllowed refuses email-link sign-in when an admin turned it off
+// or left SSO as the only way in.
+func (s *Signin) emailSignInAllowed(ctx context.Context) error {
 	st, err := s.settings(ctx, s.d.Store)
 	if err != nil {
 		return err
@@ -103,17 +123,7 @@ func (s *Signin) InviteEmailLink(ctx context.Context, c Client, token, name stri
 	if !st.Allows(MethodEmail, AccountMember) {
 		return kernel.Forbidden("this server does not allow signing in this way").WithFix("use the sign-in your admin set up")
 	}
-	if s.tries.over("link:"+email, emailsPerWindow) {
-		return nil
-	}
-	s.tries.add("link:" + email)
-	data := emailLinkData{Email: email, InviteToken: strings.TrimSpace(token), Name: strings.TrimSpace(name)}
-	secret, err := s.newStep(ctx, StepEmailLink, "", c.Binding, data, EmailLinkTTL)
-	if err != nil {
-		return err
-	}
-	link := s.d.BaseURL + EmailLinkPath + "#token=" + secret
-	return s.d.Mailer.Send(ctx, Mail{To: email, Subject: "Make your Cadenza account", Text: inviteLinkText(link, s.d.BaseURL)})
+	return nil
 }
 
 func inviteLinkText(link, server string) string {
@@ -137,7 +147,13 @@ func (s *Signin) EmailLinkFinish(ctx context.Context, c Client, token string) (G
 		if s.d.Invites == nil {
 			return Grant{}, kernel.Unavailable("invites are not available on this server")
 		}
-		created, err := s.d.Invites.AcceptInvite(ctx, data.InviteToken, data.Email, data.Name)
+		// Re-check before AcceptInvite creates the account and closes the
+		// invite: otherwise a server switched to SSO-only or with email links
+		// off between sending and opening the link would strand the account.
+		if err := s.emailSignInAllowed(ctx); err != nil {
+			return Grant{}, err
+		}
+		created, err := s.d.Invites.AcceptInvite(ctx, data.InviteToken, data.Email, "")
 		if err != nil {
 			return Grant{}, err
 		}

@@ -98,8 +98,10 @@ func finishInviteSignUp(t *testing.T, c *accountInvite, w *httptest.ResponseReco
 	if binding == "" {
 		t.Fatal("the page did not set the browser binding cookie")
 	}
-	_, rest, _ := strings.Cut(sent[0].Text, "#token=")
-	linkToken := strings.Fields(rest)[0]
+	linkToken, inviteToken := emailLinkToken(t, sent[0].Text)
+	if inviteToken != c.token {
+		t.Fatalf("email link invite token = %q, want %q", inviteToken, c.token)
+	}
 	g, err := c.e.Signin.EmailLinkFinish(context.Background(), access.Client{Binding: binding, UserAgent: "Firefox"}, linkToken)
 	if err != nil {
 		t.Fatal(err)
@@ -114,6 +116,25 @@ func finishInviteSignUp(t *testing.T, c *accountInvite, w *httptest.ResponseReco
 	if _, err := c.e.Accounts.CheckInvite(context.Background(), c.token); err == nil {
 		t.Fatal("the invite stayed open after the account was made")
 	}
+}
+
+// emailLinkToken reads the sign-in token and invite token from the link in
+// an invite email.
+func emailLinkToken(t *testing.T, text string) (token, invite string) {
+	t.Helper()
+	for _, field := range strings.Fields(text) {
+		u, err := url.Parse(field)
+		if err != nil || !strings.HasSuffix(u.Path, access.EmailLinkPath) {
+			continue
+		}
+		params, err := url.ParseQuery(u.Fragment)
+		if err != nil {
+			t.Fatalf("email link fragment %q: %v", u.Fragment, err)
+		}
+		return params.Get("token"), params.Get("invite")
+	}
+	t.Fatalf("no email link in %q", text)
+	return "", ""
 }
 
 func responseCookie(w *httptest.ResponseRecorder, name string) string {
