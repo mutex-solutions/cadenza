@@ -83,7 +83,7 @@ export function Home(props: {
       ) : (
         <View style={styles.fill}>
           {artifact}
-          <EdgeSwipe onSwipe={() => (side.canShow ? setShown(true) : nav({ type: "pop" }))} />
+          <EdgeSwipe wide={side.canShow} onSwipe={() => (side.canShow ? setShown(true) : nav({ type: "pop" }))} />
         </View>
       );
   }

@@ -52,7 +52,7 @@ appId: dev.cadenza.app
     timeout: 5000
 # A swipe from the left edge shows it again, and opens no row.
 - swipe:
-    start: "1%, 50%"
+    start: "4%, 50%"
     end: "40%, 50%"
     duration: 400
 - extendedWaitUntil:
