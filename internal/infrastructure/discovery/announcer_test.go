@@ -185,6 +185,23 @@ func TestHandleIgnoresNonPrivateSources(t *testing.T) {
 	}
 }
 
+func TestHandleUnanswerableProbesUseNoRateLimitSlot(t *testing.T) {
+	a := builtAnnouncer(t, validConfig(), prefix("192.168.1.5", 24))
+	data := probe(t, "bm9uY2U")
+	for i := range maxReplySources + 10 {
+		from := netip.AddrPortFrom(netip.AddrFrom4([4]byte{10, 1, byte(i >> 8), byte(i)}), 5555)
+		if _, _, ok := a.handle(Packet{Data: data, From: from}, time.Unix(1, 0)); ok {
+			t.Fatalf("replied to %s, which no target serves", from)
+		}
+	}
+	if len(a.lastReply) != 0 {
+		t.Fatalf("unanswered probes used %d rate-limit slots", len(a.lastReply))
+	}
+	if _, _, ok := a.handle(Packet{Data: data, From: netip.MustParseAddrPort("192.168.1.20:5555")}, time.Unix(1, 0)); !ok {
+		t.Fatal("a probe on the LAN was refused after unanswerable probes")
+	}
+}
+
 func TestHandleSkipsProbesFromInterfacesWithoutPrivateTarget(t *testing.T) {
 	a := builtAnnouncer(t, validConfig(), prefix("192.168.1.5", 24), prefix("100.64.0.7", 10), prefix("203.0.113.5", 24))
 	data := probe(t, "bm9uY2U")

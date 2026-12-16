@@ -183,11 +183,10 @@ func (a *Announcer) handle(p Packet, now time.Time) ([]byte, netip.AddrPort, boo
 	if err != nil || m.Type != TypeProbe {
 		return nil, netip.AddrPort{}, false
 	}
-	if !a.allowReply(src, now) {
-		return nil, netip.AddrPort{}, false
-	}
+	// Find the target first so probes that get no reply never use a
+	// rate-limit slot.
 	t, ok := a.targetFor(src)
-	if !ok {
+	if !ok || !a.allowReply(src, now) {
 		return nil, netip.AddrPort{}, false
 	}
 	return t.data, p.From, true
