@@ -9,8 +9,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
@@ -97,5 +99,109 @@ func TestAutoSyncPagesPastFailuresAndBeyondOneBatch(t *testing.T) {
 	}
 	if art.order[len(art.order)-1] != rows[total-1].ArtifactID {
 		t.Fatalf("the copy past the first batch was starved: last lookup %s", art.order[len(art.order)-1])
+	}
+}
+
+// mutatingStore stores and lists rows the way the real store does: an
+// update moves the row's UpdatedAt forward in place, so a cursor read after
+// the update skips the rest of the page.
+type mutatingStore struct {
+	sharing.Store
+	mu      sync.Mutex
+	rows    []sharingdomain.Sent
+	nextSeq int64
+}
+
+func (s *mutatingStore) ListAutoSync(_ context.Context, after time.Time, afterID string, limit int) ([]sharingdomain.Sent, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]sharingdomain.Sent, 0, limit)
+	for _, r := range s.rows {
+		if r.Sync != sharingdomain.SyncAuto || r.Removed() || r.Version >= 2 {
+			continue
+		}
+		if afterID != "" && (r.UpdatedAt.Before(after) || (r.UpdatedAt.Equal(after) && r.ID <= afterID)) {
+			continue
+		}
+		out = append(out, r)
+		if len(out) == limit {
+			break
+		}
+	}
+	return out, nil
+}
+
+func (s *mutatingStore) InTx(_ context.Context, fn func(sharing.Repo) error) error { return fn(s) }
+
+func (s *mutatingStore) UpdateSent(_ context.Context, sent *sharingdomain.Sent) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range s.rows {
+		if s.rows[i].ID == sent.ID {
+			s.rows[i] = *sent
+			return nil
+		}
+	}
+	return kernel.NotFound("sent copy %s", sent.ID)
+}
+
+func (s *mutatingStore) AppendEvent(_ context.Context, e *eventlogdomain.Event) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.nextSeq++
+	e.Seq = s.nextSeq
+	return nil
+}
+
+// dueArtifacts has a newer published version for every copy.
+type dueArtifacts struct{}
+
+func (dueArtifacts) LatestVersion(context.Context, kernel.OwnerID, string) (int, error) {
+	return 2, nil
+}
+
+func (dueArtifacts) Snapshot(context.Context, kernel.OwnerID, string) (library.Snapshot, error) {
+	return library.Snapshot{Version: 2, Title: "Plan"}, nil
+}
+
+func (dueArtifacts) AgentSnapshot(context.Context, library.Actor, string) (library.Snapshot, error) {
+	return library.Snapshot{}, kernel.Unavailable("not used")
+}
+
+// After a full page is updated its rows have new UpdatedAt values; the next
+// page still starts after the cursor as it was listed, so no due copy is
+// skipped.
+func TestAutoSyncCursorIsTakenBeforeUpdates(t *testing.T) {
+	base := time.Date(2026, 12, 15, 9, 0, 0, 0, time.UTC)
+	const total = 501 // one more than the page size
+	rows := make([]sharingdomain.Sent, 0, total)
+	for i := range total {
+		rows = append(rows, sharingdomain.Sent{
+			ID: fmt.Sprintf("sc_%04d", i), Owner: "o1", ArtifactID: fmt.Sprintf("t_%04d", i), Version: 1,
+			Sync: sharingdomain.SyncAuto, UpdatedAt: base.Add(time.Duration(i) * time.Second),
+		})
+	}
+	store := &mutatingStore{rows: rows}
+	svc := sharing.NewService(sharing.Deps{
+		Store:     store,
+		Artifacts: dueArtifacts{},
+		Clock:     kernel.NewFakeClock(base.Add(24 * time.Hour)),
+		Publisher: eventlog.NewBus(0),
+		Log:       slog.New(slog.NewTextHandler(io.Discard, nil)),
+	})
+	n, err := svc.SyncDue(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != total {
+		t.Fatalf("updated %d copies, want all %d", n, total)
+	}
+	for i := range store.rows {
+		if store.rows[i].Version != 2 {
+			t.Fatalf("copy %s stayed at version %d", store.rows[i].ID, store.rows[i].Version)
+		}
+	}
+	if n, err := svc.SyncDue(context.Background()); err != nil || n != 0 {
+		t.Fatalf("second pass updated %d copies (%v), want none", n, err)
 	}
 }

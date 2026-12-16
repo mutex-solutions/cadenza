@@ -126,7 +126,8 @@ func singleOwnerWinner(t *testing.T, errs []error) int {
 }
 
 // testMintSessionRace: concurrent first mints for one agent session id all
-// return the same session; the loser of the insert retries and rekeys it.
+// return the same session; overlapping mints share one key, and only the
+// session's current key works.
 func testMintSessionRace(t *testing.T, s Store) {
 	t.Helper()
 	svc := access.NewService(s.Access(), kernel.NewFakeClock(t0), eventlog.NewBus(0))
@@ -138,6 +139,7 @@ func testMintSessionRace(t *testing.T, s Store) {
 	parallel(func(i int) {
 		outs[i], errs[i] = svc.MintSessionKey(ctx, p, access.SessionKeyInput{Agent: "claude-code", AgentSessionID: "same", Cwd: "/w"})
 	})
+	keys := map[string]bool{}
 	for i := range outs {
 		if errs[i] != nil {
 			t.Fatalf("mint %d: %v", i, errs[i])
@@ -145,6 +147,7 @@ func testMintSessionRace(t *testing.T, s Store) {
 		if outs[i].SessionID == "" || outs[i].SessionID != outs[0].SessionID {
 			t.Fatalf("mint %d returned session %q, want %q", i, outs[i].SessionID, outs[0].SessionID)
 		}
+		keys[outs[i].SessionKey] = true
 	}
 	got, err := s.Access().GetAgentSessionByExternal(ctx, m.ID, "claude-code", "same")
 	must(t, err)
@@ -152,17 +155,17 @@ func testMintSessionRace(t *testing.T, s Store) {
 		t.Fatalf("stored session = %+v", got)
 	}
 	works := 0
-	for i := range outs {
-		_, err := svc.Authenticate(ctx, outs[i].SessionKey)
+	for key := range keys {
+		_, err := svc.Authenticate(ctx, key)
 		switch {
 		case err == nil:
 			works++
 		case !kernel.Is(err, kernel.KindUnauthorized):
-			t.Fatalf("authenticate key %d: %v", i, err)
+			t.Fatalf("authenticate key: %v", err)
 		}
 	}
 	if works != 1 {
-		t.Fatalf("%d returned keys work, want the last rekey only", works)
+		t.Fatalf("%d distinct returned keys work, want the session's current key only", works)
 	}
 }
 

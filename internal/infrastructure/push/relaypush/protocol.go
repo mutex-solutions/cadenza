@@ -19,7 +19,8 @@ import (
 //     Ed25519 signature of the exact body bytes. The relay checks the
 //     signature, that the handle was made for this server, the time stamp,
 //     and its rate limits, then forwards kind, id and badge to Apple or Google.
-//   - 410 Gone means the handle's token is no longer registered.
+//   - 410 Gone means the handle's token is no longer registered or the handle
+//     expired; the server disables the device so the app registers again.
 const (
 	PathPush        = "/v1/push"
 	PathHandles     = "/v1/handles"
