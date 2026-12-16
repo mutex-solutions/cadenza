@@ -69,7 +69,7 @@ func TestPresignPutSignsChecksumAndType(t *testing.T) {
 	s := newStore(t, testConfig("http://minio.local:9000"))
 	data := []byte("hello cadenza")
 	sha := shaHex(data)
-	up, err := s.PresignPut(context.Background(), media.FileRef{SHA256: sha, Size: int64(len(data)), Type: media.TypeWebP, Name: "a.webp"}, 15*time.Minute)
+	up, err := s.PresignPut(context.Background(), "u_1", media.FileRef{SHA256: sha, Size: int64(len(data)), Type: media.TypeWebP, Name: "a.webp"}, 15*time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,7 +85,7 @@ func TestPresignPutSignsChecksumAndType(t *testing.T) {
 	}
 	q := u.Query()
 	signed := q.Get("X-Amz-SignedHeaders")
-	for _, h := range []string{"content-type", "host", "x-amz-checksum-sha256"} {
+	for _, h := range []string{"content-type", "host", "x-amz-checksum-sha256", "x-amz-meta-upload-id"} {
 		if !strings.Contains(signed, h) {
 			t.Errorf("signed headers %q missing %s", signed, h)
 		}
@@ -100,6 +100,7 @@ func TestPresignPutSignsChecksumAndType(t *testing.T) {
 	want := map[string]string{
 		"Content-Type":          media.TypeWebP,
 		"X-Amz-Checksum-Sha256": base64.StdEncoding.EncodeToString(sum[:]),
+		"X-Amz-Meta-Upload-Id":  "u_1",
 	}
 	if len(up.Headers) != len(want) {
 		t.Errorf("headers = %v, want %v", up.Headers, want)
@@ -122,15 +123,20 @@ func TestPresignPutChecksumNone(t *testing.T) {
 	cfg := testConfig("https://s3.us-west-004.backblazeb2.com")
 	cfg.ChecksumMode = ChecksumNone
 	s := newStore(t, cfg)
-	up, err := s.PresignPut(context.Background(), media.FileRef{SHA256: shaHex([]byte("x")), Size: 1, Type: "text/plain", Name: "x"}, time.Minute)
+	up, err := s.PresignPut(context.Background(), "u_1", media.FileRef{SHA256: shaHex([]byte("x")), Size: 1, Type: "text/plain", Name: "x"}, time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(strings.ToLower(up.URL), "checksum") {
 		t.Errorf("url mentions checksum: %s", up.URL)
 	}
-	if len(up.Headers) != 1 || up.Headers["Content-Type"] != media.TypeOctetStream {
-		t.Errorf("headers = %v, want only octet-stream content type", up.Headers)
+	want := map[string]string{
+		"Content-Type":         media.TypeOctetStream,
+		"X-Amz-Meta-Upload-Id": "u_1",
+	}
+	if len(up.Headers) != len(want) || up.Headers["Content-Type"] != want["Content-Type"] ||
+		up.Headers["X-Amz-Meta-Upload-Id"] != want["X-Amz-Meta-Upload-Id"] {
+		t.Errorf("headers = %v, want %v", up.Headers, want)
 	}
 	if s.VerifiesHash() {
 		t.Error("without a signed checksum the store takes any bytes: the server must never hand out a PUT for a stored file")
@@ -145,7 +151,7 @@ func TestPresignUsesPublicEndpointAndVirtualHost(t *testing.T) {
 	cfg.PublicEndpoint = "https://files.example.com"
 	s := newStore(t, cfg)
 	sha := shaHex([]byte("p"))
-	up, err := s.PresignPut(context.Background(), media.FileRef{SHA256: sha, Size: 1, Type: media.TypePDF, Name: "p.pdf"}, time.Minute)
+	up, err := s.PresignPut(context.Background(), "u_1", media.FileRef{SHA256: sha, Size: 1, Type: media.TypePDF, Name: "p.pdf"}, time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,10 +175,15 @@ func TestPresignRejectsBadInput(t *testing.T) {
 	s := newStore(t, testConfig("http://minio:9000"))
 	ctx := context.Background()
 	good := shaHex([]byte("g"))
-	if _, err := s.PresignPut(ctx, media.FileRef{SHA256: "ABC", Type: media.TypePDF}, time.Minute); !kernel.Is(err, kernel.KindInvalid) {
+	if _, err := s.PresignPut(ctx, "u_1", media.FileRef{SHA256: "ABC", Type: media.TypePDF}, time.Minute); !kernel.Is(err, kernel.KindInvalid) {
 		t.Errorf("bad sha put: %v", err)
 	}
-	if _, err := s.PresignPut(ctx, media.FileRef{SHA256: good, Type: media.TypePDF}, 0); !kernel.Is(err, kernel.KindInvalid) {
+	for _, id := range []string{"", "has space", "line\nbreak", strings.Repeat("x", 129)} {
+		if _, err := s.PresignPut(ctx, id, media.FileRef{SHA256: good, Type: media.TypePDF}, time.Minute); !kernel.Is(err, kernel.KindInvalid) {
+			t.Errorf("upload id %q: err = %v", id, err)
+		}
+	}
+	if _, err := s.PresignPut(ctx, "u_1", media.FileRef{SHA256: good, Type: media.TypePDF}, 0); !kernel.Is(err, kernel.KindInvalid) {
 		t.Errorf("zero ttl put: %v", err)
 	}
 	if _, err := s.PresignGet(ctx, "../etc", media.TypePDF, "x", time.Minute); !kernel.Is(err, kernel.KindInvalid) {
@@ -251,7 +262,7 @@ func TestEndToEnd(t *testing.T) {
 
 	data := []byte("the real bytes")
 	ref := media.FileRef{SHA256: shaHex(data), Size: int64(len(data)), Type: media.TypePDF, Name: "doc.pdf"}
-	up, err := s.PresignPut(ctx, ref, time.Minute)
+	up, err := s.PresignPut(ctx, "u_1", ref, time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -284,8 +295,20 @@ func TestEndToEnd(t *testing.T) {
 	if code, msg := put([]byte("other bytes"), up.Headers); code != http.StatusBadRequest {
 		t.Errorf("PUT wrong bytes = %d %s, want 400", code, msg)
 	}
+	changedMeta := map[string]string{}
+	for k, v := range up.Headers {
+		changedMeta[k] = v
+	}
+	changedMeta["X-Amz-Meta-Upload-Id"] = "u_other"
+	if code, msg := put(data, changedMeta); code != http.StatusForbidden || !strings.Contains(msg, "SignatureDoesNotMatch") {
+		t.Errorf("PUT with changed upload id = %d %s, want signature mismatch", code, msg)
+	}
 	if code, msg := put(data, up.Headers); code != http.StatusOK {
 		t.Fatalf("PUT = %d %s", code, msg)
+	}
+	size, proof, exists, err := s.UploadProof(ctx, ref.SHA256)
+	if err != nil || !exists || size != ref.Size || proof != "u_1" {
+		t.Fatalf("UploadProof = %d %q %v %v", size, proof, exists, err)
 	}
 
 	size, ok, err := s.Stat(ctx, ref.SHA256)

@@ -79,7 +79,7 @@ func do(t *testing.T, method, link string, body []byte, headers map[string]strin
 
 func (e *env) upload(t *testing.T, data []byte, typ string) {
 	t.Helper()
-	up, err := e.store.PresignPut(context.Background(), ref(data, typ), time.Minute)
+	up, err := e.store.PresignPut(context.Background(), "u_1", ref(data, typ), time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +116,7 @@ func TestNewValidates(t *testing.T) {
 func TestPresignPutLink(t *testing.T) {
 	e := newEnv(t, 0)
 	data := []byte("hello")
-	up, err := e.store.PresignPut(context.Background(), ref(data, "text/plain"), 90*time.Second)
+	up, err := e.store.PresignPut(context.Background(), "u_1", ref(data, "text/plain"), 90*time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,7 +125,7 @@ func TestPresignPutLink(t *testing.T) {
 		t.Errorf("path = %s", u.Path)
 	}
 	q := u.Query()
-	if q.Get("size") != "5" || q.Get("type") != media.TypeOctetStream || q.Get("sig") == "" {
+	if q.Get("size") != "5" || q.Get("type") != media.TypeOctetStream || q.Get("upload") != "u_1" || q.Get("sig") == "" {
 		t.Errorf("query = %v", q)
 	}
 	if up.Method != http.MethodPut || up.Headers["Content-Type"] != media.TypeOctetStream || len(up.Headers) != 1 {
@@ -147,11 +147,16 @@ func TestPresignRejectsBadInput(t *testing.T) {
 		{SHA256: good, Size: 11},
 	}
 	for _, r := range bad {
-		if _, err := e.store.PresignPut(ctx, r, time.Minute); !kernel.Is(err, kernel.KindInvalid) {
+		if _, err := e.store.PresignPut(ctx, "u_1", r, time.Minute); !kernel.Is(err, kernel.KindInvalid) {
 			t.Errorf("PresignPut(%+v) err = %v", r, err)
 		}
 	}
-	if _, err := e.store.PresignPut(ctx, media.FileRef{SHA256: good, Size: 1}, 0); !kernel.Is(err, kernel.KindInvalid) {
+	for _, id := range []string{"", "has space", "line\nbreak", strings.Repeat("x", 129)} {
+		if _, err := e.store.PresignPut(ctx, id, media.FileRef{SHA256: good, Size: 1}, time.Minute); !kernel.Is(err, kernel.KindInvalid) {
+			t.Errorf("upload id %q: err = %v", id, err)
+		}
+	}
+	if _, err := e.store.PresignPut(ctx, "u_1", media.FileRef{SHA256: good, Size: 1}, 0); !kernel.Is(err, kernel.KindInvalid) {
 		t.Errorf("zero ttl put: %v", err)
 	}
 	if _, err := e.store.PresignGet(ctx, "abc", "", "", time.Minute); !kernel.Is(err, kernel.KindInvalid) {
@@ -272,7 +277,7 @@ func TestRange(t *testing.T) {
 func TestPutRejectsMismatch(t *testing.T) {
 	e := newEnv(t, 0)
 	data := []byte("expected bytes")
-	up, _ := e.store.PresignPut(context.Background(), ref(data, media.TypeWebP), time.Minute)
+	up, _ := e.store.PresignPut(context.Background(), "u_1", ref(data, media.TypeWebP), time.Minute)
 
 	cases := []struct {
 		name    string
@@ -305,7 +310,7 @@ func TestPutRejectsMismatch(t *testing.T) {
 func TestPutChunkedChecks(t *testing.T) {
 	e := newEnv(t, 0)
 	data := []byte("chunked body")
-	up, _ := e.store.PresignPut(context.Background(), ref(data, media.TypePDF), time.Minute)
+	up, _ := e.store.PresignPut(context.Background(), "u_1", ref(data, media.TypePDF), time.Minute)
 	send := func(body []byte) int {
 		req, _ := http.NewRequest(http.MethodPut, up.URL, io.MultiReader(bytes.NewReader(body)))
 		req.ContentLength = -1
@@ -337,7 +342,7 @@ func TestMaxBytes(t *testing.T) {
 	e.upload(t, data, media.TypePDF)
 	// A link signed for more than the limit (e.g. by an older config) is refused.
 	big := []byte("123456789")
-	l := link{method: http.MethodPut, sha: shaHex(big), exp: testStart.Unix() + 60, typ: media.TypePDF, size: 9}
+	l := link{method: http.MethodPut, sha: shaHex(big), exp: testStart.Unix() + 60, typ: media.TypePDF, size: 9, upload: "u_max"}
 	resp, _ := do(t, http.MethodPut, e.store.url(l), big, map[string]string{"Content-Type": media.TypePDF})
 	if resp.StatusCode != http.StatusRequestEntityTooLarge {
 		t.Errorf("over limit = %d", resp.StatusCode)
@@ -386,23 +391,11 @@ func TestSignatureChecks(t *testing.T) {
 		t.Errorf("PUT with GET link = %d", resp.StatusCode)
 	}
 	// A PUT link cannot be used to download.
-	up, _ := e.store.PresignPut(ctx, ref(data, media.TypeWebP), time.Minute)
+	up, _ := e.store.PresignPut(ctx, "u_1", ref(data, media.TypeWebP), time.Minute)
 	if resp, _ := do(t, http.MethodGet, up.URL, nil, nil); resp.StatusCode != http.StatusForbidden {
 		t.Errorf("GET with PUT link = %d", resp.StatusCode)
 	}
-	// PUT link with its size changed.
-	u, _ := url.Parse(up.URL)
-	q := u.Query()
-	q.Set("size", "7")
-	u.RawQuery = q.Encode()
-	if resp, _ := do(t, http.MethodPut, u.String(), append(data, 'x'), up.Headers); resp.StatusCode != http.StatusForbidden {
-		t.Errorf("PUT with changed size = %d", resp.StatusCode)
-	}
-	q.Set("size", "-1")
-	u.RawQuery = q.Encode()
-	if resp, _ := do(t, http.MethodPut, u.String(), data, up.Headers); resp.StatusCode != http.StatusForbidden {
-		t.Errorf("PUT with negative size = %d", resp.StatusCode)
-	}
+	assertPutLinkTampering(t, up.URL, up.Headers, data)
 	// A different secret does not verify.
 	s2, _ := New(Config{Dir: e.dir, BaseURL: e.srv.URL, Secret: []byte("another-secret-another-secret-32"), Clock: e.clock})
 	forged, _ := s2.PresignGet(ctx, sha, media.TypeWebP, "a.webp", time.Minute)
@@ -415,10 +408,41 @@ func TestSignatureChecks(t *testing.T) {
 	}
 }
 
+// assertPutLinkTampering checks that a PUT link refuses a changed or missing
+// size or upload id.
+func assertPutLinkTampering(t *testing.T, link string, headers map[string]string, data []byte) {
+	t.Helper()
+	tamper := func(key, val string) string {
+		u, _ := url.Parse(link)
+		q := u.Query()
+		if val == "" {
+			q.Del(key)
+		} else {
+			q.Set(key, val)
+		}
+		u.RawQuery = q.Encode()
+		return u.String()
+	}
+	cases := []struct {
+		name, key, val string
+		body           []byte
+	}{
+		{"changed size", "size", "7", append(append([]byte{}, data...), 'x')},
+		{"negative size", "size", "-1", data},
+		{"changed upload id", "upload", "u_other", data},
+		{"no upload id", "upload", "", data},
+	}
+	for _, c := range cases {
+		if resp, _ := do(t, http.MethodPut, tamper(c.key, c.val), c.body, headers); resp.StatusCode != http.StatusForbidden {
+			t.Errorf("PUT with %s = %d, want 403", c.name, resp.StatusCode)
+		}
+	}
+}
+
 func TestExpiry(t *testing.T) {
 	e := newEnv(t, 0)
 	data := []byte("expiring")
-	up, _ := e.store.PresignPut(context.Background(), ref(data, media.TypePDF), time.Minute)
+	up, _ := e.store.PresignPut(context.Background(), "u_1", ref(data, media.TypePDF), time.Minute)
 	link, _ := e.store.PresignGet(context.Background(), up.SHA256, media.TypePDF, "", time.Minute)
 	e.clock.Advance(time.Minute) // exactly at expiry: still valid
 	if resp, b := do(t, up.Method, up.URL, data, up.Headers); resp.StatusCode != http.StatusOK {

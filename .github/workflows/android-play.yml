@@ -1,12 +1,14 @@
 name: Android to Google Play
 
 # Builds a signed Android App Bundle and uploads it to a Google Play testing
-# track. Runs on version tags (internal track) or by hand (pick the track).
+# track. Runs after the Release workflow succeeds for a version tag (internal
+# track) or by hand (pick the track); a rejected tag never distributes.
 # Needs the secrets listed in docs/android-play-setup.md; without them it
 # stops with a notice instead of failing.
 on:
-  push:
-    tags: ["v*"]
+  workflow_run:
+    workflows: ["Release"]
+    types: [completed]
   workflow_dispatch:
     inputs:
       track:
@@ -30,10 +32,17 @@ concurrency:
 jobs:
   aab:
     name: Build and upload the AAB
+    if: >-
+      ${{ github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      startsWith(github.event.workflow_run.head_branch, 'v')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
       HAS_SECRETS: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON != '' && secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 != '' }}
+      RELEASE_TAG: ${{ github.event.workflow_run.head_branch }}
     steps:
       - name: Check the Play secrets are set
         if: env.HAS_SECRETS != 'true'
@@ -41,6 +50,8 @@ jobs:
 
       - uses: actions/checkout@v6
         if: env.HAS_SECRETS == 'true'
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && format('refs/tags/{0}', github.event.workflow_run.head_branch) || github.ref }}
 
       - name: Version for this build
         if: env.HAS_SECRETS == 'true'
@@ -48,7 +59,10 @@ jobs:
           # versionCode must grow with every upload: this workflow's run number, offset
           # so it stays above any code uploaded by hand (keep the offset as it is).
           code=$((1000000 + GITHUB_RUN_NUMBER))
-          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then name="${GITHUB_REF_NAME#v}"; else name="0.0.0-dev.${GITHUB_RUN_NUMBER}"; fi
+          tag=""
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_run" ]; then tag="${RELEASE_TAG}"; fi
+          if [ -z "$tag" ] && [ "${GITHUB_REF_TYPE}" = "tag" ]; then tag="${GITHUB_REF_NAME}"; fi
+          if [ -n "$tag" ]; then name="${tag#v}"; else name="0.0.0-dev.${GITHUB_RUN_NUMBER}"; fi
           echo "CADENZA_VERSION_CODE=$code" >> "$GITHUB_ENV"
           echo "CADENZA_VERSION_NAME=$name" >> "$GITHUB_ENV"
           echo "PLAY_RELEASE_NAME=$name ($code)" >> "$GITHUB_ENV"

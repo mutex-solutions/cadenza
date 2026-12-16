@@ -14,6 +14,12 @@ export type PhoneOS = "android" | "ios";
  */
 const OFFICIAL_RELAY = "https://push.mutex.solutions";
 
+/** How long a sealed handle works; keep in sync with the relay's HANDLE_TTL_SECONDS (90 days). */
+export const RELAY_HANDLE_TTL_MS = 90 * 24 * 60 * 60 * 1000;
+
+/** Renew this long before a handle expires, so a phone never silently stops receiving. */
+export const RELAY_HANDLE_RENEW_BEFORE_MS = 14 * 24 * 60 * 60 * 1000;
+
 /** The request that seals this phone's native token at the relay for this server, or null when the server has no relay. */
 export function relayHandleRequest(
   cfg: PushConfig,

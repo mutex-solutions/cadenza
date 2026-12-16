@@ -634,6 +634,7 @@ type UploadGrant struct {
 	Sha256    string
 	Size      int64
 	CreatedAt int64
+	UploadID  string
 }
 
 type WebSession struct {

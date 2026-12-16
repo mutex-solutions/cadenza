@@ -29,6 +29,14 @@ type Record struct {
 	CreatedAt time.Time
 }
 
+// Grant is an upload handed to an owner: what size it covers and the id its
+// PUT must record on the stored blob so confirming proves that upload wrote
+// the bytes.
+type Grant struct {
+	Size     int64
+	UploadID string
+}
+
 // Repo stores file records.
 type Repo interface {
 	GetFile(ctx context.Context, owner kernel.OwnerID, sha256 string) (*Record, error)
@@ -42,12 +50,15 @@ type Repo interface {
 	// FileHolders is how many owners keep a record of the file.
 	FileHolders(ctx context.Context, sha256 string) (int, error)
 	// GrantUpload notes that the owner was handed an upload of the file at
-	// this size (replacing an earlier grant) and drops the owner's grants
-	// made before expired.
-	GrantUpload(ctx context.Context, owner kernel.OwnerID, sha256 string, size int64, at, expired time.Time) error
-	// UploadGrant is the size of the owner's upload grant for the file made
-	// at or after since; a NotFound error if there is none.
-	UploadGrant(ctx context.Context, owner kernel.OwnerID, sha256 string, since time.Time) (int64, error)
+	// this size under g.UploadID (replacing an earlier grant) and drops the
+	// owner's grants made before expired.
+	GrantUpload(ctx context.Context, owner kernel.OwnerID, sha256 string, g Grant, at, expired time.Time) error
+	// UploadGrant is the owner's upload grant for the file made at or after
+	// since; a NotFound error if there is none.
+	UploadGrant(ctx context.Context, owner kernel.OwnerID, sha256 string, since time.Time) (Grant, error)
+	// ConsumeUploadGrant drops the owner's grant for the file when its id is
+	// uploadID, once the file is recorded.
+	ConsumeUploadGrant(ctx context.Context, owner kernel.OwnerID, sha256, uploadID string) error
 }
 
 // Service decides which files need uploading, confirms uploads and signs
@@ -181,12 +192,13 @@ func (s *Service) grantUpload(ctx context.Context, owner kernel.OwnerID, ref med
 			return Upload{}, err
 		}
 	}
-	up, err := s.blobs.PresignPut(ctx, ref, UploadTTL)
+	uploadID := kernel.NewID("u")
+	up, err := s.blobs.PresignPut(ctx, uploadID, ref, UploadTTL)
 	if err != nil {
 		return Upload{}, kernel.Unavailable("file storage is not reachable").WithFix("check the server's storage settings")
 	}
 	now := s.clock.Now()
-	return up, s.repo.GrantUpload(ctx, owner, ref.SHA256, ref.Size, now, now.Add(-UploadGrantTTL))
+	return up, s.repo.GrantUpload(ctx, owner, ref.SHA256, Grant{Size: ref.Size, UploadID: uploadID}, now, now.Add(-UploadGrantTTL))
 }
 
 // refuseOverwrite refuses an upload of bytes already stored, on a store that
@@ -205,33 +217,79 @@ func (s *Service) refuseOverwrite(ctx context.Context, sha256 string) error {
 
 // storedNew reports whether the owner has ref's bytes, recording them if
 // the owner uploaded them and this is the first time they are confirmed
-// (created). Bytes stored for another account count only after this owner
-// was handed an upload of them at the size stored: knowing a hash, with or
-// without a size, claims nothing.
+// (created). Bytes stored for another account count only after this owner's
+// grant wrote them: the blob's upload proof must be this grant's id, at the
+// size granted. Knowing a hash, with or without a size, claims nothing.
 func (s *Service) storedNew(ctx context.Context, owner kernel.OwnerID, ref media.FileRef) (ok, created bool, err error) {
-	rec, err := s.repo.GetFile(ctx, owner, ref.SHA256)
-	if err == nil {
-		return ref.Size == 0 || rec.Size == ref.Size, false, nil
+	found, ok, err := s.storedRecord(ctx, owner, ref)
+	if err != nil || found {
+		return ok, false, err
 	}
-	if !kernel.Is(err, kernel.KindNotFound) {
+	grant, err := s.repo.UploadGrant(ctx, owner, ref.SHA256, s.clock.Now().Add(-UploadGrantTTL))
+	if kernel.Is(err, kernel.KindNotFound) {
+		return s.storedAfterGrantGone(ctx, owner, ref)
+	}
+	if err != nil {
 		return false, false, err
 	}
-	granted, err := s.repo.UploadGrant(ctx, owner, ref.SHA256, s.clock.Now().Add(-UploadGrantTTL))
+	if grant.UploadID == "" {
+		return false, false, nil
+	}
+	defer s.dropper.Lock(ref.SHA256)()
+	size, matched, err := s.blobMatchesGrant(ctx, ref, grant)
+	if err != nil || !matched {
+		return false, false, err
+	}
+	ok, created, err = s.record(ctx, owner, ref, size)
+	if err != nil || !created {
+		return ok, created, err
+	}
+	if err := s.repo.ConsumeUploadGrant(ctx, owner, ref.SHA256, grant.UploadID); err != nil {
+		return false, false, err
+	}
+	return ok, created, nil
+}
+
+// storedRecord reports whether the owner already has ref's record and
+// whether its size matches ref (Size 0 matches any size).
+func (s *Service) storedRecord(ctx context.Context, owner kernel.OwnerID, ref media.FileRef) (found, ok bool, err error) {
+	rec, err := s.repo.GetFile(ctx, owner, ref.SHA256)
 	if kernel.Is(err, kernel.KindNotFound) {
 		return false, false, nil
 	}
 	if err != nil {
 		return false, false, err
 	}
-	defer s.dropper.Lock(ref.SHA256)()
-	size, exists, err := s.blobs.Stat(ctx, ref.SHA256)
+	return true, sizeMatches(ref.Size, rec.Size), nil
+}
+
+// storedAfterGrantGone handles a missing grant: a concurrent confirm may
+// have just recorded the file and consumed it, in which case the owner has
+// the row now and this confirm succeeds too.
+func (s *Service) storedAfterGrantGone(ctx context.Context, owner kernel.OwnerID, ref media.FileRef) (ok, created bool, err error) {
+	found, ok, err := s.storedRecord(ctx, owner, ref)
+	if err != nil || !found {
+		return false, false, err
+	}
+	return ok, false, nil
+}
+
+// blobMatchesGrant reports whether the stored blob exists at the size
+// granted (and expected by ref) and carries grant's upload id as its proof.
+func (s *Service) blobMatchesGrant(ctx context.Context, ref media.FileRef, grant Grant) (size int64, matched bool, err error) {
+	size, uploadID, exists, err := s.blobs.UploadProof(ctx, ref.SHA256)
 	if err != nil {
-		return false, false, kernel.Unavailable("file storage is not reachable")
+		return 0, false, kernel.Unavailable("file storage is not reachable")
 	}
-	if !exists || size != granted || (ref.Size != 0 && size != ref.Size) {
-		return false, false, nil
+	if !exists || size != grant.Size || !sizeMatches(ref.Size, size) || uploadID != grant.UploadID {
+		return 0, false, nil
 	}
-	return s.record(ctx, owner, ref, size)
+	return size, true, nil
+}
+
+// sizeMatches reports whether a stored size satisfies want; zero means any.
+func sizeMatches(want, stored int64) bool {
+	return want == 0 || want == stored
 }
 
 // Adopt records files whose bytes the server itself wrote for the owner

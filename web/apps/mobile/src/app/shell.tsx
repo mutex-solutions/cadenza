@@ -45,7 +45,7 @@ export function SourceScope(props: { sourceId: string; children: ReactNode; fall
       serverUrl: conn.source.url,
       files: conn.files,
       nav,
-      devices: { get: () => store.deviceId(id), set: (d) => store.setDeviceId(id, d), clear: () => store.clearDeviceId(id) },
+      devices: { get: () => store.getDevice(id), set: (d) => store.setDevice(id, d), clear: () => store.clearDevice(id) },
     };
   }, [conn, store, nav]);
   if (!value) return <>{props.fallback ?? null}</>;
