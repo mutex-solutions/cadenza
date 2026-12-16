@@ -27,7 +27,7 @@ jobs:
     name: Attach the APK to the release
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       contents: write
     steps:
@@ -38,4 +38,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag || github.ref_name }}
-        run: gh release upload "$TAG" cadenza-android-arm64.apk --clobber --repo "$GITHUB_REPOSITORY"
+        run: |
+          # GoReleaser creates the release in the Release workflow, in parallel
+          # with the Android build; wait for it before uploading.
+          for attempt in $(seq 1 36); do
+            if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              break
+            fi
+            if [ "$attempt" -eq 36 ]; then
+              echo "Release $TAG not found after 6 minutes; creating it."
+              gh release create "$TAG" --verify-tag --title "$TAG" --notes "Cadenza $TAG" --repo "$GITHUB_REPOSITORY"
+              break
+            fi
+            sleep 10
+          done
+          gh release upload "$TAG" cadenza-android-arm64.apk --clobber --repo "$GITHUB_REPOSITORY"
