@@ -11,6 +11,15 @@ export const S = {
     skip: "Skip to content",
     notFound: (path: string) => `There's no page at ${path}.`,
     goLibrary: "Go to the library",
+    loadFailed: "This page didn't load. Check your connection, then reload.",
+    reload: "Reload",
+  },
+  artifact: {
+    askForChanges: "Ask for changes",
+  },
+  signin: {
+    title: "Sign in",
+    submit: "Sign in",
   },
   library: {
     title: "Library",

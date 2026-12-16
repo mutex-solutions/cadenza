@@ -20,4 +20,23 @@ describe("SharedPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Only from Mai" }));
     await waitFor(() => expect(f.calls.some((c) => c.url.includes("from=o_mai"))).toBe(true));
   });
+
+  it("shows an error (not the empty state) on a failed load and clears it after retry", async () => {
+    let fail = true;
+    const { services } = makeServices({
+      "GET /v1/shared": () =>
+        fail
+          ? { status: 500, body: { error: { kind: "internal", message: "shared down" } } }
+          : { body: { items: [shared({ state: "accepted", title: "Plan", version: 1 })] } },
+      "GET /v1/publish-requests": () => ({ body: { requests: [] } }),
+    });
+    renderWith(<SharedPage />, services);
+    expect(await screen.findByText("shared down")).toBeTruthy();
+    expect(screen.queryByText("Nothing shared with you yet.")).toBeNull();
+    fail = false;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText(/Plan · from Mai/)).toBeTruthy();
+    expect(screen.queryByText("shared down")).toBeNull();
+    expect(screen.queryByText("Nothing shared with you yet.")).toBeNull();
+  });
 });

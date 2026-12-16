@@ -121,6 +121,14 @@ guideCase("set-keys", "Single-key shortcuts off", ["settings", "keyboard", "libr
   await expect(app.dialog("Keys")).toBeHidden();
   await page.keyboard.press("Control+K");
   await expect(app.search).toBeFocused();
+  // Artifact keys follow the same switch: a digit picks nothing and c opens nothing.
+  await app.open("a3");
+  const card = app.card(/asks/);
+  await page.keyboard.press("2");
+  await expect(card.getByRole("radio", { name: /River/ })).toHaveAttribute("aria-checked", "false");
+  await expect(card.getByRole("radio", { name: /Asynq/ })).toHaveAttribute("aria-checked", "false");
+  await page.keyboard.press("c");
+  await expect(app.dialog()).toHaveCount(0);
   await app.settings("keyboard");
   await page.getByRole("switch", { name: "Single-key shortcuts" }).click();
 });

@@ -52,7 +52,7 @@ describe("actionsFor", () => {
     expect(actionsFor(ev("/"), free)).toEqual(["search"]);
     expect(actionsFor(ev("k", { ctrlKey: true }), free)).toEqual(["search"]);
     expect(actionsFor(ev("7"), free)).toEqual(["pick"]);
-    expect(actionsFor(ev("x"), free)).toEqual([]);
+    expect(actionsFor(ev("x"), free)).toEqual(["export"]);
   });
 
   it("turns character keys off with the single-key switch, keeping the rest", () => {

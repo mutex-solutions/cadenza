@@ -1,7 +1,7 @@
 # Alternative to the VM recipe: the hosted API on Fly.io. One machine only.
 #   fly launch --no-deploy --copy-config && fly volumes create cadenza_data --size 1
 #   fly secrets set CADENZA_DATABASE=... CADENZA_S3_SECRET_KEY=... CADENZA_METRICS_TOKEN=...
-#   fly deploy --image ghcr.io/mutex-solutions/cadenza:v0.2.4
+#   fly deploy --image ghcr.io/mutex-solutions/cadenza:<tag>
 # Never `fly scale count 2`: only one server may use the database at a time.
 
 app = "cadenza-api"
@@ -11,6 +11,7 @@ primary_region = "ams" # CHANGE to the data location chosen in the privacy polic
   image = "ghcr.io/mutex-solutions/cadenza:latest"
 
 [env]
+  CADENZA_MODE = "public"
   CADENZA_PUBLIC_URL = "https://cadenza-api.mutex.solutions"
   CADENZA_WEB_URL = "https://cadenza.mutex.solutions"
   CADENZA_S3_REGION = "auto"

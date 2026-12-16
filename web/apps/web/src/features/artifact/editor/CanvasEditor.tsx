@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { prefixLine, wrapSelection, type Edit } from "@cadenza/app-state";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { navigate } from "../../../app/router.tsx";
@@ -10,11 +10,12 @@ import { useDraft, type DraftStatus } from "./useDraft.ts";
 
 const STATUS: Record<DraftStatus, string> = {
   loading: "Loading…",
+  "load-error": "Couldn't load the draft.",
   clean: "Private draft. Agents see it only after you publish.",
   restored: "Draft restored. Agents see it only after you publish.",
   saving: "Saving…",
   saved: "Draft saved. Agents see it only after you publish.",
-  error: "Couldn't save the draft.",
+  error: "Not saved —",
 };
 
 /**
@@ -29,15 +30,17 @@ export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: s
   const area = useRef<HTMLTextAreaElement>(null);
   const titleBox = useRef<HTMLInputElement>(null);
   const { title, body } = draft.content;
+  const ready = draft.status !== "loading" && draft.status !== "load-error";
+  const locked = !ready || draft.publishing;
 
   // A new canvas starts in its title; focus lands somewhere sensible (plan §5.6).
-  useEffect(() => {
-    if (!id) titleBox.current?.focus();
-  }, [id]);
+  useLayoutEffect(() => {
+    if (!id && ready) titleBox.current?.focus();
+  }, [id, ready]);
 
   const apply = (f: (e: Edit) => Edit) => {
     const t = area.current;
-    if (!t) return;
+    if (!t || locked) return;
     const next = f({ text: t.value, start: t.selectionStart, end: t.selectionEnd });
     draft.change({ body: next.text });
     requestAnimationFrame(() => {
@@ -53,6 +56,7 @@ export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: s
   // Leaving keeps your draft: a change still waiting to be saved is saved
   // first. If that fails you stay, and the status line says it wasn't saved.
   const close = async () => {
+    if (draft.publishing) return;
     try {
       await draft.flush();
     } catch {
@@ -69,16 +73,11 @@ export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: s
   return (
     <div className="cz-editor">
       <header className="cz-art-nav">
-        <button type="button" className="cz-link" onClick={() => void close()}>
+        <button type="button" className="cz-link" disabled={draft.publishing} onClick={() => void close()}>
           Cancel
         </button>
         <span className="cz-mid">{id ? "Edit canvas" : "New canvas"}</span>
-        <button
-          type="button"
-          className="cz-btn primary"
-          disabled={empty || publish.busy || draft.status === "loading"}
-          onClick={() => void publish.run()}
-        >
+        <button type="button" className="cz-btn primary" disabled={empty || publish.busy || locked} onClick={() => void publish.run()}>
           Publish
         </button>
       </header>
@@ -89,6 +88,7 @@ export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: s
           aria-label="Title"
           placeholder="Untitled canvas"
           value={title}
+          disabled={locked}
           onChange={(e) => draft.change({ title: e.target.value })}
         />
         <div className="cz-rounds" role="tablist" aria-label="Write or preview">
@@ -102,13 +102,13 @@ export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: s
         {mode === "write" ? (
           <>
             <div className="cz-toolbar" role="toolbar" aria-label="Formatting">
-              <button type="button" onClick={() => apply((e) => prefixLine(e, "## "))}>
+              <button type="button" disabled={locked} onClick={() => apply((e) => prefixLine(e, "## "))}>
                 Heading
               </button>
-              <button type="button" onClick={() => apply((e) => wrapSelection(e, "**", "**", "bold"))}>
+              <button type="button" disabled={locked} onClick={() => apply((e) => wrapSelection(e, "**", "**", "bold"))}>
                 Bold
               </button>
-              <button type="button" onClick={() => apply((e) => prefixLine(e, "- "))}>
+              <button type="button" disabled={locked} onClick={() => apply((e) => prefixLine(e, "- "))}>
                 List
               </button>
             </div>
@@ -118,17 +118,34 @@ export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: s
               aria-label="Body"
               placeholder="Write in Markdown. Use the bar above for headings, lists and files."
               value={body}
+              disabled={locked}
               onChange={(e) => draft.change({ body: e.target.value })}
             />
           </>
         ) : (
           <MarkdownPreview body={body} />
         )}
-        <AttachedFiles files={draft.content.files} onChange={(files) => draft.change({ files })} />
+        <AttachedFiles files={draft.content.files} onChange={(files) => draft.change({ files })} disabled={locked} />
         <p className="cz-hint" role="status">
-          {STATUS[draft.status]}{" "}
-          {draft.hasDraft() && (
-            <button type="button" className="cz-link" onClick={() => void discard.run()}>
+          {STATUS[draft.status]}
+          {draft.status === "error" && (
+            <>
+              {" "}
+              <button type="button" className="cz-link" onClick={() => void draft.flush().catch(() => undefined)}>
+                retry
+              </button>
+            </>
+          )}
+          {draft.status === "load-error" && (
+            <>
+              {" "}
+              <button type="button" className="cz-link" onClick={() => draft.reload()}>
+                Try again
+              </button>
+            </>
+          )}{" "}
+          {ready && draft.hasDraft() && (
+            <button type="button" className="cz-link" disabled={draft.publishing} onClick={() => void discard.run()}>
               Discard draft
             </button>
           )}
