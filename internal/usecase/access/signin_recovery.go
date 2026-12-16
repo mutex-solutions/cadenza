@@ -109,11 +109,7 @@ func (s *Signin) recoveryAllowed(ctx context.Context, acct *Account) error {
 	if !st.Allows(MethodRecovery, acct.Role) {
 		return kernel.Forbidden("this server signs in with SSO only").WithFix("use Continue with %s", st.SSO.Name)
 	}
-	if st.SSO.On && st.SSO.AdminGroup != "" && acct.Role == AccountAdmin {
-		acct.Role = AccountMember
-		return s.d.Store.SetSigninRole(ctx, acct.ID, AccountMember)
-	}
-	return nil
+	return s.dropProviderRole(ctx, acct)
 }
 
 func errWrongCode() error {

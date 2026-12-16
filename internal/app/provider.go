@@ -30,7 +30,7 @@ func infrastructureSettings(c Config, v Version) infrastructure.Settings {
 			Bucket: c.S3.Bucket, AccessKey: c.S3.AccessKey, SecretKey: c.S3.SecretKey, Checksum: c.S3.Checksum},
 		VAPIDSubject: c.VAPIDSubject, ExpoEnabled: c.ExpoEnabled, ExpoAccessToken: c.ExpoAccessToken,
 		FCMServiceAccount: c.FCMServiceAccount, PushRelay: c.PushRelay, WebPushServices: c.WebPushServices, SMTPURL: c.Accounts.SMTPURL, SMTPFrom: c.Accounts.SMTPFrom,
-		SSOAllowHTTP: c.SSOAllowHTTP, ShareHostsLoopback: c.ShareHostsLoopback}
+		SSOAllowHTTP: c.SSOAllowHTTP, SSOAllowLoopback: c.SSOAllowLoopback, ShareHostsLoopback: c.ShareHostsLoopback}
 }
 
 func usecaseSettings(c Config) usecase.Settings {

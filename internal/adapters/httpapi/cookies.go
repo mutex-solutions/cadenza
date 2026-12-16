@@ -44,6 +44,15 @@ func (a *API) cookieValue(r *http.Request, base string) string {
 	return ""
 }
 
+// credential is the token a request came with: its Bearer token, else its
+// session cookie.
+func (a *API) credential(r *http.Request) string {
+	if token := bearer(r); token != "" {
+		return token
+	}
+	return a.cookieValue(r, CookieName)
+}
+
 func (a *API) newCookie(base, value string, maxAge int, httpOnly bool) *http.Cookie {
 	return &http.Cookie{ //nolint:gosec // Secure follows the server's TLS setting (SecureCookies)
 		Name: a.name(base), Value: value, Path: "/", MaxAge: maxAge, HttpOnly: httpOnly,

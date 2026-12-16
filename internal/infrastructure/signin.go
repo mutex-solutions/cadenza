@@ -10,8 +10,10 @@ import (
 )
 
 // NewSSO signs people in with their organisation's OpenID Connect provider.
+// An admin chooses its issuer, so the client only reaches public addresses
+// unless a trial allows this computer's own.
 func NewSSO(s Settings) access.SSO {
-	return oidc.New(oidc.Options{AllowHTTP: s.SSOAllowHTTP})
+	return oidc.New(oidc.Options{AllowHTTP: s.SSOAllowHTTP, AllowLoopback: s.SSOAllowLoopback})
 }
 
 // NewPasskeys checks passkeys for the public URL's domain, or is nil (passkeys

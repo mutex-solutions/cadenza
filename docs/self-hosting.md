@@ -79,6 +79,8 @@ All settings are environment variables.
 | `CADENZA_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |
 | `CADENZA_WEB_URL` | `CADENZA_PUBLIC_URL` | Where people open the web app. Another origin turns on the split shape (below). |
 | `CADENZA_CORS_ORIGINS` | | More web origins allowed to call the API from a browser, comma-separated (preview deploys). |
+| `CADENZA_SSO_ALLOW_HTTP` | | `1` accepts a company SSO issuer on plain `http://` instead of `https://`, for trying a provider on the same machine; never in production. |
+| `CADENZA_SSO_ALLOW_LOOPBACK` | | `1` lets the company SSO provider be on this computer's own addresses, for tests and trials with every server on one machine (such as a local Keycloak); SSO providers are otherwise reached only on public addresses. Never in production. |
 | `CADENZA_TERMS_URL`, `CADENZA_TERMS_VERSION` | | Your terms of service and their version. Set both or neither; with them, first-run setup (and sign-up, once accounts land) needs the current version accepted, and the server records who accepted which version. Bump the version when people must accept again. |
 | `CADENZA_PRIVACY_URL`, `CADENZA_SUPPORT_URL`, `CADENZA_STATUS_URL` | | Links the apps show: your privacy policy, support (`https://` or `mailto:`) and status page. |
 

@@ -88,7 +88,8 @@ type API struct {
 	d       Deps
 	mux     *http.ServeMux
 	limiter *limiter
-	streams atomic.Int64 // open /v1/stream connections
+	streams atomic.Int64  // open /v1/stream connections
+	recheck time.Duration // how often an open stream checks its sign-in again
 }
 
 // handler is one endpoint's implementation.
@@ -96,7 +97,7 @@ type handler func(w http.ResponseWriter, r *http.Request, p *accessdomain.Princi
 
 // New returns the HTTP API with every route from the spec registered.
 func New(d Deps) *API {
-	a := &API{d: d, mux: http.NewServeMux(), limiter: newLimiter(d.Clock)}
+	a := &API{d: d, mux: http.NewServeMux(), limiter: newLimiter(d.Clock), recheck: heartbeat}
 	hs := a.accessHandlers()
 	maps.Copy(hs, a.agentRoutes())
 	maps.Copy(hs, a.catalogRoutes())

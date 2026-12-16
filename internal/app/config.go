@@ -51,6 +51,9 @@ type Config struct {
 	// SSOAllowHTTP accepts an SSO provider without TLS, for trying SSO with
 	// a provider on the same machine; never in production.
 	SSOAllowHTTP bool
+	// SSOAllowLoopback (CADENZA_SSO_ALLOW_LOOPBACK=1) lets the SSO provider
+	// be on this computer, for tests and trials; never in production.
+	SSOAllowLoopback bool
 	// ShareHostsLoopback (CADENZA_SHARE_HOSTS_LOOPBACK=1) lets share hosts be
 	// on this computer, for tests and trials; share hosts are otherwise
 	// reached only on public addresses. Never in production.
@@ -118,6 +121,7 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		MinCLIVersion:      get("CADENZA_MIN_CLI_VERSION", DefaultMinCLIVersion),
 		MinAppVersion:      get("CADENZA_MIN_APP_VERSION", DefaultMinAppVersion),
 		SSOAllowHTTP:       get("CADENZA_SSO_ALLOW_HTTP", "") == "1",
+		SSOAllowLoopback:   get("CADENZA_SSO_ALLOW_LOOPBACK", "") == "1",
 		ShareHostsLoopback: get("CADENZA_SHARE_HOSTS_LOOPBACK", "") == "1",
 		MetricsToken:       get("CADENZA_METRICS_TOKEN", ""),
 		LogFormat:          get("CADENZA_LOG_FORMAT", "text"),

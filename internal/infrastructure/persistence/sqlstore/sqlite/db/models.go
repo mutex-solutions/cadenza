@@ -34,6 +34,7 @@ type Account struct {
 	Role        string
 	CreatedAt   int64
 	SuspendedAt sql.NullInt64
+	RoleFromSso bool
 }
 
 type AccountReport struct {

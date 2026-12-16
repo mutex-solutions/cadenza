@@ -113,9 +113,10 @@ func (s *Signin) ssoAccount(ctx context.Context, cfg SSOSettings, c *SSOClaims, 
 		if acct.Role != AccountOwner && !cfg.MayJoin(c) {
 			return errMayNotJoin()
 		}
-		if role := cfg.RoleFor(acct.Role, c.Groups); role != acct.Role {
-			acct.Role = role
-			return r.SetSigninRole(ctx, acct.ID, role)
+		role, fromSSO := cfg.RoleFor(acct.Role, acct.RoleFromSSO, c.Groups)
+		if role != acct.Role || fromSSO != acct.RoleFromSSO {
+			acct.Role, acct.RoleFromSSO = role, fromSSO
+			return r.SetSigninRole(ctx, acct.ID, role, fromSSO)
 		}
 		return nil
 	})

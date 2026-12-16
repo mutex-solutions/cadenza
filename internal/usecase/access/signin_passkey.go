@@ -102,7 +102,8 @@ func (s *Signin) passkeyUser(ctx context.Context, acct *Account) (PasskeyUser, e
 	return PasskeyUser{Account: acct.ID, Handle: []byte(acct.ID), Name: name, Credentials: pks}, err
 }
 
-// allowed checks the server lets this account sign in this way.
+// allowed checks the server lets this account sign in this way, and drops an
+// admin role the provider gave: only an SSO sign-in can confirm it again (T7).
 func (s *Signin) allowed(ctx context.Context, acct *Account, method string) error {
 	st, err := s.settings(ctx, s.d.Store)
 	if err != nil {
@@ -111,7 +112,7 @@ func (s *Signin) allowed(ctx context.Context, acct *Account, method string) erro
 	if !st.Allows(method, acct.Role) {
 		return kernel.Forbidden("this server does not allow signing in this way").WithFix("use the sign-in your admin set up")
 	}
-	return nil
+	return s.dropProviderRole(ctx, acct)
 }
 
 // AddPasskeyStart begins adding a passkey to the signed-in account.

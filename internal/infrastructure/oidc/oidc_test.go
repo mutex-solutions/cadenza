@@ -18,7 +18,7 @@ var testNow = time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
 func setup(t *testing.T) (*fakeProvider, *SSO, access.SSOConfig) {
 	t.Helper()
 	f := newFakeProvider(t)
-	s := New(Options{AllowHTTP: true, Now: func() time.Time { return testNow }})
+	s := New(Options{AllowHTTP: true, AllowLoopback: true, Now: func() time.Time { return testNow }})
 	return f, s, access.SSOConfig{Issuer: f.issuer(), ClientID: "cadenza", ClientSecret: "test-secret"}
 }
 
@@ -128,7 +128,7 @@ func TestExchangeFollowsKeyRotation(t *testing.T) {
 	old := f.sign("k1", f.claims(testNow), nil)
 	f.removeKey("k1")
 	// A fresh adapter has no cached k1: a token signed by a withdrawn key fails.
-	s2 := New(Options{AllowHTTP: true, Now: func() time.Time { return testNow }})
+	s2 := New(Options{AllowHTTP: true, AllowLoopback: true, Now: func() time.Time { return testNow }})
 	f.next(old)
 	if _, err := exchange(t, s2, c); !kernel.Is(err, kernel.KindUnauthorized) {
 		t.Fatalf("token from a withdrawn key: %v", err)
@@ -138,7 +138,7 @@ func TestExchangeFollowsKeyRotation(t *testing.T) {
 func TestDiscoveryIsCached(t *testing.T) {
 	now := testNow
 	f := newFakeProvider(t)
-	s := New(Options{AllowHTTP: true, DiscoveryTTL: time.Minute, Now: func() time.Time { return now }})
+	s := New(Options{AllowHTTP: true, AllowLoopback: true, DiscoveryTTL: time.Minute, Now: func() time.Time { return now }})
 	c := access.SSOConfig{Issuer: f.issuer(), ClientID: "cadenza"}
 	p1, err := s.provider(context.Background(), c)
 	if err != nil {

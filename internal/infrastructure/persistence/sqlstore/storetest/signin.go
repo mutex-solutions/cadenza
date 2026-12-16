@@ -42,13 +42,19 @@ func testSigninAccounts(t *testing.T, a access.Store) {
 	if err := a.SetAccountEmail(ctx, "o_2", "me@example.com"); !kernel.Is(err, kernel.KindConflict) {
 		t.Fatalf("taking another account's email: %v", err)
 	}
-	must(t, a.SetSigninRole(ctx, "o_2", access.AccountAdmin))
+	must(t, a.SetSigninRole(ctx, "o_2", access.AccountAdmin, true))
 	got, err := a.Account(ctx, "o_2")
 	must(t, err)
-	if got.Role != access.AccountAdmin || got.Email != "you@example.com" {
+	if got.Role != access.AccountAdmin || !got.RoleFromSSO || got.Email != "you@example.com" {
 		t.Fatalf("account = %+v", got)
 	}
-	wantNotFound(t, a.SetSigninRole(ctx, "o_none", access.AccountAdmin))
+	must(t, a.SetSigninRole(ctx, "o_2", access.AccountAdmin, false))
+	got, err = a.Account(ctx, "o_2")
+	must(t, err)
+	if got.RoleFromSSO {
+		t.Fatalf("a local role kept the provider's mark: %+v", got)
+	}
+	wantNotFound(t, a.SetSigninRole(ctx, "o_none", access.AccountAdmin, true))
 	if o, err := a.GetOwner(ctx); err != nil || o.ID != owner {
 		t.Fatalf("the first account stays the owner: %+v %v", o, err)
 	}

@@ -17,7 +17,7 @@ func (s *Server) handlePublicPages(mux *http.ServeMux, svc adapters.Services) {
 		origins = append(origins, u.Scheme+"://"+u.Host) // files on disk are served here
 	}
 	pages := publicpage.New(publicpage.Deps{Sharing: svc.Sharing, Access: svc.Access, Log: s.log, FileOrigins: origins,
-		Cookie: httpapi.CookieName})
+		Cookie: httpapi.CookieName, SecureCookies: s.cfg.Secure()})
 	for _, prefix := range []string{"/p/", "/s/", "/invites/"} {
 		mux.Handle(prefix, pages)
 	}
