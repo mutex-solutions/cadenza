@@ -74,4 +74,18 @@ describe("RefreshQueue", () => {
     expect(queue.isEmpty).toBe(false);
     queue.clear();
   });
+
+  it("retries a stale result on the current token", async () => {
+    const queue = new RefreshQueue(100, () => true, vi.fn());
+    const work = vi.fn(async () => "stale" as const);
+    queue.schedule("k", work);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(work).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(199);
+    expect(work).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(work).toHaveBeenCalledTimes(2);
+    expect(queue.isEmpty).toBe(false);
+    queue.clear();
+  });
 });

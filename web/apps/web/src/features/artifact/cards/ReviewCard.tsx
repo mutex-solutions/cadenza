@@ -91,6 +91,7 @@ export function ReviewCard({
           placeholder="What should change?"
           hint={`${agent} reads it the next time it checks, and answers with a new round.`}
           action="Send"
+          disabled={stale}
           onClose={() => setChanging(false)}
           onSend={async (text) => {
             await answer.run("request_changes", text);

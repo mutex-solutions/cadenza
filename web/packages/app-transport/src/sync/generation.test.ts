@@ -27,6 +27,56 @@ function baseRoutes(threadRoute: (call: number) => unknown) {
 }
 
 describe("SyncEngine response generations", () => {
+  it("retries a queued thread refresh that became stale while offline", async () => {
+    const rejects: ((err: Error) => void)[] = [];
+    let threadCalls = 0;
+    const f = fakeFetch({
+      "GET /v1/events": (c) => {
+        const after = Number(new URL(c.url, "http://x").searchParams.get("after"));
+        return { body: { events: [ev(2, "post.added", "t1")].filter((e) => e.seq > after), last: 2 } };
+      },
+      "GET /v1/threads": () => ({ body: { threads: [thread("t1", 1)] } }),
+      "GET /v1/threads/t1": () => {
+        threadCalls++;
+        if (threadCalls <= 2) {
+          return new Promise<{ body: unknown }>((_, reject) => {
+            rejects.push(reject);
+          });
+        }
+        return { body: threadView("t1", 3) };
+      },
+    });
+    const storage = memoryStorage({ "sync:v1": structuredClone(savedView(1)) });
+    const sync = new SyncEngine({
+      client: createClient({ fetch: f.fetch }),
+      storage,
+      eventSource: null,
+      pollMs: 10_000,
+      debounceMs: 150,
+    });
+    await sync.start();
+    await flush(10);
+    expect(sync.getState().cursor).toBe(2);
+    await flush(150);
+    expect(threadCalls).toBe(1);
+    const manual = sync.refreshThread("t1");
+    await flush(0);
+    expect(threadCalls).toBe(2);
+    rejects[1]?.(new TypeError("offline"));
+    await expect(manual).rejects.toThrow("Can't reach the Cadenza server");
+    rejects[0]?.(new TypeError("offline"));
+    await flush(10);
+    expect(sync.getState().threads.t1!.thread.updated_at).toBe(1);
+    expect(stored(storage).threads.t1!.thread.updated_at).toBe(1);
+
+    await flush(300);
+    expect(threadCalls).toBe(3);
+    expect(sync.getState().threads.t1!.thread.updated_at).toBe(3);
+    expect(stored(storage).threads.t1!.thread.updated_at).toBe(3);
+    expect(sync.getState().error).toBeUndefined();
+    sync.stop();
+  });
+
   it("keeps the newer thread response when an older request finishes last", async () => {
     const resolvers: ((res: { body: unknown }) => void)[] = [];
     const f = baseRoutes(

@@ -178,6 +178,28 @@ describe("reviews", () => {
     await waitFor(() => expect(f.of("POST", "/v1/questions/q_r/answer")[0]?.body).toEqual({ verdict: "approve", post_id: "p_1" }));
   });
 
+  it("disables sending a change request when a newer round arrives", async () => {
+    const base = review();
+    const p1 = base.posts[0]!;
+    const next = { ...base, posts: [p1, { ...p1, id: "p_2", seq: 2, title: "Second", attachments: [] }] };
+    const { f, services, update } = openArtifact(base);
+    const card = await screen.findByRole("region", { name: "Claude Code wants your OK" });
+    fireEvent.click(within(card).getByRole("button", { name: "Change…" }));
+    const dialog = screen.getByRole("dialog", { name: "What should change?" });
+    const box = within(dialog).getByRole("textbox");
+    fireEvent.change(box, { target: { value: "Keep the old copy" } });
+    update(next);
+    await act(async () => {
+      await services.sync.refreshThread("t1");
+    });
+    const send = within(dialog).getByRole("button", { name: "Send" }) as HTMLButtonElement;
+    expect(send.disabled).toBe(true);
+    fireEvent.keyDown(box, { key: "Enter", ctrlKey: true });
+    fireEvent.click(send);
+    expect(f.of("POST", "/v1/questions/q_r/answer")).toHaveLength(0);
+    expect(await screen.findByText(/A new round arrived/)).toBeTruthy();
+  });
+
   it("disables verdicts and allows dismissing a review for an older round", async () => {
     const base = review();
     const p1 = base.posts[0]!;

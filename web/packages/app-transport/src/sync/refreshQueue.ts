@@ -72,7 +72,7 @@ export class RefreshQueue {
       return;
     }
     if (!this.isRunning() || !current) return;
-    if (result === "retry") this.scheduleRetry(key, token, work);
+    if (result === "retry" || result === "stale") this.scheduleRetry(key, token, work);
     else this.clearRetry(key);
   }
 
