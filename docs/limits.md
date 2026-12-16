@@ -57,10 +57,11 @@ what is known to stay within budget.
 
 **Local mode** is one person's space: one owner, no accounts.
 
-> **Lands with v0.2.x** (planned for v0.2.2): Public mode with many accounts, each its own workspace, with per-account
-> quotas set by admins. The benchmark library is one account; account counts will be measured when Public mode
-> lands, and this section updated with the numbers. Until then, plan with the request rates above: the load is
-> driven by how many agents work at the same time, not by how many accounts exist.
+**Public mode** runs many accounts, each its own workspace, with per-account quotas set by admins
+([Public mode walkthrough](self-hosting.md#public-mode-walkthrough)). The benchmark library is one account; plan
+with the request rates above, because the load is driven by how many agents work at the same time, not by how many
+accounts exist. Account counts have not been benchmarked separately, so use the Postgres recommendation below for
+a busy Public server.
 
 ## SQLite or Postgres
 
@@ -89,10 +90,9 @@ with it, writes queue for one writer while reads run in parallel.
 Postgres writes are slower per call (every commit syncs to disk: a post takes about 3–4 ms at p50 against under 1
 ms on SQLite), so a small install is a little faster on SQLite.
 
-**Moving:** a backup restores only into the engine it was taken from. Moving from SQLite to Postgres goes through
-account export and import.
-
-> **Lands with v0.2.x** (planned for v0.2.2): `export` / `import` of an account. Until it ships there is no
-> supported path from SQLite to Postgres: if you expect to need Postgres, start with it.
+**Moving:** a whole-server backup restores only into the engine it was taken from. Moving from SQLite to Postgres
+goes through account export and import: **Settings → Data → Export everything**, then **Import an export** on the
+Postgres server. Machines and devices are not exported, so pair them and sign in again after moving
+([backups](backups.md#moving-between-servers-or-modes)).
 
 Either way there is **one server process per database**: run more than one and the second refuses to start.

@@ -25,10 +25,17 @@ cadenza setup                                 # installs the guide for every age
 
 - `--agent claude-code|codex|gemini` installs for one agent only; `--project` installs into the current project
   (`.claude/skills/`, `.agents/skills/`) instead of your home folder.
+- `--plan-check` (Claude Code, all agents or with `--agent claude-code`) also adds Claude Code's plan-check hook;
+  see [Claude Code](claude-code.md#plan-check).
 - `--check` lists stale or missing copies with the command that fixes each (exit 1 if any); `--remove` uninstalls;
   `--print` prints the guide.
+- Older versions of setup wrote the guide as a marked block in `CLAUDE.md`, `AGENTS.md` or `GEMINI.md`. Setup
+  removes that block so the guide is not loaded twice, and leaves the rest of the file as it was. Symlinked files
+  stay symlinks; the file they point to is updated.
 - Each copy carries the CLI version. After `cadenza upgrade`, the first `cadenza` command refreshes the copies that
-  still exist and says so in one line. It never recreates a copy you deleted.
+  still exist and says so in one line. It never recreates a copy you deleted, and it refreshes a project's copies
+  only when `cadenza` runs inside that project. Copies an older version installed in a project are not found: run
+  `cadenza setup --project` there again.
 
 ## Sessions
 

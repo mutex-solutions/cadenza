@@ -19,8 +19,13 @@ pnpm --filter @cadenza/mobile start     # Expo dev server
 
 ## Build your own app (self-hosting)
 
-Notifications go through Expo's push service, which needs an Expo project and
-a Firebase project that **you** own. Nothing goes through ours.
+The **official** iOS and Android apps built by this project get notifications
+through the Cadenza push relay at `https://push.mutex.solutions` by default
+(run by Mutex Solutions; it carries no text, only notification kind, id and
+badge count). A self-built app with **your own** Expo project and Firebase
+project sends through Expo/Firebase with your own credentials, not through the
+relay. On your Cadenza server set `CADENZA_PUSH_RELAY=off` so apps pick your
+own Firebase/Expo route instead of the relay.
 
 1. **Expo project.** Install the EAS CLI (`npm i -g eas-cli`), log in
    (`eas login`), then in `web/apps/mobile` run `eas init`. Put the project id
@@ -33,16 +38,21 @@ a Firebase project that **you** own. Nothing goes through ours.
 4. **Push key.** In Firebase → Project settings → Service accounts, create a
    private key (FCM V1). Upload it with `eas credentials` → Android →
    your build profile → Push Notifications → FCM V1 service account key.
-5. **Server.** Create an Expo access token (expo.dev → Account settings →
-   Access tokens) and give it to your Cadenza server as its Expo access token
-   (the server's Expo push setting, `expopush.Config.AccessToken`). Without
-   it, Android notifications are off; everything else still works.
+5. **Server.** Either point the server at your Firebase service account JSON
+   with `CADENZA_FCM_SERVICE_ACCOUNT_FILE=/path/service-account.json`, or
+   create an Expo access token (expo.dev → Account settings → Access tokens)
+   and set `CADENZA_EXPO=1` and `CADENZA_EXPO_ACCESS_TOKEN=…` on the server.
+   Set `CADENZA_PUSH_RELAY=off` so the app does not pick the relay route.
 6. **Build.** `eas build -p android --profile preview` makes an APK you can
    install directly. Use `--profile production` for a Play Store bundle.
 
 Then open the app, enter your server address and password, and turn on
 notifications in Settings. "Send a test" checks the whole chain; the log
 below it shows every notification and any error.
+
+The ready-made `cadenza-android-arm64.apk` attached to releases is built as the
+official app, so it uses the relay by default; `CADENZA_PUSH_RELAY=off` turns
+that off, and building your own app as above uses only services you own.
 
 ## Notes
 

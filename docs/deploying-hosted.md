@@ -6,12 +6,19 @@ configuration and tag, the `api` job runs `deploy/hosted/deploy.sh <tag>` on the
 job builds the web app at that tag with `deploy/hosted/pages/build.sh` and deploys it to Cloudflare Pages with
 `wrangler pages deploy`.
 
+**Order: API first, then the web app.** `preflight` runs before either job, so a missing secret or variable stops
+both and they never deploy mismatched versions. The API goes first because the web build gets its API address
+from `/config.js` and compatibility is kept across one release: the previous web app keeps working against the new
+API while the `web` job runs. `deploy.sh` stops the old API process before starting the new one (only one server
+may use the database), so there are a few seconds of downtime.
+
 ## When it runs
 
 - **After a release.** The Release workflow completes successfully for a `v*` tag pushed to this repository. Its
   first job, `verify`, requires the tagged commit to be an ancestor of `main` and to have a successful CI run on
   `main`, so the order is: merge through the queue → CI green on `main` → tag.
 - **By hand.** Actions → **Deploy to hosted** → **Run workflow**, with a tag (use the previous tag to roll back).
+  The same preflight checks apply.
 - Runs are serialized by `concurrency: deploy-hosted` (`cancel-in-progress: false`): only one server may use the
   database at a time, so never run two deploys together.
 - All three jobs use the GitHub environment **`hosted`**. Create it under Settings → Environments and add **Required
@@ -45,3 +52,13 @@ Set the variables as repository (or environment) variables.
 
 `deploy.sh` pulls `ghcr.io/mutex-solutions/cadenza:<tag>`, stops the old server, starts the new one and waits for
 `/healthz`. It needs Docker and a filled `cadenza.env` in `HOSTED_DEPLOY_DIR`. The image is `linux/amd64`.
+
+## Rollback
+
+Run **Deploy to hosted** by hand with the previous tag (for example `v0.2.3` while `v0.2.4` is live). It deploys
+that tag's API first and then that tag's web app, using the same preflight and ordering, so both components return
+to the same version. The web app on Cloudflare Pages also keeps its earlier deployments in the Pages dashboard if
+only the static site needs rolling back. Before rolling back a release whose notes say it changed existing data
+rather than only adding migrations, restore the database backup taken before the deploy instead; otherwise the
+previous release runs on the newer schema (migrations only add). See the
+[runbook](hosted/runbook.md#rollback).
