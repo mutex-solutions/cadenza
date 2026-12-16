@@ -35,8 +35,14 @@ type Store struct {
 	writerFence sqlstore.WriterFence
 }
 
-// Close closes the database.
-func (s *Store) Close() error { return s.p.Close() }
+// Close closes the database and releases any writer lock still held by the
+// store's fence.
+func (s *Store) Close() error {
+	if c, ok := s.writerFence.(interface{ Close() error }); ok {
+		return errors.Join(c.Close(), s.p.Close())
+	}
+	return s.p.Close()
+}
 
 // Ping checks the database is reachable.
 func (s *Store) Ping(ctx context.Context) error { return s.p.Ping(ctx) }

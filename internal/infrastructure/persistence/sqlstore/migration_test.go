@@ -8,7 +8,30 @@ import (
 	"testing"
 
 	_ "github.com/jackc/pgx/v5/stdlib" // the Postgres driver, for the Postgres case
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
+
+// A database migrated by a newer release is refused instead of being run
+// with a schema this binary does not know.
+func TestMigrateRefusesNewerSchema(t *testing.T) {
+	eachEngine(t, "cadenza_newer_schema_test", func(t *testing.T, d *sql.DB, engine string) {
+		ctx := context.Background()
+		if err := MigrateTo(ctx, d, engine, 2); err != nil {
+			t.Fatal(err)
+		}
+		latest, err := LatestVersion(engine)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := d.ExecContext(ctx, rebind(engine, `INSERT INTO schema_migrations (version) VALUES (?)`), latest+1); err != nil {
+			t.Fatal(err)
+		}
+		err = Migrate(ctx, d, engine)
+		if !kernel.Is(err, kernel.KindConflict) || !strings.Contains(err.Error(), "newer") {
+			t.Fatalf("a newer schema must be refused, got %v", err)
+		}
+	})
+}
 
 // Migration 3 fills the counts of threads that existed before it, on both
 // engines: each starts from a database at version 2 with rows in it.
