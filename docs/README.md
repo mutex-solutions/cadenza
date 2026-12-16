@@ -25,9 +25,9 @@ deeper, grouped by who they are for.
 - [Limits](limits.md): measured capacity, fixed limits, SQLite or Postgres.
 - [Testing all three modes on one machine](testing-modes.md): seeded Local, Public and hosted stacks for checks.
 - [Benchmarks](benchmarks.md): what is measured and how to run it.
-- Android distribution setup: [Firebase App Distribution](android-firebase-setup.md),
-  [Google Play](android-play-setup.md).
-- Hosted service (planned; not launched yet): [deploying hosted](deploying-hosted.md)
+- Phone distribution setup: Android [Firebase App Distribution](android-firebase-setup.md) and
+  [Google Play](android-play-setup.md); iOS [TestFlight](ios-testflight-setup.md).
+- Hosted service (planned; not launched yet): [deploying hosted](deploying-hosted.md),
   [hosted runbook](hosted/runbook.md), and [deploy/hosted](../deploy/hosted/README.md). The hosted legal texts are
   drafts in [hosted/legal](hosted/legal/README.md) until a lawyer reviews and publishes them, and the launch
   checklist is open.
