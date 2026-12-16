@@ -3,6 +3,7 @@ import { App } from "./app.ts";
 import { signInOwner, sessionCookie, type Owner } from "./owner.ts";
 import { knownGaps, missing, type Screen } from "./screens.ts";
 import { seedScenario, type Seeded } from "./seed.ts";
+import { seedShareHost } from "./seed-share.ts";
 import { startServer, type RunningServer } from "./server.ts";
 import { loadStack, stackMode, stackOwner, stackSeed, type Stack } from "./modes/stack.ts";
 
@@ -40,11 +41,15 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
         return;
       }
       const server = await startServer();
+      let seed: Seeded | undefined;
       try {
         const owner = await signInOwner(server.url);
-        const seed = await seedScenario(server.url, owner, server.dir);
+        const scenario = await seedScenario(server.url, owner, server.dir);
+        // The share host is another server: started here, so it stops with this one.
+        seed = { ...scenario, host: await seedShareHost(owner, scenario.own.u1) };
         await use({ server, owner, seed });
       } finally {
+        await seed?.host?.server.stop();
         await server.stop();
       }
     },

@@ -23,7 +23,7 @@ export function AskCard({ q, agent, keys, notify }: { q: QuestionView; agent: st
       params: { id: q.id },
       body: { choice: choice ?? undefined, text: note.trim() || undefined },
     });
-    notify.done("Sent", async () => {
+    notify.done(`Sent to ${agent}`, async () => {
       await client.call("reply-take-back", { params: { id: out.reply } });
       notify.changed();
     });

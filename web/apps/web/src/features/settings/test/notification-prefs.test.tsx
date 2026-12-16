@@ -20,6 +20,7 @@ describe("Settings → Notifications: kinds, private titles and quiet hours", ()
     renderWith(<SettingsPage params={{}} />, services);
     const privateTitles = await screen.findByRole("switch", { name: "Private titles" });
     expect(privateTitles.getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByText("Share requests from people you haven't accepted never notify.")).toBeTruthy();
     expect(screen.getByText("The notification opens the request. It never approves it.")).toBeTruthy();
 
     fireEvent.click(privateTitles);

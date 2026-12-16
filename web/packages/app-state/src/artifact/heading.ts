@@ -1,5 +1,5 @@
 import type { ThreadSummary } from "@cadenza/app-transport/api";
-import { agentLabel, timeAgo } from "../format.ts";
+import { agentLabel, repoName, timeAgo } from "../format.ts";
 
 /** Kinds of artifacts the owner makes; everything else an agent made. */
 const OWNER_KINDS = ["canvas", "upload"] as const;
@@ -19,15 +19,27 @@ export interface Crumb {
   label: string;
   /** The current artifact: shown, not a link. */
   current?: boolean;
+  /** The agent session this step names: pressing it shows only that session. */
+  session?: string;
+}
+
+/** The session an agent's artifact came from, when the library knows it. */
+export interface CrumbSession {
+  id: string;
+  repo?: string;
 }
 
 /**
  * Where an artifact sits, for the header (plan §5.2): your own under "Yours",
- * an agent's under its machine and agent.
+ * an agent's under its machine and repo (`vm0 › shop-web › title`), or its
+ * agent while the repo is not known.
  */
-export function artifactCrumbs(t: Kinded & Pick<ThreadSummary, "machine" | "agent" | "title">): Crumb[] {
-  const where = isOwnArtifact(t) ? ["Yours"] : [t.machine, agentLabel(t.agent)].filter(Boolean);
-  return [...where.map((label) => ({ label })), { label: t.title, current: true }];
+export function artifactCrumbs(t: Kinded & Pick<ThreadSummary, "machine" | "agent" | "title">, session?: CrumbSession): Crumb[] {
+  const title = { label: t.title, current: true };
+  if (isOwnArtifact(t)) return [{ label: "Yours" }, title];
+  const machine = t.machine ? [{ label: t.machine }] : [];
+  const repo = session?.repo ? { label: repoName(session.repo), session: session.id } : { label: agentLabel(t.agent) };
+  return [...machine, repo, title];
 }
 
 /** A time as a phrase: "just now", "4 min ago", or a date when it's over a week. */

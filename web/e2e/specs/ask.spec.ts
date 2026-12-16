@@ -7,23 +7,27 @@ guideCase("ask-q", "Answer a question", ["artifact"], async ({ app, page, cadenz
   await page.keyboard.press("r");
   await page.keyboard.press("2");
   await page.getByRole("textbox", { name: /note/i }).fill("Redis is already on the roadmap");
-  await page.keyboard.press("Enter");
-  const card = app.card("Which job queue should payments use?");
+  // The note is a text area: ctrl Enter sends it (the mock's ask-note).
+  await page.keyboard.press("Control+Enter");
+  const card = app.card(/You answered/);
   await expect(card).toContainText(/You answered.*Asynq \(Redis\)/);
   const got = await app.agent("s3").json<{ status: string }>(["wait", cadenza.seed.questions.a3!, "--timeout", "5s"]);
   expect(got.status).toBe("answered");
-  await expect(card).toContainText(/picked it up/);
+  await expect(card).toContainText(/Codex has it/);
   await card.getByRole("button", { name: "Answer again" }).click();
   await expect(card.getByRole("radio", { name: /River/ })).toBeVisible();
 });
 
 guideCase("ask-ok", "Approve and undo", ["artifact", "library"], async ({ app, page }) => {
   await app.open("a2");
+  const review = app.card(/wants your OK/);
+  await expect(review.getByRole("button", { name: "Approve" })).toBeVisible();
   await page.keyboard.press("a");
   await expect(app.toast("Approved. Sent to Claude Code")).toBeVisible();
   await page.keyboard.press("Control+Z");
-  await expect(app.card("Two tests fail").getByRole("button", { name: "Approve" })).toBeVisible();
+  await expect(review.getByRole("button", { name: "Approve" })).toBeVisible();
   await app.button("Approve").click();
+  await expect(app.toast("Approved. Sent to Claude Code")).toBeVisible();
   await app.gotoLibrary();
   await app.pickFilter("Approved");
   await expect(app.row(/Checkout tests/)).toBeVisible();
@@ -47,13 +51,13 @@ guideCase("ask-read", "Access request", ["artifact", "library"], async ({ app })
   const card = app.card(/wants to read/);
   await expect(card).toContainText("Codex");
   await expect(card).toContainText("payments-api");
-  await expect(card).toContainText(/unverified/i);
+  await expect(card).toContainText("The agent's own words, not checked.");
   await expect(card).toContainText("I want the checkout dates");
   await expect(card.getByRole("button", { name: /Allow on macbook/ })).toBeVisible();
   await expect(card.getByRole("button", { name: "Only this session" })).toBeVisible();
-  await expect(card.getByRole("button", { name: "Don't allow" })).toBeVisible();
+  await expect(card.getByRole("button", { name: "Don't allow", exact: true })).toBeVisible();
   await card.getByRole("button", { name: "Only this session" }).click();
-  await expect(app.toast(/Allowed/)).toBeVisible();
+  await expect(app.toast(/can read it/)).toBeVisible();
   await app.undo();
   await expect(card.getByRole("button", { name: "Only this session" })).toBeVisible();
 });

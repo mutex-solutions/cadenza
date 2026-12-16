@@ -116,6 +116,18 @@ func (t *Thread) MarkReady(now time.Time) error {
 	return nil
 }
 
+// UndoVerdict is the owner taking back the OK or change request on a review
+// before the agent saw it: the thread is active again, as the review post
+// left it. Returns false when the status was not a verdict's.
+func (t *Thread) UndoVerdict(now time.Time) bool {
+	if t.Status != librarydomain.ThreadApproved && t.Status != librarydomain.ThreadChangesRequested {
+		return false
+	}
+	t.Status = librarydomain.ThreadActive
+	t.UpdatedAt = now
+	return true
+}
+
 // ApplyVerdict applies the owner's approve or request-changes.
 func (t *Thread) ApplyVerdict(verdict string, now time.Time) error {
 	if !t.Open() {

@@ -48,6 +48,7 @@ describe("Settings → Access", () => {
           grants = grants.filter((g) => g.id !== "g1");
           return {};
         },
+        "POST /v1/grants": () => ({ body: { grant: "g3" } }),
       }),
     );
     renderWith(<SettingsPage params={{}} />, services);
@@ -62,6 +63,10 @@ describe("Settings → Access", () => {
     await waitFor(() => expect(f.of("DELETE", "/v1/grants/g1")).toHaveLength(1));
     expect(await screen.findByText("Removed. “Checkout plan” follows the level again")).toBeTruthy();
     await waitFor(() => expect(within(dialog).queryByText("Agents on vm-01")).toBeNull());
+    // Outside the open dialog the page is inert: the message sits inside it.
+    expect(dialog.contains(screen.getByRole("button", { name: "Undo" }))).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(f.of("POST", "/v1/grants")[0]?.body).toEqual({ artifact_id: "a1", scope: "machine", subject_id: "m_1" }));
   });
 
   it("says when nothing is readable beyond the level", async () => {

@@ -97,7 +97,7 @@ const names: Names = {
 
 describe("access words", () => {
   it("names the rule", () => {
-    expect(ruleLabel({ rule: "follow" }, 2, names)).toBe("Follow the level: Same machine");
+    expect(ruleLabel({ rule: "follow" }, 2, names)).toBe("Same machine (the level)");
     expect(ruleLabel({ rule: "owner" }, 2, names)).toBe("Only you");
     expect(ruleLabel({ rule: "machine", machine_id: "m_1" }, 2, names)).toBe("Agents on vm0");
     expect(ruleLabel({ rule: "machine", machine_id: "m_x" }, 2, names)).toBe("Agents on m_x");
@@ -144,11 +144,11 @@ describe("access words", () => {
 
   it("says what a decision did", () => {
     const r = req("a");
-    expect(decisionMessage("allow", r, names)).toBe("Agents on vm0 can read this");
-    expect(decisionMessage("allow-session", r, names)).toBe("Claude Code · 3f2a can read this");
-    expect(decisionMessage("deny", r, names)).toBe("You said no to Claude Code · 3f2a");
-    expect(decisionMessage("deny-mute-session", r, names)).toBe("You said no to Claude Code · 3f2a, and muted it");
-    expect(decisionMessage("deny-mute-machine", r, names)).toBe("You said no, and muted vm0");
+    expect(decisionMessage("allow", r, names)).toBe("Agents on vm0 can read it");
+    expect(decisionMessage("allow-session", r, names)).toBe("Claude Code · 3f2a can read it");
+    expect(decisionMessage("deny", r, names)).toBe("Said no to Claude Code · 3f2a");
+    expect(decisionMessage("deny-mute-session", r, names)).toBe("Said no, and muted Claude Code · 3f2a");
+    expect(decisionMessage("deny-mute-machine", r, names)).toBe("Said no, and muted vm0");
   });
 });
 
@@ -163,6 +163,13 @@ describe("heading", () => {
   it("builds the path", () => {
     expect(artifactCrumbs(t)).toEqual([{ label: "vm0" }, { label: "Claude Code" }, { label: "Nightly", current: true }]);
     expect(artifactCrumbs({ ...t, kind: "canvas" })).toEqual([{ label: "Yours" }, { label: "Nightly", current: true }]);
+  });
+  it("names the repo of the session when the library knows it", () => {
+    expect(artifactCrumbs(t, { id: "s1", repo: "https://github.com/acme/shop-web.git" })).toEqual([
+      { label: "vm0" },
+      { label: "shop-web", session: "s1" },
+      { label: "Nightly", current: true },
+    ]);
   });
   it("says when as a phrase", () => {
     expect(agoText(0, 1000)).toBe("just now");

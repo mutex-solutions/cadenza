@@ -79,9 +79,7 @@ export function WhoCanReadDialog({
       <div className="cz-switch-row">
         <span>
           Hidden from agents' list
-          <small>
-            {access.hidden ? "Agents don't see it exists, and can't ask for it." : "Agents see its name and can ask to open it."}
-          </small>
+          <small>{access.hidden ? "Agents that can't read it don't know it exists." : "Agents see its name and ask to open it."}</small>
         </span>
         <button
           type="button"

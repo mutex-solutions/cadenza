@@ -1,7 +1,8 @@
-import type { Locator, Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import type { CliResult } from "./agent.ts";
 import type { Cadenza } from "./fixtures.ts";
 import { sessions, type MachineName, type OwnKey, type SessionKey } from "./scenario.ts";
+import { fileFromSomeoneElse } from "./seed-share.ts";
 
 /** Addresses of the web app's screens. Thread URLs are /t/<id> (the server and notifications use them). */
 const paths = {
@@ -31,8 +32,10 @@ export class App {
     await this.page.goto(paths.library());
   }
 
+  /** Opens a seeded artifact and waits until it shows, so keys pressed next reach it. */
   async open(key: string): Promise<void> {
     await this.page.goto(paths.artifact(this.id(key)));
+    await this.page.getByRole("heading", { level: 1 }).first().waitFor();
   }
 
   async settings(section?: string): Promise<void> {
@@ -58,6 +61,13 @@ export class App {
     };
   }
 
+  /** A .cadenza file from someone else (the share host's owner), to open here. */
+  fileFromSomeoneElse(title: string, sender: string): Promise<{ name: string; buffer: Buffer }> {
+    const host = this.cadenza.seed.host;
+    if (!host) throw new Error("no share host was seeded");
+    return fileFromSomeoneElse(host, title, sender);
+  }
+
   /** Posts one more artifact as an agent, e.g. one that arrives while the app is open. */
   arrive(key: string, seed: Parameters<Cadenza["seed"]["post"]>[1]): Promise<string> {
     return this.cadenza.seed.post(key, seed);
@@ -65,7 +75,7 @@ export class App {
 
   // Library and sidebar.
   get sidebar(): Locator {
-    return this.page.getByRole("navigation", { name: "Sidebar" });
+    return this.page.getByRole("complementary", { name: "Sidebar" });
   }
   get library(): Locator {
     return this.page.getByRole("main");
@@ -106,9 +116,9 @@ export class App {
   get menu(): Locator {
     return this.page.getByRole("menu");
   }
-  /** The ⋯ button of the artifact (or the library, on the library page). */
+  /** The ⋯ button of the artifact (in its header, inside main) or of the library (the page's banner). */
   get more(): Locator {
-    return this.page.getByRole("banner").getByRole("button", { name: "More" });
+    return this.page.getByRole("banner").or(this.page.getByRole("main")).getByRole("button", { name: "More", exact: true });
   }
   async menuItem(name: string | RegExp): Promise<void> {
     await this.menu.getByRole("menuitem", { name }).click();
@@ -142,10 +152,24 @@ export class App {
     return this.page.getByRole("status").filter({ hasText: text });
   }
   async undo(): Promise<void> {
-    await this.page.getByRole("button", { name: "Undo" }).last().click();
+    await this.page.getByRole("button", { name: "Undo" }).filter({ visible: true }).last().click();
   }
   button(name: string | RegExp): Locator {
     return this.page.getByRole("button", { name });
+  }
+
+  /**
+   * Picks a choice that saves at once (a radio, a checkbox): it shows as
+   * checked when the server has it, so Playwright's check() would see no change.
+   */
+  async choose(control: Locator): Promise<void> {
+    await control.click();
+    await expect(control).toBeChecked();
+  }
+  /** Turns a switch on or off (role switch, saved at once). */
+  async setSwitch(control: Locator, on: boolean): Promise<void> {
+    if ((await control.getAttribute("aria-checked")) !== String(on)) await control.click();
+    await expect(control).toHaveAttribute("aria-checked", String(on));
   }
 
   // Artifact page.
@@ -153,12 +177,17 @@ export class App {
   get crumbs(): Locator {
     return this.page.getByRole("navigation", { name: "Where this is" });
   }
+  /** The open artifact: its title, the line under it, and its rounds. */
   get artifact(): Locator {
-    return this.page.getByRole("article", { name: "Artifact" }).or(this.page.getByRole("region", { name: "Artifact" }));
+    return this.page.getByRole("main");
   }
   /** The card where an agent asks: a question, a review, or an access request. */
   card(text: string | RegExp): Locator {
-    return this.page.getByRole("region").filter({ hasText: text }).last();
+    // Not the artifact's own sections ("Attachment 1 of 1"), which may quote the same words.
+    return this.page
+      .getByRole("region", { name: /^(?!Attachment )/ })
+      .filter({ hasText: text })
+      .last();
   }
 
   /** Presses a single-key shortcut with focus on the page body (not in a field). */

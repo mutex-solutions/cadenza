@@ -4,8 +4,11 @@ import { expect, guideCase } from "../src/fixtures.ts";
 
 guideCase("kb-tab", "Tab through the app", ["library"], async ({ app, page }) => {
   await app.gotoLibrary();
+  await expect(app.row(/Checkout redesign/)).toBeVisible();
   await page.keyboard.press("Tab");
   await expect(page.getByRole("link", { name: /Skip/ })).toBeFocused();
+  // Following the skip link passes the header: search is the next stop.
+  await page.keyboard.press("Enter");
   await page.keyboard.press("Tab");
   await expect(app.search).toBeFocused();
   const stops: string[] = [];
@@ -21,7 +24,7 @@ guideCase("kb-tab", "Tab through the app", ["library"], async ({ app, page }) =>
 guideCase("kb-keys", "Every key", ["artifact", "keyboard"], async ({ app, page }) => {
   await app.open("a3");
   await page.keyboard.press("?");
-  const keys = app.dialog(/Keyboard/);
+  const keys = app.dialog("Keys");
   await expect(keys).toBeVisible();
   await expect(keys).toContainText("ctrl K");
   await page.keyboard.press("Escape");
@@ -40,24 +43,32 @@ guideCase("kb-scroll", "Scroll by keyboard", ["artifact", "library"], async ({ a
   await expect.poll(scrolled).toBeGreaterThan(0);
   await page.keyboard.press("Home");
   await expect.poll(scrolled).toBe(0);
-  await app.row(/Webhook outage/, app.sidebar).focus();
+  // A row with another under it (Webhook outage is the last one).
+  await app.row(/Checkout redesign/, app.sidebar).focus();
   await page.keyboard.press("ArrowDown");
-  await expect(app.row(/Webhook outage/, app.sidebar)).not.toBeFocused();
+  await expect(app.row(/Checkout redesign/, app.sidebar)).not.toBeFocused();
+  await expect(app.sidebar.getByRole("link").and(page.locator(":focus"))).toHaveCount(1);
   expect(await scrolled()).toBe(0);
 });
 
 guideCase("kb-sr", "Screen reader pass (names)", ["library", "artifact"], async ({ app, page }) => {
   // The spoken pass is manual; this checks what a screen reader would read.
   await app.gotoLibrary();
-  await expect(app.row(/Checkout redesign/)).toHaveAccessibleName(/Checkout redesign, .+, .+ ago/);
+  // Seeded moments ago, so "just now" rather than "2 hours ago".
+  await expect(app.row(/Checkout redesign/)).toHaveAccessibleName(/^Checkout redesign, .+, .+, (just now|.+ ago)$/);
   const names = await page.getByRole("link").evaluateAll((els) => els.map((e) => e.textContent ?? ""));
   for (const n of names) expect(n).not.toMatch(/##/);
+  for (const h of await page.getByRole("heading").all()) await expect(h).not.toHaveAccessibleName(/##/);
   await app.open("a3");
   await page.keyboard.press("r");
   await page.keyboard.press("1");
-  await page.keyboard.press("Enter");
-  await expect(page.getByRole("status").filter({ hasText: /./ }).first()).toBeAttached();
-  await app.card("Which job queue").getByRole("button", { name: "Answer again" }).click();
+  await app.card("Which job queue").getByRole("button", { name: "Send" }).press("Enter");
+  await expect(page.getByRole("status").filter({ hasText: "Sent to Codex" }).first()).toBeAttached();
+  // The agent has not picked it up: Change takes the answer back for the other cases.
+  await app
+    .card(/You answered/)
+    .getByRole("button", { name: "Change" })
+    .click();
 });
 
 guideCase("kb-motion", "Reduced motion", ["library"], async ({ app, page }) => {

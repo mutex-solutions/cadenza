@@ -1,4 +1,5 @@
 import { grantRemovedMessage, groupGrants, levelTitle, type SettingsState, type SettingsStore } from "@cadenza/app-state";
+import type { Grant } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { Link } from "../../app/router.tsx";
 import { Dialog } from "./Dialog.tsx";
@@ -17,9 +18,12 @@ export function PermissionsDialog({
   onClose: () => void;
 }) {
   const groups = groupGrants(state.grants, state);
-  const remove = useAction(async (id: string, title: string) => {
-    await store.removeGrant(id);
-    say(grantRemovedMessage(title));
+  const remove = useAction(async (grant: Grant, title: string) => {
+    await store.removeGrant(grant.id);
+    say(
+      grantRemovedMessage(title),
+      () => void store.restoreGrant(grant).catch((e: unknown) => say(e instanceof Error ? e.message : String(e))),
+    );
   });
   return (
     <Dialog title="All permissions" onClose={onClose}>
@@ -39,7 +43,7 @@ export function PermissionsDialog({
                   type="button"
                   className="set-link bad"
                   disabled={remove.busy}
-                  onClick={() => void remove.run(r.grant.id, r.title)}
+                  onClick={() => void remove.run(r.grant, r.title)}
                   aria-label={`Remove ${g.who} from ${r.title}`}
                 >
                   Remove

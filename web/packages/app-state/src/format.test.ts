@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agentLabel, clock, fileSize, postLabel, statusLabel, timeAgo } from "./format.ts";
+import { agentLabel, clock, fileSize, postLabel, repoName, statusLabel, timeAgo } from "./format.ts";
 
 describe("format", () => {
   it("labels statuses and agents in plain words", () => {
@@ -9,6 +9,9 @@ describe("format", () => {
     expect(agentLabel("claude-code")).toBe("Claude Code");
     expect(agentLabel("")).toBe("Agent");
     expect(agentLabel("aider")).toBe("aider");
+    expect(repoName("https://github.com/acme/shop-web.git")).toBe("shop-web");
+    expect(repoName("git@github.com:acme/payments-api.git")).toBe("payments-api");
+    expect(repoName("cadenza")).toBe("cadenza");
   });
   it("formats times and sizes", () => {
     const now = 10_000_000_000;

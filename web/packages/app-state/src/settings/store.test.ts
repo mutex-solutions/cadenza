@@ -73,6 +73,7 @@ describe("SettingsStore", () => {
       "DELETE /v1/machines/m1": () => ({}),
       "DELETE /v1/sessions/s1": () => ({}),
       "DELETE /v1/grants/g1": () => ({}),
+      "POST /v1/grants": () => ({ body: { grant: "g2" } }),
       "POST /v1/mutes": () => ({ body: { id: "mu1", scope: "machine", subject_id: "m1", created_at: 1 } }),
       "DELETE /v1/mutes/mu1": () => ({}),
       "POST /v1/access-requests/r1/decide": () => ({}),
@@ -81,6 +82,7 @@ describe("SettingsStore", () => {
     await s.removeMachine("m1");
     await s.revokeSession("s1");
     await s.removeGrant("g1");
+    await s.restoreGrant({ artifact_id: "t1", scope: "machine", subject_id: "m1" });
     await s.muteMachine("m1");
     await s.unmute("mu1");
     await s.decide("r1", "deny");
@@ -90,11 +92,17 @@ describe("SettingsStore", () => {
       "DELETE /v1/machines/m1",
       "DELETE /v1/sessions/s1",
       "DELETE /v1/grants/g1",
+      "POST /v1/grants",
       "POST /v1/mutes",
       "DELETE /v1/mutes/mu1",
       "POST /v1/access-requests/r1/decide",
     ]);
     expect(f.calls.find((c) => c.url.endsWith("/rename"))?.body).toEqual({ name: "box" });
+    expect(f.calls.find((c) => c.url === "/v1/grants" && c.method === "POST")?.body).toEqual({
+      artifact_id: "t1",
+      scope: "machine",
+      subject_id: "m1",
+    });
     expect(f.calls.find((c) => c.url === "/v1/mutes" && c.method === "POST")?.body).toEqual({ scope: "machine", subject_id: "m1" });
   });
 

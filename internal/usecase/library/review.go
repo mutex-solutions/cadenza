@@ -55,6 +55,11 @@ func (s *Service) TakeBack(ctx context.Context, owner kernel.OwnerID, id string)
 		if err := s.reopen(ctx, r, rec, t, rep, now); err != nil {
 			return err
 		}
+		if rep.Verdict != "" && t.UndoVerdict(now) {
+			if err := s.saveStatus(ctx, r, rec, t, now); err != nil {
+				return err
+			}
+		}
 		taken, err := r.TakeBackReply(ctx, owner, id)
 		if err != nil {
 			return err
@@ -83,6 +88,23 @@ func (s *Service) reopen(ctx context.Context, r Repo, rec *recorder, t *Thread, 
 		return err
 	}
 	_, err = rec.add(ctx, ownerEvent(rep.Owner, eventlogdomain.EventQuestionChanged, t, q.ID, now))
+	return err
+}
+
+// setVerdict applies the owner's approve or request-changes to the thread.
+func (s *Service) setVerdict(ctx context.Context, r Repo, rec *recorder, t *Thread, verdict string, now time.Time) error {
+	if err := t.ApplyVerdict(verdict, now); err != nil {
+		return err
+	}
+	return s.saveStatus(ctx, r, rec, t, now)
+}
+
+// saveStatus stores a thread whose status changed, and says so to the apps.
+func (s *Service) saveStatus(ctx context.Context, r Repo, rec *recorder, t *Thread, now time.Time) error {
+	if err := r.UpdateThread(ctx, t); err != nil {
+		return err
+	}
+	_, err := rec.add(ctx, ownerEvent(t.Owner, eventlogdomain.EventThreadStatus, t, t.ID, now))
 	return err
 }
 

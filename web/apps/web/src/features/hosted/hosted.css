@@ -1,4 +1,18 @@
 /* The hosted service's sign-up terms box, its legal links and the report forms' checkboxes. */
-.legacy .field.check { display: flex; gap: 8px; align-items: flex-start; }
-.legacy .field.check label { font-weight: 400; color: var(--text); margin: 0; }
-.legal-links { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 18px; font-size: 13px; }
+.legacy .field.check {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+.legacy .field.check label {
+  font-weight: 400;
+  color: var(--text);
+  margin: 0;
+}
+.legal-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 18px;
+  font-size: 13px;
+}

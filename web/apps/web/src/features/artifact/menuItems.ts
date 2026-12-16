@@ -8,6 +8,8 @@ export interface MenuState {
   own: boolean;
   kind?: string;
   unpublished?: boolean;
+  /** Starred in the library. */
+  starred?: boolean;
   /** The "Who can read this" line, e.g. "Only you". */
   access?: string;
   id: string;
@@ -18,6 +20,7 @@ export interface MenuActions {
   edit: () => void;
   copyId: () => void;
   togglePublished: () => void;
+  toggleStar: () => void;
 }
 
 /**
@@ -31,6 +34,12 @@ export function artifactMenu(s: MenuState, a: MenuActions): MenuItem[] {
     s.own && s.kind === "canvas" && { label: "Edit", hint: "e", onSelect: a.edit },
     { label: "Share", hint: "s", onSelect: () => a.open("share") },
     { label: "Who can read this", sub: s.access, hint: "w", onSelect: () => a.open("who") },
+    {
+      label: s.starred ? "Unstar" : "Star",
+      sub: s.starred ? "Remove from Starred" : "Keep it at the top",
+      hint: "*",
+      onSelect: a.toggleStar,
+    },
     { label: "Export as a file", sub: "One signed .cadenza file to send any way", hint: "x", onSelect: () => a.open("export") },
     { label: "Copy id for agents", sub: `cadenza open ${s.id}`, hint: "i", onSelect: a.copyId },
     s.own && { label: "Rename", hint: "r", onSelect: () => a.open("rename") },

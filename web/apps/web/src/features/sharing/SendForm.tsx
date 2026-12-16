@@ -23,7 +23,13 @@ export function SendForm({ id, hosts, onDone }: { id: string; hosts: ShareHost[]
         <b>Send to a person</b>
         <small>They get a read-only copy. Someone new gets a request first.</small>
       </div>
-      <input className="cz-field" value={to} onChange={(e) => setTo(e.target.value)} placeholder="@handle or email" aria-label="To" />
+      <input
+        className="cz-field"
+        value={to}
+        onChange={(e) => setTo(e.target.value)}
+        placeholder="@handle or email"
+        aria-label="Email or @handle"
+      />
       {hosts.length > 0 && (
         <label>
           Via{" "}

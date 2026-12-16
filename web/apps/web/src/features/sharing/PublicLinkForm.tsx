@@ -2,13 +2,16 @@
 import { useState, type FormEvent } from "react";
 import type { ShareHost } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
+import { syncNewCopiesPref } from "../../app/prefs.ts";
 import { useServices } from "../../app/services.tsx";
 
 export function PublicLinkForm({ id, hosts, onDone }: { id: string; hosts: ShareHost[]; onDone: () => void }) {
   const { client } = useServices();
   const usable = hosts.filter((h) => h.publishes);
-  const [hostId, setHostId] = useState(usable[0]?.id ?? "");
-  const [sync, setSync] = useState(false);
+  // Hosts load after the first render: until you pick one, it is the first.
+  const [picked, setHostId] = useState("");
+  const hostId = picked || usable[0]?.id || "";
+  const [sync, setSync] = useState(syncNewCopiesPref.get());
   const publish = useAction(async () => {
     await client.call("copy-publish", { params: { id }, body: { host_id: hostId, sync } });
     onDone();
@@ -38,7 +41,7 @@ export function PublicLinkForm({ id, hosts, onDone }: { id: string; hosts: Share
         <input type="checkbox" checked={sync} onChange={(e) => setSync(e.target.checked)} /> Keep in sync
       </label>
       <button type="submit" className="cz-btn primary" disabled={publish.busy || !hostId}>
-        Make public link
+        Publish a copy
       </button>
       <ErrorText error={publish.error} />
     </form>

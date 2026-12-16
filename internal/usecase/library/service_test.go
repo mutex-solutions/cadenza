@@ -449,8 +449,13 @@ func TestAckSpecificReplies(t *testing.T) {
 	if err := f.Library.AckReplies(ctx, other, 0, []string{out.ReplyID}); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatalf("another session acknowledged the reply: %v", err)
 	}
+	sub := f.Bus.Subscribe(10)
+	defer sub.Close()
 	if err := f.Library.AckReplies(ctx, f.a, 0, []string{out.ReplyID}); err != nil {
 		t.Fatal(err)
+	}
+	if ev := <-sub.C; ev.Kind != eventlogdomain.EventReplyDelivered || ev.ThreadID != ask.ThreadID {
+		t.Fatalf("the delivery event must name the thread, so the app shows it at once: %+v", ev)
 	}
 	if err := f.Library.AckReplies(ctx, f.a, 0, []string{out.ReplyID}); err != nil {
 		t.Fatal("acknowledging twice is fine")
