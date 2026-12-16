@@ -1,7 +1,7 @@
 -- The replies that need each grant given by attaching an artifact to a reply
 -- (R16). A grant stays while any reply that added access still needs it;
 -- taking back a reply removes its link and deletes the grant only when no
--- reply link remains. Keep in step with schema/postgres/0017_reply_grants.sql.
+-- reply link remains. Keep in step with schema/sqlite/0018_reply_grants.sql.
 
 CREATE TABLE reply_grants (
   owner_id TEXT NOT NULL,
