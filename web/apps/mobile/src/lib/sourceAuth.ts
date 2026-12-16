@@ -1,4 +1,5 @@
 import { needsRefresh, refreshTokens } from "@cadenza/app-state";
+import { ApiError } from "@cadenza/app-transport";
 import type { SourceToken } from "./sourceStore";
 
 export interface SourceAuthDeps {
@@ -39,12 +40,27 @@ export function sourceAuth(d: SourceAuthDeps): { token: () => string | null; fet
   return {
     token,
     fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
-      // A failed refresh leaves the old token: the call then fails with 401
-      // and the client's onUnauthorized shows this source as signed out.
-      await fresh().catch(() => undefined);
+      try {
+        await fresh();
+      } catch (err) {
+        // Keep the tokens on a network or server failure: the request fails
+        // without a 401, and the next call retries the refresh. A refresh the
+        // server refused with 401 still reaches the client's onUnauthorized.
+        if (err instanceof ApiError && err.status > 0) return responseOf(err);
+        throw err;
+      }
       return d.fetch(input, withBearer(init, token()));
     }) as typeof fetch,
   };
+}
+
+/** Turns a failed token refresh's HTTP error into the response the client would have seen. */
+function responseOf(err: ApiError): Response {
+  const error = { kind: err.kind, message: err.message, ...(err.fix ? { fix: err.fix } : {}) };
+  return new Response(JSON.stringify({ error }), {
+    status: err.status,
+    headers: { "Content-Type": "application/json" },
+  });
 }
 
 /** The request with the current token, when it carried one (the client set it before a refresh). */

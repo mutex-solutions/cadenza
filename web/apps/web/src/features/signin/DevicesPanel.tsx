@@ -9,12 +9,17 @@ import { SecurityLogSheet } from "./SecurityLogSheet.tsx";
 export function DevicesPanel() {
   const { client } = useServices();
   const [list, setList] = useState<SigninDevice[] | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const [done, setDone] = useState("");
   const [log, setLog] = useState(false);
   const load = useCallback(() => {
+    setError(null);
     client.call("signin-devices").then(
       (r) => setList(r.devices),
-      () => setList([]),
+      (e: unknown) => {
+        setList(null);
+        setError(e);
+      },
     );
   }, [client]);
   useEffect(load, [load]);
@@ -32,6 +37,7 @@ export function DevicesPanel() {
   return (
     <section className="panel" aria-labelledby="devices-title">
       <h2 id="devices-title">Signed-in devices</h2>
+      {error ? <ErrorText error={error} onRetry={load} /> : null}
       <ul className="cell-g" aria-label="Signed-in devices">
         {(list ?? []).map((d) => (
           <li key={d.id} className="cell">
