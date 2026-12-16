@@ -57,7 +57,7 @@ start() {
   printf 'http://localhost:%s' "$port" >"$state/web_url"
   CADENZA_MODE=public CADENZA_ADDR="127.0.0.1:$port" CADENZA_PUBLIC_URL="http://localhost:$port" \
     CADENZA_DATA_DIR="$state/data" CADENZA_DATABASE='postgres://cadenza:harness@127.0.0.1:15490/cadenza?sslmode=disable' \
-    CADENZA_SMTP_URL=smtp://127.0.0.1:18493 CADENZA_SMTP_FROM=cadenza@localhost CADENZA_SSO_ALLOW_HTTP=1 \
+    CADENZA_SMTP_URL=smtp://127.0.0.1:18493 CADENZA_SMTP_FROM=cadenza@localhost CADENZA_SSO_ALLOW_HTTP=1 CADENZA_SSO_ALLOW_LOOPBACK=1 \
     start_server "$state" "$port"
 }
 
