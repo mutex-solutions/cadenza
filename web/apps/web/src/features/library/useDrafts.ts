@@ -1,11 +1,13 @@
 /** Your drafts of new canvases, for their rows in Yours (they have no artifact until you publish). */
 import { useEffect, useState } from "react";
 import type { DraftSummary } from "@cadenza/app-transport/api";
+import { useDraftsVersion } from "../../app/drafts.ts";
 import { useServices } from "../../app/services.tsx";
 
-/** Loads once per mount: drafts change only in the editor, which you leave to come back here. */
+/** Loads the drafts and fetches again after a draft is saved, discarded or published. */
 export function useDrafts(): DraftSummary[] {
   const { client } = useServices();
+  const version = useDraftsVersion();
   const [drafts, setDrafts] = useState<DraftSummary[]>([]);
   useEffect(() => {
     let live = true;
@@ -16,6 +18,6 @@ export function useDrafts(): DraftSummary[] {
     return () => {
       live = false;
     };
-  }, [client]);
+  }, [client, version]);
   return drafts;
 }

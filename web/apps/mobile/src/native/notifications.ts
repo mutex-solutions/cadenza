@@ -72,15 +72,19 @@ export async function ensureNotifications(client: Client, devices: DeviceRegistr
 }
 
 /**
- * Shows a relay push that arrived as data only (Android): a fixed sentence for
- * its kind, since the push carries no text, and the badge count.
+ * Shows a relay push that arrived as data only (older sends or foreground
+ * fallback): the same fixed wording for its kind that the relay sends, since
+ * the push carries no text, and the badge count.
  */
 export function onRelayPush(): () => void {
   const sub = Notifications.addNotificationReceivedListener((n) => {
     const data = n.request.content.data;
     if (n.request.content.title || !data || typeof data.kind !== "string") return;
     const shown = relayNotification(data);
-    void Notifications.scheduleNotificationAsync({ content: { title: shown.title, data: { ...data, url: shown.url } }, trigger: null });
+    void Notifications.scheduleNotificationAsync({
+      content: { title: shown.title, body: shown.body, data: { ...data, url: shown.url } },
+      trigger: null,
+    });
     if (shown.badge !== null) void Notifications.setBadgeCountAsync(shown.badge);
   });
   return () => sub.remove();

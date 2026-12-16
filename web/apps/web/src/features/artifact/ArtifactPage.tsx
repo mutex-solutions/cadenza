@@ -1,24 +1,45 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { agentLabel, artifactCrumbs, artifactMeta, isOwnArtifact, ruleLabel } from "@cadenza/app-state";
+import type { KeyId } from "@cadenza/keys";
 import { ApiError } from "@cadenza/app-transport";
 import { ErrorText } from "@cadenza/ui-web";
-import { Link, navigate } from "../../app/router.tsx";
+import { requestedAction, type ArtifactAction } from "../../app/actions.ts";
+import { useKeys, type KeyHandlers } from "../../app/keys.tsx";
+import { Link, navigate, useSearch } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
 import { OpenInCadenza } from "../links/OpenInCadenza.tsx";
 import { ArtifactBody } from "./ArtifactBody.tsx";
 import { ArtifactDialogs } from "./ArtifactDialogs.tsx";
 import { ArtifactHeader } from "./ArtifactHeader.tsx";
 import { copyText } from "../../app/clipboard.ts";
-import { focusRequest, useKeys } from "./keys.ts";
+import { focusRequest, inReadingPane } from "./keys.ts";
 import { artifactMenu, type DialogName } from "./menuItems.ts";
 import type { Notify } from "./notify.ts";
 import { artifactPath, editPath } from "./paths.ts";
 import { RequestCards } from "./RequestCards.tsx";
-import { Toast } from "./ui/Toast.tsx";
-import { useToast } from "./ui/useToast.ts";
 import { useArtifactAccess } from "./useArtifactAccess.ts";
 import { useArtifactView } from "./useArtifactView.ts";
 import "./artifact.css";
+
+const MENU_KEY_IDS: Record<string, KeyId> = {
+  c: "comment",
+  e: "edit",
+  s: "share",
+  w: "who-can-read",
+  "*": "star",
+  x: "export",
+  i: "copy-id",
+  r: "request",
+  u: "unpublish",
+  d: "delete",
+};
+
+const DIALOG_FOR_ACTION: Record<ArtifactAction, DialogName> = {
+  share: "share",
+  access: "who",
+  rename: "rename",
+  delete: "delete",
+};
 
 /**
  * Reading one artifact (plan §5.2, §5.4): the path header and ⋯ menu, the
@@ -26,14 +47,15 @@ import "./artifact.css";
  * agent asks, then the artifact itself.
  */
 export default function ArtifactPage({ id }: { id: string }) {
-  const { client, library } = useServices();
+  const { client, library, toaster } = useServices();
   const { view, error, refresh } = useArtifactView(id);
   const listed = useSyncExternalStore(library.subscribe, library.getState).items.find((it) => it.id === id);
   const access = useArtifactAccess(id);
-  const { toast, show, runUndo } = useToast();
+  const show = useCallback((text: string, undo?: () => void) => toaster.show(text, undo), [toaster]);
   const [dialog, setDialog] = useState<DialogName | null>(null);
   const [pickedRound, setRound] = useState<number | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const search = useSearch();
   const loaded = !!view;
   // Focus never disappears (plan 5.6): arriving with nothing focused (j, k,
   // a link, Back), the artifact's title takes it. A row still focused in the
@@ -48,9 +70,8 @@ export default function ArtifactPage({ id }: { id: string }) {
       refresh();
       void reloadAccess();
     };
-    const undoThen = (undo: () => Promise<void>) => async () => {
-      await undo();
-      changed();
+    const undoThen = (undo: () => Promise<void>) => () => {
+      void undo().then(changed, (e: unknown) => show(e instanceof Error ? e.message : String(e)));
     };
     return {
       changed,
@@ -86,13 +107,40 @@ export default function ArtifactPage({ id }: { id: string }) {
       },
     },
   );
-  // An open review takes c for Change… (plan §5.6); the menu keeps the rest.
+  useEffect(() => {
+    if (!view || !t) return;
+    const action = requestedAction(search);
+    if (!action) return;
+    const rest = new URLSearchParams(search);
+    rest.delete("do");
+    const qs = rest.toString();
+    navigate(location.pathname + (qs ? `?${qs}` : ""), { replace: true });
+    setDialog(DIALOG_FOR_ACTION[action]);
+  }, [view, t, search]);
+
+  // An open review takes c for Ask for changes (plan §5.6); the menu keeps the rest.
   const reviewOpen = !!view?.questions.some((q) => q.review && q.status === "open");
-  const menuKeys = menu.filter((m) => m.hint && !(reviewOpen && m.hint === "c")).map((m) => [m.hint as string, m.onSelect]);
-  const keyMap: Record<string, () => void> = Object.fromEntries(menuKeys);
-  const menuR = keyMap.r;
+  const handlers: KeyHandlers = {};
+  for (const m of menu) {
+    if (!m.hint || (reviewOpen && m.hint === "c")) continue;
+    const id = MENU_KEY_IDS[m.hint];
+    if (!id) continue;
+    const select = m.onSelect;
+    handlers[id] = (e) => {
+      if (!inReadingPane(e.target)) return false;
+      select();
+    };
+  }
+  const rename = menu.find((m) => m.hint === "r")?.onSelect;
   // r goes to the card where the agent asks; with none, it stays the menu's key (Rename).
-  useKeys({ ...keyMap, r: () => focusRequest() || menuR?.() }, !!view && !dialog);
+  handlers.request = (e) => {
+    if (!inReadingPane(e.target)) return false;
+    if (focusRequest()) return;
+    if (!rename) return false;
+    rename();
+  };
+  handlers.undo = () => toaster.undo();
+  useKeys(view && !dialog ? handlers : {});
 
   if (!view || !t) {
     return error ? (
@@ -143,6 +191,7 @@ export default function ArtifactPage({ id }: { id: string }) {
             Readable by <b>{accessText}</b>
           </button>
         )}
+        {access.error ? <ErrorText error={access.error} onRetry={() => void access.reload()} /> : null}
         {t.unpublished && (
           <div className="cz-unpub">
             Unpublished. Agents you allowed see nothing until you publish again.
@@ -164,7 +213,6 @@ export default function ArtifactPage({ id }: { id: string }) {
         agent={agent}
         notify={notify}
       />
-      <Toast toast={toast} onUndo={runUndo} />
     </div>
   );
 }

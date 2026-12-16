@@ -1,6 +1,9 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
-import { openArtifact, ownView, question, threadView } from "./setup.tsx";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { singleKeysPref } from "../../../app/prefs.ts";
+import { openArtifact, ownView, question, request, threadView } from "./setup.tsx";
+
+afterEach(() => singleKeysPref.set(true));
 
 vi.mock("@cadenza/viewer", () => ({
   renderPost: (el: HTMLElement, attachments: unknown[]) => {
@@ -10,7 +13,7 @@ vi.mock("@cadenza/viewer", () => ({
 }));
 
 const ok = () => ({ body: {} });
-const key = (k: string, extra: KeyboardEventInit = {}) => act(() => void fireEvent.keyDown(window, { key: k, ...extra }));
+const key = (k: string, extra: KeyboardEventInit = {}) => act(() => void fireEvent.keyDown(document.body, { key: k, ...extra }));
 
 describe("reading an artifact", () => {
   it("shows the path, title, meta and the latest round, and marks it read", async () => {
@@ -67,6 +70,20 @@ describe("reading an artifact", () => {
   it("always says who can read your own, the level included", async () => {
     openArtifact(ownView("upload"), {}, { access: { artifact_id: "t1", rule: "follow", hidden: false, grants: [] } });
     expect(await screen.findByRole("button", { name: "Readable by Same machine (the level)" })).toBeTruthy();
+  });
+
+  it("shows a retryable error when access fails to load", async () => {
+    let fail = true;
+    openArtifact(undefined, {
+      "GET /v1/artifacts/t1/access": () =>
+        fail
+          ? { status: 500, body: { error: { kind: "internal", message: "access down" } } }
+          : { body: { artifact_id: "t1", rule: "follow", hidden: false, grants: [] } },
+    });
+    expect(await screen.findByText("access down")).toBeTruthy();
+    fail = false;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(screen.queryByText("access down")).toBeNull());
   });
 });
 
@@ -158,7 +175,7 @@ describe("reviews", () => {
   it("asks what should change", async () => {
     const { f } = openArtifact(review(), { "POST /v1/questions/q_r/answer": () => ({ body: { reply: "r_1" } }) });
     const card = await screen.findByRole("region", { name: "Claude Code wants your OK" });
-    fireEvent.click(within(card).getByRole("button", { name: "Change…" }));
+    fireEvent.click(within(card).getByRole("button", { name: "Ask for changes" }));
     const dialog = screen.getByRole("dialog", { name: "What should change?" });
     const send = within(dialog).getByRole("button", { name: "Send" }) as HTMLButtonElement;
     expect(send.disabled).toBe(true);
@@ -168,5 +185,62 @@ describe("reviews", () => {
       expect(f.of("POST", "/v1/questions/q_r/answer")[0]?.body).toEqual({ verdict: "request_changes", text: "Keep the old copy" }),
     );
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("keeps what you wrote when asking for changes fails, and sends it on retry", async () => {
+    let attempts = 0;
+    const { f } = openArtifact(review(), {
+      "POST /v1/questions/q_r/answer": () => {
+        attempts += 1;
+        return attempts === 1 ? { status: 500, body: { error: { kind: "internal", message: "boom" } } } : { body: { reply: "r_1" } };
+      },
+    });
+    const card = await screen.findByRole("region", { name: "Claude Code wants your OK" });
+    fireEvent.click(within(card).getByRole("button", { name: "Ask for changes" }));
+    const dialog = screen.getByRole("dialog", { name: "What should change?" });
+    fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "Keep the old copy" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Send" }));
+    expect(await within(dialog).findByText("boom")).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "What should change?" })).toBeTruthy();
+    expect((within(dialog).getByRole("textbox") as HTMLTextAreaElement).value).toBe("Keep the old copy");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(f.of("POST", "/v1/questions/q_r/answer")).toHaveLength(2);
+  });
+});
+
+describe("single-key shortcuts", () => {
+  it("do nothing on the artifact when single-key shortcuts are off", async () => {
+    singleKeysPref.set(false);
+    const { f } = openArtifact(
+      threadView("t1", {
+        questions: [
+          question("q_r", { review: true, choices: undefined, text_html: "<p>Turn it on?</p>" }),
+          question("q_1", { choices: ["Retry once", "Give up"], text_html: "<p>Which?</p>" }),
+        ],
+      }),
+      {
+        "POST /v1/questions/q_r/answer": () => ({ body: { reply: "r_1" } }),
+        "POST /v1/questions/q_1/answer": () => ({ body: { reply: "r_2" } }),
+        "POST /v1/access-requests/ar_1/decide": ok,
+      },
+      { requests: [request("ar_1")] },
+    );
+    await screen.findByRole("region", { name: "Claude Code wants your OK" });
+    await screen.findByRole("region", { name: "Codex · 3f2a wants to read this" });
+    key("a");
+    key("c");
+    key("1");
+    key("y");
+    await act(async () => undefined);
+    expect(f.of("POST", "/v1/questions/q_r/answer")).toHaveLength(0);
+    expect(f.of("POST", "/v1/questions/q_1/answer")).toHaveLength(0);
+    expect(f.of("POST", "/v1/access-requests/ar_1/decide")).toHaveLength(0);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("radio", { name: /Retry once/ }).getAttribute("aria-checked")).toBe("false");
+
+    singleKeysPref.set(true);
+    key("a");
+    await waitFor(() => expect(f.of("POST", "/v1/questions/q_r/answer")).toHaveLength(1));
   });
 });

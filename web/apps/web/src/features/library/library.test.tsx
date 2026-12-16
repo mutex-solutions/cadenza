@@ -1,5 +1,6 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
+import { draftsChanged } from "../../app/drafts.ts";
 import LibraryPage from "./LibraryPage.tsx";
 import { libItem, libPage, makeServices, renderWith } from "../../app/test/helpers.tsx";
 
@@ -67,6 +68,31 @@ describe("full-page library", () => {
     const row = await screen.findByRole("link", { name: "Untitled canvas, Draft · not published" });
     expect(row.getAttribute("href")).toBe("/new/d1");
     expect(screen.queryByRole("link", { name: /Edit of a canvas/ })).toBeNull();
+  });
+
+  it("shows drafts in Yours when there are no artifacts yet", async () => {
+    const draft = { id: "d1", title: "Draft one", updated_at: Date.now() };
+    const { services } = makeServices({
+      "GET /v1/library": () => libPage([]),
+      "GET /v1/drafts": () => ({ body: { drafts: [draft] } }),
+    });
+    renderWith(<LibraryPage />, services);
+    expect(await screen.findByRole("link", { name: "Draft one, Draft · not published" })).toBeTruthy();
+    expect(screen.queryByText(/Nothing here yet/)).toBeNull();
+  });
+
+  it("refetches drafts after a draft changes", async () => {
+    let drafts: unknown[] = [];
+    const { services, f } = makeServices({
+      "GET /v1/library": () => libPage([]),
+      "GET /v1/drafts": () => ({ body: { drafts } }),
+    });
+    renderWith(<LibraryPage />, services);
+    await waitFor(() => expect(f.of("GET", "/v1/drafts")).toHaveLength(1));
+    drafts = [{ id: "d2", title: "Fresh draft", updated_at: Date.now() }];
+    act(() => draftsChanged());
+    expect(await screen.findByRole("link", { name: "Fresh draft, Draft · not published" })).toBeTruthy();
+    expect(f.of("GET", "/v1/drafts")).toHaveLength(2);
   });
 
   it("opens a row's ⋯ menu on right-click", async () => {

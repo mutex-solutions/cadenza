@@ -27,11 +27,14 @@ export function navReducer(stack: Screen[], a: NavAction): Screen[] {
   }
 }
 
-/** What a notification opens: an artifact id, Sharing with you, and its server when the notification names one. */
+/** What a notification opens: an artifact id, Sharing with you, Settings, and its server when named. */
 export interface NotificationTarget {
   id?: string;
   origin?: string;
+  /** The server's relay id when a relay push names its server without a URL. */
+  server?: string;
   shared?: boolean;
+  settings?: boolean;
 }
 
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
@@ -39,14 +42,19 @@ const ID = /^[A-Za-z0-9_-]{1,128}$/;
 /**
  * Finds what a notification points at: data.url ("/a/<id>", or v0.1's
  * "/t/<id>", on its server), data.thread_id, or the push relay's kind and
- * id. A shared-with-you notification opens Shared with you, never an
- * artifact; notifications only ever open things (ADR-0016).
+ * id. A shared-with-you notification opens Shared with you, a sign-in opens
+ * Settings, and neither ever opens an artifact; notifications only ever open
+ * things (ADR-0016).
  */
 export function notificationTarget(data: unknown): NotificationTarget | null {
   if (typeof data !== "object" || data === null) return null;
   const d = data as Record<string, unknown>;
-  let origin = typeof d.server === "string" && /^https?:\/\/[^/]+$/.test(d.server) ? d.server : undefined;
-  if (d.kind === "shared" || d.url === "/shared") return origin ? { shared: true, origin } : { shared: true };
+  const named = typeof d.server === "string" ? d.server : undefined;
+  let origin = named && /^https?:\/\/[^/]+$/.test(named) ? named : undefined;
+  const server = named && !origin && ID.test(named) ? named : undefined;
+  const withServer = <T extends object>(t: T): T => (server ? { ...t, server } : t);
+  if (d.kind === "shared" || d.url === "/shared") return withServer(origin ? { shared: true, origin } : { shared: true });
+  if (d.kind === "device" || d.url === "/settings") return withServer(origin ? { settings: true, origin } : { settings: true });
   let id: string | undefined;
   if (typeof d.url === "string") {
     const m = /^(https?:\/\/[^/]+)?\/[at]\/([^/?#]+)/.exec(d.url);
@@ -58,5 +66,28 @@ export function notificationTarget(data: unknown): NotificationTarget | null {
   if (!id && typeof d.thread_id === "string") id = d.thread_id;
   if (!id && typeof d.id === "string") id = d.id; // a push relay's signal: kind, id, badge
   if (!id || !ID.test(id)) return null;
-  return origin ? { id, origin } : { id };
+  return withServer(origin ? { id, origin } : { id });
+}
+
+/**
+ * Picks the source a notification opens: by its origin when it names one,
+ * else by the relay server id recorded on a source's push route, else the
+ * first source (a v0.1 push carried no server).
+ */
+export function sourceForNotification<T extends { id: string; url: string }>(
+  sources: readonly T[],
+  target: NotificationTarget,
+  relayServers: ReadonlyMap<string, string>,
+): T | undefined {
+  if (target.origin) {
+    return sources.find((s) => {
+      try {
+        return new URL(s.url).origin === target.origin;
+      } catch {
+        return false;
+      }
+    });
+  }
+  if (target.server) return sources.find((s) => relayServers.get(s.id) === target.server);
+  return sources[0];
 }
