@@ -89,7 +89,7 @@ func (s *Service) Undo(ctx context.Context, owner kernel.OwnerID, id string) (Sh
 	var row *Shared
 	err := s.tx(ctx, func(r Repo, rec *recorder) error {
 		var err error
-		if row, err = s.visible(ctx, r, owner, id); err != nil {
+		if row, err = s.undoable(ctx, r, owner, id); err != nil {
 			return err
 		}
 		was := row.Recipient.State

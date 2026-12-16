@@ -15,12 +15,14 @@ import (
 // handleAAD binds a sealed handle to its purpose.
 var handleAAD = []byte("cadenza-relay-handle-v1")
 
-// Sealed is what a handle holds: the native push token and the server it
-// was made for.
+// Sealed is what a handle holds: the native push token, the server it was
+// made for, and its lifetime in Unix seconds.
 type Sealed struct {
 	Platform string `json:"p"` // "fcm" or "apns"
 	Token    string `json:"t"`
 	Server   string `json:"s"`
+	Iat      int64  `json:"iat"`
+	Exp      int64  `json:"exp"`
 }
 
 // Seal makes a handle with a random nonce.

@@ -117,11 +117,17 @@ func TestComparisonCatchesAnInjectedSlowAction(t *testing.T) {
 	}
 }
 
-// The self-test for memory: a handler that keeps 64 KB per request is
-// caught by the soak; the same soak without it is not.
+// The self-test for memory: a handler that keeps half a megabyte per request
+// is caught by the soak; the same soak without it is not. The short soak runs
+// at a low rate and judges against a wide limit: a shared CI machine's heap
+// noise over a couple of seconds can look like a few KB per request, so the
+// old 512 B budget made this test depend on the machine's load rather than
+// on the leak (issue #67).
 func TestSoakCatchesAnInjectedLeak(t *testing.T) {
+	const leakBudget = 64 << 10
 	o := smallOptions(t)
-	o.SoakDuration, o.SoakInterval = 2*time.Second, 100*time.Millisecond
+	o.SoakDuration, o.SoakInterval = 3*time.Second, 100*time.Millisecond
+	o.LeakBytesPerRequest = leakBudget
 	soakWith := func(f Fault) *result.Soak {
 		env, err := Start(context.Background(), Engine{Name: "sqlite"}, o.Shape, cacheDir, t.TempDir(), f)
 		if err != nil {
@@ -133,12 +139,12 @@ func TestSoakCatchesAnInjectedLeak(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer w.Close()
-		return soak(context.Background(), w, Actions(), 100, o)
+		return soak(context.Background(), w, Actions(), 20, o)
 	}
-	if s := soakWith(Fault{LeakBytes: 64 << 10}); !s.Leak || s.BytesPerRequest < 32<<10 {
+	if s := soakWith(Fault{LeakBytes: 512 << 10}); !s.Leak || s.BytesPerRequest < 4*leakBudget {
 		t.Fatalf("leak not caught: %.0f bytes/request, R² %.2f", s.BytesPerRequest, s.Fit.R2)
 	}
-	if s := soakWith(Fault{}); s.Leak {
+	if s := soakWith(Fault{}); s.Leak || s.BytesPerRequest > leakBudget {
 		t.Fatalf("clean server called leaky: %.0f bytes/request, R² %.2f", s.BytesPerRequest, s.Fit.R2)
 	}
 }

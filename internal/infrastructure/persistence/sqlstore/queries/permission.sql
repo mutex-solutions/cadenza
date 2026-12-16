@@ -52,6 +52,14 @@ SELECT * FROM grants
 WHERE owner_id = sqlc.arg(owner_id) AND (CAST(sqlc.arg(artifact_id) AS TEXT) = '' OR artifact_id = sqlc.arg(artifact_id))
 ORDER BY created_at, id;
 
+-- name: ReplyGrantsFor :many
+SELECT * FROM grants
+WHERE owner_id = sqlc.arg(owner_id) AND origin = 'reply' AND reply_id = sqlc.arg(reply_id)
+ORDER BY created_at, id;
+
+-- name: DeleteReplyGrantsFor :exec
+DELETE FROM grants WHERE owner_id = sqlc.arg(owner_id) AND origin = 'reply' AND reply_id = sqlc.arg(reply_id);
+
 -- name: CreateAccessRequest :exec
 INSERT INTO access_requests (id, owner_id, artifact_id, session_id, machine_id, reason, status, created_at, expires_at, decided_at)
 VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(artifact_id), sqlc.arg(session_id), sqlc.arg(machine_id), sqlc.arg(reason),

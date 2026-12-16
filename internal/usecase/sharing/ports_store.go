@@ -81,7 +81,6 @@ type PeopleRepo interface {
 	// SaveProfile stores p; a Conflict error if another account has its handle.
 	SaveProfile(ctx context.Context, p sharingdomain.Profile) error
 	ProfileByHandle(ctx context.Context, handle string) (sharingdomain.Profile, error)
-	ProfileByEmail(ctx context.Context, email string) (sharingdomain.Profile, error)
 
 	AddContact(ctx context.Context, owner, person kernel.OwnerID, at time.Time) error // already one: nothing changes
 	RemoveContact(ctx context.Context, owner, person kernel.OwnerID) error

@@ -39,12 +39,13 @@ func makeVector(t *testing.T) Vector {
 	t.Helper()
 	key := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{1}, 32))
 	server := relaypush.ServerID(key.Public().(ed25519.PublicKey))
-	sealed := relaytest.Sealed{Platform: "apns", Token: "apns-token-1", Server: server}
+	now := time.Date(2026, 12, 15, 9, 0, 0, 0, time.UTC)
+	sealed := relaytest.Sealed{Platform: "apns", Token: "apns-token-1", Server: server,
+		Iat: now.Unix(), Exp: now.Unix() + relaypush.HandleTTLSeconds}
 	handle, err := relaytest.SealWithIV(handleKey, bytes.Repeat([]byte{9}, 12), sealed)
 	if err != nil {
 		t.Fatal(err)
 	}
-	now := time.Date(2026, 12, 15, 9, 0, 0, 0, time.UTC)
 	var got *http.Request
 	var body bytes.Buffer
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

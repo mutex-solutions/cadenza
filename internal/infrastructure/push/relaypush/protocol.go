@@ -27,6 +27,8 @@ const (
 	HeaderSignature = "Cadenza-Signature"
 	// MaxSkew is how far a push's time stamp may be from the relay's clock.
 	MaxSkewSeconds = 300
+	// HandleTTLSeconds is how long a relay handle works: 90 days.
+	HandleTTLSeconds = 90 * 24 * 60 * 60
 	// ProtocolVersion is Push.V.
 	ProtocolVersion = 1
 )

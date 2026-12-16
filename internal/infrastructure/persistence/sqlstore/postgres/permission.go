@@ -143,6 +143,23 @@ func (r *repo) DeleteGrant(ctx context.Context, owner kernel.OwnerID, id string)
 	return wrap(r.q.DeleteGrant(ctx, db.DeleteGrantParams{OwnerID: string(owner), ID: id}), "delete grant")
 }
 
+// DeleteReplyGrants removes the grants attached to one reply and returns
+// them, in the reply's take-back transaction.
+func (r *repo) DeleteReplyGrants(ctx context.Context, owner kernel.OwnerID, replyID string) ([]permissiondomain.Grant, error) {
+	rows, err := r.q.ReplyGrantsFor(ctx, db.ReplyGrantsForParams{OwnerID: string(owner), ReplyID: replyID})
+	if err != nil {
+		return nil, wrap(err, "list the reply's grants")
+	}
+	if err := r.q.DeleteReplyGrantsFor(ctx, db.DeleteReplyGrantsForParams{OwnerID: string(owner), ReplyID: replyID}); err != nil {
+		return nil, wrap(err, "remove the reply's grants")
+	}
+	out := make([]permissiondomain.Grant, 0, len(rows))
+	for _, g := range rows {
+		out = append(out, toGrant(g))
+	}
+	return out, nil
+}
+
 func (r *repo) ListGrants(ctx context.Context, owner kernel.OwnerID, artifactID string) ([]permissiondomain.Grant, error) {
 	gs, err := r.q.ListGrants(ctx, db.ListGrantsParams{OwnerID: string(owner), ArtifactID: artifactID})
 	if err != nil {

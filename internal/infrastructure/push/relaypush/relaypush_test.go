@@ -88,6 +88,21 @@ func TestSendCarriesKindIDAndBadgeOnly(t *testing.T) {
 	}
 }
 
+// A handle past its expiry is refused, even for its own server.
+func TestExpiredHandleIsRefused(t *testing.T) {
+	_, s, _ := world(t)
+	now := time.Now().Unix()
+	handle, err := relaytest.Seal(handleKey, relaytest.Sealed{Platform: "fcm", Token: "old", Server: s.ServerID(),
+		Iat: now - 100, Exp: now - 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tok, _ := json.Marshal(relaypush.Token{Handle: handle})
+	if _, err := s.Send(ctx, tok, notify.Message{Kind: notifydomain.KindTest}); !kernel.Is(err, kernel.KindUnavailable) {
+		t.Fatalf("an expired handle is refused: %v", err)
+	}
+}
+
 func TestGoneAndForeignHandles(t *testing.T) {
 	relay, s, srv := world(t)
 	relay.Unregister("native-2")
@@ -106,7 +121,9 @@ func TestGoneAndForeignHandles(t *testing.T) {
 func TestRelayRefusesTextAndBadSignatures(t *testing.T) {
 	_, s, srv := world(t)
 	key := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{1}, 32))
-	handle, _ := relaytest.Seal(handleKey, relaytest.Sealed{Platform: "fcm", Token: "n", Server: s.ServerID()})
+	now := time.Now().Unix()
+	handle, _ := relaytest.Seal(handleKey, relaytest.Sealed{Platform: "fcm", Token: "n", Server: s.ServerID(),
+		Iat: now, Exp: now + relaypush.HandleTTLSeconds})
 	post := func(body []byte, sig []byte) int {
 		req, _ := http.NewRequest(http.MethodPost, srv.URL+relaypush.PathPush, bytes.NewReader(body))
 		req.Header.Set(relaypush.HeaderKey, b64(key.Public().(ed25519.PublicKey)))
@@ -119,7 +136,6 @@ func TestRelayRefusesTextAndBadSignatures(t *testing.T) {
 		resp.Body.Close()
 		return resp.StatusCode
 	}
-	now := time.Now().Unix()
 	withText, _ := json.Marshal(map[string]any{"v": 1, "handle": handle, "kind": "question", "id": "t_1", "badge": 0, "ts": now, "title": "hi"})
 	if code := post(withText, ed25519.Sign(key, withText)); code != http.StatusBadRequest {
 		t.Fatalf("a push with a title must be refused, got %d", code)

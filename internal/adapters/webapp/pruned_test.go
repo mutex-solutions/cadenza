@@ -3,6 +3,7 @@ package webapp
 import (
 	"bytes"
 	"compress/gzip"
+	"encoding/binary"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -113,9 +114,81 @@ func TestCompressedCopiesAreNotURLs(t *testing.T) {
 }
 
 func TestDamagedGzipCopyFailsLoudly(t *testing.T) {
-	h := handler(fstest.MapFS{"index.html": {Data: []byte("x")}, "a.js.gz": {Data: []byte("short")}})
-	if r := request(h, "GET", "/"); r.Code != 500 || !strings.Contains(r.Body.String(), "a.js") {
-		t.Fatalf("got %d %q", r.Code, r.Body)
+	good := gzipped(t, script)
+	badHeader := append([]byte(nil), good...)
+	badHeader[0] = 0
+	badLength := append([]byte(nil), good...)
+	binary.LittleEndian.PutUint32(badLength[len(badLength)-4:], 1)
+	cases := []struct {
+		name string
+		data []byte
+	}{
+		{"too short", []byte("short")},
+		{"bad header", badHeader},
+		{"truncated body", good[:len(good)-4]},
+		{"length differs from trailer", badLength},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			h := handler(fstest.MapFS{"index.html": {Data: []byte("x")}, "a.js.gz": {Data: c.data}})
+			if r := request(h, "GET", "/"); r.Code != 500 || !strings.Contains(r.Body.String(), "a.js") {
+				t.Fatalf("got %d %q", r.Code, r.Body)
+			}
+		})
+	}
+}
+
+func TestRealCompressedFilesAreNotInCatalog(t *testing.T) {
+	files := fstest.MapFS{
+		"index.html":        {Data: []byte("<html>app</html>")},
+		"sample.tar.gz":     {Data: gzipped(t, "real archive")},
+		"movie.br":          {Data: []byte("brotli bytes")},
+		"assets/data.js":    {Data: []byte("console.log(1)")},
+		"assets/data.js.gz": {Data: gzipped(t, "console.log(1)")},
+	}
+	cat, err := buildCatalog(files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{"sample.tar", "movie", "sample.tar.gz", "movie.br"} {
+		if cat[p] != nil {
+			t.Errorf("%s is in the catalog", p)
+		}
+	}
+	if e := cat["assets/data.js"]; e == nil || !e.raw || !e.gz {
+		t.Errorf("a compressed copy of a compressed type was dropped: %+v", e)
+	}
+	h := handler(files)
+	for _, p := range []string{"/sample.tar.gz", "/movie.br"} {
+		if r := request(h, "GET", p); r.Code != 404 {
+			t.Errorf("%s: %d, want 404", p, r.Code)
+		}
+	}
+}
+
+func TestFileErrorsClearCacheHeaders(t *testing.T) {
+	cases := []struct {
+		name, accept, target, missing string
+	}{
+		{"send", "gzip", "/sw.js", "sw.js.gz"},
+		{"inflate", "", "/sw.js", "sw.js.gz"},
+		{"immutable send", "gzip", "/assets/app-1.js", "assets/app-1.js.gz"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			files := prunedApp(t)
+			h := handler(files)
+			delete(files, c.missing)
+			r := request(h, "GET", c.target, "Accept-Encoding", c.accept)
+			if r.Code != 500 {
+				t.Fatalf("status %d, want 500", r.Code)
+			}
+			for _, hdr := range []string{"Cache-Control", "ETag", "Vary"} {
+				if got := r.Header().Get(hdr); got != "" {
+					t.Errorf("error reply kept %s = %q", hdr, got)
+				}
+			}
+		})
 	}
 }
 

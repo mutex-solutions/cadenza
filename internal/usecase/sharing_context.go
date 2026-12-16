@@ -34,7 +34,7 @@ type SharingPorts struct {
 func NewSharing(s Settings, p SharingPorts) *sharing.Service {
 	return sharing.NewService(sharing.Deps{Store: p.Store, Artifacts: p.Library, Files: p.Files, Remote: p.Remote,
 		Renderer: p.Renderer, Mailer: p.Mailer, Accounts: p.Accounts, Clock: p.Clock, Publisher: p.Bus, Log: p.Log,
-		BaseURL: s.PublicURL, Invites: sharingdomain.InviteRules{Domains: s.InviteDomains}})
+		BaseURL: s.PublicURL, Invites: sharingdomain.InviteRules{Domains: s.InviteDomains}, AllowLoopback: s.ShareHostsLoopback})
 }
 
 // NewTakedowns removes reported copies for the account context's admins.
