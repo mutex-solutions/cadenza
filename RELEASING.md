@@ -14,7 +14,10 @@ Releases are built by GoReleaser when a version tag is pushed.
    goreleaser release --snapshot --clean --skip=publish
    ```
 
-2. Tag and push:
+2. Merge through the merge queue and wait until **CI passed** is green on `main`. The release workflow checks
+   that the tagged commit is an ancestor of `main` and that CI succeeded on it, so tag only after this.
+
+3. Tag and push:
 
    ```sh
    git tag -a v0.1.0 -m "cadenza v0.1.0"
@@ -23,12 +26,18 @@ Releases are built by GoReleaser when a version tag is pushed.
 
 `.github/workflows/release.yml` then:
 
+- verifies the tag is on `main` and CI passed on that commit,
 - builds the web app and embeds it in the server,
 - builds `cadenza` for linux, darwin and windows and `cadenza-server` for linux and darwin, amd64 and arm64,
+  both with `-tags=nodynamic` (never load a system libwebp),
 - publishes `cadenza_<os>_<arch>.tar.gz` (zip on Windows), `cadenza-server_<os>_<arch>.tar.gz` and
   `checksums.txt` as a GitHub release,
-- pushes the server image to `ghcr.io/mutex-solutions/cadenza`,
+- pushes the server image (`linux/amd64`) to `ghcr.io/mutex-solutions/cadenza`; `latest` moves only for stable
+  `vX.Y.Z` tags, prereleases stay pinned to their tag (arm64 waits for a cross-compiling Dockerfile),
 - regenerates `Formula/cadenza.rb` in `mutex-solutions/homebrew-tap`.
+
+After the release succeeds, `.github/workflows/deploy-hosted.yml` deploys the hosted API and web app behind the
+`hosted` environment approval; see [docs/deploying-hosted.md](docs/deploying-hosted.md).
 
 `install.sh`, `install.ps1` and `brew install mutex-solutions/tap/cadenza` read from that release.
 
@@ -82,9 +91,10 @@ this section says how. Don't rename the archives or `checksums.txt`: older CLIs 
 ## Android app
 
 Each version tag also runs `.github/workflows/android-release.yml`, which builds (with `android.yml`) `cadenza-android-arm64.apk` and attaches it
-to the release, for installing on a phone with `adb install`. That APK is signed with the build's debug key: fine
-for your own devices, not for the Play Store. To attach an APK to an existing release, run the workflow by hand
-with the tag.
+to the release, for installing on a phone with `adb install`. It waits for the Release workflow to create the
+release before uploading (and creates it if it is still missing after a few minutes). That APK is signed with the
+build's debug key: fine for your own devices, not for the Play Store. To attach an APK to an existing release, run
+the workflow by hand with the tag.
 
 Each version tag also sends a build signed with your own upload key to testers, when the secrets are set:
 `.github/workflows/android-firebase.yml` through Firebase App Distribution (testers install from App Tester; see

@@ -6,12 +6,48 @@ on:
       - "v*"
 
 permissions:
-  contents: write
-  packages: write
+  contents: read
+  actions: read
 
 jobs:
-  goreleaser:
+  verify:
+    name: Verify the tag is on main and CI passed
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Tagged commit is an ancestor of main
+        run: |
+          git fetch --no-tags origin main:refs/remotes/origin/main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::Tag $GITHUB_REF_NAME points to $GITHUB_SHA, which is not on main. Merge it first."
+            exit 1
+          fi
+
+      - name: CI passed on the tagged commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&event=push&status=success&per_page=50" \
+            --jq '.workflow_runs[] | select(.head_branch == "main" and .conclusion == "success") | .html_url' | head -n 1)
+          if [ -z "$passed" ]; then
+            echo "::error::No successful CI run for $GITHUB_SHA on main. Merge through the queue and wait for CI passed before tagging."
+            exit 1
+          fi
+          echo "CI passed on main: $passed"
+
+  goreleaser:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
     steps:
       - uses: actions/checkout@v6
         with:
@@ -51,15 +87,30 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Choose the image tags
+        id: image
+        run: |
+          tags="ghcr.io/mutex-solutions/cadenza:${GITHUB_REF_NAME}"
+          # Only stable vX.Y.Z tags move latest; prereleases stay pinned to their tag.
+          if printf '%s' "$GITHUB_REF_NAME" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            tags="$tags"$'\n'"ghcr.io/mutex-solutions/cadenza:latest"
+          fi
+          {
+            echo "tags<<EOF"
+            echo "$tags"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Build and push the server image
         uses: docker/build-push-action@v7
         with:
           context: .
           push: true
+          # linux/amd64 only: Dockerfile builds on the build platform and has no
+          # BUILDPLATFORM/TARGETARCH cross-compile support yet.
+          platforms: linux/amd64
           build-args: VERSION=${{ github.ref_name }}
-          tags: |
-            ghcr.io/mutex-solutions/cadenza:${{ github.ref_name }}
-            ghcr.io/mutex-solutions/cadenza:latest
+          tags: ${{ steps.image.outputs.tags }}
 
       - name: Update Homebrew tap
         env:
