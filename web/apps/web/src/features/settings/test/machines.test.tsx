@@ -6,6 +6,12 @@ import { machine, session, settingsRoutes } from "./fixtures.ts";
 
 afterEach(() => history.replaceState(null, "", "/"));
 
+const meAs =
+  (role = "owner", mode = "local") =>
+  () => ({
+    body: { owner_id: "o_1", role, email: "", name: "", mode },
+  });
+
 describe("Settings → Machines", () => {
   it("pairs a machine with a typed code and name", async () => {
     let machines = [machine("m_1", "vm-01")];
@@ -55,6 +61,7 @@ describe("Settings → Machines", () => {
     const waiting = { id: "pr_1", code: "KQ7-4XM", name: "Build box", hostname: "build-01.lan", expires_at: 9e12 };
     const { services, f } = makeServices(
       settingsRoutes({
+        "GET /v1/me": meAs(),
         "GET /v1/discover/pending": () => ({ body: { pending: [waiting] } }),
         "POST /v1/pair/approve": () => ({ body: { machine_id: "m_2", name: "Build box" } }),
       }),
@@ -62,8 +69,8 @@ describe("Settings → Machines", () => {
     renderWith(<SettingsPage params={{}} />, services);
     fireEvent.click(await screen.findByRole("button", { name: "+ Pair a machine" }));
     const dialog = await screen.findByRole("dialog", { name: "Pair a machine" });
-    expect(within(dialog).getByRole("heading", { name: "Waiting on this network" })).toBeTruthy();
-    const list = within(dialog).getByRole("list", { name: "Waiting on this network" });
+    expect(await within(dialog).findByRole("heading", { name: "Waiting on this network" })).toBeTruthy();
+    const list = await within(dialog).findByRole("list", { name: "Waiting on this network" });
     expect(await within(list).findByText("Build box")).toBeTruthy();
     expect(within(list).getByText(/build-01\.lan/)).toBeTruthy();
     expect(within(list).getByText("KQ7-4XM").className).toContain("mono");
@@ -77,7 +84,12 @@ describe("Settings → Machines", () => {
   it("refreshes the waiting list while the dialog is open", async () => {
     vi.useFakeTimers();
     let pending: unknown[] = [];
-    const { services, f } = makeServices(settingsRoutes({ "GET /v1/discover/pending": () => ({ body: { pending } }) }));
+    const { services, f } = makeServices(
+      settingsRoutes({
+        "GET /v1/me": meAs(),
+        "GET /v1/discover/pending": () => ({ body: { pending } }),
+      }),
+    );
     const view = renderWith(<SettingsPage params={{}} />, services);
     try {
       await act(async () => {
@@ -94,6 +106,91 @@ describe("Settings → Machines", () => {
       });
       expect(screen.getByText("AAA-BBB")).toBeTruthy();
       expect(f.of("GET", "/v1/discover/pending").length).toBeGreaterThanOrEqual(2);
+    } finally {
+      view.unmount();
+      vi.clearAllTimers();
+      vi.useRealTimers();
+    }
+  });
+
+  it("warns when two waiting machines share a name", async () => {
+    const first = { id: "pr_1", code: "AAA-BBB", name: "dinh-laptop", hostname: "dinh-laptop", expires_at: 9e12 };
+    const second = { id: "pr_2", code: "CCC-DDD", name: "dinh-laptop", hostname: "dinh-laptop", expires_at: 9e12 };
+    const { services } = makeServices(
+      settingsRoutes({
+        "GET /v1/me": meAs(),
+        "GET /v1/discover/pending": () => ({ body: { pending: [first, second] } }),
+      }),
+    );
+    renderWith(<SettingsPage params={{}} />, services);
+    fireEvent.click(await screen.findByRole("button", { name: "+ Pair a machine" }));
+    const dialog = await screen.findByRole("dialog", { name: "Pair a machine" });
+    const alert = await within(dialog).findByRole("alert");
+    expect(alert.textContent).toMatch(/More than one machine is waiting as "dinh-laptop"/);
+    expect(within(dialog).getAllByRole("button", { name: "Approve dinh-laptop" })).toHaveLength(2);
+  });
+
+  it("hides the waiting list in Public mode without polling", async () => {
+    const waiting = { id: "pr_1", code: "KQ7-4XM", name: "vm-03", hostname: "vm-03", expires_at: 9e12 };
+    const { services, f } = makeServices(
+      settingsRoutes({
+        "GET /v1/me": meAs("owner", "public"),
+        "GET /v1/discover/pending": () => ({ body: { pending: [waiting] } }),
+      }),
+    );
+    renderWith(<SettingsPage params={{}} />, services);
+    fireEvent.click(await screen.findByRole("button", { name: "+ Pair a machine" }));
+    const dialog = await screen.findByRole("dialog", { name: "Pair a machine" });
+    await waitFor(() => expect(f.of("GET", "/v1/me").length).toBeGreaterThanOrEqual(1));
+    expect(within(dialog).queryByRole("heading", { name: "Waiting on this network" })).toBeNull();
+    expect(f.of("GET", "/v1/discover/pending")).toHaveLength(0);
+  });
+
+  it("hides the waiting list for members without polling", async () => {
+    const waiting = { id: "pr_1", code: "KQ7-4XM", name: "vm-03", hostname: "vm-03", expires_at: 9e12 };
+    const { services, f } = makeServices(
+      settingsRoutes({
+        "GET /v1/me": meAs("member", "local"),
+        "GET /v1/discover/pending": () => ({ body: { pending: [waiting] } }),
+      }),
+    );
+    renderWith(<SettingsPage params={{}} />, services);
+    fireEvent.click(await screen.findByRole("button", { name: "+ Pair a machine" }));
+    const dialog = await screen.findByRole("dialog", { name: "Pair a machine" });
+    await waitFor(() => expect(f.of("GET", "/v1/me").length).toBeGreaterThanOrEqual(1));
+    expect(within(dialog).queryByRole("heading", { name: "Waiting on this network" })).toBeNull();
+    expect(f.of("GET", "/v1/discover/pending")).toHaveLength(0);
+  });
+
+  it("stops polling when discover-pending is forbidden", async () => {
+    vi.useFakeTimers();
+    const { services, f } = makeServices(
+      settingsRoutes({
+        "GET /v1/me": meAs(),
+        "GET /v1/discover/pending": () => ({
+          status: 403,
+          body: { error: { kind: "forbidden", message: "only admins can do this", fix: "" } },
+        }),
+      }),
+    );
+    const view = renderWith(<SettingsPage params={{}} />, services);
+    try {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      fireEvent.click(screen.getByRole("button", { name: "+ Pair a machine" }));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(f.of("GET", "/v1/discover/pending")).toHaveLength(1);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(4000);
+      });
+      expect(f.of("GET", "/v1/discover/pending")).toHaveLength(1);
+      expect(screen.queryByRole("heading", { name: "Waiting on this network" })).toBeNull();
     } finally {
       view.unmount();
       vi.clearAllTimers();
