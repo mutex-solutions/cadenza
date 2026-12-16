@@ -23,11 +23,14 @@ set up, a new token is printed; the old one stops working.
 - **Public mode** is for a team, company or share host: accounts with owner/admin/member roles, passkeys, email
   links, company SSO, invites, quotas and public links.
 
-A **new database starts in Local mode** until an admin switches it under **Settings → Server mode**, unless
-`CADENZA_MODE` is set. For a Public deployment set `CADENZA_MODE=public` explicitly (and in `cadenza.env`): a
-fresh install without it starts Local and does not serve Public-mode sign-up and public links, and with
-`CADENZA_MODE` unset the setting can be changed later. `CADENZA_MODE` locks the mode; a Public server with other
-accounts cannot switch back to Local. See [self-hosting.md](self-hosting.md#public-mode-walkthrough).
+A **new database on a private address starts in Local mode** until an admin switches it under **Settings → Server
+mode**; a new database with a public `CADENZA_PUBLIC_URL` or listen address starts in Public mode. When
+`CADENZA_MODE` is unset, a stored setting in **Settings → Server mode** applies, and the address default applies
+when none is stored (a v0.1 database with an owner stores Public). For a Public deployment set
+`CADENZA_MODE=public` explicitly (and in `cadenza.env`) so the mode is locked; without it an admin can change a
+stored setting, and the control is not shown as locked. `CADENZA_MODE` locks the mode; a Public server with other
+accounts cannot switch back to Local, and switching to Local is refused while a public address is configured. See
+[self-hosting.md](self-hosting.md#public-mode-walkthrough).
 
 ### Can I use Cadenza without running a server?
 

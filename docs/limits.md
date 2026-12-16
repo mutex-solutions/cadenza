@@ -49,6 +49,7 @@ owner on two devices) makes about 18.
 | Change log for apps that were offline | 30 days (longer: the app reloads everything) |
 | Thread takeover after `/clear` | the old session idle 10 minutes |
 | Servers per database | one (a second refuses to start) |
+| Push relay | native token at most 512 bytes at registration; sealed handle at most 1024 bytes; push body at most 2048 bytes |
 
 There is no fixed limit on the number of threads, versions, machines or sessions; the measured sizes above are
 what is known to stay within budget.
