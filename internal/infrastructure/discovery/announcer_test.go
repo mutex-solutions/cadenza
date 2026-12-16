@@ -171,11 +171,30 @@ func TestHandleIgnoresNonPrivateSources(t *testing.T) {
 			t.Errorf("replied to public or link-local source %s", src)
 		}
 	}
-	// Loopback (IPv4 and IPv6) is allowed so local tests and development work.
-	for _, src := range []string{"127.0.0.1:5555", "[::1]:5555"} {
-		if _, _, ok := a.handle(Packet{Data: data, From: netip.MustParseAddrPort(src)}, time.Unix(1, 0)); !ok {
-			t.Errorf("loopback source %s must be allowed", src)
+	// Loopback is allowed so local tests and development work, but it is
+	// answered only when a loopback target exists (AllowLoopback).
+	loop := netip.MustParseAddrPort("127.0.0.1:5555")
+	if _, _, ok := a.handle(Packet{Data: data, From: loop}, time.Unix(1, 0)); ok {
+		t.Error("answered a loopback probe with a LAN-only announcement")
+	}
+	cfg := validConfig()
+	cfg.AllowLoopback = true
+	dev := builtAnnouncer(t, cfg, prefix("127.0.0.1", 8))
+	if _, _, ok := dev.handle(Packet{Data: data, From: loop}, time.Unix(1, 0)); !ok {
+		t.Error("loopback source must be answered when loopback is announced")
+	}
+}
+
+func TestHandleSkipsProbesFromInterfacesWithoutPrivateTarget(t *testing.T) {
+	a := builtAnnouncer(t, validConfig(), prefix("192.168.1.5", 24), prefix("100.64.0.7", 10), prefix("203.0.113.5", 24))
+	data := probe(t, "bm9uY2U")
+	for _, src := range []string{"10.0.0.20:5555", "172.16.4.4:5555", "100.64.0.9:5555"} {
+		if reply, _, ok := a.handle(Packet{Data: data, From: netip.MustParseAddrPort(src)}, time.Unix(1, 0)); ok {
+			t.Errorf("replied to %s from another network with %s", src, reply)
 		}
+	}
+	if _, _, ok := a.handle(Packet{Data: data, From: netip.MustParseAddrPort("192.168.1.30:5555")}, time.Unix(1, 0)); !ok {
+		t.Error("probe on the private interface was not answered")
 	}
 }
 
@@ -393,7 +412,7 @@ func TestRunForcedLoopbackAnnouncesWithLoopbackURL(t *testing.T) {
 }
 
 func TestHandleRefusesNewSourcesWhenRateLimitFull(t *testing.T) {
-	a := builtAnnouncer(t, validConfig(), prefix("10.0.0.5", 24))
+	a := builtAnnouncer(t, validConfig(), prefix("10.0.0.5", 8))
 	data := probe(t, "bm9uY2U")
 	now := time.Unix(1000, 0)
 	for i := range maxReplySources {

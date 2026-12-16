@@ -21,11 +21,14 @@ the standard library. The user-facing and audit note is [docs/lan-discovery.md](
   allowed only so local development and tests work. Public and link-local sources are ignored.
 - Probe replies are rate-limited to one per source IP per `500 ms`; when the map is full of recent sources new
   sources are refused rather than growing it.
+- A probe gets the announcement for the interface whose prefix contains its source, or no reply; never
+  another interface's address.
 - The server only answers probes. Announcements (including its own echo) are validated and ignored.
 - The announced `url` is built from `CADENZA_ADDR` and the local multicast IPv4 interfaces; its host is a
-  private or link-local IP literal (the phone accepts only private, link-local or `.local` hosts), never a
-  public address and never `CADENZA_PUBLIC_URL` (behind a reverse proxy that names a public host). A
-  loopback-only listen address skips announcing unless tests set `AllowLoopback`.
+  private (RFC 1918) IPv4 literal (the phone accepts only private, link-local or `.local` hosts), never a
+  public, carrier-grade NAT or link-local address and never `CADENZA_PUBLIC_URL` (behind a reverse proxy
+  that names a public host). A loopback-only listen address skips announcing unless tests set
+  `AllowLoopback`.
 - Interfaces are re-listed on every tick, so late-starting networks and DHCP changes are picked up without a
   restart (systemd units should use `network-online.target`). Transport `Interfaces()` refreshes memberships.
 - Discovery is best-effort: failure to open the multicast socket or configure the announcement logs one

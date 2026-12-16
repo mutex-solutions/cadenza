@@ -20,7 +20,9 @@ func TestTargetsFor(t *testing.T) {
 		fail   bool
 	}{
 		{name: "wildcard picks each private address", addr: ":8080", ifaces: lan, urls: []string{"http://10.0.0.5:8080", "http://192.168.1.7:8080"}},
-		{name: "wildcard includes link-local", addr: ":8080", ifaces: []netip.Prefix{prefix("169.254.1.5", 16)}, urls: []string{"http://169.254.1.5:8080"}},
+		{name: "wildcard skips link-local and CGNAT", addr: ":8080", ifaces: []netip.Prefix{prefix("169.254.1.5", 16), prefix("100.64.0.7", 10), prefix("172.16.0.9", 12)}, urls: []string{"http://172.16.0.9:8080"}},
+		{name: "specific CGNAT ip skips", addr: "100.64.0.7:8080", ifaces: []netip.Prefix{prefix("100.64.0.7", 10)}},
+		{name: "specific link-local ip skips", addr: "169.254.1.5:8080", ifaces: []netip.Prefix{prefix("169.254.1.5", 16)}},
 		{name: "zero host is wildcard", addr: "0.0.0.0:9000", ifaces: lan, urls: []string{"http://10.0.0.5:9000", "http://192.168.1.7:9000"}},
 		{name: "ipv6 zero host is wildcard", addr: "[::]:9000", ifaces: lan, urls: []string{"http://10.0.0.5:9000", "http://192.168.1.7:9000"}},
 		{name: "loopback listen skips", addr: "127.0.0.1:8080", ifaces: lan},

@@ -66,11 +66,12 @@ func targetsFor(addr string, ifaces []netip.Prefix, allowLoopback bool) ([]annou
 	return specificTargets(ip, port, ifaces), nil
 }
 
-// isLANAddr reports whether ip is a private or IPv4 link-local address an app
-// may connect to; public addresses are never announced.
+// isLANAddr reports whether ip is a private (RFC 1918) IPv4 address. Public,
+// carrier-grade NAT (100.64.0.0/10) and link-local addresses are never
+// announced: the phone would drop them, or they would name another network.
 func isLANAddr(ip netip.Addr) bool {
 	ip = ip.Unmap()
-	return ip.IsPrivate() || ip.IsLinkLocalUnicast()
+	return ip.Is4() && ip.IsPrivate()
 }
 
 func wildcardTargets(port string, ifaces []netip.Prefix, allowLoopback bool) []announceTarget {

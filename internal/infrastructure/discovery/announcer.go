@@ -212,14 +212,14 @@ func (a *Announcer) allowReply(src netip.Addr, now time.Time) bool {
 	return true
 }
 
+// targetFor picks the announcement for the interface a probe arrived on. A
+// probe from outside every announced prefix gets no reply rather than another
+// interface's address, which the sender could not reach.
 func (a *Announcer) targetFor(src netip.Addr) (target, bool) {
-	if len(a.targets) == 0 {
-		return target{}, false
-	}
 	for _, t := range a.targets {
 		if t.prefix.Contains(src) {
 			return t, true
 		}
 	}
-	return a.targets[0], true
+	return target{}, false
 }

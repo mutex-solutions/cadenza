@@ -81,7 +81,7 @@ All settings are environment variables.
 |---|---|---|
 | `CADENZA_PUBLIC_URL` | `http://localhost:8080` | The address phones and agents use. Links and cookies depend on it. |
 | `CADENZA_ADDR` | `:8080` | Listen address. |
-| `CADENZA_DISCOVERY` | `on` in Local mode, `off` in Public mode | Lets this server answer LAN discovery probes and announce its host name, mode, private or link-local LAN URL (`CADENZA_ADDR`), stable server id and version on UDP multicast `239.255.77.77:53320` (TTL 1, at most 2 KB), never content, secrets or pairing codes. Set `on` to opt in explicitly in Public mode or `off` to disable it; a loopback-only or public listen address is not announced. See [LAN discovery](lan-discovery.md). |
+| `CADENZA_DISCOVERY` | `on` in Local mode, `off` in Public mode | Lets this server answer LAN discovery probes and announce its host name, mode, private (RFC 1918) LAN URL (`CADENZA_ADDR`), stable server id and version on UDP multicast `239.255.77.77:53320` (TTL 1, at most 2 KB), never content, secrets or pairing codes. Set `on` to opt in explicitly in Public mode or `off` to disable it; a loopback-only or public listen address is not announced. See [LAN discovery](lan-discovery.md). |
 | `CADENZA_MODE` | (empty: Local on a new database; a v0.1 database with an owner starts Public) | `local` or `public`. Set `CADENZA_MODE=public` explicitly for a Public-mode deployment: without it a fresh database starts in Local mode. When set it locks **Settings → Server mode**; see [Local mode](#local-mode) and [Public mode walkthrough](#public-mode-walkthrough). |
 | `CADENZA_DATA_DIR` | `./data` | Local files: the SQLite database and trial-mode uploads. |
 | `CADENZA_DATABASE` | `sqlite:$CADENZA_DATA_DIR/cadenza.db` | `sqlite:<path>` or `postgres://user:pass@host/db`. |
@@ -154,9 +154,9 @@ unless the reporter went to court (uphold). `/metrics` has `cadenza_reports_open
 
 ## LAN discovery
 
-In Local mode `CADENZA_DISCOVERY` defaults to on: a server listening on a private or link-local address
-answers UDP multicast probes on `239.255.77.77:53320` and announces its host name, mode, private or
-link-local LAN URL, stable server id and version so apps can find it without a typed address. In Public mode
+In Local mode `CADENZA_DISCOVERY` defaults to on: a server listening on a private (RFC 1918) address
+answers UDP multicast probes on `239.255.77.77:53320` and announces its host name, mode, private
+(RFC 1918) LAN URL, stable server id and version so apps can find it without a typed address. In Public mode
 it defaults to off, so a server behind a TLS proxy does not announce a cleartext LAN URL unless you set
 `CADENZA_DISCOVERY=on` explicitly. Nothing else is sent: no content, secrets, user names, email addresses or
 pairing codes; public addresses are never announced. In **Settings → Machines → Pair a machine** the dialog

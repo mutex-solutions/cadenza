@@ -25,7 +25,7 @@ it serves (`CADENZA_MIN_CLI_VERSION`, `CADENZA_MIN_APP_VERSION`); see [RELEASING
   enabled) is link-local UDP multicast only: TTL 1, datagrams at most 2 KB, validated fields (announces reject
   unknown fields, bad URLs/userinfo and out-of-range values; probes ignore unknown fields within the size
   limit), private or loopback source IPs only, and at most one probe reply per source per 500 ms. An
-  announcement carries only the server's host name, mode, private or link-local LAN URL, stable server id and
+  announcement carries only the server's host name, mode, private (RFC 1918) LAN URL, stable server id and
   version — no secrets, content, public addresses or pairing codes. Pending pairing codes are read only over the
   authenticated owner/admin `GET /v1/discover/pending` call, which returns only pairings started from a private
   or loopback source (never in Public mode), and the web list is hidden for non-admins and flags duplicate

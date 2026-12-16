@@ -19,15 +19,16 @@ Only these five fields leave the server: `server_id` (a random stable id kept in
 owner id or secret), `name` (the computer's host name, or `Cadenza` if unavailable), `mode`, `url`, and
 `version`. No secrets, keys, content, email addresses, user names or pairing codes are ever multicast.
 
-The `url` is the address LAN peers reach this server at, and its host is always a private or link-local IP
-literal (never a public address and never a `.local` host name, matching the phone app's announced-host
-restriction):
+The `url` is the address LAN peers reach this server at, and its host is always a private (RFC 1918) IPv4
+literal: never a public, carrier-grade NAT (`100.64.0.0/10`) or link-local address and never a `.local` host
+name. The phone app accepts only private, link-local or `.local` announced hosts, so everything the server
+announces is reachable by it:
 
 - `CADENZA_ADDR=:8080` or `0.0.0.0:8080`: one URL per up multicast IPv4 interface whose address is private
-  (RFC 1918) or link-local, using that interface's address (`http://192.168.1.5:8080`), sent on that
-  interface; public interface addresses are ignored;
-- a specific non-loopback listen IP: `http://<that-ip>:<port>` when that address is private or link-local;
-  a public listen address skips discovery;
+  (RFC 1918), using that interface's address (`http://192.168.1.5:8080`), sent on that
+  interface; public, carrier-grade NAT and link-local interface addresses are ignored;
+- a specific non-loopback listen IP: `http://<that-ip>:<port>` when that address is private (RFC 1918);
+  any other listen address skips discovery;
 - `CADENZA_PUBLIC_URL` is **not** used (behind Caddy or a hosted proxy it names the public host, not the LAN
   address);
 - a loopback-only listen address (`127.0.0.1`, `localhost`, `::1`) skips discovery entirely. Tests can set
@@ -41,7 +42,8 @@ unit after the network (`After=network-online.target` and `Wants=network-online.
 announcement already has the LAN address.
 
 The server answers probes from private or loopback source IPs only; public and link-local sources are
-ignored. Probe reply rate: at most one per source IP per `500 ms`, and the rate-limit map refuses new sources
+ignored. A probe is answered only with the announcement for the interface whose private prefix contains its
+source; a probe from any other network gets no reply rather than another interface's address. Probe reply rate: at most one per source IP per `500 ms`, and the rate-limit map refuses new sources
 once it is full (expired entries are pruned first). Incoming messages are validated for `cadenza` 1, the
 known type and bounded fields; announces must use an `http(s)` URL with a host and no userinfo and reject
 unknown JSON fields, while probes ignore unknown fields so a newer app can add one before servers understand

@@ -32,7 +32,7 @@ accounts cannot switch back to Local. See [self-hosting.md](self-hosting.md#publ
 ### How does the app find my server on the local network?
 
 In Local mode `CADENZA_DISCOVERY` is on by default (in Public mode it is off unless you set
-`CADENZA_DISCOVERY=on`). A server listening on a private or link-local address announces its host name, mode,
+`CADENZA_DISCOVERY=on`). A server listening on a private (RFC 1918) address announces its host name, mode,
 LAN URL, stable server id and version on UDP multicast `239.255.77.77:53320`; nothing secret or personal is
 announced and public addresses are never announced. The **Pair a machine** dialog lists pending pairings that
 started from a private address on this network, only for admins on a Local server, and refreshes every 2
