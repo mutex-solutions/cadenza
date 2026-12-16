@@ -31,6 +31,9 @@ type Store struct {
 	// writerLost is the active claim's loss channel on engines whose claim
 	// can be lost (Postgres); nil on SQLite.
 	writerLost <-chan error
+	// writerFence refuses write transactions on engines whose writer claim
+	// can be lost (Postgres); nil on SQLite.
+	writerFence sqlstore.WriterFence
 }
 
 // Close closes the database.
@@ -54,8 +57,20 @@ func (s *Store) inTx(ctx context.Context, fn func(*repo) error) error {
 		tx.Rollback()
 		return err
 	}
+	return s.commit(ctx, tx, "commit")
+}
+
+// commit runs the engine's writer fence, if any, and commits tx. A refused
+// fence rolls the transaction back and returns its error.
+func (s *Store) commit(ctx context.Context, tx *sql.Tx, what string) error {
+	if s.writerFence != nil {
+		if err := s.writerFence.VerifyTx(ctx, tx); err != nil {
+			tx.Rollback()
+			return err
+		}
+	}
 	if err := tx.Commit(); err != nil {
-		return kernel.Internal(err, "commit")
+		return kernel.Internal(err, "%s", what)
 	}
 	return nil
 }
