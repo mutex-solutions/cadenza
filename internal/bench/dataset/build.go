@@ -130,9 +130,12 @@ func (b *builder) post(ctx context.Context, a library.Actor, in library.ShowInpu
 			continue
 		}
 		now := b.s.clock.Now()
-		if err := b.s.files.GrantUpload(ctx, a.Owner, at.File.SHA256, at.File.Size, now, now.Add(-files.UploadGrantTTL)); err != nil {
+		uploadID := kernel.NewID("u")
+		if err := b.s.files.GrantUpload(ctx, a.Owner, at.File.SHA256, files.Grant{Size: at.File.Size, UploadID: uploadID},
+			now, now.Add(-files.UploadGrantTTL)); err != nil {
 			return library.ShowOutput{}, err
 		}
+		b.s.blobs.prove(at.File.SHA256, uploadID)
 		if err := b.s.files.RecordUpload(ctx, a.Owner, at.File.SHA256, a.SessionID, now); err != nil {
 			return library.ShowOutput{}, err
 		}

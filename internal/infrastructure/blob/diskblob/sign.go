@@ -17,7 +17,8 @@ import (
 )
 
 // link is what a signed URL grants: one method on one file until exp
-// (unix seconds), served or accepted as typ. Size is set only for PUT.
+// (unix seconds), served or accepted as typ. Size and upload are set only
+// for PUT; upload is the grant whose id the PUT records as the blob's proof.
 type link struct {
 	method string
 	sha    string
@@ -25,17 +26,35 @@ type link struct {
 	typ    string
 	name   string
 	size   int64
+	upload string
 }
 
 // VerifiesHash is true: Handler refuses bytes whose SHA-256 differs.
 func (s *Store) VerifiesHash() bool { return true }
 
-// PresignPut signs a PUT of ref's bytes to Handler. The client must send the
-// returned Content-Type; Handler rejects bytes whose size or SHA-256 differ
-// from ref.
-func (s *Store) PresignPut(_ context.Context, ref media.FileRef, ttl time.Duration) (files.Upload, error) {
+// validUploadID rejects ids that are empty, too long or would break an HTTP
+// header or query value.
+func validUploadID(id string) bool {
+	if id == "" || len(id) > 128 {
+		return false
+	}
+	for i := 0; i < len(id); i++ {
+		if id[i] <= ' ' || id[i] > '~' {
+			return false
+		}
+	}
+	return true
+}
+
+// PresignPut signs a PUT of ref's bytes to Handler under uploadID. The client
+// must send the returned Content-Type; Handler rejects bytes whose size or
+// SHA-256 differ from ref and records uploadID as the blob's proof.
+func (s *Store) PresignPut(_ context.Context, uploadID string, ref media.FileRef, ttl time.Duration) (files.Upload, error) {
 	if !media.ValidSHA256(ref.SHA256) {
 		return files.Upload{}, kernel.Invalid("diskblob: sha256 %q is not 64 lowercase hex characters", ref.SHA256)
+	}
+	if !validUploadID(uploadID) {
+		return files.Upload{}, kernel.Invalid("diskblob: upload id is missing or malformed")
 	}
 	if ref.Size <= 0 || ref.Size > s.maxBytes {
 		return files.Upload{}, kernel.Invalid("diskblob: size %d must be between 1 and %d bytes", ref.Size, s.maxBytes)
@@ -43,7 +62,7 @@ func (s *Store) PresignPut(_ context.Context, ref media.FileRef, ttl time.Durati
 	if ttl <= 0 {
 		return files.Upload{}, kernel.Invalid("diskblob: link lifetime must be positive")
 	}
-	l := link{method: http.MethodPut, sha: ref.SHA256, exp: s.expiry(ttl), typ: contentType(ref.Type), size: ref.Size}
+	l := link{method: http.MethodPut, sha: ref.SHA256, exp: s.expiry(ttl), typ: contentType(ref.Type), size: ref.Size, upload: uploadID}
 	return files.Upload{
 		SHA256:  ref.SHA256,
 		URL:     s.url(l),
@@ -88,6 +107,7 @@ func (s *Store) url(l link) string {
 	}
 	if l.method == http.MethodPut {
 		q.Set("size", strconv.FormatInt(l.size, 10))
+		q.Set("upload", l.upload)
 	}
 	q.Set("sig", s.sign(l))
 	return s.baseURL + PathPrefix + l.sha + "?" + q.Encode()
@@ -97,7 +117,7 @@ func (s *Store) url(l link) string {
 // prefixed, so no value can spill into the next.
 func (s *Store) sign(l link) string {
 	m := hmac.New(sha256.New, s.secret)
-	for _, f := range []string{l.method, l.sha, strconv.FormatInt(l.exp, 10), l.typ, l.name, strconv.FormatInt(l.size, 10)} {
+	for _, f := range []string{l.method, l.sha, strconv.FormatInt(l.exp, 10), l.typ, l.name, strconv.FormatInt(l.size, 10), l.upload} {
 		fmt.Fprintf(m, "%d:%s;", len(f), f)
 	}
 	return hex.EncodeToString(m.Sum(nil))
@@ -118,6 +138,9 @@ func (s *Store) parse(r *http.Request, sha string) (link, error) {
 	if l.method == http.MethodPut {
 		if l.size, err = strconv.ParseInt(q.Get("size"), 10, 64); err != nil || l.size <= 0 {
 			return link{}, kernel.Forbidden("link has no valid size")
+		}
+		if l.upload = q.Get("upload"); !validUploadID(l.upload) {
+			return link{}, kernel.Forbidden("link has no valid upload id")
 		}
 	}
 	got, err := hex.DecodeString(q.Get("sig"))

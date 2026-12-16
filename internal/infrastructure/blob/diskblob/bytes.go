@@ -34,7 +34,7 @@ func (s *Store) WriteBlob(_ context.Context, sha256 string, size int64, r io.Rea
 	if !media.ValidSHA256(sha256) {
 		return kernel.Invalid("diskblob: sha256 %q is not 64 lowercase hex characters", sha256)
 	}
-	if _, msg := s.store(r, sha256, size); msg != "" {
+	if _, msg := s.store(r, sha256, size, ""); msg != "" {
 		return kernel.Invalid("storing %s: %s", sha256, msg)
 	}
 	return nil

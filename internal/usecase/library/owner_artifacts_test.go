@@ -128,6 +128,7 @@ func TestUploadRetries(t *testing.T) {
 	if _, err := f.Files.PrepareUpload(ctx, "o_other", []media.FileRef{ref}); err != nil {
 		t.Fatal(err)
 	}
+	f.Blobs.Put(ref.SHA256, []byte("plan")) // o_other uploads the same bytes through its grant
 	other, err := f.Library.Upload(ctx, "o_other", in)
 	if err != nil || other.ArtifactID == first.ArtifactID {
 		t.Fatalf("another owner's upload with the same retry id is its own: %+v %v", other, err)

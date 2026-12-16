@@ -62,7 +62,7 @@ func (s *Store) put(w http.ResponseWriter, r *http.Request, sha string) {
 	// is how an account shows it has the file (files.storedNew), so
 	// answering 200 unread would hand anyone a file by its hash.
 	body := http.MaxBytesReader(w, r.Body, l.size)
-	code, msg := s.store(body, sha, l.size)
+	code, msg := s.store(body, sha, l.size, l.upload)
 	if code != http.StatusOK {
 		http.Error(w, msg, code)
 		return
@@ -71,8 +71,9 @@ func (s *Store) put(w http.ResponseWriter, r *http.Request, sha string) {
 }
 
 // store streams body to a temp file while hashing it, then moves it into
-// place only when the size and SHA-256 match.
-func (s *Store) store(body io.Reader, sha string, size int64) (int, string) {
+// place only when the size and SHA-256 match and records uploadID as the
+// blob's proof (or drops any proof when uploadID is empty).
+func (s *Store) store(body io.Reader, sha string, size int64, uploadID string) (int, string) {
 	tmp, err := os.CreateTemp(filepath.Join(s.dir, "tmp"), "put-*")
 	if err != nil {
 		return http.StatusInternalServerError, "cannot create temp file"
@@ -108,6 +109,13 @@ func (s *Store) store(body io.Reader, sha string, size int64) (int, string) {
 	}
 	if err := os.Rename(tmp.Name(), final); err != nil {
 		return http.StatusInternalServerError, "storing file failed"
+	}
+	if uploadID == "" {
+		if err := s.removeProof(sha); err != nil {
+			return http.StatusInternalServerError, "recording upload proof failed"
+		}
+	} else if err := s.writeProof(sha, uploadID); err != nil {
+		return http.StatusInternalServerError, "recording upload proof failed"
 	}
 	return http.StatusOK, ""
 }
