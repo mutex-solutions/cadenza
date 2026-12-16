@@ -14,7 +14,7 @@ func (a *API) signinHandlers() map[string]handler {
 	sg := func() *access.Signin { return a.d.Signin }
 	return map[string]handler{
 		"signin-methods": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
-			return respond(w)(specmap.Result(specmap.SigninMethodsToSpec)(sg().Methods(r.Context())))
+			return respond(w)(specmap.Result(specmap.SigninMethodsToSpec)(sg().Methods(r.Context(), a.client(w, r, false))))
 		},
 		"passkey-login-start": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
 			return respond(w)(specmap.Result(specmap.CeremonyOutputToSpec)(sg().PasskeyLoginStart(r.Context())))

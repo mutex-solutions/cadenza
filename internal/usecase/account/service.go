@@ -13,6 +13,10 @@ type Config struct {
 	// ModeEnv is CADENZA_MODE: "local" or "public" locks the mode; "" lets
 	// the setting decide.
 	ModeEnv string
+	// DefaultMode is the startup mode resolved from the environment and
+	// addresses. It applies when neither ModeEnv nor a stored setting
+	// chooses the mode.
+	DefaultMode string
 	// PublicURL is the server's address, for invite links.
 	PublicURL string
 	// DefaultQuota applies to accounts without their own.
@@ -52,7 +56,7 @@ func NewService(d Deps) *Service {
 		d.Config.InvitesPerDay = DefaultInvitesPerDay
 	}
 	s := &Service{d: d, suspended: map[kernel.OwnerID]bool{}, quotas: map[kernel.OwnerID]Quota{}}
-	s.mode.Store(ModeLocal)
+	s.mode.Store(s.defaultMode())
 	return s
 }
 

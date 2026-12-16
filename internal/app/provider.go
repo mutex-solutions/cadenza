@@ -36,7 +36,7 @@ func infrastructureSettings(c Config, v Version) infrastructure.Settings {
 func usecaseSettings(c Config) usecase.Settings {
 	return usecase.Settings{Account: c.accountConfig(), PublicURL: c.PublicURL, WebURL: c.Hosted.WebURL,
 		PublicHost: c.publicHost(), Hosts: c.Hosts(), TermsVersion: c.Hosted.Legal.TermsVersion, SSOAllowHTTP: c.SSOAllowHTTP,
-		ShareHostsLoopback: c.ShareHostsLoopback, InviteDomains: c.InviteDomains, Local: c.Local()}
+		ShareHostsLoopback: c.ShareHostsLoopback, InviteDomains: c.InviteDomains}
 }
 
 func adapterSettings(c Config, v Version) adapters.Settings {
@@ -46,8 +46,12 @@ func adapterSettings(c Config, v Version) adapters.Settings {
 
 // consoleKey makes a fresh console key in Local mode and writes it to the
 // data folder for `cadenza-server device`.
-func consoleKey(c Config) (usecase.ConsoleKey, error) {
-	if !c.Local() {
+func consoleKey(c Config, accounts *account.Service) (usecase.ConsoleKey, error) {
+	local := c.Local()
+	if accounts != nil {
+		local = !accounts.Public()
+	}
+	if !local {
 		return "", nil
 	}
 	key := access.NewConsoleKey()
@@ -57,8 +61,9 @@ func consoleKey(c Config) (usecase.ConsoleKey, error) {
 	return usecase.ConsoleKey(key), nil
 }
 
-// accountConfig is the account context's view of the settings.
+// accountConfig is the account context's view of the settings. Its default
+// mode is the startup mode resolved from the environment and addresses.
 func (c Config) accountConfig() account.Config {
-	return account.Config{ModeEnv: c.Accounts.Mode, PublicURL: c.PublicURL, InvitesPerDay: c.Accounts.InvitesPerDay,
+	return account.Config{ModeEnv: c.Accounts.Mode, DefaultMode: c.mode(), PublicURL: c.PublicURL, InvitesPerDay: c.Accounts.InvitesPerDay,
 		DefaultQuota: account.Quota{MaxArtifacts: c.Accounts.QuotaItems, MaxBytes: c.Accounts.QuotaMB << 20}}
 }

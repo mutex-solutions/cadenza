@@ -26,9 +26,10 @@ type SigninDeps struct {
 	AllowHTTPIssuer bool
 	// Gate refuses a suspended account (package account); nil lets everyone in.
 	Gate Gate
-	// Local is a server in Local mode: other devices connect by approval,
-	// so the password signs in only on the server's own computer (T5).
-	Local bool
+	// Local reports whether the server is in Local mode: other devices
+	// connect by approval, so the password signs in only on the server's own
+	// computer (T5). Nil means Public.
+	Local func() bool
 }
 
 // Signin implements signing in to Public and Hosted servers (ADR-0015):
@@ -90,9 +91,11 @@ func (s *Signin) settings(ctx context.Context, r Repo) (Settings, error) {
 	return st, nil
 }
 
-// Methods is what the sign-in page offers. A server upgraded from v0.1
-// shows the password while its owner has no passkey (R48).
-func (s *Signin) Methods(ctx context.Context) (SigninMethods, error) {
+// Methods is what the sign-in page offers to c. A server upgraded from v0.1
+// shows the password while its owner has no passkey (R48); in Local mode
+// the password is offered only on the server's own computer, matching
+// PasswordLogin.
+func (s *Signin) Methods(ctx context.Context, c Client) (SigninMethods, error) {
 	st, err := s.settings(ctx, s.d.Store)
 	if err != nil {
 		return SigninMethods{}, err
@@ -105,6 +108,9 @@ func (s *Signin) Methods(ctx context.Context) (SigninMethods, error) {
 			return m, err
 		}
 		m.Password = legacy
+	}
+	if s.localMode() && !c.Loopback {
+		m.Password = false
 	}
 	return m, nil
 }

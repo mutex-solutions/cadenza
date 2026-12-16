@@ -70,7 +70,7 @@ func initialize(ctx context.Context, cfg Config, version Version, log *slog.Logg
 		cleanup()
 		return nil, nil, err
 	}
-	usecaseConsoleKey, err := consoleKey(cfg)
+	usecaseConsoleKey, err := consoleKey(cfg, service)
 	if err != nil {
 		cleanup()
 		return nil, nil, err

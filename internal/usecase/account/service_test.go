@@ -71,6 +71,43 @@ func TestModeLockedByEnvironment(t *testing.T) {
 	wantKind(t, err, kernel.KindConflict, "changing a locked mode")
 }
 
+// Mode precedence: CADENZA_MODE (locked) over a stored setting over the
+// startup default resolved from the addresses.
+func TestModePrecedence(t *testing.T) {
+	t.Run("startup default", func(t *testing.T) {
+		e := testkit.New(t)
+		svc := account.NewService(account.Deps{Store: e.Store.Account(), Settings: e.Store.Settings(), Clock: e.Clock,
+			Config: account.Config{DefaultMode: account.ModePublic}})
+		must(t, svc.Load(ctx))
+		if svc.Mode() != account.ModePublic || !svc.Public() || svc.ServerMode().Locked {
+			t.Fatalf("startup default: %+v", svc.ServerMode())
+		}
+	})
+	t.Run("stored setting overrides the default", func(t *testing.T) {
+		e := testkit.New(t)
+		must(t, e.Store.Settings().SetSetting(ctx, "server_mode", account.ModeLocal))
+		svc := account.NewService(account.Deps{Store: e.Store.Account(), Settings: e.Store.Settings(), Clock: e.Clock,
+			Config: account.Config{DefaultMode: account.ModePublic}})
+		must(t, svc.Load(ctx))
+		if svc.Mode() != account.ModeLocal || svc.ServerMode().Locked {
+			t.Fatalf("stored mode: %+v", svc.ServerMode())
+		}
+	})
+	t.Run("environment overrides stored and locks", func(t *testing.T) {
+		e := testkit.New(t)
+		must(t, e.Store.Settings().SetSetting(ctx, "server_mode", account.ModeLocal))
+		owner, _ := e.Owner(t)
+		svc := account.NewService(account.Deps{Store: e.Store.Account(), Settings: e.Store.Settings(), Clock: e.Clock,
+			Config: account.Config{ModeEnv: account.ModePublic, DefaultMode: account.ModeLocal}})
+		must(t, svc.Load(ctx))
+		if svc.Mode() != account.ModePublic || !svc.ServerMode().Locked {
+			t.Fatalf("locked mode: %+v", svc.ServerMode())
+		}
+		_, err := svc.SetMode(ctx, owner, account.ModeLocal)
+		wantKind(t, err, kernel.KindConflict, "changing a locked mode")
+	})
+}
+
 // Local is one person's space (R68): no second account, no invites, and a
 // server with others can't go back to Local.
 func TestLocalIsOnePersonsSpace(t *testing.T) {
