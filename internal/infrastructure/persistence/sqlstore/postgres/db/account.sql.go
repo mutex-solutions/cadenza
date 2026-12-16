@@ -240,8 +240,8 @@ func (q *Queries) CountMachinesByAccount(ctx context.Context) ([]CountMachinesBy
 
 const createAccount = `-- name: CreateAccount :exec
 
-INSERT INTO accounts (id, email, pending_email, name, role, created_at, suspended_at)
-VALUES ($1, $2, $3, $4, $5, $6, NULL)
+INSERT INTO accounts (id, email, pending_email, name, role, role_from_sso, created_at, suspended_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, NULL)
 `
 
 type CreateAccountParams struct {
@@ -250,6 +250,7 @@ type CreateAccountParams struct {
 	PendingEmail string
 	Name         string
 	Role         string
+	RoleFromSso  bool
 	CreatedAt    int64
 }
 
@@ -261,6 +262,7 @@ func (q *Queries) CreateAccount(ctx context.Context, arg CreateAccountParams) er
 		arg.PendingEmail,
 		arg.Name,
 		arg.Role,
+		arg.RoleFromSso,
 		arg.CreatedAt,
 	)
 	return err
@@ -338,7 +340,7 @@ func (q *Queries) DeleteQuota(ctx context.Context, ownerID string) error {
 }
 
 const getAccount = `-- name: GetAccount :one
-SELECT id, email, name, role, created_at, suspended_at, pending_email FROM accounts WHERE id = $1
+SELECT id, email, name, role, created_at, suspended_at, role_from_sso, pending_email FROM accounts WHERE id = $1
 `
 
 func (q *Queries) GetAccount(ctx context.Context, id string) (Account, error) {
@@ -351,13 +353,14 @@ func (q *Queries) GetAccount(ctx context.Context, id string) (Account, error) {
 		&i.Role,
 		&i.CreatedAt,
 		&i.SuspendedAt,
+		&i.RoleFromSso,
 		&i.PendingEmail,
 	)
 	return i, err
 }
 
 const getAccountByEmail = `-- name: GetAccountByEmail :one
-SELECT id, email, name, role, created_at, suspended_at, pending_email FROM accounts WHERE email = $1 AND email <> ''
+SELECT id, email, name, role, created_at, suspended_at, role_from_sso, pending_email FROM accounts WHERE email = $1 AND email <> ''
 `
 
 // Only verified addresses live in email; a pending address never matches.
@@ -371,6 +374,7 @@ func (q *Queries) GetAccountByEmail(ctx context.Context, email string) (Account,
 		&i.Role,
 		&i.CreatedAt,
 		&i.SuspendedAt,
+		&i.RoleFromSso,
 		&i.PendingEmail,
 	)
 	return i, err
@@ -490,7 +494,7 @@ func (q *Queries) ListAccountReports(ctx context.Context) ([]ListAccountReportsR
 }
 
 const listAccounts = `-- name: ListAccounts :many
-SELECT id, email, name, role, created_at, suspended_at, pending_email FROM accounts ORDER BY created_at, id
+SELECT id, email, name, role, created_at, suspended_at, role_from_sso, pending_email FROM accounts ORDER BY created_at, id
 `
 
 func (q *Queries) ListAccounts(ctx context.Context) ([]Account, error) {
@@ -509,6 +513,7 @@ func (q *Queries) ListAccounts(ctx context.Context) ([]Account, error) {
 			&i.Role,
 			&i.CreatedAt,
 			&i.SuspendedAt,
+			&i.RoleFromSso,
 			&i.PendingEmail,
 		); err != nil {
 			return nil, err
@@ -687,16 +692,17 @@ func (q *Queries) OwnersWithoutAccount(ctx context.Context) ([]OwnersWithoutAcco
 }
 
 const setAccountRole = `-- name: SetAccountRole :execrows
-UPDATE accounts SET role = $1 WHERE id = $2 AND role <> 'owner'
+UPDATE accounts SET role = $1, role_from_sso = $2 WHERE id = $3 AND role <> 'owner'
 `
 
 type SetAccountRoleParams struct {
-	Role string
-	ID   string
+	Role        string
+	RoleFromSso bool
+	ID          string
 }
 
 func (q *Queries) SetAccountRole(ctx context.Context, arg SetAccountRoleParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, setAccountRole, arg.Role, arg.ID)
+	result, err := q.db.ExecContext(ctx, setAccountRole, arg.Role, arg.RoleFromSso, arg.ID)
 	if err != nil {
 		return 0, err
 	}

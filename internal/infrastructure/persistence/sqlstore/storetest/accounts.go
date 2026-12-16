@@ -38,6 +38,9 @@ func testRolesAndSuspension(t *testing.T, r account.Store) {
 	if ok, err := r.SetRole(ctx, "o_2", account.RoleAdmin); err != nil || !ok {
 		t.Fatalf("set role: %v %v", ok, err)
 	}
+	if a, err := r.GetAccount(ctx, "o_2"); err != nil || a.Role != account.RoleAdmin {
+		t.Fatalf("account role: %+v %v", a, err)
+	}
 	at := t0.Add(time.Hour)
 	if ok, _ := r.SetSuspended(ctx, "o_1", &at); ok {
 		t.Fatal("the owner can't be suspended")

@@ -18,7 +18,7 @@ func TestThreadCountsMigrationBackfills(t *testing.T) {
 
 // eachEngine runs fn on an empty in-memory SQLite database, and on Postgres
 // in its own schema when CADENZA_TEST_POSTGRES is set.
-// Migration 19 moves existing account emails to pending: an address that was
+// Migration 20 moves existing account emails to pending: an address that was
 // never verified under v0.2's unreleased accounts must not stay routable.
 func TestEmailVerificationMigrationMovesEmailsToPending(t *testing.T) {
 	eachEngine(t, "cadenza_email_migration_test", testEmailVerificationMigration)

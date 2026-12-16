@@ -23,9 +23,9 @@ type view struct {
 	Form    *form
 }
 
-// form is a one-button form posting an invite's secret.
+// form is a one-button form posting an invite's secret and its CSRF token.
 type form struct {
-	Action, Token, Button string
+	Action, Token, CSRF, Button string
 }
 
 // part is one attachment: an image, a file link, or a template's text.

@@ -7,6 +7,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 )
 
 // ssoAdmin signs Mai in with SSO as a member of the admin group.
@@ -19,6 +20,50 @@ func ssoAdmin(t *testing.T, e *signinEnv) (access.Grant, *accessdomain.Principal
 		t.Fatal(err)
 	}
 	return g, e.auth(t, g.Token)
+}
+
+// ssoMember signs Mai in with SSO outside the admin group.
+func ssoMember(t *testing.T, e *signinEnv) *accessdomain.Principal {
+	t.Helper()
+	withSSO(t, e)
+	g, _, err := ssoRound(t, e, browser(), "", "good-code")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return e.auth(t, g.Token)
+}
+
+// addPasskeyFor registers a passkey on e.dev for p.
+func addPasskeyFor(t *testing.T, e *signinEnv, p *accessdomain.Principal) {
+	t.Helper()
+	start, err := e.sg.AddPasskeyStart(ctx, p, "Laptop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := e.dev.Create(start.Options, origin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.sg.AddPasskeyFinish(ctx, p, access.CeremonyInput{CeremonyID: start.CeremonyID, Response: resp}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// promote makes mai an admin as the owner does in Settings → People.
+func promote(t *testing.T, e *signinEnv, mai kernel.OwnerID) {
+	t.Helper()
+	if err := e.Accounts.SetRole(ctx, e.owner.Owner, mai, account.RoleAdmin); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func roleOf(t *testing.T, e *signinEnv, id kernel.OwnerID) access.AccountRole {
+	t.Helper()
+	acct, err := e.Store.Access().Account(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return acct.Role
 }
 
 func TestRecoveryCodesObeySSOOnly(t *testing.T) {
@@ -49,6 +94,60 @@ func TestRecoveryDropsTheProvidersAdminRole(t *testing.T) {
 	}
 	if acct, _ := e.Store.Access().Account(ctx, mai.Owner); acct.Role != access.AccountMember {
 		t.Fatalf("a recovery code keeps no role the provider gave: %s", acct.Role)
+	}
+}
+
+func TestPasskeyDropsTheProvidersAdminRole(t *testing.T) {
+	e := newSigninEnv(t)
+	_, mai := ssoAdmin(t, e)
+	addPasskeyFor(t, e, mai)
+	if _, err := e.passkeyLogin(t, browser()); err != nil {
+		t.Fatal(err)
+	}
+	if got := roleOf(t, e, mai.Owner); got != access.AccountMember {
+		t.Fatalf("a passkey keeps no role the provider gave: %s", got)
+	}
+}
+
+func TestPasskeyKeepsAnAdminTheOwnerGave(t *testing.T) {
+	e := newSigninEnv(t)
+	_, mai := ssoAdmin(t, e)
+	promote(t, e, mai.Owner) // the owner makes the provider's admin their own
+	addPasskeyFor(t, e, mai)
+	if _, err := e.passkeyLogin(t, browser()); err != nil {
+		t.Fatal(err)
+	}
+	if got := roleOf(t, e, mai.Owner); got != access.AccountAdmin {
+		t.Fatalf("a passkey took away an admin role the owner gave: %s", got)
+	}
+}
+
+func TestRecoveryKeepsAnAdminTheOwnerGave(t *testing.T) {
+	e := newSigninEnv(t)
+	mai := ssoMember(t, e)
+	promote(t, e, mai.Owner)
+	codes, err := e.sg.NewRecoveryCodes(ctx, mai.Owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.sg.RecoverySignin(ctx, browser(), codes.Codes[0]); err != nil {
+		t.Fatal(err)
+	}
+	if got := roleOf(t, e, mai.Owner); got != access.AccountAdmin {
+		t.Fatalf("a recovery code took away an admin role the owner gave: %s", got)
+	}
+}
+
+func TestSSOSignInKeepsAnAdminTheOwnerGave(t *testing.T) {
+	e := newSigninEnv(t)
+	mai := ssoMember(t, e)
+	promote(t, e, mai.Owner)
+	e.sso.claims.Groups = nil
+	if _, _, err := ssoRound(t, e, browser(), "", "good-code"); err != nil {
+		t.Fatal(err)
+	}
+	if got := roleOf(t, e, mai.Owner); got != access.AccountAdmin {
+		t.Fatalf("an SSO sign-in took away an admin role the owner gave: %s", got)
 	}
 }
 

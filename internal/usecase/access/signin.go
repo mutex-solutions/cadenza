@@ -236,3 +236,14 @@ func failKey(account kernel.OwnerID, ip string) string { return "fail:" + string
 func (s *Signin) account(ctx context.Context, id kernel.OwnerID) (*Account, error) {
 	return s.d.Store.Account(ctx, id)
 }
+
+// dropProviderRole takes away an admin role the provider's admin group gave:
+// only an SSO sign-in can confirm it again (T7). A role the server's own
+// admin gave stays.
+func (s *Signin) dropProviderRole(ctx context.Context, acct *Account) error {
+	if acct.Role != AccountAdmin || !acct.RoleFromSSO {
+		return nil
+	}
+	acct.Role, acct.RoleFromSSO = AccountMember, false
+	return s.d.Store.SetSigninRole(ctx, acct.ID, AccountMember, false)
+}

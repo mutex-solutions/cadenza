@@ -37,6 +37,8 @@ type Deps struct {
 	FileOrigins []string
 	// Cookie names the web session cookie.
 	Cookie string
+	// SecureCookies sets the Secure flag (true when served over HTTPS).
+	SecureCookies bool
 }
 
 // Pages serves the public pages.

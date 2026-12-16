@@ -26,6 +26,9 @@ type Settings struct {
 	SMTPFrom string
 
 	SSOAllowHTTP bool
+	// SSOAllowLoopback lets an SSO provider be on this computer, for tests
+	// and trials with every server on one machine; never in production.
+	SSOAllowLoopback bool
 	// ShareHostsLoopback lets share hosts be on this computer, for tests
 	// and trials with every server on one machine; never in production.
 	ShareHostsLoopback bool

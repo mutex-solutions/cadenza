@@ -37,7 +37,7 @@ func accountOf(a db.Account) *account.Account {
 
 func (r *repo) CreateAccount(ctx context.Context, a *account.Account) error {
 	return wrap(r.q.CreateAccount(ctx, db.CreateAccountParams{ID: string(a.ID), Email: a.Email, PendingEmail: a.PendingEmail,
-		Name: a.Name, Role: a.Role, CreatedAt: ms(a.CreatedAt)}), "create account")
+		Name: a.Name, Role: a.Role, RoleFromSso: false, CreatedAt: ms(a.CreatedAt)}), "create account")
 }
 
 func (r *repo) GetAccount(ctx context.Context, id kernel.OwnerID) (*account.Account, error) {
@@ -80,7 +80,8 @@ func (r *repo) SuspendedAccounts(ctx context.Context) ([]kernel.OwnerID, error) 
 }
 
 func (r *repo) SetRole(ctx context.Context, id kernel.OwnerID, role string) (bool, error) {
-	n, err := r.q.SetAccountRole(ctx, db.SetAccountRoleParams{ID: string(id), Role: role})
+	// An admin the server's own admin sets is theirs, not the provider's.
+	n, err := r.q.SetAccountRole(ctx, db.SetAccountRoleParams{ID: string(id), Role: role, RoleFromSso: false})
 	return n > 0, wrap(err, "set role")
 }
 

@@ -2,6 +2,7 @@ package httpapi_test
 
 import (
 	"net/http"
+	"net/url"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/adapters/httpapi"
@@ -34,5 +35,27 @@ func TestTheWebAppOriginMayMakeChanges(t *testing.T) {
 		if res.StatusCode != http.StatusForbidden {
 			t.Fatalf("origin %s must be refused: %d", o, res.StatusCode)
 		}
+	}
+}
+
+// The server's own origin compares scheme and port too: another scheme on
+// the same host is another origin.
+func TestOwnOriginComparesSchemeAndPort(t *testing.T) {
+	b := newBrowser(t)
+	b.do(t, "POST", "/v1/auth/login", spec.LoginInput{Password: "correct horse battery"}, nil)
+	csrf := b.cookie("__Host-cadenza_csrf").Value
+	u, err := url.Parse(b.srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, o := range []string{"http://" + u.Host, "https://" + u.Hostname() + ":1"} {
+		res := b.do(t, "POST", "/v1/auth/recovery-codes", nil, map[string]string{httpapi.HeaderCSRF: csrf, "Origin": o})
+		if res.StatusCode != http.StatusForbidden {
+			t.Fatalf("origin %s must be refused: %d", o, res.StatusCode)
+		}
+	}
+	res := b.do(t, "POST", "/v1/auth/recovery-codes", nil, map[string]string{httpapi.HeaderCSRF: csrf, "Origin": "https://" + u.Host})
+	if res.StatusCode != 200 {
+		t.Fatalf("the server's own origin must pass: %d", res.StatusCode)
 	}
 }

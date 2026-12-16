@@ -68,15 +68,24 @@ func (s SSOSettings) MayJoin(c *SSOClaims) bool {
 }
 
 // RoleFor is the role the provider's groups give, re-read at every sign-in.
-// The owner stays owner; without an admin group, roles are left alone.
-func (s SSOSettings) RoleFor(current AccountRole, groups []string) AccountRole {
-	if current == AccountOwner || s.AdminGroup == "" {
-		return current
+// The owner stays owner; without an admin group, roles are left alone. An
+// admin the server's own admin made stays admin; one the provider made is
+// confirmed by its group and dropped when it leaves it. The second result
+// reports whether the role is the provider's.
+func (s SSOSettings) RoleFor(current AccountRole, fromSSO bool, groups []string) (AccountRole, bool) {
+	if current == AccountOwner {
+		return current, false
+	}
+	if current == AccountAdmin && !fromSSO {
+		return current, false
+	}
+	if s.AdminGroup == "" {
+		return current, fromSSO
 	}
 	if slices.Contains(groups, s.AdminGroup) {
-		return AccountAdmin
+		return AccountAdmin, true
 	}
-	return AccountMember
+	return AccountMember, false
 }
 
 // Apply returns the settings with an admin's changes, checked. An empty
