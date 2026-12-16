@@ -12,6 +12,7 @@ import {
 } from "@cadenza/app-state";
 import type { SavedSources, SourceStore, SourceToken } from "../lib/sourceStore";
 import { connect, type SourceConn } from "./connections";
+import { useNotificationRenewal } from "./useNotificationRenewal";
 
 /** The sources, their connections and the merged library, and what changes them. */
 export interface Sources {
@@ -61,6 +62,7 @@ export function useSources(store: SourceStore): Sources {
   }, [list, conns]);
 
   useFollowChanges(conns, library, filterRef.current);
+  useNotificationRenewal(conns, store);
 
   const persist = useCallback(
     async (sources: Source[]) => {

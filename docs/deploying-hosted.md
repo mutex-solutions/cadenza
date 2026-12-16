@@ -1,9 +1,10 @@
 # Deploying the hosted service
 
 Hosted ([deploy/hosted](../deploy/hosted/README.md)) is deployed by
-[.github/workflows/deploy-hosted.yml](../.github/workflows/deploy-hosted.yml): the `api` job runs
-`deploy/hosted/deploy.sh <tag>` on the API VM over SSH, then the `web` job builds the web app at that tag with
-`deploy/hosted/pages/build.sh` and deploys it to Cloudflare Pages with `wrangler pages deploy`.
+[.github/workflows/deploy-hosted.yml](../.github/workflows/deploy-hosted.yml): the `preflight` job checks the
+configuration and tag, the `api` job runs `deploy/hosted/deploy.sh <tag>` on the API VM over SSH, then the `web`
+job builds the web app at that tag with `deploy/hosted/pages/build.sh` and deploys it to Cloudflare Pages with
+`wrangler pages deploy`.
 
 ## When it runs
 
@@ -13,9 +14,13 @@ Hosted ([deploy/hosted](../deploy/hosted/README.md)) is deployed by
 - **By hand.** Actions → **Deploy to hosted** → **Run workflow**, with a tag (use the previous tag to roll back).
 - Runs are serialized by `concurrency: deploy-hosted` (`cancel-in-progress: false`): only one server may use the
   database at a time, so never run two deploys together.
-- Both jobs use the GitHub environment **`hosted`**. Create it under Settings → Environments and add **Required
-  reviewers** (and optionally restrict deployment branches to `main`); each deploy then waits for approval. If the
-  secrets or variables below are missing, the job logs a notice and skips instead of failing.
+- All three jobs use the GitHub environment **`hosted`**. Create it under Settings → Environments and add **Required
+  reviewers** (and optionally restrict deployment branches to `main`); the jobs then wait for approval.
+- **Preflight.** Before anything deploys, `preflight` requires every secret and variable below to be present and
+  checks that the tag is a safe `v*` tag that exists in this repository (including the tag carried by a
+  `workflow_run`). If any check fails the workflow stops with an error and neither the API nor the web app
+  deploys; there are no notice-only skips, so the two jobs can never deploy mismatched versions. Manual runs with
+  **Run workflow** use the same checks.
 
 ## Secrets and variables
 

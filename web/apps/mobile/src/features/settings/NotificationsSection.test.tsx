@@ -1,13 +1,13 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import type { DeviceIds } from "../../context";
+import type { DeviceRegistration, DeviceRegistrations } from "../../lib/pushRegistration";
 import { fakeClient } from "../../test/source";
 import { InSourceWithDevices, memDeviceIds } from "../../test/shellSources";
 import { NotificationsSection } from "./NotificationsSection";
 
 jest.mock("../../native/notifications", () => ({
-  enableNotifications: jest.fn(async (_c: unknown, ids: DeviceIds) => ids.set("d1")),
-  disableNotifications: jest.fn(async (_c: unknown, ids: DeviceIds) => ids.clear()),
+  enableNotifications: jest.fn(async (_c: unknown, ids: DeviceRegistrations) => ids.set({ deviceId: "d1", route: "expo" })),
+  disableNotifications: jest.fn(async (_c: unknown, ids: DeviceRegistrations) => ids.clear()),
 }));
 
 const NOW = Date.now();
@@ -30,9 +30,9 @@ describe("NotificationsSection", () => {
     const { client } = fakeClient(answers(server));
     const ids = memDeviceIds();
     const save = ids.set;
-    ids.set = jest.fn(async (d: string) => {
-      server.push({ ...PHONE, id: d });
-      await save(d);
+    ids.set = jest.fn(async (registration: DeviceRegistration) => {
+      server.push({ ...PHONE, id: registration.deviceId });
+      await save(registration);
     });
     await render(
       <InSourceWithDevices client={client} devices={ids}>
@@ -42,7 +42,7 @@ describe("NotificationsSection", () => {
     expect(await screen.findByText("Notifications are off on this phone.")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Turn on" }));
     expect(await screen.findByText("Notifications are on.")).toBeTruthy();
-    expect(ids.set).toHaveBeenCalledWith("d1");
+    expect(ids.set).toHaveBeenCalledWith(expect.objectContaining({ deviceId: "d1" }));
     expect(screen.getByRole("button", { name: "Turn off" })).toBeTruthy();
   });
 

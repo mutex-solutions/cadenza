@@ -40,9 +40,9 @@ Android asks once to allow installs from App Tester.
 
 ## What is automated
 
-- On every `v*` tag (and by hand from **Actions → Android to Firebase App Distribution → Run workflow**, with
-  optional release notes): versionName from the tag, versionCode = 1000000 + the run number; an arm64 APK signed
-  with your upload key (the build fails if it would use the debug key); sent to the tester group with
-  firebase-tools.
+- After the Release workflow succeeds for a `v*` tag, and by hand from **Actions → Android to Firebase App
+  Distribution → Run workflow** (with optional release notes): versionName from the tag, versionCode = 1000000 +
+  the run number; an arm64 APK signed with your upload key (the build fails if it would use the debug key); sent
+  to the tester group with firebase-tools. A rejected tag never distributes.
 - Pull requests that change the workflow build and sign the APK but do not send it.
 - The key files are written to the runner's temp folder only for the build and deleted afterwards.

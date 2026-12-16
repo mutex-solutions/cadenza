@@ -1,0 +1,273 @@
+import { describe, expect, it, vi } from "vitest";
+import { RELAY_HANDLE_RENEW_BEFORE_MS, RELAY_HANDLE_TTL_MS } from "@cadenza/app-state";
+import type { Client } from "@cadenza/app-transport";
+import {
+  enablePushNotifications,
+  ensurePushRegistration,
+  needsRenewal,
+  type DeviceRegistration,
+  type PushRegistrationDeps,
+} from "./pushRegistration";
+
+const T0 = Date.UTC(2026, 11, 16);
+const SERVER = "s".repeat(43);
+const CFG = { providers: ["relay", "webpush"], relay_url: "https://push.mutex.solutions", relay_server: SERVER };
+
+type Answers = Record<string, unknown | ((opts: unknown) => unknown)>;
+interface CallRecord {
+  name: string;
+  opts?: unknown;
+}
+
+function fakeClient(answers: Answers) {
+  const calls: CallRecord[] = [];
+  const call = async (name: string, opts?: unknown) => {
+    calls.push({ name, opts });
+    const answer = answers[name];
+    if (answer instanceof Error) throw answer;
+    return typeof answer === "function" ? (answer as (o: unknown) => unknown)(opts) : answer;
+  };
+  return { client: { call } as unknown as Client, calls };
+}
+
+function memDevices(initial: DeviceRegistration | null) {
+  let saved = initial;
+  const get = vi.fn(async () => saved);
+  const set = vi.fn(async (registration: DeviceRegistration) => {
+    saved = registration;
+  });
+  const clear = vi.fn(async () => {
+    saved = null;
+  });
+  return { devices: { get, set, clear }, get, set, clear, current: () => saved };
+}
+
+function mockFetch(handle = "handle-new", status = 200) {
+  return vi.fn(
+    async (_url: RequestInfo | URL, _init?: RequestInit) =>
+      new Response(JSON.stringify(status === 200 ? { handle } : { error: "no" }), { status }),
+  );
+}
+
+function setup(opts: { answers: Answers; saved?: DeviceRegistration | null; now?: number; permission?: boolean; handle?: string }) {
+  const { client, calls } = fakeClient(opts.answers);
+  const mem = memDevices(opts.saved ?? null);
+  const fetchMock = mockFetch(opts.handle);
+  const nativeToken = vi.fn(async () => "native-token");
+  const d: PushRegistrationDeps = {
+    client,
+    devices: mem.devices,
+    now: () => opts.now ?? T0,
+    os: "android",
+    hasExpoProject: false,
+    deviceName: "Pixel 9",
+    fetch: fetchMock as unknown as typeof fetch,
+    askPermission: vi.fn(async () => undefined),
+    hasPermission: vi.fn(async () => opts.permission ?? true),
+    nativeToken,
+  };
+  return { d, mem, calls, fetchMock, nativeToken };
+}
+
+function bodyOf(calls: CallRecord[], name: string): unknown {
+  return (calls.find((c) => c.name === name)?.opts as { body?: unknown } | undefined)?.body;
+}
+
+function paramsOf(calls: CallRecord[], name: string): unknown {
+  return (calls.find((c) => c.name === name)?.opts as { params?: unknown } | undefined)?.params;
+}
+
+const activeDevice = (id: string, provider = "relay") => ({
+  devices: [{ id, provider, name: "Pixel 9", created_at: T0, last_ok_at: T0 }],
+});
+
+const registrationAnswers = () => ({
+  "push-config": CFG,
+  "device-register": { device_id: "d-new" },
+  "device-remove": {},
+});
+
+describe("needsRenewal", () => {
+  const fresh: DeviceRegistration = { deviceId: "d", route: "relay", registeredAt: T0, expiresAt: T0 + RELAY_HANDLE_TTL_MS };
+
+  it("waits until the last 14 days before a relay handle expires, and handles records without a lifetime", () => {
+    expect(needsRenewal(fresh, fresh.expiresAt! - RELAY_HANDLE_RENEW_BEFORE_MS - 1)).toBe(false);
+    expect(needsRenewal(fresh, fresh.expiresAt! - RELAY_HANDLE_RENEW_BEFORE_MS)).toBe(true);
+    expect(needsRenewal(fresh, fresh.expiresAt! + 1)).toBe(true);
+    expect(needsRenewal({ deviceId: "d", route: "relay" }, T0)).toBe(true);
+    expect(needsRenewal({ deviceId: "d", route: "fcm", registeredAt: T0 }, T0)).toBe(false);
+    expect(needsRenewal(fresh, T0, true)).toBe(true);
+  });
+});
+
+describe("ensurePushRegistration", () => {
+  it("re-mints a relay handle within the renewal window and replaces the old device", async () => {
+    const expiresAt = T0 + RELAY_HANDLE_TTL_MS;
+    const saved: DeviceRegistration = { deviceId: "d-old", route: "relay", registeredAt: T0, expiresAt };
+    const now = expiresAt - RELAY_HANDLE_RENEW_BEFORE_MS + 1;
+    const s = setup({
+      saved,
+      now,
+      answers: { ...registrationAnswers(), devices: activeDevice("d-old") },
+    });
+
+    const out = await ensurePushRegistration(s.d);
+
+    expect(out).toEqual({ deviceId: "d-new", route: "relay", registeredAt: now, expiresAt: now + RELAY_HANDLE_TTL_MS });
+    expect(s.mem.set).toHaveBeenCalledWith(out);
+    expect(s.fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = s.fetchMock.mock.calls[0]!;
+    expect(url).toBe("https://push.mutex.solutions/v1/handles");
+    expect(init).toMatchObject({ method: "POST", headers: { "content-type": "application/json" } });
+    expect(JSON.parse(String(init?.body))).toEqual({ platform: "fcm", token: "native-token", server: SERVER });
+    expect(bodyOf(s.calls, "device-register")).toEqual({
+      provider: "relay",
+      token: { handle: "handle-new" },
+      name: "Pixel 9",
+    });
+    expect(paramsOf(s.calls, "device-remove")).toEqual({ id: "d-old" });
+  });
+
+  it("does not re-mint a fresh relay registration", async () => {
+    const saved: DeviceRegistration = {
+      deviceId: "d-old",
+      route: "relay",
+      registeredAt: T0,
+      expiresAt: T0 + RELAY_HANDLE_TTL_MS,
+    };
+    const s = setup({ saved, now: T0 + 1000, answers: { devices: activeDevice("d-old") } });
+
+    const out = await ensurePushRegistration(s.d);
+
+    expect(out).toEqual(saved);
+    expect(s.fetchMock).not.toHaveBeenCalled();
+    expect(s.mem.set).not.toHaveBeenCalled();
+    expect(s.calls.map((c) => c.name)).toEqual(["devices"]);
+  });
+
+  it("re-mints when the server reports the device gone after a 410", async () => {
+    const saved: DeviceRegistration = {
+      deviceId: "d-old",
+      route: "relay",
+      registeredAt: T0,
+      expiresAt: T0 + RELAY_HANDLE_TTL_MS,
+    };
+    const s = setup({
+      saved,
+      now: T0 + 1000,
+      answers: {
+        ...registrationAnswers(),
+        devices: { devices: [] },
+        notifications: {
+          items: [
+            {
+              id: "n1",
+              device: "d-old",
+              provider: "relay",
+              kind: "question",
+              title: "Pick a colour",
+              body: "",
+              status: "failed",
+              error: "device no longer registered; disabled",
+              created_at: T0,
+            },
+          ],
+        },
+      },
+    });
+
+    const out = await ensurePushRegistration(s.d);
+
+    expect(out).toEqual({ deviceId: "d-new", route: "relay", registeredAt: T0 + 1000, expiresAt: T0 + 1000 + RELAY_HANDLE_TTL_MS });
+    expect(s.fetchMock).toHaveBeenCalledTimes(1);
+    expect(paramsOf(s.calls, "device-remove")).toEqual({ id: "d-old" });
+  });
+
+  it("migrates a legacy registration without route or lifetime for a relay device", async () => {
+    const s = setup({
+      saved: { deviceId: "d-old" },
+      answers: { ...registrationAnswers(), devices: activeDevice("d-old") },
+    });
+
+    const out = await ensurePushRegistration(s.d);
+
+    expect(out).toEqual({ deviceId: "d-new", route: "relay", registeredAt: T0, expiresAt: T0 + RELAY_HANDLE_TTL_MS });
+    expect(s.fetchMock).toHaveBeenCalledTimes(1);
+    expect(paramsOf(s.calls, "device-remove")).toEqual({ id: "d-old" });
+  });
+
+  it("records the route of a legacy native-token registration without re-minting", async () => {
+    const s = setup({ saved: { deviceId: "d-old" }, answers: { devices: activeDevice("d-old", "fcm") } });
+
+    const out = await ensurePushRegistration(s.d);
+
+    expect(out).toEqual({ deviceId: "d-old", route: "fcm" });
+    expect(s.mem.set).toHaveBeenCalledWith({ deviceId: "d-old", route: "fcm" });
+    expect(s.fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("stays quiet when the OS notification permission is off", async () => {
+    const saved: DeviceRegistration = { deviceId: "d-old", route: "relay", registeredAt: T0, expiresAt: T0 + 1 };
+    const s = setup({ saved, permission: false, answers: {} });
+
+    expect(await ensurePushRegistration(s.d)).toBeNull();
+    expect(s.calls).toEqual([]);
+    expect(s.mem.set).not.toHaveBeenCalled();
+    expect(s.mem.clear).not.toHaveBeenCalled();
+  });
+
+  it("forgets a device the owner removed elsewhere instead of re-adding it", async () => {
+    const saved: DeviceRegistration = {
+      deviceId: "d-old",
+      route: "relay",
+      registeredAt: T0,
+      expiresAt: T0 + RELAY_HANDLE_TTL_MS,
+    };
+    const s = setup({ saved, answers: { devices: { devices: [] }, notifications: { items: [] } } });
+
+    expect(await ensurePushRegistration(s.d)).toBeNull();
+    expect(s.mem.clear).toHaveBeenCalledTimes(1);
+    expect(s.fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("enablePushNotifications", () => {
+  it("asks for permission and stores the relay handle's minted time and expiry", async () => {
+    const s = setup({ answers: registrationAnswers(), handle: "manual-handle" });
+
+    const out = await enablePushNotifications(s.d);
+
+    expect(out).toEqual({ deviceId: "d-new", route: "relay", registeredAt: T0, expiresAt: T0 + RELAY_HANDLE_TTL_MS });
+    expect(s.mem.set).toHaveBeenCalledWith(out);
+    expect(s.d.askPermission).toHaveBeenCalledTimes(1);
+    expect(bodyOf(s.calls, "device-register")).toEqual({
+      provider: "relay",
+      token: { handle: "manual-handle" },
+      name: "Pixel 9",
+    });
+  });
+
+  it("stores a native-token route without an expiry", async () => {
+    const s = setup({ answers: { "push-config": { providers: ["expo"] }, "device-register": { device_id: "d-expo" } } });
+    s.d.hasExpoProject = true;
+
+    const out = await enablePushNotifications(s.d);
+
+    expect(out).toEqual({ deviceId: "d-expo", route: "expo", registeredAt: T0 });
+    expect(s.nativeToken).toHaveBeenCalledWith("expo");
+    expect(s.fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("does not touch the old device when the server reuses the same id", async () => {
+    const saved: DeviceRegistration = { deviceId: "d-same", route: "expo", registeredAt: T0 - 1000 };
+    const s = setup({
+      saved,
+      answers: { "push-config": { providers: ["expo"] }, "device-register": { device_id: "d-same" } },
+    });
+    s.d.hasExpoProject = true;
+
+    await enablePushNotifications(s.d);
+
+    expect(paramsOf(s.calls, "device-remove")).toBeUndefined();
+  });
+});
