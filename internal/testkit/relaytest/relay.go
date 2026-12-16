@@ -102,8 +102,12 @@ func (r *Relay) push(w http.ResponseWriter, req *http.Request) {
 		http.Error(w, "handle not made for this server", http.StatusForbidden)
 		return
 	}
-	if sealed.Exp <= r.now().Unix() {
-		http.Error(w, "handle expired", http.StatusForbidden)
+	exp := sealed.Exp
+	if sealed.Iat == 0 && sealed.Exp == 0 {
+		exp = LegacyHandleIssuedAt + relaypush.HandleTTLSeconds
+	}
+	if exp <= r.now().Unix() {
+		http.Error(w, "handle expired", http.StatusGone)
 		return
 	}
 	r.mu.Lock()

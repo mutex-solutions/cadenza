@@ -20,8 +20,14 @@ const (
 	// writerCheckEvery is how often the held connection is checked while the
 	// server runs.
 	writerCheckEvery = 15 * time.Second
-	// writerCheckTimeout bounds one check, reconnection or unlock.
+	// writerCheckTimeout bounds one check, reconnect attempt or unlock.
 	writerCheckTimeout = 5 * time.Second
+	// writerReconnectAttempts is how many times a dropped connection is
+	// reconnected before the lock counts as lost. A database that stalls for
+	// one check must not stop the server when it is reachable again.
+	writerReconnectAttempts = 3
+	// writerReconnectPause is the wait between reconnect attempts.
+	writerReconnectPause = time.Second
 )
 
 // ClaimWriter makes this process the database's only writer, and checks that
@@ -49,8 +55,20 @@ func (s *Store) claimWriter(ctx context.Context, every time.Duration, wake <-cha
 		return nil, fmt.Errorf("claim database: %w", err)
 	}
 	monitorCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
-	c := &writerClaim{s: s, cancel: cancel, conn: conn, every: every, wake: wake,
-		lost: make(chan error, 1), done: make(chan struct{})}
+	c := &writerClaim{
+		cancel: cancel, conn: conn, every: every, wake: wake,
+		lost: make(chan error, 1), done: make(chan struct{}),
+		timeout: writerCheckTimeout, attempts: writerReconnectAttempts, pause: writerReconnectPause,
+		ping: func(ctx context.Context, conn heldConn) error { return conn.PingContext(ctx) },
+		reconnect: func(ctx context.Context) (heldConn, error) {
+			conn, err := s.takeWriterConn(ctx)
+			if err != nil {
+				return nil, err
+			}
+			return conn, nil
+		},
+		wait: sleepContext,
+	}
 	s.writerLost = c.lost
 	go c.watch(monitorCtx)
 	return c.release, nil
@@ -72,18 +90,30 @@ func (s *Store) takeWriterConn(ctx context.Context) (*sql.Conn, error) {
 	return conn, nil
 }
 
+// heldConn is the dedicated connection holding the advisory lock.
+type heldConn interface {
+	PingContext(context.Context) error
+	ExecContext(context.Context, string, ...any) (sql.Result, error)
+	Close() error
+}
+
 // writerClaim is one held writer lock and the goroutine watching its
 // connection.
 type writerClaim struct {
-	s      *Store
-	cancel context.CancelFunc
-	every  time.Duration
-	wake   <-chan time.Time
-	lost   chan error
-	done   chan struct{}
+	cancel    context.CancelFunc
+	every     time.Duration
+	wake      <-chan time.Time
+	lost      chan error
+	done      chan struct{}
+	timeout   time.Duration
+	attempts  int
+	pause     time.Duration
+	ping      func(context.Context, heldConn) error
+	reconnect func(context.Context) (heldConn, error)
+	wait      func(context.Context, time.Duration) error
 
 	mu         sync.Mutex
-	conn       *sql.Conn
+	conn       heldConn
 	once       sync.Once
 	releaseErr error
 }
@@ -112,8 +142,11 @@ func (c *writerClaim) watch(ctx context.Context) {
 	}
 }
 
-// renew checks the held connection; if it dropped, it reconnects and takes
-// the lock again, or reports the loss.
+// renew checks the held connection; if it dropped, it closes it and
+// reconnects to take the lock again, or reports the loss. Each reconnect
+// attempt gets its own timeout so a ping that spent the whole check budget
+// does not leave no time to reacquire the lock; only another server holding
+// the lock or every attempt failing counts as a loss.
 func (c *writerClaim) renew(parent context.Context) error {
 	c.mu.Lock()
 	conn := c.conn
@@ -121,13 +154,14 @@ func (c *writerClaim) renew(parent context.Context) error {
 	if conn == nil {
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(parent, writerCheckTimeout)
-	defer cancel()
-	if err := conn.PingContext(ctx); err == nil {
+	pingCtx, cancelPing := context.WithTimeout(parent, c.timeout)
+	pingErr := c.ping(pingCtx, conn)
+	cancelPing()
+	if pingErr == nil {
 		return nil
 	}
 	if parent.Err() != nil {
-		return nil
+		return parent.Err()
 	}
 	c.mu.Lock()
 	if c.conn == conn {
@@ -135,21 +169,47 @@ func (c *writerClaim) renew(parent context.Context) error {
 	}
 	c.mu.Unlock()
 	closeErr := conn.Close()
-	newConn, err := c.s.takeWriterConn(ctx)
-	if err != nil {
-		if parent.Err() != nil {
+	var reconnectErr error
+	for attempt := 0; attempt < c.attempts; attempt++ {
+		if attempt > 0 {
+			if err := c.wait(parent, c.pause); err != nil {
+				return err
+			}
+		}
+		ctx, cancel := context.WithTimeout(parent, c.timeout)
+		newConn, err := c.reconnect(ctx)
+		cancel()
+		if err == nil {
+			c.mu.Lock()
+			if parent.Err() != nil {
+				c.mu.Unlock()
+				return errors.Join(newConn.Close(), parent.Err())
+			}
+			c.conn = newConn
+			c.mu.Unlock()
 			return nil
 		}
-		return fmt.Errorf("lost the database writer lock: %w", errors.Join(closeErr, err))
+		if parent.Err() != nil {
+			return parent.Err()
+		}
+		reconnectErr = err
+		if kernel.Is(err, kernel.KindConflict) {
+			break // another server holds the lock; retrying cannot win it
+		}
 	}
-	c.mu.Lock()
-	if parent.Err() != nil {
-		c.mu.Unlock()
-		return errors.Join(newConn.Close())
+	return fmt.Errorf("lost the database writer lock: %w", errors.Join(closeErr, reconnectErr))
+}
+
+// sleepContext waits for d or until ctx ends.
+func sleepContext(ctx context.Context, d time.Duration) error {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.C:
+		return nil
 	}
-	c.conn = newConn
-	c.mu.Unlock()
-	return nil
 }
 
 // release stops the watch, unlocks the held connection and closes it.
