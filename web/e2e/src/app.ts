@@ -54,10 +54,13 @@ export class App {
     const { client } = this.cadenza.owner;
     const m = (await client.call("machines")).machines.find((x) => x.name === machine);
     if (!m) throw new Error(`no machine ${machine}`);
-    const g = await client.call("grant-add", { body: { artifact_id: this.id(key), scope: "machine", subject_id: m.id } });
+    await client.call("grant-add", { body: { artifact_id: this.id(key), scope: "machine", subject_id: m.id } });
     return async () => {
-      const left = (await client.call("grants")).grants.some((x) => x.id === g.grant);
-      if (left) await client.call("grant-remove", { params: { id: g.grant } });
+      // An Undo in the UI restores the grant with a new id, so clear every
+      // grant this artifact still has for the machine, not just the first.
+      const { grants } = await client.call("grants");
+      const ours = grants.filter((x) => x.artifact_id === this.id(key) && x.scope === "machine" && x.subject_id === m.id);
+      for (const x of ours) await client.call("grant-remove", { params: { id: x.id } });
     };
   }
 
