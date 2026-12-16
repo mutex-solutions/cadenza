@@ -116,16 +116,16 @@ func Restore(ctx context.Context, src, path string, want int64, force bool) erro
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return fmt.Errorf("create the database folder: %w", err)
 	}
-	lock, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR, 0o600)
+	lock, err := lockDatabaseFile(path)
 	if err != nil {
-		return fmt.Errorf("claim the database: %w", err)
+		return err
 	}
-	defer lock.Close()
-	if err := lockFile(lock); errors.Is(err, errLocked) {
-		return sqlstore.OtherWriterError()
-	} else if err != nil {
-		return fmt.Errorf("claim the database: %w", err)
-	}
+	lockOwned := true
+	defer func() {
+		if lockOwned {
+			lock.Close()
+		}
+	}()
 	if fi, err := os.Stat(path); err == nil && fi.Size() > 0 {
 		if !force {
 			return kernel.Conflict("a database already exists at %s", path).
@@ -142,7 +142,8 @@ func Restore(ctx context.Context, src, path string, want int64, force bool) erro
 	if err := os.Rename(tmp, path); err != nil {
 		return errors.Join(fmt.Errorf("put the database in place: %w", err), os.Remove(tmp))
 	}
-	st, err := Open(ctx, path)
+	st, err := openWrapped(ctx, path, nil, nil, lock)
+	lockOwned = false // openWrapped owns the lock now, even if it failed
 	if err != nil {
 		return fmt.Errorf("migrate the restored database: %w", err)
 	}

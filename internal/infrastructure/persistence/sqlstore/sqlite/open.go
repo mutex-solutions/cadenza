@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/url"
+	"os"
 	"runtime"
 	"strconv"
 	"strings"
@@ -40,22 +41,53 @@ func Open(ctx context.Context, path string) (*Store, error) {
 // count queries this way) and log for background upkeep (default
 // slog.Default()). A nil wrap is the plain driver.
 func OpenWrapped(ctx context.Context, path string, wrap sqlstore.DriverWrapper, log *slog.Logger) (*Store, error) {
+	return openWrapped(ctx, path, wrap, log, nil)
+}
+
+// openWrapped is OpenWrapped taking ownership of held, an already locked
+// database lock file (used by Restore). It takes the writer lock before
+// migrations so a second server is refused before it can touch the schema.
+func openWrapped(ctx context.Context, path string, wrap sqlstore.DriverWrapper, log *slog.Logger, held *os.File) (*Store, error) {
 	if log == nil {
 		log = slog.Default()
 	}
 	pools, err := openPools(ctx, path, wrap, log)
 	if err != nil {
+		if held != nil {
+			err = errors.Join(err, held.Close())
+		}
 		return nil, fmt.Errorf("open sqlite: %w", err)
 	}
 	if err := pools.Ping(ctx); err != nil {
+		if held != nil {
+			err = errors.Join(err, held.Close())
+		}
 		pools.Close()
 		return nil, fmt.Errorf("open sqlite: %w", err)
 	}
-	if err := sqlstore.Migrate(ctx, pools.Write, "sqlite"); err != nil {
-		pools.Close()
-		return nil, err
+	s := &Store{p: pools, q: db.New(pools)}
+	if path != ":memory:" {
+		lock := held
+		if lock == nil {
+			filePath, err := s.filePath(ctx)
+			if err != nil {
+				return nil, errors.Join(err, pools.Close())
+			}
+			if filePath != "" {
+				lock, err = lockDatabaseFile(filePath)
+				if err != nil {
+					return nil, errors.Join(err, pools.Close())
+				}
+			}
+		}
+		if lock != nil {
+			s.writerFence = &openWriterFence{file: lock}
+		}
 	}
-	return &Store{p: pools, q: db.New(pools)}, nil
+	if err := sqlstore.Migrate(ctx, pools.Write, "sqlite"); err != nil {
+		return nil, errors.Join(err, s.Close())
+	}
+	return s, nil
 }
 
 // openPools opens the writer, the readers and the checkpointer of a file,
