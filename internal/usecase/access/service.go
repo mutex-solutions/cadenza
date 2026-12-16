@@ -3,6 +3,7 @@ package access
 import (
 	"context"
 	"strings"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
@@ -76,8 +77,15 @@ func (s *Service) HasOwner(ctx context.Context) (bool, error) {
 	return err == nil, err
 }
 
+// OwnerAlreadySet is the Conflict error when an owner exists already.
+func OwnerAlreadySet() error {
+	return kernel.Conflict("the owner password is already set").
+		WithFix("log in, or reset it with `cadenza-server owner reset-password`")
+}
+
 // Setup creates the owner with a password. It fails once an owner exists, so
-// it is only usable on a fresh server.
+// it is only usable on a fresh server. Its transaction inserts the singleton
+// owner before the account, so concurrent setups cannot both win.
 func (s *Service) Setup(ctx context.Context, password string) error {
 	if err := CheckPasswordRules(password); err != nil {
 		return err
@@ -85,7 +93,7 @@ func (s *Service) Setup(ctx context.Context, password string) error {
 	hash := HashPassword(password)
 	return s.store.InTx(ctx, func(r Repo) error {
 		if _, err := r.GetOwner(ctx); err == nil {
-			return kernel.Conflict("the owner password is already set").WithFix("log in, or reset it with `cadenza-server owner reset-password`")
+			return OwnerAlreadySet()
 		} else if !kernel.Is(err, kernel.KindNotFound) {
 			return err
 		}
@@ -94,11 +102,13 @@ func (s *Service) Setup(ctx context.Context, password string) error {
 }
 
 // newOwner makes the first account: the password owner and its account
-// with the owner role (package account reads it).
+// with the owner role (package account reads it). The singleton owner id is
+// the primary key, so a concurrent insert fails with a Conflict and rolls
+// back this transaction, account included.
 func (s *Service) newOwner(ctx context.Context, r Repo, hash string) error {
 	now := s.clock.Now()
-	o := &accessdomain.Owner{ID: kernel.OwnerID(kernel.NewID("o")), PasswordHash: hash, CreatedAt: now}
-	if err := r.SaveOwner(ctx, o); err != nil {
+	o := &accessdomain.Owner{ID: accessdomain.SingletonOwnerID, PasswordHash: hash, CreatedAt: now}
+	if err := r.CreateOwner(ctx, o); err != nil {
 		return err
 	}
 	return r.CreateSigninAccount(ctx, &Account{ID: o.ID, Role: AccountOwner, CreatedAt: now})
@@ -119,8 +129,7 @@ func (s *Service) ResetPassword(ctx context.Context, password string) error {
 		if err != nil {
 			return err
 		}
-		o.PasswordHash = hash
-		return r.SaveOwner(ctx, o)
+		return r.UpdateOwnerPassword(ctx, o.ID, hash)
 	})
 }
 
@@ -345,29 +354,48 @@ func (s *Service) MintSessionKey(ctx context.Context, machine *accessdomain.Prin
 	}
 	key := kernel.NewSecret(accessdomain.PrefixSession)
 	now := s.clock.Now()
-	var out SessionKeyOutput
-	err := s.store.InTx(ctx, func(r Repo) error {
-		as, err := r.GetAgentSessionByExternal(ctx, machine.MachineID, agent, ext)
-		switch {
-		case err == nil:
-			// A revoke committed since the read leaves nothing to rekey: the
-			// agent gets a new session, as after any revoke.
-			ok, err := r.RekeyAgentSession(ctx, Rekey{SessionID: as.ID, KeyHash: kernel.HashSecret(key), Cwd: clip(in.Cwd, 512),
-				Repo: clip(in.Repo, 512), At: now})
-			if err != nil || ok {
-				out = SessionKeyOutput{SessionID: as.ID, SessionKey: key}
-				return err
-			}
-		case !kernel.Is(err, kernel.KindNotFound):
+	m := mintAttempt{machine: machine, in: in, agent: agent, external: ext, key: key, now: now}
+	// Two first mints racing for one agent session id: the one that lost the
+	// insert retries and rekeys the winner's session, returning it.
+	err := s.store.InTx(ctx, func(r Repo) error { return m.attempt(ctx, r) })
+	if kernel.Is(err, kernel.KindConflict) {
+		err = s.store.InTx(ctx, func(r Repo) error { return m.attempt(ctx, r) })
+	}
+	return m.out, err
+}
+
+// mintAttempt is one MintSessionKey transaction; its out is the session it
+// returned.
+type mintAttempt struct {
+	machine  *accessdomain.Principal
+	in       SessionKeyInput
+	agent    string
+	external string
+	key      string
+	now      time.Time
+	out      SessionKeyOutput
+}
+
+func (m *mintAttempt) attempt(ctx context.Context, r Repo) error {
+	as, err := r.GetAgentSessionByExternal(ctx, m.machine.MachineID, m.agent, m.external)
+	switch {
+	case err == nil:
+		// A revoke committed since the read leaves nothing to rekey: the
+		// agent gets a new session, as after any revoke.
+		ok, err := r.RekeyAgentSession(ctx, Rekey{SessionID: as.ID, KeyHash: kernel.HashSecret(m.key), Cwd: clip(m.in.Cwd, 512),
+			Repo: clip(m.in.Repo, 512), At: m.now})
+		if err != nil || ok {
+			m.out = SessionKeyOutput{SessionID: as.ID, SessionKey: m.key}
 			return err
 		}
-		as = &accessdomain.AgentSession{ID: kernel.NewID("s"), Owner: machine.Owner, MachineID: machine.MachineID, Agent: agent,
-			ExternalID: ext, Cwd: clip(in.Cwd, 512), Repo: clip(in.Repo, 512), KeyHash: kernel.HashSecret(key),
-			CreatedAt: now, LastUsedAt: now}
-		out = SessionKeyOutput{SessionID: as.ID, SessionKey: key}
-		return r.CreateAgentSession(ctx, as)
-	})
-	return out, err
+	case !kernel.Is(err, kernel.KindNotFound):
+		return err
+	}
+	as = &accessdomain.AgentSession{ID: kernel.NewID("s"), Owner: m.machine.Owner, MachineID: m.machine.MachineID, Agent: m.agent,
+		ExternalID: m.external, Cwd: clip(m.in.Cwd, 512), Repo: clip(m.in.Repo, 512), KeyHash: kernel.HashSecret(m.key),
+		CreatedAt: m.now, LastUsedAt: m.now}
+	m.out = SessionKeyOutput{SessionID: as.ID, SessionKey: m.key}
+	return r.CreateAgentSession(ctx, as)
 }
 
 func clip(s string, n int) string {

@@ -239,6 +239,11 @@ func checkEnded(t *testing.T, s Store, svc raceServices, pairs []racePair, remov
 		if _, err := svc.access.Authenticate(ctx, p.sessionKey); !kernel.Is(err, kernel.KindUnauthorized) {
 			t.Fatalf("session %s's key works after the end: %v", p.sessionID, err)
 		}
+		if remove {
+			if set, err := s.Permission().GetArtifactSetting(ctx, owner, p.artifactID); err != nil || set.Rule.MachineID() != "" {
+				t.Fatalf("removed machine %s still named by a rule: %+v %v", p.machineID, set, err)
+			}
+		}
 	}
 	gs, err := s.Permission().ListGrants(ctx, owner, "")
 	must(t, err)

@@ -160,7 +160,7 @@ func testTransactions(t *testing.T, s Store) {
 		t.Fatal("rolled-back event was kept")
 	}
 	must(t, s.Access().InTx(ctx, func(tx access.Repo) error {
-		return tx.SaveOwner(ctx, &accessdomain.Owner{ID: owner, PasswordHash: "h", CreatedAt: t0})
+		return tx.CreateOwner(ctx, &accessdomain.Owner{ID: owner, PasswordHash: "h", CreatedAt: t0})
 	}))
 	if _, err := s.Access().GetOwner(ctx); err != nil {
 		t.Fatal("committed owner missing")

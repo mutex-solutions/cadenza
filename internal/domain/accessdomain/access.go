@@ -23,6 +23,10 @@ const (
 	TouchEvery        = time.Minute // how often last-used times are written
 )
 
+// SingletonOwnerID is the id of the owner first-run setup creates. It is the
+// primary key, so two concurrent setups insert the same row and only one wins.
+const SingletonOwnerID kernel.OwnerID = "o_owner"
+
 // Owner is the one person who owns this server.
 type Owner struct {
 	ID           kernel.OwnerID

@@ -14,9 +14,12 @@ func testAccess(t *testing.T, s Store) {
 	_, err := a.GetOwner(ctx)
 	wantNotFound(t, err)
 	o := &accessdomain.Owner{ID: owner, PasswordHash: "h1", CreatedAt: t0}
-	must(t, a.SaveOwner(ctx, o))
-	o.PasswordHash = "h2"
-	must(t, a.SaveOwner(ctx, o))
+	must(t, a.CreateOwner(ctx, o))
+	dup := &accessdomain.Owner{ID: owner, PasswordHash: "h2", CreatedAt: t0.Add(time.Minute)}
+	if err := a.CreateOwner(ctx, dup); !kernel.Is(err, kernel.KindConflict) {
+		t.Fatalf("a second owner must conflict and not overwrite: %v", err)
+	}
+	must(t, a.UpdateOwnerPassword(ctx, owner, "h2"))
 	got, err := a.GetOwner(ctx)
 	must(t, err)
 	if got.ID != owner || got.PasswordHash != "h2" || !got.CreatedAt.Equal(t0) {

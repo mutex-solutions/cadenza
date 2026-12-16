@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/sqlite/db"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
@@ -21,8 +22,17 @@ func (r *repo) GetOwner(ctx context.Context) (*accessdomain.Owner, error) {
 	return &accessdomain.Owner{ID: kernel.OwnerID(o.ID), PasswordHash: o.PasswordHash, CreatedAt: tm(o.CreatedAt)}, nil
 }
 
-func (r *repo) SaveOwner(ctx context.Context, o *accessdomain.Owner) error {
-	return wrap(r.q.UpsertOwner(ctx, db.UpsertOwnerParams{ID: string(o.ID), PasswordHash: o.PasswordHash, CreatedAt: ms(o.CreatedAt)}), "save owner")
+func (r *repo) CreateOwner(ctx context.Context, o *accessdomain.Owner) error {
+	err := r.q.CreateOwner(ctx, db.CreateOwnerParams{ID: string(o.ID), PasswordHash: o.PasswordHash, CreatedAt: ms(o.CreatedAt)})
+	if sqlstore.IsUniqueViolation(err) {
+		return access.OwnerAlreadySet()
+	}
+	return wrap(err, "create owner")
+}
+
+func (r *repo) UpdateOwnerPassword(ctx context.Context, id kernel.OwnerID, passwordHash string) error {
+	n, err := r.q.UpdateOwnerPassword(ctx, db.UpdateOwnerPasswordParams{ID: string(id), PasswordHash: passwordHash})
+	return oneRow(n, err, "owner", "update owner password")
 }
 
 func (r *repo) CreateWebSession(ctx context.Context, s *accessdomain.WebSession) error {
@@ -184,9 +194,13 @@ func (r *repo) GetAgentSession(ctx context.Context, owner kernel.OwnerID, id str
 }
 
 func (r *repo) CreateAgentSession(ctx context.Context, s *accessdomain.AgentSession) error {
-	return wrap(r.q.CreateAgentSession(ctx, db.CreateAgentSessionParams{ID: s.ID, OwnerID: string(s.Owner), MachineID: s.MachineID,
+	err := r.q.CreateAgentSession(ctx, db.CreateAgentSessionParams{ID: s.ID, OwnerID: string(s.Owner), MachineID: s.MachineID,
 		Agent: s.Agent, ExternalID: s.ExternalID, Cwd: s.Cwd, Repo: s.Repo, KeyHash: s.KeyHash, CreatedAt: ms(s.CreatedAt),
-		LastUsedAt: ms(s.LastUsedAt), RevokedAt: nullMS(s.RevokedAt)}), "create agent session")
+		LastUsedAt: ms(s.LastUsedAt), RevokedAt: nullMS(s.RevokedAt)})
+	if sqlstore.IsUniqueViolation(err) {
+		return kernel.Conflict("an agent session with this id exists already")
+	}
+	return wrap(err, "create agent session")
 }
 
 func (r *repo) TouchAgentSession(ctx context.Context, id string, at time.Time) error {

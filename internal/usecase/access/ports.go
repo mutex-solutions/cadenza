@@ -18,8 +18,13 @@ import (
 // machine isn't removed and the session isn't revoked, so no write can undo
 // a removal or a revoke committed after the read.
 type Repo interface {
-	GetOwner(ctx context.Context) (*accessdomain.Owner, error)  // the single owner
-	SaveOwner(ctx context.Context, o *accessdomain.Owner) error // insert or update
+	GetOwner(ctx context.Context) (*accessdomain.Owner, error) // the single owner
+	// CreateOwner inserts the singleton owner; a Conflict error if an owner
+	// exists already.
+	CreateOwner(ctx context.Context, o *accessdomain.Owner) error
+	// UpdateOwnerPassword changes the existing owner's password; NotFound if
+	// there is no owner.
+	UpdateOwnerPassword(ctx context.Context, id kernel.OwnerID, passwordHash string) error
 
 	// Web sessions of devices approved in Local mode (device approval).
 	CreateWebSession(ctx context.Context, s *accessdomain.WebSession) error
@@ -78,12 +83,14 @@ type Repo interface {
 	AppendEvent(ctx context.Context, e *eventlogdomain.Event) error
 }
 
-// EndedAccess is a grant removed or a request closed when its session ended.
+// EndedAccess is a grant removed, a request closed or a rule cleared when its
+// session or machine ended.
 type EndedAccess struct {
-	Kind       string // spec.EventAccessRevoked for a grant, spec.EventAccessDecided for a request
+	Kind string // spec.EventAccessRevoked for a grant, spec.EventAccessDecided for a request, spec.EventAccessChanged for a rule
+	// ArtifactID is the artifact whose access changed (ThreadID in the event).
 	ArtifactID string
-	RefID      string // the grant or request
-	SessionID  string // the session it was for; "" for a grant to a machine
+	RefID      string // the grant or request; the artifact for a rule
+	SessionID  string // the session it was for; "" for a grant to a machine or a rule
 }
 
 // Rekey is a new key for an agent session that resumed. An empty Cwd or Repo
