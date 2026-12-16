@@ -189,6 +189,22 @@ linters:
               desc: the CLI never links server contexts; shared values belong in internal/spec or internal/kernel
             - pkg: github.com/mutex-solutions/cadenza/internal/testkit
               desc: testkit is for tests only
+        no-cli-in-server:
+          # The server, its adapters and the shared MCP tools never link the
+          # CLI or its subpackages: pure rules live in internal/media/spec.
+          files:
+            - "**/internal/mcptools/**"
+            - "**/internal/adapters/**"
+            - "**/internal/usecase/**"
+            - "**/internal/infrastructure/**"
+            - "**/internal/domain/**"
+            - "**/internal/app/**"
+            - "!$test"
+          deny:
+            - pkg: github.com/mutex-solutions/cadenza/internal/cli
+              desc: the server never imports the CLI; use the pure packages
+            - pkg: github.com/mutex-solutions/cadenza/internal/cli/
+              desc: the server never imports the CLI's subpackages; use the pure packages
         bench:
           # The benchmarks (internal/bench, cmd/cadenza-bench) build the data
           # set through the contexts and run the server in process. They never

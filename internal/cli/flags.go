@@ -58,7 +58,8 @@ func parseFlags(args []string, valued, boolean []string) (*flags, error) {
 			}
 			f.values[name] = append(f.values[name], value)
 		default:
-			return nil, kernel.Invalid("unknown flag --%s", name).WithFix("run `cadenza help`")
+			return nil, kernel.Invalid("unknown flag --%s", name).
+				WithFix("run `cadenza help`; put -- before text that starts with -")
 		}
 	}
 	return f, nil

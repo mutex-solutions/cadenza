@@ -232,14 +232,14 @@ func prepareInline(path string, size, limit int64) (*Prepared, error) {
 		return nil, kernel.Internal(err, "cannot read %s", path)
 	}
 	p := &Prepared{Inline: true, Text: string(b)}
-	if found := ScanText(p.Text); len(found) > 0 {
-		p.Text = Redact(p.Text)
+	if found := media.ScanText(p.Text); len(found) > 0 {
+		p.Text = media.Redact(p.Text)
 		p.Warnings = append(p.Warnings, redactedWarning(filepath.Base(path), found))
 	}
 	return p, nil
 }
 
-func redactedWarning(name string, found []Finding) string {
+func redactedWarning(name string, found []media.Finding) string {
 	rules := make([]string, 0, len(found))
 	seen := map[string]bool{}
 	for _, f := range found {

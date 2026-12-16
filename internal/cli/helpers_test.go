@@ -97,13 +97,13 @@ func TestGitRemote(t *testing.T) {
 
 func TestSessionKeyPathIsSafe(t *testing.T) {
 	a := &App{ConfigDir: "/cfg", Getenv: func(string) string { return "" }}
-	p := a.sessionKeyPath("claude-code", "../../etc/passwd")
-	if filepath.Dir(p) != "/cfg/sessions" {
-		t.Fatalf("path escaped: %s", p)
+	p, err := a.sessionKeyPath("https://cadenza.test", "claude-code", "../../etc/passwd")
+	if err != nil || filepath.Dir(p) != "/cfg/sessions" {
+		t.Fatalf("path escaped: %s %v", p, err)
 	}
-	long := a.sessionKeyPath("x", string(make([]byte, 400)))
-	if len(filepath.Base(long)) > 200 {
-		t.Fatal("long ids must be shortened")
+	long, err := a.sessionKeyPath("https://cadenza.test", "x", string(make([]byte, 400)))
+	if err != nil || len(filepath.Base(long)) > 200 {
+		t.Fatalf("long ids must be shortened: %d %v", len(filepath.Base(long)), err)
 	}
 }
 

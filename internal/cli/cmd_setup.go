@@ -132,8 +132,11 @@ func (a *App) setupTargets(which string) ([]string, error) {
 	if slices.Contains(setupAgents, which) {
 		return []string{which}, nil
 	}
-	return nil, kernel.Invalid("unknown agent %q", which).
-		WithFix("use claude-code, codex, gemini or all; for other agents add %s to their instructions", a.guidePath())
+	fix := "use claude-code, codex, gemini or all"
+	if p := a.guidePath(); p != "" {
+		fix += "; for other agents add " + p + " to their instructions"
+	}
+	return nil, kernel.Invalid("unknown agent %q", which).WithFix("%s", fix)
 }
 
 // setupRemove forgets the installs for agents in dir (global when empty)
