@@ -4,7 +4,7 @@ import { createClient } from "../client.ts";
 import { memoryStorage } from "../storage.ts";
 import { fakeFetch, thread, threadView } from "../test/fakes.ts";
 import { SyncEngine } from "./SyncEngine.ts";
-import { installSyncTestClock } from "./test/fakeEventSource.ts";
+import { flush, installSyncTestClock } from "./test/fakeEventSource.ts";
 
 installSyncTestClock();
 
@@ -20,6 +20,32 @@ describe("SyncEngine saved copy", () => {
     await sync.clear();
     expect(storage.dump()["sync:v1"]).toBeUndefined();
     expect(sync.getState().inbox).toEqual([]);
+  });
+
+  it("ignores requests that finish after clear() so nothing repopulates the memory or saved copy", async () => {
+    let release: (() => void) | undefined;
+    const gate = new Promise<void>((r) => (release = r));
+    const f = fakeFetch({
+      "GET /v1/threads": async () => {
+        await gate;
+        return { body: { threads: [thread("old-account")] } };
+      },
+      "GET /v1/threads/a": async () => {
+        await gate;
+        return { body: threadView("a") };
+      },
+    });
+    const storage = memoryStorage({ "sync:v1": { v: 1, inbox: [thread("saved")], threads: {}, order: [], cursor: 1 } });
+    const sync = new SyncEngine({ client: createClient({ fetch: f.fetch }), storage, eventSource: null, pollMs: 1000 });
+    const inbox = sync.refreshInbox();
+    const one = sync.refreshThread("a");
+    await sync.clear();
+    release?.();
+    await Promise.all([inbox, one]);
+    await flush(10);
+    expect(sync.getState().inbox).toEqual([]);
+    expect(sync.getState().threads).toEqual({});
+    expect(storage.dump()["sync:v1"]).toBeUndefined();
   });
 
   it("keeps only the most recent threads in the copy", async () => {

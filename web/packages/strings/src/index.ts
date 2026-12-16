@@ -11,6 +11,8 @@ export const S = {
     skip: "Skip to content",
     notFound: (path: string) => `There's no page at ${path}.`,
     goLibrary: "Go to the library",
+    loadFailed: "This page didn't load. Check your connection, then reload.",
+    reload: "Reload",
   },
   library: {
     title: "Library",
