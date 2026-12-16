@@ -143,7 +143,7 @@ func TestPostCooldownAndFinished(t *testing.T) {
 		t.Fatalf("a post after the cooldown notifies, got %d", n)
 	}
 	// The owner's own status changes never notify; the agent finishing does.
-	if err := e.Library.SetThreadStatus(ctx, owner, show.ThreadID, librarydomain.ThreadApproved); err != nil {
+	if err := e.Library.SetThreadStatus(ctx, owner, show.ThreadID, library.ThreadStatusInput{Status: librarydomain.ThreadApproved}); err != nil {
 		t.Fatal(err)
 	}
 	if err := e.Library.Done(ctx, a, show.ThreadID, ""); err != nil {

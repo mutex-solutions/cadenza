@@ -1,6 +1,6 @@
 /** Push registration for one source, including automatic relay-handle renewal. */
 import { RELAY_HANDLE_RENEW_BEFORE_MS, RELAY_HANDLE_TTL_MS, relayDeviceToken, relayHandleRequest, type PhoneOS } from "@cadenza/app-state";
-import type { Client } from "@cadenza/app-transport";
+import { ApiError, type Client } from "@cadenza/app-transport";
 import type { PushConfig } from "@cadenza/app-transport/api";
 import { choosePushRoute, type PushRoute } from "./push";
 
@@ -139,7 +139,11 @@ export function disablePushRegistration(d: Pick<PushRegistrationDeps, "client" |
 async function disablePushRegistrationNow(d: Pick<PushRegistrationDeps, "client" | "devices">): Promise<void> {
   const registration = await d.devices.get();
   if (!registration) return;
-  await d.client.call("device-remove", { params: { id: registration.deviceId } });
+  try {
+    await d.client.call("device-remove", { params: { id: registration.deviceId } });
+  } catch (err) {
+    if (!(err instanceof ApiError && (err.status === 404 || err.kind === "not_found"))) throw err;
+  }
   await d.devices.clear();
 }
 

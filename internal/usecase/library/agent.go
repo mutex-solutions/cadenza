@@ -87,16 +87,62 @@ func (s *Service) postIn(ctx context.Context, r Repo, rec *recorder, a Actor, pl
 		return ShowOutput{}, err
 	}
 	out := ShowOutput{ThreadID: t.ID, PostID: post.ID, URL: s.threadURL(t.ID)}
-	if pl.question == nil {
-		return out, nil
+	var asked *Question
+	if pl.question != nil {
+		q, err := s.newQuestion(ctx, r, rec, a, t, questionSpec{postID: post.ID, text: pl.question.Text, choices: pl.question.Choices,
+			waiting: true, review: pl.question.Review, notify: pl.in.Notify, retryID: "post:" + pl.in.RetryID, at: now})
+		if err != nil {
+			return ShowOutput{}, err
+		}
+		asked = q
+		out.QuestionID = q.ID
 	}
-	q, err := s.newQuestion(ctx, r, rec, a, t, questionSpec{postID: post.ID, text: pl.question.Text, choices: pl.question.Choices,
-		waiting: true, review: pl.question.Review, notify: pl.in.Notify, retryID: "post:" + pl.in.RetryID, at: now})
-	if err != nil {
+	var replacement *Question
+	if asked != nil && asked.Review {
+		replacement = asked
+	}
+	if err := s.closeEarlierReviews(ctx, r, rec, a, t, earlierReviews{postID: post.ID, replacement: replacement, now: now}); err != nil {
 		return ShowOutput{}, err
 	}
-	out.QuestionID = q.ID
 	return out, nil
+}
+
+type earlierReviews struct {
+	postID      string
+	replacement *Question
+	now         time.Time
+}
+
+// closeEarlierReviews closes open reviews from older rounds so they cannot
+// stay open forever after a newer round; with a new review question they
+// point at it, otherwise they are dismissed.
+func (s *Service) closeEarlierReviews(ctx context.Context, r Repo, rec *recorder, a Actor, t *Thread, in earlierReviews) error {
+	qs, err := r.ListQuestions(ctx, a.Owner, t.ID)
+	if err != nil {
+		return err
+	}
+	for i := range qs {
+		q := &qs[i]
+		if !q.Open() || !q.Review || q.PostID == in.postID {
+			continue
+		}
+		if in.replacement != nil {
+			if err := s.replace(ctx, r, rec, a, q, in.replacement); err != nil {
+				return err
+			}
+			continue
+		}
+		if err := q.Dismiss(in.now); err != nil {
+			return err
+		}
+		if err := r.CloseQuestion(ctx, q); err != nil {
+			return err
+		}
+		if _, err := rec.add(ctx, s.event(a, eventlogdomain.EventQuestionChanged, t.ID, q.ID, in.now)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // checkShow checks a post's fields before anything is looked up.

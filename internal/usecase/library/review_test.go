@@ -295,3 +295,35 @@ func TestConcurrentReviewAnswersOnlyOneWins(t *testing.T) {
 		checkReviewAnswer(t, f, out.ThreadID, want)
 	}
 }
+
+// Approving through the thread status also rejects an older round when the
+// caller names it, and accepts the latest round (or an omitted post id).
+func TestThreadStatusApprovalChecksRound(t *testing.T) {
+	f := setup(t)
+	first, err := f.Library.Show(ctx, f.a, library.ShowInput{Title: "Checkout", RetryID: "r1", Review: true,
+		Attachments: []library.AttachmentInput{f.progress(t)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := f.Library.Show(ctx, f.a, library.ShowInput{ThreadID: first.ThreadID, Title: "Checkout v2", RetryID: "r2",
+		Attachments: []library.AttachmentInput{f.progress(t)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Library.SetThreadStatus(ctx, f.owner, first.ThreadID, library.ThreadStatusInput{
+		Status: librarydomain.ThreadApproved, PostID: first.PostID}); !kernel.Is(err, kernel.KindConflict) {
+		t.Fatalf("approving an older round by status: want conflict, got %v", err)
+	}
+	if err := f.Library.SetThreadStatus(ctx, f.owner, first.ThreadID, library.ThreadStatusInput{
+		Status: librarydomain.ThreadApproved, PostID: second.PostID}); err != nil {
+		t.Fatalf("approving the latest round by status: %v", err)
+	}
+	if err := f.Library.SetThreadStatus(ctx, f.owner, first.ThreadID, library.ThreadStatusInput{
+		Status: librarydomain.ThreadActive}); err != nil {
+		t.Fatalf("reopening: %v", err)
+	}
+	if err := f.Library.SetThreadStatus(ctx, f.owner, first.ThreadID, library.ThreadStatusInput{
+		Status: librarydomain.ThreadApproved}); err != nil {
+		t.Fatalf("approving without a post id: %v", err)
+	}
+}

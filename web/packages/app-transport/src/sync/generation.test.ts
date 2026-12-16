@@ -4,7 +4,7 @@ import { createClient } from "../client.ts";
 import { memoryStorage, type KV } from "../storage.ts";
 import { fakeFetch, thread, threadView } from "../test/fakes.ts";
 import { SyncEngine } from "./SyncEngine.ts";
-import { flush, installSyncTestClock } from "./test/fakeEventSource.ts";
+import { FakeES, ev, flush, installSyncTestClock } from "./test/fakeEventSource.ts";
 
 installSyncTestClock();
 
@@ -109,6 +109,76 @@ describe("SyncEngine response generations", () => {
     await flush(10);
     expect(sync.getState().threads.t1!.thread.updated_at).toBe(1);
     expect(stored(storage).threads.t1!.thread.updated_at).toBe(1);
+    sync.stop();
+  });
+
+  it("does not count a discarded thread refresh as a completed reload", async () => {
+    let inboxCalls = 0;
+    const resolvers: ((res: { body: unknown }) => void)[] = [];
+    const f = fakeFetch({
+      "GET /v1/events": () => ({ body: { events: [], last: 1 } }),
+      "GET /v1/threads": () => {
+        inboxCalls++;
+        return { body: { threads: [thread("t1", 1)] } };
+      },
+      "GET /v1/threads/t1": () =>
+        new Promise<{ body: unknown }>((resolve) => {
+          resolvers.push(resolve);
+        }),
+    });
+    const storage = memoryStorage({ "sync:v1": structuredClone(savedView(1)) });
+    const sync = new SyncEngine({ client: createClient({ fetch: f.fetch }), storage, eventSource: (u) => new FakeES(u) });
+    await sync.start();
+    FakeES.last!.emit("open");
+    await flush(150);
+    expect(inboxCalls).toBe(1);
+    expect(resolvers).toHaveLength(1);
+
+    const manual = sync.refreshThread("t1");
+    await flush(0);
+    expect(resolvers).toHaveLength(2);
+    const [resolveReload, resolveManual] = resolvers;
+    if (!resolveReload || !resolveManual) throw new Error("both requests should be pending");
+    resolveManual({ body: threadView("t1", 3) });
+    await manual;
+    resolveReload({ body: threadView("t1", 2) });
+    await flush(10);
+    expect(sync.getState().threads.t1!.thread.updated_at).toBe(3);
+
+    // The reload retried because the older response was discarded, not counted ok.
+    await flush(350);
+    expect(inboxCalls).toBe(2);
+    expect(resolvers).toHaveLength(3);
+    const resolveRetried = resolvers[2];
+    if (!resolveRetried) throw new Error("retry should be pending");
+    resolveRetried({ body: threadView("t1", 3) });
+    await flush(10);
+    sync.stop();
+  });
+
+  it("does not fail an in-flight initialization when a change arrives", async () => {
+    let inboxCalls = 0;
+    let resolveInbox!: (res: { body: unknown }) => void;
+    const f = fakeFetch({
+      "GET /v1/events": () => ({ body: { events: [], last: 1 } }),
+      "GET /v1/threads": () => {
+        inboxCalls++;
+        return new Promise<{ body: unknown }>((resolve) => {
+          resolveInbox = resolve;
+        });
+      },
+    });
+    const sync = new SyncEngine({ client: createClient({ fetch: f.fetch }), storage: memoryStorage(), eventSource: (u) => new FakeES(u) });
+    await sync.start();
+    FakeES.last!.emit("open");
+    await flush(150);
+    expect(inboxCalls).toBe(1);
+    FakeES.last!.emit("change", ev(2, "post.added"));
+    resolveInbox({ body: { threads: [thread("t1", 1)] } });
+    await flush(10);
+    expect(sync.getState().ready).toBe(true);
+    expect(sync.getState().inbox.map((t) => t.id)).toEqual(["t1"]);
+    expect(inboxCalls).toBe(1);
     sync.stop();
   });
 });

@@ -19,6 +19,11 @@ func AnswerInputFromSpec(v spec.AnswerInput) library.AnswerInput {
 	return library.AnswerInput(v)
 }
 
+// ThreadStatusInputFromSpec converts the contract's ThreadStatusInput to the use case's.
+func ThreadStatusInputFromSpec(v spec.ThreadStatusInput) library.ThreadStatusInput {
+	return library.ThreadStatusInput(v)
+}
+
 // ArtifactContentToSpec converts the use case's ArtifactContent to the contract's.
 func ArtifactContentToSpec(v library.ArtifactContent) spec.ArtifactContent {
 	return spec.ArtifactContent{

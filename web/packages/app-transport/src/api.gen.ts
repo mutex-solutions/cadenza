@@ -1313,6 +1313,7 @@ export interface ThreadList {
 
 export interface ThreadStatusInput {
   status: string;
+  post_id?: string;
 }
 
 export interface ThreadSummary {

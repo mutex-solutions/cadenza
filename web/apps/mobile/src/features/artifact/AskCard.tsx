@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { agentLabel, timeAgo } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
@@ -25,6 +25,7 @@ export function AskCard(props: { q: QuestionView; agent: string; onDone: () => v
   const [changes, setChanges] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [openedRound, setOpenedRound] = useState<string | undefined>(q.post_id || props.latestPostId);
 
   async function send(body: { choice?: string; text?: string; verdict?: string; post_id?: string }, done: string) {
     setBusy(true);
@@ -43,9 +44,27 @@ export function AskCard(props: { q: QuestionView; agent: string; onDone: () => v
     }
   }
 
+  useEffect(() => {
+    if (!openedRound && props.latestPostId) setOpenedRound(props.latestPostId);
+  }, [openedRound, props.latestPostId]);
+
+  async function dismiss() {
+    setBusy(true);
+    setError("");
+    try {
+      await client.call("dismiss", { params: { id: q.id } });
+      props.onDone();
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const text = note.trim() || undefined;
-  const stale = !!q.review && !!q.post_id && !!props.latestPostId && q.post_id !== props.latestPostId;
-  const round = q.post_id ? { post_id: q.post_id } : {};
+  const selectedPostId = q.post_id || openedRound || props.latestPostId;
+  const stale = !!q.review && !!selectedPostId && !!props.latestPostId && selectedPostId !== props.latestPostId;
+  const round = selectedPostId ? { post_id: selectedPostId } : {};
   return (
     <View testID="ask-card" style={[styles.card, { backgroundColor: colors.accentSoft, borderLeftColor: colors.accent }]}>
       <Text style={[styles.who, { color: colors.accentInk }]}>
@@ -86,27 +105,30 @@ export function AskCard(props: { q: QuestionView; agent: string; onDone: () => v
       {error ? <Text style={[styles.error, { color: colors.danger }]}>{error}</Text> : null}
       <View style={styles.actions}>
         {q.review ? (
-          changes ? (
-            <CardButton
-              label={S.artifact.send}
-              primary
-              busy={busy}
-              disabled={!text || stale}
-              onPress={() => send({ verdict: "request_changes", text, ...round }, S.artifact.changesAskedFor)}
-            />
-          ) : (
-            <>
-              <CardButton testID="ask-changes" label={S.artifact.askForChanges} disabled={stale} onPress={() => setChanges(true)} />
+          <>
+            {stale ? <CardButton testID="dismiss-review" label={S.artifact.dismiss} onPress={() => void dismiss()} busy={busy} /> : null}
+            {changes ? (
               <CardButton
-                testID="approve"
-                label={S.artifact.approve}
+                label={S.artifact.send}
                 primary
                 busy={busy}
-                disabled={stale}
-                onPress={() => send({ verdict: "approve", ...round }, `Approved. Sent to ${agentLabel(props.agent)}`)}
+                disabled={!text || stale}
+                onPress={() => send({ verdict: "request_changes", text, ...round }, S.artifact.askedForChanges)}
               />
-            </>
-          )
+            ) : (
+              <>
+                <CardButton testID="ask-changes" label={S.artifact.askForChanges} disabled={stale} onPress={() => setChanges(true)} />
+                <CardButton
+                  testID="approve"
+                  label={S.artifact.approve}
+                  primary
+                  busy={busy}
+                  disabled={stale}
+                  onPress={() => send({ verdict: "approve", ...round }, `Approved. Sent to ${agentLabel(props.agent)}`)}
+                />
+              </>
+            )}
+          </>
         ) : (
           <CardButton
             testID="send-answer"

@@ -95,6 +95,9 @@ type ReplyOutput struct {
 // ThreadStatusInput sets a thread's status.
 type ThreadStatusInput struct {
 	Status string `json:"status"` // approved, archived, active
+	// PostID is the round being approved; approving checks it is still the
+	// thread's latest post when it is given.
+	PostID string `json:"post_id,omitempty"`
 }
 
 // Event is one numbered change (plan D15).

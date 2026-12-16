@@ -90,3 +90,11 @@ type ReplyInput struct {
 type ReplyOutput struct {
 	ReplyID string `json:"reply"`
 }
+
+// ThreadStatusInput sets a thread's status.
+type ThreadStatusInput struct {
+	Status string `json:"status"`
+	// PostID is the round being approved; approving checks it is still the
+	// thread's latest post when it is given.
+	PostID string `json:"post_id,omitempty"`
+}

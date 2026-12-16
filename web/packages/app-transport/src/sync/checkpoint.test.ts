@@ -195,4 +195,85 @@ describe("SyncEngine checkpoint", () => {
     expect(t.calls()).toBe(2);
     t.sync.stop();
   });
+
+  it("resets the cursor to the checkpoint on restart when no saved copy exists", async () => {
+    let failThread = false;
+    let version = 1;
+    let threadCalls = 0;
+    const f = fakeFetch({
+      "GET /v1/events": (c) => {
+        const after = Number(new URL(c.url, "http://x").searchParams.get("after"));
+        if (after === 0) return { body: { events: [], last: 1 } };
+        const events = after < 2 ? [ev(2, "question.asked", "t1")] : [];
+        return { body: { events, last: 2 } };
+      },
+      "GET /v1/threads": () => {
+        if (failThread) throw new TypeError("offline");
+        return { body: { threads: [thread("t1", version)] } };
+      },
+      "GET /v1/threads/t1": () => {
+        threadCalls++;
+        if (failThread) throw new TypeError("offline");
+        return { body: threadView("t1", version) };
+      },
+    });
+    const storage: KV = {
+      get: async () => undefined,
+      set: async () => {
+        throw new Error("storage unavailable");
+      },
+      delete: async () => undefined,
+    };
+    const client = createClient({ fetch: f.fetch });
+    const sync = new SyncEngine({ client, storage, eventSource: null, pollMs: 1000, debounceMs: 150 });
+    await sync.start();
+    await flush(10);
+    await sync.refreshThread("t1");
+    expect(sync.getState().threads.t1!.thread.updated_at).toBe(1);
+
+    failThread = true;
+    await flush(1000);
+    await flush(150);
+    expect(sync.getState().cursor).toBe(2);
+    expect(sync.getState().error?.offline).toBe(true);
+    sync.stop();
+
+    failThread = false;
+    version = 2;
+    await sync.start();
+    await flush(200);
+    expect(sync.getState().threads.t1!.thread.updated_at).toBe(2);
+    expect(threadCalls).toBeGreaterThanOrEqual(3);
+    sync.stop();
+  });
+
+  it("stops retrying a failed refresh when the server says unauthorized", async () => {
+    let inboxCalls = 0;
+    const f = fakeFetch({
+      "GET /v1/events": (c) => {
+        const after = Number(new URL(c.url, "http://x").searchParams.get("after"));
+        return { body: { events: [ev(2, "post.added")].filter((e) => e.seq > after), last: 2 } };
+      },
+      "GET /v1/threads": () => {
+        inboxCalls++;
+        return { status: 401, body: { error: { kind: "unauthorized", message: "Log in" } } };
+      },
+    });
+    const storage = memoryStorage({ "sync:v1": { v: 1, inbox: [], threads: {}, order: [], cursor: 1 } });
+    const sync = new SyncEngine({
+      client: createClient({ fetch: f.fetch }),
+      storage,
+      eventSource: null,
+      pollMs: 1_000_000,
+      debounceMs: 150,
+    });
+    await sync.start();
+    await flush(10);
+    await flush(150);
+    expect(inboxCalls).toBe(1);
+    await flush(120_000);
+    expect(inboxCalls).toBe(1);
+    expect(sync.getState().error?.unauthorized).toBe(true);
+    sync.stop();
+  });
 });

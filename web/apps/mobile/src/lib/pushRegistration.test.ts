@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { RELAY_HANDLE_RENEW_BEFORE_MS, RELAY_HANDLE_TTL_MS } from "@cadenza/app-state";
-import type { Client } from "@cadenza/app-transport";
+import { ApiError, type Client } from "@cadenza/app-transport";
 import {
   disablePushRegistration,
   enablePushNotifications,
@@ -295,6 +295,13 @@ describe("disablePushRegistration", () => {
     await disablePushRegistration(s.d);
     expect(s.calls).toEqual([]);
     expect(s.mem.clear).not.toHaveBeenCalled();
+  });
+
+  it("clears the registration when the device is already gone on the server", async () => {
+    const s = setup({ saved, answers: { "device-remove": new ApiError("not_found", "No such device", 404) } });
+    await expect(disablePushRegistration(s.d)).resolves.toBeUndefined();
+    expect(s.mem.clear).toHaveBeenCalledTimes(1);
+    expect(s.mem.current()).toBeNull();
   });
 });
 

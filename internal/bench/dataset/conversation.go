@@ -82,9 +82,9 @@ func (b *builder) finish(ctx context.Context, a library.Actor, threadID string) 
 	var err error
 	switch r := b.c.rng.Float64(); {
 	case r < 0.20:
-		err = b.s.library.SetThreadStatus(ctx, b.owner, threadID, librarydomain.ThreadArchived)
+		err = b.s.library.SetThreadStatus(ctx, b.owner, threadID, library.ThreadStatusInput{Status: librarydomain.ThreadArchived})
 	case r < 0.45:
-		err = b.s.library.SetThreadStatus(ctx, b.owner, threadID, librarydomain.ThreadApproved)
+		err = b.s.library.SetThreadStatus(ctx, b.owner, threadID, library.ThreadStatusInput{Status: librarydomain.ThreadApproved})
 	case r < 0.60:
 		err = b.s.library.Done(ctx, a, threadID, "All done.")
 	}

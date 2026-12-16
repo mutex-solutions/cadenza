@@ -3,6 +3,9 @@ import { Debouncer } from "./debouncer.ts";
 
 const MAX_RETRY_MS = 60_000;
 
+/** What a refresh attempt told the queue to do next. */
+export type RefreshResult = "ok" | "retry" | "stop" | "stale";
+
 export class RefreshQueue {
   private pending = new Map<string, number>();
   private timers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -23,8 +26,8 @@ export class RefreshQueue {
     return this.pending.size === 0;
   }
 
-  /** Queues work under key after the debounce delay; a newer schedule replaces the old one. */
-  schedule(key: string, work: () => Promise<boolean>): void {
+  /** Queues work under key after the debounce delay; a newer schedule replaces the old one and its backoff. */
+  schedule(key: string, work: () => Promise<RefreshResult>): void {
     const token = ++this.version;
     this.pending.set(key, token);
     this.clearRetry(key);
@@ -49,24 +52,31 @@ export class RefreshQueue {
     this.cancel();
   }
 
-  private async run(key: string, token: number, work: () => Promise<boolean>): Promise<void> {
-    this.clearRetry(key);
-    let ok = false;
+  private async run(key: string, token: number, work: () => Promise<RefreshResult>): Promise<void> {
+    let result: RefreshResult = "retry";
     try {
-      ok = await work();
+      result = await work();
     } catch {
-      ok = false;
+      result = "retry";
     }
-    if (ok) {
-      if (this.pending.get(key) === token) this.pending.delete(key);
-      this.clearRetry(key);
-      this.onDone();
-    } else if (this.isRunning() && this.pending.get(key) === token) {
-      this.scheduleRetry(key, token, work);
+    const current = this.pending.get(key) === token;
+    if (result === "ok") {
+      if (current) {
+        this.pending.delete(key);
+        this.clearRetry(key);
+        this.onDone();
+      } else if (!this.pending.has(key)) {
+        this.clearRetry(key);
+        this.onDone();
+      }
+      return;
     }
+    if (!this.isRunning() || !current) return;
+    if (result === "retry") this.scheduleRetry(key, token, work);
+    else this.clearRetry(key);
   }
 
-  private scheduleRetry(key: string, token: number, work: () => Promise<boolean>): void {
+  private scheduleRetry(key: string, token: number, work: () => Promise<RefreshResult>): void {
     if (this.timers.has(key)) return;
     const attempt = (this.attempts.get(key) ?? 0) + 1;
     this.attempts.set(key, attempt);

@@ -130,7 +130,7 @@ func (s *Service) requireLatestPost(ctx context.Context, r Repo, owner kernel.Ow
 	}
 	if p.Seq != t.NextSeq-1 {
 		return kernel.Conflict("a newer round arrived; review it before approving or asking for changes").
-			WithFix("open the latest round and review that")
+			WithFix("open the latest round and review its card, or ask the agent to post a new review")
 	}
 	return nil
 }

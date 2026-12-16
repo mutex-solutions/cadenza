@@ -249,9 +249,26 @@ func (s *Service) MarkRead(ctx context.Context, owner kernel.OwnerID, id string)
 }
 
 // SetThreadStatus approves, archives or reopens a thread.
-func (s *Service) SetThreadStatus(ctx context.Context, owner kernel.OwnerID, id, status string) error {
-	return s.ownerChange(ctx, owner, id, eventlogdomain.EventThreadStatus, func(t *Thread, now time.Time) (bool, error) {
-		return true, t.SetStatus(status, now)
+func (s *Service) SetThreadStatus(ctx context.Context, owner kernel.OwnerID, id string, in ThreadStatusInput) error {
+	now := s.clock.Now()
+	return s.tx(ctx, func(r Repo, rec *recorder) error {
+		t, err := r.GetThreadForUpdate(ctx, owner, id)
+		if err != nil {
+			return err
+		}
+		if in.Status == librarydomain.ThreadApproved {
+			if err := s.requireLatestPost(ctx, r, owner, t, in.PostID); err != nil {
+				return err
+			}
+		}
+		if err := t.SetStatus(in.Status, now); err != nil {
+			return err
+		}
+		if err := r.UpdateThread(ctx, t); err != nil {
+			return err
+		}
+		_, err = rec.add(ctx, ownerEvent(owner, eventlogdomain.EventThreadStatus, t, t.ID, now))
+		return err
 	})
 }
 

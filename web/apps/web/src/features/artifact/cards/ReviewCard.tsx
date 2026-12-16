@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { agoText } from "@cadenza/app-state";
+import { S } from "@cadenza/strings";
 import type { QuestionView } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../../app/services.tsx";
@@ -10,21 +11,45 @@ import { WriteDialog } from "../WriteDialog.tsx";
 
 /**
  * The agent asked for your OK (cadenza post --review, R32): Approve (a) or
- * Change… (c), which asks what should change. Both have Undo.
+ * Change… (c), which asks what should change. Both have Undo. When a newer
+ * round arrives, verdicts are disabled and the stale card can be dismissed.
  */
-export function ReviewCard({ q, agent, keys, notify }: { q: QuestionView; agent: string; keys: boolean; notify: Notify }) {
+export function ReviewCard({
+  q,
+  agent,
+  keys,
+  notify,
+  latestPostId,
+}: {
+  q: QuestionView;
+  agent: string;
+  keys: boolean;
+  notify: Notify;
+  latestPostId?: string;
+}) {
   const { client } = useServices();
   const [changing, setChanging] = useState(false);
+  const [openedRound, setOpenedRound] = useState<string | undefined>(q.post_id || latestPostId);
+  useEffect(() => {
+    if (!openedRound && latestPostId) setOpenedRound(latestPostId);
+  }, [openedRound, latestPostId]);
+  const selectedPostId = q.post_id || openedRound || latestPostId;
+  const stale = !!selectedPostId && !!latestPostId && selectedPostId !== latestPostId;
+  const round = selectedPostId ? { post_id: selectedPostId } : {};
 
   const answer = useAction(async (verdict: "approve" | "request_changes", text?: string) => {
-    const out = await client.call("answer", { params: { id: q.id }, body: { verdict, text } });
+    const out = await client.call("answer", { params: { id: q.id }, body: { verdict, text, ...round } });
     notify.done(verdict === "approve" ? `Approved. Sent to ${agent}` : "Sent: what should change", async () => {
       await client.call("reply-take-back", { params: { id: out.reply } });
       notify.changed();
     });
   });
+  const dismiss = useAction(async () => {
+    await client.call("dismiss", { params: { id: q.id } });
+    notify.changed();
+  });
 
-  useKeys({ a: () => void answer.run("approve"), c: () => setChanging(true) }, keys && !changing);
+  useKeys({ a: () => void answer.run("approve"), c: () => setChanging(true) }, keys && !changing && !stale);
 
   return (
     <section className="cz-ask" aria-label={`${agent} wants your OK`} id={`ask-${q.id}`}>
@@ -33,21 +58,33 @@ export function ReviewCard({ q, agent, keys, notify }: { q: QuestionView; agent:
         <span className="cz-mono">{agoText(q.created_at)}</span>
       </div>
       <Html className="cz-ask-q" html={q.text_html} />
+      {stale ? (
+        <p className="cz-hint" role="status">
+          {S.artifact.staleReview}
+        </p>
+      ) : null}
       <div className="cz-send two">
-        <button type="button" className="cz-btn" onClick={() => setChanging(true)} disabled={answer.busy} aria-keyshortcuts="c">
+        <button type="button" className="cz-btn" onClick={() => setChanging(true)} disabled={answer.busy || stale} aria-keyshortcuts="c">
           Change…
         </button>
         <button
           type="button"
           className="cz-btn primary"
           onClick={() => void answer.run("approve")}
-          disabled={answer.busy}
+          disabled={answer.busy || stale}
           aria-keyshortcuts="a"
         >
           Approve
         </button>
       </div>
-      <ErrorText error={answer.error} />
+      {stale ? (
+        <div className="cz-more-acts">
+          <button type="button" onClick={() => void dismiss.run()} disabled={dismiss.busy}>
+            {S.artifact.dismiss}
+          </button>
+        </div>
+      ) : null}
+      <ErrorText error={answer.error ?? dismiss.error} />
       {changing && (
         <WriteDialog
           title="What should change?"
