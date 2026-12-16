@@ -60,7 +60,7 @@ func (s *Signin) SetEmail(ctx context.Context, account kernel.OwnerID, email str
 		if err := r.SetPendingAccountEmail(ctx, account, addr); err != nil {
 			return err
 		}
-		token, err = s.addStep(ctx, r, StepEmailVerify, account, "", emailVerifyData{Email: addr}, EmailVerifyTTL)
+		token, err = s.addVerifyStep(ctx, r, account, addr)
 		if err != nil {
 			return err
 		}
@@ -95,7 +95,7 @@ func (s *Signin) ResendVerification(ctx context.Context, account kernel.OwnerID)
 			return err
 		}
 		addr = acct.PendingEmail
-		token, err = s.addStep(ctx, r, StepEmailVerify, account, "", emailVerifyData{Email: addr}, EmailVerifyTTL)
+		token, err = s.addVerifyStep(ctx, r, account, addr)
 		return err
 	})
 	if err != nil {
@@ -151,6 +151,16 @@ func (s *Signin) checkVerifiedFree(ctx context.Context, r Repo, account kernel.O
 		return kernel.Conflict("another account uses this email").WithFix("use another address")
 	}
 	return nil
+}
+
+// addVerifyStep stores a verification step through r, so it commits with the
+// pending address it proves.
+func (s *Signin) addVerifyStep(ctx context.Context, r Repo, account kernel.OwnerID, addr string) (string, error) {
+	secret, st, err := s.makeStep(StepEmailVerify, account, "", emailVerifyData{Email: addr}, EmailVerifyTTL)
+	if err != nil {
+		return "", err
+	}
+	return secret, r.CreateStep(ctx, st)
 }
 
 func (s *Signin) takeVerifyStep(ctx context.Context, r Repo, token string, into *emailVerifyData) (*Step, error) {
