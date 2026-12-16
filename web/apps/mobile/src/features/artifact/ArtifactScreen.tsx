@@ -3,6 +3,7 @@ import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { statusLabel, timeAgo } from "@cadenza/app-state";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { PostWebView } from "./PostWebView";
+import { ReplyPanel } from "./reply/ReplyPanel";
 import { errorText, useApp, useSync } from "../../context";
 import type { HostPost } from "../../lib/bridge";
 import { MONO, useTheme } from "../../theme";
@@ -27,6 +28,7 @@ export function ArtifactScreen(props: {
   const { sync, serverUrl, files } = useApp();
   const view: ThreadView | undefined = useSync().threads[props.id];
   const [error, setError] = useState("");
+  const [panel, setPanel] = useState(false);
   const req = useArtifactRequests(props.id, view);
   useMarkRead(props.id, view);
 
@@ -45,7 +47,7 @@ export function ArtifactScreen(props: {
   const open = (view?.questions ?? []).filter((q) => q.status === "open");
   return (
     <View style={[styles.root, { backgroundColor: colors.bg }]}>
-      <ArtifactBar {...props.bar} view={view} onChanged={refresh} />
+      <ArtifactBar {...props.bar} view={view} onReply={() => setPanel(true)} onChanged={refresh} />
       {!t ? (
         <Text style={[styles.note, { color: error ? colors.danger : colors.muted }]}>{error || "Loading…"}</Text>
       ) : (
@@ -72,6 +74,7 @@ export function ArtifactScreen(props: {
             ))}
           </ScrollView>
           <PostWebView serverUrl={serverUrl} posts={posts} markers={markers} resolveFile={(sha) => files.get(sha)} />
+          {view ? <ReplyPanel view={view} visible={panel} onClose={() => setPanel(false)} onSent={refresh} /> : null}
         </>
       )}
     </View>

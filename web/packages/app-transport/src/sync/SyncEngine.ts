@@ -10,6 +10,10 @@ import type { EventSourceFactory, EventSourceLike, SyncOptions, SyncState } from
 const MAX_SSE_ERRORS = 3;
 const MAX_BACKOFF_MS = 60_000;
 
+function isNotFound(err: unknown): boolean {
+  return err instanceof ApiError && (err.status === 404 || err.kind === "not_found");
+}
+
 const EMPTY: SyncState = { ready: false, fromCache: false, inbox: [], threads: {}, cursor: 0, connection: "connecting" };
 
 /**
@@ -129,9 +133,24 @@ export class SyncEngine {
       this.persist();
       return view;
     } catch (err) {
-      this.fail(err);
+      if (isNotFound(err)) this.evictThread(id);
+      else this.fail(err);
       throw err;
     }
+  }
+
+  /** Drops a thread the server confirmed is gone from the cache, list and saved copy. */
+  private evictThread(id: string): void {
+    const known = !!this.state.threads[id] || this.state.inbox.some((t) => t.id === id) || this.order.includes(id);
+    this.pending.delete(`thread:${id}`);
+    if (!known) return;
+    const threads = { ...this.state.threads };
+    delete threads[id];
+    this.order = this.order.filter((x) => x !== id);
+    const inbox = this.state.inbox.filter((t) => t.id !== id);
+    this.set({ threads, inbox });
+    this.settle();
+    this.persist();
   }
 
   /** Fetches the inbox now; true when it arrived. */

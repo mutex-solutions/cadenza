@@ -8,7 +8,8 @@ signing are in `README.md`.
   connections, incoming shares and links.
 - `src/features/<feature>/`: library, artifact, settings, sources (sign-in,
   device approval), upload, links.
-  `features/artifact/` holds `PostWebView` (the viewer in a WebView).
+  `features/artifact/` holds `PostWebView` (the viewer in a WebView) and
+  `reply/` (the reply sheet).
 - `src/ui/`: small primitives, one per file (Button, Field, Sheet, Toast, …).
 - `src/lib/`: plain TypeScript with no React Native import (WebView bridge,
   layout and fold rules, source storage, push routing).

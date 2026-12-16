@@ -82,6 +82,7 @@ export const S = {
     unstar: "Unstar",
     share: "Share…",
     copyLink: "Copy link (only you can open it)",
+    reply: "Reply",
     whoCanRead: "Who can read",
     copyId: "Copy id",
     rename: "Rename",

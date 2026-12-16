@@ -83,19 +83,20 @@ export function Home(props: {
         <ArtifactScreen key={`${o.source}/${o.id}`} id={o.id} sourceName={name} bar={{ onBack: () => nav({ type: "pop" }), sidebar }} />
       </SourceScope>
     );
-    body =
-      side.canShow && shown ? (
-        <View style={styles.row}>
-          <View style={[{ width: side.width, borderRightColor: colors.line }, styles.side]}>{library(true)}</View>
-          {side.gap ? <View style={{ width: side.gap }} /> : null}
-          <View style={styles.fill}>{artifact}</View>
-        </View>
-      ) : (
-        <View style={styles.fill} {...(side.canShow ? wideSwipe.panHandlers : {})}>
-          {artifact}
-          {side.canShow ? null : <EdgeSwipe onSwipe={swipeOpen} />}
-        </View>
-      );
+    const split = side.canShow && shown;
+    body = (
+      <View style={[styles.fill, split && styles.row]} {...(side.canShow && !split ? wideSwipe.panHandlers : {})}>
+        {split ? (
+          <>
+            <View style={[{ width: side.width, borderRightColor: colors.line }, styles.side]}>{library(true)}</View>
+            {side.gap ? <View style={{ width: side.gap }} /> : null}
+          </>
+        ) : null}
+        {/* The artifact keeps one parent so toggling the sidebar or folding does not remount it and lose input. */}
+        <View style={styles.fill}>{artifact}</View>
+        {side.canShow ? null : <EdgeSwipe onSwipe={swipeOpen} />}
+      </View>
+    );
   }
 
   return (

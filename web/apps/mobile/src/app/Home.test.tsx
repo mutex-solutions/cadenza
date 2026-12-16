@@ -39,13 +39,20 @@ jest.mock("expo-clipboard", () => ({ setStringAsync: jest.fn(async () => true) }
 jest.mock("../native/files", () => ({ pickFiles: jest.fn(), takePhoto: jest.fn() }));
 jest.mock("../lib/fold", () => ({ sidebarFor: () => mockLayout }));
 function mockStub(name: string, shown: (p: StubProps) => boolean = () => true) {
-  const { Text } = jest.requireActual<typeof import("react-native")>("react-native");
-  const { useContext } = jest.requireActual<typeof import("react")>("react");
+  const { Text, TextInput } = jest.requireActual<typeof import("react-native")>("react-native");
+  const { useContext, useState } = jest.requireActual<typeof import("react")>("react");
   const { AppContext } = jest.requireActual<typeof import("../context")>("../context");
   return function Stub(p: StubProps) {
     const source = useContext(AppContext)?.sourceId;
+    const [draft, setDraft] = useState("");
     mockProps[p.sidebar ? `${name}:sidebar` : name] = p;
-    return shown(p) ? <Text>{[name, source, p.id, p.sourceName].filter(Boolean).join(" ")}</Text> : null;
+    if (!shown(p)) return null;
+    return (
+      <>
+        <Text>{[name, source, p.id, p.sourceName].filter(Boolean).join(" ")}</Text>
+        {name === "Artifact" ? <TextInput testID="artifact-input" value={draft} onChangeText={setDraft} /> : null}
+      </>
+    );
   };
 }
 jest.mock("../features/library/LibraryScreen", () => ({ LibraryScreen: mockStub("Library") }));
@@ -152,6 +159,18 @@ describe("Home", () => {
     expect(shell.nav).toHaveBeenCalledWith({ type: "pop" });
     await renderHome({ open: { source: WORK.id, id: "t2" }, sources: [HOME, WORK] });
     expect(screen.getByText("Artifact cadenza.work.example t2 Work")).toBeTruthy();
+  });
+
+  it("keeps the artifact's unsent input when the sidebar is toggled", async () => {
+    Object.assign(mockLayout, { canShow: true, width: 320, gap: 0 });
+    await renderHome({ open: { source: "cz.local", id: "t1" } });
+    await fireEvent.changeText(screen.getByTestId("artifact-input"), "half-written answer");
+    expect(screen.getByTestId("artifact-input").props.value).toBe("half-written answer");
+    await act(() => last("Artifact").bar.sidebar?.toggle());
+    expect(screen.getByText("Library")).toBeTruthy();
+    expect(screen.getByTestId("artifact-input").props.value).toBe("half-written answer");
+    await act(() => last("Artifact").bar.sidebar?.toggle());
+    expect(screen.getByTestId("artifact-input").props.value).toBe("half-written answer");
   });
 
   it("on a Fold shows the library beside the artifact when the sidebar is toggled", async () => {
