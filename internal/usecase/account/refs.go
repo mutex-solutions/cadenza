@@ -15,6 +15,8 @@ var refColumns = map[string]string{
 	"artifact_id": "threads",
 	"post_id":     "posts",
 	"question_id": "questions",
+	"reply_id":    "replies",
+	"grant_id":    "grants",
 	"session_id":  "agent_sessions",
 	"machine_id":  "machines",
 	"sha256":      "files",

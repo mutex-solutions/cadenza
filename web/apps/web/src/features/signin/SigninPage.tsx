@@ -16,6 +16,13 @@ export interface SigninProps {
   go?: (url: string) => void;
 }
 
+/** A relative path to come back to after signing in, or undefined. */
+function safeReturn(search: string): string | undefined {
+  const p = new URLSearchParams(search).get("return");
+  if (!p || !p.startsWith("/") || p.startsWith("//") || p.includes("://")) return undefined;
+  return p;
+}
+
 /** The sign-in page: passkey first, then company SSO, then the email link (ADR-0015). */
 export function SigninPage({ onDone, go = (u) => location.assign(u) }: SigninProps) {
   const { client } = useServices();
@@ -24,6 +31,7 @@ export function SigninPage({ onDone, go = (u) => location.assign(u) }: SigninPro
   const [loadError, setLoadError] = useState<unknown>(null);
   const [consenting, setConsenting] = useState(false);
   const callbackError = new URLSearchParams(location.search).get("error");
+  const returnTo = safeReturn(location.search);
   useEffect(() => {
     client.call("signin-methods").then(setMethods, setLoadError);
   }, [client]);
@@ -33,6 +41,10 @@ export function SigninPage({ onDone, go = (u) => location.assign(u) }: SigninPro
     // confirms, even when they just signed in themselves.
     if (appRequest(location.search)) {
       setConsenting(true);
+      return;
+    }
+    if (returnTo) {
+      go(returnTo);
       return;
     }
     onDone();
@@ -45,7 +57,8 @@ export function SigninPage({ onDone, go = (u) => location.assign(u) }: SigninPro
     finish();
   });
   const sso = useAction(async () => {
-    const out = await client.call("sso-start", { body: { return: "/" + location.search } });
+    const back = appRequest(location.search) ? "/signin" + location.search : (returnTo ?? "/signin");
+    const out = await client.call("sso-start", { body: { return: back } });
     go(out.url);
   });
 

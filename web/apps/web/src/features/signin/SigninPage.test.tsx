@@ -11,6 +11,7 @@ const methods = { passkey: true, email_link: true, password: false, sso: { name:
 afterEach(() => {
   vi.unstubAllGlobals();
   history.replaceState(null, "", "/");
+  sessionStorage.clear();
 });
 
 describe("sign-in page", () => {
@@ -60,15 +61,53 @@ describe("sign-in page", () => {
 
   it("goes to the provider for SSO, and SSO only hides the rest", async () => {
     const go = vi.fn();
-    const { services } = makeServices({
+    const { services, f } = makeServices({
       "GET /v1/auth/methods": () => ({ body: { ...methods, sso_only: true } }),
       "POST /v1/auth/sso/start": () => ({ body: { url: "https://id.acme.dev/auth?x" } }),
     });
     renderWith(<SigninPage onDone={() => {}} go={go} />, services);
     fireEvent.click(await screen.findByRole("button", { name: "Continue with Acme SSO" }));
     await waitFor(() => expect(go).toHaveBeenCalledWith("https://id.acme.dev/auth?x"));
+    expect(f.of("POST", "/v1/auth/sso/start")[0]!.body).toEqual({ return: "/signin" });
     expect(screen.queryByRole("button", { name: "Continue with a passkey" })).toBeNull();
     expect(screen.queryByLabelText("Email")).toBeNull();
+  });
+
+  it("keeps the app challenge across SSO so consent still appears", async () => {
+    history.replaceState(null, "", "/signin?app_challenge=ch&app_redirect=cadenza%3A%2F%2Fsignin");
+    const go = vi.fn();
+    const { services, f } = makeServices({
+      "GET /v1/auth/methods": () => ({ body: { ...methods, sso_only: true } }),
+      "POST /v1/auth/sso/start": () => ({ body: { url: "https://id.acme.dev/auth?x" } }),
+    });
+    renderWith(<SigninPage onDone={() => {}} go={go} />, services);
+    fireEvent.click(await screen.findByRole("button", { name: "Continue with Acme SSO" }));
+    await waitFor(() => expect(go).toHaveBeenCalledWith("https://id.acme.dev/auth?x"));
+    expect(f.of("POST", "/v1/auth/sso/start")[0]!.body).toEqual({
+      return: "/signin?app_challenge=ch&app_redirect=cadenza%3A%2F%2Fsignin",
+    });
+  });
+
+  it("returns to a safe return path after signing in, including through SSO", async () => {
+    history.replaceState(null, "", "/signin?return=%2Faccount%2Fverify-email");
+    const go = vi.fn();
+    const onDone = vi.fn();
+    const { services, f } = makeServices({
+      "GET /v1/auth/methods": () => ({ body: { ...methods, password: true } }),
+      "POST /v1/auth/login": () => ({ body: { token: "t" } }),
+      "POST /v1/auth/sso/start": () => ({ body: { url: "https://id.acme.dev/auth?x" } }),
+    });
+    const { unmount } = renderWith(<SigninPage onDone={onDone} go={go} />, services);
+    fireEvent.change(await screen.findByLabelText("Password"), { target: { value: "correct horse" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in with the password" }));
+    await waitFor(() => expect(go).toHaveBeenCalledWith("/account/verify-email"));
+    expect(onDone).not.toHaveBeenCalled();
+    unmount();
+    go.mockClear();
+    renderWith(<SigninPage onDone={onDone} go={go} />, services);
+    fireEvent.click(await screen.findByRole("button", { name: "Continue with Acme SSO" }));
+    await waitFor(() => expect(go).toHaveBeenCalledWith("https://id.acme.dev/auth?x"));
+    expect(f.of("POST", "/v1/auth/sso/start")[0]!.body).toEqual({ return: "/account/verify-email" });
   });
 
   it("shows the reason an SSO sign-in failed", async () => {
@@ -162,17 +201,32 @@ describe("email verification page", () => {
     expect(screen.getByRole("link", { name: "Back to Cadenza" })).toBeTruthy();
   });
 
-  it("asks a signed-out browser to sign in to the account being verified", async () => {
+  it("asks a signed-out browser to sign in to the account being verified, keeping the token and return path", async () => {
     history.replaceState(null, "", "/account/verify-email#token=tok1");
     const { services } = makeServices({
       "POST /v1/auth/email/verify": () => ({
         status: 401,
         body: { error: { kind: "unauthorized", message: "no credentials", fix: "sign in" } },
       }),
+      "GET /v1/me": () => ({
+        status: 401,
+        body: { error: { kind: "unauthorized", message: "whatever the server says" } },
+      }),
     });
     renderWith(<VerifyEmailPage />, services);
     expect(await screen.findByRole("heading", { name: "Sign in to verify your email" })).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Sign in" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Sign in" }).getAttribute("href")).toBe("/signin?return=%2Faccount%2Fverify-email");
+    expect(sessionStorage.getItem("cadenza.verifyEmailToken")).toBe("tok1");
     expect(screen.queryByText("no credentials")).toBeNull();
+  });
+
+  it("uses a token kept in sessionStorage after returning from sign-in, once", async () => {
+    sessionStorage.setItem("cadenza.verifyEmailToken", "tok9");
+    history.replaceState(null, "", "/account/verify-email");
+    const { services, f } = makeServices({ "POST /v1/auth/email/verify": () => ({ body: {} }) });
+    renderWith(<VerifyEmailPage />, services);
+    expect(await screen.findByRole("heading", { name: "Email verified" })).toBeTruthy();
+    expect(f.of("POST", "/v1/auth/email/verify")[0]!.body).toEqual({ token: "tok9" });
+    expect(sessionStorage.getItem("cadenza.verifyEmailToken")).toBeNull();
   });
 });

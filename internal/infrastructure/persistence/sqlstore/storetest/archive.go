@@ -117,6 +117,18 @@ func RoundTripAfterDelete(t *testing.T, from, to Store) {
 	thID := fillAccount(t, from)
 	th, err := from.Library().GetThread(ctx, owner, thID)
 	must(t, err)
+	replies, err := from.Library().ListReplies(ctx, owner, thID)
+	must(t, err)
+	if len(replies) == 0 {
+		t.Fatal("the fixture has no reply to link a grant to")
+	}
+	mID, sID := seed(t, from)
+	other := library.NewThread(library.Actor{Owner: owner, SessionID: sID, MachineID: mID}, "other", t0)
+	must(t, from.Library().CreateThread(ctx, other))
+	linked, err := permissiondomain.NewGrant(permissiondomain.GrantSpec{Owner: owner, ArtifactID: other.ID,
+		Scope: permissiondomain.ScopeMachine, SubjectID: mID, Origin: permissiondomain.OriginReply, ReplyID: replies[0].ID}, t0)
+	must(t, err)
+	must(t, from.Permission().CreateGrant(ctx, linked))
 	_, err = from.Library().EndArtifactAccess(ctx, owner, thID)
 	must(t, err)
 	must(t, from.Library().RemoveStars(ctx, thID))
@@ -125,6 +137,16 @@ func RoundTripAfterDelete(t *testing.T, from, to Store) {
 	for _, p := range before["posts"] {
 		if id, _ := p["thread_id"].(string); id == thID {
 			t.Fatal("the export kept a post of a deleted thread")
+		}
+	}
+	for _, rg := range before["reply_grants"] {
+		if id, _ := rg["reply_id"].(string); id == replies[0].ID {
+			t.Fatal("the export kept a reply grant linked to a deleted thread")
+		}
+	}
+	for _, g := range before["grants"] {
+		if id, _ := g["reply_id"].(string); id == replies[0].ID {
+			t.Fatal("the export kept a grant pointing at a deleted thread's reply")
 		}
 	}
 	must(t, to.Archive().ImportRows(ctx, mover, tablesOf(before)))

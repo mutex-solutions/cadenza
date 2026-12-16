@@ -4,6 +4,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -198,6 +199,8 @@ func TestAppCodeOnlyRedirectsToTheAppLinks(t *testing.T) {
 		"https://cadenza.test/a/t_1",
 		"https://cadenza.test/app/signin/extra",
 		"https://cadenza.test/app/signin/",
+		"https://cadenza.test/app%2Fsignin",
+		"https://cadenza.test/app%2fsignin?state=s",
 		"https://evil.example.com/app/signin",
 		"cadenza://elsewhere",
 		"cadenza://signin/extra",
@@ -308,5 +311,40 @@ func TestRefreshTokenReplayWithAnOlderTokenIsRefused(t *testing.T) {
 	wantKind(t, err, kernel.KindUnauthorized)
 	if k := e.logKinds(t); !slices.Contains(k, access.LogTokenReuse) {
 		t.Fatalf("reuse is in the security log: %v", k)
+	}
+}
+
+// Two concurrent attempts with the same old token both get the same
+// rotated tokens, and the device stays signed in.
+func TestConcurrentRefreshReplayGetsSameTokens(t *testing.T) {
+	e := newSigninEnv(t)
+	first := appSignIn(t, e)
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	outs := make([]access.AppTokenOutput, 2)
+	errs := make([]error, 2)
+	for i := range outs {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			outs[i], errs[i] = e.sg.AppToken(ctx, browser(), access.AppTokenInput{Grant: access.GrantRefresh, RefreshToken: first.RefreshToken})
+		}()
+	}
+	close(start)
+	wg.Wait()
+	for i, err := range errs {
+		if err != nil {
+			t.Fatalf("refresh %d: %v", i, err)
+		}
+	}
+	if outs[0] != outs[1] {
+		t.Fatalf("concurrent refreshes differed: %+v and %+v", outs[0], outs[1])
+	}
+	if _, err := e.Access.Authenticate(ctx, outs[0].AccessToken); err != nil {
+		t.Fatalf("the device stays signed in: %v", err)
+	}
+	if k := e.logKinds(t); slices.Contains(k, access.LogTokenReuse) {
+		t.Fatalf("a concurrent retry must not be logged as reuse: %v", k)
 	}
 }

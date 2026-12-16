@@ -23,6 +23,7 @@ type attempts struct {
 	clock  kernel.Clock
 	seen   map[string]window
 	failed map[string]failure
+	known  map[string]time.Time
 }
 
 type window struct {
@@ -31,7 +32,7 @@ type window struct {
 }
 
 func newAttempts(clock kernel.Clock) *attempts {
-	return &attempts{clock: clock, seen: map[string]window{}, failed: map[string]failure{}}
+	return &attempts{clock: clock, seen: map[string]window{}, failed: map[string]failure{}, known: map[string]time.Time{}}
 }
 
 // over reports whether key has reached limit in the current window.
@@ -42,26 +43,69 @@ func (a *attempts) over(key string, limit int) bool {
 	return w.n >= limit
 }
 
-// add counts one event for key. When the table is full it drops only
-// expired windows and leaves existing counters alone; a flood of new keys
-// must not wipe the limits already counted for everyone else.
+// add counts one event for key. When the table is full it drops expired
+// windows and then the oldest, so a flood of keys cannot make new limits
+// fail open.
 func (a *attempts) add(key string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	now := a.clock.Now()
-	if len(a.seen) >= maxTracked {
+	if _, exists := a.seen[key]; !exists && len(a.seen) >= maxTracked {
 		for k, w := range a.seen {
 			if now.Sub(w.start) >= attemptWindow {
 				delete(a.seen, k)
 			}
 		}
 		if len(a.seen) >= maxTracked {
-			return
+			a.evictOldestSeenLocked()
 		}
 	}
 	w := a.currentAt(now, key)
 	w.n++
 	a.seen[key] = w
+}
+
+func (a *attempts) evictOldestSeenLocked() {
+	var oldestKey string
+	var oldest time.Time
+	first := true
+	for k, w := range a.seen {
+		if first || w.start.Before(oldest) || (w.start.Equal(oldest) && k < oldestKey) {
+			oldestKey, oldest, first = k, w.start, false
+		}
+	}
+	if !first {
+		delete(a.seen, oldestKey)
+	}
+}
+
+// markKnown remembers an address where the account signed in successfully;
+// a password flood from elsewhere cannot lock that address out.
+func (a *attempts) markKnown(key string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	now := a.clock.Now()
+	if len(a.known) >= maxTracked {
+		var oldestKey string
+		var oldest time.Time
+		first := true
+		for k, t := range a.known {
+			if first || t.Before(oldest) || (t.Equal(oldest) && k < oldestKey) {
+				oldestKey, oldest, first = k, t, false
+			}
+		}
+		if !first {
+			delete(a.known, oldestKey)
+		}
+	}
+	a.known[key] = now
+}
+
+func (a *attempts) isKnown(key string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	_, ok := a.known[key]
+	return ok
 }
 
 // current is key's window, restarted if it ran out. Callers hold mu.

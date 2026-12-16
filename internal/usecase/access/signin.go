@@ -3,6 +3,7 @@ package access
 import (
 	"context"
 	"encoding/json"
+	"sync"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
@@ -12,9 +13,9 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 )
 
-// signinFailuresPerAccount caps wrong sign-ins across every address an
-// account is tried from in one window (R54), so rotating addresses cannot
-// guess one account without bound.
+// signinFailuresPerAccount is how many wrong passwords across addresses an
+// account may get before password sign-in backs off. Known-good addresses
+// and passkeys are not blocked by it (R54, T5).
 const signinFailuresPerAccount = 10
 
 // SigninDeps are the ports signing in uses. Passkeys, Mailer and SSO may be
@@ -42,9 +43,10 @@ type SigninDeps struct {
 // company SSO, apps' one-time codes and refresh tokens, devices and the
 // security log.
 type Signin struct {
-	d      SigninDeps
-	tries  *attempts
-	graces *refreshGraces
+	d         SigninDeps
+	tries     *attempts
+	graces    *refreshGraces
+	refreshMu sync.Mutex
 }
 
 // NewSignin returns the sign-in use cases over their ports.
@@ -166,7 +168,12 @@ func (s *Signin) open(ctx context.Context, c Client, acct *Account, method strin
 		}
 		return s.addDevice(ctx, r, b, d)
 	})
-	return Grant{Token: token, Device: d, NeedsPasskey: needs}, err
+	if err != nil {
+		return Grant{}, err
+	}
+	s.tries.markKnown(failKey(acct.ID, c.IP))
+	s.tries.clear(accountFailKey(acct.ID))
+	return Grant{Token: token, Device: d, NeedsPasskey: needs}, nil
 }
 
 // addDevice stores a new device, logs it and tells the account's apps.
@@ -221,8 +228,10 @@ func (s *Signin) log(ctx context.Context, r Repo, account kernel.OwnerID, kind s
 // fail records a failed sign-in for an account, counts it, and returns
 // cause (or the error writing the record).
 func (s *Signin) fail(ctx context.Context, acct *Account, c Client, method string, cause error) error {
-	s.tries.add(accountFailKey(acct.ID))
 	s.tries.fail(failKey(acct.ID, c.IP))
+	if method == MethodPassword {
+		s.tries.fail(accountFailKey(acct.ID))
+	}
 	e := &SecurityEntry{ID: kernel.NewID("sl"), Account: acct.ID, At: s.d.Clock.Now(), Kind: LogSigninFailed,
 		Method: method, Device: accessdomain.DeviceName(c.UserAgent), Where: c.IP}
 	if err := s.d.Store.AppendSecurity(ctx, e); err != nil {
@@ -231,12 +240,28 @@ func (s *Signin) fail(ctx context.Context, acct *Account, c Client, method strin
 	return cause
 }
 
-// slowed reports whether an account must wait before trying again from ip.
-// Failures count per account and address, so guesses from one place never
-// lock the owner out from another (T5), with a cap per account across all
-// addresses so rotating IPs cannot guess without bound.
-func (s *Signin) slowed(account kernel.OwnerID, ip string) bool {
-	return s.tries.waiting(failKey(account, ip)) || s.tries.over(accountFailKey(account), signinFailuresPerAccount)
+// addressSlowed reports whether this account + address must wait before its
+// next try (used for passkeys and every method's per-address backoff).
+func (s *Signin) addressSlowed(account kernel.OwnerID, ip string) bool {
+	return s.tries.waiting(failKey(account, ip))
+}
+
+// passwordSlowed adds an account-wide backoff for passwords after wrong
+// guesses from many addresses: a known-good address is exempt, and the
+// limit is a backoff that ends rather than a hard lockout.
+func (s *Signin) passwordSlowed(account kernel.OwnerID, ip string) bool {
+	key := failKey(account, ip)
+	if s.tries.waiting(key) {
+		return true
+	}
+	return !s.tries.isKnown(key) && s.tries.waitingAfter(accountFailKey(account), accountBackoffAfter)
+}
+
+func accountBackoffAfter(n int) time.Duration {
+	if n < signinFailuresPerAccount {
+		return 0
+	}
+	return backoffAfter(n - signinFailuresPerAccount + freeFailures)
 }
 
 func failKey(account kernel.OwnerID, ip string) string {

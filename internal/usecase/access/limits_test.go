@@ -23,18 +23,49 @@ func TestSignInBackoffSharesAnIPv6Slash64(t *testing.T) {
 	}
 }
 
-// Wrong sign-ins are capped per account across addresses, so rotating
-// addresses cannot guess an account without bound.
-func TestSignInFailuresCapPerAccountAcrossAddresses(t *testing.T) {
-	e := newSigninEnv(t)
+// A password flood from rotating addresses backs off for unknown addresses
+// without locking out a known-good address.
+func TestPasswordFloodDoesNotLockOutKnownAddress(t *testing.T) {
+	e := newSigninEnv(t) // the owner already signed in from browser()'s address
 	for i := range 10 {
 		_, _, err := e.sg.PasswordLogin(ctx, access.Client{IP: fmt.Sprintf("198.51.100.%d", i+1)}, "wrong horse battery")
 		wantKind(t, err, kernel.KindUnauthorized)
 	}
 	_, _, err := e.sg.PasswordLogin(ctx, access.Client{IP: "203.0.113.50"}, "correct horse battery")
 	wantKind(t, err, kernel.KindForbidden)
-	e.Clock.Advance(10 * time.Minute)
-	if _, _, err := e.sg.PasswordLogin(ctx, access.Client{IP: "203.0.113.50"}, "correct horse battery"); err != nil {
-		t.Fatalf("after the window: %v", err)
+	if _, _, err := e.sg.PasswordLogin(ctx, browser(), "correct horse battery"); err != nil {
+		t.Fatalf("a known address is exempt from the account-wide backoff: %v", err)
+	}
+}
+
+// The account-wide password limit is a backoff, not a lockout: it ends and
+// a correct password from a new address works again.
+func TestAccountPasswordBackoffEnds(t *testing.T) {
+	e := newSigninEnv(t)
+	for i := range 10 {
+		_, _, err := e.sg.PasswordLogin(ctx, access.Client{IP: fmt.Sprintf("198.51.100.%d", i+1)}, "wrong horse battery")
+		wantKind(t, err, kernel.KindUnauthorized)
+	}
+	fresh := access.Client{IP: "203.0.113.50"}
+	_, _, err := e.sg.PasswordLogin(ctx, fresh, "correct horse battery")
+	wantKind(t, err, kernel.KindForbidden)
+	e.Clock.Advance(time.Second)
+	if _, _, err := e.sg.PasswordLogin(ctx, fresh, "correct horse battery"); err != nil {
+		t.Fatalf("after the backoff: %v", err)
+	}
+}
+
+// A password flood never blocks the owner's passkey.
+func TestPasskeySignInSurvivesAPasswordFlood(t *testing.T) {
+	e := newSigninEnv(t)
+	e.addPasskey(t)
+	for i := range 10 {
+		_, _, err := e.sg.PasswordLogin(ctx, access.Client{IP: fmt.Sprintf("198.51.100.%d", i+1)}, "wrong horse battery")
+		wantKind(t, err, kernel.KindUnauthorized)
+	}
+	fresh := access.Client{IP: "203.0.113.77", UserAgent: "Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0"}
+	g, err := e.passkeyLogin(t, fresh)
+	if err != nil || g.Device.Method != access.MethodPasskey {
+		t.Fatalf("passkey sign-in after a password flood = %+v %v", g, err)
 	}
 }

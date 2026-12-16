@@ -27,20 +27,21 @@ func backoffAfter(n int) time.Duration {
 	return min(time.Second<<shift, maxBackoff)
 }
 
-// fail counts a failed sign-in for key. A full table drops only expired
-// failures and keeps active ones, so new keys cannot reset every backoff.
+// fail counts a failed sign-in for key. A full table drops expired
+// failures and then the oldest, so a flood of keys cannot make new
+// backoffs fail open.
 func (a *attempts) fail(key string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	now := a.clock.Now()
-	if len(a.failed) >= maxTracked {
+	if _, exists := a.failed[key]; !exists && len(a.failed) >= maxTracked {
 		for k, f := range a.failed {
 			if now.Sub(f.last) >= 2*maxBackoff {
 				delete(a.failed, k)
 			}
 		}
 		if len(a.failed) >= maxTracked {
-			return
+			a.evictOldestFailedLocked()
 		}
 	}
 	f := a.failed[key]
@@ -52,12 +53,30 @@ func (a *attempts) fail(key string) {
 	a.failed[key] = f
 }
 
+func (a *attempts) evictOldestFailedLocked() {
+	var oldestKey string
+	var oldest time.Time
+	first := true
+	for k, f := range a.failed {
+		if first || f.last.Before(oldest) || (f.last.Equal(oldest) && k < oldestKey) {
+			oldestKey, oldest, first = k, f.last, false
+		}
+	}
+	if !first {
+		delete(a.failed, oldestKey)
+	}
+}
+
 // waiting reports whether key must still wait before its next try.
 func (a *attempts) waiting(key string) bool {
+	return a.waitingAfter(key, backoffAfter)
+}
+
+func (a *attempts) waitingAfter(key string, backoff func(int) time.Duration) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	f, ok := a.failed[key]
-	return ok && a.clock.Now().Before(f.last.Add(backoffAfter(f.n)))
+	return ok && a.clock.Now().Before(f.last.Add(backoff(f.n)))
 }
 
 // clear forgets key's failures after a success.

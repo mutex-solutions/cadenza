@@ -18,7 +18,7 @@ func (s *Signin) passwordAccount(ctx context.Context, c Client, owner kernel.Own
 	if err != nil {
 		return nil, err
 	}
-	if s.slowed(acct.ID, c.IP) {
+	if s.passwordSlowed(acct.ID, c.IP) {
 		return nil, errSlowDown()
 	}
 	return acct, nil

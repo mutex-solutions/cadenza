@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"io"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -264,53 +263,44 @@ func TestGetDispositionAndSandbox(t *testing.T) {
 	}
 }
 
-// A large upload sent slower than the server's ReadTimeout still succeeds;
-// the handler extends the deadline before reading the body.
-func TestSlowUploadOutlivesServerReadTimeout(t *testing.T) {
-	dir := t.TempDir()
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	mux := http.NewServeMux()
-	srv := &http.Server{Handler: mux, ReadTimeout: 500 * time.Millisecond}
-	go func() { _ = srv.Serve(ln) }()
-	t.Cleanup(func() { _ = srv.Close() })
-	store, err := New(Config{Dir: dir, BaseURL: "http://" + ln.Addr().String() + "/", Secret: testSecret, Clock: kernel.NewFakeClock(testStart)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	mux.Handle(PathPrefix, store.Handler())
+type deadlineRecorder struct {
+	*httptest.ResponseRecorder
+	deadline time.Time
+}
+
+func (r *deadlineRecorder) SetReadDeadline(t time.Time) error {
+	r.deadline = t
+	return nil
+}
+
+// A PUT extends the connection's read deadline before reading its body,
+// scaled to the signed size rather than a fixed hour.
+func TestPutExtendsReadDeadlineForItsSize(t *testing.T) {
+	e := newEnv(t, 0)
 	data := []byte("a slow upload")
-	up, err := store.PresignPut(context.Background(), "u_1", ref(data, media.TypeOctetStream), time.Minute)
+	up, err := e.store.PresignPut(context.Background(), "u_1", ref(data, media.TypeOctetStream), time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
-	pr, pw := io.Pipe()
-	go func() {
-		time.Sleep(1500 * time.Millisecond)
-		_, _ = pw.Write(data)
-		_ = pw.Close()
-	}()
-	req, err := http.NewRequest(http.MethodPut, up.URL, pr)
-	if err != nil {
-		t.Fatal(err)
-	}
-	req.ContentLength = int64(len(data))
+	req := httptest.NewRequest(http.MethodPut, up.URL, bytes.NewReader(data))
 	for k, v := range up.Headers {
 		req.Header.Set(k, v)
 	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
+	w := &deadlineRecorder{ResponseRecorder: httptest.NewRecorder()}
+	before := time.Now()
+	e.store.Handler().ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("PUT = %d %s", w.Code, w.Body.String())
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		b, _ := io.ReadAll(resp.Body)
-		t.Fatalf("slow PUT = %d %s", resp.StatusCode, b)
+	want := uploadTimeout(int64(len(data)))
+	if w.deadline.Before(before.Add(want-time.Second)) || w.deadline.After(time.Now().Add(want+time.Second)) {
+		t.Fatalf("deadline = %v, want about %v from now", w.deadline, want)
 	}
-	if size, ok, err := store.Stat(context.Background(), up.SHA256); err != nil || !ok || size != int64(len(data)) {
-		t.Fatalf("stored blob = %d %v %v", size, ok, err)
+	if uploadTimeout(0) != uploadGrace || uploadTimeout(1<<20) >= uploadTimeout(64<<20) {
+		t.Fatalf("timeouts do not scale: 0=%v 1MB=%v 64MB=%v", uploadTimeout(0), uploadTimeout(1<<20), uploadTimeout(64<<20))
+	}
+	if uploadTimeout(1<<32) != uploadMaxTimeout {
+		t.Fatalf("huge timeout = %v, want cap %v", uploadTimeout(1<<32), uploadMaxTimeout)
 	}
 }
 

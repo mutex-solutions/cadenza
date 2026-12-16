@@ -17,9 +17,26 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/media"
 )
 
-// uploadReadTimeout gives a slow upload an hour to finish; the server's
-// ReadTimeout otherwise stops any request body after a minute.
-const uploadReadTimeout = time.Hour
+// Upload bodies get a bounded read time scaled to the signed size: a
+// minimum rate plus a grace period, capped so a slow link cannot hold a
+// connection forever.
+const (
+	uploadGrace      = 30 * time.Second
+	uploadMinRate    = 1 << 20 // bytes per second
+	uploadMaxTimeout = 10 * time.Minute
+)
+
+func uploadTimeout(size int64) time.Duration {
+	if size < 0 {
+		size = 0
+	}
+	secs := (size + uploadMinRate - 1) / uploadMinRate
+	d := uploadGrace + time.Duration(secs)*time.Second
+	if d > uploadMaxTimeout {
+		return uploadMaxTimeout
+	}
+	return d
+}
 
 // Handler serves signed links: PUT stores a file, GET and HEAD read one
 // (with Range support). Mount it at PathPrefix, e.g.
@@ -66,7 +83,7 @@ func (s *Store) put(w http.ResponseWriter, r *http.Request, sha string) {
 	// Bytes already stored are read and checked like new ones: the upload
 	// is how an account shows it has the file (files.storedNew), so
 	// answering 200 unread would hand anyone a file by its hash.
-	if err := http.NewResponseController(w).SetReadDeadline(time.Now().Add(uploadReadTimeout)); err != nil && !errors.Is(err, http.ErrNotSupported) {
+	if err := http.NewResponseController(w).SetReadDeadline(time.Now().Add(uploadTimeout(l.size))); err != nil && !errors.Is(err, http.ErrNotSupported) {
 		http.Error(w, "cannot accept the upload", http.StatusInternalServerError)
 		return
 	}

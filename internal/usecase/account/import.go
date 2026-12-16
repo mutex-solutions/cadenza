@@ -5,8 +5,6 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -418,77 +416,4 @@ func (s *Service) checkImportQuota(ctx context.Context, owner kernel.OwnerID, ta
 		return err
 	}
 	return s.allowArtifacts(ctx, owner, int64(len(rowsOf(tables, "threads"))))
-}
-
-func zipFileSize(f *zip.File) (int64, error) {
-	if f.UncompressedSize64 > uint64(media.MaxVideoBytes) {
-		return 0, kernel.Invalid("file %s in the export is too large", f.Name)
-	}
-	return int64(f.UncompressedSize64), nil
-}
-
-// checkZipFile reads one files/<sha> entry and refuses bytes that do not
-// match its name and declared size, whatever the storage backend checks.
-func checkZipFile(f *zip.File, sha string) error {
-	size, err := zipFileSize(f)
-	if err != nil {
-		return err
-	}
-	rc, err := f.Open()
-	if err != nil {
-		return kernel.Invalid("the export is damaged: %s", f.Name)
-	}
-	defer rc.Close()
-	h := sha256.New()
-	n, err := io.Copy(h, io.LimitReader(rc, size+1))
-	if err != nil {
-		return kernel.Invalid("the export is damaged: %s: %v", f.Name, err)
-	}
-	if n != size || hex.EncodeToString(h.Sum(nil)) != sha {
-		return kernel.Invalid("file %s in the export does not match its hash", sha)
-	}
-	return nil
-}
-
-// putFiles stores each file's bytes; every entry is checked against its
-// hash here and by storage. It returns the hashes it newly wrote, so a
-// failed import can remove them.
-func (s *Service) putFiles(ctx context.Context, blobs map[string]*zip.File) ([]string, error) {
-	var written []string
-	for sha, f := range blobs {
-		if err := checkZipFile(f, sha); err != nil {
-			return written, err
-		}
-		size, err := zipFileSize(f)
-		if err != nil {
-			return written, err
-		}
-		_, exists, err := s.d.Blobs.Stat(ctx, sha)
-		if err != nil {
-			return written, err
-		}
-		rc, err := f.Open()
-		if err != nil {
-			return written, kernel.Invalid("the export is damaged: %s", f.Name)
-		}
-		if !exists {
-			written = append(written, sha)
-		}
-		err = s.d.Blobs.WriteBlob(ctx, sha, size, rc)
-		rc.Close()
-		if err != nil {
-			return written, err
-		}
-	}
-	return written, nil
-}
-
-// dropBlobs removes the bytes an import wrote when its rows did not go in,
-// but only those no owner holds any more: blobs are content-addressed and
-// shared across accounts, so another account may keep the same file.
-func (s *Service) dropBlobs(ctx context.Context, shas []string) error {
-	if len(shas) == 0 {
-		return nil
-	}
-	return s.d.Sweeper.DropUnused(context.WithoutCancel(ctx), shas)
 }

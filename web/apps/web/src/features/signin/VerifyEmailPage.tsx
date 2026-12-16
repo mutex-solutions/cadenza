@@ -4,10 +4,14 @@ import { ApiError } from "@cadenza/app-transport";
 import { ErrorText, Logo } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 
+const VERIFY_PATH = "/account/verify-email";
+const TOKEN_STORAGE = "cadenza.verifyEmailToken";
+
 /**
  * /account/verify-email#token=…: proves a pending email address while signed
  * in to that account. The token travels in the fragment, so it never reaches
- * a server log; it is used once.
+ * a server log; it is used once, and kept in sessionStorage while the person
+ * signs in and comes back to this page.
  */
 export function VerifyEmailPage() {
   const { client } = useServices();
@@ -18,19 +22,31 @@ export function VerifyEmailPage() {
   useEffect(() => {
     if (started.current) return;
     started.current = true;
-    const token = linkToken(location.hash);
+    const hashToken = linkToken(location.hash);
+    const token = hashToken ?? sessionStorage.getItem(TOKEN_STORAGE);
     history.replaceState(null, "", location.pathname);
+    if (hashToken) sessionStorage.setItem(TOKEN_STORAGE, hashToken);
     if (!token) {
       setError(new Error("This verification link has no code. Ask for a new one from Settings."));
       return;
     }
-    client.call("email-verify", { body: { token } }).then(
-      () => setDone(true),
-      (e: unknown) => {
-        if (e instanceof ApiError && e.unauthorized && e.message === "no credentials") setNeedsSignIn(true);
-        else setError(e);
-      },
-    );
+    const finish = () => {
+      sessionStorage.removeItem(TOKEN_STORAGE);
+      setDone(true);
+    };
+    client.call("email-verify", { body: { token } }).then(finish, (e: unknown) => {
+      if (e instanceof ApiError && e.status === 401 && e.kind === "unauthorized") {
+        client.call("me").then(
+          () => setError(e),
+          (meError: unknown) => {
+            if (meError instanceof ApiError && meError.status === 401 && meError.kind === "unauthorized") setNeedsSignIn(true);
+            else setError(e);
+          },
+        );
+        return;
+      }
+      setError(e);
+    });
   }, [client]);
   return (
     <div className="auth card signin">
@@ -57,10 +73,8 @@ export function VerifyEmailPage() {
       )}
       {needsSignIn && (
         <>
-          <p>
-            This link verifies the email for the account signed in to it. Sign in to that account on this server, then open the link again.
-          </p>
-          <a className="button wide" href="/signin">
+          <p>This link verifies the email for the account signed in to it. Sign in to that account to continue.</p>
+          <a className="button wide" href={`/signin?return=${encodeURIComponent(VERIFY_PATH)}`}>
             Sign in
           </a>
         </>

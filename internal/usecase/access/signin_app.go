@@ -63,14 +63,6 @@ func (g *refreshGraces) lookup(oldHash string, now time.Time) (AppTokenOutput, b
 	return e.out, true
 }
 
-func (g *refreshGraces) forget(oldHash, refresh string) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	if e, ok := g.entries[oldHash]; ok && e.out.RefreshToken == refresh {
-		delete(g.entries, oldHash)
-	}
-}
-
 // appCode is what an app's one-time code keeps until the app redeems it.
 type appCode struct {
 	Challenge string `json:"challenge"`
@@ -118,7 +110,7 @@ func (s *Signin) AppCode(ctx context.Context, p *accessdomain.Principal, in AppC
 const appLinkPath = "/app/signin"
 
 func (s *Signin) appRedirect(u *url.URL) bool {
-	if u.User != nil || u.Fragment != "" {
+	if u.User != nil || u.Fragment != "" || u.RawPath != "" {
 		return false
 	}
 	if u.Scheme == AppScheme {
@@ -179,12 +171,15 @@ func (s *Signin) redeemCode(ctx context.Context, c Client, in AppTokenInput) (Ap
 // A phone that retries with the old token within RefreshGrace after its
 // rotation gets the same new tokens back.
 func (s *Signin) refresh(ctx context.Context, token string) (AppTokenOutput, error) {
+	s.refreshMu.Lock()
+	defer s.refreshMu.Unlock()
 	now := s.d.Clock.Now()
 	access, next := kernel.NewSecret(accessdomain.PrefixAppAccess), kernel.NewSecret(accessdomain.PrefixRefresh)
 	out := AppTokenOutput{AccessToken: access, Expires: kernel.Millis(now.Add(accessdomain.AppAccessTTL)), RefreshToken: next}
 	oldHash := kernel.HashSecret(token)
 	var reused *RefreshToken
-	recorded := false
+	var rotatedDevice, rotatedHash string
+	rotated := false
 	err := s.d.Store.InTx(ctx, func(r Repo) error {
 		rt, err := r.GetRefreshToken(ctx, oldHash)
 		if kernel.Is(err, kernel.KindNotFound) {
@@ -208,15 +203,14 @@ func (s *Signin) refresh(ctx context.Context, token string) (AppTokenOutput, err
 		if err := s.renew(ctx, r, rt, kernel.HashSecret(access), kernel.HashSecret(next)); err != nil {
 			return err
 		}
-		s.graces.remember(rt.DeviceID, rt.TokenHash, out, now, now.Add(RefreshGrace))
-		recorded = true
+		rotated, rotatedDevice, rotatedHash = true, rt.DeviceID, rt.TokenHash
 		return nil
 	})
 	if err != nil {
-		if recorded {
-			s.graces.forget(oldHash, out.RefreshToken)
-		}
 		return AppTokenOutput{}, err
+	}
+	if rotated {
+		s.graces.remember(rotatedDevice, rotatedHash, out, now, now.Add(RefreshGrace))
 	}
 	if reused == nil {
 		return out, nil
