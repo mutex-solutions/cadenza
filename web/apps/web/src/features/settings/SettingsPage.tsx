@@ -16,6 +16,7 @@ import { MachinesSection } from "./MachinesSection.tsx";
 import { Notice, useNotice } from "./Notice.tsx";
 import { NotificationsSection } from "./NotificationsSection.tsx";
 import { RequestsSection } from "./RequestsSection.tsx";
+import { TextSizeSection } from "./TextSizeSection.tsx";
 import { useSettings } from "./useSettings.ts";
 import "./settings.css";
 
@@ -44,6 +45,7 @@ export default function SettingsPage({ params }: RouteProps) {
         <SigninSettings />
         <DevicesSection say={notice.say} />
         <MachinesSection store={store} state={state} say={notice.say} pairing={pairing} setPairing={setPairing} />
+        <TextSizeSection />
         <NotificationsSection say={notice.say} />
         <AccessSection store={store} state={state} say={notice.say} />
         <RequestsSection store={store} state={state} say={notice.say} />

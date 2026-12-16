@@ -22,7 +22,7 @@ guideCase("look-schemes", "Every scheme, light and dark", ["library", "look"], a
   await app.gotoLibrary();
   await app.moreMenu("Theme");
   for (const mode of ["Light", "Dark"]) {
-    await app.menu.getByRole("menuitemradio", { name: mode }).click();
+    await app.menu.getByRole("menuitemradio", { name: mode, exact: true }).click();
     const schemes = app.menu.getByRole("menuitemradio").filter({ hasNotText: /^(Light|Dark|Auto)$/ });
     for (const scheme of await schemes.all()) {
       await scheme.click();
@@ -50,7 +50,9 @@ guideCase("look-text", "Text size", ["settings", "look", "library"], async ({ ap
 
 guideCase("look-fonts", "Fonts", ["artifact", "canvas", "look"], async ({ app, page }) => {
   await app.open("u1");
-  await app.moreMenu("Theme");
+  // Theme is in the library's ⋯ (in the sidebar here); the artifact's ⋯ has none (web-theme).
+  await app.sidebar.getByRole("button", { name: "More", exact: true }).click();
+  await app.menuItem("Theme");
   const fonts = app.menu.getByRole("menuitemradio", { name: /\+|JetBrains/ });
   await expect(fonts).toHaveCount(4);
   for (const f of await fonts.all()) {

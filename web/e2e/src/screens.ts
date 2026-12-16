@@ -28,7 +28,7 @@ const screens = {
   /** Phone and Fold layouts of the web app: edge swipe, pull to check, long-press sheets. */
   phone: false,
   /** Themes, text size and fonts. */
-  look: false,
+  look: true,
   /** Keyboard shortcuts, the ? list and the Keyboard setting. */
   keyboard: false,
   /** Settings → Notifications beyond the browser switch: private titles, quiet hours. */
@@ -90,6 +90,6 @@ export const knownGaps: Record<string, string> = {
   "au-devices": "Signing a device out has no Undo yet, and the seed has no second signed-in device (#ISSUE_DELETE_UNDO)",
   "v6-device": "Connect a phone shows no QR code of this server's address, as the mock does (#ISSUE_DEVICE_QR)",
   "src-import-dup": "Opening a .cadenza file you already have doesn't say so, and has no Add anyway (#ISSUE_FILE_DUP)",
-  "v6-data":"Settings → Data has no Delete account yet (#83)",
+  "v6-data": "Settings → Data has no Delete account yet (#83)",
   "ask-read": "Undo after answering an access request removes the grant but doesn't reopen the request (#ISSUE_DELETE_UNDO)",
 };

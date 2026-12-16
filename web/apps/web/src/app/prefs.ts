@@ -59,6 +59,15 @@ export const foldedPref = makePref<string>("cadenza.folded", "", () => true);
 /** Share → Public link starts with Keep in sync on (Settings → Sources). */
 export const syncNewCopiesPref = makePref<boolean>("cadenza.sync.new-copies", false, bool);
 
+/** Settings → Text size: small, default or large; everything in rem scales with it. */
+export const textSizePref = makePref<"s" | "m" | "l">("cadenza.text-size", "m", (r) => ["s", "m", "l"].includes(r));
+
+/** Puts the text size on <html> (data-text-size), where app.css sets the root font size. */
+export function applyTextSize(size = textSizePref.get(), root: HTMLElement = document.documentElement): void {
+  if (size === "m") delete root.dataset.textSize;
+  else root.dataset.textSize = size;
+}
+
 /** Group by in the library. */
 export const groupByPref = makePref<"machine" | "author" | "none">("cadenza.groupBy", "machine", (r) =>
   ["machine", "author", "none"].includes(r),
