@@ -135,7 +135,8 @@ func TestPostCooldownAndFinished(t *testing.T) {
 		t.Fatalf("a second post within the cooldown must not notify, got %d", n)
 	}
 	e.Clock.Advance(notify.PostCooldown)
-	if _, err := e.Library.Show(ctx, a, library.ShowInput{Title: "progress 2", RetryID: "r3", Attachments: []library.AttachmentInput{file(t, e, a)}}); err != nil {
+	third, err := e.Library.Show(ctx, a, library.ShowInput{Title: "progress 2", RetryID: "r3", Attachments: []library.AttachmentInput{file(t, e, a)}})
+	if err != nil {
 		t.Fatal(err)
 	}
 	drain(t, e, sub)
@@ -143,7 +144,8 @@ func TestPostCooldownAndFinished(t *testing.T) {
 		t.Fatalf("a post after the cooldown notifies, got %d", n)
 	}
 	// The owner's own status changes never notify; the agent finishing does.
-	if err := e.Library.SetThreadStatus(ctx, owner, show.ThreadID, library.ThreadStatusInput{Status: librarydomain.ThreadApproved}); err != nil {
+	if err := e.Library.SetThreadStatus(ctx, owner, show.ThreadID, library.ThreadStatusInput{
+		Status: librarydomain.ThreadApproved, PostID: third.PostID}); err != nil {
 		t.Fatal(err)
 	}
 	if err := e.Library.Done(ctx, a, show.ThreadID, ""); err != nil {

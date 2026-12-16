@@ -367,9 +367,9 @@ func TestNewRoundClosesEarlierReviewQuestion(t *testing.T) {
 	}
 }
 
-// A new round without a review dismisses the earlier review instead of
-// leaving it open forever; live clients get question.changed.
-func TestRoundWithoutReviewDismissesEarlierReviewQuestion(t *testing.T) {
+// A new round without a review replaces the earlier review with the new
+// round instead of leaving it open forever; live clients get question.changed.
+func TestRoundWithoutReviewSupersedesEarlierReviewQuestion(t *testing.T) {
 	f := setup(t)
 	first := showRound(t, f, "", "r1", true)
 	sub := f.Bus.Subscribe(20)
@@ -379,15 +379,19 @@ func TestRoundWithoutReviewDismissesEarlierReviewQuestion(t *testing.T) {
 		t.Fatalf("a round without review asked a question: %s", second.QuestionID)
 	}
 	old := questionView(t, f, first.ThreadID, first.QuestionID)
-	if old.Status != librarydomain.QuestionDismissed || old.ReplacedBy != "" {
-		t.Fatalf("earlier review %+v, want dismissed", old)
+	if old.Status != librarydomain.QuestionReplaced || old.ReplacedBy != second.PostID {
+		t.Fatalf("earlier review %+v, want replaced by post %s", old, second.PostID)
 	}
 	if !sawEvent(sub, eventlogdomain.EventQuestionChanged, first.ThreadID, first.QuestionID) {
-		t.Fatal("no question.changed event for the dismissed review")
+		t.Fatal("no question.changed event for the superseded review")
+	}
+	st, _, err := f.Library.QuestionState(ctx, f.a, first.QuestionID)
+	if err != nil || st.Status != librarydomain.QuestionReplaced || st.ReplacedBy != second.PostID {
+		t.Fatalf("waiting agent sees the review replaced by the new round: %+v %v", st, err)
 	}
 	if _, err := f.Library.Answer(ctx, f.owner, first.QuestionID, library.AnswerInput{
 		Verdict: librarydomain.VerdictApprove}); !kernel.Is(err, kernel.KindConflict) {
-		t.Fatalf("answering the dismissed review: want conflict, got %v", err)
+		t.Fatalf("answering the superseded review: want conflict, got %v", err)
 	}
 }
 
@@ -404,10 +408,10 @@ func TestPostlessAskReviewClosedByNewRound(t *testing.T) {
 	}
 	sub := f.Bus.Subscribe(20)
 	defer sub.Close()
-	showRound(t, f, post.ThreadID, "r2", false)
+	next := showRound(t, f, post.ThreadID, "r2", false)
 	old := questionView(t, f, post.ThreadID, ask.QuestionID)
-	if old.Status != librarydomain.QuestionDismissed || old.ReplacedBy != "" {
-		t.Fatalf("post-less review %+v, want dismissed", old)
+	if old.Status != librarydomain.QuestionReplaced || old.ReplacedBy != next.PostID {
+		t.Fatalf("post-less review %+v, want replaced by post %s", old, next.PostID)
 	}
 	if !sawEvent(sub, eventlogdomain.EventQuestionChanged, post.ThreadID, ask.QuestionID) {
 		t.Fatal("no question.changed event for the post-less review")
@@ -504,7 +508,7 @@ func TestNewRoundUsesLockedThreadReadForOpenReviews(t *testing.T) {
 		t.Fatal(err)
 	}
 	old := questionView(t, f, first.ThreadID, first.QuestionID)
-	if old.Status != librarydomain.QuestionDismissed || old.ReplacedBy != "" || second.QuestionID != "" {
+	if old.Status != librarydomain.QuestionReplaced || old.ReplacedBy != second.PostID || second.QuestionID != "" {
 		t.Fatalf("review left open after new round: %+v (second %+v)", old, second)
 	}
 }
@@ -550,8 +554,8 @@ func TestNewRoundWithNoOpenQuestionsSkipsReviewLookup(t *testing.T) {
 	}
 }
 
-// Approving through the thread status also rejects an older round when the
-// caller names it, and accepts the latest round (or an omitted post id).
+// Approving through the thread status requires the latest round's post id
+// and rejects an older round.
 func TestThreadStatusApprovalChecksRound(t *testing.T) {
 	f := setup(t)
 	first, err := f.Library.Show(ctx, f.a, library.ShowInput{Title: "Checkout", RetryID: "r1", Review: true,
@@ -577,7 +581,39 @@ func TestThreadStatusApprovalChecksRound(t *testing.T) {
 		t.Fatalf("reopening: %v", err)
 	}
 	if err := f.Library.SetThreadStatus(ctx, f.owner, first.ThreadID, library.ThreadStatusInput{
-		Status: librarydomain.ThreadApproved}); err != nil {
-		t.Fatalf("approving without a post id: %v", err)
+		Status: librarydomain.ThreadApproved}); !kernel.Is(err, kernel.KindInvalid) {
+		t.Fatalf("approving without a post id: want invalid, got %v", err)
+	}
+}
+
+// Answering a post-less review with the round's post records that post on
+// the reply instead of leaving it empty.
+func TestPostlessReviewAnswerRecordsReviewedPost(t *testing.T) {
+	f := setup(t)
+	post := showRound(t, f, "", "r1", false)
+	ask, err := f.Library.Ask(ctx, f.a, library.AskInput{ThreadID: post.ThreadID, Text: "Ship it?", Review: true, RetryID: "q1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ans, err := f.Library.Answer(ctx, f.owner, ask.QuestionID, library.AnswerInput{
+		Verdict: librarydomain.VerdictApprove, PostID: post.PostID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := f.Library.ThreadView(ctx, f.owner, post.ThreadID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, r := range v.Replies {
+		if r.ID == ans.ReplyID {
+			found = true
+			if r.PostID != post.PostID {
+				t.Fatalf("reply post %q, want %q", r.PostID, post.PostID)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("answer reply %s not in thread view", ans.ReplyID)
 	}
 }

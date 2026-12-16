@@ -111,7 +111,7 @@ var Commands = []Command{
 			{ExitAnswered, "answered (the answer is printed)"},
 			{ExitStillOpen, "still open at your timeout (wait again or carry on)"},
 			{ExitDismissed, "dismissed"},
-			{ExitReplaced, "replaced by a newer question"},
+			{ExitReplaced, "replaced by a newer question or round"},
 		}},
 	{Name: "inbox", Agent: true, Usage: "inbox [--no-ack]", Example: "inbox",
 		Flags: flags(switches("no-ack"), []Flag{{Name: "peek", RenamedTo: "no-ack"}})},

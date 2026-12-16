@@ -103,16 +103,17 @@ func (s *Service) reopen(ctx context.Context, r Repo, rec *recorder, t *Thread, 
 }
 
 // checkReviewRound rejects a review verdict for a round that is no longer
-// the thread's latest, inside the transaction that locked the thread.
-func (s *Service) checkReviewRound(ctx context.Context, r Repo, owner kernel.OwnerID, t *Thread, q *Question, in AnswerInput) error {
+// the thread's latest, inside the transaction that locked the thread. It
+// returns the post id the verdict reviewed.
+func (s *Service) checkReviewRound(ctx context.Context, r Repo, owner kernel.OwnerID, t *Thread, q *Question, in AnswerInput) (string, error) {
 	if in.PostID != "" && q.PostID != "" && in.PostID != q.PostID {
-		return kernel.Conflict("this review is for a different round").WithFix("review the latest round and answer its review")
+		return "", kernel.Conflict("this review is for a different round").WithFix("review the latest round and answer its review")
 	}
 	selected := in.PostID
 	if selected == "" {
 		selected = q.PostID
 	}
-	return s.requireLatestPost(ctx, r, owner, t, selected)
+	return selected, s.requireLatestPost(ctx, r, owner, t, selected)
 }
 
 // requireLatestPost checks that postID is still the thread's latest round;

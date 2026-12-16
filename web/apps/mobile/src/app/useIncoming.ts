@@ -20,12 +20,28 @@ export interface IncomingHandlers {
 export function useIncoming(ready: boolean, h: IncomingHandlers): void {
   const handlers = useRef(h);
   handlers.current = h;
+  const readyRef = useRef(ready);
+  readyRef.current = ready;
+  const lastUrl = useRef<string | null>(null);
   const url = Linking.useLinkingURL();
   const { hasShareIntent, shareIntent, resetShareIntent } = useShareIntent();
 
   useEffect(() => {
-    if (ready && url) handlers.current.onLink(url);
+    if (!ready || !url) return;
+    lastUrl.current = url;
+    handlers.current.onLink(url);
   }, [ready, url]);
+
+  useEffect(() => {
+    if (typeof Linking.addEventListener !== "function") return;
+    // The hook state doesn't change when the same link opens the app again;
+    // the native event still does, so deliver repeats too.
+    const sub = Linking.addEventListener("url", (event) => {
+      if (!readyRef.current || event.url !== lastUrl.current) return;
+      handlers.current.onLink(event.url);
+    });
+    return () => sub.remove();
+  }, []);
 
   useEffect(() => {
     if (!ready || !hasShareIntent) return;

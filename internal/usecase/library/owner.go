@@ -92,10 +92,13 @@ func (s *Service) Answer(ctx context.Context, owner kernel.OwnerID, questionID s
 		if err != nil {
 			return err
 		}
+		postID := q.PostID
 		if q.Review {
-			if err := s.checkReviewRound(ctx, r, owner, t, q, in); err != nil {
+			selected, err := s.checkReviewRound(ctx, r, owner, t, q, in)
+			if err != nil {
 				return err
 			}
+			postID = selected
 		}
 		if err := answerQuestion(q, in, now); err != nil {
 			return err
@@ -109,7 +112,7 @@ func (s *Service) Answer(ctx context.Context, owner kernel.OwnerID, questionID s
 				return err
 			}
 		}
-		rep := &Reply{ID: kernel.NewID("r"), Owner: owner, ThreadID: q.ThreadID, PostID: q.PostID, QuestionID: q.ID,
+		rep := &Reply{ID: kernel.NewID("r"), Owner: owner, ThreadID: q.ThreadID, PostID: postID, QuestionID: q.ID,
 			SessionID: t.SessionID, Kind: librarydomain.ReplyAnswer, Choice: in.Choice, Text: in.Text, Verdict: in.Verdict, Files: in.Files,
 			Artifacts: attached,
 			CreatedAt: now}
@@ -248,7 +251,8 @@ func (s *Service) MarkRead(ctx context.Context, owner kernel.OwnerID, id string)
 	})
 }
 
-// SetThreadStatus approves, archives or reopens a thread.
+// SetThreadStatus approves, archives or reopens a thread. Approving names
+// the latest round's post so unseen work cannot be approved by mistake.
 func (s *Service) SetThreadStatus(ctx context.Context, owner kernel.OwnerID, id string, in ThreadStatusInput) error {
 	now := s.clock.Now()
 	return s.tx(ctx, func(r Repo, rec *recorder) error {
@@ -257,6 +261,10 @@ func (s *Service) SetThreadStatus(ctx context.Context, owner kernel.OwnerID, id 
 			return err
 		}
 		if in.Status == librarydomain.ThreadApproved {
+			if in.PostID == "" {
+				return kernel.Invalid("approving a thread needs the latest round's post_id").
+					WithFix("send the post_id of the latest round")
+			}
 			if err := s.requireLatestPost(ctx, r, owner, t, in.PostID); err != nil {
 				return err
 			}

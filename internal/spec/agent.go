@@ -89,7 +89,7 @@ type WaitOutput struct {
 	Status     string `json:"status"`
 	// Answer is set when Status is answered.
 	Answer *Response `json:"answer,omitempty"`
-	// ReplacedBy is set when Status is replaced.
+	// ReplacedBy is the newer question or post that replaced this one.
 	ReplacedBy string `json:"replaced_by,omitempty"`
 }
 

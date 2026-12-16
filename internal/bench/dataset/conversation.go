@@ -78,13 +78,14 @@ func (b *builder) note(ctx context.Context, a library.Actor, sess int, postID st
 
 // finish ends the thread the way threads end: archived, approved, marked
 // done by the agent, or still active; about half are read.
-func (b *builder) finish(ctx context.Context, a library.Actor, threadID string) error {
+func (b *builder) finish(ctx context.Context, a library.Actor, threadID, postID string) error {
 	var err error
 	switch r := b.c.rng.Float64(); {
 	case r < 0.20:
 		err = b.s.library.SetThreadStatus(ctx, b.owner, threadID, library.ThreadStatusInput{Status: librarydomain.ThreadArchived})
 	case r < 0.45:
-		err = b.s.library.SetThreadStatus(ctx, b.owner, threadID, library.ThreadStatusInput{Status: librarydomain.ThreadApproved})
+		err = b.s.library.SetThreadStatus(ctx, b.owner, threadID, library.ThreadStatusInput{
+			Status: librarydomain.ThreadApproved, PostID: postID})
 	case r < 0.60:
 		err = b.s.library.Done(ctx, a, threadID, "All done.")
 	}

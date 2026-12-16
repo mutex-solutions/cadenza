@@ -101,7 +101,7 @@ func (s *Service) postIn(ctx context.Context, r Repo, rec *recorder, a Actor, pl
 	if asked != nil && asked.Review {
 		replacement = asked
 	}
-	if err := s.closeEarlierReviews(ctx, r, rec, a, t, earlierReviews{replacement: replacement, now: now}); err != nil {
+	if err := s.closeEarlierReviews(ctx, r, rec, a, t, earlierReviews{replacement: replacement, replacedBy: post.ID, now: now}); err != nil {
 		return ShowOutput{}, err
 	}
 	return out, nil
@@ -109,12 +109,13 @@ func (s *Service) postIn(ctx context.Context, r Repo, rec *recorder, a Actor, pl
 
 type earlierReviews struct {
 	replacement *Question
+	replacedBy  string // the new post, when no replacement question exists
 	now         time.Time
 }
 
 // closeEarlierReviews closes open reviews from older rounds so they cannot
-// stay open forever after a newer round; with a new review question they
-// point at it, otherwise they are dismissed.
+// stay open forever after a newer round; they point at the new review
+// question, or the new post when that round asked no review.
 func (s *Service) closeEarlierReviews(ctx context.Context, r Repo, rec *recorder, a Actor, t *Thread, in earlierReviews) error {
 	if t.OpenQuestions == 0 {
 		return nil
@@ -134,10 +135,10 @@ func (s *Service) closeEarlierReviews(ctx context.Context, r Repo, rec *recorder
 			}
 			continue
 		}
-		if err := q.Dismiss(in.now); err != nil {
+		if err := q.ReplaceWith(in.replacedBy, in.now); err != nil {
 			return err
 		}
-		if err := r.CloseQuestion(ctx, q); err != nil {
+		if err := r.UpdateQuestion(ctx, q); err != nil {
 			return err
 		}
 		if _, err := rec.add(ctx, s.event(a, eventlogdomain.EventQuestionChanged, t.ID, q.ID, in.now)); err != nil {
