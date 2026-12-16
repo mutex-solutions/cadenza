@@ -12,11 +12,41 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
 
+// removeFixture is one owner with an author machine, a reader machine to
+// remove, another machine that stays, their grants, rules and request.
+type removeFixture struct {
+	e        *testkit.Env
+	owner    kernel.OwnerID
+	reader   library.Actor
+	other    library.Actor
+	oneID    string
+	twoID    string
+	before   int64
+	viewer   permissiondomain.Viewer
+	artifact permissiondomain.Artifact
+}
+
 // Removing a machine ends what it and its sessions were given, in the same
 // transaction, with an event each: the grants to the machine and to its
-// sessions go, and its sessions' open requests close. Another machine's
-// grants stay, and the removed machine's sessions can't ask again.
+// sessions go, its sessions' open requests close and artifact rules naming
+// it clear. Another machine's grants and rules stay, and the removed
+// machine's sessions can't ask again.
 func TestRemoveMachineEndsItsAccess(t *testing.T) {
+	f := setupRemoveMachine(t)
+	if err := f.e.Access.RemoveMachine(ctx, f.owner, f.reader.MachineID); err != nil {
+		t.Fatal(err)
+	}
+	checkMachineAccessEnded(t, f)
+	if _, err := f.e.Permission.Request(ctx, f.viewer, f.artifact, "again"); !kernel.Is(err, kernel.KindUnauthorized) {
+		t.Fatalf("a removed machine's session asked: %v", err)
+	}
+	if err := f.e.Access.RemoveMachine(ctx, f.owner, f.reader.MachineID); !kernel.Is(err, kernel.KindNotFound) {
+		t.Fatalf("removing twice: %v", err)
+	}
+}
+
+func setupRemoveMachine(t *testing.T) *removeFixture {
+	t.Helper()
 	e := testkit.New(t)
 	owner, _ := e.Owner(t)
 	_, author := e.Session(t, e.Machine(t, "vm0"), "author")
@@ -34,33 +64,53 @@ func TestRemoveMachineEndsItsAccess(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	v := permissiondomain.Viewer{Owner: owner, MachineID: reader.MachineID, SessionID: reader.SessionID}
-	art := permissiondomain.Artifact{ID: two.ThreadID, Owner: owner, Author: permissiondomain.AuthorAgent, MachineID: author.MachineID, SessionID: author.SessionID}
-	if out, err := e.Permission.Request(ctx, v, art, "need it"); err != nil || out.Status != permissiondomain.OpenWaiting {
+	f := &removeFixture{e: e, owner: owner, reader: reader, other: other, oneID: one.ThreadID, twoID: two.ThreadID,
+		viewer: permissiondomain.Viewer{Owner: owner, MachineID: reader.MachineID, SessionID: reader.SessionID},
+		artifact: permissiondomain.Artifact{ID: two.ThreadID, Owner: owner, Author: permissiondomain.AuthorAgent,
+			MachineID: author.MachineID, SessionID: author.SessionID}}
+	if out, err := e.Permission.Request(ctx, f.viewer, f.artifact, "need it"); err != nil || out.Status != permissiondomain.OpenWaiting {
 		t.Fatalf("request: %+v %v", out, err)
 	}
-	before, _ := e.Store.Events().LatestSeq(ctx, owner)
-	if err := e.Access.RemoveMachine(ctx, owner, reader.MachineID); err != nil {
+	setMachineRule(t, e, owner, one.ThreadID, reader.MachineID)
+	setMachineRule(t, e, owner, two.ThreadID, other.MachineID)
+	f.before, _ = e.Store.Events().LatestSeq(ctx, owner)
+	return f
+}
+
+func setMachineRule(t *testing.T, e *testkit.Env, owner kernel.OwnerID, artifactID, machineID string) {
+	t.Helper()
+	in := permission.ArtifactAccessInput{Rule: permissiondomain.RuleMachine, MachineID: machineID}
+	if err := e.Permission.SetArtifactAccess(ctx, owner, artifactID, in); err != nil {
 		t.Fatal(err)
 	}
-	if gs, _ := e.Permission.Grants(ctx, owner); len(gs.Grants) != 1 || gs.Grants[0].SubjectID != other.MachineID {
+}
+
+func checkMachineAccessEnded(t *testing.T, f *removeFixture) {
+	t.Helper()
+	if gs, _ := f.e.Permission.Grants(ctx, f.owner); len(gs.Grants) != 1 || gs.Grants[0].SubjectID != f.other.MachineID {
 		t.Fatalf("only another machine's grant stays: %+v", gs.Grants)
 	}
-	if rs, _ := e.Permission.Requests(ctx, owner); len(rs.Requests) != 0 {
+	if rs, _ := f.e.Permission.Requests(ctx, f.owner); len(rs.Requests) != 0 {
 		t.Fatalf("a removed machine's requests close: %+v", rs.Requests)
 	}
-	evs, _ := e.Store.Events().ListEvents(ctx, owner, before, 10)
+	if acc, _ := f.e.Permission.ArtifactAccess(ctx, f.owner, f.oneID); acc.Rule != permissiondomain.RuleFollow || acc.MachineID != "" {
+		t.Fatalf("the removed machine's rule stays: %+v", acc)
+	}
+	if acc, _ := f.e.Permission.ArtifactAccess(ctx, f.owner, f.twoID); acc.Rule != permissiondomain.RuleMachine || acc.MachineID != f.other.MachineID {
+		t.Fatalf("another machine's rule changed: %+v", acc)
+	}
+	checkRemovalEventCounts(t, f)
+}
+
+func checkRemovalEventCounts(t *testing.T, f *removeFixture) {
+	t.Helper()
+	evs, _ := f.e.Store.Events().ListEvents(ctx, f.owner, f.before, 10)
 	counts := map[string]int{}
 	for _, ev := range evs {
 		counts[ev.Kind]++
 	}
-	if counts[eventlogdomain.EventAccessRevoked] != 2 || counts[eventlogdomain.EventAccessDecided] != 1 || counts[eventlogdomain.EventMachineChanged] != 1 {
+	if counts[eventlogdomain.EventAccessRevoked] != 2 || counts[eventlogdomain.EventAccessDecided] != 1 ||
+		counts[eventlogdomain.EventAccessChanged] != 1 || counts[eventlogdomain.EventMachineChanged] != 1 {
 		t.Fatalf("events %+v", evs)
-	}
-	if _, err := e.Permission.Request(ctx, v, art, "again"); !kernel.Is(err, kernel.KindUnauthorized) {
-		t.Fatalf("a removed machine's session asked: %v", err)
-	}
-	if err := e.Access.RemoveMachine(ctx, owner, reader.MachineID); !kernel.Is(err, kernel.KindNotFound) {
-		t.Fatalf("removing twice: %v", err)
 	}
 }

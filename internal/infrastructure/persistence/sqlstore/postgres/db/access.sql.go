@@ -75,6 +75,21 @@ func (q *Queries) CreateMachine(ctx context.Context, arg CreateMachineParams) er
 	return err
 }
 
+const createOwner = `-- name: CreateOwner :exec
+INSERT INTO owners (id, password_hash, created_at) VALUES ($1, $2, $3)
+`
+
+type CreateOwnerParams struct {
+	ID           string
+	PasswordHash string
+	CreatedAt    int64
+}
+
+func (q *Queries) CreateOwner(ctx context.Context, arg CreateOwnerParams) error {
+	_, err := q.db.ExecContext(ctx, createOwner, arg.ID, arg.PasswordHash, arg.CreatedAt)
+	return err
+}
+
 const createPairing = `-- name: CreatePairing :exec
 INSERT INTO pairings (id, code, secret_hash, hostname, status, owner_id, machine_id, machine_name, created_at, expires_at)
 VALUES ($1, $2, $3, $4, $5, $6,
@@ -591,6 +606,23 @@ func (q *Queries) TouchMachine(ctx context.Context, arg TouchMachineParams) erro
 	return err
 }
 
+const updateOwnerPassword = `-- name: UpdateOwnerPassword :execrows
+UPDATE owners SET password_hash = $1 WHERE id = $2
+`
+
+type UpdateOwnerPasswordParams struct {
+	PasswordHash string
+	ID           string
+}
+
+func (q *Queries) UpdateOwnerPassword(ctx context.Context, arg UpdateOwnerPasswordParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateOwnerPassword, arg.PasswordHash, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const updatePairing = `-- name: UpdatePairing :execrows
 UPDATE pairings SET status = $1, owner_id = $2, machine_id = $3,
   machine_name = $4
@@ -621,20 +653,4 @@ func (q *Queries) UpdatePairing(ctx context.Context, arg UpdatePairingParams) (i
 		return 0, err
 	}
 	return result.RowsAffected()
-}
-
-const upsertOwner = `-- name: UpsertOwner :exec
-INSERT INTO owners (id, password_hash, created_at) VALUES ($1, $2, $3)
-ON CONFLICT (id) DO UPDATE SET password_hash = excluded.password_hash
-`
-
-type UpsertOwnerParams struct {
-	ID           string
-	PasswordHash string
-	CreatedAt    int64
-}
-
-func (q *Queries) UpsertOwner(ctx context.Context, arg UpsertOwnerParams) error {
-	_, err := q.db.ExecContext(ctx, upsertOwner, arg.ID, arg.PasswordHash, arg.CreatedAt)
-	return err
 }

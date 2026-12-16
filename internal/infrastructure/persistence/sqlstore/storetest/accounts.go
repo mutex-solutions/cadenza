@@ -159,7 +159,7 @@ func testReportsAndLog(t *testing.T, s Store) {
 
 // v0.1 owners without an account are found, so they get one.
 func testOwnersWithoutAccount(t *testing.T, s Store) {
-	must(t, s.Access().SaveOwner(ctx, ownerRecord("o_1")))
+	must(t, s.Access().CreateOwner(ctx, ownerRecord("o_1")))
 	list, err := s.Account().OwnersWithoutAccount(ctx)
 	must(t, err)
 	if len(list) != 1 || list[0].ID != "o_1" {
