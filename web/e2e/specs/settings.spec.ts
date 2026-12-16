@@ -28,10 +28,7 @@ guideCase("v6-level-review", "Narrowing the level", ["settings"], async ({ app, 
 guideCase("v6-follow", "Follow the level", ["artifact", "canvas"], async ({ app }) => {
   await app.open("u3");
   await app.moreMenu("Who can read this");
-  await app
-    .dialog("Who can read this")
-    .getByRole("radio", { name: /Follow the level/ })
-    .check();
+  await app.choose(app.dialog("Who can read this").getByRole("radio", { name: /Follow the level/ }));
   await app.page.keyboard.press("Escape");
   await expect(app.artifact).toContainText("Same machine (the level)");
 });

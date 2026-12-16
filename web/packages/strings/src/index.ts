@@ -35,6 +35,10 @@ export const S = {
     rowMenu: (title: string) => `More for ${title}`,
     newArtifacts: (n: number) => `${n} new ${n === 1 ? "artifact" : "artifacts"}`,
     sessionFilter: "Show only this session",
+    yours: "Yours",
+    untitledCanvas: "Untitled canvas",
+    draft: "Draft",
+    draftNotPublished: "Draft · not published",
   },
   menu: {
     star: "Star",

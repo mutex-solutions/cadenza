@@ -126,4 +126,25 @@ describe("the canvas editor", () => {
     expect(await screen.findByDisplayValue("draft text")).toBeTruthy();
     expect(screen.getByText(/Draft restored/)).toBeTruthy();
   });
+
+  it("saves what you just typed when you leave with Cancel", async () => {
+    const { services, f } = makeServices({ "POST /v1/drafts": () => ({ body: { id: "d_5", updated_at: 1 } }) });
+    renderWith(<CanvasEditor />, services);
+    await waitFor(() => expect(screen.getByText(/Private draft/)).toBeTruthy());
+    fireEvent.change(screen.getByRole("textbox", { name: "Title" }), { target: { value: "Quick note" } });
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(location.pathname).toBe("/"));
+    expect(f.of("POST", "/v1/drafts")[0]?.body).toMatchObject({ title: "Quick note" });
+  });
+
+  it("goes back to a new canvas you left as a draft", async () => {
+    const { services } = makeServices({
+      "GET /v1/drafts/d_4": () => ({
+        body: { id: "d_4", title: "Launch notes", body: "first lines", files: [], created_at: 0, updated_at: 1 },
+      }),
+    });
+    renderWith(<CanvasEditor draftId="d_4" />, services);
+    expect(await screen.findByDisplayValue("first lines")).toBeTruthy();
+    expect((screen.getByRole("textbox", { name: "Title" }) as HTMLInputElement).value).toBe("Launch notes");
+  });
 });

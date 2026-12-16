@@ -59,6 +59,16 @@ describe("full-page library", () => {
     expect(await screen.findByRole("link", { name: /^Checkout redesign/ })).toBeTruthy();
   });
 
+  it("lists drafts of new canvases in Yours, and opens the editor on them", async () => {
+    const draft = { id: "d1", title: "", updated_at: Date.now() };
+    const published = { ...draft, id: "d2", title: "Edit of a canvas", artifact_id: "t9" };
+    const { services } = makeServices({ ...routes, "GET /v1/drafts": () => ({ body: { drafts: [draft, published] } }) });
+    renderWith(<LibraryPage />, services);
+    const row = await screen.findByRole("link", { name: "Untitled canvas, Draft · not published" });
+    expect(row.getAttribute("href")).toBe("/new/d1");
+    expect(screen.queryByRole("link", { name: /Edit of a canvas/ })).toBeNull();
+  });
+
   it("opens a row's ⋯ menu on right-click", async () => {
     const { services } = makeServices(routes);
     renderWith(<LibraryPage />, services);

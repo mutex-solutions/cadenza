@@ -1,4 +1,4 @@
-import type { Locator, Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import type { CliResult } from "./agent.ts";
 import type { Cadenza } from "./fixtures.ts";
 import { sessions, type MachineName, type OwnKey, type SessionKey } from "./scenario.ts";
@@ -150,13 +150,28 @@ export class App {
     return this.page.getByRole("button", { name });
   }
 
+  /**
+   * Picks a choice that saves at once (a radio, a checkbox): it shows as
+   * checked when the server has it, so Playwright's check() would see no change.
+   */
+  async choose(control: Locator): Promise<void> {
+    await control.click();
+    await expect(control).toBeChecked();
+  }
+  /** Turns a switch on or off (role switch, saved at once). */
+  async setSwitch(control: Locator, on: boolean): Promise<void> {
+    if ((await control.getAttribute("aria-checked")) !== String(on)) await control.click();
+    await expect(control).toHaveAttribute("aria-checked", String(on));
+  }
+
   // Artifact page.
   /** The header path: vm0 › shop-web › title. */
   get crumbs(): Locator {
     return this.page.getByRole("navigation", { name: "Where this is" });
   }
+  /** The open artifact: its title, the line under it, and its rounds. */
   get artifact(): Locator {
-    return this.page.getByRole("article", { name: "Artifact" }).or(this.page.getByRole("region", { name: "Artifact" }));
+    return this.page.getByRole("main");
   }
   /** The card where an agent asks: a question, a review, or an access request. */
   card(text: string | RegExp): Locator {

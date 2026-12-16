@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { openArtifact, question, threadView } from "./setup.tsx";
+import { openArtifact, ownView, question, threadView } from "./setup.tsx";
 
 vi.mock("@cadenza/viewer", () => ({
   renderPost: (el: HTMLElement, attachments: unknown[]) => {
@@ -50,6 +50,11 @@ describe("reading an artifact", () => {
   it("shows who can read it when that isn't the level", async () => {
     openArtifact(undefined, {}, { access: { artifact_id: "t1", rule: "owner", hidden: false, grants: [] } });
     expect(await screen.findByRole("button", { name: "Readable by Only you" })).toBeTruthy();
+  });
+
+  it("always says who can read your own, the level included", async () => {
+    openArtifact(ownView("upload"), {}, { access: { artifact_id: "t1", rule: "follow", hidden: false, grants: [] } });
+    expect(await screen.findByRole("button", { name: "Readable by Same machine (the level)" })).toBeTruthy();
   });
 });
 

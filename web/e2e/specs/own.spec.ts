@@ -5,14 +5,14 @@ import { expect, guideCase } from "../src/fixtures.ts";
 guideCase("own-canvas", "New canvas", ["library", "canvas"], async ({ app, page }) => {
   await app.gotoLibrary();
   await app.add("New canvas");
-  await page.getByRole("textbox", { name: "Name" }).fill("E2E canvas");
-  await page.getByRole("textbox", { name: "Canvas editor" }).fill("# Hello\n\nWritten by the e2e run.");
+  await page.getByRole("textbox", { name: "Title" }).fill("E2E canvas");
+  await page.getByRole("textbox", { name: "Body" }).fill("# Hello\n\nWritten by the e2e run.");
   await page.getByRole("button", { name: "Cancel" }).click();
   await expect(app.row(/E2E canvas/)).toContainText(/Draft/);
   await app.row(/E2E canvas/).click();
   await page.getByRole("button", { name: "Publish" }).click();
   await expect(app.crumbs).toContainText("E2E canvas");
-  expect(page.url()).toMatch(/\/t\/[^/]+$/);
+  expect(page.url()).toMatch(/\/a\/[^/]+$/);
   await expect(app.artifact.getByRole("heading", { name: "Hello" })).toBeVisible();
 });
 
@@ -27,7 +27,7 @@ guideCase("own-manage", "Rename, unpublish, delete", ["artifact", "canvas"], asy
   await app.open("u3");
   await app.moreMenu("Rename");
   await app.dialog().getByRole("textbox").fill("brand-guide v2.pdf");
-  await app.dialog().getByRole("button", { name: "Rename" }).click();
+  await app.dialog().getByRole("button", { name: "Save" }).click();
   await expect(app.crumbs).toContainText("brand-guide v2.pdf");
   await app.undo();
   await expect(app.crumbs).toContainText("brand-guide.pdf");
@@ -39,7 +39,7 @@ guideCase("own-manage", "Rename, unpublish, delete", ["artifact", "canvas"], asy
   await expect(app.heading(/^Library/)).toBeVisible();
   await app.undo();
   await expect(app.row(/brand-guide\.pdf/)).toBeVisible();
-  expect(page.url()).not.toContain("/t/");
+  expect(page.url()).not.toContain("/a/");
 });
 
 guideCase("acc-levels", "What agents read without asking", ["settings", "artifact"], async ({ app, page }) => {
@@ -62,12 +62,13 @@ guideCase("own-who", "Who can read this", ["artifact", "canvas"], async ({ app, 
   await app.open("u1");
   await app.moreMenu("Who can read this");
   const dialog = app.dialog("Who can read this");
-  await dialog.getByRole("radio", { name: "Only you" }).check();
+  await app.choose(dialog.getByRole("radio", { name: "Only you" }));
   await page.keyboard.press("Escape");
   await expect(app.artifact).toContainText("Only you");
   await app.moreMenu("Who can read this");
-  await dialog.getByRole("checkbox", { name: "Hidden from agents' list" }).check();
-  await expect(dialog).toContainText(/won't know it exists/);
-  await dialog.getByRole("checkbox", { name: "Hidden from agents' list" }).uncheck();
-  await dialog.getByRole("radio", { name: /Follow the level/ }).check();
+  const hidden = dialog.getByRole("switch", { name: "Hidden from agents' list" });
+  await app.setSwitch(hidden, true);
+  await expect(dialog).toContainText("Agents that can't read it don't know it exists.");
+  await app.setSwitch(hidden, false);
+  await app.choose(dialog.getByRole("radio", { name: /Follow the level/ }));
 });

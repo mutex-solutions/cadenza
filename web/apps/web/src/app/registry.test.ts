@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { artifactAction, requestedAction } from "./actions.ts";
 import { combine, matchPattern, matchRoute, redirectFor } from "./registry.ts";
-import { artifactPath } from "./router.tsx";
+import { artifactPath, draftPath } from "./router.tsx";
 import { REDIRECTS, ROUTES } from "./routes.ts";
 
 describe("route registry", () => {
@@ -37,13 +37,14 @@ describe("route registry", () => {
 
   it("keeps the library in the first load and the rest lazy", () => {
     const lazyOnes = ROUTES.filter((r) => (r.component as { $$typeof?: symbol }).$$typeof === Symbol.for("react.lazy")).map((r) => r.name);
-    expect(lazyOnes).toEqual(["artifact", "edit", "new-canvas", "settings", "report", "report-counter", "open-link", "shared"]);
+    expect(lazyOnes).toEqual(["artifact", "edit", "new-canvas", "new-canvas-draft", "settings", "report", "report-counter", "open-link", "shared"]);
   });
 });
 
 describe("artifact actions", () => {
   it("opens an artifact with a dialog in the address, and reads it back", () => {
     expect(artifactPath("a b")).toBe("/a/a%20b");
+    expect(draftPath("d 1")).toBe("/new/d%201");
     expect(artifactAction("t1", "share")).toBe("/a/t1?do=share");
     expect(requestedAction("?do=delete")).toBe("delete");
     expect(requestedAction("?do=launch")).toBeNull();

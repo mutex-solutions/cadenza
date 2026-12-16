@@ -10,7 +10,7 @@ const screens = {
   /** Artifact page: header path, ⋯ menu, question and review cards, Share, Who can read (build/web-artifact). */
   artifact: true,
   /** Canvas editor, drop and paste uploads, rename, unpublish, delete (owner artifacts in the web app). */
-  canvas: false,
+  canvas: true,
   /** v0.2 Settings: access levels, permissions review, machines, requests, notifications, about (build/web-settings). */
   settings: false,
   /** Public copies and share hosts (v0.2.2). */
@@ -50,5 +50,7 @@ export const knownGaps: Record<string, string> = {
   "perm-all": "Settings → Access → All permissions: Remove has no Undo yet",
   "ask-q": "Answer again once the agent has the answer needs a correction reply on the server (#ISSUE_ANSWER_AGAIN)",
   "ask-change": "Change… on a review can't point at a block yet (#ISSUE_REVIEW_BLOCK)",
+  "own-edit": "The editor can't say how many agents read the canvas: the server gives no reader count yet (#ISSUE_READERS)",
+  "own-manage": "Delete is immediate on the server, so its message has no Undo yet (#ISSUE_DELETE_UNDO)",
   "ask-read": "Undo after answering an access request removes the grant but doesn't reopen the request (#ISSUE_REQUEST_UNDO)",
 };

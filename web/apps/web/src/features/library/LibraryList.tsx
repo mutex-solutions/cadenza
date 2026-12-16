@@ -4,8 +4,10 @@ import { S } from "@cadenza/strings";
 import { ErrorText, Icon } from "@cadenza/ui-web";
 import { foldedPref } from "../../app/prefs.ts";
 import { useServices } from "../../app/services.tsx";
+import { DraftRow } from "./DraftRow.tsx";
 import { LibraryRow } from "./LibraryRow.tsx";
 import { SessionHead } from "./SessionHead.tsx";
+import { useDrafts } from "./useDrafts.ts";
 import { useListKeys } from "./useListKeys.ts";
 import { useMachineName, useSections } from "./useLibrary.ts";
 
@@ -51,6 +53,7 @@ export function LibraryList({ state, compact, currentId }: LibraryListProps) {
   const end = useLoadMore(!!state.next);
   const [folded, toggleFold] = useFolded();
   const tabbable = useListKeys(list, rows, currentId);
+  const drafts = useDrafts();
   const now = Date.now();
 
   if (!state.ready) return <p className="muted lib-msg">{S.app.loading}</p>;
@@ -73,8 +76,24 @@ export function LibraryList({ state, compact, currentId }: LibraryListProps) {
       <p className="lib-empty">{S.library.empty}</p>
     );
 
+  const draftRows =
+    drafts.length > 0 && !isFiltered(state.filters) ? (
+      <ul className="group">
+        {drafts.map((d) => (
+          <DraftRow key={d.id} draft={d} compact={compact} now={now} />
+        ))}
+      </ul>
+    ) : null;
+  const yours = sections.some((sec) => sec.kind === "yours");
+
   return (
     <div ref={list} className={`lib-list${compact ? " compact" : ""}`} aria-busy={state.loading}>
+      {draftRows && !yours && (
+        <section className="lsec" aria-label={S.library.yours}>
+          <h2 className="mach">{S.library.yours}</h2>
+          {draftRows}
+        </section>
+      )}
       {sections.map((sec) => (
         <section key={sec.key} className="lsec" aria-label={sec.title || S.library.title}>
           {sec.title && (
@@ -92,6 +111,7 @@ export function LibraryList({ state, compact, currentId }: LibraryListProps) {
               )}
             </h2>
           )}
+          {!folded.has(sec.key) && sec.kind === "yours" && draftRows}
           {!folded.has(sec.key) &&
             sec.blocks.map((b) => (
               <div key={b.key} className="sess">

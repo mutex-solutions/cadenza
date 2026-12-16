@@ -21,6 +21,9 @@ describe("your own artifacts", () => {
     await screen.findByRole("heading", { level: 1, name: "Copy rules" });
     expect(screen.getByRole("navigation", { name: "Where this is" }).textContent).toContain("Yours");
     expect(screen.getByText(/^Canvas · version 1 · edited/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    expect(location.pathname).toMatch(/\/edit$/);
+    history.back();
     expect(screen.queryByText("Still working")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "More" }));
     const labels = within(screen.getByRole("menu"))

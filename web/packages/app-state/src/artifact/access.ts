@@ -30,7 +30,7 @@ export function sessionName(names: Names, id: string): string {
   return s ? `${agentLabel(s.agent)} · ${short}` : `Session ${short}`;
 }
 
-/** The line under "Who can read this" in menus: "Follow the level: Same machine", "Only you", "Agents on vm0". */
+/** The line under "Who can read this" in menus: "Same machine (the level)", "Only you", "Agents on vm0". */
 export function ruleLabel(access: Pick<ArtifactAccess, "rule" | "machine_id">, level: number, names: Names): string {
   switch (access.rule) {
     case "owner":
@@ -40,7 +40,7 @@ export function ruleLabel(access: Pick<ArtifactAccess, "rule" | "machine_id">, l
     case "agents":
       return "All my agents";
     default:
-      return `Follow the level: ${LEVEL_NAMES[level] ?? "Same machine"}`;
+      return `${LEVEL_NAMES[level] ?? "Same machine"} (the level)`;
   }
 }
 
