@@ -51,7 +51,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
           sourceName={name}
           selected={sel}
           now={view.now}
-          onOpen={(it) => props.onOpen(r.sourceId, it.id)}
+          onOpen={(it) => (it.author === "shared" && it.shared_url ? props.onOpenLink(it.shared_url) : props.onOpen(r.sourceId, it.id))}
           onMenu={(it) => setMenuItem({ source: r.sourceId, item: it })}
         />
       );
@@ -66,7 +66,9 @@ export function LibraryScreen(props: LibraryScreenProps) {
   const actions: RowMenuActions = {
     share: (it) => props.menu.share(src, it.id),
     access: (it) => props.menu.access(src, it.id),
-    star: (it, on) => void sources.library.star(src, it.id, on),
+    star: (it, on) => {
+      if (it.author !== "shared" && !it.shared_url) void sources.library.star(src, it.id, on);
+    },
     toast: (t) => toast(t),
   };
   return (

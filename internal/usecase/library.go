@@ -1,6 +1,8 @@
 package usecase
 
 import (
+	"log/slog"
+
 	"github.com/mutex-solutions/cadenza/internal/domain/catalogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/template"
@@ -44,10 +46,12 @@ type LibraryPorts struct {
 	Permissions *permission.Service
 	Sessions    *access.Service
 	Accounts    *account.Service
+	Log         *slog.Logger
 }
 
 // NewLibrary builds the library context.
 func NewLibrary(s Settings, p LibraryPorts) *library.Service {
 	return library.NewService(library.Deps{Store: p.Store, Files: p.Files, Templates: p.Templates, Renderer: p.Renderer,
-		Clock: p.Clock, Publisher: p.Bus, Permissions: p.Permissions, Sessions: p.Sessions, Quota: p.Accounts, BaseURL: s.WebURL})
+		Clock: p.Clock, Publisher: p.Bus, Permissions: p.Permissions, Sessions: p.Sessions, Quota: p.Accounts,
+		BaseURL: s.WebURL, PublicURL: s.PublicURL, Log: p.Log})
 }

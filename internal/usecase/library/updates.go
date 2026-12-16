@@ -3,9 +3,9 @@ package library
 import (
 	"context"
 	"fmt"
-	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"strings"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
@@ -23,29 +23,14 @@ const maxUpdates = 50
 // skipped, so a large library of the agent's own work cannot make it unbounded.
 const maxUpdatePages = 100
 
-// updatePager is implemented by the SQL store so updates can read an offset page.
-type updatePager interface {
-	ArtifactUpdatesPage(ctx context.Context, owner kernel.OwnerID, sessionID string, offset, limit int) ([]UpdateRow, error)
-}
-
 // updates lists new versions of artifacts the session read and can still
 // read, paging until it has maxUpdates eligible ones or runs out. The policy
 // is loaded only when there is something to report.
 func (s *Service) updates(ctx context.Context, a Actor) ([]ArtifactUpdate, error) {
 	var out []ArtifactUpdate
 	var policy *permissiondomain.Policy
-	pager, canPage := s.store.(updatePager)
 	for page := 0; page < maxUpdatePages && len(out) < maxUpdates; page++ {
-		if page > 0 && !canPage {
-			break
-		}
-		var rows []UpdateRow
-		var err error
-		if canPage {
-			rows, err = pager.ArtifactUpdatesPage(ctx, a.Owner, a.SessionID, page*maxUpdates, maxUpdates)
-		} else {
-			rows, err = s.store.ArtifactUpdates(ctx, a.Owner, a.SessionID, maxUpdates)
-		}
+		rows, err := s.store.ArtifactUpdatesPage(ctx, a.Owner, a.SessionID, page*maxUpdates, maxUpdates)
 		if err != nil {
 			return nil, err
 		}

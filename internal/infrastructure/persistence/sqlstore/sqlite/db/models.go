@@ -174,6 +174,7 @@ type Draft struct {
 	Files      string
 	CreatedAt  int64
 	UpdatedAt  int64
+	Revision   int64
 }
 
 type Event struct {

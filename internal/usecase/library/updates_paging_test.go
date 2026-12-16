@@ -5,24 +5,33 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/testkit"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
+
+// wrappedStore exposes only the library store port. The updates pager must
+// work through the interface, not a type assertion to a concrete method.
+type wrappedStore struct{ library.Store }
 
 // More than one page of rows filtered out (the session's own work) must not
 // hide a readable artifact's update behind them.
 func TestInboxUpdatesPagePastFilteredRows(t *testing.T) {
 	f := setup(t)
+	lib := library.NewService(library.Deps{
+		Store: wrappedStore{f.Store.Library()}, Files: f.Files, Templates: f.Catalog, Renderer: testkit.Markdown{},
+		Clock: f.Clock, Publisher: f.Bus, Permissions: f.Permission, Sessions: f.Access, Quota: f.Accounts, BaseURL: f.BaseURL,
+	})
 	_, reader := f.Session(t, f.mk, "session-2")
-	shared, err := f.Library.Show(ctx, f.a, library.ShowInput{Title: "Shared plan", RetryID: "r1",
+	shared, err := lib.Show(ctx, f.a, library.ShowInput{Title: "Shared plan", RetryID: "r1",
 		Attachments: []library.AttachmentInput{f.progress(t)}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	c, err := f.Library.ReadArtifact(ctx, reader, shared.ThreadID)
+	c, err := lib.ReadArtifact(ctx, reader, shared.ThreadID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := f.Library.Acknowledge(ctx, reader, library.AckInput{Versions: []library.ArtifactVersion{{
+	if err := lib.Acknowledge(ctx, reader, library.AckInput{Versions: []library.ArtifactVersion{{
 		ArtifactID: shared.ThreadID, Version: c.Version}}}); err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +52,7 @@ func TestInboxUpdatesPagePastFilteredRows(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	resp, err := f.Library.Responses(ctx, reader)
+	resp, err := lib.Responses(ctx, reader)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -23,7 +23,7 @@ func toDraft(x db.Draft) (*library.Draft, error) {
 		return nil, kernel.Internal(err, "decode draft files")
 	}
 	return &library.Draft{ID: x.ID, Owner: kernel.OwnerID(x.OwnerID), ArtifactID: x.ArtifactID, Title: x.Title, Body: x.Body,
-		Files: files, CreatedAt: tm(x.CreatedAt), UpdatedAt: tm(x.UpdatedAt)}, nil
+		Files: files, CreatedAt: tm(x.CreatedAt), UpdatedAt: tm(x.UpdatedAt), Revision: x.Revision}, nil
 }
 
 func (r *repo) CreateDraft(ctx context.Context, d *library.Draft) error {

@@ -131,6 +131,7 @@ export default function ArtifactPage({ id }: { id: string }) {
             </button>
           )}
         </div>
+        {t.summary && <div className="cz-summary">Finished: {t.summary}</div>}
         {view.origin && (
           <div className="cz-origin">
             From a file · <b>{view.origin.sender}</b> · read-only

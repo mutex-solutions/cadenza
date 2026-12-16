@@ -134,6 +134,36 @@ func TestContinuableBy(t *testing.T) {
 	}
 }
 
+func TestThreadSummaryClearedOnActivity(t *testing.T) {
+	th := NewThread(actor("s_1"), "x", t0)
+	th.Summary = "finished"
+	if err := th.MarkReady(t0); err != nil {
+		t.Fatal(err)
+	}
+	if err := th.ApplyVerdict(librarydomain.VerdictApprove, t0); err != nil || th.Summary != "finished" {
+		t.Fatalf("approving keeps the finished summary: %v %q", err, th.Summary)
+	}
+	th.Summary = "finished"
+	if !th.UndoVerdict(t0) || th.Summary != "" || th.Status != librarydomain.ThreadActive {
+		t.Fatalf("undoing a verdict clears the summary: %+v", th)
+	}
+	for name, clear := range map[string]func(){
+		"post": func() { _, _ = th.AddPost(t0) },
+		"ask":  func() { th.Touch(t0) },
+		"status": func() {
+			th.Status = librarydomain.ThreadReady
+			_ = th.SetStatus(librarydomain.ThreadActive, t0)
+		},
+		"request changes": func() { _ = th.ApplyVerdict(librarydomain.VerdictRequestChanges, t0) },
+	} {
+		th.Summary = "finished"
+		clear()
+		if th.Summary != "" {
+			t.Errorf("%s left summary %q", name, th.Summary)
+		}
+	}
+}
+
 func TestThreadAdoption(t *testing.T) {
 	th := NewThread(actor("s_1"), "x", t0)
 	other := actor("s_2")

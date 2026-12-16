@@ -695,7 +695,7 @@ func (q *Queries) ListQuestions(ctx context.Context, arg ListQuestionsParams) ([
 }
 
 const listReplies = `-- name: ListReplies :many
-SELECT id, owner_id, thread_id, post_id, question_id, session_id, kind, choice, text, verdict, spot, files, extra, seq, created_at, delivered_at, agent_reply, agent_reply_at, artifacts FROM replies WHERE owner_id = $1 AND thread_id = $2 ORDER BY seq
+SELECT id, owner_id, thread_id, post_id, question_id, session_id, kind, choice, text, verdict, spot, files, extra, seq, created_at, delivered_at, agent_reply, agent_reply_at, artifacts FROM replies WHERE owner_id = $1 AND thread_id = $2 ORDER BY seq, created_at, id
 `
 
 type ListRepliesParams struct {

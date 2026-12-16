@@ -41,14 +41,15 @@ func LibraryPageSQL(d Dialect, owner string, q library.PageQuery) (string, []any
   ` + factAuthor + `, t.kind, t.unpublished, t.summary, ` + boolean(b.starred(owner)) + `, ` + boolean(b.needsYou(owner, q.Filter.Now))
 	where := b.base(owner, q.Filter.Archived) + b.filter(owner, q.Filter)
 	if q.After != nil {
-		where += " AND (t.updated_at, t.id) < (" + b.arg(q.After.UpdatedAt) + ", " + b.arg(q.After.ID) + ")"
+		where += " AND (t.updated_at < " + b.arg(q.After.UpdatedAt) + " OR (t.updated_at = " + b.arg(q.After.UpdatedAt) +
+			" AND " + b.byteOrder("t.id") + " < " + b.byteOrderArg(q.After.ID) + "))"
 	}
 	sql := cols + `
 FROM threads t
 LEFT JOIN machines m ON m.id = t.machine_id
 LEFT JOIN agent_sessions s ON s.id = t.session_id
 WHERE ` + where + `
-ORDER BY t.updated_at DESC, t.id DESC
+ORDER BY t.updated_at DESC, ` + b.byteOrder("t.id") + ` DESC
 LIMIT ` + b.arg(q.Limit)
 	return b.finish(sql), b.args
 }

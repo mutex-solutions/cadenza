@@ -80,6 +80,8 @@ type Repo interface {
 	// ArtifactUpdates lists the artifacts the session read that have a newer
 	// version since, newest change first.
 	ArtifactUpdates(ctx context.Context, owner kernel.OwnerID, sessionID string, limit int) ([]UpdateRow, error)
+	// ArtifactUpdatesPage is ArtifactUpdates skipping offset rows.
+	ArtifactUpdatesPage(ctx context.Context, owner kernel.OwnerID, sessionID string, offset, limit int) ([]UpdateRow, error)
 
 	// FileThreads lists the threads a stored file belongs to (with what the
 	// permission check needs of each), at most 100: a file in more threads is

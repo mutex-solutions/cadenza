@@ -2,6 +2,8 @@ package library
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"slices"
 	"time"
 
@@ -92,11 +94,9 @@ func (s *Service) Sweep(ctx context.Context) (SweepResult, error) {
 	if err != nil {
 		return res, err
 	}
-	if err := s.retryPending(ctx); err != nil {
-		return res, err
-	}
+	pendingErr := s.retryPending(ctx)
 	res.Purged, err = s.purgeDue(ctx)
-	return res, err
+	return res, errors.Join(pendingErr, err)
 }
 
 func (s *Service) expireArchived(ctx context.Context) (int, error) {
@@ -127,6 +127,7 @@ func (s *Service) purgeDue(ctx context.Context) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	var dropErrs []error
 	for i, d := range due {
 		var unused []string
 		err := s.store.InTx(ctx, func(r Repo) error {
@@ -135,13 +136,13 @@ func (s *Service) purgeDue(ctx context.Context) (int, error) {
 			return err
 		})
 		if err != nil {
-			return i, err
+			return i, errors.Join(append(dropErrs, err)...)
 		}
 		if err := s.dropPending(ctx, unused); err != nil {
-			return i, err
+			dropErrs = append(dropErrs, err)
 		}
 	}
-	return len(due), nil
+	return len(due), errors.Join(dropErrs...)
 }
 
 // retryPending deletes files a previous purge could not delete from storage.
@@ -153,15 +154,21 @@ func (s *Service) retryPending(ctx context.Context) error {
 	return s.dropPending(ctx, shas)
 }
 
-// dropPending deletes the bytes of files recorded as pending garbage and
-// clears their records only once storage accepted the deletion, so a failed
-// delete is retried on the next sweep.
+// dropPending deletes the bytes of files recorded as pending garbage one at
+// a time and clears each record only once storage accepted that deletion, so
+// a persistently failing file never blocks the others.
 func (s *Service) dropPending(ctx context.Context, shas []string) error {
-	if len(shas) == 0 {
-		return nil
+	var errs []error
+	for _, sha := range shas {
+		if err := s.files.DropUnused(ctx, []string{sha}); err != nil {
+			s.log.Warn("pending file deletion failed", "sha256", sha, "error", err)
+			errs = append(errs, fmt.Errorf("delete %s: %w", sha, err))
+			continue
+		}
+		if err := s.store.ClearPendingFiles(ctx, []string{sha}); err != nil {
+			s.log.Warn("clearing a pending file deletion failed", "sha256", sha, "error", err)
+			errs = append(errs, fmt.Errorf("clear %s: %w", sha, err))
+		}
 	}
-	if err := s.files.DropUnused(ctx, shas); err != nil {
-		return err
-	}
-	return s.store.ClearPendingFiles(ctx, shas)
+	return errors.Join(errs...)
 }

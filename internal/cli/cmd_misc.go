@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/mutex-solutions/cadenza/internal/cli/prepare"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/mcptools"
 	"github.com/mutex-solutions/cadenza/internal/spec"
@@ -79,7 +80,7 @@ func cmdDone(ctx context.Context, a *App, args []string) error {
 		return err
 	}
 	id := orDefault(f.str("thread"), spec.LatestThread)
-	if err := c.call(ctx, "done", map[string]string{"id": id}, nil, spec.DoneInput{Summary: f.str("summary")}, nil); err != nil {
+	if err := c.call(ctx, "done", map[string]string{"id": id}, nil, spec.DoneInput{Summary: prepare.Redact(f.str("summary"))}, nil); err != nil {
 		return err
 	}
 	return a.print(map[string]bool{"ok": true})

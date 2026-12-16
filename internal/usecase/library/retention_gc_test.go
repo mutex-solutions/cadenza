@@ -1,11 +1,19 @@
 package library_test
 
 import (
+	"bytes"
+	"context"
+	"errors"
+	"log/slog"
 	"slices"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/testkit"
+	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -47,4 +55,111 @@ func TestSweepRetriesFailedBlobDeletion(t *testing.T) {
 	if pending, err := f.Store.Library().PendingFiles(ctx, 10); err != nil || len(pending) != 0 {
 		t.Fatalf("pending deletions after retry: %v %v", pending, err)
 	}
+}
+
+// dropFiles fails the delete of one sha and forwards the rest.
+type dropFiles struct {
+	*files.Service
+	fail string
+}
+
+func (d *dropFiles) DropUnused(ctx context.Context, shas []string) error {
+	for _, sha := range shas {
+		if sha == d.fail {
+			return errors.New("storage refused the delete")
+		}
+	}
+	return d.Service.DropUnused(ctx, shas)
+}
+
+type failingSweep struct {
+	f          *fixture
+	lib        *library.Service
+	log        *bytes.Buffer
+	low, other string
+}
+
+func newFailingSweep(t *testing.T) *failingSweep {
+	t.Helper()
+	f := setup(t)
+	refA := f.UploadAs(t, f.a, "a.html", media.TypeHTML, []byte("<p>a</p>"))
+	refB := f.UploadAs(t, f.a, "b.html", media.TypeHTML, []byte("<p>b</p>"))
+	low, other := refA.SHA256, refB.SHA256
+	if other < low {
+		low, other = other, low
+	}
+	for _, ref := range []media.FileRef{refA, refB} {
+		if err := f.Library.Delete(ctx, f.owner, f.postFile(t, ref)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.Clock.Advance(library.DeleteGrace)
+	var logged bytes.Buffer
+	lib := library.NewService(library.Deps{
+		Store: f.Store.Library(), Files: &dropFiles{Service: f.Files, fail: low}, Templates: f.Catalog,
+		Renderer: testkit.Markdown{}, Clock: f.Clock, Publisher: f.Bus, Permissions: f.Permission,
+		Sessions: f.Access, Quota: f.Accounts, BaseURL: f.BaseURL,
+		Log: slog.New(slog.NewTextHandler(&logged, nil)),
+	})
+	return &failingSweep{f: f, lib: lib, log: &logged, low: low, other: other}
+}
+
+func (s *failingSweep) sweepExpectError(t *testing.T) library.SweepResult {
+	t.Helper()
+	res, err := s.lib.Sweep(ctx)
+	if err == nil {
+		t.Fatal("the failed pending deletion must be reported")
+	}
+	return res
+}
+
+func (s *failingSweep) assertBlob(t *testing.T, sha string, want bool) {
+	t.Helper()
+	if _, ok := s.f.Blobs.Get(sha); ok != want {
+		t.Fatalf("blob %s present = %v, want %v", sha, ok, want)
+	}
+}
+
+func (s *failingSweep) assertPending(t *testing.T, want ...string) {
+	t.Helper()
+	pending, err := s.f.Store.Library().PendingFiles(ctx, 10)
+	if err != nil || !slices.Equal(pending, want) {
+		t.Fatalf("pending deletions: got %v, want %v (%v)", pending, want, err)
+	}
+}
+
+// A failing pending deletion is logged and retried without clearing other
+// pending files or hiding the error.
+func TestSweepContinuesPastFailingPendingFile(t *testing.T) {
+	s := newFailingSweep(t)
+	s.sweepExpectError(t)
+	s.assertBlob(t, s.low, true)
+	s.assertBlob(t, s.other, false)
+	s.assertPending(t, s.low)
+	if text := s.log.String(); !strings.Contains(text, "pending file deletion failed") || !strings.Contains(text, s.low) {
+		t.Fatalf("the failed pending deletion was not logged: %q", text)
+	}
+}
+
+// While an earlier pending deletion keeps failing, a later artifact's purge
+// still runs.
+func TestSweepContinuesPastFailingPendingFileIntoLaterPurge(t *testing.T) {
+	s := newFailingSweep(t)
+	s.sweepExpectError(t)
+	f := s.f
+	f.Clock.Advance(time.Second)
+	refC := f.UploadAs(t, f.a, "c.html", media.TypeHTML, []byte("<p>c</p>"))
+	goneC := f.postFile(t, refC)
+	if err := f.Library.Delete(ctx, f.owner, goneC); err != nil {
+		t.Fatal(err)
+	}
+	f.Clock.Advance(library.DeleteGrace)
+	if res := s.sweepExpectError(t); res.Purged != 1 {
+		t.Fatalf("later purge was blocked: %+v", res)
+	}
+	if posts, _ := f.Store.Library().ListPosts(ctx, f.owner, goneC); len(posts) != 0 {
+		t.Fatalf("later artifact was not purged: %+v", posts)
+	}
+	s.assertBlob(t, refC.SHA256, false)
+	s.assertPending(t, s.low)
 }

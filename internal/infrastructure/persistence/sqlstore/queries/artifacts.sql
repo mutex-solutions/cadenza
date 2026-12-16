@@ -17,7 +17,8 @@ SELECT * FROM drafts WHERE owner_id = sqlc.arg(owner_id) AND artifact_id = sqlc.
 UPDATE drafts SET title = title WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 
 -- name: UpdateDraft :execrows
-UPDATE drafts SET title = sqlc.arg(title), body = sqlc.arg(body), files = sqlc.arg(files), updated_at = sqlc.arg(updated_at)
+UPDATE drafts SET title = sqlc.arg(title), body = sqlc.arg(body), files = sqlc.arg(files),
+  updated_at = sqlc.arg(updated_at), revision = revision + 1
 WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 
 -- name: DeleteDraft :exec

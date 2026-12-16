@@ -205,7 +205,7 @@ func (q *Queries) DeleteThread(ctx context.Context, arg DeleteThreadParams) (int
 }
 
 const getArtifactDraft = `-- name: GetArtifactDraft :one
-SELECT id, owner_id, artifact_id, title, body, files, created_at, updated_at FROM drafts WHERE owner_id = ?1 AND artifact_id = ?2 AND artifact_id <> ''
+SELECT id, owner_id, artifact_id, title, body, files, created_at, updated_at, revision FROM drafts WHERE owner_id = ?1 AND artifact_id = ?2 AND artifact_id <> ''
 `
 
 type GetArtifactDraftParams struct {
@@ -225,12 +225,13 @@ func (q *Queries) GetArtifactDraft(ctx context.Context, arg GetArtifactDraftPara
 		&i.Files,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Revision,
 	)
 	return i, err
 }
 
 const getDraft = `-- name: GetDraft :one
-SELECT id, owner_id, artifact_id, title, body, files, created_at, updated_at FROM drafts WHERE owner_id = ?1 AND id = ?2
+SELECT id, owner_id, artifact_id, title, body, files, created_at, updated_at, revision FROM drafts WHERE owner_id = ?1 AND id = ?2
 `
 
 type GetDraftParams struct {
@@ -250,6 +251,7 @@ func (q *Queries) GetDraft(ctx context.Context, arg GetDraftParams) (Draft, erro
 		&i.Files,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Revision,
 	)
 	return i, err
 }
@@ -339,7 +341,8 @@ func (q *Queries) RecordDeletedArtifact(ctx context.Context, arg RecordDeletedAr
 }
 
 const updateDraft = `-- name: UpdateDraft :execrows
-UPDATE drafts SET title = ?1, body = ?2, files = ?3, updated_at = ?4
+UPDATE drafts SET title = ?1, body = ?2, files = ?3,
+  updated_at = ?4, revision = revision + 1
 WHERE owner_id = ?5 AND id = ?6
 `
 

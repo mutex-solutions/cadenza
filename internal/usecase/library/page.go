@@ -61,6 +61,8 @@ type PageRow struct {
 	Repo     string
 	Starred  bool
 	NeedsYou bool
+	// SharedSlug is the slug of an accepted copy; the service builds its link.
+	SharedSlug string
 }
 
 // CountRow is the library counted per machine and author, as the store

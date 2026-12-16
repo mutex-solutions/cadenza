@@ -118,12 +118,10 @@ WHERE r.person_id = sqlc.arg(person_id) AND c.removed_at IS NULL
 ORDER BY r.created_at DESC, c.id DESC
 LIMIT 1000;
 
--- name: ListAcceptedShares :many
--- Copies accepted by person, for the library's Shared with you rows.
-SELECT c.id, c.content, c.created_at, c.updated_at
-FROM copy_recipients r JOIN copies c ON c.id = r.copy_id
-WHERE r.person_id = sqlc.arg(person_id) AND r.state = 'accepted' AND c.removed_at IS NULL
-ORDER BY c.updated_at DESC, c.id DESC;
+-- name: CountAcceptedShares :one
+-- Copies accepted by person, for the library's Shared with you counts.
+SELECT CAST(COUNT(*) AS BIGINT) FROM copy_recipients r JOIN copies c ON c.id = r.copy_id
+WHERE r.person_id = sqlc.arg(person_id) AND r.state = 'accepted' AND c.removed_at IS NULL;
 
 -- name: GetProfile :one
 SELECT * FROM share_profiles WHERE owner_id = sqlc.arg(owner_id);

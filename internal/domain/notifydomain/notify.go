@@ -46,7 +46,8 @@ const (
 	// StatusHeld is a notification quiet hours held back; StatusSummarizing
 	// claims it while its summary is being sent (still pending, so a restart
 	// unclaims it), StatusDelivered records the summary reached a device (or
-	// there was none), and StatusSummarized is its durable final state.
+	// there was none) before finalizing, and StatusSummarized is its durable
+	// final state. A crash before StatusDelivered can send the summary again.
 	StatusHeld        = "held"
 	StatusSummarizing = "summarizing"
 	StatusDelivered   = "delivered"

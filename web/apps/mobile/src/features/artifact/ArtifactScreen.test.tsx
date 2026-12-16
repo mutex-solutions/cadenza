@@ -50,6 +50,11 @@ describe("ArtifactScreen", () => {
     expect(screen.getByText(/^Working · /)).toBeTruthy();
     expect(screen.getByText("First draft")).toBeTruthy();
   });
+  it("shows the done summary on a finished thread", async () => {
+    const s = setup(aView({ thread: aThread({ status: "ready", summary: "Shipped the redesign" }) }), []);
+    await show(<ArtifactScreen id="t1" bar={bar} />, s);
+    expect(screen.getByText(/Finished: Shipped the redesign/)).toBeTruthy();
+  });
   it("names an untitled artifact", async () => {
     const s = setup(aView({ thread: aThread({ title: "" }) }), []);
     await show(<ArtifactScreen id="t1" bar={bar} />, s);

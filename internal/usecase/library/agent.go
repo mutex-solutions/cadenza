@@ -333,7 +333,7 @@ func latestOpenForUpdate(ctx context.Context, r Repo, a Actor) (*Thread, error) 
 		if err != nil {
 			return nil, err
 		}
-		if locked.Open() {
+		if locked.Open() && locked.SessionID == a.SessionID {
 			return locked, nil
 		}
 	}

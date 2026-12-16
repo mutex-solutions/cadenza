@@ -9,11 +9,11 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/mutex-solutions/cadenza/internal/app"
 	"github.com/mutex-solutions/cadenza/internal/bench/dataset"
@@ -166,17 +166,18 @@ func checkDestructive(eng Engine, getenv func(string) string) error {
 	return fmt.Errorf("refusing to wipe a postgres database without an explicit opt-in: benchmarks drop and recreate its entire public schema; use a disposable database and pass -destructive-db or set %s=1", DestructiveEnv)
 }
 
-// disposableDatabase checks that url names a database, and not one of
-// Postgres's own system databases, and returns its name.
+// disposableDatabase checks that raw names a database, and not one of
+// Postgres's own system databases, and returns its name. It accepts URLs
+// and keyword DSNs through the driver's own parser.
 func disposableDatabase(raw string) (string, error) {
-	u, err := url.Parse(raw)
+	cfg, err := pgconn.ParseConfig(raw)
 	if err != nil {
-		return "", fmt.Errorf("postgres URL is not valid: %w", err)
+		return "", fmt.Errorf("postgres connection string is not valid: %w", err)
 	}
-	name := strings.TrimPrefix(u.Path, "/")
+	name := cfg.Database
 	switch name {
 	case "":
-		return "", fmt.Errorf("postgres URL must name a disposable database")
+		return "", fmt.Errorf("postgres connection string must name a disposable database")
 	case "postgres", "template0", "template1":
 		return "", fmt.Errorf("refusing to wipe postgres system database %q: use a disposable database", name)
 	}

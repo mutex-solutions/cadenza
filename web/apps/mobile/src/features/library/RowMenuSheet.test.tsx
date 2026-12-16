@@ -38,6 +38,15 @@ describe("RowMenuSheet", () => {
     await fireEvent.press(screen.getByRole("menuitem", { name: "Who can read" }));
     expect(a.access).toHaveBeenCalledWith(item);
   });
+  it("hides Star, Share and Who can read for a shared copy", async () => {
+    const a = actions();
+    const item = libItem("c_s1", { title: "Onboarding", author: "shared", shared_url: "https://home.example/s/slug-1" });
+    await render(<RowMenuSheet item={item} actions={a} onClose={() => undefined} />, { wrapper: SafeArea });
+    expect(screen.queryByRole("menuitem", { name: "Star" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Share…" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Who can read" })).toBeNull();
+    expect(screen.getByRole("menuitem", { name: /Copy id/ })).toBeTruthy();
+  });
   it("copies the open command and says so", async () => {
     const a = actions();
     await render(<RowMenuSheet item={libItem("a1")} actions={a} onClose={() => undefined} />, { wrapper: SafeArea });

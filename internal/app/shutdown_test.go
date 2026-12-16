@@ -4,75 +4,194 @@ import (
 	"context"
 	"net"
 	"net/http"
+	"sync"
 	"testing"
 	"time"
 )
 
-// Graceful shutdown cancels streaming handlers (the event stream, long
-// polls) through their request context, so they cannot hold the ten-second
-// shutdown deadline.
-func TestRunCancelsStreamingHandlersOnShutdown(t *testing.T) {
-	s := newServer(t)
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	addr := ln.Addr().String()
-	ln.Close()
-	s.cfg.Addr = addr
+// queueListener hands out in-process net.Pipe connections, so Run's tests
+// need no real listener, network or polling.
+type queueListener struct {
+	conns  chan net.Conn
+	closed chan struct{}
+	once   sync.Once
+}
 
-	started := make(chan struct{})
-	stopped := make(chan struct{})
-	s.handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusOK)
-		if f, ok := w.(http.Flusher); ok {
-			f.Flush()
-		}
-		close(started)
-		<-r.Context().Done()
-		close(stopped)
-	})
+func newQueueListener() *queueListener {
+	return &queueListener{conns: make(chan net.Conn, 4), closed: make(chan struct{})}
+}
 
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan error, 1)
-	go func() { done <- s.Run(ctx) }()
-
-	var res *http.Response
-	for range 200 {
-		res, err = http.Get("http://" + addr + "/stream")
-		if err == nil {
-			break
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
-	if err != nil {
-		cancel()
-		t.Fatalf("connect to server: %v", err)
-	}
-	defer res.Body.Close()
+func (l *queueListener) Accept() (net.Conn, error) {
 	select {
-	case <-started:
-	case <-time.After(2 * time.Second):
-		cancel()
-		t.Fatal("the streaming handler did not start")
+	case c := <-l.conns:
+		return c, nil
+	case <-l.closed:
+		return nil, net.ErrClosed
 	}
+}
 
-	began := time.Now()
-	cancel()
+func (l *queueListener) Close() error {
+	l.once.Do(func() { close(l.closed) })
+	return nil
+}
+
+func (l *queueListener) Addr() net.Addr { return pipeAddr{} }
+
+type pipeAddr struct{}
+
+func (pipeAddr) Network() string { return "pipe" }
+func (pipeAddr) String() string  { return "pipe" }
+
+type pipeResult struct {
+	resp chan *http.Response
+	err  chan error
+}
+
+// startPipeRequest starts one GET over a new in-process pipe accepted by l.
+func startPipeRequest(l *queueListener, path string) *pipeResult {
+	client, server := net.Pipe()
+	l.conns <- server
+	result := &pipeResult{resp: make(chan *http.Response, 1), err: make(chan error, 1)}
+	go func() {
+		tr := &http.Transport{
+			DialContext: func(context.Context, string, string) (net.Conn, error) { return client, nil },
+			// Only one request uses this transport.
+			DisableKeepAlives: true,
+		}
+		req, _ := http.NewRequest("GET", "http://pipe"+path, nil)
+		resp, err := (&http.Client{Transport: tr, Timeout: 5 * time.Second}).Do(req)
+		if err != nil {
+			result.err <- err
+			return
+		}
+		result.resp <- resp
+	}()
+	return result
+}
+
+func await(t *testing.T, ch <-chan struct{}, what string) {
+	t.Helper()
+	select {
+	case <-ch:
+	case <-time.After(2 * time.Second):
+		t.Fatalf("%s", what)
+	}
+}
+
+func awaitResponse(t *testing.T, r *pipeResult, what string) *http.Response {
+	t.Helper()
+	select {
+	case resp := <-r.resp:
+		return resp
+	case err := <-r.err:
+		t.Fatalf("%s: %v", what, err)
+	case <-time.After(2 * time.Second):
+		t.Fatalf("%s response did not arrive", what)
+	}
+	return nil
+}
+
+func awaitRun(t *testing.T, done <-chan error) {
+	t.Helper()
 	select {
 	case err := <-done:
 		if err != nil {
 			t.Fatalf("Run: %v", err)
 		}
-	case <-time.After(3 * time.Second):
-		t.Fatal("Run waited for the streaming handler instead of cancelling it")
+	case <-time.After(2 * time.Second):
+		t.Fatal("Run did not finish after the slow request drained")
+	}
+}
+
+type shutdownSignals struct {
+	srv                                *Server
+	streamStarted, streamStopped       chan struct{}
+	slowStarted, slowRelease, slowDone chan struct{}
+	slowCanceled                       chan struct{}
+	releaseOnce                        sync.Once
+}
+
+func newShutdownSignals(srv *Server) *shutdownSignals {
+	return &shutdownSignals{
+		srv: srv, streamStarted: make(chan struct{}), streamStopped: make(chan struct{}),
+		slowStarted: make(chan struct{}), slowRelease: make(chan struct{}), slowDone: make(chan struct{}),
+		slowCanceled: make(chan struct{}),
+	}
+}
+
+func (x *shutdownSignals) release() {
+	x.releaseOnce.Do(func() { close(x.slowRelease) })
+}
+
+func (x *shutdownSignals) handler() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/stream":
+			ctx, stop := x.srv.api.StreamContext(r.Context())
+			defer stop()
+			w.WriteHeader(http.StatusOK)
+			if f, ok := w.(http.Flusher); ok {
+				f.Flush()
+			}
+			close(x.streamStarted)
+			<-ctx.Done()
+			close(x.streamStopped)
+		case "/slow":
+			stop := context.AfterFunc(r.Context(), func() { close(x.slowCanceled) })
+			defer stop()
+			close(x.slowStarted)
+			<-x.slowRelease
+			close(x.slowDone)
+			w.WriteHeader(http.StatusOK)
+		}
+	})
+}
+
+// Graceful shutdown stops only open streams: an ordinary request in flight
+// keeps its context and drains in the shutdown window.
+func TestRunShutdownStopsStreamsAndDrainsRequests(t *testing.T) {
+	s := newServer(t)
+	l := newQueueListener()
+	serving := make(chan struct{})
+	s.serve = func(srv *http.Server) error {
+		close(serving)
+		return srv.Serve(l)
+	}
+	sig := newShutdownSignals(s)
+	t.Cleanup(func() {
+		sig.release()
+		l.Close()
+	})
+	s.handler = sig.handler()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	runDone := make(chan error, 1)
+	go func() { runDone <- s.Run(ctx) }()
+	await(t, serving, "server did not start serving")
+
+	streamReq := startPipeRequest(l, "/stream")
+	await(t, sig.streamStarted, "stream handler did not start")
+	sresp := awaitResponse(t, streamReq, "stream")
+	slowReq := startPipeRequest(l, "/slow")
+	await(t, sig.slowStarted, "ordinary request handler did not start")
+
+	cancel()
+	await(t, sig.streamStopped, "shutdown did not end the open stream")
+	sresp.Body.Close()
+	select {
+	case <-sig.slowCanceled:
+		t.Fatal("shutdown cancelled an ordinary in-flight request")
+	default:
 	}
 	select {
-	case <-stopped:
+	case err := <-runDone:
+		t.Fatalf("Run returned while an ordinary request was still in flight: %v", err)
 	default:
-		t.Fatal("the streaming handler was not cancelled")
 	}
-	if elapsed := time.Since(began); elapsed > 2*time.Second {
-		t.Fatalf("shutdown took %v; streaming handlers were not cancelled promptly", elapsed)
-	}
+
+	sig.release()
+	await(t, sig.slowDone, "ordinary request did not finish after release")
+	awaitResponse(t, slowReq, "slow").Body.Close()
+	awaitRun(t, runDone)
 }

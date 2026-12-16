@@ -77,6 +77,19 @@ func (q *Queries) ClaimPublishRequest(ctx context.Context, arg ClaimPublishReque
 	return result.RowsAffected()
 }
 
+const countAcceptedShares = `-- name: CountAcceptedShares :one
+SELECT CAST(COUNT(*) AS BIGINT) FROM copy_recipients r JOIN copies c ON c.id = r.copy_id
+WHERE r.person_id = ?1 AND r.state = 'accepted' AND c.removed_at IS NULL
+`
+
+// Copies accepted by person, for the library's Shared with you counts.
+func (q *Queries) CountAcceptedShares(ctx context.Context, personID string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countAcceptedShares, personID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const countPersonCopiesSince = `-- name: CountPersonCopiesSince :one
 SELECT COUNT(*) FROM copies WHERE owner_id = ?1 AND audience = 'person' AND created_at >= ?2
 `
@@ -634,49 +647,6 @@ func (q *Queries) IsContact(ctx context.Context, arg IsContactParams) (int64, er
 	var count int64
 	err := row.Scan(&count)
 	return count, err
-}
-
-const listAcceptedShares = `-- name: ListAcceptedShares :many
-SELECT c.id, c.content, c.created_at, c.updated_at
-FROM copy_recipients r JOIN copies c ON c.id = r.copy_id
-WHERE r.person_id = ?1 AND r.state = 'accepted' AND c.removed_at IS NULL
-ORDER BY c.updated_at DESC, c.id DESC
-`
-
-type ListAcceptedSharesRow struct {
-	ID        string
-	Content   string
-	CreatedAt int64
-	UpdatedAt int64
-}
-
-// Copies accepted by person, for the library's Shared with you rows.
-func (q *Queries) ListAcceptedShares(ctx context.Context, personID string) ([]ListAcceptedSharesRow, error) {
-	rows, err := q.db.QueryContext(ctx, listAcceptedShares, personID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListAcceptedSharesRow{}
-	for rows.Next() {
-		var i ListAcceptedSharesRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.Content,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }
 
 const listAutoSync = `-- name: ListAutoSync :many

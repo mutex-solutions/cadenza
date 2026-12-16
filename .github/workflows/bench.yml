@@ -252,6 +252,7 @@ jobs:
       - name: Full run
         env:
           CADENZA_TEST_POSTGRES: postgres://postgres:cadenza@localhost:5432/cadenza?sslmode=disable
+          CADENZA_BENCH_ALLOW_DESTRUCTIVE: "1"
           SOAK: ${{ inputs.soak || (github.event_name == 'pull_request' && '10m') || '20m' }}
           SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |

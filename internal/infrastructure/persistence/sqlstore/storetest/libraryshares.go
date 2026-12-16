@@ -1,6 +1,7 @@
 package storetest
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -23,7 +24,7 @@ func testLibrarySharedShares(t *testing.T, s Store) {
 
 	rows := sharedPage(t, s, library.Filter{Now: now})
 	if len(rows) != 1 || rows[0].ID != accepted || rows[0].Title != "Onboarding flow" ||
-		rows[0].Author != permissiondomain.AuthorShared || rows[0].Posts != 2 {
+		rows[0].Author != permissiondomain.AuthorShared || rows[0].Posts != 2 || rows[0].SharedSlug != "slug-"+accepted {
 		t.Fatalf("unfiltered shared rows: %+v", rows)
 	}
 	if g := rows[0].Groups(); g.Machine != librarydomain.GroupShared || g.Author != librarydomain.GroupShared {
@@ -31,6 +32,48 @@ func testLibrarySharedShares(t *testing.T, s Store) {
 	}
 	checkSharedFilters(t, s, accepted, now)
 	checkSharedCounts(t, s, now)
+	checkSharedTiePages(t, s, updated)
+	checkSharedSearchPastNewer(t, s, accepted, updated)
+}
+
+// A shared-row search sees a matching older copy even when newer copies do
+// not match and one SQL page would hold only non-matches.
+func checkSharedSearchPastNewer(t *testing.T, s Store, accepted string, at time.Time) {
+	t.Helper()
+	for i, id := range []string{"c_new_1", "c_new_2", "c_new_3"} {
+		addSharedCopy(t, s, sharedCopySpec{id: id, title: "Unrelated " + id, delivery: sharingdomain.Accept,
+			at: at.Add(time.Duration(i+1) * time.Millisecond)})
+	}
+	rows, err := s.Library().LibraryPage(ctx, owner, library.PageQuery{
+		Filter: library.Filter{Words: library.SearchWords("onboard"), Who: librarydomain.WhoShared}, Limit: 1})
+	must(t, err)
+	if len(rows) != 1 || rows[0].ID != accepted {
+		t.Fatalf("shared search with one-row page: %+v", rows)
+	}
+}
+
+// Accepted copies tied on updated_at page in byte order of their ids and
+// never skip or repeat around a page boundary.
+func checkSharedTiePages(t *testing.T, s Store, at time.Time) {
+	t.Helper()
+	for _, id := range []string{"c_0", "c_B", "c_a"} {
+		addSharedCopy(t, s, sharedCopySpec{id: id, title: "Tie " + id, delivery: sharingdomain.Accept, at: at})
+	}
+	var got []string
+	var after *library.Cursor
+	for range 10 {
+		rows, err := s.Library().LibraryPage(ctx, owner, library.PageQuery{Filter: library.Filter{Who: librarydomain.WhoShared}, After: after, Limit: 1})
+		must(t, err)
+		if len(rows) == 0 {
+			break
+		}
+		got = append(got, rows[0].ID)
+		after = &library.Cursor{UpdatedAt: kernel.Millis(rows[0].UpdatedAt), ID: rows[0].ID}
+	}
+	want := []string{"c_accepted", "c_a", "c_B", "c_0"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("shared tie pages: got %v, want %v", got, want)
+	}
 }
 
 type sharedCopySpec struct {

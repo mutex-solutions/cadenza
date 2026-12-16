@@ -5,7 +5,6 @@ package sqlite
 
 import (
 	"context"
-	"encoding/json"
 	"sort"
 	"strings"
 	"time"
@@ -47,7 +46,7 @@ func (a libraryStore) LibraryPage(ctx context.Context, owner kernel.OwnerID, q l
 	if !couldHaveShares(q.Filter) {
 		return out, nil
 	}
-	shares, err := a.shareRows(ctx, owner)
+	shares, err := a.sharedRowsForPage(ctx, owner, q)
 	if err != nil {
 		return nil, err
 	}
@@ -90,55 +89,98 @@ func (a libraryStore) LibraryCounts(ctx context.Context, owner kernel.OwnerID, f
 	if err := wrap(rows.Err(), "count library"); err != nil {
 		return nil, err
 	}
-	shares, err := a.shareRows(ctx, owner)
+	total, err := a.q.CountAcceptedShares(ctx, string(owner))
 	if err != nil {
-		return nil, err
+		return nil, wrap(err, "count accepted shares")
 	}
-	for _, r := range shares {
-		match := 0
-		if sharedRowMatches(f, r) {
-			match = 1
+	matching := 0
+	if couldHaveShares(f) {
+		matching = int(total)
+		if len(f.Words) > 0 {
+			shares, err := a.shareRows(ctx, owner, nil, maxSharedRows)
+			if err != nil {
+				return nil, err
+			}
+			matching = 0
+			for _, r := range shares {
+				if sharedRowMatches(f, r) {
+					matching++
+				}
+			}
 		}
-		out = append(out, library.CountRow{Author: r.Author, Total: 1, Matching: match})
+	}
+	if total > 0 {
+		out = append(out, library.CountRow{Author: permissiondomain.AuthorShared, Total: int(total), Matching: matching})
 	}
 	return out, nil
 }
 
-// shareContent is what a shared copy's JSON contributes to a library row.
-type shareContent struct {
-	Title   string `json:"title"`
-	Kind    string `json:"kind"`
-	Author  string `json:"author"`
-	Version int    `json:"version"`
+// maxSharedRows bounds the shared rows read for a word-filtered page or count.
+const maxSharedRows = 1000
+
+// sharedRowsForPage reads accepted copies for one page. Without search
+// words the SQL LIMIT is the page bound; with words it reads bounded batches
+// until it has enough matching rows, so newer non-matches do not hide an
+// older match.
+func (a libraryStore) sharedRowsForPage(ctx context.Context, owner kernel.OwnerID, q library.PageQuery) ([]library.PageRow, error) {
+	if len(q.Filter.Words) == 0 {
+		return a.shareRows(ctx, owner, q.After, q.Limit)
+	}
+	out := make([]library.PageRow, 0, q.Limit)
+	cursor, read := q.After, 0
+	for read < maxSharedRows {
+		batch := min(q.Limit, maxSharedRows-read)
+		rows, err := a.shareRows(ctx, owner, cursor, batch)
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range rows {
+			if sharedRowMatches(q.Filter, r) {
+				out = append(out, r)
+				if len(out) == q.Limit {
+					return out, nil
+				}
+			}
+		}
+		read += len(rows)
+		if len(rows) < batch {
+			break
+		}
+		last := rows[len(rows)-1]
+		cursor = &library.Cursor{UpdatedAt: kernel.Millis(last.UpdatedAt), ID: last.ID}
+	}
+	return out, nil
 }
 
-// shareRows are the copies accepted by owner, as Shared with you rows.
-func (a libraryStore) shareRows(ctx context.Context, owner kernel.OwnerID) ([]library.PageRow, error) {
-	rows, err := a.q.ListAcceptedShares(ctx, string(owner))
+// shareRows are the copies accepted by owner, as Shared with you rows,
+// reading only the fields a row shows.
+func (a libraryStore) shareRows(ctx context.Context, owner kernel.OwnerID, after *library.Cursor, limit int) ([]library.PageRow, error) {
+	query, args := sqlstore.SharedPageSQL(dialect, string(owner), after, limit)
+	rows, err := a.s.p.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, wrap(err, "list accepted shares")
 	}
-	out := make([]library.PageRow, 0, len(rows))
-	for _, x := range rows {
-		var c shareContent
-		if err := json.Unmarshal([]byte(x.Content), &c); err != nil {
-			return nil, kernel.Internal(err, "read shared copy %s", x.ID)
+	defer rows.Close()
+	out := make([]library.PageRow, 0, limit)
+	for rows.Next() {
+		var id, slug, title, kind, author string
+		var version, created, updated int64
+		if err := rows.Scan(&id, &slug, &title, &kind, &author, &version, &created, &updated); err != nil {
+			return nil, wrap(err, "read accepted share")
 		}
-		version := c.Version
 		if version < 1 {
 			version = 1
 		}
-		kind := c.Kind
 		if kind == "" {
 			kind = librarydomain.KindPost
 		}
 		out = append(out, library.PageRow{ThreadRow: library.ThreadRow{
-			Thread: library.Thread{ID: x.ID, Owner: owner, Author: permissiondomain.AuthorShared, Kind: kind, Title: c.Title,
-				Status: librarydomain.ThreadActive, NextSeq: version + 1, CreatedAt: tm(x.CreatedAt), UpdatedAt: tm(x.UpdatedAt),
-				ReadAt: tm(x.UpdatedAt)},
-			Agent: c.Author, Posts: version}})
+			Thread: library.Thread{ID: id, Owner: owner, Author: permissiondomain.AuthorShared, Kind: kind, Title: title,
+				Status: librarydomain.ThreadActive, NextSeq: int(version) + 1, CreatedAt: tm(created), UpdatedAt: tm(updated),
+				ReadAt: tm(updated)},
+			Agent: author, Posts: int(version)}, SharedSlug: slug})
 	}
-	return out, nil
+	return out, wrap(rows.Err(), "list accepted shares")
 }
 
 // couldHaveShares reports whether a filter can keep an accepted share.

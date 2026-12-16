@@ -14,6 +14,7 @@ export interface RowMenuActions {
 /** A row's menu (long-press, plan §5.3): Star, Share, Who can read, Copy id. */
 export function RowMenuSheet(props: { item: LibraryItem | null; actions: RowMenuActions; onClose: () => void }) {
   const x = props.item;
+  const shared = x?.author === "shared";
   const run = (f: () => void) => () => {
     props.onClose();
     f();
@@ -22,9 +23,13 @@ export function RowMenuSheet(props: { item: LibraryItem | null; actions: RowMenu
     <Sheet visible={x !== null} title={x?.title || "Untitled"} onClose={props.onClose} testID="row-menu">
       {x ? (
         <>
-          <SheetItem label={x.starred ? "Unstar" : "Star"} onPress={run(() => props.actions.star(x, !x.starred))} />
-          <SheetItem label="Share…" onPress={run(() => props.actions.share(x))} />
-          <SheetItem label="Who can read" onPress={run(() => props.actions.access(x))} />
+          {!shared && (
+            <>
+              <SheetItem label={x.starred ? "Unstar" : "Star"} onPress={run(() => props.actions.star(x, !x.starred))} />
+              <SheetItem label="Share…" onPress={run(() => props.actions.share(x))} />
+              <SheetItem label="Who can read" onPress={run(() => props.actions.access(x))} />
+            </>
+          )}
           <SheetItem
             label="Copy id"
             hint={`cadenza open ${x.id}`}

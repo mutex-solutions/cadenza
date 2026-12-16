@@ -112,7 +112,7 @@ func (s *Service) draftCanvas(ctx context.Context, r Repo, read *Draft, now time
 	if err != nil {
 		return nil, false, err
 	}
-	if !d.UpdatedAt.Equal(read.UpdatedAt) {
+	if d.Revision != read.Revision {
 		return nil, false, kernel.Conflict("the draft changed while it was published").WithFix("publish it again")
 	}
 	if t != nil {

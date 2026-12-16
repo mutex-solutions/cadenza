@@ -109,7 +109,7 @@ func (b *localBackend) Done(ctx context.Context, threadID, summary string) (any,
 		return nil, err
 	}
 	id := orDefault(threadID, spec.LatestThread)
-	return map[string]bool{"ok": true}, c.call(ctx, "done", map[string]string{"id": id}, nil, spec.DoneInput{Summary: summary}, nil)
+	return map[string]bool{"ok": true}, c.call(ctx, "done", map[string]string{"id": id}, nil, spec.DoneInput{Summary: prepare.Redact(summary)}, nil)
 }
 
 func (b *localBackend) Threads(ctx context.Context) (any, error) {

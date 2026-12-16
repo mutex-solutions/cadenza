@@ -11,7 +11,7 @@ import (
 
 // The benchmark refuses to wipe Postgres without an explicit destructive
 // opt-in, and refuses system databases even with it.
-func TestPostgresWipeRequiresOptInAndDisposableDatabase(t *testing.T) {
+func TestPostgresWipeRequiresOptIn(t *testing.T) {
 	t.Setenv(DestructiveEnv, "")
 	url := "postgres://localhost:5432/cadenza_bench"
 	if _, err := Start(context.Background(), Engine{Name: "postgres", PostgresURL: url}, dataset.Shape{Artifacts: 1}, "", t.TempDir(), Fault{}); err == nil ||
@@ -24,16 +24,29 @@ func TestPostgresWipeRequiresOptInAndDisposableDatabase(t *testing.T) {
 		!strings.Contains(err.Error(), "system database") {
 		t.Fatalf("system database accepted: %v", err)
 	}
-	if _, err := disposableDatabase("postgres://localhost:5432/"); err == nil {
-		t.Fatal("a URL with no database name was accepted")
+}
+
+func TestDisposableDatabase(t *testing.T) {
+	bad := []string{
+		"postgres://localhost:5432/",
+		"postgres://localhost:5432/postgres",
+		"postgres://localhost:5432/template0",
+		"postgres://localhost:5432/template1",
+		"host=localhost dbname=postgres user=postgres",
 	}
-	for _, name := range []string{"postgres", "template0", "template1"} {
-		if _, err := disposableDatabase("postgres://localhost:5432/" + name); err == nil {
-			t.Errorf("system database %s accepted", name)
+	for _, raw := range bad {
+		if _, err := disposableDatabase(raw); err == nil {
+			t.Errorf("database %q was accepted", raw)
 		}
 	}
-	if name, err := disposableDatabase(url); err != nil || name != "cadenza_bench" {
-		t.Fatalf("disposable database: %q %v", name, err)
+	good := map[string]string{
+		"host=localhost dbname=cadenza_bench user=postgres": "cadenza_bench",
+		"postgres://localhost:5432/cadenza_bench":           "cadenza_bench",
+	}
+	for raw, want := range good {
+		if name, err := disposableDatabase(raw); err != nil || name != want {
+			t.Errorf("disposable database %q: %q %v", raw, name, err)
+		}
 	}
 	if got := destructiveWarning("cadenza_bench"); !strings.Contains(got, "WARNING") || !strings.Contains(got, "cadenza_bench") {
 		t.Fatalf("warning %q", got)
