@@ -109,8 +109,15 @@ type Blobs interface {
 	WriteBlob(ctx context.Context, sha256 string, size int64, r io.Reader) error
 	// Stat reports whether the bytes are already stored and their size.
 	Stat(ctx context.Context, sha256 string) (int64, bool, error)
-	// Delete removes bytes an import wrote when its rows could not be added.
-	Delete(ctx context.Context, sha256 string) error
+}
+
+// BlobSweeper serializes import's blob writes and cleanup with uploads and
+// other imports, and removes bytes no owner holds any more.
+type BlobSweeper interface {
+	// LockFiles locks every hash until the returned unlock is called.
+	LockFiles(sha256s []string) func()
+	// DropUnused deletes the bytes of each file no owner keeps a record of.
+	DropUnused(ctx context.Context, sha256s []string) error
 }
 
 // Remover takes down what a report was about (a copy on a share host,

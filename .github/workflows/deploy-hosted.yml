@@ -1,0 +1,143 @@
+name: Deploy to hosted
+
+# Deploys cadenza.mutex.solutions after a successful Release workflow, or by
+# hand with a tag (rollback uses the previous tag). See docs/deploying-hosted.md.
+on:
+  workflow_run:
+    workflows: ["Release"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to deploy, e.g. v0.2.4"
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-hosted
+  cancel-in-progress: false
+
+jobs:
+  api:
+    name: Deploy the API
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: hosted
+    if: >-
+      ${{ github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      startsWith(github.event.workflow_run.head_branch, 'v')) }}
+    env:
+      HAS_SSH: ${{ secrets.HOSTED_SSH_KEY != '' && secrets.HOSTED_SSH_HOST != '' && secrets.HOSTED_SSH_USER != '' && secrets.HOSTED_SSH_KNOWN_HOSTS != '' }}
+      TAG: ${{ inputs.tag || github.event.workflow_run.head_branch }}
+    steps:
+      - name: Check the deploy secrets are set
+        if: env.HAS_SSH != 'true'
+        run: echo "::notice::Hosted deploy SSH secrets are not set; skipping the API deploy. See docs/deploying-hosted.md."
+
+      - name: Validate the tag
+        if: env.HAS_SSH == 'true'
+        run: |
+          case "$TAG" in
+            v*) ;;
+            *) echo "::error::Expected a release tag like v0.2.4, got '$TAG'."; exit 1 ;;
+          esac
+          if ! printf '%s' "$TAG" | grep -Eq '^[A-Za-z0-9._-]+$'; then
+            echo "::error::Refusing a tag with unexpected characters: $TAG"
+            exit 1
+          fi
+
+      - name: Run deploy/hosted/deploy.sh on the API VM
+        if: env.HAS_SSH == 'true'
+        env:
+          SSH_KEY: ${{ secrets.HOSTED_SSH_KEY }}
+          SSH_HOST: ${{ secrets.HOSTED_SSH_HOST }}
+          SSH_USER: ${{ secrets.HOSTED_SSH_USER }}
+          SSH_KNOWN_HOSTS: ${{ secrets.HOSTED_SSH_KNOWN_HOSTS }}
+          DEPLOY_DIR: ${{ vars.HOSTED_DEPLOY_DIR }}
+        run: |
+          : "${DEPLOY_DIR:?set the HOSTED_DEPLOY_DIR repository variable to the deploy/hosted folder on the API VM}"
+          install -m 700 -d "$HOME/.ssh"
+          printf '%s\n' "$SSH_KEY" > "$HOME/.ssh/hosted_key"
+          chmod 600 "$HOME/.ssh/hosted_key"
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > "$HOME/.ssh/hosted_known_hosts"
+          chmod 600 "$HOME/.ssh/hosted_known_hosts"
+          ssh -i "$HOME/.ssh/hosted_key" \
+            -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$HOME/.ssh/hosted_known_hosts" \
+            "$SSH_USER@$SSH_HOST" \
+            "cd '$DEPLOY_DIR' && ./deploy.sh '$TAG'"
+
+      - name: Remove the SSH key
+        if: always() && env.HAS_SSH == 'true'
+        run: rm -f "$HOME/.ssh/hosted_key" "$HOME/.ssh/hosted_known_hosts"
+
+  web:
+    name: Deploy the web app
+    needs: api
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: hosted
+    if: >-
+      ${{ always() && !cancelled() &&
+      needs.api.result != 'failure' && needs.api.result != 'cancelled' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      startsWith(github.event.workflow_run.head_branch, 'v'))) }}
+    env:
+      HAS_WEB: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' && vars.CADENZA_API_URL != '' && vars.CADENZA_FILES_URL != '' }}
+      TAG: ${{ inputs.tag || github.event.workflow_run.head_branch }}
+    steps:
+      - name: Check the web deploy secrets are set
+        if: env.HAS_WEB != 'true'
+        run: echo "::notice::Cloudflare deploy secrets or CADENZA_*_URL variables are not set; skipping the web deploy. See docs/deploying-hosted.md."
+
+      - name: Validate the tag
+        if: env.HAS_WEB == 'true'
+        run: |
+          case "$TAG" in
+            v*) ;;
+            *) echo "::error::Expected a release tag like v0.2.4, got '$TAG'."; exit 1 ;;
+          esac
+          if ! printf '%s' "$TAG" | grep -Eq '^[A-Za-z0-9._-]+$'; then
+            echo "::error::Refusing a tag with unexpected characters: $TAG"
+            exit 1
+          fi
+
+      - uses: actions/checkout@v6
+        if: env.HAS_WEB == 'true'
+        with:
+          ref: refs/tags/${{ inputs.tag || github.event.workflow_run.head_branch }}
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v5
+        if: env.HAS_WEB == 'true'
+        with:
+          package_json_file: web/package.json
+
+      - uses: actions/setup-node@v6
+        if: env.HAS_WEB == 'true'
+        with:
+          node-version-file: web/.nvmrc
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+
+      - name: Build the web app for Pages
+        if: env.HAS_WEB == 'true'
+        env:
+          CADENZA_API_URL: ${{ vars.CADENZA_API_URL }}
+          CADENZA_FILES_URL: ${{ vars.CADENZA_FILES_URL }}
+        run: sh deploy/hosted/pages/build.sh
+
+      - name: Deploy to Cloudflare Pages
+        if: env.HAS_WEB == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx --yes wrangler@4.170.0 pages deploy web/apps/web/dist --project-name cadenza --branch main

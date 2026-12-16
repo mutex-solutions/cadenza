@@ -319,6 +319,20 @@ func (r *repo) LastSentForThread(ctx context.Context, owner kernel.OwnerID, thre
 	return tm(v), nil
 }
 
+// LastFailedForDevice is when a device last had a failed notification of one
+// kind, or the zero time if none.
+func (r *repo) LastFailedForDevice(ctx context.Context, owner kernel.OwnerID, deviceID, kind string) (time.Time, error) {
+	v, err := r.q.LastFailedNotificationForDevice(ctx, db.LastFailedNotificationForDeviceParams{OwnerID: string(owner),
+		DeviceID: deviceID, Kind: kind})
+	if err != nil {
+		return time.Time{}, wrap(err, "last failed notification")
+	}
+	if v == 0 {
+		return time.Time{}, nil
+	}
+	return tm(v), nil
+}
+
 // ---- settings
 
 // GetSetting returns a stored setting, or a NotFound error.

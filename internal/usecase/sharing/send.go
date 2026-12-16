@@ -12,6 +12,17 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
+// sending is one send to a person, with an optional stable sent-copy id for
+// an owner-approved request that may be retried.
+type sending struct {
+	owner      kernel.OwnerID
+	artifactID string
+	snap       library.Snapshot
+	in         SendInput
+	sentBy     string
+	sentID     string
+}
+
 // Send sends a frozen copy to a person by @handle or email (R37): here, or
 // through a share host where they have an account.
 func (s *Service) Send(ctx context.Context, owner kernel.OwnerID, artifactID string, in SendInput) (SentCopy, error) {
@@ -19,32 +30,34 @@ func (s *Service) Send(ctx context.Context, owner kernel.OwnerID, artifactID str
 	if err != nil {
 		return SentCopy{}, err
 	}
-	return s.send(ctx, owner, artifactID, snap, in, "")
+	return s.send(ctx, sending{owner: owner, artifactID: artifactID, snap: snap, in: in})
 }
 
-func (s *Service) send(ctx context.Context, owner kernel.OwnerID, artifactID string, snap library.Snapshot, in SendInput,
-	sentBy string) (SentCopy, error) {
-	to := strings.TrimSpace(in.To)
+func (s *Service) send(ctx context.Context, m sending) (SentCopy, error) {
+	to := strings.TrimSpace(m.in.To)
 	if to == "" {
 		return SentCopy{}, kernel.Invalid("say who to send it to").WithFix("give an email or a @handle")
 	}
-	if in.HostID != "" {
-		return s.sendRemote(ctx, owner, artifactID, snap, in, sentBy)
+	if m.in.HostID != "" {
+		return s.sendRemote(ctx, m)
 	}
 	target, err := s.findPerson(ctx, to)
 	if err != nil {
 		return SentCopy{}, err
 	}
 	now := s.d.Clock.Now()
-	sent := sharingdomain.NewSent(original(owner, artifactID, snap), sharingdomain.AudiencePerson, in.Sync, now)
-	sent.To, sent.SentBy = to, sentBy
+	sent := sharingdomain.NewSent(original(m.owner, m.artifactID, m.snap), sharingdomain.AudiencePerson, m.in.Sync, now)
+	if m.sentID != "" {
+		sent.ID = m.sentID
+	}
+	sent.To, sent.SentBy = to, m.sentBy
 	var mail *account.Mail
 	err = s.tx(ctx, func(r Repo, rec *recorder) error {
-		c, err := NewCopy(owner, sharingdomain.AudiencePerson, s.safe(contentOf(snap)), s.incoming("", "", "", artifactID, snap).Origin, now)
+		c, err := NewCopy(m.owner, sharingdomain.AudiencePerson, s.safe(contentOf(m.snap)), s.incoming("", "", "", m.artifactID, m.snap).Origin, now)
 		if err != nil {
 			return err
 		}
-		c.SentBy = sentBy
+		c.SentBy = m.sentBy
 		d, err := s.deliver(ctx, r, rec, c, target)
 		if err != nil {
 			return err
@@ -53,7 +66,7 @@ func (s *Service) send(ctx context.Context, owner kernel.OwnerID, artifactID str
 		if err := r.CreateSent(ctx, sent); err != nil {
 			return err
 		}
-		return rec.add(ctx, owner, sharingdomain.EventCopyChanged, artifactID, sent.ID, now)
+		return rec.add(ctx, m.owner, sharingdomain.EventCopyChanged, m.artifactID, sent.ID, now)
 	})
 	if err != nil {
 		return SentCopy{}, err
@@ -64,32 +77,34 @@ func (s *Service) send(ctx context.Context, owner kernel.OwnerID, artifactID str
 
 // sendRemote sends through a share host: the host applies the person's
 // consent, and answers only "sent" or "invited".
-func (s *Service) sendRemote(ctx context.Context, owner kernel.OwnerID, artifactID string, snap library.Snapshot, in SendInput,
-	sentBy string) (SentCopy, error) {
-	h, err := s.host(ctx, s.d.Store, owner, in.HostID)
+func (s *Service) sendRemote(ctx context.Context, m sending) (SentCopy, error) {
+	h, err := s.host(ctx, s.d.Store, m.owner, m.in.HostID)
 	if err != nil {
 		return SentCopy{}, err
 	}
 	conn := Conn{URL: h.URL, Key: h.Key}
-	if err := s.pushFiles(ctx, owner, conn, snap.Files); err != nil {
+	if err := s.pushFiles(ctx, m.owner, conn, m.snap.Files); err != nil {
 		return SentCopy{}, err
 	}
-	out, err := s.d.Remote.Create(ctx, conn, s.incoming(sharingdomain.AudiencePerson, in.To, sentBy, artifactID, snap))
+	out, err := s.d.Remote.Create(ctx, conn, s.incoming(sharingdomain.AudiencePerson, m.in.To, m.sentBy, m.artifactID, m.snap))
 	if err != nil {
 		return SentCopy{}, err
 	}
-	sent := sharingdomain.NewSent(original(owner, artifactID, snap), sharingdomain.AudiencePerson, in.Sync, s.d.Clock.Now())
-	sent.HostID, sent.RemoteID, sent.Link, sent.To, sent.SentBy = h.ID, out.ID, out.Link, in.To, sentBy
+	sent := sharingdomain.NewSent(original(m.owner, m.artifactID, m.snap), sharingdomain.AudiencePerson, m.in.Sync, s.d.Clock.Now())
+	if m.sentID != "" {
+		sent.ID = m.sentID
+	}
+	sent.HostID, sent.RemoteID, sent.Link, sent.To, sent.SentBy = h.ID, out.ID, out.Link, m.in.To, m.sentBy
 	err = s.tx(ctx, func(r Repo, rec *recorder) error {
 		if err := r.CreateSent(ctx, sent); err != nil {
 			return err
 		}
-		return rec.add(ctx, owner, sharingdomain.EventCopyChanged, artifactID, sent.ID, sent.CreatedAt)
+		return rec.add(ctx, m.owner, sharingdomain.EventCopyChanged, m.artifactID, sent.ID, sent.CreatedAt)
 	})
 	if err != nil {
 		return SentCopy{}, err
 	}
-	return sentView(sent, h.Name, snap.Version, sharingdomain.Seen{Invited: out.State == sharingdomain.CopyInvited}), nil
+	return sentView(sent, h.Name, m.snap.Version, sharingdomain.Seen{Invited: out.State == sharingdomain.CopyInvited}), nil
 }
 
 // delivered is where a person copy went: an account here, or an invite.

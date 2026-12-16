@@ -36,7 +36,7 @@ type budget struct {
 // in one transaction. Rows keep their ids, so the same export can't be
 // imported twice into one server; machines and sessions come as names only.
 func (s *Service) Import(ctx context.Context, owner kernel.OwnerID, ra io.ReaderAt, size int64) (ImportOutput, error) {
-	if s.d.Archive == nil || s.d.Blobs == nil {
+	if s.d.Archive == nil || s.d.Blobs == nil || s.d.Sweeper == nil {
 		return ImportOutput{}, kernel.Unavailable("import is not available on this server")
 	}
 	zr, err := zip.NewReader(ra, size)
@@ -59,14 +59,28 @@ func (s *Service) Import(ctx context.Context, owner kernel.OwnerID, ra io.Reader
 	if err := s.checkImportQuota(ctx, owner, tables); err != nil {
 		return ImportOutput{}, err
 	}
-	written, err := s.putFiles(ctx, blobs)
-	if err != nil {
-		return ImportOutput{}, errors.Join(err, s.dropBlobs(ctx, written))
+	// Hold the dropper's file locks until the rows are committed (or the
+	// import failed), so a concurrent import or sweep cannot delete the bytes
+	// between writing them and recording their holder.
+	unlock := s.d.Sweeper.LockFiles(blobHashes(blobs))
+	written, putErr := s.putFiles(ctx, blobs)
+	var rowsErr error
+	if putErr == nil {
+		rowsErr = s.d.Archive.ImportRows(ctx, owner, tables)
 	}
-	if err := s.d.Archive.ImportRows(ctx, owner, tables); err != nil {
+	unlock()
+	if err := errors.Join(putErr, rowsErr); err != nil {
 		return ImportOutput{}, errors.Join(err, s.dropBlobs(ctx, written))
 	}
 	return ImportOutput{Artifacts: len(rowsOf(tables, "threads")), Files: len(rowsOf(tables, "files"))}, nil
+}
+
+func blobHashes(blobs map[string]*zip.File) []string {
+	out := make([]string, 0, len(blobs))
+	for sha := range blobs {
+		out = append(out, sha)
+	}
+	return out
 }
 
 func readManifest(zr *zip.Reader) error {
@@ -390,17 +404,12 @@ func (s *Service) putFiles(ctx context.Context, blobs map[string]*zip.File) ([]s
 	return written, nil
 }
 
-// dropBlobs removes the bytes an import wrote when its rows did not go in.
+// dropBlobs removes the bytes an import wrote when its rows did not go in,
+// but only those no owner holds any more: blobs are content-addressed and
+// shared across accounts, so another account may keep the same file.
 func (s *Service) dropBlobs(ctx context.Context, shas []string) error {
 	if len(shas) == 0 {
 		return nil
 	}
-	ctx = context.WithoutCancel(ctx)
-	var errs []error
-	for _, sha := range shas {
-		if err := s.d.Blobs.Delete(ctx, sha); err != nil {
-			errs = append(errs, err)
-		}
-	}
-	return errors.Join(errs...)
+	return s.d.Sweeper.DropUnused(context.WithoutCancel(ctx), shas)
 }

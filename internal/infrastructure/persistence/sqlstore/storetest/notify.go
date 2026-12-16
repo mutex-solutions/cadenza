@@ -19,6 +19,7 @@ func testNotifySettings(t *testing.T, s Store) {
 	notifySettings(t, r)
 	notifyClaims(t, r)
 	notifyHeld(t, r)
+	notifyFailures(t, r)
 }
 
 func notifySettings(t *testing.T, r notifydomain.Repo) {
@@ -71,13 +72,62 @@ func notifyHeld(t *testing.T, r notifydomain.Repo) {
 	if n, err := r.CountHeld(ctx, "o_1"); err != nil || n != 2 {
 		t.Fatalf("held count %d %v", n, err)
 	}
-	if n, err := r.ReleaseHeld(ctx, "o_1"); err != nil || n != 2 {
-		t.Fatalf("released %d %v", n, err)
+	if n, err := r.ClaimHeld(ctx, "o_1"); err != nil || n != 2 {
+		t.Fatalf("claimed %d %v", n, err)
 	}
-	if n, _ := r.ReleaseHeld(ctx, "o_1"); n != 0 {
-		t.Fatal("released twice")
+	if n, _ := r.ClaimHeld(ctx, "o_1"); n != 0 {
+		t.Fatal("a claimed batch is not claimed twice")
+	}
+	if owners, err := r.HeldOwners(ctx); err != nil || len(owners) != 1 || owners[0] != "o_1" {
+		t.Fatalf("summarizing owners stay listed: %v %v", owners, err)
+	}
+	if n, _ := r.CountHeld(ctx, "o_1"); n != 0 {
+		t.Fatalf("claimed rows are not held: %d", n)
+	}
+	if err := r.UnclaimHeld(ctx, "o_1"); err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := r.CountHeld(ctx, "o_1"); n != 2 {
+		t.Fatalf("unclaimed rows are held again: %d", n)
+	}
+	if n, err := r.ClaimHeld(ctx, "o_1"); err != nil || n != 2 {
+		t.Fatalf("claimed again %d %v", n, err)
+	}
+	if n, err := r.FinishHeld(ctx, "o_1"); err != nil || n != 2 {
+		t.Fatalf("finished %d %v", n, err)
+	}
+	if n, _ := r.FinishHeld(ctx, "o_1"); n != 0 {
+		t.Fatal("finished twice")
 	}
 	if list, _ := r.ListNotifications(ctx, "o_1", 10); len(list) != 3 || list[0].Kind != "question" {
 		t.Fatalf("log keeps the kind: %+v", list)
+	}
+}
+
+// A failed notification per device and kind has its last time, so summary
+// retries can coalesce rows during an outage.
+func notifyFailures(t *testing.T, r notifydomain.Repo) {
+	ctx := context.Background()
+	if last, err := r.LastFailedForDevice(ctx, "o_1", "d_1", notifydomain.KindSummary); err != nil || !last.IsZero() {
+		t.Fatalf("no failed send yet: %v %v", last, err)
+	}
+	later := notifyNow.Add(time.Minute)
+	for _, e := range []*notifydomain.Entry{
+		{ID: "n_f1", Owner: "o_1", DeviceID: "d_1", Kind: notifydomain.KindSummary, Status: notifydomain.StatusFailed, CreatedAt: notifyNow},
+		{ID: "n_f2", Owner: "o_1", DeviceID: "d_1", Kind: notifydomain.KindQuestion, Status: notifydomain.StatusFailed, CreatedAt: later},
+		{ID: "n_f3", Owner: "o_1", DeviceID: "d_1", Kind: notifydomain.KindSummary, Status: notifydomain.StatusSent, CreatedAt: later},
+	} {
+		if err := r.CreateNotification(ctx, e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if last, err := r.LastFailedForDevice(ctx, "o_1", "d_1", notifydomain.KindSummary); err != nil || last.UnixMilli() != notifyNow.UnixMilli() {
+		t.Fatalf("last failed summary send %v %v", last, err)
+	}
+	if last, err := r.LastFailedForDevice(ctx, "o_1", "d_1", notifydomain.KindQuestion); err != nil || last.UnixMilli() != later.UnixMilli() {
+		t.Fatalf("last failed question send %v %v", last, err)
+	}
+	if last, err := r.LastFailedForDevice(ctx, "o_2", "d_1", notifydomain.KindSummary); err != nil || !last.IsZero() {
+		t.Fatalf("another owner's failed send: %v %v", last, err)
 	}
 }
