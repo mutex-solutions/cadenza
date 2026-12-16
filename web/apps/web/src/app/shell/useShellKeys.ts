@@ -44,8 +44,10 @@ export function useShellKeys(reading: boolean, rows: LibraryItem[], currentId: s
     },
     star: (e) => {
       const cur = rows[at];
-      const t = e.target instanceof Element ? e.target : document.activeElement;
-      if (!reading || !cur || t?.closest?.(".sidebar, .lib-list")) return false;
+      const inSidebar = (el: Element | null) => !!(el && el.closest(".sidebar, .lib-list"));
+      const target = e.target instanceof Element ? e.target : null;
+      const active = document.activeElement instanceof Element ? document.activeElement : null;
+      if (!reading || !cur || inSidebar(target) || inSidebar(active)) return false;
       star(cur);
     },
     back: () => {

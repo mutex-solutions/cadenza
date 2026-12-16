@@ -3,8 +3,10 @@
  * not in the sidebar or library list.
  */
 export function inReadingPane(target: EventTarget | null = document.activeElement): boolean {
-  const el = target instanceof Element ? target : document.activeElement;
-  return !(el instanceof Element && el.closest(".sidebar, .lib-list"));
+  const inSidebar = (el: Element | null) => !!(el && el.closest(".sidebar, .lib-list"));
+  const t = target instanceof Element ? target : null;
+  const a = document.activeElement instanceof Element ? document.activeElement : null;
+  return !inSidebar(t) && !inSidebar(a);
 }
 
 /**
