@@ -89,8 +89,16 @@ func TestMembershipsSkipAnInterfaceThatCannotJoin(t *testing.T) {
 		t.Fatalf("refresh = %v, want only the joinable interface", got)
 	}
 	m.list = func() ([]netInterface, error) { return nil, errors.New("netlink down") }
-	if got := m.refresh(); got != nil {
-		t.Fatalf("listing failure = %v, want nothing", got)
+	if got := m.refresh(); !slices.Equal(got, []netip.Prefix{prefix("192.168.1.5", 24)}) {
+		t.Fatalf("listing failure = %v, want the previous interfaces kept", got)
+	}
+}
+
+func TestMembershipsListingFailureBeforeAnySuccessIsEmpty(t *testing.T) {
+	m := memberships{list: func() ([]netInterface, error) { return nil, errors.New("netlink down") },
+		join: func([4]byte) error { return nil }}
+	if got := m.refresh(); len(got) != 0 {
+		t.Fatalf("first refresh with a listing failure = %v, want nothing", got)
 	}
 }
 

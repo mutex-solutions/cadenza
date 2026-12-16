@@ -23,15 +23,18 @@ type memberships struct {
 	list   func() ([]netInterface, error)
 	join   func(iface [4]byte) error
 	joined map[int]bool
+	last   []netip.Prefix
 }
 
 // refresh joins the group on interfaces not yet joined and returns the IPv4
 // addresses of every joined interface, sorted. An interface that disappears
-// is forgotten, so it is joined again if it comes back.
+// is forgotten, so it is joined again if it comes back. When the interfaces
+// cannot be listed it keeps the previous answer for this tick rather than
+// stopping announcements over a passing error.
 func (m *memberships) refresh() []netip.Prefix {
 	ifaces, err := m.list()
 	if err != nil {
-		return nil
+		return slices.Clone(m.last)
 	}
 	seen := make(map[int]bool, len(ifaces))
 	var out []netip.Prefix
@@ -51,7 +54,8 @@ func (m *memberships) refresh() []netip.Prefix {
 		}
 	}
 	slices.SortFunc(out, func(a, b netip.Prefix) int { return a.Addr().Compare(b.Addr()) })
-	return out
+	m.last = out
+	return slices.Clone(out)
 }
 
 // joinAny joins through the first address that works; EADDRINUSE means the
