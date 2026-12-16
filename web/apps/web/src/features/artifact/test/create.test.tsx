@@ -74,6 +74,31 @@ describe("uploads", () => {
     expect(f.of("POST", "/v1/artifacts/t_10/access")).toHaveLength(0);
   });
 
+  it("applies the chosen audience and opens the upload when a retry conflicts", async () => {
+    let attempts = 0;
+    const { f } = host({
+      "POST /v1/artifacts/uploads": () => {
+        attempts++;
+        if (attempts === 1) throw new Error("connection lost");
+        return { status: 409, body: { error: { kind: "conflict", message: "already made with another audience", artifact_id: "t_7" } } };
+      },
+      "POST /v1/artifacts/t_7/access": ok,
+    });
+    act(() => requestUpload([new File(["a"], "plan.pdf", { type: "application/pdf" })]));
+    const dialog = await screen.findByRole("dialog", { name: "Uploading 1 file" });
+    const done = within(dialog).getByRole("button", { name: "Done" }) as HTMLButtonElement;
+    await waitFor(() => expect(done.disabled).toBe(false));
+    fireEvent.click(done);
+    expect(await within(dialog).findByText(/Can't reach the Cadenza server/)).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("radio", { name: "All my agents" }));
+    fireEvent.click(done);
+    await waitFor(() => expect(location.pathname).toBe("/a/t_7"));
+    const posts = f.of("POST", "/v1/artifacts/uploads");
+    expect(posts).toHaveLength(2);
+    expect((posts[1]?.body as { retry_id: string }).retry_id).toBe((posts[0]?.body as { retry_id: string }).retry_id);
+    expect(f.of("POST", "/v1/artifacts/t_7/access")[0]?.body).toEqual({ rule: "agents", hidden: false });
+  });
+
   it("takes pasted files", async () => {
     host();
     const paste = new Event("paste") as ClipboardEvent;

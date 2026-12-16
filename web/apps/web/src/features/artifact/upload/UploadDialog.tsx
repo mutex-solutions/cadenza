@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { fileSize, uploadProblem, uploadTitle } from "@cadenza/app-state";
+import { ApiError } from "@cadenza/app-transport";
 import type { FileRef, Machine } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { navigate } from "../../../app/router.tsx";
@@ -40,11 +41,24 @@ export default function UploadDialog({ files, onClose }: { files: File[]; onClos
     // The audience goes with the upload, so the artifact is never readable
     // by more than this from the moment it exists.
     const machine_id = who === "machine" ? machines[0]?.id : undefined;
-    const out = await client.call("artifact-upload", {
-      body: { title: title.trim() || undefined, files: refs, retry_id: retryId, rule: who, machine_id, hidden: false },
-    });
-    onClose();
-    navigate(artifactPath(out.artifact_id));
+    const audience = { rule: who, machine_id, hidden: false };
+    try {
+      const out = await client.call("artifact-upload", {
+        body: { title: title.trim() || undefined, files: refs, retry_id: retryId, ...audience },
+      });
+      onClose();
+      navigate(artifactPath(out.artifact_id));
+    } catch (err) {
+      if (err instanceof ApiError && err.kind === "conflict" && err.artifactId) {
+        // The first attempt made the upload but its answer was lost; the
+        // retry asked for another audience. Apply that choice to it and open it.
+        await client.call("artifact-access-set", { params: { id: err.artifactId }, body: audience });
+        onClose();
+        navigate(artifactPath(err.artifactId));
+        return;
+      }
+      throw err;
+    }
   });
 
   const n = files.length;
