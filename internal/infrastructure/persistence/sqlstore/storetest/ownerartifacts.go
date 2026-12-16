@@ -183,6 +183,38 @@ func assertAccessEnded(t *testing.T, s Store, artifactID string) {
 	}
 }
 
+// testDeleteReplyGrants: taking back a reply removes only that reply's
+// grants and returns them for their revocation events.
+func testDeleteReplyGrants(t *testing.T, s Store) {
+	p := s.Permission()
+	mID, _ := seed(t, s)
+	grant := func(reply, artifact string, origin string) *permissiondomain.Grant {
+		g, err := permissiondomain.NewGrant(permissiondomain.GrantSpec{Owner: owner, ArtifactID: artifact,
+			Scope: permissiondomain.ScopeMachine, SubjectID: mID, Origin: origin, ReplyID: reply}, t0)
+		must(t, err)
+		must(t, p.CreateGrant(ctx, g))
+		return g
+	}
+	first := grant("r_1", "t_a", permissiondomain.OriginReply)
+	other := grant("r_2", "t_b", permissiondomain.OriginReply)
+	direct := grant("r_1", "t_c", permissiondomain.OriginDirect)
+	removed, err := s.Library().DeleteReplyGrants(ctx, owner, "r_1")
+	must(t, err)
+	if len(removed) != 1 || removed[0].ID != first.ID || removed[0].ArtifactID != first.ArtifactID {
+		t.Fatalf("removed %+v, want only %s", removed, first.ID)
+	}
+	left, err := p.ListGrants(ctx, owner, "")
+	must(t, err)
+	if len(left) != 2 {
+		t.Fatalf("left %+v", left)
+	}
+	for _, g := range left {
+		if g.ID == first.ID || (g.ID != other.ID && g.ID != direct.ID) {
+			t.Fatalf("wrong grant left: %+v", g)
+		}
+	}
+}
+
 // testReplyArtifacts: a reply keeps the artifacts it attached.
 func testReplyArtifacts(t *testing.T, s Store) {
 	r := s.Library()

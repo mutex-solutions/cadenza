@@ -298,6 +298,20 @@ func (q *Queries) DeleteMute(ctx context.Context, arg DeleteMuteParams) error {
 	return err
 }
 
+const deleteReplyGrantsFor = `-- name: DeleteReplyGrantsFor :exec
+DELETE FROM grants WHERE owner_id = ?1 AND origin = 'reply' AND reply_id = ?2
+`
+
+type DeleteReplyGrantsForParams struct {
+	OwnerID string
+	ReplyID string
+}
+
+func (q *Queries) DeleteReplyGrantsFor(ctx context.Context, arg DeleteReplyGrantsForParams) error {
+	_, err := q.db.ExecContext(ctx, deleteReplyGrantsFor, arg.OwnerID, arg.ReplyID)
+	return err
+}
+
 const deleteSessionGrants = `-- name: DeleteSessionGrants :exec
 DELETE FROM grants WHERE owner_id = ?1 AND scope = 'session' AND subject_id = ?2
 `
@@ -792,6 +806,50 @@ func (q *Queries) PolicyRows(ctx context.Context, arg PolicyRowsParams) ([]Polic
 			&i.Origin,
 			&i.RequestID,
 			&i.Num,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const replyGrantsFor = `-- name: ReplyGrantsFor :many
+SELECT id, owner_id, artifact_id, scope, subject_id, origin, request_id, created_at, reply_id FROM grants
+WHERE owner_id = ?1 AND origin = 'reply' AND reply_id = ?2
+ORDER BY created_at, id
+`
+
+type ReplyGrantsForParams struct {
+	OwnerID string
+	ReplyID string
+}
+
+func (q *Queries) ReplyGrantsFor(ctx context.Context, arg ReplyGrantsForParams) ([]Grant, error) {
+	rows, err := q.db.QueryContext(ctx, replyGrantsFor, arg.OwnerID, arg.ReplyID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Grant{}
+	for rows.Next() {
+		var i Grant
+		if err := rows.Scan(
+			&i.ID,
+			&i.OwnerID,
+			&i.ArtifactID,
+			&i.Scope,
+			&i.SubjectID,
+			&i.Origin,
+			&i.RequestID,
+			&i.CreatedAt,
+			&i.ReplyID,
 		); err != nil {
 			return nil, err
 		}

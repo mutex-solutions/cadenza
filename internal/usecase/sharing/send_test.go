@@ -6,6 +6,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
@@ -27,6 +28,23 @@ func TestSendIsARequestAndSenderSeesSent(t *testing.T) {
 	wantKind(t, err, kernel.KindInvalid, "sending to yourself")
 	_, err = f.Sharing.Send(ctx, f.ana, f.artifact, sharing.SendInput{To: " "})
 	wantKind(t, err, kernel.KindInvalid, "nobody")
+}
+
+// A share profile's email is not proof of identity: an account's own email
+// decides who gets a share, never another account's profile claim.
+func TestProfileEmailCannotShadowAnotherAccount(t *testing.T) {
+	f := setup(t)
+	victim, _ := f.Member(t, "victim@acme.dev", account.RoleMember)
+	stolen := "victim@acme.dev"
+	_, err := f.Sharing.SetPeople(ctx, f.bao, sharing.PeopleInput{Email: &stolen})
+	must(t, err)
+	f.send(t, "victim@acme.dev")
+	if got := f.shared(t, victim); len(got) != 1 {
+		t.Fatalf("the victim's account received %+v", got)
+	}
+	if got := f.shared(t, f.bao); len(got) != 0 {
+		t.Fatalf("the attacker's account received %+v", got)
+	}
 }
 
 // Sends to people are limited per hour (R73).

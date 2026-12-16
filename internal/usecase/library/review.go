@@ -67,6 +67,17 @@ func (s *Service) TakeBack(ctx context.Context, owner kernel.OwnerID, id string)
 		if !taken {
 			return pickedUp(id)
 		}
+		grants, err := r.DeleteReplyGrants(ctx, owner, id)
+		if err != nil {
+			return err
+		}
+		for i := range grants {
+			g := &grants[i]
+			e := eventlogdomain.Event{Owner: g.Owner, Kind: eventlogdomain.EventAccessRevoked, ThreadID: g.ArtifactID, RefID: g.ID, At: now}
+			if _, err := rec.add(ctx, e); err != nil {
+				return err
+			}
+		}
 		_, err = rec.add(ctx, ownerEvent(owner, eventlogdomain.EventReplyTakenBack, t, rep.ID, now))
 		return err
 	})

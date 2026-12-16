@@ -1027,23 +1027,6 @@ func (q *Queries) OpenShareInviteFor(ctx context.Context, arg OpenShareInviteFor
 	return count, err
 }
 
-const profileByEmail = `-- name: ProfileByEmail :one
-SELECT owner_id, handle, name, email, who_can_send FROM share_profiles WHERE email = $1 AND email <> '' ORDER BY owner_id LIMIT 1
-`
-
-func (q *Queries) ProfileByEmail(ctx context.Context, email string) (ShareProfile, error) {
-	row := q.db.QueryRowContext(ctx, profileByEmail, email)
-	var i ShareProfile
-	err := row.Scan(
-		&i.OwnerID,
-		&i.Handle,
-		&i.Name,
-		&i.Email,
-		&i.WhoCanSend,
-	)
-	return i, err
-}
-
 const profileByHandle = `-- name: ProfileByHandle :one
 SELECT owner_id, handle, name, email, who_can_send FROM share_profiles WHERE handle = $1 AND handle <> ''
 `
@@ -1284,8 +1267,8 @@ func (q *Queries) UpdateShareHost(ctx context.Context, arg UpdateShareHostParams
 	return err
 }
 
-const updateShareInvite = `-- name: UpdateShareInvite :exec
-UPDATE share_invites SET claimed_at = $1 WHERE id = $2
+const updateShareInvite = `-- name: UpdateShareInvite :execrows
+UPDATE share_invites SET claimed_at = $1 WHERE id = $2 AND claimed_at IS NULL
 `
 
 type UpdateShareInviteParams struct {
@@ -1293,7 +1276,11 @@ type UpdateShareInviteParams struct {
 	ID        string
 }
 
-func (q *Queries) UpdateShareInvite(ctx context.Context, arg UpdateShareInviteParams) error {
-	_, err := q.db.ExecContext(ctx, updateShareInvite, arg.ClaimedAt, arg.ID)
-	return err
+// Only while the invite is unclaimed; 0 rows means another claim won.
+func (q *Queries) UpdateShareInvite(ctx context.Context, arg UpdateShareInviteParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateShareInvite, arg.ClaimedAt, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }

@@ -45,6 +45,53 @@ func TestTakeBackBeforePickUp(t *testing.T) {
 	}
 }
 
+// Taking back a reply revokes the grants its attached artifacts gave, and
+// records each revocation.
+func TestTakeBackRevokesReplyGrants(t *testing.T) {
+	f := setup(t)
+	up := f.upload(t, "Brand guide", "guide")
+	thread := f.post(t, "Checkout")
+	q, err := f.Library.Ask(ctx, f.a, library.AskInput{ThreadID: thread, Text: "Which colours?", RetryID: "q1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ans, err := f.Library.Answer(ctx, f.owner, q.QuestionID, library.AnswerInput{Text: "See the guide",
+		Artifacts: []string{up.ArtifactID}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !readable(t, f, f.a, up.ArtifactID, kernel.KindForbidden) {
+		t.Fatal("the reply's grant opens the artifact until it is taken back")
+	}
+	gs, err := f.Permission.Grants(ctx, f.owner)
+	if err != nil || len(gs.Grants) != 1 {
+		t.Fatalf("one reply grant: %+v %v", gs, err)
+	}
+	grantID := gs.Grants[0].ID
+	if err := f.Library.TakeBack(ctx, f.owner, ans.ReplyID); err != nil {
+		t.Fatal(err)
+	}
+	if gs, _ := f.Permission.Grants(ctx, f.owner); len(gs.Grants) != 0 {
+		t.Fatalf("the reply's grant is gone: %+v", gs)
+	}
+	if readable(t, f, f.a, up.ArtifactID, kernel.KindForbidden) {
+		t.Fatal("the agent can no longer read the artifact")
+	}
+	evs, err := f.Store.Events().ListEvents(ctx, f.owner, 0, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, e := range evs {
+		if e.Kind == eventlogdomain.EventAccessRevoked && e.RefID == grantID && e.ThreadID == up.ArtifactID {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("the grant's revocation event names it and its artifact: %+v", evs)
+	}
+}
+
 // Once the agent acknowledges an answer (as `cadenza wait` does after
 // saving its files) or its inbox, it is picked up and can't be taken back.
 func TestTakeBackAfterPickUpIsRefused(t *testing.T) {

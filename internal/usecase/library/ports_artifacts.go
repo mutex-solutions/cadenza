@@ -56,4 +56,7 @@ type ReplyGrants interface {
 	SubjectLive(ctx context.Context, owner kernel.OwnerID, scope, id string) (bool, error)
 	// CreateGrant stores g; a Conflict error if the same grant exists.
 	CreateGrant(ctx context.Context, g *permissiondomain.Grant) error
+	// DeleteReplyGrants removes the grants attached to replyID and returns
+	// them, so taking back a reply revokes what it granted.
+	DeleteReplyGrants(ctx context.Context, owner kernel.OwnerID, replyID string) ([]permissiondomain.Grant, error)
 }

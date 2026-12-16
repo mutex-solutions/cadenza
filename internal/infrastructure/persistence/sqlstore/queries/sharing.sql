@@ -114,9 +114,6 @@ ON CONFLICT (owner_id) DO UPDATE SET handle = excluded.handle, name = excluded.n
 -- name: ProfileByHandle :one
 SELECT * FROM share_profiles WHERE handle = sqlc.arg(handle) AND handle <> '';
 
--- name: ProfileByEmail :one
-SELECT * FROM share_profiles WHERE email = sqlc.arg(email) AND email <> '' ORDER BY owner_id LIMIT 1;
-
 -- name: AddContact :exec
 INSERT INTO share_contacts (owner_id, person_id, created_at) VALUES (sqlc.arg(owner_id), sqlc.arg(person_id), sqlc.arg(created_at))
 ON CONFLICT (owner_id, person_id) DO NOTHING;
@@ -157,8 +154,9 @@ VALUES (sqlc.arg(id), sqlc.arg(sender_id), sqlc.arg(email), sqlc.arg(copy_id), s
 -- name: ShareInviteByHash :one
 SELECT * FROM share_invites WHERE token_hash = sqlc.arg(token_hash);
 
--- name: UpdateShareInvite :exec
-UPDATE share_invites SET claimed_at = sqlc.narg(claimed_at) WHERE id = sqlc.arg(id);
+-- name: UpdateShareInvite :execrows
+-- Only while the invite is unclaimed; 0 rows means another claim won.
+UPDATE share_invites SET claimed_at = sqlc.narg(claimed_at) WHERE id = sqlc.arg(id) AND claimed_at IS NULL;
 
 -- name: CountShareInvitesSince :one
 SELECT COUNT(*) FROM share_invites WHERE sender_id = sqlc.arg(sender_id) AND created_at >= sqlc.arg(since);
