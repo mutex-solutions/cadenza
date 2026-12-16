@@ -3,6 +3,7 @@ package usecase
 import (
 	"github.com/google/wire"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
+	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
@@ -12,6 +13,7 @@ var ProviderSet = wire.NewSet(
 	wire.Struct(new(AccountPorts), "*"), NewAccount,
 	NewAccess,
 	wire.Struct(new(SigninPorts), "*"), NewSignin,
+	files.NewDropper,
 	NewFiles, NewCatalog, NewPermission,
 	wire.Struct(new(LibraryPorts), "*"), NewLibrary,
 	wire.Struct(new(NotifyPorts), "*"), NewNotify, NewLegal,

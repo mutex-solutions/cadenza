@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"net/url"
+	"sync"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
@@ -18,6 +19,11 @@ import (
 type Service struct {
 	d   Deps
 	log *slog.Logger
+	// publishClaims keeps one allow's side effect running per request in this
+	// process; a publishing row without an active claim is a crashed attempt
+	// that a retry resumes.
+	claimsMu sync.Mutex
+	claims   map[string]bool
 }
 
 // Deps are the Service's collaborators.
@@ -48,7 +54,7 @@ func NewService(d Deps) *Service {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	return &Service{d: d, log: log}
+	return &Service{d: d, log: log, claims: map[string]bool{}}
 }
 
 // server is this server's host name, shown with every handle (R74).

@@ -184,18 +184,17 @@ WHERE grants.owner_id = sqlc.arg(owner_id) AND ((grants.scope = 'machine' AND gr
     (SELECT s.id FROM agent_sessions s WHERE s.owner_id = grants.owner_id AND s.machine_id = sqlc.arg(machine_id))));
 
 -- MachineRules lists artifact rules naming a machine that is removed next.
--- Hidden is kept when the rule is cleared: it is the owner's separate choice.
 -- name: MachineRules :many
 SELECT artifact_id FROM artifact_access
 WHERE owner_id = sqlc.arg(owner_id) AND rule = 'machine' AND machine_id = sqlc.arg(machine_id)
 ORDER BY artifact_id;
 
--- name: DeleteDefaultMachineRules :exec
-DELETE FROM artifact_access
-WHERE owner_id = sqlc.arg(owner_id) AND rule = 'machine' AND machine_id = sqlc.arg(machine_id) AND hidden = 0;
-
--- name: ResetMachineRules :exec
-UPDATE artifact_access SET rule = 'follow', machine_id = ''
+-- CloseMachineRules makes rules naming a removed machine owner-only. The rule
+-- covered no other machine, and resetting it to follow the level would widen
+-- access to every agent the level allows. Hidden is kept: it is the owner's
+-- separate choice.
+-- name: CloseMachineRules :exec
+UPDATE artifact_access SET rule = 'owner', machine_id = ''
 WHERE owner_id = sqlc.arg(owner_id) AND rule = 'machine' AND machine_id = sqlc.arg(machine_id);
 
 -- name: MachineOpenRequests :many

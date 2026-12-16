@@ -59,12 +59,28 @@ func (r *repo) CountHeld(ctx context.Context, owner kernel.OwnerID) (int, error)
 	return int(n), wrap(err, "count held notifications")
 }
 
-// ReleaseHeld marks the owner's held notifications summarized and returns
-// how many there were.
-func (r *repo) ReleaseHeld(ctx context.Context, owner kernel.OwnerID) (int, error) {
-	n, err := r.q.ReleaseHeldNotifications(ctx, string(owner))
+// ClaimHeld moves the owner's held notifications to summarizing and returns
+// how many it claimed.
+func (r *repo) ClaimHeld(ctx context.Context, owner kernel.OwnerID) (int, error) {
+	n, err := r.q.ClaimHeldNotifications(ctx, string(owner))
 	if err != nil {
-		return 0, wrap(err, "release held notifications")
+		return 0, wrap(err, "claim held notifications")
 	}
 	return int(n), nil
+}
+
+// FinishHeld marks the owner's summarizing notifications summarized and
+// returns how many there were.
+func (r *repo) FinishHeld(ctx context.Context, owner kernel.OwnerID) (int, error) {
+	n, err := r.q.FinishHeldNotifications(ctx, string(owner))
+	if err != nil {
+		return 0, wrap(err, "finish held notifications")
+	}
+	return int(n), nil
+}
+
+// UnclaimHeld returns the owner's summarizing notifications to held so a
+// failed summary is tried again later.
+func (r *repo) UnclaimHeld(ctx context.Context, owner kernel.OwnerID) error {
+	return wrap(r.q.UnclaimHeldNotifications(ctx, string(owner)), "unclaim held notifications")
 }

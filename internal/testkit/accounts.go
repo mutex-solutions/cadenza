@@ -8,6 +8,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
+	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
@@ -41,10 +42,10 @@ func (m *Mails) Last() account.Mail {
 
 // newAccounts wires the account context onto e's store, in Public mode
 // unless mode says otherwise.
-func (e *Env) newAccounts(t testing.TB, cfg account.Config) *account.Service {
+func (e *Env) newAccounts(t testing.TB, cfg account.Config, dropper *files.Dropper) *account.Service {
 	t.Helper()
 	svc := account.NewService(account.Deps{Store: e.Store.Account(), Settings: e.Store.Settings(), Mailer: e.Mail,
-		Archive: e.Store.Archive(), Blobs: e.Blobs, Remover: sharing.NewTakedowns(e.Store.Sharing(), e.Clock), Clock: e.Clock, Config: cfg})
+		Archive: e.Store.Archive(), Blobs: e.Blobs, Sweeper: dropper, Remover: sharing.NewTakedowns(e.Store.Sharing(), e.Clock), Clock: e.Clock, Config: cfg})
 	if err := svc.Load(context.Background()); err != nil {
 		t.Fatal(err)
 	}
