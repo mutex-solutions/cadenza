@@ -51,7 +51,7 @@ func actionRefs(t *testing.T, path string) []string {
 
 func TestReleaseWorkflowsValidateTheirTags(t *testing.T) {
 	dir := "../../.github/workflows"
-	for _, name := range []string{"deploy-hosted.yml", "android-release.yml", "android-firebase.yml", "android-play.yml"} {
+	for _, name := range []string{"deploy-hosted.yml", "android-release.yml", "android-firebase.yml", "android-play.yml", "ios-testflight.yml"} {
 		body, err := os.ReadFile(filepath.Join(dir, name))
 		if err != nil {
 			t.Fatal(err)
