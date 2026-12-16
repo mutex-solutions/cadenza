@@ -117,7 +117,7 @@ describe("service worker", () => {
   });
 
   it("serves the saved shell for page loads when offline", async () => {
-    const shell = new Response("<html>shell</html>");
+    const shell = new Response('<html><body><div id="root"></div></body></html>');
     const fetchImpl = vi.fn(async () => {
       throw new TypeError("offline");
     });
@@ -129,13 +129,52 @@ describe("service worker", () => {
   });
 
   it("saves the shell after a successful page load", async () => {
-    const fetchImpl = vi.fn(async () => new Response("<html>new</html>", { status: 200 }));
+    const fetchImpl = vi.fn(async () => new Response('<html><body><div id="root"></div></body></html>', { status: 200 }));
     const { handlers, cache } = load({ fetchImpl });
     const e = event({ request: { method: "GET", url: "https://cz.test/", mode: "navigate" } });
     handlers.fetch(e);
     await e.responded;
-    await new Promise((r) => setTimeout(r, 0));
     expect(cache.put).toHaveBeenCalledWith("/", expect.any(Response));
+  });
+
+  it("never replaces the saved shell with a server page or a non-shell response", async () => {
+    const shell = new Response('<html><body><div id="root"></div></body></html>');
+    const responses = {
+      "/healthz": new Response('{"status":"ok"}', { status: 200, headers: { "content-type": "application/json" } }),
+      "/.well-known/assetlinks.json": new Response("[]", {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+      "/p/pub123": new Response("<html><main>copy</main></html>", { status: 200, headers: { "content-type": "text/html" } }),
+      "/s/priv123": new Response("<html><main>copy</main></html>", { status: 200, headers: { "content-type": "text/html" } }),
+      "/elsewhere": new Response("<html><body>other page</body></html>", { status: 200 }),
+    };
+    const fetchImpl = vi.fn(async (req) => responses[new URL(req.url).pathname]);
+    const { handlers, cache, store } = load({ fetchImpl });
+    store.set("/", shell);
+    for (const path of Object.keys(responses)) {
+      const e = event({ request: { method: "GET", url: `https://cz.test${path}`, mode: "navigate" } });
+      handlers.fetch(e);
+      const res = await e.responded;
+      expect(res.ok).toBe(true);
+    }
+    expect(cache.put).not.toHaveBeenCalled();
+    expect(store.get("/")).toBe(shell);
+  });
+
+  it("clears private caches on sign-out and on a clear message", async () => {
+    const fetchImpl = vi.fn(async () => new Response("{}", { status: 200 }));
+    const { handlers, caches } = load({ fetchImpl });
+    const e = event({ request: { method: "POST", url: "https://cz.test/v1/auth/logout", mode: "cors" } });
+    handlers.fetch(e);
+    await e.responded;
+    expect(caches.delete).toHaveBeenCalledWith("cadenza-shell-v1");
+    expect(caches.delete).not.toHaveBeenCalledWith("old");
+    caches.delete.mockClear();
+    const msg = event({ data: { type: "clear-private-caches" } });
+    handlers.message(msg);
+    await Promise.all(msg.waits);
+    expect(caches.delete).toHaveBeenCalledWith("cadenza-shell-v1");
   });
 
   it("caches built assets", async () => {

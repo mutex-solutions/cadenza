@@ -20,8 +20,8 @@ export async function loadSavedCopy(storage: KV): Promise<SavedCopy | undefined>
 }
 
 /** Writes the saved copy; a failed write only costs the next cold start. */
-export function writeSavedCopy(storage: KV, copy: SavedCopy): void {
-  void storage.set(CACHE_KEY, copy).catch(() => undefined);
+export function writeSavedCopy(storage: KV, copy: SavedCopy): Promise<void> {
+  return storage.set(CACHE_KEY, copy).catch(() => undefined);
 }
 
 export function deleteSavedCopy(storage: KV): Promise<void> {
