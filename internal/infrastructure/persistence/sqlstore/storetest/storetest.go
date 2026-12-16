@@ -297,11 +297,16 @@ func testQuestions(t *testing.T, s Store) {
 	if got, _ := r.GetQuestion(ctx, owner, "q_2"); got.Status != librarydomain.QuestionDismissed {
 		t.Fatalf("question status %q", got.Status)
 	}
+	testOpenReviews(t, r, owner, th, sID, t0)
+}
+
+func testOpenReviews(t *testing.T, r library.Store, owner kernel.OwnerID, th *library.Thread, sID string, at time.Time) {
+	t.Helper()
 	for _, q := range []*library.Question{
 		{ID: "q_review", Owner: owner, ThreadID: th.ID, SessionID: sID, Text: "ok?", Status: librarydomain.QuestionOpen,
-			Review: true, RetryID: "r3", CreatedAt: t0.Add(3 * time.Second)},
+			Review: true, RetryID: "r3", CreatedAt: at.Add(3 * time.Second)},
 		{ID: "q_plain", Owner: owner, ThreadID: th.ID, SessionID: sID, Text: "plain?", Status: librarydomain.QuestionOpen,
-			RetryID: "r4", CreatedAt: t0.Add(4 * time.Second)},
+			RetryID: "r4", CreatedAt: at.Add(4 * time.Second)},
 	} {
 		must(t, r.CreateQuestion(ctx, q))
 	}
