@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"sort"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/notifydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -42,12 +44,16 @@ type Service struct {
 	log      *slog.Logger
 	config   PushConfig
 	signIns  SignIns
+	// summaries keeps one quiet-hours summary running per owner in this
+	// process, so a concurrent tick cannot finish another's in-flight claim.
+	summariesMu sync.Mutex
+	summaries   map[kernel.OwnerID]bool
 }
 
 // NewService returns the notification service.
 func NewService(d Deps) *Service {
 	s := &Service{repo: d.Repo, senders: map[string]Sender{}, describe: d.Describe, counter: d.Counter, events: d.Events,
-		clock: d.Clock, log: d.Log, signIns: d.SignIns}
+		clock: d.Clock, log: d.Log, signIns: d.SignIns, summaries: map[kernel.OwnerID]bool{}}
 	s.config = PushConfig{Providers: []string{}}
 	for _, snd := range d.Senders {
 		s.senders[snd.Provider()] = snd
@@ -158,46 +164,71 @@ func (s *Service) Log(ctx context.Context, owner kernel.OwnerID) (NotificationLo
 // Test sends a test notification to every device and reports how many got it.
 // It ignores quiet hours: you asked for it.
 func (s *Service) Test(ctx context.Context, owner kernel.OwnerID) (sent int, err error) {
-	return s.sendAll(ctx, owner, Message{Kind: notifydomain.KindTest, Title: "Cadenza",
+	out, err := s.sendAll(ctx, owner, Message{Kind: notifydomain.KindTest, Title: "Cadenza",
 		Body: "Test notification: this device will get Cadenza alerts.", URL: "/"})
+	return out.sent, err
+}
+
+// sendOutcome separates what a provider accepted from bookkeeping failures:
+// a summary that reached a device must not be sent again because logging it
+// or updating the device failed afterward.
+type sendOutcome struct {
+	sent      int // provider accepted and the send was recorded
+	delivered int // provider accepted, even if recording failed
+	attempted int // provider sends attempted
 }
 
 // sendAll sends msg to every active device with the current badge count,
 // logging each send and disabling devices their provider says are gone.
-func (s *Service) sendAll(ctx context.Context, owner kernel.OwnerID, msg Message) (int, error) {
+func (s *Service) sendAll(ctx context.Context, owner kernel.OwnerID, msg Message) (sendOutcome, error) {
 	devices, err := s.repo.ListActiveDevices(ctx, owner)
 	if err != nil || len(devices) == 0 {
-		return 0, err
+		return sendOutcome{}, err
 	}
 	if msg.Badge, err = s.counter.NeedsYou(ctx, owner); err != nil {
-		return 0, err
+		return sendOutcome{}, err
 	}
-	sent := 0
+	var out sendOutcome
 	var errs []error
 	for i := range devices {
-		if live, err := s.stillSignedIn(ctx, &devices[i]); err != nil || !live {
-			if err != nil {
-				errs = append(errs, err)
-			}
-			continue
-		}
-		ok, err := s.sendOne(ctx, &devices[i], msg)
+		live, err := s.stillSignedIn(ctx, &devices[i])
 		if err != nil {
 			errs = append(errs, err)
 			continue
 		}
-		if ok {
-			sent++
+		if !live {
+			continue
+		}
+		one, err := s.sendOne(ctx, &devices[i], msg)
+		if one.attempted {
+			out.attempted++
+		}
+		if one.delivered {
+			out.delivered++
+		}
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		if one.delivered {
+			out.sent++
 		}
 	}
-	return sent, errors.Join(errs...)
+	return out, errors.Join(errs...)
 }
 
-// sendOne sends msg to one device and logs it; true if it was delivered.
-func (s *Service) sendOne(ctx context.Context, d *notifydomain.Device, msg Message) (bool, error) {
+// oneSend is what one device's send did: whether a provider send was tried
+// and whether the provider accepted it, apart from bookkeeping errors.
+type oneSend struct {
+	attempted bool
+	delivered bool
+}
+
+// sendOne sends msg to one device and logs it.
+func (s *Service) sendOne(ctx context.Context, d *notifydomain.Device, msg Message) (oneSend, error) {
 	sender, ok := s.senders[d.Provider]
 	if !ok {
-		return false, nil // provider turned off since the device registered
+		return oneSend{}, nil // provider turned off since the device registered
 	}
 	now := s.clock.Now()
 	entry := &notifydomain.Entry{ID: kernel.NewID("n"), Owner: d.Owner, DeviceID: d.ID, Provider: d.Provider, Kind: msg.Kind,
@@ -205,6 +236,7 @@ func (s *Service) sendOne(ctx context.Context, d *notifydomain.Device, msg Messa
 	sctx, cancel := context.WithTimeout(ctx, SendTimeout)
 	res, err := sender.Send(sctx, d.Token, msg)
 	cancel()
+	out := oneSend{attempted: true}
 	switch {
 	case err != nil:
 		entry.Status, entry.Error = notifydomain.StatusFailed, err.Error()
@@ -213,15 +245,39 @@ func (s *Service) sendOne(ctx context.Context, d *notifydomain.Device, msg Messa
 		d.DisabledAt = &now
 	default:
 		d.LastOKAt = now
+		out.delivered = true
 	}
 	if err := s.repo.UpdateDevice(ctx, d); err != nil {
-		return false, err
+		return out, err
+	}
+	if entry.Status == notifydomain.StatusFailed && msg.Kind == notifydomain.KindSummary {
+		recent, err := s.recentSummaryFailure(ctx, d.Owner, d.ID, now)
+		if err != nil {
+			return out, err
+		}
+		if recent {
+			return out, nil
+		}
 	}
 	if err := s.repo.CreateNotification(ctx, entry); err != nil {
-		return false, err
+		return out, err
 	}
 	if entry.Status == notifydomain.StatusFailed {
 		s.log.Warn("notification failed", "device", d.ID, "provider", d.Provider, "error", entry.Error)
 	}
-	return entry.Status == notifydomain.StatusSent, nil
+	return out, nil
+}
+
+// summaryFailureLogEvery is how often a retried summary may add another
+// failed row for one device while a provider is down.
+const summaryFailureLogEvery = 15 * time.Minute
+
+// recentSummaryFailure reports whether this device already has a failed
+// summary row within the coalescing window.
+func (s *Service) recentSummaryFailure(ctx context.Context, owner kernel.OwnerID, deviceID string, now time.Time) (bool, error) {
+	last, err := s.repo.LastFailedForDevice(ctx, owner, deviceID, notifydomain.KindSummary)
+	if err != nil {
+		return false, err
+	}
+	return !last.IsZero() && now.Sub(last) < summaryFailureLogEvery, nil
 }

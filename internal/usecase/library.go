@@ -14,8 +14,9 @@ import (
 )
 
 // NewFiles builds the files context, held to each account's quota.
-func NewFiles(repo files.Repo, blobs files.BlobStore, clock kernel.Clock, accounts *account.Service) *files.Service {
+func NewFiles(repo files.Repo, blobs files.BlobStore, clock kernel.Clock, accounts *account.Service, dropper *files.Dropper) *files.Service {
 	svc := files.NewService(repo, blobs, clock)
+	svc.UseDropper(dropper)
 	svc.UseQuota(accounts)
 	return svc
 }

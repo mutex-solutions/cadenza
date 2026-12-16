@@ -45,6 +45,35 @@ func TestRemoveMachineEndsItsAccess(t *testing.T) {
 	}
 }
 
+// Removing a machine whose rule restricted an artifact must not widen it to
+// the level: other machines still need a request.
+func TestRemoveMachineRuleBecomesOwnerOnly(t *testing.T) {
+	f := setupRemoveMachine(t)
+	if _, err := f.e.Permission.SetLevel(ctx, f.owner, permissiondomain.LevelAllAgents); err != nil {
+		t.Fatal(err)
+	}
+	_, other := f.e.Session(t, f.e.Machine(t, "vm-viewer"), "viewer")
+	viewer := permissiondomain.Viewer{Owner: f.owner, MachineID: other.MachineID, SessionID: other.SessionID}
+	artifact := permissiondomain.Artifact{ID: f.oneID, Owner: f.owner, Author: permissiondomain.AuthorAgent}
+	before, err := f.e.Permission.Policy(ctx, viewer, f.oneID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if before.Decide(artifact) != permissiondomain.Ask {
+		t.Fatalf("before removal other machine: %s, want ask", before.Decide(artifact))
+	}
+	if err := f.e.Access.RemoveMachine(ctx, f.owner, f.reader.MachineID); err != nil {
+		t.Fatal(err)
+	}
+	after, err := f.e.Permission.Policy(ctx, viewer, f.oneID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.Decide(artifact) != permissiondomain.Ask {
+		t.Fatalf("after removal other machine: %s, want ask", after.Decide(artifact))
+	}
+}
+
 func setupRemoveMachine(t *testing.T) *removeFixture {
 	t.Helper()
 	e := testkit.New(t)
@@ -93,8 +122,8 @@ func checkMachineAccessEnded(t *testing.T, f *removeFixture) {
 	if rs, _ := f.e.Permission.Requests(ctx, f.owner); len(rs.Requests) != 0 {
 		t.Fatalf("a removed machine's requests close: %+v", rs.Requests)
 	}
-	if acc, _ := f.e.Permission.ArtifactAccess(ctx, f.owner, f.oneID); acc.Rule != permissiondomain.RuleFollow || acc.MachineID != "" {
-		t.Fatalf("the removed machine's rule stays: %+v", acc)
+	if acc, _ := f.e.Permission.ArtifactAccess(ctx, f.owner, f.oneID); acc.Rule != permissiondomain.RuleOwnerOnly || acc.MachineID != "" {
+		t.Fatalf("the removed machine's rule must become owner-only: %+v", acc)
 	}
 	if acc, _ := f.e.Permission.ArtifactAccess(ctx, f.owner, f.twoID); acc.Rule != permissiondomain.RuleMachine || acc.MachineID != f.other.MachineID {
 		t.Fatalf("another machine's rule changed: %+v", acc)

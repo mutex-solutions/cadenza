@@ -34,7 +34,7 @@ type Entry struct {
 	Title     string
 	Body      string
 	ThreadID  string
-	Status    string // sent, failed, held, summarized
+	Status    string // sent, failed, held, summarizing, summarized
 	Error     string
 	CreatedAt time.Time
 }
@@ -43,10 +43,13 @@ type Entry struct {
 const (
 	StatusSent   = "sent"
 	StatusFailed = "failed"
-	// StatusHeld is a notification quiet hours held back; it becomes
-	// StatusSummarized when the summary at their end goes out.
-	StatusHeld       = "held"
-	StatusSummarized = "summarized"
+	// StatusHeld is a notification quiet hours held back; StatusSummarizing
+	// claims it while its summary goes out, and StatusSummarized is its
+	// durable final state once the summary was delivered (or there was no
+	// device to deliver to).
+	StatusHeld        = "held"
+	StatusSummarizing = "summarizing"
+	StatusSummarized  = "summarized"
 )
 
 // Repo stores devices, settings and the send log.
@@ -60,6 +63,9 @@ type Repo interface {
 	ListNotifications(ctx context.Context, owner kernel.OwnerID, limit int) ([]Entry, error)
 	// LastSentForThread is when a notification about the thread last went out.
 	LastSentForThread(ctx context.Context, owner kernel.OwnerID, threadID string) (time.Time, error)
+	// LastFailedForDevice is when a device last had a failed notification of
+	// one kind, or the zero time if none.
+	LastFailedForDevice(ctx context.Context, owner kernel.OwnerID, deviceID, kind string) (time.Time, error)
 
 	// GetNotifySettings returns the stored settings JSON, or a NotFound error.
 	GetNotifySettings(ctx context.Context, owner kernel.OwnerID) (json.RawMessage, error)
@@ -68,11 +74,18 @@ type Repo interface {
 	ClaimEvent(ctx context.Context, owner kernel.OwnerID, seq int64, at time.Time) (bool, error)
 	// PruneClaims forgets handled events older than before.
 	PruneClaims(ctx context.Context, before time.Time) error
-	// HeldOwners lists owners with notifications held back by quiet hours.
+	// HeldOwners lists owners with notifications held back by quiet hours,
+	// including ones claimed for a summary that still needs completing.
 	HeldOwners(ctx context.Context) ([]kernel.OwnerID, error)
 	// CountHeld is how many notifications quiet hours hold back for owner.
 	CountHeld(ctx context.Context, owner kernel.OwnerID) (int, error)
-	// ReleaseHeld marks the owner's held notifications summarized and
+	// ClaimHeld moves the owner's held notifications to summarizing and
+	// returns how many it claimed, so only one summary can go out.
+	ClaimHeld(ctx context.Context, owner kernel.OwnerID) (int, error)
+	// FinishHeld marks the owner's summarizing notifications summarized and
 	// returns how many there were.
-	ReleaseHeld(ctx context.Context, owner kernel.OwnerID) (int, error)
+	FinishHeld(ctx context.Context, owner kernel.OwnerID) (int, error)
+	// UnclaimHeld returns the owner's summarizing notifications to held so a
+	// failed summary is tried again later.
+	UnclaimHeld(ctx context.Context, owner kernel.OwnerID) error
 }

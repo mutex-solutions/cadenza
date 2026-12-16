@@ -25,6 +25,16 @@ func TestNewIDFormatAndUniqueness(t *testing.T) {
 	}
 }
 
+func TestDerivedIDIsStableAndWellFormed(t *testing.T) {
+	a, b := DerivedID("sc", "pr_1"), DerivedID("sc", "pr_1")
+	if a != b || !HasPrefix(a, "sc") || len(a) != len("sc_")+26 {
+		t.Fatalf("DerivedID = %q and %q", a, b)
+	}
+	if DerivedID("sc", "pr_2") == a {
+		t.Fatal("different seeds gave the same id")
+	}
+}
+
 // Ids made before v0.2 are shorter and keep working.
 func TestHasPrefixAcceptsLegacyIDs(t *testing.T) {
 	if !HasPrefix("t_abcdefghijklmnop", "t") {
