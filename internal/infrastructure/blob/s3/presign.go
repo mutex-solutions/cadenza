@@ -24,21 +24,41 @@ const MaxTTL = 7 * 24 * time.Hour
 // only in ChecksumSHA256 mode, where the checksum header is signed.
 func (s *Store) VerifiesHash() bool { return s.checksum == ChecksumSHA256 }
 
-// PresignPut signs a PUT of ref's bytes to media.ObjectKey(ref.SHA256). The
-// returned headers are exactly the ones the client must send; they are part
-// of the signature. In ChecksumSHA256 mode they include
-// x-amz-checksum-sha256, so the store refuses bytes with another hash.
-func (s *Store) PresignPut(ctx context.Context, ref media.FileRef, ttl time.Duration) (files.Upload, error) {
+// validUploadID rejects ids that are empty, too long or would break an HTTP
+// header value.
+func validUploadID(id string) bool {
+	if id == "" || len(id) > 128 {
+		return false
+	}
+	for i := 0; i < len(id); i++ {
+		if id[i] <= ' ' || id[i] > '~' {
+			return false
+		}
+	}
+	return true
+}
+
+// PresignPut signs a PUT of ref's bytes to media.ObjectKey(ref.SHA256) under
+// uploadID. The returned headers are exactly the ones the client must send;
+// they are part of the signature, including x-amz-meta-upload-id, which the
+// store keeps on the object as the proof of which grant wrote it. In
+// ChecksumSHA256 mode they also include x-amz-checksum-sha256, so the store
+// refuses bytes with another hash.
+func (s *Store) PresignPut(ctx context.Context, uploadID string, ref media.FileRef, ttl time.Duration) (files.Upload, error) {
 	if err := checkTTL(ttl); err != nil {
 		return files.Upload{}, err
 	}
 	if !media.ValidSHA256(ref.SHA256) {
 		return files.Upload{}, kernel.Invalid("s3: sha256 %q is not 64 lowercase hex characters", ref.SHA256)
 	}
+	if !validUploadID(uploadID) {
+		return files.Upload{}, kernel.Invalid("s3: upload id is missing or malformed")
+	}
 	in := &s3.PutObjectInput{
 		Bucket:      aws.String(s.bucket),
 		Key:         aws.String(media.ObjectKey(ref.SHA256)),
 		ContentType: aws.String(contentType(ref.Type)),
+		Metadata:    map[string]string{"upload-id": uploadID},
 	}
 	if s.checksum == ChecksumSHA256 {
 		in.ChecksumSHA256 = aws.String(checksumHeader(ref.SHA256))

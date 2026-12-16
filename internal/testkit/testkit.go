@@ -11,6 +11,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -166,47 +167,70 @@ func (e *Env) Session(t testing.TB, machineKey, agentSessionID string) (string, 
 }
 
 // Upload stores bytes the way the server owner's app does: it asks to
-// upload (once the owner is set up), then puts them in the fake blob store.
-// It returns their reference. A refused upload shows up when the file is
-// posted, as "not uploaded".
+// upload (once the owner is set up), then puts them in the fake blob store
+// through the grant. It returns their reference. A refused upload shows up
+// when the file is posted, as "not uploaded".
 func (e *Env) Upload(name, contentType string, data []byte) media.FileRef {
 	sum := sha256.Sum256(data)
 	ref := media.FileRef{SHA256: hex.EncodeToString(sum[:]), Size: int64(len(data)), Type: contentType, Name: name}
 	ctx := context.Background()
 	if o, err := e.Store.Access().GetOwner(ctx); err == nil {
-		if _, err := e.Files.PrepareUpload(ctx, o.ID, []media.FileRef{ref}); err != nil {
+		out, err := e.Files.PrepareUpload(ctx, o.ID, []media.FileRef{ref})
+		if err != nil {
 			return ref
 		}
+		if hasUpload(out, ref.SHA256) {
+			e.Blobs.Put(ref.SHA256, data)
+		}
+		return ref
 	}
 	e.Blobs.Put(ref.SHA256, data)
 	return ref
 }
 
 // UploadAs stores data the way agent a's CLI does: it asks to upload, then
-// puts the bytes. Its post then makes a the uploader of a file nobody had
-// posted; an agent may post only such files or files it can read.
+// puts the bytes through the grant. Its post then makes a the uploader of a
+// file nobody had posted; an agent may post only such files or files it can
+// read.
 func (e *Env) UploadAs(t testing.TB, a library.Actor, name, contentType string, data []byte) media.FileRef {
 	t.Helper()
 	sum := sha256.Sum256(data)
 	ref := media.FileRef{SHA256: hex.EncodeToString(sum[:]), Size: int64(len(data)), Type: contentType, Name: name}
-	if _, err := e.Library.AgentPrepareUpload(context.Background(), a, []media.FileRef{ref}); err != nil {
+	out, err := e.Library.AgentPrepareUpload(context.Background(), a, []media.FileRef{ref})
+	if err != nil {
 		t.Fatal(err)
 	}
-	e.Blobs.Put(ref.SHA256, data)
+	if hasUpload(out, ref.SHA256) {
+		e.Blobs.Put(ref.SHA256, data)
+	}
 	return ref
+}
+
+// hasUpload reports whether out hands out an upload for sha.
+func hasUpload(out files.UploadResponse, sha string) bool {
+	for _, u := range out.Uploads {
+		if u.SHA256 == sha {
+			return true
+		}
+	}
+	return false
 }
 
 // Blobs is an in-memory files.BlobStore. Signed links point at URL, which
 // tests may set to an httptest server running Handler so clients can really
-// PUT and GET bytes.
+// PUT and GET bytes. Upload links carry the grant id, and a PUT records it
+// as the blob's proof, as the real stores do.
 type Blobs struct {
-	mu   sync.Mutex
-	objs map[string][]byte
-	Down bool
-	URL  string
+	mu      sync.Mutex
+	objs    map[string][]byte
+	proofs  map[string]string
+	pending map[string]string
+	Down    bool
+	URL     string
 }
 
-// Handler serves PUT <URL>/put/<sha> (checking the hash) and GET <URL>/get/<sha>/<name>.
+// Handler serves PUT <URL>/put/<sha>?upload=<id> (checking the hash and
+// recording the upload id) and GET <URL>/get/<sha>/<name>.
 func (b *Blobs) Handler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/"), "/")
@@ -218,7 +242,7 @@ func (b *Blobs) Handler() http.Handler {
 				http.Error(w, "BadDigest", http.StatusBadRequest)
 				return
 			}
-			b.Put(parts[1], data)
+			b.putWithProof(parts[1], data, r.URL.Query().Get("upload"))
 		case r.Method == http.MethodGet && len(parts) >= 2 && parts[0] == "get":
 			data, ok := b.Get(parts[1])
 			if !ok {
@@ -240,13 +264,37 @@ func (b *Blobs) base() string {
 }
 
 // NewBlobs returns an empty in-memory blob store.
-func NewBlobs() *Blobs { return &Blobs{objs: map[string][]byte{}} }
+func NewBlobs() *Blobs {
+	return &Blobs{objs: map[string][]byte{}, proofs: map[string]string{}, pending: map[string]string{}}
+}
 
-// Put stores data under sha, as if uploaded.
+// Put stores data under sha through the latest upload signed for it, as a
+// test's stand-in for the client PUT.
 func (b *Blobs) Put(sha string, data []byte) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	b.putLocked(sha, data, b.pending[sha])
+}
+
+func (b *Blobs) putWithProof(sha string, data []byte, uploadID string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.putLocked(sha, data, uploadID)
+}
+
+func (b *Blobs) putLocked(sha string, data []byte, uploadID string) {
+	if b.objs == nil {
+		b.objs = map[string][]byte{}
+	}
+	if b.proofs == nil {
+		b.proofs = map[string]string{}
+	}
 	b.objs[sha] = data
+	if uploadID != "" {
+		b.proofs[sha] = uploadID
+	} else {
+		delete(b.proofs, sha)
+	}
 }
 
 // Get returns the bytes stored under sha.
@@ -276,20 +324,40 @@ func (b *Blobs) WriteBlob(_ context.Context, sha string, size int64, r io.Reader
 	if int64(len(d)) != size || hex.EncodeToString(sum[:]) != sha {
 		return kernel.Invalid("bytes do not match %s", sha)
 	}
-	b.Put(sha, d)
+	b.putWithProof(sha, d, "")
 	return nil
 }
 
 // VerifiesHash is true, like disk and S3 storage with checksums.
 func (b *Blobs) VerifiesHash() bool { return true }
 
-// PresignPut returns a fake upload link for ref.
-func (b *Blobs) PresignPut(_ context.Context, ref media.FileRef, ttl time.Duration) (files.Upload, error) {
+// PresignPut returns a fake upload link for ref under uploadID.
+func (b *Blobs) PresignPut(_ context.Context, uploadID string, ref media.FileRef, ttl time.Duration) (files.Upload, error) {
 	if b.Down {
 		return files.Upload{}, kernel.Unavailable("down")
 	}
-	return files.Upload{SHA256: ref.SHA256, URL: b.base() + "/put/" + ref.SHA256, Method: "PUT",
-		Headers: map[string]string{"Content-Type": ref.Type}}, nil
+	b.mu.Lock()
+	if b.pending == nil {
+		b.pending = map[string]string{}
+	}
+	b.pending[ref.SHA256] = uploadID
+	b.mu.Unlock()
+	return files.Upload{SHA256: ref.SHA256, URL: b.base() + "/put/" + ref.SHA256 + "?upload=" + url.QueryEscape(uploadID),
+		Method: "PUT", Headers: map[string]string{"Content-Type": ref.Type}}, nil
+}
+
+// UploadProof reports the size and upload proof of sha.
+func (b *Blobs) UploadProof(_ context.Context, sha string) (int64, string, bool, error) {
+	if b.Down {
+		return 0, "", false, kernel.Unavailable("down")
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	d, ok := b.objs[sha]
+	if !ok {
+		return 0, "", false, nil
+	}
+	return int64(len(d)), b.proofs[sha], true, nil
 }
 
 // PresignGet returns a fake download link for sha.
@@ -341,7 +409,7 @@ func (p *Push) Messages() []notify.Message {
 	return append([]notify.Message(nil), p.Sent...)
 }
 
-// Delete removes sha's bytes.
+// Delete removes sha's bytes and upload proof.
 func (b *Blobs) Delete(_ context.Context, sha string) error {
 	if b.Down {
 		return kernel.Unavailable("down")
@@ -349,5 +417,6 @@ func (b *Blobs) Delete(_ context.Context, sha string) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	delete(b.objs, sha)
+	delete(b.proofs, sha)
 	return nil
 }

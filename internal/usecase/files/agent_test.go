@@ -36,7 +36,7 @@ func TestFirstPosterIsTheUploader(t *testing.T) {
 	if _, err := s.PrepareAgentUpload(ctx, "o_1", "s_1", []media.FileRef{ref(shaB, 5)}); err != nil {
 		t.Fatal(err)
 	}
-	blobs.objects[shaB] = 5 // s_1 put new bytes
+	blobs.put(shaB, 5) // s_1 put new bytes through its grant
 	if err := s.ConfirmAgent(ctx, "o_1", "s_1", []media.FileRef{ref(shaB, 5)}); err != nil {
 		t.Fatal(err)
 	}
