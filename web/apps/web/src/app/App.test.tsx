@@ -316,6 +316,37 @@ describe("shell", () => {
     expect(f.of("POST", "/v1/access-requests/ar_1/decide")).toHaveLength(0);
   });
 
+  it("uses one shared undo handler for Ctrl+Z on an artifact", async () => {
+    const view = threadView("t1", {
+      thread: thread("t1", { title: "Checkout redesign" }),
+      questions: [
+        {
+          id: "q_r",
+          post_id: "p_1",
+          text_html: "<p>Turn it on?</p>",
+          waiting: true,
+          status: "open",
+          review: true,
+          created_at: Date.now() - 1000,
+        },
+      ],
+    });
+    const { services, f } = makeServices({
+      ...routes,
+      "GET /v1/library": () => libPage([libItem("t1", { title: "Checkout redesign" })]),
+      "GET /v1/threads/t1": () => ({ body: view }),
+      "POST /v1/questions/q_r/answer": () => ({ body: { reply: "r_1" } }),
+      "POST /v1/replies/r_1/take-back": () => ({ body: {} }),
+    });
+    renderWith(<App />, services);
+    fireEvent.click(await screen.findByRole("link", { name: /^Checkout redesign/ }));
+    await screen.findByRole("region", { name: "Claude Code wants your OK" });
+    act(() => void fireEvent.keyDown(document.body, { key: "a" }));
+    await screen.findByText("Approved. Sent to Claude Code");
+    act(() => void fireEvent.keyDown(document.body, { key: "z", ctrlKey: true }));
+    await waitFor(() => expect(f.of("POST", "/v1/replies/r_1/take-back")).toHaveLength(1));
+  });
+
   it("opens the key list with ? and Settings with ,", async () => {
     const { services } = makeServices({
       ...signedIn,
