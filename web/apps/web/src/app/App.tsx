@@ -10,7 +10,7 @@ import { usePath } from "./router.tsx";
 import { ROUTES } from "./routes.ts";
 import { useServices } from "./services.tsx";
 import { SessionProvider } from "./session.tsx";
-import { Shell } from "./shell/Shell.tsx";
+import { Shell, ShellErrorBoundary } from "./shell/Shell.tsx";
 
 type Auth = "checking" | "setup" | "login" | "app" | "in" | "error";
 const SIGNED_IN = "cadenza.signedIn";
@@ -32,24 +32,47 @@ function remembered(): boolean {
   }
 }
 
+/** Drops the offline shell from this page, even when the API is on another origin or logout failed. */
+function clearPrivateCaches(): void {
+  try {
+    if ("serviceWorker" in navigator) navigator.serviceWorker?.controller?.postMessage({ type: "clear-private-caches" });
+  } catch {
+    /* no service worker in this browser */
+  }
+  try {
+    if (typeof caches !== "undefined" && typeof caches.keys === "function") {
+      void caches
+        .keys()
+        .then((keys) => Promise.all(keys.filter((k) => k.startsWith("cadenza-")).map((k) => caches.delete(k))))
+        .catch(() => undefined);
+    }
+  } catch {
+    /* Cache Storage unavailable, e.g. an insecure context */
+  }
+}
+
 export function App() {
   const path = usePath();
   if (path === "/account/verify-email") {
     return (
-      <main id="main" className="legacy">
-        <VerifyEmailPage />
-      </main>
+      <ShellErrorBoundary resetKey={path}>
+        <main id="main" className="legacy">
+          <VerifyEmailPage />
+        </main>
+      </ShellErrorBoundary>
     );
   }
   const match = matchRoute(ROUTES, path);
   if (match?.route.public) {
     const Screen = match.route.component;
     return (
-      <main id="main" className="legacy">
-        <Suspense fallback={<p className="muted lib-msg">{S.app.loading}</p>}>
-          <Screen params={match.params} />
-        </Suspense>
-      </main>
+      <ShellErrorBoundary resetKey={path}>
+        <main id="main" className="legacy">
+          <Suspense fallback={<p className="muted lib-msg">{S.app.loading}</p>}>
+            <Screen params={match.params} />
+          </Suspense>
+        </main>
+      </ShellErrorBoundary>
     );
   }
   return <SignedIn />;
@@ -62,6 +85,14 @@ function SignedIn() {
   const [auth, setAuth] = useState<Auth>("checking");
   const [error, setError] = useState<unknown>(null);
   const [legal, setLegal] = useState<Output<"version">["legal"]>();
+
+  const resetSession = useCallback(async () => {
+    remember(false);
+    clearPrivateCaches();
+    services.library.stop();
+    await sync.clear();
+    setAuth("login");
+  }, [services, sync]);
 
   const check = useCallback(async () => {
     setAuth("checking");
@@ -78,8 +109,7 @@ function SignedIn() {
       setAuth("in");
     } catch (e) {
       if (e instanceof ApiError && e.unauthorized) {
-        remember(false);
-        setAuth("login");
+        await resetSession();
       } else if (e instanceof ApiError && e.offline && remembered()) {
         setAuth("in"); // offline: show the saved copy
       } else {
@@ -87,15 +117,14 @@ function SignedIn() {
         setAuth("error");
       }
     }
-  }, [client]);
+  }, [client, resetSession]);
 
   useEffect(() => {
     services.unauthorized.handler = () => {
-      remember(false);
-      setAuth("login");
+      void resetSession();
     };
     void check();
-  }, [check, services]);
+  }, [check, resetSession, services]);
 
   useEffect(() => {
     if (auth !== "in") return;
@@ -122,13 +151,10 @@ function SignedIn() {
         } catch {
           // Signed out here either way; the server forgets the session when it expires.
         }
-        remember(false);
-        services.library.stop();
-        await sync.clear();
-        setAuth("login");
+        await resetSession();
       },
     }),
-    [client, services, sync],
+    [client, resetSession],
   );
 
   switch (auth) {
