@@ -201,13 +201,14 @@
   font-size: 0.9375rem;
   font-weight: 700;
 }
-.mach:not(.star-h)::before {
+.mach .fold::before {
   content: "## " / "";
   white-space: pre;
   color: var(--pencil);
 }
 .mach .fold {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: 0.5rem;
   padding: 0;

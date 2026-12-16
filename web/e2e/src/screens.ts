@@ -12,7 +12,7 @@ const screens = {
   /** Canvas editor, drop and paste uploads, rename, unpublish, delete (owner artifacts in the web app). */
   canvas: true,
   /** v0.2 Settings: access levels, permissions review, machines, requests, notifications, about (build/web-settings). */
-  settings: false,
+  settings: true,
   /** Public copies and share hosts (v0.2.2). */
   sharing: false,
   /** People: sending to a person, share requests, contacts, blocking (v0.2.2). */
@@ -52,5 +52,6 @@ export const knownGaps: Record<string, string> = {
   "ask-change": "Change… on a review can't point at a block yet (#ISSUE_REVIEW_BLOCK)",
   "own-edit": "The editor can't say how many agents read the canvas: the server gives no reader count yet (#ISSUE_READERS)",
   "own-manage": "Delete is immediate on the server, so its message has no Undo yet (#ISSUE_DELETE_UNDO)",
+  "v6-data": "Settings → Data has no Delete account yet (#83)",
   "ask-read": "Undo after answering an access request removes the grant but doesn't reopen the request (#ISSUE_REQUEST_UNDO)",
 };

@@ -47,9 +47,8 @@ guideCase("acc-levels", "What agents read without asking", ["settings", "artifac
   const levels = page.getByRole("group", { name: "What agents can read without asking" });
   await expect(levels.getByRole("radio")).toHaveCount(4);
   await expect(levels.getByRole("radio", { name: /Same machine/ })).toBeChecked();
-  for (const name of [/Own work/, /All agents' work/, /Everything/]) {
-    await levels.getByRole("radio", { name }).check();
-    await expect(levels.getByRole("radio", { name })).toBeChecked();
+  for (const name of [/^1\. Own work/, /^3\. All agents' work/, /^4\. Everything/]) {
+    await app.choose(levels.getByRole("radio", { name }));
     await app.undo();
     await expect(levels.getByRole("radio", { name: /Same machine/ })).toBeChecked();
   }

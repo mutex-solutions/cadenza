@@ -43,9 +43,11 @@ guideCase("v6-notify", "Notification settings", ["settings", "notifyPrefs"], asy
 
 guideCase("v6-data", "Data", ["settings", "canvas"], async ({ app, page }) => {
   await app.settings("data");
-  await page.getByRole("combobox", { name: "Keep archived artifacts" }).selectOption({ index: 1 });
+  const keep = page.getByRole("radiogroup", { name: "Keep archived artifacts" });
+  await app.choose(keep.getByRole("radio", { name: "90 days" }));
   await page.reload();
-  await expect(page.getByRole("combobox", { name: "Keep archived artifacts" })).not.toHaveValue("");
+  await expect(keep.getByRole("radio", { name: "90 days" })).toBeChecked();
+  await app.choose(keep.getByRole("radio", { name: "Keep archived forever" }));
   await page.getByRole("button", { name: "Delete account" }).click();
   const dialog = app.dialog();
   await expect(dialog.getByRole("button", { name: "Delete" })).toBeDisabled();
@@ -65,7 +67,7 @@ guideCase("v6-roles", "Roles and reports (Public mode)", ["settings", "publicMod
 
 guideCase("v6-mute", "Mute a machine", ["settings"], async ({ app, page }) => {
   await app.settings("machines");
-  await page.getByRole("button", { name: /^vm0/ }).click();
+  await page.getByRole("region", { name: "Machines" }).getByRole("button", { name: /^vm0/ }).click();
   const dialog = app.dialog("vm0");
   const mute = dialog.getByRole("switch", { name: "Mute requests from vm0" });
   await expect(dialog).toContainText(/5 (open )?per session, 20 per machine/);
