@@ -24,6 +24,11 @@ appId: dev.cadenza.app
     id: "artifact-title"
     text: "Checkout tests"
 # A row found in the sidebar opens beside it, and the sidebar stays.
+- runFlow:
+    when:
+      visible: "Clear"
+    commands:
+      - tapOn: "Clear"
 - tapOn:
     id: "search"
 - eraseText: 60

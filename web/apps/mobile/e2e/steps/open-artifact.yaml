@@ -3,6 +3,11 @@
 # Input: ARTIFACT (its title).
 appId: dev.cadenza.app
 ---
+- runFlow:
+    when:
+      visible: "Clear"
+    commands:
+      - tapOn: "Clear"
 - tapOn:
     id: "search"
 - eraseText: 60
