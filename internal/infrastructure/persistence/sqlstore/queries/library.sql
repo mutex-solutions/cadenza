@@ -133,6 +133,12 @@ WHERE threads.owner_id = sqlc.arg(owner_id)
 UPDATE questions SET status = sqlc.arg(status), replaced_by = sqlc.arg(replaced_by), closed_at = sqlc.narg(closed_at)
 WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 
+-- name: CloseQuestion :execrows
+-- Closes a question only while it is still open, so two devices answering at
+-- once can't overwrite each other's answer: the loser sees zero rows.
+UPDATE questions SET status = sqlc.arg(status), closed_at = sqlc.narg(closed_at)
+WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND status = 'open';
+
 -- name: ListQuestions :many
 SELECT * FROM questions WHERE owner_id = sqlc.arg(owner_id) AND thread_id = sqlc.arg(thread_id) ORDER BY created_at, id;
 

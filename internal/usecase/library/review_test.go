@@ -3,6 +3,7 @@ package library_test
 import (
 	"encoding/json"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
@@ -114,5 +115,164 @@ func TestPlanTemplateAsksForReview(t *testing.T) {
 	plain, _ := f.Library.Show(ctx, f.a, library.ShowInput{Title: "Progress", RetryID: "r2", Attachments: []library.AttachmentInput{f.progress(t)}})
 	if plain.QuestionID != "" {
 		t.Fatal("other templates ask nothing")
+	}
+}
+
+// A verdict for an older round is rejected once the agent posts a newer round,
+// so stale approvals can't mark unseen work approved.
+func TestReviewVerdictRejectsAnOlderRound(t *testing.T) {
+	f := setup(t)
+	first, err := f.Library.Show(ctx, f.a, library.ShowInput{Title: "Checkout", RetryID: "r1", Review: true,
+		Attachments: []library.AttachmentInput{f.progress(t)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := f.Library.Show(ctx, f.a, library.ShowInput{ThreadID: first.ThreadID, Title: "Checkout v2", RetryID: "r2", Review: true,
+		Attachments: []library.AttachmentInput{f.progress(t)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, in := range []library.AnswerInput{
+		{Verdict: librarydomain.VerdictApprove},
+		{Verdict: librarydomain.VerdictRequestChanges, Text: "still bigger", PostID: first.PostID},
+		{Verdict: librarydomain.VerdictApprove, PostID: second.PostID},
+	} {
+		if _, err := f.Library.Answer(ctx, f.owner, first.QuestionID, in); !kernel.Is(err, kernel.KindConflict) {
+			t.Fatalf("stale review verdict %+v: want conflict, got %v", in, err)
+		}
+	}
+	if _, err := f.Library.AddReply(ctx, f.owner, library.ReplyInput{PostID: first.PostID, Kind: librarydomain.ReplyVerdict,
+		Verdict: librarydomain.VerdictApprove}); !kernel.Is(err, kernel.KindConflict) {
+		t.Fatalf("stale add-reply verdict: want conflict, got %v", err)
+	}
+	v, err := f.Library.ThreadView(ctx, f.owner, first.ThreadID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v.Thread.Status != librarydomain.ThreadActive {
+		t.Fatalf("stale verdict changed the thread status: %s", v.Thread.Status)
+	}
+	if _, err := f.Library.Answer(ctx, f.owner, second.QuestionID, library.AnswerInput{
+		Verdict: librarydomain.VerdictApprove, PostID: second.PostID}); err != nil {
+		t.Fatalf("verdict on the latest round: %v", err)
+	}
+	v, _ = f.Library.ThreadView(ctx, f.owner, first.ThreadID)
+	if v.Thread.Status != librarydomain.ThreadApproved {
+		t.Fatalf("approving the latest round approves the thread: %s", v.Thread.Status)
+	}
+}
+
+// Racing a new round against an approval never leaves the thread approved for
+// unseen work: either the approval conflicts, or the new round reopens it.
+func TestConcurrentRoundAndReviewVerdictNeverApprovesUnseenWork(t *testing.T) {
+	for range 8 {
+		f := setup(t)
+		first, err := f.Library.Show(ctx, f.a, library.ShowInput{Title: "Checkout", RetryID: "r1", Review: true,
+			Attachments: []library.AttachmentInput{f.progress(t)}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		start := make(chan struct{})
+		var answerErr, showErr error
+		var wg sync.WaitGroup
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			<-start
+			_, answerErr = f.Library.Answer(ctx, f.owner, first.QuestionID, library.AnswerInput{
+				Verdict: librarydomain.VerdictApprove, PostID: first.PostID})
+		}()
+		go func() {
+			defer wg.Done()
+			<-start
+			_, showErr = f.Library.Show(ctx, f.a, library.ShowInput{ThreadID: first.ThreadID, Title: "Checkout v2",
+				RetryID: "r2", Attachments: []library.AttachmentInput{f.progress(t)}})
+		}()
+		close(start)
+		wg.Wait()
+		if showErr != nil {
+			t.Fatalf("new round failed: %v", showErr)
+		}
+		if answerErr != nil && !kernel.Is(answerErr, kernel.KindConflict) {
+			t.Fatalf("unexpected approval error: %v", answerErr)
+		}
+		v, err := f.Library.ThreadView(ctx, f.owner, first.ThreadID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(v.Posts) != 2 {
+			t.Fatalf("wanted two rounds, got %d", len(v.Posts))
+		}
+		if v.Thread.Status != librarydomain.ThreadActive {
+			t.Fatalf("a racing approval left unseen work %s", v.Thread.Status)
+		}
+	}
+}
+
+// Two devices answering the same review with opposite verdicts: exactly one
+// answer is accepted and the other gets a conflict, never an overwrite.
+func TestConcurrentReviewAnswersOnlyOneWins(t *testing.T) {
+	for range 8 {
+		f := setup(t)
+		out, err := f.Library.Show(ctx, f.a, library.ShowInput{Title: "Checkout", RetryID: "r1", Review: true,
+			Attachments: []library.AttachmentInput{f.progress(t)}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		inputs := []library.AnswerInput{
+			{Verdict: librarydomain.VerdictApprove, PostID: out.PostID},
+			{Verdict: librarydomain.VerdictRequestChanges, Text: "not yet", PostID: out.PostID},
+		}
+		start := make(chan struct{})
+		errs := make([]error, len(inputs))
+		var wg sync.WaitGroup
+		for i, in := range inputs {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				<-start
+				_, errs[i] = f.Library.Answer(ctx, f.owner, out.QuestionID, in)
+			}()
+		}
+		close(start)
+		wg.Wait()
+		winner := -1
+		for i, err := range errs {
+			switch {
+			case err == nil:
+				if winner >= 0 {
+					t.Fatal("both review answers succeeded")
+				}
+				winner = i
+			case !kernel.Is(err, kernel.KindConflict):
+				t.Fatalf("losing answer error: %v", err)
+			}
+		}
+		if winner < 0 {
+			t.Fatal("neither review answer succeeded")
+		}
+		v, err := f.Library.ThreadView(ctx, f.owner, out.ThreadID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantStatus := librarydomain.ThreadApproved
+		if inputs[winner].Verdict == librarydomain.VerdictRequestChanges {
+			wantStatus = librarydomain.ThreadChangesRequested
+		}
+		if v.Thread.Status != wantStatus {
+			t.Fatalf("thread status %q, want winner %q", v.Thread.Status, wantStatus)
+		}
+		answers := 0
+		for _, r := range v.Replies {
+			if r.Kind == librarydomain.ReplyAnswer {
+				answers++
+				if r.Verdict != inputs[winner].Verdict {
+					t.Fatalf("stored verdict %q, want winner %q", r.Verdict, inputs[winner].Verdict)
+				}
+			}
+		}
+		if answers != 1 {
+			t.Fatalf("got %d answer replies, want 1", answers)
+		}
 	}
 }

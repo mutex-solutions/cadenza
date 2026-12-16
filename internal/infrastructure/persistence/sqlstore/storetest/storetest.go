@@ -288,6 +288,15 @@ func testQuestions(t *testing.T, s Store) {
 	if row.OpenQuestions != 1 {
 		t.Fatalf("open questions %d", row.OpenQuestions)
 	}
+	must(t, g2.Dismiss(t0.Add(2*time.Second)))
+	must(t, r.CloseQuestion(ctx, g2))
+	again := *g2
+	if err := r.CloseQuestion(ctx, &again); !kernel.Is(err, kernel.KindConflict) {
+		t.Fatalf("closing a closed question: %v", err)
+	}
+	if got, _ := r.GetQuestion(ctx, owner, "q_2"); got.Status != librarydomain.QuestionDismissed {
+		t.Fatalf("question status %q", got.Status)
+	}
 }
 
 func testReplies(t *testing.T, s Store) {

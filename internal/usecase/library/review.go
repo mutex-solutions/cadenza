@@ -102,6 +102,39 @@ func (s *Service) reopen(ctx context.Context, r Repo, rec *recorder, t *Thread, 
 	return err
 }
 
+// checkReviewRound rejects a review verdict for a round that is no longer
+// the thread's latest, inside the transaction that locked the thread.
+func (s *Service) checkReviewRound(ctx context.Context, r Repo, owner kernel.OwnerID, t *Thread, q *Question, in AnswerInput) error {
+	if in.PostID != "" && q.PostID != "" && in.PostID != q.PostID {
+		return kernel.Conflict("this review is for a different round").WithFix("review the latest round and answer its review")
+	}
+	selected := in.PostID
+	if selected == "" {
+		selected = q.PostID
+	}
+	return s.requireLatestPost(ctx, r, owner, t, selected)
+}
+
+// requireLatestPost checks that postID is still the thread's latest round;
+// a verdict on an older round could approve work the owner has not seen.
+func (s *Service) requireLatestPost(ctx context.Context, r Repo, owner kernel.OwnerID, t *Thread, postID string) error {
+	if postID == "" {
+		return nil
+	}
+	p, err := r.GetPost(ctx, owner, postID)
+	if err != nil {
+		return err
+	}
+	if p.ThreadID != t.ID {
+		return kernel.Invalid("post %s is not in thread %s", postID, t.ID)
+	}
+	if p.Seq != t.NextSeq-1 {
+		return kernel.Conflict("a newer round arrived; review it before approving or asking for changes").
+			WithFix("open the latest round and review that")
+	}
+	return nil
+}
+
 // setVerdict applies the owner's approve or request-changes to the thread.
 func (s *Service) setVerdict(ctx context.Context, r Repo, rec *recorder, t *Thread, verdict string, now time.Time) error {
 	if err := t.ApplyVerdict(verdict, now); err != nil {

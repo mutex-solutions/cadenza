@@ -28,6 +28,23 @@ describe("ConfirmSheet", () => {
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });
 
+  it("shows an action error inside the sheet", async () => {
+    await render(
+      <ConfirmSheet
+        visible
+        title="Remove Home from this phone?"
+        message="Nothing on Home changes."
+        confirmLabel="Remove"
+        cancelLabel="Keep it"
+        error="Storage is locked"
+        onConfirm={() => undefined}
+        onCancel={() => undefined}
+      />,
+      { wrapper: SafeArea },
+    );
+    expect(screen.getByText("Storage is locked")).toBeTruthy();
+  });
+
   it("renders nothing when hidden", async () => {
     await render(
       <ConfirmSheet

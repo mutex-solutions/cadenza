@@ -297,3 +297,86 @@ describe("disablePushRegistration", () => {
     expect(s.mem.clear).not.toHaveBeenCalled();
   });
 });
+
+describe("overlapping push operations", () => {
+  function server() {
+    const active: string[] = [];
+    const removed: string[] = [];
+    const answers: Answers = {
+      devices: () => ({ devices: active.map((id) => ({ id, provider: "relay", name: "Pixel 9", created_at: T0, last_ok_at: T0 })) }),
+      notifications: { items: [] },
+      "push-config": CFG,
+      "device-register": () => {
+        active.push("d-new");
+        return { device_id: "d-new" };
+      },
+      "device-remove": (o: unknown) => {
+        const id = (o as { params: { id: string } }).params.id;
+        removed.push(id);
+        const i = active.indexOf(id);
+        if (i >= 0) active.splice(i, 1);
+        return {};
+      },
+    };
+    return { active, removed, answers };
+  }
+
+  it("waits for a renewal before disabling, so the replacement device is removed too", async () => {
+    const state = server();
+    state.active.push("d-old");
+    const saved: DeviceRegistration = { deviceId: "d-old", route: "relay", registeredAt: T0, expiresAt: T0 + 1000 };
+    const s = setup({ saved, now: T0 + 5000, answers: state.answers });
+    let reached!: () => void;
+    let release!: () => void;
+    const atFetch = new Promise<void>((r) => {
+      reached = r;
+    });
+    s.d.fetch = vi.fn(async () => {
+      reached();
+      await new Promise<void>((r) => {
+        release = r;
+      });
+      return new Response(JSON.stringify({ handle: "handle-new" }), { status: 200 });
+    }) as unknown as typeof fetch;
+
+    const renewal = ensurePushRegistration(s.d);
+    await atFetch;
+    const disabling = disablePushRegistration(s.d);
+    await Promise.resolve();
+    expect(state.removed).toEqual([]);
+    release();
+    await Promise.all([renewal, disabling]);
+
+    expect(state.removed).toEqual(["d-old", "d-new"]);
+    expect(state.active).toEqual([]);
+    expect(s.mem.current()).toBeNull();
+  });
+
+  it("waits for enable to register before disabling, leaving no device active on the server", async () => {
+    const state = server();
+    const s = setup({ answers: state.answers });
+    let reached!: () => void;
+    let release!: () => void;
+    const atPermission = new Promise<void>((r) => {
+      reached = r;
+    });
+    s.d.askPermission = async () => {
+      reached();
+      await new Promise<void>((r) => {
+        release = r;
+      });
+    };
+
+    const enabling = enablePushNotifications(s.d);
+    await atPermission;
+    const disabling = disablePushRegistration(s.d);
+    await Promise.resolve();
+    expect(state.active).toEqual([]);
+    release();
+    await Promise.all([enabling, disabling]);
+
+    expect(state.removed).toEqual(["d-new"]);
+    expect(state.active).toEqual([]);
+    expect(s.mem.current()).toBeNull();
+  });
+});

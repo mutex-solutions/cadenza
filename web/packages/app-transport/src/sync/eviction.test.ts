@@ -44,6 +44,7 @@ describe("SyncEngine cache eviction", () => {
     await flush(10);
     expect(sync.getState().threads.dead).toBeUndefined();
     expect(sync.getState().inbox).toEqual([]);
+    expect(sync.getState().unavailable.dead?.kind).toBe("not_found");
     const copy = saved(storage);
     expect(copy.threads).toEqual({});
     expect(copy.inbox).toEqual([]);
@@ -65,6 +66,23 @@ describe("SyncEngine cache eviction", () => {
     await flush(10);
     expect(sync.getState().threads.dead?.thread.id).toBe("dead");
     expect(saved(storage).threads.dead).toBeTruthy();
+    sync.stop();
+  });
+
+  it("keeps an eviction when backgrounded immediately and restarts on the same engine", async () => {
+    const storage = memoryStorage({ "sync:v1": structuredClone(SAVED) });
+    const f = fakeFetch({
+      ...routes(),
+      "GET /v1/threads/dead": () => ({ status: 404, body: { error: { kind: "not_found", message: "No such artifact" } } }),
+    });
+    const sync = new SyncEngine({ client: createClient({ fetch: f.fetch }), storage, eventSource: null });
+    await sync.start();
+    await expect(sync.refreshThread("dead")).rejects.toThrow("No such artifact");
+    // Background immediately, before any timer runs, then foreground again.
+    sync.stop();
+    await sync.start();
+    expect(sync.getState().threads.dead).toBeUndefined();
+    expect(saved(storage).threads.dead).toBeUndefined();
     sync.stop();
   });
 });

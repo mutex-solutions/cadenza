@@ -1,9 +1,9 @@
 /** The sync engine: keeps the inbox and recently opened threads current and saved for offline use. */
 import type { Event as ChangeEvent, ThreadView } from "../api.gen.ts";
 import { ApiError } from "../client.ts";
-import { Debouncer } from "./debouncer.ts";
 import { newestChange, readChanges } from "./eventLog.ts";
 import { listenToStream } from "./eventStream.ts";
+import { RefreshQueue } from "./refreshQueue.ts";
 import { deleteSavedCopy, loadSavedCopy, writeSavedCopy } from "./savedCopy.ts";
 import type { EventSourceFactory, EventSourceLike, SyncOptions, SyncState } from "./types.ts";
 
@@ -14,7 +14,7 @@ function isNotFound(err: unknown): boolean {
   return err instanceof ApiError && (err.status === 404 || err.kind === "not_found");
 }
 
-const EMPTY: SyncState = { ready: false, fromCache: false, inbox: [], threads: {}, cursor: 0, connection: "connecting" };
+const EMPTY: SyncState = { ready: false, fromCache: false, inbox: [], threads: {}, unavailable: {}, cursor: 0, connection: "connecting" };
 
 /**
  * Keeps the inbox and open threads up to date: shows the saved copy at once,
@@ -29,17 +29,20 @@ export class SyncEngine {
   private listeners = new Set<(s: SyncState) => void>();
   private es: EventSourceLike | null = null;
   private sseErrors = 0;
-  private debouncer: Debouncer;
+  private queue: RefreshQueue;
   private pollTimer: ReturnType<typeof setTimeout> | null = null;
   private backoff = 0;
   private running = false;
   private persistTimer: ReturnType<typeof setTimeout> | null = null;
   /** The last change number whose refreshes all succeeded; this is what the saved copy keeps. */
   private checkpoint = 0;
-  /** Refreshes owed for applied changes, by debouncer key, with the newest version asked for. */
-  private pending = new Map<string, number>();
-  private refreshVersion = 0;
   private reloading = 0;
+  /** Bumped by start/stop/reset so responses from a previous run are ignored. */
+  private epoch = 0;
+  /** Latest request number per inbox/thread, so an older answer can't overwrite a newer one. */
+  private nextRequest = 0;
+  private inboxGeneration = 0;
+  private threadGeneration = new Map<string, number>();
 
   constructor(opts: SyncOptions) {
     // An option passed as undefined keeps its default: spreading it would set the
@@ -50,7 +53,14 @@ export class SyncEngine {
       debounceMs: opts.debounceMs ?? 150,
       maxCachedThreads: opts.maxCachedThreads ?? 30,
     };
-    this.debouncer = new Debouncer(this.o.debounceMs, () => this.running);
+    this.queue = new RefreshQueue(
+      this.o.debounceMs,
+      () => this.running,
+      () => {
+        this.settle();
+        this.persist();
+      },
+    );
   }
 
   getState = (): SyncState => this.state;
@@ -64,35 +74,52 @@ export class SyncEngine {
   async start(): Promise<void> {
     if (this.running) return;
     this.running = true;
+    this.epoch++;
+    this.queue.clear();
+    this.threadGeneration.clear();
+    this.inboxGeneration = 0;
     const saved = await loadSavedCopy(this.o.storage);
-    this.pending.clear();
     if (saved) {
       this.order = saved.order ?? [];
       this.checkpoint = saved.cursor;
-      this.set({ ready: true, fromCache: true, inbox: saved.inbox, threads: saved.threads, cursor: saved.cursor });
+      this.set({
+        ready: true,
+        fromCache: true,
+        inbox: saved.inbox,
+        threads: saved.threads,
+        unavailable: {},
+        cursor: saved.cursor,
+      });
     } else {
       this.checkpoint = 0;
     }
     this.connect();
   }
 
-  /** Stops following changes. The saved copy stays. */
+  /** Stops following changes, flushing any pending save. The saved copy stays. */
   stop(): void {
     this.running = false;
     this.closeStream();
     this.stopPollTimer();
-    this.debouncer.cancelAll();
-    if (this.persistTimer) {
-      clearTimeout(this.persistTimer);
-      this.persistTimer = null;
-    }
+    this.queue.cancel();
+    this.epoch++;
+    if (this.persistTimer) this.flushPersist();
   }
 
   /** Drops the saved copy, e.g. on logout. */
   async clear(): Promise<void> {
-    this.stop();
+    this.running = false;
+    this.closeStream();
+    this.stopPollTimer();
+    this.queue.clear();
+    this.epoch++;
+    if (this.persistTimer) {
+      clearTimeout(this.persistTimer);
+      this.persistTimer = null;
+    }
     this.order = [];
-    this.pending.clear();
+    this.threadGeneration.clear();
+    this.inboxGeneration = 0;
     this.checkpoint = 0;
     this.state = EMPTY;
     await deleteSavedCopy(this.o.storage);
@@ -121,48 +148,77 @@ export class SyncEngine {
 
   /** Fetches one thread now. */
   async refreshThread(id: string): Promise<ThreadView> {
+    const epoch = this.epoch;
+    const generation = ++this.nextRequest;
+    this.threadGeneration.set(id, generation);
     try {
       const view = await this.o.client.call("thread-view", { params: { id } });
+      if (epoch !== this.epoch || this.threadGeneration.get(id) !== generation) return this.state.threads[id] ?? view;
       this.touch(id);
       const threads = { ...this.state.threads, [id]: view };
       for (const old of this.order.slice(this.o.maxCachedThreads)) delete threads[old];
       this.order = this.order.slice(0, this.o.maxCachedThreads);
       const inbox = this.state.inbox.map((t) => (t.id === id ? { ...t, ...view.thread } : t));
-      this.set({ threads, inbox, error: undefined });
+      const unavailable = this.state.unavailable[id] ? this.withoutUnavailable([id]) : this.state.unavailable;
+      this.set({ threads, inbox, error: undefined, unavailable });
+      this.queue.resolve(`thread:${id}`);
       this.settle();
       this.persist();
       return view;
     } catch (err) {
-      if (isNotFound(err)) this.evictThread(id);
-      else this.fail(err);
+      const current = epoch === this.epoch && this.threadGeneration.get(id) === generation;
+      if (current) {
+        if (isNotFound(err)) this.evictThread(id, err instanceof ApiError ? err : new ApiError("not_found", "Not found", 404));
+        else this.fail(err);
+      }
       throw err;
     }
   }
 
-  /** Drops a thread the server confirmed is gone from the cache, list and saved copy. */
-  private evictThread(id: string): void {
+  /** Drops a thread the server confirmed is gone from the cache, list, saved copy and screen state. */
+  private evictThread(id: string, err: ApiError): void {
+    this.threadGeneration.set(id, ++this.nextRequest);
+    this.queue.resolve(`thread:${id}`);
     const known = !!this.state.threads[id] || this.state.inbox.some((t) => t.id === id) || this.order.includes(id);
-    this.pending.delete(`thread:${id}`);
-    if (!known) return;
+    const unavailable = { ...this.state.unavailable, [id]: err };
+    if (!known) {
+      if (this.state.unavailable[id] !== err) this.set({ unavailable });
+      return;
+    }
     const threads = { ...this.state.threads };
     delete threads[id];
     this.order = this.order.filter((x) => x !== id);
     const inbox = this.state.inbox.filter((t) => t.id !== id);
-    this.set({ threads, inbox });
+    this.set({ threads, inbox, unavailable });
     this.settle();
-    this.persist();
+    this.flushPersist();
   }
 
   /** Fetches the inbox now; true when it arrived. */
   async refreshInbox(): Promise<boolean> {
+    const ok = await this.fetchInbox();
+    if (ok) {
+      this.queue.resolve("inbox");
+      this.settle();
+      this.persist();
+    }
+    return ok;
+  }
+
+  private async fetchInbox(): Promise<boolean> {
+    const epoch = this.epoch;
+    const generation = ++this.nextRequest;
+    this.inboxGeneration = generation;
     try {
       const { threads } = await this.o.client.call("threads");
-      this.set({ inbox: threads, ready: true, fromCache: false, error: undefined });
+      if (epoch !== this.epoch || this.inboxGeneration !== generation) return false;
+      const unavailable = this.withoutUnavailable(threads.map((t) => t.id));
+      this.set({ inbox: threads, ready: true, fromCache: false, error: undefined, unavailable });
       this.settle();
       this.persist();
       return true;
     } catch (err) {
-      this.fail(err);
+      if (epoch === this.epoch && this.inboxGeneration === generation) this.fail(err);
       return false;
     }
   }
@@ -209,7 +265,7 @@ export class SyncEngine {
         this.sseErrors = 0;
         if (this.state.connection !== "live") this.set({ connection: "live" });
       },
-      opened: () => this.scheduleRefresh("inbox", () => this.reloadAll()),
+      opened: () => this.queue.schedule("inbox", () => this.reloadAll()),
       change: (e) => this.apply([e]),
       reset: () => {
         this.closeStream();
@@ -248,10 +304,14 @@ export class SyncEngine {
 
   private async poll(): Promise<void> {
     if (!this.running) return;
+    let ok = true;
     try {
       if (this.state.cursor === 0) {
-        this.set({ cursor: await newestChange(this.o.client) });
-        await this.reloadAll();
+        const newest = await newestChange(this.o.client);
+        // Initialization only counts once the inbox and cached threads loaded;
+        // until then the cursor and checkpoint stay where they were.
+        ok = await this.reloadAll();
+        if (ok) this.set({ cursor: newest });
       } else {
         const outcome = await readChanges(
           this.o.client,
@@ -263,13 +323,17 @@ export class SyncEngine {
         );
         if (outcome === "reset") await this.reset();
       }
+    } catch (err) {
+      this.fail(err);
+      if (err instanceof ApiError && err.unauthorized) return; // the app shows the login screen
+      ok = false;
+    }
+    if (ok) {
       this.backoff = 0;
       this.set({ connection: "polling", error: undefined });
       this.settle();
       this.persist();
-    } catch (err) {
-      this.fail(err);
-      if (err instanceof ApiError && err.unauthorized) return; // the app shows the login screen
+    } else {
       this.backoff = Math.min(this.backoff ? this.backoff * 2 : this.o.pollMs * 2, MAX_BACKOFF_MS);
     }
     if (!this.running) return;
@@ -283,7 +347,9 @@ export class SyncEngine {
       this.o.onEvent?.(e);
       if (e.thread && this.state.threads[e.thread]) {
         const id = e.thread;
-        this.scheduleRefresh(`thread:${id}`, () =>
+        // Invalidate any refresh that started before this change arrived.
+        this.threadGeneration.set(id, ++this.nextRequest);
+        this.queue.schedule(`thread:${id}`, () =>
           this.refreshThread(id).then(
             () => true,
             () => false,
@@ -292,36 +358,22 @@ export class SyncEngine {
       }
     }
     if (cursor !== this.state.cursor) this.set({ cursor });
-    this.scheduleRefresh("inbox", () => this.refreshInbox());
+    this.inboxGeneration = ++this.nextRequest;
+    this.queue.schedule("inbox", () => this.refreshInbox());
     this.persist();
   }
 
-  /** Queues a refresh under key; the checkpoint waits until every queued refresh succeeds. */
-  private scheduleRefresh(key: string, work: () => Promise<boolean>): void {
-    const version = ++this.refreshVersion;
-    this.pending.set(key, version);
-    this.debouncer.run(key, () => {
-      void work().then(
-        (ok) => {
-          if (!ok || this.pending.get(key) !== version) return;
-          this.pending.delete(key);
-          this.settle();
-          this.persist();
-        },
-        () => undefined,
-      );
-    });
-  }
-
-  /** Advances the saved cursor only when no refresh is owed. */
+  /** Advances the saved cursor only after initialization and once no refresh is owed. */
   private settle(): void {
-    if (this.pending.size === 0 && this.reloading === 0) this.checkpoint = this.state.cursor;
+    if (this.state.ready && this.queue.isEmpty && this.reloading === 0) this.checkpoint = this.state.cursor;
   }
 
   /** Too far behind: forget the cursor and reload everything. */
   private async reset(): Promise<void> {
-    this.pending.clear();
-    this.debouncer.cancelAll();
+    this.epoch++;
+    this.queue.clear();
+    this.threadGeneration.clear();
+    this.inboxGeneration = 0;
     this.set({ cursor: 0 });
     if (!this.o.eventSource) return; // polling finds the newest number itself
     await this.reloadAll();
@@ -331,7 +383,7 @@ export class SyncEngine {
     this.reloading++;
     let ok = false;
     try {
-      ok = await this.refreshInbox();
+      ok = await this.fetchInbox();
       const results = await Promise.all(
         this.order.map((id) =>
           this.refreshThread(id).then(
@@ -352,19 +404,39 @@ export class SyncEngine {
     this.order = [id, ...this.order.filter((x) => x !== id)];
   }
 
+  private withoutUnavailable(ids: readonly string[]): Record<string, ApiError> {
+    const u = this.state.unavailable;
+    if (!ids.some((id) => u[id])) return u;
+    const next = { ...u };
+    for (const id of ids) delete next[id];
+    return next;
+  }
+
   private fail(err: unknown): void {
     if (err instanceof ApiError) {
       this.set({ error: err, connection: err.offline ? "offline" : this.state.connection });
     }
   }
 
+  private writeCopy(): void {
+    const s = this.state;
+    writeSavedCopy(this.o.storage, { v: 1, inbox: s.inbox, threads: s.threads, order: this.order, cursor: this.checkpoint });
+  }
+
   private persist(): void {
     if (this.persistTimer) return;
     this.persistTimer = setTimeout(() => {
       this.persistTimer = null;
-      const s = this.state;
-      writeSavedCopy(this.o.storage, { v: 1, inbox: s.inbox, threads: s.threads, order: this.order, cursor: this.checkpoint });
+      this.writeCopy();
     }, 0);
+  }
+
+  private flushPersist(): void {
+    if (this.persistTimer) {
+      clearTimeout(this.persistTimer);
+      this.persistTimer = null;
+    }
+    this.writeCopy();
   }
 
   private set(patch: Partial<SyncState>): void {

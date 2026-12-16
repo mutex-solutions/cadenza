@@ -55,6 +55,23 @@ func (r *repo) UpdateQuestion(ctx context.Context, q *library.Question) error {
 	return updated(n, err, "question", q.ID)
 }
 
+// CloseQuestion closes a question only while it is still open; another
+// writer that already closed it makes this a conflict.
+func (r *repo) CloseQuestion(ctx context.Context, q *library.Question) error {
+	if err := r.q.LockQuestionThread(ctx, db.LockQuestionThreadParams{OwnerID: string(q.Owner), QuestionID: q.ID}); err != nil {
+		return wrap(err, "lock thread")
+	}
+	n, err := r.q.CloseQuestion(ctx, db.CloseQuestionParams{OwnerID: string(q.Owner), ID: q.ID, Status: q.Status,
+		ClosedAt: nullMS(q.ClosedAt)})
+	if err != nil {
+		return wrap(err, "close question")
+	}
+	if n == 0 {
+		return kernel.Conflict("question %s is already closed", q.ID)
+	}
+	return nil
+}
+
 func (r *repo) ListQuestions(ctx context.Context, owner kernel.OwnerID, threadID string) ([]library.Question, error) {
 	qs, err := r.q.ListQuestions(ctx, db.ListQuestionsParams{OwnerID: string(owner), ThreadID: threadID})
 	if err != nil {

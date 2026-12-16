@@ -47,7 +47,9 @@ describe("SourcesScreen", () => {
     sources.remove.mockRejectedValueOnce(new Error("Storage is locked"));
     await fireEvent.press(screen.getByRole("button", { name: "Remove" }));
     await fireEvent.press(screen.getByTestId("confirm-action"));
-    await waitFor(() => expect(shell.toast).toHaveBeenCalledWith("Storage is locked"));
+    expect(await screen.findByText("Storage is locked")).toBeTruthy();
+    expect(shell.toast).not.toHaveBeenCalledWith("Storage is locked");
+    expect(screen.getByRole("header", { name: "Remove Home from this phone?" })).toBeTruthy();
     await fireEvent.press(screen.getByTestId("confirm-cancel"));
     await fireEvent.press(screen.getByRole("button", { name: "Remove" }));
     await fireEvent.press(screen.getByTestId("confirm-action"));

@@ -47,8 +47,28 @@ export function needsRenewal(reg: DeviceRegistration, now: number, gone = false)
   return now >= reg.expiresAt - RELAY_HANDLE_RENEW_BEFORE_MS;
 }
 
+/** Operations for one source run one at a time, so renewal, enable and disable can't interleave. */
+const queues = new WeakMap<object, Promise<void>>();
+
+function serialize<T>(key: object, work: () => Promise<T>): Promise<T> {
+  const previous = queues.get(key) ?? Promise.resolve();
+  const result = previous.then(work, work);
+  queues.set(
+    key,
+    result.then(
+      () => undefined,
+      () => undefined,
+    ),
+  );
+  return result;
+}
+
 /** Asks for permission, gets this phone's push token for the route the server offers, and registers it there. */
-export async function enablePushNotifications(d: PushRegistrationDeps): Promise<DeviceRegistration> {
+export function enablePushNotifications(d: PushRegistrationDeps): Promise<DeviceRegistration> {
+  return serialize(d.client, () => enablePushNotificationsNow(d));
+}
+
+async function enablePushNotificationsNow(d: PushRegistrationDeps): Promise<DeviceRegistration> {
   const cfg = await d.client.call("push-config");
   const pick = choosePushRoute(cfg.providers, d.os, d.hasExpoProject);
   if (pick.route === null) throw new Error(pick.reason);
@@ -62,7 +82,11 @@ export async function enablePushNotifications(d: PushRegistrationDeps): Promise<
  * server reported it gone after a 410, or when the server no longer has it and
  * it was not removed by the owner.
  */
-export async function ensurePushRegistration(d: PushRegistrationDeps): Promise<DeviceRegistration | null> {
+export function ensurePushRegistration(d: PushRegistrationDeps): Promise<DeviceRegistration | null> {
+  return serialize(d.client, () => ensurePushRegistrationNow(d));
+}
+
+async function ensurePushRegistrationNow(d: PushRegistrationDeps): Promise<DeviceRegistration | null> {
   const saved = await d.devices.get();
   if (!saved || !(await d.hasPermission())) return null;
   const status = await serverStatus(d.client, saved.deviceId);
@@ -108,7 +132,11 @@ function routeFromProvider(provider: string | undefined): PushRoute | undefined 
 }
 
 /** Stops notifications to this phone from one source, clearing the saved registration only once the server confirms. */
-export async function disablePushRegistration(d: Pick<PushRegistrationDeps, "client" | "devices">): Promise<void> {
+export function disablePushRegistration(d: Pick<PushRegistrationDeps, "client" | "devices">): Promise<void> {
+  return serialize(d.client, () => disablePushRegistrationNow(d));
+}
+
+async function disablePushRegistrationNow(d: Pick<PushRegistrationDeps, "client" | "devices">): Promise<void> {
   const registration = await d.devices.get();
   if (!registration) return;
   await d.client.call("device-remove", { params: { id: registration.deviceId } });

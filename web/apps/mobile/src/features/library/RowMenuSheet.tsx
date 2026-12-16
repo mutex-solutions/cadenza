@@ -24,7 +24,7 @@ export function RowMenuSheet(props: { item: LibraryItem | null; actions: RowMenu
       {x ? (
         <>
           <SheetItem label={x.starred ? S.menu.unstar : S.menu.star} onPress={run(() => props.actions.star(x, !x.starred))} />
-          <SheetItem label={S.menu.copyLink} onPress={run(() => props.actions.copyLink(x))} />
+          <SheetItem testID="row-copy-link" label={S.menu.copyLink} onPress={run(() => props.actions.copyLink(x))} />
           <SheetItem label={S.menu.whoCanRead} onPress={run(() => props.actions.access(x))} />
           <SheetItem
             label={S.menu.copyId}

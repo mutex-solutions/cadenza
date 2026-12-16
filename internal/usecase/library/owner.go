@@ -88,14 +88,19 @@ func (s *Service) Answer(ctx context.Context, owner kernel.OwnerID, questionID s
 		if err != nil {
 			return err
 		}
+		t, err := r.GetThreadForUpdate(ctx, owner, q.ThreadID)
+		if err != nil {
+			return err
+		}
+		if q.Review {
+			if err := s.checkReviewRound(ctx, r, owner, t, q, in); err != nil {
+				return err
+			}
+		}
 		if err := answerQuestion(q, in, now); err != nil {
 			return err
 		}
-		if err := r.UpdateQuestion(ctx, q); err != nil {
-			return err
-		}
-		t, err := r.GetThreadForUpdate(ctx, owner, q.ThreadID)
-		if err != nil {
+		if err := r.CloseQuestion(ctx, q); err != nil {
 			return err
 		}
 		if q.Review {
@@ -131,7 +136,7 @@ func (s *Service) Dismiss(ctx context.Context, owner kernel.OwnerID, questionID 
 		if err := q.Dismiss(now); err != nil {
 			return err
 		}
-		if err := r.UpdateQuestion(ctx, q); err != nil {
+		if err := r.CloseQuestion(ctx, q); err != nil {
 			return err
 		}
 		t, err := r.GetThread(ctx, owner, q.ThreadID)
@@ -170,6 +175,9 @@ func (s *Service) AddReply(ctx context.Context, owner kernel.OwnerID, in ReplyIn
 			return err
 		}
 		if in.Kind == librarydomain.ReplyVerdict {
+			if err := s.requireLatestPost(ctx, r, owner, t, p.ID); err != nil {
+				return err
+			}
 			if err := s.setVerdict(ctx, r, rec, t, in.Verdict, now); err != nil {
 				return err
 			}

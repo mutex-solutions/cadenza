@@ -4,7 +4,7 @@ import type { QuestionView } from "@cadenza/app-transport/api";
 import { aQuestion, fakeClient, fakeShell, renderInApp } from "../../test/artifact";
 import { AskCard } from "./AskCard";
 
-function setup(q: QuestionView, fail = false) {
+function setup(q: QuestionView, fail = false, latestPostId?: string) {
   const client = fakeClient({
     answer: () => {
       if (fail) throw new Error("Already answered");
@@ -14,7 +14,7 @@ function setup(q: QuestionView, fail = false) {
   });
   const shell = fakeShell();
   const onDone = jest.fn();
-  return { client, shell, onDone, ui: <AskCard q={q} agent="codex" onDone={onDone} /> };
+  return { client, shell, onDone, ui: <AskCard q={q} agent="codex" onDone={onDone} latestPostId={latestPostId} /> };
 }
 
 describe("AskCard", () => {
@@ -86,5 +86,30 @@ describe("AskCard", () => {
       body: { verdict: "request_changes", text: "Bigger buttons" },
     });
     expect(s.shell.toast.mock.calls[0]![0]).toBe("Asked for changes");
+  });
+  it("sends the reviewed round with the review verdict", async () => {
+    const s = setup(aQuestion({ review: true, choices: undefined, post_id: "p1" }), false, "p1");
+    await renderInApp(s.ui, s);
+    await fireEvent.press(screen.getByRole("button", { name: "Approve" }));
+    expect(s.client.call).toHaveBeenCalledWith("answer", {
+      params: { id: "q1" },
+      body: { verdict: "approve", post_id: "p1" },
+    });
+    await fireEvent.press(screen.getByRole("button", { name: "Ask for changes" }));
+    await fireEvent.changeText(screen.getByLabelText("What should change"), "Tighter copy");
+    await fireEvent.press(screen.getByRole("button", { name: "Send" }));
+    expect(s.client.call).toHaveBeenLastCalledWith("answer", {
+      params: { id: "q1" },
+      body: { verdict: "request_changes", text: "Tighter copy", post_id: "p1" },
+    });
+  });
+  it("disables stale verdicts and says a new round arrived when the review is for an older round", async () => {
+    const s = setup(aQuestion({ review: true, choices: undefined, post_id: "p1" }), false, "p2");
+    await renderInApp(s.ui, s);
+    expect(screen.getByText(/A new round arrived/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Ask for changes" }).props.accessibilityState.disabled).toBe(true);
+    expect(screen.getByRole("button", { name: "Approve" }).props.accessibilityState.disabled).toBe(true);
+    await fireEvent.press(screen.getByRole("button", { name: "Approve" }));
+    expect(s.client.call).not.toHaveBeenCalledWith("answer", expect.anything());
   });
 });

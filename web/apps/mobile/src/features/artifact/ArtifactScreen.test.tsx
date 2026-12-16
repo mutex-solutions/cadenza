@@ -2,6 +2,7 @@ import { describe, expect, it, jest } from "@jest/globals";
 import type { ReactElement } from "react";
 import { AppState } from "react-native";
 import { act, fireEvent, screen } from "@testing-library/react-native";
+import { ApiError } from "@cadenza/app-transport";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { aQuestion, aSession, aThread, aView, anAccessRequest, fakeClient, fakeShell, fakeSync, renderInApp } from "../../test/artifact";
 import { ArtifactScreen } from "./ArtifactScreen";
@@ -11,12 +12,16 @@ jest.mock("react-native-webview", () => {
   return { WebView: View };
 });
 
-function setup(view: ThreadView | undefined, requests = [anAccessRequest(), anAccessRequest({ id: "other", artifact_id: "t2" })]) {
+function setup(
+  view: ThreadView | undefined,
+  requests = [anAccessRequest(), anAccessRequest({ id: "other", artifact_id: "t2" })],
+  unavailable: Record<string, ApiError> = {},
+) {
   const client = fakeClient({
     "access-requests": () => ({ requests }),
     sessions: () => ({ sessions: [aSession({ id: "s1" })] }),
   });
-  const sync = fakeSync(view ? { t1: view } : {});
+  const sync = fakeSync(view ? { t1: view } : {}, unavailable);
   return { client, sync, shell: fakeShell() };
 }
 
@@ -41,6 +46,12 @@ describe("ArtifactScreen", () => {
     s.sync.openThread.mockRejectedValueOnce(new Error("Not found"));
     await show(<ArtifactScreen id="t1" bar={bar} />, s);
     expect(await screen.findByText("Not found")).toBeTruthy();
+  });
+  it("leaves loading when a cached thread was evicted after a 404", async () => {
+    const s = setup(undefined, [], { t1: new ApiError("not_found", "No such artifact", 404) });
+    await show(<ArtifactScreen id="t1" bar={bar} />, s);
+    expect(screen.getByText("No such artifact")).toBeTruthy();
+    expect(screen.queryByText("Loading…")).toBeNull();
   });
   it("shows where it is, its title as a header and its status", async () => {
     const s = setup(aView(), []);

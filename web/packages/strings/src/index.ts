@@ -64,6 +64,9 @@ export const S = {
     writeNote: "Write a note",
     askedForChanges: "Asked for changes",
     changesAskedFor: "Asked for changes",
+    staleReview:
+      "A new round arrived. This review is for an earlier round; review the latest round before approving or asking for changes.",
+    staleNote: "A new round arrived. Close this and open the latest round to review it.",
   },
   settings: {
     mutedRequests: "Muted requests",

@@ -42,6 +42,7 @@ function SourceCard(props: { source: Source; signedIn: boolean; onSignIn: () => 
   const [name, setName] = useState(props.source.name);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [removeError, setRemoveError] = useState("");
   const s = props.source;
   const act = (f: () => Promise<void>, done: string) => () =>
     void f().then(
@@ -50,6 +51,7 @@ function SourceCard(props: { source: Source; signedIn: boolean; onSignIn: () => 
     );
   const remove = () => {
     setBusy(true);
+    setRemoveError("");
     void sources
       .remove(s.id)
       .then(
@@ -57,7 +59,7 @@ function SourceCard(props: { source: Source; signedIn: boolean; onSignIn: () => 
           setConfirming(false);
           props.toast(S.sources.removed);
         },
-        (e: unknown) => props.toast(errorText(e)),
+        (e: unknown) => setRemoveError(errorText(e)),
       )
       .finally(() => setBusy(false));
   };
@@ -79,7 +81,14 @@ function SourceCard(props: { source: Source; signedIn: boolean; onSignIn: () => 
         ) : (
           <CardButton label={S.account.signIn} primary onPress={props.onSignIn} />
         )}
-        <CardButton label={S.sources.remove} disabled={busy} onPress={() => setConfirming(true)} />
+        <CardButton
+          label={S.sources.remove}
+          disabled={busy}
+          onPress={() => {
+            setRemoveError("");
+            setConfirming(true);
+          }}
+        />
       </View>
       <ConfirmSheet
         visible={confirming}
@@ -87,10 +96,14 @@ function SourceCard(props: { source: Source; signedIn: boolean; onSignIn: () => 
         message={S.sources.removeNote(s.name)}
         confirmLabel={S.sources.remove}
         cancelLabel={S.sources.keepIt}
+        error={removeError}
         danger
         busy={busy}
         onConfirm={remove}
-        onCancel={() => setConfirming(false)}
+        onCancel={() => {
+          setConfirming(false);
+          setRemoveError("");
+        }}
       />
     </View>
   );

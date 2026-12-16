@@ -16,7 +16,8 @@ appId: dev.cadenza.app
       id: "row-menu"
     timeout: 5000
 - assertVisible: "Star"
-- assertVisible: "Copy link (only you can open it)"
+- assertVisible:
+    id: "row-copy-link"
 - assertVisible: "Who can read"
 - assertVisible: "Copy id.*"
 - tapOn: "Copy id.*"

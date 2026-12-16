@@ -111,6 +111,7 @@ export interface AnswerInput {
   choice?: string;
   text?: string;
   verdict?: string;
+  post_id?: string;
   files?: FileRef[];
   artifacts?: string[];
 }

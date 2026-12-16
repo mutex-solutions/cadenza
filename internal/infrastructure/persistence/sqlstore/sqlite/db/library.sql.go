@@ -47,6 +47,33 @@ func (q *Queries) AnswerFor(ctx context.Context, arg AnswerForParams) (Reply, er
 	return i, err
 }
 
+const closeQuestion = `-- name: CloseQuestion :execrows
+UPDATE questions SET status = ?1, closed_at = ?2
+WHERE owner_id = ?3 AND id = ?4 AND status = 'open'
+`
+
+type CloseQuestionParams struct {
+	Status   string
+	ClosedAt sql.NullInt64
+	OwnerID  string
+	ID       string
+}
+
+// Closes a question only while it is still open, so two devices answering at
+// once can't overwrite each other's answer: the loser sees zero rows.
+func (q *Queries) CloseQuestion(ctx context.Context, arg CloseQuestionParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, closeQuestion,
+		arg.Status,
+		arg.ClosedAt,
+		arg.OwnerID,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const createAttachment = `-- name: CreateAttachment :exec
 INSERT INTO attachments (post_id, idx, template, version, data, view, file)
 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)

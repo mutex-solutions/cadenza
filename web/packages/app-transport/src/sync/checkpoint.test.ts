@@ -38,6 +38,33 @@ function routes(events: EventList["events"], inbox: () => { body: unknown } | Er
 
 const savedCursor = (storage: KV) => (storage as ReturnType<typeof memoryStorage>).dump()["sync:v1"] as { cursor: number };
 
+/** A saved cursor at 1 whose next inbox refresh fails once, then can be healed. */
+function flakyInbox() {
+  let calls = 0;
+  let fail = true;
+  const fresh = [thread("t1", 2)];
+  const f = fakeFetch({
+    "GET /v1/events": (c) => {
+      const after = Number(new URL(c.url, "http://x").searchParams.get("after"));
+      return { body: { events: [ev(2, "post.added")].filter((e) => e.seq > after), last: 2 } };
+    },
+    "GET /v1/threads": () => {
+      calls++;
+      if (fail) throw new TypeError("offline");
+      return { body: { threads: fresh } };
+    },
+  });
+  const storage = memoryStorage({ "sync:v1": { v: 1, inbox: [], threads: {}, order: [], cursor: 1 } });
+  const sync = new SyncEngine({
+    client: createClient({ fetch: f.fetch }),
+    storage,
+    eventSource: null,
+    pollMs: 10_000,
+    debounceMs: 150,
+  });
+  return { sync, storage, fresh, calls: () => calls, heal: () => (fail = false) };
+}
+
 describe("SyncEngine checkpoint", () => {
   it("does not advance the saved cursor past a deferred refresh, and recovers on the next start", async () => {
     const fresh = [thread("t1", 2, { open_questions: 1 })];
@@ -99,5 +126,73 @@ describe("SyncEngine checkpoint", () => {
     expect(next.getState().inbox).toEqual(fresh);
     expect(savedCursor(storage).cursor).toBe(2);
     next.stop();
+  });
+
+  it("does not advance the cursor or clear the error when initialization fails, and retries", async () => {
+    let down = true;
+    const fresh = [thread("t1", 1)];
+    const f = fakeFetch({
+      "GET /v1/events": () => ({ body: { events: [], last: 2 } }),
+      "GET /v1/threads": () => ({ body: { threads: fresh } }),
+    });
+    const fetchFn = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (down && String(input).includes("/v1/threads")) throw new TypeError("offline");
+      return f.fetch(input, init);
+    }) as typeof fetch;
+    const storage = memoryStorage();
+    const sync = new SyncEngine({ client: createClient({ fetch: fetchFn }), storage, eventSource: null, pollMs: 1000 });
+    await sync.start();
+    await flush(10);
+    expect(sync.getState().cursor).toBe(0);
+    expect(sync.getState().ready).toBe(false);
+    expect(sync.getState().error?.offline).toBe(true);
+    expect(sync.getState().connection).toBe("offline");
+    expect(storage.dump()["sync:v1"]).toBeUndefined();
+
+    down = false;
+    await flush(2100);
+    expect(sync.getState().cursor).toBe(2);
+    expect(sync.getState().ready).toBe(true);
+    expect(sync.getState().error).toBeUndefined();
+    expect(sync.getState().inbox).toEqual(fresh);
+    expect(savedCursor(storage).cursor).toBe(2);
+    sync.stop();
+  });
+
+  it("retries a transient failed refresh until it succeeds", async () => {
+    const t = flakyInbox();
+    await t.sync.start();
+    await flush(10);
+    expect(savedCursor(t.storage).cursor).toBe(1);
+    await flush(150);
+    expect(t.calls()).toBe(1);
+    expect(t.sync.getState().error?.offline).toBe(true);
+    expect(savedCursor(t.storage).cursor).toBe(1);
+
+    t.heal();
+    await flush(350);
+    expect(t.calls()).toBe(2);
+    expect(t.sync.getState().inbox).toEqual(t.fresh);
+    expect(t.sync.getState().error).toBeUndefined();
+    expect(savedCursor(t.storage).cursor).toBe(2);
+    t.sync.stop();
+  });
+
+  it("resolves pending refresh work when a manual refresh succeeds", async () => {
+    const t = flakyInbox();
+    await t.sync.start();
+    await flush(10);
+    await flush(150);
+    expect(t.calls()).toBe(1);
+    expect(savedCursor(t.storage).cursor).toBe(1);
+
+    t.heal();
+    await t.sync.refreshInbox();
+    await flush(10);
+    expect(t.calls()).toBe(2);
+    expect(savedCursor(t.storage).cursor).toBe(2);
+    await flush(500);
+    expect(t.calls()).toBe(2);
+    t.sync.stop();
   });
 });
