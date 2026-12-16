@@ -1,0 +1,152 @@
+name: iOS to TestFlight
+
+# Builds the signed iOS release IPA and sends it to internal TestFlight
+# testers. Runs after the Release workflow succeeds for a version tag, and by
+# hand. Pull requests build the simulator app (ios.yml); they do not run this
+# macOS pipeline. A rejected tag never distributes.
+# Needs the secrets listed in docs/ios-testflight-setup.md; without them it
+# stops with a notice instead of failing.
+on:
+  workflow_run:
+    workflows: ["Release"]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-testflight-${{ github.event.workflow_run.head_branch || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  ipa:
+    name: Build, sign and upload to TestFlight
+    if: >-
+      ${{ github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      startsWith(github.event.workflow_run.head_branch, 'v')) }}
+    runs-on: macos-latest
+    timeout-minutes: 90
+    env:
+      HAS_SIGNING: >-
+        ${{ secrets.APPLE_TEAM_ID != '' && secrets.ASC_KEY_ID != '' &&
+        secrets.ASC_ISSUER_ID != '' && secrets.ASC_KEY_P8_BASE64 != '' &&
+        secrets.ASC_APP_APPLE_ID != '' && secrets.IOS_DIST_P12_BASE64 != '' &&
+        secrets.IOS_DIST_P12_PASSWORD != '' && secrets.IOS_PROFILE_BASE64 != '' &&
+        secrets.IOS_PROFILE_NAME != '' && secrets.IOS_SHARE_PROFILE_BASE64 != '' &&
+        secrets.IOS_SHARE_PROFILE_NAME != '' }}
+      RELEASE_TAG: ${{ github.event.workflow_run.head_branch }}
+    steps:
+      - name: Check the signing secrets are set
+        if: env.HAS_SIGNING != 'true'
+        run: echo "::notice::The iOS signing secrets are not set; skipping. See docs/ios-testflight-setup.md."
+
+      - uses: actions/checkout@v6
+        if: env.HAS_SIGNING == 'true'
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && format('refs/tags/{0}', github.event.workflow_run.head_branch) || github.ref }}
+          persist-credentials: false
+
+      - name: Version for this build
+        if: env.HAS_SIGNING == 'true'
+        run: |
+          # CFBundleVersion must be unique and grow within a version train:
+          # this workflow's run number, offset above any build uploaded by hand.
+          code=$((1000000 + GITHUB_RUN_NUMBER))
+          tag=""
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_run" ]; then tag="${RELEASE_TAG}"; fi
+          if [ -z "$tag" ] && [ "${GITHUB_REF_TYPE}" = "tag" ]; then tag="${GITHUB_REF_NAME}"; fi
+          if [ -n "$tag" ]; then
+            name="${tag#v}"
+          else
+            name="$(python3 -c 'import json; print(json.load(open("web/apps/mobile/app.json"))["expo"]["version"])')"
+          fi
+          # TestFlight accepts only one to three period-separated integers as
+          # CFBundleShortVersionString; a dev suffix would fail the upload.
+          if ! printf '%s' "$name" | grep -Eq '^[0-9]+(\.[0-9]+){0,2}$'; then
+            echo "::error::TestFlight version '$name' must be one to three period-separated numbers. Use a vX.Y.Z release tag or update app.json expo.version."
+            exit 1
+          fi
+          echo "CADENZA_VERSION_CODE=$code" >> "$GITHUB_ENV"
+          echo "CADENZA_VERSION_NAME=$name" >> "$GITHUB_ENV"
+          echo "Building $name ($code)"
+
+      - uses: pnpm/action-setup@v5
+        if: env.HAS_SIGNING == 'true'
+        with:
+          package_json_file: web/package.json
+
+      - uses: actions/setup-node@v6
+        if: env.HAS_SIGNING == 'true'
+        with:
+          node-version-file: web/.nvmrc
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+
+      - uses: ruby/setup-ruby@v1.335.0
+        if: env.HAS_SIGNING == 'true'
+        with:
+          ruby-version: "3.3"
+          working-directory: web/apps/mobile
+          bundler-cache: false
+
+      - name: Install JavaScript dependencies
+        if: env.HAS_SIGNING == 'true'
+        working-directory: web
+        run: pnpm install --frozen-lockfile
+
+      - name: Decode the signing material
+        if: env.HAS_SIGNING == 'true'
+        env:
+          IOS_DIST_P12_BASE64: ${{ secrets.IOS_DIST_P12_BASE64 }}
+          IOS_PROFILE_BASE64: ${{ secrets.IOS_PROFILE_BASE64 }}
+          IOS_SHARE_PROFILE_BASE64: ${{ secrets.IOS_SHARE_PROFILE_BASE64 }}
+        run: |
+          umask 077
+          printf '%s' "$IOS_DIST_P12_BASE64" | base64 -d > "$RUNNER_TEMP/dist.p12"
+          printf '%s' "$IOS_PROFILE_BASE64" | base64 -d > "$RUNNER_TEMP/profile.mobileprovision"
+          printf '%s' "$IOS_SHARE_PROFILE_BASE64" | base64 -d > "$RUNNER_TEMP/share-profile.mobileprovision"
+
+      - name: Generate the native project and install pods
+        if: env.HAS_SIGNING == 'true'
+        working-directory: web/apps/mobile
+        env:
+          CI: "1"
+        run: npx expo prebuild --platform ios
+
+      - name: Build and upload to TestFlight
+        if: env.HAS_SIGNING == 'true'
+        working-directory: web/apps/mobile
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+          ASC_APP_APPLE_ID: ${{ secrets.ASC_APP_APPLE_ID }}
+          IOS_DIST_P12_PATH: ${{ runner.temp }}/dist.p12
+          IOS_DIST_P12_PASSWORD: ${{ secrets.IOS_DIST_P12_PASSWORD }}
+          IOS_PROFILE_PATH: ${{ runner.temp }}/profile.mobileprovision
+          IOS_PROFILE_NAME: ${{ secrets.IOS_PROFILE_NAME }}
+          IOS_SHARE_PROFILE_PATH: ${{ runner.temp }}/share-profile.mobileprovision
+          IOS_SHARE_PROFILE_NAME: ${{ secrets.IOS_SHARE_PROFILE_NAME }}
+          APP_IDENTIFIER: dev.cadenza.app
+          SHARE_APP_IDENTIFIER: dev.cadenza.app.share-extension
+        run: |
+          gem install bundler --no-document
+          bundle install --jobs 4
+          bundle exec fastlane ios testflight
+
+      - uses: actions/upload-artifact@v5
+        if: env.HAS_SIGNING == 'true'
+        with:
+          name: cadenza-ios-ipa
+          path: web/apps/mobile/build/*.ipa
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Remove the signing material
+        if: always()
+        run: rm -f "$RUNNER_TEMP/dist.p12" "$RUNNER_TEMP/profile.mobileprovision" "$RUNNER_TEMP/share-profile.mobileprovision"
