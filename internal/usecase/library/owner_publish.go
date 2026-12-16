@@ -6,6 +6,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 )
@@ -35,6 +36,10 @@ func (s *Service) Upload(ctx context.Context, owner kernel.OwnerID, in UploadArt
 	if err := checkText("retry_id", in.RetryID, false, MaxRetryID); err != nil {
 		return PublishOutput{}, err
 	}
+	rule, err := permissiondomain.NewRule(in.Rule, in.MachineID)
+	if err != nil {
+		return PublishOutput{}, err
+	}
 	if err := s.files.Confirm(ctx, owner, withPreviews(in.Files)); err != nil {
 		return PublishOutput{}, err
 	}
@@ -44,6 +49,7 @@ func (s *Service) Upload(ctx context.Context, owner kernel.OwnerID, in UploadArt
 		return PublishOutput{}, err
 	}
 	v := version{title: title, files: in.Files, retryID: in.RetryID, at: now}
+	aud := uploadAudience{rule: rule, hidden: in.Hidden, at: now}
 	var out PublishOutput
 	run := func() error {
 		return s.tx(ctx, func(r Repo, rec *recorder) error {
@@ -52,8 +58,10 @@ func (s *Service) Upload(ctx context.Context, owner kernel.OwnerID, in UploadArt
 				out = prev
 				return err
 			}
-			out, err = s.publishIn(ctx, r, rec, t, true, v)
-			return err
+			if out, err = s.publishIn(ctx, r, rec, t, true, v); err != nil {
+				return err
+			}
+			return s.applyUploadAudience(ctx, r, rec, t, aud)
 		})
 	}
 	// Two uploads with the same retry id at once: the one that lost the
@@ -62,6 +70,37 @@ func (s *Service) Upload(ctx context.Context, owner kernel.OwnerID, in UploadArt
 		err = run()
 	}
 	return out, err
+}
+
+// uploadAudience is the audience an upload was created with.
+type uploadAudience struct {
+	rule   permissiondomain.Rule
+	hidden bool
+	at     time.Time
+}
+
+// applyUploadAudience stores the audience an upload was created with in the
+// upload's transaction (R15, R17, R24a), so the artifact is never readable
+// by more than the owner chose. An omitted audience changes nothing.
+func (s *Service) applyUploadAudience(ctx context.Context, r Repo, rec *recorder, t *Thread, aud uploadAudience) error {
+	set := permissiondomain.Setting{ArtifactID: t.ID, Rule: aud.rule, Hidden: aud.hidden, UpdatedAt: aud.at}
+	if set.IsDefault() {
+		return nil
+	}
+	if m := aud.rule.MachineID(); m != "" {
+		live, err := r.SubjectLive(ctx, t.Owner, permissiondomain.ScopeMachine, m)
+		if err != nil {
+			return err
+		}
+		if !live {
+			return kernel.NotFound("machine %s not found", m).WithFix("pick a machine from the machines list")
+		}
+	}
+	if err := r.SaveArtifactSetting(ctx, t.Owner, set); err != nil {
+		return err
+	}
+	_, err := rec.add(ctx, ownerEvent(t.Owner, eventlogdomain.EventAccessChanged, t, t.ID, aud.at))
+	return err
 }
 
 // PublishDraft publishes a canvas draft as the canvas's next version (R3):

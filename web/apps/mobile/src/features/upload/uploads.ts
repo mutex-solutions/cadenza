@@ -36,21 +36,43 @@ export interface Published {
   artifact_id: string;
 }
 
+/** Who can read an upload: the subject and rule are stored with the upload. */
+interface UploadAudience {
+  rule: "follow" | "owner" | "machine" | "agents";
+  machine_id?: string;
+  hidden?: boolean;
+}
+
+/** A new retry id for one upload; repeating it after a failed answer finds the first artifact. */
+export function uploadRetryId(): string {
+  return `phone-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
 /**
  * publishUpload adds stored files as one artifact of yours, published as
  * version 1 (ADR-0002, endpoint artifact-upload from the owner-artifacts
- * step). Only you can read it until you allow an agent.
+ * step), with who can read it in the same call. Only you can read it until
+ * you allow an agent.
  */
 export async function publishUpload(
   client: Client,
   files: FileRef[],
   title: string,
+  audience: UploadAudience,
+  retryId: string,
   fetchFn: typeof fetch = globalThis.fetch,
 ): Promise<Published> {
   const res = await fetchFn(`${client.baseUrl}/v1/artifacts/uploads`, {
     method: "POST",
     headers: { Accept: "application/json", "Content-Type": "application/json", ...client.authHeaders() },
-    body: JSON.stringify({ title, files }),
+    body: JSON.stringify({
+      title,
+      files,
+      retry_id: retryId,
+      rule: audience.rule,
+      machine_id: audience.machine_id,
+      hidden: audience.hidden ?? false,
+    }),
   });
   if (!res.ok) throw await errorFromResponse(res);
   return (await res.json()) as Published;

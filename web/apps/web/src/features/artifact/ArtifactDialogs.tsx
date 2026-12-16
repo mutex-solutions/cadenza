@@ -58,7 +58,7 @@ export function ArtifactDialogs({
         />
       );
     case "share":
-      return <ShareDialog id={id} title={thread.title} link={location.origin + artifactPath(id)} onClose={onClose} />;
+      return <ShareDialog id={id} title={thread.title} link={location.origin + artifactPath(id)} version={post?.seq} onClose={onClose} />;
     case "comment":
       return post ? (
         <WriteDialog

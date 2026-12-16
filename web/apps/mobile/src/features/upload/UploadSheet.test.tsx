@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, jest } from "@jest/globals";
-import { fireEvent, screen } from "@testing-library/react-native";
+import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { uploadFiles } from "@cadenza/app-transport";
 import { readFiles } from "../../native/files";
 import { fakeClient, fakeShell, renderInApp } from "../../test/artifact";
@@ -68,7 +68,13 @@ describe("UploadSheet", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Upload" }));
     expect(read).toHaveBeenCalledWith(PENDING.files);
     expect(upload).toHaveBeenCalledWith(client("a"), items, expect.anything());
-    expect(publish).toHaveBeenCalledWith(client("a"), refs, "spec.pdf and 1 more");
+    expect(publish).toHaveBeenCalledWith(
+      client("a"),
+      refs,
+      "spec.pdf and 1 more",
+      { rule: "owner", hidden: false },
+      expect.stringMatching(/^phone-/),
+    );
     expect(shell.toast).toHaveBeenCalledWith("Uploaded");
     expect(p.onDone).toHaveBeenCalledWith("a", "new1");
   });
@@ -100,7 +106,13 @@ describe("UploadSheet", () => {
     await fireEvent.press(screen.getByRole("radio", { name: "To: Work" }));
     expect(screen.getByRole("radio", { name: "To: Work" }).props.accessibilityState.checked).toBe(true);
     await fireEvent.press(screen.getByRole("button", { name: "Upload" }));
-    expect(publish).toHaveBeenCalledWith(client("b"), [], "spec.pdf and 1 more");
+    expect(publish).toHaveBeenCalledWith(
+      client("b"),
+      [],
+      "spec.pdf and 1 more",
+      { rule: "owner", hidden: false },
+      expect.stringMatching(/^phone-/),
+    );
     expect(p.onDone).toHaveBeenCalledWith("b", "new2");
   });
   it("asks to sign in when no source is signed in", async () => {
@@ -129,6 +141,38 @@ describe("UploadSheet", () => {
     expect(screen.getByText("photo-1.webp")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Upload" }));
     expect(upload).toHaveBeenCalledWith(expect.anything(), [photo], expect.anything());
-    expect(publish).toHaveBeenCalledWith(expect.anything(), [], "photo-1.webp");
+    expect(publish).toHaveBeenCalledWith(
+      expect.anything(),
+      [],
+      "photo-1.webp",
+      { rule: "owner", hidden: false },
+      expect.stringMatching(/^phone-/),
+    );
+  });
+  it("sends a stable retry id so a failed answer does not create a second artifact", async () => {
+    const { shell } = shellWith([{ id: "a", name: "Home", signedIn: true }]);
+    read.mockResolvedValue([]);
+    upload.mockResolvedValue([]);
+    const seen: string[] = [];
+    const server = new Map<string, string>();
+    publish.mockImplementation(async (_client, _files, _title, _audience, retryId) => {
+      seen.push(retryId);
+      if (!server.has(retryId)) {
+        server.set(retryId, "new3");
+        throw new Error("connection lost");
+      }
+      return { artifact_id: server.get(retryId)! };
+    });
+    const p = props();
+    await renderInApp(<UploadSheet pending={PENDING} {...p} />, { shell });
+    await fireEvent.press(screen.getByRole("button", { name: "Upload" }));
+    expect(await screen.findByText("connection lost")).toBeTruthy();
+    expect(p.onDone).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByRole("button", { name: "Upload" }));
+    await waitFor(() => expect(p.onDone).toHaveBeenCalledWith("a", "new3"));
+    expect(seen).toHaveLength(2);
+    expect(seen[0]).toMatch(/^phone-/);
+    expect(seen[1]).toBe(seen[0]);
+    expect(server.size).toBe(1);
   });
 });

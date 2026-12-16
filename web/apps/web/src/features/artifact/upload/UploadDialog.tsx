@@ -13,7 +13,7 @@ type Who = "owner" | "machine" | "agents";
 /**
  * Your upload (R1): the files start uploading at once, secrets and files
  * over the limit are left out with the reason; several files become one
- * upload. Done adds it, sets who can read it, and opens it.
+ * upload. Done adds it with the chosen audience and opens it.
  */
 export default function UploadDialog({ files, onClose }: { files: File[]; onClose: () => void }) {
   const { client, upload } = useServices();
@@ -37,10 +37,12 @@ export default function UploadDialog({ files, onClose }: { files: File[]; onClos
 
   const done = useAction(async () => {
     if (!refs) return;
-    const out = await client.call("artifact-upload", { body: { title: title.trim() || undefined, files: refs, retry_id: retryId } });
-    // Set even for "Only you": the level alone (at Everything) would let agents read it.
+    // The audience goes with the upload, so the artifact is never readable
+    // by more than this from the moment it exists.
     const machine_id = who === "machine" ? machines[0]?.id : undefined;
-    await client.call("artifact-access-set", { params: { id: out.artifact_id }, body: { rule: who, machine_id, hidden: false } });
+    const out = await client.call("artifact-upload", {
+      body: { title: title.trim() || undefined, files: refs, retry_id: retryId, rule: who, machine_id, hidden: false },
+    });
     onClose();
     navigate(artifactPath(out.artifact_id));
   });
@@ -64,11 +66,14 @@ export default function UploadDialog({ files, onClose }: { files: File[]; onClos
         </label>
       )}
       {ok.length > 0 ? (
-        <div className="cz-radios" role="radiogroup" aria-label={`Who can read ${ok.length > 1 ? "them" : "it"}`}>
-          <Radio checked={who === "owner"} onPick={() => setWho("owner")} label="Only you, for now" />
-          {machines[0] && <Radio checked={who === "machine"} onPick={() => setWho("machine")} label={`Agents on ${machines[0].name}`} />}
-          <Radio checked={who === "agents"} onPick={() => setWho("agents")} label="All my agents" />
-        </div>
+        <>
+          <div className="cz-lbl">Who can read {ok.length > 1 ? "them" : "it"}</div>
+          <div className="cz-radios" role="radiogroup" aria-label={`Who can read ${ok.length > 1 ? "them" : "it"}`}>
+            <Radio checked={who === "owner"} onPick={() => setWho("owner")} label="Only you, for now" />
+            {machines[0] && <Radio checked={who === "machine"} onPick={() => setWho("machine")} label={`Agents on ${machines[0].name}`} />}
+            <Radio checked={who === "agents"} onPick={() => setWho("agents")} label="All my agents" />
+          </div>
+        </>
       ) : (
         <p className="cz-hint">Nothing here can be uploaded.</p>
       )}

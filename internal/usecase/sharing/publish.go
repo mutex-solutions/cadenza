@@ -10,14 +10,15 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
-// Publish sends a frozen copy of the artifact's latest version to a share
-// host and returns its public link (R26). Nothing else leaves this server.
+// Publish sends a frozen copy of the chosen version (or the latest) to a
+// share host and returns its public link (R26). Nothing else leaves this
+// server.
 func (s *Service) Publish(ctx context.Context, owner kernel.OwnerID, artifactID string, in PublishInput) (SentCopy, error) {
 	h, err := s.host(ctx, s.d.Store, owner, in.HostID)
 	if err != nil {
 		return SentCopy{}, err
 	}
-	snap, err := s.d.Artifacts.Snapshot(ctx, owner, artifactID)
+	snap, err := s.d.Artifacts.Snapshot(ctx, owner, artifactID, in.Version)
 	if err != nil {
 		return SentCopy{}, err
 	}

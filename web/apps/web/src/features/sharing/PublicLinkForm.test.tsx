@@ -15,6 +15,12 @@ describe("PublicLinkForm", () => {
     await waitFor(() => expect(done).toHaveBeenCalled());
     expect(f.of("POST", "/v1/artifacts/t_1/copies")[0]?.body).toEqual({ host_id: "h1", sync: true });
   });
+  it("publishes the round chosen", async () => {
+    const { services, f } = makeServices({ "POST /v1/artifacts/t_1/copies": () => ({ body: sent() }) });
+    renderWith(<PublicLinkForm id="t_1" hosts={[host()]} version={1} onDone={() => {}} />, services);
+    fireEvent.click(screen.getByRole("button", { name: "Publish a copy" }));
+    await waitFor(() => expect(f.of("POST", "/v1/artifacts/t_1/copies")[0]?.body).toEqual({ host_id: "h1", sync: false, version: 1 }));
+  });
   it("can publish once the hosts arrive after it first shows", async () => {
     const { services, f } = makeServices({ "POST /v1/artifacts/t_1/copies": () => ({ body: sent() }) });
     const view = renderWith(<PublicLinkForm id="t_1" hosts={[]} onDone={() => {}} />, services);

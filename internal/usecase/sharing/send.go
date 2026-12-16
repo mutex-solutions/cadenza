@@ -26,7 +26,7 @@ type sending struct {
 // Send sends a frozen copy to a person by @handle or email (R37): here, or
 // through a share host where they have an account.
 func (s *Service) Send(ctx context.Context, owner kernel.OwnerID, artifactID string, in SendInput) (SentCopy, error) {
-	snap, err := s.d.Artifacts.Snapshot(ctx, owner, artifactID)
+	snap, err := s.d.Artifacts.Snapshot(ctx, owner, artifactID, in.Version)
 	if err != nil {
 		return SentCopy{}, err
 	}

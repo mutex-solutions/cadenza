@@ -93,6 +93,7 @@ type Repo interface {
 	Drafts
 	Removal
 	Retention
+	ArtifactSettings
 	ReplyGrants
 }
 

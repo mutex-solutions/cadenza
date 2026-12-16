@@ -5,7 +5,18 @@ import { ErrorText, useAction } from "@cadenza/ui-web";
 import { syncNewCopiesPref } from "../../app/prefs.ts";
 import { useServices } from "../../app/services.tsx";
 
-export function PublicLinkForm({ id, hosts, onDone }: { id: string; hosts: ShareHost[]; onDone: () => void }) {
+export function PublicLinkForm({
+  id,
+  hosts,
+  version,
+  onDone,
+}: {
+  id: string;
+  hosts: ShareHost[];
+  /** The round on screen to freeze; omitted means the latest. */
+  version?: number;
+  onDone: () => void;
+}) {
   const { client } = useServices();
   const usable = hosts.filter((h) => h.publishes);
   // Hosts load after the first render: until you pick one, it is the first.
@@ -13,7 +24,7 @@ export function PublicLinkForm({ id, hosts, onDone }: { id: string; hosts: Share
   const hostId = picked || usable[0]?.id || "";
   const [sync, setSync] = useState(syncNewCopiesPref.get());
   const publish = useAction(async () => {
-    await client.call("copy-publish", { params: { id }, body: { host_id: hostId, sync } });
+    await client.call("copy-publish", { params: { id }, body: { host_id: hostId, sync, version } });
     onDone();
   });
   if (usable.length === 0) return <p className="cz-hint">Add a share host in Settings → Sources to make public links.</p>;

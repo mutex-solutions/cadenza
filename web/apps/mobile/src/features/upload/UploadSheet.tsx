@@ -8,7 +8,7 @@ import { Sheet } from "../../ui/Sheet";
 import { SheetItem } from "../../ui/SheetItem";
 import { MONO, useTheme } from "../../theme";
 import { CardButton } from "../artifact/CardButton";
-import { fileLine, publishUpload, uploadTitle, type PendingFile } from "./uploads";
+import { fileLine, publishUpload, uploadRetryId, uploadTitle, type PendingFile } from "./uploads";
 
 /** Files to upload: picked, shared into Cadenza, or a photo already converted. */
 export interface PendingUpload {
@@ -28,9 +28,11 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
   const [to, setTo] = useState<string | undefined>(targets[0]?.id);
   const [progress, setProgress] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const [retryId, setRetryId] = useState(() => uploadRetryId());
   useEffect(() => {
     setProgress(null);
     setError("");
+    setRetryId(uploadRetryId());
   }, [props.pending]);
 
   const p = props.pending;
@@ -45,7 +47,7 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
       setProgress("Preparing…");
       const items = [...(await readFiles(p.files)), ...(p.photos ?? [])];
       const refs = await uploadFiles(conn.client, items, { onProgress: (done, total) => setProgress(`Uploading ${done} of ${total}`) });
-      const out = await publishUpload(conn.client, refs, uploadTitle(names));
+      const out = await publishUpload(conn.client, refs, uploadTitle(names), { rule: "owner", hidden: false }, retryId);
       toast("Uploaded");
       props.onDone(conn.source.id, out.artifact_id);
     } catch (err) {

@@ -327,7 +327,8 @@ func ThreadViewToSpec(v library.ThreadView) spec.ThreadView {
 
 // UploadArtifactInputFromSpec converts the contract's UploadArtifactInput to the use case's.
 func UploadArtifactInputFromSpec(v spec.UploadArtifactInput) library.UploadArtifactInput {
-	return library.UploadArtifactInput(v)
+	return library.UploadArtifactInput{Title: v.Title, Files: v.Files, RetryID: v.RetryID,
+		Rule: v.Rule, MachineID: v.MachineID, Hidden: v.Hidden}
 }
 
 // WaitOutputToSpec converts the use case's WaitOutput to the contract's.

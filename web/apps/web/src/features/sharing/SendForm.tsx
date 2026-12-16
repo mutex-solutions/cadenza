@@ -4,12 +4,23 @@ import type { ShareHost } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 
-export function SendForm({ id, hosts, onDone }: { id: string; hosts: ShareHost[]; onDone: () => void }) {
+export function SendForm({
+  id,
+  hosts,
+  version,
+  onDone,
+}: {
+  id: string;
+  hosts: ShareHost[];
+  /** The round on screen to freeze; omitted means the latest. */
+  version?: number;
+  onDone: () => void;
+}) {
   const { client } = useServices();
   const [to, setTo] = useState("");
   const [hostId, setHostId] = useState("");
   const send = useAction(async () => {
-    await client.call("copy-send", { params: { id }, body: { to: to.trim(), host_id: hostId || undefined } });
+    await client.call("copy-send", { params: { id }, body: { to: to.trim(), host_id: hostId || undefined, version } });
     setTo("");
     onDone();
   });

@@ -12,7 +12,20 @@ import { OwnLink } from "./OwnLink.tsx";
 import { PublicLinkForm } from "./PublicLinkForm.tsx";
 import { SendForm } from "./SendForm.tsx";
 
-export function ShareDialog({ id, title, link, onClose }: { id: string; title: string; link: string; onClose: () => void }) {
+export function ShareDialog({
+  id,
+  title,
+  link,
+  version,
+  onClose,
+}: {
+  id: string;
+  title: string;
+  link: string;
+  /** The round on screen; omitted when the artifact has no selected round. */
+  version?: number;
+  onClose: () => void;
+}) {
   const { client } = useServices();
   const [hosts, setHosts] = useState<ShareHost[]>([]);
   const [copies, setCopies] = useState<SentCopy[]>([]);
@@ -28,8 +41,8 @@ export function ShareDialog({ id, title, link, onClose }: { id: string; title: s
     <Dialog title="Share" onClose={onClose}>
       <p className="cz-hint">Send “{title}” to a person, or make a read-only public link.</p>
       <OwnLink link={link} />
-      <PublicLinkForm id={id} hosts={hosts} onDone={load} />
-      <SendForm id={id} hosts={hosts} onDone={load} />
+      <PublicLinkForm id={id} hosts={hosts} version={version} onDone={load} />
+      <SendForm id={id} hosts={hosts} version={version} onDone={load} />
       {copies.length > 0 && (
         <ul className="cz-copies" aria-label="Copies you sent">
           {copies.map((c) => (

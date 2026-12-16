@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createClient } from "@cadenza/app-transport";
-import { fileLine, publishUpload, storedType, uploadTitle } from "./uploads";
+import { fileLine, publishUpload, storedType, uploadRetryId, uploadTitle } from "./uploads";
 
 describe("storedType", () => {
   it.each([
@@ -22,6 +22,9 @@ describe("upload sheet lines", () => {
     expect(uploadTitle([f("a.pdf")])).toBe("a.pdf");
     expect(uploadTitle([f("a.pdf"), f("b.png"), f("c.csv")])).toBe("a.pdf and 2 more");
   });
+  it("names a phone upload retry id", () => {
+    expect(uploadRetryId()).toMatch(/^phone-/);
+  });
 });
 
 describe("publishUpload", () => {
@@ -32,17 +35,27 @@ describe("publishUpload", () => {
       client,
       [{ sha256: "ab", size: 1, type: "image/png", name: "a.png" }],
       "a.png",
+      { rule: "owner", hidden: false },
+      "phone-attempt-1",
       fetchFn as typeof fetch,
     );
     expect(out.artifact_id).toBe("a1");
     const [url, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("https://cz.example.com/v1/artifacts/uploads");
     expect((init.headers as Record<string, string>).Authorization).toBe("Bearer tok");
-    expect(JSON.parse(String(init.body))).toEqual({ title: "a.png", files: [{ sha256: "ab", size: 1, type: "image/png", name: "a.png" }] });
+    expect(JSON.parse(String(init.body))).toEqual({
+      title: "a.png",
+      files: [{ sha256: "ab", size: 1, type: "image/png", name: "a.png" }],
+      retry_id: "phone-attempt-1",
+      rule: "owner",
+      hidden: false,
+    });
   });
   it("turns an error answer into the server's message", async () => {
     const fetchFn = vi.fn(async () => new Response(JSON.stringify({ error: { kind: "invalid", message: "No files" } }), { status: 400 }));
     const client = createClient({ baseUrl: "https://cz.example.com", token: () => "tok" });
-    await expect(publishUpload(client, [], "x", fetchFn as typeof fetch)).rejects.toThrow("No files");
+    await expect(
+      publishUpload(client, [], "x", { rule: "owner", hidden: false }, "phone-attempt-1", fetchFn as typeof fetch),
+    ).rejects.toThrow("No files");
   });
 });

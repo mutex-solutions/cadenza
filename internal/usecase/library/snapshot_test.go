@@ -33,6 +33,31 @@ func TestSnapshotIsTheLatestVersion(t *testing.T) {
 	}
 }
 
+func TestSnapshotSelectsRequestedVersion(t *testing.T) {
+	f := setup(t)
+	first, err := f.Library.Show(ctx, f.a, library.ShowInput{Title: "Plan", Summary: "one", RetryID: "r1", Attachments: []library.AttachmentInput{f.uiChange(t)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Library.Show(ctx, f.a, library.ShowInput{Title: "Plan", Summary: "two", RetryID: "r2", Attachments: []library.AttachmentInput{f.uiChange(t)}}); err != nil {
+		t.Fatal(err)
+	}
+	snap, err := f.Library.Snapshot(ctx, f.owner, first.ThreadID, 1)
+	if err != nil || snap.Version != 1 || snap.Summary != "one" {
+		t.Fatalf("version 1: %+v %v", snap, err)
+	}
+	agentSnap, err := f.Library.AgentSnapshot(ctx, f.a, first.ThreadID, 2)
+	if err != nil || agentSnap.Version != 2 || agentSnap.Summary != "two" || !agentSnap.Own {
+		t.Fatalf("agent version 2: %+v %v", agentSnap, err)
+	}
+	if _, err := f.Library.Snapshot(ctx, f.owner, first.ThreadID, 3); !kernel.Is(err, kernel.KindInvalid) {
+		t.Fatalf("missing version: %v", err)
+	}
+	if _, err := f.Library.Snapshot(ctx, f.owner, first.ThreadID, -1); !kernel.Is(err, kernel.KindInvalid) {
+		t.Fatalf("negative version: %v", err)
+	}
+}
+
 func TestAgentSnapshotChecksPermission(t *testing.T) {
 	f := setup(t)
 	out, err := f.Library.Show(ctx, f.a, library.ShowInput{Title: "Mine", Summary: "x", RetryID: "r1", Attachments: []library.AttachmentInput{f.uiChange(t)}})
