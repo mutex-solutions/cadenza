@@ -1,0 +1,46 @@
+# Library filters (test guide lib-filter, lib-chips, src-filter-phone): Needs
+# you, then Filter → Where vm0 and Also; the result line names each filter
+# with ×, and Clear turns them all off. Inputs: SERVER_URL, PASSWORD.
+appId: dev.cadenza.app
+---
+- runFlow: steps/sign-in.yaml
+- tapOn:
+    id: "chip-need"
+- assertVisible: "\\d+ of \\d+"
+- assertVisible: "Needs you ×"
+- tapOn:
+    id: "chip-filter"
+- extendedWaitUntil:
+    visible:
+      id: "filter-sheet"
+    timeout: 5000
+- assertVisible: "Who"
+- assertVisible: "Where"
+- assertVisible: "Also"
+- tapOn: "vm0"
+- tapOn: "Approved.*"
+# Back closes the sheet; the filter line says Filter 2 and lists each filter.
+- back
+- assertVisible: "Filter 2 ▾"
+- assertVisible: "vm0 ×"
+- assertVisible: "Approved ×"
+# × removes one filter.
+- tapOn: "Approved ×"
+- assertNotVisible: "Approved ×"
+- assertVisible: "vm0 ×"
+# Clear removes them all.
+- tapOn: "Clear"
+- assertNotVisible: "vm0 ×"
+- assertNotVisible: "Needs you ×"
+- assertVisible: "Filter ▾"
+# Who picks one at a time: Yours leaves only your uploads and canvases.
+- tapOn:
+    id: "chip-filter"
+- tapOn: "Yours"
+- back
+- assertVisible: "Yours ×"
+- assertVisible: "Checkout copy rules"
+- assertNotVisible: "Checkout tests"
+- tapOn: "Clear"
+- assertNotVisible: "Yours ×"
+- assertVisible: "Filter ▾"

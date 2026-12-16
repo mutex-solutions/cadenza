@@ -9,6 +9,7 @@ import { FilterSheet } from "./FilterSheet";
 import { GroupSheet } from "./GroupSheet";
 import { ItemRow } from "./ItemRow";
 import { LibraryHeader } from "./LibraryHeader";
+import { PullStatus } from "./PullStatus";
 import { RowHeading } from "./RowHeading";
 import { RowMenuSheet, type RowMenuActions } from "./RowMenuSheet";
 import { SearchBox } from "./SearchBox";
@@ -77,6 +78,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
         renderItem={renderRow}
         ListHeaderComponent={
           <>
+            <PullStatus refreshing={state.refreshing} />
             <LibraryHeader compact={props.sidebar} total={view.totals.total} needsYou={view.totals.needsYou} />
             <SearchBox
               value={view.query}

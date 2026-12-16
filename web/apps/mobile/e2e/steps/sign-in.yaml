@@ -1,0 +1,30 @@
+# Sub-flow: a fresh app signs in to the Local stack with the owner password
+# and waits for the library. Inputs: SERVER_URL, PASSWORD.
+appId: dev.cadenza.app
+---
+- launchApp:
+    clearState: true
+# If the system still shows an "isn't responding" dialog, keep waiting.
+- runFlow:
+    when:
+      visible: "Wait"
+    commands:
+      - tapOn: "Wait"
+# Cold start on a CI emulator can take a while: wait for the login screen.
+- extendedWaitUntil:
+    visible:
+      id: "server-url"
+    timeout: 60000
+- tapOn:
+    id: "server-url"
+- inputText: ${SERVER_URL}
+- tapOn:
+    id: "password"
+- inputText: ${PASSWORD}
+- hideKeyboard
+- tapOn:
+    id: "login"
+- extendedWaitUntil:
+    visible:
+      id: "library"
+    timeout: 30000

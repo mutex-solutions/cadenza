@@ -1,0 +1,54 @@
+# Add a second source (test guide src-bands, src-filter, pl-signin): Sources →
+# Add a source signs in to another server; the library shows a band per
+# source, Filter → Where lists both, and Remove takes the second one off.
+# Inputs: SERVER_URL, PASSWORD, SECOND_URL, SECOND_PASSWORD (a second, empty
+# Local server android.sh starts).
+appId: dev.cadenza.app
+---
+- runFlow: steps/sign-in.yaml
+- tapOn:
+    id: "library-more"
+- tapOn: "Sources.*"
+- assertVisible: ".* · Signed in"
+- tapOn: "Add a source"
+- extendedWaitUntil:
+    visible: "Add a source"
+    timeout: 5000
+- tapOn:
+    id: "server-url"
+- inputText: ${SECOND_URL}
+- tapOn:
+    id: "password"
+- inputText: ${SECOND_PASSWORD}
+- hideKeyboard
+- tapOn:
+    id: "login"
+- extendedWaitUntil:
+    visible: "Signed in to .*"
+    timeout: 20000
+# Back on Sources: two cards, both signed in.
+- assertVisible: "10.0.2.2:.* · Signed in"
+- tapOn:
+    id: "back"
+# The library has a band for each source.
+- extendedWaitUntil:
+    visible: "# .*"
+    timeout: 10000
+- tapOn:
+    id: "chip-filter"
+- assertVisible: "Where"
+- assertVisible: "vm0"
+- back
+# Remove the second source again.
+- tapOn:
+    id: "library-more"
+- tapOn: "Sources.*"
+- scrollUntilVisible:
+    element: "Remove"
+    direction: DOWN
+- tapOn:
+    text: "Remove"
+    index: 1
+- extendedWaitUntil:
+    visible: "Removed from this phone"
+    timeout: 10000

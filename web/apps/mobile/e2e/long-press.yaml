@@ -1,0 +1,41 @@
+# Long-press an agent's row (test guide ph-long; the mock's row menu): a short
+# sheet (Star, Share, Who can read, Copy id); the tap that follows doesn't
+# open the row, and a plain tap afterwards does.
+# Inputs: SERVER_URL, PASSWORD.
+appId: dev.cadenza.app
+---
+- runFlow: steps/sign-in.yaml
+- scrollUntilVisible:
+    element: "Checkout tests"
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
+- longPressOn: "Checkout tests"
+- extendedWaitUntil:
+    visible:
+      id: "row-menu"
+    timeout: 5000
+- assertVisible: "Star"
+- assertVisible: "Share…"
+- assertVisible: "Who can read"
+- assertVisible: "Copy id.*"
+- tapOn: "Copy id.*"
+- extendedWaitUntil:
+    visible: "Copied"
+    timeout: 5000
+# The sheet closed and the row did not open.
+- assertNotVisible:
+    id: "row-menu"
+- assertNotVisible:
+    id: "artifact-title"
+- assertVisible:
+    id: "library"
+# A plain tap still opens the row.
+- tapOn: "Checkout tests"
+- extendedWaitUntil:
+    visible:
+      id: "artifact-title"
+    timeout: 15000
+- assertVisible:
+    id: "artifact-title"
+    text: "Checkout tests"

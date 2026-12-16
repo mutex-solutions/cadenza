@@ -1,0 +1,19 @@
+# Sub-flow: finds one artifact with the library's search and opens it, so
+# flows don't depend on where it sits in a long library.
+# Input: ARTIFACT (its title).
+appId: dev.cadenza.app
+---
+- tapOn:
+    id: "search"
+- eraseText: 60
+- inputText: ${ARTIFACT}
+- hideKeyboard
+# The row, not the search box that holds the same words.
+- tapOn:
+    text: "(★ )?${ARTIFACT}"
+    below:
+      id: "chip-filter"
+- extendedWaitUntil:
+    visible:
+      id: "artifact-title"
+    timeout: 15000
