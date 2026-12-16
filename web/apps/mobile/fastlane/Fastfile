@@ -1,5 +1,4 @@
-# Uploads a signed Android App Bundle to a Google Play testing track.
-#
+# Android: uploads a signed App Bundle to a Google Play testing track.
 #   bundle exec fastlane android upload aab:path/to/app-release.aab
 #
 # Environment:
@@ -7,6 +6,16 @@
 #   PLAY_TRACK                 internal (default), alpha (closed testing), beta (open testing)
 #   PLAY_RELEASE_STATUS        completed (default) or draft (needed until the app's first release is reviewed)
 #   PLAY_RELEASE_NAME          shown in Play Console, e.g. "0.1.5 (1000042)"
+#
+# iOS: builds the signed release IPA and uploads it to TestFlight.
+#   bundle exec fastlane ios testflight
+#
+# Environment:
+#   APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8_BASE64
+#   ASC_APP_APPLE_ID, IOS_DIST_P12_PATH, IOS_DIST_P12_PASSWORD
+#   IOS_PROFILE_PATH, IOS_PROFILE_NAME (the app)
+#   IOS_SHARE_PROFILE_PATH, IOS_SHARE_PROFILE_NAME (the share extension)
+#   APP_IDENTIFIER, SHARE_APP_IDENTIFIER (defaults: dev.cadenza.app, dev.cadenza.app.share-extension)
 default_platform(:android)
 
 platform :android do
@@ -27,6 +36,93 @@ platform :android do
       skip_upload_changelogs: true,
       skip_upload_images: true,
       skip_upload_screenshots: true
+    )
+  end
+end
+
+platform :ios do
+  desc "Build the signed release IPA and upload it to TestFlight"
+  lane :testflight do
+    app_id = ENV.fetch("APP_IDENTIFIER", "dev.cadenza.app")
+    share_id = ENV.fetch("SHARE_APP_IDENTIFIER", "dev.cadenza.app.share-extension")
+    main_profile = ENV.fetch("IOS_PROFILE_NAME")
+    share_profile = ENV.fetch("IOS_SHARE_PROFILE_NAME")
+    team_id = ENV.fetch("APPLE_TEAM_ID")
+    mobile_root = File.expand_path("..", __dir__)
+    xcodeproj = Dir[File.join(mobile_root, "ios", "*.xcodeproj")].first
+    workspace = Dir[File.join(mobile_root, "ios", "*.xcworkspace")].first
+    UI.user_error!("No ios/*.xcodeproj; did expo prebuild --platform ios run?") if xcodeproj.nil?
+    UI.user_error!("No ios/*.xcworkspace; did pod install run?") if workspace.nil?
+
+    setup_ci
+
+    api_key = app_store_connect_api_key(
+      key_id: ENV.fetch("ASC_KEY_ID"),
+      issuer_id: ENV.fetch("ASC_ISSUER_ID"),
+      key_content: ENV.fetch("ASC_KEY_P8_BASE64"),
+      is_key_content_base64: true,
+      in_house: false,
+    )
+
+    import_certificate(
+      certificate_path: ENV.fetch("IOS_DIST_P12_PATH"),
+      certificate_password: ENV.fetch("IOS_DIST_P12_PASSWORD"),
+      keychain_name: "fastlane_tmp_keychain",
+      keychain_password: "",
+    )
+    install_provisioning_profile(path: ENV.fetch("IOS_PROFILE_PATH"))
+    install_provisioning_profile(path: ENV.fetch("IOS_SHARE_PROFILE_PATH"))
+
+    # TestFlight/App Store builds need aps-environment=production; Expo's
+    # notifications plugin writes development into the generated entitlements.
+    entitlements = File.join(mobile_root, "ios", "Cadenza", "Cadenza.entitlements")
+    sh("/usr/libexec/PlistBuddy", "-c", "Set :aps-environment production", entitlements)
+
+    # prebuild regenerates ios/ on every run, so signing is applied per target
+    # here. The app and the share extension each have their own bundle ID and
+    # App Store provisioning profile.
+    require "xcodeproj"
+    project = Xcodeproj::Project.open(xcodeproj)
+    { "Cadenza" => [app_id, main_profile], "CadenzaShare" => [share_id, share_profile] }.each do |target_name, (bundle_id, profile)|
+      target = project.targets.find { |t| t.name == target_name }
+      UI.user_error!("Xcode target #{target_name} not found") if target.nil?
+      target.build_configurations.each do |config|
+        next unless config.name == "Release"
+
+        config.build_settings["CODE_SIGN_STYLE"] = "Manual"
+        config.build_settings["DEVELOPMENT_TEAM"] = team_id
+        config.build_settings["CODE_SIGN_IDENTITY"] = "Apple Distribution"
+        config.build_settings["PROVISIONING_PROFILE_SPECIFIER"] = profile
+        config.build_settings["PRODUCT_BUNDLE_IDENTIFIER"] = bundle_id
+      end
+    end
+    project.save
+
+    gym(
+      workspace: workspace,
+      scheme: "Cadenza",
+      configuration: "Release",
+      export_method: "app-store",
+      output_directory: "build",
+      export_options: {
+        method: "app-store",
+        signingStyle: "manual",
+        teamID: team_id,
+        provisioningProfiles: {
+          app_id => main_profile,
+          share_id => share_profile,
+        },
+      },
+    )
+
+    upload_to_testflight(
+      api_key: api_key,
+      app_identifier: app_id,
+      apple_id: ENV.fetch("ASC_APP_APPLE_ID"),
+      ipa: lane_context[SharedValues::IPA_OUTPUT_PATH],
+      skip_waiting_for_build_processing: true,
+      distribute_external: false,
+      notify_external_testers: false,
     )
   end
 end

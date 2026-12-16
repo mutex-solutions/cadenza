@@ -108,6 +108,14 @@ install from App Tester; see [docs/android-firebase-setup.md](docs/android-fireb
 a release; a rejected tag triggers neither. Google Play requires a yearly target SDK update: plan it into the
 yearly upgrade window with the other dependency updates.
 
+## iOS app
+
+After the Release workflow succeeds for a version tag, `.github/workflows/ios-testflight.yml` builds the signed
+iOS release IPA and uploads it to TestFlight for internal testers (see
+[docs/ios-testflight-setup.md](docs/ios-testflight-setup.md)). It also runs by hand from Actions for builds that
+are not tied to a release; a rejected tag triggers neither. Pull requests only build the unsigned iOS simulator
+app through `.github/workflows/ios.yml`.
+
 ## Homebrew tap
 
 The workflow pushes the formula with a write deploy key on `mutex-solutions/homebrew-tap`, stored as the secret

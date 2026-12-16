@@ -14,7 +14,7 @@ func TestFor(t *testing.T) {
 		{"nothing", nil, Set{}},
 		{"docs only", []string{"README.md", "docs/self-hosting.md", "CONTRIBUTING.md", "web/README.md", "LICENSE", "NOTICE", ".github/ISSUE_TEMPLATE/bug.md", ".github/pull_request_template.md"}, Set{}},
 		{"product site", []string{"site/index.html", "site/style.css", "site/_headers", "site/favicon.svg"}, Set{}},
-		{"workflows outside CI", []string{".github/workflows/bench.yml", ".github/workflows/ci-health.yml", ".github/workflows/release.yml", ".github/workflows/android-release.yml"}, Set{}},
+		{"workflows outside CI", []string{".github/workflows/bench.yml", ".github/workflows/ci-health.yml", ".github/workflows/release.yml", ".github/workflows/android-release.yml", ".github/workflows/ios-testflight.yml"}, Set{}},
 		{"server code", []string{"internal/review/service.go"}, Set{Go: true}},
 		{"generated agent guide", []string{"docs/cadenza.md"}, Set{Go: true}},
 		{"generated skill", []string{"internal/guide/SKILL.md"}, Set{Go: true, MacOS: true}},
