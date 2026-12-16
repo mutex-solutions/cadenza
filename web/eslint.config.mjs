@@ -65,6 +65,14 @@ export default tseslint.config(
     languageOptions: { globals: { ...globals.node } },
   },
   {
+    // Maestro runs these host-side scripts with its own globals (maestro,
+    // http) and the flow's env (API_URL, OWNER_TOKEN).
+    files: ["apps/mobile/e2e/**/*.js"],
+    languageOptions: {
+      globals: { maestro: "readonly", http: "readonly", API_URL: "readonly", OWNER_TOKEN: "readonly" },
+    },
+  },
+  {
     files: ["apps/web/public/sw.js"],
     languageOptions: { globals: { ...globals.serviceworker } },
   },
