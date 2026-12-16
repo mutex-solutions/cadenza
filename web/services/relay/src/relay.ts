@@ -62,7 +62,7 @@ async function push(req: Request, d: Deps): Promise<Response> {
   if (!p) return answer(400, { error: "bad push: only v, handle, kind, id, badge and ts are allowed, ts within 5 minutes" });
   const sealed = await open(d.key, p.handle);
   if (!sealed || sealed.s !== server) return answer(403, { error: "handle not made for this server" });
-  if (sealed.exp <= now) return answer(403, { error: "handle expired" });
+  if (sealed.exp <= now) return answer(410, { error: "handle expired" });
   const send = d.send[sealed.p];
   if (!send) return answer(400, { error: "platform not served" });
   // Per phone, not per handle: anyone can seal the same token again, under
