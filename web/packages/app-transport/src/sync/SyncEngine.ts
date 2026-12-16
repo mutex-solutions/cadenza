@@ -73,6 +73,10 @@ export class SyncEngine {
   /** Drops the saved copy, e.g. on logout. */
   async clear(): Promise<void> {
     this.stop();
+    if (this.persistTimer) {
+      clearTimeout(this.persistTimer);
+      this.persistTimer = null;
+    }
     this.order = [];
     this.state = EMPTY;
     await deleteSavedCopy(this.o.storage);

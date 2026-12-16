@@ -40,7 +40,7 @@ export function SourcesSection() {
           </span>
           <Switch on={syncNew} label="Keep new public copies in sync" onToggle={() => syncNewCopiesPref.set(!syncNew)} />
         </div>
-        <ErrorText error={error} />
+        <ErrorText error={error} onRetry={load} />
       </section>
       <HostKeys />
     </>

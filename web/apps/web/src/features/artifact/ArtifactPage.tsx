@@ -1,15 +1,18 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { agentLabel, artifactCrumbs, artifactMeta, isOwnArtifact, ruleLabel } from "@cadenza/app-state";
+import type { KeyId } from "@cadenza/keys";
 import { ApiError } from "@cadenza/app-transport";
 import { ErrorText } from "@cadenza/ui-web";
-import { Link, navigate } from "../../app/router.tsx";
+import { requestedAction, type ArtifactAction } from "../../app/actions.ts";
+import { useKeys, type KeyHandlers } from "../../app/keys.tsx";
+import { Link, navigate, useSearch } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
 import { OpenInCadenza } from "../links/OpenInCadenza.tsx";
 import { ArtifactBody } from "./ArtifactBody.tsx";
 import { ArtifactDialogs } from "./ArtifactDialogs.tsx";
 import { ArtifactHeader } from "./ArtifactHeader.tsx";
 import { copyText } from "../../app/clipboard.ts";
-import { focusRequest, useKeys } from "./keys.ts";
+import { focusRequest } from "./keys.ts";
 import { artifactMenu, type DialogName } from "./menuItems.ts";
 import type { Notify } from "./notify.ts";
 import { artifactPath, editPath } from "./paths.ts";
@@ -19,6 +22,26 @@ import { useToast } from "./ui/useToast.ts";
 import { useArtifactAccess } from "./useArtifactAccess.ts";
 import { useArtifactView } from "./useArtifactView.ts";
 import "./artifact.css";
+
+const MENU_KEY_IDS: Record<string, KeyId> = {
+  c: "comment",
+  e: "edit",
+  s: "share",
+  w: "who-can-read",
+  "*": "star",
+  x: "export",
+  i: "copy-id",
+  r: "request",
+  u: "unpublish",
+  d: "delete",
+};
+
+const DIALOG_FOR_ACTION: Record<ArtifactAction, DialogName> = {
+  share: "share",
+  access: "who",
+  rename: "rename",
+  delete: "delete",
+};
 
 /**
  * Reading one artifact (plan §5.2, §5.4): the path header and ⋯ menu, the
@@ -34,6 +57,7 @@ export default function ArtifactPage({ id }: { id: string }) {
   const [dialog, setDialog] = useState<DialogName | null>(null);
   const [pickedRound, setRound] = useState<number | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const search = useSearch();
   const loaded = !!view;
   // Focus never disappears (plan 5.6): arriving with nothing focused (j, k,
   // a link, Back), the artifact's title takes it. A row still focused in the
@@ -86,13 +110,37 @@ export default function ArtifactPage({ id }: { id: string }) {
       },
     },
   );
-  // An open review takes c for Change… (plan §5.6); the menu keeps the rest.
+  useEffect(() => {
+    if (!view || !t) return;
+    const action = requestedAction(search);
+    if (!action) return;
+    const rest = new URLSearchParams(search);
+    rest.delete("do");
+    const qs = rest.toString();
+    navigate(location.pathname + (qs ? `?${qs}` : ""), { replace: true });
+    setDialog(DIALOG_FOR_ACTION[action]);
+  }, [view, t, search]);
+
+  // An open review takes c for Ask for changes (plan §5.6); the menu keeps the rest.
   const reviewOpen = !!view?.questions.some((q) => q.review && q.status === "open");
-  const menuKeys = menu.filter((m) => m.hint && !(reviewOpen && m.hint === "c")).map((m) => [m.hint as string, m.onSelect]);
-  const keyMap: Record<string, () => void> = Object.fromEntries(menuKeys);
-  const menuR = keyMap.r;
+  const handlers: KeyHandlers = {};
+  for (const m of menu) {
+    if (!m.hint || (reviewOpen && m.hint === "c")) continue;
+    const id = MENU_KEY_IDS[m.hint];
+    if (!id) continue;
+    const select = m.onSelect;
+    handlers[id] = () => {
+      select();
+    };
+  }
+  const rename = menu.find((m) => m.hint === "r")?.onSelect;
   // r goes to the card where the agent asks; with none, it stays the menu's key (Rename).
-  useKeys({ ...keyMap, r: () => focusRequest() || menuR?.() }, !!view && !dialog);
+  handlers.request = () => {
+    if (focusRequest()) return;
+    if (!rename) return false;
+    rename();
+  };
+  useKeys(view && !dialog ? handlers : {});
 
   if (!view || !t) {
     return error ? (
@@ -142,6 +190,7 @@ export default function ArtifactPage({ id }: { id: string }) {
             Readable by <b>{accessText}</b>
           </button>
         )}
+        {access.error ? <ErrorText error={access.error} onRetry={() => void access.reload()} /> : null}
         {t.unpublished && (
           <div className="cz-unpub">
             Unpublished. Agents you allowed see nothing until you publish again.

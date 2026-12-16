@@ -1,4 +1,5 @@
 import type { AccessRequest, ArtifactAccess, QuestionView, ThreadView } from "@cadenza/app-transport/api";
+import { KeyProvider } from "../../../app/keys.tsx";
 import { makeServices, renderWith, thread, threadView, type Routes } from "../../../app/test/helpers.tsx";
 import ArtifactPage from "../ArtifactPage.tsx";
 
@@ -55,7 +56,12 @@ export function openArtifact(
     "GET /v1/sessions": () => ({ body: sessions }),
     ...routes,
   });
-  renderWith(<ArtifactPage id="t1" />, made.services);
+  renderWith(
+    <KeyProvider>
+      <ArtifactPage id="t1" />
+    </KeyProvider>,
+    made.services,
+  );
   return { ...made, update: (v: ThreadView) => (current = v) };
 }
 

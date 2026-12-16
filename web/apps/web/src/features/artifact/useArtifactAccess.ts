@@ -23,6 +23,7 @@ export function useArtifactAccess(id: string): AccessData & { reload: () => Prom
   const [data, setData] = useState<AccessData>(EMPTY);
 
   const reload = useCallback(async () => {
+    setData((d) => ({ ...d, error: undefined }));
     try {
       const [access, level, requests, machines, sessions] = await Promise.all([
         client.call("artifact-access", { params: { id } }),

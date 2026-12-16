@@ -1,0 +1,47 @@
+import { render } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { KeyProvider, useKeys } from "./keys.tsx";
+import { singleKeysPref } from "./prefs.ts";
+
+afterEach(() => singleKeysPref.set(true));
+
+function Demo({ onApprove }: { onApprove: () => void }) {
+  useKeys({ approve: onApprove });
+  return <button>Approve</button>;
+}
+
+function press(init: KeyboardEventInit, before?: (e: KeyboardEvent) => void) {
+  const e = new KeyboardEvent("keydown", { key: "a", bubbles: true, cancelable: true, ...init });
+  before?.(e);
+  document.body.dispatchEvent(e);
+  return e;
+}
+
+describe("the app key registry", () => {
+  it("runs a single-key shortcut and marks the event handled", () => {
+    const approve = vi.fn();
+    render(
+      <KeyProvider>
+        <Demo onApprove={approve} />
+      </KeyProvider>,
+    );
+    const e = press({});
+    expect(approve).toHaveBeenCalledTimes(1);
+    expect(e.defaultPrevented).toBe(true);
+  });
+
+  it("ignores keys the setting turns off, already-handled keys, and composition", () => {
+    const approve = vi.fn();
+    render(
+      <KeyProvider>
+        <Demo onApprove={approve} />
+      </KeyProvider>,
+    );
+    singleKeysPref.set(false);
+    press({});
+    singleKeysPref.set(true);
+    press({}, (e) => e.preventDefault());
+    press({ isComposing: true });
+    expect(approve).not.toHaveBeenCalled();
+  });
+});

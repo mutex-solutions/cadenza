@@ -2,9 +2,9 @@ import { useState, type FormEvent } from "react";
 import { agoText } from "@cadenza/app-state";
 import type { QuestionView } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
+import { useKeys } from "../../../app/keys.tsx";
 import { useServices } from "../../../app/services.tsx";
 import { Html } from "../post/Html.tsx";
-import { useKeys } from "../keys.ts";
 import type { Notify } from "../notify.ts";
 
 /**
@@ -29,7 +29,17 @@ export function AskCard({ q, agent, keys, notify }: { q: QuestionView; agent: st
     });
   });
 
-  useKeys(Object.fromEntries(choices.slice(0, 9).map((c, i) => [String(i + 1), () => setChoice(c)])), keys);
+  useKeys(
+    keys
+      ? {
+          pick: (e) => {
+            const choice = choices[Number(e.key) - 1];
+            if (!choice) return false;
+            setChoice(choice);
+          },
+        }
+      : {},
+  );
 
   const canSend = !!choice || !!note.trim();
   const submit = (e: FormEvent) => {

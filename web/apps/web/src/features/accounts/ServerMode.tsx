@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { ServerMode as Mode } from "@cadenza/app-transport/api";
-import { ErrorText, useAction } from "@cadenza/ui-web";
+import { Confirm, ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 
 const MODES = [
@@ -17,28 +17,29 @@ const NOTES: Record<string, string> = {
 export function ServerMode({ canChange, onChange }: { canChange: boolean; onChange?: (mode: string) => void }) {
   const { client } = useServices();
   const [mode, setMode] = useState<Mode | null>(null);
+  const [confirming, setConfirming] = useState(false);
   useEffect(() => {
     client.call("server-mode").then(setMode, () => undefined);
   }, [client]);
-  const set = useAction(async (next: string) => {
+  const change = async (next: string) => {
     const out = await client.call("server-mode-set", { body: { mode: next } });
     setMode(out);
     onChange?.(out.mode);
-  });
+  };
+  const set = useAction(change);
   if (!mode) return null;
   const disabled = mode.locked || !canChange || set.busy;
+  const pick = (next: string) => {
+    if (mode.mode === next || disabled) return;
+    if (next === "local") setConfirming(true);
+    else void set.run(next);
+  };
   return (
     <section className="panel" aria-labelledby="mode-title">
       <h2 id="mode-title">Server mode</h2>
       <div className="row" role="group" aria-label="Server mode">
         {MODES.map(([k, label]) => (
-          <button
-            key={k}
-            className="choice"
-            aria-pressed={mode.mode === k}
-            disabled={disabled}
-            onClick={() => mode.mode !== k && void set.run(k)}
-          >
+          <button key={k} className="choice" aria-pressed={mode.mode === k} disabled={disabled} onClick={() => pick(k)}>
             {label}
           </button>
         ))}
@@ -47,6 +48,17 @@ export function ServerMode({ canChange, onChange }: { canChange: boolean; onChan
       {mode.locked && <p className="small muted">Set by CADENZA_MODE on the server.</p>}
       {mode.mode === "public" && mode.public_url && <p className="small mono">{mode.public_url}</p>}
       <ErrorText error={set.error} />
+      {confirming && (
+        <Confirm
+          title="Switch to Local mode?"
+          confirmLabel="Switch to Local"
+          danger
+          onClose={() => setConfirming(false)}
+          onConfirm={() => change("local")}
+        >
+          <p>Local mode turns off sign-in. Only this computer and your network can reach it. Public links go through a share host.</p>
+        </Confirm>
+      )}
     </section>
   );
 }

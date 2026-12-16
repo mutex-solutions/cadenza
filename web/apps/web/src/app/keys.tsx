@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { actionsFor, type KeyId } from "@cadenza/keys";
 import { singleKeysPref } from "./prefs.ts";
 
@@ -69,5 +69,6 @@ export function useKeys(handlers: KeyHandlers): void {
   const reg = useContext(Ctx);
   const ref = useRef(handlers);
   ref.current = handlers;
-  useEffect(() => reg?.add(ref), [reg]);
+  // Layout effect: the handler is ready as soon as the screen is on the page.
+  useLayoutEffect(() => reg?.add(ref), [reg]);
 }

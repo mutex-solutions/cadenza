@@ -1,4 +1,5 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { memoryStorage } from "@cadenza/app-transport";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App.tsx";
 import { sidebarPref } from "./prefs.ts";
@@ -36,7 +37,8 @@ describe("handing the sign-in to an app", () => {
       "POST /v1/auth/app/code": () => ({ body: { url: "cadenza://signin?code=c" } }),
     });
     renderWith(<App />, services);
-    expect(await screen.findByRole("heading", { name: "Sign in the app?" })).toBeTruthy();
+    const heading = await screen.findByRole("heading", { name: "Sign in the app?" });
+    expect(heading.closest(".legacy")).toBeTruthy();
     expect(screen.getByText(location.host)).toBeTruthy();
     expect(f.of("POST", "/v1/auth/app/code")).toHaveLength(0);
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
@@ -106,17 +108,25 @@ describe("first run and login", () => {
     expect(f.of("POST", "/v1/auth/login")).toHaveLength(2);
   });
 
-  it("goes back to login when the session expires", async () => {
+  it("goes back to login and clears the offline copy when the session expires", async () => {
     let expired = false;
-    const { services } = makeServices({
-      ...signedIn,
-      "GET /v1/library": () => (expired ? unauthorized : libPage([])),
+    const storage = memoryStorage({
+      "sync:v1": { v: 1, inbox: [thread("t1")], threads: {}, order: [], cursor: 1 },
     });
+    const { services } = makeServices(
+      {
+        ...signedIn,
+        "GET /v1/library": () => (expired ? unauthorized : libPage([])),
+      },
+      { storage },
+    );
     renderWith(<App />, services);
     expect(await screen.findByText(/Nothing here yet/)).toBeTruthy();
     expired = true;
     await act(() => services.library.reload());
     expect(await screen.findByRole("heading", { name: "Sign in" })).toBeTruthy();
+    await waitFor(() => expect(storage.dump()["sync:v1"]).toBeUndefined());
+    expect(services.sync.getState().inbox).toEqual([]);
   });
 
   it("shows a retry screen when the server can't be reached on first open", async () => {
@@ -124,6 +134,17 @@ describe("first run and login", () => {
     renderWith(<App />, services);
     expect(await screen.findByText("Can't open Cadenza")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+  });
+
+  it("styles the public sign-in page inside the legacy wrapper", async () => {
+    const { services } = makeServices({
+      "GET /v1/version": () => version(),
+      "GET /v1/me": () => unauthorized,
+      ...passwordOnly,
+    });
+    renderWith(<App />, services);
+    const heading = await screen.findByRole("heading", { name: "Sign in" });
+    expect(heading.closest(".legacy")).toBeTruthy();
   });
 });
 
@@ -144,8 +165,17 @@ describe("shell", () => {
     const { services } = makeServices(routes);
     renderWith(<App />, services);
     expect(await screen.findByRole("heading", { level: 1, name: /Library/ })).toBeTruthy();
-    await waitFor(() => expect(document.title).toBe("(1) Cadenza"));
+    await waitFor(() => expect(document.title).toBe("(1) Library · Cadenza"));
     expect(screen.getByText("Cadenza · a product of Mutex Solutions")).toBeTruthy();
+  });
+
+  it("names the open artifact or page in the tab title", async () => {
+    const { services } = makeServices(routes);
+    renderWith(<App />, services);
+    fireEvent.click(await screen.findByRole("link", { name: /^Checkout redesign/ }));
+    await waitFor(() => expect(document.title).toBe("(1) Checkout redesign · Cadenza"));
+    act(() => navigate("/settings"));
+    await waitFor(() => expect(document.title).toBe("(1) Settings · Cadenza"));
   });
 
   it("opens an artifact at /a/<id> beside the sidebar, and hides and shows the sidebar", async () => {

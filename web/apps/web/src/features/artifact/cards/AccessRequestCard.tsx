@@ -1,8 +1,8 @@
 import { agoText, decisionMessage, expiresIn, machineName, sessionName, type Decision, type Names } from "@cadenza/app-state";
 import type { AccessRequest } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
+import { useKeys } from "../../../app/keys.tsx";
 import { useServices } from "../../../app/services.tsx";
-import { useKeys } from "../keys.ts";
 import type { Notify } from "../notify.ts";
 
 /**
@@ -29,7 +29,7 @@ export function AccessRequestCard({ req, names, keys, notify }: { req: AccessReq
     notify.changed();
   };
 
-  useKeys({ y: () => void decide.run("allow"), n: () => void decide.run("deny") }, keys && !decide.busy);
+  useKeys(keys && !decide.busy ? { allow: () => void decide.run("allow"), deny: () => void decide.run("deny") } : {});
 
   return (
     <section className="cz-ask req" aria-label={`${who} wants to read this`}>

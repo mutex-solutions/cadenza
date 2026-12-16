@@ -65,7 +65,9 @@ function useStartingDraft(
 
 /**
  * A canvas draft (R3): loads where to start, saves on its own a moment after
- * each change (drafts are private), and publishes or discards it.
+ * each change (drafts are private), and publishes or discards it. Saves run
+ * one at a time in order, track the latest saved change, and flush before
+ * the editor unmounts so navigating away never drops work.
  */
 export function useDraft(artifactId?: string, startDraft?: string) {
   const { client } = useServices();
@@ -75,6 +77,10 @@ export function useDraft(artifactId?: string, startDraft?: string) {
   const draftId = useRef<string | undefined>(undefined);
   const pending = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const latest = useRef(content);
+  const revision = useRef(0);
+  const savedRevision = useRef(0);
+  const chain = useRef<Promise<void>>(Promise.resolve());
+  const alive = useRef(true);
 
   const settle = useCallback((c: DraftContent, next: DraftStatus, e?: unknown) => {
     if (e !== undefined) setError(e);
@@ -82,59 +88,92 @@ export function useDraft(artifactId?: string, startDraft?: string) {
     setStatus(next);
   }, []);
   useStartingDraft(client, artifactId, startDraft, draftId, latest, settle);
-  useEffect(() => () => clearTimeout(pending.current), []);
 
-  const save = useCallback(async () => {
-    clearTimeout(pending.current);
-    const c = latest.current;
-    setStatus("saving");
-    try {
-      const out = await client.call("draft-save", { body: { id: draftId.current, artifact_id: artifactId, ...c } });
-      draftId.current = out.id;
-      setStatus("saved");
-    } catch (e) {
-      setError(e);
-      setStatus("error");
-      throw e;
-    }
-  }, [client, artifactId]);
+  /** Saves one snapshot at a time, so an older answer never overwrites a newer change. */
+  const persist = useCallback(
+    (force = false): Promise<void> => {
+      const run = async () => {
+        if (!force && revision.current <= savedRevision.current) return;
+        const rev = revision.current;
+        const snapshot = latest.current;
+        if (alive.current) setStatus("saving");
+        try {
+          const out = await client.call("draft-save", { body: { id: draftId.current, artifact_id: artifactId, ...snapshot } });
+          draftId.current = out.id;
+          if (rev > savedRevision.current) savedRevision.current = rev;
+          if (alive.current) {
+            setError(null);
+            setStatus(revision.current > savedRevision.current ? "saving" : "saved");
+          }
+        } catch (e) {
+          if (alive.current) {
+            setError(e);
+            setStatus("error");
+          }
+          throw e;
+        }
+      };
+      const next = chain.current.then(run);
+      chain.current = next.catch(() => undefined);
+      return next;
+    },
+    [client, artifactId],
+  );
 
   const change = useCallback(
     (patch: Partial<DraftContent>) => {
       latest.current = { ...latest.current, ...patch };
+      revision.current += 1;
       setContent(latest.current);
       clearTimeout(pending.current);
       pending.current = setTimeout(() => {
         pending.current = undefined;
-        void save().catch(() => undefined);
+        void persist().catch(() => undefined);
       }, SAVE_AFTER_MS);
     },
-    [save],
+    [persist],
   );
 
-  /** Saves a change still waiting for its moment, e.g. when you leave the editor (it stays a draft). */
+  /** Saves a change still waiting for its moment or in flight, e.g. when you leave the editor. */
   const flush = useCallback(async () => {
-    if (pending.current === undefined) return;
     clearTimeout(pending.current);
     pending.current = undefined;
-    await save();
-  }, [save]);
+    await persist();
+  }, [persist]);
 
   /** Saves what's there (with a title) and publishes it as the next version. */
   const publish = useCallback(async () => {
-    if (!latest.current.title.trim()) latest.current = { ...latest.current, title: "Untitled canvas" };
-    await save();
-    // save() set the id, or threw.
+    if (!latest.current.title.trim()) {
+      latest.current = { ...latest.current, title: "Untitled canvas" };
+      revision.current += 1;
+      if (alive.current) setContent(latest.current);
+    }
+    clearTimeout(pending.current);
+    pending.current = undefined;
+    await persist(true);
+    // persist() set the id, or threw.
     return client.call("draft-publish", { params: { id: draftId.current ?? "" } });
-  }, [client, save]);
+  }, [client, persist]);
 
   /** Throws the draft away; the published canvas stays as it is. */
   const discard = useCallback(async () => {
     clearTimeout(pending.current);
     pending.current = undefined;
+    await chain.current;
     if (draftId.current) await client.call("draft-discard", { params: { id: draftId.current } });
     draftId.current = undefined;
+    savedRevision.current = revision.current;
   }, [client]);
+
+  const flushRef = useRef(flush);
+  flushRef.current = flush;
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      void flushRef.current().catch(() => undefined);
+    };
+  }, []);
 
   return { content, status, error, change, flush, publish, discard, hasDraft: () => !!draftId.current };
 }

@@ -38,7 +38,8 @@ export default function SharedPage() {
       <PageHeader crumbs={[{ label: "Shared with you" }]} />
       <div className="set">
         <h1>Shared with you</h1>
-        <ErrorText error={error ?? undo.error} />
+        <ErrorText error={error} onRetry={load} />
+        <ErrorText error={undo.error} />
         {last && (
           <p className="notice" role="status">
             Answered.{" "}

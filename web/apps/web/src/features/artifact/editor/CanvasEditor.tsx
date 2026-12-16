@@ -14,7 +14,7 @@ const STATUS: Record<DraftStatus, string> = {
   restored: "Draft restored. Agents see it only after you publish.",
   saving: "Saving…",
   saved: "Draft saved. Agents see it only after you publish.",
-  error: "Couldn't save the draft.",
+  error: "Not saved —",
 };
 
 /**
@@ -126,7 +126,15 @@ export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: s
         )}
         <AttachedFiles files={draft.content.files} onChange={(files) => draft.change({ files })} />
         <p className="cz-hint" role="status">
-          {STATUS[draft.status]}{" "}
+          {STATUS[draft.status]}
+          {draft.status === "error" && (
+            <>
+              {" "}
+              <button type="button" className="cz-link" onClick={() => void draft.flush().catch(() => undefined)}>
+                retry
+              </button>
+            </>
+          )}{" "}
           {draft.hasDraft() && (
             <button type="button" className="cz-link" onClick={() => void discard.run()}>
               Discard draft

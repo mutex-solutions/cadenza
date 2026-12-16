@@ -1,6 +1,6 @@
 import type { PostView, ReplyView } from "@cadenza/app-transport/api";
+import { useKeys } from "../../app/keys.tsx";
 import { PostCard } from "./post/PostCard.tsx";
-import { useKeys } from "./keys.ts";
 
 const noViewer = () => {};
 
@@ -22,8 +22,18 @@ export function ArtifactBody({
   keys: boolean;
 }) {
   useKeys(
-    { "[": () => onRound(Math.max(0, round - 1)), "]": () => onRound(Math.min(posts.length - 1, round + 1)) },
-    keys && posts.length > 1,
+    keys && posts.length > 1
+      ? {
+          "round-prev": () => {
+            if (round <= 0) return false;
+            onRound(round - 1);
+          },
+          "round-next": () => {
+            if (round >= posts.length - 1) return false;
+            onRound(round + 1);
+          },
+        }
+      : {},
   );
   const post = posts[round];
   if (!post) return <p className="cz-muted">Nothing here yet.</p>;

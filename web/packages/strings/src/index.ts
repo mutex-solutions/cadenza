@@ -12,6 +12,13 @@ export const S = {
     notFound: (path: string) => `There's no page at ${path}.`,
     goLibrary: "Go to the library",
   },
+  artifact: {
+    askForChanges: "Ask for changes",
+  },
+  signin: {
+    title: "Sign in",
+    submit: "Sign in",
+  },
   library: {
     title: "Library",
     search: "Find an artifact",

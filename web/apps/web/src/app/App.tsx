@@ -92,10 +92,12 @@ function SignedIn() {
   useEffect(() => {
     services.unauthorized.handler = () => {
       remember(false);
+      services.library.stop();
+      void sync.clear();
       setAuth("login");
     };
     void check();
-  }, [check, services]);
+  }, [check, services, sync]);
 
   useEffect(() => {
     if (auth !== "in") return;
@@ -142,16 +144,22 @@ function SignedIn() {
       );
     case "app":
       return (
-        <AppConsent
-          go={(u) => location.assign(u)}
-          onCancel={() => {
-            history.replaceState(null, "", "/");
-            setAuth("in");
-          }}
-        />
+        <div className="legacy">
+          <AppConsent
+            go={(u) => location.assign(u)}
+            onCancel={() => {
+              history.replaceState(null, "", "/");
+              setAuth("in");
+            }}
+          />
+        </div>
       );
     case "login":
-      return location.pathname === "/signin/email" ? <EmailLinkPage onDone={signedIn} /> : <SigninPage onDone={signedIn} />;
+      return (
+        <div className="legacy">
+          {location.pathname === "/signin/email" ? <EmailLinkPage onDone={signedIn} /> : <SigninPage onDone={signedIn} />}
+        </div>
+      );
     case "error":
       return (
         <div className="legacy auth card">

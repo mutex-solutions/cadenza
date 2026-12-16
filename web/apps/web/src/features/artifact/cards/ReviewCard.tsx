@@ -1,30 +1,39 @@
 import { useState } from "react";
 import { agoText } from "@cadenza/app-state";
+import { S } from "@cadenza/strings";
 import type { QuestionView } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
+import { useKeys } from "../../../app/keys.tsx";
 import { useServices } from "../../../app/services.tsx";
 import { Html } from "../post/Html.tsx";
-import { useKeys } from "../keys.ts";
 import type { Notify } from "../notify.ts";
 import { WriteDialog } from "../WriteDialog.tsx";
 
 /**
  * The agent asked for your OK (cadenza post --review, R32): Approve (a) or
- * Change… (c), which asks what should change. Both have Undo.
+ * Ask for changes (c), which asks what should change. Both have Undo.
  */
 export function ReviewCard({ q, agent, keys, notify }: { q: QuestionView; agent: string; keys: boolean; notify: Notify }) {
   const { client } = useServices();
   const [changing, setChanging] = useState(false);
 
-  const answer = useAction(async (verdict: "approve" | "request_changes", text?: string) => {
+  const submit = async (verdict: "approve" | "request_changes", text?: string) => {
     const out = await client.call("answer", { params: { id: q.id }, body: { verdict, text } });
     notify.done(verdict === "approve" ? `Approved. Sent to ${agent}` : "Sent: what should change", async () => {
       await client.call("reply-take-back", { params: { id: out.reply } });
       notify.changed();
     });
-  });
+  };
+  const answer = useAction((verdict: "approve" | "request_changes", text?: string) => submit(verdict, text));
 
-  useKeys({ a: () => void answer.run("approve"), c: () => setChanging(true) }, keys && !changing);
+  useKeys(
+    keys && !changing
+      ? {
+          approve: () => void answer.run("approve"),
+          comment: () => setChanging(true),
+        }
+      : {},
+  );
 
   return (
     <section className="cz-ask" aria-label={`${agent} wants your OK`} id={`ask-${q.id}`}>
@@ -35,7 +44,7 @@ export function ReviewCard({ q, agent, keys, notify }: { q: QuestionView; agent:
       <Html className="cz-ask-q" html={q.text_html} />
       <div className="cz-send two">
         <button type="button" className="cz-btn" onClick={() => setChanging(true)} disabled={answer.busy} aria-keyshortcuts="c">
-          Change…
+          {S.artifact.askForChanges}
         </button>
         <button
           type="button"
@@ -56,7 +65,7 @@ export function ReviewCard({ q, agent, keys, notify }: { q: QuestionView; agent:
           action="Send"
           onClose={() => setChanging(false)}
           onSend={async (text) => {
-            await answer.run("request_changes", text);
+            await submit("request_changes", text);
             setChanging(false);
           }}
         />
