@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "r
 import { BackHandler, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
+import * as WebBrowser from "expo-web-browser";
 import { Home } from "./src/app/Home";
 import { ShellContext, useShell, type Shell } from "./src/app/shell";
 import { useIncoming } from "./src/app/useIncoming";
@@ -11,7 +12,8 @@ import { SettingsScreen } from "./src/features/settings/SettingsScreen";
 import { SignInScreen } from "./src/features/sources/SignInScreen";
 import { SourcesScreen } from "./src/features/sources/SourcesScreen";
 import type { PendingUpload } from "./src/features/upload/UploadSheet";
-import { navReducer } from "./src/lib/nav";
+import { navReducer, sourceForNotification } from "./src/lib/nav";
+import { relayServerOf, type DeviceRegistration } from "./src/lib/pushRegistration";
 import { createSourceStore } from "./src/lib/sourceStore";
 import { useAppearance } from "./src/native/appearance";
 import { secureStore } from "./src/native/secureStore";
@@ -91,10 +93,38 @@ function Screens(props: { stack: ReturnType<typeof navReducer> }) {
     onLink: (t) => void links.open(t),
     onFiles: (files) => setUpload({ files }),
     onNotification: (t) => {
-      const s = t.origin ? list.find((x) => new URL(x.url).origin === t.origin) : list[0];
-      if (!s) return;
-      if (t.shared) nav({ type: "reset", screen: { name: "library" } });
-      else if (t.id) nav({ type: "open", source: s.id, id: t.id });
+      if (t.settings) {
+        nav({ type: "reset", screen: { name: "settings" } });
+        return;
+      }
+      const open = (s: (typeof list)[number] | undefined) => {
+        if (!s) return;
+        if (t.shared) void WebBrowser.openBrowserAsync(new URL("/shared", s.url).toString());
+        else if (t.id) nav({ type: "open", source: s.id, id: t.id });
+      };
+      if (t.origin || !t.server) {
+        open(sourceForNotification(list, t, new Map()));
+        return;
+      }
+      // A relay push names its server by the relay id this phone stored with the source's push route;
+      // if that id hasn't been backfilled yet, push-config supplies it without re-minting the handle.
+      void Promise.all(
+        list.map(async (s) => {
+          const conn = sources.conns[s.id];
+          const devices = {
+            get: () => sourceStore.getDevice(s.id),
+            set: (registration: DeviceRegistration) => sourceStore.setDevice(s.id, registration),
+            clear: () => sourceStore.clearDevice(s.id),
+          };
+          const server = conn ? await relayServerOf(conn.client, devices).catch(() => undefined) : undefined;
+          return [s.id, server] as const;
+        }),
+      )
+        .then((pairs) => {
+          const map = new Map(pairs.filter((pair): pair is readonly [string, string] => typeof pair[1] === "string"));
+          open(sourceForNotification(list, t, map));
+        })
+        .catch(() => open(undefined));
     },
   });
 

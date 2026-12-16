@@ -5,6 +5,7 @@ import {
   enablePushNotifications,
   ensurePushRegistration,
   needsRenewal,
+  relayServerOf,
   type DeviceRegistration,
   type PushRegistrationDeps,
 } from "./pushRegistration";
@@ -113,7 +114,13 @@ describe("ensurePushRegistration", () => {
 
     const out = await ensurePushRegistration(s.d);
 
-    expect(out).toEqual({ deviceId: "d-new", route: "relay", registeredAt: now, expiresAt: now + RELAY_HANDLE_TTL_MS });
+    expect(out).toEqual({
+      deviceId: "d-new",
+      route: "relay",
+      relayServer: SERVER,
+      registeredAt: now,
+      expiresAt: now + RELAY_HANDLE_TTL_MS,
+    });
     expect(s.mem.set).toHaveBeenCalledWith(out);
     expect(s.fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = s.fetchMock.mock.calls[0]!;
@@ -128,10 +135,29 @@ describe("ensurePushRegistration", () => {
     expect(paramsOf(s.calls, "device-remove")).toEqual({ id: "d-old" });
   });
 
-  it("does not re-mint a fresh relay registration", async () => {
+  it("backfills the relay server id on a fresh registration without re-minting the handle", async () => {
     const saved: DeviceRegistration = {
       deviceId: "d-old",
       route: "relay",
+      registeredAt: T0,
+      expiresAt: T0 + RELAY_HANDLE_TTL_MS,
+    };
+    const s = setup({ saved, now: T0 + 1000, answers: { "push-config": CFG, devices: activeDevice("d-old") } });
+
+    const out = await ensurePushRegistration(s.d);
+
+    expect(out).toEqual({ ...saved, relayServer: SERVER });
+    expect(s.mem.set).toHaveBeenCalledWith({ ...saved, relayServer: SERVER });
+    expect(s.fetchMock).not.toHaveBeenCalled();
+    expect(bodyOf(s.calls, "device-register")).toBeUndefined();
+    expect(s.calls.map((c) => c.name)).toEqual(["devices", "push-config"]);
+  });
+
+  it("does not re-mint or reload a fresh relay registration that already has its server id", async () => {
+    const saved: DeviceRegistration = {
+      deviceId: "d-old",
+      route: "relay",
+      relayServer: SERVER,
       registeredAt: T0,
       expiresAt: T0 + RELAY_HANDLE_TTL_MS,
     };
@@ -143,6 +169,21 @@ describe("ensurePushRegistration", () => {
     expect(s.fetchMock).not.toHaveBeenCalled();
     expect(s.mem.set).not.toHaveBeenCalled();
     expect(s.calls.map((c) => c.name)).toEqual(["devices"]);
+  });
+
+  it("resolves a missing relay server id from push-config for a tap arriving before backfill", async () => {
+    const saved: DeviceRegistration = {
+      deviceId: "d-old",
+      route: "relay",
+      registeredAt: T0,
+      expiresAt: T0 + RELAY_HANDLE_TTL_MS,
+    };
+    const s = setup({ saved, answers: { "push-config": CFG } });
+
+    expect(await relayServerOf(s.d.client, s.d.devices)).toBe(SERVER);
+    expect(s.mem.set).toHaveBeenCalledWith({ ...saved, relayServer: SERVER });
+    expect(s.fetchMock).not.toHaveBeenCalled();
+    expect(bodyOf(s.calls, "device-register")).toBeUndefined();
   });
 
   it("re-mints when the server reports the device gone after a 410", async () => {
@@ -178,7 +219,13 @@ describe("ensurePushRegistration", () => {
 
     const out = await ensurePushRegistration(s.d);
 
-    expect(out).toEqual({ deviceId: "d-new", route: "relay", registeredAt: T0 + 1000, expiresAt: T0 + 1000 + RELAY_HANDLE_TTL_MS });
+    expect(out).toEqual({
+      deviceId: "d-new",
+      route: "relay",
+      relayServer: SERVER,
+      registeredAt: T0 + 1000,
+      expiresAt: T0 + 1000 + RELAY_HANDLE_TTL_MS,
+    });
     expect(s.fetchMock).toHaveBeenCalledTimes(1);
     expect(paramsOf(s.calls, "device-remove")).toEqual({ id: "d-old" });
   });
@@ -191,7 +238,13 @@ describe("ensurePushRegistration", () => {
 
     const out = await ensurePushRegistration(s.d);
 
-    expect(out).toEqual({ deviceId: "d-new", route: "relay", registeredAt: T0, expiresAt: T0 + RELAY_HANDLE_TTL_MS });
+    expect(out).toEqual({
+      deviceId: "d-new",
+      route: "relay",
+      relayServer: SERVER,
+      registeredAt: T0,
+      expiresAt: T0 + RELAY_HANDLE_TTL_MS,
+    });
     expect(s.fetchMock).toHaveBeenCalledTimes(1);
     expect(paramsOf(s.calls, "device-remove")).toEqual({ id: "d-old" });
   });
@@ -237,7 +290,13 @@ describe("enablePushNotifications", () => {
 
     const out = await enablePushNotifications(s.d);
 
-    expect(out).toEqual({ deviceId: "d-new", route: "relay", registeredAt: T0, expiresAt: T0 + RELAY_HANDLE_TTL_MS });
+    expect(out).toEqual({
+      deviceId: "d-new",
+      route: "relay",
+      relayServer: SERVER,
+      registeredAt: T0,
+      expiresAt: T0 + RELAY_HANDLE_TTL_MS,
+    });
     expect(s.mem.set).toHaveBeenCalledWith(out);
     expect(s.d.askPermission).toHaveBeenCalledTimes(1);
     expect(bodyOf(s.calls, "device-register")).toEqual({
