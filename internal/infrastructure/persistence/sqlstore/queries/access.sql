@@ -64,6 +64,9 @@ SELECT * FROM pairings WHERE id = sqlc.arg(id);
 -- name: GetPendingPairingByCode :one
 SELECT * FROM pairings WHERE code = sqlc.arg(code) AND status = 'pending' ORDER BY created_at DESC LIMIT 1;
 
+-- name: ListPendingPairings :many
+SELECT * FROM pairings WHERE status = 'pending' AND expires_at > sqlc.arg(now) ORDER BY created_at, id;
+
 -- name: UpdatePairing :execrows
 -- Moves a pairing on from the status it was read with; none if it moved on
 -- meanwhile, so two approvals or claims of one pairing can't both win.

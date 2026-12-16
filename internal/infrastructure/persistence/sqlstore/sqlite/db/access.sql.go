@@ -464,6 +464,44 @@ func (q *Queries) ListMachines(ctx context.Context, ownerID string) ([]ListMachi
 	return items, nil
 }
 
+const listPendingPairings = `-- name: ListPendingPairings :many
+SELECT id, code, secret_hash, hostname, status, owner_id, machine_id, machine_name, created_at, expires_at FROM pairings WHERE status = 'pending' AND expires_at > ?1 ORDER BY created_at, id
+`
+
+func (q *Queries) ListPendingPairings(ctx context.Context, now int64) ([]Pairing, error) {
+	rows, err := q.db.QueryContext(ctx, listPendingPairings, now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Pairing{}
+	for rows.Next() {
+		var i Pairing
+		if err := rows.Scan(
+			&i.ID,
+			&i.Code,
+			&i.SecretHash,
+			&i.Hostname,
+			&i.Status,
+			&i.OwnerID,
+			&i.MachineID,
+			&i.MachineName,
+			&i.CreatedAt,
+			&i.ExpiresAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const rekeyAgentSession = `-- name: RekeyAgentSession :execrows
 UPDATE agent_sessions SET key_hash = ?1, last_used_at = ?2,
   cwd = CASE WHEN CAST(?3 AS TEXT) = '' THEN cwd ELSE CAST(?3 AS TEXT) END,

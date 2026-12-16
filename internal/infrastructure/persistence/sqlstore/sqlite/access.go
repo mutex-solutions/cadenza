@@ -151,6 +151,18 @@ func (r *repo) GetPendingPairingByCode(ctx context.Context, code string) (*acces
 	return toPairing(p), nil
 }
 
+func (r *repo) ListPendingPairings(ctx context.Context, now time.Time) ([]accessdomain.Pairing, error) {
+	rows, err := r.q.ListPendingPairings(ctx, ms(now))
+	if err != nil {
+		return nil, wrap(err, "list pending pairings")
+	}
+	out := make([]accessdomain.Pairing, 0, len(rows))
+	for _, p := range rows {
+		out = append(out, *toPairing(p))
+	}
+	return out, nil
+}
+
 func (r *repo) UpdatePairing(ctx context.Context, p *accessdomain.Pairing, from string) error {
 	n, err := r.q.UpdatePairing(ctx, db.UpdatePairingParams{ID: p.ID, Status: p.Status, OwnerID: string(p.Owner),
 		MachineID: p.MachineID, MachineName: p.MachineName, FromStatus: from})

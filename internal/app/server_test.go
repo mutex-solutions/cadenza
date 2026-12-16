@@ -68,7 +68,7 @@ func TestLoadConfigValidation(t *testing.T) {
 func newServer(t *testing.T) *Server {
 	t.Helper()
 	dir := t.TempDir()
-	cfg, err := LoadConfig(env(map[string]string{"CADENZA_DATA_DIR": dir}))
+	cfg, err := LoadConfig(env(map[string]string{"CADENZA_DATA_DIR": dir, "CADENZA_DISCOVERY": "off"}))
 	if err != nil {
 		t.Fatal(err)
 	}

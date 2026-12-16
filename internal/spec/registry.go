@@ -63,6 +63,8 @@ var Endpoints = append([]Endpoint{
 	{Name: "pair-approve", Method: "POST", Path: "/v1/pair/approve", Auth: AuthOwner, Guard: GuardOwnerOnly,
 		Summary: "Approve a pairing code and name the machine.",
 		Input:   PairApproveInput{}, Output: PairApproveOutput{}},
+	{Name: "discover-pending", Method: "GET", Path: "/v1/discover/pending", Auth: AuthOwner, Guard: GuardAdmin,
+		Summary: "Machines waiting for pairing approval on this server.", Output: PendingPairingList{}},
 	{Name: "session-key", Method: "POST", Path: "/v1/sessions", Auth: AuthMachine, Guard: GuardMachineKey,
 		Summary: "Get a key for one agent session.",
 		Input:   SessionKeyInput{}, Output: SessionKeyOutput{}},

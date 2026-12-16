@@ -1,6 +1,9 @@
 package app
 
 import (
+	"os"
+	"strings"
+
 	"github.com/google/wire"
 
 	"github.com/mutex-solutions/cadenza/internal/adapters"
@@ -25,12 +28,27 @@ var ProviderSet = wire.NewSet(
 )
 
 func infrastructureSettings(c Config, v Version) infrastructure.Settings {
-	return infrastructure.Settings{Version: string(v), Database: c.Database, PublicURL: c.PublicURL, BlobDir: c.BlobDir(),
+	return infrastructure.Settings{Version: string(v), Database: c.Database, PublicURL: c.PublicURL, Addr: c.Addr,
+		Discovery: c.Discovery, ServerName: discoveryName(), Mode: c.mode(), BlobDir: c.BlobDir(),
 		S3: infrastructure.S3Settings{Endpoint: c.S3.Endpoint, PublicEndpoint: c.S3.PublicEndpoint, Region: c.S3.Region,
 			Bucket: c.S3.Bucket, AccessKey: c.S3.AccessKey, SecretKey: c.S3.SecretKey, Checksum: c.S3.Checksum},
 		VAPIDSubject: c.VAPIDSubject, ExpoEnabled: c.ExpoEnabled, ExpoAccessToken: c.ExpoAccessToken,
 		FCMServiceAccount: c.FCMServiceAccount, PushRelay: c.PushRelay, WebPushServices: c.WebPushServices, SMTPURL: c.Accounts.SMTPURL, SMTPFrom: c.Accounts.SMTPFrom,
 		SSOAllowHTTP: c.SSOAllowHTTP, SSOAllowLoopback: c.SSOAllowLoopback, ShareHostsLoopback: c.ShareHostsLoopback}
+}
+
+// discoveryName is the display name LAN peers see: the computer's host name,
+// or the product name when it cannot be read.
+func discoveryName() string {
+	host, err := os.Hostname()
+	if err != nil || strings.TrimSpace(host) == "" {
+		return "Cadenza"
+	}
+	name := []rune(strings.TrimSpace(host))
+	if len(name) > 120 {
+		name = name[:120]
+	}
+	return string(name)
 }
 
 func usecaseSettings(c Config) usecase.Settings {

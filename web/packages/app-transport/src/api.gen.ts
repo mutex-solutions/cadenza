@@ -802,6 +802,18 @@ export interface PendingDeviceList {
   requests: PendingDevice[];
 }
 
+export interface PendingPairing {
+  id: string;
+  code: string;
+  name: string;
+  hostname: string;
+  expires_at: number;
+}
+
+export interface PendingPairingList {
+  pending: PendingPairing[];
+}
+
 export interface PeopleInput {
   handle?: string;
   name?: string;
@@ -1425,6 +1437,7 @@ export const endpoints = {
   "pair-start": { method: "POST", path: "/v1/pair", auth: "none", summary: "Start pairing a machine; returns a code to type into the app." },
   "pair-poll": { method: "POST", path: "/v1/pair/{id}/poll", auth: "none", summary: "Check whether the owner approved the pairing; returns the machine key once." },
   "pair-approve": { method: "POST", path: "/v1/pair/approve", auth: "owner", summary: "Approve a pairing code and name the machine." },
+  "discover-pending": { method: "GET", path: "/v1/discover/pending", auth: "owner", summary: "Machines waiting for pairing approval on this server." },
   "session-key": { method: "POST", path: "/v1/sessions", auth: "machine", summary: "Get a key for one agent session." },
   "trusted-device-request": { method: "POST", path: "/v1/trusted-devices/requests", auth: "none", summary: "Ask to connect a new phone or browser (Local mode); returns a code to approve on a trusted device." },
   "trusted-device-poll": { method: "POST", path: "/v1/trusted-devices/requests/{id}/poll", auth: "none", summary: "Check whether the device was approved; returns its sign-in once." },
@@ -1597,6 +1610,7 @@ export interface EndpointTypes {
   "pair-start": { input: PairStartInput; output: PairStartOutput };
   "pair-poll": { input: PairPollInput; output: PairPollOutput };
   "pair-approve": { input: PairApproveInput; output: PairApproveOutput };
+  "discover-pending": { input: void; output: PendingPairingList };
   "session-key": { input: SessionKeyInput; output: SessionKeyOutput };
   "trusted-device-request": { input: DeviceRequestInput; output: DeviceRequestOutput };
   "trusted-device-poll": { input: DevicePollInput; output: DevicePollOutput };

@@ -48,6 +48,9 @@ func (a *API) pairingRoutes() map[string]handler {
 			}
 			return ok(w, specmap.PairApproveOutputToSpec(out))
 		},
+		"discover-pending": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
+			return respond(w)(specmap.Result(specmap.PendingPairingListToSpec)(a.d.Access.PendingPairings(r.Context())))
+		},
 		"session-key": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			var in spec.SessionKeyInput
 			if err := decode(r, &in); err != nil {

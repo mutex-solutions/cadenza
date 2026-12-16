@@ -258,6 +258,28 @@ func (s *Service) PairStart(ctx context.Context, hostname string) (PairStartOutp
 	return PairStartOutput{PairID: p.ID, Code: p.Code, Secret: secret, Expires: kernel.Millis(p.ExpiresAt)}, nil
 }
 
+// PendingPairings lists the machines waiting for approval whose codes have
+// not expired. This is the only place pairing codes are read in bulk; they
+// never go on the local network.
+func (s *Service) PendingPairings(ctx context.Context) (PendingPairingList, error) {
+	rows, err := s.store.ListPendingPairings(ctx, s.clock.Now())
+	if err != nil {
+		return PendingPairingList{}, err
+	}
+	out := PendingPairingList{Pending: make([]PendingPairing, 0, len(rows))}
+	for _, p := range rows {
+		// A pending pairing stores one suggested name in Hostname; Name carries
+		// it too until approval sets the final machine name.
+		name := p.MachineName
+		if name == "" {
+			name = p.Hostname
+		}
+		out.Pending = append(out.Pending, PendingPairing{ID: p.ID, Code: p.Code, Name: name, Hostname: p.Hostname,
+			ExpiresAt: kernel.Millis(p.ExpiresAt)})
+	}
+	return out, nil
+}
+
 // PairApprove is the owner accepting a code typed into the app.
 func (s *Service) PairApprove(ctx context.Context, owner kernel.OwnerID, code, name string) (PairApproveOutput, error) {
 	code = accessdomain.NormalizeCode(code)
