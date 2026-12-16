@@ -47,9 +47,11 @@ var Actions = map[string]Latency{
 	"account-reports": ms(1, 3, 8),
 	"admin-log":       ms(1, 3, 8),
 	// Admins' numbers: counts and sums over every artifact and file.
-	"usage":         ms(5, 10, 20),
-	"accounts":      ms(10, 20, 40),
-	"upload":        ms(1, 3, 8),
+	"usage":    ms(5, 10, 20),
+	"accounts": ms(10, 20, 40),
+	// POST /v1/uploads signs the upload and records the grant: about 1.2 ms
+	// since the upload proof (v0.2), so 1 ms left no room for CI noise.
+	"upload":        ms(2, 4, 10),
 	"responses-ack": ms(1, 3, 8),
 	// Who can read what. An agent's reads pay for the permission check (one
 	// query for the whole list), so these stay as cheap as the reads above.
