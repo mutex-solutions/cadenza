@@ -21,6 +21,9 @@ const (
 	KindInternal     Kind = "internal"     // a bug
 )
 
+// Kinds is every error kind, in the order the error reference lists them.
+var Kinds = []Kind{KindInvalid, KindNotFound, KindConflict, KindUnauthorized, KindForbidden, KindUnavailable, KindOutdated, KindInternal}
+
 // Error is the one error type that crosses package boundaries. Msg is safe to
 // show to agents and users. Fix, when set, is the exact correction.
 type Error struct {

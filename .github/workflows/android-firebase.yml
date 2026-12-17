@@ -5,7 +5,7 @@ name: Android to Firebase App Distribution
 # "App Tester" app). Runs after the Release workflow succeeds for a version tag,
 # and by hand. Pull requests that touch this workflow build and sign the APK
 # but do not send it. A rejected tag never distributes.
-# Needs the secrets listed in docs/android-firebase-setup.md; without them it
+# Needs the secrets listed in docs/maintainers/android-firebase-setup.md; without them it
 # stops with a notice instead of failing. Google Cloud access uses Workload
 # Identity Federation from this GitHub Actions job: no service account key
 # secret is stored.
@@ -54,9 +54,9 @@ jobs:
       - name: Check the secrets are set
         run: |
           if [ "$HAS_KEY" != "true" ]; then
-            echo "::notice::The upload key secrets are not set; skipping. See docs/android-firebase-setup.md."
+            echo "::notice::The upload key secrets are not set; skipping. See docs/maintainers/android-firebase-setup.md."
           elif [ "$DISTRIBUTE" = "true" ] && [ "$HAS_FIREBASE" != "true" ]; then
-            echo "::notice::Firebase secrets are not set; building only. See docs/android-firebase-setup.md."
+            echo "::notice::Firebase secrets are not set; building only. See docs/maintainers/android-firebase-setup.md."
           fi
 
       - name: Check out the default branch for the tag check

@@ -8,7 +8,7 @@ people will run it. Needs Linux or macOS with Go, Node and pnpm (as for `make we
 |---|---|---|
 | Local | `scripts/modes/local.sh` | `bin/cadenza-server` in Local mode on SQLite, the web app embedded, port 18480 |
 | Self-hosted Public | `scripts/modes/public.sh` | `bin/cadenza-server` in Public mode on Postgres, with Keycloak (company SSO) and Mailpit (email) in Docker, port 18490 |
-| Hosted rehearsal | `scripts/modes/hosted.sh` | [`deploy/local-hosted`](../deploy/local-hosted/README.md): web app and API on two HTTPS hosts, Postgres, terms set, port 9443 |
+| Hosted rehearsal | `scripts/modes/hosted.sh` | [`deploy/local-hosted`](../../deploy/local-hosted/README.md): web app and API on two HTTPS hosts, Postgres, terms set, port 9443 |
 
 Each script builds what it needs (`make web build`, or the Docker images for hosted; `CADENZA_MODES_PREBUILT=1`
 reuses `bin/`), starts the stack, seeds it and prints the addresses. It never prints a secret: passwords and tokens
@@ -55,7 +55,7 @@ Everything lives under `~/.cache/cadenza-build/modes/<mode>/` (`CADENZA_MODES_DI
 
 Nothing is added to your system's trust store for hosted: the scripts hand the CA to curl (`--cacert`), Node
 (`NODE_EXTRA_CA_CERTS`) and the CLI (`SSL_CERT_FILE`), and Playwright ignores certificate errors in this mode. To
-use the hosted stack in your own browser, trust the CA as [deploy/local-hosted](../deploy/local-hosted/README.md)
+use the hosted stack in your own browser, trust the CA as [deploy/local-hosted](../../deploy/local-hosted/README.md)
 explains.
 
 ## Smoke flows

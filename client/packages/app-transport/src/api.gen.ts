@@ -511,6 +511,10 @@ export interface ImportOutput {
   files: number;
 }
 
+export interface ImportQuery {
+  account?: string;
+}
+
 export interface IncomingCopy {
   audience: string;
   to?: string;
@@ -1777,6 +1781,7 @@ export interface EndpointTypes {
 export interface EndpointQueries {
   "link-resolve": LinkQuery;
   "library": LibraryQuery;
+  "account-import": ImportQuery;
   "shared": SharedQuery;
 }
 

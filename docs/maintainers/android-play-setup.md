@@ -104,7 +104,7 @@ with. With Play App Signing that is Google's key, not your upload key:
 1. Play Console → **Test and release → App integrity → App signing**: copy the **SHA-256 certificate
    fingerprint** of the *app signing key* (and of the upload key, if testers also install builds you sign).
 2. On the server for that domain set `CADENZA_ANDROID_CERT_SHA256` to them, comma separated (see
-   [self-hosting](self-hosting.md#configuration)). The fingerprints are public; they are not secrets.
+   [self-hosting](../reference/configuration.md)). The fingerprints are public; they are not secrets.
 3. Check: `adb shell pm verify-app-links --re-verify dev.cadenza.app`, then
    `adb shell pm get-app-links dev.cadenza.app` shows the domain as `verified`.
 

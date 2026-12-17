@@ -1,5 +1,7 @@
 package spec
 
+import "github.com/mutex-solutions/cadenza/internal/kernel"
+
 // Command is one `cadenza` subcommand. The CLI takes its usage, help and
 // flags from here, and the agent guide must mention every agent command, its
 // flags and its exit codes (R97), so a command changes in this file first.
@@ -53,6 +55,16 @@ const (
 	// the agent what stderr says".
 	ExitPlanBlocked = 2
 )
+
+// ExitOf is the exit code a command ends with on an error of kind k: the
+// server or a dependency being unreachable is ExitUnreachable, so the agent
+// decides for itself; any other error is ExitError.
+func ExitOf(k kernel.Kind) int {
+	if k == kernel.KindUnavailable {
+		return ExitUnreachable
+	}
+	return ExitError
+}
 
 // CommonExits are the exit codes every command can end with.
 var CommonExits = []ExitCode{

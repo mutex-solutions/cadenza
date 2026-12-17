@@ -12,9 +12,10 @@ import "./accounts.css";
 /**
  * The Settings sections for modes and accounts (ADR-0011): Server mode for
  * everyone (changed by admins), Accounts, Invites and Reports for admins,
- * and Data (export and import).
+ * and Data (export and import). onImported runs after an import, so the
+ * page can reload what it replaced.
  */
-export function AccountSettings() {
+export function AccountSettings({ onImported }: { onImported?: () => void }) {
   const { client } = useServices();
   const [me, setMe] = useState<Me | null>(null);
   const load = useCallback(() => {
@@ -29,7 +30,7 @@ export function AccountSettings() {
       {admin && <AccountList me={me} />}
       {admin && me.mode === "public" && <Invites />}
       {admin && <Reports />}
-      <DataSection />
+      <DataSection account={me.owner_id} onImported={onImported} />
     </div>
   );
 }

@@ -136,6 +136,40 @@ describe("Confirm", () => {
     expect(await screen.findByText("nope")).toBeTruthy();
     expect(screen.getByRole("dialog", { name: "Remove it?" })).toBeTruthy();
   });
+
+  it("can't be dismissed or run again while the action runs", async () => {
+    let finish!: () => void;
+    const onConfirm = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
+    render(<ConfirmDemo onConfirm={onConfirm} />);
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    const dialog = screen.getByRole("dialog", { name: "Remove it?" });
+    const run = within(dialog).getByRole("button", { name: "Remove" });
+    fireEvent.click(run);
+    fireEvent.click(run);
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+    const cancel = within(dialog).getByRole("button", { name: "Cancel" }) as HTMLButtonElement;
+    expect(cancel.disabled).toBe(true);
+    fireEvent.click(cancel);
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+    fireEvent.pointerDown(dialog.parentElement!);
+    expect(screen.getByRole("dialog", { name: "Remove it?" })).toBeTruthy();
+    await act(async () => finish());
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("can be cancelled again once a failed action has finished", async () => {
+    const onConfirm = vi.fn(async () => {
+      throw new Error("nope");
+    });
+    render(<ConfirmDemo onConfirm={onConfirm} />);
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    const dialog = screen.getByRole("dialog", { name: "Remove it?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
+    await screen.findByText("nope");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
 });
 
 describe("ErrorText", () => {

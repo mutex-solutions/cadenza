@@ -21,7 +21,7 @@ The server reads these environment variables and shows the links in the apps and
 | Variable | Meaning |
 |---|---|
 | `CADENZA_TERMS_URL` | Where the published terms live. |
-| `CADENZA_TERMS_VERSION` | The version people accept. Set together with `CADENZA_TERMS_URL`. The server records which version each account accepted and when. |
+| `CADENZA_TERMS_VERSION` | The version the owner accepts at first-run setup. Set together with `CADENZA_TERMS_URL`. The server records the owner's acceptance and when; accounts made later, by invite or company sign-in, aren't asked to accept. |
 | `CADENZA_PRIVACY_URL` | The published privacy policy. |
 | `CADENZA_SUPPORT_URL` | Where people ask for help. |
 | `CADENZA_STATUS_URL` | The status page. |

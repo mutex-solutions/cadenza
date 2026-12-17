@@ -19,8 +19,8 @@ type AccountsConfig struct {
 }
 
 // loadAccounts reads the accounts settings through get.
-func loadAccounts(get func(k, def string) string) (AccountsConfig, error) {
-	c := AccountsConfig{Mode: strings.ToLower(strings.TrimSpace(get("CADENZA_MODE", ""))), SMTPURL: get("CADENZA_SMTP_URL", ""), SMTPFrom: get("CADENZA_SMTP_FROM", "")}
+func loadAccounts(get func(string) string) (AccountsConfig, error) {
+	c := AccountsConfig{Mode: strings.ToLower(strings.TrimSpace(get("CADENZA_MODE"))), SMTPURL: get("CADENZA_SMTP_URL"), SMTPFrom: get("CADENZA_SMTP_FROM")}
 	if c.Mode != "" && !account.ValidMode(c.Mode) {
 		return c, fmt.Errorf("CADENZA_MODE must be local or public")
 	}
@@ -39,8 +39,8 @@ func loadAccounts(get func(k, def string) string) (AccountsConfig, error) {
 	return c, err
 }
 
-func nonNegative(get func(k, def string) string, key string) (int64, error) {
-	v := get(key, "0")
+func nonNegative(get func(string) string, key string) (int64, error) {
+	v := get(key)
 	n, err := strconv.ParseInt(v, 10, 64)
 	if err != nil || n < 0 {
 		return 0, fmt.Errorf("%s must be a whole number, 0 or more", key)

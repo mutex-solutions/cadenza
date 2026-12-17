@@ -107,7 +107,7 @@ a counter-notice and the waiting period), `close` (done, nothing more to do).
 
 ## Deploy
 
-Normally the [Deploy to hosted](../deploying-hosted.md) workflow runs after a successful release (or by hand with
+Normally the [Deploy to hosted](../maintainers/deploying-hosted.md) workflow runs after a successful release (or by hand with
 a tag): preflight, API first, then the web app. On the VM directly:
 
 ```sh

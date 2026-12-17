@@ -59,7 +59,7 @@ func rewrite(t *testing.T, in []byte, edit func(name string, b []byte) []byte) [
 
 func importInto(t *testing.T, e *testkit.Env, owner kernel.OwnerID, file []byte) error {
 	t.Helper()
-	_, err := e.Accounts.Import(ctx, owner, bytes.NewReader(file), int64(len(file)))
+	_, err := e.Accounts.Import(ctx, owner, "", bytes.NewReader(file), int64(len(file)))
 	return err
 }
 
@@ -263,7 +263,7 @@ func TestMissingFileExportImportsTheRest(t *testing.T) {
 	must(t, src.Accounts.Export(ctx, owner, &buf))
 	dst := testkit.New(t)
 	dest, _ := dst.Owner(t)
-	out, err := dst.Accounts.Import(ctx, dest, bytes.NewReader(buf.Bytes()), int64(buf.Len()))
+	out, err := dst.Accounts.Import(ctx, dest, "", bytes.NewReader(buf.Bytes()), int64(buf.Len()))
 	must(t, err)
 	if out.Artifacts != 1 || out.Files != 0 {
 		t.Fatalf("imported %+v", out)
@@ -294,7 +294,7 @@ func TestFailedImportLeavesNoBlobs(t *testing.T) {
 	must(t, err)
 	taken.ID = up.ArtifactID
 	must(t, dst.Store.Library().CreateThread(ctx, taken))
-	_, err = dst.Accounts.Import(ctx, owner, bytes.NewReader(buf.Bytes()), int64(buf.Len()))
+	_, err = dst.Accounts.Import(ctx, owner, "", bytes.NewReader(buf.Bytes()), int64(buf.Len()))
 	wantKind(t, err, kernel.KindConflict, "rows that do not fit")
 	if _, ok := dst.Blobs.Get(ref.SHA256); ok {
 		t.Fatal("a failed import left its file bytes behind")
@@ -346,7 +346,7 @@ func TestFailedImportKeepsABlobAnotherAccountHolds(t *testing.T) {
 	svc := account.NewService(account.Deps{Store: dst.Store.Account(), Settings: dst.Store.Settings(), Archive: archive,
 		Blobs: dst.Blobs, Sweeper: dropper, Renderer: testkit.Markdown{}, Clock: dst.Clock})
 	must(t, svc.Load(ctx))
-	_, err := svc.Import(ctx, owner, bytes.NewReader(buf.Bytes()), int64(buf.Len()))
+	_, err := svc.Import(ctx, owner, "", bytes.NewReader(buf.Bytes()), int64(buf.Len()))
 	wantKind(t, err, kernel.KindConflict, "rows that do not fit")
 	if !held {
 		t.Fatal("the other account never held the blob")

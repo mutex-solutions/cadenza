@@ -39,6 +39,7 @@ jobs:
       android: ${{ steps.areas.outputs.android }}
       e2e: ${{ steps.areas.outputs.e2e }}
       macos: ${{ steps.areas.outputs.macos }}
+      docs: ${{ steps.areas.outputs.docs }}
       flaky: ${{ steps.flaky.outputs.pattern }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -181,6 +182,26 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm -r typecheck
+
+  # The Markdown in docs/ and the README: every relative link and anchor
+  # resolves, pages name only commands, flags and variables the code has, and
+  # the generated reference (with reference.json) is current. A docs-only
+  # change skips the Go jobs, so these run here.
+  docs:
+    name: Docs (links, drift)
+    needs: changes
+    if: needs.changes.outputs.docs == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: make docs-check
 
   go-test:
     name: Go test -race (shard ${{ matrix.shard }})
@@ -553,7 +574,7 @@ jobs:
 
   ci-passed:
     name: CI passed
-    needs: [changes, lint-repo, lint-go, lint-web, go-test, go-macos, vulncheck, postgres, s3, keycloak, perf, build, docker, web, web-e2e, android-apk, ios, android-e2e]
+    needs: [changes, lint-repo, lint-go, lint-web, docs, go-test, go-macos, vulncheck, postgres, s3, keycloak, perf, build, docker, web, web-e2e, android-apk, ios, android-e2e]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

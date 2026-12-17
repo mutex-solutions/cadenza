@@ -105,6 +105,11 @@ export interface Client {
   url<N extends EndpointName>(name: N, params?: Record<string, string>, query?: CallOptions<N>["query"]): string;
   /** Headers that authenticate a request (Bearer mode only; empty for cookies). */
   authHeaders(): Record<string, string>;
+  /**
+   * Calls an endpoint whose body is a raw file rather than JSON (an account
+   * import's .zip), with the same credentials and CSRF value as `call`.
+   */
+  send<N extends EndpointName>(name: N, file: Blob, contentType: string, query?: CallOptions<N>["query"]): Promise<Output<N>>;
 }
 
 /**
@@ -154,6 +159,17 @@ function credentialsFor(baseUrl: string, token?: ClientOptions["token"]): Reques
   return baseUrl ? "include" : "same-origin";
 }
 
+/** What one call may pass: path params, a JSON body, a query and an abort signal. */
+interface CallParts {
+  params?: Record<string, string>;
+  body?: unknown;
+  query?: object;
+  signal?: AbortSignal;
+}
+
+/** One request as sent: the body already encoded, with its content type. */
+type RequestParts = Omit<CallParts, "body"> & { body?: BodyInit; contentType?: string };
+
 export function createClient(opts: ClientOptions = {}): Client {
   const baseUrl = (opts.baseUrl ?? "").replace(/\/+$/, "");
   const doFetch = opts.fetch ?? ((input: RequestInfo | URL, init?: RequestInit) => globalThis.fetch(input, init));
@@ -185,19 +201,16 @@ export function createClient(opts: ClientOptions = {}): Client {
   };
 
   async function call<N extends EndpointName>(name: N, ...args: CallArgs<N>): Promise<Output<N>> {
-    const o = (args[0] ?? {}) as {
-      params?: Record<string, string>;
-      body?: unknown;
-      query?: object;
-      signal?: AbortSignal;
-    };
+    const o = (args[0] ?? {}) as CallParts;
+    const json = endpoints[name].method !== "GET" && o.body !== undefined;
+    return request(name, { ...o, body: json ? JSON.stringify(o.body) : undefined, contentType: json ? "application/json" : undefined });
+  }
+
+  async function request<N extends EndpointName>(name: N, o: RequestParts): Promise<Output<N>> {
     const ep = endpoints[name];
     const headers: Record<string, string> = { Accept: "application/json", ...authHeaders() };
-    let body: string | undefined;
-    if (ep.method !== "GET" && o.body !== undefined) {
-      headers["Content-Type"] = "application/json";
-      body = JSON.stringify(o.body);
-    }
+    const body = o.body;
+    if (o.contentType) headers["Content-Type"] = o.contentType;
     const csrf = await csrfFor(name);
     if (csrf) headers[CSRF_HEADER] = csrf;
     let res: globalThis.Response;
@@ -230,5 +243,8 @@ export function createClient(opts: ClientOptions = {}): Client {
     return out;
   }
 
-  return { baseUrl, call, url: url as Client["url"], authHeaders };
+  const send = <N extends EndpointName>(name: N, file: Blob, contentType: string, query?: CallOptions<N>["query"]) =>
+    request<N>(name, { body: file, contentType, query });
+
+  return { baseUrl, call, url: url as Client["url"], authHeaders, send };
 }

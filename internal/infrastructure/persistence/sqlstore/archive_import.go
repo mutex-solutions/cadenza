@@ -18,7 +18,9 @@ const importChunk = 200
 // ImportRows writes an export's tables to owner's account in tx. Every row
 // gets the owner's id; machines and sessions arrive removed and revoked,
 // with no working key. Rows whose ids this server has already refuse the
-// whole import.
+// whole import. A setting the export doesn't carry (the source never changed
+// it from its default) resets the account's to the default too, so an import
+// always leaves the account with the export's settings.
 func ImportRows(ctx context.Context, tx *sql.Tx, d Dialect, owner kernel.OwnerID, tables []account.Table, now int64) error {
 	byName := map[string][]account.Row{}
 	for _, t := range tables {
@@ -30,11 +32,26 @@ func ImportRows(ctx context.Context, tx *sql.Tx, d Dialect, owner kernel.OwnerID
 	for _, t := range ArchiveTables {
 		rows := byName[t.Name]
 		if len(rows) == 0 {
+			if t.Replace {
+				if err := clearSetting(ctx, tx, d, t.Name, owner); err != nil {
+					return err
+				}
+			}
 			continue
 		}
 		if err := importTable(ctx, importTarget{tx: tx, d: d, owner: owner, now: now}, t, rows); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// clearSetting removes owner's row of a setting table: the setting is then
+// its default until a row is written.
+func clearSetting(ctx context.Context, tx *sql.Tx, d Dialect, table string, owner kernel.OwnerID) error {
+	del := "DELETE FROM " + table + " WHERE owner_id = " + placeholder(d, 1) //nolint:gosec // table comes from the fixed archive table list
+	if _, err := tx.ExecContext(ctx, del, string(owner)); err != nil {
+		return kernel.Internal(err, "import %s", table)
 	}
 	return nil
 }
@@ -73,9 +90,8 @@ func importTable(ctx context.Context, in importTarget, t ArchiveTable, rows []ac
 		}
 	}
 	if t.Replace {
-		del := "DELETE FROM " + t.Name + " WHERE owner_id = " + placeholder(d, 1) //nolint:gosec // t.Name comes from the fixed archive table list
-		if _, err := tx.ExecContext(ctx, del, string(owner)); err != nil {
-			return kernel.Internal(err, "import %s", t.Name)
+		if err := clearSetting(ctx, tx, d, t.Name, owner); err != nil {
+			return err
 		}
 	}
 	for _, r := range rows {

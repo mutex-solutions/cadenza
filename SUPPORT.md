@@ -2,11 +2,11 @@
 
 ## Documentation first
 
-- [Documentation index](docs/README.md) — start here.
-- [FAQ and troubleshooting](docs/faq.md) — setup token, pairing, notifications, storage, common errors.
-- [Self-hosting](docs/self-hosting.md), [backups](docs/backups.md), [limits](docs/limits.md).
+- [Documentation](https://mutex.solutions/docs/cadenza/) — start here. Until the site is live, read the docs [as they were before the move](https://github.com/mutex-solutions/cadenza/tree/b72c3df0cc3c1fced94b26912384d37eef299c06/docs).
+- [Troubleshooting](https://mutex.solutions/docs/cadenza/troubleshooting/) — setup token, pairing, notifications, storage, common errors.
+- [Deploy for yourself](https://mutex.solutions/docs/cadenza/self-host/deploy-for-yourself/), [backups](https://mutex.solutions/docs/cadenza/self-host/backups-and-restore/), [limits](https://mutex.solutions/docs/cadenza/reference/limits/).
 - [Setting up your agents](docs/agents/README.md) and the [agent guide](docs/cadenza.md).
-- [Public mode walkthrough](docs/self-hosting.md#public-mode-walkthrough) and [company SSO](docs/sso-keycloak.md).
+- [Deploy for a team](https://mutex.solutions/docs/cadenza/self-host/deploy-for-a-team/) and [company sign-in](https://mutex.solutions/docs/cadenza/self-host/company-sign-in/).
 
 ## Community support
 

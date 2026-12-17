@@ -1,4 +1,4 @@
-.PHONY: build install clean test test-postgres lint lint-go lint-dead lint-web lint-repo size-baseline fmt gen check bench bench-server web
+.PHONY: build install clean test test-postgres lint lint-go lint-dead lint-web lint-repo size-baseline fmt gen check bench bench-server web docs-check docs-screenshots
 
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -ldflags "-s -w -X main.Version=$(VERSION)"
@@ -81,6 +81,17 @@ bench:
 # Server benchmarks (docs/benchmarks.md): the quick tier, as CI runs it on a PR.
 bench-server:
 	go run $(GOTAGS) ./cmd/cadenza-bench run
+
+# Check docs/ and the README: relative links and anchors, names that match
+# the code, and the generated reference. CI's Docs job runs the same.
+docs-check:
+	go test ./cmd/cadenza-gen -run 'TestDocs|TestGeneratedFilesAreUpToDate'
+
+# Take the docs' web screenshots again from a seeded Local stack, into
+# DOCS_IMAGES (the company site's docs/images folder, or any other).
+DOCS_IMAGES ?= export/docs-for-web/images
+docs-screenshots:
+	./scripts/docs-screenshots.sh $(DOCS_IMAGES)
 
 # Build the web app and copy it into the server binary's embedded files.
 # The copy keeps only the .br and .gz of files the build compressed: the

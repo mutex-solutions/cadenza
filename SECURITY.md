@@ -30,7 +30,7 @@ it serves (`CADENZA_MIN_CLI_VERSION`, `CADENZA_MIN_APP_VERSION`); see [RELEASING
   authenticated owner/admin `GET /v1/discover/pending` call, which returns only pairings started from a private
   or loopback source (never in Public mode), and the web list is hidden for non-admins and flags duplicate
   names. Discovery never trusts or approves anything by itself; pairing still needs the owner's click. Set
-  `CADENZA_DISCOVERY=off` to disable it. See [docs/lan-discovery.md](docs/lan-discovery.md).
+  `CADENZA_DISCOVERY=off` to disable it. See [docs/maintainers/lan-discovery.md](docs/maintainers/lan-discovery.md).
 - **Private-address checks** (Local mode's "own network only" rule and the pairing origin above) trust the peer
   address and every forwarding header. A proxy that forwards without adding a header (for example Docker
   Desktop's userland proxy, where every client shows as `172.17.0.1`) makes every client look private; put a
@@ -41,7 +41,7 @@ it serves (`CADENZA_MIN_CLI_VERSION`, `CADENZA_MIN_APP_VERSION`); see [RELEASING
   in v0.1), per-artifact rules, Hidden, and explicit grants. Anything else it must ask for, and the owner approves
   in the app; a notification never approves. Hidden artifacts the agent has no covering grant or explicit rule for
   (and that are not its own work) look exactly like ids that don't exist. Every endpoint an agent can call declares
-  its guard, and a test fails if one doesn't. The rules: [docs/permissions.md](docs/permissions.md).
+  its guard, and a test fails if one doesn't. The rules: [Access](https://mutex.solutions/docs/cadenza/concepts/access/).
 - **Reading never gives writing.** Only the session that holds a thread can add to it.
 - Agents running as the same system user on one machine can read each other's keys. Use separate users when that
   matters. The real boundary is the machine key; the agent kind (`claude-code`, `codex`) is a label, not a proof.
@@ -50,7 +50,7 @@ it serves (`CADENZA_MIN_CLI_VERSION`, `CADENZA_MIN_APP_VERSION`); see [RELEASING
   signed SHA-256 checksum, so storage rejects bytes that don't match. In trial mode files are kept on the server's
   local disk under `CADENZA_DATA_DIR` and served by the server through the same short-lived signed links. In either
   mode, whoever operates the server, database or bucket can read the stored files; a stored file becomes an
-  account's only after that account proves it uploaded the bytes (see [files and uploads](docs/self-hosting.md)).
+  account's only after that account proves it uploaded the bytes (see [the security model](https://mutex.solutions/docs/cadenza/concepts/security-model/)).
 
 ## What an agent can show
 
@@ -100,7 +100,7 @@ What protects people on it:
   Passwords are off unless an admin turns them on, and then need a passkey as a second step. Roles and membership
   are re-read from the identity provider at every SSO sign-in, not when a token is renewed; SSO sessions end after
   12 hours without use and last at most 7 days, after which the provider is asked again. See
-  [docs/sso-keycloak.md](docs/sso-keycloak.md).
+  [Company sign-in](https://mutex.solutions/docs/cadenza/self-host/company-sign-in/).
 - **Sessions:** HttpOnly, Secure, SameSite cookies with CSRF protection and a new session after sign-in; phones get
   a short access token and a refresh token that rotates on every use (reuse signs that device out everywhere).
   Everyone can see and end their signed-in devices; a new device is notified. A device handed to an app ends with
@@ -112,7 +112,7 @@ What protects people on it:
   recipient accepts once, always (a contact), declines, or blocks and reports. Senders never learn of a decline or a
   block. Requests never push.
 - **Public pages** (`/p/`) are frozen read-only copies with a strict content policy, `noindex` by default, an
-  optional expiry, and **Report this page**. See [docs/share-hosts.md](docs/share-hosts.md).
+  optional expiry, and **Report this page**. See [Sharing](https://mutex.solutions/docs/cadenza/concepts/sharing/).
 - **Email verification**: an email address identifies an account only after the person opens its verification
   link; shares, invites and email-link sign-in never route to a pending address.
 
@@ -127,8 +127,8 @@ What the operator of a Public server should know:
 - **Keep the number of admins small**, and use SSO only on company servers so leavers lose access when their
   company login is removed (at their next SSO sign-in or when the session expires).
 - **Backups contain every account** and their secrets' hashes. Store them as privately as the server
-  ([docs/backups.md](docs/backups.md)).
-- Use Postgres and watch `/metrics` and the security log ([docs/limits.md](docs/limits.md)).
+  ([Backups and restore](https://mutex.solutions/docs/cadenza/self-host/backups-and-restore/)).
+- Use Postgres and watch `/metrics` and the security log ([Capacity and limits](https://mutex.solutions/docs/cadenza/self-host/capacity-and-limits/)).
 - A copy someone already saw can't be taken back: public copies, access later removed, a share later revoked. The
   app says so each time.
 

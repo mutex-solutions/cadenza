@@ -18,7 +18,7 @@ import (
 
 // TestSmokeProbe sends one probe to the discovery group and prints every
 // server that answers. Run it by hand while servers are running (see
-// docs/lan-discovery.md).
+// docs/maintainers/lan-discovery.md).
 func TestSmokeProbe(t *testing.T) {
 	for _, m := range probe(t, 2*time.Second, 0) {
 		fmt.Printf("name=%s mode=%s url=%s version=%s server_id=%s\n", m.Name, m.Mode, m.URL, m.Version, m.ServerID)

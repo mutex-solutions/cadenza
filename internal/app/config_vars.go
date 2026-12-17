@@ -1,0 +1,166 @@
+package app
+
+// EnvVar is one CADENZA_* environment variable the server reads. LoadConfig
+// takes each default from here, and cadenza-gen writes
+// docs/reference/configuration.md from the list, so the reference cannot
+// drift from the code.
+type EnvVar struct {
+	Name string
+	// Default is the value LoadConfig uses when the variable is unset or
+	// blank; empty means none, or a default the code computes (see Shown).
+	Default string
+	// Shown is how the reference shows the default when Default alone would
+	// mislead: a computed or derived value. Empty shows Default.
+	Shown string
+	// Mode is where the setting matters: InAnyMode, InLocalMode or InPublicMode.
+	Mode string
+	// Group is the reference's section for the variable.
+	Group string
+	// About says what the variable does, in Markdown.
+	About string
+}
+
+// Where a setting matters.
+const (
+	InAnyMode    = "Both"
+	InLocalMode  = "Local"
+	InPublicMode = "Public"
+)
+
+// The reference's sections, in order.
+const (
+	GroupServer   = "Server and mode"
+	GroupStorage  = "Database and files"
+	GroupPush     = "Notifications"
+	GroupAccounts = "Accounts and email"
+	GroupSignIn   = "Sign-in and sharing"
+	GroupHosted   = "Web address, links and legal"
+	GroupApps     = "Phone apps and clients"
+	GroupOps      = "Proxies, logs and metrics"
+)
+
+// EnvVars is every variable LoadConfig reads, in the order the reference
+// lists them. A test fails when the code reads a CADENZA_* variable that is
+// not here.
+var EnvVars = []EnvVar{
+	{Name: "CADENZA_PUBLIC_URL", Default: "http://localhost:8080", Mode: InAnyMode, Group: GroupServer,
+		About: "The address phones, browsers and agents use to reach the server. Links and cookies depend on it; `https://` turns on secure cookies."},
+	{Name: "CADENZA_ADDR", Default: ":8080", Mode: InAnyMode, Group: GroupServer,
+		About: "The address and port the server listens on."},
+	{Name: "CADENZA_MODE", Shown: "stored setting, else from the addresses", Mode: InAnyMode, Group: GroupServer,
+		About: "`local` or `public`. When set it wins and locks **Settings → Server mode**. Unset, the mode stored in Settings applies; " +
+			"without one, a server whose URL and listen address are private starts in Local mode and any other in Public mode. " +
+			"`local` refuses to start with a public address."},
+	{Name: "CADENZA_DISCOVERY", Shown: "`on` in Local mode, `off` in Public mode", Mode: InAnyMode, Group: GroupServer,
+		About: "`on` or `off`. Answers the apps' probes on the local network and announces the server's name, mode, private LAN address, " +
+			"id and version on UDP multicast `239.255.77.77:53320`. Never content, secrets or pairing codes. Follows the mode the server started in."},
+
+	{Name: "CADENZA_DATA_DIR", Default: "./data", Mode: InAnyMode, Group: GroupStorage,
+		About: "Local files: the SQLite database, the console key and, without S3, uploaded files."},
+	{Name: "CADENZA_DATABASE", Shown: "`sqlite:$CADENZA_DATA_DIR/cadenza.db`", Mode: InAnyMode, Group: GroupStorage,
+		About: "`sqlite:<path>`, or a `postgres://` URL with the user, password, host and database. Use Postgres for a team server."},
+	{Name: "CADENZA_S3_BUCKET", Shown: "empty: files on local disk", Mode: InAnyMode, Group: GroupStorage,
+		About: "The bucket for uploaded files. Setting it turns on S3; it then needs the access and secret keys."},
+	{Name: "CADENZA_S3_ENDPOINT", Shown: "AWS", Mode: InAnyMode, Group: GroupStorage,
+		About: "The store's address as the server reaches it, for any S3-compatible store."},
+	{Name: "CADENZA_S3_PUBLIC_ENDPOINT", Shown: "`CADENZA_S3_ENDPOINT`", Mode: InAnyMode, Group: GroupStorage,
+		About: "The store's address as phones and agents reach it, used in signed upload and download links."},
+	{Name: "CADENZA_S3_REGION", Default: "us-east-1", Mode: InAnyMode, Group: GroupStorage,
+		About: "The bucket's region."},
+	{Name: "CADENZA_S3_ACCESS_KEY", Mode: InAnyMode, Group: GroupStorage,
+		About: "The access key. Required with `CADENZA_S3_BUCKET`."},
+	{Name: "CADENZA_S3_SECRET_KEY", Mode: InAnyMode, Group: GroupStorage,
+		About: "The secret key. Required with `CADENZA_S3_BUCKET`."},
+	{Name: "CADENZA_S3_CHECKSUM", Default: "sha256", Mode: InAnyMode, Group: GroupStorage,
+		About: "`sha256` or `none`. Use `none` for stores that reject checksum headers, such as Backblaze B2."},
+
+	{Name: "CADENZA_VAPID_SUBJECT", Default: "mailto:admin@localhost", Mode: InAnyMode, Group: GroupPush,
+		About: "Your contact address for browser push services."},
+	{Name: "CADENZA_WEBPUSH_SERVICES", Shown: "the browsers' own services", Mode: InAnyMode, Group: GroupPush,
+		About: "Comma-separated hosts a browser's push subscription may point at; each also allows its subdomains. " +
+			"Unset allows Chrome's, Firefox's, Safari's and Edge's services."},
+	{Name: "CADENZA_PUSH_RELAY", Default: DefaultPushRelay, Mode: InAnyMode, Group: GroupPush,
+		About: "The push relay for the official iOS and Android apps. It carries a kind, an id and a count, never content. " +
+			"`off` turns it off. The official apps use only the default relay and ignore any other address; " +
+			"another relay works only with an app build made for it."},
+	{Name: "CADENZA_EXPO", Mode: InAnyMode, Group: GroupPush,
+		About: "`1` sends notifications to your own Android build through Expo. The app prefers the relay while the server offers " +
+			"one, so set `CADENZA_PUSH_RELAY=off` too."},
+	{Name: "CADENZA_EXPO_ACCESS_TOKEN", Mode: InAnyMode, Group: GroupPush,
+		About: "Your own Expo access token. Setting it also turns on Expo."},
+	{Name: "CADENZA_FCM_SERVICE_ACCOUNT_FILE", Mode: InAnyMode, Group: GroupPush,
+		About: "Path to your own Firebase service account JSON, to send to your own Android build directly through FCM. " +
+			"The app prefers the relay while the server offers one, so set `CADENZA_PUSH_RELAY=off` too."},
+
+	{Name: "CADENZA_SMTP_URL", Shown: "empty: no email", Mode: InPublicMode, Group: GroupAccounts,
+		About: "The mail server for sign-in links, email checks and invites: an `smtp://` URL (STARTTLS, port 587) or an " +
+			"`smtps://` URL (TLS, port 465), with the user and password."},
+	{Name: "CADENZA_SMTP_FROM", Mode: InPublicMode, Group: GroupAccounts,
+		About: "The sender of those emails, such as `Cadenza <cadenza@example.com>`. Required with `CADENZA_SMTP_URL`."},
+	{Name: "CADENZA_QUOTA_ARTIFACTS", Default: "0", Shown: "`0`: no limit", Mode: InPublicMode, Group: GroupAccounts,
+		About: "The default number of artifacts per account. Admins can change it for one account."},
+	{Name: "CADENZA_QUOTA_MB", Default: "0", Shown: "`0`: no limit", Mode: InPublicMode, Group: GroupAccounts,
+		About: "The default stored megabytes per account, counting each file once. Admins can change it for one account."},
+	{Name: "CADENZA_INVITES_PER_DAY", Default: "0", Shown: "`0`: 20", Mode: InPublicMode, Group: GroupAccounts,
+		About: "How many account invites each admin may send a day."},
+	{Name: "CADENZA_INVITE_DOMAINS", Shown: "empty: any domain", Mode: InAnyMode, Group: GroupAccounts,
+		About: "Comma-separated email domains that share invites may go to (**Send to a person**, `cadenza share --to-person`). " +
+			"Account invites are not limited by it."},
+
+	{Name: "CADENZA_SSO_ALLOW_HTTP", Mode: InPublicMode, Group: GroupSignIn,
+		About: "`1` accepts a company sign-in provider on plain `http://`, to try one on the same machine. Never in production."},
+	{Name: "CADENZA_SSO_ALLOW_LOOPBACK", Mode: InPublicMode, Group: GroupSignIn,
+		About: "`1` lets the company sign-in provider be on this computer, for tests and trials. " +
+			"Providers are otherwise reached only on public addresses. Never in production."},
+	{Name: "CADENZA_SHARE_HOSTS_LOOPBACK", Mode: InAnyMode, Group: GroupSignIn,
+		About: "`1` lets share hosts be on this computer, for tests and trials. " +
+			"Share hosts are otherwise reached only on public addresses. Never in production."},
+
+	{Name: "CADENZA_WEB_URL", Shown: "`CADENZA_PUBLIC_URL`", Mode: InAnyMode, Group: GroupHosted,
+		About: "Where people open the web app. Another origin than the public URL serves the web app and the API on separate domains."},
+	{Name: "CADENZA_CORS_ORIGINS", Mode: InAnyMode, Group: GroupHosted,
+		About: "More web origins allowed to call the API from a browser, comma-separated, such as preview deploys."},
+	{Name: "CADENZA_TERMS_URL", Mode: InPublicMode, Group: GroupHosted,
+		About: "Your terms of service. Set it with `CADENZA_TERMS_VERSION`; the owner accepts that version when setting the server up."},
+	{Name: "CADENZA_TERMS_VERSION", Mode: InPublicMode, Group: GroupHosted,
+		About: "The version of your terms the owner accepts at first-run setup, recorded with the acceptance. Accounts made " +
+			"later, by invite or company sign-in, aren't asked to accept it, and changing it doesn't ask anyone again."},
+	{Name: "CADENZA_PRIVACY_URL", Mode: InAnyMode, Group: GroupHosted,
+		About: "Your privacy policy, linked from the apps."},
+	{Name: "CADENZA_SUPPORT_URL", Mode: InAnyMode, Group: GroupHosted,
+		About: "Where people get help: an `https://` or `mailto:` address."},
+	{Name: "CADENZA_STATUS_URL", Mode: InAnyMode, Group: GroupHosted,
+		About: "Your status page, linked from the apps."},
+
+	{Name: "CADENZA_ANDROID_APP_ID", Mode: InAnyMode, Group: GroupApps,
+		About: "The Android package that may open this server's links directly, such as `dev.cadenza.app`. " +
+			"With the next variable it serves `/.well-known/assetlinks.json`."},
+	{Name: "CADENZA_ANDROID_CERT_SHA256", Mode: InAnyMode, Group: GroupApps,
+		About: "Comma-separated SHA-256 fingerprints (`AA:BB:…`) of that app's signing certificates."},
+	{Name: "CADENZA_APPLE_APP_ID", Mode: InAnyMode, Group: GroupApps,
+		About: "`<team id>.<bundle id>` of the iOS app that may open this server's links. Serves `/.well-known/apple-app-site-association`."},
+	{Name: "CADENZA_MIN_CLI_VERSION", Default: DefaultMinCLIVersion, Mode: InAnyMode, Group: GroupApps,
+		About: "The oldest `cadenza` CLI the server serves. Older ones are refused with the command that updates them."},
+	{Name: "CADENZA_MIN_APP_VERSION", Default: DefaultMinAppVersion, Mode: InAnyMode, Group: GroupApps,
+		About: "The oldest phone app the server serves. Older apps ask to be updated."},
+
+	{Name: "CADENZA_TRUSTED_PROXIES", Shown: "empty: none", Mode: InAnyMode, Group: GroupOps,
+		About: "Comma-separated addresses or CIDR ranges of your reverse proxies. Only their `X-Forwarded-For` is believed, " +
+			"so rate limits and the security log see real clients. Leave it empty when nothing sits in front of the server."},
+	{Name: "CADENZA_METRICS_TOKEN", Shown: "empty: `/metrics` off", Mode: InAnyMode, Group: GroupOps,
+		About: "Turns on `/metrics` for scrapers that send it as a Bearer token. At least 16 characters."},
+	{Name: "CADENZA_LOG_FORMAT", Default: "text", Mode: InAnyMode, Group: GroupOps,
+		About: "`text` or `json` (one object per line, for log shippers)."},
+	{Name: "CADENZA_LOG_LEVEL", Default: "info", Mode: InAnyMode, Group: GroupOps,
+		About: "`debug`, `info`, `warn` or `error`."},
+}
+
+// envDefault is the variable's default from EnvVars.
+func envDefault(name string) string {
+	for _, v := range EnvVars {
+		if v.Name == name {
+			return v.Default
+		}
+	}
+	return ""
+}

@@ -39,7 +39,7 @@ Configuration comes from CADENZA_* environment variables, e.g.
   CADENZA_PUBLIC_URL=https://cadenza.example.com
   CADENZA_DATABASE=postgres://user:pass@db/cadenza   (default: sqlite in CADENZA_DATA_DIR)
   CADENZA_S3_BUCKET, CADENZA_S3_ENDPOINT, …           (default: files on local disk, trial mode)
-See docs/self-hosting.md for the full list.
+See docs/reference/configuration.md for the full list.
 `
 
 func main() {
@@ -170,7 +170,7 @@ func runRestore(cfg app.Config, args []string) error {
 // storageNote reminds S3 users that the bucket has its own backup.
 func storageNote(storage string) string {
 	if storage == backup.StorageS3 {
-		return "files are in S3 and not in this backup; back the bucket up on its own (docs/self-hosting.md)"
+		return "files are in S3 and not in this backup; back the bucket up on its own (https://mutex.solutions/docs/cadenza/self-host/backups-and-restore/)"
 	}
 	return ""
 }

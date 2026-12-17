@@ -21,20 +21,24 @@ type Hosted struct {
 	// deploys, a second web domain).
 	CORSOrigins []string
 	// Legal are the terms, privacy, support and status links; TermsVersion
-	// is what people accept to get an account.
+	// is what the owner accepts at first-run setup.
 	Legal spec.Legal
 }
 
 // loadHosted reads the CADENZA_WEB_URL, CADENZA_CORS_ORIGINS and legal
 // link settings; publicURL is the default web address.
-func loadHosted(get func(k, def string) string, publicURL string) Hosted {
-	h := Hosted{
-		WebURL: strings.TrimRight(get("CADENZA_WEB_URL", publicURL), "/"),
-		Legal: spec.Legal{TermsURL: get("CADENZA_TERMS_URL", ""), TermsVersion: get("CADENZA_TERMS_VERSION", ""),
-			PrivacyURL: get("CADENZA_PRIVACY_URL", ""), SupportURL: get("CADENZA_SUPPORT_URL", ""),
-			StatusURL: get("CADENZA_STATUS_URL", "")},
+func loadHosted(get func(string) string, publicURL string) Hosted {
+	web := get("CADENZA_WEB_URL")
+	if web == "" {
+		web = publicURL
 	}
-	for o := range strings.SplitSeq(get("CADENZA_CORS_ORIGINS", ""), ",") {
+	h := Hosted{
+		WebURL: strings.TrimRight(web, "/"),
+		Legal: spec.Legal{TermsURL: get("CADENZA_TERMS_URL"), TermsVersion: get("CADENZA_TERMS_VERSION"),
+			PrivacyURL: get("CADENZA_PRIVACY_URL"), SupportURL: get("CADENZA_SUPPORT_URL"),
+			StatusURL: get("CADENZA_STATUS_URL")},
+	}
+	for o := range strings.SplitSeq(get("CADENZA_CORS_ORIGINS"), ",") {
 		if o = strings.TrimRight(strings.TrimSpace(o), "/"); o != "" {
 			h.CORSOrigins = append(h.CORSOrigins, o)
 		}

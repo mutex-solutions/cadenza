@@ -23,7 +23,7 @@ the hosted service at cadenza.mutex.solutions is not launched.
 - **Phone apps**: real-device testing for Android and iOS, TestFlight and App Store distribution for iOS; keep the
   Android emulator and iOS simulator checks green on every change.
 - **Scale**: benchmark and document many-account Public servers and share hosts; keep the measured limits in
-  [docs/limits.md](docs/limits.md) current.
+  [the limits page](https://mutex.solutions/docs/cadenza/reference/limits/) current.
 - **Sharing and team features**: richer people and sharing management, and admin views for quotas and account data,
   as they are designed and reviewed.
 

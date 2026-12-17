@@ -31,7 +31,7 @@ reads under 25 ms, idle memory under 60 MB, a templated `cadenza post` under 300
 
 To try the whole product the way people run it (Local, self-hosted Public with SSO and email, and the hosted
 shape), start a seeded stack with `scripts/modes/` and run the smoke, Playwright and phone checks against it:
-[docs/testing-modes.md](docs/testing-modes.md).
+[docs/maintainers/testing-modes.md](docs/maintainers/testing-modes.md).
 
 ## How the code is organised
 
@@ -137,11 +137,33 @@ The agent guide and skills are product surface. They are generated from `interna
 change to an agent command, flag, exit code or error text updates the spec and runs `make gen` in the same PR.
 Errors for agents state the cause and the exact fix.
 
+## Docs
+
+The user docs live in the company site's repository and are published at <https://mutex.solutions/docs/cadenza/>.
+This repository keeps what comes from the code, and the site fetches it from GitHub at a release tag:
+
+- `docs/reference/`, written by `cadenza-gen` (`make gen`): the CLI, MCP tools, HTTP API, configuration, errors,
+  templates and agent guide pages. Each has frontmatter `title`, `description` and `sidebar.order`.
+- `docs/reference/reference.json`: every command and flag, MCP tool and argument, endpoint, environment variable
+  (server, CLI and installer), error kind with its HTTP status and exit code, template and block. The site's CI
+  checks its hand-written pages against it.
+- `docs/maintainers/` (release, store and benchmark setup), `docs/hosted/` and `docs/release-notes/`, and stubs at
+  old page paths that released binaries print.
+
+```sh
+make docs-check            # links and anchors in docs/, names that match the code, the generated reference
+make docs-screenshots DOCS_IMAGES=../web/src/content/docs/cadenza/images   # screenshots from a seeded Local stack
+```
+
+A change to a command, flag, variable, error or template changes the reference in the same PR; the site's next
+pinned release picks it up.
+
 ## Generated files
 
 `make gen` regenerates sqlc code (needs [sqlc](https://sqlc.dev)), `postgres/repo.go` and `postgres/events.go` (copied
-from the `sqlite/` ones), the server's wiring (`internal/app/wire_gen.go`), `client/packages/app-transport/src/api.gen.ts` and the agent guide (`internal/guide/cadenza.md`, `SKILL.md` and
-`docs/cadenza.md`). Edit the sources, never the output. CI fails if generated files are stale, and if the guide leaves
+from the `sqlite/` ones), the server's wiring (`internal/app/wire_gen.go`), `client/packages/app-transport/src/api.gen.ts`, the agent guide (`internal/guide/cadenza.md`, `SKILL.md` and
+`docs/cadenza.md`) and the docs' reference pages (`docs/reference/`: the CLI, MCP tools, HTTP API, errors, templates,
+configuration from `internal/app/config_vars.go`, and the agent guide). Edit the sources, never the output. CI fails if generated files are stale, and if the guide leaves
 out an agent command (with each of its flags in its own row), exit code or MCP tool (`internal/spec/commands.go`,
 `mcptools.ToolNames`), or names a command or flag the spec no longer has.
 The installed forms `cadenza setup` writes are pinned by golden files in `internal/cli/testdata/setup`; after
@@ -155,8 +177,9 @@ and unit tests in about 3, and a docs-only change in about one. A change that sl
 - **Only what changed.** The first job (`cadenza-check changes`, rules in
   [internal/devtools/changes](internal/devtools/changes/changes.go)) maps the changed files to areas: `go`
   (lint, race tests, Postgres, S3, the e2e budgets, cross-compiles, govulncheck, the image), `web` (lint,
-  types, tests, build, the image), `android` (the release APK), `e2e` (the phone's Maestro flow) and
-  `macos`. Prose (Markdown other than the generated agent guide and test data), licence files, GitHub's
+  types, tests, build, the image), `android` (the release APK), `e2e` (the phone's Maestro flow),
+  `macos` and `docs` (link and drift checks of `docs/` and the README).
+  Other prose (Markdown other than the generated agent guide and test data), licence files, GitHub's
   templates and the workflows that are not part of CI run only the size and baseline checks. **A file no
   rule knows runs everything** (a new folder, `go.work`, `install.sh`, `deploy/`): add a rule when that is
   too much. A change to CI itself runs everything, and so does every push to main. Files `make gen` writes

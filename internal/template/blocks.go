@@ -80,7 +80,7 @@ var specs = map[Block]blockSpec{
 	BlockFile:      {noun: "a file", shape: `{"file": "<path>"}`},
 	BlockWebpage:   {noun: "a webpage", shape: `{"file": "<path>"}`, want: media.KindWebpage},
 	BlockLinks:     {noun: "links", shape: `[{"title": "Go spec", "url": "https://go.dev/ref/spec"}]`, max: MaxListItems},
-	BlockChoices:   {noun: "choices", shape: `[{"title": "Option A", "text": "Why", "pros": ["fast"], "cons": ["new dependency"]}]`, max: MaxChoices},
+	BlockChoices:   {noun: "choices", shape: `[{"title": "Option A", "text": "Why", "pros": ["fast"], "cons": ["new dependency"]}, {"title": "Option B", "text": "Why not"}]`, max: MaxChoices},
 }
 
 // Blocks lists every block in a stable order.
@@ -97,6 +97,10 @@ func (b Block) Valid() bool {
 	_, ok := specs[b]
 	return ok
 }
+
+// Shape is a JSON example of a valid value for the block, as the template
+// reference shows it.
+func (b Block) Shape() string { return specs[b].shape }
 
 // blockNames is the comma-separated block list used in fix texts.
 func blockNames() string {

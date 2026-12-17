@@ -20,7 +20,7 @@ const (
 	DefaultMinAppVersion = "0.1.0"
 )
 
-// Config is read from CADENZA_* environment variables (see docs/self-hosting.md).
+// Config is read from CADENZA_* environment variables (EnvVars; docs/reference/configuration.md).
 type Config struct {
 	Addr      string // listen address, e.g. ":8080"
 	PublicURL string // how phones and agents reach this server, e.g. https://cadenza.example.com
@@ -98,51 +98,53 @@ type S3Config struct {
 
 // LoadConfig reads the environment through getenv (os.Getenv in production).
 func LoadConfig(getenv func(string) string) (Config, error) {
-	get := func(k, def string) string {
+	get := func(k string) string {
 		if v := strings.TrimSpace(getenv(k)); v != "" {
 			return v
 		}
-		return def
+		return envDefault(k)
 	}
 	c := Config{
-		Addr:      get("CADENZA_ADDR", ":8080"),
-		PublicURL: strings.TrimRight(get("CADENZA_PUBLIC_URL", "http://localhost:8080"), "/"),
-		DataDir:   get("CADENZA_DATA_DIR", "./data"),
-		Mode:      strings.ToLower(get("CADENZA_MODE", "")),
+		Addr:      get("CADENZA_ADDR"),
+		PublicURL: strings.TrimRight(get("CADENZA_PUBLIC_URL"), "/"),
+		DataDir:   get("CADENZA_DATA_DIR"),
+		Mode:      strings.ToLower(get("CADENZA_MODE")),
 		S3: S3Config{
-			Endpoint: get("CADENZA_S3_ENDPOINT", ""), PublicEndpoint: get("CADENZA_S3_PUBLIC_ENDPOINT", ""),
-			Region: get("CADENZA_S3_REGION", "us-east-1"), Bucket: get("CADENZA_S3_BUCKET", ""),
-			AccessKey: get("CADENZA_S3_ACCESS_KEY", ""), SecretKey: get("CADENZA_S3_SECRET_KEY", ""),
-			Checksum: get("CADENZA_S3_CHECKSUM", "sha256"),
+			Endpoint: get("CADENZA_S3_ENDPOINT"), PublicEndpoint: get("CADENZA_S3_PUBLIC_ENDPOINT"),
+			Region: get("CADENZA_S3_REGION"), Bucket: get("CADENZA_S3_BUCKET"),
+			AccessKey: get("CADENZA_S3_ACCESS_KEY"), SecretKey: get("CADENZA_S3_SECRET_KEY"),
+			Checksum: get("CADENZA_S3_CHECKSUM"),
 		},
-		VAPIDSubject:      get("CADENZA_VAPID_SUBJECT", "mailto:admin@localhost"),
-		ExpoEnabled:       get("CADENZA_EXPO", "") == "1" || get("CADENZA_EXPO_ACCESS_TOKEN", "") != "",
-		ExpoAccessToken:   get("CADENZA_EXPO_ACCESS_TOKEN", ""),
-		FCMServiceAccount: get("CADENZA_FCM_SERVICE_ACCOUNT_FILE", ""),
-		WebPushServices:   splitList(get("CADENZA_WEBPUSH_SERVICES", "")),
-		Apps: linksdomain.Apps{AndroidPackage: get("CADENZA_ANDROID_APP_ID", ""), AndroidCerts: splitList(get("CADENZA_ANDROID_CERT_SHA256", "")),
-			AppleAppID: get("CADENZA_APPLE_APP_ID", "")},
-		MinCLIVersion:      get("CADENZA_MIN_CLI_VERSION", DefaultMinCLIVersion),
-		MinAppVersion:      get("CADENZA_MIN_APP_VERSION", DefaultMinAppVersion),
-		SSOAllowHTTP:       get("CADENZA_SSO_ALLOW_HTTP", "") == "1",
-		SSOAllowLoopback:   get("CADENZA_SSO_ALLOW_LOOPBACK", "") == "1",
-		ShareHostsLoopback: get("CADENZA_SHARE_HOSTS_LOOPBACK", "") == "1",
-		MetricsToken:       get("CADENZA_METRICS_TOKEN", ""),
-		LogFormat:          get("CADENZA_LOG_FORMAT", "text"),
-		LogLevel:           get("CADENZA_LOG_LEVEL", "info"),
+		VAPIDSubject:      get("CADENZA_VAPID_SUBJECT"),
+		ExpoEnabled:       get("CADENZA_EXPO") == "1" || get("CADENZA_EXPO_ACCESS_TOKEN") != "",
+		ExpoAccessToken:   get("CADENZA_EXPO_ACCESS_TOKEN"),
+		FCMServiceAccount: get("CADENZA_FCM_SERVICE_ACCOUNT_FILE"),
+		WebPushServices:   splitList(get("CADENZA_WEBPUSH_SERVICES")),
+		Apps: linksdomain.Apps{AndroidPackage: get("CADENZA_ANDROID_APP_ID"), AndroidCerts: splitList(get("CADENZA_ANDROID_CERT_SHA256")),
+			AppleAppID: get("CADENZA_APPLE_APP_ID")},
+		MinCLIVersion:      get("CADENZA_MIN_CLI_VERSION"),
+		MinAppVersion:      get("CADENZA_MIN_APP_VERSION"),
+		SSOAllowHTTP:       get("CADENZA_SSO_ALLOW_HTTP") == "1",
+		SSOAllowLoopback:   get("CADENZA_SSO_ALLOW_LOOPBACK") == "1",
+		ShareHostsLoopback: get("CADENZA_SHARE_HOSTS_LOOPBACK") == "1",
+		MetricsToken:       get("CADENZA_METRICS_TOKEN"),
+		LogFormat:          get("CADENZA_LOG_FORMAT"),
+		LogLevel:           get("CADENZA_LOG_LEVEL"),
 	}
-	if c.PushRelay = strings.TrimRight(get("CADENZA_PUSH_RELAY", DefaultPushRelay), "/"); c.PushRelay == "off" {
+	if c.PushRelay = strings.TrimRight(get("CADENZA_PUSH_RELAY"), "/"); c.PushRelay == "off" {
 		c.PushRelay = ""
 	}
 	var err error
-	if c.TrustedProxies, err = parseProxies(get("CADENZA_TRUSTED_PROXIES", "")); err != nil {
+	if c.TrustedProxies, err = parseProxies(get("CADENZA_TRUSTED_PROXIES")); err != nil {
 		return c, err
 	}
-	c.Database = get("CADENZA_DATABASE", "sqlite:"+strings.TrimRight(c.DataDir, "/")+"/cadenza.db")
+	if c.Database = get("CADENZA_DATABASE"); c.Database == "" {
+		c.Database = "sqlite:" + strings.TrimRight(c.DataDir, "/") + "/cadenza.db"
+	}
 	if c.Accounts, err = loadAccounts(get); err != nil {
 		return c, err
 	}
-	c.InviteDomains = lowerList(splitList(get("CADENZA_INVITE_DOMAINS", "")))
+	c.InviteDomains = lowerList(splitList(get("CADENZA_INVITE_DOMAINS")))
 	discoverySet, discoveryOn, err := parseDiscovery(getenv("CADENZA_DISCOVERY"))
 	if err != nil {
 		return c, err
