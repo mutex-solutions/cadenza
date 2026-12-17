@@ -53,12 +53,12 @@ func SentCopyListToSpec(v sharing.SentCopyList) spec.SentCopyList {
 
 // PublishInputFromSpec converts the contract's PublishInput to the use case's.
 func PublishInputFromSpec(v spec.PublishInput) sharing.PublishInput {
-	return sharing.PublishInput(v)
+	return sharing.PublishInput{HostID: v.HostID, Sync: v.Sync, Version: v.Version}
 }
 
 // SendInputFromSpec converts the contract's SendInput to the use case's.
 func SendInputFromSpec(v spec.SendInput) sharing.SendInput {
-	return sharing.SendInput(v)
+	return sharing.SendInput{To: v.To, HostID: v.HostID, Sync: v.Sync, Version: v.Version}
 }
 
 // CopyContentToSpec converts the use case's CopyContent to the contract's.

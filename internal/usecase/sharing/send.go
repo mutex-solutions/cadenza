@@ -26,8 +26,11 @@ type sending struct {
 // Send sends a frozen copy to a person by @handle or email (R37): here, or
 // through a share host where they have an account.
 func (s *Service) Send(ctx context.Context, owner kernel.OwnerID, artifactID string, in SendInput) (SentCopy, error) {
-	snap, err := s.d.Artifacts.Snapshot(ctx, owner, artifactID)
+	snap, err := s.d.Artifacts.Snapshot(ctx, owner, artifactID, in.Version)
 	if err != nil {
+		return SentCopy{}, err
+	}
+	if err := s.checkSyncVersion(ctx, owner, artifactID, in.Version, in.Sync); err != nil {
 		return SentCopy{}, err
 	}
 	return s.send(ctx, sending{owner: owner, artifactID: artifactID, snap: snap, in: in})
@@ -82,6 +85,10 @@ func (s *Service) sendRemote(ctx context.Context, m sending) (SentCopy, error) {
 	if err != nil {
 		return SentCopy{}, err
 	}
+	latest, err := s.latestVersion(ctx, m.owner, m.artifactID, m.snap.Version)
+	if err != nil {
+		return SentCopy{}, err
+	}
 	conn := Conn{URL: h.URL, Key: h.Key}
 	if err := s.pushFiles(ctx, m.owner, conn, m.snap.Files); err != nil {
 		return SentCopy{}, err
@@ -104,7 +111,7 @@ func (s *Service) sendRemote(ctx context.Context, m sending) (SentCopy, error) {
 	if err != nil {
 		return SentCopy{}, err
 	}
-	return sentView(sent, h.Name, m.snap.Version, sharingdomain.Seen{Invited: out.State == sharingdomain.CopyInvited}), nil
+	return sentView(sent, h.Name, latest, sharingdomain.Seen{Invited: out.State == sharingdomain.CopyInvited}), nil
 }
 
 // delivered is where a person copy went: an account here, or an invite.

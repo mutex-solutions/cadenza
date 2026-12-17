@@ -40,13 +40,16 @@ export class ApiError extends Error {
   readonly fix: string | undefined;
   /** HTTP status; 0 when the server could not be reached. */
   readonly status: number;
+  /** Existing artifact a conflict is about, when the server names one. */
+  readonly artifactId: string | undefined;
 
-  constructor(kind: string, message: string, status: number, fix?: string) {
+  constructor(kind: string, message: string, status: number, fix?: string, artifactId?: string) {
     super(message);
     this.name = "ApiError";
     this.kind = kind;
     this.status = status;
     this.fix = fix;
+    this.artifactId = artifactId;
   }
 
   /** True when the caller is not logged in, or the login has expired. */
@@ -136,7 +139,7 @@ export async function errorFromResponse(res: globalThis.Response): Promise<ApiEr
   }
   const e = body?.error;
   if (e && typeof e.message === "string") {
-    return new ApiError(e.kind || "error", e.message, res.status, e.fix || undefined);
+    return new ApiError(e.kind || "error", e.message, res.status, e.fix || undefined, e.artifact_id || undefined);
   }
   return new ApiError(res.status === 401 ? "unauthorized" : "http", `The server answered ${res.status}`, res.status);
 }

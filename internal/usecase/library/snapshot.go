@@ -11,8 +11,13 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
 
-// Snapshot is the latest published version of one of the owner's artifacts.
-func (s *Service) Snapshot(ctx context.Context, owner kernel.OwnerID, id string) (Snapshot, error) {
+// Snapshot is one published version of one of the owner's artifacts; a
+// version of 0 is the latest.
+func (s *Service) Snapshot(ctx context.Context, owner kernel.OwnerID, id string, version int) (Snapshot, error) {
+	if version < 0 {
+		return Snapshot{}, kernel.Invalid("a version is 0 or more, got %d", version).
+			WithFix("pass a published version, or 0 for the latest")
+	}
 	row, err := s.store.GetThreadRow(ctx, owner, id)
 	if kernel.Is(err, kernel.KindNotFound) {
 		return Snapshot{}, kernel.NotFound("artifact %s not found", id)
@@ -20,7 +25,7 @@ func (s *Service) Snapshot(ctx context.Context, owner kernel.OwnerID, id string)
 	if err != nil {
 		return Snapshot{}, err
 	}
-	return s.snapshot(ctx, row)
+	return s.snapshot(ctx, row, version)
 }
 
 // AgentSnapshot is Snapshot for an agent, through the permission check:
@@ -45,7 +50,7 @@ func (s *Service) AgentSnapshot(ctx context.Context, a Actor, id string) (Snapsh
 	case permissiondomain.Ask:
 		return Snapshot{}, permission.NotReadable(id)
 	}
-	snap, err := s.snapshot(ctx, row)
+	snap, err := s.snapshot(ctx, row, 0)
 	snap.Own = row.ContinuableBy(a, row.Holder, s.clock.Now())
 	return snap, err
 }
@@ -59,7 +64,7 @@ func (s *Service) LatestVersion(ctx context.Context, owner kernel.OwnerID, id st
 	return row.Posts, nil
 }
 
-func (s *Service) snapshot(ctx context.Context, row *ThreadRow) (Snapshot, error) {
+func (s *Service) snapshot(ctx context.Context, row *ThreadRow, version int) (Snapshot, error) {
 	posts, err := s.store.ListPosts(ctx, row.Owner, row.ID)
 	if err != nil {
 		return Snapshot{}, err
@@ -67,19 +72,37 @@ func (s *Service) snapshot(ctx context.Context, row *ThreadRow) (Snapshot, error
 	if len(posts) == 0 {
 		return Snapshot{}, kernel.Conflict("artifact %s has no published version yet", row.ID).WithFix("publish it first")
 	}
-	last := posts[0]
+	latest := posts[0]
 	for _, p := range posts {
-		if p.Seq > last.Seq {
-			last = p
+		if p.Seq > latest.Seq {
+			latest = p
+		}
+	}
+	chosen := latest
+	if version != 0 {
+		found := false
+		for _, p := range posts {
+			if p.Seq == version {
+				chosen, found = p, true
+				break
+			}
+		}
+		if !found {
+			return Snapshot{}, kernel.Invalid("artifact %s has no version %d", row.ID, version).
+				WithFix("pick a published version from 1 to %d", latest.Seq)
 		}
 	}
 	author := permissiondomain.AuthorOwner
 	if row.Author == permissiondomain.AuthorAgent {
 		author = accessdomain.AgentLabel(row.Agent)
 	}
-	snap := Snapshot{Title: row.Title, Kind: librarydomain.KindPost, Author: author, Version: last.Seq,
-		Summary: last.Summary, Post: postView(last)}
-	files, err := s.postFiles(ctx, row.Owner, last)
+	title := row.Title
+	if chosen.Seq != latest.Seq && chosen.Title != "" {
+		title = chosen.Title
+	}
+	snap := Snapshot{Title: title, Kind: librarydomain.KindPost, Author: author, Version: chosen.Seq,
+		Summary: chosen.Summary, Post: postView(chosen)}
+	files, err := s.postFiles(ctx, row.Owner, chosen)
 	snap.Files = files
 	return snap, err
 }

@@ -15,5 +15,16 @@ describe("ShareDialog", () => {
     expect(screen.getByText("Send to a person")).toBeTruthy();
     expect(await screen.findByText("Public link on Mutex")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Publish a copy" })).toBeTruthy();
+    expect(screen.queryByText(/Sharing version/)).toBeNull();
+  });
+  it("says which version is shared", async () => {
+    const { services } = makeServices({
+      "GET /v1/share-hosts": () => ({ body: { hosts: [host()] } }),
+      "GET /v1/artifacts/t_1/copies": () => ({ body: { copies: [] } }),
+    });
+    renderWith(<ShareDialog id="t_1" title="Plan" link="https://c.test/a/t_1" version={1} latest={2} onClose={() => {}} />, services);
+    expect(screen.getByText("Sharing version 1 of 2")).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Publish a copy" })).toBeTruthy();
+    expect((screen.getByRole("checkbox", { name: /Keep in sync/ }) as HTMLInputElement).disabled).toBe(true);
   });
 });

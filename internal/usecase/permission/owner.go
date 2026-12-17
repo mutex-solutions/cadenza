@@ -2,6 +2,7 @@ package permission
 
 import (
 	"context"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
@@ -59,10 +60,17 @@ func (s *Service) SetArtifactAccess(ctx context.Context, owner kernel.OwnerID, a
 	if err != nil {
 		return err
 	}
-	if _, err := s.artifacts.Artifact(ctx, owner, artifactID); err != nil {
+	art, err := s.artifacts.Artifact(ctx, owner, artifactID)
+	if err != nil {
 		return err
 	}
 	now := s.clock.Now()
+	if now.UnixMilli() <= art.CreatedAt.UnixMilli() {
+		// Owner changes are dated after the artifact's creation, even when
+		// the clock has not moved since: a late upload retry can then tell
+		// an owner's change from the audience the upload was made with.
+		now = time.UnixMilli(art.CreatedAt.UnixMilli() + 1)
+	}
 	set := permissiondomain.Setting{ArtifactID: artifactID, Rule: rule, Hidden: in.Hidden, UpdatedAt: now}
 	return s.tx(ctx, func(r Repo, rec *recorder) error {
 		if m := rule.MachineID(); m != "" {
