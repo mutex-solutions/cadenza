@@ -23,6 +23,10 @@ self-hoster who wants the same shape can copy it.
 - The web image is the same build everywhere. It reads the API's address from `CADENZA_API_URL` when the
   container starts and hands it to the app as `/config.js`; nothing about the API is baked into the image.
 - The CLI, phone apps and agents use the API address (`CADENZA_PUBLIC_URL`).
+- Passkeys belong to the web app's host: their relying party ID is `cadenza.mutex.solutions` (the host of
+  `CADENZA_WEB_URL`), the address people see, and the one the phone apps' `webcredentials:` names. So
+  `CADENZA_WEB_URL` must not change after launch (every passkey would stop working), and the web host must serve
+  the `.well-known` files (the web image does, from the phone app settings below).
 
 ## Images, and where deployment lives
 
