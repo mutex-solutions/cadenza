@@ -2,7 +2,7 @@
 # The Android app against the Local stack (scripts/modes/local.sh up first):
 # boots the Pixel 6a emulator, installs the APK, has seeded machines post,
 # ask and ask to read through the real CLI, starts a second empty server for
-# "add a source", then runs the Maestro flows in web/apps/mobile/e2e and
+# "add a source", then runs the Maestro flows in client/apps/mobile/e2e and
 # prints PASS or FAIL for each.
 #
 #   scripts/modes/android.sh [app.apk] [flow ...]
@@ -31,7 +31,7 @@ adb="$sdk/platform-tools/adb"
 state="$modes_dir/local"
 port="${CADENZA_MODES_LOCAL_PORT:-18480}"
 second_port="${CADENZA_MODES_SECOND_PORT:-$((port + 1))}"
-flows_dir="$root/web/apps/mobile/e2e"
+flows_dir="$root/client/apps/mobile/e2e"
 out_dir="$modes_dir/android"
 maestro_version=2.12.0
 [ -f "$state/stack.json" ] || die "no local stack: run scripts/modes/local.sh first"
@@ -47,10 +47,10 @@ done
 
 build_apk() {
   say "Build the APK (expo prebuild + gradlew assembleRelease, x86_64)" >&2
-  (cd "$root/web/apps/mobile" && CI=1 CADENZA_ALLOW_DEBUG_SIGNING=1 npx expo prebuild --platform android --no-install >"$modes_dir/apk.log" 2>&1 &&
+  (cd "$root/client/apps/mobile" && CI=1 CADENZA_ALLOW_DEBUG_SIGNING=1 npx expo prebuild --platform android --no-install >"$modes_dir/apk.log" 2>&1 &&
     cd android && CADENZA_ALLOW_DEBUG_SIGNING=1 ./gradlew assembleRelease -PreactNativeArchitectures=x86_64 --no-daemon >>"$modes_dir/apk.log" 2>&1) ||
     die "APK build failed, see $modes_dir/apk.log"
-  printf '%s' "$root/web/apps/mobile/android/app/build/outputs/apk/release/app-release.apk"
+  printf '%s' "$root/client/apps/mobile/android/app/build/outputs/apk/release/app-release.apk"
 }
 
 find_maestro() {

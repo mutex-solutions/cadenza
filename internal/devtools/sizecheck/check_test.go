@@ -110,7 +110,7 @@ func TestCollectSkipsGeneratedAndFixtures(t *testing.T) {
 }
 
 func TestBaselineRoundTripAndShrink(t *testing.T) {
-	src := "# comment\ngenerated web/x.gen.ts\nfile-lines a/b.go 600\nfunc-lines a/b.go S.Do 90\nargs a/c.ts f 7\n"
+	src := "# comment\ngenerated client/x.gen.ts\nfile-lines a/b.go 600\nfunc-lines a/b.go S.Do 90\nargs a/c.ts f 7\n"
 	b, err := ParseBaseline(strings.NewReader(src))
 	if err != nil {
 		t.Fatal(err)
@@ -120,7 +120,7 @@ func TestBaselineRoundTripAndShrink(t *testing.T) {
 		t.Fatal(err)
 	}
 	again, err := ParseBaseline(&buf)
-	if err != nil || len(again.Entries) != 3 || !again.Generated["web/x.gen.ts"] || again.Entries["func-lines a/b.go S.Do"] != 90 {
+	if err != nil || len(again.Entries) != 3 || !again.Generated["client/x.gen.ts"] || again.Entries["func-lines a/b.go S.Do"] != 90 {
 		t.Fatalf("round trip lost data: %+v %v", again, err)
 	}
 	limits := DefaultLimits()

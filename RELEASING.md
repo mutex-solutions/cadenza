@@ -8,7 +8,7 @@ Releases are built by GoReleaser when a version tag is pushed.
 
    ```sh
    make check
-   (cd web && pnpm -r typecheck && pnpm -r test)
+   (cd client && pnpm -r typecheck && pnpm -r test)
    make web
    goreleaser check
    goreleaser release --snapshot --clean --skip=publish

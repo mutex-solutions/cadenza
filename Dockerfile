@@ -3,9 +3,9 @@
 # The web app is built in the first stage and embedded in the binary.
 
 FROM node:24.11.1-alpine AS web
-WORKDIR /src/web
+WORKDIR /src/client
 RUN corepack enable
-COPY web/ ./
+COPY client/ ./
 # Only the .br and .gz of compressed files are embedded (see `make web`).
 RUN pnpm install --frozen-lockfile && pnpm --filter @cadenza/web build \
     && node tools/bundle-size/src/cli.ts prune apps/web/dist
@@ -15,7 +15,7 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
-COPY --from=web /src/web/apps/web/dist/ internal/adapters/webapp/dist/
+COPY --from=web /src/client/apps/web/dist/ internal/adapters/webapp/dist/
 ARG VERSION=dev
 RUN CGO_ENABLED=0 go build -tags nodynamic -ldflags "-s -w -X main.Version=${VERSION}" -o /cadenza-server ./cmd/cadenza-server
 # An empty data folder owned by the distroless "nonroot" user (65532), so a

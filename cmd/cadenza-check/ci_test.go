@@ -28,23 +28,23 @@ func TestChangesBetweenCommits(t *testing.T) {
 		t.Fatalf("docs only: code %d, out %q, log %q", code, out, log)
 	}
 
-	write(t, "web/packages/core/x.ts", "export {}\n")
+	write(t, "client/packages/core/x.ts", "export {}\n")
 	gitT(t, "add", ".")
 	gitT(t, "commit", "-q", "-m", "web")
 	code, out, log = cmd("changes", "-base", "base")
 	if code != 0 || out != "go=false\nweb=true\nandroid=true\ne2e=true\nmacos=false\n" {
 		t.Fatalf("web: code %d, out %q", code, out)
 	}
-	if !strings.Contains(log, "android: web/packages/core/x.ts") {
+	if !strings.Contains(log, "android: client/packages/core/x.ts") {
 		t.Fatalf("log does not say why: %q", log)
 	}
 
 	// A name with a space and a non-ASCII letter arrives whole, unquoted.
-	write(t, "web/apps/web/src/Größe tab.tsx", "export {}\n")
+	write(t, "client/apps/web/src/Größe tab.tsx", "export {}\n")
 	gitT(t, "add", ".")
 	gitT(t, "commit", "-q", "-m", "odd name")
 	code, out, log = cmd("changes", "-base", "HEAD^")
-	if code != 0 || out != "go=false\nweb=true\nandroid=false\ne2e=false\nmacos=false\n" || !strings.Contains(log, "web: web/apps/web/src/Größe tab.tsx") {
+	if code != 0 || out != "go=false\nweb=true\nandroid=false\ne2e=false\nmacos=false\n" || !strings.Contains(log, "web: client/apps/web/src/Größe tab.tsx") {
 		t.Fatalf("odd name: code %d, out %q, log %q", code, out, log)
 	}
 }

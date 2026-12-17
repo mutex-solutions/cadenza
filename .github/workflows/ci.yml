@@ -103,17 +103,17 @@ jobs:
       - if: needs.changes.outputs.go == 'true' || needs.changes.outputs.web == 'true'
         uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
         with:
-          package_json_file: web/package.json
+          package_json_file: client/package.json
       - if: needs.changes.outputs.go == 'true' || needs.changes.outputs.web == 'true'
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version-file: web/.nvmrc
+          node-version-file: client/.nvmrc
           cache: pnpm
-          cache-dependency-path: web/pnpm-lock.yaml
+          cache-dependency-path: client/pnpm-lock.yaml
       - name: Dependency licences
         if: needs.changes.outputs.go == 'true' || needs.changes.outputs.web == 'true'
         run: |
-          (cd web && pnpm install --frozen-lockfile)
+          (cd client && pnpm install --frozen-lockfile)
           go run ./cmd/cadenza-check licenses
 
   lint-go:
@@ -165,19 +165,19 @@ jobs:
     timeout-minutes: 10
     defaults:
       run:
-        working-directory: web
+        working-directory: client
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
       - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
         with:
-          package_json_file: web/package.json
+          package_json_file: client/package.json
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version-file: web/.nvmrc
+          node-version-file: client/.nvmrc
           cache: pnpm
-          cache-dependency-path: web/pnpm-lock.yaml
+          cache-dependency-path: client/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm -r typecheck
@@ -450,24 +450,24 @@ jobs:
     timeout-minutes: 10
     defaults:
       run:
-        working-directory: web
+        working-directory: client
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
       - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
         with:
-          package_json_file: web/package.json
+          package_json_file: client/package.json
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version-file: web/.nvmrc
+          node-version-file: client/.nvmrc
           cache: pnpm
-          cache-dependency-path: web/pnpm-lock.yaml
+          cache-dependency-path: client/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
       - run: pnpm -r test
       - run: pnpm --filter @cadenza/web build
 
-  # The test guide as Playwright tests (web/e2e): the built web app inside a
+  # The test guide as Playwright tests (client/e2e): the built web app inside a
   # real cadenza-server, seeded through the real CLI. Runs on any web or
   # server change, in shards, and keeps traces of failed tests.
   web-e2e:
@@ -489,27 +489,27 @@ jobs:
           build-cache: e2e
       - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
         with:
-          package_json_file: web/package.json
+          package_json_file: client/package.json
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version-file: web/.nvmrc
+          node-version-file: client/.nvmrc
           cache: pnpm
-          cache-dependency-path: web/pnpm-lock.yaml
+          cache-dependency-path: client/pnpm-lock.yaml
       - name: Build the server with the web app, and the CLI
         run: make web build
       - name: Playwright's version
         id: pw
-        working-directory: web/e2e
+        working-directory: client/e2e
         run: echo "version=$(pnpm exec playwright --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
       - name: Chromium and its system libraries
-        working-directory: web/e2e
+        working-directory: client/e2e
         run: pnpm exec playwright install --with-deps --only-shell chromium
       - name: Test guide cases (shard ${{ matrix.shard }} of ${{ strategy.job-total }})
-        working-directory: web/e2e
+        working-directory: client/e2e
         env:
           CADENZA_E2E_PREBUILT: "1"
           SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
@@ -520,8 +520,8 @@ jobs:
         with:
           name: web-e2e-${{ matrix.shard }}
           path: |
-            web/e2e/test-results/
-            web/e2e/playwright-report/
+            client/e2e/test-results/
+            client/e2e/playwright-report/
           retention-days: 7
 
   android-apk:

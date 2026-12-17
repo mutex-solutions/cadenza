@@ -1,6 +1,6 @@
 #!/bin/sh
 # The Playwright suite against a running mode stack: the smoke spec and the
-# mode's own specs (web/e2e/specs/modes/<mode>.spec.ts). Extra arguments go
+# mode's own specs (client/e2e/specs/modes/<mode>.spec.ts). Extra arguments go
 # to Playwright, e.g. --headed or -g "passkey".
 #
 #   scripts/modes/e2e.sh local|public|hosted [playwright args...]
@@ -16,5 +16,5 @@ state="$modes_dir/$mode"
 if [ -f "$state/ca-bundle.crt" ]; then
   export SSL_CERT_FILE="$state/ca-bundle.crt" NODE_EXTRA_CA_CERTS="$state/caddy-root.crt"
 fi
-cd "$root/web/e2e"
+cd "$root/client/e2e"
 CADENZA_E2E_MODE="$mode" CADENZA_E2E_STACK="$state" CADENZA_E2E_TMP="$state/e2e" exec pnpm exec playwright test "$@"

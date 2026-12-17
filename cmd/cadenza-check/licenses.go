@@ -104,15 +104,15 @@ func moduleLicence(dir string) string {
 	return licensecheck.Classify(string(text))
 }
 
-// npmPackages lists the production npm packages of the web workspace.
+// npmPackages lists the production npm packages of the client workspace.
 func npmPackages() ([]licensecheck.Dep, error) {
 	cmd := exec.Command("pnpm", "licenses", "list", "--json", "--prod")
-	cmd.Dir = "web"
+	cmd.Dir = "client"
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	raw, err := cmd.Output()
 	if err != nil {
-		return nil, fmt.Errorf("pnpm licenses (run `cd web && pnpm install` first): %w: %s", err, stderr.String())
+		return nil, fmt.Errorf("pnpm licenses (run `cd client && pnpm install` first): %w: %s", err, stderr.String())
 	}
 	return licensecheck.ParsePnpm(raw)
 }

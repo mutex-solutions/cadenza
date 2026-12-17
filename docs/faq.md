@@ -157,7 +157,7 @@ need the database lock, so stop the running server first (or use the web app whi
 - **Phone app:** make sure notifications are on for that server in the app and allowed by the phone's OS. The
   ready-made Android APK attached to releases is built **without a Firebase client configuration**, so it cannot
   get a push token and does not receive notifications until you build the app with your own Firebase project
-  ([mobile README](../web/apps/mobile/README.md)). Configured official builds use the Cadenza push relay
+  ([mobile README](../client/apps/mobile/README.md)). Configured official builds use the Cadenza push relay
   (`https://push.mutex.solutions`) by default, which carries only kind, id and badge count; the phone fetches the
   rest from your server. Direct Expo/FCM delivery in a self-built app requires **`CADENZA_PUSH_RELAY=off` on the
   server**: the app prefers the relay whenever the server offers it, even when it also has its own Firebase/Expo
@@ -172,7 +172,7 @@ Yes, by default for configured official iOS and Android app builds: `CADENZA_PUS
 push token, platform and this server's relay id, and receives a sealed handle. When sending a notification your
 server sends the relay a signed message containing that handle, the notification kind, an artifact id and badge
 count — never titles, text or your work; the phone then fetches details from your server. Set
-`CADENZA_PUSH_RELAY=off` to stop using it, or run `web/services/relay` yourself with your own app build. Browsers
+`CADENZA_PUSH_RELAY=off` to stop using it, or run `client/services/relay` yourself with your own app build. Browsers
 use the browser vendor's own Web Push service. See [PRIVACY.md](../PRIVACY.md) and [SECURITY.md](../SECURITY.md).
 
 ## Public mode

@@ -10,7 +10,7 @@ One Go module with two programs, and one pnpm workspace with the apps:
 
 - `cmd/cadenza`: the CLI that agents run on their machines. It talks to the server over HTTP only.
 - `cmd/cadenza-server`: the server, with the web app embedded.
-- `web/`: the web app, the Android app and the packages they share.
+- `client/`: the web app, the Android app and the packages they share.
 
 `internal/spec` is the contract between them: every API call and agent command is defined there once, and
 routes, CLI commands, MCP tools, TypeScript types and the agent guide are generated from it (`make gen`).
@@ -155,11 +155,11 @@ agent has a `kernel` kind and fix text. `ctx` is the first argument of anything 
 
 | Package | Job | May import |
 |---|---|---|
-| `@cadenza/app-transport` (`web/packages/app-transport`) | Talking to a server: the client over the endpoint table and types generated from the spec (`@cadenza/app-transport/api`), uploads, sync and the live stream, the offline copy. No DOM, no React. | nothing in the workspace |
-| `@cadenza/app-state` (`web/packages/app-state`) | What the apps share beyond transport: the stores (library, sources, settings) and the rules both apps follow, such as filters, grouping, row wording, links and sign-in. No DOM, no React. | app-transport |
+| `@cadenza/app-transport` (`client/packages/app-transport`) | Talking to a server: the client over the endpoint table and types generated from the spec (`@cadenza/app-transport/api`), uploads, sync and the live stream, the offline copy. No DOM, no React. | nothing in the workspace |
+| `@cadenza/app-state` (`client/packages/app-state`) | What the apps share beyond transport: the stores (library, sources, settings) and the rules both apps follow, such as filters, grouping, row wording, links and sign-in. No DOM, no React. | app-transport |
 | `@cadenza/tokens`, `@cadenza/keys`, `@cadenza/strings` | Theme and font tokens, the key registry, every user-facing sentence. | nothing in the workspace |
-| `@cadenza/ui-web` (`web/packages/ui-web`) | Web building blocks: Menu, Dialog, Toast. | app-transport, app-state, tokens, keys, strings |
-| `@cadenza/viewer` (`web/packages/viewer`) | Renders artifacts in the locked-down viewer. | app-transport, app-state, tokens |
+| `@cadenza/ui-web` (`client/packages/ui-web`) | Web building blocks: Menu, Dialog, Toast. | app-transport, app-state, tokens, keys, strings |
+| `@cadenza/viewer` (`client/packages/viewer`) | Renders artifacts in the locked-down viewer. | app-transport, app-state, tokens |
 | `apps/web`, `apps/mobile` | Screens and navigation; they compose the packages. | packages, never each other |
 | `services/relay` | The push relay (ADR-0016), a Cloudflare Worker: forwards a kind, an id and a count from servers to Apple and Google, never content. `pnpm dev` runs it locally under Node. | nothing in the workspace |
 | `tools/bundle-size` | Build tooling: compresses the web build and checks the bundle budgets (CONTRIBUTING.md). It lives here, not in `internal/devtools`, because it reads the web build and uses Node's Brotli. | nothing in the workspace |
@@ -170,7 +170,7 @@ agent has a `kernel` kind and fix text. `ctx` is the first argument of anything 
 - Inside an app, folders are by feature (`src/features/library/…`), not by kind. This is the v0.2
   target: today's apps still use `components/` and `pages/`, and nothing checks folders yet.
 
-[web/.dependency-cruiser.cjs](web/.dependency-cruiser.cjs) (`pnpm lint:imports`) checks: packages never
+[client/.dependency-cruiser.cjs](client/.dependency-cruiser.cjs) (`pnpm lint:imports`) checks: packages never
 import apps; apps never import each other; nobody imports another package's `src/` except its
 `index.ts` (or an entry in its exports map); `app-transport` and `app-state` import no React or React Native;
 `app-transport` imports no other workspace package and `app-state` only `app-transport`; `viewer` imports only

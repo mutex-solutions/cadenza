@@ -11,4 +11,4 @@ func-lines internal/adapters/httpapi/api_test.go TestShowAskWaitAnswerFlow 88
 func-lines internal/cli/cmd_show.go App.buildShow 101
 func-lines internal/cli/prepare/faststart.go fastStart 85
 func-lines internal/e2e/e2e_test.go TestDoneWhenScenario 126
-func-lines web/packages/viewer/src/viewer.ts renderPost 138
+func-lines client/packages/viewer/src/viewer.ts renderPost 138

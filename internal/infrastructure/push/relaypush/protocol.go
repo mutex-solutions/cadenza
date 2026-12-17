@@ -6,7 +6,7 @@ import (
 	"encoding/base64"
 )
 
-// The push relay's protocol (ADR-0016; the relay is web/services/relay).
+// The push relay's protocol (ADR-0016; the relay is client/services/relay).
 //
 //   - A server is known by its Ed25519 key: its id is ServerID(public key).
 //     Nothing is registered at the relay.

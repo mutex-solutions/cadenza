@@ -27,7 +27,7 @@ Until the steps below are done the workflow skips itself, and releases keep ship
      app interactions/messages (answers); not shared; encrypted in transit when the server uses HTTPS; deletion
      on the server. No analytics, location, contacts or audio.
    - Content rating questionnaire (category: utility/productivity) and target audience (18+).
-3. Decide the package name. The app uses **`dev.cadenza.app`** (`android.package` in `web/apps/mobile/app.json`).
+3. Decide the package name. The app uses **`dev.cadenza.app`** (`android.package` in `client/apps/mobile/app.json`).
    It is permanent on Play: if you change it, set `PLAY_PACKAGE_NAME` too.
 
 ### 3. Create the upload key (keep it safe)
@@ -46,7 +46,7 @@ apps) Google keeps the real app signing key, and a lost upload key can be reset 
 Google Play only accepts API uploads after the app has one bundle uploaded in Play Console.
 
 ```sh
-cd web/apps/mobile
+cd client/apps/mobile
 # the version is written into the native project by prebuild, so set it first
 export CADENZA_VERSION_NAME=0.1.5 CADENZA_VERSION_CODE=1000000
 CI=1 npx expo prebuild --platform android --clean
@@ -90,9 +90,9 @@ Repository → **Settings → Secrets and variables → Actions → New reposito
 
 ### 8. Notifications on the Play build (optional)
 
-Push to the Android app goes through Expo with your own project: run `npx eas init` in `web/apps/mobile` (sets
+Push to the Android app goes through Expo with your own project: run `npx eas init` in `client/apps/mobile` (sets
 `extra.eas.projectId` in `app.json`), upload your Firebase (FCM v1) credentials in the Expo dashboard, and set
-`CADENZA_EXPO=1` on the server. See `web/apps/mobile/README.md`. Without this the app works; only phone
+`CADENZA_EXPO=1` on the server. See `client/apps/mobile/README.md`. Without this the app works; only phone
 notifications are off (browser notifications from the web app still work).
 
 ### 9. Links that open the app (App Links)
@@ -108,7 +108,7 @@ with. With Play App Signing that is Google's key, not your upload key:
 3. Check: `adb shell pm verify-app-links --re-verify dev.cadenza.app`, then
    `adb shell pm get-app-links dev.cadenza.app` shows the domain as `verified`.
 
-A build of your own for another domain sets `CADENZA_LINK_HOST` when building (`web/apps/mobile/app.config.js`).
+A build of your own for another domain sets `CADENZA_LINK_HOST` when building (`client/apps/mobile/app.config.js`).
 
 ## What is automated
 
@@ -128,9 +128,9 @@ A build of your own for another domain sets `CADENZA_LINK_HOST` when building (`
 | File | Role |
 |---|---|
 | `.github/workflows/android-play.yml` | the workflow |
-| `web/apps/mobile/plugins/release-signing.js` | signs release builds with the upload key from environment variables |
-| `web/apps/mobile/app.config.js` | sets versionName/versionCode from `CADENZA_VERSION_NAME` / `CADENZA_VERSION_CODE` |
-| `web/apps/mobile/fastlane/` and `Gemfile` | the upload (`fastlane android upload aab:…`), fastlane pinned to 2.241.2 |
+| `client/apps/mobile/plugins/release-signing.js` | signs release builds with the upload key from environment variables |
+| `client/apps/mobile/app.config.js` | sets versionName/versionCode from `CADENZA_VERSION_NAME` / `CADENZA_VERSION_CODE` |
+| `client/apps/mobile/fastlane/` and `Gemfile` | the upload (`fastlane android upload aab:…`), fastlane pinned to 2.241.2 |
 
 Sideload APKs (from releases) and Play builds are signed with different keys, so a phone cannot switch from one
 to the other without uninstalling first.

@@ -7,13 +7,13 @@ import (
 
 func TestIsTestAndLanguage(t *testing.T) {
 	tests := map[string]bool{
-		"internal/a/a_test.go":            true,
-		"internal/a/a.go":                 false,
-		"web/apps/web/src/x.test.tsx":     true,
-		"web/apps/web/test/setup.ts":      true,
-		"web/apps/mobile/e2e/flow.ts":     true,
-		"web/packages/core/src/sync.ts":   false,
-		"web/packages/core/src/latest.ts": false,
+		"internal/a/a_test.go":               true,
+		"internal/a/a.go":                    false,
+		"client/apps/web/src/x.test.tsx":     true,
+		"client/apps/web/test/setup.ts":      true,
+		"client/apps/mobile/e2e/flow.ts":     true,
+		"client/packages/core/src/sync.ts":   false,
+		"client/packages/core/src/latest.ts": false,
 	}
 	for name, want := range tests {
 		if got := IsTest(name); got != want {

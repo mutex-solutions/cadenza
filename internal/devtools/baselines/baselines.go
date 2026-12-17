@@ -24,8 +24,8 @@ type Kind struct {
 var Kinds = []Kind{
 	{Path: "scripts/size-baseline.txt", Parse: SizeEntries},
 	{Path: ".golangci.yml", Parse: ComplexityEntries},
-	{Path: "web/.prettierignore", Parse: LineEntries},
-	{Path: "web/size-baseline.txt", Parse: KeyedEntries},
+	{Path: "client/.prettierignore", Parse: LineEntries},
+	{Path: "client/size-baseline.txt", Parse: KeyedEntries},
 }
 
 // SizeEntries reads the size baseline.

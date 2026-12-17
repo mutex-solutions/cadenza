@@ -1,6 +1,6 @@
 name: Bundle size
 
-# The web bundle budgets (web/size-budgets.json, CONTRIBUTING.md "Bundle
+# The web bundle budgets (client/size-budgets.json, CONTRIBUTING.md "Bundle
 # size"). On a pull request it builds the change and main, comments the
 # difference per file, and fails past a budget or when a group of files grows
 # more than 5 KB without a `size-growth:` line in the PR description. On main
@@ -10,11 +10,11 @@ on:
   pull_request:
     # edited: adding a size-growth: line re-runs the check.
     types: [opened, synchronize, reopened, edited]
-    paths: ["web/**", ".github/workflows/bundle-size.yml"]
+    paths: ["client/**", ".github/workflows/bundle-size.yml"]
   merge_group:
   push:
     branches: [main]
-    paths: ["web/**", ".github/workflows/bundle-size.yml"]
+    paths: ["client/**", ".github/workflows/bundle-size.yml"]
 
 permissions:
   contents: read
@@ -52,17 +52,17 @@ jobs:
 
       - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
         with:
-          package_json_file: web/package.json
+          package_json_file: client/package.json
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version-file: web/.nvmrc
+          node-version-file: client/.nvmrc
           cache: pnpm
-          cache-dependency-path: web/pnpm-lock.yaml
+          cache-dependency-path: client/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
-        working-directory: web
+        working-directory: client
 
       - name: Build this change (with a bundle map)
-        working-directory: web
+        working-directory: client
         env:
           BUNDLE_MAP: "1"
         run: |
@@ -76,7 +76,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ runner.temp }}/size/base.json
-          key: bundle-size-${{ github.sha }}-${{ hashFiles('web/tools/bundle-size/src/**') }}
+          key: bundle-size-${{ github.sha }}-${{ hashFiles('client/tools/bundle-size/src/**') }}
 
       # Kept per commit of main, while the tool that measured it is unchanged.
       - name: Main's measurement, if kept
@@ -85,7 +85,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ runner.temp }}/size/base.json
-          key: bundle-size-${{ steps.main.outputs.sha }}-${{ hashFiles('web/tools/bundle-size/src/**') }}
+          key: bundle-size-${{ steps.main.outputs.sha }}-${{ hashFiles('client/tools/bundle-size/src/**') }}
 
       # Measured with this change's tool, so both sides are measured alike.
       # The worktree comes from the commits already checked out, without
@@ -96,14 +96,14 @@ jobs:
           MAIN_SHA: ${{ steps.main.outputs.sha }}
         run: |
           git worktree add "$OUT/main" "$MAIN_SHA"
-          cd "$OUT/main/web"
+          cd "$OUT/main/client"
           pnpm install --frozen-lockfile --prefer-offline
           pnpm --filter @cadenza/web build
-          node "$GITHUB_WORKSPACE/web/tools/bundle-size/src/cli.ts" measure apps/web/dist "$OUT/base.json"
+          node "$GITHUB_WORKSPACE/client/tools/bundle-size/src/cli.ts" measure apps/web/dist "$OUT/base.json"
 
       - name: Check budgets and growth
         id: check
-        working-directory: web
+        working-directory: client
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
         run: |
@@ -134,7 +134,7 @@ jobs:
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:
           name: bundle-map
-          path: web/apps/web/bundle-map.html
+          path: client/apps/web/bundle-map.html
 
       - name: Fail past a budget or on unexplained growth
         if: steps.check.outputs.status != '0'

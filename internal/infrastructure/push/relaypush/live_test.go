@@ -16,7 +16,7 @@ import (
 
 // TestLiveRelay runs against the real relay code, started locally with
 //
-//	cd web/services/relay && RELAY_FAKE_UPSTREAM=1 node src/dev.ts
+//	cd client/services/relay && RELAY_FAKE_UPSTREAM=1 node src/dev.ts
 //	CADENZA_RELAY_E2E_URL=http://localhost:8787 go test -run LiveRelay ./internal/adapter/relaypush
 //
 // It is skipped unless CADENZA_RELAY_E2E_URL is set, so `make check` stays

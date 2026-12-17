@@ -1,4 +1,4 @@
-// Package relaytest is a stand-in for the push relay (web/services/relay)
+// Package relaytest is a stand-in for the push relay (client/services/relay)
 // that implements the same protocol in Go, so the server's tests run
 // against it without Node or Cloudflare. Only tests import it.
 package relaytest

@@ -12,14 +12,14 @@ func TestFor(t *testing.T) {
 		want  Set
 	}{
 		{"nothing", nil, Set{}},
-		{"docs only", []string{"README.md", "docs/self-hosting.md", "CONTRIBUTING.md", "web/README.md", "LICENSE", "NOTICE", ".github/ISSUE_TEMPLATE/bug.md", ".github/pull_request_template.md"}, Set{}},
+		{"docs only", []string{"README.md", "docs/self-hosting.md", "CONTRIBUTING.md", "client/README.md", "LICENSE", "NOTICE", ".github/ISSUE_TEMPLATE/bug.md", ".github/pull_request_template.md"}, Set{}},
 		{"workflows outside CI", []string{".github/workflows/bench.yml", ".github/workflows/ci-health.yml", ".github/workflows/release.yml", ".github/workflows/android-release.yml", ".github/workflows/ios-testflight.yml"}, Set{}},
 		{"server code", []string{"internal/review/service.go"}, Set{Go: true}},
 		{"generated agent guide", []string{"docs/cadenza.md"}, Set{Go: true}},
 		{"generated skill", []string{"internal/guide/SKILL.md"}, Set{Go: true, MacOS: true}},
 		{"generated plugin skill", []string{"skills/cadenza/SKILL.md"}, Set{Go: true}},
 		{"Claude plugin manifest", []string{".claude-plugin/plugin.json"}, Set{}},
-		{"generated API types", []string{"web/packages/app-transport/src/api.gen.ts"}, Set{Go: true, Web: true, Android: true, E2E: true}},
+		{"generated API types", []string{"client/packages/app-transport/src/api.gen.ts"}, Set{Go: true, Web: true, Android: true, E2E: true}},
 		{"golden Markdown", []string{"internal/cli/testdata/setup/plain.cadenza.md"}, Set{Go: true, MacOS: true}},
 		{"baseline", []string{"scripts/size-baseline.txt"}, Set{Go: true}},
 		{"agent CLI", []string{"internal/cli/cmd_setup.go"}, Set{Go: true, MacOS: true}},
@@ -31,10 +31,10 @@ func TestFor(t *testing.T) {
 		{"API spec", []string{"internal/spec/commands.go"}, Set{Go: true, E2E: true, MacOS: true}},
 		{"HTTP API", []string{"internal/adapters/httpapi/threads.go"}, Set{Go: true, E2E: true}},
 		{"MCP tools", []string{"internal/mcptools/tools.go"}, Set{Go: true, E2E: true, MacOS: true}},
-		{"web app only", []string{"web/apps/web/src/main.tsx"}, Set{Web: true}},
-		{"shared package", []string{"web/packages/core/src/sync.ts"}, Set{Web: true, Android: true, E2E: true}},
-		{"lockfile", []string{"web/pnpm-lock.yaml"}, Set{Web: true, Android: true, E2E: true}},
-		{"phone app", []string{"web/apps/mobile/app/index.tsx"}, Set{Web: true, Android: true, E2E: true}},
+		{"web app only", []string{"client/apps/web/src/main.tsx"}, Set{Web: true}},
+		{"shared package", []string{"client/packages/core/src/sync.ts"}, Set{Web: true, Android: true, E2E: true}},
+		{"lockfile", []string{"client/pnpm-lock.yaml"}, Set{Web: true, Android: true, E2E: true}},
+		{"phone app", []string{"client/apps/mobile/app/index.tsx"}, Set{Web: true, Android: true, E2E: true}},
 		{"phone e2e script", []string{"scripts/android-e2e.sh"}, Set{Go: true, Android: true, E2E: true}},
 		{"phone workflow", []string{".github/workflows/android-e2e.yml"}, Set{Android: true, E2E: true}},
 		{"image", []string{"Dockerfile"}, Set{Go: true, Web: true}},
@@ -60,11 +60,11 @@ func TestFor(t *testing.T) {
 }
 
 func TestForSaysWhy(t *testing.T) {
-	_, why := For([]string{"web/packages/core/b.ts", "web/packages/core/a.ts", "README.md"})
+	_, why := For([]string{"client/packages/core/b.ts", "client/packages/core/a.ts", "README.md"})
 	want := map[Area][]string{
-		Web:     {"web/packages/core/a.ts", "web/packages/core/b.ts"},
-		Android: {"web/packages/core/a.ts", "web/packages/core/b.ts"},
-		E2E:     {"web/packages/core/a.ts", "web/packages/core/b.ts"},
+		Web:     {"client/packages/core/a.ts", "client/packages/core/b.ts"},
+		Android: {"client/packages/core/a.ts", "client/packages/core/b.ts"},
+		E2E:     {"client/packages/core/a.ts", "client/packages/core/b.ts"},
 	}
 	if !reflect.DeepEqual(why, want) {
 		t.Fatalf("why = %v, want %v", why, want)

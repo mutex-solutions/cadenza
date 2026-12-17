@@ -7,9 +7,9 @@ Requires Go 1.26 or later. The web and Android apps need Node 24 and pnpm 10.
 ```sh
 git clone https://github.com/mutex-solutions/cadenza.git
 cd cadenza
-(cd web && pnpm install)
+(cd client && pnpm install)
 make check                  # every lint and check below, then all Go tests with -race
-cd web && pnpm -r test
+cd client && pnpm -r test
 ```
 
 `make lint` runs the checks alone: gofmt, go vet, `wire check`, golangci-lint and dead code (`lint-go`, which
@@ -88,7 +88,7 @@ quietly breaking it.
 - Wiring: the server is built by [google/wire](https://github.com/google/wire) v0.7.0 from each layer's
   `provider.go`; `make lint` runs `wire check`.
 - TypeScript: strict `tsc` with `noUncheckedIndexedAccess`; ESLint with typescript-eslint, jsx-a11y and React hooks
-  ([web/eslint.config.mjs](web/eslint.config.mjs)); import boundaries with dependency-cruiser; Prettier.
+  ([client/eslint.config.mjs](client/eslint.config.mjs)); import boundaries with dependency-cruiser; Prettier.
 - A lint disable names the rule and says why on the same line:
   `//nolint:gosec // the path is a flag given by the developer`,
   `// eslint-disable-next-line jsx-a11y/no-autofocus -- the page has one field`.
@@ -115,17 +115,17 @@ quietly breaking it.
 ### Bundle size
 
 The web app must be usable on a phone on a slow network. The budgets are in
-[web/size-budgets.json](web/size-budgets.json), in KB after Brotli: at most 100 KB of JavaScript and 20 KB of CSS
+[client/size-budgets.json](client/size-budgets.json), in KB after Brotli: at most 100 KB of JavaScript and 20 KB of CSS
 before the library shows, 50 KB per chunk loaded later, 30 KB of JavaScript on the public pages, and one preloaded
 WOFF2 font of at most 35 KB. The phone app's Hermes bundle stays under 3 MB and its APK under 25 MB. Split routes and
 heavy features, prefer the platform to libraries, and import icons one by one.
 
-- The `Bundle size` workflow builds every pull request that touches `web/` and main, comments a table of every file
+- The `Bundle size` workflow builds every pull request that touches `client/` and main, comments a table of every file
   (main → this PR, Δ) and fails past a budget, or when a group of files (startup, later chunks, viewer) grows more
   than 5 KB, unless the PR description has a line `size-growth: <why it is worth it>`. Its bundle map
   (`bundle-map.html`, what each chunk is made of) is kept as an artifact; `BUNDLE_MAP=1 pnpm build` makes one locally.
-- `cd web && pnpm size` runs the same check against the budgets alone.
-- Files that were over budget before the check are listed in [web/size-baseline.txt](web/size-baseline.txt). Like
+- `cd client && pnpm size` runs the same check against the budgets alone.
+- Files that were over budget before the check are listed in [client/size-baseline.txt](client/size-baseline.txt). Like
   the size baseline it only shrinks (`cadenza-check baselines`): when you make one smaller, run `pnpm size:baseline`.
 - The build writes a Brotli and a gzip copy of every text asset. The server embeds only those copies (`make web`
   prunes the originals), sends the one the client accepts, and inflates the gzip copy for a client that accepts
@@ -140,7 +140,7 @@ Errors for agents state the cause and the exact fix.
 ## Generated files
 
 `make gen` regenerates sqlc code (needs [sqlc](https://sqlc.dev)), `postgres/repo.go` and `postgres/events.go` (copied
-from the `sqlite/` ones), the server's wiring (`internal/app/wire_gen.go`), `web/packages/app-transport/src/api.gen.ts` and the agent guide (`internal/guide/cadenza.md`, `SKILL.md` and
+from the `sqlite/` ones), the server's wiring (`internal/app/wire_gen.go`), `client/packages/app-transport/src/api.gen.ts` and the agent guide (`internal/guide/cadenza.md`, `SKILL.md` and
 `docs/cadenza.md`). Edit the sources, never the output. CI fails if generated files are stale, and if the guide leaves
 out an agent command (with each of its flags in its own row), exit code or MCP tool (`internal/spec/commands.go`,
 `mcptools.ToolNames`), or names a command or flag the spec no longer has.
@@ -198,7 +198,7 @@ and unit tests in about 3, and a docs-only change in about one. A change that sl
 
 ## Pull requests
 
-- `make check` passes, and `cd web && pnpm -r test` if you touched `web/`.
+- `make check` passes, and `cd client && pnpm -r test` if you touched `client/`.
 - Put no secrets in tests. Build synthetic keys by string concatenation so the secret scanner does not flag them.
 - Commit messages are a short plain sentence (`Server: …`, `CLI: …`, `Web: …`).
 

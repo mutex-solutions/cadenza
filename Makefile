@@ -32,7 +32,7 @@ test-postgres:
 	CADENZA_TEST_POSTGRES='$(CADENZA_TEST_POSTGRES)' go test -race ./internal/infrastructure/persistence/sqlstore/... ./internal/infrastructure/backup/...
 
 # Every check of the code guidelines (CONTRIBUTING.md). CI runs the same in
-# its first job. The web part needs `cd web && pnpm install` once.
+# its first job. The web part needs `cd client && pnpm install` once.
 lint: lint-go lint-repo lint-web
 
 lint-go: lint-dead
@@ -54,7 +54,7 @@ lint-repo:
 	go run ./cmd/cadenza-check licenses
 
 lint-web:
-	cd web && pnpm lint
+	cd client && pnpm lint
 
 # Lower the size baseline after splitting a file or function. It never adds
 # or raises an entry.
@@ -86,8 +86,8 @@ bench-server:
 # The copy keeps only the .br and .gz of files the build compressed: the
 # server sends those and inflates the .gz for clients that accept neither.
 web:
-	cd web && pnpm install --frozen-lockfile && pnpm --filter @cadenza/web build
+	cd client && pnpm install --frozen-lockfile && pnpm --filter @cadenza/web build
 	rm -rf internal/adapters/webapp/dist && mkdir -p internal/adapters/webapp/dist
-	cp -r web/apps/web/dist/. internal/adapters/webapp/dist/
-	node web/tools/bundle-size/src/cli.ts prune internal/adapters/webapp/dist
+	cp -r client/apps/web/dist/. internal/adapters/webapp/dist/
+	node client/tools/bundle-size/src/cli.ts prune internal/adapters/webapp/dist
 	touch internal/adapters/webapp/dist/.gitkeep

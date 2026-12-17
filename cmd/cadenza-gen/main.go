@@ -24,11 +24,11 @@ func main() {
 // generated maps each generated file to its content.
 func generated() map[string]string {
 	return map[string]string{
-		"web/packages/app-transport/src/api.gen.ts": TypeScript(),
-		"internal/guide/cadenza.md":                 Guide(),
-		"internal/guide/SKILL.md":                   Skill(),
-		"skills/cadenza/SKILL.md":                   Skill(),
-		"docs/cadenza.md":                           Guide(),
+		"client/packages/app-transport/src/api.gen.ts": TypeScript(),
+		"internal/guide/cadenza.md":                    Guide(),
+		"internal/guide/SKILL.md":                      Skill(),
+		"skills/cadenza/SKILL.md":                      Skill(),
+		"docs/cadenza.md":                              Guide(),
 	}
 }
 

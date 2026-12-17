@@ -37,7 +37,7 @@ func checkBaselines() (int, string) {
 func TestBaselinesMayOnlyShrink(t *testing.T) {
 	repo(t, map[string]string{
 		"scripts/size-baseline.txt": "file-lines a.go 600\n",
-		"web/.prettierignore":       "**/dist\napps/old.ts\n",
+		"client/.prettierignore":    "**/dist\napps/old.ts\n",
 	})
 	gitT(t, "add", "-A")
 	gitT(t, "commit", "-q", "-m", "base")
@@ -49,19 +49,19 @@ func TestBaselinesMayOnlyShrink(t *testing.T) {
 
 	// Lowering and removing are fine; .golangci.yml didn't exist at the base.
 	write(t, "scripts/size-baseline.txt", "file-lines a.go 550\n")
-	write(t, "web/.prettierignore", "**/dist\n")
+	write(t, "client/.prettierignore", "**/dist\n")
 	write(t, ".golangci.yml", "x: 1\n")
 	if code, out := checkBaselines(); code != 0 {
 		t.Fatalf("shrinking: %d %s", code, out)
 	}
 
 	write(t, "scripts/size-baseline.txt", "file-lines a.go 601\nfunc-lines b.go F 90\n")
-	write(t, "web/.prettierignore", "**/dist\napps/new.ts\n")
+	write(t, "client/.prettierignore", "**/dist\napps/new.ts\n")
 	code, out := checkBaselines()
 	for _, want := range []string{
 		"scripts/size-baseline.txt: raised from 600 to 601: file-lines a.go",
 		"scripts/size-baseline.txt: added: func-lines b.go F",
-		"web/.prettierignore: added: apps/new.ts",
+		"client/.prettierignore: added: apps/new.ts",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("want %q in:\n%s", want, out)

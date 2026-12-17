@@ -1,0 +1,116 @@
+// Import boundaries of the client workspace (code guidelines §3, ARCHITECTURE.md):
+// packages never import apps, apps never import each other, and nobody reaches
+// into another package's src/ instead of its entry point.
+/** @type {import('dependency-cruiser').IConfiguration} */
+module.exports = {
+  forbidden: [
+    {
+      name: "package-imports-app",
+      comment: "Packages are shared by the apps; they never import an app. Move the shared code into a package.",
+      severity: "error",
+      from: { path: "^packages/" },
+      to: { path: "^apps/" },
+    },
+    {
+      name: "app-imports-app",
+      comment: "Apps never import each other. Move what both need into a package under packages/.",
+      severity: "error",
+      from: { path: "^apps/([^/]+)/" },
+      to: { path: "^apps/", pathNot: "^apps/$1/" },
+    },
+    {
+      name: "deep-import-into-package",
+      comment:
+        "Import a package by its name (@cadenza/app-state), never a file inside its src/. Export what you need from its index.ts, or add an entry to its exports map (a stylesheet, the generated API types, test fakes).",
+      severity: "error",
+      from: { path: "^(apps|packages)/([^/]+)/" },
+      to: {
+        path: "^packages/[^/]+/src/",
+        pathNot: [
+          "^$1/$2/",
+          "^packages/[^/]+/src/index\\.ts$",
+          "^packages/ui-web/src/ui\\.css$",
+          "^packages/app-transport/src/api\\.gen\\.ts$",
+          "^packages/app-transport/src/test/fakes\\.ts$",
+          "^packages/app-state/src/test/library\\.ts$",
+        ],
+      },
+    },
+    {
+      name: "app-packages-import-ui",
+      comment:
+        "@cadenza/app-transport and @cadenza/app-state have no DOM and no React, so web and phone can share them. Keep UI code in the apps or a UI package.",
+      severity: "error",
+      from: { path: "^packages/app-(transport|state)/" },
+      to: { path: "(^|/)node_modules/(react|react-dom|react-native)/" },
+    },
+    {
+      name: "transport-imports-package",
+      comment: "@cadenza/app-transport sits at the bottom: it imports no other workspace package.",
+      severity: "error",
+      from: { path: "^packages/app-transport/" },
+      to: { path: "^packages/", pathNot: "^packages/app-transport/" },
+    },
+    {
+      name: "state-imports-package",
+      comment: "@cadenza/app-state builds on @cadenza/app-transport only.",
+      severity: "error",
+      from: { path: "^packages/app-state/" },
+      to: { path: "^packages/", pathNot: "^packages/app-(state|transport)/" },
+    },
+    {
+      name: "viewer-imports-package",
+      comment: "@cadenza/viewer builds on @cadenza/app-transport, @cadenza/app-state and @cadenza/tokens only.",
+      severity: "error",
+      from: { path: "^packages/viewer/" },
+      to: { path: "^packages/", pathNot: "^packages/(viewer|app-transport|app-state|tokens)/" },
+    },
+    {
+      name: "leaf-imports-package",
+      comment: "@cadenza/tokens, keys and strings sit at the bottom with app-transport: they import no other workspace package.",
+      severity: "error",
+      from: { path: "^packages/(tokens|keys|strings)/" },
+      to: { path: "^packages/", pathNot: "^packages/$1/" },
+    },
+    {
+      name: "ui-web-imports-package",
+      comment: "@cadenza/ui-web builds on app-transport, app-state, tokens, keys and strings only.",
+      severity: "error",
+      from: { path: "^packages/ui-web/" },
+      to: { path: "^packages/", pathNot: "^packages/(ui-web|app-transport|app-state|tokens|keys|strings)/" },
+    },
+    {
+      name: "service-imports-workspace",
+      comment: "Services (the push relay) deploy on their own: they import nothing from the apps, packages or tools.",
+      severity: "error",
+      from: { path: "^services/([^/]+)/" },
+      to: { path: "^(apps|packages|tools)/" },
+    },
+    {
+      name: "no-circular",
+      comment: "Circular imports make load order matter and hide a missing module. Extract the shared part.",
+      severity: "error",
+      from: {},
+      to: { circular: true },
+    },
+    {
+      name: "not-to-unresolvable",
+      comment: "This import doesn't resolve: a typo, or a dependency missing from package.json.",
+      severity: "error",
+      from: {},
+      to: { couldNotResolve: true },
+    },
+  ],
+  options: {
+    doNotFollow: { path: "node_modules" },
+    exclude: { path: "(^|/)(node_modules|dist|\\.expo|mobile/android|mobile/ios)/" },
+    tsPreCompilationDeps: true,
+    combinedDependencies: true,
+    enhancedResolveOptions: {
+      exportsFields: ["exports"],
+      conditionNames: ["import", "require", "node", "default", "types"],
+      extensions: [".ts", ".tsx", ".js", ".mjs", ".cjs", ".json", ".d.ts"],
+      mainFields: ["module", "main", "types"],
+    },
+  },
+};

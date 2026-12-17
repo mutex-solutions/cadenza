@@ -73,7 +73,7 @@ adb shell settings put global hide_error_dialogs 1 || true
 adb install -r "$apk"
 
 step "Run the Maestro flow (the owner answers on the phone)"
-"$maestro" test "$root/web/apps/mobile/e2e/answer-question.yaml" \
+"$maestro" test "$root/client/apps/mobile/e2e/answer-question.yaml" \
   -e SERVER_URL="$device_url" -e PASSWORD="$password" -e THREAD_TITLE="$title" \
   -e QUESTION="$question" -e CHOICE="$choice"
 
