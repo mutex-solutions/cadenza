@@ -30,6 +30,9 @@ type SigninRepo interface {
 	RenewSigninDevice(ctx context.Context, r DeviceRenewal) (bool, error)
 	// EndDevice signs a device out; false if it already was.
 	EndSigninDevice(ctx context.Context, account kernel.OwnerID, id string, at time.Time) (bool, error)
+	// ClearSigninDeviceParent detaches a device from the sign-in it was
+	// handed from, so signing that sign-in out no longer ends this one.
+	ClearSigninDeviceParent(ctx context.Context, account kernel.OwnerID, id string) error
 	// EndOtherDevices signs out every device of the account but keep.
 	EndOtherSigninDevices(ctx context.Context, account kernel.OwnerID, keep string, at time.Time) (int, error)
 	// ListDevices lists the account's devices that are signed in at now.

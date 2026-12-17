@@ -31,7 +31,7 @@ jobs:
       contents: read
       pull-requests: write
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
           # On a pull request HEAD is the merge commit; its first parent is
@@ -50,10 +50,10 @@ jobs:
           mkdir -p "$RUNNER_TEMP/size"
           echo "OUT=$RUNNER_TEMP/size" >> "$GITHUB_ENV"
 
-      - uses: pnpm/action-setup@v5
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
         with:
           package_json_file: web/package.json
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version-file: web/.nvmrc
           cache: pnpm
@@ -73,7 +73,7 @@ jobs:
         if: github.event_name == 'push'
         run: cp "$OUT/head.json" "$OUT/base.json"
       - if: github.event_name == 'push'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ runner.temp }}/size/base.json
           key: bundle-size-${{ github.sha }}-${{ hashFiles('web/tools/bundle-size/src/**') }}
@@ -82,7 +82,7 @@ jobs:
       - name: Main's measurement, if kept
         id: base
         if: github.event_name == 'pull_request'
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ runner.temp }}/size/base.json
           key: bundle-size-${{ steps.main.outputs.sha }}-${{ hashFiles('web/tools/bundle-size/src/**') }}
@@ -131,7 +131,7 @@ jobs:
           fi
 
       - name: Keep the bundle map
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:
           name: bundle-map
           path: web/apps/web/bundle-map.html

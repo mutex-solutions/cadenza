@@ -103,6 +103,39 @@ func TestSessionCookieFlags(t *testing.T) {
 	}
 }
 
+// Over HTTPS the session cookie has the __Host- prefix; the old unprefixed
+// name is not accepted even with a valid token.
+func TestUnprefixedSessionCookieIsRefused(t *testing.T) {
+	b := newBrowser(t)
+	if res := b.do(t, "POST", "/v1/auth/login", spec.LoginInput{Password: "correct horse battery"}, nil); res.StatusCode != 200 {
+		t.Fatalf("login: %d", res.StatusCode)
+	}
+	tok := b.cookie("__Host-cadenza_session")
+	if tok == nil {
+		t.Fatal("no __Host- session cookie")
+	}
+	req, _ := http.NewRequest("GET", b.srv.URL+"/v1/me", nil)
+	req.AddCookie(&http.Cookie{Name: httpapi.CookieName, Value: tok.Value, Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode, Path: "/"})
+	res, err := (&http.Client{Transport: b.client.Transport}).Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("an unprefixed session cookie was accepted: %d", res.StatusCode)
+	}
+	req, _ = http.NewRequest("GET", b.srv.URL+"/v1/me", nil)
+	req.AddCookie(tok)
+	res, err = (&http.Client{Transport: b.client.Transport}).Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("the __Host- session cookie was refused: %d", res.StatusCode)
+	}
+}
+
 func TestChangesWithTheCookieNeedTheCSRFValue(t *testing.T) {
 	b := newBrowser(t)
 	b.do(t, "POST", "/v1/auth/login", spec.LoginInput{Password: "correct horse battery"}, nil)

@@ -10,18 +10,23 @@ import { useServices } from "../../app/services.tsx";
 export function EmailLinkPage({ onDone }: { onDone: () => void }) {
   const { client } = useServices();
   const [error, setError] = useState<unknown>(null);
+  const [invite, setInvite] = useState<string | null>(null);
   const started = useRef(false);
   useEffect(() => {
     if (started.current) return;
     started.current = true;
+    const params = new URLSearchParams(location.hash.replace(/^#/, ""));
     const token = linkToken(location.hash);
+    const inviteToken = params.get("invite");
     history.replaceState(null, "", "/");
+    if (inviteToken && /^[A-Za-z0-9_-]+$/.test(inviteToken)) setInvite(inviteToken);
     if (!token) {
       setError(new Error("This link has no sign-in code. Ask for a new link."));
       return;
     }
     client.call("email-link-finish", { body: { token } }).then(onDone, setError);
   }, [client, onDone]);
+  const newLink = invite ? `${client.baseUrl}/invite/${encodeURIComponent(invite)}` : null;
   return (
     <main className="auth card signin">
       <span className="brand">
@@ -30,11 +35,16 @@ export function EmailLinkPage({ onDone }: { onDone: () => void }) {
       </span>
       <h1>Signing you in…</h1>
       <ErrorText error={error} />
-      {error !== null && (
-        <a className="button wide" href="/signin">
-          Back to sign in
-        </a>
-      )}
+      {error !== null &&
+        (newLink ? (
+          <a className="button wide" href={newLink}>
+            Request a new link
+          </a>
+        ) : (
+          <a className="button wide" href="/signin">
+            Back to sign in
+          </a>
+        ))}
     </main>
   );
 }

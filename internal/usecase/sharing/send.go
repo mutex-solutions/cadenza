@@ -118,6 +118,9 @@ type delivered struct {
 // never shown, so the sender can't tell (R72).
 func (s *Service) deliver(ctx context.Context, r Repo, rec *recorder, c *Copy, to target) (delivered, error) {
 	now := s.d.Clock.Now()
+	if err := r.LockOwner(ctx, c.Owner); err != nil {
+		return delivered{}, err
+	}
 	n, err := r.CountPersonCopiesSince(ctx, c.Owner, now.Add(-time.Hour))
 	if err != nil {
 		return delivered{}, err

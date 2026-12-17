@@ -329,6 +329,9 @@ func (s *Service) saveThread(ctx context.Context, r Repo, rec *recorder, a Actor
 	if !created {
 		return r.UpdateThread(ctx, t)
 	}
+	if err := r.LockOwner(ctx, a.Owner); err != nil {
+		return err
+	}
 	if err := s.checkQuota(ctx, r, a.Owner); err != nil {
 		return err
 	}

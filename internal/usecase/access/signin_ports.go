@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 )
 
 // Passkeys runs WebAuthn ceremonies (ADR-0015 §1). The adapter checks the
@@ -118,6 +119,14 @@ type Accounts interface {
 	// SetSigninRole changes an account's role; fromSSO marks an admin role
 	// the provider's admin group gave.
 	SetSigninRole(ctx context.Context, id kernel.OwnerID, role AccountRole, fromSSO bool) error
+}
+
+// Invites is the account context's invitations as signing up with one needs
+// it. Sign-in checks the invite and emails its address; finishing proves
+// the address and makes the account.
+type Invites interface {
+	InviteEmail(ctx context.Context, token string) (string, error)
+	AcceptInvite(ctx context.Context, token, email, name string) (*account.Account, error)
 }
 
 // AccountRole is an account's role on a Public or Hosted server.
