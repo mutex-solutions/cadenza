@@ -46,6 +46,10 @@ if [ -z "$version" ]; then
 fi
 
 archive="${BINARY}_${os}_${arch}.tar.gz"
+if [ "$os" = darwin ]; then
+  # macOS ships one universal binary (Intel + Apple silicon).
+  archive="${BINARY}_darwin_universal.tar.gz"
+fi
 url="https://github.com/$REPO/releases/download/$version/$archive"
 
 # --- Install dir ---
@@ -63,7 +67,16 @@ mkdir -p "$install_dir"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 info "Downloading cadenza $version ($os/$arch)…"
-curl -fsSL "$url" -o "$tmp/$archive" || err "download failed: $url"
+if ! curl -fsSL "$url" -o "$tmp/$archive"; then
+  if [ "$os" = darwin ]; then
+    # Releases from before universal binaries have one archive per arch.
+    archive="${BINARY}_darwin_${arch}.tar.gz"
+    url="https://github.com/$REPO/releases/download/$version/$archive"
+    curl -fsSL "$url" -o "$tmp/$archive" || err "download failed: $url"
+  else
+    err "download failed: $url"
+  fi
+fi
 
 verify_checksum
 
