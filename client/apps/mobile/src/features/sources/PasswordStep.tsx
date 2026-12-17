@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { S } from "@cadenza/strings";
 import { Field } from "../../ui/Field";
-import { Message } from "../../ui/Message";
 import { CardButton } from "../artifact/CardButton";
 import { StepScreen } from "./StepScreen";
 
@@ -25,8 +24,8 @@ export function PasswordStep(props: {
         autoCapitalize="none"
         returnKeyType="go"
         onSubmitEditing={() => password && props.onSubmit(password)}
+        error={props.error}
       />
-      {props.error ? <Message kind="error">{props.error}</Message> : null}
       <CardButton
         testID="login"
         label={S.account.signIn}

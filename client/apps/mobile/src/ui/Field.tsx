@@ -1,19 +1,26 @@
 import { StyleSheet, Text, TextInput, View, type TextInputProps } from "react-native";
 import { MONO, useTheme } from "../theme";
+import { Message } from "./Message";
 
-/** A labelled text input. */
-export function Field(props: TextInputProps & { label: string }) {
+/** A labelled text input, with what's wrong with it, if anything, right under it. */
+export function Field(props: TextInputProps & { label: string; error?: string }) {
   const { colors } = useTheme();
-  const { label, style, ...rest } = props;
+  const { label, error, style, ...rest } = props;
   return (
     <View style={styles.field}>
       <Text style={[styles.label, { color: colors.muted }]}>{label}</Text>
       <TextInput
         accessibilityLabel={label}
+        accessibilityHint={error || undefined}
         placeholderTextColor={colors.muted}
-        style={[styles.input, { color: colors.text, borderColor: colors.line, backgroundColor: colors.surface }, style]}
+        style={[
+          styles.input,
+          { color: colors.text, borderColor: error ? colors.danger : colors.line, backgroundColor: colors.surface },
+          style,
+        ]}
         {...rest}
       />
+      {error ? <Message kind="error">{error}</Message> : null}
     </View>
   );
 }

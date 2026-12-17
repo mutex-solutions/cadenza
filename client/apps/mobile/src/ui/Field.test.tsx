@@ -10,4 +10,9 @@ describe("Field", () => {
     await fireEvent.changeText(screen.getByLabelText("Server"), "https://x.test");
     expect(onChangeText).toHaveBeenCalledWith("https://x.test");
   });
+  it("shows what's wrong right under the input, and tells screen readers", async () => {
+    await render(<Field label="Server" value="x" error="That doesn't look like a web address." />);
+    expect(screen.getByText("That doesn't look like a web address.")).toBeTruthy();
+    expect(screen.getByLabelText("Server").props.accessibilityHint).toBe("That doesn't look like a web address.");
+  });
 });

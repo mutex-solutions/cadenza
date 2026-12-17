@@ -36,7 +36,8 @@ appId: dev.cadenza.app
 # Settings keeps a way back to the Welcome.
 - tapOn:
     id: "library-more"
-- tapOn: "Settings"
+- tapOn:
+    id: "menu-settings"
 - scrollUntilVisible:
     element:
       id: "show-welcome"

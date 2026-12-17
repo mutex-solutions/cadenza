@@ -4,7 +4,6 @@ import { S } from "@cadenza/strings";
 import type { DiscoveredServer } from "../../lib/discovery/protocol";
 import { useDiscovery } from "../../native/discovery";
 import { Field } from "../../ui/Field";
-import { Message } from "../../ui/Message";
 import { CardButton } from "../artifact/CardButton";
 import { FoundOnNetwork } from "./FoundOnNetwork";
 import { StepScreen } from "./StepScreen";
@@ -63,8 +62,8 @@ export function ConnectScreen(props: {
         keyboardType="url"
         returnKeyType="go"
         onSubmitEditing={() => submit(address, "typed")}
+        error={props.error}
       />
-      {props.error ? <Message kind="error">{props.error}</Message> : null}
       <CardButton
         testID="connect-continue"
         label={S.onboarding.continue}
