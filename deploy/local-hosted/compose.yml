@@ -72,3 +72,6 @@ networks:
     ipam:
       config:
         - subnet: 172.30.1.0/24
+          # Other containers take addresses from the upper half, so Caddy's
+          # fixed 172.30.1.2 is never handed out first.
+          ip_range: 172.30.1.128/25
