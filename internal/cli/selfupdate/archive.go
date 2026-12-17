@@ -14,10 +14,15 @@ import (
 )
 
 // AssetName is the release archive for an OS and architecture, as
-// .goreleaser.yml names it: cadenza_linux_amd64.tar.gz, cadenza_windows_arm64.zip.
+// .goreleaser.yml names it: cadenza_linux_amd64.tar.gz,
+// cadenza_windows_arm64.zip, and one universal macOS archive for both
+// architectures: cadenza_darwin_universal.tar.gz.
 func AssetName(goos, goarch string) string {
-	if goos == "windows" {
+	switch goos {
+	case "windows":
 		return "cadenza_windows_" + goarch + ".zip"
+	case "darwin":
+		return "cadenza_darwin_universal.tar.gz"
 	}
 	return "cadenza_" + goos + "_" + goarch + ".tar.gz"
 }

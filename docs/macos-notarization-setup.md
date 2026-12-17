@@ -1,10 +1,11 @@
 # Signing and notarizing the macOS binaries
 
-Each release's darwin builds of `cadenza` and `cadenza-server` (amd64 and arm64) are code-signed with an Apple
-**Developer ID Application** certificate and notarized by Apple, so Gatekeeper accepts them when they are
-downloaded outside Homebrew. GoReleaser does both before creating the tarballs and `checksums.txt`, using
-[`notarize.macos`](https://goreleaser.com/customization/sign/notarize/): the signed, notarized binaries are the
-ones inside `cadenza_darwin_<arch>.tar.gz` and `cadenza-server_darwin_<arch>.tar.gz`.
+Each release combines the amd64 and arm64 darwin builds of `cadenza` and `cadenza-server` into one **universal**
+(fat) binary per program, so macOS has one download that runs on both Intel and Apple silicon. The universal
+binaries are code-signed with an Apple **Developer ID Application** certificate and notarized by Apple, so
+Gatekeeper accepts them when they are downloaded outside Homebrew. GoReleaser combines, signs and notarizes them
+before creating the tarballs and `checksums.txt`: the signed, notarized binaries are the ones inside
+`cadenza_darwin_universal.tar.gz` and `cadenza-server_darwin_universal.tar.gz`.
 
 The certificate and App Store Connect API key belong to the mutex-solutions Apple Developer account
 (`admin@mutex.solutions`, Team ID `X7PS9SMPS6`). The iOS TestFlight pipeline uses the same API key.
@@ -44,15 +45,17 @@ snapshots and forks); a release tag in this repository has all five secrets set.
 
 ## What is automated
 
-- On a `v*` release tag, `release.yml` runs GoReleaser; before archives and checksums are written it signs every
-  darwin binary of `cadenza` and `cadenza-server` (both architectures) with `Developer ID Application`, hardened
-  runtime and an Apple timestamp, then submits it to Apple's notary service and waits for acceptance.
+- On a `v*` release tag, `release.yml` runs GoReleaser; `universal_binaries` joins the amd64 and arm64 darwin
+  builds of `cadenza` and `cadenza-server` into universal binaries, then before archives and checksums are written
+  GoReleaser signs each universal binary with `Developer ID Application`, hardened runtime and an Apple
+  timestamp, and submits it to Apple's notary service and waits for acceptance.
 - The signed, notarized binaries are packed into the usual tarballs and listed in `checksums.txt`; the Homebrew
-  tap and `install.sh` keep working unchanged.
+  tap and `install.sh` both use the universal archive.
 - A rejected notarization fails the release job; each binary waits up to 20 minutes for Apple's answer.
 - To check a downloaded release binary locally:
 
   ```sh
   codesign --verify --strict --verbose=2 /path/to/cadenza
   spctl --assess --type execute --verbose=2 /path/to/cadenza
+  lipo -info /path/to/cadenza   # should list arm64 and x86_64
   ```

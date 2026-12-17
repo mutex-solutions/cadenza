@@ -64,7 +64,8 @@ func sum(b []byte) string {
 
 func TestAssetNames(t *testing.T) {
 	cases := map[[2]string]string{
-		{"linux", "amd64"}: "cadenza_linux_amd64.tar.gz", {"darwin", "arm64"}: "cadenza_darwin_arm64.tar.gz",
+		{"linux", "amd64"}: "cadenza_linux_amd64.tar.gz", {"darwin", "arm64"}: "cadenza_darwin_universal.tar.gz",
+		{"darwin", "amd64"}: "cadenza_darwin_universal.tar.gz",
 		{"windows", "amd64"}: "cadenza_windows_amd64.zip",
 	}
 	for in, want := range cases {
@@ -86,7 +87,7 @@ func TestVerifyAndExtract(t *testing.T) {
 	if err := Verify(append([]byte{}, archive[:len(archive)-1]...), "cadenza_linux_amd64.tar.gz", sums); !errors.Is(err, ErrChecksum) {
 		t.Fatalf("a changed archive must fail: %v", err)
 	}
-	if err := Verify(archive, "cadenza_darwin_arm64.tar.gz", sums); !errors.Is(err, ErrChecksum) {
+	if err := Verify(archive, "cadenza_darwin_universal.tar.gz", sums); !errors.Is(err, ErrChecksum) {
 		t.Fatalf("an archive with no line must fail: %v", err)
 	}
 	got, err := Extract(archive, "linux")

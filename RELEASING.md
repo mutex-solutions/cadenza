@@ -29,10 +29,12 @@ Releases are built by GoReleaser when a version tag is pushed.
 - verifies the tag is on `main` and CI passed on that commit,
 - builds the web app and embeds it in the server,
 - builds `cadenza` for linux, darwin and windows and `cadenza-server` for linux and darwin, amd64 and arm64,
-  both with `-tags=nodynamic` (never load a system libwebp); the darwin binaries are signed with the Developer ID
-  Application certificate and notarized by Apple when the signing secrets are set,
-- publishes `cadenza_<os>_<arch>.tar.gz` (zip on Windows), `cadenza-server_<os>_<arch>.tar.gz` and
-  `checksums.txt` as a GitHub release,
+  both with `-tags=nodynamic` (never load a system libwebp); combines the two darwin architectures of each program
+  into one universal (fat) binary, signs it with the Developer ID Application certificate and notarizes it with
+  Apple when the signing secrets are set,
+- publishes `cadenza_<os>_<arch>.tar.gz` / `cadenza_darwin_universal.tar.gz` (zip on Windows),
+  `cadenza-server_<os>_<arch>.tar.gz` / `cadenza-server_darwin_universal.tar.gz` and `checksums.txt` as a GitHub
+  release,
 - pushes the server image (`linux/amd64`) to `ghcr.io/mutex-solutions/cadenza`; `latest` moves only for stable
   `vX.Y.Z` tags, prereleases stay pinned to their tag (arm64 waits for a cross-compiling Dockerfile),
 - regenerates `Formula/cadenza.rb` in `mutex-solutions/homebrew-tap`.
@@ -85,14 +87,15 @@ What a release may change, and how long older clients keep working:
 
 ## Self-update and signatures
 
-`cadenza upgrade` downloads `cadenza_<os>_<arch>.tar.gz` (zip on Windows) and `checksums.txt` from the release,
-checks the archive's SHA-256, runs the new binary's `version` before and after swapping it in, and keeps the old
-binary until then. The checksum file comes from the same release over HTTPS. The darwin builds are additionally
-signed with a Developer ID Application certificate and notarized by Apple (see
-[docs/macos-notarization-setup.md](docs/macos-notarization-setup.md)); the checksum flow is unchanged. Tarball
-signatures (cosign or minisign) are not in place yet; when they are, `internal/cli/selfupdate` verifies them before
-the checksum, and this section says how. Don't rename the archives or `checksums.txt`: older CLIs look for these
-names.
+`cadenza upgrade` downloads `cadenza_<os>_<arch>.tar.gz` (zip on Windows, `cadenza_darwin_universal.tar.gz` on
+macOS) and `checksums.txt` from the release, checks the archive's SHA-256, runs the new binary's `version` before
+and after swapping it in, and keeps the old binary until then. The checksum file comes from the same release over
+HTTPS. The darwin build is additionally signed with a Developer ID Application certificate and notarized by Apple
+(see [docs/macos-notarization-setup.md](docs/macos-notarization-setup.md)); the checksum flow is unchanged.
+macOS installs older than the universal archive must reinstall once with `install.sh` (or `brew upgrade`) because
+their old self-updater looks for the removed per-architecture archive names. Tarball signatures (cosign or
+minisign) are not in place yet; when they are, `internal/cli/selfupdate` verifies them before the checksum, and
+this section says how. Don't rename the other archives or `checksums.txt`: older CLIs look for these names.
 
 ## Android app
 
