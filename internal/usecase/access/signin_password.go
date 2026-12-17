@@ -27,6 +27,28 @@ func (s *Signin) passwordAccount(ctx context.Context, c Client, owner kernel.Own
 	return acct, nil
 }
 
+// SetupSession signs in the browser that just set the server up, so the
+// person who made the owner is signed in without a password login. Its trust
+// is the setup itself: the caller was on the server's own computer or held
+// the setup token from the server's log, which in Local mode a password
+// login from another device could not give (T5). Call it only right after
+// Setup made the owner, in the same request.
+func (s *Signin) SetupSession(ctx context.Context, c Client) (Grant, SigninOutput, error) {
+	o, err := s.d.Store.GetOwner(ctx)
+	if err != nil {
+		return Grant{}, SigninOutput{}, err
+	}
+	acct, err := s.account(ctx, o.ID)
+	if err != nil {
+		return Grant{}, SigninOutput{}, err
+	}
+	g, err := s.open(ctx, c, acct, MethodPassword)
+	if err != nil {
+		return Grant{}, SigninOutput{}, err
+	}
+	return g, g.Output(), nil
+}
+
 // PasswordLogin signs the owner in with a password (R48). A server upgraded
 // from v0.1 keeps its password, with no second factor, until a passkey is
 // added; then the password alone no longer signs in: it is off, or, when an

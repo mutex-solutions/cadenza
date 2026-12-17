@@ -11,6 +11,11 @@ on:
     workflows: ["Release"]
     types: [completed]
   workflow_dispatch:
+    inputs:
+      upload:
+        description: Upload the build to TestFlight (off = build and keep the .ipa as an artifact only)
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -149,6 +154,7 @@ jobs:
           IOS_SHARE_PROFILE_NAME: ${{ secrets.IOS_SHARE_PROFILE_NAME }}
           APP_IDENTIFIER: dev.cadenza.app
           SHARE_APP_IDENTIFIER: dev.cadenza.app.share-extension
+          CADENZA_SKIP_UPLOAD: ${{ (github.event_name == 'workflow_dispatch' && !inputs.upload) && '1' || '0' }}
         run: |
           gem install bundler --no-document
           bundle install --jobs 4

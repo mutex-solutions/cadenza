@@ -30,7 +30,11 @@ func newHarness(t *testing.T) *harness { return newHarnessWith(t, nil) }
 // newHarnessWith lets a test change the API's dependencies, such as its
 // trusted proxies, before the server starts.
 func newHarnessWith(t *testing.T, change func(*httpapi.Deps)) *harness {
-	e := testkit.New(t)
+	return harnessFor(t, testkit.New(t), change)
+}
+
+// harnessFor is newHarnessWith over an environment the test already made.
+func harnessFor(t *testing.T, e *testkit.Env, change func(*httpapi.Deps)) *harness {
 	deps := httpapi.Deps{Access: e.Access, Signin: e.Signin, Accounts: e.Accounts, Library: e.Library, Sharing: e.Sharing, Legal: e.Legal, Permission: e.Permission, Files: e.Files, Catalog: e.Catalog, Notify: e.Notify, FileShare: e.FileShare, Links: e.Links,
 		Events: e.Store.Events(), Bus: e.Bus, Clock: kernel.SystemClock{}, Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Version: "test", MinCLIVersion: "0.1.0"}

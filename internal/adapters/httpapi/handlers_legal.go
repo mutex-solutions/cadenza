@@ -14,7 +14,11 @@ import (
 const reportsPerMinute = 5
 
 // setup sets the owner password on first run, once the person accepted the
-// server's current terms (when it has terms), and records that they did.
+// server's current terms (when it has terms), and records that they did. The
+// setup token then stops working, and this browser is signed in directly: in
+// Local mode a password login from another device is refused, so without
+// this a browser that set the server up through Docker's port forwarding
+// would be left signed out.
 func (a *API) setup(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
 	var in spec.SetupInput
 	if err := decode(r, &in); err != nil {
@@ -29,10 +33,16 @@ func (a *API) setup(w http.ResponseWriter, r *http.Request, _ *accessdomain.Prin
 	if err := a.d.Access.Setup(r.Context(), in.Password); err != nil {
 		return err
 	}
+	a.d.Access.EndSetup()
 	if err := a.d.Legal.RecordTerms(r.Context(), legal.OwnerSubject); err != nil {
 		return err
 	}
-	return a.login(w, r, in.Password)
+	g, out, err := a.d.Signin.SetupSession(r.Context(), a.client(w, r, false))
+	if err != nil {
+		return err
+	}
+	a.setSession(w, g.Token, g.Device.ExpiresAt)
+	return ok(w, specmap.SigninOutputToSpec(out))
 }
 
 // legalHandlers serve first-run setup with the terms, the public report and
