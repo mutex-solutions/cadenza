@@ -4,8 +4,7 @@ Hosted ([deploy/hosted](../../deploy/hosted/README.md)) is deployed by
 [.github/workflows/deploy-hosted.yml](../../.github/workflows/deploy-hosted.yml): the `preflight` job checks the
 configuration and tag, the `api` job runs `deploy/hosted/deploy.sh <tag>` on the API VM over SSH, then the `web`
 job builds the web app at that tag with `deploy/hosted/pages/build.sh` and deploys it to Cloudflare Pages with
-`wrangler pages deploy`. The docs site is not part of it: each release attaches `cadenza-docs.tar.gz`, which the
-company site serves at <https://mutex.solutions/cadenza/docs>.
+`wrangler pages deploy`. The docs site is not part of it: the company site builds it from `docs/` at a release tag.
 
 **Order: API first, then the web app.** `preflight` runs before either job, so a missing secret or variable stops
 both and they never deploy mismatched versions. The API goes first because the web build gets its API address
@@ -77,5 +76,5 @@ rolling back.
 `email` column into `pending_email`; a previous release that reads `email` would see accounts without addresses.
 Before rolling back, confirm that the previous release can run on the migrated schema (its release notes and
 migrations) or restore the database backup taken before the deploy; when unsure, restore the pre-deployment backup,
-which is also what [Upgrading](../self-host/upgrading.md) requires before going back. See the
+which is also what [Upgrading](https://mutex.solutions/docs/cadenza/self-host/upgrading/) requires before going back. See the
 [runbook](../hosted/runbook.md#rollback).

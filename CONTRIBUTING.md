@@ -139,22 +139,24 @@ Errors for agents state the cause and the exact fix.
 
 ## Docs
 
-The user docs are the Markdown in [docs/](docs/): they read on GitHub and build the docs site
-([docs-site/](docs-site/), Fumadocs, a static export with base path `/cadenza/docs`). Each release attaches it as
-`cadenza-docs.tar.gz` (`make docs-archive`), which the company site serves at <https://mutex.solutions/cadenza/docs>
-(planned). The site has its own pnpm workspace so the client's lint rules stay about the apps.
+The user docs live in the company site's repository and are published at <https://mutex.solutions/docs/cadenza/>.
+This repository keeps what comes from the code, and the site fetches it from GitHub at a release tag:
+
+- `docs/reference/`, written by `cadenza-gen` (`make gen`): the CLI, MCP tools, HTTP API, configuration, errors,
+  templates and agent guide pages. Each has frontmatter `title`, `description` and `sidebar.order`.
+- `docs/reference/reference.json`: every command and flag, MCP tool and argument, endpoint, environment variable
+  (server, CLI and installer), error kind with its HTTP status and exit code, template and block. The site's CI
+  checks its hand-written pages against it.
+- `docs/maintainers/` (release, store and benchmark setup), `docs/hosted/` and `docs/release-notes/`, and stubs at
+  old page paths that released binaries print.
 
 ```sh
-make docs                  # build docs-site/out and check every internal link in docs/ and the built pages
-make docs-archive          # bin/cadenza-docs.tar.gz, as a release attaches it, with its links checked under /cadenza/docs
-cd docs-site && pnpm dev   # the site with live reload at http://localhost:3000/cadenza/docs
-make docs-screenshots      # take docs/images/*.webp again from a seeded Local stack (port 18495)
+make docs-check            # links and anchors in docs/, names that match the code, the generated reference
+make docs-screenshots DOCS_IMAGES=../web/src/content/docs/cadenza/images   # screenshots from a seeded Local stack
 ```
 
-Pages follow the writing standard in each section's existing pages: a title and description in the frontmatter,
-one task per page, relative `.md` links, and the example values `https://cadenza.example.com`, `t_123`, `q_123` and
-`KQ7-4XM`. The sidebar order is each folder's `meta.json`. A moved page leaves a stub of at most ten lines at its old
-path ("This page moved."), because released binaries and old links print those paths.
+A change to a command, flag, variable, error or template changes the reference in the same PR; the site's next
+pinned release picks it up.
 
 ## Generated files
 
@@ -176,7 +178,7 @@ and unit tests in about 3, and a docs-only change in about one. A change that sl
   [internal/devtools/changes](internal/devtools/changes/changes.go)) maps the changed files to areas: `go`
   (lint, race tests, Postgres, S3, the e2e budgets, cross-compiles, govulncheck, the image), `web` (lint,
   types, tests, build, the image), `android` (the release APK), `e2e` (the phone's Maestro flow),
-  `macos` and `docs` (the docs site's build and link check, for `docs/`, `docs-site/` and the README).
+  `macos` and `docs` (link and drift checks of `docs/` and the README).
   Other prose (Markdown other than the generated agent guide and test data), licence files, GitHub's
   templates and the workflows that are not part of CI run only the size and baseline checks. **A file no
   rule knows runs everything** (a new folder, `go.work`, `install.sh`, `deploy/`): add a rule when that is

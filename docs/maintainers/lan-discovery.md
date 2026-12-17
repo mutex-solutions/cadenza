@@ -1,6 +1,6 @@
 # LAN discovery: protocol and audit notes
 
-For maintainers and auditors. How to use it is in [Local mode and your network](../self-host/local-network.md).
+For maintainers and auditors. How to use it is in [Local mode and your network](https://mutex.solutions/docs/cadenza/self-host/local-network/).
 
 Cadenza servers advertise themselves on the local network so the apps can list nearby servers and machines
 without a typed address (issue #149). Discovery only suggests a server's LAN address; pairing or signing in

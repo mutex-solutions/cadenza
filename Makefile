@@ -1,4 +1,4 @@
-.PHONY: build install clean test test-postgres lint lint-go lint-dead lint-web lint-repo size-baseline fmt gen check bench bench-server web docs docs-archive docs-screenshots
+.PHONY: build install clean test test-postgres lint lint-go lint-dead lint-web lint-repo size-baseline fmt gen check bench bench-server web docs-check docs-screenshots
 
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -ldflags "-s -w -X main.Version=$(VERSION)"
@@ -82,27 +82,16 @@ bench:
 bench-server:
 	go run $(GOTAGS) ./cmd/cadenza-bench run
 
-# Build the docs site (docs-site/, a static export in docs-site/out) from
-# docs/, then check every internal link in docs/ and in the built pages.
-docs:
-	cd docs-site && pnpm install --frozen-lockfile && pnpm build && pnpm check-links
+# Check docs/ and the README: relative links and anchors, names that match
+# the code, and the generated reference. CI's Docs job runs the same.
+docs-check:
+	go test ./cmd/cadenza-gen -run 'TestDocs|TestGeneratedFilesAreUpToDate'
 
-# The docs site as a release asset: bin/cadenza-docs.tar.gz holds the static
-# export at its root (it goes in dist/cadenza/docs/ of the company site), with
-# its SHA-256 beside it. The archive is unpacked under cadenza/docs/ and every
-# link in it must resolve there.
-docs-archive: docs
-	mkdir -p bin
-	tar -C docs-site/out -czf bin/cadenza-docs.tar.gz .
-	cd bin && (sha256sum cadenza-docs.tar.gz 2>/dev/null || shasum -a 256 cadenza-docs.tar.gz) > cadenza-docs.tar.gz.sha256
-	rm -rf bin/docs-check && mkdir -p bin/docs-check/cadenza/docs
-	tar -C bin/docs-check/cadenza/docs -xzf bin/cadenza-docs.tar.gz
-	cd docs-site && node scripts/check-links.mjs --site ../bin/docs-check/cadenza/docs
-	rm -rf bin/docs-check
-
-# Take the docs' web screenshots again from a seeded Local stack.
+# Take the docs' web screenshots again from a seeded Local stack, into
+# DOCS_IMAGES (the company site's docs/images folder, or any other).
+DOCS_IMAGES ?= export/docs-for-web/images
 docs-screenshots:
-	./scripts/docs-screenshots.sh
+	./scripts/docs-screenshots.sh $(DOCS_IMAGES)
 
 # Build the web app and copy it into the server binary's embedded files.
 # The copy keeps only the .br and .gz of files the build compressed: the

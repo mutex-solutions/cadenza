@@ -135,7 +135,7 @@ func (s *Service) PrepareAgentUpload(ctx context.Context, owner kernel.OwnerID, 
 		if !s.blobs.VerifiesHash() {
 			// A store that takes any bytes under a hash must never be handed
 			// an upload for a file it holds: it would be overwritten. Saying
-			// the owner has it is the lesser leak (docs/concepts/security-model.md).
+			// the owner has it is the lesser leak (https://mutex.solutions/docs/cadenza/concepts/security-model/).
 			return u.Stored, nil
 		}
 		return u.Mine && (ref.Size == 0 || ref.Size == u.Size), nil

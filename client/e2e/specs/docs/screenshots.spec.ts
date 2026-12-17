@@ -5,7 +5,7 @@ import type { BrowserContext, Locator, Page } from "@playwright/test";
 import { expect, test } from "../../src/fixtures.ts";
 import { cliBin, scratchDir, serverBin } from "../../src/paths.ts";
 
-// The docs' screenshots (docs/images/<page>-<what>.webp), taken from the
+// The docs' screenshots (<page>-<what>.webp, for the company site's docs), taken from the
 // seeded Local stack: scripts/docs-screenshots.sh runs this file alone with
 // CADENZA_E2E_DOCS set to the folder to write. Web only, 1280×800, light
 // theme, each cropped to the element the page talks about.

@@ -183,57 +183,25 @@ jobs:
       - run: pnpm lint
       - run: pnpm -r typecheck
 
-  # The docs site (docs-site/) built from docs/, and every internal link in
-  # the Markdown and the built pages (make docs).
+  # The Markdown in docs/ and the README: every relative link and anchor
+  # resolves, pages name only commands, flags and variables the code has, and
+  # the generated reference (with reference.json) is current. A docs-only
+  # change skips the Go jobs, so these run here.
   docs:
-    name: Docs site (build, links)
+    name: Docs (links, drift)
     needs: changes
     if: needs.changes.outputs.docs == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: docs-site
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
-        with:
-          package_json_file: docs-site/package.json
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version-file: client/.nvmrc
-          cache: pnpm
-          cache-dependency-path: docs-site/pnpm-lock.yaml
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm test
-      - name: Links in docs/ (before the build, so a broken link fails in seconds)
-        run: pnpm check-links
-      - run: pnpm lint
-      - run: pnpm build
-        env:
-          NEXT_TELEMETRY_DISABLED: 1
-      - name: Links in docs/ and the built site
-        run: pnpm check-links
-      # What a release attaches: the export packed, unpacked under
-      # /cadenza/docs, and every link checked there.
-      - name: The release archive
-        working-directory: .
-        run: |
-          mkdir -p bin/docs-check/cadenza/docs
-          tar -C docs-site/out -czf bin/cadenza-docs.tar.gz .
-          tar -C bin/docs-check/cadenza/docs -xzf bin/cadenza-docs.tar.gz
-          node docs-site/scripts/check-links.mjs --site bin/docs-check/cadenza/docs
-      # The hand-written pages name only commands, flags and variables the
-      # code has; a docs-only change skips the Go jobs, so it runs here.
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
           go-version-file: go.mod
           cache: false
-      - name: Docs name only what the code has
-        working-directory: .
-        run: go test ./cmd/cadenza-gen -run 'TestDocsNameOnlyWhatTheCodeHas|TestGeneratedFilesAreUpToDate'
+      - run: make docs-check
 
   go-test:
     name: Go test -race (shard ${{ matrix.shard }})

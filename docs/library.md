@@ -1,6 +1,3 @@
 # The library
 
-This page moved. Read:
-
-- [Your own work](use/your-own-work.md)
-- [Find things in the library](use/find-things-in-the-library.md)
+The Cadenza docs moved to https://mutex.solutions/docs/cadenza/. This page is now [Your own work](https://mutex.solutions/docs/cadenza/use/your-own-work/) and [Find things in the library](https://mutex.solutions/docs/cadenza/use/find-things-in-the-library/).

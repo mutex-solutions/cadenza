@@ -13,7 +13,7 @@ plan, and asks short questions with buttons. Your phone buzzes, you tap an answe
 It is self-hosted and open source: one small server you run, a `cadenza` command on each machine where agents work,
 and a web app and phone app where you read and answer. Nothing leaves your server unless you share it.
 
-![The web app's library: your uploads and canvases, then each machine's agent sessions and what they made](docs/images/index-library.webp)
+![The web app's library: your uploads and canvases, then each machine's agent sessions and what they made](.github/assets/library.webp)
 
 ## Get started
 
@@ -27,23 +27,23 @@ cadenza setup
 
 These pin v0.2.4, which isn't tagged yet: the latest published release is v0.1.7. Until the tag exists, build both
 from a clone (`docker build -t ghcr.io/mutex-solutions/cadenza:v0.2.4 .` and `make build`). The
-[Quickstart](docs/start/quickstart.md) walks through it, from the setup token to a first question answered on
+[Quickstart](https://mutex.solutions/docs/cadenza/start/quickstart/) walks through it, from the setup token to a first question answered on
 your phone. Claude Code users can also install the skill as a plugin:
 `/plugin install cadenza --marketplace mutex-solutions/cadenza`.
 
 ## Documentation
 
-The docs are in [docs/](docs/index.md). Their planned home is a site at <https://mutex.solutions/cadenza/docs>, built from the same files.
+The user docs are moving to <https://mutex.solutions/docs/cadenza/> (not live yet). Until then, the reference generated from this code is in
+[docs/reference/](docs/reference/): the [CLI](docs/reference/cli.md), [configuration](docs/reference/configuration.md),
+the [HTTP API](docs/reference/api.md), [MCP tools](docs/reference/mcp-tools.md), [errors](docs/reference/errors.md)
+and [templates](docs/reference/templates.md), and the [agent guide](docs/cadenza.md).
 
-- [What is Cadenza](docs/index.md) and [Choose your setup](docs/start/choose-your-setup.md): Local mode, Public mode
-  or hosted
-- [Pair a machine](docs/devices/pair-a-machine.md), [Connect your phone](docs/devices/connect-your-phone.md) and
-  [Notifications](docs/devices/notifications.md)
-- [How agents use Cadenza](docs/agents/index.md): Claude Code, Codex, Gemini CLI, other agents and MCP
-- Self-host: [for yourself](docs/self-host/deploy-for-yourself.md), [for a team](docs/self-host/deploy-for-a-team.md),
-  [backups](docs/self-host/backups-and-restore.md) and [upgrading](docs/self-host/upgrading.md)
-- Reference: [CLI](docs/reference/cli.md), [configuration](docs/reference/configuration.md),
-  [HTTP API](docs/reference/api.md) and [Troubleshooting](docs/troubleshooting.md)
+- [What is Cadenza](https://mutex.solutions/docs/cadenza/) and [Choose your setup](https://mutex.solutions/docs/cadenza/start/choose-your-setup/): Local mode, Public mode or hosted
+- [Pair a machine](https://mutex.solutions/docs/cadenza/devices/pair-a-machine/), [Connect your phone](https://mutex.solutions/docs/cadenza/devices/connect-your-phone/) and
+  [How agents use Cadenza](https://mutex.solutions/docs/cadenza/agents/)
+- Self-host: [for yourself](https://mutex.solutions/docs/cadenza/self-host/deploy-for-yourself/), [for a team](https://mutex.solutions/docs/cadenza/self-host/deploy-for-a-team/),
+  [backups](https://mutex.solutions/docs/cadenza/self-host/backups-and-restore/), [upgrading](https://mutex.solutions/docs/cadenza/self-host/upgrading/) and
+  [Troubleshooting](https://mutex.solutions/docs/cadenza/troubleshooting/)
 
 ## Status
 

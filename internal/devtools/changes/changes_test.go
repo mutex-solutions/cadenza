@@ -13,10 +13,9 @@ func TestFor(t *testing.T) {
 	}{
 		{"nothing", nil, Set{}},
 		{"prose only", []string{"CONTRIBUTING.md", "client/README.md", "LICENSE", "NOTICE", ".github/ISSUE_TEMPLATE/bug.md", ".github/pull_request_template.md"}, Set{}},
-		{"docs pages", []string{"README.md", "docs/self-hosting.md", "docs/use/answer-a-question.md"}, Set{Docs: true}},
-		{"docs images and site", []string{"docs/images/quickstart-library.webp", "docs/meta.json", "docs-site/app/layout.tsx", ".github/workflows/docs.yml"}, Set{Docs: true}},
+		{"docs pages", []string{"README.md", "docs/self-hosting.md", "docs/maintainers/benchmarks.md"}, Set{Docs: true}},
+		{"docs data", []string{"docs/hosted/legal/terms.md", "docs/README.md"}, Set{Docs: true}},
 		{"generated reference", []string{"docs/reference/cli.md"}, Set{Go: true, Docs: true}},
-		{"hand-written reference", []string{"docs/reference/limits.md"}, Set{Docs: true}},
 		{"workflows outside CI", []string{".github/workflows/bench.yml", ".github/workflows/ci-health.yml", ".github/workflows/release.yml", ".github/workflows/android-release.yml", ".github/workflows/ios-testflight.yml"}, Set{}},
 		{"server code", []string{"internal/review/service.go"}, Set{Go: true}},
 		{"generated agent guide", []string{"docs/cadenza.md"}, Set{Go: true, Docs: true}},

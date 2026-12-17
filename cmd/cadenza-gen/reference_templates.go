@@ -13,7 +13,7 @@ import (
 func TemplatesReference() string {
 	var b strings.Builder
 	b.WriteString("The templates every server has, their slots and an example of each, and the blocks a " +
-		"[custom template](../agents/custom-templates.md) is built from. `cadenza templates <name>` prints the same " +
+		"[custom template](" + siteURL + "agents/custom-templates/) is built from. `cadenza templates <name>` prints the same " +
 		"for one template, including your custom ones.\n\n")
 	b.WriteString("Fill a template with `cadenza post --title <title> --template <name> --data <json>`, for example " +
 		"`cadenza post --title \"Checkout redesign\" --template ui-change --data @data.json`. A file slot takes " +

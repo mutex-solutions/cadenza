@@ -1,27 +1,27 @@
 # Backups
 
-This page moved. Read [Backups and restore](self-host/backups-and-restore.md); older links point to the sections below.
+The Cadenza docs moved to https://mutex.solutions/docs/cadenza/. Older links point to the sections below, each to its new page.
 
 ## What to back up
 
-See [What a backup holds](self-host/backups-and-restore.md#what-a-backup-holds).
+See [What a backup holds](https://mutex.solutions/docs/cadenza/self-host/backups-and-restore/#what-a-backup-holds).
 
 ## A nightly backup
 
-See [Steps](self-host/backups-and-restore.md#steps).
+See [Steps](https://mutex.solutions/docs/cadenza/self-host/backups-and-restore/#steps).
 
 ## Restore
 
-See [Restore](self-host/backups-and-restore.md#restore).
+See [Restore](https://mutex.solutions/docs/cadenza/self-host/backups-and-restore/#restore).
 
 ## Test it
 
-See [Test a restore](self-host/backups-and-restore.md#test-a-restore).
+See [Test a restore](https://mutex.solutions/docs/cadenza/self-host/backups-and-restore/#test-a-restore).
 
 ## Before upgrading
 
-See [Upgrading](self-host/upgrading.md).
+See [Upgrading](https://mutex.solutions/docs/cadenza/self-host/upgrading/).
 
 ## Moving between servers or modes
 
-See [SQLite or Postgres](self-host/capacity-and-limits.md#sqlite-or-postgres): export the account and import it on the new server.
+See [SQLite or Postgres](https://mutex.solutions/docs/cadenza/self-host/capacity-and-limits/#sqlite-or-postgres): export the account and import it on the new server.

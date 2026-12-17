@@ -23,7 +23,7 @@ func MCPReference() string {
 	var b strings.Builder
 	b.WriteString("The tools `cadenza mcp` (on your machine) and the server's `/mcp` endpoint offer. " +
 		"They are the [CLI](cli.md)'s agent commands as MCP tools. `/mcp` also offers `upload`, for agents with " +
-		"no CLI and no local files. See [Use Cadenza over MCP](../agents/mcp.md).\n\n")
+		"no CLI and no local files. See [Use Cadenza over MCP](" + siteURL + "agents/mcp/).\n\n")
 	b.WriteString("Every tool returns JSON text. A failed call returns the error text with `isError` set.\n")
 	for _, t := range tools {
 		where := "`cadenza mcp` and `/mcp`"

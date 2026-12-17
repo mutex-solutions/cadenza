@@ -2,11 +2,11 @@
 
 ## Documentation first
 
-- [Documentation](docs/index.md) — start here.
-- [Troubleshooting](docs/troubleshooting.md) — setup token, pairing, notifications, storage, common errors.
-- [Deploy for yourself](docs/self-host/deploy-for-yourself.md), [backups](docs/self-host/backups-and-restore.md), [limits](docs/reference/limits.md).
+- [Documentation](https://mutex.solutions/docs/cadenza/) — start here.
+- [Troubleshooting](https://mutex.solutions/docs/cadenza/troubleshooting/) — setup token, pairing, notifications, storage, common errors.
+- [Deploy for yourself](https://mutex.solutions/docs/cadenza/self-host/deploy-for-yourself/), [backups](https://mutex.solutions/docs/cadenza/self-host/backups-and-restore/), [limits](https://mutex.solutions/docs/cadenza/reference/limits/).
 - [Setting up your agents](docs/agents/README.md) and the [agent guide](docs/cadenza.md).
-- [Deploy for a team](docs/self-host/deploy-for-a-team.md) and [company sign-in](docs/self-host/company-sign-in.md).
+- [Deploy for a team](https://mutex.solutions/docs/cadenza/self-host/deploy-for-a-team/) and [company sign-in](https://mutex.solutions/docs/cadenza/self-host/company-sign-in/).
 
 ## Community support
 

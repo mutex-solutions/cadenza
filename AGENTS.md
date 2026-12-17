@@ -21,7 +21,7 @@ the rules every change follows in [CONVENTIONS.md](CONVENTIONS.md), the full gui
 | `internal/cli` | The agent CLI; it reaches the server only over HTTP |
 | `internal/testkit`, `internal/e2e`, `internal/bench`, `internal/devtools` | Test wiring, whole-system tests, benchmarks, repository checks |
 | `client/` | The web app, the Android app and their shared packages |
-| `docs/`, `docs-site/` | The user docs (Markdown) and the Fumadocs site built from them (`make docs`); see CONTRIBUTING.md "Docs" |
+| `docs/` | The generated reference the docs site fetches, maintainer notes and stubs; the user docs live on the company site (CONTRIBUTING.md "Docs") |
 
 ## Commands
 
@@ -31,7 +31,7 @@ make test                  # Go tests only
 make lint                  # gofmt, vet, wire check, golangci-lint, dead code, sizes, licences, web lint
 make lint-dead             # deadcode with and without tests as roots
 make gen                   # sqlc, the Postgres store, wire_gen.go, TypeScript types, the agent guide, docs/reference
-make docs                  # the docs site in docs-site/out, and every internal link in docs/ and the site
+make docs-check            # docs/: links and anchors, names that match the code, the generated reference
 make test-postgres CADENZA_TEST_POSTGRES='postgres://postgres:cadenza@localhost:5432/cadenza?sslmode=disable'
 cd client && pnpm -r test     # web and phone tests
 ```

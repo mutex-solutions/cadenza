@@ -28,8 +28,8 @@ const (
 	// MacOS runs the Go tests on macOS: code whose behaviour depends on the
 	// operating system (the agent CLI, its setup and file preparation).
 	MacOS Area = "macos"
-	// Docs builds the docs site (docs-site/) from docs/ and checks every
-	// internal link in the Markdown and the built site.
+	// Docs checks docs/: links and anchors, the frontmatter and sidebar the
+	// company site reads, and names that match the code.
 	Docs Area = "docs"
 )
 
@@ -55,13 +55,13 @@ var noCI = regexp.MustCompile(`^(?:` +
 
 // generated matches files cadenza-gen writes: hand edits to them must meet
 // the generated-files check in the Go lint.
-var generated = regexp.MustCompile(`^(?:docs/cadenza\.md|docs/reference/(?:cli|mcp-tools|api|errors|templates|configuration|agent-guide)\.md|` +
+var generated = regexp.MustCompile(`^(?:docs/cadenza\.md|docs/reference/(?:cli|mcp-tools|api|errors|templates|configuration|agent-guide)\.md|docs/reference/reference\.json|` +
 	`internal/guide/.*|skills/cadenza/SKILL\.md|client/packages/app-transport/src/api\.gen\.ts)$`)
 
-// docs matches the docs site's sources: the Markdown and images under docs/,
-// the README it links from, the site itself and its workflows. Prose there
-// still builds the site and checks its links.
-var docs = regexp.MustCompile(`^docs/|^docs-site/|^README\.md$|^\.github/workflows/docs(?:-deploy)?\.yml$`)
+// docs matches the user docs: the Markdown and images under docs/ (which the
+// company site publishes) and the README that links into them. Prose there
+// still gets its links and sidebar checked.
+var docs = regexp.MustCompile(`^docs/|^README\.md$`)
 
 // rules are checked in full for every path: a path sets the union of the
 // areas of the rules it matches. A path that matches neither noCI nor any

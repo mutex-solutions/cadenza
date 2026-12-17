@@ -1,0 +1,3379 @@
+{
+  "schema": 1,
+  "commands": [
+    {
+      "name": "post",
+      "usage": "post [files…] --title T [--template NAME --data JSON|@file]",
+      "summary": "Post your work: a filled template or files. Starts or continues a thread. Safe to retry with the same retry_id.",
+      "agent": true,
+      "flags": [
+        {
+          "name": "title",
+          "value": true
+        },
+        {
+          "name": "summary",
+          "value": true
+        },
+        {
+          "name": "template",
+          "value": true
+        },
+        {
+          "name": "data",
+          "value": true
+        },
+        {
+          "name": "thread",
+          "value": true
+        },
+        {
+          "name": "notify-title",
+          "value": true
+        },
+        {
+          "name": "retry-id",
+          "value": true
+        },
+        {
+          "name": "new",
+          "value": false
+        },
+        {
+          "name": "review",
+          "value": false
+        }
+      ],
+      "exits": []
+    },
+    {
+      "name": "ask",
+      "usage": "ask \"question\" [--choice A]… [--waiting] [--about POST] [--review]",
+      "summary": "Ask the owner a question, optionally with choices. Returns the question id at once; use wait to get the answer.",
+      "agent": true,
+      "flags": [
+        {
+          "name": "choice",
+          "value": true
+        },
+        {
+          "name": "about",
+          "value": true
+        },
+        {
+          "name": "thread",
+          "value": true
+        },
+        {
+          "name": "title",
+          "value": true
+        },
+        {
+          "name": "replaces",
+          "value": true
+        },
+        {
+          "name": "notify-title",
+          "value": true
+        },
+        {
+          "name": "retry-id",
+          "value": true
+        },
+        {
+          "name": "waiting",
+          "value": false
+        },
+        {
+          "name": "new",
+          "value": false
+        },
+        {
+          "name": "review",
+          "value": false
+        },
+        {
+          "name": "post",
+          "value": true,
+          "renamed_to": "about"
+        },
+        {
+          "name": "text",
+          "value": true,
+          "renamed_to": "the question as the first argument"
+        }
+      ],
+      "exits": []
+    },
+    {
+      "name": "wait",
+      "usage": "wait \u003cquestion-id\u003e [--timeout 10m]",
+      "summary": "Wait for an answer to a question. The server holds the request up to 30 s; call again to keep waiting.",
+      "agent": true,
+      "flags": [
+        {
+          "name": "timeout",
+          "value": true
+        }
+      ],
+      "exits": [
+        {
+          "code": 0,
+          "meaning": "answered (the answer is printed)"
+        },
+        {
+          "code": 2,
+          "meaning": "still open at your timeout (wait again or carry on)"
+        },
+        {
+          "code": 3,
+          "meaning": "dismissed"
+        },
+        {
+          "code": 4,
+          "meaning": "replaced by a newer question or round"
+        }
+      ]
+    },
+    {
+      "name": "inbox",
+      "usage": "inbox [--no-ack]",
+      "summary": "Everything the owner sent since the last acknowledged check: what to do next, then each reply.",
+      "agent": true,
+      "flags": [
+        {
+          "name": "no-ack",
+          "value": false
+        },
+        {
+          "name": "peek",
+          "value": false,
+          "renamed_to": "no-ack"
+        }
+      ],
+      "exits": []
+    },
+    {
+      "name": "reply",
+      "usage": "reply \u003creply-id\u003e \"text\"",
+      "summary": "Answer one of the owner's comments, e.g. \"fixed in round 2\".",
+      "agent": true,
+      "flags": [],
+      "exits": []
+    },
+    {
+      "name": "done",
+      "usage": "done [thread-id] [--summary S]",
+      "summary": "Mark a thread ready for review: the work is finished.",
+      "agent": true,
+      "flags": [
+        {
+          "name": "thread",
+          "value": true
+        },
+        {
+          "name": "summary",
+          "value": true
+        }
+      ],
+      "exits": []
+    },
+    {
+      "name": "threads",
+      "usage": "threads",
+      "summary": "List threads. For an agent: open threads on its machine, which it may continue.",
+      "agent": true,
+      "flags": [],
+      "exits": []
+    },
+    {
+      "name": "list",
+      "usage": "list",
+      "summary": "What exists at your access level, each marked read or ask. Never content.",
+      "agent": true,
+      "flags": [],
+      "exits": []
+    },
+    {
+      "name": "open",
+      "usage": "open \u003cid|title\u003e [--reason \"…\"] [--wait --timeout 30m]",
+      "summary": "Print an artifact's latest version; files go to .cadenza/artifacts/\u003cid\u003e/. Not readable yet: asks your human.",
+      "agent": true,
+      "flags": [
+        {
+          "name": "reason",
+          "value": true
+        },
+        {
+          "name": "timeout",
+          "value": true
+        },
+        {
+          "name": "wait",
+          "value": false
+        }
+      ],
+      "exits": [
+        {
+          "code": 0,
+          "meaning": "readable (printed)"
+        },
+        {
+          "code": 2,
+          "meaning": "waiting for your human's OK"
+        },
+        {
+          "code": 3,
+          "meaning": "not found or not allowed (stderr says which)"
+        }
+      ]
+    },
+    {
+      "name": "hosts",
+      "usage": "hosts",
+      "summary": "Share hosts; whether agents may publish there.",
+      "agent": true,
+      "flags": [],
+      "exits": []
+    },
+    {
+      "name": "share",
+      "usage": "share \u003cid\u003e --to \u003chost\u003e [--sync] | --to-person \u003cemail|@handle\u003e",
+      "summary": "Publish a copy of your own work; prints the link. Anything else, and sends to people, wait for your human's OK.",
+      "agent": true,
+      "flags": [
+        {
+          "name": "to",
+          "value": true
+        },
+        {
+          "name": "to-person",
+          "value": true
+        },
+        {
+          "name": "host",
+          "value": true
+        },
+        {
+          "name": "sync",
+          "value": false
+        }
+      ],
+      "exits": [
+        {
+          "code": 2,
+          "meaning": "waiting for your human's OK"
+        },
+        {
+          "code": 3,
+          "meaning": "not found or not allowed (stderr says which)"
+        }
+      ]
+    },
+    {
+      "name": "templates",
+      "usage": "templates [name]",
+      "summary": "List templates. With a name: show one template, its slots, guide and example.",
+      "agent": true,
+      "flags": [],
+      "exits": []
+    },
+    {
+      "name": "add-template",
+      "usage": "add-template \u003cfile.json|-\u003e",
+      "summary": "Add a custom template made of blocks. Usable at once, no approval.",
+      "agent": true,
+      "flags": [],
+      "exits": []
+    },
+    {
+      "name": "login",
+      "usage": "login \u003cserver-url\u003e [--no-browser]",
+      "summary": "Pair this machine with a Cadenza server (once per machine).",
+      "agent": false,
+      "flags": [
+        {
+          "name": "name",
+          "value": true
+        },
+        {
+          "name": "no-browser",
+          "value": false
+        }
+      ],
+      "exits": []
+    },
+    {
+      "name": "logout",
+      "usage": "logout",
+      "summary": "Forget every server pairing of this machine and all session keys.",
+      "agent": false,
+      "flags": [],
+      "exits": []
+    },
+    {
+      "name": "setup",
+      "usage": "setup [--agent NAME] [--project] [--plan-check] [--check|--remove|--print]",
+      "summary": "Install the guide that teaches agents to use Cadenza: a skill for --agent claude-code, codex or gemini (default all). --plan-check also installs Claude Code's plan-check hook.",
+      "agent": false,
+      "flags": [
+        {
+          "name": "agent",
+          "value": true
+        },
+        {
+          "name": "project",
+          "value": false
+        },
+        {
+          "name": "plan-check",
+          "value": false
+        },
+        {
+          "name": "print",
+          "value": false
+        },
+        {
+          "name": "check",
+          "value": false
+        },
+        {
+          "name": "remove",
+          "value": false
+        }
+      ],
+      "exits": [
+        {
+          "code": 1,
+          "meaning": "with --check: a copy is stale or missing; the output names the fix"
+        }
+      ]
+    },
+    {
+      "name": "plan-check",
+      "usage": "plan-check [--timeout 30m]",
+      "summary": "Claude Code's hook before it leaves plan mode: posts the plan for your review and holds the agent until you approve or ask for changes. Installed by `setup --plan-check`.",
+      "agent": false,
+      "flags": [
+        {
+          "name": "timeout",
+          "value": true
+        }
+      ],
+      "exits": [
+        {
+          "code": 0,
+          "meaning": "approved, or no answer was needed"
+        },
+        {
+          "code": 2,
+          "meaning": "changes asked, or no answer yet (stderr tells the agent)"
+        }
+      ]
+    },
+    {
+      "name": "mcp",
+      "usage": "mcp",
+      "summary": "Serve the Cadenza tools over MCP on stdin/stdout, for agents that prefer MCP.",
+      "agent": false,
+      "flags": [],
+      "exits": []
+    },
+    {
+      "name": "status",
+      "usage": "status",
+      "summary": "Show the server, this machine and the current agent session.",
+      "agent": false,
+      "flags": [],
+      "exits": []
+    },
+    {
+      "name": "version",
+      "usage": "version",
+      "summary": "Print the version.",
+      "agent": false,
+      "flags": [],
+      "exits": []
+    },
+    {
+      "name": "upgrade",
+      "usage": "upgrade [--version V] [--check]",
+      "summary": "Replace this cadenza with the latest release, or --version V, after checking its checksum. --check only reports.",
+      "agent": false,
+      "flags": [
+        {
+          "name": "version",
+          "value": true
+        },
+        {
+          "name": "check",
+          "value": false
+        }
+      ],
+      "exits": []
+    }
+  ],
+  "global_flags": [
+    {
+      "name": "session",
+      "value": true
+    },
+    {
+      "name": "agent-name",
+      "value": true
+    },
+    {
+      "name": "server",
+      "value": true
+    }
+  ],
+  "common_exits": [
+    {
+      "code": 0,
+      "meaning": "done"
+    },
+    {
+      "code": 1,
+      "meaning": "error (stderr says the cause and the fix)"
+    },
+    {
+      "code": 5,
+      "meaning": "Cadenza unreachable (decide yourself what to do; Cadenza never decides for you)"
+    }
+  ],
+  "mcp_tools": [
+    {
+      "name": "post",
+      "description": "Post your work: a filled template or files. Starts or continues a thread. Safe to retry with the same retry_id. Pass a template with data, or files.",
+      "remote_only": false,
+      "arguments": [
+        {
+          "name": "title",
+          "type": "string",
+          "required": true,
+          "description": "thread title when starting one; also the post title"
+        },
+        {
+          "name": "data",
+          "type": "object",
+          "required": false,
+          "description": "the template's slots as a JSON object"
+        },
+        {
+          "name": "file_refs",
+          "type": "array of object",
+          "required": false,
+          "description": "already uploaded files to show (see the upload tool)"
+        },
+        {
+          "name": "files",
+          "type": "array of string",
+          "required": false,
+          "description": "local file paths to show as attachments (local server only)"
+        },
+        {
+          "name": "new_thread",
+          "type": "boolean",
+          "required": false,
+          "description": "start a new thread"
+        },
+        {
+          "name": "notify_title",
+          "type": "string",
+          "required": false,
+          "description": "short title for the notification"
+        },
+        {
+          "name": "review",
+          "type": "boolean",
+          "required": false,
+          "description": "ask your human to approve this post; wait on the returned question"
+        },
+        {
+          "name": "summary",
+          "type": "string",
+          "required": false,
+          "description": "one or two sentences, markdown"
+        },
+        {
+          "name": "template",
+          "type": "string",
+          "required": false,
+          "description": "built-in or custom template name, e.g. ui-change; see the templates tool"
+        },
+        {
+          "name": "thread_id",
+          "type": "string",
+          "required": false,
+          "description": "continue this thread"
+        }
+      ]
+    },
+    {
+      "name": "ask",
+      "description": "Ask the owner a question, optionally with choices. Returns the question id at once; use wait to get the answer.",
+      "remote_only": false,
+      "arguments": [
+        {
+          "name": "text",
+          "type": "string",
+          "required": true,
+          "description": "the question, markdown"
+        },
+        {
+          "name": "choices",
+          "type": "array of string",
+          "required": false,
+          "description": "optional answers to pick from"
+        },
+        {
+          "name": "new_thread",
+          "type": "boolean",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "notify_title",
+          "type": "string",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "post_id",
+          "type": "string",
+          "required": false,
+          "description": "the post the question is about"
+        },
+        {
+          "name": "replaces",
+          "type": "string",
+          "required": false,
+          "description": "id of an older open question this one replaces"
+        },
+        {
+          "name": "review",
+          "type": "boolean",
+          "required": false,
+          "description": "ask your human to approve; they answer approve or request changes"
+        },
+        {
+          "name": "thread_id",
+          "type": "string",
+          "required": false,
+          "description": "thread to ask in; defaults to your latest open thread"
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "required": false,
+          "description": "thread title if a new thread is started"
+        },
+        {
+          "name": "waiting",
+          "type": "boolean",
+          "required": false,
+          "description": "you are blocked on this answer"
+        }
+      ]
+    },
+    {
+      "name": "wait",
+      "description": "Wait for an answer to a question. The server holds the request up to 30 s; call again to keep waiting. Each call waits at most 45 s.",
+      "remote_only": false,
+      "arguments": [
+        {
+          "name": "question_id",
+          "type": "string",
+          "required": true,
+          "description": "the id returned by ask"
+        },
+        {
+          "name": "seconds",
+          "type": "integer",
+          "required": false,
+          "description": "how long to wait in this call, at most 45; call again to keep waiting"
+        }
+      ]
+    },
+    {
+      "name": "inbox",
+      "description": "Everything the owner sent since the last acknowledged check: what to do next, then each reply.",
+      "remote_only": false,
+      "arguments": []
+    },
+    {
+      "name": "reply",
+      "description": "Answer one of the owner's comments, e.g. \"fixed in round 2\".",
+      "remote_only": false,
+      "arguments": [
+        {
+          "name": "reply_id",
+          "type": "string",
+          "required": true,
+          "description": "the comment's id from responses"
+        },
+        {
+          "name": "text",
+          "type": "string",
+          "required": true,
+          "description": "your answer, e.g. fixed in round 2"
+        }
+      ]
+    },
+    {
+      "name": "done",
+      "description": "Mark a thread ready for review: the work is finished.",
+      "remote_only": false,
+      "arguments": [
+        {
+          "name": "summary",
+          "type": "string",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "thread_id",
+          "type": "string",
+          "required": false,
+          "description": "defaults to your latest open thread"
+        }
+      ]
+    },
+    {
+      "name": "threads",
+      "description": "List threads. For an agent: open threads on its machine, which it may continue.",
+      "remote_only": false,
+      "arguments": []
+    },
+    {
+      "name": "list",
+      "description": "List what exists: every listed artifact, marked read or ask. Never content.",
+      "remote_only": false,
+      "arguments": []
+    },
+    {
+      "name": "open",
+      "description": "Read an artifact's published content, if the access level or a grant allows it. If you can't yet: Ask the owner to read an artifact. Readable ones need no request; repeats merge into one. Status waiting: call open again later.",
+      "remote_only": false,
+      "arguments": [
+        {
+          "name": "artifact",
+          "type": "string",
+          "required": true,
+          "description": "the artifact's id from list, or its title"
+        },
+        {
+          "name": "reason",
+          "type": "string",
+          "required": false,
+          "description": "why you need it, shown to your human if you must ask"
+        },
+        {
+          "name": "seconds",
+          "type": "integer",
+          "required": false,
+          "description": "if you must ask, wait this long for the answer in this call, at most 45"
+        }
+      ]
+    },
+    {
+      "name": "hosts",
+      "description": "List the share hosts: name, address, and whether agents may publish there.",
+      "remote_only": false,
+      "arguments": []
+    },
+    {
+      "name": "share",
+      "description": "Publish a frozen copy to a share host, or send one to a person. Only your own work publishes at once; anything else, and every send to a person, waits for the owner's OK. Status waiting: your human decides in the app.",
+      "remote_only": false,
+      "arguments": [
+        {
+          "name": "artifact",
+          "type": "string",
+          "required": true,
+          "description": "the artifact's id"
+        },
+        {
+          "name": "host",
+          "type": "string",
+          "required": false,
+          "description": "send to the person through this share host"
+        },
+        {
+          "name": "sync",
+          "type": "boolean",
+          "required": false,
+          "description": "keep the copy in sync with new versions"
+        },
+        {
+          "name": "to",
+          "type": "string",
+          "required": false,
+          "description": "publish to this share host (its name from hosts)"
+        },
+        {
+          "name": "to_person",
+          "type": "string",
+          "required": false,
+          "description": "send to this person: email or @handle; always waits for your human's OK"
+        }
+      ]
+    },
+    {
+      "name": "templates",
+      "description": "List templates. With a name: Show one template: its slots, guide and example.",
+      "remote_only": false,
+      "arguments": [
+        {
+          "name": "name",
+          "type": "string",
+          "required": false,
+          "description": "show one template's slots, guide and example; leave out to list all"
+        }
+      ]
+    },
+    {
+      "name": "add-template",
+      "description": "Add a custom template made of blocks. Usable at once, no approval.",
+      "remote_only": false,
+      "arguments": [
+        {
+          "name": "definition",
+          "type": "object",
+          "required": true,
+          "description": "template definition: name, use_for, guide, slots built from blocks, example"
+        }
+      ]
+    },
+    {
+      "name": "upload",
+      "description": "Ask which files are new and get signed upload links for them. PUT each file's bytes to its url with exactly the given headers, then pass the refs to post as file_refs or inside template data as {\"file\": \u003cref\u003e}.",
+      "remote_only": true,
+      "arguments": [
+        {
+          "name": "files",
+          "type": "array of object",
+          "required": true,
+          "description": ""
+        }
+      ]
+    }
+  ],
+  "endpoints": [
+    {
+      "name": "post",
+      "method": "POST",
+      "path": "/v1/posts",
+      "auth": "session",
+      "guard": "artifact",
+      "agent": true,
+      "summary": "Post your work: a filled template or files. Starts or continues a thread. Safe to retry with the same retry_id.",
+      "input": "ShowInput",
+      "output": "ShowOutput"
+    },
+    {
+      "name": "ask",
+      "method": "POST",
+      "path": "/v1/questions",
+      "auth": "session",
+      "guard": "artifact",
+      "agent": true,
+      "summary": "Ask the owner a question, optionally with choices. Returns the question id at once; use wait to get the answer.",
+      "input": "AskInput",
+      "output": "AskOutput"
+    },
+    {
+      "name": "wait",
+      "method": "GET",
+      "path": "/v1/questions/{id}/wait",
+      "auth": "session",
+      "guard": "artifact",
+      "agent": true,
+      "summary": "Wait for an answer to a question. The server holds the request up to 30 s; call again to keep waiting.",
+      "output": "WaitOutput"
+    },
+    {
+      "name": "inbox",
+      "method": "GET",
+      "path": "/v1/responses",
+      "auth": "session",
+      "guard": "own-session",
+      "agent": true,
+      "summary": "Everything the owner sent since the last acknowledged check: what to do next, then each reply.",
+      "output": "ResponsesOutput"
+    },
+    {
+      "name": "responses-ack",
+      "method": "POST",
+      "path": "/v1/responses/ack",
+      "auth": "session",
+      "guard": "own-session",
+      "agent": true,
+      "summary": "Acknowledge responses up to a cursor, or specific replies, after their files are saved.",
+      "input": "AckInput"
+    },
+    {
+      "name": "reply",
+      "method": "POST",
+      "path": "/v1/replies/{id}/agent-reply",
+      "auth": "session",
+      "guard": "artifact",
+      "agent": true,
+      "summary": "Answer one of the owner's comments, e.g. \"fixed in round 2\".",
+      "input": "AgentReplyInput"
+    },
+    {
+      "name": "done",
+      "method": "POST",
+      "path": "/v1/threads/{id}/done",
+      "auth": "session",
+      "guard": "artifact",
+      "agent": true,
+      "summary": "Mark a thread ready for review: the work is finished.",
+      "input": "DoneInput"
+    },
+    {
+      "name": "threads",
+      "method": "GET",
+      "path": "/v1/threads",
+      "auth": "any",
+      "guard": "listed",
+      "agent": true,
+      "summary": "List threads. For an agent: open threads on its machine, which it may continue.",
+      "output": "ThreadList"
+    },
+    {
+      "name": "templates",
+      "method": "GET",
+      "path": "/v1/templates",
+      "auth": "any",
+      "guard": "catalog",
+      "agent": true,
+      "summary": "List templates.",
+      "output": "TemplateList"
+    },
+    {
+      "name": "template",
+      "method": "GET",
+      "path": "/v1/templates/{name}",
+      "auth": "any",
+      "guard": "catalog",
+      "agent": true,
+      "summary": "Show one template: its slots, guide and example.",
+      "output": "TemplateInfo"
+    },
+    {
+      "name": "add-template",
+      "method": "POST",
+      "path": "/v1/templates",
+      "auth": "any",
+      "guard": "catalog",
+      "agent": true,
+      "summary": "Add a custom template made of blocks. Usable at once, no approval.",
+      "input": "MakeTemplateInput",
+      "output": "MakeTemplateOutput"
+    },
+    {
+      "name": "upload",
+      "method": "POST",
+      "path": "/v1/uploads",
+      "auth": "any",
+      "guard": "upload",
+      "agent": false,
+      "summary": "Ask which files are new and get signed upload links for them.",
+      "input": "UploadRequest",
+      "output": "UploadResponse"
+    },
+    {
+      "name": "file-url",
+      "method": "GET",
+      "path": "/v1/files/{sha256}",
+      "auth": "any",
+      "guard": "file",
+      "agent": false,
+      "summary": "Get a signed download link for a stored file. An agent gets one only for files of artifacts it can read.",
+      "output": "FileURL"
+    },
+    {
+      "name": "artifacts",
+      "method": "GET",
+      "path": "/v1/artifacts",
+      "auth": "session",
+      "guard": "listed",
+      "agent": true,
+      "summary": "List what exists: every listed artifact, marked read or ask. Never content.",
+      "output": "ArtifactList"
+    },
+    {
+      "name": "artifact",
+      "method": "GET",
+      "path": "/v1/artifacts/{id}",
+      "auth": "session",
+      "guard": "artifact",
+      "agent": true,
+      "summary": "Read an artifact's published content, if the access level or a grant allows it.",
+      "output": "ArtifactContent"
+    },
+    {
+      "name": "artifact-request",
+      "method": "POST",
+      "path": "/v1/artifacts/{id}/request",
+      "auth": "session",
+      "guard": "artifact",
+      "agent": true,
+      "summary": "Ask the owner to read an artifact. Readable ones need no request; repeats merge into one.",
+      "input": "OpenRequestInput",
+      "output": "OpenRequestOutput"
+    },
+    {
+      "name": "access-request-wait",
+      "method": "GET",
+      "path": "/v1/access-requests/{id}/wait",
+      "auth": "session",
+      "guard": "own-session",
+      "agent": true,
+      "summary": "Wait for the owner to answer your access request. The server holds the call up to 30 s.",
+      "output": "OpenRequestOutput"
+    },
+    {
+      "name": "pair-start",
+      "method": "POST",
+      "path": "/v1/pair",
+      "auth": "none",
+      "guard": "public",
+      "agent": false,
+      "summary": "Start pairing a machine; returns a code to type into the app.",
+      "input": "PairStartInput",
+      "output": "PairStartOutput"
+    },
+    {
+      "name": "pair-poll",
+      "method": "POST",
+      "path": "/v1/pair/{id}/poll",
+      "auth": "none",
+      "guard": "public",
+      "agent": false,
+      "summary": "Check whether the owner approved the pairing; returns the machine key once.",
+      "input": "PairPollInput",
+      "output": "PairPollOutput"
+    },
+    {
+      "name": "pair-approve",
+      "method": "POST",
+      "path": "/v1/pair/approve",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Approve a pairing code and name the machine.",
+      "input": "PairApproveInput",
+      "output": "PairApproveOutput"
+    },
+    {
+      "name": "discover-pending",
+      "method": "GET",
+      "path": "/v1/discover/pending",
+      "auth": "owner",
+      "guard": "admin",
+      "agent": false,
+      "summary": "Machines waiting for pairing approval on this server.",
+      "output": "PendingPairingList"
+    },
+    {
+      "name": "session-key",
+      "method": "POST",
+      "path": "/v1/sessions",
+      "auth": "machine",
+      "guard": "machine-key",
+      "agent": false,
+      "summary": "Get a key for one agent session.",
+      "input": "SessionKeyInput",
+      "output": "SessionKeyOutput"
+    },
+    {
+      "name": "trusted-device-request",
+      "method": "POST",
+      "path": "/v1/trusted-devices/requests",
+      "auth": "none",
+      "guard": "public",
+      "agent": false,
+      "summary": "Ask to connect a new phone or browser (Local mode); returns a code to approve on a trusted device.",
+      "input": "DeviceRequestInput",
+      "output": "DeviceRequestOutput"
+    },
+    {
+      "name": "trusted-device-poll",
+      "method": "POST",
+      "path": "/v1/trusted-devices/requests/{id}/poll",
+      "auth": "none",
+      "guard": "public",
+      "agent": false,
+      "summary": "Check whether the device was approved; returns its sign-in once.",
+      "input": "DevicePollInput",
+      "output": "DevicePollOutput"
+    },
+    {
+      "name": "trusted-device-requests",
+      "method": "GET",
+      "path": "/v1/trusted-devices/requests",
+      "auth": "owner",
+      "guard": "admin",
+      "agent": false,
+      "summary": "Devices waiting for approval.",
+      "output": "PendingDeviceList"
+    },
+    {
+      "name": "trusted-device-approve",
+      "method": "POST",
+      "path": "/v1/trusted-devices/approve",
+      "auth": "owner",
+      "guard": "admin",
+      "agent": false,
+      "summary": "Approve the device showing this code.",
+      "input": "DeviceCodeInput",
+      "output": "TrustedDevice"
+    },
+    {
+      "name": "trusted-device-deny",
+      "method": "POST",
+      "path": "/v1/trusted-devices/deny",
+      "auth": "owner",
+      "guard": "admin",
+      "agent": false,
+      "summary": "Deny the device showing this code.",
+      "input": "DeviceCodeInput"
+    },
+    {
+      "name": "trusted-devices",
+      "method": "GET",
+      "path": "/v1/trusted-devices",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Approved phones and browsers.",
+      "output": "TrustedDeviceList"
+    },
+    {
+      "name": "trusted-device-remove",
+      "method": "DELETE",
+      "path": "/v1/trusted-devices/{id}",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Remove an approved device; it is signed out."
+    },
+    {
+      "name": "version",
+      "method": "GET",
+      "path": "/v1/version",
+      "auth": "none",
+      "guard": "public",
+      "agent": false,
+      "summary": "Server and API version.",
+      "output": "Version"
+    },
+    {
+      "name": "setup",
+      "method": "POST",
+      "path": "/v1/auth/setup",
+      "auth": "none",
+      "guard": "public",
+      "agent": false,
+      "summary": "Set the owner password on first run. Fails once a password exists.",
+      "input": "SetupInput",
+      "output": "LoginOutput"
+    },
+    {
+      "name": "login",
+      "method": "POST",
+      "path": "/v1/auth/login",
+      "auth": "none",
+      "guard": "public",
+      "agent": false,
+      "summary": "Log in with the owner password.",
+      "input": "LoginInput",
+      "output": "LoginOutput"
+    },
+    {
+      "name": "link-resolve",
+      "method": "GET",
+      "path": "/v1/links/resolve",
+      "auth": "none",
+      "guard": "public",
+      "agent": false,
+      "summary": "What a pasted Cadenza link points at: open it, open it read-only, sign in first, or not found.",
+      "query": "LinkQuery",
+      "output": "LinkResolution"
+    },
+    {
+      "name": "logout",
+      "method": "POST",
+      "path": "/v1/auth/logout",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Log out."
+    },
+    {
+      "name": "me",
+      "method": "GET",
+      "path": "/v1/me",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "The logged-in owner.",
+      "output": "Me"
+    },
+    {
+      "name": "thread-view",
+      "method": "GET",
+      "path": "/v1/threads/{id}",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "One thread with its posts, questions and replies.",
+      "output": "ThreadView"
+    },
+    {
+      "name": "library",
+      "method": "GET",
+      "path": "/v1/library",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "One page of the library, newest change first, with filters and search; the first page also has the counts.",
+      "query": "LibraryQuery",
+      "output": "LibraryPage"
+    },
+    {
+      "name": "star",
+      "method": "POST",
+      "path": "/v1/artifacts/{id}/star",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Star an artifact to find it again. Starring it twice is the same as once."
+    },
+    {
+      "name": "unstar",
+      "method": "DELETE",
+      "path": "/v1/artifacts/{id}/star",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Remove your star from an artifact."
+    },
+    {
+      "name": "thread-read",
+      "method": "POST",
+      "path": "/v1/threads/{id}/read",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Mark a thread read: it stops showing as unread until it changes again."
+    },
+    {
+      "name": "thread-status",
+      "method": "POST",
+      "path": "/v1/threads/{id}/status",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Approve, archive or reopen a thread.",
+      "input": "ThreadStatusInput"
+    },
+    {
+      "name": "answer",
+      "method": "POST",
+      "path": "/v1/questions/{id}/answer",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Answer a question.",
+      "input": "AnswerInput",
+      "output": "ReplyOutput"
+    },
+    {
+      "name": "dismiss",
+      "method": "POST",
+      "path": "/v1/questions/{id}/dismiss",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Dismiss a question without answering."
+    },
+    {
+      "name": "add-reply",
+      "method": "POST",
+      "path": "/v1/replies",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Send a note, verdict, pinned comment or sketch on a post.",
+      "input": "ReplyInput",
+      "output": "ReplyOutput"
+    },
+    {
+      "name": "reply-take-back",
+      "method": "POST",
+      "path": "/v1/replies/{id}/take-back",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Take back an answer, note or comment the agent has not picked up yet; an answered question opens again."
+    },
+    {
+      "name": "events",
+      "method": "GET",
+      "path": "/v1/events",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Numbered changes after ?after=N, for catching up.",
+      "output": "EventList"
+    },
+    {
+      "name": "events-stream",
+      "method": "GET",
+      "path": "/v1/events/stream",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Server-sent events: each new change as it happens."
+    },
+    {
+      "name": "machines",
+      "method": "GET",
+      "path": "/v1/machines",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Paired machines.",
+      "output": "MachineList"
+    },
+    {
+      "name": "machine-rename",
+      "method": "POST",
+      "path": "/v1/machines/{id}/rename",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Rename a machine.",
+      "input": "RenameMachineInput"
+    },
+    {
+      "name": "machine-remove",
+      "method": "DELETE",
+      "path": "/v1/machines/{id}",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Remove a machine; its keys stop working at once. What it showed stays."
+    },
+    {
+      "name": "sessions",
+      "method": "GET",
+      "path": "/v1/sessions",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Live agent sessions on all machines.",
+      "output": "SessionList"
+    },
+    {
+      "name": "session-revoke",
+      "method": "DELETE",
+      "path": "/v1/sessions/{id}",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Revoke one agent session's key."
+    },
+    {
+      "name": "push-config",
+      "method": "GET",
+      "path": "/v1/push/config",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Which push providers are enabled, and the Web Push public key.",
+      "output": "PushConfig"
+    },
+    {
+      "name": "devices",
+      "method": "GET",
+      "path": "/v1/devices",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Phones and browsers that receive notifications.",
+      "output": "DeviceList"
+    },
+    {
+      "name": "device-register",
+      "method": "POST",
+      "path": "/v1/devices",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Register this phone or browser for notifications.",
+      "input": "DeviceInput",
+      "output": "DeviceOutput"
+    },
+    {
+      "name": "device-remove",
+      "method": "DELETE",
+      "path": "/v1/devices/{id}",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Stop notifications to a device."
+    },
+    {
+      "name": "notification-test",
+      "method": "POST",
+      "path": "/v1/notifications/test",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Send a test notification to every device."
+    },
+    {
+      "name": "notifications",
+      "method": "GET",
+      "path": "/v1/notifications",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "The log of sent notifications.",
+      "output": "NotificationLog"
+    },
+    {
+      "name": "notification-settings",
+      "method": "GET",
+      "path": "/v1/notifications/settings",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Which kinds notify, private titles and quiet hours.",
+      "output": "NotificationSettings"
+    },
+    {
+      "name": "notification-settings-set",
+      "method": "POST",
+      "path": "/v1/notifications/settings",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Change which kinds notify, private titles and quiet hours.",
+      "input": "NotificationSettings",
+      "output": "NotificationSettings"
+    },
+    {
+      "name": "artifact-upload",
+      "method": "POST",
+      "path": "/v1/artifacts/uploads",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Add one or more uploaded files as one artifact, published as version 1, with who can read it.",
+      "input": "UploadArtifactInput",
+      "output": "PublishOutput"
+    },
+    {
+      "name": "drafts",
+      "method": "GET",
+      "path": "/v1/drafts",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Your canvas drafts, newest change first. Only you ever see drafts.",
+      "output": "DraftList"
+    },
+    {
+      "name": "draft",
+      "method": "GET",
+      "path": "/v1/drafts/{id}",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "One canvas draft.",
+      "output": "Draft"
+    },
+    {
+      "name": "draft-save",
+      "method": "POST",
+      "path": "/v1/drafts",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Save a canvas draft: a new canvas, or changes to a published one.",
+      "input": "DraftInput",
+      "output": "DraftOutput"
+    },
+    {
+      "name": "draft-discard",
+      "method": "DELETE",
+      "path": "/v1/drafts/{id}",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Discard a canvas draft. The published canvas stays as it is."
+    },
+    {
+      "name": "draft-publish",
+      "method": "POST",
+      "path": "/v1/drafts/{id}/publish",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Publish a draft as the canvas's next version; agents read the latest version.",
+      "output": "PublishOutput"
+    },
+    {
+      "name": "artifact-rename",
+      "method": "POST",
+      "path": "/v1/artifacts/{id}/rename",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Rename one of your uploads or canvases.",
+      "input": "RenameArtifactInput"
+    },
+    {
+      "name": "artifact-unpublish",
+      "method": "POST",
+      "path": "/v1/artifacts/{id}/unpublish",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Take back one of your artifacts: agents see nothing of it until you publish it again."
+    },
+    {
+      "name": "artifact-publish",
+      "method": "POST",
+      "path": "/v1/artifacts/{id}/publish",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Publish an unpublished artifact again, as it was."
+    },
+    {
+      "name": "artifact-export",
+      "method": "POST",
+      "path": "/v1/artifacts/{id}/export",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Save an artifact's latest version as one signed .cadenza file; returns a download link.",
+      "input": "ExportFileInput",
+      "output": "ExportFileOutput"
+    },
+    {
+      "name": "artifact-file-open",
+      "method": "POST",
+      "path": "/v1/artifact-files/open",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Open an uploaded .cadenza file read-only; from someone new it shows who and what until accepted.",
+      "input": "OpenFileInput",
+      "output": "OpenFileOutput"
+    },
+    {
+      "name": "artifact-delete",
+      "method": "DELETE",
+      "path": "/v1/artifacts/{id}",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Delete an artifact, yours or an agent's: gone everywhere at once, its content and files removed for good after 7 days."
+    },
+    {
+      "name": "retention",
+      "method": "GET",
+      "path": "/v1/retention",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "How long archived artifacts are kept.",
+      "output": "Retention"
+    },
+    {
+      "name": "retention-set",
+      "method": "POST",
+      "path": "/v1/retention",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Keep archived artifacts for good (0), or delete them 30 or 90 days after archiving.",
+      "input": "RetentionInput",
+      "output": "Retention"
+    },
+    {
+      "name": "report",
+      "method": "POST",
+      "path": "/v1/reports",
+      "auth": "none",
+      "guard": "public",
+      "agent": false,
+      "summary": "Report content on this server: a takedown notice or an abuse report.",
+      "input": "ReportInput",
+      "output": "ReportOutput"
+    },
+    {
+      "name": "report-counter",
+      "method": "POST",
+      "path": "/v1/reports/{id}/counter",
+      "auth": "none",
+      "guard": "public",
+      "agent": false,
+      "summary": "Send a counter-notice against content taken down by a report.",
+      "input": "CounterInput",
+      "output": "CounterOutput"
+    },
+    {
+      "name": "reports",
+      "method": "GET",
+      "path": "/v1/reports",
+      "auth": "owner",
+      "guard": "admin",
+      "agent": false,
+      "summary": "Every report, newest first.",
+      "output": "ReportList"
+    },
+    {
+      "name": "report-decide",
+      "method": "POST",
+      "path": "/v1/reports/{id}/decide",
+      "auth": "owner",
+      "guard": "admin",
+      "agent": false,
+      "summary": "Decide a report: disable, reject, restore or uphold.",
+      "input": "DecideReportInput",
+      "output": "Report"
+    },
+    {
+      "name": "access",
+      "method": "GET",
+      "path": "/v1/access",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "The access level: what agents can read without asking.",
+      "output": "AccessSettings"
+    },
+    {
+      "name": "access-level",
+      "method": "POST",
+      "path": "/v1/access/level",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Set the access level. Explicit grants stay; the answer lists them.",
+      "input": "AccessLevelInput",
+      "output": "AccessLevelOutput"
+    },
+    {
+      "name": "artifact-access",
+      "method": "GET",
+      "path": "/v1/artifacts/{id}/access",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Who can read one artifact, and whether agents see it listed.",
+      "output": "ArtifactAccess"
+    },
+    {
+      "name": "artifact-access-set",
+      "method": "POST",
+      "path": "/v1/artifacts/{id}/access",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Set who can read one artifact (follow the level, only you, one machine, all agents) and hide it.",
+      "input": "ArtifactAccessInput"
+    },
+    {
+      "name": "grants",
+      "method": "GET",
+      "path": "/v1/grants",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Every permission given beyond the level.",
+      "output": "GrantList"
+    },
+    {
+      "name": "grant-add",
+      "method": "POST",
+      "path": "/v1/grants",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Let a session or a machine read an artifact.",
+      "input": "GrantInput",
+      "output": "GrantOutput"
+    },
+    {
+      "name": "grant-remove",
+      "method": "DELETE",
+      "path": "/v1/grants/{id}",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Remove a permission; the artifact follows the level again for that agent."
+    },
+    {
+      "name": "access-requests",
+      "method": "GET",
+      "path": "/v1/access-requests",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Access requests waiting for an answer.",
+      "output": "AccessRequestList"
+    },
+    {
+      "name": "access-request-decide",
+      "method": "POST",
+      "path": "/v1/access-requests/{id}/decide",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Allow or deny an access request, optionally muting the session or machine.",
+      "input": "DecideInput"
+    },
+    {
+      "name": "mutes",
+      "method": "GET",
+      "path": "/v1/mutes",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Sessions and machines whose access requests are refused.",
+      "output": "MuteList"
+    },
+    {
+      "name": "mute-add",
+      "method": "POST",
+      "path": "/v1/mutes",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Refuse access requests from a session or a machine. Muting it twice is the same as once.",
+      "input": "MuteInput",
+      "output": "Mute"
+    },
+    {
+      "name": "mute-remove",
+      "method": "DELETE",
+      "path": "/v1/mutes/{id}",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Take requests from a muted session or machine again."
+    },
+    {
+      "name": "signin-methods",
+      "method": "GET",
+      "path": "/v1/auth/methods",
+      "auth": "none",
+      "guard": "public",
+      "agent": false,
+      "summary": "Which sign-in methods this server offers.",
+      "output": "SigninMethods"
+    },
+    {
+      "name": "passkey-login-start",
+      "method": "POST",
+      "path": "/v1/auth/passkey/start",
+      "auth": "none",
+      "guard": "public",
+      "agent": false,
+      "summary": "Start signing in with a passkey.",
+      "output": "CeremonyOutput"
+    },
+    {
+      "name": "passkey-login-finish",
+      "method": "POST",
+      "path": "/v1/auth/passkey/finish",
+      "auth": "none",
+      "guard": "public",
+      "agent": false,
+      "summary": "Finish signing in with a passkey.",
+      "input": "CeremonyInput",
+      "output": "SigninOutput"
+    },
+    {
+      "name": "email-link",
+      "method": "POST",
+      "path": "/v1/auth/email",
+      "auth": "none",
+      "guard": "public",
+      "agent": false,
+      "summary": "Email a one-time sign-in link, valid 10 minutes, for this browser. Never says whether the account exists.",
+      "input": "EmailLinkInput"
+    },
+    {
+      "name": "email-link-finish",
+      "method": "POST",
+      "path": "/v1/auth/email/finish",
+      "auth": "none",
+      "guard": "public",
+      "agent": false,
+      "summary": "Sign in with an emailed link, in the browser that asked for it.",
+      "input": "EmailLinkFinishInput",
+      "output": "SigninOutput"
+    },
+    {
+      "name": "email-verify",
+      "method": "POST",
+      "path": "/v1/auth/email/verify",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Verify a pending email address with the single-use token from its email, while signed in to that account.",
+      "input": "EmailVerifyInput"
+    },
+    {
+      "name": "recovery-signin",
+      "method": "POST",
+      "path": "/v1/auth/recovery",
+      "auth": "none",
+      "guard": "public",
+      "agent": false,
+      "summary": "Sign in with a recovery code; each works once.",
+      "input": "RecoveryInput",
+      "output": "SigninOutput"
+    },
+    {
+      "name": "sso-start",
+      "method": "POST",
+      "path": "/v1/auth/sso/start",
+      "auth": "none",
+      "guard": "public",
+      "agent": false,
+      "summary": "Start a company SSO sign-in; the browser goes to the returned address.",
+      "input": "SSOStartInput",
+      "output": "SSOStartOutput"
+    },
+    {
+      "name": "app-token",
+      "method": "POST",
+      "path": "/v1/auth/app/token",
+      "auth": "none",
+      "guard": "public",
+      "agent": false,
+      "summary": "An app exchanges its one-time code, or renews; a refresh token works once, and reuse signs the device out.",
+      "input": "AppTokenInput",
+      "output": "AppTokenOutput"
+    },
+    {
+      "name": "app-code",
+      "method": "POST",
+      "path": "/v1/auth/app/code",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Hand this sign-in to the app that opened it: a one-time code for its own verifier.",
+      "input": "AppCodeInput",
+      "output": "AppCodeOutput"
+    },
+    {
+      "name": "passkeys",
+      "method": "GET",
+      "path": "/v1/auth/passkeys",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Your passkeys.",
+      "output": "PasskeyList"
+    },
+    {
+      "name": "passkey-add-start",
+      "method": "POST",
+      "path": "/v1/auth/passkeys/start",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Start adding a passkey.",
+      "input": "PasskeyStartInput",
+      "output": "CeremonyOutput"
+    },
+    {
+      "name": "passkey-add-finish",
+      "method": "POST",
+      "path": "/v1/auth/passkeys/finish",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Finish adding a passkey; the first one comes with recovery codes.",
+      "input": "CeremonyInput",
+      "output": "PasskeyAdded"
+    },
+    {
+      "name": "passkey-remove",
+      "method": "DELETE",
+      "path": "/v1/auth/passkeys/{id}",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Remove a passkey."
+    },
+    {
+      "name": "recovery-codes-new",
+      "method": "POST",
+      "path": "/v1/auth/recovery-codes",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "New recovery codes; the old ones stop working.",
+      "output": "RecoveryCodes"
+    },
+    {
+      "name": "email-address",
+      "method": "POST",
+      "path": "/v1/auth/email-address",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Set the email address sign-in links and shares go to; the new address works once verified.",
+      "input": "EmailAddressInput"
+    },
+    {
+      "name": "email-verify-resend",
+      "method": "POST",
+      "path": "/v1/auth/email/verify/resend",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Send a new verification email to the pending address."
+    },
+    {
+      "name": "signin-devices",
+      "method": "GET",
+      "path": "/v1/auth/devices",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Browsers and phones where you are signed in.",
+      "output": "SigninDeviceList"
+    },
+    {
+      "name": "signin-device-end",
+      "method": "DELETE",
+      "path": "/v1/auth/devices/{id}",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Sign out one device."
+    },
+    {
+      "name": "signin-devices-end-others",
+      "method": "POST",
+      "path": "/v1/auth/devices/end-others",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Sign out everywhere else."
+    },
+    {
+      "name": "security-log",
+      "method": "GET",
+      "path": "/v1/auth/log",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Sign-ins, failures, setting changes and detected token reuse, newest first.",
+      "output": "SecurityLog"
+    },
+    {
+      "name": "signin-settings",
+      "method": "GET",
+      "path": "/v1/auth/settings",
+      "auth": "owner",
+      "guard": "admin",
+      "agent": false,
+      "summary": "This server's sign-in methods and company SSO.",
+      "output": "SigninSettings"
+    },
+    {
+      "name": "signin-settings-set",
+      "method": "POST",
+      "path": "/v1/auth/settings",
+      "auth": "owner",
+      "guard": "admin",
+      "agent": false,
+      "summary": "Change the sign-in methods and company SSO.",
+      "input": "SigninSettings",
+      "output": "SigninSettings"
+    },
+    {
+      "name": "server-mode",
+      "method": "GET",
+      "path": "/v1/server/mode",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Local or Public, and whether CADENZA_MODE locks it.",
+      "output": "ServerMode"
+    },
+    {
+      "name": "server-mode-set",
+      "method": "POST",
+      "path": "/v1/server/mode",
+      "auth": "owner",
+      "guard": "admin",
+      "agent": false,
+      "summary": "Switch between Local and Public. Refused when CADENZA_MODE locks it.",
+      "input": "ServerModeInput",
+      "output": "ServerMode"
+    },
+    {
+      "name": "usage",
+      "method": "GET",
+      "path": "/v1/account/usage",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "What your account stores, against its limits.",
+      "output": "Usage"
+    },
+    {
+      "name": "account-export",
+      "method": "GET",
+      "path": "/v1/account/export",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Download everything in your account as one .zip file: artifacts, files, versions, permissions and settings."
+    },
+    {
+      "name": "account-import",
+      "method": "POST",
+      "path": "/v1/account/import",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Add an export (.zip, sent as the body) to your account. Machines and devices pair again.",
+      "output": "ImportOutput"
+    },
+    {
+      "name": "accounts",
+      "method": "GET",
+      "path": "/v1/accounts",
+      "auth": "owner",
+      "guard": "admin",
+      "agent": false,
+      "summary": "Every account with its role and usage; never its content.",
+      "output": "AccountList"
+    },
+    {
+      "name": "account-role",
+      "method": "POST",
+      "path": "/v1/accounts/{id}/role",
+      "auth": "owner",
+      "guard": "admin",
+      "agent": false,
+      "summary": "Make an account an admin or a member.",
+      "input": "AccountRoleInput"
+    },
+    {
+      "name": "account-suspend",
+      "method": "POST",
+      "path": "/v1/accounts/{id}/suspend",
+      "auth": "owner",
+      "guard": "admin",
+      "agent": false,
+      "summary": "Suspend an account (its sign-ins and keys stop) or lift the suspension.",
+      "input": "AccountSuspendInput"
+    },
+    {
+      "name": "account-quota",
+      "method": "POST",
+      "path": "/v1/accounts/{id}/quota",
+      "auth": "owner",
+      "guard": "admin",
+      "agent": false,
+      "summary": "Set one account's limits; 0 uses the server's default.",
+      "input": "AccountQuotaInput"
+    },
+    {
+      "name": "invites",
+      "method": "GET",
+      "path": "/v1/invites",
+      "auth": "owner",
+      "guard": "admin",
+      "agent": false,
+      "summary": "Invites not yet used.",
+      "output": "InviteList"
+    },
+    {
+      "name": "invite-create",
+      "method": "POST",
+      "path": "/v1/invites",
+      "auth": "owner",
+      "guard": "admin",
+      "agent": false,
+      "summary": "Invite someone by email. The link lasts 14 days.",
+      "input": "InviteInput",
+      "output": "InviteOutput"
+    },
+    {
+      "name": "invite-revoke",
+      "method": "DELETE",
+      "path": "/v1/invites/{id}",
+      "auth": "owner",
+      "guard": "admin",
+      "agent": false,
+      "summary": "Cancel an invite; its link stops working."
+    },
+    {
+      "name": "invite-check",
+      "method": "POST",
+      "path": "/v1/invites/check",
+      "auth": "none",
+      "guard": "public",
+      "agent": false,
+      "summary": "What an invite link is for, for the sign-up page.",
+      "input": "InviteTokenInput",
+      "output": "InviteInfo"
+    },
+    {
+      "name": "invite-stop",
+      "method": "POST",
+      "path": "/v1/invites/stop",
+      "auth": "none",
+      "guard": "public",
+      "agent": false,
+      "summary": "Stop all invites to the address an invite link was sent to.",
+      "input": "InviteTokenInput"
+    },
+    {
+      "name": "account-reports",
+      "method": "GET",
+      "path": "/v1/admin/reports",
+      "auth": "owner",
+      "guard": "admin",
+      "agent": false,
+      "summary": "Reports of copies and people, open first; never the snapshot.",
+      "output": "AccountReportList"
+    },
+    {
+      "name": "account-report",
+      "method": "GET",
+      "path": "/v1/admin/reports/{id}",
+      "auth": "owner",
+      "guard": "admin",
+      "agent": false,
+      "summary": "Handle one report: its snapshot, seen only by the admin handling it.",
+      "output": "ReportView"
+    },
+    {
+      "name": "account-report-resolve",
+      "method": "POST",
+      "path": "/v1/admin/reports/{id}/resolve",
+      "auth": "owner",
+      "guard": "admin",
+      "agent": false,
+      "summary": "Close a report: dismiss it, remove the copy or suspend the account.",
+      "input": "ReportResolveInput"
+    },
+    {
+      "name": "admin-log",
+      "method": "GET",
+      "path": "/v1/admin/log",
+      "auth": "owner",
+      "guard": "admin",
+      "agent": false,
+      "summary": "What admins did: roles, suspensions, invites, quotas, reports and mode changes.",
+      "output": "AdminLog"
+    },
+    {
+      "name": "hosts",
+      "method": "GET",
+      "path": "/v1/hosts",
+      "auth": "session",
+      "guard": "sources",
+      "agent": true,
+      "summary": "List the share hosts: name, address, and whether agents may publish there.",
+      "output": "AgentHostList"
+    },
+    {
+      "name": "share",
+      "method": "POST",
+      "path": "/v1/artifacts/{id}/share",
+      "auth": "session",
+      "guard": "artifact",
+      "agent": true,
+      "summary": "Publish a frozen copy to a share host, or send one to a person. Only your own work publishes at once; anything else, and every send to a person, waits for the owner's OK.",
+      "input": "AgentShareInput",
+      "output": "AgentShareOutput"
+    },
+    {
+      "name": "share-hosts",
+      "method": "GET",
+      "path": "/v1/share-hosts",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "The share hosts, each with the copies you sent there.",
+      "output": "ShareHostList"
+    },
+    {
+      "name": "share-host-add",
+      "method": "POST",
+      "path": "/v1/share-hosts",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Add a share host with a host key made on it.",
+      "input": "ShareHostInput",
+      "output": "ShareHost"
+    },
+    {
+      "name": "share-host-set",
+      "method": "POST",
+      "path": "/v1/share-hosts/{id}",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Rename a share host, change its key, or switch agents' publishing and your server's publishing.",
+      "input": "ShareHostSettings",
+      "output": "ShareHost"
+    },
+    {
+      "name": "share-host-remove",
+      "method": "DELETE",
+      "path": "/v1/share-hosts/{id}",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Forget a share host. The copies on it stay until you remove them there."
+    },
+    {
+      "name": "artifact-copies",
+      "method": "GET",
+      "path": "/v1/artifacts/{id}/copies",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "The copies of one artifact you sent: public links and people.",
+      "output": "SentCopyList"
+    },
+    {
+      "name": "copy-publish",
+      "method": "POST",
+      "path": "/v1/artifacts/{id}/copies",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Publish a frozen copy of the chosen version (default latest) to a share host; Keep in sync needs the latest version.",
+      "input": "PublishInput",
+      "output": "SentCopy"
+    },
+    {
+      "name": "copy-send",
+      "method": "POST",
+      "path": "/v1/artifacts/{id}/send",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Send a frozen copy of the chosen version (default latest) to a person; Keep in sync needs the latest. Someone without an account gets an invite.",
+      "input": "SendInput",
+      "output": "SentCopy"
+    },
+    {
+      "name": "copy-update",
+      "method": "POST",
+      "path": "/v1/copies/{id}/update",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Update a copy to the original's latest version.",
+      "output": "SentCopy"
+    },
+    {
+      "name": "copy-sync",
+      "method": "POST",
+      "path": "/v1/copies/{id}/sync",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Turn Keep in sync on or off for one copy; turning it on updates a behind copy to the latest first.",
+      "input": "CopySyncInput",
+      "output": "SentCopy"
+    },
+    {
+      "name": "copy-remove",
+      "method": "DELETE",
+      "path": "/v1/copies/{id}",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Remove a public copy from its host, or take a copy back from a person. They may have seen it already."
+    },
+    {
+      "name": "host-keys",
+      "method": "GET",
+      "path": "/v1/host-keys",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Keys other servers use to publish copies to your account here.",
+      "output": "HostKeyList"
+    },
+    {
+      "name": "host-key-add",
+      "method": "POST",
+      "path": "/v1/host-keys",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Make a host key for another server; it is shown once.",
+      "input": "HostKeyInput",
+      "output": "HostKeyOutput"
+    },
+    {
+      "name": "host-key-remove",
+      "method": "DELETE",
+      "path": "/v1/host-keys/{id}",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Stop a host key. Copies it made stay."
+    },
+    {
+      "name": "incoming-upload",
+      "method": "POST",
+      "path": "/v1/incoming/uploads",
+      "auth": "host-key",
+      "guard": "host-key",
+      "agent": false,
+      "summary": "Another server asks which of a copy's files are new and gets signed upload links.",
+      "input": "UploadRequest",
+      "output": "UploadResponse"
+    },
+    {
+      "name": "incoming-copy",
+      "method": "POST",
+      "path": "/v1/incoming/copies",
+      "auth": "host-key",
+      "guard": "host-key",
+      "agent": false,
+      "summary": "Another server publishes a copy here, or sends one to a person here.",
+      "input": "IncomingCopy",
+      "output": "IncomingCopyOutput"
+    },
+    {
+      "name": "incoming-copy-update",
+      "method": "POST",
+      "path": "/v1/incoming/copies/{id}",
+      "auth": "host-key",
+      "guard": "host-key",
+      "agent": false,
+      "summary": "Replace a copy this key made with a newer version.",
+      "input": "IncomingCopy",
+      "output": "IncomingCopyOutput"
+    },
+    {
+      "name": "incoming-copy-remove",
+      "method": "DELETE",
+      "path": "/v1/incoming/copies/{id}",
+      "auth": "host-key",
+      "guard": "host-key",
+      "agent": false,
+      "summary": "Remove a copy this key made."
+    },
+    {
+      "name": "shared",
+      "method": "GET",
+      "path": "/v1/shared",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Shared with you, and share requests from people you haven't accepted.",
+      "query": "SharedQuery",
+      "output": "SharedList"
+    },
+    {
+      "name": "shared-copy",
+      "method": "GET",
+      "path": "/v1/shared/{id}",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "An accepted copy with its content.",
+      "output": "SharedCopy"
+    },
+    {
+      "name": "shared-file",
+      "method": "GET",
+      "path": "/v1/shared/{id}/files/{sha256}",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "A signed download link for a file of an accepted copy.",
+      "output": "FileURL"
+    },
+    {
+      "name": "shared-title",
+      "method": "GET",
+      "path": "/v1/shared/{id}/title",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Show a share request's title.",
+      "output": "ShareTitle"
+    },
+    {
+      "name": "shared-decide",
+      "method": "POST",
+      "path": "/v1/shared/{id}/decide",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Accept a share request this time or always, decline it, or block and report the sender.",
+      "input": "ShareDecisionInput",
+      "output": "SharedItem"
+    },
+    {
+      "name": "shared-undo",
+      "method": "POST",
+      "path": "/v1/shared/{id}/undo",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Undo your answer to a share request.",
+      "output": "SharedItem"
+    },
+    {
+      "name": "people",
+      "method": "GET",
+      "path": "/v1/people",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Your handle, who can send to you, the always-accept list and the blocked list.",
+      "output": "PeopleSettings"
+    },
+    {
+      "name": "people-set",
+      "method": "POST",
+      "path": "/v1/people",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Change your handle, name, email or who can send to you.",
+      "input": "PeopleInput",
+      "output": "PeopleSettings"
+    },
+    {
+      "name": "person",
+      "method": "GET",
+      "path": "/v1/people/{id}",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Everything with one person: what you sent them and what they sent you.",
+      "output": "PersonPage"
+    },
+    {
+      "name": "person-always",
+      "method": "POST",
+      "path": "/v1/people/{id}/always",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Always accept from this person."
+    },
+    {
+      "name": "person-always-remove",
+      "method": "DELETE",
+      "path": "/v1/people/{id}/always",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Ask first again for this person's shares."
+    },
+    {
+      "name": "person-block",
+      "method": "POST",
+      "path": "/v1/people/{id}/block",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Block a person: what they sent you disappears and they can't send to you again."
+    },
+    {
+      "name": "person-unblock",
+      "method": "DELETE",
+      "path": "/v1/people/{id}/block",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Unblock a person."
+    },
+    {
+      "name": "person-take-back",
+      "method": "DELETE",
+      "path": "/v1/people/{id}/copies",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Take back everything you sent this person."
+    },
+    {
+      "name": "invite-claim",
+      "method": "POST",
+      "path": "/v1/invites/claim",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Collect what an invite brought, after signing up from its link.",
+      "input": "InviteTokenInput",
+      "output": "SharedList"
+    },
+    {
+      "name": "publish-requests",
+      "method": "GET",
+      "path": "/v1/publish-requests",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Agents' publish and send requests waiting for your OK.",
+      "output": "PublishRequestList"
+    },
+    {
+      "name": "publish-request-decide",
+      "method": "POST",
+      "path": "/v1/publish-requests/{id}/decide",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Allow or deny an agent's publish or send request.",
+      "input": "PublishDecisionInput",
+      "output": "AgentShareOutput"
+    }
+  ],
+  "env": {
+    "server": [
+      {
+        "name": "CADENZA_PUBLIC_URL",
+        "default": "http://localhost:8080",
+        "mode": "Both",
+        "group": "Server and mode",
+        "description": "The address phones, browsers and agents use to reach the server. Links and cookies depend on it; `https://` turns on secure cookies."
+      },
+      {
+        "name": "CADENZA_ADDR",
+        "default": ":8080",
+        "mode": "Both",
+        "group": "Server and mode",
+        "description": "The address and port the server listens on."
+      },
+      {
+        "name": "CADENZA_MODE",
+        "default": "",
+        "shown_default": "stored setting, else from the addresses",
+        "mode": "Both",
+        "group": "Server and mode",
+        "description": "`local` or `public`. When set it wins and locks **Settings → Server mode**. Unset, the mode stored in Settings applies; without one, a server whose URL and listen address are private starts in Local mode and any other in Public mode. `local` refuses to start with a public address."
+      },
+      {
+        "name": "CADENZA_DISCOVERY",
+        "default": "",
+        "shown_default": "`on` in Local mode, `off` in Public mode",
+        "mode": "Both",
+        "group": "Server and mode",
+        "description": "`on` or `off`. Answers the apps' probes on the local network and announces the server's name, mode, private LAN address, id and version on UDP multicast `239.255.77.77:53320`. Never content, secrets or pairing codes. Follows the mode the server started in."
+      },
+      {
+        "name": "CADENZA_DATA_DIR",
+        "default": "./data",
+        "mode": "Both",
+        "group": "Database and files",
+        "description": "Local files: the SQLite database, the console key and, without S3, uploaded files."
+      },
+      {
+        "name": "CADENZA_DATABASE",
+        "default": "",
+        "shown_default": "`sqlite:$CADENZA_DATA_DIR/cadenza.db`",
+        "mode": "Both",
+        "group": "Database and files",
+        "description": "`sqlite:\u003cpath\u003e`, or a `postgres://` URL with the user, password, host and database. Use Postgres for a team server."
+      },
+      {
+        "name": "CADENZA_S3_BUCKET",
+        "default": "",
+        "shown_default": "empty: files on local disk",
+        "mode": "Both",
+        "group": "Database and files",
+        "description": "The bucket for uploaded files. Setting it turns on S3; it then needs the access and secret keys."
+      },
+      {
+        "name": "CADENZA_S3_ENDPOINT",
+        "default": "",
+        "shown_default": "AWS",
+        "mode": "Both",
+        "group": "Database and files",
+        "description": "The store's address as the server reaches it, for any S3-compatible store."
+      },
+      {
+        "name": "CADENZA_S3_PUBLIC_ENDPOINT",
+        "default": "",
+        "shown_default": "`CADENZA_S3_ENDPOINT`",
+        "mode": "Both",
+        "group": "Database and files",
+        "description": "The store's address as phones and agents reach it, used in signed upload and download links."
+      },
+      {
+        "name": "CADENZA_S3_REGION",
+        "default": "us-east-1",
+        "mode": "Both",
+        "group": "Database and files",
+        "description": "The bucket's region."
+      },
+      {
+        "name": "CADENZA_S3_ACCESS_KEY",
+        "default": "",
+        "mode": "Both",
+        "group": "Database and files",
+        "description": "The access key. Required with `CADENZA_S3_BUCKET`."
+      },
+      {
+        "name": "CADENZA_S3_SECRET_KEY",
+        "default": "",
+        "mode": "Both",
+        "group": "Database and files",
+        "description": "The secret key. Required with `CADENZA_S3_BUCKET`."
+      },
+      {
+        "name": "CADENZA_S3_CHECKSUM",
+        "default": "sha256",
+        "mode": "Both",
+        "group": "Database and files",
+        "description": "`sha256` or `none`. Use `none` for stores that reject checksum headers, such as Backblaze B2."
+      },
+      {
+        "name": "CADENZA_VAPID_SUBJECT",
+        "default": "mailto:admin@localhost",
+        "mode": "Both",
+        "group": "Notifications",
+        "description": "Your contact address for browser push services."
+      },
+      {
+        "name": "CADENZA_WEBPUSH_SERVICES",
+        "default": "",
+        "shown_default": "the browsers' own services",
+        "mode": "Both",
+        "group": "Notifications",
+        "description": "Comma-separated hosts a browser's push subscription may point at; each also allows its subdomains. Unset allows Chrome's, Firefox's, Safari's and Edge's services."
+      },
+      {
+        "name": "CADENZA_PUSH_RELAY",
+        "default": "https://push.mutex.solutions",
+        "mode": "Both",
+        "group": "Notifications",
+        "description": "The push relay for the official iOS and Android apps. It carries a kind, an id and a count, never content. `off` turns it off; or point it at your own relay."
+      },
+      {
+        "name": "CADENZA_EXPO",
+        "default": "",
+        "mode": "Both",
+        "group": "Notifications",
+        "description": "`1` sends notifications to your own Android build through Expo."
+      },
+      {
+        "name": "CADENZA_EXPO_ACCESS_TOKEN",
+        "default": "",
+        "mode": "Both",
+        "group": "Notifications",
+        "description": "Your own Expo access token. Setting it also turns on Expo."
+      },
+      {
+        "name": "CADENZA_FCM_SERVICE_ACCOUNT_FILE",
+        "default": "",
+        "mode": "Both",
+        "group": "Notifications",
+        "description": "Path to your own Firebase service account JSON, to send to your own Android build directly through FCM."
+      },
+      {
+        "name": "CADENZA_SMTP_URL",
+        "default": "",
+        "shown_default": "empty: no email",
+        "mode": "Public",
+        "group": "Accounts and email",
+        "description": "The mail server for sign-in links, email checks and invites: an `smtp://` URL (STARTTLS, port 587) or an `smtps://` URL (TLS, port 465), with the user and password."
+      },
+      {
+        "name": "CADENZA_SMTP_FROM",
+        "default": "",
+        "mode": "Public",
+        "group": "Accounts and email",
+        "description": "The sender of those emails, such as `Cadenza \u003ccadenza@example.com\u003e`. Required with `CADENZA_SMTP_URL`."
+      },
+      {
+        "name": "CADENZA_QUOTA_ARTIFACTS",
+        "default": "0",
+        "shown_default": "`0`: no limit",
+        "mode": "Public",
+        "group": "Accounts and email",
+        "description": "The default number of artifacts per account. Admins can change it for one account."
+      },
+      {
+        "name": "CADENZA_QUOTA_MB",
+        "default": "0",
+        "shown_default": "`0`: no limit",
+        "mode": "Public",
+        "group": "Accounts and email",
+        "description": "The default stored megabytes per account, counting each file once. Admins can change it for one account."
+      },
+      {
+        "name": "CADENZA_INVITES_PER_DAY",
+        "default": "0",
+        "shown_default": "`0`: 20",
+        "mode": "Public",
+        "group": "Accounts and email",
+        "description": "How many account invites each admin may send a day."
+      },
+      {
+        "name": "CADENZA_INVITE_DOMAINS",
+        "default": "",
+        "shown_default": "empty: any domain",
+        "mode": "Both",
+        "group": "Accounts and email",
+        "description": "Comma-separated email domains that share invites may go to (**Send to a person**, `cadenza share --to-person`). Account invites are not limited by it."
+      },
+      {
+        "name": "CADENZA_SSO_ALLOW_HTTP",
+        "default": "",
+        "mode": "Public",
+        "group": "Sign-in and sharing",
+        "description": "`1` accepts a company sign-in provider on plain `http://`, to try one on the same machine. Never in production."
+      },
+      {
+        "name": "CADENZA_SSO_ALLOW_LOOPBACK",
+        "default": "",
+        "mode": "Public",
+        "group": "Sign-in and sharing",
+        "description": "`1` lets the company sign-in provider be on this computer, for tests and trials. Providers are otherwise reached only on public addresses. Never in production."
+      },
+      {
+        "name": "CADENZA_SHARE_HOSTS_LOOPBACK",
+        "default": "",
+        "mode": "Both",
+        "group": "Sign-in and sharing",
+        "description": "`1` lets share hosts be on this computer, for tests and trials. Share hosts are otherwise reached only on public addresses. Never in production."
+      },
+      {
+        "name": "CADENZA_WEB_URL",
+        "default": "",
+        "shown_default": "`CADENZA_PUBLIC_URL`",
+        "mode": "Public",
+        "group": "Web address, links and legal",
+        "description": "Where people open the web app. Another origin than the public URL serves the web app and the API on separate domains."
+      },
+      {
+        "name": "CADENZA_CORS_ORIGINS",
+        "default": "",
+        "mode": "Public",
+        "group": "Web address, links and legal",
+        "description": "More web origins allowed to call the API from a browser, comma-separated, such as preview deploys."
+      },
+      {
+        "name": "CADENZA_TERMS_URL",
+        "default": "",
+        "mode": "Public",
+        "group": "Web address, links and legal",
+        "description": "Your terms of service. Set it with `CADENZA_TERMS_VERSION`; people then accept that version to get an account."
+      },
+      {
+        "name": "CADENZA_TERMS_VERSION",
+        "default": "",
+        "mode": "Public",
+        "group": "Web address, links and legal",
+        "description": "The version of your terms. Change it when people must accept again."
+      },
+      {
+        "name": "CADENZA_PRIVACY_URL",
+        "default": "",
+        "mode": "Both",
+        "group": "Web address, links and legal",
+        "description": "Your privacy policy, linked from the apps."
+      },
+      {
+        "name": "CADENZA_SUPPORT_URL",
+        "default": "",
+        "mode": "Both",
+        "group": "Web address, links and legal",
+        "description": "Where people get help: an `https://` or `mailto:` address."
+      },
+      {
+        "name": "CADENZA_STATUS_URL",
+        "default": "",
+        "mode": "Both",
+        "group": "Web address, links and legal",
+        "description": "Your status page, linked from the apps."
+      },
+      {
+        "name": "CADENZA_ANDROID_APP_ID",
+        "default": "",
+        "mode": "Both",
+        "group": "Phone apps and clients",
+        "description": "The Android package that may open this server's links directly, such as `dev.cadenza.app`. With the next variable it serves `/.well-known/assetlinks.json`."
+      },
+      {
+        "name": "CADENZA_ANDROID_CERT_SHA256",
+        "default": "",
+        "mode": "Both",
+        "group": "Phone apps and clients",
+        "description": "Comma-separated SHA-256 fingerprints (`AA:BB:…`) of that app's signing certificates."
+      },
+      {
+        "name": "CADENZA_APPLE_APP_ID",
+        "default": "",
+        "mode": "Both",
+        "group": "Phone apps and clients",
+        "description": "`\u003cteam id\u003e.\u003cbundle id\u003e` of the iOS app that may open this server's links. Serves `/.well-known/apple-app-site-association`."
+      },
+      {
+        "name": "CADENZA_MIN_CLI_VERSION",
+        "default": "0.1.0",
+        "mode": "Both",
+        "group": "Phone apps and clients",
+        "description": "The oldest `cadenza` CLI the server serves. Older ones are refused with the command that updates them."
+      },
+      {
+        "name": "CADENZA_MIN_APP_VERSION",
+        "default": "0.1.0",
+        "mode": "Both",
+        "group": "Phone apps and clients",
+        "description": "The oldest phone app the server serves. Older apps ask to be updated."
+      },
+      {
+        "name": "CADENZA_TRUSTED_PROXIES",
+        "default": "",
+        "shown_default": "empty: none",
+        "mode": "Both",
+        "group": "Proxies, logs and metrics",
+        "description": "Comma-separated addresses or CIDR ranges of your reverse proxies. Only their `X-Forwarded-For` is believed, so rate limits and the security log see real clients. Leave it empty when nothing sits in front of the server."
+      },
+      {
+        "name": "CADENZA_METRICS_TOKEN",
+        "default": "",
+        "shown_default": "empty: `/metrics` off",
+        "mode": "Both",
+        "group": "Proxies, logs and metrics",
+        "description": "Turns on `/metrics` for scrapers that send it as a Bearer token. At least 16 characters."
+      },
+      {
+        "name": "CADENZA_LOG_FORMAT",
+        "default": "text",
+        "mode": "Both",
+        "group": "Proxies, logs and metrics",
+        "description": "`text` or `json` (one object per line, for log shippers)."
+      },
+      {
+        "name": "CADENZA_LOG_LEVEL",
+        "default": "info",
+        "mode": "Both",
+        "group": "Proxies, logs and metrics",
+        "description": "`debug`, `info`, `warn` or `error`."
+      }
+    ],
+    "cli": [
+      {
+        "name": "CADENZA_SESSION",
+        "description": "The agent session id, for an agent the CLI can't detect. `--session` wins over it."
+      },
+      {
+        "name": "CADENZA_AGENT",
+        "description": "The agent's name, shown in the apps. `--agent-name` wins over it."
+      },
+      {
+        "name": "CADENZA_SERVER",
+        "description": "Which paired server to use. `--server` wins over it; without either, the CLI uses the last server you logged in to."
+      },
+      {
+        "name": "CADENZA_CONFIG_DIR",
+        "description": "Where the CLI keeps its pairings and keys. Defaults to `$XDG_CONFIG_HOME/cadenza`, else `~/.config/cadenza`."
+      },
+      {
+        "name": "CADENZA_NO_GUIDE_REFRESH",
+        "description": "`1` keeps a command from refreshing the installed agent guides. `cadenza upgrade` sets it while it checks a new binary."
+      }
+    ],
+    "installer": [
+      "CADENZA_VERSION",
+      "CADENZA_INSTALL_DIR",
+      "CADENZA_SKIP_CHECKSUM"
+    ]
+  },
+  "error_kinds": [
+    {
+      "kind": "invalid",
+      "http_status": 400,
+      "exit_code": 1,
+      "meaning": "The request is wrong. `fix` says how to correct it."
+    },
+    {
+      "kind": "not_found",
+      "http_status": 404,
+      "exit_code": 1,
+      "meaning": "It doesn't exist, or you can't see it. Hidden work looks the same as missing work."
+    },
+    {
+      "kind": "conflict",
+      "http_status": 409,
+      "exit_code": 1,
+      "meaning": "It is in a state that doesn't allow this, such as a question already answered."
+    },
+    {
+      "kind": "unauthorized",
+      "http_status": 401,
+      "exit_code": 1,
+      "meaning": "No credentials, or they expired or were removed. Sign in or pair again."
+    },
+    {
+      "kind": "forbidden",
+      "http_status": 403,
+      "exit_code": 1,
+      "meaning": "You are signed in but may not do this."
+    },
+    {
+      "kind": "unavailable",
+      "http_status": 503,
+      "exit_code": 5,
+      "meaning": "The server or something it depends on (storage, push) can't be reached. Try again later."
+    },
+    {
+      "kind": "outdated",
+      "http_status": 426,
+      "exit_code": 1,
+      "meaning": "Your CLI or app is older than the server accepts. `fix` is the command that updates it."
+    },
+    {
+      "kind": "internal",
+      "http_status": 500,
+      "exit_code": 1,
+      "meaning": "A bug in Cadenza. Report it with the `request_id`."
+    }
+  ],
+  "templates": [
+    {
+      "name": "ui-change",
+      "use_for": "Any visible UI change: show before and after.",
+      "review": false,
+      "asks": false,
+      "slots": [
+        {
+          "name": "summary",
+          "block": "text",
+          "required": true
+        },
+        {
+          "name": "before",
+          "block": "image",
+          "required": false
+        },
+        {
+          "name": "after",
+          "block": "image",
+          "required": false
+        },
+        {
+          "name": "demo",
+          "block": "video",
+          "required": false
+        },
+        {
+          "name": "changes",
+          "block": "list",
+          "required": false
+        },
+        {
+          "name": "risks",
+          "block": "list",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "feature-demo",
+      "use_for": "Showing a new feature working.",
+      "review": false,
+      "asks": false,
+      "slots": [
+        {
+          "name": "summary",
+          "block": "text",
+          "required": true
+        },
+        {
+          "name": "walkthrough",
+          "block": "video",
+          "required": false
+        },
+        {
+          "name": "screenshots",
+          "block": "gallery",
+          "required": false
+        },
+        {
+          "name": "try_it",
+          "block": "text",
+          "required": false
+        },
+        {
+          "name": "limits",
+          "block": "list",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "bug-fix",
+      "use_for": "A fixed bug: symptom, cause, fix and proof.",
+      "review": false,
+      "asks": false,
+      "slots": [
+        {
+          "name": "symptom",
+          "block": "text",
+          "required": true
+        },
+        {
+          "name": "cause",
+          "block": "text",
+          "required": true
+        },
+        {
+          "name": "fix",
+          "block": "diff",
+          "required": false
+        },
+        {
+          "name": "proof",
+          "block": "code",
+          "required": false
+        },
+        {
+          "name": "screenshot",
+          "block": "image",
+          "required": false
+        },
+        {
+          "name": "risks",
+          "block": "list",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "code-change",
+      "use_for": "A change best explained by its code.",
+      "review": false,
+      "asks": false,
+      "slots": [
+        {
+          "name": "summary",
+          "block": "text",
+          "required": true
+        },
+        {
+          "name": "files",
+          "block": "list",
+          "required": false
+        },
+        {
+          "name": "diff",
+          "block": "diff",
+          "required": false
+        },
+        {
+          "name": "notes",
+          "block": "text",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "test-report",
+      "use_for": "Test or CI results.",
+      "review": false,
+      "asks": false,
+      "slots": [
+        {
+          "name": "verdict",
+          "block": "callout",
+          "required": true
+        },
+        {
+          "name": "counts",
+          "block": "metrics",
+          "required": true
+        },
+        {
+          "name": "failures",
+          "block": "table",
+          "required": false
+        },
+        {
+          "name": "output",
+          "block": "code",
+          "required": false
+        },
+        {
+          "name": "coverage",
+          "block": "metrics",
+          "required": false
+        },
+        {
+          "name": "screenshots",
+          "block": "gallery",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "perf-compare",
+      "use_for": "Speed or size, before vs after.",
+      "review": false,
+      "asks": false,
+      "slots": [
+        {
+          "name": "numbers",
+          "block": "metrics",
+          "required": true
+        },
+        {
+          "name": "chart",
+          "block": "chart",
+          "required": false
+        },
+        {
+          "name": "method",
+          "block": "text",
+          "required": true
+        },
+        {
+          "name": "verdict",
+          "block": "callout",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "data-report",
+      "use_for": "An analysis of data.",
+      "review": false,
+      "asks": false,
+      "slots": [
+        {
+          "name": "headline",
+          "block": "metrics",
+          "required": true
+        },
+        {
+          "name": "chart",
+          "block": "chart",
+          "required": false
+        },
+        {
+          "name": "table",
+          "block": "table",
+          "required": false
+        },
+        {
+          "name": "findings",
+          "block": "list",
+          "required": true
+        },
+        {
+          "name": "method",
+          "block": "text",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "experiment",
+      "use_for": "Trying an idea: hypothesis, result, conclusion.",
+      "review": false,
+      "asks": false,
+      "slots": [
+        {
+          "name": "hypothesis",
+          "block": "text",
+          "required": true
+        },
+        {
+          "name": "setup",
+          "block": "text",
+          "required": false
+        },
+        {
+          "name": "results",
+          "block": "chart",
+          "required": false
+        },
+        {
+          "name": "numbers",
+          "block": "metrics",
+          "required": false
+        },
+        {
+          "name": "conclusion",
+          "block": "text",
+          "required": true
+        },
+        {
+          "name": "next_step",
+          "block": "text",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "options",
+      "use_for": "Asking the owner to choose between options.",
+      "review": false,
+      "asks": true,
+      "slots": [
+        {
+          "name": "question",
+          "block": "text",
+          "required": true
+        },
+        {
+          "name": "options",
+          "block": "choices",
+          "required": true
+        },
+        {
+          "name": "recommendation",
+          "block": "callout",
+          "required": false
+        },
+        {
+          "name": "context",
+          "block": "text",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "plan",
+      "use_for": "Before starting work: goal, steps, risks.",
+      "review": true,
+      "asks": false,
+      "slots": [
+        {
+          "name": "goal",
+          "block": "text",
+          "required": true
+        },
+        {
+          "name": "steps",
+          "block": "checklist",
+          "required": true
+        },
+        {
+          "name": "diagram",
+          "block": "diagram",
+          "required": false
+        },
+        {
+          "name": "risks",
+          "block": "list",
+          "required": false
+        },
+        {
+          "name": "questions",
+          "block": "list",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "research",
+      "use_for": "Findings from reading or searching.",
+      "review": false,
+      "asks": false,
+      "slots": [
+        {
+          "name": "question",
+          "block": "text",
+          "required": true
+        },
+        {
+          "name": "findings",
+          "block": "list",
+          "required": true
+        },
+        {
+          "name": "sources",
+          "block": "links",
+          "required": false
+        },
+        {
+          "name": "recommendation",
+          "block": "callout",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "design-review",
+      "use_for": "Mockups or visual ideas for feedback.",
+      "review": false,
+      "asks": false,
+      "slots": [
+        {
+          "name": "mockups",
+          "block": "gallery",
+          "required": true
+        },
+        {
+          "name": "reasoning",
+          "block": "text",
+          "required": true
+        },
+        {
+          "name": "questions",
+          "block": "list",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "progress",
+      "use_for": "Status on a long task.",
+      "review": false,
+      "asks": false,
+      "slots": [
+        {
+          "name": "summary",
+          "block": "text",
+          "required": true
+        },
+        {
+          "name": "done",
+          "block": "list",
+          "required": false
+        },
+        {
+          "name": "doing",
+          "block": "list",
+          "required": false
+        },
+        {
+          "name": "next",
+          "block": "list",
+          "required": false
+        },
+        {
+          "name": "blockers",
+          "block": "callout",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "incident",
+      "use_for": "Something broke: what happened, cause, fix.",
+      "review": false,
+      "asks": false,
+      "slots": [
+        {
+          "name": "what_happened",
+          "block": "text",
+          "required": true
+        },
+        {
+          "name": "status",
+          "block": "callout",
+          "required": false
+        },
+        {
+          "name": "timeline",
+          "block": "table",
+          "required": false
+        },
+        {
+          "name": "cause",
+          "block": "text",
+          "required": false
+        },
+        {
+          "name": "fix",
+          "block": "text",
+          "required": false
+        },
+        {
+          "name": "follow_ups",
+          "block": "checklist",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "release-notes",
+      "use_for": "A version shipped.",
+      "review": false,
+      "asks": false,
+      "slots": [
+        {
+          "name": "version",
+          "block": "text",
+          "required": true
+        },
+        {
+          "name": "highlights",
+          "block": "list",
+          "required": true
+        },
+        {
+          "name": "changes",
+          "block": "list",
+          "required": false
+        },
+        {
+          "name": "breaking",
+          "block": "callout",
+          "required": false
+        }
+      ]
+    }
+  ],
+  "blocks": [
+    "text",
+    "callout",
+    "checklist",
+    "list",
+    "image",
+    "gallery",
+    "compare",
+    "video",
+    "chart",
+    "table",
+    "metrics",
+    "code",
+    "diff",
+    "diagram",
+    "file",
+    "webpage",
+    "links",
+    "choices"
+  ],
+  "pages": {
+    "agent-guide.md": "generated",
+    "api.md": "generated",
+    "cli.md": "generated",
+    "configuration.md": "generated",
+    "errors.md": "generated",
+    "mcp-tools.md": "generated",
+    "templates.md": "generated"
+  }
+}

@@ -113,7 +113,7 @@ Cadenza works from other apps. CI builds it for the simulator on every change to
 TestFlight and the App Store need the Apple developer account. `.github/workflows/ios-testflight.yml` builds the
 signed release IPA and uploads it to TestFlight after a `v*` Release tag (or by hand); see
 `docs/maintainers/ios-testflight-setup.md`. The server for the link domain sets `CADENZA_APPLE_APP_ID` so Universal Links
-verify (see `docs/self-host/push-notifications.md`).
+verify (see https://mutex.solutions/docs/cadenza/self-host/push-notifications/).
 
 ## Links
 

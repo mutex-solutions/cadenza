@@ -97,8 +97,8 @@ When you add a context, add it to the `agent-side` deny list and give it a `no-i
 | `internal/media`, `internal/template`, `internal/cadenzafile` | pure | File formats and limits; template blocks and validation; the signed `.cadenza` file. |
 | `internal/usecase/access` | use case | Owner sign-in, machines, pairing, session keys. |
 | `internal/usecase/account` | use case | How the server runs and who has a workspace (ADR-0011): Local or Public mode, accounts and roles, invites, quotas, reports and the admins' log, and export and import of one account. Sign-in methods call its hooks (`Create`, `AcceptInvite`, `ByEmail`, `CheckSignIn`). |
-| `internal/usecase/library` | use case | Artifacts (in the code still "threads"), posts, questions, replies, delivery to agents, stars, your uploads, canvases and drafts, the library in pages ([docs/use/find-things-in-the-library.md](docs/use/find-things-in-the-library.md)). |
-| `internal/usecase/permission` | use case | Who can read what (ADR-0001): the access level, per-artifact rules and Hidden, grants, access requests and mutes. Every agent read asks its `Policy`; `spec.Endpoint.Guard` says how each call is checked ([docs/concepts/access.md](docs/concepts/access.md)). |
+| `internal/usecase/library` | use case | Artifacts (in the code still "threads"), posts, questions, replies, delivery to agents, stars, your uploads, canvases and drafts, the library in pages ([Find things in the library](https://mutex.solutions/docs/cadenza/use/find-things-in-the-library/)). |
+| `internal/usecase/permission` | use case | Who can read what (ADR-0001): the access level, per-artifact rules and Hidden, grants, access requests and mutes. Every agent read asks its `Policy`; `spec.Endpoint.Guard` says how each call is checked ([Access](https://mutex.solutions/docs/cadenza/concepts/access/)). |
 | `internal/usecase/catalog` | use case | The template catalog. |
 | `internal/usecase/files` | use case | Content-addressed files and their limits. |
 | `internal/usecase/fileshare` | use case | Export and opening of signed `.cadenza` files. |

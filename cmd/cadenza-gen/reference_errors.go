@@ -27,7 +27,7 @@ var kindMeanings = map[kernel.Kind]string{
 func ErrorsReference() string {
 	var b strings.Builder
 	b.WriteString("What an error looks like, its kinds, and every exit code the `cadenza` CLI uses. " +
-		"The fixes for the messages people meet most are in [Troubleshooting](../troubleshooting.md).\n\n")
+		"The fixes for the messages people meet most are in [Troubleshooting](" + siteURL + "troubleshooting/).\n\n")
 	b.WriteString("## The error body\n\nEvery HTTP error answer is JSON:\n\n```json\n" +
 		`{"error": {"kind": "not_found", "message": "artifact t_123 not found", "request_id": "9f2c41d07ab3e655"}}` +
 		"\n```\n\nThe CLI prints the same on stderr as `{\"error\": …, \"kind\": …, \"fix\": …}`. " +

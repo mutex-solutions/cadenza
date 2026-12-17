@@ -170,7 +170,7 @@ func runRestore(cfg app.Config, args []string) error {
 // storageNote reminds S3 users that the bucket has its own backup.
 func storageNote(storage string) string {
 	if storage == backup.StorageS3 {
-		return "files are in S3 and not in this backup; back the bucket up on its own (docs/self-host/backups-and-restore.md)"
+		return "files are in S3 and not in this backup; back the bucket up on its own (https://mutex.solutions/docs/cadenza/self-host/backups-and-restore/)"
 	}
 	return ""
 }

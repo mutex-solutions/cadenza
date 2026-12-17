@@ -1,80 +1,79 @@
 # Self-hosting Cadenza
 
-This page moved. Self-hosting is now a set of shorter guides, starting at [Choose your setup](start/choose-your-setup.md).
-Older releases link to the sections below, so each one points to its new home.
+The Cadenza docs moved to https://mutex.solutions/docs/cadenza/. Older links point to the sections below, each to its new page.
 
 ## Trial (one minute)
 
-See the [Quickstart](start/quickstart.md).
+See the [Quickstart](https://mutex.solutions/docs/cadenza/start/quickstart/).
 
 ### Published release (v0.1.7)
 
-See [Deploy for yourself](self-host/deploy-for-yourself.md). For v0.1.7, read the [v0.1.7 docs](https://github.com/mutex-solutions/cadenza/tree/v0.1.7/docs).
+See [Deploy for yourself](https://mutex.solutions/docs/cadenza/self-host/deploy-for-yourself/). For v0.1.7, read the [v0.1.7 docs](https://github.com/mutex-solutions/cadenza/tree/v0.1.7/docs).
 
 ### v0.2 from source (unreleased)
 
-See [Deploy for yourself](self-host/deploy-for-yourself.md).
+See [Deploy for yourself](https://mutex.solutions/docs/cadenza/self-host/deploy-for-yourself/).
 
 ## Real use
 
-See [Deploy for a team](self-host/deploy-for-a-team.md).
+See [Deploy for a team](https://mutex.solutions/docs/cadenza/self-host/deploy-for-a-team/).
 
 ### Storage
 
-See [Deploy for a team](self-host/deploy-for-a-team.md) and [Capacity and limits](self-host/capacity-and-limits.md).
+See [Deploy for a team](https://mutex.solutions/docs/cadenza/self-host/deploy-for-a-team/) and [Capacity and limits](https://mutex.solutions/docs/cadenza/self-host/capacity-and-limits/).
 
 ## Configuration
 
-See [Configuration](reference/configuration.md).
+See [Configuration](https://mutex.solutions/docs/cadenza/reference/configuration/).
 
 ## One port, or web and API on separate domains
 
-See [Web app and API on separate domains](self-host/deploy-for-a-team.md#web-app-and-api-on-separate-domains).
+See [Web app and API on separate domains](https://mutex.solutions/docs/cadenza/self-host/deploy-for-a-team/#web-app-and-api-on-separate-domains).
 
 ## Reports and takedowns
 
-See [Run a share host](self-host/share-host.md#reports).
+See [Run a share host](https://mutex.solutions/docs/cadenza/self-host/share-host/#reports).
 
 ## LAN discovery
 
-See [Local mode and your network](self-host/local-network.md).
+See [Local mode and your network](https://mutex.solutions/docs/cadenza/self-host/local-network/).
 
 ## Local mode
 
-See [Modes](concepts/modes.md#local-mode) and [Deploy for yourself](self-host/deploy-for-yourself.md).
+See [Modes](https://mutex.solutions/docs/cadenza/concepts/modes/#local-mode) and [Deploy for yourself](https://mutex.solutions/docs/cadenza/self-host/deploy-for-yourself/).
 
 ## Public mode walkthrough
 
-See [Deploy for a team](self-host/deploy-for-a-team.md) and [Company sign-in](self-host/company-sign-in.md).
+See [Deploy for a team](https://mutex.solutions/docs/cadenza/self-host/deploy-for-a-team/) and [Company sign-in](https://mutex.solutions/docs/cadenza/self-host/company-sign-in/).
 
 ## Notifications
 
-See [Push notifications for your server](self-host/push-notifications.md).
+See [Push notifications for your server](https://mutex.solutions/docs/cadenza/self-host/push-notifications/).
 
 ## Links
 
-See [Links that open your own app](self-host/push-notifications.md#links-that-open-your-own-app).
+See [Links that open your own app](https://mutex.solutions/docs/cadenza/self-host/push-notifications/#links-that-open-your-own-app).
 
 ## Operating
 
-See [Upgrading](self-host/upgrading.md) and [Monitoring](self-host/monitoring.md).
+See [Upgrading](https://mutex.solutions/docs/cadenza/self-host/upgrading/) and [Monitoring](https://mutex.solutions/docs/cadenza/self-host/monitoring/).
 
 ## Backups
 
-See [Backups and restore](self-host/backups-and-restore.md).
+See [Backups and restore](https://mutex.solutions/docs/cadenza/self-host/backups-and-restore/).
 
 ## Sending one artifact as a file
 
-See [`export`](reference/server-commands.md#export) and [`open`](reference/server-commands.md#open) in Server commands.
+See [`export`](https://mutex.solutions/docs/cadenza/reference/server-commands/#export) and [`open`](https://mutex.solutions/docs/cadenza/reference/server-commands/#open) in Server commands.
 
 ## Share hosts
 
-See [Run a share host](self-host/share-host.md).
+See [Run a share host](https://mutex.solutions/docs/cadenza/self-host/share-host/).
 
 ## Health, logs and metrics
 
-See [Monitoring](self-host/monitoring.md).
+See [Monitoring](https://mutex.solutions/docs/cadenza/self-host/monitoring/).
 
 ## Updating the agent CLI
 
-See [Upgrading](self-host/upgrading.md).
+See [Upgrading](https://mutex.solutions/docs/cadenza/self-host/upgrading/).

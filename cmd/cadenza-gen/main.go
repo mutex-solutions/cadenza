@@ -29,7 +29,7 @@ func generated() map[string]string {
 		"internal/guide/SKILL.md":                      Skill(),
 		"skills/cadenza/SKILL.md":                      Skill(),
 		"docs/cadenza.md":                              Guide(),
-		"docs/reference/agent-guide.md":                AgentGuideReference(),
+		"docs/reference/reference.json":                ReferenceJSON(),
 	}
 	for path, body := range referencePages() {
 		files[path] = body

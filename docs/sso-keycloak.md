@@ -1,5 +1,3 @@
 # Company SSO with Keycloak
 
-This page moved. Read:
-
-- [Company sign-in](self-host/company-sign-in.md)
+The Cadenza docs moved to https://mutex.solutions/docs/cadenza/. This page is now [Company sign-in](https://mutex.solutions/docs/cadenza/self-host/company-sign-in/).

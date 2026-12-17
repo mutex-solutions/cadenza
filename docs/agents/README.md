@@ -1,7 +1,3 @@
 # Agents
 
-This page moved. Read:
-
-- [How agents use Cadenza](index.md)
-- [Claude Code](claude-code.md)
-- [Other agents](other-agents.md)
+The Cadenza docs moved to https://mutex.solutions/docs/cadenza/. This page is now [How agents use Cadenza](https://mutex.solutions/docs/cadenza/agents/).

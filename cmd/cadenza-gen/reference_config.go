@@ -14,7 +14,7 @@ func ConfigurationReference() string {
 	b.WriteString("Every environment variable the server and the `cadenza` CLI read. The server reads its settings once " +
 		"at start-up; restart it after a change. A blank value counts as unset.\n\n")
 	b.WriteString("**Mode** says where a setting matters: in either mode, or only in Public mode " +
-		"([Modes](../concepts/modes.md)).\n")
+		"([Modes](" + siteURL + "concepts/modes/)).\n")
 	var groups []string
 	for _, v := range app.EnvVars {
 		if len(groups) == 0 || groups[len(groups)-1] != v.Group {

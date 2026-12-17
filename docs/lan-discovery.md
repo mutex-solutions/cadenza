@@ -1,6 +1,3 @@
 # LAN discovery
 
-This page moved. Read:
-
-- [Local mode and your network](self-host/local-network.md)
-- [the protocol and audit notes](maintainers/lan-discovery.md)
+The Cadenza docs moved to https://mutex.solutions/docs/cadenza/. This page is now [Local mode and your network](https://mutex.solutions/docs/cadenza/self-host/local-network/).
