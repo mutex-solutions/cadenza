@@ -53,7 +53,7 @@ export class RefreshQueue {
   }
 
   private async run(key: string, token: number, work: () => Promise<RefreshResult>): Promise<void> {
-    let result: RefreshResult = "retry";
+    let result: RefreshResult;
     try {
       result = await work();
     } catch {

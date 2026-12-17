@@ -2,7 +2,7 @@
 
 ## Development
 
-Requires Go 1.26 or later. The web and Android apps need Node 24 and pnpm 10.
+Requires Go 1.26 or later. The web and Android apps need Node 24 and pnpm 12.
 
 ```sh
 git clone https://github.com/mutex-solutions/cadenza.git

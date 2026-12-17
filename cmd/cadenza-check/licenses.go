@@ -106,7 +106,9 @@ func moduleLicence(dir string) string {
 
 // npmPackages lists the production npm packages of the client workspace.
 func npmPackages() ([]licensecheck.Dep, error) {
-	cmd := exec.Command("pnpm", "licenses", "list", "--json", "--prod")
+	// Since pnpm 11, `licenses list` covers only the current project unless
+	// it runs recursively over the workspace.
+	cmd := exec.Command("pnpm", "--recursive", "licenses", "list", "--json", "--prod")
 	cmd.Dir = "client"
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr

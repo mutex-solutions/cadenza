@@ -10,7 +10,7 @@
 #
 # Base images are pinned by digest, each a release at least 14 days old.
 
-FROM --platform=$BUILDPLATFORM node:24.11.1-alpine@sha256:682368d8253e0c3364b803956085c456a612d738bd635926d73fa24db3ce53d7 AS web
+FROM --platform=$BUILDPLATFORM node:24.23.0-alpine@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54 AS web
 WORKDIR /src/client
 RUN corepack enable
 COPY client/ ./

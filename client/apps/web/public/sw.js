@@ -107,7 +107,7 @@ self.addEventListener("fetch", (event) => {
 
 /** Reads the server's message: {title, body, url, thread_id, badge}. */
 function parsePush(data) {
-  let msg = {};
+  let msg;
   try {
     msg = data ? data.json() : {};
   } catch {
