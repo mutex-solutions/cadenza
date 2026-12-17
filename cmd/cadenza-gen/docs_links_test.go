@@ -28,7 +28,7 @@ func TestDocsLinksResolve(t *testing.T) {
 	files = append(files, filepath.Join(root, "README.md"))
 	anchorsOf := map[string]map[string]bool{}
 	for _, file := range files {
-		text, err := os.ReadFile(file) //nolint:gosec // the repository's own docs
+		text, err := os.ReadFile(file)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -57,7 +57,7 @@ func linkProblem(file, target string, anchorsOf map[string]map[string]bool) stri
 		return ""
 	}
 	if anchorsOf[dest] == nil {
-		text, err := os.ReadFile(dest) //nolint:gosec // the repository's own docs
+		text, err := os.ReadFile(dest)
 		if err != nil {
 			return err.Error()
 		}
