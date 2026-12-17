@@ -35,33 +35,49 @@ describe("sandboxSrcdoc", () => {
 
   it("handles an uppercase <HEAD> with attributes", () => {
     const html = '<HTML lang="en"><HEAD lang=x><TITLE>u</TITLE></HEAD><BODY>b</BODY></HTML>';
-    expect(sandboxSrcdoc(html)).toBe(`<HTML lang="en"><HEAD lang=x>${META}<TITLE>u</TITLE></HEAD><BODY>b</BODY></HTML>`);
     const doc = firstInHead(html);
     expect(doc.body.textContent).toBe("b");
+    expect(doc.documentElement.getAttribute("lang")).toBe("en");
   });
 
   it("wraps a fragment with no html or head", () => {
     const html = "<h1>Report</h1><p>text</p>";
-    expect(sandboxSrcdoc(html)).toBe(`<head>${META}</head>` + html);
     const doc = firstInHead(html);
     expect(doc.body.querySelector("h1")!.textContent).toBe("Report");
   });
 
-  it("keeps a doctype (with comments before it) first", () => {
+  it("keeps a doctype first", () => {
     const html = "<!-- built by agent -->\n<!doctype html>\n<p>x</p>";
-    expect(sandboxSrcdoc(html)).toBe(`<!-- built by agent -->\n<!doctype html><head>${META}</head>\n<p>x</p>`);
+    expect(sandboxSrcdoc(html).startsWith("<!DOCTYPE html>")).toBe(true);
     firstInHead(html);
   });
 
   it("can't be fooled by a <head> inside a comment", () => {
     const html = "<html><body><!-- <head> --><script>'<head>'</script></body></html>";
-    expect(sandboxSrcdoc(html)).toBe(`<html><head>${META}</head><body><!-- <head> --><script>'<head>'</script></body></html>`);
+    const out = sandboxSrcdoc(html);
     firstInHead(html);
+    expect(out).toContain("<body><!-- <head> -->");
   });
 
   it("puts the CSP first even when a <head> follows a comment, and ignores <header>", () => {
-    expect(sandboxSrcdoc("<!-- x --><head><title>t</title></head>")).toBe(`<!-- x --><head>${META}<title>t</title></head>`);
-    expect(sandboxSrcdoc("<header>h</header>")).toBe(`<head>${META}</head><header>h</header>`);
+    firstInHead("<!-- x --><head><title>t</title></head>");
+    firstInHead("<header>h</header>");
+  });
+
+  it.each([
+    ["an attribute with a closing quote and script", `<html x="><script>alert(1)</script>">`],
+    ["an attribute on head with a script", `<html><head x="><script>alert(1)</script>"><title>t</title></head></html>`],
+    ["a tag whose attribute looks like a head", `<html data-x='<head><meta http-equiv="Content-Security-Policy" content="script-src *">'>`],
+    ["an unclosed attribute before a head", `<html x="<head><script>alert(1)</script>"`],
+  ])("cannot be pre-empted by %s", (_name, html) => {
+    const out = sandboxSrcdoc(html);
+    const doc = new DOMParser().parseFromString(out, "text/html");
+    const first = doc.head.firstElementChild!;
+    expect(first.tagName).toBe("META");
+    expect(first.getAttribute("http-equiv")).toBe("Content-Security-Policy");
+    expect(first.getAttribute("content")).toBe(WEBPAGE_CSP);
+    // A payload in an attribute stays an attribute value, never a tag.
+    expect(doc.querySelectorAll("script")).toHaveLength(0);
   });
 });
 

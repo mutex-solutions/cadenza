@@ -37,13 +37,17 @@ func (s *Service) RemoveHostKey(ctx context.Context, owner kernel.OwnerID, id st
 	return s.d.Store.DeleteHostKey(ctx, owner, id)
 }
 
-// AuthenticateHostKey finds the key a server presents.
+// AuthenticateHostKey finds the key a server presents. A suspended account's
+// keys stop working at once, as its sessions do.
 func (s *Service) AuthenticateHostKey(ctx context.Context, secret string) (*sharingdomain.HostKey, error) {
 	k, err := s.d.Store.HostKeyByHash(ctx, kernel.HashSecret(secret))
 	if kernel.Is(err, kernel.KindNotFound) {
 		return nil, kernel.Unauthorized("this host key is not valid here").WithFix("make a new host key on this server and add it again")
 	}
 	if err != nil {
+		return nil, err
+	}
+	if err := s.checkActive(k.Owner); err != nil {
 		return nil, err
 	}
 	now := s.d.Clock.Now()
@@ -53,4 +57,15 @@ func (s *Service) AuthenticateHostKey(ctx context.Context, secret string) (*shar
 		}
 	}
 	return k, nil
+}
+
+func (s *Service) suspended(owner kernel.OwnerID) bool {
+	return s.d.Accounts != nil && s.d.Accounts.Suspended(owner)
+}
+
+func (s *Service) checkActive(owner kernel.OwnerID) error {
+	if s.suspended(owner) {
+		return kernel.Forbidden("this account is suspended").WithFix("ask the server's admins")
+	}
+	return nil
 }

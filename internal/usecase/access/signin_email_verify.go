@@ -106,15 +106,21 @@ func (s *Signin) ResendVerification(ctx context.Context, account kernel.OwnerID)
 }
 
 // VerifyEmail proves a pending address with the single-use token from its
-// email. The token names the account and address; the address must still be
-// that account's pending one, and another account's verified address is a
-// Conflict.
-func (s *Signin) VerifyEmail(ctx context.Context, token string) error {
+// email. The browser must be signed in to the account the address was set
+// on: the link proves the address is reachable, not that whoever opened it
+// owns the account it was added to. The token names the account and address;
+// the address must still be that account's pending one, and another
+// account's verified address is a Conflict.
+func (s *Signin) VerifyEmail(ctx context.Context, viewer kernel.OwnerID, token string) error {
 	return s.d.Store.InTx(ctx, func(r Repo) error {
 		var data emailVerifyData
 		st, err := s.takeVerifyStep(ctx, r, token, &data)
 		if err != nil {
 			return err
+		}
+		if viewer == "" || st.Account != viewer {
+			return kernel.Forbidden("this verification link is for another account").
+				WithFix("sign in to the account it was sent for, then open the link again")
 		}
 		acct, err := r.Account(ctx, st.Account)
 		if err != nil {
@@ -192,7 +198,7 @@ func (s *Signin) sendVerifyEmail(ctx context.Context, addr, token string) error 
 
 func emailVerifyText(addr, link, server string) string {
 	return fmt.Sprintf("Verify %s as the email for your Cadenza account at %s.\n\n"+
-		"Open this link to verify it. It works once, for 24 hours:\n\n%s\n\n"+
+		"Open this link while signed in to that account to verify it. It works once, for 24 hours:\n\n%s\n\n"+
 		"If you didn't ask for this, ignore this email: the address stays pending and can't be used.\n",
 		addr, server, link)
 }

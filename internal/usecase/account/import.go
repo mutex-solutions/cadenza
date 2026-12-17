@@ -50,12 +50,19 @@ func (s *Service) Import(ctx context.Context, owner kernel.OwnerID, ra io.Reader
 	if err != nil {
 		return ImportOutput{}, err
 	}
-	blobs := fileEntries(zr)
+	blobs, err := fileEntries(zr)
+	if err != nil {
+		return ImportOutput{}, err
+	}
 	tables = keepFilesWithBytes(tables, blobs)
-	blobs = sizeFromBytes(tables, blobs)
+	blobs, err = sizeFromBytes(tables, blobs)
+	if err != nil {
+		return ImportOutput{}, err
+	}
 	if err := CheckRefs(tables); err != nil {
 		return ImportOutput{}, err
 	}
+	s.renderImported(tables)
 	if err := s.checkImportQuota(ctx, owner, tables); err != nil {
 		return ImportOutput{}, err
 	}
@@ -100,19 +107,28 @@ func readManifest(zr *zip.Reader) error {
 }
 
 // readTables reads every tables/<name>.jsonl, in the order they are stored.
+// A table name may appear only once: two files tables would let a second
+// one name a file whose bytes and quota were never checked.
 func readTables(zr *zip.Reader) ([]Table, error) {
 	var out []Table
+	seen := map[string]bool{}
 	left := &budget{bytes: maxTableBytes, rows: maxRows, fields: maxFields}
 	for _, f := range zr.File {
 		name, ok := strings.CutPrefix(f.Name, tablesDir)
 		if !ok || !strings.HasSuffix(name, ".jsonl") || strings.Contains(name, "/") {
 			continue
 		}
+		name = strings.TrimSuffix(name, ".jsonl")
+		if seen[name] {
+			return nil, kernel.Invalid("the export has two %s tables", name).
+				WithFix("export it again from the server it came from")
+		}
+		seen[name] = true
 		rows, err := readRows(f, left)
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, Table{Name: strings.TrimSuffix(name, ".jsonl"), Rows: rows})
+		out = append(out, Table{Name: name, Rows: rows})
 	}
 	return out, nil
 }
@@ -161,16 +177,22 @@ func errTooLarge() error {
 	return kernel.Invalid("the export is too large to import here").WithFix("import it into a server with more room, or export less")
 }
 
-// fileEntries are the files/<sha256> entries with a well-formed name.
-func fileEntries(zr *zip.Reader) map[string]*zip.File {
+// fileEntries are the files/<sha256> entries with a well-formed name. Each
+// hash may appear only once, so the bytes checked are the bytes used.
+func fileEntries(zr *zip.Reader) (map[string]*zip.File, error) {
 	out := map[string]*zip.File{}
 	for _, f := range zr.File {
 		dir, sha := path.Split(f.Name)
-		if dir == filesDir && media.ValidSHA256(sha) {
-			out[sha] = f
+		if dir != filesDir || !media.ValidSHA256(sha) {
+			continue
 		}
+		if _, dup := out[sha]; dup {
+			return nil, kernel.Invalid("the export has two files entries for %s", sha).
+				WithFix("export it again from the server it came from")
+		}
+		out[sha] = f
 	}
-	return out
+	return out, nil
 }
 
 // keepFilesWithBytes drops file rows whose bytes the export lacks and every
@@ -338,18 +360,30 @@ func pruneValue(v any, missing map[string]bool) (out any, removed, changed bool)
 	}
 }
 
-// sizeFromBytes sets each file row's size to its bytes in the export, so the
-// quota counts what is stored, not what a row claims, and keeps only the
-// entries a row names: nothing else is written.
-func sizeFromBytes(tables []Table, blobs map[string]*zip.File) map[string]*zip.File {
+// sizeFromBytes sets every file row's size to its bytes in the export, so
+// the quota counts what is stored, not what a row claims, and keeps only
+// the entries a row names: nothing else is written.
+func sizeFromBytes(tables []Table, blobs map[string]*zip.File) (map[string]*zip.File, error) {
 	used := map[string]*zip.File{}
-	for _, r := range rowsOf(tables, "files") {
-		sha, _ := r["sha256"].(string)
-		f := blobs[sha]
-		r["size"] = json.Number(strconv.FormatUint(f.UncompressedSize64, 10))
-		used[sha] = f
+	for _, t := range tables {
+		if t.Name != "files" {
+			continue
+		}
+		for _, r := range t.Rows {
+			sha, _ := r["sha256"].(string)
+			f := blobs[sha]
+			if f == nil {
+				return nil, kernel.Invalid("the export is damaged: files row names %s, which it does not bring", sha)
+			}
+			size, err := zipFileSize(f)
+			if err != nil {
+				return nil, err
+			}
+			r["size"] = json.Number(strconv.FormatInt(size, 10))
+			used[sha] = f
+		}
 	}
-	return used
+	return used, nil
 }
 
 func rowsOf(tables []Table, name string) []Row {
@@ -364,52 +398,22 @@ func rowsOf(tables []Table, name string) []Row {
 // checkImportQuota refuses an import that takes the account over its limits.
 func (s *Service) checkImportQuota(ctx context.Context, owner kernel.OwnerID, tables []Table) error {
 	var bytes int64
-	for _, r := range rowsOf(tables, "files") {
-		if n, ok := r["size"].(json.Number); ok {
-			v, _ := n.Int64()
-			bytes += v
+	for _, t := range tables {
+		if t.Name != "files" {
+			continue
+		}
+		for _, r := range t.Rows {
+			if n, ok := r["size"].(json.Number); ok {
+				v, err := n.Int64()
+				if err != nil {
+					return kernel.Invalid("the export is damaged: files size %v", n)
+				}
+				bytes += v
+			}
 		}
 	}
 	if err := s.AllowBytes(ctx, owner, bytes); err != nil {
 		return err
 	}
 	return s.allowArtifacts(ctx, owner, int64(len(rowsOf(tables, "threads"))))
-}
-
-// putFiles stores each file's bytes; storage checks they match the hash. It
-// returns the hashes it newly wrote, so a failed import can remove them.
-func (s *Service) putFiles(ctx context.Context, blobs map[string]*zip.File) ([]string, error) {
-	var written []string
-	for sha, f := range blobs {
-		if f.UncompressedSize64 > uint64(media.MaxVideoBytes) {
-			return written, kernel.Invalid("file %s in the export is too large", sha)
-		}
-		_, exists, err := s.d.Blobs.Stat(ctx, sha)
-		if err != nil {
-			return written, err
-		}
-		rc, err := f.Open()
-		if err != nil {
-			return written, kernel.Invalid("the export is damaged: %s", f.Name)
-		}
-		if !exists {
-			written = append(written, sha)
-		}
-		err = s.d.Blobs.WriteBlob(ctx, sha, int64(f.UncompressedSize64), rc)
-		rc.Close()
-		if err != nil {
-			return written, err
-		}
-	}
-	return written, nil
-}
-
-// dropBlobs removes the bytes an import wrote when its rows did not go in,
-// but only those no owner holds any more: blobs are content-addressed and
-// shared across accounts, so another account may keep the same file.
-func (s *Service) dropBlobs(ctx context.Context, shas []string) error {
-	if len(shas) == 0 {
-		return nil
-	}
-	return s.d.Sweeper.DropUnused(context.WithoutCancel(ctx), shas)
 }
