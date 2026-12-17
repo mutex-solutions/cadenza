@@ -43,7 +43,7 @@ cd web && pnpm -r test     # web and phone tests
 - The spec is the contract: a new action starts in `internal/spec`, then `make gen`. Only the adapters
   import it; use cases take and return their own types and `internal/adapters/specmap` maps them.
 - Never hand-edit generated files: `wire_gen.go`, `sqlstore/*/db`, `postgres/repo.go`, `api.gen.ts`,
-  `internal/guide/`, `docs/cadenza.md`.
+  `internal/guide/`, `skills/cadenza/SKILL.md`, `docs/cadenza.md`.
 - The CLI never imports server packages.
 - New dead code fails the build; `scripts/deadcode-allow.txt` lists the few exceptions with reasons.
 

@@ -1,0 +1,19 @@
+{
+  "name": "mutex-solutions",
+  "description": "Claude Code plugins from mutex-solutions",
+  "owner": {
+    "name": "mutex-solutions",
+    "url": "https://github.com/mutex-solutions"
+  },
+  "plugins": [
+    {
+      "name": "cadenza",
+      "source": "./",
+      "description": "Show your work to your human and ask them questions with the cadenza CLI: artifacts, reviews and decisions from your phone or laptop",
+      "version": "0.2.4",
+      "author": {
+        "name": "mutex-solutions"
+      }
+    }
+  ]
+}

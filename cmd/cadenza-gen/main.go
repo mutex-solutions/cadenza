@@ -27,6 +27,7 @@ func generated() map[string]string {
 		"web/packages/app-transport/src/api.gen.ts": TypeScript(),
 		"internal/guide/cadenza.md":                 Guide(),
 		"internal/guide/SKILL.md":                   Skill(),
+		"skills/cadenza/SKILL.md":                   Skill(),
 		"docs/cadenza.md":                           Guide(),
 	}
 }
