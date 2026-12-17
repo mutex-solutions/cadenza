@@ -58,7 +58,7 @@ var EnvVars = []EnvVar{
 	{Name: "CADENZA_DATA_DIR", Default: "./data", Mode: InAnyMode, Group: GroupStorage,
 		About: "Local files: the SQLite database, the console key and, without S3, uploaded files."},
 	{Name: "CADENZA_DATABASE", Shown: "`sqlite:$CADENZA_DATA_DIR/cadenza.db`", Mode: InAnyMode, Group: GroupStorage,
-		About: "`sqlite:<path>` or `postgres://user:password@host/db`. Use Postgres for a team server."},
+		About: "`sqlite:<path>`, or a `postgres://` URL with the user, password, host and database. Use Postgres for a team server."},
 	{Name: "CADENZA_S3_BUCKET", Shown: "empty: files on local disk", Mode: InAnyMode, Group: GroupStorage,
 		About: "The bucket for uploaded files. Setting it turns on S3; it then needs the access and secret keys."},
 	{Name: "CADENZA_S3_ENDPOINT", Shown: "AWS", Mode: InAnyMode, Group: GroupStorage,
@@ -90,8 +90,8 @@ var EnvVars = []EnvVar{
 		About: "Path to your own Firebase service account JSON, to send to your own Android build directly through FCM."},
 
 	{Name: "CADENZA_SMTP_URL", Shown: "empty: no email", Mode: InPublicMode, Group: GroupAccounts,
-		About: "The mail server for sign-in links, email checks and invites: `smtp://user:password@host:587` (STARTTLS) or " +
-			"`smtps://user:password@host:465`."},
+		About: "The mail server for sign-in links, email checks and invites: an `smtp://` URL (STARTTLS, port 587) or an " +
+			"`smtps://` URL (TLS, port 465), with the user and password."},
 	{Name: "CADENZA_SMTP_FROM", Mode: InPublicMode, Group: GroupAccounts,
 		About: "The sender of those emails, such as `Cadenza <cadenza@example.com>`. Required with `CADENZA_SMTP_URL`."},
 	{Name: "CADENZA_QUOTA_ARTIFACTS", Default: "0", Shown: "`0`: no limit", Mode: InPublicMode, Group: GroupAccounts,

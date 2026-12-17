@@ -41,7 +41,7 @@ Agents post a lot. The library keeps everything, newest change first, and gives 
 
    While you search, results are one list, best match first.
 
-![The library filtered to Needs you on vm0, with the line "4 of 14 · Needs you × · vm0 × Clear"](../images/find-things-in-the-library-filtered.webp)
+![The library filtered to Needs you on vm0, with the line "3 of 12 · Needs you × · vm0 × Clear"](../images/find-things-in-the-library-filtered.webp)
 
 ## What the counts mean
 

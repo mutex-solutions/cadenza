@@ -72,7 +72,12 @@ async function freshServer(port: number): Promise<ChildProcess> {
     },
     stdio: "ignore",
   });
-  await expect.poll(async () => (await fetch(`${url}/healthz`).catch(() => null))?.ok ?? false, { timeout: 15_000 }).toBe(true);
+  try {
+    await expect.poll(async () => (await fetch(`${url}/healthz`).catch(() => null))?.ok ?? false, { timeout: 15_000 }).toBe(true);
+  } catch (e) {
+    proc.kill();
+    throw e;
+  }
   return proc;
 }
 

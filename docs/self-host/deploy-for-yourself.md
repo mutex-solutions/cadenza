@@ -28,7 +28,7 @@ Local mode is the simplest way to run Cadenza. You get one password, with no acc
      -e CADENZA_PUBLIC_URL=http://192.168.1.20:8080 ghcr.io/mutex-solutions/cadenza
    ```
 
-   Everything the server keeps is in the `cadenza` volume: the SQLite database and your files. Docker's default network hides the server from the phone app's **Found on this network**; type its address, or see [Local mode and your network](local-network.md).
+   Everything the server keeps is in the `cadenza` volume: the SQLite database and your files.
 
    **Release binary:** download `cadenza-server_linux_amd64.tar.gz` from the [latest release](https://github.com/mutex-solutions/cadenza/releases/latest). Builds also exist for `linux_arm64` and, for any Mac, `darwin_universal`. Unpack it and run:
 
@@ -84,13 +84,7 @@ The web app shows an empty library, and **Settings → Server mode** shows Local
 
 ## Which mode the server runs in
 
-The server settles its mode when it starts, in this order:
-
-1. [`CADENZA_MODE`](../reference/configuration.md), if it is set to `local` or `public`. It locks **Settings → Server mode**. With `local`, the server refuses to start if its URL or listen address is public.
-2. Otherwise, the mode saved under **Settings → Server mode**. A server upgraded from v0.1 with an owner has Public saved.
-3. Otherwise, the addresses. When `CADENZA_PUBLIC_URL` and `CADENZA_ADDR` are both private, the server runs in Local mode. When either is public, it runs in Public mode.
-
-The server refuses to switch to Local mode while a public address is configured or while it has more than one account. [Modes](../concepts/modes.md) explains why.
+With private addresses and no [`CADENZA_MODE`](../reference/configuration.md), a new server runs in Local mode. `CADENZA_MODE=local` locks it there, and refuses to start with a public URL or listen address. [Modes](../concepts/modes.md#how-a-server-settles-its-mode) has the full order and the switching rules.
 
 ## HTTPS on your own network
 

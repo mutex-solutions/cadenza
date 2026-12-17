@@ -23,7 +23,7 @@ Every environment variable the server and the `cadenza` CLI read. The server rea
 | Variable | Default | Mode | What it does |
 |---|---|---|---|
 | `CADENZA_DATA_DIR` | `./data` | Both | Local files: the SQLite database, the console key and, without S3, uploaded files. |
-| `CADENZA_DATABASE` | `sqlite:$CADENZA_DATA_DIR/cadenza.db` | Both | `sqlite:<path>` or `postgres://user:password@host/db`. Use Postgres for a team server. |
+| `CADENZA_DATABASE` | `sqlite:$CADENZA_DATA_DIR/cadenza.db` | Both | `sqlite:<path>`, or a `postgres://` URL with the user, password, host and database. Use Postgres for a team server. |
 | `CADENZA_S3_BUCKET` | empty: files on local disk | Both | The bucket for uploaded files. Setting it turns on S3; it then needs the access and secret keys. |
 | `CADENZA_S3_ENDPOINT` | AWS | Both | The store's address as the server reaches it, for any S3-compatible store. |
 | `CADENZA_S3_PUBLIC_ENDPOINT` | `CADENZA_S3_ENDPOINT` | Both | The store's address as phones and agents reach it, used in signed upload and download links. |
@@ -47,7 +47,7 @@ Every environment variable the server and the `cadenza` CLI read. The server rea
 
 | Variable | Default | Mode | What it does |
 |---|---|---|---|
-| `CADENZA_SMTP_URL` | empty: no email | Public | The mail server for sign-in links, email checks and invites: `smtp://user:password@host:587` (STARTTLS) or `smtps://user:password@host:465`. |
+| `CADENZA_SMTP_URL` | empty: no email | Public | The mail server for sign-in links, email checks and invites: an `smtp://` URL (STARTTLS, port 587) or an `smtps://` URL (TLS, port 465), with the user and password. |
 | `CADENZA_SMTP_FROM` |  | Public | The sender of those emails, such as `Cadenza <cadenza@example.com>`. Required with `CADENZA_SMTP_URL`. |
 | `CADENZA_QUOTA_ARTIFACTS` | `0`: no limit | Public | The default number of artifacts per account. Admins can change it for one account. |
 | `CADENZA_QUOTA_MB` | `0`: no limit | Public | The default stored megabytes per account, counting each file once. Admins can change it for one account. |

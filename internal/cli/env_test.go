@@ -24,7 +24,7 @@ func TestEveryVariableTheCLIReadsIsListed(t *testing.T) {
 		if strings.HasSuffix(f, "_test.go") {
 			continue
 		}
-		src, err := os.ReadFile(f) //nolint:gosec // the package's own source files
+		src, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)
 		}
