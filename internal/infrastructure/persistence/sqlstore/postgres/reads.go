@@ -32,7 +32,11 @@ func (r *repo) InboxState(ctx context.Context, owner kernel.OwnerID, sessionID s
 }
 
 func (r *repo) ArtifactUpdates(ctx context.Context, owner kernel.OwnerID, sessionID string, limit int) ([]library.UpdateRow, error) {
-	rs, err := r.q.ArtifactUpdates(ctx, db.ArtifactUpdatesParams{OwnerID: string(owner), SessionID: sessionID, RowLimit: int64(limit)})
+	return r.ArtifactUpdatesPage(ctx, owner, sessionID, 0, limit)
+}
+
+func (r *repo) ArtifactUpdatesPage(ctx context.Context, owner kernel.OwnerID, sessionID string, offset, limit int) ([]library.UpdateRow, error) {
+	rs, err := r.q.ArtifactUpdates(ctx, db.ArtifactUpdatesParams{OwnerID: string(owner), SessionID: sessionID, RowOffset: int64(offset), RowLimit: int64(limit)})
 	if err != nil {
 		return nil, wrap(err, "list artifact updates")
 	}
@@ -40,7 +44,7 @@ func (r *repo) ArtifactUpdates(ctx context.Context, owner kernel.OwnerID, sessio
 	for _, x := range rs {
 		row := toRow(db.GetThreadRowRow{ID: x.ID, OwnerID: x.OwnerID, SessionID: x.SessionID, MachineID: x.MachineID, Title: x.Title,
 			Status: x.Status, NextSeq: x.NextSeq, CreatedAt: x.CreatedAt, UpdatedAt: x.UpdatedAt, ReadAt: x.ReadAt, Author: x.Author,
-			MachineName: x.MachineName, Agent: x.Agent, PostCount: x.PostCount, OpenQuestions: x.OpenQuestions})
+			Kind: x.Kind, Unpublished: x.Unpublished, Summary: x.Summary, MachineName: x.MachineName, Agent: x.Agent, PostCount: x.PostCount, OpenQuestions: x.OpenQuestions})
 		out = append(out, library.UpdateRow{ThreadRow: row, Known: int(x.KnownVersion)})
 	}
 	return out, nil

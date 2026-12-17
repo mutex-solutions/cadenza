@@ -29,6 +29,12 @@ describe("reading an artifact", () => {
     expect(screen.queryByRole("tablist", { name: "Rounds" })).toBeNull();
   });
 
+  it("shows the done summary on a finished thread", async () => {
+    const v = threadView("t1");
+    openArtifact({ ...v, thread: { ...v.thread, status: "ready", summary: "Shipped the redesign" } });
+    expect(await screen.findByText("Finished: Shipped the redesign")).toBeTruthy();
+  });
+
   it("puts focus on the title when it opens with nothing focused", async () => {
     openArtifact();
     const title = await screen.findByRole("heading", { level: 1, name: "Thread t1" });

@@ -39,6 +39,7 @@ type Server struct {
 	// signinSvc is signing in; its expired steps are cleaned while running.
 	signinSvc *access.Signin
 	legal     *legal.Service
+	api       *httpapi.API
 	library   *library.Service // swept for deletion and retention
 	// fileShare exports and opens .cadenza files, also from the console.
 	fileShare *fileshare.Service
@@ -50,6 +51,8 @@ type Server struct {
 	// while serving; nil when the claim cannot be lost.
 	writerLost <-chan error
 	handler    http.Handler
+	// serve replaces ListenAndServe in tests.
+	serve func(*http.Server) error
 }
 
 // Option changes how New builds the server. Production passes none.
@@ -95,7 +98,8 @@ type parts struct {
 func assemble(p parts) *Server {
 	cfg, log, svc, api, blobs := p.Config, p.Log, p.Services, p.API, p.Blobs
 	s := &Server{cfg: cfg, log: log, db: p.DB, store: p.DB.Store, bus: p.Bus, notify: svc.Notify, signinSvc: svc.Signin,
-		legal: svc.Legal, library: svc.Library, fileShare: svc.FileShare, sharing: svc.Sharing, discovery: p.Discovery, writerLost: p.DB.Lost}
+		legal: svc.Legal, api: api, library: svc.Library, fileShare: svc.FileShare, sharing: svc.Sharing, discovery: p.Discovery,
+		writerLost: p.DB.Lost}
 	mux := http.NewServeMux()
 	mux.Handle("/v1/", api)
 	mux.Handle("/mcp", p.MCP)
@@ -154,6 +158,12 @@ func (s *Server) contentSecurityPolicy() string {
 // Handler is the server's HTTP handler (for tests).
 func (s *Server) Handler() http.Handler { return s.handler }
 
+func (s *Server) stopStreams() {
+	if s.api != nil {
+		s.api.StopStreams()
+	}
+}
+
 // Run serves until ctx ends, then shuts down gracefully and waits for every
 // background worker before returning, so Close never races a worker. If the
 // database writer claim is lost, it stops serving at once and returns the
@@ -163,6 +173,9 @@ func (s *Server) Run(ctx context.Context) error {
 	defer stop()
 	srv := &http.Server{Addr: s.cfg.Addr, Handler: s.handler, ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout: time.Minute, IdleTimeout: 2 * time.Minute}
+	// Only open event streams are ended for shutdown; ordinary requests keep
+	// draining in the shutdown window.
+	srv.RegisterOnShutdown(s.stopStreams)
 	var workers sync.WaitGroup
 	start := func(job func(context.Context)) {
 		workers.Add(1)
@@ -180,7 +193,11 @@ func (s *Server) Run(ctx context.Context) error {
 		start(s.discovery.Run)
 	}
 	errc := make(chan error, 1)
-	go func() { errc <- srv.ListenAndServe() }()
+	serve := s.serve
+	if serve == nil {
+		serve = func(srv *http.Server) error { return srv.ListenAndServe() }
+	}
+	go func() { errc <- serve(srv) }()
 	s.log.Info("cadenza server listening", "addr", s.cfg.Addr, "public_url", s.cfg.PublicURL, "mode", s.cfg.mode())
 	var lost error
 	select {
@@ -191,6 +208,7 @@ func (s *Server) Run(ctx context.Context) error {
 	case lost = <-s.writerLost:
 		s.log.Error("lost the database writer lock; stopping", "error", lost)
 		stop()
+		s.stopStreams()
 		err := srv.Close()
 		workers.Wait()
 		if err != nil && !errors.Is(err, http.ErrServerClosed) {

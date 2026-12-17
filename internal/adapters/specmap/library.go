@@ -153,6 +153,7 @@ func LibraryItemToSpec(v library.Item) spec.LibraryItem {
 		Author:        v.Author,
 		Starred:       v.Starred,
 		NeedsYou:      v.NeedsYou,
+		SharedURL:     v.SharedURL,
 		Groups:        LibraryGroupsToSpec(v.Groups),
 	}
 }

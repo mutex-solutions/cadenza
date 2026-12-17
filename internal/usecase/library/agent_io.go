@@ -179,6 +179,8 @@ type ThreadSummary struct {
 	// Unpublished: the owner took the artifact back; agents see nothing of
 	// it until it is published again.
 	Unpublished bool `json:"unpublished,omitempty"`
+	// Summary is the agent's sentence on what it finished (cadenza done).
+	Summary string `json:"summary,omitempty"`
 }
 
 // ThreadList is a page of threads.

@@ -68,10 +68,9 @@ func (s *Service) postIn(ctx context.Context, r Repo, rec *recorder, a Actor, pl
 	if err != nil {
 		return ShowOutput{}, err
 	}
+	adopted := false
 	if !created {
-		if err := s.adopt(ctx, r, a, t); err != nil {
-			return ShowOutput{}, err
-		}
+		adopted = t.Adopt(a)
 	}
 	if post.Seq, err = t.AddPost(now); err != nil {
 		return ShowOutput{}, err
@@ -85,6 +84,11 @@ func (s *Service) postIn(ctx context.Context, r Repo, rec *recorder, a Actor, pl
 	}
 	if _, err := rec.add(ctx, s.event(a, eventlogdomain.EventPostAdded, t.ID, post.ID, now)); err != nil {
 		return ShowOutput{}, err
+	}
+	if adopted {
+		if err := r.MoveUndelivered(ctx, a.Owner, t.ID, a.SessionID); err != nil {
+			return ShowOutput{}, err
+		}
 	}
 	out := ShowOutput{ThreadID: t.ID, PostID: post.ID, URL: s.threadURL(t.ID)}
 	var asked *Question
@@ -299,18 +303,14 @@ func (s *Service) resolveThread(ctx context.Context, r Repo, a Actor, tg target)
 		if err := continuable(tg.gate, a, t, tg.id); err != nil {
 			return nil, false, err
 		}
-		if !t.Open() {
+		if t != nil && !t.Open() {
 			return nil, false, kernel.Conflict("thread %s is archived", tg.id).WithFix("start a new thread with --new")
 		}
 		return t, false, nil
 	case tg.forceNew:
 	default:
-		t, err := r.LatestOpenThread(ctx, a.Owner, a.SessionID)
+		t, err := latestOpenForUpdate(ctx, r, a)
 		if err == nil {
-			t, err = r.GetThreadForUpdate(ctx, a.Owner, t.ID)
-			if err != nil {
-				return nil, false, err
-			}
 			return t, false, nil
 		}
 		if !kernel.Is(err, kernel.KindNotFound) {
@@ -360,12 +360,27 @@ func (s *Service) checkQuota(ctx context.Context, r Repo, owner kernel.OwnerID) 
 		WithFix("delete old ones, or ask the server's admins for more")
 }
 
-// adopt hands a thread, and its undelivered replies, to the acting session.
-func (s *Service) adopt(ctx context.Context, r Repo, a Actor, t *Thread) error {
-	if !t.Adopt(a) {
-		return nil
+
+// latestOpenForUpdate locks the session's latest open thread before reading
+// its sequence, retrying when it changes hands between the two reads.
+func latestOpenForUpdate(ctx context.Context, r Repo, a Actor) (*Thread, error) {
+	for range 3 {
+		t, err := r.LatestOpenThread(ctx, a.Owner, a.SessionID)
+		if err != nil {
+			return nil, err
+		}
+		locked, err := r.GetThreadForUpdate(ctx, a.Owner, t.ID)
+		if kernel.Is(err, kernel.KindNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if locked.Open() && locked.SessionID == a.SessionID {
+			return locked, nil
+		}
 	}
-	return r.MoveUndelivered(ctx, a.Owner, t.ID, a.SessionID)
+	return nil, kernel.NotFound("the session has no latest open thread")
 }
 
 func (s *Service) event(a Actor, kind, threadID, ref string, at time.Time) eventlogdomain.Event {

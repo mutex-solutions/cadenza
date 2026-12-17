@@ -123,6 +123,22 @@ describe("LibraryScreen", () => {
     expect(library.star).toHaveBeenCalledWith("home", "a1", true);
     expect(screen.queryByTestId("row-menu")).toBeNull();
   });
+  it("opens a shared row on its copy link and hides Star and sharing actions", async () => {
+    const shared = libItem("c_s1", {
+      title: "Onboarding flow",
+      author: "shared",
+      shared_url: "https://home.example/s/slug-1",
+      groups: { machine: "shared", author: "shared" },
+    });
+    const { props } = await setup({ libs: [sourceLib("home", [shared], { counts })] });
+    await fireEvent.press(screen.getByTestId("row-c_s1"));
+    expect(props.onOpenLink).toHaveBeenCalledWith("https://home.example/s/slug-1");
+    expect(props.onOpen).not.toHaveBeenCalled();
+    await fireEvent(screen.getByTestId("row-c_s1"), "longPress");
+    expect(screen.queryByRole("menuitem", { name: "Star" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Copy link" })).toBeNull();
+    expect(screen.getByRole("menuitem", { name: /Copy id/ })).toBeTruthy();
+  });
   it("Copy link and Who can read go to the screen around it", async () => {
     const { props } = await setup();
     await fireEvent(screen.getByTestId("row-y1"), "longPress");

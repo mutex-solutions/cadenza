@@ -174,6 +174,7 @@ type Draft struct {
 	Files      string
 	CreatedAt  int64
 	UpdatedAt  int64
+	Revision   int64
 }
 
 type Event struct {
@@ -316,6 +317,10 @@ type Passkey struct {
 	BackupState    bool
 	CreatedAt      int64
 	LastUsedAt     int64
+}
+
+type PendingFileDeletion struct {
+	Sha256 string
 }
 
 type Post struct {
@@ -610,6 +615,7 @@ type Thread struct {
 	BlockNames    string
 	Kind          string
 	Unpublished   bool
+	Summary       string
 }
 
 type TrustedDevice struct {

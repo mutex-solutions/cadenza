@@ -39,8 +39,11 @@ func (s *Service) Tick(ctx context.Context) error {
 
 // summarize sends the owner one summary of what quiet hours held back,
 // once they are over. The held notifications are claimed before sending so
-// only one tick can send; a delivered or pointless send (no device) is
-// marked summarized durably, while a failed one returns to held.
+// only one tick can send. A claim that never sent is unclaimed for retry;
+// a sent summary (or one with no device) is marked delivered before it is
+// finalized, so a crash after claiming cannot lose notifications. Delivery
+// is at least once: a crash after a provider accepted the summary but
+// before it was marked delivered is sent again on the next tick.
 func (s *Service) summarize(ctx context.Context, owner kernel.OwnerID) error {
 	if !s.beginSummary(owner) {
 		return nil
@@ -51,8 +54,13 @@ func (s *Service) summarize(ctx context.Context, owner kernel.OwnerID) error {
 		return err
 	}
 	// Finish a previous delivered claim before looking for new held rows:
-	// its summary already went out, so it must never be sent again.
+	// its summary already went out, so it is finalized rather than sent
+	// again. A claim still summarizing was interrupted before sending: put
+	// it back to held.
 	if _, err := s.repo.FinishHeld(ctx, owner); err != nil {
+		return err
+	}
+	if err := s.repo.UnclaimHeld(ctx, owner); err != nil {
 		return err
 	}
 	n, err := s.repo.CountHeld(ctx, owner)
@@ -67,6 +75,12 @@ func (s *Service) summarize(ctx context.Context, owner kernel.OwnerID) error {
 	if out.delivered == 0 && (out.attempted > 0 || err != nil) {
 		// Nothing reached a device: put the batch back for the next tick.
 		return errors.Join(err, s.repo.UnclaimHeld(ctx, owner))
+	}
+	// The summary reached a device (or there was no device): record that
+	// before finalizing, so a failed finalize is retried as finalization
+	// rather than as another send.
+	if _, derr := s.repo.DeliverHeld(ctx, owner); derr != nil {
+		return errors.Join(err, derr)
 	}
 	if _, ferr := s.repo.FinishHeld(ctx, owner); ferr != nil {
 		return errors.Join(err, ferr)

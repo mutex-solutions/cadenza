@@ -70,6 +70,11 @@ export function ArtifactScreen(props: {
             <Text style={[styles.meta, { color: colors.muted }]}>
               {statusLabel(t.status)} · {timeAgo(t.updated_at)}
             </Text>
+            {t.summary ? (
+              <Text testID="artifact-summary" style={[styles.meta, { color: colors.muted }]}>
+                Finished: {t.summary}
+              </Text>
+            ) : null}
             {error || req.error ? <Text style={[styles.meta, { color: colors.danger }]}>{error || req.error}</Text> : null}
             {open.map((q) => (
               <AskCard key={q.id} q={q} agent={t.agent} latestPostId={latestPostId} onDone={refresh} />

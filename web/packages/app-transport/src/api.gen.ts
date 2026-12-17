@@ -596,6 +596,7 @@ export interface LibraryItem extends ThreadSummary {
   author: string;
   starred?: boolean;
   needs_you?: boolean;
+  shared_url?: string;
   groups: LibraryGroups;
 }
 
@@ -1346,6 +1347,7 @@ export interface ThreadSummary {
   updated_at: number;
   kind: string;
   unpublished?: boolean;
+  summary?: string;
 }
 
 export interface ThreadView {

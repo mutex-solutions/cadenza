@@ -43,7 +43,13 @@ type Store interface {
 // Run runs every test against stores made by open. Each call to open must
 // return an empty store.
 func Run(t *testing.T, open func(t *testing.T) Store) {
-	tests := map[string]func(*testing.T, Store){
+	for name, fn := range storeTests() {
+		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
+	}
+}
+
+func storeTests() map[string]func(*testing.T, Store) {
+	return map[string]func(*testing.T, Store){
 		"Access":                 testAccess,
 		"Threads":                testThreads,
 		"ThreadCounts":           testThreadCounts,
@@ -80,6 +86,9 @@ func Run(t *testing.T, open func(t *testing.T) Store) {
 		"DecideTwice":            testDecideTwice,
 		"ThreadPages":            testThreadPages,
 		"LibraryFilters":         testLibraryFilters,
+		"LibrarySharedShares":    testLibrarySharedShares,
+		"LibraryTieOrder":        testLibraryTieOrder,
+		"ReplyTieOrder":          testReplyTieOrder,
 		"LibrarySearch":          testLibrarySearch,
 		"LibraryRows":            testLibraryRows,
 		"LibraryPagesStable":     testLibraryPagesStable,
@@ -117,9 +126,6 @@ func Run(t *testing.T, open func(t *testing.T) Store) {
 		"ShareInvites":           testShareInvites,
 		"ShareInviteClaimRace":   testShareInviteClaimRace,
 		"PublishRequests":        testPublishRequests,
-	}
-	for name, fn := range tests {
-		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
 	}
 }
 
@@ -365,8 +371,8 @@ func testReplies(t *testing.T, s Store) {
 	}
 	must(t, r.MoveUndelivered(ctx, owner, th.ID, "s_new"))
 	und, _ = r.Undelivered(ctx, owner, "s_new", 0, 10)
-	if len(und) != 1 {
-		t.Fatal("MoveUndelivered did not move the undelivered reply")
+	if len(und) != 1 || und[0].Seq < 1 {
+		t.Fatalf("MoveUndelivered did not move the undelivered reply with a fresh sequence: %+v", und)
 	}
 	gc.AgentReply = "fixed"
 	at := t0.Add(time.Hour)

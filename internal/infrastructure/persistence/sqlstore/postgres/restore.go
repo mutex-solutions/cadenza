@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -219,7 +220,7 @@ func load(ctx context.Context, conn *pgx.Conn, in RestoreInput) error {
 	if err := setTriggers(ctx, tx, in.Tables, "ENABLE"); err != nil {
 		return err
 	}
-	if err := resetIdentities(ctx, tx); err != nil {
+	if err := resetIdentities(ctx, tx, in.Tables); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
@@ -249,7 +250,7 @@ func copyIn(ctx context.Context, conn *pgx.Conn, table, path string) error {
 
 // resetIdentities sets each identity or serial column's sequence to the
 // column's highest value.
-func resetIdentities(ctx context.Context, tx pgx.Tx) error {
+func resetIdentities(ctx context.Context, tx pgx.Tx, tables []string) error {
 	rows, err := tx.Query(ctx, `SELECT table_name, column_name FROM information_schema.columns
 		WHERE table_schema = current_schema() AND (is_identity = 'YES' OR column_default LIKE 'nextval(%')`)
 	if err != nil {
@@ -266,6 +267,17 @@ func resetIdentities(ctx context.Context, tx pgx.Tx) error {
 	for _, c := range cols {
 		t, k := pgx.Identifier{c.table}.Sanitize(), pgx.Identifier{c.column}.Sanitize()
 		q := fmt.Sprintf(`SELECT setval(pg_get_serial_sequence($1, $2), COALESCE(MAX(%s), 1), MAX(%s) IS NOT NULL) FROM %s`, k, k, t)
+		if c.table == "events" && c.column == "seq" {
+			// A pruned event table can be empty while reply cursors (and
+			// their reply rows) retain high event numbers: resume above them.
+			notified := ""
+			if slices.Contains(tables, "notified_events") {
+				notified = ", COALESCE((SELECT MAX(event_seq) FROM notified_events), 0)"
+			}
+			high := `GREATEST(COALESCE((SELECT MAX(seq) FROM events), 0), COALESCE((SELECT MAX(seq) FROM replies), 0),
+    COALESCE((SELECT MAX(acked_seq) FROM session_cursors), 0)` + notified + `)`
+			q = `SELECT setval(pg_get_serial_sequence($1, $2), GREATEST(` + high + `, 1), ` + high + ` > 0)`
+		}
 		if _, err := tx.Exec(ctx, q, c.table, c.column); err != nil {
 			return fmt.Errorf("reset the sequence of %s.%s: %w", c.table, c.column, err)
 		}

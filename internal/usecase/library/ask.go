@@ -114,10 +114,9 @@ func (s *Service) askIn(ctx context.Context, r Repo, rec *recorder, a Actor, g *
 	if err != nil {
 		return AskOutput{}, err
 	}
+	adopted := false
 	if !created {
-		if err := s.adopt(ctx, r, a, t); err != nil {
-			return AskOutput{}, err
-		}
+		adopted = t.Adopt(a)
 	}
 	if in.Review && in.PostID != "" {
 		if err := s.requireAskPost(ctx, r, a.Owner, t, in.PostID); err != nil {
@@ -132,6 +131,11 @@ func (s *Service) askIn(ctx context.Context, r Repo, rec *recorder, a Actor, g *
 		waiting: in.Waiting, review: in.Review, notify: in.Notify, retryID: in.RetryID, at: now})
 	if err != nil {
 		return AskOutput{}, err
+	}
+	if adopted {
+		if err := r.MoveUndelivered(ctx, a.Owner, t.ID, a.SessionID); err != nil {
+			return AskOutput{}, err
+		}
 	}
 	if err := s.replace(ctx, r, rec, a, replaced, q); err != nil {
 		return AskOutput{}, err

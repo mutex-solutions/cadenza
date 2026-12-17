@@ -31,6 +31,8 @@ type Thread struct {
 	UpdatedAt     time.Time
 	// ReadAt is when the owner last looked; a thread updated after it is unread.
 	ReadAt time.Time
+	// Summary is the agent's sentence on what it finished (cadenza done).
+	Summary string
 }
 
 // NewThread starts a thread for an agent session.
@@ -85,6 +87,7 @@ func (t *Thread) AddPost(now time.Time) (int, error) {
 	seq := t.NextSeq
 	t.NextSeq++
 	t.Status = librarydomain.ThreadActive
+	t.Summary = ""
 	t.UpdatedAt = now
 	return seq, nil
 }
@@ -96,7 +99,10 @@ func (t *Thread) MarkRead(now time.Time) { t.ReadAt = now }
 func (t *Thread) Unread() bool { return t.UpdatedAt.After(t.ReadAt) }
 
 // Touch marks the thread changed, e.g. when a question is asked.
-func (t *Thread) Touch(now time.Time) { t.UpdatedAt = now }
+func (t *Thread) Touch(now time.Time) {
+	t.Summary = ""
+	t.UpdatedAt = now
+}
 
 // Adopt moves the thread to another agent session on the same machine, e.g.
 // after /clear or in tomorrow's session. Returns true if it changed hands.
@@ -126,6 +132,7 @@ func (t *Thread) UndoVerdict(now time.Time) bool {
 		return false
 	}
 	t.Status = librarydomain.ThreadActive
+	t.Summary = ""
 	t.UpdatedAt = now
 	return true
 }
@@ -140,6 +147,7 @@ func (t *Thread) ApplyVerdict(verdict string, now time.Time) error {
 		t.Status = librarydomain.ThreadApproved
 	case librarydomain.VerdictRequestChanges:
 		t.Status = librarydomain.ThreadChangesRequested
+		t.Summary = ""
 	default:
 		return kernel.Invalid("unknown verdict %q", verdict).WithFix("use %q or %q", librarydomain.VerdictApprove, librarydomain.VerdictRequestChanges)
 	}
@@ -157,6 +165,9 @@ func (t *Thread) SetStatus(status string, now time.Time) error {
 			WithFix("use %q, %q or %q", librarydomain.ThreadApproved, librarydomain.ThreadArchived, librarydomain.ThreadActive)
 	}
 	t.Status = status
+	if status == librarydomain.ThreadActive {
+		t.Summary = ""
+	}
 	t.UpdatedAt = now
 	t.ReadAt = now // the owner's own change is not news to them
 	return nil

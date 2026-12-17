@@ -98,6 +98,6 @@ func (r ThreadRow) Summary() ThreadSummary {
 	return ThreadSummary{
 		ID: r.ID, Title: r.Title, Status: r.Status, Machine: r.MachineName, Agent: r.Agent,
 		Posts: r.Posts, Open: r.OpenQuestions, UpdatedAt: kernel.Millis(r.UpdatedAt), Unread: r.Unread(),
-		Kind: r.Kind, Unpublished: r.Unpublished,
+		Kind: r.Kind, Unpublished: r.Unpublished, Summary: r.Thread.Summary,
 	}
 }

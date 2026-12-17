@@ -254,8 +254,38 @@ func TestShowAskWaitResponses(t *testing.T) {
 	}
 	w.mustRun("done", "--summary", "shipped")
 	v, _ = w.Library.ThreadView(context.Background(), w.owner, thread)
-	if v.Thread.Status != spec.ThreadReady {
-		t.Fatalf("done: status %s", v.Thread.Status)
+	if v.Thread.Status != spec.ThreadReady || v.Thread.Summary != "shipped" {
+		t.Fatalf("done: status %s summary %q", v.Thread.Status, v.Thread.Summary)
+	}
+}
+
+func TestDoneSummaryIsRedacted(t *testing.T) {
+	w := newWorld(t)
+	w.login()
+	w.writeFile("report.html", []byte("<!doctype html><title>r</title><p>ok"))
+	thread := w.mustRun("post", "--title", "Report", "report.html")["thread"].(string)
+	secret := "AKIA" + "IOSFODNN7EXAMPLE"
+	w.mustRun("done", "--summary", "shipped with "+secret)
+	v, err := w.Library.ThreadView(context.Background(), w.owner, thread)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(v.Thread.Summary, secret) || !strings.Contains(v.Thread.Summary, "[redacted aws-access-key]") {
+		t.Fatalf("done summary: %q", v.Thread.Summary)
+	}
+	// MCP's done tool takes the same redaction path.
+	w.mustRun("post", "--title", "Round 2", "--thread", thread, "report.html")
+	a := w.app(io.Discard)
+	backend := &localBackend{a: a, f: &flags{values: map[string][]string{}, bools: map[string]bool{}}}
+	if _, err := backend.Done(context.Background(), thread, "mcp "+secret); err != nil {
+		t.Fatal(err)
+	}
+	v, err = w.Library.ThreadView(context.Background(), w.owner, thread)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(v.Thread.Summary, secret) || !strings.Contains(v.Thread.Summary, "[redacted aws-access-key]") {
+		t.Fatalf("MCP done summary: %q", v.Thread.Summary)
 	}
 }
 

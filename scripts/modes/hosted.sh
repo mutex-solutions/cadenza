@@ -33,12 +33,26 @@ up() {
   say "Owner setup, accepting terms $terms, with the setup token from the server's log"
   token=$($compose logs cadenza 2>/dev/null | grep -o 'cz_setup_[A-Za-z0-9_-]*' | tail -1)
   [ -n "$token" ] || die "no setup token in the server's log"
+  prepare_seed
   owner_setup "$state" "$terms" "$token"
   # The CLI and node trust the local CA through these.
   SSL_CERT_FILE="$state/ca-bundle.crt" NODE_EXTRA_CA_CERTS="$state/caddy-root.crt" seed "$state"
   summary "$state" $mode \
     "Local CA     $state/caddy-root.crt   (curl --cacert; see deploy/local-hosted/README.md to trust it)" \
     "Metrics      $apiurl/metrics   (Bearer CADENZA_METRICS_TOKEN from deploy/local-hosted/compose.yml)"
+}
+
+# prepare_seed builds the host CLI and installs the web workspace dependencies
+# the seeding script runs with. The container images do not provide either.
+prepare_seed() {
+  if [ "${CADENZA_MODES_PREBUILT:-}" = 1 ]; then
+    [ -x "$cli_bin" ] || die "CADENZA_MODES_PREBUILT=1 but $cli_bin is missing: run make build"
+  else
+    say "Build the host CLI for seeding (make build)"
+    (cd "$root" && make build >"$modes_dir/hosted-build.log" 2>&1) || die "host CLI build failed, see $modes_dir/hosted-build.log"
+  fi
+  say "Install the web workspace dependencies for seeding"
+  (cd "$root/web" && pnpm install --frozen-lockfile >"$modes_dir/hosted-web-install.log" 2>&1) || die "workspace install failed, see $modes_dir/hosted-web-install.log"
 }
 
 # start: build and start the containers, then fetch Caddy's root CA.

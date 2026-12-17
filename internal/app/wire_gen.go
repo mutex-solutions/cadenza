@@ -109,6 +109,7 @@ func initialize(ctx context.Context, cfg Config, version Version, log *slog.Logg
 		Permissions: permissionService,
 		Sessions:    accessService,
 		Accounts:    service,
+		Log:         log,
 	}
 	libraryService := usecase.NewLibrary(settings2, libraryPorts)
 	notifydomainRepo := infrastructure.NotifyRepo(database)

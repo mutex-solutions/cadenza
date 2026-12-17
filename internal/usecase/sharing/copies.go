@@ -113,7 +113,7 @@ func (s *Service) SetSync(ctx context.Context, owner kernel.OwnerID, id string, 
 	}
 	sent.SetSync(on)
 	sent.UpdatedAt = s.d.Clock.Now()
-	if err := s.d.Store.UpdateSent(ctx, sent); err != nil {
+	if err := s.d.Store.SetSentSync(ctx, owner, sent.ID, sent.Sync, sent.UpdatedAt); err != nil {
 		return SentCopy{}, err
 	}
 	return s.sentWire(ctx, sent, "")

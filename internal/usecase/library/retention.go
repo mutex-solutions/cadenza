@@ -2,6 +2,8 @@ package library
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"slices"
 	"time"
 
@@ -48,8 +50,14 @@ type Retention interface {
 	DueDeletions(ctx context.Context, before time.Time, limit int) ([]DeletedRef, error)
 	// PurgeArtifact removes every row left of a deleted artifact and the
 	// owner's records of files nothing else of theirs uses (no artifact, no
-	// draft, no held copy), and returns those files.
+	// draft, no held copy), and returns those files. It also records them as
+	// pending deletions in the same transaction.
 	PurgeArtifact(ctx context.Context, owner kernel.OwnerID, id string) ([]string, error)
+	// PendingFiles lists files whose bytes still need deleting, oldest key
+	// first, at most limit.
+	PendingFiles(ctx context.Context, limit int) ([]string, error)
+	// ClearPendingFiles forgets files whose deletion storage accepted.
+	ClearPendingFiles(ctx context.Context, sha256s []string) error
 }
 
 // Retention is how long the owner keeps archived artifacts.
@@ -86,8 +94,9 @@ func (s *Service) Sweep(ctx context.Context) (SweepResult, error) {
 	if err != nil {
 		return res, err
 	}
+	pendingErr := s.retryPending(ctx)
 	res.Purged, err = s.purgeDue(ctx)
-	return res, err
+	return res, errors.Join(pendingErr, err)
 }
 
 func (s *Service) expireArchived(ctx context.Context) (int, error) {
@@ -118,6 +127,7 @@ func (s *Service) purgeDue(ctx context.Context) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	var dropErrs []error
 	for i, d := range due {
 		var unused []string
 		err := s.store.InTx(ctx, func(r Repo) error {
@@ -126,11 +136,39 @@ func (s *Service) purgeDue(ctx context.Context) (int, error) {
 			return err
 		})
 		if err != nil {
-			return i, err
+			return i, errors.Join(append(dropErrs, err)...)
 		}
-		if err := s.files.DropUnused(ctx, unused); err != nil {
-			return i, err
+		if err := s.dropPending(ctx, unused); err != nil {
+			dropErrs = append(dropErrs, err)
 		}
 	}
-	return len(due), nil
+	return len(due), errors.Join(dropErrs...)
+}
+
+// retryPending deletes files a previous purge could not delete from storage.
+func (s *Service) retryPending(ctx context.Context) error {
+	shas, err := s.store.PendingFiles(ctx, sweepBatch)
+	if err != nil || len(shas) == 0 {
+		return err
+	}
+	return s.dropPending(ctx, shas)
+}
+
+// dropPending deletes the bytes of files recorded as pending garbage one at
+// a time and clears each record only once storage accepted that deletion, so
+// a persistently failing file never blocks the others.
+func (s *Service) dropPending(ctx context.Context, shas []string) error {
+	var errs []error
+	for _, sha := range shas {
+		if err := s.files.DropUnused(ctx, []string{sha}); err != nil {
+			s.log.Warn("pending file deletion failed", "sha256", sha, "error", err)
+			errs = append(errs, fmt.Errorf("delete %s: %w", sha, err))
+			continue
+		}
+		if err := s.store.ClearPendingFiles(ctx, []string{sha}); err != nil {
+			s.log.Warn("clearing a pending file deletion failed", "sha256", sha, "error", err)
+			errs = append(errs, fmt.Errorf("clear %s: %w", sha, err))
+		}
+	}
+	return errors.Join(errs...)
 }
