@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { HOSTED_URL, checkServerUrl, type DeviceSignIn } from "@cadenza/app-state";
+import { HOSTED_URL, checkServerUrl, sourceApiUrl, type DeviceSignIn } from "@cadenza/app-state";
 import { ApiError, createClient } from "@cadenza/app-transport";
 import { S } from "@cadenza/strings";
 import { errorText } from "../../context";
@@ -236,7 +236,7 @@ export function SignInScreen(props: {
  * SSO-only server that is briefly down.
  */
 async function probe(url: string): Promise<Omit<Target, "warning">> {
-  const client = createClient({ baseUrl: url, token: () => null });
+  const client = createClient({ baseUrl: sourceApiUrl(url), token: () => null });
   const v = await client.call("version");
   const password = await client.call("signin-methods").then(
     (m: unknown) => typeof m === "object" && m !== null && (m as { password?: unknown }).password === true,
@@ -253,7 +253,7 @@ function hostOf(address: string): string {
 
 /** A server's owner password: the session token it returns. */
 async function passwordLogin(url: string, password: string): Promise<SourceToken> {
-  const client = createClient({ baseUrl: url, token: () => null });
+  const client = createClient({ baseUrl: sourceApiUrl(url), token: () => null });
   const v = await client.call("version");
   if (v.setup_needed) throw new Error(`This server has no password yet. Open ${url} in a browser to set one, then sign in here.`);
   const out = await client.call("login", { body: { password } });

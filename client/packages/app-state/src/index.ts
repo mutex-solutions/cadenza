@@ -79,6 +79,7 @@ export { kindText, rowAccessibleLabel, rowStatus } from "./library/status.ts";
 export { SourcesLibraryStore } from "./library/sourcesStore.ts";
 export type { SourcesLibraryState } from "./library/sourcesStore.ts";
 export {
+  HOSTED_LINK_HOST,
   HOSTED_URL,
   addSource,
   orderSources,
@@ -86,7 +87,9 @@ export {
   removeSource,
   renameSource,
   serializeSources,
+  sourceApiUrl,
   sourceForUrl,
+  sourceId,
 } from "./sources/sources.ts";
 export type { Source } from "./sources/sources.ts";
 export { checkServerUrl } from "./sources/url.ts";

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import appConfig from "../../app.config.js";
 import signing from "../../plugins/release-signing.js";
+import { HOSTED_LINK_HOST, HOSTED_URL } from "@cadenza/app-state";
+import { S } from "@cadenza/strings";
 
 const GRADLE = `android {
     signingConfigs {
@@ -78,6 +80,14 @@ describe("app.config links", () => {
     expect(filter.autoVerify).toBe(true);
     expect(filter.data.map((d) => d.pathPrefix)).toEqual(appConfig.LINK_PATHS);
     expect(new Set(filter.data.map((d) => d.host))).toEqual(new Set(["cadenza.mutex.solutions"]));
+  });
+  it("links to the same host the app knows the hosted service by, and says so on Welcome", () => {
+    expect(appConfig.withLinks({}, {}).ios?.associatedDomains).toEqual([
+      `applinks:${HOSTED_LINK_HOST}`,
+      `webcredentials:${HOSTED_LINK_HOST}`,
+    ]);
+    expect(HOSTED_URL).toBe(`https://${HOSTED_LINK_HOST}`);
+    expect(S.onboarding.hosted).toBe(`Sign in to ${HOSTED_LINK_HOST}`);
   });
   it("takes your own domain for your own build", () => {
     const c = appConfig.withLinks({}, { CADENZA_LINK_HOST: "cadenza.example.com" });

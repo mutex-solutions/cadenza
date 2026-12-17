@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
-import { DeviceRefusedError, requestApproval, waitForApproval, type DeviceSignIn } from "@cadenza/app-state";
+import { DeviceRefusedError, requestApproval, sourceApiUrl, waitForApproval, type DeviceSignIn } from "@cadenza/app-state";
 import { createClient } from "@cadenza/app-transport";
 import { S } from "@cadenza/strings";
 import { errorText } from "../../context";
@@ -61,7 +61,7 @@ export function DeviceWait(props: {
 
   useEffect(() => {
     let stopped = false;
-    const client = createClient({ baseUrl: url, token: () => null });
+    const client = createClient({ baseUrl: sourceApiUrl(url), token: () => null });
     setCode("");
     setError("");
     setUnsaved(null);
