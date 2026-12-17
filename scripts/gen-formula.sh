@@ -15,12 +15,11 @@ else
 fi
 sha() { echo "$sums" | grep " cadenza_$1\$" | cut -d' ' -f1; }
 
-d_arm=$(sha darwin_arm64.tar.gz)
-d_amd=$(sha darwin_amd64.tar.gz)
+d_uni=$(sha darwin_universal.tar.gz)
 l_arm=$(sha linux_arm64.tar.gz)
 l_amd=$(sha linux_amd64.tar.gz)
 
-for v in "$d_arm" "$d_amd" "$l_arm" "$l_amd"; do
+for v in "$d_uni" "$l_arm" "$l_amd"; do
   [ -n "$v" ] || { echo "missing a checksum for v$ver in checksums.txt" >&2; exit 1; }
 done
 
@@ -38,14 +37,8 @@ class Cadenza < Formula
   license "Apache-2.0"
 
   on_macos do
-    on_arm do
-      url "$base/cadenza_darwin_arm64.tar.gz"
-      sha256 "$d_arm"
-    end
-    on_intel do
-      url "$base/cadenza_darwin_amd64.tar.gz"
-      sha256 "$d_amd"
-    end
+    url "$base/cadenza_darwin_universal.tar.gz"
+    sha256 "$d_uni"
   end
 
   on_linux do

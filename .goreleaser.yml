@@ -33,12 +33,25 @@ builds:
     ldflags:
       - -s -w -X main.Version={{.Version}}
 
+# Combine the two darwin builds of each program into one universal (fat)
+# binary so macOS downloads one file that runs on both Intel and Apple silicon.
+# replace: true drops the single-arch darwin binaries from the release.
+universal_binaries:
+  - id: cadenza
+    ids: [cadenza]
+    name_template: cadenza
+    replace: true
+  - id: cadenza-server
+    ids: [cadenza-server]
+    name_template: cadenza-server
+    replace: true
+
 archives:
   - id: cadenza
     ids: [cadenza]
     formats: [tar.gz]
     # Lowercase, stable names: cadenza_linux_amd64.tar.gz etc.
-    name_template: "cadenza_{{ .Os }}_{{ .Arch }}"
+    name_template: 'cadenza_{{ .Os }}_{{ if eq .Arch "all" }}universal{{ else }}{{ .Arch }}{{ end }}'
     format_overrides:
       - goos: windows
         formats: [zip]
@@ -46,13 +59,13 @@ archives:
   - id: cadenza-server
     ids: [cadenza-server]
     formats: [tar.gz]
-    name_template: "cadenza-server_{{ .Os }}_{{ .Arch }}"
+    name_template: 'cadenza-server_{{ .Os }}_{{ if eq .Arch "all" }}universal{{ else }}{{ .Arch }}{{ end }}'
     files: [LICENSE, NOTICE]
 
 checksum:
   name_template: "checksums.txt"
 
-# Sign and notarize the macOS binaries with the Developer ID Application
+# Sign and notarize the universal macOS binaries with the Developer ID Application
 # certificate and App Store Connect API key set in release.yml. Skipped when
 # MACOS_SIGN_P12 is unset (local snapshot builds, forks).
 notarize:
