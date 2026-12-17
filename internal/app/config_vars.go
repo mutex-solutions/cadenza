@@ -81,13 +81,16 @@ var EnvVars = []EnvVar{
 			"Unset allows Chrome's, Firefox's, Safari's and Edge's services."},
 	{Name: "CADENZA_PUSH_RELAY", Default: DefaultPushRelay, Mode: InAnyMode, Group: GroupPush,
 		About: "The push relay for the official iOS and Android apps. It carries a kind, an id and a count, never content. " +
-			"`off` turns it off; or point it at your own relay."},
+			"`off` turns it off. The official apps use only the default relay and ignore any other address; " +
+			"another relay works only with an app build made for it."},
 	{Name: "CADENZA_EXPO", Mode: InAnyMode, Group: GroupPush,
-		About: "`1` sends notifications to your own Android build through Expo."},
+		About: "`1` sends notifications to your own Android build through Expo. The app prefers the relay while the server offers " +
+			"one, so set `CADENZA_PUSH_RELAY=off` too."},
 	{Name: "CADENZA_EXPO_ACCESS_TOKEN", Mode: InAnyMode, Group: GroupPush,
 		About: "Your own Expo access token. Setting it also turns on Expo."},
 	{Name: "CADENZA_FCM_SERVICE_ACCOUNT_FILE", Mode: InAnyMode, Group: GroupPush,
-		About: "Path to your own Firebase service account JSON, to send to your own Android build directly through FCM."},
+		About: "Path to your own Firebase service account JSON, to send to your own Android build directly through FCM. " +
+			"The app prefers the relay while the server offers one, so set `CADENZA_PUSH_RELAY=off` too."},
 
 	{Name: "CADENZA_SMTP_URL", Shown: "empty: no email", Mode: InPublicMode, Group: GroupAccounts,
 		About: "The mail server for sign-in links, email checks and invites: an `smtp://` URL (STARTTLS, port 587) or an " +
@@ -113,14 +116,15 @@ var EnvVars = []EnvVar{
 		About: "`1` lets share hosts be on this computer, for tests and trials. " +
 			"Share hosts are otherwise reached only on public addresses. Never in production."},
 
-	{Name: "CADENZA_WEB_URL", Shown: "`CADENZA_PUBLIC_URL`", Mode: InPublicMode, Group: GroupHosted,
+	{Name: "CADENZA_WEB_URL", Shown: "`CADENZA_PUBLIC_URL`", Mode: InAnyMode, Group: GroupHosted,
 		About: "Where people open the web app. Another origin than the public URL serves the web app and the API on separate domains."},
-	{Name: "CADENZA_CORS_ORIGINS", Mode: InPublicMode, Group: GroupHosted,
+	{Name: "CADENZA_CORS_ORIGINS", Mode: InAnyMode, Group: GroupHosted,
 		About: "More web origins allowed to call the API from a browser, comma-separated, such as preview deploys."},
 	{Name: "CADENZA_TERMS_URL", Mode: InPublicMode, Group: GroupHosted,
-		About: "Your terms of service. Set it with `CADENZA_TERMS_VERSION`; people then accept that version to get an account."},
+		About: "Your terms of service. Set it with `CADENZA_TERMS_VERSION`; people accept that version when they get an account."},
 	{Name: "CADENZA_TERMS_VERSION", Mode: InPublicMode, Group: GroupHosted,
-		About: "The version of your terms. Change it when people must accept again."},
+		About: "The version of your terms that new accounts accept, recorded with each acceptance. Changing it applies to " +
+			"accounts made afterwards; existing accounts aren't asked to accept again."},
 	{Name: "CADENZA_PRIVACY_URL", Mode: InAnyMode, Group: GroupHosted,
 		About: "Your privacy policy, linked from the apps."},
 	{Name: "CADENZA_SUPPORT_URL", Mode: InAnyMode, Group: GroupHosted,

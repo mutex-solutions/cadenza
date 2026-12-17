@@ -2575,14 +2575,14 @@
         "default": "https://push.mutex.solutions",
         "mode": "Both",
         "group": "Notifications",
-        "description": "The push relay for the official iOS and Android apps. It carries a kind, an id and a count, never content. `off` turns it off; or point it at your own relay."
+        "description": "The push relay for the official iOS and Android apps. It carries a kind, an id and a count, never content. `off` turns it off. The official apps use only the default relay and ignore any other address; another relay works only with an app build made for it."
       },
       {
         "name": "CADENZA_EXPO",
         "default": "",
         "mode": "Both",
         "group": "Notifications",
-        "description": "`1` sends notifications to your own Android build through Expo."
+        "description": "`1` sends notifications to your own Android build through Expo. The app prefers the relay while the server offers one, so set `CADENZA_PUSH_RELAY=off` too."
       },
       {
         "name": "CADENZA_EXPO_ACCESS_TOKEN",
@@ -2596,7 +2596,7 @@
         "default": "",
         "mode": "Both",
         "group": "Notifications",
-        "description": "Path to your own Firebase service account JSON, to send to your own Android build directly through FCM."
+        "description": "Path to your own Firebase service account JSON, to send to your own Android build directly through FCM. The app prefers the relay while the server offers one, so set `CADENZA_PUSH_RELAY=off` too."
       },
       {
         "name": "CADENZA_SMTP_URL",
@@ -2670,14 +2670,14 @@
         "name": "CADENZA_WEB_URL",
         "default": "",
         "shown_default": "`CADENZA_PUBLIC_URL`",
-        "mode": "Public",
+        "mode": "Both",
         "group": "Web address, links and legal",
         "description": "Where people open the web app. Another origin than the public URL serves the web app and the API on separate domains."
       },
       {
         "name": "CADENZA_CORS_ORIGINS",
         "default": "",
-        "mode": "Public",
+        "mode": "Both",
         "group": "Web address, links and legal",
         "description": "More web origins allowed to call the API from a browser, comma-separated, such as preview deploys."
       },
@@ -2686,14 +2686,14 @@
         "default": "",
         "mode": "Public",
         "group": "Web address, links and legal",
-        "description": "Your terms of service. Set it with `CADENZA_TERMS_VERSION`; people then accept that version to get an account."
+        "description": "Your terms of service. Set it with `CADENZA_TERMS_VERSION`; people accept that version when they get an account."
       },
       {
         "name": "CADENZA_TERMS_VERSION",
         "default": "",
         "mode": "Public",
         "group": "Web address, links and legal",
-        "description": "The version of your terms. Change it when people must accept again."
+        "description": "The version of your terms that new accounts accept, recorded with each acceptance. Changing it applies to accounts made afterwards; existing accounts aren't asked to accept again."
       },
       {
         "name": "CADENZA_PRIVACY_URL",

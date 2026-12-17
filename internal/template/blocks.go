@@ -80,7 +80,7 @@ var specs = map[Block]blockSpec{
 	BlockFile:      {noun: "a file", shape: `{"file": "<path>"}`},
 	BlockWebpage:   {noun: "a webpage", shape: `{"file": "<path>"}`, want: media.KindWebpage},
 	BlockLinks:     {noun: "links", shape: `[{"title": "Go spec", "url": "https://go.dev/ref/spec"}]`, max: MaxListItems},
-	BlockChoices:   {noun: "choices", shape: `[{"title": "Option A", "text": "Why", "pros": ["fast"], "cons": ["new dependency"]}]`, max: MaxChoices},
+	BlockChoices:   {noun: "choices", shape: `[{"title": "Option A", "text": "Why", "pros": ["fast"], "cons": ["new dependency"]}, {"title": "Option B", "text": "Why not"}]`, max: MaxChoices},
 }
 
 // Blocks lists every block in a stable order.

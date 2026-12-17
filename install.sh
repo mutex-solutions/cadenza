@@ -94,7 +94,7 @@ case ":$PATH:" in
 esac
 
 printf '\n  Next: run "cadenza login <server-url>" to pair this machine.\n'
-printf '  Guide: https://mutex.solutions/docs/cadenza/devices/pair-a-machine/\n'
+printf '  Guide: https://github.com/mutex-solutions/cadenza#readme\n'
 }
 
 sha256_of() {

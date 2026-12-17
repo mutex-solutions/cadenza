@@ -1,6 +1,8 @@
 # Cadenza docs
 
-The user docs moved to **https://mutex.solutions/docs/cadenza/** (the company site builds them from its own repository).
+The user docs are moving to **https://mutex.solutions/docs/cadenza/** (the company site builds them from its own repository).
+The site isn't live yet: until it is, read the docs
+[as they were before the move](https://github.com/mutex-solutions/cadenza/tree/b72c3df0cc3c1fced94b26912384d37eef299c06/docs).
 
 What stays here:
 

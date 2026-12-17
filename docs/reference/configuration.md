@@ -40,10 +40,10 @@ Every environment variable the server and the `cadenza` CLI read. The server rea
 |---|---|---|---|
 | `CADENZA_VAPID_SUBJECT` | `mailto:admin@localhost` | Both | Your contact address for browser push services. |
 | `CADENZA_WEBPUSH_SERVICES` | the browsers' own services | Both | Comma-separated hosts a browser's push subscription may point at; each also allows its subdomains. Unset allows Chrome's, Firefox's, Safari's and Edge's services. |
-| `CADENZA_PUSH_RELAY` | `https://push.mutex.solutions` | Both | The push relay for the official iOS and Android apps. It carries a kind, an id and a count, never content. `off` turns it off; or point it at your own relay. |
-| `CADENZA_EXPO` |  | Both | `1` sends notifications to your own Android build through Expo. |
+| `CADENZA_PUSH_RELAY` | `https://push.mutex.solutions` | Both | The push relay for the official iOS and Android apps. It carries a kind, an id and a count, never content. `off` turns it off. The official apps use only the default relay and ignore any other address; another relay works only with an app build made for it. |
+| `CADENZA_EXPO` |  | Both | `1` sends notifications to your own Android build through Expo. The app prefers the relay while the server offers one, so set `CADENZA_PUSH_RELAY=off` too. |
 | `CADENZA_EXPO_ACCESS_TOKEN` |  | Both | Your own Expo access token. Setting it also turns on Expo. |
-| `CADENZA_FCM_SERVICE_ACCOUNT_FILE` |  | Both | Path to your own Firebase service account JSON, to send to your own Android build directly through FCM. |
+| `CADENZA_FCM_SERVICE_ACCOUNT_FILE` |  | Both | Path to your own Firebase service account JSON, to send to your own Android build directly through FCM. The app prefers the relay while the server offers one, so set `CADENZA_PUSH_RELAY=off` too. |
 
 ## Accounts and email
 
@@ -68,10 +68,10 @@ Every environment variable the server and the `cadenza` CLI read. The server rea
 
 | Variable | Default | Mode | What it does |
 |---|---|---|---|
-| `CADENZA_WEB_URL` | `CADENZA_PUBLIC_URL` | Public | Where people open the web app. Another origin than the public URL serves the web app and the API on separate domains. |
-| `CADENZA_CORS_ORIGINS` |  | Public | More web origins allowed to call the API from a browser, comma-separated, such as preview deploys. |
-| `CADENZA_TERMS_URL` |  | Public | Your terms of service. Set it with `CADENZA_TERMS_VERSION`; people then accept that version to get an account. |
-| `CADENZA_TERMS_VERSION` |  | Public | The version of your terms. Change it when people must accept again. |
+| `CADENZA_WEB_URL` | `CADENZA_PUBLIC_URL` | Both | Where people open the web app. Another origin than the public URL serves the web app and the API on separate domains. |
+| `CADENZA_CORS_ORIGINS` |  | Both | More web origins allowed to call the API from a browser, comma-separated, such as preview deploys. |
+| `CADENZA_TERMS_URL` |  | Public | Your terms of service. Set it with `CADENZA_TERMS_VERSION`; people accept that version when they get an account. |
+| `CADENZA_TERMS_VERSION` |  | Public | The version of your terms that new accounts accept, recorded with each acceptance. Changing it applies to accounts made afterwards; existing accounts aren't asked to accept again. |
 | `CADENZA_PRIVACY_URL` |  | Both | Your privacy policy, linked from the apps. |
 | `CADENZA_SUPPORT_URL` |  | Both | Where people get help: an `https://` or `mailto:` address. |
 | `CADENZA_STATUS_URL` |  | Both | Your status page, linked from the apps. |

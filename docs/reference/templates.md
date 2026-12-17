@@ -769,4 +769,4 @@ Each slot holds one block. A custom template names a block for each of its slots
 | `file` | `{"file": "<path>"}` |
 | `webpage` | `{"file": "<path>"}` |
 | `links` | `[{"title": "Go spec", "url": "https://go.dev/ref/spec"}]` |
-| `choices` | `[{"title": "Option A", "text": "Why", "pros": ["fast"], "cons": ["new dependency"]}]` |
+| `choices` | `[{"title": "Option A", "text": "Why", "pros": ["fast"], "cons": ["new dependency"]}, {"title": "Option B", "text": "Why not"}]` |

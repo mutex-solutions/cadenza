@@ -2,7 +2,7 @@
 
 ## Documentation first
 
-- [Documentation](https://mutex.solutions/docs/cadenza/) — start here.
+- [Documentation](https://mutex.solutions/docs/cadenza/) — start here. Until the site is live, read the docs [as they were before the move](https://github.com/mutex-solutions/cadenza/tree/b72c3df0cc3c1fced94b26912384d37eef299c06/docs).
 - [Troubleshooting](https://mutex.solutions/docs/cadenza/troubleshooting/) — setup token, pairing, notifications, storage, common errors.
 - [Deploy for yourself](https://mutex.solutions/docs/cadenza/self-host/deploy-for-yourself/), [backups](https://mutex.solutions/docs/cadenza/self-host/backups-and-restore/), [limits](https://mutex.solutions/docs/cadenza/reference/limits/).
 - [Setting up your agents](docs/agents/README.md) and the [agent guide](docs/cadenza.md).

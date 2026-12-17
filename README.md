@@ -11,39 +11,52 @@ they need a decision they wait or guess. With Cadenza an agent sends you a scree
 plan, and asks short questions with buttons. Your phone buzzes, you tap an answer, and the agent carries on.
 
 It is self-hosted and open source: one small server you run, a `cadenza` command on each machine where agents work,
-and a web app and phone app where you read and answer. Nothing leaves your server unless you share it.
+and a web app and phone app where you read and answer. Your artifacts, files and answers are stored on your server
+and in your storage. Notifications pass through push services: the phone apps' through a relay that gets only a
+kind, an id and a count, browsers' through the browser vendor's service. See [PRIVACY.md](PRIVACY.md#what-the-apps-handle).
 
 ![The web app's library: your uploads and canvases, then each machine's agent sessions and what they made](.github/assets/library.webp)
 
-## Get started
+## Get started from source
+
+v0.2.4 isn't published yet (the latest release is v0.1.7), so build it. You need Docker, and Go 1.26 for the CLI.
+`192.168.1.20` stands for your computer's address on your network (`ip addr` on Linux, `ipconfig getifaddr en0` on a
+Mac): put yours in its place, because your phone can't reach `localhost`.
 
 ```sh
+git clone https://github.com/mutex-solutions/cadenza && cd cadenza
+docker build -t cadenza:dev .
 docker run -d --name cadenza -p 8080:8080 -v cadenza:/data \
-  -e CADENZA_PUBLIC_URL=http://192.168.1.20:8080 ghcr.io/mutex-solutions/cadenza:v0.2.4
-curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install.sh | CADENZA_VERSION=v0.2.4 sh
+  -e CADENZA_PUBLIC_URL=http://192.168.1.20:8080 cadenza:dev
+docker logs cadenza 2>&1 | grep -o 'cz_setup_[A-Za-z0-9_-]*'
+```
+
+Open `http://192.168.1.20:8080`, choose a password and paste the setup token the last command printed. Then install
+the CLI (`make install` puts it in `~/.local/bin`) and pair this machine:
+
+```sh
+make install
 cadenza login http://192.168.1.20:8080
 cadenza setup
 ```
 
-These pin v0.2.4, which isn't tagged yet: the latest published release is v0.1.7. Until the tag exists, build both
-from a clone (`docker build -t ghcr.io/mutex-solutions/cadenza:v0.2.4 .` and `make build`). The
-[Quickstart](https://mutex.solutions/docs/cadenza/start/quickstart/) walks through it, from the setup token to a first question answered on
-your phone. Claude Code users can also install the skill as a plugin:
-`/plugin install cadenza --marketplace mutex-solutions/cadenza`.
+`cadenza login` opens the app: check the code and press **Approve**. `cadenza setup` teaches Claude Code, Codex and
+Gemini CLI to use Cadenza; in Claude Code you can instead run `/plugin install cadenza --marketplace mutex-solutions/cadenza`.
+Once v0.2.4 is released, use the image `ghcr.io/mutex-solutions/cadenza:v0.2.4` and
+`curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install.sh | CADENZA_VERSION=v0.2.4 sh`.
 
 ## Documentation
 
-The user docs are moving to <https://mutex.solutions/docs/cadenza/> (not live yet). Until then, the reference generated from this code is in
-[docs/reference/](docs/reference/): the [CLI](docs/reference/cli.md), [configuration](docs/reference/configuration.md),
-the [HTTP API](docs/reference/api.md), [MCP tools](docs/reference/mcp-tools.md), [errors](docs/reference/errors.md)
-and [templates](docs/reference/templates.md), and the [agent guide](docs/cadenza.md).
-
-- [What is Cadenza](https://mutex.solutions/docs/cadenza/) and [Choose your setup](https://mutex.solutions/docs/cadenza/start/choose-your-setup/): Local mode, Public mode or hosted
-- [Pair a machine](https://mutex.solutions/docs/cadenza/devices/pair-a-machine/), [Connect your phone](https://mutex.solutions/docs/cadenza/devices/connect-your-phone/) and
-  [How agents use Cadenza](https://mutex.solutions/docs/cadenza/agents/)
-- Self-host: [for yourself](https://mutex.solutions/docs/cadenza/self-host/deploy-for-yourself/), [for a team](https://mutex.solutions/docs/cadenza/self-host/deploy-for-a-team/),
-  [backups](https://mutex.solutions/docs/cadenza/self-host/backups-and-restore/), [upgrading](https://mutex.solutions/docs/cadenza/self-host/upgrading/) and
-  [Troubleshooting](https://mutex.solutions/docs/cadenza/troubleshooting/)
+The user docs are moving to <https://mutex.solutions/docs/cadenza/>, which isn't live yet. Until it is, read them
+[as they were before the move](https://github.com/mutex-solutions/cadenza/tree/b72c3df0cc3c1fced94b26912384d37eef299c06/docs):
+[self-hosting](https://github.com/mutex-solutions/cadenza/blob/b72c3df0cc3c1fced94b26912384d37eef299c06/docs/self-hosting.md),
+[backups](https://github.com/mutex-solutions/cadenza/blob/b72c3df0cc3c1fced94b26912384d37eef299c06/docs/backups.md),
+[agents](https://github.com/mutex-solutions/cadenza/blob/b72c3df0cc3c1fced94b26912384d37eef299c06/docs/agents/README.md) and
+[FAQ](https://github.com/mutex-solutions/cadenza/blob/b72c3df0cc3c1fced94b26912384d37eef299c06/docs/faq.md).
+The reference generated from this code is in [docs/reference/](docs/reference/): the [CLI](docs/reference/cli.md),
+[configuration](docs/reference/configuration.md), [HTTP API](docs/reference/api.md),
+[MCP tools](docs/reference/mcp-tools.md), [errors](docs/reference/errors.md) and [templates](docs/reference/templates.md),
+and the [agent guide](docs/cadenza.md).
 
 ## Status
 
