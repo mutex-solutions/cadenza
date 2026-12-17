@@ -9,8 +9,17 @@ packages:
 # direct and indirect dependencies alike.
 minimumReleaseAge: 20160
 
-onlyBuiltDependencies:
-  - esbuild
+# Only esbuild may run its install script. @parcel/watcher (reached through
+# the phone app's Jest) works without its native build.
+allowBuilds:
+  esbuild: true
+  "@parcel/watcher": false
+
+# eslint-plugin-jsx-a11y 6.10.2 (its newest release) still declares eslint up
+# to 9; it runs on ESLint 10, which `pnpm lint` checks.
+peerDependencyRules:
+  allowedVersions:
+    eslint-plugin-jsx-a11y>eslint: "10"
 
 # dependency-cruiser parses TypeScript with the `typescript` package but
 # doesn't declare it; tie it to the workspace's lint-time TypeScript (6.x, the

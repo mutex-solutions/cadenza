@@ -29,6 +29,10 @@ export default defineConfig({
     // The bundle budgets (client/size-budgets.json) are checked by
     // tools/bundle-size, against main, on every pull request.
     chunkSizeWarningLimit: 4000,
+    // Rolldown 1.3 (Vite 8.4) merges shared chunks into the lazy diagram
+    // chunks, making two of them over 100 KB; keep shared code in its own
+    // chunks so each later chunk stays within its budget.
+    rolldownOptions: { experimental: { chunkOptimization: { avoidRedundantChunkLoads: false } } },
   },
   test: {
     environment: "happy-dom",

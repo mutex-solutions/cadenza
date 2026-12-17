@@ -2,7 +2,7 @@
 #   docker build -t cadenza .
 # The web app is built in the first stage and embedded in the binary.
 
-FROM node:24.11.1-alpine AS web
+FROM node:24.23.0-alpine AS web
 WORKDIR /src/client
 RUN corepack enable
 COPY client/ ./

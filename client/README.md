@@ -17,7 +17,7 @@ the web app build (`apps/web/dist`) and serves it at `/`.
 
 ## Commands
 
-Node 24 (`.nvmrc`) and pnpm 10 (`packageManager`).
+Node 24 (`.nvmrc`) and pnpm 12 (`packageManager`).
 
 ```sh
 pnpm install --frozen-lockfile
