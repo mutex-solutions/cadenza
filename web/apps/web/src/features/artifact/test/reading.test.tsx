@@ -162,7 +162,7 @@ describe("reviews", () => {
     const { f } = openArtifact(review(), { "POST /v1/questions/q_r/answer": () => ({ body: { reply: "r_1" } }) });
     await screen.findByRole("region", { name: "Claude Code wants your OK" });
     key("a");
-    await waitFor(() => expect(f.of("POST", "/v1/questions/q_r/answer")[0]?.body).toEqual({ verdict: "approve" }));
+    await waitFor(() => expect(f.of("POST", "/v1/questions/q_r/answer")[0]?.body).toEqual({ verdict: "approve", post_id: "p_1" }));
     expect(await screen.findByText("Approved. Sent to Claude Code")).toBeTruthy();
   });
 
@@ -176,9 +176,60 @@ describe("reviews", () => {
     fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "Keep the old copy" } });
     fireEvent.click(send);
     await waitFor(() =>
-      expect(f.of("POST", "/v1/questions/q_r/answer")[0]?.body).toEqual({ verdict: "request_changes", text: "Keep the old copy" }),
+      expect(f.of("POST", "/v1/questions/q_r/answer")[0]?.body).toEqual({
+        verdict: "request_changes",
+        text: "Keep the old copy",
+        post_id: "p_1",
+      }),
     );
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("sends the viewed post id when the review question has none", async () => {
+    const view = threadView("t1", {
+      questions: [question("q_r", { review: true, choices: undefined, text_html: "<p>Turn it on?</p>", post_id: undefined })],
+    });
+    const { f } = openArtifact(view, { "POST /v1/questions/q_r/answer": () => ({ body: { reply: "r_1" } }) });
+    await screen.findByRole("region", { name: "Claude Code wants your OK" });
+    key("a");
+    await waitFor(() => expect(f.of("POST", "/v1/questions/q_r/answer")[0]?.body).toEqual({ verdict: "approve", post_id: "p_1" }));
+  });
+
+  it("disables sending a change request when a newer round arrives", async () => {
+    const base = review();
+    const p1 = base.posts[0]!;
+    const next = { ...base, posts: [p1, { ...p1, id: "p_2", seq: 2, title: "Second", attachments: [] }] };
+    const { f, services, update } = openArtifact(base);
+    const card = await screen.findByRole("region", { name: "Claude Code wants your OK" });
+    fireEvent.click(within(card).getByRole("button", { name: "Ask for changes" }));
+    const dialog = screen.getByRole("dialog", { name: "What should change?" });
+    const box = within(dialog).getByRole("textbox");
+    fireEvent.change(box, { target: { value: "Keep the old copy" } });
+    update(next);
+    await act(async () => {
+      await services.sync.refreshThread("t1");
+    });
+    const send = within(dialog).getByRole("button", { name: "Send" }) as HTMLButtonElement;
+    expect(send.disabled).toBe(true);
+    fireEvent.keyDown(box, { key: "Enter", ctrlKey: true });
+    fireEvent.click(send);
+    expect(f.of("POST", "/v1/questions/q_r/answer")).toHaveLength(0);
+    expect(await screen.findByText(/A new round arrived/)).toBeTruthy();
+  });
+
+  it("disables verdicts and allows dismissing a review for an older round", async () => {
+    const base = review();
+    const p1 = base.posts[0]!;
+    const view = { ...base, posts: [p1, { ...p1, id: "p_2", seq: 2, title: "Second", attachments: [] }] };
+    const { f } = openArtifact(view, { "POST /v1/questions/q_r/dismiss": ok });
+    const card = await screen.findByRole("region", { name: "Claude Code wants your OK" });
+    expect(within(card).getByRole("status").textContent).toContain("A new round arrived");
+    expect((within(card).getByRole("button", { name: "Approve" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(card).getByRole("button", { name: "Ask for changes" }) as HTMLButtonElement).disabled).toBe(true);
+    key("a");
+    expect(f.of("POST", "/v1/questions/q_r/answer")).toHaveLength(0);
+    fireEvent.click(within(card).getByRole("button", { name: "Dismiss" }));
+    await waitFor(() => expect(f.of("POST", "/v1/questions/q_r/dismiss")).toHaveLength(1));
   });
 
   it("keeps what you wrote when asking for changes fails, and sends it on retry", async () => {

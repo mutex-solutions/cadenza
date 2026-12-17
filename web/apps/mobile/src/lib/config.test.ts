@@ -2,9 +2,15 @@ import { describe, expect, it } from "vitest";
 import appJson from "../../app.json";
 
 // Guards the Expo config that the native manifest is generated from.
-const app = appJson as unknown as { expo: { orientation?: string; android: Record<string, unknown>; plugins: unknown[] } };
+const app = appJson as unknown as {
+  expo: { version?: string; orientation?: string; android: Record<string, unknown>; plugins: unknown[] };
+};
 
 describe("app.json", () => {
+  it("carries the current release version for local builds (CI overrides it per tag)", () => {
+    expect(app.expo.version).toBe("0.2.4");
+  });
+
   it("does not lock the orientation, so tablets and foldables can rotate", () => {
     expect(app.expo.orientation).toBe("default");
   });

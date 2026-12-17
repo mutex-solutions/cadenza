@@ -408,6 +408,13 @@ func TestWaitExitCodes(t *testing.T) {
 	if _, code := w.run("wait", q2, "--timeout", "1m"); code != spec.ExitDismissed {
 		t.Fatalf("dismissed: %d", code)
 	}
+	w.writeFile("a.html", []byte("<p>x"))
+	first := w.mustRun("post", "--title", "Review", "--review", "a.html")
+	thread, q3 := first["thread"].(string), first["question"].(string)
+	second := w.mustRun("post", "--title", "Round 2", "--thread", thread, "a.html")
+	if out, code := w.run("wait", q3, "--timeout", "1m"); code != spec.ExitReplaced || !strings.Contains(out, second["post"].(string)) {
+		t.Fatalf("superseded review: %d %s", code, out)
+	}
 	if _, code := w.run("wait"); code != spec.ExitError {
 		t.Fatal("wait without id")
 	}

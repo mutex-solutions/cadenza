@@ -1,9 +1,19 @@
 import { describe, expect, it } from "@jest/globals";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { SafeArea } from "../../test/safeArea";
 import { fakeClient, InSource } from "../../test/source";
 import { DevicesSection } from "./DevicesSection";
 
 const NOW = Date.now();
+function renderSection(client: ReturnType<typeof fakeClient>["client"], trustedDeviceId?: string) {
+  return render(
+    <SafeArea>
+      <InSource client={client} trustedDeviceId={trustedDeviceId}>
+        <DevicesSection title="Devices" />
+      </InSource>
+    </SafeArea>,
+  );
+}
 const answers = (mode: string) => ({
   version: { mode },
   "trusted-devices": { devices: [{ id: "d1", name: "Galaxy Z Fold 8", created_at: NOW - 2 * 86_400_000, last_seen_at: 0 }] },
@@ -21,11 +31,7 @@ const answers = (mode: string) => ({
 describe("DevicesSection", () => {
   it("lists approved devices and the ones waiting, and approves by the shown code", async () => {
     const { client, call } = fakeClient(answers("local"));
-    await render(
-      <InSource client={client}>
-        <DevicesSection title="Devices" />
-      </InSource>,
-    );
+    await renderSection(client);
     expect(await screen.findByText("Galaxy Z Fold 8")).toBeTruthy();
     expect(screen.getByText("approved 2 d ago")).toBeTruthy();
     expect(screen.getByText("Pixel 9 (Chrome) wants to connect and shows code 482 193.")).toBeTruthy();
@@ -35,28 +41,38 @@ describe("DevicesSection", () => {
   });
   it("approves a typed code, denies and removes", async () => {
     const { client, call } = fakeClient(answers("local"));
-    await render(
-      <InSource client={client}>
-        <DevicesSection title="Devices" />
-      </InSource>,
-    );
+    await renderSection(client);
     await screen.findByText("Galaxy Z Fold 8");
     await fireEvent.changeText(screen.getByLabelText("Or type the code"), " KQ7-4XM ");
     await fireEvent.press(screen.getByTestId("device-approve-code"));
     await waitFor(() => expect(call).toHaveBeenCalledWith("trusted-device-approve", { body: { code: "KQ7-4XM" } }));
     await fireEvent.press(screen.getByTestId("device-deny-r1"));
     expect(await screen.findByText("Denied. Pixel 9 (Chrome) can't connect")).toBeTruthy();
-    await fireEvent.press(screen.getByTestId("device-remove-d1"));
+    await fireEvent.press(screen.getByRole("button", { name: "Remove Galaxy Z Fold 8" }));
+    expect(call).not.toHaveBeenCalledWith("trusted-device-remove", { params: { id: "d1" } });
+    expect(screen.getByRole("header", { name: "Remove Galaxy Z Fold 8?" })).toBeTruthy();
+    expect(screen.getByText("It is signed out and must be approved again.")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Keep it" }));
+    expect(call).not.toHaveBeenCalledWith("trusted-device-remove", { params: { id: "d1" } });
+    await fireEvent.press(screen.getByRole("button", { name: "Remove Galaxy Z Fold 8" }));
+    await fireEvent.press(screen.getByTestId("confirm-action"));
     expect(await screen.findByText("Galaxy Z Fold 8 is signed out")).toBeTruthy();
     expect(call).toHaveBeenCalledWith("trusted-device-remove", { params: { id: "d1" } });
   });
+  it("marks this phone and still confirms before removing it", async () => {
+    const { client, call } = fakeClient(answers("local"));
+    await renderSection(client, "d1");
+    expect(await screen.findByText("Galaxy Z Fold 8")).toBeTruthy();
+    expect(screen.getByText("This phone")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Remove Galaxy Z Fold 8" }));
+    expect(screen.getByRole("header", { name: "Remove Galaxy Z Fold 8?" })).toBeTruthy();
+    expect(call).not.toHaveBeenCalledWith("trusted-device-remove", { params: { id: "d1" } });
+    await fireEvent.press(screen.getByTestId("confirm-action"));
+    await waitFor(() => expect(call).toHaveBeenCalledWith("trusted-device-remove", { params: { id: "d1" } }));
+  });
   it("shows nothing on a server that signs in instead", async () => {
     const { client, call } = fakeClient(answers("public"));
-    await render(
-      <InSource client={client}>
-        <DevicesSection title="Devices" />
-      </InSource>,
-    );
+    await renderSection(client);
     await waitFor(() => expect(call).toHaveBeenCalledWith("version"));
     expect(screen.queryByText("Devices")).toBeNull();
     expect(call).not.toHaveBeenCalledWith("trusted-devices");

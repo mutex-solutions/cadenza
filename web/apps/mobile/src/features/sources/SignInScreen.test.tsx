@@ -97,6 +97,7 @@ describe("SignInScreen", () => {
     await render(<SignInScreen first onDone={onDone} />);
     await typeUrl("cadenza.example.com");
     expect(screen.getByTestId("login")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Sign in" })).toBeTruthy();
     await fireEvent.changeText(screen.getByLabelText("Password"), "hunter2");
     await fireEvent.press(screen.getByTestId("login"));
     await waitFor(() => expect(onDone).toHaveBeenCalledWith("https://cadenza.example.com", { kind: "password", token: "sess" }));
@@ -112,7 +113,9 @@ describe("SignInScreen", () => {
     await typeUrl("cadenza.example.com");
     await fireEvent.changeText(screen.getByLabelText("Password"), "x");
     await fireEvent.press(screen.getByTestId("login"));
-    expect(await screen.findByText(/This server has no password yet\. Open https:\/\/cadenza\.example\.com/)).toBeTruthy();
+    expect(
+      await screen.findByText(/This server has no password yet\. Open https:\/\/cadenza\.example\.com.* then sign in here\./),
+    ).toBeTruthy();
     mockFake.current = fakeClient({ version: { mode: "public" }, login: new Error("Wrong password") });
     await fireEvent.press(screen.getByTestId("login"));
     expect(await screen.findByText("Wrong password")).toBeTruthy();
@@ -129,7 +132,7 @@ describe("SignInScreen", () => {
     await render(<SignInScreen first onDone={onDone} />);
     await typeUrl("http://192.168.1.5:8080");
     await fireEvent.press(screen.getByTestId("signin-browser"));
-    await waitFor(() => expect(onDone).toHaveBeenCalledWith("http://192.168.1.5:8080", { kind: "password", token: "tok" }));
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith("http://192.168.1.5:8080", { kind: "password", token: "tok", deviceId: "d9" }));
     expect(browser).not.toHaveBeenCalled();
     expect(mockFake.current.call).toHaveBeenCalledWith("trusted-device-request", { body: { name: "Pixel 9 (Cadenza app)" } });
   });

@@ -15,7 +15,7 @@ export const replyStyles = StyleSheet.create({
     borderRadius: 18,
     paddingHorizontal: 14,
     paddingVertical: 8,
-    minHeight: 40,
+    minHeight: 44,
     justifyContent: "center",
   },
   input: {

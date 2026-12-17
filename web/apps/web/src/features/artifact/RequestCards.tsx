@@ -26,9 +26,12 @@ export function RequestCards({
   notify: Notify;
 }) {
   const cards = artifactCards(view);
+  const latestPostId = [...view.posts].sort((a, b) => b.seq - a.seq)[0]?.id;
   return (
     <div className="cz-cards" id="requests">
-      {cards.review && <ReviewCard key={cards.review.id} q={cards.review} agent={agent} keys={keys} notify={notify} />}
+      {cards.reviews.map((q, i) => (
+        <ReviewCard key={q.id} q={q} agent={agent} latestPostId={latestPostId} keys={keys && i === 0} notify={notify} />
+      ))}
       {cards.questions.map((q, i) => (
         <AskCard key={q.id} q={q} agent={agent} keys={keys && i === 0} notify={notify} />
       ))}

@@ -347,7 +347,7 @@ func TestVerdictsCommentsAndAgentReply(t *testing.T) {
 	if err := f.Library.Done(ctx, f.a, "", "all fixed"); err != nil { // the session's latest thread
 		t.Fatal(err)
 	}
-	if err := f.Library.SetThreadStatus(ctx, f.owner, show.ThreadID, librarydomain.ThreadArchived); err != nil {
+	if err := f.Library.SetThreadStatus(ctx, f.owner, show.ThreadID, library.ThreadStatusInput{Status: librarydomain.ThreadArchived}); err != nil {
 		t.Fatal(err)
 	}
 	inbox, _ := f.Library.Inbox(ctx, f.owner, false)

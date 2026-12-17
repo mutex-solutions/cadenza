@@ -1,6 +1,7 @@
 package harness
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/mutex-solutions/cadenza/internal/media"
@@ -26,9 +27,10 @@ func readActions() []Action {
 		{Name: "thread-read", Endpoint: "thread-read", Rate: 0.5, Call: func(w *World, i int) Call {
 			return Call{Method: "POST", Path: "/v1/threads/" + w.thread(i).ID + "/read", Token: w.owner}
 		}},
-		{Name: "thread-status", Endpoint: "thread-status", Call: func(w *World, i int) Call {
-			return Call{Method: "POST", Path: "/v1/threads/" + w.fixtureFor(i).id + "/status", Token: w.owner,
-				Body: spec.ThreadStatusInput{Status: spec.ThreadApproved}}
+		{Name: "thread-status", Endpoint: "thread-status", Setup: latestFixturePosts, Call: func(w *World, i int) Call {
+			f := w.fixtureFor(i)
+			return Call{Method: "POST", Path: "/v1/threads/" + f.id + "/status", Token: w.owner,
+				Body: spec.ThreadStatusInput{Status: spec.ThreadApproved, PostID: w.latestPosts[f.id]}}
 		}},
 		{Name: "file-url", Endpoint: "file-url", Rate: 2, Call: func(w *World, i int) Call {
 			return Call{Method: "GET", Path: "/v1/files/" + w.m.Files[i%len(w.m.Files)].SHA256, Token: w.owner}
@@ -65,6 +67,23 @@ func ownerGet(endpoint, path string, rate float64) Action {
 	return Action{Name: endpoint, Endpoint: endpoint, Rate: rate, Call: func(w *World, _ int) Call {
 		return Call{Method: "GET", Path: path, Token: w.owner}
 	}}
+}
+
+// latestFixturePosts learns each fixture's latest round after earlier
+// actions have posted to them, so thread-status approves a real round.
+func latestFixturePosts(ctx context.Context, w *World, _ int) error {
+	w.latestPosts = make(map[string]string)
+	for _, f := range w.fixtures {
+		var v spec.ThreadView
+		if _, err := w.c.Do(ctx, Call{Method: "GET", Path: "/v1/threads/" + f.id, Token: w.owner}, &v); err != nil {
+			return err
+		}
+		if len(v.Posts) == 0 {
+			return fmt.Errorf("fixture %s has no posts", f.id)
+		}
+		w.latestPosts[f.id] = v.Posts[len(v.Posts)-1].ID
+	}
+	return nil
 }
 
 // uploadCall asks about three files, as `cadenza post` does before uploading:

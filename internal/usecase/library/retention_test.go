@@ -148,7 +148,7 @@ func TestRetentionDeletesOldArchived(t *testing.T) {
 		t.Fatalf("7 days is not a choice: %v", err)
 	}
 	old, active, recent := f.post(t, "old"), f.post(t, "active"), f.post(t, "recent")
-	if err := f.Library.SetThreadStatus(ctx, f.owner, old, librarydomain.ThreadArchived); err != nil {
+	if err := f.Library.SetThreadStatus(ctx, f.owner, old, library.ThreadStatusInput{Status: librarydomain.ThreadArchived}); err != nil {
 		t.Fatal(err)
 	}
 	if res := f.sweep(t); res.Expired != 0 {
@@ -158,7 +158,7 @@ func TestRetentionDeletesOldArchived(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.Clock.Advance(20 * 24 * time.Hour)
-	if err := f.Library.SetThreadStatus(ctx, f.owner, recent, librarydomain.ThreadArchived); err != nil {
+	if err := f.Library.SetThreadStatus(ctx, f.owner, recent, library.ThreadStatusInput{Status: librarydomain.ThreadArchived}); err != nil {
 		t.Fatal(err)
 	}
 	f.Clock.Advance(10 * 24 * time.Hour)

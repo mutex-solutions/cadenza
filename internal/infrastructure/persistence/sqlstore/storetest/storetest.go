@@ -293,6 +293,33 @@ func testQuestions(t *testing.T, s Store) {
 	if row.OpenQuestions != 1 {
 		t.Fatalf("open questions %d", row.OpenQuestions)
 	}
+	must(t, g2.Dismiss(t0.Add(2*time.Second)))
+	must(t, r.CloseQuestion(ctx, g2))
+	again := *g2
+	if err := r.CloseQuestion(ctx, &again); !kernel.Is(err, kernel.KindConflict) {
+		t.Fatalf("closing a closed question: %v", err)
+	}
+	if got, _ := r.GetQuestion(ctx, owner, "q_2"); got.Status != librarydomain.QuestionDismissed {
+		t.Fatalf("question status %q", got.Status)
+	}
+	testOpenReviews(t, r, owner, th, sID, t0)
+}
+
+func testOpenReviews(t *testing.T, r library.Store, owner kernel.OwnerID, th *library.Thread, sID string, at time.Time) {
+	t.Helper()
+	for _, q := range []*library.Question{
+		{ID: "q_review", Owner: owner, ThreadID: th.ID, SessionID: sID, Text: "ok?", Status: librarydomain.QuestionOpen,
+			Review: true, RetryID: "r3", CreatedAt: at.Add(3 * time.Second)},
+		{ID: "q_plain", Owner: owner, ThreadID: th.ID, SessionID: sID, Text: "plain?", Status: librarydomain.QuestionOpen,
+			RetryID: "r4", CreatedAt: at.Add(4 * time.Second)},
+	} {
+		must(t, r.CreateQuestion(ctx, q))
+	}
+	reviews, err := r.ListOpenReviews(ctx, owner, th.ID)
+	must(t, err)
+	if len(reviews) != 1 || reviews[0].ID != "q_review" {
+		t.Fatalf("open reviews: %+v", reviews)
+	}
 }
 
 func testReplies(t *testing.T, s Store) {

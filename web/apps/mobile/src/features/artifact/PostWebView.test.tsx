@@ -1,9 +1,8 @@
 import { beforeEach, describe, expect, it, jest } from "@jest/globals";
-import { createRef } from "react";
 import { Linking } from "react-native";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { jsCall, type HostMarker, type HostPost } from "../../lib/bridge";
-import { PostWebView, type PostWebViewHandle } from "./PostWebView";
+import { PostWebView } from "./PostWebView";
 
 const mockInject = jest.fn();
 jest.mock("../../native/bridgeKey", () => ({ newBridgeKey: () => "test-key" }));
@@ -101,14 +100,5 @@ describe("PostWebView", () => {
     expect(should({ url: "file:///etc/passwd", isTopFrame: true })).toBe(false);
     expect(open).toHaveBeenCalledTimes(1);
     open.mockRestore();
-  });
-  it("pick and cancelPick ask the viewer", async () => {
-    const ref = createRef<PostWebViewHandle>();
-    await render(<PostWebView {...setup()} ref={ref} />);
-    await frames();
-    ref.current?.pick("p1");
-    ref.current?.cancelPick();
-    expect(mockInject).toHaveBeenCalledWith(jsCall("pick", "p1"));
-    expect(mockInject).toHaveBeenCalledWith(jsCall("cancelPick"));
   });
 });

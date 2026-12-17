@@ -21,14 +21,14 @@ import (
 func toThread(t db.Thread) *library.Thread {
 	return &library.Thread{ID: t.ID, Owner: kernel.OwnerID(t.OwnerID), SessionID: t.SessionID, MachineID: t.MachineID,
 		Author: t.Author, Kind: t.Kind, Unpublished: t.Unpublished, Title: t.Title, Status: t.Status, NextSeq: int(t.NextSeq),
-		CreatedAt: tm(t.CreatedAt), UpdatedAt: tm(t.UpdatedAt), ReadAt: tm(t.ReadAt)}
+		OpenQuestions: int(t.OpenQuestions), CreatedAt: tm(t.CreatedAt), UpdatedAt: tm(t.UpdatedAt), ReadAt: tm(t.ReadAt)}
 }
 
 func toRow(r db.GetThreadRowRow) library.ThreadRow {
 	t := toThread(db.Thread{ID: r.ID, OwnerID: r.OwnerID, SessionID: r.SessionID, MachineID: r.MachineID, Title: r.Title,
 		Status: r.Status, NextSeq: r.NextSeq, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, ReadAt: r.ReadAt, Author: r.Author,
-		Kind: r.Kind, Unpublished: r.Unpublished})
-	return library.ThreadRow{Thread: *t, MachineName: r.MachineName, Agent: r.Agent, Posts: int(r.PostCount), OpenQuestions: int(r.OpenQuestions)}
+		Kind: r.Kind, Unpublished: r.Unpublished, OpenQuestions: r.OpenQuestions})
+	return library.ThreadRow{Thread: *t, MachineName: r.MachineName, Agent: r.Agent, Posts: int(r.PostCount)}
 }
 
 // listOnMachine lists a machine's open threads with their holding sessions,

@@ -58,7 +58,7 @@ ffmpeg (the error says how). Secrets are redacted; secret files refused.
 ## Asking, reviews and waiting
 
 `cadenza ask` returns a question id at once: keep working meanwhile, and run `cadenza wait <id>`
-**in the background** (your own `--timeout`, or none). Exit codes: 0 answered (the answer is printed), 2 still open at your timeout (wait again or carry on), 3 dismissed, 4 replaced by a newer question.
+**in the background** (your own `--timeout`, or none). Exit codes: 0 answered (the answer is printed), 2 still open at your timeout (wait again or carry on), 3 dismissed, 4 replaced by a newer question or round.
 `--review` on `post` or `ask` asks for your human's OK: they approve or ask for changes (the answer's verdict).
 Without it they get no Approve button. `--replaces <id>` replaces an older open question; `--about <post-id>` ties one to a post.
 

@@ -225,6 +225,15 @@ func getThread(ctx context.Context, r Repo, a Actor, id string) (*Thread, error)
 	return t, err
 }
 
+// getThreadForUpdate is getThread under the thread's row lock.
+func getThreadForUpdate(ctx context.Context, r Repo, a Actor, id string) (*Thread, error) {
+	t, err := r.GetThreadForUpdate(ctx, a.Owner, id)
+	if kernel.Is(err, kernel.KindNotFound) {
+		return nil, nil
+	}
+	return t, err
+}
+
 // maxListPages bounds how many pages Artifacts reads to fill its list when
 // many rows are hidden from the agent.
 const maxListPages = 10

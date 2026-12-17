@@ -86,10 +86,9 @@ type Reply struct {
 // ThreadRow is a thread with what lists show next to it.
 type ThreadRow struct {
 	Thread
-	MachineName   string
-	Agent         string
-	Posts         int
-	OpenQuestions int
+	MachineName string
+	Agent       string
+	Posts       int
 	// Holder is the session holding the thread, for who may continue it.
 	Holder Holder
 }

@@ -52,7 +52,7 @@ describe("artifactCards", () => {
         q("r2", { review: true, created_at: 9 }),
       ]),
     );
-    expect(c.review?.id).toBe("r2");
+    expect(c.reviews.map((x) => x.id)).toEqual(["r2", "r1"]);
     expect(c.questions.map((x) => x.id)).toEqual(["b", "a"]);
   });
 
@@ -76,7 +76,7 @@ describe("artifactCards", () => {
       ["oldPending", true],
       ["new", false],
     ]);
-    expect(c.review).toBeUndefined();
+    expect(c.reviews).toEqual([]);
   });
 });
 

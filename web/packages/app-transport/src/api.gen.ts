@@ -111,6 +111,7 @@ export interface AnswerInput {
   choice?: string;
   text?: string;
   verdict?: string;
+  post_id?: string;
   files?: FileRef[];
   artifacts?: string[];
 }
@@ -1312,6 +1313,7 @@ export interface ThreadList {
 
 export interface ThreadStatusInput {
   status: string;
+  post_id?: string;
 }
 
 export interface ThreadSummary {
