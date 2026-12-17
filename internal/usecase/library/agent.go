@@ -360,7 +360,6 @@ func (s *Service) checkQuota(ctx context.Context, r Repo, owner kernel.OwnerID) 
 		WithFix("delete old ones, or ask the server's admins for more")
 }
 
-
 // latestOpenForUpdate locks the session's latest open thread before reading
 // its sequence, retrying when it changes hands between the two reads.
 func latestOpenForUpdate(ctx context.Context, r Repo, a Actor) (*Thread, error) {
