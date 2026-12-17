@@ -39,7 +39,7 @@ The on-call runbook is [docs/hosted/runbook.md](../../docs/hosted/runbook.md); t
 [deploy/local-hosted](../local-hosted/README.md).
 
 Deploys can run from CI after a successful release or by hand with a tag: see
-[docs/deploying-hosted.md](../../docs/deploying-hosted.md) for the workflow and the secrets and variables it needs.
+[docs/maintainers/deploying-hosted.md](../../docs/maintainers/deploying-hosted.md) for the workflow and the secrets and variables it needs.
 
 ## One server per database: deploys stop the old one first
 
@@ -139,7 +139,7 @@ are shown for reference and are not enforced as account quotas.
 - **Secrets:** a secrets store for the database URL, R2 keys, metrics token, push credentials and the Cloudflare
   token (1Password, Vault, Fly secrets, or SOPS in the infra repo). Never in this repository. For deploys from CI,
   add the GitHub `hosted` environment secrets and variables listed in
-  [docs/deploying-hosted.md](../../docs/deploying-hosted.md).
+  [docs/maintainers/deploying-hosted.md](../../docs/maintainers/deploying-hosted.md).
 - **Push (optional at launch):** the Expo access token / Firebase service account, and APNs via the push relay.
 
 ## Launch checklist

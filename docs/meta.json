@@ -1,0 +1,15 @@
+{
+  "title": "Cadenza",
+  "root": true,
+  "pages": [
+    "index",
+    "start",
+    "devices",
+    "use",
+    "agents",
+    "self-host",
+    "concepts",
+    "reference",
+    "troubleshooting"
+  ]
+}

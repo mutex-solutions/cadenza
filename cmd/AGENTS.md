@@ -6,9 +6,9 @@ The programs. Each `main` package is thin: it parses arguments and calls into `i
 |---|---|
 | `cadenza` | The agent CLI (`internal/cli`); runs on agent machines, talks to the server over HTTP |
 | `cadenza-server` | The server (`internal/app`), plus console commands: `owner`, `backup`, `restore`, `device`, `export`, `open` |
-| `cadenza-gen` | Writes the TypeScript API types and the agent guide from `internal/spec` (`make gen`) |
+| `cadenza-gen` | Writes the TypeScript API types, the agent guide and the docs' reference pages from `internal/spec` and the code (`make gen`) |
 | `cadenza-check` | Repository checks: sizes, baselines, licences, CI job selection, shards, quarantine, CI time (`internal/devtools`) |
-| `cadenza-bench` | Server benchmarks (`internal/bench`, docs/benchmarks.md) |
+| `cadenza-bench` | Server benchmarks (`internal/bench`, docs/maintainers/benchmarks.md) |
 
 ## Rules here
 

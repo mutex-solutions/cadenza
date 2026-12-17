@@ -1,0 +1,15 @@
+{
+  "title": "Reference",
+  "pages": [
+    "cli",
+    "server-commands",
+    "mcp-tools",
+    "api",
+    "configuration",
+    "errors",
+    "templates",
+    "limits",
+    "agent-guide",
+    "glossary"
+  ]
+}

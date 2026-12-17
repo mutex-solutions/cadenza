@@ -1,0 +1,12 @@
+{
+  "title": "Agents",
+  "pages": [
+    "index",
+    "claude-code",
+    "codex",
+    "gemini-cli",
+    "other-agents",
+    "mcp",
+    "custom-templates"
+  ]
+}

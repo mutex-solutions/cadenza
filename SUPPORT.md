@@ -2,11 +2,11 @@
 
 ## Documentation first
 
-- [Documentation index](docs/README.md) — start here.
-- [FAQ and troubleshooting](docs/faq.md) — setup token, pairing, notifications, storage, common errors.
-- [Self-hosting](docs/self-hosting.md), [backups](docs/backups.md), [limits](docs/limits.md).
+- [Documentation](docs/index.md) — start here.
+- [Troubleshooting](docs/troubleshooting.md) — setup token, pairing, notifications, storage, common errors.
+- [Deploy for yourself](docs/self-host/deploy-for-yourself.md), [backups](docs/self-host/backups-and-restore.md), [limits](docs/reference/limits.md).
 - [Setting up your agents](docs/agents/README.md) and the [agent guide](docs/cadenza.md).
-- [Public mode walkthrough](docs/self-hosting.md#public-mode-walkthrough) and [company SSO](docs/sso-keycloak.md).
+- [Deploy for a team](docs/self-host/deploy-for-a-team.md) and [company sign-in](docs/self-host/company-sign-in.md).
 
 ## Community support
 

@@ -112,14 +112,14 @@ Cadenza works from other apps. CI builds it for the simulator on every change to
 
 TestFlight and the App Store need the Apple developer account. `.github/workflows/ios-testflight.yml` builds the
 signed release IPA and uploads it to TestFlight after a `v*` Release tag (or by hand); see
-`docs/ios-testflight-setup.md`. The server for the link domain sets `CADENZA_APPLE_APP_ID` so Universal Links
-verify (see `docs/self-hosting.md`).
+`docs/maintainers/ios-testflight-setup.md`. The server for the link domain sets `CADENZA_APPLE_APP_ID` so Universal Links
+verify (see `docs/self-host/push-notifications.md`).
 
 ## Links
 
 Links on the link domain (`CADENZA_LINK_HOST` when building, default `cadenza.mutex.solutions`) open the app:
 `/a/` artifacts, `/p/` and `/s/` public and shared pages, `/app/` sign-in returns. Android verifies them against
-the server's `/.well-known/assetlinks.json` (`CADENZA_ANDROID_CERT_SHA256`, see `docs/android-play-setup.md`).
+the server's `/.well-known/assetlinks.json` (`CADENZA_ANDROID_CERT_SHA256`, see `docs/maintainers/android-play-setup.md`).
 Every server's "Open in Cadenza" uses `cadenza://`.
 
 ## Tablets and foldables

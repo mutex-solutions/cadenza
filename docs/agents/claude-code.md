@@ -1,58 +1,92 @@
-# Cadenza with Claude Code
+---
+title: Claude Code
+description: Install the Cadenza skill in Claude Code, from cadenza setup or the plugin marketplace, and send plans to your phone for review.
+---
 
-## Set up
+Set up Claude Code to post its work to Cadenza and, if you want, send you every plan for approval.
 
-```sh
-cadenza setup --agent claude-code              # or plain `cadenza setup` for every agent
-cadenza setup --agent claude-code --plan-check # optional: plans come to you for review first
-```
+**For:** Claude Code users with a paired machine.
 
-- Or install the skill as a plugin from this repository: `/plugin marketplace add mutex-solutions/cadenza`, then
-  `/plugin install cadenza@mutex-solutions`. The plugin carries only the skill; the `cadenza` CLI is still needed.
-- The guide goes to `~/.claude/skills/cadenza/SKILL.md` as a skill: Claude Code loads it only when the task calls for
-  it. With `--project`, it goes to `.claude/skills/cadenza/SKILL.md` in the current project instead (commit it to
-  share it with your team).
-- If an older setup wrote a Cadenza block into `~/.claude/CLAUDE.md`, setup removes it so the guide isn't loaded
-  twice, and leaves the rest of the file alone. A symlinked `CLAUDE.md` stays a symlink.
-- Sessions are found from `CLAUDE_CODE_SESSION_ID`, which Claude Code sets for the commands it runs. A new session
-  starts after `/clear`; the new session takes over its predecessor's thread once that one has been idle for
-  10 minutes.
+Claude Code loads the Cadenza skill only when a task calls for it, so it costs nothing in other sessions. It sets
+`CLAUDE_CODE_SESSION_ID` for the commands it runs, so sessions need no setup.
 
-Check it worked: start Claude Code and ask *"Show me the result with Cadenza when you're done"*. Or run
-`cadenza setup --check`.
+## Before you start
 
-## Plan check
+- `cadenza` installed and this machine paired: see [Pair a machine](../devices/pair-a-machine.md).
 
-`--plan-check` adds a `PreToolUse` hook on `ExitPlanMode` to Claude Code's `settings.json` (`~/.claude/settings.json`,
-or `.claude/settings.json` in the project with `--project`). When Claude Code leaves plan mode, the hook runs
-`cadenza plan-check`, which posts the plan with the `plan` template and waits for your review (30 minutes by
-default):
+## Set it up
 
-- **Approve** in the app: Claude Code goes ahead.
-- **Request changes**: Claude Code gets your note and revises the plan.
-- **No answer yet**: the hook tells Claude Code it is still waiting; presenting the same plan again reuses the same
-  post.
-- **Server unreachable**: the hook steps aside (a non-blocking error), so Cadenza never decides for the agent.
+1. Install the skill. Pick **one** of the two ways below, so Claude Code does not load the guide twice.
 
-Setup adds the hook once and leaves the rest of `settings.json` as it was (keys come back sorted).
-`cadenza setup --agent claude-code --plan-check --remove` takes out only the hook.
+   With the CLI, for every project:
 
-## MCP instead of the command
+   ```sh
+   cadenza setup --agent claude-code
+   ```
+
+   It prints JSON with the path it wrote under `"installed"`: `~/.claude/skills/cadenza/SKILL.md`.
+
+   Add `--project` to install into `.claude/skills/cadenza/` in the current project instead. Commit it to share it
+   with your team. `cadenza upgrade` refreshes the copies that `cadenza setup` made.
+
+   Or, inside Claude Code, as a plugin:
+
+   ```text
+   /plugin marketplace add mutex-solutions/cadenza
+   /plugin install cadenza@mutex-solutions
+   ```
+
+   You can also do it in one step: `/plugin install cadenza --marketplace mutex-solutions/cadenza`. The plugin
+   carries only the skill, so you still need the `cadenza` CLI.
+
+2. Optional: send plans to Cadenza for review.
+
+   ```sh
+   cadenza setup --agent claude-code --plan-check
+   ```
+
+   This adds a hook to `~/.claude/settings.json` (or `.claude/settings.json` with `--project`). When Claude Code
+   leaves plan mode, the hook posts the plan with the `plan` template and holds Claude Code until you answer:
+
+   - You press **Approve**: Claude Code goes ahead.
+   - You press **Ask for changes**: Claude Code gets your note and revises the plan.
+   - No answer yet: Claude Code is told you haven't answered. If it presents the same plan again, the same post is used.
+   - Your server can't be reached: the hook steps aside, and Claude Code carries on.
+
+   ![A review card in the web app: Claude Code wants your OK, with Ask for changes and Approve](../images/claude-code-plan-review.webp)
+
+   `cadenza setup --agent claude-code --plan-check --remove` takes out only the hook. See [Review a plan](../use/review-a-plan.md).
+
+3. Optional: stop permission prompts by allowing `Bash(cadenza:*)` in your Claude Code settings. If you run Claude
+   Code's sandbox, allow your Cadenza server and your storage host as network destinations.
+
+## Sessions and threads
+
+Each Claude Code session is one Cadenza session. After `/clear`, the new session takes over the previous session's
+thread once that thread has been idle for 10 minutes. `cadenza wait` can run for a long time, so the guide tells
+Claude Code to run it in the background.
+
+## Use MCP as well
+
+The skill says when to post and ask, and the tools do it:
 
 ```sh
 claude mcp add cadenza -- cadenza mcp
 ```
 
-The skill still helps: it says when to post and ask. The command and the tools share the same session handling.
+See [Use Cadenza over MCP](mcp.md).
 
-## Sandbox and permissions
+## Check it worked
 
-- `cadenza` talks to your server over HTTPS. If you run Claude Code with its sandbox on, allow your Cadenza server
-  and your storage host (the S3 address in signed links) as network destinations.
-- To stop permission prompts for Cadenza, allow `Bash(cadenza:*)` in your settings.
-- `cadenza wait` can run for a long time: the guide tells the agent to run it in the background.
+```sh
+cadenza setup --check
+```
 
-## Verified
+Each copy shows `"status":"ok"`. Then ask Claude Code: *"Show me the result with Cadenza when you're done."*
+The thread appears in the app under Claude Code and this machine.
 
-The skill install, the plan-check hook and its settings file are covered by tests (golden files for each installed
-form). A full run with a live Claude Code session against a v0.2 server is part of the v0.2 release check.
+## Next
+
+- [Review a plan](../use/review-a-plan.md)
+- [Answer a question](../use/answer-a-question.md)
+- [CLI reference](../reference/cli.md)

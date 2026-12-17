@@ -1,0 +1,9 @@
+{
+  "title": "Set up your devices",
+  "defaultOpen": true,
+  "pages": [
+    "pair-a-machine",
+    "connect-your-phone",
+    "notifications"
+  ]
+}

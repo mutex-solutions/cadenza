@@ -1,23 +1,41 @@
-# Cadenza with Gemini CLI
+---
+title: Gemini CLI
+description: Install the Cadenza skill for Gemini CLI and make sure each run has a session id.
+---
 
-## Set up
+Set up Gemini CLI to post its work to Cadenza and ask you questions.
 
-```sh
-cadenza setup --agent gemini      # or plain `cadenza setup` for every agent
-```
+**For:** Gemini CLI users with a paired machine.
 
-- The guide goes to `~/.agents/skills/cadenza/SKILL.md` as a skill. Gemini CLI reads skills there (`.agents/skills`
-  is its alias for `.gemini/skills`, which it prefers when both exist). With `--project`, it goes to
-  `.agents/skills/cadenza/SKILL.md` in the current project. Codex reads the same folder, so the two share one copy.
-- If you keep your own Cadenza skill in `~/.gemini/skills/cadenza/`, Gemini CLI uses that one instead: remove it, or
-  keep it current yourself.
-- If an older setup wrote a Cadenza block into `~/.gemini/GEMINI.md`, setup removes it and leaves the rest of the
-  file alone.
-- Sessions are found from `GEMINI_SESSION_ID`. If your version of Gemini CLI doesn't set it for shell commands,
-  `cadenza` says "no agent session id found": set `CADENZA_SESSION` (any stable id per task) and
-  `CADENZA_AGENT=gemini` before starting it.
+Gemini CLI reads skills from `~/.agents/skills/`, the same folder as Codex, so one copy serves both. `cadenza` takes
+the session from `GEMINI_SESSION_ID`.
 
-## MCP instead of the command
+## Before you start
+
+- `cadenza` installed and this machine paired: see [Pair a machine](../devices/pair-a-machine.md).
+
+## Set it up
+
+1. Install the skill:
+
+   ```sh
+   cadenza setup --agent gemini
+   ```
+
+   It prints JSON with the path it wrote under `"installed"`: `~/.agents/skills/cadenza/SKILL.md`. Add `--project`
+   to install into `.agents/skills/cadenza/` in the current project instead.
+
+2. If you keep your own skill in `~/.gemini/skills/cadenza/`, Gemini CLI uses it instead of the one setup installs.
+   Remove it, or keep it up to date yourself.
+
+3. Check the session. If your Gemini CLI version does not pass `GEMINI_SESSION_ID` to shell commands, `cadenza`
+   says `no agent session id found`. In that case, start Gemini CLI with a session id of your own, new for each task:
+
+   ```sh
+   CADENZA_SESSION=checkout-redesign CADENZA_AGENT=gemini gemini
+   ```
+
+## Use MCP as well
 
 Add Cadenza to `~/.gemini/settings.json`:
 
@@ -29,12 +47,21 @@ Add Cadenza to `~/.gemini/settings.json`:
 }
 ```
 
-## Antigravity CLI
+See [Use Cadenza over MCP](mcp.md).
 
-Google's Antigravity CLI (`agy`) replaced Gemini CLI for many individual users in 2026. `cadenza setup` does not
-support it yet; see [the note on Antigravity](README.md#antigravity-cli) for what works today.
+## Check it worked
 
-## Verified
+```sh
+cadenza setup --check
+```
 
-The skill install, the old-block removal and session detection are covered by tests. A full run with a live
-Gemini CLI session against a v0.2 server is part of the v0.2 release check.
+Each copy shows `"status":"ok"`. Then ask Gemini CLI: *"Post a summary of this change to Cadenza."* The thread
+appears in the app under Gemini and this machine.
+
+Moved to Antigravity CLI (`agy`)? See [Other agents](other-agents.md#antigravity-cli).
+
+## Next
+
+- [How agents use Cadenza](index.md)
+- [Other agents](other-agents.md)
+- [CLI reference](../reference/cli.md)

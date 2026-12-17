@@ -11,7 +11,7 @@
 #          and Postgres, the load test, overload and recovery, and a soak.
 #          Each run's JSON is kept as an artifact: that is the history.
 #          On main, tonight's p99 is compared with the last 7 nights; a
-#          regression fails the run and opens an issue (docs/benchmarks.md).
+#          regression fails the run and opens an issue (docs/maintainers/benchmarks.md).
 name: Benchmarks
 
 on:
@@ -272,7 +272,7 @@ jobs:
           fi
 
       # The tail (p99) is judged here rather than on pull requests (#38):
-      # tonight against the last nights on main (docs/benchmarks.md).
+      # tonight against the last nights on main (docs/maintainers/benchmarks.md).
       - name: Previous nights' results
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         env:

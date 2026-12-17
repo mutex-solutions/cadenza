@@ -61,7 +61,7 @@ out of `email` into `pending_email`, so a previous release reading `email` would
 Before rolling back, confirm the previous release can run on the migrated schema (check its release notes and
 migrations) or restore the database backup taken before the deploy; when unsure, restore the pre-deployment backup
 ([runbook](docs/hosted/runbook.md#rollback), [backups](docs/backups.md#before-upgrading)). See
-[docs/deploying-hosted.md](docs/deploying-hosted.md) for the secrets and variables.
+[docs/maintainers/deploying-hosted.md](docs/maintainers/deploying-hosted.md) for the secrets and variables.
 
 `install.sh`, `install.ps1` and `brew install mutex-solutions/tap/cadenza` read from that release.
 
@@ -110,7 +110,7 @@ What a release may change, and how long older clients keep working:
 macOS) and `checksums.txt` from the release, checks the archive's SHA-256, runs the new binary's `version` before
 and after swapping it in, and keeps the old binary until then. The checksum file comes from the same release over
 HTTPS. The darwin build is additionally signed with a Developer ID Application certificate and notarized by Apple
-(see [docs/macos-notarization-setup.md](docs/macos-notarization-setup.md)); the checksum flow is unchanged.
+(see [docs/maintainers/macos-notarization-setup.md](docs/maintainers/macos-notarization-setup.md)); the checksum flow is unchanged.
 macOS installs older than the universal archive must reinstall once with `install.sh` (or `brew upgrade`) because
 their old self-updater looks for the removed per-architecture archive names. Tarball signatures (cosign or
 minisign) are not in place yet; when they are, `internal/cli/selfupdate` verifies them before the checksum, and
@@ -128,9 +128,9 @@ the workflow by hand with the tag; a missing release still fails instead of crea
 
 The same Release-success gate applies to the test distributions, which send a build signed with your own upload
 key when the secrets are set: `.github/workflows/android-firebase.yml` through Firebase App Distribution (testers
-install from App Tester; see [docs/android-firebase-setup.md](docs/android-firebase-setup.md)) and
+install from App Tester; see [docs/maintainers/android-firebase-setup.md](docs/maintainers/android-firebase-setup.md)) and
 `.github/workflows/android-play.yml` to a Google Play testing track (see
-[docs/android-play-setup.md](docs/android-play-setup.md)). Both still run by hand for builds that are not tied to
+[docs/maintainers/android-play-setup.md](docs/maintainers/android-play-setup.md)). Both still run by hand for builds that are not tied to
 a release; a rejected tag triggers neither. Google Play requires a yearly target SDK update: plan it into the
 yearly upgrade window with the other dependency updates.
 
@@ -138,7 +138,7 @@ yearly upgrade window with the other dependency updates.
 
 After the Release workflow succeeds for a version tag, `.github/workflows/ios-testflight.yml` builds the signed
 iOS release IPA and uploads it to TestFlight for internal testers (see
-[docs/ios-testflight-setup.md](docs/ios-testflight-setup.md)). It also runs by hand from Actions for builds that
+[docs/maintainers/ios-testflight-setup.md](docs/maintainers/ios-testflight-setup.md)). It also runs by hand from Actions for builds that
 are not tied to a release; a rejected tag triggers neither. Pull requests only build the unsigned iOS simulator
 app through `.github/workflows/ios.yml`.
 

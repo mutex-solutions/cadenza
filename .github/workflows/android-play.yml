@@ -3,7 +3,7 @@ name: Android to Google Play
 # Builds a signed Android App Bundle and uploads it to a Google Play testing
 # track. Runs after the Release workflow succeeds for a version tag (internal
 # track) or by hand (pick the track); a rejected tag never distributes.
-# Needs the secrets listed in docs/android-play-setup.md; without them it
+# Needs the secrets listed in docs/maintainers/android-play-setup.md; without them it
 # stops with a notice instead of failing.
 on:
   workflow_run:
@@ -46,7 +46,7 @@ jobs:
     steps:
       - name: Check the Play secrets are set
         if: env.HAS_SECRETS != 'true'
-        run: echo "::notice::Google Play secrets are not set; skipping. See docs/android-play-setup.md."
+        run: echo "::notice::Google Play secrets are not set; skipping. See docs/maintainers/android-play-setup.md."
 
       - name: Check out the default branch for the tag check
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -125,7 +125,7 @@ jobs:
             echo "::error::The AAB is signed with the debug key; check the ANDROID_UPLOAD_* secrets."; exit 1
           fi
           # The upload certificate's fingerprint is public (it goes into
-          # assetlinks.json, docs/android-play-setup.md step 9); the key is not printed.
+          # assetlinks.json, docs/maintainers/android-play-setup.md step 9); the key is not printed.
           { echo "### Upload certificate"; echo; keytool -printcert -jarfile app/build/outputs/bundle/release/app-release.aab | grep "SHA256:" | sed 's/^\s*/- /'; } >> "$GITHUB_STEP_SUMMARY"
 
       - uses: ruby/setup-ruby@7f797815d8adceb1c412e7abefdd1ab4abc47a5f # v1.335.0

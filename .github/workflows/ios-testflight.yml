@@ -4,7 +4,7 @@ name: iOS to TestFlight
 # testers. Runs after the Release workflow succeeds for a version tag, and by
 # hand. Pull requests build the simulator app (ios.yml); they do not run this
 # macOS pipeline. A rejected tag never distributes.
-# Needs the secrets listed in docs/ios-testflight-setup.md; without them it
+# Needs the secrets listed in docs/maintainers/ios-testflight-setup.md; without them it
 # stops with a notice instead of failing.
 on:
   workflow_run:
@@ -42,7 +42,7 @@ jobs:
     steps:
       - name: Check the signing secrets are set
         if: env.HAS_SIGNING != 'true'
-        run: echo "::notice::The iOS signing secrets are not set; skipping. See docs/ios-testflight-setup.md."
+        run: echo "::notice::The iOS signing secrets are not set; skipping. See docs/maintainers/ios-testflight-setup.md."
 
       - name: Check out the default branch for the tag check
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6

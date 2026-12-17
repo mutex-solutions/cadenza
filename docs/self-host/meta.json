@@ -1,0 +1,15 @@
+{
+  "title": "Self-host",
+  "pages": [
+    "deploy-for-yourself",
+    "deploy-for-a-team",
+    "company-sign-in",
+    "push-notifications",
+    "share-host",
+    "backups-and-restore",
+    "upgrading",
+    "monitoring",
+    "local-network",
+    "capacity-and-limits"
+  ]
+}

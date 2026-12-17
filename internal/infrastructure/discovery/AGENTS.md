@@ -2,7 +2,7 @@
 
 Local-network auto-discovery for the apps (issue #149): a Cadenza server answers UDP IPv4 multicast probes
 and announces itself so an app on the same network can find it without a typed address. No dependencies beyond
-the standard library. The user-facing and audit note is [docs/lan-discovery.md](../../../docs/lan-discovery.md).
+the standard library. The user-facing and audit note is [docs/maintainers/lan-discovery.md](../../../docs/maintainers/lan-discovery.md).
 
 ## Protocol (`protocol.go`)
 
@@ -71,4 +71,4 @@ go test -tags discovery_smoke ./internal/infrastructure/discovery/transport -run
 ```
 
 Unit tests use a fake transport and fake ticker (no sockets, no sleeps). `transport/smoke_test.go` is
-build-tagged `discovery_smoke`; see `docs/lan-discovery.md` for the two-server recipe.
+build-tagged `discovery_smoke`; see `docs/maintainers/lan-discovery.md` for the two-server recipe.

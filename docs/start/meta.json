@@ -1,0 +1,8 @@
+{
+  "title": "Start",
+  "defaultOpen": true,
+  "pages": [
+    "quickstart",
+    "choose-your-setup"
+  ]
+}

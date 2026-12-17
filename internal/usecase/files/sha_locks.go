@@ -14,7 +14,7 @@ const shaStripeCount = 64
 // them apart: without it a sweep can find no holder, an upload record the
 // bytes as there, and the sweep then delete them, leaving a record (and an
 // artifact) with no bytes. One server process uses a database at a time
-// (docs/limits.md), so a lock in memory is enough.
+// (docs/reference/limits.md), so a lock in memory is enough.
 type shaLocks struct {
 	stripes [shaStripeCount]sync.Mutex
 }

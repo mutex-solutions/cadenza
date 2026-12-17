@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/spec"
@@ -25,8 +26,17 @@ func referencePages() map[string]string {
 // page renders a reference page: the frontmatter the docs site reads, the
 // generated-file note, then the body.
 func page(title, description, body string) string {
-	return "---\ntitle: " + title + "\ndescription: " + description + "\n---\n\n" + referenceNote + "\n\n" +
+	return "---\ntitle: " + yamlScalar(title) + "\ndescription: " + yamlScalar(description) + "\n---\n\n" + referenceNote + "\n\n" +
 		strings.TrimLeft(body, "\n")
+}
+
+// yamlScalar quotes a frontmatter value when YAML would misread it plain,
+// such as one with ": " in it.
+func yamlScalar(s string) string {
+	if !strings.ContainsAny(s, ":#\"'") {
+		return s
+	}
+	return strconv.Quote(s)
 }
 
 // table renders a Markdown table. Cells are escaped for one table row.

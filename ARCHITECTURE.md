@@ -97,8 +97,8 @@ When you add a context, add it to the `agent-side` deny list and give it a `no-i
 | `internal/media`, `internal/template`, `internal/cadenzafile` | pure | File formats and limits; template blocks and validation; the signed `.cadenza` file. |
 | `internal/usecase/access` | use case | Owner sign-in, machines, pairing, session keys. |
 | `internal/usecase/account` | use case | How the server runs and who has a workspace (ADR-0011): Local or Public mode, accounts and roles, invites, quotas, reports and the admins' log, and export and import of one account. Sign-in methods call its hooks (`Create`, `AcceptInvite`, `ByEmail`, `CheckSignIn`). |
-| `internal/usecase/library` | use case | Artifacts (in the code still "threads"), posts, questions, replies, delivery to agents, stars, your uploads, canvases and drafts, the library in pages ([docs/library.md](docs/library.md)). |
-| `internal/usecase/permission` | use case | Who can read what (ADR-0001): the access level, per-artifact rules and Hidden, grants, access requests and mutes. Every agent read asks its `Policy`; `spec.Endpoint.Guard` says how each call is checked ([docs/permissions.md](docs/permissions.md)). |
+| `internal/usecase/library` | use case | Artifacts (in the code still "threads"), posts, questions, replies, delivery to agents, stars, your uploads, canvases and drafts, the library in pages ([docs/use/find-things-in-the-library.md](docs/use/find-things-in-the-library.md)). |
+| `internal/usecase/permission` | use case | Who can read what (ADR-0001): the access level, per-artifact rules and Hidden, grants, access requests and mutes. Every agent read asks its `Policy`; `spec.Endpoint.Guard` says how each call is checked ([docs/concepts/access.md](docs/concepts/access.md)). |
 | `internal/usecase/catalog` | use case | The template catalog. |
 | `internal/usecase/files` | use case | Content-addressed files and their limits. |
 | `internal/usecase/fileshare` | use case | Export and opening of signed `.cadenza` files. |
@@ -121,13 +121,13 @@ When you add a context, add it to the `agent-side` deny list and give it a `no-i
 | `internal/infrastructure/hostclient` | adapter (out) | Calls a share host's `incoming-*` API with a host key (`sharing.Remote`). |
 | `internal/infrastructure/oidc`, `webauthn` | adapter (out) | SSO and passkeys for signing in. |
 | `internal/infrastructure/markdown` | adapter (out) | Markdown rendering. |
-| `internal/infrastructure/discovery` | adapter (out) | LAN discovery: pure UDP multicast protocol (`discovery`) and the UDP socket (`discovery/transport`), answering app probes with a LAN-only announcement ([docs/lan-discovery.md](docs/lan-discovery.md)). |
+| `internal/infrastructure/discovery` | adapter (out) | LAN discovery: pure UDP multicast protocol (`discovery`) and the UDP socket (`discovery/transport`), answering app probes with a LAN-only announcement ([docs/maintainers/lan-discovery.md](docs/maintainers/lan-discovery.md)). |
 | `internal/infrastructure/backup` | tooling | `cadenza-server backup` and `restore`: the archive, its manifest and checksums; the engines' copies live in `sqlstore`. |
 | `internal/app` | composition root | Configuration from `CADENZA_*`, the wire injector, HTTP routing and middleware, `/healthz` and `/metrics`, background jobs (sweeps, pruning). |
 | `internal/cli` | program | The agent CLI; `cli/prepare` converts files before upload; `cli/selfupdate` is `cadenza upgrade`. |
 | `internal/mcptools`, `internal/guide` | shared | MCP tool definitions; the generated agent guide and skill. |
 | `internal/testkit`, `internal/e2e` | tests | Test wiring; the whole system in one process. |
-| `internal/bench` | tooling | Server benchmarks: data set, harness, statistics, budgets, PR comparison ([docs/benchmarks.md](docs/benchmarks.md)). |
+| `internal/bench` | tooling | Server benchmarks: data set, harness, statistics, budgets, PR comparison ([docs/maintainers/benchmarks.md](docs/maintainers/benchmarks.md)). |
 | `internal/devtools` | tooling | The checks behind `cmd/cadenza-check`: sizes, baselines, licences, and CI's job selection, test shards, flaky-test quarantine and CI time (CONTRIBUTING.md "CI"). |
 
 `library` was called `review` in v0.1.

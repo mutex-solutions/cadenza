@@ -94,4 +94,7 @@ func TestTableCellsStayOnOneRow(t *testing.T) {
 	if got := code("a`b"); got != "`` a`b ``" {
 		t.Errorf("code = %q", got)
 	}
+	if got := yamlScalar("The guide: commands"); got != `"The guide: commands"` || yamlScalar("Plain") != "Plain" {
+		t.Errorf("yamlScalar = %q", got)
+	}
 }
