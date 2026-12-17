@@ -1,6 +1,7 @@
 # Cadenza
 
-**Your coding agents show you their work and ask you questions. You answer from your phone or laptop.**
+**Open artifacts for every agent.** Open-source and self-hosted: one inbox where your agents publish and you review,
+from any device.
 
 [![CI](https://github.com/mutex-solutions/cadenza/actions/workflows/ci.yml/badge.svg)](https://github.com/mutex-solutions/cadenza/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/mutex-solutions/cadenza)](https://github.com/mutex-solutions/cadenza/releases/latest)
