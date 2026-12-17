@@ -1,9 +1,5 @@
 package library
 
-// RetentionChoices are the ways to keep archived artifacts, in days; 0
-// keeps them for good (Settings, Data).
-var RetentionChoices = []int{0, 30, 90}
-
 // DeleteGraceDays is how long a deleted artifact's posts, replies and files
 // stay before they are removed for good (ADR-0017).
 const DeleteGraceDays = 7

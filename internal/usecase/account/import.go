@@ -35,22 +35,18 @@ type budget struct {
 // Import adds an export to the account (R75): its files first, then its rows
 // in one transaction. Rows keep their ids, so the same export can't be
 // imported twice into one server; machines and sessions come as names only.
-func (s *Service) Import(ctx context.Context, owner kernel.OwnerID, ra io.ReaderAt, size int64) (ImportOutput, error) {
+// expected, when set, is the account the caller meant to import into; an
+// import whose session now belongs to another account is refused, since it
+// replaces that account's settings.
+func (s *Service) Import(ctx context.Context, owner, expected kernel.OwnerID, ra io.ReaderAt, size int64) (ImportOutput, error) {
+	if expected != "" && expected != owner {
+		return ImportOutput{}, kernel.Conflict("this import was meant for another account than the one signed in now").
+			WithFix("check which account you are signed in to, then choose the file again")
+	}
 	if s.d.Archive == nil || s.d.Blobs == nil || s.d.Sweeper == nil {
 		return ImportOutput{}, kernel.Unavailable("import is not available on this server")
 	}
-	zr, err := zip.NewReader(ra, size)
-	if err != nil {
-		return ImportOutput{}, kernel.Invalid("this is not a Cadenza export (not a ZIP file)")
-	}
-	if err := readManifest(zr); err != nil {
-		return ImportOutput{}, err
-	}
-	tables, err := readTables(zr)
-	if err != nil {
-		return ImportOutput{}, err
-	}
-	blobs, err := fileEntries(zr)
+	tables, blobs, err := readExport(ra, size)
 	if err != nil {
 		return ImportOutput{}, err
 	}
@@ -82,6 +78,32 @@ func (s *Service) Import(ctx context.Context, owner kernel.OwnerID, ra io.Reader
 	return ImportOutput{Artifacts: len(rowsOf(tables, "threads")), Files: len(rowsOf(tables, "files"))}, nil
 }
 
+// readExport reads an export's tables and file entries, refusing one whose
+// manifest counts differ from what it holds or whose settings a settings
+// change would refuse.
+func readExport(ra io.ReaderAt, size int64) ([]Table, map[string]*zip.File, error) {
+	zr, err := zip.NewReader(ra, size)
+	if err != nil {
+		return nil, nil, kernel.Invalid("this is not a Cadenza export (not a ZIP file)")
+	}
+	man, err := readManifest(zr)
+	if err != nil {
+		return nil, nil, err
+	}
+	tables, err := readTables(zr)
+	if err != nil {
+		return nil, nil, err
+	}
+	blobs, err := fileEntries(zr)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := checkCounts(man, tables, blobs); err != nil {
+		return nil, nil, err
+	}
+	return tables, blobs, checkSettings(tables)
+}
+
 func blobHashes(blobs map[string]*zip.File) []string {
 	out := make([]string, 0, len(blobs))
 	for sha := range blobs {
@@ -90,20 +112,20 @@ func blobHashes(blobs map[string]*zip.File) []string {
 	return out
 }
 
-func readManifest(zr *zip.Reader) error {
+func readManifest(zr *zip.Reader) (Manifest, error) {
 	f, err := zr.Open(manifestName)
 	if err != nil {
-		return kernel.Invalid("this is not a Cadenza export (no manifest.json)")
+		return Manifest{}, kernel.Invalid("this is not a Cadenza export (no manifest.json)")
 	}
 	defer f.Close()
 	var m Manifest
 	if err := json.NewDecoder(io.LimitReader(f, 1<<20)).Decode(&m); err != nil || m.Format != FormatName {
-		return kernel.Invalid("this is not a Cadenza export")
+		return Manifest{}, kernel.Invalid("this is not a Cadenza export")
 	}
 	if m.Version > FormatVersion {
-		return kernel.Invalid("this export comes from a newer Cadenza (format %d)", m.Version).WithFix("upgrade this server first")
+		return Manifest{}, kernel.Invalid("this export comes from a newer Cadenza (format %d)", m.Version).WithFix("upgrade this server first")
 	}
-	return nil
+	return m, nil
 }
 
 // readTables reads every tables/<name>.jsonl, in the order they are stored.

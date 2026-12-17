@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
@@ -68,9 +68,8 @@ func (s *Service) Retention(ctx context.Context, owner kernel.OwnerID) (Retentio
 
 // SetRetention sets how long archived artifacts are kept.
 func (s *Service) SetRetention(ctx context.Context, owner kernel.OwnerID, days int) (RetentionSetting, error) {
-	if !slices.Contains(RetentionChoices, days) {
-		return RetentionSetting{}, kernel.Invalid("keep archived artifacts for %d days is not a choice", days).
-			WithFix("use 0 (keep them), 30 or 90")
+	if err := librarydomain.CheckRetention(days); err != nil {
+		return RetentionSetting{}, err
 	}
 	if err := s.store.SetRetention(ctx, owner, days, s.clock.Now()); err != nil {
 		return RetentionSetting{}, err

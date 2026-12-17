@@ -176,6 +176,15 @@ type AdminLog struct {
 	Items []AdminAction `json:"items"`
 }
 
+// ImportQuery is the query string of POST /v1/account/import.
+type ImportQuery struct {
+	// Account is the id (owner_id from /v1/me) of the account the import is
+	// meant for. When it names another account than the caller's, the import
+	// is refused and nothing changes: the session changed after the file was
+	// chosen, for example by signing in as someone else in another tab.
+	Account string `json:"account,omitempty"`
+}
+
 // ImportOutput says what an import added.
 type ImportOutput struct {
 	Artifacts int `json:"artifacts"`

@@ -199,6 +199,6 @@ func (a *API) importAccount(w http.ResponseWriter, r *http.Request, p *accessdom
 	if err != nil {
 		return kernel.Invalid("reading the upload failed, or it is larger than 4 GB")
 	}
-	out, err := a.d.Accounts.Import(r.Context(), p.Owner, tmp, n)
+	out, err := a.d.Accounts.Import(r.Context(), p.Owner, kernel.OwnerID(r.URL.Query().Get("account")), tmp, n)
 	return reply(w, specmap.ImportOutputToSpec(out), err)
 }
