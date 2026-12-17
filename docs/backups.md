@@ -1,6 +1,6 @@
 # Backups
 
-This page moved to [Backups and restore](self-host/backups-and-restore.md). Older links point to the sections below.
+This page moved. Read [Backups and restore](self-host/backups-and-restore.md); older links point to the sections below.
 
 ## What to back up
 

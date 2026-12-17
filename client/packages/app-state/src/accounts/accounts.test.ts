@@ -59,7 +59,7 @@ describe("accounts", () => {
     const client = createClient({ fetch: s.fetch, csrf: () => "from-cookie" });
     const file = new Blob(["zip"], { type: "application/zip" });
     await expect(importExport(client, file)).resolves.toEqual({ artifacts: 2, files: 1 });
-    const { url, init } = s.seen.at(-1)!; // eslint-disable-line @typescript-eslint/no-non-null-assertion -- the fake recorded the call just made
+    const { url, init } = s.seen.at(-1)!;
     expect(url).toBe("/v1/account/import");
     expect(init.method).toBe("POST");
     expect(init.body).toBe(file);
@@ -73,7 +73,7 @@ describe("accounts", () => {
     const s = server(imported);
     const client = createClient({ baseUrl: "https://cadenza-api.example.com", fetch: s.fetch, csrf: () => undefined });
     await importExport(client, new Blob(["zip"]));
-    const { url, init } = s.seen.at(-1)!; // eslint-disable-line @typescript-eslint/no-non-null-assertion -- the fake recorded the call just made
+    const { url, init } = s.seen.at(-1)!;
     expect(url).toBe("https://cadenza-api.example.com/v1/account/import");
     expect(init.credentials).toBe("include");
     expect((init.headers as Record<string, string>)["X-Cadenza-CSRF"]).toBe("learned");

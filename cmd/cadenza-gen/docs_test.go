@@ -78,31 +78,38 @@ func docProblems(text string) []string {
 	// JSON examples are data (a template's example may quote an old command), not commands to run.
 	commands := jsonBlock.ReplaceAllString(text, "")
 	for _, m := range docCommand.FindAllStringSubmatch(commands, -1) {
-		cmd, ok := spec.LookupCommand(m[1])
-		if !ok {
-			// "help", and the server's log line "cadenza server listening".
-			if m[1] != "help" && m[1] != "server" {
-				problems = append(problems, fmt.Sprintf("cadenza %s is not a command", m[1]))
-			}
-			continue
-		}
-		// A post example with arguments must give its title, or it fails when run.
-		if cmd.Name == "post" && strings.Contains(m[2], "--") && !strings.Contains(m[2], "--title") {
-			problems = append(problems, fmt.Sprintf("cadenza post%s has no --title, which post needs", strings.TrimRight(m[2], " ")))
-		}
-		for _, f := range docFlag.FindAllStringSubmatch(m[2], -1) {
-			known := slices.ContainsFunc(cmd.Flags, func(x spec.Flag) bool { return x.Name == f[1] }) ||
-				slices.ContainsFunc(spec.GlobalFlags, func(x spec.Flag) bool { return x.Name == f[1] }) || f[1] == "help"
-			if !known {
-				problems = append(problems, fmt.Sprintf("cadenza %s has no flag --%s", cmd.Name, f[1]))
-			}
-		}
+		problems = append(problems, commandUseProblems(m[1], m[2])...)
 	}
 	for _, v := range docVariable.FindAllString(text, -1) {
 		known := slices.ContainsFunc(app.EnvVars, func(x app.EnvVar) bool { return x.Name == v }) ||
 			slices.ContainsFunc(spec.CLIEnv, func(x spec.EnvVar) bool { return x.Name == v }) || slices.Contains(installerVars, v)
 		if !known && !slices.Contains(problems, v+" is not a variable the server or the CLI reads") {
 			problems = append(problems, v+" is not a variable the server or the CLI reads")
+		}
+	}
+	return problems
+}
+
+// commandUseProblems checks one `cadenza <name> <args>` a page shows.
+func commandUseProblems(name, args string) []string {
+	cmd, ok := spec.LookupCommand(name)
+	if !ok {
+		// "help", and the server's log line "cadenza server listening".
+		if name == "help" || name == "server" {
+			return nil
+		}
+		return []string{fmt.Sprintf("cadenza %s is not a command", name)}
+	}
+	var problems []string
+	// A post example with arguments must give its title, or it fails when run.
+	if cmd.Name == "post" && strings.Contains(args, "--") && !strings.Contains(args, "--title") {
+		problems = append(problems, fmt.Sprintf("cadenza post%s has no --title, which post needs", strings.TrimRight(args, " ")))
+	}
+	for _, f := range docFlag.FindAllStringSubmatch(args, -1) {
+		known := slices.ContainsFunc(cmd.Flags, func(x spec.Flag) bool { return x.Name == f[1] }) ||
+			slices.ContainsFunc(spec.GlobalFlags, func(x spec.Flag) bool { return x.Name == f[1] }) || f[1] == "help"
+		if !known {
+			problems = append(problems, fmt.Sprintf("cadenza %s has no flag --%s", cmd.Name, f[1]))
 		}
 	}
 	return problems

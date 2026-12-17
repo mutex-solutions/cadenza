@@ -159,6 +159,17 @@ function credentialsFor(baseUrl: string, token?: ClientOptions["token"]): Reques
   return baseUrl ? "include" : "same-origin";
 }
 
+/** What one call may pass: path params, a JSON body, a query and an abort signal. */
+interface CallParts {
+  params?: Record<string, string>;
+  body?: unknown;
+  query?: object;
+  signal?: AbortSignal;
+}
+
+/** One request as sent: the body already encoded, with its content type. */
+type RequestParts = Omit<CallParts, "body"> & { body?: BodyInit; contentType?: string };
+
 export function createClient(opts: ClientOptions = {}): Client {
   const baseUrl = (opts.baseUrl ?? "").replace(/\/+$/, "");
   const doFetch = opts.fetch ?? ((input: RequestInfo | URL, init?: RequestInit) => globalThis.fetch(input, init));
@@ -190,20 +201,12 @@ export function createClient(opts: ClientOptions = {}): Client {
   };
 
   async function call<N extends EndpointName>(name: N, ...args: CallArgs<N>): Promise<Output<N>> {
-    const o = (args[0] ?? {}) as {
-      params?: Record<string, string>;
-      body?: unknown;
-      query?: object;
-      signal?: AbortSignal;
-    };
+    const o = (args[0] ?? {}) as CallParts;
     const json = endpoints[name].method !== "GET" && o.body !== undefined;
     return request(name, { ...o, body: json ? JSON.stringify(o.body) : undefined, contentType: json ? "application/json" : undefined });
   }
 
-  async function request<N extends EndpointName>(
-    name: N,
-    o: { params?: Record<string, string>; query?: object; signal?: AbortSignal; body?: BodyInit; contentType?: string },
-  ): Promise<Output<N>> {
+  async function request<N extends EndpointName>(name: N, o: RequestParts): Promise<Output<N>> {
     const ep = endpoints[name];
     const headers: Record<string, string> = { Accept: "application/json", ...authHeaders() };
     const body = o.body;
