@@ -7,6 +7,9 @@ type Settings struct {
 	Version   string
 	Database  string // "sqlite:<path>" or "postgres://…"
 	PublicURL string
+	// WebURL is where people open the web app: PublicURL unless the web app
+	// has its own origin (split mode). Passkeys belong to its host.
+	WebURL string
 	// Addr is the listen address (CADENZA_ADDR), used for announced LAN URLs.
 	Addr string
 	// Discovery advertises this server on the local network (CADENZA_DISCOVERY).

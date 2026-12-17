@@ -35,8 +35,16 @@ func (s *Server) crossOrigin(next http.Handler) http.Handler {
 }
 
 func (c *crossOrigin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if !apiPath(r.URL.Path) {
+		c.next.ServeHTTP(w, r)
+		return
+	}
+	// The answer depends on Origin, also when there is none: a file an <img>
+	// loaded (no Origin, no CORS headers) and cached must not be reused for
+	// the web app's fetch of the same address, which needs them.
+	w.Header().Add("Vary", "Origin")
 	o := r.Header.Get("Origin")
-	if o == "" || o == c.own || !apiPath(r.URL.Path) {
+	if o == "" || o == c.own {
 		c.next.ServeHTTP(w, r)
 		return
 	}
@@ -51,7 +59,6 @@ func (c *crossOrigin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
 	h.Set("Access-Control-Allow-Origin", o)
 	h.Set("Access-Control-Allow-Credentials", "true")
-	h.Add("Vary", "Origin")
 	if r.Method == http.MethodOptions && r.Header.Get("Access-Control-Request-Method") != "" {
 		h.Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE")
 		h.Set("Access-Control-Allow-Headers", "Content-Type, Authorization, Last-Event-ID, "+spec.HeaderRequestID+

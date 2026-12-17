@@ -192,8 +192,8 @@ func errVerifyLinkUsed() error {
 }
 
 func (s *Signin) sendVerifyEmail(ctx context.Context, addr, token string) error {
-	link := s.d.BaseURL + EmailVerifyPath + "#token=" + token
-	return s.d.Mailer.Send(ctx, Mail{To: addr, Subject: "Verify your email for Cadenza", Text: emailVerifyText(addr, link, s.d.BaseURL)})
+	link := s.d.WebURL + EmailVerifyPath + "#token=" + token
+	return s.d.Mailer.Send(ctx, Mail{To: addr, Subject: "Verify your email for Cadenza", Text: emailVerifyText(addr, link, s.d.WebURL)})
 }
 
 func emailVerifyText(addr, link, server string) string {

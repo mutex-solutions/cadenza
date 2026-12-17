@@ -117,7 +117,9 @@ var EnvVars = []EnvVar{
 			"Share hosts are otherwise reached only on public addresses. Never in production."},
 
 	{Name: "CADENZA_WEB_URL", Shown: "`CADENZA_PUBLIC_URL`", Mode: InAnyMode, Group: GroupHosted,
-		About: "Where people open the web app. Another origin than the public URL serves the web app and the API on separate domains."},
+		About: "Where people open the web app. Another origin than the public URL serves the web app and the API on separate domains. " +
+			"Passkeys belong to this host (their relying party ID), not to the API's or the parent domain's: changing it later makes every passkey unusable. " +
+			"Emailed sign-in links open here; serve the phone apps' `/.well-known/` files from this host too."},
 	{Name: "CADENZA_CORS_ORIGINS", Mode: InAnyMode, Group: GroupHosted,
 		About: "More web origins allowed to call the API from a browser, comma-separated, such as preview deploys."},
 	{Name: "CADENZA_TERMS_URL", Mode: InPublicMode, Group: GroupHosted,

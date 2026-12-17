@@ -30,8 +30,12 @@ type SigninDeps struct {
 	Passkeys Passkeys
 	Mailer   Mailer
 	SSO      SSO
-	// BaseURL is the server's public address, for links and the SSO redirect.
+	// BaseURL is the server's public address, for the SSO redirect and apps.
 	BaseURL string
+	// WebURL is where people open the web app, for emailed links; empty
+	// means BaseURL. It differs when the web app has its own origin (split
+	// mode), so a link opens the web app without a detour through the API.
+	WebURL string
 	// AllowHTTPIssuer accepts an SSO provider without TLS (local trials only).
 	AllowHTTPIssuer bool
 	// Gate refuses a suspended account (package account); nil lets everyone in.
@@ -58,6 +62,9 @@ type Signin struct {
 
 // NewSignin returns the sign-in use cases over their ports.
 func NewSignin(d SigninDeps) *Signin {
+	if d.WebURL == "" {
+		d.WebURL = d.BaseURL
+	}
 	return &Signin{d: d, tries: newAttempts(d.Clock), graces: newRefreshGraces()}
 }
 
