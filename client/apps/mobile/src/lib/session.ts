@@ -4,8 +4,3 @@ export interface SecureStoreLike {
   setItemAsync(key: string, value: string): Promise<void>;
   deleteItemAsync(key: string): Promise<void>;
 }
-
-/** Where a v0.1 phone kept its one server, token and push device; read once to move them into the sources (sourceStore.ts). */
-export const TOKEN_KEY = "cadenza.token";
-export const SERVER_KEY = "cadenza.server";
-export const DEVICE_KEY = "cadenza.device";

@@ -84,7 +84,20 @@ app with your own Firebase/Expo project uses only services you own.
   for signed builds (request it from Apple and add it to the provisioning
   profile). Most emulators cannot pass multicast, so check the list on a real
   phone on the same Wi-Fi as a server.
-- The login token is kept in Android's secure storage (`expo-secure-store`).
+- Sign-ins (each source's tokens and push registration) and small preferences
+  are kept in the secure store (`expo-secure-store`: the Keychain on iOS,
+  Keystore-backed storage on Android). Every key is listed in
+  `src/lib/storeKeys.ts`; a test fails on a secure-store write that uses any
+  other key.
+- Deleting the app signs you out, on iOS too. iOS keeps Keychain items after
+  an app is deleted, so on launch the app checks a "has run since install"
+  marker kept in iOS user defaults, which deleting the app does clear. With no
+  marker it deletes every key in `storeKeys.ts` (and each source's keys),
+  sets the marker, and opens on the Welcome (`src/lib/freshInstall.ts`). An
+  update keeps the marker and everything else. The first launch of the first
+  build with this check also counts as fresh on iOS (no marker yet), so an
+  iPhone updated from an earlier build signs in once more. Android clears the
+  secure store with the app's data on uninstall, so it skips the check.
 - While the app is open it checks for changes every 5 seconds; when it's
   closed, notifications take over (only in a build configured for push, as
   above).

@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { addSource } from "@cadenza/app-state";
-import { DEVICE_KEY, SERVER_KEY, TOKEN_KEY, type SecureStoreLike } from "./session";
-import { createSourceStore, SOURCES_KEY } from "./sourceStore";
+import type { SecureStoreLike } from "./session";
+import { createSourceStore } from "./sourceStore";
+import { STORE_KEYS } from "./storeKeys";
+
+const { sources: SOURCES_KEY, legacyServer: SERVER_KEY, legacyToken: TOKEN_KEY, legacyDevice: DEVICE_KEY } = STORE_KEYS;
 
 function memStore(init: Record<string, string> = {}): SecureStoreLike & { data: Map<string, string> } {
   const data = new Map(Object.entries(init));

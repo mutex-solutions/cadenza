@@ -1,9 +1,10 @@
 /** Whether the person chose "Do it later" on the Welcome, kept on this phone so it doesn't show again. */
 import { useCallback, useEffect, useState } from "react";
 import { loadChoice, saveChoice } from "../lib/prefs";
+import { STORE_KEYS } from "../lib/storeKeys";
 import { secureStore } from "../native/secureStore";
 
-const KEY = "cadenza.welcome";
+const KEY = STORE_KEYS.welcome;
 const CHOICES = ["show", "later"] as const;
 
 /** [later, chooseLater]: later is undefined while it loads. */

@@ -1,7 +1,8 @@
 import { addSource, parseSources, serializeSources, type Source, type Tokens } from "@cadenza/app-state";
 import type { PushRoute } from "./push";
 import type { DeviceRegistration } from "./pushRegistration";
-import { DEVICE_KEY, SERVER_KEY, TOKEN_KEY, type SecureStoreLike } from "./session";
+import type { SecureStoreLike } from "./session";
+import { STORE_KEYS, deviceKey, tokenKey } from "./storeKeys";
 
 /**
  * How the phone is signed in to one source (R51): a browser sign-in's
@@ -10,15 +11,8 @@ import { DEVICE_KEY, SERVER_KEY, TOKEN_KEY, type SecureStoreLike } from "./sessi
  */
 export type SourceToken = ({ kind: "app" } & Tokens) | { kind: "password"; token: string; deviceId?: string };
 
-/** @internal Exported for its tests. */
-export const SOURCES_KEY = "cadenza.sources";
-const tokenKey = (id: string) => `cadenza.token.${keyPart(id)}`;
-const deviceKey = (id: string) => `cadenza.device.${keyPart(id)}`;
-
-/** Secure-store keys allow only letters, digits, ".", "-" and "_". */
-function keyPart(id: string): string {
-  return id.replace(/[^A-Za-z0-9._-]/g, "_");
-}
+const SOURCES_KEY = STORE_KEYS.sources;
+const { legacyServer: SERVER_KEY, legacyToken: TOKEN_KEY, legacyDevice: DEVICE_KEY } = STORE_KEYS;
 
 /** What the phone remembers: the sources and how it is signed in to each. */
 export interface SavedSources {

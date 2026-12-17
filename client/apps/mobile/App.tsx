@@ -6,6 +6,7 @@ import * as WebBrowser from "expo-web-browser";
 import { Home } from "./src/app/Home";
 import { ShellContext, useShell, type Shell } from "./src/app/shell";
 import { useIncoming } from "./src/app/useIncoming";
+import { useInstallCheck } from "./src/app/useInstallCheck";
 import { useLinkOpener } from "./src/app/useLinkOpener";
 import { useSources } from "./src/app/useSources";
 import { useWelcomeChoice } from "./src/app/useWelcomeChoice";
@@ -17,6 +18,7 @@ import { navReducer, sourceForNotification } from "./src/lib/nav";
 import { relayServerOf, type DeviceRegistration } from "./src/lib/pushRegistration";
 import { createSourceStore } from "./src/lib/sourceStore";
 import { useAppearance } from "./src/native/appearance";
+import { installMarker } from "./src/native/installMarker";
 import { secureStore } from "./src/native/secureStore";
 import { AppearanceContext, useTheme } from "./src/theme";
 import { Toast } from "./src/ui/Toast";
@@ -27,6 +29,12 @@ const sourceStore = createSourceStore(secureStore);
 const TOAST_MS = 5000;
 
 export default function App() {
+  // A reinstall on iOS finds the old install's Keychain: clear it before anything reads it.
+  const checked = useInstallCheck(secureStore, installMarker);
+  return checked ? <Checked /> : null;
+}
+
+function Checked() {
   const [appearance, setAppearance] = useAppearance();
   return (
     <SafeAreaProvider>
@@ -143,10 +151,12 @@ function Screens(props: { stack: ReturnType<typeof navReducer>; later: boolean; 
     const s = await sources.add(url, token);
     toast(`Signed in to ${s.name}`);
     if (top.name === "add-source" || top.name === "welcome") nav({ type: "pop" });
+    // From the first-run Welcome (maybe shown over Settings after the last source was removed): the library.
+    else nav({ type: "reset", screen: { name: "library" } });
   };
   // First run: the Welcome, until a source is added or the person chooses Do it later.
   // A link that opened the app pushes its own screen over it.
-  if (list.length === 0 && !props.later && top.name === "library") {
+  if (list.length === 0 && !props.later && top.name !== "add-source" && top.name !== "welcome") {
     return <SignInScreen welcome onDone={addSource} onLater={props.onLater} />;
   }
   switch (top.name) {
