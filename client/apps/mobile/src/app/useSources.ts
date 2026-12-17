@@ -7,6 +7,7 @@ import {
   orderSources,
   removeSource,
   renameSource,
+  sourceId,
   type LibraryFilter,
   type Source,
 } from "@cadenza/app-state";
@@ -78,7 +79,8 @@ export function useSources(store: SourceStore): Sources {
     library,
     async add(url, token) {
       const current = saved?.sources ?? [];
-      const existing = current.find((s) => s.url === url);
+      // By id: the hosted service is the same source on its web and API hosts.
+      const existing = current.find((s) => s.id === sourceId(url));
       const added = existing ? { ok: true as const, list: current, source: existing } : addSource(current, url, Date.now());
       if (!added.ok) throw new Error(added.error);
       tokens.current[added.source.id] = token;

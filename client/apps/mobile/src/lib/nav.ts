@@ -1,3 +1,5 @@
+import { sourceId } from "@cadenza/app-state";
+
 /** The app's screens. An artifact is named by its source (ADR-0022) and id. */
 export type Screen =
   | { name: "library" }
@@ -82,13 +84,9 @@ export function sourceForNotification<T extends { id: string; url: string }>(
   relayServers: ReadonlyMap<string, string>,
 ): T | undefined {
   if (target.origin) {
-    return sources.find((s) => {
-      try {
-        return new URL(s.url).origin === target.origin;
-      } catch {
-        return false;
-      }
-    });
+    // By source id, so the hosted service matches on its web or its API host.
+    const id = sourceId(target.origin);
+    return sources.find((s) => sourceId(s.url) === id);
   }
   if (target.server) return sources.find((s) => relayServers.get(s.id) === target.server);
   return sources[0];

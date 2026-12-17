@@ -1,4 +1,4 @@
-import type { Source } from "@cadenza/app-state";
+import { sourceApiUrl, type Source } from "@cadenza/app-state";
 import { createClient, memoryStorage, SyncEngine, type Client } from "@cadenza/app-transport";
 import { FileUrlCache } from "../lib/fileUrls";
 import { sourceAuth } from "../lib/sourceAuth";
@@ -30,15 +30,17 @@ export interface ConnectDeps {
 
 /** connect builds one source's client, change feed and file links. */
 export function connect(source: Source, d: ConnectDeps): SourceConn {
+  // The hosted service answers on its API host, not the web address the source is known by.
+  const api = sourceApiUrl(source.url);
   const auth = sourceAuth({
-    origin: source.url,
+    origin: api,
     get: () => d.token(source.id),
     save: (t) => d.saveToken(source.id, t),
     fetch: (input, init) => globalThis.fetch(input, init),
     now: Date.now,
   });
   const client = createClient({
-    baseUrl: source.url,
+    baseUrl: api,
     token: auth.token,
     fetch: auth.fetch,
     onUnauthorized: () => d.onSignedOut(source.id),

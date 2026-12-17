@@ -131,6 +131,12 @@ describe("navigation", () => {
     expect(sourceForNotification([home, work], { id: "t_1", server: "relay-gone" }, servers)).toBeUndefined();
     expect(sourceForNotification([home, work], { id: "t_1" }, servers)).toBe(home);
   });
+  it("finds the hosted source from a notification naming its web or its API host", () => {
+    const hosted = { id: "cadenza.mutex.solutions", url: "https://cadenza.mutex.solutions" };
+    const list = [{ id: "home", url: "https://home.example.com" }, hosted];
+    expect(sourceForNotification(list, { id: "t_1", origin: "https://cadenza.mutex.solutions" }, new Map())).toBe(hosted);
+    expect(sourceForNotification(list, { id: "t_1", origin: "https://cadenza-api.mutex.solutions" }, new Map())).toBe(hosted);
+  });
 });
 
 describe("reading and devices", () => {

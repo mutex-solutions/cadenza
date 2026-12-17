@@ -3,8 +3,19 @@
 // Tokens are not kept here; they live in the phone's secure storage.
 import { checkServerUrl } from "./url.ts";
 
-/** The hosted Cadenza service. */
-export const HOSTED_URL = "https://cadenza.mutex.solutions";
+/**
+ * The hosted Cadenza service (ADR-0020, split): people know it by its web
+ * address, which is also the host of its links (App Links, Universal Links)
+ * and of its passkeys; the app calls the API on its own host.
+ */
+export const HOSTED_LINK_HOST = "cadenza.mutex.solutions";
+/** The hosted service's web address: what the app shows, stores and matches links against. */
+export const HOSTED_URL = `https://${HOSTED_LINK_HOST}`;
+/**
+ * The hosted service's API, where every call from the app goes (through sourceApiUrl).
+ * @internal Exported for its tests.
+ */
+export const HOSTED_API_URL = "https://cadenza-api.mutex.solutions";
 
 /** One account on one server. */
 export interface Source {
@@ -20,11 +31,28 @@ export interface Source {
 
 /** sourceId is the stable id for a server address: its host (and port), lowercase. */
 export function sourceId(url: string): string {
+  let host: string;
   try {
-    return new URL(url).host.toLowerCase();
+    host = new URL(url).host.toLowerCase();
   } catch {
     return url.trim().toLowerCase();
   }
+  // The hosted API's host is the same source as its web host.
+  return host === new URL(HOSTED_API_URL).host ? HOSTED_LINK_HOST : host;
+}
+
+/** sourceUrl is the address a source is stored and shown with: the hosted service by its web address. */
+function sourceUrl(url: string): string {
+  return sourceId(url) === HOSTED_LINK_HOST ? HOSTED_URL : url;
+}
+
+/**
+ * sourceApiUrl is where a source's API answers: the hosted service's API host for
+ * its web address (also for a source saved before the split), else the
+ * source's own address.
+ */
+export function sourceApiUrl(url: string): string {
+  return sourceId(url) === HOSTED_LINK_HOST ? HOSTED_API_URL : url;
 }
 
 /**
@@ -32,7 +60,7 @@ export function sourceId(url: string): string {
  * @internal Exported for its tests.
  */
 export function defaultName(url: string): string {
-  if (sourceId(url) === sourceId(HOSTED_URL)) return "Mutex";
+  if (sourceId(url) === HOSTED_LINK_HOST) return "Mutex";
   const host = sourceId(url).replace(/:\d+$/, "");
   if (/^[\d.]+$/.test(host) || host.startsWith("[")) return host;
   const word = host.replace(/^cadenza\./, "").split(".")[0] ?? host;
@@ -46,9 +74,10 @@ export type AddSourceResult = { ok: true; list: Source[]; source: Source } | { o
 export function addSource(list: Source[], url: string, now: number, name?: string): AddSourceResult {
   const check = checkServerUrl(url);
   if (!check.ok) return { ok: false, error: check.error };
-  const id = sourceId(check.url);
+  const stored = sourceUrl(check.url);
+  const id = sourceId(stored);
   if (list.some((s) => s.id === id)) return { ok: false, error: "That source is already in your list." };
-  const source: Source = { id, name: name?.trim() || defaultName(check.url), url: check.url, addedAt: now };
+  const source: Source = { id, name: name?.trim() || defaultName(stored), url: stored, addedAt: now };
   return { ok: true, list: [...list, source], source };
 }
 
@@ -69,11 +98,11 @@ export function orderSources(list: Source[]): Source[] {
   const byAdded = [...list].sort((a, b) => a.addedAt - b.addedAt);
   const [first, ...rest] = byAdded;
   if (!first) return [];
-  const hosted = sourceId(HOSTED_URL);
+  const hosted = HOSTED_LINK_HOST;
   return [first, ...rest.filter((s) => s.id === hosted), ...rest.filter((s) => s.id !== hosted)];
 }
 
-/** sourceForUrl finds the source a link or address belongs to, by origin. */
+/** sourceForUrl finds the source a link or address belongs to, by origin (the hosted service by either of its hosts). */
 export function sourceForUrl(list: Source[], url: string): Source | undefined {
   const id = sourceId(url);
   return list.find((s) => s.id === id);
@@ -99,5 +128,6 @@ export function parseSources(text: string | null): Source[] {
   } catch {
     return [];
   }
-  return Array.isArray(v) ? v.filter(isSource) : [];
+  // A hosted source saved under its API address is shown and matched by its web address.
+  return Array.isArray(v) ? v.filter(isSource).map((s) => (s.id === HOSTED_LINK_HOST ? { ...s, url: HOSTED_URL } : s)) : [];
 }

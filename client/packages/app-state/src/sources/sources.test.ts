@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  HOSTED_API_URL,
+  HOSTED_LINK_HOST,
   HOSTED_URL,
   addSource,
   defaultName,
@@ -8,6 +10,7 @@ import {
   removeSource,
   renameSource,
   serializeSources,
+  sourceApiUrl,
   sourceForUrl,
   sourceId,
   type Source,
@@ -77,5 +80,40 @@ describe("storage", () => {
   });
   it.each([null, "", "{", "{}", '[{"id":1}]'])("reads %j as nothing", (text) => {
     expect(parseSources(text)).toEqual([]);
+  });
+});
+
+describe("the hosted service (ADR-0020, split)", () => {
+  it("is known by its web address and called at its API host", () => {
+    expect(HOSTED_URL).toBe("https://cadenza.mutex.solutions");
+    expect(HOSTED_API_URL).toBe("https://cadenza-api.mutex.solutions");
+    expect(sourceApiUrl(HOSTED_URL)).toBe(HOSTED_API_URL);
+    expect(sourceApiUrl(HOSTED_API_URL)).toBe(HOSTED_API_URL);
+    expect(sourceApiUrl("https://cadenza.home.lan")).toBe("https://cadenza.home.lan");
+  });
+
+  it("is one source on either host", () => {
+    expect(sourceId(HOSTED_API_URL)).toBe(HOSTED_LINK_HOST);
+    expect(defaultName(HOSTED_API_URL)).toBe("Mutex");
+    const typed = addSource([], "cadenza-api.mutex.solutions", 1);
+    expect(typed.ok && typed.source).toEqual({ id: HOSTED_LINK_HOST, name: "Mutex", url: HOSTED_URL, addedAt: 1 });
+    const added = addSource([], HOSTED_URL, 1);
+    if (!added.ok) throw new Error(added.error);
+    expect(addSource(added.list, HOSTED_API_URL, 2)).toEqual({ ok: false, error: "That source is already in your list." });
+  });
+
+  it("opens links on its web host, and on its API host, in the hosted source", () => {
+    const hosted = src(HOSTED_URL, 1);
+    const list = [src("https://cadenza.home.lan", 0), hosted];
+    expect(sourceForUrl(list, "https://cadenza.mutex.solutions/a/abcd1234")).toBe(hosted);
+    expect(sourceForUrl(list, "https://cadenza.mutex.solutions/s/onboarding")).toBe(hosted);
+    expect(sourceForUrl(list, "https://cadenza-api.mutex.solutions/p/pub12345")).toBe(hosted);
+  });
+
+  it("keeps a source saved before the split, and shows one saved by its API address by the web address", () => {
+    const before = [{ id: HOSTED_LINK_HOST, name: "Mutex", url: HOSTED_URL, addedAt: 1 }];
+    expect(parseSources(serializeSources(before))).toEqual(before);
+    const byApi = [{ id: HOSTED_LINK_HOST, name: "Work", url: HOSTED_API_URL, addedAt: 1 }];
+    expect(parseSources(serializeSources(byApi))).toEqual([{ id: HOSTED_LINK_HOST, name: "Work", url: HOSTED_URL, addedAt: 1 }]);
   });
 });

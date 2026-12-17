@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { HOSTED_URL, type Source } from "@cadenza/app-state";
+import { HOSTED_LINK_HOST, HOSTED_URL, type Source } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { useShell } from "../../app/shell";
 import { errorText } from "../../context";
@@ -19,7 +19,7 @@ export function SourcesScreen(props: { onAdd: (url?: string) => void }) {
   const { colors } = useTheme();
   const { sources, nav, toast } = useShell();
   const list = sources.list ?? [];
-  const hasHosted = list.some((s) => s.url === HOSTED_URL);
+  const hasHosted = list.some((s) => s.id === HOSTED_LINK_HOST);
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <ScreenBar title={S.sources.title} onBack={() => nav({ type: "pop" })} />
@@ -29,7 +29,7 @@ export function SourcesScreen(props: { onAdd: (url?: string) => void }) {
         ))}
         <View style={styles.row}>
           <CardButton label={S.sources.add} primary onPress={() => props.onAdd()} />
-          {!hasHosted ? <CardButton label="cadenza.mutex.solutions" onPress={() => props.onAdd(HOSTED_URL)} /> : null}
+          {!hasHosted ? <CardButton label={HOSTED_LINK_HOST} onPress={() => props.onAdd(HOSTED_URL)} /> : null}
         </View>
       </ScrollView>
     </View>
