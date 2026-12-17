@@ -62,7 +62,7 @@ func testOwnerChangeRaces(t *testing.T, s Store) {
 			return firstErr(stillUnpublished(th), renamed(th))
 		}},
 		{"archive, rename", func(lib *library.Service, id string) error {
-			return lib.SetThreadStatus(ctx, owner, id, librarydomain.ThreadArchived)
+			return lib.SetThreadStatus(ctx, owner, id, library.ThreadStatusInput{Status: librarydomain.ThreadArchived})
 		}, rename, func(th *library.Thread) error {
 			if th.Status != librarydomain.ThreadArchived {
 				return fmt.Errorf("status %q", th.Status)

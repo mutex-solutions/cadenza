@@ -2,6 +2,7 @@ package access
 
 import (
 	"context"
+	"net/netip"
 	"strings"
 	"time"
 
@@ -25,6 +26,9 @@ type Service struct {
 	setupHash string
 	// guesses counts each account's wrong pairing and device codes.
 	guesses *attempts
+	// listed counts the pairings each private address put in the waiting
+	// list within one pairing lifetime.
+	listed *attempts
 	// mints shares one key mint across concurrent callers for one session.
 	mints *mintGroups
 }
@@ -35,6 +39,8 @@ type Service struct {
 type Gate interface {
 	Suspended(owner kernel.OwnerID) bool
 	Role(ctx context.Context, owner kernel.OwnerID) (string, error)
+	// Public reports whether the server is in Public mode.
+	Public() bool
 }
 
 // UseGate makes every credential of a suspended account stop working.
@@ -67,7 +73,7 @@ func (s *Service) person(ctx context.Context, owner kernel.OwnerID) (*accessdoma
 
 // NewService returns the access service over its ports.
 func NewService(store Store, clock kernel.Clock, pub Publisher) *Service {
-	return &Service{store: store, clock: clock, pub: pub, guesses: newAttempts(clock), mints: newMintGroups()}
+	return &Service{store: store, clock: clock, pub: pub, guesses: newAttempts(clock), listed: newAttempts(clock), mints: newMintGroups()}
 }
 
 // HasOwner reports whether first-run setup is done.
@@ -243,19 +249,80 @@ func (s *Service) touchMachine(ctx context.Context, m *accessdomain.Machine) err
 }
 
 // PairStart begins pairing. The code is shown to the person at the machine;
-// the secret stays with the CLI and proves it started this pairing.
-func (s *Service) PairStart(ctx context.Context, hostname string) (PairStartOutput, error) {
+// the secret stays with the CLI and proves it started this pairing. Only
+// pairings from a private origin appear in the one-click waiting list, at
+// most listedPerSource per address per pairing lifetime, so one host on the
+// network cannot push the real machine off the list. Others still pair when
+// their code is typed in.
+func (s *Service) PairStart(ctx context.Context, hostname string, origin PairOrigin) (PairStartOutput, error) {
 	hostname = clip(strings.TrimSpace(hostname), 64)
+	privateOrigin := origin.Private && s.listPairingFrom(origin.Addr)
 	secret := kernel.NewSecret("")
 	now := s.clock.Now()
 	p := &accessdomain.Pairing{
 		ID: kernel.NewID("pr"), Code: accessdomain.NewPairingCode(), SecretHash: kernel.HashSecret(secret),
-		Hostname: hostname, Status: accessdomain.PairingPending, CreatedAt: now, ExpiresAt: now.Add(accessdomain.PairingTTL),
+		Hostname: hostname, Status: accessdomain.PairingPending, PrivateOrigin: privateOrigin,
+		CreatedAt: now, ExpiresAt: now.Add(accessdomain.PairingTTL),
 	}
 	if err := s.store.CreatePairing(ctx, p); err != nil {
 		return PairStartOutput{}, err
 	}
 	return PairStartOutput{PairID: p.ID, Code: p.Code, Secret: secret, Expires: kernel.Millis(p.ExpiresAt)}, nil
+}
+
+// listedPerSource caps the waiting-list rows one address can add per
+// pairing lifetime (attemptWindow equals accessdomain.PairingTTL).
+const listedPerSource = 3
+
+// listPairingFrom counts one waiting-list row for addr, or reports false once
+// addr has used its share.
+func (s *Service) listPairingFrom(addr string) bool {
+	key := "pair-listed:" + sourceKey(addr)
+	if s.listed.over(key, listedPerSource) {
+		return false
+	}
+	s.listed.add(key)
+	return true
+}
+
+// sourceKey groups an address with its neighbours: IPv6 hosts pick any
+// address in their /64, so the whole /64 counts as one source.
+func sourceKey(addr string) string {
+	ip, err := netip.ParseAddr(addr)
+	if err != nil {
+		return addr
+	}
+	ip = ip.Unmap()
+	if ip.Is4() {
+		return ip.String()
+	}
+	return netip.PrefixFrom(ip, 64).Masked().String()
+}
+
+// PendingPairings lists the machines waiting for approval whose codes have
+// not expired and whose pairing started on the local network. Public mode has
+// no "on this network" list. This is the only place pairing codes are read in
+// bulk; they never go on the local network.
+func (s *Service) PendingPairings(ctx context.Context) (PendingPairingList, error) {
+	if s.gate != nil && s.gate.Public() {
+		return PendingPairingList{Pending: make([]PendingPairing, 0)}, nil
+	}
+	rows, err := s.store.ListPendingPairings(ctx, s.clock.Now())
+	if err != nil {
+		return PendingPairingList{}, err
+	}
+	out := PendingPairingList{Pending: make([]PendingPairing, 0, len(rows))}
+	for _, p := range rows {
+		// A pending pairing stores one suggested name in Hostname; Name carries
+		// it too until approval sets the final machine name.
+		name := p.MachineName
+		if name == "" {
+			name = p.Hostname
+		}
+		out.Pending = append(out.Pending, PendingPairing{ID: p.ID, Code: p.Code, Name: name, Hostname: p.Hostname,
+			ExpiresAt: kernel.Millis(p.ExpiresAt)})
+	}
+	return out, nil
 }
 
 // PairApprove is the owner accepting a code typed into the app.

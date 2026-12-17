@@ -5,7 +5,9 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/adapters/specmap"
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+	"github.com/mutex-solutions/cadenza/internal/pkg/privatesource"
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 )
 
 // pairingRoutes pair a machine and mint session keys.
@@ -16,7 +18,10 @@ func (a *API) pairingRoutes() map[string]handler {
 			if err := decode(r, &in); err != nil {
 				return err
 			}
-			out, err := a.d.Access.PairStart(r.Context(), in.Hostname)
+			// The cap key is the peer, or the client a trusted proxy names; never
+			// a forwarding header the client wrote itself.
+			origin := access.PairOrigin{Private: privatesource.Request(r), Addr: clientIP(r, a.d.TrustedProxies)}
+			out, err := a.d.Access.PairStart(r.Context(), in.Hostname, origin)
 			if err != nil {
 				return err
 			}
@@ -47,6 +52,9 @@ func (a *API) pairingRoutes() map[string]handler {
 				return err
 			}
 			return ok(w, specmap.PairApproveOutputToSpec(out))
+		},
+		"discover-pending": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
+			return respond(w)(specmap.Result(specmap.PendingPairingListToSpec)(a.d.Access.PendingPairings(r.Context())))
 		},
 		"session-key": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			var in spec.SessionKeyInput

@@ -18,8 +18,8 @@ type disableDuringSnapshot struct {
 	on func() error
 }
 
-func (a *disableDuringSnapshot) Snapshot(ctx context.Context, owner kernel.OwnerID, id string) (library.Snapshot, error) {
-	snap, err := a.Artifacts.Snapshot(ctx, owner, id)
+func (a *disableDuringSnapshot) Snapshot(ctx context.Context, owner kernel.OwnerID, id string, version int) (library.Snapshot, error) {
+	snap, err := a.Artifacts.Snapshot(ctx, owner, id, version)
 	if err == nil {
 		err = a.on()
 	}

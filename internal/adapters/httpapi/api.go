@@ -325,7 +325,7 @@ func writeErr(w http.ResponseWriter, log *slog.Logger, err error) {
 	// The request id was set on the response before the handler ran
 	// (internal/adapters/observe); it lets someone match the error to the logs.
 	id := w.Header().Get(spec.HeaderRequestID)
-	body := spec.Error{Error: spec.ErrorBody{Kind: string(ke.Kind), Message: ke.Msg, Fix: ke.Fix, RequestID: id}}
+	body := spec.Error{Error: spec.ErrorBody{Kind: string(ke.Kind), Message: ke.Msg, Fix: ke.Fix, RequestID: id, ArtifactID: ke.ArtifactID}}
 	if ke.Kind == kernel.KindInternal {
 		log.Error("internal error", "error", err, "request_id", id)
 		body.Error.Message = "something went wrong on the server"

@@ -15,6 +15,8 @@ export interface SourceConn {
   /** Thread data and the change feed (polling: React Native has no EventSource). */
   sync: SyncEngine;
   files: FileUrlCache;
+  /** The server's id for this phone when it was approved in Local mode, if known. */
+  trustedDeviceId?: string;
 }
 
 export interface ConnectDeps {
@@ -49,5 +51,7 @@ export function connect(source: Source, d: ConnectDeps): SourceConn {
     onEvent: () => d.onChange(source.id),
   });
   const files = new FileUrlCache((sha256) => client.call("file-url", { params: { sha256 } }));
-  return { source, signedIn: d.token(source.id) !== null, client, sync, files };
+  const token = d.token(source.id);
+  const trustedDeviceId = token?.kind === "password" ? token.deviceId : undefined;
+  return { source, signedIn: token !== null, client, sync, files, trustedDeviceId };
 }

@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { GROUP_OPTIONS, looksLikeLink, type GroupBy } from "@cadenza/app-state";
+import { S } from "@cadenza/strings";
 import { MONO, useTheme } from "../../theme";
 
 /**
@@ -23,9 +24,9 @@ export function SearchBox(props: {
           testID="search"
           value={props.value}
           onChangeText={props.onChange}
-          placeholder="Find an artifact"
+          placeholder={S.library.search}
           placeholderTextColor={colors.muted}
-          accessibilityLabel="Find an artifact"
+          accessibilityLabel={S.library.search}
           autoCapitalize="none"
           autoCorrect={false}
           returnKeyType="search"
@@ -34,7 +35,7 @@ export function SearchBox(props: {
         />
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Group by: ${group}`}
+          accessibilityLabel={`${S.library.groupBy}: ${group}`}
           onPress={props.onGroup}
           style={({ pressed }) => [styles.group, { borderColor: colors.line, backgroundColor: pressed ? colors.surface : colors.sheet }]}
         >
@@ -61,6 +62,6 @@ const styles = StyleSheet.create({
   input: { flex: 1, minHeight: 48, borderWidth: 1, borderRadius: 4, paddingHorizontal: 12, fontFamily: MONO, fontSize: 15 },
   group: { minHeight: 48, borderWidth: 1, borderRadius: 4, paddingHorizontal: 12, justifyContent: "center" },
   groupText: { fontFamily: MONO, fontSize: 13 },
-  linkRow: { minHeight: 40, justifyContent: "center" },
+  linkRow: { minHeight: 44, justifyContent: "center" },
   link: { fontFamily: MONO, fontSize: 14, fontWeight: "700" },
 });

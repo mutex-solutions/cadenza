@@ -54,6 +54,48 @@ describe("reading an artifact", () => {
     expect(within(tabs).getByRole("tab", { name: "Round 2" }).getAttribute("aria-selected")).toBe("true");
   });
 
+  it("shares the round on screen, not only the latest", async () => {
+    const v = threadView("t1");
+    const p1 = v.posts[0]!;
+    const { f } = openArtifact(
+      { ...v, thread: { ...v.thread, posts: 2 }, posts: [p1, { ...p1, id: "p_2", seq: 2, title: "Second", attachments: [] }] },
+      {
+        "GET /v1/share-hosts": () => ({
+          body: {
+            hosts: [
+              { id: "h1", name: "Mutex", url: "https://mutex.test", agents_may_publish: true, publishes: true, copies: [], created_at: 0 },
+            ],
+          },
+        }),
+        "GET /v1/artifacts/t1/copies": () => ({ body: { copies: [] } }),
+        "POST /v1/artifacts/t1/copies": () => ({
+          body: {
+            id: "sc1",
+            artifact_id: "t1",
+            title: "Thread t1",
+            audience: "public",
+            host: "Mutex",
+            link: "https://mutex.test/p/x",
+            version: 1,
+            behind: 0,
+            sync: "manual",
+            state: "public",
+            created_at: 0,
+            updated_at: 0,
+          },
+        }),
+      },
+    );
+    await screen.findByRole("tablist", { name: "Rounds" });
+    key("[");
+    key("s");
+    const dialog = await screen.findByRole("dialog", { name: "Share" });
+    expect(within(dialog).getByText("Sharing version 1 of 2")).toBeTruthy();
+    expect((within(dialog).getByRole("checkbox", { name: /Keep in sync/ }) as HTMLInputElement).disabled).toBe(true);
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Publish a copy" }));
+    await waitFor(() => expect(f.of("POST", "/v1/artifacts/t1/copies")[0]?.body).toMatchObject({ host_id: "h1", version: 1 }));
+  });
+
   it("says a missing artifact is not found", async () => {
     openArtifact(undefined, {
       "GET /v1/threads/t1": () => ({ status: 404, body: { error: { kind: "not_found", message: "no such artifact" } } }),
@@ -168,7 +210,7 @@ describe("reviews", () => {
     const { f } = openArtifact(review(), { "POST /v1/questions/q_r/answer": () => ({ body: { reply: "r_1" } }) });
     await screen.findByRole("region", { name: "Claude Code wants your OK" });
     key("a");
-    await waitFor(() => expect(f.of("POST", "/v1/questions/q_r/answer")[0]?.body).toEqual({ verdict: "approve" }));
+    await waitFor(() => expect(f.of("POST", "/v1/questions/q_r/answer")[0]?.body).toEqual({ verdict: "approve", post_id: "p_1" }));
     expect(await screen.findByText("Approved. Sent to Claude Code")).toBeTruthy();
   });
 
@@ -182,9 +224,60 @@ describe("reviews", () => {
     fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "Keep the old copy" } });
     fireEvent.click(send);
     await waitFor(() =>
-      expect(f.of("POST", "/v1/questions/q_r/answer")[0]?.body).toEqual({ verdict: "request_changes", text: "Keep the old copy" }),
+      expect(f.of("POST", "/v1/questions/q_r/answer")[0]?.body).toEqual({
+        verdict: "request_changes",
+        text: "Keep the old copy",
+        post_id: "p_1",
+      }),
     );
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("sends the viewed post id when the review question has none", async () => {
+    const view = threadView("t1", {
+      questions: [question("q_r", { review: true, choices: undefined, text_html: "<p>Turn it on?</p>", post_id: undefined })],
+    });
+    const { f } = openArtifact(view, { "POST /v1/questions/q_r/answer": () => ({ body: { reply: "r_1" } }) });
+    await screen.findByRole("region", { name: "Claude Code wants your OK" });
+    key("a");
+    await waitFor(() => expect(f.of("POST", "/v1/questions/q_r/answer")[0]?.body).toEqual({ verdict: "approve", post_id: "p_1" }));
+  });
+
+  it("disables sending a change request when a newer round arrives", async () => {
+    const base = review();
+    const p1 = base.posts[0]!;
+    const next = { ...base, posts: [p1, { ...p1, id: "p_2", seq: 2, title: "Second", attachments: [] }] };
+    const { f, services, update } = openArtifact(base);
+    const card = await screen.findByRole("region", { name: "Claude Code wants your OK" });
+    fireEvent.click(within(card).getByRole("button", { name: "Ask for changes" }));
+    const dialog = screen.getByRole("dialog", { name: "What should change?" });
+    const box = within(dialog).getByRole("textbox");
+    fireEvent.change(box, { target: { value: "Keep the old copy" } });
+    update(next);
+    await act(async () => {
+      await services.sync.refreshThread("t1");
+    });
+    const send = within(dialog).getByRole("button", { name: "Send" }) as HTMLButtonElement;
+    expect(send.disabled).toBe(true);
+    fireEvent.keyDown(box, { key: "Enter", ctrlKey: true });
+    fireEvent.click(send);
+    expect(f.of("POST", "/v1/questions/q_r/answer")).toHaveLength(0);
+    expect(await screen.findByText(/A new round arrived/)).toBeTruthy();
+  });
+
+  it("disables verdicts and allows dismissing a review for an older round", async () => {
+    const base = review();
+    const p1 = base.posts[0]!;
+    const view = { ...base, posts: [p1, { ...p1, id: "p_2", seq: 2, title: "Second", attachments: [] }] };
+    const { f } = openArtifact(view, { "POST /v1/questions/q_r/dismiss": ok });
+    const card = await screen.findByRole("region", { name: "Claude Code wants your OK" });
+    expect(within(card).getByRole("status").textContent).toContain("A new round arrived");
+    expect((within(card).getByRole("button", { name: "Approve" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(card).getByRole("button", { name: "Ask for changes" }) as HTMLButtonElement).disabled).toBe(true);
+    key("a");
+    expect(f.of("POST", "/v1/questions/q_r/answer")).toHaveLength(0);
+    fireEvent.click(within(card).getByRole("button", { name: "Dismiss" }));
+    await waitFor(() => expect(f.of("POST", "/v1/questions/q_r/dismiss")).toHaveLength(1));
   });
 
   it("keeps what you wrote when asking for changes fails, and sends it on retry", async () => {

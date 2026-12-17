@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, jest } from "@jest/globals";
+import { useState } from "react";
+import { Pressable, Text } from "react-native";
 import { fireEvent, screen } from "@testing-library/react-native";
 import { uploadFiles } from "@cadenza/app-transport";
-import type { Spot, ThreadView } from "@cadenza/app-transport/api";
+import type { ThreadView } from "@cadenza/app-transport/api";
 import { pickPhotos } from "../../../native/photos";
 import { aQuestion, aReply, aView, fakeClient, renderInApp } from "../../../test/artifact";
 import { ReplyPanel } from "./ReplyPanel";
@@ -12,10 +14,10 @@ jest.mock("../../../native/photos", () => ({ pickPhotos: jest.fn() }));
 const upload = jest.mocked(uploadFiles);
 const pick = jest.mocked(pickPhotos);
 
-function setup(view: ThreadView, spot: { postId: string; spot: Spot } | null = null) {
+function setup(view: ThreadView) {
   const client = fakeClient({ answer: () => ({ reply: "r9" }), dismiss: () => ({}), "add-reply": () => ({}) });
-  const props = { onClose: jest.fn(), onPickSpot: jest.fn(), onClearSpot: jest.fn(), onSent: jest.fn() };
-  return { client, props, ui: <ReplyPanel view={view} visible spot={spot} {...props} /> };
+  const props = { onClose: jest.fn(), onSent: jest.fn() };
+  return { client, props, ui: <ReplyPanel view={view} visible {...props} /> };
 }
 
 const btn = (name: string) => screen.getByRole("button", { name });
@@ -28,17 +30,7 @@ beforeEach(() => {
 
 describe("ReplyPanel", () => {
   it("is hidden until visible", async () => {
-    await renderInApp(
-      <ReplyPanel
-        view={aView()}
-        visible={false}
-        spot={null}
-        onClose={jest.fn()}
-        onPickSpot={jest.fn()}
-        onClearSpot={jest.fn()}
-        onSent={jest.fn()}
-      />,
-    );
+    await renderInApp(<ReplyPanel view={aView()} visible={false} onClose={jest.fn()} onSent={jest.fn()} />, {});
     expect(screen.queryByRole("header", { name: "Reply" })).toBeNull();
   });
   it("Close closes it", async () => {
@@ -55,42 +47,91 @@ describe("ReplyPanel", () => {
     await fireEvent.changeText(screen.getByLabelText("Your note"), " Ship it ");
     await fireEvent.press(btn("Send note"));
     expect(s.client.call).toHaveBeenCalledWith("add-reply", {
-      body: { post_id: "p1", kind: "note", text: "Ship it", verdict: undefined, spot: undefined, files: undefined },
+      body: { post_id: "p1", kind: "note", text: "Ship it", files: undefined },
     });
     expect(s.props.onSent).toHaveBeenCalledTimes(1);
-    expect(s.props.onClearSpot).toHaveBeenCalledTimes(1);
     expect(screen.getByLabelText("Your note").props.value).toBe("");
   });
-  it("Approve and Request changes send verdicts", async () => {
-    const s = setup(aView());
+  it("answers an open review with the verdict path, through the answer call", async () => {
+    const q = aQuestion({ review: true, choices: undefined, post_id: "p1" });
+    const s = setup(aView({ questions: [q] }));
     await renderInApp(s.ui, s);
+    expect(btn("Ask for changes")).toBeTruthy();
     await fireEvent.press(btn("Approve"));
-    expect(s.client.call).toHaveBeenLastCalledWith("add-reply", {
-      body: expect.objectContaining({ kind: "verdict", verdict: "approve" }),
+    expect(s.client.call).toHaveBeenCalledWith("answer", {
+      params: { id: "q1" },
+      body: { verdict: "approve", post_id: "p1" },
     });
-    await fireEvent.press(btn("Request changes"));
-    expect(s.client.call).toHaveBeenLastCalledWith("add-reply", {
-      body: expect.objectContaining({ kind: "verdict", verdict: "request_changes" }),
+    await fireEvent.press(btn("Ask for changes"));
+    expect(btn("Send").props.accessibilityState.disabled).toBe(true);
+    await fireEvent.changeText(screen.getByLabelText("What should change"), "Use the new copy");
+    await fireEvent.press(btn("Send"));
+    expect(s.client.call).toHaveBeenLastCalledWith("answer", {
+      params: { id: "q1" },
+      body: { verdict: "request_changes", text: "Use the new copy", post_id: "p1" },
     });
   });
-  it("Pin to a spot asks to pick on the post", async () => {
-    const s = setup(aView());
-    await renderInApp(s.ui, s);
-    await fireEvent.press(btn("Pin to a spot"));
-    expect(s.props.onPickSpot).toHaveBeenCalledWith("p1");
-  });
-  it("with a picked spot, describes it and sends a pinned comment there", async () => {
-    const spot: Spot = { attachment: 0, line: 12, side: "new" };
-    const s = setup(aView(), { postId: "p1", spot });
-    await renderInApp(s.ui, s);
-    expect(screen.getByText("Pinned to attachment 1 · line 12 (new)")).toBeTruthy();
-    await fireEvent.changeText(screen.getByLabelText("Your note"), "Off by one");
-    await fireEvent.press(btn("Send comment"));
+  it("keeps the post selected when the panel opened if a new round arrives while it is open", async () => {
+    function Harness({ first, next }: { first: ThreadView; next: ThreadView }) {
+      const [view, setView] = useState(first);
+      return (
+        <>
+          <ReplyPanel view={view} visible onClose={() => undefined} onSent={() => undefined} />
+          <Pressable testID="arrive" onPress={() => setView(next)}>
+            <Text>Arrive</Text>
+          </Pressable>
+        </>
+      );
+    }
+    const first = aView({ posts: [{ id: "p1", seq: 1, title: "First draft", summary_html: "", attachments: [], created_at: 1 }] });
+    const next = aView({
+      posts: [
+        { id: "p1", seq: 1, title: "First draft", summary_html: "", attachments: [], created_at: 1 },
+        { id: "p2", seq: 2, title: "Second round", summary_html: "", attachments: [], created_at: 2 },
+      ],
+    });
+    const s = setup(first);
+    await renderInApp(<Harness first={first} next={next} />, { client: s.client });
+    expect(screen.getByText("About round 1: First draft")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("arrive"));
+    expect(screen.getByText(/A new round arrived/)).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText("Your note"), "For round 1");
+    await fireEvent.press(btn("Send note"));
     expect(s.client.call).toHaveBeenCalledWith("add-reply", {
-      body: { post_id: "p1", kind: "comment", text: "Off by one", verdict: undefined, spot, files: undefined },
+      body: expect.objectContaining({ post_id: "p1", kind: "note", text: "For round 1" }),
     });
-    await fireEvent.press(btn("Remove pin"));
-    expect(s.props.onClearSpot).toHaveBeenCalledTimes(2);
+  });
+  it("disables a stale review's verdicts when a new round arrives while the panel is open", async () => {
+    function Harness({ first, next }: { first: ThreadView; next: ThreadView }) {
+      const [view, setView] = useState(first);
+      return (
+        <>
+          <ReplyPanel view={view} visible onClose={() => undefined} onSent={() => undefined} />
+          <Pressable testID="arrive" onPress={() => setView(next)}>
+            <Text>Arrive</Text>
+          </Pressable>
+        </>
+      );
+    }
+    const q = aQuestion({ review: true, choices: undefined, post_id: "p1" });
+    const first = aView({
+      questions: [q],
+      posts: [{ id: "p1", seq: 1, title: "First draft", summary_html: "", attachments: [], created_at: 1 }],
+    });
+    const next = aView({
+      questions: [q],
+      posts: [
+        { id: "p1", seq: 1, title: "First draft", summary_html: "", attachments: [], created_at: 1 },
+        { id: "p2", seq: 2, title: "Second round", summary_html: "", attachments: [], created_at: 2 },
+      ],
+    });
+    const s = setup(first);
+    await renderInApp(<Harness first={first} next={next} />, { client: s.client });
+    await fireEvent.press(screen.getByTestId("arrive"));
+    expect(screen.getAllByText(/A new round arrived/).length).toBeGreaterThan(0);
+    expect(screen.getByRole("button", { name: "Approve" }).props.accessibilityState.disabled).toBe(true);
+    await fireEvent.press(screen.getByRole("button", { name: "Approve" }));
+    expect(s.client.call).not.toHaveBeenCalledWith("answer", expect.anything());
   });
   it("adds photos and uploads them with the note", async () => {
     const photo = { data: new Blob(["img"]), name: "p.webp", type: "image/webp" };
@@ -115,7 +156,7 @@ describe("ReplyPanel", () => {
     expect(pick).toHaveBeenCalledWith("camera");
     expect(await screen.findByText("Camera access is off")).toBeTruthy();
   });
-  it("answers an open question with a choice, or dismisses it", async () => {
+  it("answers an ordinary open question with a choice, or dismisses it", async () => {
     const s = setup(aView({ questions: [aQuestion(), aQuestion({ id: "q2", status: "answered", text_html: "Old?" })] }));
     await renderInApp(s.ui, s);
     expect(screen.getByText("The agent is waiting for this")).toBeTruthy();

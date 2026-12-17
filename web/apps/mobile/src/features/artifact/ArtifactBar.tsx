@@ -1,6 +1,7 @@
 import { useState } from "react";
 import * as Clipboard from "expo-clipboard";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { S } from "@cadenza/strings";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
@@ -18,7 +19,7 @@ export function ArtifactBar(props: {
   view: ThreadView | undefined;
   onBack: () => void;
   sidebar?: { shown: boolean; toggle: () => void; needsYou: number };
-  onComment: () => void;
+  onReply: () => void;
   onChanged: () => void;
 }) {
   const { colors } = useTheme();
@@ -64,7 +65,7 @@ export function ArtifactBar(props: {
       <View style={styles.fill} />
       <IconButton glyph="⋯" label="More" onPress={() => setMenu(true)} testID="artifact-more" />
       <Sheet visible={menu && !!t} title={t?.title || "Untitled"} onClose={() => setMenu(false)}>
-        <SheetItem label="Comment on a block" onPress={run(props.onComment)} />
+        <SheetItem label={S.menu.reply} onPress={run(props.onReply)} />
         <SheetItem label="Who can read this" onPress={run(() => t && setAccess(t.id))} />
         <SheetItem
           label="Star"

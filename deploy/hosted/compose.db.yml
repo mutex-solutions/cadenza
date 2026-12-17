@@ -1,0 +1,11 @@
+# Optional layer for running Postgres on the same VM instead of managed
+# Postgres. It makes POSTGRES_PASSWORD required when this file is used:
+#
+#   POSTGRES_PASSWORD=... docker compose -f compose.yml -f compose.db.yml --profile db up -d
+#
+# Also point CADENZA_DATABASE in cadenza.env at postgres:5432 (see
+# cadenza.env.example). Back up daily with `cadenza-server backup`.
+services:
+  postgres:
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}

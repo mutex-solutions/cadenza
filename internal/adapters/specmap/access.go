@@ -67,6 +67,18 @@ func PairPollOutputToSpec(v access.PairPollOutput) spec.PairPollOutput {
 	return spec.PairPollOutput(v)
 }
 
+// PendingPairingToSpec converts the use case's PendingPairing to the contract's.
+func PendingPairingToSpec(v access.PendingPairing) spec.PendingPairing {
+	return spec.PendingPairing(v)
+}
+
+// PendingPairingListToSpec converts the use case's PendingPairingList to the contract's.
+func PendingPairingListToSpec(v access.PendingPairingList) spec.PendingPairingList {
+	return spec.PendingPairingList{
+		Pending: mapSlice(v.Pending, PendingPairingToSpec),
+	}
+}
+
 // PairStartOutputToSpec converts the use case's PairStartOutput to the contract's.
 func PairStartOutputToSpec(v access.PairStartOutput) spec.PairStartOutput {
 	return spec.PairStartOutput(v)

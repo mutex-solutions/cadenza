@@ -12,6 +12,9 @@ import (
 // Repo is the storage sharing needs. Get* methods return a kernel NotFound
 // error when nothing matches.
 type Repo interface {
+	// LockOwner serializes count-then-insert limits for one account in this
+	// transaction (Postgres advisory lock; a no-op on SQLite).
+	LockOwner(ctx context.Context, owner kernel.OwnerID) error
 	HostRepo
 	CopyRepo
 	PeopleRepo

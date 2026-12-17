@@ -1,6 +1,6 @@
 -- The agent's done summary on a thread (cadenza done --summary), and files
 -- whose bytes still need deleting after a purge. Keep in step with
--- schema/postgres/0021_additional_fixes.sql.
+-- schema/sqlite/0022_additional_fixes.sql.
 
 ALTER TABLE threads ADD COLUMN summary TEXT NOT NULL DEFAULT '';
 

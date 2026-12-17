@@ -118,6 +118,11 @@ func (s *Service) askIn(ctx context.Context, r Repo, rec *recorder, a Actor, g *
 	if !created {
 		adopted = t.Adopt(a)
 	}
+	if in.Review && in.PostID != "" {
+		if err := s.requireAskPost(ctx, r, a.Owner, t, in.PostID); err != nil {
+			return AskOutput{}, err
+		}
+	}
 	t.Touch(now)
 	if err := s.saveThread(ctx, r, rec, a, t, created); err != nil {
 		return AskOutput{}, err
@@ -134,6 +139,11 @@ func (s *Service) askIn(ctx context.Context, r Repo, rec *recorder, a Actor, g *
 	}
 	if err := s.replace(ctx, r, rec, a, replaced, q); err != nil {
 		return AskOutput{}, err
+	}
+	if q.Review {
+		if err := s.closeEarlierReviews(ctx, r, rec, a, t, earlierReviews{replacement: q, now: now}); err != nil {
+			return AskOutput{}, err
+		}
 	}
 	return AskOutput{QuestionID: q.ID, ThreadID: t.ID, URL: s.threadURL(t.ID)}, nil
 }

@@ -8,7 +8,7 @@ import { RowMenuSheet } from "./RowMenuSheet";
 jest.mock("expo-clipboard", () => ({ setStringAsync: jest.fn(async () => true) }));
 
 function actions() {
-  return { star: jest.fn(), share: jest.fn(), access: jest.fn(), toast: jest.fn() };
+  return { star: jest.fn(), copyLink: jest.fn(), access: jest.fn(), toast: jest.fn() };
 }
 
 describe("RowMenuSheet", () => {
@@ -26,15 +26,15 @@ describe("RowMenuSheet", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(a.star).toHaveBeenCalledWith(item, true);
   });
-  it("unstars a starred item; Share and Who can read pass the item", async () => {
+  it("unstars a starred item; Copy link and Who can read pass the item", async () => {
     const a = actions();
     const item = libItem("a1", { starred: true, title: "" });
     await render(<RowMenuSheet item={item} actions={a} onClose={() => undefined} />, { wrapper: SafeArea });
     expect(screen.getByRole("header", { name: "Untitled" })).toBeTruthy();
     await fireEvent.press(screen.getByRole("menuitem", { name: "Unstar" }));
     expect(a.star).toHaveBeenCalledWith(item, false);
-    await fireEvent.press(screen.getByRole("menuitem", { name: "Share…" }));
-    expect(a.share).toHaveBeenCalledWith(item);
+    await fireEvent.press(screen.getByRole("menuitem", { name: "Copy link (only you can open it)" }));
+    expect(a.copyLink).toHaveBeenCalledWith(item);
     await fireEvent.press(screen.getByRole("menuitem", { name: "Who can read" }));
     expect(a.access).toHaveBeenCalledWith(item);
   });

@@ -67,6 +67,13 @@ describe("SettingsStore", () => {
     expect(s.getState().loaded).toBe(true);
   });
 
+  it("loads the pairings waiting for approval", async () => {
+    const waiting = [{ id: "pr_1", code: "KQ7-4XM", name: "vm-03", hostname: "vm-03", expires_at: 9e12 }];
+    const { s, f } = store({ "GET /v1/discover/pending": () => ({ body: { pending: waiting } }) });
+    expect(await s.pendingPairings()).toEqual(waiting);
+    expect(f.calls.filter((c) => c.url === "/v1/discover/pending")).toHaveLength(1);
+  });
+
   it("sends each change to its endpoint", async () => {
     const { s, f } = store({
       "POST /v1/machines/m1/rename": () => ({}),

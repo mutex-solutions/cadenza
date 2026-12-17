@@ -10,7 +10,7 @@ import (
 // Question is an agent asking the owner. Lifecycle (plan §9):
 //
 //	open ──(owner answers)──► answered
-//	open ──(agent asks a newer one)──► replaced
+//	open ──(agent asks a newer one or posts a new round)──► replaced
 //	open ──(owner dismisses)──► dismissed
 type Question struct {
 	ID          string

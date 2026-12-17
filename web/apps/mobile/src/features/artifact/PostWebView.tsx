@@ -1,4 +1,4 @@
-import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Linking, ScrollView, StyleSheet, Text, View } from "react-native";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import type { ShouldStartLoadRequest } from "react-native-webview/lib/WebViewTypes";
@@ -16,21 +16,14 @@ const Web = WebView<{}>;
 // eslint-disable-next-line @typescript-eslint/no-empty-object-type -- see above
 type Web = WebView<{}>;
 
-export interface PostWebViewHandle {
-  /** Asks the owner to tap a spot on a post. */
-  pick(postId: string): void;
-  cancelPick(): void;
-}
-
 interface Props {
   serverUrl: string;
   posts: HostPost[];
   /** Comment markers per post id. */
   markers: Record<string, HostMarker[]>;
   resolveFile: (sha256: string) => Promise<string>;
-  onSpot: (postId: string, spot: Spot | null) => void;
+  onSpot?: (postId: string, spot: Spot | null) => void;
   onMarker?: (id: string) => void;
-  ref?: Ref<PostWebViewHandle>;
 }
 
 /** Is this navigation the host page itself (allowed), rather than a link (opened outside)? */
@@ -68,11 +61,6 @@ export function PostWebView(props: Props) {
     for (const [postId, list] of Object.entries(props.markers)) web.current?.injectJavaScript(jsCall("markers", postId, list));
   }, [ready, props.posts, props.markers]);
 
-  useImperativeHandle(props.ref, () => ({
-    pick: (postId) => web.current?.injectJavaScript(jsCall("pick", postId)),
-    cancelPick: () => web.current?.injectJavaScript(jsCall("cancelPick")),
-  }));
-
   function onMessage(e: WebViewMessageEvent) {
     const m = fromHost(e.nativeEvent.data, key);
     if (!m) return;
@@ -90,7 +78,7 @@ export function PostWebView(props: Props) {
         void Linking.openURL(m.url);
         break;
       case "spot":
-        props.onSpot(m.postId, m.spot);
+        props.onSpot?.(m.postId, m.spot);
         break;
       case "marker":
         props.onMarker?.(m.id);

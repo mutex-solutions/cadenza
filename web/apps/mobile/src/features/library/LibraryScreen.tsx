@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import { FlatList, RefreshControl, StyleSheet, Text, View } from "react-native";
-import { sourceEmptyText, isFiltering, type GroupBy, type LibraryFilter, type LibraryRow } from "@cadenza/app-state";
+import { sourceEmptyText, isFiltering, type LibraryFilter, type LibraryRow } from "@cadenza/app-state";
+import { S } from "@cadenza/strings";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { useLibrary, useShell } from "../../app/shell";
 import { MONO, useTheme } from "../../theme";
@@ -13,6 +14,7 @@ import { PullStatus } from "./PullStatus";
 import { RowHeading } from "./RowHeading";
 import { RowMenuSheet, type RowMenuActions } from "./RowMenuSheet";
 import { SearchBox } from "./SearchBox";
+import { useGroupByPref } from "./useGroupByPref";
 import { useLibraryView } from "./useLibraryView";
 
 /** What the library asks of the screen around it. */
@@ -24,8 +26,8 @@ export interface LibraryScreenProps {
   onOpen: (source: string, id: string) => void;
   onOpenLink: (text: string) => void;
   onSignIn: (sourceId: string) => void;
-  /** Share… and Who can read from a row's menu. */
-  menu: { share: (source: string, id: string) => void; access: (source: string, id: string) => void };
+  /** Copy link and Who can read from a row's menu. */
+  menu: { copyLink: (source: string, id: string) => void; access: (source: string, id: string) => void };
 }
 
 /** The library (plan §5.1): every source merged, the filter line, pull to refresh, long-press for a row's menu. */
@@ -33,7 +35,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
   const { colors } = useTheme();
   const { sources, toast } = useShell();
   const state = useLibrary();
-  const [groupBy, setGroupBy] = useState<GroupBy>("machine");
+  const [groupBy, setGroupBy] = useGroupByPref();
   const [sheet, setSheet] = useState<"filter" | "group" | null>(null);
   const [menuItem, setMenuItem] = useState<{ source: string; item: LibraryItem } | null>(null);
   const setFilter = useCallback((f: LibraryFilter) => void sources.library.setFilter(f), [sources.library]);
@@ -59,12 +61,10 @@ export function LibraryScreen(props: LibraryScreenProps) {
     [props, state.libs, view.now],
   );
 
-  const empty = isFiltering(state.filter)
-    ? sourceEmptyText(state.filter, view.names)
-    : "Nothing here yet. What your agents show you appears here.";
+  const empty = isFiltering(state.filter) ? sourceEmptyText(state.filter, view.names) : S.library.empty;
   const src = menuItem?.source ?? "";
   const actions: RowMenuActions = {
-    share: (it) => props.menu.share(src, it.id),
+    copyLink: (it) => props.menu.copyLink(src, it.id),
     access: (it) => props.menu.access(src, it.id),
     star: (it, on) => {
       if (it.author !== "shared" && !it.shared_url) void sources.library.star(src, it.id, on);
@@ -113,7 +113,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
         }
         onEndReached={() => state.libs.forEach((l) => void sources.library.loadMore(l.source.id))}
         onEndReachedThreshold={0.5}
-        ListFooterComponent={<Text style={[styles.foot, { color: colors.muted }]}>Cadenza · a product of Mutex Solutions</Text>}
+        ListFooterComponent={<Text style={[styles.foot, { color: colors.muted }]}>{S.app.footer}</Text>}
       />
       <FilterSheet
         visible={sheet === "filter"}

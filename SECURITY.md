@@ -21,6 +21,20 @@ it serves (`CADENZA_MIN_CLI_VERSION`, `CADENZA_MIN_APP_VERSION`); see [RELEASING
 - **Machines** are paired once with a short code the owner types into the app. A machine key can only create
   session keys for that machine. Removing a machine stops its keys at once and ends the access given to it and its
   sessions.
+- **LAN discovery** (`CADENZA_DISCOVERY`, on by default in Local mode and off in Public mode unless explicitly
+  enabled) is link-local UDP multicast only: TTL 1, datagrams at most 2 KB, validated fields (announces reject
+  unknown fields, bad URLs/userinfo and out-of-range values; probes ignore unknown fields within the size
+  limit), private or loopback source IPs only, and at most one probe reply per source per 500 ms. An
+  announcement carries only the server's host name, mode, private (RFC 1918) LAN URL, stable server id and
+  version — no secrets, content, public addresses or pairing codes. Pending pairing codes are read only over the
+  authenticated owner/admin `GET /v1/discover/pending` call, which returns only pairings started from a private
+  or loopback source (never in Public mode), and the web list is hidden for non-admins and flags duplicate
+  names. Discovery never trusts or approves anything by itself; pairing still needs the owner's click. Set
+  `CADENZA_DISCOVERY=off` to disable it. See [docs/lan-discovery.md](docs/lan-discovery.md).
+- **Private-address checks** (Local mode's "own network only" rule and the pairing origin above) trust the peer
+  address and every forwarding header. A proxy that forwards without adding a header (for example Docker
+  Desktop's userland proxy, where every client shows as `172.17.0.1`) makes every client look private; put a
+  proxy that sets `X-Forwarded-For` in front, or use host networking.
 - **Agent sessions** each get their own key, tied to the agent's session id. Keys expire after 7 days unused and can
   be revoked one by one. Revoking is final: it ends the session's grants and closes its open requests.
 - **What an agent reads** follows the owner's access level (default: everything agents made on its own machine, as

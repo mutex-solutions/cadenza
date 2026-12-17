@@ -1,75 +1,43 @@
-/** The reply form on the latest post: a note, a comment pinned to a spot, or a verdict, with photos. */
-import { useState } from "react";
+/** The reply form on the selected post: a note, with photos. */
 import { Text, TextInput, View } from "react-native";
-import { uploadFiles } from "@cadenza/app-transport";
-import type { Spot } from "@cadenza/app-transport/api";
-import { errorText, useApp } from "../../../context";
+import { S } from "@cadenza/strings";
 import type { Colors } from "../../../theme";
 import { Button } from "../../../ui/Button";
 import { Message } from "../../../ui/Message";
 import { PhotoRow } from "./PhotoRow";
 import { replyStyles as styles } from "./replyStyles";
-import { pinnedSpotText } from "./replyText";
-import { usePhotos } from "./usePhotos";
+import { usePhotoReply } from "./usePhotoReply";
 
 export interface ReplyFormProps {
-  /** The post the reply is about. */
-  postId: string;
-  /** A spot the owner picked for a pinned comment, if any. */
-  spot: { postId: string; spot: Spot } | null;
-  onPickSpot: (postId: string) => void;
-  onClearSpot: () => void;
+  /** The post the note is about, fixed when the panel opened. */
+  post: { id: string; seq: number; title: string };
+  /** True when a newer round arrived after the panel opened. */
+  stale?: boolean;
   onSent: () => void;
   colors: Colors;
 }
 
 export function ReplyForm(props: ReplyFormProps) {
-  const { client } = useApp();
   const { colors } = props;
-  const [text, setText] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const ph = usePhotos();
+  const { text, setText, busy, error, ph, run } = usePhotoReply(props.onSent);
 
-  async function send(kind: "note" | "comment" | "verdict", verdict?: "approve" | "request_changes") {
-    setBusy(true);
-    setError("");
-    try {
-      const files = await uploadFiles(client, ph.photos);
+  const send = () =>
+    run(async (client, files, trimmed) => {
       await client.call("add-reply", {
-        body: {
-          post_id: props.postId,
-          kind,
-          text: text.trim() || undefined,
-          verdict,
-          spot: kind === "comment" ? props.spot?.spot : undefined,
-          files: files.length ? files : undefined,
-        },
+        body: { post_id: props.post.id, kind: "note", text: trimmed || undefined, files: files.length ? files : undefined },
       });
-      setText("");
-      ph.setPhotos([]);
-      props.onClearSpot();
-      props.onSent();
-    } catch (err) {
-      setError(errorText(err));
-    } finally {
-      setBusy(false);
-    }
-  }
+    });
 
   const hasBody = !!text.trim() || ph.photos.length > 0;
   return (
     <View style={[styles.card, { borderColor: colors.line }]}>
-      <Text style={{ color: colors.text, fontWeight: "600" }}>About the latest work</Text>
-      {props.spot ? (
-        <View style={styles.row}>
-          <Text style={{ color: colors.muted, flex: 1 }}>Pinned to {pinnedSpotText(props.spot.spot)}</Text>
-          <Button title="Remove pin" onPress={props.onClearSpot} />
-        </View>
-      ) : null}
+      <Text style={{ color: colors.text, fontWeight: "600" }}>
+        About round {props.post.seq}: {props.post.title || "Untitled"}
+      </Text>
+      {props.stale ? <Message kind="error">{S.artifact.staleNote}</Message> : null}
       <TextInput
         accessibilityLabel="Your note"
-        placeholder={props.spot ? "Your comment on this spot" : "Write a note"}
+        placeholder={S.artifact.writeNote}
         placeholderTextColor={colors.muted}
         multiline
         value={text}
@@ -79,18 +47,7 @@ export function ReplyForm(props: ReplyFormProps) {
       <PhotoRow count={ph.photos.length} onAdd={ph.add} colors={colors} />
       {ph.error || error ? <Message kind="error">{ph.error || error}</Message> : null}
       <View style={styles.row}>
-        {props.spot ? (
-          <Button title="Send comment" kind="primary" onPress={() => send("comment")} busy={busy} disabled={!text.trim()} />
-        ) : (
-          <>
-            <Button title="Send note" kind="primary" onPress={() => send("note")} busy={busy} disabled={!hasBody} />
-            <Button title="Pin to a spot" onPress={() => props.onPickSpot(props.postId)} disabled={busy} />
-          </>
-        )}
-      </View>
-      <View style={styles.row}>
-        <Button title="Approve" onPress={() => send("verdict", "approve")} disabled={busy} />
-        <Button title="Request changes" kind="danger" onPress={() => send("verdict", "request_changes")} disabled={busy} />
+        <Button title={S.artifact.sendNote} kind="primary" onPress={() => void send()} busy={busy} disabled={!hasBody} />
       </View>
     </View>
   );

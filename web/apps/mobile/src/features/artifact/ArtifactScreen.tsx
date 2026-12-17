@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { statusLabel, timeAgo } from "@cadenza/app-state";
 import type { ThreadView } from "@cadenza/app-transport/api";
-import { PostWebView, type PostWebViewHandle } from "./PostWebView";
+import { PostWebView } from "./PostWebView";
 import { ReplyPanel } from "./reply/ReplyPanel";
 import { errorText, useApp, useSync } from "../../context";
 import type { HostPost } from "../../lib/bridge";
@@ -17,7 +17,7 @@ import { useMarkRead } from "./useMarkRead";
 /**
  * One artifact (plan §5.3, §5.4): where it is, its title, the cards for
  * what an agent asks (only when it asks, R32), then the artifact itself in
- * the locked-down viewer. Comment lives in ⋯, never a default button.
+ * the locked-down viewer. Reply lives in ⋯, never a default button.
  */
 export function ArtifactScreen(props: {
   id: string;
@@ -26,10 +26,11 @@ export function ArtifactScreen(props: {
 }) {
   const { colors } = useTheme();
   const { sync, serverUrl, files } = useApp();
-  const view: ThreadView | undefined = useSync().threads[props.id];
+  const syncState = useSync();
+  const view: ThreadView | undefined = syncState.threads[props.id];
+  const unavailable = syncState.unavailable[props.id];
   const [error, setError] = useState("");
   const [panel, setPanel] = useState(false);
-  const web = useRef<PostWebViewHandle>(null);
   const req = useArtifactRequests(props.id, view);
   useMarkRead(props.id, view);
 
@@ -46,11 +47,14 @@ export function ArtifactScreen(props: {
 
   const t = view?.thread;
   const open = (view?.questions ?? []).filter((q) => q.status === "open");
+  const latestPostId = view?.posts[view.posts.length - 1]?.id;
   return (
     <View style={[styles.root, { backgroundColor: colors.bg }]}>
-      <ArtifactBar {...props.bar} view={view} onComment={() => setPanel(true)} onChanged={refresh} />
+      <ArtifactBar {...props.bar} view={view} onReply={() => setPanel(true)} onChanged={refresh} />
       {!t ? (
-        <Text style={[styles.note, { color: error ? colors.danger : colors.muted }]}>{error || "Loading…"}</Text>
+        <Text style={[styles.note, { color: error || unavailable ? colors.danger : colors.muted }]}>
+          {error || (unavailable ? errorText(unavailable) : "Loading…")}
+        </Text>
       ) : (
         <>
           <ScrollView style={styles.top} contentContainerStyle={styles.topIn}>
@@ -73,31 +77,14 @@ export function ArtifactScreen(props: {
             ) : null}
             {error || req.error ? <Text style={[styles.meta, { color: colors.danger }]}>{error || req.error}</Text> : null}
             {open.map((q) => (
-              <AskCard key={q.id} q={q} agent={t.agent} onDone={refresh} />
+              <AskCard key={q.id} q={q} agent={t.agent} latestPostId={latestPostId} onDone={refresh} />
             ))}
             {req.requests.map((r) => (
               <AccessCard key={r.id} req={r} session={req.sessionOf(r.session_id)} onDone={() => void req.reload()} />
             ))}
           </ScrollView>
-          <PostWebView
-            ref={web}
-            serverUrl={serverUrl}
-            posts={posts}
-            markers={markers}
-            resolveFile={(sha) => files.get(sha)}
-            onSpot={() => setPanel(true)}
-          />
-          {view ? (
-            <ReplyPanel
-              view={view}
-              visible={panel}
-              onClose={() => setPanel(false)}
-              spot={null}
-              onPickSpot={() => undefined}
-              onClearSpot={() => undefined}
-              onSent={refresh}
-            />
-          ) : null}
+          <PostWebView serverUrl={serverUrl} posts={posts} markers={markers} resolveFile={(sha) => files.get(sha)} />
+          {view ? <ReplyPanel view={view} visible={panel} onClose={() => setPanel(false)} onSent={refresh} /> : null}
         </>
       )}
     </View>

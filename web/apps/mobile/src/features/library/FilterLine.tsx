@@ -8,6 +8,7 @@ import {
   type FilterNames,
   type LibraryFilter,
 } from "@cadenza/app-state";
+import { S } from "@cadenza/strings";
 import { Chip } from "../../ui/Chip";
 import { MONO, useTheme } from "../../theme";
 
@@ -36,7 +37,7 @@ export function FilterLine(props: {
         {props.needsYou || f.need ? (
           <Chip
             testID="chip-need"
-            label="Needs you"
+            label={S.library.needsYou}
             count={props.needsYou}
             pressed={f.need}
             accessibilityLabel={`Needs you, ${props.needsYou}`}
@@ -54,10 +55,10 @@ export function FilterLine(props: {
         ) : null}
         <Chip
           testID="chip-filter"
-          label={n ? `Filter ${n} ▾` : "Filter ▾"}
+          label={n ? `${S.library.filter} ${n} ▾` : `${S.library.filter} ▾`}
           pressed={n > 0}
           menu
-          accessibilityLabel={n ? `Filter, ${n} set` : "Filter"}
+          accessibilityLabel={n ? `${S.library.filter}, ${n} set` : S.library.filter}
           onPress={props.onOpenFilter}
         />
       </ScrollView>
@@ -75,8 +76,8 @@ export function FilterLine(props: {
               <Text style={[styles.tagText, { color: colors.text }]}>{t.label} ×</Text>
             </Pressable>
           ))}
-          <Pressable accessibilityRole="button" onPress={() => props.onChange(EMPTY_FILTER)}>
-            <Text style={[styles.clear, { color: colors.accentInk }]}>Clear</Text>
+          <Pressable accessibilityRole="button" onPress={() => props.onChange(EMPTY_FILTER)} style={styles.clearHit}>
+            <Text style={[styles.clear, { color: colors.accentInk }]}>{S.library.clear}</Text>
           </Pressable>
         </View>
       ) : null}
@@ -88,7 +89,8 @@ const styles = StyleSheet.create({
   chips: { gap: 6, paddingHorizontal: 14, paddingVertical: 8 },
   result: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6, paddingHorizontal: 14, paddingBottom: 6 },
   count: { fontFamily: MONO, fontSize: 13 },
-  tag: { borderWidth: 1, borderRadius: 4, paddingHorizontal: 6, minHeight: 32, justifyContent: "center" },
+  tag: { borderWidth: 1, borderRadius: 4, paddingHorizontal: 8, minHeight: 44, justifyContent: "center" },
   tagText: { fontFamily: MONO, fontSize: 12 },
-  clear: { fontFamily: MONO, fontSize: 13, fontWeight: "700", paddingHorizontal: 6, paddingVertical: 8 },
+  clear: { fontFamily: MONO, fontSize: 13, fontWeight: "700", paddingHorizontal: 8, minHeight: 44, justifyContent: "center" },
+  clearHit: { minHeight: 44, justifyContent: "center" },
 });

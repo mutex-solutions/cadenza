@@ -56,7 +56,7 @@ func (a *API) ownerRoutes() map[string]handler {
 			if err := decode(r, &in); err != nil {
 				return err
 			}
-			return done(w, a.d.Library.SetThreadStatus(r.Context(), p.Owner, r.PathValue("id"), in.Status))
+			return done(w, a.d.Library.SetThreadStatus(r.Context(), p.Owner, r.PathValue("id"), specmap.ThreadStatusInputFromSpec(in)))
 		},
 		"answer": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			var in spec.AnswerInput

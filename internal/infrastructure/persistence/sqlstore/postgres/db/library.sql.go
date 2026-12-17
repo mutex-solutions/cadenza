@@ -47,6 +47,33 @@ func (q *Queries) AnswerFor(ctx context.Context, arg AnswerForParams) (Reply, er
 	return i, err
 }
 
+const closeQuestion = `-- name: CloseQuestion :execrows
+UPDATE questions SET status = $1, closed_at = $2
+WHERE owner_id = $3 AND id = $4 AND status = 'open'
+`
+
+type CloseQuestionParams struct {
+	Status   string
+	ClosedAt sql.NullInt64
+	OwnerID  string
+	ID       string
+}
+
+// Closes a question only while it is still open, so two devices answering at
+// once can't overwrite each other's answer: the loser sees zero rows.
+func (q *Queries) CloseQuestion(ctx context.Context, arg CloseQuestionParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, closeQuestion,
+		arg.Status,
+		arg.ClosedAt,
+		arg.OwnerID,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const createAttachment = `-- name: CreateAttachment :exec
 INSERT INTO attachments (post_id, idx, template, version, data, view, file)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
@@ -1211,6 +1238,56 @@ func (q *Queries) MoveUndelivered(ctx context.Context, arg MoveUndeliveredParams
 		arg.ThreadID,
 	)
 	return err
+}
+
+const openReviewQuestions = `-- name: OpenReviewQuestions :many
+SELECT id, owner_id, thread_id, post_id, session_id, text, text_html, choices, waiting, notify_title, status, replaced_by, retry_id, created_at, closed_at, review FROM questions WHERE owner_id = $1 AND thread_id = $2
+  AND status = 'open' AND review ORDER BY created_at, id
+`
+
+type OpenReviewQuestionsParams struct {
+	OwnerID  string
+	ThreadID string
+}
+
+func (q *Queries) OpenReviewQuestions(ctx context.Context, arg OpenReviewQuestionsParams) ([]Question, error) {
+	rows, err := q.db.QueryContext(ctx, openReviewQuestions, arg.OwnerID, arg.ThreadID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Question{}
+	for rows.Next() {
+		var i Question
+		if err := rows.Scan(
+			&i.ID,
+			&i.OwnerID,
+			&i.ThreadID,
+			&i.PostID,
+			&i.SessionID,
+			&i.Text,
+			&i.TextHtml,
+			&i.Choices,
+			&i.Waiting,
+			&i.NotifyTitle,
+			&i.Status,
+			&i.ReplacedBy,
+			&i.RetryID,
+			&i.CreatedAt,
+			&i.ClosedAt,
+			&i.Review,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const setCursor = `-- name: SetCursor :exec

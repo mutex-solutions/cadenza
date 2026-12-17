@@ -46,6 +46,20 @@ type PairApproveOutput struct {
 	Name      string `json:"name"`
 }
 
+// PendingPairing is a machine waiting for the owner to approve its pairing.
+type PendingPairing struct {
+	ID        string `json:"id"`
+	Code      string `json:"code"` // e.g. "KQ7-4XM"; only over this signed-in call
+	Name      string `json:"name"`
+	Hostname  string `json:"hostname"`
+	ExpiresAt int64  `json:"expires_at"`
+}
+
+// PendingPairingList is every machine waiting for approval.
+type PendingPairingList struct {
+	Pending []PendingPairing `json:"pending"`
+}
+
 // SessionKeyInput asks for a key for one agent session. Calling it again for
 // the same agent session returns a new key for the same session, so a lost
 // local key file does not lose the session's threads.

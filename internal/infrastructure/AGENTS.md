@@ -13,6 +13,7 @@ part (`store.go`, `repositories.go`, `blobs.go`, `push.go`, `mail.go`, `signin.g
 | `hostclient` | Calls share hosts' `incoming-*` API with a host key, on public addresses only (`internal/pkg/safedial`) |
 | `oidc`, `webauthn` | SSO and passkeys for signing in |
 | `markdown` | Markdown rendering |
+| `discovery`, `discovery/transport` | LAN discovery: UDP multicast protocol and announcer ([docs/lan-discovery.md](../../docs/lan-discovery.md), package `AGENTS.md`) |
 | `backup` | `cadenza-server backup` and `restore` |
 
 ## Rules here
