@@ -49,9 +49,11 @@ func privateHost(host string) bool {
 	return false
 }
 
-// resolveMode settles CADENZA_MODE. Unset, a server whose URL and listen
-// address are private runs in Local mode and any other in Public mode, so a
-// server already on the internet keeps working after an upgrade.
+// resolveMode settles the startup mode. Precedence for the effective mode:
+// CADENZA_MODE (which locks it), then the stored server_mode setting, then
+// this startup default. Unset, a server whose URL and listen address are
+// private runs in Local mode and any other in Public mode, so a server
+// already on the internet keeps working after an upgrade.
 func (c *Config) resolveMode() error {
 	public := c.publicAddress()
 	switch c.Mode {
@@ -96,8 +98,8 @@ func (c Config) mode() string {
 }
 
 // localOnly refuses requests from public addresses while local() says the
-// server is in Local mode: set at start (CADENZA_MODE or a private address)
-// or switched in Settings → Server mode (package account).
+// server's effective mode is Local: CADENZA_MODE, the stored setting or the
+// startup default (package account).
 func localOnly(next http.Handler, local func() bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if local() && !privatesource.Request(r) {

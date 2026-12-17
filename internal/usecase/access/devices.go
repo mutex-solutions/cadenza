@@ -90,11 +90,23 @@ func (s *Service) EnableLocalMode(consoleKey string) {
 	s.consoleHash = kernel.HashSecret(consoleKey)
 }
 
+// UseLocalMode makes device approval follow the server's effective mode, so
+// switching between Public and Local takes effect without a restart.
+func (s *Service) UseLocalMode(local func() bool) { s.liveLocal = local }
+
+// isLocal reports whether device approval is on now.
+func (s *Service) isLocal() bool {
+	if s.liveLocal != nil {
+		return s.liveLocal()
+	}
+	return s.local
+}
+
 // NewConsoleKey returns a fresh key for the server console.
 func NewConsoleKey() string { return kernel.NewSecret(PrefixConsole) }
 
 func (s *Service) authConsole(ctx context.Context, token string) (*accessdomain.Principal, error) {
-	if !s.local || !kernel.SecretEqual(s.consoleHash, kernel.HashSecret(token)) {
+	if !s.isLocal() || !kernel.SecretEqual(s.consoleHash, kernel.HashSecret(token)) {
 		return nil, kernel.Unauthorized("not this server's console key").WithFix("run the command on the server, as the account running it")
 	}
 	o, err := s.store.GetOwner(ctx)
@@ -125,7 +137,7 @@ func (s *Service) checkDevice(ctx context.Context, id string) error {
 }
 
 func (s *Service) requireLocal() error {
-	if !s.local {
+	if !s.isLocal() {
 		return kernel.Forbidden("device approval is for servers in Local mode").WithFix("log in with the owner password")
 	}
 	return nil

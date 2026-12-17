@@ -12,7 +12,8 @@ const settingMode = "server_mode"
 // ValidMode reports whether m names a mode.
 func ValidMode(m string) bool { return m == ModeLocal || m == ModePublic }
 
-// Mode is the server's mode now: CADENZA_MODE if set, else the setting.
+// Mode is the server's mode now. Precedence: CADENZA_MODE wins (and is
+// locked), then the stored server_mode setting, then the startup default.
 func (s *Service) Mode() string {
 	if ValidMode(s.d.Config.ModeEnv) {
 		return s.d.Config.ModeEnv
@@ -23,10 +24,19 @@ func (s *Service) Mode() string {
 // Public reports whether the server runs in Public mode.
 func (s *Service) Public() bool { return s.Mode() == ModePublic }
 
+// defaultMode is the mode before any setting is stored: the startup mode
+// resolved from the environment and addresses, or Local if none was given.
+func (s *Service) defaultMode() string {
+	if ValidMode(s.d.Config.DefaultMode) {
+		return s.d.Config.DefaultMode
+	}
+	return ModeLocal
+}
+
 func (s *Service) storedMode(ctx context.Context) (string, error) {
 	v, err := s.d.Settings.GetSetting(ctx, settingMode)
 	if kernel.Is(err, kernel.KindNotFound) || (err == nil && !ValidMode(v)) {
-		return ModeLocal, nil
+		return s.defaultMode(), nil
 	}
 	return v, err
 }
@@ -38,7 +48,8 @@ func (s *Service) ServerMode() ServerMode {
 }
 
 // SetMode switches the mode. CADENZA_MODE, when set, wins (R35). Local is one
-// person's space (R68), so a server with other accounts stays Public.
+// person's space (R68), so a server with other accounts stays Public. The
+// stored setting overrides the startup default until the environment locks it.
 func (s *Service) SetMode(ctx context.Context, actor kernel.OwnerID, mode string) (ServerMode, error) {
 	if !ValidMode(mode) {
 		return ServerMode{}, kernel.Invalid("the mode is local or public, not %q", mode)
@@ -46,6 +57,10 @@ func (s *Service) SetMode(ctx context.Context, actor kernel.OwnerID, mode string
 	if ValidMode(s.d.Config.ModeEnv) {
 		return ServerMode{}, kernel.Conflict("CADENZA_MODE sets the mode to %s", s.d.Config.ModeEnv).
 			WithFix("change CADENZA_MODE in the server's environment and restart it")
+	}
+	if mode == ModeLocal && s.d.Config.PublicAddress != "" {
+		return ServerMode{}, kernel.Invalid("Local mode refuses a public address, but %s is public", s.d.Config.PublicAddress).
+			WithFix("use a private CADENZA_PUBLIC_URL and CADENZA_ADDR, or keep Public mode")
 	}
 	err := s.d.Store.InTx(ctx, func(r Repo) error {
 		if mode == ModeLocal {

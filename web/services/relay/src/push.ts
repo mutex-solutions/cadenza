@@ -7,7 +7,10 @@ export type Kind = (typeof KINDS)[number];
 /** A push as the server signs it: no title, no text (ADR-0016). */
 export type Push = { v: 1; handle: string; kind: Kind; id: string; badge: number; ts: number };
 
-export const MAX_BODY = 1024;
+/** Protocol limits, shared with internal/infrastructure/push/relaypush/protocol.go. */
+export const MAX_TOKEN = 512;
+export const MAX_HANDLE = 1024;
+export const MAX_BODY = 2048;
 const MAX_SKEW_SECONDS = 300;
 const FIELDS = ["badge", "handle", "id", "kind", "ts", "v"];
 const ID = /^[A-Za-z0-9_-]{0,64}$/;
@@ -47,7 +50,7 @@ export function parse(body: Uint8Array, nowSeconds: number): Push | null {
   }
   if (typeof p !== "object" || p === null || Object.keys(p).sort().join() !== FIELDS.join()) return null;
   const { v, handle, kind, id, badge, ts } = p;
-  if (v !== 1 || typeof handle !== "string" || handle.length > 512 || !KINDS.includes(kind as Kind)) return null;
+  if (v !== 1 || typeof handle !== "string" || handle.length > MAX_HANDLE || !KINDS.includes(kind as Kind)) return null;
   if (typeof id !== "string" || !ID.test(id) || !Number.isInteger(badge) || (badge as number) < 0 || (badge as number) > 99999) return null;
   if (!Number.isInteger(ts) || Math.abs(nowSeconds - (ts as number)) > MAX_SKEW_SECONDS) return null;
   return p as Push;

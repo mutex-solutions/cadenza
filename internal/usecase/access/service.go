@@ -18,9 +18,11 @@ type Service struct {
 	clock kernel.Clock
 	pub   Publisher
 	gate  Gate
-	// local turns on device approval (EnableLocalMode); consoleHash is the
-	// server console's key.
+	// local is the fallback Local mode for tests that call EnableLocalMode
+	// without UseLocalMode; liveLocal is the server's effective mode when
+	// set. consoleHash is the server console's key.
 	local       bool
+	liveLocal   func() bool
 	consoleHash string
 	// setupHash is the first-run setup token's hash (NewSetupToken).
 	setupHash string

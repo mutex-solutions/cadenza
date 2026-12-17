@@ -66,7 +66,7 @@ func discoveryNameFrom(host string, err error) string {
 func usecaseSettings(c Config) usecase.Settings {
 	return usecase.Settings{Account: c.accountConfig(), PublicURL: c.PublicURL, WebURL: c.Hosted.WebURL,
 		PublicHost: c.publicHost(), Hosts: c.Hosts(), TermsVersion: c.Hosted.Legal.TermsVersion, SSOAllowHTTP: c.SSOAllowHTTP,
-		ShareHostsLoopback: c.ShareHostsLoopback, InviteDomains: c.InviteDomains, Local: c.Local()}
+		ShareHostsLoopback: c.ShareHostsLoopback, InviteDomains: c.InviteDomains}
 }
 
 func adapterSettings(c Config, v Version) adapters.Settings {
@@ -74,12 +74,10 @@ func adapterSettings(c Config, v Version) adapters.Settings {
 		SecureCookies: c.Secure(), Mode: c.mode(), LegalLinks: c.Hosted.Legal, WebOrigins: c.WebOrigins(), TrustedProxies: c.TrustedProxies}
 }
 
-// consoleKey makes a fresh console key in Local mode and writes it to the
-// data folder for `cadenza-server device`.
+// consoleKey makes a fresh console key and writes it to the data folder for
+// `cadenza-server device`. It is written in both modes so switching to Local
+// while serving still lets the server console approve devices.
 func consoleKey(c Config) (usecase.ConsoleKey, error) {
-	if !c.Local() {
-		return "", nil
-	}
 	key := access.NewConsoleKey()
 	if err := writeConsoleKey(c.DataDir, key); err != nil {
 		return "", err
@@ -87,8 +85,10 @@ func consoleKey(c Config) (usecase.ConsoleKey, error) {
 	return usecase.ConsoleKey(key), nil
 }
 
-// accountConfig is the account context's view of the settings.
+// accountConfig is the account context's view of the settings. Its default
+// mode is the startup mode resolved from the environment and addresses.
 func (c Config) accountConfig() account.Config {
-	return account.Config{ModeEnv: c.Accounts.Mode, PublicURL: c.PublicURL, InvitesPerDay: c.Accounts.InvitesPerDay,
+	return account.Config{ModeEnv: c.Accounts.Mode, DefaultMode: c.mode(), PublicURL: c.PublicURL,
+		PublicAddress: c.publicAddress(), InvitesPerDay: c.Accounts.InvitesPerDay,
 		DefaultQuota: account.Quota{MaxArtifacts: c.Accounts.QuotaItems, MaxBytes: c.Accounts.QuotaMB << 20}}
 }

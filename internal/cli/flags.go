@@ -36,15 +36,13 @@ func parseFlags(args []string, valued, boolean []string) (*flags, error) {
 			f.pos = append(f.pos, args[i+1:]...)
 			break
 		}
-		if !strings.HasPrefix(arg, "-") || arg == "-" {
+		if !strings.HasPrefix(arg, "-") || arg == "-" || isHelpToken(arg) {
+			// Help was already handled when it was a flag; after a positional
+			// argument it is literal text (for example a reply saying "-h").
 			f.pos = append(f.pos, arg)
 			continue
 		}
-		name := strings.TrimLeft(arg, "-")
-		value, hasValue := "", false
-		if k, v, ok := strings.Cut(name, "="); ok {
-			name, value, hasValue = k, v, true
-		}
+		name, value, hasValue := splitFlag(arg)
 		switch {
 		case isBool[name]:
 			f.bools[name] = !hasValue || value == "true" || value == "1"
@@ -63,6 +61,17 @@ func parseFlags(args []string, valued, boolean []string) (*flags, error) {
 		}
 	}
 	return f, nil
+}
+
+func isHelpToken(arg string) bool { return arg == "-h" || arg == "--help" }
+
+// splitFlag splits "--name=value" or "--name" into its name and value.
+func splitFlag(arg string) (name, value string, hasValue bool) {
+	name = strings.TrimLeft(arg, "-")
+	if k, v, ok := strings.Cut(name, "="); ok {
+		return k, v, true
+	}
+	return name, "", false
 }
 
 // parseCommandFlags parses args with the flags the spec gives the command.

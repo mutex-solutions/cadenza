@@ -20,6 +20,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/usecase/fileshare"
 	"github.com/mutex-solutions/cadenza/internal/usecase/legal"
@@ -38,6 +39,7 @@ type Server struct {
 	notify *notify.Service
 	// signinSvc is signing in; its expired steps are cleaned while running.
 	signinSvc *access.Signin
+	accounts  *account.Service
 	legal     *legal.Service
 	api       *httpapi.API
 	library   *library.Service // swept for deletion and retention
@@ -98,8 +100,8 @@ type parts struct {
 func assemble(p parts) *Server {
 	cfg, log, svc, api, blobs := p.Config, p.Log, p.Services, p.API, p.Blobs
 	s := &Server{cfg: cfg, log: log, db: p.DB, store: p.DB.Store, bus: p.Bus, notify: svc.Notify, signinSvc: svc.Signin,
-		legal: svc.Legal, api: api, library: svc.Library, fileShare: svc.FileShare, sharing: svc.Sharing, discovery: p.Discovery,
-		writerLost: p.DB.Lost}
+		accounts: svc.Accounts, legal: svc.Legal, api: api, library: svc.Library, fileShare: svc.FileShare, sharing: svc.Sharing,
+		discovery: p.Discovery, writerLost: p.DB.Lost}
 	mux := http.NewServeMux()
 	mux.Handle("/v1/", api)
 	mux.Handle("/mcp", p.MCP)
@@ -118,7 +120,7 @@ func assemble(p parts) *Server {
 		mux.Handle("/", webapp.Handler())
 	}
 	site := takedowns(s.legal, cfg.Hosted.WebURL, s.crossOrigin(mux))
-	h := checkHost(cfg.Hosts(), localOnly(s.secure(site), func() bool { return cfg.Local() || !svc.Accounts.Public() }))
+	h := checkHost(cfg.Hosts(), localOnly(s.secure(site), func() bool { return !svc.Accounts.Public() }))
 	s.announceSetup(svc.Access)
 	s.handler = observe.Handler(h, log, requests, "GET /healthz", "GET /metrics")
 	return s
@@ -198,7 +200,7 @@ func (s *Server) Run(ctx context.Context) error {
 		serve = func(srv *http.Server) error { return srv.ListenAndServe() }
 	}
 	go func() { errc <- serve(srv) }()
-	s.log.Info("cadenza server listening", "addr", s.cfg.Addr, "public_url", s.cfg.PublicURL, "mode", s.cfg.mode())
+	s.log.Info("cadenza server listening", "addr", s.cfg.Addr, "public_url", s.cfg.PublicURL, "mode", s.accounts.Mode())
 	var lost error
 	select {
 	case err := <-errc:

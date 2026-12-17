@@ -1,6 +1,6 @@
 import { encode, utf8 } from "./b64.ts";
 import { HANDLE_TTL_SECONDS, open, seal, type Platform, type Sealed } from "./handles.ts";
-import { MAX_BODY, parse, verify } from "./push.ts";
+import { MAX_BODY, MAX_HANDLE, MAX_TOKEN, parse, verify } from "./push.ts";
 import type { Send } from "./upstream.ts";
 
 /** A rate limiter, as Cloudflare's rate limiting binding provides. */
@@ -44,17 +44,64 @@ async function handles(req: Request, d: Deps): Promise<Response> {
   const platform = body?.platform as Platform | undefined;
   if (!platform || !d.send[platform])
     return answer(400, { error: "platform must be one this relay serves: " + Object.keys(d.send).join(", ") });
-  if (typeof body?.token !== "string" || !body.token || body.token.length > 4096) return answer(400, { error: "token is required" });
+  if (typeof body?.token !== "string" || !body.token || utf8(body.token).length > MAX_TOKEN)
+    return answer(400, { error: "token is required" });
   if (typeof body.server !== "string" || !SERVER_ID.test(body.server))
     return answer(400, { error: "server must be the server's relay id" });
   const iat = Math.floor(d.now() / 1000);
-  return answer(200, { handle: await seal(d.key, { p: platform, t: body.token, s: body.server, iat, exp: iat + HANDLE_TTL_SECONDS }) });
+  const handle = await seal(d.key, { p: platform, t: body.token, s: body.server, iat, exp: iat + HANDLE_TTL_SECONDS });
+  // Escaping or multi-byte tokens can seal past what push accepts; never
+  // issue a handle the push parser would refuse.
+  if (handle.length > MAX_HANDLE) return answer(400, { error: "token is too long" });
+  return answer(200, { handle });
+}
+
+/**
+ * Reads at most limit bytes from req. It checks Content-Length first and
+ * cancels an oversized stream instead of buffering the whole body, so an
+ * unauthenticated caller cannot make the relay read a huge push.
+ */
+async function boundedBody(req: Request, limit: number): Promise<Uint8Array<ArrayBuffer> | null> {
+  const declared = req.headers.get("content-length");
+  if (declared !== null) {
+    const n = Number(declared);
+    if (!Number.isFinite(n) || n < 0) return null;
+    if (n > limit) {
+      await req.body?.cancel().catch(() => undefined);
+      return null;
+    }
+  }
+  const reader = req.body?.getReader();
+  if (!reader) return new Uint8Array();
+  const chunks: Uint8Array<ArrayBuffer>[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.length;
+      if (total > limit) {
+        await reader.cancel().catch(() => undefined);
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const body = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    body.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return body;
 }
 
 /** POST /v1/push: a server's signed signal, forwarded to Apple or Google. */
 async function push(req: Request, d: Deps): Promise<Response> {
-  const body = new Uint8Array(await req.arrayBuffer());
-  if (body.length > MAX_BODY) return answer(413, { error: "push too large" });
+  const body = await boundedBody(req, MAX_BODY);
+  if (!body) return answer(413, { error: "push too large" });
   const server = await verify(req.headers.get("cadenza-key"), req.headers.get("cadenza-signature"), body);
   if (!server) return answer(401, { error: "bad signature" });
   const now = Math.floor(d.now() / 1000);

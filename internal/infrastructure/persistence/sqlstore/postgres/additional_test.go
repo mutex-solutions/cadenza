@@ -263,7 +263,7 @@ func TestRestoreKeepsEventSequenceHighWater(t *testing.T) {
 		Kind: librarydomain.ReplyNote, Seq: 100, CreatedAt: t0}))
 	must(t, s.Library().SetCursor(ctx, "s_1", 100))
 	dir := t.TempDir()
-	v, tables, err := Snapshot(ctx, url, dir)
+	v, tables, _, err := Snapshot(ctx, url, dir)
 	if err != nil {
 		t.Fatal(err)
 	}

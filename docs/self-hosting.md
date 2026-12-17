@@ -43,9 +43,9 @@ Use `deploy/docker-compose.yml` as a starting point: the server, Postgres and Se
    or subnet (see Configuration) so rate limits and the security log see real clients.
 2. Change every value marked `CHANGE` in the compose file and `seaweedfs-s3.json`. Make sure
    `CADENZA_MODE: public` is under the `cadenza` service's `environment`; if the recipe you copied does not set
-   it, add it, because a fresh database otherwise starts in Local mode. The compose file uses `:latest`, which is
-   still v0.1.7 until v0.2.4 is tagged; to run the v0.2 pre-release build `docker build -t cadenza:v0.2-dev .`
-   and use that image instead.
+   it, add it. A public URL already makes a fresh database start in Public mode, and setting `CADENZA_MODE=public`
+   locks the mode against later changes. The compose file uses `:latest`, which is still v0.1.7 until v0.2.4 is
+   tagged; to run the v0.2 pre-release build `docker build -t cadenza:v0.2-dev .` and use that image instead.
 3. Create the bucket and allow browser uploads (CORS), shown below.
 4. `docker compose up -d`. For v0.2, read the setup token from `docker compose logs cadenza` and paste it in the
    setup page when asked; v0.1.7 (`:latest` today) just asks for the owner password.
@@ -84,7 +84,7 @@ All settings are environment variables.
 | `CADENZA_PUBLIC_URL` | `http://localhost:8080` | The address phones and agents use. Links and cookies depend on it. |
 | `CADENZA_ADDR` | `:8080` | Listen address. |
 | `CADENZA_DISCOVERY` | `on` in Local mode, `off` in Public mode | Lets this server answer LAN discovery probes and announce its host name, mode, private (RFC 1918) LAN URL (`CADENZA_ADDR`), stable server id and version on UDP multicast `239.255.77.77:53320` (TTL 1, at most 2 KB), never content, secrets or pairing codes. Set `on` to opt in explicitly in Public mode or `off` to disable it; a loopback-only or public listen address is not announced. See [LAN discovery](lan-discovery.md). |
-| `CADENZA_MODE` | (empty: Local on a new database; a v0.1 database with an owner starts Public) | `local` or `public`. Set `CADENZA_MODE=public` explicitly for a Public-mode deployment: without it a fresh database starts in Local mode. When set it locks **Settings → Server mode**; see [Local mode](#local-mode) and [Public mode walkthrough](#public-mode-walkthrough). |
+| `CADENZA_MODE` | (empty: stored setting if set; otherwise `public` when the URL or listen address is public, else `local`) | `local` or `public`. When set it wins and locks **Settings → Server mode**. Unset, the stored mode in **Settings → Server mode** applies; without one, a server whose URL and listen address are private starts Local and any other starts Public (a v0.1 database with an owner stores Public). Set `CADENZA_MODE=public` explicitly for a Public-mode deployment to keep the mode locked; see [Local mode](#local-mode) and [Public mode walkthrough](#public-mode-walkthrough). |
 | `CADENZA_DATA_DIR` | `./data` | Local files: the SQLite database and trial-mode uploads. |
 | `CADENZA_DATABASE` | `sqlite:$CADENZA_DATA_DIR/cadenza.db` | `sqlite:<path>` or `postgres://user:pass@host/db`. |
 | `CADENZA_S3_BUCKET` | (empty: trial mode) | Bucket for files. Setting it turns on S3. |
@@ -177,11 +177,14 @@ security rules and a manual smoke recipe: [LAN discovery](lan-discovery.md).
 Local mode is one person's server on a private network: loopback, home networks (10/8, 172.16/12, 192.168/16,
 IPv6 ULA) and Tailscale (100.64/10, `*.ts.net`). With `CADENZA_MODE=local` the server refuses to start if
 `CADENZA_PUBLIC_URL` or `CADENZA_ADDR` is a public address, and it refuses every request that comes from, or was
-forwarded (`X-Forwarded-For`, `Forwarded`, …) from, a public address. **A fresh database starts in Local account
-mode** when `CADENZA_MODE` is unset, and refuses public requests until an admin sets the mode under
-**Settings → Server mode** (or starts again with `CADENZA_MODE=public`). A server upgraded from v0.1 starts Public
-if it has an owner, so an internet-facing server keeps working after the upgrade; set `CADENZA_MODE=public`
-explicitly for any new Public deployment.
+forwarded (`X-Forwarded-For`, `Forwarded`, …) from, a public address. Unset, the effective mode is the stored
+setting from **Settings → Server mode** if one exists, otherwise `public` when `CADENZA_PUBLIC_URL` or
+`CADENZA_ADDR` is a public address and `local` when both are private. A fresh database on a private address
+therefore starts Local and refuses public requests until an admin switches it to Public under
+**Settings → Server mode**; a fresh database with a public URL or listen address starts Public. A server upgraded
+from v0.1 has the stored setting `public` if it has an owner, so an internet-facing server keeps working after the
+upgrade. Switching to Local is refused while a public address is configured or more than one account exists; set
+`CADENZA_MODE=public` explicitly for any new Public deployment to lock the mode.
 
 A new phone or browser connects once by approval: it asks to connect and shows a code, and you approve the code
 in the app on a device you already use (Settings, Your devices), or on the server's own computer:
@@ -200,13 +203,14 @@ Approved devices are listed in the app and can be removed, which signs them out.
 
 Public mode is for a team, a company or a share host: accounts (owner, admin and member), each its own workspace,
 passkeys, email links, company SSO, invites, per-account quotas, public links and sending to people. Local mode is
-one person's private server and refuses public addresses. **A fresh database starts in Local mode** unless
-`CADENZA_MODE=public` is set: set it explicitly for a Public deployment (in `cadenza.env`, compose or the service
-environment). It locks **Settings → Server mode**; without it an admin can switch there. Switching back to Local is
-refused while more than one account exists. Use HTTPS (`CADENZA_PUBLIC_URL=https://…`) and Postgres for a public
-server (see [limits](limits.md)).
+one person's private server and refuses public addresses. **A fresh database on a private address starts in Local
+mode; with a public URL or listen address it starts Public.** Set `CADENZA_MODE=public` explicitly for a Public
+deployment (in `cadenza.env`, compose or the service environment) so the mode is locked; unset, a stored setting in
+**Settings → Server mode** decides and an admin can change it. Switching back to Local is refused while more than one
+account exists or a public address is configured. Use HTTPS (`CADENZA_PUBLIC_URL=https://…`) and Postgres for a
+public server (see [limits](limits.md)).
 
-1. **First run.** Start the server with `CADENZA_MODE=public` (required on a new database), read the setup token from its log
+1. **First run.** Start the server with `CADENZA_MODE=public` (recommended on a new database to lock Public mode), read the setup token from its log
    (`docker logs cadenza 2>&1 | grep -o 'cz_setup_[A-Za-z0-9_-]*'`), open the app, choose the owner password and
    paste the token. If the server has terms (`CADENZA_TERMS_URL` and `CADENZA_TERMS_VERSION`), the setup page
    shows the checkbox to accept them. Add a passkey under **Settings → Your passkeys** and keep the recovery codes.
@@ -298,8 +302,9 @@ and `CADENZA_APPLE_APP_ID` variables above; without them the well-known files an
 - **One server per database.** Live updates (the apps' change stream, agents waiting for replies) are put in
   order inside the server process, so only one server may use a database at a time. A second one refuses to
   start with "another Cadenza server is using this database; only one may run at a time". With Postgres the
-  server holds an advisory lock for as long as it runs; with SQLite it locks `<database file>.lock` next to the
-  database. Both are released when the process stops, even if it crashes.
+  server takes an advisory lock before running schema migrations and holds it for as long as it runs; with SQLite
+  it locks `<database file>.lock` before migrations next to the database. Both are released when the process stops,
+  even if it crashes. This refuses an older or newer second server before it can change the running server's schema.
 - **Upgrades and deploys: stop the old server before starting the new one.** Blue-green, rolling or other
   overlapping deploys don't work: the new server can't start while the old one runs. The apps reconnect and catch
   up on their own after the few seconds of downtime.
@@ -330,8 +335,11 @@ same volume and environment, e.g.
   link-signing secret and the Web Push keys, and your files are in it too. Store backups as privately as the server
   itself: readable only by you, encrypted if they leave the machine (`age`, `gpg`, or an encrypted bucket).
 - **Consistent while serving.** SQLite is copied with `VACUUM INTO` and Postgres with `COPY` of every table, each
-  inside one read transaction, so a backup of a running server is a single moment. The database is copied before
-  the files; files are only ever added, so every file the copy names is in the backup.
+  inside one read transaction, so a backup of a running server is a single moment. The database is copied first,
+  with the file hashes it references; the files are copied after it and each stored file is checked against its
+  SHA-256 name. If any referenced file is missing (for example because deletion removed it while the backup ran)
+  or corrupt, the backup fails loudly, names every missing hash, and leaves no backup file behind rather than
+  silently omitting it.
 - **Postgres** needs no `pg_dump`: the server's own connection does the copy, so it works from the distroless
   image and against any Postgres version the server supports. `pg_dump` remains a fine extra safety net.
 - **Files in S3 are not included.** They are named by their SHA-256 and never change, so back the bucket up on its

@@ -57,9 +57,10 @@ Set the variables as repository (or environment) variables.
 cadenza`), so it does not start Caddy on a fresh VM. Bring the stack up once with `docker compose up -d` in
 `HOSTED_DEPLOY_DIR` (which starts Caddy and an initial API container) before using `deploy.sh` for version
 deploys; see [deploy/hosted/README.md](../deploy/hosted/README.md#launch-step-by-step). Ensure `cadenza.env` sets
-`CADENZA_MODE=public` — without it a fresh database starts in Local mode. Managed Postgres needs no
-`POSTGRES_PASSWORD`. To run Postgres on the same VM instead, use the optional `compose.db.yml` layer, which
-requires `POSTGRES_PASSWORD`: `POSTGRES_PASSWORD=... docker compose -f compose.yml -f compose.db.yml --profile db up -d`.
+`CADENZA_MODE=public` — it locks Public mode; without it a fresh database on this public URL still starts Public,
+but the mode is not locked. Managed Postgres needs no `POSTGRES_PASSWORD`. To run Postgres on the same VM instead,
+use the optional `compose.db.yml` layer, which requires `POSTGRES_PASSWORD`:
+`POSTGRES_PASSWORD=... docker compose -f compose.yml -f compose.db.yml --profile db up -d`.
 `cadenza.env.example` also sets `CADENZA_TRUSTED_PROXIES` to Caddy's fixed address (`172.30.0.2/32`); keep it in
 step with `compose.yml` so rate limits and the security log see real clients.
 

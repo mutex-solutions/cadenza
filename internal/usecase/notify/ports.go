@@ -38,6 +38,13 @@ type Sender interface {
 	Send(ctx context.Context, token json.RawMessage, msg Message) (Result, error)
 }
 
+// TokenValidator is optionally implemented by a sender that can reject a
+// malformed or over-long device token at registration instead of failing
+// every send later.
+type TokenValidator interface {
+	ValidateToken(token json.RawMessage) error
+}
+
 // Describer explains an event (implemented by library.Service).
 type Describer interface {
 	Describe(ctx context.Context, e eventlogdomain.Event) (library.EventInfo, error)

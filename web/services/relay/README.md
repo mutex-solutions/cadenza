@@ -6,7 +6,8 @@ forwards it. It never sees content: a push is exactly `{v, handle, kind, id, bad
 refused. The phone fetches the details from its server.
 
 The protocol is described in `internal/infrastructure/push/relaypush/protocol.go`; `test/vector.json` is a push signed by
-the Go server that these tests replay, so both sides agree byte for byte.
+the Go server that these tests replay, so both sides agree byte for byte. The shared limits are 512 bytes for a
+native push token at registration, 1024 bytes for a sealed handle and 2048 bytes for a push body.
 
 ## Run it locally
 

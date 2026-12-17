@@ -8,16 +8,23 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
+// version reports the server, API and effective server mode.
+func (a *API) version(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
+	has, err := a.d.Access.HasOwner(r.Context())
+	if err != nil {
+		return err
+	}
+	mode := a.d.Mode
+	if a.d.Accounts != nil {
+		mode = a.d.Accounts.Mode()
+	}
+	return ok(w, spec.Version{Server: a.d.Version, API: spec.APIVersion, MinCLIVersion: a.d.MinCLIVersion, MinAppVersion: a.d.MinAppVersion, SetupNeeded: !has, Mode: mode, Legal: a.d.LegalLinks})
+}
+
 // ownerRoutes are the owner's version, sign-in, threads, answers and events.
 func (a *API) ownerRoutes() map[string]handler {
 	return map[string]handler{
-		"version": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
-			has, err := a.d.Access.HasOwner(r.Context())
-			if err != nil {
-				return err
-			}
-			return ok(w, spec.Version{Server: a.d.Version, API: spec.APIVersion, MinCLIVersion: a.d.MinCLIVersion, MinAppVersion: a.d.MinAppVersion, SetupNeeded: !has, Mode: a.d.Mode, Legal: a.d.LegalLinks})
-		},
+		"version": a.version,
 		"login": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
 			var in spec.LoginInput
 			if err := decode(r, &in); err != nil {

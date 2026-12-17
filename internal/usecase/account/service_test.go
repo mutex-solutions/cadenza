@@ -2,6 +2,7 @@ package account_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -70,6 +71,60 @@ func TestModeLockedByEnvironment(t *testing.T) {
 	}
 	_, err := svc.SetMode(ctx, owner, account.ModeLocal)
 	wantKind(t, err, kernel.KindConflict, "changing a locked mode")
+}
+
+// Mode precedence: CADENZA_MODE (locked) over a stored setting over the
+// startup default resolved from the addresses.
+func TestModePrecedence(t *testing.T) {
+	t.Run("startup default", func(t *testing.T) {
+		e := testkit.New(t)
+		svc := account.NewService(account.Deps{Store: e.Store.Account(), Settings: e.Store.Settings(), Clock: e.Clock,
+			Config: account.Config{DefaultMode: account.ModePublic}})
+		must(t, svc.Load(ctx))
+		if svc.Mode() != account.ModePublic || !svc.Public() || svc.ServerMode().Locked {
+			t.Fatalf("startup default: %+v", svc.ServerMode())
+		}
+	})
+	t.Run("stored setting overrides the default", func(t *testing.T) {
+		e := testkit.New(t)
+		must(t, e.Store.Settings().SetSetting(ctx, "server_mode", account.ModeLocal))
+		svc := account.NewService(account.Deps{Store: e.Store.Account(), Settings: e.Store.Settings(), Clock: e.Clock,
+			Config: account.Config{DefaultMode: account.ModePublic}})
+		must(t, svc.Load(ctx))
+		if svc.Mode() != account.ModeLocal || svc.ServerMode().Locked {
+			t.Fatalf("stored mode: %+v", svc.ServerMode())
+		}
+	})
+	t.Run("environment overrides stored and locks", func(t *testing.T) {
+		e := testkit.New(t)
+		must(t, e.Store.Settings().SetSetting(ctx, "server_mode", account.ModeLocal))
+		owner, _ := e.Owner(t)
+		svc := account.NewService(account.Deps{Store: e.Store.Account(), Settings: e.Store.Settings(), Clock: e.Clock,
+			Config: account.Config{ModeEnv: account.ModePublic, DefaultMode: account.ModeLocal}})
+		must(t, svc.Load(ctx))
+		if svc.Mode() != account.ModePublic || !svc.ServerMode().Locked {
+			t.Fatalf("locked mode: %+v", svc.ServerMode())
+		}
+		_, err := svc.SetMode(ctx, owner, account.ModeLocal)
+		wantKind(t, err, kernel.KindConflict, "changing a locked mode")
+	})
+}
+
+// Switching to Local refuses a server with a public address, like startup
+// with CADENZA_MODE=local does.
+func TestSetModeRefusesLocalWithPublicAddress(t *testing.T) {
+	e := testkit.New(t)
+	owner, _ := e.Owner(t)
+	svc := account.NewService(account.Deps{Store: e.Store.Account(), Settings: e.Store.Settings(), Clock: e.Clock,
+		Config: account.Config{DefaultMode: account.ModePublic, PublicAddress: "CADENZA_PUBLIC_URL https://cadenza.example.com"}})
+	must(t, svc.Load(ctx))
+	_, err := svc.SetMode(ctx, owner, account.ModeLocal)
+	if !kernel.Is(err, kernel.KindInvalid) || !strings.Contains(err.Error(), "public address") {
+		t.Fatalf("Local with a public address: %v", err)
+	}
+	if svc.Mode() != account.ModePublic {
+		t.Fatalf("mode changed to %q", svc.Mode())
+	}
 }
 
 // Local is one person's space (R68): no second account, no invites, and a

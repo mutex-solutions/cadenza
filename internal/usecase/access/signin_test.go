@@ -68,7 +68,7 @@ func TestPasskeyRefusals(t *testing.T) {
 
 func TestUpgradedPasswordUntilAPasskey(t *testing.T) {
 	e := newSigninEnv(t)
-	m, _ := e.sg.Methods(ctx)
+	m, _ := e.sg.Methods(ctx, browser())
 	if !m.Password || !m.Passkey {
 		t.Fatalf("an upgraded server offers its password and passkeys: %+v", m)
 	}
@@ -79,7 +79,7 @@ func TestUpgradedPasswordUntilAPasskey(t *testing.T) {
 	e.addPasskey(t)
 	_, _, err = e.sg.PasswordLogin(ctx, browser(), "correct horse battery")
 	wantKind(t, err, kernel.KindForbidden)
-	if m, _ := e.sg.Methods(ctx); m.Password {
+	if m, _ := e.sg.Methods(ctx, browser()); m.Password {
 		t.Fatal("once a passkey exists the password is off")
 	}
 	_, err = e.sg.SetSettings(ctx, e.owner, access.SigninSettings{Passkey: true, EmailLink: true, Password: true})
@@ -311,7 +311,7 @@ func TestSettingsChecks(t *testing.T) {
 	if err != nil || out.SSO.ClientSecret != "" || out.SSO.Issuer != "https://id.example.com" || out.SSO.Domains[0] != "acme.dev" {
 		t.Fatalf("saved settings = %+v %v", out.SSO, err)
 	}
-	m, _ := e.sg.Methods(ctx)
+	m, _ := e.sg.Methods(ctx, browser())
 	if !m.SSOOnly || m.Passkey || m.EmailLink || m.SSO.Name != "Acme SSO" {
 		t.Fatalf("SSO only shows only SSO: %+v", m)
 	}
