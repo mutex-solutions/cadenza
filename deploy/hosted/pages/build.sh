@@ -13,12 +13,12 @@ api=${api%/}
 
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../../.." && pwd)
-dist="$root/web/apps/web/dist"
+dist="$root/client/apps/web/dist"
 
-(cd "$root/web" && pnpm install --frozen-lockfile && pnpm --filter @cadenza/web build)
+(cd "$root/client" && pnpm install --frozen-lockfile && pnpm --filter @cadenza/web build)
 
 printf 'window.cadenzaConfig = { apiUrl: "%s" };\n' "$api" >"$dist/config.js"
 sed -e "s#__CADENZA_API_URL__#$api#g" -e "s#__CADENZA_FILES_URL__#$files#g" "$here/_headers" >"$dist/_headers"
 
 echo "built $dist with API $api"
-echo "deploy with: wrangler pages deploy web/apps/web/dist --project-name cadenza"
+echo "deploy with: wrangler pages deploy client/apps/web/dist --project-name cadenza"

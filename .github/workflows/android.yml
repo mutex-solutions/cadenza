@@ -41,16 +41,16 @@ jobs:
 
       - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
         with:
-          package_json_file: web/package.json
+          package_json_file: client/package.json
 
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version-file: web/.nvmrc
+          node-version-file: client/.nvmrc
           cache: pnpm
-          cache-dependency-path: web/pnpm-lock.yaml
+          cache-dependency-path: client/pnpm-lock.yaml
 
       - name: Install
-        working-directory: web
+        working-directory: client
         run: pnpm install --frozen-lockfile
 
       # Gradle's dependencies, wrapper and build cache (ADR-0019). Saved by
@@ -61,7 +61,7 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-apk-arm64-${{ hashFiles('web/pnpm-lock.yaml') }}-${{ github.sha }}
+          key: gradle-apk-arm64-${{ hashFiles('client/pnpm-lock.yaml') }}-${{ github.sha }}
           restore-keys: gradle-apk-arm64-
       - if: github.ref != 'refs/heads/main'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
@@ -69,9 +69,9 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-apk-arm64-${{ hashFiles('web/pnpm-lock.yaml') }}-${{ github.sha }}
+          key: gradle-apk-arm64-${{ hashFiles('client/pnpm-lock.yaml') }}-${{ github.sha }}
           restore-keys: |
-            gradle-apk-arm64-${{ hashFiles('web/pnpm-lock.yaml') }}-
+            gradle-apk-arm64-${{ hashFiles('client/pnpm-lock.yaml') }}-
             gradle-apk-arm64-
 
       - name: Version for this build
@@ -85,24 +85,24 @@ jobs:
       # The APK attached to GitHub releases is intentionally debug-signed for
       # sideloading. Firebase and Play builds use their own upload key.
       - name: Generate the native project
-        working-directory: web/apps/mobile
+        working-directory: client/apps/mobile
         env:
           CI: "1"
           CADENZA_ALLOW_DEBUG_SIGNING: "1"
         run: npx expo prebuild --platform android --no-install
 
       - name: Build (arm64, the Pixel 6a's architecture)
-        working-directory: web/apps/mobile/android
+        working-directory: client/apps/mobile/android
         env:
           CADENZA_ALLOW_DEBUG_SIGNING: "1"
         run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon --build-cache
 
-      - name: Check the size budgets (web/size-budgets.json)
+      - name: Check the size budgets (client/size-budgets.json)
         run: |
-          apk=web/apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+          apk=client/apps/mobile/android/app/build/outputs/apk/release/app-release.apk
           bundle=$(unzip -p "$apk" assets/index.android.bundle | wc -c)
           status=0
-          node web/tools/bundle-size/src/cli.ts phone --bundle "$bundle" --apk "$(stat -c %s "$apk")" > phone-size.txt || status=$?
+          node client/tools/bundle-size/src/cli.ts phone --bundle "$bundle" --apk "$(stat -c %s "$apk")" > phone-size.txt || status=$?
           cat phone-size.txt
           { echo "### Phone app size"; echo; sed 's/^/- /' phone-size.txt; } >> "$GITHUB_STEP_SUMMARY"
           cp "$apk" cadenza-android-arm64.apk

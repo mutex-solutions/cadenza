@@ -32,7 +32,7 @@ release process when the release is ready.
 - Signed `.cadenza` files: export and read-only open in the app and with `cadenza-server export` / `open` (#66).
 - Notification settings, quiet hours, private titles, badge counts, server-side UnifiedPush provider support
   (not registered by the shipped apps) and the push relay for configured official phone builds; the relay service
-  lives in `web/services/relay` (#78, #79).
+  lives in `client/services/relay` (#78, #79).
 - iOS and Android phone apps from one codebase: multiple servers, shared viewer, answers with photos, links,
   device approval, sharing and notification settings; the release APK has no Firebase client configuration so
   push is off in it until built with your own Firebase/Expo project (#53, #60, #101).

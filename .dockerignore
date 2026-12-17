@@ -2,6 +2,6 @@ bin/
 dist/
 data/
 **/node_modules/
-web/**/dist/
-web/**/.expo/
+client/**/dist/
+client/**/.expo/
 .git/

@@ -16,9 +16,9 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/notify"
 )
 
-// vectorFile is shared with the relay's own tests (web/services/relay), so
+// vectorFile is shared with the relay's own tests (client/services/relay), so
 // the Go server and the TypeScript relay agree on the protocol byte for byte.
-const vectorFile = "../../../../web/services/relay/test/vector.json"
+const vectorFile = "../../../../client/services/relay/test/vector.json"
 
 // Vector is one signed push and what the relay must forward for it.
 type Vector struct {

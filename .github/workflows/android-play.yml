@@ -93,14 +93,14 @@ jobs:
       - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
         if: env.HAS_SECRETS == 'true'
         with:
-          package_json_file: web/package.json
+          package_json_file: client/package.json
 
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         if: env.HAS_SECRETS == 'true'
         with:
-          node-version-file: web/.nvmrc
+          node-version-file: client/.nvmrc
           cache: pnpm
-          cache-dependency-path: web/pnpm-lock.yaml
+          cache-dependency-path: client/pnpm-lock.yaml
 
       - name: Decode the upload key
         if: env.HAS_SECRETS == 'true'
@@ -117,7 +117,7 @@ jobs:
           CADENZA_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
           CADENZA_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
         run: |
-          cd web && pnpm install --frozen-lockfile
+          cd client && pnpm install --frozen-lockfile
           cd apps/mobile && CI=1 npx expo prebuild --platform android --no-install
           cd android && ./gradlew bundleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64 --no-daemon
           keytool -printcert -jarfile app/build/outputs/bundle/release/app-release.aab | grep -q "Owner:" || { echo "AAB is not signed"; exit 1; }
@@ -132,12 +132,12 @@ jobs:
         if: env.HAS_SECRETS == 'true'
         with:
           ruby-version: "3.3"
-          working-directory: web/apps/mobile
+          working-directory: client/apps/mobile
           bundler-cache: false
 
       - name: Upload to Google Play
         if: env.HAS_SECRETS == 'true'
-        working-directory: web/apps/mobile
+        working-directory: client/apps/mobile
         env:
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           PLAY_TRACK: ${{ inputs.track || 'internal' }}

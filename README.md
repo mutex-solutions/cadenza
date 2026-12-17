@@ -244,7 +244,7 @@ Build from source with Go 1.26+ and Node 24 with pnpm 10:
 
 ```sh
 make web build    # bin/cadenza and bin/cadenza-server, with the web app
-make check        # lint and Go tests; web tests: cd web && pnpm -r test
+make check        # lint and Go tests; web tests: cd client && pnpm -r test
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for how the code is organised and how it is tested.

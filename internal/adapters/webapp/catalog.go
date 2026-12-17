@@ -111,7 +111,7 @@ func compressedBase(p string) (string, bool) {
 }
 
 // compressible reports whether the web build compresses this file type
-// (web/tools/bundle-size/src/compress.ts). Files of other types keep their
+// (client/tools/bundle-size/src/compress.ts). Files of other types keep their
 // original names and are never compressed copies.
 func compressible(p string) bool {
 	switch path.Ext(p) {

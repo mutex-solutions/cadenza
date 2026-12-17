@@ -76,7 +76,7 @@ func TestKeyedEntries(t *testing.T) {
 
 // The real bundle baseline must parse, or the shrink-only check sees nothing.
 func TestRepositoryBundleBaselineParses(t *testing.T) {
-	raw, err := os.ReadFile("../../../web/size-baseline.txt")
+	raw, err := os.ReadFile("../../../client/size-baseline.txt")
 	if err != nil {
 		t.Fatal(err)
 	}

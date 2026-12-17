@@ -52,7 +52,7 @@ var noCI = regexp.MustCompile(`^(?:` +
 
 // generated matches files cadenza-gen writes: hand edits to them must meet
 // the generated-files check in the Go lint.
-var generated = regexp.MustCompile(`^(?:docs/cadenza\.md|internal/guide/.*|skills/cadenza/SKILL\.md|web/packages/app-transport/src/api\.gen\.ts)$`)
+var generated = regexp.MustCompile(`^(?:docs/cadenza\.md|internal/guide/.*|skills/cadenza/SKILL\.md|client/packages/app-transport/src/api\.gen\.ts)$`)
 
 // rules are checked in full for every path: a path sets the union of the
 // areas of the rules it matches. A path that matches neither noCI nor any
@@ -68,10 +68,10 @@ var rules = []rule{
 	{generated, []Area{Go}},
 	{regexp.MustCompile(`^scripts/|^Makefile$`), []Area{Go}},
 	{regexp.MustCompile(`^Dockerfile$|^\.dockerignore$`), []Area{Go, Web}},
-	{regexp.MustCompile(`^web/|^Makefile$`), []Area{Web}},
+	{regexp.MustCompile(`^client/|^Makefile$`), []Area{Web}},
 	// The phone app, the packages it uses, and the workspace files at the
-	// root of web/ (lockfile, Node version, shared configs, budgets).
-	{regexp.MustCompile(`^web/apps/mobile/|^web/packages/|^web/tools/bundle-size/|^web/[^/]+$`), []Area{Android, E2E}},
+	// root of client/ (lockfile, Node version, shared configs, budgets).
+	{regexp.MustCompile(`^client/apps/mobile/|^client/packages/|^client/tools/bundle-size/|^client/[^/]+$`), []Area{Android, E2E}},
 	{regexp.MustCompile(`^scripts/android-e2e\.sh$|^\.github/workflows/(android(-e2e)?|ios)\.yml$`), []Area{Android, E2E}},
 	// The API the phone and the agents call: the phone flow runs on it too,
 	// until the merge queue (which runs the flow for every Go change) is on.

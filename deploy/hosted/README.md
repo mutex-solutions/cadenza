@@ -78,7 +78,7 @@ on every instance). That is a code change, not a deploy setting.
    tag with `./deploy.sh <tag>`. On Fly.io, also add the app's ingress IPv4 from `fly ips list` to
    `CADENZA_TRUSTED_PROXIES` (see `fly.toml`).
 5. **Web app.** `CADENZA_API_URL=https://cadenza-api.mutex.solutions CADENZA_FILES_URL=<R2 endpoint>
-   deploy/hosted/pages/build.sh`, then `wrangler pages deploy web/apps/web/dist --project-name cadenza`.
+   deploy/hosted/pages/build.sh`, then `wrangler pages deploy client/apps/web/dist --project-name cadenza`.
 6. **First account.** Read the setup token on the API host (`docker compose logs cadenza | grep -o 'cz_setup_[A-Za-z0-9_-]*'`),
    open `https://cadenza.mutex.solutions`, set up the owner account (paste the token, accept the terms), and
    confirm Public mode (`CADENZA_MODE=public` from `cadenza.env` locks it).

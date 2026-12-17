@@ -27,7 +27,7 @@ The same goes for `public` and `hosted`. The three can run at once; their ports 
 
 ## What the seed holds
 
-The mock's scenario (`web/e2e/src/scenario.ts`), made the way people make it:
+The mock's scenario (`client/e2e/src/scenario.ts`), made the way people make it:
 
 - the owner, set up on first run (hosted: accepting the terms);
 - two machines, `vm0` and `macbook`, paired with the real `cadenza login` and approved by the owner;
@@ -76,7 +76,7 @@ explains.
 ## Playwright against a mode
 
 `scripts/modes/e2e.sh <mode> [playwright args]` sets `CADENZA_E2E_MODE` and `CADENZA_E2E_STACK` and runs
-`web/e2e` against the running stack instead of a server per worker: `specs/smoke.spec.ts` and
+`client/e2e` against the running stack instead of a server per worker: `specs/smoke.spec.ts` and
 `specs/modes/<mode>.spec.ts`, one worker, no build. Without `CADENZA_E2E_MODE` the suite runs as before and skips
 `specs/modes/`.
 
@@ -95,7 +95,7 @@ setup call, and the web app's unit tests cover the checkbox.
 
 ## The phone
 
-`scripts/modes/android.sh [app.apk] [flow ...]` runs the Maestro flows in `web/apps/mobile/e2e` against the Local
+`scripts/modes/android.sh [app.apk] [flow ...]` runs the Maestro flows in `client/apps/mobile/e2e` against the Local
 stack, one per phone case of the test guide: sign-in (password, Local mode device approval, the browser's "Sign in
 the app?" consent before a `cadenza://` hand-off), the library (filters, search, star, pull to check), an artifact
 (read, approve and undo, ask for changes, access requests, answer a question), long-press, swipe back, Settings

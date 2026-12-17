@@ -42,7 +42,7 @@ up() {
     "Metrics      $apiurl/metrics   (Bearer CADENZA_METRICS_TOKEN from deploy/local-hosted/compose.yml)"
 }
 
-# prepare_seed builds the host CLI and installs the web workspace dependencies
+# prepare_seed builds the host CLI and installs the client workspace dependencies
 # the seeding script runs with. The container images do not provide either.
 prepare_seed() {
   if [ "${CADENZA_MODES_PREBUILT:-}" = 1 ]; then
@@ -51,8 +51,8 @@ prepare_seed() {
     say "Build the host CLI for seeding (make build)"
     (cd "$root" && make build >"$modes_dir/hosted-build.log" 2>&1) || die "host CLI build failed, see $modes_dir/hosted-build.log"
   fi
-  say "Install the web workspace dependencies for seeding"
-  (cd "$root/web" && pnpm install --frozen-lockfile >"$modes_dir/hosted-web-install.log" 2>&1) || die "workspace install failed, see $modes_dir/hosted-web-install.log"
+  say "Install the client workspace dependencies for seeding"
+  (cd "$root/client" && pnpm install --frozen-lockfile >"$modes_dir/hosted-web-install.log" 2>&1) || die "workspace install failed, see $modes_dir/hosted-web-install.log"
 }
 
 # start: build and start the containers, then fetch Caddy's root CA.

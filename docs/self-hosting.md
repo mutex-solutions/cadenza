@@ -128,7 +128,7 @@ By default one program on one port serves everything: the web app at `/`, the AP
 `/mcp`. To put the web app somewhere else (Cloudflare Pages, any static host) and keep the API on its own domain
 (ADR-0020):
 
-1. Build the web app once (`cd web && pnpm --filter @cadenza/web build`) and replace `dist/config.js` with
+1. Build the web app once (`cd client && pnpm --filter @cadenza/web build`) and replace `dist/config.js` with
    `window.cadenzaConfig = { apiUrl: "https://cadenza-api.example.com" };`. The same build works everywhere; only
    this file changes. `deploy/hosted/pages/build.sh` does both for Cloudflare Pages.
 2. Run the server with `CADENZA_PUBLIC_URL=https://cadenza-api.example.com` (what the CLI, phones and agents use)
@@ -259,7 +259,7 @@ public server (see [limits](limits.md)).
 - **Browsers and installed web apps** (Android, desktop, iPhone with iOS 16.4+ after "Add to Home Screen") use
   Web Push. It needs no outside account: the server makes its keys on first start and keeps them in the database.
 - **An Android app you build** can use Expo push with your own Expo project and Firebase credentials: build the
-  app with EAS under your Expo account (see `web/apps/mobile/README.md`), then set `CADENZA_EXPO=1` (and
+  app with EAS under your Expo account (see `client/apps/mobile/README.md`), then set `CADENZA_EXPO=1` (and
   `CADENZA_EXPO_ACCESS_TOKEN` if your project uses enhanced security). Or send straight through FCM with
   `CADENZA_FCM_SERVICE_ACCOUNT_FILE`. **Direct Expo/FCM delivery requires `CADENZA_PUSH_RELAY=off` on the server**:
   the app prefers the relay whenever the server offers it, even when it also has its own Firebase/Expo
@@ -267,7 +267,7 @@ public server (see [limits](limits.md)).
   cannot get a push token and does not receive notifications until built with your own project.
 
 - **Configured official iOS and Android app builds** (built with the app's own push credentials) get notifications
-  through the Cadenza push relay (`web/services/relay`), because only the app's publisher can send to it. By
+  through the Cadenza push relay (`client/services/relay`), because only the app's publisher can send to it. By
   default that is `https://push.mutex.solutions`, the relay run by Mutex Solutions. At registration the app sends
   the relay its native push token, platform and this server's relay id and gets a sealed handle; your server sends
   it only "this phone, this kind, this id" and a badge count, signed with a key it makes on first start, and the

@@ -8,7 +8,7 @@ import (
 )
 
 // encoding is a compressed copy the web build writes next to an asset
-// (web/tools/bundle-size: Brotli at its best quality, and gzip).
+// (client/tools/bundle-size: Brotli at its best quality, and gzip).
 type encoding struct {
 	ext  string // the copy's suffix: app.js.br
 	name string // the Content-Encoding token

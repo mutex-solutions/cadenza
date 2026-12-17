@@ -104,7 +104,7 @@ api() {
 # seed <state>: the mock's scenario through the real CLI and API.
 seed() {
   say "Seed: two machines, agent sessions, posts, questions, requests, uploads, canvases, a share"
-  (cd "$root/web/e2e" && PATH="$root/bin:$PATH" node --experimental-transform-types --no-warnings src/modes/seed-stack.ts "$(cat "$1/api_url")" "$1")
+  (cd "$root/client/e2e" && PATH="$root/bin:$PATH" node --experimental-transform-types --no-warnings src/modes/seed-stack.ts "$(cat "$1/api_url")" "$1")
 }
 
 # summary <state> <mode> [extra lines...]: where everything is. No secrets.

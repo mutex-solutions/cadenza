@@ -3,7 +3,7 @@ name: Android e2e
 # Drives the real Android app on an emulator with Maestro: a real Cadenza
 # server and the real CLI (as the agent) show work and ask; the flow logs in,
 # opens the thread and answers; the agent's `cadenza wait` must get the answer.
-# See scripts/android-e2e.sh and web/apps/mobile/e2e/. CI calls it for pull
+# See scripts/android-e2e.sh and client/apps/mobile/e2e/. CI calls it for pull
 # requests that touch the phone app or its packages, for Go changes in the
 # merge queue, and on every push to main (.github/workflows/ci.yml).
 on:
@@ -43,13 +43,13 @@ jobs:
 
       - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
         with:
-          package_json_file: web/package.json
+          package_json_file: client/package.json
 
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version-file: web/.nvmrc
+          node-version-file: client/.nvmrc
           cache: pnpm
-          cache-dependency-path: web/pnpm-lock.yaml
+          cache-dependency-path: client/pnpm-lock.yaml
 
       # Gradle's dependencies, wrapper and build cache, and the emulator's
       # system image (ADR-0019). Saved by main only; a pull request restores
@@ -60,7 +60,7 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-e2e-x86_64-${{ hashFiles('web/pnpm-lock.yaml') }}-${{ github.sha }}
+          key: gradle-e2e-x86_64-${{ hashFiles('client/pnpm-lock.yaml') }}-${{ github.sha }}
           restore-keys: gradle-e2e-x86_64-
       - if: github.ref != 'refs/heads/main'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
@@ -68,9 +68,9 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-e2e-x86_64-${{ hashFiles('web/pnpm-lock.yaml') }}-${{ github.sha }}
+          key: gradle-e2e-x86_64-${{ hashFiles('client/pnpm-lock.yaml') }}-${{ github.sha }}
           restore-keys: |
-            gradle-e2e-x86_64-${{ hashFiles('web/pnpm-lock.yaml') }}-
+            gradle-e2e-x86_64-${{ hashFiles('client/pnpm-lock.yaml') }}-
             gradle-e2e-x86_64-
       - if: github.ref == 'refs/heads/main'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
@@ -89,7 +89,7 @@ jobs:
         env:
           CADENZA_ALLOW_DEBUG_SIGNING: "1"
         run: |
-          cd web && pnpm install --frozen-lockfile
+          cd client && pnpm install --frozen-lockfile
           cd apps/mobile && CI=1 npx expo prebuild --platform android --no-install
           cd android && ./gradlew assembleRelease -PreactNativeArchitectures=x86_64 --no-daemon --build-cache
 
@@ -112,7 +112,7 @@ jobs:
           profile: pixel_6a
           disable-animations: true
           emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
-          script: sh scripts/android-e2e.sh web/apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+          script: sh scripts/android-e2e.sh client/apps/mobile/android/app/build/outputs/apk/release/app-release.apk
 
       - name: Keep Maestro's screenshots and logs on failure
         if: failure()

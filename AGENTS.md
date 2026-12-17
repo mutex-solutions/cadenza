@@ -20,7 +20,7 @@ the rules every change follows in [CONVENTIONS.md](CONVENTIONS.md), the full gui
 | `internal/app` | The composition root: configuration, wire, HTTP routing, background jobs |
 | `internal/cli` | The agent CLI; it reaches the server only over HTTP |
 | `internal/testkit`, `internal/e2e`, `internal/bench`, `internal/devtools` | Test wiring, whole-system tests, benchmarks, repository checks |
-| `web/` | The web app, the Android app and their shared packages |
+| `client/` | The web app, the Android app and their shared packages |
 
 ## Commands
 
@@ -31,7 +31,7 @@ make lint                  # gofmt, vet, wire check, golangci-lint, dead code, s
 make lint-dead             # deadcode with and without tests as roots
 make gen                   # sqlc, the Postgres store, wire_gen.go, TypeScript types, the agent guide
 make test-postgres CADENZA_TEST_POSTGRES='postgres://postgres:cadenza@localhost:5432/cadenza?sslmode=disable'
-cd web && pnpm -r test     # web and phone tests
+cd client && pnpm -r test     # web and phone tests
 ```
 
 ## Boundaries (checked by `make lint`)

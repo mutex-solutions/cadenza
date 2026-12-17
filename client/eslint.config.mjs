@@ -1,0 +1,88 @@
+// ESLint for the client workspace: the TypeScript half of the code guidelines
+// (CONTRIBUTING.md). Import boundaries are checked by dependency-cruiser
+// (.dependency-cruiser.cjs), sizes by `cadenza-check size`, formatting by
+// Prettier.
+import js from "@eslint/js";
+import comments from "@eslint-community/eslint-plugin-eslint-comments/configs";
+import jsxA11y from "eslint-plugin-jsx-a11y";
+import reactHooks from "eslint-plugin-react-hooks";
+import globals from "globals";
+import tseslint from "typescript-eslint";
+
+export default tseslint.config(
+  {
+    ignores: [
+      "**/node_modules/**",
+      "**/dist/**",
+      "**/.expo/**",
+      "**/build/**",
+      "apps/mobile/android/**",
+      "apps/mobile/ios/**",
+      "**/*.gen.ts",
+    ],
+  },
+  { linterOptions: { reportUnusedDisableDirectives: "error" } },
+  js.configs.recommended,
+  ...tseslint.configs.recommended,
+  comments.recommended,
+  {
+    rules: {
+      // A lint disable says why on the same line (guidelines §7).
+      "@eslint-community/eslint-comments/require-description": "error",
+      "@typescript-eslint/no-explicit-any": "error",
+      // `!` needs a disable comment that says why it is safe (guidelines §3).
+      "@typescript-eslint/no-non-null-assertion": "error",
+      "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_", varsIgnorePattern: "^_" }],
+      "no-empty": ["error", { allowEmptyCatch: false }],
+    },
+  },
+  {
+    files: ["**/*.tsx"],
+    ...jsxA11y.flatConfigs.recommended,
+  },
+  {
+    files: ["**/*.{ts,tsx}"],
+    plugins: { "react-hooks": reactHooks },
+    rules: {
+      "react-hooks/rules-of-hooks": "error",
+      "react-hooks/exhaustive-deps": "error",
+    },
+  },
+  {
+    // Tests may assert that a query found something with `!`: a wrong guess
+    // fails the test, which is the point.
+    files: ["**/*.test.{ts,tsx}", "**/test/**", "**/e2e/**"],
+    rules: { "@typescript-eslint/no-non-null-assertion": "off" },
+  },
+  {
+    // Playwright fixtures pass values on with a function named `use`, and a
+    // fixture that needs no other fixture takes `{}`: neither is React.
+    files: ["e2e/**"],
+    rules: { "react-hooks/rules-of-hooks": "off", "no-empty-pattern": "off" },
+  },
+  {
+    files: ["**/*.{js,mjs,cjs}", "**/vite.config.ts", "**/vitest.config.ts"],
+    languageOptions: { globals: { ...globals.node } },
+  },
+  {
+    // Maestro runs these host-side scripts with its own globals (maestro,
+    // http) and the flow's env (API_URL, OWNER_TOKEN).
+    files: ["apps/mobile/e2e/**/*.js"],
+    languageOptions: {
+      globals: { maestro: "readonly", http: "readonly", API_URL: "readonly", OWNER_TOKEN: "readonly" },
+    },
+  },
+  {
+    files: ["apps/web/public/sw.js"],
+    languageOptions: { globals: { ...globals.serviceworker } },
+  },
+  {
+    files: ["apps/web/public/config.js"],
+    languageOptions: { sourceType: "script", globals: { ...globals.browser } },
+  },
+  {
+    files: ["apps/mobile/**/*.js"],
+    languageOptions: { sourceType: "commonjs" },
+    rules: { "@typescript-eslint/no-require-imports": "off" },
+  },
+);
