@@ -62,8 +62,10 @@ export function importSummary(out: ImportOutput): string {
  * Sends an export (.zip) to the account import, which takes the raw file as
  * its body rather than JSON. It goes through the client, so it carries the
  * session the way every other call does: the cookie and CSRF value on one
- * origin or split across two, or the app's Bearer token.
+ * origin or split across two, or the app's Bearer token. account is the
+ * account the import is meant for: the server refuses it if the session now
+ * belongs to another (signed in as someone else in another tab).
  */
-export function importExport(client: Pick<Client, "send">, file: Blob): Promise<ImportOutput> {
-  return client.send("account-import", file, "application/zip");
+export function importExport(client: Pick<Client, "send">, file: Blob, account: string): Promise<ImportOutput> {
+  return client.send("account-import", file, "application/zip", { account });
 }

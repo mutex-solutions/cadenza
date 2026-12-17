@@ -4,27 +4,50 @@ import type { ImportOutput } from "@cadenza/app-transport/api";
 import { Confirm } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 
+/** An export chosen for import, bound to the account that chose it. */
+interface Picked {
+  file: File;
+  account: string;
+}
+
 /**
  * Settings → Data: export everything in one file, or bring an export in (R75).
  * An import sets this account's access level and retention settings to the
  * export's (the defaults when the export has none), so it asks first. Afterwards the library and the settings on
  * screen reload (onImported).
+ *
+ * account is the signed-in account (owner_id). The import is bound to the
+ * account that chose the file: it is refused here if this screen's account
+ * changed, and the server refuses it if the session now belongs to another
+ * account (signed in as someone else in another tab), so one account's export
+ * never replaces another's settings.
  */
-export function DataSection({ upload, onImported }: { upload?: (file: File) => Promise<ImportOutput>; onImported?: () => void }) {
+export function DataSection({
+  account,
+  upload,
+  onImported,
+}: {
+  account: string;
+  upload?: (file: File, account: string) => Promise<ImportOutput>;
+  onImported?: () => void;
+}) {
   const { client, library } = useServices();
   const [result, setResult] = useState("");
-  const [picked, setPicked] = useState<File | null>(null);
-  const send = upload ?? ((file: File) => importExport(client, file));
-  const importFile = async (file: File) => {
+  const [picked, setPicked] = useState<Picked | null>(null);
+  const send = upload ?? ((file: File, to: string) => importExport(client, file, to));
+  const importFile = async (p: Picked) => {
+    if (p.account !== account) {
+      throw new Error("You're signed in to another account now. Choose the file again to import into this one.");
+    }
     setResult("");
-    setResult(importSummary(await send(file)));
+    setResult(importSummary(await send(p.file, p.account)));
     library.changed();
     onImported?.();
   };
   const pick = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = "";
-    if (file) setPicked(file);
+    if (file) setPicked({ file, account });
   };
   return (
     <section className="panel" aria-labelledby="data-title">
@@ -39,7 +62,7 @@ export function DataSection({ upload, onImported }: { upload?: (file: File) => P
         <div>
           <label className="btn">
             Import an export
-            <input type="file" accept=".zip,application/zip" onChange={pick} hidden />
+            <input type="file" accept=".zip,application/zip" onChange={pick} disabled={picked !== null} hidden />
           </label>
           <p className="small muted">
             Brings in an export from this or another Cadenza server, best into an empty account. Machines and devices pair again.
@@ -53,7 +76,7 @@ export function DataSection({ upload, onImported }: { upload?: (file: File) => P
       </div>
       {picked && (
         <Confirm
-          title={`Import ${picked.name}?`}
+          title={`Import ${picked.file.name}?`}
           confirmLabel="Import"
           danger
           onConfirm={() => importFile(picked)}

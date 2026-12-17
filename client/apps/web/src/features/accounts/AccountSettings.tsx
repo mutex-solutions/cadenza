@@ -30,7 +30,7 @@ export function AccountSettings({ onImported }: { onImported?: () => void }) {
       {admin && <AccountList me={me} />}
       {admin && me.mode === "public" && <Invites />}
       {admin && <Reports />}
-      <DataSection onImported={onImported} />
+      <DataSection account={me.owner_id} onImported={onImported} />
     </div>
   );
 }

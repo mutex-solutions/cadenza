@@ -109,7 +109,7 @@ export interface Client {
    * Calls an endpoint whose body is a raw file rather than JSON (an account
    * import's .zip), with the same credentials and CSRF value as `call`.
    */
-  send<N extends EndpointName>(name: N, file: Blob, contentType: string): Promise<Output<N>>;
+  send<N extends EndpointName>(name: N, file: Blob, contentType: string, query?: CallOptions<N>["query"]): Promise<Output<N>>;
 }
 
 /**
@@ -243,7 +243,8 @@ export function createClient(opts: ClientOptions = {}): Client {
     return out;
   }
 
-  const send = <N extends EndpointName>(name: N, file: Blob, contentType: string) => request<N>(name, { body: file, contentType });
+  const send = <N extends EndpointName>(name: N, file: Blob, contentType: string, query?: CallOptions<N>["query"]) =>
+    request<N>(name, { body: file, contentType, query });
 
   return { baseUrl, call, url: url as Client["url"], authHeaders, send };
 }

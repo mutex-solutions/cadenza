@@ -58,9 +58,9 @@ describe("accounts", () => {
     const s = server(imported);
     const client = createClient({ fetch: s.fetch, csrf: () => "from-cookie" });
     const file = new Blob(["zip"], { type: "application/zip" });
-    await expect(importExport(client, file)).resolves.toEqual({ artifacts: 2, files: 1 });
+    await expect(importExport(client, file, "o1")).resolves.toEqual({ artifacts: 2, files: 1 });
     const { url, init } = s.seen.at(-1)!;
-    expect(url).toBe("/v1/account/import");
+    expect(url).toBe("/v1/account/import?account=o1");
     expect(init.method).toBe("POST");
     expect(init.body).toBe(file);
     expect(init.credentials).toBe("same-origin");
@@ -72,9 +72,9 @@ describe("accounts", () => {
   it("sends an import to an API on another origin with the CSRF value it learned (split web app and API)", async () => {
     const s = server(imported);
     const client = createClient({ baseUrl: "https://cadenza-api.example.com", fetch: s.fetch, csrf: () => undefined });
-    await importExport(client, new Blob(["zip"]));
+    await importExport(client, new Blob(["zip"]), "o1");
     const { url, init } = s.seen.at(-1)!;
-    expect(url).toBe("https://cadenza-api.example.com/v1/account/import");
+    expect(url).toBe("https://cadenza-api.example.com/v1/account/import?account=o1");
     expect(init.credentials).toBe("include");
     expect((init.headers as Record<string, string>)["X-Cadenza-CSRF"]).toBe("learned");
   });
@@ -82,7 +82,7 @@ describe("accounts", () => {
   it("sends an import from the phone app with its Bearer token and no CSRF value", async () => {
     const s = server(imported);
     const client = createClient({ baseUrl: "https://cadenza.example.com", token: () => "tok", fetch: s.fetch });
-    await importExport(client, new Blob(["zip"]));
+    await importExport(client, new Blob(["zip"]), "o1");
     const headers = s.seen.at(-1)?.init.headers as Record<string, string>;
     expect(headers.Authorization).toBe("Bearer tok");
     expect(headers["X-Cadenza-CSRF"]).toBeUndefined();
@@ -90,7 +90,7 @@ describe("accounts", () => {
 
   it("turns a refused import into an ApiError with the server's words", async () => {
     const s = server(() => new Response(JSON.stringify({ error: { kind: "conflict", message: "already here" } }), { status: 409 }));
-    const err = await importExport(createClient({ fetch: s.fetch }), new Blob(["x"])).catch((e: unknown) => e);
+    const err = await importExport(createClient({ fetch: s.fetch }), new Blob(["x"]), "o1").catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ApiError);
     expect((err as ApiError).message).toBe("already here");
   });
