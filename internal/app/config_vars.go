@@ -121,10 +121,10 @@ var EnvVars = []EnvVar{
 	{Name: "CADENZA_CORS_ORIGINS", Mode: InAnyMode, Group: GroupHosted,
 		About: "More web origins allowed to call the API from a browser, comma-separated, such as preview deploys."},
 	{Name: "CADENZA_TERMS_URL", Mode: InPublicMode, Group: GroupHosted,
-		About: "Your terms of service. Set it with `CADENZA_TERMS_VERSION`; people accept that version when they get an account."},
+		About: "Your terms of service. Set it with `CADENZA_TERMS_VERSION`; the owner accepts that version when setting the server up."},
 	{Name: "CADENZA_TERMS_VERSION", Mode: InPublicMode, Group: GroupHosted,
-		About: "The version of your terms that new accounts accept, recorded with each acceptance. Changing it applies to " +
-			"accounts made afterwards; existing accounts aren't asked to accept again."},
+		About: "The version of your terms the owner accepts at first-run setup, recorded with the acceptance. Accounts made " +
+			"later, by invite or company sign-in, aren't asked to accept it, and changing it doesn't ask anyone again."},
 	{Name: "CADENZA_PRIVACY_URL", Mode: InAnyMode, Group: GroupHosted,
 		About: "Your privacy policy, linked from the apps."},
 	{Name: "CADENZA_SUPPORT_URL", Mode: InAnyMode, Group: GroupHosted,

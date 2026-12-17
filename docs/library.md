@@ -1,6 +1,6 @@
 # The library
 
-The Cadenza docs are moving to https://mutex.solutions/docs/cadenza/, where this page becomes [Find things in the library](https://mutex.solutions/docs/cadenza/use/find-things-in-the-library/) and [Your own work](https://mutex.solutions/docs/cadenza/use/your-own-work/). The site isn't live yet: until it is, read [this page as it was](https://github.com/mutex-solutions/cadenza/blob/b72c3df0cc3c1fced94b26912384d37eef299c06/docs/library.md).
+The Cadenza docs have moved to https://mutex.solutions/docs/cadenza/, where this page is now [Find things in the library](https://mutex.solutions/docs/cadenza/use/find-things-in-the-library/) and [Your own work](https://mutex.solutions/docs/cadenza/use/your-own-work/). The old version is [this page as it was](https://github.com/mutex-solutions/cadenza/blob/b72c3df0cc3c1fced94b26912384d37eef299c06/docs/library.md).
 
 ## Pages
 

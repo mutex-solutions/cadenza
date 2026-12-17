@@ -1,6 +1,6 @@
 # Moving agents to v0.2
 
-The Cadenza docs are moving to https://mutex.solutions/docs/cadenza/, where this page becomes [Upgrading](https://mutex.solutions/docs/cadenza/self-host/upgrading/). The site isn't live yet: until it is, read [this page as it was](https://github.com/mutex-solutions/cadenza/blob/b72c3df0cc3c1fced94b26912384d37eef299c06/docs/migrating-to-v0.2.md).
+The Cadenza docs have moved to https://mutex.solutions/docs/cadenza/, where this page is now [Upgrading](https://mutex.solutions/docs/cadenza/self-host/upgrading/). The old version is [this page as it was](https://github.com/mutex-solutions/cadenza/blob/b72c3df0cc3c1fced94b26912384d37eef299c06/docs/migrating-to-v0.2.md).
 
 ## 1. Renamed commands and flags
 

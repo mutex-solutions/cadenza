@@ -1,6 +1,6 @@
 # Who can read and write what
 
-The Cadenza docs are moving to https://mutex.solutions/docs/cadenza/, where this page becomes [Control what agents can read](https://mutex.solutions/docs/cadenza/use/control-what-agents-can-read/) and [Access](https://mutex.solutions/docs/cadenza/concepts/access/). The site isn't live yet: until it is, read [this page as it was](https://github.com/mutex-solutions/cadenza/blob/b72c3df0cc3c1fced94b26912384d37eef299c06/docs/permissions.md).
+The Cadenza docs have moved to https://mutex.solutions/docs/cadenza/, where this page is now [Control what agents can read](https://mutex.solutions/docs/cadenza/use/control-what-agents-can-read/) and [Access](https://mutex.solutions/docs/cadenza/concepts/access/). The old version is [this page as it was](https://github.com/mutex-solutions/cadenza/blob/b72c3df0cc3c1fced94b26912384d37eef299c06/docs/permissions.md).
 
 ## Reading
 

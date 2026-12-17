@@ -21,7 +21,7 @@ type Hosted struct {
 	// deploys, a second web domain).
 	CORSOrigins []string
 	// Legal are the terms, privacy, support and status links; TermsVersion
-	// is what people accept to get an account.
+	// is what the owner accepts at first-run setup.
 	Legal spec.Legal
 }
 

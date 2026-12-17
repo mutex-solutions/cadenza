@@ -1956,6 +1956,7 @@
       "guard": "owner-only",
       "agent": false,
       "summary": "Add an export (.zip, sent as the body) to your account. Machines and devices pair again.",
+      "query": "ImportQuery",
       "output": "ImportOutput"
     },
     {
@@ -2686,14 +2687,14 @@
         "default": "",
         "mode": "Public",
         "group": "Web address, links and legal",
-        "description": "Your terms of service. Set it with `CADENZA_TERMS_VERSION`; people accept that version when they get an account."
+        "description": "Your terms of service. Set it with `CADENZA_TERMS_VERSION`; the owner accepts that version when setting the server up."
       },
       {
         "name": "CADENZA_TERMS_VERSION",
         "default": "",
         "mode": "Public",
         "group": "Web address, links and legal",
-        "description": "The version of your terms that new accounts accept, recorded with each acceptance. Changing it applies to accounts made afterwards; existing accounts aren't asked to accept again."
+        "description": "The version of your terms the owner accepts at first-run setup, recorded with the acceptance. Accounts made later, by invite or company sign-in, aren't asked to accept it, and changing it doesn't ask anyone again."
       },
       {
         "name": "CADENZA_PRIVACY_URL",

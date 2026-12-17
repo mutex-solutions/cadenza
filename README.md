@@ -47,12 +47,12 @@ Once v0.2.4 is released, use the image `ghcr.io/mutex-solutions/cadenza:v0.2.4` 
 
 ## Documentation
 
-The user docs are moving to <https://mutex.solutions/docs/cadenza/>, which isn't live yet. Until it is, read them
-[as they were before the move](https://github.com/mutex-solutions/cadenza/tree/b72c3df0cc3c1fced94b26912384d37eef299c06/docs):
-[self-hosting](https://github.com/mutex-solutions/cadenza/blob/b72c3df0cc3c1fced94b26912384d37eef299c06/docs/self-hosting.md),
-[backups](https://github.com/mutex-solutions/cadenza/blob/b72c3df0cc3c1fced94b26912384d37eef299c06/docs/backups.md),
-[agents](https://github.com/mutex-solutions/cadenza/blob/b72c3df0cc3c1fced94b26912384d37eef299c06/docs/agents/README.md) and
-[FAQ](https://github.com/mutex-solutions/cadenza/blob/b72c3df0cc3c1fced94b26912384d37eef299c06/docs/faq.md).
+The user docs are at <https://mutex.solutions/docs/cadenza/>: the
+[quickstart](https://mutex.solutions/docs/cadenza/start/quickstart/),
+[self-hosting](https://mutex.solutions/docs/cadenza/self-host/deploy-for-yourself/),
+[backups](https://mutex.solutions/docs/cadenza/self-host/backups-and-restore/),
+[agents](https://mutex.solutions/docs/cadenza/agents/) and
+[troubleshooting](https://mutex.solutions/docs/cadenza/troubleshooting/).
 The reference generated from this code is in [docs/reference/](docs/reference/): the [CLI](docs/reference/cli.md),
 [configuration](docs/reference/configuration.md), [HTTP API](docs/reference/api.md),
 [MCP tools](docs/reference/mcp-tools.md), [errors](docs/reference/errors.md) and [templates](docs/reference/templates.md),
