@@ -18,7 +18,8 @@ export function ScreenBar(props: { title: string; onBack: () => void }) {
 
 const styles = StyleSheet.create({
   bar: { flexDirection: "row", alignItems: "center", minHeight: 52, borderBottomWidth: StyleSheet.hairlineWidth, paddingHorizontal: 4 },
-  back: { minHeight: 48, justifyContent: "center", paddingHorizontal: 10 },
+  back: { minHeight: 48, justifyContent: "center", paddingHorizontal: 10, flexShrink: 0 },
   text: { fontFamily: MONO, fontSize: 15 },
-  title: { fontFamily: MONO, fontSize: 16, fontWeight: "700", marginLeft: 8 },
+  // Shrinks and wraps beside Back: a long name (Sign in to cadenza.mutex.solutions) on a Fold cover with large text.
+  title: { fontFamily: MONO, fontSize: 16, fontWeight: "700", marginLeft: 8, marginRight: 10, paddingVertical: 8, flexShrink: 1 },
 });

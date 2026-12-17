@@ -77,6 +77,9 @@ export const S = {
     browserNote: (host: string) =>
       `Opens ${host} in your browser to sign in with a passkey, an email link or your company's sign-in, then comes back here.`,
     usePassword: "Use a password instead",
+    linkNote: (host: string) => `A link asked to open ${host}. Check it's a server you trust, then press Continue.`,
+    tryAgain: "Try again",
+    passkeyToo: "This account also needs its passkey. Continue in the browser to sign in with it.",
     passwordTitle: "Sign in with a password",
     passwordNote: (host: string) => `${host} still uses its owner password.`,
     password: "Password",

@@ -64,12 +64,19 @@ app with your own Firebase/Expo project uses only services you own.
 ## Notes
 
 - Use an `https://` server address. Plain `http://` is accepted only for
-  your own network or Tailscale (10.x, 192.168.x, 172.16–31.x, 100.64–127.x,
-  `*.ts.net`, `localhost`).
-- The Add a source screen looks for Cadenza servers on the same network over
-  UDP multicast (`239.255.77.77:53320`, `modules/cadenza-discovery`) and lists
-  them as hints above the server address field. Tapping a server only fills
-  the address; sign-in and device approval run as usual. Android declares the
+  your own network or Tailscale (10.x, 192.168.x, 172.16–31.x, 169.254.x,
+  100.64–127.x, IPv6 unique-local and link-local, `*.local`, `*.ts.net`,
+  `localhost`). A bare address gets `http://` on those and `https://`
+  elsewhere. One rule (`isLanHost`/`checkServerUrl` in `@cadenza/app-state`)
+  decides this for typed and discovered servers alike.
+- Connect your server (reached from the Welcome, Settings → Sources → Add a
+  source, or the empty library) looks for Cadenza servers on the same network
+  over UDP multicast (`239.255.77.77:53320`, `modules/cadenza-discovery`),
+  only while that screen is open, after a note saying why the phone will ask.
+  Tapping a found server connects to it: the app asks the server its mode and
+  goes on to Approve this phone (Local) or the browser sign-in (Public).
+  Signing in to a known source or the hosted one never starts discovery, and a
+  server address that came from a link waits for an explicit Continue. Android declares the
   Wi-Fi multicast and network-state permissions in `app.json`; future Android
   local-network permission requirements are noted in the module README. iOS
   asks for local network access on first use (`NSLocalNetworkUsageDescription`)

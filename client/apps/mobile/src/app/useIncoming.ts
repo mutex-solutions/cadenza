@@ -16,21 +16,30 @@ export interface IncomingHandlers {
   onNotification: (t: NotificationTarget) => void;
 }
 
-/** useIncoming routes links, Share → Cadenza and notification taps, once the app is ready for them. */
-export function useIncoming(ready: boolean, h: IncomingHandlers): void {
+/** When each kind of arrival can be handled. */
+export interface IncomingReady {
+  /** The app has loaded: links (public pages, shared copies, a server to connect) open even with no source yet. */
+  links: boolean;
+  /** At least one source exists: shared files and notification taps need one, so they wait until then. */
+  sources: boolean;
+}
+
+/** useIncoming routes links, Share → Cadenza and notification taps, each once the app is ready for it. */
+export function useIncoming(ready: IncomingReady, h: IncomingHandlers): void {
   const handlers = useRef(h);
   handlers.current = h;
-  const readyRef = useRef(ready);
-  readyRef.current = ready;
+  const readyRef = useRef(ready.links);
+  readyRef.current = ready.links;
   const lastUrl = useRef<string | null>(null);
   const url = Linking.useLinkingURL();
   const { hasShareIntent, shareIntent, resetShareIntent } = useShareIntent();
+  const { links, sources } = ready;
 
   useEffect(() => {
-    if (!ready || !url) return;
+    if (!links || !url) return;
     lastUrl.current = url;
     handlers.current.onLink(url);
-  }, [ready, url]);
+  }, [links, url]);
 
   useEffect(() => {
     if (typeof Linking.addEventListener !== "function") return;
@@ -44,20 +53,22 @@ export function useIncoming(ready: boolean, h: IncomingHandlers): void {
   }, []);
 
   useEffect(() => {
-    if (!ready || !hasShareIntent) return;
+    if (!links || !hasShareIntent) return;
     const a = sharedAction(shareIntent);
+    // Files keep until there is a source to upload them to.
+    if (a.kind === "files" && !sources) return;
     if (a.kind === "link") handlers.current.onLink(a.text);
     if (a.kind === "files") handlers.current.onFiles(a.files);
     resetShareIntent();
-  }, [ready, hasShareIntent, shareIntent, resetShareIntent]);
+  }, [links, sources, hasShareIntent, shareIntent, resetShareIntent]);
 
   useEffect(onRelayPush, []);
 
   useEffect(() => {
-    if (!ready) return;
+    if (!sources) return;
     return onNotificationTap((data) => {
       const t = notificationTarget(data);
       if (t) handlers.current.onNotification(t);
     });
-  }, [ready]);
+  }, [sources]);
 }

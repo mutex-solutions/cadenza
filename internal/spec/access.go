@@ -82,10 +82,13 @@ type LoginInput struct {
 }
 
 // LoginOutput carries the web session token, for apps that cannot use the
-// cookie (the Android app sends it as a Bearer token).
+// cookie (the Android app sends it as a Bearer token). When the password was
+// right but the owner also has a passkey, there is no token: SecondFactor
+// says to finish with passkey-login-finish instead.
 type LoginOutput struct {
-	Token   string `json:"token"`
-	Expires int64  `json:"expires"`
+	Token        string `json:"token,omitempty"`
+	Expires      int64  `json:"expires,omitempty"`
+	SecondFactor string `json:"second_factor,omitempty"`
 }
 
 // SetupInput sets the owner's password the first time the server runs.

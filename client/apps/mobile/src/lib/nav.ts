@@ -4,7 +4,8 @@ export type Screen =
   | { name: "artifact"; source: string; id: string }
   | { name: "settings" }
   | { name: "sources" }
-  | { name: "add-source"; url?: string }
+  /** trusted: chosen in the app (a known source, the hosted one); a link's address is not. */
+  | { name: "add-source"; url?: string; trusted?: boolean }
   | { name: "welcome" };
 
 export type NavAction =

@@ -105,7 +105,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
           </>
         }
         ListEmptyComponent={
-          state.loading ? undefined : state.libs.length === 0 ? (
+          state.loading ? undefined : (sources.list?.length ?? 0) === 0 ? (
             <NoSources />
           ) : (
             <Text style={[styles.note, { color: colors.muted }]}>{empty}</Text>

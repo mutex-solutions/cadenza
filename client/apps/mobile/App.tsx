@@ -95,44 +95,47 @@ function Screens(props: { stack: ReturnType<typeof navReducer>; later: boolean; 
   const [upload, setUpload] = useState<PendingUpload | null>(null);
   const links = useLinkOpener();
   const list = sources.list ?? [];
-  useIncoming(list.length > 0, {
-    onLink: (t) => void links.open(t),
-    onFiles: (files) => setUpload({ files }),
-    onNotification: (t) => {
-      if (t.settings) {
-        nav({ type: "reset", screen: { name: "settings" } });
-        return;
-      }
-      const open = (s: (typeof list)[number] | undefined) => {
-        if (!s) return;
-        if (t.shared) void WebBrowser.openBrowserAsync(new URL("/shared", s.url).toString());
-        else if (t.id) nav({ type: "open", source: s.id, id: t.id });
-      };
-      if (t.origin || !t.server) {
-        open(sourceForNotification(list, t, new Map()));
-        return;
-      }
-      // A relay push names its server by the relay id this phone stored with the source's push route;
-      // if that id hasn't been backfilled yet, push-config supplies it without re-minting the handle.
-      void Promise.all(
-        list.map(async (s) => {
-          const conn = sources.conns[s.id];
-          const devices = {
-            get: () => sourceStore.getDevice(s.id),
-            set: (registration: DeviceRegistration) => sourceStore.setDevice(s.id, registration),
-            clear: () => sourceStore.clearDevice(s.id),
-          };
-          const server = conn ? await relayServerOf(conn.client, devices).catch(() => undefined) : undefined;
-          return [s.id, server] as const;
-        }),
-      )
-        .then((pairs) => {
-          const map = new Map(pairs.filter((pair): pair is readonly [string, string] => typeof pair[1] === "string"));
-          open(sourceForNotification(list, t, map));
-        })
-        .catch(() => open(undefined));
+  useIncoming(
+    { links: true, sources: list.length > 0 },
+    {
+      onLink: (t) => void links.open(t),
+      onFiles: (files) => setUpload({ files }),
+      onNotification: (t) => {
+        if (t.settings) {
+          nav({ type: "reset", screen: { name: "settings" } });
+          return;
+        }
+        const open = (s: (typeof list)[number] | undefined) => {
+          if (!s) return;
+          if (t.shared) void WebBrowser.openBrowserAsync(new URL("/shared", s.url).toString());
+          else if (t.id) nav({ type: "open", source: s.id, id: t.id });
+        };
+        if (t.origin || !t.server) {
+          open(sourceForNotification(list, t, new Map()));
+          return;
+        }
+        // A relay push names its server by the relay id this phone stored with the source's push route;
+        // if that id hasn't been backfilled yet, push-config supplies it without re-minting the handle.
+        void Promise.all(
+          list.map(async (s) => {
+            const conn = sources.conns[s.id];
+            const devices = {
+              get: () => sourceStore.getDevice(s.id),
+              set: (registration: DeviceRegistration) => sourceStore.setDevice(s.id, registration),
+              clear: () => sourceStore.clearDevice(s.id),
+            };
+            const server = conn ? await relayServerOf(conn.client, devices).catch(() => undefined) : undefined;
+            return [s.id, server] as const;
+          }),
+        )
+          .then((pairs) => {
+            const map = new Map(pairs.filter((pair): pair is readonly [string, string] => typeof pair[1] === "string"));
+            open(sourceForNotification(list, t, map));
+          })
+          .catch(() => open(undefined));
+      },
     },
-  });
+  );
 
   // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- the stack always holds the first screen
   const top = props.stack[props.stack.length - 1]!;
@@ -142,14 +145,27 @@ function Screens(props: { stack: ReturnType<typeof navReducer>; later: boolean; 
     if (top.name === "add-source" || top.name === "welcome") nav({ type: "pop" });
   };
   // First run: the Welcome, until a source is added or the person chooses Do it later.
-  if (list.length === 0 && !props.later) return <SignInScreen welcome onDone={addSource} onLater={props.onLater} />;
+  // A link that opened the app pushes its own screen over it.
+  if (list.length === 0 && !props.later && top.name === "library") {
+    return <SignInScreen welcome onDone={addSource} onLater={props.onLater} />;
+  }
   switch (top.name) {
     case "settings":
       return <SettingsScreen />;
     case "sources":
-      return <SourcesScreen onAdd={(url) => nav({ type: "push", screen: { name: "add-source", url } })} />;
+      return (
+        <SourcesScreen
+          onAdd={(url) => nav({ type: "push", screen: url ? { name: "add-source", url, trusted: true } : { name: "add-source" } })}
+        />
+      );
     case "add-source":
-      return <SignInScreen initialUrl={top.url} onDone={addSource} onCancel={() => nav({ type: "pop" })} />;
+      return (
+        <SignInScreen
+          start={top.url ? { url: top.url, trusted: !!top.trusted } : undefined}
+          onDone={addSource}
+          onCancel={() => nav({ type: "pop" })}
+        />
+      );
     case "welcome":
       return <SignInScreen welcome onDone={addSource} onLater={() => nav({ type: "pop" })} />;
     case "artifact":

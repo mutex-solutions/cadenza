@@ -45,6 +45,18 @@ describe("waitForApproval", () => {
     });
     expect(call).not.toHaveBeenCalled();
   });
+  it("drops an approval that arrives after the person cancelled", async () => {
+    let cancelled = false;
+    const call = vi.fn(async () => {
+      cancelled = true; // Cancel pressed while this poll was in flight.
+      return { status: "approved", token: "tok", device_id: "d1" };
+    });
+    const client = { call } as unknown as Client;
+    await expect(waitForApproval(client, REQ, { sleep, now: () => 0, cancelled: () => cancelled })).rejects.toMatchObject({
+      reason: "cancelled",
+    });
+    expect(call).toHaveBeenCalledTimes(1);
+  });
   it("says why it stopped", () => {
     expect(new DeviceRefusedError("denied").message).toMatch(/denied/);
     expect(new DeviceRefusedError("expired").message).toMatch(/expired/);

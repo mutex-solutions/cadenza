@@ -90,6 +90,7 @@ export {
 } from "./sources/sources.ts";
 export type { Source } from "./sources/sources.ts";
 export { checkServerUrl } from "./sources/url.ts";
+export { isLanHost } from "./sources/hosts.ts";
 export { looksLikeLink, parseAppLink, webUrl } from "./links/appLink.ts";
 export { APP_REDIRECT, createPkce, exchangeCode, needsRefresh, readSignInReturn, refreshTokens, signInUrl } from "./signin/appSignIn.ts";
 export type { Tokens } from "./signin/appSignIn.ts";

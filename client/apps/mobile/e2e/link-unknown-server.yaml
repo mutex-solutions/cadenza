@@ -1,0 +1,38 @@
+# A link to an artifact on a server this phone doesn't know (R46): the app
+# fills in Connect your server and says which server the link named, but
+# never asks that server anything until the person presses Continue (no
+# device request, no discovery). Inputs: SERVER_URL, PASSWORD, SECOND_URL.
+appId: dev.cadenza.app
+---
+- runFlow: steps/sign-in.yaml
+- tapOn:
+    id: "add"
+- tapOn: "Open a link"
+- tapOn:
+    id: "link-input"
+- inputText: ${SECOND_URL}/a/t_from_a_link
+- hideKeyboard
+- tapOn: "Open"
+- extendedWaitUntil:
+    visible: "Connect your server"
+    timeout: 5000
+- assertVisible: "A link asked to open 10.0.2.2:.*"
+- assertNotVisible: "Cadenza looks for servers on your Wi-Fi.*"
+# Nothing happens by itself.
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertNotVisible:
+    id: "device-code"
+- assertVisible:
+    id: "connect-continue"
+- tapOn:
+    id: "connect-continue"
+- extendedWaitUntil:
+    visible:
+      id: "device-code"
+    timeout: 15000
+- tapOn:
+    id: "device-cancel"
+- extendedWaitUntil:
+    visible: "Connect your server"
+    timeout: 5000

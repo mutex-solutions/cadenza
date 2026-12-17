@@ -17,11 +17,16 @@ function isAppActive(state: string | null | undefined): boolean {
  * Connect your server (R43): looks for servers on this Wi-Fi (the first time,
  * the phone asks to allow that; the note above says why), lists what it
  * finds, and takes a typed address, with or without its scheme. Discovery
- * runs only while this screen is open, the app is in front and nothing is
+ * runs only when asked (not for a known source, the hosted one or a link's
+ * address), while this screen is open, the app is in front and nothing is
  * being checked.
  */
 export function ConnectScreen(props: {
   initialUrl?: string;
+  /** Look for servers on this Wi-Fi (the phone asks to allow it the first time). */
+  discover: boolean;
+  /** The line under the bar: why the phone asks, or which server a link named. */
+  note?: string;
   /** A server's address is being checked. */
   checking: boolean;
   error?: string;
@@ -32,7 +37,7 @@ export function ConnectScreen(props: {
   // What was pressed, so only that shows the spinner: "typed" or a found server's url.
   const [via, setVia] = useState("");
   const [appActive, setAppActive] = useState(() => isAppActive(AppState.currentState));
-  const { servers, failed } = useDiscovery(appActive && !props.checking);
+  const { servers, failed } = useDiscovery(props.discover && appActive && !props.checking);
 
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) => setAppActive(isAppActive(state)));
@@ -40,14 +45,15 @@ export function ConnectScreen(props: {
   }, []);
 
   const submit = (value: string, from: string) => {
+    if (props.checking) return; // a second Return or tap while checking
     setVia(from);
     props.onSubmit(value);
   };
   return (
-    <StepScreen title={S.onboarding.connect} onBack={props.onBack} note={S.onboarding.lanNote}>
+    <StepScreen title={S.onboarding.connect} onBack={props.onBack} note={props.note}>
       <FoundOnNetwork
         servers={servers}
-        scanning={appActive && !props.checking && !failed}
+        scanning={props.discover && appActive && !props.checking && !failed}
         busyUrl={props.checking && via !== "typed" ? via : undefined}
         onChoose={(server: DiscoveredServer) => submit(server.url, server.url)}
       />

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { HOSTED_URL, checkServerUrl, type DeviceSignIn } from "@cadenza/app-state";
-import { createClient } from "@cadenza/app-transport";
+import { ApiError, createClient } from "@cadenza/app-transport";
+import { S } from "@cadenza/strings";
 import { errorText } from "../../context";
 import type { SourceToken } from "../../lib/sourceStore";
 import { signInInBrowser } from "../../native/browserSignIn";
@@ -20,7 +21,17 @@ interface Target {
   warning?: string;
 }
 
+/** Where the screen starts: a server the person chose (a known source, the hosted one) or one a link named. */
+export interface StartAt {
+  url: string;
+  /** Chosen in the app: checked straight away. A link's address waits for Continue. */
+  trusted: boolean;
+}
+
 type Step = "welcome" | "connect" | "next" | "password";
+
+/** The password was right, but the account also has a passkey: the browser sign-in finishes it. */
+class PasskeyNeeded extends Error {}
 
 /**
  * Adding a source and signing in (R43, R51, R67), one step at a time: the
@@ -29,19 +40,22 @@ type Step = "welcome" | "connect" | "next" | "password";
  * this phone from a computer that already uses the server; Public continues
  * to the server's own sign-in in the browser. A server that takes a password
  * offers "Use a password instead".
+ *
+ * Every check and sign-in is an attempt with an id; going to another step,
+ * Back and Cancel end the attempt, and anything it answers later is dropped,
+ * so a slow server can't reopen a step or save a source the person left.
  */
 export function SignInScreen(props: {
   /** Start on the Welcome. */
   welcome?: boolean;
-  /** Sign in to this address straight away (a known source, or the hosted one). */
-  initialUrl?: string;
+  start?: StartAt;
   onDone: (url: string, token: SourceToken) => Promise<void>;
   onCancel?: () => void;
   /** Do it later, on the Welcome. */
   onLater?: () => void;
 }) {
-  const { onDone } = props;
-  const [step, setStep] = useState<Step>(props.welcome && !props.initialUrl ? "welcome" : "connect");
+  const { onDone, start } = props;
+  const [step, setStep] = useState<Step>(props.welcome && !start ? "welcome" : "connect");
   // Where Back from the next step goes: the Welcome for the hosted option, else Connect.
   const [from, setFrom] = useState<"welcome" | "connect">("connect");
   const [target, setTarget] = useState<Target | null>(null);
@@ -49,6 +63,10 @@ export function SignInScreen(props: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const alive = useRef(true);
+  const attempt = useRef(0);
+  // The attempt that opened the current next step; an approval counts only for it.
+  const nextAttempt = useRef(0);
+  const working = useRef(false);
   useEffect(
     () => () => {
       alive.current = false;
@@ -56,68 +74,86 @@ export function SignInScreen(props: {
     [],
   );
 
-  const go = (next: Step) => {
-    setError("");
+  const begin = () => ++attempt.current;
+  const live = (id: number) => alive.current && id === attempt.current;
+
+  /** Moves to a step, ending whatever was in flight. */
+  const go = (next: Step, message = "") => {
+    begin();
+    working.current = false;
+    setChecking(false);
+    setBusy(false);
+    setError(message);
     setStep(next);
   };
 
   const resolve = useCallback(async (address: string, origin: "welcome" | "connect") => {
+    if (working.current) return; // a second Return or tap while checking
     setError("");
     const check = checkServerUrl(address);
     if (!check.ok) return setError(check.error);
+    const id = begin();
+    working.current = true;
     setChecking(true);
     try {
       const found = await probe(check.url);
-      if (!alive.current) return;
+      if (!live(id)) return;
+      nextAttempt.current = id;
       setTarget({ ...found, warning: check.warning });
       setFrom(origin);
       setStep("next");
     } catch (err) {
-      if (alive.current) setError(errorText(err));
+      if (live(id)) setError(errorText(err));
     } finally {
-      if (alive.current) setChecking(false);
+      if (live(id)) {
+        working.current = false;
+        setChecking(false);
+      }
     }
   }, []);
 
   useEffect(() => {
-    if (props.initialUrl) void resolve(props.initialUrl, "connect");
+    if (start?.trusted) void resolve(start.url, "connect");
     // Only the address the screen opened with is checked by itself.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- see above
   }, []);
 
-  const finish = useCallback(
-    async (url: string, token: SourceToken) => {
-      try {
-        await onDone(url, token);
-      } catch (err) {
-        if (alive.current) setError(errorText(err));
-      }
-    },
-    [onDone],
-  );
-
+  /** Saves an approved phone; throws so Approve this phone can say what failed and offer to try again. */
   const approved = useCallback(
-    (s: DeviceSignIn) => {
-      if (!target) return;
-      void finish(
+    async (s: DeviceSignIn) => {
+      const id = nextAttempt.current;
+      if (!target || !live(id)) return;
+      await onDone(
         target.url,
         s.deviceId ? { kind: "password", token: s.token, deviceId: s.deviceId } : { kind: "password", token: s.token },
       );
     },
-    [target, finish],
+    [target, onDone],
   );
 
   async function run(how: () => Promise<SourceToken | null>) {
-    if (!target) return;
+    if (!target || working.current) return;
+    const id = begin();
+    working.current = true;
     setError("");
     setBusy(true);
     try {
       const token = await how();
-      if (token) await onDone(target.url, token);
+      if (token && live(id)) await onDone(target.url, token);
     } catch (err) {
-      if (alive.current) setError(errorText(err));
+      if (!live(id)) return;
+      if (err instanceof PasskeyNeeded) {
+        setTarget({ ...target, local: false, password: false });
+        nextAttempt.current = attempt.current + 1;
+        go("next", S.onboarding.passkeyToo);
+        return;
+      }
+      setError(errorText(err));
     } finally {
-      if (alive.current) setBusy(false);
+      if (live(id)) {
+        working.current = false;
+        setBusy(false);
+      }
     }
   }
 
@@ -136,11 +172,17 @@ export function SignInScreen(props: {
   if (step === "connect" || !target) {
     return (
       <ConnectScreen
-        initialUrl={props.initialUrl}
+        initialUrl={start?.url}
+        discover={!start}
+        note={start ? (start.trusted ? undefined : S.onboarding.linkNote(hostOf(start.url))) : S.onboarding.lanNote}
         checking={checking}
         error={error}
         onSubmit={(address) => void resolve(address, "connect")}
-        onBack={() => backFromConnect?.()}
+        onBack={() => {
+          begin();
+          working.current = false;
+          backFromConnect?.();
+        }}
       />
     );
   }
@@ -153,13 +195,17 @@ export function SignInScreen(props: {
         busy={busy}
         error={error}
         onSubmit={(password) => void run(() => passwordLogin(target.url, password))}
-        onBack={() => go("next")}
+        onBack={() => {
+          nextAttempt.current = attempt.current + 1;
+          go("next");
+        }}
       />
     );
   }
   if (target.local) {
     return (
       <DeviceWait
+        key={nextAttempt.current}
         url={target.url}
         name={deviceName()}
         warning={target.warning}
@@ -182,16 +228,27 @@ export function SignInScreen(props: {
   );
 }
 
-/** Asks a server how it signs in: its mode (version), and whether it takes a password (sign-in methods). */
+/**
+ * Asks a server how it signs in: its mode (version), and whether it takes a
+ * password (sign-in methods). Only a server too old to have sign-in methods
+ * (404) is assumed to take its v0.1 password; any other failure or an answer
+ * that isn't one leaves the password out rather than offering it to, say, an
+ * SSO-only server that is briefly down.
+ */
 async function probe(url: string): Promise<Omit<Target, "warning">> {
   const client = createClient({ baseUrl: url, token: () => null });
   const v = await client.call("version");
-  // A v0.1 server has no sign-in methods to ask about, only its password.
   const password = await client.call("signin-methods").then(
-    (m) => m.password === true,
-    () => true,
+    (m: unknown) => typeof m === "object" && m !== null && (m as { password?: unknown }).password === true,
+    (err: unknown) => err instanceof ApiError && err.status === 404,
   );
   return { url, local: v.mode === "local", password };
+}
+
+/** The host a link names, as the person should check it. */
+function hostOf(address: string): string {
+  const check = checkServerUrl(address);
+  return check.ok ? new URL(check.url).host : address;
 }
 
 /** A server's owner password: the session token it returns. */
@@ -200,5 +257,7 @@ async function passwordLogin(url: string, password: string): Promise<SourceToken
   const v = await client.call("version");
   if (v.setup_needed) throw new Error(`This server has no password yet. Open ${url} in a browser to set one, then sign in here.`);
   const out = await client.call("login", { body: { password } });
+  if (out.second_factor) throw new PasskeyNeeded(S.onboarding.passkeyToo);
+  if (!out.token) throw new Error("The server didn't sign you in. Try again, or continue in the browser.");
   return { kind: "password", token: out.token };
 }

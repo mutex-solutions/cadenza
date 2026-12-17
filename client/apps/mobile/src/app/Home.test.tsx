@@ -96,7 +96,7 @@ describe("Home", () => {
     await act(() => last("Library").onOpen("cz.local", "t1"));
     expect(shell.nav).toHaveBeenCalledWith({ type: "open", source: "cz.local", id: "t1" });
     await act(() => last("Library").onSignIn("cz.local"));
-    expect(shell.nav).toHaveBeenCalledWith({ type: "push", screen: { name: "add-source", url: HOME.url } });
+    expect(shell.nav).toHaveBeenCalledWith({ type: "push", screen: { name: "add-source", url: HOME.url, trusted: true } });
     await act(() => last("Menu").onSettings());
     expect(shell.nav).toHaveBeenCalledWith({ type: "push", screen: { name: "settings" } });
     await act(() => last("Menu").onSources());

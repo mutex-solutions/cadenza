@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkServerUrl, isPrivateHost } from "./url.ts";
+import { checkServerUrl } from "./url.ts";
 
 describe("checkServerUrl", () => {
   it("accepts https and adds it when missing", () => {
@@ -30,16 +30,10 @@ describe("checkServerUrl", () => {
   it.each(["http://cz.example.com", "", "ftp://x", "https://"])("rejects %j", (u) => {
     expect(checkServerUrl(u).ok).toBe(false);
   });
-});
-
-describe("isPrivateHost", () => {
-  it.each([
-    ["100.63.0.1", false],
-    ["172.32.0.1", false],
-    ["8.8.8.8", false],
-    ["[::1]", true],
-    ["printer.local", true],
-  ])("%s → %s", (host, want) => {
-    expect(isPrivateHost(host)).toBe(want);
-  });
+  it.each(["http://[fd12:3456::5]:7380", "http://169.254.10.20:7380", "http://[fe80::1]:7380"])(
+    "takes http from a server found on the network at %s",
+    (u) => {
+      expect(checkServerUrl(u)).toMatchObject({ ok: true, url: u });
+    },
+  );
 });
