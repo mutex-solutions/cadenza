@@ -291,16 +291,17 @@ type Owner struct {
 }
 
 type Pairing struct {
-	ID          string
-	Code        string
-	SecretHash  string
-	Hostname    string
-	Status      string
-	OwnerID     string
-	MachineID   string
-	MachineName string
-	CreatedAt   int64
-	ExpiresAt   int64
+	ID            string
+	Code          string
+	SecretHash    string
+	Hostname      string
+	Status        string
+	OwnerID       string
+	MachineID     string
+	MachineName   string
+	CreatedAt     int64
+	ExpiresAt     int64
+	PrivateOrigin bool
 }
 
 type Passkey struct {

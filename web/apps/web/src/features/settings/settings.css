@@ -216,6 +216,16 @@ button.set-cell:hover:not(:disabled) {
   flex-direction: column;
   gap: 0.5rem;
 }
+.set-discover {
+  margin-bottom: 0.75rem;
+}
+.set-discover > .set-lbl:first-child {
+  margin-top: 0.5rem;
+}
+.set-warning {
+  color: var(--bad);
+  font-weight: 600;
+}
 .set-code {
   font-size: 1.25rem;
   letter-spacing: 0.2em;

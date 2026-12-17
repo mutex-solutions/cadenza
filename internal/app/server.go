@@ -16,6 +16,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/blob/diskblob"
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/discovery"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
@@ -43,6 +44,8 @@ type Server struct {
 	fileShare *fileshare.Service
 	// sharing keeps copies in sync with their originals while running.
 	sharing *sharing.Service
+	// discovery advertises this server on the local network; nil when off.
+	discovery *discovery.Announcer
 	// writerLost receives an error if the database writer claim is lost
 	// while serving; nil when the claim cannot be lost.
 	writerLost <-chan error
@@ -75,15 +78,16 @@ func New(ctx context.Context, cfg Config, version string, log *slog.Logger, opts
 
 // parts are what assemble puts together.
 type parts struct {
-	Config   Config
-	Log      *slog.Logger
-	DB       *infrastructure.Database
-	Bus      *eventlog.Bus
-	Blobs    infrastructure.Blobs
-	Services adapters.Services
-	API      *httpapi.API
-	MCP      adapters.MCP
-	Version  Version
+	Config    Config
+	Log       *slog.Logger
+	DB        *infrastructure.Database
+	Bus       *eventlog.Bus
+	Blobs     infrastructure.Blobs
+	Services  adapters.Services
+	API       *httpapi.API
+	MCP       adapters.MCP
+	Version   Version
+	Discovery *discovery.Announcer
 }
 
 // assemble routes the API, MCP, links, health, metrics and the web app, and
@@ -91,7 +95,7 @@ type parts struct {
 func assemble(p parts) *Server {
 	cfg, log, svc, api, blobs := p.Config, p.Log, p.Services, p.API, p.Blobs
 	s := &Server{cfg: cfg, log: log, db: p.DB, store: p.DB.Store, bus: p.Bus, notify: svc.Notify, signinSvc: svc.Signin,
-		legal: svc.Legal, library: svc.Library, fileShare: svc.FileShare, sharing: svc.Sharing, writerLost: p.DB.Lost}
+		legal: svc.Legal, library: svc.Library, fileShare: svc.FileShare, sharing: svc.Sharing, discovery: p.Discovery, writerLost: p.DB.Lost}
 	mux := http.NewServeMux()
 	mux.Handle("/v1/", api)
 	mux.Handle("/mcp", p.MCP)
@@ -172,6 +176,9 @@ func (s *Server) Run(ctx context.Context) error {
 	start(func(ctx context.Context) { s.cleanSteps(ctx, s.signinSvc) })
 	start(s.sweep)
 	start(func(ctx context.Context) { s.sharing.RunSync(ctx) })
+	if s.discovery != nil {
+		start(s.discovery.Run)
+	}
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ListenAndServe() }()
 	s.log.Info("cadenza server listening", "addr", s.cfg.Addr, "public_url", s.cfg.PublicURL, "mode", s.cfg.mode())

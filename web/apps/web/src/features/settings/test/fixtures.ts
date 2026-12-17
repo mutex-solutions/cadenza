@@ -50,6 +50,7 @@ export function settingsRoutes(over: Routes = {}): Routes {
       },
     }),
     "GET /v1/retention": () => ({ body: { archived_days: 0, grace_days: 7 } }),
+    "GET /v1/discover/pending": () => ({ body: { pending: [] } }),
     "GET /v1/version": () => ({ body: { server: "1.2.3", api: 1, min_cli_version: "1", min_app_version: "1", setup_needed: false } }),
     ...over,
   };

@@ -29,6 +29,17 @@ fresh install without it starts Local and does not serve Public-mode sign-up and
 `CADENZA_MODE` unset the setting can be changed later. `CADENZA_MODE` locks the mode; a Public server with other
 accounts cannot switch back to Local. See [self-hosting.md](self-hosting.md#public-mode-walkthrough).
 
+### How does the app find my server on the local network?
+
+In Local mode `CADENZA_DISCOVERY` is on by default (in Public mode it is off unless you set
+`CADENZA_DISCOVERY=on`). A server listening on a private (RFC 1918) address announces its host name, mode,
+LAN URL, stable server id and version on UDP multicast `239.255.77.77:53320`; nothing secret or personal is
+announced and public addresses are never announced. The **Pair a machine** dialog lists pending pairings that
+started from a private address on this network, only for admins on a Local server, and refreshes every 2
+seconds; it flags duplicate waiting names, codes are only fetched over the signed-in API, and approving still
+takes a click. Loopback-only servers do not announce. Set `CADENZA_DISCOVERY=off` to turn discovery off, and
+see [LAN discovery](lan-discovery.md) for the protocol and manual smoke check.
+
 ### Can I use Cadenza without running a server?
 
 The repository includes deployment tooling for a hosted Public-mode service at

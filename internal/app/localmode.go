@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/mutex-solutions/cadenza/internal/pkg/privatesource"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
@@ -26,16 +27,6 @@ const ConsoleKeyFile = "console.key"
 // privateSuffixes are host names that never resolve on the internet.
 var privateSuffixes = []string{".local", ".lan", ".home", ".internal", ".home.arpa", ".localhost", ".test", ".ts.net"}
 
-// tailscale is Tailscale's address range (carrier-grade NAT space).
-var tailscale = netip.MustParsePrefix("100.64.0.0/10")
-
-// privateAddr reports whether ip is reachable only from this computer or a
-// private network.
-func privateAddr(ip netip.Addr) bool {
-	ip = ip.Unmap()
-	return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || tailscale.Contains(ip)
-}
-
 // privateHost reports whether a host name or address in a URL or listen
 // address is private. An empty host (all interfaces) is judged by the
 // requests it gets, not here.
@@ -45,7 +36,7 @@ func privateHost(host string) bool {
 		return true
 	}
 	if ip, err := netip.ParseAddr(host); err == nil {
-		return ip.IsUnspecified() || privateAddr(ip)
+		return ip.IsUnspecified() || privatesource.Addr(ip)
 	}
 	if host == "localhost" || !strings.Contains(host, ".") {
 		return true
@@ -104,58 +95,12 @@ func (c Config) mode() string {
 	return spec.ModePublic
 }
 
-// forwardHeaders name the client in front of a proxy.
-var forwardHeaders = []string{"X-Forwarded-For", "X-Real-Ip", "Forwarded", "Cf-Connecting-Ip", "True-Client-Ip"}
-
-// fromPrivate reports whether a request came from a private address and
-// was not forwarded from a public one.
-func fromPrivate(r *http.Request) bool {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		host = r.RemoteAddr
-	}
-	ip, err := netip.ParseAddr(host)
-	if err != nil || !privateAddr(ip) {
-		return false
-	}
-	for _, h := range forwardHeaders {
-		for _, v := range r.Header.Values(h) {
-			if !forwardedPrivate(v) {
-				return false
-			}
-		}
-	}
-	return true
-}
-
-// forwardedPrivate checks every address in one forwarding header value,
-// such as "203.0.113.7, 10.0.0.2" or `for="[2001:db8::1]:443";proto=https`.
-func forwardedPrivate(v string) bool {
-	for _, part := range strings.FieldsFunc(v, func(r rune) bool { return r == ',' || r == ';' }) {
-		part = strings.TrimSpace(part)
-		if k, val, ok := strings.Cut(part, "="); ok {
-			if !strings.EqualFold(strings.TrimSpace(k), "for") {
-				continue
-			}
-			part = strings.Trim(strings.TrimSpace(val), `"`)
-		}
-		if host, _, err := net.SplitHostPort(part); err == nil {
-			part = host
-		}
-		ip, err := netip.ParseAddr(strings.Trim(part, "[]"))
-		if err != nil || !privateAddr(ip) {
-			return false
-		}
-	}
-	return true
-}
-
 // localOnly refuses requests from public addresses while local() says the
 // server is in Local mode: set at start (CADENZA_MODE or a private address)
 // or switched in Settings → Server mode (package account).
 func localOnly(next http.Handler, local func() bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if local() && !fromPrivate(r) {
+		if local() && !privatesource.Request(r) {
 			http.Error(w, "This Cadenza server is in Local mode and answers only its own network.", http.StatusForbidden)
 			return
 		}

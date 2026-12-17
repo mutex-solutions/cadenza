@@ -6,11 +6,12 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
+	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 )
 
 func TestPairingCodeGuessesAreLimitedPerAccount(t *testing.T) {
 	e := testkit.New(t)
-	start, err := e.Access.PairStart(ctx, "victim-laptop")
+	start, err := e.Access.PairStart(ctx, "victim-laptop", access.PairOrigin{Private: true, Addr: "192.168.1.20"})
 	if err != nil {
 		t.Fatal(err)
 	}

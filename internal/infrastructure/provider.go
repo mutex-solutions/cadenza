@@ -27,4 +27,5 @@ var ProviderSet = wire.NewSet(
 	wire.Bind(new(library.Renderer), new(*markdown.Renderer)),
 	wire.Bind(new(sharing.Renderer), new(*markdown.Renderer)),
 	NewHostClient,
+	NewDiscovery,
 )

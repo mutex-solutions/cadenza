@@ -83,6 +83,7 @@ All settings are environment variables.
 |---|---|---|
 | `CADENZA_PUBLIC_URL` | `http://localhost:8080` | The address phones and agents use. Links and cookies depend on it. |
 | `CADENZA_ADDR` | `:8080` | Listen address. |
+| `CADENZA_DISCOVERY` | `on` in Local mode, `off` in Public mode | Lets this server answer LAN discovery probes and announce its host name, mode, private (RFC 1918) LAN URL (`CADENZA_ADDR`), stable server id and version on UDP multicast `239.255.77.77:53320` (TTL 1, at most 2 KB), never content, secrets or pairing codes. Set `on` to opt in explicitly in Public mode or `off` to disable it; a loopback-only or public listen address is not announced. See [LAN discovery](lan-discovery.md). |
 | `CADENZA_MODE` | (empty: Local on a new database; a v0.1 database with an owner starts Public) | `local` or `public`. Set `CADENZA_MODE=public` explicitly for a Public-mode deployment: without it a fresh database starts in Local mode. When set it locks **Settings → Server mode**; see [Local mode](#local-mode) and [Public mode walkthrough](#public-mode-walkthrough). |
 | `CADENZA_DATA_DIR` | `./data` | Local files: the SQLite database and trial-mode uploads. |
 | `CADENZA_DATABASE` | `sqlite:$CADENZA_DATA_DIR/cadenza.db` | `sqlite:<path>` or `postgres://user:pass@host/db`. |
@@ -152,6 +153,24 @@ copyright takedown notice or an abuse report); nothing changes until you decide.
 (`<web app>/report/counter`); after a counter-notice the content may be restored once 10 business days have passed,
 unless the reporter went to court (uphold). `/metrics` has `cadenza_reports_open` and
 `cadenza_takedowns_restore_due` for alerts. [docs/hosted/runbook.md](hosted/runbook.md) has the operator's steps.
+
+## LAN discovery
+
+In Local mode `CADENZA_DISCOVERY` defaults to on: a server listening on a private (RFC 1918) address
+answers UDP multicast probes on `239.255.77.77:53320` and announces its host name, mode, private
+(RFC 1918) LAN URL, stable server id and version so apps can find it without a typed address. In Public mode
+it defaults to off, so a server behind a TLS proxy does not announce a cleartext LAN URL unless you set
+`CADENZA_DISCOVERY=on` explicitly. Nothing else is sent: no content, secrets, user names, email addresses or
+pairing codes; public addresses are never announced. In **Settings → Machines → Pair a machine** the dialog
+lists the server's pending pairings that started from a private address under **Waiting on this network** and
+refreshes every 2 seconds while open; the list is hidden in Public mode and for non-admin accounts, duplicate
+waiting names are flagged, codes come only from the authenticated `GET /v1/discover/pending` call, and
+approving still needs a click. Loopback-only servers are not announced, and interfaces are re-checked each
+tick so late networks and DHCP changes work (order systemd units after `network-online.target`). With Docker,
+discovery needs `--network host` on Linux; the default bridge (`-p 8080:8080`) hides it from the LAN. The
+default and the announced mode follow the mode the server started in; a switch in **Settings → Server mode**
+applies to discovery after a restart. Protocol,
+security rules and a manual smoke recipe: [LAN discovery](lan-discovery.md).
 
 ## Local mode
 
