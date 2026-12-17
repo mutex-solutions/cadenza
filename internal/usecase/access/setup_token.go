@@ -13,7 +13,8 @@ const PrefixSetup = "cz_setup_"
 // one, setup works only there.
 func (s *Service) NewSetupToken() string {
 	token := kernel.NewSecret(PrefixSetup)
-	s.setupHash = kernel.HashSecret(token)
+	hash := kernel.HashSecret(token)
+	s.setupHash.Store(&hash)
 	return token
 }
 
@@ -21,9 +22,15 @@ func (s *Service) NewSetupToken() string {
 // or with the setup token, so the first caller on the network can't claim
 // an unconfigured server.
 func (s *Service) CheckSetup(token string, loopback bool) error {
-	if loopback || (s.setupHash != "" && token != "" && kernel.SecretEqual(s.setupHash, kernel.HashSecret(token))) {
+	if loopback {
+		return nil
+	}
+	if hash := s.setupHash.Load(); hash != nil && token != "" && kernel.SecretEqual(*hash, kernel.HashSecret(token)) {
 		return nil
 	}
 	return kernel.Forbidden("setting up this server needs its setup token").
 		WithFix("copy the setup token from the server's log (it starts with %s), or open the app on the server's own computer", PrefixSetup)
 }
+
+// EndSetup retires the setup token once setup made the owner: it works once.
+func (s *Service) EndSetup() { s.setupHash.Store(nil) }

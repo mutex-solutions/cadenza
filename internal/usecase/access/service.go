@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/netip"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
@@ -24,8 +25,9 @@ type Service struct {
 	local       bool
 	liveLocal   func() bool
 	consoleHash string
-	// setupHash is the first-run setup token's hash (NewSetupToken).
-	setupHash string
+	// setupHash is the first-run setup token's hash (NewSetupToken); nil
+	// once setup used it (EndSetup) or before one was made.
+	setupHash atomic.Pointer[string]
 	// guesses counts each account's wrong pairing and device codes.
 	guesses *attempts
 	// listed counts the pairings each private address put in the waiting

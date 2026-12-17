@@ -97,4 +97,6 @@ func TestSetupNeedsTheTokenFromElsewhere(t *testing.T) {
 	if err := e.Access.CheckSetup(token, false); err != nil {
 		t.Fatalf("with the token from the log, setup works from anywhere: %v", err)
 	}
+	e.Access.EndSetup()
+	wantKind(t, e.Access.CheckSetup(token, false), kernel.KindForbidden)
 }
