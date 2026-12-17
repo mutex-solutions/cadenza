@@ -12,12 +12,13 @@ import (
 const (
 	emailsPerWindow = 3 // sign-in or verification emails to one address or account per window
 	attemptWindow   = 10 * time.Minute
-	maxTracked      = 10000 // keys kept before the oldest window is dropped
+	maxTracked      = 10000 // keys kept before expired windows are dropped
 )
 
-// attempts counts events per key in fixed windows. It forgets everything
-// when it tracks too many keys, so a flood of made-up emails can't grow it
-// without bound; the HTTP layer's per-address limit stops floods first.
+// attempts counts events per key in fixed windows. When it tracks too many
+// keys it drops the expired windows, so a flood of made-up keys can't grow it
+// for long and can't wipe the counts of live ones; the HTTP layer's
+// per-address limit stops floods first.
 type attempts struct {
 	mu     sync.Mutex
 	clock  kernel.Clock
@@ -51,11 +52,7 @@ func (a *attempts) add(key string) {
 	defer a.mu.Unlock()
 	now := a.clock.Now()
 	if _, exists := a.seen[key]; !exists && len(a.seen) >= maxTracked {
-		for k, w := range a.seen {
-			if now.Sub(w.start) >= attemptWindow {
-				delete(a.seen, k)
-			}
-		}
+		a.dropExpired()
 		if len(a.seen) >= maxTracked {
 			a.evictOldestSeenLocked()
 		}
@@ -63,6 +60,16 @@ func (a *attempts) add(key string) {
 	w := a.currentAt(now, key)
 	w.n++
 	a.seen[key] = w
+}
+
+// dropExpired forgets windows that ran out. Callers hold mu.
+func (a *attempts) dropExpired() {
+	now := a.clock.Now()
+	for k, w := range a.seen {
+		if now.Sub(w.start) >= attemptWindow {
+			delete(a.seen, k)
+		}
+	}
 }
 
 func (a *attempts) evictOldestSeenLocked() {

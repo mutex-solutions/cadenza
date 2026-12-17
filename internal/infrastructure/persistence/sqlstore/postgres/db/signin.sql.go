@@ -388,6 +388,24 @@ func (q *Queries) SetPendingAccountEmail(ctx context.Context, arg SetPendingAcco
 	return result.RowsAffected()
 }
 
+const signinClearDeviceParent = `-- name: SigninClearDeviceParent :execrows
+UPDATE signin_devices SET parent_id = ''
+WHERE owner_id = $1 AND id = $2 AND parent_id <> ''
+`
+
+type SigninClearDeviceParentParams struct {
+	OwnerID string
+	ID      string
+}
+
+func (q *Queries) SigninClearDeviceParent(ctx context.Context, arg SigninClearDeviceParentParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, signinClearDeviceParent, arg.OwnerID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const signinCreateDevice = `-- name: SigninCreateDevice :exec
 INSERT INTO signin_devices (id, owner_id, kind, name, location, method, token_hash, token_expires_at, created_at, last_used_at, expires_at, idle_ms, parent_id)
 VALUES ($1, $2, $3, $4, $5, $6, $7,

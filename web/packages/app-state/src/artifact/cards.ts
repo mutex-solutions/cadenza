@@ -10,8 +10,8 @@ export interface AnsweredCard {
 
 /** The request cards on an artifact, in the order they show above its body (plan §5.4). */
 export interface ArtifactCards {
-  /** The agent asked for your OK (cadenza post --review). */
-  review?: QuestionView;
+  /** Open reviews, newest first; an earlier round's review can still be dismissed. */
+  reviews: QuestionView[];
   /** Open questions; the ones the agent is blocked on first. */
   questions: QuestionView[];
   /** Your answers on the latest round, or still waiting to be picked up. */
@@ -25,9 +25,9 @@ export interface ArtifactCards {
  */
 export function artifactCards(view: ThreadView): ArtifactCards {
   const open = view.questions.filter((q) => q.status === "open");
-  const review = open.filter((q) => q.review).sort((a, b) => b.created_at - a.created_at)[0];
+  const reviews = open.filter((q) => q.review).sort((a, b) => b.created_at - a.created_at);
   const questions = open.filter((q) => !q.review).sort((a, b) => Number(b.waiting) - Number(a.waiting) || a.created_at - b.created_at);
-  return { review, questions, answered: answeredCards(view) };
+  return { reviews, questions, answered: answeredCards(view) };
 }
 
 function answeredCards(view: ThreadView): AnsweredCard[] {

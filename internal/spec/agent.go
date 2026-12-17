@@ -89,7 +89,7 @@ type WaitOutput struct {
 	Status     string `json:"status"`
 	// Answer is set when Status is answered.
 	Answer *Response `json:"answer,omitempty"`
-	// ReplacedBy is set when Status is replaced.
+	// ReplacedBy is the newer question or post that replaced this one.
 	ReplacedBy string `json:"replaced_by,omitempty"`
 }
 
@@ -213,6 +213,8 @@ type ThreadSummary struct {
 	// Unpublished: the owner took the artifact back; agents see nothing of
 	// it until it is published again.
 	Unpublished bool `json:"unpublished,omitempty"`
+	// Summary is the agent's sentence on what it finished (cadenza done).
+	Summary string `json:"summary,omitempty"`
 }
 
 // ThreadList is a page of threads.

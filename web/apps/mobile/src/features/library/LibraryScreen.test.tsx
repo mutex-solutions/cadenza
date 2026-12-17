@@ -1,8 +1,29 @@
-import { describe, expect, it, jest } from "@jest/globals";
+import { beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { EMPTY_FILTER, type SourcesLibraryState } from "@cadenza/app-state";
+import { secureStore } from "../../native/secureStore";
 import { fakeLibrary, libItem, shellWith, sourceLib, yourItem } from "../../test/library";
 import { LibraryScreen, type LibraryScreenProps } from "./LibraryScreen";
+
+jest.mock("../../native/secureStore", () => {
+  const data: Record<string, string> = {};
+  return {
+    secureStore: {
+      getItemAsync: jest.fn(async (k: string) => data[k] ?? null),
+      setItemAsync: jest.fn(async (k: string, v: string) => {
+        data[k] = v;
+      }),
+      deleteItemAsync: jest.fn(async (k: string) => {
+        delete data[k];
+      }),
+    },
+  };
+});
+
+beforeEach(async () => {
+  await secureStore.deleteItemAsync("cadenza.library.groupBy");
+  jest.mocked(secureStore.setItemAsync).mockClear();
+});
 
 const items = [libItem("a1", { title: "Checkout", open_questions: 1 }), yourItem("y1", { title: "Sketch" })];
 const counts = { total: 9, matching: 2, needs_you: 1, starred: 0, machines: [], authors: [] };
@@ -17,7 +38,7 @@ async function setup(
     onOpen: jest.fn(),
     onOpenLink: jest.fn(),
     onSignIn: jest.fn(),
-    menu: { share: jest.fn(), access: jest.fn() },
+    menu: { copyLink: jest.fn(), access: jest.fn() },
     ...extra,
   };
   await render(<LibraryScreen {...props} />, { wrapper: Wrapper });
@@ -56,7 +77,7 @@ describe("LibraryScreen", () => {
   });
   it("says the library is empty", async () => {
     await setup({ libs: [sourceLib("home", [])] });
-    expect(screen.getByText("Nothing here yet. What your agents show you appears here.")).toBeTruthy();
+    expect(screen.getByText("Nothing here yet. When an agent shows you something, it appears here.")).toBeTruthy();
   });
   it("says what the filter found nothing for", async () => {
     await setup({ libs: [sourceLib("home", [])], filter: { ...EMPTY_FILTER, star: true } });
@@ -102,11 +123,27 @@ describe("LibraryScreen", () => {
     expect(library.star).toHaveBeenCalledWith("home", "a1", true);
     expect(screen.queryByTestId("row-menu")).toBeNull();
   });
-  it("Share and Who can read go to the screen around it", async () => {
+  it("opens a shared row on its copy link and hides Star and sharing actions", async () => {
+    const shared = libItem("c_s1", {
+      title: "Onboarding flow",
+      author: "shared",
+      shared_url: "https://home.example/s/slug-1",
+      groups: { machine: "shared", author: "shared" },
+    });
+    const { props } = await setup({ libs: [sourceLib("home", [shared], { counts })] });
+    await fireEvent.press(screen.getByTestId("row-c_s1"));
+    expect(props.onOpenLink).toHaveBeenCalledWith("https://home.example/s/slug-1");
+    expect(props.onOpen).not.toHaveBeenCalled();
+    await fireEvent(screen.getByTestId("row-c_s1"), "longPress");
+    expect(screen.queryByRole("menuitem", { name: "Star" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Copy link" })).toBeNull();
+    expect(screen.getByRole("menuitem", { name: /Copy id/ })).toBeTruthy();
+  });
+  it("Copy link and Who can read go to the screen around it", async () => {
     const { props } = await setup();
     await fireEvent(screen.getByTestId("row-y1"), "longPress");
-    await fireEvent.press(screen.getByRole("menuitem", { name: "Share…" }));
-    expect(props.menu.share).toHaveBeenCalledWith("home", "y1");
+    await fireEvent.press(screen.getByRole("menuitem", { name: "Copy link (only you can open it)" }));
+    expect(props.menu.copyLink).toHaveBeenCalledWith("home", "y1");
     await fireEvent(screen.getByTestId("row-y1"), "longPress");
     await fireEvent.press(screen.getByRole("menuitem", { name: "Who can read" }));
     expect(props.menu.access).toHaveBeenCalledWith("home", "y1");
@@ -115,5 +152,18 @@ describe("LibraryScreen", () => {
     const { props } = await setup({ libs: [sourceLib("home", items), sourceLib("work", [], { signedIn: false })] });
     await fireEvent.press(screen.getByRole("button", { name: "Sign in to work" }));
     expect(props.onSignIn).toHaveBeenCalledWith("work");
+  });
+  it("remembers Group by after the screen unmounts and mounts again", async () => {
+    const library = fakeLibrary({ libs: [sourceLib("home", items, { counts })] });
+    const { Wrapper } = shellWith(library);
+    const props = { onOpen: jest.fn(), onOpenLink: jest.fn(), onSignIn: jest.fn(), menu: { copyLink: jest.fn(), access: jest.fn() } };
+    const first = await render(<LibraryScreen {...props} />, { wrapper: Wrapper });
+    await fireEvent.press(screen.getByRole("button", { name: "Group by: Machine" }));
+    await fireEvent.press(screen.getByRole("radio", { name: /^None/ }));
+    await waitFor(() => expect(secureStore.setItemAsync).toHaveBeenCalledWith("cadenza.library.groupBy", "none"));
+    await first.unmount();
+    await render(<LibraryScreen {...props} />, { wrapper: Wrapper });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Group by: None" })).toBeTruthy());
+    expect(screen.queryByRole("header", { name: /^vm0/ })).toBeNull();
   });
 });

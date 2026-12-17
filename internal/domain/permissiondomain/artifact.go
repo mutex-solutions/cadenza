@@ -1,6 +1,8 @@
 package permissiondomain
 
 import (
+	"time"
+
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
@@ -17,6 +19,9 @@ type Artifact struct {
 	// is: the session that made the artifact, or continued it after /clear.
 	MachineID string
 	SessionID string
+	// CreatedAt is when the artifact was made: an owner change to its access
+	// setting is dated after this, never at the same instant.
+	CreatedAt time.Time
 	// Unpublished: the owner took it back (or never published it). No
 	// agent sees it, whatever the level, rules and grants say (R3, R5).
 	Unpublished bool

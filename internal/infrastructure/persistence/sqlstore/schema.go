@@ -12,6 +12,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
 //go:embed schema
@@ -33,6 +35,15 @@ func MigrateTo(ctx context.Context, db *sql.DB, engine string, last int64) error
 	}
 	if _, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (version BIGINT PRIMARY KEY)`); err != nil {
 		return fmt.Errorf("create schema_migrations: %w", err)
+	}
+	current, err := SchemaVersion(ctx, db)
+	if err != nil {
+		return err
+	}
+	latest := ms[len(ms)-1].version
+	if current > latest {
+		return kernel.Conflict("the %s database is at schema version %d, newer than this cadenza-server supports (%d)", engine, current, latest).
+			WithFix("upgrade cadenza-server to the release that migrated it, or restore a backup taken by this release")
 	}
 	for _, m := range ms {
 		if m.version > last {

@@ -22,6 +22,10 @@ primary_region = "ams" # CHANGE to the data location chosen in the privacy polic
   CADENZA_PRIVACY_URL = "https://cadenza.mutex.solutions/legal/privacy"
   CADENZA_SUPPORT_URL = "mailto:support@mutex.solutions"
   CADENZA_STATUS_URL = "https://status.mutex.solutions"
+  # Fly Proxy reaches the app from its IPv4 proxy network (172.16.0.0/12);
+  # add the app's own ingress IPv4 from `fly ips list` (a /32) too, because
+  # Fly's X-Forwarded-For chain ends with it, so rate limits see real clients.
+  CADENZA_TRUSTED_PROXIES = "172.16.0.0/12"
   # Secrets (fly secrets set): CADENZA_DATABASE, CADENZA_S3_ENDPOINT,
   # CADENZA_S3_PUBLIC_ENDPOINT, CADENZA_S3_ACCESS_KEY, CADENZA_S3_SECRET_KEY,
   # CADENZA_METRICS_TOKEN, CADENZA_VAPID_SUBJECT.

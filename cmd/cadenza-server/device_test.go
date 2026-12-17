@@ -8,6 +8,8 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -66,10 +68,20 @@ func TestDeviceApprovedFromTheConsole(t *testing.T) {
 	}
 }
 
-func TestDeviceCommandNeedsLocalMode(t *testing.T) {
-	cfg := app.Config{Mode: spec.ModePublic}
+func TestDeviceCommandAsksTheServer(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = io.WriteString(w, `{"error":{"kind":"forbidden","message":"device approval is for servers in Local mode","fix":"log in with the owner password"}}`)
+	}))
+	defer srv.Close()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, app.ConsoleKeyFile), []byte("cz_ck_admin\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := app.Config{Mode: spec.ModePublic, DataDir: dir, Addr: strings.TrimPrefix(srv.URL, "http://")}
 	if err := runDevice(cfg, []string{"list"}); err == nil || !strings.Contains(err.Error(), "Local mode") {
-		t.Fatalf("public: %v", err)
+		t.Fatalf("the server's refusal is reported: %v", err)
 	}
 	cfg = app.Config{Mode: spec.ModeLocal, DataDir: t.TempDir()}
 	if err := runDevice(cfg, []string{"list"}); err == nil || !strings.Contains(err.Error(), "console key") {

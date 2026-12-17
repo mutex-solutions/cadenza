@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"sync"
 
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
@@ -69,4 +70,47 @@ func (f *writerFence) VerifyTx(ctx context.Context, tx *sql.Tx) error {
 		return sqlstore.WriterLostError()
 	}
 	return nil
+}
+
+// openWriterFence is the fence installed by Open: it holds the writer lock
+// taken before migrations until ClaimWriter adopts that connection, or Close
+// releases it when the store is only opened to be used directly.
+type openWriterFence struct {
+	*writerFence
+	mu   sync.Mutex
+	open heldConn
+}
+
+func newOpenWriterFence() *openWriterFence {
+	return &openWriterFence{writerFence: &writerFence{}}
+}
+
+func (f *openWriterFence) hold(conn heldConn) {
+	f.mu.Lock()
+	f.open = conn
+	f.mu.Unlock()
+}
+
+// takeOpen hands the pre-claim lock connection to ClaimWriter once.
+func (f *openWriterFence) takeOpen() heldConn {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	conn := f.open
+	f.open = nil
+	return conn
+}
+
+// Close releases a writer lock Open took when no claim adopted it.
+func (f *openWriterFence) Close() error {
+	f.mu.Lock()
+	conn := f.open
+	f.open = nil
+	f.mu.Unlock()
+	if conn == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), writerCheckTimeout)
+	defer cancel()
+	_, err := conn.ExecContext(ctx, "SELECT pg_advisory_unlock($1)", writerLockKey)
+	return errors.Join(err, conn.Close())
 }

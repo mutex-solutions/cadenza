@@ -85,7 +85,7 @@ func (b *builder) setupOwner(ctx context.Context) error {
 // agent sessions.
 func (b *builder) pairMachine(ctx context.Context, i int) error {
 	name := fmt.Sprintf("vm-%02d", i+1)
-	start, err := b.s.access.PairStart(ctx, name)
+	start, err := b.s.access.PairStart(ctx, name, access.PairOrigin{Private: true, Addr: "192.168.1.20"})
 	if err != nil {
 		return err
 	}
@@ -171,5 +171,5 @@ func (b *builder) artifact(ctx context.Context, i int) error {
 	if len(b.m.Threads) < sampleThreads {
 		b.m.Threads = append(b.m.Threads, ThreadRef{ID: first.ThreadID, Session: sess, Posts: posts})
 	}
-	return b.finish(ctx, a, first.ThreadID)
+	return b.finish(ctx, a, first.ThreadID, posts[len(posts)-1])
 }

@@ -137,3 +137,68 @@ func TestCloudAgentFlow(t *testing.T) {
 		t.Fatalf("unknown reply: %s", out)
 	}
 }
+
+// The cloud MCP backend redacts secret-looking text in post and ask fields
+// just as the CLI does.
+func TestCloudAgentRedactsText(t *testing.T) {
+	e, srv, sk := setup(t)
+	cs := connect(t, srv.URL, sk)
+	secret := "sk-ant-" + "api03-" + strings.Repeat("x", 30)
+	out, isErr := call(t, cs, "post", map[string]any{"title": "Title " + secret, "summary": "Sum " + secret,
+		"template": "progress", "data": map[string]any{"summary": "slot " + secret}})
+	if isErr {
+		t.Fatalf("post: %s", out)
+	}
+	out, isErr = call(t, cs, "ask", map[string]any{"text": "Ask " + secret, "choices": []string{"choice " + secret},
+		"title": "Ask title " + secret, "notify_title": "notify " + secret})
+	if isErr || !strings.Contains(out, `"question":"q_`) {
+		t.Fatalf("ask: %s", out)
+	}
+	owner, _ := e.Owner(t)
+	threads, err := e.Library.Inbox(context.Background(), owner, false)
+	if err != nil || len(threads.Threads) == 0 {
+		t.Fatalf("threads: %+v %v", threads, err)
+	}
+	v, err := e.Library.ThreadView(context.Background(), owner, threads.Threads[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := v.Thread.Title + v.Posts[0].Title + v.Posts[0].Summary + string(v.Posts[0].Attachments[0].Data)
+	if len(v.Questions) > 0 {
+		text += strings.Join(v.Questions[0].Choices, " ")
+	}
+	if strings.Contains(text, secret) || !strings.Contains(text, "[redacted api-key]") {
+		t.Fatalf("cloud MCP stored a secret: %q", text)
+	}
+}
+
+// An identical MCP ask dedupes while open and creates a new question after
+// the earlier one was answered.
+func TestCloudAgentAskRetryOnlyWhileOpen(t *testing.T) {
+	e, srv, sk := setup(t)
+	cs := connect(t, srv.URL, sk)
+	qid := regexp.MustCompile(`q_[a-z2-7]+`)
+	args := map[string]any{"text": "Ship it?"}
+	out, _ := call(t, cs, "ask", args)
+	first := qid.FindString(out)
+	if first == "" {
+		t.Fatalf("ask: %s", out)
+	}
+	out, _ = call(t, cs, "ask", args)
+	if qid.FindString(out) != first {
+		t.Fatalf("a retry while open must return the same question: %s", out)
+	}
+	owner, _ := e.Owner(t)
+	if _, err := e.Library.Answer(context.Background(), owner, first, library.AnswerInput{Text: "yes"}); err != nil {
+		t.Fatal(err)
+	}
+	out, _ = call(t, cs, "ask", args)
+	second := qid.FindString(out)
+	if second == "" || second == first {
+		t.Fatalf("re-asking after an answer must create a new question: %s", out)
+	}
+	out, _ = call(t, cs, "ask", args)
+	if qid.FindString(out) != second {
+		t.Fatalf("a retry of the new ask must return it: %s", out)
+	}
+}

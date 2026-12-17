@@ -25,6 +25,8 @@ export interface SyncState {
   inbox: ThreadSummary[];
   /** Threads opened recently, by id. */
   threads: Record<string, ThreadView>;
+  /** Threads the server confirmed are gone (404), by id, with the error. */
+  unavailable: Record<string, ApiError>;
   /** The number of the last change seen (plan D15). */
   cursor: number;
   connection: Connection;

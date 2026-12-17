@@ -66,6 +66,17 @@ app with your own Firebase/Expo project uses only services you own.
 - Use an `https://` server address. Plain `http://` is accepted only for
   your own network or Tailscale (10.x, 192.168.x, 172.16–31.x, 100.64–127.x,
   `*.ts.net`, `localhost`).
+- The Add a source screen looks for Cadenza servers on the same network over
+  UDP multicast (`239.255.77.77:53320`, `modules/cadenza-discovery`) and lists
+  them as hints above the server address field. Tapping a server only fills
+  the address; sign-in and device approval run as usual. Android declares the
+  Wi-Fi multicast and network-state permissions in `app.json`; future Android
+  local-network permission requirements are noted in the module README. iOS
+  asks for local network access on first use (`NSLocalNetworkUsageDescription`)
+  and **requires Apple's `com.apple.developer.networking.multicast` entitlement**
+  for signed builds (request it from Apple and add it to the provisioning
+  profile). Most emulators cannot pass multicast, so check the list on a real
+  phone on the same Wi-Fi as a server.
 - The login token is kept in Android's secure storage (`expo-secure-store`).
 - While the app is open it checks for changes every 5 seconds; when it's
   closed, notifications take over (only in a build configured for push, as
@@ -86,8 +97,9 @@ Release build on a Pixel 6a emulator profile (Android 15, x86_64 on KVM), Novemb
 
 Every release has `cadenza-android-arm64.apk` attached (debug-signed, for your own phone; native libraries are
 unpacked at install, so it also runs on x86_64 emulators with arm64 translation):
-`adb install -r cadenza-android-arm64.apk`. To build it yourself: `npx expo prebuild --platform android`, then
-`cd android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a`.
+`adb install -r cadenza-android-arm64.apk`. To build it yourself (debug-signed for sideloading):
+`CADENZA_ALLOW_DEBUG_SIGNING=1 npx expo prebuild --platform android`, then
+`cd android && CADENZA_ALLOW_DEBUG_SIGNING=1 ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a`.
 
 ## iOS
 

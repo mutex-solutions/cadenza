@@ -35,7 +35,7 @@ export function Chip(props: {
 }
 
 const styles = StyleSheet.create({
-  chip: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 40, paddingHorizontal: 12, borderRadius: 4, borderWidth: 1 },
+  chip: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44, paddingHorizontal: 12, borderRadius: 4, borderWidth: 1 },
   label: { fontFamily: MONO, fontSize: 13, fontWeight: "700" },
   count: { fontFamily: MONO, fontSize: 12 },
 });

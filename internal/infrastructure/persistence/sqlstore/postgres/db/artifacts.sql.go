@@ -205,7 +205,7 @@ func (q *Queries) DeleteThread(ctx context.Context, arg DeleteThreadParams) (int
 }
 
 const getArtifactDraft = `-- name: GetArtifactDraft :one
-SELECT id, owner_id, artifact_id, title, body, files, created_at, updated_at FROM drafts WHERE owner_id = $1 AND artifact_id = $2 AND artifact_id <> ''
+SELECT id, owner_id, artifact_id, title, body, files, created_at, updated_at, revision FROM drafts WHERE owner_id = $1 AND artifact_id = $2 AND artifact_id <> ''
 `
 
 type GetArtifactDraftParams struct {
@@ -225,12 +225,13 @@ func (q *Queries) GetArtifactDraft(ctx context.Context, arg GetArtifactDraftPara
 		&i.Files,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Revision,
 	)
 	return i, err
 }
 
 const getDraft = `-- name: GetDraft :one
-SELECT id, owner_id, artifact_id, title, body, files, created_at, updated_at FROM drafts WHERE owner_id = $1 AND id = $2
+SELECT id, owner_id, artifact_id, title, body, files, created_at, updated_at, revision FROM drafts WHERE owner_id = $1 AND id = $2
 `
 
 type GetDraftParams struct {
@@ -250,6 +251,7 @@ func (q *Queries) GetDraft(ctx context.Context, arg GetDraftParams) (Draft, erro
 		&i.Files,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Revision,
 	)
 	return i, err
 }
@@ -298,6 +300,24 @@ func (q *Queries) ListDrafts(ctx context.Context, ownerID string) ([]ListDraftsR
 	return items, nil
 }
 
+const lockDraft = `-- name: LockDraft :execrows
+UPDATE drafts SET title = title WHERE owner_id = $1 AND id = $2
+`
+
+type LockDraftParams struct {
+	OwnerID string
+	ID      string
+}
+
+// Takes the draft's row lock until the transaction ends, as LockThread does.
+func (q *Queries) LockDraft(ctx context.Context, arg LockDraftParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, lockDraft, arg.OwnerID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const recordDeletedArtifact = `-- name: RecordDeletedArtifact :exec
 INSERT INTO deleted_artifacts (owner_id, artifact_id, kind, deleted_at)
 VALUES ($1, $2, $3, $4)
@@ -320,8 +340,9 @@ func (q *Queries) RecordDeletedArtifact(ctx context.Context, arg RecordDeletedAr
 	return err
 }
 
-const updateDraft = `-- name: UpdateDraft :exec
-UPDATE drafts SET title = $1, body = $2, files = $3, updated_at = $4
+const updateDraft = `-- name: UpdateDraft :execrows
+UPDATE drafts SET title = $1, body = $2, files = $3,
+  updated_at = $4, revision = revision + 1
 WHERE owner_id = $5 AND id = $6
 `
 
@@ -334,8 +355,8 @@ type UpdateDraftParams struct {
 	ID        string
 }
 
-func (q *Queries) UpdateDraft(ctx context.Context, arg UpdateDraftParams) error {
-	_, err := q.db.ExecContext(ctx, updateDraft,
+func (q *Queries) UpdateDraft(ctx context.Context, arg UpdateDraftParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateDraft,
 		arg.Title,
 		arg.Body,
 		arg.Files,
@@ -343,5 +364,8 @@ func (q *Queries) UpdateDraft(ctx context.Context, arg UpdateDraftParams) error 
 		arg.OwnerID,
 		arg.ID,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }

@@ -21,7 +21,7 @@ appId: dev.cadenza.app
 - hideKeyboard
 - tapOn: "Send"
 - extendedWaitUntil:
-    visible: "Changes asked for"
+    visible: "Asked for changes"
     timeout: 10000
 - assertNotVisible:
     id: "ask-card"

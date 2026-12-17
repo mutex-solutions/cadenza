@@ -2,6 +2,7 @@ package library
 
 import (
 	"context"
+	"log/slog"
 	"strings"
 	"unicode/utf8"
 
@@ -22,6 +23,9 @@ type Service struct {
 	sessions  Sessions
 	quota     Quota
 	baseURL   string // public URL of the web app, for links in outputs
+	// publicURL is the API's public address, which serves the shared copy pages.
+	publicURL string
+	log       *slog.Logger
 }
 
 // Deps are the Service's collaborators.
@@ -39,13 +43,30 @@ type Deps struct {
 	// Quota refuses a new artifact over the account's limit; nil for none.
 	Quota   Quota
 	BaseURL string
+	// PublicURL is the API's public address, serving /s/<slug> shared copies.
+	// Empty falls back to BaseURL.
+	PublicURL string
+	// Log records sweep failures; nil discards them.
+	Log *slog.Logger
 }
 
 // NewService returns the library service over its ports.
 func NewService(d Deps) *Service {
+	publicURL := strings.TrimRight(d.PublicURL, "/")
+	if publicURL == "" {
+		publicURL = strings.TrimRight(d.BaseURL, "/")
+	}
+	log := d.Log
+	if log == nil {
+		log = slog.New(slog.DiscardHandler)
+	}
 	return &Service{store: d.Store, files: d.Files, templates: d.Templates, render: d.Renderer,
-		clock: d.Clock, pub: d.Publisher, perms: d.Permissions, sessions: d.Sessions, quota: d.Quota, baseURL: strings.TrimRight(d.BaseURL, "/")}
+		clock: d.Clock, pub: d.Publisher, perms: d.Permissions, sessions: d.Sessions, quota: d.Quota,
+		baseURL: strings.TrimRight(d.BaseURL, "/"), publicURL: publicURL, log: log}
 }
+
+// sharedURL is the public page of an accepted copy.
+func (s *Service) sharedURL(slug string) string { return s.publicURL + "/s/" + slug }
 
 // threadURL is the artifact's canonical address (R47).
 func (s *Service) threadURL(id string) string { return s.baseURL + "/a/" + id }

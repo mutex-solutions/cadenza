@@ -75,7 +75,7 @@ func (b *backend) Show(ctx context.Context, in mcptools.ShowArgs) (any, error) {
 	show := spec.ShowInput{ThreadID: in.ThreadID, NewThread: in.NewThread, Title: in.Title, Summary: in.Summary, Notify: in.NotifyTitle,
 		Review: in.Review}
 	if in.Template != "" {
-		show.Attachments = append(show.Attachments, spec.Attachment{Template: in.Template, Data: in.DataJSON()})
+		show.Attachments = append(show.Attachments, spec.Attachment{Template: in.Template, Data: media.RedactJSON(in.DataJSON())})
 	}
 	for i := range in.FileRefs {
 		f := in.FileRefs[i]

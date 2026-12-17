@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { HOSTED_URL, type Source } from "@cadenza/app-state";
+import { S } from "@cadenza/strings";
 import { useShell } from "../../app/shell";
 import { errorText } from "../../context";
 import { FORM_MAX_WIDTH } from "../../lib/layout";
 import { MONO, useTheme } from "../../theme";
+import { ConfirmSheet } from "../../ui/ConfirmSheet";
 import { CardButton } from "../artifact/CardButton";
 import { ScreenBar } from "../settings/ScreenBar";
 
@@ -20,13 +22,13 @@ export function SourcesScreen(props: { onAdd: (url?: string) => void }) {
   const hasHosted = list.some((s) => s.url === HOSTED_URL);
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <ScreenBar title="Sources" onBack={() => nav({ type: "pop" })} />
+      <ScreenBar title={S.sources.title} onBack={() => nav({ type: "pop" })} />
       <ScrollView contentContainerStyle={styles.wrap}>
         {list.map((s) => (
           <SourceCard key={s.id} source={s} signedIn={!!sources.conns[s.id]?.signedIn} onSignIn={() => props.onAdd(s.url)} toast={toast} />
         ))}
         <View style={styles.row}>
-          <CardButton label="Add a source" primary onPress={() => props.onAdd()} />
+          <CardButton label={S.sources.add} primary onPress={() => props.onAdd()} />
           {!hasHosted ? <CardButton label="cadenza.mutex.solutions" onPress={() => props.onAdd(HOSTED_URL)} /> : null}
         </View>
       </ScrollView>
@@ -38,12 +40,29 @@ function SourceCard(props: { source: Source; signedIn: boolean; onSignIn: () => 
   const { colors } = useTheme();
   const { sources } = useShell();
   const [name, setName] = useState(props.source.name);
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [removeError, setRemoveError] = useState("");
   const s = props.source;
   const act = (f: () => Promise<void>, done: string) => () =>
     void f().then(
       () => props.toast(done),
       (e: unknown) => props.toast(errorText(e)),
     );
+  const remove = () => {
+    setBusy(true);
+    setRemoveError("");
+    void sources
+      .remove(s.id)
+      .then(
+        () => {
+          setConfirming(false);
+          props.toast(S.sources.removed);
+        },
+        (e: unknown) => setRemoveError(errorText(e)),
+      )
+      .finally(() => setBusy(false));
+  };
   return (
     <View style={[styles.card, { borderColor: colors.line, backgroundColor: colors.sheet }]}>
       <TextInput
@@ -54,16 +73,38 @@ function SourceCard(props: { source: Source; signedIn: boolean; onSignIn: () => 
         style={[styles.name, { color: colors.text }]}
       />
       <Text style={[styles.small, { color: colors.muted }]}>
-        {new URL(s.url).host} · {props.signedIn ? "Signed in" : "Signed out"}
+        {new URL(s.url).host} · {props.signedIn ? S.account.signedIn : S.account.signedOut}
       </Text>
       <View style={styles.row}>
         {props.signedIn ? (
-          <CardButton label="Sign out" onPress={act(() => sources.signOut(s.id), "Signed out")} />
+          <CardButton label={S.account.signOut} onPress={act(() => sources.signOut(s.id), "Signed out")} />
         ) : (
-          <CardButton label="Sign in" primary onPress={props.onSignIn} />
+          <CardButton label={S.account.signIn} primary onPress={props.onSignIn} />
         )}
-        <CardButton label="Remove" onPress={act(() => sources.remove(s.id), "Removed from this phone")} />
+        <CardButton
+          label={S.sources.remove}
+          disabled={busy}
+          onPress={() => {
+            setRemoveError("");
+            setConfirming(true);
+          }}
+        />
       </View>
+      <ConfirmSheet
+        visible={confirming}
+        title={S.sources.removeQuestion(s.name)}
+        message={S.sources.removeNote(s.name)}
+        confirmLabel={S.sources.remove}
+        cancelLabel={S.sources.keepIt}
+        error={removeError}
+        danger
+        busy={busy}
+        onConfirm={remove}
+        onCancel={() => {
+          setConfirming(false);
+          setRemoveError("");
+        }}
+      />
     </View>
   );
 }

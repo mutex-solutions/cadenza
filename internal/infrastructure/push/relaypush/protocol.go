@@ -32,6 +32,15 @@ const (
 	HandleTTLSeconds = 90 * 24 * 60 * 60
 	// ProtocolVersion is Push.V.
 	ProtocolVersion = 1
+	// MaxTokenLength is the longest native push token the relay accepts at
+	// registration (POST /v1/handles), in bytes.
+	MaxTokenLength = 512
+	// MaxHandleLength is the longest sealed handle the relay issues and
+	// accepts in a push.
+	MaxHandleLength = 1024
+	// MaxBodyBytes bounds a push request body: enough for a handle of
+	// MaxHandleLength with every other field at its limit.
+	MaxBodyBytes = 2048
 )
 
 // Push is the whole body of a push: no title, no text, nothing an agent

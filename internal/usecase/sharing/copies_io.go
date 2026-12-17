@@ -26,17 +26,21 @@ type SentCopyList struct {
 	Copies []SentCopy `json:"copies"`
 }
 
-// PublishInput publishes a copy to a share host.
+// PublishInput publishes a copy to a share host. Version is the published
+// version (post seq) to freeze; 0 means the latest.
 type PublishInput struct {
-	HostID string `json:"host_id"`
-	Sync   bool   `json:"sync,omitempty"`
+	HostID  string `json:"host_id"`
+	Sync    bool   `json:"sync,omitempty"`
+	Version int    `json:"version,omitempty"`
 }
 
-// SendInput sends a copy to a person, here or through a share host.
+// SendInput sends a copy to a person, here or through a share host. Version
+// is the published version (post seq) to freeze; 0 means the latest.
 type SendInput struct {
-	To     string `json:"to"`
-	HostID string `json:"host_id,omitempty"`
-	Sync   bool   `json:"sync,omitempty"`
+	To      string `json:"to"`
+	HostID  string `json:"host_id,omitempty"`
+	Sync    bool   `json:"sync,omitempty"`
+	Version int    `json:"version,omitempty"`
 }
 
 // CopyContent is the frozen version a copy holds. Its JSON is what servers

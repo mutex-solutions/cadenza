@@ -5,15 +5,31 @@ import { ErrorText, useAction } from "@cadenza/ui-web";
 import { syncNewCopiesPref } from "../../app/prefs.ts";
 import { useServices } from "../../app/services.tsx";
 
-export function PublicLinkForm({ id, hosts, onDone }: { id: string; hosts: ShareHost[]; onDone: () => void }) {
+export function PublicLinkForm({
+  id,
+  hosts,
+  version,
+  latest,
+  onDone,
+}: {
+  id: string;
+  hosts: ShareHost[];
+  /** The round on screen to freeze; omitted means the latest. */
+  version?: number;
+  /** The number of published versions; Keep in sync only applies to the latest. */
+  latest?: number;
+  onDone: () => void;
+}) {
   const { client } = useServices();
   const usable = hosts.filter((h) => h.publishes);
   // Hosts load after the first render: until you pick one, it is the first.
   const [picked, setHostId] = useState("");
   const hostId = picked || usable[0]?.id || "";
-  const [sync, setSync] = useState(syncNewCopiesPref.get());
+  const [wantsSync, setWantsSync] = useState(syncNewCopiesPref.get());
+  const older = version !== undefined && latest !== undefined && version < latest;
+  const sync = wantsSync && !older;
   const publish = useAction(async () => {
-    await client.call("copy-publish", { params: { id }, body: { host_id: hostId, sync } });
+    await client.call("copy-publish", { params: { id }, body: { host_id: hostId, sync, version } });
     onDone();
   });
   if (usable.length === 0) return <p className="cz-hint">Add a share host in Settings → Sources to make public links.</p>;
@@ -38,7 +54,7 @@ export function PublicLinkForm({ id, hosts, onDone }: { id: string; hosts: Share
         </select>
       </label>
       <label>
-        <input type="checkbox" checked={sync} onChange={(e) => setSync(e.target.checked)} /> Keep in sync
+        <input type="checkbox" checked={sync} disabled={older} onChange={(e) => setWantsSync(e.target.checked)} /> Keep in sync
       </label>
       <button type="submit" className="cz-btn primary" disabled={publish.busy || !hostId}>
         Publish a copy

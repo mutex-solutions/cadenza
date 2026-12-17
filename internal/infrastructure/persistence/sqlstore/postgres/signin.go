@@ -117,6 +117,11 @@ func (r *repo) EndSigninDevice(ctx context.Context, account kernel.OwnerID, id s
 	return n > 0, wrap(err, "end device")
 }
 
+func (r *repo) ClearSigninDeviceParent(ctx context.Context, account kernel.OwnerID, id string) error {
+	_, err := r.q.SigninClearDeviceParent(ctx, db.SigninClearDeviceParentParams{OwnerID: string(account), ID: id})
+	return wrap(err, "clear device parent")
+}
+
 func (r *repo) EndOtherSigninDevices(ctx context.Context, account kernel.OwnerID, keep string, at time.Time) (int, error) {
 	n, err := r.q.SigninEndOtherDevices(ctx, db.SigninEndOtherDevicesParams{OwnerID: string(account), Keep: keep, EndedAt: nullMS(&at)})
 	return int(n), wrap(err, "end other devices")

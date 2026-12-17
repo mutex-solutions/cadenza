@@ -1,0 +1,17 @@
+// Local Expo module: finds Cadenza servers on the local network over UDP
+// multicast. Autolinked from web/apps/mobile/modules.
+apply plugin: 'com.android.library'
+apply plugin: 'kotlin-android'
+apply plugin: 'expo-module-gradle-plugin'
+
+group = 'dev.cadenza.discovery'
+version = '0.1.0'
+
+android {
+  namespace "dev.cadenza.discovery"
+}
+
+dependencies {
+  testImplementation 'junit:junit:4.13.2'
+  testImplementation 'org.json:json:20180813'
+}

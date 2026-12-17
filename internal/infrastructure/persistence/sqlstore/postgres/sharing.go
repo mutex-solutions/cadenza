@@ -151,9 +151,16 @@ func (r *repo) GetSent(ctx context.Context, owner kernel.OwnerID, id string) (*s
 }
 
 func (r *repo) UpdateSent(ctx context.Context, s *sharingdomain.Sent) error {
-	return wrap(r.q.UpdateSent(ctx, db.UpdateSentParams{Title: s.Title, Version: int64(s.Version), Sync: s.Sync,
+	return wrap(r.q.UpdateSent(ctx, db.UpdateSentParams{Title: s.Title, Version: int64(s.Version),
 		RecipientID: string(s.Recipient), UpdatedAt: ms(s.UpdatedAt), RemovedAt: nullMS(s.RemovedAt), OwnerID: string(s.Owner), ID: s.ID}),
 		"update sent copy")
+}
+
+// SetSentSync changes only the copy's sync setting and update time, so an
+// update in flight cannot turn sync back on.
+func (r *repo) SetSentSync(ctx context.Context, owner kernel.OwnerID, id, sync string, at time.Time) error {
+	n, err := r.q.SetSentSync(ctx, db.SetSentSyncParams{Sync: sync, UpdatedAt: ms(at), OwnerID: string(owner), ID: id})
+	return updated(n, err, "copy", id)
 }
 
 func (r *repo) ListSent(ctx context.Context, owner kernel.OwnerID, artifactID string) ([]sharingdomain.Sent, error) {

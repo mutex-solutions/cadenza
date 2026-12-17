@@ -16,7 +16,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: actions/setup-go@v6
+    - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
       with:
         go-version-file: go.mod
         cache: false
@@ -32,7 +32,7 @@ runs:
     # Modules: the same for every job, fixed by go.sum.
     - if: github.ref == 'refs/heads/main'
       id: mod
-      uses: actions/cache@v6
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: ${{ steps.paths.outputs.mod }}
         key: gomod-${{ runner.os }}-${{ hashFiles('go.sum') }}
@@ -41,7 +41,7 @@ runs:
       shell: bash
       run: go mod download
     - if: github.ref != 'refs/heads/main'
-      uses: actions/cache/restore@v6
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: ${{ steps.paths.outputs.mod }}
         key: gomod-${{ runner.os }}-${{ hashFiles('go.sum') }}
@@ -50,13 +50,13 @@ runs:
     # Build output: one per kind of job, refreshed by every push to main
     # (the newest is restored by prefix).
     - if: inputs.build-cache != '' && github.ref == 'refs/heads/main'
-      uses: actions/cache@v6
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: ${{ steps.paths.outputs.build }}
         key: gobuild-${{ inputs.build-cache }}-${{ runner.os }}-${{ steps.paths.outputs.go }}-${{ github.sha }}
         restore-keys: gobuild-${{ inputs.build-cache }}-${{ runner.os }}-${{ steps.paths.outputs.go }}-
     - if: inputs.build-cache != '' && github.ref != 'refs/heads/main'
-      uses: actions/cache/restore@v6
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: ${{ steps.paths.outputs.build }}
         key: gobuild-${{ inputs.build-cache }}-${{ runner.os }}-${{ steps.paths.outputs.go }}-${{ github.sha }}

@@ -52,6 +52,8 @@ type Item struct {
 	Author    string `json:"author"`
 	Starred   bool   `json:"starred,omitempty"`
 	NeedsYou  bool   `json:"needs_you,omitempty"`
+	// SharedURL opens an accepted copy shared with you.
+	SharedURL string `json:"shared_url,omitempty"`
 	// Groups are this item's group keys for each Group by choice (R87).
 	// Starred items also sit in Starred at the top, whatever the choice.
 	Groups GroupKeys `json:"groups"`

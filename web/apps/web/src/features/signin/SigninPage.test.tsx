@@ -222,6 +222,20 @@ describe("email link page", () => {
     await waitFor(() => expect(go).toHaveBeenCalledWith("/account/verify-email"));
     expect(onDone).not.toHaveBeenCalled();
   });
+
+  it("offers to request a new link when an invite link opens in another browser", async () => {
+    history.replaceState(null, "", "/signin/email#token=old&invite=cz_in_abc");
+    const { services } = makeServices({
+      "POST /v1/auth/email/finish": () => ({
+        status: 401,
+        body: { error: { kind: "unauthorized", message: "this sign-in was started in another browser" } },
+      }),
+    });
+    renderWith(<EmailLinkPage onDone={() => {}} />, services);
+    expect(await screen.findByText("this sign-in was started in another browser")).toBeTruthy();
+    const link = screen.getByRole("link", { name: "Request a new link" });
+    expect(link.getAttribute("href")).toBe("/invite/cz_in_abc");
+  });
 });
 
 describe("email verification page", () => {

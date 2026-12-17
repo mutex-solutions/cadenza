@@ -48,10 +48,11 @@ const (
 	RequestExpired = "expired"
 )
 
-// Who made an artifact.
+// Who made an artifact. AuthorShared marks a copy shared with the owner.
 const (
-	AuthorAgent = "agent"
-	AuthorOwner = "owner"
+	AuthorAgent  = "agent"
+	AuthorOwner  = "owner"
+	AuthorShared = "shared"
 )
 
 // What an access request answers an agent.

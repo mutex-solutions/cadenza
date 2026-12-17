@@ -40,6 +40,36 @@ func TestUsage(t *testing.T) {
 	}
 }
 
+func TestPostgresEngineNeedsDestructiveOptIn(t *testing.T) {
+	e := cmdEnv{getenv: func(k string) string {
+		if k == "CADENZA_TEST_POSTGRES" {
+			return "postgres://localhost:5432/cadenza_bench"
+		}
+		return ""
+	}}
+	engs, err := e.engines("postgres", false)
+	if err != nil || len(engs) != 1 || engs[0].AllowDestructive {
+		t.Fatalf("without opt-in: %+v %v", engs, err)
+	}
+	engs, err = e.engines("postgres", true)
+	if err != nil || !engs[0].AllowDestructive {
+		t.Fatalf("with flag: %+v %v", engs, err)
+	}
+	e.getenv = func(k string) string {
+		switch k {
+		case "CADENZA_TEST_POSTGRES":
+			return "postgres://localhost:5432/cadenza_bench"
+		case "CADENZA_BENCH_ALLOW_DESTRUCTIVE":
+			return "1"
+		}
+		return ""
+	}
+	engs, err = e.engines("postgres", false)
+	if err != nil || !engs[0].AllowDestructive {
+		t.Fatalf("with env: %+v %v", engs, err)
+	}
+}
+
 func TestGenBuildsThenReusesTheCache(t *testing.T) {
 	env := map[string]string{"CADENZA_BENCH_CACHE": t.TempDir()}
 	code, out, msg := cli(t, env, "gen", "-artifacts", "30")

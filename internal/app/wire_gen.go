@@ -110,6 +110,7 @@ func initialize(ctx context.Context, cfg Config, version Version, log *slog.Logg
 		Permissions: permissionService,
 		Sessions:    accessService,
 		Accounts:    service,
+		Log:         log,
 	}
 	libraryService := usecase.NewLibrary(settings2, libraryPorts)
 	notifydomainRepo := infrastructure.NotifyRepo(database)
@@ -193,16 +194,18 @@ func initialize(ctx context.Context, cfg Config, version Version, log *slog.Logg
 	adaptersSettings := adapterSettings(cfg, version)
 	api := adapters.NewAPI(adaptersSettings, services)
 	mcp := adapters.NewMCP(adaptersSettings, accessService, libraryService, filesService, catalogService, sharingService)
+	announcer := infrastructure.NewDiscovery(ctx, settings, sqlstoreSettings, log)
 	appParts := parts{
-		Config:   cfg,
-		Log:      log,
-		DB:       database,
-		Bus:      bus,
-		Blobs:    blobs,
-		Services: services,
-		API:      api,
-		MCP:      mcp,
-		Version:  version,
+		Config:    cfg,
+		Log:       log,
+		DB:        database,
+		Bus:       bus,
+		Blobs:     blobs,
+		Services:  services,
+		API:       api,
+		MCP:       mcp,
+		Version:   version,
+		Discovery: announcer,
 	}
 	server := assemble(appParts)
 	return server, func() {

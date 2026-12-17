@@ -1,60 +1,34 @@
 /** An open question from the agent: pick a choice, write an answer, add photos, or dismiss it. */
 import { useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
-import { uploadFiles } from "@cadenza/app-transport";
 import type { QuestionView } from "@cadenza/app-transport/api";
-import { errorText, useApp } from "../../../context";
 import { htmlToText } from "../../../lib/text";
 import type { Colors } from "../../../theme";
 import { Button } from "../../../ui/Button";
 import { Message } from "../../../ui/Message";
+import { AskCard } from "../AskCard";
 import { PhotoRow } from "./PhotoRow";
 import { replyStyles as styles } from "./replyStyles";
-import { usePhotos } from "./usePhotos";
+import { usePhotoReply } from "./usePhotoReply";
 
-export function QuestionCard(props: { q: QuestionView; colors: Colors; onSent: () => void }) {
-  const { client } = useApp();
+export function QuestionCard(props: { q: QuestionView; agent: string; latestPostId?: string; colors: Colors; onSent: () => void }) {
   const { q, colors } = props;
   const [choice, setChoice] = useState<string | undefined>();
-  const [text, setText] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const ph = usePhotos();
+  const { text, setText, busy, error, ph, run, quietly } = usePhotoReply(props.onSent);
 
-  async function send() {
-    setBusy(true);
-    setError("");
-    try {
-      const files = await uploadFiles(client, ph.photos);
+  if (q.review) {
+    return <AskCard q={q} agent={props.agent} latestPostId={props.latestPostId} onDone={props.onSent} />;
+  }
+
+  const send = () =>
+    run(async (client, files, trimmed) => {
       await client.call("answer", {
         params: { id: q.id },
-        body: {
-          choice,
-          text: text.trim() || undefined,
-          files: files.length ? files : undefined,
-        },
+        body: { choice, text: trimmed || undefined, files: files.length ? files : undefined },
       });
-      setText("");
-      ph.setPhotos([]);
-      props.onSent();
-    } catch (err) {
-      setError(errorText(err));
-    } finally {
-      setBusy(false);
-    }
-  }
+    });
 
-  async function dismiss() {
-    setBusy(true);
-    try {
-      await client.call("dismiss", { params: { id: q.id } });
-      props.onSent();
-    } catch (err) {
-      setError(errorText(err));
-    } finally {
-      setBusy(false);
-    }
-  }
+  const dismiss = () => quietly((client) => client.call("dismiss", { params: { id: q.id } }));
 
   return (
     <View style={[styles.card, { borderColor: colors.accent }]}>
@@ -97,8 +71,14 @@ export function QuestionCard(props: { q: QuestionView; colors: Colors; onSent: (
       <PhotoRow count={ph.photos.length} onAdd={ph.add} colors={colors} />
       {ph.error || error ? <Message kind="error">{ph.error || error}</Message> : null}
       <View style={styles.row}>
-        <Button title="Send answer" kind="primary" onPress={send} busy={busy} disabled={!choice && !text.trim() && !ph.photos.length} />
-        <Button title="Dismiss" onPress={dismiss} disabled={busy} />
+        <Button
+          title="Send answer"
+          kind="primary"
+          onPress={() => void send()}
+          busy={busy}
+          disabled={!choice && !text.trim() && !ph.photos.length}
+        />
+        <Button title="Dismiss" onPress={() => void dismiss()} disabled={busy} />
       </View>
     </View>
   );

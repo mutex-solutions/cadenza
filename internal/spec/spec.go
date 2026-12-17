@@ -95,6 +95,9 @@ type ErrorBody struct {
 	Fix     string `json:"fix,omitempty"`
 	// RequestID names the request in the server's logs (X-Request-Id).
 	RequestID string `json:"request_id,omitempty"`
+	// ArtifactID names the existing artifact a conflict is about, when one
+	// does (an upload retry with a different audience).
+	ArtifactID string `json:"artifact_id,omitempty"`
 }
 
 // Version is returned by GET /v1/version.

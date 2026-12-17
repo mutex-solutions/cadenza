@@ -2,13 +2,14 @@ package cli
 
 import (
 	"context"
+	"fmt"
 	"net/url"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/mutex-solutions/cadenza/internal/cli/prepare"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
@@ -36,9 +37,9 @@ func cmdAsk(ctx context.Context, a *App, args []string) error {
 	if err != nil {
 		return err
 	}
-	in := spec.AskInput{ThreadID: f.str("thread"), PostID: about, Text: prepare.Redact(text), Choices: f.all("choice"),
-		Waiting: f.bool("waiting"), Replaces: f.str("replaces"), Notify: f.str("notify-title"), NewThread: f.bool("new"), Title: f.str("title"),
-		Review: f.bool("review"), RetryID: f.str("retry-id")}
+	in := spec.AskInput{ThreadID: f.str("thread"), PostID: about, Text: media.Redact(text), Choices: media.RedactAll(f.all("choice")),
+		Waiting: f.bool("waiting"), Replaces: f.str("replaces"), Notify: media.Redact(f.str("notify-title")), NewThread: f.bool("new"),
+		Title: media.Redact(f.str("title")), Review: f.bool("review"), RetryID: f.str("retry-id")}
 	if in.RetryID == "" {
 		in.RetryID = retryID(c.sess.ID, "ask", in.Text, in.Choices, in.ThreadID, in.PostID, in.Replaces, in.NewThread, in.Review)
 	}
@@ -51,6 +52,51 @@ func cmdAsk(ctx context.Context, a *App, args []string) error {
 
 // serverWait is how long one wait request is held by the server.
 const serverWait = 25 * time.Second
+
+// Retry backoff for a poll that failed with a transient error, such as a
+// server restart. Consecutive failures are capped so a long wait cannot hang
+// forever while a server stays unreachable.
+const (
+	waitRetryInitial = time.Second
+	waitRetryMax     = 30 * time.Second
+	waitMaxFailures  = 5
+)
+
+// pollRetry tracks consecutive transient failures of one wait loop.
+type pollRetry struct {
+	delay    time.Duration
+	failures int
+}
+
+// fail prints a notice on the first failure and sleeps before the next try.
+// It returns the original error when the retry cap or the deadline is reached.
+func (r *pollRetry) fail(ctx context.Context, a *App, what string, err error, deadline time.Time, limited bool) error {
+	r.failures++
+	if r.failures == 1 {
+		fmt.Fprintf(a.Stderr, "cadenza: %s failed: %v; retrying\n", what, err)
+	}
+	if r.failures >= waitMaxFailures {
+		return err
+	}
+	pause := r.delay
+	if limited {
+		left := time.Until(deadline)
+		if left <= 0 {
+			return err
+		}
+		pause = min(pause, left)
+	}
+	if serr := a.sleep(ctx, pause); serr != nil {
+		return err
+	}
+	r.delay = min(r.delay*2, waitRetryMax)
+	return nil
+}
+
+// ok resets the retry state after a successful poll.
+func (r *pollRetry) ok() {
+	r.delay, r.failures = waitRetryInitial, 0
+}
 
 func cmdWait(ctx context.Context, a *App, args []string) error {
 	f, err := parseCommandFlags("wait", args)
@@ -84,9 +130,12 @@ func cmdWait(ctx context.Context, a *App, args []string) error {
 }
 
 // waitAnswer waits until question id is no longer open, or limit passes
-// unless forever, one held call at a time; an answer's files are saved.
+// unless forever, one held call at a time; an answer's files are saved. A
+// poll that fails because the server is briefly unreachable is retried with
+// backoff instead of ending the wait.
 func (c *client) waitAnswer(ctx context.Context, id string, limit time.Duration, forever bool) (spec.WaitOutput, error) {
 	deadline := time.Now().Add(limit)
+	retry := pollRetry{delay: waitRetryInitial}
 	for {
 		hold := serverWait
 		if !forever {
@@ -98,8 +147,15 @@ func (c *client) waitAnswer(ctx context.Context, id string, limit time.Duration,
 		q := url.Values{"timeout": {strconv.Itoa(int(hold.Round(time.Second) / time.Second))}}
 		var out spec.WaitOutput
 		if err := c.call(ctx, "wait", map[string]string{"id": id}, q, nil, &out); err != nil {
-			return out, err
+			if !kernel.Is(err, kernel.KindUnavailable) {
+				return out, err
+			}
+			if rerr := retry.fail(ctx, c.a, "wait poll", err, deadline, !forever); rerr != nil {
+				return out, rerr
+			}
+			continue
 		}
+		retry.ok()
 		if out.Status != spec.QuestionOpen {
 			if out.Answer == nil {
 				return out, nil
@@ -119,12 +175,28 @@ func (c *client) waitAnswer(ctx context.Context, id string, limit time.Duration,
 }
 
 // deliverAnswer saves the answer's files, then acknowledges it, so
-// `responses` does not repeat it and the apps show it as delivered.
+// `responses` does not repeat it and the apps show it as delivered. A local
+// write failure is warned about and still acknowledged; a transient download
+// failure leaves the answer unacknowledged so it can be retried.
 func (c *client) deliverAnswer(ctx context.Context, ans *spec.Response) error {
 	if err := c.a.saveResponseFiles(ctx, ans); err != nil {
-		return err
+		if kernel.Is(err, kernel.KindUnavailable) {
+			return err
+		}
+		c.a.warnResponseSave(err)
 	}
 	return c.call(ctx, "responses-ack", nil, nil, spec.AckInput{ReplyIDs: []string{ans.ID}}, nil)
+}
+
+func (a *App) sleep(ctx context.Context, d time.Duration) error {
+	if a.Sleep != nil {
+		return a.Sleep(ctx, d)
+	}
+	return sleepCtx(ctx, d)
+}
+
+func (a *App) warnResponseSave(err error) {
+	fmt.Fprintf(a.Stderr, "cadenza: could not save an answer's files to disk: %v; the answer is printed, but its files were not saved\n", err)
 }
 
 // parseTimeout reads --timeout: a Go duration ("10m", "1h30m"), plain

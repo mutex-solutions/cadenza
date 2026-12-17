@@ -2,6 +2,7 @@ package sqlstore
 
 import (
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
@@ -26,8 +27,8 @@ const (
 	// factPublic: a public copy on a share host that was not removed.
 	factPublic = `EXISTS (SELECT 1 FROM sent_copies sc WHERE sc.owner_id = t.owner_id AND sc.artifact_id = t.id
   AND sc.audience = '` + sharingdomain.AudiencePublic + `' AND sc.removed_at IS NULL)`
-	// factShared: shared with you by someone else. Nothing is before sharing.
-	factShared = `(1 = 0)`
+	// factShared: a copy accepted from someone else, shown as Shared with you.
+	factShared = `(t.author = '` + permissiondomain.AuthorShared + `')`
 )
 
 // LibraryPageSQL is the query for one page of the library and its arguments.
@@ -37,17 +38,18 @@ func LibraryPageSQL(d Dialect, owner string, q library.PageQuery) (string, []any
 	// Arguments follow their marks: the selected star flag, then the conditions.
 	cols := `SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_seq, t.created_at, t.updated_at,
   t.read_at, COALESCE(m.name, ''), COALESCE(s.agent, ''), COALESCE(s.repo, ''), t.post_count, t.open_questions,
-  ` + factAuthor + `, t.kind, t.unpublished, ` + boolean(b.starred(owner)) + `, ` + boolean(b.needsYou(owner, q.Filter.Now))
+  ` + factAuthor + `, t.kind, t.unpublished, t.summary, ` + boolean(b.starred(owner)) + `, ` + boolean(b.needsYou(owner, q.Filter.Now))
 	where := b.base(owner, q.Filter.Archived) + b.filter(owner, q.Filter)
 	if q.After != nil {
-		where += " AND (t.updated_at, t.id) < (" + b.arg(q.After.UpdatedAt) + ", " + b.arg(q.After.ID) + ")"
+		where += " AND (t.updated_at < " + b.arg(q.After.UpdatedAt) + " OR (t.updated_at = " + b.arg(q.After.UpdatedAt) +
+			" AND " + b.byteOrder("t.id") + " < " + b.byteOrderArg(q.After.ID) + "))"
 	}
 	sql := cols + `
 FROM threads t
 LEFT JOIN machines m ON m.id = t.machine_id
 LEFT JOIN agent_sessions s ON s.id = t.session_id
 WHERE ` + where + `
-ORDER BY t.updated_at DESC, t.id DESC
+ORDER BY t.updated_at DESC, ` + b.byteOrder("t.id") + ` DESC
 LIMIT ` + b.arg(q.Limit)
 	return b.finish(sql), b.args
 }

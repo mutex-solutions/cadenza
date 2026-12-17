@@ -53,6 +53,8 @@ type Repo interface {
 	CreatePairing(ctx context.Context, p *accessdomain.Pairing) error
 	GetPairing(ctx context.Context, id string) (*accessdomain.Pairing, error)
 	GetPendingPairingByCode(ctx context.Context, code string) (*accessdomain.Pairing, error)
+	// ListPendingPairings returns pending pairings that have not expired at now.
+	ListPendingPairings(ctx context.Context, now time.Time) ([]accessdomain.Pairing, error)
 	// UpdatePairing stores p if the stored pairing still has status from; a
 	// Conflict error if it moved on meanwhile.
 	UpdatePairing(ctx context.Context, p *accessdomain.Pairing, from string) error

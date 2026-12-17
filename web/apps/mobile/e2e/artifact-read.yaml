@@ -21,7 +21,6 @@ appId: dev.cadenza.app
     id: "ask-card"
 - tapOn:
     id: "artifact-more"
-- assertVisible: "Comment on a block"
 - assertVisible: "Who can read this"
 - assertVisible: "Copy id for agents.*"
 - tapOn: "Who can read this"

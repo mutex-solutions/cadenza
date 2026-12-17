@@ -8,6 +8,7 @@ export function WriteDialog({
   placeholder,
   hint,
   action,
+  disabled = false,
   onClose,
   onSend,
 }: {
@@ -15,12 +16,13 @@ export function WriteDialog({
   placeholder: string;
   hint: string;
   action: string;
+  disabled?: boolean;
   onClose: () => void;
   onSend: (text: string) => Promise<void>;
 }) {
   const [text, setText] = useState("");
   const send = useAction(onSend);
-  const ok = !!text.trim() && !send.busy;
+  const ok = !!text.trim() && !send.busy && !disabled;
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (ok) void send.run(text.trim());

@@ -18,6 +18,10 @@ SELECT CAST(COALESCE(MAX(seq), 0) AS BIGINT) AS latest FROM events WHERE owner_i
 -- name: MaxEventSeq :one
 SELECT CAST(COALESCE(MAX(seq), 0) AS BIGINT) AS latest FROM events;
 
+-- name: LatestThreadEventSeq :one
+SELECT CAST(COALESCE(MAX(seq), 0) AS BIGINT) AS latest FROM events
+WHERE owner_id = sqlc.arg(owner_id) AND thread_id = sqlc.arg(thread_id);
+
 -- name: DeleteEventsBefore :execrows
 DELETE FROM events WHERE at < sqlc.arg(before);
 
@@ -112,7 +116,7 @@ ON CONFLICT (owner_id, event_seq) DO NOTHING;
 DELETE FROM notified_events WHERE created_at < sqlc.arg(before);
 
 -- name: ListHeldOwners :many
-SELECT DISTINCT owner_id FROM notifications WHERE status IN ('held', 'summarizing') ORDER BY owner_id;
+SELECT DISTINCT owner_id FROM notifications WHERE status IN ('held', 'summarizing', 'delivered') ORDER BY owner_id;
 
 -- name: CountHeldNotifications :one
 SELECT CAST(COUNT(*) AS BIGINT) FROM notifications WHERE owner_id = sqlc.arg(owner_id) AND status = 'held';
@@ -120,8 +124,13 @@ SELECT CAST(COUNT(*) AS BIGINT) FROM notifications WHERE owner_id = sqlc.arg(own
 -- name: ClaimHeldNotifications :execrows
 UPDATE notifications SET status = 'summarizing' WHERE owner_id = sqlc.arg(owner_id) AND status = 'held';
 
+-- name: DeliverHeldNotifications :execrows
+-- Marks a sent summary's claimed rows delivered; status summarizing alone is
+-- a pending claim and is unclaimed for retry if the server stops.
+UPDATE notifications SET status = 'delivered' WHERE owner_id = sqlc.arg(owner_id) AND status = 'summarizing';
+
 -- name: FinishHeldNotifications :execrows
-UPDATE notifications SET status = 'summarized' WHERE owner_id = sqlc.arg(owner_id) AND status = 'summarizing';
+UPDATE notifications SET status = 'summarized' WHERE owner_id = sqlc.arg(owner_id) AND status = 'delivered';
 
 -- name: UnclaimHeldNotifications :exec
 UPDATE notifications SET status = 'held' WHERE owner_id = sqlc.arg(owner_id) AND status = 'summarizing';

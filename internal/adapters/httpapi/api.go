@@ -91,6 +91,10 @@ type API struct {
 	limiter *limiter
 	streams atomic.Int64  // open /v1/stream connections
 	recheck time.Duration // how often an open stream checks its sign-in again
+	// streamBase is cancelled by StopStreams so shutdown ends open streams
+	// without cancelling ordinary in-flight requests.
+	streamBase context.Context
+	stopStream context.CancelFunc
 }
 
 // handler is one endpoint's implementation.
@@ -98,7 +102,9 @@ type handler func(w http.ResponseWriter, r *http.Request, p *accessdomain.Princi
 
 // New returns the HTTP API with every route from the spec registered.
 func New(d Deps) *API {
-	a := &API{d: d, mux: http.NewServeMux(), limiter: newLimiter(d.Clock), recheck: heartbeat}
+	streamBase, stopStream := context.WithCancel(context.Background())
+	a := &API{d: d, mux: http.NewServeMux(), limiter: newLimiter(d.Clock), recheck: heartbeat,
+		streamBase: streamBase, stopStream: stopStream}
 	hs := a.accessHandlers()
 	maps.Copy(hs, a.agentRoutes())
 	maps.Copy(hs, a.catalogRoutes())
@@ -139,6 +145,21 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // Streams is the number of open live streams (for metrics).
 func (a *API) Streams() int64 { return a.streams.Load() }
+
+// StopStreams ends every open event stream; graceful shutdown calls it so
+// streams do not hold the server's shutdown deadline.
+func (a *API) StopStreams() { a.stopStream() }
+
+// StreamContext returns a context for a streaming handler: it ends when the
+// request ends or StopStreams is called. Callers defer the returned stop.
+func (a *API) StreamContext(parent context.Context) (context.Context, func()) {
+	ctx, cancel := context.WithCancel(parent)
+	stop := context.AfterFunc(a.streamBase, cancel)
+	return ctx, func() {
+		stop()
+		cancel()
+	}
+}
 
 // wrap applies authentication, rate limits and error handling.
 func (a *API) wrap(e spec.Endpoint, h handler) http.Handler {
@@ -305,7 +326,7 @@ func writeErr(w http.ResponseWriter, log *slog.Logger, err error) {
 	// The request id was set on the response before the handler ran
 	// (internal/adapters/observe); it lets someone match the error to the logs.
 	id := w.Header().Get(spec.HeaderRequestID)
-	body := spec.Error{Error: spec.ErrorBody{Kind: string(ke.Kind), Message: ke.Msg, Fix: ke.Fix, RequestID: id}}
+	body := spec.Error{Error: spec.ErrorBody{Kind: string(ke.Kind), Message: ke.Msg, Fix: ke.Fix, RequestID: id, ArtifactID: ke.ArtifactID}}
 	if ke.Kind == kernel.KindInternal {
 		log.Error("internal error", "error", err, "request_id", id)
 		body.Error.Message = "something went wrong on the server"

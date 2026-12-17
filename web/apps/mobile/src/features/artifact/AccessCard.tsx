@@ -105,6 +105,6 @@ const styles = StyleSheet.create({
   why: { borderLeftWidth: 2, paddingLeft: 10, gap: 4 },
   actions: { flexDirection: "row", gap: 8, justifyContent: "flex-end", flexWrap: "wrap", marginTop: 4 },
   more: { flexDirection: "row", gap: 16, justifyContent: "center" },
-  link: { minHeight: 40, justifyContent: "center" },
+  link: { minHeight: 44, justifyContent: "center" },
   linkText: { fontFamily: MONO, fontSize: 13 },
 });

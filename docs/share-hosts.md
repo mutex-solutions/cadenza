@@ -8,7 +8,8 @@ own public server, your company's, or the planned hosted deployment at cadenza.m
 
 - **A copy, not a window.** Publishing sends one artifact (the version you see, with its files) to the host, which
   returns a public link `https://<host>/p/<slug>`. Nothing else leaves your server, and the host never reads your
-  server.
+  server. **Keep in sync** only applies to the latest version: an older version is sent frozen, and turning sync on
+  updates a copy that is behind to the latest version first.
 - **Separate, never deleted for you.** Your server keeps the original and a reference to the copy (host, link, when,
   which version). Deleting, unpublishing or changing access at home does not delete the copy, and the host never
   changes anything at home. Removing a copy is its own action: open **⋯ → Share** and press **Remove copy from

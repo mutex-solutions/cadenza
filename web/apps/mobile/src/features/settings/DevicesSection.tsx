@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { DEVICE_POLL_MS, pendingLine, trustedLine } from "@cadenza/app-state";
+import { S } from "@cadenza/strings";
 import type { PendingDevice, TrustedDevice } from "@cadenza/app-transport/api";
 import { Button } from "../../ui/Button";
+import { ConfirmSheet } from "../../ui/ConfirmSheet";
 import { Field } from "../../ui/Field";
 import { Message } from "../../ui/Message";
 import { errorText, useApp } from "../../context";
@@ -15,10 +17,11 @@ import { MONO, useTheme } from "../../theme";
  */
 export function DevicesSection(props: { title: string }) {
   const { colors } = useTheme();
-  const { client } = useApp();
+  const { client, trustedDeviceId } = useApp();
   const [local, setLocal] = useState(false);
   const [devices, setDevices] = useState<TrustedDevice[]>([]);
   const [pending, setPending] = useState<PendingDevice[]>([]);
+  const [confirming, setConfirming] = useState<TrustedDevice | null>(null);
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -69,11 +72,13 @@ export function DevicesSection(props: { title: string }) {
       await client.call("trusted-device-deny", { body: { code: p.code } });
       return `Denied. ${p.name} can't connect`;
     });
-  const remove = (d: TrustedDevice) =>
-    act(async () => {
+  const remove = (d: TrustedDevice) => {
+    setConfirming(null);
+    void act(async () => {
       await client.call("trusted-device-remove", { params: { id: d.id } });
       return `${d.name} is signed out`;
     });
+  };
 
   if (!local) return null;
   return (
@@ -84,15 +89,27 @@ export function DevicesSection(props: { title: string }) {
       <Text style={[styles.p, { color: colors.muted }]}>
         Local mode has no accounts. Each new device is approved once from one you already trust.
       </Text>
-      {devices.map((d) => (
-        <View key={d.id} style={styles.row}>
-          <View style={styles.grow}>
-            <Text style={[styles.name, { color: colors.text }]}>{d.name}</Text>
-            <Text style={[styles.p, { color: colors.muted }]}>{trustedLine(d)}</Text>
+      {devices.map((d) => {
+        const isThisPhone = !!trustedDeviceId && d.id === trustedDeviceId;
+        return (
+          <View key={d.id} style={styles.row}>
+            <View style={styles.grow}>
+              <View style={styles.nameRow}>
+                <Text style={[styles.name, { color: colors.text }]}>{d.name}</Text>
+                {isThisPhone ? <Text style={[styles.p, { color: colors.muted }]}>{S.settings.thisPhone}</Text> : null}
+              </View>
+              <Text style={[styles.p, { color: colors.muted }]}>{trustedLine(d)}</Text>
+            </View>
+            <Button
+              title={`${S.sources.remove} ${d.name}`}
+              kind="danger"
+              disabled={busy}
+              onPress={() => setConfirming(d)}
+              testID={`device-remove-${d.id}`}
+            />
           </View>
-          <Button title="Remove" kind="danger" disabled={busy} onPress={() => void remove(d)} testID={`device-remove-${d.id}`} />
-        </View>
-      ))}
+        );
+      })}
       {pending.map((p) => (
         <View key={p.id} style={[styles.request, { borderColor: colors.line }]}>
           <Text style={[styles.p, { color: colors.text }]}>{pendingLine(p)}</Text>
@@ -112,6 +129,19 @@ export function DevicesSection(props: { title: string }) {
       />
       {info ? <Message>{info}</Message> : null}
       {error ? <Message kind="error">{error}</Message> : null}
+      <ConfirmSheet
+        visible={confirming !== null}
+        title={confirming ? S.settings.removeDeviceQuestion(confirming.name) : ""}
+        message={S.settings.removeDeviceNote}
+        confirmLabel={S.sources.remove}
+        cancelLabel={S.sources.keepIt}
+        danger
+        busy={busy}
+        onConfirm={() => {
+          if (confirming) remove(confirming);
+        }}
+        onCancel={() => setConfirming(null)}
+      />
     </View>
   );
 }
@@ -121,6 +151,7 @@ const styles = StyleSheet.create({
   h: { fontFamily: MONO, fontSize: 16, fontWeight: "700" },
   p: { fontFamily: MONO, fontSize: 13 },
   name: { fontFamily: MONO, fontSize: 14, fontWeight: "700" },
+  nameRow: { flexDirection: "row", alignItems: "baseline", gap: 8, flexWrap: "wrap" },
   row: { flexDirection: "row", alignItems: "center", gap: 8 },
   grow: { flex: 1 },
   request: { borderWidth: 1, borderRadius: 4, padding: 10, gap: 8 },
