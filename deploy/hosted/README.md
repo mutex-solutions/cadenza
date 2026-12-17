@@ -124,7 +124,7 @@ are shown for reference and are not enforced as account quotas.
   `mutex.solutions`, and an API token for `wrangler pages deploy` (CI secret).
 - **API host:** a VM (1–2 vCPU, 2 GB RAM, Docker, SSH for deploys, in the chosen data location) or a Fly.io
   organisation with one machine and a volume.
-- **Postgres:** managed (or self-run on the VM) Postgres 17 with daily backups, point-in-time recovery and a
+- **Postgres:** managed (or self-run on the VM) Postgres 18 with daily backups, point-in-time recovery and a
   tested restore; the connection URL.
 - **R2:** the bucket, a scoped access key and secret, the account endpoint, and the CORS rule above.
 - **Email:** an SMTP or email-API provider with SPF/DKIM/DMARC for `mutex.solutions`, set as `CADENZA_SMTP_URL`

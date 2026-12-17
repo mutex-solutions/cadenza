@@ -6,13 +6,13 @@
 
 services:
   postgres:
-    image: postgres:17
+    image: postgres:18
     networks: [edge]
     environment:
       POSTGRES_USER: cadenza
       POSTGRES_PASSWORD: rehearsal
       POSTGRES_DB: cadenza
-    volumes: ["postgres-data:/var/lib/postgresql/data"]
+    volumes: ["postgres-data:/var/lib/postgresql"]
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "cadenza"]
       interval: 2s
