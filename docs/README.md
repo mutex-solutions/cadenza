@@ -49,4 +49,3 @@ deeper, grouped by who they are for.
 
 ## Product site
 
-The static page in [site/](../site/README.md) is deployed separately and mirrors the README's quick start.
