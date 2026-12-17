@@ -2,8 +2,10 @@ import { defineConfig, devices } from "@playwright/test";
 
 const ci = !!process.env.CI;
 // Set to local, public or hosted to run against that mode's running stack
-// (scripts/modes/<mode>.sh; docs/testing-modes.md) instead of a server per worker.
+// (scripts/modes/<mode>.sh; docs/maintainers/testing-modes.md) instead of a server per worker.
 const mode = process.env.CADENZA_E2E_MODE;
+// Set to a folder to take the docs' screenshots there (scripts/docs-screenshots.sh) instead of testing.
+const docs = !!process.env.CADENZA_E2E_DOCS;
 
 // The test guide (design/test-guide.html) as Playwright tests against a real
 // cadenza-server with the web app built in. Global setup builds them
@@ -13,7 +15,11 @@ const mode = process.env.CADENZA_E2E_MODE;
 // shared, already-seeded stack.
 export default defineConfig({
   testDir: "specs",
-  ...(mode ? { testMatch: ["smoke.spec.ts", `modes/${mode}.spec.ts`] } : { testIgnore: ["modes/**"] }),
+  ...(docs
+    ? { testMatch: ["docs/*.spec.ts"] }
+    : mode
+      ? { testMatch: ["smoke.spec.ts", `modes/${mode}.spec.ts`] }
+      : { testIgnore: ["modes/**", "docs/**"] }),
   globalSetup: "./src/build.ts",
   fullyParallel: !mode,
   forbidOnly: ci,
