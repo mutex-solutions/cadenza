@@ -61,7 +61,7 @@ export default tseslint.config(
     rules: { "react-hooks/rules-of-hooks": "off", "no-empty-pattern": "off" },
   },
   {
-    files: ["**/*.{js,mjs,cjs}", "**/vite.config.ts", "**/vitest.config.ts"],
+    files: ["**/*.{js,mjs,cjs}", "**/vite.config.ts", "**/vitest.config.{ts,mts}"],
     languageOptions: { globals: { ...globals.node } },
   },
   {
