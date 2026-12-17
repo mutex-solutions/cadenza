@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { checkServerUrl } from "@cadenza/app-state";
 import { server, wire } from "../../test/discovery";
 import { MAX_ANNOUNCE_BYTES, MAX_NAME_LENGTH, PROTOCOL_VERSION, parseAnnounce } from "./protocol";
 
@@ -82,11 +83,14 @@ describe("parseAnnounce", () => {
       "HTTP://Home.LOCAL:7380",
       "http://[::1]:53320",
       "http://[fd12:3456::1]:7380",
-      "http://[fc::1]:7380",
+      "http://[fc00::1]:7380",
       "http://[fe80::1]:7380",
       "http://[::ffff:192.168.1.5]:7380",
     ]) {
-      expect(parseAnnounce(wire({ url })), url).not.toBeNull();
+      const found = parseAnnounce(wire({ url }));
+      expect(found, url).not.toBeNull();
+      // Choosing it must pass the same rule as typing it (one shared host rule).
+      expect(checkServerUrl(found?.url ?? "").ok, url).toBe(true);
     }
     for (const url of [
       "https://cadenza.example.com",
@@ -104,6 +108,8 @@ describe("parseAnnounce", () => {
       "http://foo..local",
       "http://foo.local.",
       "http://[2001:db8::1]:7380",
+      "http://[fc::1]:7380",
+      "http://[fec0::1]:7380",
       "ftp://192.168.1.5",
       "file:///etc/passwd",
       "javascript:alert(1)",

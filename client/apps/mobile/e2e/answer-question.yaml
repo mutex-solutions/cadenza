@@ -16,6 +16,11 @@ appId: dev.cadenza.app
     timeout: 30000
 - assertVisible: ${QUESTION}
 - tapOn: ".*${CHOICE}"
+# A note with the keyboard still up: one tap on Send must send (not only
+# close the keyboard).
+- tapOn:
+    id: "ask-note"
+- inputText: "From the phone"
 - tapOn:
     id: "send-answer"
 - extendedWaitUntil:

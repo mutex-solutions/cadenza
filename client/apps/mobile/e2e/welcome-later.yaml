@@ -1,0 +1,50 @@
+# Do it later (onboarding, 2026-12-17): the Welcome's quiet link lands on an
+# empty library that says so and offers Connect a server; the choice is kept,
+# so a relaunch opens the library, not the Welcome; Settings → Show the
+# welcome again brings it back. Inputs: none.
+appId: dev.cadenza.app
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "welcome-later"
+    timeout: 60000
+- tapOn:
+    id: "welcome-later"
+- extendedWaitUntil:
+    visible: "No server yet"
+    timeout: 10000
+- assertVisible:
+    id: "connect-server"
+# Remembered: a relaunch goes straight to the library.
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible: "No server yet"
+    timeout: 30000
+- assertNotVisible:
+    id: "welcome-connect"
+- tapOn:
+    id: "connect-server"
+- extendedWaitUntil:
+    visible: "Connect your server"
+    timeout: 5000
+- assertVisible: "Cadenza looks for servers on your Wi-Fi.*"
+- tapOn:
+    id: "back"
+# Settings keeps a way back to the Welcome.
+- tapOn:
+    id: "library-more"
+- tapOn:
+    id: "menu-settings"
+- scrollUntilVisible:
+    element:
+      id: "show-welcome"
+    direction: DOWN
+- tapOn:
+    id: "show-welcome"
+- extendedWaitUntil:
+    visible:
+      id: "welcome-connect"
+    timeout: 5000

@@ -22,5 +22,7 @@ export async function signInOwner(url: string): Promise<Owner> {
   const version = await anon.call("version");
   const body = { password: ownerPassword };
   const { token } = version.setup_needed ? await anon.call("setup", { body }) : await anon.call("login", { body });
+  // No token means the owner has a passkey too (second_factor); the e2e owner never does.
+  if (!token) throw new Error("the owner's password sign-in needs a passkey too");
   return { token, client: createClient({ baseUrl: url, token: () => token }) };
 }

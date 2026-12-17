@@ -64,12 +64,19 @@ app with your own Firebase/Expo project uses only services you own.
 ## Notes
 
 - Use an `https://` server address. Plain `http://` is accepted only for
-  your own network or Tailscale (10.x, 192.168.x, 172.16–31.x, 100.64–127.x,
-  `*.ts.net`, `localhost`).
-- The Add a source screen looks for Cadenza servers on the same network over
-  UDP multicast (`239.255.77.77:53320`, `modules/cadenza-discovery`) and lists
-  them as hints above the server address field. Tapping a server only fills
-  the address; sign-in and device approval run as usual. Android declares the
+  your own network or Tailscale (10.x, 192.168.x, 172.16–31.x, 169.254.x,
+  100.64–127.x, IPv6 unique-local and link-local, `*.local`, `*.ts.net`,
+  `localhost`). A bare address gets `http://` on those and `https://`
+  elsewhere. One rule (`isLanHost`/`checkServerUrl` in `@cadenza/app-state`)
+  decides this for typed and discovered servers alike.
+- Connect your server (reached from the Welcome, Settings → Sources → Add a
+  source, or the empty library) looks for Cadenza servers on the same network
+  over UDP multicast (`239.255.77.77:53320`, `modules/cadenza-discovery`),
+  only while that screen is open, after a note saying why the phone will ask.
+  Tapping a found server connects to it: the app asks the server its mode and
+  goes on to Approve this phone (Local) or the browser sign-in (Public).
+  Signing in to a known source or the hosted one never starts discovery, and a
+  server address that came from a link waits for an explicit Continue. Android declares the
   Wi-Fi multicast and network-state permissions in `app.json`; future Android
   local-network permission requirements are noted in the module README. iOS
   asks for local network access on first use (`NSLocalNetworkUsageDescription`)
@@ -77,7 +84,20 @@ app with your own Firebase/Expo project uses only services you own.
   for signed builds (request it from Apple and add it to the provisioning
   profile). Most emulators cannot pass multicast, so check the list on a real
   phone on the same Wi-Fi as a server.
-- The login token is kept in Android's secure storage (`expo-secure-store`).
+- Sign-ins (each source's tokens and push registration) and small preferences
+  are kept in the secure store (`expo-secure-store`: the Keychain on iOS,
+  Keystore-backed storage on Android). Every key is listed in
+  `src/lib/storeKeys.ts`; a test fails on a secure-store write that uses any
+  other key.
+- Deleting the app signs you out, on iOS too. iOS keeps Keychain items after
+  an app is deleted, so on launch the app checks a "has run since install"
+  marker kept in iOS user defaults, which deleting the app does clear. With no
+  marker it deletes every key in `storeKeys.ts` (and each source's keys),
+  sets the marker, and opens on the Welcome (`src/lib/freshInstall.ts`). An
+  update keeps the marker and everything else. The first launch of the first
+  build with this check also counts as fresh on iOS (no marker yet), so an
+  iPhone updated from an earlier build signs in once more. Android clears the
+  secure store with the app's data on uninstall, so it skips the check.
 - While the app is open it checks for changes every 5 seconds; when it's
   closed, notifications take over (only in a build configured for push, as
   above).

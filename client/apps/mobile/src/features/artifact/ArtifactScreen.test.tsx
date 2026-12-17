@@ -20,6 +20,7 @@ function setup(
   const client = fakeClient({
     "access-requests": () => ({ requests }),
     sessions: () => ({ sessions: [aSession({ id: "s1" })] }),
+    answer: () => ({ reply: "r9" }),
   });
   const sync = fakeSync(view ? { t1: view } : {}, unavailable);
   return { client, sync, shell: fakeShell() };
@@ -76,6 +77,16 @@ describe("ArtifactScreen", () => {
     await show(<ArtifactScreen id="t1" bar={bar} />, s);
     expect(screen.getAllByTestId("ask-card")).toHaveLength(1);
     expect(screen.getByText("Which colour?")).toBeTruthy();
+  });
+  it("sends an answer on the first tap of Send while the note's keyboard is up", async () => {
+    const s = setup(aView({ questions: [aQuestion()] }), []);
+    await show(<ArtifactScreen id="t1" bar={bar} />, s);
+    expect(screen.getByTestId("artifact-top").props.keyboardShouldPersistTaps).toBe("handled");
+    const note = screen.getByLabelText("Note, optional");
+    await fireEvent(note, "focus");
+    await fireEvent.changeText(note, "Ship it");
+    await fireEvent.press(screen.getByTestId("send-answer"));
+    expect(s.client.call.mock.calls.filter(([name]) => name === "answer")).toHaveLength(1);
   });
   it("shows this artifact's open access requests with the asking session", async () => {
     const s = setup(aView());

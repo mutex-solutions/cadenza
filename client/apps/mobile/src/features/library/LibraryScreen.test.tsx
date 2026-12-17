@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { EMPTY_FILTER, type SourcesLibraryState } from "@cadenza/app-state";
+import { EMPTY_FILTER, type Source, type SourcesLibraryState } from "@cadenza/app-state";
 import { secureStore } from "../../native/secureStore";
 import { fakeLibrary, libItem, shellWith, sourceLib, yourItem } from "../../test/library";
 import { LibraryScreen, type LibraryScreenProps } from "./LibraryScreen";
@@ -31,9 +31,10 @@ const counts = { total: 9, matching: 2, needs_you: 1, starred: 0, machines: [], 
 async function setup(
   state: Partial<SourcesLibraryState> = { libs: [sourceLib("home", items, { counts })] },
   extra: Partial<LibraryScreenProps> = {},
+  list?: Source[],
 ) {
   const library = fakeLibrary(state);
-  const { Wrapper, toast } = shellWith(library);
+  const { Wrapper, toast } = shellWith(library, list);
   const props = {
     onOpen: jest.fn(),
     onOpenLink: jest.fn(),
@@ -78,6 +79,17 @@ describe("LibraryScreen", () => {
   it("says the library is empty", async () => {
     await setup({ libs: [sourceLib("home", [])] });
     expect(screen.getByText("Nothing here yet. When an agent shows you something, it appears here.")).toBeTruthy();
+  });
+  it("with no source yet (Do it later), says so and offers Connect a server", async () => {
+    await setup({ libs: [] });
+    expect(screen.getByRole("header", { name: "No server yet" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Connect a server" })).toBeTruthy();
+    expect(screen.queryByText(/Nothing here yet/)).toBeNull();
+  });
+  it("with a source configured but none loaded (an error, or one just removed), never says No server yet", async () => {
+    await setup({ libs: [] }, {}, [{ id: "home", name: "Home", url: "http://cz.local", addedAt: 0 }]);
+    expect(screen.queryByText("No server yet")).toBeNull();
+    expect(screen.getByText(/Nothing here yet/)).toBeTruthy();
   });
   it("says what the filter found nothing for", async () => {
     await setup({ libs: [sourceLib("home", [])], filter: { ...EMPTY_FILTER, star: true } });

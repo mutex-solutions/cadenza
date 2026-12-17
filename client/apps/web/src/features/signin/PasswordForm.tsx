@@ -12,8 +12,7 @@ export function PasswordForm({ onDone, onSecondFactor }: { onDone: () => void; o
   const [password, setPassword] = useState("");
   const [needPasskey, setNeedPasskey] = useState(false);
   const login = useAction(async () => {
-    // The server answers with a SigninOutput; the spec still names it LoginOutput.
-    const out = (await client.call("login", { body: { password } })) as { second_factor?: string };
+    const out = await client.call("login", { body: { password } });
     if (out.second_factor) {
       setNeedPasskey(true);
       onSecondFactor();

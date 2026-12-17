@@ -16,7 +16,6 @@ appId: dev.cadenza.app
 - assertVisible:
     text: "Private titles.*"
     checked: true
-- assertVisible: "Share requests from people you haven't accepted never notify."
 - tapOn: "Private titles.*"
 - extendedWaitUntil:
     visible: "Titles show on the lock screen"
@@ -37,3 +36,7 @@ appId: dev.cadenza.app
 - extendedWaitUntil:
     visible: "Quiet hours off"
     timeout: 10000
+# The note sits under the switches, below the fold on a phone.
+- scrollUntilVisible:
+    element: "Share requests from people you haven't accepted never notify."
+    direction: DOWN

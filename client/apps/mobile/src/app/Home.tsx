@@ -59,7 +59,7 @@ export function Home(props: {
       selected={props.open}
       onOpen={(source, id) => nav({ type: "open", source, id })}
       onOpenLink={(t) => void links.open(t)}
-      onSignIn={(id) => nav({ type: "push", screen: { name: "add-source", url: sources.conns[id]?.source.url } })}
+      onSignIn={(id) => nav({ type: "push", screen: { name: "add-source", url: sources.conns[id]?.source.url, trusted: true } })}
       menu={{ copyLink, access: (source, id) => setAccess({ source, id }) }}
     />
   );

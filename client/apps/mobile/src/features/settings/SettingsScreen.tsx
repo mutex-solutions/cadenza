@@ -19,7 +19,7 @@ export function SettingsScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <ScreenBar title="Settings" onBack={() => nav({ type: "pop" })} />
-      <ScrollView contentContainerStyle={styles.wrap}>
+      <ScrollView contentContainerStyle={styles.wrap} keyboardShouldPersistTaps="handled">
         <Text accessibilityRole="header" style={[styles.h, { color: colors.text }]}>
           Appearance
         </Text>
@@ -30,6 +30,11 @@ export function SettingsScreen() {
           label="Sources"
           hint="Your servers and the accounts you sign in to"
           onPress={() => nav({ type: "push", screen: { name: "sources" } })}
+        />
+        <SheetItem
+          testID="show-welcome"
+          label={S.onboarding.showAgain}
+          onPress={() => nav({ type: "push", screen: { name: "welcome" } })}
         />
         {(sources.list ?? [])
           .filter((s) => sources.conns[s.id]?.signedIn)

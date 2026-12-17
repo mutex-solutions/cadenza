@@ -2,9 +2,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { GROUP_OPTIONS, type GroupBy } from "@cadenza/app-state";
 import { loadChoice, saveChoice } from "../../lib/prefs";
+import { STORE_KEYS } from "../../lib/storeKeys";
 import { secureStore } from "../../native/secureStore";
 
-const KEY = "cadenza.library.groupBy";
+const KEY = STORE_KEYS.groupBy;
 const CHOICES = GROUP_OPTIONS.map((o) => o.id);
 
 export function useGroupByPref(): [GroupBy, (g: GroupBy) => void] {

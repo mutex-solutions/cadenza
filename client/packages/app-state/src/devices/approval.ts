@@ -58,6 +58,8 @@ export async function waitForApproval(client: Client, req: DeviceRequestOutput, 
     if (o.cancelled?.()) throw new DeviceRefusedError("cancelled");
     if (req.expires && now() >= req.expires) throw new DeviceRefusedError("expired");
     const out = await client.call("trusted-device-poll", { params: { id: req.request_id }, body: { secret: req.secret } });
+    // A poll in flight when the person cancelled must not sign in after all.
+    if (o.cancelled?.()) throw new DeviceRefusedError("cancelled");
     if (out.status === "approved" && out.token) return { token: out.token, deviceId: out.device_id ?? "" };
     if (out.status === "denied" || out.status === "expired") throw new DeviceRefusedError(out.status);
     await sleep(o.intervalMs ?? DEVICE_POLL_MS);

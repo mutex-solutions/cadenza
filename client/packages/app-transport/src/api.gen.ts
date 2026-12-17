@@ -638,8 +638,9 @@ export interface LoginInput {
 }
 
 export interface LoginOutput {
-  token: string;
-  expires: number;
+  token?: string;
+  expires?: number;
+  second_factor?: string;
 }
 
 export interface Machine {

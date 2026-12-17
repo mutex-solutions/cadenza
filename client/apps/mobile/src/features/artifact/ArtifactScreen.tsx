@@ -57,7 +57,8 @@ export function ArtifactScreen(props: {
         </Text>
       ) : (
         <>
-          <ScrollView style={styles.top} contentContainerStyle={styles.topIn}>
+          {/* "handled": with the keyboard up, the first tap on Send sends instead of only closing the keyboard. */}
+          <ScrollView testID="artifact-top" style={styles.top} contentContainerStyle={styles.topIn} keyboardShouldPersistTaps="handled">
             <Text
               style={[styles.crumb, { color: colors.muted }]}
               accessibilityLabel={`Where this is: ${crumbs(t, props.sourceName).join(", ")}`}

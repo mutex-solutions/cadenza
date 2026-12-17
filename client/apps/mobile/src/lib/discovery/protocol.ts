@@ -2,6 +2,8 @@
 // multicast responder). This file only validates and normalises announces:
 // every announce is a hint, never a reason to connect on its own.
 
+import { isLanHost } from "@cadenza/app-state";
+
 /** @internal Exported for its tests. The protocol version in every multicast packet. */
 export const PROTOCOL_VERSION = 1;
 
@@ -24,66 +26,6 @@ export interface DiscoveredServer {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function parseIpv4(host: string): number[] | null {
-  const parts = host.split(".");
-  if (parts.length !== 4) return null;
-  const octets: number[] = [];
-  for (const part of parts) {
-    if (!/^[0-9]{1,3}$/.test(part)) return null;
-    const value = Number(part);
-    if (value > 255) return null;
-    octets.push(value);
-  }
-  return octets;
-}
-
-function isLocalIpv4(host: string): boolean {
-  const octets = parseIpv4(host);
-  if (!octets) return false;
-  const first = octets[0] ?? -1;
-  const second = octets[1] ?? -1;
-  if (first === 10) return true;
-  if (first === 172 && second >= 16 && second <= 31) return true;
-  if (first === 192 && second === 168) return true;
-  if (first === 169 && second === 254) return true;
-  return first === 127;
-}
-
-function isLocalIpv6(address: string): boolean {
-  const lower = address.toLowerCase();
-  if (lower === "::1") return true;
-  const mapped = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(lower);
-  if (mapped) {
-    const high = parseInt(mapped[1] ?? "", 16);
-    const low = parseInt(mapped[2] ?? "", 16);
-    if (Number.isNaN(high) || Number.isNaN(low)) return false;
-    const octets = `${high >> 8}.${high & 0xff}.${low >> 8}.${low & 0xff}`;
-    return isLocalIpv4(octets);
-  }
-  const first = lower.split(":", 1)[0] ?? "";
-  if (!/^[0-9a-f]{1,4}$/.test(first)) return false;
-  const prefix = parseInt(first.padEnd(4, "0"), 16);
-  if ((prefix & 0xfe00) === 0xfc00) return true;
-  return (prefix & 0xffc0) === 0xfe80;
-}
-
-/**
- * True only for hosts that can be Cadenza servers on the local network:
- * private/link-local/loopback IPs or `.local` names. A public host from an
- * announce is an anti-phishing attempt and is rejected.
- */
-function isLocalHostname(hostname: string): boolean {
-  const host = hostname.toLowerCase();
-  if (host === "localhost") return true;
-  if (host.endsWith(".local")) {
-    const label = host.slice(0, -".local".length);
-    return label.length > 0 && !label.startsWith(".") && !label.endsWith(".") && !label.includes("..");
-  }
-  const ipv6 = host.startsWith("[") && host.endsWith("]") ? host.slice(1, -1) : host.includes(":") ? host : null;
-  if (ipv6 !== null) return isLocalIpv6(ipv6);
-  return isLocalIpv4(host);
 }
 
 /** Control characters, zero-width marks and bidi overrides/isolates. */
@@ -125,7 +67,7 @@ function parseServerUrl(raw: unknown): { url: string; host: string } | null {
     return null;
   }
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
-  if (!parsed.hostname || !isLocalHostname(parsed.hostname)) return null;
+  if (!parsed.hostname || !isLanHost(parsed.hostname)) return null;
   if (parsed.username || parsed.password) return null;
   const schemeEnd = url.indexOf("://");
   if (schemeEnd < 0) return null;

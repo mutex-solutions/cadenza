@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Appearance } from "../theme";
+import { STORE_KEYS } from "../lib/storeKeys";
 import { secureStore } from "./secureStore";
 
-const KEY = "cadenza.appearance";
+const KEY = STORE_KEYS.appearance;
 
 function isAppearance(v: string | null): v is Appearance {
   return v === "auto" || v === "light" || v === "dark";

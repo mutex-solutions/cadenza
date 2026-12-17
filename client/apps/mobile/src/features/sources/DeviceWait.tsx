@@ -1,35 +1,79 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { DeviceRefusedError, requestApproval, waitForApproval, type DeviceSignIn } from "@cadenza/app-state";
 import { createClient } from "@cadenza/app-transport";
-import { Message } from "../../ui/Message";
+import { S } from "@cadenza/strings";
 import { errorText } from "../../context";
 import { MONO, useTheme } from "../../theme";
+import { Message } from "../../ui/Message";
+import { TextLink } from "../../ui/TextLink";
 import { CardButton } from "../artifact/CardButton";
+import { StepScreen } from "./StepScreen";
 
 /**
- * A Local mode server approves each new phone once (R67): this phone asks,
- * shows the code, and waits until a device the owner trusts approves it.
+ * Approve this phone: a Local mode server approves each new phone once
+ * (R67). This phone asks under its name, shows the code large, and waits
+ * until the owner approves it on a computer that already uses the server.
  */
-export function DeviceWait(props: { url: string; name: string; onApproved: (s: DeviceSignIn) => void; onCancel: () => void }) {
+export function DeviceWait(props: {
+  url: string;
+  name: string;
+  /** Saves the approved phone; a rejection is shown here with Try again. */
+  onApproved: (s: DeviceSignIn) => Promise<void>;
+  onCancel: () => void;
+  /** A note about the connection, e.g. that plain http isn't encrypted. */
+  warning?: string;
+  /** Set when the server also takes its owner password. */
+  onPassword?: () => void;
+}) {
   const { colors } = useTheme();
-  const { url, name, onApproved } = props;
+  const { url, name } = props;
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
+  // An approval this phone couldn't save yet (secure storage, a conflict): Try again saves it again.
+  const [unsaved, setUnsaved] = useState<DeviceSignIn | null>(null);
+  const [saving, setSaving] = useState(false);
+  // The latest save, without restarting the request when the parent re-renders.
+  const onApproved = useRef(props.onApproved);
+  onApproved.current = props.onApproved;
+  const mounted = useRef(true);
+  useEffect(
+    () => () => {
+      mounted.current = false;
+    },
+    [],
+  );
+
+  const save = useCallback(async (signIn: DeviceSignIn) => {
+    setSaving(true);
+    try {
+      await onApproved.current(signIn);
+      if (mounted.current) setUnsaved(null);
+    } catch (err) {
+      if (!mounted.current) return;
+      setUnsaved(signIn);
+      setError(errorText(err));
+    } finally {
+      if (mounted.current) setSaving(false);
+    }
+  }, []);
 
   useEffect(() => {
     let stopped = false;
     const client = createClient({ baseUrl: url, token: () => null });
     setCode("");
     setError("");
+    setUnsaved(null);
     void (async () => {
       try {
         const req = await requestApproval(client, name);
         if (stopped) return;
         setCode(req.code);
         const signIn = await waitForApproval(client, req, { cancelled: () => stopped });
-        onApproved(signIn);
+        // Cancelled, or left for the password, while the last poll was answering.
+        if (stopped) return;
+        await save(signIn);
       } catch (err) {
         if (!stopped && !(err instanceof DeviceRefusedError && err.reason === "cancelled")) setError(errorText(err));
       }
@@ -37,41 +81,44 @@ export function DeviceWait(props: { url: string; name: string; onApproved: (s: D
     return () => {
       stopped = true;
     };
-  }, [url, name, onApproved, attempt]);
+  }, [url, name, attempt, save]);
 
   return (
-    <View style={styles.wrap}>
-      <Text accessibilityRole="header" style={[styles.h, { color: colors.text }]}>
-        Approve this phone
-      </Text>
-      <Text style={[styles.p, { color: colors.muted }]}>
-        On a device you already use with this server, open Settings → Devices → Connect a phone or browser, and check this code.
-      </Text>
-      {code ? (
-        <Text testID="device-code" accessibilityLabel={`Code ${code}`} style={[styles.code, { color: colors.text }]}>
-          {code}
-        </Text>
-      ) : null}
+    <StepScreen title={S.onboarding.approveTitle} onBack={props.onCancel} note={S.onboarding.approveHow(name)}>
+      <View style={styles.codeBox}>
+        {code ? (
+          <Text testID="device-code" accessibilityLabel={`Code ${code}`} selectable style={[styles.code, { color: colors.text }]}>
+            {code}
+          </Text>
+        ) : (
+          <ActivityIndicator color={colors.muted} />
+        )}
+      </View>
       {error ? (
         <>
           <Message kind="error">{error}</Message>
-          <CardButton label="Ask again" primary onPress={() => setAttempt((n) => n + 1)} testID="device-retry" />
+          {unsaved ? (
+            <CardButton label={S.onboarding.tryAgain} primary busy={saving} onPress={() => void save(unsaved)} testID="device-save-retry" />
+          ) : (
+            <CardButton label={S.onboarding.askAgain} primary onPress={() => setAttempt((n) => n + 1)} testID="device-retry" />
+          )}
         </>
       ) : (
         <View style={styles.row} accessibilityLiveRegion="polite">
-          <ActivityIndicator color={colors.muted} />
-          <Text style={[styles.p, { color: colors.muted }]}>Waiting for approval…</Text>
+          <ActivityIndicator color={colors.muted} size="small" />
+          <Text style={[styles.waiting, { color: colors.muted }]}>{S.onboarding.waiting}</Text>
         </View>
       )}
-      <CardButton label="Cancel" onPress={props.onCancel} testID="device-cancel" />
-    </View>
+      {props.warning ? <Message>{props.warning}</Message> : null}
+      <CardButton label={S.onboarding.cancel} onPress={props.onCancel} testID="device-cancel" />
+      {props.onPassword ? <TextLink testID="use-password" label={S.onboarding.usePassword} onPress={props.onPassword} /> : null}
+    </StepScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { gap: 12 },
-  h: { fontFamily: MONO, fontSize: 20, fontWeight: "700" },
-  p: { fontFamily: MONO, fontSize: 13 },
-  code: { fontFamily: MONO, fontSize: 32, fontWeight: "700", letterSpacing: 4, textAlign: "center", marginVertical: 12 },
-  row: { flexDirection: "row", alignItems: "center", gap: 8 },
+  codeBox: { minHeight: 72, alignItems: "center", justifyContent: "center" },
+  code: { fontFamily: MONO, fontSize: 36, fontWeight: "700", letterSpacing: 4, textAlign: "center" },
+  row: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, minHeight: 44 },
+  waiting: { fontFamily: MONO, fontSize: 14 },
 });

@@ -37,6 +37,8 @@ describe("SettingsScreen", () => {
     expect(shell.setAppearance).toHaveBeenCalledWith("dark");
     await fireEvent.press(screen.getByRole("menuitem", { name: /^Sources/ }));
     expect(shell.nav).toHaveBeenCalledWith({ type: "push", screen: { name: "sources" } });
+    await fireEvent.press(screen.getByRole("menuitem", { name: "Show the welcome again" }));
+    expect(shell.nav).toHaveBeenCalledWith({ type: "push", screen: { name: "welcome" } });
     await fireEvent.press(screen.getByRole("button", { name: "Back" }));
     expect(shell.nav).toHaveBeenCalledWith({ type: "pop" });
     expect(screen.getByText(/Apache 2.0/)).toBeTruthy();

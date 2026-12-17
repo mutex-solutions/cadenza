@@ -1,6 +1,6 @@
 import { jest } from "@jest/globals";
 import type { ReactNode } from "react";
-import { EMPTY_FILTER, type LibraryFilter, type SourceLibrary, type SourcesLibraryState } from "@cadenza/app-state";
+import { EMPTY_FILTER, type LibraryFilter, type Source, type SourceLibrary, type SourcesLibraryState } from "@cadenza/app-state";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { ShellContext, type Shell } from "../app/shell";
 import { SafeArea } from "./safeArea";
@@ -39,10 +39,14 @@ export function fakeLibrary(initial: Partial<SourcesLibraryState> = {}) {
   };
 }
 
-/** A render wrapper giving screens a shell with this library, and recording toasts. */
-export function shellWith(library: ReturnType<typeof fakeLibrary>) {
+/**
+ * A render wrapper giving screens a shell with this library, and recording
+ * toasts. The configured sources are the library's unless given.
+ */
+export function shellWith(library: ReturnType<typeof fakeLibrary>, list?: Source[]) {
   const toast = jest.fn();
-  const shell = { sources: { library }, toast } as unknown as Shell;
+  const sources = list ?? library.getState().libs.map((l) => l.source);
+  const shell = { sources: { library, list: sources }, toast } as unknown as Shell;
   function Wrapper(props: { children: ReactNode }) {
     return (
       <SafeArea>

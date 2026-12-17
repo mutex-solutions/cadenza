@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { StyleSheet, Text } from "react-native";
-import { useTheme } from "../theme";
+import { MONO, useTheme } from "../theme";
 
 /** A line of feedback under a form, announced politely to screen readers. */
 export function Message(props: { kind?: "error" | "info"; children: ReactNode }) {
@@ -13,5 +13,5 @@ export function Message(props: { kind?: "error" | "info"; children: ReactNode })
 }
 
 const styles = StyleSheet.create({
-  msg: { fontSize: 14, marginVertical: 6 },
+  msg: { fontFamily: MONO, fontSize: 13, lineHeight: 19, marginVertical: 2 },
 });

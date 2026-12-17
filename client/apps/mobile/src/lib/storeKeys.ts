@@ -1,0 +1,35 @@
+// Every key the app keeps in the secure store (Keychain on iOS, Keystore-
+// backed storage on Android), in one place. iOS keeps Keychain items after
+// the app is deleted, so a fresh install wipes them (freshInstall.ts) and
+// must know them all; storeKeys.test.ts fails on a secure-store key that
+// isn't named here.
+
+/** Fixed keys, one each. */
+export const STORE_KEYS = {
+  /** The sources (servers) this phone knows. */
+  sources: "cadenza.sources",
+  /** A v0.1 phone's one server, token and push device; read once to move them into the sources. */
+  legacyServer: "cadenza.server",
+  legacyToken: "cadenza.token",
+  legacyDevice: "cadenza.device",
+  /** Welcome: "later" after Do it later. */
+  welcome: "cadenza.welcome",
+  /** Appearance: auto, light or dark. */
+  appearance: "cadenza.appearance",
+  /** The library's Group by. */
+  groupBy: "cadenza.library.groupBy",
+} as const;
+
+/** Secure-store keys allow only letters, digits, ".", "-" and "_". */
+function keyPart(id: string): string {
+  return id.replace(/[^A-Za-z0-9._-]/g, "_");
+}
+
+/** One source's sign-in (its tokens). */
+export const tokenKey = (sourceId: string) => `cadenza.token.${keyPart(sourceId)}`;
+
+/** One source's push registration (device id and route). */
+export const deviceKey = (sourceId: string) => `cadenza.device.${keyPart(sourceId)}`;
+
+/** Every key kept per source; a wipe removes each for every source it finds. */
+export const PER_SOURCE_KEYS: readonly ((sourceId: string) => string)[] = [tokenKey, deviceKey];
