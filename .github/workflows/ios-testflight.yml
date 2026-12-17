@@ -28,7 +28,7 @@ jobs:
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
       startsWith(github.event.workflow_run.head_branch, 'v')) }}
-    runs-on: macos-latest
+    runs-on: xcode-27  # iOS 27 SDK: App Store Connect requires it from April 2027 (90725)
     timeout-minutes: 90
     env:
       HAS_SIGNING: >-
