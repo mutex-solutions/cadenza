@@ -6,10 +6,11 @@ const repoRoot = new URL("..", import.meta.url).pathname;
 
 /** @type {import('next').NextConfig} */
 const config = {
-  // A static site in out/, copied under /docs/ of the hosted web app's
-  // Cloudflare Pages output (deploy/hosted/pages/build.sh).
+  // A static site in out/. Releases attach it as cadenza-docs.tar.gz
+  // (make docs-archive), which the company site serves at
+  // https://mutex.solutions/cadenza/docs.
   output: "export",
-  basePath: "/docs",
+  basePath: "/cadenza/docs",
   // Every page is a folder with index.html, which any static host serves
   // without rewrites.
   trailingSlash: true,

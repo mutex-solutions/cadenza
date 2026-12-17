@@ -13,7 +13,7 @@ import {
 } from "fumadocs-ui/components/dialog/search";
 import { basePath } from "@/lib/shared";
 
-/** Orama search over the index the build writes to /docs/api/search. */
+/** Orama search over the index the build writes to <basePath>/api/search. */
 export default function DocsSearchDialog(props: SharedProps) {
   const search = useStaticSearch({ from: `${basePath}/api/search` });
   return (

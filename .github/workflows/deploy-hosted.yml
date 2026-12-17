@@ -127,20 +127,13 @@ jobs:
         with:
           node-version-file: client/.nvmrc
           cache: pnpm
-          cache-dependency-path: |
-            client/pnpm-lock.yaml
-            docs-site/pnpm-lock.yaml
+          cache-dependency-path: client/pnpm-lock.yaml
 
-      # build.sh also builds the docs site into the output's docs/ folder
-      # (https://cadenza.mutex.solutions/docs) and fails if it is missing.
-      - name: Build the web app and the docs for Pages
+      - name: Build the web app for Pages
         env:
           CADENZA_API_URL: ${{ vars.CADENZA_API_URL }}
           CADENZA_FILES_URL: ${{ vars.CADENZA_FILES_URL }}
         run: sh deploy/hosted/pages/build.sh
-
-      - name: Check the docs are in the Pages output
-        run: test -f client/apps/web/dist/docs/index.html && test -f client/apps/web/dist/docs/sitemap.xml
 
       - name: Deploy to Cloudflare Pages
         env:

@@ -30,7 +30,7 @@ session id that stays the same for one task and changes for the next.
    export CADENZA_AGENT=my-agent
    ```
 
-   Or pass them on each command: `cadenza post --session checkout-redesign --agent-name my-agent …`.
+   Or pass them on each command: `cadenza post --session checkout-redesign --agent-name my-agent --title "Checkout redesign" ./after.png`.
 3. Pick a new session id for the next task, so each task gets its own threads.
 
 ## Hermes

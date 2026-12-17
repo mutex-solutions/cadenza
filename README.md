@@ -19,19 +19,21 @@ and a web app and phone app where you read and answer. Nothing leaves your serve
 
 ```sh
 docker run -d --name cadenza -p 8080:8080 -v cadenza:/data \
-  -e CADENZA_PUBLIC_URL=http://192.168.1.20:8080 ghcr.io/mutex-solutions/cadenza
-curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install.sh | sh
+  -e CADENZA_PUBLIC_URL=http://192.168.1.20:8080 ghcr.io/mutex-solutions/cadenza:v0.2.4
+curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install.sh | CADENZA_VERSION=v0.2.4 sh
 cadenza login http://192.168.1.20:8080
 cadenza setup
 ```
 
-The [Quickstart](docs/start/quickstart.md) walks through it, from the setup token to a first question answered on
+These pin v0.2.4, which isn't tagged yet: the latest published release is v0.1.7. Until the tag exists, build both
+from a clone (`docker build -t ghcr.io/mutex-solutions/cadenza:v0.2.4 .` and `make build`). The
+[Quickstart](docs/start/quickstart.md) walks through it, from the setup token to a first question answered on
 your phone. Claude Code users can also install the skill as a plugin:
 `/plugin install cadenza --marketplace mutex-solutions/cadenza`.
 
 ## Documentation
 
-The docs are in [docs/](docs/index.md) and on the site at <https://cadenza.mutex.solutions/docs>.
+The docs are in [docs/](docs/index.md). Their planned home is a site at <https://mutex.solutions/cadenza/docs>, built from the same files.
 
 - [What is Cadenza](docs/index.md) and [Choose your setup](docs/start/choose-your-setup.md): Local mode, Public mode
   or hosted

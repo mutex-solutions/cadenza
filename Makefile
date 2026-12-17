@@ -1,4 +1,4 @@
-.PHONY: build install clean test test-postgres lint lint-go lint-dead lint-web lint-repo size-baseline fmt gen check bench bench-server web docs docs-screenshots
+.PHONY: build install clean test test-postgres lint lint-go lint-dead lint-web lint-repo size-baseline fmt gen check bench bench-server web docs docs-archive docs-screenshots
 
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -ldflags "-s -w -X main.Version=$(VERSION)"
@@ -86,6 +86,19 @@ bench-server:
 # docs/, then check every internal link in docs/ and in the built pages.
 docs:
 	cd docs-site && pnpm install --frozen-lockfile && pnpm build && pnpm check-links
+
+# The docs site as a release asset: bin/cadenza-docs.tar.gz holds the static
+# export at its root (it goes in dist/cadenza/docs/ of the company site), with
+# its SHA-256 beside it. The archive is unpacked under cadenza/docs/ and every
+# link in it must resolve there.
+docs-archive: docs
+	mkdir -p bin
+	tar -C docs-site/out -czf bin/cadenza-docs.tar.gz .
+	cd bin && (sha256sum cadenza-docs.tar.gz 2>/dev/null || shasum -a 256 cadenza-docs.tar.gz) > cadenza-docs.tar.gz.sha256
+	rm -rf bin/docs-check && mkdir -p bin/docs-check/cadenza/docs
+	tar -C bin/docs-check/cadenza/docs -xzf bin/cadenza-docs.tar.gz
+	cd docs-site && node scripts/check-links.mjs --site ../bin/docs-check/cadenza/docs
+	rm -rf bin/docs-check
 
 # Take the docs' web screenshots again from a seeded Local stack.
 docs-screenshots:

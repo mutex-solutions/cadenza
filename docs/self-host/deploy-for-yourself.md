@@ -9,7 +9,7 @@ Run your own Cadenza server for one person, on your computer or home network.
 
 ## Why
 
-Local mode is the simplest way to run Cadenza. You get one password, with no accounts, email or domain. The server answers only private addresses, so it can't end up on the internet by mistake.
+Local mode is the simplest way to run Cadenza. You get one password, with no accounts, email or domain. The server refuses requests from public addresses, but that check only sees what reaches it, so keep the port itself off the internet too: see [Keep it off the internet](#keep-it-off-the-internet).
 
 ## Before you start
 
@@ -25,12 +25,14 @@ Local mode is the simplest way to run Cadenza. You get one password, with no acc
 
    ```sh
    docker run -d --name cadenza --restart unless-stopped -p 8080:8080 -v cadenza:/data \
-     -e CADENZA_PUBLIC_URL=http://192.168.1.20:8080 ghcr.io/mutex-solutions/cadenza
+     -e CADENZA_PUBLIC_URL=http://192.168.1.20:8080 ghcr.io/mutex-solutions/cadenza:v0.2.4
    ```
 
    Everything the server keeps is in the `cadenza` volume: the SQLite database and your files.
 
-   **Release binary:** download `cadenza-server_linux_amd64.tar.gz` from the [latest release](https://github.com/mutex-solutions/cadenza/releases/latest). Builds also exist for `linux_arm64` and, for any Mac, `darwin_universal`. Unpack it and run:
+   **v0.2.4 isn't tagged yet.** These steps pin `v0.2.4`; the latest published release is still v0.1.7, which has no setup token, skills or device approval. Until the tag exists, build both in a clone of the repository: `docker build -t ghcr.io/mutex-solutions/cadenza:v0.2.4 .` for the image, and `make build` for `bin/cadenza`.
+
+   **Release binary:** download `cadenza-server_linux_amd64.tar.gz` from the [v0.2.4 release](https://github.com/mutex-solutions/cadenza/releases/tag/v0.2.4). Builds also exist for `linux_arm64` and, for any Mac, `darwin_universal`. Unpack it and run:
 
    ```sh
    CADENZA_PUBLIC_URL=http://192.168.1.20:8080 ./cadenza-server
@@ -86,6 +88,12 @@ The web app shows an empty library, and **Settings → Server mode** shows Local
 
 With private addresses and no [`CADENZA_MODE`](../reference/configuration.md), a new server runs in Local mode. `CADENZA_MODE=local` locks it there, and refuses to start with a public URL or listen address. [Modes](../concepts/modes.md#how-a-server-settles-its-mode) has the full order and the switching rules.
 
+## Keep it off the internet
+
+- Don't forward the port on your router, and keep your firewall closing it to the outside.
+- Listen on a private interface only: `CADENZA_ADDR=192.168.1.20:8080`, or your Tailscale address. With Docker, publish to that address: `-p 192.168.1.20:8080:8080`.
+- A proxy in front can hide where requests come from. One that forwards without an `X-Forwarded-For` header, such as Docker Desktop's port forwarding, makes every client look private. Put a proxy that sets the header in front, and name it in [`CADENZA_TRUSTED_PROXIES`](../reference/configuration.md).
+
 ## HTTPS on your own network
 
 Browsers allow notifications and passkeys only over HTTPS. Over Tailscale, `tailscale serve --bg 8080` gives the server an HTTPS name. Set `CADENZA_PUBLIC_URL` to that name, for example `https://studio.tail1234.ts.net`. The server stays in Local mode, because `*.ts.net` is private.
@@ -95,11 +103,11 @@ Browsers allow notifications and passkeys only over HTTPS. Over Tailscale, `tail
 Back up first (see [Upgrading](upgrading.md)). Then swap the container. The volume keeps your data.
 
 ```sh
-docker pull ghcr.io/mutex-solutions/cadenza
+docker pull ghcr.io/mutex-solutions/cadenza:v0.2.5
 docker stop cadenza && docker rm cadenza
 ```
 
-Run the same `docker run` command as in step 1. To update the binary, stop it, replace the file and start it again.
+Run the same `docker run` command as in step 1, with the new tag. To update the binary, stop it, replace the file and start it again.
 
 ## Next
 

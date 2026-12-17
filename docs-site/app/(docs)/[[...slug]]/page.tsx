@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getMDXComponents } from "@/components/mdx";
 import { relativeLink } from "@/components/relative-link";
-import { absoluteUrl, basePath, ogImagePath, repoUrl } from "@/lib/shared";
+import { absoluteUrl, ogImagePath, repoUrl, siteUrl } from "@/lib/shared";
 import { source } from "@/lib/source";
 
 interface Props {
@@ -35,7 +35,8 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   const { slug } = await props.params;
   const page = source.getPage(slug);
   if (!page) notFound();
-  const image = `${basePath}/og/${ogImagePath(page.slugs).join("/")}`;
+  // Absolute, so it never meets metadataBase's path (which already ends in the base path).
+  const image = `${siteUrl}/og/${ogImagePath(page.slugs).join("/")}`;
   return {
     title: page.data.title,
     description: page.data.description,

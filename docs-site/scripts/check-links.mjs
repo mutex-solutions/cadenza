@@ -1,8 +1,9 @@
 // Fails on a broken internal link: in the repository's docs/ Markdown (a
 // missing file, heading or image), and, when the site is built, in every page
-// under out/ (a link or asset under /docs that has no file).
+// under out/ (a link or asset under the base path that has no file).
 //
-//   node scripts/check-links.mjs          # docs/, then out/ if it exists
+//   node scripts/check-links.mjs                 # docs/, then out/ if it exists
+//   node scripts/check-links.mjs --site <dir>    # only a built site, such as an unpacked cadenza-docs.tar.gz
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -11,8 +12,10 @@ import { anchors, external, htmlTargets, targets } from "./links.mjs";
 const site = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const repo = resolve(site, "..");
 const docs = join(repo, "docs");
-const out = join(site, "out");
-const basePath = "/docs";
+const siteArg = process.argv.indexOf("--site");
+const out = siteArg > 0 ? resolve(process.argv[siteArg + 1] ?? "") : join(site, "out");
+// Keep in step with lib/shared.ts and next.config.mjs.
+const basePath = "/cadenza/docs";
 
 function walk(dir, ext) {
   const files = [];
@@ -36,8 +39,8 @@ function anchorsOf(file) {
 const repoOnly = ["maintainers/", "hosted/", "release-notes/"];
 const repoPages = new Set(["README.md", "cadenza.md"]);
 
-// The repository's README links into docs/ too.
-for (const file of [...walk(docs, ".md"), join(repo, "README.md")]) {
+// The repository's README links into docs/ too. --site checks only a built site.
+for (const file of siteArg > 0 ? [] : [...walk(docs, ".md"), join(repo, "README.md")]) {
   const rel = file.startsWith(docs) ? relative(docs, file) : relative(repo, file);
   const text = readFileSync(file, "utf8");
   const sitePage = text.startsWith("---\ntitle: ");
@@ -59,6 +62,7 @@ for (const file of [...walk(docs, ".md"), join(repo, "README.md")]) {
   }
 }
 
+if (siteArg > 0 && !existsSync(out)) problems.push(`${out} does not exist`);
 if (existsSync(out)) {
   let pages = 0;
   for (const file of walk(out, ".html")) {
@@ -74,7 +78,8 @@ if (existsSync(out)) {
       if (!found && !existsSync(`${dest}.html`)) problems.push(`out/${relative(out, file)}: ${url}: nothing in out/ serves it`);
     }
   }
-  if (pages === 0) problems.push("out/ has no pages: run pnpm build");
+  if (pages === 0) problems.push(`${out} has no pages: run pnpm build`);
+  if (!existsSync(join(out, "index.html"))) problems.push(`${out} has no index.html`);
   else console.log(`checked ${pages} built pages`);
 }
 

@@ -73,8 +73,16 @@ The database schema migrates when the server starts, and stored files stay as th
 Don't assume that an older release can run on a migrated database. Migration 0020, for example, moves account email addresses into a new column, so older releases can't find them. To go back:
 
 1. Stop the new server.
-2. Restore the backup from step 1 with `cadenza-server restore --force`, together with the matching bucket version.
-3. Start the older release.
+2. Restore the backup from step 1 with the **previous release**. Restore migrates the database to the release that runs it, so restoring with the new one would migrate it forward again:
+
+   ```sh
+   docker run --rm --env-file /etc/cadenza/env -v cadenza:/data -v /backups:/backups \
+     ghcr.io/mutex-solutions/cadenza:v0.2.4 restore /backups/cadenza-before-v0.2.5.tar.gz --force
+   ```
+
+   With the binary, run the previous release's `cadenza-server restore /backups/cadenza-before-v0.2.5.tar.gz --force`.
+3. Put the files back as they were at the backup: files on disk come back with the archive; with S3, restore the bucket version you noted in step 1.
+4. Start the previous release.
 
 ## From v0.1
 
@@ -84,7 +92,14 @@ v0.1.7 has no backup command, and its SQLite database is in WAL mode. A copy tak
 2. Start v0.2.4. It migrates on start. Never run v0.1.7 on the migrated database again.
 3. Take a fresh `cadenza-server backup` straight away.
 4. A server with an owner comes back in Public mode. On a private address you can switch it to Local mode under **Settings → Server mode**. In Local mode, the password works only on the server's own computer. Every other browser and phone is approved once (see [Connect your phone](../devices/connect-your-phone.md)). If you've forgotten the password, stop the server and run `cadenza-server owner reset-password`.
-5. Agent commands were renamed. Run `cadenza upgrade` and `cadenza setup` on every machine, and see the [CLI reference](../reference/cli.md).
+5. Agent commands were renamed. The v0.1.7 CLI has no `cadenza upgrade`, so reinstall it on every machine, then teach the agents again:
+
+   ```sh
+   curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install.sh | CADENZA_VERSION=v0.2.4 sh
+   cadenza setup
+   ```
+
+   See the [CLI reference](../reference/cli.md).
 
 ## Next
 

@@ -1,6 +1,9 @@
-/** Where the site is served: a sub-path of the hosted web app. */
-export const basePath = "/docs";
-export const siteOrigin = "https://cadenza.mutex.solutions";
+/**
+ * Where the site is served: under the company site, next to Cadenza's
+ * landing page. Keep in step with next.config.mjs and scripts/check-links.mjs.
+ */
+export const basePath = "/cadenza/docs";
+export const siteOrigin = "https://mutex.solutions";
 export const siteUrl = `${siteOrigin}${basePath}`;
 export const appName = "Cadenza docs";
 export const repoUrl = "https://github.com/mutex-solutions/cadenza";

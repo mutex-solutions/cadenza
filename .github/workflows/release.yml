@@ -74,10 +74,19 @@ jobs:
         with:
           node-version-file: client/.nvmrc
           cache: pnpm
-          cache-dependency-path: client/pnpm-lock.yaml
+          cache-dependency-path: |
+            client/pnpm-lock.yaml
+            docs-site/pnpm-lock.yaml
 
       - name: Build the web app into the server
         run: make web
+
+      # cadenza-docs.tar.gz: the docs site, attached to the release and
+      # served by the company site at https://mutex.solutions/cadenza/docs.
+      - name: Build the docs archive
+        env:
+          NEXT_TELEMETRY_DISABLED: 1
+        run: make docs-archive
 
       - name: Run GoReleaser
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7

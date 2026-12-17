@@ -30,6 +30,6 @@ test("external links are skipped", () => {
 
 test("built pages: only links under the base path are checked", () => {
   const html =
-    '<a href="/docs/start/quickstart/">Q</a><img src="/docs/_next/a.png"><a href="https://x.dev/docs/">x</a><a href="/docsx">n</a>';
-  assert.deepEqual(htmlTargets(html, "/docs"), ["/docs/start/quickstart/", "/docs/_next/a.png"]);
+    '<a href="/cadenza/docs/start/quickstart/">Q</a><img src="/cadenza/docs/_next/a.png"><a href="https://x.dev/cadenza/docs/">x</a><a href="/cadenza/docsx">n</a><a href="/cadenza/">l</a>';
+  assert.deepEqual(htmlTargets(html, "/cadenza/docs"), ["/cadenza/docs/start/quickstart/", "/cadenza/docs/_next/a.png"]);
 });

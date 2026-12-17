@@ -36,6 +36,8 @@ No action makes more queries on 10,000 artifacts than on 1,000, so pages don't s
 
 A backup restores only into the engine it came from. To move from SQLite to Postgres, use **Settings → Data → Export everything** and import into an empty account on the new server. See [Backups and restore](backups-and-restore.md).
 
+An import skips files the source's storage couldn't supply, and still succeeds. Before you retire the source server, open `manifest.json` in the export and look for `missing_files`. Recover any it lists from the source's storage or a backup and export again, then open a few attachments on the new server.
+
 ## One server per database
 
 You can't add a second process for more capacity: a second server on the same database refuses to start. Scale by giving the one server more CPU and a faster disk, or by moving to Postgres.

@@ -32,7 +32,13 @@ The backup command copies the whole database while the server keeps serving. Fil
      ghcr.io/mutex-solutions/cadenza backup /backups/cadenza-2026-12-15.tar.gz
    ```
 
-2. Run it nightly from cron or a systemd timer, keep a few weeks, and copy the archives off the machine.
+2. Run it nightly from cron or a systemd timer, with the date in the name: the command refuses to overwrite a file that exists.
+
+   ```sh
+   cadenza-server backup "/backups/cadenza-$(date +%F).tar.gz"
+   ```
+
+   Have the timer tell you when it fails: a non-zero exit, through systemd's `OnFailure=` or cron's mail. A failed backup leaves no file, so a missing night is the other sign. Keep a few weeks and copy the archives off the machine.
 
 3. Keep your `CADENZA_*` settings, compose file and proxy configuration with the backups, without the secrets.
 

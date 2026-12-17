@@ -35,6 +35,9 @@ Releases are built by GoReleaser when a version tag is pushed.
 - publishes `cadenza_<os>_<arch>.tar.gz` / `cadenza_darwin_universal.tar.gz` (zip on Windows),
   `cadenza-server_<os>_<arch>.tar.gz` / `cadenza-server_darwin_universal.tar.gz` and `checksums.txt` as a GitHub
   release,
+- attaches `cadenza-docs.tar.gz` and its `.sha256` (`make docs-archive`, also listed in `checksums.txt`): the docs
+  site as a static export with base path `/cadenza/docs`, its files at the archive's root. The company site pins a
+  release and unpacks it into `dist/cadenza/docs/` for <https://mutex.solutions/cadenza/docs>,
 - pushes the server image (`linux/amd64`) to `ghcr.io/mutex-solutions/cadenza`; `latest` moves only for stable
   `vX.Y.Z` tags, prereleases stay pinned to their tag (arm64 waits for a cross-compiling Dockerfile),
 - regenerates `Formula/cadenza.rb` in `mutex-solutions/homebrew-tap` when the tap deploy key secret is set. The

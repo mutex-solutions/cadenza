@@ -21,14 +21,13 @@ import (
 func TestDocsNameOnlyWhatTheCodeHas(t *testing.T) {
 	root := filepath.Join("..", "..", "docs")
 	skip := []string{"maintainers/", "hosted/", "release-notes/", "cadenza.md"}
-	generatedDocs := referencePages()
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".md") {
 			return err
 		}
 		rel := filepath.ToSlash(strings.TrimPrefix(path, root+string(filepath.Separator)))
-		if _, gen := generatedDocs["docs/"+rel]; gen || rel == "reference/agent-guide.md" ||
-			slices.ContainsFunc(skip, func(p string) bool { return strings.HasPrefix(rel, p) }) {
+		// Generated pages are checked too: their examples must run.
+		if rel == "reference/agent-guide.md" || slices.ContainsFunc(skip, func(p string) bool { return strings.HasPrefix(rel, p) }) {
 			return nil
 		}
 		text, err := os.ReadFile(path) //nolint:gosec // the repository's own docs
@@ -47,10 +46,13 @@ func TestDocsNameOnlyWhatTheCodeHas(t *testing.T) {
 
 func TestDocProblemsCatchesUnknownNames(t *testing.T) {
 	got := docProblems("Run `cadenza post --title T --gone` then `cadenza vanish`, with CADENZA_NOPE=1 and CADENZA_MODE.\n" +
-		"```sh\ncadenza wait q_123 --timeout 5m | jq .\n```\n")
+		"```sh\ncadenza wait q_123 --timeout 5m | jq .\ncadenza post --template plan --data @plan.json\n```\n" +
+		"```json\n{\"text\": \"`cadenza show --file` is gone\"}\n```\n" +
+		"Agents run `cadenza post`.\n")
 	want := []string{
 		"cadenza post has no flag --gone",
 		"cadenza vanish is not a command",
+		"cadenza post --template plan --data @plan.json has no --title, which post needs",
 		"CADENZA_NOPE is not a variable the server or the CLI reads",
 	}
 	if !slices.Equal(got, want) {
@@ -64,6 +66,7 @@ var (
 	docCommand  = regexp.MustCompile("(?m)(?:^[ \t]*|`)cadenza ([a-z][a-z-]*)([^`|;&\n]*)")
 	docFlag     = regexp.MustCompile(`(?:^|\s)--([a-z][a-z-]*)`)
 	docVariable = regexp.MustCompile(`\bCADENZA_[A-Z0-9_]*[A-Z0-9]\b`)
+	jsonBlock   = regexp.MustCompile("(?ms)^```json\n.*?^```")
 	// Read by install.sh, not by the server or the CLI.
 	installerVars = []string{"CADENZA_VERSION", "CADENZA_INSTALL_DIR", "CADENZA_SKIP_CHECKSUM"}
 )
@@ -72,7 +75,9 @@ var (
 // code does not have.
 func docProblems(text string) []string {
 	var problems []string
-	for _, m := range docCommand.FindAllStringSubmatch(text, -1) {
+	// JSON examples are data (a template's example may quote an old command), not commands to run.
+	commands := jsonBlock.ReplaceAllString(text, "")
+	for _, m := range docCommand.FindAllStringSubmatch(commands, -1) {
 		cmd, ok := spec.LookupCommand(m[1])
 		if !ok {
 			// "help", and the server's log line "cadenza server listening".
@@ -80,6 +85,10 @@ func docProblems(text string) []string {
 				problems = append(problems, fmt.Sprintf("cadenza %s is not a command", m[1]))
 			}
 			continue
+		}
+		// A post example with arguments must give its title, or it fails when run.
+		if cmd.Name == "post" && strings.Contains(m[2], "--") && !strings.Contains(m[2], "--title") {
+			problems = append(problems, fmt.Sprintf("cadenza post%s has no --title, which post needs", strings.TrimRight(m[2], " ")))
 		}
 		for _, f := range docFlag.FindAllStringSubmatch(m[2], -1) {
 			known := slices.ContainsFunc(cmd.Flags, func(x spec.Flag) bool { return x.Name == f[1] }) ||

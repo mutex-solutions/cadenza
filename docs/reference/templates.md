@@ -7,7 +7,7 @@ description: The built-in templates, their slots and examples, and the blocks cu
 
 The templates every server has, their slots and an example of each, and the blocks a [custom template](../agents/custom-templates.md) is built from. `cadenza templates <name>` prints the same for one template, including your custom ones.
 
-Fill a template with `cadenza post --template <name> --data <json>`. A file slot takes `{"file": "./path"}`.
+Fill a template with `cadenza post --title <title> --template <name> --data <json>`, for example `cadenza post --title "Checkout redesign" --template ui-change --data @data.json`. A file slot takes `{"file": "./path"}`.
 
 ## Built-in templates
 

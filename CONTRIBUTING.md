@@ -139,13 +139,15 @@ Errors for agents state the cause and the exact fix.
 
 ## Docs
 
-The user docs are the Markdown in [docs/](docs/): they read on GitHub and build the docs site at
-<https://cadenza.mutex.solutions/docs> ([docs-site/](docs-site/), Fumadocs, a static export the hosted web app's
-Pages deploy serves under `/docs`). The site has its own pnpm workspace so the client's lint rules stay about the apps.
+The user docs are the Markdown in [docs/](docs/): they read on GitHub and build the docs site
+([docs-site/](docs-site/), Fumadocs, a static export with base path `/cadenza/docs`). Each release attaches it as
+`cadenza-docs.tar.gz` (`make docs-archive`), which the company site serves at <https://mutex.solutions/cadenza/docs>
+(planned). The site has its own pnpm workspace so the client's lint rules stay about the apps.
 
 ```sh
 make docs                  # build docs-site/out and check every internal link in docs/ and the built pages
-cd docs-site && pnpm dev   # the site with live reload at http://localhost:3000/docs
+make docs-archive          # bin/cadenza-docs.tar.gz, as a release attaches it, with its links checked under /cadenza/docs
+cd docs-site && pnpm dev   # the site with live reload at http://localhost:3000/cadenza/docs
 make docs-screenshots      # take docs/images/*.webp again from a seeded Local stack (port 18495)
 ```
 

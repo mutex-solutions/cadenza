@@ -2,15 +2,9 @@
    installed app opens offline. API calls (/v1/) and files (/blob/) are never cached. */
 const SHELL = "cadenza-shell-v1";
 
-/** Public copies and invite pages are rendered by the server, and the docs site sits at /docs on the hosted web app: none is the app shell. */
+/** Public copies and invite pages are rendered by the server, not the app shell. */
 function isServerPage(pathname) {
-  return (
-    pathname.startsWith("/p/") ||
-    pathname.startsWith("/s/") ||
-    pathname.startsWith("/invites/") ||
-    pathname === "/docs" ||
-    pathname.startsWith("/docs/")
-  );
+  return pathname.startsWith("/p/") || pathname.startsWith("/s/") || pathname.startsWith("/invites/");
 }
 
 /** True only for the built index.html app shell, not health checks, well-known files or server pages. */

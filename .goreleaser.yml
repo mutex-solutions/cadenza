@@ -64,6 +64,9 @@ archives:
 
 checksum:
   name_template: "checksums.txt"
+  # The docs site (make docs-archive) is listed too.
+  extra_files:
+    - glob: ./bin/cadenza-docs.tar.gz
 
 # Sign and notarize the universal macOS binaries with the Developer ID Application
 # certificate and App Store Connect API key set in release.yml. Skipped when
@@ -97,3 +100,8 @@ changelog:
 release:
   draft: false
   prerelease: auto
+  # The docs site as a static export, for https://mutex.solutions/cadenza/docs
+  # (make docs-archive builds it before GoReleaser runs).
+  extra_files:
+    - glob: ./bin/cadenza-docs.tar.gz
+    - glob: ./bin/cadenza-docs.tar.gz.sha256

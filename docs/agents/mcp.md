@@ -31,11 +31,21 @@ call, so `cadenza mcp` picks up the new session after `/clear`. See [Sessions](i
 
 ## Connect a cloud agent to your server
 
-1. On a paired machine, create a session key for the cloud agent:
+1. On a machine paired with that server, check that the pairing is the server you mean:
 
    ```sh
+   cadenza status --server https://cadenza.example.com
+   ```
+
+   Each server's machine key is in its own file, named from the server's address. Send a key only to the server it
+   belongs to: never `machine.key`, which is the key of whichever server this machine logged in to last.
+
+2. Create a session key for the cloud agent with that server's key:
+
+   ```sh
+   key=~/.config/cadenza/keys/$(printf %s https://cadenza.example.com | sha256sum | cut -c1-32).key
    curl -s https://cadenza.example.com/v1/sessions \
-     -H "Authorization: Bearer $(cat ~/.config/cadenza/machine.key)" \
+     -H "Authorization: Bearer $(cat "$key")" \
      -H "Content-Type: application/json" \
      -d '{"agent": "other", "agent_session_id": "cloud-review"}'
    ```
@@ -44,9 +54,9 @@ call, so `cadenza mcp` picks up the new session after `/clear`. See [Sessions](i
    {"session_id":"s_123","session_key":"cz_sk_123"}
    ```
 
-   `machine.key` holds the key of the server this machine last logged in to. The new key acts as one agent session on
-   that machine, so treat it like a password. It expires after 7 days unused.
-2. Point the agent's MCP client at `https://cadenza.example.com/mcp` (Streamable HTTP), with the key in a Bearer
+   Write the address exactly as you gave it to `cadenza login`, without a trailing slash. The new key acts as one agent
+   session on that machine, so treat it like a password. It expires after 7 days unused.
+3. Point the agent's MCP client at `https://cadenza.example.com/mcp` (Streamable HTTP), with the key in a Bearer
    header. For example, in Claude Code:
 
    ```sh

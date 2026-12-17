@@ -18,10 +18,10 @@ Agents reach your server through the `cadenza` CLI, and the CLI only works on a 
 - The CLI is installed on the machine:
 
   ```sh
-  curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install.sh | sh
+  curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install.sh | CADENZA_VERSION=v0.2.4 sh
   ```
 
-  On Windows, download `cadenza_windows_amd64.zip` (or `cadenza_windows_arm64.zip`) from the [latest release](https://github.com/mutex-solutions/cadenza/releases/latest).
+  `CADENZA_VERSION` pins the release; v0.2.4 isn't tagged yet, so until it is, build the CLI with `make build`. On Windows, download `cadenza_windows_amd64.zip` (or `cadenza_windows_arm64.zip`) from the [latest release](https://github.com/mutex-solutions/cadenza/releases/latest).
 
 ## Steps
 
@@ -83,6 +83,8 @@ The server's console commands, such as `cadenza-server device approve`, approve 
    ```sh
    cadenza logout
    ```
+
+   `cadenza logout` forgets every server this machine is paired with, and all its session keys, not only this one. On a machine paired with other servers, run `cadenza login` for each of them again.
 
 ## Next
 

@@ -12,6 +12,7 @@ Run Cadenza on your computer and answer a first question from your phone.
 - A computer with Docker. The image is linux/amd64 only; elsewhere, use a release binary as in [Deploy for yourself](../self-host/deploy-for-yourself.md).
 - An Android phone on the same Wi-Fi. Without one, answer in a browser instead.
 - Your computer's network address. These steps use `192.168.1.20`; put yours in its place.
+- **v0.2.4 isn't tagged yet.** These steps pin `v0.2.4`; the latest published release is still v0.1.7, which has no setup token, skills or device approval. Until the tag exists, build both in a clone of the repository: `docker build -t ghcr.io/mutex-solutions/cadenza:v0.2.4 .` for the image, and `make build` for `bin/cadenza`.
 
 ## Steps
 
@@ -19,7 +20,7 @@ Run Cadenza on your computer and answer a first question from your phone.
 
    ```sh
    docker run -d --name cadenza -p 8080:8080 -v cadenza:/data \
-     -e CADENZA_PUBLIC_URL=http://192.168.1.20:8080 ghcr.io/mutex-solutions/cadenza
+     -e CADENZA_PUBLIC_URL=http://192.168.1.20:8080 ghcr.io/mutex-solutions/cadenza:v0.2.4
    ```
 
 2. Print the setup token.
@@ -33,7 +34,7 @@ Run Cadenza on your computer and answer a first question from your phone.
 3. Install the CLI and pair this machine.
 
    ```sh
-   curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install.sh | sh
+   curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install.sh | CADENZA_VERSION=v0.2.4 sh
    cadenza login http://192.168.1.20:8080
    ```
 

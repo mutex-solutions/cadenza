@@ -162,17 +162,6 @@ describe("service worker", () => {
     expect(store.get("/")).toBe(shell);
   });
 
-  it("loads the docs site from the network, never the app shell, even offline", async () => {
-    const fetchImpl = vi.fn(async () => {
-      throw new TypeError("offline");
-    });
-    const { handlers, store } = load({ fetchImpl });
-    store.set("/", new Response('<html><body><div id="root"></div></body></html>'));
-    const e = event({ request: { method: "GET", url: "https://cz.test/docs/start/quickstart/", mode: "navigate" } });
-    handlers.fetch(e);
-    await expect(e.responded).rejects.toThrow("offline");
-  });
-
   it("clears private caches on sign-out and on a clear message", async () => {
     const fetchImpl = vi.fn(async () => new Response("{}", { status: 200 }));
     const { handlers, caches } = load({ fetchImpl });

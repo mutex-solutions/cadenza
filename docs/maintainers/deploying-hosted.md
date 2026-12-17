@@ -4,8 +4,8 @@ Hosted ([deploy/hosted](../../deploy/hosted/README.md)) is deployed by
 [.github/workflows/deploy-hosted.yml](../../.github/workflows/deploy-hosted.yml): the `preflight` job checks the
 configuration and tag, the `api` job runs `deploy/hosted/deploy.sh <tag>` on the API VM over SSH, then the `web`
 job builds the web app at that tag with `deploy/hosted/pages/build.sh` and deploys it to Cloudflare Pages with
-`wrangler pages deploy`. The same build puts the docs site (`docs-site/`, built from `docs/`) in the output's
-`docs/` folder, so the docs at <https://cadenza.mutex.solutions/docs> always match the deployed tag.
+`wrangler pages deploy`. The docs site is not part of it: each release attaches `cadenza-docs.tar.gz`, which the
+company site serves at <https://mutex.solutions/cadenza/docs>.
 
 **Order: API first, then the web app.** `preflight` runs before either job, so a missing secret or variable stops
 both and they never deploy mismatched versions. The API goes first because the web build gets its API address
