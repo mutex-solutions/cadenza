@@ -77,7 +77,8 @@ func New(t testing.TB) *Env {
 	e.Accounts = e.newAccounts(t, account.Config{PublicURL: e.BaseURL}, dropper)
 	e.Access = access.NewService(st.Access(), e.Clock, e.Bus)
 	e.SigninMail = &Mail{}
-	e.Signin = access.NewSignin(access.SigninDeps{Store: st.Access(), Clock: e.Clock, Pub: e.Bus, Mailer: e.SigninMail, BaseURL: e.BaseURL, Gate: e.Accounts})
+	e.Signin = access.NewSignin(access.SigninDeps{Store: st.Access(), Clock: e.Clock, Pub: e.Bus, Mailer: e.SigninMail, BaseURL: e.BaseURL,
+		Gate: e.Accounts, Invites: e.Accounts})
 	e.Access.UseGate(e.Accounts)
 	e.Files = files.NewService(st.Files(), e.Blobs, e.Clock)
 	e.Files.UseDropper(dropper)
@@ -132,7 +133,7 @@ func (e *Env) Machine(t testing.TB, name string) string {
 	t.Helper()
 	ctx := context.Background()
 	owner, _ := e.Owner(t)
-	start, err := e.Access.PairStart(ctx, name)
+	start, err := e.Access.PairStart(ctx, name, access.PairOrigin{Private: true, Addr: "192.168.1.20"})
 	if err != nil {
 		t.Fatal(err)
 	}

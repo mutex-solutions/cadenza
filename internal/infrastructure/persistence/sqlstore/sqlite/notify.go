@@ -70,7 +70,17 @@ func (r *repo) ClaimHeld(ctx context.Context, owner kernel.OwnerID) (int, error)
 	return int(n), nil
 }
 
-// FinishHeld marks the owner's summarizing notifications summarized and
+// DeliverHeld marks the owner's summarizing notifications delivered and
+// returns how many there were.
+func (r *repo) DeliverHeld(ctx context.Context, owner kernel.OwnerID) (int, error) {
+	n, err := r.q.DeliverHeldNotifications(ctx, string(owner))
+	if err != nil {
+		return 0, wrap(err, "mark held notifications delivered")
+	}
+	return int(n), nil
+}
+
+// FinishHeld marks the owner's delivered notifications summarized and
 // returns how many there were.
 func (r *repo) FinishHeld(ctx context.Context, owner kernel.OwnerID) (int, error) {
 	n, err := r.q.FinishHeldNotifications(ctx, string(owner))

@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { agentLabel, timeAgo } from "@cadenza/app-state";
+import { S } from "@cadenza/strings";
 import type { QuestionView } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
@@ -14,7 +15,7 @@ import { CardButton } from "./CardButton";
  * note. Every answer can be taken back from the message until the agent
  * picks it up.
  */
-export function AskCard(props: { q: QuestionView; agent: string; onDone: () => void }) {
+export function AskCard(props: { q: QuestionView; agent: string; onDone: () => void; latestPostId?: string }) {
   const { colors } = useTheme();
   const { client } = useApp();
   const { toast } = useShell();
@@ -24,8 +25,9 @@ export function AskCard(props: { q: QuestionView; agent: string; onDone: () => v
   const [changes, setChanges] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [openedRound, setOpenedRound] = useState<string | undefined>(q.post_id || props.latestPostId);
 
-  async function send(body: { choice?: string; text?: string; verdict?: string }, done: string) {
+  async function send(body: { choice?: string; text?: string; verdict?: string; post_id?: string }, done: string) {
     setBusy(true);
     setError("");
     try {
@@ -42,7 +44,27 @@ export function AskCard(props: { q: QuestionView; agent: string; onDone: () => v
     }
   }
 
+  useEffect(() => {
+    if (!openedRound && props.latestPostId) setOpenedRound(props.latestPostId);
+  }, [openedRound, props.latestPostId]);
+
+  async function dismiss() {
+    setBusy(true);
+    setError("");
+    try {
+      await client.call("dismiss", { params: { id: q.id } });
+      props.onDone();
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const text = note.trim() || undefined;
+  const selectedPostId = q.post_id || openedRound || props.latestPostId;
+  const stale = !!q.review && !!selectedPostId && !!props.latestPostId && selectedPostId !== props.latestPostId;
+  const round = selectedPostId ? { post_id: selectedPostId } : {};
   return (
     <View testID="ask-card" style={[styles.card, { backgroundColor: colors.accentSoft, borderLeftColor: colors.accent }]}>
       <Text style={[styles.who, { color: colors.accentInk }]}>
@@ -50,6 +72,7 @@ export function AskCard(props: { q: QuestionView; agent: string; onDone: () => v
         <Text style={{ color: colors.muted }}>· {timeAgo(q.created_at)}</Text>
       </Text>
       <Text style={[styles.question, { color: colors.text }]}>{htmlToText(q.text_html)}</Text>
+      {stale ? <Text style={[styles.error, { color: colors.danger }]}>{S.artifact.staleReview}</Text> : null}
       {!q.review
         ? (q.choices ?? []).map((c, i) => (
             <Pressable
@@ -82,30 +105,34 @@ export function AskCard(props: { q: QuestionView; agent: string; onDone: () => v
       {error ? <Text style={[styles.error, { color: colors.danger }]}>{error}</Text> : null}
       <View style={styles.actions}>
         {q.review ? (
-          changes ? (
-            <CardButton
-              label="Send"
-              primary
-              busy={busy}
-              disabled={!text}
-              onPress={() => send({ verdict: "request_changes", text }, "Changes asked for")}
-            />
-          ) : (
-            <>
+          <>
+            {stale ? <CardButton testID="dismiss-review" label={S.artifact.dismiss} onPress={() => void dismiss()} busy={busy} /> : null}
+            {changes ? (
               <CardButton
-                testID="approve"
-                label="Approve"
+                label={S.artifact.send}
                 primary
                 busy={busy}
-                onPress={() => send({ verdict: "approve" }, `Approved. Sent to ${agentLabel(props.agent)}`)}
+                disabled={!text || stale}
+                onPress={() => send({ verdict: "request_changes", text, ...round }, S.artifact.askedForChanges)}
               />
-              <CardButton label="Ask for changes" onPress={() => setChanges(true)} />
-            </>
-          )
+            ) : (
+              <>
+                <CardButton testID="ask-changes" label={S.artifact.askForChanges} disabled={stale} onPress={() => setChanges(true)} />
+                <CardButton
+                  testID="approve"
+                  label={S.artifact.approve}
+                  primary
+                  busy={busy}
+                  disabled={stale}
+                  onPress={() => send({ verdict: "approve", ...round }, `Approved. Sent to ${agentLabel(props.agent)}`)}
+                />
+              </>
+            )}
+          </>
         ) : (
           <CardButton
             testID="send-answer"
-            label="Send"
+            label={S.artifact.send}
             primary
             busy={busy}
             disabled={!choice && !text}

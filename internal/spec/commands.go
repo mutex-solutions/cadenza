@@ -111,12 +111,12 @@ var Commands = []Command{
 			{ExitAnswered, "answered (the answer is printed)"},
 			{ExitStillOpen, "still open at your timeout (wait again or carry on)"},
 			{ExitDismissed, "dismissed"},
-			{ExitReplaced, "replaced by a newer question"},
+			{ExitReplaced, "replaced by a newer question or round"},
 		}},
 	{Name: "inbox", Agent: true, Usage: "inbox [--no-ack]", Example: "inbox",
 		Flags: flags(switches("no-ack"), []Flag{{Name: "peek", RenamedTo: "no-ack"}})},
 	{Name: "reply", Agent: true, Usage: `reply <reply-id> "text"`, Example: `reply r_123 "fixed in round 2"`},
-	{Name: "done", Agent: true, Usage: "done [--thread ID] [--summary S]", Example: `done --summary "Checkout redesign shipped"`,
+	{Name: "done", Agent: true, Usage: "done [thread-id] [--summary S]", Example: `done --summary "Checkout redesign shipped"`,
 		Flags: valued("thread", "summary")},
 	{Name: "threads", Agent: true, Usage: "threads"},
 	{Name: "list", Agent: true, Usage: "list", Help: "What exists at your access level, each marked read or ask. Never content."},
@@ -143,7 +143,7 @@ var Commands = []Command{
 
 	{Name: "login", Usage: "login <server-url> [--no-browser]", Help: "Pair this machine with a Cadenza server (once per machine).",
 		Flags: flags(valued("name"), switches("no-browser"))},
-	{Name: "logout", Usage: "logout", Help: "Forget this machine's pairing and session keys."},
+	{Name: "logout", Usage: "logout", Help: "Forget every server pairing of this machine and all session keys."},
 	{Name: "setup", Usage: "setup [--agent NAME] [--project] [--plan-check] [--check|--remove|--print]",
 		Help: "Install the guide that teaches agents to use Cadenza: a skill for --agent claude-code, codex or gemini (default all). " +
 			"--plan-check also installs Claude Code's plan-check hook.",

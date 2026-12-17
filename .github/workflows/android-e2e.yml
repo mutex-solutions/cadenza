@@ -24,7 +24,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
 
@@ -36,16 +36,16 @@ jobs:
 
       - uses: ./.github/actions/setup-go
 
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
           java-version: "21"
 
-      - uses: pnpm/action-setup@v5
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
         with:
           package_json_file: web/package.json
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version-file: web/.nvmrc
           cache: pnpm
@@ -55,7 +55,7 @@ jobs:
       # system image (ADR-0019). Saved by main only; a pull request restores
       # main's newest.
       - if: github.ref == 'refs/heads/main'
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             ~/.gradle/caches
@@ -63,7 +63,7 @@ jobs:
           key: gradle-e2e-x86_64-${{ hashFiles('web/pnpm-lock.yaml') }}-${{ github.sha }}
           restore-keys: gradle-e2e-x86_64-
       - if: github.ref != 'refs/heads/main'
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             ~/.gradle/caches
@@ -73,17 +73,21 @@ jobs:
             gradle-e2e-x86_64-${{ hashFiles('web/pnpm-lock.yaml') }}-
             gradle-e2e-x86_64-
       - if: github.ref == 'refs/heads/main'
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ env.SYSTEM_IMAGE_DIR }}
           key: android-${{ env.SYSTEM_IMAGE }}
       - if: github.ref != 'refs/heads/main'
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ env.SYSTEM_IMAGE_DIR }}
           key: android-${{ env.SYSTEM_IMAGE }}
 
+      # The emulator APK is intentionally debug-signed; it is only installed
+      # on the test emulator, never published.
       - name: Build the APK for the emulator (x86_64)
+        env:
+          CADENZA_ALLOW_DEBUG_SIGNING: "1"
         run: |
           cd web && pnpm install --frozen-lockfile
           cd apps/mobile && CI=1 npx expo prebuild --platform android --no-install
@@ -98,7 +102,7 @@ jobs:
           echo "$HOME/maestro/bin" >> "$GITHUB_PATH"
 
       - name: Run the e2e test on the emulator
-        uses: reactivecircus/android-emulator-runner@v2.38.0
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         env:
           MAESTRO_CLI_NO_ANALYTICS: "1"
         with:
@@ -112,7 +116,7 @@ jobs:
 
       - name: Keep Maestro's screenshots and logs on failure
         if: failure()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:
           name: maestro-debug
           path: ~/.maestro/tests

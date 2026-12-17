@@ -13,8 +13,15 @@ type Config struct {
 	// ModeEnv is CADENZA_MODE: "local" or "public" locks the mode; "" lets
 	// the setting decide.
 	ModeEnv string
+	// DefaultMode is the startup mode resolved from the environment and
+	// addresses. It applies when neither ModeEnv nor a stored setting
+	// chooses the mode.
+	DefaultMode string
 	// PublicURL is the server's address, for invite links.
 	PublicURL string
+	// PublicAddress names the public URL or listen address setting when the
+	// server is reachable publicly, or "" when both are private.
+	PublicAddress string
 	// DefaultQuota applies to accounts without their own.
 	DefaultQuota Quota
 	// InvitesPerDay limits each inviter; 0 means DefaultInvitesPerDay.
@@ -31,6 +38,7 @@ type Deps struct {
 	Blobs    Blobs
 	Sweeper  BlobSweeper
 	Remover  Remover
+	Renderer Renderer
 	Clock    kernel.Clock
 	Config   Config
 }
@@ -52,7 +60,7 @@ func NewService(d Deps) *Service {
 		d.Config.InvitesPerDay = DefaultInvitesPerDay
 	}
 	s := &Service{d: d, suspended: map[kernel.OwnerID]bool{}, quotas: map[kernel.OwnerID]Quota{}}
-	s.mode.Store(ModeLocal)
+	s.mode.Store(s.defaultMode())
 	return s
 }
 

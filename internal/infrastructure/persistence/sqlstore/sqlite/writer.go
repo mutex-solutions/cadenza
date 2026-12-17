@@ -16,10 +16,24 @@ import (
 // second server gets OtherWriterError. An in-memory database is private to
 // this process and needs no claim.
 func (s *Store) ClaimWriter(ctx context.Context) (release func() error, err error) {
+	if f, ok := s.writerFence.(*openWriterFence); ok {
+		if release := f.take(); release != nil {
+			return release, nil
+		}
+	}
 	path, err := s.filePath(ctx)
 	if err != nil || path == "" {
 		return func() error { return nil }, err
 	}
+	f, err := lockDatabaseFile(path)
+	if err != nil {
+		return nil, err
+	}
+	return f.Close, nil // closing the file releases the lock
+}
+
+// lockDatabaseFile opens and exclusively locks path + ".lock".
+func lockDatabaseFile(path string) (*os.File, error) {
 	f, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return nil, fmt.Errorf("claim database: %w", err)
@@ -31,7 +45,7 @@ func (s *Store) ClaimWriter(ctx context.Context) (release func() error, err erro
 		}
 		return nil, fmt.Errorf("claim database: %w", err)
 	}
-	return f.Close, nil // closing the file releases the lock
+	return f, nil
 }
 
 // WriterLost is nil: closing the lock file ends the claim with the process.

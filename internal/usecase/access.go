@@ -12,6 +12,7 @@ import (
 func NewAccess(st access.Store, clock kernel.Clock, bus *eventlog.Bus, accounts *account.Service, console ConsoleKey) *access.Service {
 	svc := access.NewService(st, clock, bus)
 	svc.UseGate(accounts)
+	svc.UseLocalMode(func() bool { return accounts != nil && !accounts.Public() })
 	if console != "" {
 		svc.EnableLocalMode(string(console))
 	}
@@ -31,6 +32,8 @@ type SigninPorts struct {
 
 // NewSignin builds signing in: passkeys, the email link, SSO and devices.
 func NewSignin(s Settings, p SigninPorts) *access.Signin {
+	local := func() bool { return p.Accounts != nil && !p.Accounts.Public() }
 	return access.NewSignin(access.SigninDeps{Store: p.Store, Clock: p.Clock, Pub: p.Bus, Mailer: signinMail{m: p.Mailer},
-		Gate: p.Accounts, SSO: p.SSO, Passkeys: p.Passkeys, BaseURL: s.PublicURL, AllowHTTPIssuer: s.SSOAllowHTTP, Local: s.Local})
+		Gate: p.Accounts, Invites: p.Accounts, SSO: p.SSO, Passkeys: p.Passkeys, BaseURL: s.PublicURL,
+		AllowHTTPIssuer: s.SSOAllowHTTP, Local: local})
 }

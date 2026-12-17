@@ -29,8 +29,9 @@ func ownerRecord(id string) *accessdomain.Owner {
 	return &accessdomain.Owner{ID: kernel.OwnerID(id), PasswordHash: "x", CreatedAt: t0}
 }
 
-// fillAccount gives owner something in every table an export carries.
-func fillAccount(t *testing.T, s Store) {
+// fillAccount gives owner something in every table an export carries, and
+// returns the id of the thread carrying its post, reply and file.
+func fillAccount(t *testing.T, s Store) string {
 	t.Helper()
 	buildLibraryFixture(t, s)
 	r := s.Library()
@@ -53,6 +54,7 @@ func fillAccount(t *testing.T, s Store) {
 	must(t, r.CreateDraft(ctx, &library.Draft{ID: kernel.NewID("d"), Owner: owner, Title: "plan", Body: "draft",
 		CreatedAt: t0, UpdatedAt: t0}))
 	must(t, r.SetRetention(ctx, owner, 30, t0))
+	return th.ID
 }
 
 // export reads every row an account has, by table.
@@ -105,6 +107,55 @@ func RoundTrip(t *testing.T, from, to Store) {
 	must(t, err)
 	if !m.Removed() {
 		t.Error("an imported machine must arrive removed: machines pair again (R75)")
+	}
+}
+
+// RoundTripAfterDelete checks that an export made while a recently deleted
+// artifact's rows are still waiting for the purge leaves out every row tied
+// to its gone thread, so it imports cleanly on another server.
+func RoundTripAfterDelete(t *testing.T, from, to Store) {
+	thID := fillAccount(t, from)
+	th, err := from.Library().GetThread(ctx, owner, thID)
+	must(t, err)
+	replies, err := from.Library().ListReplies(ctx, owner, thID)
+	must(t, err)
+	if len(replies) == 0 {
+		t.Fatal("the fixture has no reply to link a grant to")
+	}
+	mID, sID := seed(t, from)
+	other := library.NewThread(library.Actor{Owner: owner, SessionID: sID, MachineID: mID}, "other", t0)
+	must(t, from.Library().CreateThread(ctx, other))
+	linked, err := permissiondomain.NewGrant(permissiondomain.GrantSpec{Owner: owner, ArtifactID: other.ID,
+		Scope: permissiondomain.ScopeMachine, SubjectID: mID, Origin: permissiondomain.OriginReply, ReplyID: replies[0].ID}, t0)
+	must(t, err)
+	must(t, from.Permission().CreateGrant(ctx, linked))
+	_, err = from.Library().EndArtifactAccess(ctx, owner, thID)
+	must(t, err)
+	must(t, from.Library().RemoveStars(ctx, thID))
+	must(t, from.Library().RemoveArtifact(ctx, th, t0))
+	before := export(t, from, owner)
+	for _, p := range before["posts"] {
+		if id, _ := p["thread_id"].(string); id == thID {
+			t.Fatal("the export kept a post of a deleted thread")
+		}
+	}
+	for _, rg := range before["reply_grants"] {
+		if id, _ := rg["reply_id"].(string); id == replies[0].ID {
+			t.Fatal("the export kept a reply grant linked to a deleted thread")
+		}
+	}
+	for _, g := range before["grants"] {
+		if id, _ := g["reply_id"].(string); id == replies[0].ID {
+			t.Fatal("the export kept a grant pointing at a deleted thread's reply")
+		}
+	}
+	must(t, to.Archive().ImportRows(ctx, mover, tablesOf(before)))
+	after := export(t, to, mover)
+	for _, tb := range sqlstore.ArchiveTables {
+		want, got := canonical(before[tb.Name], tb), canonical(after[tb.Name], tb)
+		if strings.Join(want, "\n") != strings.Join(got, "\n") {
+			t.Errorf("%s after importing an export made after a delete:\n got %v\nwant %v", tb.Name, got, want)
+		}
 	}
 }
 

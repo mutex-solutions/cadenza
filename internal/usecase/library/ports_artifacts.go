@@ -13,6 +13,9 @@ import (
 type Drafts interface {
 	CreateDraft(ctx context.Context, d *Draft) error
 	GetDraft(ctx context.Context, owner kernel.OwnerID, id string) (*Draft, error)
+	// GetDraftForUpdate is GetDraft holding the draft's row lock until the
+	// transaction ends, so a save cannot slip in before a publish deletes it.
+	GetDraftForUpdate(ctx context.Context, owner kernel.OwnerID, id string) (*Draft, error)
 	// ArtifactDraft is the draft of a published canvas.
 	ArtifactDraft(ctx context.Context, owner kernel.OwnerID, artifactID string) (*Draft, error)
 	UpdateDraft(ctx context.Context, d *Draft) error
@@ -44,6 +47,14 @@ type Removal interface {
 type EndedAccess struct {
 	Kind  string // spec.EventAccessRevoked for a grant, spec.EventAccessDecided for a request
 	RefID string // the grant or request
+}
+
+// ArtifactSettings reads and stores an owner artifact's rule and Hidden flag
+// in the transaction that creates the artifact, so it never exists with
+// another audience.
+type ArtifactSettings interface {
+	GetArtifactSetting(ctx context.Context, owner kernel.OwnerID, artifactID string) (permissiondomain.Setting, error)
+	SaveArtifactSetting(ctx context.Context, owner kernel.OwnerID, s permissiondomain.Setting) error
 }
 
 // ReplyGrants store the access an owner gives by attaching their artifact to

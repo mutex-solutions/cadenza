@@ -25,10 +25,12 @@ type Publisher interface {
 
 // Artifacts reads the originals a copy freezes: the library's service.
 type Artifacts interface {
-	// Snapshot is the latest published version of one of the owner's artifacts.
-	Snapshot(ctx context.Context, owner kernel.OwnerID, id string) (library.Snapshot, error)
-	// AgentSnapshot is Snapshot for an agent, through the permission check
-	// (hidden or missing is "not found", listed but unreadable is refused).
+	// Snapshot is one published version of one of the owner's artifacts;
+	// version 0 is the latest.
+	Snapshot(ctx context.Context, owner kernel.OwnerID, id string, version int) (library.Snapshot, error)
+	// AgentSnapshot is the latest published version for an agent, through
+	// the permission check (hidden or missing is "not found", listed but
+	// unreadable is refused).
 	AgentSnapshot(ctx context.Context, a library.Actor, id string) (library.Snapshot, error)
 	// LatestVersion is the artifact's latest published version.
 	LatestVersion(ctx context.Context, owner kernel.OwnerID, id string) (int, error)
@@ -48,6 +50,9 @@ type Files interface {
 type Accounts interface {
 	Get(ctx context.Context, id kernel.OwnerID) (*account.Account, error)
 	ByEmail(ctx context.Context, email string) (*account.Account, error)
+	// Suspended reports whether an admin suspended the account; its host
+	// keys stop and its public pages go offline at once.
+	Suspended(id kernel.OwnerID) bool
 	FileReport(ctx context.Context, in account.NewReport) (string, error)
 	InvitesStopped(ctx context.Context, email string) (bool, error)
 	StopInvitesTo(ctx context.Context, email string) error

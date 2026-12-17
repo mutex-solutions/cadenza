@@ -152,10 +152,15 @@ server's own computer does not need the token; from another computer, including 
 container, it does.) The container image is built for **linux/amd64 only**; on arm64 use the built binary or
 `make web build`.
 
-A fresh v0.2 database starts in **Local mode** (one person, reachable only on your computer and private network);
-a new browser or phone asks to connect and is approved under **Settings → Your devices**. **Public mode** adds
-accounts, passkeys, company sign-in, invites, roles and public links: set `CADENZA_MODE=public` explicitly, with
-HTTPS and Postgres ([Public mode walkthrough](docs/self-hosting.md#public-mode-walkthrough)). The iOS app is part
+A fresh v0.2 database on a **private address** starts in **Local mode** (one person, reachable only on your
+computer and private network); a new browser or phone asks to connect and is approved under **Settings → Your
+devices**. A public URL or listen address starts Public. In Local mode the server announces itself so the apps can
+find it, and **Pair a machine** lists machines waiting on the network; nothing secret or public is announced,
+Public mode leaves discovery off by default, and `CADENZA_DISCOVERY=off` turns it off
+([LAN discovery](docs/lan-discovery.md)). Discovery does not cross Docker's default bridge (`-p 8080:8080`); on
+Linux run the container with `--network host` for the apps to find it. **Public mode** adds accounts, passkeys,
+company sign-in, invites, roles and public links: set `CADENZA_MODE=public` explicitly to lock it, with HTTPS and
+Postgres ([Public mode walkthrough](docs/self-hosting.md#public-mode-walkthrough)). The iOS app is part
 of this line: CI builds it for the simulator, and the repository includes TestFlight tooling; it has not been
 tested on a physical device.
 
@@ -166,6 +171,16 @@ export PATH="$PWD/bin:$PATH"             # or run ./bin/cadenza
 cadenza login http://localhost:8080      # opens the app; check the code and press Approve (or Settings → Machines → Pair a machine)
 cadenza setup                            # v0.2 installs the guide as a skill for Claude Code, Codex and Gemini CLI
 ```
+
+In Claude Code you can also install the same skill as a plugin straight from this repository, without
+`cadenza setup`:
+
+```text
+/plugin install cadenza --marketplace mutex-solutions/cadenza
+```
+
+or in two steps: `/plugin marketplace add mutex-solutions/cadenza`, then `/plugin install cadenza@mutex-solutions`.
+The plugin carries only the skill; the `cadenza` CLI is installed as above first.
 
 The guide itself is [docs/cadenza.md](docs/cadenza.md); per-agent setup and options are in
 [Setting up your agents](docs/agents/README.md) (v0.2; for v0.1.7 see that release's README). Try it with the

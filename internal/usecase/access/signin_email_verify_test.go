@@ -23,8 +23,8 @@ func TestSetEmailLeavesAddressPendingUntilVerified(t *testing.T) {
 		t.Fatalf("a pending address must not identify the account: %v", err)
 	}
 	tok := verifyToken(t, e.SigninMail)
-	must(t, e.sg.VerifyEmail(ctx, tok))
-	wantKind(t, e.sg.VerifyEmail(ctx, tok), kernel.KindUnauthorized)
+	must(t, e.sg.VerifyEmail(ctx, e.owner.Owner, tok))
+	wantKind(t, e.sg.VerifyEmail(ctx, e.owner.Owner, tok), kernel.KindUnauthorized)
 	wantMe(t, e, "long@example.com", "")
 	acct, err := e.Store.Access().AccountByEmail(ctx, "long@example.com")
 	must(t, err)
@@ -36,7 +36,7 @@ func TestSetEmailLeavesAddressPendingUntilVerified(t *testing.T) {
 func TestEmailLinkSignsInAfterVerification(t *testing.T) {
 	e := newSigninEnv(t)
 	must(t, e.sg.SetEmail(ctx, e.owner.Owner, "long@example.com"))
-	must(t, e.sg.VerifyEmail(ctx, verifyToken(t, e.SigninMail)))
+	must(t, e.sg.VerifyEmail(ctx, e.owner.Owner, verifyToken(t, e.SigninMail)))
 	must(t, e.sg.EmailLink(ctx, browser(), "long@example.com"))
 	g, err := e.sg.EmailLinkFinish(ctx, browser(), linkToken(t, e.SigninMail))
 	must(t, err)
@@ -52,7 +52,7 @@ func TestPendingEmailKeepsOldVerifiedAddress(t *testing.T) {
 	if err := e.sg.SetEmail(ctx, e.owner.Owner, "old@example.com"); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.sg.VerifyEmail(ctx, verifyToken(t, e.SigninMail)); err != nil {
+	if err := e.sg.VerifyEmail(ctx, e.owner.Owner, verifyToken(t, e.SigninMail)); err != nil {
 		t.Fatal(err)
 	}
 	if err := e.sg.EmailLink(ctx, browser(), "old@example.com"); err != nil {
@@ -83,7 +83,7 @@ func TestPendingEmailKeepsOldVerifiedAddress(t *testing.T) {
 		t.Fatal(err)
 	}
 	oldLink = linkToken(t, e.SigninMail)
-	if err := e.sg.VerifyEmail(ctx, verifyToken(t, e.SigninMail)); err != nil {
+	if err := e.sg.VerifyEmail(ctx, e.owner.Owner, verifyToken(t, e.SigninMail)); err != nil {
 		t.Fatal(err)
 	}
 	_, err = e.sg.EmailLinkFinish(ctx, browser(), oldLink)
@@ -125,7 +125,7 @@ func TestEmailVerificationConflictsWithVerifiedAddress(t *testing.T) {
 	if err := e.sg.SetEmail(ctx, e.owner.Owner, "shared@acme.dev"); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.sg.VerifyEmail(ctx, verifyToken(t, e.SigninMail)); err != nil {
+	if err := e.sg.VerifyEmail(ctx, e.owner.Owner, verifyToken(t, e.SigninMail)); err != nil {
 		t.Fatal(err)
 	}
 	wantKind(t, e.sg.SetEmail(ctx, other.ID, "shared@acme.dev"), kernel.KindConflict)
@@ -140,10 +140,10 @@ func TestEmailVerificationConflictsWithVerifiedAddress(t *testing.T) {
 		t.Fatal(err)
 	}
 	ownerToken := verifyToken(t, e.SigninMail)
-	if err := e.sg.VerifyEmail(ctx, ownerToken); err != nil {
+	if err := e.sg.VerifyEmail(ctx, e.owner.Owner, ownerToken); err != nil {
 		t.Fatal(err)
 	}
-	wantKind(t, e.sg.VerifyEmail(ctx, otherToken), kernel.KindConflict)
+	wantKind(t, e.sg.VerifyEmail(ctx, other.ID, otherToken), kernel.KindConflict)
 }
 
 func TestVerificationTokenIsSingleUseExpiringAndBoundToAddress(t *testing.T) {
@@ -153,7 +153,7 @@ func TestVerificationTokenIsSingleUseExpiringAndBoundToAddress(t *testing.T) {
 	}
 	expired := verifyToken(t, e.SigninMail)
 	e.Clock.Advance(access.EmailVerifyTTL)
-	wantKind(t, e.sg.VerifyEmail(ctx, expired), kernel.KindUnauthorized)
+	wantKind(t, e.sg.VerifyEmail(ctx, e.owner.Owner, expired), kernel.KindUnauthorized)
 	if err := e.sg.SetEmail(ctx, e.owner.Owner, "second@acme.dev"); err != nil {
 		t.Fatal(err)
 	}
@@ -161,8 +161,8 @@ func TestVerificationTokenIsSingleUseExpiringAndBoundToAddress(t *testing.T) {
 	if err := e.sg.SetEmail(ctx, e.owner.Owner, "third@acme.dev"); err != nil {
 		t.Fatal(err)
 	}
-	wantKind(t, e.sg.VerifyEmail(ctx, stale), kernel.KindUnauthorized)
-	if err := e.sg.VerifyEmail(ctx, verifyToken(t, e.SigninMail)); err != nil {
+	wantKind(t, e.sg.VerifyEmail(ctx, e.owner.Owner, stale), kernel.KindUnauthorized)
+	if err := e.sg.VerifyEmail(ctx, e.owner.Owner, verifyToken(t, e.SigninMail)); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -180,8 +180,35 @@ func TestEmailVerificationResend(t *testing.T) {
 	if len(sent) != 2 || sent[1].To != "resend@acme.dev" {
 		t.Fatalf("resend mail = %+v", sent)
 	}
-	if err := e.sg.VerifyEmail(ctx, verifyToken(t, e.SigninMail)); err != nil {
+	if err := e.sg.VerifyEmail(ctx, e.owner.Owner, verifyToken(t, e.SigninMail)); err != nil {
 		t.Fatal(err)
 	}
 	wantKind(t, e.sg.ResendVerification(ctx, e.owner.Owner), kernel.KindInvalid)
+}
+
+// A colleague who opens a verification email sent for someone else's account
+// cannot verify the address on that account, even while signed in themselves.
+func TestVerificationNeedsTheAccountsSession(t *testing.T) {
+	e := newSigninEnv(t)
+	other := &access.Account{ID: "o_other", Role: access.AccountMember, CreatedAt: e.Clock.Now()}
+	if err := e.Store.Access().CreateSigninAccount(ctx, other); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.sg.SetEmail(ctx, e.owner.Owner, "colleague@acme.dev"); err != nil {
+		t.Fatal(err)
+	}
+	tok := verifyToken(t, e.SigninMail)
+	wantKind(t, e.sg.VerifyEmail(ctx, other.ID, tok), kernel.KindForbidden)
+	if me, _ := e.sg.Me(ctx, e.owner); me.PendingEmail != "colleague@acme.dev" || me.Email != "" {
+		t.Fatalf("a refused verification must not verify the address: %+v", me)
+	}
+	wantKind(t, e.sg.VerifyEmail(ctx, "", tok), kernel.KindForbidden)
+	// Refusals roll back: the same token still works when the right account
+	// opens it.
+	must(t, e.sg.VerifyEmail(ctx, e.owner.Owner, tok))
+	me, err := e.sg.Me(ctx, e.owner)
+	must(t, err)
+	if me.Email != "colleague@acme.dev" || me.PendingEmail != "" {
+		t.Fatalf("the right account's verification did not apply: %+v", me)
+	}
 }

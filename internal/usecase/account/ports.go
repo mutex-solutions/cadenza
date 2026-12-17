@@ -11,6 +11,9 @@ import (
 // Repo is the storage accounts need. Get* methods return a kernel NotFound
 // error when nothing matches.
 type Repo interface {
+	// LockOwner serializes count-then-insert limits for one account in this
+	// transaction (Postgres advisory lock; a no-op on SQLite).
+	LockOwner(ctx context.Context, owner kernel.OwnerID) error
 	CreateAccount(ctx context.Context, a *Account) error
 	GetAccount(ctx context.Context, id kernel.OwnerID) (*Account, error)
 	// GetAccountByEmail finds an account by its verified address; pending
@@ -91,6 +94,12 @@ type Row map[string]any
 type Table struct {
 	Name string
 	Rows []Row
+}
+
+// Renderer turns Markdown into sanitized HTML. Import re-renders stored HTML
+// from its Markdown source instead of trusting the archive's copy.
+type Renderer interface {
+	Render(markdown string) string
 }
 
 // Archive reads and writes everything one account owns, table by table

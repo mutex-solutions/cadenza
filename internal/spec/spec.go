@@ -59,7 +59,7 @@ const (
 
 // PublicEndpoints are the only calls that need no credentials.
 var PublicEndpoints = []string{"pair-start", "pair-poll", "version", "setup", "login",
-	"signin-methods", "passkey-login-start", "passkey-login-finish", "email-link", "email-link-finish", "email-verify",
+	"signin-methods", "passkey-login-start", "passkey-login-finish", "email-link", "email-link-finish",
 	"recovery-signin", "sso-start", "app-token", "invite-check", "invite-stop", "report", "report-counter", "link-resolve",
 	"trusted-device-request", "trusted-device-poll"}
 
@@ -95,6 +95,9 @@ type ErrorBody struct {
 	Fix     string `json:"fix,omitempty"`
 	// RequestID names the request in the server's logs (X-Request-Id).
 	RequestID string `json:"request_id,omitempty"`
+	// ArtifactID names the existing artifact a conflict is about, when one
+	// does (an upload retry with a different audience).
+	ArtifactID string `json:"artifact_id,omitempty"`
 }
 
 // Version is returned by GET /v1/version.

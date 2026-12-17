@@ -18,36 +18,45 @@ const migrationsTable = "schema_migrations"
 // <table>.copy (COPY's text format), all read in one repeatable-read,
 // read-only transaction, so the copy is consistent while a server writes.
 // It takes no writer claim and changes nothing. It returns the schema
-// version and the tables in an order they can be loaded in.
-func Snapshot(ctx context.Context, url, dir string) (int64, []string, error) {
+// version, the tables in an order they can be loaded in, and the distinct
+// SHA-256 hashes the files table references.
+func Snapshot(ctx context.Context, url, dir string) (int64, []string, []string, error) {
 	conn, err := pgx.Connect(ctx, url)
 	if err != nil {
-		return 0, nil, fmt.Errorf("connect to postgres: %w", err)
+		return 0, nil, nil, fmt.Errorf("connect to postgres: %w", err)
 	}
 	defer conn.Close(context.WithoutCancel(ctx))
 	tx, err := conn.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
-		return 0, nil, err
+		return 0, nil, nil, err
 	}
 	defer tx.Rollback(context.WithoutCancel(ctx)) //nolint:errcheck // read-only; nothing to undo
 	var version int64
 	if err := tx.QueryRow(ctx, `SELECT COALESCE(MAX(version), 0) FROM schema_migrations`).Scan(&version); err != nil {
-		return 0, nil, fmt.Errorf("read the schema version: %w", err)
+		return 0, nil, nil, fmt.Errorf("read the schema version: %w", err)
 	}
 	tables, err := loadOrder(ctx, tx)
 	if err != nil {
-		return 0, nil, err
+		return 0, nil, nil, err
+	}
+	rows, err := tx.Query(ctx, `SELECT DISTINCT sha256 FROM files WHERE sha256 <> '' ORDER BY sha256`)
+	if err != nil {
+		return 0, nil, nil, fmt.Errorf("list referenced files: %w", err)
+	}
+	refs, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return 0, nil, nil, fmt.Errorf("list referenced files: %w", err)
 	}
 	for _, t := range tables {
 		if err := copyOut(ctx, tx.Conn(), t, filepath.Join(dir, t+".copy")); err != nil {
-			return 0, nil, err
+			return 0, nil, nil, err
 		}
 	}
-	return version, tables, nil
+	return version, tables, refs, nil
 }
 
 func copyOut(ctx context.Context, conn *pgx.Conn, table, path string) error {
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600) //nolint:gosec // a snapshot file the run creates in its own work folder
 	if err != nil {
 		return err
 	}

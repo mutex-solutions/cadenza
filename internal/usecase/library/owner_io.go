@@ -61,10 +61,13 @@ type ReplyView struct {
 // AnswerInput answers a question. A review question takes a Verdict
 // (approve, or request_changes, usually with Text) instead of a choice.
 type AnswerInput struct {
-	Choice  string          `json:"choice,omitempty"`
-	Text    string          `json:"text,omitempty"`
-	Verdict string          `json:"verdict,omitempty"`
-	Files   []media.FileRef `json:"files,omitempty"`
+	Choice  string `json:"choice,omitempty"`
+	Text    string `json:"text,omitempty"`
+	Verdict string `json:"verdict,omitempty"`
+	// PostID names the round the owner reviewed; on a review verdict it must
+	// still be the thread's latest post, or the answer is rejected as stale.
+	PostID string          `json:"post_id,omitempty"`
+	Files  []media.FileRef `json:"files,omitempty"`
 	// Artifacts are your uploads and canvases to attach: agents on the
 	// asking agent's machine get access to each (R16).
 	Artifacts []string `json:"artifacts,omitempty"`
@@ -86,4 +89,12 @@ type ReplyInput struct {
 // ReplyOutput is the reply the owner just added.
 type ReplyOutput struct {
 	ReplyID string `json:"reply"`
+}
+
+// ThreadStatusInput sets a thread's status.
+type ThreadStatusInput struct {
+	Status string `json:"status"`
+	// PostID is the round being approved: required when approving, and must
+	// still be the thread's latest post.
+	PostID string `json:"post_id,omitempty"`
 }

@@ -63,6 +63,8 @@ var Endpoints = append([]Endpoint{
 	{Name: "pair-approve", Method: "POST", Path: "/v1/pair/approve", Auth: AuthOwner, Guard: GuardOwnerOnly,
 		Summary: "Approve a pairing code and name the machine.",
 		Input:   PairApproveInput{}, Output: PairApproveOutput{}},
+	{Name: "discover-pending", Method: "GET", Path: "/v1/discover/pending", Auth: AuthOwner, Guard: GuardAdmin,
+		Summary: "Machines waiting for pairing approval on this server.", Output: PendingPairingList{}},
 	{Name: "session-key", Method: "POST", Path: "/v1/sessions", Auth: AuthMachine, Guard: GuardMachineKey,
 		Summary: "Get a key for one agent session.",
 		Input:   SessionKeyInput{}, Output: SessionKeyOutput{}},
@@ -153,7 +155,7 @@ var Endpoints = append([]Endpoint{
 
 	// The owner's uploads and canvases (ADR-0002).
 	{Name: "artifact-upload", Method: "POST", Path: "/v1/artifacts/uploads", Auth: AuthOwner, Guard: GuardOwnerOnly,
-		Summary: "Add one or more uploaded files as one artifact, published as version 1.",
+		Summary: "Add one or more uploaded files as one artifact, published as version 1, with who can read it.",
 		Input:   UploadArtifactInput{}, Output: PublishOutput{}},
 	{Name: "drafts", Method: "GET", Path: "/v1/drafts", Auth: AuthOwner, Guard: GuardOwnerOnly,
 		Summary: "Your canvas drafts, newest change first. Only you ever see drafts.", Output: DraftList{}},

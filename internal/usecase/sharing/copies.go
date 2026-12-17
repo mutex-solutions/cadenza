@@ -43,7 +43,7 @@ func (s *Service) update(ctx context.Context, sent *sharingdomain.Sent) error {
 	if sent.Removed() {
 		return kernel.Conflict("this copy was removed").WithFix("publish or send a new copy")
 	}
-	snap, err := s.d.Artifacts.Snapshot(ctx, sent.Owner, sent.ArtifactID)
+	snap, err := s.d.Artifacts.Snapshot(ctx, sent.Owner, sent.ArtifactID, 0)
 	if err != nil {
 		return err
 	}
@@ -92,15 +92,28 @@ func (s *Service) replaceHeld(ctx context.Context, r Repo, sent *sharingdomain.S
 	return r.UpdateCopy(ctx, c)
 }
 
-// SetSync turns Keep in sync on or off for one copy.
+// SetSync turns Keep in sync on or off for one copy. Turning it on for a
+// copy frozen at an older version updates the copy to the latest version
+// first, so the next sync never surprises by replacing the chosen round.
 func (s *Service) SetSync(ctx context.Context, owner kernel.OwnerID, id string, on bool) (SentCopy, error) {
 	sent, err := s.sent(ctx, owner, id)
 	if err != nil {
 		return SentCopy{}, err
 	}
+	if on && !sent.Removed() {
+		latest, err := s.latestVersion(ctx, sent.Owner, sent.ArtifactID, sent.Version)
+		if err != nil {
+			return SentCopy{}, err
+		}
+		if latest > sent.Version {
+			if err := s.update(ctx, sent); err != nil {
+				return SentCopy{}, err
+			}
+		}
+	}
 	sent.SetSync(on)
 	sent.UpdatedAt = s.d.Clock.Now()
-	if err := s.d.Store.UpdateSent(ctx, sent); err != nil {
+	if err := s.d.Store.SetSentSync(ctx, owner, sent.ID, sent.Sync, sent.UpdatedAt); err != nil {
 		return SentCopy{}, err
 	}
 	return s.sentWire(ctx, sent, "")
@@ -167,13 +180,21 @@ func (s *Service) sent(ctx context.Context, owner kernel.OwnerID, id string) (*s
 	return sent, err
 }
 
+// latestVersion is the artifact's latest published version, or fallback
+// when the original is gone: the copy stays (R27).
+func (s *Service) latestVersion(ctx context.Context, owner kernel.OwnerID, artifactID string, fallback int) (int, error) {
+	latest, err := s.d.Artifacts.LatestVersion(ctx, owner, artifactID)
+	if kernel.Is(err, kernel.KindNotFound) {
+		return fallback, nil
+	}
+	return latest, err
+}
+
 // sentWire is a sent copy with how far behind it is and what its
 // recipient lets the sender see.
 func (s *Service) sentWire(ctx context.Context, sent *sharingdomain.Sent, host string) (SentCopy, error) {
-	latest, err := s.d.Artifacts.LatestVersion(ctx, sent.Owner, sent.ArtifactID)
-	if kernel.Is(err, kernel.KindNotFound) {
-		latest = sent.Version // the original is gone; the copy stays (R27)
-	} else if err != nil {
+	latest, err := s.latestVersion(ctx, sent.Owner, sent.ArtifactID, sent.Version)
+	if err != nil {
 		return SentCopy{}, err
 	}
 	if host == "" && sent.HostID != "" {

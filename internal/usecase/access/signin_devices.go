@@ -48,9 +48,16 @@ func (s *Signin) EndDevice(ctx context.Context, p *accessdomain.Principal, id st
 	})
 }
 
-// EndOtherDevices signs out everywhere but the caller's device.
+// EndOtherDevices signs out everywhere but the caller's device. An app
+// device handed off from a browser is detached from that parent first, so
+// signing the browser out does not end the app that asked.
 func (s *Signin) EndOtherDevices(ctx context.Context, p *accessdomain.Principal) error {
 	return s.d.Store.InTx(ctx, func(r Repo) error {
+		if p.DeviceID != "" {
+			if err := r.ClearSigninDeviceParent(ctx, p.Owner, p.DeviceID); err != nil {
+				return err
+			}
+		}
 		n, err := r.EndOtherSigninDevices(ctx, p.Owner, p.DeviceID, s.d.Clock.Now())
 		if err != nil || n == 0 {
 			return err

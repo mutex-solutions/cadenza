@@ -11,6 +11,24 @@ import (
 
 func boolean(cond string) string { return "CASE WHEN " + cond + " THEN 1 ELSE 0 END" }
 
+// byteOrder orders a text column by its bytes on both engines: SQLite's
+// default collation is binary, and Postgres's locale collation could order
+// ties differently from Go's byte comparison.
+func (b *sqlBuilder) byteOrder(col string) string {
+	if b.d == Postgres {
+		return col + ` COLLATE "C"`
+	}
+	return col
+}
+
+// byteOrderArg is a text parameter ordered by bytes on both engines.
+func (b *sqlBuilder) byteOrderArg(v string) string {
+	if b.d == Postgres {
+		return "CAST(" + b.arg(v) + ` AS TEXT) COLLATE "C"`
+	}
+	return b.arg(v)
+}
+
 // sqlBuilder collects arguments while a query is written with ? marks.
 type sqlBuilder struct {
 	d    Dialect

@@ -5,6 +5,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/markdown"
 	"github.com/mutex-solutions/cadenza/internal/template"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
@@ -26,5 +27,7 @@ var ProviderSet = wire.NewSet(
 	wire.Bind(new(template.Renderer), new(*markdown.Renderer)),
 	wire.Bind(new(library.Renderer), new(*markdown.Renderer)),
 	wire.Bind(new(sharing.Renderer), new(*markdown.Renderer)),
+	wire.Bind(new(account.Renderer), new(*markdown.Renderer)),
 	NewHostClient,
+	NewDiscovery,
 )

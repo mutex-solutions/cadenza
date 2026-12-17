@@ -44,10 +44,25 @@ jobs:
         if: env.HAS_SIGNING != 'true'
         run: echo "::notice::The iOS signing secrets are not set; skipping. See docs/ios-testflight-setup.md."
 
-      - uses: actions/checkout@v6
+      - name: Check out the default branch for the tag check
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        if: env.HAS_SIGNING == 'true' && github.event_name == 'workflow_run'
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Validate the release tag
+        if: env.HAS_SIGNING == 'true' && github.event_name == 'workflow_run'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.workflow_run.head_branch }}
+          EXPECTED_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: sh scripts/check-release-tag.sh
+
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         if: env.HAS_SIGNING == 'true'
         with:
-          ref: ${{ github.event_name == 'workflow_run' && format('refs/tags/{0}', github.event.workflow_run.head_branch) || github.ref }}
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.ref }}
           persist-credentials: false
 
       - name: Version for this build
@@ -74,19 +89,19 @@ jobs:
           echo "CADENZA_VERSION_NAME=$name" >> "$GITHUB_ENV"
           echo "Building $name ($code)"
 
-      - uses: pnpm/action-setup@v5
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
         if: env.HAS_SIGNING == 'true'
         with:
           package_json_file: web/package.json
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         if: env.HAS_SIGNING == 'true'
         with:
           node-version-file: web/.nvmrc
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
 
-      - uses: ruby/setup-ruby@v1.335.0
+      - uses: ruby/setup-ruby@7f797815d8adceb1c412e7abefdd1ab4abc47a5f # v1.335.0
         if: env.HAS_SIGNING == 'true'
         with:
           ruby-version: "3.3"
@@ -139,7 +154,7 @@ jobs:
           bundle install --jobs 4
           bundle exec fastlane ios testflight
 
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         if: env.HAS_SIGNING == 'true'
         with:
           name: cadenza-ios-ipa

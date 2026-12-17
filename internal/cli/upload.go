@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -146,16 +147,46 @@ func (c *client) put(ctx context.Context, up spec.Upload, open func() (io.ReadCl
 	return last
 }
 
-// download saves a file from a signed link to dir/name and returns the path.
-func (a *App) download(ctx context.Context, url, dir, name string) (string, error) {
-	if err := os.MkdirAll(dir, 0o755); err != nil { //nolint:gosec // the agent's own output folder for downloaded files
-		return "", err
+// bodyReadError marks a failure reading a download's response body, which is
+// a storage/network failure, not a local write failure.
+type bodyReadError struct{ err error }
+
+func (e bodyReadError) Error() string { return e.err.Error() }
+func (e bodyReadError) Unwrap() error { return e.err }
+
+type classifiedReader struct{ r io.Reader }
+
+func (c classifiedReader) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	if err != nil && err != io.EOF {
+		return n, bodyReadError{err: err}
 	}
+	return n, err
+}
+
+// downloadDest is dir/name with a safe base name, refusing to replace a
+// symlink at the destination.
+func downloadDest(dir, name string) (string, string, error) {
 	name = filepath.Base(strings.ReplaceAll(name, "\\", "/"))
-	if name == "." || name == "/" || name == "" {
+	if name == "." || name == ".." || name == "/" || name == "" {
 		name = "file"
 	}
 	dst := filepath.Join(dir, name)
+	if fi, err := os.Lstat(dst); err == nil && fi.Mode()&os.ModeSymlink != 0 {
+		return "", "", kernel.Internal(nil, "refusing to replace symlink %s", dst)
+	}
+	return dst, name, nil
+}
+
+// download saves a file from a signed link to dir/name and returns the path.
+func (a *App) download(ctx context.Context, url, dir, name string) (string, error) {
+	if err := ensureDirNoSymlinks(a.Cwd, dir); err != nil {
+		return "", err
+	}
+	dst, name, err := downloadDest(dir, name)
+	if err != nil {
+		return "", err
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return "", err
@@ -173,8 +204,13 @@ func (a *App) download(ctx context.Context, url, dir, name string) (string, erro
 		return "", err
 	}
 	defer os.Remove(tmp.Name())
-	if _, err := io.Copy(tmp, res.Body); err != nil {
+	if _, err := io.Copy(tmp, classifiedReader{r: res.Body}); err != nil {
 		tmp.Close()
+		var br bodyReadError
+		if errors.As(err, &br) {
+			return "", &kernel.Error{Kind: kernel.KindUnavailable, Msg: fmt.Sprintf("downloading %s failed", name),
+				Fix: "check the network; retry the command (it is safe to retry)", Err: br.err}
+		}
 		return "", fmt.Errorf("download %s: %w", name, err)
 	}
 	if err := tmp.Close(); err != nil {
@@ -190,18 +226,149 @@ func (a *App) download(ctx context.Context, url, dir, name string) (string, erro
 	return rel, nil
 }
 
-// saveResponseFiles downloads a response's files under .cadenza/responses/<id>/.
+// safePathPart reports whether s is one safe directory name under .cadenza:
+// server ids are letters, digits, '_' and '-' only. No dots or separators.
+func safePathPart(s string) bool {
+	if s == "" || len(s) > 128 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && (c < '0' || c > '9') && c != '_' && c != '-' {
+			return false
+		}
+	}
+	return true
+}
+
+// outputDir is the folder for one server id under .cadenza/<kind>/, kept
+// inside that folder even if the server sent an odd id.
+func (a *App) outputDir(kind, what, id string) (string, error) {
+	if !safePathPart(id) {
+		return "", kernel.Internal(nil, "server sent an invalid %s id %q", what, id).
+			WithFix("update cadenza; if it keeps failing, ask the server's admin")
+	}
+	root := filepath.Join(a.Cwd, ".cadenza", kind)
+	dir := filepath.Join(root, id)
+	rel, err := filepath.Rel(root, dir)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
+		return "", kernel.Internal(nil, "server sent a %s id outside the %s folder: %q", what, kind, id)
+	}
+	return dir, nil
+}
+
+// responseDir is the folder for one response's files.
+func (a *App) responseDir(id string) (string, error) {
+	return a.outputDir("responses", "response", id)
+}
+
+// artifactDir is the folder for one artifact's files.
+func (a *App) artifactDir(id string) (string, error) {
+	return a.outputDir("artifacts", "artifact", id)
+}
+
+// ensureDirNoSymlinks creates dir under base without following a symlink at
+// any step below base, so a repository cannot redirect downloaded files
+// elsewhere by shipping a .cadenza link.
+func ensureDirNoSymlinks(base, dir string) error {
+	if err := os.MkdirAll(base, 0o755); err != nil { //nolint:gosec // the agent's working directory
+		return err
+	}
+	rel, err := filepath.Rel(base, dir)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
+		return kernel.Internal(nil, "refusing to write outside %s", base)
+	}
+	if rel == "." {
+		return nil
+	}
+	cur := base
+	for _, part := range strings.Split(rel, string(filepath.Separator)) {
+		if part == "" || part == "." {
+			continue
+		}
+		cur = filepath.Join(cur, part)
+		if err := ensureSafeDirStep(cur); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ensureSafeDirStep creates cur if needed, and refuses a symlink or file.
+func ensureSafeDirStep(cur string) error {
+	fi, err := os.Lstat(cur)
+	if os.IsNotExist(err) {
+		if err := os.Mkdir(cur, 0o755); err != nil && !os.IsExist(err) { //nolint:gosec // the agent's own output folder
+			return err
+		}
+		fi, err = os.Lstat(cur)
+	}
+	if err != nil {
+		return err
+	}
+	if fi.Mode()&os.ModeSymlink != 0 {
+		return kernel.Internal(nil, "refusing to write through symlink %s", cur)
+	}
+	if !fi.IsDir() {
+		return kernel.Internal(nil, "%s is not a folder", cur)
+	}
+	return nil
+}
+
+// uniqueName keeps two files with the same name in one folder apart, so a
+// later file never overwrites an earlier one the agent was told to read.
+func uniqueName(name string, used map[string]bool) string {
+	base := filepath.Base(strings.ReplaceAll(name, "\\", "/"))
+	if base == "." || base == ".." || base == "/" || base == "" {
+		base = "file"
+	}
+	ext := filepath.Ext(base)
+	stem := strings.TrimSuffix(base, ext)
+	out := base
+	for n := 2; used[strings.ToLower(out)]; n++ {
+		out = fmt.Sprintf("%s-%d%s", stem, n, ext)
+	}
+	used[strings.ToLower(out)] = true
+	return out
+}
+
+// saveResponseFiles downloads every file of a response under
+// .cadenza/responses/<id>/, trying each one even if another fails. Local
+// write errors and transient download errors are returned together; callers
+// can tell them apart with kernel.Is(err, kernel.KindUnavailable).
 func (a *App) saveResponseFiles(ctx context.Context, r *spec.Response) error {
+	downloadable := false
+	for i := range r.Files {
+		if r.Files[i].URL != "" {
+			downloadable = true
+			break
+		}
+	}
+	if !downloadable {
+		return nil
+	}
+	dir, err := a.responseDir(r.ID)
+	if err != nil {
+		return err
+	}
+	used := map[string]bool{}
+	var local, transient []error
 	for i := range r.Files {
 		f := &r.Files[i]
 		if f.URL == "" {
 			continue
 		}
-		p, err := a.download(ctx, f.URL, filepath.Join(a.Cwd, ".cadenza", "responses", r.ID), f.Name)
+		p, err := a.download(ctx, f.URL, dir, uniqueName(f.Name, used))
 		if err != nil {
-			return err
+			if kernel.Is(err, kernel.KindUnavailable) {
+				transient = append(transient, err)
+			} else {
+				local = append(local, err)
+			}
+			continue
 		}
 		f.Path, f.URL = p, ""
 	}
-	return nil
+	errs := append(append([]error{}, transient...), local...)
+	return errors.Join(errs...)
 }

@@ -75,7 +75,7 @@ func TestPendingEmailDoesNotReceiveShares(t *testing.T) {
 	if !ok {
 		t.Fatalf("no verification link in %q", mails[0].Text)
 	}
-	if err := f.Signin.VerifyEmail(ctx, strings.Fields(tok)[0]); err != nil {
+	if err := f.Signin.VerifyEmail(ctx, squatter, strings.Fields(tok)[0]); err != nil {
 		t.Fatal(err)
 	}
 	if sent = f.send(t, "victim@acme.dev"); sent.State != sharingdomain.CopySent {

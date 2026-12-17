@@ -26,6 +26,11 @@ cadenza setup                                 # installs the guide for every age
 | Hermes | add the plain guide to its instructions | `HERMES_SESSION_ID` | |
 | Any other agent with a shell | plain guide, `~/.config/cadenza/cadenza.md` | `--session` or `CADENZA_SESSION` | [below](#other-agents) |
 
+Claude Code can also install the skill as a plugin from this repository, without `cadenza setup`:
+`/plugin marketplace add mutex-solutions/cadenza`, then `/plugin install cadenza@mutex-solutions` (or one step
+`/plugin install cadenza --marketplace mutex-solutions/cadenza`). The plugin carries only the skill; the `cadenza`
+CLI is still needed.
+
 `cadenza setup` options, for every agent:
 
 - `--agent claude-code|codex|gemini` installs for one agent only; `--project` installs into the current project

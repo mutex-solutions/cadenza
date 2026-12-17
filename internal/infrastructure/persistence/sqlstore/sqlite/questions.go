@@ -6,6 +6,7 @@ package sqlite
 import (
 	"context"
 
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/sqlite/db"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
@@ -22,10 +23,14 @@ func toQuestion(q db.Question) (*library.Question, error) {
 }
 
 func (r *repo) CreateQuestion(ctx context.Context, q *library.Question) error {
-	return wrap(r.q.CreateQuestion(ctx, db.CreateQuestionParams{ID: q.ID, OwnerID: string(q.Owner), ThreadID: q.ThreadID, PostID: q.PostID,
+	err := r.q.CreateQuestion(ctx, db.CreateQuestionParams{ID: q.ID, OwnerID: string(q.Owner), ThreadID: q.ThreadID, PostID: q.PostID,
 		SessionID: q.SessionID, Text: q.Text, TextHtml: q.TextHTML, Choices: toJSON(q.Choices), Waiting: q.Waiting,
 		NotifyTitle: q.NotifyTitle, Status: q.Status, ReplacedBy: q.ReplacedBy, RetryID: q.RetryID, CreatedAt: ms(q.CreatedAt),
-		ClosedAt: nullMS(q.ClosedAt), Review: q.Review}), "create question")
+		ClosedAt: nullMS(q.ClosedAt), Review: q.Review})
+	if sqlstore.IsUniqueViolation(err) {
+		return kernel.Conflict("a question with retry id %s exists", q.RetryID).WithFix("retry: the existing question is returned")
+	}
+	return wrap(err, "create question")
 }
 
 func (r *repo) GetQuestion(ctx context.Context, owner kernel.OwnerID, id string) (*library.Question, error) {
@@ -55,11 +60,40 @@ func (r *repo) UpdateQuestion(ctx context.Context, q *library.Question) error {
 	return updated(n, err, "question", q.ID)
 }
 
+// CloseQuestion closes a question only while it is still open; another
+// writer that already closed it makes this a conflict.
+func (r *repo) CloseQuestion(ctx context.Context, q *library.Question) error {
+	if err := r.q.LockQuestionThread(ctx, db.LockQuestionThreadParams{OwnerID: string(q.Owner), QuestionID: q.ID}); err != nil {
+		return wrap(err, "lock thread")
+	}
+	n, err := r.q.CloseQuestion(ctx, db.CloseQuestionParams{OwnerID: string(q.Owner), ID: q.ID, Status: q.Status,
+		ClosedAt: nullMS(q.ClosedAt)})
+	if err != nil {
+		return wrap(err, "close question")
+	}
+	if n == 0 {
+		return kernel.Conflict("question %s is already closed", q.ID)
+	}
+	return nil
+}
+
+func (r *repo) ListOpenReviews(ctx context.Context, owner kernel.OwnerID, threadID string) ([]library.Question, error) {
+	qs, err := r.q.OpenReviewQuestions(ctx, db.OpenReviewQuestionsParams{OwnerID: string(owner), ThreadID: threadID})
+	if err != nil {
+		return nil, wrap(err, "list open reviews")
+	}
+	return questionsOf(qs)
+}
+
 func (r *repo) ListQuestions(ctx context.Context, owner kernel.OwnerID, threadID string) ([]library.Question, error) {
 	qs, err := r.q.ListQuestions(ctx, db.ListQuestionsParams{OwnerID: string(owner), ThreadID: threadID})
 	if err != nil {
 		return nil, wrap(err, "list questions")
 	}
+	return questionsOf(qs)
+}
+
+func questionsOf(qs []db.Question) ([]library.Question, error) {
 	out := make([]library.Question, 0, len(qs))
 	for _, q := range qs {
 		qq, err := toQuestion(q)

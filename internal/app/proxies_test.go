@@ -1,9 +1,47 @@
 package app
 
 import (
+	"os"
 	"strings"
 	"testing"
 )
+
+func TestDeployShapesTrustTheirProxy(t *testing.T) {
+	files := map[string]string{
+		"../../deploy/hosted/cadenza.env.example": "CADENZA_TRUSTED_PROXIES=172.30.0.2/32",
+		"../../deploy/hosted/compose.yml":         "ipv4_address: 172.30.0.2",
+		"../../deploy/local-hosted/compose.yml":   "CADENZA_TRUSTED_PROXIES: 172.30.1.2/32",
+		"../../deploy/hosted/fly.toml":            `CADENZA_TRUSTED_PROXIES = "172.16.0.0/12"`,
+	}
+	for path, want := range files {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(b), want) {
+			t.Errorf("%s must contain %q so clients are not all the proxy", path, want)
+		}
+	}
+}
+
+// A managed-Postgres deployment must configure without POSTGRES_PASSWORD;
+// only the optional compose.db.yml layer requires it.
+func TestHostedManagedDBComposeNeedsNoPostgresPassword(t *testing.T) {
+	base, err := os.ReadFile("../../deploy/hosted/compose.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(base), "POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?") {
+		t.Fatal("compose.yml requires POSTGRES_PASSWORD even when the db profile is off")
+	}
+	override, err := os.ReadFile("../../deploy/hosted/compose.db.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(override), "POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?") {
+		t.Fatal("compose.db.yml must require POSTGRES_PASSWORD when used")
+	}
+}
 
 func TestTrustedProxiesConfig(t *testing.T) {
 	env := func(v string) func(string) string {

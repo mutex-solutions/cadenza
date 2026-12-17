@@ -31,11 +31,11 @@ export function RowMenu({ item }: { item: LibraryItem }) {
         };
         return (
           <>
-            <MenuItem hotkey="*" onSelect={run(() => star(item))}>
-              {item.starred ? S.menu.unstar : S.menu.star}
-            </MenuItem>
             {item.author !== "shared" && (
               <>
+                <MenuItem hotkey="*" onSelect={run(() => star(item))}>
+                  {item.starred ? S.menu.unstar : S.menu.star}
+                </MenuItem>
                 <MenuItem hotkey="s" onSelect={run(() => go("share"))}>
                   {S.menu.share}
                 </MenuItem>

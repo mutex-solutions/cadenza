@@ -126,13 +126,14 @@ func (r *repo) ListMachines(ctx context.Context, owner kernel.OwnerID) ([]access
 
 func toPairing(p db.Pairing) *accessdomain.Pairing {
 	return &accessdomain.Pairing{ID: p.ID, Code: p.Code, SecretHash: p.SecretHash, Hostname: p.Hostname, Status: p.Status,
-		Owner: kernel.OwnerID(p.OwnerID), MachineID: p.MachineID, MachineName: p.MachineName, CreatedAt: tm(p.CreatedAt), ExpiresAt: tm(p.ExpiresAt)}
+		PrivateOrigin: p.PrivateOrigin, Owner: kernel.OwnerID(p.OwnerID), MachineID: p.MachineID, MachineName: p.MachineName,
+		CreatedAt: tm(p.CreatedAt), ExpiresAt: tm(p.ExpiresAt)}
 }
 
 func (r *repo) CreatePairing(ctx context.Context, p *accessdomain.Pairing) error {
 	return wrap(r.q.CreatePairing(ctx, db.CreatePairingParams{ID: p.ID, Code: p.Code, SecretHash: p.SecretHash, Hostname: p.Hostname,
 		Status: p.Status, OwnerID: string(p.Owner), MachineID: p.MachineID, MachineName: p.MachineName,
-		CreatedAt: ms(p.CreatedAt), ExpiresAt: ms(p.ExpiresAt)}), "create pairing")
+		PrivateOrigin: p.PrivateOrigin, CreatedAt: ms(p.CreatedAt), ExpiresAt: ms(p.ExpiresAt)}), "create pairing")
 }
 
 func (r *repo) GetPairing(ctx context.Context, id string) (*accessdomain.Pairing, error) {
@@ -149,6 +150,18 @@ func (r *repo) GetPendingPairingByCode(ctx context.Context, code string) (*acces
 		return nil, err
 	}
 	return toPairing(p), nil
+}
+
+func (r *repo) ListPendingPairings(ctx context.Context, now time.Time) ([]accessdomain.Pairing, error) {
+	rows, err := r.q.ListPendingPairings(ctx, ms(now))
+	if err != nil {
+		return nil, wrap(err, "list pending pairings")
+	}
+	out := make([]accessdomain.Pairing, 0, len(rows))
+	for _, p := range rows {
+		out = append(out, *toPairing(p))
+	}
+	return out, nil
 }
 
 func (r *repo) UpdatePairing(ctx context.Context, p *accessdomain.Pairing, from string) error {

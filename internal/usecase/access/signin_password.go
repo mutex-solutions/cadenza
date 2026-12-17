@@ -6,11 +6,14 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
+// localMode reports whether the server is in Local mode now.
+func (s *Signin) localMode() bool { return s.d.Local != nil && s.d.Local() }
+
 // passwordAccount is the owner's account, if the password may be tried from
 // c now: in Local mode only on the server's own computer (other devices are
 // approved instead, T5), and not while this address must wait.
 func (s *Signin) passwordAccount(ctx context.Context, c Client, owner kernel.OwnerID) (*Account, error) {
-	if s.d.Local && !c.Loopback {
+	if s.localMode() && !c.Loopback {
 		return nil, kernel.Forbidden("in Local mode the password works only on the server's own computer").
 			WithFix("connect this device instead: choose Connect this device and approve its code from a device you trust")
 	}
@@ -18,7 +21,7 @@ func (s *Signin) passwordAccount(ctx context.Context, c Client, owner kernel.Own
 	if err != nil {
 		return nil, err
 	}
-	if s.slowed(acct.ID, c.IP) {
+	if s.passwordSlowed(acct.ID, c.IP) {
 		return nil, errSlowDown()
 	}
 	return acct, nil

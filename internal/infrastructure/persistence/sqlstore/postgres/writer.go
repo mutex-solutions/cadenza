@@ -50,12 +50,18 @@ func (s *Store) claimWriter(ctx context.Context, every time.Duration, wake <-cha
 	if err := s.checkEventSequence(ctx); err != nil {
 		return nil, err
 	}
-	conn, err := s.takeWriterConn(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("claim database: %w", err)
-	}
 	if s.writerFence == nil {
 		s.writerFence = &writerFence{}
+	}
+	var conn heldConn
+	if f, ok := s.writerFence.(*openWriterFence); ok {
+		conn = f.takeOpen()
+	}
+	if conn == nil {
+		conn, err = s.takeWriterConn(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("claim database: %w", err)
+		}
 	}
 	s.writerFence.Claim(conn.PID())
 	monitorCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))

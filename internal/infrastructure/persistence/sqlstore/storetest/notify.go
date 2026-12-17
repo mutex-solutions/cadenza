@@ -103,6 +103,15 @@ func notifyHeldFinishes(t *testing.T, r notifydomain.Repo) {
 	if n, err := r.ClaimHeld(ctx, "o_1"); err != nil || n != 2 {
 		t.Fatalf("claimed again %d %v", n, err)
 	}
+	if n, _ := r.FinishHeld(ctx, "o_1"); n != 0 {
+		t.Fatal("a pending claim is not finalized before delivery")
+	}
+	if n, err := r.DeliverHeld(ctx, "o_1"); err != nil || n != 2 {
+		t.Fatalf("delivered %d %v", n, err)
+	}
+	if owners, err := r.HeldOwners(ctx); err != nil || len(owners) != 1 || owners[0] != "o_1" {
+		t.Fatalf("delivered owners stay listed until finished: %v %v", owners, err)
+	}
 	if n, err := r.FinishHeld(ctx, "o_1"); err != nil || n != 2 {
 		t.Fatalf("finished %d %v", n, err)
 	}

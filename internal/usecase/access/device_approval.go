@@ -29,7 +29,7 @@ func (s *Service) RequestDevice(ctx context.Context, name string) (DeviceRequest
 // PendingDevices lists the devices waiting for approval.
 func (s *Service) PendingDevices(ctx context.Context) (PendingDeviceList, error) {
 	out := PendingDeviceList{Requests: []PendingDevice{}}
-	if !s.local {
+	if !s.isLocal() {
 		return out, nil
 	}
 	rows, err := s.store.ListPendingDeviceRequests(ctx, s.clock.Now())

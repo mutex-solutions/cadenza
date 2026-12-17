@@ -14,7 +14,7 @@ func (a *API) signinHandlers() map[string]handler {
 	sg := func() *access.Signin { return a.d.Signin }
 	return map[string]handler{
 		"signin-methods": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
-			return respond(w)(specmap.Result(specmap.SigninMethodsToSpec)(sg().Methods(r.Context())))
+			return respond(w)(specmap.Result(specmap.SigninMethodsToSpec)(sg().Methods(r.Context(), a.client(w, r, false))))
 		},
 		"passkey-login-start": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
 			return respond(w)(specmap.Result(specmap.CeremonyOutputToSpec)(sg().PasskeyLoginStart(r.Context())))
@@ -40,12 +40,12 @@ func (a *API) signinHandlers() map[string]handler {
 			}
 			return a.signedIn(w)(sg().EmailLinkFinish(r.Context(), a.client(w, r, false), in.Token))
 		},
-		"email-verify": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
+		"email-verify": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			var in spec.EmailVerifyInput
 			if err := decode(r, &in); err != nil {
 				return err
 			}
-			return done(w, sg().VerifyEmail(r.Context(), in.Token))
+			return done(w, sg().VerifyEmail(r.Context(), p.Owner, in.Token))
 		},
 		"recovery-signin": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
 			var in spec.RecoveryInput

@@ -9,8 +9,11 @@ import (
 
 // Groups returns the row's group keys for each Group by choice (R87).
 func (r PageRow) Groups() GroupKeys {
-	if r.Author == permissiondomain.AuthorOwner {
+	switch r.Author {
+	case permissiondomain.AuthorOwner:
 		return GroupKeys{Machine: librarydomain.GroupYours, Author: librarydomain.GroupYours}
+	case permissiondomain.AuthorShared:
+		return GroupKeys{Machine: librarydomain.GroupShared, Author: librarydomain.GroupShared}
 	}
 	return GroupKeys{Machine: librarydomain.GroupMachinePrefix + r.MachineID, Author: librarydomain.GroupAgents}
 }

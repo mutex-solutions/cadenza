@@ -92,8 +92,8 @@ func prepareHTML(path string, size, limit int64) (*Prepared, error) {
 	for _, u := range refs.external {
 		p.Warnings = append(p.Warnings, fmt.Sprintf("%s loads %s; it will not load in the viewer (no network)", name, u))
 	}
-	if found := ScanText(text); len(found) > 0 {
-		p.Data = []byte(Redact(text))
+	if found := media.ScanText(text); len(found) > 0 {
+		p.Data = []byte(media.Redact(text))
 		p.Path = ""
 		p.Warnings = append(p.Warnings, redactedWarning(name, found))
 	}
