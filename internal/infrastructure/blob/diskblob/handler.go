@@ -12,9 +12,31 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/media"
 )
+
+// Upload bodies get a bounded read time scaled to the signed size: a
+// minimum rate plus a grace period, capped so a slow link cannot hold a
+// connection forever.
+const (
+	uploadGrace      = 30 * time.Second
+	uploadMinRate    = 1 << 20 // bytes per second
+	uploadMaxTimeout = 10 * time.Minute
+)
+
+func uploadTimeout(size int64) time.Duration {
+	if size < 0 {
+		size = 0
+	}
+	secs := (size + uploadMinRate - 1) / uploadMinRate
+	d := uploadGrace + time.Duration(secs)*time.Second
+	if d > uploadMaxTimeout {
+		return uploadMaxTimeout
+	}
+	return d
+}
 
 // Handler serves signed links: PUT stores a file, GET and HEAD read one
 // (with Range support). Mount it at PathPrefix, e.g.
@@ -61,6 +83,10 @@ func (s *Store) put(w http.ResponseWriter, r *http.Request, sha string) {
 	// Bytes already stored are read and checked like new ones: the upload
 	// is how an account shows it has the file (files.storedNew), so
 	// answering 200 unread would hand anyone a file by its hash.
+	if err := http.NewResponseController(w).SetReadDeadline(time.Now().Add(uploadTimeout(l.size))); err != nil && !errors.Is(err, http.ErrNotSupported) {
+		http.Error(w, "cannot accept the upload", http.StatusInternalServerError)
+		return
+	}
 	body := http.MaxBytesReader(w, r.Body, l.size)
 	code, msg := s.store(body, sha, l.size, l.upload)
 	if code != http.StatusOK {
@@ -146,10 +172,11 @@ func (s *Store) get(w http.ResponseWriter, r *http.Request, sha string) {
 	h.Set("Content-Disposition", disposition(l.typ, l.name))
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Cache-Control", "private, max-age=86400, immutable")
-	if l.typ == media.TypeHTML {
-		// Pages are served from the server's own origin, so they must not
-		// run with its cookies or storage: sandbox gives them an opaque origin.
-		h.Set("Content-Security-Policy", "sandbox allow-scripts allow-popups")
+	if media.KindOf(l.typ) == media.KindWebpage {
+		// Pages are served from the server's own origin, so even if a browser
+		// renders one despite the attachment disposition, it gets no script
+		// execution, network or access to the server's cookies or storage.
+		h.Set("Content-Security-Policy", "sandbox; default-src 'none'")
 	}
 	http.ServeContent(w, r, "", fi.ModTime(), f)
 }

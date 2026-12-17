@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"io"
 	"regexp"
@@ -60,6 +61,159 @@ func importInto(t *testing.T, e *testkit.Env, owner kernel.OwnerID, file []byte)
 	t.Helper()
 	_, err := e.Accounts.Import(ctx, owner, bytes.NewReader(file), int64(len(file)))
 	return err
+}
+
+// zipEntry returns one entry's bytes from a ZIP.
+func zipEntry(t *testing.T, in []byte, name string) []byte {
+	t.Helper()
+	zr, err := zip.NewReader(bytes.NewReader(in), int64(len(in)))
+	must(t, err)
+	for _, f := range zr.File {
+		if f.Name == name {
+			rc, err := f.Open()
+			must(t, err)
+			b, err := io.ReadAll(rc)
+			rc.Close()
+			must(t, err)
+			return b
+		}
+	}
+	t.Fatalf("zip has no %s", name)
+	return nil
+}
+
+// withEntry appends a ZIP entry, allowing duplicate names.
+func withEntry(t *testing.T, in []byte, name string, data []byte) []byte {
+	t.Helper()
+	zr, err := zip.NewReader(bytes.NewReader(in), int64(len(in)))
+	must(t, err)
+	var out bytes.Buffer
+	zw := zip.NewWriter(&out)
+	for _, f := range zr.File {
+		rc, err := f.Open()
+		must(t, err)
+		b, err := io.ReadAll(rc)
+		rc.Close()
+		must(t, err)
+		w, err := zw.Create(f.Name)
+		must(t, err)
+		_, _ = w.Write(b)
+	}
+	w, err := zw.Create(name)
+	must(t, err)
+	_, _ = w.Write(data)
+	must(t, zw.Close())
+	return out.Bytes()
+}
+
+// editJSONL rewrites every row of one tables/<name>.jsonl through edit.
+func editJSONL(t *testing.T, in []byte, table string, edit func(map[string]any)) []byte {
+	t.Helper()
+	return rewrite(t, in, func(name string, b []byte) []byte {
+		if name != "tables/"+table+".jsonl" {
+			return b
+		}
+		var out strings.Builder
+		for _, line := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+			if line == "" {
+				continue
+			}
+			var r map[string]any
+			must(t, json.Unmarshal([]byte(line), &r))
+			edit(r)
+			encoded, err := json.Marshal(r)
+			must(t, err)
+			out.Write(encoded)
+			out.WriteByte('\n')
+		}
+		return []byte(out.String())
+	})
+}
+
+// Two tables/files.jsonl entries could hide a file row from quota and
+// byte checks while still inserting it; the archive is refused instead.
+func TestImportRefusesDuplicateTables(t *testing.T) {
+	base := exportWithFile(t)
+	files := zipEntry(t, base, "tables/files.jsonl")
+	dup := withEntry(t, base, "tables/files.jsonl", files)
+	e := testkit.New(t)
+	owner, _ := e.Owner(t)
+	wantKind(t, importInto(t, e, owner, dup), kernel.KindInvalid, "a duplicate tables/files.jsonl")
+}
+
+func TestImportRefusesDuplicateFileRowsAndEntries(t *testing.T) {
+	base := exportWithFile(t)
+	doubledRow := rewrite(t, base, func(name string, b []byte) []byte {
+		if name == "tables/files.jsonl" {
+			return append(append([]byte(nil), b...), b...)
+		}
+		return b
+	})
+	e := testkit.New(t)
+	owner, _ := e.Owner(t)
+	wantKind(t, importInto(t, e, owner, doubledRow), kernel.KindInvalid, "a repeated file row")
+
+	data := bytes.Repeat([]byte{9}, 2<<20)
+	sum := sha256.Sum256(data)
+	sha := hex.EncodeToString(sum[:])
+	duplicateEntry := withEntry(t, base, "files/"+sha, data)
+	wantKind(t, importInto(t, e, owner, duplicateEntry), kernel.KindInvalid, "a repeated files/<sha> entry")
+}
+
+// Every file entry's bytes are checked against its name, not only those
+// that happen to be written first.
+func TestImportChecksEveryFileEntry(t *testing.T) {
+	base := exportWithFile(t)
+	tampered := rewrite(t, base, func(name string, b []byte) []byte {
+		if strings.HasPrefix(name, "files/") && len(b) > 0 {
+			b[0] ^= 0xff
+		}
+		return b
+	})
+	e := testkit.New(t)
+	owner, _ := e.Owner(t)
+	wantKind(t, importInto(t, e, owner, tampered), kernel.KindInvalid, "tampered file bytes")
+}
+
+// Stored HTML is rebuilt from Markdown and template data on import, so an
+// archive cannot put a meta refresh or style overlay into other accounts'
+// viewers.
+func TestImportRerendersStoredHTML(t *testing.T) {
+	src := testkit.New(t)
+	owner, _ := src.Owner(t)
+	_, actor := src.Session(t, src.Machine(t, "vm0"), "s1")
+	show, err := src.Library.Show(ctx, actor, library.ShowInput{Title: "Report", Summary: "Hello **world**", RetryID: "r1",
+		Attachments: []library.AttachmentInput{{Template: "bug-fix", Data: json.RawMessage(`{"symptom":"Something **broke**","cause":"Bad fix"}`)}}})
+	must(t, err)
+	_, err = src.Library.Ask(ctx, actor, library.AskInput{ThreadID: show.ThreadID, Text: "What **now**?", RetryID: "q1"})
+	must(t, err)
+	var buf bytes.Buffer
+	must(t, src.Accounts.Export(ctx, owner, &buf))
+	evilPost := `<meta http-equiv="refresh" content="0;url=https://evil.example"><style>body{position:fixed}</style>`
+	out := editJSONL(t, buf.Bytes(), "posts", func(r map[string]any) { r["summary_html"] = evilPost })
+	out = editJSONL(t, out, "questions", func(r map[string]any) { r["text_html"] = evilPost })
+	out = editJSONL(t, out, "attachments", func(r map[string]any) {
+		r["view"] = `{"template":"bug-fix","slots":[{"name":"symptom","block":"text","label":"Symptom","value":{"md":"Something **broke**","html":"` + evilPost + `"}}]}`
+	})
+
+	dst := testkit.New(t)
+	dest, _ := dst.Owner(t)
+	must(t, importInto(t, dst, dest, out))
+	view, err := dst.Library.ThreadView(ctx, dest, show.ThreadID)
+	must(t, err)
+	if len(view.Posts) != 1 || len(view.Posts[0].Attachments) != 1 || len(view.Questions) != 1 {
+		t.Fatalf("imported view = %+v", view)
+	}
+	if got := view.Posts[0].SummaryHTML; got != (testkit.Markdown{}).Render("Hello **world**") || strings.Contains(got, "<meta") || strings.Contains(got, "<style") {
+		t.Fatalf("summary_html = %q", got)
+	}
+	if got := view.Questions[0].TextHTML; got != (testkit.Markdown{}).Render("What **now**?") || strings.Contains(got, "<meta") {
+		t.Fatalf("text_html = %q", got)
+	}
+	att := string(view.Posts[0].Attachments[0].Data)
+	if strings.Contains(att, "<meta") || strings.Contains(att, "<style") || !strings.Contains(att, (testkit.Markdown{}).Render("Something **broke**")) {
+		t.Fatalf("attachment view = %s", att)
+	}
 }
 
 func TestImportChargesTheBytesItStoresNotTheRowsClaim(t *testing.T) {
@@ -190,7 +344,7 @@ func TestFailedImportKeepsABlobAnotherAccountHolds(t *testing.T) {
 		return kernel.Conflict("rows do not fit")
 	}}
 	svc := account.NewService(account.Deps{Store: dst.Store.Account(), Settings: dst.Store.Settings(), Archive: archive,
-		Blobs: dst.Blobs, Sweeper: dropper, Clock: dst.Clock})
+		Blobs: dst.Blobs, Sweeper: dropper, Renderer: testkit.Markdown{}, Clock: dst.Clock})
 	must(t, svc.Load(ctx))
 	_, err := svc.Import(ctx, owner, bytes.NewReader(buf.Bytes()), int64(buf.Len()))
 	wantKind(t, err, kernel.KindConflict, "rows that do not fit")

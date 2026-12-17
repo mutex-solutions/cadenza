@@ -50,6 +50,9 @@ type Files interface {
 type Accounts interface {
 	Get(ctx context.Context, id kernel.OwnerID) (*account.Account, error)
 	ByEmail(ctx context.Context, email string) (*account.Account, error)
+	// Suspended reports whether an admin suspended the account; its host
+	// keys stop and its public pages go offline at once.
+	Suspended(id kernel.OwnerID) bool
 	FileReport(ctx context.Context, in account.NewReport) (string, error)
 	InvitesStopped(ctx context.Context, email string) (bool, error)
 	StopInvitesTo(ctx context.Context, email string) error

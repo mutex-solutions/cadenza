@@ -38,6 +38,7 @@ type Deps struct {
 	Blobs    Blobs
 	Sweeper  BlobSweeper
 	Remover  Remover
+	Renderer Renderer
 	Clock    kernel.Clock
 	Config   Config
 }

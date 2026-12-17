@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
@@ -13,6 +14,54 @@ import (
 
 // AppScheme is the custom scheme the apps register (R51).
 const AppScheme = "cadenza"
+
+// RefreshGrace is how long an app may replay the refresh token it just
+// rotated: a lost response is retried with the old token, and within this
+// window it gets the same new tokens instead of being treated as theft.
+const RefreshGrace = 60 * time.Second
+
+// refreshGrace keeps the tokens a rotation returned so an immediate replay
+// of the old token returns the same answer. A newer rotation for the device
+// forgets older entries, so an older token is still refused.
+type refreshGrace struct {
+	out      AppTokenOutput
+	until    time.Time
+	deviceID string
+}
+
+type refreshGraces struct {
+	mu      sync.Mutex
+	entries map[string]refreshGrace
+}
+
+func newRefreshGraces() *refreshGraces {
+	return &refreshGraces{entries: map[string]refreshGrace{}}
+}
+
+func (g *refreshGraces) remember(deviceID, oldHash string, out AppTokenOutput, now, until time.Time) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	for hash, e := range g.entries {
+		if e.deviceID == deviceID || !now.Before(e.until) {
+			delete(g.entries, hash)
+		}
+	}
+	g.entries[oldHash] = refreshGrace{out: out, until: until, deviceID: deviceID}
+}
+
+func (g *refreshGraces) lookup(oldHash string, now time.Time) (AppTokenOutput, bool) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	e, ok := g.entries[oldHash]
+	if !ok {
+		return AppTokenOutput{}, false
+	}
+	if !now.Before(e.until) {
+		delete(g.entries, oldHash)
+		return AppTokenOutput{}, false
+	}
+	return e.out, true
+}
 
 // appCode is what an app's one-time code keeps until the app redeems it.
 type appCode struct {
@@ -35,7 +84,7 @@ func (s *Signin) AppCode(ctx context.Context, p *accessdomain.Principal, in AppC
 	u, err := url.Parse(in.Redirect)
 	if err != nil || !s.appRedirect(u) {
 		return AppCodeOutput{}, kernel.Invalid("the app can't be reached at %q", in.Redirect).
-			WithFix("use cadenza:// or a link on this server")
+			WithFix("use cadenza://signin or %s", appLinkPath)
 	}
 	parent, parentID, err := appParent(ctx, s.d.Store, p)
 	if err != nil {
@@ -55,12 +104,20 @@ func (s *Signin) AppCode(ctx context.Context, p *accessdomain.Principal, in AppC
 	return AppCodeOutput{URL: u.String()}, nil
 }
 
+// appLinkPath is the one web path that hands a sign-in back to the app. Any
+// other path on this server (a signed file link, for example) could run
+// script on the server's own origin and read the code appended to it.
+const appLinkPath = "/app/signin"
+
 func (s *Signin) appRedirect(u *url.URL) bool {
+	if u.User != nil || u.Fragment != "" || u.RawPath != "" {
+		return false
+	}
 	if u.Scheme == AppScheme {
-		return true
+		return u.Host == "signin" && u.Path == ""
 	}
 	base, err := url.Parse(s.d.BaseURL)
-	return err == nil && u.Scheme == "https" && u.Host == base.Host
+	return err == nil && u.Scheme == "https" && u.Host == base.Host && u.Path == appLinkPath
 }
 
 // AppToken redeems an app's one-time code or renews its sign-in.
@@ -111,13 +168,20 @@ func (s *Signin) redeemCode(ctx context.Context, c Client, in AppTokenInput) (Ap
 
 // refresh renews an app's sign-in. Each refresh token works once; using one
 // again means it was copied, so the device is signed out everywhere (R51).
+// A phone that retries with the old token within RefreshGrace after its
+// rotation gets the same new tokens back.
 func (s *Signin) refresh(ctx context.Context, token string) (AppTokenOutput, error) {
+	s.refreshMu.Lock()
+	defer s.refreshMu.Unlock()
 	now := s.d.Clock.Now()
 	access, next := kernel.NewSecret(accessdomain.PrefixAppAccess), kernel.NewSecret(accessdomain.PrefixRefresh)
 	out := AppTokenOutput{AccessToken: access, Expires: kernel.Millis(now.Add(accessdomain.AppAccessTTL)), RefreshToken: next}
+	oldHash := kernel.HashSecret(token)
 	var reused *RefreshToken
+	var rotatedDevice, rotatedHash string
+	rotated := false
 	err := s.d.Store.InTx(ctx, func(r Repo) error {
-		rt, err := r.GetRefreshToken(ctx, kernel.HashSecret(token))
+		rt, err := r.GetRefreshToken(ctx, oldHash)
 		if kernel.Is(err, kernel.KindNotFound) {
 			return kernel.Unauthorized("this sign-in is not known here").WithFix("sign in again")
 		}
@@ -129,19 +193,49 @@ func (s *Signin) refresh(ctx context.Context, token string) (AppTokenOutput, err
 			return err
 		}
 		if !fresh {
+			if cached, ok := s.graces.lookup(rt.TokenHash, now); ok && s.graceDeviceLive(ctx, r, rt, now) {
+				out = cached
+				return nil
+			}
 			reused = rt
 			return nil
 		}
-		return s.renew(ctx, r, rt, kernel.HashSecret(access), kernel.HashSecret(next))
+		if err := s.renew(ctx, r, rt, kernel.HashSecret(access), kernel.HashSecret(next)); err != nil {
+			return err
+		}
+		rotated, rotatedDevice, rotatedHash = true, rt.DeviceID, rt.TokenHash
+		return nil
 	})
-	if err != nil || reused == nil {
-		return out, err
+	if err != nil {
+		return AppTokenOutput{}, err
+	}
+	if rotated {
+		s.graces.remember(rotatedDevice, rotatedHash, out, now, now.Add(RefreshGrace))
+	}
+	if reused == nil {
+		return out, nil
 	}
 	if err := s.d.Store.InTx(ctx, func(r Repo) error { return s.reuse(ctx, r, reused) }); err != nil {
 		return AppTokenOutput{}, err
 	}
 	return AppTokenOutput{}, kernel.Unauthorized("this sign-in was used twice, so the device was signed out").
 		WithFix("sign in again; if you didn't copy the app's data, check Settings → Security log")
+}
+
+// graceDeviceLive reports whether a replayed rotation still belongs to a
+// live device with a live parent and account.
+func (s *Signin) graceDeviceLive(ctx context.Context, r Repo, rt *RefreshToken, now time.Time) bool {
+	if !now.Before(rt.ExpiresAt) {
+		return false
+	}
+	d, err := r.GetSigninDevice(ctx, rt.DeviceID)
+	if err != nil || d.Account != rt.Account || !d.SignedIn(now) {
+		return false
+	}
+	if err := parentSignedIn(ctx, r, d, now); err != nil {
+		return false
+	}
+	return s.d.Gate == nil || !s.d.Gate.Suspended(d.Account)
 }
 
 // renew gives a live device a new access token and the next refresh token.

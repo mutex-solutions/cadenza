@@ -35,3 +35,19 @@ func TestCodeLimitCountsFailedTriesOnly(t *testing.T) {
 		t.Fatalf("after the minute: %v", err)
 	}
 }
+
+// Two addresses in one IPv6 /64 share one code-try budget.
+func TestCodeLimitSharesAnIPv6Slash64(t *testing.T) {
+	clk := kernel.NewFakeClock(time.Unix(1000, 0))
+	a := &API{limiter: newLimiter(clk)}
+	first := httptest.NewRequest("POST", "/v1/pair/approve", nil)
+	first.RemoteAddr = "[2001:db8:1:2::1]:4000"
+	second := httptest.NewRequest("POST", "/v1/pair/approve", nil)
+	second.RemoteAddr = "[2001:db8:1:2:ffff::9]:4000"
+	for i := 0; i < codesPerMinute; i++ {
+		a.codeFailed(first)
+	}
+	if err := a.limitCodes(second); err == nil {
+		t.Fatal("another address in the same /64 got a fresh code-try budget")
+	}
+}

@@ -121,7 +121,7 @@ func TestEmailLink(t *testing.T) {
 	if err := e.sg.SetEmail(ctx, e.owner.Owner, "Long@Example.com"); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.sg.VerifyEmail(ctx, verifyToken(t, e.SigninMail)); err != nil {
+	if err := e.sg.VerifyEmail(ctx, e.owner.Owner, verifyToken(t, e.SigninMail)); err != nil {
 		t.Fatal(err)
 	}
 	if err := e.sg.EmailLink(ctx, browser(), "long@example.com"); err != nil {

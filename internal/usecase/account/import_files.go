@@ -1,0 +1,106 @@
+package account
+
+import (
+	"archive/zip"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"hash"
+	"io"
+
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/media"
+)
+
+func zipFileSize(f *zip.File) (int64, error) {
+	if f.UncompressedSize64 > uint64(media.MaxVideoBytes) {
+		return 0, kernel.Invalid("file %s in the export is too large", f.Name)
+	}
+	return int64(f.UncompressedSize64), nil
+}
+
+// zipHashReader checks the entry's size and SHA-256 as WriteBlob consumes
+// it, so the bytes are read once, not once to check and again to store.
+type zipHashReader struct {
+	r       io.Reader
+	h       hash.Hash
+	n       int64
+	size    int64
+	sha     string
+	checked bool
+	bad     error
+}
+
+func (z *zipHashReader) Read(p []byte) (int, error) {
+	if z.bad != nil {
+		return 0, z.bad
+	}
+	n, err := z.r.Read(p)
+	if n > 0 {
+		_, _ = z.h.Write(p[:n])
+		z.n += int64(n)
+		if z.n > z.size {
+			z.bad = errZipHash(z.sha)
+			return n, z.bad
+		}
+	}
+	if err == io.EOF && !z.checked {
+		z.checked = true
+		if z.n != z.size || hex.EncodeToString(z.h.Sum(nil)) != z.sha {
+			z.bad = errZipHash(z.sha)
+			return n, z.bad
+		}
+	}
+	return n, err
+}
+
+func errZipHash(sha string) error {
+	return kernel.Invalid("file %s in the export does not match its hash", sha)
+}
+
+// putFiles stores each file's bytes; every entry is checked against its
+// hash while it is written, whatever the storage backend checks. It returns
+// the hashes it newly wrote, so a failed import can remove them.
+func (s *Service) putFiles(ctx context.Context, blobs map[string]*zip.File) ([]string, error) {
+	var written []string
+	for sha, f := range blobs {
+		size, err := zipFileSize(f)
+		if err != nil {
+			return written, err
+		}
+		_, exists, err := s.d.Blobs.Stat(ctx, sha)
+		if err != nil {
+			return written, err
+		}
+		rc, err := f.Open()
+		if err != nil {
+			return written, kernel.Invalid("the export is damaged: %s", f.Name)
+		}
+		if !exists {
+			written = append(written, sha)
+		}
+		reader := &zipHashReader{r: rc, h: sha256.New(), size: size, sha: sha}
+		err = s.d.Blobs.WriteBlob(ctx, sha, size, reader)
+		rc.Close()
+		if reader.bad != nil {
+			return written, reader.bad
+		}
+		if err != nil {
+			return written, err
+		}
+		if !reader.checked || reader.n != size {
+			return written, errZipHash(sha)
+		}
+	}
+	return written, nil
+}
+
+// dropBlobs removes the bytes an import wrote when its rows did not go in,
+// but only those no owner holds any more: blobs are content-addressed and
+// shared across accounts, so another account may keep the same file.
+func (s *Service) dropBlobs(ctx context.Context, shas []string) error {
+	if len(shas) == 0 {
+		return nil
+	}
+	return s.d.Sweeper.DropUnused(context.WithoutCancel(ctx), shas)
+}

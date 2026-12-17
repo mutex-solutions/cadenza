@@ -23,7 +23,7 @@ func (s *Service) Shared(ctx context.Context, owner kernel.OwnerID, from string)
 	}
 	out := SharedList{Items: make([]SharedItem, 0, len(rows))}
 	for i := range rows {
-		if !rows[i].Recipient.Visible() {
+		if !rows[i].Recipient.Visible() || s.suspended(rows[i].Copy.Owner) {
 			continue
 		}
 		item, err := s.item(ctx, &rows[i], contacts)
@@ -143,7 +143,7 @@ func (s *Service) shared(ctx context.Context, r Repo, owner kernel.OwnerID, id s
 	if err != nil {
 		return nil, err
 	}
-	if c.Removed() {
+	if c.Removed() || s.suspended(c.Owner) {
 		return nil, missingShare(id)
 	}
 	return &Shared{Copy: *c, Recipient: *rc}, nil
