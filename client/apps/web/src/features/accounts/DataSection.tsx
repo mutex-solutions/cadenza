@@ -1,22 +1,30 @@
 import { useState, type ChangeEvent } from "react";
 import { importExport, importSummary } from "@cadenza/app-state";
 import type { ImportOutput } from "@cadenza/app-transport/api";
-import { ErrorText, useAction } from "@cadenza/ui-web";
+import { Confirm } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 
-/** Settings → Data: export everything in one file, or bring an export in (R75). */
-export function DataSection({ upload }: { upload?: (file: File) => Promise<ImportOutput> }) {
-  const { client } = useServices();
+/**
+ * Settings → Data: export everything in one file, or bring an export in (R75).
+ * An import replaces this account's access level and retention settings with
+ * the export's, so it asks first. Afterwards the library and the settings on
+ * screen reload (onImported).
+ */
+export function DataSection({ upload, onImported }: { upload?: (file: File) => Promise<ImportOutput>; onImported?: () => void }) {
+  const { client, library } = useServices();
   const [result, setResult] = useState("");
+  const [picked, setPicked] = useState<File | null>(null);
   const send = upload ?? ((file: File) => importExport(client, file));
-  const add = useAction(async (file: File) => {
+  const importFile = async (file: File) => {
     setResult("");
     setResult(importSummary(await send(file)));
-  });
-  const picked = (e: ChangeEvent<HTMLInputElement>) => {
+    library.changed();
+    onImported?.();
+  };
+  const pick = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = "";
-    if (file) void add.run(file);
+    if (file) setPicked(file);
   };
   return (
     <section className="panel" aria-labelledby="data-title">
@@ -30,18 +38,31 @@ export function DataSection({ upload }: { upload?: (file: File) => Promise<Impor
         </div>
         <div>
           <label className="btn">
-            {add.busy ? "Importing…" : "Import an export"}
-            <input type="file" accept=".zip,application/zip" onChange={picked} disabled={add.busy} hidden />
+            Import an export
+            <input type="file" accept=".zip,application/zip" onChange={pick} hidden />
           </label>
-          <p className="small muted">Adds an export from this or another Cadenza server. Machines and devices pair again.</p>
+          <p className="small muted">
+            Brings in an export from this or another Cadenza server, best into an empty account. Machines and devices pair again.
+          </p>
         </div>
         {result && (
           <p className="small" role="status">
             {result}
           </p>
         )}
-        <ErrorText error={add.error} />
       </div>
+      {picked && (
+        <Confirm
+          title={`Import ${picked.name}?`}
+          confirmLabel="Import"
+          danger
+          onConfirm={() => importFile(picked)}
+          onClose={() => setPicked(null)}
+        >
+          <p>This replaces this account's agent access levels and retention settings with the export's.</p>
+          <p>To keep this account's settings, import into a new, empty account instead. Artifacts and files are added.</p>
+        </Confirm>
+      )}
     </section>
   );
 }

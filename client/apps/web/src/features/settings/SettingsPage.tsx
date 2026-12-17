@@ -33,6 +33,13 @@ export default function SettingsPage({ params }: RouteProps) {
   const { store, state } = useSettings();
   const notice = useNotice();
   const [pairing, setPairing] = useState(() => pairFromLink(window.location.search).code !== "");
+  // An import replaces the access level and retention: reload them, and
+  // remount the Data section so it reads its retention again.
+  const [imports, setImports] = useState(0);
+  const imported = () => {
+    void store.load();
+    setImports((n) => n + 1);
+  };
   useEffect(() => {
     if (section) document.getElementById(`set-${section}`)?.scrollIntoView?.({ block: "start" });
   }, [section]);
@@ -52,9 +59,9 @@ export default function SettingsPage({ params }: RouteProps) {
         <RequestsSection store={store} state={state} say={notice.say} />
         <SourcesSection />
         <PeopleSection />
-        <DataSection say={notice.say} />
+        <DataSection key={imports} say={notice.say} />
         <KeyboardSection />
-        <AccountSettings />
+        <AccountSettings onImported={imported} />
         <AboutSection onLogout={logout} />
         <Notice message={notice.message} onDone={notice.clear} />
       </div>
