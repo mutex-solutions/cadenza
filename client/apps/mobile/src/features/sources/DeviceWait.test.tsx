@@ -39,4 +39,23 @@ describe("DeviceWait", () => {
     await fireEvent.press(screen.getByTestId("device-cancel"));
     expect(onCancel).toHaveBeenCalled();
   });
+  it("offers Use a password instead only when given a way to it, and shows the connection note", async () => {
+    mockFake.current = fakeClient({ "trusted-device-request": REQ, "trusted-device-poll": { status: "pending" } });
+    await render(<DeviceWait url="http://cz.local" name="Pixel" onApproved={() => undefined} onCancel={() => undefined} />);
+    expect(screen.queryByRole("button", { name: "Use a password instead" })).toBeNull();
+    const onPassword = jest.fn();
+    await render(
+      <DeviceWait
+        url="http://cz.local"
+        name="Pixel"
+        warning="Not encrypted"
+        onApproved={() => undefined}
+        onCancel={() => undefined}
+        onPassword={onPassword}
+      />,
+    );
+    expect(screen.getByText("Not encrypted")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Use a password instead" }));
+    expect(onPassword).toHaveBeenCalled();
+  });
 });

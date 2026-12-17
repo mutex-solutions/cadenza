@@ -10,6 +10,7 @@ import { FilterSheet } from "./FilterSheet";
 import { GroupSheet } from "./GroupSheet";
 import { ItemRow } from "./ItemRow";
 import { LibraryHeader } from "./LibraryHeader";
+import { NoSources } from "./NoSources";
 import { PullStatus } from "./PullStatus";
 import { RowHeading } from "./RowHeading";
 import { RowMenuSheet, type RowMenuActions } from "./RowMenuSheet";
@@ -75,6 +76,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
     <View style={[styles.root, { backgroundColor: colors.bg }]}>
       <FlatList
         testID="library"
+        keyboardShouldPersistTaps="handled"
         data={view.rows}
         keyExtractor={(r) => r.key}
         renderItem={renderRow}
@@ -102,7 +104,13 @@ export function LibraryScreen(props: LibraryScreenProps) {
             {state.error ? <Text style={[styles.note, { color: colors.danger }]}>{state.error}</Text> : null}
           </>
         }
-        ListEmptyComponent={state.loading ? undefined : <Text style={[styles.note, { color: colors.muted }]}>{empty}</Text>}
+        ListEmptyComponent={
+          state.loading ? undefined : state.libs.length === 0 ? (
+            <NoSources />
+          ) : (
+            <Text style={[styles.note, { color: colors.muted }]}>{empty}</Text>
+          )
+        }
         refreshControl={
           <RefreshControl
             refreshing={state.refreshing}

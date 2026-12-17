@@ -2,16 +2,29 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { DeviceRefusedError, requestApproval, waitForApproval, type DeviceSignIn } from "@cadenza/app-state";
 import { createClient } from "@cadenza/app-transport";
-import { Message } from "../../ui/Message";
+import { S } from "@cadenza/strings";
 import { errorText } from "../../context";
 import { MONO, useTheme } from "../../theme";
+import { Message } from "../../ui/Message";
+import { TextLink } from "../../ui/TextLink";
 import { CardButton } from "../artifact/CardButton";
+import { StepScreen } from "./StepScreen";
 
 /**
- * A Local mode server approves each new phone once (R67): this phone asks,
- * shows the code, and waits until a device the owner trusts approves it.
+ * Approve this phone: a Local mode server approves each new phone once
+ * (R67). This phone asks under its name, shows the code large, and waits
+ * until the owner approves it on a computer that already uses the server.
  */
-export function DeviceWait(props: { url: string; name: string; onApproved: (s: DeviceSignIn) => void; onCancel: () => void }) {
+export function DeviceWait(props: {
+  url: string;
+  name: string;
+  onApproved: (s: DeviceSignIn) => void;
+  onCancel: () => void;
+  /** A note about the connection, e.g. that plain http isn't encrypted. */
+  warning?: string;
+  /** Set when the server also takes its owner password. */
+  onPassword?: () => void;
+}) {
   const { colors } = useTheme();
   const { url, name, onApproved } = props;
   const [code, setCode] = useState("");
@@ -40,38 +53,37 @@ export function DeviceWait(props: { url: string; name: string; onApproved: (s: D
   }, [url, name, onApproved, attempt]);
 
   return (
-    <View style={styles.wrap}>
-      <Text accessibilityRole="header" style={[styles.h, { color: colors.text }]}>
-        Approve this phone
-      </Text>
-      <Text style={[styles.p, { color: colors.muted }]}>
-        On a device you already use with this server, open Settings → Devices → Connect a phone or browser, and check this code.
-      </Text>
-      {code ? (
-        <Text testID="device-code" accessibilityLabel={`Code ${code}`} style={[styles.code, { color: colors.text }]}>
-          {code}
-        </Text>
-      ) : null}
+    <StepScreen title={S.onboarding.approveTitle} onBack={props.onCancel} note={S.onboarding.approveHow(name)}>
+      <View style={styles.codeBox}>
+        {code ? (
+          <Text testID="device-code" accessibilityLabel={`Code ${code}`} selectable style={[styles.code, { color: colors.text }]}>
+            {code}
+          </Text>
+        ) : (
+          <ActivityIndicator color={colors.muted} />
+        )}
+      </View>
       {error ? (
         <>
           <Message kind="error">{error}</Message>
-          <CardButton label="Ask again" primary onPress={() => setAttempt((n) => n + 1)} testID="device-retry" />
+          <CardButton label={S.onboarding.askAgain} primary onPress={() => setAttempt((n) => n + 1)} testID="device-retry" />
         </>
       ) : (
         <View style={styles.row} accessibilityLiveRegion="polite">
-          <ActivityIndicator color={colors.muted} />
-          <Text style={[styles.p, { color: colors.muted }]}>Waiting for approval…</Text>
+          <ActivityIndicator color={colors.muted} size="small" />
+          <Text style={[styles.waiting, { color: colors.muted }]}>{S.onboarding.waiting}</Text>
         </View>
       )}
-      <CardButton label="Cancel" onPress={props.onCancel} testID="device-cancel" />
-    </View>
+      {props.warning ? <Message>{props.warning}</Message> : null}
+      <CardButton label={S.onboarding.cancel} onPress={props.onCancel} testID="device-cancel" />
+      {props.onPassword ? <TextLink testID="use-password" label={S.onboarding.usePassword} onPress={props.onPassword} /> : null}
+    </StepScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { gap: 12 },
-  h: { fontFamily: MONO, fontSize: 20, fontWeight: "700" },
-  p: { fontFamily: MONO, fontSize: 13 },
-  code: { fontFamily: MONO, fontSize: 32, fontWeight: "700", letterSpacing: 4, textAlign: "center", marginVertical: 12 },
-  row: { flexDirection: "row", alignItems: "center", gap: 8 },
+  codeBox: { minHeight: 72, alignItems: "center", justifyContent: "center" },
+  code: { fontFamily: MONO, fontSize: 36, fontWeight: "700", letterSpacing: 4, textAlign: "center" },
+  row: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, minHeight: 44 },
+  waiting: { fontFamily: MONO, fontSize: 14 },
 });

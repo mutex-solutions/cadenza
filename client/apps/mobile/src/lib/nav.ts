@@ -4,7 +4,8 @@ export type Screen =
   | { name: "artifact"; source: string; id: string }
   | { name: "settings" }
   | { name: "sources" }
-  | { name: "add-source"; url?: string };
+  | { name: "add-source"; url?: string }
+  | { name: "welcome" };
 
 export type NavAction =
   { type: "push"; screen: Screen } | { type: "pop" } | { type: "reset"; screen: Screen } | { type: "open"; source: string; id: string };

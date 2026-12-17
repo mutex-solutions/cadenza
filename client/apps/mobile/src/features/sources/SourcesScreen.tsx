@@ -23,7 +23,7 @@ export function SourcesScreen(props: { onAdd: (url?: string) => void }) {
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <ScreenBar title={S.sources.title} onBack={() => nav({ type: "pop" })} />
-      <ScrollView contentContainerStyle={styles.wrap}>
+      <ScrollView contentContainerStyle={styles.wrap} keyboardShouldPersistTaps="handled">
         {list.map((s) => (
           <SourceCard key={s.id} source={s} signedIn={!!sources.conns[s.id]?.signedIn} onSignIn={() => props.onAdd(s.url)} toast={toast} />
         ))}

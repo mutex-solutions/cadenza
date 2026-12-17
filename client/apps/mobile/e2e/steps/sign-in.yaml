@@ -1,5 +1,6 @@
 # Sub-flow: a fresh app signs in to the Local stack with the owner password
-# and waits for the library. Inputs: SERVER_URL, PASSWORD.
+# (Welcome → Connect your server → Use a password instead) and waits for the
+# library. Inputs: SERVER_URL, PASSWORD.
 appId: dev.cadenza.app
 ---
 - launchApp:
@@ -10,14 +11,27 @@ appId: dev.cadenza.app
       visible: "Wait"
     commands:
       - tapOn: "Wait"
-# Cold start on a CI emulator can take a while: wait for the login screen.
+# Cold start on a CI emulator can take a while: wait for the Welcome.
 - extendedWaitUntil:
     visible:
-      id: "server-url"
+      id: "welcome-connect"
     timeout: 60000
+- tapOn:
+    id: "welcome-connect"
 - tapOn:
     id: "server-url"
 - inputText: ${SERVER_URL}
+- hideKeyboard
+- tapOn:
+    id: "connect-continue"
+# The emulator reaches the server through the host's loopback, so the Local
+# server offers its owner password beside Approve this phone.
+- extendedWaitUntil:
+    visible:
+      id: "use-password"
+    timeout: 15000
+- tapOn:
+    id: "use-password"
 - tapOn:
     id: "password"
 - inputText: ${PASSWORD}

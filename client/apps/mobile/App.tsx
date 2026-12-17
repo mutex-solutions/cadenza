@@ -8,6 +8,7 @@ import { ShellContext, useShell, type Shell } from "./src/app/shell";
 import { useIncoming } from "./src/app/useIncoming";
 import { useLinkOpener } from "./src/app/useLinkOpener";
 import { useSources } from "./src/app/useSources";
+import { useWelcomeChoice } from "./src/app/useWelcomeChoice";
 import { SettingsScreen } from "./src/features/settings/SettingsScreen";
 import { SignInScreen } from "./src/features/sources/SignInScreen";
 import { SourcesScreen } from "./src/features/sources/SourcesScreen";
@@ -39,6 +40,7 @@ export default function App() {
 function ShellProvider(props: Pick<Shell, "appearance" | "setAppearance">) {
   const { colors, scheme } = useTheme();
   const sources = useSources(sourceStore);
+  const [later, chooseLater] = useWelcomeChoice();
   const [stack, nav] = useReducer(navReducer, [{ name: "library" }]);
   const [toast, setToast] = useState<{ text: string; undo?: () => void } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -65,7 +67,11 @@ function ShellProvider(props: Pick<Shell, "appearance" | "setAppearance">) {
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
       <StatusBar style={scheme === "dark" ? "light" : "dark"} />
       <ShellContext.Provider value={shell}>
-        {sources.list === undefined ? <View style={{ flex: 1 }} /> : <Screens stack={stack} />}
+        {sources.list === undefined || later === undefined ? (
+          <View style={{ flex: 1 }} />
+        ) : (
+          <Screens stack={stack} later={later} onLater={chooseLater} />
+        )}
       </ShellContext.Provider>
       {toast ? (
         <Toast
@@ -84,7 +90,7 @@ function ShellProvider(props: Pick<Shell, "appearance" | "setAppearance">) {
   );
 }
 
-function Screens(props: { stack: ReturnType<typeof navReducer> }) {
+function Screens(props: { stack: ReturnType<typeof navReducer>; later: boolean; onLater: () => void }) {
   const { sources, nav, toast } = useShell();
   const [upload, setUpload] = useState<PendingUpload | null>(null);
   const links = useLinkOpener();
@@ -133,16 +139,19 @@ function Screens(props: { stack: ReturnType<typeof navReducer> }) {
   const addSource = async (url: string, token: Parameters<typeof sources.add>[1]) => {
     const s = await sources.add(url, token);
     toast(`Signed in to ${s.name}`);
-    if (top.name === "add-source") nav({ type: "pop" });
+    if (top.name === "add-source" || top.name === "welcome") nav({ type: "pop" });
   };
-  if (list.length === 0) return <SignInScreen first onDone={addSource} />;
+  // First run: the Welcome, until a source is added or the person chooses Do it later.
+  if (list.length === 0 && !props.later) return <SignInScreen welcome onDone={addSource} onLater={props.onLater} />;
   switch (top.name) {
     case "settings":
       return <SettingsScreen />;
     case "sources":
       return <SourcesScreen onAdd={(url) => nav({ type: "push", screen: { name: "add-source", url } })} />;
     case "add-source":
-      return <SignInScreen first={false} initialUrl={top.url} onDone={addSource} onCancel={() => nav({ type: "pop" })} />;
+      return <SignInScreen initialUrl={top.url} onDone={addSource} onCancel={() => nav({ type: "pop" })} />;
+    case "welcome":
+      return <SignInScreen welcome onDone={addSource} onLater={() => nav({ type: "pop" })} />;
     case "artifact":
       return <Home open={{ source: top.source, id: top.id }} upload={upload} setUpload={setUpload} />;
     case "library":

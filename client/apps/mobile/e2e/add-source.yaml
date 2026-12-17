@@ -12,11 +12,20 @@ appId: dev.cadenza.app
 - assertVisible: ".* · Signed in"
 - tapOn: "Add a source"
 - extendedWaitUntil:
-    visible: "Add a source"
+    visible: "Connect your server"
     timeout: 5000
 - tapOn:
     id: "server-url"
 - inputText: ${SECOND_URL}
+- hideKeyboard
+- tapOn:
+    id: "connect-continue"
+- extendedWaitUntil:
+    visible:
+      id: "use-password"
+    timeout: 15000
+- tapOn:
+    id: "use-password"
 - tapOn:
     id: "password"
 - inputText: ${SECOND_PASSWORD}

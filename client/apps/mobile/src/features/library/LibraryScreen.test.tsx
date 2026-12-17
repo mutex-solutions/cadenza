@@ -79,6 +79,12 @@ describe("LibraryScreen", () => {
     await setup({ libs: [sourceLib("home", [])] });
     expect(screen.getByText("Nothing here yet. When an agent shows you something, it appears here.")).toBeTruthy();
   });
+  it("with no source yet (Do it later), says so and offers Connect a server", async () => {
+    await setup({ libs: [] });
+    expect(screen.getByRole("header", { name: "No server yet" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Connect a server" })).toBeTruthy();
+    expect(screen.queryByText(/Nothing here yet/)).toBeNull();
+  });
   it("says what the filter found nothing for", async () => {
     await setup({ libs: [sourceLib("home", [])], filter: { ...EMPTY_FILTER, star: true } });
     expect(screen.getByText("Nothing starred")).toBeTruthy();

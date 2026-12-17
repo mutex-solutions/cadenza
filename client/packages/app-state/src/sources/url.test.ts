@@ -6,6 +6,15 @@ describe("checkServerUrl", () => {
     expect(checkServerUrl(" cz.example.com/ ")).toEqual({ ok: true, url: "https://cz.example.com" });
     expect(checkServerUrl("https://cz.example.com:8443/base/")).toEqual({ ok: true, url: "https://cz.example.com:8443/base" });
   });
+  it("adds http to a bare private or LAN address, with the warning", () => {
+    expect(checkServerUrl("192.168.1.20:8080")).toMatchObject({ ok: true, url: "http://192.168.1.20:8080" });
+    expect(checkServerUrl("localhost:7380")).toMatchObject({ ok: true, url: "http://localhost:7380" });
+    const home = checkServerUrl("home.local");
+    expect(home).toMatchObject({ ok: true, url: "http://home.local" });
+    expect(home.ok && home.warning).toMatch(/isn't encrypted/);
+    expect(checkServerUrl("cadenza.example.com")).toEqual({ ok: true, url: "https://cadenza.example.com" });
+    expect(checkServerUrl("https://192.168.1.20")).toEqual({ ok: true, url: "https://192.168.1.20" });
+  });
   it.each([
     "http://localhost:8080",
     "http://192.168.1.5:8080",

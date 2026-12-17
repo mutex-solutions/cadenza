@@ -18,11 +18,16 @@ export function isPrivateHost(host: string): boolean {
   return false;
 }
 
-/** Checks and normalizes a server address: https, or http on a private network with a warning. */
+/**
+ * Checks and normalizes a server address: https, or http on a private network
+ * with a warning. A bare address gets a scheme: http:// for a private or LAN
+ * host (192.168.1.20:8080), where servers rarely have a certificate, and
+ * https:// for anything else (cadenza.example.com).
+ */
 export function checkServerUrl(input: string): ServerUrlCheck {
   let s = input.trim();
   if (!s) return { ok: false, error: "Enter your Cadenza server address." };
-  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(s)) s = `https://${s}`;
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(s)) s = `${bareIsPrivate(s) ? "http" : "https"}://${s}`;
   let u: URL;
   try {
     u = new URL(s);
@@ -39,4 +44,13 @@ export function checkServerUrl(input: string): ServerUrlCheck {
     return { ok: true, url, warning: "This connection isn't encrypted. That's fine on your own network or Tailscale." };
   }
   return { ok: true, url };
+}
+
+/** Whether an address typed without a scheme names a private or LAN host. */
+function bareIsPrivate(bare: string): boolean {
+  try {
+    return isPrivateHost(new URL(`http://${bare}`).hostname);
+  } catch {
+    return false;
+  }
 }

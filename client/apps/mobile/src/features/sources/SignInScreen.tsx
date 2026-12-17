@@ -1,177 +1,200 @@
-import { useCallback, useEffect, useState } from "react";
-import { AppState, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text } from "react-native";
-import { checkServerUrl, type DeviceSignIn } from "@cadenza/app-state";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { HOSTED_URL, checkServerUrl, type DeviceSignIn } from "@cadenza/app-state";
 import { createClient } from "@cadenza/app-transport";
-import { S } from "@cadenza/strings";
-import { Field } from "../../ui/Field";
-import { Message } from "../../ui/Message";
 import { errorText } from "../../context";
-import type { DiscoveredServer } from "../../lib/discovery/protocol";
-import { FORM_MAX_WIDTH } from "../../lib/layout";
 import type { SourceToken } from "../../lib/sourceStore";
 import { signInInBrowser } from "../../native/browserSignIn";
 import { deviceName } from "../../native/deviceName";
-import { useDiscovery } from "../../native/discovery";
-import { MONO, useTheme } from "../../theme";
-import { CardButton } from "../artifact/CardButton";
+import { BrowserStep } from "./BrowserStep";
+import { ConnectScreen } from "./ConnectScreen";
 import { DeviceWait } from "./DeviceWait";
-import { FoundOnNetwork } from "./FoundOnNetwork";
+import { PasswordStep } from "./PasswordStep";
+import { WelcomeScreen } from "./WelcomeScreen";
 
-const FOUND_NOTE = "Found on your network";
-
-/** AppState is null before its first event on some platforms; treat that as active. */
-function isAppActive(state: string | null | undefined): boolean {
-  return state === "active" || state == null;
+/** A server that answered: where it is, how it signs in, and a note about the connection. */
+interface Target {
+  url: string;
+  local: boolean;
+  /** The server takes an owner password (v0.1, or a server that still offers it). */
+  password: boolean;
+  warning?: string;
 }
 
+type Step = "welcome" | "connect" | "next" | "password";
+
 /**
- * Add a source and sign in (R43, R51): offers servers found on the local
- * network as suggestions, then signs in through the server's own page in the
- * browser (passkey, email link, SSO), which comes back to the app; a Local
- * mode server approves the phone from a trusted device instead (R67); and a
- * server still on a v0.1 password takes the password here.
+ * Adding a source and signing in (R43, R51, R67), one step at a time: the
+ * Welcome (first run, or Settings → Show the welcome again), Connect your
+ * server, then one next step chosen by the server's mode: Local approves
+ * this phone from a computer that already uses the server; Public continues
+ * to the server's own sign-in in the browser. A server that takes a password
+ * offers "Use a password instead".
  */
 export function SignInScreen(props: {
+  /** Start on the Welcome. */
+  welcome?: boolean;
+  /** Sign in to this address straight away (a known source, or the hosted one). */
   initialUrl?: string;
-  first: boolean;
   onDone: (url: string, token: SourceToken) => Promise<void>;
   onCancel?: () => void;
+  /** Do it later, on the Welcome. */
+  onLater?: () => void;
 }) {
-  const { colors } = useTheme();
-  const [url, setUrl] = useState(props.initialUrl ?? "");
-  const [password, setPassword] = useState("");
+  const { onDone } = props;
+  const [step, setStep] = useState<Step>(props.welcome && !props.initialUrl ? "welcome" : "connect");
+  // Where Back from the next step goes: the Welcome for the hosted option, else Connect.
+  const [from, setFrom] = useState<"welcome" | "connect">("connect");
+  const [target, setTarget] = useState<Target | null>(null);
+  const [checking, setChecking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [info, setInfo] = useState("");
-  const [foundNote, setFoundNote] = useState(false);
-  const [scanning, setScanning] = useState(true);
-  const [appActive, setAppActive] = useState(() => isAppActive(AppState.currentState));
-  const [approving, setApproving] = useState<string | null>(null);
-  const discovering = scanning && !approving && !busy && appActive;
-  const { servers, failed } = useDiscovery(discovering);
-  const { onDone } = props;
-
-  useEffect(() => {
-    const subscription = AppState.addEventListener("change", (state) => setAppActive(isAppActive(state)));
-    return () => subscription?.remove();
-  }, []);
-
-  function choose(server: DiscoveredServer) {
-    setUrl(server.url);
-    setFoundNote(true);
-    setError("");
-    setInfo("");
-    setScanning(false);
-  }
-
-  function typeUrl(next: string) {
-    setUrl(next);
-    setFoundNote(false);
-    if (!next.trim()) setScanning(true);
-  }
-  const approved = useCallback(
-    (s: DeviceSignIn) => {
-      if (!approving) return;
-      const token: SourceToken = s.deviceId
-        ? { kind: "password", token: s.token, deviceId: s.deviceId }
-        : { kind: "password", token: s.token };
-      void onDone(approving, token).catch((err: unknown) => setError(errorText(err)));
-      setApproving(null);
+  const alive = useRef(true);
+  useEffect(
+    () => () => {
+      alive.current = false;
     },
-    [approving, onDone],
+    [],
   );
 
-  async function run(how: "browser" | "password") {
+  const go = (next: Step) => {
     setError("");
-    setInfo("");
-    const check = checkServerUrl(url);
+    setStep(next);
+  };
+
+  const resolve = useCallback(async (address: string, origin: "welcome" | "connect") => {
+    setError("");
+    const check = checkServerUrl(address);
     if (!check.ok) return setError(check.error);
-    if (check.warning) setInfo(check.warning);
+    setChecking(true);
+    try {
+      const found = await probe(check.url);
+      if (!alive.current) return;
+      setTarget({ ...found, warning: check.warning });
+      setFrom(origin);
+      setStep("next");
+    } catch (err) {
+      if (alive.current) setError(errorText(err));
+    } finally {
+      if (alive.current) setChecking(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (props.initialUrl) void resolve(props.initialUrl, "connect");
+    // Only the address the screen opened with is checked by itself.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- see above
+  }, []);
+
+  const finish = useCallback(
+    async (url: string, token: SourceToken) => {
+      try {
+        await onDone(url, token);
+      } catch (err) {
+        if (alive.current) setError(errorText(err));
+      }
+    },
+    [onDone],
+  );
+
+  const approved = useCallback(
+    (s: DeviceSignIn) => {
+      if (!target) return;
+      void finish(
+        target.url,
+        s.deviceId ? { kind: "password", token: s.token, deviceId: s.deviceId } : { kind: "password", token: s.token },
+      );
+    },
+    [target, finish],
+  );
+
+  async function run(how: () => Promise<SourceToken | null>) {
+    if (!target) return;
+    setError("");
     setBusy(true);
     try {
-      if (how === "browser" && (await serverMode(check.url)) === "local") return setApproving(check.url);
-      const token = how === "browser" ? await signInInBrowser(check.url) : await passwordLogin(check.url, password);
-      if (token) await props.onDone(check.url, token);
-      setPassword("");
+      const token = await how();
+      if (token) await onDone(target.url, token);
     } catch (err) {
-      setError(errorText(err));
+      if (alive.current) setError(errorText(err));
     } finally {
-      setBusy(false);
+      if (alive.current) setBusy(false);
     }
   }
 
+  const backFromConnect = props.welcome ? () => go("welcome") : props.onCancel;
+  if (step === "welcome") {
+    return (
+      <WelcomeScreen
+        busy={checking}
+        error={error}
+        onConnect={() => go("connect")}
+        onHosted={() => void resolve(HOSTED_URL, "welcome")}
+        onLater={() => props.onLater?.()}
+      />
+    );
+  }
+  if (step === "connect" || !target) {
+    return (
+      <ConnectScreen
+        initialUrl={props.initialUrl}
+        checking={checking}
+        error={error}
+        onSubmit={(address) => void resolve(address, "connect")}
+        onBack={() => backFromConnect?.()}
+      />
+    );
+  }
+  const host = new URL(target.url).host;
+  const toPassword = target.password ? () => go("password") : undefined;
+  if (step === "password") {
+    return (
+      <PasswordStep
+        host={host}
+        busy={busy}
+        error={error}
+        onSubmit={(password) => void run(() => passwordLogin(target.url, password))}
+        onBack={() => go("next")}
+      />
+    );
+  }
+  if (target.local) {
+    return (
+      <DeviceWait
+        url={target.url}
+        name={deviceName()}
+        warning={target.warning}
+        onApproved={approved}
+        onCancel={() => go(from)}
+        onPassword={toPassword}
+      />
+    );
+  }
   return (
-    <KeyboardAvoidingView behavior="height" style={{ flex: 1, backgroundColor: colors.bg }}>
-      <ScrollView contentContainerStyle={styles.wrap} keyboardShouldPersistTaps="handled">
-        {approving ? (
-          <DeviceWait url={approving} name={deviceName()} onApproved={approved} onCancel={() => setApproving(null)} />
-        ) : (
-          <>
-            <Text accessibilityRole="header" style={[styles.h1, { color: colors.text }]}>
-              {props.first ? "Cadenza" : "Add a source"}
-            </Text>
-            <Text style={[styles.lead, { color: colors.muted }]}>
-              {props.first
-                ? "See what your agents made, and answer what they ask."
-                : "Your own server, cadenza.mutex.solutions, or your company's."}
-            </Text>
-            <FoundOnNetwork servers={servers} scanning={discovering && !failed} onChoose={choose} />
-            <Field
-              testID="server-url"
-              label="Server address"
-              value={url}
-              onChangeText={typeUrl}
-              placeholder="https://cadenza.example.com"
-              autoCapitalize="none"
-              autoCorrect={false}
-              keyboardType="url"
-            />
-            {foundNote ? <Message>{FOUND_NOTE}</Message> : null}
-            <CardButton
-              label="Continue in the browser"
-              primary
-              busy={busy}
-              disabled={!url}
-              onPress={() => void run("browser")}
-              testID="signin-browser"
-            />
-            <Text style={[styles.or, { color: colors.muted }]}>Server with a password</Text>
-            <Field
-              testID="password"
-              label="Password"
-              value={password}
-              onChangeText={setPassword}
-              secureTextEntry
-              autoCapitalize="none"
-              onSubmitEditing={() => void run("password")}
-            />
-            {info ? <Message>{info}</Message> : null}
-            {error ? <Message kind="error">{error}</Message> : null}
-            <CardButton
-              testID="login"
-              label={S.account.signIn}
-              busy={busy}
-              disabled={!url || !password}
-              onPress={() => void run("password")}
-            />
-            {props.onCancel ? (
-              <Pressable accessibilityRole="button" onPress={props.onCancel} style={styles.cancel}>
-                <Text style={[styles.cancelText, { color: colors.accentInk }]}>Cancel</Text>
-              </Pressable>
-            ) : null}
-          </>
-        )}
-      </ScrollView>
-    </KeyboardAvoidingView>
+    <BrowserStep
+      host={host}
+      busy={busy}
+      error={error}
+      warning={target.warning}
+      onContinue={() => void run(() => signInInBrowser(target.url))}
+      onBack={() => go(from)}
+      onPassword={toPassword}
+    />
   );
 }
 
-/** The server's mode: "local" approves devices instead of signing in. */
-async function serverMode(url: string): Promise<string> {
-  return (await createClient({ baseUrl: url, token: () => null }).call("version")).mode;
+/** Asks a server how it signs in: its mode (version), and whether it takes a password (sign-in methods). */
+async function probe(url: string): Promise<Omit<Target, "warning">> {
+  const client = createClient({ baseUrl: url, token: () => null });
+  const v = await client.call("version");
+  // A v0.1 server has no sign-in methods to ask about, only its password.
+  const password = await client.call("signin-methods").then(
+    (m) => m.password === true,
+    () => true,
+  );
+  return { url, local: v.mode === "local", password };
 }
 
-/** A v0.1 server's owner password: the session token it returns. */
+/** A server's owner password: the session token it returns. */
 async function passwordLogin(url: string, password: string): Promise<SourceToken> {
   const client = createClient({ baseUrl: url, token: () => null });
   const v = await client.call("version");
@@ -179,12 +202,3 @@ async function passwordLogin(url: string, password: string): Promise<SourceToken
   const out = await client.call("login", { body: { password } });
   return { kind: "password", token: out.token };
 }
-
-const styles = StyleSheet.create({
-  wrap: { padding: 20, paddingTop: 56, gap: 10, width: "100%", maxWidth: FORM_MAX_WIDTH, alignSelf: "center" },
-  h1: { fontFamily: MONO, fontSize: 28, fontWeight: "700" },
-  lead: { fontFamily: MONO, fontSize: 14, marginBottom: 16 },
-  or: { fontFamily: MONO, fontSize: 12, marginTop: 16 },
-  cancel: { minHeight: 48, alignItems: "center", justifyContent: "center" },
-  cancelText: { fontFamily: MONO, fontSize: 14 },
-});

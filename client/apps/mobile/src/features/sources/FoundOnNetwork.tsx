@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
+import { S } from "@cadenza/strings";
 import type { DiscoveredServer } from "../../lib/discovery/protocol";
 import { MONO, useTheme } from "../../theme";
+import { OptionCard } from "../../ui/OptionCard";
 
-const FOUND_TITLE = "Found on this network";
-const SCANNING = "Looking for servers on your network…";
 /** Stop promising a scan when no native error arrives (e.g. iOS without multicast entitlement). */
 const SCANNING_NOTICE_MS = 25_000;
 
@@ -13,11 +13,16 @@ function modeLabel(mode: DiscoveredServer["mode"]): string {
 }
 
 /**
- * "Found on this network" on the Add a source screen: Cadenza servers heard
- * over UDP multicast, above the manual server address field. Tapping one only
- * fills the address; the person still presses Continue to sign in.
+ * "Found on this network" on Connect your server: Cadenza servers heard over
+ * UDP multicast, one card each with its name, Local or Public, and address.
+ * Tapping one connects to it.
  */
-export function FoundOnNetwork(props: { servers: DiscoveredServer[]; scanning: boolean; onChoose: (server: DiscoveredServer) => void }) {
+export function FoundOnNetwork(props: {
+  servers: DiscoveredServer[];
+  scanning: boolean;
+  busyUrl?: string;
+  onChoose: (server: DiscoveredServer) => void;
+}) {
   const { colors } = useTheme();
   const [noticeExpired, setNoticeExpired] = useState(false);
 
@@ -32,46 +37,33 @@ export function FoundOnNetwork(props: { servers: DiscoveredServer[]; scanning: b
 
   if (props.servers.length === 0) {
     return props.scanning && !noticeExpired ? (
-      <Text accessibilityLiveRegion="polite" style={[styles.scanning, { color: colors.muted }]}>
-        {SCANNING}
+      <Text accessibilityLiveRegion="polite" style={[styles.label, { color: colors.muted }]}>
+        {S.onboarding.looking}
       </Text>
     ) : null;
   }
   return (
     <View style={styles.wrap}>
-      <Text accessibilityRole="header" style={[styles.title, { color: colors.muted }]}>
-        {FOUND_TITLE}
+      <Text accessibilityRole="header" style={[styles.label, { color: colors.muted }]}>
+        {S.onboarding.found}
       </Text>
-      {props.servers.map((server) => {
-        const badge = modeLabel(server.mode);
-        return (
-          <Pressable
-            key={server.serverId}
-            testID={`discovered-${server.serverId}`}
-            accessibilityRole="button"
-            accessibilityLabel={`${server.name}, ${badge}, ${server.url}`}
-            onPress={() => props.onChoose(server)}
-            style={({ pressed }) => [styles.item, { borderColor: colors.line, backgroundColor: pressed ? colors.surface : colors.sheet }]}
-          >
-            <View style={styles.top}>
-              <Text style={[styles.name, { color: colors.text }]}>{server.name}</Text>
-              <Text style={[styles.badge, { color: colors.muted, borderColor: colors.line }]}>{badge}</Text>
-            </View>
-            <Text style={[styles.url, { color: colors.muted }]}>{server.url}</Text>
-          </Pressable>
-        );
-      })}
+      {props.servers.map((server) => (
+        <OptionCard
+          key={server.serverId}
+          testID={`discovered-${server.serverId}`}
+          title={server.name}
+          badge={modeLabel(server.mode)}
+          hint={server.url}
+          busy={props.busyUrl === server.url}
+          disabled={!!props.busyUrl && props.busyUrl !== server.url}
+          onPress={() => props.onChoose(server)}
+        />
+      ))}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { gap: 6 },
-  title: { fontFamily: MONO, fontSize: 12 },
-  item: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 10, gap: 2 },
-  top: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
-  name: { fontFamily: MONO, fontSize: 14, fontWeight: "700", flexShrink: 1 },
-  badge: { fontFamily: MONO, fontSize: 11, borderWidth: 1, borderRadius: 4, paddingHorizontal: 6, paddingVertical: 1 },
-  url: { fontFamily: MONO, fontSize: 12 },
-  scanning: { fontFamily: MONO, fontSize: 12 },
+  wrap: { gap: 8 },
+  label: { fontFamily: MONO, fontSize: 13 },
 });

@@ -14,12 +14,15 @@ appId: dev.cadenza.app
     timeout: 10000
 - assertVisible: ".* · Signed out"
 - assertVisible: "Sign in"
-# Sign in again from the card.
+# Sign in again from the card: the app checks the known address straight
+# away; this Local server also takes its password.
 - tapOn: "Sign in"
 - extendedWaitUntil:
     visible:
-      id: "password"
-    timeout: 5000
+      id: "use-password"
+    timeout: 15000
+- tapOn:
+    id: "use-password"
 - tapOn:
     id: "password"
 - inputText: ${PASSWORD}
@@ -30,7 +33,7 @@ appId: dev.cadenza.app
     visible: "Signed in to .*"
     timeout: 20000
 - assertVisible: ".* · Signed in"
-# Remove the only source: the app is back at its first screen.
+# Remove the only source: the app is back at the Welcome.
 - tapOn: "Remove"
 - extendedWaitUntil:
     visible: "Remove .* from this phone.*"
@@ -39,6 +42,6 @@ appId: dev.cadenza.app
     id: "confirm-action"
 - extendedWaitUntil:
     visible:
-      id: "server-url"
+      id: "welcome-connect"
     timeout: 10000
-- assertVisible: "See what your agents made, and answer what they ask."
+- assertVisible: "Read what your agents make, and answer when they ask."

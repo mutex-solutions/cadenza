@@ -1,5 +1,5 @@
 import { StyleSheet, Text, TextInput, View, type TextInputProps } from "react-native";
-import { useTheme } from "../theme";
+import { MONO, useTheme } from "../theme";
 
 /** A labelled text input. */
 export function Field(props: TextInputProps & { label: string }) {
@@ -20,6 +20,6 @@ export function Field(props: TextInputProps & { label: string }) {
 
 const styles = StyleSheet.create({
   field: { marginBottom: 12 },
-  label: { fontSize: 13, marginBottom: 4 },
-  input: { minHeight: 44, borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, fontSize: 16 },
+  label: { fontFamily: MONO, fontSize: 13, marginBottom: 6 },
+  input: { minHeight: 48, borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, fontFamily: MONO, fontSize: 15 },
 });
