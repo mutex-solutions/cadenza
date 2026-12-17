@@ -1,7 +1,7 @@
 name: Deploy to hosted
 
 # Deploys cadenza.mutex.solutions after a successful Release workflow, or by
-# hand with a tag (rollback uses the previous tag). See docs/deploying-hosted.md.
+# hand with a tag (rollback uses the previous tag). See docs/maintainers/deploying-hosted.md.
 on:
   workflow_run:
     workflows: ["Release"]
@@ -64,7 +64,7 @@ jobs:
           check CADENZA_API_URL "$CADENZA_API_URL"
           check CADENZA_FILES_URL "$CADENZA_FILES_URL"
           if [ "${#missing[@]}" -gt 0 ]; then
-            echo "::error::Hosted deploy configuration is incomplete; missing: ${missing[*]}. See docs/deploying-hosted.md."
+            echo "::error::Hosted deploy configuration is incomplete; missing: ${missing[*]}. See docs/maintainers/deploying-hosted.md."
             exit 1
           fi
 
@@ -127,13 +127,20 @@ jobs:
         with:
           node-version-file: client/.nvmrc
           cache: pnpm
-          cache-dependency-path: client/pnpm-lock.yaml
+          cache-dependency-path: |
+            client/pnpm-lock.yaml
+            docs-site/pnpm-lock.yaml
 
-      - name: Build the web app for Pages
+      # build.sh also builds the docs site into the output's docs/ folder
+      # (https://cadenza.mutex.solutions/docs) and fails if it is missing.
+      - name: Build the web app and the docs for Pages
         env:
           CADENZA_API_URL: ${{ vars.CADENZA_API_URL }}
           CADENZA_FILES_URL: ${{ vars.CADENZA_FILES_URL }}
         run: sh deploy/hosted/pages/build.sh
+
+      - name: Check the docs are in the Pages output
+        run: test -f client/apps/web/dist/docs/index.html && test -f client/apps/web/dist/docs/sitemap.xml
 
       - name: Deploy to Cloudflare Pages
         env:

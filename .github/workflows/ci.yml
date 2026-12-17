@@ -39,6 +39,7 @@ jobs:
       android: ${{ steps.areas.outputs.android }}
       e2e: ${{ steps.areas.outputs.e2e }}
       macos: ${{ steps.areas.outputs.macos }}
+      docs: ${{ steps.areas.outputs.docs }}
       flaky: ${{ steps.flaky.outputs.pattern }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -181,6 +182,40 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm -r typecheck
+
+  # The docs site (docs-site/) built from docs/, and every internal link in
+  # the Markdown and the built pages (make docs).
+  docs:
+    name: Docs site (build, links)
+    needs: changes
+    if: needs.changes.outputs.docs == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: docs-site
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
+        with:
+          package_json_file: docs-site/package.json
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: client/.nvmrc
+          cache: pnpm
+          cache-dependency-path: docs-site/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+      - name: Links in docs/ (before the build, so a broken link fails in seconds)
+        run: pnpm check-links
+      - run: pnpm lint
+      - run: pnpm build
+        env:
+          NEXT_TELEMETRY_DISABLED: 1
+      - name: Links in docs/ and the built site
+        run: pnpm check-links
 
   go-test:
     name: Go test -race (shard ${{ matrix.shard }})
@@ -553,7 +588,7 @@ jobs:
 
   ci-passed:
     name: CI passed
-    needs: [changes, lint-repo, lint-go, lint-web, go-test, go-macos, vulncheck, postgres, s3, keycloak, perf, build, docker, web, web-e2e, android-apk, ios, android-e2e]
+    needs: [changes, lint-repo, lint-go, lint-web, docs, go-test, go-macos, vulncheck, postgres, s3, keycloak, perf, build, docker, web, web-e2e, android-apk, ios, android-e2e]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

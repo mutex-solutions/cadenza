@@ -21,6 +21,7 @@ the rules every change follows in [CONVENTIONS.md](CONVENTIONS.md), the full gui
 | `internal/cli` | The agent CLI; it reaches the server only over HTTP |
 | `internal/testkit`, `internal/e2e`, `internal/bench`, `internal/devtools` | Test wiring, whole-system tests, benchmarks, repository checks |
 | `client/` | The web app, the Android app and their shared packages |
+| `docs/`, `docs-site/` | The user docs (Markdown) and the Fumadocs site built from them (`make docs`); see CONTRIBUTING.md "Docs" |
 
 ## Commands
 
@@ -29,7 +30,8 @@ make check                 # every lint below, then all Go tests with -race
 make test                  # Go tests only
 make lint                  # gofmt, vet, wire check, golangci-lint, dead code, sizes, licences, web lint
 make lint-dead             # deadcode with and without tests as roots
-make gen                   # sqlc, the Postgres store, wire_gen.go, TypeScript types, the agent guide
+make gen                   # sqlc, the Postgres store, wire_gen.go, TypeScript types, the agent guide, docs/reference
+make docs                  # the docs site in docs-site/out, and every internal link in docs/ and the site
 make test-postgres CADENZA_TEST_POSTGRES='postgres://postgres:cadenza@localhost:5432/cadenza?sslmode=disable'
 cd client && pnpm -r test     # web and phone tests
 ```
@@ -43,7 +45,8 @@ cd client && pnpm -r test     # web and phone tests
 - The spec is the contract: a new action starts in `internal/spec`, then `make gen`. Only the adapters
   import it; use cases take and return their own types and `internal/adapters/specmap` maps them.
 - Never hand-edit generated files: `wire_gen.go`, `sqlstore/*/db`, `postgres/repo.go`, `api.gen.ts`,
-  `internal/guide/`, `skills/cadenza/SKILL.md`, `docs/cadenza.md`.
+  `internal/guide/`, `skills/cadenza/SKILL.md`, `docs/cadenza.md`, and `docs/reference/` except `limits.md`,
+  `glossary.md` and `server-commands.md`.
 - The CLI never imports server packages.
 - New dead code fails the build; `scripts/deadcode-allow.txt` lists the few exceptions with reasons.
 

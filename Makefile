@@ -1,4 +1,4 @@
-.PHONY: build install clean test test-postgres lint lint-go lint-dead lint-web lint-repo size-baseline fmt gen check bench bench-server web
+.PHONY: build install clean test test-postgres lint lint-go lint-dead lint-web lint-repo size-baseline fmt gen check bench bench-server web docs docs-screenshots
 
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -ldflags "-s -w -X main.Version=$(VERSION)"
@@ -81,6 +81,15 @@ bench:
 # Server benchmarks (docs/benchmarks.md): the quick tier, as CI runs it on a PR.
 bench-server:
 	go run $(GOTAGS) ./cmd/cadenza-bench run
+
+# Build the docs site (docs-site/, a static export in docs-site/out) from
+# docs/, then check every internal link in docs/ and in the built pages.
+docs:
+	cd docs-site && pnpm install --frozen-lockfile && pnpm build && pnpm check-links
+
+# Take the docs' web screenshots again from a seeded Local stack.
+docs-screenshots:
+	./scripts/docs-screenshots.sh
 
 # Build the web app and copy it into the server binary's embedded files.
 # The copy keeps only the .br and .gz of files the build compressed: the

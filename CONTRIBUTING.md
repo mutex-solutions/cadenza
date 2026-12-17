@@ -31,7 +31,7 @@ reads under 25 ms, idle memory under 60 MB, a templated `cadenza post` under 300
 
 To try the whole product the way people run it (Local, self-hosted Public with SSO and email, and the hosted
 shape), start a seeded stack with `scripts/modes/` and run the smoke, Playwright and phone checks against it:
-[docs/testing-modes.md](docs/testing-modes.md).
+[docs/maintainers/testing-modes.md](docs/maintainers/testing-modes.md).
 
 ## How the code is organised
 
@@ -137,11 +137,29 @@ The agent guide and skills are product surface. They are generated from `interna
 change to an agent command, flag, exit code or error text updates the spec and runs `make gen` in the same PR.
 Errors for agents state the cause and the exact fix.
 
+## Docs
+
+The user docs are the Markdown in [docs/](docs/): they read on GitHub and build the docs site at
+<https://cadenza.mutex.solutions/docs> ([docs-site/](docs-site/), Fumadocs, a static export the hosted web app's
+Pages deploy serves under `/docs`). The site has its own pnpm workspace so the client's lint rules stay about the apps.
+
+```sh
+make docs                  # build docs-site/out and check every internal link in docs/ and the built pages
+cd docs-site && pnpm dev   # the site with live reload at http://localhost:3000/docs
+make docs-screenshots      # take docs/images/*.webp again from a seeded Local stack (port 18495)
+```
+
+Pages follow the writing standard in each section's existing pages: a title and description in the frontmatter,
+one task per page, relative `.md` links, and the example values `https://cadenza.example.com`, `t_123`, `q_123` and
+`KQ7-4XM`. The sidebar order is each folder's `meta.json`. A moved page leaves a stub of at most ten lines at its old
+path ("This page moved."), because released binaries and old links print those paths.
+
 ## Generated files
 
 `make gen` regenerates sqlc code (needs [sqlc](https://sqlc.dev)), `postgres/repo.go` and `postgres/events.go` (copied
-from the `sqlite/` ones), the server's wiring (`internal/app/wire_gen.go`), `client/packages/app-transport/src/api.gen.ts` and the agent guide (`internal/guide/cadenza.md`, `SKILL.md` and
-`docs/cadenza.md`). Edit the sources, never the output. CI fails if generated files are stale, and if the guide leaves
+from the `sqlite/` ones), the server's wiring (`internal/app/wire_gen.go`), `client/packages/app-transport/src/api.gen.ts`, the agent guide (`internal/guide/cadenza.md`, `SKILL.md` and
+`docs/cadenza.md`) and the docs' reference pages (`docs/reference/`: the CLI, MCP tools, HTTP API, errors, templates,
+configuration from `internal/app/config_vars.go`, and the agent guide). Edit the sources, never the output. CI fails if generated files are stale, and if the guide leaves
 out an agent command (with each of its flags in its own row), exit code or MCP tool (`internal/spec/commands.go`,
 `mcptools.ToolNames`), or names a command or flag the spec no longer has.
 The installed forms `cadenza setup` writes are pinned by golden files in `internal/cli/testdata/setup`; after
@@ -155,8 +173,9 @@ and unit tests in about 3, and a docs-only change in about one. A change that sl
 - **Only what changed.** The first job (`cadenza-check changes`, rules in
   [internal/devtools/changes](internal/devtools/changes/changes.go)) maps the changed files to areas: `go`
   (lint, race tests, Postgres, S3, the e2e budgets, cross-compiles, govulncheck, the image), `web` (lint,
-  types, tests, build, the image), `android` (the release APK), `e2e` (the phone's Maestro flow) and
-  `macos`. Prose (Markdown other than the generated agent guide and test data), licence files, GitHub's
+  types, tests, build, the image), `android` (the release APK), `e2e` (the phone's Maestro flow),
+  `macos` and `docs` (the docs site's build and link check, for `docs/`, `docs-site/` and the README).
+  Other prose (Markdown other than the generated agent guide and test data), licence files, GitHub's
   templates and the workflows that are not part of CI run only the size and baseline checks. **A file no
   rule knows runs everything** (a new folder, `go.work`, `install.sh`, `deploy/`): add a rule when that is
   too much. A change to CI itself runs everything, and so does every push to main. Files `make gen` writes
