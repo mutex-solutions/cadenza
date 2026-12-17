@@ -1,0 +1,33 @@
+package webapp
+
+import "net/http"
+
+// ContentSecurityPolicy is the policy the web app runs under, wherever it is
+// served: inside the server or on its own origin (the cadenza-web image).
+// sources are the other origins the app loads from and calls: object
+// storage, and in split mode the API. Agent webpages run only inside
+// sandboxed frames.
+func ContentSecurityPolicy(sources []string) string {
+	extra := ""
+	for _, s := range sources {
+		extra += " " + s
+	}
+	return "default-src 'self'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; " +
+		"img-src 'self' data: blob:" + extra + "; media-src 'self' blob:" + extra + "; connect-src 'self'" + extra + "; " +
+		"frame-src 'self' blob: data:; worker-src 'self' blob:; font-src 'self' data:; object-src 'none'; base-uri 'none'; " +
+		"frame-ancestors 'none'; form-action 'self'"
+}
+
+// SetSecurityHeaders sets the headers every web app response carries; csp
+// is empty for responses that set their own policy.
+func SetSecurityHeaders(h http.Header, csp string, hsts bool) {
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Referrer-Policy", "no-referrer")
+	h.Set("X-Frame-Options", "DENY")
+	if csp != "" {
+		h.Set("Content-Security-Policy", csp)
+	}
+	if hsts {
+		h.Set("Strict-Transport-Security", "max-age=31536000")
+	}
+}

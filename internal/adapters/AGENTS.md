@@ -9,7 +9,7 @@ MCP handler); `settings.go` holds what the transport tells clients and the `Serv
 | `mcphttp` | The MCP endpoint at `/mcp`, with the tools from `internal/mcptools` |
 | `specmap` | Converts between `spec` types and the use cases' own types, one file per context |
 | `publicpage` | The script-free pages at `/p/`, `/s/` and `/invites/` for people without the app |
-| `webapp` | The embedded web app (`dist/` is filled by `make web`), served pre-compressed |
+| `webapp` | The embedded web app (`dist/` is filled by `make web`), served pre-compressed; its security headers; `Site`, the app on its own origin for `cmd/cadenza-web` |
 | `observe` | Request ids, one log line and metrics per request, the Prometheus text format |
 
 ## Rules here

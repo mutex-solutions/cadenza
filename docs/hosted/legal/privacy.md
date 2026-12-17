@@ -45,8 +45,7 @@ analytics, advertising or tracking.
 
 | Provider | What for | Where |
 |---|---|---|
-| Cloudflare Pages | Serving the web app | Global edge |
-| [API host provider, TBD] | Running the server and database | [EU region, e.g. Hetzner Falkenstein, or other — decide] |
+| [Cluster host provider, TBD] | Running the web app, the server and the database | [EU region, e.g. Hetzner Falkenstein, or other — decide] |
 | [Cloudflare R2?] | File storage | [region] |
 | [Email provider, TBD] | Sign-in and notification emails | [region] |
 | Expo, Firebase Cloud Messaging, Apple Push Notification service | Phone notifications (with private titles on, no content passes through them) | [regions] |

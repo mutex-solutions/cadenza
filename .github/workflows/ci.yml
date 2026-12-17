@@ -463,6 +463,32 @@ jobs:
         if: failure()
         run: docker logs cadenza
 
+  # The web app image the release pushes as ghcr.io/mutex-solutions/cadenza-web
+  # (web.Dockerfile): built without pushing, then started locked down and
+  # checked (index.html, the SPA fallback, /config.js from the environment).
+  web-image:
+    name: Web app image builds and serves
+    needs: [changes, lint-repo, lint-go, lint-web]
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && (needs.changes.outputs.go == 'true' || needs.changes.outputs.web == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - name: Build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          file: web.Dockerfile
+          load: true
+          tags: cadenza-web:ci
+          cache-from: type=gha,scope=web-image
+          cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,mode=max,scope=web-image' || '' }}
+      - name: Start it and check what it serves
+        run: sh scripts/check-web-image.sh cadenza-web:ci
+
   web:
     name: Web test & build
     needs: [changes, lint-repo, lint-web]
@@ -574,7 +600,7 @@ jobs:
 
   ci-passed:
     name: CI passed
-    needs: [changes, lint-repo, lint-go, lint-web, docs, go-test, go-macos, vulncheck, postgres, s3, keycloak, perf, build, docker, web, web-e2e, android-apk, ios, android-e2e]
+    needs: [changes, lint-repo, lint-go, lint-web, docs, go-test, go-macos, vulncheck, postgres, s3, keycloak, perf, build, docker, web-image, web, web-e2e, android-apk, ios, android-e2e]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

@@ -1,13 +1,14 @@
 # Hosted service runbook
 
 For whoever is on call for cadenza.mutex.solutions. The setup is in
-[deploy/hosted](../../deploy/hosted/README.md). Commands below run in `deploy/hosted` on the API VM.
+[deploy/hosted](../../deploy/hosted/README.md); it runs on the Kubernetes cluster, deployed by Argo CD from the
+infrastructure repository, which names the namespace and workloads (`<ns>`, `<api>` and `<web>` below).
 
 Useful at any time:
 
 ```sh
-docker compose ps
-docker compose logs --since 30m cadenza | grep -v '"level":"DEBUG"'
+kubectl -n <ns> get pods
+kubectl -n <ns> logs deploy/<api> --since=30m | grep -v '"level":"DEBUG"'
 curl -fsS https://cadenza-api.mutex.solutions/healthz
 curl -fsS -H "Authorization: Bearer $(cat /etc/prometheus/cadenza-metrics-token)" https://cadenza-api.mutex.solutions/metrics
 ```
@@ -20,17 +21,18 @@ Every error answer carries a `request_id`; search the log for it.
 
 Prometheus can't scrape the API or `/healthz` doesn't answer.
 
-1. `curl -v https://cadenza-api.mutex.solutions/healthz` from outside. DNS, TLS or the VM itself?
-2. On the VM: `docker compose ps`. If `cadenza` is restarting, read `docker compose logs --tail 100 cadenza`.
-3. "another Cadenza server is using this database": a second server holds the lock (an overlapping deploy, a
-   stray `docker run`, a Fly machine you didn't expect). Stop the extra one; the right one then starts.
-4. Caddy down or certificate errors: `docker compose logs caddy`.
+1. `curl -v https://cadenza-api.mutex.solutions/healthz` from outside. DNS, TLS, the ingress or the pod?
+2. `kubectl -n <ns> get pods`. If the API pod is restarting, read `kubectl -n <ns> logs deploy/<api> --previous --tail=100`.
+3. "another Cadenza server is using this database": a second server holds the lock (an overlapping rollout, more
+   than one replica, a stray container). Stop the extra one; the right one then starts.
+4. Ingress or certificate errors: the ingress controller's and the certificate manager's logs.
 5. Post on the status page if it lasts more than 5 minutes.
 
 ### WebAppDown
 
-The web app on Cloudflare Pages doesn't answer. Check the Cloudflare status page and the Pages project's
-deployments; roll back to the previous deployment in the Pages dashboard if the last one is broken.
+The web app doesn't answer. `kubectl -n <ns> get pods` and `kubectl -n <ns> logs deploy/<web>`: a web pod that
+exits at start names the bad setting (usually `CADENZA_API_URL`). If the last rollout broke it, pin the web image
+to the previous tag (see [Rollback](#rollback)).
 
 ### HealthzFailing
 
@@ -50,7 +52,7 @@ log. Usually the database or storage (see HealthzFailing); if it started with a 
 ### SlowRequests
 
 p95 over 1 s for 10 minutes (live streams and waits excluded). Check the per-route histogram, database connection
-waits (DBPoolSaturated) and the VM's CPU and memory. A sudden jump after a deploy: roll back and file an issue with
+waits (DBPoolSaturated) and the API pod's CPU and memory. A sudden jump after a deploy: roll back and file an issue with
 the benchmark comparison.
 
 ### Panics
@@ -68,7 +70,7 @@ limit was lowered.
 
 Committed changes aren't reaching apps and agents (`cadenza_bus_lag_events` over 1000 for 5 minutes). Check
 `cadenza_bus_held_events` and `cadenza_bus_open_batches`: a write that never ends holds everything after it. If it
-doesn't recover, restart the server with `./deploy.sh <current tag>`; apps catch up from the change log.
+doesn't recover, restart the server (`kubectl -n <ns> rollout restart deploy/<api>`); apps catch up from the change log.
 
 ### ReportWaiting
 
@@ -107,25 +109,16 @@ a counter-notice and the waiting period), `close` (done, nothing more to do).
 
 ## Deploy
 
-Normally the [Deploy to hosted](../maintainers/deploying-hosted.md) workflow runs after a successful release (or by hand with
-a tag): preflight, API first, then the web app. On the VM directly:
-
-```sh
-./deploy.sh v0.2.5
-```
-
-It stops the running server, starts the new one and waits for `/healthz`. Never start a new server next to the old
-one: only one server may use the database (advisory lock), so the new one would refuse to start. `deploy.sh`
-updates only the `cadenza` service (`--no-deps`): on a fresh VM bring the stack up once with `docker compose up -d`
-so Caddy is running, before using `deploy.sh` for version deploys. The web app deploys after the API
-(`pages/build.sh`, then `wrangler pages deploy`); the API goes first because the web app gets its API address from
-`/config.js`, and web and API are kept compatible across one release.
+A release tag publishes both images; Argo CD Image Updater picks up the new tag and Argo CD rolls it out
+([deploying hosted](../maintainers/deploying-hosted.md)). The API is one replica with the `Recreate` strategy: the
+old server stops before the new one starts. Never start a new server next to the old one: only one server may use
+the database (advisory lock), so the new one would refuse to start. The web image and the API update
+independently; each release keeps them compatible one release apart.
 
 ## Rollback
 
-Run **Deploy to hosted** by hand with the previously deployed release tag (or on the VM, `./deploy.sh <previous-tag>`
-and then rebuild and deploy the web app at that tag). The workflow deploys the API first and then the web app at
-the same tag.
+Pin both images to the previous release tag in the infrastructure repository and let Argo CD sync (pause Image
+Updater for them until a fix is released).
 
 **Do not assume migrations only add.** Migration 0020 moves account email addresses out of `email` into
 `pending_email`, so a previous release that reads `email` would see accounts without addresses. Before rolling
@@ -134,11 +127,12 @@ the database backup taken before the deploy; when in doubt, restore the pre-depl
 
 ## Restore drill (monthly)
 
-1. Take a backup inside the running container and copy the archive out of the compose project's volume (Compose
-   prefixes the volume name, e.g. `hosted_cadenza-data`, so `-v cadenza-data` does not name it):
+1. Take a backup with the release's server image and the API's database and R2 settings (`backup` is safe while
+   the server runs). The image has no shell or `tar`, so `kubectl cp` cannot copy out of the API pod; run it as a
+   one-off job in the cluster writing to a volume you can read, or from a machine that reaches the database:
    ```sh
-   docker compose exec cadenza /cadenza-server backup /data/drill.tar.gz
-   docker compose cp cadenza:/data/drill.tar.gz ./drill.tar.gz
+   docker run --rm --env-file <the API's settings> -v "$PWD:/out" \
+     ghcr.io/mutex-solutions/cadenza:<tag> backup /out/drill.tar.gz
    ```
 2. Create a **new, empty scratch database** (never production or a second schema in it) and restore from the copied
    file with the same image and only scratch settings (clear `CADENZA_*` from the environment; pass an explicit

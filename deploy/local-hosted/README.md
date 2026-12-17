@@ -5,11 +5,11 @@ locally, with real HTTPS:
 
 | Part | Here | Hosted |
 |---|---|---|
-| Web app (static files, reads `/config.js`) | `https://app.cadenza.localhost` (Caddy) | `https://cadenza.mutex.solutions` (Cloudflare Pages) |
-| API, `/mcp`, `/healthz`, `/metrics` | `https://api.cadenza.localhost` (the server, split mode) | `https://cadenza-api.mutex.solutions` |
+| Web app (the `cadenza-web` image, reads `CADENZA_API_URL`) | `https://app.cadenza.localhost` | `https://cadenza.mutex.solutions` |
+| API, `/mcp`, `/healthz`, `/metrics` (the server image, split mode) | `https://api.cadenza.localhost` | `https://cadenza-api.mutex.solutions` |
 | Database | Postgres 18 container | managed Postgres |
 | Files | the server's disk (trial storage) | Cloudflare R2 |
-| Certificates | Caddy's own local CA | public ACME |
+| TLS in front of both | Caddy, with its own local CA | the cluster's ingress, public ACME |
 
 ## Why `app.` and `api.cadenza.localhost`
 
@@ -23,7 +23,7 @@ ADR-0020. `app.cadenza.localhost` and `api.cadenza.localhost` share the site `ca
 
 ```sh
 cd deploy/local-hosted
-docker compose up -d --build        # builds the server and the web app; a few minutes the first time
+docker compose up -d --build        # builds both images from this checkout; a few minutes the first time
 ./trust-ca.sh                       # copies Caddy's root CA out and prints how to trust it
 ```
 
@@ -33,8 +33,8 @@ Then open <https://app.cadenza.localhost> and set up the owner account (the term
 - Browsers and systemd-resolved send every `*.localhost` name to your own machine. If curl or your OS resolver
   doesn't, add `127.0.0.1 app.cadenza.localhost api.cadenza.localhost` to `/etc/hosts`.
 - Port 443 taken? `CADENZA_HTTPS_PORT=8443 CADENZA_HTTPS_PORT_SUFFIX=:8443 docker compose up -d --build`, and use
-  `https://app.cadenza.localhost:8443`. The suffix is needed because the origins (allowed by CORS, written into
-  `config.js` and the page's security policy) then carry the port.
+  `https://app.cadenza.localhost:8443`. The suffix is needed because the origins (allowed by CORS, served as
+  `/config.js` and in the page's security policy) then carry the port.
 
 ## What to try
 
@@ -66,7 +66,7 @@ API=https://api.cadenza.localhost
   ```sh
   docker compose run --rm --no-deps cadenza    # "another Cadenza server is using this database"
   ```
-  This is why deploys stop the old server first (`deploy/hosted/deploy.sh`).
+  This is why the hosted API runs one replica that stops before the next starts (`Recreate`).
 - **Deploy and rollback.** `docker compose up -d --build cadenza` stops the old container before starting the new
   one; the web app reconnects by itself.
 

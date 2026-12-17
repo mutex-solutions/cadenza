@@ -1,7 +1,7 @@
 #!/bin/sh
 # Checks that a release workflow's tag is a real tag ref in this repository and,
 # when given, resolves through annotated tags to the expected commit. Used by
-# deploy-hosted and the Android release workflows before they trust a
+# the Android and iOS release workflows before they trust a
 # workflow_run's head_branch.
 #
 #   TAG=v0.2.4 EXPECTED_SHA=<commit> sh scripts/check-release-tag.sh

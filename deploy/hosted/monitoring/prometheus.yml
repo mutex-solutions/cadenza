@@ -21,7 +21,7 @@ scrape_configs:
     static_configs: [{targets: ["cadenza-api.mutex.solutions"]}]
 
   # Outside checks: the API's /healthz (200 only when the database and storage
-  # work) and the web app on Cloudflare Pages.
+  # work) and the web app (the cadenza-web image).
   - job_name: blackbox
     metrics_path: /probe
     params: {module: [http_2xx]}

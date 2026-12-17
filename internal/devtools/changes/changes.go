@@ -78,7 +78,7 @@ var rules = []rule{
 	{generated, []Area{Go}},
 	{docs, []Area{Docs}},
 	{regexp.MustCompile(`^scripts/|^Makefile$`), []Area{Go}},
-	{regexp.MustCompile(`^Dockerfile$|^\.dockerignore$`), []Area{Go, Web}},
+	{regexp.MustCompile(`^(web\.)?Dockerfile$|^\.dockerignore$`), []Area{Go, Web}},
 	{regexp.MustCompile(`^client/|^Makefile$`), []Area{Web}},
 	// The phone app, the packages it uses, and the workspace files at the
 	// root of client/ (lockfile, Node version, shared configs, budgets).

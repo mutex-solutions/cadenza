@@ -71,6 +71,7 @@ sub-directories except tests; breaking one fails `make lint` with the reason and
 | `internal/infrastructure/…` | use cases (to implement their ports), `domain`, `kernel`, `pkg`, SDKs | `spec`, adapters, `internal/app`, the CLI, `testkit` | `infrastructure` |
 | `internal/app` (composition root) | every server layer | the CLI, `testkit` | `app` |
 | `internal/bench/…`, `cmd/cadenza-bench` (server benchmarks) | use cases, infrastructure, `internal/app`, `spec`, `kernel` | `testkit`, the CLI; and nothing else imports them | `bench`, `no-bench-in-product` |
+| `cmd/cadenza-web` (the web app image's program) | the standard library, `internal/adapters/webapp` | anything else | `web-image` |
 | `internal/cli`, `internal/mcptools`, `cmd/cadenza` (run on agent machines) | `spec`, `kernel`, the pure rules, `guide`, `mcptools`, SDKs | `internal/app`, any server layer, `testkit` | `agent-side` |
 
 - A use case declares the interface it needs in its `ports.go` (consumer side); infrastructure implements it.

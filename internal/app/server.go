@@ -130,31 +130,19 @@ func assemble(p parts) *Server {
 func (s *Server) secure(next http.Handler) http.Handler {
 	csp := s.contentSecurityPolicy()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		h := w.Header()
-		h.Set("X-Content-Type-Options", "nosniff")
-		h.Set("Referrer-Policy", "no-referrer")
-		h.Set("X-Frame-Options", "DENY")
-		if !strings.HasPrefix(r.URL.Path, diskblob.PathPrefix) {
-			h.Set("Content-Security-Policy", csp)
+		policy := csp
+		if strings.HasPrefix(r.URL.Path, diskblob.PathPrefix) {
+			policy = "" // files on disk set their own
 		}
-		if s.cfg.Secure() {
-			h.Set("Strict-Transport-Security", "max-age=31536000")
-		}
+		webapp.SetSecurityHeaders(w.Header(), policy, s.cfg.Secure())
 		next.ServeHTTP(w, r)
 	})
 }
 
-// contentSecurityPolicy lets the app load files from object storage and run
-// agent webpages only inside sandboxed frames.
+// contentSecurityPolicy lets the app load files from object storage; the
+// policy itself is the web app's (webapp.ContentSecurityPolicy).
 func (s *Server) contentSecurityPolicy() string {
-	storage := ""
-	for _, o := range s.cfg.storageOrigins() {
-		storage += " " + o
-	}
-	return "default-src 'self'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; " +
-		"img-src 'self' data: blob:" + storage + "; media-src 'self' blob:" + storage + "; connect-src 'self'" + storage + "; " +
-		"frame-src 'self' blob: data:; worker-src 'self' blob:; font-src 'self' data:; object-src 'none'; base-uri 'none'; " +
-		"frame-ancestors 'none'; form-action 'self'"
+	return webapp.ContentSecurityPolicy(s.cfg.storageOrigins())
 }
 
 // Handler is the server's HTTP handler (for tests).
