@@ -28,7 +28,7 @@ func requireAll(t *testing.T, name, text string, wants ...string) {
 // Release-chain hardening: release-triggered workflows validate the tag from
 // a default-branch checkout and never re-resolve a tag for a checkout.
 func TestReleaseWorkflowsValidateTheirTags(t *testing.T) {
-	names := []string{"deploy-hosted.yml", "android-release.yml", "android-firebase.yml", "android-play.yml", "ios-testflight.yml"}
+	names := []string{"android-release.yml", "android-firebase.yml", "android-play.yml", "ios-testflight.yml"}
 	for _, name := range names {
 		text := readWorkflow(t, name)
 		requireAll(t, name, text, "scripts/check-release-tag.sh", "EXPECTED_SHA")
@@ -41,8 +41,6 @@ func TestReleaseWorkflowsValidateTheirTags(t *testing.T) {
 }
 
 func TestLaterReleaseJobsUseVerifiedCommit(t *testing.T) {
-	requireAll(t, "deploy-hosted.yml", readWorkflow(t, "deploy-hosted.yml"),
-		"outputs:\n      sha: ${{ steps.tag.outputs.sha }}", "id: tag", "ref: ${{ needs.preflight.outputs.sha }}")
 	requireAll(t, "android-release.yml", readWorkflow(t, "android-release.yml"),
 		"outputs:\n      sha: ${{ steps.tag.outputs.sha }}", "id: tag", "sha: ${{ needs.preflight.outputs.sha }}")
 	requireAll(t, "android.yml", readWorkflow(t, "android.yml"), "ref: ${{ inputs.sha || github.ref }}")

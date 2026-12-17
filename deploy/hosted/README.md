@@ -10,78 +10,104 @@ self-hoster who wants the same shape can copy it.
 
 ## The shape (ADR-0020, split)
 
-| Part | Where | Address |
+| Part | Image | Address |
 |---|---|---|
-| Web app | Cloudflare Pages, static, at the edge | `https://cadenza.mutex.solutions` |
-| API, `/mcp`, `/healthz`, `/metrics` | one server process on one VM (or one Fly machine) | `https://cadenza-api.mutex.solutions` |
+| Web app | `ghcr.io/mutex-solutions/cadenza-web:<tag>` | `https://cadenza.mutex.solutions` |
+| API, `/mcp`, `/p/`, `/s/`, `/healthz`, `/metrics` | `ghcr.io/mutex-solutions/cadenza:<tag>` | `https://cadenza-api.mutex.solutions` |
 | Database | Postgres (managed, with point-in-time recovery) | private network / TLS |
 | Files | Cloudflare R2 (S3-compatible) | signed links, straight to apps and agents |
 
 - Both hostnames share the parent `mutex.solutions`, so browsers treat them as the same site: the sign-in
   cookie stays HttpOnly, Secure and SameSite, and the API accepts browser calls only from the web origin
   (`CADENZA_WEB_URL`, plus any `CADENZA_CORS_ORIGINS`).
-- The web build is the same everywhere. It reads its API address from `/config.js` when it starts;
-  `pages/build.sh` writes that file for Pages.
+- The web image is the same build everywhere. It reads the API's address from `CADENZA_API_URL` when the
+  container starts and hands it to the app as `/config.js`; nothing about the API is baked into the image.
 - The CLI, phone apps and agents use the API address (`CADENZA_PUBLIC_URL`).
+- Passkeys belong to the web app's host: their relying party ID is `cadenza.mutex.solutions` (the host of
+  `CADENZA_WEB_URL`), the address people see, and the one the phone apps' `webcredentials:` names. So
+  `CADENZA_WEB_URL` must not change after launch (every passkey would stop working), and the web host must serve
+  the `.well-known` files (the web image does, from the phone app settings below).
+
+## Images, and where deployment lives
+
+The release workflow (`.github/workflows/release.yml`) builds and pushes both images **on release tags only**
+(`v*`), never on pushes to `main`. Each gets the release tag (`v0.2.5`); stable `vX.Y.Z` tags also move `latest`,
+prereleases do not. Both are `linux/amd64` for now.
+
+Production runs on a Kubernetes cluster deployed by Argo CD from a **separate infrastructure repository**. This
+repository holds no Kubernetes manifests and no deploy scripts for it: its only job is to publish the two images.
+Argo CD Image Updater follows the semver release tags of both images. What those manifests must respect:
+
+- **One API replica, never overlapping.** Live updates are put in order inside the server process, so only one
+  server may use the database. The server holds a Postgres advisory lock while it runs; a second one refuses to
+  start. Use `replicas: 1` and the `Recreate` strategy (stop the old pod, then start the new one): a few seconds of
+  downtime, and the apps reconnect and catch up on their own. No blue-green, canary or rolling overlap.
+- **The API needs a writable `/data`** (an `emptyDir` is enough with Postgres and R2: it holds the console key).
+  It listens on `:8080`, runs as user 65532, and answers `/healthz` for probes.
+- **Live updates are long-lived responses** (server-sent events): the ingress in front of the API must not buffer
+  them and must allow idle connections of several minutes.
+- **The web image** listens on `:8080`, runs as user 65532 with no capabilities, writes nothing (a read-only root
+  file system works), and answers `/healthz` for probes. Any number of replicas.
+- **Keep versions compatible one release apart.** The two images update independently; the web app at release N
+  must work against the API at N-1 and N+1 for the minutes between the two rollouts.
+
+To try the whole shape on one machine first, with the same two images, use [deploy/local-hosted](../local-hosted/README.md).
+
+### The web image's settings
+
+| Variable | Required | What it does |
+|---|---|---|
+| `CADENZA_API_URL` | yes | The API's origin (`https://…`, no path). Written into `/config.js` for the app, added to the page's security policy, and where `/p/`, `/s/`, `/invites/` and `/invite/` on the web host are redirected (those pages, and their takedowns, live on the API host). The container refuses to start without a valid origin. |
+| `CADENZA_FILES_URL` | with R2 | Origins the app loads files from (the R2 endpoint), comma-separated; `https://*.<host>` covers virtual-host style buckets. Added to the security policy's `img-src`, `media-src` and `connect-src`. |
+| `CADENZA_ANDROID_APP_ID`, `CADENZA_ANDROID_CERT_SHA256`, `CADENZA_APPLE_APP_ID` | for the phone apps | The same values as the API's: the web host serves `/.well-known/assetlinks.json` and `/.well-known/apple-app-site-association`, so links on `cadenza.mutex.solutions` open the apps. |
+| `CADENZA_ADDR` | no | Where to listen; default `:8080`. |
+
+It sends the same security headers as the server sends with its built-in web app (Content-Security-Policy,
+`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, HSTS), caches hashed assets for a year and
+revalidates `index.html`, `/config.js` and the service worker on every load.
+
+### The API image's settings
+
+[`cadenza.env.example`](cadenza.env.example) lists the hosted API's environment, with every value that must come
+from the secrets store marked `CHANGE`; [the configuration reference](../../docs/reference/configuration.md) has
+every variable. The ones the split shape depends on: `CADENZA_PUBLIC_URL` (the API's address),
+`CADENZA_WEB_URL` (the web app's), `CADENZA_MODE=public`, `CADENZA_DATABASE`, the `CADENZA_S3_*` settings for
+R2, `CADENZA_SMTP_URL` and `CADENZA_SMTP_FROM`, `CADENZA_METRICS_TOKEN`, `CADENZA_TRUSTED_PROXIES` (the ingress)
+and the legal links.
 
 ## Files here
 
 | File | What it is |
 |---|---|
-| `compose.yml`, `Caddyfile`, `cadenza.env.example` | The API on a VM: the server, Caddy for TLS, optional Postgres (`compose.db.yml`, `--profile db`). |
-| `deploy.sh` | Deploys a version: stops the old server, starts the new one, waits for `/healthz`. |
-| `fly.toml` | The same API on Fly.io instead of a VM. |
-| `pages/build.sh`, `pages/_headers` | Builds the web app for Pages with its API address and security headers. |
+| `cadenza.env.example` | The hosted API's environment, for the infrastructure repository to set. |
 | `monitoring/` | Prometheus scrape config, alert rules, blackbox probes, an Alertmanager example. |
 
 The on-call runbook is [docs/hosted/runbook.md](../../docs/hosted/runbook.md); the legal drafts are in
-[docs/hosted/legal/](../../docs/hosted/legal/). To try the whole shape on one machine first, use
-[deploy/local-hosted](../local-hosted/README.md).
+[docs/hosted/legal/](../../docs/hosted/legal/). How a release reaches production is in
+[docs/maintainers/deploying-hosted.md](../../docs/maintainers/deploying-hosted.md).
 
-Deploys can run from CI after a successful release or by hand with a tag: see
-[docs/maintainers/deploying-hosted.md](../../docs/maintainers/deploying-hosted.md) for the workflow and the secrets and variables it needs.
+## If the API ever needs several instances
 
-## One server per database: deploys stop the old one first
-
-Live updates are put in order inside the server process, so only one server may use the database. The server
-holds a Postgres advisory lock while it runs (PR #32); a second one refuses to start. So:
-
-- **Stop the old process, then start the new one.** `deploy.sh` does exactly that. A few seconds of downtime; the
-  apps reconnect and catch up on their own.
-- No blue-green, canary or overlapping rolling deploys; never run two API machines. On Fly, keep one machine and
-  the `rolling` strategy in `fly.toml`.
-- `cadenza-server backup` is safe while the server runs; `restore` and `owner reset-password` need it stopped.
-
-If the service ever needs several API instances, event ordering has to move into the database first (a
-high-water mark from `pg_current_xact_id` bounded by `pg_snapshot_xmin`, plus LISTEN/NOTIFY to wake streams
-on every instance). That is a code change, not a deploy setting.
+Event ordering has to move into the database first (a high-water mark from `pg_current_xact_id` bounded by
+`pg_snapshot_xmin`, plus LISTEN/NOTIFY to wake streams on every instance). That is a code change, not a deploy
+setting.
 
 ## Launch, step by step
 
-1. **DNS and TLS.** `cadenza-api.mutex.solutions` → the API VM (A/AAAA, "DNS only", or proxied with Full (strict)
-   TLS). `cadenza.mutex.solutions` → the Pages project (custom domain).
+1. **DNS and TLS.** `cadenza.mutex.solutions` and `cadenza-api.mutex.solutions` → the cluster's ingress, with
+   certificates for both.
 2. **Postgres.** Create the `cadenza` database and user; note the URL with `sslmode=require`. Turn on daily
-   backups and point-in-time recovery. To run Postgres on the same VM instead, use the optional `compose.db.yml`
-   layer (it requires `POSTGRES_PASSWORD`; see its header and `cadenza.env.example`).
+   backups and point-in-time recovery.
 3. **R2.** Create the `cadenza` bucket and an API token limited to it. Add a CORS rule:
    origins `https://cadenza.mutex.solutions`; methods `GET, PUT, HEAD`; headers `content-type,
    x-amz-checksum-sha256, x-amz-meta-upload-id`; expose `ETag`; max age 3600.
-4. **API VM.** Install Docker. Copy this folder, `cp cadenza.env.example cadenza.env`, fill every `CHANGE`,
-   `chmod 600 cadenza.env` (the example sets `CADENZA_MODE=public`; keep it). `cadenza.env.example` sets
-   `CADENZA_TRUSTED_PROXIES` to Caddy's fixed address on the compose network (`172.30.0.2/32`); keep it in
-   step with `compose.yml` so rate limits and the security log see real clients instead of Caddy. Managed
-   Postgres needs no `POSTGRES_PASSWORD`. To run Postgres on the same VM instead, use the optional
-   `compose.db.yml` layer (`POSTGRES_PASSWORD=... docker compose -f compose.yml -f compose.db.yml --profile db up -d`);
-   it requires `POSTGRES_PASSWORD`, as its header and `cadenza.env.example` say. On a fresh VM, bring the stack
-   up once with `docker compose up -d` so **Caddy** (TLS/reverse proxy) and an initial API container start:
-   `./deploy.sh` only restarts `cadenza` with `--no-deps` and does not start Caddy. Then deploy a real release
-   tag with `./deploy.sh <tag>`. On Fly.io, also add the app's ingress IPv4 from `fly ips list` to
-   `CADENZA_TRUSTED_PROXIES` (see `fly.toml`).
-5. **Web app.** `CADENZA_API_URL=https://cadenza-api.mutex.solutions CADENZA_FILES_URL=<R2 endpoint>
-   deploy/hosted/pages/build.sh`, then `wrangler pages deploy client/apps/web/dist --project-name cadenza`.
-6. **First account.** Read the setup token on the API host (`docker compose logs cadenza | grep -o 'cz_setup_[A-Za-z0-9_-]*'`),
-   open `https://cadenza.mutex.solutions`, set up the owner account (paste the token, accept the terms), and
-   confirm Public mode (`CADENZA_MODE=public` from `cadenza.env` locks it).
+4. **Secrets and settings.** Put the API's environment (`cadenza.env.example`) and the web image's
+   (`CADENZA_API_URL=https://cadenza-api.mutex.solutions`, `CADENZA_FILES_URL=<R2 endpoint>`, the phone app
+   ids) into the infrastructure repository and its secrets store.
+5. **Deploy** a release tag through Argo CD (Image Updater picks up the newest semver tag of each image).
+6. **First account.** Read the setup token in the API's log (`cz_setup_…`), open `https://cadenza.mutex.solutions`,
+   set up the owner account (paste the token, accept the terms), and confirm Public mode (`CADENZA_MODE=public`
+   locks it).
 7. **Monitoring.** Put `monitoring/` on the monitoring host with the metrics token in
    `/etc/prometheus/cadenza-metrics-token`; route Alertmanager to the pager. Point the status page's checks at
    `https://cadenza-api.mutex.solutions/healthz` and `https://cadenza.mutex.solutions/`.
@@ -112,19 +138,18 @@ are shown for reference and are not enforced as account quotas.
   `content reported` warning and raises `cadenza_reports_open`; the `ReportWaiting` alert opens a ticket if one
   waits a day. Decisions, counter-notices and the 10-business-day wait are in the runbook.
 - **Takedown:** disabling a report makes its address, and everything under it, answer `451` on the API host,
-  with a link to the counter-notice form. Public pages (`/p/`, `/s/`) are served by the API host; if they are
-  ever served from the web domain, Pages must send those paths to the API so the `451` applies.
+  with a link to the counter-notice form. Public pages (`/p/`, `/s/`) are served by the API host; the web image
+  redirects those paths to the API, so the `451` applies to links on either host.
 - **Rate limits** on every call that needs no sign-in, and quotas per account (above).
 - **Repeat infringers:** look up earlier reports for the same account in `GET /v1/reports` before deciding;
   account suspension exists today (Settings → Accounts); permanent account deletion is not implemented yet.
 
 ## What the infra teammate must provide
 
-- **Cloudflare:** the account, a Pages project named `cadenza` with the custom domain, DNS for
-  `mutex.solutions`, and an API token for `wrangler pages deploy` (CI secret).
-- **API host:** a VM (1–2 vCPU, 2 GB RAM, Docker, SSH for deploys, in the chosen data location) or a Fly.io
-  organisation with one machine and a volume.
-- **Postgres:** managed (or self-run on the VM) Postgres 18 with daily backups, point-in-time recovery and a
+- **Cloudflare:** the account, DNS for `mutex.solutions` and R2.
+- **Cluster:** the Kubernetes cluster, Argo CD with Image Updater, and the infrastructure repository holding the
+  manifests (API: 1–2 vCPU, 2 GB RAM, one replica; web: small), in the chosen data location.
+- **Postgres:** managed (or self-run in the cluster) Postgres 18 with daily backups, point-in-time recovery and a
   tested restore; the connection URL.
 - **R2:** the bucket, a scoped access key and secret, the account endpoint, and the CORS rule above.
 - **Email:** an SMTP or email-API provider with SPF/DKIM/DMARC for `mutex.solutions`, set as `CADENZA_SMTP_URL`
@@ -136,10 +161,8 @@ are shown for reference and are not enforced as account quotas.
   URLs above.
 - **Support:** a support mailbox (`support@mutex.solutions`) and who answers it.
 - **Takedown:** a designated DMCA agent registered with the US Copyright Office, and an abuse mailbox.
-- **Secrets:** a secrets store for the database URL, R2 keys, metrics token, push credentials and the Cloudflare
-  token (1Password, Vault, Fly secrets, or SOPS in the infra repo). Never in this repository. For deploys from CI,
-  add the GitHub `hosted` environment secrets and variables listed in
-  [docs/maintainers/deploying-hosted.md](../../docs/maintainers/deploying-hosted.md).
+- **Secrets:** a secrets store for the database URL, R2 keys, metrics token and push credentials (Vault, SOPS or
+  sealed secrets in the infra repo). Never in this repository.
 - **Push (optional at launch):** the Expo access token / Firebase service account, and APNs via the push relay.
 
 ## Launch checklist
@@ -150,7 +173,7 @@ are shown for reference and are not enforced as account quotas.
 - [ ] Uploads and file views work from the web app (R2 CORS) and from the CLI.
 - [ ] `/metrics` answers with the token and `401` without it; Prometheus shows targets up; a test alert reaches the
       pager.
-- [ ] `deploy.sh` with the next tag and back again (rollback) both end healthy; a second server refuses to start.
+- [ ] Deploying the next tag and back again (rollback) both end healthy; a second API server refuses to start.
 - [ ] A backup restored into a scratch database (restore drill in the runbook).
 - [ ] Terms, privacy policy, DPA and takedown policy reviewed by a lawyer and published; sign-up records the terms
       version.

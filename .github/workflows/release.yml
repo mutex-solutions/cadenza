@@ -105,16 +105,24 @@ jobs:
       - name: Choose the image tags
         id: image
         run: |
-          tags="ghcr.io/mutex-solutions/cadenza:${GITHUB_REF_NAME}"
+          # The server image and the web app image get the same tags.
           # Only stable vX.Y.Z tags move latest; prereleases stay pinned to their tag.
+          stable=false
           if printf '%s' "$GITHUB_REF_NAME" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
-            tags="$tags"$'\n'"ghcr.io/mutex-solutions/cadenza:latest"
+            stable=true
           fi
-          {
-            echo "tags<<EOF"
-            echo "$tags"
-            echo "EOF"
-          } >> "$GITHUB_OUTPUT"
+          for image in cadenza cadenza-web; do
+            tags="ghcr.io/mutex-solutions/$image:${GITHUB_REF_NAME}"
+            if [ "$stable" = true ]; then
+              tags="$tags"$'\n'"ghcr.io/mutex-solutions/$image:latest"
+            fi
+            name=$([ "$image" = cadenza ] && echo tags || echo web_tags)
+            {
+              echo "$name<<EOF"
+              echo "$tags"
+              echo "EOF"
+            } >> "$GITHUB_OUTPUT"
+          done
 
       - name: Build and push the server image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
@@ -126,6 +134,18 @@ jobs:
           platforms: linux/amd64
           build-args: VERSION=${{ github.ref_name }}
           tags: ${{ steps.image.outputs.tags }}
+
+      # The web app alone, for serving it on its own origin (ADR-0020,
+      # split; deploy/hosted/README.md). Same platforms as the server image.
+      - name: Build and push the web app image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          file: web.Dockerfile
+          push: true
+          platforms: linux/amd64
+          build-args: VERSION=${{ github.ref_name }}
+          tags: ${{ steps.image.outputs.web_tags }}
 
       - name: Update Homebrew tap
         env:

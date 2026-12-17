@@ -41,6 +41,7 @@ func TestFor(t *testing.T) {
 		{"phone e2e script", []string{"scripts/android-e2e.sh"}, Set{Go: true, Android: true, E2E: true}},
 		{"phone workflow", []string{".github/workflows/android-e2e.yml"}, Set{Android: true, E2E: true}},
 		{"image", []string{"Dockerfile"}, Set{Go: true, Web: true}},
+		{"web image", []string{"web.Dockerfile"}, Set{Go: true, Web: true}},
 		{"Makefile", []string{"Makefile"}, Set{Go: true, Web: true}},
 		{"CI itself", []string{".github/workflows/ci.yml"}, All()},
 		{"CI helpers", []string{"internal/devtools/changes/changes.go"}, All()},

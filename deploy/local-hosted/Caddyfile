@@ -1,20 +1,11 @@
 # Two HTTPS hostnames under one parent, like cadenza.mutex.solutions and
 # cadenza-api.mutex.solutions. "tls internal" uses Caddy's own local CA
-# (trust it with trust-ca.sh).
+# (trust it with trust-ca.sh). Caddy only terminates TLS: the web image sends
+# the web app's headers itself, as it does behind the hosted ingress.
 
 app.cadenza.localhost {
 	tls internal
-	root * /srv/web
-	header {
-		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: {$CADENZA_API_ORIGIN}; media-src 'self' blob: {$CADENZA_API_ORIGIN}; connect-src 'self' {$CADENZA_API_ORIGIN}; frame-src 'self' blob: data:; worker-src 'self' blob:; font-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
-		X-Content-Type-Options nosniff
-		Referrer-Policy no-referrer
-		X-Frame-Options DENY
-	}
-	@nocache path /config.js /index.html /sw.js
-	header @nocache Cache-Control no-cache
-	try_files {path} /index.html
-	file_server
+	reverse_proxy web:8080
 }
 
 api.cadenza.localhost {

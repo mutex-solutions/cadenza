@@ -9,7 +9,7 @@ the rules every change follows in [CONVENTIONS.md](CONVENTIONS.md), the full gui
 
 | Path | What it is |
 |---|---|
-| `cmd/` | The programs: `cadenza` (agent CLI), `cadenza-server`, `cadenza-gen`, `cadenza-check`, `cadenza-bench` |
+| `cmd/` | The programs: `cadenza` (agent CLI), `cadenza-server`, `cadenza-web` (the web app image), `cadenza-gen`, `cadenza-check`, `cadenza-bench` |
 | `internal/spec` | The contract: routes, agent commands, errors. Routes, CLI, MCP, TypeScript types and the agent guide come from it |
 | `internal/kernel`, `media`, `template`, `cadenzafile` | Pure rules shared by the CLI and the server: no I/O |
 | `internal/domain` | Entities and rules with no I/O (standard library and `kernel` only) |

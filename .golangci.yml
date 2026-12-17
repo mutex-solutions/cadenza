@@ -205,6 +205,14 @@ linters:
               desc: the server never imports the CLI; use the pure packages
             - pkg: github.com/mutex-solutions/cadenza/internal/cli/
               desc: the server never imports the CLI's subpackages; use the pure packages
+        web-image:
+          # The cadenza-web image's program serves the embedded web app and
+          # nothing else: no server layer, so the image stays small.
+          list-mode: strict
+          files: ["**/cmd/cadenza-web/**", "!$test"]
+          allow:
+            - $gostd
+            - github.com/mutex-solutions/cadenza/internal/adapters/webapp
         bench:
           # The benchmarks (internal/bench, cmd/cadenza-bench) build the data
           # set through the contexts and run the server in process. They never

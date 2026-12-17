@@ -1,7 +1,8 @@
-# A rehearsal of the hosted shape on one machine (see README.md):
-#   web app  https://app.cadenza.localhost   (static files, like Cloudflare Pages)
-#   API      https://api.cadenza.localhost   (the server, split mode)
-#   Postgres, and Caddy's own local CA for HTTPS.
+# A rehearsal of the hosted shape on one machine (see README.md), with the
+# same two images a release publishes:
+#   web app  https://app.cadenza.localhost   (the cadenza-web image, web.Dockerfile)
+#   API      https://api.cadenza.localhost   (the server image, split mode)
+#   Postgres, and Caddy in front of both with its own local CA for HTTPS.
 # From this folder:  docker compose up -d --build
 
 services:
@@ -46,21 +47,28 @@ services:
     depends_on:
       postgres: {condition: service_healthy}
 
+  web:
+    build: {context: ../.., dockerfile: web.Dockerfile}
+    # Locked down as production runs it.
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      CADENZA_API_URL: "https://api.cadenza.localhost${CADENZA_HTTPS_PORT_SUFFIX:-}"
+    networks: [edge]
+
   caddy:
-    build:
-      context: ../..
-      dockerfile: deploy/local-hosted/web.Dockerfile
-      args: {CADENZA_API_URL: "https://api.cadenza.localhost${CADENZA_HTTPS_PORT_SUFFIX:-}"}
+    image: caddy:2.11.9-alpine
     # Another host port, e.g. 8443: set CADENZA_HTTPS_PORT=8443 and
     # CADENZA_HTTPS_PORT_SUFFIX=:8443, because the origins then carry the port.
     ports: ["${CADENZA_HTTPS_PORT:-443}:443"]
     networks:
       edge:
         ipv4_address: 172.30.1.2
-    environment:
-      CADENZA_API_ORIGIN: "https://api.cadenza.localhost${CADENZA_HTTPS_PORT_SUFFIX:-}"
-    volumes: ["caddy-data:/data"]
-    depends_on: [cadenza]
+    volumes:
+      - "./Caddyfile:/etc/caddy/Caddyfile:ro"
+      - "caddy-data:/data"
+    depends_on: [cadenza, web]
 
 volumes:
   postgres-data:
