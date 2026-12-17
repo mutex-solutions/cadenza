@@ -10,18 +10,39 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
-// Publish sends a frozen copy of the artifact's latest version to a share
-// host and returns its public link (R26). Nothing else leaves this server.
+// Publish sends a frozen copy of the chosen version (or the latest) to a
+// share host and returns its public link (R26). Nothing else leaves this
+// server.
 func (s *Service) Publish(ctx context.Context, owner kernel.OwnerID, artifactID string, in PublishInput) (SentCopy, error) {
 	h, err := s.host(ctx, s.d.Store, owner, in.HostID)
 	if err != nil {
 		return SentCopy{}, err
 	}
-	snap, err := s.d.Artifacts.Snapshot(ctx, owner, artifactID)
+	snap, err := s.d.Artifacts.Snapshot(ctx, owner, artifactID, in.Version)
 	if err != nil {
 		return SentCopy{}, err
 	}
+	if err := s.checkSyncVersion(ctx, owner, artifactID, in.Version, in.Sync); err != nil {
+		return SentCopy{}, err
+	}
 	return s.publish(ctx, h, outgoing{owner: owner, artifactID: artifactID, snap: snap, sync: in.Sync})
+}
+
+// checkSyncVersion refuses Keep in sync on an older version: a sync would
+// immediately replace the chosen version with the latest (R28).
+func (s *Service) checkSyncVersion(ctx context.Context, owner kernel.OwnerID, artifactID string, version int, sync bool) error {
+	if !sync || version == 0 {
+		return nil
+	}
+	latest, err := s.d.Artifacts.LatestVersion(ctx, owner, artifactID)
+	if err != nil {
+		return err
+	}
+	if version < latest {
+		return kernel.Invalid("cannot keep version %d in sync: version %d is the latest", version, latest).
+			WithFix("turn off Keep in sync, or share the latest version")
+	}
+	return nil
 }
 
 // outgoing is a copy about to leave: whose artifact, the version frozen,
@@ -52,6 +73,10 @@ func (s *Service) publish(ctx context.Context, h *sharingdomain.Host, o outgoing
 		return SentCopy{}, kernel.Forbidden("this server doesn't publish to %s", h.Name).
 			WithFix("turn on \"publishes copies here\" in Settings → Sources → %s", h.Name)
 	}
+	latest, err := s.latestVersion(ctx, owner, artifactID, snap.Version)
+	if err != nil {
+		return SentCopy{}, err
+	}
 	conn := Conn{URL: h.URL, Key: h.Key}
 	if err := s.pushFiles(ctx, owner, conn, snap.Files); err != nil {
 		return SentCopy{}, err
@@ -79,7 +104,7 @@ func (s *Service) publish(ctx context.Context, h *sharingdomain.Host, o outgoing
 	if err != nil {
 		return SentCopy{}, err
 	}
-	return sentView(sent, h.Name, snap.Version, sharingdomain.Seen{}), nil
+	return sentView(sent, h.Name, latest, sharingdomain.Seen{}), nil
 }
 
 // incoming is the copy as a host receives it, with its origin (R92).

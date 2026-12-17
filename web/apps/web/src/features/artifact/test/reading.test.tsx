@@ -48,6 +48,48 @@ describe("reading an artifact", () => {
     expect(within(tabs).getByRole("tab", { name: "Round 2" }).getAttribute("aria-selected")).toBe("true");
   });
 
+  it("shares the round on screen, not only the latest", async () => {
+    const v = threadView("t1");
+    const p1 = v.posts[0]!;
+    const { f } = openArtifact(
+      { ...v, thread: { ...v.thread, posts: 2 }, posts: [p1, { ...p1, id: "p_2", seq: 2, title: "Second", attachments: [] }] },
+      {
+        "GET /v1/share-hosts": () => ({
+          body: {
+            hosts: [
+              { id: "h1", name: "Mutex", url: "https://mutex.test", agents_may_publish: true, publishes: true, copies: [], created_at: 0 },
+            ],
+          },
+        }),
+        "GET /v1/artifacts/t1/copies": () => ({ body: { copies: [] } }),
+        "POST /v1/artifacts/t1/copies": () => ({
+          body: {
+            id: "sc1",
+            artifact_id: "t1",
+            title: "Thread t1",
+            audience: "public",
+            host: "Mutex",
+            link: "https://mutex.test/p/x",
+            version: 1,
+            behind: 0,
+            sync: "manual",
+            state: "public",
+            created_at: 0,
+            updated_at: 0,
+          },
+        }),
+      },
+    );
+    await screen.findByRole("tablist", { name: "Rounds" });
+    key("[");
+    key("s");
+    const dialog = await screen.findByRole("dialog", { name: "Share" });
+    expect(within(dialog).getByText("Sharing version 1 of 2")).toBeTruthy();
+    expect((within(dialog).getByRole("checkbox", { name: /Keep in sync/ }) as HTMLInputElement).disabled).toBe(true);
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Publish a copy" }));
+    await waitFor(() => expect(f.of("POST", "/v1/artifacts/t1/copies")[0]?.body).toMatchObject({ host_id: "h1", version: 1 }));
+  });
+
   it("says a missing artifact is not found", async () => {
     openArtifact(undefined, {
       "GET /v1/threads/t1": () => ({ status: 404, body: { error: { kind: "not_found", message: "no such artifact" } } }),

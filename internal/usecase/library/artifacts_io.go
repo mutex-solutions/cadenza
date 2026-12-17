@@ -20,6 +20,12 @@ type UploadArtifactInput struct {
 	// RetryID makes the call safe to repeat: the same id returns the first
 	// result.
 	RetryID string `json:"retry_id,omitempty"`
+	// Rule, MachineID and Hidden are who can read the upload from the moment
+	// it exists (R15, R17, R24a), applied in the same transaction. An omitted
+	// Rule follows the access level and Hidden is false, as before.
+	Rule      string `json:"rule,omitempty"`
+	MachineID string `json:"machine_id,omitempty"`
+	Hidden    bool   `json:"hidden,omitempty"`
 }
 
 // PublishOutput is the artifact and the version just published.
@@ -27,6 +33,10 @@ type PublishOutput struct {
 	ArtifactID string `json:"artifact_id"`
 	PostID     string `json:"post_id"`
 	Version    int    `json:"version"`
+	// Rule, MachineID and Hidden echo the audience in effect for an upload.
+	Rule      string `json:"rule,omitempty"`
+	MachineID string `json:"machine_id,omitempty"`
+	Hidden    bool   `json:"hidden,omitempty"`
 }
 
 // DraftInput saves a canvas draft (R2, R3). Without an id it starts a new

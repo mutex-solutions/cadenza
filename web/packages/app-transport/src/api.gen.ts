@@ -405,6 +405,7 @@ export interface ErrorBody {
   message: string;
   fix?: string;
   request_id?: string;
+  artifact_id?: string;
 }
 
 export interface Event {
@@ -851,12 +852,16 @@ export interface PublishDecisionInput {
 export interface PublishInput {
   host_id: string;
   sync?: boolean;
+  version?: number;
 }
 
 export interface PublishOutput {
   artifact_id: string;
   post_id: string;
   version: number;
+  rule?: string;
+  machine_id?: string;
+  hidden?: boolean;
 }
 
 export interface PublishRequest {
@@ -1078,6 +1083,7 @@ export interface SendInput {
   to: string;
   host_id?: string;
   sync?: boolean;
+  version?: number;
 }
 
 export interface SentCopy {
@@ -1359,6 +1365,9 @@ export interface UploadArtifactInput {
   title?: string;
   files: FileRef[];
   retry_id?: string;
+  rule?: string;
+  machine_id?: string;
+  hidden?: boolean;
 }
 
 export interface UploadRequest {
@@ -1464,7 +1473,7 @@ export const endpoints = {
   "notifications": { method: "GET", path: "/v1/notifications", auth: "owner", summary: "The log of sent notifications." },
   "notification-settings": { method: "GET", path: "/v1/notifications/settings", auth: "owner", summary: "Which kinds notify, private titles and quiet hours." },
   "notification-settings-set": { method: "POST", path: "/v1/notifications/settings", auth: "owner", summary: "Change which kinds notify, private titles and quiet hours." },
-  "artifact-upload": { method: "POST", path: "/v1/artifacts/uploads", auth: "owner", summary: "Add one or more uploaded files as one artifact, published as version 1." },
+  "artifact-upload": { method: "POST", path: "/v1/artifacts/uploads", auth: "owner", summary: "Add one or more uploaded files as one artifact, published as version 1, with who can read it." },
   "drafts": { method: "GET", path: "/v1/drafts", auth: "owner", summary: "Your canvas drafts, newest change first. Only you ever see drafts." },
   "draft": { method: "GET", path: "/v1/drafts/{id}", auth: "owner", summary: "One canvas draft." },
   "draft-save": { method: "POST", path: "/v1/drafts", auth: "owner", summary: "Save a canvas draft: a new canvas, or changes to a published one." },
@@ -1542,10 +1551,10 @@ export const endpoints = {
   "share-host-set": { method: "POST", path: "/v1/share-hosts/{id}", auth: "owner", summary: "Rename a share host, change its key, or switch agents' publishing and your server's publishing." },
   "share-host-remove": { method: "DELETE", path: "/v1/share-hosts/{id}", auth: "owner", summary: "Forget a share host. The copies on it stay until you remove them there." },
   "artifact-copies": { method: "GET", path: "/v1/artifacts/{id}/copies", auth: "owner", summary: "The copies of one artifact you sent: public links and people." },
-  "copy-publish": { method: "POST", path: "/v1/artifacts/{id}/copies", auth: "owner", summary: "Publish a frozen copy of the version you see to a share host; returns the public link." },
-  "copy-send": { method: "POST", path: "/v1/artifacts/{id}/send", auth: "owner", summary: "Send a frozen copy to a person by @handle or email. Someone without an account gets an invite." },
+  "copy-publish": { method: "POST", path: "/v1/artifacts/{id}/copies", auth: "owner", summary: "Publish a frozen copy of the chosen version (default latest) to a share host; Keep in sync needs the latest version." },
+  "copy-send": { method: "POST", path: "/v1/artifacts/{id}/send", auth: "owner", summary: "Send a frozen copy of the chosen version (default latest) to a person; Keep in sync needs the latest. Someone without an account gets an invite." },
   "copy-update": { method: "POST", path: "/v1/copies/{id}/update", auth: "owner", summary: "Update a copy to the original's latest version." },
-  "copy-sync": { method: "POST", path: "/v1/copies/{id}/sync", auth: "owner", summary: "Turn Keep in sync on or off for one copy." },
+  "copy-sync": { method: "POST", path: "/v1/copies/{id}/sync", auth: "owner", summary: "Turn Keep in sync on or off for one copy; turning it on updates a behind copy to the latest first." },
   "copy-remove": { method: "DELETE", path: "/v1/copies/{id}", auth: "owner", summary: "Remove a public copy from its host, or take a copy back from a person. They may have seen it already." },
   "host-keys": { method: "GET", path: "/v1/host-keys", auth: "owner", summary: "Keys other servers use to publish copies to your account here." },
   "host-key-add": { method: "POST", path: "/v1/host-keys", auth: "owner", summary: "Make a host key for another server; it is shown once." },

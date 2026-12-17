@@ -29,7 +29,7 @@ func (a Actor) viewer() permissiondomain.Viewer {
 // Artifact describes the thread for the permission check.
 func (t *Thread) Artifact() permissiondomain.Artifact {
 	return permissiondomain.Artifact{ID: t.ID, Owner: t.Owner, Author: permissiondomain.Author(t.Author), MachineID: t.MachineID, SessionID: t.SessionID,
-		Unpublished: t.Unpublished}
+		CreatedAt: t.CreatedAt, Unpublished: t.Unpublished}
 }
 
 // Artifacts describes the library's artifacts to the permission context,

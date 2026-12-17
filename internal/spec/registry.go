@@ -153,7 +153,7 @@ var Endpoints = append([]Endpoint{
 
 	// The owner's uploads and canvases (ADR-0002).
 	{Name: "artifact-upload", Method: "POST", Path: "/v1/artifacts/uploads", Auth: AuthOwner, Guard: GuardOwnerOnly,
-		Summary: "Add one or more uploaded files as one artifact, published as version 1.",
+		Summary: "Add one or more uploaded files as one artifact, published as version 1, with who can read it.",
 		Input:   UploadArtifactInput{}, Output: PublishOutput{}},
 	{Name: "drafts", Method: "GET", Path: "/v1/drafts", Auth: AuthOwner, Guard: GuardOwnerOnly,
 		Summary: "Your canvas drafts, newest change first. Only you ever see drafts.", Output: DraftList{}},
