@@ -1,5 +1,5 @@
 import type { Account, ImportOutput, Me } from "@cadenza/app-transport/api";
-import { ApiError, errorFromResponse } from "@cadenza/app-transport";
+import type { Client } from "@cadenza/app-transport";
 
 /** The line under an account's name in Settings → Accounts. */
 export function roleLabel(role: string): string {
@@ -60,21 +60,10 @@ export function importSummary(out: ImportOutput): string {
 
 /**
  * Sends an export (.zip) to the account import, which takes the raw file as
- * its body rather than JSON.
+ * its body rather than JSON. It goes through the client, so it carries the
+ * session the way every other call does: the cookie and CSRF value on one
+ * origin or split across two, or the app's Bearer token.
  */
-export async function importExport(file: Blob, opts: { baseUrl?: string; fetch?: typeof fetch } = {}): Promise<ImportOutput> {
-  const doFetch = opts.fetch ?? ((input: RequestInfo | URL, init?: RequestInit) => globalThis.fetch(input, init));
-  let res: Response;
-  try {
-    res = await doFetch(`${opts.baseUrl ?? ""}/v1/account/import`, {
-      method: "POST",
-      headers: { "Content-Type": "application/zip", Accept: "application/json" },
-      body: file,
-      credentials: "same-origin",
-    });
-  } catch {
-    throw new ApiError("offline", "Can't reach the Cadenza server. Check your connection.", 0);
-  }
-  if (!res.ok) throw await errorFromResponse(res);
-  return (await res.json()) as ImportOutput;
+export function importExport(client: Pick<Client, "send">, file: Blob): Promise<ImportOutput> {
+  return client.send("account-import", file, "application/zip");
 }

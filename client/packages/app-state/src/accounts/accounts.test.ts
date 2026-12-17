@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { accountActions, accountName, firstName, importExport, importSummary, isAdmin, megabytes, roleLabel } from "./accounts.ts";
-import { ApiError } from "@cadenza/app-transport";
+import { ApiError, createClient } from "@cadenza/app-transport";
 
 const owner = { owner_id: "o1", role: "owner" };
 const admin = { owner_id: "o2", role: "admin" };
@@ -42,23 +42,55 @@ describe("accounts", () => {
     expect(importSummary({ artifacts: 1, files: 3 })).toBe("Added 1 artifact and 3 files");
   });
 
-  it("sends an import as the raw file and reads the answer", async () => {
-    let seen: RequestInit | undefined;
-    const fetch = (async (_url: RequestInfo | URL, init?: RequestInit) => {
-      seen = init;
-      return new Response(JSON.stringify({ artifacts: 2, files: 1 }), { status: 200 });
+  /** A fake server: records each request and answers /v1/me with a CSRF value. */
+  function server(answer: () => Response) {
+    const seen: { url: string; init: RequestInit }[] = [];
+    const fetch = (async (url: RequestInfo | URL, init: RequestInit = {}) => {
+      seen.push({ url: String(url), init });
+      if (String(url).endsWith("/v1/me")) return new Response(JSON.stringify({ owner_id: "o1", csrf: "learned" }), { status: 200 });
+      return answer();
     }) as typeof globalThis.fetch;
+    return { fetch, seen };
+  }
+  const imported = () => new Response(JSON.stringify({ artifacts: 2, files: 1 }), { status: 200 });
+
+  it("sends an import as the raw file, with the session's cookie and CSRF value, on one origin", async () => {
+    const s = server(imported);
+    const client = createClient({ fetch: s.fetch, csrf: () => "from-cookie" });
     const file = new Blob(["zip"], { type: "application/zip" });
-    await expect(importExport(file, { fetch })).resolves.toEqual({ artifacts: 2, files: 1 });
-    expect(seen?.method).toBe("POST");
-    expect(seen?.body).toBe(file);
-    expect((seen?.headers as Record<string, string>)["Content-Type"]).toBe("application/zip");
+    await expect(importExport(client, file)).resolves.toEqual({ artifacts: 2, files: 1 });
+    const { url, init } = s.seen.at(-1)!; // eslint-disable-line @typescript-eslint/no-non-null-assertion -- the fake recorded the call just made
+    expect(url).toBe("/v1/account/import");
+    expect(init.method).toBe("POST");
+    expect(init.body).toBe(file);
+    expect(init.credentials).toBe("same-origin");
+    const headers = init.headers as Record<string, string>;
+    expect(headers["Content-Type"]).toBe("application/zip");
+    expect(headers["X-Cadenza-CSRF"]).toBe("from-cookie");
+  });
+
+  it("sends an import to an API on another origin with the CSRF value it learned (split web app and API)", async () => {
+    const s = server(imported);
+    const client = createClient({ baseUrl: "https://cadenza-api.example.com", fetch: s.fetch, csrf: () => undefined });
+    await importExport(client, new Blob(["zip"]));
+    const { url, init } = s.seen.at(-1)!; // eslint-disable-line @typescript-eslint/no-non-null-assertion -- the fake recorded the call just made
+    expect(url).toBe("https://cadenza-api.example.com/v1/account/import");
+    expect(init.credentials).toBe("include");
+    expect((init.headers as Record<string, string>)["X-Cadenza-CSRF"]).toBe("learned");
+  });
+
+  it("sends an import from the phone app with its Bearer token and no CSRF value", async () => {
+    const s = server(imported);
+    const client = createClient({ baseUrl: "https://cadenza.example.com", token: () => "tok", fetch: s.fetch });
+    await importExport(client, new Blob(["zip"]));
+    const headers = s.seen.at(-1)?.init.headers as Record<string, string>;
+    expect(headers.Authorization).toBe("Bearer tok");
+    expect(headers["X-Cadenza-CSRF"]).toBeUndefined();
   });
 
   it("turns a refused import into an ApiError with the server's words", async () => {
-    const fetch = (async () =>
-      new Response(JSON.stringify({ error: { kind: "conflict", message: "already here" } }), { status: 409 })) as typeof globalThis.fetch;
-    const err = await importExport(new Blob(["x"]), { fetch }).catch((e: unknown) => e);
+    const s = server(() => new Response(JSON.stringify({ error: { kind: "conflict", message: "already here" } }), { status: 409 }));
+    const err = await importExport(createClient({ fetch: s.fetch }), new Blob(["x"])).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ApiError);
     expect((err as ApiError).message).toBe("already here");
   });

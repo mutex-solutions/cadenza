@@ -105,6 +105,11 @@ export interface Client {
   url<N extends EndpointName>(name: N, params?: Record<string, string>, query?: CallOptions<N>["query"]): string;
   /** Headers that authenticate a request (Bearer mode only; empty for cookies). */
   authHeaders(): Record<string, string>;
+  /**
+   * Calls an endpoint whose body is a raw file rather than JSON (an account
+   * import's .zip), with the same credentials and CSRF value as `call`.
+   */
+  send<N extends EndpointName>(name: N, file: Blob, contentType: string): Promise<Output<N>>;
 }
 
 /**
@@ -191,13 +196,18 @@ export function createClient(opts: ClientOptions = {}): Client {
       query?: object;
       signal?: AbortSignal;
     };
+    const json = endpoints[name].method !== "GET" && o.body !== undefined;
+    return request(name, { ...o, body: json ? JSON.stringify(o.body) : undefined, contentType: json ? "application/json" : undefined });
+  }
+
+  async function request<N extends EndpointName>(
+    name: N,
+    o: { params?: Record<string, string>; query?: object; signal?: AbortSignal; body?: BodyInit; contentType?: string },
+  ): Promise<Output<N>> {
     const ep = endpoints[name];
     const headers: Record<string, string> = { Accept: "application/json", ...authHeaders() };
-    let body: string | undefined;
-    if (ep.method !== "GET" && o.body !== undefined) {
-      headers["Content-Type"] = "application/json";
-      body = JSON.stringify(o.body);
-    }
+    const body = o.body;
+    if (o.contentType) headers["Content-Type"] = o.contentType;
     const csrf = await csrfFor(name);
     if (csrf) headers[CSRF_HEADER] = csrf;
     let res: globalThis.Response;
@@ -230,5 +240,7 @@ export function createClient(opts: ClientOptions = {}): Client {
     return out;
   }
 
-  return { baseUrl, call, url: url as Client["url"], authHeaders };
+  const send = <N extends EndpointName>(name: N, file: Blob, contentType: string) => request<N>(name, { body: file, contentType });
+
+  return { baseUrl, call, url: url as Client["url"], authHeaders, send };
 }

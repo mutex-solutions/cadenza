@@ -8,7 +8,7 @@ import { useServices } from "../../app/services.tsx";
 export function DataSection({ upload }: { upload?: (file: File) => Promise<ImportOutput> }) {
   const { client } = useServices();
   const [result, setResult] = useState("");
-  const send = upload ?? ((file: File) => importExport(file, { baseUrl: client.baseUrl }));
+  const send = upload ?? ((file: File) => importExport(client, file));
   const add = useAction(async (file: File) => {
     setResult("");
     setResult(importSummary(await send(file)));
