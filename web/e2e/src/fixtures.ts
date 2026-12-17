@@ -58,7 +58,11 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
   baseURL: async ({ cadenza }, use) => use(cadenza.stack?.web ?? cadenza.server.url),
   context: async ({ context, cadenza }, use) => {
     // The session cookie belongs to the API host (a separate one when hosted).
-    await context.addCookies([{ name: sessionCookie, value: cadenza.owner.token, url: cadenza.server.url }]);
+    // Over HTTPS the server reads only the __Host- name, which must be Secure.
+    const https = cadenza.server.url.startsWith("https:");
+    await context.addCookies([
+      { name: https ? `__Host-${sessionCookie}` : sessionCookie, value: cadenza.owner.token, url: cadenza.server.url, secure: https },
+    ]);
     await use(context);
   },
   app: async ({ page, cadenza }, use) => use(new App(page, cadenza)),
