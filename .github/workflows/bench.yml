@@ -48,17 +48,17 @@ jobs:
     steps:
       # PR code runs in this job (it is benchmarked), so no credentials are
       # left in the checkouts for it to find.
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           path: head
           persist-credentials: false
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
           path: base
           persist-credentials: false
 
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: head/go.mod
           cache-dependency-path: |
@@ -67,7 +67,7 @@ jobs:
 
       # Built data sets, keyed on what decides their contents. A miss costs
       # about half a minute per side.
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.cache/cadenza-build/bench
           key: bench-data-${{ hashFiles('head/internal/infrastructure/persistence/sqlstore/schema/**', 'head/internal/bench/dataset/**', 'base/internal/infrastructure/persistence/sqlstore/schema/**', 'base/internal/bench/dataset/**') }}
@@ -113,7 +113,7 @@ jobs:
         if: always()
         run: bin/head-bench prune -unused-for 3h
 
-      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
           name: bench-quick-${{ github.event.pull_request.number || 'queue' }}-${{ github.run_attempt }}
@@ -128,18 +128,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
         with:
           package_json_file: client/package.json
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: client/.nvmrc
           cache: pnpm
           cache-dependency-path: client/pnpm-lock.yaml
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: go.mod
       # The shipped binary: web app embedded, -tags nodynamic, -s -w.
@@ -148,7 +148,7 @@ jobs:
           make web build
           stat -c %s bin/cadenza-server > release-bytes.txt
           echo "cadenza-server: $(cat release-bytes.txt) bytes"
-      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: bench-release-size-${{ github.event.pull_request.number || 'queue' }}-${{ github.run_attempt }}
           path: release-bytes.txt
@@ -169,10 +169,10 @@ jobs:
         run: |
           echo "::error::quick tier: ${{ needs.quick.result }}, release size: ${{ needs.release-size.result }}"
           exit 1
-      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: bench-quick-${{ github.event.pull_request.number || 'queue' }}-${{ github.run_attempt }}
-      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: bench-release-size-${{ github.event.pull_request.number || 'queue' }}-${{ github.run_attempt }}
       - name: Compare
@@ -226,13 +226,13 @@ jobs:
           --health-cmd "pg_isready -U postgres"
           --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: go.mod
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.cache/cadenza-build/bench
           key: bench-data-${{ hashFiles('internal/infrastructure/persistence/sqlstore/schema/**', 'internal/bench/dataset/**') }}
@@ -315,7 +315,7 @@ jobs:
         if: always()
         run: go run -tags nodynamic ./cmd/cadenza-bench prune -unused-for 3h
 
-      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
           name: bench-full-${{ github.run_id }}
