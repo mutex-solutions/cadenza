@@ -29,6 +29,10 @@ type Config struct {
 	// Mode is local or public (ADR-0011); LoadConfig settles it from
 	// CADENZA_MODE and the addresses (see resolveMode).
 	Mode string
+	// Discovery advertises this server on the local network for apps to find
+	// (CADENZA_DISCOVERY); on by default in Local mode, off in Public mode
+	// unless set to on.
+	Discovery bool
 
 	S3 S3Config // object storage; when Bucket is empty, files are kept on local disk (trial mode)
 
@@ -139,11 +143,23 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		return c, err
 	}
 	c.InviteDomains = lowerList(splitList(get("CADENZA_INVITE_DOMAINS", "")))
+	discoverySet, discoveryOn, err := parseDiscovery(getenv("CADENZA_DISCOVERY"))
+	if err != nil {
+		return c, err
+	}
 	c.Hosted = loadHosted(get, c.PublicURL)
 	if err := c.validate(); err != nil {
 		return c, err
 	}
-	return c, c.resolveMode()
+	if err := c.resolveMode(); err != nil {
+		return c, err
+	}
+	if discoverySet {
+		c.Discovery = discoveryOn
+	} else {
+		c.Discovery = c.Local()
+	}
+	return c, nil
 }
 
 func (c Config) validate() error {

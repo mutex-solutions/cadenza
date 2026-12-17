@@ -1,10 +1,12 @@
 import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { S } from "@cadenza/strings";
 import { SourceScope, useShell } from "../../app/shell";
 import { FORM_MAX_WIDTH } from "../../lib/layout";
 import { APPEARANCES, MONO, useTheme } from "../../theme";
 import { SheetItem } from "../../ui/SheetItem";
 import { AccountEmailSection } from "./AccountEmailSection";
 import { DevicesSection } from "./DevicesSection";
+import { MutedRequestsSection } from "./MutedRequestsSection";
 import { NotificationPrefs } from "./NotificationPrefs";
 import { NotificationsSection } from "./NotificationsSection";
 import { ScreenBar } from "./ScreenBar";
@@ -36,6 +38,7 @@ export function SettingsScreen() {
               {sources.conns[s.id]?.client ? <AccountEmailSection /> : null}
               <NotificationsSection title={many ? `Notifications · ${s.name}` : "Notifications"} />
               <NotificationPrefs />
+              <MutedRequestsSection title={many ? `${S.settings.mutedRequests} · ${s.name}` : S.settings.mutedRequests} />
               <DevicesSection title={many ? `Devices · ${s.name}` : "Devices"} />
             </SourceScope>
           ))}

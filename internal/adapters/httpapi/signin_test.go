@@ -103,6 +103,39 @@ func TestSessionCookieFlags(t *testing.T) {
 	}
 }
 
+// Over HTTPS the session cookie has the __Host- prefix; the old unprefixed
+// name is not accepted even with a valid token.
+func TestUnprefixedSessionCookieIsRefused(t *testing.T) {
+	b := newBrowser(t)
+	if res := b.do(t, "POST", "/v1/auth/login", spec.LoginInput{Password: "correct horse battery"}, nil); res.StatusCode != 200 {
+		t.Fatalf("login: %d", res.StatusCode)
+	}
+	tok := b.cookie("__Host-cadenza_session")
+	if tok == nil {
+		t.Fatal("no __Host- session cookie")
+	}
+	req, _ := http.NewRequest("GET", b.srv.URL+"/v1/me", nil)
+	req.AddCookie(&http.Cookie{Name: httpapi.CookieName, Value: tok.Value, Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode, Path: "/"})
+	res, err := (&http.Client{Transport: b.client.Transport}).Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("an unprefixed session cookie was accepted: %d", res.StatusCode)
+	}
+	req, _ = http.NewRequest("GET", b.srv.URL+"/v1/me", nil)
+	req.AddCookie(tok)
+	res, err = (&http.Client{Transport: b.client.Transport}).Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("the __Host- session cookie was refused: %d", res.StatusCode)
+	}
+}
+
 func TestChangesWithTheCookieNeedTheCSRFValue(t *testing.T) {
 	b := newBrowser(t)
 	b.do(t, "POST", "/v1/auth/login", spec.LoginInput{Password: "correct horse battery"}, nil)
@@ -140,6 +173,10 @@ func TestLoginFromAnotherSiteIsRefused(t *testing.T) {
 
 func TestEmailLinkIsBoundToTheBrowser(t *testing.T) {
 	b := newBrowser(t)
+	if res := b.do(t, "POST", "/v1/auth/login", spec.LoginInput{Password: "correct horse battery"}, nil); res.StatusCode != 200 {
+		t.Fatalf("login: %d", res.StatusCode)
+	}
+	csrf := map[string]string{httpapi.HeaderCSRF: b.cookie("__Host-cadenza_csrf").Value}
 	p := b.owner(t)
 	if err := b.Signin.SetEmail(ctx, p.Owner, "me@example.com"); err != nil {
 		t.Fatal(err)
@@ -150,7 +187,7 @@ func TestEmailLinkIsBoundToTheBrowser(t *testing.T) {
 	}
 	_, tok, _ := strings.Cut(sent[0].Text, "#token=")
 	tok = strings.Fields(tok)[0]
-	if res := b.do(t, "POST", "/v1/auth/email/verify", spec.EmailVerifyInput{Token: tok}, nil); res.StatusCode != 200 {
+	if res := b.do(t, "POST", "/v1/auth/email/verify", spec.EmailVerifyInput{Token: tok}, csrf); res.StatusCode != 200 {
 		t.Fatalf("verify email: %d", res.StatusCode)
 	}
 	known := b.do(t, "POST", "/v1/auth/email", spec.EmailLinkInput{Email: "me@example.com"}, nil)
@@ -171,6 +208,28 @@ func TestEmailLinkIsBoundToTheBrowser(t *testing.T) {
 	res := b.anotherBrowserFinish(t, tok)
 	if res.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("another browser can't use the link: %d", res.StatusCode)
+	}
+}
+
+// A verification link sent to an address someone else added cannot verify
+// it without being signed in to that account.
+func TestEmailVerificationNeedsASession(t *testing.T) {
+	b := newBrowser(t)
+	p := b.owner(t)
+	if err := b.Signin.SetEmail(ctx, p.Owner, "me@example.com"); err != nil {
+		t.Fatal(err)
+	}
+	_, tok, _ := strings.Cut(b.SigninMail.Sent()[0].Text, "#token=")
+	tok = strings.Fields(tok)[0]
+	if res := b.do(t, "POST", "/v1/auth/email/verify", spec.EmailVerifyInput{Token: tok}, nil); res.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("a signed-out verification: %d", res.StatusCode)
+	}
+	if res := b.do(t, "POST", "/v1/auth/login", spec.LoginInput{Password: "correct horse battery"}, nil); res.StatusCode != 200 {
+		t.Fatalf("login: %d", res.StatusCode)
+	}
+	csrf := map[string]string{httpapi.HeaderCSRF: b.cookie("__Host-cadenza_csrf").Value}
+	if res := b.do(t, "POST", "/v1/auth/email/verify", spec.EmailVerifyInput{Token: tok}, csrf); res.StatusCode != 200 {
+		t.Fatalf("verification after signing in: %d", res.StatusCode)
 	}
 }
 

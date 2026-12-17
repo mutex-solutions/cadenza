@@ -31,36 +31,56 @@ export function LibraryRow({ item, agentInHeading, compact, current, tabbable, n
   const flag = rowFlag(item, agentInHeading);
   const what = rowWhat(item);
   const place = agentInHeading || item.author === "yours" ? "" : item.machine;
+  const sharedURL = item.author === "shared" ? item.shared_url : undefined;
+  const label = rowLabel(item, agentInHeading, now);
+  const body = (
+    <>
+      <span className="ttl">
+        {item.title}
+        {!sharedURL && item.starred && compact && (
+          <span className="star-mark" aria-hidden="true">
+            <Icon name="star" size={12} filled />
+          </span>
+        )}
+      </span>
+      {!compact && what && <span className="what">{what}</span>}
+      <span className="meta" aria-hidden="true">
+        {flag && (
+          <span className="flag">
+            <Icon name="needs" size={14} />
+            {flag}
+          </span>
+        )}
+        <span className="when">{shortAgo(item.updated_at, now)}</span>
+        {place && <span className="place">{place}</span>}
+      </span>
+    </>
+  );
   return (
     <li className="lrow" data-current={current || undefined} onContextMenu={openRowMenu}>
-      <Link
-        to={artifactPath(item.id)}
-        className="row"
-        data-row={item.id}
-        tabIndex={tabbable ? 0 : -1}
-        aria-label={rowLabel(item, agentInHeading, now)}
-        aria-current={current ? "page" : undefined}
-      >
-        <span className="ttl">
-          {item.title}
-          {item.starred && compact && (
-            <span className="star-mark" aria-hidden="true">
-              <Icon name="star" size={12} filled />
-            </span>
-          )}
-        </span>
-        {!compact && what && <span className="what">{what}</span>}
-        <span className="meta" aria-hidden="true">
-          {flag && (
-            <span className="flag">
-              <Icon name="needs" size={14} />
-              {flag}
-            </span>
-          )}
-          <span className="when">{shortAgo(item.updated_at, now)}</span>
-          {place && <span className="place">{place}</span>}
-        </span>
-      </Link>
+      {sharedURL ? (
+        <a
+          href={sharedURL}
+          className="row"
+          data-row={item.id}
+          tabIndex={tabbable ? 0 : -1}
+          aria-label={label}
+          aria-current={current ? "page" : undefined}
+        >
+          {body}
+        </a>
+      ) : (
+        <Link
+          to={artifactPath(item.id)}
+          className="row"
+          data-row={item.id}
+          tabIndex={tabbable ? 0 : -1}
+          aria-label={label}
+          aria-current={current ? "page" : undefined}
+        >
+          {body}
+        </Link>
+      )}
       <RowMenu item={item} />
     </li>
   );

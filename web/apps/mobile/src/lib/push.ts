@@ -1,4 +1,5 @@
 import type { PhoneOS } from "@cadenza/app-state";
+import { S } from "@cadenza/strings";
 
 /**
  * How this phone gets notifications from one source (ADR-0016):
@@ -23,9 +24,6 @@ export function choosePushRoute(
   if (providers.includes("expo") && hasExpoProject) return { route: "expo" };
   return {
     route: null,
-    reason:
-      os === "ios"
-        ? "This server can't send to iPhones yet: it needs the push relay (see docs/self-hosting.md)."
-        : "This server can't send to phones yet: turn on the push relay or Firebase on the server (see docs/self-hosting.md).",
+    reason: os === "ios" ? S.notifications.pushUnavailableIos : S.notifications.pushUnavailableAndroid,
   };
 }

@@ -25,5 +25,17 @@ describe("strings", () => {
     expect(S.announce.count(0)).toBe("Nothing matches");
     expect(S.announce.count(1)).toBe("1 artifact");
     expect(S.announce.count(3)).toBe("3 artifacts");
+    expect(S.sources.removeQuestion("Home")).toBe("Remove Home from this phone?");
+    expect(S.sources.removeNote("Home")).toBe("Nothing on Home changes.");
+    expect(S.settings.removeDeviceQuestion("Pixel 9")).toBe("Remove Pixel 9?");
+  });
+
+  it("keeps one vocabulary for signing in, sharing links and asking for changes", () => {
+    expect(S.account.signIn).toBe("Sign in");
+    expect(S.menu.copyLink).toBe("Copy link (only you can open it)");
+    expect(S.artifact.askForChanges).toBe("Ask for changes");
+    expect(S.artifact.askedForChanges).toBe("Asked for changes");
+    expect(S.notifications.pushUnavailableIos).not.toMatch(/docs\//);
+    expect(S.notifications.pushUnavailableAndroid).not.toMatch(/docs\//);
   });
 });

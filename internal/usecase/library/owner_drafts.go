@@ -28,6 +28,9 @@ func (s *Service) SaveDraft(ctx context.Context, owner kernel.OwnerID, in DraftI
 	now := s.clock.Now()
 	var d *Draft
 	err := s.tx(ctx, func(r Repo, rec *recorder) error {
+		if err := r.LockOwner(ctx, owner); err != nil {
+			return err
+		}
 		var created bool
 		var err error
 		if d, created, err = s.draftFor(ctx, r, owner, in, now); err != nil {

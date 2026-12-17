@@ -30,6 +30,29 @@ type PairApproveOutput struct {
 	Name      string `json:"name"`
 }
 
+// PairOrigin is where a pairing request came from. Private is true for a
+// private or loopback address with no public forwarding hop; Addr is the
+// peer address (or the client a trusted proxy names), tells machines on that
+// network apart and is kept only in memory.
+type PairOrigin struct {
+	Private bool
+	Addr    string
+}
+
+// PendingPairing is a machine waiting for the owner to approve its pairing.
+type PendingPairing struct {
+	ID        string `json:"id"`
+	Code      string `json:"code"`
+	Name      string `json:"name"`
+	Hostname  string `json:"hostname"`
+	ExpiresAt int64  `json:"expires_at"`
+}
+
+// PendingPairingList is every machine waiting for approval.
+type PendingPairingList struct {
+	Pending []PendingPairing `json:"pending"`
+}
+
 // SessionKeyInput asks for a key for one agent session. Calling it again for
 // the same agent session returns a new key for the same session, so a lost
 // local key file does not lose the session's threads.

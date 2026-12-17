@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	_ "github.com/jackc/pgx/v5/stdlib" // registers the "pgx" driver
@@ -10,7 +11,9 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/postgres/db"
 )
 
-// Open connects to Postgres at url (postgres://…) and applies the schema.
+// Open connects to Postgres at url, takes the writer lock and applies the
+// schema. A second server on the same database is refused before any
+// migration runs.
 func Open(ctx context.Context, url string) (*Store, error) {
 	return OpenWrapped(ctx, url, nil)
 }
@@ -28,10 +31,16 @@ func OpenWrapped(ctx context.Context, url string, wrap sqlstore.DriverWrapper) (
 		sdb.Close()
 		return nil, fmt.Errorf("open postgres: %w", err)
 	}
-	if err := sqlstore.Migrate(ctx, sdb, "postgres"); err != nil {
-		sdb.Close()
-		return nil, err
-	}
 	pools := sqlstore.SharedPool(sdb)
-	return &Store{p: pools, q: db.New(pools), writerFence: &writerFence{}}, nil
+	fence := newOpenWriterFence()
+	s := &Store{p: pools, q: db.New(pools), writerFence: fence}
+	conn, err := s.takeWriterConn(ctx)
+	if err != nil {
+		return nil, errors.Join(err, pools.Close())
+	}
+	fence.hold(conn)
+	if err := sqlstore.Migrate(ctx, sdb, "postgres"); err != nil {
+		return nil, errors.Join(err, s.Close())
+	}
+	return s, nil
 }

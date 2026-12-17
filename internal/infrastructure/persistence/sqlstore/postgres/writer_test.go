@@ -30,23 +30,51 @@ func TestClaimWriterAllowsOneServer(t *testing.T) {
 	}
 	ctx := context.Background()
 	reset(t, url)
-	first, second := openForTest(t, url), openForTest(t, url)
+	first := openForTest(t, url)
 	release, err := first.ClaimWriter(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := second.ClaimWriter(ctx); err == nil || !strings.Contains(err.Error(), "only one may run at a time") {
-		t.Fatalf("second claim: want the one-writer error, got %v", err)
+	if _, err := Open(ctx, url); err == nil || !strings.Contains(err.Error(), "only one may run at a time") {
+		t.Fatalf("second store open while the first runs: want the one-writer error, got %v", err)
 	}
 	if err := release(); err != nil {
 		t.Fatal(err)
 	}
+	second := openForTest(t, url)
 	again, err := second.ClaimWriter(ctx)
 	if err != nil {
 		t.Fatalf("claim after release: %v", err)
 	}
 	if err := again(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// Open takes the writer lock before migrating, so a second server is
+// refused before it can touch the first server's schema.
+func TestOpenRefusesASecondStoreWhileFirstRuns(t *testing.T) {
+	url := os.Getenv("CADENZA_TEST_POSTGRES")
+	if url == "" {
+		t.Skip("CADENZA_TEST_POSTGRES not set")
+	}
+	ctx := context.Background()
+	reset(t, url)
+	first := openForTest(t, url)
+	if _, err := Open(ctx, url); err == nil || !strings.Contains(err.Error(), "only one may run at a time") {
+		t.Fatalf("second open before a claim: want the one-writer error, got %v", err)
+	}
+	release, err := first.ClaimWriter(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := release(); err != nil {
+			t.Errorf("release: %v", err)
+		}
+	}()
+	if _, err := Open(ctx, url); err == nil || !strings.Contains(err.Error(), "only one may run at a time") {
+		t.Fatalf("second open while the first serves: want the one-writer error, got %v", err)
 	}
 }
 
@@ -103,9 +131,8 @@ func TestClaimWriterReattachesAfterBackendDies(t *testing.T) {
 		t.Fatalf("claim lost after reconnecting: %v", err)
 	default:
 	}
-	other := openForTest(t, url)
-	if _, err := other.claimWriter(context.Background(), time.Hour, nil); err == nil || !strings.Contains(err.Error(), "only one may run at a time") {
-		t.Fatalf("another claim after the reconnect: %v", err)
+	if _, err := Open(context.Background(), url); err == nil || !strings.Contains(err.Error(), "only one may run at a time") {
+		t.Fatalf("another store open after the reconnect: %v", err)
 	}
 }
 

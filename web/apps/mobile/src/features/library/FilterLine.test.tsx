@@ -1,7 +1,13 @@
 import { describe, expect, it, jest } from "@jest/globals";
+import { StyleSheet } from "react-native";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { EMPTY_FILTER, type FilterNames, type LibraryFilter } from "@cadenza/app-state";
 import { FilterLine } from "./FilterLine";
+
+function minHeight(el: { props: { style?: unknown } }): number {
+  const style = StyleSheet.flatten(el.props.style as never);
+  return (style as { minHeight?: number }).minHeight ?? 0;
+}
 
 const names: FilterNames = { source: (id) => `src ${id}`, machine: (_s, m) => `box ${m}` };
 
@@ -52,6 +58,15 @@ describe("FilterLine", () => {
     expect(fns.onChange).toHaveBeenLastCalledWith({ ...f, who: "all" });
     await fireEvent.press(screen.getByRole("button", { name: "Clear" }));
     expect(fns.onChange).toHaveBeenLastCalledWith(EMPTY_FILTER);
+  });
+  it("gives its filter chips, tags and Clear at least 44 pt touch targets", async () => {
+    const f: LibraryFilter = { ...EMPTY_FILTER, who: "agents", where: { source: "s1", machine: "m1" } };
+    const { ui } = setup(f);
+    await render(ui);
+    for (const name of ["Needs you, 2", "Starred, 1", "Filter, 2 set", "Remove box m1", "Remove From agents", "Clear"]) {
+      const height = minHeight(screen.getByRole("button", { name }));
+      expect({ name, ok: height >= 44 }).toEqual({ name, ok: true });
+    }
   });
   it("names the search in the result line", async () => {
     const { ui } = setup({ ...EMPTY_FILTER, q: "check" });

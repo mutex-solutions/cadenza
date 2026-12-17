@@ -7,7 +7,7 @@ The full reference (what a backup holds, how restore checks it, `--force`) is
 
 | Part | How |
 |---|---|
-| The database (SQLite or Postgres), and files on local disk in trial mode | `cadenza-server backup <file>`, safe while the server runs |
+| The database (SQLite or Postgres), and files on local disk in trial mode | `cadenza-server backup <file>`, safe while the server runs; it fails rather than omit a file the database snapshot references if that file went missing or corrupt during the backup |
 | Files in S3 | Your store's versioning, replication, or dated copies (`rclone copy`, `aws s3 cp --recursive` into a new prefix per day). Files are named by their hash and never change, but they are **not immortal** — see below |
 | Your environment (`CADENZA_*` settings, compose file, reverse proxy config) | Keep it in version control or with the backups. Leave secrets out of version control |
 
@@ -15,6 +15,10 @@ The full reference (what a backup holds, how restore checks it, `--force`) is
 purges its rows 7 days later; archived artifacts are deleted after the owner's chosen 30 or 90 days. When no
 account still holds a file, the sweep deletes its bytes from disk or S3. A file another account also holds stays.
 Copies on share hosts are independent and are not touched.
+
+A disk backup checks that every file its database snapshot references is included and that each stored file still
+matches its SHA-256 name. If one is missing (for example deleted while the backup ran) or corrupt, the backup fails
+loudly and names the missing hashes instead of leaving an incomplete backup behind.
 
 So a plain `rclone sync` is **not** enough: it mirrors deletions. Back the bucket up with versions (S3 versioning
 or dated folders) and keep those versions **at least as long as your database backups**. To restore a database
@@ -103,6 +107,10 @@ env -i PATH="$PATH" HOME="$HOME" \
 # open a few artifacts and files at http://127.0.0.1:18080; check an attachment opens, then:
 rm -rf "$SCRATCH"
 ```
+
+A disk backup contains every file the database snapshot references and checks each stored file against its
+SHA-256 name; if a deletion removed one while the backup was running or the file is corrupt, the backup fails,
+names the missing hashes, and leaves no backup file to restore rather than silently missing it.
 
 For a Postgres/S3 backup, use the same clean `env -i` environment with only scratch values: the scratch Postgres
 database as `CADENZA_DATABASE`, a fresh `CADENZA_DATA_DIR`, and for S3 a separate scratch bucket/endpoint and

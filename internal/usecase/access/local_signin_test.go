@@ -14,13 +14,39 @@ func TestLocalPasswordWorksOnlyOnTheServersComputer(t *testing.T) {
 	if err := e.Access.Setup(ctx, "correct horse battery"); err != nil {
 		t.Fatal(err)
 	}
-	sg := access.NewSignin(access.SigninDeps{Store: e.Store.Access(), Clock: e.Clock, Pub: e.Bus, Local: true})
+	sg := access.NewSignin(access.SigninDeps{Store: e.Store.Access(), Clock: e.Clock, Pub: e.Bus, Local: func() bool { return true }})
 	_, _, err := sg.PasswordLogin(ctx, browser(), "correct horse battery")
 	wantKind(t, err, kernel.KindForbidden)
 	here := browser()
 	here.Loopback = true
 	if _, _, err := sg.PasswordLogin(ctx, here, "correct horse battery"); err != nil {
 		t.Fatalf("on the server's own computer the password works: %v", err)
+	}
+}
+
+// Methods offers the password only to the client PasswordLogin would allow
+// to use it: in Local mode, the server's own computer.
+func TestLocalMethodsNeverAdvertiseARefusedPassword(t *testing.T) {
+	e := testkit.New(t)
+	if err := e.Access.Setup(ctx, "correct horse battery"); err != nil {
+		t.Fatal(err)
+	}
+	sg := access.NewSignin(access.SigninDeps{Store: e.Store.Access(), Clock: e.Clock, Pub: e.Bus, Local: func() bool { return true }})
+	remote, err := sg.Methods(ctx, browser())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if remote.Password {
+		t.Fatalf("a remote browser is not offered the refused password: %+v", remote)
+	}
+	here := browser()
+	here.Loopback = true
+	local, err := sg.Methods(ctx, here)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !local.Password {
+		t.Fatalf("the server's own computer is offered the password: %+v", local)
 	}
 }
 

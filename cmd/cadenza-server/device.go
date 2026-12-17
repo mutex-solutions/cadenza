@@ -24,9 +24,6 @@ const deviceUsage = "usage: cadenza-server device list | approve <code> | deny <
 // it calls the running server on this computer with the console key from
 // the data folder.
 func runDevice(cfg app.Config, args []string) error {
-	if !cfg.Local() {
-		return fmt.Errorf("device approval is for Local mode; this server runs in %s mode", cfg.Mode)
-	}
 	c, err := newConsole(cfg)
 	if err != nil {
 		return err

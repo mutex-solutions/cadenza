@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, jest } from "@jest/globals";
 import type { ComponentProps } from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import { Share } from "react-native";
+import * as Clipboard from "expo-clipboard";
 import { pickFiles, takePhoto } from "../native/files";
 import { aSource, shellOf } from "../test/shellSources";
 import type { AccessSheet } from "../features/artifact/AccessSheet";
@@ -35,16 +35,24 @@ function last<K extends keyof Stubbed>(name: K): Stubbed[K] {
   return p as unknown as Stubbed[K];
 }
 const mockLayout = { canShow: false, width: 0, gap: 0 };
+jest.mock("expo-clipboard", () => ({ setStringAsync: jest.fn(async () => true) }));
 jest.mock("../native/files", () => ({ pickFiles: jest.fn(), takePhoto: jest.fn() }));
 jest.mock("../lib/fold", () => ({ sidebarFor: () => mockLayout }));
 function mockStub(name: string, shown: (p: StubProps) => boolean = () => true) {
-  const { Text } = jest.requireActual<typeof import("react-native")>("react-native");
-  const { useContext } = jest.requireActual<typeof import("react")>("react");
+  const { Text, TextInput } = jest.requireActual<typeof import("react-native")>("react-native");
+  const { useContext, useState } = jest.requireActual<typeof import("react")>("react");
   const { AppContext } = jest.requireActual<typeof import("../context")>("../context");
   return function Stub(p: StubProps) {
     const source = useContext(AppContext)?.sourceId;
+    const [draft, setDraft] = useState("");
     mockProps[p.sidebar ? `${name}:sidebar` : name] = p;
-    return shown(p) ? <Text>{[name, source, p.id, p.sourceName].filter(Boolean).join(" ")}</Text> : null;
+    if (!shown(p)) return null;
+    return (
+      <>
+        <Text>{[name, source, p.id, p.sourceName].filter(Boolean).join(" ")}</Text>
+        {name === "Artifact" ? <TextInput testID="artifact-input" value={draft} onChangeText={setDraft} /> : null}
+      </>
+    );
   };
 }
 jest.mock("../features/library/LibraryScreen", () => ({ LibraryScreen: mockStub("Library") }));
@@ -123,11 +131,13 @@ describe("Home", () => {
     expect(screen.queryByText("Link")).toBeNull();
   });
 
-  it("shares an artifact's web link and opens its access sheet in its source", async () => {
-    const share = jest.spyOn(Share, "share").mockResolvedValue({ action: "sharedAction", activityType: undefined });
-    await renderHome({ sources: [HOME, WORK] });
-    await act(() => last("Library").menu.share(WORK.id, "t7"));
-    expect(share).toHaveBeenCalledWith({ message: "https://cadenza.work.example/a/t7" });
+  it("copies an artifact's private web link instead of sending it to the share sheet, and opens its access sheet", async () => {
+    const copy = jest.mocked(Clipboard.setStringAsync);
+    copy.mockClear();
+    const { shell } = await renderHome({ sources: [HOME, WORK] });
+    await act(() => last("Library").menu.copyLink(WORK.id, "t7"));
+    expect(copy).toHaveBeenCalledWith("https://cadenza.work.example/a/t7");
+    expect(shell.toast).toHaveBeenCalledWith("Copied");
     await act(() => last("Library").menu.access(WORK.id, "t7"));
     expect(screen.getByText("Access cadenza.work.example t7")).toBeTruthy();
     await act(() => last("Access").onClose());
@@ -149,6 +159,18 @@ describe("Home", () => {
     expect(shell.nav).toHaveBeenCalledWith({ type: "pop" });
     await renderHome({ open: { source: WORK.id, id: "t2" }, sources: [HOME, WORK] });
     expect(screen.getByText("Artifact cadenza.work.example t2 Work")).toBeTruthy();
+  });
+
+  it("keeps the artifact's unsent input when the sidebar is toggled", async () => {
+    Object.assign(mockLayout, { canShow: true, width: 320, gap: 0 });
+    await renderHome({ open: { source: "cz.local", id: "t1" } });
+    await fireEvent.changeText(screen.getByTestId("artifact-input"), "half-written answer");
+    expect(screen.getByTestId("artifact-input").props.value).toBe("half-written answer");
+    await act(() => last("Artifact").bar.sidebar?.toggle());
+    expect(screen.getByText("Library")).toBeTruthy();
+    expect(screen.getByTestId("artifact-input").props.value).toBe("half-written answer");
+    await act(() => last("Artifact").bar.sidebar?.toggle());
+    expect(screen.getByTestId("artifact-input").props.value).toBe("half-written answer");
   });
 
   it("on a Fold shows the library beside the artifact when the sidebar is toggled", async () => {

@@ -1,6 +1,7 @@
 package storetest
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -42,6 +43,7 @@ func testAccess(t *testing.T, s Store) {
 	}
 	testAgentSessions(t, a)
 	testPairings(t, a)
+	testPendingPairings(t, a)
 }
 
 // testMachineChanges stores machine m_1 and removes it: each change writes
@@ -115,6 +117,46 @@ func testPairings(t *testing.T, a access.Store) {
 	must(t, err)
 	if gp.Status != accessdomain.PairingApproved || gp.MachineName != "alpha" {
 		t.Fatalf("pairing = %+v", gp)
+	}
+}
+
+// testPendingPairings lists only pending, private-origin, unexpired pairings,
+// oldest first, at most 50.
+func testPendingPairings(t *testing.T, a access.Store) {
+	t.Helper()
+	now := t0.Add(time.Hour)
+	live := &accessdomain.Pairing{ID: "pr_live", Code: "AAA-BBB", SecretHash: "sh", Hostname: "box-live",
+		Status: accessdomain.PairingPending, PrivateOrigin: true, CreatedAt: t0, ExpiresAt: now.Add(time.Minute)}
+	expired := &accessdomain.Pairing{ID: "pr_old", Code: "AAA-CCC", SecretHash: "sh", Hostname: "box-old",
+		Status: accessdomain.PairingPending, PrivateOrigin: true, CreatedAt: t0.Add(2 * time.Second), ExpiresAt: now}
+	approved := &accessdomain.Pairing{ID: "pr_done", Code: "AAA-DDD", SecretHash: "sh", Hostname: "box-done",
+		Status: accessdomain.PairingPending, PrivateOrigin: true, CreatedAt: t0.Add(time.Second), ExpiresAt: now.Add(time.Minute)}
+	remote := &accessdomain.Pairing{ID: "pr_public", Code: "AAA-EEE", SecretHash: "sh", Hostname: "box-public",
+		Status: accessdomain.PairingPending, PrivateOrigin: false, CreatedAt: t0.Add(3 * time.Second), ExpiresAt: now.Add(time.Minute)}
+	for _, p := range []*accessdomain.Pairing{live, expired, approved, remote} {
+		must(t, a.CreatePairing(ctx, p))
+	}
+	approved.Status = accessdomain.PairingApproved
+	must(t, a.UpdatePairing(ctx, approved, accessdomain.PairingPending))
+	rows, err := a.ListPendingPairings(ctx, now)
+	must(t, err)
+	if len(rows) != 1 || rows[0].ID != "pr_live" || rows[0].Code != "AAA-BBB" || rows[0].Hostname != "box-live" ||
+		!rows[0].ExpiresAt.Equal(now.Add(time.Minute)) || !rows[0].PrivateOrigin {
+		t.Fatalf("pending pairings = %+v", rows)
+	}
+	if rows, err := a.ListPendingPairings(ctx, now.Add(time.Minute)); err != nil || len(rows) != 0 {
+		t.Fatalf("expired pending pairings = %+v, %v", rows, err)
+	}
+	for i := range 55 {
+		p := &accessdomain.Pairing{ID: fmt.Sprintf("pr_more_%02d", i), Code: "BBB-BBB", SecretHash: "sh", Hostname: "box",
+			Status: accessdomain.PairingPending, PrivateOrigin: true, CreatedAt: now.Add(time.Duration(i+1) * time.Second),
+			ExpiresAt: now.Add(time.Hour)}
+		must(t, a.CreatePairing(ctx, p))
+	}
+	rows, err = a.ListPendingPairings(ctx, now)
+	must(t, err)
+	if len(rows) != 50 || rows[0].ID != "pr_live" {
+		t.Fatalf("pending pairings limit = %d rows, first %q", len(rows), rows[0].ID)
 	}
 }
 

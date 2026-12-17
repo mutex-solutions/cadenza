@@ -1,4 +1,5 @@
 /** One copy of an artifact you sent: where it went, its state, and Update, Keep in sync and Remove. */
+import { useState } from "react";
 import { behindLabel, copyStateLabel, copyWhere } from "@cadenza/app-state";
 import type { SentCopy } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
@@ -10,10 +11,23 @@ export function CopyRow({ copy, onChanged }: { copy: SentCopy; onChanged: () => 
     await f();
     onChanged();
   });
+  const [confirmSync, setConfirmSync] = useState(false);
   const id = copy.id;
   const behind = behindLabel(copy);
   const removed = copy.state === "removed";
   const synced = copy.sync === "auto";
+  const latest = copy.version + copy.behind;
+  const toggleSync = () => {
+    if (!synced && copy.behind > 0) {
+      setConfirmSync(true);
+      return;
+    }
+    void act.run(() => client.call("copy-sync", { params: { id }, body: { sync: !synced } }));
+  };
+  const confirmTurnOn = () => {
+    setConfirmSync(false);
+    void act.run(() => client.call("copy-sync", { params: { id }, body: { sync: true } }));
+  };
   // The mock names the host on each control: "Keep the copy on Mutex share in sync".
   const where = copy.host ? `on ${copy.host}` : "";
   return (
@@ -52,7 +66,7 @@ export function CopyRow({ copy, onChanged }: { copy: SentCopy; onChanged: () => 
               aria-label={where ? `Keep the copy ${where} in sync` : "Keep the copy in sync"}
               className="cz-switch"
               disabled={act.busy}
-              onClick={() => void act.run(() => client.call("copy-sync", { params: { id }, body: { sync: !synced } }))}
+              onClick={toggleSync}
             />
           </span>
           <button
@@ -63,6 +77,19 @@ export function CopyRow({ copy, onChanged }: { copy: SentCopy; onChanged: () => 
           >
             {copy.audience === "public" && copy.host ? `Remove copy from ${copy.host}` : "Remove"}
           </button>
+        </div>
+      )}
+      {confirmSync && (
+        <div className="cz-dest-h">
+          <small>Keep in sync will update this copy to version {latest}.</small>
+          <span className="row">
+            <button type="button" className="cz-btn" disabled={act.busy} onClick={confirmTurnOn}>
+              Turn on
+            </button>
+            <button type="button" className="cz-btn" onClick={() => setConfirmSync(false)}>
+              Cancel
+            </button>
+          </span>
         </div>
       )}
       <ErrorText error={act.error} />

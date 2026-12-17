@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { decode, encode, utf8 } from "../src/b64.ts";
 import { HANDLE_TTL_SECONDS, handleKey, open, seal } from "../src/handles.ts";
 import { memoryLimiter } from "../src/limits.ts";
-import { serverId } from "../src/push.ts";
+import { MAX_BODY, MAX_HANDLE, MAX_TOKEN, serverId } from "../src/push.ts";
 import { handle, type Deps } from "../src/relay.ts";
 import type { Delivery, Outcome } from "../src/upstream.ts";
 
@@ -34,7 +34,7 @@ async function relay(opts: { outcome?: Outcome; now?: number; key?: string } = {
   };
   const call = (path: string, body: string, headers: Record<string, string> = {}) =>
     handle(new Request(`http://relay${path}`, { method: "POST", body, headers }), deps);
-  return { sent, call };
+  return { sent, call, deps };
 }
 
 const vectorHeaders = { "cadenza-key": vector.key, "cadenza-signature": vector.signature };
@@ -107,6 +107,50 @@ describe("push", () => {
     const codes = [];
     for (let i = 0; i < 4; i++) codes.push((await r.call("/v1/push", vector.body, vectorHeaders)).status);
     expect(codes).toEqual([202, 202, 202, 429]);
+  });
+});
+
+describe("push body limit", () => {
+  it("refuses an oversized Content-Length before reading the body", async () => {
+    const r = await relay();
+    let pulled = 0;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulled++;
+        controller.enqueue(new Uint8Array(MAX_BODY + 1));
+        controller.close();
+      },
+    });
+    const req = new Request("http://relay/v1/push", {
+      method: "POST",
+      body: stream,
+      duplex: "half",
+      headers: { "content-length": String(MAX_BODY + 1) },
+    } as RequestInit);
+    const res = await handle(req, r.deps);
+    expect(res.status).toBe(413);
+    expect(pulled).toBe(0);
+  });
+
+  it("stops reading a stream over the limit without Content-Length", async () => {
+    const r = await relay();
+    let pulled = 0;
+    const totalChunks = 10;
+    const chunk = new Uint8Array(1024);
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (pulled >= totalChunks) {
+          controller.close();
+          return;
+        }
+        pulled++;
+        controller.enqueue(chunk);
+      },
+    });
+    const req = new Request("http://relay/v1/push", { method: "POST", body: stream, duplex: "half" } as RequestInit);
+    const res = await handle(req, r.deps);
+    expect(res.status).toBe(413);
+    expect(pulled).toBeLessThan(totalChunks);
   });
 });
 
@@ -219,6 +263,52 @@ describe("handles", () => {
     });
     expect(await open(await handleKey(encode(new Uint8Array(32))), h)).toBeNull();
     expect(decode(h).length).toBeGreaterThan(28);
+  });
+
+  it("registers and pushes a token at the maximum length", async () => {
+    const pair = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])) as CryptoKeyPair;
+    const pub = new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey));
+    const server = await serverId(pub);
+    const r = await relay();
+    const token = "t".repeat(MAX_TOKEN);
+    const res = await r.call("/v1/handles", JSON.stringify({ platform: "fcm", token, server }));
+    expect(res.status).toBe(200);
+    const { handle: h } = (await res.json()) as { handle: string };
+    expect(h.length).toBeGreaterThan(512);
+    expect(h.length).toBeLessThanOrEqual(MAX_HANDLE);
+    const req = await signedPush(pair, pub, h, vector.now);
+    const pushed = await r.call("/v1/push", req.body, req.headers);
+    expect(pushed.status).toBe(202);
+    expect(r.sent).toEqual([{ token, kind: "question", id: "t_1", badge: 0, server }]);
+  });
+
+  it("round-trips a 256-character token whose handle is over 512 characters", async () => {
+    const pair = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])) as CryptoKeyPair;
+    const pub = new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey));
+    const server = await serverId(pub);
+    const r = await relay();
+    const token = "x".repeat(256);
+    const res = await r.call("/v1/handles", JSON.stringify({ platform: "fcm", token, server }));
+    expect(res.status).toBe(200);
+    const { handle: h } = (await res.json()) as { handle: string };
+    expect(h.length).toBeGreaterThan(512);
+    const req = await signedPush(pair, pub, h, vector.now);
+    const pushed = await r.call("/v1/push", req.body, req.headers);
+    expect(pushed.status).toBe(202);
+    expect(r.sent).toEqual([{ token, kind: "question", id: "t_1", badge: 0, server }]);
+  });
+
+  it("refuses tokens and handles over the maximum length", async () => {
+    const pair = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])) as CryptoKeyPair;
+    const pub = new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey));
+    const server = await serverId(pub);
+    const r = await relay();
+    const res = await r.call("/v1/handles", JSON.stringify({ platform: "fcm", token: "t".repeat(MAX_TOKEN + 1), server }));
+    expect(res.status).toBe(400);
+    const req = await signedPush(pair, pub, "h".repeat(MAX_HANDLE + 1), vector.now);
+    const pushed = await r.call("/v1/push", req.body, req.headers);
+    expect(pushed.status).toBe(400);
+    expect(r.sent).toHaveLength(0);
   });
 
   it("checks the request and limits each client", async () => {

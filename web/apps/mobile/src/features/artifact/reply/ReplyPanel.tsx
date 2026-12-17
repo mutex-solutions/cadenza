@@ -1,6 +1,8 @@
-/** The reply sheet over an artifact: open questions, the reply form, and replies already sent. */
+/** The reply sheet over an artifact: open questions and a note form on one fixed round. */
+import { useEffect, useState } from "react";
 import { Modal, ScrollView, StyleSheet, Text, View } from "react-native";
-import type { Spot, ThreadView } from "@cadenza/app-transport/api";
+import { S } from "@cadenza/strings";
+import type { ThreadView } from "@cadenza/app-transport/api";
 import { FORM_MAX_WIDTH } from "../../../lib/layout";
 import { useTheme } from "../../../theme";
 import { Button } from "../../../ui/Button";
@@ -12,10 +14,6 @@ interface Props {
   view: ThreadView;
   visible: boolean;
   onClose: () => void;
-  /** A spot the owner picked for a pinned comment, if any. */
-  spot: { postId: string; spot: Spot } | null;
-  onPickSpot: (postId: string) => void;
-  onClearSpot: () => void;
   onSent: () => void;
 }
 
@@ -24,6 +22,19 @@ export function ReplyPanel(props: Props) {
   const { view } = props;
   const open = view.questions.filter((q) => q.status === "open");
   const lastPost = view.posts[view.posts.length - 1];
+  // The post the form opened on stays fixed, so a round arriving while the
+  // owner writes does not silently retarget work to a post they haven't seen.
+  const [postId, setPostId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!props.visible) {
+      setPostId(null);
+      return;
+    }
+    setPostId((current) => current ?? lastPost?.id ?? null);
+  }, [props.visible, lastPost?.id]);
+  const targetId = postId ?? lastPost?.id;
+  const target = view.posts.find((p) => p.id === targetId);
+  const stale = !!target && !!lastPost && target.id !== lastPost.id;
   return (
     <Modal visible={props.visible} animationType="slide" onRequestClose={props.onClose} supportedOrientations={["portrait", "landscape"]}>
       <View style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -38,24 +49,15 @@ export function ReplyPanel(props: Props) {
         >
           <View style={[styles.top, { borderBottomColor: colors.line }]}>
             <Text accessibilityRole="header" style={[styles.h, { color: colors.text }]}>
-              Reply
+              {S.menu.reply}
             </Text>
             <Button title="Close" onPress={props.onClose} />
           </View>
           <ScrollView contentContainerStyle={{ padding: 14, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
             {open.map((q) => (
-              <QuestionCard key={q.id} q={q} colors={colors} onSent={props.onSent} />
+              <QuestionCard key={q.id} q={q} agent={view.thread.agent} latestPostId={lastPost?.id} colors={colors} onSent={props.onSent} />
             ))}
-            {lastPost ? (
-              <ReplyForm
-                postId={props.spot?.postId ?? lastPost.id}
-                spot={props.spot}
-                onPickSpot={props.onPickSpot}
-                onClearSpot={props.onClearSpot}
-                onSent={props.onSent}
-                colors={colors}
-              />
-            ) : null}
+            {target ? <ReplyForm post={target} stale={stale} onSent={props.onSent} colors={colors} /> : null}
             {view.replies.length ? <Text style={[styles.section, { color: colors.muted }]}>Your replies</Text> : null}
             {view.replies.map((r) => (
               <SentReply key={r.id} reply={r} colors={colors} />

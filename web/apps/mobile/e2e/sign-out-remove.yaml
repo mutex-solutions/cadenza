@@ -33,6 +33,11 @@ appId: dev.cadenza.app
 # Remove the only source: the app is back at its first screen.
 - tapOn: "Remove"
 - extendedWaitUntil:
+    visible: "Remove .* from this phone.*"
+    timeout: 5000
+- tapOn:
+    id: "confirm-action"
+- extendedWaitUntil:
     visible:
       id: "server-url"
     timeout: 10000

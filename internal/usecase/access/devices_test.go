@@ -137,6 +137,33 @@ func TestDeviceApprovalOnlyInLocalMode(t *testing.T) {
 	}
 }
 
+// Device approval and the console key follow the live mode, both ways.
+func TestDeviceApprovalFollowsLiveMode(t *testing.T) {
+	e := testkit.New(t)
+	owner, _ := e.Owner(t)
+	key := access.NewConsoleKey()
+	e.Access.EnableLocalMode(key)
+	local := false
+	e.Access.UseLocalMode(func() bool { return local })
+	if _, err := e.Access.RequestDevice(ctx, "x"); !kernel.Is(err, kernel.KindForbidden) {
+		t.Fatalf("Public mode request: %v", err)
+	}
+	if _, err := e.Access.Authenticate(ctx, key); !kernel.Is(err, kernel.KindUnauthorized) {
+		t.Fatalf("Public mode console key: %v", err)
+	}
+	local = true
+	if _, err := e.Access.RequestDevice(ctx, "x"); err != nil {
+		t.Fatalf("Local mode request: %v", err)
+	}
+	if p, err := e.Access.Authenticate(ctx, key); err != nil || p.Owner != owner {
+		t.Fatalf("Local mode console key: %+v %v", p, err)
+	}
+	local = false
+	if _, err := e.Access.RequestDevice(ctx, "x"); !kernel.Is(err, kernel.KindForbidden) {
+		t.Fatalf("back to Public mode: %v", err)
+	}
+}
+
 // An approved device stays signed in for DeviceSessionTTL, then asks again.
 func TestDeviceSessionExpires(t *testing.T) {
 	e, owner, _ := localEnv(t)

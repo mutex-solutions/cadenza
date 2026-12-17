@@ -1,0 +1,47 @@
+package access
+
+import (
+	"fmt"
+	"testing"
+	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+)
+
+func TestAttemptsDropOnlyExpiredWindowsWhenFull(t *testing.T) {
+	clock := kernel.NewFakeClock(time.Unix(1_000_000, 0))
+	a := newAttempts(clock)
+	a.add("live")
+	a.add("live")
+	clock.Advance(attemptWindow / 2)
+	for i := range maxTracked {
+		a.add(fmt.Sprintf("old-%d", i))
+	}
+	clock.Advance(attemptWindow/2 + time.Second) // "live" expired; the old-* keys are still current
+	a.add("live-again")
+	a.add("live-again")
+	a.add("trigger")
+	if !a.over("live-again", 2) {
+		t.Fatal("a live window was wiped when the map filled")
+	}
+	if !a.over("old-7", 1) {
+		t.Fatal("current windows were dropped along with expired ones")
+	}
+	if _, ok := a.seen["live"]; ok {
+		t.Fatal("an expired window survived eviction")
+	}
+}
+
+func TestSourceKeyGroupsIPv6By64(t *testing.T) {
+	for in, want := range map[string]string{
+		"192.168.1.20":                "192.168.1.20",
+		"::ffff:10.0.0.3":             "10.0.0.3",
+		"fd00:1:2:3:aaaa:bbbb:cccc:1": "fd00:1:2:3::/64",
+		"fd00:1:2:3::9":               "fd00:1:2:3::/64",
+		"not-an-ip":                   "not-an-ip",
+	} {
+		if got := sourceKey(in); got != want {
+			t.Errorf("sourceKey(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

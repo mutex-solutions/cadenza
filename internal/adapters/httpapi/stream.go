@@ -26,6 +26,8 @@ func (a *API) wait(w http.ResponseWriter, r *http.Request, p *accessdomain.Princ
 	defer func() { sub.Close() }()
 	deadline := time.NewTimer(timeout)
 	defer deadline.Stop()
+	ctx, stop := a.StreamContext(r.Context())
+	defer stop()
 	for {
 		out, _, err := a.d.Library.QuestionState(r.Context(), actor(p), id)
 		if err != nil {
@@ -35,7 +37,7 @@ func (a *API) wait(w http.ResponseWriter, r *http.Request, p *accessdomain.Princ
 			return ok(w, specmap.WaitOutputToSpec(out))
 		}
 		changed := func(e eventlogdomain.Event) bool { return e.Kind == spec.EventQuestionChanged && e.RefID == id }
-		if done, err := a.waitForChange(w, r, &sub, deadline.C, changed, specmap.WaitOutputToSpec(out)); done {
+		if done, err := a.waitForChange(ctx, w, &sub, deadline.C, changed, specmap.WaitOutputToSpec(out)); done {
 			return err
 		}
 	}
@@ -43,11 +45,11 @@ func (a *API) wait(w http.ResponseWriter, r *http.Request, p *accessdomain.Princ
 
 // waitForChange blocks until an event may have changed what the caller
 // waits on (false) or the request is finished (true), when it answers current.
-func (a *API) waitForChange(w http.ResponseWriter, r *http.Request, sub **eventlog.Subscription, deadline <-chan time.Time,
+func (a *API) waitForChange(ctx context.Context, w http.ResponseWriter, sub **eventlog.Subscription, deadline <-chan time.Time,
 	changed func(eventlogdomain.Event) bool, current any) (bool, error) {
 	for {
 		select {
-		case <-r.Context().Done():
+		case <-ctx.Done():
 			return true, nil
 		case <-deadline:
 			return true, ok(w, current)
@@ -73,6 +75,8 @@ func (a *API) requestWait(w http.ResponseWriter, r *http.Request, p *accessdomai
 	defer func() { sub.Close() }()
 	deadline := time.NewTimer(timeout)
 	defer deadline.Stop()
+	ctx, stop := a.StreamContext(r.Context())
+	defer stop()
 	for {
 		out, err := a.d.Library.AccessRequestState(r.Context(), actor(p), id)
 		if err != nil {
@@ -82,7 +86,7 @@ func (a *API) requestWait(w http.ResponseWriter, r *http.Request, p *accessdomai
 			return ok(w, specmap.OpenRequestOutputToSpec(out))
 		}
 		changed := func(e eventlogdomain.Event) bool { return e.Kind == spec.EventAccessDecided && e.RefID == id }
-		if done, err := a.waitForChange(w, r, &sub, deadline.C, changed, specmap.OpenRequestOutputToSpec(out)); done {
+		if done, err := a.waitForChange(ctx, w, &sub, deadline.C, changed, specmap.OpenRequestOutputToSpec(out)); done {
 			return err
 		}
 	}
@@ -158,9 +162,11 @@ func (a *API) stream(w http.ResponseWriter, r *http.Request, p *accessdomain.Pri
 	if err := out.rc.Flush(); err != nil {
 		return nil
 	}
-	last, open := a.catchUp(r.Context(), out, p, after, sub.From)
+	ctx, stop := a.StreamContext(r.Context())
+	defer stop()
+	last, open := a.catchUp(ctx, out, p, after, sub.From)
 	if open {
-		a.follow(r.Context(), out, p, token, sub, last)
+		a.follow(ctx, out, p, token, sub, last)
 	}
 	return nil // write errors end the stream quietly; the client reconnects
 }

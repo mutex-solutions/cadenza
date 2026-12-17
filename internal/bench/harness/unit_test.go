@@ -146,16 +146,20 @@ func TestFaultDelaysOnlyItsEndpointAndLeaks(t *testing.T) {
 	if h := (Fault{}).wrap(ok); h == nil {
 		t.Fatal("no handler")
 	}
-	h := Fault{SlowEndpoint: "thread-view", Delay: 30 * time.Millisecond, LeakBytes: 1 << 20}.wrap(ok)
+	// The delayed endpoint waits a generous 300 ms and the undelayed one must
+	// stay well under it: a busy CI runner (macOS especially) can take tens
+	// of milliseconds for any single request.
+	const delay = 300 * time.Millisecond
+	h := Fault{SlowEndpoint: "thread-view", Delay: delay, LeakBytes: 1 << 20}.wrap(ok)
 	took := func(path string) time.Duration {
 		began := time.Now()
 		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", path, nil))
 		return time.Since(began)
 	}
-	if took("/v1/threads/t_1") < 30*time.Millisecond {
+	if took("/v1/threads/t_1") < delay {
 		t.Fatal("thread-view was not delayed")
 	}
-	if took("/v1/threads") >= 30*time.Millisecond {
+	if took("/v1/threads") >= delay/2 {
 		t.Fatal("the library was delayed too")
 	}
 	before := heapMB()

@@ -174,6 +174,7 @@ type Draft struct {
 	Files      string
 	CreatedAt  int64
 	UpdatedAt  int64
+	Revision   int64
 }
 
 type Event struct {
@@ -291,16 +292,17 @@ type Owner struct {
 }
 
 type Pairing struct {
-	ID          string
-	Code        string
-	SecretHash  string
-	Hostname    string
-	Status      string
-	OwnerID     string
-	MachineID   string
-	MachineName string
-	CreatedAt   int64
-	ExpiresAt   int64
+	ID            string
+	Code          string
+	SecretHash    string
+	Hostname      string
+	Status        string
+	OwnerID       string
+	MachineID     string
+	MachineName   string
+	CreatedAt     int64
+	ExpiresAt     int64
+	PrivateOrigin bool
 }
 
 type Passkey struct {
@@ -315,6 +317,10 @@ type Passkey struct {
 	BackupState    bool
 	CreatedAt      int64
 	LastUsedAt     int64
+}
+
+type PendingFileDeletion struct {
+	Sha256 string
 }
 
 type Post struct {
@@ -615,6 +621,7 @@ type Thread struct {
 	SearchKey     int64
 	Kind          string
 	Unpublished   bool
+	Summary       string
 }
 
 type ThreadsSearch struct {

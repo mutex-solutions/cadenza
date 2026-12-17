@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import type { LibraryRow } from "@cadenza/app-state";
+import { S } from "@cadenza/strings";
 import { MONO, useTheme } from "../../theme";
 
 type Heading = Exclude<LibraryRow, { kind: "item" }>;
@@ -30,8 +31,13 @@ export function RowHeading(props: { row: Heading; onSignIn: (sourceId: string) =
           {r.name} <Text style={[styles.detail, { color: colors.muted }]}>{r.detail}</Text>
         </Text>
         {r.signedOut ? (
-          <Pressable accessibilityRole="button" accessibilityLabel={`Sign in to ${r.name}`} onPress={() => props.onSignIn(r.sourceId)}>
-            <Text style={[styles.signIn, { color: colors.accentInk }]}>Sign in</Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${S.account.signIn} to ${r.name}`}
+            onPress={() => props.onSignIn(r.sourceId)}
+            style={styles.signInHit}
+          >
+            <Text style={[styles.signIn, { color: colors.accentInk }]}>{S.account.signIn}</Text>
           </Pressable>
         ) : null}
       </View>
@@ -62,7 +68,8 @@ const styles = StyleSheet.create({
   band: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, paddingTop: 22, paddingBottom: 6 },
   bandName: { flex: 1, fontFamily: MONO, fontSize: 16, fontWeight: "700" },
   detail: { fontFamily: MONO, fontSize: 12, fontWeight: "400" },
-  signIn: { fontFamily: MONO, fontSize: 14, fontWeight: "700", paddingVertical: 8 },
+  signInHit: { minHeight: 44, justifyContent: "center" },
+  signIn: { fontFamily: MONO, fontSize: 14, fontWeight: "700" },
   group: { fontFamily: MONO, fontSize: 15, fontWeight: "700", paddingHorizontal: 14, paddingTop: 18, paddingBottom: 6 },
   session: { fontFamily: MONO, fontSize: 13, paddingHorizontal: 14, paddingTop: 10, paddingBottom: 4 },
 });

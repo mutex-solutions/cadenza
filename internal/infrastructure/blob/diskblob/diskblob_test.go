@@ -243,8 +243,11 @@ func TestGetDispositionAndSandbox(t *testing.T) {
 	e.upload(t, page, media.TypeHTML)
 	link, _ := e.store.PresignGet(ctx, shaHex(page), media.TypeHTML, "page.html", time.Minute)
 	resp, _ := do(t, http.MethodGet, link.URL, nil, nil)
-	if resp.Header.Get("Content-Security-Policy") != "sandbox allow-scripts allow-popups" {
+	if resp.Header.Get("Content-Security-Policy") != "sandbox; default-src 'none'" {
 		t.Errorf("html CSP = %q", resp.Header.Get("Content-Security-Policy"))
+	}
+	if resp.Header.Get("Content-Disposition") != "attachment; filename=page.html" {
+		t.Errorf("html disposition = %q", resp.Header.Get("Content-Disposition"))
 	}
 
 	link, _ = e.store.PresignGet(ctx, shaHex(page), "text/x-unknown", "../evil name.sh", time.Minute)
@@ -257,6 +260,47 @@ func TestGetDispositionAndSandbox(t *testing.T) {
 	resp, _ = do(t, http.MethodGet, link.URL, nil, nil)
 	if resp.Header.Get("Content-Disposition") != `attachment; filename="notes v2.txt"` {
 		t.Errorf("disp = %q", resp.Header.Get("Content-Disposition"))
+	}
+}
+
+type deadlineRecorder struct {
+	*httptest.ResponseRecorder
+	deadline time.Time
+}
+
+func (r *deadlineRecorder) SetReadDeadline(t time.Time) error {
+	r.deadline = t
+	return nil
+}
+
+// A PUT extends the connection's read deadline before reading its body,
+// scaled to the signed size rather than a fixed hour.
+func TestPutExtendsReadDeadlineForItsSize(t *testing.T) {
+	e := newEnv(t, 0)
+	data := []byte("a slow upload")
+	up, err := e.store.PresignPut(context.Background(), "u_1", ref(data, media.TypeOctetStream), time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodPut, up.URL, bytes.NewReader(data))
+	for k, v := range up.Headers {
+		req.Header.Set(k, v)
+	}
+	w := &deadlineRecorder{ResponseRecorder: httptest.NewRecorder()}
+	before := time.Now()
+	e.store.Handler().ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("PUT = %d %s", w.Code, w.Body.String())
+	}
+	want := uploadTimeout(int64(len(data)))
+	if w.deadline.Before(before.Add(want-time.Second)) || w.deadline.After(time.Now().Add(want+time.Second)) {
+		t.Fatalf("deadline = %v, want about %v from now", w.deadline, want)
+	}
+	if uploadTimeout(0) != uploadGrace || uploadTimeout(1<<20) >= uploadTimeout(64<<20) {
+		t.Fatalf("timeouts do not scale: 0=%v 1MB=%v 64MB=%v", uploadTimeout(0), uploadTimeout(1<<20), uploadTimeout(64<<20))
+	}
+	if uploadTimeout(1<<32) != uploadMaxTimeout {
+		t.Fatalf("huge timeout = %v, want cap %v", uploadTimeout(1<<32), uploadMaxTimeout)
 	}
 }
 

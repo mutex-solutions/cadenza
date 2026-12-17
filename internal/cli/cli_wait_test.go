@@ -164,6 +164,7 @@ func TestJSONCallsHaveDeadlineButFileTransfersDoNot(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
+	app.Cwd = dir // downloads are written only under the working directory
 	if _, err := app.download(context.Background(), "https://blob.test/y", dir, "f.txt"); err != nil {
 		t.Fatal(err)
 	}

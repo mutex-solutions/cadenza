@@ -90,21 +90,23 @@ func samplesWant(name string) int {
 func TestComparisonCatchesAnInjectedSlowAction(t *testing.T) {
 	o := smallOptions(t)
 	o.Only, o.Samples, o.GrowthArtifacts = []string{"thread-view", "me"}, 20, 0
-	repeat := func(f Fault) []result.Run {
-		var runs []result.Run
-		for range 4 {
-			o.Fault = f
-			r, err := Run(context.Background(), o)
-			if err != nil {
-				t.Fatal(err)
-			}
-			runs = append(runs, r)
+	run := func(f Fault) result.Run {
+		o.Fault = f
+		r, err := Run(context.Background(), o)
+		if err != nil {
+			t.Fatal(err)
 		}
-		return runs
+		return r
 	}
-	base := repeat(Fault{})
-	// 150 ms: well above the noise of a slow, shared CI runner under -race.
-	head := repeat(Fault{SlowEndpoint: "thread-view", Delay: 150 * time.Millisecond})
+	// Base and head runs alternate, so a change in the shared CI runner's
+	// load lands on both sides; running all of one side first made the
+	// untouched action look slower too. 150 ms is well above that noise.
+	slow := Fault{SlowEndpoint: "thread-view", Delay: 150 * time.Millisecond}
+	var base, head []result.Run
+	for range 4 {
+		base = append(base, run(Fault{}))
+		head = append(head, run(slow))
+	}
 	rep := compare.Judge(compare.Inputs{Base: base, Head: head})
 	var regressed []string
 	for _, row := range rep.Rows {

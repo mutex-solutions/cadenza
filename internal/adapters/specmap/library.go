@@ -19,6 +19,11 @@ func AnswerInputFromSpec(v spec.AnswerInput) library.AnswerInput {
 	return library.AnswerInput(v)
 }
 
+// ThreadStatusInputFromSpec converts the contract's ThreadStatusInput to the use case's.
+func ThreadStatusInputFromSpec(v spec.ThreadStatusInput) library.ThreadStatusInput {
+	return library.ThreadStatusInput(v)
+}
+
 // ArtifactContentToSpec converts the use case's ArtifactContent to the contract's.
 func ArtifactContentToSpec(v library.ArtifactContent) spec.ArtifactContent {
 	return spec.ArtifactContent{
@@ -148,6 +153,7 @@ func LibraryItemToSpec(v library.Item) spec.LibraryItem {
 		Author:        v.Author,
 		Starred:       v.Starred,
 		NeedsYou:      v.NeedsYou,
+		SharedURL:     v.SharedURL,
 		Groups:        LibraryGroupsToSpec(v.Groups),
 	}
 }
@@ -196,7 +202,8 @@ func PostViewFromSpec(v spec.PostView) library.PostView {
 
 // PublishOutputToSpec converts the use case's PublishOutput to the contract's.
 func PublishOutputToSpec(v library.PublishOutput) spec.PublishOutput {
-	return spec.PublishOutput(v)
+	return spec.PublishOutput{ArtifactID: v.ArtifactID, PostID: v.PostID, Version: v.Version,
+		Rule: v.Rule, MachineID: v.MachineID, Hidden: v.Hidden}
 }
 
 // QuestionViewToSpec converts the use case's QuestionView to the contract's.
@@ -327,7 +334,8 @@ func ThreadViewToSpec(v library.ThreadView) spec.ThreadView {
 
 // UploadArtifactInputFromSpec converts the contract's UploadArtifactInput to the use case's.
 func UploadArtifactInputFromSpec(v spec.UploadArtifactInput) library.UploadArtifactInput {
-	return library.UploadArtifactInput(v)
+	return library.UploadArtifactInput{Title: v.Title, Files: v.Files, RetryID: v.RetryID,
+		Rule: v.Rule, MachineID: v.MachineID, Hidden: v.Hidden}
 }
 
 // WaitOutputToSpec converts the use case's WaitOutput to the contract's.

@@ -7,6 +7,14 @@ type Settings struct {
 	Version   string
 	Database  string // "sqlite:<path>" or "postgres://…"
 	PublicURL string
+	// Addr is the listen address (CADENZA_ADDR), used for announced LAN URLs.
+	Addr string
+	// Discovery advertises this server on the local network (CADENZA_DISCOVERY).
+	Discovery bool
+	// ServerName is the display name announced on the local network.
+	ServerName string
+	// Mode is local or public, announced on the local network.
+	Mode string
 	// BlobDir is where files are kept on disk in trial mode; empty with S3.
 	BlobDir string
 	S3      S3Settings

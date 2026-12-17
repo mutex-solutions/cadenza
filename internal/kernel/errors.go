@@ -27,7 +27,10 @@ type Error struct {
 	Kind Kind
 	Msg  string
 	Fix  string
-	Err  error // wrapped cause, never shown to callers
+	// ArtifactID names an existing artifact a conflict is about, when one
+	// does (an upload retry with a different audience).
+	ArtifactID string
+	Err        error // wrapped cause, never shown to callers
 }
 
 func (e *Error) Error() string {
@@ -47,6 +50,13 @@ func (e *Error) Unwrap() error { return e.Err }
 func (e *Error) WithFix(format string, args ...any) *Error {
 	c := *e
 	c.Fix = fmt.Sprintf(format, args...)
+	return &c
+}
+
+// WithArtifact returns a copy of e naming the existing artifact it concerns.
+func (e *Error) WithArtifact(id string) *Error {
+	c := *e
+	c.ArtifactID = id
 	return &c
 }
 

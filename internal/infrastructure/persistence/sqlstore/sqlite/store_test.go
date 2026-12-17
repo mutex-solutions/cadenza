@@ -36,6 +36,12 @@ func TestArchiveRoundTrip(t *testing.T) {
 	storetest.RoundTrip(t, openMemory(t), openMemory(t))
 }
 
+// Exporting right after a delete leaves out the deleted artifact's remaining
+// rows, so the export still imports.
+func TestArchiveRoundTripAfterDelete(t *testing.T) {
+	storetest.RoundTripAfterDelete(t, openMemory(t), openMemory(t))
+}
+
 // Every table is exported or left out on purpose.
 func TestArchiveCoversEveryTable(t *testing.T) {
 	s := openMemory(t)

@@ -26,7 +26,7 @@ func snapshotOf(t *testing.T, dir string) (string, int64) {
 		t.Fatal(err)
 	}
 	cp := filepath.Join(t.TempDir(), "copy.sqlite")
-	v, err := Snapshot(context.Background(), path, cp)
+	v, _, err := Snapshot(context.Background(), path, cp)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +53,7 @@ func TestSnapshotOfAPathWithURICharacters(t *testing.T) {
 	if _, err := os.Stat(path); err != nil {
 		t.Fatalf("the database must be at the literal path: %v", err)
 	}
-	v, err := Snapshot(context.Background(), path, filepath.Join(t.TempDir(), "copy.sqlite"))
+	v, _, err := Snapshot(context.Background(), path, filepath.Join(t.TempDir(), "copy.sqlite"))
 	if err != nil || v == 0 {
 		t.Fatalf("%d %v", v, err)
 	}

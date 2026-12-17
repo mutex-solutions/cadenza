@@ -25,8 +25,6 @@ type Settings struct {
 	// ShareHostsLoopback lets share hosts be on this computer with plain
 	// http, for tests and trials; never in production.
 	ShareHostsLoopback bool
-	// Local is a server in Local mode.
-	Local bool
 }
 
 // ConsoleKey is the local server console's key, or empty outside Local mode.

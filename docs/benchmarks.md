@@ -47,13 +47,22 @@ the old code.
 go run ./cmd/cadenza-bench gen                    # build the data set (about 20 s, once)
 go run ./cmd/cadenza-bench run -o run.json        # quick tier, as on a pull request
 go run ./cmd/cadenza-bench run -tier full -soak 2m
-CADENZA_TEST_POSTGRES='postgres://…' go run ./cmd/cadenza-bench run -engine postgres
+CADENZA_TEST_POSTGRES='postgres://…' CADENZA_BENCH_ALLOW_DESTRUCTIVE=1 \
+  go run ./cmd/cadenza-bench run -engine postgres -destructive-db
 go run ./cmd/cadenza-bench compare -base 'main-*.json' -head 'pr-*.json' -min-runs 5
 go run ./cmd/cadenza-bench prune                  # drop cached data sets unused for 2 h
 ```
 
 `run` exits 1 when a budget or health check fails. `-only thread-view,library`
 limits the actions.
+
+**Postgres is destructive.** The Postgres engine drops the database's entire
+`public` schema and rebuilds the data set in it. Point `CADENZA_TEST_POSTGRES`
+only at a disposable database (never a real or shared one): use a database
+name other than `postgres`, `template0` or `template1`. The run refuses
+without an explicit opt-in — `-destructive-db` or
+`CADENZA_BENCH_ALLOW_DESTRUCTIVE=1` — and prints a warning naming the database
+before dropping it.
 
 ## How a pull request is judged
 

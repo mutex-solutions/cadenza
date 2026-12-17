@@ -43,6 +43,9 @@ func (s *Service) Invite(ctx context.Context, actor kernel.OwnerID, in InviteInp
 		CreatedAt: now, ExpiresAt: now.Add(InviteTTL)}
 	var by *Account
 	err := s.d.Store.InTx(ctx, func(r Repo) error {
+		if err := r.LockOwner(ctx, actor); err != nil {
+			return err
+		}
 		var err error
 		if by, err = s.checkInvite(ctx, r, actor, email, now); err != nil {
 			return err
@@ -158,6 +161,19 @@ func (s *Service) CheckInvite(ctx context.Context, token string) (InviteInfo, er
 		return InviteInfo{}, err
 	}
 	return InviteInfo{Email: inv.Email, Role: inv.Role, InvitedBy: by.Label(), ExpiresAt: kernel.Millis(inv.ExpiresAt)}, nil
+}
+
+// InviteEmail is the address an open invite is for. Sign-in uses it to email
+// the invited person a link that finishes making their account.
+func (s *Service) InviteEmail(ctx context.Context, token string) (string, error) {
+	if !s.Public() {
+		return "", kernel.Conflict("this server is in Local mode, which has no other accounts")
+	}
+	inv, err := s.usableInvite(ctx, s.d.Store, token)
+	if err != nil {
+		return "", err
+	}
+	return inv.Email, nil
 }
 
 // StopInvites is the "stop all invites to this address" link: the invite

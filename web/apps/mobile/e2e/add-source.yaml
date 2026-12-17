@@ -50,5 +50,10 @@ appId: dev.cadenza.app
     text: "Remove"
     index: 1
 - extendedWaitUntil:
+    visible: "Remove .* from this phone.*"
+    timeout: 5000
+- tapOn:
+    id: "confirm-action"
+- extendedWaitUntil:
     visible: "Removed from this phone"
     timeout: 10000

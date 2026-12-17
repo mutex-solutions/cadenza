@@ -25,6 +25,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     environment: hosted
+    outputs:
+      sha: ${{ steps.tag.outputs.sha }}
     if: >-
       ${{ github.event_name == 'workflow_dispatch' ||
       (github.event.workflow_run.conclusion == 'success' &&
@@ -43,6 +45,11 @@ jobs:
       CADENZA_API_URL: ${{ vars.CADENZA_API_URL }}
       CADENZA_FILES_URL: ${{ vars.CADENZA_FILES_URL }}
     steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
       - name: Check every required secret and variable
         run: |
           missing=()
@@ -62,21 +69,11 @@ jobs:
           fi
 
       - name: Validate the tag
+        id: tag
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          case "$TAG" in
-            v*) ;;
-            *) echo "::error::Expected a release tag like v0.2.4, got '$TAG'."; exit 1 ;;
-          esac
-          if ! printf '%s' "$TAG" | grep -Eq '^[A-Za-z0-9._-]+$'; then
-            echo "::error::Refusing a tag with unexpected characters: $TAG"
-            exit 1
-          fi
-          if ! gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" >/dev/null 2>&1; then
-            echo "::error::Tag $TAG does not exist in $GITHUB_REPOSITORY." >&2
-            exit 1
-          fi
+          EXPECTED_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || '' }}
+        run: sh scripts/check-release-tag.sh
 
   api:
     name: Deploy the API
@@ -116,19 +113,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: hosted
-    env:
-      TAG: ${{ inputs.tag || github.event.workflow_run.head_branch }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: refs/tags/${{ inputs.tag || github.event.workflow_run.head_branch }}
+          ref: ${{ needs.preflight.outputs.sha }}
           persist-credentials: false
 
-      - uses: pnpm/action-setup@v5
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
         with:
           package_json_file: web/package.json
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version-file: web/.nvmrc
           cache: pnpm

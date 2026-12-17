@@ -43,6 +43,7 @@ type runFlags struct {
 	samples, artifacts, growth, leak              int
 	imageBytes                                    int64
 	soak                                          time.Duration
+	destructive                                   bool
 }
 
 func (e cmdEnv) run(args []string) int {
@@ -101,6 +102,7 @@ func (e cmdEnv) parseRun(args []string) (runFlags, bool) {
 	fs.IntVar(&f.artifacts, "artifacts", dataset.Standard().Artifacts, "artifacts in the library")
 	fs.IntVar(&f.growth, "growth", -1, "small library size for the queries-per-action check (0 skips it)")
 	fs.DurationVar(&f.soak, "soak", 0, "soak duration (full tier; default 10m)")
+	fs.BoolVar(&f.destructive, "destructive-db", false, "allow wiping the postgres database's public schema (a disposable database; or "+harness.DestructiveEnv+"=1)")
 	return f, fs.Parse(args) == nil
 }
 
@@ -111,7 +113,7 @@ func (e cmdEnv) options(f runFlags) (harness.Options, error) {
 	} else if f.tier != harness.TierQuick {
 		return o, fmt.Errorf("unknown tier %q", f.tier)
 	}
-	engines, err := e.engines(f.engine)
+	engines, err := e.engines(f.engine, f.destructive)
 	if err != nil {
 		return o, err
 	}
@@ -146,8 +148,9 @@ func (e cmdEnv) options(f runFlags) (harness.Options, error) {
 	return o, err
 }
 
-func (e cmdEnv) engines(name string) ([]harness.Engine, error) {
-	pg := harness.Engine{Name: "postgres", PostgresURL: e.getenv("CADENZA_TEST_POSTGRES")}
+func (e cmdEnv) engines(name string, destructive bool) ([]harness.Engine, error) {
+	pg := harness.Engine{Name: "postgres", PostgresURL: e.getenv("CADENZA_TEST_POSTGRES"),
+		AllowDestructive: destructive || e.getenv(harness.DestructiveEnv) == "1", Warn: e.stderr}
 	switch name {
 	case "sqlite":
 		return []harness.Engine{{Name: "sqlite"}}, nil

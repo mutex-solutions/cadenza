@@ -1,6 +1,7 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import type { DeviceRegistration, DeviceRegistrations } from "../../lib/pushRegistration";
+import { disableNotifications } from "../../native/notifications";
 import { fakeClient } from "../../test/source";
 import { InSourceWithDevices, memDeviceIds } from "../../test/shellSources";
 import { NotificationsSection } from "./NotificationsSection";
@@ -60,6 +61,24 @@ describe("NotificationsSection", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Turn off" }));
     expect(await screen.findByText("Notifications are off.")).toBeTruthy();
     expect(ids.current()).toBeNull();
+  });
+
+  it("keeps notifications on and shows the error when turning off fails, then retries", async () => {
+    const { client } = fakeClient(answers([PHONE]));
+    const ids = memDeviceIds("d1");
+    jest.mocked(disableNotifications).mockRejectedValueOnce(new Error("Offline"));
+    await render(
+      <InSourceWithDevices client={client} devices={ids}>
+        <NotificationsSection title="Notifications" />
+      </InSourceWithDevices>,
+    );
+    await fireEvent.press(await screen.findByRole("button", { name: "Turn off" }));
+    expect(await screen.findByText("Offline")).toBeTruthy();
+    expect(ids.clear).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Turn off" })).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Turn off" }));
+    expect(await screen.findByText("Notifications are off.")).toBeTruthy();
+    expect(ids.clear).toHaveBeenCalled();
   });
 
   it("forgets a saved device the server no longer has", async () => {

@@ -50,7 +50,7 @@ func (s *Service) bySlug(ctx context.Context, slug string) (*Copy, error) {
 		return nil, kernel.NotFound("no such page")
 	}
 	c, err := s.d.Store.GetCopyBySlug(ctx, slug)
-	if kernel.Is(err, kernel.KindNotFound) || err == nil && c.Removed() {
+	if kernel.Is(err, kernel.KindNotFound) || err == nil && (c.Removed() || s.suspended(c.Owner)) {
 		return nil, kernel.NotFound("no such page")
 	}
 	return c, err

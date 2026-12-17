@@ -8,6 +8,7 @@ export function Button(props: {
   kind?: "primary" | "plain" | "danger";
   disabled?: boolean;
   busy?: boolean;
+  accessibilityLabel?: string;
   testID?: string;
 }) {
   const { colors } = useTheme();
@@ -18,6 +19,7 @@ export function Button(props: {
     <Pressable
       testID={props.testID}
       accessibilityRole="button"
+      accessibilityLabel={props.accessibilityLabel}
       accessibilityState={{ disabled: !!props.disabled, busy: !!props.busy }}
       disabled={props.disabled || props.busy}
       onPress={props.onPress}

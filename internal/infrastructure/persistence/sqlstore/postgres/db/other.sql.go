@@ -219,6 +219,20 @@ func (q *Queries) DeleteUploadGrantsBefore(ctx context.Context, arg DeleteUpload
 	return err
 }
 
+const deliverHeldNotifications = `-- name: DeliverHeldNotifications :execrows
+UPDATE notifications SET status = 'delivered' WHERE owner_id = $1 AND status = 'summarizing'
+`
+
+// Marks a sent summary's claimed rows delivered; status summarizing alone is
+// a pending claim and is unclaimed for retry if the server stops.
+func (q *Queries) DeliverHeldNotifications(ctx context.Context, ownerID string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deliverHeldNotifications, ownerID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const fileUse = `-- name: FileUse :one
 SELECT f.size, CAST((SELECT COUNT(*) FROM file_uploads u
     WHERE u.owner_id = f.owner_id AND u.sha256 = f.sha256 AND u.session_id = $1) AS BIGINT) AS mine
@@ -245,7 +259,7 @@ func (q *Queries) FileUse(ctx context.Context, arg FileUseParams) (FileUseRow, e
 }
 
 const finishHeldNotifications = `-- name: FinishHeldNotifications :execrows
-UPDATE notifications SET status = 'summarized' WHERE owner_id = $1 AND status = 'summarizing'
+UPDATE notifications SET status = 'summarized' WHERE owner_id = $1 AND status = 'delivered'
 `
 
 func (q *Queries) FinishHeldNotifications(ctx context.Context, ownerID string) (int64, error) {
@@ -496,6 +510,23 @@ func (q *Queries) LatestTemplate(ctx context.Context, arg LatestTemplateParams) 
 	return i, err
 }
 
+const latestThreadEventSeq = `-- name: LatestThreadEventSeq :one
+SELECT CAST(COALESCE(MAX(seq), 0) AS BIGINT) AS latest FROM events
+WHERE owner_id = $1 AND thread_id = $2
+`
+
+type LatestThreadEventSeqParams struct {
+	OwnerID  string
+	ThreadID string
+}
+
+func (q *Queries) LatestThreadEventSeq(ctx context.Context, arg LatestThreadEventSeqParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, latestThreadEventSeq, arg.OwnerID, arg.ThreadID)
+	var latest int64
+	err := row.Scan(&latest)
+	return latest, err
+}
+
 const listActiveDevices = `-- name: ListActiveDevices :many
 SELECT id, owner_id, provider, token, name, created_at, last_ok_at, disabled_at, signin_ref FROM devices WHERE owner_id = $1 AND disabled_at IS NULL ORDER BY created_at
 `
@@ -615,7 +646,7 @@ func (q *Queries) ListEventsAfter(ctx context.Context, arg ListEventsAfterParams
 }
 
 const listHeldOwners = `-- name: ListHeldOwners :many
-SELECT DISTINCT owner_id FROM notifications WHERE status IN ('held', 'summarizing') ORDER BY owner_id
+SELECT DISTINCT owner_id FROM notifications WHERE status IN ('held', 'summarizing', 'delivered') ORDER BY owner_id
 `
 
 func (q *Queries) ListHeldOwners(ctx context.Context) ([]string, error) {

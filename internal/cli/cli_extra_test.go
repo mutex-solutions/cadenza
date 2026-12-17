@@ -213,8 +213,9 @@ func TestDownloadBodyFailureIsUnavailable(t *testing.T) {
 		_, _ = io.WriteString(w, "short")
 	}))
 	t.Cleanup(srv.Close)
-	a := &App{HTTP: http.DefaultClient, Cwd: t.TempDir()}
-	_, err := a.download(context.Background(), srv.URL+"/file", filepath.Join(t.TempDir(), "d"), "f.txt")
+	cwd := t.TempDir()
+	a := &App{HTTP: http.DefaultClient, Cwd: cwd}
+	_, err := a.download(context.Background(), srv.URL+"/file", filepath.Join(cwd, "d"), "f.txt")
 	if !kernel.Is(err, kernel.KindUnavailable) {
 		t.Fatalf("truncated body must be unavailable: %v", err)
 	}

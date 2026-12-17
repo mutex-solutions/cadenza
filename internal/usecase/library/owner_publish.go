@@ -6,6 +6,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 )
@@ -35,6 +36,10 @@ func (s *Service) Upload(ctx context.Context, owner kernel.OwnerID, in UploadArt
 	if err := checkText("retry_id", in.RetryID, false, MaxRetryID); err != nil {
 		return PublishOutput{}, err
 	}
+	rule, err := permissiondomain.NewRule(in.Rule, in.MachineID)
+	if err != nil {
+		return PublishOutput{}, err
+	}
 	if err := s.files.Confirm(ctx, owner, withPreviews(in.Files)); err != nil {
 		return PublishOutput{}, err
 	}
@@ -44,24 +49,103 @@ func (s *Service) Upload(ctx context.Context, owner kernel.OwnerID, in UploadArt
 		return PublishOutput{}, err
 	}
 	v := version{title: title, files: in.Files, retryID: in.RetryID, at: now}
-	var out PublishOutput
-	run := func() error {
-		return s.tx(ctx, func(r Repo, rec *recorder) error {
-			prev, found, err := replay(ctx, r, owner, in.RetryID)
-			if found || err != nil {
-				out = prev
-				return err
-			}
-			out, err = s.publishIn(ctx, r, rec, t, true, v)
-			return err
-		})
-	}
+	attempt := uploadAttempt{owner: owner, retryID: in.RetryID, t: t, v: v, aud: uploadAudience{rule: rule, hidden: in.Hidden, at: now}}
+	out, attemptedInsert, err := s.uploadOnce(ctx, attempt)
 	// Two uploads with the same retry id at once: the one that lost the
-	// insert returns the winner's.
-	if err = run(); kernel.Is(err, kernel.KindConflict) && in.RetryID != "" {
-		err = run()
+	// insert returns the winner's. A replay conflict is not retried.
+	if kernel.Is(err, kernel.KindConflict) && in.RetryID != "" && attemptedInsert {
+		out, _, err = s.uploadOnce(ctx, attempt)
+	}
+	if err == nil {
+		out.Rule, out.MachineID, out.Hidden = rule.Kind(), rule.MachineID(), in.Hidden
 	}
 	return out, err
+}
+
+// uploadAttempt is one try at storing a new owner upload.
+type uploadAttempt struct {
+	owner   kernel.OwnerID
+	retryID string
+	t       *Thread
+	v       version
+	aud     uploadAudience
+}
+
+// uploadOnce stores the upload, or replays the one with the same retry id.
+func (s *Service) uploadOnce(ctx context.Context, a uploadAttempt) (PublishOutput, bool, error) {
+	var out PublishOutput
+	attemptedInsert := false
+	err := s.tx(ctx, func(r Repo, rec *recorder) error {
+		prev, found, err := replay(ctx, r, a.owner, a.retryID)
+		if found || err != nil {
+			out = prev
+			if err != nil {
+				return err
+			}
+			return checkReplayAudience(ctx, r, a.owner, prev.ArtifactID, a.retryID, a.aud)
+		}
+		attemptedInsert = true
+		if out, err = s.publishIn(ctx, r, rec, a.t, true, a.v); err != nil {
+			return err
+		}
+		return s.applyUploadAudience(ctx, r, rec, a.t, a.aud)
+	})
+	return out, attemptedInsert, err
+}
+
+// checkReplayAudience refuses a retry that asks for a different audience
+// than the upload was made with. An owner change made after the upload
+// stays in effect, and the retry still returns the first result.
+func checkReplayAudience(ctx context.Context, r Repo, owner kernel.OwnerID, artifactID, retryID string, aud uploadAudience) error {
+	t, err := r.GetThread(ctx, owner, artifactID)
+	if err != nil {
+		return err
+	}
+	set, err := r.GetArtifactSetting(ctx, owner, artifactID)
+	if err != nil {
+		return err
+	}
+	// Owner changes are dated after creation (see permission.SetArtifactAccess).
+	if set.UpdatedAt.After(t.CreatedAt) {
+		return nil
+	}
+	if set.Rule.Kind() == aud.rule.Kind() && set.Rule.MachineID() == aud.rule.MachineID() && set.Hidden == aud.hidden {
+		return nil
+	}
+	return kernel.Conflict("the upload with retry id %s was already made with a different audience", retryID).
+		WithFix("use a new retry_id to upload with the audience you choose").
+		WithArtifact(artifactID)
+}
+
+// uploadAudience is the audience an upload was created with.
+type uploadAudience struct {
+	rule   permissiondomain.Rule
+	hidden bool
+	at     time.Time
+}
+
+// applyUploadAudience stores the audience an upload was created with in the
+// upload's transaction (R15, R17, R24a), so the artifact is never readable
+// by more than the owner chose. An omitted audience changes nothing.
+func (s *Service) applyUploadAudience(ctx context.Context, r Repo, rec *recorder, t *Thread, aud uploadAudience) error {
+	set := permissiondomain.Setting{ArtifactID: t.ID, Rule: aud.rule, Hidden: aud.hidden, UpdatedAt: aud.at}
+	if set.IsDefault() {
+		return nil
+	}
+	if m := aud.rule.MachineID(); m != "" {
+		live, err := r.SubjectLive(ctx, t.Owner, permissiondomain.ScopeMachine, m)
+		if err != nil {
+			return err
+		}
+		if !live {
+			return kernel.NotFound("machine %s not found", m).WithFix("pick a machine from the machines list")
+		}
+	}
+	if err := r.SaveArtifactSetting(ctx, t.Owner, set); err != nil {
+		return err
+	}
+	_, err := rec.add(ctx, ownerEvent(t.Owner, eventlogdomain.EventAccessChanged, t, t.ID, aud.at))
+	return err
 }
 
 // PublishDraft publishes a canvas draft as the canvas's next version (R3):
@@ -99,19 +183,27 @@ func (s *Service) PublishDraft(ctx context.Context, owner kernel.OwnerID, id str
 // before it: a save in between fails the publish rather than publishing
 // text that differs from the draft.
 func (s *Service) draftCanvas(ctx context.Context, r Repo, read *Draft, now time.Time) (*Thread, bool, error) {
-	d, err := r.GetDraft(ctx, read.Owner, read.ID)
+	// Take the thread lock before the draft lock, as save and delete do, so
+	// publishing a canvas draft cannot deadlock with either.
+	var t *Thread
+	if read.ArtifactID != "" {
+		var err error
+		if t, err = r.GetThreadForUpdate(ctx, read.Owner, read.ArtifactID); err != nil {
+			return nil, false, err
+		}
+	}
+	d, err := r.GetDraftForUpdate(ctx, read.Owner, read.ID)
 	if err != nil {
 		return nil, false, err
 	}
-	if !d.UpdatedAt.Equal(read.UpdatedAt) {
+	if d.Revision != read.Revision {
 		return nil, false, kernel.Conflict("the draft changed while it was published").WithFix("publish it again")
 	}
-	if d.ArtifactID == "" {
-		t, err := NewOwnerArtifact(d.Owner, librarydomain.KindCanvas, d.Title, now)
-		return t, true, err
+	if t != nil {
+		return t, false, nil
 	}
-	t, err := r.GetThreadForUpdate(ctx, d.Owner, d.ArtifactID)
-	return t, false, err
+	t, err = NewOwnerArtifact(d.Owner, librarydomain.KindCanvas, d.Title, now)
+	return t, true, err
 }
 
 // version is what one publish adds: the title, a canvas's Markdown body

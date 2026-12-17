@@ -66,16 +66,19 @@ const (
 
 // Pairing is one attempt to pair a machine with a short code.
 type Pairing struct {
-	ID          string
-	Code        string
-	SecretHash  string
-	Hostname    string
-	Status      string
-	Owner       kernel.OwnerID // set on approval
-	MachineID   string         // set on approval
-	MachineName string
-	CreatedAt   time.Time
-	ExpiresAt   time.Time
+	ID         string
+	Code       string
+	SecretHash string
+	Hostname   string
+	Status     string
+	// PrivateOrigin records that the pairing started from a private or loopback
+	// address, so the one-click waiting list can show only LAN-origin attempts.
+	PrivateOrigin bool
+	Owner         kernel.OwnerID // set on approval
+	MachineID     string         // set on approval
+	MachineName   string
+	CreatedAt     time.Time
+	ExpiresAt     time.Time
 }
 
 // Expired reports whether a pairing can no longer be approved or claimed.

@@ -1,9 +1,6 @@
 package files
 
-import (
-	"context"
-	"sort"
-)
+import "context"
 
 // Dropper removes stored bytes no owner keeps a record of any more. Uploads,
 // imports and sweeps share one Dropper so a sweep never deletes bytes while
@@ -22,23 +19,11 @@ func NewDropper(repo Repo, blobs BlobStore) *Dropper {
 // Lock locks sha's stripe and returns its unlock.
 func (d *Dropper) Lock(sha string) func() { return d.locks.lock(sha) }
 
-// LockFiles locks every distinct sha in sha256s, in a stable order so
-// operations sharing hashes cannot deadlock, and returns its unlock.
+// LockFiles locks the stripe of every distinct sha in sha256s once, in
+// stripe order so operations sharing hashes or stripes cannot deadlock, and
+// returns its unlock.
 func (d *Dropper) LockFiles(sha256s []string) func() {
-	sorted := append([]string(nil), sha256s...)
-	sort.Strings(sorted)
-	var unlocks []func()
-	for i, sha := range sorted {
-		if i > 0 && sha == sorted[i-1] {
-			continue
-		}
-		unlocks = append(unlocks, d.locks.lock(sha))
-	}
-	return func() {
-		for i := len(unlocks) - 1; i >= 0; i-- {
-			unlocks[i]()
-		}
-	}
+	return d.locks.lockAll(sha256s)
 }
 
 // DropUnused deletes the bytes of each file no owner keeps a record of any

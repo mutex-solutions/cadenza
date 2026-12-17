@@ -52,6 +52,8 @@ func TestCheckRefs(t *testing.T) {
 		"another account's post":   {{Name: "attachments", Rows: rows(`[{"post_id":"p_theirs"}]`)}},
 		"a file it doesn't bring":  {{Name: "artifact_files", Rows: rows(`[{"sha256":"bb","thread_id":""}]`)}},
 		"a number for an id":       {{Name: "stars", Rows: rows(`[{"artifact_id":7}]`)}},
+		"a reply grant's reply":    {{Name: "reply_grants", Rows: rows(`[{"reply_id":"r_missing","grant_id":"g1"}]`)}, {Name: "grants", Rows: rows(`[{"id":"g1"}]`)}},
+		"a reply grant's grant":    {{Name: "reply_grants", Rows: rows(`[{"reply_id":"r1","grant_id":"g_missing"}]`)}, {Name: "replies", Rows: rows(`[{"id":"r1"}]`)}},
 	}
 	for name, tables := range bad {
 		if err := CheckRefs(tables); !kernel.Is(err, kernel.KindInvalid) {

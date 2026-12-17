@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"github.com/jackc/pgx/v5"
 	"os"
 	"testing"
 
@@ -58,5 +59,27 @@ func reset(t *testing.T, url string) {
 	defer db.Close()
 	if _, err := db.Exec(`DROP SCHEMA public CASCADE; CREATE SCHEMA public`); err != nil {
 		t.Fatal(err)
+	}
+	// A forced restore in an earlier test leaves its safety copies behind;
+	// drop them so the next test's copies get the names it expects.
+	rows, err := db.Query(`SELECT nspname FROM pg_namespace WHERE nspname LIKE $1`, BeforeRestoreSchema+"%")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var kept []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			t.Fatal(err)
+		}
+		kept = append(kept, name)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range kept {
+		if _, err := db.Exec(`DROP SCHEMA ` + pgx.Identifier{name}.Sanitize() + ` CASCADE`); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
