@@ -18,7 +18,7 @@ COPY client/ ./
 RUN pnpm install --frozen-lockfile && pnpm --filter @cadenza/web build \
     && node tools/bundle-size/src/cli.ts prune apps/web/dist
 
-FROM --platform=$BUILDPLATFORM golang:1.26.11-alpine@sha256:ecb67f987aa1a57794c91d19ade7ae0209f2f0f5496aaef9e6ae85ddf92d02ab AS build
+FROM --platform=$BUILDPLATFORM golang:1.26.12-alpine@sha256:4d2cf55d41880773be5cf6ad35fbdd53d3555d44e476a7892594482eac973bbe AS build
 WORKDIR /src
 # The image's Go builds; go.mod's newer toolchain line is only a preference.
 ENV GOTOOLCHAIN=local CGO_ENABLED=0
