@@ -86,10 +86,9 @@ type Reply struct {
 // ThreadRow is a thread with what lists show next to it.
 type ThreadRow struct {
 	Thread
-	MachineName   string
-	Agent         string
-	Posts         int
-	OpenQuestions int
+	MachineName string
+	Agent       string
+	Posts       int
 	// Holder is the session holding the thread, for who may continue it.
 	Holder Holder
 }
@@ -99,6 +98,6 @@ func (r ThreadRow) Summary() ThreadSummary {
 	return ThreadSummary{
 		ID: r.ID, Title: r.Title, Status: r.Status, Machine: r.MachineName, Agent: r.Agent,
 		Posts: r.Posts, Open: r.OpenQuestions, UpdatedAt: kernel.Millis(r.UpdatedAt), Unread: r.Unread(),
-		Kind: r.Kind, Unpublished: r.Unpublished,
+		Kind: r.Kind, Unpublished: r.Unpublished, Summary: r.Thread.Summary,
 	}
 }

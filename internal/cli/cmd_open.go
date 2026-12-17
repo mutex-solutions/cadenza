@@ -4,14 +4,13 @@ import (
 	"context"
 	"math"
 	"net/url"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/mutex-solutions/cadenza/internal/cli/prepare"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/mcptools"
+	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
@@ -54,7 +53,7 @@ func cmdOpen(ctx context.Context, a *App, args []string) error {
 	if err != nil {
 		return err
 	}
-	res, err := mcptools.Open(ctx, cliOpener{c: c}, strings.Join(f.pos, " "), prepare.Redact(f.str("reason")), wait)
+	res, err := mcptools.Open(ctx, cliOpener{c: c}, strings.Join(f.pos, " "), media.Redact(f.str("reason")), wait)
 	if err != nil {
 		return a.openFailed(err)
 	}
@@ -109,16 +108,25 @@ func (o cliOpener) Request(ctx context.Context, id, reason string) (spec.OpenReq
 	return out, o.c.call(ctx, "artifact-request", map[string]string{"id": id}, nil, spec.OpenRequestInput{Reason: reason}, &out)
 }
 
-// RequestState waits for the owner's answer, one held call at a time.
+// RequestState waits for the owner's answer, one held call at a time,
+// retrying transient poll failures with the same backoff and cap as wait.
 func (o cliOpener) RequestState(ctx context.Context, id string, d time.Duration) (spec.OpenRequestOutput, error) {
 	deadline := time.Now().Add(d)
+	retry := pollRetry{delay: waitRetryInitial}
 	for {
 		hold := min(serverWait, max(time.Until(deadline), 0))
 		q := url.Values{"timeout": {strconv.Itoa(int(math.Ceil(hold.Seconds())))}}
 		var out spec.OpenRequestOutput
 		if err := o.c.call(ctx, "access-request-wait", map[string]string{"id": id}, q, nil, &out); err != nil {
-			return out, err
+			if !kernel.Is(err, kernel.KindUnavailable) {
+				return out, err
+			}
+			if rerr := retry.fail(ctx, o.c.a, "open wait poll", err, deadline, true); rerr != nil {
+				return out, rerr
+			}
+			continue
 		}
+		retry.ok()
 		if out.Status != spec.OpenWaiting || !time.Now().Before(deadline) {
 			return out, nil
 		}
@@ -146,13 +154,17 @@ func (a *App) showOpened(ctx context.Context, c *client, res mcptools.Opened) (o
 	}
 	post := ct.Posts[len(ct.Posts)-1]
 	out.Post = &post
-	dir := filepath.Join(a.Cwd, ".cadenza", "artifacts", filepath.Base(ct.Artifact.ID))
+	dir, err := a.artifactDir(ct.Artifact.ID)
+	if err != nil {
+		return out, err
+	}
+	used := map[string]bool{}
 	for _, ref := range postFiles(post) {
 		var u spec.FileURL
 		if err := c.call(ctx, "file-url", map[string]string{"sha256": ref.SHA256}, nil, nil, &u); err != nil {
 			return out, err
 		}
-		p, err := a.download(ctx, u.URL, dir, ref.Name)
+		p, err := a.download(ctx, u.URL, dir, uniqueName(ref.Name, used))
 		if err != nil {
 			return out, err
 		}

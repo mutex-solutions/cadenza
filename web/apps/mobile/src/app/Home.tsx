@@ -1,7 +1,9 @@
 import { useState } from "react";
-import { Share, StyleSheet, View, useWindowDimensions } from "react-native";
+import { StyleSheet, View, useWindowDimensions } from "react-native";
+import * as Clipboard from "expo-clipboard";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { webUrl } from "@cadenza/app-state";
+import { S } from "@cadenza/strings";
 import { useFolds } from "../../modules/cadenza-fold";
 import { AccessSheet } from "../features/artifact/AccessSheet";
 import { ArtifactScreen } from "../features/artifact/ArtifactScreen";
@@ -11,6 +13,7 @@ import { LibraryScreen } from "../features/library/LibraryScreen";
 import { OpenLinkSheet } from "../features/links/OpenLinkSheet";
 import { UploadSheet, type PendingUpload } from "../features/upload/UploadSheet";
 import { sidebarFor } from "../lib/fold";
+import { errorText } from "../context";
 import { pickFiles, takePhoto } from "../native/files";
 import { useTheme } from "../theme";
 import { EdgeSwipe, useWideSwipe } from "../ui/EdgeSwipe";
@@ -41,9 +44,14 @@ export function Home(props: {
   const side = sidebarFor(insets.left, width - insets.left - insets.right, useFolds());
   const needsYou = lib.libs.reduce((n, l) => n + (l.counts?.needs_you ?? 0), 0);
 
-  const share = (source: string, id: string) => {
+  const copyLink = (source: string, id: string) => {
     const s = sources.conns[source]?.source;
-    if (s) void Share.share({ message: webUrl({ kind: "artifact", origin: new URL(s.url).origin, id }) });
+    if (!s) return;
+    const link = webUrl({ kind: "artifact", origin: new URL(s.url).origin, id });
+    void Clipboard.setStringAsync(link).then(
+      () => toast(S.toast.copied),
+      (e: unknown) => toast(errorText(e)),
+    );
   };
   const library = (sidebar: boolean) => (
     <LibraryScreen
@@ -52,7 +60,7 @@ export function Home(props: {
       onOpen={(source, id) => nav({ type: "open", source, id })}
       onOpenLink={(t) => void links.open(t)}
       onSignIn={(id) => nav({ type: "push", screen: { name: "add-source", url: sources.conns[id]?.source.url } })}
-      menu={{ share, access: (source, id) => setAccess({ source, id }) }}
+      menu={{ copyLink, access: (source, id) => setAccess({ source, id }) }}
     />
   );
   const sidebar = side.canShow ? { shown, toggle: () => setShown((s) => !s), needsYou } : undefined;
@@ -75,19 +83,20 @@ export function Home(props: {
         <ArtifactScreen key={`${o.source}/${o.id}`} id={o.id} sourceName={name} bar={{ onBack: () => nav({ type: "pop" }), sidebar }} />
       </SourceScope>
     );
-    body =
-      side.canShow && shown ? (
-        <View style={styles.row}>
-          <View style={[{ width: side.width, borderRightColor: colors.line }, styles.side]}>{library(true)}</View>
-          {side.gap ? <View style={{ width: side.gap }} /> : null}
-          <View style={styles.fill}>{artifact}</View>
-        </View>
-      ) : (
-        <View style={styles.fill} {...(side.canShow ? wideSwipe.panHandlers : {})}>
-          {artifact}
-          {side.canShow ? null : <EdgeSwipe onSwipe={swipeOpen} />}
-        </View>
-      );
+    const split = side.canShow && shown;
+    body = (
+      <View style={[styles.fill, split && styles.row]} {...(side.canShow && !split ? wideSwipe.panHandlers : {})}>
+        {split ? (
+          <>
+            <View style={[{ width: side.width, borderRightColor: colors.line }, styles.side]}>{library(true)}</View>
+            {side.gap ? <View style={{ width: side.gap }} /> : null}
+          </>
+        ) : null}
+        {/* The artifact keeps one parent so toggling the sidebar or folding does not remount it and lose input. */}
+        <View style={styles.fill}>{artifact}</View>
+        {side.canShow ? null : <EdgeSwipe onSwipe={swipeOpen} />}
+      </View>
+    );
   }
 
   return (

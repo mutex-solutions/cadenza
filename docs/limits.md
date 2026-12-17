@@ -50,6 +50,7 @@ owner on two devices) makes about 18.
 | Thread takeover after `/clear` | the old session idle 10 minutes |
 | Servers per database | one (a second refuses to start) |
 | Push relay | native token at most 512 bytes at registration; sealed handle at most 1024 bytes; push body at most 2048 bytes |
+| LAN discovery | UDP multicast TTL 1; datagrams at most 2,048 bytes; one probe reply per source per 500 ms; announced hosts are private (RFC 1918) IPv4; waiting list at most 50 pairings |
 
 There is no fixed limit on the number of threads, versions, machines or sessions; the measured sizes above are
 what is known to stay within budget.

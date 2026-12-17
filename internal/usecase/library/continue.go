@@ -61,6 +61,7 @@ func (s *Service) Done(ctx context.Context, a Actor, threadID, summary string) e
 			if err != nil {
 				return err
 			}
+			t.Summary = summary
 			if err := t.MarkReady(now); err != nil {
 				return err
 			}

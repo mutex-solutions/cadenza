@@ -102,6 +102,59 @@ func (s *Service) reopen(ctx context.Context, r Repo, rec *recorder, t *Thread, 
 	return err
 }
 
+// checkReviewRound rejects a review verdict for a round that is no longer
+// the thread's latest, inside the transaction that locked the thread. It
+// returns the post id the verdict reviewed.
+func (s *Service) checkReviewRound(ctx context.Context, r Repo, owner kernel.OwnerID, t *Thread, q *Question, in AnswerInput) (string, error) {
+	if in.PostID != "" && q.PostID != "" && in.PostID != q.PostID {
+		return "", kernel.Conflict("this review is for a different round").WithFix("review the latest round and answer its review")
+	}
+	selected := in.PostID
+	if selected == "" {
+		selected = q.PostID
+	}
+	return selected, s.requireLatestPost(ctx, r, owner, t, selected)
+}
+
+// requireLatestPost checks that postID is still the thread's latest round;
+// a verdict on an older round could approve work the owner has not seen.
+func (s *Service) requireLatestPost(ctx context.Context, r Repo, owner kernel.OwnerID, t *Thread, postID string) error {
+	return s.checkLatestPost(ctx, r, owner, t, postID, latestPostRule{
+		stale: "a newer round arrived; review it before approving or asking for changes",
+		fix:   "open the latest round and review its card, or ask the agent to post a new review",
+	})
+}
+
+// requireAskPost rejects a review asked about an earlier round: its verdict
+// could never be accepted, leaving a review card the owner can only dismiss.
+func (s *Service) requireAskPost(ctx context.Context, r Repo, owner kernel.OwnerID, t *Thread, postID string) error {
+	return s.checkLatestPost(ctx, r, owner, t, postID, latestPostRule{
+		stale: "a newer round arrived; ask for review of the latest round",
+		fix:   "ask on the latest post",
+	})
+}
+
+type latestPostRule struct {
+	stale, fix string
+}
+
+func (s *Service) checkLatestPost(ctx context.Context, r Repo, owner kernel.OwnerID, t *Thread, postID string, rule latestPostRule) error {
+	if postID == "" {
+		return nil
+	}
+	p, err := r.GetPost(ctx, owner, postID)
+	if err != nil {
+		return err
+	}
+	if p.ThreadID != t.ID {
+		return kernel.Invalid("post %s is not in thread %s", postID, t.ID)
+	}
+	if p.Seq != t.NextSeq-1 {
+		return kernel.Conflict("%s", rule.stale).WithFix("%s", rule.fix)
+	}
+	return nil
+}
+
 // setVerdict applies the owner's approve or request-changes to the thread.
 func (s *Service) setVerdict(ctx context.Context, r Repo, rec *recorder, t *Thread, verdict string, now time.Time) error {
 	if err := t.ApplyVerdict(verdict, now); err != nil {

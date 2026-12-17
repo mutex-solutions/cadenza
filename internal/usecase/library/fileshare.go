@@ -64,7 +64,7 @@ func (s *Service) Import(ctx context.Context, owner kernel.OwnerID, in Imported)
 	if err := checkFiles(in.Files); err != nil {
 		return PublishOutput{}, err
 	}
-	if err := checkText("text", in.Body, false, MaxSummary); err != nil {
+	if err := checkText("text", in.Body, false, MaxCanvasBody); err != nil {
 		return PublishOutput{}, err
 	}
 	if err := s.files.Confirm(ctx, owner, withPreviews(in.Files)); err != nil {

@@ -1,4 +1,4 @@
-import type { AccessRequest, Grant, Machine, Mute, PairApproveOutput, Session } from "@cadenza/app-transport/api";
+import type { AccessRequest, Grant, Machine, Mute, PairApproveOutput, PendingPairing, Session } from "@cadenza/app-transport/api";
 import type { Client } from "@cadenza/app-transport";
 import { DEFAULT_LEVEL } from "./levels.ts";
 import { normalizeCode } from "./machines.ts";
@@ -77,6 +77,12 @@ export class SettingsStore {
     const out = await this.client.call("pair-approve", { body: { code: normalizeCode(code), name: name.trim() } });
     await this.load();
     return out;
+  }
+
+  /** Pairings waiting on this server for the owner's approval. */
+  async pendingPairings(): Promise<PendingPairing[]> {
+    const out = await this.client.call("discover-pending");
+    return out.pending;
   }
 
   async renameMachine(id: string, name: string): Promise<void> {

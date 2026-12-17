@@ -1,5 +1,6 @@
 import { StyleSheet, Text } from "react-native";
 import { ALSO_OPTIONS, EMPTY_FILTER, pick, WHO_OPTIONS, type LibraryFilter, type SourceLibrary } from "@cadenza/app-state";
+import { S } from "@cadenza/strings";
 import { Sheet } from "../../ui/Sheet";
 import { SheetItem } from "../../ui/SheetItem";
 import { MONO, useTheme } from "../../theme";
@@ -22,12 +23,12 @@ export function FilterSheet(props: {
     </Text>
   );
   return (
-    <Sheet visible={props.visible} title="Filter" onClose={props.onClose} testID="filter-sheet">
-      {label("Who")}
+    <Sheet visible={props.visible} title={S.library.filter} onClose={props.onClose} testID="filter-sheet">
+      {label(S.library.who)}
       {WHO_OPTIONS.map((o) => (
         <SheetItem key={o.id} kind="radio" label={o.label} checked={f.who === o.id} onPress={() => props.onChange(pick(f, "who", o.id))} />
       ))}
-      {label("Where")}
+      {label(S.library.where)}
       {whereOptions(props.libs).map((o) => (
         <SheetItem
           key={o.value}
@@ -39,7 +40,7 @@ export function FilterSheet(props: {
           onPress={() => props.onChange(pick(f, "where", o.value))}
         />
       ))}
-      {label("Also")}
+      {label(S.library.also)}
       {ALSO_OPTIONS.map((o) => (
         <SheetItem
           key={o.id}
@@ -50,7 +51,7 @@ export function FilterSheet(props: {
           onPress={() => props.onChange(pick(f, "also", o.id))}
         />
       ))}
-      <SheetItem label="Clear" onPress={() => props.onChange({ ...EMPTY_FILTER, q: f.q })} />
+      <SheetItem label={S.library.clear} onPress={() => props.onChange({ ...EMPTY_FILTER, q: f.q })} />
     </Sheet>
   );
 }

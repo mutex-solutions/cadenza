@@ -1,14 +1,17 @@
 package access_test
 
 import (
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/testkit"
 	"github.com/mutex-solutions/cadenza/internal/testkit/softauthn"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 )
 
 func TestPasskeyAddAndSignIn(t *testing.T) {
@@ -197,6 +200,100 @@ func TestDevicesAndSignOut(t *testing.T) {
 	wantKind(t, err, kernel.KindUnauthorized)
 	if list, _ := e.sg.Devices(ctx, e.owner); len(list.Devices) != 1 {
 		t.Fatalf("after signing out everywhere else: %+v", list)
+	}
+}
+
+// Signing out everywhere else from an app keeps that app signed in: it is
+// detached from the browser that handed it the sign-in, and the browser and
+// other devices are signed out.
+func TestSignOutEverywhereElseFromAnAppKeepsTheApp(t *testing.T) {
+	e := newSigninEnv(t)
+	e.addPasskey(t)
+	browserGrant, err := e.passkeyLogin(t, browser())
+	if err != nil {
+		t.Fatal(err)
+	}
+	browserPrincipal := e.auth(t, browserGrant.Token)
+	verifier := kernel.NewSecret("")
+	code, err := e.sg.AppCode(ctx, browserPrincipal, access.AppCodeInput{Challenge: access.PKCEChallenge(verifier), Redirect: "cadenza://signin"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	codeURL := code.URL
+	_, codeToken, _ := strings.Cut(codeURL, "code=")
+	codeToken, _, _ = strings.Cut(codeToken, "&")
+	app, err := e.sg.AppToken(ctx, browser(), access.AppTokenInput{Grant: access.GrantCode, Code: codeToken, Verifier: verifier, DeviceName: "Phone"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	appPrincipal := e.auth(t, app.AccessToken)
+	other, err := e.passkeyLogin(t, access.Client{IP: "198.51.100.9", UserAgent: "Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.sg.EndOtherDevices(ctx, appPrincipal); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Access.Authenticate(ctx, app.AccessToken); err != nil {
+		t.Fatalf("the app that asked to sign out everywhere else was signed out: %v", err)
+	}
+	if _, err := e.Access.Authenticate(ctx, browserGrant.Token); !kernel.Is(err, kernel.KindUnauthorized) {
+		t.Fatalf("the browser that handed off the app is still signed in: %v", err)
+	}
+	if _, err := e.Access.Authenticate(ctx, other.Token); !kernel.Is(err, kernel.KindUnauthorized) {
+		t.Fatalf("another device is still signed in: %v", err)
+	}
+}
+
+// If an admin turns email links off after an invite link was sent but before
+// the emailed link is opened, finishing the link must not create the account
+// or close the invite.
+func TestInviteSignUpRechecksSettingsBeforeAccepting(t *testing.T) {
+	e := testkit.New(t)
+	ownerID, ownerToken := e.Public(t)
+	inv, err := e.Accounts.Invite(ctx, ownerID, account.InviteInput{Email: "mai@acme.dev"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	inviteToken := strings.TrimPrefix(inv.Link, e.BaseURL+account.InvitePath)
+	c := access.Client{Binding: "invite-browser"}
+	if err := e.Signin.InviteEmailLink(ctx, c, inviteToken); err != nil {
+		t.Fatal(err)
+	}
+	sent := e.SigninMail.Sent()
+	if len(sent) != 1 {
+		t.Fatalf("invite mails = %d", len(sent))
+	}
+	stepToken := ""
+	for _, field := range strings.Fields(sent[0].Text) {
+		u, err := url.Parse(field)
+		if err != nil || !strings.HasSuffix(u.Path, access.EmailLinkPath) {
+			continue
+		}
+		q, err := url.ParseQuery(u.Fragment)
+		if err != nil {
+			t.Fatal(err)
+		}
+		stepToken = q.Get("token")
+	}
+	if stepToken == "" {
+		t.Fatalf("no step token in %q", sent[0].Text)
+	}
+	owner, err := e.Access.Authenticate(ctx, ownerToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Signin.SetSettings(ctx, owner, access.SigninSettings{Passkey: true, EmailLink: false}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Signin.EmailLinkFinish(ctx, c, stepToken); !kernel.Is(err, kernel.KindForbidden) {
+		t.Fatalf("email link finish after email sign-in turned off: %v", err)
+	}
+	if _, err := e.Accounts.ByEmail(ctx, "mai@acme.dev"); !kernel.Is(err, kernel.KindNotFound) {
+		t.Fatalf("the account was created despite email sign-in being off: %v", err)
+	}
+	if _, err := e.Accounts.CheckInvite(ctx, inviteToken); err != nil {
+		t.Fatalf("the invite must stay open: %v", err)
 	}
 }
 

@@ -44,11 +44,13 @@ const (
 	StatusSent   = "sent"
 	StatusFailed = "failed"
 	// StatusHeld is a notification quiet hours held back; StatusSummarizing
-	// claims it while its summary goes out, and StatusSummarized is its
-	// durable final state once the summary was delivered (or there was no
-	// device to deliver to).
+	// claims it while its summary is being sent (still pending, so a restart
+	// unclaims it), StatusDelivered records the summary reached a device (or
+	// there was none) before finalizing, and StatusSummarized is its durable
+	// final state. A crash before StatusDelivered can send the summary again.
 	StatusHeld        = "held"
 	StatusSummarizing = "summarizing"
+	StatusDelivered   = "delivered"
 	StatusSummarized  = "summarized"
 )
 
@@ -75,17 +77,20 @@ type Repo interface {
 	// PruneClaims forgets handled events older than before.
 	PruneClaims(ctx context.Context, before time.Time) error
 	// HeldOwners lists owners with notifications held back by quiet hours,
-	// including ones claimed for a summary that still needs completing.
+	// including ones claimed, delivered or still to finalize for a summary.
 	HeldOwners(ctx context.Context) ([]kernel.OwnerID, error)
 	// CountHeld is how many notifications quiet hours hold back for owner.
 	CountHeld(ctx context.Context, owner kernel.OwnerID) (int, error)
 	// ClaimHeld moves the owner's held notifications to summarizing and
 	// returns how many it claimed, so only one summary can go out.
 	ClaimHeld(ctx context.Context, owner kernel.OwnerID) (int, error)
-	// FinishHeld marks the owner's summarizing notifications summarized and
+	// DeliverHeld marks the owner's summarizing notifications delivered once
+	// the summary was sent (or there was no device), before finalizing them.
+	DeliverHeld(ctx context.Context, owner kernel.OwnerID) (int, error)
+	// FinishHeld marks the owner's delivered notifications summarized and
 	// returns how many there were.
 	FinishHeld(ctx context.Context, owner kernel.OwnerID) (int, error)
 	// UnclaimHeld returns the owner's summarizing notifications to held so a
-	// failed summary is tried again later.
+	// pending claim or failed summary is tried again later.
 	UnclaimHeld(ctx context.Context, owner kernel.OwnerID) error
 }

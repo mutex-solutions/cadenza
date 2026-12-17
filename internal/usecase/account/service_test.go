@@ -7,6 +7,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
+	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 )
 
@@ -197,7 +198,7 @@ func TestSuspendStopsEveryCredential(t *testing.T) {
 // pairAs pairs a machine for account id, as its person typing the code would.
 func pairAs(t *testing.T, e *testkit.Env, id kernel.OwnerID, name string) string {
 	t.Helper()
-	start, err := e.Access.PairStart(ctx, name)
+	start, err := e.Access.PairStart(ctx, name, access.PairOrigin{Private: true, Addr: "192.168.1.20"})
 	must(t, err)
 	_, err = e.Access.PairApprove(ctx, id, start.Code, name)
 	must(t, err)

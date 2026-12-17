@@ -32,6 +32,7 @@ export function useStar(): (item: LibraryItem) => void {
   const { library, toaster } = useServices();
   return useCallback(
     (item: LibraryItem) => {
+      if (item.author === "shared" || item.shared_url) return;
       const on = !item.starred;
       const run = (v: boolean) => library.setStar(item.id, v).catch(() => toaster.show(S.toast.starFailed));
       void run(on);

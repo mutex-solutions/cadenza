@@ -32,15 +32,29 @@ describe("SourcesScreen", () => {
     expect(screen.queryByRole("button", { name: "cadenza.mutex.solutions" })).toBeNull();
   });
 
-  it("signs out and removes, saying so", async () => {
+  it("signs out and confirms before removing, saying so", async () => {
     const { shell, sources, Wrapper } = shellOf([HOME], { signedIn: [HOME.id] });
     await render(<SourcesScreen onAdd={() => undefined} />, { wrapper: Wrapper });
     await fireEvent.press(screen.getByRole("button", { name: "Sign out" }));
     await waitFor(() => expect(shell.toast).toHaveBeenCalledWith("Signed out"));
     expect(sources.signOut).toHaveBeenCalledWith(HOME.id);
+    await fireEvent.press(screen.getByRole("button", { name: "Remove" }));
+    expect(sources.remove).not.toHaveBeenCalled();
+    expect(screen.getByRole("header", { name: "Remove Home from this phone?" })).toBeTruthy();
+    expect(screen.getByText("Nothing on Home changes.")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Keep it" }));
+    expect(sources.remove).not.toHaveBeenCalled();
     sources.remove.mockRejectedValueOnce(new Error("Storage is locked"));
     await fireEvent.press(screen.getByRole("button", { name: "Remove" }));
-    await waitFor(() => expect(shell.toast).toHaveBeenCalledWith("Storage is locked"));
+    await fireEvent.press(screen.getByTestId("confirm-action"));
+    expect(await screen.findByText("Storage is locked")).toBeTruthy();
+    expect(shell.toast).not.toHaveBeenCalledWith("Storage is locked");
+    expect(screen.getByRole("header", { name: "Remove Home from this phone?" })).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("confirm-cancel"));
+    await fireEvent.press(screen.getByRole("button", { name: "Remove" }));
+    await fireEvent.press(screen.getByTestId("confirm-action"));
+    await waitFor(() => expect(shell.toast).toHaveBeenCalledWith("Removed from this phone"));
+    expect(sources.remove).toHaveBeenCalledWith(HOME.id);
   });
 
   it("renames a source when the name changes, not when it doesn't", async () => {

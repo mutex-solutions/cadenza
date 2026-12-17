@@ -22,6 +22,9 @@ type Draft struct {
 	Files      []media.FileRef
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
+	// Revision advances on every save; publish compares it to detect a save
+	// that landed in the same millisecond as its own read.
+	Revision int64
 }
 
 // NewDraft starts a draft, of a new canvas or of the canvas artifactID.
@@ -30,7 +33,7 @@ func NewDraft(owner kernel.OwnerID, artifactID string, c DraftContent, now time.
 		return nil, err
 	}
 	return &Draft{ID: kernel.NewID("d"), Owner: owner, ArtifactID: artifactID, Title: c.Title, Body: c.Body, Files: c.Files,
-		CreatedAt: now, UpdatedAt: now}, nil
+		CreatedAt: now, UpdatedAt: now, Revision: 1}, nil
 }
 
 // DraftContent is what the owner wrote.

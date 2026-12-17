@@ -160,18 +160,22 @@ type SentCopyList struct {
 	Copies []SentCopy `json:"copies"`
 }
 
-// PublishInput sends a public copy to a share host (R26).
+// PublishInput sends a public copy to a share host (R26). Version is the
+// published version (post seq) to freeze; 0 means the latest.
 type PublishInput struct {
-	HostID string `json:"host_id"`
-	Sync   bool   `json:"sync,omitempty"`
+	HostID  string `json:"host_id"`
+	Sync    bool   `json:"sync,omitempty"`
+	Version int    `json:"version,omitempty"`
 }
 
 // SendInput sends a copy to a person: @handle or email (R37). With a
 // HostID it goes through that host, where the person has an account.
+// Version is the published version to freeze; 0 means the latest.
 type SendInput struct {
-	To     string `json:"to"`
-	HostID string `json:"host_id,omitempty"`
-	Sync   bool   `json:"sync,omitempty"`
+	To      string `json:"to"`
+	HostID  string `json:"host_id,omitempty"`
+	Sync    bool   `json:"sync,omitempty"`
+	Version int    `json:"version,omitempty"`
 }
 
 // CopySyncInput turns Keep in sync on or off.

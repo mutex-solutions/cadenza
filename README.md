@@ -154,9 +154,13 @@ container, it does.) The container image is built for **linux/amd64 only**; on a
 
 A fresh v0.2 database on a **private address** starts in **Local mode** (one person, reachable only on your
 computer and private network); a new browser or phone asks to connect and is approved under **Settings → Your
-devices**. A public URL or listen address starts Public. **Public mode** adds accounts, passkeys, company sign-in,
-invites, roles and public links: set `CADENZA_MODE=public` explicitly to lock it, with HTTPS and Postgres
-([Public mode walkthrough](docs/self-hosting.md#public-mode-walkthrough)). The iOS app is part
+devices**. A public URL or listen address starts Public. In Local mode the server announces itself so the apps can
+find it, and **Pair a machine** lists machines waiting on the network; nothing secret or public is announced,
+Public mode leaves discovery off by default, and `CADENZA_DISCOVERY=off` turns it off
+([LAN discovery](docs/lan-discovery.md)). Discovery does not cross Docker's default bridge (`-p 8080:8080`); on
+Linux run the container with `--network host` for the apps to find it. **Public mode** adds accounts, passkeys,
+company sign-in, invites, roles and public links: set `CADENZA_MODE=public` explicitly to lock it, with HTTPS and
+Postgres ([Public mode walkthrough](docs/self-hosting.md#public-mode-walkthrough)). The iOS app is part
 of this line: CI builds it for the simulator, and the repository includes TestFlight tooling; it has not been
 tested on a physical device.
 

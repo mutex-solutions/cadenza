@@ -5,11 +5,13 @@ backs each port.
 
 ## Reading order
 
-1. `config.go`, `config_accounts.go`, `hosted.go`, `localmode.go`: the `CADENZA_*` settings (`LoadConfig`).
+1. `config.go`, `config_accounts.go`, `config_discovery.go`, `hosted.go`, `localmode.go`: the `CADENZA_*`
+   settings (`LoadConfig`).
 2. `provider.go`: turns the `Config` into each layer's `Settings` and lists the app's own providers.
 3. `wire.go` (build tag `wireinject`): the injector, `wire.Build` over every layer's provider set.
 4. `wire_gen.go`: what wire generated from it. Never edit; run `make gen`.
-5. `server.go`: `New`, `assemble` (routing and middleware), `Run` and the background jobs, `Close`.
+5. `server.go`: `New`, `assemble` (routing and middleware), `Run` and the background jobs (including LAN
+   discovery), `Close`.
 
 ## Rules here
 

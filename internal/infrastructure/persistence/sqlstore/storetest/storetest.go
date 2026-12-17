@@ -43,7 +43,13 @@ type Store interface {
 // Run runs every test against stores made by open. Each call to open must
 // return an empty store.
 func Run(t *testing.T, open func(t *testing.T) Store) {
-	tests := map[string]func(*testing.T, Store){
+	for name, fn := range storeTests() {
+		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
+	}
+}
+
+func storeTests() map[string]func(*testing.T, Store) {
+	return map[string]func(*testing.T, Store){
 		"Access":                 testAccess,
 		"Threads":                testThreads,
 		"ThreadCounts":           testThreadCounts,
@@ -80,6 +86,9 @@ func Run(t *testing.T, open func(t *testing.T) Store) {
 		"DecideTwice":            testDecideTwice,
 		"ThreadPages":            testThreadPages,
 		"LibraryFilters":         testLibraryFilters,
+		"LibrarySharedShares":    testLibrarySharedShares,
+		"LibraryTieOrder":        testLibraryTieOrder,
+		"ReplyTieOrder":          testReplyTieOrder,
 		"LibrarySearch":          testLibrarySearch,
 		"LibraryRows":            testLibraryRows,
 		"LibraryPagesStable":     testLibraryPagesStable,
@@ -117,9 +126,6 @@ func Run(t *testing.T, open func(t *testing.T) Store) {
 		"ShareInvites":           testShareInvites,
 		"ShareInviteClaimRace":   testShareInviteClaimRace,
 		"PublishRequests":        testPublishRequests,
-	}
-	for name, fn := range tests {
-		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
 	}
 }
 
@@ -264,6 +270,11 @@ func testQuestions(t *testing.T, s Store) {
 	q2 := &library.Question{ID: "q_2", Owner: owner, ThreadID: th.ID, SessionID: sID, Text: "free", Status: librarydomain.QuestionOpen,
 		RetryID: "r2", CreatedAt: t0.Add(time.Second)}
 	must(t, r.CreateQuestion(ctx, q2))
+	dup := *q
+	dup.ID = "q_dup"
+	if err := r.CreateQuestion(ctx, &dup); !kernel.Is(err, kernel.KindConflict) {
+		t.Fatalf("duplicate question retry id must be a conflict, got %v", err)
+	}
 	got, err := r.GetQuestionByRetry(ctx, owner, sID, "r1")
 	must(t, err)
 	if len(got.Choices) != 2 || !got.Waiting || got.NotifyTitle != "n" || got.ClosedAt != nil {
@@ -287,6 +298,33 @@ func testQuestions(t *testing.T, s Store) {
 	row, _ := r.GetThreadRow(ctx, owner, th.ID)
 	if row.OpenQuestions != 1 {
 		t.Fatalf("open questions %d", row.OpenQuestions)
+	}
+	must(t, g2.Dismiss(t0.Add(2*time.Second)))
+	must(t, r.CloseQuestion(ctx, g2))
+	again := *g2
+	if err := r.CloseQuestion(ctx, &again); !kernel.Is(err, kernel.KindConflict) {
+		t.Fatalf("closing a closed question: %v", err)
+	}
+	if got, _ := r.GetQuestion(ctx, owner, "q_2"); got.Status != librarydomain.QuestionDismissed {
+		t.Fatalf("question status %q", got.Status)
+	}
+	testOpenReviews(t, r, owner, th, sID, t0)
+}
+
+func testOpenReviews(t *testing.T, r library.Store, owner kernel.OwnerID, th *library.Thread, sID string, at time.Time) {
+	t.Helper()
+	for _, q := range []*library.Question{
+		{ID: "q_review", Owner: owner, ThreadID: th.ID, SessionID: sID, Text: "ok?", Status: librarydomain.QuestionOpen,
+			Review: true, RetryID: "r3", CreatedAt: at.Add(3 * time.Second)},
+		{ID: "q_plain", Owner: owner, ThreadID: th.ID, SessionID: sID, Text: "plain?", Status: librarydomain.QuestionOpen,
+			RetryID: "r4", CreatedAt: at.Add(4 * time.Second)},
+	} {
+		must(t, r.CreateQuestion(ctx, q))
+	}
+	reviews, err := r.ListOpenReviews(ctx, owner, th.ID)
+	must(t, err)
+	if len(reviews) != 1 || reviews[0].ID != "q_review" {
+		t.Fatalf("open reviews: %+v", reviews)
 	}
 }
 
@@ -333,8 +371,8 @@ func testReplies(t *testing.T, s Store) {
 	}
 	must(t, r.MoveUndelivered(ctx, owner, th.ID, "s_new"))
 	und, _ = r.Undelivered(ctx, owner, "s_new", 0, 10)
-	if len(und) != 1 {
-		t.Fatal("MoveUndelivered did not move the undelivered reply")
+	if len(und) != 1 || und[0].Seq < 1 {
+		t.Fatalf("MoveUndelivered did not move the undelivered reply with a fresh sequence: %+v", und)
 	}
 	gc.AgentReply = "fixed"
 	at := t0.Add(time.Hour)

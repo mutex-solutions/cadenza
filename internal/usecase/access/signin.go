@@ -26,6 +26,9 @@ type SigninDeps struct {
 	AllowHTTPIssuer bool
 	// Gate refuses a suspended account (package account); nil lets everyone in.
 	Gate Gate
+	// Invites checks account invites and accepts them when an emailed link
+	// proves the invited address; nil when accounts have no invites.
+	Invites Invites
 	// Local reports whether the server is in Local mode: other devices
 	// connect by approval, so the password signs in only on the server's own
 	// computer (T5). Nil means Public.

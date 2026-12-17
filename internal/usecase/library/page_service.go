@@ -46,7 +46,11 @@ func (s *Service) Library(ctx context.Context, owner kernel.OwnerID, in Query) (
 		out.Next = Cursor{UpdatedAt: kernel.Millis(last.UpdatedAt), ID: last.ID}.String()
 	}
 	for _, r := range rows {
-		out.Items = append(out.Items, r.Item())
+		item := r.Item()
+		if r.SharedSlug != "" {
+			item.SharedURL = s.sharedURL(r.SharedSlug)
+		}
+		out.Items = append(out.Items, item)
 	}
 	if after == nil {
 		// A second statement, not one snapshot with the rows (see Pages).

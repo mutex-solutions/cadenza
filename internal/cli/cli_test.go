@@ -254,8 +254,38 @@ func TestShowAskWaitResponses(t *testing.T) {
 	}
 	w.mustRun("done", "--summary", "shipped")
 	v, _ = w.Library.ThreadView(context.Background(), w.owner, thread)
-	if v.Thread.Status != spec.ThreadReady {
-		t.Fatalf("done: status %s", v.Thread.Status)
+	if v.Thread.Status != spec.ThreadReady || v.Thread.Summary != "shipped" {
+		t.Fatalf("done: status %s summary %q", v.Thread.Status, v.Thread.Summary)
+	}
+}
+
+func TestDoneSummaryIsRedacted(t *testing.T) {
+	w := newWorld(t)
+	w.login()
+	w.writeFile("report.html", []byte("<!doctype html><title>r</title><p>ok"))
+	thread := w.mustRun("post", "--title", "Report", "report.html")["thread"].(string)
+	secret := "AKIA" + "IOSFODNN7EXAMPLE"
+	w.mustRun("done", "--summary", "shipped with "+secret)
+	v, err := w.Library.ThreadView(context.Background(), w.owner, thread)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(v.Thread.Summary, secret) || !strings.Contains(v.Thread.Summary, "[redacted aws-access-key]") {
+		t.Fatalf("done summary: %q", v.Thread.Summary)
+	}
+	// MCP's done tool takes the same redaction path.
+	w.mustRun("post", "--title", "Round 2", "--thread", thread, "report.html")
+	a := w.app(io.Discard)
+	backend := &localBackend{a: a, f: &flags{values: map[string][]string{}, bools: map[string]bool{}}}
+	if _, err := backend.Done(context.Background(), thread, "mcp "+secret); err != nil {
+		t.Fatal(err)
+	}
+	v, err = w.Library.ThreadView(context.Background(), w.owner, thread)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(v.Thread.Summary, secret) || !strings.Contains(v.Thread.Summary, "[redacted aws-access-key]") {
+		t.Fatalf("MCP done summary: %q", v.Thread.Summary)
 	}
 }
 
@@ -407,6 +437,13 @@ func TestWaitExitCodes(t *testing.T) {
 	}
 	if _, code := w.run("wait", q2, "--timeout", "1m"); code != spec.ExitDismissed {
 		t.Fatalf("dismissed: %d", code)
+	}
+	w.writeFile("a.html", []byte("<p>x"))
+	first := w.mustRun("post", "--title", "Review", "--review", "a.html")
+	thread, q3 := first["thread"].(string), first["question"].(string)
+	second := w.mustRun("post", "--title", "Round 2", "--thread", thread, "a.html")
+	if out, code := w.run("wait", q3, "--timeout", "1m"); code != spec.ExitReplaced || !strings.Contains(out, second["post"].(string)) {
+		t.Fatalf("superseded review: %d %s", code, out)
 	}
 	if _, code := w.run("wait"); code != spec.ExitError {
 		t.Fatal("wait without id")

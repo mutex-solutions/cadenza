@@ -121,6 +121,7 @@ When you add a context, add it to the `agent-side` deny list and give it a `no-i
 | `internal/infrastructure/hostclient` | adapter (out) | Calls a share host's `incoming-*` API with a host key (`sharing.Remote`). |
 | `internal/infrastructure/oidc`, `webauthn` | adapter (out) | SSO and passkeys for signing in. |
 | `internal/infrastructure/markdown` | adapter (out) | Markdown rendering. |
+| `internal/infrastructure/discovery` | adapter (out) | LAN discovery: pure UDP multicast protocol (`discovery`) and the UDP socket (`discovery/transport`), answering app probes with a LAN-only announcement ([docs/lan-discovery.md](docs/lan-discovery.md)). |
 | `internal/infrastructure/backup` | tooling | `cadenza-server backup` and `restore`: the archive, its manifest and checksums; the engines' copies live in `sqlstore`. |
 | `internal/app` | composition root | Configuration from `CADENZA_*`, the wire injector, HTTP routing and middleware, `/healthz` and `/metrics`, background jobs (sweeps, pruning). |
 | `internal/cli` | program | The agent CLI; `cli/prepare` converts files before upload; `cli/selfupdate` is `cadenza upgrade`. |

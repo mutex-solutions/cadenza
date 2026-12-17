@@ -3,8 +3,9 @@
 # no web server or SeaweedFS here. See README.md.
 #
 #   cp cadenza.env.example cadenza.env    # fill in every CHANGE
-#   docker compose up -d                  # managed Postgres
-#   docker compose --profile db up -d     # or Postgres on this VM
+#   docker compose up -d                  # managed Postgres (no POSTGRES_PASSWORD needed)
+#   POSTGRES_PASSWORD=... docker compose -f compose.yml -f compose.db.yml --profile db up -d
+#                                         # or Postgres on this VM (compose.db.yml requires the password)
 #
 # Deploy new versions with ./deploy.sh, never by starting a second server: only
 # one server may use the database at a time (it holds a Postgres advisory lock).
@@ -14,6 +15,11 @@ services:
     image: ghcr.io/mutex-solutions/cadenza:${CADENZA_IMAGE_TAG:-latest}
     restart: unless-stopped
     env_file: cadenza.env
+    # Caddy reaches the API from the fixed address below; CADENZA_TRUSTED_PROXIES
+    # matches it so rate limits and the security log see real clients.
+    environment:
+      CADENZA_TRUSTED_PROXIES: ${CADENZA_TRUSTED_PROXIES:-172.30.0.2/32}
+    networks: [edge]
     # The server finishes open requests and closes live streams within 10 s of
     # SIGTERM; give it a little more before Docker kills it.
     stop_grace_period: 20s
@@ -27,6 +33,9 @@ services:
     environment:
       CADENZA_API_HOST: ${CADENZA_API_HOST:-cadenza-api.mutex.solutions}
       ACME_EMAIL: ${ACME_EMAIL:-ops@mutex.solutions}
+    networks:
+      edge:
+        ipv4_address: 172.30.0.2
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
@@ -39,9 +48,12 @@ services:
     image: postgres:17
     profiles: ["db"]
     restart: unless-stopped
+    networks: [edge]
     environment:
       POSTGRES_USER: cadenza
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      # Optional so a managed-Postgres deployment configures without this
+      # variable; compose.db.yml makes it required when that file is used.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
       POSTGRES_DB: cadenza
     volumes: ["postgres-data:/var/lib/postgresql/data"]
 
@@ -50,3 +62,9 @@ volumes:
   caddy-data:
   caddy-config:
   postgres-data:
+
+networks:
+  edge:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24

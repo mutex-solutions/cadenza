@@ -12,6 +12,13 @@ jest.mock("./NotificationsSection", () => {
   };
 });
 jest.mock("./NotificationPrefs", () => ({ NotificationPrefs: () => null }));
+jest.mock("./MutedRequestsSection", () => {
+  const { Text } = jest.requireActual<typeof import("react-native")>("react-native");
+  const { useApp } = jest.requireActual<typeof import("../../context")>("../../context");
+  return {
+    MutedRequestsSection: (p: { title: string }) => <Text>{`${p.title} for ${useApp().sourceId}`}</Text>,
+  };
+});
 jest.mock("./DevicesSection", () => {
   const { Text } = jest.requireActual<typeof import("react-native")>("react-native");
   return { DevicesSection: (p: { title: string }) => <Text>{p.title}</Text> };
@@ -39,6 +46,7 @@ describe("SettingsScreen", () => {
     const { Wrapper } = shellOf([HOME], { signedIn: [HOME.id] });
     await render(<SettingsScreen />, { wrapper: Wrapper });
     expect(screen.getByText("Notifications for cz.local")).toBeTruthy();
+    expect(screen.getByText("Muted requests for cz.local")).toBeTruthy();
     expect(screen.getByText("Devices")).toBeTruthy();
   });
 
@@ -48,6 +56,7 @@ describe("SettingsScreen", () => {
     await render(<SettingsScreen />, { wrapper: Wrapper });
     expect(screen.getByText("Notifications · Home for cz.local")).toBeTruthy();
     expect(screen.getByText("Notifications · Work for cadenza.work.example")).toBeTruthy();
+    expect(screen.getByText("Muted requests · Work for cadenza.work.example")).toBeTruthy();
     expect(screen.getByText("Devices · Work")).toBeTruthy();
     expect(screen.queryByText(/Other/)).toBeNull();
   });

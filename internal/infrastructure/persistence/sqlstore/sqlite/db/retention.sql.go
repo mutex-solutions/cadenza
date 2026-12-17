@@ -9,6 +9,15 @@ import (
 	"context"
 )
 
+const addPendingFile = `-- name: AddPendingFile :exec
+INSERT INTO pending_file_deletions (sha256) VALUES (?1) ON CONFLICT (sha256) DO NOTHING
+`
+
+func (q *Queries) AddPendingFile(ctx context.Context, sha256 string) error {
+	_, err := q.db.ExecContext(ctx, addPendingFile, sha256)
+	return err
+}
+
 const archivedBefore = `-- name: ArchivedBefore :many
 SELECT id FROM threads
 WHERE owner_id = ?1 AND status = 'archived' AND updated_at <= ?2
@@ -74,6 +83,15 @@ func (q *Queries) ArtifactFileRefs(ctx context.Context, arg ArtifactFileRefsPara
 		return nil, err
 	}
 	return items, nil
+}
+
+const clearPendingFile = `-- name: ClearPendingFile :exec
+DELETE FROM pending_file_deletions WHERE sha256 = ?1
+`
+
+func (q *Queries) ClearPendingFile(ctx context.Context, sha256 string) error {
+	_, err := q.db.ExecContext(ctx, clearPendingFile, sha256)
+	return err
 }
 
 const dueDeletions = `-- name: DueDeletions :many
@@ -184,6 +202,33 @@ func (q *Queries) GetRetention(ctx context.Context, ownerID string) (int64, erro
 	var archived_days int64
 	err := row.Scan(&archived_days)
 	return archived_days, err
+}
+
+const listPendingFiles = `-- name: ListPendingFiles :many
+SELECT sha256 FROM pending_file_deletions ORDER BY sha256 LIMIT CAST(?1 AS BIGINT)
+`
+
+func (q *Queries) ListPendingFiles(ctx context.Context, rowLimit int64) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listPendingFiles, rowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var sha256 string
+		if err := rows.Scan(&sha256); err != nil {
+			return nil, err
+		}
+		items = append(items, sha256)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const purgeArtifactFiles = `-- name: PurgeArtifactFiles :exec

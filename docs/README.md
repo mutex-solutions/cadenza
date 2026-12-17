@@ -21,6 +21,8 @@ deeper, grouped by who they are for.
 
 - [Self-hosting](self-hosting.md): trial and real deployments, configuration, Local and Public mode, notifications,
   links, backups, `.cadenza` files, metrics.
+- [LAN discovery](lan-discovery.md): the local-network protocol, what is announced, security rules and a manual
+  smoke check.
 - [Backups](backups.md): the short checklist, bucket versions, isolated restore drills, moving an account.
 - [Limits](limits.md): measured capacity, fixed limits, SQLite or Postgres.
 - [Testing all three modes on one machine](testing-modes.md): seeded Local, Public and hosted stacks for checks.

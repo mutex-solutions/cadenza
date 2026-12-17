@@ -56,7 +56,7 @@ func Snapshot(ctx context.Context, url, dir string) (int64, []string, []string, 
 }
 
 func copyOut(ctx context.Context, conn *pgx.Conn, table, path string) error {
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600) //nolint:gosec // a snapshot file the run creates in its own work folder
 	if err != nil {
 		return err
 	}

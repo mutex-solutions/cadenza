@@ -111,4 +111,20 @@ describe("full-page library", () => {
     fireEvent.click(await screen.findByRole("menuitem", { name: /Star/ }));
     await waitFor(() => expect(f.of("POST", "/v1/artifacts/t1/star")).toHaveLength(1));
   });
+
+  it("opens a shared row on its copy link and hides Star", async () => {
+    const shared = libItem("c_s1", {
+      title: "Onboarding flow",
+      author: "shared",
+      shared_url: "https://home.example/s/slug-1",
+      groups: { machine: "shared", author: "shared" },
+    });
+    const { services } = makeServices({ ...routes, "GET /v1/library": () => libPage([shared]) });
+    renderWith(<LibraryPage />, services);
+    const row = await screen.findByRole("link", { name: /^Onboarding flow/ });
+    expect(row.getAttribute("href")).toBe("https://home.example/s/slug-1");
+    fireEvent.click(screen.getByRole("button", { name: "More for Onboarding flow" }));
+    expect(screen.queryByRole("menuitem", { name: /Star/ })).toBeNull();
+    expect(await screen.findByRole("menuitem", { name: "Copy id" })).toBeTruthy();
+  });
 });

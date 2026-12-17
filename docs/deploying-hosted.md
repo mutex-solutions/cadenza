@@ -46,7 +46,7 @@ Set the variables as repository (or environment) variables.
 
 | Variable | Value |
 |---|---|
-| `HOSTED_DEPLOY_DIR` | Absolute path to the copied `deploy/hosted` folder on the API VM (it holds `cadenza.env`, `compose.yml` and `Caddyfile`). Required when the SSH secrets are set. |
+| `HOSTED_DEPLOY_DIR` | Absolute path to the copied `deploy/hosted` folder on the API VM (it holds `cadenza.env`, `compose.yml`, `Caddyfile` and, if Postgres runs on the VM, `compose.db.yml`). Required when the SSH secrets are set. |
 | `CADENZA_API_URL` | API address written into `/config.js` and the CSP, e.g. `https://cadenza-api.mutex.solutions`. |
 | `CADENZA_FILES_URL` | R2 endpoint written into the CSP, e.g. `https://<account>.r2.cloudflarestorage.com` (no trailing slash). |
 
@@ -58,10 +58,11 @@ cadenza`), so it does not start Caddy on a fresh VM. Bring the stack up once wit
 `HOSTED_DEPLOY_DIR` (which starts Caddy and an initial API container) before using `deploy.sh` for version
 deploys; see [deploy/hosted/README.md](../deploy/hosted/README.md#launch-step-by-step). Ensure `cadenza.env` sets
 `CADENZA_MODE=public` — it locks Public mode; without it a fresh database on this public URL still starts Public,
-but the mode is not locked. If the compose file's optional
-`postgres` service still references `${POSTGRES_PASSWORD:?...}` (it does in the current file), Compose requires
-`POSTGRES_PASSWORD` in the environment or a `.env` file next to `compose.yml` for every compose invocation, even
-when its profile is off and you use managed Postgres.
+but the mode is not locked. Managed Postgres needs no `POSTGRES_PASSWORD`. To run Postgres on the same VM instead,
+use the optional `compose.db.yml` layer, which requires `POSTGRES_PASSWORD`:
+`POSTGRES_PASSWORD=... docker compose -f compose.yml -f compose.db.yml --profile db up -d`.
+`cadenza.env.example` also sets `CADENZA_TRUSTED_PROXIES` to Caddy's fixed address (`172.30.0.2/32`); keep it in
+step with `compose.yml` so rate limits and the security log see real clients.
 
 ## Rollback
 

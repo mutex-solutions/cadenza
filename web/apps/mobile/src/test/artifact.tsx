@@ -6,7 +6,7 @@ import { jest } from "@jest/globals";
 import type { ReactElement } from "react";
 import { render } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import type { Client, SyncEngine, SyncState } from "@cadenza/app-transport";
+import type { ApiError, Client, SyncEngine, SyncState } from "@cadenza/app-transport";
 import type { AccessRequest, QuestionView, ReplyView, Session, ThreadSummary, ThreadView } from "@cadenza/app-transport/api";
 import { ShellContext, type Shell } from "../app/shell";
 import { AppContext, type AppContextValue } from "../context";
@@ -26,8 +26,8 @@ export function fakeClient(handlers: Record<string, Handler> = {}): Client & { c
 }
 
 /** A sync engine that only holds the given thread views. */
-export function fakeSync(threads: Record<string, ThreadView> = {}) {
-  const state = { ready: true, fromCache: false, inbox: [], threads, cursor: 0, connection: "live" } as unknown as SyncState;
+export function fakeSync(threads: Record<string, ThreadView> = {}, unavailable: Record<string, ApiError> = {}) {
+  const state = { ready: true, fromCache: false, inbox: [], threads, unavailable, cursor: 0, connection: "live" } as unknown as SyncState;
   return {
     subscribe: () => () => undefined,
     getState: () => state,

@@ -49,7 +49,10 @@ func (s *Store) Close() error {
 func (s *Store) Ping(ctx context.Context) error { return s.p.Ping(ctx) }
 
 // repo runs queries on the database or inside one transaction.
-type repo struct{ q *db.Queries }
+type repo struct {
+	q  *db.Queries
+	tx *sql.Tx // set inside InTx, so engine-specific locks run in the transaction
+}
 
 func (s *Store) base() *repo { return &repo{q: s.q} }
 
@@ -59,7 +62,7 @@ func (s *Store) inTx(ctx context.Context, fn func(*repo) error) error {
 		return kernel.Internal(err, "begin transaction")
 	}
 	defer done()
-	if err := fn(&repo{q: s.q.WithTx(tx)}); err != nil {
+	if err := fn(&repo{q: s.q.WithTx(tx), tx: tx}); err != nil {
 		tx.Rollback()
 		return err
 	}
