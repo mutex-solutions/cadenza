@@ -16,23 +16,23 @@ func cmd(args ...string) (int, string, string) {
 }
 
 func TestChangesBetweenCommits(t *testing.T) {
-	repo(t, map[string]string{"README.md": "hi\n", "internal/a.go": "package a\n"})
+	repo(t, map[string]string{"CONTRIBUTING.md": "hi\n", "internal/a.go": "package a\n"})
 	gitT(t, "add", ".")
 	gitT(t, "commit", "-q", "-m", "base")
 	gitT(t, "tag", "base")
 
-	write(t, "README.md", "hello\n")
-	gitT(t, "commit", "-q", "-am", "docs")
+	write(t, "CONTRIBUTING.md", "hello\n")
+	gitT(t, "commit", "-q", "-am", "prose")
 	code, out, log := cmd("changes", "-base", "base")
-	if code != 0 || out != "go=false\nweb=false\nandroid=false\ne2e=false\nmacos=false\n" || log != "" {
-		t.Fatalf("docs only: code %d, out %q, log %q", code, out, log)
+	if code != 0 || out != "go=false\nweb=false\nandroid=false\ne2e=false\nmacos=false\ndocs=false\n" || log != "" {
+		t.Fatalf("prose only: code %d, out %q, log %q", code, out, log)
 	}
 
 	write(t, "client/packages/core/x.ts", "export {}\n")
 	gitT(t, "add", ".")
 	gitT(t, "commit", "-q", "-m", "web")
 	code, out, log = cmd("changes", "-base", "base")
-	if code != 0 || out != "go=false\nweb=true\nandroid=true\ne2e=true\nmacos=false\n" {
+	if code != 0 || out != "go=false\nweb=true\nandroid=true\ne2e=true\nmacos=false\ndocs=false\n" {
 		t.Fatalf("web: code %d, out %q", code, out)
 	}
 	if !strings.Contains(log, "android: client/packages/core/x.ts") {
@@ -44,13 +44,13 @@ func TestChangesBetweenCommits(t *testing.T) {
 	gitT(t, "add", ".")
 	gitT(t, "commit", "-q", "-m", "odd name")
 	code, out, log = cmd("changes", "-base", "HEAD^")
-	if code != 0 || out != "go=false\nweb=true\nandroid=false\ne2e=false\nmacos=false\n" || !strings.Contains(log, "web: client/apps/web/src/Größe tab.tsx") {
+	if code != 0 || out != "go=false\nweb=true\nandroid=false\ne2e=false\nmacos=false\ndocs=false\n" || !strings.Contains(log, "web: client/apps/web/src/Größe tab.tsx") {
 		t.Fatalf("odd name: code %d, out %q, log %q", code, out, log)
 	}
 }
 
 func TestChangesAllAndErrors(t *testing.T) {
-	if code, out, _ := cmd("changes", "-all"); code != 0 || out != "go=true\nweb=true\nandroid=true\ne2e=true\nmacos=true\n" {
+	if code, out, _ := cmd("changes", "-all"); code != 0 || out != "go=true\nweb=true\nandroid=true\ne2e=true\nmacos=true\ndocs=true\n" {
 		t.Fatalf("-all: code %d, out %q", code, out)
 	}
 	if code, _, errOut := cmd("changes"); code != 1 || !strings.Contains(errOut, "-base") {

@@ -28,10 +28,13 @@ const (
 	// MacOS runs the Go tests on macOS: code whose behaviour depends on the
 	// operating system (the agent CLI, its setup and file preparation).
 	MacOS Area = "macos"
+	// Docs builds the docs site (docs-site/) from docs/ and checks every
+	// internal link in the Markdown and the built site.
+	Docs Area = "docs"
 )
 
 // Areas lists every area.
-var Areas = []Area{Go, Web, Android, E2E, MacOS}
+var Areas = []Area{Go, Web, Android, E2E, MacOS, Docs}
 
 // rule sets areas for every changed path its pattern matches.
 type rule struct {
@@ -52,7 +55,13 @@ var noCI = regexp.MustCompile(`^(?:` +
 
 // generated matches files cadenza-gen writes: hand edits to them must meet
 // the generated-files check in the Go lint.
-var generated = regexp.MustCompile(`^(?:docs/cadenza\.md|internal/guide/.*|skills/cadenza/SKILL\.md|client/packages/app-transport/src/api\.gen\.ts)$`)
+var generated = regexp.MustCompile(`^(?:docs/cadenza\.md|docs/reference/(?:cli|mcp-tools|api|errors|templates|configuration|agent-guide)\.md|` +
+	`internal/guide/.*|skills/cadenza/SKILL\.md|client/packages/app-transport/src/api\.gen\.ts)$`)
+
+// docs matches the docs site's sources: the Markdown and images under docs/,
+// the README it links from, the site itself and its workflows. Prose there
+// still builds the site and checks its links.
+var docs = regexp.MustCompile(`^docs/|^docs-site/|^README\.md$|^\.github/workflows/docs(?:-deploy)?\.yml$`)
 
 // rules are checked in full for every path: a path sets the union of the
 // areas of the rules it matches. A path that matches neither noCI nor any
@@ -65,7 +74,9 @@ var rules = []rule{
 	{regexp.MustCompile(`^(cmd|internal)/|\.go$|^go\.(mod|sum)$|^\.golangci\.yml$|^\.goreleaser\.yml$`), []Area{Go}},
 	// Inputs of Go checks that live outside the Go folders: generated files,
 	// baselines, the licence policy, the flaky-test list, test weights.
+	// Generated reference pages are docs too.
 	{generated, []Area{Go}},
+	{docs, []Area{Docs}},
 	{regexp.MustCompile(`^scripts/|^Makefile$`), []Area{Go}},
 	{regexp.MustCompile(`^Dockerfile$|^\.dockerignore$`), []Area{Go, Web}},
 	{regexp.MustCompile(`^client/|^Makefile$`), []Area{Web}},
@@ -117,6 +128,9 @@ func For(paths []string) (Set, map[Area][]string) {
 // path that needs no CI, every area for a path no rule knows.
 func areasOf(path string) []Area {
 	if noCI.MatchString(path) && !generated.MatchString(path) && !strings.Contains(path, "testdata/") {
+		if docs.MatchString(path) {
+			return []Area{Docs}
+		}
 		return nil
 	}
 	seen := Set{}

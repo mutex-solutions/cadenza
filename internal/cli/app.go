@@ -179,10 +179,7 @@ func (a *App) fail(err error) int {
 	}
 	b, _ := json.Marshal(out)
 	fmt.Fprintln(a.Stderr, string(b))
-	if ke.Kind == kernel.KindUnavailable {
-		return spec.ExitUnreachable
-	}
-	return spec.ExitError
+	return spec.ExitOf(ke.Kind)
 }
 
 // print writes v as one line of JSON on stdout.

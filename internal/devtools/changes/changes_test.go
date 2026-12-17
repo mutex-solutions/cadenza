@@ -12,10 +12,14 @@ func TestFor(t *testing.T) {
 		want  Set
 	}{
 		{"nothing", nil, Set{}},
-		{"docs only", []string{"README.md", "docs/self-hosting.md", "CONTRIBUTING.md", "client/README.md", "LICENSE", "NOTICE", ".github/ISSUE_TEMPLATE/bug.md", ".github/pull_request_template.md"}, Set{}},
+		{"prose only", []string{"CONTRIBUTING.md", "client/README.md", "LICENSE", "NOTICE", ".github/ISSUE_TEMPLATE/bug.md", ".github/pull_request_template.md"}, Set{}},
+		{"docs pages", []string{"README.md", "docs/self-hosting.md", "docs/use/answer-a-question.md"}, Set{Docs: true}},
+		{"docs images and site", []string{"docs/images/quickstart-library.webp", "docs/meta.json", "docs-site/app/layout.tsx", ".github/workflows/docs.yml"}, Set{Docs: true}},
+		{"generated reference", []string{"docs/reference/cli.md"}, Set{Go: true, Docs: true}},
+		{"hand-written reference", []string{"docs/reference/limits.md"}, Set{Docs: true}},
 		{"workflows outside CI", []string{".github/workflows/bench.yml", ".github/workflows/ci-health.yml", ".github/workflows/release.yml", ".github/workflows/android-release.yml", ".github/workflows/ios-testflight.yml"}, Set{}},
 		{"server code", []string{"internal/review/service.go"}, Set{Go: true}},
-		{"generated agent guide", []string{"docs/cadenza.md"}, Set{Go: true}},
+		{"generated agent guide", []string{"docs/cadenza.md"}, Set{Go: true, Docs: true}},
 		{"generated skill", []string{"internal/guide/SKILL.md"}, Set{Go: true, MacOS: true}},
 		{"generated plugin skill", []string{"skills/cadenza/SKILL.md"}, Set{Go: true}},
 		{"Claude plugin manifest", []string{".claude-plugin/plugin.json"}, Set{}},
@@ -60,7 +64,7 @@ func TestFor(t *testing.T) {
 }
 
 func TestForSaysWhy(t *testing.T) {
-	_, why := For([]string{"client/packages/core/b.ts", "client/packages/core/a.ts", "README.md"})
+	_, why := For([]string{"client/packages/core/b.ts", "client/packages/core/a.ts", "CONTRIBUTING.md"})
 	want := map[Area][]string{
 		Web:     {"client/packages/core/a.ts", "client/packages/core/b.ts"},
 		Android: {"client/packages/core/a.ts", "client/packages/core/b.ts"},

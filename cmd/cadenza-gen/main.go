@@ -23,13 +23,18 @@ func main() {
 
 // generated maps each generated file to its content.
 func generated() map[string]string {
-	return map[string]string{
+	files := map[string]string{
 		"client/packages/app-transport/src/api.gen.ts": TypeScript(),
 		"internal/guide/cadenza.md":                    Guide(),
 		"internal/guide/SKILL.md":                      Skill(),
 		"skills/cadenza/SKILL.md":                      Skill(),
 		"docs/cadenza.md":                              Guide(),
+		"docs/reference/agent-guide.md":                AgentGuideReference(),
 	}
+	for path, body := range referencePages() {
+		files[path] = body
+	}
+	return files
 }
 
 func fail(err error) {

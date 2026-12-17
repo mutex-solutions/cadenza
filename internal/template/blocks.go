@@ -98,6 +98,10 @@ func (b Block) Valid() bool {
 	return ok
 }
 
+// Shape is a JSON example of a valid value for the block, as the template
+// reference shows it.
+func (b Block) Shape() string { return specs[b].shape }
+
 // blockNames is the comma-separated block list used in fix texts.
 func blockNames() string {
 	names := make([]string, 0, len(specs))
