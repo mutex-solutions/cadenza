@@ -6,8 +6,8 @@ import { useServices } from "../../app/services.tsx";
 
 /**
  * Settings → Data: export everything in one file, or bring an export in (R75).
- * An import replaces this account's access level and retention settings with
- * the export's, so it asks first. Afterwards the library and the settings on
+ * An import sets this account's access level and retention settings to the
+ * export's (the defaults when the export has none), so it asks first. Afterwards the library and the settings on
  * screen reload (onImported).
  */
 export function DataSection({ upload, onImported }: { upload?: (file: File) => Promise<ImportOutput>; onImported?: () => void }) {
@@ -59,7 +59,9 @@ export function DataSection({ upload, onImported }: { upload?: (file: File) => P
           onConfirm={() => importFile(picked)}
           onClose={() => setPicked(null)}
         >
-          <p>This replaces this account's agent access levels and retention settings with the export's.</p>
+          <p>
+            This sets this account's agent access levels and retention settings to the export's, or to the defaults if the export has none.
+          </p>
           <p>To keep this account's settings, import into a new, empty account instead. Artifacts and files are added.</p>
         </Confirm>
       )}

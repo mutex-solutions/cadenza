@@ -209,6 +209,45 @@ func testArchiveSameServer(t *testing.T, s Store) {
 	}
 }
 
+// archiveTests are the export and import cases Run adds to storeTests.
+func archiveTests() map[string]func(*testing.T, Store) {
+	return map[string]func(*testing.T, Store){
+		"ArchiveSameServer":     testArchiveSameServer,
+		"ArchiveImportSettings": testArchiveImportSetsSettings,
+	}
+}
+
+// An import leaves the account with the export's settings: one the export
+// doesn't carry (its source never changed it) goes back to the default,
+// rather than keeping the importing account's.
+func testArchiveImportSetsSettings(t *testing.T, s Store) {
+	must(t, s.Permission().SetLevel(ctx, mover, permissiondomain.LevelEverything, t0))
+	must(t, s.Library().SetRetention(ctx, mover, 90, t0))
+	rows := export(t, s, owner) // an account that never changed its settings
+	if len(rows["access_levels"]) != 0 || len(rows["retention_settings"]) != 0 {
+		t.Fatalf("an untouched account exports settings rows: %v", rows)
+	}
+	must(t, s.Archive().ImportRows(ctx, mover, tablesOf(rows)))
+	level, err := s.Permission().GetLevel(ctx, mover)
+	must(t, err)
+	days, err := s.Library().GetRetention(ctx, mover)
+	must(t, err)
+	if level != permissiondomain.DefaultLevel || days != 0 {
+		t.Fatalf("after importing an export without settings: level %v, retention %d days; want the defaults", level, days)
+	}
+	// An export that carries them sets them.
+	must(t, s.Permission().SetLevel(ctx, owner, permissiondomain.LevelOwnWork, t0))
+	must(t, s.Library().SetRetention(ctx, owner, 30, t0))
+	settings := export(t, s, owner)
+	must(t, s.Archive().ImportRows(ctx, mover, tablesOf(map[string][]account.Row{
+		"access_levels": settings["access_levels"], "retention_settings": settings["retention_settings"]})))
+	level, _ = s.Permission().GetLevel(ctx, mover)
+	days, _ = s.Library().GetRetention(ctx, mover)
+	if level != permissiondomain.LevelOwnWork || days != 30 {
+		t.Fatalf("after importing an export with settings: level %v, retention %d days", level, days)
+	}
+}
+
 // ArchiveCovers checks every table is either exported or listed as left out
 // with a reason, so a new table can't be forgotten by export (R75).
 func ArchiveCovers(t *testing.T, tables []string) {

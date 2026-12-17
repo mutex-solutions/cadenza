@@ -21,7 +21,9 @@ describe("DataSection", () => {
     const file = new File(["zip"], "cadenza-export.zip", { type: "application/zip" });
     fireEvent.change(screen.getByLabelText("Import an export"), { target: { files: [file] } });
     const dialog = screen.getByRole("dialog");
-    expect(dialog.textContent).toContain("This replaces this account's agent access levels and retention settings with the export's.");
+    expect(dialog.textContent).toContain(
+      "This sets this account's agent access levels and retention settings to the export's, or to the defaults if the export has none.",
+    );
     expect(dialog.textContent).toContain("empty account");
     expect(upload).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Import" }));
