@@ -45,7 +45,7 @@ services:
   # Only with `--profile db`. Prefer managed Postgres with point-in-time
   # recovery; if you use this, back up with `cadenza-server backup` daily.
   postgres:
-    image: postgres:17
+    image: postgres:18
     profiles: ["db"]
     restart: unless-stopped
     networks: [edge]
@@ -55,7 +55,7 @@ services:
       # variable; compose.db.yml makes it required when that file is used.
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
       POSTGRES_DB: cadenza
-    volumes: ["postgres-data:/var/lib/postgresql/data"]
+    volumes: ["postgres-data:/var/lib/postgresql"]
 
 volumes:
   cadenza-data:

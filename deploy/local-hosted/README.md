@@ -7,7 +7,7 @@ locally, with real HTTPS:
 |---|---|---|
 | Web app (static files, reads `/config.js`) | `https://app.cadenza.localhost` (Caddy) | `https://cadenza.mutex.solutions` (Cloudflare Pages) |
 | API, `/mcp`, `/healthz`, `/metrics` | `https://api.cadenza.localhost` (the server, split mode) | `https://cadenza-api.mutex.solutions` |
-| Database | Postgres 17 container | managed Postgres |
+| Database | Postgres 18 container | managed Postgres |
 | Files | the server's disk (trial storage) | Cloudflare R2 |
 | Certificates | Caddy's own local CA | public ACME |
 

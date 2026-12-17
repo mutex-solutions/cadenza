@@ -21,7 +21,7 @@ Tests need no network and no services: storage tests run on in-memory SQLite, ob
 faked with `httptest`. To also run the storage tests on Postgres:
 
 ```sh
-docker run -d --rm -p 5432:5432 -e POSTGRES_PASSWORD=cadenza -e POSTGRES_DB=cadenza postgres:17
+docker run -d --rm -p 5432:5432 -e POSTGRES_PASSWORD=cadenza -e POSTGRES_DB=cadenza postgres:18
 make test-postgres CADENZA_TEST_POSTGRES='postgres://postgres:cadenza@localhost:5432/cadenza?sslmode=disable'
 ```
 

@@ -7,13 +7,13 @@ name: cadenza-modes-public
 
 services:
   postgres:
-    image: postgres:17
+    image: postgres:18
     environment:
       POSTGRES_USER: cadenza
       POSTGRES_PASSWORD: harness
       POSTGRES_DB: cadenza
     ports: ["127.0.0.1:${CADENZA_MODES_PG_PORT:-15490}:5432"]
-    volumes: ["postgres-data:/var/lib/postgresql/data"]
+    volumes: ["postgres-data:/var/lib/postgresql"]
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "cadenza"]
       interval: 2s
