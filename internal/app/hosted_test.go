@@ -115,6 +115,44 @@ func TestSplitServerAllowsOnlyTheWebApp(t *testing.T) {
 	}
 }
 
+// The preflight allows every method the API uses, for a while, and only to
+// the web app; every API answer varies by Origin.
+func TestSplitServerPreflightAndCaching(t *testing.T) {
+	_, srv := splitServer(t, nil)
+	pre := do(t, http.MethodOptions, srv.URL+"/v1/auth/login", "Origin", webURL, "Access-Control-Request-Method", "POST")
+	if pre.Header.Get("Access-Control-Max-Age") != corsMaxAge || !slices.Contains(pre.Header.Values("Vary"), "Origin") {
+		t.Fatalf("preflight: %d %v", pre.StatusCode, pre.Header)
+	}
+	// Every method a spec route uses, and PUT for files stored on disk.
+	methods := strings.Split(pre.Header.Get("Access-Control-Allow-Methods"), ", ")
+	for _, m := range append([]string{http.MethodPut}, endpointMethods()...) {
+		if !slices.Contains(methods, m) {
+			t.Errorf("preflight does not allow %s", m)
+		}
+	}
+	other := do(t, http.MethodOptions, srv.URL+"/v1/auth/login", "Origin", "https://evil.cadenza.test", "Access-Control-Request-Method", "POST")
+	if other.Header.Get("Access-Control-Allow-Origin") != "" || other.Header.Get("Access-Control-Allow-Credentials") != "" {
+		t.Fatalf("preflight from another origin: %d %v", other.StatusCode, other.Header)
+	}
+	// A file an <img> loaded (no Origin, no CORS headers) and cached must not
+	// answer the web app's fetch of the same address.
+	for _, h := range [][]string{nil, {"Origin", "https://evil.cadenza.test"}, {"Origin", webURL}} {
+		if res := do(t, http.MethodGet, srv.URL+"/v1/version", h...); !slices.Contains(res.Header.Values("Vary"), "Origin") {
+			t.Errorf("no Vary: Origin with %v: %v", h, res.Header)
+		}
+	}
+}
+
+func endpointMethods() []string {
+	var out []string
+	for _, ep := range spec.Endpoints {
+		if !slices.Contains(out, ep.Method) {
+			out = append(out, ep.Method)
+		}
+	}
+	return out
+}
+
 func TestSplitServerSendsBrowsersToTheWebApp(t *testing.T) {
 	_, srv := splitServer(t, nil)
 	res := do(t, http.MethodGet, srv.URL+"/a/t_x?from=mail")

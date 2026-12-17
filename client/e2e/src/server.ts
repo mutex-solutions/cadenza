@@ -48,7 +48,7 @@ export async function startServer(): Promise<RunningServer> {
   return { url, dir, log, stop: () => stop(proc, dir) };
 }
 
-async function waitHealthy(url: string, proc: ChildProcess): Promise<void> {
+export async function waitHealthy(url: string, proc: ChildProcess): Promise<void> {
   const deadline = Date.now() + startTimeoutMs;
   while (Date.now() < deadline) {
     if (proc.exitCode !== null) throw new Error(`exited with ${proc.exitCode}`);
@@ -72,7 +72,7 @@ async function stop(proc: ChildProcess, dir: string): Promise<void> {
 }
 
 /** A port nothing listens on right now (the OS picks it). */
-function freePort(): Promise<number> {
+export function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
     const srv = createServer();
     srv.once("error", reject);

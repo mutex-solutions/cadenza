@@ -159,6 +159,12 @@ function credentialsFor(baseUrl: string, token?: ClientOptions["token"]): Reques
   return baseUrl ? "include" : "same-origin";
 }
 
+/** Whether a call signs in (a sign-in call needs no session) or signs out, so the session's CSRF value changes. */
+function startsOrEndsSession(name: EndpointName): boolean {
+  const ep = endpoints[name];
+  return name === "logout" || (ep.auth === "none" && ep.path.startsWith("/v1/auth/"));
+}
+
 /** What one call may pass: path params, a JSON body, a query and an abort signal. */
 interface CallParts {
   params?: Record<string, string>;
@@ -189,8 +195,10 @@ export function createClient(opts: ClientOptions = {}): Client {
     if (opts.token || endpoints[name].method === "GET") return undefined;
     const fromCookie = opts.csrf?.();
     if (fromCookie) return fromCookie;
-    // Only an API on another origin keeps its cookie out of reach.
-    if (baseUrl && !learnedCsrf && !endpoints[name].path.startsWith("/v1/auth/")) {
+    // Only an API on another origin keeps its cookie out of reach. Calls that
+    // need no sign-in are not checked; every other change is, also the ones
+    // under /v1/auth/ (adding a passkey, signing out).
+    if (baseUrl && !learnedCsrf && endpoints[name].auth !== "none") {
       try {
         await call("me");
       } catch {
@@ -227,7 +235,7 @@ export function createClient(opts: ClientOptions = {}): Client {
       throw new ApiError("offline", "Can't reach the Cadenza server. Check your connection.", 0);
     }
     // Signing in or out starts a new session, with a new CSRF value.
-    if (ep.path.startsWith("/v1/auth/")) learnedCsrf = undefined;
+    if (startsOrEndsSession(name)) learnedCsrf = undefined;
     if (!res.ok) {
       const err = await errorFromResponse(res);
       if (err.unauthorized) {

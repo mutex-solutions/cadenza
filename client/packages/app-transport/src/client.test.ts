@@ -45,6 +45,29 @@ describe("createClient", () => {
     expect(f.calls.filter((x) => x.url.endsWith("/v1/me"))).toHaveLength(2);
   });
 
+  it("sends the CSRF value with signed-in changes under /v1/auth/ too, and not with sign-in calls (split mode)", async () => {
+    const f = fakeFetch({
+      "GET https://api.example.com/v1/me": () => ({ body: { owner_id: "o_1", csrf: "c5rf" } }),
+      "POST https://api.example.com/v1/auth/passkeys/start": () => ({ body: { ceremony_id: "c", options: {} } }),
+      "POST https://api.example.com/v1/auth/app/code": () => ({ body: { url: "cadenza://signin?code=x" } }),
+      "POST https://api.example.com/v1/auth/logout": () => ({ body: {} }),
+      "POST https://api.example.com/v1/auth/login": () => ({ body: { token: "t" } }),
+    });
+    const c = createClient({ baseUrl: "https://api.example.com", fetch: f.fetch, csrf: () => undefined });
+    await c.call("passkey-add-start", { body: {} });
+    await c.call("app-code", { body: { challenge: "x", redirect: "cadenza://signin" } });
+    await c.call("logout");
+    const sent = (path: string) => f.calls.filter((x) => x.url.endsWith(path)).map((x) => x.headers["X-Cadenza-CSRF"]);
+    expect(sent("/v1/auth/passkeys/start")).toEqual(["c5rf"]);
+    expect(sent("/v1/auth/app/code")).toEqual(["c5rf"]);
+    expect(sent("/v1/auth/logout")).toEqual(["c5rf"]);
+    expect(f.calls.filter((x) => x.url.endsWith("/v1/me"))).toHaveLength(1);
+    // Signed out: a sign-in call needs no value, and learns none first.
+    await c.call("login", { body: { password: "x" } });
+    expect(sent("/v1/auth/login")).toEqual([undefined]);
+    expect(f.calls.filter((x) => x.url.endsWith("/v1/me"))).toHaveLength(1);
+  });
+
   it("sends a typed query string, leaving out unset fields", async () => {
     const f = fakeFetch({ "GET /v1/library": () => ({ body: { items: [], as_of: 0 } }) });
     const c = createClient({ fetch: f.fetch });

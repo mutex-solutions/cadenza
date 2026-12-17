@@ -68,8 +68,8 @@ func (s *Signin) EmailLink(ctx context.Context, c Client, email string) error {
 	if err != nil {
 		return err
 	}
-	link := s.d.BaseURL + EmailLinkPath + "#token=" + token
-	return s.d.Mailer.Send(ctx, Mail{To: addr, Subject: "Sign in to Cadenza", Text: emailLinkText(link, s.d.BaseURL, c)})
+	link := s.d.WebURL + EmailLinkPath + "#token=" + token
+	return s.d.Mailer.Send(ctx, Mail{To: addr, Subject: "Sign in to Cadenza", Text: emailLinkText(link, s.d.WebURL, c)})
 }
 
 func emailLinkText(link, server string, c Client) string {
@@ -109,8 +109,8 @@ func (s *Signin) InviteEmailLink(ctx context.Context, c Client, token string) er
 	if err != nil {
 		return err
 	}
-	link := s.d.BaseURL + EmailLinkPath + "#token=" + secret + "&invite=" + url.QueryEscape(inviteToken)
-	return s.d.Mailer.Send(ctx, Mail{To: email, Subject: "Make your Cadenza account", Text: inviteLinkText(link, s.d.BaseURL)})
+	link := s.d.WebURL + EmailLinkPath + "#token=" + secret + "&invite=" + url.QueryEscape(inviteToken)
+	return s.d.Mailer.Send(ctx, Mail{To: email, Subject: "Make your Cadenza account", Text: inviteLinkText(link, s.d.WebURL)})
 }
 
 // emailSignInAllowed refuses email-link sign-in when an admin turned it off

@@ -2673,7 +2673,7 @@
         "shown_default": "`CADENZA_PUBLIC_URL`",
         "mode": "Both",
         "group": "Web address, links and legal",
-        "description": "Where people open the web app. Another origin than the public URL serves the web app and the API on separate domains."
+        "description": "Where people open the web app. Another origin than the public URL serves the web app and the API on separate domains. Passkeys belong to this host (their relying party ID), not to the API's or the parent domain's: changing it later makes every passkey unusable. Emailed sign-in links open here; serve the phone apps' `/.well-known/` files from this host too."
       },
       {
         "name": "CADENZA_CORS_ORIGINS",

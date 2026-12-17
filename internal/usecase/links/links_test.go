@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
@@ -147,5 +148,26 @@ func TestWellKnown(t *testing.T) {
 	d := aasa.Applinks.Details[0]
 	if d.AppIDs[0] != "TEAM.dev.cadenza.app" || len(d.Components) != 3 || d.Components[0]["/"] != "/a/*" || d.Components[2]["/"] != "/s/*" {
 		t.Fatalf("aasa = %s", a.AppleAppSiteAssociation())
+	}
+}
+
+// The web app's host is the passkeys' relying party; the well-known files
+// let the phone apps use its passkeys too.
+func TestWellKnownLetsTheAppsUsePasskeys(t *testing.T) {
+	a := linksdomain.Apps{AndroidPackage: "dev.cadenza.app", AndroidCerts: []string{"AA:BB"}, AppleAppID: "TEAM.dev.cadenza.app"}
+	var al []struct {
+		Relation []string `json:"relation"`
+	}
+	if err := json.Unmarshal(a.AssetLinks(), &al); err != nil || len(al) != 1 ||
+		!slices.Contains(al[0].Relation, "delegate_permission/common.get_login_creds") {
+		t.Fatalf("assetlinks = %s (%v)", a.AssetLinks(), err)
+	}
+	var aasa struct {
+		WebCredentials struct {
+			Apps []string `json:"apps"`
+		} `json:"webcredentials"`
+	}
+	if err := json.Unmarshal(a.AppleAppSiteAssociation(), &aasa); err != nil || !slices.Equal(aasa.WebCredentials.Apps, []string{"TEAM.dev.cadenza.app"}) {
+		t.Fatalf("aasa = %s (%v)", a.AppleAppSiteAssociation(), err)
 	}
 }
