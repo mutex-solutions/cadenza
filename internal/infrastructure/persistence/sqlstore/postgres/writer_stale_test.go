@@ -140,14 +140,19 @@ func TestWriterSessionSettings(t *testing.T) {
 	ctx := context.Background()
 	reset(t, url)
 	s := openForTest(t, url)
-	var count, appName, idle string
-	if err := s.p.Write.QueryRowContext(ctx, "SELECT current_setting('tcp_keepalives_count'), current_setting('application_name'),"+
-		" current_setting('idle_session_timeout')").Scan(&count, &appName, &idle); err != nil {
+	var count, userTimeout, appName, idle string
+	var socket bool
+	if err := s.p.Write.QueryRowContext(ctx, "SELECT current_setting('tcp_keepalives_count'), current_setting('tcp_user_timeout'),"+
+		" current_setting('application_name'), current_setting('idle_session_timeout'), inet_server_addr() IS NULL").
+		Scan(&count, &userTimeout, &appName, &idle, &socket); err != nil {
 		t.Fatal(err)
 	}
-	// Over a Unix socket Postgres reports the TCP settings as 0.
-	if (count != "6" && count != "0") || appName != applicationName || idle != "0" {
-		t.Fatalf("pool connection: tcp_keepalives_count %q, application_name %q, idle_session_timeout %q", count, appName, idle)
+	// Over a Unix socket Postgres has no TCP settings and reports them as 0.
+	if !socket && (count != "6" || userTimeout != "60000") {
+		t.Fatalf("pool connection over TCP: tcp_keepalives_count %q, tcp_user_timeout %q", count, userTimeout)
+	}
+	if appName != applicationName || idle != "0" {
+		t.Fatalf("pool connection: application_name %q, idle_session_timeout %q", appName, idle)
 	}
 	conn := s.writerFence.(*openWriterFence).takeOpen().(*lockConn)
 	t.Cleanup(func() { conn.Close() })

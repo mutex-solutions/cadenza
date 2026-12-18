@@ -29,8 +29,11 @@ const (
 	userTimeout = 60 * time.Second
 )
 
-// serverKeepalives are the per-session settings sent in the startup message.
-// A value the operator already set in the connection string wins.
+// serverKeepalives are the per-session settings each connection sets right
+// after it connects. A value the operator already set in the connection
+// string wins. They are set with a query rather than sent in the startup
+// message because a connection pooler in front of Postgres (PgBouncer) refuses
+// startup parameters it does not know, which would refuse every connection.
 var serverKeepalives = [][2]string{
 	{"tcp_keepalives_idle", fmt.Sprint(int(keepaliveIdle.Seconds()))},
 	{"tcp_keepalives_interval", fmt.Sprint(int(keepaliveInterval.Seconds()))},
@@ -42,26 +45,13 @@ var serverKeepalives = [][2]string{
 // diagnoses a held writer lock can tell them apart.
 const applicationName = "cadenza-server"
 
-// connConfig parses url and adds the keepalive settings and application name
-// it does not set itself.
-func connConfig(url string) (*pgx.ConnConfig, error) {
+// connConfig parses url, adds the application name and a dialer with
+// client-side keepalives, and returns the query that sets the server-side
+// keepalives the operator did not set ("" when they set them all).
+func connConfig(url string) (*pgx.ConnConfig, string, error) {
 	cfg, err := pgx.ParseConfig(url)
 	if err != nil {
-		return nil, err
-	}
-	addConnDefaults(cfg)
-	return cfg, nil
-}
-
-// addConnDefaults sets the server-side keepalives, the application name and
-// a dialer with client-side keepalives, leaving whatever the operator set.
-func addConnDefaults(cfg *pgx.ConnConfig) {
-	options := cfg.RuntimeParams["options"]
-	for _, kv := range serverKeepalives {
-		if _, set := cfg.RuntimeParams[kv[0]]; set || strings.Contains(options, kv[0]) {
-			continue
-		}
-		cfg.RuntimeParams[kv[0]] = kv[1]
+		return nil, "", err
 	}
 	if _, set := cfg.RuntimeParams["application_name"]; !set {
 		cfg.RuntimeParams["application_name"] = applicationName
@@ -69,16 +59,42 @@ func addConnDefaults(cfg *pgx.ConnConfig) {
 	d := &net.Dialer{Timeout: cfg.ConnectTimeout, KeepAliveConfig: net.KeepAliveConfig{
 		Enable: true, Idle: keepaliveIdle, Interval: keepaliveInterval, Count: keepaliveCount}}
 	cfg.DialFunc = d.DialContext
+	return cfg, keepaliveQuery(cfg.RuntimeParams), nil
+}
+
+// keepaliveQuery sets each server-side keepalive that params (the startup
+// parameters, with options) leave unset, in one statement.
+func keepaliveQuery(params map[string]string) string {
+	var sets []string
+	for _, kv := range serverKeepalives {
+		if _, set := params[kv[0]]; set || strings.Contains(params["options"], kv[0]) {
+			continue
+		}
+		sets = append(sets, fmt.Sprintf("set_config('%s', '%s', false)", kv[0], kv[1]))
+	}
+	if len(sets) == 0 {
+		return ""
+	}
+	return "SELECT " + strings.Join(sets, ", ")
 }
 
 // openDB opens a pool to url with the connection defaults, through wrap when
 // it is set. It does not connect; call PingContext for that.
 func openDB(url string, wrap sqlstore.DriverWrapper) (*sql.DB, error) {
-	cfg, err := connConfig(url)
+	cfg, query, err := connConfig(url)
 	if err != nil {
 		return nil, err
 	}
-	connector := stdlib.GetConnector(*cfg)
+	var opts []stdlib.OptionOpenDB
+	if query != "" {
+		opts = append(opts, stdlib.OptionAfterConnect(func(ctx context.Context, conn *pgx.Conn) error {
+			if _, err := conn.Exec(ctx, query); err != nil {
+				return fmt.Errorf("set the connection's TCP keepalives: %w", err)
+			}
+			return nil
+		}))
+	}
+	connector := stdlib.GetConnector(*cfg, opts...)
 	if wrap == nil {
 		return sql.OpenDB(connector), nil
 	}
