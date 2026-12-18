@@ -76,17 +76,17 @@ host with `302`; the `.well-known` files as `application/json`; `/healthz`. Ther
 Pages falls back to `index.html` for app routes; a missing file under `/assets/` is a `404`. CI
 (`Web app for Pages builds and serves`) checks the same on every web or server change.
 
-It runs in the GitHub environment **`hosted`** of this repository, which the infrastructure repository creates
-(its deployment policy must allow the `main` branch, which runs both the automatic and the by-hand deploys):
+It runs in the GitHub environment **`hosted`** of this repository, which the infrastructure repository creates.
+Its deployment branch policy allows only `main`, so the deploy never runs from the tag push itself: the
+automatic deploy is a `workflow_run` (which runs on `main`) and the by-hand one is dispatched from `main`.
 
 | Name | Kind | Value |
 |---|---|---|
-| `CLOUDFLARE_API_TOKEN` | environment secret | A token with **Pages Write** only (account-wide, as Pages is an account resource). |
-| `CLOUDFLARE_ACCOUNT_ID` | environment secret | The Cloudflare account id. |
-| `CADENZA_ANDROID_CERT_SHA256` | variable (repository or environment) | The Android app's signing certificate fingerprint(s); without it there is no `assetlinks.json` and the workflow warns. |
-| `CADENZA_API_URL`, `CADENZA_FILES_URL`, `CADENZA_ANDROID_APP_ID`, `CADENZA_APPLE_APP_ID` | variables, optional | Override hosted's values, which the workflow sets: `https://cadenza-api.mutex.solutions`, the R2 endpoint `https://162c7048d981edcb11e3efdd137fbd25.r2.cloudflarestorage.com`, `dev.cadenza.app`, `X7PS9SMPS6.dev.cadenza.app`. |
+| `CLOUDFLARE_API_TOKEN` | environment secret | The `pages-deploy-cadenza` token: **Pages Write** only, on this account. |
+| `CLOUDFLARE_ACCOUNT_ID` | environment variable | The Cloudflare account id (`vars.CLOUDFLARE_ACCOUNT_ID`; not a secret). |
+| `CADENZA_API_URL`, `CADENZA_FILES_URL`, `CADENZA_ANDROID_APP_ID`, `CADENZA_APPLE_APP_ID`, `CADENZA_ANDROID_CERT_SHA256` | variables, optional | Override hosted's values, set in the workflow: `https://cadenza-api.mutex.solutions`, the R2 endpoint `https://162c7048d981edcb11e3efdd137fbd25.r2.cloudflarestorage.com`, `dev.cadenza.app`, `X7PS9SMPS6.dev.cadenza.app`, and the Android upload key's fingerprint. They are the API's values too (the infrastructure repository's ConfigMap `cadenza-phone-apps`): change both together, for example when the Play app signing key's fingerprint is added. |
 
-Without the two secrets the deploy step is skipped with a notice; the release itself never fails on it. The Pages
+Without the token or the account id the deploy is skipped with a notice; the release itself never fails on it. The Pages
 project `cadenza` (direct upload, production branch `main`, custom domain `cadenza.mutex.solutions`) is created by
 the infrastructure repository, and DNS for `cadenza.mutex.solutions` points at Pages, not the cluster.
 

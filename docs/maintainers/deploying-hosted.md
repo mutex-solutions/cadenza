@@ -23,8 +23,8 @@ respect are in [deploy/hosted](../../deploy/hosted/README.md).
    `cadenza-web pages` (`/config.js` naming `https://cadenza-api.mutex.solutions`, `_headers`, `_redirects`,
    `.well-known`), checks them with `scripts/check-pages.sh` (served once locally by `wrangler pages dev`), and runs
    `wrangler pages deploy` to the project `cadenza`, branch `main`. Prereleases are not deployed on their own.
-   Without `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in the `hosted` environment the step is skipped with a
-   notice.
+   Without the secret `CLOUDFLARE_API_TOKEN` and the variable `CLOUDFLARE_ACCOUNT_ID` in the `hosted`
+   environment the step is skipped with a notice.
 
 The only production credential in this repository is that Pages-only deploy token, in the `hosted` environment;
 the API's secrets live in the infrastructure repository.

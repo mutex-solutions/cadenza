@@ -51,8 +51,8 @@ including rollback):
 
 - **Frontend → Cloudflare Pages.** After the Release workflow succeeds for a stable `vX.Y.Z` tag,
   `.github/workflows/deploy-pages.yml` builds the tag's web app and deploys it to the Pages project `cadenza`
-  (`https://cadenza.mutex.solutions`). Prereleases are not deployed. Without the `hosted` environment's Cloudflare
-  secrets the deploy is skipped with a notice and the release is unaffected. Deploy any tag by hand with
+  (`https://cadenza.mutex.solutions`). Prereleases are not deployed. Without the `hosted` environment.s Cloudflare
+  token and account id the deploy is skipped with a notice and the release is unaffected. Deploy any tag by hand with
   `gh workflow run deploy-pages.yml -f tag=<tag>`.
 - **Backend → GHCR → Argo CD.** The infrastructure repository's Argo CD Image Updater follows the server image's
   semver tags and rolls the API out.
