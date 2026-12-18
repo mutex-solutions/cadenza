@@ -30,9 +30,9 @@ Prometheus can't scrape the API or `/healthz` doesn't answer.
 
 ### WebAppDown
 
-The web app doesn't answer. `kubectl -n <ns> get pods` and `kubectl -n <ns> logs deploy/<web>`: a web pod that
-exits at start names the bad setting (usually `CADENZA_API_URL`). If the last rollout broke it, pin the web image
-to the previous tag (see [Rollback](#rollback)).
+The web app doesn't answer. It is served by Cloudflare Pages (project `cadenza`): check the Cloudflare status
+page and the project's deployments in the dashboard. If the last deploy broke it, roll back to the previous
+deployment in the dashboard, or run **Deploy web app to Pages** with the previous tag (see [Rollback](#rollback)).
 
 ### HealthzFailing
 
@@ -109,16 +109,16 @@ a counter-notice and the waiting period), `close` (done, nothing more to do).
 
 ## Deploy
 
-A release tag publishes both images; Argo CD Image Updater picks up the new tag and Argo CD rolls it out
-([deploying hosted](../maintainers/deploying-hosted.md)). The API is one replica with the `Recreate` strategy: the
+A stable release tag publishes the API image, which Argo CD Image Updater picks up and Argo CD rolls out, and
+deploys the web app to Cloudflare Pages ([deploying hosted](../maintainers/deploying-hosted.md)). The API is one replica with the `Recreate` strategy: the
 old server stops before the new one starts. Never start a new server next to the old one: only one server may use
-the database (advisory lock), so the new one would refuse to start. The web image and the API update
+the database (advisory lock), so the new one would refuse to start. The web app and the API update
 independently; each release keeps them compatible one release apart.
 
 ## Rollback
 
-Pin both images to the previous release tag in the infrastructure repository and let Argo CD sync (pause Image
-Updater for them until a fix is released).
+Pin the API image to the previous release tag in the infrastructure repository and let Argo CD sync (pause Image
+Updater for it until a fix is released), and run **Deploy web app to Pages** with the previous tag.
 
 **Do not assume migrations only add.** Migration 0020 moves account email addresses out of `email` into
 `pending_email`, so a previous release that reads `email` would see accounts without addresses. Before rolling

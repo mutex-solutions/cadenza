@@ -111,6 +111,10 @@ func loopback(host string) bool {
 // (451) and their cookies on the API host.
 var serverPages = []string{"/p/", "/s/", "/invites/", "/invite/"}
 
+// serverPageRedirect sends a server page to the API host: temporary, so
+// browsers never keep an old API address.
+const serverPageRedirect = http.StatusFound
+
 // Site serves the embedded web app on its own origin: /config.js names the
 // API, the script-free pages go to the API host, and every response carries
 // the same security headers the server sends with the app.
@@ -133,11 +137,11 @@ func site(c SiteConfig, app http.Handler) http.Handler {
 		p := r.URL.Path
 		switch {
 		case p == "/healthz":
-			w.Header().Set("Cache-Control", "no-store")
-			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-			_, _ = w.Write([]byte("ok\n"))
+			w.Header().Set("Cache-Control", cacheHealth)
+			w.Header().Set("Content-Type", healthType)
+			_, _ = w.Write([]byte(healthBody))
 		case p == "/config.js":
-			w.Header().Set("Cache-Control", "no-cache")
+			w.Header().Set("Cache-Control", cacheRevalidate)
 			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 			_, _ = w.Write(config)
 		case p == "/.well-known/assetlinks.json":
@@ -145,7 +149,7 @@ func site(c SiteConfig, app http.Handler) http.Handler {
 		case p == "/.well-known/apple-app-site-association":
 			wellKnown(w, r, appleLinks)
 		case serverPage(p):
-			http.Redirect(w, r, c.APIURL+r.URL.RequestURI(), http.StatusFound) //nolint:gosec // always the configured API's host; the path starts with one of serverPages
+			http.Redirect(w, r, c.APIURL+r.URL.RequestURI(), serverPageRedirect) //nolint:gosec // always the configured API's host; the path starts with one of serverPages
 		default:
 			app.ServeHTTP(w, r)
 		}
@@ -168,13 +172,23 @@ func configJS(api string) []byte {
 	return []byte("window.cadenzaConfig = " + string(b) + ";\n")
 }
 
+// How /healthz and the .well-known files are served, here and on Cloudflare
+// Pages.
+const (
+	healthBody     = "ok\n"
+	healthType     = "text/plain; charset=utf-8"
+	cacheHealth    = "no-store"
+	wellKnownType  = "application/json"
+	cacheWellKnown = "public, max-age=3600"
+)
+
 // wellKnown serves a fixed JSON file, or 404 when it isn't configured.
 func wellKnown(w http.ResponseWriter, r *http.Request, body []byte) {
 	if body == nil {
 		http.NotFound(w, r)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", "public, max-age=3600")
+	w.Header().Set("Content-Type", wellKnownType)
+	w.Header().Set("Cache-Control", cacheWellKnown)
 	_, _ = w.Write(body)
 }
