@@ -1,0 +1,162 @@
+name: Deploy web app to Pages
+
+# Deploys a release's web app to the Cloudflare Pages project `cadenza`
+# (https://cadenza.mutex.solutions), after the Release workflow succeeds for a
+# stable vX.Y.Z tag, or by hand with any release tag (to deploy an earlier
+# release's web app, or roll back). The API is not deployed here: its image
+# reaches the cluster through Argo CD. See docs/maintainers/deploying-hosted.md.
+#
+# The web app is built from the tag; the Pages files around it (/config.js,
+# _headers, _redirects, .well-known) are written by `cadenza-web pages` from
+# this workflow's own commit, the same code the cadenza-web image serves with.
+on:
+  workflow_run:
+    workflows: ["Release"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag whose web app to deploy, e.g. v0.2.4"
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-pages
+  cancel-in-progress: false
+
+# Wrangler is pinned to a release at least 14 days old, like every dependency.
+env:
+  WRANGLER_VERSION: 4.171.0
+  PAGES_PROJECT: cadenza
+  # The Pages project's production branch: deploying to it publishes the
+  # custom domain.
+  PAGES_BRANCH: main
+
+jobs:
+  pages:
+    name: Deploy the web app to Cloudflare Pages
+    if: >-
+      ${{ github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      startsWith(github.event.workflow_run.head_branch, 'v')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: hosted
+      url: https://cadenza.mutex.solutions
+    env:
+      TAG: ${{ inputs.tag || github.event.workflow_run.head_branch }}
+      # The web app's settings: the cadenza-web image's (deploy/hosted/README.md),
+      # from the environment's or the repository's variables, else hosted's values.
+      CADENZA_API_URL: ${{ vars.CADENZA_API_URL || 'https://cadenza-api.mutex.solutions' }}
+      CADENZA_FILES_URL: ${{ vars.CADENZA_FILES_URL || 'https://162c7048d981edcb11e3efdd137fbd25.r2.cloudflarestorage.com' }}
+      CADENZA_ANDROID_APP_ID: ${{ vars.CADENZA_ANDROID_APP_ID || 'dev.cadenza.app' }}
+      CADENZA_APPLE_APP_ID: ${{ vars.CADENZA_APPLE_APP_ID || 'X7PS9SMPS6.dev.cadenza.app' }}
+      CADENZA_ANDROID_CERT_SHA256: ${{ vars.CADENZA_ANDROID_CERT_SHA256 }}
+    steps:
+      # Only stable tags deploy on their own: a prerelease's API image is not
+      # rolled out (Image Updater follows stable semver), so its web app could
+      # call an API that lacks what it needs. Deploy one by hand if needed.
+      - name: Decide whether to deploy
+        id: gate
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = workflow_run ] && ! printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::notice::$TAG is a prerelease; Pages deploys stable vX.Y.Z tags only. Run this workflow by hand to deploy it."
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::notice::CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID is not set in the hosted environment; skipping the Pages deploy of $TAG (deploy/hosted/README.md)."
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "deploy=true" >> "$GITHUB_OUTPUT"
+
+      - if: steps.gate.outputs.deploy == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          # The history of main, to check the tag is on it.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check the tag is a release on main
+        if: steps.gate.outputs.deploy == 'true'
+        id: tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || '' }}
+        run: |
+          sh scripts/check-release-tag.sh
+          sha=$(grep '^sha=' "$GITHUB_OUTPUT" | tail -n 1 | cut -d= -f2)
+          if ! git merge-base --is-ancestor "$sha" origin/main; then
+            echo "::error::$TAG points to $sha, which is not on main."
+            exit 1
+          fi
+
+      - if: steps.gate.outputs.deploy == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ steps.tag.outputs.sha }}
+          path: release
+          persist-credentials: false
+
+      - if: steps.gate.outputs.deploy == 'true'
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - if: steps.gate.outputs.deploy == 'true'
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        with:
+          package_json_file: release/client/package.json
+
+      - if: steps.gate.outputs.deploy == 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: release/client/.nvmrc
+          cache: pnpm
+          cache-dependency-path: release/client/pnpm-lock.yaml
+
+      - name: Build the tag's web app
+        if: steps.gate.outputs.deploy == 'true'
+        working-directory: release/client
+        run: pnpm install --frozen-lockfile && pnpm --filter @cadenza/web build
+
+      - name: Write the Pages directory
+        if: steps.gate.outputs.deploy == 'true'
+        run: |
+          if [ -z "$CADENZA_ANDROID_CERT_SHA256" ]; then
+            echo "::warning::CADENZA_ANDROID_CERT_SHA256 is not set: no /.well-known/assetlinks.json, so links will not open the Android app."
+          fi
+          go run ./cmd/cadenza-web pages release/client/apps/web/dist "$RUNNER_TEMP/pages"
+
+      - name: Install wrangler
+        if: steps.gate.outputs.deploy == 'true'
+        run: |
+          npm install --prefix "$RUNNER_TEMP/wrangler" --no-audit --no-fund "wrangler@$WRANGLER_VERSION"
+          echo "WRANGLER=$RUNNER_TEMP/wrangler/node_modules/.bin/wrangler" >> "$GITHUB_ENV"
+
+      - name: Check the Pages directory, served locally
+        if: steps.gate.outputs.deploy == 'true'
+        run: sh scripts/check-pages.sh "$RUNNER_TEMP/pages"
+
+      - name: Deploy to Cloudflare Pages
+        if: steps.gate.outputs.deploy == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: "false"
+          SHA: ${{ steps.tag.outputs.sha }}
+        run: |
+          "$WRANGLER" pages deploy "$RUNNER_TEMP/pages" --project-name "$PAGES_PROJECT" --branch "$PAGES_BRANCH" \
+            --commit-hash "$SHA" --commit-message "cadenza $TAG" --commit-dirty=true
+          echo "Deployed the web app of $TAG to https://cadenza.mutex.solutions (API $CADENZA_API_URL)." >> "$GITHUB_STEP_SUMMARY"

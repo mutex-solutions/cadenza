@@ -489,6 +489,48 @@ jobs:
       - name: Start it and check what it serves
         run: sh scripts/check-web-image.sh cadenza-web:ci
 
+  # The same web app as static files for Cloudflare Pages (deploy-pages.yml):
+  # written by `cadenza-web pages`, checked, then served locally by
+  # `wrangler pages dev` and checked again.
+  web-pages:
+    name: Web app for Pages builds and serves
+    needs: [changes, lint-repo, lint-go, lint-web]
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && (needs.changes.outputs.go == 'true' || needs.changes.outputs.web == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # Kept in step with deploy-pages.yml.
+      WRANGLER_VERSION: 4.171.0
+      CADENZA_API_URL: https://cadenza-api.example.com
+      CADENZA_FILES_URL: https://files.example.com
+      CADENZA_ANDROID_APP_ID: dev.cadenza.app
+      CADENZA_ANDROID_CERT_SHA256: "AA:BB:CC"
+      CADENZA_APPLE_APP_ID: TEAM.dev.cadenza.app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-go
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        with:
+          package_json_file: client/package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: client/.nvmrc
+          cache: pnpm
+          cache-dependency-path: client/pnpm-lock.yaml
+      - name: Build the web app
+        working-directory: client
+        run: pnpm install --frozen-lockfile && pnpm --filter @cadenza/web build
+      - name: Write the Pages directory
+        run: go run ./cmd/cadenza-web pages client/apps/web/dist "$RUNNER_TEMP/pages"
+      - name: Install wrangler
+        run: |
+          npm install --prefix "$RUNNER_TEMP/wrangler" --no-audit --no-fund "wrangler@$WRANGLER_VERSION"
+          echo "WRANGLER=$RUNNER_TEMP/wrangler/node_modules/.bin/wrangler" >> "$GITHUB_ENV"
+      - name: Check it, and serve it with wrangler pages dev
+        run: sh scripts/check-pages.sh "$RUNNER_TEMP/pages"
+
   web:
     name: Web test & build
     needs: [changes, lint-repo, lint-web]
@@ -600,7 +642,7 @@ jobs:
 
   ci-passed:
     name: CI passed
-    needs: [changes, lint-repo, lint-go, lint-web, docs, go-test, go-macos, vulncheck, postgres, s3, keycloak, perf, build, docker, web-image, web, web-e2e, android-apk, ios, android-e2e]
+    needs: [changes, lint-repo, lint-go, lint-web, docs, go-test, go-macos, vulncheck, postgres, s3, keycloak, perf, build, docker, web-image, web-pages, web, web-e2e, android-apk, ios, android-e2e]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

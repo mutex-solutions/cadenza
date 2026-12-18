@@ -48,7 +48,10 @@ func (e *entry) etag(enc string) string {
 
 // revalidated reports whether a path is served with no-cache (so it gets an
 // ETag); hashed assets are immutable instead.
-func revalidated(p string) bool { return !strings.HasPrefix(p, "assets/") }
+func revalidated(p string) bool { return !strings.HasPrefix(p, assetsDir+"/") }
+
+// assetsDir holds the build's hashed assets, the only immutable files.
+const assetsDir = "assets"
 
 // buildCatalog lists every servable path of files. A path is servable when
 // the file or its gzip copy is embedded: gzip is what plain clients are

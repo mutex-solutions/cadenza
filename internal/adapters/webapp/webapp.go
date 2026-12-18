@@ -25,6 +25,13 @@ func Handler() http.Handler {
 	return handler(sub)
 }
 
+// How the app's files are cached, here and on Cloudflare Pages (pages.go):
+// hashed assets for a year, everything else revalidated on every load.
+const (
+	cacheImmutable  = "public, max-age=31536000, immutable"
+	cacheRevalidate = "no-cache"
+)
+
 func handler(files fs.FS) http.Handler {
 	catalog, err := buildCatalog(files)
 	if err != nil {
@@ -44,9 +51,9 @@ func handler(files fs.FS) http.Handler {
 		p := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
 		if e := catalog[p]; e != nil && p != "index.html" {
 			if revalidated(p) {
-				w.Header().Set("Cache-Control", "no-cache")
+				w.Header().Set("Cache-Control", cacheRevalidate)
 			} else {
-				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+				w.Header().Set("Cache-Control", cacheImmutable)
 			}
 			assets.serve(w, r, p, e)
 			return
@@ -57,7 +64,7 @@ func handler(files fs.FS) http.Handler {
 			http.NotFound(w, r)
 			return
 		}
-		w.Header().Set("Cache-Control", "no-cache")
+		w.Header().Set("Cache-Control", cacheRevalidate)
 		assets.serve(w, r, "index.html", index)
 	})
 }
