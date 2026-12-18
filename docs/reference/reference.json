@@ -2502,7 +2502,14 @@
         "shown_default": "`sqlite:$CADENZA_DATA_DIR/cadenza.db`",
         "mode": "Both",
         "group": "Database and files",
-        "description": "`sqlite:\u003cpath\u003e`, or a `postgres://` URL with the user, password, host and database. Use Postgres for a team server."
+        "description": "`sqlite:\u003cpath\u003e`, or a `postgres://` URL with the user, password, host and database. Use Postgres for a team server. Cadenza adds TCP keepalives (`tcp_keepalives_idle=30`, `tcp_keepalives_interval=10`, `tcp_keepalives_count=6`, `tcp_user_timeout=60000`) and `application_name=cadenza-server` unless the URL sets them."
+      },
+      {
+        "name": "CADENZA_DATABASE_LOCK_WAIT",
+        "default": "3m",
+        "mode": "Both",
+        "group": "Database and files",
+        "description": "Postgres only. How long a starting server waits while another session holds the database's writer lock, such as the session of a server that just died and that Postgres has not ended yet. `0` refuses at once."
       },
       {
         "name": "CADENZA_S3_BUCKET",

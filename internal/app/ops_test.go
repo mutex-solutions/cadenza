@@ -69,6 +69,22 @@ func TestConfigOps(t *testing.T) {
 	}
 }
 
+// A restart waits three minutes for a Postgres writer lock by default, about
+// the time Postgres takes to end a dead server's session.
+func TestConfigDatabaseLockWait(t *testing.T) {
+	for v, want := range map[string]time.Duration{"": 3 * time.Minute, "0": 0, "90s": 90 * time.Second} {
+		c, err := LoadConfig(env(map[string]string{"CADENZA_DATABASE_LOCK_WAIT": v}))
+		if err != nil || c.DatabaseLockWait != want {
+			t.Errorf("CADENZA_DATABASE_LOCK_WAIT=%q: %v, %v; want %v", v, c.DatabaseLockWait, err, want)
+		}
+	}
+	for _, v := range []string{"soon", "-1m", "2h"} {
+		if _, err := LoadConfig(env(map[string]string{"CADENZA_DATABASE_LOCK_WAIT": v})); err == nil {
+			t.Errorf("CADENZA_DATABASE_LOCK_WAIT=%q accepted", v)
+		}
+	}
+}
+
 func TestRequestIDsAndLogs(t *testing.T) {
 	var logs bytes.Buffer
 	_, srv := opsServer(t, &logs)

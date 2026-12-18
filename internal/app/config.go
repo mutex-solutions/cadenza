@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/linksdomain"
 )
@@ -26,6 +27,9 @@ type Config struct {
 	PublicURL string // how phones and agents reach this server, e.g. https://cadenza.example.com
 	Database  string // "sqlite:<path>" or "postgres://…"
 	DataDir   string // local files: the SQLite database and trial-mode blobs
+	// DatabaseLockWait is how long a starting server waits for a Postgres
+	// writer lock another session holds (CADENZA_DATABASE_LOCK_WAIT).
+	DatabaseLockWait time.Duration
 	// Mode is local or public (ADR-0011); LoadConfig settles it from
 	// CADENZA_MODE and the addresses (see resolveMode).
 	Mode string
@@ -141,6 +145,9 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 	if c.Database = get("CADENZA_DATABASE"); c.Database == "" {
 		c.Database = "sqlite:" + strings.TrimRight(c.DataDir, "/") + "/cadenza.db"
 	}
+	if c.DatabaseLockWait, err = parseLockWait(get("CADENZA_DATABASE_LOCK_WAIT")); err != nil {
+		return c, err
+	}
 	if c.Accounts, err = loadAccounts(get); err != nil {
 		return c, err
 	}
@@ -228,4 +235,16 @@ func (c Config) logLevel() (slog.Level, error) {
 		return l, fmt.Errorf("CADENZA_LOG_LEVEL must be debug, info, warn or error")
 	}
 	return l, nil
+}
+
+// parseLockWait reads CADENZA_DATABASE_LOCK_WAIT: a duration such as 3m, or 0.
+func parseLockWait(v string) (time.Duration, error) {
+	if v == "0" {
+		return 0, nil
+	}
+	d, err := time.ParseDuration(v)
+	if err != nil || d < 0 || d > time.Hour {
+		return 0, fmt.Errorf("CADENZA_DATABASE_LOCK_WAIT %q must be a duration such as 3m (at most 1h), or 0", v)
+	}
+	return d, nil
 }

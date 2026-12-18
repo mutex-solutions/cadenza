@@ -196,7 +196,8 @@ func (s *Server) Run(ctx context.Context) error {
 		workers.Wait()
 		return err
 	case lost = <-s.writerLost:
-		s.log.Error("lost the database writer lock; stopping", "error", lost)
+		s.log.Error("lost the database writer lock; stopping so that only one server writes", "error", lost.Error(),
+			"next", "a restart waits up to CADENZA_DATABASE_LOCK_WAIT for the lock (docs/hosted/runbook.md)")
 		stop()
 		s.stopStreams()
 		err := srv.Close()

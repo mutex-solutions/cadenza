@@ -69,7 +69,7 @@ func Restore(ctx context.Context, url string, in RestoreInput) (err error) {
 // connect opens the database without migrating it: the schema is rebuilt
 // to the snapshot's version first.
 func connect(ctx context.Context, url string) (*Store, error) {
-	sdb, err := sqlstore.OpenDB("pgx", url, nil)
+	sdb, err := openDB(url, nil)
 	if err != nil {
 		return nil, fmt.Errorf("open postgres: %w", err)
 	}
@@ -87,8 +87,11 @@ func (s *Store) claim(ctx context.Context) (func() error, error) {
 		return nil, fmt.Errorf("claim database: %w", err)
 	}
 	var got bool
-	if err := conn.QueryRowContext(ctx, "SELECT pg_try_advisory_lock($1)", writerLockKey).Scan(&got); err != nil || !got {
+	if err := conn.QueryRowContext(ctx, "SELECT pg_try_advisory_lock($1)", writerLockKey).Scan(&got); err != nil {
 		return nil, errors.Join(err, sqlstore.OtherWriterError(), conn.Close())
+	}
+	if !got {
+		return nil, errors.Join(heldByError(ctx, conn), conn.Close())
 	}
 	// Closing the connection ends the session, which drops the lock.
 	return conn.Close, nil

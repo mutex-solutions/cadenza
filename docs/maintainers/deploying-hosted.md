@@ -17,7 +17,10 @@ respect are in [deploy/hosted](../../deploy/hosted/README.md).
 2. **API → GHCR → Argo CD.** Argo CD Image Updater, in the cluster, sees the new semver tag of the API image and
    updates the manifests in the infrastructure repository; Argo CD rolls it out. The API is one replica with the
    `Recreate` strategy: the old server stops before the new one starts, because only one server may hold the
-   database lock.
+   database lock. If the old pod died without closing its database session, the new server waits up to
+   `CADENZA_DATABASE_LOCK_WAIT` (3 minutes) for Postgres to end it before it listens; give the pod a startup probe
+   that allows about 4 minutes (the [runbook](../hosted/runbook.md#writer-lock-held) has the symptom and the
+   manual unlock).
 3. **Web app → Pages.** When the Release workflow succeeds for a stable `vX.Y.Z` tag,
    `.github/workflows/deploy-pages.yml` builds that tag's web app, writes the Pages files with
    `cadenza-web pages` (`/config.js` naming `https://cadenza-api.mutex.solutions`, `_headers`, `_redirects`,

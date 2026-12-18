@@ -1,12 +1,17 @@
 package infrastructure
 
+import "time"
+
 // Settings are the parts of the server's configuration the infrastructure
 // needs; the composition root fills them from the environment.
 type Settings struct {
 	// Version is this server's release, sent to share hosts it calls.
-	Version   string
-	Database  string // "sqlite:<path>" or "postgres://…"
-	PublicURL string
+	Version  string
+	Database string // "sqlite:<path>" or "postgres://…"
+	// DatabaseLockWait is how long opening Postgres waits for a writer lock
+	// another session holds.
+	DatabaseLockWait time.Duration
+	PublicURL        string
 	// WebURL is where people open the web app: PublicURL unless the web app
 	// has its own origin (split mode). Passkeys belong to its host.
 	WebURL string

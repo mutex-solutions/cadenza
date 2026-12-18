@@ -25,7 +25,8 @@ Every environment variable the server and the `cadenza` CLI read. The server rea
 | Variable | Default | Mode | What it does |
 |---|---|---|---|
 | `CADENZA_DATA_DIR` | `./data` | Both | Local files: the SQLite database, the console key and, without S3, uploaded files. |
-| `CADENZA_DATABASE` | `sqlite:$CADENZA_DATA_DIR/cadenza.db` | Both | `sqlite:<path>`, or a `postgres://` URL with the user, password, host and database. Use Postgres for a team server. |
+| `CADENZA_DATABASE` | `sqlite:$CADENZA_DATA_DIR/cadenza.db` | Both | `sqlite:<path>`, or a `postgres://` URL with the user, password, host and database. Use Postgres for a team server. Cadenza adds TCP keepalives (`tcp_keepalives_idle=30`, `tcp_keepalives_interval=10`, `tcp_keepalives_count=6`, `tcp_user_timeout=60000`) and `application_name=cadenza-server` unless the URL sets them. |
+| `CADENZA_DATABASE_LOCK_WAIT` | `3m` | Both | Postgres only. How long a starting server waits while another session holds the database's writer lock, such as the session of a server that just died and that Postgres has not ended yet. `0` refuses at once. |
 | `CADENZA_S3_BUCKET` | empty: files on local disk | Both | The bucket for uploaded files. Setting it turns on S3; it then needs the access and secret keys. |
 | `CADENZA_S3_ENDPOINT` | AWS | Both | The store's address as the server reaches it, for any S3-compatible store. |
 | `CADENZA_S3_PUBLIC_ENDPOINT` | `CADENZA_S3_ENDPOINT` | Both | The store's address as phones and agents reach it, used in signed upload and download links. |

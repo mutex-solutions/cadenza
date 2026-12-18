@@ -28,6 +28,16 @@ const (
 	writerReconnectAttempts = 3
 	// writerReconnectPause is the wait between reconnect attempts.
 	writerReconnectPause = time.Second
+	// writerIdleTimeout is idle_session_timeout on the lock connection once
+	// the monitor pings it every writerCheckEvery: Postgres then ends the
+	// session of a server that stopped pinging, whatever the network between
+	// them still reports, and so releases its lock. It is four checks long so
+	// a live server never reaches it. Only the monitored lock connection gets
+	// it: pooled connections and a restore's lock sit idle legitimately.
+	writerIdleTimeout = 4 * writerCheckEvery
+	// staleSessionWait bounds waiting for Postgres to end this server's own
+	// earlier lock session.
+	staleSessionWait = 3 * time.Second
 )
 
 // ClaimWriter makes this process the database's only writer, and checks that
@@ -63,6 +73,9 @@ func (s *Store) claimWriter(ctx context.Context, every time.Duration, wake <-cha
 			return nil, fmt.Errorf("claim database: %w", err)
 		}
 	}
+	if err := armIdleTimeout(ctx, conn); err != nil {
+		return nil, fmt.Errorf("claim database: %w", errors.Join(err, conn.Close()))
+	}
 	s.writerFence.Claim(conn.PID())
 	monitorCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	c := &writerClaim{
@@ -75,9 +88,13 @@ func (s *Store) claimWriter(ctx context.Context, every time.Duration, wake <-cha
 			if err != nil {
 				return nil, err
 			}
+			if err := armIdleTimeout(ctx, conn); err != nil {
+				return nil, errors.Join(err, conn.Close())
+			}
 			return conn, nil
 		},
-		wait: sleepContext,
+		endStale: s.endStaleSession,
+		wait:     sleepContext,
 	}
 	s.writerLost = c.lost
 	go c.watch(monitorCtx)
@@ -85,6 +102,7 @@ func (s *Store) claimWriter(ctx context.Context, every time.Duration, wake <-cha
 }
 
 // takeWriterConn opens a connection and tries to take the writer lock on it.
+// When another session holds it, the error names that session.
 func (s *Store) takeWriterConn(ctx context.Context) (heldConn, error) {
 	conn, err := s.p.Write.Conn(ctx)
 	if err != nil {
@@ -95,23 +113,55 @@ func (s *Store) takeWriterConn(ctx context.Context) (heldConn, error) {
 		return nil, errors.Join(fmt.Errorf("take the writer lock: %w", err), conn.Close())
 	}
 	if !got {
-		return nil, errors.Join(sqlstore.OtherWriterError(), conn.Close())
+		return nil, errors.Join(heldByError(ctx, conn), conn.Close())
 	}
 	var pid int32
-	if err := conn.QueryRowContext(ctx, "SELECT pg_backend_pid()").Scan(&pid); err != nil {
+	var started time.Time
+	if err := conn.QueryRowContext(ctx, "SELECT pid, backend_start FROM pg_stat_activity WHERE pid = pg_backend_pid()").
+		Scan(&pid, &started); err != nil {
 		return nil, errors.Join(fmt.Errorf("read the writer connection's backend pid: %w", err), conn.Close())
 	}
-	return &lockConn{Conn: conn, pid: pid}, nil
+	return &lockConn{Conn: conn, pid: pid, started: started}, nil
+}
+
+// armIdleTimeout sets writerIdleTimeout on the monitored lock connection.
+func armIdleTimeout(ctx context.Context, conn heldConn) error {
+	if _, err := conn.ExecContext(ctx, fmt.Sprintf("SET idle_session_timeout = %d", writerIdleTimeout.Milliseconds())); err != nil {
+		return fmt.Errorf("set the writer connection's idle timeout: %w", err)
+	}
+	return nil
+}
+
+// endStaleSession ends this server's own earlier lock session, named by its
+// backend pid and start time, when Postgres still keeps it after the
+// connection broke on this side (a NAT or load balancer dropped the flow
+// without telling the database). The start time makes sure it is that very
+// session and not a later one that reused the pid, so no other server's lock
+// is ever taken away. It reports whether the session ended.
+func (s *Store) endStaleSession(ctx context.Context, old heldConn) (bool, error) {
+	if old.PID() == 0 || old.Started().IsZero() {
+		return false, nil
+	}
+	var ended bool
+	err := s.p.Write.QueryRowContext(ctx, `SELECT coalesce(bool_or(pg_terminate_backend(pid, $3)), false)
+FROM pg_stat_activity WHERE pid = $1 AND backend_start = $2`, old.PID(), old.Started(), staleSessionWait.Milliseconds()).Scan(&ended)
+	if err != nil {
+		return false, fmt.Errorf("end this server's earlier writer session (backend pid %d): %w", old.PID(), err)
+	}
+	return ended, nil
 }
 
 // lockConn is the dedicated connection holding the advisory lock, with the
-// backend PID that pg_locks names as its holder.
+// backend PID that pg_locks names as its holder and when that backend started.
 type lockConn struct {
 	*sql.Conn
-	pid int32
+	pid     int32
+	started time.Time
 }
 
 func (c *lockConn) PID() int32 { return c.pid }
+
+func (c *lockConn) Started() time.Time { return c.started }
 
 // heldConn is the dedicated connection holding the advisory lock.
 type heldConn interface {
@@ -119,6 +169,9 @@ type heldConn interface {
 	ExecContext(context.Context, string, ...any) (sql.Result, error)
 	Close() error
 	PID() int32
+	// Started is when the backend started (pg_stat_activity.backend_start);
+	// with the PID it names exactly one session.
+	Started() time.Time
 }
 
 // writerClaim is one held writer lock and the goroutine watching its
@@ -134,8 +187,11 @@ type writerClaim struct {
 	pause     time.Duration
 	ping      func(context.Context, heldConn) error
 	reconnect func(context.Context) (heldConn, error)
-	wait      func(context.Context, time.Duration) error
-	fence     sqlstore.WriterFence
+	// endStale ends this server's own dropped lock session that Postgres
+	// still keeps; nil never tries.
+	endStale func(context.Context, heldConn) (bool, error)
+	wait     func(context.Context, time.Duration) error
+	fence    sqlstore.WriterFence
 
 	mu         sync.Mutex
 	conn       heldConn
@@ -170,8 +226,11 @@ func (c *writerClaim) watch(ctx context.Context) {
 // renew checks the held connection; if it dropped, it closes it and
 // reconnects to take the lock again, or reports the loss. Each reconnect
 // attempt gets its own timeout so a ping that spent the whole check budget
-// does not leave no time to reacquire the lock; only another server holding
-// the lock or every attempt failing counts as a loss.
+// does not leave no time to reacquire the lock. When the lock turns out held,
+// the holder may be the dropped session itself, which Postgres has not
+// noticed is gone: that one session is ended once and the lock taken again.
+// Only another session holding the lock or every attempt failing counts as
+// a loss; the loss names the ping failure that started it.
 func (c *writerClaim) renew(parent context.Context) error {
 	c.mu.Lock()
 	conn := c.conn
@@ -197,38 +256,74 @@ func (c *writerClaim) renew(parent context.Context) error {
 	}
 	c.mu.Unlock()
 	closeErr := conn.Close()
+	stopped, retakeErr := c.retake(parent, conn)
+	if retakeErr == nil || stopped {
+		return retakeErr
+	}
+	return fmt.Errorf("lost the database writer lock after its connection (backend pid %d) failed a check (%w): %w",
+		conn.PID(), pingErr, errors.Join(closeErr, retakeErr))
+}
+
+// retake reconnects and takes the lock again after old dropped. stopped is
+// true when the error is only that parent ended.
+func (c *writerClaim) retake(parent context.Context, old heldConn) (stopped bool, err error) {
 	var reconnectErr error
+	endedStale := false
 	for attempt := 0; attempt < c.attempts; attempt++ {
 		if attempt > 0 {
 			if err := c.wait(parent, c.pause); err != nil {
-				return err
+				return true, err
 			}
 		}
 		ctx, cancel := context.WithTimeout(parent, c.timeout)
 		newConn, err := c.reconnect(ctx)
 		cancel()
 		if err == nil {
-			c.mu.Lock()
-			if parent.Err() != nil {
-				c.mu.Unlock()
-				return errors.Join(newConn.Close(), parent.Err())
-			}
-			c.conn = newConn
-			c.mu.Unlock()
-			if c.fence != nil {
-				c.fence.Claim(newConn.PID())
-			}
-			return nil
+			return parent.Err() != nil, c.adopt(parent, newConn)
 		}
 		if parent.Err() != nil {
-			return parent.Err()
+			return true, parent.Err()
 		}
 		reconnectErr = err
-		if kernel.Is(err, kernel.KindConflict) {
-			break // another server holds the lock; retrying cannot win it
+		if !kernel.Is(err, kernel.KindConflict) {
+			continue
 		}
+		if endedStale || c.endStale == nil {
+			break // another session holds the lock; retrying cannot win it
+		}
+		endedStale = true
+		ended, endErr := c.endStaleWithin(parent, old)
+		if endErr != nil {
+			reconnectErr = errors.Join(reconnectErr, endErr)
+		}
+		if !ended {
+			break // not this server's old session: another server holds the lock
+		}
+		attempt-- // meeting this server's own old session does not use up an attempt
 	}
-	return fmt.Errorf("lost the database writer lock: %w", errors.Join(closeErr, reconnectErr))
+	return false, reconnectErr
+}
+
+// adopt makes conn the held connection, unless the claim is being released.
+func (c *writerClaim) adopt(parent context.Context, conn heldConn) error {
+	c.mu.Lock()
+	if parent.Err() != nil {
+		c.mu.Unlock()
+		return errors.Join(conn.Close(), parent.Err())
+	}
+	c.conn = conn
+	c.mu.Unlock()
+	if c.fence != nil {
+		c.fence.Claim(conn.PID())
+	}
+	return nil
+}
+
+// endStaleWithin is endStale with the check timeout.
+func (c *writerClaim) endStaleWithin(parent context.Context, old heldConn) (bool, error) {
+	ctx, cancel := context.WithTimeout(parent, c.timeout)
+	defer cancel()
+	return c.endStale(ctx, old)
 }
 
 // sleepContext waits for d or until ctx ends.
