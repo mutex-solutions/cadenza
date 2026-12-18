@@ -1165,10 +1165,15 @@ export interface SessionList {
   sessions: Session[];
 }
 
+export interface SetupEmailInput {
+  email: string;
+}
+
 export interface SetupInput {
   password: string;
   accept_terms?: string;
   setup_token?: string;
+  email_token?: string;
 }
 
 export interface ShareDecisionInput {
@@ -1414,6 +1419,7 @@ export interface Version {
   min_cli_version: string;
   min_app_version: string;
   setup_needed: boolean;
+  setup_by_email?: boolean;
   mode: string;
   legal: Legal;
 }
@@ -1466,6 +1472,7 @@ export const endpoints = {
   "trusted-device-remove": { method: "DELETE", path: "/v1/trusted-devices/{id}", auth: "owner", summary: "Remove an approved device; it is signed out." },
   "version": { method: "GET", path: "/v1/version", auth: "none", summary: "Server and API version." },
   "setup": { method: "POST", path: "/v1/auth/setup", auth: "none", summary: "Set the owner password on first run. Fails once a password exists." },
+  "setup-email": { method: "POST", path: "/v1/auth/setup/email", auth: "none", summary: "On a server set up by email (Version.SetupByEmail), email the owner's address a one-time setup link, valid 10 minutes, for this browser." },
   "login": { method: "POST", path: "/v1/auth/login", auth: "none", summary: "Log in with the owner password." },
   "link-resolve": { method: "GET", path: "/v1/links/resolve", auth: "none", summary: "What a pasted Cadenza link points at: open it, open it read-only, sign in first, or not found." },
   "logout": { method: "POST", path: "/v1/auth/logout", auth: "owner", summary: "Log out." },
@@ -1639,6 +1646,7 @@ export interface EndpointTypes {
   "trusted-device-remove": { input: void; output: void };
   "version": { input: void; output: Version };
   "setup": { input: SetupInput; output: LoginOutput };
+  "setup-email": { input: SetupEmailInput; output: void };
   "login": { input: LoginInput; output: LoginOutput };
   "link-resolve": { input: void; output: LinkResolution };
   "logout": { input: void; output: void };

@@ -102,6 +102,10 @@ var EnvVars = []EnvVar{
 			"`smtps://` URL (TLS, port 465), with the user and password."},
 	{Name: "CADENZA_SMTP_FROM", Mode: InPublicMode, Group: GroupAccounts,
 		About: "The sender of those emails, such as `Cadenza <cadenza@example.com>`. Required with `CADENZA_SMTP_URL`."},
+	{Name: "CADENZA_OWNER_EMAIL", Shown: "empty: the setup token", Mode: InAnyMode, Group: GroupAccounts,
+		About: "Locks first-run setup to this address: no setup token is made or logged, and only someone who opens the link " +
+			"emailed to it, in the browser that asked, can become the owner. Requires `CADENZA_SMTP_URL`. Once an owner exists " +
+			"it has no effect."},
 	{Name: "CADENZA_QUOTA_ARTIFACTS", Default: "0", Shown: "`0`: no limit", Mode: InPublicMode, Group: GroupAccounts,
 		About: "The default number of artifacts per account. Admins can change it for one account."},
 	{Name: "CADENZA_QUOTA_MB", Default: "0", Shown: "`0`: no limit", Mode: InPublicMode, Group: GroupAccounts,

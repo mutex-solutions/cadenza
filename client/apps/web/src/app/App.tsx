@@ -3,7 +3,7 @@ import { appRequest } from "@cadenza/app-state";
 import { ApiError, type Output } from "@cadenza/app-transport";
 import { S } from "@cadenza/strings";
 import { ErrorText } from "@cadenza/ui-web";
-import { AppConsent, EmailLinkPage, Login, PasskeyBanner, SigninPage, VerifyEmailPage } from "../features/signin/index.ts";
+import { AppConsent, EmailLinkPage, Login, OwnerSetup, PasskeyBanner, SigninPage, VerifyEmailPage } from "../features/signin/index.ts";
 import { KeyProvider } from "./keys.tsx";
 import { matchRoute } from "./registry.ts";
 import { usePath } from "./router.tsx";
@@ -85,6 +85,7 @@ function SignedIn() {
   const [auth, setAuth] = useState<Auth>("checking");
   const [error, setError] = useState<unknown>(null);
   const [legal, setLegal] = useState<Output<"version">["legal"]>();
+  const [setupByEmail, setSetupByEmail] = useState(false);
 
   const resetSession = useCallback(async () => {
     remember(false);
@@ -99,6 +100,7 @@ function SignedIn() {
     try {
       const v = await client.call("version");
       setLegal(v.legal);
+      setSetupByEmail(v.setup_by_email ?? false);
       if (v.setup_needed) return setAuth("setup");
       await client.call("me");
       remember(true);
@@ -163,7 +165,7 @@ function SignedIn() {
     case "setup":
       return (
         <div className="legacy">
-          <Login setup legal={legal} onDone={signedIn} />
+          {setupByEmail ? <OwnerSetup legal={legal} onDone={signedIn} /> : <Login setup legal={legal} onDone={signedIn} />}
         </div>
       );
     case "app":

@@ -66,7 +66,7 @@ func discoveryNameFrom(host string, err error) string {
 func usecaseSettings(c Config) usecase.Settings {
 	return usecase.Settings{Account: c.accountConfig(), PublicURL: c.PublicURL, WebURL: c.Hosted.WebURL,
 		PublicHost: c.publicHost(), Hosts: c.Hosts(), TermsVersion: c.Hosted.Legal.TermsVersion, SSOAllowHTTP: c.SSOAllowHTTP,
-		ShareHostsLoopback: c.ShareHostsLoopback, InviteDomains: c.InviteDomains}
+		ShareHostsLoopback: c.ShareHostsLoopback, InviteDomains: c.InviteDomains, OwnerEmail: c.Accounts.OwnerEmail}
 }
 
 func adapterSettings(c Config, v Version) adapters.Settings {

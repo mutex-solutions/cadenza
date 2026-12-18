@@ -125,7 +125,7 @@ revalidates `index.html`, `/config.js` and the service worker on every load. Pag
 from the secrets store marked `CHANGE`; [the configuration reference](../../docs/reference/configuration.md) has
 every variable. The ones the split shape depends on: `CADENZA_PUBLIC_URL` (the API's address),
 `CADENZA_WEB_URL` (the web app's), `CADENZA_MODE=public`, `CADENZA_DATABASE`, the `CADENZA_S3_*` settings for
-R2, `CADENZA_SMTP_URL` and `CADENZA_SMTP_FROM`, `CADENZA_METRICS_TOKEN`, `CADENZA_TRUSTED_PROXIES` (the ingress)
+R2, `CADENZA_SMTP_URL` and `CADENZA_SMTP_FROM`, `CADENZA_OWNER_EMAIL` (first-run setup), `CADENZA_METRICS_TOKEN`, `CADENZA_TRUSTED_PROXIES` (the ingress)
 and the legal links.
 
 ## Files here
@@ -158,9 +158,13 @@ setting.
    and its secrets store, and the `hosted` environment's secrets and variables (above) into this repository.
 5. **Deploy** a release tag: the API through Argo CD (Image Updater picks up the newest semver tag), the web app
    with **Deploy web app to Pages** for that tag.
-6. **First account.** Read the setup token in the API's log (`cz_setup_…`), open `https://cadenza.mutex.solutions`,
-   set up the owner account (paste the token, accept the terms), and confirm Public mode (`CADENZA_MODE=public`
-   locks it).
+6. **First account.** Set `CADENZA_OWNER_EMAIL` to the owner's address before the first start (it needs
+   `CADENZA_SMTP_URL`). The server then makes no setup token; its log says
+   `waiting for the owner address to finish setup` with that address. Open `https://cadenza.mutex.solutions` and
+   enter the address. Open the emailed link in the same browser within 10 minutes, choose the password, accept the
+   terms, then add a passkey when asked. Another address is refused, and the link works once, only in that
+   browser. Confirm Public mode (`CADENZA_MODE=public` locks it). Once the owner exists, the variable has no
+   effect.
 7. **Monitoring.** Put `monitoring/` on the monitoring host with the metrics token in
    `/etc/prometheus/cadenza-metrics-token`; route Alertmanager to the pager. Point the status page's checks at
    `https://cadenza-api.mutex.solutions/healthz` and `https://cadenza.mutex.solutions/`.
@@ -221,6 +225,8 @@ are shown for reference and are not enforced as account quotas.
 
 ## Launch checklist
 
+- [ ] `CADENZA_OWNER_EMAIL` was set before the first start, the API's log shows no `cz_setup_` token, and the
+      owner account was made from the emailed link with that address.
 - [ ] `https://cadenza-api.mutex.solutions/healthz` answers `200` with every part `ok`.
 - [ ] The web app signs in; the cookie is set by the API host and sent on API calls from the web host.
 - [ ] A call from another origin gets no `Access-Control-Allow-Origin` (CORS refuses it).

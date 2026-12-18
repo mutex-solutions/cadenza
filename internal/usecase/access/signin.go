@@ -47,6 +47,10 @@ type SigninDeps struct {
 	// connect by approval, so the password signs in only on the server's own
 	// computer (T5). Nil means Public.
 	Local func() bool
+	// OwnerEmail, when set, is the only address first-run setup may make
+	// the owner, after an emailed link proves it (CADENZA_OWNER_EMAIL);
+	// normalized. Empty keeps the setup token.
+	OwnerEmail string
 }
 
 // Signin implements signing in to Public and Hosted servers (ADR-0015):

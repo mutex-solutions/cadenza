@@ -58,7 +58,7 @@ const (
 )
 
 // PublicEndpoints are the only calls that need no credentials.
-var PublicEndpoints = []string{"pair-start", "pair-poll", "version", "setup", "login",
+var PublicEndpoints = []string{"pair-start", "pair-poll", "version", "setup", "setup-email", "login",
 	"signin-methods", "passkey-login-start", "passkey-login-finish", "email-link", "email-link-finish",
 	"recovery-signin", "sso-start", "app-token", "invite-check", "invite-stop", "report", "report-counter", "link-resolve",
 	"trusted-device-request", "trusted-device-poll"}
@@ -110,6 +110,10 @@ type Version struct {
 	MinAppVersion string `json:"min_app_version"`
 	// SetupNeeded is true until the owner password is set.
 	SetupNeeded bool `json:"setup_needed"`
+	// SetupByEmail is true while setup is needed and only the owner address
+	// the operator configured may do it: setup-email sends that address a
+	// link, and setup takes the link's EmailToken instead of a setup token.
+	SetupByEmail bool `json:"setup_by_email,omitempty"`
 	// Mode is local or public (ModeLocal, ModePublic). In Local mode a new
 	// phone or browser asks to connect with a device request.
 	Mode string `json:"mode"`
