@@ -17,15 +17,15 @@ export function SecurityLogSheet({ onClose }: { onClose: () => void }) {
   return (
     <Dialog title="Security log" onClose={onClose}>
       <ErrorText error={error} onRetry={load} />
-      {entries?.length === 0 && <p className="small muted">Nothing yet.</p>}
+      {entries?.length === 0 && <p className="dlg-hint">Nothing yet.</p>}
       <ul className="cell-g" aria-label="Security log">
         {(entries ?? []).map((e) => (
-          <li key={e.id} className={`cell${e.kind === "token_reuse" || e.kind === "signin_failed" ? " warn" : ""}`}>
+          <li key={e.id} className={`cell${e.kind === "token_reuse" || e.kind === "signin_failed" ? " danger" : ""}`}>
             <span className="tx">
               {securityEntryText(e)}
               <small>{securityEntryDetail(e)}</small>
             </span>
-            <small className="mono muted">{timeAgo(e.at)}</small>
+            <small className="mono">{timeAgo(e.at)}</small>
           </li>
         ))}
       </ul>

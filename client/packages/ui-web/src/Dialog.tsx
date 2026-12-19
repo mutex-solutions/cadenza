@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { focusables, trapTab } from "./focus.ts";
+import { Icon } from "./Icon.tsx";
 
 export interface DialogProps {
   title: string;
@@ -12,7 +13,7 @@ export interface DialogProps {
 
 /**
  * A dialog centred in the window that scrolls inside itself (plan 5.2), for
- * anything you fill in or confirm. Tab stays inside; Esc and the × close it;
+ * anything you fill in or confirm; below 40rem it is a sheet from the bottom. Tab stays inside; Esc and the × close it;
  * focus goes back where it was.
  */
 export function Dialog({ title, onClose, children, className }: DialogProps) {
@@ -50,7 +51,7 @@ export function Dialog({ title, onClose, children, className }: DialogProps) {
         <div className="dlg-h">
           <h2 id={id}>{title}</h2>
           <button type="button" className="ibtn dlg-x" aria-label="Close" onClick={onClose}>
-            ×
+            <Icon name="close" size={20} />
           </button>
         </div>
         <div className="dlg-b">{children}</div>

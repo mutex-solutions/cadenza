@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { timeAgo } from "@cadenza/app-state";
 import type { Report } from "@cadenza/app-transport/api";
-import { Confirm, ErrorText, useAction } from "@cadenza/ui-web";
+import { Button, Confirm, ErrorText, useAction } from "@cadenza/ui-web";
 import { apiUrl } from "../../app/config.ts";
 
 const REASONS: Record<string, string> = {
@@ -27,51 +27,47 @@ export function ContentReportRow({ report: r, decide }: { report: Report; decide
   const [confirming, setConfirming] = useState<"disable" | "uphold" | null>(null);
   const act = useAction((action: string) => decide(r.id, action));
   return (
-    <li className="stack">
-      <div className="row">
-        <span style={{ flex: 1, minWidth: 0 }}>
-          <strong>{REASONS[r.reason] ?? REASONS.other}</strong>
-          <span className="small muted">
-            {" · "}
-            <a href={apiUrl() + r.path} target="_blank" rel="noopener noreferrer">
-              {r.path}
-            </a>
-            {` · ${STATUSES[r.status] ?? r.status} · ${timeAgo(r.created_at)}`}
-          </span>
-        </span>
-      </div>
-      <p className="small">
-        From {r.name}, <a href={`mailto:${r.email}`}>{r.email}</a>
-      </p>
-      {r.details && <pre className="notice snapshot">{r.details}</pre>}
-      {r.counter && (
-        <p className="small">
-          Counter-notice from {r.counter.name}; it can be restored from {new Date(r.counter.restore_after).toLocaleDateString()}.
-          <br />
-          <span className="muted">“{r.counter.details}”</span>
-        </p>
-      )}
-      <div className="row">
+    <li className="set-cell set-request">
+      <span className="set-tx">
+        <span className="set-ink">{REASONS[r.reason] ?? REASONS.other}</span>
+        <small>
+          <a href={apiUrl() + r.path} target="_blank" rel="noopener noreferrer">
+            {r.path}
+          </a>
+          {` · ${STATUSES[r.status] ?? r.status} · ${timeAgo(r.created_at)}`}
+        </small>
+        <small>
+          From {r.name}, <a href={`mailto:${r.email}`}>{r.email}</a>
+        </small>
+        {r.details && <pre className="set-box snapshot">{r.details}</pre>}
+        {r.counter && (
+          <small>
+            Counter-notice from {r.counter.name}; it can be restored from {new Date(r.counter.restore_after).toLocaleDateString()}. “
+            {r.counter.details}”
+          </small>
+        )}
+      </span>
+      <span className="set-actions">
         {r.status === "received" ? (
           <>
-            <button disabled={act.busy} onClick={() => void act.run("reject")}>
+            <Button small busy={act.busy} onClick={() => void act.run("reject")}>
               Nothing to take down
-            </button>
-            <button className="bad" disabled={act.busy} onClick={() => setConfirming("disable")}>
+            </Button>
+            <Button small variant="danger" disabled={act.busy} onClick={() => setConfirming("disable")}>
               Take down
-            </button>
+            </Button>
           </>
         ) : (
           <>
-            <button disabled={act.busy} onClick={() => void act.run("restore")}>
+            <Button small busy={act.busy} onClick={() => void act.run("restore")}>
               Restore
-            </button>
-            <button className="bad" disabled={act.busy} onClick={() => setConfirming("uphold")}>
+            </Button>
+            <Button small variant="danger" disabled={act.busy} onClick={() => setConfirming("uphold")}>
               Keep down for good
-            </button>
+            </Button>
           </>
         )}
-      </div>
+      </span>
       <ErrorText error={act.error} />
       {confirming === "disable" && (
         <Confirm

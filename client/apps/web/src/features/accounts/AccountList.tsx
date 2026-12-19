@@ -29,12 +29,14 @@ export function AccountList({ me }: { me: Me }) {
     load();
   });
   return (
-    <section className="panel" aria-labelledby="accounts-title">
-      <h2 id="accounts-title">Accounts</h2>
+    <section className="set-section" aria-labelledby="accounts-title">
+      <h2 id="accounts-title" className="set-lbl">
+        Accounts
+      </h2>
       {error ? <ErrorText error={error} onRetry={load} /> : null}
-      {!error && accounts === null && <p className="muted small">Loading…</p>}
+      {!error && accounts === null && <p className="set-hint">Loading…</p>}
       {accounts && (
-        <ul className="list" aria-label="Accounts">
+        <ul className="set-cells" aria-label="Accounts">
           {accounts.map((a) => (
             <AccountRow
               key={a.id}
@@ -48,7 +50,7 @@ export function AccountList({ me }: { me: Me }) {
         </ul>
       )}
       <ErrorText error={role.error ?? suspend.error} />
-      <p className="small muted set-note">Admins never see anyone&apos;s content, only what&apos;s attached to a report.</p>
+      <p className="set-note">Admins never see anyone&apos;s content, only what&apos;s attached to a report.</p>
     </section>
   );
 }

@@ -16,7 +16,7 @@ describe("HostRow", () => {
     fireEvent.change(name, { target: { value: "Team" } });
     fireEvent.blur(name);
     await waitFor(() => expect(f.of("POST", "/v1/share-hosts/h1")[0]?.body).toEqual({ name: "Team" }));
-    fireEvent.click(screen.getByRole("switch", { name: "Agents may publish to Mutex" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Agents may publish here" }));
     await waitFor(() => expect(f.of("POST", "/v1/share-hosts/h1")[1]?.body).toEqual({ agents_may_publish: false }));
     fireEvent.click(screen.getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(f.of("DELETE", "/v1/share-hosts/h1")).toHaveLength(1));

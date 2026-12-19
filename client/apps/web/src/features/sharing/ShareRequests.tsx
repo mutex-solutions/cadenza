@@ -41,13 +41,13 @@ export function ShareRequests() {
   if (items.length === 0 && !error) return null;
   return (
     <section className="share-reqs" aria-labelledby="share-reqs-h">
-      <h2 id="share-reqs-h" className="share-reqs-h">
-        {S.sharing.requests}
-      </h2>
-      <p className="share-reqs-hint">{S.sharing.requestsHint}</p>
+      <div className="share-reqs-h">
+        <h2 id="share-reqs-h">{S.sharing.requests}</h2>
+        <span>{S.sharing.requestsHint}</span>
+      </div>
       <ErrorText error={error} onRetry={load} />
       {items.length > 0 && (
-        <ul className="set-cells">
+        <ul className="share-list">
           {items.map((i) => (
             <RequestRow key={i.id} item={i} onAnswered={answered} />
           ))}

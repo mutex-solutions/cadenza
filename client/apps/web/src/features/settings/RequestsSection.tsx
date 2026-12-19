@@ -36,13 +36,13 @@ export function RequestsSection({ store, state, say }: { store: SettingsStore; s
               </small>
             </span>
             <span className="set-actions">
-              <button type="button" disabled={decide.busy} onClick={() => void decide.run(r.id, "deny")}>
+              <button className="btn sm" type="button" disabled={decide.busy} onClick={() => void decide.run(r.id, "deny")}>
                 Don't allow
               </button>
-              <button type="button" disabled={decide.busy} onClick={() => void decide.run(r.id, "allow-session")}>
+              <button className="btn sm" type="button" disabled={decide.busy} onClick={() => void decide.run(r.id, "allow-session")}>
                 This session only
               </button>
-              <button type="button" className="primary" disabled={decide.busy} onClick={() => void decide.run(r.id, "allow")}>
+              <button type="button" className="btn pri sm" disabled={decide.busy} onClick={() => void decide.run(r.id, "allow")}>
                 Allow
               </button>
             </span>

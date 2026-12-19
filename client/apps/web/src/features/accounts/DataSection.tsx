@@ -1,7 +1,7 @@
 import { useState, type ChangeEvent } from "react";
 import { importExport, importSummary } from "@cadenza/app-state";
 import type { ImportOutput } from "@cadenza/app-transport/api";
-import { Confirm } from "@cadenza/ui-web";
+import { Confirm, Icon } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 
 /** An export chosen for import, bound to the account that chose it. */
@@ -50,30 +50,53 @@ export function DataSection({
     if (file) setPicked({ file, account });
   };
   return (
-    <section className="panel" aria-labelledby="data-title">
-      <h2 id="data-title">Data</h2>
-      <div className="stack">
-        <div>
-          <a className="btn" href={`${client.baseUrl}/v1/account/export`} download>
-            Export everything
+    <section className="set-section" aria-label="Export and import">
+      <ul className="set-cells set-after-note">
+        <li>
+          <a
+            className="set-cell"
+            href={`${client.baseUrl}/v1/account/export`}
+            download
+            aria-label="Export everything"
+            aria-describedby="data-export-h"
+          >
+            <span className="set-tx">
+              <span className="set-ink">Export everything</span>
+              <small id="data-export-h">Artifacts, files, versions, permissions, contacts and settings in one file.</small>
+            </span>
+            <span className="set-chev" aria-hidden="true">
+              <Icon name="chev" size={18} />
+            </span>
           </a>
-          <p className="small muted">Artifacts, files, versions, permissions, contacts and settings in one file.</p>
-        </div>
-        <div>
-          <label className="btn">
-            Import an export
-            <input type="file" accept=".zip,application/zip" onChange={pick} disabled={picked !== null} hidden />
+        </li>
+        <li>
+          <label className="set-cell set-file">
+            <span className="set-tx">
+              <span className="set-ink">Import an export</span>
+              <small id="data-import-h">
+                Brings in an export from this or another Cadenza server, best into an empty account. Machines and devices pair again.
+              </small>
+            </span>
+            <span className="set-chev" aria-hidden="true">
+              <Icon name="chev" size={18} />
+            </span>
+            <input
+              type="file"
+              accept=".zip,application/zip"
+              aria-label="Import an export"
+              aria-describedby="data-import-h"
+              onChange={pick}
+              disabled={picked !== null}
+              className="sr-only"
+            />
           </label>
-          <p className="small muted">
-            Brings in an export from this or another Cadenza server, best into an empty account. Machines and devices pair again.
-          </p>
-        </div>
-        {result && (
-          <p className="small" role="status">
-            {result}
-          </p>
-        )}
-      </div>
+        </li>
+      </ul>
+      {result && (
+        <p className="set-note" role="status">
+          {result}
+        </p>
+      )}
       {picked && (
         <Confirm
           title={`Import ${picked.file.name}?`}

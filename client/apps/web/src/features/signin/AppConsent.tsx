@@ -4,7 +4,7 @@
  * that they started signing in from the Cadenza app on this device.
  */
 import { appRequest } from "@cadenza/app-state";
-import { ErrorText, Logo, useAction } from "@cadenza/ui-web";
+import { AuthPage, Button, ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { handOffToApp } from "./webauthn.ts";
 
@@ -29,43 +29,37 @@ export function AppConsent({ onCancel, go }: { onCancel: () => void; go: (url: s
   const host = location.host;
   const redirect = appRequest(location.search)?.redirect ?? "";
   const web = webAppOrigin(redirect, location.host);
+  const target = redirect.startsWith("cadenza:") ? "the Cadenza app on this device" : redirect.split("?")[0];
   const allow = useAction(async () => {
     await handOffToApp(client, location.search, go);
   });
   return (
-    <div className="auth card">
-      <span className="brand">
-        <Logo size={28} />
-        Cadenza
-      </span>
+    <AuthPage title={web ? `Use this server from ${web}?` : "Sign in the app?"} where="">
       {web ? (
         <>
-          <h1>Use this server from {web}?</h1>
-          <p>
+          <p className="auth-lede">
             Sign in to use <strong>{host}</strong> from <strong>{web}</strong> as you. That web app can then read and answer everything you
             can.
           </p>
-          <p className="muted">
+          <p className="auth-lede">
             Continue only if you just added this server in the Cadenza web app at {web}. If you followed a link, cancel.
           </p>
         </>
       ) : (
         <>
-          <h1>Sign in the app?</h1>
-          <p>
-            Sign in <strong>{redirect.startsWith("cadenza:") ? "the Cadenza app on this device" : redirect.split("?")[0]}</strong> to{" "}
-            <strong>{host}</strong> as you. It can then read and answer everything you can.
+          <p className="auth-lede">
+            Sign in <strong>{target}</strong> to <strong>{host}</strong> as you. It can then read and answer everything you can.
           </p>
-          <p className="muted">Continue only if you just chose Sign in in the Cadenza app. If you followed a link, cancel.</p>
+          <p className="auth-lede">Continue only if you just chose Sign in in the Cadenza app. If you followed a link, cancel.</p>
         </>
       )}
       <ErrorText error={allow.error} />
-      <button className="primary" disabled={allow.busy} onClick={() => void allow.run()} style={{ width: "100%" }}>
+      <Button variant="pri" block busy={allow.busy} onClick={() => void allow.run()}>
         Sign in the app
-      </button>
-      <button onClick={onCancel} style={{ width: "100%", marginTop: "0.5rem" }}>
+      </Button>
+      <Button block onClick={onCancel}>
         Cancel
-      </button>
-    </div>
+      </Button>
+    </AuthPage>
   );
 }

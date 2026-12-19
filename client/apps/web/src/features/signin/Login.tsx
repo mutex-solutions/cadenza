@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { S } from "@cadenza/strings";
 import type { Output } from "@cadenza/app-transport";
-import { ErrorText, Logo, useAction } from "@cadenza/ui-web";
+import { AuthPage, Button, ErrorText, TextField, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { LegalLinks } from "../hosted/LegalLinks.tsx";
 import { TermsCheck } from "./TermsCheck.tsx";
@@ -17,7 +17,7 @@ export function Login({ setup, legal, onDone }: { setup: boolean; legal?: Legal;
   const { client } = useServices();
   const [password, setPassword] = useState("");
   const [again, setAgain] = useState("");
-  const [mismatch, setMismatch] = useState(false);
+  const [problem, setProblem] = useState<string>();
   const [accepted, setAccepted] = useState(false);
   const [token, setToken] = useState("");
   const terms = setup ? legal?.terms_version : undefined;
@@ -32,63 +32,71 @@ export function Login({ setup, legal, onDone }: { setup: boolean; legal?: Legal;
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (setup && password !== again) {
-      setMismatch(true);
-      return;
-    }
-    setMismatch(false);
-    void action.run();
+    const why = !password
+      ? setup
+        ? "Choose a password."
+        : "Enter your password."
+      : setup && password !== again
+        ? "The two passwords are different."
+        : terms && !accepted
+          ? "Accept the terms to go on."
+          : undefined;
+    setProblem(why);
+    if (!why) void action.run();
   };
 
   return (
-    <div className="auth card">
-      <span className="brand">
-        <Logo size={28} />
-        Cadenza
-      </span>
-      <h1>{setup ? "Set your password" : S.signin.title}</h1>
-      <p className="muted">
+    <AuthPage title={setup ? "Set your password" : S.signin.title} fine={<LegalLinks legal={legal} />}>
+      <p className="auth-lede">
         {setup
           ? "This is a new Cadenza server. Choose the password you'll use to sign in. Only you can see what your agents show."
           : "Enter your Cadenza password."}
       </p>
-      <form onSubmit={submit}>
-        <div className="field">
-          <label htmlFor="pw">Password</label>
-          <input
-            id="pw"
-            type="password"
-            autoComplete={setup ? "new-password" : "current-password"}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-            // eslint-disable-next-line jsx-a11y/no-autofocus -- the page has one field; sign-in starts there
-            autoFocus
-          />
-        </div>
+      <form className="form" onSubmit={submit} noValidate>
+        <TextField
+          id="pw"
+          label="Password"
+          type="password"
+          autoComplete={setup ? "new-password" : "current-password"}
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          // eslint-disable-next-line jsx-a11y/no-autofocus -- the page has one field; sign-in starts there
+          autoFocus
+        />
         {setup && (
-          <div className="field">
-            <label htmlFor="pw2">Type it again</label>
-            <input id="pw2" type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} required />
-          </div>
+          <TextField
+            id="pw2"
+            label="Type it again"
+            type="password"
+            autoComplete="new-password"
+            value={again}
+            onChange={(e) => setAgain(e.target.value)}
+          />
         )}
         {setup && (
-          <div className="field">
-            <label htmlFor="setup-token">Setup token</label>
-            <input id="setup-token" autoComplete="off" spellCheck={false} value={token} onChange={(e) => setToken(e.target.value)} />
-            <p className="muted">
-              From the server's log, starting cz_setup_. Not needed when you open Cadenza on the server's own computer.
-            </p>
-          </div>
+          <TextField
+            id="setup-token"
+            label="Setup token"
+            mono
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="cz_setup_…"
+            value={token}
+            onChange={(e) => setToken(e.target.value)}
+            hint="From the server's log, starting cz_setup_. Not needed when you open Cadenza on the server's own computer."
+          />
         )}
         {terms && <TermsCheck legal={legal} checked={accepted} onChange={setAccepted} />}
-        {mismatch && <p className="error">The two passwords are different.</p>}
+        {problem && (
+          <p className="error" role="alert">
+            {problem}
+          </p>
+        )}
         <ErrorText error={action.error} />
-        <button className="primary" type="submit" disabled={action.busy || !password} style={{ width: "100%" }}>
-          {action.busy ? "Please wait…" : setup ? "Save password" : S.signin.submit}
-        </button>
+        <Button variant="pri" block type="submit" busy={action.busy}>
+          {setup ? "Save password" : S.signin.submit}
+        </Button>
       </form>
-      <LegalLinks legal={legal} />
-    </div>
+    </AuthPage>
   );
 }

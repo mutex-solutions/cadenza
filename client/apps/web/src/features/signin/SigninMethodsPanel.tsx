@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import type { SigninSettings } from "@cadenza/app-transport/api";
-import { ErrorText, useAction } from "@cadenza/ui-web";
+import { ErrorText, Icon, SwitchRow, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { SSOSheet } from "./SSOSheet.tsx";
-import { Switch } from "./Switch.tsx";
 
 /** One line about company SSO, as the row shows it. */
 function ssoLine(s: SigninSettings): string {
@@ -40,24 +39,32 @@ export function SigninMethodsPanel() {
   });
   const only = !!s?.sso?.on && !!s.sso.only;
   return (
-    <section className="panel" aria-labelledby="signin-title">
-      <h2 id="signin-title">Sign-in</h2>
+    <section className="set-section" aria-labelledby="signin-title">
+      <h2 id="signin-title" className="set-lbl">
+        Sign-in
+      </h2>
       <ErrorText error={loadError} onRetry={load} />
       {s && (
-        <div className="cell-g">
-          <Switch
+        <div className="set-cells">
+          <SwitchRow
             label="Passkeys"
             hint="The safest way in. Recovery codes when you add the first one."
             on={s.passkey}
-            onChange={(v) => void save.run({ ...s, passkey: v })}
+            onToggle={() => void save.run({ ...s, passkey: !s.passkey })}
           />
-          <button className="cell" onClick={() => setEditing(true)}>
+          <button type="button" className="cell" onClick={() => setEditing(true)}>
+            <span className="set-acc-badge" aria-hidden="true">
+              <Icon name="key" size={14} />
+            </span>
             <span className="tx">
               Company SSO
               <small>{ssoLine(s)}</small>
             </span>
+            <span className="set-chev" aria-hidden="true">
+              <Icon name="chev" size={18} />
+            </span>
           </button>
-          <Switch
+          <SwitchRow
             label="Email code"
             hint={
               s.mail_ready
@@ -66,15 +73,21 @@ export function SigninMethodsPanel() {
             }
             on={s.email_link && !only}
             disabled={only}
-            onChange={(v) => void save.run({ ...s, email_link: v })}
+            onToggle={() => void save.run({ ...s, email_link: !s.email_link })}
           />
-          <Switch
+          <SwitchRow
             label="Password"
             hint={passwordHint(s)}
             on={s.password && !only}
             disabled={only}
-            onChange={(v) => void save.run({ ...s, password: v })}
+            onToggle={() => void save.run({ ...s, password: !s.password })}
           />
+          <a className="cell" href="/signin?preview=1" target="_blank" rel="noopener">
+            <span className="tx">Preview the sign-in page</span>
+            <span className="set-chev" aria-hidden="true">
+              <Icon name="chev" size={18} />
+            </span>
+          </a>
         </div>
       )}
       <ErrorText error={save.error} />

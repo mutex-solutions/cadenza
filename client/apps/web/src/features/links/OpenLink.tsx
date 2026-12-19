@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { NOT_A_LINK, linkOutcome, parseLink } from "@cadenza/app-state";
 import type { Client } from "@cadenza/app-transport";
-import { ErrorText, useAction } from "@cadenza/ui-web";
+import { Button, ErrorText, TextField, useAction } from "@cadenza/ui-web";
 import { artifactPath, navigate } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
 
@@ -45,34 +45,33 @@ export default function OpenLinkPage({
   });
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    if (!value.trim()) return setMessage("Paste a Cadenza link first.");
     void open.run(value);
   };
   return (
-    <div className="legacy page-narrow stack">
+    <div className="pg">
       <h1>Open a link</h1>
-      <form className="panel" onSubmit={submit}>
-        <div className="field">
-          <label htmlFor="open-link">A Cadenza link someone sent you.</label>
-          <input
-            id="open-link"
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-            placeholder="https://cadenza.example.com/a/…"
-            autoComplete="off"
-            // eslint-disable-next-line jsx-a11y/no-autofocus -- the page exists to take one pasted link
-            autoFocus
-          />
-        </div>
+      <form className="form" onSubmit={submit} noValidate>
+        <TextField
+          id="open-link"
+          label="A Cadenza link someone sent you"
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          placeholder="https://cadenza.example.com/a/…"
+          autoComplete="off"
+          // eslint-disable-next-line jsx-a11y/no-autofocus -- the page exists to take one pasted link
+          autoFocus
+        />
         {message && (
-          <p className="notice" role="alert">
+          <p className="error" role="alert">
             {message}
           </p>
         )}
         <ErrorText error={open.error} />
-        <div className="row">
-          <button className="primary" type="submit" disabled={open.busy || !value.trim()}>
+        <div className="btn-row">
+          <Button variant="pri" type="submit" busy={open.busy}>
             Open
-          </button>
+          </Button>
         </div>
       </form>
     </div>

@@ -41,7 +41,7 @@ export function GrantList({ access, names, onChanged }: { access: ArtifactAccess
         <li>
           {adding ? (
             <span className="cz-inline-field">
-              <select aria-label="Give access to" value={pick} onChange={(e) => setPick(e.target.value)}>
+              <select className="select" aria-label="Give access to" value={pick} onChange={(e) => setPick(e.target.value)}>
                 <option value="">Choose…</option>
                 {names.machines.map((m) => (
                   <option key={m.id} value={`machine:${m.id}`}>

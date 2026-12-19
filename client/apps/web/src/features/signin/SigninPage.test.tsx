@@ -66,7 +66,10 @@ describe("sign-in page", () => {
     expect(code.inputMode).toBe("numeric");
     const signIn = screen.getByRole("button", { name: "Sign in" }) as HTMLButtonElement;
     fireEvent.change(code, { target: { value: "123 45" } });
-    expect(signIn.disabled).toBe(true);
+    expect(signIn.disabled).toBe(false);
+    fireEvent.click(signIn);
+    expect(await screen.findByText("Enter the 6-digit code from the email.")).toBeTruthy();
+    expect(f.of("POST", "/v1/auth/email/code")).toHaveLength(0);
     fireEvent.change(code, { target: { value: "123 456" } });
     expect(code.value).toBe("123456");
     fireEvent.click(signIn);
@@ -88,9 +91,10 @@ describe("sign-in page", () => {
     const terms = (await screen.findByRole("checkbox", { name: /terms of service/ })) as HTMLInputElement;
     fireEvent.change(screen.getByLabelText("Email"), { target: { value: "owner@example.com" } });
     const send = screen.getByRole("button", { name: "Email me a sign-in code" }) as HTMLButtonElement;
-    expect(send.disabled).toBe(true);
+    fireEvent.click(send);
+    expect(await screen.findByText("Accept the terms to set up this server.")).toBeTruthy();
+    expect(f.of("POST", "/v1/auth/email")).toHaveLength(0);
     fireEvent.click(terms);
-    expect(send.disabled).toBe(false);
     fireEvent.click(send);
     await screen.findByLabelText("Code");
     expect(f.of("POST", "/v1/auth/email")[0]!.body).toEqual({ email: "owner@example.com", accept_terms: "2026-12" });
@@ -98,15 +102,17 @@ describe("sign-in page", () => {
     // Once the server has an owner, there is nothing to accept.
     const owned = makeServices({ "GET /v1/auth/methods": () => ({ body: methods }), "GET /v1/version": version(false) });
     renderWith(<SigninPage onDone={() => {}} />, owned.services);
-    await waitFor(() => expect(owned.f.of("GET", "/v1/version")).toHaveLength(1));
+    await waitFor(() => expect(owned.f.of("GET", "/v1/version").length).toBeGreaterThan(0));
     expect(screen.queryAllByRole("checkbox", { name: /terms of service/ })).toHaveLength(0);
   });
 
-  it("waits for the human check when the server uses Turnstile, and sends its token once", async () => {
+  it("waits for the human check when the server uses Turnstile, says so on the button, and sends its token once", async () => {
     let pass: (token: string) => void = () => {};
+    let opts: Record<string, unknown> = {};
     const reset = vi.fn();
     vi.stubGlobal("turnstile", {
       render: (_el: HTMLElement, o: Record<string, unknown>) => {
+        opts = o;
         pass = o.callback as (token: string) => void;
         return "w1";
       },
@@ -121,9 +127,14 @@ describe("sign-in page", () => {
     renderWith(<SigninPage onDone={() => {}} />, services);
     fireEvent.change(await screen.findByLabelText("Email"), { target: { value: "you@acme.dev" } });
     const ask = screen.getByRole("button", { name: "Email me a sign-in code" }) as HTMLButtonElement;
-    await waitFor(() => expect(ask.disabled).toBe(true));
-    act(() => pass("tok-1"));
+    expect(ask.disabled).toBe(false);
+    await waitFor(() => expect(opts.appearance).toBe("interaction-only"));
+    expect(opts.size).toBe("flexible");
+    expect(opts.theme).toBe("light");
     fireEvent.click(ask);
+    expect(await screen.findByRole("button", { name: "Checking…" })).toBeTruthy();
+    expect(f.of("POST", "/v1/auth/email")).toHaveLength(0);
+    act(() => pass("tok-1"));
     expect(await screen.findByText("Enter the code we sent to you@acme.dev.")).toBeTruthy();
     expect(f.of("POST", "/v1/auth/email")[0]!.body).toEqual({ email: "you@acme.dev", turnstile: "tok-1" });
     expect(reset).toHaveBeenCalledWith("w1");
@@ -139,22 +150,26 @@ describe("sign-in page", () => {
       reset: vi.fn(),
       remove: vi.fn(),
     });
-    const { services } = makeServices({
+    const { services, f } = makeServices({
       "GET /v1/auth/methods": () => ({ body: methods }),
       "GET /v1/version": () => ({ body: { server: "1", api: 1, min_cli_version: "1", setup_needed: false, turnstile_site_key: "k" } }),
       "POST /v1/auth/email": () => ({ body: { ...sent, resend_in: 0 } }),
     });
     renderWith(<SigninPage onDone={() => {}} />, services);
     fireEvent.change(await screen.findByLabelText("Email"), { target: { value: "you@acme.dev" } });
-    await waitFor(() => expect(screen.getByRole("button", { name: "Email me a sign-in code" })).toBeTruthy());
+    await waitFor(() => expect(pass).not.toBe(undefined));
     act(() => pass("tok-1"));
     fireEvent.click(screen.getByRole("button", { name: "Email me a sign-in code" }));
     const resend = (await screen.findByRole("button", { name: "Resend" })) as HTMLButtonElement;
-    expect(resend.disabled).toBe(true);
+    expect(resend.disabled).toBe(false);
     fireEvent.change(screen.getByLabelText("Code"), { target: { value: "123456" } });
     expect((screen.getByRole("button", { name: "Sign in" }) as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(resend);
+    expect(await screen.findByRole("button", { name: "Checking…" })).toBeTruthy();
+    expect(f.of("POST", "/v1/auth/email")).toHaveLength(1);
     act(() => pass("tok-2"));
-    expect(resend.disabled).toBe(false);
+    await waitFor(() => expect(f.of("POST", "/v1/auth/email")).toHaveLength(2));
+    expect(f.of("POST", "/v1/auth/email")[1]!.body).toEqual({ email: "you@acme.dev", turnstile: "tok-2" });
   });
 
   it("offers Resend after its countdown, and another address", async () => {
@@ -168,11 +183,11 @@ describe("sign-in page", () => {
       renderWith(<SigninPage onDone={() => {}} />, services);
       fireEvent.change(await screen.findByLabelText("Email"), { target: { value: "you@acme.dev" } });
       fireEvent.click(screen.getByRole("button", { name: "Email me a sign-in code" }));
-      const resend = (await screen.findByRole("button", { name: "Resend in 2s" })) as HTMLButtonElement;
-      expect(resend.disabled).toBe(true);
+      expect(await screen.findByText("Resend in 2s")).toBeTruthy();
+      expect(screen.queryByRole("button", { name: /Resend/ })).toBeNull();
       await act(() => vi.advanceTimersByTimeAsync(2000));
       fireEvent.click(await screen.findByRole("button", { name: "Resend" }));
-      expect(await screen.findByRole("button", { name: "Resend in 2s" })).toBeTruthy();
+      expect(await screen.findByText("Resend in 2s")).toBeTruthy();
       expect(f.of("POST", "/v1/auth/email")).toHaveLength(2);
       fireEvent.click(screen.getByRole("button", { name: "Use a different email" }));
       expect(screen.getByLabelText("Email")).toBeTruthy();
@@ -230,7 +245,8 @@ describe("sign-in page", () => {
       "POST /v1/auth/sso/start": () => ({ body: { url: "https://id.acme.dev/auth?x" } }),
     });
     const { unmount } = renderWith(<SigninPage onDone={onDone} go={go} />, services);
-    fireEvent.change(await screen.findByLabelText("Password"), { target: { value: "correct horse" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Sign in with a password" }));
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "correct horse" } });
     fireEvent.click(screen.getByRole("button", { name: "Sign in with the password" }));
     await waitFor(() => expect(go).toHaveBeenCalledWith("/account/verify-email"));
     expect(onDone).not.toHaveBeenCalled();
@@ -260,7 +276,8 @@ describe("sign-in page", () => {
       "POST /v1/auth/login": () => ({ body: { token: "t" } }),
     });
     const { unmount } = renderWith(<SigninPage onDone={onDone} go={go} />, services);
-    fireEvent.change(await screen.findByLabelText("Password"), { target: { value: "correct horse" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Sign in with a password" }));
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "correct horse" } });
     fireEvent.click(screen.getByRole("button", { name: "Sign in with the password" }));
     await waitFor(() => expect(onDone).toHaveBeenCalled());
     expect(go).not.toHaveBeenCalled();
@@ -284,7 +301,8 @@ describe("sign-in page", () => {
       "POST /v1/auth/app/code": () => ({ body: { url: "cadenza://signin?code=k" } }),
     });
     renderWith(<SigninPage onDone={onDone} go={go} />, services);
-    fireEvent.change(await screen.findByLabelText("Password"), { target: { value: "correct horse" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Sign in with a password" }));
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "correct horse" } });
     fireEvent.click(screen.getByRole("button", { name: "Sign in with the password" }));
     expect(await screen.findByRole("heading", { name: "Sign in the app?" })).toBeTruthy();
     expect(screen.getByText(location.host)).toBeTruthy();

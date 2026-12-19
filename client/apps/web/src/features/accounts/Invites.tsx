@@ -26,22 +26,25 @@ export function Invites() {
     load();
   });
   return (
-    <section className="panel" aria-labelledby="invites-title">
-      <h2 id="invites-title">Invites</h2>
+    <section className="set-section" aria-labelledby="invites-title">
+      <h2 id="invites-title" className="set-lbl">
+        Invites
+      </h2>
       <InviteForm onSent={load} />
       {error ? <ErrorText error={error} onRetry={load} /> : null}
       {invites && invites.length > 0 && (
-        <ul className="list" aria-label="Pending invites">
+        <ul className="set-cells set-after-note" aria-label="Pending invites">
           {invites.map((i) => (
-            <li key={i.id} className="row">
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <strong>{i.email}</strong>
-                <div className="small muted">
+            <li key={i.id} className="set-cell">
+              <span className="set-tx">
+                <span className="set-ink">{i.email}</span>
+                <small>
                   {i.role === "admin" ? "Admin" : "Member"} · invited by {i.invited_by} {timeAgo(i.created_at)}
-                </div>
-              </div>
+                </small>
+              </span>
               <button
-                className="tool"
+                type="button"
+                className="set-link bad"
                 disabled={cancel.busy}
                 onClick={() => void cancel.run(i.id)}
                 aria-label={`Cancel invite to ${i.email}`}

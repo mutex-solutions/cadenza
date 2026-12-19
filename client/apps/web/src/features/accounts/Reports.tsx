@@ -29,42 +29,41 @@ export function Reports() {
     load();
   };
   return (
-    <section className="panel" aria-labelledby="reports-title">
-      <h2 id="reports-title">Reports</h2>
-      {error ? (
-        <ErrorText error={error} onRetry={load} />
-      ) : reports === null ? (
-        <p className="small muted">Loading…</p>
-      ) : (
-        <p className="small muted">{open.length ? `${open.length} open` : "None open"}</p>
-      )}
-      {done && (
-        <p className="small" role="status">
-          {done}
-        </p>
-      )}
-      <ul className="list" aria-label="Open reports">
+    <section className="set-section" aria-labelledby="reports-title">
+      <h2 id="reports-title" className="set-lbl">
+        Reports
+      </h2>
+      <ul className="set-cells" aria-label="Open reports">
+        <li className="set-cell">
+          <span className="set-tx">
+            {error ? "Couldn't load reports" : reports === null ? "Loading…" : open.length ? `${open.length} open` : "None open"}
+            <small>Reports people make about an account. You see only the snapshot attached to each.</small>
+          </span>
+        </li>
         {open.map((r) => (
-          <li key={r.id} className="stack">
-            <div className="row">
-              <span style={{ flex: 1, minWidth: 0 }}>
-                <strong>{r.title}</strong>
-                <span className="small muted">
-                  {" "}
-                  · {r.account_name}
-                  {r.handled_by ? ` · handled by ${r.handled_by}` : ""}
-                </span>
-              </span>
-              {openID !== r.id && (
-                <button className="tool" onClick={() => setOpenID(r.id)}>
-                  Open
-                </button>
-              )}
-            </div>
-            {openID === r.id && <ReportView id={r.id} onClosed={closed} />}
+          <li key={r.id} className="set-cell set-request">
+            <span className="set-tx">
+              <span className="set-ink">{r.title}</span>
+              <small>
+                {r.account_name}
+                {r.handled_by ? ` · handled by ${r.handled_by}` : ""}
+              </small>
+              {openID === r.id && <ReportView id={r.id} onClosed={closed} />}
+            </span>
+            {openID !== r.id && (
+              <button type="button" className="set-link" onClick={() => setOpenID(r.id)}>
+                Open
+              </button>
+            )}
           </li>
         ))}
       </ul>
+      {error ? <ErrorText error={error} onRetry={load} /> : null}
+      {done && (
+        <p className="set-note" role="status">
+          {done}
+        </p>
+      )}
     </section>
   );
 }

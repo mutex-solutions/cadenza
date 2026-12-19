@@ -11,7 +11,7 @@ describe("HostKeys", () => {
       "DELETE /v1/host-keys/hk1": () => ({ body: {} }),
     });
     renderWith(<HostKeys />, services);
-    fireEvent.click(screen.getByRole("button", { name: "+ Make a host key" }));
+    fireEvent.click(screen.getByRole("button", { name: "Make a host key" }));
     expect(await screen.findByText("cz_hk_secret")).toBeTruthy();
     fireEvent.click(await screen.findByRole("button", { name: "Stop" }));
     await waitFor(() => expect(f.of("DELETE", "/v1/host-keys/hk1")).toHaveLength(1));

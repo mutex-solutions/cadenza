@@ -110,11 +110,12 @@ describe("report pages", () => {
     fireEvent.change(screen.getByLabelText("Your email"), { target: { value: "ana@example.com" } });
     const send = screen.getByRole("button", { name: "Send report" }) as HTMLButtonElement;
     await waitFor(() => expect(rendered).toHaveLength(1));
-    expect(rendered[0]).toMatchObject({ sitekey: "site-key", action: "report" });
-    expect(send.disabled).toBe(true);
-    act(() => pass("tok-1"));
+    expect(rendered[0]).toMatchObject({ sitekey: "site-key", action: "report", appearance: "interaction-only", size: "flexible" });
     expect(send.disabled).toBe(false);
     fireEvent.click(send);
+    expect(await screen.findByRole("button", { name: "Checking…" })).toBeTruthy();
+    expect(f.of("POST", "/v1/reports")).toHaveLength(0);
+    act(() => pass("tok-1"));
     expect(await screen.findByText("Report received")).toBeTruthy();
     expect(f.of("POST", "/v1/reports")[0]!.body).toMatchObject({ reason: "malware", turnstile: "tok-1" });
   });
@@ -140,7 +141,7 @@ describe("report pages", () => {
     });
     renderWith(<App />, services);
     expect(await screen.findByText(/Couldn't reach the server to start the check/)).toBeTruthy();
-    expect((screen.getByRole("button", { name: "Send report" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Send report" }) as HTMLButtonElement).disabled).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByText(/didn't start/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));

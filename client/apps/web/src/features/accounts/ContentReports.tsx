@@ -46,29 +46,31 @@ export function ContentReports() {
     load();
   };
   return (
-    <section ref={section} className="panel" id="set-reports" aria-labelledby="content-reports-title">
-      <h2 id="content-reports-title">Content reports</h2>
-      <p className="small muted">Sent by anyone through the report form. Nothing is taken down until you decide.</p>
-      {error ? (
-        <ErrorText error={error} onRetry={load} />
-      ) : reports === null ? (
-        <p className="small muted">Loading…</p>
-      ) : (
-        <p className="small muted">
-          {pending.length ? `${pending.length} to decide` : "None to decide"}
-          {decided ? ` · ${decided} decided` : ""}
-        </p>
-      )}
-      {done && (
-        <p className="small" role="status">
-          {done}
-        </p>
-      )}
-      <ul className="list" aria-label="Content reports to decide">
+    <section ref={section} className="set-section" id="set-reports" aria-labelledby="content-reports-title">
+      <h2 id="content-reports-title" className="set-lbl">
+        Content reports
+      </h2>
+      <ul className="set-cells" aria-label="Content reports to decide">
+        <li className="set-cell">
+          <span className="set-tx">
+            {error
+              ? "Couldn't load reports"
+              : reports === null
+                ? "Loading…"
+                : `${pending.length ? `${pending.length} to decide` : "None to decide"}${decided ? ` · ${decided} decided` : ""}`}
+            <small>Sent by anyone through the report form. Nothing is taken down until you decide.</small>
+          </span>
+        </li>
         {pending.map((r) => (
           <ContentReportRow key={r.id} report={r} decide={decide} />
         ))}
       </ul>
+      {error ? <ErrorText error={error} onRetry={load} /> : null}
+      {done && (
+        <p className="set-note" role="status">
+          {done}
+        </p>
+      )}
     </section>
   );
 }

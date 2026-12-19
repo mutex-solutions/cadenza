@@ -56,10 +56,10 @@ export function ConnectDevice({ onClose, onDone }: { onClose: () => void; onDone
               </span>
             </span>
             <span className="set-actions">
-              <button type="button" disabled={busy} onClick={() => void deny.run(p.code, p.name)}>
+              <button className="btn sm" type="button" disabled={busy} onClick={() => void deny.run(p.code, p.name)}>
                 Deny
               </button>
-              <button type="button" className="primary" disabled={busy} onClick={() => void approve.run(p.code)}>
+              <button type="button" className="btn pri sm" disabled={busy} onClick={() => void approve.run(p.code)}>
                 Approve
               </button>
             </span>
@@ -76,7 +76,7 @@ export function ConnectDevice({ onClose, onDone }: { onClose: () => void; onDone
           Or type the code
           <input className="mono" value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" />
         </label>
-        <button type="submit" className="primary" disabled={busy || !code.trim()}>
+        <button type="submit" className="btn pri sm" disabled={busy || !code.trim()}>
           Approve
         </button>
       </form>

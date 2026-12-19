@@ -20,7 +20,7 @@ export interface MenuProps {
 
 /**
  * A button that drops a menu down under itself (plan 5.2: menus drop down,
- * never leaving the screen). Arrow keys move, a letter runs the item that
+ * never leaving the screen); on a phone it opens as a sheet from the bottom. Arrow keys move, a letter runs the item that
  * shows it, Esc closes and returns focus to the button.
  */
 export function Menu({ label, button, children, buttonClass, open: openProp, onOpenChange, title, tabIndex }: MenuProps) {
@@ -99,6 +99,8 @@ export function Menu({ label, button, children, buttonClass, open: openProp, onO
       >
         {button}
       </button>
+      {/* Below 40rem the menu is a sheet from the bottom over this scrim; a tap on it closes the menu. */}
+      {open && <span className="menu-scrim" aria-hidden="true" />}
       {open && (
         // The popup handles arrow keys for the items inside it (WAI-ARIA menu pattern).
         <div ref={pop} id={id} role="menu" aria-label={label} tabIndex={-1} className={`menu${flip ? " menu-end" : ""}`} onKeyDown={onKey}>

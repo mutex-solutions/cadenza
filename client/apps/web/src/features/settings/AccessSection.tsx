@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ErrorText, useAction } from "@cadenza/ui-web";
+import { Button, ErrorText, useAction } from "@cadenza/ui-web";
 import {
   ACCESS_LEVELS,
   grantedArtifacts,
@@ -28,9 +28,9 @@ export function AccessSection({ store, state, say }: { store: SettingsStore; sta
       <h2 id="set-access" className="set-lbl">
         Access
       </h2>
-      <button type="button" className="set-review" onClick={() => setReviewing(true)}>
+      <Button block className="set-wide-btn" onClick={() => setReviewing(true)}>
         Review all permissions
-      </button>
+      </Button>
       <fieldset className="set-radios" disabled={change.busy}>
         <legend className="sr-only">What agents can read without asking</legend>
         {ACCESS_LEVELS.map((l) => (

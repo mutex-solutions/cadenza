@@ -49,10 +49,10 @@ export function MachineDialog({ machine: m, store, state, say, onClose }: Props)
       {confirming ? (
         <div className="set-confirm" role="group" aria-label={`Remove ${m.name}`}>
           <p>Remove {m.name}? Its keys stop working at once. What it showed stays.</p>
-          <button type="button" onClick={() => setConfirming(false)}>
+          <button className="btn sm" type="button" onClick={() => setConfirming(false)}>
             Cancel
           </button>
-          <button type="button" className="bad" disabled={remove.busy} onClick={() => void remove.run()}>
+          <button type="button" className="btn sm ghost-danger" disabled={remove.busy} onClick={() => void remove.run()}>
             Remove
           </button>
         </div>

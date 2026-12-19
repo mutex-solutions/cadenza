@@ -1,9 +1,23 @@
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { appRequest } from "@cadenza/app-state";
 import { ApiError, type Output } from "@cadenza/app-transport";
 import { S } from "@cadenza/strings";
-import { ErrorText } from "@cadenza/ui-web";
-import { AppConsent, EmailLinkPage, Login, OwnerSetup, PasskeyBanner, SigninPage, VerifyEmailPage } from "../features/signin/index.ts";
+import { AuthPage, Button, ErrorText } from "@cadenza/ui-web";
+
+// The signed-out screens load on use: a signed-in visit never downloads them (bundle budget).
+const signin = () => import("../features/signin/index.ts");
+const AppConsent = lazy(() => signin().then((m) => ({ default: m.AppConsent })));
+const EmailLinkPage = lazy(() => signin().then((m) => ({ default: m.EmailLinkPage })));
+const Login = lazy(() => signin().then((m) => ({ default: m.Login })));
+const OwnerSetup = lazy(() => signin().then((m) => ({ default: m.OwnerSetup })));
+const PasskeyBanner = lazy(() => signin().then((m) => ({ default: m.PasskeyBanner })));
+const SigninPage = lazy(() => signin().then((m) => ({ default: m.SigninPage })));
+const VerifyEmailPage = lazy(() => signin().then((m) => ({ default: m.VerifyEmailPage })));
+
+/** Waits quietly for a lazy screen: the page background, no flash of text. */
+function Lazy({ children }: { children: ReactNode }) {
+  return <Suspense fallback={null}>{children}</Suspense>;
+}
 import { KeyProvider } from "./keys.tsx";
 import { matchRoute } from "./registry.ts";
 import { usePath } from "./router.tsx";
@@ -56,9 +70,9 @@ export function App() {
   if (path === "/account/verify-email") {
     return (
       <ShellErrorBoundary resetKey={path}>
-        <main id="main" className="legacy">
+        <Lazy>
           <VerifyEmailPage />
-        </main>
+        </Lazy>
       </ShellErrorBoundary>
     );
   }
@@ -67,11 +81,9 @@ export function App() {
     const Screen = match.route.component;
     return (
       <ShellErrorBoundary resetKey={path}>
-        <main id="main" className="legacy">
-          <Suspense fallback={<p className="muted lib-msg">{S.app.loading}</p>}>
-            <Screen params={match.params} />
-          </Suspense>
-        </main>
+        <Suspense fallback={<p className="muted lib-msg">{S.app.loading}</p>}>
+          <Screen params={match.params} />
+        </Suspense>
       </ShellErrorBoundary>
     );
   }
@@ -163,14 +175,10 @@ function SignedIn() {
     case "checking":
       return <p className="muted lib-msg">{S.app.loading}</p>;
     case "setup":
-      return (
-        <div className="legacy">
-          {setupByEmail ? <OwnerSetup legal={legal} onDone={signedIn} /> : <Login setup legal={legal} onDone={signedIn} />}
-        </div>
-      );
+      return <Lazy>{setupByEmail ? <OwnerSetup legal={legal} onDone={signedIn} /> : <Login setup legal={legal} onDone={signedIn} />}</Lazy>;
     case "app":
       return (
-        <div className="legacy">
+        <Lazy>
           <AppConsent
             go={(u) => location.assign(u)}
             onCancel={() => {
@@ -178,27 +186,26 @@ function SignedIn() {
               setAuth("in");
             }}
           />
-        </div>
+        </Lazy>
       );
     case "login":
-      return (
-        <div className="legacy">
-          {location.pathname === "/signin/email" ? <EmailLinkPage onDone={signedIn} /> : <SigninPage onDone={signedIn} />}
-        </div>
-      );
+      return <Lazy>{location.pathname === "/signin/email" ? <EmailLinkPage onDone={signedIn} /> : <SigninPage onDone={signedIn} />}</Lazy>;
     case "error":
       return (
-        <div className="legacy auth card">
-          <h1>Can't open Cadenza</h1>
+        <AuthPage title="Can't open Cadenza">
           <ErrorText error={error} />
-          <button onClick={() => void check()}>Try again</button>
-        </div>
+          <Button variant="pri" block className="auth-act" onClick={() => void check()}>
+            Try again
+          </Button>
+        </AuthPage>
       );
     case "in":
       return (
         <SessionProvider value={session}>
           <KeyProvider>
-            <PasskeyBanner />
+            <Lazy>
+              <PasskeyBanner />
+            </Lazy>
             <Shell />
           </KeyProvider>
         </SessionProvider>

@@ -33,12 +33,12 @@ export function SessionRow({ session: s, store, say }: { session: Session; store
           </p>
           <ErrorText error={revoke.error} />
           <div className="row">
-            <button type="button" onClick={() => setConfirming(false)}>
+            <button className="btn sm" type="button" onClick={() => setConfirming(false)}>
               Cancel
             </button>
             <button
               type="button"
-              className="bad"
+              className="btn sm ghost-danger"
               disabled={revoke.busy}
               onClick={async () => {
                 if (await revoke.run()) setConfirming(false);

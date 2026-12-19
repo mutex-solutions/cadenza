@@ -1,15 +1,22 @@
 /**
  * @packageDocumentation
- * Web building blocks the web app composes: menus, dialogs, toasts, icons,
- * switches, error text, and the useAction hook. React, no app logic.
+ * Web building blocks the web app composes, with the design mock's values:
+ * buttons, fields, selects, segmented controls, switches, menus, dialogs
+ * (sheets on a phone), toasts, icons, error text, and the useAction hook. React, no app logic.
  */
+export { AuthPage } from "./AuthPage.tsx";
+export { Button } from "./Button.tsx";
 export { Confirm } from "./Confirm.tsx";
 export { Dialog } from "./Dialog.tsx";
 export { ErrorText } from "./ErrorText.tsx";
 export { Icon, Logo } from "./Icon.tsx";
 export { Menu, MenuItem } from "./Menu.tsx";
-export { Toaster } from "./toaster.ts";
+export { Segmented } from "./Segmented.tsx";
+export { Select } from "./Select.tsx";
 export { Switch } from "./Switch.tsx";
+export { SwitchRow } from "./SwitchRow.tsx";
+export { TextField } from "./TextField.tsx";
+export { Toaster } from "./toaster.ts";
 export { ToastView } from "./ToastView.tsx";
 export { focusables, trapTab } from "./focus.ts";
 export { useAction } from "./useAction.ts";

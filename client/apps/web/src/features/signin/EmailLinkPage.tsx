@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { linkToken } from "@cadenza/app-state";
-import { ErrorText, Logo } from "@cadenza/ui-web";
+import { AuthPage, ErrorText } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { takeReturn } from "./returnPath.ts";
 
@@ -33,23 +33,18 @@ export function EmailLinkPage({ onDone, go = (u) => location.assign(u) }: { onDo
   }, [client, go, onDone]);
   const newLink = invite ? `${client.baseUrl}/invite/${encodeURIComponent(invite)}` : null;
   return (
-    <main className="auth card signin">
-      <span className="brand">
-        <Logo size={28} />
-        Cadenza
-      </span>
-      <h1>Signing you in…</h1>
+    <AuthPage title={error !== null ? "Couldn't sign you in" : "Signing you in…"}>
       <ErrorText error={error} />
       {error !== null &&
         (newLink ? (
-          <a className="button wide" href={newLink}>
+          <a className="btn pri block auth-act" href={newLink}>
             Request a new link
           </a>
         ) : (
-          <a className="button wide" href="/signin">
+          <a className="btn pri block auth-act" href="/signin">
             Back to sign in
           </a>
         ))}
-    </main>
+    </AuthPage>
   );
 }

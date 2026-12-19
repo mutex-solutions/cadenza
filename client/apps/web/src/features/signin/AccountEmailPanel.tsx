@@ -13,18 +13,26 @@ export function AccountEmailPanel({ me }: { me: Me | null }) {
   });
   if (!me?.pending_email) return null;
   return (
-    <section className="panel" aria-labelledby="account-email-title">
-      <h2 id="account-email-title">Email</h2>
-      <p className="small">Waiting for you to verify {me.pending_email}. Check your inbox for the link.</p>
-      {me.email && <p className="small muted">Sign-in email: {me.email}</p>}
-      <div className="row" style={{ marginTop: 12 }}>
-        <button onClick={() => void resend.run()} disabled={resend.busy}>
-          Resend verification email
-        </button>
-      </div>
-      <p className="small" role="status">
-        {done}
-      </p>
+    <section className="set-section" aria-labelledby="account-email-title">
+      <h2 id="account-email-title" className="set-lbl">
+        Email
+      </h2>
+      <ul className="set-cells">
+        <li className="set-cell">
+          <span className="set-tx">
+            Waiting for you to verify {me.pending_email}
+            <small>Check your inbox for the link.{me.email ? ` Sign-in email: ${me.email}.` : ""}</small>
+          </span>
+          <button type="button" className="set-link" onClick={() => void resend.run()} disabled={resend.busy}>
+            Resend verification email
+          </button>
+        </li>
+      </ul>
+      {done && (
+        <p className="set-note" role="status">
+          {done}
+        </p>
+      )}
       <ErrorText error={resend.error} />
     </section>
   );

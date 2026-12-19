@@ -26,7 +26,7 @@ export function Notice({ message, onDone }: { message: NoticeMessage | null; onD
           {message.undo && (
             <button
               type="button"
-              className="ghost"
+              className="linkbtn"
               onClick={() => {
                 message.undo?.();
                 onDone();

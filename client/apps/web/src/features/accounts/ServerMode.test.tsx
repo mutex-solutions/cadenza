@@ -13,17 +13,19 @@ describe("ServerMode", () => {
     });
     renderWith(<ServerMode canChange />, services);
     expect(await screen.findByText(/No login\. Only this computer and your network can reach it/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Public" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Public" }));
     expect(await screen.findByText(/Login required\. Serves public links/)).toBeTruthy();
     expect(f.of("POST", "/v1/server/mode")[0]?.body).toEqual({ mode: "public" });
-    expect(screen.getByRole("button", { name: "Public" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("radio", { name: "Public" }).getAttribute("aria-checked")).toBe("true");
   });
 
   it("shows the control locked when CADENZA_MODE sets it", async () => {
     const { services } = makeServices({ "GET /v1/server/mode": () => ({ body: mode("public", true) }) });
     renderWith(<ServerMode canChange />, services);
-    expect(await screen.findByText(/Set by CADENZA_MODE/)).toBeTruthy();
-    expect((screen.getByRole("button", { name: "Local" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(await screen.findByText(/set by CADENZA_MODE/)).toBeTruthy();
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.getByText("Public")).toBeTruthy();
+    expect(screen.getByText("https://cadenza.example.com")).toBeTruthy();
   });
 
   it("shows why the server refused a switch", async () => {
@@ -35,7 +37,7 @@ describe("ServerMode", () => {
       }),
     });
     renderWith(<ServerMode canChange />, services);
-    fireEvent.click(await screen.findByRole("button", { name: "Local" }));
+    fireEvent.click(await screen.findByRole("radio", { name: "Local" }));
     const confirm = screen.getByRole("dialog", { name: "Switch to Local mode?" });
     fireEvent.click(within(confirm).getByRole("button", { name: "Switch to Local" }));
     expect(await within(confirm).findByRole("alert")).toBeTruthy();
@@ -45,17 +47,18 @@ describe("ServerMode", () => {
   it("asks before switching to Local, and Cancel leaves the mode alone", async () => {
     const { services, f } = makeServices({ "GET /v1/server/mode": () => ({ body: mode("public") }) });
     renderWith(<ServerMode canChange />, services);
-    fireEvent.click(await screen.findByRole("button", { name: "Local" }));
+    fireEvent.click(await screen.findByRole("radio", { name: "Local" }));
     const confirm = screen.getByRole("dialog", { name: "Switch to Local mode?" });
     fireEvent.click(within(confirm).getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(f.of("POST", "/v1/server/mode")).toHaveLength(0);
-    expect(screen.getByRole("button", { name: "Public" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("radio", { name: "Public" }).getAttribute("aria-checked")).toBe("true");
   });
 
   it("lets only admins change it", async () => {
     const { services } = makeServices({ "GET /v1/server/mode": () => ({ body: mode("local") }) });
     renderWith(<ServerMode canChange={false} />, services);
-    expect(((await screen.findByRole("button", { name: "Public" })) as HTMLButtonElement).disabled).toBe(true);
+    expect(await screen.findByText("Local")).toBeTruthy();
+    expect(screen.queryByRole("radio")).toBeNull();
   });
 });

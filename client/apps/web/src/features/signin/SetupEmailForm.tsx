@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { looksLikeEmail } from "@cadenza/app-state";
 import type { Output } from "@cadenza/app-transport";
-import { ErrorText, Logo, useAction } from "@cadenza/ui-web";
-import { useHumanCheck } from "../../app/humanCheck.tsx";
+import { AuthPage, Button, ErrorText, TextField, useAction } from "@cadenza/ui-web";
+import { CHECKING, useHumanCheck } from "../../app/humanCheck.tsx";
 import { useServices } from "../../app/services.tsx";
 import { LegalLinks } from "../hosted/LegalLinks.tsx";
 import { CodeEntry } from "./CodeEntry.tsx";
@@ -34,8 +34,9 @@ export function SetupEmailForm({ legal, onDone }: { legal?: Legal; onDone: () =>
   const terms = legal?.terms_version;
   const human = useHumanCheck("setup");
   const ask = async (addr: string) => {
+    const turnstile = await human.ready();
     try {
-      const out = await client.call("setup-email", { body: { email: addr, turnstile: human.token } });
+      const out = await client.call("setup-email", { body: { email: addr, turnstile } });
       setSent({ email: addr, attempt: out.attempt, resendIn: out.resend_in });
     } finally {
       human.reset();
@@ -49,19 +50,14 @@ export function SetupEmailForm({ legal, onDone }: { legal?: Legal; onDone: () =>
   };
   if (made && sent) return <PasskeyOffer email={sent.email} onDone={onDone} />;
   return (
-    <div className="auth card">
-      <span className="brand">
-        <Logo size={28} />
-        Cadenza
-      </span>
-      <h1>{sent ? "Finish setting up" : "Set up this server"}</h1>
+    <AuthPage title={sent ? "Finish setting up" : "Set up this server"} fine={<LegalLinks legal={legal} />}>
       {sent ? (
         <CodeEntry
           email={sent.email}
           attempt={sent.attempt}
           resendIn={sent.resendIn}
           submitLabel="Finish setup"
-          ready={!terms || accepted}
+          notReady={terms && !accepted ? "Accept the terms to finish setting up." : undefined}
           onSubmit={async (code) => {
             await client.call("setup", {
               body: { attempt: sent.attempt, email_code: code, accept_terms: accepted ? terms : undefined },
@@ -69,36 +65,38 @@ export function SetupEmailForm({ legal, onDone }: { legal?: Legal; onDone: () =>
             setMade(true);
           }}
           onResend={() => ask(sent.email)}
-          resendReady={!human.needed || !!human.token}
+          checking={human.checking}
           onChangeEmail={() => setSent(null)}
         >
           {terms && <TermsCheck legal={legal} checked={accepted} onChange={setAccepted} />}
         </CodeEntry>
       ) : (
-        <form onSubmit={submit} noValidate>
-          <p className="muted">This is a new Cadenza server. Enter the owner's email address to get a setup code. There is no password.</p>
-          <div className="field">
-            <label htmlFor="setup-email">Email</label>
-            <input
+        <>
+          <p className="auth-lede">
+            This is a new Cadenza server. Enter the owner's email address to get a setup code. There is no password.
+          </p>
+          <form className="form" onSubmit={submit} noValidate>
+            <TextField
               id="setup-email"
+              label="Email"
               type="email"
               autoComplete="email"
               placeholder="you@acme.dev"
               value={email}
+              error={bad ? "Enter an email like you@acme.dev" : undefined}
               onChange={(e) => setEmail(e.target.value)}
               // eslint-disable-next-line jsx-a11y/no-autofocus -- the page has one field; setup starts there
               autoFocus
             />
-          </div>
-          {bad && <p className="error">Enter an email like you@acme.dev</p>}
-          <ErrorText error={send.error} />
-          <button className="primary wide" type="submit" disabled={send.busy || (human.needed && !human.token)}>
-            {send.busy ? "Please wait…" : "Email me a setup code"}
-          </button>
-        </form>
+            <ErrorText error={send.error} />
+            {human.widget}
+            <Button variant="pri" block type="submit" busy={send.busy}>
+              {human.checking ? CHECKING : "Email me a setup code"}
+            </Button>
+          </form>
+        </>
       )}
-      {human.widget}
-      <LegalLinks legal={legal} />
-    </div>
+      {sent && human.widget}
+    </AuthPage>
   );
 }

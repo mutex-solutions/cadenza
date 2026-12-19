@@ -66,7 +66,12 @@ export function WhoCanReadDialog({
       {access.rule === "machine" && (
         <label className="cz-inline-field">
           Machine
-          <select value={access.machine_id ?? ""} onChange={(e) => void set.run({ machine_id: e.target.value })} disabled={set.busy}>
+          <select
+            className="select"
+            value={access.machine_id ?? ""}
+            onChange={(e) => void set.run({ machine_id: e.target.value })}
+            disabled={set.busy}
+          >
             {names.machines.map((m) => (
               <option key={m.id} value={m.id}>
                 {m.name}

@@ -47,6 +47,7 @@ describe("route registry", () => {
       "report-counter",
       "open-link",
       "shared",
+      "admin",
     ]);
   });
 });

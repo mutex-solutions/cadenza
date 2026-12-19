@@ -1,4 +1,5 @@
 import { useRef, useState, type ReactNode } from "react";
+import { Button } from "./Button.tsx";
 import { Dialog } from "./Dialog.tsx";
 import { ErrorText } from "./ErrorText.tsx";
 
@@ -44,20 +45,15 @@ export function Confirm({ title, children, confirmLabel, cancelLabel = "Cancel",
   };
   return (
     <Dialog title={title} onClose={dismiss}>
-      <div className="dlg-confirm">{children}</div>
+      <div className="dlg-hint">{children}</div>
       <ErrorText error={error} />
       <div className="dlg-actions">
-        <button type="button" className="dlg-btn" disabled={busy} onClick={dismiss}>
+        <Button disabled={busy} onClick={dismiss}>
           {cancelLabel}
-        </button>
-        <button
-          type="button"
-          className={`dlg-btn${danger ? " dlg-btn-danger" : " dlg-btn-primary"}`}
-          disabled={busy}
-          onClick={() => void confirm()}
-        >
+        </Button>
+        <Button variant={danger ? "danger" : "pri"} busy={busy} onClick={() => void confirm()}>
           {confirmLabel}
-        </button>
+        </Button>
       </div>
     </Dialog>
   );

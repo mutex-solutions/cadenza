@@ -124,7 +124,7 @@ export function DiscoverPairings({
                 <span className="set-actions">
                   <button
                     type="button"
-                    className="primary"
+                    className="btn pri sm"
                     disabled={busy}
                     aria-label={`Approve ${label}`}
                     onClick={() => onApprove(p.code, label)}

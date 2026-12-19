@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { firstName, timeAgo } from "@cadenza/app-state";
 import type { ReportView as Report } from "@cadenza/app-transport/api";
-import { Confirm, ErrorText, useAction } from "@cadenza/ui-web";
+import { Button, Confirm, ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 
 const DONE: Record<string, string> = {
@@ -29,24 +29,24 @@ export function ReportView({ id, onClosed }: { id: string; onClosed: (message: s
   if (!report) return <ErrorText error={openError} onRetry={load} />;
   const owner = report.account_name || "unknown";
   return (
-    <div className="stack" aria-label="Report">
-      <p className="small">
+    <div className="stack set-after-note" aria-label="Report">
+      <small>
         {report.title}, reported by {report.reporter} {timeAgo(report.created_at)}. Owner: {owner}. You see only this snapshot, not their
         other content.
-      </p>
-      {report.reason && <p className="small muted">“{report.reason}”</p>}
-      <pre className="notice snapshot">{report.snapshot}</pre>
+      </small>
+      {report.reason && <small>“{report.reason}”</small>}
+      <pre className="set-box snapshot">{report.snapshot}</pre>
       {report.status === "open" && (
-        <div className="row">
-          <button disabled={dismiss.busy} onClick={() => void dismiss.run()}>
+        <div className="btn-row">
+          <Button small busy={dismiss.busy} onClick={() => void dismiss.run()}>
             Dismiss
-          </button>
-          <button disabled={dismiss.busy} onClick={() => setConfirming("removed")}>
+          </Button>
+          <Button small disabled={dismiss.busy} onClick={() => setConfirming("removed")}>
             Remove the page
-          </button>
-          <button className="bad" disabled={dismiss.busy} onClick={() => setConfirming("suspended")}>
+          </Button>
+          <Button small variant="danger" disabled={dismiss.busy} onClick={() => setConfirming("suspended")}>
             Suspend {firstName(owner)}
-          </button>
+          </Button>
         </div>
       )}
       <ErrorText error={dismiss.error} />

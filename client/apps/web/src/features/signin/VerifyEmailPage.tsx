@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { linkToken } from "@cadenza/app-state";
 import { ApiError } from "@cadenza/app-transport";
-import { ErrorText, Logo } from "@cadenza/ui-web";
+import { AuthPage, Button, ErrorText } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 
 const VERIFY_PATH = "/account/verify-email";
@@ -69,50 +69,47 @@ export function VerifyEmailPage({ go = (u) => location.assign(u) }: { go?: (url:
     go(`/signin?return=${encodeURIComponent(VERIFY_PATH)}`);
   };
   return (
-    <div className="auth card signin">
-      <span className="brand">
-        <Logo size={28} />
-        Cadenza
-      </span>
-      <h1>
-        {needsSignIn
+    <AuthPage
+      title={
+        needsSignIn
           ? "Sign in to verify your email"
           : done
             ? "Email verified"
             : error !== null
               ? "Couldn't verify this email"
-              : "Verifying your email…"}
-      </h1>
+              : "Verifying your email…"
+      }
+    >
       {done && (
         <>
-          <p>Your email address is verified. Sign-in links and shares will now reach it.</p>
-          <a className="button wide" href="/">
+          <p className="auth-lede">Your email address is verified. Sign-in links and shares will now reach it.</p>
+          <a className="btn pri block auth-act" href="/">
             Open Cadenza
           </a>
         </>
       )}
       {needsSignIn && (
         <>
-          <p>
+          <p className="auth-lede">
             This link verifies the email for the account signed in to it. Sign in to that account, and open the link in the browser where
             you're signed in.
           </p>
-          <a className="button wide" href={`/signin?return=${encodeURIComponent(VERIFY_PATH)}`}>
+          <a className="btn pri block auth-act" href={`/signin?return=${encodeURIComponent(VERIFY_PATH)}`}>
             Sign in
           </a>
         </>
       )}
       {wrongAccount && (
-        <button className="primary wide" disabled={signingOut} onClick={() => void signOut()}>
+        <Button variant="pri" block busy={signingOut} onClick={() => void signOut()}>
           Sign out and continue
-        </button>
+        </Button>
       )}
       <ErrorText error={error} />
       {error !== null && (
-        <a className="button wide" href="/">
+        <a className="btn block auth-act" href="/">
           Back to Cadenza
         </a>
       )}
-    </div>
+    </AuthPage>
   );
 }

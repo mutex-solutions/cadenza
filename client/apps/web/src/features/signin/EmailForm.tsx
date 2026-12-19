@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { looksLikeEmail } from "@cadenza/app-state";
 import type { Output } from "@cadenza/app-transport";
-import { ErrorText, useAction } from "@cadenza/ui-web";
-import { useHumanCheck } from "../../app/humanCheck.tsx";
+import { Button, ErrorText, TextField, useAction } from "@cadenza/ui-web";
+import { CHECKING, useHumanCheck } from "../../app/humanCheck.tsx";
 import { useServices } from "../../app/services.tsx";
 import { CodeEntry } from "./CodeEntry.tsx";
 import { rememberReturn } from "./returnPath.ts";
@@ -17,23 +17,32 @@ interface Sent {
 
 /**
  * "Email me a code": the email has a 6-digit code for this screen and a link
- * for this browser. The answer never says whether the account exists. While
- * the server's owner is unclaimed (its owner address's first sign-in makes
- * the owner), legal is set when the server has terms, and they must be
- * accepted first.
+ * for this browser. The answer never says whether the account exists.
  */
-export function EmailForm({ returnTo, legal, onDone }: { returnTo?: string; legal?: Output<"version">["legal"]; onDone: () => void }) {
+export function EmailForm({
+  returnTo,
+  legal,
+  primary,
+  onDone,
+}: {
+  returnTo?: string;
+  legal?: Output<"version">["legal"];
+  primary?: boolean;
+  onDone: () => void;
+}) {
   const { client } = useServices();
   const [email, setEmail] = useState("");
   const [bad, setBad] = useState(false);
   const [sent, setSent] = useState<Sent | null>(null);
   const [accepted, setAccepted] = useState(false);
+  const [needTerms, setNeedTerms] = useState(false);
   const terms = legal?.terms_version;
   const human = useHumanCheck("email");
   const ask = async (addr: string) => {
+    const turnstile = await human.ready();
     try {
       const out = await client.call("email-link", {
-        body: { email: addr, turnstile: human.token, accept_terms: terms && accepted ? terms : undefined },
+        body: { email: addr, turnstile, accept_terms: terms && accepted ? terms : undefined },
       });
       rememberReturn(returnTo);
       setSent({ email: addr, attempt: out.attempt, resendIn: out.resend_in });
@@ -41,12 +50,12 @@ export function EmailForm({ returnTo, legal, onDone }: { returnTo?: string; lega
       human.reset();
     }
   };
-  const waiting = human.needed && !human.token;
   const send = useAction(ask);
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setBad(!looksLikeEmail(email));
-    if (looksLikeEmail(email)) void send.run(email.trim());
+    setNeedTerms(!!terms && !accepted);
+    if (looksLikeEmail(email) && (!terms || accepted)) void send.run(email.trim());
   };
   return (
     <>
@@ -61,35 +70,34 @@ export function EmailForm({ returnTo, legal, onDone }: { returnTo?: string; lega
             onDone();
           }}
           onResend={() => ask(sent.email)}
-          resendReady={!human.needed || !!human.token}
+          checking={human.checking}
           onChangeEmail={() => setSent(null)}
         />
       ) : (
-        <form onSubmit={submit} noValidate>
-          <div className="field">
-            <label htmlFor="signin-email">Email</label>
-            <input
-              id="signin-email"
-              type="email"
-              autoComplete="username webauthn"
-              placeholder="you@acme.dev"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-          </div>
+        <form className="form" onSubmit={submit} noValidate>
+          <TextField
+            id="signin-email"
+            label="Email"
+            type="email"
+            autoComplete="username webauthn"
+            placeholder="you@acme.dev"
+            value={email}
+            error={bad ? "Enter an email like you@acme.dev" : undefined}
+            onChange={(e) => setEmail(e.target.value)}
+          />
           {terms && <TermsCheck legal={legal} checked={accepted} onChange={setAccepted} />}
-          <button className="wide" type="submit" disabled={send.busy || waiting || (!!terms && !accepted)}>
-            Email me a sign-in code
-          </button>
-          {bad && (
-            <p className="error" role="status">
-              Enter an email like you@acme.dev
+          {needTerms && !accepted && (
+            <p className="error" role="alert">
+              Accept the terms to set up this server.
             </p>
           )}
           <ErrorText error={send.error} />
+          {human.widget}
+          <Button variant={primary ? "pri" : "sec"} block type="submit" busy={send.busy}>
+            {human.checking ? CHECKING : "Email me a sign-in code"}
+          </Button>
         </form>
       )}
-      {human.widget}
     </>
   );
 }

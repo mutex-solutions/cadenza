@@ -5,7 +5,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import type { ShareHost } from "@cadenza/app-transport/api";
-import { ErrorText, Switch } from "@cadenza/ui-web";
+import { ErrorText, SwitchRow } from "@cadenza/ui-web";
 import { syncNewCopiesPref } from "../../app/prefs.ts";
 import { useServices } from "../../app/services.tsx";
 import { AddHostForm } from "./AddHostForm.tsx";
@@ -44,15 +44,21 @@ export function SourcesSection() {
           {hosts?.map((h) => (
             <HostRow key={h.id} host={h} onChanged={load} />
           ))}
+          <AddHostForm onAdded={load} />
         </ul>
-        <AddHostForm onAdded={load} />
-        <div className="set-cell">
-          <span className="set-tx">
-            Keep new public copies in sync
-            <small>Off: a copy changes only when you press Update. You can change it for each artifact in Share.</small>
-          </span>
-          <Switch on={syncNew} label="Keep new public copies in sync" onToggle={() => syncNewCopiesPref.set(!syncNew)} />
+        <h3 className="set-lbl">Public copies</h3>
+        <div className="set-cells">
+          <SwitchRow
+            label="Keep new public copies in sync"
+            hint="Off: a copy changes only when you press Update. You can change it for each artifact in Share."
+            on={syncNew}
+            onToggle={() => syncNewCopiesPref.set(!syncNew)}
+          />
         </div>
+        <p className="set-note">
+          A public copy is frozen and lives on the source you publish it to, so your server stays private. Deleting something here never
+          deletes its copy there.
+        </p>
         <ErrorText error={error} onRetry={load} />
       </section>
       <HostKeys />

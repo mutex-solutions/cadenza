@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { deviceSubtitle } from "@cadenza/app-state";
 import type { SigninDevice } from "@cadenza/app-transport/api";
-import { ErrorText, useAction } from "@cadenza/ui-web";
+import { ErrorText, Icon, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { SecurityLogSheet } from "./SecurityLogSheet.tsx";
 
@@ -35,41 +35,54 @@ export function DevicesPanel() {
   });
   const others = (list ?? []).filter((d) => !d.current).length;
   return (
-    <section className="panel" aria-labelledby="devices-title">
-      <h2 id="devices-title">Signed-in devices</h2>
+    <section className="set-section" aria-labelledby="devices-title">
+      <h2 id="devices-title" className="set-lbl">
+        Signed-in devices
+      </h2>
       {error ? <ErrorText error={error} onRetry={load} /> : null}
-      <ul className="cell-g" aria-label="Signed-in devices">
+      <ul className="set-cells" aria-label="Signed-in devices">
         {(list ?? []).map((d) => (
-          <li key={d.id} className="cell">
-            <span className="tx">
-              {d.name}
+          <li key={d.id} className="set-cell">
+            <span className="set-tx">
+              <span className="set-ink">{d.name}</span>
               <small>{deviceSubtitle(d)}</small>
             </span>
             {d.current ? (
-              <small className="mono muted">this one</small>
+              <small className="mono">this one</small>
             ) : (
-              <button className="linkbtn danger" onClick={() => void end.run(d)} aria-label={`Sign out ${d.name}`}>
+              <button type="button" className="set-link bad" onClick={() => void end.run(d)} aria-label={`Sign out ${d.name}`}>
                 Sign out
               </button>
             )}
           </li>
         ))}
+        {others > 0 && (
+          <li>
+            <button type="button" className="set-cell set-danger" onClick={() => void endOthers.run()} disabled={endOthers.busy}>
+              Sign out everywhere else
+            </button>
+          </li>
+        )}
       </ul>
-      {others > 0 && (
-        <button className="cell danger" onClick={() => void endOthers.run()} disabled={endOthers.busy}>
-          Sign out everywhere else
-        </button>
+      {done && (
+        <p className="set-note" role="status">
+          {done}
+        </p>
       )}
-      <p className="small" role="status">
-        {done}
-      </p>
       <ErrorText error={end.error ?? endOthers.error} />
-      <button className="cell" onClick={() => setLog(true)}>
-        <span className="tx">
-          Security log
-          <small>Sign-ins, failures, invites and setting changes.</small>
-        </span>
-      </button>
+      <ul className="set-cells set-after-note">
+        <li>
+          <button type="button" className="set-cell" onClick={() => setLog(true)}>
+            <span className="set-tx">
+              Security log
+              <small>Sign-ins, failures, invites and setting changes.</small>
+            </span>
+            <span className="set-chev" aria-hidden="true">
+              <Icon name="chev" size={18} />
+            </span>
+          </button>
+        </li>
+      </ul>
       {log && <SecurityLogSheet onClose={() => setLog(false)} />}
     </section>
   );

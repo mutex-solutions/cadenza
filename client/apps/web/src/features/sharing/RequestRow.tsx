@@ -7,15 +7,8 @@ import { useState } from "react";
 import { looksLikeWarning, sharedLine } from "@cadenza/app-state";
 import type { SharedItem } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
-import { ErrorText, useAction } from "@cadenza/ui-web";
+import { Button, ErrorText, Icon, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
-
-const ANSWERS: [decision: string, label: string][] = [
-  ["once", S.sharing.acceptOnce],
-  ["always", S.sharing.acceptAlways],
-  ["decline", S.sharing.decline],
-  ["block", S.sharing.block],
-];
 
 export function RequestRow({
   item,
@@ -34,38 +27,41 @@ export function RequestRow({
   });
   const warning = looksLikeWarning(item.from);
   return (
-    <li className="set-cell">
-      <span className="set-tx">
-        <span>
-          {S.sharing.request} · {sharedLine(item, title)}
-        </span>
-        <small>
+    <li className="share-req">
+      <div className="share-who">
+        <Icon name="people" size={15} />
+        {S.sharing.request}
+        <span className="mono">
           @{item.from.handle} on {item.from.server}
-        </small>
-        {warning && (
-          <small className="error" role="note">
-            {warning}
-          </small>
-        )}
-      </span>
-      <span className="row">
+        </span>
+      </div>
+      <p className="share-what">
+        {sharedLine(item, title)}
         {title === undefined && (
-          <button type="button" className="cz-btn" disabled={show.busy} onClick={() => void show.run()}>
+          <Button variant="link" busy={show.busy} onClick={() => void show.run()}>
             {S.sharing.showTitle}
-          </button>
+          </Button>
         )}
-        {ANSWERS.map(([d, label]) => (
-          <button
-            key={d}
-            type="button"
-            className={d === "block" ? "cz-btn danger" : "cz-btn"}
-            disabled={answer.busy}
-            onClick={() => void answer.run(d)}
-          >
-            {label}
-          </button>
-        ))}
-      </span>
+      </p>
+      {warning && (
+        <p className="error" role="note">
+          {warning}
+        </p>
+      )}
+      <div className="share-acts">
+        <Button small disabled={answer.busy} onClick={() => void answer.run("decline")}>
+          {S.sharing.decline}
+        </Button>
+        <Button small disabled={answer.busy} onClick={() => void answer.run("once")}>
+          {S.sharing.acceptOnce}
+        </Button>
+        <Button small variant="pri" disabled={answer.busy} onClick={() => void answer.run("always")}>
+          {S.sharing.acceptAlways}
+        </Button>
+        <Button variant="link-danger" className="share-block" disabled={answer.busy} onClick={() => void answer.run("block")}>
+          {S.sharing.block}
+        </Button>
+      </div>
       <ErrorText error={show.error ?? answer.error} />
     </li>
   );

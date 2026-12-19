@@ -1,3 +1,4 @@
+import { accountsRoutes } from "../features/accounts/routes.ts";
 import { artifactRoutes } from "../features/artifact/routes.tsx";
 import { hostedRoutes } from "../features/hosted/routes.ts";
 import { libraryRoutes } from "../features/library/routes.ts";
@@ -19,4 +20,5 @@ export const { routes: ROUTES, redirects: REDIRECTS } = combine([
   hostedRoutes,
   linksRoutes,
   sharingRoutes,
+  accountsRoutes,
 ]);

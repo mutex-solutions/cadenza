@@ -20,6 +20,19 @@ const PATHS = {
   close: "M6 6l12 12M18 6L6 18",
   plus: "M12 5v14M5 12h14",
   needs: "M3 15a9 9 0 0 1 18 0M12 14.5h.01",
+  passkey: "M8 13a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a6 6 0 0 1 10-4.5M17 11v10m0 0 2-2m-2 2-2-2m2-8a2 2 0 1 0 0-4 2 2 0 0 0 0 4",
+  lock: "M4 10h16v11H4zM8 10V7a4 4 0 0 1 8 0v3",
+  mail: "M3 6h18v12H3zM3 7l9 6 9-6",
+  chev: "M9 6l6 6-6 6",
+  globe: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18",
+  people: "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M16 3.5a4 4 0 0 1 0 7.5M22 21a7 7 0 0 0-4-6.3",
+  key: "M14 10a4 4 0 1 0-4 4l-6 6v2h3v-2h2v-2l2-2a4 4 0 0 0 3-6z",
+  link: "M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1",
+  copy: "M8 8h12v12H8zM16 8V4H4v12h4",
+  warn: "M12 3l10 18H2zM12 10v5M12 18h.01",
+  offline:
+    "M2 2l20 20M8.5 16.5a5 5 0 0 1 7 0M5 13a10 10 0 0 1 5-2.8M19 13a10 10 0 0 0-2-1.5M2 8.8a15 15 0 0 1 4.2-2.6M22 8.8A15 15 0 0 0 11 5M12 20h.01",
+  info: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v6M12 7.5h.01",
 } as const;
 
 export type IconName = keyof typeof PATHS;
@@ -45,12 +58,23 @@ export function Icon({ name, size = 16, filled = false }: { name: IconName; size
   );
 }
 
-/** The Cadenza mark: a ring around a dot, as in the app icon. */
+/** The Cadenza mark: a fermata (an arc over a dot), as in the design mock. */
 export function Logo({ size = 22 }: { size?: number }) {
   return (
-    <svg className="logo" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" strokeWidth="2.6" />
-      <circle cx="12" cy="12" r="2.4" fill="currentColor" />
+    <svg
+      className="logo"
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.2"
+      strokeLinecap="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d="M4 16a8 8 0 0 1 16 0" />
+      <circle cx="12" cy="16" r="1.6" fill="currentColor" stroke="none" />
     </svg>
   );
 }
