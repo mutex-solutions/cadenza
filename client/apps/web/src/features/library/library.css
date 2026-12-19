@@ -533,3 +533,11 @@
   background: var(--sheet);
   border-radius: 0.375rem;
 }
+.lib-offline {
+  margin: 0 0 0.75rem;
+  padding: 0.625rem 0.75rem;
+  border-radius: 0.625rem;
+  background: var(--warnSoft);
+  color: var(--ink);
+  font-size: 0.8125rem;
+}

@@ -169,3 +169,12 @@ describe("library rows (U-31 to U-34)", () => {
     expect(screen.queryByText(/still working/)).toBeNull();
   });
 });
+
+describe("empty states (U-39)", () => {
+  it("says where artifacts come from when there are none", async () => {
+    const { services } = makeServices({ ...routes, "GET /v1/library": () => libPage([]) });
+    renderWith(<LibraryPage />, services);
+    expect(await screen.findByText("Nothing here yet.")).toBeTruthy();
+    expect(screen.getByText("cadenza post")).toBeTruthy();
+  });
+});
