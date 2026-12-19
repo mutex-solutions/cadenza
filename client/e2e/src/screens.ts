@@ -56,7 +56,6 @@ export const knownGaps: Record<string, string> = {
   "ask-pub": "An agent's publish request shows only on the Shared page: no card on the artifact, and no reason from the agent (#93)",
   "pl-shared": "Needs a Public-mode source in the seed where Mai Tran and Alex Le share with you (#94)",
   "pl-notify": "Needs a Public-mode source in the seed where Mai Tran and Alex Le share with you (#94)",
-  "pl-consent": "Needs a Public-mode source in the seed where Mai Tran and Alex Le share with you (#94)",
   "pl-people": "Needs a Public-mode source in the seed where Mai Tran and Alex Le share with you (#94)",
   "perm-person": "Needs a Public-mode source in the seed where Mai Tran and Alex Le share with you (#94)",
   "pl-send": "Needs a Public-mode source in the seed where Alex Le has an account to send to (#94)",
