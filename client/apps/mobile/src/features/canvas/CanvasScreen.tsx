@@ -327,5 +327,5 @@ const styles = StyleSheet.create({
   },
   tb: { minWidth: 40, height: 40, alignItems: "center", justifyContent: "center", borderRadius: 10 },
   tbText: { fontFamily: MONO, fontSize: 16, fontWeight: "700" },
-  attach: { flexDirection: "row", gap: 6, paddingHorizontal: 10 },
+  attach: { flexDirection: "row", gap: 4, paddingHorizontal: 8, flexShrink: 0 },
 });

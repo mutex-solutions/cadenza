@@ -260,8 +260,8 @@ describe("Settings → Machines", () => {
     renderWith(<SettingsPage params={{}} />, services);
     fireEvent.click(await screen.findByRole("button", { name: /vm-01 1 session/ }));
     const dialog = screen.getByRole("dialog", { name: "vm-01" });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Revoke Claude Code in github.com/acme/shop" }));
-    const confirm = screen.getByRole("dialog", { name: "Revoke Claude Code in github.com/acme/shop?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Revoke Claude Code in shop" }));
+    const confirm = screen.getByRole("dialog", { name: "Revoke Claude Code in shop?" });
     expect(f.of("DELETE", "/v1/sessions/s_1")).toHaveLength(0);
     fireEvent.click(within(confirm).getByRole("button", { name: "Revoke" }));
     await waitFor(() => expect(f.of("DELETE", "/v1/sessions/s_1")).toHaveLength(1));

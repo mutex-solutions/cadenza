@@ -9,6 +9,7 @@ import { AccessSheet } from "../features/artifact/AccessSheet";
 import { ArtifactScreen } from "../features/artifact/ArtifactScreen";
 import { ShareSheet } from "../features/artifact/ShareSheet";
 import { OpenFileSheet } from "../features/fileshare/OpenFileSheet";
+import { PairSheet } from "../features/settings/PairSheet";
 import { CreateSheet } from "../features/library/CreateSheet";
 import { LibraryMenuSheet } from "../features/library/LibraryMenuSheet";
 import { LibraryScreen } from "../features/library/LibraryScreen";
@@ -40,6 +41,7 @@ export function Home(props: {
   const lib = useLibrary();
   const [sheet, setSheet] = useState<"create" | "menu" | "link" | "file" | null>(null);
   const [access, setAccess] = useState<{ source: string; id: string } | null>(null);
+  const [pairing, setPairing] = useState(false);
   const [share, setShare] = useState<{ source: string; id: string; title: string } | null>(null);
   const [shown, setShown] = useState(false);
   const links = useLinkOpener();
@@ -137,7 +139,21 @@ export function Home(props: {
         onLook={shell.setLook}
         onSettings={() => nav({ type: "push", screen: { name: "settings" } })}
         onSources={() => nav({ type: "push", screen: { name: "sources" } })}
+        sources={(sources.list ?? []).map((x) => ({
+          id: x.id,
+          name: x.name,
+          sub: [new URL(x.url).host, sources.modes?.[x.id], sources.conns[x.id]?.signedIn ? "" : "Signed out"].filter(Boolean).join(" · "),
+          signedIn: !!sources.conns[x.id]?.signedIn,
+        }))}
+        onAddSource={() => nav({ type: "push", screen: { name: "add-source" } })}
+        onSignIn={(id) => nav({ type: "push", screen: { name: "add-source", url: sources.conns[id]?.source.url, trusted: true } })}
+        onPair={canvasSource ? () => setPairing(true) : undefined}
       />
+      {canvasSource ? (
+        <SourceScope sourceId={canvasSource}>
+          <PairSheet visible={pairing} onClose={() => setPairing(false)} />
+        </SourceScope>
+      ) : null}
       <OpenLinkSheet
         visible={sheet === "link"}
         message={links.message}

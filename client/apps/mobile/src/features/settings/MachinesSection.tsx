@@ -1,19 +1,16 @@
 import { useCallback, useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { Text } from "../../ui/Text";
-import { codeComplete, normalizeCode, sessionLabel, sessionLine } from "@cadenza/app-state";
+import { sessionLabel, sessionLine } from "@cadenza/app-state";
 import type { Machine, Session } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
-import { MONO, useTheme } from "../../theme";
-import { Button } from "../../ui/Button";
+import { useTheme } from "../../theme";
 import { Cell } from "../../ui/Cell";
 import { CellGroup } from "../../ui/CellGroup";
-import { Field } from "../../ui/Field";
 import { LinkButton } from "../../ui/LinkButton";
 import { Note } from "../../ui/Note";
 import { SectionLabel } from "../../ui/SectionLabel";
-import { Sheet } from "../../ui/Sheet";
+import { PairSheet } from "./PairSheet";
 import { useLoadError } from "./settingsErrors";
 
 /** A machine counts as online when it checked in within this long. */
@@ -42,9 +39,6 @@ export function MachinesSection(props: { title: string }) {
   const [sessions, setSessions] = useState<Session[]>([]);
   const [loadError, setLoadError] = useState("");
   const [pairing, setPairing] = useState(false);
-  const [code, setCode] = useState("");
-  const [name, setName] = useState("");
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const ownError = useLoadError("machines", loadError);
 
@@ -62,23 +56,6 @@ export function MachinesSection(props: { title: string }) {
     );
   }, [client]);
   useEffect(load, [load]);
-
-  async function approve() {
-    setBusy(true);
-    setError("");
-    try {
-      const out = await client.call("pair-approve", { body: { code: normalizeCode(code), name: name.trim() } });
-      setPairing(false);
-      setCode("");
-      setName("");
-      toast(`${out.name} is paired`);
-      load();
-    } catch (e) {
-      setError(errorText(e));
-    } finally {
-      setBusy(false);
-    }
-  }
 
   async function revoke(x: Session) {
     setError("");
@@ -138,36 +115,11 @@ export function MachinesSection(props: { title: string }) {
           {!pairing && error ? <Note tone="error">{error}</Note> : null}
         </>
       ) : null}
-      <Sheet visible={pairing} title="Pair a machine" onClose={() => setPairing(false)} testID="pair-sheet">
-        <Text style={[styles.hint, { color: colors.text2 }]}>
-          On the machine, run <Text style={styles.mono}>cadenza login</Text>. Enter the code it shows.
-        </Text>
-        <Field
-          label="Code"
-          value={code}
-          onChangeText={setCode}
-          autoCapitalize="characters"
-          autoCorrect={false}
-          placeholder="KQ7-4XM"
-          testID="pair-code"
-        />
-        <Field label="Name (optional)" value={name} onChangeText={setName} autoCapitalize="none" autoCorrect={false} placeholder="vm0" />
-        {error ? <Note tone="error">{error}</Note> : null}
-        <Button
-          title="Approve"
-          kind="primary"
-          disabled={!codeComplete(code)}
-          busy={busy}
-          onPress={() => void approve()}
-          testID="pair-approve"
-        />
-      </Sheet>
+      <PairSheet visible={pairing} onClose={() => setPairing(false)} onPaired={load} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   dot: { width: 14, height: 14, borderRadius: 7, borderWidth: 3 },
-  hint: { fontFamily: MONO, fontSize: 14, lineHeight: 20 },
-  mono: { fontFamily: MONO, fontWeight: "600" },
 });

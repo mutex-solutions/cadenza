@@ -1,7 +1,18 @@
 import { memo } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
-import { accessLabel, agentLabel, isOwnArtifact, kindText, rowAccessibleLabel, rowNeed, rowStatus, rowWhat, shortAgo, type RowItem } from "@cadenza/app-state";
+import {
+  accessLabel,
+  agentLabel,
+  isOwnArtifact,
+  kindText,
+  rowAccessibleLabel,
+  rowNeed,
+  rowStatus,
+  rowWhat,
+  shortAgo,
+  type RowItem,
+} from "@cadenza/app-state";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { MONO, useTheme } from "../../theme";
 import { FermataIcon, Icon } from "../../ui/Icon";
@@ -93,7 +104,9 @@ export const ItemRow = memo(function ItemRow(props: {
             {status.text ? (
               <View style={styles.flag}>
                 {status.tone === "ask" ? <FermataIcon size={15} color={flagColor} /> : null}
-                {status.tone === "read" ? <Icon name={needIcon === "globe" || needIcon === "users" ? needIcon : "key"} size={15} color={flagColor} /> : null}
+                {status.tone === "read" ? (
+                  <Icon name={needIcon === "globe" || needIcon === "users" ? needIcon : "key"} size={15} color={flagColor} />
+                ) : null}
                 {status.tone === "done" ? <Icon name="check" size={15} color={flagColor} strokeWidth={2.2} /> : null}
                 <Text numberOfLines={1} style={[styles.flagText, { color: flagColor }]}>
                   {status.text}
