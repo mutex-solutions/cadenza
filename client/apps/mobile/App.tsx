@@ -17,10 +17,10 @@ import type { PendingUpload } from "./src/features/upload/UploadSheet";
 import { navReducer, sourceForNotification } from "./src/lib/nav";
 import { relayServerOf, type DeviceRegistration } from "./src/lib/pushRegistration";
 import { createSourceStore } from "./src/lib/sourceStore";
-import { useAppearance } from "./src/native/appearance";
+import { useAppearance, useLook } from "./src/native/appearance";
 import { installMarker } from "./src/native/installMarker";
 import { secureStore } from "./src/native/secureStore";
-import { AppearanceContext, useTheme } from "./src/theme";
+import { AppearanceContext, LookContext, useTheme } from "./src/theme";
 import { Toast } from "./src/ui/Toast";
 
 const sourceStore = createSourceStore(secureStore);
@@ -36,16 +36,19 @@ export default function App() {
 
 function Checked() {
   const [appearance, setAppearance] = useAppearance();
+  const [look, setLook] = useLook();
   return (
     <SafeAreaProvider>
       <AppearanceContext.Provider value={appearance}>
-        <ShellProvider appearance={appearance} setAppearance={setAppearance} />
+        <LookContext.Provider value={look}>
+          <ShellProvider appearance={appearance} setAppearance={setAppearance} look={look} setLook={setLook} />
+        </LookContext.Provider>
       </AppearanceContext.Provider>
     </SafeAreaProvider>
   );
 }
 
-function ShellProvider(props: Pick<Shell, "appearance" | "setAppearance">) {
+function ShellProvider(props: Pick<Shell, "appearance" | "setAppearance" | "look" | "setLook">) {
   const { colors, scheme } = useTheme();
   const sources = useSources(sourceStore);
   const [later, chooseLater] = useWelcomeChoice();
@@ -58,8 +61,17 @@ function ShellProvider(props: Pick<Shell, "appearance" | "setAppearance">) {
     timer.current = setTimeout(() => setToast(null), TOAST_MS);
   }, []);
   const shell = useMemo<Shell>(
-    () => ({ sources, store: sourceStore, nav, appearance: props.appearance, setAppearance: props.setAppearance, toast: showToast }),
-    [sources, props.appearance, props.setAppearance, showToast],
+    () => ({
+      sources,
+      store: sourceStore,
+      nav,
+      appearance: props.appearance,
+      setAppearance: props.setAppearance,
+      look: props.look,
+      setLook: props.setLook,
+      toast: showToast,
+    }),
+    [sources, props.appearance, props.setAppearance, props.look, props.setLook, showToast],
   );
 
   useEffect(() => {

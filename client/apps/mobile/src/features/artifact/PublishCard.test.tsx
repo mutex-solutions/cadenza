@@ -45,10 +45,15 @@ describe("PublishCard", () => {
       },
     });
     const onDone = jest.fn();
-    await renderInApp(<PublishCard req={{ ...REQ, dest: "person", host: undefined, to: "@mai" }} onDone={onDone} />, { client, shell: fakeShell() });
+    await renderInApp(<PublishCard req={{ ...REQ, dest: "person", host: undefined, to: "@mai" }} onDone={onDone} />, {
+      client,
+      shell: fakeShell(),
+    });
     expect(screen.getByText("Send request")).toBeTruthy();
     await fireEvent.press(screen.getByTestId("publish-deny"));
-    await waitFor(() => expect(client.call).toHaveBeenCalledWith("publish-request-decide", { params: { id: "pq1" }, body: { decision: "deny" } }));
+    await waitFor(() =>
+      expect(client.call).toHaveBeenCalledWith("publish-request-decide", { params: { id: "pq1" }, body: { decision: "deny" } }),
+    );
     expect(onDone).not.toHaveBeenCalled();
   });
 });

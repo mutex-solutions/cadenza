@@ -209,7 +209,10 @@ describe("UploadSheet", () => {
     await waitFor(() => expect(screen.getByTestId("upload-done")).not.toBeDisabled());
     await fireEvent.press(screen.getByTestId("upload-done"));
     await waitFor(() => expect(p.onDone).toHaveBeenCalledWith("a", "old1"));
-    expect(client("a").call).toHaveBeenCalledWith("artifact-access-set", { params: { id: "old1" }, body: { rule: "owner", hidden: false } });
+    expect(client("a").call).toHaveBeenCalledWith("artifact-access-set", {
+      params: { id: "old1" },
+      body: { rule: "owner", hidden: false },
+    });
   });
 
   it("says the upload exists when applying the audience fails", async () => {

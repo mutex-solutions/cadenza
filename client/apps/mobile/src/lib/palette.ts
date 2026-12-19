@@ -6,7 +6,7 @@
  * the same names and a scheme never has to list them all. The schemes come
  * from @cadenza/tokens, shared with the web app.
  */
-import { SCHEMES } from "@cadenza/tokens";
+import { SCHEMES, styleById, type SchemeId, type Style, type StyleId } from "@cadenza/tokens";
 
 export interface Colors {
   bg: string;
@@ -108,6 +108,66 @@ const cadenza = scheme("cadenza");
 const light = deriveColors(cadenza.light.colors, "light");
 const dark = deriveColors(cadenza.dark.colors, "dark");
 
+/** The parts of the look the phone keeps besides the appearance: Style, and Colours under Terminal. */
+export interface LookPrefs {
+  style: StyleId;
+  scheme: SchemeId;
+}
+
+export const DEFAULT_LOOK: LookPrefs = { style: "terminal", scheme: "cadenza" };
+
+/** A saved look (JSON), keeping only known values so an old or broken save falls back to the default. */
+export function readLookPrefs(saved: string | null | undefined): LookPrefs {
+  try {
+    const raw = saved ? (JSON.parse(saved) as Partial<Record<keyof LookPrefs, unknown>>) : {};
+    const style = styleById(typeof raw.style === "string" ? raw.style : null).id;
+    const scheme = SCHEMES.find((x) => x.id === raw.scheme)?.id ?? DEFAULT_LOOK.scheme;
+    return { style, scheme };
+  } catch {
+    return DEFAULT_LOOK;
+  }
+}
+
+/** A Style other than Terminal brings its own neutrals and accent; status and agent colours stay the scheme's. */
+function styleColors(st: Style, base: SchemeBase, mode: "light" | "dark"): Colors {
+  const c = st[mode];
+  const dark = mode === "dark";
+  return {
+    ...deriveColors(base, mode),
+    bg: c.bg,
+    sheet: c.sheet,
+    sheet2: c.sheet2,
+    surface: c.sheet3,
+    line: c.line,
+    lineStrong: c.lineStrong,
+    text: c.ink,
+    text2: c.text2,
+    muted: c.muted,
+    ink: c.ink,
+    onInk: dark ? c.sheet : "#FFFFFF",
+    accent: c.pencil,
+    accentText: dark ? c.bg : "#FFFFFF",
+    accentInk: c.pencilText,
+    accentSoft: c.pencilSoft,
+    segment: dark ? "#3A3A3A" : c.sheet,
+  };
+}
+
+const cache = new Map<string, Colors>();
+
+/** The colours of a look in one mode: Terminal takes the colour scheme, the other styles their own colours. */
+export function lookColors(look: LookPrefs, mode: "light" | "dark"): Colors {
+  const key = `${look.style}/${look.scheme}/${mode}`;
+  let out = cache.get(key);
+  if (!out) {
+    const st = styleById(look.style);
+    const base = st.takesScheme ? scheme(look.scheme)[mode].colors : cadenza[mode].colors;
+    out = st.takesScheme ? deriveColors(base, mode) : styleColors(st, base, mode);
+    cache.set(key, out);
+  }
+  return out;
+}
+
 /** Appearance: follow the phone, or always light or dark (Settings → Appearance). */
 export type Appearance = "auto" | "light" | "dark";
 
@@ -121,9 +181,12 @@ export const APPEARANCES: readonly { value: Appearance; label: string }[] = [
 export function colorsFor(
   appearance: Appearance,
   system: "light" | "dark" | null | undefined,
+  look: LookPrefs = DEFAULT_LOOK,
 ): { colors: Colors; scheme: "light" | "dark" } {
-  const scheme = appearance === "auto" ? (system === "dark" ? "dark" : "light") : appearance;
-  return { colors: scheme === "dark" ? dark : light, scheme };
+  const mode = appearance === "auto" ? (system === "dark" ? "dark" : "light") : appearance;
+  if (look.style === DEFAULT_LOOK.style && look.scheme === DEFAULT_LOOK.scheme)
+    return { colors: mode === "dark" ? dark : light, scheme: mode };
+  return { colors: lookColors(look, mode), scheme: mode };
 }
 
 /** An agent's badge colour, like the mock's `.agent[data-a]`: Claude Code, Codex, Gemini, others plain. */

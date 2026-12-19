@@ -159,7 +159,9 @@ export function ShareSheet(props: { id: string | null; title: string; onClose: (
                   title="Publish a copy"
                   kind="primary"
                   disabled={busy}
-                  onPress={() => void act(() => client.call("copy-publish", { params: { id }, body: { host_id: h.id } }), `Published on ${h.name}`)}
+                  onPress={() =>
+                    void act(() => client.call("copy-publish", { params: { id }, body: { host_id: h.id } }), `Published on ${h.name}`)
+                  }
                   testID={`share-publish-${h.id}`}
                 />
                 <Text style={[styles.small, { color: colors.muted }]}>
@@ -185,8 +187,8 @@ export function ShareSheet(props: { id: string | null; title: string; onClose: (
         </Note>
       ) : null}
       <Text style={[styles.small, { color: colors.muted }]}>
-        Never shared: questions, your answers, your comments, machine names. A public link skips agent permissions: anyone with it can read the
-        page.
+        Never shared: questions, your answers, your comments, machine names. A public link skips agent permissions: anyone with it can read
+        the page.
       </Text>
     </Sheet>
   );
@@ -244,7 +246,16 @@ const styles = StyleSheet.create({
   b: { fontFamily: MONO, fontSize: 15, fontWeight: "600" },
   small: { fontFamily: MONO, fontSize: 12.5, lineHeight: 18 },
   mono: { fontFamily: MONO, fontSize: 13, flex: 1 },
-  link: { flexDirection: "row", alignItems: "center", gap: 8, borderWidth: 1, borderRadius: 10, paddingLeft: 12, paddingRight: 4, minHeight: 44 },
+  link: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingLeft: 12,
+    paddingRight: 4,
+    minHeight: 44,
+  },
   sendRow: { flexDirection: "row", gap: 8 },
   fill: { flex: 1 },
 });

@@ -7,7 +7,15 @@ import { ShareSheet } from "./ShareSheet";
 
 jest.mock("expo-clipboard", () => ({ setStringAsync: jest.fn(async () => true) }));
 
-const HOST = { id: "h1", name: "share.example", url: "https://share.example", agents_may_publish: false, publishes: true, copies: [], created_at: 0 };
+const HOST = {
+  id: "h1",
+  name: "share.example",
+  url: "https://share.example",
+  agents_may_publish: false,
+  publishes: true,
+  copies: [],
+  created_at: 0,
+};
 const COPY: SentCopy = {
   id: "c1",
   artifact_id: "t1",

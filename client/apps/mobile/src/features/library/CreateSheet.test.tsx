@@ -19,9 +19,12 @@ describe("CreateSheet", () => {
     expect(screen.getByText("Agents can't read what you add until you allow it.")).toBeTruthy();
   });
   it("leaves out New canvas when there's nowhere to write one", async () => {
-    await render(<CreateSheet visible onClose={jest.fn()} onCamera={jest.fn()} onLibrary={jest.fn()} onFiles={jest.fn()} onLink={jest.fn()} />, {
-      wrapper: SafeArea,
-    });
+    await render(
+      <CreateSheet visible onClose={jest.fn()} onCamera={jest.fn()} onLibrary={jest.fn()} onFiles={jest.fn()} onLink={jest.fn()} />,
+      {
+        wrapper: SafeArea,
+      },
+    );
     expect(screen.queryByText("New canvas")).toBeNull();
     expect(screen.getByText("Upload files")).toBeTruthy();
   });

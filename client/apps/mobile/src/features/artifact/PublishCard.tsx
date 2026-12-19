@@ -72,7 +72,13 @@ export function PublishCard(props: { req: PublishRequest; session?: Session; onD
       <View style={styles.actions}>
         <CardButton testID="publish-deny" label="Don't allow" onPress={() => void decide("deny")} disabled={busy} />
         <View style={styles.fill}>
-          <CardButton testID="publish-allow" label={person ? "Allow sending" : "Allow publishing"} primary onPress={() => void decide("allow")} busy={busy} />
+          <CardButton
+            testID="publish-allow"
+            label={person ? "Allow sending" : "Allow publishing"}
+            primary
+            onPress={() => void decide("allow")}
+            busy={busy}
+          />
         </View>
       </View>
     </View>

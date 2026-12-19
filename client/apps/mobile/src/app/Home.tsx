@@ -128,6 +128,8 @@ export function Home(props: {
         onClose={() => setSheet(null)}
         appearance={shell.appearance}
         onAppearance={shell.setAppearance}
+        look={shell.look}
+        onLook={shell.setLook}
         onSettings={() => nav({ type: "push", screen: { name: "settings" } })}
         onSources={() => nav({ type: "push", screen: { name: "sources" } })}
       />
