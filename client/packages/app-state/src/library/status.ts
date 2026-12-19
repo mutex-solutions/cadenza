@@ -10,8 +10,8 @@ export interface RowStatus {
   text: string;
   /** True when it waits for you (shown in the accent colour, counted in Needs you). */
   needsYou: boolean;
-  /** ask: a question or approval; read: an access request; plain: nothing waits. */
-  tone: "ask" | "read" | "plain";
+  /** ask: a question or approval; read: an access request; done: approved; plain: nothing waits. */
+  tone: "ask" | "read" | "done" | "plain";
 }
 
 /** Options for rowStatus. */
@@ -39,12 +39,31 @@ export function rowStatus(item: LibraryItem, opts: RowStatusOptions): RowStatus 
     const who = opts.agentOfSession?.(req.session_id);
     return { text: who ? `${agentLabel(who)} wants to read` : "An agent wants to read", needsYou: true, tone: "read" };
   }
-  return { text: agentAtWork(item) ? statusLabel(item.status) : "", needsYou: false, tone: "plain" };
+  // Only states worth a glance: "Working" on every open row says nothing (the mock shows the time alone).
+  const quiet = item.status === "active" || !agentAtWork(item);
+  return { text: quiet ? "" : statusLabel(item.status), needsYou: false, tone: item.status === "approved" ? "done" : "plain" };
 }
 
-/** kindText is the "what it is" line: how many rounds it has. */
+/** The file type an upload's name ends with, as the mock shows it: "CSV", "PDF". */
+function fileType(title: string): string {
+  const dot = title.lastIndexOf(".");
+  const ext = dot > 0 ? title.slice(dot + 1) : "";
+  return /^[A-Za-z0-9]{1,8}$/.test(ext) ? ext.toUpperCase() : "File";
+}
+
+/**
+ * kindText is the "what it is" line under a row's title, from the artifact's
+ * kind (the mock's tempo line): "CSV", "Canvas · version 3", "2 rounds".
+ */
 export function kindText(item: LibraryItem): string {
+  if (item.kind === "upload") return item.posts > 1 ? `${fileType(item.title)} · version ${item.posts}` : fileType(item.title);
+  if (item.kind === "canvas") return item.unpublished || item.posts < 1 ? "Canvas · unpublished" : `Canvas · version ${item.posts}`;
   return item.posts > 1 ? `${item.posts} rounds` : "1 round";
+}
+
+/** The short type label on a row's thumbnail: an upload's file type, "" for posts and canvases (drawn as text). */
+export function thumbLabel(item: LibraryItem): string {
+  return item.kind === "upload" ? fileType(item.title) : "";
 }
 
 /** rowAccessibleLabel reads a row as "title, what it is, status, 2 h ago", without decoration. */

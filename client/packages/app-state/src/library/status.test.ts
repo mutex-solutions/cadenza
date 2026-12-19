@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AccessRequest } from "@cadenza/app-transport/api";
 import { libItem } from "../test/library.ts";
-import { kindText, rowAccessibleLabel, rowStatus, type RowStatus } from "./status.ts";
+import { kindText, rowAccessibleLabel, rowStatus, thumbLabel, type RowStatus } from "./status.ts";
 
 const req = (artifact: string, status = "open"): AccessRequest => ({
   id: "r1",
@@ -27,10 +27,11 @@ describe("rowStatus", () => {
     ["approval, short", { status: "ready", needs_you: true }, false, undefined, { text: "Wants your OK", needsYou: true, tone: "ask" }],
     ["ready, not asked", { status: "ready" }, true, undefined, { text: "Ready to review", needsYou: false, tone: "plain" }],
     ["access request", {}, false, [req("a1")], { text: "Codex wants to read", needsYou: true, tone: "read" }],
-    ["decided request", {}, false, [req("a1", "allowed")], { text: "Working", needsYou: false, tone: "plain" }],
-    ["other artifact's request", {}, false, [req("a2")], { text: "Working", needsYou: false, tone: "plain" }],
+    ["decided request: open rows say nothing", {}, false, [req("a1", "allowed")], { text: "", needsYou: false, tone: "plain" }],
+    ["other artifact's request", {}, false, [req("a2")], { text: "", needsYou: false, tone: "plain" }],
+    ["approved", { status: "approved" }, false, undefined, { text: "Approved", needsYou: false, tone: "done" }],
     ["your own upload", { author: "yours" }, false, undefined, { text: "", needsYou: false, tone: "plain" }],
-    ["your own, approved", { author: "yours", status: "approved" }, false, undefined, { text: "Approved", needsYou: false, tone: "plain" }],
+    ["your own, approved", { author: "yours", status: "approved" }, false, undefined, { text: "Approved", needsYou: false, tone: "done" }],
   ])("%s", (_name, over, showAgent, reqs, want) => {
     expect(
       rowStatus(libItem("a1", over), { showAgent, accessRequests: reqs, agentOfSession: (s) => (s === "s9" ? "codex" : undefined) }),
@@ -48,6 +49,17 @@ describe("kindText and rowAccessibleLabel", () => {
     [3, "3 rounds"],
   ])("%d posts → %s", (posts, want) => {
     expect(kindText(libItem("a", { posts }))).toBe(want);
+  });
+  it.each<[string, Parameters<typeof libItem>[1], string, string]>([
+    ["an upload says its file type, never rounds", { kind: "upload", title: "refunds-q4.csv", posts: 1 }, "CSV", "CSV"],
+    ["a replaced upload says its version", { kind: "upload", title: "brand-guide.pdf", posts: 2 }, "PDF · version 2", "PDF"],
+    ["an upload with no extension", { kind: "upload", title: "notes", posts: 1 }, "File", "File"],
+    ["a canvas says its version", { kind: "canvas", title: "Checkout copy rules", posts: 3 }, "Canvas · version 3", ""],
+    ["a canvas taken back", { kind: "canvas", title: "Rules", posts: 3, unpublished: true }, "Canvas · unpublished", ""],
+    ["a post", { kind: "post", posts: 2 }, "2 rounds", ""],
+  ])("%s", (_name, over, kind, thumb) => {
+    expect(kindText(libItem("a", over))).toBe(kind);
+    expect(thumbLabel(libItem("a", over))).toBe(thumb);
   });
   it.each<[number, string]>([
     [1_000, "Artifact a, 1 round, Working, now"],

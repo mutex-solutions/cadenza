@@ -48,6 +48,18 @@ describe("ShareRequestCard", () => {
     }
   });
 
+  it("offers Always accept by the sender's first name, as the mock does", async () => {
+    await render(<ShareRequestCard item={item} actions={actions()} />);
+    expect(screen.getByText("Always accept from Alex")).toBeTruthy();
+  });
+
+  it("tells its sheet it is done after an answer", async () => {
+    const onDone = jest.fn();
+    await render(<ShareRequestCard item={item} actions={actions()} onDone={onDone} />);
+    await fireEvent.press(screen.getByRole("button", { name: "Decline" }));
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+  });
+
   it("shows a failed answer and flags a look-alike sender", async () => {
     const a = actions({ decide: jest.fn(async () => Promise.reject(new Error("server down"))) });
     await render(<ShareRequestCard item={{ ...item, from: { ...item.from, looks_like: "alex.le" } }} actions={a} sourceName="Work" />);

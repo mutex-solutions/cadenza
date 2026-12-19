@@ -3,8 +3,8 @@ import { S } from "@cadenza/strings";
 import { MONO, useTheme } from "../../theme";
 
 /**
- * The library's title with the count beside it, `Library 12`, and no
- * summary line (plan §5.1). The app bar above it holds + and ⋯.
+ * The library's title with the count beside it, `Library 12` (the mock's
+ * `.lt`). The app bar above it holds + and ⋯.
  */
 export function LibraryHeader(props: { total: number; needsYou: number; compact?: boolean }) {
   const { colors } = useTheme();
@@ -18,9 +18,9 @@ export function LibraryHeader(props: { total: number; needsYou: number; compact?
 }
 
 const styles = StyleSheet.create({
-  wrap: { flexDirection: "row", alignItems: "baseline", gap: 8, paddingHorizontal: 14, paddingTop: 8, paddingBottom: 10 },
-  compact: { paddingTop: 4, paddingBottom: 4 },
-  title: { fontFamily: MONO, fontSize: 28, fontWeight: "700", letterSpacing: -0.8 },
-  small: { fontFamily: MONO, fontSize: 17, fontWeight: "700" },
-  count: { fontFamily: MONO, fontSize: 14 },
+  wrap: { flexDirection: "row", alignItems: "baseline", gap: 10, paddingHorizontal: 16, paddingTop: 4 },
+  compact: { paddingTop: 2 },
+  title: { fontFamily: MONO, fontSize: 28, lineHeight: 40, fontWeight: "700", letterSpacing: -0.84 },
+  small: { fontFamily: MONO, fontSize: 17, lineHeight: 28, fontWeight: "700" },
+  count: { fontFamily: MONO, fontSize: 15, fontWeight: "500" },
 });

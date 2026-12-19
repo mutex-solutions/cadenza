@@ -14,7 +14,8 @@ describe("AccountEmailSection", () => {
         <AccountEmailSection />
       </InSource>,
     );
-    expect(await screen.findByText(/Waiting for you to verify new@acme.dev/)).toBeTruthy();
+    expect(await screen.findByText("new@acme.dev")).toBeTruthy();
+    expect(screen.getByText(/Waiting for you to verify it/)).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Resend email" }));
     expect(await screen.findByText("Verification email sent. Check your inbox.")).toBeTruthy();
     expect(f.call).toHaveBeenCalledWith("email-verify-resend");

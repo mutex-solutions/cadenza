@@ -7,6 +7,7 @@ import { Message } from "../../ui/Message";
 import { TextLink } from "../../ui/TextLink";
 import { CardButton } from "../artifact/CardButton";
 import { StepScreen } from "./StepScreen";
+import { TermsLine } from "./TermsLine";
 
 /** A code the server emailed: the attempt it is for, and when it may be sent again. */
 export interface CodeSent {
@@ -37,6 +38,10 @@ function useSecondsUntil(until: number): number {
  */
 export function EmailCodeStep(props: {
   host: string;
+  /** The heading when it isn't the usual one, e.g. "Sign in or create an account". */
+  title?: string;
+  /** Open sign-up with terms: continuing accepts them. */
+  terms?: { version: string; url: string };
   busy: boolean;
   error?: string;
   /** Resolves null when the code step can't go on (the screen moves elsewhere). */
@@ -69,7 +74,7 @@ export function EmailCodeStep(props: {
 
   if (!sent) {
     return (
-      <StepScreen title={S.onboarding.emailTitle} onBack={props.onBack} note={S.onboarding.emailNote(props.host)}>
+      <StepScreen title={props.title ?? S.onboarding.emailTitle} onBack={props.onBack} note={S.onboarding.emailNote(props.host)}>
         <Field
           testID="code-email"
           label={S.onboarding.email}
@@ -82,6 +87,7 @@ export function EmailCodeStep(props: {
           onSubmitEditing={() => void send()}
           error={sendError}
         />
+        {props.terms ? <TermsLine url={props.terms.url} /> : null}
         <CardButton testID="send-code" label={S.onboarding.sendCode} primary busy={sending} onPress={() => void send()} />
       </StepScreen>
     );

@@ -2,10 +2,12 @@ import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { GROUP_OPTIONS, looksLikeLink, type GroupBy } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { MONO, useTheme } from "../../theme";
+import { Icon } from "../../ui/Icon";
 
 /**
- * The one search box (plan §5.1) with Group by beside it. Pasting a link
- * offers to open it (R46); the app never reads the clipboard on its own.
+ * The one search box (the mock's `.search-in`) with Group by beside it.
+ * Pasting a link offers to open it (R46); the app never reads the clipboard
+ * on its own.
  */
 export function SearchBox(props: {
   value: string;
@@ -20,26 +22,35 @@ export function SearchBox(props: {
   return (
     <View style={styles.wrap}>
       <View style={styles.line}>
-        <TextInput
-          testID="search"
-          value={props.value}
-          onChangeText={props.onChange}
-          placeholder={S.library.search}
-          placeholderTextColor={colors.muted}
-          accessibilityLabel={S.library.search}
-          autoCapitalize="none"
-          autoCorrect={false}
-          returnKeyType="search"
-          onSubmitEditing={() => link && props.onOpenLink(props.value)}
-          style={[styles.input, { color: colors.text, borderColor: colors.line, backgroundColor: colors.sheet }]}
-        />
+        <View style={[styles.box, { borderColor: colors.lineStrong, backgroundColor: colors.sheet }]}>
+          <Icon name="search" size={20} color={colors.muted} />
+          <TextInput
+            testID="search"
+            value={props.value}
+            onChangeText={props.onChange}
+            placeholder={S.library.search}
+            placeholderTextColor={colors.muted}
+            accessibilityLabel={S.library.search}
+            autoCapitalize="none"
+            autoCorrect={false}
+            returnKeyType="search"
+            clearButtonMode="while-editing"
+            selectionColor={colors.accent}
+            onSubmitEditing={() => link && props.onOpenLink(props.value)}
+            style={[styles.input, { color: colors.text }]}
+          />
+        </View>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`${S.library.groupBy}: ${group}`}
           onPress={props.onGroup}
-          style={({ pressed }) => [styles.group, { borderColor: colors.line, backgroundColor: pressed ? colors.surface : colors.sheet }]}
+          style={({ pressed }) => [
+            styles.group,
+            { borderColor: colors.lineStrong, backgroundColor: pressed ? colors.surface : colors.sheet },
+          ]}
         >
-          <Text style={[styles.groupText, { color: colors.text }]}>≡ {group}</Text>
+          <Icon name="sort" size={18} color={colors.text} />
+          <Text style={[styles.groupText, { color: colors.text }]}>{group}</Text>
         </Pressable>
       </View>
       {link ? (
@@ -57,10 +68,11 @@ export function SearchBox(props: {
 }
 
 const styles = StyleSheet.create({
-  wrap: { paddingHorizontal: 14, gap: 6 },
-  line: { flexDirection: "row", gap: 6 },
-  input: { flex: 1, minHeight: 48, borderWidth: 1, borderRadius: 4, paddingHorizontal: 12, fontFamily: MONO, fontSize: 15 },
-  group: { minHeight: 48, borderWidth: 1, borderRadius: 4, paddingHorizontal: 12, justifyContent: "center" },
+  wrap: { paddingHorizontal: 16, paddingTop: 16 },
+  line: { flexDirection: "row", gap: 8 },
+  box: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10, height: 46, borderWidth: 1, borderRadius: 4, paddingHorizontal: 14 },
+  input: { flex: 1, height: 44, fontFamily: MONO, fontSize: 17, padding: 0 },
+  group: { flexDirection: "row", alignItems: "center", gap: 6, height: 46, borderWidth: 1, borderRadius: 8, paddingHorizontal: 12 },
   groupText: { fontFamily: MONO, fontSize: 13 },
   linkRow: { minHeight: 44, justifyContent: "center" },
   link: { fontFamily: MONO, fontSize: 14, fontWeight: "700" },

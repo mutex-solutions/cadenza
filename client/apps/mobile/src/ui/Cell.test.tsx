@@ -1,0 +1,45 @@
+import { describe, expect, it, jest } from "@jest/globals";
+import { Text } from "react-native";
+import { fireEvent, render, screen } from "@testing-library/react-native";
+import { Cell } from "./Cell";
+import { CellGroup } from "./CellGroup";
+
+describe("Cell and CellGroup", () => {
+  it("reads a pressable cell with its line under it, and calls onPress", async () => {
+    const onPress = jest.fn();
+    await render(<Cell title="Security log" sub="Sign-ins and changes" chevron onPress={onPress} />);
+    await fireEvent.press(screen.getByRole("button", { name: "Security log, Sign-ins and changes" }));
+    expect(onPress).toHaveBeenCalledTimes(1);
+  });
+  it("is plain text without onPress, with whatever is on its right", async () => {
+    await render(<Cell title="Version" sub="0.2.7" right={<Text>right</Text>} />);
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.getByText("right")).toBeTruthy();
+  });
+  it("reads a radio cell's state", async () => {
+    await render(<Cell title="Same machine" role="radio" checked onPress={() => undefined} />);
+    expect(screen.getByRole("radio", { name: "Same machine" }).props.accessibilityState).toEqual({ checked: true, disabled: false });
+  });
+  it("draws the add and danger tones", async () => {
+    await render(
+      <CellGroup>
+        <Cell title="Pair a machine" icon="plus" tone="add" onPress={() => undefined} />
+        <Cell title="Delete account" tone="danger" onPress={() => undefined} />
+      </CellGroup>,
+    );
+    expect(screen.getByText("Pair a machine")).toHaveStyle({ color: "#4C30DB", fontWeight: "600" });
+    expect(screen.getByText("Delete account")).toHaveStyle({ color: "#B3261E" });
+  });
+  it("skips empty children in a group", async () => {
+    const hidden = false;
+    await render(
+      <CellGroup testID="g">
+        <Cell title="One" />
+        {hidden && <Cell title="Two" />}
+        <Cell title="Three" />
+      </CellGroup>,
+    );
+    expect(screen.queryByText("Two")).toBeNull();
+    expect(screen.getByText("Three")).toBeTruthy();
+  });
+});

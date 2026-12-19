@@ -5,6 +5,8 @@ import { S } from "@cadenza/strings";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
+import { CellGroup } from "../../ui/CellGroup";
+import { Icon } from "../../ui/Icon";
 import { IconButton } from "../../ui/IconButton";
 import { Sheet } from "../../ui/Sheet";
 import { SheetItem } from "../../ui/SheetItem";
@@ -20,6 +22,8 @@ export function ArtifactBar(props: {
   onBack: () => void;
   sidebar?: { shown: boolean; toggle: () => void; needsYou: number };
   onReply: () => void;
+  /** Share (UP-11): send to a person, publish a public copy, or copy the link. */
+  onShare?: () => void;
   onChanged: () => void;
 }) {
   const { colors } = useTheme();
@@ -43,10 +47,10 @@ export function ArtifactBar(props: {
     }
   }
   return (
-    <View style={[styles.bar, { borderBottomColor: colors.line }]}>
+    <View style={styles.bar}>
       {props.sidebar ? (
         <IconButton
-          glyph="▤"
+          icon="panel"
           label={props.sidebar.shown ? "Hide the sidebar" : "Show the library"}
           badge={props.sidebar.needsYou}
           onPress={props.sidebar.toggle}
@@ -57,30 +61,37 @@ export function ArtifactBar(props: {
           accessibilityRole="button"
           accessibilityLabel="Back to the library"
           onPress={props.onBack}
-          style={styles.back}
+          style={({ pressed }) => [styles.back, { transform: [{ scale: pressed ? 0.96 : 1 }] }]}
         >
-          <Text style={[styles.backText, { color: colors.text }]}>‹ Library</Text>
+          <Icon name="back" size={26} color={colors.text} />
+          <Text style={[styles.backText, { color: colors.text }]}>Library</Text>
         </Pressable>
       )}
       <View style={styles.fill} />
-      <IconButton glyph="⋯" label="More" onPress={() => setMenu(true)} testID="artifact-more" />
+      <IconButton icon="dots" label="More" onPress={() => setMenu(true)} testID="artifact-more" />
       <Sheet visible={menu && !!t} title={t?.title || "Untitled"} onClose={() => setMenu(false)}>
-        <SheetItem label={S.menu.reply} onPress={run(props.onReply)} />
-        <SheetItem label="Who can read this" onPress={run(() => t && setAccess(t.id))} />
-        <SheetItem
-          label="Star"
-          hint="Keep it at the top"
-          onPress={run(() => t && void sources.library.star(sourceId, t.id, true).then(() => toast("Starred")))}
-        />
-        <SheetItem
-          label="Copy id for agents"
-          hint={t ? `cadenza open ${t.id}` : undefined}
-          onPress={run(() => t && void Clipboard.setStringAsync(`cadenza open ${t.id}`).then(() => toast("Copied")))}
-        />
-        <SheetItem
-          label={t?.status === "archived" ? "Reopen" : "Archive"}
-          onPress={run(() => void setStatus(t?.status === "archived" ? "active" : "archived"))}
-        />
+        <CellGroup>
+          <SheetItem icon="pen" label={S.menu.reply} onPress={run(props.onReply)} />
+          {props.onShare ? <SheetItem icon="share" label="Share" testID="menu-share" onPress={run(props.onShare)} /> : null}
+          <SheetItem icon="lock" label="Who can read this" onPress={run(() => t && setAccess(t.id))} />
+          <SheetItem
+            icon="star"
+            label="Star"
+            hint="Keep it at the top"
+            onPress={run(() => t && void sources.library.star(sourceId, t.id, true).then(() => toast("Starred")))}
+          />
+          <SheetItem
+            icon="copy"
+            label="Copy id for agents"
+            hint={t ? `cadenza open ${t.id}` : undefined}
+            onPress={run(() => t && void Clipboard.setStringAsync(`cadenza open ${t.id}`).then(() => toast("Copied")))}
+          />
+          <SheetItem
+            icon="dl"
+            label={t?.status === "archived" ? "Reopen" : "Archive"}
+            onPress={run(() => void setStatus(t?.status === "archived" ? "active" : "archived"))}
+          />
+        </CellGroup>
       </Sheet>
       <AccessSheet id={access} onClose={() => setAccess(null)} />
     </View>
@@ -88,8 +99,8 @@ export function ArtifactBar(props: {
 }
 
 const styles = StyleSheet.create({
-  bar: { flexDirection: "row", alignItems: "center", minHeight: 52, paddingHorizontal: 4, borderBottomWidth: StyleSheet.hairlineWidth },
-  back: { minHeight: 48, justifyContent: "center", paddingHorizontal: 10 },
-  backText: { fontFamily: MONO, fontSize: 15 },
+  bar: { flexDirection: "row", alignItems: "center", height: 48, paddingHorizontal: 8, gap: 4 },
+  back: { flexDirection: "row", alignItems: "center", gap: 2, height: 44, paddingLeft: 2, paddingRight: 10, borderRadius: 22 },
+  backText: { fontFamily: MONO, fontSize: 16 },
   fill: { flex: 1 },
 });

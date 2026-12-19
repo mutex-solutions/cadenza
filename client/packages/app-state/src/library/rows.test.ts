@@ -56,13 +56,13 @@ describe("libraryRows with one source", () => {
         "## Yours — canvases and uploads you added",
         "y1 +agent",
         "## vm0 — online · 2 sessions",
-        "> Claude Code shop-web 2 h",
+        "> Claude Code shop-web 2h",
         "a1",
         "a3",
-        "> Codex infra 1 h",
+        "> Codex infra 1h",
         "a2",
         "## build-1 — offline · seen 3 h ago · 1 session",
-        "> Claude Code shop-web 10 h",
+        "> Claude Code shop-web 9h",
         "b1",
         "## Shared with you",
         "sh1 +agent",
@@ -107,11 +107,11 @@ describe("libraryRows with several sources", () => {
       "x1 +agent +source",
       "# Home — home.example · Local",
       "## vm0 — online · 1 session",
-      "> Claude Code shop-web 10 h",
+      "> Claude Code shop-web 9h",
       "a1",
       "# Mutex — cadenza.mutex.solutions · Hosted · 1 needs you",
       "## vm0 — online · 1 session",
-      "> Claude Code shop-web 10 h",
+      "> Claude Code shop-web 9h",
       "x2",
     ]);
   });
@@ -131,8 +131,19 @@ describe("bandDetail", () => {
     [{ items: [libItem("a")] }, "home.example · Local"],
     [{ items: [libItem("a", { needs_you: true }), libItem("b", { needs_you: true })] }, "home.example · Local · 2 need you"],
     [{ reachable: false, staleFor: "2 h" }, "home.example · can't reach it · showing 2 h old"],
+    [{ reachable: false }, "home.example · can't reach it · showing what was saved"],
     [{ signedIn: false }, "home.example · Signed out"],
   ])("%o → %s", (over, want) => {
     expect(bandDetail(lib("home", [], over))).toBe(want);
+  });
+  it("says the address once when the source is named after it", () => {
+    const src = { id: "ip", name: "192.168.1.5", host: "192.168.1.5:8790", mode: "Public" };
+    expect(bandDetail({ ...lib("ip", []), source: src })).toBe(":8790 · Public · nothing yet");
+    expect(bandDetail({ ...lib("ip", []), source: { ...src, host: "192.168.1.5" } })).toBe("Public · nothing yet");
+  });
+  it("names a session's repo by its short name and the session by its short id", () => {
+    const item = libItem("a1", { repo: "https://github.com/acme/shop-web.git", session_id: "ses_3f2a9b" });
+    const s = libraryRows([lib("home", [item])], "machine", { now: NOW }).find((r) => r.kind === "session");
+    expect(s).toMatchObject({ repo: "shop-web", short: "3f2a", agentId: "claude-code", agent: "Claude Code" });
   });
 });

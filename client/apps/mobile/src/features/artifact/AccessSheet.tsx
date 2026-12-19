@@ -4,6 +4,7 @@ import type { ArtifactAccess, Machine } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
 import { Sheet } from "../../ui/Sheet";
+import { CellGroup } from "../../ui/CellGroup";
 import { SheetItem } from "../../ui/SheetItem";
 import { MONO, useTheme } from "../../theme";
 
@@ -52,8 +53,9 @@ export function AccessSheet(props: { id: string | null; onClose: () => void }) {
     <Sheet visible={props.id !== null} title="Who can read this" onClose={props.onClose} testID="access-sheet">
       {error ? <Text style={[styles.note, { color: colors.danger }]}>{error}</Text> : null}
       {!a ? <Text style={[styles.note, { color: colors.muted }]}>Loading…</Text> : null}
-      {a
-        ? RULES.map((r) => (
+      {a ? (
+        <CellGroup>
+          {RULES.map((r) => (
             <SheetItem
               key={r.rule}
               kind="radio"
@@ -62,10 +64,8 @@ export function AccessSheet(props: { id: string | null; onClose: () => void }) {
               checked={a.rule === r.rule}
               onPress={() => void set(r.rule)}
             />
-          ))
-        : null}
-      {a
-        ? machines.map((m) => (
+          ))}
+          {machines.map((m) => (
             <SheetItem
               key={m.id}
               kind="radio"
@@ -73,15 +73,18 @@ export function AccessSheet(props: { id: string | null; onClose: () => void }) {
               checked={a.rule === "machine" && a.machine_id === m.id}
               onPress={() => void set("machine", m.id)}
             />
-          ))
-        : null}
+          ))}
+        </CellGroup>
+      ) : null}
       {a ? (
-        <SheetItem
-          kind="switch"
-          label="Hide from agents' lists"
-          checked={a.hidden}
-          onPress={() => void set(a.rule, a.machine_id, !a.hidden)}
-        />
+        <CellGroup>
+          <SheetItem
+            kind="switch"
+            label="Hide from agents' lists"
+            checked={a.hidden}
+            onPress={() => void set(a.rule, a.machine_id, !a.hidden)}
+          />
+        </CellGroup>
       ) : null}
       {a && a.grants.length ? (
         <Text style={[styles.note, { color: colors.muted }]}>
@@ -94,5 +97,5 @@ export function AccessSheet(props: { id: string | null; onClose: () => void }) {
 }
 
 const styles = StyleSheet.create({
-  note: { fontFamily: MONO, fontSize: 13, padding: 8 },
+  note: { fontFamily: MONO, fontSize: 13, lineHeight: 19 },
 });

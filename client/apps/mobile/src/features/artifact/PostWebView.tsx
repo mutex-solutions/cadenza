@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Linking, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Linking, StyleSheet, View } from "react-native";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import type { ShouldStartLoadRequest } from "react-native-webview/lib/WebViewTypes";
 import type { Spot } from "@cadenza/app-transport/api";
 import { fromHost, jsCall, type HostMarker, type HostPost } from "../../lib/bridge";
 import { newBridgeKey } from "../../native/bridgeKey";
 import { buildHostHtml } from "../../lib/hostHtml";
-import { htmlToText } from "../../lib/text";
 import { useTheme } from "../../theme";
 
 // The package's class defaults its extra props to `undefined`, which makes
@@ -32,16 +31,39 @@ function isHostLoad(url: string, serverUrl: string): boolean {
 }
 
 /**
- * Shows posts with the shared viewer. The WebView is created after the first
- * frame so the screen appears at once; until then post titles show natively.
+ * Shows posts with the shared viewer, as tall as its content: the screen's
+ * own scroll view scrolls it with the header and the cards above it, so
+ * nothing is pinned over the body (UP-1). The WebView is created after the
+ * first frame so the screen appears at once.
  */
 export function PostWebView(props: Props) {
   const { colors, scheme } = useTheme();
   const web = useRef<Web>(null);
   const [mounted, setMounted] = useState(false);
   const [ready, setReady] = useState(false);
+  const [height, setHeight] = useState(0);
   const key = useMemo(newBridgeKey, []);
-  const html = useMemo(() => buildHostHtml({ serverUrl: props.serverUrl, theme: scheme, key }), [props.serverUrl, scheme, key]);
+  const html = useMemo(
+    () =>
+      buildHostHtml({
+        serverUrl: props.serverUrl,
+        theme: scheme,
+        key,
+        colors: {
+          bg: colors.bg,
+          surface: colors.sheet2,
+          line: colors.line,
+          text: colors.text,
+          text2: colors.text2,
+          muted: colors.muted,
+          accent: colors.accent,
+          good: colors.good,
+          bad: colors.danger,
+          warn: colors.warn,
+        },
+      }),
+    [props.serverUrl, scheme, key, colors],
+  );
 
   useEffect(() => {
     // Wait for the first frame to be drawn, then create the WebView.
@@ -83,6 +105,9 @@ export function PostWebView(props: Props) {
       case "marker":
         props.onMarker?.(m.id);
         break;
+      case "height":
+        setHeight(m.px);
+        break;
       case "error":
         break;
     }
@@ -96,22 +121,13 @@ export function PostWebView(props: Props) {
   }
 
   return (
-    <View style={{ flex: 1 }}>
-      {!ready ? (
-        <ScrollView style={StyleSheet.absoluteFill} contentContainerStyle={{ padding: 12 }}>
-          {props.posts.map((p) => (
-            <View key={p.id} style={{ marginBottom: 20 }}>
-              <Text style={{ color: colors.text, fontSize: 18, fontWeight: "700" }}>{p.title}</Text>
-              {p.summary_html ? <Text style={{ color: colors.muted, marginTop: 4 }}>{htmlToText(p.summary_html)}</Text> : null}
-              <Text style={{ color: colors.muted, marginTop: 8 }}>Loading…</Text>
-            </View>
-          ))}
-        </ScrollView>
-      ) : null}
+    <View testID="post-view" style={{ height: Math.max(height, ready ? 1 : 160), backgroundColor: colors.bg }}>
+      {!ready ? <ActivityIndicator style={StyleSheet.absoluteFill} color={colors.muted} /> : null}
       {mounted ? (
         <Web
           ref={web}
           style={{ flex: 1, backgroundColor: colors.bg, opacity: ready ? 1 : 0 }}
+          scrollEnabled={false}
           source={{ html, baseUrl: props.serverUrl }}
           originWhitelist={[props.serverUrl, "about:*"]}
           onMessage={onMessage}

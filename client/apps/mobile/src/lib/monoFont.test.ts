@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import app from "../../app.json";
-import { MONO_FAMILY } from "./monoFont";
+import { MONO_FAMILY, SANS_FAMILY } from "./monoFont";
 
 interface FontPlugin {
   ios: { fonts: string[] };
@@ -13,17 +13,17 @@ function fontPlugin(): FontPlugin {
   return entry[1];
 }
 
-describe("bundled monospace", () => {
-  it("is embedded on Android under the family name the styles use, in the regular and bold weights", () => {
-    const [family] = fontPlugin().android.fonts;
-    expect(family!.fontFamily).toBe(MONO_FAMILY);
-    expect(family!.fontDefinitions.map((d) => d.weight)).toEqual([400, 700]);
+describe("bundled fonts", () => {
+  it("embeds Geist Mono and Geist on Android under the family names the styles use, in 400 to 700", () => {
+    const families = fontPlugin().android.fonts;
+    expect(families.map((f) => f.fontFamily)).toEqual([MONO_FAMILY, SANS_FAMILY]);
+    for (const f of families) expect(f.fontDefinitions.map((d) => d.weight)).toEqual([400, 500, 600, 700]);
   });
 
-  it("ships the same Geist Mono files on iOS, whose family name comes from the files themselves", () => {
+  it("ships the same files on iOS, whose family names come from the files themselves", () => {
     const plugin = fontPlugin();
-    const paths = plugin.android.fonts[0]!.fontDefinitions.map((d) => d.path);
+    const paths = plugin.android.fonts.flatMap((f) => f.fontDefinitions.map((d) => d.path));
     expect(plugin.ios.fonts).toEqual(paths);
-    expect(paths).toEqual(["./assets/fonts/GeistMono_400Regular.ttf", "./assets/fonts/GeistMono_700Bold.ttf"]);
+    expect(paths[0]).toBe("./assets/fonts/GeistMono_400Regular.ttf");
   });
 });

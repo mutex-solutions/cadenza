@@ -1,13 +1,15 @@
-import { Pressable, StyleSheet, Text, View } from "react-native";
-import { MONO, useTheme } from "../theme";
+import { Cell } from "./Cell";
+import type { IconName } from "./icons";
+import { Switch } from "./Switch";
 
 /**
- * One row in a sheet: a menu item, a radio option or a switch.
- * kind "radio" and "switch" read their state to screen readers.
+ * One row in a sheet's group: a menu item with its icon, a radio option (a
+ * check when chosen) or a switch. Put them in a CellGroup.
  */
 export function SheetItem(props: {
   label: string;
   hint?: string;
+  icon?: IconName;
   onPress: () => void;
   kind?: "item" | "radio" | "switch";
   checked?: boolean;
@@ -15,40 +17,36 @@ export function SheetItem(props: {
   disabled?: boolean;
   testID?: string;
 }) {
-  const { colors } = useTheme();
   const kind = props.kind ?? "item";
-  const role = kind === "radio" ? "radio" : kind === "switch" ? "switch" : "menuitem";
-  const mark = kind === "radio" ? (props.checked ? "●" : "○") : kind === "switch" ? (props.checked ? "[on]" : "[off]") : "";
+  if (kind === "switch") {
+    return (
+      <Cell
+        testID={props.testID}
+        title={props.label}
+        sub={props.hint}
+        icon={props.icon}
+        right={
+          <Switch
+            label={props.hint ? `${props.label}, ${props.hint}` : props.label}
+            value={!!props.checked}
+            disabled={props.disabled}
+            onChange={() => props.onPress()}
+          />
+        }
+      />
+    );
+  }
   return (
-    <Pressable
+    <Cell
       testID={props.testID}
-      accessibilityRole={role}
-      accessibilityLabel={props.hint ? `${props.label}, ${props.hint}` : props.label}
-      accessibilityState={{ checked: kind === "item" ? undefined : !!props.checked, disabled: !!props.disabled }}
+      title={props.label}
+      sub={props.hint}
+      icon={props.icon}
+      role={kind === "radio" ? "radio" : "menuitem"}
+      checked={kind === "radio" ? !!props.checked : undefined}
+      tone={props.danger ? "danger" : undefined}
       disabled={props.disabled}
       onPress={props.onPress}
-      style={({ pressed }) => [
-        styles.row,
-        { backgroundColor: pressed ? colors.surface : "transparent", opacity: props.disabled ? 0.5 : 1 },
-      ]}
-    >
-      <View style={styles.text}>
-        <Text style={[styles.label, { color: props.danger ? colors.danger : colors.text }]}>{props.label}</Text>
-        {props.hint ? <Text style={[styles.hint, { color: colors.muted }]}>{props.hint}</Text> : null}
-      </View>
-      {mark ? (
-        <Text style={[styles.mark, { color: props.checked ? colors.accentInk : colors.muted }]} importantForAccessibility="no">
-          {mark}
-        </Text>
-      ) : null}
-    </Pressable>
+    />
   );
 }
-
-const styles = StyleSheet.create({
-  row: { flexDirection: "row", alignItems: "center", minHeight: 48, paddingHorizontal: 8, borderRadius: 4, gap: 12 },
-  text: { flex: 1, paddingVertical: 8 },
-  label: { fontFamily: MONO, fontSize: 15 },
-  hint: { fontFamily: MONO, fontSize: 12, marginTop: 2 },
-  mark: { fontFamily: MONO, fontSize: 13 },
-});

@@ -34,7 +34,7 @@ export function WelcomeScreen(props: {
       <View style={styles.options}>
         <OptionCard
           testID="welcome-connect"
-          glyph="≡"
+          icon="server"
           title={S.onboarding.connect}
           hint={S.onboarding.connectHint}
           disabled={props.busy}
@@ -42,7 +42,7 @@ export function WelcomeScreen(props: {
         />
         <OptionCard
           testID="welcome-hosted"
-          glyph="⊕"
+          icon="globe"
           title={S.onboarding.hosted}
           hint={S.onboarding.hostedHint}
           busy={props.busy}

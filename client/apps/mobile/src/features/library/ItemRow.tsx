@@ -1,66 +1,110 @@
 import { memo } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { kindText, rowAccessibleLabel, rowStatus, timeAgo } from "@cadenza/app-state";
+import { kindText, rowAccessibleLabel, rowStatus, shortAgo } from "@cadenza/app-state";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { MONO, useTheme } from "../../theme";
+import { FermataIcon, Icon } from "../../ui/Icon";
+import { Thumb } from "./Thumb";
+
+/** Where a row sits in its group, for the group's rounded ends and the dashed lines between rows. */
+export interface RowPlace {
+  first: boolean;
+  last: boolean;
+}
 
 /**
- * One artifact in the library (plan §5.1): title, what it is, what it needs
- * or its status, and when; the source name where the heading doesn't say
- * it. Tap opens it; long-press opens its menu (§5.3).
+ * One artifact in the library (the mock's `.row` inside a `.group`): title,
+ * what it is (from its kind), what it needs in the accent with the fermata,
+ * and when; a thumbnail on the right. Tap opens it; long-press opens its menu.
  */
 export const ItemRow = memo(function ItemRow(props: {
   item: LibraryItem;
   showAgent: boolean;
   sourceName?: string;
   selected?: boolean;
+  place: RowPlace;
   now: number;
   onOpen: (item: LibraryItem) => void;
   onMenu: (item: LibraryItem) => void;
 }) {
   const { colors } = useTheme();
-  const { item } = props;
+  const { item, place } = props;
   const status = rowStatus(item, { showAgent: props.showAgent });
-  const when = [timeAgo(item.updated_at, props.now), props.sourceName].filter(Boolean).join(" · ");
+  const when = shortAgo(item.updated_at, props.now);
+  const flagColor = status.needsYou ? colors.accentInk : status.tone === "done" ? colors.good : colors.muted;
   return (
-    <Pressable
-      testID={`row-${item.id}`}
-      accessibilityRole="button"
-      accessibilityLabel={rowAccessibleLabel(item, status, props.now)}
-      accessibilityHint="Long-press for more"
-      accessibilityState={{ selected: !!props.selected }}
-      accessibilityActions={[{ name: "longpress", label: "More" }]}
-      onAccessibilityAction={(e) => e.nativeEvent.actionName === "longpress" && props.onMenu(item)}
-      onPress={() => props.onOpen(item)}
-      onLongPress={() => props.onMenu(item)}
-      style={({ pressed }) => [
-        styles.row,
-        { borderBottomColor: colors.line, backgroundColor: props.selected ? colors.accentSoft : pressed ? colors.surface : colors.sheet },
+    <View
+      style={[
+        styles.frame,
+        { borderColor: colors.lineStrong, backgroundColor: colors.sheet },
+        place.first && styles.top,
+        place.last && styles.bottom,
       ]}
     >
-      <View style={styles.text}>
-        <Text numberOfLines={2} style={[styles.title, { color: colors.text }]}>
-          {item.starred ? "★ " : ""}
-          {item.title || "Untitled"}
-        </Text>
-        <Text numberOfLines={1} style={[styles.kind, { color: colors.text2 }]}>
-          {kindText(item)}
-        </Text>
-        <Text numberOfLines={1} style={styles.meta}>
-          <Text style={{ color: status.needsYou ? colors.accentInk : colors.muted, fontWeight: status.needsYou ? "700" : "400" }}>
-            {status.text}
+      <Pressable
+        testID={`row-${item.id}`}
+        accessibilityRole="button"
+        accessibilityLabel={rowAccessibleLabel(item, status, props.now)}
+        accessibilityHint="Long-press for more"
+        accessibilityState={{ selected: !!props.selected }}
+        accessibilityActions={[{ name: "longpress", label: "More" }]}
+        onAccessibilityAction={(e) => e.nativeEvent.actionName === "longpress" && props.onMenu(item)}
+        onPress={() => props.onOpen(item)}
+        onLongPress={() => props.onMenu(item)}
+        delayLongPress={380}
+        style={({ pressed }) => [styles.row, { backgroundColor: props.selected || pressed ? colors.sheet2 : "transparent" }]}
+      >
+        {props.selected ? <View style={[styles.selBar, { backgroundColor: colors.ink }]} /> : null}
+        <View style={styles.text}>
+          <Text numberOfLines={2} style={[styles.title, { color: colors.text }]}>
+            {item.title || "Untitled"}
           </Text>
-          <Text style={{ color: colors.muted }}>{(status.text ? " " : "") + when}</Text>
-        </Text>
-      </View>
-    </Pressable>
+          <Text numberOfLines={1} style={[styles.kind, { color: colors.muted }]}>
+            {[kindText(item), props.sourceName].filter(Boolean).join(" · ")}
+          </Text>
+          <View style={styles.meta}>
+            {status.text ? (
+              <View style={styles.flag}>
+                {status.tone === "ask" ? <FermataIcon size={15} color={flagColor} /> : null}
+                {status.tone === "read" ? <Icon name="key" size={15} color={flagColor} /> : null}
+                {status.tone === "done" ? <Icon name="check" size={15} color={flagColor} strokeWidth={2.2} /> : null}
+                <Text numberOfLines={1} style={[styles.flagText, { color: flagColor }]}>
+                  {status.text}
+                </Text>
+              </View>
+            ) : null}
+            <Text style={[styles.when, { color: colors.muted }]}>{when}</Text>
+          </View>
+        </View>
+        <Thumb item={item} />
+      </Pressable>
+      {place.last ? null : <DashedLine color={colors.line} />}
+    </View>
   );
 });
 
+/** The dashed line between rows in the Terminal style (`.row::after`). */
+function DashedLine(props: { color: string }) {
+  return (
+    <View style={styles.dashClip}>
+      <View style={[styles.dash, { borderColor: props.color }]} />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  row: { paddingHorizontal: 14, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, minHeight: 72 },
-  text: { gap: 2 },
-  title: { fontFamily: MONO, fontSize: 15, fontWeight: "700" },
-  kind: { fontFamily: MONO, fontSize: 13 },
-  meta: { fontFamily: MONO, fontSize: 13 },
+  frame: { marginHorizontal: 16, borderLeftWidth: 1, borderRightWidth: 1, overflow: "hidden" },
+  top: { borderTopWidth: 1, borderTopLeftRadius: 4, borderTopRightRadius: 4 },
+  bottom: { borderBottomWidth: 1, borderBottomLeftRadius: 4, borderBottomRightRadius: 4 },
+  row: { flexDirection: "row", alignItems: "center", gap: 14, padding: 14 },
+  selBar: { position: "absolute", left: 0, top: 10, bottom: 10, width: 3, borderTopRightRadius: 3, borderBottomRightRadius: 3 },
+  text: { flex: 1, minWidth: 0 },
+  title: { fontFamily: MONO, fontSize: 14.5, lineHeight: 21, fontWeight: "600" },
+  kind: { fontFamily: MONO, fontSize: 13, lineHeight: 20 },
+  meta: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 10, rowGap: 2, marginTop: 3 },
+  flag: { flexDirection: "row", alignItems: "center", gap: 5, flexShrink: 1 },
+  flagText: { fontFamily: MONO, fontSize: 13, lineHeight: 18, fontWeight: "600", flexShrink: 1 },
+  when: { fontFamily: MONO, fontSize: 12, lineHeight: 16 },
+  dashClip: { height: 1, overflow: "hidden", marginLeft: 14 },
+  dash: { height: 2, borderWidth: 1, borderStyle: "dashed" },
 });

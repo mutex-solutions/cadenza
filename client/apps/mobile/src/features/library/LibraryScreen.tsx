@@ -1,14 +1,18 @@
 import { useCallback, useState } from "react";
 import { FlatList, RefreshControl, StyleSheet, Text, View } from "react-native";
-import { sourceEmptyText, isFiltering, type LibraryFilter, type LibraryRow } from "@cadenza/app-state";
+import type { LibraryFilter, LibraryRow } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
-import type { LibraryItem } from "@cadenza/app-transport/api";
+import type { LibraryItem, SharedItem } from "@cadenza/app-transport/api";
 import { useLibrary, useShell } from "../../app/shell";
 import { MONO, useTheme } from "../../theme";
+import { Icon } from "../../ui/Icon";
+import { Sheet } from "../../ui/Sheet";
+import { EmptyState } from "./EmptyState";
 import { FilterLine } from "./FilterLine";
 import { FilterSheet } from "./FilterSheet";
 import { GroupSheet } from "./GroupSheet";
-import { ItemRow } from "./ItemRow";
+import { ItemRow, type RowPlace } from "./ItemRow";
+import { emptyMessage } from "./libraryEmpty";
 import { LibraryHeader } from "./LibraryHeader";
 import { NoSources } from "./NoSources";
 import { PullStatus } from "./PullStatus";
@@ -16,6 +20,7 @@ import { RowHeading } from "./RowHeading";
 import { RowMenuSheet, type RowMenuActions } from "./RowMenuSheet";
 import { SearchBox } from "./SearchBox";
 import { ShareRequestCard } from "./ShareRequestCard";
+import { ShareRequestRow } from "./ShareRequestRow";
 import { useGroupByPref } from "./useGroupByPref";
 import { useLibraryView } from "./useLibraryView";
 import { useShareRequests } from "./useShareRequests";
@@ -47,9 +52,10 @@ export function LibraryScreen(props: LibraryScreenProps) {
   const setFilter = useCallback((f: LibraryFilter) => void sources.library.setFilter(f), [sources.library]);
   const view = useLibraryView(state, groupBy, setFilter);
   const shares = useShareRequests();
+  const [shareOpen, setShareOpen] = useState<{ sourceId: string; item: SharedItem; sourceName: string } | null>(null);
 
   const renderRow = useCallback(
-    ({ item: r }: { item: LibraryRow }) => {
+    ({ item: r, index }: { item: LibraryRow; index: number }) => {
       if (r.kind !== "item") return <RowHeading row={r} onSignIn={props.onSignIn} />;
       const name = r.showSource ? state.libs.find((l) => l.source.id === r.sourceId)?.source.name : undefined;
       const sel = props.selected?.source === r.sourceId && props.selected.id === r.item.id;
@@ -59,16 +65,18 @@ export function LibraryScreen(props: LibraryScreenProps) {
           showAgent={r.showAgent}
           sourceName={name}
           selected={sel}
+          place={placeOf(view.rows, index)}
           now={view.now}
           onOpen={(it) => (it.author === "shared" && it.shared_url ? props.onOpenLink(it.shared_url) : props.onOpen(r.sourceId, it.id))}
           onMenu={(it) => setMenuItem({ source: r.sourceId, item: it })}
         />
       );
     },
-    [props, state.libs, view.now],
+    [props, state.libs, view.now, view.rows],
   );
 
-  const empty = isFiltering(state.filter) ? sourceEmptyText(state.filter, view.names) : S.library.empty;
+  const empty = emptyMessage(state.libs, state.filter, view.names);
+  const offline = state.libs.filter((l) => l.signedIn && !l.reachable);
   const src = menuItem?.source ?? "";
   const actions: RowMenuActions = {
     copyLink: (it) => props.menu.copyLink(src, it.id),
@@ -107,14 +115,31 @@ export function LibraryScreen(props: LibraryScreenProps) {
               onChange={setFilter}
               onOpenFilter={() => setSheet("filter")}
             />
-            {state.error ? <Text style={[styles.note, { color: colors.danger }]}>{state.error}</Text> : null}
+            {/* An unreachable source says so once: in the empty state, or the quiet line below (UP-16). */}
+            {state.error && !offline.length && empty.tone !== "offline" ? (
+              <Text style={[styles.note, { color: colors.danger }]}>{state.error}</Text>
+            ) : null}
+            {/* Offline with saved rows still shown: one quiet line (an empty library says it instead). */}
+            {offline.length && view.rows.length ? (
+              <Text testID="offline-line" style={[styles.note, { color: colors.muted }]}>
+                Can&apos;t reach {offline.length === 1 && offline[0] ? offline[0].source.name : "some sources"}. Showing what was saved.
+              </Text>
+            ) : null}
+            {shares.requests.length ? (
+              <View style={styles.shareHead} accessible accessibilityRole="header" accessibilityLabel={S.sharing.requests}>
+                <Icon name="users" size={16} color={colors.accent} />
+                <Text style={[styles.shareTitle, { color: colors.text }]}>{S.sharing.requests}</Text>
+              </View>
+            ) : null}
             {shares.error ? <Text style={[styles.note, { color: colors.danger }]}>{shares.error}</Text> : null}
-            {shares.requests.map((r) => (
-              <ShareRequestCard
+            {shares.requests.map((r, i) => (
+              <ShareRequestRow
                 key={`${r.sourceId}/${r.item.id}`}
                 item={r.item}
                 sourceName={state.libs.length > 1 ? r.sourceName : undefined}
-                actions={shares.actions(r.sourceId)}
+                first={i === 0}
+                last={i === shares.requests.length - 1}
+                onOpen={() => setShareOpen(r)}
               />
             ))}
           </>
@@ -123,7 +148,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
           state.loading ? undefined : (sources.list?.length ?? 0) === 0 ? (
             <NoSources />
           ) : (
-            <Text style={[styles.note, { color: colors.muted }]}>{empty}</Text>
+            <EmptyState testID="library-empty" title={empty.title} body={empty.body} tone={empty.tone} />
           )
         }
         refreshControl={
@@ -139,7 +164,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
         }
         onEndReached={() => state.libs.forEach((l) => void sources.library.loadMore(l.source.id))}
         onEndReachedThreshold={0.5}
-        ListFooterComponent={<Text style={[styles.foot, { color: colors.muted }]}>{S.app.footer}</Text>}
+        ListFooterComponent={<View style={styles.foot} />}
       />
       <FilterSheet
         visible={sheet === "filter"}
@@ -150,12 +175,29 @@ export function LibraryScreen(props: LibraryScreenProps) {
       />
       <GroupSheet visible={sheet === "group"} value={groupBy} onPick={setGroupBy} onClose={() => setSheet(null)} />
       <RowMenuSheet item={menuItem?.item ?? null} actions={actions} onClose={() => setMenuItem(null)} />
+      <Sheet visible={shareOpen !== null} title={S.sharing.request} onClose={() => setShareOpen(null)} testID="share-request-sheet">
+        {shareOpen ? (
+          <ShareRequestCard
+            item={shareOpen.item}
+            sourceName={state.libs.length > 1 ? shareOpen.sourceName : undefined}
+            actions={shares.actions(shareOpen.sourceId)}
+            onDone={() => setShareOpen(null)}
+          />
+        ) : null}
+      </Sheet>
     </View>
   );
 }
 
+/** Where an item row sits among its neighbours: a group runs while rows are items. */
+function placeOf(rows: readonly LibraryRow[], i: number): RowPlace {
+  return { first: rows[i - 1]?.kind !== "item", last: rows[i + 1]?.kind !== "item" };
+}
+
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  note: { fontFamily: MONO, fontSize: 14, padding: 16 },
-  foot: { fontFamily: MONO, fontSize: 12, padding: 24, textAlign: "center" },
+  note: { fontFamily: MONO, fontSize: 13, paddingHorizontal: 16, paddingTop: 12 },
+  foot: { height: 48 },
+  shareHead: { flexDirection: "row", alignItems: "center", gap: 8, paddingTop: 22, paddingBottom: 10, paddingHorizontal: 16 },
+  shareTitle: { fontFamily: MONO, fontSize: 16, lineHeight: 22, fontWeight: "500" },
 });

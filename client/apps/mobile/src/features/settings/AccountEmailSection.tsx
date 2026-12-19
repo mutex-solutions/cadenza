@@ -1,14 +1,15 @@
 import { useEffect, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { View } from "react-native";
 import type { Me } from "@cadenza/app-transport/api";
-import { Button } from "../../ui/Button";
-import { Message } from "../../ui/Message";
+import { Cell } from "../../ui/Cell";
+import { CellGroup } from "../../ui/CellGroup";
+import { LinkButton } from "../../ui/LinkButton";
+import { Note } from "../../ui/Note";
+import { SectionLabel } from "../../ui/SectionLabel";
 import { errorText, useApp } from "../../context";
-import { MONO, useTheme } from "../../theme";
 
 /** Settings → Email: a pending address waiting for its verification link. */
 export function AccountEmailSection() {
-  const { colors } = useTheme();
   const { client } = useApp();
   const [me, setMe] = useState<Me | null>(null);
   const [busy, setBusy] = useState(false);
@@ -42,20 +43,17 @@ export function AccountEmailSection() {
 
   if (!me?.pending_email) return null;
   return (
-    <View style={styles.wrap}>
-      <Text accessibilityRole="header" style={[styles.h, { color: colors.text }]}>
-        Email
-      </Text>
-      <Text style={[styles.p, { color: colors.muted }]}>Waiting for you to verify {me.pending_email}. Check your inbox for the link.</Text>
-      <Button title="Resend email" disabled={busy} onPress={() => void resend()} />
-      {info ? <Message>{info}</Message> : null}
-      {error ? <Message kind="error">{error}</Message> : null}
+    <View>
+      <SectionLabel>Email</SectionLabel>
+      <CellGroup>
+        <Cell
+          title={me.pending_email}
+          sub="Waiting for you to verify it. Check your inbox for the link."
+          right={<LinkButton label="Resend" disabled={busy} onPress={() => void resend()} accessibilityLabel="Resend email" />}
+        />
+      </CellGroup>
+      {info ? <Note>{info}</Note> : null}
+      {error ? <Note tone="error">{error}</Note> : null}
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  wrap: { gap: 8, marginTop: 12 },
-  h: { fontFamily: MONO, fontSize: 16, fontWeight: "700" },
-  p: { fontFamily: MONO, fontSize: 13 },
-});

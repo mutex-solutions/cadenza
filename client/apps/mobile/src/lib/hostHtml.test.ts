@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildHostHtml, hostCsp } from "./hostHtml";
+import { buildHostHtml, hostCsp, hostStyles } from "./hostHtml";
 
 describe("buildHostHtml", () => {
   const html = buildHostHtml({ serverUrl: "https://cz.example.com", theme: "dark", key: "k3y" });
@@ -37,5 +37,38 @@ describe("buildHostHtml", () => {
   it("applies the theme", () => {
     expect(html).toContain('data-theme="dark"');
     expect(buildHostHtml({ serverUrl: "x", theme: "light", key: "k" })).toContain("color-scheme:light");
+  });
+});
+
+describe("hostStyles", () => {
+  const c = {
+    bg: "#09090B",
+    surface: "#1E1E21",
+    line: "#2F2F33",
+    text: "#E9E9EE",
+    text2: "#A6A6B0",
+    muted: "#7E7E89",
+    accent: "#A594FF",
+    good: "#59C48B",
+    bad: "#F2766E",
+    warn: "#E3A84E",
+  };
+  it("paints the page in the app's own colours, never the viewer's navy defaults (UP-7)", () => {
+    const css = hostStyles(c, "dark");
+    expect(css).toContain("background:#09090B");
+    expect(css).toContain("--cz-bg:#09090B");
+    expect(css).toContain("--cz-surface:#1E1E21");
+    expect(css).not.toMatch(/0b0f14|0f141b/i);
+  });
+  it("letters each block like the mock ([A] Summary) and reads at 17/27", () => {
+    const css = hostStyles(c, "dark");
+    expect(css).toContain("counter(blk,upper-alpha)");
+    expect(css).toContain("17px/27px");
+  });
+  it("is used by the page, and the page no longer repeats each post's title", () => {
+    const html = buildHostHtml({ serverUrl: "https://c.test", theme: "dark", key: "k", colors: c });
+    expect(html).toContain("--cz-accent:#A594FF");
+    expect(html).not.toContain('document.createElement("h2")');
+    expect(html).toContain('type: "height"');
   });
 });

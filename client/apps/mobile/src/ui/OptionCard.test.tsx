@@ -5,7 +5,7 @@ import { OptionCard } from "./OptionCard";
 describe("OptionCard", () => {
   it("reads its title, badge and hint as one button, and reports a tap", async () => {
     const onPress = jest.fn();
-    await render(<OptionCard glyph="≡" title="Home server" badge="Local" hint="http://192.168.1.5:7380" onPress={onPress} />);
+    await render(<OptionCard icon="server" title="Home server" badge="Local" hint="http://192.168.1.5:7380" onPress={onPress} />);
     await fireEvent.press(screen.getByRole("button", { name: "Home server, Local, http://192.168.1.5:7380" }));
     expect(onPress).toHaveBeenCalled();
   });

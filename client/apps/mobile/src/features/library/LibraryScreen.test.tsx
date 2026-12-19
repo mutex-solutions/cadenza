@@ -79,7 +79,8 @@ describe("LibraryScreen", () => {
   });
   it("says the library is empty", async () => {
     await setup({ libs: [sourceLib("home", [])] });
-    expect(screen.getByText("Nothing here yet. When an agent shows you something, it appears here.")).toBeTruthy();
+    expect(screen.getByText("Nothing here yet.")).toBeTruthy();
+    expect(screen.getByText("Agents add artifacts with cadenza post.")).toBeTruthy();
   });
   it("with no source yet (Do it later), says so and offers Connect a server", async () => {
     await setup({ libs: [] });
@@ -94,7 +95,7 @@ describe("LibraryScreen", () => {
   });
   it("says what the filter found nothing for", async () => {
     await setup({ libs: [sourceLib("home", [])], filter: { ...EMPTY_FILTER, star: true } });
-    expect(screen.getByText("Nothing starred")).toBeTruthy();
+    expect(screen.getByText(/^Nothing starred/)).toBeTruthy();
   });
   it("shows no empty text while loading, and shows errors", async () => {
     await setup({ libs: [], loading: true, error: "can't reach home" });
@@ -132,7 +133,7 @@ describe("LibraryScreen", () => {
     const { library } = await setup();
     await fireEvent(screen.getByTestId("row-a1"), "longPress");
     expect(screen.getByRole("header", { name: "Checkout" })).toBeTruthy();
-    await fireEvent.press(screen.getByRole("menuitem", { name: "Star" }));
+    await fireEvent.press(screen.getByRole("menuitem", { name: "Star, Keep it at the top" }));
     expect(library.star).toHaveBeenCalledWith("home", "a1", true);
     expect(screen.queryByTestId("row-menu")).toBeNull();
   });
@@ -148,7 +149,7 @@ describe("LibraryScreen", () => {
     expect(props.onOpenLink).toHaveBeenCalledWith("https://home.example/s/slug-1");
     expect(props.onOpen).not.toHaveBeenCalled();
     await fireEvent(screen.getByTestId("row-c_s1"), "longPress");
-    expect(screen.queryByRole("menuitem", { name: "Star" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: /^Star/ })).toBeNull();
     expect(screen.queryByRole("menuitem", { name: "Copy link" })).toBeNull();
     expect(screen.getByRole("menuitem", { name: /Copy id/ })).toBeTruthy();
   });
@@ -158,7 +159,7 @@ describe("LibraryScreen", () => {
     await fireEvent.press(screen.getByRole("menuitem", { name: "Copy link (only you can open it)" }));
     expect(props.menu.copyLink).toHaveBeenCalledWith("home", "y1");
     await fireEvent(screen.getByTestId("row-y1"), "longPress");
-    await fireEvent.press(screen.getByRole("menuitem", { name: "Who can read" }));
+    await fireEvent.press(screen.getByRole("menuitem", { name: "Who can read this" }));
     expect(props.menu.access).toHaveBeenCalledWith("home", "y1");
   });
   it("signs in to a signed-out source from its band", async () => {
@@ -208,6 +209,8 @@ describe("LibraryScreen share requests", () => {
       },
     });
     expect(await screen.findByText("Alex Le wants to share a post")).toBeTruthy();
+    // A compact row (UP-15) opens the request in a sheet.
+    await fireEvent.press(screen.getByTestId("share-row-c1"));
     await fireEvent.press(screen.getByRole("button", { name: "Decline" }));
     await waitFor(() => expect(screen.queryByText("Alex Le wants to share a post")).toBeNull());
     expect(call).toHaveBeenCalledWith("shared-decide", { params: { id: "c1" }, body: { decision: "decline" } });

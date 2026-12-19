@@ -36,6 +36,7 @@ export {
   machineOnline,
   muteFor,
   muteLine,
+  normalizeCode,
   pairFromLink,
   sessionLine,
   sessionLabel,
@@ -43,6 +44,10 @@ export {
 } from "./settings/machines.ts";
 export { grantRemovedMessage, grantedArtifacts, groupGrants, muteName, requestLine } from "./settings/permissions.ts";
 export { SettingsStore, settingsEvent } from "./settings/store.ts";
+export { serverAdminUrl, visibleSettings } from "./settings/visible.ts";
+export type { VisibleSettings } from "./settings/visible.ts";
+export { capabilitiesOf, signInTitle } from "./sources/capabilities.ts";
+export type { Capabilities } from "./sources/capabilities.ts";
 export { KIND_SWITCHES, quietLine, settingsToast, withQuietHours } from "./notifications/preferences.ts";
 export {
   RELAY_HANDLE_RENEW_BEFORE_MS,
@@ -85,7 +90,7 @@ export {
 export type { FilterNames, LibraryFilter, Where } from "./library/sourceFilter.ts";
 export { libraryRows } from "./library/rows.ts";
 export type { LibraryRow, SourceLibrary } from "./library/rows.ts";
-export { kindText, rowAccessibleLabel, rowStatus } from "./library/status.ts";
+export { kindText, rowAccessibleLabel, rowStatus, thumbLabel } from "./library/status.ts";
 export { SourcesLibraryStore } from "./library/sourcesStore.ts";
 export type { SourcesLibraryState } from "./library/sourcesStore.ts";
 export {

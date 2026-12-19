@@ -10,6 +10,7 @@ export type BridgeMessage =
   | { type: "open"; url: string }
   | { type: "spot"; postId: string; spot: Spot | null }
   | { type: "marker"; id: string }
+  | { type: "height"; px: number }
   | { type: "error"; message: string };
 
 /**
@@ -112,6 +113,10 @@ export function parseBridgeMessage(raw: string): BridgeMessage | null {
     case "marker":
       if (typeof v.id !== "string" || !ID.test(v.id)) return null;
       return { type: "marker", id: v.id };
+    case "height":
+      // The page's height, so the app can size the viewer inside its own scroll (UP-1).
+      if (!isInt(v.px) || v.px > 2_000_000) return null;
+      return { type: "height", px: v.px };
     case "error":
       if (typeof v.message !== "string") return null;
       return { type: "error", message: v.message.slice(0, 500) };

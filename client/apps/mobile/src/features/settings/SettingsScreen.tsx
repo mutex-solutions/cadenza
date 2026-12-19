@@ -2,65 +2,106 @@ import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { S } from "@cadenza/strings";
 import { SourceScope, useShell } from "../../app/shell";
 import { FORM_MAX_WIDTH } from "../../lib/layout";
-import { APPEARANCES, MONO, useTheme } from "../../theme";
-import { SheetItem } from "../../ui/SheetItem";
-import { AccountEmailSection } from "./AccountEmailSection";
-import { DevicesSection } from "./DevicesSection";
-import { MutedRequestsSection } from "./MutedRequestsSection";
-import { NotificationPrefs } from "./NotificationPrefs";
-import { NotificationsSection } from "./NotificationsSection";
+import { APPEARANCES, MONO, useTheme, type Appearance } from "../../theme";
+import { Cell } from "../../ui/Cell";
+import { CellGroup } from "../../ui/CellGroup";
+import { LinkButton } from "../../ui/LinkButton";
+import { Note } from "../../ui/Note";
+import { SectionLabel } from "../../ui/SectionLabel";
+import { Segmented } from "../../ui/Segmented";
 import { ScreenBar } from "./ScreenBar";
+import { SourceSettings } from "./SourceSettings";
 
-/** Settings (plan §5.10): Appearance, Sources, Notifications and Local mode devices per source, About. */
+/**
+ * Settings (the mock's `renderSettings`): Appearance, Sources, then each
+ * signed-in source's sections under muted title-case labels, in rounded
+ * groups with switches, and About.
+ */
 export function SettingsScreen() {
   const { colors } = useTheme();
   const { sources, nav, appearance, setAppearance } = useShell();
-  const many = (sources.list?.length ?? 0) > 1;
+  const list = sources.list ?? [];
+  const many = list.length > 1;
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <ScreenBar title="Settings" onBack={() => nav({ type: "pop" })} />
-      <ScrollView contentContainerStyle={styles.wrap} keyboardShouldPersistTaps="handled">
-        <Text accessibilityRole="header" style={[styles.h, { color: colors.text }]}>
-          Appearance
+      <ScreenBar title="" backLabel="Library" onBack={() => nav({ type: "pop" })} />
+      <ScrollView testID="settings" contentContainerStyle={styles.wrap} keyboardShouldPersistTaps="handled">
+        <Text accessibilityRole="header" style={[styles.h1, { color: colors.text }]}>
+          Settings
         </Text>
-        {APPEARANCES.map((a) => (
-          <SheetItem key={a.value} kind="radio" label={a.label} checked={appearance === a.value} onPress={() => setAppearance(a.value)} />
-        ))}
-        <SheetItem
-          label="Sources"
-          hint="Your servers and the accounts you sign in to"
-          onPress={() => nav({ type: "push", screen: { name: "sources" } })}
-        />
-        <SheetItem
-          testID="show-welcome"
-          label={S.onboarding.showAgain}
-          onPress={() => nav({ type: "push", screen: { name: "welcome" } })}
-        />
-        {(sources.list ?? [])
+        <SectionLabel first>Appearance</SectionLabel>
+        <Segmented<Appearance> label="Appearance" options={APPEARANCES} value={appearance} onChange={setAppearance} testID="appearance" />
+
+        <View style={styles.srcHead}>
+          <SectionLabel>Sources</SectionLabel>
+          <LinkButton
+            testID="show-welcome"
+            label={S.onboarding.showAgain}
+            onPress={() => nav({ type: "push", screen: { name: "welcome" } })}
+          />
+        </View>
+        <CellGroup>
+          {list.map((s) => {
+            const on = !!sources.conns[s.id]?.signedIn;
+            const mode = sources.modes?.[s.id];
+            return (
+              <Cell
+                key={s.id}
+                testID={`source-${s.id}`}
+                left={
+                  <View
+                    style={[
+                      styles.dot,
+                      on
+                        ? { backgroundColor: colors.good, borderColor: colors.goodSoft }
+                        : { backgroundColor: colors.lineStrong, borderColor: colors.surface },
+                    ]}
+                  />
+                }
+                title={s.name}
+                sub={
+                  <Text style={[styles.mono, { color: colors.muted }]}>
+                    {[new URL(s.url).host, mode, on ? "" : S.account.signedOut].filter(Boolean).join(" · ")}
+                  </Text>
+                }
+                chevron
+                onPress={() => nav({ type: "push", screen: { name: "sources" } })}
+              />
+            );
+          })}
+          <Cell
+            icon="plus"
+            tone="add"
+            title={S.sources.add}
+            sub="QR code or address"
+            onPress={() => nav({ type: "push", screen: { name: "add-source" } })}
+          />
+        </CellGroup>
+
+        {list
           .filter((s) => sources.conns[s.id]?.signedIn)
           .map((s) => (
             <SourceScope key={s.id} sourceId={s.id}>
-              {sources.conns[s.id]?.client ? <AccountEmailSection /> : null}
-              <NotificationsSection title={many ? `Notifications · ${s.name}` : "Notifications"} />
-              <NotificationPrefs />
-              <MutedRequestsSection title={many ? `${S.settings.mutedRequests} · ${s.name}` : S.settings.mutedRequests} />
-              <DevicesSection title={many ? `Devices · ${s.name}` : "Devices"} />
+              <SourceSettings name={s.name} many={many} hasClient={!!sources.conns[s.id]?.client} />
             </SourceScope>
           ))}
-        <Text accessibilityRole="header" style={[styles.h, { color: colors.text }]}>
-          About
-        </Text>
-        <Text style={[styles.p, { color: colors.muted }]}>
-          Cadenza shows you what your coding agents made and asks you only when they need you. Made by Mutex Solutions. Apache 2.0. © Mutex
-          Solutions.
-        </Text>
+
+        <SectionLabel>About</SectionLabel>
+        <CellGroup>
+          <Cell title="Cadenza" sub="A place to read what your agents make, and answer when they ask." />
+          <Cell title="Made by" sub="Mutex Solutions" />
+          <Cell title="License" sub="Open source, Apache 2.0" />
+        </CellGroup>
+        <Note>© 2026 Mutex Solutions</Note>
       </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { padding: 14, gap: 4, width: "100%", maxWidth: FORM_MAX_WIDTH, alignSelf: "center" },
-  h: { fontFamily: MONO, fontSize: 16, fontWeight: "700", marginTop: 12 },
-  p: { fontFamily: MONO, fontSize: 13 },
+  wrap: { paddingHorizontal: 16, paddingBottom: 48, width: "100%", maxWidth: FORM_MAX_WIDTH, alignSelf: "center" },
+  h1: { fontFamily: MONO, fontSize: 34, lineHeight: 40, fontWeight: "700", letterSpacing: -0.68, marginTop: 4, marginBottom: 8 },
+  srcHead: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between" },
+  dot: { width: 14, height: 14, borderRadius: 7, borderWidth: 3 },
+  mono: { fontFamily: MONO, fontSize: 13, lineHeight: 18 },
 });

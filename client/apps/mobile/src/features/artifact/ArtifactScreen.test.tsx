@@ -59,8 +59,19 @@ describe("ArtifactScreen", () => {
     await show(<ArtifactScreen id="t1" sourceName="Home" bar={bar} />, s);
     expect(screen.getByRole("header", { name: "Login redesign" })).toBeTruthy();
     expect(screen.getByLabelText("Where this is: Home, laptop, Claude Code")).toBeTruthy();
-    expect(screen.getByText(/^Working · /)).toBeTruthy();
-    expect(screen.getByText("First draft")).toBeTruthy();
+    expect(screen.getByTestId("artifact-meta").props.children).toMatch(/ago$|just now$/);
+    expect(screen.getByTestId("post-view")).toBeTruthy();
+  });
+  it("shows round tabs for several rounds, the newest chosen, and switches rounds (UP-2)", async () => {
+    const v = aView();
+    const two = { ...v, posts: [v.posts[0]!, { ...v.posts[0]!, id: "p2", title: "Second draft" }] };
+    const s = setup(two, []);
+    await show(<ArtifactScreen id="t1" bar={bar} />, s);
+    expect(screen.getByRole("tab", { name: "Round 2" }).props.accessibilityState).toEqual({ selected: true });
+    expect(screen.getByTestId("artifact-meta").props.children).toMatch(/^round 2 of 2/);
+    await fireEvent.press(screen.getByRole("tab", { name: "Round 1" }));
+    expect(screen.getByRole("tab", { name: "Round 1" }).props.accessibilityState).toEqual({ selected: true });
+    expect(screen.getByTestId("artifact-meta").props.children).toMatch(/^round 1 of 2/);
   });
   it("shows the done summary on a finished thread", async () => {
     const s = setup(aView({ thread: aThread({ status: "ready", summary: "Shipped the redesign" }) }), []);
@@ -81,7 +92,7 @@ describe("ArtifactScreen", () => {
   it("sends an answer on the first tap of Send while the note's keyboard is up", async () => {
     const s = setup(aView({ questions: [aQuestion()] }), []);
     await show(<ArtifactScreen id="t1" bar={bar} />, s);
-    expect(screen.getByTestId("artifact-top").props.keyboardShouldPersistTaps).toBe("handled");
+    expect(screen.getByTestId("artifact-scroll").props.keyboardShouldPersistTaps).toBe("handled");
     const note = screen.getByLabelText("Note, optional");
     await fireEvent(note, "focus");
     await fireEvent.changeText(note, "Ship it");

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { APPEARANCES, type Appearance } from "../../theme";
+import { CellGroup } from "../../ui/CellGroup";
 import { Sheet } from "../../ui/Sheet";
 import { SheetItem } from "../../ui/SheetItem";
 
@@ -28,27 +29,40 @@ export function LibraryMenuSheet(props: {
   if (theme) {
     return (
       <Sheet visible={props.visible} title="Theme" onClose={close}>
-        <SheetItem label="‹ Back" onPress={() => setTheme(false)} />
-        {APPEARANCES.map((a) => (
-          <SheetItem
-            key={a.value}
-            kind="radio"
-            label={a.label}
-            checked={props.appearance === a.value}
-            onPress={() => props.onAppearance(a.value)}
-          />
-        ))}
+        <CellGroup>
+          <SheetItem icon="back" label="‹ Back" onPress={() => setTheme(false)} />
+        </CellGroup>
+        <CellGroup>
+          {APPEARANCES.map((a) => (
+            <SheetItem
+              key={a.value}
+              kind="radio"
+              label={a.label}
+              checked={props.appearance === a.value}
+              onPress={() => props.onAppearance(a.value)}
+            />
+          ))}
+        </CellGroup>
       </Sheet>
     );
   }
   return (
     <Sheet visible={props.visible} title="Cadenza" onClose={close} testID="library-menu">
-      <SheetItem label="Settings" onPress={run(props.onSettings)} testID="menu-settings" />
-      <SheetItem label="Sources" hint="Your servers and the accounts you sign in to" onPress={run(props.onSources)} />
-      {props.sidebar ? (
-        <SheetItem label={props.sidebar.shown ? "Hide sidebar" : "Show sidebar"} onPress={run(props.sidebar.toggle)} />
-      ) : null}
-      <SheetItem label="Theme" hint={APPEARANCES.find((a) => a.value === props.appearance)?.label} onPress={() => setTheme(true)} />
+      <CellGroup>
+        <SheetItem icon="server" label="Sources" hint="Your servers and the accounts you sign in to" onPress={run(props.onSources)} />
+      </CellGroup>
+      <CellGroup>
+        <SheetItem icon="gear" label="Settings" onPress={run(props.onSettings)} testID="menu-settings" />
+        {props.sidebar ? (
+          <SheetItem icon="panel" label={props.sidebar.shown ? "Hide sidebar" : "Show sidebar"} onPress={run(props.sidebar.toggle)} />
+        ) : null}
+        <SheetItem
+          icon="sun"
+          label="Theme"
+          hint={APPEARANCES.find((a) => a.value === props.appearance)?.label}
+          onPress={() => setTheme(true)}
+        />
+      </CellGroup>
     </Sheet>
   );
 }

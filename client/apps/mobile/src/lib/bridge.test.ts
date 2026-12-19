@@ -15,6 +15,13 @@ describe("fromHost", () => {
 });
 
 describe("parseBridgeMessage", () => {
+  it("accepts the page's height as a whole number of points, and nothing else", () => {
+    expect(parseBridgeMessage('{"type":"height","px":1200}')).toEqual({ type: "height", px: 1200 });
+    expect(parseBridgeMessage('{"type":"height","px":-1}')).toBeNull();
+    expect(parseBridgeMessage('{"type":"height","px":1.5}')).toBeNull();
+    expect(parseBridgeMessage('{"type":"height","px":"9"}')).toBeNull();
+    expect(parseBridgeMessage('{"type":"height","px":5000000}')).toBeNull();
+  });
   it("accepts each known message", () => {
     expect(parseBridgeMessage('{"type":"ready"}')).toEqual({ type: "ready" });
     expect(parseBridgeMessage(JSON.stringify({ type: "resolve", id: 3, sha256: SHA }))).toEqual({ type: "resolve", id: 3, sha256: SHA });

@@ -25,7 +25,7 @@ describe("Sheet", () => {
     );
     expect(screen.queryByText("Body")).toBeNull();
   });
-  it("closes when the scrim is pressed (the scrim sits outside the modal view, so screen readers skip it)", async () => {
+  it("closes with × in its header and with the scrim", async () => {
     const onClose = jest.fn();
     await render(
       <Sheet visible title="Filter" onClose={onClose}>
@@ -33,8 +33,10 @@ describe("Sheet", () => {
       </Sheet>,
       { wrapper: SafeArea },
     );
-    expect(screen.queryByRole("button", { name: "Close" })).toBeNull();
-    await fireEvent.press(screen.getByLabelText("Close", { includeHiddenElements: true }));
+    await fireEvent.press(screen.getByTestId("sheet-close"));
     expect(onClose).toHaveBeenCalledTimes(1);
+    const closers = screen.getAllByLabelText("Close", { includeHiddenElements: true });
+    await fireEvent.press(closers[0]!);
+    expect(onClose).toHaveBeenCalledTimes(2);
   });
 });
