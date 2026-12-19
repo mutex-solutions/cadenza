@@ -40,6 +40,10 @@ type Settings struct {
 
 	SMTPURL  string
 	SMTPFrom string
+	// TurnstileSiteKey and TurnstileSecret turn on the human check of the
+	// web app's public forms; both or it is off.
+	TurnstileSiteKey string
+	TurnstileSecret  string
 
 	SSOAllowHTTP bool
 	// SSOAllowLoopback lets an SSO provider be on this computer, for tests

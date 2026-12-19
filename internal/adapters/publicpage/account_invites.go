@@ -25,11 +25,16 @@ func (p *Pages) accountInviteForm(w http.ResponseWriter, r *http.Request) {
 		role = "member"
 	}
 	expires := time.UnixMilli(inv.ExpiresAt).UTC().Format("2 January 2006")
+	f := &form{Action: "/invite/accept", Token: token, CSRF: p.formToken(w, r), Button: "Email me a sign-in link"}
+	if key := p.humanSiteKey(); key != "" {
+		f.TurnstileKey, f.TurnstileAction = key, inviteAction
+		w.Header().Set("Content-Security-Policy", p.humanCSP)
+	}
 	p.render(w, http.StatusOK, view{
 		Title: "Join Cadenza",
 		Message: fmt.Sprintf("%s invited you to Cadenza on this server as %s. This invite is for %s and expires on %s. "+
 			"We'll email a sign-in link to that address; open it in this browser to make your account.", inv.InvitedBy, role, inv.Email, expires),
-		Form: &form{Action: "/invite/accept", Token: token, CSRF: p.formToken(w, r), Button: "Email me a sign-in link"},
+		Form: f,
 	})
 }
 
@@ -43,6 +48,14 @@ func (p *Pages) accountInviteAccept(w http.ResponseWriter, r *http.Request) {
 	ip, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		ip = r.RemoteAddr
+	}
+	if key := p.humanSiteKey(); key != "" {
+		// The widget adds its token to the form as cf-turnstile-response.
+		if err := p.d.Human.Check(r.Context(), r.PostFormValue("cf-turnstile-response"), ip, inviteAction); err != nil {
+			p.render(w, http.StatusForbidden, view{Title: "Couldn't check you're a person",
+				Message: "Go back, let the check on the invite page finish, and send it again."})
+			return
+		}
 	}
 	client := access.Client{IP: ip, UserAgent: r.UserAgent(), Binding: p.signinBinding(w, r)}
 	if err := p.d.Signin.InviteEmailLink(r.Context(), client, token); err != nil {

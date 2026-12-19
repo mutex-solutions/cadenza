@@ -71,6 +71,9 @@ type Deps struct {
 	// TrustedProxies are the proxies in front of the server whose
 	// X-Forwarded-For is believed (CADENZA_TRUSTED_PROXIES); none by default.
 	TrustedProxies []netip.Prefix
+	// Human checks the web app's public forms (Cloudflare Turnstile); nil
+	// or a check with no site key is off.
+	Human HumanCheck
 	// SecureCookies sets the Secure flag (true when served over HTTPS).
 	SecureCookies bool
 	// Mode is the server mode (spec.ModeLocal or spec.ModePublic), told to the apps.

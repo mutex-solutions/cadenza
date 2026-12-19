@@ -144,7 +144,7 @@ func (s *Server) secure(next http.Handler) http.Handler {
 // contentSecurityPolicy lets the app load files from object storage; the
 // policy itself is the web app's (webapp.ContentSecurityPolicy).
 func (s *Server) contentSecurityPolicy() string {
-	return webapp.ContentSecurityPolicy(s.cfg.storageOrigins())
+	return webapp.ContentSecurityPolicy(s.cfg.storageOrigins(), s.cfg.Accounts.TurnstileSiteKey != "")
 }
 
 // Handler is the server's HTTP handler (for tests).

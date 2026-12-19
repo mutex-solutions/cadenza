@@ -1,6 +1,7 @@
 package publicpage
 
 import (
+	"context"
 	"crypto/sha256"
 	_ "embed" // the page template
 	"encoding/base64"
@@ -53,21 +54,37 @@ type Deps struct {
 	// PublicURL is this server's address, for the report link on public
 	// copies; empty leaves the report form's address for the visitor to fill.
 	PublicURL string
+	// Human checks the invite form (Cloudflare Turnstile); nil or a check
+	// with no site key is off.
+	Human HumanCheck
 }
+
+// HumanCheck checks the proof a person sent a form. SiteKey is "" when off.
+type HumanCheck interface {
+	SiteKey() string
+	Check(ctx context.Context, token, remoteIP, action string) error
+}
+
+// inviteAction is the Turnstile action the invite form's widget names.
+const inviteAction = "invite"
 
 // Pages serves the public pages.
 type Pages struct {
 	d   Deps
 	csp string
-	mux *http.ServeMux
+	// humanCSP is csp with Cloudflare Turnstile's script and frame allowed,
+	// for the one form that shows its widget.
+	humanCSP string
+	mux      *http.ServeMux
 }
 
 // New returns the pages' handler. Mount it at /p/, /s/, /invites/ and /invite/.
 func New(d Deps) *Pages {
 	sum := sha256.Sum256([]byte(style))
-	p := &Pages{d: d, mux: http.NewServeMux(),
-		csp: "default-src 'none'; style-src 'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'; img-src 'self' " +
-			strings.Join(d.FileOrigins, " ") + "; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"}
+	base := "default-src 'none'; style-src 'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'; img-src 'self' " +
+		strings.Join(d.FileOrigins, " ") + "; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+	p := &Pages{d: d, mux: http.NewServeMux(), csp: base,
+		humanCSP: base + "; script-src " + turnstileOrigin + "; frame-src " + turnstileOrigin + "; connect-src " + turnstileOrigin}
 	p.mux.HandleFunc("GET /p/{slug}", p.public)
 	p.mux.HandleFunc("GET /p/{slug}/files/{sha}", p.publicFile)
 	p.mux.HandleFunc("GET /s/{slug}", p.person)

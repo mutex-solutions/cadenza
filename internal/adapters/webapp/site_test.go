@@ -93,7 +93,7 @@ func TestSiteSendsSecurityHeaders(t *testing.T) {
 	for _, p := range []string{"/", "/config.js", "/p/x", "/healthz", "/nope.png"} {
 		r := get(h, "GET", p)
 		csp := r.Header().Get("Content-Security-Policy")
-		if csp != ContentSecurityPolicy([]string{"https://api.example.com", "https://r2.example.com"}) ||
+		if csp != ContentSecurityPolicy([]string{"https://api.example.com", "https://r2.example.com"}, false) ||
 			!strings.Contains(csp, "connect-src 'self' https://api.example.com https://r2.example.com;") ||
 			!strings.Contains(csp, "frame-ancestors 'none'") ||
 			!strings.Contains(csp, "script-src 'self';") || strings.Contains(csp, "eval") {
