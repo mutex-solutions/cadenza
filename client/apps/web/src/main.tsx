@@ -7,6 +7,7 @@ import { applyTextSize } from "./app/prefs.ts";
 import { applyLook, watchSystemLook } from "./theme/look.ts";
 import "./theme/tokens.gen.css";
 import "./theme/fonts.css";
+import "./theme/shapes.css";
 import "@cadenza/ui-web/ui.css";
 import "./app/app.css";
 import "./features/library/library.css";

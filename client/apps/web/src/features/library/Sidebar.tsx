@@ -10,8 +10,7 @@ import { LibraryMenu } from "./LibraryMenu.tsx";
 import { ResultLine } from "./ResultLine.tsx";
 import { SearchBox } from "./SearchBox.tsx";
 import { useLibrary } from "./useLibrary.ts";
-import { SourceBands } from "../sources/SourceBands.tsx";
-import { SourceList } from "../sources/SourceList.tsx";
+import { LazySourceBands as SourceBands, LazySourceList as SourceList } from "../sources/lazy.tsx";
 
 /**
  * The one sidebar beside an artifact (plan 5.2): compact one-line rows, the

@@ -68,7 +68,7 @@ describe(".cadenza files", () => {
     renderWith(<AddMenu />, services);
     fireEvent.click(screen.getByRole("button", { name: "Add a canvas or files" }));
     fireEvent.click(screen.getByRole("menuitem", { name: /Open a .cadenza file/ }));
-    const dialog = screen.getByRole("dialog", { name: "Open a .cadenza file" });
+    const dialog = await screen.findByRole("dialog", { name: "Open a .cadenza file" });
     const input = dialog.querySelector("input[type=file]") as HTMLInputElement;
     fireEvent.change(input, { target: { files: [new File(["PK"], "notes.cadenza")] } });
     expect(await within(dialog).findByText(/is new to you/)).toBeTruthy();

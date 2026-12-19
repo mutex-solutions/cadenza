@@ -1,0 +1,136 @@
+/*
+ * Per-style shapes (the mock's [data-skin] rules, design/app-web.html). The app's base is Terminal; every other
+ * style first takes the mock's rounder default (Graphite), then its own touches. Colours and faces come from the
+ * token stylesheet; this is only form.
+ */
+:root[data-style]:not([data-style="terminal"]) .group {
+  border-radius: var(--group-radius, 1rem);
+  box-shadow: 0 0 0 1px var(--line);
+}
+:root[data-style]:not([data-style="terminal"]) .lrow + .lrow .row {
+  border-top-style: solid;
+}
+:root[data-style]:not([data-style="terminal"]) .search-in,
+:root[data-style]:not([data-style="terminal"]) .grp-btn {
+  border-radius: 0.75rem;
+  background: var(--sheet2);
+  box-shadow: 0 0 0 1px var(--line);
+}
+:root[data-style]:not([data-style="terminal"]) .chip {
+  border-radius: 0.625rem;
+}
+:root[data-style]:not([data-style="terminal"]) .mach .fold::before {
+  content: none;
+}
+:root[data-style]:not([data-style="terminal"]) .lt {
+  font-size: 2.125rem;
+  letter-spacing: -0.02em;
+}
+:root[data-style]:not([data-style="terminal"]) .what {
+  font: italic 400 0.875rem/1.25rem var(--ital, var(--prose));
+  color: var(--text2);
+}
+
+/* Red Pencil: ruled lists, a red pencil, underlined search. */
+:root[data-style="redpencil"] .group {
+  background: none;
+  box-shadow: none;
+  border-radius: 0;
+  border-top: 1.5px solid var(--ink);
+  border-bottom: 1px solid var(--line);
+}
+:root[data-style="redpencil"] .row:hover {
+  background: var(--pencilSoft);
+}
+:root[data-style="redpencil"] .lt {
+  letter-spacing: -0.035em;
+}
+:root[data-style="redpencil"] .search-in {
+  background: none;
+  border-radius: 0;
+  box-shadow: none;
+  border-bottom: 1.5px solid var(--ink);
+}
+:root[data-style="redpencil"] .chip {
+  background: none;
+  border-radius: 6.1875rem;
+}
+:root[data-style="redpencil"] .what {
+  font-size: 1rem;
+}
+:root[data-style="redpencil"] .thumb {
+  border-radius: 2px;
+  box-shadow: inset 0 0 0 1px var(--lineStrong);
+}
+
+/* Slate: squarer, quieter headings. */
+:root[data-style="slate"] .search-in,
+:root[data-style="slate"] .grp-btn {
+  border-radius: 0.625rem;
+}
+:root[data-style="slate"] .chip {
+  border-radius: 0.5rem;
+}
+:root[data-style="slate"] .lt {
+  font-weight: 600;
+  font-size: 1.875rem;
+}
+:root[data-style="slate"] .ttl {
+  font-weight: 500;
+}
+:root[data-style="slate"] .thumb {
+  width: 2.875rem;
+  height: 2.25rem;
+  border-radius: 0.25rem;
+}
+
+/* Studio: soft shadows, a heavy title, a bar beside rows that need you. */
+:root[data-style="studio"] .group {
+  box-shadow:
+    0 1px 0 rgba(0, 0, 0, 0.04),
+    0 8px 24px rgba(40, 25, 10, 0.07);
+}
+:root[data-style="studio"][data-mode="dark"] .group {
+  box-shadow: 0 0 0 1px var(--line);
+}
+:root[data-style="studio"] .lrow:has(.flag) .row {
+  box-shadow: inset 3px 0 0 var(--pencil);
+}
+:root[data-style="studio"] .lt {
+  font-size: 2.5rem;
+  font-weight: 800;
+  letter-spacing: -0.035em;
+}
+:root[data-style="studio"] .ttl {
+  font-weight: 700;
+}
+:root[data-style="studio"] .what {
+  font-style: normal;
+  font-weight: 500;
+  color: var(--muted);
+}
+:root[data-style="studio"] .chip {
+  box-shadow: none;
+  background: var(--sheet3);
+  border-radius: 0.75rem;
+}
+
+/* Soft: round everything, gentle shadows. */
+:root[data-style="soft"] .group {
+  box-shadow:
+    0 1px 2px rgba(30, 20, 80, 0.05),
+    0 6px 20px rgba(30, 20, 80, 0.06);
+}
+:root[data-style="soft"][data-mode="dark"] .group {
+  box-shadow: 0 0 0 1px var(--line);
+}
+:root[data-style="soft"] .search-in,
+:root[data-style="soft"] .chip {
+  border-radius: 6.1875rem;
+}
+:root[data-style="soft"] .search-in {
+  padding-inline: 1.125rem;
+}
+:root[data-style="soft"] .chip {
+  padding-inline: 0.875rem;
+}

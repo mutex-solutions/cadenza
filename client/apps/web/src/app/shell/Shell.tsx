@@ -4,7 +4,7 @@ import { S } from "@cadenza/strings";
 import { ToastView } from "@cadenza/ui-web";
 import { UploadHost } from "../../features/artifact/upload/UploadHost.tsx";
 import { Sidebar } from "../../features/library/Sidebar.tsx";
-import { AddSourceDialog } from "../../features/sources/AddSourceDialog.tsx";
+import { LazyAddSourceDialog as AddSourceDialog } from "../../features/sources/lazy.tsx";
 import { useLibrary, useSections } from "../../features/library/useLibrary.ts";
 import { useKeysHelp } from "../help.ts";
 import { sidebarPref } from "../prefs.ts";
