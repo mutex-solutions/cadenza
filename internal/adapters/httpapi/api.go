@@ -192,6 +192,10 @@ func (a *API) wrap(e spec.Endpoint, h handler) http.Handler {
 		if err == nil {
 			err = checkPersonGuard(e.Guard, p)
 		}
+		if err == nil && e.Agent && r.Method == http.MethodPost && p.Role == accessdomain.RoleSession {
+			// An agent stuck in a loop must not fill the library (S-19).
+			err = a.limiter.check("agent-writes#"+p.SessionID, agentWritesPerMinute)
+		}
 		if err != nil {
 			writeErr(w, a.d.Log, err)
 			return
@@ -211,6 +215,10 @@ func (a *API) wrap(e spec.Endpoint, h handler) http.Handler {
 // Polling a pairing needs the pairing's random secret, so guessing is not a
 // concern; it only has to allow `cadenza login` checking every 2 s while the
 // owner approves, with room for several machines behind one address.
+// agentWritesPerMinute is how many posts, questions and other writes one
+// agent session may make a minute: far more than any agent at work needs.
+const agentWritesPerMinute = 600
+
 func attemptsPerMinute(endpoint string) int {
 	switch endpoint {
 	case "pair-poll", "trusted-device-poll":

@@ -5,10 +5,13 @@ import (
 	"crypto/sha256"
 	_ "embed" // the page template
 	"encoding/base64"
+	"fmt"
 	"html/template"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
@@ -85,14 +88,20 @@ type Pages struct {
 	// invites limits invite sign-ups per client address, before any email
 	// or human check is attempted.
 	invites *rateLimit
+	// views limits /p/ and /s/ pages and their files per client address.
+	views *rateLimit
 }
+
+// viewsPerMinute is how many /p/ and /s/ pages and files one address may
+// open a minute: a page with a full gallery is about 30, a scraper far more.
+const viewsPerMinute = 300
 
 // New returns the pages' handler. Mount it at /p/, /s/, /invites/ and /invite/.
 func New(d Deps) *Pages {
 	sum := sha256.Sum256([]byte(style))
 	base := "default-src 'none'; style-src 'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'; img-src 'self' " +
 		strings.Join(d.FileOrigins, " ") + "; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
-	p := &Pages{d: d, mux: http.NewServeMux(), csp: base, invites: newRateLimit(invitesPerMinute),
+	p := &Pages{d: d, mux: http.NewServeMux(), csp: base, invites: newRateLimit(invitesPerMinute), views: newRateLimit(viewsPerMinute),
 		humanCSP: base + "; script-src " + turnstileOrigin + "; frame-src " + turnstileOrigin + "; connect-src " + turnstileOrigin}
 	p.mux.HandleFunc("GET /p/{slug}", p.public)
 	p.mux.HandleFunc("GET /p/{slug}/files/{sha}", p.publicFile)
@@ -112,5 +121,19 @@ func (p *Pages) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.Set("Content-Security-Policy", p.csp)
 	h.Set("X-Robots-Tag", "noindex, nofollow")
 	h.Set("Cache-Control", "no-store")
+	if strings.HasPrefix(r.URL.Path, "/p/") || strings.HasPrefix(r.URL.Path, "/s/") {
+		if wait := p.views.wait(p.clientIP(r), p.now()); wait > 0 {
+			p.tooMany(w, wait, "Try again in %d s.")
+			return
+		}
+	}
 	p.mux.ServeHTTP(w, r)
+}
+
+// tooMany answers a rate limit: 429, Retry-After and a page saying when to
+// try again (message has one %d for the seconds).
+func (p *Pages) tooMany(w http.ResponseWriter, wait time.Duration, message string) {
+	secs := kernel.Seconds(wait)
+	w.Header().Set("Retry-After", strconv.Itoa(secs))
+	p.render(w, http.StatusTooManyRequests, view{Title: "Too many attempts", Message: fmt.Sprintf(message, secs)})
 }
