@@ -1319,6 +1319,7 @@ export interface SigninSettings {
   mail_ready: boolean;
   redirect_uri: string;
   owner_password: boolean;
+  owner_password_only?: boolean;
 }
 
 export interface Spot {

@@ -73,6 +73,14 @@ describe("Settings → Sign-in", () => {
     ).toBeTruthy();
   });
 
+  it("says the owner's own password still works while it has no passkey, with passwords off", async () => {
+    const { services } = makeServices({ "GET /v1/auth/settings": () => ({ body: { ...settings, owner_password_only: true } }) });
+    renderWith(<SigninMethodsPanel />, services);
+    expect(
+      await screen.findByText("Off for everyone, but the owner's own password still works alone until the owner adds a passkey."),
+    ).toBeTruthy();
+  });
+
   it("shows a pending email address and resends its verification email", async () => {
     const { services, f } = makeServices({
       "GET /v1/me": () => ({ body: { owner_id: "o", role: "member", email: "old@acme.dev", pending_email: "new@acme.dev" } }),
