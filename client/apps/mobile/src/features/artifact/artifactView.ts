@@ -1,10 +1,14 @@
-import { agentLabel } from "@cadenza/app-state";
+import { agentLabel, repoName, rowWhat, type RowItem } from "@cadenza/app-state";
 import type { PostView, ReplyView, ThreadSummary } from "@cadenza/app-transport/api";
 import type { HostMarker } from "../../lib/bridge";
 
-/** Where an artifact is (plan §5.2): source (with several), machine, agent. */
-export function crumbs(t: ThreadSummary, sourceName?: string): string[] {
-  return [sourceName, t.machine, agentLabel(t.agent)].filter((x): x is string => !!x);
+/**
+ * Where an artifact is (the mock's `.crumb`): source, machine, agent, and the
+ * repo with the session's short id when the library row says them.
+ */
+export function crumbs(t: ThreadSummary, sourceName?: string, row?: RowItem): string[] {
+  const repo = row?.repo ? `${repoName(row.repo)}${row.session_id ? ` ${row.session_id.replace(/^s_/, "").slice(0, 4)}` : ""}` : "";
+  return [sourceName, t.machine, agentLabel(t.agent), repo].filter((x): x is string => !!x);
 }
 
 /** The round tabs (the mock's `.rounds`): "Round 1", "Round 2", oldest first. */
@@ -16,7 +20,13 @@ export function roundTabs(posts: readonly Pick<PostView, "id">[]): { value: stri
  * The line under the title: what it is and which round, then when ("Canvas ·
  * version 3 · 4m ago", "round 2 of 2 · 4m ago").
  */
-export function metaLine(t: ThreadSummary, posts: readonly Pick<PostView, "id">[], shownId: string | undefined, ago: string): string {
+export function metaLine(
+  t: ThreadSummary,
+  posts: readonly Pick<PostView, "id">[],
+  shownId: string | undefined,
+  ago: string,
+  row?: RowItem,
+): string {
   const when = ago === "now" ? "just now" : `${ago} ago`;
   const n = posts.length;
   const at =
@@ -26,7 +36,9 @@ export function metaLine(t: ThreadSummary, posts: readonly Pick<PostView, "id">[
     ) + 1;
   if (t.kind === "canvas") return `Canvas · version ${n} · ${when}`;
   if (t.kind === "upload") return n > 1 ? `File · version ${at} of ${n} · ${when}` : `File · ${when}`;
-  return n > 1 ? `round ${at} of ${n} · ${when}` : `1 round · ${when}`;
+  // What it is from the row's template ("Before & after"), as the mock's tempo line.
+  const what = row?.template ? `${rowWhat({ ...row, posts: 1 })} · ` : "";
+  return n > 1 ? `${what}round ${at} of ${n} · ${when}` : `${what}1 round · ${when}`;
 }
 
 /** Pinned comments as numbered markers on the posts they point at. */

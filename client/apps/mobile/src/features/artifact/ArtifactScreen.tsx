@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
-import { agentLabel, shortAgo, statusLabel } from "@cadenza/app-state";
+import { agentLabel, shortAgo, statusLabel, type RowItem } from "@cadenza/app-state";
+import { useLibrary } from "../../app/shell";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { PostWebView } from "./PostWebView";
 import { ReplyPanel } from "./reply/ReplyPanel";
@@ -42,6 +43,9 @@ export function ArtifactScreen(props: {
   const [picking, setPicking] = useState<string | null>(null);
   const [comment, setComment] = useState<CommentTarget | null>(null);
   const req = useArtifactRequests(props.id, view);
+  // The library row carries what the thread doesn't: the template, the repo and the session.
+  const lib = useLibrary();
+  const row = useMemo(() => lib.libs.flatMap((l) => l.items).find((x) => x.id === props.id) as RowItem | undefined, [lib.libs, props.id]);
   useMarkRead(props.id, view);
 
   useEffect(() => {
@@ -109,15 +113,15 @@ export function ArtifactScreen(props: {
             <View style={styles.head}>
               <Text
                 style={[styles.crumb, { color: colors.muted }]}
-                accessibilityLabel={`Where this is: ${crumbs(t, props.sourceName).join(", ")}`}
+                accessibilityLabel={`Where this is: ${crumbs(t, props.sourceName, row).join(", ")}`}
               >
-                {crumbs(t, props.sourceName).join(" · ")}
+                {crumbs(t, props.sourceName, row).join(" · ")}
               </Text>
               <Text testID="artifact-title" accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
                 {t.title || "Untitled"}
               </Text>
               <Text testID="artifact-meta" style={[styles.meta, { color: colors.muted }]}>
-                {metaLine(t, all, shown?.id, shortAgo(t.updated_at))}
+                {metaLine(t, all, shown?.id, shortAgo(t.updated_at), row)}
               </Text>
               {t.status === "approved" || t.status === "changes_requested" ? (
                 <Text style={[styles.state, { color: t.status === "approved" ? colors.good : colors.text2 }]}>{statusLabel(t.status)}</Text>
