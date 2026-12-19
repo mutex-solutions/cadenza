@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import type { PostView, ReplyView } from "@cadenza/app-transport/api";
 import { useKeys } from "../../app/keys.tsx";
 import { inReadingPane } from "./keys.ts";
@@ -36,12 +37,17 @@ export function ArtifactBody({
         }
       : {},
   );
+  const tabs = useRef<HTMLDivElement>(null);
+  // With many rounds the strip scrolls sideways; keep the chosen one in view.
+  useEffect(() => {
+    tabs.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [round, posts.length]);
   const post = posts[round];
   if (!post) return <p className="cz-muted">Nothing here yet.</p>;
   return (
     <div className="cz-body">
       {posts.length > 1 && (
-        <div className="cz-rounds" role="tablist" aria-label="Rounds">
+        <div className="cz-rounds" role="tablist" aria-label="Rounds" ref={tabs}>
           {posts.map((p, i) => (
             <button key={p.id} type="button" role="tab" aria-selected={i === round} onClick={() => onRound(i)}>
               Round {p.seq}
