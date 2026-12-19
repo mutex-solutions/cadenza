@@ -20,28 +20,64 @@ export const SAVE_AFTER_MS = 800;
  * each change saves after a pause with draft-save, Publish saves what is
  * left and publishes, Discard throws the draft away.
  */
-export function useCanvasDraft() {
+export function useCanvasDraft(start: { artifactId?: string; draftId?: string } = {}) {
   const { client } = useApp();
   const [content, setContent] = useState<CanvasContent>({ title: "", body: "", files: [] });
   const [saved, setSaved] = useState(false);
+  const [published, setPublished] = useState(0);
   const [error, setError] = useState("");
   const latest = useRef(content);
   const draftId = useRef<string | undefined>(undefined);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const chain = useRef<Promise<unknown>>(Promise.resolve());
+  const artifactId = start.artifactId;
+
+  // Where it starts (as on the web): the draft asked for, your draft of this canvas, its published version, or empty.
+  useEffect(() => {
+    let live = true;
+    const load = async (): Promise<{ id?: string; c: CanvasContent; version?: number } | null> => {
+      const fromDraft = async (id: string) => {
+        const d = await client.call("draft", { params: { id } });
+        return { id: d.id, c: { title: d.title, body: d.body, files: d.files } };
+      };
+      if (start.draftId) return fromDraft(start.draftId);
+      if (!artifactId) return null;
+      const { drafts } = await client.call("drafts");
+      const mine = drafts.find((d) => d.artifact_id === artifactId);
+      if (mine) return fromDraft(mine.id);
+      const v = await client.call("thread-view", { params: { id: artifactId } });
+      const latest = [...v.posts].sort((a, b) => b.seq - a.seq)[0];
+      const files = (latest?.attachments ?? []).flatMap((a) => (a.file ? [a.file] : []));
+      return { c: { title: v.thread.title, body: latest?.summary ?? "", files }, version: v.posts.length };
+    };
+    load().then(
+      (got) => {
+        if (!live || !got) return;
+        draftId.current = got.id;
+        latest.current = got.c;
+        setContent(got.c);
+        setSaved(!!got.id);
+        setPublished(got.version ?? 0);
+      },
+      (e: unknown) => live && setError(errorText(e)),
+    );
+    return () => {
+      live = false;
+    };
+  }, [client, artifactId, start.draftId]);
 
   const save = useCallback((): Promise<void> => {
     clearTimeout(timer.current);
     timer.current = undefined;
     const next = chain.current.then(async () => {
-      const out = await client.call("draft-save", { body: { id: draftId.current, ...latest.current } });
+      const out = await client.call("draft-save", { body: { id: draftId.current, artifact_id: artifactId, ...latest.current } });
       draftId.current = out.id;
       setSaved(true);
       setError("");
     });
     chain.current = next.catch((e: unknown) => setError(errorText(e)));
     return next;
-  }, [client]);
+  }, [client, artifactId]);
 
   const change = useCallback(
     (patch: Partial<CanvasContent>) => {
@@ -79,5 +115,5 @@ export function useCanvasDraft() {
   }, [client]);
 
   const empty = !content.title.trim() && !content.body.trim() && content.files.length === 0;
-  return { content, change, publish, flush, discard, saved, error, setError, empty };
+  return { content, change, publish, flush, discard, saved, error, setError, empty, published };
 }

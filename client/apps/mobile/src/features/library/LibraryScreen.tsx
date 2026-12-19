@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { FlatList, RefreshControl, StyleSheet, Text, View } from "react-native";
 import type { LibraryFilter, LibraryRow } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
@@ -25,6 +25,8 @@ import { useGroupByPref } from "./useGroupByPref";
 import { useLibraryView } from "./useLibraryView";
 import { useShareRequests } from "./useShareRequests";
 import { ManageSheets, type Managed } from "./ManageSheets";
+import { DraftRows } from "./DraftRows";
+import { NewPill, useNewItems } from "./NewPill";
 
 /** What the library asks of the screen around it. */
 export interface LibraryScreenProps {
@@ -57,6 +59,10 @@ export function LibraryScreen(props: LibraryScreenProps) {
   const setFilter = useCallback((f: LibraryFilter) => void sources.library.setFilter(f), [sources.library]);
   const view = useLibraryView(state, groupBy, setFilter);
   const shares = useShareRequests();
+  const list = useRef<FlatList<LibraryRow>>(null);
+  const [offset, setOffset] = useState(0);
+  const ids = useMemo(() => view.rows.flatMap((r) => (r.kind === "item" ? [r.item.id] : [])), [view.rows]);
+  const fresh = useNewItems(ids, offset);
   const [managed, setManaged] = useState<Managed | null>(null);
   const [shareOpen, setShareOpen] = useState<{ sourceId: string; item: SharedItem; sourceName: string } | null>(null);
 
@@ -98,7 +104,10 @@ export function LibraryScreen(props: LibraryScreenProps) {
   return (
     <View style={[styles.root, { backgroundColor: colors.bg }]}>
       <FlatList
+        ref={list}
         testID="library"
+        onScroll={(e) => setOffset(e.nativeEvent.contentOffset.y)}
+        scrollEventThrottle={200}
         keyboardShouldPersistTaps="handled"
         data={view.rows}
         keyExtractor={(r) => r.key}
@@ -134,6 +143,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
                 Can&apos;t reach {offline.length === 1 && offline[0] ? offline[0].source.name : "some sources"}. Showing what was saved.
               </Text>
             ) : null}
+            {props.sidebar ? null : <DraftRows now={view.now} />}
             {shares.requests.length ? (
               <View style={styles.shareHead} accessible accessibilityRole="header" accessibilityLabel={S.sharing.requests}>
                 <Icon name="users" size={16} color={colors.accent} />
@@ -174,6 +184,13 @@ export function LibraryScreen(props: LibraryScreenProps) {
         onEndReached={() => state.libs.forEach((l) => void sources.library.loadMore(l.source.id))}
         onEndReachedThreshold={0.5}
         ListFooterComponent={<View style={styles.foot} />}
+      />
+      <NewPill
+        count={fresh.count}
+        onPress={() => {
+          fresh.clear();
+          list.current?.scrollToOffset({ offset: 0, animated: true });
+        }}
       />
       <FilterSheet
         visible={sheet === "filter"}

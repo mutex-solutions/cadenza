@@ -222,16 +222,17 @@ describe("LibraryScreen share requests", () => {
   });
 
   it("loads again on a share event, and on pull", async () => {
+    const shared = (c: { mock: { calls: unknown[][] } }) => c.mock.calls.filter((x) => x[0] === "shared").length;
     let list: unknown[] = [];
     const { call, change } = await withRequests({ shared: () => ({ items: list }) });
-    await waitFor(() => expect(call).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(shared(call)).toBe(1));
     list = [request];
     change("home", "thread.updated");
-    expect(call).toHaveBeenCalledTimes(1);
+    expect(shared(call)).toBe(1);
     change("home", "share.requested");
     expect(await screen.findByText("Alex Le wants to share a post")).toBeTruthy();
     await act(() => screen.getByTestId("library").props.refreshControl.props.onRefresh());
-    await waitFor(() => expect(call).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(shared(call)).toBe(3));
   });
 
   it("says when the requests didn't load", async () => {

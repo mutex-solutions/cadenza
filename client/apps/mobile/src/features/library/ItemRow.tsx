@@ -1,9 +1,10 @@
 import { memo } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { kindText, rowAccessibleLabel, rowStatus, shortAgo } from "@cadenza/app-state";
+import { accessLabel, agentLabel, kindText, rowAccessibleLabel, rowStatus, shortAgo, type RowItem } from "@cadenza/app-state";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { MONO, useTheme } from "../../theme";
 import { FermataIcon, Icon } from "../../ui/Icon";
+import { haptics } from "../../native/haptics";
 import { Thumb } from "./Thumb";
 
 /** Where a row sits in its group, for the group's rounded ends and the dashed lines between rows. */
@@ -31,6 +32,10 @@ export const ItemRow = memo(function ItemRow(props: {
   const { item, place } = props;
   const status = rowStatus(item, { showAgent: props.showAgent });
   const when = shortAgo(item.updated_at, props.now);
+  const row = item as RowItem;
+  // Your own rows say who can read them when nothing waits (the mock's `.acc`); a public one shows the globe.
+  const access = !status.text ? accessLabel(row) : "";
+  const pubBy = row.published_by;
   const flagColor = status.needsYou ? colors.accentInk : status.tone === "done" ? colors.good : colors.muted;
   return (
     <View
@@ -50,7 +55,10 @@ export const ItemRow = memo(function ItemRow(props: {
         accessibilityActions={[{ name: "longpress", label: "More" }]}
         onAccessibilityAction={(e) => e.nativeEvent.actionName === "longpress" && props.onMenu(item)}
         onPress={() => props.onOpen(item)}
-        onLongPress={() => props.onMenu(item)}
+        onLongPress={() => {
+          haptics.press();
+          props.onMenu(item);
+        }}
         delayLongPress={380}
         style={({ pressed }) => [styles.row, { backgroundColor: props.selected || pressed ? colors.sheet2 : "transparent" }]}
       >
@@ -73,8 +81,29 @@ export const ItemRow = memo(function ItemRow(props: {
                 </Text>
               </View>
             ) : null}
+            {access ? (
+              <View style={styles.flag} testID="row-access">
+                <Icon name={row.access?.mode === "all" ? "users" : "lock"} size={14} color={colors.muted} />
+                <Text numberOfLines={1} style={[styles.when, styles.acc, { color: colors.muted }]}>
+                  {access}
+                </Text>
+              </View>
+            ) : null}
             <Text style={[styles.when, { color: colors.muted }]}>{when}</Text>
+            {row.public && !pubBy ? (
+              <View accessibilityLabel="Public" testID="row-public">
+                <Icon name="globe" size={14} color={colors.muted} />
+              </View>
+            ) : null}
           </View>
+          {pubBy ? (
+            <View style={[styles.flag, styles.pubm]} testID="row-published-by">
+              <Icon name="globe" size={14} color={colors.muted} />
+              <Text numberOfLines={1} style={[styles.when, { color: colors.muted }]}>
+                Published by {agentLabel(pubBy.agent)} · {shortAgo(pubBy.at, props.now)}
+              </Text>
+            </View>
+          ) : null}
         </View>
         <Thumb item={item} />
       </Pressable>
@@ -105,6 +134,8 @@ const styles = StyleSheet.create({
   flag: { flexDirection: "row", alignItems: "center", gap: 5, flexShrink: 1 },
   flagText: { fontFamily: MONO, fontSize: 13, lineHeight: 18, fontWeight: "600", flexShrink: 1 },
   when: { fontFamily: MONO, fontSize: 12, lineHeight: 16 },
+  acc: { flexShrink: 1 },
+  pubm: { marginTop: 3 },
   dashClip: { height: 1, overflow: "hidden", marginLeft: 14 },
   dash: { height: 2, borderWidth: 1, borderStyle: "dashed" },
 });

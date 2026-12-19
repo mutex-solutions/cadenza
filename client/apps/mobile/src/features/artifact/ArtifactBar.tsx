@@ -27,7 +27,7 @@ export function ArtifactBar(props: {
 }) {
   const { colors } = useTheme();
   const { client, sourceId } = useApp();
-  const { sources, toast } = useShell();
+  const { sources, toast, nav } = useShell();
   const [menu, setMenu] = useState(false);
   const [access, setAccess] = useState<string | null>(null);
   const [share, setShare] = useState<string | null>(null);
@@ -71,6 +71,14 @@ export function ArtifactBar(props: {
       <IconButton icon="dots" label="More" onPress={() => setMenu(true)} testID="artifact-more" />
       <Sheet visible={menu && !!t} title={t?.title || "Untitled"} onClose={() => setMenu(false)}>
         <CellGroup>
+          {t?.kind === "canvas" ? (
+            <SheetItem
+              icon="canvas"
+              label="Edit canvas"
+              testID="menu-edit-canvas"
+              onPress={run(() => nav({ type: "push", screen: { name: "canvas", source: sourceId, id: t.id } }))}
+            />
+          ) : null}
           <SheetItem icon="pen" label={S.menu.reply} onPress={run(props.onReply)} />
           <SheetItem icon="share" label="Share" testID="menu-share" onPress={run(() => t && setShare(t.id))} />
           <SheetItem icon="lock" label="Who can read this" onPress={run(() => t && setAccess(t.id))} />

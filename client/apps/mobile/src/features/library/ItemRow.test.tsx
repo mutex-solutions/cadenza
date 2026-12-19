@@ -59,4 +59,14 @@ describe("ItemRow", () => {
     expect(fns.onMenu).toHaveBeenCalledTimes(2);
     expect(fns.onMenu).toHaveBeenCalledWith(item);
   });
+  it("says who can read your own row, shows the globe when public, and who published it", async () => {
+    const own = libItem("u1", { title: "Receipts", kind: "upload", updated_at: now - HOUR });
+    const { ui } = setup(Object.assign(own, { access: { mode: "machine", machine: "vm0", grants: 2 }, public: true }));
+    await render(ui);
+    expect(screen.getByText("Agents on vm0 + 2 more")).toBeTruthy();
+    expect(screen.getByTestId("row-public")).toBeTruthy();
+    const pub = libItem("a2", { title: "Plan", updated_at: now - HOUR });
+    await render(setup(Object.assign(pub, { public: true, published_by: { agent: "claude-code", at: now - HOUR } })).ui);
+    expect(screen.getByText(/Published by Claude Code/)).toBeTruthy();
+  });
 });

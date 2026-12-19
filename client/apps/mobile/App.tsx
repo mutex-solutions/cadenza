@@ -203,7 +203,7 @@ function Screens(props: { stack: ReturnType<typeof navReducer>; later: boolean; 
     case "canvas":
       return swipeBack(
         <SourceScope sourceId={top.source}>
-          <CanvasScreen />
+          <CanvasScreen artifactId={top.id} draftId={top.draft} />
         </SourceScope>,
       );
     case "welcome":
