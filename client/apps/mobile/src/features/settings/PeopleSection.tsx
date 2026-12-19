@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { Text } from "../../ui/Text";
 import { copyWhere } from "@cadenza/app-state";
 import type { PeopleSettings, Person, PersonPage } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { StyleSheet, Text } from "react-native";
+import { StyleSheet } from "react-native";
+import { Text } from "../../ui/Text";
 import { uploadFiles } from "@cadenza/app-transport";
 import { useShell } from "../../app/shell";
 import { errorText } from "../../context";

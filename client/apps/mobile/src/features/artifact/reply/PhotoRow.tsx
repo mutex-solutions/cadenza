@@ -1,5 +1,6 @@
 /** Add photo / Take photo, and how many are attached. */
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Text } from "../../../ui/Text";
 import type { Colors } from "../../../theme";
 import { Button } from "../../../ui/Button";
 import { replyStyles as styles } from "./replyStyles";

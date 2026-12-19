@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
+import { Text, TextInput } from "../../ui/Text";
 import { agentLabel, shortAgo } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import type { QuestionView } from "@cadenza/app-transport/api";

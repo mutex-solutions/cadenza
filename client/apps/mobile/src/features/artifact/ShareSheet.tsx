@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { Text } from "../../ui/Text";
 import * as Clipboard from "expo-clipboard";
 import { behindLabel, copyStateLabel, copyWhere, webUrl } from "@cadenza/app-state";
 import type { SentCopy, ShareHost } from "@cadenza/app-transport/api";

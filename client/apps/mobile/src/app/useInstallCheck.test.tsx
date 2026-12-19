@@ -1,5 +1,5 @@
 import { describe, expect, it, jest } from "@jest/globals";
-import { Text } from "react-native";
+import { Text } from "../ui/Text";
 import { render, screen } from "@testing-library/react-native";
 import type { InstallMarker } from "../lib/freshInstall";
 import type { SecureStoreLike } from "../lib/session";

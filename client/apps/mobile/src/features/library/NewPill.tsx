@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Pressable, StyleSheet, Text } from "react-native";
+import { Pressable, StyleSheet } from "react-native";
+import { Text } from "../../ui/Text";
 import { MONO, useTheme } from "../../theme";
 import { Icon } from "../../ui/Icon";
 

@@ -3,8 +3,14 @@ Copyright 2017 IBM Corp. (IBM Plex Mono); Copyright 2019 IBM Corp. (IBM Plex San
 Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)
 Copyright 2014-2020 The Fira Code Project Authors (https://github.com/tonsky/FiraCode)
 Digitized data copyright 2012-2016, The Mozilla Foundation and Telefonica S.A. (Fira Sans)
+Copyright 2020-2024 The Atkinson Hyperlegible Next Project Authors
+Copyright 2022 The Spline Sans Mono Project Authors
+Copyright 2022 The Instrument Sans Project Authors
+Copyright 2019 The Manrope Project Authors (https://github.com/sharanda/manrope)
+Copyright 2020 The Plus Jakarta Sans Project Authors
 
-The bundled IBM Plex, JetBrains Mono, Fira Code and Fira Sans files are static
+The bundled IBM Plex, JetBrains Mono, Fira Code, Fira Sans, Atkinson Hyperlegible Next,
+Spline Sans Mono, Instrument Sans, Manrope and Plus Jakarta Sans files are static
 400/500/600/700 instances subset to Latin, made from the Google Fonts releases.
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.

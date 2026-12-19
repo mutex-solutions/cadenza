@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from "react";
-import { FlatList, RefreshControl, StyleSheet, Text, View } from "react-native";
+import { FlatList, RefreshControl, StyleSheet, View } from "react-native";
+import { Text } from "../../ui/Text";
 import type { LibraryFilter, LibraryRow } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import type { LibraryItem, SharedItem } from "@cadenza/app-transport/api";

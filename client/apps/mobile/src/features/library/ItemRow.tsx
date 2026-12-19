@@ -1,10 +1,12 @@
 import { memo } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
+import { Text } from "../../ui/Text";
 import { accessLabel, agentLabel, kindText, rowAccessibleLabel, rowStatus, shortAgo, type RowItem } from "@cadenza/app-state";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { MONO, useTheme } from "../../theme";
 import { FermataIcon, Icon } from "../../ui/Icon";
 import { haptics } from "../../native/haptics";
+import { useShape } from "../../ui/shape";
 import { Thumb } from "./Thumb";
 
 /** Where a row sits in its group, for the group's rounded ends and the dashed lines between rows. */
@@ -30,6 +32,8 @@ export const ItemRow = memo(function ItemRow(props: {
 }) {
   const { colors } = useTheme();
   const { item, place } = props;
+  const shape = useShape();
+  const r = shape.groupRadius;
   const status = rowStatus(item, { showAgent: props.showAgent });
   const when = shortAgo(item.updated_at, props.now);
   const row = item as RowItem;
@@ -41,9 +45,17 @@ export const ItemRow = memo(function ItemRow(props: {
     <View
       style={[
         styles.frame,
-        { borderColor: colors.lineStrong, backgroundColor: colors.sheet },
-        place.first && styles.top,
-        place.last && styles.bottom,
+        {
+          borderColor: shape.style === "terminal" ? colors.lineStrong : colors.line,
+          backgroundColor: shape.ruled ? "transparent" : colors.sheet,
+        },
+        place.first && [styles.top, { borderTopLeftRadius: r, borderTopRightRadius: r }],
+        place.last && [styles.bottom, { borderBottomLeftRadius: r, borderBottomRightRadius: r }],
+        // Red Pencil: no box, an ink rule over the group and a line under it.
+        shape.ruled && styles.ruled,
+        shape.ruled && place.first && { borderTopWidth: 1.5, borderTopColor: colors.ink },
+        shape.ruled && place.last && { borderBottomColor: colors.line },
+        shape.shadow && styles.shadow,
       ]}
     >
       <Pressable
@@ -63,8 +75,9 @@ export const ItemRow = memo(function ItemRow(props: {
         style={({ pressed }) => [styles.row, { backgroundColor: props.selected || pressed ? colors.sheet2 : "transparent" }]}
       >
         {props.selected ? <View style={[styles.selBar, { backgroundColor: colors.ink }]} /> : null}
+        {shape.needBar && status.needsYou && !props.selected ? <View style={[styles.selBar, { backgroundColor: colors.accent }]} /> : null}
         <View style={styles.text}>
-          <Text numberOfLines={2} style={[styles.title, { color: colors.text }]}>
+          <Text numberOfLines={2} style={[styles.title, { color: colors.text, fontWeight: shape.rowWeight }]}>
             {item.title || "Untitled"}
           </Text>
           <Text numberOfLines={1} style={[styles.kind, { color: colors.muted }]}>
@@ -136,6 +149,8 @@ const styles = StyleSheet.create({
   when: { fontFamily: MONO, fontSize: 12, lineHeight: 16 },
   acc: { flexShrink: 1 },
   pubm: { marginTop: 3 },
+  ruled: { borderLeftWidth: 0, borderRightWidth: 0, marginHorizontal: 16 },
+  shadow: { shadowColor: "#000", shadowOpacity: 0.06, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 1 },
   dashClip: { height: 1, overflow: "hidden", marginLeft: 14 },
   dash: { height: 2, borderWidth: 1, borderStyle: "dashed" },
 });

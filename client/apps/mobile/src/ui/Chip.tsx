@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
-import { Pressable, StyleSheet, Text } from "react-native";
+import { Pressable, StyleSheet } from "react-native";
+import { Text } from "./Text";
 import { MONO, useTheme } from "../theme";
+import { useShape } from "./shape";
 
 /**
  * A filter-line chip (the mock's `.fchip`): Needs you, ★, Filter ▾. Pressed
@@ -19,6 +21,7 @@ export function Chip(props: {
   testID?: string;
 }) {
   const { colors } = useTheme();
+  const { chipRadius } = useShape();
   const on = !!props.pressed;
   const fg = on ? colors.accentText : colors.text;
   return (
@@ -32,6 +35,7 @@ export function Chip(props: {
       style={({ pressed }) => [
         styles.chip,
         {
+          borderRadius: chipRadius,
           borderColor: on ? colors.accent : colors.line,
           backgroundColor: on ? colors.accent : pressed ? colors.surface : colors.sheet2,
         },

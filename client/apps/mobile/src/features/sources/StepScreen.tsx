@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from "react-native";
+import { Text } from "../../ui/Text";
 import { FORM_MAX_WIDTH } from "../../lib/layout";
 import { MONO, useTheme } from "../../theme";
 import { ScreenBar } from "../settings/ScreenBar";

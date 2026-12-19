@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import app from "../../app.json";
 import { FONT_PAIRS } from "@cadenza/tokens";
-import { FONT_FAMILIES, familiesOf, MONO_FAMILY, SANS_FAMILY } from "./monoFont";
+import { FONT_FAMILIES, familiesOf, lookFamilies, MONO_FAMILY, SANS_FAMILY, STYLE_FAMILIES } from "./monoFont";
 
 interface FontPlugin {
   ios: { fonts: string[] };
@@ -22,11 +22,23 @@ describe("familiesOf", () => {
   });
 });
 
+describe("lookFamilies", () => {
+  it("uses Terminal's pair, or the style's sans for the interface", () => {
+    expect(lookFamilies("terminal", "fira")).toEqual({ mono: "Fira Code", sans: "Fira Sans" });
+    expect(lookFamilies("studio", "fira")).toEqual({ mono: "Manrope", sans: "Manrope" });
+  });
+});
+
 describe("bundled fonts", () => {
   it("embeds every font pair's families on Android under the names the styles use, in 400 to 700", () => {
     const families = fontPlugin().android.fonts;
-    const wanted = [...new Set(FONT_PAIRS.flatMap((p) => [FONT_FAMILIES[p.id].mono, FONT_FAMILIES[p.id].sans]))];
-    expect(families.map((f) => f.fontFamily)).toEqual(wanted);
+    const wanted = [
+      ...new Set([
+        ...FONT_PAIRS.flatMap((p) => [FONT_FAMILIES[p.id].mono, FONT_FAMILIES[p.id].sans]),
+        ...Object.values(STYLE_FAMILIES).flatMap((f) => [f.mono, f.sans]),
+      ]),
+    ];
+    expect([...families.map((f) => f.fontFamily)].sort()).toEqual([...wanted].sort());
     expect(wanted.slice(0, 2)).toEqual([MONO_FAMILY, SANS_FAMILY]);
     for (const f of families) expect(f.fontDefinitions.map((d) => d.weight)).toEqual([400, 500, 600, 700]);
   });

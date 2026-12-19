@@ -61,7 +61,27 @@
               "./assets/fonts/FiraSans_400Regular.ttf",
               "./assets/fonts/FiraSans_500Medium.ttf",
               "./assets/fonts/FiraSans_600SemiBold.ttf",
-              "./assets/fonts/FiraSans_700Bold.ttf"
+              "./assets/fonts/FiraSans_700Bold.ttf",
+              "./assets/fonts/AtkinsonHyperlegibleNext_400Regular.ttf",
+              "./assets/fonts/AtkinsonHyperlegibleNext_500Medium.ttf",
+              "./assets/fonts/AtkinsonHyperlegibleNext_600SemiBold.ttf",
+              "./assets/fonts/AtkinsonHyperlegibleNext_700Bold.ttf",
+              "./assets/fonts/SplineSansMono_400Regular.ttf",
+              "./assets/fonts/SplineSansMono_500Medium.ttf",
+              "./assets/fonts/SplineSansMono_600SemiBold.ttf",
+              "./assets/fonts/SplineSansMono_700Bold.ttf",
+              "./assets/fonts/InstrumentSans_400Regular.ttf",
+              "./assets/fonts/InstrumentSans_500Medium.ttf",
+              "./assets/fonts/InstrumentSans_600SemiBold.ttf",
+              "./assets/fonts/InstrumentSans_700Bold.ttf",
+              "./assets/fonts/Manrope_400Regular.ttf",
+              "./assets/fonts/Manrope_500Medium.ttf",
+              "./assets/fonts/Manrope_600SemiBold.ttf",
+              "./assets/fonts/Manrope_700Bold.ttf",
+              "./assets/fonts/PlusJakartaSans_400Regular.ttf",
+              "./assets/fonts/PlusJakartaSans_500Medium.ttf",
+              "./assets/fonts/PlusJakartaSans_600SemiBold.ttf",
+              "./assets/fonts/PlusJakartaSans_700Bold.ttf"
             ]
           },
           "android": {
@@ -209,6 +229,111 @@
                   },
                   {
                     "path": "./assets/fonts/FiraSans_700Bold.ttf",
+                    "weight": 700
+                  }
+                ]
+              },
+              {
+                "fontFamily": "Atkinson Hyperlegible Next",
+                "fontDefinitions": [
+                  {
+                    "path": "./assets/fonts/AtkinsonHyperlegibleNext_400Regular.ttf",
+                    "weight": 400
+                  },
+                  {
+                    "path": "./assets/fonts/AtkinsonHyperlegibleNext_500Medium.ttf",
+                    "weight": 500
+                  },
+                  {
+                    "path": "./assets/fonts/AtkinsonHyperlegibleNext_600SemiBold.ttf",
+                    "weight": 600
+                  },
+                  {
+                    "path": "./assets/fonts/AtkinsonHyperlegibleNext_700Bold.ttf",
+                    "weight": 700
+                  }
+                ]
+              },
+              {
+                "fontFamily": "Spline Sans Mono",
+                "fontDefinitions": [
+                  {
+                    "path": "./assets/fonts/SplineSansMono_400Regular.ttf",
+                    "weight": 400
+                  },
+                  {
+                    "path": "./assets/fonts/SplineSansMono_500Medium.ttf",
+                    "weight": 500
+                  },
+                  {
+                    "path": "./assets/fonts/SplineSansMono_600SemiBold.ttf",
+                    "weight": 600
+                  },
+                  {
+                    "path": "./assets/fonts/SplineSansMono_700Bold.ttf",
+                    "weight": 700
+                  }
+                ]
+              },
+              {
+                "fontFamily": "Instrument Sans",
+                "fontDefinitions": [
+                  {
+                    "path": "./assets/fonts/InstrumentSans_400Regular.ttf",
+                    "weight": 400
+                  },
+                  {
+                    "path": "./assets/fonts/InstrumentSans_500Medium.ttf",
+                    "weight": 500
+                  },
+                  {
+                    "path": "./assets/fonts/InstrumentSans_600SemiBold.ttf",
+                    "weight": 600
+                  },
+                  {
+                    "path": "./assets/fonts/InstrumentSans_700Bold.ttf",
+                    "weight": 700
+                  }
+                ]
+              },
+              {
+                "fontFamily": "Manrope",
+                "fontDefinitions": [
+                  {
+                    "path": "./assets/fonts/Manrope_400Regular.ttf",
+                    "weight": 400
+                  },
+                  {
+                    "path": "./assets/fonts/Manrope_500Medium.ttf",
+                    "weight": 500
+                  },
+                  {
+                    "path": "./assets/fonts/Manrope_600SemiBold.ttf",
+                    "weight": 600
+                  },
+                  {
+                    "path": "./assets/fonts/Manrope_700Bold.ttf",
+                    "weight": 700
+                  }
+                ]
+              },
+              {
+                "fontFamily": "Plus Jakarta Sans",
+                "fontDefinitions": [
+                  {
+                    "path": "./assets/fonts/PlusJakartaSans_400Regular.ttf",
+                    "weight": 400
+                  },
+                  {
+                    "path": "./assets/fonts/PlusJakartaSans_500Medium.ttf",
+                    "weight": 500
+                  },
+                  {
+                    "path": "./assets/fonts/PlusJakartaSans_600SemiBold.ttf",
+                    "weight": 600
+                  },
+                  {
+                    "path": "./assets/fonts/PlusJakartaSans_700Bold.ttf",
                     "weight": 700
                   }
                 ]

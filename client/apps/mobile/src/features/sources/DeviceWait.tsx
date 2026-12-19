@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { Text } from "../../ui/Text";
 import { DeviceRefusedError, requestApproval, sourceApiUrl, waitForApproval, type DeviceSignIn } from "@cadenza/app-state";
 import { createClient } from "@cadenza/app-transport";
 import { S } from "@cadenza/strings";

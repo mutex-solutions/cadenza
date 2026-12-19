@@ -1,6 +1,7 @@
 /** An open question from the agent: pick a choice, write an answer, add photos, or dismiss it. */
 import { useState } from "react";
-import { Pressable, Text, TextInput, View } from "react-native";
+import { Pressable, View } from "react-native";
+import { Text, TextInput } from "../../../ui/Text";
 import type { QuestionView } from "@cadenza/app-transport/api";
 import { htmlToText } from "../../../lib/text";
 import type { Colors } from "../../../theme";

@@ -1,5 +1,6 @@
 import { useRef, useState, type ComponentRef } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Text, TextInput } from "../../ui/Text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { markdownBlocks, prefixLine, uploadProblem, wrapSelection, type Edit, type MdBlock, type Span } from "@cadenza/app-state";
 import { uploadFiles, type UploadItem } from "@cadenza/app-transport";

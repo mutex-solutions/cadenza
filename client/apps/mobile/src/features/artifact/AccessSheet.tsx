@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { StyleSheet, Text } from "react-native";
+import { StyleSheet } from "react-native";
+import { Text } from "../../ui/Text";
 import { sessionLabel } from "@cadenza/app-state";
 import type { ArtifactAccess, Grant, Machine, Session } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";

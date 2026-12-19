@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { act, render, screen } from "@testing-library/react-native";
-import { Text } from "react-native";
+import { Text } from "../../ui/Text";
 import type { DiscoveryNative } from "./discover";
 import { useDiscovery } from "./useDiscovery";
 

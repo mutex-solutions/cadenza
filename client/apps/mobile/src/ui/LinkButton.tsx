@@ -1,4 +1,5 @@
-import { Pressable, StyleSheet, Text } from "react-native";
+import { Pressable, StyleSheet } from "react-native";
+import { Text } from "./Text";
 import { MONO, useTheme } from "../theme";
 
 /** A text action in a cell (the mock's `.linkbtn`): accent, or red for Sign out and Remove; 44 pt tall. */

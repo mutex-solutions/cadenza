@@ -1,5 +1,6 @@
 /** A reply the owner already sent, the agent's answer to it, and whether the agent picked it up. */
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Text } from "../../../ui/Text";
 import type { ReplyView } from "@cadenza/app-transport/api";
 import { htmlToText } from "../../../lib/text";
 import type { Colors } from "../../../theme";

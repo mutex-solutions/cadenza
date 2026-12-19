@@ -1,5 +1,6 @@
 /** The reply form on the selected post: a note, with photos. */
-import { Text, TextInput, View } from "react-native";
+import { View } from "react-native";
+import { Text, TextInput } from "../../../ui/Text";
 import { S } from "@cadenza/strings";
 import type { Colors } from "../../../theme";
 import { Button } from "../../../ui/Button";

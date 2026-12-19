@@ -1,5 +1,5 @@
 import { describe, expect, it, jest } from "@jest/globals";
-import { Text } from "react-native";
+import { Text } from "./Text";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { SafeArea } from "../test/safeArea";
 import { Sheet } from "./Sheet";

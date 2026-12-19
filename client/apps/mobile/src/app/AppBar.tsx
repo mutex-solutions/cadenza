@@ -1,4 +1,5 @@
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { Text } from "../ui/Text";
 import { FermataIcon } from "../ui/Icon";
 import { IconButton } from "../ui/IconButton";
 import { MONO, useTheme } from "../theme";

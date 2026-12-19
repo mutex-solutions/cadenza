@@ -1,5 +1,6 @@
 /** A bottom-sheet confirmation for an action that can't be undone. */
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { Text } from "./Text";
 import { MONO, useTheme } from "../theme";
 import { Button } from "./Button";
 import { Message } from "./Message";
