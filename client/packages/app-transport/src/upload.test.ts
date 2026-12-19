@@ -11,6 +11,10 @@ describe("sha256Hex", () => {
     expect(await sha256Hex(new TextEncoder().encode("abc"))).toBe(ABC_SHA);
     expect(await sha256Hex(new TextEncoder().encode("abc").buffer as ArrayBuffer)).toBe(ABC_SHA);
   });
+
+  it("hashes in JavaScript when the page has no SubtleCrypto (plain-HTTP LAN address)", async () => {
+    expect(await sha256Hex(new Blob(["abc"]), null)).toBe(ABC_SHA);
+  });
 });
 
 describe("uploadFiles", () => {

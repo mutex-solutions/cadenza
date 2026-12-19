@@ -1,16 +1,21 @@
 import type { FileRef, Upload } from "./api.gen.ts";
 import { ApiError, type Client } from "./client.ts";
+import { sha256 } from "./sha256.ts";
 
 /**
- * Lowercase hex SHA-256 of some bytes, using the platform's SubtleCrypto.
+ * Lowercase hex SHA-256 of some bytes, using the platform's SubtleCrypto when
+ * it has one and plain JavaScript when it doesn't (plain-HTTP pages, some phones).
  * @internal Exported for its tests.
  */
-export async function sha256Hex(data: Blob | ArrayBuffer | Uint8Array): Promise<string> {
+export async function sha256Hex(
+  data: Blob | ArrayBuffer | Uint8Array,
+  subtle: Pick<SubtleCrypto, "digest"> | null = globalThis.crypto?.subtle ?? null,
+): Promise<string> {
   let buf: ArrayBuffer;
   if (data instanceof Blob) buf = await data.arrayBuffer();
   else if (data instanceof Uint8Array) buf = data.slice().buffer as ArrayBuffer;
   else buf = data;
-  const digest = await globalThis.crypto.subtle.digest("SHA-256", buf);
+  const digest = subtle ? await subtle.digest("SHA-256", buf) : sha256(new Uint8Array(buf));
   let hex = "";
   for (const b of new Uint8Array(digest)) hex += b.toString(16).padStart(2, "0");
   return hex;
