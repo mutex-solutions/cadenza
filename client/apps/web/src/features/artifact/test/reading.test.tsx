@@ -170,6 +170,8 @@ describe("questions", () => {
         .getAttribute("aria-checked"),
     ).toBe("true");
     fireEvent.change(within(card).getByRole("textbox", { name: "Add a note (optional)" }), { target: { value: "until Monday" } });
+    // A reload keeps the half-written answer (S-18).
+    expect(Object.values({ ...sessionStorage }).some((v) => String(v).includes("until Monday"))).toBe(true);
     fireEvent.click(send);
     await waitFor(() =>
       expect(f.of("POST", "/v1/questions/q_1/answer")[0]?.body).toEqual({ choice: "Quarantine both", text: "until Monday" }),

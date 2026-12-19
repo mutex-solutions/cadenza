@@ -6,7 +6,7 @@ import { artifactPath, navigate } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
 
 /** Where a link leads: an artifact path in this app, another page, or why it can't open. */
-export type LinkResult = { path: string } | { href: string } | { message: string };
+export type LinkResult = { path: string } | { href: string } | { message: string } | { pending: string; title?: string };
 
 /**
  * Asks the server what a pasted link points at (R46).
@@ -18,6 +18,7 @@ export async function resolveLink(client: Client, raw: string): Promise<LinkResu
   const out = linkOutcome(await client.call("link-resolve", { query: { url: link.url } }));
   if ("open" in out) return { path: artifactPath(out.open) };
   if ("visit" in out) return { href: out.visit };
+  if ("pending" in out) return out;
   return { message: out.message };
 }
 
@@ -36,11 +37,19 @@ export default function OpenLinkPage({
   const { client } = useServices();
   const [value, setValue] = useState(initial);
   const [message, setMessage] = useState("");
+  const [pending, setPending] = useState<{ id: string; title?: string } | null>(null);
+  const decide = useAction(async (decision: "once" | "decline") => {
+    if (!pending) return;
+    await client.call("shared-decide", { params: { id: pending.id }, body: { decision } });
+    setPending(null);
+    setMessage(decision === "once" ? "Accepted. It's in your library under Shared with you." : "Declined.");
+  });
   const open = useAction(async (raw: string) => {
     setMessage("");
     const r = await resolveLink(client, raw);
     if ("path" in r) navigate(r.path);
     else if ("href" in r) go(r.href);
+    else if ("pending" in r) setPending({ id: r.pending, title: r.title });
     else setMessage(r.message);
   });
   const submit = (e: FormEvent) => {
@@ -67,7 +76,20 @@ export default function OpenLinkPage({
             {message}
           </p>
         )}
-        <ErrorText error={open.error} />
+        {pending && (
+          <div className="cz-ask" role="alert">
+            <p>Someone shared {pending.title ? <b>“{pending.title}”</b> : "this"} with you. It opens once you accept.</p>
+            <div className="btn-row">
+              <Button busy={decide.busy} onClick={() => void decide.run("decline")}>
+                Decline
+              </Button>
+              <Button variant="pri" busy={decide.busy} onClick={() => void decide.run("once")}>
+                Accept
+              </Button>
+            </div>
+          </div>
+        )}
+        <ErrorText error={open.error ?? decide.error} />
         <div className="btn-row">
           <Button variant="pri" type="submit" busy={open.busy}>
             Open

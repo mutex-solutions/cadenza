@@ -54,4 +54,11 @@ describe("linkOutcome", () => {
     expect(linkOutcome(r("other_host"))).toEqual({ message: "h.io isn't one of your sources. Add it in Settings → Sources" });
     expect(linkOutcome(r("not_found"))).toEqual({ message: "Not found, or not on this server" });
   });
+
+  it("offers to accept a /s link sent to you that waits for your OK", () => {
+    expect(linkOutcome({ state: "pending", kind: "share", host: "h", id: "x", url: "u", share_id: "sh_1", title: "Plan" })).toEqual({
+      pending: "sh_1",
+      title: "Plan",
+    });
+  });
 });

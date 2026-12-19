@@ -4,10 +4,12 @@
  * it (bundle budget).
  */
 import { lazy, Suspense, type ComponentProps } from "react";
+import { welcomePref } from "../../app/prefs.ts";
 import { useSources } from "./useSources.ts";
 
 const Bands = lazy(() => import("./SourceBands.tsx").then((m) => ({ default: m.SourceBands })));
 const List = lazy(() => import("./SourceList.tsx").then((m) => ({ default: m.SourceList })));
+const Welcome = lazy(() => import("./WelcomeDialog.tsx"));
 const Add = lazy(() => import("./AddSourceDialog.tsx").then((m) => ({ default: m.AddSourceDialog })));
 
 export function LazySourceBands(props: ComponentProps<typeof Bands>) {
@@ -36,6 +38,18 @@ export function LazyAddSourceDialog() {
   return (
     <Suspense fallback={null}>
       <Add />
+    </Suspense>
+  );
+}
+
+/** Welcome to Cadenza: once, when this web app can show other servers and none is added yet. */
+export function LazyWelcome() {
+  const st = useSources();
+  const w = welcomePref.use();
+  if (!st.enabled || st.adding || w === "done" || (w === "new" && st.sources.length > 0)) return null;
+  return (
+    <Suspense fallback={null}>
+      <Welcome />
     </Suspense>
   );
 }

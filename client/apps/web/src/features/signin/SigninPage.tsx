@@ -4,6 +4,7 @@ import type { Output } from "@cadenza/app-transport";
 import type { SigninMethods } from "@cadenza/app-transport/api";
 import { AuthPage, Button, ErrorText, Icon, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
+import { ConnectBrowser } from "./ConnectBrowser.tsx";
 import { AppConsent } from "./AppConsent.tsx";
 import { EmailForm } from "./EmailForm.tsx";
 import { CodeForm } from "./CodeForm.tsx";
@@ -109,11 +110,7 @@ export function SigninPage({ onDone, go = (u) => location.assign(u) }: SigninPro
       <p className="msg" role="status" aria-live="polite">
         {passkey.busy ? say : ""}
       </p>
-      {b && !b.passkey && !b.sso && !b.email && !b.password && (
-        <p className="msg" role="status">
-          Open Cadenza on the server's own computer to sign in, or use a recovery code.
-        </p>
-      )}
+      {b && !b.passkey && !b.sso && !b.email && !b.password && <ConnectBrowser onDone={finish} />}
     </AuthPage>
   );
 }

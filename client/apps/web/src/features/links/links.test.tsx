@@ -29,6 +29,18 @@ describe("resolveLink", () => {
 });
 
 describe("Open a link", () => {
+  it("offers Accept for a /s link sent to you that waits for your OK (#217)", async () => {
+    const { services, f } = makeServices({
+      "GET /v1/links/resolve": () => ({
+        body: { state: "pending", kind: "share", host: "c.example.com", id: "x", url: "u", share_id: "sh_1", title: "Plan" },
+      }),
+      "POST /v1/shared/sh_1/decide": () => ({ body: {} }),
+    });
+    renderWith(<OpenLinkPage initial="https://c.example.com/s/abcdefgh" />, services);
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Accept" }));
+    await waitFor(() => expect(f.of("POST", "/v1/shared/sh_1/decide")[0]?.body).toEqual({ decision: "once" }));
+  });
   it("opens a pasted link to one of yours", async () => {
     const { services } = makeServices({ "GET /v1/links/resolve": () => resolution("open") });
     renderWith(<OpenLinkPage />, services);
