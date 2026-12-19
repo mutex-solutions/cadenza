@@ -168,7 +168,8 @@ func initialize(ctx context.Context, cfg Config, version Version, log *slog.Logg
 	}
 	linksService := usecase.NewLinks(settings2, libraryService, sharingService)
 	legalRepo := infrastructure.LegalRepo(database)
-	legalService, err := usecase.NewLegal(ctx, settings2, legalRepo, clock, log)
+	notifier := infrastructure.ReportNotifier(mailer, service, settings)
+	legalService, err := usecase.NewLegal(ctx, settings2, legalRepo, notifier, clock, log)
 	if err != nil {
 		cleanup()
 		return nil, nil, err
