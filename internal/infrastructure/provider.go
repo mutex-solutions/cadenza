@@ -21,7 +21,7 @@ var ProviderSet = wire.NewSet(
 	NewBlobs, BlobStore,
 	NewPush,
 	NewMailer,
-	NewSSO, NewPasskeys,
+	NewSSO, NewPasskeys, NewHumanCheck,
 	FileSigningKey,
 	markdown.New,
 	wire.Bind(new(template.Renderer), new(*markdown.Renderer)),

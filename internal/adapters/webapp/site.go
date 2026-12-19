@@ -29,6 +29,9 @@ type SiteConfig struct {
 	// Apps are the phone apps that open this host's links (the
 	// .well-known files).
 	Apps linksdomain.Apps
+	// Turnstile allows Cloudflare Turnstile in the security policy: set
+	// when the API uses it (CADENZA_TURNSTILE_SITE_KEY, the same value).
+	Turnstile bool
 }
 
 // The settings the cadenza-web image reads (deploy/hosted/README.md).
@@ -39,13 +42,15 @@ const (
 	envAndroidApp  = "CADENZA_ANDROID_APP_ID"
 	envAndroidCert = "CADENZA_ANDROID_CERT_SHA256"
 	envAppleApp    = "CADENZA_APPLE_APP_ID"
+	envTurnstile   = "CADENZA_TURNSTILE_SITE_KEY"
 )
 
 // LoadSiteConfig reads the cadenza-web settings and checks them.
 func LoadSiteConfig(get func(string) string) (SiteConfig, error) {
 	c := SiteConfig{Addr: strings.TrimSpace(get(envAddr)),
 		Apps: linksdomain.Apps{AndroidPackage: strings.TrimSpace(get(envAndroidApp)),
-			AndroidCerts: fields(get(envAndroidCert)), AppleAppID: strings.TrimSpace(get(envAppleApp))}}
+			AndroidCerts: fields(get(envAndroidCert)), AppleAppID: strings.TrimSpace(get(envAppleApp))},
+		Turnstile: strings.TrimSpace(get(envTurnstile)) != ""}
 	if c.Addr == "" {
 		c.Addr = ":8080"
 	}
@@ -124,7 +129,7 @@ func Site(c SiteConfig) http.Handler {
 }
 
 func site(c SiteConfig, app http.Handler) http.Handler {
-	csp := ContentSecurityPolicy(append([]string{c.APIURL}, c.FilesURLs...))
+	csp := ContentSecurityPolicy(append([]string{c.APIURL}, c.FilesURLs...), c.Turnstile)
 	config := configJS(c.APIURL)
 	assetLinks, appleLinks := c.Apps.AssetLinks(), c.Apps.AppleAppSiteAssociation()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

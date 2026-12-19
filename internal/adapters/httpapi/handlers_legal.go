@@ -91,6 +91,9 @@ func (a *API) setupEmail(w http.ResponseWriter, r *http.Request, _ *accessdomain
 	if err := decode(r, &in); err != nil {
 		return err
 	}
+	if err := a.checkHuman(r, "setup-email", in.Turnstile); err != nil {
+		return err
+	}
 	return respond(w)(specmap.Result(specmap.EmailCodeSentToSpec)(a.d.Signin.SetupEmailLink(r.Context(), a.client(w, r, true), in.Email)))
 }
 
@@ -103,6 +106,9 @@ func (a *API) legalHandlers() map[string]handler {
 		"report": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
 			var in spec.ReportInput
 			if err := decode(r, &in); err != nil {
+				return err
+			}
+			if err := a.checkHuman(r, "report", in.Turnstile); err != nil {
 				return err
 			}
 			out, err := a.d.Legal.Report(r.Context(), specmap.ReportInputFromSpec(in))

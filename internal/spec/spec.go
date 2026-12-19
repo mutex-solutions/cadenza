@@ -114,6 +114,10 @@ type Version struct {
 	// the operator configured may do it: setup-email sends that address a
 	// link, and setup takes the link's EmailToken instead of a setup token.
 	SetupByEmail bool `json:"setup_by_email,omitempty"`
+	// TurnstileSiteKey is set when the web app's public forms (email-link,
+	// setup-email, report) need a Cloudflare Turnstile token: the widget's
+	// public site key. Requests from the phone app (app_key) need none.
+	TurnstileSiteKey string `json:"turnstile_site_key,omitempty"`
 	// Mode is local or public (ModeLocal, ModePublic). In Local mode a new
 	// phone or browser asks to connect with a device request.
 	Mode string `json:"mode"`

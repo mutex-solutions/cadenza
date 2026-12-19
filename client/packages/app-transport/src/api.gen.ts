@@ -405,6 +405,7 @@ export interface EmailLinkFinishInput {
 export interface EmailLinkInput {
   email: string;
   app_key?: string;
+  turnstile?: string;
 }
 
 export interface EmailVerifyInput {
@@ -1003,6 +1004,7 @@ export interface ReportInput {
   good_faith?: boolean;
   accurate?: boolean;
   signature?: string;
+  turnstile?: string;
 }
 
 export interface ReportList {
@@ -1181,6 +1183,7 @@ export interface SessionList {
 
 export interface SetupEmailInput {
   email: string;
+  turnstile?: string;
 }
 
 export interface SetupInput {
@@ -1439,6 +1442,7 @@ export interface Version {
   min_app_version: string;
   setup_needed: boolean;
   setup_by_email?: boolean;
+  turnstile_site_key?: string;
   mode: string;
   legal: Legal;
 }

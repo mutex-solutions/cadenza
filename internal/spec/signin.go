@@ -101,6 +101,9 @@ type RecoveryCodes struct {
 type EmailLinkInput struct {
 	Email  string `json:"email"`
 	AppKey string `json:"app_key,omitempty"`
+	// Turnstile is the human check's token, when Version.TurnstileSiteKey is
+	// set; a request with AppKey needs none.
+	Turnstile string `json:"turnstile,omitempty"`
 }
 
 // EmailCodeInput signs in with the code from an email, in the browser that

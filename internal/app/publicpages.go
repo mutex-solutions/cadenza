@@ -19,7 +19,7 @@ func (s *Server) handlePublicPages(mux *http.ServeMux, svc adapters.Services) {
 	}
 	pages := publicpage.New(publicpage.Deps{Sharing: svc.Sharing, Access: svc.Access, Accounts: svc.Accounts,
 		Signin: svc.Signin, Log: s.log, FileOrigins: origins, Cookie: httpapi.CookieName,
-		SigninCookie: httpapi.BindingCookieName, SecureCookies: s.cfg.Secure()})
+		SigninCookie: httpapi.BindingCookieName, SecureCookies: s.cfg.Secure(), Human: svc.Human})
 	for _, prefix := range []string{"/p/", "/s/", "/invites/", "/invite/"} {
 		mux.Handle(prefix, pages)
 	}

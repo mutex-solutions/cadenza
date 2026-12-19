@@ -1,5 +1,5 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../app/App.tsx";
 import { apiUrl } from "../../app/config.ts";
 import { createServices } from "../../app/services.tsx";
@@ -16,6 +16,8 @@ const version = { body: { server: "1.0.0", api: 1, min_cli_version: "1.0.0", min
 beforeEach(() => {
   history.replaceState(null, "", "/");
 });
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe("runtime config", () => {
   it("reads the API address from /config.js, without a trailing slash", () => {
@@ -69,7 +71,7 @@ describe("report pages", () => {
     fireEvent.change(screen.getByLabelText("Signature: type your full name"), { target: { value: "Ana Example" } });
     fireEvent.click(screen.getByRole("button", { name: "Send report" }));
     expect(await screen.findByText("Report received")).toBeTruthy();
-    expect(f.of("GET", "/v1/version")).toHaveLength(0);
+    expect(f.of("GET", "/v1/me")).toHaveLength(0);
     expect(f.of("POST", "/v1/reports")[0]!.body).toEqual({
       url: "https://cadenza.example.com/p/abc",
       reason: "copyright",
@@ -80,6 +82,41 @@ describe("report pages", () => {
       accurate: true,
       signature: "Ana Example",
     });
+  });
+
+  it("sends the human check's token when the server uses Turnstile", async () => {
+    history.replaceState(null, "", "/report?url=https%3A%2F%2Fcadenza.example.com%2Fp%2Fabc");
+    const rendered: Record<string, unknown>[] = [];
+    let pass: (token: string) => void = () => {};
+    vi.stubGlobal("turnstile", {
+      render: (_el: HTMLElement, o: Record<string, unknown>) => {
+        rendered.push(o);
+        pass = o.callback as (token: string) => void;
+        return "w1";
+      },
+      reset: vi.fn(),
+      remove: vi.fn(),
+    });
+    const { services, f } = makeServices({
+      "GET /v1/version": () => ({
+        body: { server: "1", api: 1, min_cli_version: "1", setup_needed: false, turnstile_site_key: "site-key" },
+      }),
+      "POST /v1/reports": () => ({ body: { id: "rp_1", status: "received" } }),
+    });
+    renderWith(<App />, services);
+    fireEvent.change(await screen.findByLabelText("What is wrong"), { target: { value: "malware" } });
+    fireEvent.change(screen.getByLabelText("Details"), { target: { value: "bad file" } });
+    fireEvent.change(screen.getByLabelText("Your name"), { target: { value: "Ana" } });
+    fireEvent.change(screen.getByLabelText("Your email"), { target: { value: "ana@example.com" } });
+    const send = screen.getByRole("button", { name: "Send report" }) as HTMLButtonElement;
+    await waitFor(() => expect(rendered).toHaveLength(1));
+    expect(rendered[0]).toMatchObject({ sitekey: "site-key", action: "report" });
+    expect(send.disabled).toBe(true);
+    act(() => pass("tok-1"));
+    expect(send.disabled).toBe(false);
+    fireEvent.click(send);
+    expect(await screen.findByText("Report received")).toBeTruthy();
+    expect(f.of("POST", "/v1/reports")[0]!.body).toMatchObject({ reason: "malware", turnstile: "tok-1" });
   });
 
   it("sends a counter-notice for the report in the address", async () => {
