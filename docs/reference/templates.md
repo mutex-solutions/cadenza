@@ -364,7 +364,10 @@ Example `--data`:
       },
       "y": {
         "field": "users",
-        "type": "quantitative"
+        "type": "quantitative",
+        "scale": {
+          "zero": false
+        }
       }
     }
   },

@@ -50,6 +50,7 @@ figcaption{font-size:13px;color:var(--_muted);margin-top:6px}
 .cz-source{font-family:var(--_mono);font-size:12px;background:var(--_surface);border:1px solid var(--_line);border-radius:var(--_r);padding:10px;overflow:auto;max-height:320px;margin:0;white-space:pre}
 .cz-note{font-size:12px;color:var(--_muted);margin:4px 0}
 .cz-chart-canvas,.cz-diagram-canvas{overflow-x:auto}
+.cz-chart-canvas,.cz-chart-canvas.vega-embed{display:block;width:100%}
 .cz-chart-canvas svg,.cz-diagram-canvas svg{max-width:100%;height:auto}
 .cz-table-wrap{overflow-x:auto;border:1px solid var(--_line);border-radius:var(--_r)}
 .cz-table{border-collapse:collapse;width:100%;font-size:14px}
