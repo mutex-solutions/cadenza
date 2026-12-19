@@ -3,6 +3,7 @@ import type { ThreadView } from "@cadenza/app-transport/api";
 import { AccessRequestCard } from "./cards/AccessRequestCard.tsx";
 import { AnsweredCard } from "./cards/AnsweredCard.tsx";
 import { AskCard } from "./cards/AskCard.tsx";
+import { PublishRequestCards } from "./cards/PublishRequestCards.tsx";
 import { ReviewCard } from "./cards/ReviewCard.tsx";
 import type { Notify } from "./notify.ts";
 import type { AccessData } from "./useArtifactAccess.ts";
@@ -41,6 +42,7 @@ export function RequestCards({
       {access.requests.map((r, i) => (
         <AccessRequestCard key={r.id} req={r} names={access.names} keys={keys && i === 0} notify={notify} />
       ))}
+      <PublishRequestCards artifactId={view.thread.id} notify={notify} />
     </div>
   );
 }

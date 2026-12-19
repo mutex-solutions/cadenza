@@ -2,6 +2,7 @@ import { useContext, useLayoutEffect, useRef, useState } from "react";
 import { prefixLine, wrapSelection, type Edit } from "@cadenza/app-state";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { navigate, PathBase } from "../../../app/router.tsx";
+import { useServices } from "../../../app/services.tsx";
 import { artifactPath } from "../paths.ts";
 import "../artifact.css";
 import { AttachedFiles } from "./AttachedFiles.tsx";
@@ -65,8 +66,10 @@ export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: s
     }
     navigate(id ? base + artifactPath(id) : "/");
   };
+  const { toaster } = useServices();
   const discard = useAction(async () => {
     await draft.discard();
+    toaster.show("Draft discarded");
     await close();
   });
   const empty = !title.trim() && !body.trim() && draft.content.files.length === 0;

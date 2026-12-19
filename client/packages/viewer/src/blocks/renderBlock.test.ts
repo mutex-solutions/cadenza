@@ -15,4 +15,13 @@ describe("renderBlock", () => {
     expect(renderBlock(ctx(), slot("sparkle", 1)).className).toBe("cz-source");
     expect(renderBlock(ctx(), slot("toString", 1)).className).toBe("cz-source");
   });
+
+  it("draws ui-change's metrics strip and diff (MP-8, template slots from #229)", () => {
+    const m = renderBlock(ctx(), slot("metrics", [{ label: "LCP", before: 2.4, value: 1.2, unit: "s", good: "down" }]));
+    expect(m.className).toContain("cz-metrics");
+    expect(m.textContent).toContain("LCP");
+    const d = renderBlock(ctx(), slot("diff", { filename: "a.ts", diff: "@@ -1 +1 @@\n-old\n+new" }));
+    expect(d.className).toContain("cz-diff");
+    expect(d.querySelector(".cz-diff-add")?.textContent).toContain("new");
+  });
 });

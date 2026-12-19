@@ -541,3 +541,17 @@
   color: var(--ink);
   font-size: 0.8125rem;
 }
+
+/* A row eases in when it first appears (the mock's .enter / .arrive); rows already shown keep their place and don't
+   move again, since React keeps them by id (W-051). */
+@media (prefers-reduced-motion: no-preference) {
+  .lrow {
+    animation: lrow-in 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+  @keyframes lrow-in {
+    from {
+      opacity: 0;
+      transform: translateY(0.375rem);
+    }
+  }
+}

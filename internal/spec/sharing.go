@@ -85,6 +85,7 @@ const (
 	EventShareDecided     = "share.decided"     // you answered a share request or undid it
 	EventPublishRequested = "publish.requested" // an agent asks to publish or send (R29, R41)
 	EventPublishDecided   = "publish.decided"   // you answered it
+	EventCopyTakenBack    = "copy.taken_back"   // the sender took back something in your Shared with you
 )
 
 // ShareHost is a server you publish copies to, as Settings → Sources shows it (R25, R96).
