@@ -13,6 +13,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/pkg/linkbase"
 	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 )
 
@@ -49,7 +50,7 @@ func validUploadID(id string) bool {
 // PresignPut signs a PUT of ref's bytes to Handler under uploadID. The client
 // must send the returned Content-Type; Handler rejects bytes whose size or
 // SHA-256 differ from ref and records uploadID as the blob's proof.
-func (s *Store) PresignPut(_ context.Context, uploadID string, ref media.FileRef, ttl time.Duration) (files.Upload, error) {
+func (s *Store) PresignPut(ctx context.Context, uploadID string, ref media.FileRef, ttl time.Duration) (files.Upload, error) {
 	if !media.ValidSHA256(ref.SHA256) {
 		return files.Upload{}, kernel.Invalid("diskblob: sha256 %q is not 64 lowercase hex characters", ref.SHA256)
 	}
@@ -65,7 +66,7 @@ func (s *Store) PresignPut(_ context.Context, uploadID string, ref media.FileRef
 	l := link{method: http.MethodPut, sha: ref.SHA256, exp: s.expiry(ttl), typ: contentType(ref.Type), size: ref.Size, upload: uploadID}
 	return files.Upload{
 		SHA256:  ref.SHA256,
-		URL:     s.url(l),
+		URL:     s.url(ctx, l),
 		Method:  http.MethodPut,
 		Headers: map[string]string{"Content-Type": l.typ},
 		Expires: l.exp * 1000,
@@ -74,7 +75,7 @@ func (s *Store) PresignPut(_ context.Context, uploadID string, ref media.FileRef
 
 // PresignGet signs a GET that Handler serves with contentType and a
 // Content-Disposition made from name.
-func (s *Store) PresignGet(_ context.Context, sha256, ct, name string, ttl time.Duration) (files.FileURL, error) {
+func (s *Store) PresignGet(ctx context.Context, sha256, ct, name string, ttl time.Duration) (files.FileURL, error) {
 	if !media.ValidSHA256(sha256) {
 		return files.FileURL{}, kernel.Invalid("diskblob: sha256 %q is not 64 lowercase hex characters", sha256)
 	}
@@ -85,7 +86,7 @@ func (s *Store) PresignGet(_ context.Context, sha256, ct, name string, ttl time.
 		name = ""
 	}
 	l := link{method: http.MethodGet, sha: sha256, exp: s.expiry(ttl), typ: contentType(ct), name: name}
-	return files.FileURL{URL: s.url(l), Expires: l.exp * 1000}, nil
+	return files.FileURL{URL: s.url(ctx, l), Expires: l.exp * 1000}, nil
 }
 
 // expiry rounds up to whole seconds so a link never expires early.
@@ -98,7 +99,7 @@ func (s *Store) expiry(ttl time.Duration) int64 {
 	return exp
 }
 
-func (s *Store) url(l link) string {
+func (s *Store) url(ctx context.Context, l link) string {
 	q := url.Values{}
 	q.Set("exp", strconv.FormatInt(l.exp, 10))
 	q.Set("type", l.typ)
@@ -110,7 +111,18 @@ func (s *Store) url(l link) string {
 		q.Set("upload", l.upload)
 	}
 	q.Set("sig", s.sign(l))
-	return s.baseURL + PathPrefix + l.sha + "?" + q.Encode()
+	return s.base(ctx) + PathPrefix + l.sha + "?" + q.Encode()
+}
+
+// base is where links point: the address the client reached the server at
+// when the request set one (linkbase, Local mode), else BaseURL. The
+// signature does not cover it, so the same link works at any address the
+// server answers on.
+func (s *Store) base(ctx context.Context) string {
+	if b := linkbase.From(ctx); b != "" {
+		return b
+	}
+	return s.baseURL
 }
 
 // sign is hex HMAC-SHA256 over every field of l. Each field is length

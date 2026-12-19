@@ -3,11 +3,13 @@ package app
 import (
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/mutex-solutions/cadenza/internal/pkg/linkbase"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
@@ -118,5 +120,43 @@ func TestWriteConsoleKey(t *testing.T) {
 	}
 	if fi, _ := os.Stat(path); fi.Mode().Perm() != 0o600 {
 		t.Fatalf("key file mode %v", fi.Mode().Perm())
+	}
+}
+
+func TestRequestBaseFollowsTheClientsAddressInLocalMode(t *testing.T) {
+	proxies := []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")}
+	cases := []struct {
+		name    string
+		local   bool
+		host    string
+		remote  string
+		fwdHost string
+		want    string
+	}{
+		{name: "LAN address", local: true, host: "192.168.100.102:18580", remote: "192.168.100.7:5000", want: "http://192.168.100.102:18580"},
+		{name: "trusted proxy", local: true, host: "127.0.0.1:8080", remote: "10.0.0.2:5000", fwdHost: "box.lan", want: "http://box.lan"},
+		{name: "untrusted forwarded host", local: true, host: "192.168.1.5:8080", remote: "192.168.1.9:5000", fwdHost: "evil.test",
+			want: "http://192.168.1.5:8080"},
+		{name: "Public mode keeps the public URL", local: false, host: "192.168.100.102:18580", remote: "192.168.100.7:5000", want: ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			var got string
+			inner := http.NewServeMux()
+			inner.HandleFunc("GET /v1/files/{sha}/url", func(_ http.ResponseWriter, r *http.Request) { got = linkbase.From(r.Context()) })
+			h := requestBase(inner, func() bool { return c.local }, proxies)
+			r := httptest.NewRequest("GET", "/v1/files/x/url", nil)
+			r.Host, r.RemoteAddr = c.host, c.remote
+			if c.fwdHost != "" {
+				r.Header.Set("X-Forwarded-Host", c.fwdHost)
+			}
+			h.ServeHTTP(httptest.NewRecorder(), r)
+			if got != c.want {
+				t.Errorf("link base = %q, want %q", got, c.want)
+			}
+			if r.Pattern != "GET /v1/files/{sha}/url" {
+				t.Errorf("route for the request log = %q", r.Pattern)
+			}
+		})
 	}
 }
