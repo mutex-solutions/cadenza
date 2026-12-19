@@ -215,6 +215,36 @@ func (s *Service) StopInvitesTo(ctx context.Context, email string) error {
 	})
 }
 
+// SignUp makes a member account for an address an emailed code just proved,
+// on a server open to sign-up (sign-in checks that). New accounts get the
+// server's default limits. When the address already has an account, made
+// by an invite or by another sign-up racing this one, SignUp returns it:
+// the address is proven either way.
+func (s *Service) SignUp(ctx context.Context, email string) (*Account, error) {
+	if !s.Public() {
+		return nil, kernel.Conflict("this server is in Local mode, which has no other accounts")
+	}
+	addr := NormalizeEmail(email)
+	if addr == "" {
+		return nil, kernel.Invalid("%q is not an email address", email)
+	}
+	var out *Account
+	err := s.d.Store.InTx(ctx, func(r Repo) error {
+		var err error
+		out, err = s.create(ctx, r, NewAccount{Email: addr, Role: RoleMember}, false)
+		return err
+	})
+	if err == nil {
+		return out, nil
+	}
+	// The address got an account meanwhile: an invite, or a racing sign-up
+	// whose insert won (the unique address refused this one).
+	if existing, gerr := s.d.Store.GetAccountByEmail(ctx, addr); gerr == nil {
+		return existing, nil
+	}
+	return nil, err
+}
+
 // AcceptInvite makes the account an invite is for (sign-in's hook): sign-in
 // has checked the person controls email, which must be the invited address,
 // so the new account's email is verified at once.

@@ -19,7 +19,7 @@ var serverWide = []string{
 	"discover-pending", // the server's pairing queue, with codes
 	"server-mode-set", "accounts", "account-role", "account-suspend", "account-remove", "account-quota",
 	"invites", "invite-create", "invite-revoke",
-	"account-reports", "account-report", "account-report-resolve", "admin-log",
+	"account-reports", "account-report", "account-report-resolve", "admin-log", "admin-status",
 }
 
 func TestServerWideCallsAreAdminOnly(t *testing.T) {

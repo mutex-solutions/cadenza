@@ -7,9 +7,12 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// Suspend stops an account or lets it in again. A suspended account's
-// sign-ins, machine and session keys stop at once (access.Gate) and its
-// public pages go offline (share hosts check Suspended). Nothing is deleted.
+// Suspend disables an account or enables it again. A disabled account's
+// sign-ins, machine and session keys stop at once (access.Gate), the hook
+// set with OnDisable ends them for good, and its public pages go offline
+// (share hosts check Suspended). Its content stays. Nobody disables the
+// owner or themselves, and only the owner disables an admin, so the server
+// always keeps an owner who can sign in.
 func (s *Service) Suspend(ctx context.Context, actor, id kernel.OwnerID, in SuspendInput) error {
 	err := s.changeOther(ctx, actor, id, func(r Repo, _, _ *Account) error {
 		var at = s.d.Clock.Now()
@@ -23,11 +26,21 @@ func (s *Service) Suspend(ctx context.Context, actor, id kernel.OwnerID, in Susp
 		}
 		return s.log(ctx, r, actor, action, string(id), clip(in.Reason, maxReason))
 	})
-	if err == nil {
-		s.setSuspended(id, in.Suspended)
+	if err != nil {
+		return err
 	}
-	return err
+	s.setSuspended(id, in.Suspended)
+	if in.Suspended && s.onDisable != nil {
+		return s.onDisable(ctx, id)
+	}
+	return nil
 }
+
+// OnDisable sets what runs once an account is disabled: ending its
+// browsers, phones, machines and agent sessions, so enabling it again
+// needs a new sign-in and new pairings. It must be safe to repeat. Set it
+// before the server serves.
+func (s *Service) OnDisable(f func(ctx context.Context, id kernel.OwnerID) error) { s.onDisable = f }
 
 // SetQuota sets one account's limits; zero for both goes back to the
 // server's defaults. Like any change to another account, admins set

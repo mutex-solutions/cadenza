@@ -44,9 +44,20 @@ type View struct {
 	Name      string `json:"name"`
 	Role      string `json:"role"`
 	Suspended bool   `json:"suspended"`
+	// Status is StatusActive or StatusDisabled.
+	Status    string `json:"status"`
 	CreatedAt int64  `json:"created_at"`
-	Usage     Usage  `json:"usage"`
+	// LastActiveAt is the last use of any of its sign-ins, machines or
+	// agent sessions, in Unix milliseconds; 0 when never.
+	LastActiveAt int64 `json:"last_active_at"`
+	Usage        Usage `json:"usage"`
 }
+
+// Account statuses (View.Status).
+const (
+	StatusActive   = "active"
+	StatusDisabled = "disabled"
+)
 
 // List is every account on the server.
 type List struct {

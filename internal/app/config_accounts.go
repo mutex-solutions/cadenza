@@ -17,6 +17,10 @@ type AccountsConfig struct {
 	QuotaItems    int64  // CADENZA_QUOTA_ARTIFACTS: artifacts per account; 0 for no limit
 	QuotaMB       int64  // CADENZA_QUOTA_MB: stored megabytes per account; 0 for no limit
 	InvitesPerDay int    // CADENZA_INVITES_PER_DAY: invites each person may send a day
+	// OpenSignup is CADENZA_SIGNUP=open: in Public mode any address that
+	// proves itself with an emailed code gets an account. The default,
+	// invite, keeps accounts to invites.
+	OpenSignup bool
 	// OwnerEmail is CADENZA_OWNER_EMAIL, normalized: first-run setup makes
 	// only this address the owner, after an emailed link proves it.
 	OwnerEmail string
@@ -41,6 +45,9 @@ func loadAccounts(get func(string) string) (AccountsConfig, error) {
 		return c, fmt.Errorf("set both CADENZA_TURNSTILE_SITE_KEY and CADENZA_TURNSTILE_SECRET, or neither")
 	}
 	var err error
+	if c.OpenSignup, err = signupMode(get("CADENZA_SIGNUP"), c.SMTPURL); err != nil {
+		return c, err
+	}
 	if c.OwnerEmail, err = ownerEmail(get("CADENZA_OWNER_EMAIL"), c.SMTPURL); err != nil {
 		return c, err
 	}
@@ -69,6 +76,22 @@ func ownerEmail(v, smtpURL string) (string, error) {
 			"the owner proves the address with an emailed link")
 	}
 	return addr, nil
+}
+
+// signupMode reads CADENZA_SIGNUP: open sign-up proves addresses by email,
+// so it needs email to send.
+func signupMode(v, smtpURL string) (bool, error) {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "", access.SignupInvite:
+		return false, nil
+	case access.SignupOpen:
+		if smtpURL == "" {
+			return false, fmt.Errorf("CADENZA_SIGNUP is open, so CADENZA_SMTP_URL and CADENZA_SMTP_FROM are required: " +
+				"new accounts prove their address with an emailed code")
+		}
+		return true, nil
+	}
+	return false, fmt.Errorf("CADENZA_SIGNUP must be invite or open")
 }
 
 func nonNegative(get func(string) string, key string) (int64, error) {

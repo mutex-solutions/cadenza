@@ -437,6 +437,42 @@ func (q *Queries) InviteStopped(ctx context.Context, email string) (int64, error
 	return count, err
 }
 
+const lastActiveByAccount = `-- name: LastActiveByAccount :many
+SELECT owner_id, CAST(MAX(at) AS BIGINT) AS n FROM (
+  SELECT owner_id, last_used_at AS at FROM signin_devices
+  UNION ALL SELECT owner_id, last_seen_at AS at FROM machines
+  UNION ALL SELECT owner_id, last_used_at AS at FROM agent_sessions
+) AS seen GROUP BY owner_id
+`
+
+type LastActiveByAccountRow struct {
+	OwnerID string
+	N       int64
+}
+
+func (q *Queries) LastActiveByAccount(ctx context.Context) ([]LastActiveByAccountRow, error) {
+	rows, err := q.db.QueryContext(ctx, lastActiveByAccount)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LastActiveByAccountRow{}
+	for rows.Next() {
+		var i LastActiveByAccountRow
+		if err := rows.Scan(&i.OwnerID, &i.N); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listAccountReports = `-- name: ListAccountReports :many
 SELECT id, kind, account_id, target_ref, title, reason, reporter, status, handled_by, note, created_at, closed_at
 FROM account_reports ORDER BY CASE WHEN status = 'open' THEN 0 ELSE 1 END, created_at DESC, id LIMIT 200

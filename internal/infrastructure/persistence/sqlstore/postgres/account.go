@@ -139,6 +139,15 @@ func (r *repo) AllUsage(ctx context.Context) (map[kernel.OwnerID]account.Usage, 
 	return out, wrap(err, "count machines")
 }
 
+func (r *repo) LastActive(ctx context.Context) (map[kernel.OwnerID]time.Time, error) {
+	rows, err := r.q.LastActiveByAccount(ctx)
+	out := make(map[kernel.OwnerID]time.Time, len(rows))
+	for _, x := range rows {
+		out[kernel.OwnerID(x.OwnerID)] = kernel.FromMillis(x.N)
+	}
+	return out, wrap(err, "read last activity")
+}
+
 func (r *repo) AllQuotas(ctx context.Context) (map[kernel.OwnerID]account.Quota, error) {
 	rows, err := r.q.ListQuotas(ctx)
 	out := make(map[kernel.OwnerID]account.Quota, len(rows))

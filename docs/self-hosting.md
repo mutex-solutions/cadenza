@@ -46,6 +46,12 @@ See [Modes](https://mutex.solutions/docs/cadenza/concepts/modes/#local-mode) and
 
 See [Deploy for a team](https://mutex.solutions/docs/cadenza/self-host/deploy-for-a-team/) and [Company sign-in](https://mutex.solutions/docs/cadenza/self-host/company-sign-in/). Previous version: [Public mode walkthrough](https://github.com/mutex-solutions/cadenza/blob/b72c3df0cc3c1fced94b26912384d37eef299c06/docs/self-hosting.md#public-mode-walkthrough).
 
+A Public server is invite-only by default. `CADENZA_SIGNUP=open` (it needs email) lets anyone make an account by
+asking for a sign-in code: the account is made once the code or the emailed link is used, the terms are accepted on
+that page, and new accounts get the default quotas (`CADENZA_QUOTA_ARTIFACTS`, `CADENZA_QUOTA_MB`). Admins disable
+an account from the admin area: its browsers, phones, machines and agent keys end at once and its content stays;
+enabling it again needs a new sign-in and new pairings.
+
 ## Notifications
 
 See [Push notifications for your server](https://mutex.solutions/docs/cadenza/self-host/push-notifications/). Previous version: [Notifications](https://github.com/mutex-solutions/cadenza/blob/b72c3df0cc3c1fced94b26912384d37eef299c06/docs/self-hosting.md#notifications).

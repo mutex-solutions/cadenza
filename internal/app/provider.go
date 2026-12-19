@@ -67,13 +67,23 @@ func discoveryNameFrom(host string, err error) string {
 func usecaseSettings(c Config) usecase.Settings {
 	return usecase.Settings{Account: c.accountConfig(), PublicURL: c.PublicURL, WebURL: c.Hosted.WebURL,
 		PublicHost: c.publicHost(), Hosts: c.Hosts(), TermsVersion: c.Hosted.Legal.TermsVersion, SSOAllowHTTP: c.SSOAllowHTTP,
-		ShareHostsLoopback: c.ShareHostsLoopback, InviteDomains: c.InviteDomains, OwnerEmail: c.Accounts.OwnerEmail}
+		ShareHostsLoopback: c.ShareHostsLoopback, InviteDomains: c.InviteDomains, OwnerEmail: c.Accounts.OwnerEmail,
+		OpenSignup: c.Accounts.OpenSignup}
 }
 
 func adapterSettings(c Config, v Version) adapters.Settings {
 	return adapters.Settings{Version: string(v), MinCLIVersion: c.MinCLIVersion, MinAppVersion: c.MinAppVersion,
 		SecureCookies: c.Secure(), Mode: c.mode(), LegalLinks: c.Hosted.Legal, WebOrigins: c.WebOrigins(), TrustedProxies: c.TrustedProxies,
-		WebSources: c.WebSources}
+		WebSources: c.WebSources, ShareHosts: c.Hosts(), PushApps: c.PushRelay != "" || c.ExpoEnabled || c.FCMServiceAccount != "",
+		StorageKind: c.storageKind()}
+}
+
+// storageKind names where files are kept, for admins.
+func (c Config) storageKind() string {
+	if c.S3.Bucket != "" {
+		return "S3"
+	}
+	return "disk"
 }
 
 // consoleKey makes a fresh console key and writes it to the data folder for

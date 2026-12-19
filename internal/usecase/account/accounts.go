@@ -96,13 +96,25 @@ func (s *Service) Accounts(ctx context.Context) (List, error) {
 	if err != nil {
 		return List{}, err
 	}
+	seen, err := s.d.Store.LastActive(ctx)
+	if err != nil {
+		return List{}, err
+	}
 	out := List{Accounts: make([]View, 0, len(all))}
 	for _, a := range all {
 		u := usage[a.ID]
 		q := s.quota(a.ID)
 		u.MaxArtifacts, u.MaxBytes = q.MaxArtifacts, q.MaxBytes
+		status := StatusActive
+		if a.Suspended() {
+			status = StatusDisabled
+		}
+		var last int64
+		if at, ok := seen[a.ID]; ok {
+			last = kernel.Millis(at)
+		}
 		out.Accounts = append(out.Accounts, View{ID: string(a.ID), Email: a.Email, Name: a.Name, Role: a.Role,
-			Suspended: a.Suspended(), CreatedAt: kernel.Millis(a.CreatedAt), Usage: u})
+			Suspended: a.Suspended(), Status: status, CreatedAt: kernel.Millis(a.CreatedAt), LastActiveAt: last, Usage: u})
 	}
 	return out, nil
 }

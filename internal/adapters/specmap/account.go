@@ -8,13 +8,15 @@ import (
 // AccountToSpec converts the use case's Account to the contract's.
 func AccountToSpec(v account.View) spec.Account {
 	return spec.Account{
-		ID:        v.ID,
-		Email:     v.Email,
-		Name:      v.Name,
-		Role:      v.Role,
-		Suspended: v.Suspended,
-		CreatedAt: v.CreatedAt,
-		Usage:     UsageToSpec(v.Usage),
+		ID:           v.ID,
+		Email:        v.Email,
+		Name:         v.Name,
+		Role:         v.Role,
+		Suspended:    v.Suspended,
+		Status:       v.Status,
+		CreatedAt:    v.CreatedAt,
+		LastActiveAt: v.LastActiveAt,
+		Usage:        UsageToSpec(v.Usage),
 	}
 }
 

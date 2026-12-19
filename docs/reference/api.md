@@ -145,7 +145,7 @@ A signed-in person: the web and phone apps.
 | `account-import` | `POST /v1/account/import` | owner-only | Add an export (.zip, sent as the body) to your account. Machines and devices pair again. | `ImportQuery` (query) | `ImportOutput` |
 | `accounts` | `GET /v1/accounts` | admin | Every account with its role and usage; never its content. |  | `AccountList` |
 | `account-role` | `POST /v1/accounts/{id}/role` | admin | Make an account an admin or a member. | `AccountRoleInput` |  |
-| `account-suspend` | `POST /v1/accounts/{id}/suspend` | admin | Suspend an account (its sign-ins and keys stop) or lift the suspension. | `AccountSuspendInput` |  |
+| `account-suspend` | `POST /v1/accounts/{id}/suspend` | admin | Disable an account (its sign-ins, devices, machines and keys end at once; its content stays) or enable it again. | `AccountSuspendInput` |  |
 | `account-remove` | `POST /v1/accounts/{id}/remove` | admin | Delete an account and everything it keeps; admins delete members, the owner deletes admins too. | `AccountDeleteInput` |  |
 | `account-quota` | `POST /v1/accounts/{id}/quota` | admin | Set one account's limits; 0 uses the server's default. | `AccountQuotaInput` |  |
 | `invites` | `GET /v1/invites` | admin | Invites not yet used. |  | `InviteList` |
@@ -155,6 +155,7 @@ A signed-in person: the web and phone apps.
 | `account-report` | `GET /v1/admin/reports/{id}` | admin | Handle one report: its snapshot, seen only by the admin handling it. |  | `ReportView` |
 | `account-report-resolve` | `POST /v1/admin/reports/{id}/resolve` | admin | Close a report: dismiss it, remove the copy or suspend the account. | `ReportResolveInput` |  |
 | `admin-log` | `GET /v1/admin/log` | admin | What admins did: roles, suspensions, invites, quotas, reports and mode changes. |  | `AdminLog` |
+| `admin-status` | `GET /v1/admin/status` | admin | The server's health and settings: email, storage, push, Turnstile, mode, sign-up and default quotas. |  | `ServerStatus` |
 | `share-hosts` | `GET /v1/share-hosts` | owner-only | The share hosts, each with the copies you sent there. |  | `ShareHostList` |
 | `share-host-add` | `POST /v1/share-hosts` | owner-only | Add a share host with a host key made on it. | `ShareHostInput` | `ShareHost` |
 | `share-host-set` | `POST /v1/share-hosts/{id}` | owner-only | Rename a share host, change its key, or switch agents' publishing and your server's publishing. | `ShareHostSettings` | `ShareHost` |

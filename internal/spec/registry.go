@@ -257,7 +257,7 @@ var accountEndpoints = []Endpoint{
 	{Name: "account-role", Method: "POST", Path: "/v1/accounts/{id}/role", Auth: AuthOwner, Guard: GuardAdmin,
 		Summary: "Make an account an admin or a member.", Input: AccountRoleInput{}},
 	{Name: "account-suspend", Method: "POST", Path: "/v1/accounts/{id}/suspend", Auth: AuthOwner, Guard: GuardAdmin,
-		Summary: "Suspend an account (its sign-ins and keys stop) or lift the suspension.", Input: AccountSuspendInput{}},
+		Summary: "Disable an account (its sign-ins, devices, machines and keys end at once; its content stays) or enable it again.", Input: AccountSuspendInput{}},
 	{Name: "account-remove", Method: "POST", Path: "/v1/accounts/{id}/remove", Auth: AuthOwner, Guard: GuardAdmin,
 		Summary: "Delete an account and everything it keeps; admins delete members, the owner deletes admins too.", Input: AccountDeleteInput{}},
 	{Name: "account-quota", Method: "POST", Path: "/v1/accounts/{id}/quota", Auth: AuthOwner, Guard: GuardAdmin,
@@ -280,6 +280,8 @@ var accountEndpoints = []Endpoint{
 		Summary: "Close a report: dismiss it, remove the copy or suspend the account.", Input: ReportResolveInput{}},
 	{Name: "admin-log", Method: "GET", Path: "/v1/admin/log", Auth: AuthOwner, Guard: GuardAdmin,
 		Summary: "What admins did: roles, suspensions, invites, quotas, reports and mode changes.", Output: AdminLog{}},
+	{Name: "admin-status", Method: "GET", Path: "/v1/admin/status", Auth: AuthOwner, Guard: GuardAdmin,
+		Summary: "The server's health and settings: email, storage, push, Turnstile, mode, sign-up and default quotas.", Output: ServerStatus{}},
 }
 
 // AgentReachable returns the endpoints an agent's session key can call.

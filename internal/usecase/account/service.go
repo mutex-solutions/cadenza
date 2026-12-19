@@ -52,7 +52,12 @@ type Service struct {
 	mu        sync.RWMutex
 	suspended map[kernel.OwnerID]bool
 	quotas    map[kernel.OwnerID]Quota // accounts with their own limits
+	// onDisable ends a disabled account's sign-ins and keys (OnDisable).
+	onDisable func(ctx context.Context, id kernel.OwnerID) error
 }
+
+// DefaultQuota is the limits of accounts without their own.
+func (s *Service) DefaultQuota() Quota { return s.d.Config.DefaultQuota }
 
 // NewService returns the service; call Load before serving.
 func NewService(d Deps) *Service {

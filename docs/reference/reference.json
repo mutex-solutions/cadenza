@@ -2019,7 +2019,7 @@
       "auth": "owner",
       "guard": "admin",
       "agent": false,
-      "summary": "Suspend an account (its sign-ins and keys stop) or lift the suspension.",
+      "summary": "Disable an account (its sign-ins, devices, machines and keys end at once; its content stays) or enable it again.",
       "input": "AccountSuspendInput"
     },
     {
@@ -2132,6 +2132,16 @@
       "agent": false,
       "summary": "What admins did: roles, suspensions, invites, quotas, reports and mode changes.",
       "output": "AdminLog"
+    },
+    {
+      "name": "admin-status",
+      "method": "GET",
+      "path": "/v1/admin/status",
+      "auth": "owner",
+      "guard": "admin",
+      "agent": false,
+      "summary": "The server's health and settings: email, storage, push, Turnstile, mode, sign-up and default quotas.",
+      "output": "ServerStatus"
     },
     {
       "name": "hosts",
@@ -2711,6 +2721,13 @@
         "mode": "Public",
         "group": "Accounts and email",
         "description": "The default stored megabytes per account, counting each file once. Admins can change it for one account."
+      },
+      {
+        "name": "CADENZA_SIGNUP",
+        "default": "invite",
+        "mode": "Public",
+        "group": "Accounts and email",
+        "description": "`invite` or `open`. With `invite` only invited people get accounts. With `open` anyone can make one: any address that asks for a sign-in code gets one, and the account is made once the code or the email's link is used, accepting the terms then when the server has them. The answer to asking for a code is the same whether or not the address has an account. Turnstile, the code limits and the default quotas apply; invites keep working. Shown as `signup` in `/v1/version`. Requires `CADENZA_SMTP_URL`. Local mode ignores it."
       },
       {
         "name": "CADENZA_INVITES_PER_DAY",

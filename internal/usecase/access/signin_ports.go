@@ -121,12 +121,15 @@ type Accounts interface {
 	SetSigninRole(ctx context.Context, id kernel.OwnerID, role AccountRole, fromSSO bool) error
 }
 
-// Invites is the account context's invitations as signing up with one needs
-// it. Sign-in checks the invite and emails its address; finishing proves
-// the address and makes the account.
+// Invites is the account context's invitations, and open sign-up, as
+// signing up needs them. Sign-in checks the invite and emails its address;
+// finishing proves the address and makes the account. SignUp makes a member
+// account for an address an emailed code proved; when one already exists,
+// as when two sign-ups race, it returns that one.
 type Invites interface {
 	InviteEmail(ctx context.Context, token string) (string, error)
 	AcceptInvite(ctx context.Context, token, email, name string) (*account.Account, error)
+	SignUp(ctx context.Context, email string) (*account.Account, error)
 }
 
 // AccountRole is an account's role on a Public or Hosted server.

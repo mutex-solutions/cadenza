@@ -51,6 +51,10 @@ type SigninDeps struct {
 	// the owner, after an emailed link proves it (CADENZA_OWNER_EMAIL);
 	// normalized. Empty keeps the setup token.
 	OwnerEmail string
+	// OpenSignup lets any address that proves itself with an emailed code
+	// make an account in Public mode (CADENZA_SIGNUP=open); Local mode
+	// ignores it.
+	OpenSignup bool
 }
 
 // Signin implements signing in to Public and Hosted servers (ADR-0015):
@@ -63,6 +67,8 @@ type Signin struct {
 	graces    *refreshGraces
 	refreshMu sync.Mutex
 	out       *outbox
+	// onSignUp runs once an open sign-up made an account (OnSignUp).
+	onSignUp func(ctx context.Context, id kernel.OwnerID) error
 }
 
 // NewSignin returns the sign-in use cases over their ports.
