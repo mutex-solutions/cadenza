@@ -84,18 +84,18 @@
   display: none;
 }
 .cz-ask {
-  padding: 1rem 1.125rem;
-  border-left: 0.1875rem solid var(--pencil);
-  border-radius: 0.75rem;
+  padding: 0.875rem 1rem 1rem;
+  border-left: 2.5px solid var(--pencil);
+  border-radius: 0 0.875rem 0.875rem 0;
   background: var(--pencilSoft);
 }
+/* Answered or approved: the same card, a round check in the accent, and whether the agent has it (U-27). */
 .cz-ask.answered {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.75rem;
-  border-left-color: var(--good);
-  background: var(--sheet);
+  gap: 0.625rem;
+  font-size: 0.9375rem;
 }
 .cz-ask-who {
   display: flex;
@@ -206,18 +206,34 @@
   cursor: pointer;
 }
 .cz-check {
-  color: var(--good);
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 1.625rem;
+  height: 1.625rem;
+  border-radius: 50%;
+  background: var(--pencil);
+  color: var(--onPencil);
+  font-size: 0.875rem;
+  font-weight: 700;
 }
 .cz-answered-text {
-  flex: 1;
+  flex: 1 1 13.75rem;
 }
 .cz-deliv {
-  display: block;
+  display: flex;
+  margin-top: 2px;
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: 0.7812rem;
 }
 .cz-deliv.got {
   color: var(--good);
+  font-weight: 600;
+}
+.cz-ask.answered .cz-link {
+  margin-left: auto;
+  color: var(--pencilText);
+  font-weight: 600;
 }
 
 /* Rounds and the body. */

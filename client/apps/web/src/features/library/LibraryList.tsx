@@ -74,20 +74,50 @@ export function LibraryList({ state, compact, currentId }: LibraryListProps) {
         </button>
       </div>
     );
-  if (!rows.length && !draftRows)
-    return isFiltered(state.filters) ? (
+  if (!rows.length && !draftRows) {
+    const f = state.filters;
+    if (!isFiltered(f))
+      return (
+        <div className="lib-empty">
+          <b>Nothing here yet.</b>
+          <span>
+            Agents add artifacts with <span className="mono">cadenza post</span>.
+          </span>
+        </div>
+      );
+    // The mock's empty states: what was asked for, and where such things come from (U-39).
+    const hint = f.q.trim()
+      ? "Search looks at titles, agents, machines and repos."
+      : f.need
+        ? "Questions, approvals and access requests show up here."
+        : f.who === "yours"
+          ? "Add a canvas or upload files with +."
+          : S.library.emptyHint;
+    return (
       <div className="lib-empty">
-        <b>{emptyText(state.filters, machineName)}</b>
-        <span>{S.library.emptyHint}</span>
+        <b>{emptyText(f, machineName)}.</b>
+        <span>{hint}</span>
+        {f.q.trim() && (
+          <button type="button" className="linkbtn" onClick={() => library.setFilters((x) => ({ ...x, q: "" }))}>
+            {S.library.clearSearch}
+          </button>
+        )}
       </div>
-    ) : (
-      <p className="lib-empty">{S.library.empty}</p>
     );
+  }
 
   const yours = sections.some((sec) => sec.kind === "yours");
 
   return (
     <div ref={list} className={`lib-list${compact ? " compact" : ""}`} aria-busy={state.loading}>
+      {state.error && (
+        <p className="lib-offline" role="status">
+          Can't reach the server. Showing what was loaded before.{" "}
+          <button type="button" className="linkbtn" onClick={() => void library.reload()}>
+            {S.library.retry}
+          </button>
+        </p>
+      )}
       {draftRows && !yours && (
         <section className="lsec" aria-label={S.library.yours}>
           <h2 className="mach">{S.library.yours}</h2>

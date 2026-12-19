@@ -37,7 +37,6 @@ export const S = {
     where: "Where",
     also: "Also",
     all: "All",
-    empty: "Nothing here yet. When an agent shows you something, it appears here.",
     emptyHint: "Remove a filter above, or clear them all.",
     loadMore: "Load more",
     loadingMore: "Loading more…",
