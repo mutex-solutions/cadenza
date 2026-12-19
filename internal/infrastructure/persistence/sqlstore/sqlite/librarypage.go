@@ -6,15 +6,18 @@ package sqlite
 import (
 	"context"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/sqlite/db"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -276,4 +279,147 @@ func (r *repo) AddStar(ctx context.Context, owner kernel.OwnerID, artifactID str
 func (r *repo) RemoveStar(ctx context.Context, owner kernel.OwnerID, artifactID string) (bool, error) {
 	n, err := r.q.RemoveStar(ctx, db.RemoveStarParams{OwnerID: string(owner), ArtifactID: artifactID})
 	return n > 0, wrap(err, "remove star")
+}
+
+// LibraryRowFacts reads what the rows say about each of ids, one statement
+// per fact for the whole page (see library.RowFacts).
+func (a libraryStore) LibraryRowFacts(ctx context.Context, owner kernel.OwnerID, ids []string,
+	now time.Time) (map[string]library.RowFacts, error) {
+	out := make(map[string]library.RowFacts, len(ids))
+	level, err := a.GetLevel(ctx, owner)
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range ids {
+		out[id] = library.RowFacts{Level: int(level)}
+	}
+	edit := func(id string, f func(*library.RowFacts)) {
+		x := out[id]
+		f(&x)
+		out[id] = x
+	}
+	in := sqlstore.Placeholders(dialect, 2, len(ids))
+	args := make([]any, 0, len(ids)+2)
+	args = append(args, string(owner))
+	for _, id := range ids {
+		args = append(args, id)
+	}
+	for _, q := range rowFactQueries(in, len(ids)+2) {
+		qargs := args
+		if q.now {
+			qargs = append(append([]any(nil), args...), ms(now))
+		}
+		if err := a.scanFacts(ctx, q.sql, qargs, q.scan, edit); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// rowFactQuery is one fact's statement and how a row of it changes the facts.
+type rowFactQuery struct {
+	sql  string
+	now  bool // takes now as its last argument
+	scan func(cols []string, f *library.RowFacts) error
+}
+
+func (a libraryStore) scanFacts(ctx context.Context, query string, args []any,
+	apply func([]string, *library.RowFacts) error, edit func(string, func(*library.RowFacts))) error {
+	rows, err := a.s.p.QueryContext(ctx, query, args...)
+	if err != nil {
+		return wrap(err, "read library row facts")
+	}
+	defer rows.Close()
+	n := 0
+	for rows.Next() {
+		if n == 0 {
+			cols, _ := rows.Columns()
+			n = len(cols)
+		}
+		vals := make([]string, n)
+		ptrs := make([]any, n)
+		for i := range vals {
+			ptrs[i] = &vals[i]
+		}
+		if err := rows.Scan(ptrs...); err != nil {
+			return wrap(err, "read library row fact")
+		}
+		var ferr error
+		edit(vals[0], func(f *library.RowFacts) { ferr = apply(vals[1:], f) })
+		if ferr != nil {
+			return ferr
+		}
+	}
+	return wrap(rows.Err(), "read library row facts")
+}
+
+// rowFactQueries are the row facts' statements; in is the IN list of
+// artifact ids after the owner ($1), and nowArg the placeholder number of now.
+func rowFactQueries(in string, nowArg int) []rowFactQuery {
+	now := sqlstore.Placeholders(dialect, nowArg, 1)
+	owner := sqlstore.Placeholders(dialect, 1, 1)
+	return []rowFactQuery{
+		{sql: `SELECT p.thread_id, a.template, a.file FROM posts p JOIN attachments a ON a.post_id = p.id
+WHERE p.owner_id = ` + owner + ` AND p.thread_id IN (` + in + `)
+AND p.seq = (SELECT MAX(p2.seq) FROM posts p2 WHERE p2.thread_id = p.thread_id)
+ORDER BY p.thread_id, a.idx`, scan: func(c []string, f *library.RowFacts) error {
+			if f.Template == "" {
+				f.Template = c[0]
+			}
+			ref, err := fromJSON[*media.FileRef](c[1])
+			if err != nil {
+				return kernel.Internal(err, "decode attachment file")
+			}
+			if ref != nil {
+				f.Files = append(f.Files, *ref)
+			}
+			return nil
+		}},
+		{sql: `SELECT aa.artifact_id, aa.rule, COALESCE(m.name, ''), CAST(aa.hidden AS TEXT) FROM artifact_access aa
+LEFT JOIN machines m ON m.id = aa.machine_id
+WHERE aa.owner_id = ` + owner + ` AND aa.artifact_id IN (` + in + `)`, scan: func(c []string, f *library.RowFacts) error {
+			f.Rule, f.RuleMachine, f.Hidden = c[0], c[1], c[2] != "0" && c[2] != "false"
+			return nil
+		}},
+		{sql: `SELECT g.artifact_id, COALESCE(s.agent, ''), COALESCE(m.name, '') FROM grants g
+LEFT JOIN agent_sessions s ON g.scope = '` + permissiondomain.ScopeSession + `' AND s.id = g.subject_id
+LEFT JOIN machines m ON g.scope = '` + permissiondomain.ScopeMachine + `' AND m.id = g.subject_id
+WHERE g.owner_id = ` + owner + ` AND g.artifact_id IN (` + in + `) ORDER BY g.created_at, g.id`,
+			scan: func(c []string, f *library.RowFacts) error {
+				f.Grants = append(f.Grants, library.Grantee{Agent: c[0], Machine: c[1]})
+				return nil
+			}},
+		{sql: `SELECT artifact_id, audience, host_id, sent_by, CAST(created_at AS TEXT) FROM sent_copies
+WHERE owner_id = ` + owner + ` AND artifact_id IN (` + in + `) AND removed_at IS NULL ORDER BY created_at, id`,
+			scan: func(c []string, f *library.RowFacts) error {
+				if c[0] == sharingdomain.AudiencePublic || c[1] != "" {
+					f.Public = true
+				}
+				if c[2] != "" {
+					at, err := strconv.ParseInt(c[3], 10, 64)
+					if err != nil {
+						return kernel.Internal(err, "read copy time")
+					}
+					f.PublishedBy, f.PublishedAt = c[2], tm(at)
+				}
+				return nil
+			}},
+		{now: true, sql: `SELECT ar.artifact_id, COALESCE(s.agent, '') FROM access_requests ar
+LEFT JOIN agent_sessions s ON s.id = ar.session_id
+WHERE ar.owner_id = ` + owner + ` AND ar.artifact_id IN (` + in + `) AND ar.status = '` + permissiondomain.RequestOpen + `'
+AND ar.expires_at > ` + now + ` ORDER BY ar.created_at, ar.id`, scan: func(c []string, f *library.RowFacts) error {
+			if f.WantsRead == "" {
+				f.WantsRead = c[0]
+			}
+			return nil
+		}},
+		{sql: `SELECT artifact_id, agent FROM publish_requests
+WHERE owner_id = ` + owner + ` AND artifact_id IN (` + in + `) AND status = '` + sharingdomain.RequestOpen + `'
+ORDER BY created_at, id`, scan: func(c []string, f *library.RowFacts) error {
+			if f.WantsPublish == "" {
+				f.WantsPublish = c[0]
+			}
+			return nil
+		}},
+	}
 }

@@ -622,7 +622,7 @@ export interface LibraryGroups {
   author: string;
 }
 
-export interface LibraryItem extends ThreadSummary {
+export interface LibraryItem extends ThreadSummary, LibraryRowExtras {
   machine_id?: string;
   session_id?: string;
   repo?: string;
@@ -651,6 +651,38 @@ export interface LibraryQuery {
   session?: string;
   also?: string;
   archived?: boolean;
+}
+
+export interface LibraryRowAccess {
+  mode: string;
+  machine?: string;
+  grants: number;
+  first_grant?: string;
+}
+
+export interface LibraryRowExtras {
+  template?: string;
+  files?: LibraryRowFiles;
+  canvas_version?: number;
+  access?: LibraryRowAccess;
+  public?: boolean;
+  published_by?: LibraryRowPublished;
+  thumb_url?: string;
+  wants_read?: string;
+  wants_publish?: string;
+}
+
+export interface LibraryRowFiles {
+  count: number;
+  ext: string;
+  type: string;
+  size: number;
+  meta?: string;
+}
+
+export interface LibraryRowPublished {
+  agent: string;
+  at: number;
 }
 
 export interface LinkQuery {

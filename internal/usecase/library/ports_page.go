@@ -6,6 +6,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/media"
 )
 
 // Pages reads the owner's library a page at a time (ADR-0010). The page and
@@ -22,6 +23,43 @@ type Pages interface {
 	LibraryCounts(ctx context.Context, owner kernel.OwnerID, f Filter) ([]CountRow, error)
 	// LibraryPlaces lists the owner's machines, agents and repos.
 	LibraryPlaces(ctx context.Context, owner kernel.OwnerID) (librarydomain.Places, error)
+	// LibraryRowFacts reads what the rows say about each of the owner's
+	// artifacts ids, one statement per fact for the whole page. Artifacts
+	// with nothing to say are missing from the map.
+	LibraryRowFacts(ctx context.Context, owner kernel.OwnerID, ids []string, now time.Time) (map[string]RowFacts, error)
+}
+
+// Grantee is who a grant is for: an agent session (Agent is its agent id)
+// or every session on a machine (Machine is its name).
+type Grantee struct {
+	Agent   string
+	Machine string
+}
+
+// RowFacts are what a library row says about one artifact beyond its
+// thread (U-31 to U-34, MP-4), as the store reads them.
+type RowFacts struct {
+	// Template is the template of the latest post's first templated attachment.
+	Template string
+	// Files are the latest post's files, in order.
+	Files []media.FileRef
+	// Rule, RuleMachine and Hidden are the owner's Who can read this choice
+	// (RuleMachine is the machine's name); Level is the owner's access level.
+	Rule        string
+	RuleMachine string
+	Hidden      bool
+	Level       int
+	// Grants are who was given access, oldest first.
+	Grants []Grantee
+	// Public is set when a public copy or a copy on a share host is live.
+	Public bool
+	// PublishedBy and PublishedAt are the agent that last sent a live copy.
+	PublishedBy string
+	PublishedAt time.Time
+	// WantsRead and WantsPublish are the agents with an open request to read
+	// it or to publish it.
+	WantsRead    string
+	WantsPublish string
 }
 
 // Stars are the owner's marks on artifacts (R83).

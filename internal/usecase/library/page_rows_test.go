@@ -1,0 +1,91 @@
+package library_test
+
+import (
+	"testing"
+
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
+	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
+	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
+)
+
+// rowsFixture is an agent's ui-change post, an image+PDF upload an agent
+// asks to read, and a canvas granted to that agent's session.
+type rowsFixture struct {
+	*fixture
+	postID, uploadID, canvasID string
+	img, pdf             media.FileRef
+}
+
+func newRowsFixture(t *testing.T) *rowsFixture {
+	f := &rowsFixture{fixture: setup(t)}
+	show, err := f.Library.Show(ctx, f.a, library.ShowInput{Title: "Checkout", RetryID: "r1", Attachments: []library.AttachmentInput{f.uiChange(t)}})
+	must(t, err)
+	f.img = f.Upload("shot.webp", media.TypeWebP, []byte("pixels"))
+	f.pdf = f.Upload("notes.pdf", media.TypePDF, []byte("%PDF-1"))
+	up, err := f.Library.Upload(ctx, f.owner, library.UploadArtifactInput{Files: []media.FileRef{f.img, f.pdf}, RetryID: "u1"})
+	must(t, err)
+	c := f.canvas(t, "Plan", "body")
+	_, mac := f.Session(t, f.Machine(t, "macbook"), "mac-1")
+	_, err = f.Permission.AddGrant(ctx, f.owner, permission.GrantInput{ArtifactID: c.ArtifactID, Scope: permissiondomain.ScopeSession,
+		SubjectID: mac.SessionID})
+	must(t, err)
+	_, err = f.Library.RequestAccess(ctx, mac, up.ArtifactID, "to read it")
+	must(t, err)
+	f.postID, f.uploadID, f.canvasID = show.ThreadID, up.ArtifactID, c.ArtifactID
+	return f
+}
+
+func (f *rowsFixture) items(t *testing.T) map[string]library.Item {
+	t.Helper()
+	out := map[string]library.Item{}
+	for _, it := range f.page(t, library.Query{}).Items {
+		out[it.ID] = it
+	}
+	return out
+}
+
+// Library rows say what each artifact is (template, files, canvas
+// version), show an image upload small, and say who can read it and which
+// agent asks for what (U-31 to U-34, MP-4).
+func TestLibraryRowExtras(t *testing.T) {
+	f := newRowsFixture(t)
+	items := f.items(t)
+	post, upload, cv := items[f.postID], items[f.uploadID], items[f.canvasID]
+	if post.Template != "ui-change" || post.Access == nil || post.Access.Mode != library.AccessMachine || post.Access.Machine != "vm-03" {
+		t.Fatalf("agent post: %+v / %+v", post.RowExtras, post.Access)
+	}
+	if upload.Files == nil || upload.Files.Count != 2 || upload.Files.Ext != "webp" || upload.Files.Size != f.img.Size+f.pdf.Size ||
+		upload.ThumbURL == "" || upload.WantsRead != "claude-code" || upload.Access.Mode != library.AccessOnlyYou {
+		t.Fatalf("upload: %+v / %+v / %+v", upload.RowExtras, upload.Files, upload.Access)
+	}
+	checkCanvasRow(t, cv)
+}
+
+func checkCanvasRow(t *testing.T, cv library.Item) {
+	t.Helper()
+	if cv.CanvasVersion == nil || *cv.CanvasVersion != 1 || cv.Access.Grants != 1 || cv.Access.FirstGrant != "Claude Code" {
+		t.Fatalf("canvas: %+v / %+v", cv.RowExtras, cv.Access)
+	}
+}
+
+// The access line follows the rule first, then the level.
+func TestLibraryRowAccessModes(t *testing.T) {
+	f := newRowsFixture(t)
+	must(t, f.Permission.SetArtifactAccess(ctx, f.owner, f.postID, permission.ArtifactAccessInput{Rule: permissiondomain.RuleAllAgents}))
+	f.setLevel(t, permissiondomain.LevelOwnWork)
+	other := f.post(t, "Other")
+	items := f.items(t)
+	for id, want := range map[string]string{f.postID: library.AccessAll, f.canvasID: library.AccessOnlyYou, other: library.AccessCreator} {
+		if got := items[id].Access; got == nil || got.Mode != want {
+			t.Errorf("%s: %+v, want %s", id, got, want)
+		}
+	}
+}
+
+func must(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}

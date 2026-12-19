@@ -1,0 +1,108 @@
+package library
+
+import (
+	"path"
+	"strings"
+
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/media"
+)
+
+// Access modes (RowAccess.Mode).
+const (
+	AccessOnlyYou = "only_you"
+	AccessAll     = "all"
+	AccessMachine = "machine"
+	AccessCreator = "creator"
+)
+
+// rowExtras turns the store's facts into what the row shows. Access is
+// said only for your own artifacts; a copy shared with you has none.
+func rowExtras(r PageRow, f RowFacts) RowExtras {
+	x := RowExtras{Template: f.Template, Public: f.Public, WantsRead: f.WantsRead, WantsPublish: f.WantsPublish}
+	switch r.Kind {
+	case librarydomain.KindUpload:
+		x.Files = rowFiles(f.Files)
+	case librarydomain.KindCanvas:
+		v := r.Posts
+		x.CanvasVersion = &v
+	}
+	if f.PublishedBy != "" {
+		x.PublishedBy = &RowPublished{Agent: f.PublishedBy, At: kernel.Millis(f.PublishedAt)}
+	}
+	if r.Author != permissiondomain.AuthorShared {
+		x.Access = rowAccess(r, f)
+	}
+	return x
+}
+
+// rowFiles sums up an upload's files; nil when it has none.
+func rowFiles(files []media.FileRef) *RowFiles {
+	if len(files) == 0 {
+		return nil
+	}
+	first := files[0]
+	out := &RowFiles{Count: len(files), Type: first.Type, Ext: fileExt(first)}
+	for _, f := range files {
+		out.Size += f.Size
+	}
+	return out
+}
+
+// fileExt is a file's extension without the dot, from its name, else its type.
+func fileExt(f media.FileRef) string {
+	if e := strings.TrimPrefix(path.Ext(f.Name), "."); e != "" && len(e) <= 8 {
+		return strings.ToLower(e)
+	}
+	if _, sub, ok := strings.Cut(f.Type, "/"); ok && sub != "octet-stream" {
+		return sub
+	}
+	return "file"
+}
+
+// rowAccess says who can read one of your artifacts: an explicit choice
+// first, else what the level gives agents (the owner's own work is read
+// only at Everything).
+func rowAccess(r PageRow, f RowFacts) *RowAccess {
+	a := &RowAccess{Mode: AccessOnlyYou, Grants: len(f.Grants)}
+	if len(f.Grants) > 0 {
+		a.FirstGrant = granteeName(f.Grants[0])
+	}
+	switch {
+	case f.Hidden || f.Rule == permissiondomain.RuleOwnerOnly:
+	case f.Rule == permissiondomain.RuleMachine:
+		a.Mode, a.Machine = AccessMachine, f.RuleMachine
+	case f.Rule == permissiondomain.RuleAllAgents:
+		a.Mode = AccessAll
+	case r.Author != permissiondomain.AuthorAgent:
+		if f.Level >= permissiondomain.LevelEverything {
+			a.Mode = AccessAll
+		}
+	case f.Level <= permissiondomain.LevelOwnWork:
+		a.Mode = AccessCreator
+	case f.Level == permissiondomain.LevelSameMachine:
+		a.Mode, a.Machine = AccessMachine, r.MachineName
+	default:
+		a.Mode = AccessAll
+	}
+	return a
+}
+
+// granteeName is how the row names who got a grant: the machine, or the agent.
+func granteeName(g Grantee) string {
+	if g.Machine != "" {
+		return g.Machine
+	}
+	return accessdomain.AgentLabel(g.Agent)
+}
+
+// thumbable is the first file of an image upload, which the row shows small.
+func thumbable(r PageRow, f RowFacts) (media.FileRef, bool) {
+	if r.Kind != librarydomain.KindUpload || len(f.Files) == 0 || media.KindOf(f.Files[0].Type) != media.KindImage {
+		return media.FileRef{}, false
+	}
+	return f.Files[0], true
+}
