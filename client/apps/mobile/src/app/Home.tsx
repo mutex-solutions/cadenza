@@ -7,6 +7,7 @@ import { S } from "@cadenza/strings";
 import { useFolds } from "../../modules/cadenza-fold";
 import { AccessSheet } from "../features/artifact/AccessSheet";
 import { ArtifactScreen } from "../features/artifact/ArtifactScreen";
+import { ShareSheet } from "../features/artifact/ShareSheet";
 import { CreateSheet } from "../features/library/CreateSheet";
 import { LibraryMenuSheet } from "../features/library/LibraryMenuSheet";
 import { LibraryScreen } from "../features/library/LibraryScreen";
@@ -38,6 +39,7 @@ export function Home(props: {
   const lib = useLibrary();
   const [sheet, setSheet] = useState<"create" | "menu" | "link" | null>(null);
   const [access, setAccess] = useState<{ source: string; id: string } | null>(null);
+  const [share, setShare] = useState<{ source: string; id: string; title: string } | null>(null);
   const [shown, setShown] = useState(false);
   const links = useLinkOpener();
   const { width } = useWindowDimensions();
@@ -66,7 +68,7 @@ export function Home(props: {
       onOpen={(source, id) => nav({ type: "open", source, id })}
       onOpenLink={(t) => void links.open(t)}
       onSignIn={(id) => nav({ type: "push", screen: { name: "add-source", url: sources.conns[id]?.source.url, trusted: true } })}
-      menu={{ copyLink, access: (source, id) => setAccess({ source, id }) }}
+      menu={{ copyLink, access: (source, id) => setAccess({ source, id }), share: (source, id, title) => setShare({ source, id, title }) }}
     />
   );
   const sidebar = side.canShow ? { shown, toggle: () => setShown((s) => !s), needsYou } : undefined;
@@ -146,6 +148,11 @@ export function Home(props: {
           nav({ type: "open", source, id });
         }}
       />
+      {share ? (
+        <SourceScope sourceId={share.source}>
+          <ShareSheet id={share.id} title={share.title} onClose={() => setShare(null)} />
+        </SourceScope>
+      ) : null}
       {access ? (
         <SourceScope sourceId={access.source}>
           <AccessSheet id={access.id} onClose={() => setAccess(null)} />
