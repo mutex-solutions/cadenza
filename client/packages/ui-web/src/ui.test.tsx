@@ -133,7 +133,7 @@ describe("Confirm", () => {
     render(<ConfirmDemo onConfirm={onConfirm} />);
     fireEvent.click(screen.getByRole("button", { name: "Remove" }));
     fireEvent.click(within(screen.getByRole("dialog", { name: "Remove it?" })).getByRole("button", { name: "Remove" }));
-    expect(await screen.findByText("nope")).toBeTruthy();
+    expect(await screen.findByText("Nope.")).toBeTruthy();
     expect(screen.getByRole("dialog", { name: "Remove it?" })).toBeTruthy();
   });
 
@@ -166,7 +166,7 @@ describe("Confirm", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove" }));
     const dialog = screen.getByRole("dialog", { name: "Remove it?" });
     fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
-    await screen.findByText("nope");
+    await screen.findByText("Nope.");
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("dialog")).toBeNull();
   });
@@ -176,7 +176,7 @@ describe("ErrorText", () => {
   it("shows a retry button when given one", () => {
     const retry = vi.fn();
     render(<ErrorText error={new Error("down")} onRetry={retry} />);
-    expect(screen.getByRole("alert").textContent).toContain("down");
+    expect(screen.getByRole("alert").textContent).toContain("Down.");
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(retry).toHaveBeenCalledTimes(1);
   });

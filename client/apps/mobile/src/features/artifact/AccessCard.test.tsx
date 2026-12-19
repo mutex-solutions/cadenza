@@ -70,7 +70,7 @@ describe("AccessCard", () => {
     const s = setup({ fail: true });
     await renderInApp(s.ui, s);
     await fireEvent.press(screen.getByRole("button", { name: "Allow on laptop" }));
-    expect(await screen.findByText("Offline")).toBeTruthy();
+    expect(await screen.findByText("Offline.")).toBeTruthy();
     expect(s.onDone).not.toHaveBeenCalled();
     expect(s.shell.toast).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Allow on laptop" }).props.accessibilityState.disabled).toBe(false);

@@ -49,10 +49,10 @@ describe("ShareRequests", () => {
         fail ? { status: 500, body: { error: { kind: "internal", message: "shared down" } } } : { body: { items: [shared()] } },
     });
     renderWith(<ShareRequests />, services);
-    expect(await screen.findByText("shared down")).toBeTruthy();
+    expect(await screen.findByText("Shared down.")).toBeTruthy();
     fail = false;
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByText(/Mai wants to share a post/)).toBeTruthy();
-    expect(screen.queryByText("shared down")).toBeNull();
+    expect(screen.queryByText("Shared down.")).toBeNull();
   });
 });

@@ -60,7 +60,7 @@ describe("AskCard", () => {
     await renderInApp(s.ui, s);
     await fireEvent.press(screen.getByRole("radio", { name: "1. Red" }));
     await fireEvent.press(screen.getByTestId("send-answer"));
-    expect(await screen.findByText("Already answered")).toBeTruthy();
+    expect(await screen.findByText("Already answered.")).toBeTruthy();
     expect(s.onDone).not.toHaveBeenCalled();
   });
   it("a review asks for an OK: Approve sends the approve verdict", async () => {

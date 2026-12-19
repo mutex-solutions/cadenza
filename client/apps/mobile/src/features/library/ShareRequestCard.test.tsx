@@ -54,6 +54,6 @@ describe("ShareRequestCard", () => {
     expect(screen.getByText(/Looks like @alex.le/)).toBeTruthy();
     expect(screen.getByText(/Work/)).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Decline" }));
-    expect(await screen.findByText("server down")).toBeTruthy();
+    expect(await screen.findByText("Server down.")).toBeTruthy();
   });
 });

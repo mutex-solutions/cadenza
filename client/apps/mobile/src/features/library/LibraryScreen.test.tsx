@@ -233,6 +233,6 @@ describe("LibraryScreen share requests", () => {
 
   it("says when the requests didn't load", async () => {
     await withRequests({ shared: new Error("can't reach home") });
-    expect(await screen.findByText("can't reach home")).toBeTruthy();
+    expect(await screen.findByText("Can't reach home.")).toBeTruthy();
   });
 });

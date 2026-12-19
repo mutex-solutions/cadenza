@@ -31,12 +31,12 @@ describe("SharedPage", () => {
       "GET /v1/publish-requests": () => ({ body: { requests: [] } }),
     });
     renderWith(<SharedPage />, services);
-    expect(await screen.findByText("shared down")).toBeTruthy();
+    expect(await screen.findByText("Shared down.")).toBeTruthy();
     expect(screen.queryByText("Nothing shared with you yet.")).toBeNull();
     fail = false;
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByText(/Plan · from Mai/)).toBeTruthy();
-    expect(screen.queryByText("shared down")).toBeNull();
+    expect(screen.queryByText("Shared down.")).toBeNull();
     expect(screen.queryByText("Nothing shared with you yet.")).toBeNull();
   });
 });

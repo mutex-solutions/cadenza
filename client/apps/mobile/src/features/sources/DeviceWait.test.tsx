@@ -81,7 +81,7 @@ describe("DeviceWait", () => {
       .fn(async (_s: DeviceSignIn) => undefined)
       .mockRejectedValueOnce(new Error("Couldn't save the sign-in on this phone"));
     await render(<DeviceWait url="http://cz.local" name="Pixel" onApproved={onApproved} onCancel={() => undefined} />);
-    expect(await screen.findByText("Couldn't save the sign-in on this phone")).toBeTruthy();
+    expect(await screen.findByText("Couldn't save the sign-in on this phone.")).toBeTruthy();
     expect(screen.queryByText("Waiting for approval…")).toBeNull();
     await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(onApproved).toHaveBeenCalledTimes(2));

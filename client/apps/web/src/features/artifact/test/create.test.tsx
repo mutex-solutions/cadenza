@@ -261,7 +261,7 @@ describe("the canvas editor", () => {
     await waitFor(() => expect(screen.getByText(/Private draft/)).toBeTruthy());
     fireEvent.change(screen.getByRole("textbox", { name: "Body" }), { target: { value: "keep me" } });
     await act(() => vi.advanceTimersByTimeAsync(1000));
-    expect(await screen.findByText("disk full")).toBeTruthy();
+    expect(await screen.findByText("Disk full.")).toBeTruthy();
     expect(screen.getByRole("status").textContent).toContain("Not saved — retry");
     fireEvent.click(screen.getByRole("button", { name: "retry" }));
     await waitFor(() => expect(f.of("POST", "/v1/drafts")).toHaveLength(2));
@@ -284,7 +284,7 @@ describe("the canvas editor", () => {
     await waitFor(() => expect(screen.getByText(/Private draft/)).toBeTruthy());
     fireEvent.change(screen.getByRole("textbox", { name: "Title" }), { target: { value: "Keep" } });
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(await screen.findByText("offline")).toBeTruthy();
+    expect(await screen.findByText("Offline.")).toBeTruthy();
     expect(location.pathname).toBe("/new");
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(location.pathname).toBe("/"));
@@ -331,7 +331,7 @@ describe("the canvas editor", () => {
           : { body: { id: "d_12", title: "Saved title", body: "Saved body", files: [], created_at: 0, updated_at: 1 } },
     });
     renderWith(<CanvasEditor draftId="d_12" />, services);
-    expect(await screen.findByText("load failed")).toBeTruthy();
+    expect(await screen.findByText("Load failed.")).toBeTruthy();
     expect(screen.getByRole("status").textContent).toContain("Couldn't load the draft.");
     const title = screen.getByRole("textbox", { name: "Title" }) as HTMLInputElement;
     const body = screen.getByRole("textbox", { name: "Body" }) as HTMLTextAreaElement;

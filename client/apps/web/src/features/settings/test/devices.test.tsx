@@ -48,7 +48,7 @@ describe("Settings → Your devices", () => {
     );
     renderWith(<SettingsPage params={{}} />, services);
     const section = await screen.findByRole("region", { name: "Your devices" });
-    expect(await within(section).findByText("devices down")).toBeTruthy();
+    expect(await within(section).findByText("Devices down.")).toBeTruthy();
     expect(within(section).queryByText("No devices yet.")).toBeNull();
     fail = false;
     fireEvent.click(within(section).getByRole("button", { name: "Try again" }));
@@ -93,6 +93,6 @@ describe("Settings → Your devices", () => {
     expect(await screen.findByText("Waiting for the new device…")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Or type the code"), { target: { value: "AAA-111" } });
     fireEvent.click(screen.getByRole("button", { name: "Approve" }));
-    expect(await screen.findByText("No device shows that code")).toBeTruthy();
+    expect(await screen.findByText("No device shows that code.")).toBeTruthy();
   });
 });

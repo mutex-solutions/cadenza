@@ -46,12 +46,12 @@ describe("ArtifactScreen", () => {
     const s = setup(undefined, []);
     s.sync.openThread.mockRejectedValueOnce(new Error("Not found"));
     await show(<ArtifactScreen id="t1" bar={bar} />, s);
-    expect(await screen.findByText("Not found")).toBeTruthy();
+    expect(await screen.findByText("Not found.")).toBeTruthy();
   });
   it("leaves loading when a cached thread was evicted after a 404", async () => {
     const s = setup(undefined, [], { t1: new ApiError("not_found", "No such artifact", 404) });
     await show(<ArtifactScreen id="t1" bar={bar} />, s);
-    expect(screen.getByText("No such artifact")).toBeTruthy();
+    expect(screen.getByText("No such artifact.")).toBeTruthy();
     expect(screen.queryByText("Loading…")).toBeNull();
   });
   it("shows where it is, its title as a header and its status", async () => {

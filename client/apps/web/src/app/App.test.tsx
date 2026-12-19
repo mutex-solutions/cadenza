@@ -141,7 +141,7 @@ describe("first run and login", () => {
     fireEvent.click(screen.getByRole("button", { name: "Email me a setup code" }));
     fireEvent.change(await screen.findByLabelText("Code"), { target: { value: "000000" } });
     fireEvent.click(screen.getByRole("button", { name: "Finish setup" }));
-    expect(await screen.findByText(/that code isn't right: 4 tries left/)).toBeTruthy();
+    expect(await screen.findByText(/That code isn't right: 4 tries left\./)).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Finish setting up" })).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Code"), { target: { value: "123456" } });
     fireEvent.click(screen.getByRole("button", { name: "Finish setup" }));
@@ -217,7 +217,7 @@ describe("first run and login", () => {
     });
     renderWith(<App />, services);
     fireEvent.click(await screen.findByRole("button", { name: "Finish setup" }));
-    expect(await screen.findByText(/this link was asked for in another browser/)).toBeTruthy();
+    expect(await screen.findByText(/This link was asked for in another browser\./)).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Finish setting up" })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Sign in" })).toBeNull();
   });

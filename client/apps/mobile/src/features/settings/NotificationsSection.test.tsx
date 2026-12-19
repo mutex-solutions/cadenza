@@ -73,7 +73,7 @@ describe("NotificationsSection", () => {
       </InSourceWithDevices>,
     );
     await fireEvent.press(await screen.findByRole("button", { name: "Turn off" }));
-    expect(await screen.findByText("Offline")).toBeTruthy();
+    expect(await screen.findByText("Offline.")).toBeTruthy();
     expect(ids.clear).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Turn off" })).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Turn off" }));
@@ -107,6 +107,6 @@ describe("NotificationsSection", () => {
       throw new Error("No push route");
     });
     await fireEvent.press(screen.getByRole("button", { name: "Send a test" }));
-    await waitFor(() => expect(screen.getByText("No push route")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("No push route.")).toBeTruthy());
   });
 });

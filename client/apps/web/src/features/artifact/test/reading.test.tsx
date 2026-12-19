@@ -144,10 +144,10 @@ describe("reading an artifact", () => {
           ? { status: 500, body: { error: { kind: "internal", message: "access down" } } }
           : { body: { artifact_id: "t1", rule: "follow", hidden: false, grants: [] } },
     });
-    expect(await screen.findByText("access down")).toBeTruthy();
+    expect(await screen.findByText("Access down.")).toBeTruthy();
     fail = false;
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-    await waitFor(() => expect(screen.queryByText("access down")).toBeNull());
+    await waitFor(() => expect(screen.queryByText("Access down.")).toBeNull());
   });
 });
 
@@ -315,7 +315,7 @@ describe("reviews", () => {
     const dialog = screen.getByRole("dialog", { name: "What should change?" });
     fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "Keep the old copy" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Send" }));
-    expect(await within(dialog).findByText("boom")).toBeTruthy();
+    expect(await within(dialog).findByText("Boom.")).toBeTruthy();
     expect(screen.getByRole("dialog", { name: "What should change?" })).toBeTruthy();
     expect((within(dialog).getByRole("textbox") as HTMLTextAreaElement).value).toBe("Keep the old copy");
     fireEvent.click(within(dialog).getByRole("button", { name: "Send" }));
