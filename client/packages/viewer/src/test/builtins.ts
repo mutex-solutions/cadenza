@@ -159,6 +159,7 @@ export const BUILTINS: BuiltinTemplate[] = [
           y: {
             field: "users",
             type: "quantitative",
+            scale: { zero: false },
           },
         },
       },
