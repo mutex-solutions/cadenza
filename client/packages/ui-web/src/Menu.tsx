@@ -123,10 +123,12 @@ export interface MenuItemProps {
   /** Smaller words under the label. */
   hint?: string;
   danger?: boolean;
+  /** A small icon before the label, as the mock's menus have. */
+  icon?: ReactNode;
 }
 
 /** One row of a Menu. */
-export function MenuItem({ children, onSelect, hotkey, checked, multi, hint, danger }: MenuItemProps) {
+export function MenuItem({ children, onSelect, hotkey, checked, multi, hint, danger, icon }: MenuItemProps) {
   const radio = checked !== undefined;
   return (
     <button
@@ -143,6 +145,7 @@ export function MenuItem({ children, onSelect, hotkey, checked, multi, hint, dan
           {checked ? "✓" : ""}
         </span>
       )}
+      {icon && <span className="mi-ic">{icon}</span>}
       <span className="mi-tx">
         {children}
         {hint && <small>{hint}</small>}

@@ -545,7 +545,7 @@
 /* A row eases in when it first appears (the mock's .enter / .arrive); rows already shown keep their place and don't
    move again, since React keeps them by id (W-051). */
 @media (prefers-reduced-motion: no-preference) {
-  .lrow {
+  .lib-list:not(.compact) .lrow {
     animation: lrow-in 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both;
   }
   @keyframes lrow-in {
@@ -572,4 +572,35 @@
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* A row's ⋯ menu opens over the rows below it, and the filter line lets its menu out on a wide screen. */
+.lrow:has(.menu) {
+  z-index: 30;
+}
+@media (min-width: 40.0625rem) {
+  .chips {
+    overflow: visible;
+  }
+}
+
+/* A machine's heading says whether it is online (the mock's dot and green "online"). */
+.mdot {
+  display: inline-block;
+  width: 0.4375rem;
+  height: 0.4375rem;
+  margin-right: 0.125rem;
+  border-radius: 50%;
+  background: var(--lineStrong);
+  align-self: center;
+}
+.mdot.on {
+  background: var(--good);
+}
+.mstate.on {
+  color: var(--good);
+  font-weight: 600;
+}
+.mstate + .note::before {
+  content: "· ";
 }

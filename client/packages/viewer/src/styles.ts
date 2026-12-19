@@ -21,15 +21,15 @@ const CSS = `
 .cz-md a,.cz-links a{color:var(--_accent)}
 .cz-md pre,.cz-md code{font-family:var(--_mono);font-size:.9em}
 .cz-md img{max-width:100%}
-.cz-callout{border:1px solid var(--_line);border-left:4px solid var(--_accent);background:var(--_surface);border-radius:var(--_r);padding:10px 12px}
-.cz-tone-success{border-left-color:var(--_good)}.cz-tone-warning{border-left-color:var(--_warn)}.cz-tone-danger{border-left-color:var(--_bad)}
+.cz-callout{border:0;background:color-mix(in srgb,var(--_accent) 12%,var(--_surface));border-radius:var(--_r);padding:12px 14px}
+.cz-tone-success{background:color-mix(in srgb,var(--_good) 13%,var(--_surface))}.cz-tone-success strong{color:var(--_good)}.cz-tone-warning{background:color-mix(in srgb,var(--_warn) 13%,var(--_surface))}.cz-tone-warning strong{color:var(--_warn)}.cz-tone-danger{background:color-mix(in srgb,var(--_bad) 12%,var(--_surface))}.cz-tone-danger strong{color:var(--_bad)}
 .cz-list,.cz-checklist,.cz-links{margin:0;padding-left:20px}
 .cz-list li+li,.cz-checklist li+li,.cz-links li+li{margin-top:4px}
-.cz-checklist{list-style:none;padding:0}
-.cz-checklist li{display:flex;gap:8px;align-items:flex-start}
-.cz-check{flex:0 0 18px;height:18px;border:1.5px solid var(--_line);border-radius:5px;font-size:12px;line-height:15px;text-align:center;margin-top:3px;color:var(--_bg)}
-.cz-checklist li[data-done="true"] .cz-check{background:var(--_good);border-color:var(--_good)}
-.cz-checklist li[data-done="true"] .cz-md{color:var(--_muted)}
+.cz-checklist{list-style:none;padding:6px 14px;border:1px solid var(--_line);border-radius:var(--_r);background:var(--_surface)}
+.cz-checklist li{display:flex;gap:10px;align-items:flex-start;padding:8px 0}.cz-checklist li+li{border-top:1px dashed var(--_line)}
+.cz-check{flex:0 0 18px;height:18px;border:1.5px solid var(--_muted);border-radius:4px;font-size:12px;line-height:15px;text-align:center;margin-top:3px;color:var(--_bg)}
+.cz-checklist li[data-done="true"] .cz-check{background:var(--_text);border-color:var(--_text)}
+.cz-checklist li[data-done="true"] .cz-md{color:var(--_muted);text-decoration:line-through}
 .cz-visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .cz-pick-area{position:relative;display:block;max-width:100%}
 .cz-image img{display:block;max-width:100%;height:auto;border-radius:var(--_r);border:1px solid var(--_line);background:var(--_surface);cursor:zoom-in}
@@ -53,9 +53,9 @@ figcaption{font-size:13px;color:var(--_muted);margin-top:6px}
 .cz-chart-canvas,.cz-chart-canvas.vega-embed{display:block;width:100%;box-sizing:border-box;padding:16px 16px 10px;border:1px solid var(--_line);border-radius:var(--_r)}
 .cz-chart-canvas svg,.cz-diagram-canvas svg{max-width:100%;height:auto}
 .cz-table-wrap{overflow-x:auto;border:1px solid var(--_line);border-radius:var(--_r)}
-.cz-table{border-collapse:collapse;width:100%;font-size:14px}
-.cz-table th,.cz-table td{padding:6px 10px;border-bottom:1px solid var(--_line);text-align:left;vertical-align:top}
-.cz-table th{background:var(--_surface);font-weight:600}
+.cz-table{border-collapse:collapse;width:100%;font:13px/1.5 var(--_mono)}
+.cz-table th,.cz-table td{padding:9px 12px;border-bottom:1px solid var(--_line);text-align:left;vertical-align:top}
+.cz-table th{background:var(--_surface);font-weight:500;font-size:12px;color:var(--_muted)}
 .cz-table tr:last-child td{border-bottom:0}
 .cz-table .cz-num{text-align:right;font-variant-numeric:tabular-nums}
 .cz-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));border:1px solid var(--_line);border-radius:var(--_r);background:var(--_surface);overflow:hidden}

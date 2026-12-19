@@ -1,7 +1,10 @@
-import { ALSO_OPTIONS, menuFilterCount, NO_FILTERS, toggleAlso, WHO_OPTIONS, type LibraryState } from "@cadenza/app-state";
+import { lazy, Suspense } from "react";
+import { menuFilterCount, type LibraryState } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
-import { Icon, Menu, MenuItem } from "@cadenza/ui-web";
-import { useServices } from "../../app/services.tsx";
+import { Icon, Menu } from "@cadenza/ui-web";
+
+// The menu's choices load when it first opens (bundle budget).
+const FilterMenuBody = lazy(() => import("./FilterMenuBody.tsx"));
 
 export interface FilterMenuProps {
   state: LibraryState;
@@ -13,11 +16,8 @@ export interface FilterMenuProps {
 
 /** Filter ▾ (R91): Who, Where and Also. Choices apply at once and the menu stays open. */
 export function FilterMenu({ state, open, onOpenChange, compact }: FilterMenuProps) {
-  const { library } = useServices();
   const f = state.filters;
   const n = menuFilterCount(f);
-  const machines = (state.counts?.machines ?? []).filter((m) => m.key.startsWith("m:"));
-  const set = library.setFilters.bind(library);
   return (
     <Menu
       label={n ? `${S.library.filter}, ${n} set` : S.library.filter}
@@ -35,39 +35,9 @@ export function FilterMenu({ state, open, onOpenChange, compact }: FilterMenuPro
       }
     >
       {() => (
-        <>
-          <div className="lbl">{S.library.who}</div>
-          {WHO_OPTIONS.map((w) => (
-            <MenuItem key={w.id} checked={f.who === w.id} onSelect={() => set((x) => ({ ...x, who: w.id }))}>
-              {w.label}
-            </MenuItem>
-          ))}
-          {machines.length > 0 && (
-            <>
-              <div className="lbl">{S.library.where}</div>
-              <MenuItem checked={!f.machine} onSelect={() => set((x) => ({ ...x, machine: "" }))}>
-                {S.library.all}
-              </MenuItem>
-              {machines.map((m) => (
-                <MenuItem
-                  key={m.key}
-                  checked={f.machine === m.key.slice(2)}
-                  onSelect={() => set((x) => ({ ...x, machine: m.key.slice(2) }))}
-                >
-                  {m.name ?? m.key.slice(2)}
-                </MenuItem>
-              ))}
-            </>
-          )}
-          <div className="lbl">{S.library.also}</div>
-          {ALSO_OPTIONS.map((a) => (
-            <MenuItem key={a.id} multi checked={f.also.includes(a.id)} hint={a.hint} onSelect={() => set((x) => toggleAlso(x, a.id))}>
-              {a.label}
-            </MenuItem>
-          ))}
-          <hr />
-          <MenuItem onSelect={() => set((x) => ({ ...NO_FILTERS, q: x.q, need: x.need, star: x.star }))}>{S.library.clear}</MenuItem>
-        </>
+        <Suspense fallback={null}>
+          <FilterMenuBody state={state} />
+        </Suspense>
       )}
     </Menu>
   );

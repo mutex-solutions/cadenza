@@ -11,6 +11,9 @@ import { PageHeader } from "../../app/shell/PageHeader.tsx";
 import { PublishRequests } from "./PublishRequests.tsx";
 import { RequestRow } from "./RequestRow.tsx";
 import { SharedRow } from "./SharedRow.tsx";
+// Shared with you sits on the Settings layout; its styles load with it (they are not in the first bundle).
+import "../settings/settings.css";
+import "./sharing.css";
 
 export default function SharedPage() {
   const { client } = useServices();

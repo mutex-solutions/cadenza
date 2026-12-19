@@ -178,6 +178,9 @@ describe("heading", () => {
   it("writes the meta line", () => {
     expect(artifactMeta({ ...t, kind: "canvas" }, 5 * 60_000)).toBe("Canvas · version 3 · edited 5 min ago");
     expect(artifactMeta({ ...t, kind: "upload" }, 1000)).toBe("Upload · just now");
+    expect(artifactMeta({ ...t, kind: "upload", files: { count: 1, ext: "docx", size: 2048 } }, 1000)).toBe(
+      "DOCX · 2.0 KB · uploaded just now",
+    );
     expect(artifactMeta(t, 3 * 3600_000)).toBe("Round 3 · 3 h ago");
     expect(artifactMeta({ ...t, posts: 1 }, 30 * 86400_000)).toBe("1970-01-01");
     expect(artifactMeta({ ...t, template: "ui-change" }, 3 * 3600_000)).toBe("Before & after · round 3 of 3 · 3 h ago");

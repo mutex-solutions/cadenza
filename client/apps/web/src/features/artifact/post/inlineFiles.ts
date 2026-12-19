@@ -1,0 +1,39 @@
+import type { AttachmentView } from "@cadenza/app-transport/api";
+
+type FileRef = NonNullable<AttachmentView["file"]>;
+
+/** The attached files a canvas's text names in an image (`![](promo-after.png)`), by name. */
+export function inlineNames(html: string): Set<string> {
+  const out = new Set<string>();
+  for (const m of html.matchAll(/<img\s[^>]*src="([^"]+)"/gi)) {
+    const src = m[1] ?? "";
+    if (!/^(?:[a-z]+:|\/)/i.test(src)) out.add(decodeURIComponent(src));
+  }
+  return out;
+}
+
+/**
+ * Puts a canvas's attached files where its text names them: images show
+ * (through the signed file link), other files become a link to download. The
+ * server's sanitized HTML keeps the file name as the image's src.
+ */
+export async function placeInlineFiles(root: HTMLElement, files: FileRef[], resolve: (sha256: string) => Promise<string>): Promise<void> {
+  const byName = new Map(files.map((f) => [f.name, f]));
+  for (const img of [...root.querySelectorAll<HTMLImageElement>("img[src]")]) {
+    const f = byName.get(decodeURIComponent(img.getAttribute("src") ?? ""));
+    if (!f) continue;
+    const url = await resolve(f.sha256).catch(() => "");
+    if (!url) continue;
+    if (f.type.startsWith("image/")) {
+      img.src = url;
+      img.classList.add("cz-inline-img");
+    } else {
+      const a = root.ownerDocument.createElement("a");
+      a.href = url;
+      a.textContent = f.name;
+      a.className = "cz-inline-file";
+      a.setAttribute("download", f.name);
+      img.replaceWith(a);
+    }
+  }
+}

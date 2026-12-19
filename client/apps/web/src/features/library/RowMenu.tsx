@@ -36,26 +36,26 @@ export function RowMenu({ item }: { item: LibraryItem }) {
           <>
             {item.author !== "shared" && (
               <>
-                <MenuItem hotkey="*" onSelect={run(() => star(item))}>
+                <MenuItem hotkey="*" icon={<Icon name="star" size={15} />} onSelect={run(() => star(item))}>
                   {item.starred ? S.menu.unstar : S.menu.star}
                 </MenuItem>
-                <MenuItem hotkey="s" onSelect={run(() => go("share"))}>
+                <MenuItem hotkey="s" icon={<Icon name="send" size={15} />} onSelect={run(() => go("share"))}>
                   {S.menu.share}
                 </MenuItem>
-                <MenuItem hotkey="w" onSelect={run(() => go("access"))}>
+                <MenuItem hotkey="w" icon={<Icon name="lock" size={15} />} onSelect={run(() => go("access"))}>
                   {S.menu.whoCanRead}
                 </MenuItem>
               </>
             )}
-            <MenuItem hotkey="i" onSelect={run(copy)}>
+            <MenuItem hotkey="i" icon={<Icon name="copy" size={15} />} onSelect={run(copy)}>
               {S.menu.copyId}
             </MenuItem>
             {own && (
               <>
-                <MenuItem hotkey="r" onSelect={run(() => go("rename"))}>
+                <MenuItem hotkey="r" icon={<Icon name="pencil" size={15} />} onSelect={run(() => go("rename"))}>
                   {S.menu.rename}
                 </MenuItem>
-                <MenuItem hotkey="d" danger onSelect={run(() => go("delete"))}>
+                <MenuItem hotkey="d" danger icon={<Icon name="archive" size={15} />} onSelect={run(() => go("delete"))}>
                   {S.menu.delete}
                 </MenuItem>
               </>

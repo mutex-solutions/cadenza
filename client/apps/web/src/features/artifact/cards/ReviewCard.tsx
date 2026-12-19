@@ -82,6 +82,7 @@ export function ReviewCard({
       <div className="cz-send two">
         <button type="button" className="cz-btn" onClick={() => setChanging(true)} disabled={answer.busy || stale} aria-keyshortcuts="c">
           {S.artifact.askForChanges}
+          <kbd aria-hidden="true">c</kbd>
         </button>
         <button
           type="button"
@@ -91,6 +92,7 @@ export function ReviewCard({
           aria-keyshortcuts="a"
         >
           Approve
+          <kbd aria-hidden="true">a</kbd>
         </button>
       </div>
       {stale ? (
