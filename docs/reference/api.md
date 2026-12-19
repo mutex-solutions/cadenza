@@ -206,8 +206,8 @@ No credentials.
 | `trusted-device-request` | `POST /v1/trusted-devices/requests` | public | Ask to connect a new phone or browser (Local mode); returns a code to approve on a trusted device. | `DeviceRequestInput` | `DeviceRequestOutput` |
 | `trusted-device-poll` | `POST /v1/trusted-devices/requests/{id}/poll` | public | Check whether the device was approved; returns its sign-in once. | `DevicePollInput` | `DevicePollOutput` |
 | `version` | `GET /v1/version` | public | Server and API version. |  | `Version` |
-| `setup` | `POST /v1/auth/setup` | public | Make the owner on first run: a password and the setup token, or, on a server set up by email (Version.SetupByEmail), the emailed link and no password. | `SetupInput` | `LoginOutput` |
-| `setup-email` | `POST /v1/auth/setup/email` | public | On a server set up by email (Version.SetupByEmail), email the owner's address a one-time setup link, valid 10 minutes, for this browser. | `SetupEmailInput` |  |
+| `setup` | `POST /v1/auth/setup` | public | Make the owner on first run: a password and the setup token, or, on a server set up by email (Version.SetupByEmail), the emailed code or link and no password. | `SetupInput` | `LoginOutput` |
+| `setup-email` | `POST /v1/auth/setup/email` | public | On a server set up by email (Version.SetupByEmail), email the owner's address a setup code and link, valid 10 minutes, for this browser. | `SetupEmailInput` | `EmailCodeSent` |
 | `login` | `POST /v1/auth/login` | public | Log in with the owner password. | `LoginInput` | `LoginOutput` |
 | `link-resolve` | `GET /v1/links/resolve` | public | What a pasted Cadenza link points at: open it, open it read-only, sign in first, or not found. | `LinkQuery` (query) | `LinkResolution` |
 | `report` | `POST /v1/reports` | public | Report content on this server: a takedown notice or an abuse report. | `ReportInput` | `ReportOutput` |
@@ -215,7 +215,8 @@ No credentials.
 | `signin-methods` | `GET /v1/auth/methods` | public | Which sign-in methods this server offers. |  | `SigninMethods` |
 | `passkey-login-start` | `POST /v1/auth/passkey/start` | public | Start signing in with a passkey. |  | `CeremonyOutput` |
 | `passkey-login-finish` | `POST /v1/auth/passkey/finish` | public | Finish signing in with a passkey. | `CeremonyInput` | `SigninOutput` |
-| `email-link` | `POST /v1/auth/email` | public | Email a one-time sign-in link, valid 10 minutes, for this browser. Never says whether the account exists. | `EmailLinkInput` |  |
+| `email-link` | `POST /v1/auth/email` | public | Email a 6-digit sign-in code (and a link, for a browser) valid 10 minutes for this attempt. Never says whether the account exists. | `EmailLinkInput` | `EmailCodeSent` |
+| `email-code` | `POST /v1/auth/email/code` | public | Sign in with an emailed code and its attempt, in the browser that asked; 5 tries per attempt. | `EmailCodeInput` | `SigninOutput` |
 | `email-link-finish` | `POST /v1/auth/email/finish` | public | Sign in with an emailed link, in the browser that asked for it. | `EmailLinkFinishInput` | `SigninOutput` |
 | `recovery-signin` | `POST /v1/auth/recovery` | public | Sign in with a recovery code; each works once. | `RecoveryInput` | `SigninOutput` |
 | `sso-start` | `POST /v1/auth/sso/start` | public | Start a company SSO sign-in; the browser goes to the returned address. | `SSOStartInput` | `SSOStartOutput` |

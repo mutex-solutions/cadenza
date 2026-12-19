@@ -187,18 +187,18 @@ func testRecoveryCodes(t *testing.T, a access.Store) {
 
 func testSteps(t *testing.T, a access.Store) {
 	t.Helper()
-	st := &access.Step{IDHash: "sh1", Kind: access.StepEmailLink, Account: owner, BindingHash: "b", Data: []byte(`{"x":1}`),
+	st := &access.Step{IDHash: "sh1", Kind: access.StepEmailVerify, Account: owner, BindingHash: "b", Data: []byte(`{"x":1}`),
 		CreatedAt: t0, ExpiresAt: t0.Add(time.Minute)}
 	must(t, a.CreateStep(ctx, st))
 	must(t, a.CreateStep(ctx, &access.Step{IDHash: "sh2", Kind: access.StepSSO, Data: []byte("{}"), CreatedAt: t0, ExpiresAt: t0}))
 	_, err := a.TakeStep(ctx, access.StepSSO, "sh1")
 	wantNotFound(t, err)
-	got, err := a.TakeStep(ctx, access.StepEmailLink, "sh1")
+	got, err := a.TakeStep(ctx, access.StepEmailVerify, "sh1")
 	must(t, err)
 	if got.Account != owner || got.BindingHash != "b" || string(got.Data) != `{"x":1}` {
 		t.Fatalf("step = %+v", got)
 	}
-	_, err = a.TakeStep(ctx, access.StepEmailLink, "sh1")
+	_, err = a.TakeStep(ctx, access.StepEmailVerify, "sh1")
 	wantNotFound(t, err)
 	if n, err := a.DeleteExpiredSteps(ctx, t0); err != nil || n != 1 {
 		t.Fatalf("delete expired = %d %v", n, err)

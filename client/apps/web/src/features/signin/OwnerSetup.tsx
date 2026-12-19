@@ -19,11 +19,12 @@ function takeSetupLink(): { token: string; email?: string } | undefined {
 }
 
 /**
- * First run on a server locked to its owner's address: ask for the address,
- * then, from the emailed link, finish setting up without a password.
+ * First run on a server locked to its owner's address: ask for the address
+ * and the emailed code, or, from the emailed link, finish setting up; there
+ * is no password.
  */
 export function OwnerSetup({ legal, onDone }: { legal?: Legal; onDone: () => void }) {
   const [link] = useState(takeSetupLink);
   if (link) return <FinishSetup emailToken={link.token} email={link.email} legal={legal} onDone={onDone} />;
-  return <SetupEmailForm legal={legal} />;
+  return <SetupEmailForm legal={legal} onDone={onDone} />;
 }

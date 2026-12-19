@@ -161,6 +161,34 @@ func mailToken(t *testing.T, m *testkit.Mail, path string) string {
 	return ""
 }
 
+// mailCode is the 6-digit code in the newest email.
+func mailCode(t *testing.T, m *testkit.Mail) string {
+	t.Helper()
+	sent := m.Sent()
+	if len(sent) == 0 {
+		t.Fatal("no email sent")
+	}
+	for _, f := range strings.Fields(sent[len(sent)-1].Text) {
+		if len(f) == 6 && strings.Trim(f, "0123456789") == "" {
+			return f
+		}
+	}
+	t.Fatalf("no code in %q", sent[len(sent)-1].Text)
+	return ""
+}
+
+// emailLink asks for a browser's sign-in email.
+func emailLink(sg *access.Signin, c access.Client, addr string) error {
+	_, err := sg.EmailLink(ctx, c, addr, "")
+	return err
+}
+
+// setupLink asks for the owner's setup email.
+func setupLink(sg *access.Signin, c access.Client, addr string) error {
+	_, err := sg.SetupEmailLink(ctx, c, addr)
+	return err
+}
+
 // fakeSSO is a provider that answers with the claims it is given, and
 // records what it was asked.
 type fakeSSO struct {

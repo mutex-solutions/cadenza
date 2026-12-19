@@ -144,12 +144,13 @@ func (s Settings) View(mailReady bool, redirectURI string) SigninSettings {
 // Methods is what the sign-in page offers.
 func (s Settings) Methods(mailReady bool) SigninMethods {
 	m := SigninMethods{Passkey: s.Passkey, EmailLink: s.EmailLink && mailReady, Password: s.Password}
+	m.EmailCode = m.EmailLink
 	if s.SSO.On {
 		m.SSO = &SSOButton{Name: s.SSO.Name}
 		m.SSOOnly = s.SSO.Only
 	}
 	if m.SSOOnly {
-		m.Passkey, m.EmailLink, m.Password = false, false, false
+		m.Passkey, m.EmailLink, m.EmailCode, m.Password = false, false, false, false
 	}
 	return m
 }

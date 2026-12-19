@@ -42,9 +42,26 @@ test("email link: the owner signs in with the link Mailpit caught", async ({ bro
     const since = Date.now();
     await page.goto(cadenza.stack!.web);
     await page.getByLabel("Email").fill(ownerEmail);
-    await page.getByRole("button", { name: "Email me a sign-in link" }).click();
+    await page.getByRole("button", { name: "Email me a sign-in code" }).click();
     await expect.poll(() => latestLink(ownerEmail, since), { timeout: 15_000 }).not.toBe("");
     await page.goto(await latestLink(ownerEmail, since));
+    await expect.poll(() => whoAmI(page, cadenza.server.url)).toBe(ownerEmail);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("email code: the owner types the code Mailpit caught", async ({ browser, cadenza }) => {
+  const [ctx, page] = await freshPage(browser);
+  try {
+    const since = Date.now();
+    await page.goto(cadenza.stack!.web);
+    await page.getByLabel("Email").fill(ownerEmail);
+    await page.getByRole("button", { name: "Email me a sign-in code" }).click();
+    await expect(page.getByText(`Enter the code we sent to ${ownerEmail}.`)).toBeVisible();
+    await expect.poll(() => latestCode(ownerEmail, since), { timeout: 15_000 }).not.toBe("");
+    await page.getByLabel("Code").fill(await latestCode(ownerEmail, since));
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await expect.poll(() => whoAmI(page, cadenza.server.url)).toBe(ownerEmail);
   } finally {
     await ctx.close();
@@ -90,13 +107,22 @@ test("passkey: add one in Settings, then sign in with it on a fresh browser", as
   }
 });
 
-/** The sign-in link in the newest email to `to` since `since`, or "". */
-async function latestLink(to: string, since: number): Promise<string> {
+/** The text of the newest email to `to` since `since`, or "". */
+async function latestMail(to: string, since: number): Promise<string> {
   const list = (await (await fetch(`${mailpit}/api/v1/search?query=${encodeURIComponent(`to:${to}`)}`)).json()) as {
     messages: { ID: string; Created: string }[];
   };
   const recent = list.messages.find((m) => Date.parse(m.Created) >= since - 1000);
   if (!recent) return "";
-  const msg = (await (await fetch(`${mailpit}/api/v1/message/${recent.ID}`)).json()) as { Text: string };
-  return /https?:\/\/\S+\/signin\/email\S*/.exec(msg.Text)?.[0] ?? "";
+  return ((await (await fetch(`${mailpit}/api/v1/message/${recent.ID}`)).json()) as { Text: string }).Text;
+}
+
+/** The sign-in link in the newest email to `to` since `since`, or "". */
+async function latestLink(to: string, since: number): Promise<string> {
+  return /https?:\/\/\S+\/signin\/email\S*/.exec(await latestMail(to, since))?.[0] ?? "";
+}
+
+/** The 6-digit code in the newest email to `to` since `since`, or "". */
+async function latestCode(to: string, since: number): Promise<string> {
+  return /^\s+(\d{6})$/m.exec(await latestMail(to, since))?.[1] ?? "";
 }

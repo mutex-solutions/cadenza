@@ -95,7 +95,11 @@ What protects people on it:
   and reports, and see account names, usage numbers and the security log. **Admins never open anyone's content**;
   the one exception is the snapshot a report carries, visible only to the admins handling that report. Admin
   actions go to the security log.
-- **Sign-in:** passkeys first, one-time email links, company SSO through OpenID Connect (authorization code with
+- **Sign-in:** passkeys first, one-time email codes (6 digits, bound to the browser or app that asked, 5 tries per
+  code, 10 minutes; ten wrong codes for an address lock its codes for an hour, then a day, while the email's link,
+  which works only in the browser that asked, keeps working; 3 emails per address per 10 minutes). The phone app has
+  no human check on this path, so its requests get stricter limits (2 emails per address, 5 requests and 10 codes
+  per client address a minute); App Attest and Play Integrity are the planned follow-up. Company SSO through OpenID Connect (authorization code with
   PKCE, `state` and `nonce`, full ID token checks; accounts matched by issuer and subject, never by email alone).
   Passwords are off unless an admin turns them on, and then need a passkey as a second step. Roles and membership
   are re-read from the identity provider at every SSO sign-in, not when a token is renewed; SSO sessions end after

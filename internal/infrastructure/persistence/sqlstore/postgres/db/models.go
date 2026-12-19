@@ -177,6 +177,32 @@ type Draft struct {
 	Revision   int64
 }
 
+type EmailCode struct {
+	AttemptHash string
+	LinkHash    string
+	Purpose     string
+	Email       string
+	OwnerID     string
+	CodeHash    string
+	BindingHash string
+	Data        string
+	CreatedAt   int64
+	ExpiresAt   int64
+	Tries       int64
+	UsedAt      sql.NullInt64
+}
+
+type EmailCodeGuard struct {
+	Email       string
+	Purpose     string
+	Sent        int64
+	SentSince   int64
+	Failures    int64
+	FailedSince int64
+	Lockouts    int64
+	LockedUntil int64
+}
+
 type Event struct {
 	Seq       int64
 	OwnerID   string

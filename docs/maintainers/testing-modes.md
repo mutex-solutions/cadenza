@@ -83,7 +83,7 @@ explains.
 | Mode | Specs |
 |---|---|
 | Local | A new browser asks to connect; the owner approves its code in Settings; it then sees the library |
-| Public | Company SSO: Bob signs in through the Keycloak login page. Email link: the owner asks for a link, the test reads it from Mailpit and signs in. Passkey: the owner adds one in Settings with Chromium's virtual authenticator, then signs in with it in a fresh browser (the passkey is removed afterwards) |
+| Public | Company SSO: Bob signs in through the Keycloak login page. Email: the owner asks for a code, the test reads the email from Mailpit and signs in once with its link and once with its code. Passkey: the owner adds one in Settings with Chromium's virtual authenticator, then signs in with it in a fresh browser (the passkey is removed afterwards) |
 | Hosted | The terms the server publishes and the owner accepted at setup; the web host reads through the API host; the public report form (see below) |
 
 The report form is sent from the web host to the API host: the API's origin check (`httpapi.checkOrigin`) accepts

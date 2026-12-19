@@ -196,7 +196,7 @@ test("signs out; the API no longer knows the browser", async () => {
 test("an emailed link opens the web app and signs in there", async ({ page: other, context: otherContext }) => {
   await other.goto(`${stack.web}/signin`);
   await other.getByLabel("Email").fill(email);
-  await other.getByRole("button", { name: "Email me a sign-in link" }).click();
+  await other.getByRole("button", { name: "Email me a sign-in code" }).click();
   await expect(other.getByRole("status").filter({ hasText: email })).toBeVisible();
   const link = await stack.mail.link(email, "/signin/email");
   expect(link.startsWith(`${stack.web}/signin/email#token=`)).toBe(true);

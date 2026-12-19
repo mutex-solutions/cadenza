@@ -17,6 +17,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/infrastructure"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/blob/diskblob"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/discovery"
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/mail/smtpmail"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
@@ -177,6 +178,13 @@ func (s *Server) Run(ctx context.Context) error {
 	start(func(ctx context.Context) { s.notify.Run(ctx, s.bus) })
 	start(s.pruneEvents)
 	start(func(ctx context.Context) { s.cleanSteps(ctx, s.signinSvc) })
+	start(func(ctx context.Context) {
+		s.signinSvc.RunMail(ctx, func(err error) {
+			// The mail server's own words can repeat the address: log the step and code only.
+			reason, code := smtpmail.Summary(err)
+			s.log.Warn("sending a sign-in email failed", "reason", reason, "smtp_code", code)
+		})
+	})
 	start(s.sweep)
 	start(func(ctx context.Context) { s.sharing.RunSync(ctx) })
 	if s.discovery != nil {

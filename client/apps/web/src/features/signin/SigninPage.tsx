@@ -17,7 +17,7 @@ export interface SigninProps {
   go?: (url: string) => void;
 }
 
-/** The sign-in page: passkey first, then company SSO, then the email link (ADR-0015). */
+/** The sign-in page: passkey first, then company SSO, then the emailed code (ADR-0015). */
 export function SigninPage({ onDone, go = (u) => location.assign(u) }: SigninProps) {
   const { client } = useServices();
   const [methods, setMethods] = useState<SigninMethods | null>(null);
@@ -86,14 +86,20 @@ export function SigninPage({ onDone, go = (u) => location.assign(u) }: SigninPro
       )}
       <ErrorText error={passkey.error ?? sso.error} />
       {b && (b.passkey || b.sso) && (b.email || b.password) && <div className="or">or</div>}
-      {b?.email && <EmailForm returnTo={returnTo} />}
+      {b?.email && <EmailForm returnTo={returnTo} onDone={finish} />}
       {b?.password && <PasswordForm onDone={finish} onSecondFactor={() => void passkey.run()} />}
       {b && !methods?.sso_only && <CodeForm onDone={finish} />}
       <p className="msg" role="status" aria-live="polite">
         {passkey.busy ? say : ""}
       </p>
+      {b && !b.passkey && !b.sso && !b.email && !b.password && (
+        <p className="small" role="status">
+          Open Cadenza on the server's own computer to sign in, or use a recovery code.
+        </p>
+      )}
       <p className="fine small muted">
-        The link works once, for 10 minutes, in this browser. We never say whether an account exists. Trouble signing in? Ask your admin.
+        {b?.email && "The code works once, for 10 minutes, on this screen. We never say whether an account exists. "}
+        Trouble signing in? Ask your admin.
       </p>
     </main>
   );

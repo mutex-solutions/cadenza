@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   appRequest,
   deviceSubtitle,
-  emailLinkSent,
   issuerProblem,
   linkToken,
   looksLikeEmail,
@@ -18,7 +17,10 @@ const entry = (kind: string, extra = {}) => ({ id: "sl_1", at: 0, kind, ...extra
 describe("security log wording", () => {
   it.each([
     [entry("signin", { method: "passkey" }), "Signed in with a passkey"],
-    [entry("signin", { method: "email" }), "Signed in with an email link"],
+    [entry("signin", { method: "email" }), "Signed in with an email code or link"],
+    [entry("email_code_sent", { method: "email" }), "Sign-in code emailed"],
+    [entry("email_code_locked", { method: "email" }), "Sign-in code locked after too many wrong tries"],
+    [entry("signin_failed", { method: "email" }), "Failed sign-in with an email code or link"],
     [entry("signin", { method: "sso" }), "Signed in with Acme SSO"],
     [entry("signin", { method: "recovery" }), "Signed in with a recovery code"],
     [entry("signin_failed"), "Failed sign-in"],
@@ -66,7 +68,6 @@ describe("sign-in page rules", () => {
   it("checks emails loosely", () => {
     expect(looksLikeEmail("you@acme.dev")).toBe(true);
     expect(looksLikeEmail("you@acme")).toBe(false);
-    expect(emailLinkSent(" you@acme.dev ")).toBe("If you@acme.dev can sign in here, a link is on its way. Check your inbox.");
   });
 
   it("refuses http issuers", () => {

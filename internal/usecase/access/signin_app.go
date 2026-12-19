@@ -127,8 +127,31 @@ func (s *Signin) AppToken(ctx context.Context, c Client, in AppTokenInput) (AppT
 		return s.redeemCode(ctx, c, in)
 	case GrantRefresh:
 		return s.refresh(ctx, in.RefreshToken)
+	case GrantEmailCode:
+		return s.emailCodeApp(ctx, c, in)
 	}
-	return AppTokenOutput{}, kernel.Invalid("unknown grant %q", in.Grant).WithFix("use authorization_code or refresh_token")
+	return AppTokenOutput{}, kernel.Invalid("unknown grant %q", in.Grant).WithFix("use authorization_code, email_code or refresh_token")
+}
+
+// emailCodeApp signs an app in with the code from an email it asked for
+// (EmailLink with app true): the app holds the attempt id, so the code
+// works only there, whatever device reads the email.
+func (s *Signin) emailCodeApp(ctx context.Context, c Client, in AppTokenInput) (AppTokenOutput, error) {
+	if err := checkAppKey(in.AppKey); err != nil {
+		return AppTokenOutput{}, err
+	}
+	row, err := s.checkEmailCode(ctx, c, CodeSignin, in.Attempt, in.Code, in.AppKey)
+	if err != nil {
+		return AppTokenOutput{}, err
+	}
+	acct, err := s.emailAccount(ctx, row)
+	if err != nil {
+		return AppTokenOutput{}, err
+	}
+	if s.d.Gate != nil && s.d.Gate.Suspended(acct.ID) {
+		return AppTokenOutput{}, kernel.Forbidden("this account is suspended").WithFix("ask the server's admins")
+	}
+	return s.mintApp(ctx, c, acct.ID, appCode{Method: MethodEmail}, in.DeviceName)
 }
 
 func (s *Signin) redeemCode(ctx context.Context, c Client, in AppTokenInput) (AppTokenOutput, error) {
@@ -140,12 +163,19 @@ func (s *Signin) redeemCode(ctx context.Context, c Client, in AppTokenInput) (Ap
 	if !kernel.SecretEqual(PKCEChallenge(in.Verifier), ac.Challenge) {
 		return AppTokenOutput{}, kernel.Unauthorized("this code was issued to another app").WithFix("start signing in again from the app")
 	}
+	return s.mintApp(ctx, c, st.Account, ac, in.DeviceName)
+}
+
+// mintApp signs an app in for account: a new app device with its access
+// and refresh tokens. ac says how the sign-in was proved, and the browser
+// sign-in it came from, if any.
+func (s *Signin) mintApp(ctx context.Context, c Client, account kernel.OwnerID, ac appCode, deviceName string) (AppTokenOutput, error) {
 	now := s.d.Clock.Now()
-	name := clip(strings.TrimSpace(in.DeviceName), 64)
+	name := clip(strings.TrimSpace(deviceName), 64)
 	if name == "" {
 		name = "Cadenza app"
 	}
-	d := &accessdomain.Device{ID: kernel.NewID("d"), Account: st.Account, Kind: accessdomain.DeviceApp, Name: name, Where: c.IP, Method: ac.Method,
+	d := &accessdomain.Device{ID: kernel.NewID("d"), Account: account, Kind: accessdomain.DeviceApp, Name: name, Where: c.IP, Method: ac.Method,
 		CreatedAt: now, LastUsedAt: now, ExpiresAt: accessdomain.Until(ac.Method == MethodSSO, now, now.Add(accessdomain.AppRefreshTTL)),
 		Parent: ac.Parent}
 	if ac.Method == MethodSSO {
@@ -156,7 +186,7 @@ func (s *Signin) redeemCode(ctx context.Context, c Client, in AppTokenInput) (Ap
 	}
 	access, refresh := kernel.NewSecret(accessdomain.PrefixAppAccess), kernel.NewSecret(accessdomain.PrefixRefresh)
 	d.TokenHash, d.TokenExpiresAt = kernel.HashSecret(access), now.Add(accessdomain.AppAccessTTL)
-	err = s.inTx(ctx, func(r Repo, b *eventlog.Batch) error {
+	err := s.inTx(ctx, func(r Repo, b *eventlog.Batch) error {
 		if err := s.addDevice(ctx, r, b, d); err != nil {
 			return err
 		}
