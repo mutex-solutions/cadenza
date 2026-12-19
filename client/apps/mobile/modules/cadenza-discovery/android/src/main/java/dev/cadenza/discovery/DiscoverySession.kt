@@ -25,6 +25,7 @@ private const val TAG = "CadenzaDiscovery"
 internal class DiscoverySession(
   private val context: Context,
   private val emit: (Map<String, Any?>) -> Unit,
+  private val fail: (String) -> Unit,
 ) {
   private val groupAddress: InetAddress = InetAddress.getByName(DiscoveryWire.GROUP_HOST)
   private val random = SecureRandom()
@@ -39,18 +40,29 @@ internal class DiscoverySession(
     val wifi = context.getSystemService(Context.WIFI_SERVICE) as? WifiManager
     multicastLock = wifi?.createMulticastLock("cadenza-discovery")?.apply { setReferenceCounted(false) }
     val bound = MulticastSocket(null as SocketAddress?)
-    bound.reuseAddress = true
-    bound.bind(InetSocketAddress(DiscoveryWire.GROUP_PORT))
-    bound.setTimeToLive(1)
+    try {
+      bound.reuseAddress = true
+      bound.bind(InetSocketAddress(DiscoveryWire.GROUP_PORT))
+      bound.setTimeToLive(1)
+    } catch (e: Exception) {
+      // A failed bind must not leave the port's socket open.
+      bound.close()
+      throw e
+    }
     socket = bound
   }
 
+  /** Joins the group on the Wi-Fi (or Ethernet) interface; on failure the session is closed. */
   fun start() {
-    val iface = wifiInterface(context) ?: multicastInterface()
-      ?: throw SocketException("No multicast-capable network interface")
-    multicastLock?.acquire()
-    socket.networkInterface = iface
-    socket.joinGroup(InetSocketAddress(groupAddress, DiscoveryWire.GROUP_PORT), iface)
+    try {
+      val iface = lanInterface(context) ?: throw SocketException("Not on Wi-Fi: there is no local network to search")
+      multicastLock?.acquire()
+      socket.networkInterface = iface
+      socket.joinGroup(InetSocketAddress(groupAddress, DiscoveryWire.GROUP_PORT), iface)
+    } catch (e: Exception) {
+      close()
+      throw e
+    }
     thread = Thread({ run() }, "cadenza-discovery").also { it.start() }
   }
 
@@ -91,7 +103,10 @@ internal class DiscoverySession(
         }
       }
     } catch (e: Exception) {
-      if (active) Log.w(TAG, "Discovery receive loop failed", e)
+      if (active) {
+        Log.w(TAG, "Discovery receive loop failed", e)
+        fail(e.message ?: "Local network discovery stopped")
+      }
     }
   }
 
