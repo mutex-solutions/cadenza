@@ -90,6 +90,7 @@ automatic deploy is a `workflow_run` (which runs on `main`) and the by-hand one 
 | `CLOUDFLARE_API_TOKEN` | environment secret | The `pages-deploy-cadenza` token: **Pages Write** only, on this account. |
 | `CLOUDFLARE_ACCOUNT_ID` | environment variable | The Cloudflare account id (`vars.CLOUDFLARE_ACCOUNT_ID`; not a secret). |
 | `CADENZA_TURNSTILE_SITE_KEY` | variable, optional | The API's Turnstile site key (public), so the Pages security policy allows Turnstile. Unset when the API doesn't use it. |
+| `CADENZA_WEB_SOURCES` | variable, optional | `on` when the API has `CADENZA_WEB_SOURCES=on`, so the Pages security policy lets the app reach the other servers it adds. |
 | `CADENZA_API_URL`, `CADENZA_FILES_URL`, `CADENZA_ANDROID_APP_ID`, `CADENZA_APPLE_APP_ID`, `CADENZA_ANDROID_CERT_SHA256` | variables, optional | Override hosted's values, set in the workflow: `https://cadenza-api.mutex.solutions`, the R2 endpoint `https://162c7048d981edcb11e3efdd137fbd25.r2.cloudflarestorage.com`, `dev.cadenza.app`, `X7PS9SMPS6.dev.cadenza.app`, and the Android upload key's fingerprint. They are the API's values too (the infrastructure repository's ConfigMap `cadenza-phone-apps`): change both together, for example when the Play app signing key's fingerprint is added. |
 
 Without the token or the account id the deploy is skipped with a notice; the release itself never fails on it. The Pages
@@ -115,6 +116,7 @@ CADENZA_API_URL=https://cadenza-api.mutex.solutions sh scripts/check-pages.sh /t
 | `CADENZA_FILES_URL` | with R2 | Origins the app loads files from (the R2 endpoint), comma-separated; `https://*.<host>` covers virtual-host style buckets. Added to the security policy's `img-src`, `media-src` and `connect-src`. |
 | `CADENZA_ANDROID_APP_ID`, `CADENZA_ANDROID_CERT_SHA256`, `CADENZA_APPLE_APP_ID` | for the phone apps | The same values as the API's: the web host serves `/.well-known/assetlinks.json` and `/.well-known/apple-app-site-association`, so links on `cadenza.mutex.solutions` open the apps. |
 | `CADENZA_TURNSTILE_SITE_KEY` | with Turnstile | The API's Turnstile site key: allows Turnstile's script and frame (`https://challenges.cloudflare.com`) in the page's security policy. Leave it unset when the API doesn't use Turnstile. |
+| `CADENZA_WEB_SOURCES` | with web sources | `on` when the API has `CADENZA_WEB_SOURCES=on`: allows `https:` (and `http://localhost`, `http://127.0.0.1`) in the page's security policy, so Add a server can reach other servers. |
 | `CADENZA_ADDR` | no | Where to listen; default `:8080`. |
 
 It sends the same security headers as the server sends with its built-in web app (Content-Security-Policy,

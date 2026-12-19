@@ -469,8 +469,8 @@
   font-family: var(--prose);
 }
 /* Answering an agent is the one place the accent fills a button (the mock's .btn.pencil). */
-.cz-ask .cz-btn.primary,
-.cz-ask .btn.pri {
+.cz-ask .cz-btn.primary:not(:disabled),
+.cz-ask .btn.pri:not(:disabled) {
   background: var(--pencil);
   border-color: var(--pencil);
   color: var(--onPencil);

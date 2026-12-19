@@ -143,7 +143,11 @@ export function LibraryList({ state, compact, currentId }: LibraryListProps) {
                   {sec.title}
                   {sec.kind.startsWith("m:") && seen.size > 0 && (
                     <span className={`note mstate${machineState(seen.get(sec.kind.slice(2))).online ? " on" : ""}`}>
-                      {machineState(seen.get(sec.kind.slice(2))).text}
+                      {compact
+                        ? machineState(seen.get(sec.kind.slice(2))).online
+                          ? "online"
+                          : "offline"
+                        : machineState(seen.get(sec.kind.slice(2))).text}
                     </span>
                   )}
                   {sec.note && <span className="note">{sec.note}</span>}

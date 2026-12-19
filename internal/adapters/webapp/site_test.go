@@ -131,3 +131,19 @@ func TestSiteServesWellKnownFiles(t *testing.T) {
 		t.Fatalf("no iOS app configured: %d", r.Code)
 	}
 }
+
+// With CADENZA_WEB_SOURCES=on the split web app also reaches the servers Add a server allows, as the server does.
+func TestSiteAllowsWebSources(t *testing.T) {
+	c, err := LoadSiteConfig(env(map[string]string{"CADENZA_API_URL": "https://api.example.com", "CADENZA_WEB_SOURCES": "on"}))
+	if err != nil || !c.WebSources {
+		t.Fatalf("%+v %v", c, err)
+	}
+	csp := ContentSecurityPolicy(c.origins(), false)
+	if !strings.Contains(csp, "connect-src 'self' https://api.example.com https: http://localhost:* http://127.0.0.1:*;") {
+		t.Fatalf("csp %q", csp)
+	}
+	off, _ := LoadSiteConfig(env(map[string]string{"CADENZA_API_URL": "https://api.example.com"}))
+	if strings.Contains(ContentSecurityPolicy(off.origins(), false), "https:;") {
+		t.Fatal("web sources off still allows any https server")
+	}
+}

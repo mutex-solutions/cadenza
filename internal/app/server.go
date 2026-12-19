@@ -179,7 +179,7 @@ func (s *Server) contentSecurityPolicy(public bool) string {
 func (c Config) appOrigins() []string {
 	origins := c.storageOrigins()
 	if c.WebSources {
-		origins = append(origins, "https:", "http://localhost:*", "http://127.0.0.1:*")
+		origins = append(origins, webapp.WebSourceOrigins...)
 	}
 	return origins
 }

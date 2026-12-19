@@ -17,6 +17,15 @@ afterEach(() => {
 });
 
 describe("sign-in page", () => {
+  it("offers Connect this browser in Local mode, next to the passkey", async () => {
+    const { services } = makeServices({
+      "GET /v1/auth/methods": () => ({ body: { passkey: true, email_link: false, password: false } }),
+      "GET /v1/version": () => ({ body: { server: "1", api: 1, min_cli_version: "1", setup_needed: false, mode: "local" } }),
+    });
+    renderWith(<SigninPage onDone={() => {}} />, services);
+    expect(await screen.findByRole("button", { name: "Connect this browser" })).toBeTruthy();
+  });
+
   it("connects a browser on the network with a code when the server has no sign-in methods (S-12)", async () => {
     const { services, f } = makeServices({
       "GET /v1/auth/methods": () => ({ body: { passkey: false, email_link: false, password: false } }),

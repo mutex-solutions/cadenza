@@ -32,7 +32,23 @@ type SiteConfig struct {
 	// Turnstile allows Cloudflare Turnstile in the security policy: set
 	// when the API uses it (CADENZA_TURNSTILE_SITE_KEY, the same value).
 	Turnstile bool
+	// WebSources lets the app call the other servers it adds (the API's
+	// CADENZA_WEB_SOURCES, the same value): https anywhere, plain http only
+	// on this computer.
+	WebSources bool
 }
+
+// origins are the other origins the app calls and loads from.
+func (c SiteConfig) origins() []string {
+	o := append([]string{c.APIURL}, c.FilesURLs...)
+	if c.WebSources {
+		o = append(o, WebSourceOrigins...)
+	}
+	return o
+}
+
+// WebSourceOrigins are what Add a server can reach: https anywhere, http only on this computer.
+var WebSourceOrigins = []string{"https:", "http://localhost:*", "http://127.0.0.1:*"}
 
 // The settings the cadenza-web image reads (deploy/hosted/README.md).
 const (
@@ -43,6 +59,7 @@ const (
 	envAndroidCert = "CADENZA_ANDROID_CERT_SHA256"
 	envAppleApp    = "CADENZA_APPLE_APP_ID"
 	envTurnstile   = "CADENZA_TURNSTILE_SITE_KEY"
+	envWebSources  = "CADENZA_WEB_SOURCES"
 )
 
 // LoadSiteConfig reads the cadenza-web settings and checks them.
@@ -50,7 +67,7 @@ func LoadSiteConfig(get func(string) string) (SiteConfig, error) {
 	c := SiteConfig{Addr: strings.TrimSpace(get(envAddr)),
 		Apps: linksdomain.Apps{AndroidPackage: strings.TrimSpace(get(envAndroidApp)),
 			AndroidCerts: fields(get(envAndroidCert)), AppleAppID: strings.TrimSpace(get(envAppleApp))},
-		Turnstile: strings.TrimSpace(get(envTurnstile)) != ""}
+		Turnstile: strings.TrimSpace(get(envTurnstile)) != "", WebSources: strings.TrimSpace(get(envWebSources)) == "on"}
 	if c.Addr == "" {
 		c.Addr = ":8080"
 	}
@@ -129,7 +146,7 @@ func Site(c SiteConfig) http.Handler {
 }
 
 func site(c SiteConfig, app http.Handler) http.Handler {
-	csp := ContentSecurityPolicy(append([]string{c.APIURL}, c.FilesURLs...), c.Turnstile)
+	csp := ContentSecurityPolicy(c.origins(), c.Turnstile)
 	config := configJS(c.APIURL)
 	assetLinks, appleLinks := c.Apps.AssetLinks(), c.Apps.AppleAppSiteAssociation()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
