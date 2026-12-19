@@ -39,9 +39,16 @@ export function fakeSync(threads: Record<string, ThreadView> = {}, unavailable: 
 
 export type FakeSync = ReturnType<typeof fakeSync>;
 
+/** An empty merged library, one object so useSyncExternalStore sees it unchanged. */
+const NO_LIBS = { libs: [] };
+
 export function fakeShell(over: Partial<Shell> = {}): Shell & { toast: jest.Mock<Shell["toast"]> } {
   return {
-    sources: { list: [], conns: {}, library: { star: jest.fn(async () => undefined) } } as unknown as Shell["sources"],
+    sources: {
+      list: [],
+      conns: {},
+      library: { star: jest.fn(async () => undefined), subscribe: () => () => undefined, getState: () => NO_LIBS },
+    } as unknown as Shell["sources"],
     store: {} as Shell["store"],
     nav: jest.fn(),
     appearance: "light",

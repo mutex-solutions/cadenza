@@ -26,7 +26,8 @@ describe("AskCard", () => {
     expect(screen.getByText("Which colour?")).toBeTruthy();
     expect(screen.getByRole("radio", { name: "1. Red" }).props.accessibilityState).toEqual({ checked: false });
     expect(screen.getByRole("radio", { name: "2. Blue" })).toBeTruthy();
-    expect(screen.getByLabelText("Note, optional")).toBeTruthy();
+    expect(screen.queryByLabelText("Note, optional")).toBeNull();
+    expect(screen.getByText("Optional")).toBeTruthy();
   });
   it("Send is off until a choice or a note, and a second tap on a choice clears it", async () => {
     const s = setup(aQuestion());

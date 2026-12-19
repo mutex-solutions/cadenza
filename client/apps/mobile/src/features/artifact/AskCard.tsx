@@ -23,7 +23,13 @@ export function AskCard(props: { q: QuestionView; agent: string; onDone: () => v
   const { client } = useApp();
   const { toast } = useShell();
   const { q } = props;
-  const [choice, setChoice] = useState<string | undefined>();
+  const [choice, setChoiceState] = useState<string | undefined>();
+  // The note opens with the first choice and stays open (the mock's #ask-more).
+  const [opened, setOpened] = useState(false);
+  const setChoice = (c: string | undefined) => {
+    setChoiceState(c);
+    if (c) setOpened(true);
+  };
   const [note, setNote] = useState("");
   const [changes, setChanges] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -107,7 +113,8 @@ export function AskCard(props: { q: QuestionView; agent: string; onDone: () => v
           })}
         </View>
       ) : null}
-      {!q.review || changes ? (
+      {/* The note grows open after a choice (the mock's #ask-more), or at once for a question with no choices. */}
+      {(q.review && changes) || (!q.review && (opened || !!note || !(q.choices?.length ?? 0))) ? (
         <TextInput
           testID="ask-note"
           value={note}
@@ -162,7 +169,7 @@ export function AskCard(props: { q: QuestionView; agent: string; onDone: () => v
         </View>
       ) : (
         <View style={styles.sendRow}>
-          <View style={styles.later} />
+          <Text style={[styles.later, styles.laterText, { color: colors.muted }]}>{choice || note ? "" : "Optional"}</Text>
           <Button
             testID="send-answer"
             title={S.artifact.send}
@@ -229,4 +236,5 @@ const styles = StyleSheet.create({
   actions: { flexDirection: "row", gap: 10, paddingTop: 2 },
   sendRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingTop: 2 },
   later: { flex: 1 },
+  laterText: { fontFamily: MONO, fontSize: 13 },
 });
