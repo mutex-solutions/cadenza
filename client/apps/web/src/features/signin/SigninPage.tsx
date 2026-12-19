@@ -28,12 +28,18 @@ export function SigninPage({ onDone, go = (u) => location.assign(u) }: SigninPro
   // While the owner is unclaimed, the owner address's first sign-in makes the
   // owner: the email form asks for the terms then, when the server has any.
   const [claimTerms, setClaimTerms] = useState<Output<"version">["legal"]>();
+  const [openSignup, setOpenSignup] = useState(false);
   const callbackError = new URLSearchParams(location.search).get("error");
   const returnTo = safeReturn(location.search);
   useEffect(() => {
     client.call("signin-methods").then(setMethods, setLoadError);
     client.call("version").then(
-      (v) => setClaimTerms(v.owner_unclaimed && v.legal?.terms_version ? v.legal : undefined),
+      (v) => {
+        const open = v.signup === "open";
+        setOpenSignup(open);
+        // A new account accepts the terms: the unclaimed owner, or anyone when sign-up is open.
+        setClaimTerms((v.owner_unclaimed || open) && v.legal?.terms_version ? v.legal : undefined);
+      },
       () => setClaimTerms(undefined),
     );
   }, [client]);
@@ -71,7 +77,7 @@ export function SigninPage({ onDone, go = (u) => location.assign(u) }: SigninPro
   const others = b && (b.passkey || b.sso) && (b.email || b.password);
   return (
     <AuthPage
-      title="Sign in"
+      title={openSignup ? "Sign in or create an account" : "Sign in"}
       fine={
         <p>
           {b?.email && "The code works once, for 10 minutes, on this screen. We never say whether an account exists. "}

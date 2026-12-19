@@ -415,3 +415,11 @@
   flex-direction: column;
   gap: 2px;
 }
+
+/* Long reading is in the prose face of the font pair; the app's chrome stays mono (U-21, U-25). */
+.cz-body .cz-root,
+.cz-summary,
+.cz-ask-q,
+.cz-choice-text {
+  font-family: var(--prose);
+}

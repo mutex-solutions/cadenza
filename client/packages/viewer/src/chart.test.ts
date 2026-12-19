@@ -61,4 +61,19 @@ describe("sizedToContainer", () => {
       expect(sizedToContainer(spec)).toBe(spec);
     }
   });
+
+  it("draws in the theme's ink, with quiet axes in its line and muted colours (U-20)", async () => {
+    const { themedConfig } = await import("./lazy/chart.ts");
+    const el = document.createElement("div");
+    el.style.setProperty("--cz-text", "#111111");
+    el.style.setProperty("--cz-muted", "#777777");
+    el.style.setProperty("--cz-line", "#dddddd");
+    document.body.append(el);
+    const c = themedConfig(el) as { mark: { color: string }; axis: { gridColor: string; labelColor: string }; background: string };
+    expect(c.background).toBe("transparent");
+    expect(c.mark.color).toBe("#111111");
+    expect(c.axis.gridColor).toBe("#dddddd");
+    expect(c.axis.labelColor).toBe("#777777");
+    el.remove();
+  });
 });
