@@ -3,6 +3,7 @@ import { isAdmin } from "@cadenza/app-state";
 import type { Me } from "@cadenza/app-transport/api";
 import { useServices } from "../../app/services.tsx";
 import { AccountList } from "./AccountList.tsx";
+import { ContentReports } from "./ContentReports.tsx";
 import { DataSection } from "./DataSection.tsx";
 import { Invites } from "./Invites.tsx";
 import { Reports } from "./Reports.tsx";
@@ -11,7 +12,7 @@ import "./accounts.css";
 
 /**
  * The Settings sections for modes and accounts (ADR-0011): Server mode for
- * everyone (changed by admins), Accounts, Invites and Reports for admins,
+ * everyone (changed by admins), Accounts, Invites, Content reports and Reports for admins,
  * and Data (export and import). onImported runs after an import, so the
  * page can reload what it replaced.
  */
@@ -29,6 +30,7 @@ export function AccountSettings({ onImported }: { onImported?: () => void }) {
       <ServerMode canChange={admin} onChange={load} />
       {admin && <AccountList me={me} />}
       {admin && me.mode === "public" && <Invites />}
+      {admin && <ContentReports />}
       {admin && <Reports />}
       <DataSection account={me.owner_id} onImported={onImported} />
     </div>
