@@ -25,6 +25,8 @@ jest.mock("./MachinesSection", () => jest.requireActual<Stub>("../../test/sectio
 jest.mock("./AccessSection", () => jest.requireActual<Stub>("../../test/sectionStub").sectionStub("AccessSection"));
 jest.mock("./DataSection", () => jest.requireActual<Stub>("../../test/sectionStub").sectionStub("DataSection"));
 jest.mock("./SignInSection", () => jest.requireActual<Stub>("../../test/sectionStub").sectionStub("SignInSection"));
+jest.mock("./PeopleSection", () => jest.requireActual<Stub>("../../test/sectionStub").sectionStub("PeopleSection"));
+jest.mock("./PublicCopiesSection", () => jest.requireActual<Stub>("../../test/sectionStub").sectionStub("PublicCopiesSection"));
 
 const PUBLIC = {
   mode: "public",

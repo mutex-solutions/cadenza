@@ -18,6 +18,8 @@ export const STORE_KEYS = {
   appearance: "cadenza.appearance",
   /** Style and colour scheme (Settings → Style, Colours), as JSON. */
   look: "cadenza.look",
+  /** Settings → Public copies: new public copies keep in sync ("1") or not. */
+  syncNewCopies: "cadenza.sync.new-copies",
   /** The library's Group by. */
   groupBy: "cadenza.library.groupBy",
 } as const;

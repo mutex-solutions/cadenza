@@ -1,5 +1,5 @@
 import { describe, expect, it, jest } from "@jest/globals";
-import { fireEvent, screen } from "@testing-library/react-native";
+import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 import type { ArtifactAccess } from "@cadenza/app-transport/api";
 import { fakeClient, fakeShell, renderInApp } from "../../test/artifact";
 import { AccessSheet } from "./AccessSheet";
@@ -71,10 +71,33 @@ describe("AccessSheet", () => {
     });
     expect(screen.getByRole("switch", { name: "Hide from agents' lists" }).props.accessibilityState.checked).toBe(true);
   });
-  it("counts the permissions given beyond the rule", async () => {
-    const s = setup({ grants: [{}, {}] as ArtifactAccess["grants"] });
-    await renderInApp(<AccessSheet id="t1" onClose={jest.fn()} />, s);
-    expect(await screen.findByText(/Also readable by 2 sessions or machines you allowed/)).toBeTruthy();
+  it("lists who else is allowed, removes one, and gives access to another", async () => {
+    const g = (id: string, scope: string, subject_id: string) => ({
+      id,
+      artifact_id: "t1",
+      scope,
+      subject_id,
+      origin: "owner",
+      created_at: 1,
+    });
+    const client = fakeClient({
+      "artifact-access": () => ({ artifact_id: "t1", rule: "follow", hidden: false, grants: [g("g1", "machine", "m1")] }),
+      machines: () => ({ machines: MACHINES }),
+      sessions: () => ({ sessions: [] }),
+      "grant-remove": () => undefined,
+      "grant-add": () => ({}),
+    });
+    const shell = fakeShell();
+    await renderInApp(<AccessSheet id="t1" onClose={jest.fn()} />, { client, shell });
+    expect(await screen.findByText("Any session on that machine")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Remove Agents on laptop" }));
+    await waitFor(() => expect(client.call).toHaveBeenCalledWith("grant-remove", { params: { id: "g1" } }));
+    await fireEvent.press(screen.getByTestId("give-access"));
+    await fireEvent.press(screen.getByText("All on desktop"));
+    await waitFor(() =>
+      expect(client.call).toHaveBeenCalledWith("grant-add", { body: { artifact_id: "t1", scope: "machine", subject_id: "m2" } }),
+    );
+    expect(shell.toast).toHaveBeenCalledWith("All on desktop can read this");
   });
   it("shows a failed save and keeps the old rule", async () => {
     const s = setup({}, { failSet: true });
