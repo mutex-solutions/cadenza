@@ -6,9 +6,22 @@ import (
 	"slices"
 
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/oidc"
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/turnstile"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/webauthn"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 )
+
+// NewHumanCheck checks Cloudflare Turnstile tokens from the web app's host,
+// or the server's own (its invite page); it is off unless both keys are set.
+func NewHumanCheck(s Settings) *turnstile.Verifier {
+	var hosts []string
+	for _, a := range []string{s.WebURL, s.PublicURL} {
+		if u, err := url.Parse(a); err == nil && u.Hostname() != "" && !slices.Contains(hosts, u.Hostname()) {
+			hosts = append(hosts, u.Hostname())
+		}
+	}
+	return turnstile.New(turnstile.Config{SiteKey: s.TurnstileSiteKey, Secret: s.TurnstileSecret, Hostnames: hosts})
+}
 
 // NewSSO signs people in with their organisation's OpenID Connect provider.
 // An admin chooses its issuer, so the client only reaches public addresses

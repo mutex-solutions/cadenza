@@ -115,6 +115,8 @@ type SetupInput struct {
 // SetupEmailInput asks for the setup code and link on a server set up by email.
 type SetupEmailInput struct {
 	Email string `json:"email"`
+	// Turnstile is the human check's token, when Version.TurnstileSiteKey is set.
+	Turnstile string `json:"turnstile,omitempty"`
 }
 
 // Me describes the caller.

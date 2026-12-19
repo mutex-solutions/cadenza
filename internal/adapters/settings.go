@@ -4,6 +4,7 @@ import (
 	"log/slog"
 	"net/netip"
 
+	"github.com/mutex-solutions/cadenza/internal/adapters/httpapi"
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
@@ -56,4 +57,6 @@ type Services struct {
 	Bus        *eventlog.Bus
 	Clock      kernel.Clock
 	Log        *slog.Logger
+	// Human checks the web app's public forms (Cloudflare Turnstile).
+	Human httpapi.HumanCheck
 }

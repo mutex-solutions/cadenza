@@ -33,10 +33,15 @@ func (a *API) signinHandlers() map[string]handler {
 				return err
 			}
 			c := access.Client{IP: clientIP(r, a.d.TrustedProxies), UserAgent: r.UserAgent()}
-			if in.AppKey == "" {
-				c = a.client(w, r, true)
-			} else if err := a.limitAppEmails(r); err != nil {
+			// The phone app has no human check: its requests get stricter limits.
+			if in.AppKey != "" {
+				if err := a.limitAppEmails(r); err != nil {
+					return err
+				}
+			} else if err := a.checkHuman(r, "email-link", in.Turnstile); err != nil {
 				return err
+			} else {
+				c = a.client(w, r, true)
 			}
 			return respond(w)(specmap.Result(specmap.EmailCodeSentToSpec)(sg().EmailLink(r.Context(), c, in.Email, in.AppKey)))
 		},

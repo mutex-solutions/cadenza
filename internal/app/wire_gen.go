@@ -173,6 +173,7 @@ func initialize(ctx context.Context, cfg Config, version Version, log *slog.Logg
 		cleanup()
 		return nil, nil, err
 	}
+	verifier := infrastructure.NewHumanCheck(settings)
 	services := adapters.Services{
 		Access:     accessService,
 		Signin:     signin,
@@ -190,6 +191,7 @@ func initialize(ctx context.Context, cfg Config, version Version, log *slog.Logg
 		Bus:        bus,
 		Clock:      clock,
 		Log:        log,
+		Human:      verifier,
 	}
 	adaptersSettings := adapterSettings(cfg, version)
 	api := adapters.NewAPI(adaptersSettings, services)
