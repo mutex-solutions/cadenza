@@ -35,12 +35,13 @@ const TOOLS: { label: string; mark: string; edit: (e: Edit) => Edit }[] = [
  * Preview, a toolbar for headings, lists and files, and a private draft
  * saved as you type. Publish makes it version 1 and opens it.
  */
-export function CanvasScreen() {
+export function CanvasScreen(props: { artifactId?: string; draftId?: string } = {}) {
   const { colors } = useTheme();
   const { client, sourceId } = useApp();
   const { nav, toast } = useShell();
   const insets = useSafeAreaInsets();
-  const d = useCanvasDraft();
+  const d = useCanvasDraft({ artifactId: props.artifactId, draftId: props.draftId });
+  const editing = !!props.artifactId;
   const [mode, setMode] = useState<Mode>("write");
   const [sel, setSel] = useState({ start: 0, end: 0 });
   const [busy, setBusy] = useState(false);
@@ -78,7 +79,7 @@ export function CanvasScreen() {
     setBusy(true);
     try {
       const id = await d.publish();
-      toast("Published. Only you can see it until you allow an agent");
+      toast(editing ? "Published a new version" : "Published. Only you can see it until you allow an agent");
       nav({ type: "open", source: sourceId, id });
     } catch (e) {
       d.setError(errorText(e));
@@ -101,7 +102,7 @@ export function CanvasScreen() {
           <Text style={[styles.navText, { color: colors.text }]}>Cancel</Text>
         </Pressable>
         <Text accessibilityRole="header" style={[styles.mid, { color: colors.text }]}>
-          New canvas
+          {editing ? "Edit canvas" : "New canvas"}
         </Text>
         <Pressable
           testID="canvas-publish"
@@ -173,7 +174,11 @@ export function CanvasScreen() {
           </Note>
         ) : null}
         <View style={styles.draftRow}>
-          <Text style={[styles.draft, { color: colors.muted }]}>Private draft. Agents see it only after you publish.</Text>
+          <Text style={[styles.draft, { color: colors.muted }]}>
+            {d.published
+              ? `Published version ${d.published}. Changes are a private draft until you publish.`
+              : "Private draft. Agents see it only after you publish."}
+          </Text>
           {d.saved ? (
             <LinkButton label="Discard draft" danger onPress={() => void d.discard().catch((e: unknown) => d.setError(errorText(e)))} />
           ) : null}

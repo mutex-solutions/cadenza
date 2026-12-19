@@ -10,6 +10,7 @@ import { MONO, SANS, useTheme } from "../../theme";
 import { Button } from "../../ui/Button";
 import { FermataIcon } from "../../ui/Icon";
 
+import { haptics } from "../../native/haptics";
 /**
  * A question card (plan §5.4, R32): pick one answer, an optional note, Send.
  * A review asks for your OK instead: Approve, or Ask for changes with a
@@ -33,6 +34,7 @@ export function AskCard(props: { q: QuestionView; agent: string; onDone: () => v
     setError("");
     try {
       const out = await client.call("answer", { params: { id: q.id }, body });
+      haptics.success();
       props.onDone();
       toast(
         done,

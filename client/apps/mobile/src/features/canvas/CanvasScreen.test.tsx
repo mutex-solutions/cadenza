@@ -35,7 +35,9 @@ describe("CanvasScreen", () => {
       jest.advanceTimersByTime(SAVE_AFTER_MS);
     });
     await waitFor(() =>
-      expect(s.client.call).toHaveBeenCalledWith("draft-save", { body: { id: undefined, title: "Plan", body: "Hello", files: [] } }),
+      expect(s.client.call).toHaveBeenCalledWith("draft-save", {
+        body: { id: undefined, artifact_id: undefined, title: "Plan", body: "Hello", files: [] },
+      }),
     );
     expect(await screen.findByText("Discard draft")).toBeTruthy();
     await fireEvent.press(screen.getByTestId("canvas-publish"));
@@ -67,5 +69,32 @@ describe("CanvasScreen", () => {
     await fireEvent.press(screen.getByText("Discard draft"));
     await waitFor(() => expect(s.client.call).toHaveBeenCalledWith("draft-discard", { params: { id: "d1" } }));
     expect(screen.getByTestId("canvas-title").props.value).toBe("");
+  });
+
+  it("edits a published canvas: starts from its latest version and publishes the next", async () => {
+    const client = fakeClient({
+      drafts: () => ({ drafts: [] }),
+      "thread-view": () => ({
+        thread: { title: "Plan" },
+        posts: [
+          { seq: 1, summary: "v1", attachments: [] },
+          { seq: 2, summary: "v2", attachments: [] },
+        ],
+      }),
+      "draft-save": () => ({ id: "d9", updated_at: 1 }),
+      "draft-publish": () => ({ artifact_id: "t1", post_id: "p3", version: 3 }),
+    });
+    const shell = fakeShell();
+    await renderInApp(<CanvasScreen artifactId="t1" />, { client, shell });
+    expect(screen.getByRole("header", { name: "Edit canvas" })).toBeTruthy();
+    await waitFor(() => expect(screen.getByTestId("canvas-body").props.value).toBe("v2"));
+    expect(screen.getByText("Published version 2. Changes are a private draft until you publish.")).toBeTruthy();
+    await fireEvent.changeText(screen.getByTestId("canvas-body"), "v3");
+    await fireEvent.press(screen.getByTestId("canvas-publish"));
+    await waitFor(() => expect(shell.nav).toHaveBeenCalledWith({ type: "open", source: "src1", id: "t1" }));
+    expect(client.call).toHaveBeenCalledWith("draft-save", {
+      body: { id: undefined, artifact_id: "t1", title: "Plan", body: "v3", files: [] },
+    });
+    expect(shell.toast).toHaveBeenCalledWith("Published a new version");
   });
 });
