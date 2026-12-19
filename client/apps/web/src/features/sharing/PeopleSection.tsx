@@ -1,9 +1,10 @@
 /** Settings → People (R63, R74): your handle, who can send to you, always-accept and blocked lists. */
 import { useCallback, useEffect, useState } from "react";
 import { personLabel } from "@cadenza/app-state";
-import type { PeopleSettings } from "@cadenza/app-transport/api";
+import type { PeopleSettings, Person } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
+import { PersonDialog } from "./PersonDialog.tsx";
 
 const SENDERS: [value: string, label: string][] = [
   ["approve", "Anyone, after you accept"],
@@ -16,6 +17,7 @@ export function PeopleSection() {
   const [people, setPeople] = useState<PeopleSettings | null>(null);
   const [loadError, setLoadError] = useState<unknown>(null);
   const [handle, setHandle] = useState("");
+  const [open, setOpen] = useState<Person | null>(null);
   const load = useCallback(() => {
     setLoadError(null);
     client.call("people").then(
@@ -84,7 +86,9 @@ export function PeopleSection() {
       <ul className="set-cells">
         {people.contacts.map((p) => (
           <li key={p.id} className="set-cell">
-            <span className="set-tx">{personLabel(p)}</span>
+            <button type="button" className="set-tx set-open" onClick={() => setOpen(p)}>
+              {personLabel(p)}
+            </button>
             <button
               type="button"
               className="set-link"
@@ -122,6 +126,7 @@ export function PeopleSection() {
         </>
       )}
       <ErrorText error={save.error ?? change.error} />
+      {open && <PersonDialog person={open} onClose={() => setOpen(null)} onChanged={load} />}
     </section>
   );
 }

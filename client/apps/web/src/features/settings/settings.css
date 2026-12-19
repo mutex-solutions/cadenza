@@ -527,3 +527,16 @@ label.set-cell {
   font-size: 0.75rem;
   line-height: 1rem;
 }
+.set-open {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.set-open:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

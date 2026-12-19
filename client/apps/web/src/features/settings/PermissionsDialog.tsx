@@ -11,11 +11,14 @@ export function PermissionsDialog({
   state,
   say,
   onClose,
+  afterNarrowing = false,
 }: {
   store: SettingsStore;
   state: SettingsState;
   say: Say;
   onClose: () => void;
+  /** Opened from the note after narrowing the level: the mock's "Still readable" sheet. */
+  afterNarrowing?: boolean;
 }) {
   const groups = groupGrants(state.grants, state);
   const remove = useAction(async (grant: Grant, title: string) => {
@@ -26,8 +29,12 @@ export function PermissionsDialog({
     );
   });
   return (
-    <Dialog title="All permissions" onClose={onClose}>
-      <p className="set-hint">Everything agents can read beyond the level ({levelTitle(state.level)}), because you allowed it.</p>
+    <Dialog title={afterNarrowing ? "Still readable" : "All permissions"} onClose={onClose}>
+      <p className="set-hint">
+        {afterNarrowing
+          ? "Narrowing the level keeps permissions you gave. Open one to change who can read it."
+          : `Everything agents can read beyond the level (${levelTitle(state.level)}), because you allowed it.`}
+      </p>
       {groups.length === 0 && <p className="set-hint">Nothing beyond the level.</p>}
       {groups.map((g) => (
         <div key={g.who}>
