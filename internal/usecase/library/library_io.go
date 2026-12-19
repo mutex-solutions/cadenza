@@ -57,6 +57,47 @@ type Item struct {
 	// Groups are this item's group keys for each Group by choice (R87).
 	// Starred items also sit in Starred at the top, whatever the choice.
 	Groups GroupKeys `json:"groups"`
+	RowExtras
+}
+
+// RowExtras are what a row says about the artifact itself (U-31 to U-34,
+// MP-4); each is left out when there is nothing to say.
+type RowExtras struct {
+	Template      string        `json:"template,omitempty"`
+	Files         *RowFiles     `json:"files,omitempty"`
+	CanvasVersion *int          `json:"canvas_version,omitempty"`
+	Access        *RowAccess    `json:"access,omitempty"`
+	Public        bool          `json:"public,omitempty"`
+	PublishedBy   *RowPublished `json:"published_by,omitempty"`
+	ThumbURL      string        `json:"thumb_url,omitempty"`
+	WantsRead     string        `json:"wants_read,omitempty"`
+	WantsPublish  string        `json:"wants_publish,omitempty"`
+}
+
+// RowFiles sums up an upload's files: how many, the first one's extension
+// and type, and the total size.
+type RowFiles struct {
+	Count int    `json:"count"`
+	Ext   string `json:"ext"`
+	Type  string `json:"type"`
+	Size  int64  `json:"size"`
+	Meta  string `json:"meta,omitempty"`
+}
+
+// RowAccess is who can read one of your artifacts: only_you, level, all,
+// machine (Machine names it) or creator (only the agent that made it), plus
+// how many explicit grants there are and who got the first.
+type RowAccess struct {
+	Mode       string `json:"mode"`
+	Machine    string `json:"machine,omitempty"`
+	Grants     int    `json:"grants"`
+	FirstGrant string `json:"first_grant,omitempty"`
+}
+
+// RowPublished is the agent that sent a live copy, and when (Unix ms).
+type RowPublished struct {
+	Agent string `json:"agent"`
+	At    int64  `json:"at"`
 }
 
 // GroupKeys are an item's group keys. Machine is "yours", "shared" or

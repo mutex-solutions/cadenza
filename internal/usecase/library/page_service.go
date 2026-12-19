@@ -45,12 +45,8 @@ func (s *Service) Library(ctx context.Context, owner kernel.OwnerID, in Query) (
 		last := rows[limit-1]
 		out.Next = Cursor{UpdatedAt: kernel.Millis(last.UpdatedAt), ID: last.ID}.String()
 	}
-	for _, r := range rows {
-		item := r.Item()
-		if r.SharedSlug != "" {
-			item.SharedURL = s.sharedURL(ctx, r.SharedSlug)
-		}
-		out.Items = append(out.Items, item)
+	if out.Items, err = s.items(ctx, owner, rows, out.Items); err != nil {
+		return Page{}, err
 	}
 	if after == nil {
 		// A second statement, not one snapshot with the rows (see Pages).
@@ -62,6 +58,44 @@ func (s *Service) Library(ctx context.Context, owner kernel.OwnerID, in Query) (
 		out.Counts = &c
 	}
 	return out, nil
+}
+
+// items turns a page's rows into its items, with what each row says.
+func (s *Service) items(ctx context.Context, owner kernel.OwnerID, rows []PageRow, out []Item) ([]Item, error) {
+	facts, err := s.rowFacts(ctx, owner, rows)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range rows {
+		item := r.Item()
+		if r.SharedSlug != "" {
+			item.SharedURL = s.sharedURL(ctx, r.SharedSlug)
+		}
+		f := facts[r.ID]
+		item.RowExtras = rowExtras(r, f)
+		if ref, ok := thumbable(r, f); ok && s.files != nil {
+			// A missing or unreachable file only costs the thumbnail.
+			if u, err := s.files.DownloadURL(ctx, owner, ref.SHA256); err == nil {
+				item.ThumbURL = u.URL
+			}
+		}
+		out = append(out, item)
+	}
+	return out, nil
+}
+
+// rowFacts reads the page's row facts in one go; shared copies have none.
+func (s *Service) rowFacts(ctx context.Context, owner kernel.OwnerID, rows []PageRow) (map[string]RowFacts, error) {
+	ids := make([]string, 0, len(rows))
+	for _, r := range rows {
+		if r.SharedSlug == "" {
+			ids = append(ids, r.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return map[string]RowFacts{}, nil
+	}
+	return s.store.LibraryRowFacts(ctx, owner, ids, s.clock.Now())
 }
 
 // Star stars an artifact (R83). Stars are the owner's own marks: starring

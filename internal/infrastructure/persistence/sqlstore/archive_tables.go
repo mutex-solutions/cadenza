@@ -163,3 +163,13 @@ func placeholder(d Dialect, n int) string {
 	}
 	return "?"
 }
+
+// Placeholders is n placeholders from the first-th on, comma-separated, for
+// an IN list: "?, ?" or "$2, $3".
+func Placeholders(d Dialect, first, n int) string {
+	out := make([]string, n)
+	for i := range out {
+		out[i] = placeholder(d, first+i)
+	}
+	return strings.Join(out, ", ")
+}

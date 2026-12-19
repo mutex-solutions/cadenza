@@ -68,6 +68,61 @@ type LibraryItem struct {
 	// Groups are this item's group keys for each Group by choice (R87).
 	// Starred items also sit in Starred at the top, whatever the choice.
 	Groups LibraryGroups `json:"groups"`
+	LibraryRowExtras
+}
+
+// LibraryRowExtras are what a library row says about the artifact itself
+// (the kind line, thumbnail, access line and flags); each is left out when
+// there is nothing to say.
+type LibraryRowExtras struct {
+	// Template is the template of the latest post, e.g. ui-change.
+	Template string `json:"template,omitempty"`
+	// Files sums up an upload's files.
+	Files *LibraryRowFiles `json:"files,omitempty"`
+	// CanvasVersion is a canvas's published version; 0 while unpublished.
+	CanvasVersion *int `json:"canvas_version,omitempty"`
+	// Access is who can read one of your own artifacts.
+	Access *LibraryRowAccess `json:"access,omitempty"`
+	// Public is set while a public copy or a copy on a share host is live.
+	Public bool `json:"public,omitempty"`
+	// PublishedBy is the agent that sent a live copy, and when.
+	PublishedBy *LibraryRowPublished `json:"published_by,omitempty"`
+	// ThumbURL is a signed link to an image upload's first image.
+	ThumbURL string `json:"thumb_url,omitempty"`
+	// WantsRead and WantsPublish are the agents (agent ids) with an open
+	// request to read it or to publish it.
+	WantsRead    string `json:"wants_read,omitempty"`
+	WantsPublish string `json:"wants_publish,omitempty"`
+}
+
+// LibraryRowFiles sums up an upload: how many files, the first one's
+// extension (no dot) and type, and the total size in bytes.
+type LibraryRowFiles struct {
+	Count int    `json:"count"`
+	Ext   string `json:"ext"`
+	Type  string `json:"type"`
+	Size  int64  `json:"size"`
+	Meta  string `json:"meta,omitempty"`
+}
+
+// LibraryRowAccess is who can read one of your artifacts. Mode is only_you
+// (hidden, Only you, or your own work below Everything), all (All agents,
+// or the level reaches it), machine (agents on Machine: a machine rule, or
+// the Same machine level), creator (the Own work level: only the agent that
+// made it). Grants counts explicit grants; FirstGrant names the
+// oldest one (a machine or an agent).
+type LibraryRowAccess struct {
+	Mode       string `json:"mode"`
+	Machine    string `json:"machine,omitempty"`
+	Grants     int    `json:"grants"`
+	FirstGrant string `json:"first_grant,omitempty"`
+}
+
+// LibraryRowPublished is the agent (its id) that sent a live copy, and
+// when (Unix ms).
+type LibraryRowPublished struct {
+	Agent string `json:"agent"`
+	At    int64  `json:"at"`
 }
 
 // LibraryGroups are an item's group keys. Machine is "yours", "shared" or
