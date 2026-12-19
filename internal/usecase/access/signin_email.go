@@ -28,6 +28,9 @@ func NormalizeEmail(email string) (string, error) {
 // invite sign-up carries the invite token.
 type emailLinkData struct {
 	InviteToken string `json:"invite_token,omitempty"`
+	// ClaimOwner marks a sign-in of the configured owner address before the
+	// server has an owner: finishing it makes the owner (claimOwner).
+	ClaimOwner bool `json:"claim_owner,omitempty"`
 }
 
 // EmailLink emails a 6-digit code, and to a browser a link, that sign in to
@@ -55,16 +58,8 @@ func (s *Signin) EmailLink(ctx context.Context, c Client, email, appKey string) 
 	} else if c.Binding == "" {
 		return EmailCodeSent{}, kernel.Invalid("this browser has no sign-in cookie").WithFix("allow cookies for this site and try again")
 	}
-	acct, err := s.d.Store.AccountByEmail(ctx, addr)
-	if err != nil && !kernel.Is(err, kernel.KindNotFound) {
+	if err := s.addressee(ctx, &a); err != nil {
 		return EmailCodeSent{}, err
-	}
-	st, err := s.settings(ctx, s.d.Store)
-	if err != nil {
-		return EmailCodeSent{}, err
-	}
-	if acct != nil && st.Allows(MethodEmail, acct.Role) {
-		a.account, a.deliver = acct.ID, true
 	}
 	return s.sendEmailCode(ctx, c, a, func(is issuedCode) Mail {
 		link := ""
@@ -73,6 +68,32 @@ func (s *Signin) EmailLink(ctx context.Context, c Client, email, appKey string) 
 		}
 		return Mail{To: addr, Subject: "Your Cadenza sign-in code", Text: signinCodeText(is.code, link, s.d.WebURL, c)}
 	})
+}
+
+// addressee says whether a sign-in attempt's email goes out, and for which
+// account: one with that verified address that may sign in this way, or the
+// owner address before anyone claimed the server. Either way the answer
+// looks the same.
+func (s *Signin) addressee(ctx context.Context, a *emailAttempt) error {
+	acct, err := s.d.Store.AccountByEmail(ctx, a.email)
+	if err != nil && !kernel.Is(err, kernel.KindNotFound) {
+		return err
+	}
+	st, err := s.settings(ctx, s.d.Store)
+	if err != nil {
+		return err
+	}
+	switch {
+	case acct != nil && st.Allows(MethodEmail, acct.Role):
+		a.account, a.deliver = acct.ID, true
+	case acct == nil && a.email == s.d.OwnerEmail && st.Allows(MethodEmail, AccountOwner):
+		unclaimed, err := s.OwnerUnclaimed(ctx)
+		if err != nil {
+			return err
+		}
+		a.deliver, a.data = unclaimed, emailLinkData{ClaimOwner: unclaimed}
+	}
+	return nil
 }
 
 // InviteEmailLink emails the invited address a one-time link that finishes
@@ -134,11 +155,7 @@ func (s *Signin) EmailLinkFinish(ctx context.Context, c Client, token string) (G
 	if err != nil {
 		return Grant{}, err
 	}
-	acct, err := s.emailAccount(ctx, row)
-	if err != nil {
-		return Grant{}, err
-	}
-	return s.open(ctx, c, acct, MethodEmail)
+	return s.openEmail(ctx, c, row)
 }
 
 // EmailCodeSignin signs in with the code from the email, in the browser
@@ -148,43 +165,54 @@ func (s *Signin) EmailCodeSignin(ctx context.Context, c Client, attempt, code st
 	if err != nil {
 		return Grant{}, err
 	}
-	acct, err := s.emailAccount(ctx, row)
+	return s.openEmail(ctx, c, row)
+}
+
+// openEmail signs in the account a used-up attempt proved; the grant says
+// when this sign-in made the owner.
+func (s *Signin) openEmail(ctx context.Context, c Client, row *EmailCode) (Grant, error) {
+	acct, made, err := s.emailAccount(ctx, row)
 	if err != nil {
 		return Grant{}, err
 	}
-	return s.open(ctx, c, acct, MethodEmail)
+	g, err := s.open(ctx, c, acct, MethodEmail)
+	g.NewOwner = made && err == nil
+	return g, err
 }
 
 // emailAccount is the account a used-up sign-in attempt proved, made first
-// for an invite. An attempt for an address with no account proves nothing:
-// it answers like a wrong code.
-func (s *Signin) emailAccount(ctx context.Context, row *EmailCode) (*Account, error) {
+// for an invite or, for the owner address on an unclaimed server, as the
+// owner (made says so). An attempt for an address with no account proves
+// nothing: it answers like a wrong code.
+func (s *Signin) emailAccount(ctx context.Context, row *EmailCode) (acct *Account, made bool, err error) {
 	var data emailLinkData
 	if err := json.Unmarshal(row.Data, &data); err != nil {
-		return nil, kernel.Internal(err, "read email code")
+		return nil, false, kernel.Internal(err, "read email code")
 	}
-	var acct *Account
-	var err error
 	switch {
 	case data.InviteToken != "":
 		if acct, err = s.acceptInvite(ctx, data.InviteToken, row.Email); err != nil {
-			return nil, err
+			return nil, false, err
+		}
+	case data.ClaimOwner:
+		if acct, made, err = s.claimOwner(ctx, row.Email); err != nil {
+			return nil, false, err
 		}
 	case row.Account == "":
-		return nil, errWrongEmailCode(EmailCodeTries - row.Tries)
+		return nil, false, errWrongEmailCode(EmailCodeTries - row.Tries)
 	default:
 		if acct, err = s.account(ctx, row.Account); err != nil {
-			return nil, err
+			return nil, false, err
 		}
 	}
 	if row.Email == "" || acct.Email != row.Email {
-		return nil, kernel.Unauthorized("this sign-in email is no longer verified").
+		return nil, false, kernel.Unauthorized("this sign-in email is no longer verified").
 			WithFix("sign in again with your current email")
 	}
 	if err := s.allowed(ctx, acct, MethodEmail); err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	return acct, nil
+	return acct, made, nil
 }
 
 // acceptInvite makes the invited account once an email proved its address.

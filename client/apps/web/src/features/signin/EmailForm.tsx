@@ -1,10 +1,12 @@
 import { useState, type FormEvent } from "react";
 import { looksLikeEmail } from "@cadenza/app-state";
+import type { Output } from "@cadenza/app-transport";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useHumanCheck } from "../../app/humanCheck.tsx";
 import { useServices } from "../../app/services.tsx";
 import { CodeEntry } from "./CodeEntry.tsx";
 import { rememberReturn } from "./returnPath.ts";
+import { TermsCheck } from "./TermsCheck.tsx";
 
 /** A code sent: what CodeEntry needs to finish it. */
 interface Sent {
@@ -15,17 +17,24 @@ interface Sent {
 
 /**
  * "Email me a code": the email has a 6-digit code for this screen and a link
- * for this browser. The answer never says whether the account exists.
+ * for this browser. The answer never says whether the account exists. While
+ * the server's owner is unclaimed (its owner address's first sign-in makes
+ * the owner), legal is set when the server has terms, and they must be
+ * accepted first.
  */
-export function EmailForm({ returnTo, onDone }: { returnTo?: string; onDone: () => void }) {
+export function EmailForm({ returnTo, legal, onDone }: { returnTo?: string; legal?: Output<"version">["legal"]; onDone: () => void }) {
   const { client } = useServices();
   const [email, setEmail] = useState("");
   const [bad, setBad] = useState(false);
   const [sent, setSent] = useState<Sent | null>(null);
+  const [accepted, setAccepted] = useState(false);
+  const terms = legal?.terms_version;
   const human = useHumanCheck("email");
   const ask = async (addr: string) => {
     try {
-      const out = await client.call("email-link", { body: { email: addr, turnstile: human.token } });
+      const out = await client.call("email-link", {
+        body: { email: addr, turnstile: human.token, accept_terms: terms && accepted ? terms : undefined },
+      });
       rememberReturn(returnTo);
       setSent({ email: addr, attempt: out.attempt, resendIn: out.resend_in });
     } finally {
@@ -68,7 +77,8 @@ export function EmailForm({ returnTo, onDone }: { returnTo?: string; onDone: () 
               onChange={(e) => setEmail(e.target.value)}
             />
           </div>
-          <button className="wide" type="submit" disabled={send.busy || waiting}>
+          {terms && <TermsCheck legal={legal} checked={accepted} onChange={setAccepted} />}
+          <button className="wide" type="submit" disabled={send.busy || waiting || (!!terms && !accepted)}>
             Email me a sign-in code
           </button>
           {bad && (

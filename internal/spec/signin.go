@@ -104,6 +104,10 @@ type EmailLinkInput struct {
 	// Turnstile is the human check's token, when Version.TurnstileSiteKey is
 	// set; a request with AppKey needs none.
 	Turnstile string `json:"turnstile,omitempty"`
+	// AcceptTerms is the version of the terms the person accepted
+	// (Version.Legal.TermsVersion). It is needed while Version.OwnerUnclaimed
+	// is set and the server has terms: the first sign-in makes the owner.
+	AcceptTerms string `json:"accept_terms,omitempty"`
 }
 
 // EmailCodeInput signs in with the code from an email, in the browser that

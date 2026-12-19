@@ -18,14 +18,26 @@ import (
 
 const setupOwner = "owner@example.com"
 
-// ownerEmailHarness is a fresh server locked to setupOwner
-// (CADENZA_OWNER_EMAIL), and a browser with a cookie jar.
+// ownerEmailHarness is a fresh Local-mode server locked to setupOwner
+// (CADENZA_OWNER_EMAIL), set up by email, and a browser with a cookie jar.
 func ownerEmailHarness(t *testing.T) (*harness, *http.Client) {
+	t.Helper()
+	return ownerAddressHarness(t, func() bool { return true }, nil)
+}
+
+// ownerAddressHarness is a fresh server with CADENZA_OWNER_EMAIL: in Local
+// mode when local says so, Public when it is nil. change adjusts the rest.
+func ownerAddressHarness(t *testing.T, local func() bool, change func(*testkit.Env, *httpapi.Deps)) (*harness, *http.Client) {
 	t.Helper()
 	e := testkit.New(t)
 	sg := access.NewSignin(access.SigninDeps{Store: e.Store.Access(), Clock: e.Clock, Pub: e.Bus, Mailer: e.SigninMail,
-		BaseURL: e.BaseURL, Gate: e.Accounts, Invites: e.Accounts, OwnerEmail: setupOwner})
-	h := harnessFor(t, e, func(d *httpapi.Deps) { d.Signin = sg })
+		BaseURL: e.BaseURL, Gate: e.Accounts, Invites: e.Accounts, OwnerEmail: setupOwner, Local: local})
+	h := harnessFor(t, e, func(d *httpapi.Deps) {
+		d.Signin = sg
+		if change != nil {
+			change(e, d)
+		}
+	})
 	jar, err := cookiejar.New(nil)
 	if err != nil {
 		t.Fatal(err)
@@ -106,20 +118,21 @@ func TestSetupByEmailEndToEnd(t *testing.T) {
 		t.Fatal("the link worked twice")
 	}
 	setupVersion(t, h, false)
-	passwordlessAfterSetup(t, h, browser, out.Token)
+	// In Local mode a password only works on the server's own computer.
+	passwordlessAfterSetup(t, h, browser, out.Token, http.StatusForbidden)
 }
 
 // passwordlessAfterSetup checks the owner set up by email has no password:
 // the sign-in page offers none, a password login fails, the settings say so,
 // and the owner signs in again with an emailed link.
-func passwordlessAfterSetup(t *testing.T, h *harness, browser *http.Client, token string) {
+func passwordlessAfterSetup(t *testing.T, h *harness, browser *http.Client, token string, passwordRefused int) {
 	t.Helper()
 	var m spec.SigninMethods
 	if code, _ := h.call(t, "GET", "/v1/auth/methods", "", nil, &m); code != http.StatusOK || m.Password || !m.EmailLink {
 		t.Fatalf("methods: %d %+v", code, m)
 	}
-	postWant(t, "a password login", http.StatusUnauthorized, browser, h.srv.URL+"/v1/auth/login", spec.LoginInput{Password: ""})
-	postWant(t, "a password login", http.StatusUnauthorized, browser, h.srv.URL+"/v1/auth/login", spec.LoginInput{Password: "correct horse battery"})
+	postWant(t, "a password login", passwordRefused, browser, h.srv.URL+"/v1/auth/login", spec.LoginInput{Password: ""})
+	postWant(t, "a password login", passwordRefused, browser, h.srv.URL+"/v1/auth/login", spec.LoginInput{Password: "correct horse battery"})
 	var st spec.SigninSettings
 	if code, _ := h.call(t, "GET", "/v1/auth/settings", token, nil, &st); code != http.StatusOK || st.OwnerPassword || st.Password || !st.EmailLink || !st.Passkey {
 		t.Fatalf("settings: %d %+v", code, st)

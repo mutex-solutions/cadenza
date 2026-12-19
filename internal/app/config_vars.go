@@ -103,10 +103,13 @@ var EnvVars = []EnvVar{
 	{Name: "CADENZA_SMTP_FROM", Mode: InPublicMode, Group: GroupAccounts,
 		About: "The sender of those emails, such as `Cadenza <cadenza@example.com>`. Required with `CADENZA_SMTP_URL`."},
 	{Name: "CADENZA_OWNER_EMAIL", Shown: "empty: the setup token", Mode: InAnyMode, Group: GroupAccounts,
-		About: "Locks first-run setup to this address: no setup token is made or logged, and only someone who enters the code " +
-			"emailed to it on the page that asked (or opens its link in that browser) can become the owner. Any other address " +
-			"gets the same answer and no email. That owner has no password: it signs in with a code emailed to the address, " +
-			"or a passkey. Requires `CADENZA_SMTP_URL`. Once an owner exists it has no effect."},
+		About: "The owner's address. No setup token is made or logged. In Public mode there is no setup at all: the server " +
+			"works from the start (invite-only), and this address becomes the owner the first time it signs in with a code emailed " +
+			"to it (or the email's link), accepting the terms then when the server has them; a reset database needs nobody to act. " +
+			"In Local mode first-run setup is locked to it: only someone who enters the code emailed to it on the setup page (or " +
+			"opens its link in that browser) can become the owner. Any other address gets the same answer and no email. That owner " +
+			"has no password: it signs in with a code emailed to the address, or a passkey. Requires `CADENZA_SMTP_URL`. Once an " +
+			"owner exists it has no effect."},
 	{Name: "CADENZA_TURNSTILE_SITE_KEY", Shown: "empty: no Turnstile", Mode: InPublicMode, Group: GroupAccounts,
 		About: "Optional. The public site key of a Cloudflare Turnstile widget for the web app's host. With " +
 			"`CADENZA_TURNSTILE_SECRET`, the web app's public forms (asking for a sign-in code, owner setup, reporting " +

@@ -144,7 +144,7 @@ func (s *Signin) emailCodeApp(ctx context.Context, c Client, in AppTokenInput) (
 	if err != nil {
 		return AppTokenOutput{}, err
 	}
-	acct, err := s.emailAccount(ctx, row)
+	acct, _, err := s.emailAccount(ctx, row)
 	if err != nil {
 		return AppTokenOutput{}, err
 	}

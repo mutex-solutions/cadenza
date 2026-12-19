@@ -92,6 +92,8 @@ type Grant struct {
 	Token        string
 	Device       *accessdomain.Device
 	NeedsPasskey bool
+	// NewOwner is set when this sign-in made the owner (ClaimByEmail).
+	NewOwner bool
 }
 
 // Output is the grant as the API returns it.

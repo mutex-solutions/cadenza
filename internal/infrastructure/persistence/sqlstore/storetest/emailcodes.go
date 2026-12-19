@@ -251,7 +251,7 @@ func testIssueCheckRace(t *testing.T, s Store) {
 	t.Helper()
 	mail := &codeMail{}
 	sg := access.NewSignin(access.SigninDeps{Store: s.Access(), Clock: kernel.NewFakeClock(t0), Mailer: mail,
-		BaseURL: "https://cadenza.test", OwnerEmail: "resend@example.com"})
+		BaseURL: "https://cadenza.test", OwnerEmail: "resend@example.com", Local: localMode})
 	c := access.Client{IP: "203.0.113.7", Binding: "cookie-r"}
 	sent, err := sg.SetupEmailLink(ctx, c, "resend@example.com")
 	must(t, err)
@@ -295,7 +295,7 @@ func testCodeCheckRace(t *testing.T, s Store) {
 	t.Helper()
 	mail := &codeMail{}
 	sg := access.NewSignin(access.SigninDeps{Store: s.Access(), Clock: kernel.NewFakeClock(t0), Mailer: mail,
-		BaseURL: "https://cadenza.test", OwnerEmail: "owner@example.com"})
+		BaseURL: "https://cadenza.test", OwnerEmail: "owner@example.com", Local: localMode})
 	c := access.Client{IP: "203.0.113.7", Binding: "cookie"}
 	sent, err := sg.SetupEmailLink(ctx, c, "owner@example.com")
 	must(t, err)
@@ -334,3 +334,7 @@ func testCodeCheckRace(t *testing.T, s Store) {
 		t.Fatalf("the right code worked %d times at once, want once", wins)
 	}
 }
+
+// localMode is a Local-mode server, where CADENZA_OWNER_EMAIL keeps first-run
+// setup by email.
+func localMode() bool { return true }

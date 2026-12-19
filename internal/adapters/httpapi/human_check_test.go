@@ -97,7 +97,7 @@ func TestHumanCheckOffChecksNothing(t *testing.T) {
 func TestHumanCheckGuardsSetup(t *testing.T) {
 	e := testkit.New(t)
 	sg := access.NewSignin(access.SigninDeps{Store: e.Store.Access(), Clock: e.Clock, Pub: e.Bus, Mailer: e.SigninMail,
-		BaseURL: e.BaseURL, OwnerEmail: setupOwner})
+		BaseURL: e.BaseURL, OwnerEmail: setupOwner, Local: func() bool { return true }})
 	human := &fakeHuman{}
 	h := harnessFor(t, e, func(d *httpapi.Deps) { d.Signin, d.Human, d.Accounts = sg, human, nil })
 	jar, _ := cookiejar.New(nil)

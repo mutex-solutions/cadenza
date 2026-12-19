@@ -74,6 +74,34 @@ describe("sign-in page", () => {
     expect(f.of("POST", "/v1/auth/email/code")[0]!.body).toEqual({ attempt: "att1", code: "123456" });
   });
 
+  it("asks for the terms before emailing a code while the owner is unclaimed, and sends the version accepted", async () => {
+    const legal = { terms_url: "https://example.com/terms", terms_version: "2026-12" };
+    const version = (owner_unclaimed: boolean) => () => ({
+      body: { server: "1", api: 1, min_cli_version: "1", setup_needed: false, owner_unclaimed, legal },
+    });
+    const { services, f } = makeServices({
+      "GET /v1/auth/methods": () => ({ body: methods }),
+      "GET /v1/version": version(true),
+      "POST /v1/auth/email": () => ({ body: sent }),
+    });
+    renderWith(<SigninPage onDone={() => {}} />, services);
+    const terms = (await screen.findByRole("checkbox", { name: /terms of service/ })) as HTMLInputElement;
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "owner@example.com" } });
+    const send = screen.getByRole("button", { name: "Email me a sign-in code" }) as HTMLButtonElement;
+    expect(send.disabled).toBe(true);
+    fireEvent.click(terms);
+    expect(send.disabled).toBe(false);
+    fireEvent.click(send);
+    await screen.findByLabelText("Code");
+    expect(f.of("POST", "/v1/auth/email")[0]!.body).toEqual({ email: "owner@example.com", accept_terms: "2026-12" });
+
+    // Once the server has an owner, there is nothing to accept.
+    const owned = makeServices({ "GET /v1/auth/methods": () => ({ body: methods }), "GET /v1/version": version(false) });
+    renderWith(<SigninPage onDone={() => {}} />, owned.services);
+    await waitFor(() => expect(owned.f.of("GET", "/v1/version")).toHaveLength(1));
+    expect(screen.queryAllByRole("checkbox", { name: /terms of service/ })).toHaveLength(0);
+  });
+
   it("waits for the human check when the server uses Turnstile, and sends its token once", async () => {
     let pass: (token: string) => void = () => {};
     const reset = vi.fn();
