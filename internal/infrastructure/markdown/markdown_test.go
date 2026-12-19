@@ -150,3 +150,23 @@ func TestClassify(t *testing.T) {
 		t.Fatal("control char accepted")
 	}
 }
+
+// A canvas image that names one of its files points at that file; other
+// images keep the usual rules, and plain Render changes nothing.
+func TestRenderFilesPointsImagesAtAttachedFiles(t *testing.T) {
+	r := New()
+	files := map[string]string{"promo after.png": "ab12", "chart.png": "cd34"}
+	md := "![after](promo%20after.png) ![c](./chart.png) ![x](other.png) ![bad](javascript:alert(1))"
+	got := r.RenderFiles(md, files)
+	for _, want := range []string{`src="cadenza-file:ab12"`, `src="cadenza-file:cd34"`, `src="other.png"`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %s in %s", want, got)
+		}
+	}
+	if strings.Contains(got, `<img src="javascript`) {
+		t.Errorf("unsafe image kept: %s", got)
+	}
+	if plain := r.Render(md); strings.Contains(plain, "cadenza-file:") {
+		t.Errorf("Render rewrote images: %s", plain)
+	}
+}

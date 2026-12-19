@@ -75,7 +75,7 @@ func (s *Service) Import(ctx context.Context, owner kernel.OwnerID, in Imported)
 	if err != nil {
 		return PublishOutput{}, err
 	}
-	v := version{title: in.Title, body: in.Body, html: s.render.Render(in.Body), files: in.Files, at: now}
+	v := version{title: in.Title, body: in.Body, html: s.renderCanvas(in.Body, in.Files), files: in.Files, at: now}
 	var out PublishOutput
 	err = s.tx(ctx, func(r Repo, rec *recorder) error {
 		out, err = s.publishIn(ctx, r, rec, t, true, v)
