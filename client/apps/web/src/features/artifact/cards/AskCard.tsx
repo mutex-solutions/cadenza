@@ -126,6 +126,7 @@ export function AskCard({ q, agent, keys, notify }: { q: QuestionView; agent: st
           <span className="cz-muted">{choices.length ? "Optional" : ""}</span>
           <button type="submit" className="cz-btn primary" disabled={!canSend || send.busy}>
             {send.busy ? "Sending…" : "Send"}
+            <kbd aria-hidden="true">enter</kbd>
           </button>
         </div>
         <ErrorText error={send.error} />

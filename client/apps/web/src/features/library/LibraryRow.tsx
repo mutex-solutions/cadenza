@@ -1,5 +1,16 @@
 import type { MouseEvent } from "react";
-import { accessLabel, agentLabel, rowLabel, rowNeed, rowThumb, rowWhat, shortAgo, type RowItem, type RowThumb } from "@cadenza/app-state";
+import {
+  accessLabel,
+  agentLabel,
+  isOwn,
+  rowLabel,
+  rowNeed,
+  rowThumb,
+  rowWhat,
+  shortAgo,
+  type RowItem,
+  type RowThumb,
+} from "@cadenza/app-state";
 import { Icon } from "@cadenza/ui-web";
 import { artifactPath, Link } from "../../app/router.tsx";
 import { RowMenu } from "./RowMenu.tsx";
@@ -67,9 +78,9 @@ function Thumb({ t }: { t: RowThumb }) {
 /** One artifact: title, what it is, what it needs or who can read it, when, and a thumbnail (plan 5.1, the mock's row). */
 export function LibraryRow({ item, agentInHeading, compact, current, tabbable, now }: LibraryRowProps) {
   const need = rowNeed(item, agentInHeading);
-  const access = item.author === "yours" ? accessLabel(item) : "";
+  const access = isOwn(item) ? accessLabel(item) : "";
   const what = rowWhat(item);
-  const place = agentInHeading || item.author === "yours" ? "" : item.machine;
+  const place = agentInHeading || isOwn(item) ? "" : item.machine;
   const sharedURL = item.author === "shared" ? item.shared_url : undefined;
   const label = rowLabel(item, agentInHeading, now);
   const body = (

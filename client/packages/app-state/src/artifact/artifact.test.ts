@@ -180,6 +180,7 @@ describe("heading", () => {
     expect(artifactMeta({ ...t, kind: "upload" }, 1000)).toBe("Upload · just now");
     expect(artifactMeta(t, 3 * 3600_000)).toBe("Round 3 · 3 h ago");
     expect(artifactMeta({ ...t, posts: 1 }, 30 * 86400_000)).toBe("1970-01-01");
+    expect(artifactMeta({ ...t, template: "ui-change" }, 3 * 3600_000)).toBe("Before & after · round 3 of 3 · 3 h ago");
   });
 });
 

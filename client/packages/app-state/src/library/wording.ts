@@ -1,6 +1,6 @@
 import type { LibraryCounts, LibraryItem } from "@cadenza/app-transport/api";
 import { ALSO_OPTIONS, WHO_OPTIONS, type LibraryFilters } from "./filters.ts";
-import { rowKind, rowNeed, type RowItem } from "./rowkind.ts";
+import { isOwn, rowKind, rowNeed, type RowItem } from "./rowkind.ts";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -34,8 +34,8 @@ export function spokenAgo(ms: number, now: number = Date.now()): string {
  * Whether the row's status describes an agent's work. Your own uploads and
  * canvases are "active" while open, but no agent is working on them.
  */
-export function agentAtWork(it: Pick<LibraryItem, "author" | "status">): boolean {
-  return !(it.author === "yours" && it.status === "active");
+export function agentAtWork(it: Pick<LibraryItem, "author" | "status" | "groups">): boolean {
+  return !(isOwn(it) && it.status === "active");
 }
 
 /** What the artifact is, under its title: "Before & after · round 2" (see rowKind). */
@@ -45,7 +45,7 @@ export function rowWhat(it: RowItem): string {
 
 /** How a screen reader reads a row: "title, what it is, status, place, 2 hours ago". */
 export function rowLabel(it: RowItem, agentInHeading: boolean, now: number = Date.now()): string {
-  const place = agentInHeading ? "" : it.author === "yours" ? "" : it.machine;
+  const place = agentInHeading ? "" : isOwn(it) ? "" : it.machine;
   return [it.title, rowWhat(it), rowNeed(it, agentInHeading)?.text, place, spokenAgo(it.updated_at, now)].filter(Boolean).join(", ");
 }
 

@@ -5,6 +5,7 @@ cross-feature state and the plain rules both apps follow. Plain TypeScript,
 no DOM, no React; imports only `@cadenza/app-transport`.
 
 ## Map
+
 - `src/library/`: filters, sections and rows, row wording and status, the
   one-server `LibraryStore` and the many-sources `SourcesLibraryStore`.
 - `src/settings/`: access levels, machines and sessions, permissions,
@@ -21,12 +22,14 @@ no DOM, no React; imports only `@cadenza/app-transport`.
 - `src/test/library.ts`: library fixtures, `@cadenza/app-state/test/library`.
 
 ## Commands
+
 ```sh
 pnpm --filter @cadenza/app-state test
 pnpm --filter @cadenza/app-state typecheck
 ```
 
 ## Rules
+
 - Logic that a screen needs (what a row says, what counts as filtered, empty
   states) is a pure function here with a unit test; components render it.
 - Stores take a `Client` and expose `getState`/`subscribe`; the apps wrap them

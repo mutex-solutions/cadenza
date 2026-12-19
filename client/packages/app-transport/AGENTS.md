@@ -4,6 +4,7 @@ How the apps talk to a Cadenza server. Plain TypeScript, no DOM, no React,
 no other workspace package.
 
 ## Map
+
 - `src/api.gen.ts`: request and response types and the endpoint table,
   generated from `internal/spec`. Entry `@cadenza/app-transport/api`.
 - `src/client.ts`: `createClient`, the typed `call(name, …)`, `ApiError`, CSRF.
@@ -16,12 +17,14 @@ no other workspace package.
   import it as `@cadenza/app-transport/test/fakes`.
 
 ## Commands
+
 ```sh
 pnpm --filter @cadenza/app-transport test
 pnpm --filter @cadenza/app-transport typecheck
 ```
 
 ## Traps
+
 - Never edit `api.gen.ts`. Change the spec, then `make gen` (or
   `go run ./cmd/cadenza-gen`) from the repository root.
 - New endpoints need nothing here: `call` is typed from the endpoint table.

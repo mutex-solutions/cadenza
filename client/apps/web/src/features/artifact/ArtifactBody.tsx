@@ -16,7 +16,10 @@ export function ArtifactBody({
   round,
   onRound,
   keys,
+  title,
 }: {
+  /** The artifact's title, which the posts don't repeat. */
+  title?: string;
   posts: PostView[];
   replies: ReplyView[];
   round: number;
@@ -41,7 +44,13 @@ export function ArtifactBody({
   if (!post) return <p className="cz-muted">Nothing here yet.</p>;
   return (
     <div className="cz-body">
-      <PostCard key={post.id} post={post} replies={replies.filter((r) => r.post === post.id && !r.question)} onViewer={noViewer} />
+      <PostCard
+        key={post.id}
+        post={post}
+        replies={replies.filter((r) => r.post === post.id && !r.question)}
+        onViewer={noViewer}
+        threadTitle={title}
+      />
     </div>
   );
 }

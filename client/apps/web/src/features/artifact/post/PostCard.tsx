@@ -21,8 +21,11 @@ export function PostCard({
   post,
   replies,
   onViewer,
+  threadTitle,
 }: {
   post: PostView;
+  /** The artifact's title above: a post with the same title doesn't repeat it (U-22). */
+  threadTitle?: string;
   replies: ReplyView[];
   onViewer: (postId: string, v: PostViewer | null) => void;
 }) {
@@ -57,7 +60,7 @@ export function PostCard({
   const labels = new Map(markers.map((m) => [m.id, m.label]));
   return (
     <article className="post" id={`post-${post.id}`} aria-labelledby={`post-title-${post.id}`}>
-      <div className="post-head">
+      <div className={post.title.trim() === threadTitle?.trim() ? "post-head sr-only" : "post-head"}>
         <div className="round">
           {/^round\b/i.test(post.title.trim()) ? timeAgo(post.created_at) : `Round ${post.seq} · ${timeAgo(post.created_at)}`}
         </div>

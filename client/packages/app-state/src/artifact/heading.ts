@@ -1,3 +1,4 @@
+import { templateLabel } from "../library/rowkind.ts";
 import type { ThreadSummary } from "@cadenza/app-transport/api";
 import { agentLabel, repoName, timeAgo } from "../format.ts";
 
@@ -49,9 +50,15 @@ export function agoText(ms: number, now: number = Date.now()): string {
 }
 
 /** The small line under the title: "Canvas · version 3 · edited 5 min ago", "Round 2 · 4 min ago". */
-export function artifactMeta(t: Kinded & Pick<ThreadSummary, "updated_at" | "posts">, now: number = Date.now()): string {
+export function artifactMeta(
+  t: Kinded & Pick<ThreadSummary, "updated_at" | "posts"> & { template?: string },
+  now: number = Date.now(),
+): string {
   const when = agoText(t.updated_at, now);
   if (t.kind === "canvas") return `Canvas · version ${t.posts} · edited ${when}`;
   if (t.kind === "upload") return `Upload · ${when}`;
-  return t.posts > 1 ? `Round ${t.posts} · ${when}` : when;
+  // The mock's line: "Before & after · round 2 of 2 · 4m ago".
+  const kind = t.template ? templateLabel(t.template) : "";
+  const round = t.posts > 1 ? (kind ? `round ${t.posts} of ${t.posts}` : `Round ${t.posts}`) : "";
+  return [kind, round, when].filter(Boolean).join(" · ");
 }

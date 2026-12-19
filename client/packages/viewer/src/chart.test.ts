@@ -5,7 +5,7 @@ vi.mock("vega-embed", () => ({ default: embed }));
 const formats = vi.fn();
 vi.mock("vega", () => ({ loader: () => ({ load: null, sanitize: null }), formats }));
 
-const sized = { width: "container", autosize: { type: "fit-x", contains: "padding" }, height: 240 };
+const sized = { width: "container", autosize: { type: "fit-x", contains: "padding" }, height: 180 };
 
 describe("lazy chart module", () => {
   it("draws without eval (ast: true), as SVG, with no actions, no network and the page's background", async () => {
