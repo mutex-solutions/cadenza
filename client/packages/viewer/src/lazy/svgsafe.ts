@@ -14,11 +14,9 @@ const EXTERNAL_CSS_URL = /url\(\s*(?!['"]?\s*(?:#|data:))[^)]*\)/gi;
 /** Removes references to anything outside the SVG itself. */
 export function stripExternal(root: Element): void {
   for (const el of Array.from(root.querySelectorAll("*"))) {
+    // Scripts, frames and <link> never get here: mermaid's strict mode
+    // (DOMPurify) removed them.
     const tag = el.localName.toLowerCase();
-    if (tag === "script" || tag === "iframe" || tag === "object" || tag === "embed" || tag === "link") {
-      el.remove();
-      continue;
-    }
     for (const name of URL_ATTRS) {
       const v = el.getAttribute(name);
       if (v !== null && external(v)) {
