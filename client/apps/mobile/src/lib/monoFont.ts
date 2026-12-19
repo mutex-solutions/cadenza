@@ -20,8 +20,14 @@ export function familiesOf(id: string | null | undefined): { mono: string; sans:
   return FONT_FAMILIES[(id ?? "") as FontPairId] ?? FONT_FAMILIES.geist;
 }
 
-/** Geist Mono, the default monospace. */
+/**
+ * Geist Mono, the default monospace.
+ * @internal Exported for its tests.
+ */
 export const MONO_FAMILY = FONT_FAMILIES.geist.mono;
 
-/** Geist, the default sans for questions, notes and artifact text. */
+/**
+ * Geist, the default sans for questions, notes and artifact text.
+ * @internal Exported for its tests.
+ */
 export const SANS_FAMILY = FONT_FAMILIES.geist.sans;

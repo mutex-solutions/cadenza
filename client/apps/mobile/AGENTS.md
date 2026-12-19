@@ -4,6 +4,7 @@ The phone app (Expo, Android and iOS, phones to tablets). Building and
 signing are in `README.md`.
 
 ## Map
+
 - `index.ts`, `App.tsx`: entry. `src/app/`: the shell, sources and their
   connections, incoming shares and links.
 - `src/features/<feature>/`: library, artifact, settings, sources (sign-in,
@@ -20,6 +21,7 @@ signing are in `README.md`.
   expo-font plugin in `app.json` as the family `MONO` names on both platforms.
 
 ## Commands (from `client/`)
+
 ```sh
 pnpm --filter @cadenza/mobile test        # Vitest for *.test.ts, then jest-expo for *.test.tsx
 pnpm --filter @cadenza/mobile typecheck
@@ -27,6 +29,7 @@ pnpm --filter @cadenza/mobile android     # needs the Android SDK
 ```
 
 ## Traps
+
 - `*.test.ts` run in Node (Vitest) and must not import react-native;
   component tests are `*.test.tsx` (Jest, React Native Testing Library).
 - To fake the server in a component test, mock `@cadenza/app-transport`'s

@@ -26,7 +26,12 @@ export function FontPicker(props: { value: FontPairId; onChange: (id: FontPairId
             onPress={() => !on && props.onChange(p.id)}
             style={[
               styles.tile,
-              { backgroundColor: colors.sheet, borderColor: on ? colors.accent : colors.line, borderWidth: on ? 2 : 1, padding: on ? 9 : 10 },
+              {
+                backgroundColor: colors.sheet,
+                borderColor: on ? colors.accent : colors.line,
+                borderWidth: on ? 2 : 1,
+                padding: on ? 9 : 10,
+              },
             ]}
           >
             <Text style={[styles.spec, { color: colors.text, fontFamily: f.mono }]}>ls ~/art</Text>

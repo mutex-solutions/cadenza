@@ -9,7 +9,10 @@ export interface CanvasContent {
   files: FileRef[];
 }
 
-/** How long typing pauses before the draft saves. */
+/**
+ * How long typing pauses before the draft saves.
+ * @internal Exported for its tests.
+ */
 export const SAVE_AFTER_MS = 800;
 
 /**

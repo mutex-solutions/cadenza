@@ -90,7 +90,11 @@ export function LibraryMenuSheet(props: {
         <SheetItem
           icon="sun"
           label="Theme"
-          hint={[terminal ? schemeName : "Style in Settings", FONT_PAIRS.find((f) => f.id === props.look.font)?.name.split(" ")[0], APPEARANCES.find((a) => a.value === props.appearance)?.label].join(" · ")}
+          hint={[
+            terminal ? schemeName : "Style in Settings",
+            FONT_PAIRS.find((f) => f.id === props.look.font)?.name.split(" ")[0],
+            APPEARANCES.find((a) => a.value === props.appearance)?.label,
+          ].join(" · ")}
           onPress={() => setTheme(true)}
         />
       </CellGroup>
