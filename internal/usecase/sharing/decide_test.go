@@ -48,6 +48,32 @@ func TestAlwaysAcceptAndUndo(t *testing.T) {
 	}
 }
 
+// Accepting once and declining look the same to the sender: the copy stays
+// pending (R72).
+func TestSenderCannotTellAcceptOnceFromDecline(t *testing.T) {
+	f := setup(t)
+	f.send(t, "@bao")
+	f.Clock.Advance(1)
+	f.send(t, "@bao")
+	items := f.shared(t, f.bao)
+	_, err := f.Sharing.Decide(ctx, f.bao, items[0].ID, sharingdomain.ShareAcceptOnce)
+	must(t, err)
+	_, err = f.Sharing.Decide(ctx, f.bao, items[1].ID, sharingdomain.ShareDecline)
+	must(t, err)
+	_, err = f.Sharing.SharedCopy(ctx, f.bao, items[0].ID)
+	must(t, err)
+	copies, err := f.Sharing.Copies(ctx, f.ana, f.artifact)
+	must(t, err)
+	if len(copies.Copies) != 2 {
+		t.Fatalf("copies %+v", copies)
+	}
+	for _, c := range copies.Copies {
+		if c.State != sharingdomain.CopyPending {
+			t.Fatalf("the sender learns an answer: %+v", c)
+		}
+	}
+}
+
 // Blocking via a share decision drops the sender as a contact too (like
 // Settings → People → Block); Undo lifts the block without making them a
 // contact again.
@@ -122,7 +148,7 @@ func TestBlockAndReport(t *testing.T) {
 	if len(reports.Reports) != 1 || reports.Reports[0].Kind != account.ReportAccount || reports.Reports[0].Reporter != "chi" {
 		t.Fatalf("reports %+v", reports)
 	}
-	if s := f.send(t, "@chi"); s.State != sharingdomain.CopySent || len(f.shared(t, f.chi)) != 0 {
+	if s := f.send(t, "@chi"); s.State != sharingdomain.CopyPending || len(f.shared(t, f.chi)) != 0 {
 		t.Fatalf("a blocked send %+v", s)
 	}
 	_, err = f.Sharing.Decide(ctx, f.chi, "c_missing", sharingdomain.ShareAcceptOnce)

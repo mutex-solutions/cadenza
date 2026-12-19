@@ -44,6 +44,9 @@ func (s *Service) send(ctx context.Context, m sending) (SentCopy, error) {
 	if m.in.HostID != "" {
 		return s.sendRemote(ctx, m)
 	}
+	if err := s.senderNamed(ctx, m.owner); err != nil {
+		return SentCopy{}, err
+	}
 	target, err := s.findPerson(ctx, to)
 	if err != nil {
 		return SentCopy{}, err
@@ -76,6 +79,21 @@ func (s *Service) send(ctx context.Context, m sending) (SentCopy, error) {
 	}
 	s.sendMail(ctx, mail)
 	return s.sentWire(ctx, sent, "")
+}
+
+// senderNamed refuses a send from an account with no handle: a share
+// request and an invite say who sent them by handle (R60, R74), and
+// without one the person can't tell who it is from.
+func (s *Service) senderNamed(ctx context.Context, owner kernel.OwnerID) error {
+	p, err := s.d.Store.GetProfile(ctx, owner)
+	if err != nil {
+		return err
+	}
+	if p.Handle == "" {
+		return kernel.Invalid("choose your handle before you send to people: it shows them who it's from").
+			WithFix("set Your handle in Settings → People, then send again")
+	}
+	return nil
 }
 
 // sendRemote sends through a share host: the host applies the person's
@@ -225,7 +243,7 @@ func (s *Service) seen(ctx context.Context, sent *sharingdomain.Sent) (sharingdo
 		return sharingdomain.Seen{}, err
 	}
 	contact, err := s.d.Store.IsContact(ctx, sent.Recipient, sent.Owner)
-	return sharingdomain.Seen{Opened: !rc.OpenedAt.IsZero(), Contact: contact}, err
+	return sharingdomain.Seen{Opened: !rc.OpenedAt.IsZero(), Contact: contact, Pending: !contact}, err
 }
 
 // TakeBackFrom takes back everything you sent one person here (R79).

@@ -13,8 +13,13 @@ const COPY_STATES: Record<string, string> = {
   removed: "Removed",
 };
 
-/** The state of a copy you sent, as the sender may see it. Unknown states read "Sent". */
+/**
+ * The state of a copy you sent, as the sender may see it. A copy to someone
+ * who hasn't accepted you waits for them, and reads the same after a
+ * decline (R72). Unknown states read "Sent".
+ */
 export function copyStateLabel(c: SentCopy): string {
+  if (c.state === "pending") return c.to ? `Waiting for ${c.to} to accept` : "Waiting for them to accept";
   return COPY_STATES[c.state] ?? "Sent";
 }
 

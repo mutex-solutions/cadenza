@@ -15,6 +15,7 @@ import (
 func TestSharedRowCarriesCopyLink(t *testing.T) {
 	f := setup(t)
 	bao, _ := f.Person(t, "bao")
+	f.Handle(t, f.owner, "owner")
 	ref := f.Upload("plan.html", media.TypeHTML, []byte("<p>copy</p>"))
 	up, err := f.Library.Upload(ctx, f.owner, library.UploadArtifactInput{Title: "Plan", Files: []media.FileRef{ref}})
 	if err != nil {

@@ -11,12 +11,12 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
-// A first send is a request with no title; the sender sees only "Sent"
-// until a contact opens it (R60, R72).
-func TestSendIsARequestAndSenderSeesSent(t *testing.T) {
+// A first send is a request with no title; the sender sees it pending
+// until the person always accepts from them (R60, R72).
+func TestSendIsARequestAndSenderSeesPending(t *testing.T) {
 	f := setup(t)
 	sent := f.send(t, "@bao")
-	if sent.State != sharingdomain.CopySent || sent.Audience != sharingdomain.AudiencePerson {
+	if sent.State != sharingdomain.CopyPending || sent.Audience != sharingdomain.AudiencePerson {
 		t.Fatalf("sent %+v", sent)
 	}
 	items := f.shared(t, f.bao)
@@ -78,7 +78,7 @@ func TestPendingEmailDoesNotReceiveShares(t *testing.T) {
 	if err := f.Signin.VerifyEmail(ctx, squatter, strings.Fields(tok)[0]); err != nil {
 		t.Fatal(err)
 	}
-	if sent = f.send(t, "victim@acme.dev"); sent.State != sharingdomain.CopySent {
+	if sent = f.send(t, "victim@acme.dev"); sent.State != sharingdomain.CopyPending {
 		t.Fatalf("after verification the address routes to the account: %+v", sent)
 	}
 	if got := f.shared(t, squatter); len(got) != 1 || got[0].State != sharingdomain.ShareRequest {
@@ -111,5 +111,26 @@ func TestTakeBackFrom(t *testing.T) {
 	must(t, err)
 	if len(page.Sent) != 2 || page.Sent[0].State != sharingdomain.CopyRemoved {
 		t.Fatalf("person page %+v", page)
+	}
+}
+
+// Someone with no handle can't send to a person: the request would not say
+// who it is from (R60, R74). Nothing is sent and no invite goes out.
+func TestSendNeedsTheSendersHandle(t *testing.T) {
+	f := setup(t)
+	must(t, f.Store.Sharing().SaveProfile(ctx, sharingdomain.DefaultProfile(f.ana)))
+	for _, to := range []string{"@bao", "new@acme.dev"} {
+		_, err := f.Sharing.Send(ctx, f.ana, f.artifact, sharing.SendInput{To: to})
+		wantKind(t, err, kernel.KindInvalid, "a send with no handle to "+to)
+	}
+	if len(f.shared(t, f.bao)) != 0 || len(f.Mail.Sent) != 0 {
+		t.Fatal("a send with no handle reached someone")
+	}
+	handle := "ana"
+	_, err := f.Sharing.SetPeople(ctx, f.ana, sharing.PeopleInput{Handle: &handle})
+	must(t, err)
+	f.send(t, "@bao")
+	if items := f.shared(t, f.bao); len(items) != 1 || items[0].From.Handle != "ana" {
+		t.Fatalf("after choosing a handle: %+v", items)
 	}
 }
