@@ -3,11 +3,17 @@ import { MONO, useTheme } from "../../theme";
 import { OptionCard } from "../../ui/OptionCard";
 import { Sheet } from "../../ui/Sheet";
 
-/** + on the library (the mock's Add): take a photo or video, upload files, or open a link someone sent you. */
+/**
+ * + on the library (the mock's Add): a new canvas, a photo or video from the
+ * camera or the photo library, files from the system picker, or a link
+ * someone sent you. Upload is always offered.
+ */
 export function CreateSheet(props: {
   visible: boolean;
   onClose: () => void;
+  onCanvas?: () => void;
   onCamera: () => void;
+  onLibrary: () => void;
   onFiles: () => void;
   onLink: () => void;
 }) {
@@ -18,11 +24,28 @@ export function CreateSheet(props: {
   };
   return (
     <Sheet visible={props.visible} title="Add" onClose={props.onClose} testID="create-sheet">
+      {props.onCanvas ? (
+        <OptionCard
+          icon="canvas"
+          title="New canvas"
+          hint="Write a page in Markdown and attach files inside it."
+          onPress={run(props.onCanvas)}
+          testID="create-canvas"
+        />
+      ) : null}
       <OptionCard
         icon="camera"
         title="Take a photo or video"
         hint="Uploads it straight away. Only you can see it until you allow an agent."
         onPress={run(props.onCamera)}
+        testID="create-camera"
+      />
+      <OptionCard
+        icon="clip"
+        title="Choose from photos"
+        hint="One or more photos and videos from your library."
+        onPress={run(props.onLibrary)}
+        testID="create-photos"
       />
       <OptionCard
         icon="upload"

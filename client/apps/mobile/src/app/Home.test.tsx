@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, jest } from "@jest/globals";
 import type { ComponentProps } from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import * as Clipboard from "expo-clipboard";
-import { pickFiles, takePhoto } from "../native/files";
+import { pickFiles } from "../native/files";
+import { pickMedia } from "../native/photos";
 import { aSource, shellOf } from "../test/shellSources";
 import type { AccessSheet } from "../features/artifact/AccessSheet";
 import type { ArtifactScreen } from "../features/artifact/ArtifactScreen";
@@ -36,7 +37,8 @@ function last<K extends keyof Stubbed>(name: K): Stubbed[K] {
 }
 const mockLayout = { canShow: false, width: 0, gap: 0 };
 jest.mock("expo-clipboard", () => ({ setStringAsync: jest.fn(async () => true) }));
-jest.mock("../native/files", () => ({ pickFiles: jest.fn(), takePhoto: jest.fn() }));
+jest.mock("../native/files", () => ({ pickFiles: jest.fn() }));
+jest.mock("../native/photos", () => ({ pickMedia: jest.fn() }));
 jest.mock("../lib/fold", () => ({ sidebarFor: () => mockLayout }));
 function mockStub(name: string, shown: (p: StubProps) => boolean = () => true) {
   const { Text, TextInput } = jest.requireActual<typeof import("react-native")>("react-native");
@@ -111,13 +113,18 @@ describe("Home", () => {
     jest.mocked(pickFiles).mockResolvedValueOnce([file] as never);
     await act(() => last("Create").onFiles());
     expect(setUpload).toHaveBeenCalledWith({ files: [file] });
-    jest.mocked(takePhoto).mockResolvedValueOnce([file] as never);
+    jest.mocked(pickMedia).mockResolvedValueOnce({ files: [], photos: [file] } as never);
     await act(() => last("Create").onCamera());
+    expect(pickMedia).toHaveBeenLastCalledWith("camera");
     expect(setUpload).toHaveBeenCalledWith({ files: [], photos: [file] });
+    jest.mocked(pickMedia).mockResolvedValueOnce({ files: [file], photos: [] } as never);
+    await act(() => last("Create").onLibrary());
+    expect(pickMedia).toHaveBeenLastCalledWith("library");
+    expect(setUpload).toHaveBeenCalledWith({ files: [file], photos: [] });
     jest.mocked(pickFiles).mockResolvedValueOnce([]);
     await act(() => last("Create").onFiles());
-    expect(setUpload).toHaveBeenCalledTimes(2);
-    jest.mocked(takePhoto).mockRejectedValueOnce(new Error("Camera is off for Cadenza"));
+    expect(setUpload).toHaveBeenCalledTimes(3);
+    jest.mocked(pickMedia).mockRejectedValueOnce(new Error("Camera is off for Cadenza"));
     await act(() => last("Create").onCamera());
     expect(shell.toast).toHaveBeenCalledWith("Camera is off for Cadenza");
   });
