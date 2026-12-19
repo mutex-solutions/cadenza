@@ -77,6 +77,27 @@ func (a *API) accountHandlers() map[string]handler {
 			}
 			return done(w, a.d.Accounts.SetRole(r.Context(), p.Owner, acc(r), in.Role))
 		},
+		"account-remove": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+			var in spec.AccountDeleteInput
+			if err := decode(r, &in); err != nil {
+				return err
+			}
+			return done(w, a.d.Accounts.DeleteMember(r.Context(), p.Owner, acc(r), in.Confirm))
+		},
+		"account-delete": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+			var in spec.AccountDeleteInput
+			if err := decode(r, &in); err != nil {
+				return err
+			}
+			if err := a.d.Signin.RecentSignIn(r.Context(), p); err != nil {
+				return err
+			}
+			if err := a.d.Accounts.DeleteSelf(r.Context(), p.Owner, in.Confirm); err != nil {
+				return err
+			}
+			a.clearSession(w)
+			return done(w, nil)
+		},
 		"account-suspend": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			var in spec.AccountSuspendInput
 			if err := decode(r, &in); err != nil {

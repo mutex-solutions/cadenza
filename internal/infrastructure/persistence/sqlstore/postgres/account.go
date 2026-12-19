@@ -176,3 +176,17 @@ func (a archive) ImportRows(ctx context.Context, owner kernel.OwnerID, tables []
 	}
 	return a.s.commit(ctx, tx, "commit import")
 }
+
+func (a archive) DeleteAccount(ctx context.Context, owner kernel.OwnerID, email string) ([]string, error) {
+	tx, done, err := a.s.p.Begin(ctx)
+	if err != nil {
+		return nil, kernel.Internal(err, "begin transaction")
+	}
+	defer done()
+	files, err := sqlstore.DeleteAccountRows(ctx, tx, dialect, owner, email)
+	if err != nil {
+		tx.Rollback()
+		return nil, err
+	}
+	return files, a.s.commit(ctx, tx, "commit account deletion")
+}

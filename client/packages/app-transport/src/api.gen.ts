@@ -39,6 +39,10 @@ export interface Account {
   usage: Usage;
 }
 
+export interface AccountDeleteInput {
+  confirm: string;
+}
+
 export interface AccountList {
   accounts: Account[];
 }
@@ -1586,11 +1590,13 @@ export const endpoints = {
   "server-mode": { method: "GET", path: "/v1/server/mode", auth: "owner", summary: "Local or Public, and whether CADENZA_MODE locks it." },
   "server-mode-set": { method: "POST", path: "/v1/server/mode", auth: "owner", summary: "Switch between Local and Public. Refused when CADENZA_MODE locks it." },
   "usage": { method: "GET", path: "/v1/account/usage", auth: "owner", summary: "What your account stores, against its limits." },
+  "account-delete": { method: "POST", path: "/v1/account/delete", auth: "owner", summary: "Delete your account and everything it keeps, after a fresh sign-in; the owner can't." },
   "account-export": { method: "GET", path: "/v1/account/export", auth: "owner", summary: "Download everything in your account as one .zip file: artifacts, files, versions, permissions and settings." },
   "account-import": { method: "POST", path: "/v1/account/import", auth: "owner", summary: "Add an export (.zip, sent as the body) to your account. Machines and devices pair again." },
   "accounts": { method: "GET", path: "/v1/accounts", auth: "owner", summary: "Every account with its role and usage; never its content." },
   "account-role": { method: "POST", path: "/v1/accounts/{id}/role", auth: "owner", summary: "Make an account an admin or a member." },
   "account-suspend": { method: "POST", path: "/v1/accounts/{id}/suspend", auth: "owner", summary: "Suspend an account (its sign-ins and keys stop) or lift the suspension." },
+  "account-remove": { method: "POST", path: "/v1/accounts/{id}/remove", auth: "owner", summary: "Delete an account and everything it keeps; admins delete members, the owner deletes admins too." },
   "account-quota": { method: "POST", path: "/v1/accounts/{id}/quota", auth: "owner", summary: "Set one account's limits; 0 uses the server's default." },
   "invites": { method: "GET", path: "/v1/invites", auth: "owner", summary: "Invites not yet used." },
   "invite-create": { method: "POST", path: "/v1/invites", auth: "owner", summary: "Invite someone by email. The link lasts 14 days." },
@@ -1761,11 +1767,13 @@ export interface EndpointTypes {
   "server-mode": { input: void; output: ServerMode };
   "server-mode-set": { input: ServerModeInput; output: ServerMode };
   "usage": { input: void; output: Usage };
+  "account-delete": { input: AccountDeleteInput; output: void };
   "account-export": { input: void; output: void };
   "account-import": { input: void; output: ImportOutput };
   "accounts": { input: void; output: AccountList };
   "account-role": { input: AccountRoleInput; output: void };
   "account-suspend": { input: AccountSuspendInput; output: void };
+  "account-remove": { input: AccountDeleteInput; output: void };
   "account-quota": { input: AccountQuotaInput; output: void };
   "invites": { input: void; output: InviteList };
   "invite-create": { input: InviteInput; output: InviteOutput };

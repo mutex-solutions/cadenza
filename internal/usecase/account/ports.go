@@ -108,6 +108,10 @@ type Renderer interface {
 type Archive interface {
 	ExportRows(ctx context.Context, owner kernel.OwnerID, emit func(table string, r Row) error) error
 	ImportRows(ctx context.Context, owner kernel.OwnerID, tables []Table) error
+	// DeleteAccount removes every row of the account and the account itself,
+	// at once, and returns the hashes of the files it held; email is its
+	// address, whose sign-in limits go too.
+	DeleteAccount(ctx context.Context, owner kernel.OwnerID, email string) ([]string, error)
 }
 
 // Blobs reads and writes file bytes for export and import, the one time

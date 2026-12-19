@@ -1963,6 +1963,16 @@
       "output": "Usage"
     },
     {
+      "name": "account-delete",
+      "method": "POST",
+      "path": "/v1/account/delete",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Delete your account and everything it keeps, after a fresh sign-in; the owner can't.",
+      "input": "AccountDeleteInput"
+    },
+    {
       "name": "account-export",
       "method": "GET",
       "path": "/v1/account/export",
@@ -2011,6 +2021,16 @@
       "agent": false,
       "summary": "Suspend an account (its sign-ins and keys stop) or lift the suspension.",
       "input": "AccountSuspendInput"
+    },
+    {
+      "name": "account-remove",
+      "method": "POST",
+      "path": "/v1/accounts/{id}/remove",
+      "auth": "owner",
+      "guard": "admin",
+      "agent": false,
+      "summary": "Delete an account and everything it keeps; admins delete members, the owner deletes admins too.",
+      "input": "AccountDeleteInput"
     },
     {
       "name": "account-quota",
