@@ -1,8 +1,10 @@
 package mcphttp
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -53,9 +55,26 @@ func New(d Deps) http.Handler {
 			http.Error(w, "a Cadenza session key is required as a Bearer token", http.StatusUnauthorized)
 			return
 		}
+		if r.Method == http.MethodPost {
+			raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxRequest))
+			if err != nil {
+				http.Error(w, "the request is larger than 4 MB or could not be read", http.StatusRequestEntityTooLarge)
+				return
+			}
+			if kernel.JSONHasNUL(raw) {
+				// No store can hold a NUL in text: refuse it here rather
+				// than fail deep in a tool.
+				http.Error(w, "the request contains a NUL character (\\u0000); remove it from the text", http.StatusBadRequest)
+				return
+			}
+			r.Body = io.NopCloser(bytes.NewReader(raw))
+		}
 		h.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), principalKey{}, p)))
 	})
 }
+
+// maxRequest is the largest MCP request read: a show's data stays far below.
+const maxRequest = 4 << 20
 
 // backend runs tools as one agent session, calling the services directly.
 type backend struct {

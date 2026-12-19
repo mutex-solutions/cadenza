@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -273,21 +274,32 @@ func bearer(r *http.Request) string {
 	return ""
 }
 
-// decode reads a JSON body into v.
+// decode reads a JSON body into v. Text with a NUL character is refused:
+// no store can hold it.
 func decode(r *http.Request, v any) error {
-	body := http.MaxBytesReader(nil, r.Body, maxBody)
-	dec := json.NewDecoder(body)
-	if err := dec.Decode(v); err != nil {
-		var mbe *http.MaxBytesError
-		if errors.As(err, &mbe) {
-			return kernel.Invalid("the request body is larger than 1 MB").WithFix("send files by upload, not inside JSON")
-		}
+	raw, err := io.ReadAll(http.MaxBytesReader(nil, r.Body, maxBody))
+	var mbe *http.MaxBytesError
+	if errors.As(err, &mbe) {
+		return kernel.Invalid("the request body is larger than 1 MB").WithFix("send files by upload, not inside JSON")
+	}
+	if err != nil {
+		return kernel.Invalid("the request body could not be read: %v", err)
+	}
+	if kernel.JSONHasNUL(raw) {
+		return errNUL()
+	}
+	if err := json.NewDecoder(bytes.NewReader(raw)).Decode(v); err != nil {
 		if errors.Is(err, io.EOF) {
 			return kernel.Invalid("the request body is empty")
 		}
 		return kernel.Invalid("the request body is not valid JSON: %v", err)
 	}
 	return nil
+}
+
+// errNUL refuses text with a NUL character in it.
+func errNUL() error {
+	return kernel.Invalid("the request contains a NUL character").WithFix("remove the NUL characters (\\u0000) from the text")
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) error {
