@@ -29,9 +29,12 @@ const style = `body{margin:0;font:1rem/1.55 system-ui,sans-serif;color:#1d1d1f;b
 	`main{max-width:46rem;margin:0 auto;padding:2rem 1.25rem 4rem}h1{font-size:1.6rem;line-height:1.25;margin:.25rem 0}` +
 	`h2{font-size:1rem;margin:1.5rem 0 .25rem}.by,.meta{color:#6b6b70;font-size:.875rem;margin:0}` +
 	`img{max-width:100%;height:auto;border:1px solid #e3e3e0;border-radius:.375rem}a{color:#2456c7}` +
-	`pre,code{font:.875rem ui-monospace,monospace}button{font:inherit;padding:.5rem 1rem}` +
+	`pre,code{font:.875rem ui-monospace,monospace}form{display:grid;gap:.625rem;max-width:23.75rem;margin-top:1.25rem}` +
+	`form>div{width:100%}button{min-height:2.875rem;border:0;border-radius:.625rem;padding:0 1.125rem;` +
+	`font:600 .9375rem system-ui,sans-serif;background:#0c0c0e;color:#fff;cursor:pointer}` +
 	`footer{margin-top:3rem;font-size:.875rem}footer a{color:#6b6b70}` +
 	`@media (prefers-color-scheme:dark){body{color:#ececec;background:#151516}.by,.meta{color:#a0a0a6}a{color:#7ea6ff}` +
+	`button{background:#e9e9ee;color:#09090b}` +
 	`footer a{color:#a0a0a6}}`
 
 // Deps are what the pages need.

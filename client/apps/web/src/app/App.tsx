@@ -1,9 +1,23 @@
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { appRequest } from "@cadenza/app-state";
 import { ApiError, type Output } from "@cadenza/app-transport";
 import { S } from "@cadenza/strings";
 import { AuthPage, Button, ErrorText } from "@cadenza/ui-web";
-import { AppConsent, EmailLinkPage, Login, OwnerSetup, PasskeyBanner, SigninPage, VerifyEmailPage } from "../features/signin/index.ts";
+
+// The signed-out screens load on use: a signed-in visit never downloads them (bundle budget).
+const signin = () => import("../features/signin/index.ts");
+const AppConsent = lazy(() => signin().then((m) => ({ default: m.AppConsent })));
+const EmailLinkPage = lazy(() => signin().then((m) => ({ default: m.EmailLinkPage })));
+const Login = lazy(() => signin().then((m) => ({ default: m.Login })));
+const OwnerSetup = lazy(() => signin().then((m) => ({ default: m.OwnerSetup })));
+const PasskeyBanner = lazy(() => signin().then((m) => ({ default: m.PasskeyBanner })));
+const SigninPage = lazy(() => signin().then((m) => ({ default: m.SigninPage })));
+const VerifyEmailPage = lazy(() => signin().then((m) => ({ default: m.VerifyEmailPage })));
+
+/** Waits quietly for a lazy screen: the page background, no flash of text. */
+function Lazy({ children }: { children: ReactNode }) {
+  return <Suspense fallback={null}>{children}</Suspense>;
+}
 import { KeyProvider } from "./keys.tsx";
 import { matchRoute } from "./registry.ts";
 import { usePath } from "./router.tsx";
@@ -56,7 +70,9 @@ export function App() {
   if (path === "/account/verify-email") {
     return (
       <ShellErrorBoundary resetKey={path}>
-        <VerifyEmailPage />
+        <Lazy>
+          <VerifyEmailPage />
+        </Lazy>
       </ShellErrorBoundary>
     );
   }
@@ -159,19 +175,21 @@ function SignedIn() {
     case "checking":
       return <p className="muted lib-msg">{S.app.loading}</p>;
     case "setup":
-      return setupByEmail ? <OwnerSetup legal={legal} onDone={signedIn} /> : <Login setup legal={legal} onDone={signedIn} />;
+      return <Lazy>{setupByEmail ? <OwnerSetup legal={legal} onDone={signedIn} /> : <Login setup legal={legal} onDone={signedIn} />}</Lazy>;
     case "app":
       return (
-        <AppConsent
-          go={(u) => location.assign(u)}
-          onCancel={() => {
-            history.replaceState(null, "", "/");
-            setAuth("in");
-          }}
-        />
+        <Lazy>
+          <AppConsent
+            go={(u) => location.assign(u)}
+            onCancel={() => {
+              history.replaceState(null, "", "/");
+              setAuth("in");
+            }}
+          />
+        </Lazy>
       );
     case "login":
-      return location.pathname === "/signin/email" ? <EmailLinkPage onDone={signedIn} /> : <SigninPage onDone={signedIn} />;
+      return <Lazy>{location.pathname === "/signin/email" ? <EmailLinkPage onDone={signedIn} /> : <SigninPage onDone={signedIn} />}</Lazy>;
     case "error":
       return (
         <AuthPage title="Can't open Cadenza">
@@ -185,7 +203,9 @@ function SignedIn() {
       return (
         <SessionProvider value={session}>
           <KeyProvider>
-            <PasskeyBanner />
+            <Lazy>
+              <PasskeyBanner />
+            </Lazy>
             <Shell />
           </KeyProvider>
         </SessionProvider>

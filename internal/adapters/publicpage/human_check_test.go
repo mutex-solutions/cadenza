@@ -38,6 +38,15 @@ func TestInviteFormHasTheHumanCheck(t *testing.T) {
 	if !strings.Contains(c.body, `class="cf-turnstile" data-sitekey="site-key" data-action="invite"`) {
 		t.Fatalf("no widget: %s", c.body)
 	}
+	// Out of sight unless it needs a click, as wide as the button, above it.
+	for _, attr := range []string{`data-appearance="interaction-only"`, `data-size="flexible"`, `data-refresh-expired="auto"`} {
+		if !strings.Contains(c.body, attr) {
+			t.Fatalf("widget without %s: %s", attr, c.body)
+		}
+	}
+	if strings.Index(c.body, "cf-turnstile") > strings.Index(c.body, "<button") {
+		t.Fatal("the widget is below the button")
+	}
 	if !strings.Contains(c.csp, "script-src https://challenges.cloudflare.com") || !strings.Contains(c.csp, "frame-src https://challenges.cloudflare.com") {
 		t.Fatalf("policy: %s", c.csp)
 	}

@@ -41,7 +41,9 @@ export function AppConsent({ onCancel, go }: { onCancel: () => void; go: (url: s
             Sign in to use <strong>{host}</strong> from <strong>{web}</strong> as you. That web app can then read and answer everything you
             can.
           </p>
-          <p className="auth-lede">Continue only if you just added this server in the Cadenza web app at {web}. If you followed a link, cancel.</p>
+          <p className="auth-lede">
+            Continue only if you just added this server in the Cadenza web app at {web}. If you followed a link, cancel.
+          </p>
         </>
       ) : (
         <>
