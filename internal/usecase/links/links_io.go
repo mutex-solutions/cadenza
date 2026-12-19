@@ -12,4 +12,7 @@ type LinkResolution struct {
 	URL string `json:"url"`
 	// Title is set only when the caller may open it.
 	Title string `json:"title,omitempty"`
+	// ShareID is set on a pending link: the Shared with you item to accept
+	// or decline (shared-decide).
+	ShareID string `json:"share_id,omitempty"`
 }

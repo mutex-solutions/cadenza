@@ -106,6 +106,9 @@ func assemble(p parts) *Server {
 		accounts: svc.Accounts, legal: svc.Legal, api: api, library: svc.Library, fileShare: svc.FileShare, sharing: svc.Sharing,
 		discovery: p.Discovery, writerLost: p.DB.Lost}
 	local := func() bool { return !svc.Accounts.Public() }
+	if p.Discovery != nil {
+		p.Discovery.FollowMode(svc.Accounts.Mode)
+	}
 	// An open sign-up's person accepted the terms when asking for the code.
 	svc.Signin.OnSignUp(func(ctx context.Context, id kernel.OwnerID) error { return svc.Legal.RecordTerms(ctx, string(id)) })
 	// A disabled account's browsers, phones, machines and agent sessions end

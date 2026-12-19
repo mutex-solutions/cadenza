@@ -134,3 +134,22 @@ func TestSendNeedsTheSendersHandle(t *testing.T) {
 		t.Fatalf("after choosing a handle: %+v", items)
 	}
 }
+
+// A copy sent while the person always accepted from the sender stays
+// delivered when they go back to Ask first; the next one is pending again.
+func TestAskFirstAgainKeepsDeliveredCopies(t *testing.T) {
+	f := setup(t)
+	must(t, f.Sharing.Always(ctx, f.bao, string(f.ana), true))
+	if sent := f.send(t, "@bao"); sent.State != sharingdomain.CopySent {
+		t.Fatalf("to a contact: %+v", sent)
+	}
+	must(t, f.Sharing.Always(ctx, f.bao, string(f.ana), false))
+	list, err := f.Sharing.Copies(ctx, f.ana, f.artifact)
+	must(t, err)
+	if len(list.Copies) != 1 || list.Copies[0].State != sharingdomain.CopySent {
+		t.Fatalf("after Ask first: %+v", list.Copies)
+	}
+	if again := f.send(t, "@bao"); again.State != sharingdomain.CopyPending {
+		t.Fatalf("a new send after Ask first: %+v", again)
+	}
+}

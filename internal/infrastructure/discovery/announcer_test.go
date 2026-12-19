@@ -494,3 +494,28 @@ func TestRunRetriesInterfacesOnTick(t *testing.T) {
 		t.Fatalf("transport closes = %d, want once", tr.closeN.Load())
 	}
 }
+
+// Announcements follow the server's mode as it changes, without a restart;
+// an invalid mode keeps the start-up one.
+func TestAnnouncementsFollowTheMode(t *testing.T) {
+	a, err := New(validConfig())
+	if err != nil {
+		t.Fatal(err)
+	}
+	mode := "public"
+	a.FollowMode(func() string { return mode })
+	for _, want := range []string{"public", "local"} {
+		mode = want
+		if want == "local" {
+			mode = "bogus"
+		}
+		targets, err := a.buildTargets([]netip.Prefix{prefix("192.168.1.5", 24)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		m, err := Decode(targets[0].data)
+		if err != nil || m.Mode != want {
+			t.Fatalf("announced %+v, %v; want mode %s", m, err, want)
+		}
+	}
+}

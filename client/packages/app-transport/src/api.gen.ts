@@ -664,6 +664,7 @@ export interface LinkResolution {
   id: string;
   url: string;
   title?: string;
+  share_id?: string;
 }
 
 export interface LoginInput {

@@ -6,6 +6,8 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/linkbase"
+	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
 // slugOf is the last part of a copy's link.
@@ -46,4 +48,19 @@ func TestPersonCopyAndItsFiles(t *testing.T) {
 	}
 	_, err = f.Sharing.PublicCopy(ctx, "")
 	wantKind(t, err, kernel.KindNotFound, "no slug")
+}
+
+// In Local mode a copy's link uses the address the request came in on, as
+// file links do, so a phone or browser on the LAN can open it.
+func TestCopyLinksFollowTheRequestAddress(t *testing.T) {
+	f := setup(t)
+	lan := linkbase.With(ctx, "http://192.168.1.20:8080")
+	out, err := f.Sharing.Send(lan, f.ana, f.artifact, sharing.SendInput{To: "@bao"})
+	must(t, err)
+	if !strings.HasPrefix(out.Link, "http://192.168.1.20:8080/s/") {
+		t.Fatalf("link = %s", out.Link)
+	}
+	if plain := f.send(t, "@chi"); strings.HasPrefix(plain.Link, "http://192.168.1.20") {
+		t.Fatalf("without a request address: %s", plain.Link)
+	}
 }

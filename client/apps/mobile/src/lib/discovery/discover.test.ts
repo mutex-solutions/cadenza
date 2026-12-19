@@ -64,19 +64,23 @@ describe("discover", () => {
     fake.emit(wire({ server_id: "work", name: "Work", mode: "public", url: "https://work.local" }));
     expect(updates.at(-1)).toEqual([server(), server({ serverId: "work", name: "Work", mode: "public", url: "https://work.local" })]);
 
-    fake.emit(JSON.stringify(wire({ server_id: "home", name: "Home renamed", url: "http://192.168.1.9:7380" })));
+    fake.emit(JSON.stringify(wire({ server_id: "home", name: "Home renamed" })));
     expect(updates.at(-1)).toEqual([
-      server({ name: "Home renamed", url: "http://192.168.1.9:7380" }),
+      server({ name: "Home renamed" }),
       server({ serverId: "work", name: "Work", mode: "public", url: "https://work.local" }),
     ]);
 
+    // The same announce again changes nothing, so nothing is redrawn.
     const count = updates.length;
+    fake.emit(JSON.stringify(wire({ server_id: "home", name: "Home renamed" })));
     fake.emit(wire({ cadenza: 2 }));
     fake.emit(wire({ type: "probe" }));
     fake.emit("garbage");
     fake.emit(wire({ url: "http://user@192.168.1.5" }));
     fake.emit(wire({ url: "http://evil.example.com" }));
     fake.emit(wire({ server_id: "  " }));
+    fake.emit(wire({ server_id: "x".repeat(129) }));
+    fake.emit(wire({ url: `http://192.168.1.5/${"a".repeat(512)}` }));
     expect(updates).toHaveLength(count);
     expect(updates.at(-1)).toHaveLength(2);
 

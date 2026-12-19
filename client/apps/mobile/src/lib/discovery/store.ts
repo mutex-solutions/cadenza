@@ -1,5 +1,6 @@
-// The discovered-server list: dedupes by server id and expires servers not
-// heard for 15 seconds. Pure and clock-injected, so tests need no timers.
+// The discovered-server list: one row per server id and address, expiring
+// rows not heard for 15 seconds. Pure and clock-injected, so tests need no
+// timers.
 import type { DiscoveredServer } from "./protocol";
 
 /** @internal Exported for its tests. A server heard longer ago than this disappears from the list. */
@@ -10,22 +11,41 @@ interface SeenServer {
   seenAt: number;
 }
 
-/** Keeps the latest announce per server id and drops stale ones. */
+/** @internal Exported for its tests. The most rows the list holds; later servers wait for room. */
+export const MAX_SERVERS = 20;
+
+const rowKey = (server: DiscoveredServer) => `${server.serverId}\n${server.url}`;
+
+const sameRow = (a: DiscoveredServer, b: DiscoveredServer) =>
+  a.name === b.name && a.mode === b.mode && a.version === b.version;
+
+/**
+ * Keeps the latest announce per server id and address, and drops stale ones.
+ * Keying by the address too means a replayed server id can't move a listed
+ * server to another address: it shows as a row of its own.
+ */
 export class ServerStore {
   private readonly seen = new Map<string, SeenServer>();
 
-  /** Records an announce at now, refreshing that server's lifetime. */
-  record(server: DiscoveredServer, now: number): void {
-    this.seen.set(server.serverId, { server, seenAt: now });
+  /**
+   * Records an announce at now, refreshing that row's lifetime. Returns
+   * whether the list changed, so a server announcing again doesn't redraw it.
+   */
+  record(server: DiscoveredServer, now: number): boolean {
+    const key = rowKey(server);
+    const known = this.seen.get(key);
+    if (!known && this.seen.size >= MAX_SERVERS) return false;
+    this.seen.set(key, { server, seenAt: now });
+    return !known || !sameRow(known.server, server);
   }
 
   /** Drops servers not seen for ANNOUNCE_TTL_MS; true when something changed. */
   prune(now: number): boolean {
     const cutoff = now - ANNOUNCE_TTL_MS;
     let removed = false;
-    for (const [id, entry] of this.seen) {
+    for (const [key, entry] of this.seen) {
       if (entry.seenAt <= cutoff) {
-        this.seen.delete(id);
+        this.seen.delete(key);
         removed = true;
       }
     }

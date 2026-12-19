@@ -21,13 +21,15 @@ The server reads these environment variables and shows the links in the apps and
 | Variable | Meaning |
 |---|---|
 | `CADENZA_TERMS_URL` | Where the published terms live. |
-| `CADENZA_TERMS_VERSION` | The version the owner accepts at first-run setup. Set together with `CADENZA_TERMS_URL`. The server records the owner's acceptance and when; accounts made later, by invite or company sign-in, aren't asked to accept. |
+| `CADENZA_TERMS_VERSION` | The version the owner accepts at first-run setup and, with `CADENZA_SIGNUP=open`, every new account accepts at its first sign-in. Set together with `CADENZA_TERMS_URL`. The server records each acceptance and when; accounts made by invite or company sign-in aren't asked to accept. |
 | `CADENZA_PRIVACY_URL` | The published privacy policy. |
 | `CADENZA_SUPPORT_URL` | Where people ask for help. |
 | `CADENZA_STATUS_URL` | The status page. |
 
-**Bump `CADENZA_TERMS_VERSION`** (for example `2027-01-15`) when the terms change in a way that needs new
-acceptance. Typo fixes don't need a bump. The takedown form is at `<web URL>/report` and the counter-notice form
+**Bump `CADENZA_TERMS_VERSION`** (for example `2027-01-15`) when the terms change: accounts made from then on
+accept the new version, and the record shows who accepted which. Bumping it does **not** ask existing accounts to
+accept again; if a change needs that, tell people by email (there is no re-acceptance at sign-in yet). Typo fixes
+don't need a bump. The takedown form is at `<web URL>/report` and the counter-notice form
 at `<web URL>/report/counter`, both on every server.
 
 ## Decisions for the owner and the lawyer

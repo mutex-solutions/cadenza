@@ -67,9 +67,17 @@ func (l linkCopies) PublicCopy(ctx context.Context, slug string) (links.Copy, er
 	return links.Copy{Title: c.Content.Title}, nil
 }
 
-// SharedCopy is the copy at /s/<slug> when viewer may open it.
+// SharedCopy is the copy at /s/<slug> when viewer may open it, or the
+// share request waiting for viewer's answer.
 func (l linkCopies) SharedCopy(ctx context.Context, slug string, viewer kernel.OwnerID) (links.Copy, error) {
 	c, err := l.s.PersonCopy(ctx, viewer, slug)
+	if kernel.Is(err, kernel.KindNotFound) {
+		req, rerr := l.s.PersonRequest(ctx, viewer, slug)
+		if rerr != nil {
+			return links.Copy{}, err
+		}
+		return links.Copy{PendingShare: req.ID}, nil
+	}
 	if err != nil {
 		return links.Copy{}, err
 	}

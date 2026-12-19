@@ -66,8 +66,7 @@ export function discover(options: DiscoveryOptions): DiscoveryHandle {
       if (stopped) return;
       const server = parseAnnounce(raw);
       if (!server) return;
-      store.record(server, now());
-      emit();
+      if (store.record(server, now())) emit();
     });
     removeListeners.push(() => announceSubscription.remove());
     const errorSubscription = native.addListener("onError", (error) => {

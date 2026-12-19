@@ -1,6 +1,7 @@
 package access
 
 import (
+	"slices"
 	"sync"
 	"time"
 
@@ -12,17 +13,19 @@ import (
 const (
 	emailsPerWindow = 3 // sign-in or verification emails to one address or account per window
 	attemptWindow   = 10 * time.Minute
-	maxTracked      = 10000 // keys kept before expired windows are dropped
+	maxTracked      = 10000 // keys kept at most; past it the oldest window goes
 )
 
-// attempts counts events per key in fixed windows. When it tracks too many
-// keys it drops the expired windows, so a flood of made-up keys can't grow it
-// for long and can't wipe the counts of live ones; the HTTP layer's
+// attempts counts events per key in fixed windows, at most maxTracked of
+// them: expired windows go first, then the oldest, so a flood of made-up keys
+// can't grow it and can't wipe the counts of recent ones; the HTTP layer's
 // per-address limit stops floods first.
 type attempts struct {
 	mu     sync.Mutex
 	clock  kernel.Clock
 	seen   map[string]window
+	order  []stamp // every window, oldest first
+	single []stamp // windows that counted one event, oldest first: evicted first
 	failed map[string]failure
 	known  map[string]time.Time
 }
@@ -44,45 +47,94 @@ func (a *attempts) over(key string, limit int) bool {
 	return w.n >= limit
 }
 
-// add counts one event for key. When the table is full it drops expired
-// windows and then the oldest, so a flood of keys cannot make new limits
-// fail open.
+// add counts one event for key. Windows are kept in the order they started,
+// so expired ones are dropped from the front and, when the table is full of
+// live ones, the oldest window that counted a single event goes (then the
+// oldest of all): a flood of made-up keys, one event each, churns among
+// itself and leaves the counts of keys that are really being tried. Each add
+// costs O(1) on average, never a scan of the whole table, and new keys are
+// always counted, so a flood cannot make new limits fail open.
 func (a *attempts) add(key string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	now := a.clock.Now()
+	a.dropExpired(now)
 	if _, exists := a.seen[key]; !exists && len(a.seen) >= maxTracked {
-		a.dropExpired()
-		if len(a.seen) >= maxTracked {
-			a.evictOldestSeenLocked()
-		}
+		a.evictOldest()
 	}
 	w := a.currentAt(now, key)
+	if w.n == 0 {
+		st := stamp{key: key, start: w.start}
+		a.order = append(a.order, st)
+		a.single = append(a.single, st)
+	}
 	w.n++
 	a.seen[key] = w
-}
-
-// dropExpired forgets windows that ran out. Callers hold mu.
-func (a *attempts) dropExpired() {
-	now := a.clock.Now()
-	for k, w := range a.seen {
-		if now.Sub(w.start) >= attemptWindow {
-			delete(a.seen, k)
-		}
+	// Stale stamps are skipped when they reach the front; compacting once
+	// the lists hold twice the table keeps them bounded at O(1) per add.
+	if len(a.order) > 2*maxTracked {
+		a.order = slices.DeleteFunc(a.order, a.stale)
+	}
+	if len(a.single) > 2*maxTracked {
+		a.single = slices.DeleteFunc(a.single, a.notSingle)
 	}
 }
 
-func (a *attempts) evictOldestSeenLocked() {
-	var oldestKey string
-	var oldest time.Time
-	first := true
-	for k, w := range a.seen {
-		if first || w.start.Before(oldest) || (w.start.Equal(oldest) && k < oldestKey) {
-			oldestKey, oldest, first = k, w.start, false
+// stamp is when a key's window started; order lists them oldest first.
+// A stamp whose key has since started a new window, or was dropped, is
+// stale and skipped.
+type stamp struct {
+	key   string
+	start time.Time
+}
+
+func (a *attempts) stale(s stamp) bool {
+	w, ok := a.seen[s.key]
+	return !ok || !w.start.Equal(s.start)
+}
+
+// notSingle reports whether a single stamp no longer names a live window
+// that counted one event.
+func (a *attempts) notSingle(s stamp) bool {
+	return a.stale(s) || a.seen[s.key].n != 1
+}
+
+// dropExpired forgets windows that ran out, from the oldest, and the
+// single stamps that no longer apply. Callers hold mu.
+func (a *attempts) dropExpired(now time.Time) {
+	for len(a.order) > 0 {
+		s := a.order[0]
+		if !a.stale(s) {
+			if now.Sub(s.start) < attemptWindow {
+				break
+			}
+			delete(a.seen, s.key)
+		}
+		a.order = a.order[1:]
+	}
+	for len(a.single) > 0 && a.notSingle(a.single[0]) {
+		a.single = a.single[1:]
+	}
+}
+
+// evictOldest forgets the oldest live window that counted one event, or
+// else the oldest live window. Callers hold mu.
+func (a *attempts) evictOldest() {
+	for len(a.single) > 0 {
+		s := a.single[0]
+		a.single = a.single[1:]
+		if !a.notSingle(s) {
+			delete(a.seen, s.key)
+			return
 		}
 	}
-	if !first {
-		delete(a.seen, oldestKey)
+	for len(a.order) > 0 {
+		s := a.order[0]
+		a.order = a.order[1:]
+		if !a.stale(s) {
+			delete(a.seen, s.key)
+			return
+		}
 	}
 }
 

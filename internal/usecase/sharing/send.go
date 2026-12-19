@@ -68,7 +68,7 @@ func (s *Service) send(ctx context.Context, m sending) (SentCopy, error) {
 		if err != nil {
 			return err
 		}
-		sent.CopyID, sent.Recipient, sent.Link, mail = c.ID, d.person, s.link(c), d.mail
+		sent.CopyID, sent.Recipient, sent.Link, mail = c.ID, d.person, s.link(ctx, c), d.mail
 		if err := r.CreateSent(ctx, sent); err != nil {
 			return err
 		}
@@ -243,7 +243,11 @@ func (s *Service) seen(ctx context.Context, sent *sharingdomain.Sent) (sharingdo
 		return sharingdomain.Seen{}, err
 	}
 	contact, err := s.d.Store.IsContact(ctx, sent.Recipient, sent.Owner)
-	return sharingdomain.Seen{Opened: !rc.OpenedAt.IsZero(), Contact: contact, Pending: !contact}, err
+	// A copy that arrived accepted (they always accepted from the sender
+	// then) stays delivered when they later go back to Ask first; one that
+	// arrived as a request stays pending whatever they answered.
+	delivered := rc.State == sharingdomain.ShareAccepted && rc.Prev == ""
+	return sharingdomain.Seen{Opened: !rc.OpenedAt.IsZero(), Contact: contact, Pending: !contact && !delivered}, err
 }
 
 // TakeBackFrom takes back everything you sent one person here (R79).

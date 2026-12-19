@@ -13,6 +13,12 @@ export const MAX_ANNOUNCE_BYTES = 2048;
 /** @internal Exported for its tests. Longest display name accepted from an announce. */
 export const MAX_NAME_LENGTH = 128;
 
+/** @internal Exported for its tests. Longest server address accepted from an announce. */
+export const MAX_URL_LENGTH = 512;
+
+/** @internal Exported for its tests. Longest server id accepted from an announce. */
+export const MAX_SERVER_ID_LENGTH = 128;
+
 type ServerMode = "local" | "public";
 
 /** A Cadenza server found on the local network. */
@@ -59,7 +65,7 @@ function cleanName(raw: unknown): string {
 function parseServerUrl(raw: unknown): { url: string; host: string } | null {
   if (typeof raw !== "string") return null;
   const url = raw.trim();
-  if (!url) return null;
+  if (!url || url.length > MAX_URL_LENGTH) return null;
   let parsed: URL;
   try {
     parsed = new URL(url);
@@ -96,7 +102,7 @@ export function parseAnnounce(raw: unknown): DiscoveredServer | null {
   if (!isRecord(value)) return null;
   if (value.cadenza !== PROTOCOL_VERSION || value.type !== "announce") return null;
   const serverId = typeof value.server_id === "string" ? value.server_id.trim() : "";
-  if (!serverId) return null;
+  if (!serverId || serverId.length > MAX_SERVER_ID_LENGTH) return null;
   const target = parseServerUrl(value.url);
   if (!target) return null;
   if (value.mode !== "local" && value.mode !== "public") return null;

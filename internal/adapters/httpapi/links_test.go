@@ -8,6 +8,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
+	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
 // links/resolve answers with or without credentials; only the owner's open
@@ -60,5 +61,38 @@ func TestLinkResolve(t *testing.T) {
 	}
 	if code, e := h.call(t, "GET", "/v1/links/resolve?url=hello", "", nil, nil); code != 400 || e.Kind != "invalid" {
 		t.Errorf("not a link: %d %+v", code, e)
+	}
+}
+
+// A /s link sent to the caller and waiting for their answer resolves as
+// pending, with the share to accept; to anyone else it is not found.
+func TestLinkResolvePendingShare(t *testing.T) {
+	h := newHarness(t)
+	ana, _ := h.Public(t)
+	h.Handle(t, ana, "ana")
+	_, baoTok := h.Person(t, "bao")
+	_, chiTok := h.Person(t, "chi")
+	_, actor := h.Session(t, h.Machine(t, "vm"), "s1")
+	file := h.UploadAs(t, actor, "a.png", media.TypePNG, []byte("pixels"))
+	out, err := h.Library.Show(ctx, actor, library.ShowInput{Title: "Plan", Summary: "x", RetryID: "r1",
+		Attachments: []library.AttachmentInput{{File: &file}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sent, err := h.Sharing.Send(ctx, ana, out.ThreadID, sharing.SendInput{To: "@bao"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var r spec.LinkResolution
+	h.mustCall(t, "GET", "/v1/links/resolve?url="+url.QueryEscape(sent.Link), baoTok, nil, &r)
+	var shared spec.SharedList
+	h.mustCall(t, "GET", "/v1/shared", baoTok, nil, &shared)
+	if r.State != spec.LinkPending || r.Title != "" || len(shared.Items) != 1 || r.ShareID != shared.Items[0].ID {
+		t.Fatalf("bao: %+v (shared %+v)", r, shared.Items)
+	}
+	r = spec.LinkResolution{}
+	h.mustCall(t, "GET", "/v1/links/resolve?url="+url.QueryEscape(sent.Link), chiTok, nil, &r)
+	if r.State != spec.LinkNotFound || r.ShareID != "" {
+		t.Fatalf("chi: %+v", r)
 	}
 }

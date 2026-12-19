@@ -15,7 +15,9 @@ func (s *Signin) localMode() bool { return s.d.Local != nil && s.d.Local() }
 func (s *Signin) passwordAccount(ctx context.Context, c Client, owner kernel.OwnerID) (*Account, error) {
 	if s.localMode() && !c.Loopback {
 		return nil, kernel.Forbidden("in Local mode the password works only on the server's own computer").
-			WithFix("connect this device instead: choose Connect this device and approve its code from a device you trust")
+			WithFix("sign in on the server's own computer (http://localhost), or connect from the phone app and approve its code " +
+				"in Settings on a signed-in device, or on the server with `cadenza-server device approve <code>` " +
+				"(Docker: `docker exec <container> cadenza-server device approve <code>`)")
 	}
 	acct, err := s.account(ctx, owner)
 	if err != nil {

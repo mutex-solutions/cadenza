@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { checkServerUrl } from "@cadenza/app-state";
 import { server, wire } from "../../test/discovery";
-import { MAX_ANNOUNCE_BYTES, MAX_NAME_LENGTH, PROTOCOL_VERSION, parseAnnounce } from "./protocol";
+import { MAX_ANNOUNCE_BYTES, MAX_NAME_LENGTH, MAX_SERVER_ID_LENGTH, MAX_URL_LENGTH, PROTOCOL_VERSION, parseAnnounce } from "./protocol";
 
 describe("protocol constants", () => {
   it("match the wire contract", () => {
@@ -67,6 +67,14 @@ describe("parseAnnounce", () => {
     expect(parseAnnounce(wire({ name: String.fromCodePoint(0x0000, 0x202e, 0x2066, 0x20) }))?.name).toBe("192.168.1.5:7380");
     expect(parseAnnounce(wire({ name: "A".repeat(200) }))?.name).toBe("A".repeat(MAX_NAME_LENGTH));
     expect(parseAnnounce(wire({ name: "😀".repeat(130) }))?.name).toBe("😀".repeat(MAX_NAME_LENGTH));
+  });
+
+  it("refuses server ids over 128 characters and addresses over 512", () => {
+    expect(parseAnnounce(wire({ server_id: "s".repeat(MAX_SERVER_ID_LENGTH) }))?.serverId).toHaveLength(MAX_SERVER_ID_LENGTH);
+    expect(parseAnnounce(wire({ server_id: "s".repeat(MAX_SERVER_ID_LENGTH + 1) }))).toBeNull();
+    const base = "http://192.168.1.5:7380/";
+    expect(parseAnnounce(wire({ url: base + "a".repeat(MAX_URL_LENGTH - base.length) }))).not.toBeNull();
+    expect(parseAnnounce(wire({ url: base + "a".repeat(MAX_URL_LENGTH - base.length + 1) }))).toBeNull();
   });
 
   it("accepts only http/https URLs on private, link-local or .local hosts with no userinfo", () => {
