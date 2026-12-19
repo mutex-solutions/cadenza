@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { codeComplete, normalizeCode } from "@cadenza/app-state";
-import type { Machine } from "@cadenza/app-transport/api";
+import { codeComplete, normalizeCode, sessionLabel, sessionLine } from "@cadenza/app-state";
+import type { Machine, Session } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
 import { MONO, useTheme } from "../../theme";
@@ -9,6 +9,7 @@ import { Button } from "../../ui/Button";
 import { Cell } from "../../ui/Cell";
 import { CellGroup } from "../../ui/CellGroup";
 import { Field } from "../../ui/Field";
+import { LinkButton } from "../../ui/LinkButton";
 import { Note } from "../../ui/Note";
 import { SectionLabel } from "../../ui/SectionLabel";
 import { Sheet } from "../../ui/Sheet";
@@ -37,6 +38,7 @@ export function MachinesSection(props: { title: string }) {
   const { client } = useApp();
   const { toast } = useShell();
   const [machines, setMachines] = useState<Machine[] | null>(null);
+  const [sessions, setSessions] = useState<Session[]>([]);
   const [loadError, setLoadError] = useState("");
   const [pairing, setPairing] = useState(false);
   const [code, setCode] = useState("");
@@ -52,6 +54,10 @@ export function MachinesSection(props: { title: string }) {
         setLoadError("");
       },
       (e: unknown) => setLoadError(errorText(e)),
+    );
+    client.call("sessions").then(
+      (r) => setSessions(r?.sessions ?? []),
+      () => undefined,
     );
   }, [client]);
   useEffect(load, [load]);
@@ -70,6 +76,17 @@ export function MachinesSection(props: { title: string }) {
       setError(errorText(e));
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function revoke(x: Session) {
+    setError("");
+    try {
+      await client.call("session-revoke", { params: { id: x.id } });
+      toast(`${sessionLabel(x)} can't read anything now`);
+      load();
+    } catch (e) {
+      setError(errorText(e));
     }
   }
 
@@ -104,6 +121,22 @@ export function MachinesSection(props: { title: string }) {
         })}
         <Cell icon="plus" tone="add" title="Pair a machine" onPress={() => setPairing(true)} testID="pair-machine" />
       </CellGroup>
+      {sessions.length ? (
+        <>
+          <SectionLabel>Agent sessions</SectionLabel>
+          <CellGroup testID="sessions">
+            {sessions.map((x) => (
+              <Cell
+                key={x.id}
+                title={sessionLabel(x)}
+                sub={`${x.machine} · ${sessionLine(x, now)}`}
+                right={<LinkButton label="Revoke" danger accessibilityLabel={`Revoke ${sessionLabel(x)}`} onPress={() => void revoke(x)} />}
+              />
+            ))}
+          </CellGroup>
+          {!pairing && error ? <Note tone="error">{error}</Note> : null}
+        </>
+      ) : null}
       <Sheet visible={pairing} title="Pair a machine" onClose={() => setPairing(false)} testID="pair-sheet">
         <Text style={[styles.hint, { color: colors.text2 }]}>
           On the machine, run <Text style={styles.mono}>cadenza login</Text>. Enter the code it shows.

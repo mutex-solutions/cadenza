@@ -1,5 +1,6 @@
 import * as Clipboard from "expo-clipboard";
 import { S } from "@cadenza/strings";
+import { isOwnArtifact } from "@cadenza/app-state";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { CellGroup } from "../../ui/CellGroup";
 import { Sheet } from "../../ui/Sheet";
@@ -12,12 +13,16 @@ export interface RowMenuActions {
   access: (item: LibraryItem) => void;
   /** Share (UP-11), where the source can share. */
   share?: (item: LibraryItem) => void;
+  /** Rename one of your uploads or canvases. */
+  rename?: (item: LibraryItem) => void;
+  /** Delete it, yours or an agent's, after a prompt. */
+  remove?: (item: LibraryItem) => void;
   toast: (text: string) => void;
 }
 
 /**
  * A row's menu (long-press, the mock's quick actions): Share, Who can read,
- * Star, Copy link, Copy id, each with its icon. A copy shared with you shows
+ * Star, Copy link, Copy id, Rename (yours), Delete, each with its icon. A copy shared with you shows
  * only Copy id: it is someone else's artifact.
  */
 export function RowMenuSheet(props: { item: LibraryItem | null; actions: RowMenuActions; onClose: () => void }) {
@@ -54,6 +59,12 @@ export function RowMenuSheet(props: { item: LibraryItem | null; actions: RowMenu
               void Clipboard.setStringAsync(`cadenza open ${x.id}`).then(() => props.actions.toast(S.toast.copied));
             })}
           />
+          {!shared && props.actions.rename && isOwnArtifact(x) ? (
+            <SheetItem icon="pen" testID="row-rename" label="Rename" onPress={run(() => props.actions.rename?.(x))} />
+          ) : null}
+          {!shared && props.actions.remove ? (
+            <SheetItem icon="x" danger testID="row-delete" label="Delete" onPress={run(() => props.actions.remove?.(x))} />
+          ) : null}
         </CellGroup>
       ) : null}
     </Sheet>

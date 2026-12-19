@@ -48,7 +48,7 @@ export function shellOf(
   const sources = {
     list,
     conns,
-    library: { subscribe: () => () => undefined, getState: () => libState },
+    library: { subscribe: () => () => undefined, getState: () => libState, reload: jest.fn(async (_id?: string) => undefined) },
     add: jest.fn(async () => list[0]),
     rename: jest.fn(async (_id: string, _name: string) => undefined),
     remove: jest.fn(async (_id: string) => undefined),
