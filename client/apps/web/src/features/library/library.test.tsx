@@ -7,6 +7,7 @@ import { libItem, libPage, makeServices, renderWith } from "../../app/test/helpe
 const routes = {
   "GET /v1/library": () => libPage([libItem("t1", { title: "Checkout redesign", needs_you: true, open_questions: 1 }), libItem("t2")]),
   "POST /v1/artifacts/t1/star": () => ({ body: {} }),
+  "GET /v1/shared": () => ({ body: { items: [] } }),
 };
 
 function queries(f: ReturnType<typeof makeServices>["f"]) {
@@ -21,6 +22,20 @@ describe("full-page library", () => {
     renderWith(<LibraryPage />, services);
     expect(await screen.findByRole("link", { name: /^Checkout redesign/ })).toBeTruthy();
     expect(screen.getByRole("link", { name: /^Artifact t2/ })).toBeTruthy();
+  });
+
+  it("shows a share request above the artifacts, with who sent it and the answers", async () => {
+    const from = { id: "o_alex", handle: "alex", name: "Alex Le", server: "c.test" };
+    const { services } = makeServices({
+      ...routes,
+      "GET /v1/shared": () => ({ body: { items: [{ id: "c1", from, state: "request", kind: "post", created_at: 0, updated_at: 0 }] } }),
+    });
+    renderWith(<LibraryPage />, services);
+    expect(await screen.findByText(/Alex Le wants to share a post/)).toBeTruthy();
+    expect(screen.getByText("@alex on c.test")).toBeTruthy();
+    for (const name of ["Accept this time", "Always accept", "Decline", "Block and report"]) {
+      expect(screen.getByRole("button", { name })).toBeTruthy();
+    }
   });
 
   it("asks the server again when you search or press a chip", async () => {

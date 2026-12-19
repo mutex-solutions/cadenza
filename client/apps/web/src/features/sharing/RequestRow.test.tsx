@@ -16,7 +16,7 @@ describe("RequestRow", () => {
     fireEvent.click(screen.getByRole("button", { name: "Show title" }));
     expect(await screen.findByText(/“Roadmap”/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Always accept" }));
-    await waitFor(() => expect(answered).toHaveBeenCalled());
+    await waitFor(() => expect(answered).toHaveBeenCalledWith(expect.objectContaining({ title: "Roadmap" }), "always"));
     expect(f.of("POST", "/v1/shared/c1/decide")[0]?.body).toEqual({ decision: "always" });
   });
   it("warns when the sender looks like a contact", () => {
