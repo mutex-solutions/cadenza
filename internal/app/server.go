@@ -170,7 +170,18 @@ func (s *Server) secure(next http.Handler, public func() bool) http.Handler {
 // Turnstile when it is configured and the server is public; the policy
 // itself is the web app's (webapp.ContentSecurityPolicy).
 func (s *Server) contentSecurityPolicy(public bool) string {
-	return webapp.ContentSecurityPolicy(s.cfg.storageOrigins(), public && s.cfg.Accounts.TurnstileSiteKey != "")
+	return webapp.ContentSecurityPolicy(s.cfg.appOrigins(), public && s.cfg.Accounts.TurnstileSiteKey != "")
+}
+
+// appOrigins are the origins the web app may call and load from: object
+// storage, and with CADENZA_WEB_SOURCES every other server it can add
+// (https anywhere, plain http only on this computer, as Add a server allows).
+func (c Config) appOrigins() []string {
+	origins := c.storageOrigins()
+	if c.WebSources {
+		origins = append(origins, "https:", "http://localhost:*", "http://127.0.0.1:*")
+	}
+	return origins
 }
 
 // Handler is the server's HTTP handler (for tests).

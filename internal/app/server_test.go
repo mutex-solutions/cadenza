@@ -136,6 +136,18 @@ func TestCSPAllowsObjectStorage(t *testing.T) {
 	}
 }
 
+// With web sources on, the web app reaches the other servers it adds: https
+// anywhere, http only on this computer. Off, it reaches only itself.
+func TestCSPAllowsWebSources(t *testing.T) {
+	on := (&Server{cfg: Config{WebSources: true}}).contentSecurityPolicy(false)
+	if !strings.Contains(on, "connect-src 'self' https: http://localhost:* http://127.0.0.1:*;") {
+		t.Fatalf("csp with web sources %q", on)
+	}
+	if off := (&Server{cfg: Config{}}).contentSecurityPolicy(false); strings.Contains(off, "https:") {
+		t.Fatalf("csp without web sources %q", off)
+	}
+}
+
 func TestRunStopsOnCancel(t *testing.T) {
 	s := newServer(t)
 	s.cfg.Addr = "127.0.0.1:0"

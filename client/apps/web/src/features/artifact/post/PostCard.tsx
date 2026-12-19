@@ -4,6 +4,7 @@ import type { PostView, ReplyView } from "@cadenza/app-transport/api";
 import { renderPost, type Marker, type PostViewer } from "@cadenza/viewer";
 import { useServices } from "../../../app/services.tsx";
 import { Html } from "./Html.tsx";
+import { inlineNames, placeInlineFiles } from "./inlineFiles.ts";
 import { ReplyItem } from "./ReplyItem.tsx";
 
 /**
@@ -31,6 +32,10 @@ export function PostCard({
 }) {
   const { resolveFile } = useServices();
   const box = useRef<HTMLDivElement>(null);
+  const summary = useRef<HTMLDivElement>(null);
+  // Files the text shows in place aren't drawn again below it.
+  const inline = inlineNames(post.summary_html ?? "");
+  const shown = post.attachments.filter((a) => !(a.file && inline.has(a.file.name)));
   const viewer = useRef<PostViewer | null>(null);
   const markers = markersFor(replies);
   const markerKey = markers.map((m) => m.id).join(",");
@@ -38,7 +43,7 @@ export function PostCard({
   useEffect(() => {
     const el = box.current;
     if (!el) return;
-    const v = renderPost(el, post.attachments, {
+    const v = renderPost(el, shown, {
       resolveFile,
       onMarkerClick: (id) => document.getElementById(`reply-${id}`)?.scrollIntoView({ behavior: "smooth", block: "center" }),
     });
@@ -50,6 +55,13 @@ export function PostCard({
       v.destroy();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- posts are final (plan D5): the attachments never change for an id
+  }, [post.id]);
+
+  useEffect(() => {
+    const el = summary.current;
+    const files = post.attachments.flatMap((a) => (a.file ? [a.file] : []));
+    if (el && inline.size) void placeInlineFiles(el, files, resolveFile);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per post: the html and files don't change
   }, [post.id]);
 
   useEffect(() => {
@@ -66,7 +78,11 @@ export function PostCard({
         </div>
         <h2 id={`post-title-${post.id}`}>{post.title}</h2>
       </div>
-      {post.summary_html && <Html className="post-summary" html={post.summary_html} />}
+      {post.summary_html && (
+        <div ref={summary}>
+          <Html className="post-summary" html={post.summary_html} />
+        </div>
+      )}
       <div className="post-body" ref={box} />
       {replies.length > 0 && (
         <div className="post-replies" aria-label="Your replies on this post">

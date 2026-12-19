@@ -10,6 +10,7 @@ import { SessionHead } from "./SessionHead.tsx";
 import { useDrafts } from "./useDrafts.ts";
 import { useListKeys } from "./useListKeys.ts";
 import { useMachineName, useSections } from "./useLibrary.ts";
+import { machineState, useMachineStates } from "./useMachineStates.ts";
 
 export interface LibraryListProps {
   state: LibraryState;
@@ -47,6 +48,7 @@ function useFolded(): [Set<string>, (key: string) => void] {
 /** The library's headings and rows, for the full page and the sidebar alike. */
 export function LibraryList({ state, compact, currentId }: LibraryListProps) {
   const { library } = useServices();
+  const seen = useMachineStates();
   const { sections, rows } = useSections(state);
   const machineName = useMachineName(state);
   const list = useRef<HTMLDivElement>(null);
@@ -135,7 +137,15 @@ export function LibraryList({ state, compact, currentId }: LibraryListProps) {
                 </>
               ) : (
                 <button type="button" className="fold" aria-expanded={!folded.has(sec.key)} onClick={() => toggleFold(sec.key)}>
+                  {sec.kind.startsWith("m:") && seen.size > 0 && (
+                    <i className={`mdot${machineState(seen.get(sec.kind.slice(2))).online ? " on" : ""}`} aria-hidden="true" />
+                  )}
                   {sec.title}
+                  {sec.kind.startsWith("m:") && seen.size > 0 && (
+                    <span className={`note mstate${machineState(seen.get(sec.kind.slice(2))).online ? " on" : ""}`}>
+                      {machineState(seen.get(sec.kind.slice(2))).text}
+                    </span>
+                  )}
                   {sec.note && <span className="note">{sec.note}</span>}
                 </button>
               )}

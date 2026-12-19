@@ -1,3 +1,4 @@
+import { Icon } from "@cadenza/ui-web";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import "./ui.css";
 
@@ -71,7 +72,7 @@ export function Menu({ label, items, text = "⋯" }: { label: string; items: Men
         aria-controls={open ? id : undefined}
         onClick={() => setOpen(!open)}
       >
-        {text}
+        {text === "⋯" ? <Icon name="more" size={20} /> : text}
       </button>
       {open && (
         <div className="cz-menu" role="menu" id={id} aria-label={label} ref={list} onKeyDown={onKey} tabIndex={-1}>

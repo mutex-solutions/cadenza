@@ -2,7 +2,7 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncE
 import { agentLabel, artifactCrumbs, artifactMeta, isOwnArtifact, ruleLabel } from "@cadenza/app-state";
 import type { KeyId } from "@cadenza/keys";
 import { ApiError } from "@cadenza/app-transport";
-import { ErrorText } from "@cadenza/ui-web";
+import { ErrorText, Icon } from "@cadenza/ui-web";
 import { requestedAction, type ArtifactAction } from "../../app/actions.ts";
 import { useKeys, type KeyHandlers } from "../../app/keys.tsx";
 import { Link, navigate, PathBase, useSearch } from "../../app/router.tsx";
@@ -180,7 +180,7 @@ export default function ArtifactPage({ id }: { id: string }) {
           {t.title}
         </h1>
         <div className="cz-tempo">
-          {artifactMeta({ ...t, template: listed?.template })}
+          {artifactMeta({ ...t, template: listed?.template, files: listed?.files })}
           {own && t.kind === "canvas" && (
             <button type="button" className="cz-link" onClick={() => navigate(base + editPath(id))}>
               Edit
@@ -195,7 +195,11 @@ export default function ArtifactPage({ id }: { id: string }) {
         )}
         {access.access && (own || access.access.rule !== "follow") && (
           <button type="button" className="cz-access-line" onClick={() => setDialog("who")}>
-            Readable by <b>{accessText}</b>
+            <Icon name="lock" size={16} />
+            <span>
+              Readable by <b>{accessText}</b>
+            </span>
+            <Icon name="chev" size={16} />
           </button>
         )}
         {access.error ? <ErrorText error={access.error} onRetry={() => void access.reload()} /> : null}
@@ -208,7 +212,7 @@ export default function ArtifactPage({ id }: { id: string }) {
           </div>
         )}
         <OpenInCadenza origin={source?.url} path={artifactPath(id)} />
-        <RoundTabs posts={view.posts} round={round} onRound={setRound} />
+        {t.kind !== "canvas" && <RoundTabs posts={view.posts} round={round} onRound={setRound} />}
         <RequestCards view={view} access={access} agent={agent} keys={!dialog} notify={notify} />
         <ArtifactBody title={t.title} posts={view.posts} replies={view.replies} round={round} onRound={setRound} keys={!dialog} />
       </div>
