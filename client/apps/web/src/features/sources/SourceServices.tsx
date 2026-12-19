@@ -20,6 +20,7 @@ export function SourceServices({ scope, children }: { scope: SourceScope; childr
   const services = useMemo<Services>(
     () => ({
       ...home,
+      home,
       client: scope.client,
       source: scope.source,
       sync: scope.sync,

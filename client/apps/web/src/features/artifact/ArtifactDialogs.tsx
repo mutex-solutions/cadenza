@@ -5,6 +5,7 @@ import { useServices } from "../../app/services.tsx";
 import { DeleteDialog } from "./DeleteDialog.tsx";
 import { ExportDialog } from "./fileshare/ExportDialog.tsx";
 import type { DialogName } from "./menuItems.ts";
+import { SaveCopyDialog } from "./fileshare/SaveCopyDialog.tsx";
 import type { Notify } from "./notify.ts";
 import { artifactPath } from "./paths.ts";
 import { RenameDialog } from "./RenameDialog.tsx";
@@ -45,6 +46,8 @@ export function ArtifactDialogs({
           onChanged={() => void access.reload()}
         />
       ) : null;
+    case "save-copy":
+      return <SaveCopyDialog id={id} title={thread.title} onClose={onClose} />;
     case "export":
       return (
         <ExportDialog

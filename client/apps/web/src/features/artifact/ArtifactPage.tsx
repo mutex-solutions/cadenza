@@ -87,7 +87,7 @@ export default function ArtifactPage({ id }: { id: string }) {
   const own = !!t && isOwnArtifact(t);
   const accessText = access.access && ruleLabel(access.access, access.level, access.names);
   const menu = artifactMenu(
-    { own, kind: t?.kind, unpublished: t?.unpublished, access: accessText, id, starred: listed?.starred },
+    { own, kind: t?.kind, unpublished: t?.unpublished, access: accessText, id, starred: listed?.starred, elsewhere: !!source },
     {
       open: setDialog,
       toggleStar: () => {

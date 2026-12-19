@@ -38,6 +38,8 @@ export interface Services {
   sources: SourceRegistry;
   source?: Source;
   homeLibrary: LibraryStore;
+  /** On another source's screens: this server's own services (Save a copy goes there). */
+  home?: Services;
 }
 
 export interface ServiceOptions {

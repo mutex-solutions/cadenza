@@ -1,7 +1,7 @@
 import type { MenuItem } from "./ui/Menu.tsx";
 
 /** The dialogs the artifact ⋯ menu opens. */
-export type DialogName = "comment" | "share" | "who" | "rename" | "delete" | "export";
+export type DialogName = "comment" | "share" | "who" | "rename" | "delete" | "export" | "save-copy";
 
 export interface MenuState {
   /** Your own upload or canvas. */
@@ -13,6 +13,8 @@ export interface MenuState {
   /** The "Who can read this" line, e.g. "Only you". */
   access?: string;
   id: string;
+  /** It lives on another source: Save a copy brings a frozen copy home. */
+  elsewhere?: boolean;
 }
 
 export interface MenuActions {
@@ -40,6 +42,7 @@ export function artifactMenu(s: MenuState, a: MenuActions): MenuItem[] {
       hint: "*",
       onSelect: a.toggleStar,
     },
+    !!s.elsewhere && { label: "Save a copy", sub: "A frozen copy you own", hint: "v", onSelect: () => a.open("save-copy") },
     { label: "Export as a file", sub: "One signed .cadenza file to send any way", hint: "x", onSelect: () => a.open("export") },
     { label: "Copy id for agents", sub: `cadenza open ${s.id}`, hint: "i", onSelect: a.copyId },
     s.own && { label: "Rename", hint: "r", onSelect: () => a.open("rename") },
