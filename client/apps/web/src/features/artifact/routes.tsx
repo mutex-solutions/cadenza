@@ -27,9 +27,9 @@ const NewCanvasScreen = lazy(() =>
 export const artifactRoutes: FeatureRoutes = {
   routes: [
     { name: "artifact", pattern: "/a/:id", frame: "sidebar", component: ArtifactScreen },
-    { name: "edit", pattern: "/a/:id/edit", frame: "sidebar", component: EditScreen },
-    { name: "new-canvas", pattern: "/new", frame: "sidebar", component: NewCanvasScreen },
-    { name: "new-canvas-draft", pattern: "/new/:draft", frame: "sidebar", component: NewCanvasScreen },
+    { name: "edit", pattern: "/a/:id/edit", frame: "page", component: EditScreen },
+    { name: "new-canvas", pattern: "/new", frame: "page", component: NewCanvasScreen },
+    { name: "new-canvas-draft", pattern: "/new/:draft", frame: "page", component: NewCanvasScreen },
   ],
   redirects: [{ from: "/t/:id", to: "/a/:id" }],
 };

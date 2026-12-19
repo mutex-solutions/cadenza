@@ -328,7 +328,7 @@ describe("shell", () => {
     renderWith(<App />, services);
     expect(await screen.findByRole("heading", { level: 1, name: /Library/ })).toBeTruthy();
     await waitFor(() => expect(document.title).toBe("(1) Library · Cadenza"));
-    expect(screen.getByText("Cadenza · a product of Mutex Solutions")).toBeTruthy();
+    expect(screen.queryByText("Cadenza · a product of Mutex Solutions")).toBeNull();
   });
 
   it("names the open artifact or page in the tab title", async () => {

@@ -79,17 +79,19 @@ export function AskCard({ q, agent, keys, notify }: { q: QuestionView; agent: st
             ))}
           </div>
         )}
-        <textarea
-          className="cz-field"
-          rows={1}
-          aria-label={choices.length ? "Add a note (optional)" : "Your answer"}
-          placeholder={choices.length ? "Add a note (optional)" : "Your answer"}
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && canSend) void send.run();
-          }}
-        />
+        {(choices.length === 0 || choice !== null || note !== "") && (
+          <textarea
+            className="cz-field"
+            rows={1}
+            aria-label={choices.length ? "Add a note (optional)" : "Your answer"}
+            placeholder={choices.length ? "Add a note (optional)" : "Your answer"}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && canSend) void send.run();
+            }}
+          />
+        )}
         <div className="cz-send">
           <span className="cz-muted">{choices.length ? "Optional" : ""}</span>
           <button type="submit" className="cz-btn primary" disabled={!canSend || send.busy}>

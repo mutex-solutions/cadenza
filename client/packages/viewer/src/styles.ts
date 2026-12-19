@@ -16,7 +16,7 @@ const CSS = `
 @supports not (container-type:inline-size){@media (max-width:719px){.cz-nav{display:flex}.cz-track{flex-direction:row;overflow-x:auto;scroll-snap-type:x mandatory;gap:16px}.cz-attachment{flex:0 0 100%;scroll-snap-align:start}}}
 .cz-post[data-count="1"] .cz-nav{display:none}
 .cz-slot{margin:0 0 18px;position:relative}
-.cz-slot>h3{font-size:13px;font-weight:600;color:var(--_muted);margin:0 0 6px;display:flex;align-items:center;gap:6px}
+.cz-slot>h3{font-size:13px;font-weight:600;color:var(--_muted);margin:0 0 6px;display:flex;align-items:center;gap:6px}.cz-attachment{counter-reset:cz-slot}.cz-slot{counter-increment:cz-slot}.cz-slot>h3::before{content:counter(cz-slot,upper-alpha);display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 4px;border-radius:4px;background:var(--_surface);box-shadow:inset 0 0 0 1px var(--_line);font:600 11px/1 var(--_mono);color:var(--_text)}
 .cz-md>:first-child{margin-top:0}.cz-md>:last-child{margin-bottom:0}
 .cz-md a,.cz-links a{color:var(--_accent)}
 .cz-md pre,.cz-md code{font-family:var(--_mono);font-size:.9em}
