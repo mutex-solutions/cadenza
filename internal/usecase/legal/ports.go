@@ -30,3 +30,9 @@ type Repo interface {
 	// AcceptedTerms is the latest version subject accepted and when; "" if none.
 	AcceptedTerms(ctx context.Context, subject string) (version string, at time.Time, err error)
 }
+
+// Notifier tells the owner and admins that a report arrived (by email). It
+// is nil when the server has no way to send.
+type Notifier interface {
+	ReportReceived(ctx context.Context, r Report) error
+}

@@ -10,6 +10,7 @@ part (`store.go`, `repositories.go`, `blobs.go`, `push.go`, `mail.go`, `signin.g
 | `blob/diskblob`, `blob/s3` | File storage on disk (trial mode, with signed links) or S3 |
 | `push/webpush`, `push/expopush`, `push/fcm` | Push providers |
 | `mail/smtpmail` | Email over SMTP |
+| `mail/reportmail` | Emails the owner and admins when a report arrives (`legal.Notifier`) |
 | `hostclient` | Calls share hosts' `incoming-*` API with a host key, on public addresses only (`internal/pkg/safedial`) |
 | `oidc`, `webauthn` | SSO and passkeys for signing in |
 | `markdown` | Markdown rendering |

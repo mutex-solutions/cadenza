@@ -20,7 +20,7 @@ var ProviderSet = wire.NewSet(
 	Clock,
 	NewBlobs, BlobStore,
 	NewPush,
-	NewMailer,
+	NewMailer, ReportNotifier,
 	NewSSO, NewPasskeys,
 	FileSigningKey,
 	markdown.New,

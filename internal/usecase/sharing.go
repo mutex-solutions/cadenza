@@ -41,9 +41,11 @@ func NewNotify(p NotifyPorts) *notify.Service {
 		RelayServer: p.Push.RelayServer, SignIns: p.Access})
 }
 
-// NewLegal builds reports, takedowns and the terms people accept.
-func NewLegal(ctx context.Context, s Settings, repo legal.Repo, clock kernel.Clock, log *slog.Logger) (*legal.Service, error) {
-	return legal.NewService(ctx, legal.Deps{Store: repo, Clock: clock, Log: log, Hosts: s.Hosts, TermsVersion: s.TermsVersion})
+// NewLegal builds reports, takedowns and the terms people accept. notify is
+// nil when the server can't send email.
+func NewLegal(ctx context.Context, s Settings, repo legal.Repo, notify legal.Notifier, clock kernel.Clock, log *slog.Logger) (*legal.Service, error) {
+	return legal.NewService(ctx, legal.Deps{Store: repo, Clock: clock, Log: log, Hosts: s.Hosts, TermsVersion: s.TermsVersion,
+		Notify: notify})
 }
 
 // FileSharePorts are what .cadenza files are built from.

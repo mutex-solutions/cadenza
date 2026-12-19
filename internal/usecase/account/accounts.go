@@ -107,6 +107,22 @@ func (s *Service) Accounts(ctx context.Context) (List, error) {
 	return out, nil
 }
 
+// AdminEmails are the verified addresses of the owner and the admins who are
+// not suspended: who hears about reports.
+func (s *Service) AdminEmails(ctx context.Context) ([]string, error) {
+	all, err := s.d.Store.ListAccounts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, a := range all {
+		if a.Admin() && !a.Suspended() && a.Email != "" {
+			out = append(out, a.Email)
+		}
+	}
+	return out, nil
+}
+
 // SetRole makes another account an admin or a member. The owner's role never
 // changes, and nobody changes their own.
 func (s *Service) SetRole(ctx context.Context, actor kernel.OwnerID, id kernel.OwnerID, role string) error {
