@@ -162,6 +162,7 @@ describe("the canvas editor", () => {
       "POST /v1/drafts": () => ({ body: { id: "d_2", updated_at: 1 } }),
       "DELETE /v1/drafts/d_2": ok,
     });
+    const toast = vi.spyOn(services.toaster, "show");
     renderWith(<CanvasEditor id="t1" />, services);
     expect(await screen.findByDisplayValue("# Rules")).toBeTruthy();
     expect((screen.getByRole("textbox", { name: "Title" }) as HTMLInputElement).value).toBe("Copy rules");
@@ -170,6 +171,7 @@ describe("the canvas editor", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Discard draft" }));
     await waitFor(() => expect(f.of("DELETE", "/v1/drafts/d_2")).toHaveLength(1));
     await waitFor(() => expect(location.pathname).toBe("/a/t1"));
+    expect(toast).toHaveBeenCalledWith("Draft discarded");
   });
 
   it("picks up your saved draft of a canvas", async () => {

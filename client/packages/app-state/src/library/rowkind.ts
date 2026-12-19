@@ -3,29 +3,8 @@
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { agentLabel, fileSize } from "../format.ts";
 
-/** Fields the server adds to library items for the row; all optional until every server sends them. */
-interface RowExtras {
-  /** Template id of the latest post: "ui-change", "options"… */
-  template?: string;
-  /** Uploads: how many files, the first one's extension and type, total bytes, and e.g. "12 pages". */
-  files?: { count: number; ext: string; type: string; size: number; meta?: string };
-  /** Canvases: the published version, 0 while unpublished. */
-  canvas_version?: number;
-  /** Who can read it, for your own rows. */
-  access?: { mode: "only_you" | "level" | "all" | "machine" | "creator"; machine?: string; grants: number; first_grant?: string };
-  /** It has a public link or a copy on a share host. */
-  public?: boolean;
-  /** An agent published a copy. */
-  published_by?: { agent: string; at: number };
-  /** A small image of an image upload. */
-  thumb_url?: string;
-  /** The agent asking to read it, or to publish it. */
-  wants_read?: string;
-  wants_publish?: string;
-}
-
-/** A library item with the row fields. */
-export type RowItem = LibraryItem & RowExtras;
+/** A library item with the row fields the server sends (#234): template, files, canvas_version, access, public… */
+export type RowItem = LibraryItem;
 
 /** Template ids as the row names them (the mock's wording). */
 const TEMPLATE_LABELS: Record<string, string> = {

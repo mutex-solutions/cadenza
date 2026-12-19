@@ -1,4 +1,5 @@
 import { createContext, useContext, useSyncExternalStore } from "react";
+import { goneLine } from "./gone.ts";
 import { browserImageConverter, LibraryStore, type Source, type ImageConverter } from "@cadenza/app-state";
 import {
   createClient,
@@ -77,6 +78,9 @@ export function createServices(o: ServiceOptions = {}): Services {
     pollMs: o.pollMs,
     onEvent: (e) => {
       library.changed();
+      // The mock's "Mai Tran took back …": a copy in Shared with you went away (W-122).
+      const gone = goneLine(e.kind);
+      if (gone) toaster.show(gone);
       for (const f of changeListeners) f(e);
     },
   });

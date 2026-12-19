@@ -90,4 +90,5 @@ const (
 	EventShareRequested = "share.requested" // someone new sent something: it never pushes (R62)
 	EventShareDecided   = "share.decided"   // the owner answered a share request or undid it
 	EventPublishDecided = "publish.decided" // the owner answered it
+	EventCopyTakenBack  = "copy.taken_back" // the sender took back a copy the person had in Shared with you
 )

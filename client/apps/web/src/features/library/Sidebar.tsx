@@ -2,7 +2,7 @@ import { S } from "@cadenza/strings";
 import { Icon } from "@cadenza/ui-web";
 import { sidebarPref } from "../../app/prefs.ts";
 import { Link } from "../../app/router.tsx";
-import { AddMenu } from "../artifact/AddMenu.tsx";
+import { LazyAddMenu as AddMenu } from "../artifact/LazyAddMenu.tsx";
 import { FilterLine } from "./FilterLine.tsx";
 import { GroupByMenu } from "./GroupByMenu.tsx";
 import { LibraryList } from "./LibraryList.tsx";

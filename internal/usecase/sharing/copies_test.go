@@ -47,6 +47,9 @@ func TestCopyUpdateSyncRemove(t *testing.T) {
 	if left := f.shared(t, f.bao); len(left) != 0 {
 		t.Fatalf("taken back %+v", left)
 	}
+	if !hasEvent(t, f, f.bao, sharingdomain.EventCopyTakenBack) {
+		t.Fatal("the person isn't told the copy was taken back")
+	}
 	_, err = f.Sharing.UpdateCopy(ctx, f.ana, sent.ID)
 	wantKind(t, err, kernel.KindConflict, "updating a removed copy")
 	_, err = f.Sharing.UpdateCopy(ctx, f.bao, sent.ID)
@@ -54,4 +57,16 @@ func TestCopyUpdateSyncRemove(t *testing.T) {
 	if _, err := f.Library.ThreadView(ctx, f.ana, f.artifact); err != nil {
 		t.Fatalf("the original: %v", err)
 	}
+}
+
+func hasEvent(t *testing.T, f *fixture, who kernel.OwnerID, kind string) bool {
+	t.Helper()
+	evs, err := f.Store.Events().ListEvents(ctx, who, 0, 100)
+	must(t, err)
+	for _, e := range evs {
+		if e.Kind == kind {
+			return true
+		}
+	}
+	return false
 }

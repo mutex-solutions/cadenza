@@ -63,6 +63,9 @@ func (s *Service) update(ctx context.Context, sent *sharingdomain.Sent) error {
 		if err := r.UpdateSent(ctx, sent); err != nil {
 			return err
 		}
+		if err := s.tellTakenBack(ctx, r, rec, sent, now); err != nil {
+			return err
+		}
 		return rec.add(ctx, sent.Owner, sharingdomain.EventCopyChanged, sent.ArtifactID, sent.ID, now)
 	})
 }
@@ -156,6 +159,26 @@ func (s *Service) remove(ctx context.Context, sent *sharingdomain.Sent) error {
 		}
 		return rec.add(ctx, sent.Owner, sharingdomain.EventCopyChanged, sent.ArtifactID, sent.ID, now)
 	})
+}
+
+// tellTakenBack lets a person on this server know a copy they had in
+// Shared with you was taken back (the mock's "Mai Tran took back …"); a
+// pending request just disappears, as it was never theirs to see.
+func (s *Service) tellTakenBack(ctx context.Context, r Repo, rec *recorder, sent *sharingdomain.Sent, now time.Time) error {
+	if sent.Recipient == "" || sent.CopyID == "" {
+		return nil
+	}
+	got, err := r.GetRecipient(ctx, sent.CopyID, sent.Recipient)
+	if kernel.Is(err, kernel.KindNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if got.State != sharingdomain.ShareAccepted {
+		return nil
+	}
+	return rec.add(ctx, sent.Recipient, sharingdomain.EventCopyTakenBack, "", sent.CopyID, now)
 }
 
 // removeRemote removes the copy on its host; one the host no longer has
