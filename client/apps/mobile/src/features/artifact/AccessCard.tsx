@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
-import { agentLabel, timeAgo } from "@cadenza/app-state";
+import { agentLabel, repoName, timeAgo } from "@cadenza/app-state";
 import type { AccessRequest, Session } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
@@ -65,7 +65,7 @@ export function AccessCard(props: { req: AccessRequest; session?: Session; onDon
       </Text>
       {session?.repo ? (
         <Text style={[reqStyle.small, { color: colors.muted }]}>
-          session {session.id.slice(0, 4)} · {session.repo}
+          session {session.id.replace(/^s_/, "").slice(0, 4)} · {repoName(session.repo)}
         </Text>
       ) : null}
       <Text style={[reqStyle.small, { color: colors.muted }]}>It can&apos;t see the name or contents until you allow.</Text>

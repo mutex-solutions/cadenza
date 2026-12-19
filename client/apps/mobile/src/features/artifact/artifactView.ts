@@ -1,4 +1,4 @@
-import { agentLabel, repoName, rowWhat, type RowItem } from "@cadenza/app-state";
+import { agentLabel, isOwnArtifact, repoName, rowWhat, type RowItem } from "@cadenza/app-state";
 import type { PostView, ReplyView, ThreadSummary } from "@cadenza/app-transport/api";
 import type { HostMarker } from "../../lib/bridge";
 
@@ -7,6 +7,8 @@ import type { HostMarker } from "../../lib/bridge";
  * repo with the session's short id when the library row says them.
  */
 export function crumbs(t: ThreadSummary, sourceName?: string, row?: RowItem): string[] {
+  // Your own uploads and canvases sit under Yours, as in the library.
+  if (isOwnArtifact(t)) return [sourceName, "Yours"].filter((x): x is string => !!x);
   const repo = row?.repo ? `${repoName(row.repo)}${row.session_id ? ` ${row.session_id.replace(/^s_/, "").slice(0, 4)}` : ""}` : "";
   return [sourceName, t.machine, agentLabel(t.agent), repo].filter((x): x is string => !!x);
 }

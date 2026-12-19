@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
-import { agentLabel, timeAgo } from "@cadenza/app-state";
+import { agentLabel, repoName, timeAgo } from "@cadenza/app-state";
 import type { PublishRequest, Session } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
@@ -62,7 +62,7 @@ export function PublishCard(props: { req: PublishRequest; session?: Session; onD
       </Text>
       {session?.repo ? (
         <Text style={[reqStyle.small, { color: colors.muted }]}>
-          session {session.id.slice(0, 4)} · {session.repo}
+          session {session.id.replace(/^s_/, "").slice(0, 4)} · {repoName(session.repo)}
         </Text>
       ) : null}
       <Text style={[reqStyle.small, { color: colors.muted }]}>

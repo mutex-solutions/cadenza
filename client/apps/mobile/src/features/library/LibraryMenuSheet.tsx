@@ -156,7 +156,7 @@ const styles = StyleSheet.create({
   appear: { paddingVertical: 12, paddingHorizontal: 16, gap: 10 },
   appearHead: { flexDirection: "row", alignItems: "center", gap: 12 },
   appearText: { fontFamily: MONO, fontSize: 16 },
-  appearSeg: { alignSelf: "flex-end" },
+  appearSeg: { alignSelf: "stretch" },
   sw: { flexDirection: "row", width: 52, height: 14, borderRadius: 4, overflow: "hidden" },
   swi: { flex: 1 },
   dot: { width: 14, height: 14, borderRadius: 7, borderWidth: 3 },

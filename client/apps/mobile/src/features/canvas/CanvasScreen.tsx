@@ -320,12 +320,12 @@ const styles = StyleSheet.create({
   edbar: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 2,
+    justifyContent: "space-between",
     paddingTop: 8,
-    paddingHorizontal: 10,
+    paddingHorizontal: 4,
     borderTopWidth: StyleSheet.hairlineWidth,
   },
-  tb: { minWidth: 40, height: 40, alignItems: "center", justifyContent: "center", borderRadius: 10 },
-  tbText: { fontFamily: MONO, fontSize: 16, fontWeight: "700" },
-  attach: { flexDirection: "row", gap: 4, paddingHorizontal: 8, flexShrink: 0 },
+  tb: { flexShrink: 1, minWidth: 30, height: 40, paddingHorizontal: 2, alignItems: "center", justifyContent: "center", borderRadius: 10 },
+  tbText: { fontFamily: MONO, fontSize: 15, fontWeight: "700" },
+  attach: { flexDirection: "row", gap: 3, paddingHorizontal: 6, flexShrink: 0 },
 });
