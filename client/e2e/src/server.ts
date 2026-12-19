@@ -16,8 +16,12 @@ export interface RunningServer {
 
 const startTimeoutMs = 15_000;
 
-/** Starts a server in Local mode on SQLite in a fresh temp folder and waits until it is healthy. */
-export async function startServer(): Promise<RunningServer> {
+/**
+ * Starts a server in Local mode on SQLite in a fresh temp folder and waits
+ * until it is healthy. env adds or overrides settings; a value of "" unsets
+ * one (CADENZA_MODE: "" leaves the mode switchable).
+ */
+export async function startServer(env: Record<string, string> = {}): Promise<RunningServer> {
   const dir = await mkdtemp(join(scratchDir, "server-"));
   const port = await freePort();
   const url = `http://127.0.0.1:${port}`;
@@ -32,6 +36,7 @@ export async function startServer(): Promise<RunningServer> {
       // Share hosts in these tests are other servers on this computer.
       CADENZA_SHARE_HOSTS_LOOPBACK: "1",
       CADENZA_LOG_LEVEL: "warn",
+      ...env,
     },
     stdio: ["ignore", "pipe", "pipe"],
   });

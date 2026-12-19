@@ -4,6 +4,7 @@ import { signInOwner, sessionCookie, type Owner } from "./owner.ts";
 import { knownGaps, missing, type Screen } from "./screens.ts";
 import { seedScenario, type Seeded } from "./seed.ts";
 import { seedShareHost } from "./seed-share.ts";
+import { startPeopleServer } from "./seed-people.ts";
 import { startServer, type RunningServer } from "./server.ts";
 import { loadStack, stackMode, stackOwner, stackSeed, type Stack } from "./modes/stack.ts";
 
@@ -78,13 +79,32 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
 
 export { expect };
 
+/**
+ * The people cases' tests: their worker serves a Public-mode server where
+ * other people share with you (seed-people.ts) instead of the mock's
+ * Local-mode scenario. Not against a mode stack, which has no such people.
+ */
+export const peopleTest = test.extend<object, WorkerFixtures>({
+  cadenza: [
+    async ({}, use) => {
+      const people = await startPeopleServer();
+      try {
+        await use({ server: people.server, owner: people.owner, seed: people.seed });
+      } finally {
+        await people.stop();
+      }
+    },
+    { scope: "worker", timeout: 60_000 },
+  ],
+});
+
 type Body = Parameters<typeof test>[2];
 
 /**
  * One case of the test guide (design/test-guide.html). The title starts with
  * the case id; a case whose screens main does not have yet is test.fixme.
  */
-export function guideCase(id: string, title: string, needs: readonly Screen[], body: Body): void {
+export function guideCase(id: string, title: string, needs: readonly Screen[], body: Body, on: typeof test = test): void {
   const name = `${id}: ${title}`;
   const gaps = missing(needs);
   const annotation = [{ type: "case", description: id }];
@@ -92,8 +112,8 @@ export function guideCase(id: string, title: string, needs: readonly Screen[], b
   const gap = knownGaps[id];
   if (gap) annotation.push({ type: "gap", description: gap });
   const details = { tag: needs.map((s) => `@${s}`), annotation };
-  if (gaps.length > 0 || gap) test.fixme(name, details, body);
-  else test(name, details, body);
+  if (gaps.length > 0 || gap) on.fixme(name, details, body);
+  else on(name, details, body);
 }
 
 /** A case only a person or the native app can check; listed in the report with the reason. */

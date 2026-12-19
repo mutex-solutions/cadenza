@@ -1,4 +1,4 @@
-import { expect, guideCase, manualCase } from "../src/fixtures.ts";
+import { expect, guideCase, manualCase, peopleTest } from "../src/fixtures.ts";
 
 // Test guide group "People, sources and links" (design/test-guide.html).
 // People and links need a second server (the share host) in the scenario;
@@ -24,19 +24,26 @@ guideCase("pl-notify", "Someone shares with you", ["library", "people"], async (
   await expect(app.crumbs).toContainText("Pricing page draft");
 });
 
-guideCase("pl-consent", "Share request from someone new", ["library", "artifact", "people"], async ({ app, page }) => {
-  await app.gotoLibrary();
-  await app.row(/From Alex Le/).click();
-  await expect(app.artifact).not.toContainText("Launch checklist");
-  await app.button("Show title").click();
-  await expect(app.artifact).toContainText("Launch checklist");
-  await app.button("Decline").click();
-  await expect(app.toast(/Alex isn't told/)).toBeVisible();
-  await app.undo();
-  await app.button("Always accept").click();
-  await app.settings("people");
-  await expect(page.getByRole("listitem").filter({ hasText: "Alex Le" })).toBeVisible();
-});
+guideCase(
+  "pl-consent",
+  "Share request from someone new",
+  ["library", "artifact", "people"],
+  async ({ app, page }) => {
+    await app.gotoLibrary();
+    // The mock's request card, on a Public server where Alex Le sent you a canvas (seed-people.ts).
+    const card = page.getByRole("region", { name: "Share requests" }).getByRole("listitem").filter({ hasText: "Alex Le" });
+    await expect(card).not.toContainText("Launch checklist");
+    await card.getByRole("button", { name: "Show title" }).click();
+    await expect(card).toContainText("Launch checklist");
+    await card.getByRole("button", { name: "Decline" }).click();
+    await expect(app.toast(/isn't told/)).toBeVisible();
+    await app.undo();
+    await card.getByRole("button", { name: "Always accept" }).click();
+    await app.settings("people");
+    await expect(page.getByRole("listitem").filter({ hasText: "Alex Le" })).toBeVisible();
+  },
+  peopleTest,
+);
 
 guideCase("pl-people", "Who can send to you, and filter by person", ["settings", "library", "people"], async ({ app, page }) => {
   await app.settings("people");
