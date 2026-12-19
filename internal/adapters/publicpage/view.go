@@ -2,6 +2,7 @@ package publicpage
 
 import (
 	"encoding/json"
+	"fmt"
 	"html/template"
 	"regexp"
 	"sort"
@@ -21,6 +22,12 @@ type view struct {
 	Parts   []part
 	Message string
 	Form    *form
+	Link    *link
+}
+
+// link is a plain link under the message.
+type link struct {
+	Href, Text string
 }
 
 // form is a one-button form posting an invite's secret and its CSRF token.
@@ -51,6 +58,43 @@ func copyView(c *sharing.Copy, base, note string) view {
 		}
 	}
 	return v
+}
+
+// requestView is a share request's page: who sent it and what kind of
+// thing, never the title (R60), and a link to answer it in the app.
+func requestView(it sharing.SharedItem, appURL string) view {
+	v := view{Title: "Waiting for you to accept", Message: fmt.Sprintf("%s wants to share %s with you. "+
+		"Nothing shows until you accept it in Shared with you.", sender(it.From), article(it.Kind))}
+	if appURL != "" {
+		v.Link = &link{Href: strings.TrimRight(appURL, "/") + "/shared", Text: "Open Shared with you"}
+	}
+	return v
+}
+
+// sender names a person with their handle and server, as requests always
+// do (R74).
+func sender(p sharing.Person) string {
+	who := p.Name
+	switch {
+	case p.Handle == "" && who == "":
+		return "Someone on " + p.Server
+	case p.Handle == "":
+		return who + " on " + p.Server
+	case who == "":
+		return "@" + p.Handle + " on " + p.Server
+	}
+	return who + " (@" + p.Handle + " on " + p.Server + ")"
+}
+
+// article is "a post", "an upload": the kind of thing, never its title.
+func article(kind string) string {
+	if kind == "" {
+		return "something"
+	}
+	if strings.ContainsRune("aeiou", rune(kind[0])) {
+		return "an " + kind
+	}
+	return "a " + kind
 }
 
 func byLine(c *sharing.Copy) string {

@@ -40,6 +40,31 @@ func (s *Service) PersonCopy(ctx context.Context, viewer kernel.OwnerID, slug st
 	return c, err
 }
 
+// PersonRequest is the share request at /s/<slug> while it waits for
+// viewer to answer: who sent it and what kind of thing it is, never its
+// title or content (R60). Anything else is "not found".
+func (s *Service) PersonRequest(ctx context.Context, viewer kernel.OwnerID, slug string) (SharedItem, error) {
+	c, err := s.bySlug(ctx, slug)
+	if err != nil {
+		return SharedItem{}, err
+	}
+	if c.Audience != sharingdomain.AudiencePerson || c.Owner == viewer {
+		return SharedItem{}, kernel.NotFound("no such page")
+	}
+	row, err := s.visible(ctx, s.d.Store, viewer, c.ID)
+	if kernel.Is(err, kernel.KindNotFound) || err == nil && row.Recipient.State != sharingdomain.ShareRequest {
+		return SharedItem{}, kernel.NotFound("no such page")
+	}
+	if err != nil {
+		return SharedItem{}, err
+	}
+	contacts, err := s.d.Store.ListContacts(ctx, viewer)
+	if err != nil {
+		return SharedItem{}, err
+	}
+	return s.item(ctx, row, contacts)
+}
+
 // CopyFile signs a link to one of a copy's files, for its page.
 func (s *Service) CopyFile(ctx context.Context, c *Copy, sha256 string) (files.FileURL, error) {
 	return s.copyFile(ctx, c, sha256)

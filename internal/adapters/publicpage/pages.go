@@ -38,6 +38,9 @@ type Deps struct {
 	// and object storage, as scheme://host, or scheme://*.host for a bucket
 	// addressed by subdomain. File links redirect only there.
 	FileOrigins []string
+	// AppURL is where people open the web app; a share request's page
+	// links to Shared with you there.
+	AppURL string
 	// Cookie names the web session cookie.
 	Cookie string
 	// SigninCookie names the sign-in binding cookie for invite sign-up; the

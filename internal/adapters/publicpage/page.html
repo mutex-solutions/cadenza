@@ -28,6 +28,9 @@
 {{- else}}
 <h1>{{.Title}}</h1>
 <p>{{.Message}}</p>
+{{- if .Link}}
+<p><a href="{{.Link.Href}}">{{.Link.Text}}</a></p>
+{{- end}}
 {{- if .Form}}
 <form method="post" action="{{.Form.Action}}">
 <input type="hidden" name="token" value="{{.Form.Token}}">

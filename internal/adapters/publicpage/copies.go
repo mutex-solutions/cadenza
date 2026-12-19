@@ -25,7 +25,7 @@ func (p *Pages) publicFile(w http.ResponseWriter, r *http.Request) {
 }
 
 func (p *Pages) person(w http.ResponseWriter, r *http.Request) {
-	c, err := p.personCopy(r)
+	viewer, err := p.viewer(r.Context(), r)
 	if kernel.Is(err, kernel.KindUnauthorized) {
 		p.render(w, http.StatusUnauthorized, view{Title: "Sign in to see this", Message: "This was shared with one person. " +
 			"Sign in to Cadenza on this server as them, then open the link again."})
@@ -35,7 +35,29 @@ func (p *Pages) person(w http.ResponseWriter, r *http.Request) {
 		p.fail(w, err)
 		return
 	}
+	slug := r.PathValue("slug")
+	c, err := p.d.Sharing.PersonCopy(r.Context(), viewer, slug)
+	if kernel.Is(err, kernel.KindNotFound) {
+		p.request(w, r, viewer, slug)
+		return
+	}
+	if err != nil {
+		p.fail(w, err)
+		return
+	}
 	p.render(w, http.StatusOK, copyView(c, "/s/"+c.Slug, "Shared with you · read-only"))
+}
+
+// request explains a copy that waits for the viewer to accept it: who sent
+// it and what kind of thing, and where to answer (R60). The page itself
+// never accepts: the answer, with its Undo, is in the app.
+func (p *Pages) request(w http.ResponseWriter, r *http.Request, viewer kernel.OwnerID, slug string) {
+	it, err := p.d.Sharing.PersonRequest(r.Context(), viewer, slug)
+	if err != nil {
+		p.fail(w, err)
+		return
+	}
+	p.render(w, http.StatusOK, requestView(it, p.d.AppURL))
 }
 
 func (p *Pages) personFile(w http.ResponseWriter, r *http.Request) {
