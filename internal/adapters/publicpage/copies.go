@@ -16,7 +16,9 @@ func (p *Pages) public(w http.ResponseWriter, r *http.Request) {
 		p.fail(w, err)
 		return
 	}
-	p.render(w, http.StatusOK, copyView(c, "/p/"+c.Slug, "Public copy · read-only"))
+	v := copyView(c, "/p/"+c.Slug, "Public copy · read-only")
+	v.Report = reportLink(p.d.PublicURL, "/p/"+c.Slug)
+	p.render(w, http.StatusOK, v)
 }
 
 func (p *Pages) publicFile(w http.ResponseWriter, r *http.Request) {
