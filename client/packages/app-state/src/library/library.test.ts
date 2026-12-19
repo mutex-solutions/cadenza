@@ -115,6 +115,12 @@ describe("wording", () => {
     expect(rowWhat(item("a", { posts: 3 }))).toBe("3 rounds · still working");
   });
 
+  it("never says your own open upload or canvas is still working", () => {
+    expect(rowWhat(item("a", { author: "yours" }))).toBe("");
+    expect(rowWhat(item("a", { author: "yours", posts: 2 }))).toBe("2 rounds");
+    expect(rowWhat(item("a", { author: "yours", status: "archived" }))).toBe("archived");
+  });
+
   it("reads a row for screen readers", () => {
     expect(rowLabel(item("a", { open_questions: 1, updated_at: now - 7_200_000 }), false, now)).toBe(
       "Title a, still working, Codex asks a question, vm0, 2 hours ago",

@@ -3,6 +3,7 @@
 // heading doesn't already.
 import type { AccessRequest, LibraryItem } from "@cadenza/app-transport/api";
 import { agentLabel, statusLabel, timeAgo } from "../format.ts";
+import { agentAtWork } from "./wording.ts";
 
 /** The status part of a row. */
 export interface RowStatus {
@@ -38,7 +39,7 @@ export function rowStatus(item: LibraryItem, opts: RowStatusOptions): RowStatus 
     const who = opts.agentOfSession?.(req.session_id);
     return { text: who ? `${agentLabel(who)} wants to read` : "An agent wants to read", needsYou: true, tone: "read" };
   }
-  return { text: statusLabel(item.status), needsYou: false, tone: "plain" };
+  return { text: agentAtWork(item) ? statusLabel(item.status) : "", needsYou: false, tone: "plain" };
 }
 
 /** kindText is the "what it is" line: how many rounds it has. */
@@ -51,5 +52,5 @@ export function rowAccessibleLabel(item: LibraryItem, status: RowStatus, now: nu
   const ago = timeAgo(item.updated_at, now);
   // "now" and dates (older than a week) read as they are.
   const when = ago === "now" || ago.includes("-") ? ago : `${ago} ago`;
-  return [item.title, kindText(item), status.text, when].join(", ");
+  return [item.title, kindText(item), status.text, when].filter(Boolean).join(", ");
 }
