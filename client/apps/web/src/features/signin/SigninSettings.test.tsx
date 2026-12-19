@@ -67,7 +67,9 @@ describe("Settings → Sign-in", () => {
     expect(await screen.findByText("Off. The owner signs in with an email link or a passkey.")).toBeTruthy();
     fireEvent.click(screen.getByRole("switch", { name: "Password" }));
     expect(
-      await screen.findByText("On, but the owner has no password. Set one on the server: cadenza-server owner reset-password."),
+      await screen.findByText(
+        "On, but the owner has no password. Set one on the server (cadenza-server owner reset-password); it needs a passkey too.",
+      ),
     ).toBeTruthy();
   });
 

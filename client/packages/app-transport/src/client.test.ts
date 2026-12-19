@@ -111,6 +111,20 @@ describe("createClient", () => {
     expect(err).toBeInstanceOf(ApiError);
     const e = err as ApiError;
     expect([e.kind, e.message, e.fix, e.status, e.unauthorized]).toEqual(["unauthorized", "wrong password", "try again", 401, true]);
+    // A wrong credential on a public call is the form's error, not a lost session.
+    expect(onUnauthorized).not.toHaveBeenCalled();
+  });
+
+  it("reports a lost session only from calls that need one", async () => {
+    const onUnauthorized = vi.fn();
+    const c = createClient({
+      fetch: (async () =>
+        new Response(JSON.stringify({ error: { kind: "unauthorized", message: "signed out" } }), { status: 401 })) as typeof fetch,
+      onUnauthorized,
+    });
+    await c.call("setup", { body: { email_token: "t" } }).catch(() => undefined);
+    expect(onUnauthorized).not.toHaveBeenCalled();
+    await c.call("me").catch(() => undefined);
     expect(onUnauthorized).toHaveBeenCalledOnce();
   });
 

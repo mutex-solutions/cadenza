@@ -16,7 +16,7 @@ function ssoLine(s: SigninSettings): string {
 function passwordHint(s: SigninSettings): string {
   if (!s.owner_password)
     return s.password
-      ? "On, but the owner has no password. Set one on the server: cadenza-server owner reset-password."
+      ? "On, but the owner has no password. Set one on the server (cadenza-server owner reset-password); it needs a passkey too."
       : "Off. The owner signs in with an email link or a passkey.";
   return s.password ? "On. It needs a passkey too." : "Off. When on, it needs a passkey or a code too.";
 }

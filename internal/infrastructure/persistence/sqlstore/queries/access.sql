@@ -2,7 +2,7 @@
 SELECT * FROM owners ORDER BY created_at LIMIT 1;
 
 -- name: CreateOwner :exec
-INSERT INTO owners (id, password_hash, created_at) VALUES (sqlc.arg(id), sqlc.arg(password_hash), sqlc.arg(created_at));
+INSERT INTO owners (id, password_hash, created_at, email_setup) VALUES (sqlc.arg(id), sqlc.arg(password_hash), sqlc.arg(created_at), sqlc.arg(email_setup));
 
 -- name: UpdateOwnerPassword :execrows
 UPDATE owners SET password_hash = sqlc.arg(password_hash) WHERE id = sqlc.arg(id);

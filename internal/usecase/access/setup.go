@@ -2,6 +2,7 @@ package access
 
 import (
 	"context"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -21,6 +22,12 @@ func (s *Service) Setup(ctx context.Context, password string) error {
 		return err
 	}
 	return s.createOwner(ctx, HashPassword(password), "")
+}
+
+// newOwnerRecord is the owner row: made by email setup when it has an
+// address and no password.
+func newOwnerRecord(hash, email string, at time.Time) *accessdomain.Owner {
+	return &accessdomain.Owner{ID: accessdomain.SingletonOwnerID, PasswordHash: hash, CreatedAt: at, EmailSetup: hash == "" && email != ""}
 }
 
 // SetupOwner creates the owner of a server set up by email, with the
@@ -53,7 +60,7 @@ func (s *Service) createOwner(ctx context.Context, hash, email string) error {
 // back this transaction, account included.
 func (s *Service) newOwner(ctx context.Context, r Repo, hash, email string) error {
 	now := s.clock.Now()
-	o := &accessdomain.Owner{ID: accessdomain.SingletonOwnerID, PasswordHash: hash, CreatedAt: now}
+	o := newOwnerRecord(hash, email, now)
 	if err := r.CreateOwner(ctx, o); err != nil {
 		return err
 	}

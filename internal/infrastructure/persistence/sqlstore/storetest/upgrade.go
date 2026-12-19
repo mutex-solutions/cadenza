@@ -85,6 +85,9 @@ func Upgrade(t *testing.T, db *sql.DB, engine string, open func(t *testing.T) St
 func upgradedSignin(t *testing.T, s Store) {
 	o, err := s.Access().GetOwner(ctx)
 	must(t, err)
+	if o.EmailSetup {
+		t.Fatal("a v0.1 owner was made with a password, not by email setup")
+	}
 	if o.PasswordHash != "argon2id$old" {
 		t.Fatalf("the v0.1 password must stay, got %q", o.PasswordHash)
 	}

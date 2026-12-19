@@ -289,6 +289,7 @@ type Owner struct {
 	ID           string
 	PasswordHash string
 	CreatedAt    int64
+	EmailSetup   int64
 }
 
 type Pairing struct {

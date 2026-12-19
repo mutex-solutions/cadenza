@@ -76,17 +76,23 @@ func (q *Queries) CreateMachine(ctx context.Context, arg CreateMachineParams) er
 }
 
 const createOwner = `-- name: CreateOwner :exec
-INSERT INTO owners (id, password_hash, created_at) VALUES (?1, ?2, ?3)
+INSERT INTO owners (id, password_hash, created_at, email_setup) VALUES (?1, ?2, ?3, ?4)
 `
 
 type CreateOwnerParams struct {
 	ID           string
 	PasswordHash string
 	CreatedAt    int64
+	EmailSetup   int64
 }
 
 func (q *Queries) CreateOwner(ctx context.Context, arg CreateOwnerParams) error {
-	_, err := q.db.ExecContext(ctx, createOwner, arg.ID, arg.PasswordHash, arg.CreatedAt)
+	_, err := q.db.ExecContext(ctx, createOwner,
+		arg.ID,
+		arg.PasswordHash,
+		arg.CreatedAt,
+		arg.EmailSetup,
+	)
 	return err
 }
 
@@ -285,13 +291,18 @@ func (q *Queries) GetMachineByKeyHash(ctx context.Context, keyHash string) (Mach
 }
 
 const getOwner = `-- name: GetOwner :one
-SELECT id, password_hash, created_at FROM owners ORDER BY created_at LIMIT 1
+SELECT id, password_hash, created_at, email_setup FROM owners ORDER BY created_at LIMIT 1
 `
 
 func (q *Queries) GetOwner(ctx context.Context) (Owner, error) {
 	row := q.db.QueryRowContext(ctx, getOwner)
 	var i Owner
-	err := row.Scan(&i.ID, &i.PasswordHash, &i.CreatedAt)
+	err := row.Scan(
+		&i.ID,
+		&i.PasswordHash,
+		&i.CreatedAt,
+		&i.EmailSetup,
+	)
 	return i, err
 }
 

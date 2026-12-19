@@ -173,6 +173,22 @@ describe("first run and login", () => {
     expect(await screen.findByText(/Nothing here yet/)).toBeTruthy();
   });
 
+  it("keeps a refused setup link on the setup page, with the server's error", async () => {
+    history.replaceState(null, "", "/setup/email#token=tok1&email=owner%40example.com");
+    const { services } = makeServices({
+      "GET /v1/version": () => ({ body: { ...version(true).body, setup_by_email: true } }),
+      "POST /v1/auth/setup": () => ({
+        status: 401,
+        body: { error: { kind: "unauthorized", message: "this link was asked for in another browser", fix: "open it there" } },
+      }),
+    });
+    renderWith(<App />, services);
+    fireEvent.click(await screen.findByRole("button", { name: "Finish setup" }));
+    expect(await screen.findByText(/this link was asked for in another browser/)).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Finish setting up" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Sign in" })).toBeNull();
+  });
+
   it("asks to accept the terms before finishing setup from the link, when the server has terms", async () => {
     history.replaceState(null, "", "/setup/email#token=tok1");
     const legal = { terms_url: "https://example.com/terms", terms_version: "2026-12" };
