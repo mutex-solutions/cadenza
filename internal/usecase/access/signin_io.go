@@ -158,6 +158,10 @@ type SigninSettings struct {
 	// by email has none: Password then lets nobody in until one is set on
 	// the server with `cadenza-server owner reset-password`. Read-only.
 	OwnerPassword bool `json:"owner_password"`
+	// OwnerPasswordOnly is true while the owner, made with a password (v0.1
+	// or the setup token), has no passkey: its password alone still signs
+	// in, whatever Password says, until it adds one. Read-only.
+	OwnerPasswordOnly bool `json:"owner_password_only,omitempty"`
 }
 
 // SSOSettingsView configure company SSO. ClientSecret is write-only: it is never

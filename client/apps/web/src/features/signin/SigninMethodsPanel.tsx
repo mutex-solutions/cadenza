@@ -18,7 +18,10 @@ function passwordHint(s: SigninSettings): string {
     return s.password
       ? "On, but the owner has no password. Set one on the server (cadenza-server owner reset-password); it needs a passkey too."
       : "Off. The owner signs in with an email code or a passkey.";
-  return s.password ? "On. It needs a passkey too." : "Off. When on, it needs a passkey or a code too.";
+  if (s.password) return "On. It needs a passkey too.";
+  return s.owner_password_only
+    ? "Off for everyone, but the owner's own password still works alone until the owner adds a passkey."
+    : "Off. When on, it needs a passkey or a code too.";
 }
 
 /** Settings → Sign-in: which ways in this server offers (ADR-0015 §2). */

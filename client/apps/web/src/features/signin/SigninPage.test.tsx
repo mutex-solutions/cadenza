@@ -98,6 +98,16 @@ describe("sign-in page", () => {
     }
   });
 
+  it("says nothing about emailed codes when the server can't email, and says where to sign in when nothing else is offered", async () => {
+    const { services } = makeServices({
+      "GET /v1/auth/methods": () => ({ body: { passkey: false, email_link: false, password: false } }),
+    });
+    renderWith(<SigninPage onDone={() => {}} />, services);
+    expect(await screen.findByText("Open Cadenza on the server's own computer to sign in, or use a recovery code.")).toBeTruthy();
+    expect(screen.queryByText(/The code works once/)).toBeNull();
+    expect(screen.queryByText(/whether an account exists/)).toBeNull();
+  });
+
   it("goes to the provider for SSO, and SSO only hides the rest", async () => {
     const go = vi.fn();
     const { services, f } = makeServices({

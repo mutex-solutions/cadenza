@@ -92,8 +92,14 @@ export function SigninPage({ onDone, go = (u) => location.assign(u) }: SigninPro
       <p className="msg" role="status" aria-live="polite">
         {passkey.busy ? say : ""}
       </p>
+      {b && !b.passkey && !b.sso && !b.email && !b.password && (
+        <p className="small" role="status">
+          Open Cadenza on the server's own computer to sign in, or use a recovery code.
+        </p>
+      )}
       <p className="fine small muted">
-        The code works once, for 10 minutes, on this screen. We never say whether an account exists. Trouble signing in? Ask your admin.
+        {b?.email && "The code works once, for 10 minutes, on this screen. We never say whether an account exists. "}
+        Trouble signing in? Ask your admin.
       </p>
     </main>
   );

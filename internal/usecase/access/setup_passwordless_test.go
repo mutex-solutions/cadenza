@@ -61,8 +61,9 @@ func TestPasswordlessOwnerIsNotOfferedAPassword(t *testing.T) {
 	if err != nil || m.Password || !m.EmailLink {
 		t.Fatalf("methods = %+v, %v", m, err)
 	}
+	// Passwords off and an owner with no password: no password anywhere.
 	st, err := sg.Settings(ctx)
-	if err != nil || st.OwnerPassword || st.Password || !st.Passkey || !st.EmailLink {
+	if err != nil || st.OwnerPassword || st.OwnerPasswordOnly || st.Password || !st.Passkey || !st.EmailLink {
 		t.Fatalf("settings = %+v, %v", st, err)
 	}
 	st.Password = true
@@ -106,7 +107,7 @@ func TestTokenSetupKeepsThePassword(t *testing.T) {
 	if err != nil || !m.Password {
 		t.Fatalf("methods = %+v, %v", m, err)
 	}
-	if st, err := e.Signin.Settings(ctx); err != nil || !st.OwnerPassword {
+	if st, err := e.Signin.Settings(ctx); err != nil || !st.OwnerPassword || !st.OwnerPasswordOnly || st.Password {
 		t.Fatalf("settings = %+v, %v", st, err)
 	}
 	if _, _, err := e.Signin.PasswordLogin(ctx, browser(), "correct horse battery"); err != nil {

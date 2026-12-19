@@ -217,26 +217,28 @@ func SigninOutputToSpec(v access.SigninOutput) spec.SigninOutput {
 // SigninSettingsFromSpec converts the contract's SigninSettings to the use case's.
 func SigninSettingsFromSpec(v spec.SigninSettings) access.SigninSettings {
 	return access.SigninSettings{
-		Passkey:       v.Passkey,
-		EmailLink:     v.EmailLink,
-		Password:      v.Password,
-		SSO:           mapPtr(v.SSO, SSOSettingsFromSpec),
-		MailReady:     v.MailReady,
-		RedirectURI:   v.RedirectURI,
-		OwnerPassword: v.OwnerPassword,
+		Passkey:           v.Passkey,
+		EmailLink:         v.EmailLink,
+		Password:          v.Password,
+		SSO:               mapPtr(v.SSO, SSOSettingsFromSpec),
+		MailReady:         v.MailReady,
+		RedirectURI:       v.RedirectURI,
+		OwnerPassword:     v.OwnerPassword,
+		OwnerPasswordOnly: v.OwnerPasswordOnly,
 	}
 }
 
 // SigninSettingsToSpec converts the use case's SigninSettings to the contract's.
 func SigninSettingsToSpec(v access.SigninSettings) spec.SigninSettings {
 	return spec.SigninSettings{
-		Passkey:       v.Passkey,
-		EmailLink:     v.EmailLink,
-		Password:      v.Password,
-		SSO:           mapPtr(v.SSO, SSOSettingsToSpec),
-		MailReady:     v.MailReady,
-		RedirectURI:   v.RedirectURI,
-		OwnerPassword: v.OwnerPassword,
+		Passkey:           v.Passkey,
+		EmailLink:         v.EmailLink,
+		Password:          v.Password,
+		SSO:               mapPtr(v.SSO, SSOSettingsToSpec),
+		MailReady:         v.MailReady,
+		RedirectURI:       v.RedirectURI,
+		OwnerPassword:     v.OwnerPassword,
+		OwnerPasswordOnly: v.OwnerPasswordOnly,
 	}
 }
 
