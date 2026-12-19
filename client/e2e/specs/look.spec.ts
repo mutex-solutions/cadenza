@@ -22,7 +22,7 @@ guideCase("look-schemes", "Every scheme, light and dark", ["library", "look"], a
   await app.gotoLibrary();
   await app.moreMenu("Theme");
   for (const mode of ["Light", "Dark"]) {
-    await app.menu.getByRole("menuitemradio", { name: mode, exact: true }).click();
+    await app.menu.getByRole("radio", { name: mode, exact: true }).click();
     const schemes = app.menu.getByRole("menuitemradio").filter({ hasNotText: /^(Light|Dark|Auto)$/ });
     for (const scheme of await schemes.all()) {
       await scheme.click();

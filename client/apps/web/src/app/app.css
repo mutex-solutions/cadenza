@@ -24,6 +24,8 @@
 }
 html {
   -webkit-text-size-adjust: 100%;
+  /* Anything scrolled into view stops below the sticky bars (Settings' back bar, the library's top). */
+  scroll-padding-top: 4rem;
 }
 /* Settings → Text size, as the mock has it: a little denser on a desktop (15px at Default). */
 @media (min-width: 64rem) and (pointer: fine) {

@@ -113,12 +113,15 @@ guideCase("pl-mode", "Server mode", ["settings", "publicMode"], async ({ app, pa
   await mode.getByRole("radio", { name: /Local/ }).check();
 });
 
-guideCase("au-sso", "Company SSO", ["settings", "publicMode"], async ({ app, page }) => {
-  await app.settings("sign-in");
-  await page.getByRole("button", { name: "Company SSO" }).click();
+guideCase("au-sso", "Company SSO", ["settings", "publicMode"], async ({ page }) => {
+  // Company SSO is a server setting: it lives in /admin → Sign-up and sign-in (v0.2.7).
+  await page.goto("/admin/signin");
+  await page.getByRole("button", { name: /Company SSO/ }).click();
   const issuer = page.getByRole("textbox", { name: /Issuer/ });
   await issuer.fill("http://sso.acme.dev");
-  await expect(page.getByText(/https/)).toBeVisible();
+  // The address is checked when you save (the mock's "The issuer must be an https address").
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText(/https/).first()).toBeVisible();
   await issuer.fill("https://sso.acme.dev/realms/acme");
   await page.getByRole("switch", { name: "SSO only" }).click();
   await page.getByRole("button", { name: "Save" }).click();

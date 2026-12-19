@@ -116,6 +116,9 @@ async function signOut(): Promise<void> {
 test("signs in with the password; the session cookie is the API host's alone", async () => {
   await page.goto(`${stack.web}/`);
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  // The password form is folded under a link when other ways in exist (signin.html).
+  const fold = page.getByRole("button", { name: /password/i });
+  if (await fold.count()) await fold.first().click();
   await page.getByLabel("Password").fill("e2e owner password, not a secret");
   await page.getByRole("button", { name: "Sign in with the password" }).click();
   await expect(page.getByText("Split checkout").first()).toBeVisible();

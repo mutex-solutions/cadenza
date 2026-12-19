@@ -47,7 +47,7 @@ guideCase("web-library", "Library page and history", ["library", "artifact"], as
   await page.reload();
   await expect(app.crumbs).toContainText("Pick a job queue");
   await page.goto("/t/zzz");
-  await expect(page.getByText("Artifact not found")).toBeVisible();
+  await expect(page.getByText("That artifact isn't here (any more)")).toBeVisible();
   await expect(app.search).toBeVisible();
 });
 
@@ -80,10 +80,10 @@ guideCase("web-theme", "Theme picker", ["library", "look"], async ({ app, page }
   await app.gotoLibrary();
   await app.moreMenu("Theme");
   const before = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-  await app.menu.getByRole("menuitemradio", { name: "Dark" }).click();
+  await app.menu.getByRole("radio", { name: "Dark" }).click();
   await expect.poll(() => page.evaluate(() => getComputedStyle(document.body).backgroundColor)).not.toBe(before);
   await expect(app.menu.getByRole("menuitemradio", { name: "Dracula" })).toBeVisible();
-  await app.menu.getByRole("menuitemradio", { name: "Light" }).click();
+  await app.menu.getByRole("radio", { name: "Light" }).click();
   await expect(app.menu.getByRole("menuitemradio", { name: "Alucard" })).toBeVisible();
   await app.menu.getByRole("menuitem", { name: "Back" }).click();
   await expect(app.menu.getByRole("menuitem", { name: "Theme" })).toBeVisible();
@@ -122,7 +122,7 @@ guideCase("web-upload", "Drop and paste files", ["library", "canvas"], async ({ 
 guideCase("web-late", "Link to an artifact that isn't there yet", ["artifact"], async ({ app, page }) => {
   await app.open("a1");
   await page.goto("/t/zzz-not-yet");
-  await expect(page.getByText("Artifact not found")).toBeVisible();
+  await expect(page.getByText("That artifact isn't here (any more)")).toBeVisible();
   // The real app cannot know an id before the server makes it: open the link
   // the moment the agent posts, before the library has synced it.
   const id = await app.arrive("web-late", { session: "s1", title: "Late artifact", template: "release-notes" });
