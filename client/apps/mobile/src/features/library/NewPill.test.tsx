@@ -29,3 +29,18 @@ describe("NewPill", () => {
     expect(onPress).toHaveBeenCalled();
   });
 });
+
+describe("useEaseIn", () => {
+  it("animates the next layout when rows arrive, not on the first load or when rows go", async () => {
+    const { LayoutAnimation } = jest.requireActual<typeof import("react-native")>("react-native");
+    const spy = jest.spyOn(LayoutAnimation, "configureNext").mockImplementation(() => undefined);
+    const { useEaseIn } = jest.requireActual<typeof import("./LibraryScreen")>("./LibraryScreen");
+    const { rerender } = await renderHook((p: { ids: string[] }) => useEaseIn(p.ids), { initialProps: { ids: ["a"] } });
+    expect(spy).not.toHaveBeenCalled();
+    await rerender({ ids: ["b", "a"] });
+    expect(spy).toHaveBeenCalledTimes(1);
+    await rerender({ ids: ["a"] });
+    expect(spy).toHaveBeenCalledTimes(1);
+    spy.mockRestore();
+  });
+});
