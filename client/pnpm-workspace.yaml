@@ -28,3 +28,17 @@ packageExtensions:
   dependency-cruiser:
     peerDependencies:
       typescript: "*"
+
+# Security fixes for transitive dependencies (Dependabot, 2026-12-20), each
+# kept inside its major so no consumer breaks. minimatch 9/10, glob 10 and
+# css-what 6 have no patched release in their majors; they go with the
+# Jest/Expo/react-native-svg upgrades that move them.
+overrides:
+  dompurify@3: 3.5.0
+  ws@7: 7.5.14
+  ws@8: 8.23.0
+  cross-spawn@7: 7.1.1
+  node-forge@1: 1.4.4
+  terser@5: 5.51.3
+  glob@13: 13.0.7
+  minimatch@11: 11.0.10
