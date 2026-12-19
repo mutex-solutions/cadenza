@@ -10,6 +10,7 @@ const routes = (me: object) => ({
   "GET /v1/accounts": () => ({ body: { accounts: [] } }),
   "GET /v1/invites": () => ({ body: { invites: [] } }),
   "GET /v1/admin/reports": () => ({ body: { reports: [] } }),
+  "GET /v1/reports": () => ({ body: { reports: [] } }),
 });
 
 describe("AccountSettings", () => {
@@ -19,6 +20,7 @@ describe("AccountSettings", () => {
     expect(await screen.findByRole("heading", { name: "Accounts" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Invites" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Reports" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Content reports" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Data" })).toBeTruthy();
   });
 
@@ -29,5 +31,6 @@ describe("AccountSettings", () => {
     expect(await screen.findByRole("heading", { name: "Server mode" })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Accounts" })).toBeNull();
     expect(screen.queryByRole("heading", { name: "Invites" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Content reports" })).toBeNull();
   });
 });
