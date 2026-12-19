@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { colorsFor, type Colors } from "./palette";
+import { agentColor, colorsFor, mix, type Colors } from "./palette";
 
 /** WCAG relative luminance of #RRGGBB. */
 function luminance(hex: string): number {
@@ -26,7 +26,7 @@ describe("colorsFor", () => {
 });
 
 describe("text contrast (plan §5.5: 4.5:1 in every scheme, tinted cards included)", () => {
-  const pairs: [keyof Colors, keyof Colors][] = [
+  const pairs: [Exclude<keyof Colors, "agents">, Exclude<keyof Colors, "agents">][] = [
     ["text", "bg"],
     ["text", "sheet"],
     ["text2", "bg"],
@@ -37,6 +37,8 @@ describe("text contrast (plan §5.5: 4.5:1 in every scheme, tinted cards include
     ["text", "accentSoft"],
     ["accentText", "accent"],
     ["danger", "dangerSoft"],
+    ["onInk", "ink"],
+    ["text2", "sheet"],
   ];
   for (const scheme of ["light", "dark"] as const) {
     const { colors } = colorsFor(scheme, null);
@@ -44,4 +46,34 @@ describe("text contrast (plan §5.5: 4.5:1 in every scheme, tinted cards include
       expect(contrast(colors[fg], colors[bg])).toBeGreaterThanOrEqual(4.5);
     });
   }
+});
+
+describe("mixed colours (the mock's color-mix)", () => {
+  it("mixes like CSS color-mix in srgb", () => {
+    expect(mix("#FFFFFF", 50, "#000000")).toBe("#808080");
+    expect(mix("#111114", 100, "#E9E9EE")).toBe("#111114");
+  });
+
+  it("gives the mock's computed lines and fills in dark", () => {
+    const { colors } = colorsFor("dark", null);
+    // getComputedStyle on app-mobile.html: --line rgb(47,47,51), --sheet2 rgb(30,30,33), --sheet3 rgb(43,43,46).
+    expect(colors.line).toBe("#2F2F33");
+    expect(colors.sheet2).toBe("#1E1E21");
+    expect(colors.surface).toBe("#2B2B2E");
+  });
+
+  it("primary buttons are ink, not the accent (black in light, near-white in dark)", () => {
+    expect(colorsFor("light", null).colors.ink).toBe("#0C0C0E");
+    expect(colorsFor("dark", null).colors.ink).toBe("#E9E9EE");
+  });
+});
+
+describe("agentColor", () => {
+  it("colours Claude Code, Codex and Gemini like the mock's badges", () => {
+    const { colors } = colorsFor("dark", null);
+    expect(agentColor(colors, "claude-code")).toBe(colors.agents.a1);
+    expect(agentColor(colors, "Codex")).toBe(colors.agents.a2);
+    expect(agentColor(colors, "gemini")).toBe(colors.agents.a3);
+    expect(agentColor(colors, "cursor")).toBe(colors.text2);
+  });
 });

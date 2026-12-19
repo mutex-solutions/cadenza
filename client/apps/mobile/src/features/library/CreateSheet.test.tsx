@@ -13,7 +13,7 @@ describe("CreateSheet", () => {
     const { ui } = setup();
     await render(ui, { wrapper: SafeArea });
     expect(screen.getByRole("header", { name: "Add" })).toBeTruthy();
-    expect(screen.getAllByRole("menuitem")).toHaveLength(3);
+    expect(screen.getAllByRole("button", { name: /photo|files|link/ })).toHaveLength(3);
     expect(screen.getByText("Agents can't read what you add until you allow it.")).toBeTruthy();
   });
   it.each([

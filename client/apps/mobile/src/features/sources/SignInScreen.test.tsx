@@ -515,3 +515,38 @@ describe("SignInScreen: an emailed code", () => {
     expect(screen.queryByRole("button", { name: "Sign in with an email code" })).toBeNull();
   });
 });
+
+describe("SignInScreen: open sign-up", () => {
+  const OPEN = {
+    ...PUBLIC,
+    version: { mode: "public", signup: "open", legal: { terms_version: "2026-12", terms_url: "https://cadenza.example.com/terms" } },
+    "email-link": { attempt: "att1", expires: Date.now() + 600_000, resend_in: 30 },
+  };
+
+  it("says Sign in or create an account, and accepts the terms with the emailed code", async () => {
+    mockFake.current = fakeClient(OPEN);
+    await render(<SignInScreen onDone={noop} onCancel={() => undefined} />);
+    await connectWith("cadenza.example.com");
+    expect(await screen.findByRole("header", { name: "Sign in or create an account" })).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Sign in with an email code" }));
+    expect(screen.getByRole("header", { name: "Sign in or create an account" })).toBeTruthy();
+    expect(screen.getByTestId("terms-line")).toHaveTextContent("By continuing you accept the Terms.");
+    await fireEvent.changeText(screen.getByLabelText("Email"), "new@acme.dev");
+    await fireEvent.press(screen.getByTestId("send-code"));
+    await waitFor(() =>
+      expect(mockFake.current.call).toHaveBeenCalledWith("email-link", {
+        body: { email: "new@acme.dev", app_key: "k".repeat(64), accept_terms: "2026-12" },
+      }),
+    );
+  });
+
+  it("keeps today's wording and sends no terms when sign-up is invite-only", async () => {
+    mockFake.current = fakeClient({ ...OPEN, version: { mode: "public", signup: "invite", legal: { terms_version: "2026-12" } } });
+    await render(<SignInScreen onDone={noop} onCancel={() => undefined} />);
+    await connectWith("cadenza.example.com");
+    expect(await screen.findByRole("header", { name: "Sign in to cadenza.example.com" })).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Sign in with an email code" }));
+    expect(screen.getByRole("header", { name: "Sign in with an email code" })).toBeTruthy();
+    expect(screen.queryByTestId("terms-line")).toBeNull();
+  });
+});

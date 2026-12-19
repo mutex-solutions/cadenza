@@ -10,6 +10,7 @@ import {
 } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { Chip } from "../../ui/Chip";
+import { FermataIcon, Icon } from "../../ui/Icon";
 import { MONO, useTheme } from "../../theme";
 
 /**
@@ -37,6 +38,7 @@ export function FilterLine(props: {
         {props.needsYou || f.need ? (
           <Chip
             testID="chip-need"
+            icon={(c) => <FermataIcon size={15} color={c} />}
             label={S.library.needsYou}
             count={props.needsYou}
             pressed={f.need}
@@ -46,7 +48,7 @@ export function FilterLine(props: {
         ) : null}
         {props.starred || f.star ? (
           <Chip
-            label="★"
+            icon={(c) => <Icon name="star" size={16} color={c === colors.accent ? colors.text : c} />}
             count={props.starred}
             pressed={f.star}
             accessibilityLabel={`Starred, ${props.starred}`}
@@ -55,7 +57,8 @@ export function FilterLine(props: {
         ) : null}
         <Chip
           testID="chip-filter"
-          label={n ? `${S.library.filter} ${n} ▾` : `${S.library.filter} ▾`}
+          label={n ? `${S.library.filter} ${n}` : S.library.filter}
+          trailing={(c) => <Icon name="down" size={16} color={c} />}
           pressed={n > 0}
           menu
           accessibilityLabel={n ? `${S.library.filter}, ${n} set` : S.library.filter}
@@ -71,12 +74,18 @@ export function FilterLine(props: {
               accessibilityRole="button"
               accessibilityLabel={`Remove ${t.label}`}
               onPress={() => props.onChange(removeSourceTag(f, t.key))}
+              hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
               style={[styles.tag, { borderColor: colors.line }]}
             >
               <Text style={[styles.tagText, { color: colors.text }]}>{t.label} ×</Text>
             </Pressable>
           ))}
-          <Pressable accessibilityRole="button" onPress={() => props.onChange(EMPTY_FILTER)} style={styles.clearHit}>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => props.onChange(EMPTY_FILTER)}
+            hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+            style={styles.clearHit}
+          >
             <Text style={[styles.clear, { color: colors.accentInk }]}>{S.library.clear}</Text>
           </Pressable>
         </View>
@@ -86,11 +95,11 @@ export function FilterLine(props: {
 }
 
 const styles = StyleSheet.create({
-  chips: { gap: 6, paddingHorizontal: 14, paddingVertical: 8 },
-  result: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6, paddingHorizontal: 14, paddingBottom: 6 },
+  chips: { gap: 8, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4 },
+  result: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6, paddingHorizontal: 16, paddingTop: 6 },
   count: { fontFamily: MONO, fontSize: 13 },
-  tag: { borderWidth: 1, borderRadius: 4, paddingHorizontal: 8, minHeight: 44, justifyContent: "center" },
+  tag: { borderWidth: 1, borderRadius: 4, paddingHorizontal: 8, minHeight: 32, justifyContent: "center" },
   tagText: { fontFamily: MONO, fontSize: 12 },
   clear: { fontFamily: MONO, fontSize: 13, fontWeight: "700", paddingHorizontal: 8, minHeight: 44, justifyContent: "center" },
-  clearHit: { minHeight: 44, justifyContent: "center" },
+  clearHit: { minHeight: 32, justifyContent: "center" },
 });

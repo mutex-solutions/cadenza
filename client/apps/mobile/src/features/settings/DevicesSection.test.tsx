@@ -63,7 +63,7 @@ describe("DevicesSection", () => {
     const { client, call } = fakeClient(answers("local"));
     await renderSection(client, "d1");
     expect(await screen.findByText("Galaxy Z Fold 8")).toBeTruthy();
-    expect(screen.getByText("This phone")).toBeTruthy();
+    expect(screen.getByText(/This phone/)).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Remove Galaxy Z Fold 8" }));
     expect(screen.getByRole("header", { name: "Remove Galaxy Z Fold 8?" })).toBeTruthy();
     expect(call).not.toHaveBeenCalledWith("trusted-device-remove", { params: { id: "d1" } });

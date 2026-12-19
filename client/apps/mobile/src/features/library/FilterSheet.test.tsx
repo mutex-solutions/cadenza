@@ -44,7 +44,7 @@ describe("FilterSheet", () => {
   });
   it("Clear keeps the search", async () => {
     const onChange = await setup({ ...EMPTY_FILTER, q: "check", need: true, who: "shared" });
-    await fireEvent.press(screen.getByRole("menuitem", { name: "Clear" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Clear" }));
     expect(onChange).toHaveBeenCalledWith({ ...EMPTY_FILTER, q: "check" });
   });
 });

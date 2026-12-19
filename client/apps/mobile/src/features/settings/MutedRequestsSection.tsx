@@ -1,17 +1,19 @@
 /** Settings → Muted requests: the machines and sessions whose access requests are refused, with Unmute. */
 import { useCallback, useEffect, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { View } from "react-native";
 import { muteName } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import type { Machine, Mute, Session } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
-import { MONO, useTheme } from "../../theme";
-import { Button } from "../../ui/Button";
-import { Message } from "../../ui/Message";
+import { Cell } from "../../ui/Cell";
+import { CellGroup } from "../../ui/CellGroup";
+import { LinkButton } from "../../ui/LinkButton";
+import { Note } from "../../ui/Note";
+import { SectionLabel } from "../../ui/SectionLabel";
+import { useLoadError } from "./settingsErrors";
 
 export function MutedRequestsSection(props: { title: string }) {
-  const { colors } = useTheme();
   const { client } = useApp();
   const { toast } = useShell();
   const [mutes, setMutes] = useState<Mute[]>([]);
@@ -19,6 +21,8 @@ export function MutedRequestsSection(props: { title: string }) {
   const [sessions, setSessions] = useState<Session[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const ownError = useLoadError("mutes", loadError);
 
   const load = useCallback(async () => {
     try {
@@ -26,9 +30,9 @@ export function MutedRequestsSection(props: { title: string }) {
       setMutes(mu.mutes);
       setMachines(ma.machines);
       setSessions(se.sessions);
-      setError("");
+      setLoadError("");
     } catch (err) {
-      setError(errorText(err));
+      setLoadError(errorText(err));
     }
   }, [client]);
 
@@ -51,40 +55,32 @@ export function MutedRequestsSection(props: { title: string }) {
     }
   }
 
-  if (mutes.length === 0) return error ? <Message kind="error">{error}</Message> : null;
+  if (mutes.length === 0) return error || ownError ? <Note tone="error">{error || ownError}</Note> : null;
   return (
-    <View style={styles.wrap}>
-      <Text accessibilityRole="header" style={[styles.h, { color: colors.text }]}>
-        {props.title}
-      </Text>
-      {mutes.map((m) => {
-        const name = muteName(m, { titles: new Map(), machines, sessions });
-        return (
-          <View key={m.id} style={styles.row}>
-            <View style={styles.grow}>
-              <Text style={[styles.name, { color: colors.text }]}>{name}</Text>
-              <Text style={[styles.p, { color: colors.muted }]}>{S.settings.mutedHint}</Text>
-            </View>
-            <Button
-              title={S.settings.unmute}
-              accessibilityLabel={`${S.settings.unmute} ${name}`}
-              disabled={busy}
-              onPress={() => void unmute(m)}
-              testID={`unmute-${m.id}`}
+    <View>
+      <SectionLabel>{props.title}</SectionLabel>
+      <CellGroup>
+        {mutes.map((m) => {
+          const name = muteName(m, { titles: new Map(), machines, sessions });
+          return (
+            <Cell
+              key={m.id}
+              title={name}
+              sub={S.settings.mutedHint}
+              right={
+                <LinkButton
+                  label={S.settings.unmute}
+                  accessibilityLabel={`${S.settings.unmute} ${name}`}
+                  disabled={busy}
+                  onPress={() => void unmute(m)}
+                  testID={`unmute-${m.id}`}
+                />
+              }
             />
-          </View>
-        );
-      })}
-      {error ? <Message kind="error">{error}</Message> : null}
+          );
+        })}
+      </CellGroup>
+      {error ? <Note tone="error">{error}</Note> : null}
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  wrap: { gap: 8, marginTop: 12 },
-  h: { fontFamily: MONO, fontSize: 16, fontWeight: "700" },
-  p: { fontFamily: MONO, fontSize: 13 },
-  name: { fontFamily: MONO, fontSize: 14, fontWeight: "700" },
-  row: { flexDirection: "row", alignItems: "center", gap: 8 },
-  grow: { flex: 1 },
-});

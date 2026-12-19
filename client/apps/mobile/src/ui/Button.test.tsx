@@ -1,6 +1,7 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, render, screen } from "@testing-library/react-native";
-import { Button } from "./Button";
+import { colorsFor } from "../lib/palette";
+import { Button, buttonColors } from "./Button";
 
 describe("Button", () => {
   it("is a button with its title that calls onPress", async () => {
@@ -24,5 +25,15 @@ describe("Button", () => {
     expect(screen.getByTestId("b").props.accessibilityState).toMatchObject({ disabled: true, busy: true });
     await fireEvent.press(screen.getByTestId("b"));
     expect(onPress).not.toHaveBeenCalled();
+  });
+  it.each(["light", "dark"] as const)("primary is ink with the mock's text on ink in %s, never the accent", (scheme) => {
+    const { colors } = colorsFor(scheme, null);
+    expect(buttonColors(colors, scheme, "primary", false)).toEqual({ bg: colors.ink, fg: colors.onInk });
+    expect(buttonColors(colors, scheme, "primary", false).bg).not.toBe(colors.accent);
+  });
+  it("a disabled primary turns quiet grey; secondary keeps its ring", () => {
+    const { colors } = colorsFor("dark", null);
+    expect(buttonColors(colors, "dark", "primary", true)).toEqual({ bg: colors.surface, fg: colors.muted });
+    expect(buttonColors(colors, "dark", "secondary", false)).toEqual({ bg: colors.sheet, fg: colors.text, ring: colors.lineStrong });
   });
 });

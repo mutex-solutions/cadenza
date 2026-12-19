@@ -2,7 +2,7 @@ import { StyleSheet, Text, View } from "react-native";
 import { S } from "@cadenza/strings";
 import { useShell } from "../../app/shell";
 import { MONO, useTheme } from "../../theme";
-import { CardButton } from "../artifact/CardButton";
+import { Button } from "../../ui/Button";
 
 /** The library with no source yet (after Do it later): what's missing, and one way to add it. */
 export function NoSources() {
@@ -14,10 +14,10 @@ export function NoSources() {
         {S.onboarding.emptyTitle}
       </Text>
       <Text style={[styles.p, { color: colors.text2 }]}>{S.onboarding.emptyBody}</Text>
-      <CardButton
+      <Button
         testID="connect-server"
-        label={S.onboarding.connectServer}
-        primary
+        title={S.onboarding.connectServer}
+        kind="primary"
         onPress={() => nav({ type: "push", screen: { name: "add-source" } })}
       />
     </View>

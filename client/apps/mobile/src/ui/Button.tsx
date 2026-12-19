@@ -1,39 +1,90 @@
-import { ActivityIndicator, Pressable, StyleSheet, Text } from "react-native";
-import { useTheme } from "../theme";
+import { ActivityIndicator, Pressable, StyleSheet, Text, type StyleProp, type ViewStyle } from "react-native";
+import { MONO, useTheme, type Colors } from "../theme";
+import { Icon } from "./Icon";
+import type { IconName } from "./icons";
 
-/** The app's button: primary, plain or danger; shows a spinner and reads busy while busy. */
+type Kind = "primary" | "secondary" | "plain" | "danger" | "accent";
+
+/**
+ * The app's button, with the mock's values (`.btn`): primary is ink (black in
+ * light, near-white in dark), secondary a sheet with a strong ring, danger
+ * red, accent the pencil (only where an agent waits on the answer). 50 pt
+ * tall with 14 pt corners; small is 44 pt with 12 pt corners (cards). A
+ * disabled primary turns quiet grey; busy shows a spinner and reads busy.
+ */
 export function Button(props: {
   title: string;
   onPress: () => void;
-  kind?: "primary" | "plain" | "danger";
+  /** "plain" is the secondary look. */
+  kind?: Kind;
+  size?: "default" | "small";
+  icon?: IconName;
   disabled?: boolean;
   busy?: boolean;
+  /** Fill the row (flex: 1). */
+  grow?: boolean;
+  style?: StyleProp<ViewStyle>;
   accessibilityLabel?: string;
   testID?: string;
 }) {
-  const { colors } = useTheme();
-  const kind = props.kind ?? "plain";
-  const bg = kind === "primary" ? colors.accent : "transparent";
-  const fg = kind === "primary" ? colors.accentText : kind === "danger" ? colors.danger : colors.accent;
+  const { colors, scheme } = useTheme();
+  const off = !!props.disabled || !!props.busy;
+  const { bg, fg, ring } = buttonColors(colors, scheme, props.kind ?? "secondary", !!props.disabled);
+  const small = props.size === "small";
   return (
     <Pressable
       testID={props.testID}
       accessibilityRole="button"
       accessibilityLabel={props.accessibilityLabel}
-      accessibilityState={{ disabled: !!props.disabled, busy: !!props.busy }}
-      disabled={props.disabled || props.busy}
+      accessibilityState={{ disabled: off, busy: !!props.busy }}
+      disabled={off}
       onPress={props.onPress}
       style={({ pressed }) => [
-        styles.button,
-        { backgroundColor: bg, borderColor: kind === "primary" ? bg : colors.line, opacity: props.disabled ? 0.5 : pressed ? 0.7 : 1 },
+        styles.base,
+        small ? styles.small : styles.big,
+        props.grow && styles.grow,
+        { backgroundColor: bg, borderColor: ring ?? bg, transform: [{ scale: pressed ? 0.97 : 1 }] },
+        props.style,
       ]}
     >
-      {props.busy ? <ActivityIndicator color={fg} /> : <Text style={[styles.buttonText, { color: fg }]}>{props.title}</Text>}
+      {props.busy ? (
+        <ActivityIndicator color={fg} />
+      ) : (
+        <>
+          {props.icon ? <Icon name={props.icon} size={small ? 18 : 20} color={fg} /> : null}
+          <Text numberOfLines={2} style={[small ? styles.smallText : styles.text, styles.center, { color: fg }]}>
+            {props.title}
+          </Text>
+        </>
+      )}
     </Pressable>
   );
 }
 
+/**
+ * The fill, text and ring of a button kind.
+ * @internal Exported for its tests.
+ */
+export function buttonColors(
+  c: Colors,
+  scheme: "light" | "dark",
+  kind: Kind,
+  disabled: boolean,
+): { bg: string; fg: string; ring?: string } {
+  const onColour = scheme === "dark" ? "#0F0F0F" : "#FFFFFF";
+  if (disabled && kind !== "secondary" && kind !== "plain") return { bg: c.surface, fg: c.muted };
+  if (kind === "primary") return { bg: c.ink, fg: c.onInk };
+  if (kind === "danger") return { bg: c.danger, fg: onColour };
+  if (kind === "accent") return { bg: c.accent, fg: onColour };
+  return { bg: c.sheet, fg: disabled ? c.muted : c.text, ring: c.lineStrong };
+}
+
 const styles = StyleSheet.create({
-  button: { minHeight: 44, paddingHorizontal: 14, borderRadius: 10, borderWidth: 1, alignItems: "center", justifyContent: "center" },
-  buttonText: { fontSize: 15, fontWeight: "600" },
+  base: { borderWidth: 1, flexDirection: "row", alignItems: "center", justifyContent: "center" },
+  big: { minHeight: 50, paddingHorizontal: 18, borderRadius: 14, gap: 8 },
+  small: { minHeight: 44, paddingHorizontal: 16, borderRadius: 12, gap: 6 },
+  grow: { flex: 1 },
+  center: { textAlign: "center", flexShrink: 1 },
+  text: { fontFamily: MONO, fontSize: 16, fontWeight: "600" },
+  smallText: { fontFamily: MONO, fontSize: 15, fontWeight: "600" },
 });

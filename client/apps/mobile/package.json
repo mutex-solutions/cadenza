@@ -15,6 +15,7 @@
     "@cadenza/app-state": "workspace:*",
     "@cadenza/app-transport": "workspace:*",
     "@cadenza/strings": "workspace:*",
+    "@cadenza/tokens": "workspace:*",
     "expo": "58.1.1",
     "expo-clipboard": "58.0.4",
     "expo-constants": "58.0.16",
@@ -34,6 +35,7 @@
     "react": "19.3.0",
     "react-native": "0.88.1",
     "react-native-safe-area-context": "5.11.1",
+    "react-native-svg": "15.16.0",
     "react-native-webview": "17.1.0"
   },
   "devDependencies": {

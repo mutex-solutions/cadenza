@@ -43,18 +43,23 @@ beforeEach(() => {
 });
 
 describe("PostWebView", () => {
-  it("shows post titles natively until the viewer is ready, then hands it the posts and markers", async () => {
+  it("takes the page's height, so the screen's one scroll view shows the whole round (UP-1)", async () => {
     await render(<PostWebView {...setup()} />);
-    expect(screen.getByText("First draft")).toBeTruthy();
-    expect(screen.getByText("The & cut")).toBeTruthy();
+    await frames();
+    await send({ type: "ready" });
+    await send({ type: "height", px: 1234 });
+    expect(screen.getByTestId("post-view")).toHaveStyle({ height: 1234 });
+  });
+  it("waits a frame, then hands the viewer the posts and markers, scrolling with the screen, not on its own", async () => {
+    await render(<PostWebView {...setup()} />);
     expect(screen.queryByTestId("webview")).toBeNull();
     await frames();
     const web = screen.getByTestId("webview");
     expect(web.props.source).toEqual(expect.objectContaining({ baseUrl: "https://cadenza.test" }));
     expect(web.props.domStorageEnabled).toBe(false);
     expect(web.props.allowFileAccess).toBe(false);
+    expect(web.props.scrollEnabled).toBe(false);
     await send({ type: "ready" });
-    expect(screen.queryByText("First draft")).toBeNull();
     expect(mockInject).toHaveBeenCalledWith(jsCall("render", POSTS));
     expect(mockInject).toHaveBeenCalledWith(jsCall("markers", "p1", MARKERS.p1));
   });

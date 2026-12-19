@@ -41,7 +41,7 @@ describe("SourcesScreen", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Remove" }));
     expect(sources.remove).not.toHaveBeenCalled();
     expect(screen.getByRole("header", { name: "Remove Home from this phone?" })).toBeTruthy();
-    expect(screen.getByText("Nothing on Home changes.")).toBeTruthy();
+    expect(screen.getByText("Home is cz.local:8080. Nothing on it changes.")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Keep it" }));
     expect(sources.remove).not.toHaveBeenCalled();
     sources.remove.mockRejectedValueOnce(new Error("Storage is locked"));

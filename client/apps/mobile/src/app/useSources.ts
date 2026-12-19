@@ -3,6 +3,7 @@ import { AppState } from "react-native";
 import {
   addSource,
   EMPTY_FILTER,
+  HOSTED_URL,
   SourcesLibraryStore,
   orderSources,
   removeSource,
@@ -20,6 +21,8 @@ export interface Sources {
   /** undefined while loading from secure storage. */
   list: Source[] | undefined;
   conns: Record<string, SourceConn>;
+  /** Each source's mode as the band and Settings name it ("Local", "Public", "Hosted"), once known. */
+  modes: Record<string, string>;
   library: SourcesLibraryStore;
   /** Adds a source signed in with token (or updates the token of one already there). */
   add(url: string, token: SourceToken): Promise<Source>;
@@ -58,15 +61,20 @@ export function useSources(store: SourceStore): Sources {
   }, [saved, store, signedOut, tokens, changes]);
 
   const list = useMemo(() => (saved ? orderSources(saved.sources) : undefined), [saved]);
+  const modes = useSourceModes(conns);
   const library = useMemo(() => {
     // A new set of connections keeps the filter the person had.
     filterRef.current = libraryRef.current?.getState().filter ?? filterRef.current;
     const l = new SourcesLibraryStore({
-      connections: (list ?? []).map((s) => ({ source: s, client: conns[s.id]?.signedIn ? (conns[s.id]?.client ?? null) : null })),
+      connections: (list ?? []).map((s) => ({
+        source: s,
+        client: conns[s.id]?.signedIn ? (conns[s.id]?.client ?? null) : null,
+        ...(modes[s.id] ? { mode: modes[s.id] } : {}),
+      })),
     });
     libraryRef.current = l;
     return l;
-  }, [list, conns]);
+  }, [list, conns, modes]);
 
   useFollowChanges(conns, library, filterRef.current);
   useNotificationRenewal(conns, store);
@@ -82,6 +90,7 @@ export function useSources(store: SourceStore): Sources {
   return {
     list,
     conns,
+    modes,
     library,
     async add(url, token) {
       const current = saved?.sources ?? [];
@@ -156,6 +165,34 @@ function useSavedSources(store: SourceStore) {
 }
 
 /** Follows each signed-in source's changes while the app is on screen, and loads the library. */
+/**
+ * Asks each source its mode once (/v1/version), so the band and Settings say
+ * "Public" on a Public server instead of guessing "Local" (UP-6).
+ */
+function useSourceModes(conns: Record<string, SourceConn>): Record<string, string> {
+  const [modes, setModes] = useState<Record<string, string>>({});
+  useEffect(() => {
+    let live = true;
+    for (const c of Object.values(conns)) {
+      const id = c.source.id;
+      if (id === sourceId(HOSTED_URL)) continue;
+      void c.client.call("version").then(
+        (v) => live && setModes((m) => (m[id] === modeLabel(v.mode) ? m : { ...m, [id]: modeLabel(v.mode) })),
+        () => undefined,
+      );
+    }
+    return () => {
+      live = false;
+    };
+  }, [conns]);
+  return modes;
+}
+
+/** The server's mode as people read it: "local" → "Local". */
+function modeLabel(mode: string): string {
+  return mode ? mode.charAt(0).toUpperCase() + mode.slice(1) : "Local";
+}
+
 function useFollowChanges(conns: Record<string, SourceConn>, library: SourcesLibraryStore, filter: LibraryFilter): void {
   useEffect(() => {
     const live = Object.values(conns).filter((c) => c.signedIn);

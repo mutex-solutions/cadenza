@@ -31,7 +31,7 @@ describe("OpenLinkSheet", () => {
     const onClose = jest.fn();
     await renderInApp(<OpenLinkSheet visible message="" onOpen={jest.fn()} onClose={onClose} />);
     // The scrim sits outside the modal sheet, so screen readers skip it (they use Back).
-    await fireEvent.press(screen.getByRole("button", { name: "Close", includeHiddenElements: true }));
+    await fireEvent.press(screen.getAllByRole("button", { name: "Close", includeHiddenElements: true })[0]!);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
   it("shows nothing while hidden", async () => {

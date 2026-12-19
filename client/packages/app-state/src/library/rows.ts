@@ -3,7 +3,8 @@
 // and inside each source the Group by choice. One source looks exactly as it
 // did before sources existed: no band, no source names.
 import type { LibraryCounts, LibraryItem } from "@cadenza/app-transport/api";
-import { agentLabel, timeAgo } from "../format.ts";
+import { agentLabel, repoName } from "../format.ts";
+import { shortAgo, shortSession } from "./wording.ts";
 import type { GroupBy } from "./filters.ts";
 
 /** A paired machine, as the headings show it. */
@@ -32,7 +33,19 @@ export type LibraryRow =
   | { kind: "starred"; key: string }
   | { kind: "band"; key: string; sourceId: string; name: string; detail: string; signedOut: boolean }
   | { kind: "group"; key: string; sourceId: string; title: string; detail: string; online?: boolean }
-  | { kind: "session"; key: string; sourceId: string; agent: string; repo: string; when: string }
+  | {
+      kind: "session";
+      key: string;
+      sourceId: string;
+      /** The agent's name ("Claude Code") and its id ("claude-code", for its badge). */
+      agent: string;
+      agentId: string;
+      /** The repo's short name ("shop-web"), never its git URL. */
+      repo: string;
+      /** The session's short id ("3f2a") and its newest change ("4m"). */
+      short: string;
+      when: string;
+    }
   | { kind: "item"; key: string; sourceId: string; item: LibraryItem; showAgent: boolean; showSource: boolean };
 
 /** Options for libraryRows. */
@@ -61,13 +74,17 @@ function itemRow(c: Ctx, item: LibraryItem, showAgent: boolean, prefix = ""): Li
  * @internal Exported for its tests.
  */
 export function bandDetail(lib: SourceLibrary): string {
-  const { host, mode } = lib.source;
-  if (!lib.signedIn) return `${host} · Signed out`;
-  if (!lib.reachable) return `${host} · can't reach it · showing ${lib.staleFor ?? "older"} old`;
+  const { mode, name } = lib.source;
+  // A source named after its address says the address once: "192.168.1.5 :8790 · Public".
+  const host =
+    lib.source.host === name ? "" : lib.source.host.startsWith(`${name}:`) ? lib.source.host.slice(name.length) : lib.source.host;
+  const at = (...parts: string[]) => [host, ...parts].filter(Boolean).join(" · ");
+  if (!lib.signedIn) return at("Signed out");
+  if (!lib.reachable) return at("can't reach it", lib.staleFor ? `showing ${lib.staleFor} old` : "showing what was saved");
   const total = lib.counts?.total ?? lib.items.length;
   const need = lib.counts?.needs_you ?? lib.items.filter((i) => i.needs_you).length;
-  if (need) return `${host} · ${mode} · ${need} need${need === 1 ? "s" : ""} you`;
-  return total ? `${host} · ${mode}` : `${host} · ${mode} · nothing yet`;
+  if (need) return at(mode, `${need} need${need === 1 ? "s" : ""} you`);
+  return total ? at(mode) : at(mode, "nothing yet");
 }
 
 /** Items under session headings, sessions in the order first seen; items without a session stay plain. */
@@ -86,8 +103,10 @@ function pushSessions(c: Ctx, items: LibraryItem[], keyBase: string): void {
       key: `${keyBase}/s:${sid}`,
       sourceId: c.lib.source.id,
       agent: agentLabel(first.agent),
-      repo: first.repo ?? "",
-      when: timeAgo(newest, c.now),
+      agentId: first.agent,
+      repo: first.repo ? repoName(first.repo) : "",
+      short: shortSession(sid),
+      when: shortAgo(newest, c.now),
     });
     for (const i of inS) c.out.push(itemRow(c, i, false));
   }

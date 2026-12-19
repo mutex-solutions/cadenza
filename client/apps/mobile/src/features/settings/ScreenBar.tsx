@@ -1,25 +1,36 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { MONO, useTheme } from "../../theme";
+import { Icon } from "../../ui/Icon";
 
-/** The bar of a pushed screen: ‹ Back and the screen's name. */
-export function ScreenBar(props: { title: string; onBack: () => void }) {
+/** The bar of a pushed screen (the mock's `.nav`): ‹ and where Back goes, and the screen's name. */
+export function ScreenBar(props: { title: string; onBack: () => void; backLabel?: string }) {
   const { colors } = useTheme();
+  const back = props.backLabel ?? "Back";
   return (
     <View style={[styles.bar, { borderBottomColor: colors.line }]}>
-      <Pressable testID="back" accessibilityRole="button" accessibilityLabel="Back" onPress={props.onBack} style={styles.back}>
-        <Text style={[styles.text, { color: colors.text }]}>‹ Back</Text>
+      <Pressable
+        testID="back"
+        accessibilityRole="button"
+        accessibilityLabel={props.backLabel ? `Back to ${props.backLabel}` : "Back"}
+        onPress={props.onBack}
+        style={({ pressed }) => [styles.back, { transform: [{ scale: pressed ? 0.96 : 1 }] }]}
+      >
+        <Icon name="back" size={26} color={colors.text} />
+        <Text style={[styles.text, { color: colors.text }]}>{back}</Text>
       </Pressable>
-      <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
-        {props.title}
-      </Text>
+      {props.title ? (
+        <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
+          {props.title}
+        </Text>
+      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  bar: { flexDirection: "row", alignItems: "center", minHeight: 52, borderBottomWidth: StyleSheet.hairlineWidth, paddingHorizontal: 4 },
-  back: { minHeight: 48, justifyContent: "center", paddingHorizontal: 10, flexShrink: 0 },
-  text: { fontFamily: MONO, fontSize: 15 },
+  bar: { flexDirection: "row", alignItems: "center", minHeight: 48, borderBottomWidth: StyleSheet.hairlineWidth, paddingHorizontal: 8 },
+  back: { flexDirection: "row", alignItems: "center", gap: 2, height: 44, paddingLeft: 2, paddingRight: 10, flexShrink: 0 },
+  text: { fontFamily: MONO, fontSize: 16 },
   // Shrinks and wraps beside Back: a long name (Sign in to cadenza.mutex.solutions) on a Fold cover with large text.
-  title: { fontFamily: MONO, fontSize: 16, fontWeight: "700", marginLeft: 8, marginRight: 10, paddingVertical: 8, flexShrink: 1 },
+  title: { fontFamily: MONO, fontSize: 16, fontWeight: "600", marginLeft: 8, marginRight: 10, paddingVertical: 8, flexShrink: 1 },
 });

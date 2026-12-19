@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { HOSTED_URL, checkServerUrl, sourceApiUrl, type DeviceSignIn } from "@cadenza/app-state";
+import { HOSTED_URL, capabilitiesOf, checkServerUrl, signInTitle, sourceApiUrl, type DeviceSignIn } from "@cadenza/app-state";
 import { ApiError, createClient } from "@cadenza/app-transport";
 import { S } from "@cadenza/strings";
 import { errorText } from "../../context";
@@ -22,6 +22,10 @@ interface Target {
   password: boolean;
   /** The server emails sign-in codes. */
   email: boolean;
+  /** Anyone can create an account here (open sign-up), so the steps say so. */
+  signup: "open" | "invite";
+  /** Open sign-up with terms: the version an email sign-in accepts, and where to read them. */
+  terms?: { version: string; url: string };
   warning?: string;
 }
 
@@ -204,10 +208,12 @@ export function SignInScreen(props: {
     return (
       <EmailCodeStep
         host={host}
+        title={target.signup === "open" ? signInTitle(target, host) : undefined}
+        terms={target.terms}
         busy={busy}
         error={error}
         onSend={async (email) => {
-          const sent = await askCode(target.url, email, appKey.current);
+          const sent = await askCode(target.url, email, appKey.current, target.terms?.version);
           if (sent) return sent;
           // A server that answered with no attempt can't sign the app in by code: use the browser.
           setTarget({ ...target, email: false });
@@ -253,6 +259,7 @@ export function SignInScreen(props: {
   return (
     <BrowserStep
       host={host}
+      title={signInTitle(target, host)}
       busy={busy}
       error={error}
       warning={target.warning}
@@ -284,17 +291,25 @@ async function probe(url: string): Promise<Omit<Target, "warning">> {
     },
     (err: unknown) => ({ password: err instanceof ApiError && err.status === 404, email: false }),
   );
-  return { url, local: v.mode === "local", ...methods };
+  const caps = capabilitiesOf(v);
+  return {
+    url,
+    local: v.mode === "local",
+    ...methods,
+    signup: caps.signup,
+    ...(caps.termsVersion ? { terms: { version: caps.termsVersion, url: caps.termsUrl } } : {}),
+  };
 }
 
 /**
  * Asks a server to email a sign-in code to this app (no link, no browser),
  * bound to the app's key; null when the server answered with no attempt.
  */
-async function askCode(url: string, email: string, key: string): Promise<CodeSent | null> {
+async function askCode(url: string, email: string, key: string, terms?: string): Promise<CodeSent | null> {
   const client = createClient({ baseUrl: sourceApiUrl(url), token: () => null });
-  const out = (await client.call("email-link", { body: { email, app_key: key } })) as
-    Partial<{ attempt: string; resend_in: number }> | undefined;
+  // Open sign-up with terms: every caller accepts them, so the answer never says whether the address has an account.
+  const body = terms ? { email, app_key: key, accept_terms: terms } : { email, app_key: key };
+  const out = (await client.call("email-link", { body })) as Partial<{ attempt: string; resend_in: number }> | undefined;
   if (!out?.attempt) return null;
   return { attempt: out.attempt, resendIn: out.resend_in ?? 30 };
 }

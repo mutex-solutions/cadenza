@@ -2,10 +2,12 @@ import type { ReactNode } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { MONO, useTheme } from "../theme";
+import { Icon } from "./Icon";
 
 /**
- * A bottom sheet: every menu and dialog on phones and tablets (plan §5.2).
- * The scrim and Android Back close it; screen readers stay inside it.
+ * A bottom sheet: every menu and dialog on phones and tablets (plan §5.2,
+ * the mock's `.sheet`). The grabber, the title with ×, then the body. The
+ * scrim, × and Android Back close it; screen readers stay inside it.
  */
 export function Sheet(props: { visible: boolean; title: string; onClose: () => void; children: ReactNode; testID?: string }) {
   const { colors } = useTheme();
@@ -22,12 +24,25 @@ export function Sheet(props: { visible: boolean; title: string; onClose: () => v
         <View
           testID={props.testID}
           accessibilityViewIsModal
-          style={[styles.sheet, { backgroundColor: colors.sheet, paddingBottom: insets.bottom + 12, borderColor: colors.line }]}
+          style={[styles.sheet, { backgroundColor: colors.sheet, paddingBottom: insets.bottom + 8, marginTop: insets.top + 12 }]}
         >
-          <View style={[styles.grab, { backgroundColor: colors.lineStrong }]} accessibilityElementsHidden importantForAccessibility="no" />
-          <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
-            {props.title}
-          </Text>
+          <View style={styles.grab} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            <View style={[styles.bar, { backgroundColor: colors.lineStrong }]} />
+          </View>
+          <View style={styles.head}>
+            <Text accessibilityRole="header" numberOfLines={2} style={[styles.title, { color: colors.text }]}>
+              {props.title}
+            </Text>
+            <Pressable
+              testID="sheet-close"
+              accessibilityRole="button"
+              accessibilityLabel="Close"
+              onPress={props.onClose}
+              style={({ pressed }) => [styles.x, { backgroundColor: pressed ? colors.surface : "transparent" }]}
+            >
+              <Icon name="close" size={22} color={colors.text} />
+            </Pressable>
+          </View>
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}>
             {props.children}
           </ScrollView>
@@ -40,15 +55,22 @@ export function Sheet(props: { visible: boolean; title: string; onClose: () => v
 const styles = StyleSheet.create({
   root: { flex: 1, justifyContent: "flex-end" },
   sheet: {
-    maxHeight: "88%",
+    maxHeight: "100%",
     borderTopLeftRadius: 6,
     borderTopRightRadius: 6,
-    borderWidth: StyleSheet.hairlineWidth,
     alignSelf: "center",
     width: "100%",
-    maxWidth: 640,
+    maxWidth: 560,
+    shadowColor: "#000",
+    shadowOpacity: 0.4,
+    shadowRadius: 25,
+    shadowOffset: { width: 0, height: 18 },
+    elevation: 12,
   },
-  grab: { alignSelf: "center", width: 36, height: 4, borderRadius: 2, marginTop: 8 },
-  title: { fontFamily: MONO, fontSize: 15, fontWeight: "700", paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8 },
-  body: { paddingHorizontal: 12, paddingBottom: 8, gap: 2 },
+  grab: { height: 26, alignItems: "center", justifyContent: "center" },
+  bar: { width: 38, height: 5, borderRadius: 3 },
+  head: { flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 20, paddingRight: 16, paddingBottom: 10 },
+  title: { flex: 1, fontFamily: MONO, fontSize: 20, lineHeight: 26, fontWeight: "700", letterSpacing: -0.2 },
+  x: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
+  body: { paddingHorizontal: 20, paddingTop: 4, paddingBottom: 16, gap: 14 },
 });

@@ -22,7 +22,7 @@ describe("RowMenuSheet", () => {
     const item = libItem("a1", { title: "Checkout" });
     await render(<RowMenuSheet item={item} actions={a} onClose={onClose} />, { wrapper: SafeArea });
     expect(screen.getByRole("header", { name: "Checkout" })).toBeTruthy();
-    await fireEvent.press(screen.getByRole("menuitem", { name: "Star" }));
+    await fireEvent.press(screen.getByRole("menuitem", { name: "Star, Keep it at the top" }));
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(a.star).toHaveBeenCalledWith(item, true);
   });
@@ -31,26 +31,26 @@ describe("RowMenuSheet", () => {
     const item = libItem("a1", { starred: true, title: "" });
     await render(<RowMenuSheet item={item} actions={a} onClose={() => undefined} />, { wrapper: SafeArea });
     expect(screen.getByRole("header", { name: "Untitled" })).toBeTruthy();
-    await fireEvent.press(screen.getByRole("menuitem", { name: "Unstar" }));
+    await fireEvent.press(screen.getByRole("menuitem", { name: "Unstar, Remove from Starred" }));
     expect(a.star).toHaveBeenCalledWith(item, false);
     await fireEvent.press(screen.getByRole("menuitem", { name: "Copy link (only you can open it)" }));
     expect(a.copyLink).toHaveBeenCalledWith(item);
-    await fireEvent.press(screen.getByRole("menuitem", { name: "Who can read" }));
+    await fireEvent.press(screen.getByRole("menuitem", { name: "Who can read this" }));
     expect(a.access).toHaveBeenCalledWith(item);
   });
   it("hides Star, Share and Who can read for a shared copy", async () => {
     const a = actions();
     const item = libItem("c_s1", { title: "Onboarding", author: "shared", shared_url: "https://home.example/s/slug-1" });
     await render(<RowMenuSheet item={item} actions={a} onClose={() => undefined} />, { wrapper: SafeArea });
-    expect(screen.queryByRole("menuitem", { name: "Star" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: /^Star/ })).toBeNull();
     expect(screen.queryByRole("menuitem", { name: "Share…" })).toBeNull();
-    expect(screen.queryByRole("menuitem", { name: "Who can read" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Who can read this" })).toBeNull();
     expect(screen.getByRole("menuitem", { name: /Copy id/ })).toBeTruthy();
   });
   it("copies the open command and says so", async () => {
     const a = actions();
     await render(<RowMenuSheet item={libItem("a1")} actions={a} onClose={() => undefined} />, { wrapper: SafeArea });
-    await fireEvent.press(screen.getByRole("menuitem", { name: "Copy id, cadenza open a1" }));
+    await fireEvent.press(screen.getByRole("menuitem", { name: "Copy id for agents, cadenza open a1" }));
     expect(Clipboard.setStringAsync).toHaveBeenCalledWith("cadenza open a1");
     await waitFor(() => expect(a.toast).toHaveBeenCalledWith("Copied"));
   });

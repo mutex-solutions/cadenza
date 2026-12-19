@@ -1,13 +1,15 @@
 import { useEffect, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text } from "react-native";
 import { uploadFiles, type UploadItem } from "@cadenza/app-transport";
 import { useShell } from "../../app/shell";
 import { errorText } from "../../context";
 import { readFiles } from "../../native/files";
 import { Sheet } from "../../ui/Sheet";
+import { Button } from "../../ui/Button";
+import { Cell } from "../../ui/Cell";
+import { CellGroup } from "../../ui/CellGroup";
 import { SheetItem } from "../../ui/SheetItem";
 import { MONO, useTheme } from "../../theme";
-import { CardButton } from "../artifact/CardButton";
 import { fileLine, publishUpload, uploadIsOwnerOnly, uploadRetryId, uploadTitle, type PendingFile } from "./uploads";
 
 /** Files to upload: picked, shared into Cadenza, or a photo already converted. */
@@ -72,40 +74,36 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
 
   return (
     <Sheet visible={p !== null} title="Upload" onClose={props.onClose} testID="upload-sheet">
-      {names.map((f, i) => (
-        <View key={`${f.name}-${i}`} style={styles.file}>
-          <Text style={[styles.name, { color: colors.text }]}>{f.name}</Text>
-          <Text style={[styles.small, { color: colors.muted }]}>{fileLine(f)}</Text>
-        </View>
-      ))}
-      {targets.length > 1
-        ? targets.map((s) => (
+      <CellGroup>
+        {names.map((f, i) => (
+          <Cell key={`${f.name}-${i}`} icon="clip" title={f.name} sub={fileLine(f)} />
+        ))}
+      </CellGroup>
+      {targets.length > 1 ? (
+        <CellGroup>
+          {targets.map((s) => (
             <SheetItem key={s.id} kind="radio" label={`To: ${s.name}`} checked={to === s.id} onPress={() => setTo(s.id)} />
-          ))
-        : null}
+          ))}
+        </CellGroup>
+      ) : null}
       <Text style={[styles.small, { color: colors.muted }]}>
         Who can read them: only you. Agents can&apos;t read what you add until you allow it.
       </Text>
       {progress ? <Text style={[styles.small, { color: colors.text2 }]}>{progress}</Text> : null}
       {error ? <Text style={[styles.small, { color: colors.danger }]}>{error}</Text> : null}
       {!to ? <Text style={[styles.small, { color: colors.danger }]}>Sign in to a source first (⋯ → Sources).</Text> : null}
-      <View style={styles.actions}>
-        <CardButton
-          testID="upload-done"
-          label="Upload"
-          primary
-          busy={progress !== null}
-          disabled={!to || names.length === 0}
-          onPress={() => void upload()}
-        />
-      </View>
+      <Button
+        testID="upload-done"
+        title="Upload"
+        kind="primary"
+        busy={progress !== null}
+        disabled={!to || names.length === 0}
+        onPress={() => void upload()}
+      />
     </Sheet>
   );
 }
 
 const styles = StyleSheet.create({
-  file: { paddingHorizontal: 8, paddingVertical: 6 },
-  name: { fontFamily: MONO, fontSize: 15, fontWeight: "700" },
-  small: { fontFamily: MONO, fontSize: 12, paddingHorizontal: 8, paddingVertical: 4 },
-  actions: { flexDirection: "row", justifyContent: "flex-end", padding: 8 },
+  small: { fontFamily: MONO, fontSize: 13, lineHeight: 19 },
 });

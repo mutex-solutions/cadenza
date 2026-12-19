@@ -1,12 +1,12 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { StyleSheet } from "react-native";
 import { fireEvent, render, screen } from "@testing-library/react-native";
-import { Chip } from "./Chip";
+import { Chip, CHIP_SLOP } from "./Chip";
 
-function minHeight(el: { props: { style?: unknown } }): number {
+function height(el: { props: { style?: unknown } }): number {
   const raw = el.props.style;
   const style = typeof raw === "function" ? (raw as (s: { pressed: boolean }) => unknown)({ pressed: false }) : raw;
-  return (StyleSheet.flatten(style as never) as { minHeight?: number }).minHeight ?? 0;
+  return (StyleSheet.flatten(style as never) as { height?: number }).height ?? 0;
 }
 
 describe("Chip", () => {
@@ -19,12 +19,18 @@ describe("Chip", () => {
     await fireEvent.press(chip);
     expect(onPress).toHaveBeenCalledTimes(1);
   });
-  it("is at least 44 pt tall for a comfortable tap", async () => {
-    await render(<Chip label="Filter ▾" menu onPress={() => undefined} accessibilityLabel="Filter" />);
-    expect(minHeight(screen.getByRole("button", { name: "Filter" }))).toBeGreaterThanOrEqual(44);
+  it("is drawn 32 pt tall like the mock, with a 44 pt tap target", async () => {
+    await render(<Chip label="Filter" menu onPress={() => undefined} accessibilityLabel="Filter" />);
+    const h = height(screen.getByRole("button", { name: "Filter" }));
+    expect(h).toBe(32);
+    expect(h + CHIP_SLOP.top + CHIP_SLOP.bottom).toBeGreaterThanOrEqual(44);
+  });
+  it("fills with the accent when pressed", async () => {
+    await render(<Chip label="Needs you" pressed onPress={() => undefined} accessibilityLabel="Needs you" />);
+    expect(screen.getByRole("button", { name: "Needs you" })).toHaveStyle({ backgroundColor: "#5B3DF5" });
   });
   it("is a collapsed menu button when menu is set", async () => {
-    await render(<Chip label="Filter ▾" menu onPress={() => undefined} accessibilityLabel="Filter" />);
+    await render(<Chip label="Filter" menu onPress={() => undefined} accessibilityLabel="Filter" />);
     expect(screen.getByRole("button", { name: "Filter" }).props.accessibilityState).toEqual({ expanded: false });
   });
 });

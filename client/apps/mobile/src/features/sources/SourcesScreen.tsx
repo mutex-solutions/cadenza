@@ -93,7 +93,7 @@ function SourceCard(props: { source: Source; signedIn: boolean; onSignIn: () => 
       <ConfirmSheet
         visible={confirming}
         title={S.sources.removeQuestion(s.name)}
-        message={S.sources.removeNote(s.name)}
+        message={S.sources.removeNote(s.name, new URL(s.url).host)}
         confirmLabel={S.sources.remove}
         cancelLabel={S.sources.keepIt}
         error={removeError}

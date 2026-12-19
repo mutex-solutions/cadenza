@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
-import { agentLabel, timeAgo } from "@cadenza/app-state";
+import { agentLabel, shortAgo } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import type { QuestionView } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
 import { htmlToText } from "../../lib/text";
-import { MONO, useTheme } from "../../theme";
-import { CardButton } from "./CardButton";
+import { MONO, SANS, useTheme } from "../../theme";
+import { Button } from "../../ui/Button";
+import { FermataIcon } from "../../ui/Icon";
 
 /**
  * A question card (plan §5.4, R32): pick one answer, an optional note, Send.
@@ -67,90 +68,162 @@ export function AskCard(props: { q: QuestionView; agent: string; onDone: () => v
   const round = selectedPostId ? { post_id: selectedPostId } : {};
   return (
     <View testID="ask-card" style={[styles.card, { backgroundColor: colors.accentSoft, borderLeftColor: colors.accent }]}>
-      <Text style={[styles.who, { color: colors.accentInk }]}>
-        {agentLabel(props.agent)} {q.review ? "wants your OK" : "asks"}{" "}
-        <Text style={{ color: colors.muted }}>· {timeAgo(q.created_at)}</Text>
-      </Text>
+      <View style={styles.whoRow}>
+        <FermataIcon size={15} color={colors.accentInk} />
+        <Text style={[styles.who, { color: colors.accentInk }]}>
+          {agentLabel(props.agent)} {q.review ? "wants your OK" : "asks"}
+        </Text>
+        <Text style={[styles.when, { color: colors.muted }]}>{agoText(q.created_at)}</Text>
+      </View>
       <Text style={[styles.question, { color: colors.text }]}>{htmlToText(q.text_html)}</Text>
       {stale ? <Text style={[styles.error, { color: colors.danger }]}>{S.artifact.staleReview}</Text> : null}
-      {!q.review
-        ? (q.choices ?? []).map((c, i) => (
-            <Pressable
-              key={c}
-              accessibilityRole="radio"
-              accessibilityLabel={`${i + 1}. ${c}`}
-              accessibilityState={{ checked: choice === c }}
-              onPress={() => setChoice(choice === c ? undefined : c)}
-              style={[styles.choice, { backgroundColor: colors.sheet, borderColor: choice === c ? colors.accent : colors.line }]}
-            >
-              <Text style={[styles.choiceText, { color: colors.text }]}>
-                <Text style={{ color: choice === c ? colors.accentInk : colors.muted }}>{choice === c ? "◉ " : "○ "}</Text>
-                {c}
-              </Text>
-            </Pressable>
-          ))
-        : null}
+      {!q.review ? (
+        <View style={styles.choices} accessibilityRole="radiogroup">
+          {(q.choices ?? []).map((c, i) => {
+            const on = choice === c;
+            return (
+              <Pressable
+                key={c}
+                accessibilityRole="radio"
+                accessibilityLabel={`${i + 1}. ${c}`}
+                accessibilityState={{ checked: on }}
+                onPress={() => setChoice(on ? undefined : c)}
+                style={({ pressed }) => [
+                  styles.choice,
+                  { backgroundColor: colors.sheet, borderColor: on ? colors.accent : colors.line, borderWidth: on ? 2 : 1 },
+                  on && styles.choiceOn,
+                  { transform: [{ scale: pressed ? 0.985 : 1 }] },
+                ]}
+              >
+                <View style={[styles.rad, { borderColor: on ? colors.accent : colors.lineStrong }]}>
+                  {on ? <View style={[styles.radDot, { backgroundColor: colors.accent }]} /> : null}
+                </View>
+                <Text style={[styles.choiceText, { color: colors.text }]}>{c}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : null}
       {!q.review || changes ? (
         <TextInput
           testID="ask-note"
           value={note}
           onChangeText={setNote}
-          placeholder={q.review ? "What should change?" : "Optional"}
+          placeholder={q.review ? "What should change?" : "Add a note (optional)"}
           placeholderTextColor={colors.muted}
           accessibilityLabel={q.review ? "What should change" : "Note, optional"}
+          selectionColor={colors.accent}
           multiline
-          style={[styles.note, { color: colors.text, borderColor: colors.line, backgroundColor: colors.sheet }]}
+          style={[styles.note, { color: colors.text, borderColor: colors.lineStrong, backgroundColor: colors.sheet }]}
         />
       ) : null}
       {error ? <Text style={[styles.error, { color: colors.danger }]}>{error}</Text> : null}
-      <View style={styles.actions}>
-        {q.review ? (
-          <>
-            {stale ? <CardButton testID="dismiss-review" label={S.artifact.dismiss} onPress={() => void dismiss()} busy={busy} /> : null}
-            {changes ? (
-              <CardButton
-                label={S.artifact.send}
-                primary
-                busy={busy}
-                disabled={!text || stale}
-                onPress={() => send({ verdict: "request_changes", text, ...round }, S.artifact.askedForChanges)}
+      {q.review ? (
+        <View style={styles.actions}>
+          {stale ? (
+            <Button testID="dismiss-review" title={S.artifact.dismiss} size="small" grow onPress={() => void dismiss()} busy={busy} />
+          ) : null}
+          {changes ? (
+            <Button
+              title={S.artifact.send}
+              kind="accent"
+              size="small"
+              grow
+              busy={busy}
+              disabled={!text || stale}
+              onPress={() => send({ verdict: "request_changes", text, ...round }, S.artifact.askedForChanges)}
+            />
+          ) : (
+            <>
+              <Button
+                testID="ask-changes"
+                title="Change…"
+                accessibilityLabel={S.artifact.askForChanges}
+                size="small"
+                grow
+                disabled={stale}
+                onPress={() => setChanges(true)}
               />
-            ) : (
-              <>
-                <CardButton testID="ask-changes" label={S.artifact.askForChanges} disabled={stale} onPress={() => setChanges(true)} />
-                <CardButton
-                  testID="approve"
-                  label={S.artifact.approve}
-                  primary
-                  busy={busy}
-                  disabled={stale}
-                  onPress={() => send({ verdict: "approve", ...round }, `Approved. Sent to ${agentLabel(props.agent)}`)}
-                />
-              </>
-            )}
-          </>
-        ) : (
-          <CardButton
+              <Button
+                testID="approve"
+                title={S.artifact.approve}
+                kind="accent"
+                size="small"
+                grow
+                busy={busy}
+                disabled={stale}
+                onPress={() => send({ verdict: "approve", ...round }, `Approved. Sent to ${agentLabel(props.agent)}`)}
+              />
+            </>
+          )}
+        </View>
+      ) : (
+        <View style={styles.sendRow}>
+          <View style={styles.later} />
+          <Button
             testID="send-answer"
-            label={S.artifact.send}
-            primary
+            title={S.artifact.send}
+            kind="accent"
+            size="small"
             busy={busy}
             disabled={!choice && !text}
             onPress={() => send({ choice, text }, "Answer sent")}
           />
-        )}
-      </View>
+        </View>
+      )}
     </View>
   );
 }
 
+/** "4m ago", "just now": the card's time, like the mock. */
+function agoText(ms: number): string {
+  const t = shortAgo(ms);
+  return t === "now" ? "just now" : `${t} ago`;
+}
+
 const styles = StyleSheet.create({
-  card: { borderLeftWidth: 2, borderRadius: 6, padding: 14, gap: 8, marginHorizontal: 14, marginVertical: 6 },
-  who: { fontFamily: MONO, fontSize: 13, fontWeight: "700" },
-  question: { fontFamily: MONO, fontSize: 16, lineHeight: 23 },
-  choice: { borderWidth: 1, borderRadius: 8, minHeight: 48, paddingHorizontal: 12, justifyContent: "center" },
-  choiceText: { fontFamily: MONO, fontSize: 15 },
-  note: { borderWidth: 1, borderRadius: 6, minHeight: 44, paddingHorizontal: 10, fontFamily: MONO, fontSize: 14 },
+  card: {
+    borderLeftWidth: 2.5,
+    borderTopRightRadius: 14,
+    borderBottomRightRadius: 14,
+    paddingTop: 14,
+    paddingHorizontal: 16,
+    paddingBottom: 16,
+    gap: 12,
+    marginHorizontal: 16,
+    marginTop: 22,
+  },
+  whoRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  who: { fontFamily: MONO, fontSize: 13, fontWeight: "600", flex: 1 },
+  when: { fontFamily: MONO, fontSize: 12 },
+  question: { fontFamily: SANS, fontSize: 19, lineHeight: 27, fontWeight: "500" },
+  choices: { gap: 8 },
+  choice: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    minHeight: 50,
+    borderRadius: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+  },
+  choiceOn: { paddingVertical: 11, paddingHorizontal: 13 },
+  rad: { width: 20, height: 20, borderRadius: 10, borderWidth: 1.5, alignItems: "center", justifyContent: "center" },
+  radDot: { width: 10, height: 10, borderRadius: 5 },
+  choiceText: { fontFamily: MONO, fontSize: 16, fontWeight: "500", flexShrink: 1 },
+  note: {
+    borderWidth: 1,
+    borderRadius: 12,
+    minHeight: 48,
+    paddingHorizontal: 14,
+    paddingTop: 13,
+    paddingBottom: 13,
+    fontFamily: MONO,
+    fontSize: 16,
+    lineHeight: 22,
+  },
   error: { fontFamily: MONO, fontSize: 13 },
-  actions: { flexDirection: "row", gap: 8, justifyContent: "flex-end", flexWrap: "wrap" },
+  actions: { flexDirection: "row", gap: 10, paddingTop: 2 },
+  sendRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingTop: 2 },
+  later: { flex: 1 },
 });

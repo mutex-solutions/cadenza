@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ReplyView, ThreadSummary } from "@cadenza/app-transport/api";
-import { crumbs, markersOf } from "./artifactView";
+import { crumbs, markersOf, metaLine, roundTabs } from "./artifactView";
 
 const t: ThreadSummary = {
   id: "t1",
@@ -35,5 +35,35 @@ describe("markersOf", () => {
       p1: [{ id: "a", spot: { attachment: 0 }, label: "1" }],
       p2: [{ id: "c", spot: { attachment: 0 }, label: "2" }],
     });
+  });
+});
+
+describe("roundTabs and metaLine", () => {
+  const t = {
+    id: "a",
+    title: "Checkout",
+    status: "active",
+    machine: "vm0",
+    agent: "claude-code",
+    posts: 2,
+    open_questions: 0,
+    updated_at: 0,
+    kind: "post",
+  };
+  const posts = [{ id: "p1" }, { id: "p2" }];
+  it("names rounds oldest first", () => {
+    expect(roundTabs(posts)).toEqual([
+      { value: "p1", label: "Round 1" },
+      { value: "p2", label: "Round 2" },
+    ]);
+  });
+  it("says which round of how many, and when", () => {
+    expect(metaLine(t, posts, "p2", "4m")).toBe("round 2 of 2 · 4m ago");
+    expect(metaLine(t, posts, "p1", "now")).toBe("round 1 of 2 · just now");
+    expect(metaLine(t, [{ id: "p1" }], "p1", "2h")).toBe("1 round · 2h ago");
+  });
+  it("calls a canvas by its version and an upload a file", () => {
+    expect(metaLine({ ...t, kind: "canvas" }, [{ id: "v1" }, { id: "v2" }, { id: "v3" }], "v3", "2h")).toBe("Canvas · version 3 · 2h ago");
+    expect(metaLine({ ...t, kind: "upload" }, [{ id: "f" }], "f", "3h")).toBe("File · 3h ago");
   });
 });

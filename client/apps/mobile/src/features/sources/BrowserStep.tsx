@@ -11,6 +11,8 @@ import { StepScreen } from "./StepScreen";
  */
 export function BrowserStep(props: {
   host: string;
+  /** The heading: "Sign in or create an account" on a server with open sign-up. */
+  title?: string;
   busy: boolean;
   error?: string;
   warning?: string;
@@ -22,7 +24,7 @@ export function BrowserStep(props: {
   onEmail?: () => void;
 }) {
   return (
-    <StepScreen title={S.onboarding.signInTo(props.host)} onBack={props.onBack} note={S.onboarding.browserNote(props.host)}>
+    <StepScreen title={props.title ?? S.onboarding.signInTo(props.host)} onBack={props.onBack} note={S.onboarding.browserNote(props.host)}>
       {props.warning ? <Message>{props.warning}</Message> : null}
       {props.error ? <Message kind="error">{props.error}</Message> : null}
       <CardButton testID="signin-browser" label={S.onboarding.continue} primary busy={props.busy} onPress={props.onContinue} />

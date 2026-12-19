@@ -6,10 +6,25 @@
 
 import { safeJson } from "./bridge";
 
+/** The app's colours the page draws with, so it matches the screen around it (no navy panel, UP-7). */
+interface HostColors {
+  bg: string;
+  surface: string;
+  line: string;
+  text: string;
+  text2: string;
+  muted: string;
+  accent: string;
+  good: string;
+  bad: string;
+  warn: string;
+}
+
 export interface HostOptions {
   /** The Cadenza server, e.g. "https://cadenza.example.com". */
   serverUrl: string;
   theme: "light" | "dark";
+  colors?: HostColors;
   /**
    * A secret the bridge adds to every message. Agent pages run in frames
    * inside the host page and can post to the app too; only the host page's
@@ -87,9 +102,6 @@ const BRIDGE = `
         var sec = document.createElement("section");
         sec.className = "cz-host-post";
         sec.id = "post-" + post.id;
-        var h = document.createElement("h2");
-        h.textContent = post.title;
-        sec.appendChild(h);
         if (post.summary_html) {
           var s = document.createElement("div");
           s.className = "cz-host-summary";
@@ -126,32 +138,80 @@ const BRIDGE = `
       if (v) v.setMarkers(list);
     }
   };
+  // The app shows the page inside its own scroll view: tell it how tall the page is, now and whenever it changes.
+  var lastH = 0;
+  function measure() {
+    var h = Math.ceil(document.getElementById("posts").getBoundingClientRect().height);
+    if (h !== lastH) { lastH = h; send({ type: "height", px: h }); }
+  }
+  if (window.ResizeObserver) new ResizeObserver(measure).observe(root);
+  window.addEventListener("load", measure);
+  setInterval(measure, 1000);
   send({ type: "ready" });
 })();
 `;
 
-const COLORS = {
-  light: { bg: "#ffffff", text: "#111827", muted: "#4b5563" },
-  dark: { bg: "#0b0f14", text: "#e8eef6", muted: "#a2b0c1" },
-} as const;
+/** The app's own colours (lib/palette) when none are given: Terminal · Cadenza. */
+const COLORS: Record<"light" | "dark", HostColors> = {
+  light: {
+    bg: "#F4F4F5",
+    surface: "#F8F8F9",
+    line: "#DEDEE2",
+    text: "#0C0C0E",
+    text2: "#45454B",
+    muted: "#6A6A72",
+    accent: "#5B3DF5",
+    good: "#1B6E3F",
+    bad: "#B3261E",
+    warn: "#8A5700",
+  },
+  dark: {
+    bg: "#09090B",
+    surface: "#1E1E21",
+    line: "#2F2F33",
+    text: "#E9E9EE",
+    text2: "#A6A6B0",
+    muted: "#7E7E89",
+    accent: "#A594FF",
+    good: "#59C48B",
+    bad: "#F2766E",
+    warn: "#E3A84E",
+  },
+};
+
+/**
+ * The page's styles: the app's colours on the viewer's --cz-* variables, the
+ * mock's reading type (sans 17/27) and block labels ("[A] Summary").
+ * @internal Exported for its tests.
+ */
+export function hostStyles(c: HostColors, theme: "light" | "dark"): string {
+  return [
+    `html,body{margin:0;background:${c.bg};color:${c.text};font:17px/27px system-ui,-apple-system,sans-serif;color-scheme:${theme};-webkit-text-size-adjust:100%}`,
+    `#posts{padding:10px 16px 24px;max-width:780px;margin:0 auto;--cz-bg:${c.bg};--cz-surface:${c.surface};--cz-line:${c.line};--cz-text:${c.text};--cz-muted:${c.muted};--cz-accent:${c.accent};--cz-good:${c.good};--cz-bad:${c.bad};--cz-warn:${c.warn};--cz-radius:10px;--cz-mono:ui-monospace,Menlo,monospace}`,
+    ".cz-host-post{margin:0;counter-reset:blk}",
+    `.cz-host-summary{color:${c.text};margin:22px 0 4px}`,
+    ".cz-host-summary p{margin:0 0 10px}",
+    `.cz-host-error{color:${c.muted}}`,
+    "#posts .cz-slot{counter-increment:blk;margin:26px 0 0}",
+    `#posts .cz-slot>h3{font:600 15px/24px ui-monospace,Menlo,monospace;color:${c.text};margin:0 0 12px;gap:10px}`,
+    `#posts .cz-slot>h3::before{content:"[" counter(blk,upper-alpha) "]";font:600 12px/24px ui-monospace,Menlo,monospace;color:${c.text2};margin-right:2px}`,
+    ".cz-md{font-size:17px;line-height:27px}",
+  ].join("\n");
+}
 
 /** The full host page. */
 export function buildHostHtml(o: HostOptions): string {
-  const c = COLORS[o.theme === "dark" ? "dark" : "light"];
+  const theme = o.theme === "dark" ? "dark" : "light";
+  const c = o.colors ?? COLORS[theme];
   return `<!doctype html>
-<html lang="en" data-theme="${o.theme === "dark" ? "dark" : "light"}">
+<html lang="en" data-theme="${theme}">
 <head>
 <meta http-equiv="Content-Security-Policy" content="${hostCsp()}">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
 <style>
-html,body{margin:0;background:${c.bg};color:${c.text};font:16px/1.5 system-ui,sans-serif;color-scheme:${o.theme === "dark" ? "dark" : "light"}}
-#posts{padding:12px 12px 96px;max-width:760px;margin:0 auto}
-.cz-host-post{margin:0 0 28px}
-.cz-host-post h2{font-size:18px;margin:0 0 6px}
-.cz-host-summary{color:${c.muted};margin:0 0 10px}
-.cz-host-error{color:${c.muted}}
+${hostStyles(c, theme)}
 </style>
 </head>
 <body>

@@ -6,7 +6,11 @@ import type { PendingDevice, TrustedDevice } from "@cadenza/app-transport/api";
 import { Button } from "../../ui/Button";
 import { ConfirmSheet } from "../../ui/ConfirmSheet";
 import { Field } from "../../ui/Field";
-import { Message } from "../../ui/Message";
+import { Cell } from "../../ui/Cell";
+import { CellGroup } from "../../ui/CellGroup";
+import { LinkButton } from "../../ui/LinkButton";
+import { Note } from "../../ui/Note";
+import { SectionLabel } from "../../ui/SectionLabel";
 import { errorText, useApp } from "../../context";
 import { MONO, useTheme } from "../../theme";
 
@@ -82,53 +86,65 @@ export function DevicesSection(props: { title: string }) {
 
   if (!local) return null;
   return (
-    <View style={styles.wrap}>
-      <Text accessibilityRole="header" style={[styles.h, { color: colors.text }]}>
-        {props.title}
-      </Text>
-      <Text style={[styles.p, { color: colors.muted }]}>
-        Local mode has no accounts. Each new device is approved once from one you already trust.
-      </Text>
-      {devices.map((d) => {
-        const isThisPhone = !!trustedDeviceId && d.id === trustedDeviceId;
-        return (
-          <View key={d.id} style={styles.row}>
-            <View style={styles.grow}>
-              <View style={styles.nameRow}>
-                <Text style={[styles.name, { color: colors.text }]}>{d.name}</Text>
-                {isThisPhone ? <Text style={[styles.p, { color: colors.muted }]}>{S.settings.thisPhone}</Text> : null}
-              </View>
-              <Text style={[styles.p, { color: colors.muted }]}>{trustedLine(d)}</Text>
-            </View>
-            <Button
-              title={`${S.sources.remove} ${d.name}`}
-              kind="danger"
-              disabled={busy}
-              onPress={() => setConfirming(d)}
-              testID={`device-remove-${d.id}`}
+    <View>
+      <SectionLabel>{props.title}</SectionLabel>
+      <CellGroup>
+        {devices.map((d) => {
+          const isThisPhone = !!trustedDeviceId && d.id === trustedDeviceId;
+          return (
+            <Cell
+              key={d.id}
+              title={d.name}
+              sub={
+                <Text style={[styles.sub, { color: colors.muted }]}>
+                  {isThisPhone ? <Text style={{ color: colors.text2 }}>{S.settings.thisPhone} · </Text> : null}
+                  {trustedLine(d)}
+                </Text>
+              }
+              right={
+                <LinkButton
+                  label={S.sources.remove}
+                  accessibilityLabel={`${S.sources.remove} ${d.name}`}
+                  danger
+                  disabled={busy}
+                  onPress={() => setConfirming(d)}
+                  testID={`device-remove-${d.id}`}
+                />
+              }
             />
-          </View>
-        );
-      })}
+          );
+        })}
+      </CellGroup>
+      <Note>Local mode has no accounts. Each new device is approved once from one you already trust.</Note>
       {pending.map((p) => (
-        <View key={p.id} style={[styles.request, { borderColor: colors.line }]}>
+        <View key={p.id} style={[styles.request, { backgroundColor: colors.accentSoft, borderLeftColor: colors.accent }]}>
           <Text style={[styles.p, { color: colors.text }]}>{pendingLine(p)}</Text>
           <View style={styles.row}>
-            <Button title="Deny" disabled={busy} onPress={() => void deny(p)} testID={`device-deny-${p.id}`} />
-            <Button title="Approve" kind="primary" disabled={busy} onPress={() => void approve(p.code)} testID={`device-approve-${p.id}`} />
+            <Button title="Deny" size="small" grow disabled={busy} onPress={() => void deny(p)} testID={`device-deny-${p.id}`} />
+            <Button
+              title="Approve"
+              kind="primary"
+              size="small"
+              grow
+              disabled={busy}
+              onPress={() => void approve(p.code)}
+              testID={`device-approve-${p.id}`}
+            />
           </View>
         </View>
       ))}
-      <Field label="Or type the code" value={code} onChangeText={setCode} autoCapitalize="characters" autoCorrect={false} />
-      <Button
-        title="Approve"
-        kind="primary"
-        disabled={busy || !code.trim()}
-        onPress={() => void approve(code.trim())}
-        testID="device-approve-code"
-      />
-      {info ? <Message>{info}</Message> : null}
-      {error ? <Message kind="error">{error}</Message> : null}
+      <View style={styles.code}>
+        <Field label="Or type the code" value={code} onChangeText={setCode} autoCapitalize="characters" autoCorrect={false} />
+        <Button
+          title="Approve"
+          kind="primary"
+          disabled={busy || !code.trim()}
+          onPress={() => void approve(code.trim())}
+          testID="device-approve-code"
+        />
+      </View>
+      {info ? <Note>{info}</Note> : null}
+      {error ? <Note tone="error">{error}</Note> : null}
       <ConfirmSheet
         visible={confirming !== null}
         title={confirming ? S.settings.removeDeviceQuestion(confirming.name) : ""}
@@ -147,12 +163,9 @@ export function DevicesSection(props: { title: string }) {
 }
 
 const styles = StyleSheet.create({
-  wrap: { gap: 8, marginTop: 12 },
-  h: { fontFamily: MONO, fontSize: 16, fontWeight: "700" },
-  p: { fontFamily: MONO, fontSize: 13 },
-  name: { fontFamily: MONO, fontSize: 14, fontWeight: "700" },
-  nameRow: { flexDirection: "row", alignItems: "baseline", gap: 8, flexWrap: "wrap" },
-  row: { flexDirection: "row", alignItems: "center", gap: 8 },
-  grow: { flex: 1 },
-  request: { borderWidth: 1, borderRadius: 4, padding: 10, gap: 8 },
+  p: { fontFamily: MONO, fontSize: 14, lineHeight: 20 },
+  sub: { fontFamily: MONO, fontSize: 13, lineHeight: 18, marginTop: 1 },
+  row: { flexDirection: "row", gap: 10 },
+  request: { borderLeftWidth: 2.5, borderTopRightRadius: 14, borderBottomRightRadius: 14, padding: 14, gap: 12, marginTop: 12 },
+  code: { marginTop: 16 },
 });

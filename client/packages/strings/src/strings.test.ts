@@ -27,6 +27,8 @@ describe("strings", () => {
     expect(S.announce.count(3)).toBe("3 artifacts");
     expect(S.sources.removeQuestion("Home")).toBe("Remove Home from this phone?");
     expect(S.sources.removeNote("Home")).toBe("Nothing on Home changes.");
+    expect(S.sources.removeNote("Home", "cz.local")).toBe("Home is cz.local. Nothing on it changes.");
+    expect(S.sources.removeNote("cz.local", "cz.local")).toBe("Nothing on cz.local changes.");
     expect(S.settings.removeDeviceQuestion("Pixel 9")).toBe("Remove Pixel 9?");
   });
 

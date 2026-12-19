@@ -103,7 +103,8 @@ export const S = {
     remove: "Remove",
     keepIt: "Keep it",
     removeQuestion: (name: string) => `Remove ${name} from this phone?`,
-    removeNote: (name: string) => `Nothing on ${name} changes.`,
+    removeNote: (name: string, host?: string) =>
+      host && host !== name ? `${name} is ${host}. Nothing on it changes.` : `Nothing on ${name} changes.`,
     removed: "Removed from this phone",
   },
   artifact: {

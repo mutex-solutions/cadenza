@@ -1,45 +1,42 @@
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { looksLikeWarning, sharedLine } from "@cadenza/app-state";
+import { looksLikeWarning, sharedLine, timeAgo } from "@cadenza/app-state";
 import type { SharedItem } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { errorText } from "../../context";
-import { MONO, useTheme } from "../../theme";
+import { MONO, SANS, useTheme } from "../../theme";
 import { Button } from "../../ui/Button";
+import { Icon } from "../../ui/Icon";
 import type { ShareActions } from "./useShareRequests";
 
-const ANSWERS: [decision: string, label: string, kind: "primary" | "plain" | "danger"][] = [
-  ["decline", S.sharing.decline, "plain"],
-  ["once", S.sharing.acceptOnce, "plain"],
-  ["always", S.sharing.acceptAlways, "primary"],
-];
-
 /**
- * A share request at the top of the library (R60–R61): who sent it, with
- * their handle and server, and what kind of thing; the title only after
- * Show title, never the content. Decline, Accept this time, Always accept,
- * and Block and report.
+ * A share request (R60–R61, the mock's `.ask.share-req`), shown in a sheet
+ * from its row in the library: who sent it, with their handle and server,
+ * and what kind of thing; the title only after Show title, never the
+ * content. Decline, Accept this time, Always accept, and Block and report.
  */
-export function ShareRequestCard(props: { item: SharedItem; sourceName?: string; actions: ShareActions }) {
+export function ShareRequestCard(props: { item: SharedItem; sourceName?: string; actions: ShareActions; onDone?: () => void }) {
   const { colors } = useTheme();
   const { item, actions } = props;
   const [title, setTitle] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const warning = looksLikeWarning(item.from);
+  const first = (item.from.name || item.from.handle).split(" ")[0];
 
-  async function run(f: () => Promise<void>) {
+  async function run(f: () => Promise<void>, done?: boolean) {
     setBusy(true);
     setError("");
     try {
       await f();
+      if (done) props.onDone?.();
     } catch (err) {
       setError(errorText(err));
     } finally {
       setBusy(false);
     }
   }
-  const answer = (decision: string) => void run(() => actions.decide(item, decision, title));
+  const answer = (decision: string) => void run(() => actions.decide(item, decision, title), true);
   const showTitle = () =>
     void run(async () => {
       setTitle(await actions.title(item.id));
@@ -47,43 +44,61 @@ export function ShareRequestCard(props: { item: SharedItem; sourceName?: string;
 
   return (
     <View testID={`share-request-${item.id}`} style={[styles.card, { backgroundColor: colors.accentSoft, borderLeftColor: colors.accent }]}>
-      <Text style={[styles.head, { color: colors.accentInk }]}>
-        {S.sharing.request}
-        {props.sourceName ? <Text style={{ color: colors.muted }}> · {props.sourceName}</Text> : null}
-      </Text>
-      <Text style={[styles.body, { color: colors.text }]}>{sharedLine(item, title)}</Text>
-      <Text style={[styles.small, { color: colors.muted }]}>
+      <View style={styles.who}>
+        <Icon name="users" size={15} color={colors.accentInk} />
+        <Text style={[styles.whoText, { color: colors.accentInk }]}>
+          {S.sharing.request}
+          {props.sourceName ? <Text style={{ color: colors.muted }}> · {props.sourceName}</Text> : null}
+        </Text>
+        <Text style={[styles.when, { color: colors.muted }]}>{timeAgo(item.created_at)}</Text>
+      </View>
+      <Text style={[styles.q, { color: colors.text }]}>{sharedLine(item, title)}</Text>
+      <Text style={[styles.small, { color: colors.text2 }]}>
         @{item.from.handle} on {item.from.server}
       </Text>
       {warning ? <Text style={[styles.small, { color: colors.danger }]}>{warning}</Text> : null}
       <Text style={[styles.small, { color: colors.muted }]}>{S.sharing.requestsHint}</Text>
-      {error ? <Text style={[styles.small, { color: colors.danger }]}>{error}</Text> : null}
-      <View style={styles.actions}>
-        {ANSWERS.map(([d, label, kind]) => (
-          <Button key={d} title={label} kind={kind} disabled={busy} onPress={() => answer(d)} />
-        ))}
-      </View>
-      <View style={styles.more}>
-        {title === undefined ? (
-          <Pressable accessibilityRole="button" onPress={showTitle} disabled={busy} style={styles.link}>
-            <Text style={[styles.linkText, { color: colors.accentInk }]}>{S.sharing.showTitle}</Text>
-          </Pressable>
-        ) : null}
-        <Pressable accessibilityRole="button" onPress={() => answer("block")} disabled={busy} style={styles.link}>
-          <Text style={[styles.linkText, { color: colors.danger }]}>{S.sharing.block}</Text>
+      {title === undefined ? (
+        <Pressable accessibilityRole="button" onPress={showTitle} disabled={busy} style={styles.link}>
+          <Text style={[styles.linkText, { color: colors.accentInk }]}>{S.sharing.showTitle}</Text>
         </Pressable>
+      ) : null}
+      {error ? <Text style={[styles.small, { color: colors.danger }]}>{error}</Text> : null}
+      <Button
+        title={`${S.sharing.acceptAlways} from ${first}`}
+        accessibilityLabel={S.sharing.acceptAlways}
+        kind="primary"
+        size="small"
+        disabled={busy}
+        onPress={() => answer("always")}
+      />
+      <View style={styles.row}>
+        <Button title={S.sharing.decline} size="small" grow disabled={busy} onPress={() => answer("decline")} />
+        <Button title={S.sharing.acceptOnce} size="small" grow disabled={busy} onPress={() => answer("once")} />
       </View>
+      <Pressable accessibilityRole="button" onPress={() => answer("block")} disabled={busy} style={styles.link}>
+        <Text style={[styles.linkText, { color: colors.danger }]}>{S.sharing.block}</Text>
+      </Pressable>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  card: { borderLeftWidth: 2, borderRadius: 6, padding: 14, gap: 6, marginHorizontal: 14, marginVertical: 6 },
-  head: { fontFamily: MONO, fontSize: 13, fontWeight: "700" },
-  body: { fontFamily: MONO, fontSize: 15, lineHeight: 21 },
-  small: { fontFamily: MONO, fontSize: 12 },
-  actions: { flexDirection: "row", gap: 8, justifyContent: "flex-end", flexWrap: "wrap", marginTop: 4 },
-  more: { flexDirection: "row", gap: 16, justifyContent: "center" },
-  link: { minHeight: 44, justifyContent: "center" },
-  linkText: { fontFamily: MONO, fontSize: 13 },
+  card: {
+    borderLeftWidth: 2.5,
+    borderTopRightRadius: 14,
+    borderBottomRightRadius: 14,
+    paddingTop: 14,
+    paddingHorizontal: 16,
+    paddingBottom: 8,
+    gap: 10,
+  },
+  who: { flexDirection: "row", alignItems: "center", gap: 6 },
+  whoText: { fontFamily: MONO, fontSize: 13, fontWeight: "600", flex: 1 },
+  when: { fontFamily: MONO, fontSize: 12 },
+  q: { fontFamily: SANS, fontSize: 19, lineHeight: 27, fontWeight: "500" },
+  small: { fontFamily: MONO, fontSize: 13, lineHeight: 19 },
+  row: { flexDirection: "row", gap: 10 },
+  link: { minHeight: 44, justifyContent: "center", alignSelf: "flex-start" },
+  linkText: { fontFamily: MONO, fontSize: 13, fontWeight: "600" },
 });

@@ -24,15 +24,26 @@ describe("RowHeading", () => {
     const machine = { kind: "group", key: "g", sourceId: "s", title: "vm0", detail: "online · 1 session", online: true } as const;
     const view = await render(<RowHeading row={machine} onSignIn={() => undefined} />);
     expect(screen.getByRole("header", { name: "vm0, online · 1 session" })).toBeTruthy();
-    expect(screen.getByText("● ")).toBeTruthy();
+    expect(screen.getByText("online")).toHaveStyle({ color: "#1B6E3F" });
     await view.rerender(
       <RowHeading row={{ kind: "group", key: "y", sourceId: "s", title: "Yours", detail: "" }} onSignIn={() => undefined} />,
     );
     expect(screen.getByText("## ")).toBeTruthy();
   });
-  it("reads a session as agent, repo and when", async () => {
-    const row = { kind: "session", key: "s", sourceId: "s", agent: "Claude Code", repo: "shop-web", when: "2 h" } as const;
+  it("reads a session as agent, repo and when, with the agent's badge and short id", async () => {
+    const row = {
+      kind: "session",
+      key: "s",
+      sourceId: "s",
+      agent: "Claude Code",
+      agentId: "claude-code",
+      repo: "shop-web",
+      short: "3f2a",
+      when: "2 h",
+    } as const;
     await render(<RowHeading row={row} onSignIn={() => undefined} />);
     expect(screen.getByRole("header", { name: "Claude Code, shop-web, 2 h" })).toBeTruthy();
+    expect(screen.getByText("CC")).toHaveStyle({ color: "#B4530B" });
+    expect(screen.getByText("3f2a · 2 h")).toBeTruthy();
   });
 });

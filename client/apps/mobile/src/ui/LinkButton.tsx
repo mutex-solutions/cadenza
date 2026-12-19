@@ -1,0 +1,33 @@
+import { Pressable, StyleSheet, Text } from "react-native";
+import { MONO, useTheme } from "../theme";
+
+/** A text action in a cell (the mock's `.linkbtn`): accent, or red for Sign out and Remove; 44 pt tall. */
+export function LinkButton(props: {
+  label: string;
+  onPress: () => void;
+  danger?: boolean;
+  disabled?: boolean;
+  accessibilityLabel?: string;
+  testID?: string;
+}) {
+  const { colors } = useTheme();
+  return (
+    <Pressable
+      testID={props.testID}
+      accessibilityRole="button"
+      accessibilityLabel={props.accessibilityLabel}
+      accessibilityState={{ disabled: !!props.disabled }}
+      disabled={props.disabled}
+      onPress={props.onPress}
+      hitSlop={6}
+      style={({ pressed }) => [styles.link, { opacity: props.disabled ? 0.5 : pressed ? 0.6 : 1 }]}
+    >
+      <Text style={[styles.text, { color: props.danger ? colors.danger : colors.accentInk }]}>{props.label}</Text>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  link: { minHeight: 44, justifyContent: "center", paddingHorizontal: 2 },
+  text: { fontFamily: MONO, fontSize: 13, fontWeight: "600" },
+});

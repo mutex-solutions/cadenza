@@ -41,10 +41,10 @@ describe("NotificationsSection", () => {
       </InSourceWithDevices>,
     );
     expect(await screen.findByText("Notifications are off on this phone.")).toBeTruthy();
-    await fireEvent.press(screen.getByRole("button", { name: "Turn on" }));
+    await fireEvent.press(screen.getByRole("switch", { name: "Notifications on this phone" }));
     expect(await screen.findByText("Notifications are on.")).toBeTruthy();
     expect(ids.set).toHaveBeenCalledWith(expect.objectContaining({ deviceId: "d1" }));
-    expect(screen.getByRole("button", { name: "Turn off" })).toBeTruthy();
+    expect(screen.getByRole("switch", { name: "Notifications on this phone" }).props.accessibilityState.checked).toBe(true);
   });
 
   it("lists this phone and what was sent, and turns off", async () => {
@@ -55,10 +55,11 @@ describe("NotificationsSection", () => {
         <NotificationsSection title="Notifications" />
       </InSourceWithDevices>,
     );
+    await fireEvent.press(await screen.findByRole("button", { name: /^Delivery log/ }));
     expect(await screen.findByText(/Pixel 9 \(this phone\) · Phone app · added 1 d · nothing delivered yet/)).toBeTruthy();
     expect(screen.getByText(/Pick a colour · expo · sent/)).toBeTruthy();
     expect(screen.getByText(/Review · expo · failed: bad token/)).toBeTruthy();
-    await fireEvent.press(screen.getByRole("button", { name: "Turn off" }));
+    await fireEvent.press(screen.getByRole("switch", { name: "Notifications on this phone" }));
     expect(await screen.findByText("Notifications are off.")).toBeTruthy();
     expect(ids.current()).toBeNull();
   });
@@ -72,11 +73,11 @@ describe("NotificationsSection", () => {
         <NotificationsSection title="Notifications" />
       </InSourceWithDevices>,
     );
-    await fireEvent.press(await screen.findByRole("button", { name: "Turn off" }));
+    await fireEvent.press(await screen.findByRole("switch", { name: "Notifications on this phone" }));
     expect(await screen.findByText("Offline.")).toBeTruthy();
     expect(ids.clear).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "Turn off" })).toBeTruthy();
-    await fireEvent.press(screen.getByRole("button", { name: "Turn off" }));
+    expect(screen.getByRole("switch", { name: "Notifications on this phone" }).props.accessibilityState.checked).toBe(true);
+    await fireEvent.press(screen.getByRole("switch", { name: "Notifications on this phone" }));
     expect(await screen.findByText("Notifications are off.")).toBeTruthy();
     expect(ids.clear).toHaveBeenCalled();
   });
@@ -100,13 +101,13 @@ describe("NotificationsSection", () => {
         <NotificationsSection title="Notifications" />
       </InSourceWithDevices>,
     );
-    await fireEvent.press(await screen.findByRole("button", { name: "Send a test" }));
+    await fireEvent.press(await screen.findByRole("button", { name: /^Send a test/ }));
     expect(await screen.findByText("Test sent. It should arrive in a few seconds.")).toBeTruthy();
     expect(call).toHaveBeenCalledWith("notification-test");
     call.mockImplementationOnce(async () => {
       throw new Error("No push route");
     });
-    await fireEvent.press(screen.getByRole("button", { name: "Send a test" }));
+    await fireEvent.press(screen.getByRole("button", { name: /^Send a test/ }));
     await waitFor(() => expect(screen.getByText("No push route.")).toBeTruthy());
   });
 });

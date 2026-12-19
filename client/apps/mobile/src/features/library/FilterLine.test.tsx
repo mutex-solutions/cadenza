@@ -4,9 +4,12 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 import { EMPTY_FILTER, type FilterNames, type LibraryFilter } from "@cadenza/app-state";
 import { FilterLine } from "./FilterLine";
 
-function minHeight(el: { props: { style?: unknown } }): number {
-  const style = StyleSheet.flatten(el.props.style as never);
-  return (style as { minHeight?: number }).minHeight ?? 0;
+function minHeight(el: { props: { style?: unknown; hitSlop?: { top?: number; bottom?: number } } }): number {
+  const raw = el.props.style;
+  const style = typeof raw === "function" ? (raw as (s: { pressed: boolean }) => unknown)({ pressed: false }) : raw;
+  const flat = StyleSheet.flatten(style as never) as { minHeight?: number; height?: number };
+  // The visible size plus the hit slop: the area a finger can land on.
+  return (flat.minHeight ?? flat.height ?? 0) + (el.props.hitSlop?.top ?? 0) + (el.props.hitSlop?.bottom ?? 0);
 }
 
 const names: FilterNames = { source: (id) => `src ${id}`, machine: (_s, m) => `box ${m}` };
@@ -17,7 +20,7 @@ function setup(filter: LibraryFilter, counts = { needsYou: 2, starred: 1 }) {
 }
 
 describe("FilterLine", () => {
-  it("shows Needs you, ★ and Filter ▾ with no result line when nothing is filtered", async () => {
+  it("shows Needs you, the star and Filter with no result line when nothing is filtered", async () => {
     const { ui } = setup(EMPTY_FILTER);
     await render(ui);
     expect(screen.getByRole("button", { name: "Needs you, 2" }).props.accessibilityState).toEqual({ selected: false });
@@ -49,7 +52,7 @@ describe("FilterLine", () => {
     const f: LibraryFilter = { ...EMPTY_FILTER, need: true, who: "agents", where: { source: "s1", machine: "m1" } };
     const { fns, ui } = setup(f);
     await render(ui);
-    expect(screen.getByText("Filter 2 ▾")).toBeTruthy();
+    expect(screen.getByText("Filter 2")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Filter, 2 set" })).toBeTruthy();
     expect(screen.getByText("3 of 12")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Remove box m1" }));
