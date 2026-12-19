@@ -98,12 +98,23 @@ export function AccessCard(props: { req: AccessRequest; session?: Session; onDon
 }
 
 const styles = StyleSheet.create({
-  card: { borderLeftWidth: 2, borderRadius: 6, padding: 14, gap: 6, marginHorizontal: 14, marginVertical: 6 },
+  // The mock's `.ask.req`: the question card's pencil edge and soft fill, rounded on the right.
+  card: {
+    borderLeftWidth: 2.5,
+    borderTopRightRadius: 14,
+    borderBottomRightRadius: 14,
+    paddingTop: 14,
+    paddingHorizontal: 16,
+    paddingBottom: 16,
+    gap: 8,
+    marginHorizontal: 16,
+    marginTop: 22,
+  },
   head: { fontFamily: MONO, fontSize: 13, fontWeight: "700" },
   body: { fontFamily: MONO, fontSize: 15, lineHeight: 21 },
   small: { fontFamily: MONO, fontSize: 12 },
   why: { borderLeftWidth: 2, paddingLeft: 10, gap: 4 },
-  actions: { flexDirection: "row", gap: 8, justifyContent: "flex-end", flexWrap: "wrap", marginTop: 4 },
+  actions: { flexDirection: "row", gap: 10, marginTop: 4 },
   more: { flexDirection: "row", gap: 16, justifyContent: "center" },
   link: { minHeight: 44, justifyContent: "center" },
   linkText: { fontFamily: MONO, fontSize: 13 },
