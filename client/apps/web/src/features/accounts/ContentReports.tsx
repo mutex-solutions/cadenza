@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { Report } from "@cadenza/app-transport/api";
 import { ErrorText } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
@@ -12,9 +12,9 @@ const DONE: Record<string, string> = {
 };
 
 /**
- * Settings → Content reports, for admins: takedown notices and abuse reports
+ * Admin → Content reports, for admins: takedown notices and abuse reports
  * sent through the public form at /report, and the decision on each. The
- * new-report email links here (/settings/reports).
+ * new-report email links here (/admin/reports; the old /settings/reports redirects).
  */
 export function ContentReports() {
   const { client } = useServices();
@@ -32,12 +32,6 @@ export function ContentReports() {
     );
   }, [client]);
   useEffect(load, [load]);
-  // Settings scrolls to /settings/<section> on open, before this admin-only
-  // panel exists (it waits for the account), so the email's link scrolls here.
-  const section = useRef<HTMLElement>(null);
-  useEffect(() => {
-    if (window.location.pathname.replace(/\/+$/, "") === "/settings/reports") section.current?.scrollIntoView?.({ block: "start" });
-  }, []);
   const pending = (reports ?? []).filter((r) => PENDING.has(r.status));
   const decided = (reports ?? []).length - pending.length;
   const decide = async (id: string, action: string) => {
@@ -46,7 +40,7 @@ export function ContentReports() {
     load();
   };
   return (
-    <section ref={section} className="set-section" id="set-reports" aria-labelledby="content-reports-title">
+    <section className="set-section" aria-labelledby="content-reports-title">
       <h2 id="content-reports-title" className="set-lbl">
         Content reports
       </h2>

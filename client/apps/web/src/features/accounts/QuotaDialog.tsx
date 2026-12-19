@@ -1,0 +1,27 @@
+import { useState } from "react";
+import { accountName, accountQuota, type AdminUser } from "@cadenza/app-state";
+import { Confirm, TextField } from "@cadenza/ui-web";
+import { useServices } from "../../app/services.tsx";
+
+/** Zero for both limits removes the override; a single zero leaves that resource unlimited. */
+export function QuotaDialog({ user, onClose, onChanged }: { user: AdminUser; onClose: () => void; onChanged: (message: string) => void }) {
+  const { client } = useServices();
+  const name = accountName(user);
+  const [artifacts, setArtifacts] = useState(String(user.usage.max_artifacts));
+  const [mb, setMB] = useState(String(user.usage.max_bytes / (1024 * 1024)));
+  const save = async () => {
+    const body = accountQuota(artifacts, mb);
+    if (!body) throw new Error("Enter non-negative limits in whole artifacts and whole bytes.");
+    await client.call("account-quota", { params: { id: user.id }, body });
+    onChanged(`Updated quota for ${name}`);
+  };
+  return (
+    <Confirm title={`Quota for ${name}`} confirmLabel="Save quota" onConfirm={save} onClose={onClose}>
+      <div className="stack">
+        <TextField type="number" label="Artifact limit" min={0} step={1} value={artifacts} onChange={(e) => setArtifacts(e.target.value)} />
+        <TextField type="number" label="Storage limit (MB)" min={0} step="any" value={mb} onChange={(e) => setMB(e.target.value)} />
+        <p>Set both to 0 for the server defaults. A single 0 means no limit for that resource.</p>
+      </div>
+    </Confirm>
+  );
+}

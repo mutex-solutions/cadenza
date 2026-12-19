@@ -13,7 +13,6 @@ import type { Say } from "./Notice.tsx";
  */
 export function DevicesSection({ say }: { say: Say }) {
   const { client } = useServices();
-  const [local, setLocal] = useState(false);
   const [devices, setDevices] = useState<TrustedDevice[] | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [connecting, setConnecting] = useState(false);
@@ -27,17 +26,7 @@ export function DevicesSection({ say }: { say: Say }) {
       },
     );
   }, [client]);
-  useEffect(() => {
-    client.call("version").then(
-      (v) => {
-        if (v.mode !== "local") return;
-        setLocal(true);
-        load();
-      },
-      () => undefined,
-    );
-  }, [client, load]);
-  if (!local) return null;
+  useEffect(load, [load]);
   return (
     <section className="set-section" aria-labelledby="set-devices">
       <h2 id="set-devices" className="set-lbl">

@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { securityEntryDetail, securityEntryText, timeAgo } from "@cadenza/app-state";
 import type { SecurityEntry } from "@cadenza/app-transport/api";
-import { Dialog, ErrorText } from "@cadenza/ui-web";
+import { ErrorText } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 
 /** The security log: sign-ins, failures, setting changes and detected token reuse, newest first. */
-export function SecurityLogSheet({ onClose }: { onClose: () => void }) {
+export function SecurityEntries() {
   const { client } = useServices();
   const [entries, setEntries] = useState<SecurityEntry[] | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -15,10 +15,10 @@ export function SecurityLogSheet({ onClose }: { onClose: () => void }) {
   }, [client]);
   useEffect(load, [load]);
   return (
-    <Dialog title="Security log" onClose={onClose}>
+    <>
       <ErrorText error={error} onRetry={load} />
       {entries?.length === 0 && <p className="dlg-hint">Nothing yet.</p>}
-      <ul className="cell-g" aria-label="Security log">
+      <ul className="cell-g" aria-label="Your security events">
         {(entries ?? []).map((e) => (
           <li key={e.id} className={`cell${e.kind === "token_reuse" || e.kind === "signin_failed" ? " danger" : ""}`}>
             <span className="tx">
@@ -29,6 +29,6 @@ export function SecurityLogSheet({ onClose }: { onClose: () => void }) {
           </li>
         ))}
       </ul>
-    </Dialog>
+    </>
   );
 }

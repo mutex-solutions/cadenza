@@ -23,8 +23,8 @@ function passwordHint(s: SigninSettings): string {
     : "Off. When on, it needs a passkey or a code too.";
 }
 
-/** Settings → Sign-in: which ways in this server offers (ADR-0015 §2). */
-export function SigninMethodsPanel() {
+/** Admin → Sign-in: which ways in this server offers (ADR-0015 §2). */
+export function SigninMethodsPanel({ onChanged }: { onChanged?: () => void }) {
   const { client } = useServices();
   const [s, setS] = useState<SigninSettings | null>(null);
   const [editing, setEditing] = useState(false);
@@ -36,6 +36,7 @@ export function SigninMethodsPanel() {
   useEffect(load, [load]);
   const save = useAction(async (next: SigninSettings) => {
     setS(await client.call("signin-settings-set", { body: next }));
+    onChanged?.();
   });
   const only = !!s?.sso?.on && !!s.sso.only;
   return (
@@ -96,6 +97,7 @@ export function SigninMethodsPanel() {
           settings={s}
           onSaved={(next) => {
             setS(next);
+            onChanged?.();
             setEditing(false);
           }}
           onClose={() => setEditing(false)}

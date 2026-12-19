@@ -399,8 +399,11 @@ button.set-cell {
   display: grid;
   gap: 0.5rem;
 }
-.set-role {
-  flex: 0 0 8.5rem !important;
+.set-invite .fld-row {
+  align-items: flex-end;
+}
+.set-invite .fld-row > .fld:nth-child(2) {
+  flex: 0 0 8.5rem;
 }
 .set-code-line {
   display: flex;
@@ -413,7 +416,7 @@ button.set-cell {
   .set-invite .fld-row {
     flex-wrap: wrap;
   }
-  .set-invite .fld-row > .field {
+  .set-invite .fld-row > .fld:first-child {
     flex: 1 1 100%;
   }
   .set-invite .fld-row > .btn {

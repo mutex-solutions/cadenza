@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { pairFromLink } from "@cadenza/app-state";
+import { isAdmin, pairFromLink } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
-import { ErrorText } from "@cadenza/ui-web";
+import { ErrorText, Icon } from "@cadenza/ui-web";
 import type { RouteProps } from "../../app/registry.ts";
+import { Link } from "../../app/router.tsx";
 import { useSession } from "../../app/session.tsx";
 import { BackBar } from "../../app/shell/BackBar.tsx";
 import { AccountData, useMe } from "../accounts/AccountSettings.tsx";
@@ -20,13 +21,16 @@ import { NotificationsSection } from "./NotificationsSection.tsx";
 import { RequestsSection } from "./RequestsSection.tsx";
 import { StyleSection } from "./StyleSection.tsx";
 import { TextSizeSection } from "./TextSizeSection.tsx";
+import { useServerCaps } from "./useServerCaps.ts";
 import { useSettings } from "./useSettings.ts";
 import "./settings.css";
 
 /**
  * Settings, one page in the mock's order (app-web.html renderSettings): how
  * it looks, sources, your sign-in, machines, notifications, access, people,
- * data, keyboard, server and about. The server's own settings are in /admin. The rest
+ * data, keyboard, server and about, leaving out what doesn't apply to this
+ * person, server and mode (visibleSettings). The server's own settings
+ * are in /admin, linked here for admins only. The rest
  * of the path (/settings/machines) scrolls to one of them; a pairing link
  * (?pair=CODE) opens Pair a machine with the code filled in.
  */
@@ -35,6 +39,7 @@ export default function SettingsPage({ params }: RouteProps) {
   const { logout } = useSession();
   const { store, state } = useSettings();
   const { me } = useMe();
+  const { version, show } = useServerCaps();
   const notice = useNotice();
   const [pairing, setPairing] = useState(() => pairFromLink(window.location.search).code !== "");
   // An import replaces the access level and retention: reload them, and
@@ -44,9 +49,10 @@ export default function SettingsPage({ params }: RouteProps) {
     void store.load();
     setImports((n) => n + 1);
   };
+  const ready = !!show;
   useEffect(() => {
-    if (section) document.getElementById(`set-${section}`)?.scrollIntoView?.({ block: "start" });
-  }, [section]);
+    if (section && ready) document.getElementById(`set-${section}`)?.scrollIntoView?.({ block: "start" });
+  }, [section, ready]);
   return (
     <>
       <BackBar title={S.menu.settings} />
@@ -59,17 +65,35 @@ export default function SettingsPage({ params }: RouteProps) {
         <SourcesSection>
           <SourcesSettings />
         </SourcesSection>
-        <SigninSettings />
-        <DevicesSection say={notice.say} />
+        {show?.signin && <SigninSettings passkeys={show.passkeys} />}
+        {show?.trustedDevices && <DevicesSection say={notice.say} />}
         <MachinesSection store={store} state={state} say={notice.say} pairing={pairing} setPairing={setPairing} />
-        <NotificationsSection say={notice.say} />
+        {show?.notifications && <NotificationsSection say={notice.say} />}
         <AccessSection store={store} state={state} say={notice.say} />
         <RequestsSection store={store} state={state} say={notice.say} />
         <PeopleSection />
         <DataSection key={imports} say={notice.say} />
         {me && <AccountData me={me} onImported={imported} />}
         <KeyboardSection />
-        <AboutSection onLogout={logout} />
+        {isAdmin(me) && (
+          <section className="set-section" aria-labelledby="set-admin">
+            <h2 id="set-admin" className="set-lbl">
+              Admin
+            </h2>
+            <div className="set-cells">
+              <Link to="/admin" className="set-cell">
+                <span className="set-tx">
+                  <span className="set-ink">Server admin</span>
+                  <small>Manage users, reports and server settings.</small>
+                </span>
+                <span className="set-chev" aria-hidden="true">
+                  <Icon name="chev" size={18} />
+                </span>
+              </Link>
+            </div>
+          </section>
+        )}
+        <AboutSection version={version} onLogout={logout} />
         <Notice message={notice.message} onDone={notice.clear} />
       </div>
     </>

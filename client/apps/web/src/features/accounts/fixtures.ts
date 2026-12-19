@@ -1,9 +1,10 @@
-import type { Account, Me } from "@cadenza/app-transport/api";
+import type { AdminUser } from "@cadenza/app-state";
+import type { Me } from "@cadenza/app-transport/api";
 
 /** Test data for the accounts screens. */
 export const meOwner: Me = { owner_id: "o_1", role: "owner", email: "long@acme.dev", name: "Long", mode: "public" };
 
-export function account(id: string, name: string, role: string, extra: Partial<Account> = {}): Account {
+export function account(id: string, name: string, role: string, extra: Partial<AdminUser> = {}): AdminUser {
   return {
     id,
     name,
