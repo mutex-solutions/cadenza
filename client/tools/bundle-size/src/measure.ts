@@ -129,12 +129,32 @@ export async function measureDist(dist: string, pages: string[] = [APP_PAGE]): P
   return { files, pages: loads };
 }
 
+// A built file names the chunks it imports by their hashed names.
+const HASHED_REF = /-[A-Za-z0-9_-]{8}(\.(?:m?js|css))/g;
+
 /**
- * A file's size as the server sends it: the copy the build wrote (same
- * settings, and it saves compressing twice), else compressed here. Fonts are
- * compressed already and sent as they are.
+ * The file with the build hashes in the names it refers to replaced by a
+ * fixed placeholder of the same length. A large chunk imports a dozen others
+ * by hashed name, so when any of them changes, its Brotli size moves by a few
+ * hundred bytes with no change of its own; measured without them, a chunk's
+ * size changes only when its own code does.
+ * @internal Exported for its tests.
+ */
+export function withoutHashedRefs(data: Buffer): Buffer {
+  const text = data.toString("latin1");
+  const out = text.replace(HASHED_REF, "-00000000$1");
+  return out === text ? data : Buffer.from(out, "latin1");
+}
+
+/**
+ * A file's size as the server sends it, give or take the hashes it refers to
+ * (withoutHashedRefs): the copy the build wrote when the file names no hashed
+ * file (same settings, and it saves compressing twice), else compressed here.
+ * Fonts are compressed already and sent as they are.
  */
 async function compressedSize(path: string, data: Buffer, ext: string, compress: typeof gzip) {
   if (FONTS.has(extname(path))) return data.length;
-  return existsSync(path + ext) ? statSync(path + ext).size : Math.min((await compress(data)).length, data.length);
+  const stable = withoutHashedRefs(data);
+  if (stable === data && existsSync(path + ext)) return statSync(path + ext).size;
+  return Math.min((await compress(stable)).length, data.length);
 }

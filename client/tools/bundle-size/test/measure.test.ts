@@ -1,7 +1,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { measureDist, pageFiles, stableKey } from "../src/measure.ts";
+import { measureDist, pageFiles, stableKey, withoutHashedRefs } from "../src/measure.ts";
 import { indexHtml, makeDir, noise } from "./fixtures.ts";
 
 describe("stableKey", () => {
@@ -13,6 +13,20 @@ describe("stableKey", () => {
     ["viewer/viewer-diagram.js", "viewer/viewer-diagram.js"],
     ["sw.js", "sw.js"],
   ])("%s → %s", (file, key) => expect(stableKey(file)).toBe(key));
+});
+
+describe("withoutHashedRefs", () => {
+  it("replaces the hashes in the names a file refers to, keeping its length", () => {
+    const src = Buffer.from(`import"./chunk-HAGFOTED-BZj0XKmM.js";url(./a-Cs5of7Dp.css);"./x-AbCd_-12.mjs"`);
+    const out = withoutHashedRefs(src);
+    expect(out.toString()).toBe(`import"./chunk-HAGFOTED-00000000.js";url(./a-00000000.css);"./x-00000000.mjs"`);
+    expect(out.length).toBe(src.length);
+  });
+
+  it("returns the same buffer when there is nothing to replace", () => {
+    const src = Buffer.from("console.log(1)");
+    expect(withoutHashedRefs(src)).toBe(src);
+  });
 });
 
 describe("pageFiles", () => {
@@ -69,6 +83,19 @@ describe("measureDist", () => {
     writeFileSync(join(dist, "assets/a-AAAAAAAA.js.gz"), Buffer.alloc(456));
     const [file] = (await measureDist(dist)).files;
     expect(file).toMatchObject({ brotli: 123, gzip: 456 });
+  });
+
+  it("measures a chunk the same whatever the hashes of the chunks it imports", async () => {
+    const body = noise(20_000);
+    const chunk = (h1: string, h2: string) => `import{a}from"./dep-${h1}.js";import"./style-${h2}.css";${body}`;
+    const one = makeDir({ "index.html": "", "assets/big-AAAAAAAA.js": chunk("D8yPnNCd", "Cs5of7Dp") });
+    const two = makeDir({ "index.html": "", "assets/big-AAAAAAAA.js": chunk("BAa9Okkm", "x_Z-1234") });
+    writeFileSync(join(two, "assets/big-AAAAAAAA.js.br"), Buffer.alloc(1));
+    const [a] = (await measureDist(one)).files;
+    const [b] = (await measureDist(two)).files;
+    expect(b?.brotli).toBe(a?.brotli);
+    expect(b?.gzip).toBe(a?.gzip);
+    expect(a?.brotli).toBeGreaterThan(1);
   });
 
   it("never reports a compressed size above the file's own", async () => {
