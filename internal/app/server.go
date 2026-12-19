@@ -257,9 +257,22 @@ func (s *Server) sweep(ctx context.Context) {
 	}
 }
 
-// ResetPassword sets the owner password from the command line.
+// ResetPassword sets the owner password from the command line. On a server
+// set up by email (CADENZA_OWNER_EMAIL) with no owner yet it refuses: making
+// a password owner here would skip the emailed proof of the owner's address.
 func (s *Server) ResetPassword(ctx context.Context, password string) error {
-	return access.NewService(s.store.Access(), kernel.SystemClock{}, s.bus).ResetPassword(ctx, password)
+	svc := access.NewService(s.store.Access(), kernel.SystemClock{}, s.bus)
+	if s.cfg.Accounts.OwnerEmail != "" {
+		has, err := svc.HasOwner(ctx)
+		if err != nil {
+			return err
+		}
+		if !has {
+			return kernel.Conflict("this server is set up by email and has no owner yet").
+				WithFix("finish setup first: open the web app and enter %s", s.cfg.Accounts.OwnerEmail)
+		}
+	}
+	return svc.ResetPassword(ctx, password)
 }
 
 // Close gives up the claim on the database and releases storage.

@@ -159,7 +159,6 @@ function credentialsFor(baseUrl: string, token?: ClientOptions["token"]): Reques
   return baseUrl ? "include" : "same-origin";
 }
 
-/** Whether a call signs in (a sign-in call needs no session) or signs out, so the session's CSRF value changes. */
 /**
  * Whether an error means the session is gone. A 401 from a call that needs
  * no sign-in is a wrong password, code or link: the form that sent it shows it.
@@ -168,6 +167,7 @@ function lostSession(name: EndpointName, err: ApiError): boolean {
   return err.unauthorized && endpoints[name].auth !== "none";
 }
 
+/** Whether a call signs in (a sign-in call needs no session) or signs out, so the session's CSRF value changes. */
 function startsOrEndsSession(name: EndpointName): boolean {
   const ep = endpoints[name];
   return name === "logout" || (ep.auth === "none" && ep.path.startsWith("/v1/auth/"));
