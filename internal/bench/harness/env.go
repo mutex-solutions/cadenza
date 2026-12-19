@@ -134,7 +134,7 @@ func freshenMachines(ctx context.Context, driver, dsn, arg string) error {
 		return err
 	}
 	defer db.Close()
-	if _, err := db.ExecContext(ctx, "UPDATE machines SET last_seen_at = "+arg, time.Now().UnixMilli()); err != nil {
+	if _, err := db.ExecContext(ctx, "UPDATE machines SET last_seen_at = "+arg, time.Now().UnixMilli()); err != nil { //nolint:gosec // arg is a placeholder, "?" or "$1"
 		return fmt.Errorf("freshen the data set's machines: %w", err)
 	}
 	return nil
