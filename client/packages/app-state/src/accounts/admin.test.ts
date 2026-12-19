@@ -18,7 +18,7 @@ describe("adminSections", () => {
     expect(adminSections("public").map((s) => s.key)).toEqual(["users", "invites", "signin", "reports", "log", "server"]);
   });
   it("leaves out invites and sign-in in Local mode", () => {
-    expect(adminSections("local").map((s) => s.key)).toEqual(["users", "reports", "log", "server"]);
+    expect(adminSections("local").map((s) => s.key)).toEqual(["users", "signin", "reports", "log", "server"]);
   });
   it("finds a section by key, or null", () => {
     expect(adminSection("public", "invites")?.label).toBe("Invites");

@@ -85,12 +85,12 @@ describe("/admin", () => {
     expect(screen.queryByRole("navigation", { name: "Admin sections" })).toBeNull();
   });
 
-  it("leaves out Invites and Sign-up and sign-in in Local mode", async () => {
+  it("leaves out Invites in Local mode, and keeps Sign-up and sign-in to set up ahead of Public", async () => {
     screenWidth(true);
     open("", { ...meOwner, mode: "local" });
     const nav = await screen.findByRole("navigation", { name: "Admin sections" });
     expect(within(nav).queryByRole("link", { name: /^Invites/ })).toBeNull();
-    expect(within(nav).queryByRole("link", { name: /^Sign-up and sign-in/ })).toBeNull();
+    expect(within(nav).getByRole("link", { name: /^Sign-up and sign-in/ })).toBeTruthy();
     expect(within(nav).getByRole("link", { name: /^Server/ })).toBeTruthy();
   });
 

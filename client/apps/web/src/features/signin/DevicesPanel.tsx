@@ -5,6 +5,9 @@ import { Dialog, ErrorText, Icon, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { SecurityEntries } from "./SecurityEntries.tsx";
 
+/** How many signed-in devices show before "Show N more". */
+const SHOWN = 6;
+
 /** Settings → Signed-in devices, with sign-out and the security log (R53, R54). */
 export function DevicesPanel() {
   const { client } = useServices();
@@ -12,6 +15,7 @@ export function DevicesPanel() {
   const [error, setError] = useState<unknown>(null);
   const [done, setDone] = useState("");
   const [log, setLog] = useState(false);
+  const [all, setAll] = useState(false);
   const load = useCallback(() => {
     setError(null);
     client.call("signin-devices").then(
@@ -34,6 +38,9 @@ export function DevicesPanel() {
     load();
   });
   const others = (list ?? []).filter((d) => !d.current).length;
+  // This device first, then the most recent few; a long tail stays folded.
+  const sorted = [...(list ?? [])].sort((a, b) => Number(!!b.current) - Number(!!a.current));
+  const shown = all ? sorted : sorted.slice(0, SHOWN);
   return (
     <section className="set-section" aria-labelledby="devices-title">
       <h2 id="devices-title" className="set-lbl">
@@ -41,7 +48,7 @@ export function DevicesPanel() {
       </h2>
       {error ? <ErrorText error={error} onRetry={load} /> : null}
       <ul className="set-cells" aria-label="Signed-in devices">
-        {(list ?? []).map((d) => (
+        {shown.map((d) => (
           <li key={d.id} className="set-cell">
             <span className="set-tx">
               <span className="set-ink">{d.name}</span>
@@ -56,6 +63,13 @@ export function DevicesPanel() {
             )}
           </li>
         ))}
+        {!all && sorted.length > SHOWN && (
+          <li>
+            <button type="button" className="set-cell set-more" onClick={() => setAll(true)}>
+              Show {sorted.length - SHOWN} more
+            </button>
+          </li>
+        )}
         {others > 0 && (
           <li>
             <button type="button" className="set-cell set-danger" onClick={() => void endOthers.run()} disabled={endOthers.busy}>

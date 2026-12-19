@@ -243,10 +243,17 @@ button.set-cell {
   color: var(--bad);
   font-weight: 600;
 }
+/* The pairing code, big and centred like the mock's code boxes. */
 .set-code {
-  font-size: 1.25rem;
-  letter-spacing: 0.2em;
+  height: 3.25rem;
+  font: 600 1.375rem/1 var(--mono);
+  letter-spacing: 0.35em;
+  text-align: center;
   text-transform: uppercase;
+}
+.set-form label {
+  font-size: 0.8125rem;
+  color: var(--text2);
 }
 
 /* Access levels: one list of radio rows, a check on the chosen one (mock .radios.lvl). */
@@ -260,6 +267,7 @@ button.set-cell {
   box-shadow: 0 0 0 1px var(--line);
 }
 .set-radio {
+  position: relative;
   display: flex;
   gap: 0.75rem;
   align-items: center;
@@ -273,10 +281,15 @@ button.set-cell {
 .set-radio + .set-radio {
   box-shadow: 0 -1px 0 var(--line);
 }
+/* The real radio covers its row, unseen: a click anywhere on the row is a click on it. */
 .set-radio input {
   position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
   opacity: 0;
-  pointer-events: none;
+  cursor: pointer;
 }
 .set-radio > span {
   flex: 1;
@@ -539,4 +552,8 @@ label.set-cell {
 .set-open:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+.set-more {
+  color: var(--pencilText);
+  font-weight: 600;
 }

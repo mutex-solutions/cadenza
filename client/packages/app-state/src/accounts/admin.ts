@@ -23,12 +23,13 @@ const ALL: readonly AdminSection[] = [
 ];
 
 /**
- * The sections /admin shows. Local mode has no sign-in and no invites (only
- * your network reaches the server), so those two are left out there.
+ * The sections /admin shows. Local mode has no invites (only your network
+ * reaches the server); sign-in methods and SSO can still be set up there,
+ * ready for Public mode.
  */
 export function adminSections(mode: string): AdminSection[] {
   if (mode === "public") return [...ALL];
-  return ALL.filter((s) => s.key !== "invites" && s.key !== "signin");
+  return ALL.filter((s) => s.key !== "invites");
 }
 
 /** The section a path part names, else null (an unknown /admin/x is not found). */

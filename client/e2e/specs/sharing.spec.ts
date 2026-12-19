@@ -33,11 +33,12 @@ guideCase("sh-new", "Make something public", ["artifact", "sharing", "library"],
 
 guideCase("sh-hosts", "Share hosts in Settings", ["settings", "sharing"], async ({ app, page }) => {
   await app.settings("sources");
-  // The real form also takes the host key made on that host.
+  // The form opens from its button (the mock's Add a share host sheet) and also takes the host key made on that host.
+  await page.getByRole("button", { name: "Add a share host" }).first().click();
   const form = page.getByRole("form", { name: "Add a share host" });
   await form.getByRole("textbox", { name: "Address of the share host" }).fill("https://share.example.com");
   await form.getByRole("textbox", { name: "Host key" }).fill("cz_hk_e2e-not-a-real-key");
-  await form.getByRole("textbox", { name: "Host name" }).fill("Example share");
+  await form.getByRole("textbox", { name: /^Name/ }).fill("Example share");
   await form.getByRole("button", { name: "Add a share host" }).click();
   await expect(page.getByRole("switch", { name: "Agents may publish to Example share" })).toBeVisible();
   const agents = page.getByRole("switch", { name: /Agents may publish to/ }).first();

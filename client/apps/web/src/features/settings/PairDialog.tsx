@@ -46,7 +46,7 @@ export function PairDialog({ store, say, onClose }: { store: SettingsStore; say:
         <input
           id="pair-code"
           type="text"
-          className="mono set-code"
+          className="field mono set-code"
           autoComplete="off"
           autoCapitalize="characters"
           spellCheck={false}

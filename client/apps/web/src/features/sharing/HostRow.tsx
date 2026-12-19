@@ -36,12 +36,14 @@ export function HostRow({ host, onChanged }: { host: ShareHost; onChanged: () =>
       </div>
       <SwitchRow
         label="This server publishes copies here"
+        switchLabel={`This server publishes copies to ${host.name || host.url}`}
         on={host.publishes}
         disabled={set.busy}
         onToggle={() => void set.run({ publishes: !host.publishes })}
       />
       <SwitchRow
         label="Agents may publish here"
+        switchLabel={`Agents may publish to ${host.name || host.url}`}
         hint="Agents can publish what they made. Publishing yours always needs your OK first."
         on={host.agents_may_publish}
         disabled={set.busy}

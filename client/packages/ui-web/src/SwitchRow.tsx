@@ -9,17 +9,19 @@ export interface SwitchRowProps {
   on: boolean;
   onToggle: () => void;
   disabled?: boolean;
+  /** The switch's name when the row's label alone is ambiguous ("Agents may publish to Acme share"). */
+  switchLabel?: string;
 }
 
 /** A cell with a setting's name, what it means, and its switch at the end (Settings). */
-export function SwitchRow({ label, hint, on, onToggle, disabled }: SwitchRowProps) {
+export function SwitchRow({ label, hint, on, onToggle, disabled, switchLabel }: SwitchRowProps) {
   return (
     <div className="cell">
       <span className="tx">
         <span>{label}</span>
         {hint && <small>{hint}</small>}
       </span>
-      <Switch on={on} label={label} onToggle={onToggle} disabled={disabled} />
+      <Switch on={on} label={switchLabel ?? label} onToggle={onToggle} disabled={disabled} />
     </div>
   );
 }
