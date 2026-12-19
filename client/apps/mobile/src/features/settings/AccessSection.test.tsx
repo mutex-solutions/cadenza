@@ -40,4 +40,31 @@ describe("AccessSection", () => {
     expect(await screen.findByText("Access unavailable.")).toBeTruthy();
     expect(screen.queryByRole("radio")).toBeNull();
   });
+
+  it("after narrowing, says how many stay readable through your permissions, with Review", async () => {
+    const g = (id: string, artifact_id: string) => ({
+      id,
+      artifact_id,
+      scope: "machine",
+      subject_id: "m1",
+      origin: "owner",
+      created_at: 1,
+    });
+    const { client } = fakeClient({
+      access: { level: 3 },
+      "access-level": ({ body }: { body: { level: number } }) => body,
+      grants: { grants: [g("g1", "a1"), g("g2", "a2"), g("g3", "a2")] },
+    });
+    const { Wrapper } = shellOf([]);
+    await render(
+      <Wrapper>
+        <InSource client={client}>
+          <AccessSection title="Access" />
+        </InSource>
+      </Wrapper>,
+    );
+    await fireEvent.press(await screen.findByRole("radio", { name: /^1\. Own work/ }));
+    expect(await screen.findByText("2 artifacts are still readable through permissions you gave.")).toBeTruthy();
+    expect(screen.getByTestId("review-kept")).toBeTruthy();
+  });
 });

@@ -8,6 +8,7 @@ import { useFolds } from "../../modules/cadenza-fold";
 import { AccessSheet } from "../features/artifact/AccessSheet";
 import { ArtifactScreen } from "../features/artifact/ArtifactScreen";
 import { ShareSheet } from "../features/artifact/ShareSheet";
+import { OpenFileSheet } from "../features/fileshare/OpenFileSheet";
 import { CreateSheet } from "../features/library/CreateSheet";
 import { LibraryMenuSheet } from "../features/library/LibraryMenuSheet";
 import { LibraryScreen } from "../features/library/LibraryScreen";
@@ -37,7 +38,7 @@ export function Home(props: {
   const shell = useShell();
   const { sources, nav, toast } = shell;
   const lib = useLibrary();
-  const [sheet, setSheet] = useState<"create" | "menu" | "link" | null>(null);
+  const [sheet, setSheet] = useState<"create" | "menu" | "link" | "file" | null>(null);
   const [access, setAccess] = useState<{ source: string; id: string } | null>(null);
   const [share, setShare] = useState<{ source: string; id: string; title: string } | null>(null);
   const [shown, setShown] = useState(false);
@@ -125,6 +126,7 @@ export function Home(props: {
           )
         }
         onLink={() => setSheet("link")}
+        onOpenFile={canvasSource ? () => setSheet("file") : undefined}
       />
       <LibraryMenuSheet
         visible={sheet === "menu"}
@@ -153,6 +155,11 @@ export function Home(props: {
           nav({ type: "open", source, id });
         }}
       />
+      {canvasSource ? (
+        <SourceScope sourceId={canvasSource}>
+          <OpenFileSheet visible={sheet === "file"} onClose={() => setSheet(null)} />
+        </SourceScope>
+      ) : null}
       {share ? (
         <SourceScope sourceId={share.source}>
           <ShareSheet id={share.id} title={share.title} onClose={() => setShare(null)} />

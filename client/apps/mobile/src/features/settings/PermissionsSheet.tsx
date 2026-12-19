@@ -17,7 +17,7 @@ import { Sheet } from "../../ui/Sheet";
  * everything agents can read beyond the level, grouped by machine or
  * session, each with Remove and Undo.
  */
-export function PermissionsSheet(props: { visible: boolean; onClose: () => void }) {
+export function PermissionsSheet(props: { visible: boolean; onClose: () => void; title?: string }) {
   const { colors } = useTheme();
   const { client } = useApp();
   const { toast } = useShell();
@@ -40,9 +40,11 @@ export function PermissionsSheet(props: { visible: boolean; onClose: () => void 
 
   const groups = groupGrants(state.grants, state);
   return (
-    <Sheet visible={props.visible} title="All permissions" onClose={props.onClose} testID="permissions-sheet">
+    <Sheet visible={props.visible} title={props.title ?? "All permissions"} onClose={props.onClose} testID="permissions-sheet">
       <Text style={[styles.hint, { color: colors.text2 }]}>
-        Everything agents can read beyond the level ({levelTitle(state.level)}), because you allowed it.
+        {props.title
+          ? "Narrowing the level keeps permissions you gave. Remove one to stop it."
+          : `Everything agents can read beyond the level (${levelTitle(state.level)}), because you allowed it.`}
       </Text>
       {state.loaded && !groups.length ? <Text style={[styles.hint, { color: colors.muted }]}>Nothing beyond the level.</Text> : null}
       {groups.map((g) => (
