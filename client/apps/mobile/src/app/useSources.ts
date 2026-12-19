@@ -26,6 +26,8 @@ export interface Sources {
   rename(id: string, name: string): Promise<void>;
   remove(id: string): Promise<void>;
   signOut(id: string): Promise<void>;
+  /** Calls f with each change on a source and the event's kind; returns the unsubscribe. */
+  onChange(f: (id: string, kind: string) => void): () => void;
 }
 
 /** useSources keeps the sources in secure storage and one connection per source. */
@@ -33,6 +35,7 @@ export function useSources(store: SourceStore): Sources {
   const { saved, setSaved, tokens, signedOut } = useSavedSources(store);
   const libraryRef = useRef<SourcesLibraryStore | null>(null);
   const filterRef = useRef<LibraryFilter>(EMPTY_FILTER);
+  const changes = useChangeListeners();
 
   const conns = useMemo(() => {
     const out: Record<string, SourceConn> = {};
@@ -44,12 +47,15 @@ export function useSources(store: SourceStore): Sources {
           await store.setToken(id, t);
         },
         onSignedOut: signedOut,
-        onChange: (id) => void libraryRef.current?.reload(id),
+        onChange: (id, kind) => {
+          void libraryRef.current?.reload(id);
+          changes.notify(id, kind);
+        },
       });
     }
     return out;
     // saved.tokens changes when a source signs in or out: rebuild then.
-  }, [saved, store, signedOut, tokens]);
+  }, [saved, store, signedOut, tokens, changes]);
 
   const list = useMemo(() => (saved ? orderSources(saved.sources) : undefined), [saved]);
   const library = useMemo(() => {
@@ -100,7 +106,23 @@ export function useSources(store: SourceStore): Sources {
       await conns[id]?.client.call("logout").catch(() => undefined);
       signedOut(id);
     },
+    onChange: changes.onChange,
   };
+}
+
+/** Who follows changes on the sources: notify tells each listener a source's event kind. */
+function useChangeListeners() {
+  const [listeners] = useState(() => new Set<(id: string, kind: string) => void>());
+  return useMemo(
+    () => ({
+      notify: (id: string, kind: string) => listeners.forEach((f) => f(id, kind)),
+      onChange: (f: (id: string, kind: string) => void) => {
+        listeners.add(f);
+        return () => void listeners.delete(f);
+      },
+    }),
+    [listeners],
+  );
 }
 
 /** Loads the saved sources and their tokens, and forgets a source's token when it signs out. */
