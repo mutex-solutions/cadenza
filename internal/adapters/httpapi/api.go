@@ -143,6 +143,7 @@ func New(d Deps) *API {
 	maps.Copy(hs, a.signinHandlers())
 	maps.Copy(hs, a.signinAccountHandlers())
 	maps.Copy(hs, a.accountHandlers())
+	maps.Copy(hs, a.adminHandlers())
 	maps.Copy(hs, a.inviteHandlers())
 	maps.Copy(hs, a.deviceHandlers())
 	maps.Copy(hs, a.artifactHandlers())

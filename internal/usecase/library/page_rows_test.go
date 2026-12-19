@@ -14,7 +14,7 @@ import (
 type rowsFixture struct {
 	*fixture
 	postID, uploadID, canvasID string
-	img, pdf             media.FileRef
+	img, pdf                   media.FileRef
 }
 
 func newRowsFixture(t *testing.T) *rowsFixture {

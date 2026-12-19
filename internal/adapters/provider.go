@@ -7,12 +7,6 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/adapters/httpapi"
 	"github.com/mutex-solutions/cadenza/internal/adapters/mcphttp"
-	"github.com/mutex-solutions/cadenza/internal/usecase/access"
-	"github.com/mutex-solutions/cadenza/internal/usecase/catalog"
-	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
-	"github.com/mutex-solutions/cadenza/internal/usecase/files"
-	"github.com/mutex-solutions/cadenza/internal/usecase/library"
-	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
 // ProviderSet builds the HTTP API and the MCP endpoint over the use cases.
@@ -26,9 +20,9 @@ var ProviderSet = wire.NewSet(
 type MCP http.Handler
 
 // NewMCP builds the MCP endpoint agents call.
-func NewMCP(s Settings, a *access.Service, lib *library.Service, fs *files.Service, c *catalog.Service, sh *sharing.Service,
-	bus *eventlog.Bus) MCP {
-	return mcphttp.New(mcphttp.Deps{Access: a, Library: lib, Files: fs, Catalog: c, Sharing: sh, Bus: bus, Version: s.Version})
+func NewMCP(s Settings, svc Services) MCP {
+	return mcphttp.New(mcphttp.Deps{Access: svc.Access, Library: svc.Library, Files: svc.Files, Catalog: svc.Catalog,
+		Sharing: svc.Sharing, Bus: svc.Bus, Version: s.Version})
 }
 
 // NewAPI builds the HTTP API.

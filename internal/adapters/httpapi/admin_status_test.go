@@ -38,14 +38,8 @@ func TestDisablingAnAccountEndsItsSignInsAndKeys(t *testing.T) {
 	must(t, err)
 	sessionKey, _ := e.Session(t, poll.MachineKey, "s1")
 
-	var list spec.AccountList
-	if code, _ := h.call(t, "GET", "/v1/accounts", ownerTok, nil, &list); code != http.StatusOK {
-		t.Fatalf("accounts: %d", code)
-	}
-	for _, a := range list.Accounts {
-		if a.ID == string(id) && (a.Status != spec.AccountActive || a.LastActiveAt == 0 || a.Usage.Machines != 1) {
-			t.Fatalf("member before: %+v", a)
-		}
+	if a := accountOf(t, h, ownerTok, id); a.Status != spec.AccountActive || a.LastActiveAt == 0 || a.Usage.Machines != 1 {
+		t.Fatalf("member before: %+v", a)
 	}
 	path := "/v1/accounts/" + string(id) + "/suspend"
 	if code, body := h.call(t, "POST", path, ownerTok, spec.AccountSuspendInput{Suspended: true}, nil); code != http.StatusOK {
@@ -54,24 +48,15 @@ func TestDisablingAnAccountEndsItsSignInsAndKeys(t *testing.T) {
 	if code, body := h.call(t, "POST", path, ownerTok, spec.AccountSuspendInput{Suspended: false}, nil); code != http.StatusOK {
 		t.Fatalf("enable: %d %+v", code, body)
 	}
-	for name, key := range map[string]string{"browser": tok, "machine": poll.MachineKey, "agent session": sessionKey} {
-		if _, err := e.Access.Authenticate(ctx, key); err == nil {
-			t.Fatalf("the %s still works after the account was disabled", name)
-		}
-	}
+	checkKeysEnded(t, e, map[string]string{"browser": tok, "machine": poll.MachineKey, "agent session": sessionKey})
 	if _, err := e.SignIn(id); err != nil {
 		t.Fatalf("a new sign-in after enabling: %v", err)
 	}
 	if code, _ := h.call(t, "POST", path, ownerTok, spec.AccountSuspendInput{Suspended: true}, nil); code != http.StatusOK {
 		t.Fatal("disable again")
 	}
-	if code, _ := h.call(t, "GET", "/v1/accounts", ownerTok, nil, &list); code != http.StatusOK {
-		t.Fatal("accounts")
-	}
-	for _, a := range list.Accounts {
-		if a.ID == string(id) && (a.Status != spec.AccountDisabled || !a.Suspended) {
-			t.Fatalf("member after: %+v", a)
-		}
+	if a := accountOf(t, h, ownerTok, id); a.Status != spec.AccountDisabled || !a.Suspended {
+		t.Fatalf("member after: %+v", a)
 	}
 	admin, adminTok := e.Member(t, "ana@acme.dev", account.RoleAdmin)
 	if code, _ := h.call(t, "POST", "/v1/accounts/"+string(owner)+"/suspend", adminTok, spec.AccountSuspendInput{Suspended: true}, nil); code != http.StatusForbidden {
@@ -95,11 +80,7 @@ func TestAdminStatus(t *testing.T) {
 	if code, _ := h.call(t, "GET", "/v1/admin/status", ownerTok, nil, &st); code != http.StatusOK {
 		t.Fatalf("status: %d", code)
 	}
-	if st.Mode != spec.ModePublic || st.Signup != spec.SignupInvite || !st.WebSources || st.Version != "test" ||
-		!st.Storage.OK || st.Storage.Detail != "S3" || st.Push.Detail != "browsers and phone apps" ||
-		!st.Email.Configured || !st.Email.OK || st.Turnstile.Configured {
-		t.Fatalf("status: %+v", st)
-	}
+	checkStatus(t, st)
 	h.API.SetChecks(fakeChecks{storage: errors.New("bucket gone"), mail: errors.New("no TLS")})
 	if code, _ := h.call(t, "GET", "/v1/admin/status", ownerTok, nil, &st); code != http.StatusOK || st.Storage.OK || st.Email.OK {
 		t.Fatalf("failing status: %d %+v", code, st)
@@ -117,5 +98,41 @@ func TestVersionCapabilities(t *testing.T) {
 	}
 	if len(v.ShareHosts) != 1 || v.ShareHosts[0] != "cadenza.example.com" || !v.Push.Web || v.Push.Apps || v.SigninMethods == nil {
 		t.Fatalf("version: %+v", v)
+	}
+}
+
+// accountOf is one account as GET /v1/accounts lists it.
+func accountOf(t *testing.T, h *harness, tok string, id kernel.OwnerID) spec.Account {
+	t.Helper()
+	var list spec.AccountList
+	if code, _ := h.call(t, "GET", "/v1/accounts", tok, nil, &list); code != http.StatusOK {
+		t.Fatalf("accounts: %d", code)
+	}
+	for _, a := range list.Accounts {
+		if a.ID == string(id) {
+			return a
+		}
+	}
+	t.Fatalf("account %s not listed", id)
+	return spec.Account{}
+}
+
+// checkKeysEnded fails when any of the keys still signs in.
+func checkKeysEnded(t *testing.T, e *testkit.Env, keys map[string]string) {
+	t.Helper()
+	for name, key := range keys {
+		if _, err := e.Access.Authenticate(ctx, key); err == nil {
+			t.Fatalf("the %s still works after the account was disabled", name)
+		}
+	}
+}
+
+// checkStatus checks the admin status of a Public server with S3, app push and web sources.
+func checkStatus(t *testing.T, st spec.ServerStatus) {
+	t.Helper()
+	if st.Mode != spec.ModePublic || st.Signup != spec.SignupInvite || !st.WebSources || st.Version != "test" ||
+		!st.Storage.OK || st.Storage.Detail != "S3" || st.Push.Detail != "browsers and phone apps" ||
+		!st.Email.Configured || !st.Email.OK || st.Turnstile.Configured {
+		t.Fatalf("status: %+v", st)
 	}
 }

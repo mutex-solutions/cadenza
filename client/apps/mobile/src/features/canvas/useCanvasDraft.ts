@@ -20,6 +20,53 @@ export const SAVE_AFTER_MS = 800;
  * each change saves after a pause with draft-save, Publish saves what is
  * left and publishes, Discard throws the draft away.
  */
+type Client = ReturnType<typeof useApp>["client"];
+
+/** What a canvas editor starts from. */
+interface Start {
+  id?: string;
+  c: CanvasContent;
+  version?: number;
+}
+
+/** The draft asked for, your draft of the canvas, its published version, or null for a new canvas. */
+async function loadStart(client: Client, artifactId: string | undefined, draftId: string | undefined): Promise<Start | null> {
+  const fromDraft = async (id: string) => {
+    const d = await client.call("draft", { params: { id } });
+    return { id: d.id, c: { title: d.title, body: d.body, files: d.files } };
+  };
+  if (draftId) return fromDraft(draftId);
+  if (!artifactId) return null;
+  const { drafts } = await client.call("drafts");
+  const mine = drafts.find((d) => d.artifact_id === artifactId);
+  if (mine) return fromDraft(mine.id);
+  const v = await client.call("thread-view", { params: { id: artifactId } });
+  const latest = [...v.posts].sort((a, b) => b.seq - a.seq)[0];
+  const files = (latest?.attachments ?? []).flatMap((a) => (a.file ? [a.file] : []));
+  return { c: { title: v.thread.title, body: latest?.summary ?? "", files }, version: v.posts.length };
+}
+
+/** Loads the start once per canvas, and hands it (or the error) over while the editor is open. */
+function useStartContent(
+  client: Client,
+  artifactId: string | undefined,
+  draftId: string | undefined,
+  onLoad: (got: Start) => void,
+  onError: (text: string) => void,
+) {
+  useEffect(() => {
+    let live = true;
+    loadStart(client, artifactId, draftId).then(
+      (got) => live && got && onLoad(got),
+      (e: unknown) => live && onError(errorText(e)),
+    );
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- onLoad and onError write refs and setters: load again only for another canvas
+  }, [client, artifactId, draftId]);
+}
+
 export function useCanvasDraft(start: { artifactId?: string; draftId?: string } = {}) {
   const { client } = useApp();
   const [content, setContent] = useState<CanvasContent>({ title: "", body: "", files: [] });
@@ -33,38 +80,19 @@ export function useCanvasDraft(start: { artifactId?: string; draftId?: string } 
   const artifactId = start.artifactId;
 
   // Where it starts (as on the web): the draft asked for, your draft of this canvas, its published version, or empty.
-  useEffect(() => {
-    let live = true;
-    const load = async (): Promise<{ id?: string; c: CanvasContent; version?: number } | null> => {
-      const fromDraft = async (id: string) => {
-        const d = await client.call("draft", { params: { id } });
-        return { id: d.id, c: { title: d.title, body: d.body, files: d.files } };
-      };
-      if (start.draftId) return fromDraft(start.draftId);
-      if (!artifactId) return null;
-      const { drafts } = await client.call("drafts");
-      const mine = drafts.find((d) => d.artifact_id === artifactId);
-      if (mine) return fromDraft(mine.id);
-      const v = await client.call("thread-view", { params: { id: artifactId } });
-      const latest = [...v.posts].sort((a, b) => b.seq - a.seq)[0];
-      const files = (latest?.attachments ?? []).flatMap((a) => (a.file ? [a.file] : []));
-      return { c: { title: v.thread.title, body: latest?.summary ?? "", files }, version: v.posts.length };
-    };
-    load().then(
-      (got) => {
-        if (!live || !got) return;
-        draftId.current = got.id;
-        latest.current = got.c;
-        setContent(got.c);
-        setSaved(!!got.id);
-        setPublished(got.version ?? 0);
-      },
-      (e: unknown) => live && setError(errorText(e)),
-    );
-    return () => {
-      live = false;
-    };
-  }, [client, artifactId, start.draftId]);
+  useStartContent(
+    client,
+    artifactId,
+    start.draftId,
+    (got) => {
+      draftId.current = got.id;
+      latest.current = got.c;
+      setContent(got.c);
+      setSaved(!!got.id);
+      setPublished(got.version ?? 0);
+    },
+    setError,
+  );
 
   const save = useCallback((): Promise<void> => {
     clearTimeout(timer.current);

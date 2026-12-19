@@ -59,7 +59,9 @@ func TestStdioAnswersRequestsReadBeforeTheEnd(t *testing.T) {
 	go func() { done <- s.Run(context.Background(), Stdio(io.NopCloser(strings.NewReader(in)), out)) }()
 	<-b.started
 	close(b.release)
-	<-done
+	if err := <-done; err != nil {
+		t.Logf("the session ended with %v", err)
+	}
 	if !strings.Contains(out.String(), `"id":2`) || !strings.Contains(out.String(), "answered") {
 		t.Fatalf("the wait's answer was dropped: %s", out.String())
 	}
