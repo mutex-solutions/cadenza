@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"net/http"
 
 	"github.com/mutex-solutions/cadenza/internal/adapters/specmap"
@@ -55,7 +56,7 @@ func (a *API) setup(w http.ResponseWriter, r *http.Request, _ *accessdomain.Prin
 
 // setupByEmail makes the owner on a server locked to a configured owner
 // address: neither the setup token nor the server's own computer is enough,
-// only the emailed link. The owner gets no password: it signs in with a link
+// only the emailed link, or its code with the attempt it was sent for. The owner gets no password: it signs in with a link
 // to that address, or a passkey. A password sent here is refused rather than
 // dropped, so a client never believes it set one. Everything else is checked
 // before the link's one-time token is used up, so a mistake does not cost it.
@@ -67,7 +68,17 @@ func (a *API) setupByEmail(w http.ResponseWriter, r *http.Request, in spec.Setup
 	if err := a.d.Legal.CheckTerms(in.AcceptTerms); err != nil {
 		return err
 	}
-	email, err := a.d.Signin.TakeSetupEmail(r.Context(), a.client(w, r, false), in.EmailToken)
+	var email string
+	var err error
+	if in.EmailToken != "" {
+		email, err = a.d.Signin.TakeSetupEmail(r.Context(), a.client(w, r, false), in.EmailToken)
+	} else {
+		err = a.withCodeLimit(r, func(ctx context.Context) error {
+			var err error
+			email, err = a.d.Signin.TakeSetupCode(ctx, a.client(w, r, false), in.Attempt, in.EmailCode)
+			return err
+		})
+	}
 	if err != nil {
 		return err
 	}
@@ -80,7 +91,7 @@ func (a *API) setupEmail(w http.ResponseWriter, r *http.Request, _ *accessdomain
 	if err := decode(r, &in); err != nil {
 		return err
 	}
-	return done(w, a.d.Signin.SetupEmailLink(r.Context(), a.client(w, r, true), in.Email))
+	return respond(w)(specmap.Result(specmap.EmailCodeSentToSpec)(a.d.Signin.SetupEmailLink(r.Context(), a.client(w, r, true), in.Email)))
 }
 
 // legalHandlers serve first-run setup with the terms, the public report and

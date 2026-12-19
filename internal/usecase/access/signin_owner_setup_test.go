@@ -28,7 +28,7 @@ func TestSetupByEmailMakesTheConfiguredOwner(t *testing.T) {
 	if !sg.SetupByEmail() {
 		t.Fatal("setup is not by email")
 	}
-	if err := sg.SetupEmailLink(ctx, browser(), "  Owner@Example.COM "); err != nil {
+	if err := setupLink(sg, browser(), "  Owner@Example.COM "); err != nil {
 		t.Fatal(err)
 	}
 	sent := e.SigninMail.Sent()
@@ -46,7 +46,7 @@ func TestSetupByEmailMakesTheConfiguredOwner(t *testing.T) {
 	if other, err := sg.OwnerEmailDiffers(ctx); err != nil || other != "" {
 		t.Fatalf("differs = %q, %v", other, err)
 	}
-	if err := sg.SetupEmailLink(ctx, browser(), ownerAddr); !kernel.Is(err, kernel.KindConflict) {
+	if err := setupLink(sg, browser(), ownerAddr); !kernel.Is(err, kernel.KindConflict) {
 		t.Fatalf("a link after setup: %v", err)
 	}
 }
@@ -69,18 +69,28 @@ func ownerHasAddress(t *testing.T, e *testkit.Env, sg *access.Signin) {
 	}
 }
 
-// Any other address is refused without naming the configured one, and no
-// email goes out.
+// Any other address gets the same answer as the configured one, so the
+// answer never names or confirms it; no email goes out, and no code works
+// for that attempt.
 func TestSetupByEmailRefusesOtherAddresses(t *testing.T) {
 	e, sg := ownerSetupEnv(t)
-	err := sg.SetupEmailLink(ctx, browser(), "someone@example.com")
-	if !kernel.Is(err, kernel.KindForbidden) || strings.Contains(err.Error(), "owner@") || strings.Contains(err.Error(), "example.com") {
-		t.Fatalf("other address: %v", err)
+	other, err := sg.SetupEmailLink(ctx, browser(), "someone@example.com")
+	if err != nil || other.Attempt == "" {
+		t.Fatalf("other address: %+v, %v", other, err)
 	}
 	if n := len(e.SigninMail.Sent()); n != 0 {
 		t.Fatalf("sent %d emails", n)
 	}
-	if err := sg.SetupEmailLink(ctx, browser(), "not an address"); !kernel.Is(err, kernel.KindInvalid) {
+	owner, err := sg.SetupEmailLink(ctx, browser(), ownerAddr)
+	if err != nil || owner.Expires != other.Expires || owner.ResendIn != other.ResendIn || len(owner.Attempt) != len(other.Attempt) {
+		t.Fatalf("the answers differ: %+v and %+v, %v", owner, other, err)
+	}
+	for _, code := range []string{mailCode(t, e.SigninMail), "000000"} {
+		if _, err := sg.TakeSetupCode(ctx, browser(), other.Attempt, code); !kernel.Is(err, kernel.KindUnauthorized) {
+			t.Fatalf("code %s for the other address: %v", code, err)
+		}
+	}
+	if err := setupLink(sg, browser(), "not an address"); !kernel.Is(err, kernel.KindInvalid) {
 		t.Fatalf("bad address: %v", err)
 	}
 }
@@ -91,7 +101,7 @@ func TestSetupLinkIsSingleUseBoundAndShortLived(t *testing.T) {
 	send := func() string {
 		t.Helper()
 		e.Clock.Advance(11 * time.Minute) // a new window for the per-address limit
-		if err := sg.SetupEmailLink(ctx, browser(), ownerAddr); err != nil {
+		if err := setupLink(sg, browser(), ownerAddr); err != nil {
 			t.Fatal(err)
 		}
 		return mailToken(t, e.SigninMail, access.SetupEmailPath)
@@ -124,11 +134,11 @@ func TestSetupLinkIsSingleUseBoundAndShortLived(t *testing.T) {
 func TestSetupLinksAreLimited(t *testing.T) {
 	e, sg := ownerSetupEnv(t)
 	for range 3 {
-		if err := sg.SetupEmailLink(ctx, browser(), ownerAddr); err != nil {
+		if err := setupLink(sg, browser(), ownerAddr); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := sg.SetupEmailLink(ctx, browser(), ownerAddr); !kernel.Is(err, kernel.KindForbidden) {
+	if err := setupLink(sg, browser(), ownerAddr); !kernel.Is(err, kernel.KindForbidden) {
 		t.Fatalf("fourth link: %v", err)
 	}
 	if n := len(e.SigninMail.Sent()); n != 3 {
@@ -142,17 +152,17 @@ func TestSetupLinkNeedsEmailACookieAndTheSetting(t *testing.T) {
 	e, sg := ownerSetupEnv(t)
 	noCookie := browser()
 	noCookie.Binding = ""
-	if err := sg.SetupEmailLink(ctx, noCookie, ownerAddr); !kernel.Is(err, kernel.KindInvalid) {
+	if err := setupLink(sg, noCookie, ownerAddr); !kernel.Is(err, kernel.KindInvalid) {
 		t.Fatalf("no cookie: %v", err)
 	}
 	e.SigninMail.Off = true
-	if err := sg.SetupEmailLink(ctx, browser(), ownerAddr); !kernel.Is(err, kernel.KindUnavailable) {
+	if err := setupLink(sg, browser(), ownerAddr); !kernel.Is(err, kernel.KindUnavailable) {
 		t.Fatalf("no email: %v", err)
 	}
 	if e.Signin.SetupByEmail() {
 		t.Fatal("a server without the setting sets up by email")
 	}
-	if err := e.Signin.SetupEmailLink(ctx, browser(), ownerAddr); !kernel.Is(err, kernel.KindForbidden) {
+	if err := setupLink(e.Signin, browser(), ownerAddr); !kernel.Is(err, kernel.KindForbidden) {
 		t.Fatalf("token server: %v", err)
 	}
 	if _, err := e.Signin.TakeSetupEmail(ctx, browser(), "x"); !kernel.Is(err, kernel.KindForbidden) {

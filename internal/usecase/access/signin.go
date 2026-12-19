@@ -62,6 +62,7 @@ type Signin struct {
 	tries     *attempts
 	graces    *refreshGraces
 	refreshMu sync.Mutex
+	out       *outbox
 }
 
 // NewSignin returns the sign-in use cases over their ports.
@@ -69,7 +70,7 @@ func NewSignin(d SigninDeps) *Signin {
 	if d.WebURL == "" {
 		d.WebURL = d.BaseURL
 	}
-	return &Signin{d: d, tries: newAttempts(d.Clock), graces: newRefreshGraces()}
+	return &Signin{d: d, tries: newAttempts(d.Clock), graces: newRefreshGraces(), out: newOutbox()}
 }
 
 // Client is who is asking to sign in: where from, with what, and what the

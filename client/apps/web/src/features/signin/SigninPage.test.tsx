@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeServices, renderWith } from "../../app/test/helpers.tsx";
 import { EmailLinkPage } from "./EmailLinkPage.tsx";
@@ -8,6 +8,7 @@ import { rememberReturn, takeReturn } from "./returnPath.ts";
 import { stubPasskeys } from "./webauthn.fake.ts";
 
 const methods = { passkey: true, email_link: true, password: false, sso: { name: "Acme SSO" } };
+const sent = { attempt: "att1", expires: 1, resend_in: 30 };
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -23,7 +24,7 @@ describe("sign-in page", () => {
     expect(buttons.map((b) => b.textContent)).toEqual([
       "Continue with a passkey",
       "Continue with Acme SSO",
-      "Email me a sign-in link",
+      "Email me a sign-in code",
       "Use a recovery code",
     ]);
     expect(screen.queryByLabelText("Password")).toBeNull();
@@ -44,20 +45,57 @@ describe("sign-in page", () => {
     expect(f.of("POST", "/v1/auth/passkey/finish")[0]!.body).toEqual({ ceremony_id: "c1", response: { id: "cred-1" } });
   });
 
-  it("never says whether an account exists, and checks the address first", async () => {
+  it("checks the address, then asks for the emailed code and signs in with it", async () => {
+    const onDone = vi.fn();
     const { services, f } = makeServices({
       "GET /v1/auth/methods": () => ({ body: methods }),
-      "POST /v1/auth/email": () => ({ body: {} }),
+      "POST /v1/auth/email": () => ({ body: sent }),
+      "POST /v1/auth/email/code": () => ({ body: { token: "t", expires: 1 } }),
     });
-    renderWith(<SigninPage onDone={() => {}} />, services);
+    renderWith(<SigninPage onDone={onDone} />, services);
     const box = await screen.findByLabelText("Email");
     fireEvent.change(box, { target: { value: "nope" } });
-    fireEvent.click(screen.getByRole("button", { name: "Email me a sign-in link" }));
+    fireEvent.click(screen.getByRole("button", { name: "Email me a sign-in code" }));
     expect(await screen.findByText("Enter an email like you@acme.dev")).toBeTruthy();
     expect(f.of("POST", "/v1/auth/email")).toHaveLength(0);
     fireEvent.change(box, { target: { value: "you@acme.dev" } });
-    fireEvent.click(screen.getByRole("button", { name: "Email me a sign-in link" }));
-    expect(await screen.findByText("If you@acme.dev can sign in here, a link is on its way. Check your inbox.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Email me a sign-in code" }));
+    expect(await screen.findByText("Enter the code we sent to you@acme.dev.")).toBeTruthy();
+    const code = screen.getByLabelText("Code") as HTMLInputElement;
+    expect(code.autocomplete).toBe("one-time-code");
+    expect(code.inputMode).toBe("numeric");
+    const signIn = screen.getByRole("button", { name: "Sign in" }) as HTMLButtonElement;
+    fireEvent.change(code, { target: { value: "123 45" } });
+    expect(signIn.disabled).toBe(true);
+    fireEvent.change(code, { target: { value: "123 456" } });
+    expect(code.value).toBe("123456");
+    fireEvent.click(signIn);
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(f.of("POST", "/v1/auth/email/code")[0]!.body).toEqual({ attempt: "att1", code: "123456" });
+  });
+
+  it("offers Resend after its countdown, and another address", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let n = 0;
+      const { services, f } = makeServices({
+        "GET /v1/auth/methods": () => ({ body: methods }),
+        "POST /v1/auth/email": () => ({ body: { ...sent, attempt: `att${++n}`, resend_in: 2 } }),
+      });
+      renderWith(<SigninPage onDone={() => {}} />, services);
+      fireEvent.change(await screen.findByLabelText("Email"), { target: { value: "you@acme.dev" } });
+      fireEvent.click(screen.getByRole("button", { name: "Email me a sign-in code" }));
+      const resend = (await screen.findByRole("button", { name: "Resend in 2s" })) as HTMLButtonElement;
+      expect(resend.disabled).toBe(true);
+      await act(() => vi.advanceTimersByTimeAsync(2000));
+      fireEvent.click(await screen.findByRole("button", { name: "Resend" }));
+      expect(await screen.findByRole("button", { name: "Resend in 2s" })).toBeTruthy();
+      expect(f.of("POST", "/v1/auth/email")).toHaveLength(2);
+      fireEvent.click(screen.getByRole("button", { name: "Use a different email" }));
+      expect(screen.getByLabelText("Email")).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("goes to the provider for SSO, and SSO only hides the rest", async () => {
@@ -206,12 +244,12 @@ describe("email link page", () => {
     history.replaceState(null, "", "/signin?return=%2Faccount%2Fverify-email");
     const first = makeServices({
       "GET /v1/auth/methods": () => ({ body: methods }),
-      "POST /v1/auth/email": () => ({ body: {} }),
+      "POST /v1/auth/email": () => ({ body: sent }),
     });
     const { unmount } = renderWith(<SigninPage onDone={() => {}} />, first.services);
     fireEvent.change(await screen.findByLabelText("Email"), { target: { value: "you@acme.dev" } });
-    fireEvent.click(screen.getByRole("button", { name: "Email me a sign-in link" }));
-    await screen.findByText("If you@acme.dev can sign in here, a link is on its way. Check your inbox.");
+    fireEvent.click(screen.getByRole("button", { name: "Email me a sign-in code" }));
+    await screen.findByText("Enter the code we sent to you@acme.dev.");
     unmount();
 
     history.replaceState(null, "", "/signin/email#token=tok1");

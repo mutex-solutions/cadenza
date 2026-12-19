@@ -25,7 +25,7 @@ release process when the release is ready.
   carries artifacts, files, versions, rules, grants, drafts and access/retention settings (import replaces the
   destination's access level and retention); it excludes contacts, blocks, share hosts, host keys, copy references,
   invites and notification settings (issue #81).
-- Sign-in: passkeys, email links with verified addresses, recovery codes, company SSO through OpenID Connect,
+- Sign-in: passkeys, emailed 6-digit codes (with a link for the browser that asked) to verified addresses, recovery codes, company SSO through OpenID Connect,
   signed-in devices, security log and rotating app refresh tokens (#68, #120).
 - Share hosts, host keys, public copies at `/p/`, sending to people with consent at `/s/`, share invites,
   contacts, blocks and agent `hosts` / `share` commands (#80).

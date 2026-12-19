@@ -105,9 +105,14 @@ type SetupInput struct {
 	// EmailToken is the token from the setup link setup-email sent, on a
 	// server set up by email; it works once, in the browser that asked.
 	EmailToken string `json:"email_token,omitempty"`
+	// Attempt and EmailCode are the attempt setup-email returned and the
+	// code from its email: the other way to prove the owner's address, in
+	// the browser that asked. The link and the code each end the other.
+	Attempt   string `json:"attempt,omitempty"`
+	EmailCode string `json:"email_code,omitempty"`
 }
 
-// SetupEmailInput asks for the setup link on a server set up by email.
+// SetupEmailInput asks for the setup code and link on a server set up by email.
 type SetupEmailInput struct {
 	Email string `json:"email"`
 }

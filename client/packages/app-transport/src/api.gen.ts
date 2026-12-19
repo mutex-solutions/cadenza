@@ -128,6 +128,7 @@ export interface AppCodeOutput {
 export interface AppTokenInput {
   grant: string;
   code?: string;
+  attempt?: string;
   verifier?: string;
   refresh_token?: string;
   device_name?: string;
@@ -385,12 +386,24 @@ export interface EmailAddressInput {
   email: string;
 }
 
+export interface EmailCodeInput {
+  attempt: string;
+  code: string;
+}
+
+export interface EmailCodeSent {
+  attempt: string;
+  expires: number;
+  resend_in: number;
+}
+
 export interface EmailLinkFinishInput {
   token: string;
 }
 
 export interface EmailLinkInput {
   email: string;
+  app?: boolean;
 }
 
 export interface EmailVerifyInput {
@@ -1174,6 +1187,8 @@ export interface SetupInput {
   accept_terms?: string;
   setup_token?: string;
   email_token?: string;
+  attempt?: string;
+  email_code?: string;
 }
 
 export interface ShareDecisionInput {
@@ -1472,8 +1487,8 @@ export const endpoints = {
   "trusted-devices": { method: "GET", path: "/v1/trusted-devices", auth: "owner", summary: "Approved phones and browsers." },
   "trusted-device-remove": { method: "DELETE", path: "/v1/trusted-devices/{id}", auth: "owner", summary: "Remove an approved device; it is signed out." },
   "version": { method: "GET", path: "/v1/version", auth: "none", summary: "Server and API version." },
-  "setup": { method: "POST", path: "/v1/auth/setup", auth: "none", summary: "Make the owner on first run: a password and the setup token, or, on a server set up by email (Version.SetupByEmail), the emailed link and no password." },
-  "setup-email": { method: "POST", path: "/v1/auth/setup/email", auth: "none", summary: "On a server set up by email (Version.SetupByEmail), email the owner's address a one-time setup link, valid 10 minutes, for this browser." },
+  "setup": { method: "POST", path: "/v1/auth/setup", auth: "none", summary: "Make the owner on first run: a password and the setup token, or, on a server set up by email (Version.SetupByEmail), the emailed code or link and no password." },
+  "setup-email": { method: "POST", path: "/v1/auth/setup/email", auth: "none", summary: "On a server set up by email (Version.SetupByEmail), email the owner's address a setup code and link, valid 10 minutes, for this browser." },
   "login": { method: "POST", path: "/v1/auth/login", auth: "none", summary: "Log in with the owner password." },
   "link-resolve": { method: "GET", path: "/v1/links/resolve", auth: "none", summary: "What a pasted Cadenza link points at: open it, open it read-only, sign in first, or not found." },
   "logout": { method: "POST", path: "/v1/auth/logout", auth: "owner", summary: "Log out." },
@@ -1536,7 +1551,8 @@ export const endpoints = {
   "signin-methods": { method: "GET", path: "/v1/auth/methods", auth: "none", summary: "Which sign-in methods this server offers." },
   "passkey-login-start": { method: "POST", path: "/v1/auth/passkey/start", auth: "none", summary: "Start signing in with a passkey." },
   "passkey-login-finish": { method: "POST", path: "/v1/auth/passkey/finish", auth: "none", summary: "Finish signing in with a passkey." },
-  "email-link": { method: "POST", path: "/v1/auth/email", auth: "none", summary: "Email a one-time sign-in link, valid 10 minutes, for this browser. Never says whether the account exists." },
+  "email-link": { method: "POST", path: "/v1/auth/email", auth: "none", summary: "Email a 6-digit sign-in code (and a link, for a browser) valid 10 minutes for this attempt. Never says whether the account exists." },
+  "email-code": { method: "POST", path: "/v1/auth/email/code", auth: "none", summary: "Sign in with an emailed code and its attempt, in the browser that asked; 5 tries per attempt." },
   "email-link-finish": { method: "POST", path: "/v1/auth/email/finish", auth: "none", summary: "Sign in with an emailed link, in the browser that asked for it." },
   "email-verify": { method: "POST", path: "/v1/auth/email/verify", auth: "owner", summary: "Verify a pending email address with the single-use token from its email, while signed in to that account." },
   "recovery-signin": { method: "POST", path: "/v1/auth/recovery", auth: "none", summary: "Sign in with a recovery code; each works once." },
@@ -1647,7 +1663,7 @@ export interface EndpointTypes {
   "trusted-device-remove": { input: void; output: void };
   "version": { input: void; output: Version };
   "setup": { input: SetupInput; output: LoginOutput };
-  "setup-email": { input: SetupEmailInput; output: void };
+  "setup-email": { input: SetupEmailInput; output: EmailCodeSent };
   "login": { input: LoginInput; output: LoginOutput };
   "link-resolve": { input: void; output: LinkResolution };
   "logout": { input: void; output: void };
@@ -1710,7 +1726,8 @@ export interface EndpointTypes {
   "signin-methods": { input: void; output: SigninMethods };
   "passkey-login-start": { input: void; output: CeremonyOutput };
   "passkey-login-finish": { input: CeremonyInput; output: SigninOutput };
-  "email-link": { input: EmailLinkInput; output: void };
+  "email-link": { input: EmailLinkInput; output: EmailCodeSent };
+  "email-code": { input: EmailCodeInput; output: SigninOutput };
   "email-link-finish": { input: EmailLinkFinishInput; output: SigninOutput };
   "email-verify": { input: EmailVerifyInput; output: void };
   "recovery-signin": { input: RecoveryInput; output: SigninOutput };

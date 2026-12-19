@@ -122,28 +122,34 @@ describe("first run and login", () => {
     expect(call.body).toEqual({ password: "hunter22" });
   });
 
-  it("on a server locked to its owner's address, asks for the address and says to check the inbox", async () => {
+  it("on a server locked to its owner's address, sets up by emailed code with the terms, without a password", async () => {
+    const legal = { terms_url: "https://example.com/terms", terms_version: "2026-12" };
     const { services, f } = makeServices({
-      "GET /v1/version": () => ({ body: { ...version(true).body, setup_by_email: true } }),
-      "POST /v1/auth/setup/email": (c) =>
-        (c.body as { email: string }).email === "owner@example.com"
-          ? { body: {} }
-          : { status: 403, body: { error: { kind: "forbidden", message: "this address can't set up this server", fix: "" } } },
+      "GET /v1/version": () => ({ body: { ...version(true).body, setup_by_email: true, legal } }),
+      "POST /v1/auth/setup/email": () => ({ body: { attempt: "att1", expires: 1, resend_in: 30 } }),
+      "POST /v1/auth/setup": () => ({ body: { token: "t", expires: 1 } }),
+      "GET /v1/me": () => ({ body: { owner_id: "o", needs_passkey: true } }),
+      "GET /v1/threads": () => ({ body: { threads: [] } }),
+      "GET /v1/library": () => libPage([]),
     });
     renderWith(<App />, services);
     expect(await screen.findByRole("heading", { name: "Set up this server" })).toBeTruthy();
     expect(screen.queryByLabelText("Setup token")).toBeNull();
-    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "someone@example.com" } });
-    fireEvent.click(screen.getByRole("button", { name: "Email me the setup link" }));
-    expect(await screen.findByText(/this address can't set up this server/)).toBeTruthy();
+    expect(screen.queryByLabelText("Password")).toBeNull();
     fireEvent.change(screen.getByLabelText("Email"), { target: { value: "owner@example.com" } });
-    fireEvent.click(screen.getByRole("button", { name: "Email me the setup link" }));
-    expect(await screen.findByText("Check your inbox. We sent a setup link to owner@example.com.")).toBeTruthy();
-    expect(f.of("POST", "/v1/auth/setup/email").map((c) => c.body)).toEqual([
-      { email: "someone@example.com" },
-      { email: "owner@example.com" },
-    ]);
-    expect(f.of("POST", "/v1/auth/setup")).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Email me a setup code" }));
+    expect(await screen.findByRole("heading", { name: "Finish setting up" })).toBeTruthy();
+    expect(screen.getByText("Enter the code we sent to owner@example.com.")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Code"), { target: { value: "123456" } });
+    const finish = screen.getByRole("button", { name: "Finish setup" }) as HTMLButtonElement;
+    expect(finish.disabled).toBe(true);
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(finish);
+    expect(await screen.findByRole("heading", { name: "Add a passkey" })).toBeTruthy();
+    expect(screen.getByText("You're set up. You'll sign in with a code emailed to owner@example.com.")).toBeTruthy();
+    expect(f.of("POST", "/v1/auth/setup")[0]!.body).toEqual({ attempt: "att1", email_code: "123456", accept_terms: "2026-12" });
+    fireEvent.click(screen.getByRole("button", { name: "Not now" }));
+    expect(await screen.findByText(/Nothing here yet/)).toBeTruthy();
   });
 
   it("finishes setup from the emailed link without a password, offers a passkey, and clears the link from the address", async () => {
@@ -159,7 +165,7 @@ describe("first run and login", () => {
     expect(await screen.findByRole("heading", { name: "Finish setting up" })).toBeTruthy();
     expect(
       screen.getByText(
-        "Your email is confirmed. You'll sign in with a link sent to owner@example.com: add a passkey for a faster sign-in.",
+        "Your email is confirmed. You'll sign in with a code emailed to owner@example.com: add a passkey for a faster sign-in.",
       ),
     ).toBeTruthy();
     expect(location.hash).toBe("");
@@ -197,7 +203,7 @@ describe("first run and login", () => {
       "POST /v1/auth/setup": () => ({ body: { token: "t", expires: 1 } }),
     });
     renderWith(<App />, services);
-    expect(await screen.findByText(/a link sent to your email address/)).toBeTruthy();
+    expect(await screen.findByText(/a code emailed to your email address/)).toBeTruthy();
     const finish = screen.getByRole("button", { name: "Finish setup" }) as HTMLButtonElement;
     expect(finish.disabled).toBe(true);
     fireEvent.click(screen.getByRole("checkbox"));

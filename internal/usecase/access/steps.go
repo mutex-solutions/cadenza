@@ -65,7 +65,14 @@ func bindingHash(binding string) string {
 	return kernel.HashSecret(binding)
 }
 
-// CleanSteps deletes expired sign-in steps; the server runs it now and then.
+// CleanSteps deletes expired sign-in steps and email codes that expired or
+// ended; the server runs it now and then.
 func (s *Signin) CleanSteps(ctx context.Context) (int, error) {
-	return s.d.Store.DeleteExpiredSteps(ctx, s.d.Clock.Now())
+	now := s.d.Clock.Now()
+	n, err := s.d.Store.DeleteExpiredSteps(ctx, now)
+	if err != nil {
+		return n, err
+	}
+	m, err := s.d.Store.DeleteOldEmailCodes(ctx, now)
+	return n + m, err
 }

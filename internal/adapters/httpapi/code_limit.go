@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"net/http"
 	"net/netip"
 	"time"
@@ -27,6 +28,19 @@ func (a *API) limitCodes(r *http.Request) error {
 // codeFailed counts a code that did not work against the address's minute.
 func (a *API) codeFailed(r *http.Request) {
 	a.limiter.allow(codeLimitKey(r, a.d.TrustedProxies), codesPerMinute, time.Minute)
+}
+
+// withCodeLimit runs try, an attempt with a typed code, under the address's
+// limit on wrong codes, and counts it against the limit when it fails.
+func (a *API) withCodeLimit(r *http.Request, try func(ctx context.Context) error) error {
+	if err := a.limitCodes(r); err != nil {
+		return err
+	}
+	err := try(r.Context())
+	if err != nil {
+		a.codeFailed(r)
+	}
+	return err
 }
 
 func codeLimitKey(r *http.Request, trusted []netip.Prefix) string {

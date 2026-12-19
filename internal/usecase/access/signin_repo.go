@@ -57,6 +57,8 @@ type SigninRepo interface {
 	// NotFound if no unused code has this hash.
 	UseRecoveryCode(ctx context.Context, hash string, at time.Time) (kernel.OwnerID, error)
 
+	EmailCodeRepo
+
 	CreateStep(ctx context.Context, s *Step) error
 	// TakeStep removes and returns a step, so each is used at most once.
 	TakeStep(ctx context.Context, kind, idHash string) (*Step, error)
@@ -97,12 +99,10 @@ type RefreshToken struct {
 const (
 	StepPasskeyLogin  = "passkey-login"
 	StepPasskeyAdd    = "passkey-add"
-	StepEmailLink     = "email-link"
 	StepEmailVerify   = "email-verify"
 	StepSSO           = "sso"
 	StepAppCode       = "app-code"
 	StepSecondFactor  = "second-factor"
-	StepOwnerSetup    = "owner-setup"
 	stepLifetimeShort = 5 * time.Minute
 	// EmailLinkTTL is how long an emailed link works (ADR-0015 §1).
 	EmailLinkTTL = 10 * time.Minute

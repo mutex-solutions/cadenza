@@ -8,7 +8,7 @@ import { usePasskeyAdder } from "./usePasskeyAdder.ts";
  * in than the emailed link. "Not now" goes on; the app keeps asking with its
  * banner until one is added.
  */
-export function PasskeyOffer({ onDone }: { onDone: () => void }) {
+export function PasskeyOffer({ email, onDone }: { email?: string; onDone: () => void }) {
   const [codes, setCodes] = useState<string[] | null>(null);
   const add = usePasskeyAdder((c) => {
     if (c?.length) setCodes(c);
@@ -21,6 +21,7 @@ export function PasskeyOffer({ onDone }: { onDone: () => void }) {
         Cadenza
       </span>
       <h1>Add a passkey</h1>
+      {email && <p>You're set up. You'll sign in with a code emailed to {email}.</p>}
       <p className="muted">Sign in with your face, fingerprint or PIN instead of waiting for an email. Nothing to remember.</p>
       <ErrorText error={add.error} />
       <button className="primary wide" type="button" onClick={() => void add.run()} disabled={add.busy}>

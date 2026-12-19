@@ -177,6 +177,9 @@ func (s *Server) Run(ctx context.Context) error {
 	start(func(ctx context.Context) { s.notify.Run(ctx, s.bus) })
 	start(s.pruneEvents)
 	start(func(ctx context.Context) { s.cleanSteps(ctx, s.signinSvc) })
+	start(func(ctx context.Context) {
+		s.signinSvc.RunMail(ctx, func(err error) { s.log.Warn("sending a sign-in email failed", "error", err) })
+	})
 	start(s.sweep)
 	start(func(ctx context.Context) { s.sharing.RunSync(ctx) })
 	if s.discovery != nil {

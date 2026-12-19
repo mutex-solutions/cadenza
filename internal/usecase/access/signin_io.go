@@ -132,6 +132,8 @@ const (
 	LogSettingsChanged = "settings_changed"
 	LogTokenReuse      = "token_reuse"
 	LogEmailChanged    = "email_changed"
+	LogEmailCodeSent   = "email_code_sent"
+	LogEmailCodeLocked = "email_code_locked"
 )
 
 // SecurityLog is the newest entries first.
@@ -182,10 +184,12 @@ type AppCodeOutput struct {
 }
 
 // AppTokenInput exchanges a one-time code (grant authorization_code, with
-// the verifier) or renews (grant refresh_token).
+// the verifier), signs in with an emailed code (grant email_code, with the
+// attempt email-link returned to the app), or renews (grant refresh_token).
 type AppTokenInput struct {
 	Grant        string `json:"grant"`
 	Code         string `json:"code,omitempty"`
+	Attempt      string `json:"attempt,omitempty"`
 	Verifier     string `json:"verifier,omitempty"`
 	RefreshToken string `json:"refresh_token,omitempty"`
 	DeviceName   string `json:"device_name,omitempty"`
@@ -193,9 +197,20 @@ type AppTokenInput struct {
 
 // App token grants.
 const (
-	GrantCode    = "authorization_code"
-	GrantRefresh = "refresh_token"
+	GrantCode      = "authorization_code"
+	GrantRefresh   = "refresh_token"
+	GrantEmailCode = "email_code"
 )
+
+// EmailCodeSent answers a request for an emailed code, the same whether or
+// not the address gets an email. The code works only with Attempt, which
+// only this client holds; Expires is when both stop working (ms), and
+// ResendIn how many seconds to wait before offering to send another.
+type EmailCodeSent struct {
+	Attempt  string `json:"attempt"`
+	Expires  int64  `json:"expires"`
+	ResendIn int    `json:"resend_in"`
+}
 
 // AppTokenOutput is a short access token and the refresh token that replaces
 // the one just used.
