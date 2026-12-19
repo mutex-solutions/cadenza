@@ -25,6 +25,7 @@ export function applyLook(look: Look = current, root: HTMLElement = document.doc
   root.setAttribute(THEME_ATTRS.scheme, look.scheme);
   root.setAttribute(THEME_ATTRS.mode, mode);
   root.setAttribute(THEME_ATTRS.font, look.font);
+  root.setAttribute(THEME_ATTRS.style, look.style);
   const bg = getComputedStyle(root).getPropertyValue("--bg").trim();
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", bg);
 }

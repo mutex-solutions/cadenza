@@ -79,11 +79,14 @@ describe("look", () => {
     expect(readLook(null)).toEqual(DEFAULT_LOOK);
     expect(readLook("{broken")).toEqual(DEFAULT_LOOK);
     expect(readLook(JSON.stringify({ scheme: "nord", font: "fira", appearance: "dark" }))).toEqual({
+      style: "terminal",
       scheme: "nord",
       font: "fira",
       appearance: "dark",
     });
     expect(readLook(JSON.stringify({ scheme: "neon", font: 3, appearance: "dim" }))).toEqual(DEFAULT_LOOK);
+    expect(readLook(JSON.stringify({ style: "slate" })).style).toBe("slate");
+    expect(readLook(JSON.stringify({ style: "neon" })).style).toBe("terminal");
   });
 
   it("picks light or dark", () => {

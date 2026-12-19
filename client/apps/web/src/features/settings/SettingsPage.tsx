@@ -17,6 +17,7 @@ import { MachinesSection } from "./MachinesSection.tsx";
 import { Notice, useNotice } from "./Notice.tsx";
 import { NotificationsSection } from "./NotificationsSection.tsx";
 import { RequestsSection } from "./RequestsSection.tsx";
+import { StyleSection } from "./StyleSection.tsx";
 import { TextSizeSection } from "./TextSizeSection.tsx";
 import { useSettings } from "./useSettings.ts";
 import "./settings.css";
@@ -52,6 +53,7 @@ export default function SettingsPage({ params }: RouteProps) {
         <h1>Settings</h1>
         <ErrorText error={state.error} />
         {!state.loaded && <p className="set-hint loading">Loading…</p>}
+        <StyleSection />
         <TextSizeSection />
         <SourcesSection />
         <SigninSettings />

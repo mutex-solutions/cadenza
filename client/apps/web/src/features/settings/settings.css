@@ -26,7 +26,7 @@
   margin: 0;
   padding: 0;
   overflow: hidden;
-  border-radius: 0.875rem;
+  border-radius: var(--group-radius, 0.875rem);
   background: var(--sheet);
   box-shadow: 0 0 0 1px var(--line);
 }
@@ -464,4 +464,63 @@ label.set-cell {
 }
 .set-lede {
   margin-top: -0.25rem;
+}
+
+/* ---- Style, Colours and Font pickers (the mock's .skins / .skin-b) ---- */
+.skins {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr));
+  gap: 0.5rem;
+}
+.skins.terms {
+  grid-template-columns: repeat(auto-fill, minmax(8.25rem, 1fr));
+}
+.skins.fonts {
+  grid-template-columns: repeat(auto-fill, minmax(11.875rem, 1fr));
+}
+.skin-b {
+  display: grid;
+  gap: 0.375rem;
+  padding: 0.5rem;
+  border: 0;
+  border-radius: 0.75rem;
+  background: var(--sheet);
+  box-shadow: 0 0 0 1px var(--line);
+  color: var(--ink);
+  text-align: left;
+  font: 600 0.8125rem/1.125rem var(--ui);
+  cursor: pointer;
+}
+.skin-b[aria-pressed="true"] {
+  box-shadow: 0 0 0 2px var(--pencil);
+}
+.skin-b .sw4 {
+  display: flex;
+  height: 1.625rem;
+  border-radius: 0.4375rem;
+  overflow: hidden;
+  box-shadow: 0 0 0 1px var(--line);
+}
+.skin-b .sw4 i {
+  flex: 1;
+}
+.skin-b.tf {
+  gap: 0.25rem;
+}
+.skin-b.tf .spec {
+  font-size: 0.9375rem;
+  line-height: 1.25rem;
+  color: var(--ink);
+}
+.skin-b.tf .spec i {
+  font-style: normal;
+  display: block;
+  font-size: 0.8125rem;
+  color: var(--text2);
+}
+.skin-b small {
+  font-weight: 400;
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1rem;
 }

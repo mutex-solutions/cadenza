@@ -329,7 +329,7 @@ input[type="radio"] {
   padding: 0;
   list-style: none;
   overflow: hidden;
-  border-radius: 0.875rem;
+  border-radius: var(--group-radius, 0.875rem);
   background: var(--sheet);
   box-shadow: 0 0 0 1px var(--line);
 }
