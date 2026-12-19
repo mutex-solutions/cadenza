@@ -72,7 +72,7 @@ func findRefs(html string) pageRefs {
 func prepareHTML(path string, size, limit int64) (*Prepared, error) {
 	name := filepath.Base(path)
 	if size > limit {
-		return nil, tooBig(path, size, limit, "remove large inlined images or data from the page, or show them as separate files")
+		return nil, tooBig(path, size, limit, media.KindWebpage, "remove large inlined images or data from the page, or show them as separate files")
 	}
 	b, err := os.ReadFile(path)
 	if err != nil {

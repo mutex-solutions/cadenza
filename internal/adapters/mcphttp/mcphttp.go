@@ -14,6 +14,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/adapters/specmap"
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/catalogdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/mcptools"
 	"github.com/mutex-solutions/cadenza/internal/media"
@@ -108,9 +109,12 @@ func (b *backend) Ask(ctx context.Context, in spec.AskInput) (any, error) {
 	return specmap.Result(specmap.AskOutputToSpec)(b.d.Library.Ask(ctx, b.actor(), specmap.AskInputFromSpec(in)))
 }
 
-// Wait polls the question until it changes or d passes.
+// Wait checks the question until it changes or d passes, again as soon
+// as an event says it changed (QA S-16), and at least every second.
 func (b *backend) Wait(ctx context.Context, id string, d time.Duration) (any, error) {
 	deadline := time.Now().Add(d)
+	sub := b.subscribe()
+	defer sub.close()
 	for {
 		out, _, err := b.d.Library.QuestionState(ctx, b.actor(), id)
 		if err == nil && out.Answer != nil {
@@ -123,10 +127,57 @@ func (b *backend) Wait(ctx context.Context, id string, d time.Duration) (any, er
 		if err != nil || out.Status != spec.QuestionOpen || !time.Now().Before(deadline) {
 			return specmap.WaitOutputToSpec(out), err
 		}
+		if !sub.nap(ctx, deadline, spec.EventQuestionChanged, id) {
+			return specmap.WaitOutputToSpec(out), nil
+		}
+	}
+}
+
+// waker wakes a polling wait when an event names what it waits on; without
+// a bus it only sleeps.
+type waker struct {
+	bus *eventlog.Bus
+	sub *eventlog.Subscription
+}
+
+func (b *backend) subscribe() *waker {
+	w := &waker{bus: b.d.Bus}
+	if w.bus != nil {
+		w.sub = w.bus.Subscribe(64)
+	}
+	return w
+}
+
+func (w *waker) close() {
+	if w.sub != nil {
+		w.sub.Close()
+	}
+}
+
+// nap waits up to a second (or until deadline) for an event of kind about
+// ref; false when ctx ended.
+func (w *waker) nap(ctx context.Context, deadline time.Time, kind, ref string) bool {
+	t := time.NewTimer(min(time.Second, time.Until(deadline)))
+	defer t.Stop()
+	var events <-chan eventlogdomain.Event
+	var lagged <-chan struct{}
+	if w.sub != nil {
+		events, lagged = w.sub.C, w.sub.Lagged
+	}
+	for {
 		select {
 		case <-ctx.Done():
-			return specmap.WaitOutputToSpec(out), nil
-		case <-time.After(min(time.Second, time.Until(deadline))):
+			return false
+		case <-t.C:
+			return true
+		case <-lagged:
+			w.sub.Close()
+			w.sub = w.bus.Subscribe(64)
+			return true
+		case e := <-events:
+			if e.Kind == kind && e.RefID == ref {
+				return true
+			}
 		}
 	}
 }
@@ -188,18 +239,19 @@ func (o opener) Request(ctx context.Context, id, reason string) (spec.OpenReques
 	return specmap.Result(specmap.OpenRequestOutputToSpec)(o.b.d.Library.RequestAccess(ctx, o.b.actor(), id, reason))
 }
 
-// RequestState polls the request until the owner answers or d passes.
+// RequestState checks the request until the owner answers or d passes,
+// again as soon as an event says it was answered.
 func (o opener) RequestState(ctx context.Context, id string, d time.Duration) (spec.OpenRequestOutput, error) {
 	deadline := time.Now().Add(d)
+	sub := o.b.subscribe()
+	defer sub.close()
 	for {
 		out, err := o.b.d.Library.AccessRequestState(ctx, o.b.actor(), id)
 		if err != nil || out.Status != spec.OpenWaiting || !time.Now().Before(deadline) {
 			return specmap.OpenRequestOutputToSpec(out), err
 		}
-		select {
-		case <-ctx.Done():
+		if !sub.nap(ctx, deadline, spec.EventAccessDecided, id) {
 			return specmap.OpenRequestOutputToSpec(out), nil
-		case <-time.After(min(time.Second, time.Until(deadline))):
 		}
 	}
 }

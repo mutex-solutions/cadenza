@@ -169,7 +169,10 @@ var Commands = []Command{
 			{ExitOK, "approved, or no answer was needed"},
 			{ExitPlanBlocked, "changes asked, or no answer yet (stderr tells the agent)"},
 		}},
-	{Name: "mcp", Usage: "mcp", Help: "Serve the Cadenza tools over MCP on stdin/stdout, for agents that prefer MCP."},
+	{Name: "mcp", Usage: "mcp [--remote]", Help: "Serve the Cadenza tools over MCP on stdin/stdout, for agents that prefer MCP. " +
+		"--remote prints instead what a client that can't run commands needs for the server's /mcp: its URL and this agent " +
+		"session's key as a Bearer header. The key is a password: paste it only into that client's settings.",
+		Flags: switches("remote")},
 	{Name: "status", Usage: "status", Help: "Show the server, this machine and the current agent session."},
 	{Name: "version", Usage: "version", Help: "Print the version."},
 	{Name: "upgrade", Usage: "upgrade [--version V] [--check]",

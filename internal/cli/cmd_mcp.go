@@ -3,6 +3,8 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"strings"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -20,9 +22,31 @@ func cmdMCP(ctx context.Context, a *App, args []string) error {
 	if err != nil {
 		return err
 	}
+	if f.bool("remote") {
+		return printRemoteMCP(ctx, a, f)
+	}
 	s := mcp.NewServer(&mcp.Implementation{Name: "cadenza", Version: a.Version}, &mcp.ServerOptions{Instructions: mcptools.Instructions})
 	mcptools.Register(s, &localBackend{a: a, f: f}, false)
-	return s.Run(ctx, &mcp.StdioTransport{})
+	return s.Run(ctx, mcptools.Stdio(os.Stdin, os.Stdout))
+}
+
+// remoteMCP is what a client needs to reach the server's /mcp as this
+// agent session (QA D-5): there was no way to get the key but the cache.
+type remoteMCP struct {
+	URL     string            `json:"url"`
+	Headers map[string]string `json:"headers"`
+}
+
+// printRemoteMCP prints the server's /mcp address and this session's key.
+func printRemoteMCP(ctx context.Context, a *App, f *flags) error {
+	c, err := a.agentClient(ctx, f)
+	if err != nil {
+		return err
+	}
+	out := remoteMCP{URL: strings.TrimRight(c.server, "/") + "/mcp", Headers: map[string]string{"Authorization": "Bearer " + c.sessionKey}}
+	enc := json.NewEncoder(a.Stdout)
+	enc.SetIndent("", "  ")
+	return enc.Encode(out)
 }
 
 // localBackend runs MCP tools through the same code as the CLI commands.

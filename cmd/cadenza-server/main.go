@@ -66,6 +66,10 @@ func run(args []string) error {
 	default:
 		return fmt.Errorf("unknown command %q\n\n%s", cmd, usage)
 	}
+	if help, ok := commandHelp[cmd]; ok && wantsHelp(args[1:]) {
+		fmt.Print(help)
+		return nil
+	}
 	cfg, err := app.LoadConfig(os.Getenv)
 	if err != nil {
 		return err
@@ -92,6 +96,37 @@ func run(args []string) error {
 	}
 	defer s.Close()
 	return s.Run(ctx)
+}
+
+// commandHelp is each command's --help (device has its own, with the
+// list of codes).
+var commandHelp = map[string]string{
+	"backup": `usage: cadenza-server backup <file>
+
+Writes the database and, with files on disk, the files into one archive. Run it
+with the same CADENZA_DATA_DIR and CADENZA_DATABASE as the server; it can run
+while the server serves. Files in S3 are not in the archive: back the bucket up
+on its own.
+`,
+	"restore": `usage: cadenza-server restore <file> [--force]
+
+Replaces this server's database (and files on disk) with a backup. Stop the
+server first. --force restores over a database that already has data.
+`,
+	"owner": `usage: cadenza-server owner reset-password
+
+Sets the owner's password, read from standard input. Run it on the server's
+computer with the same settings as the server.
+`,
+	"export": `usage: cadenza-server export <artifact-id> <file.cadenza> [--name <sender>]
+
+Writes one artifact as a .cadenza file, named as sent by <sender>.
+`,
+	"open": `usage: cadenza-server open <file.cadenza> [--accept]
+
+Adds a .cadenza file to the owner's library. A file from a sender new to you
+is refused until you check who sent it and run again with --accept.
+`,
 }
 
 func resetPassword(cfg app.Config, args []string) error {

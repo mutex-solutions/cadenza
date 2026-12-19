@@ -203,14 +203,14 @@ func readHead(path string, n int) ([]byte, error) {
 }
 
 // tooBig is the error for a file over its limit.
-func tooBig(path string, size, limit int64, fix string) *kernel.Error {
-	return kernel.Invalid("file %s is %s; the limit is %s", filepath.Base(path), media.HumanSize(size), media.HumanSize(limit)).
+func tooBig(path string, size, limit int64, kind media.Kind, fix string) *kernel.Error {
+	return kernel.Invalid("file %s %s", filepath.Base(path), media.OverLimit(size, limit, kind)).
 		WithFix("%s", fix)
 }
 
 func preparePassThrough(path string, size int64, contentType string, limit int64) (*Prepared, error) {
 	if size > limit {
-		return nil, tooBig(path, size, limit, "make the file smaller, or link to it instead of attaching it")
+		return nil, tooBig(path, size, limit, media.KindOther, "make the file smaller, or link to it instead of attaching it")
 	}
 	sum, n, err := HashFile(path)
 	if err != nil {
@@ -225,7 +225,7 @@ func preparePassThrough(path string, size int64, contentType string, limit int64
 
 func prepareInline(path string, size, limit int64) (*Prepared, error) {
 	if size > limit {
-		return nil, tooBig(path, size, limit, "shorten the text, or attach it as a file with a .txt name")
+		return nil, tooBig(path, size, limit, media.KindOther, "shorten the text, or attach it as a file with a .txt name")
 	}
 	b, err := os.ReadFile(path)
 	if err != nil {

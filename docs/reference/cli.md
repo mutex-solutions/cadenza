@@ -340,10 +340,14 @@ Exit codes of its own:
 ### mcp
 
 ```sh
-cadenza mcp
+cadenza mcp [--remote]
 ```
 
-Serve the Cadenza tools over MCP on stdin/stdout, for agents that prefer MCP.
+Serve the Cadenza tools over MCP on stdin/stdout, for agents that prefer MCP. --remote prints instead what a client that can't run commands needs for the server's /mcp: its URL and this agent session's key as a Bearer header. The key is a password: paste it only into that client's settings.
+
+| Flag | Takes a value |
+|---|---|
+| `--remote` | no |
 
 ### status
 

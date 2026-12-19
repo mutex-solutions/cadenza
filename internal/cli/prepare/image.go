@@ -51,7 +51,7 @@ func prepareImage(path string, src media.Source, size int64, opts Options) (*Pre
 		}
 	}
 	if int64(len(main)) > media.MaxBytes(media.TypeWebP) {
-		return nil, tooBig(path, int64(len(main)), media.MaxBytes(media.TypeWebP), "resize the image or lower its detail")
+		return nil, tooBig(path, int64(len(main)), media.MaxBytes(media.TypeWebP), media.KindImage, "resize the image or lower its detail")
 	}
 	prev, err := encodeWebP(fit(img, lim.PreviewSide), opts)
 	if err != nil {

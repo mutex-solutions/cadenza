@@ -228,7 +228,8 @@ func TestAskRedactsSecrets(t *testing.T) {
 func TestOtherMCPToolsRedactSecrets(t *testing.T) {
 	cs, b := connect(t, false)
 	secret := "sk-ant-" + "api03-" + strings.Repeat("x", 30)
-	call(t, cs, "post", map[string]any{"title": "title " + secret, "summary": "summary " + secret, "notify_title": "notify " + secret})
+	call(t, cs, "post", map[string]any{"title": "title " + secret, "summary": "summary " + secret, "notify_title": "notify " + secret,
+		"template": "progress", "data": map[string]any{"summary": "s"}})
 	for _, field := range []string{b.show.Title, b.show.Summary, b.show.NotifyTitle} {
 		if !redactedOK(field, secret) {
 			t.Fatalf("post field must be redacted, got %q", field)
@@ -286,5 +287,29 @@ func TestResultAndRetryID(t *testing.T) {
 	first, again, other := RetryID("a"), RetryID("a"), RetryID("b")
 	if first != again || first == other {
 		t.Fatal("RetryID must be deterministic and distinct")
+	}
+}
+
+// Bad arguments come back naming the tool's arguments, never the CLI's
+// flags or the schema validator's wording (QA S-17).
+func TestReadableArgumentErrors(t *testing.T) {
+	cs, _ := connect(t, true)
+	for _, c := range []struct {
+		tool string
+		args map[string]any
+		want string
+	}{
+		{"post", map[string]any{"summary": "x"}, "missing argument title"},
+		{"post", map[string]any{"title": " "}, "title is required"},
+		{"post", map[string]any{"title": "x", "data": map[string]any{"a": 1}}, "data needs a template"},
+		{"post", map[string]any{"title": "x"}, "nothing to post"},
+		{"open", map[string]any{"id": "t_1"}, `unknown argument id`},
+		{"open", map[string]any{}, "missing argument artifact"},
+		{"open", map[string]any{"artifact": " "}, "artifact is required"},
+	} {
+		r := call(t, cs, c.tool, c.args)
+		if !r.IsError || !strings.Contains(text(r), c.want) || strings.Contains(text(r), "--") || strings.Contains(text(r), "validating") {
+			t.Errorf("%s %v: %s", c.tool, c.args, text(r))
+		}
 	}
 }

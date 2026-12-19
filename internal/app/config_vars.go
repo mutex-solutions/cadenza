@@ -102,7 +102,9 @@ var EnvVars = []EnvVar{
 
 	{Name: "CADENZA_SMTP_URL", Shown: "empty: no email", Mode: InPublicMode, Group: GroupAccounts,
 		About: "The mail server for sign-in codes, email checks and invites: an `smtp://` URL (STARTTLS, port 587) or an " +
-			"`smtps://` URL (TLS, port 465), with the user and password."},
+			"`smtps://` URL (TLS, port 465), with the user and password. A relay on another computer must offer STARTTLS " +
+			"(or use `smtps://`): plain unencrypted `smtp://` works only to a relay on this computer, and otherwise no email " +
+			"goes out (the log, `/healthz` and the admin status say email is failing)."},
 	{Name: "CADENZA_SMTP_FROM", Mode: InPublicMode, Group: GroupAccounts,
 		About: "The sender of those emails, such as `Cadenza <cadenza@example.com>`. Required with `CADENZA_SMTP_URL`."},
 	{Name: "CADENZA_OWNER_EMAIL", Shown: "empty: the setup token", Mode: InAnyMode, Group: GroupAccounts,

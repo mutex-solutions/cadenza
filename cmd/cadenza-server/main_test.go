@@ -24,7 +24,13 @@ func TestRunCommands(t *testing.T) {
 	if err := run([]string{"owner"}); err == nil {
 		t.Fatal("owner without a subcommand must fail")
 	}
+	// Each command's --help is help, not a usage error, even with a bad config.
 	t.Setenv("CADENZA_PUBLIC_URL", "not a url")
+	for _, cmd := range []string{"backup", "restore", "owner", "export", "open"} {
+		if err := run([]string{cmd, "--help"}); err != nil {
+			t.Fatalf("%s --help: %v", cmd, err)
+		}
+	}
 	if err := run([]string{"serve"}); err == nil {
 		t.Fatal("bad config must fail")
 	}

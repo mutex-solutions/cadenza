@@ -318,7 +318,7 @@ func (s *Service) resolveThread(ctx context.Context, r Repo, a Actor, tg target)
 		}
 	}
 	if tg.title == "" {
-		return nil, false, kernel.Invalid("a new thread needs a title").WithFix("pass --title")
+		return nil, false, kernel.Invalid("a new thread needs a title").WithFix("give the post a title")
 	}
 	return NewThread(a, tg.title, s.clock.Now()), true, nil
 }

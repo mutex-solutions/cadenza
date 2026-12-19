@@ -220,3 +220,25 @@ func TestRefusesNUL(t *testing.T) {
 		t.Fatalf("a NUL in a question: %d", res.StatusCode)
 	}
 }
+
+// A wait returns as soon as the question is answered, not at its next
+// one-second check (QA S-16).
+func TestWaitWakesOnTheAnswer(t *testing.T) {
+	e, srv, sk := setup(t)
+	cs := connect(t, srv.URL, sk)
+	out, _ := call(t, cs, "ask", map[string]any{"text": "Ship it?", "choices": []string{"yes", "no"}})
+	qid := regexp.MustCompile(`q_[a-z2-7]+`).FindString(out)
+	owner, _ := e.Owner(t)
+	done := make(chan string, 1)
+	start := time.Now()
+	go func() {
+		o, _ := call(t, cs, "wait", map[string]any{"question_id": qid, "seconds": 10})
+		done <- o
+	}()
+	if _, err := e.Library.Answer(context.Background(), owner, qid, library.AnswerInput{Choice: "yes"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-done; !strings.Contains(got, `"status":"answered"`) || time.Since(start) > 900*time.Millisecond {
+		t.Fatalf("wait: %s after %v", got, time.Since(start))
+	}
+}
