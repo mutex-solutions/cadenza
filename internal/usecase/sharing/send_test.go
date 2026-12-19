@@ -113,3 +113,24 @@ func TestTakeBackFrom(t *testing.T) {
 		t.Fatalf("person page %+v", page)
 	}
 }
+
+// Someone with no handle can't send to a person: the request would not say
+// who it is from (R60, R74). Nothing is sent and no invite goes out.
+func TestSendNeedsTheSendersHandle(t *testing.T) {
+	f := setup(t)
+	must(t, f.Store.Sharing().SaveProfile(ctx, sharingdomain.DefaultProfile(f.ana)))
+	for _, to := range []string{"@bao", "new@acme.dev"} {
+		_, err := f.Sharing.Send(ctx, f.ana, f.artifact, sharing.SendInput{To: to})
+		wantKind(t, err, kernel.KindInvalid, "a send with no handle to "+to)
+	}
+	if len(f.shared(t, f.bao)) != 0 || len(f.Mail.Sent) != 0 {
+		t.Fatal("a send with no handle reached someone")
+	}
+	handle := "ana"
+	_, err := f.Sharing.SetPeople(ctx, f.ana, sharing.PeopleInput{Handle: &handle})
+	must(t, err)
+	f.send(t, "@bao")
+	if items := f.shared(t, f.bao); len(items) != 1 || items[0].From.Handle != "ana" {
+		t.Fatalf("after choosing a handle: %+v", items)
+	}
+}
