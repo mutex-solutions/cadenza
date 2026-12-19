@@ -49,7 +49,7 @@ export function themeCss(): string {
     if (y.takesScheme) continue;
     const f = y.fonts;
     lines.push(
-      `:root[${Y}="${y.id}"]{${vars({ ...y.light })}--ui:${f.sans};--prose:${f.sans};--mono:${f.mono};--group-radius:${y.groupRadius}rem;}`,
+      `:root[${Y}="${y.id}"]{${vars({ ...y.light })}--ui:${f.sans};--prose:${f.sans};--ital:${f.ital};--mono:${f.mono};--group-radius:${y.groupRadius}rem;}`,
     );
     lines.push(`:root[${Y}="${y.id}"][${M}="dark"]{${vars({ ...y.dark })}}`);
   }
