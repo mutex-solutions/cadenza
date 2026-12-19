@@ -1,0 +1,54 @@
+import { describe, expect, it } from "@jest/globals";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { shellOf } from "../../test/shellSources";
+import { fakeClient, InSource } from "../../test/source";
+import { MachinesSection, machineSub } from "./MachinesSection";
+
+const machine = { id: "m1", name: "Studio", created_at: 1, last_seen_at: 0, sessions: 0 };
+
+describe("machineSub", () => {
+  const now = 1_700_000_000_000;
+  it("counts a single session and goes offline at five minutes", () => {
+    const seen = { ...machine, sessions: 1, last_seen_at: now - 5 * 60_000 };
+    expect(machineSub(seen, now - 1)).toBe("1 session · online");
+    expect(machineSub(seen, now)).toBe("1 session · offline, seen 5m ago");
+  });
+
+  it("shows whole minutes, hours or days offline, or never seen", () => {
+    const ago = (minutes: number) => machineSub({ ...machine, sessions: 2, last_seen_at: now - minutes * 60_000 }, now);
+    expect(ago(18)).toBe("2 sessions · offline, seen 18m ago");
+    expect(ago(125)).toBe("2 sessions · offline, seen 2h ago");
+    expect(ago(3 * 1440 + 60)).toBe("2 sessions · offline, seen 3d ago");
+    expect(machineSub(machine, now)).toBe("0 sessions · never seen");
+  });
+});
+
+describe("MachinesSection", () => {
+  it("lists machines and approves a pairing only once the code is complete", async () => {
+    const { client, call } = fakeClient({
+      machines: { machines: [machine, { ...machine, id: "m2", name: "Laptop", sessions: 3, last_seen_at: Date.now() }] },
+      "pair-approve": { name: "vm0" },
+    });
+    const { Wrapper, shell } = shellOf([]);
+    await render(
+      <Wrapper>
+        <InSource client={client}>
+          <MachinesSection title="Machines" />
+        </InSource>
+      </Wrapper>,
+    );
+    expect(await screen.findByLabelText("Studio, 0 sessions · never seen")).toBeTruthy();
+    expect(screen.getByLabelText("Laptop, 3 sessions · online")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Pair a machine" }));
+    expect(screen.getByRole("header", { name: "Pair a machine" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Approve" })).toBeDisabled();
+    await fireEvent.changeText(screen.getByLabelText("Code"), "kq7 4x");
+    expect(screen.getByRole("button", { name: "Approve" })).toBeDisabled();
+    await fireEvent.changeText(screen.getByLabelText("Code"), "kq7 4xm");
+    await fireEvent.changeText(screen.getByLabelText("Name (optional)"), " vm0 ");
+    await fireEvent.press(screen.getByRole("button", { name: "Approve" }));
+    expect(call).toHaveBeenCalledWith("pair-approve", { body: { code: "KQ7-4XM", name: "vm0" } });
+    await waitFor(() => expect(shell.toast).toHaveBeenCalledWith("vm0 is paired"));
+    expect(screen.queryByTestId("pair-sheet")).toBeNull();
+  });
+});
