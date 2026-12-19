@@ -91,11 +91,14 @@ type Pairing struct {
 	// PrivateOrigin records that the pairing started from a private or loopback
 	// address, so the one-click waiting list can show only LAN-origin attempts.
 	PrivateOrigin bool
-	Owner         kernel.OwnerID // set on approval
-	MachineID     string         // set on approval
-	MachineName   string
-	CreatedAt     time.Time
-	ExpiresAt     time.Time
+	// Source is a hash of the network source of a listed pairing (its IPv4
+	// address or IPv6 /64); empty when it is not listed.
+	Source      string
+	Owner       kernel.OwnerID // set on approval
+	MachineID   string         // set on approval
+	MachineName string
+	CreatedAt   time.Time
+	ExpiresAt   time.Time
 }
 
 // Expired reports whether a pairing can no longer be approved or claimed.

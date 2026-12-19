@@ -54,9 +54,16 @@ WHERE m.owner_id = sqlc.arg(owner_id) AND m.removed_at IS NULL
 ORDER BY m.name;
 
 -- name: CreatePairing :exec
-INSERT INTO pairings (id, code, secret_hash, hostname, status, owner_id, machine_id, machine_name, private_origin, created_at, expires_at)
+INSERT INTO pairings (id, code, secret_hash, hostname, status, owner_id, machine_id, machine_name, private_origin, source,
+  created_at, expires_at)
 VALUES (sqlc.arg(id), sqlc.arg(code), sqlc.arg(secret_hash), sqlc.arg(hostname), sqlc.arg(status), sqlc.arg(owner_id),
-  sqlc.arg(machine_id), sqlc.arg(machine_name), sqlc.arg(private_origin), sqlc.arg(created_at), sqlc.arg(expires_at));
+  sqlc.arg(machine_id), sqlc.arg(machine_name), sqlc.arg(private_origin), sqlc.arg(source), sqlc.arg(created_at),
+  sqlc.arg(expires_at));
+
+-- name: CountListedPairingsFrom :one
+-- The live rows one source has in the waiting list (backlog B4: exact, not a window).
+SELECT COUNT(*) FROM pairings
+WHERE source = sqlc.arg(source) AND status = 'pending' AND expires_at > sqlc.arg(now) AND private_origin = TRUE;
 
 -- name: GetPairing :one
 SELECT * FROM pairings WHERE id = sqlc.arg(id);
