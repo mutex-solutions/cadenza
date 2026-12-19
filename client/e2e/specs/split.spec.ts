@@ -130,7 +130,12 @@ test("adds a passkey for the web app's host, then signs out", async () => {
   await page.goto(`${stack.web}/settings`);
   await page.getByRole("button", { name: "Add a passkey" }).click();
   await page.getByRole("button", { name: "I saved them" }).click();
-  await expect(page.getByRole("list", { name: "Passkeys" }).getByRole("listitem")).toHaveCount(1);
+  // The list also holds its Add a passkey and New recovery codes rows (the mock's grouped cells): count the passkeys.
+  const passkeys = page
+    .getByRole("list", { name: "Passkeys" })
+    .getByRole("listitem")
+    .filter({ has: page.getByRole("button", { name: /^Remove / }) });
+  await expect(passkeys).toHaveCount(1);
   const { credentials } = await cdp.send("WebAuthn.getCredentials", { authenticatorId });
   expect(credentials.map((c) => c.rpId)).toEqual(["app.cadenza.localhost"]);
   await signOut();
@@ -148,6 +153,8 @@ test("signs in with the passkey; a new artifact arrives over the event stream", 
       (r.headers()["content-type"] ?? "").startsWith("text/event-stream"),
   );
   await page.getByRole("button", { name: "Continue with a passkey" }).click();
+  // Signing in returns to the page you signed out from (Settings); the library is one step back.
+  await page.getByRole("link", { name: "Library" }).first().click();
   await expect(page.getByText("Split checkout").first()).toBeVisible();
   await streamed;
   await postArtifact(machines(), { session: "s1", title: "Arrived live", template: "release-notes" });
