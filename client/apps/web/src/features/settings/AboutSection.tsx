@@ -1,14 +1,7 @@
-import { useEffect, useState } from "react";
 import type { Version } from "@cadenza/app-transport/api";
-import { useServices } from "../../app/services.tsx";
 
 /** Settings → Server and About: where this server is, its version, what Cadenza is, and Sign out. */
-export function AboutSection({ onLogout }: { onLogout: () => void }) {
-  const { client } = useServices();
-  const [version, setVersion] = useState<Version | null>(null);
-  useEffect(() => {
-    client.call("version").then(setVersion, () => undefined);
-  }, [client]);
+export function AboutSection({ version, onLogout }: { version: Version | null; onLogout: () => void }) {
   return (
     <>
       <section className="set-section" aria-labelledby="set-server">

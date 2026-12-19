@@ -5,6 +5,7 @@ export { OwnerSetup } from "./OwnerSetup.tsx";
 export { SigninPage } from "./SigninPage.tsx";
 export { EmailLinkPage } from "./EmailLinkPage.tsx";
 export { VerifyEmailPage } from "./VerifyEmailPage.tsx";
+export { SecurityEntries } from "./SecurityEntries.tsx";
 export { SigninSettings } from "./SigninSettings.tsx";
 export { SigninMethodsPanel } from "./SigninMethodsPanel.tsx";
 export { PasskeyBanner } from "./PasskeyBanner.tsx";

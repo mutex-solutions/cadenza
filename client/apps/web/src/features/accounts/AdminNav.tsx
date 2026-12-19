@@ -1,0 +1,30 @@
+import type { AdminSection } from "@cadenza/app-state";
+import { Icon } from "@cadenza/ui-web";
+import { Link } from "../../app/router.tsx";
+
+/** /admin's section menu: one cell per section, in the Settings look; the open one is marked. */
+export function AdminNav({ sections, current }: { sections: readonly AdminSection[]; current: string | null }) {
+  return (
+    <nav aria-label="Admin sections">
+      <ul className="set-cells adm-nav">
+        {sections.map((s) => (
+          <li key={s.key}>
+            <Link
+              to={`/admin/${s.key}`}
+              className={`set-cell${current === s.key ? " on" : ""}`}
+              aria-current={current === s.key ? "page" : undefined}
+            >
+              <span className="set-tx">
+                <span className="set-ink">{s.label}</span>
+                <small>{s.hint}</small>
+              </span>
+              <span className="set-chev" aria-hidden="true">
+                <Icon name="chev" size={18} />
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}

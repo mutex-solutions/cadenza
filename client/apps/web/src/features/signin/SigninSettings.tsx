@@ -7,10 +7,11 @@ import { PasskeysPanel } from "./PasskeysPanel.tsx";
 
 /**
  * Everything about your own sign-in on the Settings page: your passkeys and
- * devices, and a pending email address waiting for verification. The
- * server's sign-in methods and company SSO are in /admin.
+ * devices, and a pending email address waiting for verification. Passkeys
+ * show only when they are a way in on this server (passkeys). The server's
+ * sign-in methods and company SSO are in /admin.
  */
-export function SigninSettings() {
+export function SigninSettings({ passkeys = true }: { passkeys?: boolean }) {
   const { client } = useServices();
   const [me, setMe] = useState<Me | null>(null);
   useEffect(() => {
@@ -19,7 +20,7 @@ export function SigninSettings() {
   return (
     <>
       <AccountEmailPanel me={me} />
-      <PasskeysPanel />
+      {passkeys && <PasskeysPanel />}
       <DevicesPanel />
     </>
   );

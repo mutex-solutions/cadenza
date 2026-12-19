@@ -38,6 +38,8 @@ export function settingsRoutes(over: Routes = {}): Routes {
     "GET /v1/mutes": () => ({ body: { mutes: [] } }),
     "GET /v1/access-requests": () => ({ body: { requests: [] } }),
     "GET /v1/library": () => ({ body: { items: [], as_of: 1 } }),
+    "GET /v1/push/config": () => ({ body: { providers: ["webpush"], vapid_public_key: "BAEC" } }),
+    "GET /v1/auth/methods": () => ({ body: { passkey: true } }),
     "GET /v1/devices": () => ({ body: { devices: [] } }),
     "GET /v1/notifications/settings": () => ({
       body: {

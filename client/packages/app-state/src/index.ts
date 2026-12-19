@@ -117,7 +117,21 @@ export { CODE_LENGTH, codeDigits, codeSentTo, resendLabel } from "./signin/email
 export type { Tokens } from "./signin/appSignIn.ts";
 export { DEVICE_POLL_MS, DeviceRefusedError, pendingLine, requestApproval, trustedLine, waitForApproval } from "./devices/approval.ts";
 export type { DeviceSignIn } from "./devices/approval.ts";
-export { accountActions, accountName, firstName, importExport, importSummary, isAdmin, megabytes, roleLabel } from "./accounts/accounts.ts";
+export { accountActions, accountName, firstName, importExport, importSummary, isAdmin, roleLabel } from "./accounts/accounts.ts";
+export {
+  adminSection,
+  adminSections,
+  accountQuota,
+  dayLabel,
+  filterUsers,
+  isDisabled,
+  lastActiveLabel,
+  methodsLabel,
+  quotaLabel,
+  signupLabel,
+  usageLabel,
+} from "./accounts/admin.ts";
+export type { AdminSection, AdminUser } from "./accounts/admin.ts";
 export {
   appRequest,
   deviceSubtitle,

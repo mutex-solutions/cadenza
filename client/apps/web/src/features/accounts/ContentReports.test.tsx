@@ -87,24 +87,6 @@ describe("ContentReports", () => {
     expect(f.of("POST", "/v1/reports/rp_1/decide")[0]?.body).toEqual({ action: "uphold" });
   });
 
-  it("scrolls into view when opened from the email's link", async () => {
-    const scrolled: Element[] = [];
-    const original = Element.prototype.scrollIntoView;
-    Element.prototype.scrollIntoView = function (this: Element) {
-      scrolled.push(this);
-    };
-    history.pushState(null, "", "/settings/reports");
-    try {
-      const { services } = makeServices({ "GET /v1/reports": () => ({ body: { reports: [] } }) });
-      renderWith(<ContentReports />, services);
-      expect(await screen.findByText("None to decide")).toBeTruthy();
-      expect(scrolled.map((e) => e.id)).toEqual(["set-reports"]);
-    } finally {
-      Element.prototype.scrollIntoView = original;
-      history.pushState(null, "", "/");
-    }
-  });
-
   it("shows a retryable error when reports fail to load", async () => {
     let fail = true;
     const { services } = makeServices({

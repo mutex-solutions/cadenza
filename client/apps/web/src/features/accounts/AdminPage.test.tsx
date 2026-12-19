@@ -1,35 +1,132 @@
-import { screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeServices, renderWith } from "../../app/test/helpers.tsx";
 import AdminPage from "./AdminPage.tsx";
 import { meOwner } from "./fixtures.ts";
 
-const routes = (me: object) => ({
+const current = { server: "0.2.7", mode: "public", signup: "invite", signin_methods: ["passkey", "email"] };
+const routes = (me: object, version: object) => ({
   "GET /v1/me": () => ({ body: me }),
+  "GET /v1/version": () => ({ body: version }),
   "GET /v1/server/mode": () => ({ body: { mode: "public", locked: true, public_url: "https://cadenza.example.com", email: true } }),
+  "GET /v1/auth/log": () => ({ body: { entries: [{ id: "1", at: Date.now(), kind: "signin", method: "passkey" }] } }),
   "GET /v1/accounts": () => ({ body: { accounts: [] } }),
   "GET /v1/invites": () => ({ body: { invites: [] } }),
   "GET /v1/admin/reports": () => ({ body: { reports: [] } }),
+  "GET /v1/admin/log": () => ({
+    body: { items: [{ at: Date.now(), actor: "Long", action: "role", target: "Mai Tran", detail: "admin" }] },
+  }),
   "GET /v1/reports": () => ({ body: { reports: [] } }),
   "GET /v1/auth/settings": () => ({ status: 404, body: { error: { kind: "not_found", message: "no" } } }),
 });
 
+/** Makes the window wide (the menu beside the section) or phone-sized. */
+function screenWidth(wide: boolean) {
+  vi.stubGlobal("matchMedia", (q: string) => ({ matches: wide, media: q, addEventListener() {}, removeEventListener() {} }));
+}
+
+function open(path: string, me: object = meOwner, version: object = current) {
+  const { services, f } = makeServices(routes(me, version));
+  renderWith(<AdminPage params={{ "*": path }} />, services);
+  return f;
+}
+
+const member = { ...meOwner, owner_id: "o_9", role: "member" };
+
+afterEach(() => vi.unstubAllGlobals());
+
 describe("/admin", () => {
-  it("shows admins the server, invites, accounts and reports", async () => {
-    const { services } = makeServices(routes(meOwner));
-    renderWith(<AdminPage />, services);
-    expect(await screen.findByRole("heading", { name: "Admin" })).toBeTruthy();
-    expect(await screen.findByRole("heading", { name: "Server mode" })).toBeTruthy();
-    expect(screen.getByText(/set by CADENZA_MODE/)).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Accounts" })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Invites" })).toBeTruthy();
+  it("is not found for members, on every section", async () => {
+    screenWidth(true);
+    open("", member);
+    expect(await screen.findByText("There's no page at /admin.")).toBeTruthy();
+    expect(screen.queryByRole("navigation", { name: "Admin sections" })).toBeNull();
   });
 
-  it("is not found for members", async () => {
-    const { services } = makeServices(routes({ ...meOwner, owner_id: "o_9", role: "member" }));
-    renderWith(<AdminPage />, services);
-    expect(await screen.findByText(/admin/)).toBeTruthy();
-    expect(screen.queryByRole("heading", { name: "Accounts" })).toBeNull();
-    expect(screen.queryByRole("heading", { name: "Admin" })).toBeNull();
+  it("is not found for members on a section's address too", async () => {
+    screenWidth(true);
+    const f = open("users", member);
+    expect(await screen.findByText("There's no page at /admin/users.")).toBeTruthy();
+    expect(screen.queryByRole("list", { name: "Users" })).toBeNull();
+    expect(f.of("GET", "/v1/accounts")).toHaveLength(0);
+  });
+
+  it("is not found for a section that doesn't exist", async () => {
+    screenWidth(true);
+    open("nope");
+    expect(await screen.findByText("There's no page at /admin/nope.")).toBeTruthy();
+  });
+
+  it("shows the section menu beside Users on a wide window", async () => {
+    screenWidth(true);
+    open("");
+    const nav = await screen.findByRole("navigation", { name: "Admin sections" });
+    expect(within(nav).getAllByRole("link")).toHaveLength(6);
+    expect(
+      within(nav)
+        .getByRole("link", { name: /^Users/ })
+        .getAttribute("aria-current"),
+    ).toBe("page");
+    expect(screen.getByRole("heading", { level: 1, name: "Users" })).toBeTruthy();
+  });
+
+  it("is the menu alone on a phone, and a section is its own page with ‹ Admin", async () => {
+    screenWidth(false);
+    open("");
+    expect(await screen.findByRole("navigation", { name: "Admin sections" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { level: 1, name: "Users" })).toBeNull();
+  });
+
+  it("opens one section on a phone with a way back to the menu", async () => {
+    screenWidth(false);
+    open("server");
+    expect(await screen.findByRole("heading", { level: 1, name: "Server" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: /Admin/ }).getAttribute("href")).toBe("/admin");
+    expect(screen.queryByRole("navigation", { name: "Admin sections" })).toBeNull();
+  });
+
+  it("leaves out Invites and Sign-up and sign-in in Local mode", async () => {
+    screenWidth(true);
+    open("", { ...meOwner, mode: "local" });
+    const nav = await screen.findByRole("navigation", { name: "Admin sections" });
+    expect(within(nav).queryByRole("link", { name: /^Invites/ })).toBeNull();
+    expect(within(nav).queryByRole("link", { name: /^Sign-up and sign-in/ })).toBeNull();
+    expect(within(nav).getByRole("link", { name: /^Server/ })).toBeTruthy();
+  });
+
+  it("shows admins the locked mode, version and sign-up policy", async () => {
+    screenWidth(true);
+    open("server", { ...meOwner, role: "admin" });
+    expect(await screen.findByText(/set by CADENZA_MODE/)).toBeTruthy();
+    expect(await screen.findByText("Invite only")).toBeTruthy();
+    expect(screen.getByText("0.2.7")).toBeTruthy();
+  });
+
+  it("shows only available server details on older versions", async () => {
+    const f = open("server", meOwner, { server: "0.2.6", mode: "public" });
+    expect(await screen.findByText("0.2.6")).toBeTruthy();
+    expect(screen.queryByText("Sign-up")).toBeNull();
+    expect(f.of("GET", "/v1/admin/status")).toHaveLength(0);
+  });
+
+  it("opens both report queues", async () => {
+    open("reports");
+    expect(await screen.findByText("None to decide")).toBeTruthy();
+    expect(await screen.findByText("None open")).toBeTruthy();
+  });
+
+  it("shows the server-wide security log", async () => {
+    screenWidth(true);
+    open("log");
+    expect(await screen.findByText("Changed a role")).toBeTruthy();
+    expect(await screen.findByText("Signed in with a passkey")).toBeTruthy();
+    expect(screen.getByText("Long → Mai Tran · admin")).toBeTruthy();
+  });
+
+  it("shows the sign-up mode read-only and the allowed methods", async () => {
+    screenWidth(true);
+    open("signin");
+    expect(await screen.findByText(/Invite only/)).toBeTruthy();
+    expect(screen.getByText("Passkeys, Email code")).toBeTruthy();
   });
 });

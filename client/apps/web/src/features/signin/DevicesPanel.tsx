@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { deviceSubtitle } from "@cadenza/app-state";
 import type { SigninDevice } from "@cadenza/app-transport/api";
-import { ErrorText, Icon, useAction } from "@cadenza/ui-web";
+import { Dialog, ErrorText, Icon, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
-import { SecurityLogSheet } from "./SecurityLogSheet.tsx";
+import { SecurityEntries } from "./SecurityEntries.tsx";
 
 /** Settings → Signed-in devices, with sign-out and the security log (R53, R54). */
 export function DevicesPanel() {
@@ -83,7 +83,11 @@ export function DevicesPanel() {
           </button>
         </li>
       </ul>
-      {log && <SecurityLogSheet onClose={() => setLog(false)} />}
+      {log && (
+        <Dialog title="Security log" onClose={() => setLog(false)}>
+          <SecurityEntries />
+        </Dialog>
+      )}
     </section>
   );
 }

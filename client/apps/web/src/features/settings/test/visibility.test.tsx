@@ -1,0 +1,68 @@
+import { screen } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { makeServices, renderWith, type Routes } from "../../../app/test/helpers.tsx";
+import SettingsPage from "../SettingsPage.tsx";
+import { settingsRoutes } from "./fixtures.ts";
+
+const owner = { owner_id: "o_1", role: "owner", email: "long@acme.dev", name: "Long", mode: "public" };
+const member = { ...owner, owner_id: "o_9", role: "member" };
+
+function open(me: object, version: object, over: Routes = {}) {
+  const { services, f } = makeServices(
+    settingsRoutes({
+      "GET /v1/me": () => ({ body: me }),
+      "GET /v1/version": () => ({
+        body: { server: "1.2.3", api: 1, min_cli_version: "1", min_app_version: "1", setup_needed: false, ...version },
+      }),
+      "GET /v1/trusted-devices": () => ({ body: { devices: [] } }),
+      "GET /v1/passkeys": () => ({ body: { passkeys: [] } }),
+      "GET /v1/auth/devices": () => ({ body: { devices: [] } }),
+      ...over,
+    }),
+  );
+  renderWith(<SettingsPage params={{}} />, services);
+  return f;
+}
+
+const heading = (name: string) => screen.queryByRole("heading", { name });
+
+describe("Settings shows only what applies", () => {
+  it("never shows the server's own settings, and links admins to /admin", async () => {
+    open(owner, { mode: "public", push: true, signin_methods: ["passkey", "email"] });
+    expect(await screen.findByRole("link", { name: /Server admin/ })).toBeTruthy();
+    expect(screen.getByRole("link", { name: /Server admin/ }).getAttribute("href")).toBe("/admin");
+    for (const h of ["Server mode", "Accounts", "Users", "Invites", "Content reports", "Reports", "Sign-in"]) expect(heading(h)).toBeNull();
+  });
+
+  it("gives members no admin link", async () => {
+    open(member, { mode: "public", push: { web: true, apps: false } });
+    expect(await screen.findByRole("heading", { name: "Your passkeys" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /Server admin/ })).toBeNull();
+    expect(heading("Admin")).toBeNull();
+  });
+
+  it("on a Public server: your sign-in, no device approval", async () => {
+    open(member, { mode: "public", push: { web: true, apps: false } });
+    expect(await screen.findByRole("heading", { name: "Signed-in devices" })).toBeTruthy();
+    expect(heading("Your devices")).toBeNull();
+  });
+
+  it("on a Local server: device approval, no sign-in sections", async () => {
+    open({ ...owner, mode: "local" }, { mode: "local", push: true });
+    expect(await screen.findByRole("heading", { name: "Your devices" })).toBeTruthy();
+    expect(heading("Your passkeys")).toBeNull();
+    expect(heading("Signed-in devices")).toBeNull();
+  });
+
+  it("hides passkeys when they're off, and notifications when push isn't set up", async () => {
+    open(member, { mode: "public", push: false, signin_methods: ["email"] });
+    expect(await screen.findByRole("heading", { name: "Signed-in devices" })).toBeTruthy();
+    expect(heading("Your passkeys")).toBeNull();
+    expect(heading("Notifications")).toBeNull();
+  });
+
+  it("shows notifications when push is set up", async () => {
+    open(member, { mode: "public", push: { web: true, apps: false } });
+    expect(await screen.findByRole("heading", { name: "Notifications" })).toBeTruthy();
+  });
+});
