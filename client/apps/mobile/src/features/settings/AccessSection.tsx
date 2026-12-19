@@ -7,6 +7,8 @@ import { Cell } from "../../ui/Cell";
 import { CellGroup } from "../../ui/CellGroup";
 import { Note } from "../../ui/Note";
 import { SectionLabel } from "../../ui/SectionLabel";
+import { Button } from "../../ui/Button";
+import { PermissionsSheet } from "./PermissionsSheet";
 import { useLoadError } from "./settingsErrors";
 
 /**
@@ -20,6 +22,7 @@ export function AccessSection(props: { title: string }) {
   const [busy, setBusy] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [error, setError] = useState("");
+  const [reviewing, setReviewing] = useState(false);
   const ownError = useLoadError("access", loadError);
 
   useEffect(() => {
@@ -50,6 +53,8 @@ export function AccessSection(props: { title: string }) {
   return (
     <View>
       <SectionLabel>{props.title}</SectionLabel>
+      <Button title="Review all permissions" onPress={() => setReviewing(true)} testID="review-permissions" />
+      <View style={{ height: 10 }} />
       <CellGroup testID="access-levels">
         {ACCESS_LEVELS.map((l) => (
           <Cell
@@ -65,6 +70,7 @@ export function AccessSection(props: { title: string }) {
       </CellGroup>
       <Note>Agents always read what they made. Anything else needs your OK once.</Note>
       {error ? <Note tone="error">{error}</Note> : null}
+      <PermissionsSheet visible={reviewing} onClose={() => setReviewing(false)} />
     </View>
   );
 }

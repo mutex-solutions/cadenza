@@ -55,7 +55,9 @@ describe("ShareSheet", () => {
     expect(await screen.findByText("Public link on share.example")).toBeTruthy();
     expect(screen.getByText("Send “Plan” to a person, or make a read-only public link.")).toBeTruthy();
     await fireEvent.press(screen.getByTestId("share-publish-h1"));
-    await waitFor(() => expect(s.client.call).toHaveBeenCalledWith("copy-publish", { params: { id: "t1" }, body: { host_id: "h1" } }));
+    await waitFor(() =>
+      expect(s.client.call).toHaveBeenCalledWith("copy-publish", { params: { id: "t1" }, body: { host_id: "h1", sync: false } }),
+    );
     expect(s.shell.toast).toHaveBeenCalledWith("Published on share.example");
     await fireEvent.press(screen.getByLabelText("Copy the link on your server"));
     expect(Clipboard.setStringAsync).toHaveBeenCalledWith(expect.stringContaining("t1"));

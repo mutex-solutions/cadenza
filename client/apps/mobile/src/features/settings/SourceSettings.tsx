@@ -9,6 +9,8 @@ import { DevicesSection } from "./DevicesSection";
 import { MutedRequestsSection } from "./MutedRequestsSection";
 import { NotificationPrefs } from "./NotificationPrefs";
 import { NotificationsSection } from "./NotificationsSection";
+import { PeopleSection } from "./PeopleSection";
+import { PublicCopiesSection } from "./PublicCopiesSection";
 import { ServerSection } from "./ServerSection";
 import { SettingsErrors } from "./settingsErrors";
 import { useServerInfo } from "./useServerInfo";
@@ -31,9 +33,11 @@ export function SourceSettings(props: { name: string; many: boolean; hasClient: 
       {show?.signIn !== false && info?.caps.mode !== "local" ? <SignInSection title={named("Sign-in")} /> : null}
       {show?.devices !== false ? <DevicesSection title={named("Your devices")} /> : null}
       <MachinesSection title={named("Machines")} />
+      {show?.publicCopies !== false ? <PublicCopiesSection title={named("Public copies")} /> : null}
       {show?.notifications !== false ? <NotificationsSection title={named("Notifications")} /> : null}
       {show?.notifications !== false ? <NotificationPrefs /> : null}
       <AccessSection title={named("Access")} />
+      {info?.caps.mode === "public" ? <PeopleSection title={named("People")} /> : null}
       <MutedRequestsSection title={named(S.settings.mutedRequests)} />
       <DataSection title={named("Data")} webUrl={serverUrl} role={info?.role} />
       <ServerSection title={named("Server")} info={info} />

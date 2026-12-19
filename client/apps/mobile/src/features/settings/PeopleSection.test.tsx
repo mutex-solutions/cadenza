@@ -1,0 +1,66 @@
+import { describe, expect, it } from "@jest/globals";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { shellOf } from "../../test/shellSources";
+import { fakeClient, InSource } from "../../test/source";
+import { PeopleSection } from "./PeopleSection";
+
+const MAI = { id: "p1", handle: "mai", name: "Mai Tran", server: "cz.test" };
+const ALEX = { id: "p2", handle: "alex", name: "Alex Le", server: "cz.test" };
+const copy = (id: string, title: string) => ({
+  id,
+  artifact_id: "a",
+  title,
+  audience: "person",
+  to: "@mai",
+  version: 1,
+  behind: 0,
+  sync: "manual",
+  state: "live",
+  created_at: 0,
+  updated_at: 0,
+});
+
+async function show() {
+  const { client, call } = fakeClient({
+    people: { handle: "me", name: "Me", who_can_send: "approve", contacts: [MAI], blocked: [ALEX] },
+    "people-set": {},
+    "person-unblock": undefined,
+    person: { person: MAI, sent: [copy("c1", "Plan"), copy("c2", "Notes")], received: [], always: true, blocked: false },
+    "copy-remove": undefined,
+    "person-take-back": undefined,
+    "person-always-remove": undefined,
+    "person-block": undefined,
+  });
+  const { Wrapper, shell } = shellOf([]);
+  await render(
+    <Wrapper>
+      <InSource client={client}>
+        <PeopleSection title="People" />
+      </InSource>
+    </Wrapper>,
+  );
+  return { call, shell };
+}
+
+describe("PeopleSection", () => {
+  it("changes who can send to you and unblocks", async () => {
+    const s = await show();
+    await fireEvent.press(await screen.findByRole("radio", { name: /^Nobody/ }));
+    expect(s.call).toHaveBeenCalledWith("people-set", { body: { who_can_send: "nobody" } });
+    await fireEvent.press(screen.getByRole("button", { name: "Unblock Alex Le" }));
+    await waitFor(() => expect(s.call).toHaveBeenCalledWith("person-unblock", { params: { id: "p2" } }));
+  });
+
+  it("opens a person: takes back one or all, stops always accepting, blocks", async () => {
+    const s = await show();
+    await fireEvent.press(await screen.findByText("Mai Tran"));
+    await fireEvent.press(await screen.findByRole("button", { name: "Take back Plan" }));
+    await waitFor(() => expect(s.call).toHaveBeenCalledWith("copy-remove", { params: { id: "c1" } }));
+    await fireEvent.press(screen.getByText("Remove from all 2"));
+    await waitFor(() => expect(s.call).toHaveBeenCalledWith("person-take-back", { params: { id: "p1" } }));
+    await fireEvent.press(screen.getByRole("switch", { name: /^Always accept/ }));
+    await waitFor(() => expect(s.call).toHaveBeenCalledWith("person-always-remove", { params: { id: "p1" } }));
+    await fireEvent.press(screen.getByText("Block Mai"));
+    await waitFor(() => expect(s.call).toHaveBeenCalledWith("person-block", { params: { id: "p1" } }));
+  });
+});

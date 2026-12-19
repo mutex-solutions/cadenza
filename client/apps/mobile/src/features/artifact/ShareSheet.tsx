@@ -4,6 +4,7 @@ import * as Clipboard from "expo-clipboard";
 import { behindLabel, copyStateLabel, copyWhere, webUrl } from "@cadenza/app-state";
 import type { SentCopy, ShareHost } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
+import { useSyncNewCopies } from "../../native/syncNewCopies";
 import { errorText, useApp } from "../../context";
 import { MONO, useTheme } from "../../theme";
 import { Button } from "../../ui/Button";
@@ -67,6 +68,7 @@ export function ShareSheet(props: { id: string | null; title: string; onClose: (
   const [hosts, setHosts] = useState<ShareHost[]>([]);
   const [copies, setCopies] = useState<SentCopy[]>([]);
   const [to, setTo] = useState("");
+  const [syncNew] = useSyncNewCopies();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const id = props.id;
@@ -160,7 +162,10 @@ export function ShareSheet(props: { id: string | null; title: string; onClose: (
                   kind="primary"
                   disabled={busy}
                   onPress={() =>
-                    void act(() => client.call("copy-publish", { params: { id }, body: { host_id: h.id } }), `Published on ${h.name}`)
+                    void act(
+                      () => client.call("copy-publish", { params: { id }, body: { host_id: h.id, sync: syncNew } }),
+                      `Published on ${h.name}`,
+                    )
                   }
                   testID={`share-publish-${h.id}`}
                 />
