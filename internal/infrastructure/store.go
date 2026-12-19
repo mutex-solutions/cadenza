@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/catalogdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/notifydomain"
@@ -69,7 +70,7 @@ func (d *Database) Close() error {
 // OpenDatabase opens SQLite or Postgres and claims it as the only writer.
 // The cleanup closes it when a later part of the server fails to build.
 func OpenDatabase(ctx context.Context, s Settings, wrap sqlstore.DriverWrapper, log *slog.Logger) (*Database, func(), error) {
-	st, err := openStore(ctx, s.Database, wrap, log)
+	st, err := openStore(ctx, s, wrap, log)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -82,8 +83,12 @@ func OpenDatabase(ctx context.Context, s Settings, wrap sqlstore.DriverWrapper, 
 	return db, func() { _ = db.Close() }, nil
 }
 
-func openStore(ctx context.Context, database string, wrap sqlstore.DriverWrapper, log *slog.Logger) (Store, error) {
-	if path, ok := strings.CutPrefix(database, "sqlite:"); ok {
+// writerWaitEvery is how often a starting server tries again for a Postgres
+// writer lock another session holds.
+const writerWaitEvery = 10 * time.Second
+
+func openStore(ctx context.Context, s Settings, wrap sqlstore.DriverWrapper, log *slog.Logger) (Store, error) {
+	if path, ok := strings.CutPrefix(s.Database, "sqlite:"); ok {
 		if path != ":memory:" {
 			if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 				return nil, fmt.Errorf("create database folder: %w", err)
@@ -91,5 +96,5 @@ func openStore(ctx context.Context, database string, wrap sqlstore.DriverWrapper
 		}
 		return sqlite.OpenWrapped(ctx, path, wrap, log)
 	}
-	return postgres.OpenWrapped(ctx, database, wrap)
+	return postgres.OpenWaiting(ctx, s.Database, wrap, postgres.WriterWait{For: s.DatabaseLockWait, Every: writerWaitEvery, Log: log})
 }

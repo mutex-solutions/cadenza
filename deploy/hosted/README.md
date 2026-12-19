@@ -47,6 +47,11 @@ for it. Argo CD Image Updater follows the API image's semver release tags. What 
   downtime, and the apps reconnect and catch up on their own. No blue-green, canary or rolling overlap.
 - **The API needs a writable `/data`** (an `emptyDir` is enough with Postgres and R2: it holds the console key).
   It listens on `:8080`, runs as user 65532, and answers `/healthz` for probes.
+- **A restart may wait for the database lock.** When the previous pod died without closing its Postgres session
+  (a NAT or load balancer in between can hide that from Postgres), the new server logs who holds the lock and
+  waits up to `CADENZA_DATABASE_LOCK_WAIT` (3 minutes) for Postgres to end that session, before it listens. Give
+  the API a startup probe that allows about 4 minutes, so it is not restarted while waiting
+  ([runbook](../../docs/hosted/runbook.md#writer-lock-held)).
 - **Live updates are long-lived responses** (server-sent events): the ingress in front of the API must not buffer
   them and must allow idle connections of several minutes.
 - **The web image** (a self-hosted split; hosted uses Pages) listens on `:8080`, runs as user 65532 with no

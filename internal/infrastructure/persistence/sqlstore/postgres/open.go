@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
-
-	_ "github.com/jackc/pgx/v5/stdlib" // registers the "pgx" driver
+	"log/slog"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/postgres/db"
@@ -21,7 +21,7 @@ func Open(ctx context.Context, url string) (*Store, error) {
 // OpenWrapped is Open with the database driver wrapped by wrap (benchmarks
 // count queries this way). A nil wrap is the plain driver.
 func OpenWrapped(ctx context.Context, url string, wrap sqlstore.DriverWrapper) (*Store, error) {
-	sdb, err := sqlstore.OpenDB("pgx", url, wrap)
+	sdb, err := openDB(url, wrap)
 	if err != nil {
 		return nil, fmt.Errorf("open postgres: %w", err)
 	}
@@ -43,4 +43,46 @@ func OpenWrapped(ctx context.Context, url string, wrap sqlstore.DriverWrapper) (
 		return nil, errors.Join(err, s.Close())
 	}
 	return s, nil
+}
+
+// WriterWait is how long opening waits for a writer lock another session
+// holds. A server restarted right after it died finds its old session still
+// holding the lock until Postgres ends it (keepalives, idle_session_timeout);
+// waiting a little longer than that lets the restart recover by itself.
+type WriterWait struct {
+	For   time.Duration // 0 refuses at once
+	Every time.Duration // between attempts
+	Log   *slog.Logger
+}
+
+// OpenWaiting is OpenWrapped that, while another session holds the writer
+// lock, tries again every w.Every for up to w.For, logging who holds it.
+func OpenWaiting(ctx context.Context, url string, wrap sqlstore.DriverWrapper, w WriterWait) (*Store, error) {
+	return waitForWriter(ctx, w, time.Now, sleepContext, func(ctx context.Context) (*Store, error) {
+		return OpenWrapped(ctx, url, wrap)
+	})
+}
+
+// waitForWriter calls open until it succeeds, fails for another reason than
+// a held writer lock, or w.For has passed.
+func waitForWriter[T any](ctx context.Context, w WriterWait, now func() time.Time,
+	sleep func(context.Context, time.Duration) error, open func(context.Context) (T, error)) (T, error) {
+	deadline := now().Add(w.For)
+	for {
+		v, err := open(ctx)
+		if err == nil || !errors.Is(err, sqlstore.ErrOtherWriter) {
+			return v, err
+		}
+		left := deadline.Sub(now())
+		if left <= 0 {
+			return v, err
+		}
+		if w.Log != nil {
+			w.Log.Warn("the database writer lock is held by another session; waiting for it to be released",
+				"error", err, "gives_up_in", left.Round(time.Second).String())
+		}
+		if serr := sleep(ctx, min(w.Every, left)); serr != nil {
+			return v, errors.Join(err, serr)
+		}
+	}
 }

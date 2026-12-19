@@ -23,10 +23,45 @@ Prometheus can't scrape the API or `/healthz` doesn't answer.
 
 1. `curl -v https://cadenza-api.mutex.solutions/healthz` from outside. DNS, TLS, the ingress or the pod?
 2. `kubectl -n <ns> get pods`. If the API pod is restarting, read `kubectl -n <ns> logs deploy/<api> --previous --tail=100`.
-3. "another Cadenza server is using this database": a second server holds the lock (an overlapping rollout, more
-   than one replica, a stray container). Stop the extra one; the right one then starts.
+3. "another Cadenza server is using this database": see [Writer lock held](#writer-lock-held).
 4. Ingress or certificate errors: the ingress controller's and the certificate manager's logs.
 5. Post on the status page if it lasts more than 5 minutes.
+
+#### Writer lock held
+
+Only one server may write to the database; it holds a Postgres advisory lock on a dedicated session for as long
+as it runs. A starting server that finds the lock held logs
+`the database writer lock is held by another session; waiting for it to be released` every 10 seconds, naming
+the holder (backend pid, `application_name`, client address, state and idle time), and keeps trying for
+`CADENZA_DATABASE_LOCK_WAIT` (3 minutes) before it exits with the same details and the command that ends it.
+
+- **Another server really runs** (an overlapping rollout, more than one replica, a stray container): the holder's
+  `application` is `cadenza-server` and its state changes every 15 seconds. Stop the extra one; the right one then
+  starts.
+- **A dead server's session** (the pod is gone, but the network between it and Postgres, such as the provider's
+  NAT or load balancer, never told Postgres): the holder is `idle` and its idle time keeps growing. Postgres ends
+  it by itself: the lock session has `idle_session_timeout` of 1 minute (the live server checks it every 15
+  seconds), and every Cadenza session asks for TCP keepalives (30 s idle, 10 s interval, 6 probes) and a 60 s
+  `tcp_user_timeout`. The waiting restart then starts without help. A running server whose own lock connection
+  broke this way ends that one old session (matched by pid and start time) and takes the lock again rather than
+  stopping.
+- **A server that stopped with "lost the database writer lock; stopping"**: the `error` says which check failed
+  (the backend pid and the network error) and who held the lock when it tried to take it again.
+
+Last resort, only when no Cadenza server runs (`kubectl -n <ns> get pods`) and the wait ran out: find and end the
+holder in `psql` as the database owner.
+
+```sql
+SELECT l.pid, a.application_name, a.client_addr, a.state, now() - a.state_change AS idle_for, a.backend_start
+FROM pg_locks l LEFT JOIN pg_stat_activity a ON a.pid = l.pid
+WHERE l.locktype = 'advisory' AND l.granted AND l.objsubid = 1
+  AND ((l.classid::bigint << 32) | l.objid::bigint) = 27973106520717921;  -- 0x636164656e7a61, "cadenza"
+
+SELECT pg_terminate_backend(<pid>);
+```
+
+Ending a live server's session makes that server stop writing at once and exit; that is safe, but never do it
+while two servers are meant to be running.
 
 ### WebAppDown
 
