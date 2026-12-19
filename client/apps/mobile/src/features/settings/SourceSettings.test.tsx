@@ -6,6 +6,7 @@ import { fakeClient, InSource } from "../../test/source";
 import { SourceSettings } from "./SourceSettings";
 
 // The sections have their own tests; here they only say they're shown.
+type Stub = typeof import("../../test/sectionStub");
 jest.mock("./NotificationsSection", () => {
   const { Text } = jest.requireActual<typeof import("react-native")>("react-native");
   return { NotificationsSection: (p: { title: string }) => <Text>{p.title}</Text> };
@@ -20,22 +21,10 @@ jest.mock("./DevicesSection", () => {
 });
 jest.mock("./AccountEmailSection", () => ({ AccountEmailSection: () => null }));
 
-jest.mock("./MachinesSection", () => {
-  const { Text } = jest.requireActual<typeof import("react-native")>("react-native");
-  return { MachinesSection: (p: { title: string }) => <Text>{p.title}</Text> };
-});
-jest.mock("./AccessSection", () => {
-  const { Text } = jest.requireActual<typeof import("react-native")>("react-native");
-  return { AccessSection: (p: { title: string }) => <Text>{p.title}</Text> };
-});
-jest.mock("./DataSection", () => {
-  const { Text } = jest.requireActual<typeof import("react-native")>("react-native");
-  return { DataSection: (p: { title: string }) => <Text>{p.title}</Text> };
-});
-jest.mock("./SignInSection", () => {
-  const { Text } = jest.requireActual<typeof import("react-native")>("react-native");
-  return { SignInSection: (p: { title: string }) => <Text>{p.title}</Text> };
-});
+jest.mock("./MachinesSection", () => jest.requireActual<Stub>("../../test/sectionStub").sectionStub("MachinesSection"));
+jest.mock("./AccessSection", () => jest.requireActual<Stub>("../../test/sectionStub").sectionStub("AccessSection"));
+jest.mock("./DataSection", () => jest.requireActual<Stub>("../../test/sectionStub").sectionStub("DataSection"));
+jest.mock("./SignInSection", () => jest.requireActual<Stub>("../../test/sectionStub").sectionStub("SignInSection"));
 
 const PUBLIC = {
   mode: "public",

@@ -4,6 +4,7 @@ import { aSource, shellOf } from "../../test/shellSources";
 import { SettingsScreen } from "./SettingsScreen";
 
 // The per-source sections have their own tests; here they only show which source they're for.
+type Stub = typeof import("../../test/sectionStub");
 jest.mock("./NotificationsSection", () => {
   const { Text } = jest.requireActual<typeof import("react-native")>("react-native");
   const { useApp } = jest.requireActual<typeof import("../../context")>("../../context");
@@ -26,22 +27,10 @@ jest.mock("./DevicesSection", () => {
 
 jest.mock("./ServerSection", () => ({ ServerSection: () => null }));
 jest.mock("./AccountEmailSection", () => ({ AccountEmailSection: () => null }));
-jest.mock("./MachinesSection", () => {
-  const { Text } = jest.requireActual<typeof import("react-native")>("react-native");
-  return { MachinesSection: (p: { title: string }) => <Text>{p.title}</Text> };
-});
-jest.mock("./AccessSection", () => {
-  const { Text } = jest.requireActual<typeof import("react-native")>("react-native");
-  return { AccessSection: (p: { title: string }) => <Text>{p.title}</Text> };
-});
-jest.mock("./DataSection", () => {
-  const { Text } = jest.requireActual<typeof import("react-native")>("react-native");
-  return { DataSection: (p: { title: string }) => <Text>{p.title}</Text> };
-});
-jest.mock("./SignInSection", () => {
-  const { Text } = jest.requireActual<typeof import("react-native")>("react-native");
-  return { SignInSection: (p: { title: string }) => <Text>{p.title}</Text> };
-});
+jest.mock("./MachinesSection", () => jest.requireActual<Stub>("../../test/sectionStub").sectionStub("MachinesSection"));
+jest.mock("./AccessSection", () => jest.requireActual<Stub>("../../test/sectionStub").sectionStub("AccessSection"));
+jest.mock("./DataSection", () => jest.requireActual<Stub>("../../test/sectionStub").sectionStub("DataSection"));
+jest.mock("./SignInSection", () => jest.requireActual<Stub>("../../test/sectionStub").sectionStub("SignInSection"));
 
 const HOME = aSource("http://cz.local", "Home");
 const WORK = aSource("https://cadenza.work.example", "Work");

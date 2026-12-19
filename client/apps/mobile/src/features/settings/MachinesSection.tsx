@@ -88,12 +88,15 @@ export function MachinesSection(props: { title: string }) {
                 <View
                   style={[
                     styles.dot,
-                    online ? { backgroundColor: colors.good, borderColor: colors.goodSoft } : { backgroundColor: colors.lineStrong, borderColor: colors.surface },
+                    online
+                      ? { backgroundColor: colors.good, borderColor: colors.goodSoft }
+                      : { backgroundColor: colors.lineStrong, borderColor: colors.surface },
                   ]}
                 />
               }
               title={m.name}
               sub={machineSub(m, now)}
+              // eslint-disable-next-line jsx-a11y/aria-role -- Cell's own prop: one element for screen readers, not an ARIA role.
               role="text"
               accessibilityLabel={`${m.name}, ${machineSub(m, now)}`}
             />
@@ -105,10 +108,25 @@ export function MachinesSection(props: { title: string }) {
         <Text style={[styles.hint, { color: colors.text2 }]}>
           On the machine, run <Text style={styles.mono}>cadenza login</Text>. Enter the code it shows.
         </Text>
-        <Field label="Code" value={code} onChangeText={setCode} autoCapitalize="characters" autoCorrect={false} placeholder="KQ7-4XM" testID="pair-code" />
+        <Field
+          label="Code"
+          value={code}
+          onChangeText={setCode}
+          autoCapitalize="characters"
+          autoCorrect={false}
+          placeholder="KQ7-4XM"
+          testID="pair-code"
+        />
         <Field label="Name (optional)" value={name} onChangeText={setName} autoCapitalize="none" autoCorrect={false} placeholder="vm0" />
         {error ? <Note tone="error">{error}</Note> : null}
-        <Button title="Approve" kind="primary" disabled={!codeComplete(code)} busy={busy} onPress={() => void approve()} testID="pair-approve" />
+        <Button
+          title="Approve"
+          kind="primary"
+          disabled={!codeComplete(code)}
+          busy={busy}
+          onPress={() => void approve()}
+          testID="pair-approve"
+        />
       </Sheet>
     </View>
   );
