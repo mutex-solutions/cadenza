@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 
 const embed = vi.fn(async () => ({}));
 vi.mock("vega-embed", () => ({ default: embed }));
-vi.mock("vega", () => ({ loader: () => ({ load: null, sanitize: null }) }));
+const formats = vi.fn();
+vi.mock("vega", () => ({ loader: () => ({ load: null, sanitize: null }), formats }));
 
 describe("lazy chart module", () => {
   it("draws without eval (ast: true), as SVG, with no actions and no network", async () => {
@@ -18,6 +19,18 @@ describe("lazy chart module", () => {
     const loader = opts.loader as { load: () => Promise<unknown>; sanitize: () => Promise<unknown> };
     await expect(loader.load()).rejects.toThrow(/network/);
     await expect(loader.sanitize()).rejects.toThrow(/network/);
+  });
+
+  it("reads delimited data without eval, replacing vega's csv, tsv and dsv readers", async () => {
+    vi.resetModules();
+    formats.mockClear();
+    await import("./lazy/chart.ts");
+    const { delimitedReaders } = await import("./lazy/delimited.ts");
+    expect(formats.mock.calls).toEqual([
+      ["csv", delimitedReaders.csv],
+      ["tsv", delimitedReaders.tsv],
+      ["dsv", delimitedReaders.dsv],
+    ]);
   });
 
   it("drops usermeta, so a spec can't override the embed options", async () => {
