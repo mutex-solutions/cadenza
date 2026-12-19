@@ -24,7 +24,11 @@ export function ThemeMenu({ onBack }: { onBack: () => void }) {
       {SCHEMES.map((s) => {
         const c = (dark ? s.dark : s.light).colors;
         return (
-          <MenuItem key={s.id} checked={look.scheme === s.id} onSelect={() => setLook({ scheme: s.id })}>
+          <MenuItem
+            key={s.id}
+            checked={look.style === "terminal" && look.scheme === s.id}
+            onSelect={() => setLook({ scheme: s.id, style: "terminal" })}
+          >
             <span className="swatch" aria-hidden="true">
               {[c.bg, c.pencil, c.a1, c.good].map((x, i) => (
                 <i key={i} style={{ background: x }} />
