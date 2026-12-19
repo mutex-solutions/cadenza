@@ -17,6 +17,17 @@ afterEach(() => {
 });
 
 describe("sign-in page", () => {
+  it("says Sign in or create an account when sign-up is open, and asks everyone for the terms", async () => {
+    const legal = { terms_url: "https://example.com/terms", terms_version: "2026-12" };
+    const { services } = makeServices({
+      "GET /v1/auth/methods": () => ({ body: methods }),
+      "GET /v1/version": () => ({ body: { server: "1", api: 1, min_cli_version: "1", setup_needed: false, signup: "open", legal } }),
+    });
+    renderWith(<SigninPage onDone={() => {}} />, services);
+    expect(await screen.findByRole("heading", { name: "Sign in or create an account" })).toBeTruthy();
+    expect(await screen.findByRole("checkbox", { name: /terms of service/ })).toBeTruthy();
+  });
+
   it("offers passkey first, then SSO, then the email link", async () => {
     const { services } = makeServices({ "GET /v1/auth/methods": () => ({ body: methods }) });
     renderWith(<SigninPage onDone={() => {}} />, services);
