@@ -1,0 +1,185 @@
+/* Several sources (MP-2): the bands in the library, the list in the sidebar, Add a source. */
+
+/* A source's band: "# Work  cadenza.acme.dev · Public · 2 need you". */
+.src-sec + .src-sec {
+  margin-top: 1.75rem;
+}
+.src-band {
+  display: flex;
+  align-items: baseline;
+  gap: 0.625rem;
+  min-width: 0;
+  margin: 1.25rem 0 0.25rem;
+  padding-bottom: 0.375rem;
+  border-bottom: 1px solid var(--line);
+}
+.src-band h2 {
+  flex: none;
+  margin: 0;
+  font: 700 1.0625rem/1.5rem var(--mono);
+}
+.src-band h2::before {
+  content: "# " / "";
+  color: var(--pencil);
+}
+.src-line {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 400 0.8125rem/1.125rem var(--mono);
+  color: var(--muted);
+}
+.src-out h2 {
+  color: var(--muted);
+}
+.src-down .src-line {
+  color: var(--warn);
+}
+.src-in {
+  flex: none;
+  margin-left: auto;
+  padding: 0.1875rem 0.625rem;
+  border-radius: 0.375rem;
+  background: var(--sheet);
+  box-shadow: 0 0 0 1px var(--lineStrong);
+  font: 600 0.8125rem/1.125rem var(--sans);
+  color: var(--ink);
+}
+.src-in:hover {
+  background: var(--sheet3);
+}
+.compact .src-band,
+.side-list .src-band {
+  margin-top: 1rem;
+}
+.side-list .src-band h2 {
+  font-size: 0.875rem;
+}
+.side-list .src-line {
+  font-size: 0.75rem;
+}
+
+/* The sources in the sidebar and above the library. */
+.src-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.0625rem;
+  margin: 0.5rem 0;
+  padding: 0.375rem 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.sidebar .src-list {
+  margin: 0 0.75rem;
+}
+.lib-main .src-list {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+  border: 0;
+  padding: 0;
+  margin: 0.75rem 0 0;
+}
+.src-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2rem;
+  padding: 0.25rem 0.5rem;
+  border-radius: 0.375rem;
+  font-size: 0.875rem;
+  color: var(--ink);
+  text-align: left;
+}
+.lib-main .src-row {
+  min-height: 1.875rem;
+  padding: 0.125rem 0.625rem;
+  box-shadow: 0 0 0 1px var(--lineStrong);
+  border-radius: 1rem;
+  font-size: 0.8125rem;
+}
+.src-row:hover {
+  background: var(--sheet3);
+}
+.src-row[aria-pressed="true"] {
+  background: var(--pencilSoft);
+  color: var(--pencilText);
+}
+.lib-main .src-row[aria-pressed="true"] {
+  box-shadow: 0 0 0 1px var(--pencil);
+}
+.src-row:focus-visible {
+  outline: 2px solid var(--pencil);
+  outline-offset: 1px;
+}
+.src-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.sidebar .src-name {
+  flex: 1;
+}
+.src-st {
+  flex: none;
+  font: 400 0.75rem/1rem var(--mono);
+  color: var(--muted);
+}
+.src-add {
+  color: var(--pencilText);
+}
+.src-dot {
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--good);
+}
+.src-dot.off {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--muted);
+}
+
+/* Add a source. */
+.src-add-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.src-add-form p {
+  margin: 0;
+}
+.src-field {
+  min-height: 2.5rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.375rem;
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--lineStrong);
+  color: var(--ink);
+  font: 400 0.9375rem/1.25rem var(--mono);
+}
+.src-field:focus {
+  outline: 2px solid var(--pencil);
+  outline-offset: 0;
+}
+.src-err {
+  margin: 0;
+  color: var(--bad);
+  font-size: 0.875rem;
+}
+.src-go {
+  justify-content: center;
+  background: var(--pencil);
+  color: var(--onPencil);
+  box-shadow: none;
+}
+.src-go:hover:not(:disabled) {
+  background: var(--pencil);
+  filter: brightness(1.08);
+}
+.src-set .src-dot {
+  align-self: center;
+}

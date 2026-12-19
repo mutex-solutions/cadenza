@@ -1,0 +1,38 @@
+import { lazy, Suspense } from "react";
+import { Button } from "@cadenza/ui-web";
+import { S } from "@cadenza/strings";
+import type { RouteProps } from "../../app/registry.ts";
+import { useServices } from "../../app/services.tsx";
+import { SourceServices } from "./SourceServices.tsx";
+import { useSources } from "./useSources.ts";
+
+const Editor = lazy(() => import("../artifact/editor/CanvasEditor.tsx"));
+const ArtifactPage = lazy(() => import("../artifact/ArtifactPage.tsx"));
+
+/** An artifact on another source (/sources/<source>/a/<id>), read through that source's own services. */
+export default function SourceArtifact({ params }: RouteProps) {
+  const { sources } = useServices();
+  const st = useSources();
+  const id = params.source ?? "";
+  const view = st.sources.find((v) => v.source.id === id);
+  const scope = sources.scope(id);
+  if (!st.enabled || !view) return <p className="lib-msg">{S.app.notFound(location.pathname)}</p>;
+  if (!scope || view.status === "signed-out")
+    return (
+      <div className="lib-msg">
+        <p>Sign in to {view.source.name} to open this.</p>
+        <Button onClick={() => void sources.signIn(id)}>Sign in again</Button>
+      </div>
+    );
+  return (
+    <SourceServices scope={scope}>
+      <Suspense fallback={<p className="muted lib-msg">{S.app.loading}</p>}>
+        {params.draft || location.pathname.endsWith("/edit") ? (
+          <Editor key={`${id}/${params.id ?? params.draft}`} id={params.id} draftId={params.draft} />
+        ) : (
+          <ArtifactPage key={`${id}/${params.id}`} id={params.id ?? ""} />
+        )}
+      </Suspense>
+    </SourceServices>
+  );
+}

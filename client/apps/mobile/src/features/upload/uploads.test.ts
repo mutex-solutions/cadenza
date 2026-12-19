@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createClient } from "@cadenza/app-transport";
-import { fileLine, publishUpload, storedType, uploadAudienceApplied, uploadRetryId, uploadTitle } from "./uploads";
+import { fileLine, publishUpload, storedType, uploadIsOwnerOnly, uploadRetryId, uploadTitle } from "./uploads";
 
 describe("storedType", () => {
   it.each([
@@ -43,7 +43,7 @@ describe("publishUpload", () => {
       fetchFn as typeof fetch,
     );
     expect(out.artifact_id).toBe("a1");
-    expect(uploadAudienceApplied(out, { rule: "owner", hidden: false })).toBe(true);
+    expect(uploadIsOwnerOnly(out)).toBe(true);
     const [url, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("https://cz.example.com/v1/artifacts/uploads");
     expect((init.headers as Record<string, string>).Authorization).toBe("Bearer tok");
@@ -55,22 +55,11 @@ describe("publishUpload", () => {
       hidden: false,
     });
   });
-  it("treats a response without the echoed audience as not applied", () => {
-    const owner = { rule: "owner", hidden: false } as const;
-    expect(uploadAudienceApplied({ artifact_id: "a" }, owner)).toBe(false);
-    expect(uploadAudienceApplied({ artifact_id: "a", rule: "owner", hidden: false }, owner)).toBe(true);
-    expect(uploadAudienceApplied({ artifact_id: "a", rule: "owner", hidden: true }, owner)).toBe(false);
-    expect(uploadAudienceApplied({ artifact_id: "a", rule: "agents", hidden: false }, owner)).toBe(false);
-    const vm0 = { rule: "machine", machine_id: "m1", hidden: false } as const;
-    expect(uploadAudienceApplied({ artifact_id: "a", rule: "machine", machine_id: "m1" }, vm0)).toBe(true);
-    expect(uploadAudienceApplied({ artifact_id: "a", rule: "machine", machine_id: "m2" }, vm0)).toBe(false);
-  });
-  it("sends the machine for Agents on one machine", async () => {
-    const fetchFn = vi.fn(async () => new Response(JSON.stringify({ artifact_id: "a1" }), { status: 200 }));
-    const client = createClient({ baseUrl: "https://cz.example.com", token: () => "tok" });
-    await publishUpload(client, [], "x", { rule: "machine", machine_id: "m1", hidden: false }, "r", fetchFn as typeof fetch);
-    const [, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit];
-    expect(JSON.parse(String(init.body))).toMatchObject({ rule: "machine", machine_id: "m1" });
+  it("treats a response without the echoed owner rule as not applied", () => {
+    expect(uploadIsOwnerOnly({ artifact_id: "a" })).toBe(false);
+    expect(uploadIsOwnerOnly({ artifact_id: "a", rule: "owner", hidden: false })).toBe(true);
+    expect(uploadIsOwnerOnly({ artifact_id: "a", rule: "owner", hidden: true })).toBe(false);
+    expect(uploadIsOwnerOnly({ artifact_id: "a", rule: "agents", hidden: false })).toBe(false);
   });
   it("turns an error answer into the server's message", async () => {
     const fetchFn = vi.fn(async () => new Response(JSON.stringify({ error: { kind: "invalid", message: "No files" } }), { status: 400 }));

@@ -1,7 +1,6 @@
 import * as ImagePicker from "expo-image-picker";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import type { UploadItem } from "@cadenza/app-transport";
-import { splitMedia, type MediaUpload } from "../lib/media";
 import { preparePhoto, type PhotoDeps, type PickedPhoto } from "../lib/photo";
 
 const deps: PhotoDeps = {
@@ -16,8 +15,6 @@ const deps: PhotoDeps = {
   },
 };
 
-const CAMERA_OFF = "Camera access is off. Turn it on in your phone's Settings to take a photo or video.";
-
 /** Lets the owner pick photos (or take one) and converts them to WebP. Empty when cancelled. */
 export async function pickPhotos(source: "library" | "camera"): Promise<UploadItem[]> {
   const opts: ImagePicker.ImagePickerOptions = {
@@ -29,7 +26,7 @@ export async function pickPhotos(source: "library" | "camera"): Promise<UploadIt
   let res: ImagePicker.ImagePickerResult;
   if (source === "camera") {
     const perm = await ImagePicker.requestCameraPermissionsAsync();
-    if (!perm.granted) throw new Error(CAMERA_OFF);
+    if (!perm.granted) throw new Error("Camera access is off. Turn it on in Android settings to take a photo.");
     res = await ImagePicker.launchCameraAsync(opts);
   } else {
     res = await ImagePicker.launchImageLibraryAsync(opts);
@@ -37,30 +34,4 @@ export async function pickPhotos(source: "library" | "camera"): Promise<UploadIt
   if (res.canceled) return [];
   const picked: PickedPhoto[] = res.assets.map((a) => ({ uri: a.uri, width: a.width, height: a.height, fileName: a.fileName ?? null }));
   return Promise.all(picked.map((p, i) => preparePhoto(p, i, deps)));
-}
-
-/**
- * Add → Take a photo or video, or Add → Photo library: photos and videos to
- * upload. Videos go as they are (up to a minute from the camera, so a
- * phone's video stays under the upload limit); photos become WebP.
- */
-export async function pickMedia(source: "library" | "camera"): Promise<MediaUpload> {
-  const opts: ImagePicker.ImagePickerOptions = {
-    mediaTypes: ["images", "videos"],
-    quality: 1,
-    allowsMultipleSelection: source === "library",
-    selectionLimit: 20,
-    videoMaxDuration: 60,
-    videoQuality: ImagePicker.UIImagePickerControllerQualityType.Medium,
-  };
-  let res: ImagePicker.ImagePickerResult;
-  if (source === "camera") {
-    const perm = await ImagePicker.requestCameraPermissionsAsync();
-    if (!perm.granted) throw new Error(CAMERA_OFF);
-    res = await ImagePicker.launchCameraAsync(opts);
-  } else {
-    res = await ImagePicker.launchImageLibraryAsync(opts);
-  }
-  if (res.canceled) return { files: [], photos: [] };
-  return splitMedia(res.assets, deps);
 }

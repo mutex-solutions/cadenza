@@ -4,6 +4,7 @@ import { S } from "@cadenza/strings";
 import { ToastView } from "@cadenza/ui-web";
 import { UploadHost } from "../../features/artifact/upload/UploadHost.tsx";
 import { Sidebar } from "../../features/library/Sidebar.tsx";
+import { AddSourceDialog } from "../../features/sources/AddSourceDialog.tsx";
 import { useLibrary, useSections } from "../../features/library/useLibrary.ts";
 import { useKeysHelp } from "../help.ts";
 import { sidebarPref } from "../prefs.ts";
@@ -75,14 +76,17 @@ export function Shell() {
   const match = redirect ? null : matchRoute(ROUTES, path);
   const reading = match?.route.frame === "sidebar";
   const page = match?.route.frame === "page";
-  const currentId = match?.route.name === "artifact" ? match.params.id : undefined;
+  const onSource = match?.route.name === "source-artifact";
+  const currentId = match?.route.name === "artifact" || onSource ? match?.params.id : undefined;
+  const currentSource = onSource ? match?.params.source : undefined;
 
   useEffect(() => {
     if (redirect) navigate(redirect + location.search, { replace: true });
   }, [redirect]);
 
   const need = state.counts?.needs_you ?? 0;
-  const currentTitle = currentId ? (state.items.find((it) => it.id === currentId)?.title ?? threads[currentId]?.thread.title) : undefined;
+  const currentTitle =
+    currentId && !onSource ? (state.items.find((it) => it.id === currentId)?.title ?? threads[currentId]?.thread.title) : undefined;
   const pageTitle = match
     ? match.route.name === "artifact"
       ? (currentTitle ?? "Artifact")
@@ -94,7 +98,7 @@ export function Shell() {
     document.title = tabTitle(need, pageTitle);
   }, [need, pageTitle]);
 
-  useShellKeys(reading, rows, currentId);
+  useShellKeys(reading, rows, onSource ? undefined : currentId);
 
   let body;
   if (redirect) body = null;
@@ -112,7 +116,7 @@ export function Shell() {
       </main>
     ) : reading ? (
       <div className={`reading${sidebar ? " with-side" : ""}`}>
-        {sidebar && <Sidebar currentId={currentId} />}
+        {sidebar && <Sidebar currentId={currentId} currentSource={currentSource} />}
         <main id="main" className="reading-main">
           {screen}
         </main>
@@ -129,6 +133,7 @@ export function Shell() {
       </a>
       <ShellErrorBoundary resetKey={path}>{body}</ShellErrorBoundary>
       <UploadHost />
+      <AddSourceDialog />
       <ToastView toaster={toaster} />
       {help && <KeysHelp />}
     </>

@@ -1,0 +1,119 @@
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it } from "vitest";
+import LibraryPage from "../library/LibraryPage.tsx";
+import { libItem, libPage, makeServices, renderWith } from "../../app/test/helpers.tsx";
+import { SourcesSettings } from "./SourcesSettings.tsx";
+
+const routes = {
+  "GET /v1/library": () => libPage([libItem("t1", { title: "Checkout redesign", needs_you: true, open_questions: 1 })]),
+  "GET /v1/shared": () => ({ body: { items: [] } }),
+  "GET /v1/version": () => ({ body: { mode: "public", web_sources: false } }),
+  "POST /v1/auth/app/token": () => ({ body: { access_token: "acc", refresh_token: "ref2", expires: 9e12 } }),
+  "POST /v1/auth/logout": () => ({ body: {} }),
+};
+
+/** One other source, signed in on this device (its refresh token kept). */
+function withWork() {
+  localStorage.setItem("cadenza.sources", JSON.stringify([{ id: "work.example", name: "Work", url: "https://work.example", addedAt: 1 }]));
+  localStorage.setItem("cadenza.source-token.work.example", "ref1");
+}
+
+beforeEach(() => {
+  localStorage.clear();
+  history.replaceState(null, "", "/");
+});
+
+describe("several sources in the library", () => {
+  it("shows a band per source, their list and rows that open on their own source", async () => {
+    withWork();
+    const { services, f } = makeServices(routes);
+    act(() => {
+      services.sources.setEnabled(true, "local");
+      services.sources.start();
+    });
+    renderWith(<LibraryPage />, services);
+    const nav = await screen.findByRole("navigation", { name: "Sources" });
+    expect(within(nav).getByRole("button", { name: /All sources/ })).toBeTruthy();
+    expect(within(nav).getByRole("button", { name: /^Work/ })).toBeTruthy();
+    const work = await screen.findByRole("region", { name: "Work" });
+    await waitFor(() =>
+      expect(
+        within(work)
+          .getByRole("link", { name: /^Checkout redesign/ })
+          .getAttribute("href"),
+      ).toBe("/sources/work.example/a/t1"),
+    );
+    expect(within(work).getByText(/work\.example · Public · 1 needs you/)).toBeTruthy();
+    const home = screen.getByRole("region", { name: "Home" });
+    expect(
+      within(home)
+        .getByRole("link", { name: /^Checkout redesign/ })
+        .getAttribute("href"),
+    ).toBe("/a/t1");
+    // the other source got its own token, and only over its own origin
+    const toWork = f.calls.filter((c) => c.url.startsWith("https://work.example/v1/library"));
+    expect(toWork.length).toBeGreaterThan(0);
+    expect(
+      f.calls.filter((c) => !c.url.startsWith("https://work.example")).every((c) => !new Headers(c.headers).get("Authorization")),
+    ).toBe(true);
+    // choosing a source shows only it
+    fireEvent.click(within(nav).getByRole("button", { name: /^Work/ }));
+    expect(screen.queryByRole("region", { name: "Home" })).toBeNull();
+    services.sources.stop();
+  });
+
+  it("shows a signed-out source with Sign in, and nothing else of it", async () => {
+    withWork();
+    localStorage.removeItem("cadenza.source-token.work.example");
+    const { services } = makeServices(routes);
+    act(() => {
+      services.sources.setEnabled(true, "local");
+      services.sources.start();
+    });
+    renderWith(<LibraryPage />, services);
+    const work = await screen.findByRole("region", { name: "Work" });
+    expect(within(work).getByText("work.example · Signed out")).toBeTruthy();
+    expect(within(work).getByRole("button", { name: "Sign in" })).toBeTruthy();
+    expect(within(work).queryByRole("link")).toBeNull();
+  });
+
+  it("with web_sources off: one library, no source list, no Add a source, no tokens kept", async () => {
+    withWork();
+    const { services } = makeServices(routes);
+    act(() => {
+      services.sources.setEnabled(false);
+      services.sources.start();
+    });
+    renderWith(
+      <>
+        <LibraryPage />
+        <SourcesSettings />
+      </>,
+      services,
+    );
+    await screen.findByRole("link", { name: /^Checkout redesign/ });
+    expect(screen.queryByRole("navigation", { name: "Sources" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Work" })).toBeNull();
+    expect(screen.queryByText("Add a source")).toBeNull();
+    expect(screen.queryByText("Other servers")).toBeNull();
+    expect(localStorage.getItem("cadenza.source-token.work.example")).toBeNull();
+  });
+
+  it("signs out of and removes a source from Settings", async () => {
+    withWork();
+    const { services } = makeServices(routes);
+    act(() => {
+      services.sources.setEnabled(true, "local");
+      services.sources.start();
+    });
+    renderWith(<SourcesSettings />, services);
+    fireEvent.click(await screen.findByRole("button", { name: /^Work/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    await screen.findByRole("button", { name: "Sign in again" });
+    expect(localStorage.getItem("cadenza.source-token.work.example")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Remove from this device" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(JSON.parse(localStorage.getItem("cadenza.sources") ?? "[]")).toEqual([]));
+    expect(JSON.parse(localStorage.getItem("cadenza.sources") ?? "[]")).toEqual([]);
+  });
+});

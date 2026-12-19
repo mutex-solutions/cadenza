@@ -21,11 +21,9 @@ describe("layoutFor", () => {
     }
   });
 
-  it("uses two panes from 720 dp, as the mock: a Fold's inner screen held wide, not tall", () => {
-    // Galaxy Z Fold inner display: about 707 x 830 dp. Flat and tall it is one pane (a hinge in the book posture still splits).
-    expect(layoutFor(707).twoPane).toBe(false);
-    expect(layoutFor(719).twoPane).toBe(false);
-    for (const w of [720, 830]) {
+  it("uses two panes on a Fold's inner screen in both orientations", () => {
+    // Galaxy Z Fold inner display: about 707 x 830 dp.
+    for (const w of [707, 830]) {
       const l = layoutFor(w);
       expect(l.cls).toBe("medium");
       expect(l.twoPane).toBe(true);

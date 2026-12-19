@@ -1,7 +1,7 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useContext, useLayoutEffect, useRef, useState } from "react";
 import { prefixLine, wrapSelection, type Edit } from "@cadenza/app-state";
 import { ErrorText, useAction } from "@cadenza/ui-web";
-import { navigate } from "../../../app/router.tsx";
+import { navigate, PathBase } from "../../../app/router.tsx";
 import { artifactPath } from "../paths.ts";
 import "../artifact.css";
 import { AttachedFiles } from "./AttachedFiles.tsx";
@@ -25,6 +25,7 @@ const STATUS: Record<DraftStatus, string> = {
  * opens again from its row in Yours (draftId).
  */
 export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: string }) {
+  const base = useContext(PathBase);
   const draft = useDraft(id, draftId);
   const [mode, setMode] = useState<"write" | "preview">("write");
   const area = useRef<HTMLTextAreaElement>(null);
@@ -51,7 +52,7 @@ export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: s
 
   const publish = useAction(async () => {
     const out = await draft.publish();
-    navigate(artifactPath(out.artifact_id));
+    navigate(base + artifactPath(out.artifact_id));
   });
   // Leaving keeps your draft: a change still waiting to be saved is saved
   // first. If that fails you stay, and the status line says it wasn't saved.
@@ -62,7 +63,7 @@ export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: s
     } catch {
       return;
     }
-    navigate(id ? artifactPath(id) : "/");
+    navigate(id ? base + artifactPath(id) : "/");
   };
   const discard = useAction(async () => {
     await draft.discard();

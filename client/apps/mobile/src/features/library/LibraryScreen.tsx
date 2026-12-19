@@ -35,11 +35,7 @@ export interface LibraryScreenProps {
   onOpenLink: (text: string) => void;
   onSignIn: (sourceId: string) => void;
   /** Copy link and Who can read from a row's menu. */
-  menu: {
-    copyLink: (source: string, id: string) => void;
-    access: (source: string, id: string) => void;
-    share?: (source: string, id: string, title: string) => void;
-  };
+  menu: { copyLink: (source: string, id: string) => void; access: (source: string, id: string) => void };
 }
 
 /**
@@ -85,7 +81,6 @@ export function LibraryScreen(props: LibraryScreenProps) {
   const actions: RowMenuActions = {
     copyLink: (it) => props.menu.copyLink(src, it.id),
     access: (it) => props.menu.access(src, it.id),
-    share: props.menu.share ? (it) => props.menu.share?.(src, it.id, it.title) : undefined,
     star: (it, on) => {
       if (it.author !== "shared" && !it.shared_url) void sources.library.star(src, it.id, on);
     },

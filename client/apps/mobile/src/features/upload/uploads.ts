@@ -39,16 +39,15 @@ export interface Published {
   hidden?: boolean;
 }
 
-/** Who can read an upload (the mock's three choices): only you, the agents on one machine, or all your agents. */
-export interface UploadAudience {
-  rule: "owner" | "machine" | "agents";
-  machine_id?: string;
+/** Who can read an upload: the phone always creates it as only you. */
+interface UploadAudience {
+  rule: "owner";
   hidden: boolean;
 }
 
-/** uploadAudienceApplied reports whether the server echoed the audience the phone asked for. */
-export function uploadAudienceApplied(out: Published, asked: UploadAudience): boolean {
-  return out.rule === asked.rule && (out.machine_id ?? "") === (asked.machine_id ?? "") && !out.hidden === !asked.hidden;
+/** uploadIsOwnerOnly reports whether the server echoed the only-you audience the phone asked for. */
+export function uploadIsOwnerOnly(out: Published): boolean {
+  return out.rule === "owner" && !out.machine_id && !out.hidden;
 }
 
 /** A new retry id for one upload; repeating it after a failed answer finds the first artifact. */
@@ -59,7 +58,8 @@ export function uploadRetryId(): string {
 /**
  * publishUpload adds stored files as one artifact of yours, published as
  * version 1 (ADR-0002, endpoint artifact-upload from the owner-artifacts
- * step), with who can read it in the same call.
+ * step), with who can read it in the same call. Only you can read it until
+ * you allow an agent.
  */
 export async function publishUpload(
   client: Client,
@@ -77,7 +77,6 @@ export async function publishUpload(
       files,
       retry_id: retryId,
       rule: audience.rule,
-      ...(audience.machine_id ? { machine_id: audience.machine_id } : {}),
       hidden: audience.hidden,
     }),
   });

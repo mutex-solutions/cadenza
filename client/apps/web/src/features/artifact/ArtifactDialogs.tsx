@@ -30,7 +30,7 @@ export function ArtifactDialogs({
   agent: string;
   notify: Notify;
 }) {
-  const { client } = useServices();
+  const { client, source } = useServices();
   const id = thread.id;
   switch (open) {
     case null:
@@ -62,7 +62,7 @@ export function ArtifactDialogs({
         <ShareDialog
           id={id}
           title={thread.title}
-          link={location.origin + artifactPath(id)}
+          link={(source?.url ?? location.origin) + artifactPath(id)}
           version={post?.seq}
           latest={thread.posts}
           onClose={onClose}

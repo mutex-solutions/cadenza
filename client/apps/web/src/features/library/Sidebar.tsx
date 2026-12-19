@@ -10,13 +10,15 @@ import { LibraryMenu } from "./LibraryMenu.tsx";
 import { ResultLine } from "./ResultLine.tsx";
 import { SearchBox } from "./SearchBox.tsx";
 import { useLibrary } from "./useLibrary.ts";
+import { SourceBands } from "../sources/SourceBands.tsx";
+import { SourceList } from "../sources/SourceList.tsx";
 
 /**
  * The one sidebar beside an artifact (plan 5.2): compact one-line rows, the
  * same search and filters as the full page. Its header is the sidebar icon
  * and "Library N" (what needs you), which opens the full-page library.
  */
-export function Sidebar({ currentId }: { currentId?: string }) {
+export function Sidebar({ currentId, currentSource }: { currentId?: string; currentSource?: string }) {
   const state = useLibrary();
   const need = state.counts?.needs_you ?? 0;
   return (
@@ -51,8 +53,15 @@ export function Sidebar({ currentId }: { currentId?: string }) {
         <FilterLine state={state} compact />
         <ResultLine state={state} />
       </div>
+      <SourceList />
       <div className="side-list">
-        <LibraryList state={state} compact currentId={currentId} />
+        <SourceBands
+          compact
+          homeState={state}
+          currentId={currentId}
+          currentSource={currentSource}
+          home={<LibraryList state={state} compact currentId={currentSource ? undefined : currentId} />}
+        />
       </div>
     </aside>
   );

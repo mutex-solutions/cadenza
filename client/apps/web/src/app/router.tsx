@@ -1,4 +1,4 @@
-import { useSyncExternalStore, type AnchorHTMLAttributes, type MouseEvent } from "react";
+import { createContext, useContext, useSyncExternalStore, type AnchorHTMLAttributes, type MouseEvent } from "react";
 
 /** The address of an artifact (plan: /a/<id>). Agents, notifications and share links use it. */
 export function artifactPath(id: string): string {
@@ -43,8 +43,16 @@ export function useSearch(): string {
   return useSyncExternalStore(subscribe, () => location.search);
 }
 
+/**
+ * The address prefix of another source's screens ("/sources/<source>"), set around
+ * that source's rows and pages so their artifact links open there.
+ */
+export const PathBase = createContext("");
+
 /** An <a> that navigates without reloading (unless opened in a new tab). */
-export function Link({ to, onClick, ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { to: string }) {
+export function Link({ to: path, onClick, ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { to: string }) {
+  const base = useContext(PathBase);
+  const to = base && (path.startsWith("/a/") || path.startsWith("/new/")) ? base + path : path;
   const handle = (e: MouseEvent<HTMLAnchorElement>) => {
     onClick?.(e);
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;

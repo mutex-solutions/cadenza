@@ -59,7 +59,7 @@ export {
 export type { PhoneOS } from "./notifications/relay.ts";
 export type { SettingsState } from "./settings/store.ts";
 export { ALSO_OPTIONS, GROUP_OPTIONS, NO_FILTERS, WHO_OPTIONS, isFiltered, menuFilterCount, toggleAlso } from "./library/filters.ts";
-export type { GroupBy } from "./library/filters.ts";
+export type { GroupBy, LibraryFilters } from "./library/filters.ts";
 export { buildSections, rowOrder } from "./library/sections.ts";
 export type { Section, SessionBlock } from "./library/sections.ts";
 export {
@@ -108,6 +108,8 @@ export {
 } from "./sources/sources.ts";
 export type { Source } from "./sources/sources.ts";
 export { checkServerUrl } from "./sources/url.ts";
+export { SourceTokens } from "./sources/sourceTokens.ts";
+export type { TokenShelf } from "./sources/sourceTokens.ts";
 export { isLanHost } from "./sources/hosts.ts";
 export { looksLikeLink, parseAppLink, webUrl } from "./links/appLink.ts";
 export { APP_REDIRECT, createPkce, exchangeCode, needsRefresh, readSignInReturn, refreshTokens, signInUrl } from "./signin/appSignIn.ts";

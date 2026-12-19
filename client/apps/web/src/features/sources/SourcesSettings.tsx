@@ -1,0 +1,46 @@
+// Servers shown in this browser's library, separate from the hosts Home publishes to.
+import { useState } from "react";
+import { Icon } from "@cadenza/ui-web";
+import { useServices } from "../../app/services.tsx";
+import { useLibrary } from "../library/useLibrary.ts";
+import { SourceDialog } from "./SourceDialog.tsx";
+import { statusOf } from "./registry.ts";
+import { modeName, statusWord } from "./wording.ts";
+import { useSources } from "./useSources.ts";
+
+export function SourcesSettings() {
+  const { sources } = useServices();
+  const st = useSources();
+  const [selected, select] = useState<string>();
+  const home = useLibrary();
+  if (!st.enabled) return null;
+  const rows = [
+    { id: "home", name: st.homeName, host: location.host, mode: st.homeMode, status: statusOf(true, home) },
+    ...st.sources.map(({ source, mode, status }) => ({ id: source.id, name: source.name, host: new URL(source.url).host, mode, status })),
+  ];
+  const current = rows.find((r) => r.id === selected);
+  return (
+    <>
+      <div className="set-cells">
+        {rows.map(({ id, name, host, mode, status }) => (
+          <button key={id} type="button" className="set-cell" onClick={() => select(id)}>
+            <i className={`src-dot${status === "ok" ? "" : " off"}`} aria-hidden="true" />
+            <span className="set-tx">
+              <span className="set-ink">{name}</span>
+              <small className="mono">
+                {[host, modeName(mode), id === "home" && "this computer", statusWord(status)].filter(Boolean).join(" · ")}
+              </small>
+            </span>
+            <Icon name="chev" size={16} />
+          </button>
+        ))}
+        <button type="button" className="set-cell set-add" onClick={() => sources.setAdding(true)}>
+          <Icon name="plus" size={18} /> Add a server
+        </button>
+      </div>
+      <p className="set-note">Other servers’ sign-ins stay on this device.</p>
+      <h3 className="set-lbl">Share hosts</h3>
+      {current && <SourceDialog key={current.id} {...current} onClose={() => select(undefined)} />}
+    </>
+  );
+}

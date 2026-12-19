@@ -5,6 +5,7 @@ import { libraryRoutes } from "../features/library/routes.ts";
 import { linksRoutes } from "../features/links/routes.tsx";
 import { settingsRoutes } from "../features/settings/routes.ts";
 import { sharingRoutes } from "../features/sharing/routes.ts";
+import { sourcesRoutes } from "../features/sources/routes.ts";
 import { combine } from "./registry.ts";
 
 /**
@@ -21,4 +22,5 @@ export const { routes: ROUTES, redirects: REDIRECTS } = combine([
   linksRoutes,
   sharingRoutes,
   accountsRoutes,
+  sourcesRoutes,
 ]);

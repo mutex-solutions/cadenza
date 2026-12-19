@@ -62,13 +62,10 @@ export function splitPanes(contentLeft: number, contentWidth: number, folds: Fol
 }
 
 /**
- * The sidebar's width on a Fold or tablet, unless a hinge sets it: the
- * mock's `--listW: clamp(20rem, 34%, 25rem)`.
+ * The sidebar's width on a Fold or tablet (plan §5.2), unless a hinge sets it.
  * @internal Exported for its tests.
  */
-export function sidebarWidth(contentWidth: number): number {
-  return Math.round(Math.min(400, Math.max(320, contentWidth * 0.34)));
-}
+export const SIDEBAR_WIDTH = 304;
 
 export interface SidebarLayout {
   /** There is room for the sidebar beside the artifact. */
@@ -86,5 +83,5 @@ export interface SidebarLayout {
 export function sidebarFor(contentLeft: number, contentWidth: number, folds: Fold[]): SidebarLayout {
   const split = splitPanes(contentLeft, contentWidth, folds);
   if (!split.twoPane) return { canShow: false, width: 0, gap: 0 };
-  return { canShow: true, width: split.atHinge ? split.listWidth : sidebarWidth(contentWidth), gap: split.gap };
+  return { canShow: true, width: split.atHinge ? split.listWidth : SIDEBAR_WIDTH, gap: split.gap };
 }

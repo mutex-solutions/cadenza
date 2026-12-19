@@ -1,8 +1,9 @@
+import { useContext } from "react";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { Icon, Menu, MenuItem } from "@cadenza/ui-web";
 import { artifactAction, type ArtifactAction } from "../../app/actions.ts";
-import { navigate } from "../../app/router.tsx";
+import { navigate, PathBase } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
 import { useStar } from "./useLibrary.ts";
 
@@ -15,7 +16,8 @@ export function RowMenu({ item }: { item: LibraryItem }) {
   const { toaster } = useServices();
   const star = useStar();
   const own = item.author === "yours";
-  const go = (a: ArtifactAction) => navigate(artifactAction(item.id, a));
+  const base = useContext(PathBase);
+  const go = (a: ArtifactAction) => navigate(base + artifactAction(item.id, a));
   const copy = () => {
     void navigator.clipboard?.writeText(item.id).then(
       () => toaster.show(S.toast.copied),

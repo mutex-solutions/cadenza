@@ -1,8 +1,5 @@
 import { useState } from "react";
-import { SCHEMES } from "@cadenza/tokens";
-import { APPEARANCES, useTheme, type Appearance, type LookPrefs } from "../../theme";
-import { Cell } from "../../ui/Cell";
-import { Segmented } from "../../ui/Segmented";
+import { APPEARANCES, type Appearance } from "../../theme";
 import { CellGroup } from "../../ui/CellGroup";
 import { Sheet } from "../../ui/Sheet";
 import { SheetItem } from "../../ui/SheetItem";
@@ -16,17 +13,11 @@ export function LibraryMenuSheet(props: {
   onClose: () => void;
   appearance: Appearance;
   onAppearance: (a: Appearance) => void;
-  look: LookPrefs;
-  /** Picking colours here switches the style to Terminal, the one that takes them. */
-  onLook: (l: Partial<LookPrefs>) => void;
   onSettings: () => void;
   onSources: () => void;
   sidebar?: { shown: boolean; toggle: () => void };
 }) {
   const [theme, setTheme] = useState(false);
-  const { scheme } = useTheme();
-  const terminal = props.look.style === "terminal";
-  const schemeName = SCHEMES.find((x) => x.id === props.look.scheme)?.[scheme].name;
   const close = () => {
     setTheme(false);
     props.onClose();
@@ -42,23 +33,13 @@ export function LibraryMenuSheet(props: {
           <SheetItem icon="back" label="‹ Back" onPress={() => setTheme(false)} />
         </CellGroup>
         <CellGroup>
-          <Cell
-            icon="sun"
-            title="Appearance"
-            right={
-              <Segmented<Appearance> label="Appearance" options={APPEARANCES} value={props.appearance} onChange={props.onAppearance} />
-            }
-          />
-        </CellGroup>
-        <CellGroup>
-          {SCHEMES.map((x) => (
+          {APPEARANCES.map((a) => (
             <SheetItem
-              key={x.id}
+              key={a.value}
               kind="radio"
-              label={x[scheme].name}
-              checked={terminal && props.look.scheme === x.id}
-              onPress={() => props.onLook({ style: "terminal", scheme: x.id })}
-              testID={`theme-${x.id}`}
+              label={a.label}
+              checked={props.appearance === a.value}
+              onPress={() => props.onAppearance(a.value)}
             />
           ))}
         </CellGroup>
@@ -78,7 +59,7 @@ export function LibraryMenuSheet(props: {
         <SheetItem
           icon="sun"
           label="Theme"
-          hint={[terminal ? schemeName : "Style in Settings", APPEARANCES.find((a) => a.value === props.appearance)?.label].join(" · ")}
+          hint={APPEARANCES.find((a) => a.value === props.appearance)?.label}
           onPress={() => setTheme(true)}
         />
       </CellGroup>
