@@ -509,6 +509,9 @@ importers:
       '@cadenza/app-transport':
         specifier: workspace:*
         version: link:../app-transport
+      d3-dsv:
+        specifier: 3.0.1
+        version: 3.0.1
       mermaid:
         specifier: 12.2.0
         version: 12.2.0
@@ -522,6 +525,9 @@ importers:
         specifier: 6.5.0
         version: 6.5.0(vega@6.4.0)
     devDependencies:
+      '@types/d3-dsv':
+        specifier: 3.0.7
+        version: 3.0.7
       esbuild:
         specifier: 0.28.2
         version: 0.28.2

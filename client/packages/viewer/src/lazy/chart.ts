@@ -1,10 +1,15 @@
 // Heavy: vega-embed, vega and vega-lite. Loaded only when a chart scrolls into view.
 import embed from "vega-embed";
-import { loader } from "vega";
+import * as vega from "vega";
+import { delimitedReaders } from "./delimited.ts";
+
+// vega exports formats() (from vega-loader) but its types leave it out.
+const { formats } = vega as unknown as { formats(name: string, reader: unknown): void };
+for (const [name, read] of Object.entries(delimitedReaders)) formats(name, read);
 
 /** Charts draw only the data inside the spec; nothing is fetched from the network. */
 function offlineLoader() {
-  const l = loader();
+  const l = vega.loader();
   const refuse = async (): Promise<never> => {
     throw new Error("charts can't load data from the network; put the data in the spec");
   };
