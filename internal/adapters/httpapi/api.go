@@ -73,6 +73,9 @@ type Deps struct {
 	// TrustedProxies are the proxies in front of the server whose
 	// X-Forwarded-For is believed (CADENZA_TRUSTED_PROXIES); none by default.
 	TrustedProxies []netip.Prefix
+	// WebSources lets this server's own web app add other servers as sources
+	// (Version.WebSources).
+	WebSources bool
 	// Human checks the web app's public forms (Cloudflare Turnstile); nil
 	// or a check with no site key is off.
 	Human HumanCheck
@@ -182,9 +185,14 @@ func (a *API) wrap(e spec.Endpoint, h handler) http.Handler {
 			writeErr(w, a.d.Log, err)
 			return
 		}
-		if err := a.checkOrigin(r); err != nil {
-			writeErr(w, a.d.Log, err)
-			return
+		// Redeeming or renewing an app's sign-in carries no cookie: PKCE and
+		// the origin the code was handed to protect it (a web app with
+		// several servers calls it from its own origin).
+		if e.Name != "app-token" {
+			if err := a.checkOrigin(r); err != nil {
+				writeErr(w, a.d.Log, err)
+				return
+			}
 		}
 		p, err := a.authenticate(r, e.Auth)
 		if err == nil {

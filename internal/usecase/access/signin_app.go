@@ -71,6 +71,9 @@ type appCode struct {
 	Parent string `json:"parent"`
 	// Until caps the app's sign-in at its parent's when that is SSO's.
 	Until int64 `json:"until,omitempty"`
+	// Origin is the web app the code was handed to (an https redirect): only
+	// a request from that origin may redeem it.
+	Origin string `json:"origin,omitempty"`
 }
 
 // AppCode hands the browser's sign-in to the app that opened it: a one-time
@@ -82,15 +85,19 @@ func (s *Signin) AppCode(ctx context.Context, p *accessdomain.Principal, in AppC
 		return AppCodeOutput{}, kernel.Invalid("the challenge must be a base64url SHA-256").WithFix("send base64url(SHA-256(verifier))")
 	}
 	u, err := url.Parse(in.Redirect)
-	if err != nil || !s.appRedirect(u) {
+	webOrigin, web := s.webAppOrigin(u)
+	if err != nil || (!s.appRedirect(u) && !web) {
 		return AppCodeOutput{}, kernel.Invalid("the app can't be reached at %q", in.Redirect).
-			WithFix("use cadenza://signin or %s", appLinkPath)
+			WithFix("use cadenza://signin, %s, or an https address of the web app", appLinkPath)
 	}
 	parent, parentID, err := appParent(ctx, s.d.Store, p)
 	if err != nil {
 		return AppCodeOutput{}, err
 	}
 	ac := appCode{Challenge: in.Challenge, Method: p.Method, Parent: parentID}
+	if web && !s.appRedirect(u) {
+		ac.Origin = webOrigin
+	}
 	if parent != nil && parent.Method == MethodSSO {
 		ac.Until = kernel.Millis(parent.ExpiresAt)
 	}
@@ -102,6 +109,31 @@ func (s *Signin) AppCode(ctx context.Context, p *accessdomain.Principal, in AppC
 	q.Set("code", code)
 	u.RawQuery = q.Encode()
 	return AppCodeOutput{URL: u.String()}, nil
+}
+
+// webAppOrigin reports whether u is where a web app on another origin takes
+// a sign-in back (a web app with several servers): an https address with no
+// credentials or fragment, or plain http on this computer for development,
+// never on this server's own origin (where a signed file could read the
+// code). The code it gets works only from that origin, with the app's
+// verifier, after the person confirmed that origin.
+func (s *Signin) webAppOrigin(u *url.URL) (string, bool) {
+	if u == nil || u.User != nil || u.Fragment != "" || u.Host == "" || u.Opaque != "" {
+		return "", false
+	}
+	if base, err := url.Parse(s.d.BaseURL); err != nil || strings.EqualFold(u.Host, base.Host) {
+		return "", false
+	}
+	switch u.Scheme {
+	case "https":
+	case "http":
+		if h := u.Hostname(); h != "localhost" && h != "127.0.0.1" && h != "::1" {
+			return "", false
+		}
+	default:
+		return "", false
+	}
+	return u.Scheme + "://" + strings.ToLower(u.Host), true
 }
 
 // appLinkPath is the one web path that hands a sign-in back to the app. Any
@@ -162,6 +194,9 @@ func (s *Signin) redeemCode(ctx context.Context, c Client, in AppTokenInput) (Ap
 	}
 	if !kernel.SecretEqual(PKCEChallenge(in.Verifier), ac.Challenge) {
 		return AppTokenOutput{}, kernel.Unauthorized("this code was issued to another app").WithFix("start signing in again from the app")
+	}
+	if ac.Origin != "" && c.Origin != ac.Origin {
+		return AppTokenOutput{}, kernel.Unauthorized("this code was handed to another web app").WithFix("start signing in again from the app")
 	}
 	return s.mintApp(ctx, c, st.Account, ac, in.DeviceName)
 }

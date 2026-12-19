@@ -16,4 +16,16 @@ describe("AppConsent", () => {
     await waitFor(() => expect(go).toHaveBeenCalledWith("cadenza://signin?code=k"));
     expect(f.of("POST", "/v1/auth/app/code")[0]!.body).toEqual({ challenge: "ch", redirect: "cadenza://signin" });
   });
+
+  it("names the web app's origin when a web app on another origin asked", async () => {
+    history.replaceState(
+      null,
+      "",
+      "/signin?app_challenge=ch&app_redirect=" + encodeURIComponent("https://web.example.org/sources/callback?state=s"),
+    );
+    const { services } = makeServices({});
+    renderWith(<AppConsent go={() => {}} onCancel={() => {}} />, services);
+    expect(screen.getByRole("heading").textContent).toBe("Use this server from https://web.example.org?");
+    expect(screen.getAllByText("https://web.example.org").length).toBeGreaterThan(0);
+  });
 });

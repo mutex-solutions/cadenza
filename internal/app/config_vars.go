@@ -51,6 +51,9 @@ var EnvVars = []EnvVar{
 		About: "`local` or `public`. When set it wins and locks **Settings → Server mode**. Unset, the mode stored in Settings applies; " +
 			"without one, a server whose URL and listen address are private starts in Local mode and any other in Public mode. " +
 			"`local` refuses to start with a public address."},
+	{Name: "CADENZA_WEB_SOURCES", Shown: "`on` in Local mode, `off` in Public mode", Mode: InAnyMode, Group: GroupServer,
+		About: "`on` or `off`. Whether this server's own web app offers Add a source, to show other Cadenza servers next to this one " +
+			"(`web_sources` in `/v1/version`). Other apps, and other servers' web apps, can add this server either way."},
 	{Name: "CADENZA_DISCOVERY", Shown: "`on` in Local mode, `off` in Public mode", Mode: InAnyMode, Group: GroupServer,
 		About: "`on` or `off`. Answers the apps' probes on the local network and announces the server's name, mode, private LAN address, " +
 			"id and version on UDP multicast `239.255.77.77:53320`. Never content, secrets or pairing codes. Follows the mode the server started in."},

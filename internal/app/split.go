@@ -17,9 +17,11 @@ import (
 const corsMaxAge = "600"
 
 // crossOrigin lets the configured web origins call the API with cookies
-// (ADR-0020, split mode). On a split server it also refuses writes from any
-// other origin that a browser names: sites under the same parent domain
-// count as the same site, so SameSite cookies alone would let them write.
+// (ADR-0020, split mode), and any web app call it with a Bearer token, never
+// with cookies (a web app with several servers). On a split server it also
+// refuses writes from any other origin that a browser names unless they
+// carry a Bearer token: sites under the same parent domain count as the same
+// site, so SameSite cookies alone would let them write.
 type crossOrigin struct {
 	own     string
 	allowed []string
@@ -27,11 +29,56 @@ type crossOrigin struct {
 }
 
 func (s *Server) crossOrigin(next http.Handler) http.Handler {
-	allowed := s.cfg.WebOrigins()
-	if len(allowed) == 0 {
-		return next
+	return &crossOrigin{own: origin(s.cfg.PublicURL), allowed: s.cfg.WebOrigins(), next: next}
+}
+
+// tokenOnly reports whether a request from another web app may be read
+// there: it carries a Bearer token (cookies are never allowed), or it is a
+// call that needs no credentials at all (redeeming or renewing an app's
+// sign-in, the version, a signed file).
+func tokenOnly(r *http.Request) bool {
+	if strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") {
+		return true
 	}
-	return &crossOrigin{own: origin(s.cfg.PublicURL), allowed: allowed, next: next}
+	switch r.URL.Path {
+	case "/v1/auth/app/token", "/v1/version":
+		return true
+	}
+	return r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, diskblob.PathPrefix)
+}
+
+// tokenHeaders are the request headers a web app calling with a token may
+// send.
+var tokenHeaders = "Content-Type, Authorization, Last-Event-ID, " + spec.HeaderRequestID + ", x-amz-checksum-sha256"
+
+// exposed are the response headers a web app on another origin may read.
+var exposed = strings.Join([]string{spec.HeaderRequestID, spec.HeaderServerVersion, spec.HeaderMinCLIVersion,
+	spec.HeaderMinAppVersion, "Retry-After"}, ", ")
+
+// serveTokenCORS answers another web app: a preflight is allowed for token
+// headers (it carries no credentials of its own), and a request is readable
+// only when tokenOnly; never with credentials.
+func (c *crossOrigin) serveTokenCORS(w http.ResponseWriter, r *http.Request, o string) {
+	h := w.Header()
+	if r.Method == http.MethodOptions && r.Header.Get("Access-Control-Request-Method") != "" {
+		h.Set("Access-Control-Allow-Origin", o)
+		h.Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE")
+		h.Set("Access-Control-Allow-Headers", tokenHeaders)
+		h.Set("Access-Control-Max-Age", corsMaxAge)
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	if !tokenOnly(r) {
+		if len(c.allowed) > 0 && r.Method != http.MethodGet && r.Method != http.MethodHead {
+			http.Error(w, "this origin may not call the Cadenza API", http.StatusForbidden)
+			return
+		}
+		c.next.ServeHTTP(w, r)
+		return
+	}
+	h.Set("Access-Control-Allow-Origin", o)
+	h.Set("Access-Control-Expose-Headers", exposed)
+	c.next.ServeHTTP(w, r)
 }
 
 func (c *crossOrigin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -49,11 +96,7 @@ func (c *crossOrigin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !slices.Contains(c.allowed, o) {
-		if r.Method != http.MethodGet && r.Method != http.MethodHead {
-			http.Error(w, "this origin may not call the Cadenza API", http.StatusForbidden)
-			return
-		}
-		c.next.ServeHTTP(w, r)
+		c.serveTokenCORS(w, r, o)
 		return
 	}
 	h := w.Header()
@@ -67,8 +110,7 @@ func (c *crossOrigin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	h.Set("Access-Control-Expose-Headers", strings.Join([]string{spec.HeaderRequestID, spec.HeaderServerVersion,
-		spec.HeaderMinCLIVersion, spec.HeaderMinAppVersion}, ", "))
+	h.Set("Access-Control-Expose-Headers", exposed)
 	c.next.ServeHTTP(w, r)
 }
 

@@ -85,6 +85,9 @@ type Client struct {
 	OldToken string
 	// Loopback is a request from the server's own computer, not forwarded.
 	Loopback bool
+	// Origin is the web origin a browser named on the request (its Origin
+	// header), or "".
+	Origin string
 }
 
 // Grant is a finished sign-in: a new browser device and its token.

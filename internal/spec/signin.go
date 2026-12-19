@@ -235,6 +235,9 @@ type EmailVerifyInput struct {
 
 // AppCodeInput asks for a one-time code for the app that opened this
 // sign-in (R51): Challenge is base64url(SHA-256(the app's verifier)).
+// Redirect is cadenza://signin, this server's /app/signin, or the https
+// address of a web app on another origin (one that shows several servers);
+// a web app's code is redeemed only from that origin, with its verifier.
 type AppCodeInput struct {
 	Challenge string `json:"challenge"`
 	Redirect  string `json:"redirect"`

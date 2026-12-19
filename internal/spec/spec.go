@@ -124,6 +124,10 @@ type Version struct {
 	// sign-in works as usual. Until then email-link needs AcceptTerms when
 	// Legal has terms.
 	OwnerUnclaimed bool `json:"owner_unclaimed,omitempty"`
+	// WebSources is true when this server's own web app may add other
+	// servers as sources (CADENZA_WEB_SOURCES); other apps can always add
+	// this one.
+	WebSources bool `json:"web_sources"`
 	// TurnstileSiteKey is set when the web app's public forms (email-link,
 	// setup-email, report) need a Cloudflare Turnstile token: the widget's
 	// public site key. Requests from the phone app (app_key) need none.

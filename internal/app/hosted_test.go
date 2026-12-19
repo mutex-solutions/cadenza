@@ -106,9 +106,9 @@ func TestSplitServerAllowsOnlyTheWebApp(t *testing.T) {
 	if evil.StatusCode != 403 || evil.Header.Get("Access-Control-Allow-Origin") != "" {
 		t.Fatalf("write from another origin: %d %v", evil.StatusCode, evil.Header)
 	}
-	read := do(t, http.MethodGet, srv.URL+"/v1/version", "Origin", "https://evil.cadenza.test")
-	if read.StatusCode != 200 || read.Header.Get("Access-Control-Allow-Origin") != "" {
-		t.Fatalf("read from another origin: %d %v", read.StatusCode, read.Header)
+	read := do(t, http.MethodGet, srv.URL+"/v1/me", "Origin", "https://evil.cadenza.test")
+	if read.Header.Get("Access-Control-Allow-Origin") != "" {
+		t.Fatalf("a read without a token from another origin: %d %v", read.StatusCode, read.Header)
 	}
 	if cli := do(t, http.MethodPost, srv.URL+"/v1/pair", "Content-Type", "application/json"); cli.StatusCode >= 300 {
 		t.Fatalf("a call without Origin (the CLI) was refused: %d", cli.StatusCode)
@@ -130,8 +130,9 @@ func TestSplitServerPreflightAndCaching(t *testing.T) {
 			t.Errorf("preflight does not allow %s", m)
 		}
 	}
+	// Another origin's preflight is for token calls only: never credentials.
 	other := do(t, http.MethodOptions, srv.URL+"/v1/auth/login", "Origin", "https://evil.cadenza.test", "Access-Control-Request-Method", "POST")
-	if other.Header.Get("Access-Control-Allow-Origin") != "" || other.Header.Get("Access-Control-Allow-Credentials") != "" {
+	if other.Header.Get("Access-Control-Allow-Credentials") != "" || strings.Contains(other.Header.Get("Access-Control-Allow-Headers"), "CSRF") {
 		t.Fatalf("preflight from another origin: %d %v", other.StatusCode, other.Header)
 	}
 	// A file an <img> loaded (no Origin, no CORS headers) and cached must not

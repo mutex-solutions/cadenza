@@ -37,6 +37,8 @@ type Settings struct {
 	WebOrigins []string
 	// TrustedProxies are the proxies whose X-Forwarded-For names the client.
 	TrustedProxies []netip.Prefix
+	// WebSources lets this server's own web app add other servers.
+	WebSources bool
 }
 
 // Services are the use cases the HTTP API calls.

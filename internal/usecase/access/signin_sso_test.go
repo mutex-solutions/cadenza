@@ -201,7 +201,12 @@ func TestAppCodeOnlyRedirectsToTheAppLinks(t *testing.T) {
 		"https://cadenza.test/app/signin/",
 		"https://cadenza.test/app%2Fsignin",
 		"https://cadenza.test/app%2fsignin?state=s",
-		"https://evil.example.com/app/signin",
+		"http://app.example.com/sources/callback",
+		"https://user:pw@app.example.com/cb",
+		"https://app.example.com/cb#frag",
+		"javascript:alert(1)",
+		"data:text/html,x",
+		"https:///cb",
 		"cadenza://elsewhere",
 		"cadenza://signin/extra",
 	} {
@@ -213,6 +218,9 @@ func TestAppCodeOnlyRedirectsToTheAppLinks(t *testing.T) {
 		"cadenza://signin?state=s",
 		"https://cadenza.test/app/signin",
 		"https://cadenza.test/app/signin?state=s",
+		// A web app with several servers, on its own origin.
+		"https://app.example.com/sources/callback?state=s",
+		"http://localhost:5173/sources/callback",
 	} {
 		out, err := e.sg.AppCode(ctx, e.owner, access.AppCodeInput{Challenge: challenge, Redirect: redirect})
 		if err != nil {
@@ -225,9 +233,48 @@ func TestAppCodeOnlyRedirectsToTheAppLinks(t *testing.T) {
 	}
 }
 
+// A code handed to a web app on another origin works only from that origin,
+// once, with the app's verifier.
+func TestWebAppCodeWorksOnlyFromItsOrigin(t *testing.T) {
+	e := newSigninEnv(t)
+	out, err := e.sg.AppCode(ctx, e.owner, access.AppCodeInput{Challenge: access.PKCEChallenge("v"),
+		Redirect: "https://app.example.com/sources/callback"})
+	must(t, err)
+	u, _ := url.Parse(out.URL)
+	code := u.Query().Get("code")
+	in := access.AppTokenInput{Grant: access.GrantCode, Code: code, Verifier: "v", DeviceName: "Web"}
+	from := func(origin string) access.Client { c := browser(); c.Origin = origin; return c }
+	for _, origin := range []string{"", "https://evil.example.com", "https://app.example.com.evil.test", "http://app.example.com"} {
+		_, err := e.sg.AppToken(ctx, from(origin), in)
+		wantKind(t, err, kernel.KindUnauthorized)
+		// A refused try uses the code up, like any other.
+		out, err = e.sg.AppCode(ctx, e.owner, access.AppCodeInput{Challenge: access.PKCEChallenge("v"),
+			Redirect: "https://app.example.com/sources/callback"})
+		must(t, err)
+		u, _ = url.Parse(out.URL)
+		in.Code = u.Query().Get("code")
+	}
+	bad := in
+	bad.Verifier = "w"
+	_, err = e.sg.AppToken(ctx, from("https://app.example.com"), bad)
+	wantKind(t, err, kernel.KindUnauthorized)
+	out, err = e.sg.AppCode(ctx, e.owner, access.AppCodeInput{Challenge: access.PKCEChallenge("v"),
+		Redirect: "https://APP.example.com/sources/callback"})
+	must(t, err)
+	u, _ = url.Parse(out.URL)
+	in.Code = u.Query().Get("code")
+	tok, err := e.sg.AppToken(ctx, from("https://app.example.com"), in)
+	if err != nil || tok.AccessToken == "" {
+		t.Fatalf("from its origin: %v", err)
+	}
+	if _, err := e.sg.AppToken(ctx, from("https://app.example.com"), in); !kernel.Is(err, kernel.KindUnauthorized) {
+		t.Fatalf("a code works once: %v", err)
+	}
+}
+
 func TestAppCodeAndRenewal(t *testing.T) {
 	e := newSigninEnv(t)
-	_, err := e.sg.AppCode(ctx, e.owner, access.AppCodeInput{Challenge: access.PKCEChallenge("v"), Redirect: "https://evil.example.com/cb"})
+	_, err := e.sg.AppCode(ctx, e.owner, access.AppCodeInput{Challenge: access.PKCEChallenge("v"), Redirect: "https://cadenza.test/cb"})
 	wantKind(t, err, kernel.KindInvalid)
 	first := appSignIn(t, e)
 	if p := e.auth(t, first.AccessToken); p.Owner != e.owner.Owner {
