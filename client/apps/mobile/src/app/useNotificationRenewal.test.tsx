@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { act, render, waitFor } from "@testing-library/react-native";
-import { AppState, Text } from "react-native";
+import { AppState } from "react-native";
+import { Text } from "../ui/Text";
 import type { Source } from "@cadenza/app-state";
 import type { SourceStore } from "../lib/sourceStore";
 import { ensureNotifications } from "../native/notifications";

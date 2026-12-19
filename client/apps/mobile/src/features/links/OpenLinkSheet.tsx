@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { StyleSheet, Text, TextInput, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { Text, TextInput } from "../../ui/Text";
 import { MONO, useTheme } from "../../theme";
 import { Sheet } from "../../ui/Sheet";
 import { CardButton } from "../artifact/CardButton";

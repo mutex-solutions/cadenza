@@ -1,4 +1,5 @@
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { Text } from "../../ui/Text";
 import { MONO, useTheme } from "../../theme";
 
 /** An empty or offline library (the mock's `.empty`): one bold line and what to do about it. */

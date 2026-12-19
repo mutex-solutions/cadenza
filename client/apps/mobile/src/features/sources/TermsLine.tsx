@@ -1,4 +1,5 @@
-import { Linking, StyleSheet, Text } from "react-native";
+import { Linking, StyleSheet } from "react-native";
+import { Text } from "../../ui/Text";
 import { MONO, useTheme } from "../../theme";
 
 /** Open sign-up with terms: "By continuing you accept the Terms", the Terms opening in the browser. */

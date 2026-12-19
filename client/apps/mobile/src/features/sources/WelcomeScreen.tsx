@@ -1,4 +1,5 @@
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
+import { Text } from "../../ui/Text";
 import { S } from "@cadenza/strings";
 import { FORM_MAX_WIDTH } from "../../lib/layout";
 import { MONO, useTheme } from "../../theme";

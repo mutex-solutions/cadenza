@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { Text } from "../../ui/Text";
 import { codeComplete, normalizeCode, sessionLabel, sessionLine } from "@cadenza/app-state";
 import type { Machine, Session } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";

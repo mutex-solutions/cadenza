@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, jest } from "@jest/globals";
-import { Pressable, Text } from "react-native";
+import { Pressable } from "react-native";
+import { Text } from "../ui/Text";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { secureStore } from "../native/secureStore";
 import { useWelcomeChoice } from "./useWelcomeChoice";

@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
+import { Text, TextInput } from "../../ui/Text";
 import { HOSTED_LINK_HOST, HOSTED_URL, type Source } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { useShell } from "../../app/shell";

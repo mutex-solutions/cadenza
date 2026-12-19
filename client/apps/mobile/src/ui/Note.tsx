@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { StyleSheet, Text } from "react-native";
+import { StyleSheet } from "react-native";
+import { Text } from "./Text";
 import { MONO, useTheme } from "../theme";
 
 /** A muted note under a group (the mock's `.set-note`). */

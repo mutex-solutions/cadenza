@@ -1,4 +1,5 @@
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
+import { Text } from "../../ui/Text";
 import { FONT_PAIRS, type FontPairId } from "@cadenza/tokens";
 import { FONT_FAMILIES } from "../../lib/monoFont";
 import { MONO, useTheme } from "../../theme";

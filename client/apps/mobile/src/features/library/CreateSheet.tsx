@@ -1,4 +1,5 @@
-import { StyleSheet, Text } from "react-native";
+import { StyleSheet } from "react-native";
+import { Text } from "../../ui/Text";
 import { MONO, useTheme } from "../../theme";
 import { OptionCard } from "../../ui/OptionCard";
 import { Sheet } from "../../ui/Sheet";

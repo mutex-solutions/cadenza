@@ -1,8 +1,10 @@
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
+import { Text } from "../../ui/Text";
 import { agentInitials, type LibraryRow } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { agentColor, MONO, useTheme } from "../../theme";
 import { Icon } from "../../ui/Icon";
+import { useShape } from "../../ui/shape";
 
 type Heading = Exclude<LibraryRow, { kind: "item" }>;
 
@@ -14,6 +16,7 @@ type Heading = Exclude<LibraryRow, { kind: "item" }>;
  */
 export function RowHeading(props: { row: Heading; onSignIn: (sourceId: string) => void }) {
   const { colors } = useTheme();
+  const shape = useShape();
   const r = props.row;
   if (r.kind === "starred") {
     return (
@@ -27,7 +30,7 @@ export function RowHeading(props: { row: Heading; onSignIn: (sourceId: string) =
     return (
       <View style={[styles.mach, styles.band]} accessibilityRole="header" accessible accessibilityLabel={`${r.name}, ${r.detail}`}>
         <Text style={[styles.h2, styles.shrink, { color: colors.text }]} numberOfLines={2}>
-          <Text style={{ color: colors.accent }}># </Text>
+          {shape.hashes ? <Text style={{ color: colors.accent }}># </Text> : null}
           {r.name} <Text style={[styles.detail, { color: colors.muted }]}>{r.detail}</Text>
         </Text>
         {r.signedOut ? (
@@ -58,7 +61,7 @@ export function RowHeading(props: { row: Heading; onSignIn: (sourceId: string) =
           />
         )}
         <Text style={[styles.h2, styles.shrink, { color: colors.text }]} numberOfLines={2}>
-          <Text style={{ color: colors.accent }}>## </Text>
+          {shape.hashes ? <Text style={{ color: colors.accent }}>## </Text> : null}
           <Text style={r.online === undefined ? styles.yours : null}>{r.title}</Text>
           {r.detail ? (
             <Text style={[styles.detail, { color: colors.muted }]}>

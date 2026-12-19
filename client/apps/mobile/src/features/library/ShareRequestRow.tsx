@@ -1,4 +1,5 @@
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
+import { Text } from "../../ui/Text";
 import { sharedLine, shortAgo } from "@cadenza/app-state";
 import type { SharedItem } from "@cadenza/app-transport/api";
 import { MONO, useTheme } from "../../theme";

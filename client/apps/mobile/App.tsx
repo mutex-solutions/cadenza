@@ -21,7 +21,10 @@ import { createSourceStore } from "./src/lib/sourceStore";
 import { useAppearance, useLook } from "./src/native/appearance";
 import { installMarker } from "./src/native/installMarker";
 import { secureStore } from "./src/native/secureStore";
+import { TEXT_SIZES } from "@cadenza/tokens";
+import { lookFamilies } from "./src/lib/monoFont";
 import { AppearanceContext, LookContext, useTheme } from "./src/theme";
+import { TypeContext } from "./src/ui/Text";
 import { EdgeSwipe } from "./src/ui/EdgeSwipe";
 import { Toast } from "./src/ui/Toast";
 
@@ -39,11 +42,18 @@ export default function App() {
 function Checked() {
   const [appearance, setAppearance] = useAppearance();
   const [look, setLook] = useLook();
+  // Text size and the style's faces apply live through the app's Text (src/ui/Text).
+  const type = useMemo(
+    () => ({ scale: TEXT_SIZES.find((t) => t.id === look.textSize)?.scale ?? 1, ...lookFamilies(look.style, look.font) }),
+    [look.textSize, look.style, look.font],
+  );
   return (
     <SafeAreaProvider>
       <AppearanceContext.Provider value={appearance}>
         <LookContext.Provider value={look}>
-          <ShellProvider appearance={appearance} setAppearance={setAppearance} look={look} setLook={setLook} />
+          <TypeContext.Provider value={type}>
+            <ShellProvider appearance={appearance} setAppearance={setAppearance} look={look} setLook={setLook} />
+          </TypeContext.Provider>
         </LookContext.Provider>
       </AppearanceContext.Provider>
     </SafeAreaProvider>

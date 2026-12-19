@@ -50,7 +50,7 @@ describe("SettingsScreen", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Slate" }));
     expect(shell.setLook).toHaveBeenCalledWith({ style: "slate" });
     expect(shell.toast).toHaveBeenCalledWith("Style: Slate");
-    shell.look = { style: "slate", scheme: "cadenza", font: "geist" };
+    shell.look = { style: "slate", scheme: "cadenza", font: "geist", textSize: "m" };
     await rerender(<SettingsScreen />);
     expect(screen.queryByRole("header", { name: "Colours" })).toBeNull();
   });

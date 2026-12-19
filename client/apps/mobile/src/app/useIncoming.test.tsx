@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, jest } from "@jest/globals";
 import { act, cleanup, render, waitFor } from "@testing-library/react-native";
-import { Text } from "react-native";
+import { Text } from "../ui/Text";
 import { useIncoming } from "./useIncoming";
 
 const mockLinking: { url: string | null; listener?: (event: { url: string }) => void } = { url: null };

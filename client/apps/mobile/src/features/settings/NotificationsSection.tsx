@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { Text } from "../../ui/Text";
 import { timeAgo } from "@cadenza/app-state";
 import type { Device, NotificationEntry } from "@cadenza/app-transport/api";
 import { errorText, useApp } from "../../context";

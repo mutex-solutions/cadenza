@@ -5,7 +5,7 @@ import { LibraryMenuSheet } from "./LibraryMenuSheet";
 
 function setup(sidebar?: { shown: boolean; toggle: () => void }) {
   const fns = { onClose: jest.fn(), onAppearance: jest.fn(), onLook: jest.fn(), onSettings: jest.fn(), onSources: jest.fn() };
-  const look = { style: "terminal", scheme: "cadenza", font: "geist" } as const;
+  const look = { style: "terminal", scheme: "cadenza", font: "geist", textSize: "m" } as const;
   return { fns, ui: <LibraryMenuSheet visible appearance="dark" look={look} sidebar={sidebar} {...fns} /> };
 }
 

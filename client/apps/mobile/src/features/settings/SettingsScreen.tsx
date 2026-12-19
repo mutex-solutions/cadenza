@@ -1,4 +1,6 @@
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
+import { TEXT_SIZES, type TextSize } from "@cadenza/tokens";
+import { Text } from "../../ui/Text";
 import { S } from "@cadenza/strings";
 import { SourceScope, useShell } from "../../app/shell";
 import { FORM_MAX_WIDTH } from "../../lib/layout";
@@ -60,9 +62,16 @@ export function SettingsScreen() {
             />
             <SectionLabel>Font</SectionLabel>
             <FontPicker value={look.font} onChange={(font) => setLook({ font })} />
-            <Note>A new font applies when Cadenza restarts, which it does now.</Note>
           </>
         ) : null}
+        <SectionLabel>Text size</SectionLabel>
+        <Segmented<TextSize>
+          label="Text size"
+          options={TEXT_SIZES.map((t) => ({ value: t.id, label: t.name }))}
+          value={look.textSize}
+          onChange={(textSize) => setLook({ textSize })}
+          testID="text-size"
+        />
         <SectionLabel>Appearance</SectionLabel>
         <Segmented<Appearance> label="Appearance" options={APPEARANCES} value={appearance} onChange={setAppearance} testID="appearance" />
 

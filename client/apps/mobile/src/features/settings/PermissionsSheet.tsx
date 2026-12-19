@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { Text } from "../../ui/Text";
 import { grantRemovedMessage, groupGrants, levelTitle, SettingsStore } from "@cadenza/app-state";
 import type { Grant } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";

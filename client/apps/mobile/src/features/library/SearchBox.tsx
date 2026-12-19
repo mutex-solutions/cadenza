@@ -1,7 +1,9 @@
-import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
+import { Text, TextInput } from "../../ui/Text";
 import { GROUP_OPTIONS, looksLikeLink, type GroupBy } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { MONO, useTheme } from "../../theme";
+import { useShape } from "../../ui/shape";
 import { Icon } from "../../ui/Icon";
 
 /**
@@ -17,12 +19,24 @@ export function SearchBox(props: {
   onOpenLink: (text: string) => void;
 }) {
   const { colors } = useTheme();
+  const shape = useShape();
   const group = GROUP_OPTIONS.find((g) => g.id === props.groupBy)?.label ?? "";
   const link = looksLikeLink(props.value);
   return (
     <View style={styles.wrap}>
       <View style={styles.line}>
-        <View style={[styles.box, { borderColor: colors.lineStrong, backgroundColor: colors.sheet }]}>
+        <View
+          style={[
+            styles.box,
+            shape.ruled
+              ? { borderWidth: 0, borderBottomWidth: 1.5, borderColor: colors.ink, borderRadius: 0, backgroundColor: "transparent" }
+              : {
+                  borderColor: colors.lineStrong,
+                  backgroundColor: shape.style === "terminal" ? colors.sheet : colors.sheet2,
+                  borderRadius: shape.searchRadius,
+                },
+          ]}
+        >
           <Icon name="search" size={20} color={colors.muted} />
           <TextInput
             testID="search"
