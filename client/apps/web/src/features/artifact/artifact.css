@@ -221,7 +221,11 @@
 
 /* Rounds and the body. */
 .cz-rounds {
-  display: inline-flex;
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: thin;
   gap: 0.25rem;
   margin: 1rem 0;
   padding: 0.25rem;
@@ -229,6 +233,8 @@
   background: var(--surface-3);
 }
 .cz-rounds button {
+  flex: none;
+  white-space: nowrap;
   padding: 0.375rem 0.75rem;
   border: 0;
   border-radius: 0.5rem;
