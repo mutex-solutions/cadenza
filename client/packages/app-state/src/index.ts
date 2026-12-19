@@ -121,3 +121,4 @@ export {
   publishRequestLine,
   sharedLine,
 } from "./sharing/wording.ts";
+export { shareAnswerLine, shareEvent, shareRequests } from "./sharing/requests.ts";
