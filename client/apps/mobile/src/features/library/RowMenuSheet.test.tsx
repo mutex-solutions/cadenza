@@ -54,4 +54,16 @@ describe("RowMenuSheet", () => {
     expect(Clipboard.setStringAsync).toHaveBeenCalledWith("cadenza open a1");
     await waitFor(() => expect(a.toast).toHaveBeenCalledWith("Copied"));
   });
+  it("offers Rename for your own upload or canvas, and Delete for any of yours", async () => {
+    const a = { ...actions(), rename: jest.fn(), remove: jest.fn() };
+    const own = libItem("u1", { title: "Receipts", kind: "upload" });
+    const { rerender } = await render(<RowMenuSheet item={own} actions={a} onClose={() => undefined} />, { wrapper: SafeArea });
+    await fireEvent.press(screen.getByTestId("row-rename"));
+    expect(a.rename).toHaveBeenCalledWith(own);
+    await fireEvent.press(screen.getByTestId("row-delete"));
+    expect(a.remove).toHaveBeenCalledWith(own);
+    await rerender(<RowMenuSheet item={libItem("a1", { title: "Agent's" })} actions={a} onClose={() => undefined} />);
+    expect(screen.queryByTestId("row-rename")).toBeNull();
+    expect(screen.getByTestId("row-delete")).toBeTruthy();
+  });
 });

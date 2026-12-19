@@ -23,7 +23,8 @@ import { SourceSettings } from "./SourceSettings";
  */
 export function SettingsScreen() {
   const { colors, scheme } = useTheme();
-  const { sources, nav, appearance, setAppearance, look, setLook } = useShell();
+  const { sources, nav, appearance, setAppearance, look, setLook, toast } = useShell();
+  const named = (list: readonly { id: string; name: string }[], id: string) => list.find((x) => x.id === id)?.name ?? id;
   const list = sources.list ?? [];
   const many = list.length > 1;
   return (
@@ -34,7 +35,16 @@ export function SettingsScreen() {
           Settings
         </Text>
         <SectionLabel first>Style</SectionLabel>
-        <SwatchPicker label="Style" options={STYLE_SWATCHES} value={look.style} onChange={(style) => setLook({ style })} testID="style" />
+        <SwatchPicker
+          label="Style"
+          options={STYLE_SWATCHES}
+          value={look.style}
+          onChange={(style) => {
+            setLook({ style });
+            toast(`Style: ${named(STYLE_SWATCHES, style)}`);
+          }}
+          testID="style"
+        />
         {look.style === "terminal" ? (
           <>
             <SectionLabel>Colours</SectionLabel>
@@ -42,7 +52,10 @@ export function SettingsScreen() {
               label="Colours"
               options={schemeSwatches(scheme)}
               value={look.scheme}
-              onChange={(id) => setLook({ scheme: id })}
+              onChange={(id) => {
+                setLook({ scheme: id });
+                toast(`Colours: ${named(schemeSwatches(scheme), id)}`);
+              }}
               testID="scheme"
             />
             <SectionLabel>Font</SectionLabel>

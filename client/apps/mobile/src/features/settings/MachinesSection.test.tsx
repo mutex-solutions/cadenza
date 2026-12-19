@@ -51,4 +51,29 @@ describe("MachinesSection", () => {
     await waitFor(() => expect(shell.toast).toHaveBeenCalledWith("vm0 is paired"));
     expect(screen.queryByTestId("pair-sheet")).toBeNull();
   });
+
+  it("lists agent sessions and revokes one", async () => {
+    const sess = {
+      id: "s1",
+      machine_id: "m1",
+      machine: "Studio",
+      agent: "claude-code",
+      repo: "github.com/acme/shop-web",
+      created_at: 1,
+      last_used_at: 0,
+    };
+    const { client, call } = fakeClient({ machines: { machines: [machine] }, sessions: { sessions: [sess] }, "session-revoke": undefined });
+    const { Wrapper, shell } = shellOf([]);
+    await render(
+      <Wrapper>
+        <InSource client={client}>
+          <MachinesSection title="Machines" />
+        </InSource>
+      </Wrapper>,
+    );
+    const revoke = await screen.findByRole("button", { name: /^Revoke / });
+    await fireEvent.press(revoke);
+    expect(call).toHaveBeenCalledWith("session-revoke", { params: { id: "s1" } });
+    await waitFor(() => expect(shell.toast).toHaveBeenCalledWith(expect.stringContaining("can't read anything now")));
+  });
 });

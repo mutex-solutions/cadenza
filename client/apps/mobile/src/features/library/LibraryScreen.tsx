@@ -24,6 +24,7 @@ import { ShareRequestRow } from "./ShareRequestRow";
 import { useGroupByPref } from "./useGroupByPref";
 import { useLibraryView } from "./useLibraryView";
 import { useShareRequests } from "./useShareRequests";
+import { ManageSheets, type Managed } from "./ManageSheets";
 
 /** What the library asks of the screen around it. */
 export interface LibraryScreenProps {
@@ -56,6 +57,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
   const setFilter = useCallback((f: LibraryFilter) => void sources.library.setFilter(f), [sources.library]);
   const view = useLibraryView(state, groupBy, setFilter);
   const shares = useShareRequests();
+  const [managed, setManaged] = useState<Managed | null>(null);
   const [shareOpen, setShareOpen] = useState<{ sourceId: string; item: SharedItem; sourceName: string } | null>(null);
 
   const renderRow = useCallback(
@@ -86,6 +88,8 @@ export function LibraryScreen(props: LibraryScreenProps) {
     copyLink: (it) => props.menu.copyLink(src, it.id),
     access: (it) => props.menu.access(src, it.id),
     share: props.menu.share ? (it) => props.menu.share?.(src, it.id, it.title) : undefined,
+    rename: (it) => setManaged({ source: src, item: it, action: "rename" }),
+    remove: (it) => setManaged({ source: src, item: it, action: "delete" }),
     star: (it, on) => {
       if (it.author !== "shared" && !it.shared_url) void sources.library.star(src, it.id, on);
     },
@@ -180,6 +184,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
       />
       <GroupSheet visible={sheet === "group"} value={groupBy} onPick={setGroupBy} onClose={() => setSheet(null)} />
       <RowMenuSheet item={menuItem?.item ?? null} actions={actions} onClose={() => setMenuItem(null)} />
+      <ManageSheets target={managed} onClose={() => setManaged(null)} />
       <Sheet visible={shareOpen !== null} title={S.sharing.request} onClose={() => setShareOpen(null)} testID="share-request-sheet">
         {shareOpen ? (
           <ShareRequestCard
