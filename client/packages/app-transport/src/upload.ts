@@ -2,6 +2,42 @@ import type { FileRef, Upload } from "./api.gen.ts";
 import { ApiError, type Client } from "./client.ts";
 import { sha256 } from "./sha256.ts";
 
+const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+/**
+ * Bytes from base64 text, without atob (not on every JavaScript engine).
+ * @internal Exported for its tests.
+ */
+export function base64Bytes(b64: string): Uint8Array {
+  const clean = b64.replace(/[^A-Za-z0-9+/]/g, "");
+  const out = new Uint8Array(Math.floor((clean.length * 3) / 4));
+  let o = 0;
+  for (let i = 0; i < clean.length; i += 4) {
+    const n = [0, 1, 2, 3].map((k) => B64.indexOf(clean[i + k] ?? "A"));
+    const v = ((n[0] ?? 0) << 18) | ((n[1] ?? 0) << 12) | ((n[2] ?? 0) << 6) | (n[3] ?? 0);
+    if (o < out.length) out[o++] = (v >> 16) & 255;
+    if (o < out.length) out[o++] = (v >> 8) & 255;
+    if (o < out.length) out[o++] = v & 255;
+  }
+  return out;
+}
+
+/**
+ * A Blob's bytes. React Native's Blob has no arrayBuffer(), so there it is
+ * read as a data: URL and decoded.
+ * @internal Exported for its tests.
+ */
+export async function blobBytes(blob: Blob): Promise<ArrayBuffer> {
+  if (typeof blob.arrayBuffer === "function") return blob.arrayBuffer();
+  const url = await new Promise<string>((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result));
+    r.onerror = () => reject(new Error("The file couldn't be read."));
+    r.readAsDataURL(blob);
+  });
+  return base64Bytes(url.slice(url.indexOf(",") + 1)).buffer as ArrayBuffer;
+}
+
 /**
  * Lowercase hex SHA-256 of some bytes, using the platform's SubtleCrypto when
  * it has one and plain JavaScript when it doesn't (plain-HTTP pages, some phones).
@@ -12,7 +48,7 @@ export async function sha256Hex(
   subtle: Pick<SubtleCrypto, "digest"> | null = globalThis.crypto?.subtle ?? null,
 ): Promise<string> {
   let buf: ArrayBuffer;
-  if (data instanceof Blob) buf = await data.arrayBuffer();
+  if (data instanceof Blob) buf = await blobBytes(data);
   else if (data instanceof Uint8Array) buf = data.slice().buffer as ArrayBuffer;
   else buf = data;
   const digest = subtle ? await subtle.digest("SHA-256", buf) : sha256(new Uint8Array(buf));

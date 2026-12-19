@@ -5,6 +5,12 @@ import { OptionCard } from "../../ui/OptionCard";
 import { Sheet } from "../../ui/Sheet";
 
 /**
+ * How long the sheet takes to slide away before a system picker can open.
+ * @internal Exported for its tests.
+ */
+export const SHEET_GONE_MS = 450;
+
+/**
  * + on the library (the mock's Add): a new canvas, a photo or video from the
  * camera or the photo library, files from the system picker, or a link
  * someone sent you. Upload is always offered.
@@ -20,9 +26,10 @@ export function CreateSheet(props: {
   onOpenFile?: () => void;
 }) {
   const { colors } = useTheme();
+  // iOS won't present a picker while this sheet is still sliding away: start the action once it has gone.
   const run = (f: () => void) => () => {
     props.onClose();
-    f();
+    setTimeout(f, SHEET_GONE_MS);
   };
   return (
     <Sheet visible={props.visible} title="Add" onClose={props.onClose} testID="create-sheet">
