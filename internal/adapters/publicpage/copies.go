@@ -78,7 +78,7 @@ func (p *Pages) personCopy(r *http.Request) (*sharing.Copy, error) {
 
 // viewer is the account signed in with the web session cookie.
 func (p *Pages) viewer(ctx context.Context, r *http.Request) (kernel.OwnerID, error) {
-	ck, err := r.Cookie(p.d.Cookie)
+	ck, err := r.Cookie(p.sessionCookieName())
 	if err != nil || ck.Value == "" {
 		return "", kernel.Unauthorized("not signed in")
 	}

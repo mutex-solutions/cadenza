@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -177,11 +178,9 @@ func (a *API) wrap(e spec.Endpoint, h handler) http.Handler {
 			writeErr(w, a.d.Log, kernel.Invalid("send the body as JSON").WithFix("set Content-Type: application/json"))
 			return
 		}
-		if e.Auth == spec.AuthNone && r.Method == http.MethodPost {
-			if err := a.limiter.check(ipkey.Key(clientIP(r, a.d.TrustedProxies))+e.Name, attemptsPerMinute(e.Name)); err != nil {
-				writeErr(w, a.d.Log, err)
-				return
-			}
+		if err := a.publicLimit(e, r); err != nil {
+			writeErr(w, a.d.Log, err)
+			return
 		}
 		if err := a.checkOrigin(r); err != nil {
 			writeErr(w, a.d.Log, err)
@@ -190,6 +189,9 @@ func (a *API) wrap(e spec.Endpoint, h handler) http.Handler {
 		p, err := a.authenticate(r, e.Auth)
 		if err == nil {
 			err = checkPersonGuard(e.Guard, p)
+		}
+		if err == nil {
+			err = a.agentLimit(e, r, p)
 		}
 		if err != nil {
 			writeErr(w, a.d.Log, err)
@@ -210,6 +212,28 @@ func (a *API) wrap(e spec.Endpoint, h handler) http.Handler {
 // Polling a pairing needs the pairing's random secret, so guessing is not a
 // concern; it only has to allow `cadenza login` checking every 2 s while the
 // owner approves, with room for several machines behind one address.
+// publicLimit counts a call that needs no credentials against its address's
+// minute, for every change (sign-in, pairing, reports).
+func (a *API) publicLimit(e spec.Endpoint, r *http.Request) error {
+	if e.Auth != spec.AuthNone || r.Method != http.MethodPost {
+		return nil
+	}
+	return a.limiter.check(ipkey.Key(clientIP(r, a.d.TrustedProxies))+e.Name, attemptsPerMinute(e.Name))
+}
+
+// agentLimit counts an agent session's write against its minute: an agent
+// stuck in a loop must not fill the library.
+func (a *API) agentLimit(e spec.Endpoint, r *http.Request, p *accessdomain.Principal) error {
+	if !e.Agent || r.Method != http.MethodPost || p.Role != accessdomain.RoleSession {
+		return nil
+	}
+	return a.limiter.check("agent-writes#"+p.SessionID, agentWritesPerMinute)
+}
+
+// agentWritesPerMinute is how many posts, questions and other writes one
+// agent session may make a minute: far more than any agent at work needs.
+const agentWritesPerMinute = 600
+
 func attemptsPerMinute(endpoint string) int {
 	switch endpoint {
 	case "pair-poll", "trusted-device-poll":
@@ -273,21 +297,32 @@ func bearer(r *http.Request) string {
 	return ""
 }
 
-// decode reads a JSON body into v.
+// decode reads a JSON body into v. Text with a NUL character is refused:
+// no store can hold it.
 func decode(r *http.Request, v any) error {
-	body := http.MaxBytesReader(nil, r.Body, maxBody)
-	dec := json.NewDecoder(body)
-	if err := dec.Decode(v); err != nil {
-		var mbe *http.MaxBytesError
-		if errors.As(err, &mbe) {
-			return kernel.Invalid("the request body is larger than 1 MB").WithFix("send files by upload, not inside JSON")
-		}
+	raw, err := io.ReadAll(http.MaxBytesReader(nil, r.Body, maxBody))
+	var mbe *http.MaxBytesError
+	if errors.As(err, &mbe) {
+		return kernel.Invalid("the request body is larger than 1 MB").WithFix("send files by upload, not inside JSON")
+	}
+	if err != nil {
+		return kernel.Invalid("the request body could not be read: %v", err)
+	}
+	if kernel.JSONHasNUL(raw) {
+		return errNUL()
+	}
+	if err := json.NewDecoder(bytes.NewReader(raw)).Decode(v); err != nil {
 		if errors.Is(err, io.EOF) {
 			return kernel.Invalid("the request body is empty")
 		}
 		return kernel.Invalid("the request body is not valid JSON: %v", err)
 	}
 	return nil
+}
+
+// errNUL refuses text with a NUL character in it.
+func errNUL() error {
+	return kernel.Invalid("the request contains a NUL character").WithFix("remove the NUL characters (\\u0000) from the text")
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) error {

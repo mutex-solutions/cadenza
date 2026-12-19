@@ -22,3 +22,20 @@ func TestCheckText(t *testing.T) {
 		}
 	}
 }
+
+func TestJSONHasNUL(t *testing.T) {
+	for raw, want := range map[string]bool{
+		`{"a":"b"}`:         false,
+		`{"a":"\u0000"}`:    true,
+		`{"a":"x\\u0000"}`:  false, // an escaped backslash, then text
+		`{"a":"x\\\u0000"}`: true,
+		"{\"a\":\"\x00\"}":  true,
+		`{"a":"\u00001"}`:   true,
+		`{"a":"\u0001"}`:    false,
+		`\`:                 false,
+	} {
+		if got := JSONHasNUL([]byte(raw)); got != want {
+			t.Errorf("JSONHasNUL(%q) = %v, want %v", raw, got, want)
+		}
+	}
+}

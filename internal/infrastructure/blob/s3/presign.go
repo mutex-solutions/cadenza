@@ -111,7 +111,7 @@ func (s *Store) PresignGet(ctx context.Context, sha256, ct, name string, ttl tim
 	in := &s3.GetObjectInput{
 		Bucket:                     aws.String(s.bucket),
 		Key:                        aws.String(media.ObjectKey(sha256)),
-		ResponseContentType:        aws.String(contentType(ct)),
+		ResponseContentType:        aws.String(servedType(ct)),
 		ResponseContentDisposition: aws.String(disposition(ct, name)),
 	}
 	req, err := s.presign.PresignGetObject(ctx, in, s3.WithPresignExpires(ttl))

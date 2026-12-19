@@ -136,7 +136,8 @@ func (c *inviteClaim) post(origin, csrf string) *httptest.ResponseRecorder {
 	r := httptest.NewRequest("POST", "https://cadenza.test/invites/claim", strings.NewReader(form.Encode()))
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	r.Header.Set("Origin", origin)
-	r.AddCookie(&http.Cookie{Name: "cadenza_session", Value: c.danToken, Secure: true, HttpOnly: true,
+	// Over HTTPS the API sets the session as __Host-cadenza_session.
+	r.AddCookie(&http.Cookie{Name: "__Host-cadenza_session", Value: c.danToken, Secure: true, HttpOnly: true,
 		SameSite: http.SameSiteLaxMode, Path: "/"})
 	for _, ck := range c.cookies {
 		r.AddCookie(ck)

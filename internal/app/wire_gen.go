@@ -209,6 +209,7 @@ func initialize(ctx context.Context, cfg Config, version Version, log *slog.Logg
 		MCP:       mcp,
 		Version:   version,
 		Discovery: announcer,
+		Mailer:    mailer,
 	}
 	server := assemble(appParts)
 	return server, func() {

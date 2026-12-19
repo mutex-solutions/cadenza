@@ -202,3 +202,21 @@ func TestCloudAgentAskRetryOnlyWhileOpen(t *testing.T) {
 		t.Fatalf("a retry of the new ask must return it: %s", out)
 	}
 }
+
+// Text with a NUL character is refused before any tool runs (S-3).
+func TestRefusesNUL(t *testing.T) {
+	_, srv, sk := setup(t)
+	body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"ask","arguments":{"text":"a\u0000b"}}}`
+	req, _ := http.NewRequest("POST", srv.URL, strings.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+sk)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusBadRequest {
+		t.Fatalf("a NUL in a question: %d", res.StatusCode)
+	}
+}

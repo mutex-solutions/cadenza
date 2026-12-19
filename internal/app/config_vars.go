@@ -115,9 +115,13 @@ var EnvVars = []EnvVar{
 			"`CADENZA_TURNSTILE_SECRET`, the web app's public forms (asking for a sign-in code, owner setup, reporting " +
 			"content, accepting an invite) need Turnstile's check that a person sent them. Never the API's signed-in calls, " +
 			"agents, the CLI, MCP or the phone app, which has stricter limits instead. Off in Local mode. When Cloudflare " +
-			"can't be reached, those forms are refused with a retryable error."},
+			"can't be reached, those forms are refused with a retryable error. With the web app on its own origin " +
+			"(`CADENZA_WEB_URL`), give the web image (`cadenza-web`) or the Pages build the same site key too, or its " +
+			"security policy blocks the widget."},
 	{Name: "CADENZA_TURNSTILE_SECRET", Shown: "empty: no Turnstile", Mode: InPublicMode, Group: GroupAccounts,
-		About: "Optional. The Turnstile widget's secret key; required with `CADENZA_TURNSTILE_SITE_KEY`."},
+		About: "Optional. The Turnstile widget's secret key; required with `CADENZA_TURNSTILE_SITE_KEY`. Cloudflare's " +
+			"test keys (secret `1x0000000000000000000000000000000AA`) work for staging: their answers carry no hostname or " +
+			"action, so only success is checked, and the server logs a warning that the check proves nothing."},
 	{Name: "CADENZA_QUOTA_ARTIFACTS", Default: "0", Shown: "`0`: no limit", Mode: InPublicMode, Group: GroupAccounts,
 		About: "The default number of artifacts per account. Admins can change it for one account."},
 	{Name: "CADENZA_QUOTA_MB", Default: "0", Shown: "`0`: no limit", Mode: InPublicMode, Group: GroupAccounts,

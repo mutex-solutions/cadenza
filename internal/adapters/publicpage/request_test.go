@@ -28,6 +28,13 @@ type requestPage struct {
 
 func newRequestPage(t *testing.T) *requestPage {
 	t.Helper()
+	return newRequestPageOver(t, false)
+}
+
+// newRequestPageOver is newRequestPage on a server whose cookies are Secure
+// (HTTPS) when secure: the browser then holds __Host-cadenza_session.
+func newRequestPageOver(t *testing.T, secure bool) *requestPage {
+	t.Helper()
 	e := testkit.New(t)
 	ctx := context.Background()
 	ana, _ := e.Public(t)
@@ -48,11 +55,15 @@ func newRequestPage(t *testing.T) *requestPage {
 	}
 	_, slug, _ := strings.Cut(sent.Link, "/s/")
 	pages := New(Deps{Sharing: e.Sharing, Access: e.Access, Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
-		Cookie: "cadenza_session", AppURL: "https://app.cadenza.test/"})
+		Cookie: "cadenza_session", AppURL: "https://app.cadenza.test/", SecureCookies: secure})
+	name := "cadenza_session"
+	if secure {
+		name = "__Host-cadenza_session"
+	}
 	rp.open = func(token string) (int, string) {
 		r := httptest.NewRequest("GET", "https://cadenza.test/s/"+slug, nil)
 		if token != "" {
-			r.AddCookie(&http.Cookie{Name: "cadenza_session", Value: token, Secure: true, HttpOnly: true,
+			r.AddCookie(&http.Cookie{Name: name, Value: token, Secure: true, HttpOnly: true,
 				SameSite: http.SameSiteLaxMode, Path: "/"})
 		}
 		w := httptest.NewRecorder()
@@ -116,5 +127,17 @@ func TestSenderAndArticle(t *testing.T) {
 		if got := article(kind); got != want {
 			t.Errorf("%q: %q, want %q", kind, got, want)
 		}
+	}
+}
+
+// Over HTTPS the session cookie is __Host-cadenza_session, as the API sets
+// it: the /s/ page reads that name, and never the unprefixed one.
+func TestPersonPageOverHTTPS(t *testing.T) {
+	rp := newRequestPageOver(t, true)
+	if code, body := rp.open(rp.baoToken); code != http.StatusOK || !strings.Contains(body, "Waiting for you to accept") {
+		t.Fatalf("signed in over HTTPS: %d %s", code, body)
+	}
+	if code, _ := rp.open(""); code != http.StatusUnauthorized {
+		t.Fatalf("signed out: %d", code)
 	}
 }

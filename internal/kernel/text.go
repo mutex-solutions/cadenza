@@ -27,3 +27,25 @@ func CheckText(field, v string, limit int) error {
 	}
 	return nil
 }
+
+// JSONHasNUL reports whether a JSON document carries a NUL character: a raw
+// NUL byte or a \u0000 escape (not an escaped backslash followed by
+// "u0000"). No store can hold one in text, so requests with one are refused.
+func JSONHasNUL(raw []byte) bool {
+	for i := 0; i < len(raw); i++ {
+		switch raw[i] {
+		case 0:
+			return true
+		case '\\':
+			j := i
+			for j < len(raw) && raw[j] == '\\' {
+				j++
+			}
+			if (j-i)%2 == 1 && j+5 <= len(raw) && string(raw[j:j+5]) == "u0000" {
+				return true
+			}
+			i = j - 1
+		}
+	}
+	return false
+}

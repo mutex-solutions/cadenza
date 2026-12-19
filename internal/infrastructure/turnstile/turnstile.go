@@ -116,7 +116,9 @@ func (v *Verifier) Check(ctx context.Context, token, remoteIP, action string) er
 		}
 		return errNotChecked()
 	}
-	if a.Action != action || !slices.ContainsFunc(v.c.Hostnames, func(h string) bool { return strings.EqualFold(h, a.Hostname) }) {
+	// Cloudflare's test secrets answer for a dummy token with no action and
+	// hostname example.com, so their answer can't be checked further.
+	if !TestSecret(v.c.Secret) && (a.Action != action || !slices.ContainsFunc(v.c.Hostnames, func(h string) bool { return strings.EqualFold(h, a.Hostname) })) {
 		return errNotChecked()
 	}
 	// Cloudflare may accept a token twice when the checks are close
@@ -125,6 +127,16 @@ func (v *Verifier) Check(ctx context.Context, token, remoteIP, action string) er
 		return errNotChecked()
 	}
 	return nil
+}
+
+// TestSecret reports whether secret is one of Cloudflare's test secrets
+// (1x…AA always passes, 2x…AA always fails, 3x…AA reports a spent token),
+// meant for staging: the server logs a warning when it uses one.
+func TestSecret(secret string) bool {
+	if len(secret) != 35 || secret[1] != 'x' || !strings.HasSuffix(secret, "AA") {
+		return false
+	}
+	return strings.Trim(secret[2:33], "0") == "" && strings.ContainsRune("123", rune(secret[0]))
 }
 
 func errNotChecked() error {
