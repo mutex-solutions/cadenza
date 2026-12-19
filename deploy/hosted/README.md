@@ -166,7 +166,7 @@ setting.
    password. Then add a passkey for a faster sign-in, or choose **Not now**; the owner can always sign in again
    with a code emailed to the address. Any other address gets the same answer and no email, so the page never
    says which address is the owner's. The code works once, only with the page that asked, and five wrong codes
-   end it. Confirm Public mode (`CADENZA_MODE=public` locks it). Once the owner exists, the variable has no effect.
+   end it; ten wrong codes for the address lock codes (not the link) for an hour, then a day. Confirm Public mode (`CADENZA_MODE=public` locks it). Once the owner exists, the variable has no effect.
 7. **Monitoring.** Put `monitoring/` on the monitoring host with the metrics token in
    `/etc/prometheus/cadenza-metrics-token`; route Alertmanager to the pager. Point the status page's checks at
    `https://cadenza-api.mutex.solutions/healthz` and `https://cadenza.mutex.solutions/`.

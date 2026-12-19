@@ -13,7 +13,10 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 )
 
-const codeOwner = "me@example.com"
+const (
+	codeOwner  = "me@example.com"
+	testAppKey = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+)
 
 // codeBrowser is a browser on a server whose owner verified codeOwner.
 func codeBrowser(t *testing.T) *browserHarness {
@@ -115,7 +118,7 @@ func TestEmailCodeSignsInAnApp(t *testing.T) {
 		t.Cleanup(func() { res.Body.Close() })
 		return res
 	}
-	s, _ := sent(t, post("/v1/auth/email", spec.EmailLinkInput{Email: codeOwner, App: true}))
+	s, _ := sent(t, post("/v1/auth/email", spec.EmailLinkInput{Email: codeOwner, AppKey: testAppKey}))
 	mail := b.SigninMail.Sent()[0].Text
 	if strings.Contains(mail, "#token=") || strings.Contains(mail, "http") && strings.Contains(mail, access.EmailLinkPath) {
 		t.Fatalf("an app's email has a link: %q", mail)
@@ -124,8 +127,8 @@ func TestEmailCodeSignsInAnApp(t *testing.T) {
 	if res := b.do(t, "POST", "/v1/auth/email/code", spec.EmailCodeInput{Attempt: s.Attempt, Code: code}, nil); res.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("an app's code in a browser: %d", res.StatusCode)
 	}
-	s, _ = sent(t, post("/v1/auth/email", spec.EmailLinkInput{Email: codeOwner, App: true}))
-	res := post("/v1/auth/app/token", spec.AppTokenInput{Grant: spec.GrantEmailCode, Attempt: s.Attempt, Code: lastCode(t, b.SigninMail), DeviceName: "Pixel"})
+	s, _ = sent(t, post("/v1/auth/email", spec.EmailLinkInput{Email: codeOwner, AppKey: testAppKey}))
+	res := post("/v1/auth/app/token", spec.AppTokenInput{Grant: spec.GrantEmailCode, Attempt: s.Attempt, Code: lastCode(t, b.SigninMail), DeviceName: "Pixel", AppKey: testAppKey})
 	var out spec.AppTokenOutput
 	if err := json.NewDecoder(res.Body).Decode(&out); err != nil || res.StatusCode != http.StatusOK || out.AccessToken == "" || out.RefreshToken == "" {
 		t.Fatalf("app token: %d %+v %v", res.StatusCode, out, err)

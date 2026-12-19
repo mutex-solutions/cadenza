@@ -122,6 +122,33 @@ describe("first run and login", () => {
     expect(call.body).toEqual({ password: "hunter22" });
   });
 
+  it("keeps a wrong setup code in the form, then finishes with the right one", async () => {
+    const { services, f } = makeServices({
+      "GET /v1/version": () => ({ body: { ...version(true).body, setup_by_email: true } }),
+      "POST /v1/auth/setup/email": () => ({ body: { attempt: "att1", expires: 1, resend_in: 30 } }),
+      "POST /v1/auth/setup": (c) =>
+        (c.body as { email_code: string }).email_code === "123456"
+          ? { body: { token: "t", expires: 1 } }
+          : {
+              status: 401,
+              body: {
+                error: { kind: "unauthorized", message: "that code isn't right: 4 tries left", fix: "check the code in the newest email" },
+              },
+            },
+    });
+    renderWith(<App />, services);
+    fireEvent.change(await screen.findByLabelText("Email"), { target: { value: "owner@example.com" } });
+    fireEvent.click(screen.getByRole("button", { name: "Email me a setup code" }));
+    fireEvent.change(await screen.findByLabelText("Code"), { target: { value: "000000" } });
+    fireEvent.click(screen.getByRole("button", { name: "Finish setup" }));
+    expect(await screen.findByText(/that code isn't right: 4 tries left/)).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Finish setting up" })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Code"), { target: { value: "123456" } });
+    fireEvent.click(screen.getByRole("button", { name: "Finish setup" }));
+    expect(await screen.findByRole("heading", { name: "Add a passkey" })).toBeTruthy();
+    expect(f.of("POST", "/v1/auth/setup")).toHaveLength(2);
+  });
+
   it("on a server locked to its owner's address, sets up by emailed code with the terms, without a password", async () => {
     const legal = { terms_url: "https://example.com/terms", terms_version: "2026-12" };
     const { services, f } = makeServices({

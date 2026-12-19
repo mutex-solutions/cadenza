@@ -179,7 +179,7 @@ func mailCode(t *testing.T, m *testkit.Mail) string {
 
 // emailLink asks for a browser's sign-in email.
 func emailLink(sg *access.Signin, c access.Client, addr string) error {
-	_, err := sg.EmailLink(ctx, c, addr, false)
+	_, err := sg.EmailLink(ctx, c, addr, "")
 	return err
 }
 

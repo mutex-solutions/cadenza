@@ -129,6 +129,7 @@ export interface AppTokenInput {
   grant: string;
   code?: string;
   attempt?: string;
+  app_key?: string;
   verifier?: string;
   refresh_token?: string;
   device_name?: string;
@@ -403,7 +404,7 @@ export interface EmailLinkFinishInput {
 
 export interface EmailLinkInput {
   email: string;
-  app?: boolean;
+  app_key?: string;
 }
 
 export interface EmailVerifyInput {
@@ -1297,6 +1298,7 @@ export interface SigninDeviceList {
 export interface SigninMethods {
   passkey: boolean;
   email_link: boolean;
+  email_code?: boolean;
   password: boolean;
   sso?: SSOButton;
   sso_only?: boolean;

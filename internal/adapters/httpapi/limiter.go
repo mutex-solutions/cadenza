@@ -7,6 +7,9 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
+// limitWindow is the window every limit here counts in.
+const limitWindow = time.Minute
+
 // limiter is a fixed-window counter per key, for unauthenticated calls
 // (login, setup, pairing). One process, one owner: memory is enough.
 type limiter struct {
@@ -24,30 +27,30 @@ func newLimiter(c kernel.Clock) *limiter { return &limiter{clock: c, counts: map
 
 // under reports whether key has room for one more this window, without
 // counting a try. Pair with allow when the try fails.
-func (l *limiter) under(key string, limit int, per time.Duration) bool {
+func (l *limiter) under(key string, limit int) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := l.clock.Now()
 	w := l.counts[key]
-	if now.Sub(w.start) >= per {
+	if now.Sub(w.start) >= limitWindow {
 		return true
 	}
 	return w.n < limit
 }
 
-func (l *limiter) allow(key string, limit int, per time.Duration) bool {
+func (l *limiter) allow(key string, limit int) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := l.clock.Now()
 	w := l.counts[key]
-	if now.Sub(w.start) >= per {
+	if now.Sub(w.start) >= limitWindow {
 		w = window{start: now}
 	}
 	w.n++
 	l.counts[key] = w
 	if len(l.counts) > 10000 { // keep memory bounded
 		for k, v := range l.counts {
-			if now.Sub(v.start) >= per {
+			if now.Sub(v.start) >= limitWindow {
 				delete(l.counts, k)
 			}
 		}

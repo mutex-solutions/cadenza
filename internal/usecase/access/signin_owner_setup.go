@@ -44,20 +44,13 @@ func (s *Signin) SetupEmailLink(ctx context.Context, c Client, email string) (Em
 	if c.Binding == "" {
 		return EmailCodeSent{}, kernel.Invalid("this browser has no sign-in cookie").WithFix("allow cookies for this site and try again")
 	}
-	if s.tries.over("setup:"+addr, emailsPerWindow) {
-		return EmailCodeSent{}, errSlowDown()
-	}
-	s.tries.add("setup:" + addr)
-	deliver := addr == s.d.OwnerEmail
-	is, err := s.issueEmailCode(ctx, c, emailAttempt{purpose: CodeOwnerSetup, email: addr, binding: c.Binding, deliver: deliver})
-	if err != nil {
-		return EmailCodeSent{}, err
-	}
-	// The address rides in the fragment, which never reaches a server, so
-	// the page the link opens can say where future sign-in emails will go.
-	link := s.d.WebURL + SetupEmailPath + "#token=" + is.link + "&email=" + url.QueryEscape(addr)
-	m := Mail{To: addr, Subject: "Your code to set up Cadenza", Text: setupCodeText(is.code, link, s.d.WebURL, c)}
-	return is.sent, s.mail(ctx, m, deliver)
+	a := emailAttempt{purpose: CodeOwnerSetup, email: addr, bindingHash: bindingHash(c.Binding), deliver: addr == s.d.OwnerEmail}
+	return s.sendEmailCode(ctx, c, a, func(is issuedCode) Mail {
+		// The address rides in the fragment, which never reaches a server, so
+		// the page the link opens can say where future sign-in emails will go.
+		link := s.d.WebURL + SetupEmailPath + "#token=" + is.link + "&email=" + url.QueryEscape(addr)
+		return Mail{To: addr, Subject: "Your code to set up Cadenza", Text: setupCodeText(is.code, link, s.d.WebURL, c)}
+	})
 }
 
 // TakeSetupEmail uses up a setup link's token in the browser that asked for
@@ -86,7 +79,7 @@ func (s *Signin) TakeSetupCode(ctx context.Context, c Client, attempt, code stri
 	if err := s.setupEmailNeeded(attempt); err != nil {
 		return "", err
 	}
-	row, err := s.checkEmailCode(ctx, c, CodeOwnerSetup, attempt, code, false)
+	row, err := s.checkEmailCode(ctx, c, CodeOwnerSetup, attempt, code, "")
 	if err != nil {
 		return "", err
 	}

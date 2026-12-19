@@ -73,7 +73,7 @@ func (a *API) setupByEmail(w http.ResponseWriter, r *http.Request, in spec.Setup
 	if in.EmailToken != "" {
 		email, err = a.d.Signin.TakeSetupEmail(r.Context(), a.client(w, r, false), in.EmailToken)
 	} else {
-		err = a.withCodeLimit(r, func(ctx context.Context) error {
+		err = a.withCodeLimit(r, codesPerMinute, func(ctx context.Context) error {
 			var err error
 			email, err = a.d.Signin.TakeSetupCode(ctx, a.client(w, r, false), in.Attempt, in.EmailCode)
 			return err

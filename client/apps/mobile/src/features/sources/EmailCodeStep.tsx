@@ -39,7 +39,8 @@ export function EmailCodeStep(props: {
   host: string;
   busy: boolean;
   error?: string;
-  onSend: (email: string) => Promise<CodeSent>;
+  /** Resolves null when the code step can't go on (the screen moves elsewhere). */
+  onSend: (email: string) => Promise<CodeSent | null>;
   onSubmit: (attempt: string, code: string) => void;
   onBack: () => void;
 }) {
@@ -56,6 +57,7 @@ export function EmailCodeStep(props: {
     setSending(true);
     try {
       const out = await props.onSend(email.trim());
+      if (!out) return;
       setSent({ ...out, resendAt: Date.now() + out.resendIn * 1000 });
       setCode("");
     } catch (err) {

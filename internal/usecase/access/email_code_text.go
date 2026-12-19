@@ -19,8 +19,8 @@ func codeEmailText(purpose, server, code, link string, c Client) string {
 	if link != "" {
 		fmt.Fprintf(&b, "Or, on the computer where you asked, open this link in the same browser:\n\n%s\n\n", link)
 	}
-	fmt.Fprintf(&b, "This was asked for from %s (%s). If it wasn't you, ignore this email: "+
-		"nobody can use the code without the screen that asked for it, and nothing changes.\n",
+	b.WriteString("Never give this code to anyone. Cadenza will never ask you for it.\n\n")
+	fmt.Fprintf(&b, "This was asked for from %s (%s). If it wasn't you, ignore this email: nothing changes.\n",
 		accessdomain.DeviceName(c.UserAgent), c.IP)
 	return b.String()
 }

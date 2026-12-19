@@ -202,6 +202,7 @@ func SigninMethodsToSpec(v access.SigninMethods) spec.SigninMethods {
 	return spec.SigninMethods{
 		Passkey:   v.Passkey,
 		EmailLink: v.EmailLink,
+		EmailCode: v.EmailCode,
 		Password:  v.Password,
 		SSO:       mapPtr(v.SSO, SSOButtonToSpec),
 		SSOOnly:   v.SSOOnly,

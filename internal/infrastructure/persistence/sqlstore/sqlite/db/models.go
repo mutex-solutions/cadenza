@@ -192,6 +192,17 @@ type EmailCode struct {
 	UsedAt      sql.NullInt64
 }
 
+type EmailCodeGuard struct {
+	Email       string
+	Purpose     string
+	Sent        int64
+	SentSince   int64
+	Failures    int64
+	FailedSince int64
+	Lockouts    int64
+	LockedUntil int64
+}
+
 type Event struct {
 	Seq       int64
 	OwnerID   string

@@ -86,6 +86,7 @@ export const S = {
     code: "Code",
     codeNote: "It works once, for 10 minutes. No email? Check the address and your spam folder.",
     otherEmail: "Use a different email",
+    noEmailCode: "This server can't send a code to the app. Continue to sign in in the browser.",
     linkNote: (host: string) => `A link asked to open ${host}. Check it's a server you trust, then press Continue.`,
     tryAgain: "Try again",
     passkeyToo: "This account also needs its passkey. Continue in the browser to sign in with it.",
