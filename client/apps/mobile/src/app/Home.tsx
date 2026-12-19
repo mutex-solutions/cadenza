@@ -14,7 +14,8 @@ import { OpenLinkSheet } from "../features/links/OpenLinkSheet";
 import { UploadSheet, type PendingUpload } from "../features/upload/UploadSheet";
 import { sidebarFor } from "../lib/fold";
 import { errorText } from "../context";
-import { pickFiles, takePhoto } from "../native/files";
+import { pickFiles } from "../native/files";
+import { pickMedia } from "../native/photos";
 import { useTheme } from "../theme";
 import { EdgeSwipe, useWideSwipe } from "../ui/EdgeSwipe";
 import { AppBar } from "./AppBar";
@@ -53,6 +54,11 @@ export function Home(props: {
       (e: unknown) => toast(errorText(e)),
     );
   };
+  const addMedia = (from: "camera" | "library") =>
+    void pickMedia(from).then(
+      (m) => (m.files.length || m.photos.length) && props.setUpload(m),
+      (e: Error) => toast(e.message),
+    );
   const library = (sidebar: boolean) => (
     <LibraryScreen
       sidebar={sidebar}
@@ -105,12 +111,8 @@ export function Home(props: {
       <CreateSheet
         visible={sheet === "create"}
         onClose={() => setSheet(null)}
-        onCamera={() =>
-          void takePhoto().then(
-            (photos) => photos.length && props.setUpload({ files: [], photos }),
-            (e: Error) => toast(e.message),
-          )
-        }
+        onCamera={() => addMedia("camera")}
+        onLibrary={() => addMedia("library")}
         onFiles={() =>
           void pickFiles().then(
             (files) => files.length && props.setUpload({ files }),
