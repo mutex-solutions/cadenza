@@ -8,7 +8,7 @@ import { useKeys, type KeyHandlers } from "../../app/keys.tsx";
 import { Link, navigate, PathBase, useSearch } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
 import { OpenInCadenza } from "../links/OpenInCadenza.tsx";
-import { ArtifactBody } from "./ArtifactBody.tsx";
+import { ArtifactBody, RoundTabs } from "./ArtifactBody.tsx";
 import { ArtifactDialogs } from "./ArtifactDialogs.tsx";
 import { ArtifactHeader } from "./ArtifactHeader.tsx";
 import { copyText } from "../../app/clipboard.ts";
@@ -147,13 +147,16 @@ export default function ArtifactPage({ id }: { id: string }) {
     return error ? (
       <div className="cz-col">
         {error instanceof ApiError && error.kind === "not_found" ? (
-          <p className="error" role="alert">
-            Artifact not found
-          </p>
+          <div className="cz-gone" role="alert">
+            <b>That artifact isn't here (any more)</b>
+            <span>It was deleted, or it isn't shared with you.</span>
+          </div>
         ) : (
           <ErrorText error={error} />
         )}
-        <Link to="/">Back to the library</Link>
+        <Link to="/" className="btn cz-gone-back">
+          Back to the library
+        </Link>
       </div>
     ) : (
       <p className="cz-muted cz-col">Loading…</p>
@@ -202,6 +205,7 @@ export default function ArtifactPage({ id }: { id: string }) {
           </div>
         )}
         <OpenInCadenza origin={source?.url} path={artifactPath(id)} />
+        <RoundTabs posts={view.posts} round={round} onRound={setRound} />
         <RequestCards view={view} access={access} agent={agent} keys={!dialog} notify={notify} />
         <ArtifactBody posts={view.posts} replies={view.replies} round={round} onRound={setRound} keys={!dialog} />
       </div>

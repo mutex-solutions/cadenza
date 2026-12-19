@@ -37,25 +37,33 @@ export function ArtifactBody({
         }
       : {},
   );
-  const tabs = useRef<HTMLDivElement>(null);
-  // With many rounds the strip scrolls sideways; keep the chosen one in view.
-  useEffect(() => {
-    tabs.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-  }, [round, posts.length]);
   const post = posts[round];
   if (!post) return <p className="cz-muted">Nothing here yet.</p>;
   return (
     <div className="cz-body">
-      {posts.length > 1 && (
-        <div className="cz-rounds" role="tablist" aria-label="Rounds" ref={tabs}>
-          {posts.map((p, i) => (
-            <button key={p.id} type="button" role="tab" aria-selected={i === round} onClick={() => onRound(i)}>
-              Round {p.seq}
-            </button>
-          ))}
-        </div>
-      )}
       <PostCard key={post.id} post={post} replies={replies.filter((r) => r.post === post.id && !r.question)} onViewer={noViewer} />
+    </div>
+  );
+}
+
+/**
+ * The Round tabs, above the question and the body (U-22): the latest first
+ * chosen. With many rounds the strip scrolls sideways and keeps the chosen
+ * one in view.
+ */
+export function RoundTabs({ posts, round, onRound }: { posts: PostView[]; round: number; onRound: (i: number) => void }) {
+  const tabs = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    tabs.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [round, posts.length]);
+  if (posts.length < 2) return null;
+  return (
+    <div className="cz-rounds" role="tablist" aria-label="Rounds" ref={tabs}>
+      {posts.map((p, i) => (
+        <button key={p.id} type="button" role="tab" aria-selected={i === round} onClick={() => onRound(i)}>
+          Round {p.seq}
+        </button>
+      ))}
     </div>
   );
 }

@@ -113,7 +113,7 @@ describe("reading an artifact", () => {
     key("s");
     const dialog = await screen.findByRole("dialog", { name: "Share" });
     expect(within(dialog).getByText("Sharing version 1 of 2")).toBeTruthy();
-    expect((within(dialog).getByRole("checkbox", { name: /Keep in sync/ }) as HTMLInputElement).disabled).toBe(true);
+    expect((within(dialog).getByRole("switch", { name: /Keep in sync/ }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(await within(dialog).findByRole("button", { name: "Publish a copy" }));
     await waitFor(() => expect(f.of("POST", "/v1/artifacts/t1/copies")[0]?.body).toMatchObject({ host_id: "h1", version: 1 }));
   });
@@ -122,7 +122,7 @@ describe("reading an artifact", () => {
     openArtifact(undefined, {
       "GET /v1/threads/t1": () => ({ status: 404, body: { error: { kind: "not_found", message: "no such artifact" } } }),
     });
-    expect(await screen.findByText("Artifact not found")).toBeTruthy();
+    expect(await screen.findByText("That artifact isn't here (any more)")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Back to the library" })).toBeTruthy();
   });
 

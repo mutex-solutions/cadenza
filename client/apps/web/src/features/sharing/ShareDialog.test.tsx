@@ -25,6 +25,6 @@ describe("ShareDialog", () => {
     renderWith(<ShareDialog id="t_1" title="Plan" link="https://c.test/a/t_1" version={1} latest={2} onClose={() => {}} />, services);
     expect(screen.getByText("Sharing version 1 of 2")).toBeTruthy();
     expect(await screen.findByRole("button", { name: "Publish a copy" })).toBeTruthy();
-    expect((screen.getByRole("checkbox", { name: /Keep in sync/ }) as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByRole("switch", { name: /Keep in sync/ }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

@@ -423,3 +423,94 @@
 .cz-choice-text {
   font-family: var(--prose);
 }
+
+/* An artifact that isn't there (U-46): the mock's empty pane, then the way back. */
+.cz-gone {
+  display: grid;
+  gap: 0.25rem;
+  margin: 4rem 0 1.25rem;
+  text-align: center;
+  color: var(--muted);
+}
+.cz-gone b {
+  color: var(--ink);
+  font-size: 1.0625rem;
+}
+.cz-gone-back {
+  display: flex;
+  width: fit-content;
+  margin: 0 auto;
+}
+
+/* Share destinations with icon tiles, the link with Copy on one line, Send beside its field (U-41, U-42). */
+.cz-dest {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.875rem 1rem;
+  border: 0;
+  border-radius: 1rem;
+  box-shadow: 0 0 0 1px var(--line);
+}
+.cz-dest-h {
+  display: flex;
+  gap: 0.75rem;
+  align-items: start;
+}
+.cz-dest-h .tx {
+  flex: 1;
+  min-width: 0;
+}
+.cz-dest-h b {
+  display: block;
+  font-size: 1rem;
+  font-weight: 600;
+}
+.cz-dest-h .ico {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 0.625rem;
+  background: var(--sheet);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.cz-link {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.375rem 0.375rem 0.375rem 0.75rem;
+  border-radius: 0.625rem;
+  background: var(--sheet);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.cz-link input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--ink);
+  font-size: 0.7812rem;
+  text-overflow: ellipsis;
+}
+.cz-link button {
+  flex: none;
+  height: 2rem;
+  padding: 0 0.75rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: var(--ink);
+  color: var(--onInk);
+  font: 600 0.8125rem var(--ui);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.cz-send-row {
+  display: flex;
+  gap: 0.5rem;
+}
+.cz-send-row .field {
+  flex: 1;
+  min-width: 0;
+}

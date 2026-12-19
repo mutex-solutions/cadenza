@@ -58,10 +58,10 @@ figcaption{font-size:13px;color:var(--_muted);margin-top:6px}
 .cz-table th{background:var(--_surface);font-weight:600}
 .cz-table tr:last-child td{border-bottom:0}
 .cz-table .cz-num{text-align:right;font-variant-numeric:tabular-nums}
-.cz-metrics{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}
-.cz-metric{border:1px solid var(--_line);border-radius:var(--_r);padding:10px 12px;background:var(--_surface);display:flex;flex-direction:column;gap:2px}
+.cz-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));border:1px solid var(--_line);border-radius:var(--_r);background:var(--_surface);overflow:hidden}
+.cz-metric{padding:14px 12px 14px 14px;box-shadow:-1px 0 0 var(--_line),0 -1px 0 var(--_line);display:flex;flex-direction:column;gap:2px;min-width:0}
 .cz-metric-label{font-size:12px;color:var(--_muted)}
-.cz-metric-value{font-size:22px;font-weight:650;font-variant-numeric:tabular-nums}
+.cz-metric-value{font-size:27px;line-height:34px;font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 .cz-unit{font-size:14px;font-weight:500;color:var(--_muted)}
 .cz-metric-change{font-size:12px;color:var(--_muted);display:flex;gap:6px;flex-wrap:wrap}
 .cz-good .cz-delta{color:var(--_good);font-weight:600}.cz-bad .cz-delta{color:var(--_bad);font-weight:600}

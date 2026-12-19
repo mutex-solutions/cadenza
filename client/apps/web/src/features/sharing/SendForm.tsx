@@ -1,7 +1,7 @@
 /** Share → Send to a person: by @handle or email, here or through a share host. */
 import { useState, type FormEvent } from "react";
 import type { ShareHost } from "@cadenza/app-transport/api";
-import { ErrorText, useAction } from "@cadenza/ui-web";
+import { ErrorText, Icon, Select, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 
 export function SendForm({
@@ -31,32 +31,34 @@ export function SendForm({
   return (
     <form className="cz-dest" onSubmit={submit}>
       <div className="cz-dest-h">
-        <b>Send to a person</b>
-        <small>They get a read-only copy. Someone new gets a request first.</small>
+        <span className="ico" aria-hidden="true">
+          <Icon name="people" size={19} />
+        </span>
+        <span className="tx">
+          <b>Send to a person</b>
+          <small>They get a read-only copy. Someone new gets a request first.</small>
+        </span>
       </div>
-      <input
-        className="cz-field"
-        value={to}
-        onChange={(e) => setTo(e.target.value)}
-        placeholder="@handle or email"
-        aria-label="Email or @handle"
-      />
+      <div className="cz-send-row">
+        <input
+          className="field"
+          value={to}
+          onChange={(e) => setTo(e.target.value)}
+          placeholder="@handle or email"
+          aria-label="Email or @handle"
+        />
+        <button type="submit" className="btn pri" disabled={send.busy || !to.trim()}>
+          Send
+        </button>
+      </div>
       {hosts.length > 0 && (
-        <label>
-          Via{" "}
-          <select className="select" value={hostId} onChange={(e) => setHostId(e.target.value)}>
-            <option value="">This server</option>
-            {hosts.map((h) => (
-              <option key={h.id} value={h.id}>
-                {h.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Select
+          label="Via"
+          value={hostId}
+          onChange={setHostId}
+          options={[{ value: "", label: "This server" }, ...hosts.map((h) => ({ value: h.id, label: h.name }))]}
+        />
       )}
-      <button type="submit" className="cz-btn primary" disabled={send.busy || !to.trim()}>
-        Send
-      </button>
       <ErrorText error={send.error} />
     </form>
   );

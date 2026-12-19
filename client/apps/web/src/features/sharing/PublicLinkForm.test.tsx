@@ -11,7 +11,7 @@ describe("PublicLinkForm", () => {
     const { services, f } = makeServices({ "POST /v1/artifacts/t_1/copies": () => ({ body: sent() }) });
     const done = vi.fn();
     renderWith(<PublicLinkForm id="t_1" hosts={[host()]} onDone={done} />, services);
-    fireEvent.click(screen.getByRole("checkbox", { name: /Keep in sync/ }));
+    fireEvent.click(screen.getByRole("switch", { name: /Keep in sync/ }));
     fireEvent.click(screen.getByRole("button", { name: "Publish a copy" }));
     await waitFor(() => expect(done).toHaveBeenCalled());
     expect(f.of("POST", "/v1/artifacts/t_1/copies")[0]?.body).toEqual({ host_id: "h1", sync: true });
@@ -27,9 +27,9 @@ describe("PublicLinkForm", () => {
     try {
       const { services, f } = makeServices({ "POST /v1/artifacts/t_1/copies": () => ({ body: sent() }) });
       renderWith(<PublicLinkForm id="t_1" hosts={[host()]} version={1} latest={2} onDone={() => {}} />, services);
-      const sync = screen.getByRole("checkbox", { name: /Keep in sync/ }) as HTMLInputElement;
+      const sync = screen.getByRole("switch", { name: /Keep in sync/ }) as HTMLButtonElement;
       expect(sync.disabled).toBe(true);
-      expect(sync.checked).toBe(false);
+      expect(sync.getAttribute("aria-checked")).toBe("false");
       fireEvent.click(screen.getByRole("button", { name: "Publish a copy" }));
       await waitFor(() => expect(f.of("POST", "/v1/artifacts/t_1/copies")[0]?.body).toEqual({ host_id: "h1", sync: false, version: 1 }));
     } finally {
