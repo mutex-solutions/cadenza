@@ -7,8 +7,12 @@ import { LegalLinks } from "../hosted/LegalLinks.tsx";
 
 type Legal = Output<"version">["legal"];
 
-/** First run (set the owner password) or sign in. */
-export function Login({ setup, legal, onDone }: { setup: boolean; legal?: Legal; onDone: () => void }) {
+/**
+ * First run (set the owner password) or sign in. On a server locked to its
+ * owner's address, emailToken is the setup link's token, sent instead of the
+ * setup token.
+ */
+export function Login({ setup, legal, onDone, emailToken }: { setup: boolean; legal?: Legal; onDone: () => void; emailToken?: string }) {
   const { client } = useServices();
   const [password, setPassword] = useState("");
   const [again, setAgain] = useState("");
@@ -19,7 +23,12 @@ export function Login({ setup, legal, onDone }: { setup: boolean; legal?: Legal;
   const action = useAction(async () => {
     if (setup)
       await client.call("setup", {
-        body: { password, accept_terms: accepted ? terms : undefined, setup_token: token.trim() || undefined },
+        body: {
+          password,
+          accept_terms: accepted ? terms : undefined,
+          setup_token: emailToken ? undefined : token.trim() || undefined,
+          email_token: emailToken,
+        },
       });
     else await client.call("login", { body: { password } });
     onDone();
@@ -43,9 +52,11 @@ export function Login({ setup, legal, onDone }: { setup: boolean; legal?: Legal;
       </span>
       <h1>{setup ? "Set your password" : S.signin.title}</h1>
       <p className="muted">
-        {setup
-          ? "This is a new Cadenza server. Choose the password you'll use to sign in. Only you can see what your agents show."
-          : "Enter your Cadenza password."}
+        {emailToken
+          ? "Your email is confirmed. Choose the password you'll use to sign in, then add a passkey when Cadenza asks."
+          : setup
+            ? "This is a new Cadenza server. Choose the password you'll use to sign in. Only you can see what your agents show."
+            : "Enter your Cadenza password."}
       </p>
       <form onSubmit={submit}>
         <div className="field">
@@ -67,7 +78,7 @@ export function Login({ setup, legal, onDone }: { setup: boolean; legal?: Legal;
             <input id="pw2" type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} required />
           </div>
         )}
-        {setup && (
+        {setup && !emailToken && (
           <div className="field">
             <label htmlFor="setup-token">Setup token</label>
             <input id="setup-token" autoComplete="off" spellCheck={false} value={token} onChange={(e) => setToken(e.target.value)} />

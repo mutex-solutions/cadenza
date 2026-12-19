@@ -22,6 +22,9 @@ type Settings struct {
 	// go to (R73).
 	InviteDomains []string
 	SSOAllowHTTP  bool
+	// OwnerEmail locks first-run setup to this address, proven by an emailed
+	// link (CADENZA_OWNER_EMAIL); empty keeps the setup token.
+	OwnerEmail string
 	// ShareHostsLoopback lets share hosts be on this computer with plain
 	// http, for tests and trials; never in production.
 	ShareHostsLoopback bool

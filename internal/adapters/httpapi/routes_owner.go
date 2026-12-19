@@ -18,7 +18,8 @@ func (a *API) version(w http.ResponseWriter, r *http.Request, _ *accessdomain.Pr
 	if a.d.Accounts != nil {
 		mode = a.d.Accounts.Mode()
 	}
-	return ok(w, spec.Version{Server: a.d.Version, API: spec.APIVersion, MinCLIVersion: a.d.MinCLIVersion, MinAppVersion: a.d.MinAppVersion, SetupNeeded: !has, Mode: mode, Legal: a.d.LegalLinks})
+	return ok(w, spec.Version{Server: a.d.Version, API: spec.APIVersion, MinCLIVersion: a.d.MinCLIVersion, MinAppVersion: a.d.MinAppVersion,
+		SetupNeeded: !has, SetupByEmail: !has && a.d.Signin.SetupByEmail(), Mode: mode, Legal: a.d.LegalLinks})
 }
 
 // ownerRoutes are the owner's version, sign-in, threads, answers and events.

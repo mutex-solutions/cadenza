@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 )
 
@@ -16,6 +17,9 @@ type AccountsConfig struct {
 	QuotaItems    int64  // CADENZA_QUOTA_ARTIFACTS: artifacts per account; 0 for no limit
 	QuotaMB       int64  // CADENZA_QUOTA_MB: stored megabytes per account; 0 for no limit
 	InvitesPerDay int    // CADENZA_INVITES_PER_DAY: invites each person may send a day
+	// OwnerEmail is CADENZA_OWNER_EMAIL, normalized: first-run setup makes
+	// only this address the owner, after an emailed link proves it.
+	OwnerEmail string
 }
 
 // loadAccounts reads the accounts settings through get.
@@ -28,6 +32,9 @@ func loadAccounts(get func(string) string) (AccountsConfig, error) {
 		return c, fmt.Errorf("CADENZA_SMTP_URL is set, so CADENZA_SMTP_FROM is required (for example: Cadenza <cadenza@example.com>)")
 	}
 	var err error
+	if c.OwnerEmail, err = ownerEmail(get("CADENZA_OWNER_EMAIL"), c.SMTPURL); err != nil {
+		return c, err
+	}
 	if c.QuotaItems, err = nonNegative(get, "CADENZA_QUOTA_ARTIFACTS"); err != nil {
 		return c, err
 	}
@@ -37,6 +44,22 @@ func loadAccounts(get func(string) string) (AccountsConfig, error) {
 	n, err := nonNegative(get, "CADENZA_INVITES_PER_DAY")
 	c.InvitesPerDay = int(n)
 	return c, err
+}
+
+// ownerEmail reads CADENZA_OWNER_EMAIL: setup by email needs email to send.
+func ownerEmail(v, smtpURL string) (string, error) {
+	if v == "" {
+		return "", nil
+	}
+	addr, err := access.NormalizeEmail(v)
+	if err != nil {
+		return "", fmt.Errorf("CADENZA_OWNER_EMAIL must be one email address such as owner@example.com")
+	}
+	if smtpURL == "" {
+		return "", fmt.Errorf("CADENZA_OWNER_EMAIL is set, so CADENZA_SMTP_URL and CADENZA_SMTP_FROM are required: " +
+			"the owner proves the address with an emailed link")
+	}
+	return addr, nil
 }
 
 func nonNegative(get func(string) string, key string) (int64, error) {

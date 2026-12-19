@@ -122,6 +122,49 @@ describe("first run and login", () => {
     expect(call.body).toEqual({ password: "hunter22" });
   });
 
+  it("on a server locked to its owner's address, asks for the address and says to check the inbox", async () => {
+    const { services, f } = makeServices({
+      "GET /v1/version": () => ({ body: { ...version(true).body, setup_by_email: true } }),
+      "POST /v1/auth/setup/email": (c) =>
+        (c.body as { email: string }).email === "owner@example.com"
+          ? { body: {} }
+          : { status: 403, body: { error: { kind: "forbidden", message: "this address can't set up this server", fix: "" } } },
+    });
+    renderWith(<App />, services);
+    expect(await screen.findByRole("heading", { name: "Set up this server" })).toBeTruthy();
+    expect(screen.queryByLabelText("Setup token")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "someone@example.com" } });
+    fireEvent.click(screen.getByRole("button", { name: "Email me the setup link" }));
+    expect(await screen.findByText(/this address can't set up this server/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "owner@example.com" } });
+    fireEvent.click(screen.getByRole("button", { name: "Email me the setup link" }));
+    expect(await screen.findByText("Check your inbox. We sent a setup link to owner@example.com.")).toBeTruthy();
+    expect(f.of("POST", "/v1/auth/setup/email").map((c) => c.body)).toEqual([
+      { email: "someone@example.com" },
+      { email: "owner@example.com" },
+    ]);
+    expect(f.of("POST", "/v1/auth/setup")).toHaveLength(0);
+  });
+
+  it("finishes setup from the emailed link with its token, and clears it from the address", async () => {
+    history.replaceState(null, "", "/setup/email#token=tok1");
+    const { services, f } = makeServices({
+      "GET /v1/version": () => ({ body: { ...version(true).body, setup_by_email: true } }),
+      "POST /v1/auth/setup": () => ({ body: { token: "t", expires: 1 } }),
+      "GET /v1/threads": () => ({ body: { threads: [] } }),
+      "GET /v1/library": () => libPage([]),
+    });
+    renderWith(<App />, services);
+    expect(await screen.findByText(/Your email is confirmed/)).toBeTruthy();
+    expect(location.hash).toBe("");
+    expect(screen.queryByLabelText("Setup token")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "hunter22" } });
+    fireEvent.change(screen.getByLabelText("Type it again"), { target: { value: "hunter22" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save password" }));
+    expect(await screen.findByText(/Nothing here yet/)).toBeTruthy();
+    expect(f.of("POST", "/v1/auth/setup")[0]!.body).toEqual({ password: "hunter22", email_token: "tok1" });
+  });
+
   it("logs in, shows the server's error with its fix, then the library", async () => {
     let in_ = false;
     const { services, f } = makeServices({

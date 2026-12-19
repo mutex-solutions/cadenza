@@ -102,6 +102,7 @@ const (
 	StepSSO           = "sso"
 	StepAppCode       = "app-code"
 	StepSecondFactor  = "second-factor"
+	StepOwnerSetup    = "owner-setup"
 	stepLifetimeShort = 5 * time.Minute
 	// EmailLinkTTL is how long an emailed link works (ADR-0015 §1).
 	EmailLinkTTL = 10 * time.Minute

@@ -89,43 +89,6 @@ func (s *Service) HasOwner(ctx context.Context) (bool, error) {
 	return err == nil, err
 }
 
-// OwnerAlreadySet is the Conflict error when an owner exists already.
-func OwnerAlreadySet() error {
-	return kernel.Conflict("the owner password is already set").
-		WithFix("log in, or reset it with `cadenza-server owner reset-password`")
-}
-
-// Setup creates the owner with a password. It fails once an owner exists, so
-// it is only usable on a fresh server. Its transaction inserts the singleton
-// owner before the account, so concurrent setups cannot both win.
-func (s *Service) Setup(ctx context.Context, password string) error {
-	if err := CheckPasswordRules(password); err != nil {
-		return err
-	}
-	hash := HashPassword(password)
-	return s.store.InTx(ctx, func(r Repo) error {
-		if _, err := r.GetOwner(ctx); err == nil {
-			return OwnerAlreadySet()
-		} else if !kernel.Is(err, kernel.KindNotFound) {
-			return err
-		}
-		return s.newOwner(ctx, r, hash)
-	})
-}
-
-// newOwner makes the first account: the password owner and its account
-// with the owner role (package account reads it). The singleton owner id is
-// the primary key, so a concurrent insert fails with a Conflict and rolls
-// back this transaction, account included.
-func (s *Service) newOwner(ctx context.Context, r Repo, hash string) error {
-	now := s.clock.Now()
-	o := &accessdomain.Owner{ID: accessdomain.SingletonOwnerID, PasswordHash: hash, CreatedAt: now}
-	if err := r.CreateOwner(ctx, o); err != nil {
-		return err
-	}
-	return r.CreateSigninAccount(ctx, &Account{ID: o.ID, Role: AccountOwner, CreatedAt: now})
-}
-
 // ResetPassword replaces the owner password, or creates the owner. It is only
 // reachable from the server's own command line.
 func (s *Service) ResetPassword(ctx context.Context, password string) error {
@@ -136,7 +99,7 @@ func (s *Service) ResetPassword(ctx context.Context, password string) error {
 	return s.store.InTx(ctx, func(r Repo) error {
 		o, err := r.GetOwner(ctx)
 		if kernel.Is(err, kernel.KindNotFound) {
-			return s.newOwner(ctx, r, hash)
+			return s.newOwner(ctx, r, hash, "")
 		}
 		if err != nil {
 			return err

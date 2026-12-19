@@ -6,6 +6,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/adapters/specmap"
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/legal"
 )
 
@@ -24,14 +25,20 @@ func (a *API) setup(w http.ResponseWriter, r *http.Request, _ *accessdomain.Prin
 	if err := decode(r, &in); err != nil {
 		return err
 	}
-	if err := a.d.Access.CheckSetup(in.SetupToken, loopback(r)); err != nil {
-		return err
-	}
-	if err := a.d.Legal.CheckTerms(in.AcceptTerms); err != nil {
-		return err
-	}
-	if err := a.d.Access.Setup(r.Context(), in.Password); err != nil {
-		return err
+	if a.d.Signin.SetupByEmail() {
+		if err := a.setupByEmail(w, r, in); err != nil {
+			return err
+		}
+	} else {
+		if err := a.d.Access.CheckSetup(in.SetupToken, loopback(r)); err != nil {
+			return err
+		}
+		if err := a.d.Legal.CheckTerms(in.AcceptTerms); err != nil {
+			return err
+		}
+		if err := a.d.Access.Setup(r.Context(), in.Password); err != nil {
+			return err
+		}
 	}
 	a.d.Access.EndSetup()
 	if err := a.d.Legal.RecordTerms(r.Context(), legal.OwnerSubject); err != nil {
@@ -45,11 +52,39 @@ func (a *API) setup(w http.ResponseWriter, r *http.Request, _ *accessdomain.Prin
 	return ok(w, specmap.SigninOutputToSpec(out))
 }
 
+// setupByEmail makes the owner on a server locked to a configured owner
+// address: neither the setup token nor the server's own computer is enough,
+// only the emailed link. Everything else is checked before the link's
+// one-time token is used up, so a typo in the password does not cost it.
+func (a *API) setupByEmail(w http.ResponseWriter, r *http.Request, in spec.SetupInput) error {
+	if err := a.d.Legal.CheckTerms(in.AcceptTerms); err != nil {
+		return err
+	}
+	if err := access.CheckPasswordRules(in.Password); err != nil {
+		return err
+	}
+	email, err := a.d.Signin.TakeSetupEmail(r.Context(), a.client(w, r, false), in.EmailToken)
+	if err != nil {
+		return err
+	}
+	return a.d.Access.SetupOwner(r.Context(), in.Password, email)
+}
+
+// setupEmail sends the setup link on a server set up by email.
+func (a *API) setupEmail(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
+	var in spec.SetupEmailInput
+	if err := decode(r, &in); err != nil {
+		return err
+	}
+	return done(w, a.d.Signin.SetupEmailLink(r.Context(), a.client(w, r, true), in.Email))
+}
+
 // legalHandlers serve first-run setup with the terms, the public report and
 // counter-notice forms, and the owner's decisions on reports.
 func (a *API) legalHandlers() map[string]handler {
 	return map[string]handler{
-		"setup": a.setup,
+		"setup":       a.setup,
+		"setup-email": a.setupEmail,
 		"report": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
 			var in spec.ReportInput
 			if err := decode(r, &in); err != nil {

@@ -121,7 +121,7 @@ func assemble(p parts) *Server {
 	}
 	site := takedowns(s.legal, cfg.Hosted.WebURL, s.crossOrigin(mux))
 	h := checkHost(cfg.Hosts(), localOnly(s.secure(site), func() bool { return !svc.Accounts.Public() }))
-	s.announceSetup(svc.Access)
+	s.announceSetup(svc.Access, svc.Signin)
 	s.handler = observe.Handler(h, log, requests, "GET /healthz", "GET /metrics")
 	return s
 }

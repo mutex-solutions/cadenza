@@ -96,6 +96,7 @@ var Unmeasured = map[string]string{
 	"reports":                   "admin review list; rare",
 	"report-decide":             "admin decision on a report; rare",
 	"setup":                     "runs once per install",
+	"setup-email":               "runs once per install, before setup, and sends an email",
 	"logout":                    "each call needs a fresh login, which is measured",
 	"machine-remove":            "destructive admin action; its cost is one update",
 	"device-register":           "needs a real push subscription",

@@ -100,6 +100,14 @@ type SetupInput struct {
 	// SetupToken is the one-time token the server prints in its log at
 	// first start; not needed on the server's own computer.
 	SetupToken string `json:"setup_token,omitempty"`
+	// EmailToken is the token from the setup link setup-email sent, on a
+	// server set up by email; it works once, in the browser that asked.
+	EmailToken string `json:"email_token,omitempty"`
+}
+
+// SetupEmailInput asks for the setup link on a server set up by email.
+type SetupEmailInput struct {
+	Email string `json:"email"`
 }
 
 // Me describes the caller.
