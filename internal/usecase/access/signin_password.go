@@ -31,8 +31,10 @@ func (s *Signin) passwordAccount(ctx context.Context, c Client, owner kernel.Own
 // person who made the owner is signed in without a password login. Its trust
 // is the setup itself: the caller was on the server's own computer or held
 // the setup token from the server's log, which in Local mode a password
-// login from another device could not give (T5). Call it only right after
-// Setup made the owner, in the same request.
+// login from another device could not give (T5); on a server set up by
+// email, the emailed link proved the owner's address, so the session counts
+// as an email sign-in. Call it only right after Setup or SetupOwner made the
+// owner, in the same request.
 func (s *Signin) SetupSession(ctx context.Context, c Client) (Grant, SigninOutput, error) {
 	o, err := s.d.Store.GetOwner(ctx)
 	if err != nil {
@@ -42,7 +44,11 @@ func (s *Signin) SetupSession(ctx context.Context, c Client) (Grant, SigninOutpu
 	if err != nil {
 		return Grant{}, SigninOutput{}, err
 	}
-	g, err := s.open(ctx, c, acct, MethodPassword)
+	method := MethodPassword
+	if s.SetupByEmail() {
+		method = MethodEmail
+	}
+	g, err := s.open(ctx, c, acct, method)
 	if err != nil {
 		return Grant{}, SigninOutput{}, err
 	}
@@ -50,9 +56,11 @@ func (s *Signin) SetupSession(ctx context.Context, c Client) (Grant, SigninOutpu
 }
 
 // PasswordLogin signs the owner in with a password (R48). A server upgraded
-// from v0.1 keeps its password, with no second factor, until a passkey is
-// added; then the password alone no longer signs in: it is off, or, when an
-// admin turned passwords on, it needs the passkey too.
+// from v0.1 (or set up with the setup token) keeps its password, with no
+// second factor, until a passkey is added; then the password alone no longer
+// signs in: it is off, or, when an admin turned passwords on, it needs the
+// passkey too. An owner made by email setup is always in the second case,
+// even after `cadenza-server owner reset-password` gave it a password.
 func (s *Signin) PasswordLogin(ctx context.Context, c Client, password string) (Grant, SigninOutput, error) {
 	o, err := s.d.Store.GetOwner(ctx)
 	if kernel.Is(err, kernel.KindNotFound) {
@@ -65,7 +73,8 @@ func (s *Signin) PasswordLogin(ctx context.Context, c Client, password string) (
 	if err != nil {
 		return Grant{}, SigninOutput{}, err
 	}
-	if !VerifyPassword(password, o.PasswordHash) {
+	// An owner set up by email has no password; nothing matches it.
+	if o.PasswordHash == "" || !VerifyPassword(password, o.PasswordHash) {
 		return Grant{}, SigninOutput{}, s.fail(ctx, acct, c, MethodPassword, kernel.Unauthorized("wrong password"))
 	}
 	st, err := s.settings(ctx, s.d.Store)
@@ -76,14 +85,8 @@ func (s *Signin) PasswordLogin(ctx context.Context, c Client, password string) (
 	if err != nil {
 		return Grant{}, SigninOutput{}, err
 	}
-	switch {
-	case st.SSO.Only && st.SSO.On && acct.Role != AccountOwner:
-		return Grant{}, SigninOutput{}, kernel.Forbidden("this server signs in with SSO only").WithFix("use Continue with %s", st.SSO.Name)
-	case !without && st.Password:
-		return Grant{}, SigninOutput{SecondFactor: MethodPasskey}, nil
-	case !without:
-		return Grant{}, SigninOutput{}, kernel.Forbidden("sign in with your passkey").
-			WithFix("use Continue with a passkey; the password alone stopped working when you added one")
+	if out, err := passwordAfterCheck(st, o.EmailSetup, acct.Role, without); err != nil || out.SecondFactor != "" {
+		return Grant{}, out, err
 	}
 	g, err := s.open(ctx, c, acct, MethodPassword)
 	if err != nil {
@@ -91,4 +94,27 @@ func (s *Signin) PasswordLogin(ctx context.Context, c Client, password string) (
 	}
 	s.tries.clear(failKey(acct.ID, c.IP))
 	return g, g.Output(), nil
+}
+
+// passwordAfterCheck is what a right password leads to: a sign-in (zero
+// output, no error), a second step with the passkey, or a refusal. An owner
+// made by email setup never gets the v0.1 password-only path: its password
+// works only while an admin allows passwords, and with a passkey.
+func passwordAfterCheck(st Settings, emailSetup bool, role AccountRole, withoutPasskey bool) (SigninOutput, error) {
+	switch {
+	case st.SSO.Only && st.SSO.On && role != AccountOwner:
+		return SigninOutput{}, kernel.Forbidden("this server signs in with SSO only").WithFix("use Continue with %s", st.SSO.Name)
+	case emailSetup && !st.Password:
+		return SigninOutput{}, kernel.Forbidden("passwords are off on this server").
+			WithFix("sign in with the code emailed to you, or a passkey")
+	case emailSetup && withoutPasskey:
+		return SigninOutput{}, kernel.Forbidden("the password needs a passkey too").
+			WithFix("sign in with the code emailed to you, then add a passkey in Settings")
+	case !withoutPasskey && st.Password:
+		return SigninOutput{SecondFactor: MethodPasskey}, nil
+	case !withoutPasskey:
+		return SigninOutput{}, kernel.Forbidden("sign in with your passkey").
+			WithFix("use Continue with a passkey; the password alone stopped working when you added one")
+	}
+	return SigninOutput{}, nil
 }

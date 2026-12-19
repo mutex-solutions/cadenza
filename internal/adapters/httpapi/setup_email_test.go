@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/cookiejar"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -59,7 +60,11 @@ func setupToken(t *testing.T, m *testkit.Mail) string {
 	if !ok {
 		t.Fatalf("no setup link in %q", sent[len(sent)-1].Text)
 	}
-	return strings.Fields(tok)[0]
+	tok, email, _ := strings.Cut(strings.Fields(tok)[0], "&")
+	if email != "email="+url.QueryEscape(setupOwner) {
+		t.Fatalf("the link's fragment ends %q, want the owner's address", email)
+	}
+	return tok
 }
 
 // The whole first run of a server locked to its owner's address: the setup
@@ -71,8 +76,8 @@ func TestSetupByEmailEndToEnd(t *testing.T) {
 	setupVersion(t, h, true)
 	setup := h.srv.URL + "/v1/auth/setup"
 	const pw = "correct horse battery"
-	postWant(t, "the setup token", http.StatusForbidden, browser, setup, spec.SetupInput{Password: pw, SetupToken: h.Access.NewSetupToken()})
-	code, _ := h.call(t, "POST", "/v1/auth/setup", "", spec.SetupInput{Password: pw}, nil)
+	postWant(t, "the setup token", http.StatusForbidden, browser, setup, spec.SetupInput{SetupToken: h.Access.NewSetupToken()})
+	code, _ := h.call(t, "POST", "/v1/auth/setup", "", spec.SetupInput{}, nil)
 	wantCode(t, "the server's own computer", http.StatusForbidden, code, "")
 	code, body := post(t, browser, h.srv.URL+"/v1/auth/setup/email", spec.SetupEmailInput{Email: "intruder@example.org"})
 	wantCode(t, "another address", http.StatusForbidden, code, body)
@@ -83,11 +88,11 @@ func TestSetupByEmailEndToEnd(t *testing.T) {
 
 	other, _ := cookiejar.New(nil)
 	postWant(t, "the link in another browser", http.StatusUnauthorized, &http.Client{Jar: other}, setup,
-		spec.SetupInput{Password: pw, EmailToken: token})
+		spec.SetupInput{EmailToken: token})
 	token = askLink(t, h, browser, setupOwner)
-	postWant(t, "a weak password (the link must survive it)", http.StatusBadRequest, browser, setup,
-		spec.SetupInput{Password: "short", EmailToken: token})
-	code, body = post(t, browser, setup, spec.SetupInput{Password: pw, EmailToken: token})
+	postWant(t, "a password (the owner has none; the link must survive it)", http.StatusBadRequest, browser, setup,
+		spec.SetupInput{Password: pw, EmailToken: token})
+	code, body = post(t, browser, setup, spec.SetupInput{EmailToken: token})
 	wantCode(t, "setup with the link", http.StatusOK, code, body)
 	var out spec.LoginOutput
 	if err := json.Unmarshal([]byte(body), &out); err != nil || out.Token == "" {
@@ -97,10 +102,35 @@ func TestSetupByEmailEndToEnd(t *testing.T) {
 	if code, _ := h.call(t, "GET", "/v1/me", out.Token, nil, &me); code != http.StatusOK || me.Email != setupOwner || me.Role != "owner" {
 		t.Fatalf("me: %d %+v", code, me)
 	}
-	if code, _ := post(t, browser, setup, spec.SetupInput{Password: pw, EmailToken: token}); code == http.StatusOK {
+	if code, _ := post(t, browser, setup, spec.SetupInput{EmailToken: token}); code == http.StatusOK {
 		t.Fatal("the link worked twice")
 	}
 	setupVersion(t, h, false)
+	passwordlessAfterSetup(t, h, browser, out.Token)
+}
+
+// passwordlessAfterSetup checks the owner set up by email has no password:
+// the sign-in page offers none, a password login fails, the settings say so,
+// and the owner signs in again with an emailed link.
+func passwordlessAfterSetup(t *testing.T, h *harness, browser *http.Client, token string) {
+	t.Helper()
+	var m spec.SigninMethods
+	if code, _ := h.call(t, "GET", "/v1/auth/methods", "", nil, &m); code != http.StatusOK || m.Password || !m.EmailLink {
+		t.Fatalf("methods: %d %+v", code, m)
+	}
+	postWant(t, "a password login", http.StatusUnauthorized, browser, h.srv.URL+"/v1/auth/login", spec.LoginInput{Password: ""})
+	postWant(t, "a password login", http.StatusUnauthorized, browser, h.srv.URL+"/v1/auth/login", spec.LoginInput{Password: "correct horse battery"})
+	var st spec.SigninSettings
+	if code, _ := h.call(t, "GET", "/v1/auth/settings", token, nil, &st); code != http.StatusOK || st.OwnerPassword || st.Password || !st.EmailLink || !st.Passkey {
+		t.Fatalf("settings: %d %+v", code, st)
+	}
+	postWant(t, "an email link", http.StatusOK, browser, h.srv.URL+"/v1/auth/email", spec.EmailLinkInput{Email: setupOwner})
+	sent := h.SigninMail.Sent()
+	_, tok, ok := strings.Cut(sent[len(sent)-1].Text, access.EmailLinkPath+"#token=")
+	if !ok {
+		t.Fatalf("no sign-in link in %q", sent[len(sent)-1].Text)
+	}
+	postWant(t, "finishing the email link", http.StatusOK, browser, h.srv.URL+"/v1/auth/email/finish", spec.EmailLinkFinishInput{Token: strings.Fields(tok)[0]})
 }
 
 // setupVersion checks that version says setup by email is (or no longer is)

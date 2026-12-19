@@ -168,10 +168,11 @@ setting.
 6. **First account.** Set `CADENZA_OWNER_EMAIL` to the owner's address before the first start (it needs
    `CADENZA_SMTP_URL`). The server then makes no setup token; its log says
    `waiting for the owner address to finish setup` with that address. Open `https://cadenza.mutex.solutions` and
-   enter the address. Open the emailed link in the same browser within 10 minutes, choose the password, accept the
-   terms, then add a passkey when asked. Another address is refused, and the link works once, only in that
-   browser. Confirm Public mode (`CADENZA_MODE=public` locks it). Once the owner exists, the variable has no
-   effect.
+   enter the address. Open the emailed link in the same browser within 10 minutes, accept the terms and choose
+   **Finish setup**: there is no password. Then add a passkey for a faster sign-in, or choose **Not now**; the owner
+   can always sign in again with a link emailed to the address. Another address is refused, and the link works
+   once, only in that browser. Confirm Public mode (`CADENZA_MODE=public` locks it). Once the owner exists, the
+   variable has no effect.
 7. **Monitoring.** Put `monitoring/` on the monitoring host with the metrics token in
    `/etc/prometheus/cadenza-metrics-token`; route Alertmanager to the pager. Point the status page's checks at
    `https://cadenza-api.mutex.solutions/healthz` and `https://cadenza.mutex.solutions/`.
@@ -233,7 +234,7 @@ are shown for reference and are not enforced as account quotas.
 ## Launch checklist
 
 - [ ] `CADENZA_OWNER_EMAIL` was set before the first start, the API's log shows no `cz_setup_` token, and the
-      owner account was made from the emailed link with that address.
+      owner account was made from the emailed link with that address, without a password.
 - [ ] `https://cadenza-api.mutex.solutions/healthz` answers `200` with every part `ok`.
 - [ ] The web app signs in; the cookie is set by the API host and sent on API calls from the web host.
 - [ ] A call from another origin gets no `Access-Control-Allow-Origin` (CORS refuses it).

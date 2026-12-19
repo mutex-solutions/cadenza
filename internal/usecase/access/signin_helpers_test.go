@@ -154,7 +154,8 @@ func mailToken(t *testing.T, m *testkit.Mail, path string) string {
 		if !ok {
 			t.Fatalf("no link in %q", sent[i].Text)
 		}
-		return strings.Fields(tok)[0]
+		tok, _, _ = strings.Cut(strings.Fields(tok)[0], "&")
+		return tok
 	}
 	t.Fatalf("no email with %s in %d sent", path, len(sent))
 	return ""

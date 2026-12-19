@@ -52,7 +52,7 @@ Every environment variable the server and the `cadenza` CLI read. The server rea
 |---|---|---|---|
 | `CADENZA_SMTP_URL` | empty: no email | Public | The mail server for sign-in links, email checks and invites: an `smtp://` URL (STARTTLS, port 587) or an `smtps://` URL (TLS, port 465), with the user and password. |
 | `CADENZA_SMTP_FROM` |  | Public | The sender of those emails, such as `Cadenza <cadenza@example.com>`. Required with `CADENZA_SMTP_URL`. |
-| `CADENZA_OWNER_EMAIL` | empty: the setup token | Both | Locks first-run setup to this address: no setup token is made or logged, and only someone who opens the link emailed to it, in the browser that asked, can become the owner. Requires `CADENZA_SMTP_URL`. Once an owner exists it has no effect. |
+| `CADENZA_OWNER_EMAIL` | empty: the setup token | Both | Locks first-run setup to this address: no setup token is made or logged, and only someone who opens the link emailed to it, in the browser that asked, can become the owner. That owner has no password: it signs in with a link emailed to the address, or a passkey. Requires `CADENZA_SMTP_URL`. Once an owner exists it has no effect. |
 | `CADENZA_QUOTA_ARTIFACTS` | `0`: no limit | Public | The default number of artifacts per account. Admins can change it for one account. |
 | `CADENZA_QUOTA_MB` | `0`: no limit | Public | The default stored megabytes per account, counting each file once. Admins can change it for one account. |
 | `CADENZA_INVITES_PER_DAY` | `0`: 20 | Public | How many account invites each admin may send a day. |

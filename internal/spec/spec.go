@@ -108,7 +108,7 @@ type Version struct {
 	// MinAppVersion is the oldest phone app the server serves; older apps
 	// ask to be updated.
 	MinAppVersion string `json:"min_app_version"`
-	// SetupNeeded is true until the owner password is set.
+	// SetupNeeded is true until the server has an owner.
 	SetupNeeded bool `json:"setup_needed"`
 	// SetupByEmail is true while setup is needed and only the owner address
 	// the operator configured may do it: setup-email sends that address a
