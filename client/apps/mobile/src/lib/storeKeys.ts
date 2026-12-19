@@ -16,6 +16,8 @@ export const STORE_KEYS = {
   welcome: "cadenza.welcome",
   /** Appearance: auto, light or dark. */
   appearance: "cadenza.appearance",
+  /** Style and colour scheme (Settings → Style, Colours), as JSON. */
+  look: "cadenza.look",
   /** The library's Group by. */
   groupBy: "cadenza.library.groupBy",
 } as const;
