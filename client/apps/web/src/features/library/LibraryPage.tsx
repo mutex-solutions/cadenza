@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { S } from "@cadenza/strings";
 import { Logo } from "@cadenza/ui-web";
 import { Link } from "../../app/router.tsx";
@@ -11,10 +12,13 @@ import { SearchBox } from "./SearchBox.tsx";
 import { useLibrary } from "./useLibrary.ts";
 import { AddMenu } from "../artifact/AddMenu.tsx";
 
+// Share requests are rare: they load after the first screen, not with it.
+const ShareRequests = lazy(() => import("../sharing/ShareRequests.tsx").then((m) => ({ default: m.ShareRequests })));
+
 /**
  * The landing page: the full-page library (ADR-0007, plan 5.1). Title with
  * the count, one search box with Group by, one filter line, the result line
- * while filtering, then Starred, Yours and each machine's sessions.
+ * while filtering, share requests waiting for an answer, then Starred, Yours and each machine's sessions.
  */
 export default function LibraryPage() {
   const state = useLibrary();
@@ -39,6 +43,9 @@ export default function LibraryPage() {
           <GroupByMenu groupBy={state.groupBy} compact={false} />
         </div>
         <FilterLine state={state} compact={false} />
+        <Suspense fallback={null}>
+          <ShareRequests />
+        </Suspense>
         <ResultLine state={state} />
         <NewPill items={state.items} />
         <LibraryList state={state} compact={false} />

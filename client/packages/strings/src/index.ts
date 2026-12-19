@@ -108,6 +108,16 @@ export const S = {
       "A new round arrived. This review is for an earlier round; review the latest round before approving or asking for changes.",
     staleNote: "A new round arrived. Close this and open the latest round to review it.",
   },
+  sharing: {
+    requests: "Share requests",
+    requestsHint: "Nothing shows until you accept. Share requests never notify.",
+    request: "Share request",
+    showTitle: "Show title",
+    acceptOnce: "Accept this time",
+    acceptAlways: "Always accept",
+    decline: "Decline",
+    block: "Block and report",
+  },
   settings: {
     mutedRequests: "Muted requests",
     mutedHint: "Muted: can't ask you for anything",
