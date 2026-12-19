@@ -23,6 +23,8 @@ type Deps struct {
 	// TermsVersion is the version of the terms people must accept; empty
 	// when the server has none.
 	TermsVersion string
+	// Notify, when set, tells the owner and admins about each new report.
+	Notify Notifier
 }
 
 // Service runs reports, takedowns and terms acceptance.
@@ -50,7 +52,20 @@ func (s *Service) Report(ctx context.Context, in ReportInput) (ReportOutput, err
 		return ReportOutput{}, err
 	}
 	s.d.Log.Warn("content reported; the operator must decide it", "report", r.ID, "reason", r.Reason, "path", r.Path)
+	s.notify(ctx, *r)
 	return ReportOutput{ID: r.ID, Status: r.Status}, nil
+}
+
+// notify tells the admins about a stored report. A failed email never fails
+// the report: it is stored, the log says so, and Settings lists it. The
+// reporter hanging up must not cancel the email, so ctx's end is ignored.
+func (s *Service) notify(ctx context.Context, r Report) {
+	if s.d.Notify == nil {
+		return
+	}
+	if err := s.d.Notify.ReportReceived(context.WithoutCancel(ctx), r); err != nil {
+		s.d.Log.Error("emailing the admins about a report failed", "report", r.ID, "err", err)
+	}
 }
 
 // Counter records a counter-notice against a takedown in force.
