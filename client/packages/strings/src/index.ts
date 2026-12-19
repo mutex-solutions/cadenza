@@ -6,7 +6,6 @@
 export const S = {
   app: {
     name: "Cadenza",
-    footer: "Cadenza · a product of Mutex Solutions",
     loading: "Loading…",
     skip: "Skip to content",
     notFound: (path: string) => `There's no page at ${path}.`,

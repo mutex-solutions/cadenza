@@ -53,7 +53,6 @@ export default function LibraryPage() {
         <SourceList />
         <SourceBands compact={false} homeState={state} home={<LibraryList state={state} compact={false} />} />
       </main>
-      <footer className="lib-foot">{S.app.footer}</footer>
     </div>
   );
 }

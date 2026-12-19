@@ -161,6 +161,8 @@ describe("questions", () => {
     expect(within(card).getByText("Retry or quarantine?")).toBeTruthy();
     const send = within(card).getByRole("button", { name: "Send" }) as HTMLButtonElement;
     expect(send.disabled).toBe(true);
+    // The note opens once a choice is picked (U-24).
+    expect(within(card).queryByRole("textbox", { name: "Add a note (optional)" })).toBeNull();
     key("2");
     expect(
       within(card)
