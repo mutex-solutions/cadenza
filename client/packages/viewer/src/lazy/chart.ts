@@ -24,9 +24,33 @@ function withoutUsermeta(spec: unknown): unknown {
   return rest;
 }
 
+/** Keys that make a Vega-Lite spec a composition, which can't be sized to its container. */
+const COMPOSED = ["facet", "repeat", "concat", "hconcat", "vconcat"];
+
+/** The default chart height in pixels when a spec doesn't set one. */
+const DEFAULT_HEIGHT = 240;
+
+/**
+ * A single-view Vega-Lite spec that sets no width fills the post's width,
+ * and gets a moderate height: Vega-Lite's own defaults draw a few ordinal
+ * points about 60 px wide and 300 px tall. Vega specs (marks) and
+ * compositions keep their own sizing.
+ * @internal Exported for its tests.
+ */
+export function sizedToContainer(spec: unknown): unknown {
+  if (!spec || typeof spec !== "object" || Array.isArray(spec)) return spec;
+  const s = spec as Record<string, unknown>;
+  if ("marks" in s || COMPOSED.some((k) => k in s)) return spec;
+  return {
+    ...s,
+    ...("width" in s ? {} : { width: "container", autosize: s.autosize ?? { type: "fit-x", contains: "padding" } }),
+    ...("height" in s ? {} : { height: DEFAULT_HEIGHT }),
+  };
+}
+
 export async function renderChart(el: HTMLElement, spec: unknown): Promise<void> {
   const dark = el.ownerDocument.defaultView?.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false;
-  await embed(el, withoutUsermeta(spec) as Parameters<typeof embed>[1], {
+  await embed(el, sizedToContainer(withoutUsermeta(spec)) as Parameters<typeof embed>[1], {
     // No eval: expressions run through vega's interpreter, so charts work under a
     // CSP without 'unsafe-eval' (the Android WebView). With ast: true, vega-embed
     // uses its own bundled expressionInterpreter (vega-interpreter) as `expr`.
@@ -34,6 +58,9 @@ export async function renderChart(el: HTMLElement, spec: unknown): Promise<void>
     actions: false,
     renderer: "svg",
     loader: offlineLoader(),
+    // The page's own background shows through: the dark theme's grey card
+    // looks like a hole in a dark page.
+    config: { background: "transparent" },
     ...(dark ? { theme: "dark" as const } : {}),
   });
 }

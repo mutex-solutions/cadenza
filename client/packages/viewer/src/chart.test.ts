@@ -4,17 +4,18 @@ const embed = vi.fn(async () => ({}));
 vi.mock("vega-embed", () => ({ default: embed }));
 vi.mock("vega", () => ({ loader: () => ({ load: null, sanitize: null }) }));
 
+const sized = { width: "container", autosize: { type: "fit-x", contains: "padding" }, height: 240 };
+
 describe("lazy chart module", () => {
-  it("draws without eval (ast: true), as SVG, with no actions and no network", async () => {
+  it("draws without eval (ast: true), as SVG, with no actions, no network and the page's background", async () => {
     const { renderChart } = await import("./lazy/chart.ts");
     const el = document.createElement("div");
-    const spec = { mark: "bar" };
-    await renderChart(el, spec);
+    await renderChart(el, { mark: "bar" });
     const calls = embed.mock.calls as unknown as [HTMLElement, unknown, Record<string, unknown>][];
     const [target, passed, opts] = calls[0]!;
     expect(target).toBe(el);
-    expect(passed).toBe(spec);
-    expect(opts).toMatchObject({ ast: true, actions: false, renderer: "svg" });
+    expect(passed).toEqual({ mark: "bar", ...sized });
+    expect(opts).toMatchObject({ ast: true, actions: false, renderer: "svg", config: { background: "transparent" } });
     const loader = opts.loader as { load: () => Promise<unknown>; sanitize: () => Promise<unknown> };
     await expect(loader.load()).rejects.toThrow(/network/);
     await expect(loader.sanitize()).rejects.toThrow(/network/);
@@ -25,6 +26,26 @@ describe("lazy chart module", () => {
     embed.mockClear();
     await renderChart(document.createElement("div"), { mark: "bar", usermeta: { embedOptions: { actions: true, ast: false } } });
     const calls = embed.mock.calls as unknown as [HTMLElement, unknown, Record<string, unknown>][];
-    expect(calls[0]![1]).toEqual({ mark: "bar" });
+    expect(calls[0]![1]).toEqual({ mark: "bar", ...sized });
+  });
+});
+
+describe("sizedToContainer", () => {
+  it("fills the post's width with a moderate height when the spec sets neither", async () => {
+    const { sizedToContainer } = await import("./lazy/chart.ts");
+    expect(sizedToContainer({ mark: "line" })).toEqual({ mark: "line", ...sized });
+  });
+
+  it("keeps the sizes and autosize a spec sets", async () => {
+    const { sizedToContainer } = await import("./lazy/chart.ts");
+    expect(sizedToContainer({ mark: "bar", width: 300, height: 100 })).toEqual({ mark: "bar", width: 300, height: 100 });
+    expect(sizedToContainer({ mark: "bar", autosize: "pad" })).toMatchObject({ width: "container", autosize: "pad" });
+  });
+
+  it("leaves Vega specs, compositions and non-objects alone", async () => {
+    const { sizedToContainer } = await import("./lazy/chart.ts");
+    for (const spec of [{ marks: [] }, { hconcat: [] }, { facet: {}, spec: {} }, { repeat: [] }, [1], null, "x"]) {
+      expect(sizedToContainer(spec)).toBe(spec);
+    }
   });
 });
