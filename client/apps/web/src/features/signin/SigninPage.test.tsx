@@ -17,6 +17,20 @@ afterEach(() => {
 });
 
 describe("sign-in page", () => {
+  it("connects a browser on the network with a code when the server has no sign-in methods (S-12)", async () => {
+    const { services, f } = makeServices({
+      "GET /v1/auth/methods": () => ({ body: { passkey: false, email_link: false, password: false } }),
+      "GET /v1/version": () => ({ body: { server: "1", api: 1, min_cli_version: "1", setup_needed: false, mode: "local" } }),
+      "POST /v1/trusted-devices/requests": () => ({ body: { request_id: "d1", code: "482 193", secret: "s", expires: 0 } }),
+      "POST /v1/trusted-devices/requests/d1/poll": () => ({ body: { status: "approved", token: "t", device_id: "dev1" } }),
+    });
+    const done = vi.fn();
+    renderWith(<SigninPage onDone={done} />, services);
+    fireEvent.click(await screen.findByRole("button", { name: "Connect this browser" }));
+    await waitFor(() => expect(done).toHaveBeenCalled());
+    expect(f.of("POST", "/v1/trusted-devices/requests")[0]?.body).toMatchObject({ name: expect.any(String) });
+  });
+
   it("says Sign in or create an account when sign-up is open, and asks everyone for the terms", async () => {
     const legal = { terms_url: "https://example.com/terms", terms_version: "2026-12" };
     const { services } = makeServices({
@@ -212,7 +226,7 @@ describe("sign-in page", () => {
       "GET /v1/auth/methods": () => ({ body: { passkey: false, email_link: false, password: false } }),
     });
     renderWith(<SigninPage onDone={() => {}} />, services);
-    expect(await screen.findByText("Open Cadenza on the server's own computer to sign in, or use a recovery code.")).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Connect this browser" })).toBeTruthy();
     expect(screen.queryByText(/The code works once/)).toBeNull();
     expect(screen.queryByText(/whether an account exists/)).toBeNull();
   });

@@ -117,3 +117,28 @@ describe("several sources in the library", () => {
     expect(JSON.parse(localStorage.getItem("cadenza.sources") ?? "[]")).toEqual([]);
   });
 });
+
+describe("Welcome to Cadenza", () => {
+  it("shows once on a web app that can add servers, opens Add a server, and comes back from Settings", async () => {
+    const { services } = makeServices(routes);
+    act(() => {
+      services.sources.setEnabled(true, "local");
+      services.sources.start();
+    });
+    renderWith(
+      <>
+        <LibraryPage />
+        <SourcesSettings />
+      </>,
+      services,
+    );
+    expect(await screen.findByRole("dialog", { name: "Welcome to Cadenza" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Connect your server/ }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Welcome to Cadenza" })).toBeNull());
+    expect(services.sources.getState().adding).toBe(true);
+    act(() => services.sources.setAdding(false));
+    fireEvent.click(screen.getByRole("button", { name: "Show the welcome again" }));
+    expect(await screen.findByRole("dialog", { name: "Welcome to Cadenza" })).toBeTruthy();
+    services.sources.stop();
+  });
+});

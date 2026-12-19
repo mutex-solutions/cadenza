@@ -1,6 +1,7 @@
 // Servers shown in this browser's library, separate from the hosts Home publishes to.
 import { useState } from "react";
 import { Icon } from "@cadenza/ui-web";
+import { welcomePref } from "../../app/prefs.ts";
 import { useServices } from "../../app/services.tsx";
 import { useLibrary } from "../library/useLibrary.ts";
 import { SourceDialog } from "./SourceDialog.tsx";
@@ -38,7 +39,12 @@ export function SourcesSettings() {
           <Icon name="plus" size={18} /> Add a server
         </button>
       </div>
-      <p className="set-note">Other servers’ sign-ins stay on this device.</p>
+      <p className="set-note">
+        Other servers’ sign-ins stay on this device.{" "}
+        <button type="button" className="set-link" onClick={() => welcomePref.set("again")}>
+          Show the welcome again
+        </button>
+      </p>
       <h3 className="set-lbl">Share hosts</h3>
       {current && <SourceDialog key={current.id} {...current} onClose={() => select(undefined)} />}
     </>

@@ -45,13 +45,20 @@ export function openInAppUrl(link: string): string {
  * What the app does with a resolved link: open an artifact of its own, go to
  * a copy's page on its server, or explain why not.
  */
-export type LinkOutcome = { open: string } | { visit: string } | { message: string; signIn?: boolean };
+export type LinkOutcome =
+  | { open: string }
+  | { visit: string }
+  | { message: string; signIn?: boolean }
+  /** A /s link sent to you that you haven't accepted: answer the share request (shared-decide) with this id. */
+  | { pending: string; title?: string };
 
 /** Turns links/resolve's answer into what to do, in the mock's words (R46). */
 export function linkOutcome(r: LinkResolution): LinkOutcome {
   switch (r.state) {
     case "open":
       return r.kind === "artifact" ? { open: r.id } : { visit: r.url };
+    case "pending":
+      return r.share_id ? { pending: r.share_id, ...(r.title ? { title: r.title } : {}) } : { message: "Not found, or not on this server" };
     case "read_only":
       return { visit: r.url };
     case "sign_in":

@@ -13,10 +13,39 @@ import type { Notify } from "../notify.ts";
  * an optional note, Send. The message after sending has Undo, which takes the
  * answer back while the agent hasn't picked it up.
  */
+function readDraft(key: string): { choice: string | null; note: string } {
+  try {
+    const raw = JSON.parse(sessionStorage.getItem(key) ?? "null") as { choice?: unknown; note?: unknown } | null;
+    return { choice: typeof raw?.choice === "string" ? raw.choice : null, note: typeof raw?.note === "string" ? raw.note : "" };
+  } catch {
+    return { choice: null, note: "" };
+  }
+}
+
+function writeDraft(key: string, choice: string | null, note: string): void {
+  try {
+    if (!choice && !note) sessionStorage.removeItem(key);
+    else sessionStorage.setItem(key, JSON.stringify({ choice, note }));
+  } catch {
+    // Storage blocked: the answer just isn't kept over a reload.
+  }
+}
+
 export function AskCard({ q, agent, keys, notify }: { q: QuestionView; agent: string; keys: boolean; notify: Notify }) {
   const { client } = useServices();
-  const [choice, setChoice] = useState<string | null>(null);
-  const [note, setNote] = useState("");
+  // A half-written answer survives a reload (S-18): kept in this tab until it's sent.
+  const key = `cadenza.answer.${q.id}`;
+  const [choice, setChoiceState] = useState<string | null>(() => readDraft(key).choice);
+  const [note, setNoteState] = useState(() => readDraft(key).note);
+  const keep = (c: string | null, n: string) => writeDraft(key, c, n);
+  const setChoice = (c: string | null) => {
+    setChoiceState(c);
+    keep(c, note);
+  };
+  const setNote = (n: string) => {
+    setNoteState(n);
+    keep(choice, n);
+  };
   const choices = q.choices ?? [];
 
   const send = useAction(async () => {
@@ -24,6 +53,7 @@ export function AskCard({ q, agent, keys, notify }: { q: QuestionView; agent: st
       params: { id: q.id },
       body: { choice: choice ?? undefined, text: note.trim() || undefined },
     });
+    writeDraft(key, null, "");
     notify.done(`Sent to ${agent}`, async () => {
       await client.call("reply-take-back", { params: { id: out.reply } });
       notify.changed();
