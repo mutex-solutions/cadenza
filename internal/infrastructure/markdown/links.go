@@ -20,8 +20,9 @@ const (
 // alt text.
 type linkPolicy struct{}
 
-func (linkPolicy) Transform(doc *ast.Document, reader text.Reader, _ parser.Context) {
+func (linkPolicy) Transform(doc *ast.Document, reader text.Reader, pc parser.Context) {
 	src := reader.Source()
+	files, _ := pc.Get(filesKey).(map[string]string)
 	var links []ast.Node
 	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		if !entering {
@@ -38,6 +39,10 @@ func (linkPolicy) Transform(doc *ast.Document, reader text.Reader, _ parser.Cont
 		case *ast.Link:
 			apply(n, string(n.Destination), func() { unwrap(n) })
 		case *ast.Image:
+			if sha, ok := attached(files, string(n.Destination)); ok {
+				n.Destination = []byte(FileScheme + sha)
+				continue
+			}
 			if safe, _ := classify(string(n.Destination)); !safe {
 				replace(n, ast.NewString(textOf(n, src)))
 			}
@@ -45,6 +50,20 @@ func (linkPolicy) Transform(doc *ast.Document, reader text.Reader, _ parser.Cont
 			apply(n, string(n.URL(src)), func() { replace(n, ast.NewString(n.Label(src))) })
 		}
 	}
+}
+
+// attached finds an image destination among the post's files by name:
+// "shot.png", "./shot.png" or "shot%20one.png".
+func attached(files map[string]string, dest string) (string, bool) {
+	if len(files) == 0 {
+		return "", false
+	}
+	name := strings.TrimPrefix(strings.TrimSpace(dest), "./")
+	if u, err := url.PathUnescape(name); err == nil {
+		name = u
+	}
+	sha, ok := files[name]
+	return sha, ok
 }
 
 // apply removes n if dest is unsafe, or marks it external.
