@@ -206,7 +206,7 @@ No credentials.
 | `trusted-device-request` | `POST /v1/trusted-devices/requests` | public | Ask to connect a new phone or browser (Local mode); returns a code to approve on a trusted device. | `DeviceRequestInput` | `DeviceRequestOutput` |
 | `trusted-device-poll` | `POST /v1/trusted-devices/requests/{id}/poll` | public | Check whether the device was approved; returns its sign-in once. | `DevicePollInput` | `DevicePollOutput` |
 | `version` | `GET /v1/version` | public | Server and API version. |  | `Version` |
-| `setup` | `POST /v1/auth/setup` | public | Set the owner password on first run. Fails once a password exists. | `SetupInput` | `LoginOutput` |
+| `setup` | `POST /v1/auth/setup` | public | Make the owner on first run: a password and the setup token, or, on a server set up by email (Version.SetupByEmail), the emailed link and no password. | `SetupInput` | `LoginOutput` |
 | `setup-email` | `POST /v1/auth/setup/email` | public | On a server set up by email (Version.SetupByEmail), email the owner's address a one-time setup link, valid 10 minutes, for this browser. | `SetupEmailInput` |  |
 | `login` | `POST /v1/auth/login` | public | Log in with the owner password. | `LoginInput` | `LoginOutput` |
 | `link-resolve` | `GET /v1/links/resolve` | public | What a pasted Cadenza link points at: open it, open it read-only, sign in first, or not found. | `LinkQuery` (query) | `LinkResolution` |

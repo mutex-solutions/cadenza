@@ -35,7 +35,7 @@ export function SetupEmailForm({ legal }: { legal?: Legal }) {
       {sentTo ? (
         <>
           <p role="status">Check your inbox. We sent a setup link to {sentTo}.</p>
-          <p className="muted">Open it in this browser within 10 minutes to choose your password and finish setting up. It works once.</p>
+          <p className="muted">Open it in this browser within 10 minutes to finish setting up. It works once.</p>
           <button className="wide" type="button" onClick={() => setSentTo("")}>
             Use another address
           </button>

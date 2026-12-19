@@ -146,23 +146,48 @@ describe("first run and login", () => {
     expect(f.of("POST", "/v1/auth/setup")).toHaveLength(0);
   });
 
-  it("finishes setup from the emailed link with its token, and clears it from the address", async () => {
-    history.replaceState(null, "", "/setup/email#token=tok1");
+  it("finishes setup from the emailed link without a password, offers a passkey, and clears the link from the address", async () => {
+    history.replaceState(null, "", "/setup/email#token=tok1&email=owner%40example.com");
     const { services, f } = makeServices({
       "GET /v1/version": () => ({ body: { ...version(true).body, setup_by_email: true } }),
       "POST /v1/auth/setup": () => ({ body: { token: "t", expires: 1 } }),
+      "GET /v1/me": () => ({ body: { owner_id: "o", needs_passkey: true } }),
       "GET /v1/threads": () => ({ body: { threads: [] } }),
       "GET /v1/library": () => libPage([]),
     });
     renderWith(<App />, services);
-    expect(await screen.findByText(/Your email is confirmed/)).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Finish setting up" })).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Your email is confirmed. You'll sign in with a link sent to owner@example.com: add a passkey for a faster sign-in.",
+      ),
+    ).toBeTruthy();
     expect(location.hash).toBe("");
+    expect(screen.queryByLabelText("Password")).toBeNull();
     expect(screen.queryByLabelText("Setup token")).toBeNull();
-    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "hunter22" } });
-    fireEvent.change(screen.getByLabelText("Type it again"), { target: { value: "hunter22" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save password" }));
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Finish setup" }));
+    expect(await screen.findByRole("heading", { name: "Add a passkey" })).toBeTruthy();
+    expect(f.of("POST", "/v1/auth/setup")[0]!.body).toEqual({ email_token: "tok1" });
+    fireEvent.click(screen.getByRole("button", { name: "Not now" }));
     expect(await screen.findByText(/Nothing here yet/)).toBeTruthy();
-    expect(f.of("POST", "/v1/auth/setup")[0]!.body).toEqual({ password: "hunter22", email_token: "tok1" });
+  });
+
+  it("asks to accept the terms before finishing setup from the link, when the server has terms", async () => {
+    history.replaceState(null, "", "/setup/email#token=tok1");
+    const legal = { terms_url: "https://example.com/terms", terms_version: "2026-12" };
+    const { services, f } = makeServices({
+      "GET /v1/version": () => ({ body: { ...version(true).body, setup_by_email: true, legal } }),
+      "POST /v1/auth/setup": () => ({ body: { token: "t", expires: 1 } }),
+    });
+    renderWith(<App />, services);
+    expect(await screen.findByText(/a link sent to your email address/)).toBeTruthy();
+    const finish = screen.getByRole("button", { name: "Finish setup" }) as HTMLButtonElement;
+    expect(finish.disabled).toBe(true);
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(finish);
+    expect(await screen.findByRole("heading", { name: "Add a passkey" })).toBeTruthy();
+    expect(f.of("POST", "/v1/auth/setup")[0]!.body).toEqual({ email_token: "tok1", accept_terms: "2026-12" });
   });
 
   it("logs in, shows the server's error with its fix, then the library", async () => {

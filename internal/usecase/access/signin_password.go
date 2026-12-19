@@ -31,8 +31,10 @@ func (s *Signin) passwordAccount(ctx context.Context, c Client, owner kernel.Own
 // person who made the owner is signed in without a password login. Its trust
 // is the setup itself: the caller was on the server's own computer or held
 // the setup token from the server's log, which in Local mode a password
-// login from another device could not give (T5). Call it only right after
-// Setup made the owner, in the same request.
+// login from another device could not give (T5); on a server set up by
+// email, the emailed link proved the owner's address, so the session counts
+// as an email sign-in. Call it only right after Setup or SetupOwner made the
+// owner, in the same request.
 func (s *Signin) SetupSession(ctx context.Context, c Client) (Grant, SigninOutput, error) {
 	o, err := s.d.Store.GetOwner(ctx)
 	if err != nil {
@@ -42,7 +44,11 @@ func (s *Signin) SetupSession(ctx context.Context, c Client) (Grant, SigninOutpu
 	if err != nil {
 		return Grant{}, SigninOutput{}, err
 	}
-	g, err := s.open(ctx, c, acct, MethodPassword)
+	method := MethodPassword
+	if s.SetupByEmail() {
+		method = MethodEmail
+	}
+	g, err := s.open(ctx, c, acct, method)
 	if err != nil {
 		return Grant{}, SigninOutput{}, err
 	}
@@ -65,7 +71,8 @@ func (s *Signin) PasswordLogin(ctx context.Context, c Client, password string) (
 	if err != nil {
 		return Grant{}, SigninOutput{}, err
 	}
-	if !VerifyPassword(password, o.PasswordHash) {
+	// An owner set up by email has no password; nothing matches it.
+	if o.PasswordHash == "" || !VerifyPassword(password, o.PasswordHash) {
 		return Grant{}, SigninOutput{}, s.fail(ctx, acct, c, MethodPassword, kernel.Unauthorized("wrong password"))
 	}
 	st, err := s.settings(ctx, s.d.Store)

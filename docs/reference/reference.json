@@ -1078,7 +1078,7 @@
       "auth": "none",
       "guard": "public",
       "agent": false,
-      "summary": "Set the owner password on first run. Fails once a password exists.",
+      "summary": "Make the owner on first run: a password and the setup token, or, on a server set up by email (Version.SetupByEmail), the emailed link and no password.",
       "input": "SetupInput",
       "output": "LoginOutput"
     },
@@ -2637,7 +2637,7 @@
         "shown_default": "empty: the setup token",
         "mode": "Both",
         "group": "Accounts and email",
-        "description": "Locks first-run setup to this address: no setup token is made or logged, and only someone who opens the link emailed to it, in the browser that asked, can become the owner. Requires `CADENZA_SMTP_URL`. Once an owner exists it has no effect."
+        "description": "Locks first-run setup to this address: no setup token is made or logged, and only someone who opens the link emailed to it, in the browser that asked, can become the owner. That owner has no password: it signs in with a link emailed to the address, or a passkey. Requires `CADENZA_SMTP_URL`. Once an owner exists it has no effect."
       },
       {
         "name": "CADENZA_QUOTA_ARTIFACTS",

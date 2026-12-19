@@ -12,6 +12,15 @@ function ssoLine(s: SigninSettings): string {
   return [sso.name, ...(sso.domains ?? []), sso.only ? "SSO only" : ""].filter(Boolean).join(" · ");
 }
 
+/** The password row's hint: an owner set up by email has none until one is set on the server. */
+function passwordHint(s: SigninSettings): string {
+  if (!s.owner_password)
+    return s.password
+      ? "On, but the owner has no password. Set one on the server: cadenza-server owner reset-password."
+      : "Off. The owner signs in with an email link or a passkey.";
+  return s.password ? "On. It needs a passkey too." : "Off. When on, it needs a passkey or a code too.";
+}
+
 /** Settings → Sign-in: which ways in this server offers (ADR-0015 §2). */
 export function SigninMethodsPanel() {
   const { client } = useServices();
@@ -54,7 +63,7 @@ export function SigninMethodsPanel() {
           />
           <Switch
             label="Password"
-            hint={s.password ? "On. It needs a passkey too." : "Off. When on, it needs a passkey or a code too."}
+            hint={passwordHint(s)}
             on={s.password && !only}
             disabled={only}
             onChange={(v) => void save.run({ ...s, password: v })}
