@@ -15,6 +15,18 @@ func contentType(ct string) string {
 	return media.TypeOctetStream
 }
 
+// servedType is the type a download is signed to answer with. A page is
+// served as application/octet-stream: object storage can't add the sandbox
+// CSP and nosniff header the server's own disk storage sends with pages, so
+// a page link opened directly must never be HTML on the storage origin. The
+// apps read a page's text whatever its type.
+func servedType(ct string) string {
+	if t := contentType(ct); media.KindOf(t) != media.KindWebpage {
+		return t
+	}
+	return media.TypeOctetStream
+}
+
 // disposition is "inline" for kinds the apps show in place (image, video,
 // PDF) and "attachment" for everything else, including HTML pages: a page
 // opened directly must download, not run scripts on the storage origin.
