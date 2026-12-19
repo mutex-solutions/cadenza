@@ -49,7 +49,9 @@ class CadenzaDiscoveryModule : Module() {
     if (session != null) return
     var next: DiscoverySession? = null
     try {
-      val created = DiscoverySession(context) { announce -> sendEvent("onAnnounce", announce) }
+      val created = DiscoverySession(context, { announce -> sendEvent("onAnnounce", announce) }) { message ->
+        sendEvent("onError", mapOf("message" to message))
+      }
       next = created
       created.start()
       session = created

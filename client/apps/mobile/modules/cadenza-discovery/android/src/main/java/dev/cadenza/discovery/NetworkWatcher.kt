@@ -11,24 +11,33 @@ import android.util.Log
 private const val TAG = "CadenzaDiscovery"
 
 /**
- * Watches Wi-Fi connectivity changes so discovery can restart on the new
- * interface: joining the multicast group once goes stale after a Wi-Fi switch.
+ * Watches Wi-Fi so discovery can restart on the new interface: joining the
+ * multicast group once goes stale after a Wi-Fi switch. It calls onChange
+ * only when a Wi-Fi network comes or goes, or its interface or addresses
+ * change (LinkTracker); capability updates such as signal strength don't.
  */
 internal class NetworkWatcher(context: Context, private val onChange: () -> Unit) {
   private val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+  private val links = LinkTracker()
   private var registered = false
 
   private val callback = object : ConnectivityManager.NetworkCallback() {
-    override fun onAvailable(network: Network) = onChange()
+    override fun onAvailable(network: Network) {
+      val props = manager?.getLinkProperties(network)
+      if (props == null || changed(network, props)) onChange()
+    }
 
-    override fun onLost(network: Network) = onChange()
+    override fun onLost(network: Network) {
+      if (links.remove(network.toString())) onChange()
+    }
 
-    override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) = onChange()
-
-    override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
-      if (networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) onChange()
+    override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
+      if (changed(network, linkProperties)) onChange()
     }
   }
+
+  private fun changed(network: Network, props: LinkProperties): Boolean =
+    links.update(network.toString(), props.interfaceName, props.linkAddresses.map { it.toString() })
 
   fun start() {
     val cm = manager ?: return
@@ -53,6 +62,7 @@ internal class NetworkWatcher(context: Context, private val onChange: () -> Unit
       Log.w(TAG, "Could not stop watching Wi-Fi changes", e)
     } finally {
       registered = false
+      links.clear()
     }
   }
 }

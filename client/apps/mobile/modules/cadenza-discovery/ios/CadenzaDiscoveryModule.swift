@@ -77,8 +77,9 @@ public class CadenzaDiscoveryModule: Module {
     receiver.setReceiveHandler(maximumMessageSize: DiscoveryWire.maxDatagram, rejectOversizedMessages: true) { [weak self] _, content, _ in
       self?.handlePacket(content)
     }
-    receiver.stateUpdateHandler = { [weak self] state in
-      guard let self = self else { return }
+    receiver.stateUpdateHandler = { [weak self, weak receiver] state in
+      // A group replaced by a newer start, or already stopped, says nothing.
+      guard let self = self, let receiver = receiver, self.group === receiver else { return }
       switch state {
       case .ready:
         self.groupReady = true
@@ -87,10 +88,12 @@ public class CadenzaDiscoveryModule: Module {
           self.sendProbe()
         }
       case .waiting(let error):
+        // No local network permission, no multicast entitlement or no Wi-Fi:
+        // say so now instead of "Looking…" for the full 25 s.
         self.groupReady = false
-        NSLog("CadenzaDiscovery: receive group waiting: %@", String(describing: error))
+        self.reportError("Local network discovery is waiting: \(error)")
       case .failed(let error):
-        self.groupReady = false
+        self.stopOnQueue()
         self.reportError("Local network discovery failed: \(error)")
       default:
         break

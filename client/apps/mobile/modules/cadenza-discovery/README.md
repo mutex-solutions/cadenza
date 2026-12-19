@@ -13,7 +13,7 @@ UDP IPv4 multicast, stdlib only, no extra npm dependencies.
   `{"cadenza":1,"type":"announce","server_id":"...","name":"...","mode":"local"|"public","url":"http://host:port","version":"0.2.4"}`
 - **Keep the intervals in sync:** the server announces to the group every **10 seconds**; the phone keeps a server for **15 seconds** without an announce (`ANNOUNCE_TTL_MS`). `10s < 15s` leaves room for one lost announcement. Changing either interval alone can make servers flicker or disappear.
 - No secrets travel on the wire. The app treats every announce as a hint: `src/lib/discovery/protocol.ts` validates `cadenza === 1`, `type === "announce"`, and an `http`/`https` URL on a private, link-local or `.local` host with no userinfo; it strips control and bidi-override characters from the name and caps it at 128 characters; the store dedupes by `server_id` and expires entries not seen for 15 seconds.
-- Native events: `onAnnounce` with each valid announce object, and `onError` with `{"message": "..."}` when the socket cannot start or fails. The UI stops showing "Looking for servers on your network…" on an error or after 25 seconds.
+- Native events: `onAnnounce` with each valid announce object, and `onError` with `{"message": "..."}` when the socket cannot start or fails: on Android also when the phone is on neither Wi-Fi nor Ethernet (never a cellular interface), on iOS also when the group is waiting (no permission, entitlement or Wi-Fi yet; announces still arrive if it becomes ready). Android rebinds only when a Wi-Fi network comes or goes or its interface or addresses change. The UI stops showing "Looking for servers on your network…" on an error or after 25 seconds.
 
 ## Permissions
 

@@ -38,6 +38,13 @@ jobs:
         working-directory: client
         run: pnpm install --frozen-lockfile
 
+      # LAN discovery's Swift wire format, compiled on its own (no simulator).
+      - name: Native wire tests
+        working-directory: client/apps/mobile/modules/cadenza-discovery
+        run: |
+          swiftc ios/DiscoveryWire.swift tests/main.swift -o "$RUNNER_TEMP/wire-tests"
+          "$RUNNER_TEMP/wire-tests"
+
       - name: Generate the native project and install pods
         working-directory: client/apps/mobile
         env:
