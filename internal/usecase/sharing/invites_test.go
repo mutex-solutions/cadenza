@@ -47,7 +47,7 @@ func TestInviteAndClaim(t *testing.T) {
 func TestSendToAnAccountsEmail(t *testing.T) {
 	f := setup(t)
 	dan, _ := f.Member(t, "dan@acme.dev", account.RoleMember)
-	if s := f.send(t, "Dan@Acme.dev"); s.State != sharingdomain.CopySent {
+	if s := f.send(t, "Dan@Acme.dev"); s.State != sharingdomain.CopyPending {
 		t.Fatalf("sent %+v", s)
 	}
 	if got := f.shared(t, dan); len(got) != 1 {

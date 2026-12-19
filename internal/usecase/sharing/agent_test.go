@@ -31,7 +31,7 @@ func TestAgentSendsWaitForTheOwner(t *testing.T) {
 	allowed, err := f.Sharing.DecidePublish(ctx, f.ana, out.RequestID, sharingdomain.PublishAllow)
 	must(t, err)
 	items := f.shared(t, f.bao)
-	if allowed.Status != sharingdomain.CopySent || len(items) != 1 || items[0].SentBy != "Claude Code" {
+	if allowed.Status != sharingdomain.CopyPending || len(items) != 1 || items[0].SentBy != "Claude Code" {
 		t.Fatalf("allowed %+v %+v", allowed, items)
 	}
 	denied, err := f.Sharing.DecidePublish(ctx, f.ana, deny.RequestID, sharingdomain.PublishDeny)
