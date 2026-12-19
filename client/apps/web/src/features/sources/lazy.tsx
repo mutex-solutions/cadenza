@@ -42,11 +42,15 @@ export function LazyAddSourceDialog() {
   );
 }
 
-/** Welcome to Cadenza: once, when this web app can show other servers and none is added yet. */
-export function LazyWelcome() {
+/**
+ * Welcome to Cadenza: once, on a fresh start (this server has nothing yet and
+ * no other server is added) when this web app can show other servers; or
+ * when asked again from Settings.
+ */
+export function LazyWelcome({ empty }: { empty: boolean }) {
   const st = useSources();
   const w = welcomePref.use();
-  if (!st.enabled || st.adding || w === "done" || (w === "new" && st.sources.length > 0)) return null;
+  if (!st.enabled || st.adding || w === "done" || (w === "new" && (st.sources.length > 0 || !empty))) return null;
   return (
     <Suspense fallback={null}>
       <Welcome />
