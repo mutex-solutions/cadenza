@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ErrorText, useAction } from "@cadenza/ui-web";
+import { ErrorText, Segmented, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import type { Say } from "./Notice.tsx";
 
@@ -33,20 +33,13 @@ export function DataSection({ say }: { say: Say }) {
       <h2 id="set-data" className="set-lbl">
         Data
       </h2>
-      <div className="set-seg" role="radiogroup" aria-label="Keep archived artifacts">
-        {CHOICES.map(([d, label]) => (
-          <button
-            key={d}
-            type="button"
-            role="radio"
-            aria-checked={days === d}
-            disabled={days === null || set.busy}
-            onClick={() => void set.run(d)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      <Segmented
+        label="Keep archived artifacts"
+        options={CHOICES.map(([d, label]) => ({ value: String(d), label }))}
+        value={days === null ? "" : String(days)}
+        disabled={days === null || set.busy}
+        onChange={(v) => void set.run(Number(v))}
+      />
       <ErrorText error={set.error} />
       <p className="set-note">
         A deleted artifact is gone at once; its files are removed for good after {grace} days. Copies on share hosts stay.

@@ -79,8 +79,8 @@ describe("handing the sign-in to an app", () => {
     });
     renderWith(<App />, services);
     const heading = await screen.findByRole("heading", { name: "Sign in the app?" });
-    expect(heading.closest(".legacy")).toBeTruthy();
-    expect(screen.getByText(location.host)).toBeTruthy();
+    expect(heading.closest("main.auth")).toBeTruthy();
+    expect(screen.getAllByText(location.host).length).toBeGreaterThan(0);
     expect(f.of("POST", "/v1/auth/app/code")).toHaveLength(0);
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(location.pathname).toBe("/"));
@@ -141,7 +141,7 @@ describe("first run and login", () => {
     fireEvent.click(screen.getByRole("button", { name: "Email me a setup code" }));
     fireEvent.change(await screen.findByLabelText("Code"), { target: { value: "000000" } });
     fireEvent.click(screen.getByRole("button", { name: "Finish setup" }));
-    expect(await screen.findByText(/That code isn't right: 4 tries left\./)).toBeTruthy();
+    expect(await screen.findByText(/That code isn't right: 4 tries left/)).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Finish setting up" })).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Code"), { target: { value: "123456" } });
     fireEvent.click(screen.getByRole("button", { name: "Finish setup" }));
@@ -169,7 +169,9 @@ describe("first run and login", () => {
     expect(screen.getByText("Enter the code we sent to owner@example.com.")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Code"), { target: { value: "123456" } });
     const finish = screen.getByRole("button", { name: "Finish setup" }) as HTMLButtonElement;
-    expect(finish.disabled).toBe(true);
+    fireEvent.click(finish);
+    expect(await screen.findByText("Accept the terms to finish setting up.")).toBeTruthy();
+    expect(f.of("POST", "/v1/auth/setup")).toHaveLength(0);
     fireEvent.click(screen.getByRole("checkbox"));
     fireEvent.click(finish);
     expect(await screen.findByRole("heading", { name: "Add a passkey" })).toBeTruthy();
@@ -217,7 +219,7 @@ describe("first run and login", () => {
     });
     renderWith(<App />, services);
     fireEvent.click(await screen.findByRole("button", { name: "Finish setup" }));
-    expect(await screen.findByText(/This link was asked for in another browser\./)).toBeTruthy();
+    expect(await screen.findByText(/This link was asked for in another browser/)).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Finish setting up" })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Sign in" })).toBeNull();
   });
@@ -232,7 +234,9 @@ describe("first run and login", () => {
     renderWith(<App />, services);
     expect(await screen.findByText(/a code emailed to your email address/)).toBeTruthy();
     const finish = screen.getByRole("button", { name: "Finish setup" }) as HTMLButtonElement;
-    expect(finish.disabled).toBe(true);
+    fireEvent.click(finish);
+    expect(await screen.findByText("Accept the terms to finish setting up.")).toBeTruthy();
+    expect(f.of("POST", "/v1/auth/setup")).toHaveLength(0);
     fireEvent.click(screen.getByRole("checkbox"));
     fireEvent.click(finish);
     expect(await screen.findByRole("heading", { name: "Add a passkey" })).toBeTruthy();
@@ -294,7 +298,7 @@ describe("first run and login", () => {
     expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
   });
 
-  it("styles the public sign-in page inside the legacy wrapper", async () => {
+  it("draws the sign-in page on the shared sign-in layout", async () => {
     const { services } = makeServices({
       "GET /v1/version": () => version(),
       "GET /v1/me": () => unauthorized,
@@ -302,7 +306,7 @@ describe("first run and login", () => {
     });
     renderWith(<App />, services);
     const heading = await screen.findByRole("heading", { name: "Sign in" });
-    expect(heading.closest(".legacy")).toBeTruthy();
+    expect(heading.closest("main.auth")).toBeTruthy();
   });
 });
 
@@ -402,16 +406,20 @@ describe("shell", () => {
       "POST /v1/auth/login": () => ({ body: { token: "t", expires: 1 } }),
     });
     renderWith(<App />, services);
-    // The first account's rows must have loaded before signing out, or the
-    // count below races the first fetch on a loaded machine.
-    await waitFor(() => expect(f.of("GET", "/v1/library")).toHaveLength(1));
+    // Settings is a page of its own: open the library from its back bar, before and after.
+    fireEvent.click(await screen.findByRole("link", { name: "Library" }));
+    expect(await screen.findByText("Alice work")).toBeTruthy();
+    const before = f.of("GET", "/v1/library").length;
+    history.pushState(null, "", "/settings");
+    dispatchEvent(new PopStateEvent("popstate"));
     fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
     expect(await screen.findByRole("heading", { name: "Sign in" })).toBeTruthy();
     fireEvent.change(await screen.findByLabelText("Password"), { target: { value: "pw" } });
     fireEvent.click(screen.getByRole("button", { name: "Sign in with the password" }));
+    fireEvent.click(await screen.findByRole("link", { name: "Library" }));
     expect(await screen.findByText("Bob work")).toBeTruthy();
     expect(screen.queryByText("Alice work")).toBeNull();
-    expect(f.of("GET", "/v1/library")).toHaveLength(2);
+    expect(f.of("GET", "/v1/library").length).toBeGreaterThan(before);
   });
 
   it("keeps artifact shortcuts in the reading pane while a sidebar row is focused", async () => {
@@ -515,11 +523,15 @@ describe("shell", () => {
       "POST /v1/auth/passkey/finish": () => ({ body: { token: "t", expires: 1 } }),
     });
     renderWith(<App />, services);
+    fireEvent.click(await screen.findByRole("link", { name: "Library" }));
     expect(await screen.findByRole("link", { name: /^Alpha account/ })).toBeTruthy();
+    history.pushState(null, "", "/settings");
+    dispatchEvent(new PopStateEvent("popstate"));
     fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
     expect(await screen.findByRole("heading", { name: "Sign in" })).toBeTruthy();
     account = "b";
     fireEvent.click(await screen.findByRole("button", { name: "Continue with a passkey" }));
+    fireEvent.click(await screen.findByRole("link", { name: "Library" }));
     expect(await screen.findByRole("link", { name: /^Beta account/ })).toBeTruthy();
     expect(screen.queryByRole("link", { name: /^Alpha account/ })).toBeNull();
     expect(f.of("GET", "/v1/library").length).toBeGreaterThanOrEqual(2);

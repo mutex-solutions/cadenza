@@ -4,7 +4,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import type { HostKey } from "@cadenza/app-transport/api";
-import { ErrorText, useAction } from "@cadenza/ui-web";
+import { ErrorText, Icon, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 
 export function HostKeys() {
@@ -34,22 +34,24 @@ export function HostKeys() {
         Host keys
       </h2>
       {fresh && (
-        <p className="notice" role="status">
+        <p className="set-box set-after-note" role="status">
           Copy this key now; it is shown once: <span className="mono">{fresh}</span>
         </p>
       )}
+      <p className="set-note set-before">Other servers publish copies to your account here with a host key.</p>
       <ul className="set-cells">
         {keys.map((k) => (
           <li key={k.id} className="set-cell">
             <span className="set-tx">{k.label}</span>
-            <button type="button" className="cz-btn" disabled={stop.busy} onClick={() => void stop.run(k.id)}>
+            <button type="button" className="set-link bad" disabled={stop.busy} onClick={() => void stop.run(k.id)}>
               Stop
             </button>
           </li>
         ))}
         <li>
           <button type="button" className="set-cell set-add" disabled={make.busy} onClick={() => void make.run()}>
-            + Make a host key
+            <Icon name="plus" size={18} />
+            Make a host key
           </button>
         </li>
       </ul>

@@ -1,144 +1,40 @@
-/* Sign-in page, Settings → Sign-in, devices and the security log (ADR-0015). */
-.signin {
-  display: grid;
-  gap: 10px;
+/* Sign-in, setup and first run (design/signin.html), recovery codes and the passkey nudge (ADR-0015). */
+.sent {
+  margin: 0;
+  color: var(--text2);
+  font-size: 0.9375rem;
+  line-height: 1.375rem;
 }
-.signin h1 {
-  margin: 6px 0 0;
+.sent b {
+  color: var(--ink);
+  font-weight: 600;
 }
-.wide {
-  width: 100%;
-}
-.or {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  color: var(--faint);
-  font-size: 13px;
-}
-.or::before,
-.or::after {
-  content: "";
-  flex: 1;
-  border-top: 1px solid var(--line);
-}
-.fine {
-  margin: 6px 0 0;
-}
-.linkbtn {
-  background: none;
-  border: 0;
-  padding: 0;
-  color: var(--accent);
-  cursor: pointer;
-}
-.danger {
-  color: var(--bad);
-}
-.cell-g {
-  list-style: none;
-  margin: 0 0 12px;
-  padding: 0;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  overflow: hidden;
-}
-.cell {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  padding: 11px 14px;
-  background: var(--surface);
-  border: 0;
-  border-top: 1px solid var(--line);
-  text-align: left;
-  color: inherit;
-}
-.cell:first-child {
-  border-top: 0;
-}
-.cell.warn .tx {
-  color: var(--bad);
-}
-.tx {
-  flex: 1;
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-.tx small {
-  color: var(--muted);
-  font-size: 13px;
-}
-.sw {
-  flex: none;
-  width: 40px;
-  height: 24px;
-  border-radius: 12px;
-  border: 0;
-  background: var(--line-strong);
-  position: relative;
-  cursor: pointer;
-}
-.sw::after {
-  content: "";
-  position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: #fff;
-  transition: transform 0.15s;
-}
-.sw[aria-checked="true"] {
-  background: var(--accent);
-}
-.sw[aria-checked="true"]::after {
-  transform: translateX(16px);
-}
-.sw:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-.sheet {
-  position: fixed;
-  inset: 0;
-  z-index: 40;
-  display: grid;
-  place-items: center;
-  background: rgb(0 0 0 / 0.35);
-  padding: 16px;
-}
-.sheet-body {
-  width: min(480px, 100%);
-  max-height: 90vh;
-  overflow: auto;
-  background: var(--surface);
-  border-radius: var(--radius);
-  padding: 18px;
-  box-shadow: var(--shadow);
+.field.code {
+  font: 600 1.375rem/1 var(--mono);
+  letter-spacing: 0.3em;
+  text-align: center;
 }
 .codes {
   list-style: none;
   padding: 0;
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 6px 16px;
-  font-size: 15px;
+  gap: 0.375rem 1rem;
+  margin: 0;
+  font: 500 0.9375rem/1.5 var(--mono);
 }
 .signin-nudge {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px 14px;
-  padding: 12px 16px;
-  margin: 12px auto;
-  max-width: 1200px;
-  border-radius: var(--radius);
-  background: var(--accent-soft);
-  font-size: 14px;
+  gap: 0.625rem 0.875rem;
+  padding: 0.75rem 1rem;
+  margin: 0.75rem auto;
+  max-width: 43rem;
+  border-radius: 0.75rem;
+  background: var(--pencilSoft);
+  color: var(--ink);
+  font: 400 0.875rem/1.25rem var(--prose);
 }
 .signin-nudge span {
   flex: 1 1 220px;

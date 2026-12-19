@@ -48,7 +48,7 @@
 }
 .cz-state::before {
   content: "● ";
-  color: var(--accent);
+  color: var(--pencil);
 }
 .cz-access-line {
   display: block;
@@ -68,7 +68,7 @@
   margin-top: 0.75rem;
   padding: 0.75rem 1rem;
   border-radius: 0.75rem;
-  background: var(--warn-soft);
+  background: var(--warnSoft);
   color: var(--warn);
   font-size: 0.875rem;
 }
@@ -85,9 +85,9 @@
 }
 .cz-ask {
   padding: 1rem 1.125rem;
-  border-left: 0.1875rem solid var(--accent);
+  border-left: 0.1875rem solid var(--pencil);
   border-radius: 0.75rem;
-  background: var(--accent-soft);
+  background: var(--pencilSoft);
 }
 .cz-ask.answered {
   display: flex;
@@ -95,13 +95,13 @@
   align-items: center;
   gap: 0.75rem;
   border-left-color: var(--good);
-  background: var(--surface);
+  background: var(--sheet);
 }
 .cz-ask-who {
   display: flex;
   justify-content: space-between;
   gap: 1rem;
-  color: var(--accent);
+  color: var(--pencil);
   font-family: var(--mono);
   font-size: 0.8125rem;
   font-weight: 600;
@@ -131,15 +131,15 @@
   padding: 0.75rem 0.875rem;
   border: 1px solid var(--line);
   border-radius: 0.625rem;
-  background: var(--surface);
-  color: var(--text);
+  background: var(--sheet);
+  color: var(--ink);
   font: inherit;
   text-align: left;
   cursor: pointer;
 }
 .cz-choice[aria-checked="true"] {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
+  border-color: var(--pencil);
+  box-shadow: 0 0 0 1px var(--pencil);
 }
 .cz-choice-text {
   flex: 1;
@@ -147,11 +147,11 @@
 .cz-radio {
   width: 1.125rem;
   height: 1.125rem;
-  border: 1.5px solid var(--line-strong);
+  border: 1.5px solid var(--lineStrong);
   border-radius: 50%;
 }
 .cz-choice[aria-checked="true"] .cz-radio {
-  border: 0.3125rem solid var(--accent);
+  border: 0.3125rem solid var(--pencil);
 }
 .cz-send {
   display: flex;
@@ -178,7 +178,7 @@
 .cz-why {
   margin: 0.75rem 0;
   padding: 0.5rem 0.75rem;
-  border-left: 0.125rem solid var(--line-strong);
+  border-left: 0.125rem solid var(--lineStrong);
   font-style: italic;
 }
 .cz-why small {
@@ -200,7 +200,7 @@
 .cz-more-acts button {
   border: 0;
   background: none;
-  color: var(--accent);
+  color: var(--pencil);
   font: inherit;
   cursor: pointer;
 }
@@ -230,7 +230,7 @@
   margin: 1rem 0;
   padding: 0.25rem;
   border-radius: 0.625rem;
-  background: var(--surface-3);
+  background: var(--sheet3);
 }
 .cz-rounds button {
   flex: none;
@@ -245,8 +245,8 @@
   cursor: pointer;
 }
 .cz-rounds button[aria-selected="true"] {
-  background: var(--surface);
-  color: var(--text);
+  background: var(--sheet);
+  color: var(--ink);
 }
 
 /* Who can read this, Share, uploads. */
@@ -291,7 +291,7 @@
   height: 1.625rem;
   border: 0;
   border-radius: 1rem;
-  background: var(--line-strong);
+  background: var(--lineStrong);
   cursor: pointer;
 }
 .cz-switch::after {
@@ -306,7 +306,7 @@
   transition: transform 0.15s;
 }
 .cz-switch[aria-checked="true"] {
-  background: var(--accent);
+  background: var(--pencil);
 }
 .cz-switch[aria-checked="true"]::after {
   transform: translateX(1.125rem);
@@ -315,7 +315,7 @@
   padding: 1rem;
   border: 1px solid var(--line);
   border-radius: 0.75rem;
-  background: var(--surface-2);
+  background: var(--sheet2);
 }
 .cz-dest-h small {
   display: block;
@@ -356,7 +356,7 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--text);
+  color: var(--ink);
   font: inherit;
   font-size: 2rem;
   font-weight: 700;
@@ -373,8 +373,8 @@
   padding: 0.25rem 0.625rem;
   border: 1px solid var(--line);
   border-radius: 0.5rem;
-  background: var(--surface);
-  color: var(--text);
+  background: var(--sheet);
+  color: var(--ink);
   font: inherit;
   font-size: 0.8125rem;
   cursor: pointer;
@@ -386,8 +386,8 @@
   padding: 0.75rem;
   border: 1px solid var(--line);
   border-radius: 0.75rem;
-  background: var(--surface);
-  color: var(--text);
+  background: var(--sheet);
+  color: var(--ink);
   font-family: var(--mono);
   font-size: 0.9375rem;
   line-height: 1.6;
@@ -400,7 +400,7 @@
   overflow-x: auto;
   padding: 0.75rem;
   border-radius: 0.5rem;
-  background: var(--surface-2);
+  background: var(--sheet2);
 }
 .cz-attached {
   margin-top: 1rem;

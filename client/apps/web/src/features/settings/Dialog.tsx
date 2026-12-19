@@ -1,9 +1,11 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
+import { Icon } from "@cadenza/ui-web";
 
 /**
- * A dialog centred in the window that scrolls inside itself. The native
- * <dialog> keeps Tab inside and closes on Esc; closing tells the parent,
- * which stops rendering it.
+ * A dialog centred in the window that scrolls inside itself, drawn like the
+ * shared Dialog (a sheet from the bottom on a phone). The native <dialog>
+ * keeps Tab inside and closes on Esc; closing tells the parent, which stops
+ * rendering it.
  */
 export function Dialog({ title, onClose, children }: { title: ReactNode; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -21,20 +23,20 @@ export function Dialog({ title, onClose, children }: { title: ReactNode; onClose
   return (
     <dialog
       ref={ref}
-      className="set-dialog"
+      className="set-dialog dlg"
       aria-labelledby={titleId}
       onCancel={(e) => {
         e.preventDefault();
         onClose();
       }}
     >
-      <div className="set-dialog-head">
+      <div className="dlg-h">
         <h2 id={titleId}>{title}</h2>
-        <button type="button" className="ghost" onClick={onClose} aria-label="Close">
-          ×
+        <button type="button" className="ibtn dlg-x" onClick={onClose} aria-label="Close">
+          <Icon name="close" size={20} />
         </button>
       </div>
-      <div className="set-dialog-body">{children}</div>
+      <div className="dlg-b">{children}</div>
     </dialog>
   );
 }

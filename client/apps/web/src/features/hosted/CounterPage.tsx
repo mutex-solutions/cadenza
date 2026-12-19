@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import type { Input, Output } from "@cadenza/app-transport";
-import { ErrorText, Logo, useAction } from "@cadenza/ui-web";
+import { AuthPage, Button, ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { Check, Field } from "./fields.tsx";
 
@@ -31,24 +31,18 @@ export default function CounterPage() {
 
   if (sent) {
     return (
-      <div className="auth card" role="status">
-        <h1>Counter-notice received</h1>
-        <p>
+      <AuthPage title="Counter-notice received">
+        <p className="auth-lede" role="status">
           We pass it on to the person who reported the content. Unless they tell us they went to court, the content can come back on or
           after {new Date(sent.restore_after).toLocaleDateString()}.
         </p>
-      </div>
+      </AuthPage>
     );
   }
   return (
-    <div className="auth card">
-      <span className="brand">
-        <Logo size={28} />
-        Cadenza
-      </span>
-      <h1>Send a counter-notice</h1>
-      <p className="muted">If content you posted was taken down by mistake, tell us here. The reporter will see what you write.</p>
-      <form onSubmit={submit}>
+    <AuthPage title="Send a counter-notice">
+      <p className="auth-lede">If content you posted was taken down by mistake, tell us here. The reporter will see what you write.</p>
+      <form className="form" onSubmit={submit}>
         <Field id="cn-id" label="Report number (from the takedown page)" value={id} onChange={setID} />
         <Field
           id="cn-details"
@@ -73,10 +67,10 @@ export default function CounterPage() {
           onChange={(signature) => set({ signature })}
         />
         <ErrorText error={action.error} />
-        <button className="primary" type="submit" disabled={action.busy} style={{ width: "100%" }}>
+        <Button variant="pri" block type="submit" busy={action.busy}>
           {action.busy ? "Sending…" : "Send counter-notice"}
-        </button>
+        </Button>
       </form>
-    </div>
+    </AuthPage>
   );
 }

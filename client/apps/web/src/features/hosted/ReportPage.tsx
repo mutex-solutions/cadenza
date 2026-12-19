@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import type { Input, Output } from "@cadenza/app-transport";
-import { ErrorText, Logo, useAction } from "@cadenza/ui-web";
-import { useHumanCheck } from "../../app/humanCheck.tsx";
+import { AuthPage, Button, ErrorText, Select, useAction } from "@cadenza/ui-web";
+import { CHECKING, useHumanCheck } from "../../app/humanCheck.tsx";
 import { useServices } from "../../app/services.tsx";
 import { Check, Field } from "./fields.tsx";
 
@@ -26,8 +26,9 @@ export default function ReportPage() {
   const human = useHumanCheck("report");
   const action = useAction(async () => {
     const body = copyright ? form : { ...form, good_faith: undefined, accurate: undefined, signature: undefined };
+    const turnstile = await human.ready();
     try {
-      setSent(await client.call("report", { body: { ...body, turnstile: human.token } }));
+      setSent(await client.call("report", { body: { ...body, turnstile } }));
     } finally {
       human.reset();
     }
@@ -39,37 +40,27 @@ export default function ReportPage() {
 
   if (sent) {
     return (
-      <div className="auth card" role="status">
-        <h1>Report received</h1>
-        <p>
-          Thank you. Its number is <code>{sent.id}</code>; we reply to the email you gave. Nothing is removed until we have looked at it.
+      <AuthPage title="Report received">
+        <p className="auth-lede" role="status">
+          Thank you. Its number is <code className="report-id">{sent.id}</code>; we reply to the email you gave. Nothing is removed until we
+          have looked at it.
         </p>
-      </div>
+      </AuthPage>
     );
   }
   return (
-    <div className="auth card">
-      <span className="brand">
-        <Logo size={28} />
-        Cadenza
-      </span>
-      <h1>Report content</h1>
-      <p className="muted">Tell us what is wrong with a page or file on this server. We read every report.</p>
-      <form onSubmit={submit}>
+    <AuthPage title="Report content">
+      <p className="auth-lede">Tell us what is wrong with a page or file on this server. We read every report.</p>
+      <form className="form" onSubmit={submit}>
         <Field id="rp-url" label="Address of the content" type="url" value={form.url} onChange={(url) => set({ url })} />
-        <div className="field">
-          <label htmlFor="rp-reason">What is wrong</label>
-          <select id="rp-reason" value={form.reason} onChange={(e) => set({ reason: e.target.value })} required>
-            <option value="" disabled>
-              Choose one
-            </option>
-            {REASONS.map((r) => (
-              <option key={r.value} value={r.value}>
-                {r.label}
-              </option>
-            ))}
-          </select>
-        </div>
+        <Select
+          id="rp-reason"
+          label="What is wrong"
+          required
+          value={form.reason}
+          onChange={(reason) => set({ reason })}
+          options={[{ value: "", label: "Choose one" }, ...REASONS]}
+        />
         <Field
           id="rp-details"
           label={copyright ? "Which work it copies, and where the original is" : "Details"}
@@ -96,12 +87,12 @@ export default function ReportPage() {
             />
           </>
         )}
-        {human.widget}
         <ErrorText error={action.error} />
-        <button className="primary" type="submit" disabled={action.busy || (human.needed && !human.token)} style={{ width: "100%" }}>
-          {action.busy ? "Sending…" : "Send report"}
-        </button>
+        {human.widget}
+        <Button variant="pri" block type="submit" busy={action.busy}>
+          {human.checking ? CHECKING : action.busy ? "Sending…" : "Send report"}
+        </Button>
       </form>
-    </div>
+    </AuthPage>
   );
 }

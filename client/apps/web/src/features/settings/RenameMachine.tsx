@@ -33,6 +33,7 @@ export function RenameMachine({ machine: m, store, say }: { machine: Machine; st
         New name for {m.name}
       </label>
       <input
+        className="field"
         id={`rename-${m.id}`}
         type="text"
         value={name}
@@ -40,10 +41,10 @@ export function RenameMachine({ machine: m, store, say }: { machine: Machine; st
         // eslint-disable-next-line jsx-a11y/no-autofocus -- the person just asked to rename this machine
         autoFocus
       />
-      <button className="primary" type="submit" disabled={rename.busy || !name.trim()}>
+      <button className="btn pri sm" type="submit" disabled={rename.busy || !name.trim()}>
         Save
       </button>
-      <button type="button" onClick={() => setEditing(false)}>
+      <button className="btn sm" type="button" onClick={() => setEditing(false)}>
         Cancel
       </button>
       <ErrorText error={rename.error} />

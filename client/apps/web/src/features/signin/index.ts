@@ -6,5 +6,6 @@ export { SigninPage } from "./SigninPage.tsx";
 export { EmailLinkPage } from "./EmailLinkPage.tsx";
 export { VerifyEmailPage } from "./VerifyEmailPage.tsx";
 export { SigninSettings } from "./SigninSettings.tsx";
+export { SigninMethodsPanel } from "./SigninMethodsPanel.tsx";
 export { PasskeyBanner } from "./PasskeyBanner.tsx";
 export { AppConsent } from "./AppConsent.tsx";

@@ -32,7 +32,7 @@ describe("Open a link", () => {
   it("opens a pasted link to one of yours", async () => {
     const { services } = makeServices({ "GET /v1/links/resolve": () => resolution("open") });
     renderWith(<OpenLinkPage />, services);
-    fireEvent.change(screen.getByLabelText("A Cadenza link someone sent you."), { target: { value: "https://c.example.com/a/t_1" } });
+    fireEvent.change(screen.getByLabelText("A Cadenza link someone sent you"), { target: { value: "https://c.example.com/a/t_1" } });
     fireEvent.click(screen.getByRole("button", { name: "Open" }));
     await waitFor(() => expect(location.pathname).toBe("/a/t_1"));
   });

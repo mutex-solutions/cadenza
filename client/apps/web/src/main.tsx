@@ -10,7 +10,6 @@ import "./theme/fonts.css";
 import "@cadenza/ui-web/ui.css";
 import "./app/app.css";
 import "./features/library/library.css";
-import "./legacy.css";
 
 // The saved look and text size go on <html> before the first render, so the page never flashes the default.
 applyLook();

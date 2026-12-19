@@ -62,7 +62,7 @@ describe("Settings → Your devices", () => {
       }),
     );
     renderWith(<SettingsPage params={{}} />, services);
-    fireEvent.click(await screen.findByRole("button", { name: "+ Connect a phone or browser" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Connect a phone or browser" }));
     expect(await screen.findByText("KQ7-4XM")).toBeTruthy();
     fireEvent.click(screen.getAllByRole("button", { name: "Approve" })[0]!);
     expect(await screen.findByText("Pixel 9 (Chrome) is connected")).toBeTruthy();
@@ -72,7 +72,7 @@ describe("Settings → Your devices", () => {
   it("denies a waiting device", async () => {
     const { services, f } = makeServices(localRoutes({ "POST /v1/trusted-devices/deny": () => ({}) }));
     renderWith(<SettingsPage params={{}} />, services);
-    fireEvent.click(await screen.findByRole("button", { name: "+ Connect a phone or browser" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Connect a phone or browser" }));
     fireEvent.click(await screen.findByRole("button", { name: "Deny" }));
     expect(await screen.findByText("Denied. Pixel 9 (Chrome) can't connect")).toBeTruthy();
     expect(f.calls.some((c) => c.url.endsWith("/v1/trusted-devices/deny"))).toBe(true);
@@ -89,7 +89,7 @@ describe("Settings → Your devices", () => {
       }),
     );
     renderWith(<SettingsPage params={{}} />, services);
-    fireEvent.click(await screen.findByRole("button", { name: "+ Connect a phone or browser" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Connect a phone or browser" }));
     expect(await screen.findByText("Waiting for the new device…")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Or type the code"), { target: { value: "AAA-111" } });
     fireEvent.click(screen.getByRole("button", { name: "Approve" }));

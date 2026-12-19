@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { timeAgo } from "@cadenza/app-state";
 import type { TrustedDevice } from "@cadenza/app-transport/api";
-import { ErrorText, useAction } from "@cadenza/ui-web";
+import { ErrorText, Icon, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { ConnectDevice } from "./ConnectDevice.tsx";
 import type { Say } from "./Notice.tsx";
@@ -54,9 +54,10 @@ export function DevicesSection({ say }: { say: Say }) {
             <small>No devices yet.</small>
           </li>
         )}
-        <li className="set-cell">
-          <button type="button" className="set-link" onClick={() => setConnecting(true)}>
-            + Connect a phone or browser
+        <li>
+          <button type="button" className="set-cell set-add" onClick={() => setConnecting(true)}>
+            <Icon name="plus" size={18} />
+            Connect a phone or browser
           </button>
         </li>
       </ul>

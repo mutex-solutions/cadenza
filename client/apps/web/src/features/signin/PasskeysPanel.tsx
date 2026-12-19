@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { timeAgo } from "@cadenza/app-state";
 import type { PasskeyView } from "@cadenza/app-transport/api";
-import { Confirm, ErrorText, useAction } from "@cadenza/ui-web";
+import { Confirm, ErrorText, Icon, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { RecoveryCodesDialog } from "./RecoveryCodesDialog.tsx";
 import { usePasskeyAdder } from "./usePasskeyAdder.ts";
@@ -30,33 +30,48 @@ export function PasskeysPanel() {
   });
   const fresh = useAction(async () => setCodes((await client.call("recovery-codes-new")).codes));
   return (
-    <section className="panel" aria-labelledby="passkeys-title">
-      <h2 id="passkeys-title">Your passkeys</h2>
+    <section className="set-section" aria-labelledby="passkeys-title">
+      <h2 id="passkeys-title" className="set-lbl">
+        Your passkeys
+      </h2>
       {error ? <ErrorText error={error} onRetry={load} /> : null}
-      {!error && list?.length === 0 && <p className="small muted">None yet. A passkey is the safest way to sign in.</p>}
-      {list && list.length > 0 && (
-        <ul className="list" aria-label="Passkeys">
-          {list.map((p) => (
-            <li key={p.id} className="row">
-              <div style={{ flex: 1 }}>
-                <strong>{p.name}</strong>
-                <div className="small muted">
-                  {p.synced ? "Synced" : "This device only"} · added {timeAgo(p.created_at)}
-                </div>
-              </div>
-              <button className="danger" onClick={() => setRemoving(p)} aria-label={`Remove ${p.name}`}>
-                Remove
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <div className="row" style={{ marginTop: 12 }}>
-        <button className="primary" onClick={() => void add.run()} disabled={add.busy}>
-          Add a passkey
-        </button>
-        {list && list.length > 0 && <button onClick={() => void fresh.run()}>New recovery codes</button>}
-      </div>
+      <ul className="set-cells" aria-label="Passkeys">
+        {(list ?? []).map((p) => (
+          <li key={p.id} className="set-cell">
+            <span className="set-tx">
+              <span className="set-ink">{p.name}</span>
+              <small>
+                {p.synced ? "Synced" : "This device only"} · added {timeAgo(p.created_at)}
+              </small>
+            </span>
+            <button type="button" className="set-link bad" onClick={() => setRemoving(p)} aria-label={`Remove ${p.name}`}>
+              Remove
+            </button>
+          </li>
+        ))}
+        {!error && list?.length === 0 && (
+          <li className="set-cell">
+            <span className="set-tx">
+              <small>None yet. A passkey is the safest way to sign in.</small>
+            </span>
+          </li>
+        )}
+        <li>
+          <button type="button" className="set-cell set-add" onClick={() => void add.run()} disabled={add.busy}>
+            <Icon name="plus" size={18} />
+            Add a passkey
+          </button>
+        </li>
+        {list && list.length > 0 && (
+          <li>
+            <button type="button" className="set-cell" onClick={() => void fresh.run()} disabled={fresh.busy}>
+              <span className="set-tx">
+                New recovery codes<small>The old ones stop working.</small>
+              </span>
+            </button>
+          </li>
+        )}
+      </ul>
       <ErrorText error={add.error ?? fresh.error} />
       {removing && (
         <Confirm

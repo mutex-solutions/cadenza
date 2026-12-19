@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import type { Output } from "@cadenza/app-transport";
-import { ErrorText, Logo, useAction } from "@cadenza/ui-web";
+import { AuthPage, Button, ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { LegalLinks } from "../hosted/LegalLinks.tsx";
 import { PasskeyOffer } from "./PasskeyOffer.tsx";
@@ -33,29 +33,31 @@ export function FinishSetup({
     await client.call("setup", { body: { email_token: emailToken, accept_terms: accepted ? terms : undefined } });
     setMade(true);
   });
+  const [problem, setProblem] = useState<string>();
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    void finish.run();
+    const why = terms && !accepted ? "Accept the terms to finish setting up." : undefined;
+    setProblem(why);
+    if (!why) void finish.run();
   };
   if (made) return <PasskeyOffer onDone={onDone} />;
   return (
-    <div className="auth card">
-      <span className="brand">
-        <Logo size={28} />
-        Cadenza
-      </span>
-      <h1>Finish setting up</h1>
-      <p className="muted">
+    <AuthPage title="Finish setting up" fine={<LegalLinks legal={legal} />}>
+      <p className="auth-lede">
         Your email is confirmed. You'll sign in with a code emailed to {email || "your email address"}: add a passkey for a faster sign-in.
       </p>
-      <form onSubmit={submit}>
+      <form className="form" onSubmit={submit} noValidate>
         {terms && <TermsCheck legal={legal} checked={accepted} onChange={setAccepted} />}
+        {problem && (
+          <p className="error" role="alert">
+            {problem}
+          </p>
+        )}
         <ErrorText error={finish.error} />
-        <button className="primary wide" type="submit" disabled={finish.busy || (!!terms && !accepted)}>
-          {finish.busy ? "Please wait…" : "Finish setup"}
-        </button>
+        <Button variant="pri" block type="submit" busy={finish.busy}>
+          Finish setup
+        </Button>
       </form>
-      <LegalLinks legal={legal} />
-    </div>
+    </AuthPage>
   );
 }

@@ -74,6 +74,7 @@ export function Shell() {
   const redirect = redirectFor(REDIRECTS, path);
   const match = redirect ? null : matchRoute(ROUTES, path);
   const reading = match?.route.frame === "sidebar";
+  const page = match?.route.frame === "page";
   const currentId = match?.route.name === "artifact" ? match.params.id : undefined;
 
   useEffect(() => {
@@ -105,7 +106,11 @@ export function Shell() {
         <Screen params={match.params} />
       </Suspense>
     );
-    body = reading ? (
+    body = page ? (
+      <main id="main" className="page-main">
+        {screen}
+      </main>
+    ) : reading ? (
       <div className={`reading${sidebar ? " with-side" : ""}`}>
         {sidebar && <Sidebar currentId={currentId} />}
         <main id="main" className="reading-main">

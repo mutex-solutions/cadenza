@@ -13,12 +13,20 @@ export function Field(props: {
 }) {
   const { id, label, value, onChange, type = "text", multiline, autoComplete } = props;
   return (
-    <div className="field">
+    <div className="fld">
       <label htmlFor={id}>{label}</label>
       {multiline ? (
-        <textarea id={id} rows={5} value={value} onChange={(e) => onChange(e.target.value)} required />
+        <textarea id={id} className="field" rows={5} value={value} onChange={(e) => onChange(e.target.value)} required />
       ) : (
-        <input id={id} type={type} value={value} autoComplete={autoComplete} onChange={(e) => onChange(e.target.value)} required />
+        <input
+          id={id}
+          className="field"
+          type={type}
+          value={value}
+          autoComplete={autoComplete}
+          onChange={(e) => onChange(e.target.value)}
+          required
+        />
       )}
     </div>
   );
@@ -37,7 +45,7 @@ export function Check({
   children: ReactNode;
 }) {
   return (
-    <div className="field check">
+    <div className="check-row">
       <input id={id} type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} required />
       <label htmlFor={id}>{children}</label>
     </div>

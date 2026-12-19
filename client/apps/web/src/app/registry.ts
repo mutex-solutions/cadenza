@@ -8,13 +8,14 @@ export interface RouteProps {
 /**
  * One screen the shell can show. Features list theirs in a FeatureRoutes.
  * - "library": the full-page library (the landing page).
- * - "sidebar": the screen sits beside the one sidebar, shown or hidden (artifact, settings).
+ * - "sidebar": the screen sits beside the one sidebar, shown or hidden (the artifact).
+ * - "page": a page of its own with a "‹ Library" bar and no sidebar (Settings, as in the mock).
  */
 export interface RouteDef {
   name: string;
   /** "/", "/a/:id", "/settings/*" ("*" keeps the rest as params["*"]). */
   pattern: string;
-  frame: "library" | "sidebar";
+  frame: "library" | "sidebar" | "page";
   /** Anyone may open it without signing in (the hosted report forms); shown outside the shell. */
   public?: boolean;
   /** Use React.lazy for anything that isn't the first screen (bundle budget). */

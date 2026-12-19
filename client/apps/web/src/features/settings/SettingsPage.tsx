@@ -4,8 +4,8 @@ import { S } from "@cadenza/strings";
 import { ErrorText } from "@cadenza/ui-web";
 import type { RouteProps } from "../../app/registry.ts";
 import { useSession } from "../../app/session.tsx";
-import { PageHeader } from "../../app/shell/PageHeader.tsx";
-import { AccountSettings } from "../accounts/AccountSettings.tsx";
+import { BackBar } from "../../app/shell/BackBar.tsx";
+import { AccountData, useMe } from "../accounts/AccountSettings.tsx";
 import { PeopleSection, SourcesSection } from "../sharing/index.ts";
 import { SigninSettings } from "../signin/index.ts";
 import { AboutSection } from "./AboutSection.tsx";
@@ -22,15 +22,17 @@ import { useSettings } from "./useSettings.ts";
 import "./settings.css";
 
 /**
- * Settings, one page (plan §5.10): your devices, machines and their sessions,
- * notifications, access, requests, server and about. The rest of the path
- * (/settings/machines) scrolls to one of them; a pairing link (?pair=CODE) opens
- * Pair a machine with the code filled in.
+ * Settings, one page in the mock's order (app-web.html renderSettings): how
+ * it looks, sources, your sign-in, machines, notifications, access, people,
+ * data, keyboard, server and about. The server's own settings are in /admin. The rest
+ * of the path (/settings/machines) scrolls to one of them; a pairing link
+ * (?pair=CODE) opens Pair a machine with the code filled in.
  */
 export default function SettingsPage({ params }: RouteProps) {
   const section = params["*"] || undefined;
   const { logout } = useSession();
   const { store, state } = useSettings();
+  const { me } = useMe();
   const notice = useNotice();
   const [pairing, setPairing] = useState(() => pairFromLink(window.location.search).code !== "");
   // An import replaces the access level and retention: reload them, and
@@ -45,23 +47,23 @@ export default function SettingsPage({ params }: RouteProps) {
   }, [section]);
   return (
     <>
-      <PageHeader crumbs={[{ label: S.menu.settings }]} />
+      <BackBar title={S.menu.settings} />
       <div className="set">
         <h1>Settings</h1>
         <ErrorText error={state.error} />
         {!state.loaded && <p className="set-hint loading">Loading…</p>}
+        <TextSizeSection />
+        <SourcesSection />
         <SigninSettings />
         <DevicesSection say={notice.say} />
         <MachinesSection store={store} state={state} say={notice.say} pairing={pairing} setPairing={setPairing} />
-        <TextSizeSection />
         <NotificationsSection say={notice.say} />
         <AccessSection store={store} state={state} say={notice.say} />
         <RequestsSection store={store} state={state} say={notice.say} />
-        <SourcesSection />
         <PeopleSection />
         <DataSection key={imports} say={notice.say} />
+        {me && <AccountData me={me} onImported={imported} />}
         <KeyboardSection />
-        <AccountSettings onImported={imported} />
         <AboutSection onLogout={logout} />
         <Notice message={notice.message} onDone={notice.clear} />
       </div>

@@ -1,0 +1,143 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { useState } from "react";
+import { describe, expect, it, vi } from "vitest";
+import { AuthPage } from "./AuthPage.tsx";
+import { Button } from "./Button.tsx";
+import { Segmented } from "./Segmented.tsx";
+import { Select } from "./Select.tsx";
+import { SwitchRow } from "./SwitchRow.tsx";
+import { TextField } from "./TextField.tsx";
+
+describe("Button", () => {
+  it("draws the mock's variants: a black primary, a secondary, a text link", () => {
+    render(
+      <>
+        <Button variant="pri">Save</Button>
+        <Button>Cancel</Button>
+        <Button variant="link">Use a recovery code</Button>
+        <Button variant="link-danger">Block and report</Button>
+        <Button variant="danger" small block>
+          Delete
+        </Button>
+      </>,
+    );
+    expect(screen.getByRole("button", { name: "Save" }).className).toBe("btn pri");
+    expect(screen.getByRole("button", { name: "Cancel" }).className).toBe("btn");
+    expect(screen.getByRole("button", { name: "Use a recovery code" }).className).toBe("linkbtn");
+    expect(screen.getByRole("button", { name: "Block and report" }).className).toBe("linkbtn danger");
+    expect(screen.getByRole("button", { name: "Delete" }).className).toBe("btn danger sm block");
+  });
+
+  it("is a plain button by default, and reads as busy without being disabled while its action runs", () => {
+    const click = vi.fn();
+    render(
+      <Button busy onClick={click}>
+        Send
+      </Button>,
+    );
+    const b = screen.getByRole("button", { name: "Send" }) as HTMLButtonElement;
+    expect(b.type).toBe("button");
+    expect(b.disabled).toBe(false);
+    expect(b.getAttribute("aria-busy")).toBe("true");
+    fireEvent.click(b);
+    expect(click).not.toHaveBeenCalled();
+  });
+});
+
+describe("TextField", () => {
+  it("is named by its label and reads its hint and error with it", () => {
+    render(<TextField label="Email" hint="We never share it." error="Enter an email like you@acme.dev" />);
+    const box = screen.getByLabelText("Email");
+    expect(box.className).toBe("field");
+    expect(box.getAttribute("aria-invalid")).toBe("true");
+    const described = (box.getAttribute("aria-describedby") ?? "").split(" ").map((id) => document.getElementById(id)?.textContent);
+    expect(described).toEqual(["We never share it.", "Enter an email like you@acme.dev"]);
+  });
+
+  it("can be monospace, for codes", () => {
+    render(<TextField label="Setup token" mono />);
+    expect(screen.getByLabelText("Setup token").className).toBe("field mono");
+  });
+});
+
+describe("Select", () => {
+  it("is the browser's own picker, drawn like a field, and reports the value", () => {
+    const pick = vi.fn();
+    render(
+      <Select
+        label="Role"
+        value="member"
+        onChange={pick}
+        options={[
+          { value: "member", label: "Member" },
+          { value: "admin", label: "Admin" },
+        ]}
+      />,
+    );
+    const sel = screen.getByLabelText("Role") as HTMLSelectElement;
+    expect(sel.className).toBe("select");
+    fireEvent.change(sel, { target: { value: "admin" } });
+    expect(pick).toHaveBeenCalledWith("admin");
+  });
+});
+
+function SizeDemo() {
+  const [v, setV] = useState<"s" | "m" | "l">("m");
+  return (
+    <Segmented
+      label="Text size"
+      value={v}
+      onChange={setV}
+      options={[
+        { value: "s", label: "Small" },
+        { value: "m", label: "Default" },
+        { value: "l", label: "Large" },
+      ]}
+    />
+  );
+}
+
+describe("Segmented", () => {
+  it("is a radio group: one chosen, in the Tab order alone; arrows move and choose", () => {
+    render(<SizeDemo />);
+    expect(screen.getByRole("radiogroup", { name: "Text size" })).toBeTruthy();
+    const def = screen.getByRole("radio", { name: "Default" });
+    expect(def.getAttribute("aria-checked")).toBe("true");
+    expect(def.tabIndex).toBe(0);
+    expect(screen.getByRole("radio", { name: "Small" }).tabIndex).toBe(-1);
+    fireEvent.keyDown(def, { key: "ArrowRight" });
+    const large = screen.getByRole("radio", { name: "Large" });
+    expect(large.getAttribute("aria-checked")).toBe("true");
+    expect(document.activeElement).toBe(large);
+    fireEvent.keyDown(large, { key: "ArrowRight" });
+    expect(screen.getByRole("radio", { name: "Small" }).getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(screen.getByRole("radio", { name: "Default" }));
+    expect(screen.getByRole("radio", { name: "Default" }).getAttribute("aria-checked")).toBe("true");
+  });
+});
+
+describe("SwitchRow", () => {
+  it("names its switch by the setting and shows what it means", () => {
+    const toggle = vi.fn();
+    render(<SwitchRow label="Quiet hours" hint="22:00 to 07:00" on={false} onToggle={toggle} />);
+    const sw = screen.getByRole("switch", { name: "Quiet hours" });
+    expect(sw.getAttribute("aria-checked")).toBe("false");
+    expect(screen.getByText("22:00 to 07:00")).toBeTruthy();
+    fireEvent.click(sw);
+    expect(toggle).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("AuthPage", () => {
+  it("shows the mark, the title as the page heading and the server's address", () => {
+    render(
+      <AuthPage title="Sign in" where="cadenza.example.com" fine="Trouble signing in? Ask your admin.">
+        <p>form</p>
+      </AuthPage>,
+    );
+    expect(screen.getByRole("main")).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1, name: "Sign in" })).toBeTruthy();
+    expect(screen.getByText("cadenza.example.com")).toBeTruthy();
+    expect(screen.getByText("Trouble signing in? Ask your admin.")).toBeTruthy();
+  });
+});

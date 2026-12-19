@@ -58,7 +58,7 @@ export default function SharedPage() {
         {loading && items === null && !error ? <p className="small muted">Loading…</p> : null}
         <ErrorText error={undo.error} />
         {last && (
-          <p className="notice" role="status">
+          <p className="set-box" role="status">
             Answered.{" "}
             <button type="button" className="cz-btn" onClick={() => void undo.run(last.id)}>
               Undo

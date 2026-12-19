@@ -4,6 +4,7 @@ import { levelTitle, narrowingNote } from "./levels.ts";
 import {
   codeComplete,
   machineLine,
+  machineOnline,
   muteFor,
   normalizeCode,
   pairFromLink,
@@ -79,8 +80,10 @@ describe("machines and sessions", () => {
   });
 
   it("describes a machine", () => {
-    expect(machineLine(machine("m1", "vm0"), 2, NOW)).toBe("2 sessions · seen 5 min ago");
-    expect(machineLine(machine("m1", "vm0", { last_seen_at: NOW }), 1, NOW)).toBe("1 session · seen just now");
+    expect(machineLine(machine("m1", "vm0"), 2, NOW)).toBe("2 sessions · offline, seen 5 min ago");
+    expect(machineLine(machine("m1", "vm0", { last_seen_at: NOW }), 1, NOW)).toBe("1 session · online");
+    expect(machineOnline(machine("m1", "vm0", { last_seen_at: NOW - 60_000 }), NOW)).toBe(true);
+    expect(machineOnline(machine("m1", "vm0", { last_seen_at: 0 }), NOW)).toBe(false);
     expect(machineLine(machine("m1", "vm0", { last_seen_at: 0 }), 0, NOW)).toBe("0 sessions · never seen");
   });
 

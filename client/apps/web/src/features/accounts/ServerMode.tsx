@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import type { ServerMode as Mode } from "@cadenza/app-transport/api";
-import { Confirm, ErrorText, useAction } from "@cadenza/ui-web";
+import { Confirm, ErrorText, Segmented, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 
 const MODES = [
-  ["local", "Local"],
-  ["public", "Public"],
+  { value: "local", label: "Local" },
+  { value: "public", label: "Public" },
 ] as const;
 
 const NOTES: Record<string, string> = {
@@ -35,18 +35,42 @@ export function ServerMode({ canChange, onChange }: { canChange: boolean; onChan
     else void set.run(next);
   };
   return (
-    <section className="panel" aria-labelledby="mode-title">
-      <h2 id="mode-title">Server mode</h2>
-      <div className="row" role="group" aria-label="Server mode">
-        {MODES.map(([k, label]) => (
-          <button key={k} className="choice" aria-pressed={mode.mode === k} disabled={disabled} onClick={() => pick(k)}>
-            {label}
-          </button>
-        ))}
-      </div>
-      <p className="small muted set-note">{NOTES[mode.mode] ?? ""}</p>
-      {mode.locked && <p className="small muted">Set by CADENZA_MODE on the server.</p>}
-      {mode.mode === "public" && mode.public_url && <p className="small mono">{mode.public_url}</p>}
+    <section className="set-section" aria-labelledby="mode-title">
+      <h2 id="mode-title" className="set-lbl">
+        Server mode
+      </h2>
+      {mode.locked || !canChange ? (
+        <ul className="set-cells">
+          <li className="set-cell">
+            <span className="set-tx">
+              {mode.mode === "public" ? "Public" : "Local"}
+              <small>{NOTES[mode.mode] ?? ""}</small>
+            </span>
+            {mode.locked && <small className="mono">set by CADENZA_MODE</small>}
+          </li>
+          {mode.mode === "public" && mode.public_url && (
+            <li className="set-cell">
+              <span className="set-tx">
+                Address<small className="mono">{mode.public_url}</small>
+              </span>
+            </li>
+          )}
+        </ul>
+      ) : (
+        <>
+          <Segmented label="Server mode" options={MODES} value={mode.mode as "local" | "public"} disabled={set.busy} onChange={pick} />
+          <p className="set-note">{NOTES[mode.mode] ?? ""}</p>
+          {mode.mode === "public" && mode.public_url && (
+            <ul className="set-cells set-after-note">
+              <li className="set-cell">
+                <span className="set-tx">
+                  Address<small className="mono">{mode.public_url}</small>
+                </span>
+              </li>
+            </ul>
+          )}
+        </>
+      )}
       <ErrorText error={set.error} />
       {confirming && (
         <Confirm

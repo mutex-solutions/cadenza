@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ErrorText, Logo } from "@cadenza/ui-web";
+import { AuthPage, Button, ErrorText, Icon } from "@cadenza/ui-web";
 import { RecoveryCodesDialog } from "./RecoveryCodesDialog.tsx";
 import { usePasskeyAdder } from "./usePasskeyAdder.ts";
 
@@ -15,22 +15,17 @@ export function PasskeyOffer({ email, onDone }: { email?: string; onDone: () => 
     else onDone();
   });
   return (
-    <div className="auth card">
-      <span className="brand">
-        <Logo size={28} />
-        Cadenza
-      </span>
-      <h1>Add a passkey</h1>
-      {email && <p>You're set up. You'll sign in with a code emailed to {email}.</p>}
-      <p className="muted">Sign in with your face, fingerprint or PIN instead of waiting for an email. Nothing to remember.</p>
+    <AuthPage title="Add a passkey">
+      {email && <p className="auth-lede">You're set up. You'll sign in with a code emailed to {email}.</p>}
+      <p className="auth-lede">Sign in with your face, fingerprint or PIN instead of waiting for an email. Nothing to remember.</p>
       <ErrorText error={add.error} />
-      <button className="primary wide" type="button" onClick={() => void add.run()} disabled={add.busy}>
-        {add.busy ? "Please wait…" : "Add a passkey"}
-      </button>
-      <button className="wide" type="button" onClick={onDone} disabled={add.busy}>
+      <Button variant="pri" block icon={<Icon name="passkey" size={18} />} busy={add.busy} onClick={() => void add.run()}>
+        Add a passkey
+      </Button>
+      <Button block onClick={onDone} disabled={add.busy}>
         Not now
-      </button>
+      </Button>
       {codes && <RecoveryCodesDialog codes={codes} onClose={onDone} />}
-    </div>
+    </AuthPage>
   );
 }

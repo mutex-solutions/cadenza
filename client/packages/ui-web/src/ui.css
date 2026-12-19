@@ -1,27 +1,420 @@
-/* Building blocks: icon buttons, dropdown menus, dialogs, messages. Colours come from @cadenza/tokens. */
+/* Building blocks with the design mock's values (design/app-web.html, signin.html): buttons, fields, selects,
+   segmented controls, switches, grouped cells, menus, dialogs that become sheets on a phone, the toast.
+   Colours come from @cadenza/tokens; sizes in rem. */
+
+/* The app's chrome is in the mono face (the Terminal style); sign-in pages and long reading use the prose face. */
+:root {
+  --ui: var(--mono);
+}
+
+/* ---- buttons ---- */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 3.0625rem;
+  padding: 0 1.125rem;
+  border: 0;
+  border-radius: 0.625rem;
+  background: var(--sheet);
+  box-shadow: inset 0 0 0 1px var(--lineStrong);
+  color: var(--ink);
+  font: 600 0.9375rem/1.25rem var(--ui);
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    transform 0.15s ease,
+    background-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+.btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+.btn svg {
+  width: 1.125rem;
+  height: 1.125rem;
+  flex: none;
+}
+.btn.pri {
+  background: var(--ink);
+  color: var(--onInk);
+  box-shadow: none;
+}
+.btn.pencil {
+  background: var(--pencil);
+  color: var(--onPencil);
+  box-shadow: none;
+}
+.btn.danger {
+  background: var(--bad);
+  color: var(--onPencil);
+  box-shadow: none;
+}
+.btn.ghost-danger {
+  color: var(--bad);
+}
+.btn.sm {
+  min-height: 2.25rem;
+  padding: 0 0.875rem;
+  border-radius: 0.5rem;
+  font-size: 0.875rem;
+}
+.btn.block {
+  display: flex;
+  width: 100%;
+}
+.btn:disabled {
+  background: var(--sheet3);
+  color: var(--muted);
+  box-shadow: none;
+  cursor: default;
+}
+.btn[aria-busy="true"] {
+  cursor: progress;
+}
+@media (hover: hover) {
+  .btn:hover:not(:disabled) {
+    box-shadow: inset 0 0 0 1px var(--ink);
+  }
+  .btn.pri:hover:not(:disabled),
+  .btn.pencil:hover:not(:disabled),
+  .btn.danger:hover:not(:disabled) {
+    box-shadow: none;
+    filter: brightness(1.12);
+  }
+}
+.btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.btn-row > .btn {
+  flex: 1 1 8rem;
+}
+/* A text action: blue-violet pencil, no box. */
+.linkbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 2.25rem;
+  padding: 0 0.125rem;
+  border: 0;
+  background: none;
+  color: var(--pencilText);
+  font: 600 0.875rem/1.25rem var(--ui);
+  text-decoration: none;
+  cursor: pointer;
+}
+.linkbtn.danger {
+  color: var(--bad);
+}
+.linkbtn:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+@media (hover: hover) {
+  .linkbtn:hover:not(:disabled) {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+}
+
+/* ---- icon buttons ---- */
 .ibtn {
   display: inline-grid;
+  grid-auto-flow: column;
   place-items: center;
-  min-width: 2.25rem;
-  height: 2.25rem;
-  padding: 0 0.375rem;
-  border-radius: 0.375rem;
-  color: var(--text2);
   gap: 0.375rem;
+  min-width: 2.5rem;
+  height: 2.5rem;
+  padding: 0 0.375rem;
+  border: 0;
+  border-radius: 0.625rem;
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
 }
 .ibtn:hover,
 .ibtn[aria-expanded="true"] {
-  color: var(--ink);
   background: var(--sheet3);
+}
+.ibtn:focus-visible {
+  outline: none;
+  background: var(--sheet3);
+  box-shadow: inset 0 0 0 2px var(--pencil);
 }
 kbd.kh {
   font: 500 0.6875rem/1 var(--mono);
   color: var(--muted);
   padding: 0.1875rem 0.3125rem;
-  border-radius: 0.1875rem;
+  border-radius: 0.25rem;
   background: var(--sheet3);
 }
 
+/* ---- fields ---- */
+.fld {
+  display: grid;
+  gap: 0.375rem;
+  min-width: 0;
+}
+.fld > label,
+.fld-l {
+  font: 400 0.8125rem/1.125rem var(--ui);
+  color: var(--muted);
+}
+.fld-h {
+  font: 400 0.8125rem/1.1875rem var(--ui);
+  color: var(--muted);
+}
+.field,
+.select {
+  width: 100%;
+  min-width: 0;
+  min-height: 3.0625rem;
+  padding: 0 0.875rem;
+  border: 0;
+  border-radius: 0.625rem;
+  background: var(--sheet);
+  box-shadow: inset 0 0 0 1px var(--lineStrong);
+  color: var(--ink);
+  font: 400 0.9375rem/1.375rem var(--ui);
+  outline: none;
+  transition: box-shadow 0.2s;
+}
+textarea.field {
+  padding: 0.75rem 0.875rem;
+  resize: vertical;
+}
+.field.mono {
+  font-family: var(--mono);
+  font-size: 0.875rem;
+}
+.field::placeholder {
+  color: var(--muted);
+}
+.field:focus,
+.select:focus {
+  box-shadow: inset 0 0 0 2px var(--pencil);
+}
+.field[aria-invalid="true"] {
+  box-shadow: inset 0 0 0 1px var(--bad);
+}
+.select {
+  appearance: none;
+  padding-right: 2.5rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.875rem center;
+  background-size: 1rem;
+  cursor: pointer;
+}
+.field:disabled,
+.select:disabled {
+  background-color: var(--sheet2);
+  color: var(--muted);
+}
+/* A field with its button beside it (Send, Invite). */
+.fld-row {
+  display: flex;
+  gap: 0.5rem;
+  align-items: stretch;
+}
+.fld-row > .field,
+.fld-row > .select,
+.fld-row > .fld {
+  flex: 1;
+  min-width: 0;
+}
+.fld-row > .btn {
+  flex: none;
+}
+.form {
+  display: grid;
+  gap: 0.75rem;
+}
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--pencil);
+}
+
+/* ---- segmented control ---- */
+.seg {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 0.125rem;
+  padding: 0.1875rem;
+  border-radius: 0.6875rem;
+  background: var(--sheet3);
+}
+.seg > button {
+  min-height: 2.125rem;
+  padding: 0 0.625rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: none;
+  color: var(--text2);
+  font: 600 0.875rem/1.125rem var(--ui);
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 0.2s,
+    color 0.2s;
+}
+.seg > button[aria-checked="true"] {
+  background: var(--sheet);
+  color: var(--ink);
+  box-shadow:
+    0 1px 3px rgb(0 0 0 / 0.1),
+    0 0 0 0.5px rgb(0 0 0 / 0.04);
+}
+:root[data-mode="dark"] .seg > button[aria-checked="true"] {
+  background: color-mix(in srgb, var(--sheet) 76%, var(--ink));
+}
+.seg > button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.seg.sm > button {
+  min-height: 1.875rem;
+  font-size: 0.8125rem;
+}
+
+/* ---- switch ---- */
+.sw {
+  position: relative;
+  flex: none;
+  width: 3.1875rem;
+  height: 1.9375rem;
+  padding: 0;
+  border: 0;
+  border-radius: 1rem;
+  background: var(--lineStrong);
+  cursor: pointer;
+  transition: background-color 0.25s ease;
+}
+.sw::after {
+  content: "";
+  position: absolute;
+  top: 0.125rem;
+  left: 0.125rem;
+  width: 1.6875rem;
+  height: 1.6875rem;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 2px 5px rgb(0 0 0 / 0.2);
+  transition: transform 0.3s cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+.sw[aria-checked="true"] {
+  background: var(--pencil);
+}
+.sw[aria-checked="true"]::after {
+  transform: translateX(1.25rem);
+}
+.sw:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* ---- grouped cells (Settings, sheets) ---- */
+.lbl {
+  margin: 1.125rem 0.25rem 0.5rem;
+  font: 600 0.8125rem/1.125rem var(--ui);
+  color: var(--muted);
+}
+.cell-g {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow: hidden;
+  border-radius: 0.875rem;
+  background: var(--sheet);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.cell-g + .cell-g {
+  margin-top: 0.75rem;
+}
+.cell {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 3.375rem;
+  padding: 0.625rem 1rem;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: 400 0.9375rem/1.3125rem var(--ui);
+  text-align: left;
+}
+.cell + .cell,
+.cell-g > li + li > .cell,
+.cell-g > li + li {
+  box-shadow: 0 -1px 0 var(--line);
+}
+.cell-g > li + li > .cell {
+  box-shadow: none;
+}
+.cell .tx {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.0625rem;
+}
+.cell small {
+  display: block;
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.cell .mono {
+  font-family: var(--mono);
+}
+button.cell,
+a.cell {
+  cursor: pointer;
+  color: inherit;
+  text-decoration: none;
+}
+@media (hover: hover) {
+  button.cell:hover:not(:disabled),
+  a.cell:hover {
+    background: var(--sheet2);
+  }
+}
+.cell:focus-visible {
+  outline: 2px solid var(--pencil);
+  outline-offset: -2px;
+}
+.cell.add {
+  color: var(--pencilText);
+  font-weight: 600;
+}
+.cell.danger,
+.cell .danger {
+  color: var(--bad);
+}
+.cell .chev {
+  flex: none;
+  color: var(--lineStrong);
+}
+.cell-stack {
+  flex-wrap: wrap;
+}
+.cell-stack > .tx {
+  flex: 1 1 14rem;
+}
+.note {
+  margin: 0.5rem 0.25rem 0;
+  font: 400 0.8125rem/1.1875rem var(--ui);
+  color: var(--muted);
+}
+
+/* ---- dropdown menus (a sheet from the bottom on a phone) ---- */
 .menu-wrap {
   position: relative;
   display: inline-flex;
@@ -37,19 +430,19 @@ kbd.kh {
   overflow: auto;
   padding: 0.25rem;
   background: var(--sheet);
-  border-radius: 0.375rem;
+  border-radius: 0.75rem;
   box-shadow:
-    0 0 0 1px var(--lineStrong),
-    0 1rem 2.5rem rgb(0 0 0 / 0.18);
+    0 0 0 1px var(--line),
+    0 0.75rem 2rem rgb(0 0 0 / 0.22);
 }
 .menu-end {
   left: auto;
   right: 0;
 }
 .menu .lbl {
-  padding: 0.5rem 0.625rem 0.25rem;
+  margin: 0;
+  padding: 0.5rem 0.5rem 0.25rem;
   font-size: 0.75rem;
-  color: var(--muted);
 }
 .menu hr {
   border: 0;
@@ -59,12 +452,17 @@ kbd.kh {
 .mi {
   display: flex;
   align-items: center;
-  gap: 0.625rem;
+  gap: 0.5625rem;
   width: 100%;
-  padding: 0.5rem 0.625rem;
-  border-radius: 0.25rem;
+  min-height: 2rem;
+  padding: 0.3125rem 0.5rem;
+  border: 0;
+  border-radius: 0.375rem;
+  background: none;
   text-align: left;
   color: var(--ink);
+  font: 400 0.875rem/1.25rem var(--ui);
+  cursor: pointer;
 }
 .mi:hover,
 .mi:focus-visible {
@@ -88,8 +486,58 @@ kbd.kh {
 .mi-tx small {
   color: var(--muted);
   font-size: 0.75rem;
+  line-height: 1rem;
+}
+.mi .kh {
+  background: none;
+  padding: 0;
+}
+.menu-scrim {
+  display: none;
+}
+@media (max-width: 40rem) {
+  .menu-scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 39;
+    background: rgb(10 10 10 / 0.36);
+  }
+  .menu,
+  .menu-end {
+    position: fixed;
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    min-width: 0;
+    max-width: none;
+    max-height: calc(100dvh - 3rem);
+    padding: 1.625rem 0.75rem calc(1rem + env(safe-area-inset-bottom, 0px));
+    border-radius: 1.375rem 1.375rem 0 0;
+    box-shadow: 0 -0.5rem 2.5rem rgb(0 0 0 / 0.22);
+    animation: sheet-up 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .menu::before {
+    content: "";
+    position: absolute;
+    top: 0.625rem;
+    left: 50%;
+    width: 2.375rem;
+    height: 0.3125rem;
+    margin-left: -1.1875rem;
+    border-radius: 0.1875rem;
+    background: var(--lineStrong);
+  }
+  .mi {
+    min-height: 3rem;
+    padding: 0.5rem 0.75rem;
+    font-size: 1rem;
+    border-radius: 0.625rem;
+  }
 }
 
+/* ---- dialogs (sheets on a phone) ---- */
 .dlg-scrim {
   position: fixed;
   inset: 0;
@@ -97,94 +545,335 @@ kbd.kh {
   display: grid;
   place-items: center;
   padding: 1rem;
-  background: rgb(0 0 0 / 0.36);
+  background: rgb(10 10 10 / 0.36);
+  animation: fade-in 0.16s ease;
+}
+:root[data-mode="dark"] .dlg-scrim {
+  background: rgb(0 0 0 / 0.55);
 }
 .dlg {
-  width: min(32rem, 100%);
-  max-height: calc(100vh - 2rem);
+  width: min(35rem, 100%);
+  max-height: min(85vh, 46rem);
   display: flex;
   flex-direction: column;
   background: var(--sheet);
   color: var(--ink);
-  border-radius: 0.5rem;
-  box-shadow: 0 1.5rem 4rem rgb(0 0 0 / 0.3);
+  border-radius: 0.875rem;
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 1.5rem 4rem rgb(0 0 0 / 0.35);
+  animation: dlg-in 0.16s ease;
+}
+.dlg:focus {
+  outline: none;
 }
 .dlg-h {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: 1rem 1rem 0.5rem 1.25rem;
+  gap: 0.5rem;
+  padding: 1rem 0.75rem 0.625rem 1.25rem;
 }
 .dlg-h h2 {
+  flex: 1;
   margin: 0;
-  font-size: 1.0625rem;
+  font: 700 1.25rem/1.625rem var(--ui);
+  letter-spacing: -0.01em;
+}
+.dlg-x {
+  color: var(--muted);
 }
 .dlg-b {
+  display: grid;
+  gap: 0.875rem;
+  min-height: 0;
   overflow: auto;
-  padding: 0.5rem 1.25rem 1.25rem;
+  padding: 0.25rem 1.25rem 1.5rem;
 }
-.dlg-confirm p {
-  margin: 0 0 0.5rem;
+.dlg-b > * {
+  margin: 0;
+}
+.dlg-hint {
+  font: 400 0.875rem/1.25rem var(--ui);
+  color: var(--text2);
 }
 .dlg-actions {
   display: flex;
   justify-content: flex-end;
   gap: 0.5rem;
+}
+.dlg-actions > .btn {
+  min-width: 6rem;
+}
+@media (max-width: 40rem) {
+  .dlg-scrim {
+    place-items: end stretch;
+    padding: 0;
+  }
+  .dlg {
+    width: 100%;
+    max-height: calc(100dvh - 0.75rem);
+    border-radius: 1.375rem 1.375rem 0 0;
+    padding-top: 1.625rem;
+    position: relative;
+    animation: sheet-up 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .dlg::before {
+    content: "";
+    position: absolute;
+    top: 0.625rem;
+    left: 50%;
+    width: 2.375rem;
+    height: 0.3125rem;
+    margin-left: -1.1875rem;
+    border-radius: 0.1875rem;
+    background: var(--lineStrong);
+  }
+  .dlg-h {
+    padding-top: 0;
+  }
+  .dlg-b {
+    padding-bottom: calc(1.5rem + env(safe-area-inset-bottom, 0px));
+  }
+  .dlg-actions {
+    flex-direction: column-reverse;
+  }
+  .dlg-actions > .btn {
+    width: 100%;
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes dlg-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.375rem) scale(0.98);
+  }
+}
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+/* ---- sign-in, setup and other pages without the app around them (design/signin.html) ---- */
+/* Sign-in keeps the mock's pixel sizes: no denser desktop root here. */
+html:has(main.auth):not([data-text-size]) {
+  font-size: 100%;
+}
+.auth {
+  --ui: var(--prose);
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 1.5rem 1rem;
+  background: var(--bg);
+  color: var(--ink);
+  font: 400 0.9375rem/1.5 var(--ui);
+}
+.auth-in {
+  width: min(23.75rem, 100%);
+  display: grid;
+}
+.auth-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 1.75rem;
+  font: 700 0.9375rem/1.25rem var(--mono);
+}
+.auth h1 {
+  margin: 0;
+  font: 700 1.625rem/1.2 var(--mono);
+  letter-spacing: -0.03em;
+}
+.auth-where {
+  margin: 0.375rem 0 1.375rem;
+  color: var(--muted);
+  font: 500 0.84375rem/1.25rem var(--mono);
+  overflow-wrap: anywhere;
+}
+.auth-lede {
+  margin: -0.5rem 0 1.25rem;
+  color: var(--text2);
+  font-size: 0.9375rem;
+  line-height: 1.375rem;
+}
+.auth .btn + .btn {
+  margin-top: 0.625rem;
+}
+.auth .form + .linkbtn,
+.auth .links {
+  margin-top: 0.5rem;
+}
+.auth .links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 1rem;
+}
+.auth .msg {
+  margin-top: 0.875rem;
+}
+.auth-fine {
+  margin-top: 1.25rem;
+  color: var(--muted);
+  font-size: 0.78125rem;
+  line-height: 1.125rem;
+}
+.auth-fine p + p {
+  margin-top: 0.5rem;
+}
+.or {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  margin: 1.25rem 0;
+  color: var(--muted);
+  font: 500 0.75rem/1 var(--mono);
+}
+.or::before,
+.or::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+.check-row {
+  display: flex;
+  gap: 0.625rem;
+  align-items: flex-start;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  color: var(--text2);
+}
+.check-row input {
+  width: 1.125rem;
+  height: 1.125rem;
+  margin: 0.0625rem 0 0;
+  flex: none;
+}
+.auth-more {
   margin-top: 1rem;
 }
-.dlg-btn {
-  min-height: 2.25rem;
-  padding: 0.375rem 0.875rem;
-  border-radius: 0.375rem;
-  background: var(--sheet3);
-  color: var(--ink);
-  font-weight: 600;
+.auth .linkbtn {
+  justify-self: start;
+  font-size: 0.8125rem;
 }
-.dlg-btn-primary {
-  background: var(--pencil);
-  color: var(--onPencil);
+.auth-act {
+  margin-top: 1rem;
 }
-.dlg-btn-danger {
-  background: var(--bad);
-  color: #fff;
+.auth .error + .btn,
+.auth .error + .auth-act {
+  margin-top: 1rem;
 }
-.dlg-btn:disabled {
-  opacity: 0.55;
-  cursor: default;
+
+/* ---- messages ---- */
+.error {
+  margin: 0;
+  color: var(--bad);
+  font: 400 0.875rem/1.25rem var(--ui);
+}
+.error .fix {
+  display: block;
+  color: var(--text2);
+  margin-top: 0.125rem;
 }
 .error-retry {
   margin-left: 0.5rem;
+  padding: 0;
+  border: 0;
+  background: none;
   color: inherit;
+  font: inherit;
+  font-weight: 600;
   text-decoration: underline;
+  cursor: pointer;
+}
+.msg {
+  min-height: 1.375rem;
+  margin: 0;
+  font: 400 0.875rem/1.375rem var(--ui);
+  color: var(--muted);
+}
+.msg.err {
+  color: var(--bad);
 }
 
+/* ---- the toast: hidden until there is something to say ---- */
 .toast {
   position: fixed;
   left: 50%;
   bottom: 1.5rem;
   z-index: 70;
-  transform: translate(-50%, 200%);
   display: flex;
   align-items: center;
-  gap: 1rem;
-  max-width: calc(100vw - 2rem);
-  padding: 0.625rem 0.75rem 0.625rem 1rem;
-  border-radius: 0.375rem;
-  background: var(--ink);
-  color: var(--onInk);
-  transition: transform 0.2s ease;
+  gap: 0.75rem;
+  width: max-content;
+  max-width: min(27.5rem, calc(100vw - 1.5rem));
+  padding: 0.75rem 0.75rem 0.75rem 1rem;
+  border-radius: 0.875rem;
+  background: #1e1e1e;
+  color: #f2f2f2;
+  font: 400 0.9375rem/1.25rem var(--ui);
+  box-shadow: 0 0.75rem 1.875rem rgb(0 0 0 / 0.25);
+  transform: translate(-50%, 1.25rem) scale(0.98);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    transform 0.38s cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 0.25s ease,
+    visibility 0s linear 0.38s;
+}
+:root[data-mode="dark"] .toast {
+  background: #f0f0f0;
+  color: #141414;
 }
 .toast.on {
   transform: translate(-50%, 0);
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition:
+    transform 0.38s cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 0.25s ease;
+}
+.toast span {
+  flex: 1;
 }
 .toast button {
-  color: inherit;
-  font-weight: 600;
-  text-decoration: underline;
+  flex: none;
+  padding: 0.25rem 0.375rem;
+  border: 0;
+  background: none;
+  color: #b6a8ff;
+  font: 700 0.9375rem/1.25rem var(--ui);
+  cursor: pointer;
+}
+:root[data-mode="dark"] .toast button {
+  color: #4c30db;
+}
+@media (max-width: 40rem) {
+  .toast {
+    left: 0.75rem;
+    right: 0.75rem;
+    width: auto;
+    max-width: none;
+    transform: translateY(1.25rem) scale(0.98);
+  }
+  .toast.on {
+    transform: none;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
-  .toast {
+  .toast,
+  .dlg,
+  .dlg-scrim,
+  .menu {
     transition: none;
+    animation: none;
   }
 }

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { appRequest, signinButtons } from "@cadenza/app-state";
 import type { Output } from "@cadenza/app-transport";
 import type { SigninMethods } from "@cadenza/app-transport/api";
-import { ErrorText, Logo, useAction } from "@cadenza/ui-web";
+import { AuthPage, Button, ErrorText, Icon, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { AppConsent } from "./AppConsent.tsx";
 import { EmailForm } from "./EmailForm.tsx";
@@ -68,14 +68,17 @@ export function SigninPage({ onDone, go = (u) => location.assign(u) }: SigninPro
 
   const b = methods ? signinButtons(methods) : null;
   if (consenting) return <AppConsent go={go} onCancel={onDone} />;
+  const others = b && (b.passkey || b.sso) && (b.email || b.password);
   return (
-    <main className="auth card signin">
-      <span className="brand">
-        <Logo size={28} />
-        Cadenza
-      </span>
-      <h1>Sign in</h1>
-      <p className="muted small">{location.host}</p>
+    <AuthPage
+      title="Sign in"
+      fine={
+        <p>
+          {b?.email && "The code works once, for 10 minutes, on this screen. We never say whether an account exists. "}
+          Trouble signing in? Ask your admin.
+        </p>
+      }
+    >
       {callbackError && (
         <p className="error" role="alert">
           {callbackError}
@@ -83,32 +86,28 @@ export function SigninPage({ onDone, go = (u) => location.assign(u) }: SigninPro
       )}
       <ErrorText error={loadError} />
       {b?.passkey && (
-        <button className="primary wide" onClick={() => void passkey.run()} disabled={passkey.busy}>
+        <Button variant="pri" block icon={<Icon name="passkey" size={18} />} busy={passkey.busy} onClick={() => void passkey.run()}>
           Continue with a passkey
-        </button>
+        </Button>
       )}
       {b?.sso && (
-        <button className="wide" onClick={() => void sso.run()} disabled={sso.busy}>
+        <Button block icon={<Icon name="lock" size={18} />} busy={sso.busy} onClick={() => void sso.run()}>
           Continue with {b.sso}
-        </button>
+        </Button>
       )}
       <ErrorText error={passkey.error ?? sso.error} />
-      {b && (b.passkey || b.sso) && (b.email || b.password) && <div className="or">or</div>}
-      {b?.email && <EmailForm returnTo={returnTo} legal={claimTerms} onDone={finish} />}
-      {b?.password && <PasswordForm onDone={finish} onSecondFactor={() => void passkey.run()} />}
+      {others && <div className="or">or</div>}
+      {b?.email && <EmailForm returnTo={returnTo} legal={claimTerms} primary={!b.passkey && !b.sso} onDone={finish} />}
+      {b?.password && <PasswordForm folded={!!(b.email || b.passkey || b.sso)} onDone={finish} onSecondFactor={() => void passkey.run()} />}
       {b && !methods?.sso_only && <CodeForm onDone={finish} />}
       <p className="msg" role="status" aria-live="polite">
         {passkey.busy ? say : ""}
       </p>
       {b && !b.passkey && !b.sso && !b.email && !b.password && (
-        <p className="small" role="status">
+        <p className="msg" role="status">
           Open Cadenza on the server's own computer to sign in, or use a recovery code.
         </p>
       )}
-      <p className="fine small muted">
-        {b?.email && "The code works once, for 10 minutes, on this screen. We never say whether an account exists. "}
-        Trouble signing in? Ask your admin.
-      </p>
-    </main>
+    </AuthPage>
   );
 }

@@ -57,7 +57,7 @@ export function PairDialog({ store, say, onClose }: { store: SettingsStore; say:
           autoFocus
         />
         <label htmlFor="pair-name">Name</label>
-        <input id="pair-name" type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="vm-03" />
+        <input className="field" id="pair-name" type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="vm-03" />
         {fromLink.code && (
           <dl className="set-details" aria-label="Machine details">
             <dt>Code in the link</dt>
@@ -67,7 +67,7 @@ export function PairDialog({ store, say, onClose }: { store: SettingsStore; say:
           </dl>
         )}
         <ErrorText error={pair.error} />
-        <button className="primary" type="submit" disabled={pair.busy || !codeComplete(code) || !name.trim()}>
+        <button className="btn pri sm" type="submit" disabled={pair.busy || !codeComplete(code) || !name.trim()}>
           Approve
         </button>
       </form>

@@ -44,7 +44,7 @@ export function SendForm({
       {hosts.length > 0 && (
         <label>
           Via{" "}
-          <select value={hostId} onChange={(e) => setHostId(e.target.value)}>
+          <select className="select" value={hostId} onChange={(e) => setHostId(e.target.value)}>
             <option value="">This server</option>
             {hosts.map((h) => (
               <option key={h.id} value={h.id}>

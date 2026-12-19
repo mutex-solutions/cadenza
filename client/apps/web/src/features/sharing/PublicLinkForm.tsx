@@ -45,7 +45,7 @@ export function PublicLinkForm({
       </div>
       <label>
         Share host{" "}
-        <select value={hostId} onChange={(e) => setHostId(e.target.value)}>
+        <select className="select" value={hostId} onChange={(e) => setHostId(e.target.value)}>
           {usable.map((h) => (
             <option key={h.id} value={h.id}>
               {h.name}

@@ -2,7 +2,7 @@ import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { appRequest } from "@cadenza/app-state";
 import { ApiError, type Output } from "@cadenza/app-transport";
 import { S } from "@cadenza/strings";
-import { ErrorText } from "@cadenza/ui-web";
+import { AuthPage, Button, ErrorText } from "@cadenza/ui-web";
 import { AppConsent, EmailLinkPage, Login, OwnerSetup, PasskeyBanner, SigninPage, VerifyEmailPage } from "../features/signin/index.ts";
 import { KeyProvider } from "./keys.tsx";
 import { matchRoute } from "./registry.ts";
@@ -56,9 +56,7 @@ export function App() {
   if (path === "/account/verify-email") {
     return (
       <ShellErrorBoundary resetKey={path}>
-        <main id="main" className="legacy">
-          <VerifyEmailPage />
-        </main>
+        <VerifyEmailPage />
       </ShellErrorBoundary>
     );
   }
@@ -67,11 +65,9 @@ export function App() {
     const Screen = match.route.component;
     return (
       <ShellErrorBoundary resetKey={path}>
-        <main id="main" className="legacy">
-          <Suspense fallback={<p className="muted lib-msg">{S.app.loading}</p>}>
-            <Screen params={match.params} />
-          </Suspense>
-        </main>
+        <Suspense fallback={<p className="muted lib-msg">{S.app.loading}</p>}>
+          <Screen params={match.params} />
+        </Suspense>
       </ShellErrorBoundary>
     );
   }
@@ -163,36 +159,27 @@ function SignedIn() {
     case "checking":
       return <p className="muted lib-msg">{S.app.loading}</p>;
     case "setup":
-      return (
-        <div className="legacy">
-          {setupByEmail ? <OwnerSetup legal={legal} onDone={signedIn} /> : <Login setup legal={legal} onDone={signedIn} />}
-        </div>
-      );
+      return setupByEmail ? <OwnerSetup legal={legal} onDone={signedIn} /> : <Login setup legal={legal} onDone={signedIn} />;
     case "app":
       return (
-        <div className="legacy">
-          <AppConsent
-            go={(u) => location.assign(u)}
-            onCancel={() => {
-              history.replaceState(null, "", "/");
-              setAuth("in");
-            }}
-          />
-        </div>
+        <AppConsent
+          go={(u) => location.assign(u)}
+          onCancel={() => {
+            history.replaceState(null, "", "/");
+            setAuth("in");
+          }}
+        />
       );
     case "login":
-      return (
-        <div className="legacy">
-          {location.pathname === "/signin/email" ? <EmailLinkPage onDone={signedIn} /> : <SigninPage onDone={signedIn} />}
-        </div>
-      );
+      return location.pathname === "/signin/email" ? <EmailLinkPage onDone={signedIn} /> : <SigninPage onDone={signedIn} />;
     case "error":
       return (
-        <div className="legacy auth card">
-          <h1>Can't open Cadenza</h1>
+        <AuthPage title="Can't open Cadenza">
           <ErrorText error={error} />
-          <button onClick={() => void check()}>Try again</button>
-        </div>
+          <Button variant="pri" block className="auth-act" onClick={() => void check()}>
+            Try again
+          </Button>
+        </AuthPage>
       );
     case "in":
       return (

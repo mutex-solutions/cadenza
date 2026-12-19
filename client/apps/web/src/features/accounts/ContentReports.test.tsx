@@ -78,7 +78,7 @@ describe("ContentReports", () => {
     });
     renderWith(<ContentReports />, services);
     expect(await screen.findByText(/Counter-notice from Bo/)).toBeTruthy();
-    expect(screen.getByText("“it is mine”")).toBeTruthy();
+    expect(screen.getByText(/“it is mine”/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Keep down for good" }));
     fireEvent.click(
       within(screen.getByRole("dialog", { name: "Keep it down for good?" })).getByRole("button", { name: "Keep down for good" }),

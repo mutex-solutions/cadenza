@@ -30,7 +30,17 @@ export type { Span } from "./artifact/markdown-preview.ts";
 export type { Edit } from "./artifact/markdown-edit.ts";
 export { uploadProblem, uploadTitle } from "./artifact/uploads.ts";
 export { ACCESS_LEVELS, levelChangedMessage, levelTitle, narrowingNote } from "./settings/levels.ts";
-export { codeComplete, machineLine, muteFor, muteLine, pairFromLink, sessionLine, sessionLabel, sessionsOn } from "./settings/machines.ts";
+export {
+  codeComplete,
+  machineLine,
+  machineOnline,
+  muteFor,
+  muteLine,
+  pairFromLink,
+  sessionLine,
+  sessionLabel,
+  sessionsOn,
+} from "./settings/machines.ts";
 export { grantRemovedMessage, grantedArtifacts, groupGrants, muteName, requestLine } from "./settings/permissions.ts";
 export { SettingsStore, settingsEvent } from "./settings/store.ts";
 export { KIND_SWITCHES, quietLine, settingsToast, withQuietHours } from "./notifications/preferences.ts";

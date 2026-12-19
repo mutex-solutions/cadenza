@@ -23,11 +23,12 @@ describe("Icon", () => {
 });
 
 describe("Logo", () => {
-  it("draws the ring and the dot, hidden from screen readers", () => {
+  it("draws the fermata, an arc over a dot, hidden from screen readers", () => {
     const { container } = render(<Logo size={28} />);
     const svg = container.querySelector("svg.logo")!;
     expect(svg.getAttribute("aria-hidden")).toBe("true");
-    expect(svg.querySelectorAll("circle")).toHaveLength(2);
+    expect(svg.querySelectorAll("path")).toHaveLength(1);
+    expect(svg.querySelectorAll("circle")).toHaveLength(1);
     expect(svg.getAttribute("width")).toBe("28");
   });
 });

@@ -9,6 +9,7 @@ describe("AddHostForm", () => {
     const { services, f } = makeServices({ "POST /v1/share-hosts": () => ({ body: host() }) });
     const added = vi.fn();
     renderWith(<AddHostForm onAdded={added} />, services);
+    fireEvent.click(screen.getByRole("button", { name: "Add a share host" }));
     fireEvent.change(screen.getByLabelText("Address of the share host"), { target: { value: "https://mutex.test" } });
     fireEvent.change(screen.getByLabelText("Host key"), { target: { value: "cz_hk_x" } });
     fireEvent.click(screen.getByRole("button", { name: "Add a share host" }));

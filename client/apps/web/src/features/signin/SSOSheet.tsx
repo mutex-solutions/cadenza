@@ -1,10 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { issuerProblem, parseDomains } from "@cadenza/app-state";
 import type { SigninSettings } from "@cadenza/app-transport/api";
-import { Dialog, ErrorText, useAction } from "@cadenza/ui-web";
+import { Button, Dialog, ErrorText, SwitchRow, TextField, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
-import { Field } from "./Field.tsx";
-import { Switch } from "./Switch.tsx";
 
 interface Props {
   settings: SigninSettings;
@@ -52,47 +50,74 @@ export function SSOSheet({ settings, onSaved, onClose, go = (u) => location.assi
   };
   return (
     <Dialog title="Company SSO" onClose={onClose}>
-      <form onSubmit={submit}>
-        <p className="small muted">
+      <form className="form" onSubmit={submit}>
+        <p className="dlg-hint">
           OpenID Connect: works with Keycloak, Authentik, Okta, Entra ID and Google Workspace. Redirect URI:{" "}
           <span className="mono">{settings.redirect_uri}</span>
         </p>
-        <Field id="sso-name" label="Name on the button" value={f.name} onChange={set("name")} placeholder="Acme SSO" />
-        <Field id="sso-iss" label="Issuer URL" value={f.issuer} onChange={set("issuer")} placeholder="https://id.acme.dev/realms/acme" />
+        <TextField
+          id="sso-name"
+          label="Name on the button"
+          autoComplete="off"
+          value={f.name}
+          onChange={(e) => set("name")(e.target.value)}
+          placeholder="Acme SSO"
+        />
+        <TextField
+          id="sso-iss"
+          label="Issuer URL"
+          autoComplete="off"
+          value={f.issuer}
+          onChange={(e) => set("issuer")(e.target.value)}
+          placeholder="https://id.acme.dev/realms/acme"
+        />
         {problem && (
           <p className="error" role="alert">
             {problem}
           </p>
         )}
-        <Field id="sso-cid" label="Client ID" value={f.client} onChange={set("client")} />
-        <Field
+        <TextField id="sso-cid" label="Client ID" autoComplete="off" value={f.client} onChange={(e) => set("client")(e.target.value)} />
+        <TextField
           id="sso-sec"
           label="Client secret"
           type="password"
+          autoComplete="off"
           value={f.secret}
-          onChange={set("secret")}
+          onChange={(e) => set("secret")(e.target.value)}
           placeholder={cur?.on ? "Saved. Type to replace it" : ""}
         />
-        <Field id="sso-dom" label="Who may join (email domains)" value={f.domains} onChange={set("domains")} placeholder="acme.dev" />
-        <Field id="sso-adm" label="Admin group" value={f.admins} onChange={set("admins")} placeholder="cadenza-admins" />
-        <Switch
-          label="SSO only"
-          hint="Turns off passkeys without SSO, email links and passwords for everyone but you."
-          on={f.only}
-          onChange={(only) => setF({ ...f, only })}
+        <TextField
+          id="sso-dom"
+          label="Who may join (email domains)"
+          autoComplete="off"
+          value={f.domains}
+          onChange={(e) => set("domains")(e.target.value)}
+          placeholder="acme.dev"
         />
+        <TextField
+          id="sso-adm"
+          label="Admin group"
+          autoComplete="off"
+          value={f.admins}
+          onChange={(e) => set("admins")(e.target.value)}
+          placeholder="cadenza-admins"
+        />
+        <div className="cell-g">
+          <SwitchRow
+            label="SSO only"
+            hint="Turns off passkeys without SSO, email links and passwords for everyone but you."
+            on={f.only}
+            onToggle={() => setF({ ...f, only: !f.only })}
+          />
+        </div>
         <ErrorText error={save.error ?? test.error} />
-        <div className="row">
-          <button type="button" onClick={onClose}>
-            Cancel
-          </button>
-          <span className="spacer" />
-          <button type="button" onClick={() => void test.run()} disabled={!cur?.on || test.busy}>
+        <div className="dlg-actions">
+          <Button onClick={() => void test.run()} disabled={!cur?.on} busy={test.busy}>
             Test sign-in
-          </button>
-          <button className="primary" type="submit" disabled={save.busy}>
+          </Button>
+          <Button variant="pri" type="submit" busy={save.busy}>
             Save
-          </button>
+          </Button>
         </div>
       </form>
     </Dialog>

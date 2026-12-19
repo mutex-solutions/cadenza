@@ -49,25 +49,37 @@ export function PeopleSection() {
       <h2 id="set-people" className="set-lbl">
         People
       </h2>
-      <label className="set-cell">
-        Your handle{" "}
-        <input
-          className="cz-field"
-          value={handle}
-          onChange={(e) => setHandle(e.target.value)}
-          onBlur={() => handle !== people.handle && void save.run({ handle })}
-        />
-      </label>
-      <label className="set-cell">
-        Who can send to you{" "}
-        <select value={people.who_can_send} onChange={(e) => void save.run({ who_can_send: e.target.value })}>
-          {SENDERS.map(([v, l]) => (
-            <option key={v} value={v}>
-              {l}
-            </option>
-          ))}
-        </select>
-      </label>
+      <ul className="set-cells">
+        <li className="set-cell set-request">
+          <label className="set-tx" htmlFor="people-handle">
+            Your handle<small>People send to you as @{people.handle || "handle"}.</small>
+          </label>
+          <input
+            id="people-handle"
+            className="field set-inline"
+            value={handle}
+            onChange={(e) => setHandle(e.target.value)}
+            onBlur={() => handle !== people.handle && void save.run({ handle })}
+          />
+        </li>
+        <li className="set-cell set-request">
+          <label className="set-tx" htmlFor="people-senders">
+            Who can send to you
+          </label>
+          <select
+            id="people-senders"
+            className="select set-inline"
+            value={people.who_can_send}
+            onChange={(e) => void save.run({ who_can_send: e.target.value })}
+          >
+            {SENDERS.map(([v, l]) => (
+              <option key={v} value={v}>
+                {l}
+              </option>
+            ))}
+          </select>
+        </li>
+      </ul>
       <h3 className="set-lbl">Always accept</h3>
       <ul className="set-cells">
         {people.contacts.map((p) => (
@@ -75,30 +87,40 @@ export function PeopleSection() {
             <span className="set-tx">{personLabel(p)}</span>
             <button
               type="button"
-              className="cz-btn"
+              className="set-link"
               onClick={() => void change.run(() => client.call("person-always-remove", { params: { id: p.id } }))}
             >
               Ask first
             </button>
           </li>
         ))}
-        {people.contacts.length === 0 && <li className="set-cell">No one yet. Choose “Always accept” on a share request.</li>}
-      </ul>
-      <h3 className="set-lbl">Blocked</h3>
-      <ul className="set-cells">
-        {people.blocked.map((p) => (
-          <li key={p.id} className="set-cell">
-            <span className="set-tx">{personLabel(p)}</span>
-            <button
-              type="button"
-              className="cz-btn"
-              onClick={() => void change.run(() => client.call("person-unblock", { params: { id: p.id } }))}
-            >
-              Unblock
-            </button>
+        {people.contacts.length === 0 && (
+          <li className="set-cell">
+            <span className="set-tx">
+              <small>No one yet. Choose “Always accept” on a share request.</small>
+            </span>
           </li>
-        ))}
+        )}
       </ul>
+      {people.blocked.length > 0 && (
+        <>
+          <h3 className="set-lbl">Blocked</h3>
+          <ul className="set-cells">
+            {people.blocked.map((p) => (
+              <li key={p.id} className="set-cell">
+                <span className="set-tx">{personLabel(p)}</span>
+                <button
+                  type="button"
+                  className="set-link"
+                  onClick={() => void change.run(() => client.call("person-unblock", { params: { id: p.id } }))}
+                >
+                  Unblock
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       <ErrorText error={save.error ?? change.error} />
     </section>
   );

@@ -64,97 +64,183 @@ function loadTurnstile(): Promise<TurnstileApi> {
   return loading;
 }
 
+/** The app's light or dark mode right now (Settings → Appearance or the device), for the widget's theme. */
+function appTheme(): "light" | "dark" {
+  return document.documentElement.getAttribute("data-mode") === "dark" ? "dark" : "light";
+}
+
+/** Follows the app's light or dark mode, so the widget is drawn again when it changes. */
+function useAppTheme(): "light" | "dark" {
+  const [theme, setTheme] = useState(appTheme);
+  useEffect(() => {
+    const watch = new MutationObserver(() => setTheme(appTheme()));
+    watch.observe(document.documentElement, { attributes: true, attributeFilter: ["data-mode"] });
+    return () => watch.disconnect();
+  }, []);
+  return theme;
+}
+
+/** What the form shows while a send waits for the check. */
+export const CHECKING = "Checking…";
+
 /**
- * The human check for one form. While it finds out whether the server uses
- * Turnstile, and when it does, the form needs a token; the widget shows the
- * check, or what went wrong with a Try again. Each token works once: call
- * reset after sending it.
+ * The human check for one form. The widget stays out of sight unless
+ * Turnstile needs a click (interaction-only), is as wide as the form's fields
+ * and follows the app's theme. The form's button is never disabled for it:
+ * `ready()` gives the token, waiting for it when the check is still running
+ * (the button says CHECKING meanwhile), so a press sends as soon as the check
+ * passes. Errors and timeouts show in the app's own words with Try again.
+ * Each token works once: call reset after sending it.
  */
 export function useHumanCheck(action: string): {
   state: HumanCheckState;
   needed: boolean;
   token?: string;
+  /** True while a send waits for the check. */
+  checking: boolean;
+  /** The token to send (undefined on a server without the check), once there is one. */
+  ready: () => Promise<string | undefined>;
   widget: ReactNode;
   reset: () => void;
 } {
   const { client } = useServices();
+  const theme = useAppTheme();
   const [state, setState] = useState<HumanCheckState>("loading");
   const [siteKey, setSiteKey] = useState("");
   const [token, setToken] = useState<string>();
   const [error, setError] = useState<string>();
   const [attempt, setAttempt] = useState(0);
+  const [checking, setChecking] = useState(false);
   const el = useRef<HTMLDivElement>(null);
   const id = useRef<string>(undefined);
+  const live = useRef({ state: "loading" as HumanCheckState, token: undefined as string | undefined });
+  const waiters = useRef<((t: string | undefined) => void)[]>([]);
+  const flush = useCallback((t: string | undefined) => {
+    const w = waiters.current;
+    waiters.current = [];
+    for (const f of w) f(t);
+  }, []);
+  const take = useCallback(
+    (t: string | undefined) => {
+      live.current.token = t;
+      setToken(t);
+      if (t) flush(t);
+    },
+    [flush],
+  );
   useEffect(() => {
-    let live = true;
+    let on = true;
     siteKeyOf(client).then(
       (k) => {
-        if (!live) return;
+        if (!on) return;
         setSiteKey(k);
-        setState(k ? "on" : "off");
+        const next = k ? "on" : "off";
+        live.current.state = next;
+        setState(next);
+        if (!k) flush(undefined);
       },
-      () => live && setState("failed"),
+      () => {
+        if (!on) return;
+        live.current.state = "failed";
+        setState("failed");
+      },
     );
     return () => {
-      live = false;
+      on = false;
     };
-  }, [client, attempt]);
+  }, [client, attempt, flush]);
   useEffect(() => {
     if (state !== "on" || !el.current) return;
-    let live = true;
+    let on = true;
     const box = el.current;
     setError(undefined);
     loadTurnstile().then(
       (t) => {
-        if (!live) return;
+        if (!on) return;
         try {
           id.current = t.render(box, {
             sitekey: siteKey,
             action,
-            callback: (tok: string) => setToken(tok),
-            "expired-callback": () => setToken(undefined),
+            appearance: "interaction-only",
+            size: "flexible",
+            theme,
+            retry: "never",
+            "refresh-expired": "auto",
+            callback: (tok: string) => {
+              setError(undefined);
+              take(tok);
+            },
+            "expired-callback": () => take(undefined),
+            "timeout-callback": () => {
+              take(undefined);
+              setError("The check that you're a person timed out.");
+            },
             "error-callback": () => {
-              setToken(undefined);
+              take(undefined);
               setError("The check that you're a person didn't finish.");
+              return true; // handled: Turnstile shows no error of its own
             },
           });
         } catch {
           setError("The check that you're a person didn't start.");
         }
       },
-      (e: Error) => live && setError(e.message),
+      (e: Error) => on && setError(e.message),
     );
     return () => {
-      live = false;
+      on = false;
       if (id.current) window.turnstile?.remove(id.current);
       id.current = undefined;
     };
-  }, [state, siteKey, action, attempt]);
+  }, [state, siteKey, action, attempt, theme, take]);
   const reset = useCallback(() => {
-    setToken(undefined);
+    take(undefined);
     if (id.current) window.turnstile?.reset(id.current);
+  }, [take]);
+  const ready = useCallback(async (): Promise<string | undefined> => {
+    if (live.current.state === "off") return undefined;
+    if (live.current.token) return live.current.token;
+    setChecking(true);
+    try {
+      return await new Promise<string | undefined>((resolve) => waiters.current.push(resolve));
+    } finally {
+      setChecking(false);
+    }
   }, []);
   const retry = () => {
-    setToken(undefined);
+    take(undefined);
     setError(undefined);
-    if (state === "failed") setState("loading");
+    if (state === "failed") {
+      live.current.state = "loading";
+      setState("loading");
+    }
     setAttempt((n) => n + 1);
   };
   const problem = state === "failed" ? "Couldn't reach the server to start the check that you're a person." : error;
-  const widget = <HumanCheckBox state={state} box={el} problem={problem} onRetry={retry} />;
-  return { state, needed: state !== "off", token, widget, reset };
+  const widget = <HumanCheckBox state={state} box={el} solved={!!token} problem={problem} onRetry={retry} />;
+  return { state, needed: state !== "off", token, checking, ready, widget, reset };
 }
 
-/** Where the widget goes, and what went wrong with a Try again; nothing when the server doesn't use the check. */
-function HumanCheckBox(props: { state: HumanCheckState; box: RefObject<HTMLDivElement | null>; problem?: string; onRetry: () => void }) {
+/**
+ * Where the widget goes (out of sight once it has passed, so no "Success!"
+ * box stays behind), and what went wrong with a Try again; nothing when the
+ * server doesn't use the check.
+ */
+function HumanCheckBox(props: {
+  state: HumanCheckState;
+  box: RefObject<HTMLDivElement | null>;
+  solved: boolean;
+  problem?: string;
+  onRetry: () => void;
+}) {
   if (props.state !== "on" && props.state !== "failed") return null;
   return (
-    <div className="human-check">
-      {props.state === "on" && <div ref={props.box} />}
+    <div className={`human-check${props.solved ? " solved" : ""}`}>
+      {props.state === "on" && <div ref={props.box} className="human-check-box" />}
       {props.problem && (
         <p className="error" role="alert">
           {props.problem}{" "}
-          <button className="linkbtn small" type="button" onClick={props.onRetry}>
+          <button className="error-retry" type="button" onClick={props.onRetry}>
             Try again
           </button>
         </p>

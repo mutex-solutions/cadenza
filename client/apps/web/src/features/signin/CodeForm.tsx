@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { ErrorText, useAction } from "@cadenza/ui-web";
+import { Button, ErrorText, TextField, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 
 /** Sign in with a recovery code, behind a link so it doesn't crowd the page. */
@@ -7,36 +7,40 @@ export function CodeForm({ onDone }: { onDone: () => void }) {
   const { client } = useServices();
   const [open, setOpen] = useState(false);
   const [code, setCode] = useState("");
+  const [empty, setEmpty] = useState(false);
   const use = useAction(async () => {
     await client.call("recovery-signin", { body: { code } });
     onDone();
   });
   if (!open) {
     return (
-      <button className="linkbtn small" onClick={() => setOpen(true)}>
+      <Button variant="link" onClick={() => setOpen(true)}>
         Use a recovery code
-      </button>
+      </Button>
     );
   }
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    void use.run();
+    setEmpty(!code.trim());
+    if (code.trim()) void use.run();
   };
   return (
-    <form onSubmit={submit}>
-      <div className="field">
-        <label htmlFor="signin-code">Recovery code</label>
-        <input
-          id="signin-code"
-          autoComplete="one-time-code"
-          placeholder="k3vq7-m2zxa"
-          value={code}
-          onChange={(e) => setCode(e.target.value)}
-        />
-      </div>
-      <button className="wide" type="submit" disabled={use.busy || !code.trim()}>
+    <form className="form auth-more" onSubmit={submit} noValidate>
+      <TextField
+        id="signin-code"
+        label="Recovery code"
+        mono
+        autoComplete="one-time-code"
+        placeholder="k3vq7-m2zxa"
+        value={code}
+        error={empty ? "Enter one of your recovery codes." : undefined}
+        onChange={(e) => setCode(e.target.value)}
+        // eslint-disable-next-line jsx-a11y/no-autofocus -- opened on purpose: typing starts here
+        autoFocus
+      />
+      <Button block type="submit" busy={use.busy}>
         Sign in with the code
-      </button>
+      </Button>
       <ErrorText error={use.error} />
     </form>
   );

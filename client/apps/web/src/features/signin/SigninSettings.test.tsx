@@ -90,30 +90,24 @@ describe("Settings → Sign-in", () => {
     });
     renderWith(<SigninSettings />, services);
     expect(await screen.findByText(/Waiting for you to verify new@acme.dev/)).toBeTruthy();
-    expect(screen.getByText("Sign-in email: old@acme.dev")).toBeTruthy();
+    expect(screen.getByText(/Sign-in email: old@acme.dev/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Resend verification email" }));
     expect(await screen.findByText("Verification email sent to new@acme.dev")).toBeTruthy();
     expect(f.of("POST", "/v1/auth/email/verify/resend")).toHaveLength(1);
   });
 
-  it("shows the server's sign-in methods to admins only", async () => {
-    const page = (role: string) =>
-      makeServices({
-        "GET /v1/me": () => ({ body: { owner_id: "o", role } }),
-        "GET /v1/auth/settings": () => ({ body: settings }),
-        "GET /v1/auth/passkeys": () => ({ body: { passkeys: [] } }),
-        "GET /v1/auth/devices": () => ({ body: { devices: [] } }),
-      });
-    const member = page("member");
-    const { unmount } = renderWith(<SigninSettings />, member.services);
+  it("leaves the server's sign-in methods to /admin, even for admins", async () => {
+    const { services, f } = makeServices({
+      "GET /v1/me": () => ({ body: { owner_id: "o", role: "admin" } }),
+      "GET /v1/auth/settings": () => ({ body: settings }),
+      "GET /v1/auth/passkeys": () => ({ body: { passkeys: [] } }),
+      "GET /v1/auth/devices": () => ({ body: { devices: [] } }),
+    });
+    renderWith(<SigninSettings />, services);
     expect(await screen.findByRole("button", { name: "Add a passkey" })).toBeTruthy();
-    await waitFor(() => expect(member.f.of("GET", "/v1/me")).toHaveLength(1));
+    await waitFor(() => expect(f.of("GET", "/v1/me")).toHaveLength(1));
     expect(screen.queryByRole("heading", { name: "Sign-in" })).toBeNull();
-    expect(member.f.of("GET", "/v1/auth/settings")).toHaveLength(0);
-    unmount();
-
-    renderWith(<SigninSettings />, page("admin").services);
-    expect(await screen.findByRole("heading", { name: "Sign-in" })).toBeTruthy();
+    expect(f.of("GET", "/v1/auth/settings")).toHaveLength(0);
   });
 });
 

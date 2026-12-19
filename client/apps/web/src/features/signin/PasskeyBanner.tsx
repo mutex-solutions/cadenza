@@ -24,7 +24,7 @@ export function PasskeyBanner() {
       {needed && (
         <div className="signin-nudge" role="region" aria-label="Add a passkey">
           <span>Add a passkey: it's the safest way to sign in, and nothing to remember.</span>
-          <button className="primary" onClick={() => void add.run()} disabled={add.busy}>
+          <button className="btn pri sm" onClick={() => void add.run()} disabled={add.busy}>
             Add a passkey
           </button>
           <ErrorText error={add.error} />
