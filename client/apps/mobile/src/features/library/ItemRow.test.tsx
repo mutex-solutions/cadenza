@@ -34,6 +34,13 @@ describe("ItemRow", () => {
     expect(screen.getByText(" now · home")).toBeTruthy();
     expect(screen.getByTestId("row-a2").props.accessibilityState).toEqual({ selected: true });
   });
+  it("says nothing about an agent working on your own upload", async () => {
+    const { ui } = setup(libItem("a3", { title: "plan.docx", author: "yours", updated_at: now }));
+    await render(ui);
+    expect(screen.getByRole("button", { name: "plan.docx, 1 round, now" })).toBeTruthy();
+    expect(screen.queryByText("Working")).toBeNull();
+    expect(screen.getByText("now")).toBeTruthy();
+  });
   it("opens on tap and shows its menu on long-press or the More action", async () => {
     const { item, fns, ui } = setup();
     await render(ui);

@@ -50,7 +50,7 @@ export const ItemRow = memo(function ItemRow(props: {
           <Text style={{ color: status.needsYou ? colors.accentInk : colors.muted, fontWeight: status.needsYou ? "700" : "400" }}>
             {status.text}
           </Text>
-          <Text style={{ color: colors.muted }}> {when}</Text>
+          <Text style={{ color: colors.muted }}>{(status.text ? " " : "") + when}</Text>
         </Text>
       </View>
     </Pressable>
