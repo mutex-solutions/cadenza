@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { DEFAULT_LOOK, readLookPrefs, type LookPrefs } from "../lib/palette";
 import type { Appearance } from "../theme";
 import { STORE_KEYS } from "../lib/storeKeys";
 import { secureStore } from "./secureStore";
@@ -21,6 +22,25 @@ export function useAppearance(): [Appearance, (a: Appearance) => void] {
   const set = useCallback((a: Appearance) => {
     setValue(a);
     void secureStore.setItemAsync(KEY, a).catch(() => undefined);
+  }, []);
+  return [value, set];
+}
+
+/** The chosen Style and colour scheme, kept on this phone; setting part of it keeps the rest. */
+export function useLook(): [LookPrefs, (l: Partial<LookPrefs>) => void] {
+  const [value, setValue] = useState<LookPrefs>(DEFAULT_LOOK);
+  useEffect(() => {
+    void secureStore.getItemAsync(STORE_KEYS.look).then(
+      (v) => v && setValue(readLookPrefs(v)),
+      () => undefined,
+    );
+  }, []);
+  const set = useCallback((l: Partial<LookPrefs>) => {
+    setValue((was) => {
+      const next = { ...was, ...l };
+      void secureStore.setItemAsync(STORE_KEYS.look, JSON.stringify(next)).catch(() => undefined);
+      return next;
+    });
   }, []);
   return [value, set];
 }

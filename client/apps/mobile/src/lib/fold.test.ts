@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SIDEBAR_WIDTH, sidebarFor, splitPanes, toDp, type Fold } from "./fold";
+import { sidebarFor, sidebarWidth, splitPanes, toDp, type Fold } from "./fold";
 
 const fold = (o: Partial<Fold>): Fold => ({
   left: 420,
@@ -39,7 +39,7 @@ describe("splitPanes", () => {
     const s = splitPanes(0, 673, [fold({ left: 336.5, right: 336.5 })]);
     expect(s.twoPane).toBe(true);
     expect(s.atHinge).toBe(true);
-    // The same screen lying flat uses the width rules: one pane below 700 dp.
+    // The same screen lying flat uses the width rules: one pane below 720 dp.
     expect(splitPanes(0, 673, [fold({ left: 336.5, right: 336.5, state: "flat" })]).twoPane).toBe(false);
   });
 
@@ -59,8 +59,13 @@ describe("sidebarFor", () => {
   it("has no sidebar on a phone", () => {
     expect(sidebarFor(0, 412, [])).toEqual({ canShow: false, width: 0, gap: 0 });
   });
-  it("is 304 dp beside the artifact on a tablet or an unfolded Fold", () => {
-    expect(sidebarFor(0, 900, [])).toEqual({ canShow: true, width: SIDEBAR_WIDTH, gap: 0 });
+  it("is 34% of the width, 320 to 400 dp, beside the artifact on a tablet or an unfolded Fold", () => {
+    expect(sidebarFor(0, 900, [])).toEqual({ canShow: true, width: 320, gap: 0 });
+    expect(sidebarFor(0, 1024, [])).toEqual({ canShow: true, width: sidebarWidth(1024), gap: 0 });
+    expect(sidebarWidth(1024)).toBe(348);
+    expect(sidebarWidth(1400)).toBe(400);
+    expect(sidebarFor(0, 719, []).canShow).toBe(false);
+    expect(sidebarFor(0, 720, []).canShow).toBe(true);
   });
   it("ends at the hinge in the book posture", () => {
     expect(sidebarFor(0, 1768, [fold({ left: 884, right: 884, state: "half_opened" })])).toEqual({ canShow: true, width: 884, gap: 0 });

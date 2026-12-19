@@ -17,8 +17,8 @@ export function windowClass(widthDp: number): WindowClass {
   return "expanded";
 }
 
-/** Two panes need room for a list (≥ 300 dp) and a readable thread (≥ 400 dp). */
-const TWO_PANE_MIN_WIDTH = 700;
+/** Two panes from 720 dp, as the mock's wide layout (`min-width: 720px`): a list and a readable artifact. */
+const TWO_PANE_MIN_WIDTH = 720;
 
 /** Widest a form or settings column grows; wider looks stretched. */
 export const FORM_MAX_WIDTH = 560;

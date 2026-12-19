@@ -4,8 +4,9 @@ import { SafeArea } from "../../test/safeArea";
 import { LibraryMenuSheet } from "./LibraryMenuSheet";
 
 function setup(sidebar?: { shown: boolean; toggle: () => void }) {
-  const fns = { onClose: jest.fn(), onAppearance: jest.fn(), onSettings: jest.fn(), onSources: jest.fn() };
-  return { fns, ui: <LibraryMenuSheet visible appearance="dark" sidebar={sidebar} {...fns} /> };
+  const fns = { onClose: jest.fn(), onAppearance: jest.fn(), onLook: jest.fn(), onSettings: jest.fn(), onSources: jest.fn() };
+  const look = { style: "terminal", scheme: "cadenza" } as const;
+  return { fns, ui: <LibraryMenuSheet visible appearance="dark" look={look} sidebar={sidebar} {...fns} /> };
 }
 
 describe("LibraryMenuSheet", () => {
@@ -14,7 +15,7 @@ describe("LibraryMenuSheet", () => {
     await render(ui, { wrapper: SafeArea });
     expect(screen.getByRole("header", { name: "Cadenza" })).toBeTruthy();
     expect(screen.getByRole("menuitem", { name: "Settings" })).toBeTruthy();
-    expect(screen.getByRole("menuitem", { name: "Theme, Dark" })).toBeTruthy();
+    expect(screen.getByRole("menuitem", { name: "Theme, Cadenza · Dark" })).toBeTruthy();
     expect(screen.queryByText(/sidebar/)).toBeNull();
   });
   it("Settings and Sources close the menu and run", async () => {
@@ -34,14 +35,17 @@ describe("LibraryMenuSheet", () => {
     expect(toggle).toHaveBeenCalledTimes(1);
     expect(fns.onClose).toHaveBeenCalledTimes(1);
   });
-  it("opens Theme in place, picks an appearance, and goes Back", async () => {
+  it("opens Theme in place, picks an appearance and colours, and goes Back", async () => {
     const { fns, ui } = setup();
     await render(ui, { wrapper: SafeArea });
-    await fireEvent.press(screen.getByRole("menuitem", { name: "Theme, Dark" }));
+    await fireEvent.press(screen.getByRole("menuitem", { name: "Theme, Cadenza · Dark" }));
     expect(screen.getByRole("header", { name: "Theme" })).toBeTruthy();
-    expect(screen.getByRole("radio", { name: "Dark" }).props.accessibilityState.checked).toBe(true);
-    await fireEvent.press(screen.getByRole("radio", { name: "Light" }));
+    expect(screen.getByRole("tab", { name: "Dark" }).props.accessibilityState).toEqual({ selected: true });
+    await fireEvent.press(screen.getByRole("tab", { name: "Light" }));
     expect(fns.onAppearance).toHaveBeenCalledWith("light");
+    expect(screen.getByRole("radio", { name: "Cadenza" }).props.accessibilityState.checked).toBe(true);
+    await fireEvent.press(screen.getByTestId("theme-nord"));
+    expect(fns.onLook).toHaveBeenCalledWith({ style: "terminal", scheme: "nord" });
     expect(fns.onClose).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByRole("menuitem", { name: "‹ Back" }));
     expect(screen.getByRole("header", { name: "Cadenza" })).toBeTruthy();

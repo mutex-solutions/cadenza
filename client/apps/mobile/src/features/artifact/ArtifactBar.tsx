@@ -12,6 +12,7 @@ import { Sheet } from "../../ui/Sheet";
 import { SheetItem } from "../../ui/SheetItem";
 import { MONO, useTheme } from "../../theme";
 import { AccessSheet } from "./AccessSheet";
+import { ShareSheet } from "./ShareSheet";
 
 /**
  * The artifact's bar: back to the library (or the sidebar icon on a Fold or
@@ -22,8 +23,6 @@ export function ArtifactBar(props: {
   onBack: () => void;
   sidebar?: { shown: boolean; toggle: () => void; needsYou: number };
   onReply: () => void;
-  /** Share (UP-11): send to a person, publish a public copy, or copy the link. */
-  onShare?: () => void;
   onChanged: () => void;
 }) {
   const { colors } = useTheme();
@@ -31,6 +30,7 @@ export function ArtifactBar(props: {
   const { sources, toast } = useShell();
   const [menu, setMenu] = useState(false);
   const [access, setAccess] = useState<string | null>(null);
+  const [share, setShare] = useState<string | null>(null);
   const t = props.view?.thread;
   const run = (f: () => void) => () => {
     setMenu(false);
@@ -72,7 +72,7 @@ export function ArtifactBar(props: {
       <Sheet visible={menu && !!t} title={t?.title || "Untitled"} onClose={() => setMenu(false)}>
         <CellGroup>
           <SheetItem icon="pen" label={S.menu.reply} onPress={run(props.onReply)} />
-          {props.onShare ? <SheetItem icon="share" label="Share" testID="menu-share" onPress={run(props.onShare)} /> : null}
+          <SheetItem icon="share" label="Share" testID="menu-share" onPress={run(() => t && setShare(t.id))} />
           <SheetItem icon="lock" label="Who can read this" onPress={run(() => t && setAccess(t.id))} />
           <SheetItem
             icon="star"
@@ -94,6 +94,7 @@ export function ArtifactBar(props: {
         </CellGroup>
       </Sheet>
       <AccessSheet id={access} onClose={() => setAccess(null)} />
+      <ShareSheet id={share} title={t?.title || "Untitled"} onClose={() => setShare(null)} />
     </View>
   );
 }
