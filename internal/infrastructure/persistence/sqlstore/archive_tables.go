@@ -85,6 +85,8 @@ var NotArchived = map[string]string{
 	"passkeys":               "a passkey belongs to this server's domain; add it again",
 	"recovery_codes":         "sign-in credentials of this server; make new ones",
 	"signin_steps":           "sign-ins in progress",
+	"email_codes":            "sign-ins in progress",
+	"email_code_guards":      "sign-in limits of this server",
 	"sso_identities":         "company SSO is the new server's",
 	"security_log":           "this server's sign-in log",
 	"signin_settings":        "the server's own settings, not an account's",

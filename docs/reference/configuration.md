@@ -50,9 +50,9 @@ Every environment variable the server and the `cadenza` CLI read. The server rea
 
 | Variable | Default | Mode | What it does |
 |---|---|---|---|
-| `CADENZA_SMTP_URL` | empty: no email | Public | The mail server for sign-in links, email checks and invites: an `smtp://` URL (STARTTLS, port 587) or an `smtps://` URL (TLS, port 465), with the user and password. |
+| `CADENZA_SMTP_URL` | empty: no email | Public | The mail server for sign-in codes, email checks and invites: an `smtp://` URL (STARTTLS, port 587) or an `smtps://` URL (TLS, port 465), with the user and password. |
 | `CADENZA_SMTP_FROM` |  | Public | The sender of those emails, such as `Cadenza <cadenza@example.com>`. Required with `CADENZA_SMTP_URL`. |
-| `CADENZA_OWNER_EMAIL` | empty: the setup token | Both | Locks first-run setup to this address: no setup token is made or logged, and only someone who opens the link emailed to it, in the browser that asked, can become the owner. That owner has no password: it signs in with a link emailed to the address, or a passkey. Requires `CADENZA_SMTP_URL`. Once an owner exists it has no effect. |
+| `CADENZA_OWNER_EMAIL` | empty: the setup token | Both | Locks first-run setup to this address: no setup token is made or logged, and only someone who enters the code emailed to it on the page that asked (or opens its link in that browser) can become the owner. Any other address gets the same answer and no email. That owner has no password: it signs in with a code emailed to the address, or a passkey. Requires `CADENZA_SMTP_URL`. Once an owner exists it has no effect. |
 | `CADENZA_QUOTA_ARTIFACTS` | `0`: no limit | Public | The default number of artifacts per account. Admins can change it for one account. |
 | `CADENZA_QUOTA_MB` | `0`: no limit | Public | The default stored megabytes per account, counting each file once. Admins can change it for one account. |
 | `CADENZA_INVITES_PER_DAY` | `0`: 20 | Public | How many account invites each admin may send a day. |
@@ -70,7 +70,7 @@ Every environment variable the server and the `cadenza` CLI read. The server rea
 
 | Variable | Default | Mode | What it does |
 |---|---|---|---|
-| `CADENZA_WEB_URL` | `CADENZA_PUBLIC_URL` | Both | Where people open the web app. Another origin than the public URL serves the web app and the API on separate domains. Passkeys belong to this host (their relying party ID), not to the API's or the parent domain's: changing it later makes every passkey unusable. Emailed sign-in links open here; serve the phone apps' `/.well-known/` files from this host too. |
+| `CADENZA_WEB_URL` | `CADENZA_PUBLIC_URL` | Both | Where people open the web app. Another origin than the public URL serves the web app and the API on separate domains. Passkeys belong to this host (their relying party ID), not to the API's or the parent domain's: changing it later makes every passkey unusable. The links in sign-in emails open here; serve the phone apps' `/.well-known/` files from this host too. |
 | `CADENZA_CORS_ORIGINS` |  | Both | More web origins allowed to call the API from a browser, comma-separated, such as preview deploys. |
 | `CADENZA_TERMS_URL` |  | Public | Your terms of service. Set it with `CADENZA_TERMS_VERSION`; the owner accepts that version when setting the server up. |
 | `CADENZA_TERMS_VERSION` |  | Public | The version of your terms the owner accepts at first-run setup, recorded with the acceptance. Accounts made later, by invite or company sign-in, aren't asked to accept it, and changing it doesn't ask anyone again. |

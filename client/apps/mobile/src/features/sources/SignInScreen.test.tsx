@@ -18,13 +18,14 @@ jest.mock("@cadenza/app-transport", () => ({
 }));
 jest.mock("../../native/browserSignIn", () => ({ signInInBrowser: jest.fn() }));
 jest.mock("../../native/deviceName", () => ({ deviceName: () => "Pixel 9 (Cadenza app)" }));
+jest.mock("../../native/appKey", () => ({ newAppKey: () => "k".repeat(64) }));
 jest.mock("../../native/discovery", () => ({ useDiscovery: jest.fn(() => ({ servers: [], failed: false })) }));
 
 const browser = jest.mocked(signInInBrowser);
 const discovery = jest.mocked(useDiscovery);
 const APP_TOKEN = { kind: "app" as const, access: "a", refresh: "r", expiresAt: 0 };
 const EMPTY_DISCOVERY = { servers: [], failed: false };
-const PUBLIC = { version: { mode: "public" }, "signin-methods": { passkey: true, email_link: true, password: false } };
+const PUBLIC = { version: { mode: "public" }, "signin-methods": { passkey: true, email_link: true, email_code: true, password: false } };
 const PUBLIC_PASSWORD = {
   version: { mode: "public", setup_needed: false },
   "signin-methods": { passkey: false, email_link: false, password: true },
@@ -434,5 +435,83 @@ describe("SignInScreen: answers that come too late", () => {
     expect(screen.queryByText("Waiting for approval…")).toBeNull();
     await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(onDone).toHaveBeenCalledTimes(2));
+  });
+});
+
+describe("SignInScreen: an emailed code", () => {
+  const SENT = { attempt: "att1", expires: Date.now() + 600_000, resend_in: 30 };
+  const TOKENS = { access_token: "acc", refresh_token: "ref", expires: 123 };
+
+  async function toCode(answers: Record<string, unknown>) {
+    mockFake.current = fakeClient({ ...PUBLIC, "email-link": SENT, ...answers });
+    const onDone = jest.fn(async (_u: string, _t: unknown) => undefined);
+    await render(<SignInScreen onDone={onDone} onCancel={() => undefined} />);
+    await connectWith("cadenza.example.com");
+    await fireEvent.press(await screen.findByRole("button", { name: "Sign in with an email code" }));
+    expect(screen.getByRole("header", { name: "Sign in with an email code" })).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText("Email"), "nope");
+    await fireEvent.press(screen.getByTestId("send-code"));
+    expect(await screen.findByText("Enter an email like you@acme.dev")).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText("Email"), "you@acme.dev");
+    await fireEvent.press(screen.getByTestId("send-code"));
+    expect(await screen.findByText("Enter the code we sent to you@acme.dev.")).toBeTruthy();
+    return onDone;
+  }
+
+  it("signs in in the app with the code, without the browser", async () => {
+    const onDone = await toCode({ "app-token": TOKENS });
+    expect(mockFake.current.call).toHaveBeenCalledWith("email-link", { body: { email: "you@acme.dev", app_key: "k".repeat(64) } });
+    expect(screen.getByTestId("code-signin")).toBeDisabled();
+    await fireEvent.changeText(screen.getByLabelText("Code"), "123 456");
+    expect(screen.getByLabelText("Code").props.value).toBe("123456");
+    expect(screen.getByLabelText("Code").props.textContentType).toBe("oneTimeCode");
+    await fireEvent.press(screen.getByTestId("code-signin"));
+    await waitFor(() =>
+      expect(onDone).toHaveBeenCalledWith("https://cadenza.example.com", { kind: "app", access: "acc", refresh: "ref", expiresAt: 123 }),
+    );
+    expect(mockFake.current.call).toHaveBeenCalledWith("app-token", {
+      body: { grant: "email_code", attempt: "att1", code: "123456", device_name: "Pixel 9 (Cadenza app)", app_key: "k".repeat(64) },
+    });
+    expect(browser).not.toHaveBeenCalled();
+  });
+
+  it("shows a wrong code, offers Resend after its countdown, and another address", async () => {
+    jest.useFakeTimers();
+    let n = 0;
+    const onDone = await toCode({ "app-token": new Error("wrong code"), "email-link": () => ({ ...SENT, attempt: `att${++n}` }) });
+    await fireEvent.changeText(screen.getByLabelText("Code"), "000000");
+    await fireEvent.press(screen.getByTestId("code-signin"));
+    expect(await screen.findByText("wrong code")).toBeTruthy();
+    expect(onDone).not.toHaveBeenCalled();
+    expect(screen.getByText("Resend in 30s")).toBeTruthy();
+    expect(screen.queryByTestId("resend-code")).toBeNull();
+    await act(async () => {
+      jest.advanceTimersByTime(30_000);
+    });
+    await fireEvent.press(screen.getByTestId("resend-code"));
+    await waitFor(() => expect(mockFake.current.call.mock.calls.filter((c) => c[0] === "email-link")).toHaveLength(2));
+    expect(await screen.findByText("Resend in 30s")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("other-email"));
+    expect(screen.getByLabelText("Email")).toBeTruthy();
+  });
+
+  it("is offered only by a server that says it emails codes, not one with links only", async () => {
+    mockFake.current = fakeClient({ ...PUBLIC, "signin-methods": { passkey: true, email_link: true, password: true } });
+    await render(<SignInScreen onDone={noop} onCancel={() => undefined} />);
+    await connectWith("cadenza.example.com");
+    await screen.findByRole("button", { name: "Use a password instead" });
+    expect(screen.queryByRole("button", { name: "Sign in with an email code" })).toBeNull();
+  });
+
+  it("falls back to the browser when the server answers with no attempt", async () => {
+    mockFake.current = fakeClient({ ...PUBLIC, "email-link": {} });
+    await render(<SignInScreen onDone={noop} onCancel={() => undefined} />);
+    await connectWith("cadenza.example.com");
+    await fireEvent.press(await screen.findByRole("button", { name: "Sign in with an email code" }));
+    await fireEvent.changeText(screen.getByLabelText("Email"), "you@acme.dev");
+    await fireEvent.press(screen.getByTestId("send-code"));
+    expect(await screen.findByText("This server can't send a code to the app. Continue to sign in in the browser.")).toBeTruthy();
+    expect(screen.getByTestId("signin-browser")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Sign in with an email code" })).toBeNull();
   });
 });

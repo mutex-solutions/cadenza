@@ -25,6 +25,11 @@ func AppTokenOutputToSpec(v access.AppTokenOutput) spec.AppTokenOutput {
 	return spec.AppTokenOutput(v)
 }
 
+// EmailCodeSentToSpec converts the use case's EmailCodeSent to the contract's.
+func EmailCodeSentToSpec(v access.EmailCodeSent) spec.EmailCodeSent {
+	return spec.EmailCodeSent(v)
+}
+
 // CeremonyInputFromSpec converts the contract's CeremonyInput to the use case's.
 func CeremonyInputFromSpec(v spec.CeremonyInput) access.CeremonyInput {
 	return access.CeremonyInput(v)
@@ -197,6 +202,7 @@ func SigninMethodsToSpec(v access.SigninMethods) spec.SigninMethods {
 	return spec.SigninMethods{
 		Passkey:   v.Passkey,
 		EmailLink: v.EmailLink,
+		EmailCode: v.EmailCode,
 		Password:  v.Password,
 		SSO:       mapPtr(v.SSO, SSOButtonToSpec),
 		SSOOnly:   v.SSOOnly,
@@ -211,26 +217,28 @@ func SigninOutputToSpec(v access.SigninOutput) spec.SigninOutput {
 // SigninSettingsFromSpec converts the contract's SigninSettings to the use case's.
 func SigninSettingsFromSpec(v spec.SigninSettings) access.SigninSettings {
 	return access.SigninSettings{
-		Passkey:       v.Passkey,
-		EmailLink:     v.EmailLink,
-		Password:      v.Password,
-		SSO:           mapPtr(v.SSO, SSOSettingsFromSpec),
-		MailReady:     v.MailReady,
-		RedirectURI:   v.RedirectURI,
-		OwnerPassword: v.OwnerPassword,
+		Passkey:           v.Passkey,
+		EmailLink:         v.EmailLink,
+		Password:          v.Password,
+		SSO:               mapPtr(v.SSO, SSOSettingsFromSpec),
+		MailReady:         v.MailReady,
+		RedirectURI:       v.RedirectURI,
+		OwnerPassword:     v.OwnerPassword,
+		OwnerPasswordOnly: v.OwnerPasswordOnly,
 	}
 }
 
 // SigninSettingsToSpec converts the use case's SigninSettings to the contract's.
 func SigninSettingsToSpec(v access.SigninSettings) spec.SigninSettings {
 	return spec.SigninSettings{
-		Passkey:       v.Passkey,
-		EmailLink:     v.EmailLink,
-		Password:      v.Password,
-		SSO:           mapPtr(v.SSO, SSOSettingsToSpec),
-		MailReady:     v.MailReady,
-		RedirectURI:   v.RedirectURI,
-		OwnerPassword: v.OwnerPassword,
+		Passkey:           v.Passkey,
+		EmailLink:         v.EmailLink,
+		Password:          v.Password,
+		SSO:               mapPtr(v.SSO, SSOSettingsToSpec),
+		MailReady:         v.MailReady,
+		RedirectURI:       v.RedirectURI,
+		OwnerPassword:     v.OwnerPassword,
+		OwnerPasswordOnly: v.OwnerPasswordOnly,
 	}
 }
 

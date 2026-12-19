@@ -23,6 +23,9 @@ const EventDeviceSignedIn = "device.signed_in"
 type SigninMethods struct {
 	Passkey   bool `json:"passkey"`
 	EmailLink bool `json:"email_link"`
+	// EmailCode is true when the emailed sign-in has a 6-digit code an app
+	// can ask for (email-link with app_key, then app-token's email_code).
+	EmailCode bool `json:"email_code,omitempty"`
 	Password  bool `json:"password"`
 	// SSO is set when company SSO is on; SSOOnly hides everything else.
 	SSO     *SSOButton `json:"sso,omitempty"`
@@ -91,9 +94,20 @@ type RecoveryCodes struct {
 	Codes []string `json:"codes"`
 }
 
-// EmailLinkInput asks for a sign-in link.
+// EmailLinkInput asks for a sign-in code (and, for a browser, a link) by
+// email. AppKey is set by the phone app: a random key of its own, at least
+// 32 characters, kept for this sign-in. The email then has the code only,
+// and the app finishes with app-token's email_code grant and the same key.
 type EmailLinkInput struct {
-	Email string `json:"email"`
+	Email  string `json:"email"`
+	AppKey string `json:"app_key,omitempty"`
+}
+
+// EmailCodeInput signs in with the code from an email, in the browser that
+// asked for it, with the attempt its request returned.
+type EmailCodeInput struct {
+	Attempt string `json:"attempt"`
+	Code    string `json:"code"`
 }
 
 // EmailLinkFinishInput uses a sign-in link's token.
@@ -158,6 +172,8 @@ const (
 	LogSettingsChanged = "settings_changed"
 	LogTokenReuse      = "token_reuse"
 	LogEmailChanged    = "email_changed"
+	LogEmailCodeSent   = "email_code_sent"
+	LogEmailCodeLocked = "email_code_locked"
 )
 
 // SecurityLog is the newest entries first.
@@ -179,6 +195,10 @@ type SigninSettings struct {
 	// by email has none: Password then lets nobody in until one is set on
 	// the server with `cadenza-server owner reset-password`. Read-only.
 	OwnerPassword bool `json:"owner_password"`
+	// OwnerPasswordOnly is true while the owner, made with a password (v0.1
+	// or the setup token), has no passkey: its password alone still signs
+	// in, whatever Password says, until it adds one. Read-only.
+	OwnerPasswordOnly bool `json:"owner_password_only,omitempty"`
 }
 
 // SSOSettings configure company SSO. ClientSecret is write-only: it is never
@@ -219,10 +239,14 @@ type AppCodeOutput struct {
 }
 
 // AppTokenInput exchanges a one-time code (grant authorization_code, with
-// the verifier) or renews (grant refresh_token).
+// the verifier), signs in with an emailed code (grant email_code, with the
+// attempt email-link returned to the app), or renews (grant refresh_token).
 type AppTokenInput struct {
-	Grant        string `json:"grant"`
-	Code         string `json:"code,omitempty"`
+	Grant   string `json:"grant"`
+	Code    string `json:"code,omitempty"`
+	Attempt string `json:"attempt,omitempty"`
+	// AppKey is the key the app asked for the emailed code with (email_code).
+	AppKey       string `json:"app_key,omitempty"`
 	Verifier     string `json:"verifier,omitempty"`
 	RefreshToken string `json:"refresh_token,omitempty"`
 	DeviceName   string `json:"device_name,omitempty"`
@@ -230,9 +254,20 @@ type AppTokenInput struct {
 
 // App token grants.
 const (
-	GrantCode    = "authorization_code"
-	GrantRefresh = "refresh_token"
+	GrantCode      = "authorization_code"
+	GrantRefresh   = "refresh_token"
+	GrantEmailCode = "email_code"
 )
+
+// EmailCodeSent answers a request for an emailed code, the same whether or
+// not the address gets an email. The code works only with Attempt, which
+// only this client holds; Expires is when both stop working (ms), and
+// ResendIn how many seconds to wait before offering to send another.
+type EmailCodeSent struct {
+	Attempt  string `json:"attempt"`
+	Expires  int64  `json:"expires"`
+	ResendIn int    `json:"resend_in"`
+}
 
 // AppTokenOutput is a short access token and the refresh token that replaces
 // the one just used.

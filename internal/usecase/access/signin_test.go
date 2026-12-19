@@ -112,7 +112,7 @@ func TestRecoveryCodes(t *testing.T) {
 
 func TestEmailLink(t *testing.T) {
 	e := newSigninEnv(t)
-	if err := e.sg.EmailLink(ctx, browser(), "nobody@example.com"); err != nil {
+	if err := emailLink(e.sg, browser(), "nobody@example.com"); err != nil {
 		t.Fatalf("an unknown address gets the same answer: %v", err)
 	}
 	if len(e.SigninMail.Sent()) != 0 {
@@ -124,7 +124,7 @@ func TestEmailLink(t *testing.T) {
 	if err := e.sg.VerifyEmail(ctx, e.owner.Owner, verifyToken(t, e.SigninMail)); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.sg.EmailLink(ctx, browser(), "long@example.com"); err != nil {
+	if err := emailLink(e.sg, browser(), "long@example.com"); err != nil {
 		t.Fatal(err)
 	}
 	tok := linkToken(t, e.SigninMail)
@@ -133,7 +133,7 @@ func TestEmailLink(t *testing.T) {
 	_, err := e.sg.EmailLinkFinish(ctx, other, tok)
 	wantKind(t, err, kernel.KindUnauthorized)
 
-	_ = e.sg.EmailLink(ctx, browser(), "long@example.com")
+	_ = emailLink(e.sg, browser(), "long@example.com")
 	tok = linkToken(t, e.SigninMail)
 	g, err := e.sg.EmailLinkFinish(ctx, browser(), tok)
 	if err != nil || g.Device.Method != access.MethodEmail {
@@ -142,13 +142,13 @@ func TestEmailLink(t *testing.T) {
 	_, err = e.sg.EmailLinkFinish(ctx, browser(), tok)
 	wantKind(t, err, kernel.KindUnauthorized)
 
-	_ = e.sg.EmailLink(ctx, browser(), "long@example.com")
+	_ = emailLink(e.sg, browser(), "long@example.com")
 	tok = linkToken(t, e.SigninMail)
 	e.Clock.Advance(access.EmailLinkTTL)
 	_, err = e.sg.EmailLinkFinish(ctx, browser(), tok)
 	wantKind(t, err, kernel.KindUnauthorized)
 	for range 3 {
-		_ = e.sg.EmailLink(ctx, browser(), "long@example.com")
+		_ = emailLink(e.sg, browser(), "long@example.com")
 	}
 	if n := len(e.SigninMail.Sent()); n != 7 { // one verification mail, then six sign-in links
 		t.Fatalf("at most 3 links per address per 10 minutes, sent %d", n)

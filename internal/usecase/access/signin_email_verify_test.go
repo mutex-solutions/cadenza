@@ -15,7 +15,7 @@ func TestSetEmailLeavesAddressPendingUntilVerified(t *testing.T) {
 		t.Fatalf("verification mail = %+v", mail)
 	}
 	wantMe(t, e, "", "long@example.com")
-	must(t, e.sg.EmailLink(ctx, browser(), "long@example.com"))
+	must(t, emailLink(e.sg, browser(), "long@example.com"))
 	if len(e.SigninMail.Sent()) != 1 {
 		t.Fatal("a pending address must not get sign-in links")
 	}
@@ -37,7 +37,7 @@ func TestEmailLinkSignsInAfterVerification(t *testing.T) {
 	e := newSigninEnv(t)
 	must(t, e.sg.SetEmail(ctx, e.owner.Owner, "long@example.com"))
 	must(t, e.sg.VerifyEmail(ctx, e.owner.Owner, verifyToken(t, e.SigninMail)))
-	must(t, e.sg.EmailLink(ctx, browser(), "long@example.com"))
+	must(t, emailLink(e.sg, browser(), "long@example.com"))
 	g, err := e.sg.EmailLinkFinish(ctx, browser(), linkToken(t, e.SigninMail))
 	must(t, err)
 	if g.Device.Account != e.owner.Owner {
@@ -55,7 +55,7 @@ func TestPendingEmailKeepsOldVerifiedAddress(t *testing.T) {
 	if err := e.sg.VerifyEmail(ctx, e.owner.Owner, verifyToken(t, e.SigninMail)); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.sg.EmailLink(ctx, browser(), "old@example.com"); err != nil {
+	if err := emailLink(e.sg, browser(), "old@example.com"); err != nil {
 		t.Fatal(err)
 	}
 	oldLink := linkToken(t, e.SigninMail)
@@ -67,19 +67,14 @@ func TestPendingEmailKeepsOldVerifiedAddress(t *testing.T) {
 		t.Fatalf("me while pending = %+v %v", me, err)
 	}
 	before := len(e.SigninMail.Sent())
-	if err := e.sg.EmailLink(ctx, browser(), "new@example.com"); err != nil {
+	if err := emailLink(e.sg, browser(), "new@example.com"); err != nil {
 		t.Fatal(err)
 	}
 	if len(e.SigninMail.Sent()) != before {
 		t.Fatal("the pending address must not get sign-in links yet")
 	}
-	if err := e.sg.EmailLink(ctx, browser(), "old@example.com"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := e.sg.EmailLinkFinish(ctx, browser(), oldLink); err != nil {
-		t.Fatalf("the old verified address still signs in while pending: %v", err)
-	}
-	if err := e.sg.EmailLink(ctx, browser(), "old@example.com"); err != nil {
+	oldStillSignsIn(t, e, oldLink)
+	if err := emailLink(e.sg, browser(), "old@example.com"); err != nil {
 		t.Fatal(err)
 	}
 	oldLink = linkToken(t, e.SigninMail)
@@ -90,6 +85,21 @@ func TestPendingEmailKeepsOldVerifiedAddress(t *testing.T) {
 	wantKind(t, err, kernel.KindUnauthorized)
 	if _, err := e.Store.Access().AccountByEmail(ctx, "old@example.com"); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatalf("the replaced address must stop identifying the account: %v", err)
+	}
+}
+
+// oldStillSignsIn checks the old verified address still signs in while a
+// new one is pending, and that a newer email ends the older link.
+func oldStillSignsIn(t *testing.T, e *signinEnv, oldLink string) {
+	t.Helper()
+	if err := emailLink(e.sg, browser(), "old@example.com"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.sg.EmailLinkFinish(ctx, browser(), oldLink); !kernel.Is(err, kernel.KindUnauthorized) {
+		t.Fatalf("a newer email must end the older link: %v", err)
+	}
+	if _, err := e.sg.EmailLinkFinish(ctx, browser(), linkToken(t, e.SigninMail)); err != nil {
+		t.Fatalf("the old verified address still signs in while pending: %v", err)
 	}
 }
 
@@ -105,7 +115,7 @@ func TestEmailLinkDoesNotMatchPendingAddress(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := len(e.SigninMail.Sent())
-	if err := e.sg.EmailLink(ctx, browser(), "victim@acme.dev"); err != nil {
+	if err := emailLink(e.sg, browser(), "victim@acme.dev"); err != nil {
 		t.Fatal(err)
 	}
 	if len(e.SigninMail.Sent()) != before {

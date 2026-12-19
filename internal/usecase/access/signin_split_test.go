@@ -28,7 +28,7 @@ func TestSplitModeLinksOpenTheWebApp(t *testing.T) {
 		t.Fatalf("verification email = %q", text)
 	}
 	must(t, sg.VerifyEmail(ctx, owner.Owner, verifyToken(t, mail)))
-	must(t, sg.EmailLink(ctx, browser(), "ana@example.com"))
+	must(t, emailLink(sg, browser(), "ana@example.com"))
 	if text := mail.Sent()[1].Text; !strings.Contains(text, web+access.EmailLinkPath+"#token=") || strings.Contains(text, api) {
 		t.Fatalf("sign-in email = %q", text)
 	}

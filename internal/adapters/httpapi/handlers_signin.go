@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"net/http"
 
 	"github.com/mutex-solutions/cadenza/internal/adapters/specmap"
@@ -31,7 +32,22 @@ func (a *API) signinHandlers() map[string]handler {
 			if err := decode(r, &in); err != nil {
 				return err
 			}
-			return done(w, sg().EmailLink(r.Context(), a.client(w, r, true), in.Email))
+			c := access.Client{IP: clientIP(r, a.d.TrustedProxies), UserAgent: r.UserAgent()}
+			if in.AppKey == "" {
+				c = a.client(w, r, true)
+			} else if err := a.limitAppEmails(r); err != nil {
+				return err
+			}
+			return respond(w)(specmap.Result(specmap.EmailCodeSentToSpec)(sg().EmailLink(r.Context(), c, in.Email, in.AppKey)))
+		},
+		"email-code": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
+			var in spec.EmailCodeInput
+			if err := decode(r, &in); err != nil {
+				return err
+			}
+			return a.withCodeLimit(r, codesPerMinute, func(ctx context.Context) error {
+				return a.signedIn(w)(sg().EmailCodeSignin(ctx, a.client(w, r, false), in.Attempt, in.Code))
+			})
 		},
 		"email-link-finish": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
 			var in spec.EmailLinkFinishInput
@@ -166,5 +182,12 @@ func (a *API) appToken(w http.ResponseWriter, r *http.Request, _ *accessdomain.P
 	if err := decode(r, &in); err != nil {
 		return err
 	}
-	return respond(w)(specmap.Result(specmap.AppTokenOutputToSpec)(a.d.Signin.AppToken(r.Context(), access.Client{IP: clientIP(r, a.d.TrustedProxies), UserAgent: r.UserAgent()}, specmap.AppTokenInputFromSpec(in))))
+	exchange := func(ctx context.Context) error {
+		return respond(w)(specmap.Result(specmap.AppTokenOutputToSpec)(a.d.Signin.AppToken(ctx,
+			access.Client{IP: clientIP(r, a.d.TrustedProxies), UserAgent: r.UserAgent()}, specmap.AppTokenInputFromSpec(in))))
+	}
+	if in.Grant == spec.GrantEmailCode {
+		return a.withCodeLimit(r, appCodesPerMinute, exchange)
+	}
+	return exchange(r.Context())
 }

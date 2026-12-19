@@ -108,7 +108,8 @@ func (s *Signin) view(ctx context.Context, st Settings) (SigninSettings, error) 
 		return SigninSettings{}, err
 	}
 	v.OwnerPassword = err == nil && o.PasswordHash != ""
-	return v, nil
+	v.OwnerPasswordOnly, err = s.passwordOnly(ctx, s.d.Store)
+	return v, err
 }
 
 // SetSettings changes the sign-in settings and logs who did it. They are the

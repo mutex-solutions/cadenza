@@ -96,6 +96,7 @@ export { checkServerUrl } from "./sources/url.ts";
 export { isLanHost } from "./sources/hosts.ts";
 export { looksLikeLink, parseAppLink, webUrl } from "./links/appLink.ts";
 export { APP_REDIRECT, createPkce, exchangeCode, needsRefresh, readSignInReturn, refreshTokens, signInUrl } from "./signin/appSignIn.ts";
+export { CODE_LENGTH, codeDigits, codeSentTo, resendLabel } from "./signin/emailCode.ts";
 export type { Tokens } from "./signin/appSignIn.ts";
 export { DEVICE_POLL_MS, DeviceRefusedError, pendingLine, requestApproval, trustedLine, waitForApproval } from "./devices/approval.ts";
 export type { DeviceSignIn } from "./devices/approval.ts";
@@ -103,7 +104,6 @@ export { accountActions, accountName, firstName, importExport, importSummary, is
 export {
   appRequest,
   deviceSubtitle,
-  emailLinkSent,
   issuerProblem,
   linkToken,
   looksLikeEmail,

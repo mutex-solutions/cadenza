@@ -72,12 +72,14 @@ func (a *API) clearSession(w http.ResponseWriter) {
 	http.SetCookie(w, a.newCookie(csrfCookie, "", -1, false))
 }
 
-// binding returns the browser's sign-in cookie, setting a new one if it has none.
+// binding returns the browser's sign-in cookie, setting a new one if it has
+// none. It is set again every time, so it always outlives the sign-in step it
+// starts now.
 func (a *API) binding(w http.ResponseWriter, r *http.Request) string {
-	if v := a.cookieValue(r, BindingCookieName); v != "" {
-		return v
+	v := a.cookieValue(r, BindingCookieName)
+	if v == "" {
+		v = kernel.NewSecret("")
 	}
-	v := kernel.NewSecret("")
 	http.SetCookie(w, a.newCookie(BindingCookieName, v, int(bindingLife/time.Second), true))
 	return v
 }
