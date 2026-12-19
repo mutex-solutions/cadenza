@@ -1,5 +1,5 @@
 import { describe, expect, it, jest } from "@jest/globals";
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { SafeArea } from "../../test/safeArea";
 import { CreateSheet } from "./CreateSheet";
 
@@ -39,7 +39,8 @@ describe("CreateSheet", () => {
     await render(ui, { wrapper: SafeArea });
     await fireEvent.press(screen.getByText(label));
     expect(fns.onClose).toHaveBeenCalledTimes(1);
-    expect(fns[fn]).toHaveBeenCalledTimes(1);
+    expect(fns[fn]).not.toHaveBeenCalled();
+    await waitFor(() => expect(fns[fn]).toHaveBeenCalledTimes(1));
     for (const k of KEYS.filter((k) => k !== fn)) expect(fns[k]).not.toHaveBeenCalled();
   });
 });

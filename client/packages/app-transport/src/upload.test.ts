@@ -1,9 +1,36 @@
 import { describe, expect, it } from "vitest";
 import { createClient } from "./client.ts";
-import { fileRef, sha256Hex, uploadFiles } from "./upload.ts";
+import { base64Bytes, blobBytes, fileRef, sha256Hex, uploadFiles } from "./upload.ts";
 import { fakeFetch } from "./test/fakes.ts";
 
 const ABC_SHA = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+
+describe("blob bytes on React Native", () => {
+  it("decodes base64 without atob", () => {
+    expect(new TextDecoder().decode(base64Bytes("aGVsbG8gd29ybGQ="))).toBe("hello world");
+    expect(new TextDecoder().decode(base64Bytes("YWJj"))).toBe("abc");
+  });
+  it("reads a Blob with no arrayBuffer() through a data URL", async () => {
+    const blob = new Blob(["abc"]);
+    const read = blob.arrayBuffer.bind(blob);
+    Object.defineProperty(blob, "arrayBuffer", { value: undefined });
+    // React Native's FileReader reads a Blob as a data URL; Node has none, so a small stand-in.
+    class Reader {
+      result: string | null = null;
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      readAsDataURL() {
+        void read().then((b) => {
+          this.result = `data:application/octet-stream;base64,${btoa(String.fromCharCode(...new Uint8Array(b)))}`;
+          this.onload?.();
+        });
+      }
+    }
+    (globalThis as { FileReader?: unknown }).FileReader = Reader;
+    expect(new TextDecoder().decode(await blobBytes(blob))).toBe("abc");
+    expect(await sha256Hex(blob)).toBe(ABC_SHA);
+  });
+});
 
 describe("sha256Hex", () => {
   it("hashes blobs, buffers and byte arrays", async () => {
