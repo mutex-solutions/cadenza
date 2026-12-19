@@ -20,10 +20,39 @@ import (
 
 const deviceUsage = "usage: cadenza-server device list | approve <code> | deny <code>"
 
+const deviceHelp = deviceUsage + `
+
+Local mode: list, approve or deny the phones and browsers asking to connect.
+Run it on the server's computer while the server serves, as the same account
+and with the same CADENZA_DATA_DIR and CADENZA_ADDR as the server: it reads the
+console key from the data folder and calls the server on this computer.
+
+  cadenza-server device list            show the codes waiting
+  cadenza-server device approve <code>  let that phone or browser in
+  cadenza-server device deny <code>     turn it away
+
+Example, for a server started with CADENZA_ADDR=:18580:
+  CADENZA_DATA_DIR=~/cadenza CADENZA_ADDR=:18580 cadenza-server device approve KQ7-4XM
+`
+
+// wantsHelp says whether the arguments ask for help rather than an action.
+func wantsHelp(args []string) bool {
+	for _, a := range args {
+		if a == "help" || a == "-h" || a == "--help" {
+			return true
+		}
+	}
+	return false
+}
+
 // runDevice is the server console approving devices in Local mode (R67):
 // it calls the running server on this computer with the console key from
 // the data folder.
-func runDevice(cfg app.Config, args []string) error {
+func runDevice(cfg app.Config, args []string, stdout io.Writer) error {
+	if wantsHelp(args) {
+		_, err := io.WriteString(stdout, deviceHelp)
+		return err
+	}
 	c, err := newConsole(cfg)
 	if err != nil {
 		return err
@@ -102,7 +131,7 @@ func (c *console) call(method, path string, in, out any) error {
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return fmt.Errorf("reach the server at %s (is it running?): %w", c.base, err)
+		return fmt.Errorf("reach the server at %s (is it running? set CADENZA_ADDR to the address it listens on): %w", c.base, err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 300 {
