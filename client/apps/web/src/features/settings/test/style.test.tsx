@@ -1,13 +1,21 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { fireEvent, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { makeServices, renderWith } from "../../../app/test/helpers.tsx";
 import { setLook } from "../../../theme/look.ts";
 import { StyleSection } from "../StyleSection.tsx";
 
 afterEach(() => setLook({ style: "terminal", scheme: "cadenza", font: "geist" }));
 
+function render(ui: React.ReactElement) {
+  const { services } = makeServices({});
+  const show = vi.spyOn(services.toaster, "show");
+  renderWith(ui, services);
+  return show;
+}
+
 describe("Settings → Style", () => {
   it("lists the six styles and puts the picked one on the page at once", () => {
-    render(<StyleSection />);
+    const toast = render(<StyleSection />);
     const styles = screen.getByRole("group", { name: "Style" });
     expect([...styles.querySelectorAll("button")].map((b) => b.textContent)).toEqual([
       "Graphite",
@@ -20,6 +28,7 @@ describe("Settings → Style", () => {
     expect(screen.getByRole("button", { name: "Terminal" }).getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(screen.getByRole("button", { name: "Slate" }));
     expect(document.documentElement.getAttribute("data-style")).toBe("slate");
+    expect(toast).toHaveBeenCalledWith("Style: Slate");
     expect(screen.getByRole("button", { name: "Slate" }).getAttribute("aria-pressed")).toBe("true");
   });
 
