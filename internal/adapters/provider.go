@@ -35,5 +35,6 @@ func NewAPI(s Settings, svc Services) *httpapi.API {
 		Permission: svc.Permission, Files: svc.Files, Catalog: svc.Catalog, Notify: svc.Notify, FileShare: svc.FileShare,
 		Links: svc.Links, Sharing: svc.Sharing, Events: svc.Events, Bus: svc.Bus, Clock: svc.Clock, Log: svc.Log, Version: s.Version,
 		MinCLIVersion: s.MinCLIVersion, MinAppVersion: s.MinAppVersion, SecureCookies: s.SecureCookies, Mode: s.Mode,
-		Legal: svc.Legal, LegalLinks: s.LegalLinks, WebOrigins: s.WebOrigins, TrustedProxies: s.TrustedProxies, Human: svc.Human})
+		Legal: svc.Legal, LegalLinks: s.LegalLinks, WebOrigins: s.WebOrigins, TrustedProxies: s.TrustedProxies, Human: svc.Human,
+		WebSources: s.WebSources})
 }

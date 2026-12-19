@@ -2505,6 +2505,14 @@
         "description": "`local` or `public`. When set it wins and locks **Settings → Server mode**. Unset, the mode stored in Settings applies; without one, a server whose URL and listen address are private starts in Local mode and any other in Public mode. `local` refuses to start with a public address."
       },
       {
+        "name": "CADENZA_WEB_SOURCES",
+        "default": "",
+        "shown_default": "`on` in Local mode, `off` in Public mode",
+        "mode": "Both",
+        "group": "Server and mode",
+        "description": "`on` or `off`. Whether this server's own web app offers Add a source, to show other Cadenza servers next to this one (`web_sources` in `/v1/version`). Other apps, and other servers' web apps, can add this server either way."
+      },
+      {
         "name": "CADENZA_DISCOVERY",
         "default": "",
         "shown_default": "`on` in Local mode, `off` in Public mode",

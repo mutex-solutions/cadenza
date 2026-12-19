@@ -1445,6 +1445,7 @@ export interface Version {
   setup_needed: boolean;
   setup_by_email?: boolean;
   owner_unclaimed?: boolean;
+  web_sources: boolean;
   turnstile_site_key?: string;
   mode: string;
   legal: Legal;

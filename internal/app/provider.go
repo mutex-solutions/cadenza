@@ -72,7 +72,8 @@ func usecaseSettings(c Config) usecase.Settings {
 
 func adapterSettings(c Config, v Version) adapters.Settings {
 	return adapters.Settings{Version: string(v), MinCLIVersion: c.MinCLIVersion, MinAppVersion: c.MinAppVersion,
-		SecureCookies: c.Secure(), Mode: c.mode(), LegalLinks: c.Hosted.Legal, WebOrigins: c.WebOrigins(), TrustedProxies: c.TrustedProxies}
+		SecureCookies: c.Secure(), Mode: c.mode(), LegalLinks: c.Hosted.Legal, WebOrigins: c.WebOrigins(), TrustedProxies: c.TrustedProxies,
+		WebSources: c.WebSources}
 }
 
 // consoleKey makes a fresh console key and writes it to the data folder for

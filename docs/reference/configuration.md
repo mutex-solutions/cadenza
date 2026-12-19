@@ -18,6 +18,7 @@ Every environment variable the server and the `cadenza` CLI read. The server rea
 | `CADENZA_PUBLIC_URL` | `http://localhost:8080` | Both | The address phones, browsers and agents use to reach the server. Links and cookies depend on it; `https://` turns on secure cookies. |
 | `CADENZA_ADDR` | `:8080` | Both | The address and port the server listens on. |
 | `CADENZA_MODE` | stored setting, else from the addresses | Both | `local` or `public`. When set it wins and locks **Settings → Server mode**. Unset, the mode stored in Settings applies; without one, a server whose URL and listen address are private starts in Local mode and any other in Public mode. `local` refuses to start with a public address. |
+| `CADENZA_WEB_SOURCES` | `on` in Local mode, `off` in Public mode | Both | `on` or `off`. Whether this server's own web app offers Add a source, to show other Cadenza servers next to this one (`web_sources` in `/v1/version`). Other apps, and other servers' web apps, can add this server either way. |
 | `CADENZA_DISCOVERY` | `on` in Local mode, `off` in Public mode | Both | `on` or `off`. Answers the apps' probes on the local network and announces the server's name, mode, private LAN address, id and version on UDP multicast `239.255.77.77:53320`. Never content, secrets or pairing codes. Follows the mode the server started in. |
 
 ## Database and files

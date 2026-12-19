@@ -37,6 +37,10 @@ type Config struct {
 	// (CADENZA_DISCOVERY); on by default in Local mode, off in Public mode
 	// unless set to on.
 	Discovery bool
+	// WebSources lets this server's own web app add other servers as sources
+	// (CADENZA_WEB_SOURCES); on by default in Local mode, off in Public mode.
+	// Other apps can always add this server.
+	WebSources bool
 
 	S3 S3Config // object storage; when Bucket is empty, files are kept on local disk (trial mode)
 
@@ -156,6 +160,10 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 	if err != nil {
 		return c, err
 	}
+	sourcesSet, sourcesOn, err := parseOnOff("CADENZA_WEB_SOURCES", getenv("CADENZA_WEB_SOURCES"))
+	if err != nil {
+		return c, err
+	}
 	c.Hosted = loadHosted(get, c.PublicURL)
 	if err := c.validate(); err != nil {
 		return c, err
@@ -167,6 +175,10 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		c.Discovery = discoveryOn
 	} else {
 		c.Discovery = c.Local()
+	}
+	c.WebSources = c.Local()
+	if sourcesSet {
+		c.WebSources = sourcesOn
 	}
 	return c, nil
 }

@@ -225,7 +225,7 @@ func (a *API) appToken(w http.ResponseWriter, r *http.Request, _ *accessdomain.P
 	}
 	exchange := func(ctx context.Context) error {
 		return respond(w)(specmap.Result(specmap.AppTokenOutputToSpec)(a.d.Signin.AppToken(ctx,
-			access.Client{IP: clientIP(r, a.d.TrustedProxies), UserAgent: r.UserAgent()}, specmap.AppTokenInputFromSpec(in))))
+			access.Client{IP: clientIP(r, a.d.TrustedProxies), UserAgent: r.UserAgent(), Origin: r.Header.Get("Origin")}, specmap.AppTokenInputFromSpec(in))))
 	}
 	if in.Grant == spec.GrantEmailCode {
 		if err := a.appOnly(r); err != nil {
