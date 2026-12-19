@@ -206,6 +206,7 @@ func (a *API) wrap(e spec.Endpoint, h handler) http.Handler {
 			return
 		}
 		a.refreshCSRF(w, r)
+		a.renewCookie(w, r, p)
 		if err := checkParams(e, r); err != nil {
 			writeErr(w, a.d.Log, err)
 			return

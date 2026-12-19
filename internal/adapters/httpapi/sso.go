@@ -40,7 +40,7 @@ func (a *API) SSOCallback(w http.ResponseWriter, r *http.Request) {
 		a.signinFailed(w, r, err)
 		return
 	}
-	a.setSession(w, g.Token, g.Device.ExpiresAt)
+	a.setSession(w, g.Token, g.Device.CookieUntil())
 	http.Redirect(w, r, next, http.StatusSeeOther) //nolint:gosec // next is a path on this server (access.safeReturn)
 }
 

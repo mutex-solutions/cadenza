@@ -165,6 +165,9 @@ func (s *Service) authMachine(ctx context.Context, token string) (*accessdomain.
 	if err := s.checkGate(m.Owner); err != nil {
 		return nil, err
 	}
+	if m.Idle(s.clock.Now()) {
+		return nil, errMachineIdle()
+	}
 	if err := s.touchMachine(ctx, m); err != nil {
 		return nil, err
 	}
@@ -193,6 +196,9 @@ func (s *Service) authSession(ctx context.Context, token string) (*accessdomain.
 	if m.Removed() {
 		return nil, kernel.Unauthorized("this machine was removed").WithFix("run `cadenza login <server-url>` to pair it again")
 	}
+	if m.Idle(now) {
+		return nil, errMachineIdle()
+	}
 	if now.Sub(as.LastUsedAt) >= accessdomain.TouchEvery {
 		if err := s.store.TouchAgentSession(ctx, as.ID, now); err != nil {
 			return nil, err
@@ -202,6 +208,12 @@ func (s *Service) authSession(ctx context.Context, token string) (*accessdomain.
 		return nil, err
 	}
 	return &accessdomain.Principal{Role: accessdomain.RoleSession, Owner: as.Owner, MachineID: m.ID, MachineName: m.Name, SessionID: as.ID, Agent: as.Agent}, nil
+}
+
+// errMachineIdle is a machine key unused for accessdomain.MachineIdleTTL.
+func errMachineIdle() error {
+	return kernel.Unauthorized("this machine's key expired after 90 days without use").
+		WithFix("run `cadenza login <server-url>` to pair it again")
 }
 
 // touchMachine records that m was seen, at most once a minute. Like the

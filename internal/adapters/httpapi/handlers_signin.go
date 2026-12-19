@@ -159,7 +159,7 @@ func (a *API) signedIn(w http.ResponseWriter) func(g access.Grant, err error) er
 		if err != nil {
 			return err
 		}
-		a.setSession(w, g.Token, g.Device.ExpiresAt)
+		a.setSession(w, g.Token, g.Device.CookieUntil())
 		return ok(w, specmap.SigninOutputToSpec(g.Output()))
 	}
 }
@@ -198,7 +198,7 @@ func (a *API) login(w http.ResponseWriter, r *http.Request, password string) err
 	if err != nil || g.Token == "" {
 		return respond(w)(specmap.SigninOutputToSpec(out), err)
 	}
-	a.setSession(w, g.Token, g.Device.ExpiresAt)
+	a.setSession(w, g.Token, g.Device.CookieUntil())
 	return ok(w, specmap.SigninOutputToSpec(out))
 }
 

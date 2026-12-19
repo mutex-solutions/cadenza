@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 )
@@ -64,6 +65,17 @@ func (a *API) setSession(w http.ResponseWriter, token string, expires time.Time)
 	age := int(expires.Sub(a.d.Clock.Now()) / time.Second)
 	http.SetCookie(w, a.newCookie(CookieName, token, age, true))
 	http.SetCookie(w, a.newCookie(csrfCookie, csrfToken(token), age, false))
+}
+
+// renewCookie sets the session cookie again when this request renewed a
+// browser's session, so the cookie lasts as long as the session.
+func (a *API) renewCookie(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) {
+	if p == nil || p.CookieUntil.IsZero() || bearer(r) != "" {
+		return
+	}
+	if session := a.cookieValue(r, CookieName); session != "" {
+		a.setSession(w, session, p.CookieUntil)
+	}
 }
 
 // clearSession removes the session and CSRF cookies.
