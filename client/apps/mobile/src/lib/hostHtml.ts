@@ -106,6 +106,12 @@ const BRIDGE = `
           var s = document.createElement("div");
           s.className = "cz-host-summary";
           s.innerHTML = post.summary_html; // sanitized by the server
+          // A canvas image of one of its attached files comes as cadenza-file:<sha256> (#248): fetch its link.
+          s.querySelectorAll('img[src^="cadenza-file:"]').forEach(function (img) {
+            var sha = img.getAttribute("src").slice(13);
+            img.removeAttribute("src");
+            opts.resolveFile(sha).then(function (url) { img.setAttribute("src", url); }, function () {});
+          });
           sec.appendChild(s);
         }
         var box = document.createElement("div");

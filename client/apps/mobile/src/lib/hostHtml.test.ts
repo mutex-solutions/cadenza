@@ -29,6 +29,10 @@ describe("buildHostHtml", () => {
     expect(html).toContain('<meta name="referrer" content="no-referrer">');
   });
 
+  it("fetches a canvas's own images (cadenza-file:<sha256>) through the bridge, like attachments", () => {
+    expect(html).toContain(`img[src^="cadenza-file:"]`);
+    expect(html).toContain("opts.resolveFile(sha)");
+  });
   it("never contains a token or the server URL in the page", () => {
     expect(html).not.toMatch(/token|Bearer|Authorization/i);
     expect(html).not.toContain("cz.example.com");
