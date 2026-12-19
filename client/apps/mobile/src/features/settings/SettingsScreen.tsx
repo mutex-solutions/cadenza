@@ -9,20 +9,17 @@ import { LinkButton } from "../../ui/LinkButton";
 import { Note } from "../../ui/Note";
 import { SectionLabel } from "../../ui/SectionLabel";
 import { Segmented } from "../../ui/Segmented";
-import { SwatchPicker } from "../../ui/SwatchPicker";
-import { schemeSwatches, STYLE_SWATCHES } from "./lookOptions";
 import { ScreenBar } from "./ScreenBar";
 import { SourceSettings } from "./SourceSettings";
 
 /**
- * Settings (the mock's `renderSettings`): Style (and Colours under
- * Terminal), Appearance, Sources, then each
+ * Settings (the mock's `renderSettings`): Appearance, Sources, then each
  * signed-in source's sections under muted title-case labels, in rounded
  * groups with switches, and About.
  */
 export function SettingsScreen() {
-  const { colors, scheme } = useTheme();
-  const { sources, nav, appearance, setAppearance, look, setLook } = useShell();
+  const { colors } = useTheme();
+  const { sources, nav, appearance, setAppearance } = useShell();
   const list = sources.list ?? [];
   const many = list.length > 1;
   return (
@@ -32,21 +29,7 @@ export function SettingsScreen() {
         <Text accessibilityRole="header" style={[styles.h1, { color: colors.text }]}>
           Settings
         </Text>
-        <SectionLabel first>Style</SectionLabel>
-        <SwatchPicker label="Style" options={STYLE_SWATCHES} value={look.style} onChange={(style) => setLook({ style })} testID="style" />
-        {look.style === "terminal" ? (
-          <>
-            <SectionLabel>Colours</SectionLabel>
-            <SwatchPicker
-              label="Colours"
-              options={schemeSwatches(scheme)}
-              value={look.scheme}
-              onChange={(id) => setLook({ scheme: id })}
-              testID="scheme"
-            />
-          </>
-        ) : null}
-        <SectionLabel>Appearance</SectionLabel>
+        <SectionLabel first>Appearance</SectionLabel>
         <Segmented<Appearance> label="Appearance" options={APPEARANCES} value={appearance} onChange={setAppearance} testID="appearance" />
 
         <View style={styles.srcHead}>

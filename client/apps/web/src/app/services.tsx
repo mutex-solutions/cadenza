@@ -1,5 +1,5 @@
 import { createContext, useContext, useSyncExternalStore } from "react";
-import { browserImageConverter, LibraryStore, type ImageConverter } from "@cadenza/app-state";
+import { browserImageConverter, LibraryStore, type Source, type ImageConverter } from "@cadenza/app-state";
 import {
   createClient,
   csrfFromCookies,
@@ -15,6 +15,8 @@ import { Toaster } from "@cadenza/ui-web";
 import { fileResolver, toUploadItems } from "./files.ts";
 import { apiUrl } from "./config.ts";
 import { groupByPref } from "./prefs.ts";
+import { SourceRegistry } from "../features/sources/registry.ts";
+import { browserShelf, notifyNeedsYou } from "../features/sources/browser.ts";
 
 /** Everything the screens need from the outside world; tests pass fakes. */
 export interface Services {
@@ -32,6 +34,10 @@ export interface Services {
   onChange: (f: (e: ChangeEvent) => void) => () => void;
   /** Set by the app shell: called when the server says we're not logged in. */
   unauthorized: { handler: () => void };
+  /** The other servers shown next to this one (MP-2). */
+  sources: SourceRegistry;
+  source?: Source;
+  homeLibrary: LibraryStore;
 }
 
 export interface ServiceOptions {
@@ -73,11 +79,25 @@ export function createServices(o: ServiceOptions = {}): Services {
     },
   });
   const converter = o.converter ?? browserImageConverter();
+  const toaster = new Toaster();
+  const sources = new SourceRegistry({
+    shelf: browserShelf("localStorage"),
+    tab: browserShelf("sessionStorage"),
+    homeApi: client.baseUrl,
+    exclusive: (id, run) => (navigator.locks ? navigator.locks.request(`cadenza.source.${id}`, run) : run()),
+    onSignInError: (message) => toaster.show(message),
+    fetch: o.fetch ?? ((input, init) => globalThis.fetch(input, init)),
+    assign: (url) => location.assign(url),
+    origin: location.origin,
+    pollMs: o.pollMs,
+    onNeedsYou: (name, n) => notifyNeedsYou(toaster, name, n),
+  });
+  library.subscribe((s) => sources.follow(s.filters, s.groupBy));
   return {
     client,
     sync,
     library,
-    toaster: new Toaster(),
+    toaster,
     converter,
     upload: async (files) => (files.length ? uploadFiles(client, await toUploadItems(files, converter), { fetch: o.fetch }) : []),
     resolveFile: fileResolver(client),
@@ -86,6 +106,8 @@ export function createServices(o: ServiceOptions = {}): Services {
       return () => changeListeners.delete(f);
     },
     unauthorized,
+    sources,
+    homeLibrary: library,
   };
 }
 

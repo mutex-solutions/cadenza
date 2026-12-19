@@ -1,0 +1,143 @@
+import { describe, expect, it } from "vitest";
+import { SourceTokens, type TokenShelf } from "./sourceTokens.ts";
+
+interface Sent {
+  url: string;
+  auth: string | null;
+  body: unknown;
+  credentials?: RequestCredentials;
+}
+
+/** A fake network: the token endpoint rotates refresh tokens, other calls answer {}. */
+function net(opts: { refuse?: boolean } = {}) {
+  const sent: Sent[] = [];
+  let n = 0;
+  const fn = async (input: RequestInfo | URL, init: RequestInit = {}) => {
+    const url = String(input);
+    const body = typeof init.body === "string" ? (JSON.parse(init.body) as unknown) : undefined;
+    sent.push({ url, auth: new Headers(init.headers).get("Authorization"), body, credentials: init.credentials });
+    if (url.endsWith("/v1/auth/app/token")) {
+      if (opts.refuse) return new Response(JSON.stringify({ error: { kind: "unauthorized", message: "Signed out" } }), { status: 401 });
+      n++;
+      return new Response(JSON.stringify({ access_token: `a${n}`, refresh_token: `r${n}`, expires: 1_000_000 + n * 900_000 }));
+    }
+    return new Response("{}");
+  };
+  return { fetch: fn as typeof fetch, sent };
+}
+
+function shelf(): TokenShelf & { data: Map<string, string> } {
+  const data = new Map<string, string>();
+  return {
+    data,
+    getItem: (k) => data.get(k) ?? null,
+    setItem: (k, v) => void data.set(k, v),
+    removeItem: (k) => void data.delete(k),
+  };
+}
+
+const A = "https://a.example";
+const B = "https://b.example:8443";
+
+describe("SourceTokens", () => {
+  it("keeps the refresh token on the shelf and the access token in memory only", () => {
+    const s = shelf();
+    const t = new SourceTokens({ shelf: s, fetch: net().fetch });
+    t.set("a.example", { access: "acc", refresh: "ref", expiresAt: 5 });
+    expect([...s.data.values()]).toEqual(["ref"]);
+    expect(t.token("a.example")).toBe("acc");
+    expect(t.signedIn("a.example")).toBe(true);
+    // a reload: only the refresh token survives
+    const again = new SourceTokens({ shelf: s, fetch: net().fetch });
+    expect(again.signedIn("a.example")).toBe(true);
+    expect(again.token("a.example")).toBeNull();
+  });
+
+  it("refreshes a missing or expiring access token first, and rotates the refresh token", async () => {
+    const s = shelf();
+    const n = net();
+    let now = 0;
+    const t = new SourceTokens({ shelf: s, fetch: n.fetch, now: () => now });
+    s.setItem("cadenza.source-token.a.example", "r0");
+    const f = t.fetchFor("a.example", A);
+    await f(`${A}/v1/library`);
+    expect(n.sent[0]?.body).toEqual({ grant: "refresh_token", refresh_token: "r0" });
+    expect(n.sent[1]?.auth).toBe("Bearer a1");
+    expect(s.data.get("cadenza.source-token.a.example")).toBe("r1");
+    // still fresh: no refresh
+    await f(`${A}/v1/me`);
+    expect(n.sent).toHaveLength(3);
+    // a minute before expiry: refresh with the new refresh token, never the old one
+    now = 1_900_000 - 30_000;
+    await f(`${A}/v1/me`);
+    expect(n.sent[3]?.body).toEqual({ grant: "refresh_token", refresh_token: "r1" });
+    expect(n.sent[4]?.auth).toBe("Bearer a2");
+    expect(s.data.get("cadenza.source-token.a.example")).toBe("r2");
+  });
+
+  it("refreshes once when several calls need it at the same moment", async () => {
+    const s = shelf();
+    const n = net();
+    const t = new SourceTokens({ shelf: s, fetch: n.fetch, now: () => 0 });
+    s.setItem("cadenza.source-token.a.example", "r0");
+    const f = t.fetchFor("a.example", A);
+    await Promise.all([f(`${A}/v1/library`), f(`${A}/v1/machines`), f(`${A}/v1/me`)]);
+    expect(n.sent.filter((c) => c.url.endsWith("/token"))).toHaveLength(1);
+    expect(n.sent.filter((c) => !c.url.endsWith("/token")).every((c) => c.auth === "Bearer a1")).toBe(true);
+  });
+
+  it("never sends one source's token to another origin", async () => {
+    const s = shelf();
+    const n = net();
+    const t = new SourceTokens({ shelf: s, fetch: n.fetch, now: () => 0 });
+    t.set("a.example", { access: "tokA", refresh: "refA", expiresAt: 9e12 });
+    t.set("b.example:8443", { access: "tokB", refresh: "refB", expiresAt: 9e12 });
+    const fa = t.fetchFor("a.example", A);
+    await fa(`${A}/v1/library`);
+    await fa(`${B}/v1/library`, { headers: { Authorization: "Bearer tokA" } });
+    await fa("https://a.example.evil.test/v1/library");
+    await t.fetchFor("b.example:8443", B)(`${B}/v1/library`);
+    expect(n.sent.map((c) => [c.url, c.auth])).toEqual([
+      [`${A}/v1/library`, "Bearer tokA"],
+      [`${B}/v1/library`, null],
+      ["https://a.example.evil.test/v1/library", null],
+      [`${B}/v1/library`, "Bearer tokB"],
+    ]);
+    // no request ever carries cookies
+    expect(n.sent.every((c) => c.credentials === "omit")).toBe(true);
+  });
+
+  it("replaces a token the caller set with the source's own", async () => {
+    const n = net();
+    const t = new SourceTokens({ shelf: shelf(), fetch: n.fetch, now: () => 0 });
+    t.set("a.example", { access: "tokA", refresh: "refA", expiresAt: 9e12 });
+    await t.fetchFor("b.example:8443", B)(`${B}/v1/library`, { headers: { Authorization: "Bearer tokA" } });
+    expect(n.sent[0]?.auth).toBeNull();
+  });
+
+  it("forgets a source on sign-out and when the server refuses its refresh token", async () => {
+    const s = shelf();
+    const changes: string[] = [];
+    const t = new SourceTokens({ shelf: s, fetch: net({ refuse: true }).fetch, now: () => 0 });
+    t.onChange((id) => changes.push(id));
+    t.set("a.example", { access: "x", refresh: "y", expiresAt: 0 });
+    t.set("b.example:8443", { access: "x", refresh: "y", expiresAt: 9e12 });
+    const res = await t.fetchFor("a.example", A)(`${A}/v1/library`);
+    expect(res.status).toBe(401);
+    expect(t.signedIn("a.example")).toBe(false);
+    expect(t.signedIn("b.example:8443")).toBe(true);
+    t.clear("b.example:8443");
+    expect(s.data.size).toBe(0);
+    expect(t.token("b.example:8443")).toBeNull();
+    expect(changes).toEqual(["a.example", "b.example:8443", "a.example", "b.example:8443"]);
+  });
+
+  it("clearAll forgets every listed source", () => {
+    const s = shelf();
+    const t = new SourceTokens({ shelf: s, fetch: net().fetch });
+    t.set("a", { access: "1", refresh: "2", expiresAt: 3 });
+    t.set("b", { access: "1", refresh: "2", expiresAt: 3 });
+    t.clearAll(["a", "b"]);
+    expect(s.data.size).toBe(0);
+  });
+});

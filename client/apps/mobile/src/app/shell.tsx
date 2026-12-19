@@ -3,7 +3,7 @@ import type { SourcesLibraryState } from "@cadenza/app-state";
 import { AppContext, type AppContextValue } from "../context";
 import type { NavAction } from "../lib/nav";
 import type { SourceStore } from "../lib/sourceStore";
-import type { Appearance, LookPrefs } from "../theme";
+import type { Appearance } from "../theme";
 import type { Sources } from "./useSources";
 
 /** What every screen can reach: the sources, navigation, the look and messages. */
@@ -13,9 +13,6 @@ export interface Shell {
   nav: (a: NavAction) => void;
   appearance: Appearance;
   setAppearance: (a: Appearance) => void;
-  /** Style, and Colours under Terminal (Settings, and ⋯ → Theme). */
-  look: LookPrefs;
-  setLook: (l: Partial<LookPrefs>) => void;
   /** A short message at the bottom; with undo, an Undo button (plan §5.4). */
   toast: (text: string, undo?: () => void) => void;
 }

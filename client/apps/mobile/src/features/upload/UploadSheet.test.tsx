@@ -21,10 +21,8 @@ const PENDING: PendingUpload = {
   ],
 };
 
-const MACHINES = { machines: [{ id: "m1", name: "vm0", created_at: 0, last_seen_at: 0, sessions: 1 }] };
-
 function shellWith(ids: { id: string; name: string; signedIn: boolean }[], handlers: Parameters<typeof fakeClient>[0] = {}) {
-  const clients = new Map(ids.map((s) => [s.id, fakeClient({ machines: () => MACHINES, ...handlers })]));
+  const clients = new Map(ids.map((s) => [s.id, fakeClient(handlers)]));
   const shell = fakeShell({
     sources: {
       list: ids.map((s) => ({ id: s.id, name: s.name, url: `https://${s.id}.test` })),
@@ -48,83 +46,51 @@ beforeEach(() => {
 });
 
 describe("UploadSheet", () => {
-  const ONE = [{ id: "a", name: "Home", signedIn: true }];
-  const REFS = [{ sha256: "s", size: 1, type: "application/pdf", name: "spec.pdf" }];
-
-  it("uploads the files as the sheet opens, with a progress bar on the one going up", async () => {
-    const { shell, client } = shellWith(ONE);
-    read.mockImplementation(async (files) => files.map((f) => ({ data: new Blob(["x"]), name: f.name, type: f.type })));
-    let finish: (v: typeof REFS) => void = () => undefined;
-    upload.mockImplementationOnce(() => new Promise((r) => (finish = r))).mockResolvedValue(REFS);
+  it("lists the files and says only you can read them", async () => {
+    const { shell } = shellWith([{ id: "a", name: "Home", signedIn: true }]);
     await renderInApp(<UploadSheet pending={PENDING} {...props()} />, { shell });
-    expect(screen.getByText("Uploading 2 files")).toBeTruthy();
     expect(screen.getByText("spec.pdf")).toBeTruthy();
     expect(screen.getByText(/^PDF · /)).toBeTruthy();
-    expect(await screen.findByTestId("upload-progress")).toBeTruthy();
-    expect(screen.getByTestId("upload-done")).toBeDisabled();
-    expect(upload).toHaveBeenCalledWith(client("a"), [expect.objectContaining({ name: "spec.pdf" })]);
-    finish(REFS);
-    expect(await screen.findByLabelText("shot.png uploaded")).toBeTruthy();
-    expect(screen.getByLabelText("spec.pdf uploaded")).toBeTruthy();
-    expect(screen.getByTestId("upload-done")).not.toBeDisabled();
+    expect(screen.getByText("shot.png")).toBeTruthy();
+    expect(screen.getByText("PNG")).toBeTruthy();
+    expect(screen.getByText(/Who can read them: only you/)).toBeTruthy();
+    expect(screen.queryByRole("radio")).toBeNull();
   });
-
-  it("names several files as one upload, asks who can read them, and opens the new artifact", async () => {
-    const { shell, client } = shellWith(ONE);
-    read.mockResolvedValue([]);
-    upload.mockResolvedValue(REFS);
-    publish.mockResolvedValue({ artifact_id: "new1", rule: "machine", machine_id: "m1", hidden: false });
+  it("uploads to the one signed-in source, publishes and opens the new artifact", async () => {
+    const { shell, client } = shellWith([{ id: "a", name: "Home", signedIn: true }]);
+    const items = [{ data: new Blob(["x"]), name: "spec.pdf", type: "application/pdf" }];
+    read.mockResolvedValue(items);
+    const refs = [{ sha256: "s", size: 1, type: "application/pdf", name: "spec.pdf" }];
+    upload.mockResolvedValue(refs);
+    publish.mockResolvedValue({ artifact_id: "new1", rule: "owner", hidden: false });
     const p = props();
     await renderInApp(<UploadSheet pending={PENDING} {...p} />, { shell });
-    expect(screen.getByLabelText("Name").props.value).toBe("spec.pdf and 1 more");
-    await fireEvent.changeText(screen.getByLabelText("Name"), "Launch files");
-    expect(screen.getByRole("radio", { name: "Only you, for now" })).toBeChecked();
-    await fireEvent.press(await screen.findByRole("radio", { name: "Agents on vm0" }));
-    await waitFor(() => expect(screen.getByTestId("upload-done")).not.toBeDisabled());
-    await fireEvent.press(screen.getByTestId("upload-done"));
-    await waitFor(() => expect(p.onDone).toHaveBeenCalledWith("a", "new1"));
+    await fireEvent.press(screen.getByRole("button", { name: "Upload" }));
+    expect(read).toHaveBeenCalledWith(PENDING.files);
+    expect(upload).toHaveBeenCalledWith(client("a"), items, expect.anything());
     expect(publish).toHaveBeenCalledWith(
       client("a"),
-      [...REFS, ...REFS],
-      "Launch files",
-      { rule: "machine", machine_id: "m1", hidden: false },
+      refs,
+      "spec.pdf and 1 more",
+      { rule: "owner", hidden: false },
       expect.stringMatching(/^phone-/),
     );
-    expect(shell.toast).toHaveBeenCalledWith("2 files added as one upload");
+    expect(shell.toast).toHaveBeenCalledWith("Uploaded");
+    expect(client("a").call).not.toHaveBeenCalled();
+    expect(p.onDone).toHaveBeenCalledWith("a", "new1");
   });
-
-  it("refuses a secret's name and a file over the limit, in plain words, and uploads the rest", async () => {
-    const { shell } = shellWith(ONE);
+  it("shows progress while uploading", async () => {
+    const { shell } = shellWith([{ id: "a", name: "Home", signedIn: true }]);
     read.mockResolvedValue([]);
-    upload.mockResolvedValue(REFS);
-    const pending: PendingUpload = {
-      files: [
-        { uri: "file:///k", name: "id_ed25519", type: "application/octet-stream", size: 400 },
-        { uri: "file:///big", name: "huge.pdf", type: "application/pdf", size: 90 * 1024 * 1024 },
-        { uri: "file:///ok", name: "notes.pdf", type: "application/pdf", size: 1000 },
-      ],
-    };
-    await renderInApp(<UploadSheet pending={pending} {...props()} />, { shell });
-    expect(screen.getByText("Looks like a secret (id_ed25519). Not uploaded.")).toBeTruthy();
-    expect(screen.getByText("Over 25 MB, the limit for this kind of file. Not uploaded.")).toBeTruthy();
-    await waitFor(() => expect(upload).toHaveBeenCalledTimes(1));
-    expect(read).toHaveBeenCalledWith([pending.files[2]!]);
-    expect(screen.queryByLabelText("Name")).toBeNull();
-    expect(screen.getByText("Who can read them")).toBeTruthy();
+    upload.mockImplementation(async (_c, _i, opts) => {
+      opts?.onProgress?.(1, 2);
+      return new Promise(() => undefined);
+    });
+    await renderInApp(<UploadSheet pending={PENDING} {...props()} />, { shell });
+    await fireEvent.press(screen.getByRole("button", { name: "Upload" }));
+    expect(await screen.findByText("Uploading 1 of 2")).toBeTruthy();
+    expect(screen.getByTestId("upload-done").props.accessibilityState).toEqual({ disabled: true, busy: true });
   });
-
-  it("offers only Close when nothing can be uploaded", async () => {
-    const { shell } = shellWith(ONE);
-    const p = props();
-    const pending = { files: [{ uri: "file:///e", name: ".env", type: "application/octet-stream", size: 10 }] };
-    await renderInApp(<UploadSheet pending={pending} {...p} />, { shell });
-    expect(screen.getByText("Nothing here can be uploaded.")).toBeTruthy();
-    expect(screen.getByTestId("upload-done")).toHaveTextContent("Close");
-    await fireEvent.press(screen.getByTestId("upload-done"));
-    expect(p.onClose).toHaveBeenCalled();
-    expect(upload).not.toHaveBeenCalled();
-  });
-
   it("with several signed-in sources, picks where the files go", async () => {
     const { shell, client } = shellWith([
       { id: "a", name: "Home", signedIn: true },
@@ -136,99 +102,110 @@ describe("UploadSheet", () => {
     publish.mockResolvedValue({ artifact_id: "new2", rule: "owner", hidden: false });
     const p = props();
     await renderInApp(<UploadSheet pending={PENDING} {...p} />, { shell });
-    expect(screen.getByRole("radio", { name: "Home" })).toBeChecked();
-    expect(screen.queryByRole("radio", { name: "Old" })).toBeNull();
-    await fireEvent.press(screen.getByRole("radio", { name: "Work" }));
-    await waitFor(() => expect(upload).toHaveBeenLastCalledWith(client("b"), expect.anything()));
-    await waitFor(() => expect(screen.getByTestId("upload-done")).not.toBeDisabled());
-    await fireEvent.press(screen.getByTestId("upload-done"));
-    await waitFor(() => expect(p.onDone).toHaveBeenCalledWith("b", "new2"));
-    expect(publish).toHaveBeenCalledWith(client("b"), [], "spec.pdf and 1 more", { rule: "owner", hidden: false }, expect.anything());
+    expect(screen.getByRole("radio", { name: "To: Home" }).props.accessibilityState.checked).toBe(true);
+    expect(screen.queryByRole("radio", { name: "To: Old" })).toBeNull();
+    await fireEvent.press(screen.getByRole("radio", { name: "To: Work" }));
+    expect(screen.getByRole("radio", { name: "To: Work" }).props.accessibilityState.checked).toBe(true);
+    await fireEvent.press(screen.getByRole("button", { name: "Upload" }));
+    expect(publish).toHaveBeenCalledWith(
+      client("b"),
+      [],
+      "spec.pdf and 1 more",
+      { rule: "owner", hidden: false },
+      expect.stringMatching(/^phone-/),
+    );
+    expect(p.onDone).toHaveBeenCalledWith("b", "new2");
   });
-
   it("asks to sign in when no source is signed in", async () => {
     const { shell } = shellWith([{ id: "a", name: "Home", signedIn: false }]);
     await renderInApp(<UploadSheet pending={PENDING} {...props()} />, { shell });
     expect(screen.getByText(/Sign in to a source first/)).toBeTruthy();
-    expect(screen.getByTestId("upload-done")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Upload" }).props.accessibilityState.disabled).toBe(true);
   });
-
   it("shows a failed upload and lets you try again", async () => {
-    const { shell } = shellWith(ONE);
-    read.mockRejectedValueOnce(new Error("File gone")).mockResolvedValue([]);
-    upload.mockResolvedValue([]);
-    await renderInApp(<UploadSheet pending={PENDING} {...props()} />, { shell });
+    const { shell } = shellWith([{ id: "a", name: "Home", signedIn: true }]);
+    read.mockRejectedValue(new Error("File gone"));
+    const p = props();
+    await renderInApp(<UploadSheet pending={PENDING} {...p} />, { shell });
+    await fireEvent.press(screen.getByRole("button", { name: "Upload" }));
     expect(await screen.findByText("File gone.")).toBeTruthy();
-    expect(screen.getByTestId("upload-done")).toBeDisabled();
-    await fireEvent.press(screen.getByTestId("upload-retry"));
-    await waitFor(() => expect(screen.getByTestId("upload-done")).not.toBeDisabled());
+    expect(screen.getByRole("button", { name: "Upload" }).props.accessibilityState).toEqual({ disabled: false, busy: false });
+    expect(p.onDone).not.toHaveBeenCalled();
   });
-
-  it("uploads converted photos as they are", async () => {
-    const { shell } = shellWith(ONE);
+  it("names converted photos and uploads them with the files", async () => {
+    const { shell } = shellWith([{ id: "a", name: "Home", signedIn: true }]);
     const photo = { data: new Blob(["img"]), name: "photo-1.webp", type: "image/webp" };
+    read.mockResolvedValue([]);
     upload.mockResolvedValue([]);
     publish.mockResolvedValue({ artifact_id: "n", rule: "owner", hidden: false });
-    const p = props();
-    await renderInApp(<UploadSheet pending={{ files: [], photos: [photo] }} {...p} />, { shell });
+    await renderInApp(<UploadSheet pending={{ files: [], photos: [photo] }} {...props()} />, { shell });
     expect(screen.getByText("photo-1.webp")).toBeTruthy();
-    await waitFor(() => expect(upload).toHaveBeenCalledWith(expect.anything(), [photo]));
-    expect(read).not.toHaveBeenCalled();
-    await waitFor(() => expect(screen.getByTestId("upload-done")).not.toBeDisabled());
-    await fireEvent.press(screen.getByTestId("upload-done"));
-    await waitFor(() => expect(shell.toast).toHaveBeenCalledWith("File added"));
+    await fireEvent.press(screen.getByRole("button", { name: "Upload" }));
+    expect(upload).toHaveBeenCalledWith(expect.anything(), [photo], expect.anything());
+    expect(publish).toHaveBeenCalledWith(
+      expect.anything(),
+      [],
+      "photo-1.webp",
+      { rule: "owner", hidden: false },
+      expect.stringMatching(/^phone-/),
+    );
   });
-
   it("sends a stable retry id so a failed answer does not create a second artifact", async () => {
-    const { shell } = shellWith(ONE);
+    const { shell } = shellWith([{ id: "a", name: "Home", signedIn: true }]);
     read.mockResolvedValue([]);
     upload.mockResolvedValue([]);
     const seen: string[] = [];
-    publish.mockImplementation(async (_c, _f, _t, _a, retryId) => {
+    const server = new Map<string, string>();
+    publish.mockImplementation(async (_client, _files, _title, _audience, retryId) => {
       seen.push(retryId);
-      if (seen.length === 1) throw new Error("connection lost");
-      return { artifact_id: "new3", rule: "owner", hidden: false };
+      if (!server.has(retryId)) {
+        server.set(retryId, "new3");
+        throw new Error("connection lost");
+      }
+      return { artifact_id: server.get(retryId)!, rule: "owner", hidden: false };
     });
     const p = props();
     await renderInApp(<UploadSheet pending={PENDING} {...p} />, { shell });
-    await waitFor(() => expect(screen.getByTestId("upload-done")).not.toBeDisabled());
-    await fireEvent.press(screen.getByTestId("upload-done"));
+    await fireEvent.press(screen.getByRole("button", { name: "Upload" }));
     expect(await screen.findByText("Connection lost.")).toBeTruthy();
-    await fireEvent.press(screen.getByTestId("upload-done"));
+    expect(p.onDone).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByRole("button", { name: "Upload" }));
     await waitFor(() => expect(p.onDone).toHaveBeenCalledWith("a", "new3"));
+    expect(seen).toHaveLength(2);
+    expect(seen[0]).toMatch(/^phone-/);
     expect(seen[1]).toBe(seen[0]);
+    expect(server.size).toBe(1);
   });
-
-  it("applies the audience separately when an older server ignores it", async () => {
-    const { shell, client } = shellWith(ONE, { "artifact-access-set": () => ({}) });
+  it("applies Only you separately and warns when an older server ignores the audience", async () => {
+    const { shell, client } = shellWith([{ id: "a", name: "Home", signedIn: true }], { "artifact-access-set": () => ({}) });
     read.mockResolvedValue([]);
     upload.mockResolvedValue([]);
     publish.mockResolvedValue({ artifact_id: "old1" });
     const p = props();
     await renderInApp(<UploadSheet pending={PENDING} {...p} />, { shell });
-    await waitFor(() => expect(screen.getByTestId("upload-done")).not.toBeDisabled());
-    await fireEvent.press(screen.getByTestId("upload-done"));
+    await fireEvent.press(screen.getByRole("button", { name: "Upload" }));
     await waitFor(() => expect(p.onDone).toHaveBeenCalledWith("a", "old1"));
     expect(client("a").call).toHaveBeenCalledWith("artifact-access-set", {
       params: { id: "old1" },
       body: { rule: "owner", hidden: false },
     });
+    expect(shell.toast).toHaveBeenCalledWith(expect.stringMatching(/older/));
   });
-
-  it("says the upload exists when applying the audience fails", async () => {
-    const { shell } = shellWith(ONE, {
+  it("says the upload exists when the Only you fallback fails", async () => {
+    const { shell } = shellWith([{ id: "a", name: "Home", signedIn: true }], {
       "artifact-access-set": () => {
         throw new Error("Forbidden");
       },
     });
     read.mockResolvedValue([]);
     upload.mockResolvedValue([]);
-    publish.mockResolvedValue({ artifact_id: "old2" });
+    publish.mockResolvedValue({ artifact_id: "old1" });
     const p = props();
     await renderInApp(<UploadSheet pending={PENDING} {...p} />, { shell });
-    await waitFor(() => expect(screen.getByTestId("upload-done")).not.toBeDisabled());
-    await fireEvent.press(screen.getByTestId("upload-done"));
-    expect(await screen.findByText(/Uploaded, but who can read it was not applied/)).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Upload" }));
+    expect(await screen.findByText("Uploaded, but Only you was not applied. Try again.")).toBeTruthy();
     expect(p.onDone).not.toHaveBeenCalled();
+    expect(shell.toast).not.toHaveBeenCalled();
+    expect(screen.getByTestId("upload-done").props.accessibilityState).toEqual({ disabled: false, busy: false });
   });
 });

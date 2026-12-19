@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agentColor, colorsFor, lookColors, mix, readLookPrefs, type Colors } from "./palette";
+import { agentColor, colorsFor, mix, type Colors } from "./palette";
 
 /** WCAG relative luminance of #RRGGBB. */
 function luminance(hex: string): number {
@@ -75,20 +75,5 @@ describe("agentColor", () => {
     expect(agentColor(colors, "Codex")).toBe(colors.agents.a2);
     expect(agentColor(colors, "gemini")).toBe(colors.agents.a3);
     expect(agentColor(colors, "cursor")).toBe(colors.text2);
-  });
-});
-
-describe("looks (Style and Colours)", () => {
-  it("reads a saved look, falling back to Terminal · Cadenza for unknown or broken values", () => {
-    expect(readLookPrefs('{"style":"slate","scheme":"nord"}')).toEqual({ style: "slate", scheme: "nord" });
-    expect(readLookPrefs('{"style":"neon","scheme":"x"}')).toEqual({ style: "terminal", scheme: "cadenza" });
-    expect(readLookPrefs("{oops")).toEqual({ style: "terminal", scheme: "cadenza" });
-    expect(readLookPrefs(null)).toEqual({ style: "terminal", scheme: "cadenza" });
-  });
-  it("gives Terminal the scheme's colours and other styles their own", () => {
-    expect(lookColors({ style: "terminal", scheme: "nord" }, "dark").bg).toBe("#242933");
-    expect(lookColors({ style: "graphite", scheme: "nord" }, "light").bg).toBe("#F1F1F1");
-    expect(lookColors({ style: "graphite", scheme: "nord" }, "light").accent).toBe("#1F62D6");
-    expect(colorsFor("dark", "light", { style: "terminal", scheme: "nord" }).scheme).toBe("dark");
   });
 });

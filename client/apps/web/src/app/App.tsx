@@ -102,6 +102,7 @@ function SignedIn() {
   const resetSession = useCallback(async () => {
     remember(false);
     clearPrivateCaches();
+    services.sources.resetSession();
     services.library.stop();
     await sync.clear();
     setAuth("login");
@@ -113,6 +114,7 @@ function SignedIn() {
       const v = await client.call("version");
       setLegal(v.legal);
       setSetupByEmail(v.setup_by_email ?? false);
+      services.sources.setEnabled(v.web_sources ?? false, v.mode);
       if (v.setup_needed) return setAuth("setup");
       await client.call("me");
       remember(true);
@@ -131,7 +133,7 @@ function SignedIn() {
         setAuth("error");
       }
     }
-  }, [client, resetSession]);
+  }, [client, resetSession, services]);
 
   useEffect(() => {
     services.unauthorized.handler = () => {
@@ -143,13 +145,25 @@ function SignedIn() {
   useEffect(() => {
     if (auth !== "in") return;
     void sync.start();
-    const online = () => sync.reconnect();
+    services.sources.start();
+    const online = () => {
+      sync.reconnect();
+      for (const v of services.sources.getState().sources) {
+        if (v.status === "offline") void services.sources.scope(v.source.id)?.library.reload();
+      }
+    };
+    const storage = (event: StorageEvent) => {
+      if (!event.key || event.key.startsWith("cadenza.source")) services.sources.signedInElsewhere();
+    };
+    window.addEventListener("storage", storage);
     window.addEventListener("online", online);
     return () => {
       window.removeEventListener("online", online);
+      window.removeEventListener("storage", storage);
       sync.stop();
+      services.sources.stop();
     };
-  }, [auth, sync]);
+  }, [auth, sync, services]);
 
   const signedIn = useCallback(() => {
     remember(true);

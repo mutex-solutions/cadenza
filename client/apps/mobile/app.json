@@ -78,9 +78,9 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Cadenza uses your photos so you can add them to your library or attach them to your answers.",
-          "cameraPermission": "Cadenza uses the camera so you can take a photo or video to add, or a photo for your answer.",
-          "microphonePermission": "Cadenza uses the microphone to record sound with a video you take."
+          "photosPermission": "Cadenza uses your photos so you can attach them to your answers.",
+          "cameraPermission": "Cadenza uses the camera so you can take a photo for your answer.",
+          "microphonePermission": false
         }
       ],
       [

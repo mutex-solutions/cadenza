@@ -7,6 +7,7 @@ import { sidebarPref } from "../../app/prefs.ts";
 import { navigate } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
 import { SHARED_PATH } from "../sharing/routes.ts";
+import { useSources } from "../sources/useSources.ts";
 import { ThemeMenu } from "./ThemeMenu.tsx";
 
 /**
@@ -14,7 +15,7 @@ import { ThemeMenu } from "./ThemeMenu.tsx";
  * sidebar, Theme (a sub-page with Back) and Keys. The artifact's own ⋯ is about the artifact.
  */
 export function LibraryMenu() {
-  const { client } = useServices();
+  const { client, sources } = useServices();
   const [theme, setTheme] = useState(false);
   const [admin, setAdmin] = useState(false);
   useEffect(() => {
@@ -24,6 +25,7 @@ export function LibraryMenu() {
     );
   }, [client]);
   const sidebar = sidebarPref.use();
+  const webSources = useSources().enabled;
   return (
     <Menu label={S.library.more} button={<Icon name="more" size={18} />} onOpenChange={(o) => !o && setTheme(false)}>
       {(close) => {
@@ -40,6 +42,11 @@ export function LibraryMenu() {
             <MenuItem hotkey="h" onSelect={run(() => navigate(SHARED_PATH))}>
               Shared with you
             </MenuItem>
+            {webSources && (
+              <MenuItem hotkey="s" onSelect={run(() => sources.setAdding(true))}>
+                Add a server
+              </MenuItem>
+            )}
             <MenuItem hotkey="," onSelect={run(() => navigate("/settings"))}>
               {S.menu.settings}
             </MenuItem>

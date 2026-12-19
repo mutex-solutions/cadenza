@@ -48,6 +48,10 @@ describe("route registry", () => {
       "open-link",
       "shared",
       "admin",
+      "source-artifact",
+      "source-edit",
+      "source-draft",
+      "source-callback",
     ]);
   });
 });

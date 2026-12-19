@@ -25,11 +25,6 @@ describe("capabilitiesOf", () => {
     });
   });
 
-  it("reads #212's shapes: push for web and apps, and the list of share hosts", () => {
-    expect(capabilitiesOf({ push: { web: true, apps: false }, share_hosts: [] })).toMatchObject({ push: false, shareHosts: true });
-    expect(capabilitiesOf({ push: { web: false, apps: true }, share_hosts: ["s.test"] })).toMatchObject({ push: true, shareHosts: true });
-  });
-
   it("reads an older server as invite-only with unknown capabilities", () => {
     const c = capabilitiesOf({ mode: "local", legal: {} });
     expect(c.signup).toBe("invite");

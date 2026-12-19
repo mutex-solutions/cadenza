@@ -3,7 +3,7 @@
  * (R25, R96), each with its switches, whether new public copies keep in
  * sync (kept on this device), and the keys other servers use here.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { ShareHost } from "@cadenza/app-transport/api";
 import { ErrorText, SwitchRow } from "@cadenza/ui-web";
 import { syncNewCopiesPref } from "../../app/prefs.ts";
@@ -12,7 +12,7 @@ import { AddHostForm } from "./AddHostForm.tsx";
 import { HostKeys } from "./HostKeys.tsx";
 import { HostRow } from "./HostRow.tsx";
 
-export function SourcesSection() {
+export function SourcesSection({ children }: { children?: ReactNode }) {
   const { client } = useServices();
   const [hosts, setHosts] = useState<ShareHost[] | null>(null);
   const [loading, setLoading] = useState(true);
@@ -39,6 +39,7 @@ export function SourcesSection() {
         <h2 id="set-sources" className="set-lbl">
           Sources
         </h2>
+        {children}
         {loading && hosts === null && !error ? <p className="set-hint">Loading…</p> : null}
         <ul className="set-cells">
           {hosts?.map((h) => (

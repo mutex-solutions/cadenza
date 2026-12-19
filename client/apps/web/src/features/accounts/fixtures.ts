@@ -10,7 +10,9 @@ export function account(id: string, name: string, role: string, extra: Partial<A
     email: `${id}@acme.dev`,
     role,
     suspended: false,
+    status: "active",
     created_at: 1,
+    last_active_at: 0,
     usage: { artifacts: 3, bytes: 2 * 1024 * 1024, machines: 1, max_artifacts: 0, max_bytes: 0 },
     ...extra,
   };

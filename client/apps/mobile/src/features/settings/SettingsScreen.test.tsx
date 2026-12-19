@@ -36,20 +36,6 @@ const HOME = aSource("http://cz.local", "Home");
 const WORK = aSource("https://cadenza.work.example", "Work");
 
 describe("SettingsScreen", () => {
-  it("picks a Style, and shows Colours only under Terminal", async () => {
-    const { shell, Wrapper } = shellOf([HOME]);
-    const { rerender } = await render(<SettingsScreen />, { wrapper: Wrapper });
-    expect(screen.getByRole("button", { name: "Terminal" }).props.accessibilityState).toEqual({ selected: true });
-    expect(screen.getByRole("header", { name: "Colours" })).toBeTruthy();
-    await fireEvent.press(screen.getByTestId("scheme-nord"));
-    expect(shell.setLook).toHaveBeenCalledWith({ scheme: "nord" });
-    await fireEvent.press(screen.getByRole("button", { name: "Slate" }));
-    expect(shell.setLook).toHaveBeenCalledWith({ style: "slate" });
-    shell.look = { style: "slate", scheme: "cadenza" };
-    await rerender(<SettingsScreen />);
-    expect(screen.queryByRole("header", { name: "Colours" })).toBeNull();
-  });
-
   it("picks an appearance, and goes back and to sources", async () => {
     const { shell, Wrapper } = shellOf([HOME]);
     await render(<SettingsScreen />, { wrapper: Wrapper });

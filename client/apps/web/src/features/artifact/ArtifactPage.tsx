@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { agentLabel, artifactCrumbs, artifactMeta, isOwnArtifact, ruleLabel } from "@cadenza/app-state";
 import type { KeyId } from "@cadenza/keys";
 import { ApiError } from "@cadenza/app-transport";
 import { ErrorText } from "@cadenza/ui-web";
 import { requestedAction, type ArtifactAction } from "../../app/actions.ts";
 import { useKeys, type KeyHandlers } from "../../app/keys.tsx";
-import { Link, navigate, useSearch } from "../../app/router.tsx";
+import { Link, navigate, PathBase, useSearch } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
 import { OpenInCadenza } from "../links/OpenInCadenza.tsx";
 import { ArtifactBody } from "./ArtifactBody.tsx";
@@ -47,7 +47,8 @@ const DIALOG_FOR_ACTION: Record<ArtifactAction, DialogName> = {
  * agent asks, then the artifact itself.
  */
 export default function ArtifactPage({ id }: { id: string }) {
-  const { client, library, toaster } = useServices();
+  const { client, library, toaster, source } = useServices();
+  const base = useContext(PathBase);
   const { view, error, refresh } = useArtifactView(id);
   const listed = useSyncExternalStore(library.subscribe, library.getState).items.find((it) => it.id === id);
   const access = useArtifactAccess(id);
@@ -95,7 +96,7 @@ export default function ArtifactPage({ id }: { id: string }) {
         void run(on);
         show(on ? "Starred" : "Unstarred", () => run(!on));
       },
-      edit: () => navigate(editPath(id)),
+      edit: () => navigate(base + editPath(id)),
       copyId: () => void copyText(`cadenza open ${id}`).then((ok) => show(ok ? "Copied" : "Your browser didn't allow copying")),
       togglePublished: () => {
         const op = t?.unpublished ? "artifact-publish" : "artifact-unpublish";
@@ -174,7 +175,7 @@ export default function ArtifactPage({ id }: { id: string }) {
         <div className="cz-tempo">
           {artifactMeta(t)}
           {own && t.kind === "canvas" && (
-            <button type="button" className="cz-link" onClick={() => navigate(editPath(id))}>
+            <button type="button" className="cz-link" onClick={() => navigate(base + editPath(id))}>
               Edit
             </button>
           )}
@@ -200,7 +201,7 @@ export default function ArtifactPage({ id }: { id: string }) {
             </button>
           </div>
         )}
-        <OpenInCadenza path={artifactPath(id)} />
+        <OpenInCadenza origin={source?.url} path={artifactPath(id)} />
         <RequestCards view={view} access={access} agent={agent} keys={!dialog} notify={notify} />
         <ArtifactBody posts={view.posts} replies={view.replies} round={round} onRound={setRound} keys={!dialog} />
       </div>

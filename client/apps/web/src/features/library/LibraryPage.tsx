@@ -11,6 +11,8 @@ import { ResultLine } from "./ResultLine.tsx";
 import { SearchBox } from "./SearchBox.tsx";
 import { useLibrary } from "./useLibrary.ts";
 import { AddMenu } from "../artifact/AddMenu.tsx";
+import { SourceBands } from "../sources/SourceBands.tsx";
+import { SourceList } from "../sources/SourceList.tsx";
 
 // Share requests are rare: they load after the first screen, not with it.
 const ShareRequests = lazy(() => import("../sharing/ShareRequests.tsx").then((m) => ({ default: m.ShareRequests })));
@@ -48,7 +50,8 @@ export default function LibraryPage() {
         </Suspense>
         <ResultLine state={state} />
         <NewPill items={state.items} />
-        <LibraryList state={state} compact={false} />
+        <SourceList />
+        <SourceBands compact={false} homeState={state} home={<LibraryList state={state} compact={false} />} />
       </main>
       <footer className="lib-foot">{S.app.footer}</footer>
     </div>

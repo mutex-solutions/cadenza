@@ -11,9 +11,9 @@ export interface Capabilities {
   signup: "open" | "invite";
   /** Sign-in methods the server offers: a subset of passkey, email, password, sso. Unknown on older servers. */
   signinMethods: string[] | null;
-  /** The server can send push notifications to the phone apps. Unknown (null) on older servers. */
+  /** The server can send push notifications to this phone. Unknown (null) on older servers. */
   push: boolean | null;
-  /** Public copies go to share hosts: the hosts the server names, or true when it only says it can. Unknown (null) on older servers. */
+  /** The server can publish public copies to share hosts. Unknown (null) on older servers. */
   shareHosts: boolean | null;
   webSources: boolean;
   /** The terms version sign-up must accept, when open sign-up has terms. */
@@ -25,17 +25,6 @@ const METHODS = new Set(["passkey", "email", "password", "sso"]);
 
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 const bool = (v: unknown): boolean | null => (typeof v === "boolean" ? v : null);
-
-/** push is `{web, apps}` since v0.2.7 (#212); a bare boolean before. The phone needs apps. */
-function pushOf(v: unknown): boolean | null {
-  if (typeof v === "object" && v !== null && "apps" in v) return bool((v as { apps: unknown }).apps);
-  return bool(v);
-}
-
-/** share_hosts lists the hosts since v0.2.7 (#212); a list means the server publishes copies (you can add your own hosts). */
-function shareHostsOf(v: unknown): boolean | null {
-  return Array.isArray(v) ? true : bool(v);
-}
 
 /** capabilitiesOf reads /v1/version's answer, whatever its age. */
 export function capabilitiesOf(version: unknown): Capabilities {
@@ -49,8 +38,8 @@ export function capabilitiesOf(version: unknown): Capabilities {
     mode: v.mode === "public" ? "public" : "local",
     signup,
     signinMethods: methods,
-    push: pushOf(v.push),
-    shareHosts: shareHostsOf(v.share_hosts),
+    push: bool(v.push),
+    shareHosts: bool(v.share_hosts),
     webSources: v.web_sources === true,
     termsVersion: signup === "open" ? str(legal.terms_version) : "",
     termsUrl: str(legal.terms_url),
