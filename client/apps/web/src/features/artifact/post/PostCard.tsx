@@ -35,7 +35,7 @@ export function PostCard({
   const summary = useRef<HTMLDivElement>(null);
   // Files the text shows in place aren't drawn again below it.
   const inline = inlineNames(post.summary_html ?? "");
-  const shown = post.attachments.filter((a) => !(a.file && inline.has(a.file.name)));
+  const shown = post.attachments.filter((a) => !(a.file && (inline.has(a.file.name) || inline.has(`cadenza-file:${a.file.sha256}`))));
   const viewer = useRef<PostViewer | null>(null);
   const markers = markersFor(replies);
   const markerKey = markers.map((m) => m.id).join(",");

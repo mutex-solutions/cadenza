@@ -30,6 +30,7 @@ export function SigninPage({ onDone, go = (u) => location.assign(u) }: SigninPro
   // owner: the email form asks for the terms then, when the server has any.
   const [claimTerms, setClaimTerms] = useState<Output<"version">["legal"]>();
   const [openSignup, setOpenSignup] = useState(false);
+  const [local, setLocal] = useState(false);
   const callbackError = new URLSearchParams(location.search).get("error");
   const returnTo = safeReturn(location.search);
   useEffect(() => {
@@ -37,6 +38,7 @@ export function SigninPage({ onDone, go = (u) => location.assign(u) }: SigninPro
     client.call("version").then(
       (v) => {
         const open = v.signup === "open";
+        setLocal(v.mode === "local");
         setOpenSignup(open);
         // A new account accepts the terms: the unclaimed owner, or anyone when sign-up is open.
         setClaimTerms((v.owner_unclaimed || open) && v.legal?.terms_version ? v.legal : undefined);
@@ -73,7 +75,11 @@ export function SigninPage({ onDone, go = (u) => location.assign(u) }: SigninPro
     go(out.url);
   });
 
-  const b = methods ? signinButtons(methods) : null;
+  const offered = methods ? signinButtons(methods) : null;
+  // Passkeys need a secure page (https or this computer); a browser elsewhere on the network can't use them.
+  const insecure =
+    window.isSecureContext === false && location.protocol === "http:" && !["localhost", "127.0.0.1"].includes(location.hostname);
+  const b = offered && insecure ? { ...offered, passkey: false } : offered;
   if (consenting) return <AppConsent go={go} onCancel={onDone} />;
   const others = b && (b.passkey || b.sso) && (b.email || b.password);
   return (
@@ -110,7 +116,7 @@ export function SigninPage({ onDone, go = (u) => location.assign(u) }: SigninPro
       <p className="msg" role="status" aria-live="polite">
         {passkey.busy ? say : ""}
       </p>
-      {b && !b.passkey && !b.sso && !b.email && !b.password && <ConnectBrowser onDone={finish} />}
+      {b && (local || (!b.passkey && !b.sso && !b.email && !b.password)) && <ConnectBrowser onDone={finish} />}
     </AuthPage>
   );
 }

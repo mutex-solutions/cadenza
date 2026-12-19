@@ -5,8 +5,9 @@ describe("canvas files in the text", () => {
   it("shows a named image in place and turns another file into a download link", async () => {
     const html = '<p><img src="promo-after.png" alt="x"></p><p><img src="copy-deck.pdf" alt="y"></p><p><img src="https://e.com/a.png"></p>';
     expect([...inlineNames(html)]).toEqual(["promo-after.png", "copy-deck.pdf"]);
+    expect([...inlineNames('<img src="cadenza-file:abc">')]).toEqual(["cadenza-file:abc"]);
     const root = document.createElement("div");
-    root.innerHTML = html;
+    root.innerHTML = html + '<p><img src="cadenza-file:a" alt="z"></p>';
     await placeInlineFiles(
       root,
       [
@@ -15,7 +16,7 @@ describe("canvas files in the text", () => {
       ],
       async (sha) => `/blob/${sha}`,
     );
-    expect(root.querySelector("img")?.getAttribute("src")).toBe("/blob/a");
+    expect([...root.querySelectorAll("img.cz-inline-img")].map((i) => i.getAttribute("src"))).toEqual(["/blob/a", "/blob/a"]);
     expect(root.querySelector("a.cz-inline-file")?.getAttribute("href")).toBe("/blob/b");
   });
 });
