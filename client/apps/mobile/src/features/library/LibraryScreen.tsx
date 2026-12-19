@@ -15,8 +15,10 @@ import { PullStatus } from "./PullStatus";
 import { RowHeading } from "./RowHeading";
 import { RowMenuSheet, type RowMenuActions } from "./RowMenuSheet";
 import { SearchBox } from "./SearchBox";
+import { ShareRequestCard } from "./ShareRequestCard";
 import { useGroupByPref } from "./useGroupByPref";
 import { useLibraryView } from "./useLibraryView";
+import { useShareRequests } from "./useShareRequests";
 
 /** What the library asks of the screen around it. */
 export interface LibraryScreenProps {
@@ -31,7 +33,10 @@ export interface LibraryScreenProps {
   menu: { copyLink: (source: string, id: string) => void; access: (source: string, id: string) => void };
 }
 
-/** The library (plan §5.1): every source merged, the filter line, pull to refresh, long-press for a row's menu. */
+/**
+ * The library (plan §5.1): every source merged, the filter line, share
+ * requests waiting for an answer, pull to refresh, long-press for a row's menu.
+ */
 export function LibraryScreen(props: LibraryScreenProps) {
   const { colors } = useTheme();
   const { sources, toast } = useShell();
@@ -41,6 +46,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
   const [menuItem, setMenuItem] = useState<{ source: string; item: LibraryItem } | null>(null);
   const setFilter = useCallback((f: LibraryFilter) => void sources.library.setFilter(f), [sources.library]);
   const view = useLibraryView(state, groupBy, setFilter);
+  const shares = useShareRequests();
 
   const renderRow = useCallback(
     ({ item: r }: { item: LibraryRow }) => {
@@ -102,6 +108,15 @@ export function LibraryScreen(props: LibraryScreenProps) {
               onOpenFilter={() => setSheet("filter")}
             />
             {state.error ? <Text style={[styles.note, { color: colors.danger }]}>{state.error}</Text> : null}
+            {shares.error ? <Text style={[styles.note, { color: colors.danger }]}>{shares.error}</Text> : null}
+            {shares.requests.map((r) => (
+              <ShareRequestCard
+                key={`${r.sourceId}/${r.item.id}`}
+                item={r.item}
+                sourceName={state.libs.length > 1 ? r.sourceName : undefined}
+                actions={shares.actions(r.sourceId)}
+              />
+            ))}
           </>
         }
         ListEmptyComponent={
@@ -114,7 +129,10 @@ export function LibraryScreen(props: LibraryScreenProps) {
         refreshControl={
           <RefreshControl
             refreshing={state.refreshing}
-            onRefresh={() => void sources.library.refresh()}
+            onRefresh={() => {
+              void sources.library.refresh();
+              shares.reload();
+            }}
             colors={[colors.accent]}
             tintColor={colors.accent}
           />

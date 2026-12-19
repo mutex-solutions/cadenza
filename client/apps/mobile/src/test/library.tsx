@@ -41,12 +41,20 @@ export function fakeLibrary(initial: Partial<SourcesLibraryState> = {}) {
 
 /**
  * A render wrapper giving screens a shell with this library, and recording
- * toasts. The configured sources are the library's unless given.
+ * toasts. The configured sources are the library's unless given; conns are
+ * the sources' connections, by id.
  */
-export function shellWith(library: ReturnType<typeof fakeLibrary>, list?: Source[]) {
+export function shellWith(library: ReturnType<typeof fakeLibrary>, list?: Source[], conns: Record<string, unknown> = {}) {
   const toast = jest.fn();
   const sources = list ?? library.getState().libs.map((l) => l.source);
-  const shell = { sources: { library, list: sources }, toast } as unknown as Shell;
+  const listeners = new Set<(id: string, kind: string) => void>();
+  const onChange = (f: (id: string, kind: string) => void) => {
+    listeners.add(f);
+    return () => void listeners.delete(f);
+  };
+  const shell = { sources: { library, list: sources, conns, onChange }, toast } as unknown as Shell;
+  /** Delivers a change event on a source, as its change feed would. */
+  const change = (id: string, kind: string) => listeners.forEach((f) => f(id, kind));
   function Wrapper(props: { children: ReactNode }) {
     return (
       <SafeArea>
@@ -54,5 +62,5 @@ export function shellWith(library: ReturnType<typeof fakeLibrary>, list?: Source
       </SafeArea>
     );
   }
-  return { Wrapper, toast };
+  return { Wrapper, toast, change };
 }

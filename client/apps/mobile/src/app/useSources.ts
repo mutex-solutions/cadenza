@@ -26,6 +26,8 @@ export interface Sources {
   rename(id: string, name: string): Promise<void>;
   remove(id: string): Promise<void>;
   signOut(id: string): Promise<void>;
+  /** Calls f with each change on a source and the event's kind; returns the unsubscribe. */
+  onChange(f: (id: string, kind: string) => void): () => void;
 }
 
 /** useSources keeps the sources in secure storage and one connection per source. */
@@ -33,6 +35,7 @@ export function useSources(store: SourceStore): Sources {
   const { saved, setSaved, tokens, signedOut } = useSavedSources(store);
   const libraryRef = useRef<SourcesLibraryStore | null>(null);
   const filterRef = useRef<LibraryFilter>(EMPTY_FILTER);
+  const changeListeners = useRef(new Set<(id: string, kind: string) => void>());
 
   const conns = useMemo(() => {
     const out: Record<string, SourceConn> = {};
@@ -44,7 +47,10 @@ export function useSources(store: SourceStore): Sources {
           await store.setToken(id, t);
         },
         onSignedOut: signedOut,
-        onChange: (id) => void libraryRef.current?.reload(id),
+        onChange: (id, kind) => {
+          void libraryRef.current?.reload(id);
+          for (const f of changeListeners.current) f(id, kind);
+        },
       });
     }
     return out;
@@ -99,6 +105,10 @@ export function useSources(store: SourceStore): Sources {
     async signOut(id) {
       await conns[id]?.client.call("logout").catch(() => undefined);
       signedOut(id);
+    },
+    onChange(f) {
+      changeListeners.current.add(f);
+      return () => void changeListeners.current.delete(f);
     },
   };
 }

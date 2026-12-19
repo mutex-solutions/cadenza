@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-
 import { EMPTY_FILTER, type Source, type SourcesLibraryState } from "@cadenza/app-state";
 import { secureStore } from "../../native/secureStore";
 import { fakeLibrary, libItem, shellWith, sourceLib, yourItem } from "../../test/library";
+import { fakeClient } from "../../test/source";
 import { LibraryScreen, type LibraryScreenProps } from "./LibraryScreen";
 
 jest.mock("../../native/secureStore", () => {
@@ -177,5 +178,61 @@ describe("LibraryScreen", () => {
     await render(<LibraryScreen {...props} />, { wrapper: Wrapper });
     await waitFor(() => expect(screen.getByRole("button", { name: "Group by: None" })).toBeTruthy());
     expect(screen.queryByRole("header", { name: /^vm0/ })).toBeNull();
+  });
+});
+
+describe("LibraryScreen share requests", () => {
+  const from = { id: "o_alex", handle: "alex", name: "Alex Le", server: "c.test" };
+  const request = { id: "c1", from, state: "request", kind: "post", created_at: 0, updated_at: 0 };
+
+  async function withRequests(answers: Record<string, unknown>) {
+    const library = fakeLibrary({ libs: [sourceLib("home", items, { counts })] });
+    const fake = fakeClient(answers);
+    const { Wrapper, toast, change } = shellWith(library, undefined, { home: { signedIn: true, client: fake.client } });
+    const props = { onOpen: jest.fn(), onOpenLink: jest.fn(), onSignIn: jest.fn(), menu: { copyLink: jest.fn(), access: jest.fn() } };
+    await render(<LibraryScreen {...props} />, { wrapper: Wrapper });
+    return { ...fake, toast, change, library };
+  }
+
+  it("shows a request above the artifacts, declines it, and undoes from the message", async () => {
+    let waiting = true;
+    const { call, toast } = await withRequests({
+      shared: () => ({ items: waiting ? [request] : [] }),
+      "shared-decide": () => {
+        waiting = false;
+        return { ...request, state: "declined" };
+      },
+      "shared-undo": () => {
+        waiting = true;
+        return request;
+      },
+    });
+    expect(await screen.findByText("Alex Le wants to share a post")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Decline" }));
+    await waitFor(() => expect(screen.queryByText("Alex Le wants to share a post")).toBeNull());
+    expect(call).toHaveBeenCalledWith("shared-decide", { params: { id: "c1" }, body: { decision: "decline" } });
+    expect(toast).toHaveBeenCalledWith("Declined. Alex Le isn't told", expect.any(Function));
+    const undo = toast.mock.calls[0]?.[1] as () => void;
+    undo();
+    expect(await screen.findByText("Alex Le wants to share a post")).toBeTruthy();
+    expect(call).toHaveBeenCalledWith("shared-undo", { params: { id: "c1" } });
+  });
+
+  it("loads again on a share event, and on pull", async () => {
+    let list: unknown[] = [];
+    const { call, change } = await withRequests({ shared: () => ({ items: list }) });
+    await waitFor(() => expect(call).toHaveBeenCalledTimes(1));
+    list = [request];
+    change("home", "thread.updated");
+    expect(call).toHaveBeenCalledTimes(1);
+    change("home", "share.requested");
+    expect(await screen.findByText("Alex Le wants to share a post")).toBeTruthy();
+    await act(() => screen.getByTestId("library").props.refreshControl.props.onRefresh());
+    await waitFor(() => expect(call).toHaveBeenCalledTimes(3));
+  });
+
+  it("says when the requests didn't load", async () => {
+    await withRequests({ shared: new Error("can't reach home") });
+    expect(await screen.findByText("can't reach home")).toBeTruthy();
   });
 });

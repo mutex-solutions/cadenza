@@ -1,0 +1,59 @@
+import { describe, expect, it, jest } from "@jest/globals";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import type { SharedItem } from "@cadenza/app-transport/api";
+import { ShareRequestCard } from "./ShareRequestCard";
+import type { ShareActions } from "./useShareRequests";
+
+const item: SharedItem = {
+  id: "c1",
+  from: { id: "o_alex", handle: "alex", name: "Alex Le", server: "c.test" },
+  state: "request",
+  kind: "post",
+  created_at: 0,
+  updated_at: 0,
+};
+
+function actions(over: Partial<ShareActions> = {}): ShareActions {
+  return {
+    title: jest.fn(async () => "Launch checklist"),
+    decide: jest.fn(async () => undefined),
+    ...over,
+  };
+}
+
+describe("ShareRequestCard", () => {
+  it("says who sent it and what kind, and shows the title only when asked", async () => {
+    const a = actions();
+    await render(<ShareRequestCard item={item} actions={a} />);
+    expect(screen.getByText("Alex Le wants to share a post")).toBeTruthy();
+    expect(screen.getByText("@alex on c.test")).toBeTruthy();
+    expect(screen.queryByText(/Launch checklist/)).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Show title" }));
+    expect(await screen.findByText("Alex Le wants to share “Launch checklist”")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Show title" })).toBeNull();
+  });
+
+  it("answers with each choice", async () => {
+    const a = actions();
+    await render(<ShareRequestCard item={item} actions={a} />);
+    const choices: [name: string, decision: string][] = [
+      ["Decline", "decline"],
+      ["Accept this time", "once"],
+      ["Always accept", "always"],
+      ["Block and report", "block"],
+    ];
+    for (const [name, decision] of choices) {
+      await fireEvent.press(screen.getByRole("button", { name }));
+      await waitFor(() => expect(a.decide).toHaveBeenLastCalledWith(item, decision, undefined));
+    }
+  });
+
+  it("shows a failed answer and flags a look-alike sender", async () => {
+    const a = actions({ decide: jest.fn(async () => Promise.reject(new Error("server down"))) });
+    await render(<ShareRequestCard item={{ ...item, from: { ...item.from, looks_like: "alex.le" } }} actions={a} sourceName="Work" />);
+    expect(screen.getByText(/Looks like @alex.le/)).toBeTruthy();
+    expect(screen.getByText(/Work/)).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Decline" }));
+    expect(await screen.findByText("server down")).toBeTruthy();
+  });
+});

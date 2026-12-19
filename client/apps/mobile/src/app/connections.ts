@@ -24,8 +24,8 @@ export interface ConnectDeps {
   saveToken: (id: string, t: SourceToken) => Promise<void>;
   /** A 401: the source shows as signed out. */
   onSignedOut: (id: string) => void;
-  /** A change on the source: the library reloads it. */
-  onChange: (id: string) => void;
+  /** A change on the source, with the event's kind: the library reloads it. */
+  onChange: (id: string, kind: string) => void;
 }
 
 /** connect builds one source's client, change feed and file links. */
@@ -50,7 +50,7 @@ export function connect(source: Source, d: ConnectDeps): SourceConn {
     storage: memoryStorage(),
     eventSource: null,
     pollMs: POLL_MS,
-    onEvent: () => d.onChange(source.id),
+    onEvent: (e) => d.onChange(source.id, e.kind),
   });
   const files = new FileUrlCache((sha256) => client.call("file-url", { params: { sha256 } }));
   const token = d.token(source.id);
