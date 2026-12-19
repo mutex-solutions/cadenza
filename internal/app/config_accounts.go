@@ -20,6 +20,11 @@ type AccountsConfig struct {
 	// OwnerEmail is CADENZA_OWNER_EMAIL, normalized: first-run setup makes
 	// only this address the owner, after an emailed link proves it.
 	OwnerEmail string
+	// TurnstileSiteKey and TurnstileSecret (CADENZA_TURNSTILE_SITE_KEY,
+	// CADENZA_TURNSTILE_SECRET) turn on Cloudflare Turnstile for the web
+	// app's public forms; both or neither.
+	TurnstileSiteKey string
+	TurnstileSecret  string
 }
 
 // loadAccounts reads the accounts settings through get.
@@ -30,6 +35,10 @@ func loadAccounts(get func(string) string) (AccountsConfig, error) {
 	}
 	if c.SMTPURL != "" && c.SMTPFrom == "" {
 		return c, fmt.Errorf("CADENZA_SMTP_URL is set, so CADENZA_SMTP_FROM is required (for example: Cadenza <cadenza@example.com>)")
+	}
+	c.TurnstileSiteKey, c.TurnstileSecret = strings.TrimSpace(get("CADENZA_TURNSTILE_SITE_KEY")), strings.TrimSpace(get("CADENZA_TURNSTILE_SECRET"))
+	if (c.TurnstileSiteKey == "") != (c.TurnstileSecret == "") {
+		return c, fmt.Errorf("set both CADENZA_TURNSTILE_SITE_KEY and CADENZA_TURNSTILE_SECRET, or neither")
 	}
 	var err error
 	if c.OwnerEmail, err = ownerEmail(get("CADENZA_OWNER_EMAIL"), c.SMTPURL); err != nil {

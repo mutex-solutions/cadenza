@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { looksLikeEmail } from "@cadenza/app-state";
 import type { Output } from "@cadenza/app-transport";
 import { ErrorText, Logo, useAction } from "@cadenza/ui-web";
+import { useHumanCheck } from "../../app/humanCheck.tsx";
 import { useServices } from "../../app/services.tsx";
 import { LegalLinks } from "../hosted/LegalLinks.tsx";
 import { CodeEntry } from "./CodeEntry.tsx";
@@ -31,9 +32,14 @@ export function SetupEmailForm({ legal, onDone }: { legal?: Legal; onDone: () =>
   const [accepted, setAccepted] = useState(false);
   const [made, setMade] = useState(false);
   const terms = legal?.terms_version;
+  const human = useHumanCheck("setup");
   const ask = async (addr: string) => {
-    const out = await client.call("setup-email", { body: { email: addr } });
-    setSent({ email: addr, attempt: out.attempt, resendIn: out.resend_in });
+    try {
+      const out = await client.call("setup-email", { body: { email: addr, turnstile: human.token } });
+      setSent({ email: addr, attempt: out.attempt, resendIn: out.resend_in });
+    } finally {
+      human.reset();
+    }
   };
   const send = useAction(ask);
   const submit = (e: FormEvent) => {
@@ -63,6 +69,7 @@ export function SetupEmailForm({ legal, onDone }: { legal?: Legal; onDone: () =>
             setMade(true);
           }}
           onResend={() => ask(sent.email)}
+          resendReady={!human.needed || !!human.token}
           onChangeEmail={() => setSent(null)}
         >
           {terms && <TermsCheck legal={legal} checked={accepted} onChange={setAccepted} />}
@@ -85,11 +92,12 @@ export function SetupEmailForm({ legal, onDone }: { legal?: Legal; onDone: () =>
           </div>
           {bad && <p className="error">Enter an email like you@acme.dev</p>}
           <ErrorText error={send.error} />
-          <button className="primary wide" type="submit" disabled={send.busy}>
+          <button className="primary wide" type="submit" disabled={send.busy || (human.needed && !human.token)}>
             {send.busy ? "Please wait…" : "Email me a setup code"}
           </button>
         </form>
       )}
+      {human.widget}
       <LegalLinks legal={legal} />
     </div>
   );

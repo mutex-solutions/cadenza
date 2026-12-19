@@ -89,6 +89,7 @@ automatic deploy is a `workflow_run` (which runs on `main`) and the by-hand one 
 |---|---|---|
 | `CLOUDFLARE_API_TOKEN` | environment secret | The `pages-deploy-cadenza` token: **Pages Write** only, on this account. |
 | `CLOUDFLARE_ACCOUNT_ID` | environment variable | The Cloudflare account id (`vars.CLOUDFLARE_ACCOUNT_ID`; not a secret). |
+| `CADENZA_TURNSTILE_SITE_KEY` | variable, optional | The API's Turnstile site key (public), so the Pages security policy allows Turnstile. Unset when the API doesn't use it. |
 | `CADENZA_API_URL`, `CADENZA_FILES_URL`, `CADENZA_ANDROID_APP_ID`, `CADENZA_APPLE_APP_ID`, `CADENZA_ANDROID_CERT_SHA256` | variables, optional | Override hosted's values, set in the workflow: `https://cadenza-api.mutex.solutions`, the R2 endpoint `https://162c7048d981edcb11e3efdd137fbd25.r2.cloudflarestorage.com`, `dev.cadenza.app`, `X7PS9SMPS6.dev.cadenza.app`, and the Android upload key's fingerprint. They are the API's values too (the infrastructure repository's ConfigMap `cadenza-phone-apps`): change both together, for example when the Play app signing key's fingerprint is added. |
 
 Without the token or the account id the deploy is skipped with a notice; the release itself never fails on it. The Pages
@@ -113,6 +114,7 @@ CADENZA_API_URL=https://cadenza-api.mutex.solutions sh scripts/check-pages.sh /t
 | `CADENZA_API_URL` | yes | The API's origin (`https://…`, no path). Written into `/config.js` for the app, added to the page's security policy, and where `/p/`, `/s/`, `/invites/` and `/invite/` on the web host are redirected (those pages, and their takedowns, live on the API host). The container refuses to start without a valid origin. |
 | `CADENZA_FILES_URL` | with R2 | Origins the app loads files from (the R2 endpoint), comma-separated; `https://*.<host>` covers virtual-host style buckets. Added to the security policy's `img-src`, `media-src` and `connect-src`. |
 | `CADENZA_ANDROID_APP_ID`, `CADENZA_ANDROID_CERT_SHA256`, `CADENZA_APPLE_APP_ID` | for the phone apps | The same values as the API's: the web host serves `/.well-known/assetlinks.json` and `/.well-known/apple-app-site-association`, so links on `cadenza.mutex.solutions` open the apps. |
+| `CADENZA_TURNSTILE_SITE_KEY` | with Turnstile | The API's Turnstile site key: allows Turnstile's script and frame (`https://challenges.cloudflare.com`) in the page's security policy. Leave it unset when the API doesn't use Turnstile. |
 | `CADENZA_ADDR` | no | Where to listen; default `:8080`. |
 
 It sends the same security headers as the server sends with its built-in web app (Content-Security-Policy,
@@ -134,6 +136,17 @@ every variable. The ones the split shape depends on: `CADENZA_PUBLIC_URL` (the A
 `CADENZA_WEB_URL` (the web app's), `CADENZA_MODE=public`, `CADENZA_DATABASE`, the `CADENZA_S3_*` settings for
 R2, `CADENZA_SMTP_URL` and `CADENZA_SMTP_FROM`, `CADENZA_OWNER_EMAIL` (first-run setup), `CADENZA_METRICS_TOKEN`, `CADENZA_TRUSTED_PROXIES` (the ingress)
 and the legal links.
+
+**Cloudflare Turnstile (optional).** Set `CADENZA_TURNSTILE_SITE_KEY` (public: the ConfigMap) and
+`CADENZA_TURNSTILE_SECRET` (secret: `infra-k8s/cadenza`) on the API, and the same site key on the web app
+(`CADENZA_TURNSTILE_SITE_KEY` for `cadenza-web` or the Pages build, so its security policy allows Turnstile's
+script and frame; the app reads the key itself from `/v1/version`). The widget's allowed hostnames must include the
+web app's host (`cadenza.mutex.solutions`) and the API's (`cadenza-api.mutex.solutions`, for the script-free invite
+page); those two are the only widget hosts Cadenza accepts: another web origin (for example one added with
+`CADENZA_CORS_ORIGINS`) can't use the check. With both keys, the web app's public forms need Turnstile's check: asking for a sign-in code, owner setup,
+reporting content and accepting an invite. Signed-in calls, agents, the CLI, MCP and the phone app never do; the
+phone app's code requests get stricter limits instead (App Attest and Play Integrity are the planned follow-up). If
+Cloudflare can't be reached those forms are refused with "try again in a minute" (fail closed). Local mode ignores it.
 
 ## Files here
 

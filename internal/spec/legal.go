@@ -40,6 +40,8 @@ type ReportInput struct {
 	GoodFaith bool   `json:"good_faith,omitempty"` // believes in good faith the use is not authorised
 	Accurate  bool   `json:"accurate,omitempty"`   // the notice is accurate, under penalty of perjury, and they may act for the owner
 	Signature string `json:"signature,omitempty"`
+	// Turnstile is the human check's token, when Version.TurnstileSiteKey is set.
+	Turnstile string `json:"turnstile,omitempty"`
 }
 
 // ReportOutput is what the reporter gets back.

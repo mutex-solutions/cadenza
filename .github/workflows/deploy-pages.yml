@@ -57,6 +57,7 @@ jobs:
       # both together.
       CADENZA_API_URL: ${{ vars.CADENZA_API_URL || 'https://cadenza-api.mutex.solutions' }}
       CADENZA_FILES_URL: ${{ vars.CADENZA_FILES_URL || 'https://162c7048d981edcb11e3efdd137fbd25.r2.cloudflarestorage.com' }}
+      CADENZA_TURNSTILE_SITE_KEY: ${{ vars.CADENZA_TURNSTILE_SITE_KEY }}
       CADENZA_ANDROID_APP_ID: ${{ vars.CADENZA_ANDROID_APP_ID || 'dev.cadenza.app' }}
       CADENZA_APPLE_APP_ID: ${{ vars.CADENZA_APPLE_APP_ID || 'X7PS9SMPS6.dev.cadenza.app' }}
       CADENZA_ANDROID_CERT_SHA256: ${{ vars.CADENZA_ANDROID_CERT_SHA256 || '2F:F5:BC:37:64:CD:2D:51:E8:14:A1:FD:AD:4E:CD:AA:57:A6:54:36:DD:F2:5E:56:88:8E:0D:8E:68:2F:C8:DC' }}

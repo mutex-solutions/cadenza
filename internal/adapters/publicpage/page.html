@@ -35,6 +35,10 @@
 <form method="post" action="{{.Form.Action}}">
 <input type="hidden" name="token" value="{{.Form.Token}}">
 <input type="hidden" name="csrf" value="{{.Form.CSRF}}">
+{{- if .Form.TurnstileKey}}
+<div class="cf-turnstile" data-sitekey="{{.Form.TurnstileKey}}" data-action="{{.Form.TurnstileAction}}"></div>
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+{{- end}}
 <button type="submit">{{.Form.Button}}</button>
 </form>
 {{- end}}

@@ -45,7 +45,8 @@ func ReportToSpec(v legal.OperatorReport) spec.Report {
 
 // ReportInputFromSpec converts the contract's ReportInput to the use case's.
 func ReportInputFromSpec(v spec.ReportInput) legal.ReportInput {
-	return legal.ReportInput(v)
+	return legal.ReportInput{URL: v.URL, Reason: v.Reason, Name: v.Name, Email: v.Email, Details: v.Details,
+		GoodFaith: v.GoodFaith, Accurate: v.Accurate, Signature: v.Signature}
 }
 
 // ReportListToSpec converts the use case's ReportList to the contract's.

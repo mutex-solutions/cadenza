@@ -107,6 +107,14 @@ var EnvVars = []EnvVar{
 			"emailed to it on the page that asked (or opens its link in that browser) can become the owner. Any other address " +
 			"gets the same answer and no email. That owner has no password: it signs in with a code emailed to the address, " +
 			"or a passkey. Requires `CADENZA_SMTP_URL`. Once an owner exists it has no effect."},
+	{Name: "CADENZA_TURNSTILE_SITE_KEY", Shown: "empty: no Turnstile", Mode: InPublicMode, Group: GroupAccounts,
+		About: "Optional. The public site key of a Cloudflare Turnstile widget for the web app's host. With " +
+			"`CADENZA_TURNSTILE_SECRET`, the web app's public forms (asking for a sign-in code, owner setup, reporting " +
+			"content, accepting an invite) need Turnstile's check that a person sent them. Never the API's signed-in calls, " +
+			"agents, the CLI, MCP or the phone app, which has stricter limits instead. Off in Local mode. When Cloudflare " +
+			"can't be reached, those forms are refused with a retryable error."},
+	{Name: "CADENZA_TURNSTILE_SECRET", Shown: "empty: no Turnstile", Mode: InPublicMode, Group: GroupAccounts,
+		About: "Optional. The Turnstile widget's secret key; required with `CADENZA_TURNSTILE_SITE_KEY`."},
 	{Name: "CADENZA_QUOTA_ARTIFACTS", Default: "0", Shown: "`0`: no limit", Mode: InPublicMode, Group: GroupAccounts,
 		About: "The default number of artifacts per account. Admins can change it for one account."},
 	{Name: "CADENZA_QUOTA_MB", Default: "0", Shown: "`0`: no limit", Mode: InPublicMode, Group: GroupAccounts,

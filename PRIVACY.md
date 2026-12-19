@@ -1,6 +1,6 @@
 # Cadenza privacy policy
 
-Last updated: 2026-12-16
+Last updated: 2026-12-19
 
 Cadenza is self-hosted software. The Cadenza apps (the Android and iOS apps and the web app) connect only to the
 Cadenza server that **you** enter, which you or your organization run. If you use the hosted service at
@@ -49,13 +49,22 @@ self-hoster can turn the relay off or run their own.
 ## What the apps do not do
 
 - No analytics, advertising, tracking or crash reporting.
+- **Cloudflare Turnstile, only when a server turns it on.** A Public mode server whose operator sets
+  `CADENZA_TURNSTILE_SITE_KEY` and `CADENZA_TURNSTILE_SECRET` (the hosted service may) shows Cloudflare's Turnstile
+  check on a few web forms used without signing in: asking for a sign-in code, first-run setup, reporting content
+  and accepting an account invite. On those forms your browser loads Cloudflare's script from
+  `challenges.cloudflare.com`, which may collect browser signals to tell people from scripts, and the server sends
+  Cloudflare the check's token and your IP address to verify it. Nothing else, and never your work, goes to
+  Cloudflare. Without those settings, in Local mode, in the phone apps and anywhere you are signed in, Turnstile
+  is never loaded. See [Cloudflare's Turnstile privacy addendum](https://www.cloudflare.com/turnstile-privacy-policy/).
 - No location, microphone or contacts access.
 - No data is sold or shared with anyone other than your own server, the share hosts you publish or send to (see
   Publishing and sharing), and for notifications only the push services described above (which may include the
   Cadenza push relay if your server uses it).
 - A self-hosted server contacts other services only when configured or used: the default push relay (for
   configured official phone apps), the SMTP server its operator sets, the S3-compatible storage bucket it is
-  configured with, the browser push services for Web Push, and any share host you add or publish/send to (below).
+  configured with, the browser push services for Web Push, Cloudflare's Turnstile check when its operator turns it
+  on (above), and any share host you add or publish/send to (below).
   It does not connect to the hosted service unless you add it as a share host.
 - **LAN discovery** is on by default in Local mode (off in Public mode unless `CADENZA_DISCOVERY=on`): the
   server answers probes on the local network and announces only its host name, mode (local or public), private

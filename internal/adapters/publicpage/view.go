@@ -44,8 +44,10 @@ func reportLink(publicURL, path string) string {
 }
 
 // form is a one-button form posting an invite's secret and its CSRF token.
+// TurnstileKey, when set, adds Cloudflare Turnstile's check to it.
 type form struct {
-	Action, Token, CSRF, Button string
+	Action, Token, CSRF, Button   string
+	TurnstileKey, TurnstileAction string
 }
 
 // part is one attachment: an image, a file link, or a template's text.

@@ -29,6 +29,8 @@ export function CodeEntry(props: {
   ready?: boolean;
   onSubmit: (code: string) => Promise<void>;
   onResend: () => Promise<void>;
+  /** False while a new human check is still running: Resend waits for it, entering the code doesn't. */
+  resendReady?: boolean;
   onChangeEmail: () => void;
   children?: ReactNode;
 }) {
@@ -69,7 +71,12 @@ export function CodeEntry(props: {
         {submit.busy ? "Please wait…" : props.submitLabel}
       </button>
       <div className="row">
-        <button className="linkbtn small" type="button" disabled={left > 0 || resend.busy} onClick={() => void resend.run()}>
+        <button
+          className="linkbtn small"
+          type="button"
+          disabled={left > 0 || resend.busy || props.resendReady === false}
+          onClick={() => void resend.run()}
+        >
           {resendLabel(left)}
         </button>
         <span className="spacer" />

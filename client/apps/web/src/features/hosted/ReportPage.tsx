@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import type { Input, Output } from "@cadenza/app-transport";
 import { ErrorText, Logo, useAction } from "@cadenza/ui-web";
+import { useHumanCheck } from "../../app/humanCheck.tsx";
 import { useServices } from "../../app/services.tsx";
 import { Check, Field } from "./fields.tsx";
 
@@ -22,9 +23,14 @@ export default function ReportPage() {
   const [sent, setSent] = useState<Output<"report"> | null>(null);
   const set = (patch: Partial<Input<"report">>) => setForm((f) => ({ ...f, ...patch }));
   const copyright = form.reason === "copyright";
+  const human = useHumanCheck("report");
   const action = useAction(async () => {
     const body = copyright ? form : { ...form, good_faith: undefined, accurate: undefined, signature: undefined };
-    setSent(await client.call("report", { body }));
+    try {
+      setSent(await client.call("report", { body: { ...body, turnstile: human.token } }));
+    } finally {
+      human.reset();
+    }
   });
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -90,8 +96,9 @@ export default function ReportPage() {
             />
           </>
         )}
+        {human.widget}
         <ErrorText error={action.error} />
-        <button className="primary" type="submit" disabled={action.busy} style={{ width: "100%" }}>
+        <button className="primary" type="submit" disabled={action.busy || (human.needed && !human.token)} style={{ width: "100%" }}>
           {action.busy ? "Sending…" : "Send report"}
         </button>
       </form>

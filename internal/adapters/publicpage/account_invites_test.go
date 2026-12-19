@@ -24,6 +24,7 @@ type accountInvite struct {
 	body       string
 	csrf       string
 	csrfCookie []*http.Cookie
+	csp        string
 }
 
 func newAccountInvite(t *testing.T, role string) *accountInvite {
@@ -35,20 +36,35 @@ func newAccountInvite(t *testing.T, role string) *accountInvite {
 		t.Fatal(err)
 	}
 	c := &accountInvite{e: e, pages: newInvitePages(e), token: strings.TrimPrefix(out.Link, e.BaseURL+account.InvitePath)}
+	c.open(t)
+	return c
+}
+
+// open loads the invite page and keeps its body, CSRF value, cookies and
+// security policy.
+func (c *accountInvite) open(t *testing.T) {
+	t.Helper()
 	rec := httptest.NewRecorder()
-	c.pages.ServeHTTP(rec, httptest.NewRequest("GET", e.BaseURL+account.InvitePath+c.token, nil))
+	c.pages.ServeHTTP(rec, httptest.NewRequest("GET", c.e.BaseURL+account.InvitePath+c.token, nil))
 	csrf := csrfField.FindStringSubmatch(rec.Body.String())
 	if rec.Code != http.StatusOK || csrf == nil {
 		t.Fatalf("invite page %d: %s", rec.Code, rec.Body.String())
 	}
-	c.body, c.csrf, c.csrfCookie = rec.Body.String(), csrf[1], rec.Result().Cookies()
-	return c
+	c.body, c.csrf, c.csrfCookie, c.csp = rec.Body.String(), csrf[1], rec.Result().Cookies(), rec.Header().Get("Content-Security-Policy")
 }
 
 func (c *accountInvite) post(origin, csrf string) *httptest.ResponseRecorder {
+	return c.postWith(origin, csrf, "")
+}
+
+// postWith posts the invite form with a Turnstile token ("" for none).
+func (c *accountInvite) postWith(origin, csrf, turnstile string) *httptest.ResponseRecorder {
 	form := url.Values{"token": {c.token}}
 	if csrf != "" {
 		form.Set("csrf", csrf)
+	}
+	if turnstile != "" {
+		form.Set("cf-turnstile-response", turnstile)
 	}
 	r := httptest.NewRequest("POST", c.e.BaseURL+"/invite/accept", strings.NewReader(form.Encode()))
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
