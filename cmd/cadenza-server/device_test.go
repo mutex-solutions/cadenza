@@ -46,13 +46,13 @@ func TestDeviceApprovedFromTheConsole(t *testing.T) {
 	var req spec.DeviceRequestOutput
 	phone.call(t, "POST", "/v1/trusted-devices/requests", spec.DeviceRequestInput{Name: "Pixel 9"}, &req)
 
-	if err := runDevice(cfg, []string{"approve"}); err == nil || !strings.Contains(err.Error(), "usage") {
+	if err := runDevice(cfg, []string{"approve"}, io.Discard); err == nil || !strings.Contains(err.Error(), "usage") {
 		t.Fatalf("approve without a code: %v", err)
 	}
-	if err := runDevice(cfg, []string{"list"}); err != nil {
+	if err := runDevice(cfg, []string{"list"}, io.Discard); err != nil {
 		t.Fatal(err)
 	}
-	if err := runDevice(cfg, []string{"approve", req.Code}); err != nil {
+	if err := runDevice(cfg, []string{"approve", req.Code}, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	var poll spec.DevicePollOutput
@@ -63,7 +63,7 @@ func TestDeviceApprovedFromTheConsole(t *testing.T) {
 	}
 	phone.cookie = session
 	phone.call(t, "GET", "/v1/me", nil, nil)
-	if err := runDevice(cfg, []string{"deny", req.Code}); err == nil {
+	if err := runDevice(cfg, []string{"deny", req.Code}, io.Discard); err == nil {
 		t.Fatal("denying an approved code must fail")
 	}
 }
@@ -80,12 +80,29 @@ func TestDeviceCommandAsksTheServer(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := app.Config{Mode: spec.ModePublic, DataDir: dir, Addr: strings.TrimPrefix(srv.URL, "http://")}
-	if err := runDevice(cfg, []string{"list"}); err == nil || !strings.Contains(err.Error(), "Local mode") {
+	if err := runDevice(cfg, []string{"list"}, io.Discard); err == nil || !strings.Contains(err.Error(), "Local mode") {
 		t.Fatalf("the server's refusal is reported: %v", err)
 	}
 	cfg = app.Config{Mode: spec.ModeLocal, DataDir: t.TempDir()}
-	if err := runDevice(cfg, []string{"list"}); err == nil || !strings.Contains(err.Error(), "console key") {
+	if err := runDevice(cfg, []string{"list"}, io.Discard); err == nil || !strings.Contains(err.Error(), "console key") {
 		t.Fatalf("no key: %v", err)
+	}
+}
+
+// Help works anywhere in the command and needs neither a running server nor
+// its console key.
+func TestDeviceHelp(t *testing.T) {
+	cfg := app.Config{Mode: spec.ModeLocal, DataDir: t.TempDir()}
+	for _, args := range [][]string{{"--help"}, {"-h"}, {"help"}, {"approve", "--help"}, {"deny", "-h"}} {
+		var out bytes.Buffer
+		if err := runDevice(cfg, args, &out); err != nil {
+			t.Fatalf("%v: %v", args, err)
+		}
+		for _, want := range []string{"approve <code>", "CADENZA_DATA_DIR", "CADENZA_ADDR"} {
+			if !strings.Contains(out.String(), want) {
+				t.Errorf("%v: help lacks %q:\n%s", args, want, out.String())
+			}
+		}
 	}
 }
 

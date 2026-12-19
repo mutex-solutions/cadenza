@@ -28,7 +28,8 @@ Usage:
   cadenza-server owner reset-password    set the owner password (reads it from stdin)
   cadenza-server device list | approve <code> | deny <code>
                                          Local mode: list, approve or deny phones and browsers
-                                         asking to connect (run on the server, while it serves)
+                                         asking to connect (run on the server, while it serves, with
+                                         its CADENZA_DATA_DIR and CADENZA_ADDR; see device --help)
   cadenza-server export <artifact-id> <file.cadenza> [--name <sender>]
                                          save an artifact as a signed .cadenza file; whoever receives it can pass it on
   cadenza-server open <file.cadenza> [--accept]
@@ -77,7 +78,7 @@ func run(args []string) error {
 	case "restore":
 		return runRestore(cfg, args[1:])
 	case "device":
-		return runDevice(cfg, args[1:])
+		return runDevice(cfg, args[1:], os.Stdout)
 	case "export":
 		return runExport(cfg, args[1:])
 	case "open":
