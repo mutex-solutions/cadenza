@@ -6,10 +6,10 @@ import { startServer, type RunningServer } from "./server.ts";
 import { startSmtpSink, type SmtpSink } from "./smtp-sink.ts";
 
 /** Your handle on the Public-mode people server. */
-export const ownerHandle = "you";
+const ownerHandle = "you";
 
 /** The mock's people (design/app-web.html): who sends you things. */
-export const people = {
+const people = {
   mai: { name: "Mai Tran", email: "mai@acme.dev" },
   alex: { name: "Alex Le", email: "alex@acme.dev" },
 } as const;
