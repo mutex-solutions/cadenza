@@ -102,9 +102,10 @@ func assemble(p parts) *Server {
 	s := &Server{cfg: cfg, log: log, db: p.DB, store: p.DB.Store, bus: p.Bus, notify: svc.Notify, signinSvc: svc.Signin,
 		accounts: svc.Accounts, legal: svc.Legal, api: api, library: svc.Library, fileShare: svc.FileShare, sharing: svc.Sharing,
 		discovery: p.Discovery, writerLost: p.DB.Lost}
+	local := func() bool { return !svc.Accounts.Public() }
 	mux := http.NewServeMux()
-	mux.Handle("/v1/", api)
-	mux.Handle("/mcp", p.MCP)
+	mux.Handle("/v1/", requestBase(api, local, cfg.TrustedProxies))
+	mux.Handle("/mcp", requestBase(p.MCP, local, cfg.TrustedProxies))
 	mux.HandleFunc("GET "+access.SSOCallbackPath, api.SSOCallback)
 	if blobs.Handler != nil {
 		mux.Handle(diskblob.PathPrefix, blobs.Handler)
@@ -120,7 +121,7 @@ func assemble(p parts) *Server {
 		mux.Handle("/", webapp.Handler())
 	}
 	site := takedowns(s.legal, cfg.Hosted.WebURL, s.crossOrigin(mux))
-	h := checkHost(cfg.Hosts(), localOnly(s.secure(site), func() bool { return !svc.Accounts.Public() }))
+	h := checkHost(cfg.Hosts(), localOnly(s.secure(site), local))
 	s.announceSetup(svc.Access, svc.Signin)
 	s.handler = observe.Handler(h, log, requests, "GET /healthz", "GET /metrics")
 	return s

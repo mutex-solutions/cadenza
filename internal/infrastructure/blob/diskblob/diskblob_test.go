@@ -387,7 +387,7 @@ func TestMaxBytes(t *testing.T) {
 	// A link signed for more than the limit (e.g. by an older config) is refused.
 	big := []byte("123456789")
 	l := link{method: http.MethodPut, sha: shaHex(big), exp: testStart.Unix() + 60, typ: media.TypePDF, size: 9, upload: "u_max"}
-	resp, _ := do(t, http.MethodPut, e.store.url(l), big, map[string]string{"Content-Type": media.TypePDF})
+	resp, _ := do(t, http.MethodPut, e.store.url(context.Background(), l), big, map[string]string{"Content-Type": media.TypePDF})
 	if resp.StatusCode != http.StatusRequestEntityTooLarge {
 		t.Errorf("over limit = %d", resp.StatusCode)
 	}

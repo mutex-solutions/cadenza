@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/mutex-solutions/cadenza/internal/pkg/linkbase"
 	"github.com/mutex-solutions/cadenza/internal/pkg/privatesource"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
@@ -107,6 +108,29 @@ func localOnly(next http.Handler, local func() bool) http.Handler {
 			return
 		}
 		next.ServeHTTP(w, r)
+	})
+}
+
+// requestBase points the file links a request gets at the address its
+// client used, while local() says the server is in Local mode: a phone or
+// browser that reached it by a LAN or Tailscale address can follow them,
+// and the web app loads them as 'self'. In Public mode links keep
+// CADENZA_PUBLIC_URL (and object storage signs its own). The address is
+// the Host header, already limited by checkHost, or a trusted proxy's
+// X-Forwarded-Host; the links go back only to the client that sent it.
+func requestBase(next http.Handler, local func() bool, trusted []netip.Prefix) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		base := ""
+		if local() {
+			base = linkbase.FromRequest(r, trusted)
+		}
+		if base == "" {
+			next.ServeHTTP(w, r)
+			return
+		}
+		inner := r.WithContext(linkbase.With(r.Context(), base))
+		next.ServeHTTP(w, inner)
+		r.Pattern = inner.Pattern // the route the API matched, for the request log and metrics
 	})
 }
 
