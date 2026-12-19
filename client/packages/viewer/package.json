@@ -22,12 +22,14 @@
   "dependencies": {
     "@cadenza/app-state": "workspace:*",
     "@cadenza/app-transport": "workspace:*",
+    "d3-dsv": "3.0.1",
     "mermaid": "12.2.0",
     "vega": "6.4.0",
     "vega-embed": "7.4.0",
     "vega-lite": "6.5.0"
   },
   "devDependencies": {
+    "@types/d3-dsv": "3.0.7",
     "esbuild": "0.28.2",
     "happy-dom": "21.0.4",
     "typescript": "7.0.2",

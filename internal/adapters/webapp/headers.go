@@ -6,13 +6,15 @@ import "net/http"
 // served: inside the server or on its own origin (the cadenza-web image).
 // sources are the other origins the app loads from and calls: object
 // storage, and in split mode the API. Agent webpages run only inside
-// sandboxed frames.
+// sandboxed frames. script-src has no 'unsafe-eval': charts run vega's
+// expression interpreter (no generated code), as they must in the phone's
+// WebView, and agent webpages get no eval from their own frame policy.
 func ContentSecurityPolicy(sources []string) string {
 	extra := ""
 	for _, s := range sources {
 		extra += " " + s
 	}
-	return "default-src 'self'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; " +
+	return "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
 		"img-src 'self' data: blob:" + extra + "; media-src 'self' blob:" + extra + "; connect-src 'self'" + extra + "; " +
 		"frame-src 'self' blob: data:; worker-src 'self' blob:; font-src 'self' data:; object-src 'none'; base-uri 'none'; " +
 		"frame-ancestors 'none'; form-action 'self'"
