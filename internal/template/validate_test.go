@@ -74,7 +74,7 @@ func TestValidateTopLevelProblems(t *testing.T) {
 		{"unknown slot", `{"summary": "a", "title": "x"}`, []string{`template "demo" has no slot "title"`, "use one of: summary, after, shots, page, cmp, clip, any"}},
 		{"missing required", `{}`, []string{`slot "summary" is required`, `add "summary": "Some **markdown**"`}},
 		{"null required", `{"summary": null}`, []string{`slot "summary" is required`}},
-		{"too big", `{"summary": "` + strings.Repeat("a", MaxDataBytes) + `"}`, []string{"the limit is 256.0 KB", "move large content into a file"}},
+		{"too big", `{"summary": "` + strings.Repeat("a", MaxDataBytes) + `"}`, []string{"the limit is 256 KB", "move large content into a file"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

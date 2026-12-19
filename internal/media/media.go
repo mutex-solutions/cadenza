@@ -107,7 +107,7 @@ func (f FileRef) Validate() error {
 			WithFix("use %s, %s, %s, %s or %s", TypeWebP, TypeMP4, TypeHTML, TypePDF, TypeOctetStream)
 	}
 	if limit := MaxBytes(f.Type); f.Size > limit {
-		return kernel.Invalid("file %q is %s; the limit for %s is %s", f.Name, HumanSize(f.Size), KindOf(f.Type), HumanSize(limit))
+		return kernel.Invalid("file %q %s", f.Name, OverLimit(f.Size, limit, KindOf(f.Type)))
 	}
 	if err := ValidName(f.Name); err != nil {
 		return err
@@ -146,14 +146,31 @@ func ValidName(name string) error {
 // means the same file is stored once.
 func ObjectKey(sha256 string) string { return "sha256/" + sha256 }
 
-// HumanSize formats a byte count as e.g. "12.5 MB".
+// OverLimit says how a size passes a limit, for messages such as `file "a.mp4"
+// is 31.2 MB, over the 25 MB limit for videos`; a size that rounds to the
+// limit is "just over" it.
+func OverLimit(size, limit int64, kind Kind) string {
+	what := map[Kind]string{KindVideo: "videos", KindWebpage: "web pages", KindDocument: "PDFs", KindImage: "images"}[kind]
+	if what == "" {
+		what = "files"
+	}
+	if HumanSize(size) == HumanSize(limit) {
+		return fmt.Sprintf("is just over the %s limit for %s", HumanSize(limit), what)
+	}
+	return fmt.Sprintf("is %s, over the %s limit for %s", HumanSize(size), HumanSize(limit), what)
+}
+
+// HumanSize is a size for people: "25 MB", "1.5 KB", "12 B".
 func HumanSize(n int64) string {
 	switch {
 	case n >= MB:
-		return fmt.Sprintf("%.1f MB", float64(n)/MB)
+		return trimZero(fmt.Sprintf("%.1f", float64(n)/MB)) + " MB"
 	case n >= 1<<10:
-		return fmt.Sprintf("%.1f KB", float64(n)/(1<<10))
+		return trimZero(fmt.Sprintf("%.1f", float64(n)/(1<<10))) + " KB"
 	default:
 		return fmt.Sprintf("%d B", n)
 	}
 }
+
+// trimZero drops a ".0" ending: "25.0" is "25".
+func trimZero(s string) string { return strings.TrimSuffix(s, ".0") }

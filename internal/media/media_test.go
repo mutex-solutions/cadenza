@@ -59,7 +59,7 @@ func TestKindsAndLimits(t *testing.T) {
 	if ObjectKey(sha) != "sha256/"+sha {
 		t.Fatal("ObjectKey wrong")
 	}
-	if HumanSize(512) != "512 B" || HumanSize(2048) != "2.0 KB" || HumanSize(3*MB) != "3.0 MB" {
+	if HumanSize(512) != "512 B" || HumanSize(2048) != "2 KB" || HumanSize(3*MB) != "3 MB" {
 		t.Fatal("HumanSize wrong")
 	}
 }
@@ -90,6 +90,21 @@ func TestDetect(t *testing.T) {
 	for _, c := range cases {
 		if got := Detect(c.name, c.head); got != c.want {
 			t.Errorf("Detect(%q) = %s, want %s", c.name, got, c.want)
+		}
+	}
+}
+
+// Size-limit messages never read "is 25 MB; the limit is 25 MB" (QA S-14).
+func TestOverLimit(t *testing.T) {
+	cases := map[string]string{
+		OverLimit(25*MB+1, 25*MB, KindOther):         "is just over the 25 MB limit for files",
+		OverLimit(31*MB+MB/5, 25*MB, KindVideo):      "is 31.2 MB, over the 25 MB limit for videos",
+		OverLimit(3*MB, 2*MB, KindWebpage):           "is 3 MB, over the 2 MB limit for web pages",
+		HumanSize(1536) + " / " + HumanSize(256<<10): "1.5 KB / 256 KB",
+	}
+	for got, want := range cases {
+		if got != want {
+			t.Errorf("got %q, want %q", got, want)
 		}
 	}
 }

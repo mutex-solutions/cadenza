@@ -1,7 +1,7 @@
 {
   "name": "ui-change",
   "use_for": "Any visible UI change: show before and after.",
-  "guide": "Use this for any change a person can see on screen.\n\n- **summary**: one or two sentences on what changed and why. Lead with the effect, not the code.\n- **before** / **after**: screenshots of the same screen at the same size, so the slider lines up. PNG is fine; the CLI converts to WebP.\n- **demo**: a short recording (under 30 s) when the change involves motion or several steps.\n- **changes**: one bullet per visible change.\n- **risks**: anything that could look or behave worse, e.g. small screens or dark mode.\n\nTips: crop to the part that changed; take both shots with the same data so only your change differs.",
+  "guide": "Use this for any change a person can see on screen.\n\n- **summary**: one or two sentences on what changed and why. Lead with the effect, not the code.\n- **before** / **after**: screenshots of the same screen at the same size, so the slider lines up. PNG is fine; the CLI converts to WebP.\n- **metrics**: numbers the change moved (load time, clicks, size), each with its unit and before → after.\n- **diff**: the important part of the code change, when the reviewer should see it.\n- **demo**: a short recording (under 30 s) when the change involves motion or several steps.\n- **changes**: one bullet per visible change.\n- **risks**: anything that could look or behave worse, e.g. small screens or dark mode.\n\nTips: crop to the part that changed; take both shots with the same data so only your change differs.",
   "slots": [
     {
       "name": "summary",
@@ -22,6 +22,18 @@
       "block": "image",
       "label": "After",
       "hint": "Screenshot after the change, same size as before"
+    },
+    {
+      "name": "metrics",
+      "block": "metrics",
+      "label": "Metrics",
+      "hint": "Numbers the change moved, with units and whether each got better or worse"
+    },
+    {
+      "name": "diff",
+      "block": "diff",
+      "label": "Diff",
+      "hint": "The important part of the code change"
     },
     {
       "name": "demo",
@@ -49,6 +61,25 @@
     },
     "after": {
       "file": "./shots/checkout-after.png"
+    },
+    "metrics": [
+      {
+        "label": "Checkout steps",
+        "before": 3,
+        "value": 2,
+        "good": "down"
+      },
+      {
+        "label": "Time to pay",
+        "before": 41,
+        "value": 28,
+        "unit": "s",
+        "good": "down"
+      }
+    ],
+    "diff": {
+      "filename": "web/src/checkout/Total.tsx",
+      "diff": "--- a/web/src/checkout/Total.tsx\n+++ b/web/src/checkout/Total.tsx\n@@ -12,3 +12,4 @@\n   <Row label=\"Total\" value={total} />\n+  <PromoField onApply={applyPromo} />\n </Summary>\n"
     },
     "demo": {
       "file": "./shots/checkout.mp4"

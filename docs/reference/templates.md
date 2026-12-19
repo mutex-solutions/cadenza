@@ -40,6 +40,8 @@ Any visible UI change: show before and after.
 | `summary` | `text` | yes | What changed and why, in 1-2 sentences |
 | `before` | `image` | no | Screenshot before the change |
 | `after` | `image` | no | Screenshot after the change, same size as before |
+| `metrics` | `metrics` | no | Numbers the change moved, with units and whether each got better or worse |
+| `diff` | `diff` | no | The important part of the code change |
 | `demo` | `video` | no | Short recording of the change in use |
 | `changes` | `list` | no | One bullet per visible change |
 | `risks` | `list` | no | What could look or work worse |
@@ -54,6 +56,25 @@ Example `--data`:
   },
   "after": {
     "file": "./shots/checkout-after.png"
+  },
+  "metrics": [
+    {
+      "label": "Checkout steps",
+      "before": 3,
+      "value": 2,
+      "good": "down"
+    },
+    {
+      "label": "Time to pay",
+      "before": 41,
+      "value": 28,
+      "unit": "s",
+      "good": "down"
+    }
+  ],
+  "diff": {
+    "filename": "web/src/checkout/Total.tsx",
+    "diff": "--- a/web/src/checkout/Total.tsx\n+++ b/web/src/checkout/Total.tsx\n@@ -12,3 +12,4 @@\n   <Row label=\"Total\" value={total} />\n+  <PromoField onApply={applyPromo} />\n </Summary>\n"
   },
   "demo": {
     "file": "./shots/checkout.mp4"

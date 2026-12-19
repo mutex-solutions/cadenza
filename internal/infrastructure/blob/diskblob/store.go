@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
@@ -74,6 +75,7 @@ func New(cfg Config) (*Store, error) {
 			return nil, e
 		}
 	}
+	dropStaleTemp(filepath.Join(dir, "tmp"), cfg.Clock.Now())
 	return &Store{
 		dir:      dir,
 		baseURL:  base,
@@ -81,6 +83,30 @@ func New(cfg Config) (*Store, error) {
 		maxBytes: cfg.MaxBytes,
 		clock:    cfg.Clock,
 	}, nil
+}
+
+// staleTemp is how old an unfinished upload's temp file must be before
+// start-up removes it: older than any upload still running (QA S-11).
+const staleTemp = time.Hour
+
+// dropStaleTemp removes the temp files uploads and health checks left when
+// the server stopped mid-write. Files younger than staleTemp stay, in case
+// another process on the folder is writing them; failures are ignored, as
+// the next start tries again.
+func dropStaleTemp(tmp string, now time.Time) {
+	entries, err := os.ReadDir(tmp)
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		name := e.Name()
+		if e.IsDir() || (!strings.HasPrefix(name, "put-") && !strings.HasPrefix(name, "health-")) {
+			continue
+		}
+		if info, err := e.Info(); err == nil && now.Sub(info.ModTime()) > staleTemp {
+			_ = os.Remove(filepath.Join(tmp, name))
+		}
+	}
 }
 
 // Stat reports whether the file is on disk and its size.

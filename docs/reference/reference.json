@@ -373,10 +373,15 @@
     },
     {
       "name": "mcp",
-      "usage": "mcp",
-      "summary": "Serve the Cadenza tools over MCP on stdin/stdout, for agents that prefer MCP.",
+      "usage": "mcp [--remote]",
+      "summary": "Serve the Cadenza tools over MCP on stdin/stdout, for agents that prefer MCP. --remote prints instead what a client that can't run commands needs for the server's /mcp: its URL and this agent session's key as a Bearer header. The key is a password: paste it only into that client's settings.",
       "agent": false,
-      "flags": [],
+      "flags": [
+        {
+          "name": "remote",
+          "value": false
+        }
+      ],
       "exits": []
     },
     {
@@ -2673,7 +2678,7 @@
         "shown_default": "empty: no email",
         "mode": "Public",
         "group": "Accounts and email",
-        "description": "The mail server for sign-in codes, email checks and invites: an `smtp://` URL (STARTTLS, port 587) or an `smtps://` URL (TLS, port 465), with the user and password."
+        "description": "The mail server for sign-in codes, email checks and invites: an `smtp://` URL (STARTTLS, port 587) or an `smtps://` URL (TLS, port 465), with the user and password. A relay on another computer must offer STARTTLS (or use `smtps://`): plain unencrypted `smtp://` works only to a relay on this computer, and otherwise no email goes out (the log, `/healthz` and the admin status say email is failing)."
       },
       {
         "name": "CADENZA_SMTP_FROM",
@@ -2986,6 +2991,16 @@
         {
           "name": "after",
           "block": "image",
+          "required": false
+        },
+        {
+          "name": "metrics",
+          "block": "metrics",
+          "required": false
+        },
+        {
+          "name": "diff",
+          "block": "diff",
           "required": false
         },
         {

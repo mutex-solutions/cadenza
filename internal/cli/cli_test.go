@@ -513,3 +513,19 @@ func TestHelpAndVersion(t *testing.T) {
 		t.Fatal("version")
 	}
 }
+
+// `mcp --remote` prints the server's /mcp address and a working session key
+// for clients that can't run commands (QA D-5).
+func TestMCPRemotePrintsTheKey(t *testing.T) {
+	w := newWorld(t)
+	w.login()
+	m := w.mustRun("mcp", "--remote")
+	headers, _ := m["headers"].(map[string]any)
+	auth, _ := headers["Authorization"].(string)
+	if m["url"] != w.srv.URL+"/mcp" || !strings.HasPrefix(auth, "Bearer ") {
+		t.Fatalf("mcp --remote: %v", m)
+	}
+	if p, err := w.Access.Authenticate(context.Background(), strings.TrimPrefix(auth, "Bearer ")); err != nil || p.SessionID == "" {
+		t.Fatalf("the printed key: %+v %v", p, err)
+	}
+}

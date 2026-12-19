@@ -5,10 +5,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"regexp"
+	"strings"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
@@ -175,7 +178,11 @@ func Register(s *mcp.Server, b Backend, remote bool) {
 		}
 		return e.Summary + extra
 	}
+	s.AddReceivingMiddleware(readableArgumentErrors)
 	add(s, "post", desc("post", " Pass a template with data, or files."), func(ctx context.Context, in ShowArgs) (any, error) {
+		if err := in.check(); err != nil {
+			return nil, err
+		}
 		in.Title, in.Summary, in.NotifyTitle = media.Redact(in.Title), media.Redact(in.Summary), media.Redact(in.NotifyTitle)
 		return b.Show(ctx, in)
 	})
@@ -200,6 +207,9 @@ func Register(s *mcp.Server, b Backend, remote bool) {
 	add(s, "list", desc("artifacts", ""), func(ctx context.Context, _ Empty) (any, error) { return b.List(ctx) })
 	add(s, "open", desc("artifact", " If you can't yet: "+desc("artifact-request", " Status waiting: call open again later.")),
 		func(ctx context.Context, in OpenArgs) (any, error) {
+			if strings.TrimSpace(in.Artifact) == "" {
+				return nil, kernel.Invalid("artifact is required").WithFix(`pass "artifact": the id from list, or its title`)
+			}
 			in.Reason = media.Redact(in.Reason)
 			return b.Open(ctx, in)
 		})
@@ -240,6 +250,54 @@ func Result(v any, err error) *mcp.CallToolResult {
 		return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: merr.Error()}}}
 	}
 	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: string(b)}}}
+}
+
+// check refuses a post the CLI would refuse, naming the tool's arguments
+// rather than the CLI's flags (QA S-17).
+func (a ShowArgs) check() error {
+	switch {
+	case strings.TrimSpace(a.Title) == "" && a.ThreadID == "":
+		return kernel.Invalid("title is required").WithFix(`pass "title": "what this is"`)
+	case a.Data != nil && a.Template == "":
+		return kernel.Invalid("data needs a template").WithFix(`pass "template": a name from the templates tool`)
+	case a.Template != "" && a.Data == nil:
+		return kernel.Invalid("template needs data").WithFix(`pass "data": {"slot": …}; see the templates tool with that name`)
+	case a.Template == "" && len(a.Files) == 0 && len(a.FileRefs) == 0:
+		return kernel.Invalid("nothing to post").WithFix(`pass "template" with "data", or files`)
+	}
+	return nil
+}
+
+// argumentProblem matches the SDK's schema errors: unexpected and missing
+// properties.
+var argumentProblem = regexp.MustCompile(`(unexpected additional properties|missing properties):? \[([^\]]*)\]`)
+
+// readableArgumentErrors rewrites the SDK's raw schema errors for tool
+// arguments ("validating root: unexpected additional properties") into
+// what an agent can act on: which argument is unknown or missing.
+func readableArgumentErrors(next mcp.MethodHandler) mcp.MethodHandler {
+	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+		res, err := next(ctx, method, req)
+		r, ok := res.(*mcp.CallToolResult)
+		if err != nil || !ok || !r.IsError || len(r.Content) != 1 {
+			return res, err
+		}
+		t, ok := r.Content[0].(*mcp.TextContent)
+		if !ok || !strings.HasPrefix(t.Text, `validating "arguments"`) {
+			return res, err
+		}
+		msg := "these arguments don't fit this tool; see its input schema in tools/list"
+		if m := argumentProblem.FindStringSubmatch(t.Text); m != nil {
+			names := strings.ReplaceAll(m[2], `"`, "")
+			if strings.HasPrefix(m[1], "unexpected") {
+				msg = "unknown argument " + names + "; see this tool's input schema in tools/list"
+			} else {
+				msg = "missing argument " + names
+			}
+		}
+		t.Text = msg
+		return r, nil
+	}
 }
 
 // RetryID derives a retry id from a call's arguments, so a repeated identical

@@ -48,7 +48,7 @@ func TestBuiltinUIChangeSlots(t *testing.T) {
 	for _, s := range d.Slots {
 		got = append(got, s.Name+":"+string(s.Block))
 	}
-	want := []string{"summary:text", "before:image", "after:image", "demo:video", "changes:list", "risks:list"}
+	want := []string{"summary:text", "before:image", "after:image", "metrics:metrics", "diff:diff", "demo:video", "changes:list", "risks:list"}
 	if !slices.Equal(got, want) || !d.Slots[0].Required {
 		t.Fatalf("slots = %v", got)
 	}
@@ -93,4 +93,32 @@ func TestBuiltinMatchesFile(t *testing.T) {
 	if _, has := m["version"]; has {
 		t.Fatal("built-in files must not set version")
 	}
+}
+
+// ui-change's metrics and diff are optional and checked like the blocks of
+// perf-compare and code-change (mock a1).
+func TestUIChangeMetricsAndDiff(t *testing.T) {
+	d, _ := Builtin("ui-change")
+	ok := map[string]any{"summary": "s", "metrics": []any{map[string]any{"label": "Steps", "before": 3, "value": 2, "good": "down"}},
+		"diff": map[string]any{"filename": "a.go", "diff": "--- a/a.go\n+++ b/a.go\n@@ -1 +1 @@\n-a\n+b\n"}}
+	if _, err := d.Validate(mustJSON(t, ok), Local); err != nil {
+		t.Fatalf("valid metrics and diff: %v", err)
+	}
+	if _, err := d.Validate(mustJSON(t, map[string]any{"summary": "s"}), Local); err != nil {
+		t.Fatalf("both are optional: %v", err)
+	}
+	for name, bad := range map[string]any{"metrics": "fast", "diff": 42} {
+		if _, err := d.Validate(mustJSON(t, map[string]any{"summary": "s", name: bad}), Local); err == nil {
+			t.Errorf("a bad %s was accepted", name)
+		}
+	}
+}
+
+func mustJSON(t *testing.T, v any) json.RawMessage {
+	t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
 }

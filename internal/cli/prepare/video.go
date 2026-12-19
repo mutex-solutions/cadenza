@@ -182,7 +182,7 @@ func checkMP4(path string, size int64, opts Options) (p *Prepared, why string, e
 		return nil, fmt.Sprintf("is %d pixels tall", info.height), nil
 	}
 	if size > lim.VideoBytes {
-		return nil, "", tooBig(path, size, lim.VideoBytes,
+		return nil, "", tooBig(path, size, lim.VideoBytes, media.KindVideo,
 			"keep a shorter part, e.g. "+strings.Replace(ffmpegFix(path, convertedName(path)), "-crf 23", "-crf 28 -t 120", 1))
 	}
 
