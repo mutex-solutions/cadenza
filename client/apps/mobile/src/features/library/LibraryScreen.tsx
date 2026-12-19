@@ -1,5 +1,5 @@
-import { useCallback, useMemo, useRef, useState } from "react";
-import { FlatList, RefreshControl, StyleSheet, View } from "react-native";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { FlatList, LayoutAnimation, RefreshControl, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
 import type { LibraryFilter, LibraryRow } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
@@ -64,6 +64,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
   const [offset, setOffset] = useState(0);
   const ids = useMemo(() => view.rows.flatMap((r) => (r.kind === "item" ? [r.item.id] : [])), [view.rows]);
   const fresh = useNewItems(ids, offset);
+  useEaseIn(ids);
   const [managed, setManaged] = useState<Managed | null>(null);
   const [shareOpen, setShareOpen] = useState<{ sourceId: string; item: SharedItem; sourceName: string } | null>(null);
 
@@ -229,3 +230,16 @@ const styles = StyleSheet.create({
   shareHead: { flexDirection: "row", alignItems: "center", gap: 8, paddingTop: 22, paddingBottom: 10, paddingHorizontal: 16 },
   shareTitle: { fontFamily: MONO, fontSize: 16, lineHeight: 22, fontWeight: "500" },
 });
+
+/**
+ * New rows ease in where they belong instead of the list jumping (the mock's
+ * `.row.enter`): the next layout change animates when rows arrive.
+ * @internal Exported for its tests.
+ */
+export function useEaseIn(ids: readonly string[]): void {
+  const seen = useRef<number | null>(null);
+  useEffect(() => {
+    if (seen.current !== null && ids.length > seen.current) LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    seen.current = ids.length;
+  }, [ids]);
+}
