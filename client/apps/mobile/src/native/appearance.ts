@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { reloadAppAsync } from "expo";
 import { DEFAULT_LOOK, readLookPrefs, type LookPrefs } from "../lib/palette";
 import type { Appearance } from "../theme";
 import { STORE_KEYS } from "../lib/storeKeys";
@@ -26,7 +27,11 @@ export function useAppearance(): [Appearance, (a: Appearance) => void] {
   return [value, set];
 }
 
-/** The chosen Style and colour scheme, kept on this phone; setting part of it keeps the rest. */
+/**
+ * The chosen Style, colour scheme and font pair, kept on this phone; setting
+ * part of it keeps the rest. A new font pair restarts the app, since every
+ * style sheet takes its fonts as the app starts.
+ */
 export function useLook(): [LookPrefs, (l: Partial<LookPrefs>) => void] {
   const [value, setValue] = useState<LookPrefs>(DEFAULT_LOOK);
   useEffect(() => {
@@ -38,7 +43,11 @@ export function useLook(): [LookPrefs, (l: Partial<LookPrefs>) => void] {
   const set = useCallback((l: Partial<LookPrefs>) => {
     setValue((was) => {
       const next = { ...was, ...l };
-      void secureStore.setItemAsync(STORE_KEYS.look, JSON.stringify(next)).catch(() => undefined);
+      const restart = next.font !== was.font;
+      void secureStore
+        .setItemAsync(STORE_KEYS.look, JSON.stringify(next))
+        .then(() => (restart ? reloadAppAsync("font pair") : undefined))
+        .catch(() => undefined);
       return next;
     });
   }, []);

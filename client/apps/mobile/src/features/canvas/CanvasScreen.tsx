@@ -1,0 +1,325 @@
+import { useRef, useState, type ComponentRef } from "react";
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { markdownBlocks, prefixLine, uploadProblem, wrapSelection, type Edit, type MdBlock, type Span } from "@cadenza/app-state";
+import { uploadFiles, type UploadItem } from "@cadenza/app-transport";
+import { useShell } from "../../app/shell";
+import { errorText, useApp } from "../../context";
+import { pickFiles, readFiles } from "../../native/files";
+import { pickPhotos } from "../../native/photos";
+import { MONO, SANS, useTheme } from "../../theme";
+import { Icon } from "../../ui/Icon";
+import { LinkButton } from "../../ui/LinkButton";
+import { Note } from "../../ui/Note";
+import { Segmented } from "../../ui/Segmented";
+import { useCanvasDraft } from "./useCanvasDraft";
+
+type Mode = "write" | "preview";
+const MODES = [
+  { value: "write", label: "Write" },
+  { value: "preview", label: "Preview" },
+] as const;
+
+/** The toolbar's Markdown buttons (the mock's `.edbar`): what each puts around the selection or at the line's start. */
+const TOOLS: { label: string; mark: string; edit: (e: Edit) => Edit }[] = [
+  { label: "Heading", mark: "H", edit: (e) => prefixLine(e, "## ") },
+  { label: "Bold", mark: "B", edit: (e) => wrapSelection(e, "**", "**", "bold") },
+  { label: "Italic", mark: "I", edit: (e) => wrapSelection(e, "_", "_", "italic") },
+  { label: "List", mark: "•", edit: (e) => prefixLine(e, "- ") },
+  { label: "Quote", mark: "❝", edit: (e) => prefixLine(e, "> ") },
+  { label: "Code", mark: "</>", edit: (e) => wrapSelection(e, "`", "`", "code") },
+];
+
+/**
+ * New canvas (the mock's canvas editor): a title, Markdown with Write and
+ * Preview, a toolbar for headings, lists and files, and a private draft
+ * saved as you type. Publish makes it version 1 and opens it.
+ */
+export function CanvasScreen() {
+  const { colors } = useTheme();
+  const { client, sourceId } = useApp();
+  const { nav, toast } = useShell();
+  const insets = useSafeAreaInsets();
+  const d = useCanvasDraft();
+  const [mode, setMode] = useState<Mode>("write");
+  const [sel, setSel] = useState({ start: 0, end: 0 });
+  const [busy, setBusy] = useState(false);
+  const [attaching, setAttaching] = useState(0);
+  const body = useRef<ComponentRef<typeof TextInput>>(null);
+
+  function tool(edit: (e: Edit) => Edit) {
+    const out = edit({ text: d.content.body, start: sel.start, end: sel.end });
+    d.change({ body: out.text });
+    setSel({ start: out.start, end: out.end });
+    body.current?.focus();
+  }
+
+  async function attach(get: () => Promise<UploadItem[]>) {
+    d.setError("");
+    try {
+      const items = await get();
+      const bad = items.map((i) => uploadProblem({ name: i.name, type: i.type, size: i.data.size })).find(Boolean);
+      const ok = items.filter((i) => !uploadProblem({ name: i.name, type: i.type, size: i.data.size }));
+      if (bad) d.setError(bad);
+      if (!ok.length) return;
+      setAttaching((n) => n + ok.length);
+      try {
+        const refs = await uploadFiles(client, ok);
+        d.change({ files: [...d.content.files, ...refs] });
+      } finally {
+        setAttaching((n) => n - ok.length);
+      }
+    } catch (e) {
+      d.setError(errorText(e));
+    }
+  }
+
+  async function publish() {
+    setBusy(true);
+    try {
+      const id = await d.publish();
+      toast("Published. Only you can see it until you allow an agent");
+      nav({ type: "open", source: sourceId, id });
+    } catch (e) {
+      d.setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function cancel() {
+    await d.flush().catch(() => undefined);
+    if (!d.empty) toast("Draft saved");
+    nav({ type: "pop" });
+  }
+
+  const disabled = d.empty || busy || attaching > 0;
+  return (
+    <KeyboardAvoidingView style={[styles.fill, { backgroundColor: colors.bg }]} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+      <View style={[styles.nav, { borderBottomColor: colors.line }]}>
+        <Pressable testID="canvas-cancel" accessibilityRole="button" onPress={() => void cancel()} style={styles.txtbtn}>
+          <Text style={[styles.navText, { color: colors.text }]}>Cancel</Text>
+        </Pressable>
+        <Text accessibilityRole="header" style={[styles.mid, { color: colors.text }]}>
+          New canvas
+        </Text>
+        <Pressable
+          testID="canvas-publish"
+          accessibilityRole="button"
+          accessibilityState={{ disabled }}
+          disabled={disabled}
+          onPress={() => void publish()}
+          style={[styles.txtbtn, { opacity: disabled ? 0.4 : 1 }]}
+        >
+          <Text style={[styles.navText, styles.strong, { color: colors.accentInk }]}>Publish</Text>
+        </Pressable>
+      </View>
+      <ScrollView contentContainerStyle={styles.ed} keyboardShouldPersistTaps="handled">
+        <TextInput
+          testID="canvas-title"
+          accessibilityLabel="Title"
+          value={d.content.title}
+          onChangeText={(title) => d.change({ title })}
+          placeholder="Untitled canvas"
+          placeholderTextColor={colors.lineStrong}
+          style={[styles.title, { color: colors.text }]}
+        />
+        <Segmented<Mode> label="Write or preview" options={MODES} value={mode} onChange={setMode} testID="canvas-mode" />
+        {mode === "write" ? (
+          <TextInput
+            ref={body}
+            testID="canvas-body"
+            accessibilityLabel="Text"
+            multiline
+            value={d.content.body}
+            selection={sel}
+            onSelectionChange={(e) => setSel(e.nativeEvent.selection)}
+            onChangeText={(text) => d.change({ body: text })}
+            placeholder="Write in Markdown. Use the bar below for headings, lists and files."
+            placeholderTextColor={colors.muted}
+            textAlignVertical="top"
+            style={[styles.body, { color: colors.text, backgroundColor: colors.sheet, borderColor: colors.line }]}
+          />
+        ) : (
+          <View testID="canvas-preview" style={[styles.preview, { backgroundColor: colors.sheet, borderColor: colors.line }]}>
+            {d.content.body.trim() ? (
+              markdownBlocks(d.content.body).map((b, i) => <Block key={i} b={b} />)
+            ) : (
+              <Text style={[styles.para, { color: colors.muted }]}>Nothing to preview yet.</Text>
+            )}
+          </View>
+        )}
+        {d.content.files.length || attaching ? (
+          <View style={styles.files}>
+            <Text style={[styles.lbl, { color: colors.muted }]}>Attached</Text>
+            {d.content.files.map((f) => (
+              <View key={f.sha256} style={[styles.file, { backgroundColor: colors.sheet2, borderColor: colors.line }]}>
+                <Text numberOfLines={1} style={[styles.fileName, { color: colors.text }]}>
+                  {f.name}
+                </Text>
+                <LinkButton
+                  label="Remove"
+                  accessibilityLabel={`Remove ${f.name}`}
+                  onPress={() => d.change({ files: d.content.files.filter((x) => x.sha256 !== f.sha256) })}
+                />
+              </View>
+            ))}
+            {attaching ? <Text style={[styles.draft, { color: colors.muted }]}>Uploading {attaching}…</Text> : null}
+          </View>
+        ) : null}
+        {d.error ? (
+          <Note tone="error" testID="canvas-error">
+            {d.error}
+          </Note>
+        ) : null}
+        <View style={styles.draftRow}>
+          <Text style={[styles.draft, { color: colors.muted }]}>Private draft. Agents see it only after you publish.</Text>
+          {d.saved ? (
+            <LinkButton label="Discard draft" danger onPress={() => void d.discard().catch((e: unknown) => d.setError(errorText(e)))} />
+          ) : null}
+        </View>
+      </ScrollView>
+      <View style={[styles.edbar, { backgroundColor: colors.sheet, borderTopColor: colors.line, paddingBottom: 8 + insets.bottom }]}>
+        {TOOLS.map((t) => (
+          <Pressable
+            key={t.label}
+            accessibilityRole="button"
+            accessibilityLabel={t.label}
+            disabled={mode !== "write"}
+            onPress={() => tool(t.edit)}
+            style={({ pressed }) => [styles.tb, pressed && { backgroundColor: colors.surface }]}
+          >
+            <Text style={[styles.tbText, { color: mode === "write" ? colors.text : colors.muted }]}>{t.mark}</Text>
+          </Pressable>
+        ))}
+        <View style={styles.fill} />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Take a photo"
+          onPress={() => void attach(() => pickPhotos("camera"))}
+          style={styles.tb}
+        >
+          <Icon name="camera" size={20} color={colors.text} />
+        </Pressable>
+        <Pressable
+          testID="canvas-attach"
+          accessibilityRole="button"
+          accessibilityLabel="Attach files"
+          onPress={() => void attach(async () => readFiles(await pickFiles()))}
+          style={[styles.tb, styles.attach]}
+        >
+          <Icon name="clip" size={20} color={colors.text} />
+          <Text style={[styles.navText, { color: colors.text }]}>Attach</Text>
+        </Pressable>
+      </View>
+    </KeyboardAvoidingView>
+  );
+}
+
+function Spans(props: { spans: Span[] }) {
+  return (
+    <>
+      {props.spans.map((s, i) => (
+        <Text
+          key={i}
+          style={[s.bold && { fontWeight: "700" }, s.italic && { fontStyle: "italic" }, s.code && { fontFamily: MONO, fontSize: 14 }]}
+        >
+          {s.text}
+        </Text>
+      ))}
+    </>
+  );
+}
+
+/** One block of the Preview, from @cadenza/app-state's small Markdown reader. */
+function Block(props: { b: MdBlock }) {
+  const { colors } = useTheme();
+  const b = props.b;
+  const c = { color: colors.text };
+  switch (b.kind) {
+    case "heading":
+      return (
+        <Text accessibilityRole="header" style={[styles.h, c, { fontSize: b.level === 1 ? 24 : b.level === 2 ? 20 : 17 }]}>
+          <Spans spans={b.spans} />
+        </Text>
+      );
+    case "list":
+      return (
+        <View style={styles.list}>
+          {b.items.map((it, i) => (
+            <Text key={i} style={[styles.para, c]}>
+              {b.ordered ? `${i + 1}. ` : "• "}
+              <Spans spans={it} />
+            </Text>
+          ))}
+        </View>
+      );
+    case "quote":
+      return (
+        <Text style={[styles.para, styles.quote, { color: colors.text2, borderLeftColor: colors.lineStrong }]}>
+          <Spans spans={b.spans} />
+        </Text>
+      );
+    case "code":
+      return <Text style={[styles.code, c, { backgroundColor: colors.sheet2 }]}>{b.text}</Text>;
+    case "paragraph":
+      return (
+        <Text style={[styles.para, c]}>
+          <Spans spans={b.spans} />
+        </Text>
+      );
+  }
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  nav: { flexDirection: "row", alignItems: "center", minHeight: 48, paddingHorizontal: 8, borderBottomWidth: StyleSheet.hairlineWidth },
+  txtbtn: { height: 44, justifyContent: "center", paddingHorizontal: 10 },
+  navText: { fontFamily: MONO, fontSize: 16 },
+  strong: { fontWeight: "700" },
+  mid: { flex: 1, textAlign: "center", fontFamily: MONO, fontSize: 16, fontWeight: "600" },
+  ed: { paddingTop: 8, paddingHorizontal: 16, paddingBottom: 96, gap: 14 },
+  title: { fontFamily: MONO, fontSize: 28, lineHeight: 34, fontWeight: "700", letterSpacing: -0.56, paddingVertical: 4 },
+  body: {
+    minHeight: 240,
+    borderRadius: 14,
+    borderWidth: 1,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    fontFamily: SANS,
+    fontSize: 16,
+    lineHeight: 26,
+  },
+  preview: { minHeight: 240, borderRadius: 14, borderWidth: 1, paddingVertical: 14, paddingHorizontal: 16, gap: 10 },
+  h: { fontFamily: SANS, fontWeight: "700" },
+  para: { fontFamily: SANS, fontSize: 16, lineHeight: 26 },
+  list: { gap: 4 },
+  quote: { borderLeftWidth: 2, paddingLeft: 10 },
+  code: { fontFamily: MONO, fontSize: 14, lineHeight: 20, padding: 10, borderRadius: 8 },
+  files: { gap: 8 },
+  lbl: { fontFamily: MONO, fontSize: 13, fontWeight: "600", marginTop: 4 },
+  file: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingLeft: 12,
+    paddingRight: 4,
+    minHeight: 48,
+  },
+  fileName: { flex: 1, fontFamily: MONO, fontSize: 14, fontWeight: "600" },
+  draftRow: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 },
+  draft: { fontFamily: MONO, fontSize: 13, lineHeight: 19 },
+  edbar: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 2,
+    paddingTop: 8,
+    paddingHorizontal: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  tb: { minWidth: 40, height: 40, alignItems: "center", justifyContent: "center", borderRadius: 10 },
+  tbText: { fontFamily: MONO, fontSize: 16, fontWeight: "700" },
+  attach: { flexDirection: "row", gap: 6, paddingHorizontal: 10 },
+});

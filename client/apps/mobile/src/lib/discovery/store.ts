@@ -16,8 +16,7 @@ export const MAX_SERVERS = 20;
 
 const rowKey = (server: DiscoveredServer) => `${server.serverId}\n${server.url}`;
 
-const sameRow = (a: DiscoveredServer, b: DiscoveredServer) =>
-  a.name === b.name && a.mode === b.mode && a.version === b.version;
+const sameRow = (a: DiscoveredServer, b: DiscoveredServer) => a.name === b.name && a.mode === b.mode && a.version === b.version;
 
 /**
  * Keeps the latest announce per server id and address, and drops stale ones.

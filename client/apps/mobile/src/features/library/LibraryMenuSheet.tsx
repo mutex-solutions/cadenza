@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { SCHEMES } from "@cadenza/tokens";
+import { FONT_PAIRS, SCHEMES } from "@cadenza/tokens";
 import { APPEARANCES, useTheme, type Appearance, type LookPrefs } from "../../theme";
 import { Cell } from "../../ui/Cell";
 import { Segmented } from "../../ui/Segmented";
@@ -62,6 +62,18 @@ export function LibraryMenuSheet(props: {
             />
           ))}
         </CellGroup>
+        <CellGroup>
+          {FONT_PAIRS.map((f) => (
+            <SheetItem
+              key={f.id}
+              kind="radio"
+              label={f.name}
+              checked={props.look.font === f.id}
+              onPress={() => props.look.font !== f.id && props.onLook({ font: f.id })}
+              testID={`theme-font-${f.id}`}
+            />
+          ))}
+        </CellGroup>
       </Sheet>
     );
   }
@@ -78,7 +90,11 @@ export function LibraryMenuSheet(props: {
         <SheetItem
           icon="sun"
           label="Theme"
-          hint={[terminal ? schemeName : "Style in Settings", APPEARANCES.find((a) => a.value === props.appearance)?.label].join(" · ")}
+          hint={[
+            terminal ? schemeName : "Style in Settings",
+            FONT_PAIRS.find((f) => f.id === props.look.font)?.name.split(" ")[0],
+            APPEARANCES.find((a) => a.value === props.appearance)?.label,
+          ].join(" · ")}
           onPress={() => setTheme(true)}
         />
       </CellGroup>

@@ -1,0 +1,71 @@
+import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { fakeClient, fakeShell, renderInApp } from "../../test/artifact";
+import { CanvasScreen } from "./CanvasScreen";
+import { SAVE_AFTER_MS } from "./useCanvasDraft";
+
+jest.mock("../../native/files", () => ({ pickFiles: jest.fn(), readFiles: jest.fn() }));
+jest.mock("../../native/photos", () => ({ pickPhotos: jest.fn() }));
+
+function setup() {
+  const client = fakeClient({
+    "draft-save": () => ({ id: "d1", updated_at: 1 }),
+    "draft-publish": () => ({ artifact_id: "t9", post_id: "p1", version: 1 }),
+    "draft-discard": () => undefined,
+  });
+  return { client, shell: fakeShell() };
+}
+
+describe("CanvasScreen", () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it("keeps Publish off while empty, saves the draft after a pause, and publishes and opens it", async () => {
+    const s = setup();
+    await renderInApp(<CanvasScreen />, s);
+    expect(screen.getByTestId("canvas-publish").props.accessibilityState.disabled).toBe(true);
+    await fireEvent.changeText(screen.getByTestId("canvas-title"), "Plan");
+    await fireEvent.changeText(screen.getByTestId("canvas-body"), "Hello");
+    expect(s.client.call).not.toHaveBeenCalled();
+    await act(async () => {
+      jest.advanceTimersByTime(SAVE_AFTER_MS);
+    });
+    await waitFor(() =>
+      expect(s.client.call).toHaveBeenCalledWith("draft-save", { body: { id: undefined, title: "Plan", body: "Hello", files: [] } }),
+    );
+    expect(await screen.findByText("Discard draft")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("canvas-publish"));
+    await waitFor(() => expect(s.shell.nav).toHaveBeenCalledWith({ type: "open", source: "src1", id: "t9" }));
+    expect(s.client.call).toHaveBeenCalledWith("draft-publish", { params: { id: "d1" } });
+    expect(s.shell.toast).toHaveBeenCalledWith("Published. Only you can see it until you allow an agent");
+  });
+
+  it("wraps and prefixes with the toolbar, and previews the Markdown", async () => {
+    await renderInApp(<CanvasScreen />, setup());
+    await fireEvent.changeText(screen.getByTestId("canvas-body"), "word");
+    await fireEvent.press(screen.getByLabelText("Heading"));
+    expect(screen.getByTestId("canvas-body").props.value).toBe("## word");
+    await fireEvent.press(screen.getByLabelText("Bold"));
+    expect(screen.getByTestId("canvas-body").props.value).toBe("## **bold**word");
+    await fireEvent.press(screen.getByRole("tab", { name: "Preview" }));
+    expect(screen.getByTestId("canvas-preview")).toBeTruthy();
+    expect(screen.getByRole("header", { name: "boldword" })).toBeTruthy();
+  });
+
+  it("Cancel saves what was typed and goes back; Discard draft throws it away", async () => {
+    const s = setup();
+    await renderInApp(<CanvasScreen />, s);
+    await fireEvent.changeText(screen.getByTestId("canvas-title"), "Notes");
+    await fireEvent.press(screen.getByTestId("canvas-cancel"));
+    await waitFor(() => expect(s.shell.nav).toHaveBeenCalledWith({ type: "pop" }));
+    expect(s.client.call).toHaveBeenCalledWith("draft-save", expect.anything());
+    expect(s.shell.toast).toHaveBeenCalledWith("Draft saved");
+    await fireEvent.press(screen.getByText("Discard draft"));
+    await waitFor(() => expect(s.client.call).toHaveBeenCalledWith("draft-discard", { params: { id: "d1" } }));
+    expect(screen.getByTestId("canvas-title").props.value).toBe("");
+  });
+});

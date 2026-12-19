@@ -8,7 +8,9 @@ export type Screen =
   | { name: "sources" }
   /** trusted: chosen in the app (a known source, the hosted one); a link's address is not. */
   | { name: "add-source"; url?: string; trusted?: boolean }
-  | { name: "welcome" };
+  | { name: "welcome" }
+  /** A new canvas, written on one source. */
+  | { name: "canvas"; source: string };
 
 export type NavAction =
   { type: "push"; screen: Screen } | { type: "pop" } | { type: "reset"; screen: Screen } | { type: "open"; source: string; id: string };

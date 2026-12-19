@@ -5,7 +5,7 @@ import { LibraryMenuSheet } from "./LibraryMenuSheet";
 
 function setup(sidebar?: { shown: boolean; toggle: () => void }) {
   const fns = { onClose: jest.fn(), onAppearance: jest.fn(), onLook: jest.fn(), onSettings: jest.fn(), onSources: jest.fn() };
-  const look = { style: "terminal", scheme: "cadenza" } as const;
+  const look = { style: "terminal", scheme: "cadenza", font: "geist" } as const;
   return { fns, ui: <LibraryMenuSheet visible appearance="dark" look={look} sidebar={sidebar} {...fns} /> };
 }
 
@@ -15,7 +15,7 @@ describe("LibraryMenuSheet", () => {
     await render(ui, { wrapper: SafeArea });
     expect(screen.getByRole("header", { name: "Cadenza" })).toBeTruthy();
     expect(screen.getByRole("menuitem", { name: "Settings" })).toBeTruthy();
-    expect(screen.getByRole("menuitem", { name: "Theme, Cadenza · Dark" })).toBeTruthy();
+    expect(screen.getByRole("menuitem", { name: "Theme, Cadenza · Geist · Dark" })).toBeTruthy();
     expect(screen.queryByText(/sidebar/)).toBeNull();
   });
   it("Settings and Sources close the menu and run", async () => {
@@ -38,7 +38,7 @@ describe("LibraryMenuSheet", () => {
   it("opens Theme in place, picks an appearance and colours, and goes Back", async () => {
     const { fns, ui } = setup();
     await render(ui, { wrapper: SafeArea });
-    await fireEvent.press(screen.getByRole("menuitem", { name: "Theme, Cadenza · Dark" }));
+    await fireEvent.press(screen.getByRole("menuitem", { name: "Theme, Cadenza · Geist · Dark" }));
     expect(screen.getByRole("header", { name: "Theme" })).toBeTruthy();
     expect(screen.getByRole("tab", { name: "Dark" }).props.accessibilityState).toEqual({ selected: true });
     await fireEvent.press(screen.getByRole("tab", { name: "Light" }));
@@ -46,6 +46,8 @@ describe("LibraryMenuSheet", () => {
     expect(screen.getByRole("radio", { name: "Cadenza" }).props.accessibilityState.checked).toBe(true);
     await fireEvent.press(screen.getByTestId("theme-nord"));
     expect(fns.onLook).toHaveBeenCalledWith({ style: "terminal", scheme: "nord" });
+    await fireEvent.press(screen.getByTestId("theme-font-plex"));
+    expect(fns.onLook).toHaveBeenCalledWith({ font: "plex" });
     expect(fns.onClose).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByRole("menuitem", { name: "‹ Back" }));
     expect(screen.getByRole("header", { name: "Cadenza" })).toBeTruthy();

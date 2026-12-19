@@ -56,6 +56,8 @@ export function Home(props: {
       (e: unknown) => toast(errorText(e)),
     );
   };
+  // A new canvas goes to the first source you're signed in to.
+  const canvasSource = (sources.list ?? []).find((s) => sources.conns[s.id]?.signedIn)?.id;
   const addMedia = (from: "camera" | "library") =>
     void pickMedia(from).then(
       (m) => (m.files.length || m.photos.length) && props.setUpload(m),
@@ -113,6 +115,7 @@ export function Home(props: {
       <CreateSheet
         visible={sheet === "create"}
         onClose={() => setSheet(null)}
+        onCanvas={canvasSource ? () => nav({ type: "push", screen: { name: "canvas", source: canvasSource } }) : undefined}
         onCamera={() => addMedia("camera")}
         onLibrary={() => addMedia("library")}
         onFiles={() =>

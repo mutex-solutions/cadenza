@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import app from "../../app.json";
-import { MONO_FAMILY, SANS_FAMILY } from "./monoFont";
+import { FONT_PAIRS } from "@cadenza/tokens";
+import { FONT_FAMILIES, familiesOf, MONO_FAMILY, SANS_FAMILY } from "./monoFont";
 
 interface FontPlugin {
   ios: { fonts: string[] };
@@ -13,10 +14,20 @@ function fontPlugin(): FontPlugin {
   return entry[1];
 }
 
+describe("familiesOf", () => {
+  it("gives a pair's families, and Geist for an unknown one", () => {
+    expect(familiesOf("plex")).toEqual({ mono: "IBM Plex Mono", sans: "IBM Plex Sans" });
+    expect(familiesOf("nope")).toEqual({ mono: "Geist Mono", sans: "Geist" });
+    expect(familiesOf(null)).toEqual({ mono: "Geist Mono", sans: "Geist" });
+  });
+});
+
 describe("bundled fonts", () => {
-  it("embeds Geist Mono and Geist on Android under the family names the styles use, in 400 to 700", () => {
+  it("embeds every font pair's families on Android under the names the styles use, in 400 to 700", () => {
     const families = fontPlugin().android.fonts;
-    expect(families.map((f) => f.fontFamily)).toEqual([MONO_FAMILY, SANS_FAMILY]);
+    const wanted = [...new Set(FONT_PAIRS.flatMap((p) => [FONT_FAMILIES[p.id].mono, FONT_FAMILIES[p.id].sans]))];
+    expect(families.map((f) => f.fontFamily)).toEqual(wanted);
+    expect(wanted.slice(0, 2)).toEqual([MONO_FAMILY, SANS_FAMILY]);
     for (const f of families) expect(f.fontDefinitions.map((d) => d.weight)).toEqual([400, 500, 600, 700]);
   });
 

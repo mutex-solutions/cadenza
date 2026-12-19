@@ -4,12 +4,13 @@ import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import * as WebBrowser from "expo-web-browser";
 import { Home } from "./src/app/Home";
-import { ShellContext, useShell, type Shell } from "./src/app/shell";
+import { ShellContext, SourceScope, useShell, type Shell } from "./src/app/shell";
 import { useIncoming } from "./src/app/useIncoming";
 import { useInstallCheck } from "./src/app/useInstallCheck";
 import { useLinkOpener } from "./src/app/useLinkOpener";
 import { useSources } from "./src/app/useSources";
 import { useWelcomeChoice } from "./src/app/useWelcomeChoice";
+import { CanvasScreen } from "./src/features/canvas/CanvasScreen";
 import { SettingsScreen } from "./src/features/settings/SettingsScreen";
 import { SignInScreen } from "./src/features/sources/SignInScreen";
 import { SourcesScreen } from "./src/features/sources/SourcesScreen";
@@ -198,6 +199,12 @@ function Screens(props: { stack: ReturnType<typeof navReducer>; later: boolean; 
           onDone={addSource}
           onCancel={() => nav({ type: "pop" })}
         />,
+      );
+    case "canvas":
+      return swipeBack(
+        <SourceScope sourceId={top.source}>
+          <CanvasScreen />
+        </SourceScope>,
       );
     case "welcome":
       return <SignInScreen welcome onDone={addSource} onLater={() => nav({ type: "pop" })} />;
