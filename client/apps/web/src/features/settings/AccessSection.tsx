@@ -14,7 +14,7 @@ import { PermissionsDialog } from "./PermissionsDialog.tsx";
 /** Settings → Access: the four levels (R6), and what stays readable after narrowing (R69). */
 export function AccessSection({ store, state, say }: { store: SettingsStore; state: SettingsState; say: Say }) {
   const [note, setNote] = useState<string | null>(null);
-  const [reviewing, setReviewing] = useState(false);
+  const [reviewing, setReviewing] = useState<"all" | "kept" | null>(null);
   const change = useAction(async (n: number) => {
     const was = await store.setLevel(n);
     setNote(narrowingNote(was, n, grantedArtifacts(store.getState().grants)));
@@ -28,7 +28,7 @@ export function AccessSection({ store, state, say }: { store: SettingsStore; sta
       <h2 id="set-access" className="set-lbl">
         Access
       </h2>
-      <Button block className="set-wide-btn" onClick={() => setReviewing(true)}>
+      <Button block className="set-wide-btn" onClick={() => setReviewing("all")}>
         Review all permissions
       </Button>
       <fieldset className="set-radios" disabled={change.busy}>
@@ -47,13 +47,15 @@ export function AccessSection({ store, state, say }: { store: SettingsStore; sta
       {note && (
         <p className="set-note">
           {note}{" "}
-          <button type="button" className="set-link" onClick={() => setReviewing(true)}>
+          <button type="button" className="set-link" onClick={() => setReviewing("kept")}>
             Review
           </button>
         </p>
       )}
       <p className="set-note">Agents always read what they made. Anything else needs your OK once.</p>
-      {reviewing && <PermissionsDialog store={store} state={state} say={say} onClose={() => setReviewing(false)} />}
+      {reviewing && (
+        <PermissionsDialog store={store} state={state} say={say} afterNarrowing={reviewing === "kept"} onClose={() => setReviewing(null)} />
+      )}
     </section>
   );
 }
