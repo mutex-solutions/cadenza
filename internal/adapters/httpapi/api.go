@@ -178,11 +178,9 @@ func (a *API) wrap(e spec.Endpoint, h handler) http.Handler {
 			writeErr(w, a.d.Log, kernel.Invalid("send the body as JSON").WithFix("set Content-Type: application/json"))
 			return
 		}
-		if e.Auth == spec.AuthNone && r.Method == http.MethodPost {
-			if err := a.limiter.check(ipkey.Key(clientIP(r, a.d.TrustedProxies))+e.Name, attemptsPerMinute(e.Name)); err != nil {
-				writeErr(w, a.d.Log, err)
-				return
-			}
+		if err := a.publicLimit(e, r); err != nil {
+			writeErr(w, a.d.Log, err)
+			return
 		}
 		if err := a.checkOrigin(r); err != nil {
 			writeErr(w, a.d.Log, err)
@@ -192,9 +190,8 @@ func (a *API) wrap(e spec.Endpoint, h handler) http.Handler {
 		if err == nil {
 			err = checkPersonGuard(e.Guard, p)
 		}
-		if err == nil && e.Agent && r.Method == http.MethodPost && p.Role == accessdomain.RoleSession {
-			// An agent stuck in a loop must not fill the library (S-19).
-			err = a.limiter.check("agent-writes#"+p.SessionID, agentWritesPerMinute)
+		if err == nil {
+			err = a.agentLimit(e, r, p)
 		}
 		if err != nil {
 			writeErr(w, a.d.Log, err)
@@ -215,6 +212,24 @@ func (a *API) wrap(e spec.Endpoint, h handler) http.Handler {
 // Polling a pairing needs the pairing's random secret, so guessing is not a
 // concern; it only has to allow `cadenza login` checking every 2 s while the
 // owner approves, with room for several machines behind one address.
+// publicLimit counts a call that needs no credentials against its address's
+// minute, for every change (sign-in, pairing, reports).
+func (a *API) publicLimit(e spec.Endpoint, r *http.Request) error {
+	if e.Auth != spec.AuthNone || r.Method != http.MethodPost {
+		return nil
+	}
+	return a.limiter.check(ipkey.Key(clientIP(r, a.d.TrustedProxies))+e.Name, attemptsPerMinute(e.Name))
+}
+
+// agentLimit counts an agent session's write against its minute: an agent
+// stuck in a loop must not fill the library.
+func (a *API) agentLimit(e spec.Endpoint, r *http.Request, p *accessdomain.Principal) error {
+	if !e.Agent || r.Method != http.MethodPost || p.Role != accessdomain.RoleSession {
+		return nil
+	}
+	return a.limiter.check("agent-writes#"+p.SessionID, agentWritesPerMinute)
+}
+
 // agentWritesPerMinute is how many posts, questions and other writes one
 // agent session may make a minute: far more than any agent at work needs.
 const agentWritesPerMinute = 600

@@ -67,7 +67,9 @@ func plainServer(t *testing.T) (addr string, accepted *int) {
 func mailerTo(t *testing.T, url, addr string) *Mailer {
 	t.Helper()
 	m, err := New(Config{URL: url, From: "Cadenza <cadenza@example.com>",
-		Dial: func(ctx context.Context, _ string) (net.Conn, error) { return (&net.Dialer{}).DialContext(ctx, "tcp", addr) }})
+		Dial: func(ctx context.Context, _ string) (net.Conn, error) {
+			return (&net.Dialer{}).DialContext(ctx, "tcp", addr)
+		}})
 	if err != nil {
 		t.Fatal(err)
 	}
