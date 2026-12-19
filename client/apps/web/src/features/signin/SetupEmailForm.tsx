@@ -69,6 +69,7 @@ export function SetupEmailForm({ legal, onDone }: { legal?: Legal; onDone: () =>
             setMade(true);
           }}
           onResend={() => ask(sent.email)}
+          resendReady={!human.needed || !!human.token}
           onChangeEmail={() => setSent(null)}
         >
           {terms && <TermsCheck legal={legal} checked={accepted} onChange={setAccepted} />}
@@ -97,7 +98,6 @@ export function SetupEmailForm({ legal, onDone }: { legal?: Legal; onDone: () =>
         </form>
       )}
       {human.widget}
-      {human.error && <p className="error">{human.error}</p>}
       <LegalLinks legal={legal} />
     </div>
   );

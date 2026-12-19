@@ -2,7 +2,6 @@ package publicpage
 
 import (
 	"fmt"
-	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -45,15 +44,16 @@ func (p *Pages) accountInviteAccept(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ip, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		ip = r.RemoteAddr
+	ip := p.clientIP(r)
+	if !p.invites.allow(ip, p.now()) {
+		p.render(w, http.StatusTooManyRequests, view{Title: "Too many tries",
+			Message: "Wait a minute, then open the invite again."})
+		return
 	}
 	if key := p.humanSiteKey(); key != "" {
 		// The widget adds its token to the form as cf-turnstile-response.
 		if err := p.d.Human.Check(r.Context(), r.PostFormValue("cf-turnstile-response"), ip, inviteAction); err != nil {
-			p.render(w, http.StatusForbidden, view{Title: "Couldn't check you're a person",
-				Message: "Go back, let the check on the invite page finish, and send it again."})
+			p.humanFailed(w, err)
 			return
 		}
 	}
@@ -93,10 +93,10 @@ func (p *Pages) signinCookieName() string {
 // it if it has none. The emailed link finishes only in the same browser.
 func (p *Pages) signinBinding(w http.ResponseWriter, r *http.Request) string {
 	name := p.signinCookieName()
-	if c, err := r.Cookie(name); err == nil && c.Value != "" {
-		return c.Value
-	}
 	token := kernel.NewSecret("")
+	if c, err := r.Cookie(name); err == nil && c.Value != "" {
+		token = c.Value // set again below, so it outlives the link it starts now
+	}
 	http.SetCookie(w, &http.Cookie{ //nolint:gosec // Secure follows the server's TLS setting
 		Name: name, Value: token, Path: "/", MaxAge: int((15 * time.Minute) / time.Second), HttpOnly: true,
 		SameSite: http.SameSiteLaxMode, Secure: p.d.SecureCookies,

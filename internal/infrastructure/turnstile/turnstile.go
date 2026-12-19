@@ -36,11 +36,14 @@ type Config struct {
 	// Client makes the call; nil means one that reaches only public
 	// addresses, with a short timeout.
 	Client *http.Client
+	// Now is the clock for the used-token memory; nil means time.Now.
+	Now func() time.Time
 }
 
 // Verifier checks tokens with Cloudflare.
 type Verifier struct {
-	c Config
+	c    Config
+	used *usedTokens
 }
 
 // New returns a verifier; it is off unless both keys are set.
@@ -51,7 +54,10 @@ func New(c Config) *Verifier {
 	if c.Client == nil {
 		c.Client = safedial.Client(safedial.Options{Timeout: timeout})
 	}
-	return &Verifier{c: c}
+	if c.Now == nil {
+		c.Now = time.Now
+	}
+	return &Verifier{c: c, used: newUsedTokens()}
 }
 
 // SiteKey is the public key the widget needs, or "" when the check is off.
@@ -103,7 +109,19 @@ func (v *Verifier) Check(ctx context.Context, token, remoteIP, action string) er
 	if err := json.NewDecoder(io.LimitReader(res.Body, 64<<10)).Decode(&a); err != nil {
 		return errUnavailable(err)
 	}
-	if !a.Success || a.Action != action || !slices.ContainsFunc(v.c.Hostnames, func(h string) bool { return strings.EqualFold(h, a.Hostname) }) {
+	if !a.Success {
+		// Cloudflare's own failure says nothing about the person.
+		if slices.Contains(a.Codes, "internal-error") {
+			return errUnavailable(nil)
+		}
+		return errNotChecked()
+	}
+	if a.Action != action || !slices.ContainsFunc(v.c.Hostnames, func(h string) bool { return strings.EqualFold(h, a.Hostname) }) {
+		return errNotChecked()
+	}
+	// Cloudflare may accept a token twice when the checks are close
+	// together; the first one here wins.
+	if !v.used.claim(token, v.c.Now()) {
 		return errNotChecked()
 	}
 	return nil

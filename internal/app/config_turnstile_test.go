@@ -18,11 +18,14 @@ func TestConfigTurnstile(t *testing.T) {
 		t.Fatalf("both keys: %+v %v", c.Accounts, err)
 	}
 	s := &Server{cfg: c}
-	if !strings.Contains(s.contentSecurityPolicy(), "https://challenges.cloudflare.com") {
+	if !strings.Contains(s.contentSecurityPolicy(true), "https://challenges.cloudflare.com") {
 		t.Fatal("the web app's policy doesn't allow Turnstile")
 	}
+	if strings.Contains(s.contentSecurityPolicy(false), "challenges.cloudflare.com") {
+		t.Fatal("Turnstile allowed in Local mode")
+	}
 	off, err := LoadConfig(env(smtpEnv(t, nil)))
-	if err != nil || strings.Contains((&Server{cfg: off}).contentSecurityPolicy(), "challenges.cloudflare.com") {
+	if err != nil || strings.Contains((&Server{cfg: off}).contentSecurityPolicy(true), "challenges.cloudflare.com") {
 		t.Fatalf("Turnstile allowed without its keys: %v", err)
 	}
 }

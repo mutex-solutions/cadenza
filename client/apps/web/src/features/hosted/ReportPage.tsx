@@ -97,7 +97,6 @@ export default function ReportPage() {
           </>
         )}
         {human.widget}
-        {human.error && <p className="error">{human.error}</p>}
         <ErrorText error={action.error} />
         <button className="primary" type="submit" disabled={action.busy || (human.needed && !human.token)} style={{ width: "100%" }}>
           {action.busy ? "Sending…" : "Send report"}

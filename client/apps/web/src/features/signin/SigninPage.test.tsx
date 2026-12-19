@@ -101,6 +101,34 @@ describe("sign-in page", () => {
     expect(reset).toHaveBeenCalledWith("w1");
   });
 
+  it("waits for a fresh check before Resend, but not before the code", async () => {
+    let pass: (token: string) => void = () => {};
+    vi.stubGlobal("turnstile", {
+      render: (_el: HTMLElement, o: Record<string, unknown>) => {
+        pass = o.callback as (token: string) => void;
+        return "w1";
+      },
+      reset: vi.fn(),
+      remove: vi.fn(),
+    });
+    const { services } = makeServices({
+      "GET /v1/auth/methods": () => ({ body: methods }),
+      "GET /v1/version": () => ({ body: { server: "1", api: 1, min_cli_version: "1", setup_needed: false, turnstile_site_key: "k" } }),
+      "POST /v1/auth/email": () => ({ body: { ...sent, resend_in: 0 } }),
+    });
+    renderWith(<SigninPage onDone={() => {}} />, services);
+    fireEvent.change(await screen.findByLabelText("Email"), { target: { value: "you@acme.dev" } });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Email me a sign-in code" })).toBeTruthy());
+    act(() => pass("tok-1"));
+    fireEvent.click(screen.getByRole("button", { name: "Email me a sign-in code" }));
+    const resend = (await screen.findByRole("button", { name: "Resend" })) as HTMLButtonElement;
+    expect(resend.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Code"), { target: { value: "123456" } });
+    expect((screen.getByRole("button", { name: "Sign in" }) as HTMLButtonElement).disabled).toBe(false);
+    act(() => pass("tok-2"));
+    expect(resend.disabled).toBe(false);
+  });
+
   it("offers Resend after its countdown, and another address", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {

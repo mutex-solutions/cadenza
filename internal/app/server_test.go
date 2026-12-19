@@ -130,7 +130,7 @@ func TestSecretsPersistAcrossRestarts(t *testing.T) {
 
 func TestCSPAllowsObjectStorage(t *testing.T) {
 	s := &Server{cfg: Config{S3: S3Config{PublicEndpoint: "https://s3.example.com", Bucket: "b"}}}
-	csp := s.contentSecurityPolicy()
+	csp := s.contentSecurityPolicy(false)
 	if !strings.Contains(csp, "connect-src 'self' https://s3.example.com") || !strings.Contains(csp, "img-src 'self' data: blob: https://s3.example.com") {
 		t.Fatalf("csp %q", csp)
 	}

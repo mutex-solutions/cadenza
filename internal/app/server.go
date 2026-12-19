@@ -122,17 +122,22 @@ func assemble(p parts) *Server {
 		mux.Handle("/", webapp.Handler())
 	}
 	site := takedowns(s.legal, cfg.Hosted.WebURL, s.crossOrigin(mux))
-	h := checkHost(cfg.Hosts(), localOnly(s.secure(site), local))
+	h := checkHost(cfg.Hosts(), localOnly(s.secure(site, func() bool { return !local() }), local))
 	s.announceSetup(svc.Access, svc.Signin)
 	s.handler = observe.Handler(h, log, requests, "GET /healthz", "GET /metrics")
 	return s
 }
 
-// secure adds security headers to every response.
-func (s *Server) secure(next http.Handler) http.Handler {
-	csp := s.contentSecurityPolicy()
+// secure adds security headers to every response. The policy follows the
+// mode at each request: Turnstile is allowed only while the server is in
+// Public mode, the only mode that uses it.
+func (s *Server) secure(next http.Handler, public func() bool) http.Handler {
+	local, inPublic := s.contentSecurityPolicy(false), s.contentSecurityPolicy(true)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		policy := csp
+		policy := local
+		if public() {
+			policy = inPublic
+		}
 		if strings.HasPrefix(r.URL.Path, diskblob.PathPrefix) {
 			policy = "" // files on disk set their own
 		}
@@ -141,10 +146,11 @@ func (s *Server) secure(next http.Handler) http.Handler {
 	})
 }
 
-// contentSecurityPolicy lets the app load files from object storage; the
-// policy itself is the web app's (webapp.ContentSecurityPolicy).
-func (s *Server) contentSecurityPolicy() string {
-	return webapp.ContentSecurityPolicy(s.cfg.storageOrigins(), s.cfg.Accounts.TurnstileSiteKey != "")
+// contentSecurityPolicy lets the app load files from object storage, and
+// Turnstile when it is configured and the server is public; the policy
+// itself is the web app's (webapp.ContentSecurityPolicy).
+func (s *Server) contentSecurityPolicy(public bool) string {
+	return webapp.ContentSecurityPolicy(s.cfg.storageOrigins(), public && s.cfg.Accounts.TurnstileSiteKey != "")
 }
 
 // Handler is the server's HTTP handler (for tests).

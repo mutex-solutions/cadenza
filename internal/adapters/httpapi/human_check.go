@@ -3,6 +3,8 @@ package httpapi
 import (
 	"context"
 	"net/http"
+
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
 // HumanCheck checks the proof a person sent a public form (Cloudflare
@@ -20,6 +22,20 @@ var humanChecked = map[string]string{
 	"email-link":  "email",
 	"setup-email": "setup",
 	"report":      "report",
+}
+
+// appOnly refuses a request for the phone app's emailed code that a browser
+// sent: browsers send Origin or Sec-Fetch-Mode with every fetch and can't
+// leave them out, the app sends neither. This keeps the web app's own
+// visitors, and pages in their browsers, on the human-checked path. A
+// script outside any browser can still pass as the app: that is the
+// accepted risk of exempting the app, which its stricter limits bound
+// (App Attest and Play Integrity are the planned follow-up).
+func (a *API) appOnly(r *http.Request) error {
+	if r.Header.Get("Origin") != "" || r.Header.Get("Sec-Fetch-Mode") != "" {
+		return kernel.Forbidden("this way to sign in is for the Cadenza app").WithFix("use the sign-in page in the browser")
+	}
+	return nil
 }
 
 // humanSiteKey is the site key the web app shows the widget with, or ""

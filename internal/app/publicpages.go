@@ -20,7 +20,8 @@ func (s *Server) handlePublicPages(mux *http.ServeMux, svc adapters.Services) {
 	pages := publicpage.New(publicpage.Deps{Sharing: svc.Sharing, Access: svc.Access, Accounts: svc.Accounts,
 		Signin: svc.Signin, Log: s.log, FileOrigins: origins, Cookie: httpapi.CookieName,
 		SigninCookie: httpapi.BindingCookieName, SecureCookies: s.cfg.Secure(), PublicURL: s.cfg.PublicURL,
-		AppURL: s.cfg.webAppURL(), Human: svc.Human})
+		AppURL: s.cfg.webAppURL(), Human: svc.Human,
+		ClientIP: func(r *http.Request) string { return httpapi.ClientIP(r, s.cfg.TrustedProxies) }})
 	for _, prefix := range []string{"/p/", "/s/", "/invites/", "/invite/"} {
 		mux.Handle(prefix, pages)
 	}

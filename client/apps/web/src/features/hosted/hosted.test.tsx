@@ -119,6 +119,35 @@ describe("report pages", () => {
     expect(f.of("POST", "/v1/reports")[0]!.body).toMatchObject({ reason: "malware", turnstile: "tok-1" });
   });
 
+  it("says when the check couldn't start, and tries again", async () => {
+    history.replaceState(null, "", "/report");
+    let versions = 0;
+    let renders = 0;
+    vi.stubGlobal("turnstile", {
+      render: () => {
+        renders++;
+        if (renders === 1) throw new Error("bad site key");
+        return "w1";
+      },
+      reset: vi.fn(),
+      remove: vi.fn(),
+    });
+    const { services } = makeServices({
+      "GET /v1/version": () =>
+        ++versions === 1
+          ? { status: 503, body: { error: { kind: "unavailable", message: "down" } } }
+          : { body: { server: "1", api: 1, min_cli_version: "1", setup_needed: false, turnstile_site_key: "k" } },
+    });
+    renderWith(<App />, services);
+    expect(await screen.findByText(/Couldn't reach the server to start the check/)).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Send report" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText(/didn't start/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(renders).toBe(2));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("sends a counter-notice for the report in the address", async () => {
     history.replaceState(null, "", "/report/counter?id=rp_1");
     const restore = Date.UTC(2026, 11, 28);

@@ -142,7 +142,8 @@ and the legal links.
 (`CADENZA_TURNSTILE_SITE_KEY` for `cadenza-web` or the Pages build, so its security policy allows Turnstile's
 script and frame; the app reads the key itself from `/v1/version`). The widget's allowed hostnames must include the
 web app's host (`cadenza.mutex.solutions`) and the API's (`cadenza-api.mutex.solutions`, for the script-free invite
-page). With both keys, the web app's public forms need Turnstile's check: asking for a sign-in code, owner setup,
+page); those two are the only widget hosts Cadenza accepts: another web origin (for example one added with
+`CADENZA_CORS_ORIGINS`) can't use the check. With both keys, the web app's public forms need Turnstile's check: asking for a sign-in code, owner setup,
 reporting content and accepting an invite. Signed-in calls, agents, the CLI, MCP and the phone app never do; the
 phone app's code requests get stricter limits instead (App Attest and Play Integrity are the planned follow-up). If
 Cloudflare can't be reached those forms are refused with "try again in a minute" (fail closed). Local mode ignores it.

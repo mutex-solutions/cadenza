@@ -52,6 +52,7 @@ export function EmailForm({ returnTo, onDone }: { returnTo?: string; onDone: () 
             onDone();
           }}
           onResend={() => ask(sent.email)}
+          resendReady={!human.needed || !!human.token}
           onChangeEmail={() => setSent(null)}
         />
       ) : (
@@ -79,7 +80,6 @@ export function EmailForm({ returnTo, onDone }: { returnTo?: string; onDone: () 
         </form>
       )}
       {human.widget}
-      {human.error && <p className="error">{human.error}</p>}
     </>
   );
 }

@@ -35,6 +35,9 @@ func (a *API) signinHandlers() map[string]handler {
 			c := access.Client{IP: clientIP(r, a.d.TrustedProxies), UserAgent: r.UserAgent()}
 			// The phone app has no human check: its requests get stricter limits.
 			if in.AppKey != "" {
+				if err := a.appOnly(r); err != nil {
+					return err
+				}
 				if err := a.limitAppEmails(r); err != nil {
 					return err
 				}
@@ -192,6 +195,9 @@ func (a *API) appToken(w http.ResponseWriter, r *http.Request, _ *accessdomain.P
 			access.Client{IP: clientIP(r, a.d.TrustedProxies), UserAgent: r.UserAgent()}, specmap.AppTokenInputFromSpec(in))))
 	}
 	if in.Grant == spec.GrantEmailCode {
+		if err := a.appOnly(r); err != nil {
+			return err
+		}
 		return a.withCodeLimit(r, appCodesPerMinute, exchange)
 	}
 	return exchange(r.Context())

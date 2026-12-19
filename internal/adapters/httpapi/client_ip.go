@@ -7,6 +7,9 @@ import (
 	"strings"
 )
 
+// ClientIP is clientIP for the server's other handlers (the public pages).
+func ClientIP(r *http.Request, trusted []netip.Prefix) string { return clientIP(r, trusted) }
+
 // clientIP is the address a request came from, for rate limits and the
 // security log. It is the connection's address unless that is one of
 // trusted, the proxies the server sits behind (CADENZA_TRUSTED_PROXIES).

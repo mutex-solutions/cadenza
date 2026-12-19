@@ -101,7 +101,12 @@ What protects people on it:
   no human check on this path, so its requests get stricter limits (2 emails per address, 5 requests and 10 codes
   per client address a minute); App Attest and Play Integrity are the planned follow-up. With
   `CADENZA_TURNSTILE_SITE_KEY` and `CADENZA_TURNSTILE_SECRET`, the web app's public forms (sign-in code, owner setup,
-  report, invite) also need Cloudflare Turnstile's check, refused if Cloudflare can't be reached. Company SSO through OpenID Connect (authorization code with
+  report, invite) also need Cloudflare Turnstile's check (each token once; refused, retryably, if Cloudflare can't be
+  reached). **Accepted risk:** the phone app's code requests are exempt, so a script outside a browser can claim
+  to be the app; browsers can't (requests with a browser's `Origin` or `Sec-Fetch-Mode` are refused on the app
+  path), the app's emails carry a code but no link, its codes finish only through the app's token exchange and set
+  no cookie, and its budgets are stricter, on top of the per-attempt and per-address limits. App Attest and Play
+  Integrity are the planned fix. Company SSO through OpenID Connect (authorization code with
   PKCE, `state` and `nonce`, full ID token checks; accounts matched by issuer and subject, never by email alone).
   Passwords are off unless an admin turns them on, and then need a passkey as a second step. Roles and membership
   are re-read from the identity provider at every SSO sign-in, not when a token is renewed; SSO sessions end after

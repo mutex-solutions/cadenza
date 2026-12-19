@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
@@ -57,6 +58,11 @@ type Deps struct {
 	// Human checks the invite form (Cloudflare Turnstile); nil or a check
 	// with no site key is off.
 	Human HumanCheck
+	// ClientIP is the address a request came from, through the server's
+	// trusted proxies; nil means the connection's address.
+	ClientIP func(*http.Request) string
+	// Clock is for the invite form's rate limit; nil means the system's.
+	Clock kernel.Clock
 }
 
 // HumanCheck checks the proof a person sent a form. SiteKey is "" when off.
@@ -76,6 +82,9 @@ type Pages struct {
 	// for the one form that shows its widget.
 	humanCSP string
 	mux      *http.ServeMux
+	// invites limits invite sign-ups per client address, before any email
+	// or human check is attempted.
+	invites *rateLimit
 }
 
 // New returns the pages' handler. Mount it at /p/, /s/, /invites/ and /invite/.
@@ -83,7 +92,7 @@ func New(d Deps) *Pages {
 	sum := sha256.Sum256([]byte(style))
 	base := "default-src 'none'; style-src 'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'; img-src 'self' " +
 		strings.Join(d.FileOrigins, " ") + "; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
-	p := &Pages{d: d, mux: http.NewServeMux(), csp: base,
+	p := &Pages{d: d, mux: http.NewServeMux(), csp: base, invites: newRateLimit(invitesPerMinute),
 		humanCSP: base + "; script-src " + turnstileOrigin + "; frame-src " + turnstileOrigin + "; connect-src " + turnstileOrigin}
 	p.mux.HandleFunc("GET /p/{slug}", p.public)
 	p.mux.HandleFunc("GET /p/{slug}/files/{sha}", p.publicFile)
