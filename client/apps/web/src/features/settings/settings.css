@@ -7,7 +7,7 @@
 }
 .set h1 {
   margin: 0.25rem 0 0.5rem;
-  font: 700 2.125rem/2.5rem var(--mono);
+  font: 700 2.125rem/2.5rem var(--ui);
   letter-spacing: -0.03em;
 }
 .set-section {

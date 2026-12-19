@@ -350,9 +350,10 @@
   --pencilText: #1a55bc;
   --pencilSoft: #eaf0fc;
   --glass: rgba(241, 241, 241, 0.82);
-  --ui: "Atkinson Hyperlegible Next", system-ui, -apple-system, sans-serif;
-  --prose: "Atkinson Hyperlegible Next", system-ui, -apple-system, sans-serif;
-  --mono: "Spline Sans Mono", ui-monospace, monospace;
+  --ui: "Atkinson Hyperlegible Next", "Atkinson Hyperlegible Next Variable", system-ui, -apple-system, sans-serif;
+  --prose: "Atkinson Hyperlegible Next", "Atkinson Hyperlegible Next Variable", system-ui, -apple-system, sans-serif;
+  --ital: "Literata", "Literata Variable", Georgia, serif;
+  --mono: "Spline Sans Mono", "Spline Sans Mono Variable", ui-monospace, monospace;
   --group-radius: 1rem;
 }
 :root[data-style="graphite"][data-mode="dark"] {
@@ -386,8 +387,9 @@
   --pencilText: #b0281e;
   --pencilSoft: #fbeae7;
   --glass: rgba(243, 243, 241, 0.84);
-  --ui: "Instrument Sans", system-ui, -apple-system, sans-serif;
-  --prose: "Instrument Sans", system-ui, -apple-system, sans-serif;
+  --ui: "Instrument Sans", "Instrument Sans Variable", system-ui, -apple-system, sans-serif;
+  --prose: "Instrument Sans", "Instrument Sans Variable", system-ui, -apple-system, sans-serif;
+  --ital: "Instrument Serif", Georgia, serif;
   --mono: "JetBrains Mono", "JetBrains Mono Variable", ui-monospace, monospace;
   --group-radius: 0rem;
 }
@@ -424,6 +426,7 @@
   --glass: rgba(236, 239, 243, 0.84);
   --ui: "IBM Plex Sans", "IBM Plex Sans Variable", system-ui, -apple-system, sans-serif;
   --prose: "IBM Plex Sans", "IBM Plex Sans Variable", system-ui, -apple-system, sans-serif;
+  --ital: "IBM Plex Sans", "IBM Plex Sans Variable", system-ui, -apple-system, sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, monospace;
   --group-radius: 0.625rem;
 }
@@ -458,8 +461,9 @@
   --pencilText: #955400;
   --pencilSoft: #faeed9;
   --glass: rgba(238, 236, 232, 0.84);
-  --ui: "Manrope", system-ui, -apple-system, sans-serif;
-  --prose: "Manrope", system-ui, -apple-system, sans-serif;
+  --ui: "Manrope", "Manrope Variable", system-ui, -apple-system, sans-serif;
+  --prose: "Manrope", "Manrope Variable", system-ui, -apple-system, sans-serif;
+  --ital: "Manrope", "Manrope Variable", system-ui, -apple-system, sans-serif;
   --mono: "JetBrains Mono", "JetBrains Mono Variable", ui-monospace, monospace;
   --group-radius: 1.125rem;
 }
@@ -494,8 +498,9 @@
   --pencilText: #4b3ccb;
   --pencilSoft: #ece9fd;
   --glass: rgba(241, 240, 246, 0.84);
-  --ui: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
-  --prose: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --ui: "Plus Jakarta Sans", "Plus Jakarta Sans Variable", system-ui, -apple-system, sans-serif;
+  --prose: "Plus Jakarta Sans", "Plus Jakarta Sans Variable", system-ui, -apple-system, sans-serif;
+  --ital: "Plus Jakarta Sans", "Plus Jakarta Sans Variable", system-ui, -apple-system, sans-serif;
   --mono: "JetBrains Mono", "JetBrains Mono Variable", ui-monospace, monospace;
   --group-radius: 1.375rem;
 }
