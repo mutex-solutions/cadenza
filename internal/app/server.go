@@ -94,6 +94,7 @@ type parts struct {
 	MCP       adapters.MCP
 	Version   Version
 	Discovery *discovery.Announcer
+	Mailer    account.Mailer
 }
 
 // assemble routes the API, MCP, links, health, metrics and the web app, and
@@ -113,7 +114,11 @@ func assemble(p parts) *Server {
 	}
 	s.handleLinks(mux)
 	s.handlePublicPages(mux, svc)
-	mux.Handle("GET /healthz", &health{s: s, storage: blobs.Check})
+	hc := &health{s: s, storage: blobs.Check}
+	if m, ok := p.Mailer.(interface{ Problem() error }); ok {
+		hc.mail = m.Problem
+	}
+	mux.Handle("GET /healthz", hc)
 	requests := observe.NewRequests()
 	mux.Handle("GET /metrics", &metrics{s: s, token: cfg.MetricsToken, requests: requests, streams: api.Streams, version: string(p.Version)})
 	if cfg.Split() {
@@ -188,6 +193,11 @@ func (s *Server) Run(ctx context.Context) error {
 	start(func(ctx context.Context) {
 		s.signinSvc.RunMail(ctx, func(err error) {
 			// The mail server's own words can repeat the address: log the step and code only.
+			if errors.Is(err, smtpmail.ErrNoTLS) {
+				s.log.Error("no email can be sent: the mail server offers no TLS and isn't on this computer; "+
+					"the apps and /healthz now say email is failing", "fix", smtpmail.ErrNoTLS.Fix)
+				return
+			}
 			reason, code := smtpmail.Summary(err)
 			s.log.Warn("sending a sign-in email failed", "reason", reason, "smtp_code", code)
 		})

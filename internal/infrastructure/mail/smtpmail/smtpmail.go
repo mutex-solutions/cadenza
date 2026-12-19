@@ -3,10 +3,12 @@ package smtpmail
 import (
 	"context"
 	"crypto/tls"
+	"errors"
 	"net"
 	"net/smtp"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -22,6 +24,9 @@ type Config struct {
 	From string
 	// Timeout bounds one send; zero means 20 seconds.
 	Timeout time.Duration
+	// Dial reaches the server; nil means a plain TCP dial (tests pass a
+	// fake server).
+	Dial func(ctx context.Context, addr string) (net.Conn, error)
 }
 
 // Mailer sends email over SMTP.
@@ -32,6 +37,14 @@ type Mailer struct {
 	from        string
 	timeout     time.Duration
 	tlsConfig   *tls.Config
+	dialFn      func(ctx context.Context, addr string) (net.Conn, error)
+
+	// problem is a setting that stops every send (a mail server on another
+	// computer that offers no TLS), once a send found it: until the server
+	// restarts with a fixed setting, email counts as not set up, so the
+	// apps and /healthz say so instead of failing quietly.
+	mu      sync.Mutex
+	problem error
 }
 
 var _ account.Mailer = (*Mailer)(nil)
@@ -54,13 +67,22 @@ func New(cfg Config) (*Mailer, error) {
 	if timeout <= 0 {
 		timeout = 20 * time.Second
 	}
-	return &Mailer{host: u.Hostname(), addr: net.JoinHostPort(u.Hostname(), port), implicitTLS: u.Scheme == "smtps",
+	return &Mailer{host: u.Hostname(), addr: net.JoinHostPort(u.Hostname(), port), implicitTLS: u.Scheme == "smtps", dialFn: cfg.Dial,
 		user: u.User.Username(), pass: pass, from: cfg.From, timeout: timeout,
 		tlsConfig: &tls.Config{ServerName: u.Hostname(), MinVersion: tls.VersionTLS12}}, nil
 }
 
-// Enabled is true: a Mailer exists only when SMTP is set up.
-func (m *Mailer) Enabled() bool { return true }
+// Enabled is true while no send found a setting that stops every send
+// (Problem).
+func (m *Mailer) Enabled() bool { return m.Problem() == nil }
+
+// Problem is the setting that stops every send, once a send found one; nil
+// otherwise.
+func (m *Mailer) Problem() error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.problem
+}
 
 // Send delivers one message. Over the internet the connection is always
 // encrypted; only a server on this computer may be reached in plain text.
@@ -73,6 +95,11 @@ func (m *Mailer) Send(ctx context.Context, mail account.Mail) error {
 	}
 	defer c.Close()
 	if err := m.secure(c); err != nil {
+		if errors.Is(err, ErrNoTLS) {
+			m.mu.Lock()
+			m.problem = err
+			m.mu.Unlock()
+		}
 		return err
 	}
 	if m.user != "" {
@@ -87,8 +114,12 @@ func (m *Mailer) Send(ctx context.Context, mail account.Mail) error {
 }
 
 func (m *Mailer) dial(ctx context.Context) (*smtp.Client, error) {
-	d := net.Dialer{}
-	conn, err := d.DialContext(ctx, "tcp", m.addr)
+	dial := m.dialFn
+	if dial == nil {
+		d := net.Dialer{}
+		dial = func(ctx context.Context, addr string) (net.Conn, error) { return d.DialContext(ctx, "tcp", addr) }
+	}
+	conn, err := dial(ctx, m.addr)
 	if err != nil {
 		return nil, err
 	}
@@ -123,8 +154,14 @@ func (m *Mailer) secure(c *smtp.Client) error {
 	if ip := net.ParseIP(m.host); m.host == "localhost" || (ip != nil && ip.IsLoopback()) {
 		return nil
 	}
-	return kernel.Unavailable("the mail server doesn't offer TLS").WithFix("use smtps:// or a server that supports STARTTLS")
+	return ErrNoTLS
 }
+
+// ErrNoTLS is a mail server on another computer that offers no TLS: plain
+// smtp:// works only with a server on this computer, so no email can go out
+// until the setting changes.
+var ErrNoTLS = &kernel.Error{Kind: kernel.KindUnavailable, Msg: "smtp: the mail server doesn't offer TLS, and only a server on this computer may be reached without it",
+	Fix: "set CADENZA_SMTP_URL to smtps://…:465, or to a server that offers STARTTLS, then restart"}
 
 func (m *Mailer) deliver(c *smtp.Client, mail account.Mail) error {
 	if err := c.Mail(Address(m.from)); err != nil {

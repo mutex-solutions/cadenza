@@ -175,4 +175,11 @@ func TestHealthz(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("fresh check: %d", rec.Code)
 	}
+	// Email that can't go out (a setting stops every send) fails it too.
+	h = &health{s: s, storage: failingCheck{}, mail: func() error { return errors.New("no TLS") }}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"mail":"failing"`) {
+		t.Fatalf("mail: %d %s", rec.Code, rec.Body.String())
+	}
 }

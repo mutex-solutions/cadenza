@@ -26,12 +26,15 @@ type checker interface {
 	Check(ctx context.Context) error
 }
 
-// health answers /healthz: whether the database reads and writes and the
-// file storage works. The public answer names each part ok or failing and
+// health answers /healthz: whether the database reads and writes, the file
+// storage works and, when email is set up, no setting stops it. The public answer names each part ok or failing and
 // nothing more; the cause goes to the log with the request id.
 type health struct {
 	s       *Server
 	storage checker
+	// mail, when email is set up, is the setting that stops every send
+	// (nil while none was found).
+	mail    func() error
 	mu      sync.Mutex
 	at      time.Time
 	last    map[string]string
@@ -63,6 +66,9 @@ func (h *health) result(ctx context.Context, requestID string) (map[string]strin
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), healthTimeout)
 	defer cancel()
 	checks := map[string]func(context.Context) error{"database": h.database, "storage": h.storage.Check}
+	if h.mail != nil {
+		checks["mail"] = func(context.Context) error { return h.mail() }
+	}
 	out, ok := map[string]string{}, true
 	for name, check := range checks {
 		out[name] = "ok"
