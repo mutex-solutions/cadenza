@@ -1,6 +1,6 @@
-import { StyleSheet, View } from "react-native";
+import { Image, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
-import { thumbLabel } from "@cadenza/app-state";
+import { rowThumb, thumbLabel, type RowItem } from "@cadenza/app-state";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { MONO, useTheme } from "../../theme";
 
@@ -10,15 +10,25 @@ import { MONO, useTheme } from "../../theme";
  */
 export function Thumb(props: { item: LibraryItem }) {
   const { colors } = useTheme();
-  const label = thumbLabel(props.item);
-  const canvas = props.item.kind === "canvas";
+  const t = rowThumb(props.item as RowItem);
+  // An upload an older server describes without files: its type from the name.
+  const label = t.kind === "ext" ? (t.label === "FILE" ? thumbLabel(props.item) || "FILE" : t.label) : "";
+  const canvas = t.kind === "canvas";
   return (
     <View
       style={[styles.thumb, { backgroundColor: colors.sheet2, borderColor: colors.line }]}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      {label ? (
+      {t.kind === "image" ? (
+        <Image source={{ uri: t.url }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+      ) : t.kind === "bars" ? (
+        <View style={styles.bars}>
+          {[0.45, 0.8, 0.6, 1, 0.7].map((h, i) => (
+            <View key={i} style={[styles.bar, { height: `${h * 100}%`, backgroundColor: i === 3 ? colors.accent : colors.lineStrong }]} />
+          ))}
+        </View>
+      ) : label ? (
         <Text style={[styles.ext, { color: colors.text2 }]} numberOfLines={1}>
           {label}
         </Text>
@@ -41,6 +51,8 @@ export function Thumb(props: { item: LibraryItem }) {
 
 const styles = StyleSheet.create({
   thumb: { width: 56, height: 44, borderRadius: 6, borderWidth: 1, overflow: "hidden", alignItems: "center", justifyContent: "center" },
+  bars: { position: "absolute", left: 9, right: 9, top: 9, bottom: 8, flexDirection: "row", alignItems: "flex-end", gap: 4 },
+  bar: { flex: 1, borderRadius: 1.5 },
   ext: { fontFamily: MONO, fontSize: 12, fontWeight: "700" },
   lines: { position: "absolute", top: 7, left: 7, right: 7, gap: 4 },
   line: { height: 3, borderRadius: 2 },

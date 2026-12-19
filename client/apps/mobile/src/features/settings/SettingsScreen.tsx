@@ -52,6 +52,7 @@ export function SettingsScreen() {
             <SectionLabel>Colours</SectionLabel>
             <SwatchPicker
               label="Colours"
+              minWidth={132}
               options={schemeSwatches(scheme)}
               value={look.scheme}
               onChange={(id) => {

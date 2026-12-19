@@ -48,7 +48,7 @@ export function FontPicker(props: { value: FontPairId; onChange: (id: FontPairId
 
 const styles = StyleSheet.create({
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  tile: { flexGrow: 1, flexBasis: 160, borderRadius: 12, gap: 4 },
+  tile: { flexGrow: 1, flexBasis: 190, borderRadius: 12, gap: 4 },
   spec: { fontSize: 15, lineHeight: 20 },
   prose: { fontSize: 13, lineHeight: 18 },
   name: { fontFamily: MONO, fontSize: 13, fontWeight: "600", marginTop: 4 },
