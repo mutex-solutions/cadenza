@@ -1,12 +1,11 @@
 import type { MouseEvent } from "react";
-import { rowFlag, rowLabel, rowWhat, shortAgo } from "@cadenza/app-state";
-import type { LibraryItem } from "@cadenza/app-transport/api";
+import { accessLabel, agentLabel, rowLabel, rowNeed, rowThumb, rowWhat, shortAgo, type RowItem, type RowThumb } from "@cadenza/app-state";
 import { Icon } from "@cadenza/ui-web";
 import { artifactPath, Link } from "../../app/router.tsx";
 import { RowMenu } from "./RowMenu.tsx";
 
 export interface LibraryRowProps {
-  item: LibraryItem;
+  item: RowItem;
   /** A session heading above already names the agent and machine. */
   agentInHeading: boolean;
   /** The sidebar's one-line rows: no "what it is" line. */
@@ -26,9 +25,49 @@ function openRowMenu(e: MouseEvent<HTMLLIElement>) {
   if (more.getAttribute("aria-expanded") !== "true") more.click();
 }
 
-/** One artifact: title, what it is, what it needs, when (plan 5.1). No letters, no thumbnails. */
+const NEED_ICONS = { needs: "needs", key: "key", globe: "globe", users: "people" } as const;
+
+/** The small picture on the right of a row (the mock's .thumb). */
+function Thumb({ t }: { t: RowThumb }) {
+  if (t.kind === "image")
+    return (
+      <span className="thumb" aria-hidden="true">
+        <img src={t.url} alt="" loading="lazy" />
+      </span>
+    );
+  if (t.kind === "ext")
+    return (
+      <span className="thumb ext" aria-hidden="true">
+        <b>{t.label}</b>
+      </span>
+    );
+  if (t.kind === "bars")
+    return (
+      <span className="thumb" aria-hidden="true">
+        <span className="bars">
+          <b style={{ height: "92%" }} />
+          <b style={{ height: "64%" }} />
+          <b className="hi" style={{ height: "40%" }} />
+          <b className="hi" style={{ height: "24%" }} />
+        </span>
+      </span>
+    );
+  return (
+    <span className="thumb" aria-hidden="true">
+      <span className="tx">
+        <i className="d" style={{ width: "62%" }} />
+        <i />
+        <i style={{ width: "84%" }} />
+        {t.kind === "canvas" ? <b className="timg" /> : <i style={{ width: "70%" }} />}
+      </span>
+    </span>
+  );
+}
+
+/** One artifact: title, what it is, what it needs or who can read it, when, and a thumbnail (plan 5.1, the mock's row). */
 export function LibraryRow({ item, agentInHeading, compact, current, tabbable, now }: LibraryRowProps) {
-  const flag = rowFlag(item, agentInHeading);
+  const need = rowNeed(item, agentInHeading);
+  const access = item.author === "yours" ? accessLabel(item) : "";
   const what = rowWhat(item);
   const place = agentInHeading || item.author === "yours" ? "" : item.machine;
   const sharedURL = item.author === "shared" ? item.shared_url : undefined;
@@ -45,15 +84,35 @@ export function LibraryRow({ item, agentInHeading, compact, current, tabbable, n
       </span>
       {!compact && what && <span className="what">{what}</span>}
       <span className="meta" aria-hidden="true">
-        {flag && (
+        {need ? (
           <span className="flag">
-            <Icon name="needs" size={14} />
-            {flag}
+            <Icon name={NEED_ICONS[need.icon]} size={14} />
+            {need.text}
           </span>
+        ) : (
+          access && (
+            <span className="acc">
+              <Icon name={item.access?.mode === "all" ? "people" : "lock"} size={14} />
+              {access}
+            </span>
+          )
         )}
         <span className="when">{shortAgo(item.updated_at, now)}</span>
         {place && <span className="place">{place}</span>}
+        {item.public && !item.published_by && (
+          <span className="pub" title="Public">
+            <Icon name="globe" size={14} />
+          </span>
+        )}
       </span>
+      {item.published_by && (
+        <span className="meta pubm" aria-hidden="true">
+          <Icon name="globe" size={13} />
+          <span>
+            Published by {agentLabel(item.published_by.agent)} · {shortAgo(item.published_by.at, now)}
+          </span>
+        </span>
+      )}
     </>
   );
   return (
@@ -67,7 +126,8 @@ export function LibraryRow({ item, agentInHeading, compact, current, tabbable, n
           aria-label={label}
           aria-current={current ? "page" : undefined}
         >
-          {body}
+          <span className="rtx">{body}</span>
+          {!compact && <Thumb t={rowThumb(item)} />}
         </a>
       ) : (
         <Link
@@ -78,7 +138,8 @@ export function LibraryRow({ item, agentInHeading, compact, current, tabbable, n
           aria-label={label}
           aria-current={current ? "page" : undefined}
         >
-          {body}
+          <span className="rtx">{body}</span>
+          {!compact && <Thumb t={rowThumb(item)} />}
         </Link>
       )}
       <RowMenu item={item} />

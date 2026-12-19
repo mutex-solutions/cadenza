@@ -1,6 +1,6 @@
 import type { LibraryCounts, LibraryItem } from "@cadenza/app-transport/api";
-import { agentLabel } from "../format.ts";
 import { ALSO_OPTIONS, WHO_OPTIONS, type LibraryFilters } from "./filters.ts";
+import { rowKind, rowNeed, type RowItem } from "./rowkind.ts";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -30,14 +30,6 @@ export function spokenAgo(ms: number, now: number = Date.now()): string {
   return new Date(ms).toLocaleDateString("en", { month: "long", day: "numeric" });
 }
 
-const STATUS_WORDS: Record<string, string> = {
-  active: "still working",
-  changes_requested: "changes requested",
-  ready: "ready for review",
-  approved: "approved",
-  archived: "archived",
-};
-
 /**
  * Whether the row's status describes an agent's work. Your own uploads and
  * canvases are "active" while open, but no agent is working on them.
@@ -46,28 +38,15 @@ export function agentAtWork(it: Pick<LibraryItem, "author" | "status">): boolean
   return !(it.author === "yours" && it.status === "active");
 }
 
-/** What the artifact is, under its title: "3 rounds · still working". */
-export function rowWhat(it: LibraryItem): string {
-  const rounds = it.posts > 1 ? `${it.posts} rounds` : "";
-  const status = agentAtWork(it) ? (STATUS_WORDS[it.status] ?? "") : "";
-  return [rounds, status].filter(Boolean).join(" · ");
-}
-
-/**
- * What the artifact needs from you, or "" when nothing. The agent is named
- * only where no session heading above the row already names it (R86).
- */
-export function rowFlag(it: LibraryItem, agentInHeading: boolean): string {
-  const who = agentLabel(it.agent);
-  if (it.open_questions > 0) return agentInHeading ? "Asks a question" : `${who} asks a question`;
-  if (it.status === "ready") return agentInHeading ? "Wants your OK" : `${who} wants your OK`;
-  return it.needs_you ? "Needs you" : "";
+/** What the artifact is, under its title: "Before & after · round 2" (see rowKind). */
+export function rowWhat(it: RowItem): string {
+  return rowKind(it);
 }
 
 /** How a screen reader reads a row: "title, what it is, status, place, 2 hours ago". */
-export function rowLabel(it: LibraryItem, agentInHeading: boolean, now: number = Date.now()): string {
+export function rowLabel(it: RowItem, agentInHeading: boolean, now: number = Date.now()): string {
   const place = agentInHeading ? "" : it.author === "yours" ? "" : it.machine;
-  return [it.title, rowWhat(it), rowFlag(it, agentInHeading), place, spokenAgo(it.updated_at, now)].filter(Boolean).join(", ");
+  return [it.title, rowWhat(it), rowNeed(it, agentInHeading)?.text, place, spokenAgo(it.updated_at, now)].filter(Boolean).join(", ");
 }
 
 /** One filter in the result line, with the key that removes it. */

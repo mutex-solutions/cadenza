@@ -143,3 +143,29 @@ describe("full-page library", () => {
     expect(await screen.findByRole("menuitem", { name: "Copy id" })).toBeTruthy();
   });
 });
+
+describe("library rows (U-31 to U-34)", () => {
+  it("says what each artifact is, shows a thumbnail, and who can read your own", async () => {
+    const { services } = makeServices({
+      ...routes,
+      "GET /v1/library": () =>
+        libPage([
+          libItem("t1", { title: "Checkout", template: "ui-change", posts: 2 } as never),
+          libItem("t2", {
+            title: "Spec",
+            kind: "upload",
+            author: "yours",
+            files: { count: 1, ext: "pdf", type: "application/pdf", size: 2048, meta: "3 pages" },
+            access: { mode: "all", grants: 0 },
+            groups: { machine: "yours", author: "yours" },
+          } as never),
+        ]),
+    });
+    const { container } = renderWith(<LibraryPage />, services);
+    expect(await screen.findByText("Before & after · round 2")).toBeTruthy();
+    expect(screen.getByText("PDF · 3 pages · 2.0 KB")).toBeTruthy();
+    expect(screen.getByText("All my agents")).toBeTruthy();
+    expect(container.querySelector(".thumb.ext b")?.textContent).toBe("PDF");
+    expect(screen.queryByText(/still working/)).toBeNull();
+  });
+});
