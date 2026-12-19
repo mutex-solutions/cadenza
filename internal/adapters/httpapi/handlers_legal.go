@@ -5,8 +5,8 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/adapters/specmap"
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
-	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/legal"
 )
 
@@ -14,7 +14,8 @@ import (
 // send a minute: enough for a person, little for a script.
 const reportsPerMinute = 5
 
-// setup sets the owner password on first run, once the person accepted the
+// setup makes the owner on first run (with a password, or by email without
+// one), once the person accepted the
 // server's current terms (when it has terms), and records that they did. The
 // setup token then stops working, and this browser is signed in directly: in
 // Local mode a password login from another device is refused, so without
@@ -54,20 +55,23 @@ func (a *API) setup(w http.ResponseWriter, r *http.Request, _ *accessdomain.Prin
 
 // setupByEmail makes the owner on a server locked to a configured owner
 // address: neither the setup token nor the server's own computer is enough,
-// only the emailed link. Everything else is checked before the link's
-// one-time token is used up, so a typo in the password does not cost it.
+// only the emailed link. The owner gets no password: it signs in with a link
+// to that address, or a passkey. A password sent here is refused rather than
+// dropped, so a client never believes it set one. Everything else is checked
+// before the link's one-time token is used up, so a mistake does not cost it.
 func (a *API) setupByEmail(w http.ResponseWriter, r *http.Request, in spec.SetupInput) error {
-	if err := a.d.Legal.CheckTerms(in.AcceptTerms); err != nil {
-		return err
+	if in.Password != "" {
+		return kernel.Invalid("this server's owner has no password: it signs in with an emailed link or a passkey").
+			WithFix("send setup without a password")
 	}
-	if err := access.CheckPasswordRules(in.Password); err != nil {
+	if err := a.d.Legal.CheckTerms(in.AcceptTerms); err != nil {
 		return err
 	}
 	email, err := a.d.Signin.TakeSetupEmail(r.Context(), a.client(w, r, false), in.EmailToken)
 	if err != nil {
 		return err
 	}
-	return a.d.Access.SetupOwner(r.Context(), in.Password, email)
+	return a.d.Access.SetupOwner(r.Context(), email)
 }
 
 // setupEmail sends the setup link on a server set up by email.

@@ -3,6 +3,7 @@ package access
 import (
 	"context"
 	"fmt"
+	"net/url"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -57,7 +58,9 @@ func (s *Signin) SetupEmailLink(ctx context.Context, c Client, email string) err
 	if err != nil {
 		return err
 	}
-	link := s.d.WebURL + SetupEmailPath + "#token=" + token
+	// The address rides in the fragment, which never reaches a server, so
+	// the page the link opens can say where future sign-in links will go.
+	link := s.d.WebURL + SetupEmailPath + "#token=" + token + "&email=" + url.QueryEscape(addr)
 	return s.d.Mailer.Send(ctx, Mail{To: addr, Subject: "Set up your Cadenza server", Text: setupLinkText(link, s.d.WebURL, c)})
 }
 

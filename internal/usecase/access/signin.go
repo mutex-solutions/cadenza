@@ -148,7 +148,9 @@ func (s *Signin) passwordOnly(ctx context.Context, r Repo) (bool, error) {
 	if kernel.Is(err, kernel.KindNotFound) {
 		return false, nil
 	}
-	if err != nil || o.PasswordHash == "" {
+	// Only an owner made with a password (v0.1, or the setup token) keeps it
+	// alone; an owner made by email setup follows the settings.
+	if err != nil || o.PasswordHash == "" || o.EmailSetup {
 		return false, err
 	}
 	pks, err := r.ListPasskeys(ctx, o.ID)

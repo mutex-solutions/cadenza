@@ -91,7 +91,7 @@ var Endpoints = append([]Endpoint{
 	{Name: "version", Method: "GET", Path: "/v1/version", Auth: AuthNone, Guard: GuardPublic,
 		Summary: "Server and API version.", Output: Version{}},
 	{Name: "setup", Method: "POST", Path: "/v1/auth/setup", Auth: AuthNone, Guard: GuardPublic,
-		Summary: "Set the owner password on first run. Fails once a password exists.",
+		Summary: "Make the owner on first run: a password and the setup token, or, on a server set up by email (Version.SetupByEmail), the emailed link and no password.",
 		Input:   SetupInput{}, Output: LoginOutput{}},
 	{Name: "setup-email", Method: "POST", Path: "/v1/auth/setup/email", Auth: AuthNone, Guard: GuardPublic,
 		Summary: "On a server set up by email (Version.SetupByEmail), email the owner's address a one-time setup link, valid 10 minutes, for this browser.",

@@ -93,7 +93,22 @@ func (s *Signin) SecurityLog(ctx context.Context, account kernel.OwnerID) (Secur
 // Settings are the server's sign-in settings, without the SSO secret.
 func (s *Signin) Settings(ctx context.Context) (SigninSettings, error) {
 	st, err := s.settings(ctx, s.d.Store)
-	return st.View(s.mailReady(), s.RedirectURI()), err
+	if err != nil {
+		return SigninSettings{}, err
+	}
+	return s.view(ctx, st)
+}
+
+// view is the settings as an admin sees them, with whether the owner has a
+// password to sign in with.
+func (s *Signin) view(ctx context.Context, st Settings) (SigninSettings, error) {
+	v := st.View(s.mailReady(), s.RedirectURI())
+	o, err := s.d.Store.GetOwner(ctx)
+	if err != nil && !kernel.Is(err, kernel.KindNotFound) {
+		return SigninSettings{}, err
+	}
+	v.OwnerPassword = err == nil && o.PasswordHash != ""
+	return v, nil
 }
 
 // SetSettings changes the sign-in settings and logs who did it. They are the
@@ -120,7 +135,10 @@ func (s *Signin) SetSettings(ctx context.Context, p *accessdomain.Principal, in 
 		}
 		return s.log(ctx, r, p.Owner, LogSettingsChanged, nil, "")
 	})
-	return next.View(s.mailReady(), s.RedirectURI()), err
+	if err != nil {
+		return SigninSettings{}, err
+	}
+	return s.view(ctx, next)
 }
 
 // Me describes the signed-in account, asking for a passkey if it has none.

@@ -14,7 +14,7 @@ func testAccess(t *testing.T, s Store) {
 	a := s.Access()
 	_, err := a.GetOwner(ctx)
 	wantNotFound(t, err)
-	o := &accessdomain.Owner{ID: owner, PasswordHash: "h1", CreatedAt: t0}
+	o := &accessdomain.Owner{ID: owner, PasswordHash: "h1", CreatedAt: t0, EmailSetup: true}
 	must(t, a.CreateOwner(ctx, o))
 	dup := &accessdomain.Owner{ID: owner, PasswordHash: "h2", CreatedAt: t0.Add(time.Minute)}
 	if err := a.CreateOwner(ctx, dup); !kernel.Is(err, kernel.KindConflict) {
@@ -23,8 +23,8 @@ func testAccess(t *testing.T, s Store) {
 	must(t, a.UpdateOwnerPassword(ctx, owner, "h2"))
 	got, err := a.GetOwner(ctx)
 	must(t, err)
-	if got.ID != owner || got.PasswordHash != "h2" || !got.CreatedAt.Equal(t0) {
-		t.Fatalf("owner = %+v", got)
+	if got.ID != owner || got.PasswordHash != "h2" || !got.CreatedAt.Equal(t0) || !got.EmailSetup {
+		t.Fatalf("owner = %+v (a new password keeps how the owner was made)", got)
 	}
 	testSignin(t, a)
 

@@ -111,7 +111,7 @@ func resetPassword(cfg app.Config, args []string) error {
 	if err := s.ResetPassword(ctx, strings.TrimRight(pw, "\r\n")); err != nil {
 		return err
 	}
-	fmt.Fprintln(os.Stderr, "Owner password set.")
+	fmt.Fprintln(os.Stderr, "Owner password set. An owner set up by email (CADENZA_OWNER_EMAIL) can use it only while passwords are on in Settings → Sign-in, together with a passkey.")
 	return nil
 }
 

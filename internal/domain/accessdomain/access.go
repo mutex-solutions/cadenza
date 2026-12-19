@@ -32,6 +32,10 @@ type Owner struct {
 	ID           kernel.OwnerID
 	PasswordHash string
 	CreatedAt    time.Time
+	// EmailSetup is an owner made by email setup, without a password. A
+	// password set for it later follows the sign-in settings and needs a
+	// passkey too; it never gets the v0.1 password-only path.
+	EmailSetup bool
 }
 
 // WebSession is a logged-in browser or app.

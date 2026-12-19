@@ -4,15 +4,16 @@ import type { Output } from "@cadenza/app-transport";
 import { ErrorText, Logo, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { LegalLinks } from "../hosted/LegalLinks.tsx";
+import { TermsCheck } from "./TermsCheck.tsx";
 
 type Legal = Output<"version">["legal"];
 
 /**
- * First run (set the owner password) or sign in. On a server locked to its
- * owner's address, emailToken is the setup link's token, sent instead of the
- * setup token.
+ * First run with the setup token (set the owner password) or sign in. A
+ * server locked to its owner's address sets up without a password instead
+ * (OwnerSetup).
  */
-export function Login({ setup, legal, onDone, emailToken }: { setup: boolean; legal?: Legal; onDone: () => void; emailToken?: string }) {
+export function Login({ setup, legal, onDone }: { setup: boolean; legal?: Legal; onDone: () => void }) {
   const { client } = useServices();
   const [password, setPassword] = useState("");
   const [again, setAgain] = useState("");
@@ -23,12 +24,7 @@ export function Login({ setup, legal, onDone, emailToken }: { setup: boolean; le
   const action = useAction(async () => {
     if (setup)
       await client.call("setup", {
-        body: {
-          password,
-          accept_terms: accepted ? terms : undefined,
-          setup_token: emailToken ? undefined : token.trim() || undefined,
-          email_token: emailToken,
-        },
+        body: { password, accept_terms: accepted ? terms : undefined, setup_token: token.trim() || undefined },
       });
     else await client.call("login", { body: { password } });
     onDone();
@@ -52,11 +48,9 @@ export function Login({ setup, legal, onDone, emailToken }: { setup: boolean; le
       </span>
       <h1>{setup ? "Set your password" : S.signin.title}</h1>
       <p className="muted">
-        {emailToken
-          ? "Your email is confirmed. Choose the password you'll use to sign in, then add a passkey when Cadenza asks."
-          : setup
-            ? "This is a new Cadenza server. Choose the password you'll use to sign in. Only you can see what your agents show."
-            : "Enter your Cadenza password."}
+        {setup
+          ? "This is a new Cadenza server. Choose the password you'll use to sign in. Only you can see what your agents show."
+          : "Enter your Cadenza password."}
       </p>
       <form onSubmit={submit}>
         <div className="field">
@@ -78,7 +72,7 @@ export function Login({ setup, legal, onDone, emailToken }: { setup: boolean; le
             <input id="pw2" type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} required />
           </div>
         )}
-        {setup && !emailToken && (
+        {setup && (
           <div className="field">
             <label htmlFor="setup-token">Setup token</label>
             <input id="setup-token" autoComplete="off" spellCheck={false} value={token} onChange={(e) => setToken(e.target.value)} />
@@ -87,27 +81,7 @@ export function Login({ setup, legal, onDone, emailToken }: { setup: boolean; le
             </p>
           </div>
         )}
-        {terms && (
-          <div className="field check">
-            <input id="terms" type="checkbox" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} required />
-            <label htmlFor="terms">
-              I accept the{" "}
-              <a href={legal?.terms_url} target="_blank" rel="noreferrer">
-                terms of service
-              </a>
-              {legal?.privacy_url && (
-                <>
-                  {" "}
-                  and have read the{" "}
-                  <a href={legal.privacy_url} target="_blank" rel="noreferrer">
-                    privacy policy
-                  </a>
-                </>
-              )}
-              .
-            </label>
-          </div>
-        )}
+        {terms && <TermsCheck legal={legal} checked={accepted} onChange={setAccepted} />}
         {mismatch && <p className="error">The two passwords are different.</p>}
         <ErrorText error={action.error} />
         <button className="primary" type="submit" disabled={action.busy || !password} style={{ width: "100%" }}>

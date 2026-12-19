@@ -149,6 +149,10 @@ type SigninSettings struct {
 	MailReady bool `json:"mail_ready"`
 	// RedirectURI is what to register with the SSO provider.
 	RedirectURI string `json:"redirect_uri"`
+	// OwnerPassword is true when the owner has a password. An owner set up
+	// by email has none: Password then lets nobody in until one is set on
+	// the server with `cadenza-server owner reset-password`. Read-only.
+	OwnerPassword bool `json:"owner_password"`
 }
 
 // SSOSettingsView configure company SSO. ClientSecret is write-only: it is never

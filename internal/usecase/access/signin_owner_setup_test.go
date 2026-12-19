@@ -39,7 +39,7 @@ func TestSetupByEmailMakesTheConfiguredOwner(t *testing.T) {
 	if err != nil || email != ownerAddr {
 		t.Fatalf("take = %q, %v", email, err)
 	}
-	if err := e.Access.SetupOwner(ctx, "correct horse battery", email); err != nil {
+	if err := e.Access.SetupOwner(ctx, email); err != nil {
 		t.Fatal(err)
 	}
 	ownerHasAddress(t, e, sg)

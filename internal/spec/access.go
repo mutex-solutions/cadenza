@@ -91,9 +91,11 @@ type LoginOutput struct {
 	SecondFactor string `json:"second_factor,omitempty"`
 }
 
-// SetupInput sets the owner's password the first time the server runs.
+// SetupInput makes the owner the first time the server runs. On a server set
+// up by email the owner has no password: Password must be empty, and
+// EmailToken proves the owner's address.
 type SetupInput struct {
-	Password string `json:"password"`
+	Password string `json:"password,omitempty"`
 	// AcceptTerms is the terms version the person accepted
 	// (Version.Legal.TermsVersion); required when the server has terms.
 	AcceptTerms string `json:"accept_terms,omitempty"`

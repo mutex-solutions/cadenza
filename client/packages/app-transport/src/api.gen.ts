@@ -1170,7 +1170,7 @@ export interface SetupEmailInput {
 }
 
 export interface SetupInput {
-  password: string;
+  password?: string;
   accept_terms?: string;
   setup_token?: string;
   email_token?: string;
@@ -1301,6 +1301,7 @@ export interface SigninSettings {
   sso?: SSOSettings;
   mail_ready: boolean;
   redirect_uri: string;
+  owner_password: boolean;
 }
 
 export interface Spot {
@@ -1471,7 +1472,7 @@ export const endpoints = {
   "trusted-devices": { method: "GET", path: "/v1/trusted-devices", auth: "owner", summary: "Approved phones and browsers." },
   "trusted-device-remove": { method: "DELETE", path: "/v1/trusted-devices/{id}", auth: "owner", summary: "Remove an approved device; it is signed out." },
   "version": { method: "GET", path: "/v1/version", auth: "none", summary: "Server and API version." },
-  "setup": { method: "POST", path: "/v1/auth/setup", auth: "none", summary: "Set the owner password on first run. Fails once a password exists." },
+  "setup": { method: "POST", path: "/v1/auth/setup", auth: "none", summary: "Make the owner on first run: a password and the setup token, or, on a server set up by email (Version.SetupByEmail), the emailed link and no password." },
   "setup-email": { method: "POST", path: "/v1/auth/setup/email", auth: "none", summary: "On a server set up by email (Version.SetupByEmail), email the owner's address a one-time setup link, valid 10 minutes, for this browser." },
   "login": { method: "POST", path: "/v1/auth/login", auth: "none", summary: "Log in with the owner password." },
   "link-resolve": { method: "GET", path: "/v1/links/resolve", auth: "none", summary: "What a pasted Cadenza link points at: open it, open it read-only, sign in first, or not found." },

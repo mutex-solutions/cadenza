@@ -1,28 +1,29 @@
 import { useState } from "react";
 import { linkToken } from "@cadenza/app-state";
 import type { Output } from "@cadenza/app-transport";
-import { Login } from "./Login.tsx";
+import { FinishSetup } from "./FinishSetup.tsx";
 import { SetupEmailForm } from "./SetupEmailForm.tsx";
 
 type Legal = Output<"version">["legal"];
 
-/** The path of the emailed setup link; its token is in the fragment. */
+/** The path of the emailed setup link; its token and address are in the fragment. */
 const SETUP_LINK_PATH = "/setup/email";
 
-/** Takes the setup link's token from the address once, and clears it from the address bar and history. */
-function takeSetupToken(): string | undefined {
+/** Takes the setup link's token and address from the address bar once, and clears them from it and from history. */
+function takeSetupLink(): { token: string; email?: string } | undefined {
   if (location.pathname !== SETUP_LINK_PATH) return undefined;
   const token = linkToken(location.hash);
+  const email = new URLSearchParams(location.hash.replace(/^#/, "")).get("email") || undefined;
   history.replaceState(null, "", "/");
-  return token;
+  return token ? { token, email } : undefined;
 }
 
 /**
  * First run on a server locked to its owner's address: ask for the address,
- * then, from the emailed link, choose the password and accept the terms.
+ * then, from the emailed link, finish setting up without a password.
  */
 export function OwnerSetup({ legal, onDone }: { legal?: Legal; onDone: () => void }) {
-  const [token] = useState(takeSetupToken);
-  if (token) return <Login setup legal={legal} emailToken={token} onDone={onDone} />;
+  const [link] = useState(takeSetupLink);
+  if (link) return <FinishSetup emailToken={link.token} email={link.email} legal={legal} onDone={onDone} />;
   return <SetupEmailForm legal={legal} />;
 }

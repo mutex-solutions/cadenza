@@ -18,11 +18,15 @@ func (r *repo) GetOwner(ctx context.Context) (*accessdomain.Owner, error) {
 	if err := notFound(err, "owner"); err != nil {
 		return nil, err
 	}
-	return &accessdomain.Owner{ID: kernel.OwnerID(o.ID), PasswordHash: o.PasswordHash, CreatedAt: tm(o.CreatedAt)}, nil
+	return &accessdomain.Owner{ID: kernel.OwnerID(o.ID), PasswordHash: o.PasswordHash, CreatedAt: tm(o.CreatedAt), EmailSetup: o.EmailSetup != 0}, nil
 }
 
 func (r *repo) CreateOwner(ctx context.Context, o *accessdomain.Owner) error {
-	err := r.q.CreateOwner(ctx, db.CreateOwnerParams{ID: string(o.ID), PasswordHash: o.PasswordHash, CreatedAt: ms(o.CreatedAt)})
+	emailSetup := int64(0)
+	if o.EmailSetup {
+		emailSetup = 1
+	}
+	err := r.q.CreateOwner(ctx, db.CreateOwnerParams{ID: string(o.ID), PasswordHash: o.PasswordHash, CreatedAt: ms(o.CreatedAt), EmailSetup: emailSetup})
 	if sqlstore.IsUniqueViolation(err) {
 		return access.OwnerAlreadySet()
 	}
