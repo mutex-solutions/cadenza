@@ -29,6 +29,8 @@ describe("rowStatus", () => {
     ["access request", {}, false, [req("a1")], { text: "Codex wants to read", needsYou: true, tone: "read" }],
     ["decided request", {}, false, [req("a1", "allowed")], { text: "Working", needsYou: false, tone: "plain" }],
     ["other artifact's request", {}, false, [req("a2")], { text: "Working", needsYou: false, tone: "plain" }],
+    ["your own upload", { author: "yours" }, false, undefined, { text: "", needsYou: false, tone: "plain" }],
+    ["your own, approved", { author: "yours", status: "approved" }, false, undefined, { text: "Approved", needsYou: false, tone: "plain" }],
   ])("%s", (_name, over, showAgent, reqs, want) => {
     expect(
       rowStatus(libItem("a1", over), { showAgent, accessRequests: reqs, agentOfSession: (s) => (s === "s9" ? "codex" : undefined) }),
@@ -53,5 +55,8 @@ describe("kindText and rowAccessibleLabel", () => {
     [1_000 + 30 * 86400_000, "Artifact a, 1 round, Working, 1970-01-01"],
   ])("at %d → %s", (now, want) => {
     expect(rowAccessibleLabel(libItem("a"), plain, now)).toBe(want);
+  });
+  it("leaves out an empty status", () => {
+    expect(rowAccessibleLabel(libItem("a"), { text: "", needsYou: false, tone: "plain" }, 1_000)).toBe("Artifact a, 1 round, now");
   });
 });

@@ -38,10 +38,19 @@ const STATUS_WORDS: Record<string, string> = {
   archived: "archived",
 };
 
+/**
+ * Whether the row's status describes an agent's work. Your own uploads and
+ * canvases are "active" while open, but no agent is working on them.
+ */
+export function agentAtWork(it: Pick<LibraryItem, "author" | "status">): boolean {
+  return !(it.author === "yours" && it.status === "active");
+}
+
 /** What the artifact is, under its title: "3 rounds · still working". */
 export function rowWhat(it: LibraryItem): string {
   const rounds = it.posts > 1 ? `${it.posts} rounds` : "";
-  return [rounds, STATUS_WORDS[it.status] ?? ""].filter(Boolean).join(" · ");
+  const status = agentAtWork(it) ? (STATUS_WORDS[it.status] ?? "") : "";
+  return [rounds, status].filter(Boolean).join(" · ");
 }
 
 /**
