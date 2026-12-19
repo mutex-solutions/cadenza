@@ -10,6 +10,7 @@ import { Note } from "../../ui/Note";
 import { SectionLabel } from "../../ui/SectionLabel";
 import { Segmented } from "../../ui/Segmented";
 import { SwatchPicker } from "../../ui/SwatchPicker";
+import { FontPicker } from "./FontPicker";
 import { schemeSwatches, STYLE_SWATCHES } from "./lookOptions";
 import { ScreenBar } from "./ScreenBar";
 import { SourceSettings } from "./SourceSettings";
@@ -44,6 +45,9 @@ export function SettingsScreen() {
               onChange={(id) => setLook({ scheme: id })}
               testID="scheme"
             />
+            <SectionLabel>Font</SectionLabel>
+            <FontPicker value={look.font} onChange={(font) => setLook({ font })} />
+            <Note>A new font applies when Cadenza restarts, which it does now.</Note>
           </>
         ) : null}
         <SectionLabel>Appearance</SectionLabel>

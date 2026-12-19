@@ -6,7 +6,7 @@
  * the same names and a scheme never has to list them all. The schemes come
  * from @cadenza/tokens, shared with the web app.
  */
-import { SCHEMES, styleById, type SchemeId, type Style, type StyleId } from "@cadenza/tokens";
+import { FONT_PAIRS, SCHEMES, styleById, type FontPairId, type SchemeId, type Style, type StyleId } from "@cadenza/tokens";
 
 export interface Colors {
   bg: string;
@@ -112,9 +112,11 @@ const dark = deriveColors(cadenza.dark.colors, "dark");
 export interface LookPrefs {
   style: StyleId;
   scheme: SchemeId;
+  /** The font pair; it applies when the app starts. */
+  font: FontPairId;
 }
 
-export const DEFAULT_LOOK: LookPrefs = { style: "terminal", scheme: "cadenza" };
+export const DEFAULT_LOOK: LookPrefs = { style: "terminal", scheme: "cadenza", font: "geist" };
 
 /** A saved look (JSON), keeping only known values so an old or broken save falls back to the default. */
 export function readLookPrefs(saved: string | null | undefined): LookPrefs {
@@ -122,7 +124,8 @@ export function readLookPrefs(saved: string | null | undefined): LookPrefs {
     const raw = saved ? (JSON.parse(saved) as Partial<Record<keyof LookPrefs, unknown>>) : {};
     const style = styleById(typeof raw.style === "string" ? raw.style : null).id;
     const scheme = SCHEMES.find((x) => x.id === raw.scheme)?.id ?? DEFAULT_LOOK.scheme;
-    return { style, scheme };
+    const font = FONT_PAIRS.find((x) => x.id === raw.font)?.id ?? DEFAULT_LOOK.font;
+    return { style, scheme, font };
   } catch {
     return DEFAULT_LOOK;
   }

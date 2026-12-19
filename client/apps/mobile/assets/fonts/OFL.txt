@@ -1,4 +1,11 @@
 Copyright 2024 The Geist Project Authors (https://github.com/vercel/geist-font.git)
+Copyright 2017 IBM Corp. (IBM Plex Mono); Copyright 2019 IBM Corp. (IBM Plex Sans)
+Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)
+Copyright 2014-2020 The Fira Code Project Authors (https://github.com/tonsky/FiraCode)
+Digitized data copyright 2012-2016, The Mozilla Foundation and Telefonica S.A. (Fira Sans)
+
+The bundled IBM Plex, JetBrains Mono, Fira Code and Fira Sans files are static
+400/500/600/700 instances subset to Latin, made from the Google Fonts releases.
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:

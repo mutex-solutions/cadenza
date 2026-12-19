@@ -17,8 +17,12 @@ function setup() {
 }
 
 describe("CanvasScreen", () => {
-  beforeEach(() => jest.useFakeTimers());
-  afterEach(() => jest.useRealTimers());
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
 
   it("keeps Publish off while empty, saves the draft after a pause, and publishes and opens it", async () => {
     const s = setup();

@@ -80,15 +80,16 @@ describe("agentColor", () => {
 
 describe("looks (Style and Colours)", () => {
   it("reads a saved look, falling back to Terminal · Cadenza for unknown or broken values", () => {
-    expect(readLookPrefs('{"style":"slate","scheme":"nord"}')).toEqual({ style: "slate", scheme: "nord" });
-    expect(readLookPrefs('{"style":"neon","scheme":"x"}')).toEqual({ style: "terminal", scheme: "cadenza" });
-    expect(readLookPrefs("{oops")).toEqual({ style: "terminal", scheme: "cadenza" });
-    expect(readLookPrefs(null)).toEqual({ style: "terminal", scheme: "cadenza" });
+    expect(readLookPrefs('{"style":"slate","scheme":"nord"}')).toEqual({ style: "slate", scheme: "nord", font: "geist" });
+    expect(readLookPrefs('{"style":"neon","scheme":"x"}')).toEqual({ style: "terminal", scheme: "cadenza", font: "geist" });
+    expect(readLookPrefs("{oops")).toEqual({ style: "terminal", scheme: "cadenza", font: "geist" });
+    expect(readLookPrefs('{"font":"plex"}').font).toBe("plex");
+    expect(readLookPrefs(null)).toEqual({ style: "terminal", scheme: "cadenza", font: "geist" });
   });
   it("gives Terminal the scheme's colours and other styles their own", () => {
-    expect(lookColors({ style: "terminal", scheme: "nord" }, "dark").bg).toBe("#242933");
-    expect(lookColors({ style: "graphite", scheme: "nord" }, "light").bg).toBe("#F1F1F1");
-    expect(lookColors({ style: "graphite", scheme: "nord" }, "light").accent).toBe("#1F62D6");
-    expect(colorsFor("dark", "light", { style: "terminal", scheme: "nord" }).scheme).toBe("dark");
+    expect(lookColors({ style: "terminal", scheme: "nord", font: "geist" }, "dark").bg).toBe("#242933");
+    expect(lookColors({ style: "graphite", scheme: "nord", font: "geist" }, "light").bg).toBe("#F1F1F1");
+    expect(lookColors({ style: "graphite", scheme: "nord", font: "geist" }, "light").accent).toBe("#1F62D6");
+    expect(colorsFor("dark", "light", { style: "terminal", scheme: "nord", font: "geist" }).scheme).toBe("dark");
   });
 });

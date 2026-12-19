@@ -65,7 +65,7 @@ export function shellOf(
     nav: jest.fn(),
     appearance: "auto",
     setAppearance: jest.fn(),
-    look: { style: "terminal", scheme: "cadenza" },
+    look: { style: "terminal", scheme: "cadenza", font: "geist" },
     setLook: jest.fn(),
     toast: jest.fn(),
     ...opts.over,
