@@ -1,7 +1,18 @@
 import { memo } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
-import { accessLabel, agentLabel, kindText, rowAccessibleLabel, rowStatus, shortAgo, type RowItem } from "@cadenza/app-state";
+import {
+  accessLabel,
+  agentLabel,
+  isOwnArtifact,
+  kindText,
+  rowAccessibleLabel,
+  rowNeed,
+  rowStatus,
+  rowWhat,
+  shortAgo,
+  type RowItem,
+} from "@cadenza/app-state";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { MONO, useTheme } from "../../theme";
 import { FermataIcon, Icon } from "../../ui/Icon";
@@ -34,11 +45,17 @@ export const ItemRow = memo(function ItemRow(props: {
   const { item, place } = props;
   const shape = useShape();
   const r = shape.groupRadius;
-  const status = rowStatus(item, { showAgent: props.showAgent });
-  const when = shortAgo(item.updated_at, props.now);
   const row = item as RowItem;
+  // What waits for you, in the web's words (wants to read / publish too), else the thread's state.
+  const need = rowNeed(row, !props.showAgent);
+  const base = rowStatus(item, { showAgent: props.showAgent });
+  const status: typeof base = need ? { ...base, text: need.text, needsYou: true, tone: need.icon === "needs" ? "ask" : "read" } : base;
+  const needIcon = need?.icon;
+  // The server's row fields (#234) say what it is ("Before & after · round 2"); an older server doesn't send them.
+  const what = row.template || row.files || row.canvas_version !== undefined ? rowWhat(row) : kindText(item);
+  const when = shortAgo(item.updated_at, props.now);
   // Your own rows say who can read them when nothing waits (the mock's `.acc`); a public one shows the globe.
-  const access = !status.text ? accessLabel(row) : "";
+  const access = !status.text && isOwnArtifact(row) ? accessLabel(row) : "";
   const pubBy = row.published_by;
   const flagColor = status.needsYou ? colors.accentInk : status.tone === "done" ? colors.good : colors.muted;
   return (
@@ -81,13 +98,15 @@ export const ItemRow = memo(function ItemRow(props: {
             {item.title || "Untitled"}
           </Text>
           <Text numberOfLines={1} style={[styles.kind, { color: colors.muted }]}>
-            {[kindText(item), props.sourceName].filter(Boolean).join(" · ")}
+            {[what, props.sourceName].filter(Boolean).join(" · ")}
           </Text>
           <View style={styles.meta}>
             {status.text ? (
               <View style={styles.flag}>
                 {status.tone === "ask" ? <FermataIcon size={15} color={flagColor} /> : null}
-                {status.tone === "read" ? <Icon name="key" size={15} color={flagColor} /> : null}
+                {status.tone === "read" ? (
+                  <Icon name={needIcon === "globe" || needIcon === "users" ? needIcon : "key"} size={15} color={flagColor} />
+                ) : null}
                 {status.tone === "done" ? <Icon name="check" size={15} color={flagColor} strokeWidth={2.2} /> : null}
                 <Text numberOfLines={1} style={[styles.flagText, { color: flagColor }]}>
                   {status.text}

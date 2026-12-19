@@ -93,7 +93,8 @@ describe("machines and sessions", () => {
   });
 
   it("names a session by agent and where it works", () => {
-    expect(sessionLabel(session("s1", "m1"))).toBe("Claude Code in github.com/acme/shop");
+    expect(sessionLabel(session("s1", "m1"))).toBe("Claude Code in shop");
+    expect(sessionLabel(session("s1", "m1", { repo: "https://github.com/acme/shop-web.git" }))).toBe("Claude Code in shop-web");
     expect(sessionLabel(session("s1", "m1", { repo: undefined, cwd: undefined, agent: "codex" }))).toBe("Codex");
     expect(sessionLine(session("s1", "m1"), NOW)).toBe("active 1 min ago");
     expect(sessionLine(session("s1", "m1", { last_used_at: 0 }), NOW)).toMatch(/^started /);
@@ -127,7 +128,7 @@ describe("permissions", () => {
       [grant("g1", "a1", "machine", "m1", 1), grant("g2", "a2", "session", "s1", 3, "request"), grant("g3", "a2", "machine", "m1", 2)],
       names,
     );
-    expect(groups.map((g) => g.who)).toEqual(["Claude Code in github.com/acme/shop", "Agents on vm0"]);
+    expect(groups.map((g) => g.who)).toEqual(["Claude Code in shop", "Agents on vm0"]);
     expect(groups[1]!.rows.map((r) => r.title)).toEqual(["Brand kit", "Checkout plan"]);
     expect(groups[0]!.rows[0]!.how).toBe("Allowed once");
     expect(groups[1]!.rows[0]!.how).toBe("Given by you");
@@ -139,7 +140,7 @@ describe("permissions", () => {
 
   it("describes requests and mutes", () => {
     const r = { id: "r1", artifact_id: "a9", session_id: "s1", machine_id: "m1", status: "open", created_at: 1, expires_at: 2 };
-    expect(requestLine(r, names)).toBe("Claude Code in github.com/acme/shop wants to read “Untitled artifact”");
+    expect(requestLine(r, names)).toBe("Claude Code in shop wants to read “Untitled artifact”");
     expect(muteName({ id: "mu", scope: "machine", subject_id: "m1", created_at: 1 }, names)).toBe("vm0");
   });
 });

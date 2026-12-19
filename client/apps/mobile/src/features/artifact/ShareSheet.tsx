@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
-import { Text } from "../../ui/Text";
+import { Text, TextInput } from "../../ui/Text";
 import * as Clipboard from "expo-clipboard";
 import { behindLabel, copyStateLabel, copyWhere, webUrl } from "@cadenza/app-state";
 import type { SentCopy, ShareHost } from "@cadenza/app-transport/api";
@@ -11,7 +11,6 @@ import { MONO, useTheme } from "../../theme";
 import { Button } from "../../ui/Button";
 import { Cell } from "../../ui/Cell";
 import { CellGroup } from "../../ui/CellGroup";
-import { Field } from "../../ui/Field";
 import { Icon } from "../../ui/Icon";
 import type { IconName } from "../../ui/icons";
 import { LinkButton } from "../../ui/LinkButton";
@@ -115,32 +114,33 @@ export function ShareSheet(props: { id: string | null; title: string; onClose: (
       <Text style={[styles.hint, { color: colors.text2 }]}>Send “{props.title}” to a person, or make a read-only public link.</Text>
 
       <Dest icon="users" title="Send to a person" sub="They get a read-only copy. Someone new gets a request first.">
+        {/* The mock's send row: the address and Send on one line. */}
         <View style={styles.sendRow}>
-          <View style={styles.fill}>
-            <Field
-              label="Email or @handle"
-              value={to}
-              onChangeText={setTo}
-              autoCapitalize="none"
-              autoCorrect={false}
-              keyboardType="email-address"
-              placeholder="@handle or email"
-              testID="share-to"
-            />
-          </View>
+          <TextInput
+            accessibilityLabel="Email or @handle"
+            value={to}
+            onChangeText={setTo}
+            autoCapitalize="none"
+            autoCorrect={false}
+            keyboardType="email-address"
+            placeholder="Email or @handle"
+            placeholderTextColor={colors.muted}
+            style={[styles.to, { color: colors.text, backgroundColor: colors.surface, borderColor: colors.line }]}
+            testID="share-to"
+          />
+          <Button
+            title="Send"
+            kind="primary"
+            disabled={!to.trim() || busy}
+            onPress={() =>
+              void act(async () => {
+                await client.call("copy-send", { params: { id }, body: { to: to.trim() } });
+                setTo("");
+              }, `Sent to ${to.trim()}`)
+            }
+            testID="share-send"
+          />
         </View>
-        <Button
-          title="Send"
-          kind="primary"
-          disabled={!to.trim() || busy}
-          onPress={() =>
-            void act(async () => {
-              await client.call("copy-send", { params: { id }, body: { to: to.trim() } });
-              setTo("");
-            }, `Sent to ${to.trim()}`)
-          }
-          testID="share-send"
-        />
         {people.map((c) => (
           <CopyLine key={c.id} copy={c} busy={busy} act={act} />
         ))}
@@ -262,6 +262,7 @@ const styles = StyleSheet.create({
     paddingRight: 4,
     minHeight: 44,
   },
-  sendRow: { flexDirection: "row", gap: 8 },
+  sendRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  to: { flex: 1, height: 46, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, fontFamily: MONO, fontSize: 15 },
   fill: { flex: 1 },
 });

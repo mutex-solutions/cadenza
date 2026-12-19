@@ -112,7 +112,7 @@ describe("Settings → Requests", () => {
       }),
     );
     renderWith(<SettingsPage params={{}} />, services);
-    expect(await screen.findByText("Claude Code in acme/shop wants to read “Checkout plan”")).toBeTruthy();
+    expect(await screen.findByText("Claude Code in shop wants to read “Checkout plan”")).toBeTruthy();
     expect(screen.getByText(/Reason \(the agent's words\): “to compare”/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "This session only" }));
     await waitFor(() => expect(f.of("POST", "/v1/access-requests/r1/decide")[0]?.body).toEqual({ decision: "allow-session" }));

@@ -49,7 +49,7 @@ describe("LibraryMenuSheet", () => {
     await fireEvent.press(screen.getByTestId("theme-font-plex"));
     expect(fns.onLook).toHaveBeenCalledWith({ font: "plex" });
     expect(fns.onClose).not.toHaveBeenCalled();
-    await fireEvent.press(screen.getByRole("menuitem", { name: "‹ Back" }));
+    await fireEvent.press(screen.getByRole("menuitem", { name: "Back" }));
     expect(screen.getByRole("header", { name: "Cadenza" })).toBeTruthy();
   });
 });

@@ -18,6 +18,8 @@ export function SwatchPicker<T extends string>(props: {
   options: readonly Swatch<T>[];
   value: T | null;
   onChange: (id: T) => void;
+  /** Smallest tile width: the mock's 6.5rem for styles, 8.25rem for colours. */
+  minWidth?: number;
   testID?: string;
 }) {
   const { colors } = useTheme();
@@ -35,6 +37,7 @@ export function SwatchPicker<T extends string>(props: {
             onPress={() => props.onChange(o.id)}
             style={({ pressed }) => [
               styles.tile,
+              { flexBasis: props.minWidth ?? 104 },
               { backgroundColor: colors.sheet, borderColor: on ? colors.accent : colors.line, borderWidth: on ? 2 : 1 },
               { padding: on ? 7 : 8, transform: [{ scale: pressed ? 0.97 : 1 }] },
             ]}
@@ -56,7 +59,7 @@ export function SwatchPicker<T extends string>(props: {
 
 const styles = StyleSheet.create({
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  tile: { flexGrow: 1, flexBasis: 104, borderRadius: 12, gap: 6 },
+  tile: { flexGrow: 1, borderRadius: 12, gap: 6 },
   strip: { flexDirection: "row", height: 26, borderRadius: 7, overflow: "hidden", borderWidth: StyleSheet.hairlineWidth },
   cell: { flex: 1 },
   name: { fontFamily: MONO, fontSize: 13, fontWeight: "600" },

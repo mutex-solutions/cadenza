@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "./Text";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { initialWindowMetrics, useSafeAreaInsets } from "react-native-safe-area-context";
 import { MONO, useTheme } from "../theme";
 import { Icon } from "./Icon";
 
@@ -13,6 +13,8 @@ import { Icon } from "./Icon";
 export function Sheet(props: { visible: boolean; title: string; onClose: () => void; children: ReactNode; testID?: string }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
+  // Inside a Modal the provider can report no top inset on iOS: fall back to the window's own.
+  const top = Math.max(insets.top, initialWindowMetrics?.insets.top ?? 0);
   return (
     <Modal visible={props.visible} transparent animationType="slide" onRequestClose={props.onClose} statusBarTranslucent>
       <View style={styles.root}>
@@ -25,7 +27,7 @@ export function Sheet(props: { visible: boolean; title: string; onClose: () => v
         <View
           testID={props.testID}
           accessibilityViewIsModal
-          style={[styles.sheet, { backgroundColor: colors.sheet, paddingBottom: insets.bottom + 8, marginTop: insets.top + 12 }]}
+          style={[styles.sheet, { backgroundColor: colors.sheet, paddingBottom: insets.bottom + 8, marginTop: top + 12 }]}
         >
           <View style={styles.grab} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             <View style={[styles.bar, { backgroundColor: colors.lineStrong }]} />
@@ -57,8 +59,9 @@ const styles = StyleSheet.create({
   root: { flex: 1, justifyContent: "flex-end" },
   sheet: {
     maxHeight: "100%",
-    borderTopLeftRadius: 6,
-    borderTopRightRadius: 6,
+    // The mock's `.sheet`: 1.375rem corners.
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
     alignSelf: "center",
     width: "100%",
     maxWidth: 560,
