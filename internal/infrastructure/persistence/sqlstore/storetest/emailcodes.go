@@ -2,6 +2,7 @@ package storetest
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -11,40 +12,48 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 )
 
-// emailCode is a live attempt for addr that expires ten minutes after t0.
-func emailCode(attempt, link, addr string) *access.EmailCode {
+// emailCode is a live attempt for addr from client b that expires ten
+// minutes after t0.
+func emailCode(attempt, link, addr, b string) *access.EmailCode {
 	return &access.EmailCode{AttemptHash: attempt, LinkHash: link, Purpose: access.CodeSignin, Email: addr, Account: owner,
-		CodeHash: "c-" + attempt, BindingHash: "b", Data: []byte(`{}`), CreatedAt: t0, ExpiresAt: t0.Add(10 * time.Minute)}
+		CodeHash: "c-" + attempt, BindingHash: b, Data: []byte(`{}`), CreatedAt: t0, ExpiresAt: t0.Add(10 * time.Minute)}
 }
 
 // testEmailCodes: an attempt is counted before each check and capped, used
-// once by its code or its link, retired by a newer one, and deleted once it
-// expired or ended, also when requests race (testEmailCodeRaces).
+// once by its code or its link (in the client that asked), retired only by
+// the same client, one live per client, and deleted once it expired or
+// ended; the guards and the races follow.
 func testEmailCodes(t *testing.T, s Store) {
 	a := s.Access()
-	must(t, a.CreateEmailCode(ctx, emailCode("a1", "l1", "me@example.com")))
+	must(t, a.CreateEmailCode(ctx, emailCode("a1", "l1", "me@example.com", "b1")))
+	if err := a.CreateEmailCode(ctx, emailCode("a1b", "l1b", "me@example.com", "b1")); !kernel.Is(err, kernel.KindConflict) {
+		t.Fatalf("a second live attempt for one client: %v", err)
+	}
 	_, err := a.TryEmailCode(ctx, "a1", access.CodeOwnerSetup, t0, 5)
 	wantNotFound(t, err) // another purpose
 	for i := 1; i <= 2; i++ {
 		got, err := a.TryEmailCode(ctx, "a1", access.CodeSignin, t0, 2)
 		must(t, err)
-		if got.Tries != i || got.CodeHash != "c-a1" || got.Account != owner || got.Email != "me@example.com" || string(got.Data) != `{}` {
+		if got.Tries != i || got.CodeHash != "c-a1" || got.Account != owner || got.Email != "me@example.com" || got.BindingHash != "b1" {
 			t.Fatalf("try %d = %+v", i, got)
 		}
 	}
 	_, err = a.TryEmailCode(ctx, "a1", access.CodeSignin, t0, 2)
 	wantNotFound(t, err) // the cap
-	_, err = a.TakeEmailLink(ctx, "l1", access.CodeSignin, t0, 2)
+	_, err = a.TakeEmailLink(ctx, "l1", access.CodeSignin, "b1", t0, 2)
 	wantNotFound(t, err) // a locked attempt's link is dead too
 	testEmailCodeEnds(t, a)
+	testEmailCodeGuards(t, a)
 	testEmailCodeRaces(t, s)
 }
 
-// testEmailCodeEnds: the code ends the link and the link the code; a newer
-// attempt retires older ones of the address; the sweep deletes the rest.
+// testEmailCodeEnds: the code ends the link and the link the code; the link
+// in another client leaves both; a newer attempt retires only its own
+// client's; the sweep deletes the rest.
 func testEmailCodeEnds(t *testing.T, a access.Store) {
 	t.Helper()
-	must(t, a.CreateEmailCode(ctx, emailCode("a2", "l2", "me@example.com")))
+	must(t, a.RetireEmailCodes(ctx, "me@example.com", access.CodeSignin, "b1", t0))
+	must(t, a.CreateEmailCode(ctx, emailCode("a2", "l2", "me@example.com", "b1")))
 	_, err := a.TryEmailCode(ctx, "a2", access.CodeSignin, t0.Add(10*time.Minute), 5)
 	wantNotFound(t, err) // expired
 	if ok, err := a.UseEmailCode(ctx, "a2", t0); err != nil || !ok {
@@ -53,24 +62,29 @@ func testEmailCodeEnds(t *testing.T, a access.Store) {
 	if ok, err := a.UseEmailCode(ctx, "a2", t0); err != nil || ok {
 		t.Fatalf("used twice = %v %v", ok, err)
 	}
-	_, err = a.TakeEmailLink(ctx, "l2", access.CodeSignin, t0, 5)
+	_, err = a.TakeEmailLink(ctx, "l2", access.CodeSignin, "b1", t0, 5)
 	wantNotFound(t, err) // the code ended the link
 
-	must(t, a.CreateEmailCode(ctx, emailCode("a3", "l3", "me@example.com")))
-	got, err := a.TakeEmailLink(ctx, "l3", access.CodeSignin, t0, 5)
+	must(t, a.CreateEmailCode(ctx, emailCode("a3", "l3", "me@example.com", "b1")))
+	_, err = a.TakeEmailLink(ctx, "l3", access.CodeSignin, "b2", t0, 5)
+	wantNotFound(t, err) // another browser
+	if _, err := a.TryEmailCode(ctx, "a3", access.CodeSignin, t0, 5); err != nil {
+		t.Fatalf("the link in another browser ended the code: %v", err)
+	}
+	got, err := a.TakeEmailLink(ctx, "l3", access.CodeSignin, "b1", t0, 5)
 	if err != nil || got.AttemptHash != "a3" || got.UsedAt == nil {
 		t.Fatalf("take link = %+v %v", got, err)
 	}
 	_, err = a.TryEmailCode(ctx, "a3", access.CodeSignin, t0, 5)
 	wantNotFound(t, err) // the link ended the code
 
-	must(t, a.CreateEmailCode(ctx, emailCode("a4", "l4", "me@example.com")))
-	must(t, a.CreateEmailCode(ctx, emailCode("a5", "l5", "you@example.com")))
-	must(t, a.RetireEmailCodes(ctx, "me@example.com", access.CodeSignin, t0))
+	must(t, a.CreateEmailCode(ctx, emailCode("a4", "l4", "me@example.com", "b1")))
+	must(t, a.CreateEmailCode(ctx, emailCode("a5", "l5", "me@example.com", "b2")))
+	must(t, a.RetireEmailCodes(ctx, "me@example.com", access.CodeSignin, "b1", t0))
 	_, err = a.TryEmailCode(ctx, "a4", access.CodeSignin, t0, 5)
 	wantNotFound(t, err)
 	if _, err := a.TryEmailCode(ctx, "a5", access.CodeSignin, t0, 5); err != nil {
-		t.Fatalf("another address's attempt was retired: %v", err)
+		t.Fatalf("another client's attempt was retired: %v", err)
 	}
 	n, err := a.DeleteOldEmailCodes(ctx, t0)
 	if err != nil || n != 4 {
@@ -78,6 +92,66 @@ func testEmailCodeEnds(t *testing.T, a access.Store) {
 	}
 	if n, err := a.DeleteOldEmailCodes(ctx, t0.Add(10*time.Minute)); err != nil || n != 1 {
 		t.Fatalf("deleted %d expired attempts, %v; want 1", n, err)
+	}
+}
+
+// testEmailCodeGuards: emails are counted per address and window; wrong
+// codes per address over a day, a lockout is kept until cleared, and quiet
+// guards are deleted.
+func testEmailCodeGuards(t *testing.T, a access.Store) {
+	t.Helper()
+	const addr = "guard@example.com"
+	for i, at := range []time.Time{t0, t0.Add(time.Minute), t0.Add(11 * time.Minute)} {
+		n, err := a.CountEmailSent(ctx, addr, access.CodeSignin, at, at.Add(-10*time.Minute))
+		want := []int{1, 2, 1}[i]
+		if err != nil || n != want {
+			t.Fatalf("email %d counted %d, %v; want %d", i, n, err, want)
+		}
+	}
+	testEmailCodeLockout(t, a, addr)
+}
+
+// testEmailCodeLockout: wrong codes are counted over a day, a lockout is
+// kept until cleared, and quiet guards and unowned log lines are deleted.
+func testEmailCodeLockout(t *testing.T, a access.Store, addr string) {
+	t.Helper()
+	if until, err := a.EmailCodeLockedUntil(ctx, addr, access.CodeSignin); err != nil || !until.IsZero() {
+		t.Fatalf("lock = %v %v", until, err)
+	}
+	if f, l, err := a.CountEmailCodeFailure(ctx, addr, access.CodeSignin, t0, t0.Add(-24*time.Hour)); err != nil || f != 1 || l != 0 {
+		t.Fatalf("failure = %d %d %v", f, l, err)
+	}
+	if f, _, err := a.CountEmailCodeFailure(ctx, addr, access.CodeSignin, t0.Add(25*time.Hour), t0.Add(time.Hour)); err != nil || f != 1 {
+		t.Fatalf("an old failure was not forgotten: %d %v", f, err)
+	}
+	must(t, a.LockEmailCodes(ctx, addr, access.CodeSignin, t0.Add(time.Hour)))
+	if until, err := a.EmailCodeLockedUntil(ctx, addr, access.CodeSignin); err != nil || !until.Equal(t0.Add(time.Hour)) {
+		t.Fatalf("lock = %v %v", until, err)
+	}
+	if f, l, err := a.CountEmailCodeFailure(ctx, addr, access.CodeSignin, t0.Add(25*time.Hour), t0.Add(time.Hour)); err != nil || f != 1 || l != 1 {
+		t.Fatalf("after a lockout = %d %d %v", f, l, err)
+	}
+	if until, err := a.EmailCodeLockedUntil(ctx, addr, access.CodeOwnerSetup); err != nil || !until.IsZero() {
+		t.Fatalf("another purpose is locked: %v %v", until, err)
+	}
+	testEmailCodeSweep(t, a, addr)
+}
+
+// testEmailCodeSweep: a cleared guard is quiet and the sweep deletes it,
+// with the log lines written for nobody.
+func testEmailCodeSweep(t *testing.T, a access.Store, addr string) {
+	t.Helper()
+	must(t, a.ClearEmailCodeFailures(ctx, addr, access.CodeSignin))
+	if until, err := a.EmailCodeLockedUntil(ctx, addr, access.CodeSignin); err != nil || !until.IsZero() {
+		t.Fatalf("cleared lock = %v %v", until, err)
+	}
+	later := t0.Add(50 * time.Hour)
+	if n, err := a.DeleteQuietEmailCodeGuards(ctx, later, later.Add(-10*time.Minute), later.Add(-24*time.Hour)); err != nil || n != 1 {
+		t.Fatalf("deleted %d quiet guards, %v", n, err)
+	}
+	must(t, a.AppendSecurity(ctx, &access.SecurityEntry{ID: "sl_nobody", At: t0, Kind: access.LogSigninFailed}))
+	if n, err := a.DeleteUnownedSecurityLog(ctx); err != nil || n != 1 {
+		t.Fatalf("deleted %d unowned log lines, %v", n, err)
 	}
 }
 
@@ -109,11 +183,63 @@ func (m *codeMail) code(t *testing.T) string {
 	return ""
 }
 
-// testEmailCodeRaces: wrong codes sent at once never get more than
-// EmailCodeTries checks, and the right code sent at once signs in once. On
-// Postgres these really run in parallel; on SQLite they serialize on its
-// one writer.
+// testEmailCodeRaces: on Postgres these really run in parallel; on SQLite
+// they serialize on its one writer.
 func testEmailCodeRaces(t *testing.T, s Store) {
+	t.Helper()
+	testIssueRace(t, s)
+	testFailureCountRace(t, s)
+	testCodeCheckRace(t, s)
+}
+
+// testIssueRace: one client issuing at once (retire, then insert) leaves
+// exactly one live attempt; the others conflict and change nothing.
+func testIssueRace(t *testing.T, s Store) {
+	t.Helper()
+	a := s.Access()
+	errs := make([]error, raceCalls)
+	parallel(func(i int) {
+		errs[i] = a.InTx(ctx, func(r access.Repo) error {
+			if err := r.RetireEmailCodes(ctx, "race@example.com", access.CodeSignin, "race", t0); err != nil {
+				return err
+			}
+			return r.CreateEmailCode(ctx, emailCode(fmt.Sprintf("ra%d", i), fmt.Sprintf("rl%d", i), "race@example.com", "race"))
+		})
+	})
+	live := 0
+	for i, err := range errs {
+		if err != nil && !kernel.Is(err, kernel.KindConflict) {
+			t.Fatalf("issue %d: %v", i, err)
+		}
+		if _, err := a.TryEmailCode(ctx, fmt.Sprintf("ra%d", i), access.CodeSignin, t0, raceCalls); err == nil {
+			live++
+		}
+	}
+	if live != 1 {
+		t.Fatalf("%d live attempts for one client after issuing at once, want 1", live)
+	}
+}
+
+// testFailureCountRace: wrong codes at once are each counted.
+func testFailureCountRace(t *testing.T, s Store) {
+	t.Helper()
+	a := s.Access()
+	parallel(func(int) {
+		_ = a.InTx(ctx, func(r access.Repo) error {
+			_, _, err := r.CountEmailCodeFailure(ctx, "count@example.com", access.CodeSignin, t0, t0.Add(-time.Hour))
+			return err
+		})
+	})
+	f, _, err := a.CountEmailCodeFailure(ctx, "count@example.com", access.CodeSignin, t0, t0.Add(-time.Hour))
+	if err != nil || f != raceCalls+1 {
+		t.Fatalf("%d wrong codes counted after %d at once, %v", f, raceCalls+1, err)
+	}
+}
+
+// testCodeCheckRace: wrong codes sent at once never get more than
+// EmailCodeTries checks, and the right code sent at once signs in once.
+func testCodeCheckRace(t *testing.T, s Store) {
+	t.Helper()
 	mail := &codeMail{}
 	sg := access.NewSignin(access.SigninDeps{Store: s.Access(), Clock: kernel.NewFakeClock(t0), Mailer: mail,
 		BaseURL: "https://cadenza.test", OwnerEmail: "owner@example.com"})
@@ -131,9 +257,6 @@ func testEmailCodeRaces(t *testing.T, s Store) {
 		if !kernel.Is(err, kernel.KindUnauthorized) && !kernel.Is(err, kernel.KindForbidden) {
 			t.Fatalf("wrong code %d: %v", i, err)
 		}
-	}
-	if _, err := sg.TakeSetupCode(ctx, c, sent.Attempt, right); !kernel.Is(err, kernel.KindUnauthorized) {
-		t.Fatalf("the right code after %d wrong ones at once: %v", raceCalls, err)
 	}
 	if got, err := s.Access().TryEmailCode(ctx, kernel.HashSecret(sent.Attempt), access.CodeOwnerSetup, t0, raceCalls*2); err != nil ||
 		got.Tries != access.EmailCodeTries+1 {

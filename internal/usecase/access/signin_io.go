@@ -17,6 +17,9 @@ const (
 type SigninMethods struct {
 	Passkey   bool `json:"passkey"`
 	EmailLink bool `json:"email_link"`
+	// EmailCode is true when the emailed sign-in has a 6-digit code an app
+	// can ask for (email-link with app_key, then app-token's email_code).
+	EmailCode bool `json:"email_code,omitempty"`
 	Password  bool `json:"password"`
 	// SSO is set when company SSO is on; SSOOnly hides everything else.
 	SSO     *SSOButton `json:"sso,omitempty"`
@@ -187,9 +190,11 @@ type AppCodeOutput struct {
 // the verifier), signs in with an emailed code (grant email_code, with the
 // attempt email-link returned to the app), or renews (grant refresh_token).
 type AppTokenInput struct {
-	Grant        string `json:"grant"`
-	Code         string `json:"code,omitempty"`
-	Attempt      string `json:"attempt,omitempty"`
+	Grant   string `json:"grant"`
+	Code    string `json:"code,omitempty"`
+	Attempt string `json:"attempt,omitempty"`
+	// AppKey is the key the app asked for the emailed code with (email_code).
+	AppKey       string `json:"app_key,omitempty"`
 	Verifier     string `json:"verifier,omitempty"`
 	RefreshToken string `json:"refresh_token,omitempty"`
 	DeviceName   string `json:"device_name,omitempty"`

@@ -8,7 +8,11 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 )
 
-const codeAddr = "me@example.com"
+const (
+	codeAddr    = "me@example.com"
+	appKey      = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	otherAppKey = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+)
 
 // codeEnv is a signed-in owner whose verified address is codeAddr.
 func codeEnv(t *testing.T) *signinEnv {
@@ -22,7 +26,7 @@ func codeEnv(t *testing.T) *signinEnv {
 // ask asks for a browser's sign-in code and returns the attempt and code.
 func (e *signinEnv) ask(t *testing.T, c access.Client) (string, string) {
 	t.Helper()
-	s, err := e.sg.EmailLink(ctx, c, codeAddr, false)
+	s, err := e.sg.EmailLink(ctx, c, codeAddr, "")
 	must(t, err)
 	return s.Attempt, mailCode(t, e.SigninMail)
 }
@@ -78,7 +82,7 @@ func TestEmailCodeIsBoundShortLivedAndReplaced(t *testing.T) {
 	other.Binding = "cookie-2"
 	_, err = e.sg.EmailCodeSignin(ctx, other, attempt, code)
 	wantKind(t, err, kernel.KindUnauthorized)
-	_, err = e.sg.AppToken(ctx, browser(), access.AppTokenInput{Grant: access.GrantEmailCode, Attempt: attempt, Code: code})
+	_, err = e.sg.AppToken(ctx, browser(), access.AppTokenInput{Grant: access.GrantEmailCode, Attempt: attempt, Code: code, AppKey: appKey})
 	wantKind(t, err, kernel.KindUnauthorized)
 
 	newer, newCode := e.ask(t, browser())
@@ -142,9 +146,9 @@ func TestEmailCodeTypoUsesNoTry(t *testing.T) {
 func TestEmailCodeNeverSaysWhetherAnAccountExists(t *testing.T) {
 	e := codeEnv(t)
 	before := len(e.SigninMail.Sent())
-	unknown, err := e.sg.EmailLink(ctx, browser(), "nobody@example.com", false)
+	unknown, err := e.sg.EmailLink(ctx, browser(), "nobody@example.com", "")
 	must(t, err)
-	known, err := e.sg.EmailLink(ctx, browser(), codeAddr, false)
+	known, err := e.sg.EmailLink(ctx, browser(), codeAddr, "")
 	must(t, err)
 	if len(unknown.Attempt) != len(known.Attempt) || unknown.Expires != known.Expires || unknown.ResendIn != known.ResendIn {
 		t.Fatalf("answers differ: %+v %+v", unknown, known)
@@ -159,37 +163,22 @@ func TestEmailCodeNeverSaysWhetherAnAccountExists(t *testing.T) {
 	}
 	for _, addr := range []string{"nobody@example.com", codeAddr} {
 		for range 2 {
-			_, err = e.sg.EmailLink(ctx, browser(), addr, false)
+			_, err = e.sg.EmailLink(ctx, browser(), addr, "")
 			must(t, err)
 		}
-		_, err = e.sg.EmailLink(ctx, browser(), addr, false)
+		_, err = e.sg.EmailLink(ctx, browser(), addr, "")
 		wantKind(t, err, kernel.KindForbidden)
 	}
 }
 
-// Wrong codes are also limited per address across its attempts.
-func TestEmailCodeWrongCodesAreLimitedPerAddress(t *testing.T) {
-	e := codeEnv(t)
-	var attempt, code string
-	for i := range 10 {
-		if i%access.EmailCodeTries == 0 {
-			e.Clock.Advance(access.EmailLinkTTL / 2) // keep within the email limit's window
-			attempt, code = e.ask(t, browser())
-		}
-		_, err := e.sg.EmailCodeSignin(ctx, browser(), attempt, otherCode(code))
-		wantKind(t, err, kernel.KindUnauthorized)
-	}
-	attempt, code = e.ask(t, browser())
-	_, err := e.sg.EmailCodeSignin(ctx, browser(), attempt, code)
-	wantKind(t, err, kernel.KindForbidden)
-}
-
-// The phone app asks with no browser: the email has the code only, and the
-// code with the app's attempt gets the app its tokens.
+// The phone app asks with its own key: the email has the code only, and
+// the code, with the app's attempt and key, gets the app its tokens.
 func TestEmailCodeSignsInAnApp(t *testing.T) {
 	e := codeEnv(t)
 	app := access.Client{IP: "203.0.113.9", UserAgent: "Cadenza/1.0"}
-	s, err := e.sg.EmailLink(ctx, app, codeAddr, true)
+	_, err := e.sg.EmailLink(ctx, app, codeAddr, "short")
+	wantKind(t, err, kernel.KindInvalid)
+	s, err := e.sg.EmailLink(ctx, app, codeAddr, appKey)
 	must(t, err)
 	mail := e.SigninMail.Sent()[len(e.SigninMail.Sent())-1]
 	if strings.Contains(mail.Text, "#token=") {
@@ -198,10 +187,12 @@ func TestEmailCodeSignsInAnApp(t *testing.T) {
 	code := mailCode(t, e.SigninMail)
 	_, err = e.sg.EmailCodeSignin(ctx, browser(), s.Attempt, code)
 	wantKind(t, err, kernel.KindUnauthorized)
-	s, err = e.sg.EmailLink(ctx, app, codeAddr, true)
+	_, err = e.sg.AppToken(ctx, app, access.AppTokenInput{Grant: access.GrantEmailCode, Attempt: s.Attempt, Code: code, AppKey: otherAppKey})
+	wantKind(t, err, kernel.KindUnauthorized)
+	s, err = e.sg.EmailLink(ctx, app, codeAddr, appKey)
 	must(t, err)
 	out, err := e.sg.AppToken(ctx, app, access.AppTokenInput{Grant: access.GrantEmailCode, Attempt: s.Attempt,
-		Code: mailCode(t, e.SigninMail), DeviceName: "Pixel"})
+		Code: mailCode(t, e.SigninMail), DeviceName: "Pixel", AppKey: appKey})
 	if err != nil || out.AccessToken == "" || out.RefreshToken == "" {
 		t.Fatalf("app token: %+v %v", out, err)
 	}

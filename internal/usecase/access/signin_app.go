@@ -137,7 +137,10 @@ func (s *Signin) AppToken(ctx context.Context, c Client, in AppTokenInput) (AppT
 // (EmailLink with app true): the app holds the attempt id, so the code
 // works only there, whatever device reads the email.
 func (s *Signin) emailCodeApp(ctx context.Context, c Client, in AppTokenInput) (AppTokenOutput, error) {
-	row, err := s.checkEmailCode(ctx, c, CodeSignin, in.Attempt, in.Code, true)
+	if err := checkAppKey(in.AppKey); err != nil {
+		return AppTokenOutput{}, err
+	}
+	row, err := s.checkEmailCode(ctx, c, CodeSignin, in.Attempt, in.Code, in.AppKey)
 	if err != nil {
 		return AppTokenOutput{}, err
 	}

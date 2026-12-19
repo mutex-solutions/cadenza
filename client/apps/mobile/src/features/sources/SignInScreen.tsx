@@ -5,6 +5,7 @@ import { S } from "@cadenza/strings";
 import { errorText } from "../../context";
 import type { SourceToken } from "../../lib/sourceStore";
 import { signInInBrowser } from "../../native/browserSignIn";
+import { newAppKey } from "../../native/appKey";
 import { deviceName } from "../../native/deviceName";
 import { BrowserStep } from "./BrowserStep";
 import { ConnectScreen } from "./ConnectScreen";
@@ -66,6 +67,8 @@ export function SignInScreen(props: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const alive = useRef(true);
+  // The key the emailed-code sign-in is bound to: new for each visit to that step, kept for Resend.
+  const appKey = useRef("");
   const attempt = useRef(0);
   // The attempt that opened the current next step; an approval counts only for it.
   const nextAttempt = useRef(0);
@@ -191,15 +194,28 @@ export function SignInScreen(props: {
   }
   const host = new URL(target.url).host;
   const toPassword = target.password ? () => go("password") : undefined;
-  const toEmail = target.email ? () => go("email") : undefined;
+  const toEmail = target.email
+    ? () => {
+        appKey.current = newAppKey();
+        go("email");
+      }
+    : undefined;
   if (step === "email") {
     return (
       <EmailCodeStep
         host={host}
         busy={busy}
         error={error}
-        onSend={(email) => askCode(target.url, email)}
-        onSubmit={(attempt, code) => void run(() => codeLogin(target.url, attempt, code))}
+        onSend={async (email) => {
+          const sent = await askCode(target.url, email, appKey.current);
+          if (sent) return sent;
+          // A server that answered with no attempt can't sign the app in by code: use the browser.
+          setTarget({ ...target, email: false });
+          nextAttempt.current = attempt.current + 1;
+          go("next", S.onboarding.noEmailCode);
+          return null;
+        }}
+        onSubmit={(attemptId, code) => void run(() => codeLogin(target.url, attemptId, code, appKey.current))}
         onBack={() => {
           nextAttempt.current = attempt.current + 1;
           go("next");
@@ -263,7 +279,7 @@ async function probe(url: string): Promise<Omit<Target, "warning">> {
       const ok = typeof m === "object" && m !== null;
       return {
         password: ok && (m as { password?: unknown }).password === true,
-        email: ok && (m as { email_link?: unknown }).email_link === true,
+        email: ok && (m as { email_code?: unknown }).email_code === true,
       };
     },
     (err: unknown) => ({ password: err instanceof ApiError && err.status === 404, email: false }),
@@ -271,17 +287,22 @@ async function probe(url: string): Promise<Omit<Target, "warning">> {
   return { url, local: v.mode === "local", ...methods };
 }
 
-/** Asks a server to email a sign-in code to this app (no link, no browser). */
-async function askCode(url: string, email: string): Promise<CodeSent> {
+/**
+ * Asks a server to email a sign-in code to this app (no link, no browser),
+ * bound to the app's key; null when the server answered with no attempt.
+ */
+async function askCode(url: string, email: string, key: string): Promise<CodeSent | null> {
   const client = createClient({ baseUrl: sourceApiUrl(url), token: () => null });
-  const out = await client.call("email-link", { body: { email, app: true } });
-  return { attempt: out.attempt, resendIn: out.resend_in };
+  const out = (await client.call("email-link", { body: { email, app_key: key } })) as
+    Partial<{ attempt: string; resend_in: number }> | undefined;
+  if (!out?.attempt) return null;
+  return { attempt: out.attempt, resendIn: out.resend_in ?? 30 };
 }
 
-/** Signs this app in with an emailed code and the attempt it was sent for. */
-async function codeLogin(url: string, attempt: string, code: string): Promise<SourceToken> {
+/** Signs this app in with an emailed code, the attempt it was sent for and the app's key. */
+async function codeLogin(url: string, attempt: string, code: string, key: string): Promise<SourceToken> {
   const client = createClient({ baseUrl: sourceApiUrl(url), token: () => null });
-  const out = await client.call("app-token", { body: { grant: "email_code", attempt, code, device_name: deviceName() } });
+  const out = await client.call("app-token", { body: { grant: "email_code", attempt, code, device_name: deviceName(), app_key: key } });
   return { kind: "app", access: out.access_token, refresh: out.refresh_token, expiresAt: out.expires };
 }
 

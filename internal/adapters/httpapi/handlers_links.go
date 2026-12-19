@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"net/http"
-	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/adapters/specmap"
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
@@ -20,7 +19,7 @@ const resolvesPerMinute = 120
 func (a *API) linkHandlers() map[string]handler {
 	return map[string]handler{
 		"link-resolve": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
-			if !a.limiter.allow(ipkey.Key(clientIP(r, a.d.TrustedProxies))+"#links", resolvesPerMinute, time.Minute) {
+			if !a.limiter.allow(ipkey.Key(clientIP(r, a.d.TrustedProxies))+"#links", resolvesPerMinute) {
 				return &kernel.Error{Kind: kernel.KindForbidden, Msg: "too many links looked up", Fix: "wait a minute and try again"}
 			}
 			out, err := a.d.Links.Resolve(r.Context(), a.optionalOwner(r), r.URL.Query().Get("url"))

@@ -10,6 +10,85 @@ import (
 	"database/sql"
 )
 
+const clearEmailCodeFailures = `-- name: ClearEmailCodeFailures :exec
+UPDATE email_code_guards SET failures = 0, lockouts = 0, locked_until = 0
+WHERE email = $1 AND purpose = $2
+`
+
+type ClearEmailCodeFailuresParams struct {
+	Email   string
+	Purpose string
+}
+
+func (q *Queries) ClearEmailCodeFailures(ctx context.Context, arg ClearEmailCodeFailuresParams) error {
+	_, err := q.db.ExecContext(ctx, clearEmailCodeFailures, arg.Email, arg.Purpose)
+	return err
+}
+
+const countEmailCodeFailure = `-- name: CountEmailCodeFailure :one
+UPDATE email_code_guards SET
+  failures = CASE WHEN failed_since <= $1 THEN 1 ELSE failures + 1 END,
+  failed_since = CASE WHEN failed_since <= $1 THEN $2 ELSE failed_since END
+WHERE email = $3 AND purpose = $4
+RETURNING failures, lockouts
+`
+
+type CountEmailCodeFailureParams struct {
+	FailuresStart int64
+	Now           int64
+	Email         string
+	Purpose       string
+}
+
+type CountEmailCodeFailureRow struct {
+	Failures int64
+	Lockouts int64
+}
+
+// Counts one wrong code for the address (failures before failures_start
+// are forgotten), and returns the count and how often it was locked before.
+func (q *Queries) CountEmailCodeFailure(ctx context.Context, arg CountEmailCodeFailureParams) (CountEmailCodeFailureRow, error) {
+	row := q.db.QueryRowContext(ctx, countEmailCodeFailure,
+		arg.FailuresStart,
+		arg.Now,
+		arg.Email,
+		arg.Purpose,
+	)
+	var i CountEmailCodeFailureRow
+	err := row.Scan(&i.Failures, &i.Lockouts)
+	return i, err
+}
+
+const countEmailSent = `-- name: CountEmailSent :one
+UPDATE email_code_guards SET
+  sent = CASE WHEN sent_since <= $1 THEN 1 ELSE sent + 1 END,
+  sent_since = CASE WHEN sent_since <= $1 THEN $2 ELSE sent_since END
+WHERE email = $3 AND purpose = $4
+RETURNING sent
+`
+
+type CountEmailSentParams struct {
+	WindowStart int64
+	Now         int64
+	Email       string
+	Purpose     string
+}
+
+// Counts one email to the address in the window that started after
+// window_start (a new window when the last began earlier), and returns the
+// count. One statement, so requests at once each get their own count.
+func (q *Queries) CountEmailSent(ctx context.Context, arg CountEmailSentParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countEmailSent,
+		arg.WindowStart,
+		arg.Now,
+		arg.Email,
+		arg.Purpose,
+	)
+	var sent int64
+	err := row.Scan(&sent)
+	return sent, err
+}
+
 const createEmailCode = `-- name: CreateEmailCode :exec
 INSERT INTO email_codes (attempt_hash, link_hash, purpose, email, owner_id, code_hash, binding_hash, data, created_at, expires_at)
 VALUES ($1, $2, $3, $4, $5, $6,
@@ -57,42 +136,135 @@ func (q *Queries) DeleteOldEmailCodes(ctx context.Context, now int64) (int64, er
 	return result.RowsAffected()
 }
 
-const retireEmailCodes = `-- name: RetireEmailCodes :exec
-UPDATE email_codes SET used_at = $1
-WHERE email = $2 AND purpose = $3 AND used_at IS NULL
+const deleteQuietEmailCodeGuards = `-- name: DeleteQuietEmailCodeGuards :execrows
+DELETE FROM email_code_guards
+WHERE sent_since <= $1 AND failed_since <= $2 AND lockouts = 0 AND locked_until <= $3
 `
 
-type RetireEmailCodesParams struct {
-	UsedAt  sql.NullInt64
+type DeleteQuietEmailCodeGuardsParams struct {
+	WindowStart   int64
+	FailuresStart int64
+	Now           int64
+}
+
+func (q *Queries) DeleteQuietEmailCodeGuards(ctx context.Context, arg DeleteQuietEmailCodeGuardsParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteQuietEmailCodeGuards, arg.WindowStart, arg.FailuresStart, arg.Now)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const deleteUnownedSecurityLog = `-- name: DeleteUnownedSecurityLog :execrows
+DELETE FROM security_log WHERE owner_id = ''
+`
+
+// Security log lines written for addresses with no account, so asking for
+// or guessing a code costs the same work either way; nobody reads them.
+func (q *Queries) DeleteUnownedSecurityLog(ctx context.Context) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteUnownedSecurityLog)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const emailCodeLockedUntil = `-- name: EmailCodeLockedUntil :one
+SELECT locked_until FROM email_code_guards WHERE email = $1 AND purpose = $2
+`
+
+type EmailCodeLockedUntilParams struct {
 	Email   string
 	Purpose string
 }
 
+func (q *Queries) EmailCodeLockedUntil(ctx context.Context, arg EmailCodeLockedUntilParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, emailCodeLockedUntil, arg.Email, arg.Purpose)
+	var locked_until int64
+	err := row.Scan(&locked_until)
+	return locked_until, err
+}
+
+const ensureEmailCodeGuard = `-- name: EnsureEmailCodeGuard :exec
+INSERT INTO email_code_guards (email, purpose, sent, sent_since, failures, failed_since, lockouts, locked_until)
+VALUES ($1, $2, 0, 0, 0, 0, 0, 0)
+ON CONFLICT (email, purpose) DO NOTHING
+`
+
+type EnsureEmailCodeGuardParams struct {
+	Email   string
+	Purpose string
+}
+
+func (q *Queries) EnsureEmailCodeGuard(ctx context.Context, arg EnsureEmailCodeGuardParams) error {
+	_, err := q.db.ExecContext(ctx, ensureEmailCodeGuard, arg.Email, arg.Purpose)
+	return err
+}
+
+const lockEmailCodes = `-- name: LockEmailCodes :exec
+UPDATE email_code_guards SET failures = 0, lockouts = lockouts + 1, locked_until = $1
+WHERE email = $2 AND purpose = $3
+`
+
+type LockEmailCodesParams struct {
+	LockedUntil int64
+	Email       string
+	Purpose     string
+}
+
+func (q *Queries) LockEmailCodes(ctx context.Context, arg LockEmailCodesParams) error {
+	_, err := q.db.ExecContext(ctx, lockEmailCodes, arg.LockedUntil, arg.Email, arg.Purpose)
+	return err
+}
+
+const retireEmailCodes = `-- name: RetireEmailCodes :exec
+UPDATE email_codes SET used_at = $1
+WHERE email = $2 AND purpose = $3 AND binding_hash = $4 AND used_at IS NULL
+`
+
+type RetireEmailCodesParams struct {
+	UsedAt      sql.NullInt64
+	Email       string
+	Purpose     string
+	BindingHash string
+}
+
+// Ends the live attempt of one client for this address and purpose; other
+// clients' attempts are left alone.
 func (q *Queries) RetireEmailCodes(ctx context.Context, arg RetireEmailCodesParams) error {
-	_, err := q.db.ExecContext(ctx, retireEmailCodes, arg.UsedAt, arg.Email, arg.Purpose)
+	_, err := q.db.ExecContext(ctx, retireEmailCodes,
+		arg.UsedAt,
+		arg.Email,
+		arg.Purpose,
+		arg.BindingHash,
+	)
 	return err
 }
 
 const takeEmailLink = `-- name: TakeEmailLink :one
 UPDATE email_codes SET used_at = $1
-WHERE link_hash = $2 AND purpose = $3 AND used_at IS NULL
-  AND expires_at > $4 AND tries < $5
+WHERE link_hash = $2 AND purpose = $3 AND binding_hash = $4
+  AND used_at IS NULL AND expires_at > $5 AND tries < $6
 RETURNING attempt_hash, link_hash, purpose, email, owner_id, code_hash, binding_hash, data, created_at, expires_at, tries, used_at
 `
 
 type TakeEmailLinkParams struct {
-	UsedAt   sql.NullInt64
-	LinkHash string
-	Purpose  string
-	Now      int64
-	MaxTries int64
+	UsedAt      sql.NullInt64
+	LinkHash    string
+	Purpose     string
+	BindingHash string
+	Now         int64
+	MaxTries    int64
 }
 
+// The link works only in the browser that asked: a wrong browser leaves the
+// attempt, and its code, alone.
 func (q *Queries) TakeEmailLink(ctx context.Context, arg TakeEmailLinkParams) (EmailCode, error) {
 	row := q.db.QueryRowContext(ctx, takeEmailLink,
 		arg.UsedAt,
 		arg.LinkHash,
 		arg.Purpose,
+		arg.BindingHash,
 		arg.Now,
 		arg.MaxTries,
 	)
