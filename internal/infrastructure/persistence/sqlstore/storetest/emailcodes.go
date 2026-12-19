@@ -267,7 +267,7 @@ func testIssueCheckRace(t *testing.T, s Store) {
 		}
 	})
 	for i, err := range errs {
-		if err != nil && !kernel.Is(err, kernel.KindUnauthorized) && !kernel.Is(err, kernel.KindForbidden) {
+		if err != nil && !kernel.Is(err, kernel.KindUnauthorized) && !kernel.Is(err, kernel.KindRateLimited) {
 			t.Fatalf("call %d (kind %d) while asking again: %v", i, i%3, err)
 		}
 	}
@@ -307,7 +307,7 @@ func testCodeCheckRace(t *testing.T, s Store) {
 	errs := make([]error, raceCalls)
 	parallel(func(i int) { _, errs[i] = sg.TakeSetupCode(ctx, c, sent.Attempt, wrong) })
 	for i, err := range errs {
-		if !kernel.Is(err, kernel.KindUnauthorized) && !kernel.Is(err, kernel.KindForbidden) {
+		if !kernel.Is(err, kernel.KindUnauthorized) && !kernel.Is(err, kernel.KindRateLimited) {
 			t.Fatalf("wrong code %d: %v", i, err)
 		}
 	}

@@ -138,7 +138,7 @@ func TestSetupLinksAreLimited(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := setupLink(sg, browser(), ownerAddr); !kernel.Is(err, kernel.KindForbidden) {
+	if err := setupLink(sg, browser(), ownerAddr); !kernel.Is(err, kernel.KindRateLimited) {
 		t.Fatalf("fourth link: %v", err)
 	}
 	if n := len(e.SigninMail.Sent()); n != 3 {

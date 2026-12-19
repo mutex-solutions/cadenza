@@ -128,7 +128,7 @@ describe("UploadSheet", () => {
     const p = props();
     await renderInApp(<UploadSheet pending={PENDING} {...p} />, { shell });
     await fireEvent.press(screen.getByRole("button", { name: "Upload" }));
-    expect(await screen.findByText("File gone")).toBeTruthy();
+    expect(await screen.findByText("File gone.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Upload" }).props.accessibilityState).toEqual({ disabled: false, busy: false });
     expect(p.onDone).not.toHaveBeenCalled();
   });
@@ -167,7 +167,7 @@ describe("UploadSheet", () => {
     const p = props();
     await renderInApp(<UploadSheet pending={PENDING} {...p} />, { shell });
     await fireEvent.press(screen.getByRole("button", { name: "Upload" }));
-    expect(await screen.findByText("connection lost")).toBeTruthy();
+    expect(await screen.findByText("Connection lost.")).toBeTruthy();
     expect(p.onDone).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByRole("button", { name: "Upload" }));
     await waitFor(() => expect(p.onDone).toHaveBeenCalledWith("a", "new3"));

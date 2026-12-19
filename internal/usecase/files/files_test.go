@@ -1,8 +1,10 @@
 package files
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"io"
 	"strings"
 	"sync"
 	"testing"
@@ -102,8 +104,11 @@ type fakeBlobs struct {
 	lastUpload map[string]string
 	fail       bool
 	puts       int
-	getTTL     time.Duration // the lifetime of the last signed download
-	anyHash    bool          // takes any bytes under a hash, like S3 without checksums
+	getTTL     time.Duration     // the lifetime of the last signed download
+	anyHash    bool              // takes any bytes under a hash, like S3 without checksums
+	data       map[string][]byte // bytes under a hash, when a test put them (putBytes)
+	staged     map[string][]byte // bytes at an upload's spare key
+	stagedFor  map[string]string // sha -> upload id of the latest upload signed to a spare key
 }
 
 func (f *fakeBlobs) VerifiesHash() bool { return !f.anyHash }
@@ -117,7 +122,55 @@ func (f *fakeBlobs) PresignPut(_ context.Context, uploadID string, ref media.Fil
 		f.lastUpload = map[string]string{}
 	}
 	f.lastUpload[ref.SHA256] = uploadID
+	delete(f.stagedFor, ref.SHA256)
 	return Upload{SHA256: ref.SHA256, URL: "https://s3/" + ref.SHA256, Method: "PUT"}, nil
+}
+
+func (f *fakeBlobs) PresignStagedPut(_ context.Context, uploadID string, ref media.FileRef, _ time.Duration) (Upload, error) {
+	f.puts++
+	if f.stagedFor == nil {
+		f.stagedFor = map[string]string{}
+	}
+	f.stagedFor[ref.SHA256] = uploadID
+	return Upload{SHA256: ref.SHA256, URL: "https://s3/" + ref.SHA256, Method: "PUT"}, nil
+}
+
+func (f *fakeBlobs) ReadBlob(_ context.Context, sha string) (io.ReadCloser, error) {
+	b, ok := f.data[sha]
+	if !ok {
+		return nil, kernel.NotFound("not stored")
+	}
+	return io.NopCloser(bytes.NewReader(b)), nil
+}
+
+func (f *fakeBlobs) ReadStaged(_ context.Context, uploadID string) (io.ReadCloser, error) {
+	b, ok := f.staged[uploadID]
+	if !ok {
+		return nil, kernel.NotFound("not stored")
+	}
+	return io.NopCloser(bytes.NewReader(b)), nil
+}
+
+func (f *fakeBlobs) DeleteStaged(_ context.Context, uploadID string) error {
+	delete(f.staged, uploadID)
+	return nil
+}
+
+// putBytes simulates a client PUT of b through the latest upload signed for
+// sha, to the spare key when that is where it was signed.
+func (f *fakeBlobs) putBytes(sha string, b []byte) {
+	if id, ok := f.stagedFor[sha]; ok {
+		if f.staged == nil {
+			f.staged = map[string][]byte{}
+		}
+		f.staged[id] = b
+		return
+	}
+	f.put(sha, int64(len(b)))
+	if f.data == nil {
+		f.data = map[string][]byte{}
+	}
+	f.data[sha] = b
 }
 
 func (f *fakeBlobs) PresignGet(_ context.Context, sha, typ, name string, ttl time.Duration) (FileURL, error) {
@@ -529,6 +582,7 @@ func (f *fakeBlobs) Delete(_ context.Context, sha string) error {
 	}
 	delete(f.objects, sha)
 	delete(f.proofs, sha)
+	delete(f.data, sha)
 	return nil
 }
 

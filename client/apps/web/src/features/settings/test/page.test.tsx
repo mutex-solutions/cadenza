@@ -50,7 +50,7 @@ describe("Settings page", () => {
       settingsRoutes({ "GET /v1/grants": () => ({ status: 500, body: { error: { kind: "internal", message: "boom" } } }) }),
     );
     renderWith(<SettingsPage params={{}} />, services);
-    expect(await screen.findByText("boom")).toBeTruthy();
+    expect(await screen.findByText("Boom.")).toBeTruthy();
   });
 
   it("turns browser notifications on and off, lists devices and sends a test", async () => {

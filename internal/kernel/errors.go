@@ -3,6 +3,7 @@ package kernel
 import (
 	"errors"
 	"fmt"
+	"time"
 )
 
 // Kind says what went wrong, independent of transport. The HTTP layer maps
@@ -16,13 +17,14 @@ const (
 	KindConflict     Kind = "conflict"     // the thing is in a state that does not allow this
 	KindUnauthorized Kind = "unauthorized" // no or bad credentials
 	KindForbidden    Kind = "forbidden"    // credentials are fine but may not do this
+	KindRateLimited  Kind = "rate_limited" // too many tries for now; RetryAfter says when to try again
 	KindUnavailable  Kind = "unavailable"  // a dependency (storage, push) is down
 	KindOutdated     Kind = "outdated"     // the client is older than the server accepts; Fix is the update command
 	KindInternal     Kind = "internal"     // a bug
 )
 
 // Kinds is every error kind, in the order the error reference lists them.
-var Kinds = []Kind{KindInvalid, KindNotFound, KindConflict, KindUnauthorized, KindForbidden, KindUnavailable, KindOutdated, KindInternal}
+var Kinds = []Kind{KindInvalid, KindNotFound, KindConflict, KindUnauthorized, KindForbidden, KindRateLimited, KindUnavailable, KindOutdated, KindInternal}
 
 // Error is the one error type that crosses package boundaries. Msg is safe to
 // show to agents and users. Fix, when set, is the exact correction.
@@ -33,6 +35,9 @@ type Error struct {
 	// ArtifactID names an existing artifact a conflict is about, when one
 	// does (an upload retry with a different audience).
 	ArtifactID string
+	// RetryAfter, when set, is how long to wait before trying again (a
+	// rate limit, or storage that is briefly busy).
+	RetryAfter time.Duration
 	Err        error // wrapped cause, never shown to callers
 }
 
@@ -86,6 +91,18 @@ func Forbidden(format string, args ...any) *Error { return newErr(KindForbidden,
 
 // Unavailable returns a KindUnavailable error with a formatted message.
 func Unavailable(format string, args ...any) *Error { return newErr(KindUnavailable, format, args...) }
+
+// RateLimited is the one answer to too many tries, from any limit or
+// lockout: try again after the given time (at least a second).
+func RateLimited(after time.Duration) *Error {
+	after = max(after, time.Second)
+	return &Error{Kind: KindRateLimited, Msg: "too many attempts", Fix: fmt.Sprintf("try again in %d s", Seconds(after)), RetryAfter: after}
+}
+
+// Seconds is d in whole seconds, rounded up, as a Retry-After header says it.
+func Seconds(d time.Duration) int {
+	return int((d + time.Second - 1) / time.Second)
+}
 
 // Internal wraps an unexpected error. The message shown to callers is generic.
 func Internal(err error, format string, args ...any) *Error {

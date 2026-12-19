@@ -20,11 +20,23 @@ func (s *Store) ReadBlob(ctx context.Context, sha256 string) (io.ReadCloser, err
 	if !media.ValidSHA256(sha256) {
 		return nil, kernel.Invalid("s3: sha256 %q is not 64 lowercase hex characters", sha256)
 	}
-	out, err := s.api.GetObject(ctx, &s3.GetObjectInput{Bucket: aws.String(s.bucket), Key: aws.String(media.ObjectKey(sha256))})
+	return s.read(ctx, media.ObjectKey(sha256))
+}
+
+// ReadStaged opens the bytes put at uploadID's spare key.
+func (s *Store) ReadStaged(ctx context.Context, uploadID string) (io.ReadCloser, error) {
+	if !validUploadID(uploadID) {
+		return nil, kernel.Invalid("s3: upload id is missing or malformed")
+	}
+	return s.read(ctx, stagedKey(uploadID))
+}
+
+func (s *Store) read(ctx context.Context, key string) (io.ReadCloser, error) {
+	out, err := s.api.GetObject(ctx, &s3.GetObjectInput{Bucket: aws.String(s.bucket), Key: aws.String(key)})
 	if err != nil {
 		var status interface{ HTTPStatusCode() int }
 		if errors.As(err, &status) && status.HTTPStatusCode() == http.StatusNotFound {
-			return nil, kernel.NotFound("file %s is not stored", sha256)
+			return nil, kernel.NotFound("%s is not stored", key)
 		}
 		e := kernel.Unavailable("s3: reading object failed")
 		e.Err = err

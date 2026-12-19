@@ -96,7 +96,7 @@ describe("SignInScreen: Welcome", () => {
     mockFake.current = fakeClient({ version: new Error("Network request failed") });
     await render(<SignInScreen welcome onDone={noop} />);
     await fireEvent.press(screen.getByTestId("welcome-hosted"));
-    expect(await screen.findByText("Network request failed")).toBeTruthy();
+    expect(await screen.findByText("Network request failed.")).toBeTruthy();
     expect(screen.getByRole("header", { name: "Welcome to Cadenza" })).toBeTruthy();
   });
 });
@@ -303,7 +303,7 @@ describe("SignInScreen: the next step", () => {
 
     mockFake.current = fakeClient({ ...PUBLIC_PASSWORD, login: new Error("Wrong password") });
     await fireEvent.press(screen.getByTestId("login"));
-    expect(await screen.findByText("Wrong password")).toBeTruthy();
+    expect(await screen.findByText("Wrong password.")).toBeTruthy();
 
     mockFake.current = fakeClient({ ...PUBLIC_PASSWORD, version: { mode: "public", setup_needed: true } });
     await fireEvent.press(screen.getByTestId("login"));
@@ -431,7 +431,7 @@ describe("SignInScreen: answers that come too late", () => {
       .mockRejectedValueOnce(new Error("That server is already a source under another name"));
     await render(<SignInScreen onDone={onDone} onCancel={() => undefined} />);
     await connectWith("http://192.168.1.5:8080");
-    expect(await screen.findByText("That server is already a source under another name")).toBeTruthy();
+    expect(await screen.findByText("That server is already a source under another name.")).toBeTruthy();
     expect(screen.queryByText("Waiting for approval…")).toBeNull();
     await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(onDone).toHaveBeenCalledTimes(2));
@@ -481,7 +481,7 @@ describe("SignInScreen: an emailed code", () => {
     const onDone = await toCode({ "app-token": new Error("wrong code"), "email-link": () => ({ ...SENT, attempt: `att${++n}` }) });
     await fireEvent.changeText(screen.getByLabelText("Code"), "000000");
     await fireEvent.press(screen.getByTestId("code-signin"));
-    expect(await screen.findByText("wrong code")).toBeTruthy();
+    expect(await screen.findByText("Wrong code.")).toBeTruthy();
     expect(onDone).not.toHaveBeenCalled();
     expect(screen.getByText("Resend in 30s")).toBeTruthy();
     expect(screen.queryByTestId("resend-code")).toBeNull();

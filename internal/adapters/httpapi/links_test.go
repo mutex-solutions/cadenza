@@ -18,7 +18,7 @@ func TestLinkResolveIsRateLimited(t *testing.T) {
 	for range 120 {
 		h.mustCall(t, "GET", link, "", nil, nil)
 	}
-	if code, _ := h.call(t, "GET", link, "", nil, nil); code != 403 {
+	if code, _ := h.call(t, "GET", link, "", nil, nil); code != 429 {
 		t.Fatalf("lookup 121 in a minute: %d", code)
 	}
 }

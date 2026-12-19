@@ -5,6 +5,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -81,11 +82,26 @@ func (m *memRecords) FileUse(_ context.Context, owner kernel.OwnerID, sha, sessi
 	return files.Use{Stored: true, Size: r.Size, Mine: m.uploads[ownerKey(owner, sha)+session]}, nil
 }
 
-// With CADENZA_S3_CHECKSUM=none the store takes any bytes under a key, so an
-// agent that knows a stored file's hash must not get an upload link for it:
-// it could replace the file with anything of the same size. It is told the
-// file exists instead.
-func TestChecksumNoneNeverSignsAPutForAStoredFile(t *testing.T) {
+// put sends data through a signed upload.
+func put(t *testing.T, up files.Upload, data []byte) {
+	t.Helper()
+	req, _ := http.NewRequest(up.Method, up.URL, bytes.NewReader(data))
+	for k, v := range up.Headers {
+		req.Header.Set(k, v)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("PUT: %v %v", resp, err)
+	}
+	resp.Body.Close()
+}
+
+// With CADENZA_S3_CHECKSUM=none the store takes any bytes under a key. An
+// agent that knows a stored file's hash gets an upload that looks like any
+// other, but it goes to a spare key: it can't replace the file, and the
+// answer doesn't say the file is stored. Confirming counts only the file's
+// real bytes, and the spare key is removed.
+func TestChecksumNoneNeverOverwritesAStoredFile(t *testing.T) {
 	fake := newFakeS3(t)
 	srv := httptest.NewServer(fake)
 	defer srv.Close()
@@ -101,21 +117,76 @@ func TestChecksumNoneNeverSignsAPutForAStoredFile(t *testing.T) {
 	if err != nil || len(first.Uploads) != 1 {
 		t.Fatalf("first upload: %+v, %v", first, err)
 	}
-	req, _ := http.NewRequest(first.Uploads[0].Method, first.Uploads[0].URL, bytes.NewReader(data))
-	for k, v := range first.Uploads[0].Headers {
-		req.Header.Set(k, v)
+	put(t, first.Uploads[0], data)
+	must(t, svc.ConfirmAgent(ctx, "o_1", "s_author", []media.FileRef{ref}))
+	key := "/" + testBucket + "/" + media.ObjectKey(ref.SHA256)
+
+	// The owner's other session and another account get the same answer.
+	for _, owner := range []kernel.OwnerID{"o_1", "o_2"} {
+		again, err := svc.PrepareAgentUpload(ctx, owner, "s_attacker", []media.FileRef{ref})
+		if err != nil || len(again.Uploads) != 1 || len(again.Existing) != 0 {
+			t.Fatalf("%s: %+v, %v: the answer must look like a new file's", owner, again, err)
+		}
+		if u := again.Uploads[0].URL; strings.Contains(u, media.ObjectKey(ref.SHA256)) || !strings.Contains(u, "/staged/") {
+			t.Fatalf("%s got an upload to the stored file's own key", owner)
+		}
+		if owner == "o_2" {
+			put(t, again.Uploads[0], []byte("other bytes, same size"[:len(data)]))
+		}
 	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil || resp.StatusCode != http.StatusOK {
-		t.Fatalf("PUT: %v %v", resp, err)
+	if !bytes.Equal(fake.objects[key], data) {
+		t.Fatal("the stored file was replaced")
 	}
-	resp.Body.Close()
-	if err := svc.ConfirmAgent(ctx, "o_1", "s_author", []media.FileRef{ref}); err != nil {
+	if err := svc.ConfirmAgent(ctx, "o_2", "s_attacker", []media.FileRef{ref}); !kernel.Is(err, kernel.KindInvalid) {
+		t.Fatalf("other bytes confirmed: %v", err)
+	}
+	// The real bytes from another account are deduplicated, not stored twice.
+	up, err := svc.PrepareUpload(ctx, "o_3", []media.FileRef{ref})
+	if err != nil || len(up.Uploads) != 1 {
+		t.Fatalf("o_3: %+v, %v", up, err)
+	}
+	put(t, up.Uploads[0], data)
+	must(t, svc.Confirm(ctx, "o_3", []media.FileRef{ref}))
+	noStagedKeys(t, fake)
+}
+
+func must(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
 		t.Fatal(err)
 	}
+}
 
-	again, err := svc.PrepareAgentUpload(ctx, "o_1", "s_attacker", []media.FileRef{ref})
-	if err != nil || len(again.Uploads) != 0 || len(again.Existing) != 1 {
-		t.Fatalf("another session asking for the stored hash got %+v, %v: an upload link would let it overwrite the file", again, err)
+func noStagedKeys(t *testing.T, fake *fakeS3) {
+	t.Helper()
+	for path := range fake.objects {
+		if strings.Contains(path, "/staged/") {
+			t.Fatalf("spare key %s left behind", path)
+		}
+	}
+}
+
+// With checksums off, a new upload's bytes are kept only if they have the
+// hash they were sent under, so nobody can park other bytes under a hash.
+func TestChecksumNoneChecksNewUploads(t *testing.T) {
+	fake := newFakeS3(t)
+	srv := httptest.NewServer(fake)
+	defer srv.Close()
+	cfg := testConfig(srv.URL)
+	cfg.ChecksumMode = ChecksumNone
+	svc := files.NewService(&memRecords{}, newStore(t, cfg), kernel.NewFakeClock(time.Now()))
+	ctx := context.Background()
+	data := []byte("real bytes")
+	ref := media.FileRef{SHA256: shaHex(data), Size: int64(len(data)), Type: media.TypePDF, Name: "r.pdf"}
+	up, err := svc.PrepareUpload(ctx, "o_1", []media.FileRef{ref})
+	if err != nil {
+		t.Fatal(err)
+	}
+	put(t, up.Uploads[0], []byte("fake bytes"))
+	if err := svc.Confirm(ctx, "o_1", []media.FileRef{ref}); !kernel.Is(err, kernel.KindInvalid) {
+		t.Fatalf("other bytes confirmed: %v", err)
+	}
+	if _, ok := fake.objects["/"+testBucket+"/"+media.ObjectKey(ref.SHA256)]; ok {
+		t.Fatal("the wrong bytes were kept under the hash")
 	}
 }

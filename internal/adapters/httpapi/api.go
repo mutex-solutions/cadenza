@@ -9,6 +9,7 @@ import (
 	"maps"
 	"net/http"
 	"net/netip"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -176,9 +177,11 @@ func (a *API) wrap(e spec.Endpoint, h handler) http.Handler {
 			writeErr(w, a.d.Log, kernel.Invalid("send the body as JSON").WithFix("set Content-Type: application/json"))
 			return
 		}
-		if e.Auth == spec.AuthNone && r.Method == http.MethodPost && !a.limiter.allow(ipkey.Key(clientIP(r, a.d.TrustedProxies))+e.Name, attemptsPerMinute(e.Name)) {
-			writeErr(w, a.d.Log, &kernel.Error{Kind: kernel.KindForbidden, Msg: "too many attempts", Fix: "wait a minute and try again"})
-			return
+		if e.Auth == spec.AuthNone && r.Method == http.MethodPost {
+			if err := a.limiter.check(ipkey.Key(clientIP(r, a.d.TrustedProxies))+e.Name, attemptsPerMinute(e.Name)); err != nil {
+				writeErr(w, a.d.Log, err)
+				return
+			}
 		}
 		if err := a.checkOrigin(r); err != nil {
 			writeErr(w, a.d.Log, err)
@@ -312,6 +315,8 @@ func StatusOf(k kernel.Kind) int {
 		return http.StatusUnauthorized
 	case kernel.KindForbidden:
 		return http.StatusForbidden
+	case kernel.KindRateLimited:
+		return http.StatusTooManyRequests
 	case kernel.KindUnavailable:
 		return http.StatusServiceUnavailable
 	case kernel.KindOutdated:
@@ -330,6 +335,10 @@ func writeErr(w http.ResponseWriter, log *slog.Logger, err error) {
 	// (internal/adapters/observe); it lets someone match the error to the logs.
 	id := w.Header().Get(spec.HeaderRequestID)
 	body := spec.Error{Error: spec.ErrorBody{Kind: string(ke.Kind), Message: ke.Msg, Fix: ke.Fix, RequestID: id, ArtifactID: ke.ArtifactID}}
+	if ke.RetryAfter > 0 {
+		body.Error.RetryAfter = kernel.Seconds(ke.RetryAfter)
+		w.Header().Set("Retry-After", strconv.Itoa(body.Error.RetryAfter))
+	}
 	if ke.Kind == kernel.KindInternal {
 		log.Error("internal error", "error", err, "request_id", id)
 		body.Error.Message = "something went wrong on the server"

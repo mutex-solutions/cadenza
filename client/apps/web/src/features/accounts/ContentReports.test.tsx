@@ -53,7 +53,7 @@ describe("ContentReports", () => {
     });
     renderWith(<ContentReports />, services);
     fireEvent.click(await screen.findByRole("button", { name: "Nothing to take down" }));
-    expect(await screen.findByText("decided meanwhile")).toBeTruthy();
+    expect(await screen.findByText("Decided meanwhile.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Nothing to take down" }));
     expect(await screen.findByText("Report rejected")).toBeTruthy();
     expect(f.of("POST", "/v1/reports/rp_1/decide")[1]?.body).toEqual({ action: "reject" });
@@ -112,7 +112,7 @@ describe("ContentReports", () => {
         fail ? { status: 500, body: { error: { kind: "internal", message: "reports down" } } } : { body: { reports: [] } },
     });
     renderWith(<ContentReports />, services);
-    expect(await screen.findByText("reports down")).toBeTruthy();
+    expect(await screen.findByText("Reports down.")).toBeTruthy();
     fail = false;
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(screen.getByText("None to decide")).toBeTruthy());

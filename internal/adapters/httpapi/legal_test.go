@@ -95,7 +95,7 @@ func TestReportsAreRateLimited(t *testing.T) {
 	for range 10 {
 		last, _ = h.call(t, "POST", "/v1/reports", "", in, nil)
 	}
-	if last != 403 {
+	if last != 429 {
 		t.Fatalf("the 10th report in a minute: %d", last)
 	}
 }

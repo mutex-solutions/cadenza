@@ -301,7 +301,7 @@ describe("email link page", () => {
       }),
     });
     renderWith(<EmailLinkPage onDone={() => {}} />, services);
-    expect(await screen.findByText("this sign-in was started in another browser")).toBeTruthy();
+    expect(await screen.findByText("This sign-in was started in another browser.")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Back to sign in" })).toBeTruthy();
   });
 
@@ -335,7 +335,7 @@ describe("email link page", () => {
       }),
     });
     renderWith(<EmailLinkPage onDone={() => {}} />, services);
-    expect(await screen.findByText("this sign-in was started in another browser")).toBeTruthy();
+    expect(await screen.findByText("This sign-in was started in another browser.")).toBeTruthy();
     const link = screen.getByRole("link", { name: "Request a new link" });
     expect(link.getAttribute("href")).toBe("/invite/cz_in_abc");
   });
@@ -361,7 +361,7 @@ describe("email verification page", () => {
       }),
     });
     renderWith(<VerifyEmailPage />, services);
-    expect(await screen.findByText("this verification link expired")).toBeTruthy();
+    expect(await screen.findByText("This verification link expired.")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Back to Cadenza" })).toBeTruthy();
   });
 
@@ -382,7 +382,7 @@ describe("email verification page", () => {
     expect(screen.getByText(/open the link in the browser where you're signed in/i)).toBeTruthy();
     expect(screen.getByRole("link", { name: "Sign in" }).getAttribute("href")).toBe("/signin?return=%2Faccount%2Fverify-email");
     expect(sessionStorage.getItem("cadenza.verifyEmailToken")).toBe("tok1");
-    expect(screen.queryByText("no credentials")).toBeNull();
+    expect(screen.queryByText("No credentials.")).toBeNull();
   });
 
   it("uses a token kept in sessionStorage after returning from sign-in, once", async () => {
@@ -406,7 +406,7 @@ describe("email verification page", () => {
       "POST /v1/auth/logout": () => ({ body: {} }),
     });
     renderWith(<VerifyEmailPage go={go} />, services);
-    expect(await screen.findByText("this verification link is for another account")).toBeTruthy();
+    expect(await screen.findByText("This verification link is for another account.")).toBeTruthy();
     expect(sessionStorage.getItem("cadenza.verifyEmailToken")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Sign out and continue" }));
     await waitFor(() => expect(go).toHaveBeenCalledWith("/signin?return=%2Faccount%2Fverify-email"));

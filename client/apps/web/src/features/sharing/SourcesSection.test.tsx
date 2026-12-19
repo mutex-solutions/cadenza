@@ -38,10 +38,10 @@ describe("SourcesSection", () => {
       "GET /v1/host-keys": () => ({ body: { keys: [] } }),
     });
     renderWith(<SourcesSection />, services);
-    expect(await screen.findByText("hosts down")).toBeTruthy();
+    expect(await screen.findByText("Hosts down.")).toBeTruthy();
     fail = false;
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByDisplayValue("Mutex")).toBeTruthy();
-    expect(screen.queryByText("hosts down")).toBeNull();
+    expect(screen.queryByText("Hosts down.")).toBeNull();
   });
 });

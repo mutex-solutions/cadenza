@@ -151,7 +151,7 @@ describe("passkeys", () => {
         fail ? { status: 500, body: { error: { kind: "internal", message: "passkeys down" } } } : { body: { passkeys: [] } },
     });
     renderWith(<PasskeysPanel />, services);
-    expect(await screen.findByText("passkeys down")).toBeTruthy();
+    expect(await screen.findByText("Passkeys down.")).toBeTruthy();
     expect(screen.queryByText(/None yet/)).toBeNull();
     fail = false;
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
@@ -187,10 +187,10 @@ describe("passkeys", () => {
         fail ? { status: 500, body: { error: { kind: "internal", message: "devices down" } } } : { body: { devices: [] } },
     });
     renderWith(<DevicesPanel />, services);
-    expect(await screen.findByText("devices down")).toBeTruthy();
+    expect(await screen.findByText("Devices down.")).toBeTruthy();
     fail = false;
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-    await waitFor(() => expect(screen.queryByText("devices down")).toBeNull());
+    await waitFor(() => expect(screen.queryByText("Devices down.")).toBeNull());
   });
 
   it("asks for a passkey when the account has none", async () => {

@@ -71,7 +71,7 @@ describe("NotificationPrefs", () => {
   it("says why when the settings can't load", async () => {
     const s = setup(new Error("offline"));
     await render(<NotificationPrefs />, { wrapper: s.wrapper });
-    expect(await screen.findByText(/offline/)).toBeTruthy();
+    expect(await screen.findByText(/Offline/)).toBeTruthy();
     expect(screen.queryByRole("switch")).toBeNull();
   });
 });

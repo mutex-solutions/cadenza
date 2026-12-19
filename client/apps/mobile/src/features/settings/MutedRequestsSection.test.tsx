@@ -37,7 +37,7 @@ describe("MutedRequestsSection", () => {
     const s = setup(true);
     await renderInApp(s.ui, s);
     await fireEvent.press(await screen.findByRole("button", { name: "Unmute vm0" }));
-    expect(await screen.findByText("Offline")).toBeTruthy();
+    expect(await screen.findByText("Offline.")).toBeTruthy();
     expect(screen.getByText("vm0")).toBeTruthy();
   });
   it("renders nothing when nothing is muted", async () => {

@@ -168,7 +168,9 @@ func (s *Signin) issueEmailCode(ctx context.Context, c Client, a emailAttempt) (
 				return err
 			}
 			if n > limit {
-				return errSlowDown()
+				// The count is over the last window: by its end the
+				// oldest of them no longer counts.
+				return errSlowDown(attemptWindow)
 			}
 			return s.logClient(ctx, r, logAccount(a.deliver, a.account), LogEmailCodeSent, c, a.purpose)
 		})

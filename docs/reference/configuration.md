@@ -33,7 +33,7 @@ Every environment variable the server and the `cadenza` CLI read. The server rea
 | `CADENZA_S3_REGION` | `us-east-1` | Both | The bucket's region. |
 | `CADENZA_S3_ACCESS_KEY` |  | Both | The access key. Required with `CADENZA_S3_BUCKET`. |
 | `CADENZA_S3_SECRET_KEY` |  | Both | The secret key. Required with `CADENZA_S3_BUCKET`. |
-| `CADENZA_S3_CHECKSUM` | `sha256` | Both | `sha256` or `none`. Use `none` for stores that reject checksum headers, such as Backblaze B2. |
+| `CADENZA_S3_CHECKSUM` | `sha256` | Both | `sha256` or `none`. Use `none` for stores that reject checksum headers, such as Backblaze B2. With `none` the server reads each upload back once to check its hash, and uploads of files already stored go under `staged/` until they are confirmed; a lifecycle rule that expires `staged/` after a day cleans up ones never confirmed. |
 
 ## Notifications
 

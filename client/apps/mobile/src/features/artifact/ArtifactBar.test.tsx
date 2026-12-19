@@ -98,7 +98,7 @@ describe("ArtifactBar", () => {
     await renderInApp(s.ui, s);
     await openMenu();
     await fireEvent.press(screen.getByRole("menuitem", { name: "Archive" }));
-    expect(s.shell.toast).toHaveBeenCalledWith("Offline");
+    expect(s.shell.toast).toHaveBeenCalledWith("Offline.");
     expect(s.props.onChanged).not.toHaveBeenCalled();
   });
   it("keeps the menu shut until the artifact has loaded", async () => {

@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -152,8 +153,13 @@ func (a *App) do(ctx context.Context, server, name string, params map[string]str
 	if res.StatusCode >= 300 {
 		var se spec.Error
 		if json.Unmarshal(raw, &se) == nil && se.Error.Kind != "" {
-			ke := &kernel.Error{Kind: kernel.Kind(se.Error.Kind), Msg: se.Error.Message, Fix: se.Error.Fix}
+			ke := &kernel.Error{Kind: kernel.Kind(se.Error.Kind), Msg: se.Error.Message, Fix: se.Error.Fix,
+				RetryAfter: time.Duration(se.Error.RetryAfter) * time.Second}
 			return a.explainNewer(ke, res.Header.Get(spec.HeaderServerVersion))
+		}
+		if res.StatusCode == http.StatusTooManyRequests {
+			// A proxy in front of the server (Cloudflare) limits too.
+			return kernel.RateLimited(retryAfter(res.Header.Get("Retry-After")))
 		}
 		if res.StatusCode >= 500 {
 			return kernel.Unavailable("the server answered %d", res.StatusCode).WithFix("check that %s is a Cadenza server", server)
@@ -167,4 +173,14 @@ func (a *App) do(ctx context.Context, server, name string, params map[string]str
 		}
 	}
 	return nil
+}
+
+// retryAfter reads a Retry-After header given in seconds; a missing or
+// unreadable one means a minute.
+func retryAfter(h string) time.Duration {
+	n, err := strconv.Atoi(strings.TrimSpace(h))
+	if err != nil || n < 0 {
+		return time.Minute
+	}
+	return time.Duration(n) * time.Second
 }

@@ -67,16 +67,20 @@ func (a *attempts) evictOldestFailedLocked() {
 	}
 }
 
-// waiting reports whether key must still wait before its next try.
-func (a *attempts) waiting(key string) bool {
+// waiting is how long key must still wait before its next try; 0 when it
+// may try now.
+func (a *attempts) waiting(key string) time.Duration {
 	return a.waitingAfter(key, backoffAfter)
 }
 
-func (a *attempts) waitingAfter(key string, backoff func(int) time.Duration) bool {
+func (a *attempts) waitingAfter(key string, backoff func(int) time.Duration) time.Duration {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	f, ok := a.failed[key]
-	return ok && a.clock.Now().Before(f.last.Add(backoff(f.n)))
+	if !ok {
+		return 0
+	}
+	return max(f.last.Add(backoff(f.n)).Sub(a.clock.Now()), 0)
 }
 
 // clear forgets key's failures after a success.

@@ -45,6 +45,8 @@ type errorBody struct {
 		Kind    string `json:"kind"`
 		Message string `json:"message"`
 		Fix     string `json:"fix"`
+		// RetryAfter is the seconds to wait after a rate_limited answer.
+		RetryAfter int `json:"retry_after"`
 	} `json:"error"`
 }
 
@@ -213,7 +215,7 @@ func hostError(res *http.Response) error {
 		return kernel.Unavailable("the share host answered %s", res.Status)
 	}
 	msg := fmt.Sprintf("the share host says: %s", e.Error.Message)
-	ke := &kernel.Error{Kind: kernel.Kind(e.Error.Kind), Msg: msg, Fix: e.Error.Fix}
+	ke := &kernel.Error{Kind: kernel.Kind(e.Error.Kind), Msg: msg, Fix: e.Error.Fix, RetryAfter: time.Duration(e.Error.RetryAfter) * time.Second}
 	switch ke.Kind {
 	case kernel.KindUnauthorized:
 		// The host refused this server's key, not the person's sign-in here.

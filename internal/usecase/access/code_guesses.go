@@ -15,7 +15,7 @@ func guessKey(owner kernel.OwnerID) string { return "code:" + string(owner) }
 // checkGuesses refuses an account that typed too many wrong codes lately.
 func (s *Service) checkGuesses(owner kernel.OwnerID) error {
 	if s.guesses.over(guessKey(owner), wrongCodesPerAccount) {
-		return kernel.Forbidden("too many wrong codes").WithFix("wait 10 minutes, then type the code exactly as the machine shows it")
+		return kernel.RateLimited(s.guesses.left(guessKey(owner)))
 	}
 	return nil
 }

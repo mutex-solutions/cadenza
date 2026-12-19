@@ -128,8 +128,20 @@ func (a *attempts) currentAt(now time.Time, key string) window {
 	return w
 }
 
-// errSlowDown is the answer once an account's attempts ran out. It reads the
-// same whether or not the account exists.
-func errSlowDown() error {
-	return &kernel.Error{Kind: kernel.KindForbidden, Msg: "too many attempts", Fix: "wait a little and try again"}
+// left is how long until key's current window ends; 0 when it has none.
+func (a *attempts) left(key string) time.Duration {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	now := a.clock.Now()
+	w := a.currentAt(now, key)
+	if w.n == 0 {
+		return 0
+	}
+	return w.start.Add(attemptWindow).Sub(now)
+}
+
+// errSlowDown is the answer once an account's attempts ran out, saying when
+// to try again. It reads the same whether or not the account exists.
+func errSlowDown(after time.Duration) error {
+	return kernel.RateLimited(after)
 }

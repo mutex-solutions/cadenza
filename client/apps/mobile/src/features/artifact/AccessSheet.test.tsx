@@ -80,14 +80,14 @@ describe("AccessSheet", () => {
     const s = setup({}, { failSet: true });
     await renderInApp(<AccessSheet id="t1" onClose={jest.fn()} />, s);
     await fireEvent.press(await screen.findByRole("radio", { name: /^Only you/ }));
-    expect(await screen.findByText("Forbidden")).toBeTruthy();
+    expect(await screen.findByText("Forbidden.")).toBeTruthy();
     expect(radio(/^Follow the level/).props.accessibilityState.checked).toBe(true);
     expect(s.shell.toast).not.toHaveBeenCalled();
   });
   it("shows a failed load", async () => {
     const s = setup({}, { failLoad: true });
     await renderInApp(<AccessSheet id="t1" onClose={jest.fn()} />, s);
-    expect(await screen.findByText("Not found")).toBeTruthy();
+    expect(await screen.findByText("Not found.")).toBeTruthy();
   });
   it("loads nothing while closed", async () => {
     const s = setup();

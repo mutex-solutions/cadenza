@@ -56,7 +56,7 @@ func TestWrongGuessesNeverLockTheOwnerOut(t *testing.T) {
 	attacker.IP = "198.51.100.66"
 	for range 50 {
 		_, _, err := e.sg.PasswordLogin(ctx, attacker, "wrong horse battery")
-		if !kernel.Is(err, kernel.KindUnauthorized) && !kernel.Is(err, kernel.KindForbidden) {
+		if !kernel.Is(err, kernel.KindUnauthorized) && !kernel.Is(err, kernel.KindRateLimited) {
 			t.Fatal(err)
 		}
 	}
@@ -64,7 +64,7 @@ func TestWrongGuessesNeverLockTheOwnerOut(t *testing.T) {
 		t.Fatalf("guesses from elsewhere don't lock the owner out: %v", err)
 	}
 	_, _, err := e.sg.PasswordLogin(ctx, attacker, "correct horse battery")
-	wantKind(t, err, kernel.KindForbidden)
+	wantKind(t, err, kernel.KindRateLimited)
 	e.Clock.Advance(10 * time.Minute)
 	if _, _, err := e.sg.PasswordLogin(ctx, attacker, "correct horse battery"); err != nil {
 		t.Fatalf("the wait is a backoff that ends: %v", err)
@@ -78,7 +78,7 @@ func TestBackoffGrows(t *testing.T) {
 		wantKind(t, err, kernel.KindUnauthorized)
 	}
 	_, _, err := e.sg.PasswordLogin(ctx, browser(), "correct horse battery")
-	wantKind(t, err, kernel.KindForbidden)
+	wantKind(t, err, kernel.KindRateLimited)
 	e.Clock.Advance(time.Second)
 	if _, _, err := e.sg.PasswordLogin(ctx, browser(), "correct horse battery"); err != nil {
 		t.Fatalf("a second after the third failure: %v", err)

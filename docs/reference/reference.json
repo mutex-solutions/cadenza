@@ -2584,7 +2584,7 @@
         "default": "sha256",
         "mode": "Both",
         "group": "Database and files",
-        "description": "`sha256` or `none`. Use `none` for stores that reject checksum headers, such as Backblaze B2."
+        "description": "`sha256` or `none`. Use `none` for stores that reject checksum headers, such as Backblaze B2. With `none` the server reads each upload back once to check its hash, and uploads of files already stored go under `staged/` until they are confirmed; a lifecycle rule that expires `staged/` after a day cleans up ones never confirmed."
       },
       {
         "name": "CADENZA_VAPID_SUBJECT",
@@ -2895,6 +2895,12 @@
       "http_status": 403,
       "exit_code": 1,
       "meaning": "You are signed in but may not do this."
+    },
+    {
+      "kind": "rate_limited",
+      "http_status": 429,
+      "exit_code": 1,
+      "meaning": "Too many tries for now, from any limit or lockout. Wait `retry_after` seconds (the `Retry-After` header says the same), then try once more."
     },
     {
       "kind": "unavailable",

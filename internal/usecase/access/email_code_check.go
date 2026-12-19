@@ -66,7 +66,7 @@ func (s *Signin) checkEmailCode(ctx context.Context, c Client, purpose, attempt,
 	case res.right:
 		return res.row, nil
 	case !res.locked.IsZero():
-		return nil, errEmailCodesLocked(res.locked, appKey != "")
+		return nil, errEmailCodesLocked(res.locked.Sub(s.d.Clock.Now()), appKey != "")
 	case res.mismatch:
 		return nil, kernel.Unauthorized("this code was asked for somewhere else").
 			WithFix("enter it where you asked for it, or ask for a new code")
@@ -186,11 +186,13 @@ func errWrongEmailCode(left int) error {
 	return kernel.Unauthorized("that code isn't right: %d tries left", left).WithFix("check the code in the newest email")
 }
 
-func errEmailCodesLocked(until time.Time, app bool) error {
-	e := kernel.Forbidden("too many wrong codes for this address: codes work again at %s UTC", until.UTC().Format("2006-01-02 15:04"))
+// errEmailCodesLocked is the rate-limit answer while an address's codes are
+// locked, with the way in that still works.
+func errEmailCodesLocked(after time.Duration, app bool) error {
+	e := kernel.RateLimited(after)
 	if app {
 		// The app's emails have no link: the browser's sign-in has one.
-		return e.WithFix("go back and use Continue to sign in in the browser, where the emailed link still works")
+		return e.WithFix("%s, or go back and use Continue to sign in in the browser, where the emailed link still works", e.Fix)
 	}
-	return e.WithFix("open the link in the email, in the browser where you asked; it still works")
+	return e.WithFix("%s, or open the link in the email, in the browser where you asked; it still works", e.Fix)
 }

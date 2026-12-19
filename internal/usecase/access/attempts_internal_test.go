@@ -33,7 +33,7 @@ func TestFailureFloodDoesNotWipeBackoffs(t *testing.T) {
 	for i := 0; i < maxTracked+50; i++ {
 		a.fail(fmt.Sprintf("flood-%d", i))
 	}
-	if !a.waiting("victim") {
+	if a.waiting("victim") == 0 {
 		t.Fatal("a flood of new failures wiped an active backoff")
 	}
 }
@@ -56,7 +56,7 @@ func TestAttemptsFloodStillCountsNewKeys(t *testing.T) {
 	for range 3 {
 		a.fail("new")
 	}
-	if !a.waiting("new") {
+	if a.waiting("new") == 0 {
 		t.Fatal("a new failure key was not backed off after the table filled")
 	}
 }

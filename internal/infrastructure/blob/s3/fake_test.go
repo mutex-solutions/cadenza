@@ -72,7 +72,22 @@ func (f *fakeS3) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.objects[r.URL.Path] = body
 		f.uploads[r.URL.Path] = r.Header.Get("X-Amz-Meta-Upload-Id")
 		w.WriteHeader(http.StatusOK)
+	case http.MethodDelete:
+		delete(f.objects, r.URL.Path)
+		delete(f.uploads, r.URL.Path)
+		w.WriteHeader(http.StatusNoContent)
 	case http.MethodGet:
+		// The server's own reads are signed in the Authorization header,
+		// links in the query.
+		if r.Header.Get("Authorization") != "" {
+			b, ok := f.objects[r.URL.Path]
+			if !ok {
+				w.WriteHeader(http.StatusNotFound)
+				return
+			}
+			_, _ = w.Write(b)
+			return
+		}
 		if msg := verifyPresigned(r); msg != "" {
 			http.Error(w, msg, http.StatusForbidden)
 			return

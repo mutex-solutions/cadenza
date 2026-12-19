@@ -154,7 +154,7 @@ describe("ReplyPanel", () => {
     await renderInApp(s.ui, s);
     await fireEvent.press(btn("Take photo"));
     expect(pick).toHaveBeenCalledWith("camera");
-    expect(await screen.findByText("Camera access is off")).toBeTruthy();
+    expect(await screen.findByText("Camera access is off.")).toBeTruthy();
   });
   it("answers an ordinary open question with a choice, or dismisses it", async () => {
     const s = setup(aView({ questions: [aQuestion(), aQuestion({ id: "q2", status: "answered", text_html: "Old?" })] }));
@@ -178,7 +178,7 @@ describe("ReplyPanel", () => {
     await renderInApp(s.ui, s);
     await fireEvent.changeText(screen.getByLabelText("Your note"), "Hi");
     await fireEvent.press(btn("Send note"));
-    expect(await screen.findByText("Offline")).toBeTruthy();
+    expect(await screen.findByText("Offline.")).toBeTruthy();
     expect(s.props.onSent).not.toHaveBeenCalled();
     expect(screen.getByLabelText("Your note").props.value).toBe("Hi");
   });

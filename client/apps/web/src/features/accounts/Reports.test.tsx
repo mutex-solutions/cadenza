@@ -61,7 +61,7 @@ describe("Reports", () => {
     expect(f.of("POST", "/v1/admin/reports/rp_1/resolve")).toHaveLength(0);
     fireEvent.click(screen.getByRole("button", { name: "Remove the page" }));
     fireEvent.click(within(screen.getByRole("dialog", { name: "Remove the page?" })).getByRole("button", { name: "Remove the page" }));
-    expect(await screen.findByText("still open")).toBeTruthy();
+    expect(await screen.findByText("Still open.")).toBeTruthy();
     fireEvent.click(within(screen.getByRole("dialog", { name: "Remove the page?" })).getByRole("button", { name: "Remove the page" }));
     expect(await screen.findByText("Page removed")).toBeTruthy();
   });
@@ -73,7 +73,7 @@ describe("Reports", () => {
         fail ? { status: 500, body: { error: { kind: "internal", message: "reports down" } } } : { body: { reports: [] } },
     });
     renderWith(<Reports />, services);
-    expect(await screen.findByText("reports down")).toBeTruthy();
+    expect(await screen.findByText("Reports down.")).toBeTruthy();
     expect(screen.queryByText("None open")).toBeNull();
     fail = false;
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
@@ -90,6 +90,6 @@ describe("Reports", () => {
     });
     renderWith(<Reports />, services);
     fireEvent.click(await screen.findByRole("button", { name: "Open" }));
-    expect(await screen.findByText("another admin is handling this report")).toBeTruthy();
+    expect(await screen.findByText("Another admin is handling this report.")).toBeTruthy();
   });
 });

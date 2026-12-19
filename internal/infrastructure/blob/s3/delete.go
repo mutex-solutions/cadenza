@@ -15,7 +15,19 @@ func (s *Store) Delete(ctx context.Context, sha256 string) error {
 	if !media.ValidSHA256(sha256) {
 		return kernel.Invalid("s3: sha256 %q is not 64 lowercase hex characters", sha256)
 	}
-	_, err := s.api.DeleteObject(ctx, &s3.DeleteObjectInput{Bucket: aws.String(s.bucket), Key: aws.String(media.ObjectKey(sha256))})
+	return s.delete(ctx, media.ObjectKey(sha256))
+}
+
+// DeleteStaged removes uploadID's spare key.
+func (s *Store) DeleteStaged(ctx context.Context, uploadID string) error {
+	if !validUploadID(uploadID) {
+		return kernel.Invalid("s3: upload id is missing or malformed")
+	}
+	return s.delete(ctx, stagedKey(uploadID))
+}
+
+func (s *Store) delete(ctx context.Context, key string) error {
+	_, err := s.api.DeleteObject(ctx, &s3.DeleteObjectInput{Bucket: aws.String(s.bucket), Key: aws.String(key)})
 	if err != nil {
 		e := kernel.Unavailable("s3: deleting object failed")
 		e.Err = err

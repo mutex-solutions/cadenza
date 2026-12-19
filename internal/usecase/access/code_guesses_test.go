@@ -1,6 +1,7 @@
 package access_test
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -19,12 +20,14 @@ func TestPairingCodeGuessesAreLimitedPerAccount(t *testing.T) {
 		_, err := e.Access.PairApprove(ctx, "o_attacker", "ZZZ-ZZZ", "")
 		wantKind(t, err, kernel.KindNotFound)
 	}
+	e.Clock.Advance(4 * time.Minute)
 	_, err = e.Access.PairApprove(ctx, "o_attacker", start.Code, "")
-	wantKind(t, err, kernel.KindForbidden)
+	wantKind(t, err, kernel.KindRateLimited)
+	wantRetryAfter(t, err, 6*time.Minute)
 	if _, err := e.Access.PairApprove(ctx, "o_owner", start.Code, ""); err != nil {
 		t.Fatalf("another account's guesses don't stop the owner: %v", err)
 	}
-	e.Clock.Advance(10 * time.Minute)
+	e.Clock.Advance(6 * time.Minute)
 	_, err = e.Access.PairApprove(ctx, "o_attacker", "ZZZ-ZZZ", "")
 	wantKind(t, err, kernel.KindNotFound)
 }
@@ -41,5 +44,14 @@ func TestDeviceCodeGuessesAreLimitedPerAccount(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = e.Access.ApproveDevice(ctx, "o_owner", req.Code)
-	wantKind(t, err, kernel.KindForbidden)
+	wantKind(t, err, kernel.KindRateLimited)
+}
+
+// wantRetryAfter checks a rate-limit answer says to wait exactly want.
+func wantRetryAfter(t *testing.T, err error, want time.Duration) {
+	t.Helper()
+	var ke *kernel.Error
+	if !errors.As(err, &ke) || ke.RetryAfter != want {
+		t.Fatalf("want a wait of %s, got %v", want, err)
+	}
 }

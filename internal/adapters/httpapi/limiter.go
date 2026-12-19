@@ -57,3 +57,23 @@ func (l *limiter) allow(key string, limit int) bool {
 	}
 	return w.n <= limit
 }
+
+// check counts one try for key and, past limit, refuses it with the time
+// left in key's window.
+func (l *limiter) check(key string, limit int) error {
+	if l.allow(key, limit) {
+		return nil
+	}
+	return kernel.RateLimited(l.left(key))
+}
+
+// refuse is the answer for key once it is over its limit: the time left in
+// its window.
+func (l *limiter) refuse(key string) error { return kernel.RateLimited(l.left(key)) }
+
+// left is how long until key's window starts afresh.
+func (l *limiter) left(key string) time.Duration {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return max(l.counts[key].start.Add(limitWindow).Sub(l.clock.Now()), 0)
+}

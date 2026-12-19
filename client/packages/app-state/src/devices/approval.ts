@@ -2,11 +2,14 @@
 // connect, shows a code, and waits until a device the owner already trusts
 // approves or denies it. Shared by the web and phone apps.
 import type { DeviceRequestOutput, PendingDevice, TrustedDevice } from "@cadenza/app-transport/api";
-import type { Client } from "@cadenza/app-transport";
+import { ApiError, type Client } from "@cadenza/app-transport";
 import { timeAgo } from "../format.ts";
 
 /** How often the new device asks whether it was approved. */
 export const DEVICE_POLL_MS = 2000;
+
+/** How many rate-limited polls in a row waitForApproval waits out before it gives up. */
+const MAX_LIMITED_POLLS = 5;
 
 /** Why waiting for approval ended without a sign-in. */
 export type DeviceRefusal = "denied" | "expired" | "cancelled";
@@ -54,10 +57,21 @@ const realSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 export async function waitForApproval(client: Client, req: DeviceRequestOutput, o: WaitOptions = {}): Promise<DeviceSignIn> {
   const sleep = o.sleep ?? realSleep;
   const now = o.now ?? Date.now;
+  let limited = 0;
   for (;;) {
     if (o.cancelled?.()) throw new DeviceRefusedError("cancelled");
     if (req.expires && now() >= req.expires) throw new DeviceRefusedError("expired");
-    const out = await client.call("trusted-device-poll", { params: { id: req.request_id }, body: { secret: req.secret } });
+    let out;
+    try {
+      out = await client.call("trusted-device-poll", { params: { id: req.request_id }, body: { secret: req.secret } });
+      limited = 0;
+    } catch (err) {
+      // A rate limit is waited out as long as the server asks, a few times
+      // in a row at most: the poll never hammers a limit.
+      if (!(err instanceof ApiError) || !err.rateLimited || ++limited > MAX_LIMITED_POLLS) throw err;
+      await sleep(Math.max((err.retryAfter ?? 60) * 1000, o.intervalMs ?? DEVICE_POLL_MS));
+      continue;
+    }
     // A poll in flight when the person cancelled must not sign in after all.
     if (o.cancelled?.()) throw new DeviceRefusedError("cancelled");
     if (out.status === "approved" && out.token) return { token: out.token, deviceId: out.device_id ?? "" };

@@ -39,7 +39,7 @@ func (s *Signin) SetEmail(ctx context.Context, account kernel.OwnerID, email str
 		return kernel.Unavailable("this server can't send email").WithFix("ask your admin to set up email")
 	}
 	if s.tries.over(verifyKey(account), emailsPerWindow) {
-		return errSlowDown()
+		return errSlowDown(s.tries.left(verifyKey(account)))
 	}
 	var token string
 	var send bool
@@ -80,7 +80,7 @@ func (s *Signin) ResendVerification(ctx context.Context, account kernel.OwnerID)
 		return kernel.Unavailable("this server can't send email").WithFix("ask your admin to set up email")
 	}
 	if s.tries.over(verifyKey(account), emailsPerWindow) {
-		return errSlowDown()
+		return errSlowDown(s.tries.left(verifyKey(account)))
 	}
 	var token, addr string
 	err := s.d.Store.InTx(ctx, func(r Repo) error {

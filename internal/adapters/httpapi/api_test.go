@@ -267,7 +267,7 @@ func TestPairStartIsRateLimited(t *testing.T) {
 	h := newHarness(t)
 	limited := false
 	for range 12 {
-		if code, _ := h.call(t, "POST", "/v1/pair", "", spec.PairStartInput{Hostname: "x"}, nil); code == 403 {
+		if code, _ := h.call(t, "POST", "/v1/pair", "", spec.PairStartInput{Hostname: "x"}, nil); code == 429 {
 			limited = true
 		}
 	}

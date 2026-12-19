@@ -7,6 +7,7 @@
  */
 export { ApiError, createClient, csrfFromCookies, errorFromResponse } from "./client.ts";
 export type { Client, Input, Output } from "./client.ts";
+export { errorLine, errorParts } from "./errorText.ts";
 export { uploadFiles } from "./upload.ts";
 export type { UploadItem } from "./upload.ts";
 export { indexedDBStorage, memoryStorage } from "./storage.ts";

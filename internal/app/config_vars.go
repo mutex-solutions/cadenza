@@ -77,7 +77,7 @@ var EnvVars = []EnvVar{
 	{Name: "CADENZA_S3_SECRET_KEY", Mode: InAnyMode, Group: GroupStorage,
 		About: "The secret key. Required with `CADENZA_S3_BUCKET`."},
 	{Name: "CADENZA_S3_CHECKSUM", Default: "sha256", Mode: InAnyMode, Group: GroupStorage,
-		About: "`sha256` or `none`. Use `none` for stores that reject checksum headers, such as Backblaze B2."},
+		About: "`sha256` or `none`. Use `none` for stores that reject checksum headers, such as Backblaze B2. With `none` the server reads each upload back once to check its hash, and uploads of files already stored go under `staged/` until they are confirmed; a lifecycle rule that expires `staged/` after a day cleans up ones never confirmed."},
 
 	{Name: "CADENZA_VAPID_SUBJECT", Default: "mailto:admin@localhost", Mode: InAnyMode, Group: GroupPush,
 		About: "Your contact address for browser push services."},
