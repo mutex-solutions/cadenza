@@ -19,10 +19,20 @@ func (s *Server) handlePublicPages(mux *http.ServeMux, svc adapters.Services) {
 	}
 	pages := publicpage.New(publicpage.Deps{Sharing: svc.Sharing, Access: svc.Access, Accounts: svc.Accounts,
 		Signin: svc.Signin, Log: s.log, FileOrigins: origins, Cookie: httpapi.CookieName,
-		SigninCookie: httpapi.BindingCookieName, SecureCookies: s.cfg.Secure(), PublicURL: s.cfg.PublicURL})
+		SigninCookie: httpapi.BindingCookieName, SecureCookies: s.cfg.Secure(), PublicURL: s.cfg.PublicURL,
+		AppURL: s.cfg.webAppURL()})
 	for _, prefix := range []string{"/p/", "/s/", "/invites/", "/invite/"} {
 		mux.Handle(prefix, pages)
 	}
+}
+
+// webAppURL is where people open the web app: its own address when it is
+// served apart from the API, else the API's.
+func (c Config) webAppURL() string {
+	if c.Hosted.WebURL != "" {
+		return c.Hosted.WebURL
+	}
+	return c.PublicURL
 }
 
 // storageOrigins are object storage's origins, which the apps load files
