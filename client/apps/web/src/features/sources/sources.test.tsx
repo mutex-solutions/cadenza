@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import LibraryPage from "../library/LibraryPage.tsx";
 import { libItem, libPage, makeServices, renderWith } from "../../app/test/helpers.tsx";
 import { SourcesSettings } from "./SourcesSettings.tsx";
+import { welcomePref } from "../../app/prefs.ts";
 
 const routes = {
   "GET /v1/library": () => libPage([libItem("t1", { title: "Checkout redesign", needs_you: true, open_questions: 1 })]),
@@ -119,8 +120,8 @@ describe("several sources in the library", () => {
 });
 
 describe("Welcome to Cadenza", () => {
-  it("shows once on a web app that can add servers, opens Add a server, and comes back from Settings", async () => {
-    const { services } = makeServices(routes);
+  it("shows once on a fresh web app that can add servers, opens Add a server, and comes back from Settings", async () => {
+    const { services } = makeServices({ ...routes, "GET /v1/library": () => libPage([]) });
     act(() => {
       services.sources.setEnabled(true, "local");
       services.sources.start();
@@ -139,6 +140,19 @@ describe("Welcome to Cadenza", () => {
     act(() => services.sources.setAdding(false));
     fireEvent.click(screen.getByRole("button", { name: "Show the welcome again" }));
     expect(await screen.findByRole("dialog", { name: "Welcome to Cadenza" })).toBeTruthy();
+    services.sources.stop();
+  });
+
+  it("stays away when this server already has artifacts", async () => {
+    welcomePref.set("new");
+    const { services } = makeServices(routes);
+    act(() => {
+      services.sources.setEnabled(true, "local");
+      services.sources.start();
+    });
+    renderWith(<LibraryPage />, services);
+    await screen.findByRole("link", { name: /^Checkout redesign/ });
+    expect(screen.queryByRole("dialog", { name: "Welcome to Cadenza" })).toBeNull();
     services.sources.stop();
   });
 });
