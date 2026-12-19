@@ -35,7 +35,9 @@ export interface Account {
   name: string;
   role: string;
   suspended: boolean;
+  status: string;
   created_at: number;
+  last_active_at: number;
   usage: Usage;
 }
 
@@ -242,6 +244,12 @@ export interface CeremonyInput {
 export interface CeremonyOutput {
   ceremony_id: string;
   options: unknown;
+}
+
+export interface Check {
+  configured: boolean;
+  ok: boolean;
+  detail?: string;
 }
 
 export interface CopyContent {
@@ -923,6 +931,11 @@ export interface PublishRequestList {
   requests: PublishRequest[];
 }
 
+export interface PushCapability {
+  web: boolean;
+  apps: boolean;
+}
+
 export interface PushConfig {
   providers: string[];
   vapid_public_key?: string;
@@ -1158,6 +1171,18 @@ export interface ServerMode {
 
 export interface ServerModeInput {
   mode: string;
+}
+
+export interface ServerStatus {
+  version: string;
+  mode: string;
+  signup: string;
+  web_sources: boolean;
+  email: Check;
+  storage: Check;
+  push: Check;
+  turnstile: Check;
+  quotas: AccountQuotaInput;
 }
 
 export interface Session {
@@ -1449,10 +1474,14 @@ export interface Version {
   setup_needed: boolean;
   setup_by_email?: boolean;
   owner_unclaimed?: boolean;
+  signup: string;
   web_sources: boolean;
   turnstile_site_key?: string;
   mode: string;
   legal: Legal;
+  signin_methods: string[];
+  share_hosts: string[];
+  push: PushCapability;
 }
 
 export interface WaitOutput {
@@ -1595,7 +1624,7 @@ export const endpoints = {
   "account-import": { method: "POST", path: "/v1/account/import", auth: "owner", summary: "Add an export (.zip, sent as the body) to your account. Machines and devices pair again." },
   "accounts": { method: "GET", path: "/v1/accounts", auth: "owner", summary: "Every account with its role and usage; never its content." },
   "account-role": { method: "POST", path: "/v1/accounts/{id}/role", auth: "owner", summary: "Make an account an admin or a member." },
-  "account-suspend": { method: "POST", path: "/v1/accounts/{id}/suspend", auth: "owner", summary: "Suspend an account (its sign-ins and keys stop) or lift the suspension." },
+  "account-suspend": { method: "POST", path: "/v1/accounts/{id}/suspend", auth: "owner", summary: "Disable an account (its sign-ins, devices, machines and keys end at once; its content stays) or enable it again." },
   "account-remove": { method: "POST", path: "/v1/accounts/{id}/remove", auth: "owner", summary: "Delete an account and everything it keeps; admins delete members, the owner deletes admins too." },
   "account-quota": { method: "POST", path: "/v1/accounts/{id}/quota", auth: "owner", summary: "Set one account's limits; 0 uses the server's default." },
   "invites": { method: "GET", path: "/v1/invites", auth: "owner", summary: "Invites not yet used." },
@@ -1607,6 +1636,7 @@ export const endpoints = {
   "account-report": { method: "GET", path: "/v1/admin/reports/{id}", auth: "owner", summary: "Handle one report: its snapshot, seen only by the admin handling it." },
   "account-report-resolve": { method: "POST", path: "/v1/admin/reports/{id}/resolve", auth: "owner", summary: "Close a report: dismiss it, remove the copy or suspend the account." },
   "admin-log": { method: "GET", path: "/v1/admin/log", auth: "owner", summary: "What admins did: roles, suspensions, invites, quotas, reports and mode changes." },
+  "admin-status": { method: "GET", path: "/v1/admin/status", auth: "owner", summary: "The server's health and settings: email, storage, push, Turnstile, mode, sign-up and default quotas." },
   "hosts": { method: "GET", path: "/v1/hosts", auth: "session", summary: "List the share hosts: name, address, and whether agents may publish there." },
   "share": { method: "POST", path: "/v1/artifacts/{id}/share", auth: "session", summary: "Publish a frozen copy to a share host, or send one to a person. Only your own work publishes at once; anything else, and every send to a person, waits for the owner's OK." },
   "share-hosts": { method: "GET", path: "/v1/share-hosts", auth: "owner", summary: "The share hosts, each with the copies you sent there." },
@@ -1784,6 +1814,7 @@ export interface EndpointTypes {
   "account-report": { input: void; output: ReportView };
   "account-report-resolve": { input: ReportResolveInput; output: void };
   "admin-log": { input: void; output: AdminLog };
+  "admin-status": { input: void; output: ServerStatus };
   "hosts": { input: void; output: AgentHostList };
   "share": { input: AgentShareInput; output: AgentShareOutput };
   "share-hosts": { input: void; output: ShareHostList };

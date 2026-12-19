@@ -90,11 +90,30 @@ type Deps struct {
 	// WebOrigins are other origins (scheme://host[:port]) the web app is
 	// served from; a browser change from one of them passes the origin check.
 	WebOrigins []string
+	// ShareHosts are the hosts this server's links use (Version.ShareHosts).
+	ShareHosts []string
+	// PushApps is set when the server can notify the phone apps.
+	PushApps bool
+	// StorageKind names where files are kept, for admin-status: disk or S3.
+	StorageKind string
 }
+
+// Checks are the server's health checks admin-status shows: each returns
+// nil while its part works.
+type Checks interface {
+	Storage(ctx context.Context) error
+	// Mail is the setting that stops every email, when email is set up.
+	Mail() error
+}
+
+// SetChecks gives admin-status the server's health checks. Call it before
+// serving.
+func (a *API) SetChecks(c Checks) { a.checks = c }
 
 // API is the HTTP handler for /v1.
 type API struct {
 	d       Deps
+	checks  Checks
 	mux     *http.ServeMux
 	limiter *limiter
 	streams atomic.Int64  // open /v1/stream connections

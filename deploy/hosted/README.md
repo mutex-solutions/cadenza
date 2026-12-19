@@ -134,7 +134,8 @@ Browser Cache TTL to **Respect existing headers**, or add a Cache Rule for the w
 from the secrets store marked `CHANGE`; [the configuration reference](../../docs/reference/configuration.md) has
 every variable. The ones the split shape depends on: `CADENZA_PUBLIC_URL` (the API's address),
 `CADENZA_WEB_URL` (the web app's), `CADENZA_MODE=public`, `CADENZA_DATABASE`, the `CADENZA_S3_*` settings for
-R2, `CADENZA_SMTP_URL` and `CADENZA_SMTP_FROM`, `CADENZA_OWNER_EMAIL` (the owner's address), `CADENZA_METRICS_TOKEN`, `CADENZA_TRUSTED_PROXIES` (the ingress)
+R2, `CADENZA_SMTP_URL` and `CADENZA_SMTP_FROM`, `CADENZA_OWNER_EMAIL` (the owner's address), `CADENZA_SIGNUP`
+(`invite` until launch, then `open`), `CADENZA_METRICS_TOKEN`, `CADENZA_TRUSTED_PROXIES` (the ingress)
 and the legal links.
 
 **Cloudflare Turnstile (optional).** Set `CADENZA_TURNSTILE_SITE_KEY` (public: the ConfigMap) and
@@ -196,7 +197,14 @@ setting.
    `https://cadenza-api.mutex.solutions/healthz` and `https://cadenza.mutex.solutions/`.
 8. **Legal.** Publish the reviewed terms, privacy policy and takedown policy; set `CADENZA_TERMS_URL`,
    `CADENZA_TERMS_VERSION`, `CADENZA_PRIVACY_URL`; register the designated DMCA agent.
-9. Walk the launch checklist below, then open sign-ups.
+9. Walk the launch checklist below, then open sign-ups: set `CADENZA_SIGNUP=open` and restart. Anyone can then make
+   an account: the sign-in page says "Sign in or create an account", any address that asks gets a code (the answer
+   is the same whether or not it has an account), and the account is made only once the code or the link is used,
+   with the terms accepted on that page. New accounts get the default quotas below; Turnstile, the code limits and
+   the lockouts apply as for any sign-in, and invites keep working. `/v1/version` says `"signup": "open"`. To close
+   sign-ups again, set it back to `invite`: codes already sent for new addresses then stop working. Admins see the
+   server's health (email, storage, push, Turnstile), the sign-up mode and the default quotas in the web app's
+   admin area (`GET /v1/admin/status`).
 
 ## Quotas for hosted accounts
 

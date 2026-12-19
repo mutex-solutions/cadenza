@@ -105,8 +105,9 @@ type EmailLinkInput struct {
 	// set; a request with AppKey needs none.
 	Turnstile string `json:"turnstile,omitempty"`
 	// AcceptTerms is the version of the terms the person accepted
-	// (Version.Legal.TermsVersion). It is needed while Version.OwnerUnclaimed
-	// is set and the server has terms: the first sign-in makes the owner.
+	// (Version.Legal.TermsVersion). It is needed when the server has terms
+	// and Version.Signup is open, from every address, or while
+	// Version.OwnerUnclaimed is set: the first sign-in makes the account.
 	AcceptTerms string `json:"accept_terms,omitempty"`
 }
 

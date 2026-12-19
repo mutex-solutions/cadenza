@@ -253,3 +253,26 @@ func TrustedDeviceListToSpec(v access.TrustedDeviceList) spec.TrustedDeviceList 
 		Devices: mapSlice(v.Devices, TrustedDeviceToSpec),
 	}
 }
+
+// Signup converts the sign-in use case's sign-up mode to the contract's.
+func Signup(mode string) string {
+	if mode == access.SignupOpen {
+		return spec.SignupOpen
+	}
+	return spec.SignupInvite
+}
+
+// SigninMethodNames lists the ways a sign-in page offers, for
+// Version.SigninMethods: passkey, email, password and sso.
+func SigninMethodNames(m access.SigninMethods) []string {
+	out := []string{}
+	for _, x := range []struct {
+		on   bool
+		name string
+	}{{m.Passkey, "passkey"}, {m.EmailLink, "email"}, {m.Password, "password"}, {m.SSO != nil, "sso"}} {
+		if x.on {
+			out = append(out, x.name)
+		}
+	}
+	return out
+}

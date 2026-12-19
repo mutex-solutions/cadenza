@@ -178,3 +178,18 @@ func (s *Signin) RecentSignIn(ctx context.Context, p *accessdomain.Principal) er
 	}
 	return nil
 }
+
+// EndAll signs owner out of every browser and phone, for an account an
+// admin disabled.
+func (s *Signin) EndAll(ctx context.Context, owner kernel.OwnerID) error {
+	return s.d.Store.InTx(ctx, func(r Repo) error {
+		n, err := r.EndOtherSigninDevices(ctx, owner, "", s.d.Clock.Now())
+		if err != nil || n == 0 {
+			return err
+		}
+		return s.log(ctx, r, owner, LogDeviceEnded, nil, "account disabled")
+	})
+}
+
+// MailReady reports whether the server can send email.
+func (s *Signin) MailReady() bool { return s.mailReady() }

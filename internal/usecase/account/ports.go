@@ -34,6 +34,9 @@ type Repo interface {
 	// or of every account by id.
 	Usage(ctx context.Context, id kernel.OwnerID) (Usage, error)
 	AllUsage(ctx context.Context) (map[kernel.OwnerID]Usage, error)
+	// LastActive is when each account last used a browser, phone, machine
+	// or agent session; accounts that never did are missing.
+	LastActive(ctx context.Context) (map[kernel.OwnerID]time.Time, error)
 	// AllQuotas are the accounts with their own limits.
 	AllQuotas(ctx context.Context) (map[kernel.OwnerID]Quota, error)
 	SetQuota(ctx context.Context, id kernel.OwnerID, q Quota, at time.Time) error

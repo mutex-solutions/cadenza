@@ -139,3 +139,31 @@ func (s *Service) MachineName(ctx context.Context, owner kernel.OwnerID, id stri
 	}
 	return m.Name, nil
 }
+
+// EndAgents revokes every agent session of owner and removes every machine,
+// for an account an admin disabled: their keys stop for good, and enabling
+// the account again needs new pairings. Content stays.
+func (s *Service) EndAgents(ctx context.Context, owner kernel.OwnerID) error {
+	sessions, err := s.store.ListAgentSessions(ctx, owner)
+	if err != nil {
+		return err
+	}
+	for _, x := range sessions {
+		if err := s.RevokeSession(ctx, owner, x.ID); err != nil && !kernel.Is(err, kernel.KindNotFound) {
+			return err
+		}
+	}
+	machines, err := s.store.ListMachines(ctx, owner)
+	if err != nil {
+		return err
+	}
+	for _, m := range machines {
+		if m.Removed() {
+			continue
+		}
+		if err := s.RemoveMachine(ctx, owner, m.ID); err != nil && !kernel.Is(err, kernel.KindNotFound) {
+			return err
+		}
+	}
+	return nil
+}

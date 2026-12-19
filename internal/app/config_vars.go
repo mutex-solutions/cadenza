@@ -129,6 +129,12 @@ var EnvVars = []EnvVar{
 		About: "The default number of artifacts per account. Admins can change it for one account."},
 	{Name: "CADENZA_QUOTA_MB", Default: "0", Shown: "`0`: no limit", Mode: InPublicMode, Group: GroupAccounts,
 		About: "The default stored megabytes per account, counting each file once. Admins can change it for one account."},
+	{Name: "CADENZA_SIGNUP", Default: "invite", Mode: InPublicMode, Group: GroupAccounts,
+		About: "`invite` or `open`. With `invite` only invited people get accounts. With `open` anyone can make one: any address that " +
+			"asks for a sign-in code gets one, and the account is made once the code or the email's link is used, accepting the terms " +
+			"then when the server has them. The answer to asking for a code is the same whether or not the address has an account. " +
+			"Turnstile, the code limits and the default quotas apply; invites keep working. Shown as `signup` in `/v1/version`. " +
+			"Requires `CADENZA_SMTP_URL`. Local mode ignores it."},
 	{Name: "CADENZA_INVITES_PER_DAY", Default: "0", Shown: "`0`: 20", Mode: InPublicMode, Group: GroupAccounts,
 		About: "How many account invites each admin may send a day."},
 	{Name: "CADENZA_INVITE_DOMAINS", Shown: "empty: any domain", Mode: InAnyMode, Group: GroupAccounts,

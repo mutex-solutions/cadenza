@@ -124,6 +124,12 @@ type Version struct {
 	// sign-in works as usual. Until then email-link needs AcceptTerms when
 	// Legal has terms.
 	OwnerUnclaimed bool `json:"owner_unclaimed,omitempty"`
+	// Signup is invite or open (SignupInvite, SignupOpen). With open, any
+	// address that asks for an emailed sign-in code gets one, and using it
+	// makes the account when there is none: the sign-in screen says "Sign in
+	// or create an account", and email-link needs AcceptTerms when Legal has
+	// terms. Local mode is always invite.
+	Signup string `json:"signup"`
 	// WebSources is true when this server's own web app may add other
 	// servers as sources (CADENZA_WEB_SOURCES); other apps can always add
 	// this one.
@@ -138,6 +144,20 @@ type Version struct {
 	// Legal links to the server's terms, privacy policy, support and status
 	// page, when it has them.
 	Legal Legal `json:"legal"`
+	// SigninMethods are the ways the sign-in page offers, from passkey,
+	// email, password and sso: only sso when SSO is the only way.
+	SigninMethods []string `json:"signin_methods"`
+	// ShareHosts are the hosts this server's links and shared pages use: a
+	// pasted link on one of them is this server's.
+	ShareHosts []string `json:"share_hosts"`
+	// Push says which notifications the server can send.
+	Push PushCapability `json:"push"`
+}
+
+// PushCapability is which notifications a server can send.
+type PushCapability struct {
+	Web  bool `json:"web"`  // to browsers (Web Push); always on
+	Apps bool `json:"apps"` // to the phone apps, through the push relay, Expo or Firebase
 }
 
 // APIVersion is bumped only for breaking changes; paths carry it as /v1.

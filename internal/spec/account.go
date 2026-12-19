@@ -9,6 +9,12 @@ const (
 	ModePublic = "public"
 )
 
+// Sign-up modes (Version.Signup, CADENZA_SIGNUP).
+const (
+	SignupInvite = "invite" // only invited people get accounts
+	SignupOpen   = "open"   // any address an emailed code proves gets one
+)
+
 // Account roles (R65).
 const (
 	RoleOwner  = "owner"  // the first account; there is one
@@ -49,8 +55,42 @@ type Account struct {
 	Name      string `json:"name"`
 	Role      string `json:"role"`
 	Suspended bool   `json:"suspended"`
+	// Status is active or disabled (AccountActive, AccountDisabled); a
+	// disabled account is Suspended.
+	Status    string `json:"status"`
 	CreatedAt int64  `json:"created_at"`
-	Usage     Usage  `json:"usage"`
+	// LastActiveAt is when it last used a browser, phone, machine or agent
+	// session (Unix milliseconds); 0 when never.
+	LastActiveAt int64 `json:"last_active_at"`
+	Usage        Usage `json:"usage"`
+}
+
+// Account statuses (Account.Status).
+const (
+	AccountActive   = "active"
+	AccountDisabled = "disabled"
+)
+
+// ServerStatus is the server's health and settings as its admins see them
+// (admin-status): never a secret.
+type ServerStatus struct {
+	Version    string `json:"version"`
+	Mode       string `json:"mode"`   // ModeLocal or ModePublic
+	Signup     string `json:"signup"` // SignupInvite or SignupOpen
+	WebSources bool   `json:"web_sources"`
+	Email      Check  `json:"email"`
+	Storage    Check  `json:"storage"`
+	Push       Check  `json:"push"`
+	Turnstile  Check  `json:"turnstile"`
+	// Quotas are the default limits of accounts without their own; 0 is no limit.
+	Quotas AccountQuotaInput `json:"quotas"`
+}
+
+// Check is one part of the server: whether it is set up and working.
+type Check struct {
+	Configured bool   `json:"configured"`
+	OK         bool   `json:"ok"`
+	Detail     string `json:"detail,omitempty"`
 }
 
 // AccountList is every account on the server.

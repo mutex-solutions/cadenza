@@ -18,10 +18,63 @@ func (a *API) version(w http.ResponseWriter, r *http.Request, _ *accessdomain.Pr
 	if a.d.Accounts != nil {
 		mode = a.d.Accounts.Mode()
 	}
+	methods, err := a.d.Signin.Methods(r.Context(), a.client(w, r, false))
+	if err != nil {
+		return err
+	}
 	return ok(w, spec.Version{Server: a.d.Version, API: spec.APIVersion, MinCLIVersion: a.d.MinCLIVersion, MinAppVersion: a.d.MinAppVersion,
 		SetupNeeded: !has && !a.d.Signin.ClaimByEmail(), SetupByEmail: !has && a.d.Signin.SetupByEmail(),
 		OwnerUnclaimed: !has && a.d.Signin.ClaimByEmail(), Mode: mode, Legal: a.d.LegalLinks, WebSources: a.d.WebSources,
-		TurnstileSiteKey: a.humanSiteKey()})
+		Signup: specmap.Signup(a.d.Signin.Signup()), TurnstileSiteKey: a.humanSiteKey(),
+		SigninMethods: specmap.SigninMethodNames(methods), ShareHosts: nonNil(a.d.ShareHosts),
+		Push: spec.PushCapability{Web: true, Apps: a.d.PushApps}})
+}
+
+// adminStatus is the server's health and settings for its admins: whether
+// email, file storage, push and Turnstile are set up and working, with the
+// mode, sign-up and default quotas. It names no secret and no address.
+func (a *API) adminStatus(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
+	ctx := r.Context()
+	out := spec.ServerStatus{Version: a.d.Version, Mode: a.d.Mode, Signup: specmap.Signup(a.d.Signin.Signup()),
+		WebSources: a.d.WebSources, Push: spec.Check{Configured: true, OK: true, Detail: "browsers only"}}
+	if a.d.Accounts != nil {
+		out.Mode = a.d.Accounts.Mode()
+		q := a.d.Accounts.DefaultQuota()
+		out.Quotas = spec.AccountQuotaInput{MaxArtifacts: q.MaxArtifacts, MaxBytes: q.MaxBytes}
+	}
+	if a.d.PushApps {
+		out.Push.Detail = "browsers and phone apps"
+	}
+	out.Email = spec.Check{Configured: a.d.Signin.MailReady(), Detail: "not set up: sign-in links, codes and invites can't be sent"}
+	if out.Email.Configured {
+		out.Email.OK, out.Email.Detail = true, ""
+		if a.checks != nil {
+			if err := a.checks.Mail(); err != nil {
+				out.Email.OK, out.Email.Detail = false, "failing: the server log says why"
+			}
+		}
+	}
+	out.Storage = spec.Check{Configured: true, OK: true, Detail: a.d.StorageKind}
+	if a.checks != nil {
+		if err := a.checks.Storage(ctx); err != nil {
+			out.Storage.OK, out.Storage.Detail = false, a.d.StorageKind+": failing, the server log says why"
+			a.d.Log.Warn("admin status: storage check failed", "error", err)
+		}
+	}
+	on := a.humanSiteKey() != ""
+	out.Turnstile = spec.Check{Configured: on, OK: on}
+	if !on {
+		out.Turnstile.Detail = "off: public forms are not checked for bots"
+	}
+	return ok(w, out)
+}
+
+// nonNil returns an empty list for nil, so JSON says [] not null.
+func nonNil(v []string) []string {
+	if v == nil {
+		return []string{}
+	}
+	return v
 }
 
 // ownerRoutes are the owner's version, sign-in, threads, answers and events.

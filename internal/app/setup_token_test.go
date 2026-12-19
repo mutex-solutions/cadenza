@@ -91,3 +91,19 @@ func TestOwnerEmailAfterSetupOnlyLogsANotice(t *testing.T) {
 		t.Fatalf("logs: %s", logs)
 	}
 }
+
+func TestConfigSignup(t *testing.T) {
+	for v, open := range map[string]bool{"": false, "invite": false, " Open ": true} {
+		c, err := LoadConfig(env(smtpEnv(t, map[string]string{"CADENZA_SIGNUP": v})))
+		if err != nil || c.Accounts.OpenSignup != open {
+			t.Fatalf("CADENZA_SIGNUP=%q: open = %v, %v", v, c.Accounts.OpenSignup, err)
+		}
+	}
+	if _, err := LoadConfig(env(smtpEnv(t, map[string]string{"CADENZA_SIGNUP": "anyone"}))); err == nil {
+		t.Fatal("an unknown sign-up mode accepted")
+	}
+	noMail := map[string]string{"CADENZA_DATA_DIR": t.TempDir(), "CADENZA_SIGNUP": "open"}
+	if _, err := LoadConfig(env(noMail)); err == nil || !strings.Contains(err.Error(), "CADENZA_SMTP_URL") {
+		t.Fatalf("open sign-up without email: %v", err)
+	}
+}

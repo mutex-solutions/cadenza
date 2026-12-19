@@ -39,6 +39,12 @@ type Settings struct {
 	TrustedProxies []netip.Prefix
 	// WebSources lets this server's own web app add other servers.
 	WebSources bool
+	// ShareHosts are the hosts this server's links use.
+	ShareHosts []string
+	// PushApps is set when the server can notify the phone apps.
+	PushApps bool
+	// StorageKind names where files are kept: disk or S3.
+	StorageKind string
 }
 
 // Services are the use cases the HTTP API calls.

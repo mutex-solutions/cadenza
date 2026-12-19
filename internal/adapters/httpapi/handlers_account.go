@@ -112,6 +112,7 @@ func (a *API) accountHandlers() map[string]handler {
 			}
 			return done(w, a.d.Accounts.SetQuota(r.Context(), p.Owner, acc(r), specmap.AccountQuotaInputFromSpec(in)))
 		},
+		"admin-status": a.adminStatus,
 		"admin-log": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
 			out, err := a.d.Accounts.AdminLog(r.Context())
 			return reply(w, specmap.AdminLogToSpec(out), err)

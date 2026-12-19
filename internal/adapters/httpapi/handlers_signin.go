@@ -164,14 +164,23 @@ func (a *API) signedIn(w http.ResponseWriter) func(g access.Grant, err error) er
 	}
 }
 
-// ownerTermsAccepted refuses an emailed sign-in while the server's owner
-// is unclaimed and has terms, unless the person accepted them: the owner
-// address's first sign-in makes the owner. Every address gets the same
-// answer, so it never says which one is the owner's. The phone app shows
-// no terms, so its first sign-in happens in the browser.
+// ownerTermsAccepted refuses an emailed sign-in when the server has terms
+// and the sign-in may make an account, unless the person accepted them:
+// on a server open to sign-up any address's first sign-in makes its
+// account, and while the owner is unclaimed the owner address's makes the
+// owner. Every address gets the same answer, so it never says which ones
+// have accounts or which is the owner's. While only the owner is
+// unclaimed the phone app shows no terms, so that first sign-in happens in
+// the browser; an open server's phone app shows them.
 func (a *API) ownerTermsAccepted(ctx context.Context, in spec.EmailLinkInput) error {
+	if a.d.Legal == nil || a.d.Legal.TermsVersion() == "" {
+		return nil
+	}
+	if a.d.Signin.SignupOpen() {
+		return a.d.Legal.CheckTerms(in.AcceptTerms)
+	}
 	unclaimed, err := a.d.Signin.OwnerUnclaimed(ctx)
-	if err != nil || !unclaimed || a.d.Legal.TermsVersion() == "" {
+	if err != nil || !unclaimed {
 		return err
 	}
 	if in.AppKey != "" && in.AcceptTerms == "" {

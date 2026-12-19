@@ -31,6 +31,9 @@ type emailLinkData struct {
 	// ClaimOwner marks a sign-in of the configured owner address before the
 	// server has an owner: finishing it makes the owner (claimOwner).
 	ClaimOwner bool `json:"claim_owner,omitempty"`
+	// SignUp marks a sign-in of an address with no account on a server open
+	// to sign-up: finishing it makes a member account (signUp).
+	SignUp bool `json:"sign_up,omitempty"`
 }
 
 // EmailLink emails a 6-digit code, and to a browser a link, that sign in to
@@ -71,9 +74,9 @@ func (s *Signin) EmailLink(ctx context.Context, c Client, email, appKey string) 
 }
 
 // addressee says whether a sign-in attempt's email goes out, and for which
-// account: one with that verified address that may sign in this way, or the
-// owner address before anyone claimed the server. Either way the answer
-// looks the same.
+// account: one with that verified address that may sign in this way, the
+// owner address before anyone claimed the server, or, on a server open to
+// sign-up, any other address. Either way the answer looks the same.
 func (s *Signin) addressee(ctx context.Context, a *emailAttempt) error {
 	acct, err := s.d.Store.AccountByEmail(ctx, a.email)
 	if err != nil && !kernel.Is(err, kernel.KindNotFound) {
@@ -92,6 +95,12 @@ func (s *Signin) addressee(ctx context.Context, a *emailAttempt) error {
 			return err
 		}
 		a.deliver, a.data = unclaimed, emailLinkData{ClaimOwner: unclaimed}
+	case acct == nil && s.SignupOpen() && st.Allows(MethodEmail, AccountMember):
+		ready, err := s.joinable(ctx)
+		if err != nil {
+			return err
+		}
+		a.deliver, a.data = ready, emailLinkData{SignUp: ready}
 	}
 	return nil
 }
@@ -196,6 +205,10 @@ func (s *Signin) emailAccount(ctx context.Context, row *EmailCode) (acct *Accoun
 		}
 	case data.ClaimOwner:
 		if acct, made, err = s.claimOwner(ctx, row.Email); err != nil {
+			return nil, false, err
+		}
+	case data.SignUp:
+		if acct, err = s.signUp(ctx, row.Email); err != nil {
 			return nil, false, err
 		}
 	case row.Account == "":

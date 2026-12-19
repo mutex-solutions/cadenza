@@ -23,6 +23,7 @@ import (
 type harness struct {
 	*testkit.Env
 	srv *httptest.Server
+	API *httpapi.API
 }
 
 func newHarness(t *testing.T) *harness { return newHarnessWith(t, nil) }
@@ -44,7 +45,7 @@ func harnessFor(t *testing.T, e *testkit.Env, change func(*httpapi.Deps)) *harne
 	api := httpapi.New(deps)
 	srv := httptest.NewServer(api)
 	t.Cleanup(srv.Close)
-	return &harness{Env: e, srv: srv}
+	return &harness{Env: e, srv: srv, API: api}
 }
 
 // call sends a JSON request and decodes the JSON response into out (if non-nil).

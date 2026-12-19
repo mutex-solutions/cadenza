@@ -38,6 +38,13 @@ SELECT owner_id, CAST(COALESCE(SUM(size), 0) AS BIGINT) AS n FROM files GROUP BY
 -- name: CountMachinesByAccount :many
 SELECT owner_id, COUNT(*) AS n FROM machines WHERE removed_at IS NULL GROUP BY owner_id;
 
+-- name: LastActiveByAccount :many
+SELECT owner_id, CAST(MAX(at) AS BIGINT) AS n FROM (
+  SELECT owner_id, last_used_at AS at FROM signin_devices
+  UNION ALL SELECT owner_id, last_seen_at AS at FROM machines
+  UNION ALL SELECT owner_id, last_used_at AS at FROM agent_sessions
+) AS seen GROUP BY owner_id;
+
 -- name: CountArtifacts :one
 SELECT COUNT(*) FROM threads WHERE owner_id = sqlc.arg(owner_id);
 

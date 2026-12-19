@@ -93,3 +93,19 @@ func (h *health) database(ctx context.Context) error {
 	}
 	return h.s.store.Settings().SetSetting(ctx, healthKey, time.Now().UTC().Format(time.RFC3339))
 }
+
+// Storage checks the file storage, for admin-status.
+func (h *health) Storage(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, healthTimeout)
+	defer cancel()
+	return h.storage.Check(ctx)
+}
+
+// Mail is the setting that stops every email, for admin-status; nil when
+// email works or isn't set up.
+func (h *health) Mail() error {
+	if h.mail == nil {
+		return nil
+	}
+	return h.mail()
+}

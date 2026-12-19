@@ -106,6 +106,16 @@ func assemble(p parts) *Server {
 		accounts: svc.Accounts, legal: svc.Legal, api: api, library: svc.Library, fileShare: svc.FileShare, sharing: svc.Sharing,
 		discovery: p.Discovery, writerLost: p.DB.Lost}
 	local := func() bool { return !svc.Accounts.Public() }
+	// An open sign-up's person accepted the terms when asking for the code.
+	svc.Signin.OnSignUp(func(ctx context.Context, id kernel.OwnerID) error { return svc.Legal.RecordTerms(ctx, string(id)) })
+	// A disabled account's browsers, phones, machines and agent sessions end
+	// for good; its content stays.
+	svc.Accounts.OnDisable(func(ctx context.Context, id kernel.OwnerID) error {
+		if err := svc.Signin.EndAll(ctx, id); err != nil {
+			return err
+		}
+		return svc.Access.EndAgents(ctx, id)
+	})
 	mux := http.NewServeMux()
 	mux.Handle("/v1/", requestBase(api, local, cfg.TrustedProxies))
 	mux.Handle("/mcp", requestBase(p.MCP, local, cfg.TrustedProxies))
@@ -120,6 +130,7 @@ func assemble(p parts) *Server {
 		hc.mail = m.Problem
 	}
 	mux.Handle("GET /healthz", hc)
+	api.SetChecks(hc)
 	requests := observe.NewRequests()
 	mux.Handle("GET /metrics", &metrics{s: s, token: cfg.MetricsToken, requests: requests, streams: api.Streams, version: string(p.Version)})
 	if cfg.Split() {
