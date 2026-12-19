@@ -13,6 +13,8 @@ import { SheetItem } from "../../ui/SheetItem";
 import { MONO, useTheme } from "../../theme";
 import { AccessSheet } from "./AccessSheet";
 import { ShareSheet } from "./ShareSheet";
+import { ExportSheet } from "../fileshare/ExportSheet";
+import { SaveCopySheet } from "../fileshare/SaveCopySheet";
 
 /**
  * The artifact's bar: back to the library (or the sidebar icon on a Fold or
@@ -23,6 +25,8 @@ export function ArtifactBar(props: {
   onBack: () => void;
   sidebar?: { shown: boolean; toggle: () => void; needsYou: number };
   onReply: () => void;
+  /** Comment on a part: pick a block or spot in the body. */
+  onComment?: () => void;
   onChanged: () => void;
 }) {
   const { colors } = useTheme();
@@ -31,6 +35,8 @@ export function ArtifactBar(props: {
   const [menu, setMenu] = useState(false);
   const [access, setAccess] = useState<string | null>(null);
   const [share, setShare] = useState<string | null>(null);
+  const [exporting, setExporting] = useState<string | null>(null);
+  const [copying, setCopying] = useState(false);
   const t = props.view?.thread;
   const run = (f: () => void) => () => {
     setMenu(false);
@@ -80,6 +86,15 @@ export function ArtifactBar(props: {
             />
           ) : null}
           <SheetItem icon="pen" label={S.menu.reply} onPress={run(props.onReply)} />
+          {props.onComment ? (
+            <SheetItem
+              icon="pen"
+              label="Comment on a part"
+              hint="Tap a block or a spot"
+              testID="menu-comment"
+              onPress={run(props.onComment)}
+            />
+          ) : null}
           <SheetItem icon="share" label="Share" testID="menu-share" onPress={run(() => t && setShare(t.id))} />
           <SheetItem icon="lock" label="Who can read this" onPress={run(() => t && setAccess(t.id))} />
           <SheetItem
@@ -95,6 +110,14 @@ export function ArtifactBar(props: {
             onPress={run(() => t && void Clipboard.setStringAsync(`cadenza open ${t.id}`).then(() => toast("Copied")))}
           />
           <SheetItem
+            icon="copy"
+            label="Save a copy"
+            hint="A frozen copy you own"
+            testID="menu-save-copy"
+            onPress={run(() => setCopying(true))}
+          />
+          <SheetItem icon="upload" label="Export as a file" testID="menu-export" onPress={run(() => t && setExporting(t.id))} />
+          <SheetItem
             icon="dl"
             label={t?.status === "archived" ? "Reopen" : "Archive"}
             onPress={run(() => void setStatus(t?.status === "archived" ? "active" : "archived"))}
@@ -102,6 +125,8 @@ export function ArtifactBar(props: {
         </CellGroup>
       </Sheet>
       <AccessSheet id={access} onClose={() => setAccess(null)} />
+      <SaveCopySheet from={copying && t ? { source: sourceId, id: t.id, title: t.title } : null} onClose={() => setCopying(false)} />
+      <ExportSheet id={exporting} title={t?.title || "Untitled"} onClose={() => setExporting(null)} />
       <ShareSheet id={share} title={t?.title || "Untitled"} onClose={() => setShare(null)} />
     </View>
   );

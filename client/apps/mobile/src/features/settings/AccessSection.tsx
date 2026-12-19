@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { View } from "react-native";
-import { ACCESS_LEVELS, levelChangedMessage } from "@cadenza/app-state";
+import { StyleSheet, View } from "react-native";
+import { ACCESS_LEVELS, grantedArtifacts, levelChangedMessage, narrowingNote } from "@cadenza/app-state";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
 import { Cell } from "../../ui/Cell";
@@ -8,6 +8,7 @@ import { CellGroup } from "../../ui/CellGroup";
 import { Note } from "../../ui/Note";
 import { SectionLabel } from "../../ui/SectionLabel";
 import { Button } from "../../ui/Button";
+import { LinkButton } from "../../ui/LinkButton";
 import { PermissionsSheet } from "./PermissionsSheet";
 import { useLoadError } from "./settingsErrors";
 
@@ -22,7 +23,8 @@ export function AccessSection(props: { title: string }) {
   const [busy, setBusy] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [error, setError] = useState("");
-  const [reviewing, setReviewing] = useState(false);
+  const [reviewing, setReviewing] = useState<"all" | "kept" | null>(null);
+  const [kept, setKept] = useState<string | null>(null);
   const ownError = useLoadError("access", loadError);
 
   useEffect(() => {
@@ -42,6 +44,9 @@ export function AccessSection(props: { title: string }) {
       const was = level;
       setLevel((await client.call("access-level", { body: { level: n } })).level);
       if (undoTo === undefined && was !== null) toast(levelChangedMessage(n), () => void pick(was, was));
+      // Narrowing keeps what you allowed by hand: say how many stay readable (the mock's Still readable).
+      const grants = was !== null && n < was ? await client.call("grants").catch(() => null) : null;
+      setKept(was !== null && grants ? narrowingNote(was, n, grantedArtifacts(grants.grants)) : null);
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -53,7 +58,7 @@ export function AccessSection(props: { title: string }) {
   return (
     <View>
       <SectionLabel>{props.title}</SectionLabel>
-      <Button title="Review all permissions" onPress={() => setReviewing(true)} testID="review-permissions" />
+      <Button title="Review all permissions" onPress={() => setReviewing("all")} testID="review-permissions" />
       <View style={{ height: 10 }} />
       <CellGroup testID="access-levels">
         {ACCESS_LEVELS.map((l) => (
@@ -69,8 +74,22 @@ export function AccessSection(props: { title: string }) {
         ))}
       </CellGroup>
       <Note>Agents always read what they made. Anything else needs your OK once.</Note>
+      {kept ? (
+        <View style={styles.kept}>
+          <Note>{kept}</Note>
+          <LinkButton label="Review" onPress={() => setReviewing("kept")} testID="review-kept" />
+        </View>
+      ) : null}
       {error ? <Note tone="error">{error}</Note> : null}
-      <PermissionsSheet visible={reviewing} onClose={() => setReviewing(false)} />
+      <PermissionsSheet
+        visible={reviewing !== null}
+        title={reviewing === "kept" ? "Still readable" : undefined}
+        onClose={() => setReviewing(null)}
+      />
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  kept: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6 },
+});

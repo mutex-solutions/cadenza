@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
-import { shortAgo, statusLabel } from "@cadenza/app-state";
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { agentLabel, shortAgo, statusLabel } from "@cadenza/app-state";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { PostWebView } from "./PostWebView";
 import { ReplyPanel } from "./reply/ReplyPanel";
@@ -11,6 +11,7 @@ import { Segmented } from "../../ui/Segmented";
 import { AccessCard } from "./AccessCard";
 import { PublishCard } from "./PublishCard";
 import { ArtifactBar } from "./ArtifactBar";
+import { CommentSheet, type CommentTarget } from "./CommentSheet";
 import { AskCard } from "./AskCard";
 import { crumbs, markersOf, metaLine, roundTabs } from "./artifactView";
 import { useArtifactRequests } from "./useArtifactRequests";
@@ -37,6 +38,8 @@ export function ArtifactScreen(props: {
   const [panel, setPanel] = useState(false);
   const [round, setRound] = useState<string | undefined>();
   const [refreshing, setRefreshing] = useState(false);
+  const [picking, setPicking] = useState<string | null>(null);
+  const [comment, setComment] = useState<CommentTarget | null>(null);
   const req = useArtifactRequests(props.id, view);
   useMarkRead(props.id, view);
 
@@ -60,7 +63,24 @@ export function ArtifactScreen(props: {
   const tabs = roundTabs(all);
   return (
     <View style={[styles.root, { backgroundColor: colors.bg }]}>
-      <ArtifactBar {...props.bar} view={view} onReply={() => setPanel(true)} onChanged={() => void refresh()} />
+      <ArtifactBar
+        {...props.bar}
+        view={view}
+        onReply={() => setPanel(true)}
+        onComment={shown ? () => setPicking(shown.id) : undefined}
+        onChanged={() => void refresh()}
+      />
+      {picking ? (
+        <Pressable
+          testID="picking"
+          accessibilityRole="button"
+          accessibilityLabel="Tap the part to comment on. Tap here to stop."
+          onPress={() => setPicking(null)}
+          style={[styles.picking, { backgroundColor: colors.accentSoft }]}
+        >
+          <Text style={[styles.note, { color: colors.accentInk }]}>Tap the part you want to comment on · Cancel</Text>
+        </Pressable>
+      ) : null}
       {!t ? (
         <Text style={[styles.note, { color: error || unavailable ? colors.danger : colors.muted }]}>
           {error || (unavailable ? errorText(unavailable) : "Loading…")}
@@ -122,9 +142,25 @@ export function ArtifactScreen(props: {
             {req.publishes.map((r) => (
               <PublishCard key={r.id} req={r} session={req.sessionOf(r.session_id)} onDone={() => void req.reload()} />
             ))}
-            <PostWebView serverUrl={serverUrl} posts={posts} markers={markers} resolveFile={(sha) => files.get(sha)} />
+            <PostWebView
+              serverUrl={serverUrl}
+              posts={posts}
+              markers={markers}
+              resolveFile={(sha) => files.get(sha)}
+              pickFor={picking}
+              onSpot={(postId, spot) => {
+                setPicking(null);
+                if (spot) setComment({ postId, spot });
+              }}
+            />
           </ScrollView>
           {view ? <ReplyPanel view={view} visible={panel} onClose={() => setPanel(false)} onSent={() => void refresh()} /> : null}
+          <CommentSheet
+            target={comment}
+            agent={t ? agentLabel(t.agent) : "the agent"}
+            onClose={() => setComment(null)}
+            onSent={() => void refresh()}
+          />
         </>
       )}
     </View>
@@ -137,6 +173,7 @@ const styles = StyleSheet.create({
   content: { paddingBottom: 40 },
   head: { paddingHorizontal: 16, paddingTop: 6 },
   note: { fontFamily: MONO, fontSize: 14, padding: 16 },
+  picking: { marginHorizontal: 16, borderRadius: 12 },
   crumb: { fontFamily: MONO, fontSize: 13, lineHeight: 24 },
   title: { fontFamily: MONO, fontSize: 30, lineHeight: 36, fontWeight: "700", letterSpacing: -0.6, marginTop: 8 },
   meta: { fontFamily: MONO, fontSize: 13, lineHeight: 23, marginTop: 4 },

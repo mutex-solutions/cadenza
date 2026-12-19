@@ -22,6 +22,8 @@ interface Props {
   markers: Record<string, HostMarker[]>;
   resolveFile: (sha256: string) => Promise<string>;
   onSpot?: (postId: string, spot: Spot | null) => void;
+  /** A post to pick a spot on (Comment on a part); null stops picking. */
+  pickFor?: string | null;
   onMarker?: (id: string) => void;
 }
 
@@ -64,6 +66,11 @@ export function PostWebView(props: Props) {
       }),
     [props.serverUrl, scheme, key, colors],
   );
+
+  useEffect(() => {
+    if (props.pickFor) web.current?.injectJavaScript(jsCall("pick", props.pickFor));
+    else web.current?.injectJavaScript(jsCall("cancelPick"));
+  }, [props.pickFor]);
 
   useEffect(() => {
     // Wait for the first frame to be drawn, then create the WebView.

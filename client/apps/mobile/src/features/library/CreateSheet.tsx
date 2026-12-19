@@ -16,6 +16,7 @@ export function CreateSheet(props: {
   onLibrary: () => void;
   onFiles: () => void;
   onLink: () => void;
+  onOpenFile?: () => void;
 }) {
   const { colors } = useTheme();
   const run = (f: () => void) => () => {
@@ -54,6 +55,15 @@ export function CreateSheet(props: {
         onPress={run(props.onFiles)}
         testID="create-upload"
       />
+      {props.onOpenFile ? (
+        <OptionCard
+          icon="upload"
+          title="Open a .cadenza file"
+          hint="An artifact someone exported for you."
+          onPress={run(props.onOpenFile)}
+          testID="create-open-file"
+        />
+      ) : null}
       <OptionCard icon="globe" title="Open a link" hint="A Cadenza link someone sent you." onPress={run(props.onLink)} />
       <Text style={[styles.never, { color: colors.muted }]}>Agents can&apos;t read what you add until you allow it.</Text>
     </Sheet>
