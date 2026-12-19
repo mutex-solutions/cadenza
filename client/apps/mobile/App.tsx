@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
-import { BackHandler, View } from "react-native";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
+import { BackHandler, StyleSheet, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import * as WebBrowser from "expo-web-browser";
@@ -21,6 +21,7 @@ import { useAppearance, useLook } from "./src/native/appearance";
 import { installMarker } from "./src/native/installMarker";
 import { secureStore } from "./src/native/secureStore";
 import { AppearanceContext, LookContext, useTheme } from "./src/theme";
+import { EdgeSwipe } from "./src/ui/EdgeSwipe";
 import { Toast } from "./src/ui/Toast";
 
 const sourceStore = createSourceStore(secureStore);
@@ -171,22 +172,32 @@ function Screens(props: { stack: ReturnType<typeof navReducer>; later: boolean; 
   if (list.length === 0 && !props.later && top.name !== "add-source" && top.name !== "welcome") {
     return <SignInScreen welcome onDone={addSource} onLater={props.onLater} />;
   }
+  // A pushed screen goes back with a swipe from the left edge, like the artifact.
+  const swipeBack = (screen: ReactNode) =>
+    props.stack.length > 1 ? (
+      <View style={styles.fill}>
+        {screen}
+        <EdgeSwipe onSwipe={() => nav({ type: "pop" })} />
+      </View>
+    ) : (
+      screen
+    );
   switch (top.name) {
     case "settings":
-      return <SettingsScreen />;
+      return swipeBack(<SettingsScreen />);
     case "sources":
-      return (
+      return swipeBack(
         <SourcesScreen
           onAdd={(url) => nav({ type: "push", screen: url ? { name: "add-source", url, trusted: true } : { name: "add-source" } })}
-        />
+        />,
       );
     case "add-source":
-      return (
+      return swipeBack(
         <SignInScreen
           start={top.url ? { url: top.url, trusted: !!top.trusted } : undefined}
           onDone={addSource}
           onCancel={() => nav({ type: "pop" })}
-        />
+        />,
       );
     case "welcome":
       return <SignInScreen welcome onDone={addSource} onLater={() => nav({ type: "pop" })} />;
@@ -196,3 +207,7 @@ function Screens(props: { stack: ReturnType<typeof navReducer>; later: boolean; 
       return <Home open={null} upload={upload} setUpload={setUpload} />;
   }
 }
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+});
