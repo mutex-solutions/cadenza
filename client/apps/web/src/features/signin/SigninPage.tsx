@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { appRequest, signinButtons } from "@cadenza/app-state";
+import type { Output } from "@cadenza/app-transport";
 import type { SigninMethods } from "@cadenza/app-transport/api";
 import { ErrorText, Logo, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
@@ -24,10 +25,17 @@ export function SigninPage({ onDone, go = (u) => location.assign(u) }: SigninPro
   const [say, setSay] = useState("");
   const [loadError, setLoadError] = useState<unknown>(null);
   const [consenting, setConsenting] = useState(false);
+  // While the owner is unclaimed, the owner address's first sign-in makes the
+  // owner: the email form asks for the terms then, when the server has any.
+  const [claimTerms, setClaimTerms] = useState<Output<"version">["legal"]>();
   const callbackError = new URLSearchParams(location.search).get("error");
   const returnTo = safeReturn(location.search);
   useEffect(() => {
     client.call("signin-methods").then(setMethods, setLoadError);
+    client.call("version").then(
+      (v) => setClaimTerms(v.owner_unclaimed && v.legal?.terms_version ? v.legal : undefined),
+      () => setClaimTerms(undefined),
+    );
   }, [client]);
 
   const finish = () => {
@@ -86,7 +94,7 @@ export function SigninPage({ onDone, go = (u) => location.assign(u) }: SigninPro
       )}
       <ErrorText error={passkey.error ?? sso.error} />
       {b && (b.passkey || b.sso) && (b.email || b.password) && <div className="or">or</div>}
-      {b?.email && <EmailForm returnTo={returnTo} onDone={finish} />}
+      {b?.email && <EmailForm returnTo={returnTo} legal={claimTerms} onDone={finish} />}
       {b?.password && <PasswordForm onDone={finish} onSecondFactor={() => void passkey.run()} />}
       {b && !methods?.sso_only && <CodeForm onDone={finish} />}
       <p className="msg" role="status" aria-live="polite">

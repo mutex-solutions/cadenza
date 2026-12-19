@@ -45,7 +45,7 @@ func (s *Signin) SetupSession(ctx context.Context, c Client) (Grant, SigninOutpu
 		return Grant{}, SigninOutput{}, err
 	}
 	method := MethodPassword
-	if s.SetupByEmail() {
+	if o.EmailSetup {
 		method = MethodEmail
 	}
 	g, err := s.open(ctx, c, acct, method)

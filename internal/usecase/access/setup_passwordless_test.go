@@ -31,10 +31,11 @@ func TestSetupOwnerStoresNoPassword(t *testing.T) {
 	}
 }
 
-// passwordlessOwner sets a server up by email and signs the setup browser in.
+// passwordlessOwner makes the owner of a Public server by email, with no
+// password, and signs the browser in.
 func passwordlessOwner(t *testing.T) (*testkit.Env, *access.Signin, *accessdomain.Principal) {
 	t.Helper()
-	e, sg := ownerSetupEnv(t)
+	e, sg := ownerEmailEnv(t, nil)
 	if err := e.Access.SetupOwner(ctx, ownerAddr); err != nil {
 		t.Fatal(err)
 	}

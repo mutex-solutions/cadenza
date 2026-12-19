@@ -6,8 +6,10 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/adapters/specmap"
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
+	"github.com/mutex-solutions/cadenza/internal/usecase/legal"
 )
 
 // signinHandlers serve the public calls that sign a browser or app in (ADR-0015).
@@ -46,6 +48,9 @@ func (a *API) signinHandlers() map[string]handler {
 			} else {
 				c = a.client(w, r, true)
 			}
+			if err := a.ownerTermsAccepted(r.Context(), in); err != nil {
+				return err
+			}
 			return respond(w)(specmap.Result(specmap.EmailCodeSentToSpec)(sg().EmailLink(r.Context(), c, in.Email, in.AppKey)))
 		},
 		"email-code": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
@@ -54,7 +59,7 @@ func (a *API) signinHandlers() map[string]handler {
 				return err
 			}
 			return a.withCodeLimit(r, codesPerMinute, func(ctx context.Context) error {
-				return a.signedIn(w)(sg().EmailCodeSignin(ctx, a.client(w, r, false), in.Attempt, in.Code))
+				return a.signedIn(w)(a.newOwnerTerms(ctx)(sg().EmailCodeSignin(ctx, a.client(w, r, false), in.Attempt, in.Code)))
 			})
 		},
 		"email-link-finish": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
@@ -62,7 +67,7 @@ func (a *API) signinHandlers() map[string]handler {
 			if err := decode(r, &in); err != nil {
 				return err
 			}
-			return a.signedIn(w)(sg().EmailLinkFinish(r.Context(), a.client(w, r, false), in.Token))
+			return a.signedIn(w)(a.newOwnerTerms(r.Context())(sg().EmailLinkFinish(r.Context(), a.client(w, r, false), in.Token)))
 		},
 		"email-verify": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			var in spec.EmailVerifyInput
@@ -156,6 +161,34 @@ func (a *API) signedIn(w http.ResponseWriter) func(g access.Grant, err error) er
 		}
 		a.setSession(w, g.Token, g.Device.ExpiresAt)
 		return ok(w, specmap.SigninOutputToSpec(g.Output()))
+	}
+}
+
+// ownerTermsAccepted refuses an emailed sign-in while the server's owner
+// is unclaimed and has terms, unless the person accepted them: the owner
+// address's first sign-in makes the owner. Every address gets the same
+// answer, so it never says which one is the owner's. The phone app shows
+// no terms, so its first sign-in happens in the browser.
+func (a *API) ownerTermsAccepted(ctx context.Context, in spec.EmailLinkInput) error {
+	unclaimed, err := a.d.Signin.OwnerUnclaimed(ctx)
+	if err != nil || !unclaimed || a.d.Legal.TermsVersion() == "" {
+		return err
+	}
+	if in.AppKey != "" && in.AcceptTerms == "" {
+		return kernel.Invalid("this server's terms are accepted at the first sign-in, in the browser").
+			WithFix("choose Continue in the browser to sign in the first time")
+	}
+	return a.d.Legal.CheckTerms(in.AcceptTerms)
+}
+
+// newOwnerTerms records that the owner accepted the terms when the sign-in
+// made the owner (ownerTermsAccepted checked them when the code was sent).
+func (a *API) newOwnerTerms(ctx context.Context) func(g access.Grant, err error) (access.Grant, error) {
+	return func(g access.Grant, err error) (access.Grant, error) {
+		if err != nil || !g.NewOwner {
+			return g, err
+		}
+		return g, a.d.Legal.RecordTerms(ctx, legal.OwnerSubject)
 	}
 }
 

@@ -111,12 +111,19 @@ type Version struct {
 	// MinAppVersion is the oldest phone app the server serves; older apps
 	// ask to be updated.
 	MinAppVersion string `json:"min_app_version"`
-	// SetupNeeded is true until the server has an owner.
+	// SetupNeeded is true until the server has an owner, except while
+	// OwnerUnclaimed: the owner address then signs in instead.
 	SetupNeeded bool `json:"setup_needed"`
 	// SetupByEmail is true while setup is needed and only the owner address
 	// the operator configured may do it: setup-email sends that address a
 	// link, and setup takes the link's EmailToken instead of a setup token.
 	SetupByEmail bool `json:"setup_by_email,omitempty"`
+	// OwnerUnclaimed is true while the server has no owner and its owner
+	// address (CADENZA_OWNER_EMAIL, Public mode) becomes the owner the first
+	// time it signs in with an emailed code or link; SetupNeeded is false and
+	// sign-in works as usual. Until then email-link needs AcceptTerms when
+	// Legal has terms.
+	OwnerUnclaimed bool `json:"owner_unclaimed,omitempty"`
 	// TurnstileSiteKey is set when the web app's public forms (email-link,
 	// setup-email, report) need a Cloudflare Turnstile token: the widget's
 	// public site key. Requests from the phone app (app_key) need none.

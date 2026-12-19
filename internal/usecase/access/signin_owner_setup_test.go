@@ -15,9 +15,16 @@ const ownerAddr = "owner@example.com"
 // ownerSetupEnv is a fresh server locked to ownerAddr.
 func ownerSetupEnv(t *testing.T) (*testkit.Env, *access.Signin) {
 	t.Helper()
+	return ownerEmailEnv(t, localMode)
+}
+
+// ownerEmailEnv is a server with CADENZA_OWNER_EMAIL, in Local mode when
+// local says so, and in Public mode when local is nil.
+func ownerEmailEnv(t *testing.T, local func() bool) (*testkit.Env, *access.Signin) {
+	t.Helper()
 	e := testkit.New(t)
 	sg := access.NewSignin(access.SigninDeps{Store: e.Store.Access(), Clock: e.Clock, Pub: e.Bus, Mailer: e.SigninMail,
-		BaseURL: e.BaseURL, Gate: e.Accounts, Invites: e.Accounts, OwnerEmail: ownerAddr})
+		BaseURL: e.BaseURL, Gate: e.Accounts, Invites: e.Accounts, OwnerEmail: ownerAddr, Local: local})
 	return e, sg
 }
 
@@ -187,3 +194,8 @@ func TestOwnerEmailDiffersFromAnExistingOwner(t *testing.T) {
 		t.Fatalf("without the setting: %q, %v", other, err)
 	}
 }
+
+// localMode is a Local-mode server: there CADENZA_OWNER_EMAIL keeps first-run
+// setup by email. On a Public server the address claims the owner by
+// signing in instead (owner_claim_test.go).
+func localMode() bool { return true }

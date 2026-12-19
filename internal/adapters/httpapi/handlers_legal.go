@@ -8,6 +8,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/legal"
 )
 
@@ -26,6 +27,11 @@ func (a *API) setup(w http.ResponseWriter, r *http.Request, _ *accessdomain.Prin
 	var in spec.SetupInput
 	if err := decode(r, &in); err != nil {
 		return err
+	}
+	if a.d.Signin.ClaimByEmail() {
+		// Not even the server's own computer sets up a server whose owner
+		// address claims it by signing in.
+		return access.ErrNoSetup()
 	}
 	if a.d.Signin.SetupByEmail() {
 		if err := a.setupByEmail(w, r, in); err != nil {

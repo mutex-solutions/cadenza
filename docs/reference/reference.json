@@ -1078,7 +1078,7 @@
       "auth": "none",
       "guard": "public",
       "agent": false,
-      "summary": "Make the owner on first run: a password and the setup token, or, on a server set up by email (Version.SetupByEmail), the emailed code or link and no password.",
+      "summary": "Make the owner on first run: a password and the setup token, or the emailed code or link (Version.SetupByEmail). Refused while Version.OwnerUnclaimed.",
       "input": "SetupInput",
       "output": "LoginOutput"
     },
@@ -2650,7 +2650,7 @@
         "shown_default": "empty: the setup token",
         "mode": "Both",
         "group": "Accounts and email",
-        "description": "Locks first-run setup to this address: no setup token is made or logged, and only someone who enters the code emailed to it on the page that asked (or opens its link in that browser) can become the owner. Any other address gets the same answer and no email. That owner has no password: it signs in with a code emailed to the address, or a passkey. Requires `CADENZA_SMTP_URL`. Once an owner exists it has no effect."
+        "description": "The owner's address. No setup token is made or logged. In Public mode there is no setup at all: the server works from the start (invite-only), and this address becomes the owner the first time it signs in with a code emailed to it (or the email's link), accepting the terms then when the server has them; a reset database needs nobody to act. In Local mode first-run setup is locked to it: only someone who enters the code emailed to it on the setup page (or opens its link in that browser) can become the owner. Any other address gets the same answer and no email. That owner has no password: it signs in with a code emailed to the address, or a passkey. Requires `CADENZA_SMTP_URL`. Once an owner exists it has no effect."
       },
       {
         "name": "CADENZA_TURNSTILE_SITE_KEY",

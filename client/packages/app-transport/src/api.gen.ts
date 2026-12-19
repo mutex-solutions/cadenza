@@ -406,6 +406,7 @@ export interface EmailLinkInput {
   email: string;
   app_key?: string;
   turnstile?: string;
+  accept_terms?: string;
 }
 
 export interface EmailVerifyInput {
@@ -1443,6 +1444,7 @@ export interface Version {
   min_app_version: string;
   setup_needed: boolean;
   setup_by_email?: boolean;
+  owner_unclaimed?: boolean;
   turnstile_site_key?: string;
   mode: string;
   legal: Legal;
@@ -1495,7 +1497,7 @@ export const endpoints = {
   "trusted-devices": { method: "GET", path: "/v1/trusted-devices", auth: "owner", summary: "Approved phones and browsers." },
   "trusted-device-remove": { method: "DELETE", path: "/v1/trusted-devices/{id}", auth: "owner", summary: "Remove an approved device; it is signed out." },
   "version": { method: "GET", path: "/v1/version", auth: "none", summary: "Server and API version." },
-  "setup": { method: "POST", path: "/v1/auth/setup", auth: "none", summary: "Make the owner on first run: a password and the setup token, or, on a server set up by email (Version.SetupByEmail), the emailed code or link and no password." },
+  "setup": { method: "POST", path: "/v1/auth/setup", auth: "none", summary: "Make the owner on first run: a password and the setup token, or the emailed code or link (Version.SetupByEmail). Refused while Version.OwnerUnclaimed." },
   "setup-email": { method: "POST", path: "/v1/auth/setup/email", auth: "none", summary: "On a server set up by email (Version.SetupByEmail), email the owner's address a setup code and link, valid 10 minutes, for this browser." },
   "login": { method: "POST", path: "/v1/auth/login", auth: "none", summary: "Log in with the owner password." },
   "link-resolve": { method: "GET", path: "/v1/links/resolve", auth: "none", summary: "What a pasted Cadenza link points at: open it, open it read-only, sign in first, or not found." },

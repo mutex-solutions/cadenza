@@ -58,8 +58,8 @@ func TestOwnerEmailServerPrintsNoSetupToken(t *testing.T) {
 	if strings.Contains(logs, access.PrefixSetup) || strings.Contains(logs, "setup_token") {
 		t.Fatalf("a setup token was printed: %s", logs)
 	}
-	if !strings.Contains(logs, "owner_email=owner@example.com") {
-		t.Fatalf("the log does not say which address finishes setup: %s", logs)
+	if !strings.Contains(logs, "owner_email=owner@example.com") || !strings.Contains(logs, "first signs in") {
+		t.Fatalf("the log does not say which address becomes the owner: %s", logs)
 	}
 	if strings.Contains(logs, "smtp://") {
 		t.Fatalf("a secret was logged: %s", logs)

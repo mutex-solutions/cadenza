@@ -134,7 +134,7 @@ Browser Cache TTL to **Respect existing headers**, or add a Cache Rule for the w
 from the secrets store marked `CHANGE`; [the configuration reference](../../docs/reference/configuration.md) has
 every variable. The ones the split shape depends on: `CADENZA_PUBLIC_URL` (the API's address),
 `CADENZA_WEB_URL` (the web app's), `CADENZA_MODE=public`, `CADENZA_DATABASE`, the `CADENZA_S3_*` settings for
-R2, `CADENZA_SMTP_URL` and `CADENZA_SMTP_FROM`, `CADENZA_OWNER_EMAIL` (first-run setup), `CADENZA_METRICS_TOKEN`, `CADENZA_TRUSTED_PROXIES` (the ingress)
+R2, `CADENZA_SMTP_URL` and `CADENZA_SMTP_FROM`, `CADENZA_OWNER_EMAIL` (the owner's address), `CADENZA_METRICS_TOKEN`, `CADENZA_TRUSTED_PROXIES` (the ingress)
 and the legal links.
 
 **Cloudflare Turnstile (optional).** Set `CADENZA_TURNSTILE_SITE_KEY` (public: the ConfigMap) and
@@ -143,7 +143,7 @@ and the legal links.
 script and frame; the app reads the key itself from `/v1/version`). The widget's allowed hostnames must include the
 web app's host (`cadenza.mutex.solutions`) and the API's (`cadenza-api.mutex.solutions`, for the script-free invite
 page); those two are the only widget hosts Cadenza accepts: another web origin (for example one added with
-`CADENZA_CORS_ORIGINS`) can't use the check. With both keys, the web app's public forms need Turnstile's check: asking for a sign-in code, owner setup,
+`CADENZA_CORS_ORIGINS`) can't use the check. With both keys, the web app's public forms need Turnstile's check: asking for a sign-in code, owner setup (Local mode),
 reporting content and accepting an invite. Signed-in calls, agents, the CLI, MCP and the phone app never do; the
 phone app's code requests get stricter limits instead (App Attest and Play Integrity are the planned follow-up). If
 Cloudflare can't be reached those forms are refused with "try again in a minute" (fail closed). Local mode ignores it.
@@ -179,14 +179,18 @@ setting.
 5. **Deploy** a release tag: the API through Argo CD (Image Updater picks up the newest semver tag), the web app
    with **Deploy web app to Pages** for that tag.
 6. **First account.** Set `CADENZA_OWNER_EMAIL` to the owner's address before the first start (it needs
-   `CADENZA_SMTP_URL`). The server then makes no setup token; its log says
-   `waiting for the owner address to finish setup` with that address. Open `https://cadenza.mutex.solutions` and
-   enter the address. The email has a 6-digit code and a link: type the code on the page that asked (or open the
-   link in that same browser) within 10 minutes, accept the terms and choose **Finish setup**: there is no
-   password. Then add a passkey for a faster sign-in, or choose **Not now**; the owner can always sign in again
-   with a code emailed to the address. Any other address gets the same answer and no email, so the page never
-   says which address is the owner's. The code works once, only with the page that asked, and five wrong codes
-   end it; ten wrong codes for the address lock codes (not the link) for an hour, then a day. Confirm Public mode (`CADENZA_MODE=public` locks it). Once the owner exists, the variable has no effect.
+   `CADENZA_SMTP_URL`) and confirm Public mode (`CADENZA_MODE=public` locks it). There is no setup step and no setup
+   token: the server works from the start, shows the normal sign-in page and stays invite-only. Its log says
+   `the owner address becomes the owner when it first signs in` with that address. Whenever the owner is ready, open
+   `https://cadenza.mutex.solutions`, accept the terms (the box shows while there is no owner) and enter the address.
+   The email has a 6-digit code and a link. Type the code on the page that asked (or open the link in that same
+   browser) within 10 minutes. That first sign-in makes the owner, with no password. Then add a passkey for a faster
+   sign-in, or choose **Not now**. The owner can always sign in again with a code emailed to the address. Any other
+   address gets the same answer and no email, so the page never says which address is the owner's. The code works
+   once, only with the page that asked, and five wrong codes end it. Ten wrong codes for the address lock codes (not
+   the link) for an hour, then a day. The phone app's first sign-in sends the owner to the browser when the server
+   has terms. A reset database needs nobody to act: the next sign-in of the address makes the owner again. Once the
+   owner exists, the variable has no effect.
 7. **Monitoring.** Put `monitoring/` on the monitoring host with the metrics token in
    `/etc/prometheus/cadenza-metrics-token`; route Alertmanager to the pager. Point the status page's checks at
    `https://cadenza-api.mutex.solutions/healthz` and `https://cadenza.mutex.solutions/`.
@@ -248,7 +252,7 @@ are shown for reference and are not enforced as account quotas.
 ## Launch checklist
 
 - [ ] `CADENZA_OWNER_EMAIL` was set before the first start, the API's log shows no `cz_setup_` token, and the
-      owner account was made from the emailed code or link with that address, without a password.
+      owner account was made by that address's first sign-in with the emailed code or link, without a password.
 - [ ] `https://cadenza-api.mutex.solutions/healthz` answers `200` with every part `ok`.
 - [ ] The web app signs in; the cookie is set by the API host and sent on API calls from the web host.
 - [ ] A call from another origin gets no `Access-Control-Allow-Origin` (CORS refuses it).
