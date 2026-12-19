@@ -103,6 +103,9 @@ func (e *Env) Close() error {
 func prepare(ctx context.Context, eng Engine, shape dataset.Shape, cacheDir, workDir string) (string, DatasetInfo, dataset.Manifest, error) {
 	if eng.Name == "postgres" {
 		m, err := buildPostgres(ctx, eng, shape)
+		if err == nil {
+			err = freshenMachines(ctx, "pgx", eng.PostgresURL, "$1")
+		}
 		info := DatasetInfo{Counts: m.Counts, Engine: eng.Name, BuildSeconds: m.BuildSeconds}
 		return eng.PostgresURL, info, m, err
 	}
@@ -114,8 +117,27 @@ func prepare(ctx context.Context, eng Engine, shape dataset.Shape, cacheDir, wor
 	if err := dataset.CopyDB(c.DB, path); err != nil {
 		return "", DatasetInfo{}, dataset.Manifest{}, err
 	}
+	if err := freshenMachines(ctx, "sqlite", path, "?"); err != nil {
+		return "", DatasetInfo{}, dataset.Manifest{}, err
+	}
 	info := DatasetInfo{Counts: c.Manifest.Counts, Engine: eng.Name, Cached: !c.Built, BuildSeconds: c.Manifest.BuildSeconds}
 	return "sqlite:" + path, info, c.Manifest, nil
+}
+
+// freshenMachines marks the data set's machines as seen now. The data set
+// is generated on a fixed clock (January 2026, so cached copies stay the
+// same), and a server running months later would refuse machine keys
+// unused for 90 days (accessdomain.MachineIdleTTL).
+func freshenMachines(ctx context.Context, driver, dsn, arg string) error {
+	db, err := sql.Open(driver, dsn)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	if _, err := db.ExecContext(ctx, "UPDATE machines SET last_seen_at = "+arg, time.Now().UnixMilli()); err != nil { //nolint:gosec // arg is a placeholder, "?" or "$1"
+		return fmt.Errorf("freshen the data set's machines: %w", err)
+	}
+	return nil
 }
 
 // buildPostgres wipes the database and builds the data set in it. Postgres
