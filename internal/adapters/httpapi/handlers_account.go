@@ -112,6 +112,13 @@ func (a *API) accountHandlers() map[string]handler {
 			}
 			return done(w, a.d.Accounts.SetQuota(r.Context(), p.Owner, acc(r), specmap.AccountQuotaInputFromSpec(in)))
 		},
+	}
+}
+
+// adminHandlers are the admin area's server-wide reads: what admins did and
+// the server's status.
+func (a *API) adminHandlers() map[string]handler {
+	return map[string]handler{
 		"admin-status": a.adminStatus,
 		"admin-log": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
 			out, err := a.d.Accounts.AdminLog(r.Context())

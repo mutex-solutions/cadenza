@@ -62,19 +62,7 @@ export function useSources(store: SourceStore): Sources {
 
   const list = useMemo(() => (saved ? orderSources(saved.sources) : undefined), [saved]);
   const modes = useSourceModes(conns);
-  const library = useMemo(() => {
-    // A new set of connections keeps the filter the person had.
-    filterRef.current = libraryRef.current?.getState().filter ?? filterRef.current;
-    const l = new SourcesLibraryStore({
-      connections: (list ?? []).map((s) => ({
-        source: s,
-        client: conns[s.id]?.signedIn ? (conns[s.id]?.client ?? null) : null,
-        ...(modes[s.id] ? { mode: modes[s.id] } : {}),
-      })),
-    });
-    libraryRef.current = l;
-    return l;
-  }, [list, conns, modes]);
+  const library = useLibraryStore(list, conns, modes, libraryRef, filterRef);
 
   useFollowChanges(conns, library, filterRef.current);
   useNotificationRenewal(conns, store);
@@ -117,6 +105,29 @@ export function useSources(store: SourceStore): Sources {
     },
     onChange: changes.onChange,
   };
+}
+
+/** The merged library over the signed-in sources, rebuilt when they change; it keeps the person's filter. */
+function useLibraryStore(
+  list: Source[] | undefined,
+  conns: Record<string, SourceConn>,
+  modes: ReturnType<typeof useSourceModes>,
+  libraryRef: { current: SourcesLibraryStore | null },
+  filterRef: { current: LibraryFilter },
+): SourcesLibraryStore {
+  return useMemo(() => {
+    filterRef.current = libraryRef.current?.getState().filter ?? filterRef.current;
+    const l = new SourcesLibraryStore({
+      connections: (list ?? []).map((s) => ({
+        source: s,
+        client: conns[s.id]?.signedIn ? (conns[s.id]?.client ?? null) : null,
+        ...(modes[s.id] ? { mode: modes[s.id] } : {}),
+      })),
+    });
+    libraryRef.current = l;
+    return l;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the refs are stable; rebuild only for new sources, connections or modes
+  }, [list, conns, modes]);
 }
 
 /** Who follows changes on the sources: notify tells each listener a source's event kind. */
