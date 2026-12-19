@@ -3,7 +3,8 @@ import type { LibraryCounts } from "@cadenza/app-transport/api";
 import { libraryItem as item } from "@cadenza/app-transport/test/fakes";
 import { NO_FILTERS, isFiltered, menuFilterCount, toQuery, toggleAlso } from "./filters.ts";
 import { buildSections, rowOrder } from "./sections.ts";
-import { emptyText, filterTags, removeTag, resultCount, rowFlag, rowLabel, rowWhat, shortAgo, spokenAgo, tabTitle } from "./wording.ts";
+import { rowNeed } from "./rowkind.ts";
+import { emptyText, filterTags, removeTag, resultCount, rowLabel, rowWhat, shortAgo, spokenAgo, tabTitle } from "./wording.ts";
 
 const counts = (extra: Partial<LibraryCounts> = {}): LibraryCounts => ({
   total: 12,
@@ -107,23 +108,23 @@ describe("wording", () => {
   });
 
   it("says what a row needs, naming the agent only where the heading doesn't", () => {
-    expect(rowFlag(item("a", { open_questions: 1 }), false)).toBe("Codex asks a question");
-    expect(rowFlag(item("a", { open_questions: 1 }), true)).toBe("Asks a question");
-    expect(rowFlag(item("a", { status: "ready" }), false)).toBe("Codex wants your OK");
-    expect(rowFlag(item("a", { needs_you: true }), true)).toBe("Needs you");
-    expect(rowFlag(item("a"), true)).toBe("");
-    expect(rowWhat(item("a", { posts: 3 }))).toBe("3 rounds · still working");
+    expect(rowNeed(item("a", { open_questions: 1 }), false)?.text ?? "").toBe("Codex asks a question");
+    expect(rowNeed(item("a", { open_questions: 1 }), true)?.text ?? "").toBe("Asks a question");
+    expect(rowNeed(item("a", { status: "ready" }), false)?.text ?? "").toBe("Codex wants your OK");
+    expect(rowNeed(item("a", { needs_you: true }), true)?.text ?? "").toBe("Needs you");
+    expect(rowNeed(item("a"), true)?.text ?? "").toBe("");
+    expect(rowNeed(item("a", { status: "ready", open_questions: 1 }), true)?.text ?? "").toBe("Wants your OK");
+    expect(rowWhat(item("a", { posts: 3 }))).toBe("round 3");
   });
 
-  it("never says your own open upload or canvas is still working", () => {
-    expect(rowWhat(item("a", { author: "yours" }))).toBe("");
-    expect(rowWhat(item("a", { author: "yours", posts: 2 }))).toBe("2 rounds");
-    expect(rowWhat(item("a", { author: "yours", status: "archived" }))).toBe("archived");
+  it("never says a row is still working just because its thread is open (U-31)", () => {
+    expect(rowWhat(item("a"))).toBe("");
+    expect(rowWhat(item("a", { author: "yours", posts: 2 }))).toBe("round 2");
   });
 
   it("reads a row for screen readers", () => {
     expect(rowLabel(item("a", { open_questions: 1, updated_at: now - 7_200_000 }), false, now)).toBe(
-      "Title a, still working, Codex asks a question, vm0, 2 hours ago",
+      "Title a, Codex asks a question, vm0, 2 hours ago",
     );
   });
 

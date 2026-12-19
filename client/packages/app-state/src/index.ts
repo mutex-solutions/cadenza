@@ -63,13 +63,13 @@ export {
   filterTags,
   removeTag,
   resultCount,
-  rowFlag,
   rowLabel,
   rowWhat,
   shortAgo,
   shortSession,
   tabTitle,
 } from "./library/wording.ts";
+export { accessLabel, rowNeed, rowThumb, type RowItem, type RowThumb } from "./library/rowkind.ts";
 export { LibraryStore } from "./library/store.ts";
 export type { LibraryState } from "./library/store.ts";
 export {

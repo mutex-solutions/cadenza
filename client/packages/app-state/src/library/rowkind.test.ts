@@ -1,0 +1,59 @@
+import { describe, expect, it } from "vitest";
+import { libraryItem } from "@cadenza/app-transport/test/fakes";
+import { accessLabel, rowKind, rowNeed, rowThumb, templateLabel, type RowItem } from "./rowkind.ts";
+
+const item = (over: Partial<RowItem> = {}): RowItem => ({ ...libraryItem("a"), ...over });
+
+describe("row kind line", () => {
+  it("names the template as the mock does, with the round", () => {
+    expect(rowKind(item({ template: "ui-change" }))).toBe("Before & after");
+    expect(rowKind(item({ template: "ui-change", posts: 2 }))).toBe("Before & after · round 2");
+    expect(rowKind(item({ template: "perf-compare" }))).toBe("Before & after, in numbers");
+    expect(rowKind(item({ template: "test-report", status: "changes_requested" }))).toBe("Test report · changes requested");
+    expect(templateLabel("my-own_template")).toBe("My own template");
+  });
+
+  it("describes uploads and canvases by their files and version", () => {
+    expect(
+      rowKind(item({ kind: "upload", files: { count: 1, ext: "pdf", type: "application/pdf", size: 2_400_000, meta: "12 pages" } })),
+    ).toBe("PDF · 12 pages · 2.3 MB");
+    expect(rowKind(item({ kind: "upload", files: { count: 3, ext: "png", type: "image/png", size: 840_000 } }))).toBe("3 files · 820 KB");
+    expect(rowKind(item({ kind: "upload" }))).toBe("File");
+    expect(rowKind(item({ kind: "canvas", canvas_version: 3 }))).toBe("Canvas · version 3");
+    expect(rowKind(item({ kind: "canvas", canvas_version: 0 }))).toBe("Canvas · unpublished");
+  });
+});
+
+describe("row thumbnail", () => {
+  it("shows an image, the extension, bars for numbers, or text lines", () => {
+    expect(rowThumb(item({ thumb_url: "/x.png" }))).toEqual({ kind: "image", url: "/x.png" });
+    expect(rowThumb(item({ kind: "upload", files: { count: 1, ext: "pdf", type: "", size: 1 } }))).toEqual({ kind: "ext", label: "PDF" });
+    expect(rowThumb(item({ kind: "upload", files: { count: 4, ext: "pdf", type: "", size: 1 } }))).toEqual({ kind: "ext", label: "4" });
+    expect(rowThumb(item({ kind: "canvas" }))).toEqual({ kind: "canvas" });
+    expect(rowThumb(item({ template: "data-report" }))).toEqual({ kind: "bars" });
+    expect(rowThumb(item({ template: "plan" }))).toEqual({ kind: "text" });
+  });
+});
+
+describe("access line", () => {
+  it("says who can read your own artifact", () => {
+    expect(accessLabel(item())).toBe("");
+    expect(accessLabel(item({ access: { mode: "only_you", grants: 0 } }))).toBe("Only you");
+    expect(accessLabel(item({ access: { mode: "all", grants: 0 } }))).toBe("All my agents");
+    expect(accessLabel(item({ access: { mode: "machine", machine: "vm0", grants: 2 } }))).toBe("Agents on vm0 + 2 more");
+    expect(accessLabel(item({ access: { mode: "only_you", grants: 2, first_grant: "codex on macbook" } }))).toBe(
+      "Codex on macbook + 1 more",
+    );
+  });
+});
+
+describe("what waits for you", () => {
+  it("puts a review before a question, then read and publish requests (U-33)", () => {
+    expect(rowNeed(item({ status: "ready", open_questions: 1 }), false)?.text).toBe("Codex wants your OK");
+    expect(rowNeed(item({ open_questions: 1 }), true)?.text).toBe("Asks a question");
+    expect(rowNeed(item({ wants_read: "gemini" }), true)).toEqual({ text: "Gemini wants to read", icon: "key" });
+    expect(rowNeed(item({ wants_publish: "claude-code" }), true)).toEqual({ text: "Claude Code wants to publish", icon: "globe" });
+    expect(rowNeed(item({ author: "shared", needs_you: true }), true)?.text).toBe("Wants to share with you");
+    expect(rowNeed(item(), true)).toBeNull();
+  });
+});
