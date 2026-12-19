@@ -103,3 +103,29 @@ func TestOffWithoutBothKeys(t *testing.T) {
 		t.Fatalf("checked while off: %v %d", err, len(*seen))
 	}
 }
+
+// Cloudflare's always-pass test secret answers with hostname example.com and
+// no action, so with it only success counts (S-6); real secrets keep every
+// check.
+func TestCloudflareTestKeys(t *testing.T) {
+	const pass = "1x0000000000000000000000000000000AA"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		ok := r.PostForm.Get("secret") == pass
+		_ = json.NewEncoder(w).Encode(map[string]any{"success": ok, "action": "", "hostname": "example.com"})
+	}))
+	t.Cleanup(srv.Close)
+	if err := verifier(srv, "1x00000000000000000000AA", pass).Check(context.Background(), "XXXX.DUMMY.TOKEN.XXXX", "", "email"); err != nil {
+		t.Fatalf("the test secret: %v", err)
+	}
+	for _, s := range []string{pass, "2x0000000000000000000000000000000AA", "3x0000000000000000000000000000000AA"} {
+		if !turnstile.TestSecret(s) {
+			t.Errorf("%s is a test secret", s)
+		}
+	}
+	for _, s := range []string{"secret", "0x4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "1x0000000000000000000000000000001AA"} {
+		if turnstile.TestSecret(s) {
+			t.Errorf("%s is not a test secret", s)
+		}
+	}
+}

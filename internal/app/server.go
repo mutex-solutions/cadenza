@@ -19,6 +19,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/discovery"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/mail/smtpmail"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/turnstile"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
@@ -214,6 +215,9 @@ func (s *Server) Run(ctx context.Context) error {
 	}
 	go func() { errc <- serve(srv) }()
 	s.log.Info("cadenza server listening", "addr", s.cfg.Addr, "public_url", s.cfg.PublicURL, "mode", s.accounts.Mode())
+	if turnstile.TestSecret(s.cfg.Accounts.TurnstileSecret) {
+		s.log.Warn("Turnstile uses Cloudflare's test keys: the human check proves nothing; use real keys in production")
+	}
 	var lost error
 	select {
 	case err := <-errc:
