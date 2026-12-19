@@ -10,7 +10,7 @@ export function methodPhrase(method: string | undefined, ssoName = "company SSO"
     case "passkey":
       return "a passkey";
     case "email":
-      return "an email link";
+      return "an email code or link";
     case "sso":
       return ssoName;
     case "password":
@@ -47,6 +47,10 @@ export function securityEntryText(e: SecurityEntry, ssoName?: string): string {
       return "Sign-in settings changed";
     case "token_reuse":
       return "Sign-in used twice: the device was signed out";
+    case "email_code_sent":
+      return "Sign-in code emailed";
+    case "email_code_locked":
+      return "Sign-in code locked after too many wrong tries";
     case "email_changed":
       return e.detail ? `Sign-in email changed to ${e.detail}` : "Sign-in email changed";
     default:
@@ -69,11 +73,6 @@ export function deviceSubtitle(d: SigninDevice, now: number = Date.now()): strin
 /** Whether text looks like an email address worth sending a link to. */
 export function looksLikeEmail(text: string): boolean {
   return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(text.trim());
-}
-
-/** The answer to an email-link request: the same whether or not the account exists. */
-export function emailLinkSent(email: string): string {
-  return `If ${email.trim()} can sign in here, a link is on its way. Check your inbox.`;
 }
 
 /** Why an SSO issuer can't be saved, or undefined when it can. */

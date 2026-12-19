@@ -168,11 +168,12 @@ setting.
 6. **First account.** Set `CADENZA_OWNER_EMAIL` to the owner's address before the first start (it needs
    `CADENZA_SMTP_URL`). The server then makes no setup token; its log says
    `waiting for the owner address to finish setup` with that address. Open `https://cadenza.mutex.solutions` and
-   enter the address. Open the emailed link in the same browser within 10 minutes, accept the terms and choose
-   **Finish setup**: there is no password. Then add a passkey for a faster sign-in, or choose **Not now**; the owner
-   can always sign in again with a link emailed to the address. Another address is refused, and the link works
-   once, only in that browser. Confirm Public mode (`CADENZA_MODE=public` locks it). Once the owner exists, the
-   variable has no effect.
+   enter the address. The email has a 6-digit code and a link: type the code on the page that asked (or open the
+   link in that same browser) within 10 minutes, accept the terms and choose **Finish setup**: there is no
+   password. Then add a passkey for a faster sign-in, or choose **Not now**; the owner can always sign in again
+   with a code emailed to the address. Any other address gets the same answer and no email, so the page never
+   says which address is the owner's. The code works once, only with the page that asked, and five wrong codes
+   end it. Confirm Public mode (`CADENZA_MODE=public` locks it). Once the owner exists, the variable has no effect.
 7. **Monitoring.** Put `monitoring/` on the monitoring host with the metrics token in
    `/etc/prometheus/cadenza-metrics-token`; route Alertmanager to the pager. Point the status page's checks at
    `https://cadenza-api.mutex.solutions/healthz` and `https://cadenza.mutex.solutions/`.
@@ -219,7 +220,7 @@ are shown for reference and are not enforced as account quotas.
   tested restore; the connection URL.
 - **R2:** the bucket, a scoped access key and secret, the account endpoint, and the CORS rule above.
 - **Email:** an SMTP or email-API provider with SPF/DKIM/DMARC for `mutex.solutions`, set as `CADENZA_SMTP_URL`
-  and `CADENZA_SMTP_FROM` (needed for email sign-in links, email verification and invites; Alertmanager can reuse
+  and `CADENZA_SMTP_FROM` (needed for email sign-in codes, email verification and invites; Alertmanager can reuse
   it).
 - **Monitoring and on-call:** a Prometheus (or compatible, e.g. Grafana Cloud) that scrapes over HTTPS, a blackbox
   exporter, Alertmanager routed to a pager (PagerDuty, Opsgenie, Grafana OnCall, ntfy…), and an on-call rota.
@@ -234,7 +235,7 @@ are shown for reference and are not enforced as account quotas.
 ## Launch checklist
 
 - [ ] `CADENZA_OWNER_EMAIL` was set before the first start, the API's log shows no `cz_setup_` token, and the
-      owner account was made from the emailed link with that address, without a password.
+      owner account was made from the emailed code or link with that address, without a password.
 - [ ] `https://cadenza-api.mutex.solutions/healthz` answers `200` with every part `ok`.
 - [ ] The web app signs in; the cookie is set by the API host and sent on API calls from the web host.
 - [ ] A call from another origin gets no `Access-Control-Allow-Origin` (CORS refuses it).

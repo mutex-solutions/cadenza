@@ -95,7 +95,8 @@ What protects people on it:
   and reports, and see account names, usage numbers and the security log. **Admins never open anyone's content**;
   the one exception is the snapshot a report carries, visible only to the admins handling that report. Admin
   actions go to the security log.
-- **Sign-in:** passkeys first, one-time email links, company SSO through OpenID Connect (authorization code with
+- **Sign-in:** passkeys first, one-time email codes (6 digits, bound to the screen that asked, 5 tries, 10 minutes;
+  the same email's link works only in the browser that asked), company SSO through OpenID Connect (authorization code with
   PKCE, `state` and `nonce`, full ID token checks; accounts matched by issuer and subject, never by email alone).
   Passwords are off unless an admin turns them on, and then need a passkey as a second step. Roles and membership
   are re-read from the identity provider at every SSO sign-in, not when a token is renewed; SSO sessions end after

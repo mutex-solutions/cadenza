@@ -25,6 +25,11 @@ func AppTokenOutputToSpec(v access.AppTokenOutput) spec.AppTokenOutput {
 	return spec.AppTokenOutput(v)
 }
 
+// EmailCodeSentToSpec converts the use case's EmailCodeSent to the contract's.
+func EmailCodeSentToSpec(v access.EmailCodeSent) spec.EmailCodeSent {
+	return spec.EmailCodeSent(v)
+}
+
 // CeremonyInputFromSpec converts the contract's CeremonyInput to the use case's.
 func CeremonyInputFromSpec(v spec.CeremonyInput) access.CeremonyInput {
 	return access.CeremonyInput(v)

@@ -1,28 +1,53 @@
 import { useState, type FormEvent } from "react";
-import { emailLinkSent, looksLikeEmail } from "@cadenza/app-state";
+import { looksLikeEmail } from "@cadenza/app-state";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
+import { CodeEntry } from "./CodeEntry.tsx";
 import { rememberReturn } from "./returnPath.ts";
 
-/** "Email me a sign-in link": the answer never says whether the account exists. */
-export function EmailForm({ returnTo }: { returnTo?: string } = {}) {
+/** A code sent: what CodeEntry needs to finish it. */
+interface Sent {
+  email: string;
+  attempt: string;
+  resendIn: number;
+}
+
+/**
+ * "Email me a code": the email has a 6-digit code for this screen and a link
+ * for this browser. The answer never says whether the account exists.
+ */
+export function EmailForm({ returnTo, onDone }: { returnTo?: string; onDone: () => void }) {
   const { client } = useServices();
   const [email, setEmail] = useState("");
-  const [msg, setMsg] = useState<{ text: string; bad: boolean } | null>(null);
-  const send = useAction(async (addr: string) => {
-    await client.call("email-link", { body: { email: addr } });
+  const [bad, setBad] = useState(false);
+  const [sent, setSent] = useState<Sent | null>(null);
+  const ask = async (addr: string) => {
+    const out = await client.call("email-link", { body: { email: addr } });
     rememberReturn(returnTo);
-    setMsg({ text: emailLinkSent(addr), bad: false });
-  });
+    setSent({ email: addr, attempt: out.attempt, resendIn: out.resend_in });
+  };
+  const send = useAction(ask);
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (!looksLikeEmail(email)) {
-      setMsg({ text: "Enter an email like you@acme.dev", bad: true });
-      return;
-    }
-    setMsg(null);
-    void send.run(email.trim());
+    setBad(!looksLikeEmail(email));
+    if (looksLikeEmail(email)) void send.run(email.trim());
   };
+  if (sent) {
+    return (
+      <CodeEntry
+        email={sent.email}
+        attempt={sent.attempt}
+        resendIn={sent.resendIn}
+        submitLabel="Sign in"
+        onSubmit={async (code) => {
+          await client.call("email-code", { body: { attempt: sent.attempt, code } });
+          onDone();
+        }}
+        onResend={() => ask(sent.email)}
+        onChangeEmail={() => setSent(null)}
+      />
+    );
+  }
   return (
     <form onSubmit={submit} noValidate>
       <div className="field">
@@ -37,11 +62,11 @@ export function EmailForm({ returnTo }: { returnTo?: string } = {}) {
         />
       </div>
       <button className="wide" type="submit" disabled={send.busy}>
-        Email me a sign-in link
+        Email me a sign-in code
       </button>
-      {msg && (
-        <p className={msg.bad ? "error" : "small"} role="status">
-          {msg.text}
+      {bad && (
+        <p className="error" role="status">
+          Enter an email like you@acme.dev
         </p>
       )}
       <ErrorText error={send.error} />

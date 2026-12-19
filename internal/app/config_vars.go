@@ -98,14 +98,15 @@ var EnvVars = []EnvVar{
 			"The app prefers the relay while the server offers one, so set `CADENZA_PUSH_RELAY=off` too."},
 
 	{Name: "CADENZA_SMTP_URL", Shown: "empty: no email", Mode: InPublicMode, Group: GroupAccounts,
-		About: "The mail server for sign-in links, email checks and invites: an `smtp://` URL (STARTTLS, port 587) or an " +
+		About: "The mail server for sign-in codes, email checks and invites: an `smtp://` URL (STARTTLS, port 587) or an " +
 			"`smtps://` URL (TLS, port 465), with the user and password."},
 	{Name: "CADENZA_SMTP_FROM", Mode: InPublicMode, Group: GroupAccounts,
 		About: "The sender of those emails, such as `Cadenza <cadenza@example.com>`. Required with `CADENZA_SMTP_URL`."},
 	{Name: "CADENZA_OWNER_EMAIL", Shown: "empty: the setup token", Mode: InAnyMode, Group: GroupAccounts,
-		About: "Locks first-run setup to this address: no setup token is made or logged, and only someone who opens the link " +
-			"emailed to it, in the browser that asked, can become the owner. That owner has no password: it signs in with " +
-			"a link emailed to the address, or a passkey. Requires `CADENZA_SMTP_URL`. Once an owner exists it has no effect."},
+		About: "Locks first-run setup to this address: no setup token is made or logged, and only someone who enters the code " +
+			"emailed to it on the page that asked (or opens its link in that browser) can become the owner. Any other address " +
+			"gets the same answer and no email. That owner has no password: it signs in with a code emailed to the address, " +
+			"or a passkey. Requires `CADENZA_SMTP_URL`. Once an owner exists it has no effect."},
 	{Name: "CADENZA_QUOTA_ARTIFACTS", Default: "0", Shown: "`0`: no limit", Mode: InPublicMode, Group: GroupAccounts,
 		About: "The default number of artifacts per account. Admins can change it for one account."},
 	{Name: "CADENZA_QUOTA_MB", Default: "0", Shown: "`0`: no limit", Mode: InPublicMode, Group: GroupAccounts,
@@ -128,7 +129,7 @@ var EnvVars = []EnvVar{
 	{Name: "CADENZA_WEB_URL", Shown: "`CADENZA_PUBLIC_URL`", Mode: InAnyMode, Group: GroupHosted,
 		About: "Where people open the web app. Another origin than the public URL serves the web app and the API on separate domains. " +
 			"Passkeys belong to this host (their relying party ID), not to the API's or the parent domain's: changing it later makes every passkey unusable. " +
-			"Emailed sign-in links open here; serve the phone apps' `/.well-known/` files from this host too."},
+			"The links in sign-in emails open here; serve the phone apps' `/.well-known/` files from this host too."},
 	{Name: "CADENZA_CORS_ORIGINS", Mode: InAnyMode, Group: GroupHosted,
 		About: "More web origins allowed to call the API from a browser, comma-separated, such as preview deploys."},
 	{Name: "CADENZA_TERMS_URL", Mode: InPublicMode, Group: GroupHosted,

@@ -79,7 +79,7 @@ func TestPasswordlessOwnerIsNotOfferedAPassword(t *testing.T) {
 // The owner set up by email signs in again with an emailed link.
 func TestPasswordlessOwnerSignsInByEmail(t *testing.T) {
 	e, sg, p := passwordlessOwner(t)
-	if err := sg.EmailLink(ctx, browser(), ownerAddr); err != nil {
+	if err := emailLink(sg, browser(), ownerAddr); err != nil {
 		t.Fatal(err)
 	}
 	g, err := sg.EmailLinkFinish(ctx, browser(), mailToken(t, e.SigninMail, access.EmailLinkPath))

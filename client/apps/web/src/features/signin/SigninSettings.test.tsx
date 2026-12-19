@@ -32,7 +32,7 @@ describe("Settings → Sign-in", () => {
       },
     });
     renderWith(<SigninMethodsPanel />, services);
-    fireEvent.click(await screen.findByRole("switch", { name: "Email link" }));
+    fireEvent.click(await screen.findByRole("switch", { name: "Email code" }));
     await waitFor(() => expect(saved.email_link).toBe(false));
 
     fireEvent.click(screen.getByRole("button", { name: /Company SSO/ }));
@@ -51,7 +51,7 @@ describe("Settings → Sign-in", () => {
     fireEvent.click(within(sheet).getByRole("button", { name: "Save" }));
     expect(await screen.findByText("Acme SSO · acme.dev · SSO only")).toBeTruthy();
     expect(saved.sso).toMatchObject({ on: true, client_secret: "s3cret", domains: ["acme.dev"], only: true });
-    expect(screen.getByRole("switch", { name: "Email link" }).getAttribute("aria-checked")).toBe("false");
+    expect(screen.getByRole("switch", { name: "Email code" }).getAttribute("aria-checked")).toBe("false");
   });
 
   it("says an owner set up by email has no password, and how to set one when passwords are on", async () => {
@@ -64,7 +64,7 @@ describe("Settings → Sign-in", () => {
       },
     });
     renderWith(<SigninMethodsPanel />, services);
-    expect(await screen.findByText("Off. The owner signs in with an email link or a passkey.")).toBeTruthy();
+    expect(await screen.findByText("Off. The owner signs in with an email code or a passkey.")).toBeTruthy();
     fireEvent.click(screen.getByRole("switch", { name: "Password" }));
     expect(
       await screen.findByText(

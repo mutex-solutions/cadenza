@@ -46,7 +46,7 @@ export function FinishSetup({
       </span>
       <h1>Finish setting up</h1>
       <p className="muted">
-        Your email is confirmed. You'll sign in with a link sent to {email || "your email address"}: add a passkey for a faster sign-in.
+        Your email is confirmed. You'll sign in with a code emailed to {email || "your email address"}: add a passkey for a faster sign-in.
       </p>
       <form onSubmit={submit}>
         {terms && <TermsCheck legal={legal} checked={accepted} onChange={setAccepted} />}

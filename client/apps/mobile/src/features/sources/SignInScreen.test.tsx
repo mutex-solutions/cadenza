@@ -436,3 +436,69 @@ describe("SignInScreen: answers that come too late", () => {
     await waitFor(() => expect(onDone).toHaveBeenCalledTimes(2));
   });
 });
+
+describe("SignInScreen: an emailed code", () => {
+  const SENT = { attempt: "att1", expires: Date.now() + 600_000, resend_in: 30 };
+  const TOKENS = { access_token: "acc", refresh_token: "ref", expires: 123 };
+
+  async function toCode(answers: Record<string, unknown>) {
+    mockFake.current = fakeClient({ ...PUBLIC, "email-link": SENT, ...answers });
+    const onDone = jest.fn(async (_u: string, _t: unknown) => undefined);
+    await render(<SignInScreen onDone={onDone} onCancel={() => undefined} />);
+    await connectWith("cadenza.example.com");
+    await fireEvent.press(await screen.findByRole("button", { name: "Sign in with an email code" }));
+    expect(screen.getByRole("header", { name: "Sign in with an email code" })).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText("Email"), "nope");
+    await fireEvent.press(screen.getByTestId("send-code"));
+    expect(await screen.findByText("Enter an email like you@acme.dev")).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText("Email"), "you@acme.dev");
+    await fireEvent.press(screen.getByTestId("send-code"));
+    expect(await screen.findByText("Enter the code we sent to you@acme.dev.")).toBeTruthy();
+    return onDone;
+  }
+
+  it("signs in in the app with the code, without the browser", async () => {
+    const onDone = await toCode({ "app-token": TOKENS });
+    expect(mockFake.current.call).toHaveBeenCalledWith("email-link", { body: { email: "you@acme.dev", app: true } });
+    expect(screen.getByTestId("code-signin")).toBeDisabled();
+    await fireEvent.changeText(screen.getByLabelText("Code"), "123 456");
+    expect(screen.getByLabelText("Code").props.value).toBe("123456");
+    expect(screen.getByLabelText("Code").props.textContentType).toBe("oneTimeCode");
+    await fireEvent.press(screen.getByTestId("code-signin"));
+    await waitFor(() =>
+      expect(onDone).toHaveBeenCalledWith("https://cadenza.example.com", { kind: "app", access: "acc", refresh: "ref", expiresAt: 123 }),
+    );
+    expect(mockFake.current.call).toHaveBeenCalledWith("app-token", {
+      body: { grant: "email_code", attempt: "att1", code: "123456", device_name: "Pixel 9 (Cadenza app)" },
+    });
+    expect(browser).not.toHaveBeenCalled();
+  });
+
+  it("shows a wrong code, offers Resend after its countdown, and another address", async () => {
+    jest.useFakeTimers();
+    let n = 0;
+    const onDone = await toCode({ "app-token": new Error("wrong code"), "email-link": () => ({ ...SENT, attempt: `att${++n}` }) });
+    await fireEvent.changeText(screen.getByLabelText("Code"), "000000");
+    await fireEvent.press(screen.getByTestId("code-signin"));
+    expect(await screen.findByText("wrong code")).toBeTruthy();
+    expect(onDone).not.toHaveBeenCalled();
+    expect(screen.getByText("Resend in 30s")).toBeTruthy();
+    expect(screen.queryByTestId("resend-code")).toBeNull();
+    await act(async () => {
+      jest.advanceTimersByTime(30_000);
+    });
+    await fireEvent.press(screen.getByTestId("resend-code"));
+    await waitFor(() => expect(mockFake.current.call.mock.calls.filter((c) => c[0] === "email-link")).toHaveLength(2));
+    expect(await screen.findByText("Resend in 30s")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("other-email"));
+    expect(screen.getByLabelText("Email")).toBeTruthy();
+  });
+
+  it("is offered only by a server that emails codes", async () => {
+    mockFake.current = fakeClient(PUBLIC_PASSWORD);
+    await render(<SignInScreen onDone={noop} onCancel={() => undefined} />);
+    await connectWith("cadenza.example.com");
+    await screen.findByRole("button", { name: "Use a password instead" });
+    expect(screen.queryByRole("button", { name: "Sign in with an email code" })).toBeNull();
+  });
+});

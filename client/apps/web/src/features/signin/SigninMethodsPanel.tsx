@@ -17,7 +17,7 @@ function passwordHint(s: SigninSettings): string {
   if (!s.owner_password)
     return s.password
       ? "On, but the owner has no password. Set one on the server (cadenza-server owner reset-password); it needs a passkey too."
-      : "Off. The owner signs in with an email link or a passkey.";
+      : "Off. The owner signs in with an email code or a passkey.";
   return s.password ? "On. It needs a passkey too." : "Off. When on, it needs a passkey or a code too.";
 }
 
@@ -55,8 +55,12 @@ export function SigninMethodsPanel() {
             </span>
           </button>
           <Switch
-            label="Email link"
-            hint={s.mail_ready ? "A one-time link, valid 10 minutes." : "Needs email set up on the server (CADENZA_SMTP_ADDR)."}
+            label="Email code"
+            hint={
+              s.mail_ready
+                ? "A one-time 6-digit code (and a link for the browser that asked), valid 10 minutes."
+                : "Needs email set up on the server (CADENZA_SMTP_URL)."
+            }
             on={s.email_link && !only}
             disabled={only}
             onChange={(v) => void save.run({ ...s, email_link: v })}

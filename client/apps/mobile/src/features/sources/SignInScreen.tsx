@@ -9,6 +9,7 @@ import { deviceName } from "../../native/deviceName";
 import { BrowserStep } from "./BrowserStep";
 import { ConnectScreen } from "./ConnectScreen";
 import { DeviceWait } from "./DeviceWait";
+import { EmailCodeStep, type CodeSent } from "./EmailCodeStep";
 import { PasswordStep } from "./PasswordStep";
 import { WelcomeScreen } from "./WelcomeScreen";
 
@@ -18,6 +19,8 @@ interface Target {
   local: boolean;
   /** The server takes an owner password (v0.1, or a server that still offers it). */
   password: boolean;
+  /** The server emails sign-in codes. */
+  email: boolean;
   warning?: string;
 }
 
@@ -28,7 +31,7 @@ export interface StartAt {
   trusted: boolean;
 }
 
-type Step = "welcome" | "connect" | "next" | "password";
+type Step = "welcome" | "connect" | "next" | "password" | "email";
 
 /** The password was right, but the account also has a passkey: the browser sign-in finishes it. */
 class PasskeyNeeded extends Error {}
@@ -38,8 +41,8 @@ class PasskeyNeeded extends Error {}
  * Welcome (first run, or Settings → Show the welcome again), Connect your
  * server, then one next step chosen by the server's mode: Local approves
  * this phone from a computer that already uses the server; Public continues
- * to the server's own sign-in in the browser. A server that takes a password
- * offers "Use a password instead".
+ * to the server's own sign-in in the browser, or to an emailed code typed
+ * here. A server that takes a password offers "Use a password instead".
  *
  * Every check and sign-in is an attempt with an id; going to another step,
  * Back and Cancel end the attempt, and anything it answers later is dropped,
@@ -143,7 +146,7 @@ export function SignInScreen(props: {
     } catch (err) {
       if (!live(id)) return;
       if (err instanceof PasskeyNeeded) {
-        setTarget({ ...target, local: false, password: false });
+        setTarget({ ...target, local: false, password: false, email: false });
         nextAttempt.current = attempt.current + 1;
         go("next", S.onboarding.passkeyToo);
         return;
@@ -188,6 +191,22 @@ export function SignInScreen(props: {
   }
   const host = new URL(target.url).host;
   const toPassword = target.password ? () => go("password") : undefined;
+  const toEmail = target.email ? () => go("email") : undefined;
+  if (step === "email") {
+    return (
+      <EmailCodeStep
+        host={host}
+        busy={busy}
+        error={error}
+        onSend={(email) => askCode(target.url, email)}
+        onSubmit={(attempt, code) => void run(() => codeLogin(target.url, attempt, code))}
+        onBack={() => {
+          nextAttempt.current = attempt.current + 1;
+          go("next");
+        }}
+      />
+    );
+  }
   if (step === "password") {
     return (
       <PasswordStep
@@ -224,6 +243,7 @@ export function SignInScreen(props: {
       onContinue={() => void run(() => signInInBrowser(target.url))}
       onBack={() => go(from)}
       onPassword={toPassword}
+      onEmail={toEmail}
     />
   );
 }
@@ -238,11 +258,31 @@ export function SignInScreen(props: {
 async function probe(url: string): Promise<Omit<Target, "warning">> {
   const client = createClient({ baseUrl: sourceApiUrl(url), token: () => null });
   const v = await client.call("version");
-  const password = await client.call("signin-methods").then(
-    (m: unknown) => typeof m === "object" && m !== null && (m as { password?: unknown }).password === true,
-    (err: unknown) => err instanceof ApiError && err.status === 404,
+  const methods = await client.call("signin-methods").then(
+    (m: unknown) => {
+      const ok = typeof m === "object" && m !== null;
+      return {
+        password: ok && (m as { password?: unknown }).password === true,
+        email: ok && (m as { email_link?: unknown }).email_link === true,
+      };
+    },
+    (err: unknown) => ({ password: err instanceof ApiError && err.status === 404, email: false }),
   );
-  return { url, local: v.mode === "local", password };
+  return { url, local: v.mode === "local", ...methods };
+}
+
+/** Asks a server to email a sign-in code to this app (no link, no browser). */
+async function askCode(url: string, email: string): Promise<CodeSent> {
+  const client = createClient({ baseUrl: sourceApiUrl(url), token: () => null });
+  const out = await client.call("email-link", { body: { email, app: true } });
+  return { attempt: out.attempt, resendIn: out.resend_in };
+}
+
+/** Signs this app in with an emailed code and the attempt it was sent for. */
+async function codeLogin(url: string, attempt: string, code: string): Promise<SourceToken> {
+  const client = createClient({ baseUrl: sourceApiUrl(url), token: () => null });
+  const out = await client.call("app-token", { body: { grant: "email_code", attempt, code, device_name: deviceName() } });
+  return { kind: "app", access: out.access_token, refresh: out.refresh_token, expiresAt: out.expires };
 }
 
 /** The host a link names, as the person should check it. */

@@ -80,9 +80,9 @@ func TestSetupByEmailEndToEnd(t *testing.T) {
 	code, _ := h.call(t, "POST", "/v1/auth/setup", "", spec.SetupInput{}, nil)
 	wantCode(t, "the server's own computer", http.StatusForbidden, code, "")
 	code, body := post(t, browser, h.srv.URL+"/v1/auth/setup/email", spec.SetupEmailInput{Email: "intruder@example.org"})
-	wantCode(t, "another address", http.StatusForbidden, code, body)
-	if strings.Contains(body, setupOwner) {
-		t.Fatalf("the refusal names the owner's address: %s", body)
+	wantCode(t, "another address", http.StatusOK, code, body)
+	if strings.Contains(body, setupOwner) || len(h.SigninMail.Sent()) != 0 {
+		t.Fatalf("another address learned something or got an email: %s", body)
 	}
 	token := askLink(t, h, browser, "OWNER@example.com")
 
