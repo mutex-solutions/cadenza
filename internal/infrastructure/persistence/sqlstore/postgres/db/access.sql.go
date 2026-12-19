@@ -10,6 +10,24 @@ import (
 	"database/sql"
 )
 
+const countListedPairingsFrom = `-- name: CountListedPairingsFrom :one
+SELECT COUNT(*) FROM pairings
+WHERE source = $1 AND status = 'pending' AND expires_at > $2 AND private_origin = TRUE
+`
+
+type CountListedPairingsFromParams struct {
+	Source string
+	Now    int64
+}
+
+// The live rows one source has in the waiting list (backlog B4: exact, not a window).
+func (q *Queries) CountListedPairingsFrom(ctx context.Context, arg CountListedPairingsFromParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countListedPairingsFrom, arg.Source, arg.Now)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createAgentSession = `-- name: CreateAgentSession :exec
 INSERT INTO agent_sessions (id, owner_id, machine_id, agent, external_id, cwd, repo, key_hash, created_at, last_used_at, revoked_at)
 VALUES ($1, $2, $3, $4, $5, $6,
@@ -97,9 +115,11 @@ func (q *Queries) CreateOwner(ctx context.Context, arg CreateOwnerParams) error 
 }
 
 const createPairing = `-- name: CreatePairing :exec
-INSERT INTO pairings (id, code, secret_hash, hostname, status, owner_id, machine_id, machine_name, private_origin, created_at, expires_at)
+INSERT INTO pairings (id, code, secret_hash, hostname, status, owner_id, machine_id, machine_name, private_origin, source,
+  created_at, expires_at)
 VALUES ($1, $2, $3, $4, $5, $6,
-  $7, $8, $9, $10, $11)
+  $7, $8, $9, $10, $11,
+  $12)
 `
 
 type CreatePairingParams struct {
@@ -112,6 +132,7 @@ type CreatePairingParams struct {
 	MachineID     string
 	MachineName   string
 	PrivateOrigin bool
+	Source        string
 	CreatedAt     int64
 	ExpiresAt     int64
 }
@@ -127,6 +148,7 @@ func (q *Queries) CreatePairing(ctx context.Context, arg CreatePairingParams) er
 		arg.MachineID,
 		arg.MachineName,
 		arg.PrivateOrigin,
+		arg.Source,
 		arg.CreatedAt,
 		arg.ExpiresAt,
 	)
@@ -307,7 +329,7 @@ func (q *Queries) GetOwner(ctx context.Context) (Owner, error) {
 }
 
 const getPairing = `-- name: GetPairing :one
-SELECT id, code, secret_hash, hostname, status, owner_id, machine_id, machine_name, created_at, expires_at, private_origin FROM pairings WHERE id = $1
+SELECT id, code, secret_hash, hostname, status, owner_id, machine_id, machine_name, created_at, expires_at, private_origin, source FROM pairings WHERE id = $1
 `
 
 func (q *Queries) GetPairing(ctx context.Context, id string) (Pairing, error) {
@@ -325,12 +347,13 @@ func (q *Queries) GetPairing(ctx context.Context, id string) (Pairing, error) {
 		&i.CreatedAt,
 		&i.ExpiresAt,
 		&i.PrivateOrigin,
+		&i.Source,
 	)
 	return i, err
 }
 
 const getPendingPairingByCode = `-- name: GetPendingPairingByCode :one
-SELECT id, code, secret_hash, hostname, status, owner_id, machine_id, machine_name, created_at, expires_at, private_origin FROM pairings WHERE code = $1 AND status = 'pending' ORDER BY created_at DESC LIMIT 1
+SELECT id, code, secret_hash, hostname, status, owner_id, machine_id, machine_name, created_at, expires_at, private_origin, source FROM pairings WHERE code = $1 AND status = 'pending' ORDER BY created_at DESC LIMIT 1
 `
 
 func (q *Queries) GetPendingPairingByCode(ctx context.Context, code string) (Pairing, error) {
@@ -348,6 +371,7 @@ func (q *Queries) GetPendingPairingByCode(ctx context.Context, code string) (Pai
 		&i.CreatedAt,
 		&i.ExpiresAt,
 		&i.PrivateOrigin,
+		&i.Source,
 	)
 	return i, err
 }
@@ -480,7 +504,7 @@ func (q *Queries) ListMachines(ctx context.Context, ownerID string) ([]ListMachi
 }
 
 const listPendingPairings = `-- name: ListPendingPairings :many
-SELECT id, code, secret_hash, hostname, status, owner_id, machine_id, machine_name, created_at, expires_at, private_origin FROM pairings
+SELECT id, code, secret_hash, hostname, status, owner_id, machine_id, machine_name, created_at, expires_at, private_origin, source FROM pairings
 WHERE status = 'pending' AND expires_at > $1 AND private_origin = TRUE
 ORDER BY created_at, id
 LIMIT 50
@@ -509,6 +533,7 @@ func (q *Queries) ListPendingPairings(ctx context.Context, now int64) ([]Pairing
 			&i.CreatedAt,
 			&i.ExpiresAt,
 			&i.PrivateOrigin,
+			&i.Source,
 		); err != nil {
 			return nil, err
 		}

@@ -3,6 +3,7 @@ package access_test
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
@@ -95,5 +96,42 @@ func TestPendingPairingsCapRowsPerSource(t *testing.T) {
 	}
 	if got := pendingPairings(t, e); len(got) != 1 || got[0].Hostname != "spam-again" {
 		t.Fatalf("after one pairing lifetime = %+v, want the host listed again", got)
+	}
+}
+
+// The cap counts a source's live rows exactly: once one of its rows is
+// approved, it may list another at once, and a source with fewer rows is
+// listed first. The stored source is a hash, never the address.
+func TestPendingPairingsCountLiveRowsAndListFewerFirst(t *testing.T) {
+	e := testkit.New(t)
+	owner, _ := e.Owner(t)
+	flood := access.PairOrigin{Private: true, Addr: "192.168.1.66"}
+	var first access.PairStartOutput
+	for i := range 3 {
+		out, err := e.Access.PairStart(ctx, fmt.Sprintf("spam-%d", i), flood)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			first = out
+		}
+	}
+	if _, err := e.Access.PairApprove(ctx, owner, first.Code, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Access.PairStart(ctx, "spam-3", flood); err != nil {
+		t.Fatal(err)
+	}
+	lone, err := e.Access.PairStart(ctx, "build-box", access.PairOrigin{Private: true, Addr: "fd00::20"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	list := pendingPairings(t, e)
+	if len(list) != 4 || list[0].ID != lone.PairID {
+		t.Fatalf("pending = %+v, want the lone machine first, then the host's three live rows", list)
+	}
+	p, err := e.Store.Access().GetPairing(ctx, lone.PairID)
+	if err != nil || p.Source == "" || strings.Contains(p.Source, "fd00") {
+		t.Fatalf("stored source = %q, %v", p.Source, err)
 	}
 }

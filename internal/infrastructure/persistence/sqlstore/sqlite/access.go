@@ -130,14 +130,19 @@ func (r *repo) ListMachines(ctx context.Context, owner kernel.OwnerID) ([]access
 
 func toPairing(p db.Pairing) *accessdomain.Pairing {
 	return &accessdomain.Pairing{ID: p.ID, Code: p.Code, SecretHash: p.SecretHash, Hostname: p.Hostname, Status: p.Status,
-		PrivateOrigin: p.PrivateOrigin, Owner: kernel.OwnerID(p.OwnerID), MachineID: p.MachineID, MachineName: p.MachineName,
+		PrivateOrigin: p.PrivateOrigin, Source: p.Source, Owner: kernel.OwnerID(p.OwnerID), MachineID: p.MachineID, MachineName: p.MachineName,
 		CreatedAt: tm(p.CreatedAt), ExpiresAt: tm(p.ExpiresAt)}
 }
 
 func (r *repo) CreatePairing(ctx context.Context, p *accessdomain.Pairing) error {
 	return wrap(r.q.CreatePairing(ctx, db.CreatePairingParams{ID: p.ID, Code: p.Code, SecretHash: p.SecretHash, Hostname: p.Hostname,
 		Status: p.Status, OwnerID: string(p.Owner), MachineID: p.MachineID, MachineName: p.MachineName,
-		PrivateOrigin: p.PrivateOrigin, CreatedAt: ms(p.CreatedAt), ExpiresAt: ms(p.ExpiresAt)}), "create pairing")
+		PrivateOrigin: p.PrivateOrigin, Source: p.Source, CreatedAt: ms(p.CreatedAt), ExpiresAt: ms(p.ExpiresAt)}), "create pairing")
+}
+
+func (r *repo) CountListedPairingsFrom(ctx context.Context, source string, now time.Time) (int, error) {
+	n, err := r.q.CountListedPairingsFrom(ctx, db.CountListedPairingsFromParams{Source: source, Now: ms(now)})
+	return int(n), wrap(err, "count listed pairings")
 }
 
 func (r *repo) GetPairing(ctx context.Context, id string) (*accessdomain.Pairing, error) {

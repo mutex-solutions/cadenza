@@ -330,6 +330,7 @@ type Pairing struct {
 	CreatedAt     int64
 	ExpiresAt     int64
 	PrivateOrigin bool
+	Source        string
 }
 
 type Passkey struct {

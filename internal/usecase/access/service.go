@@ -2,7 +2,10 @@ package access
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/netip"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -30,9 +33,6 @@ type Service struct {
 	setupHash atomic.Pointer[string]
 	// guesses counts each account's wrong pairing and device codes.
 	guesses *attempts
-	// listed counts the pairings each private address put in the waiting
-	// list within one pairing lifetime.
-	listed *attempts
 	// mints shares one key mint across concurrent callers for one session.
 	mints *mintGroups
 }
@@ -77,7 +77,7 @@ func (s *Service) person(ctx context.Context, owner kernel.OwnerID) (*accessdoma
 
 // NewService returns the access service over its ports.
 func NewService(store Store, clock kernel.Clock, pub Publisher) *Service {
-	return &Service{store: store, clock: clock, pub: pub, guesses: newAttempts(clock), listed: newAttempts(clock), mints: newMintGroups()}
+	return &Service{store: store, clock: clock, pub: pub, guesses: newAttempts(clock), mints: newMintGroups()}
 }
 
 // HasOwner reports whether first-run setup is done.
@@ -230,38 +230,47 @@ func (s *Service) touchMachine(ctx context.Context, m *accessdomain.Machine) err
 // PairStart begins pairing. The code is shown to the person at the machine;
 // the secret stays with the CLI and proves it started this pairing. Only
 // pairings from a private origin appear in the one-click waiting list, at
-// most listedPerSource per address per pairing lifetime, so one host on the
-// network cannot push the real machine off the list. Others still pair when
+// most listedPerSource live rows per source (an IPv4 address or IPv6 /64,
+// stored hashed), counted exactly, so one host on the network cannot push
+// the real machine off the list. Others still pair when
 // their code is typed in.
 func (s *Service) PairStart(ctx context.Context, hostname string, origin PairOrigin) (PairStartOutput, error) {
 	hostname = clip(strings.TrimSpace(hostname), 64)
-	privateOrigin := origin.Private && s.listPairingFrom(origin.Addr)
 	secret := kernel.NewSecret("")
 	now := s.clock.Now()
 	p := &accessdomain.Pairing{
 		ID: kernel.NewID("pr"), Code: accessdomain.NewPairingCode(), SecretHash: kernel.HashSecret(secret),
-		Hostname: hostname, Status: accessdomain.PairingPending, PrivateOrigin: privateOrigin,
+		Hostname: hostname, Status: accessdomain.PairingPending,
 		CreatedAt: now, ExpiresAt: now.Add(accessdomain.PairingTTL),
 	}
-	if err := s.store.CreatePairing(ctx, p); err != nil {
+	err := s.store.InTx(ctx, func(r Repo) error {
+		if origin.Private {
+			source := sourceHash(origin.Addr)
+			n, err := r.CountListedPairingsFrom(ctx, source, now)
+			if err != nil {
+				return err
+			}
+			// A source with its share of live rows still pairs by code.
+			if n < listedPerSource {
+				p.PrivateOrigin, p.Source = true, source
+			}
+		}
+		return r.CreatePairing(ctx, p)
+	})
+	if err != nil {
 		return PairStartOutput{}, err
 	}
 	return PairStartOutput{PairID: p.ID, Code: p.Code, Secret: secret, Expires: kernel.Millis(p.ExpiresAt)}, nil
 }
 
-// listedPerSource caps the waiting-list rows one address can add per
-// pairing lifetime (attemptWindow equals accessdomain.PairingTTL).
+// listedPerSource caps the live waiting-list rows one source has at once.
 const listedPerSource = 3
 
-// listPairingFrom counts one waiting-list row for addr, or reports false once
-// addr has used its share.
-func (s *Service) listPairingFrom(addr string) bool {
-	key := "pair-listed:" + sourceKey(addr)
-	if s.listed.over(key, listedPerSource) {
-		return false
-	}
-	s.listed.add(key)
-	return true
+// sourceHash is what a pairing stores of its source: a hash of sourceKey,
+// so the database never holds the address itself.
+func sourceHash(addr string) string {
+	sum := sha256.Sum256([]byte("cadenza-pairing-source:" + sourceKey(addr)))
+	return hex.EncodeToString(sum[:12])
 }
 
 // sourceKey groups an address with its neighbours: IPv6 hosts pick any
@@ -291,7 +300,7 @@ func (s *Service) PendingPairings(ctx context.Context) (PendingPairingList, erro
 		return PendingPairingList{}, err
 	}
 	out := PendingPairingList{Pending: make([]PendingPairing, 0, len(rows))}
-	for _, p := range rows {
+	for _, p := range fewerRowsFirst(rows) {
 		// A pending pairing stores one suggested name in Hostname; Name carries
 		// it too until approval sets the final machine name.
 		name := p.MachineName
@@ -302,6 +311,28 @@ func (s *Service) PendingPairings(ctx context.Context) (PendingPairingList, erro
 			ExpiresAt: kernel.Millis(p.ExpiresAt)})
 	}
 	return out, nil
+}
+
+// fewerRowsFirst orders the waiting list by how many rows each source has,
+// fewest first, keeping the store's order otherwise: a host that fills its
+// share can't push a lone real machine down the list. Rows without a source
+// (from before v0.2.7) count as their own.
+func fewerRowsFirst(rows []accessdomain.Pairing) []accessdomain.Pairing {
+	per := map[string]int{}
+	for _, p := range rows {
+		if p.Source != "" {
+			per[p.Source]++
+		}
+	}
+	weight := func(p accessdomain.Pairing) int {
+		if p.Source == "" {
+			return 1
+		}
+		return per[p.Source]
+	}
+	out := slices.Clone(rows)
+	slices.SortStableFunc(out, func(a, b accessdomain.Pairing) int { return weight(a) - weight(b) })
+	return out
 }
 
 // PairApprove is the owner accepting a code typed into the app.
