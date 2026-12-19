@@ -26,7 +26,7 @@ export { agoText, artifactCrumbs, artifactMeta, isOwnArtifact } from "./artifact
 export type { Crumb } from "./artifact/heading.ts";
 export { prefixLine, wrapSelection } from "./artifact/markdown-edit.ts";
 export { markdownBlocks } from "./artifact/markdown-preview.ts";
-export type { Span } from "./artifact/markdown-preview.ts";
+export type { MdBlock, Span } from "./artifact/markdown-preview.ts";
 export type { Edit } from "./artifact/markdown-edit.ts";
 export { uploadProblem, uploadTitle } from "./artifact/uploads.ts";
 export { ACCESS_LEVELS, levelChangedMessage, levelTitle, narrowingNote } from "./settings/levels.ts";
