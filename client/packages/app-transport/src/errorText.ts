@@ -6,11 +6,12 @@
  * A phrase as a sentence: a capital first letter and a full stop. A phrase
  * that starts with an id, a name or a code ("t_123 not found", "`cadenza`…")
  * keeps its first word as it is.
+ * @internal Exported for its tests.
  */
 export function sentence(phrase: string): string {
   let s = phrase.trim();
   if (!s) return s;
-  if (/^[a-z][a-z']*(?![\w-])/.test(s)) s = s[0]!.toUpperCase() + s.slice(1);
+  if (/^[a-z][a-z']*(?![\w-])/.test(s)) s = s.charAt(0).toUpperCase() + s.slice(1);
   return /[.!?…]$/.test(s) ? s : `${s}.`;
 }
 

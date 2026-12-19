@@ -68,7 +68,10 @@ describe("waitForApproval", () => {
       if (++n === 1) throw limit();
       return { status: "approved", token: "tok", device_id: "d1" };
     });
-    expect(await waitForApproval({ call } as unknown as Client, REQ, { sleep: slept, now: () => 0 })).toEqual({ token: "tok", deviceId: "d1" });
+    expect(await waitForApproval({ call } as unknown as Client, REQ, { sleep: slept, now: () => 0 })).toEqual({
+      token: "tok",
+      deviceId: "d1",
+    });
     expect(waits).toEqual([30_000]);
     const always = vi.fn(async () => {
       throw limit();
