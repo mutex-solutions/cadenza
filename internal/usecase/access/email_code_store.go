@@ -65,16 +65,19 @@ type EmailCodeRepo interface {
 	// when it has none.
 	EmailCodeLockedUntil(ctx context.Context, email, purpose string) (time.Time, error)
 	// CountEmailCodeFailure counts one wrong code for the address (failures
-	// older than since are forgotten) and returns the count and how often
-	// the address was locked before.
-	CountEmailCodeFailure(ctx context.Context, email, purpose string, now, since time.Time) (failures, lockouts int, err error)
+	// older than since are forgotten, and lockouts after a quiet spell since
+	// quietSince) and returns the count and how often the address was locked
+	// before.
+	CountEmailCodeFailure(ctx context.Context, email, purpose string, now, since, quietSince time.Time) (failures, lockouts int, err error)
 	// LockEmailCodes locks the address's codes until then and starts its
 	// failure count again.
 	LockEmailCodes(ctx context.Context, email, purpose string, until time.Time) error
 	// ClearEmailCodeFailures forgets the address's wrong codes and lockouts.
 	ClearEmailCodeFailures(ctx context.Context, email, purpose string) error
-	// DeleteQuietEmailCodeGuards deletes guards with nothing to remember.
-	DeleteQuietEmailCodeGuards(ctx context.Context, now, windowStart, failuresStart time.Time) (int, error)
+	// DeleteQuietEmailCodeGuards deletes guards with nothing to remember:
+	// no email since windowStart, and no lockout and no wrong code since
+	// failuresStart, or a lockout over and no wrong code since quietStart.
+	DeleteQuietEmailCodeGuards(ctx context.Context, now, windowStart, failuresStart, quietStart time.Time) (int, error)
 	// DeleteUnownedSecurityLog deletes the log lines written for addresses
 	// with no account.
 	DeleteUnownedSecurityLog(ctx context.Context) (int, error)

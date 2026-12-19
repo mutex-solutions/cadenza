@@ -50,10 +50,12 @@ RETURNING sent;
 SELECT locked_until FROM email_code_guards WHERE email = sqlc.arg(email) AND purpose = sqlc.arg(purpose);
 
 -- Counts one wrong code for the address (failures before failures_start
--- are forgotten), and returns the count and how often it was locked before.
+-- are forgotten, and earlier lockouts after a quiet spell since
+-- quiet_start), and returns the count and how often it was locked before.
 -- name: CountEmailCodeFailure :one
 UPDATE email_code_guards SET
   failures = CASE WHEN failed_since <= sqlc.arg(failures_start) THEN 1 ELSE failures + 1 END,
+  lockouts = CASE WHEN failed_since <= sqlc.arg(quiet_start) AND locked_until <= sqlc.arg(quiet_start) THEN 0 ELSE lockouts END,
   failed_since = CASE WHEN failed_since <= sqlc.arg(failures_start) THEN sqlc.arg(now) ELSE failed_since END
 WHERE email = sqlc.arg(email) AND purpose = sqlc.arg(purpose)
 RETURNING failures, lockouts;
@@ -66,9 +68,13 @@ WHERE email = sqlc.arg(email) AND purpose = sqlc.arg(purpose);
 UPDATE email_code_guards SET failures = 0, lockouts = 0, locked_until = 0
 WHERE email = sqlc.arg(email) AND purpose = sqlc.arg(purpose);
 
+-- Guards with nothing left to remember: no email in the window, and either
+-- no lockout and no recent wrong code, or a lockout long over and quiet since.
 -- name: DeleteQuietEmailCodeGuards :execrows
 DELETE FROM email_code_guards
-WHERE sent_since <= sqlc.arg(window_start) AND failed_since <= sqlc.arg(failures_start) AND lockouts = 0 AND locked_until <= sqlc.arg(now);
+WHERE sent_since <= sqlc.arg(window_start)
+  AND ((lockouts = 0 AND failed_since <= sqlc.arg(failures_start) AND locked_until <= sqlc.arg(now))
+    OR (failed_since <= sqlc.arg(quiet_start) AND locked_until <= sqlc.arg(quiet_start)));
 
 -- Security log lines written for addresses with no account, so asking for
 -- or guessing a code costs the same work either way; nobody reads them.

@@ -63,9 +63,20 @@ func (s *Store) inTx(ctx context.Context, fn func(*repo) error) error {
 	defer done()
 	if err := fn(&repo{q: s.q.WithTx(tx), tx: tx}); err != nil {
 		tx.Rollback()
+		return retryable(err)
+	}
+	return retryable(s.commit(ctx, tx, "commit"))
+}
+
+// retryable turns a transaction the database rolled back for a deadlock or
+// a serialization failure into a Conflict a caller may retry.
+func retryable(err error) error {
+	if err == nil || !sqlstore.IsRetryable(err) {
 		return err
 	}
-	return s.commit(ctx, tx, "commit")
+	c := kernel.Conflict("the database was busy with another change")
+	c.Err = err
+	return c.WithFix("try again")
 }
 
 // commit runs the engine's writer fence, if any, and commits tx. A refused

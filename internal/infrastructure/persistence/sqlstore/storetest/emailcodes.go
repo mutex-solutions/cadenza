@@ -118,23 +118,36 @@ func testEmailCodeLockout(t *testing.T, a access.Store, addr string) {
 	if until, err := a.EmailCodeLockedUntil(ctx, addr, access.CodeSignin); err != nil || !until.IsZero() {
 		t.Fatalf("lock = %v %v", until, err)
 	}
-	if f, l, err := a.CountEmailCodeFailure(ctx, addr, access.CodeSignin, t0, t0.Add(-24*time.Hour)); err != nil || f != 1 || l != 0 {
+	week := 7 * 24 * time.Hour
+	if f, l, err := a.CountEmailCodeFailure(ctx, addr, access.CodeSignin, t0, t0.Add(-24*time.Hour), t0.Add(-week)); err != nil || f != 1 || l != 0 {
 		t.Fatalf("failure = %d %d %v", f, l, err)
 	}
-	if f, _, err := a.CountEmailCodeFailure(ctx, addr, access.CodeSignin, t0.Add(25*time.Hour), t0.Add(time.Hour)); err != nil || f != 1 {
+	if f, _, err := a.CountEmailCodeFailure(ctx, addr, access.CodeSignin, t0.Add(25*time.Hour), t0.Add(time.Hour), t0.Add(-week)); err != nil || f != 1 {
 		t.Fatalf("an old failure was not forgotten: %d %v", f, err)
 	}
 	must(t, a.LockEmailCodes(ctx, addr, access.CodeSignin, t0.Add(time.Hour)))
 	if until, err := a.EmailCodeLockedUntil(ctx, addr, access.CodeSignin); err != nil || !until.Equal(t0.Add(time.Hour)) {
 		t.Fatalf("lock = %v %v", until, err)
 	}
-	if f, l, err := a.CountEmailCodeFailure(ctx, addr, access.CodeSignin, t0.Add(25*time.Hour), t0.Add(time.Hour)); err != nil || f != 1 || l != 1 {
+	if f, l, err := a.CountEmailCodeFailure(ctx, addr, access.CodeSignin, t0.Add(25*time.Hour), t0.Add(time.Hour), t0.Add(-week)); err != nil || f != 1 || l != 1 {
 		t.Fatalf("after a lockout = %d %d %v", f, l, err)
 	}
 	if until, err := a.EmailCodeLockedUntil(ctx, addr, access.CodeOwnerSetup); err != nil || !until.IsZero() {
 		t.Fatalf("another purpose is locked: %v %v", until, err)
 	}
+	testLockoutDecay(t, a, addr)
 	testEmailCodeSweep(t, a, addr)
+}
+
+// testLockoutDecay: a quiet week after the lockout ended makes the next
+// lockout a first one again.
+func testLockoutDecay(t *testing.T, a access.Store, addr string) {
+	t.Helper()
+	week := 7 * 24 * time.Hour
+	quiet := t0.Add(25*time.Hour + week + time.Minute)
+	if f, l, err := a.CountEmailCodeFailure(ctx, addr, access.CodeSignin, quiet, quiet.Add(-24*time.Hour), quiet.Add(-week)); err != nil || f != 1 || l != 0 {
+		t.Fatalf("after a quiet week = %d %d %v", f, l, err)
+	}
 }
 
 // testEmailCodeSweep: a cleared guard is quiet and the sweep deletes it,
@@ -146,8 +159,18 @@ func testEmailCodeSweep(t *testing.T, a access.Store, addr string) {
 		t.Fatalf("cleared lock = %v %v", until, err)
 	}
 	later := t0.Add(50 * time.Hour)
-	if n, err := a.DeleteQuietEmailCodeGuards(ctx, later, later.Add(-10*time.Minute), later.Add(-24*time.Hour)); err != nil || n != 1 {
-		t.Fatalf("deleted %d quiet guards, %v", n, err)
+	week := 7 * 24 * time.Hour
+	if n, err := a.DeleteQuietEmailCodeGuards(ctx, later, later.Add(-10*time.Minute), later.Add(-24*time.Hour), later.Add(-week)); err != nil || n != 0 {
+		t.Fatalf("deleted %d guards with a recent wrong code, %v", n, err)
+	}
+	// A guard of a made-up address that was locked goes after a quiet week too.
+	must(t, a.LockEmailCodes(ctx, "made-up@example.com", access.CodeSignin, t0.Add(time.Hour)))
+	_, _, err := a.CountEmailCodeFailure(ctx, "made-up@example.com", access.CodeSignin, t0, t0.Add(-24*time.Hour), t0.Add(-week))
+	must(t, err)
+	must(t, a.LockEmailCodes(ctx, "made-up@example.com", access.CodeSignin, t0.Add(time.Hour)))
+	later = t0.Add(25*time.Hour + 2*week)
+	if n, err := a.DeleteQuietEmailCodeGuards(ctx, later, later.Add(-10*time.Minute), later.Add(-24*time.Hour), later.Add(-week)); err != nil || n != 2 {
+		t.Fatalf("deleted %d quiet guards, %v; want both", n, err)
 	}
 	must(t, a.AppendSecurity(ctx, &access.SecurityEntry{ID: "sl_nobody", At: t0, Kind: access.LogSigninFailed}))
 	if n, err := a.DeleteUnownedSecurityLog(ctx); err != nil || n != 1 {
@@ -188,6 +211,7 @@ func (m *codeMail) code(t *testing.T) string {
 func testEmailCodeRaces(t *testing.T, s Store) {
 	t.Helper()
 	testIssueRace(t, s)
+	testIssueCheckRace(t, s)
 	testFailureCountRace(t, s)
 	testCodeCheckRace(t, s)
 }
@@ -220,17 +244,46 @@ func testIssueRace(t *testing.T, s Store) {
 	}
 }
 
+// testIssueCheckRace: one browser asking again (Resend) while codes and its
+// link are being checked never deadlocks: every call ends with a refusal a
+// person can act on, never an internal error.
+func testIssueCheckRace(t *testing.T, s Store) {
+	t.Helper()
+	mail := &codeMail{}
+	sg := access.NewSignin(access.SigninDeps{Store: s.Access(), Clock: kernel.NewFakeClock(t0), Mailer: mail,
+		BaseURL: "https://cadenza.test", OwnerEmail: "resend@example.com"})
+	c := access.Client{IP: "203.0.113.7", Binding: "cookie-r"}
+	sent, err := sg.SetupEmailLink(ctx, c, "resend@example.com")
+	must(t, err)
+	errs := make([]error, raceCalls)
+	parallel(func(i int) {
+		switch i % 3 {
+		case 0:
+			_, errs[i] = sg.SetupEmailLink(ctx, c, "resend@example.com")
+		case 1:
+			_, errs[i] = sg.TakeSetupCode(ctx, c, sent.Attempt, "000000")
+		default:
+			_, errs[i] = sg.TakeSetupEmail(ctx, c, "not-the-link")
+		}
+	})
+	for i, err := range errs {
+		if err != nil && !kernel.Is(err, kernel.KindUnauthorized) && !kernel.Is(err, kernel.KindForbidden) {
+			t.Fatalf("call %d (kind %d) while asking again: %v", i, i%3, err)
+		}
+	}
+}
+
 // testFailureCountRace: wrong codes at once are each counted.
 func testFailureCountRace(t *testing.T, s Store) {
 	t.Helper()
 	a := s.Access()
 	parallel(func(int) {
 		_ = a.InTx(ctx, func(r access.Repo) error {
-			_, _, err := r.CountEmailCodeFailure(ctx, "count@example.com", access.CodeSignin, t0, t0.Add(-time.Hour))
+			_, _, err := r.CountEmailCodeFailure(ctx, "count@example.com", access.CodeSignin, t0, t0.Add(-time.Hour), t0.Add(-time.Hour))
 			return err
 		})
 	})
-	f, _, err := a.CountEmailCodeFailure(ctx, "count@example.com", access.CodeSignin, t0, t0.Add(-time.Hour))
+	f, _, err := a.CountEmailCodeFailure(ctx, "count@example.com", access.CodeSignin, t0, t0.Add(-time.Hour), t0.Add(-time.Hour))
 	if err != nil || f != raceCalls+1 {
 		t.Fatalf("%d wrong codes counted after %d at once, %v", f, raceCalls+1, err)
 	}

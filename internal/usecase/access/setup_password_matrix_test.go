@@ -34,7 +34,7 @@ func emailOwnerEnv(t *testing.T) *signinEnv {
 // A password set on the command line for an owner made by email setup
 // never signs in alone: not while passwords are off, not while it has no
 // passkey, and with a passkey only as the first of two steps. The sign-in
-// page offers it only when passwords are on.
+// page offers it only when passwords are on and a passkey can be the second step.
 func TestEmailOwnerPasswordFollowsTheSettings(t *testing.T) {
 	e := emailOwnerEnv(t)
 	o, err := e.Store.Access().GetOwner(ctx)
@@ -64,13 +64,16 @@ func TestEmailOwnerPasswordFollowsTheSettings(t *testing.T) {
 	st.Password = true
 	_, err = e.sg.SetSettings(ctx, e.owner, st)
 	must(t, err)
-	if !methods() {
-		t.Fatal("passwords on: the page offers no password")
+	if methods() {
+		t.Fatal("passwords on but no passkey for the second step: the page offers a password that can't work")
 	}
 	_, err = login()
 	wantKind(t, err, kernel.KindForbidden) // no passkey for the second step
 
 	e.addPasskey(t)
+	if !methods() {
+		t.Fatal("passwords on, with a passkey: the page offers no password")
+	}
 	out, err := login()
 	if err != nil || out.SecondFactor != access.MethodPasskey {
 		t.Fatalf("with a passkey: %+v %v", out, err)

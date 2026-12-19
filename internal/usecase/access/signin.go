@@ -129,17 +129,39 @@ func (s *Signin) Methods(ctx context.Context, c Client) (SigninMethods, error) {
 	}
 	m := st.Methods(s.mailReady())
 	m.Passkey = m.Passkey && s.d.Passkeys != nil
-	if !m.Password && !m.SSOOnly {
-		legacy, err := s.passwordOnly(ctx, s.d.Store)
+	if !m.SSOOnly {
+		usable, err := s.passwordUsable(ctx, m.Password)
 		if err != nil {
 			return m, err
 		}
-		m.Password = legacy
+		m.Password = usable
 	}
 	if s.localMode() && !c.Loopback {
 		m.Password = false
 	}
 	return m, nil
+}
+
+// passwordUsable reports whether a password can sign anyone in, so the page
+// never shows a form that is always refused (passwordAfterCheck): the owner
+// needs a password, and then either the v0.1 path (no passkey yet) or, with
+// passwords on, a passkey for the second step.
+func (s *Signin) passwordUsable(ctx context.Context, on bool) (bool, error) {
+	o, err := s.d.Store.GetOwner(ctx)
+	if kernel.Is(err, kernel.KindNotFound) {
+		return false, nil
+	}
+	if err != nil || o.PasswordHash == "" {
+		return false, err
+	}
+	without, err := s.withoutPasskey(ctx, o.ID)
+	if err != nil {
+		return false, err
+	}
+	if without {
+		return !o.EmailSetup, nil
+	}
+	return on, nil
 }
 
 // passwordOnly reports whether the owner signs in with a v0.1 password and

@@ -182,9 +182,9 @@ func (r countingRepo) EmailCodeLockedUntil(ctx context.Context, email, purpose s
 	return r.Repo.EmailCodeLockedUntil(ctx, email, purpose)
 }
 
-func (r countingRepo) CountEmailCodeFailure(ctx context.Context, email, purpose string, now, since time.Time) (int, int, error) {
+func (r countingRepo) CountEmailCodeFailure(ctx context.Context, email, purpose string, now, since, quiet time.Time) (int, int, error) {
 	r.note("CountEmailCodeFailure")
-	return r.Repo.CountEmailCodeFailure(ctx, email, purpose, now, since)
+	return r.Repo.CountEmailCodeFailure(ctx, email, purpose, now, since, quiet)
 }
 
 func (r countingRepo) LockEmailCodes(ctx context.Context, email, purpose string, until time.Time) error {

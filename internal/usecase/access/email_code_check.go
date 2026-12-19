@@ -14,8 +14,12 @@ import (
 const (
 	emailFailuresBeforeLock = 10
 	emailFailureMemory      = 24 * time.Hour
-	firstEmailLock          = time.Hour
-	laterEmailLock          = 24 * time.Hour
+	// emailLockoutMemory is how long an address must stay quiet (no wrong
+	// code, no lockout running) before its lockouts start from the first,
+	// one-hour one again.
+	emailLockoutMemory = 7 * 24 * time.Hour
+	firstEmailLock     = time.Hour
+	laterEmailLock     = 24 * time.Hour
 )
 
 // emailLockFor is how long the next lockout lasts after lockouts earlier ones.
@@ -49,7 +53,7 @@ func (s *Signin) checkEmailCode(ctx context.Context, c Client, purpose, attempt,
 		return nil, kernel.Invalid("enter the 6-digit code from the email").WithFix("type or paste the code exactly as the email shows it")
 	}
 	var res codeCheck
-	err := s.d.Store.InTx(ctx, func(r Repo) error {
+	err := s.retryBusy(ctx, func(r Repo) error {
 		var err error
 		res, err = s.tryEmailCode(ctx, r, c, codeTry{purpose: purpose, attempt: attempt, code: n, appKey: appKey})
 		return err
@@ -62,7 +66,7 @@ func (s *Signin) checkEmailCode(ctx context.Context, c Client, purpose, attempt,
 	case res.right:
 		return res.row, nil
 	case !res.locked.IsZero():
-		return nil, errEmailCodesLocked(res.locked)
+		return nil, errEmailCodesLocked(res.locked, appKey != "")
 	case res.mismatch:
 		return nil, kernel.Unauthorized("this code was asked for somewhere else").
 			WithFix("enter it where you asked for it, or ask for a new code")
@@ -113,7 +117,7 @@ func (s *Signin) tryEmailCode(ctx context.Context, r Repo, c Client, t codeTry) 
 // after too many, and logs both (for nobody when it has no account). The
 // code itself is never logged.
 func (s *Signin) wrongEmailCode(ctx context.Context, r Repo, c Client, row *EmailCode, now time.Time, res *codeCheck) error {
-	failures, lockouts, err := r.CountEmailCodeFailure(ctx, row.Email, row.Purpose, now, now.Add(-emailFailureMemory))
+	failures, lockouts, err := r.CountEmailCodeFailure(ctx, row.Email, row.Purpose, now, now.Add(-emailFailureMemory), now.Add(-emailLockoutMemory))
 	if err != nil {
 		return err
 	}
@@ -139,7 +143,7 @@ func (s *Signin) wrongEmailCode(ctx context.Context, r Repo, c Client, row *Emai
 // the code, it works while the address's codes are locked.
 func (s *Signin) takeEmailLink(ctx context.Context, c Client, purpose, token string) (*EmailCode, error) {
 	var row *EmailCode
-	err := s.d.Store.InTx(ctx, func(r Repo) error {
+	err := s.retryBusy(ctx, func(r Repo) error {
 		var err error
 		row, err = r.TakeEmailLink(ctx, kernel.HashSecret(token), purpose, bindingHash(c.Binding), s.d.Clock.Now(), EmailCodeTries)
 		if err != nil {
@@ -152,6 +156,19 @@ func (s *Signin) takeEmailLink(ctx context.Context, c Client, purpose, token str
 			WithFix("open it in the browser where you asked, or type the code there")
 	}
 	return row, err
+}
+
+// retryBusy runs an email-code transaction, again up to twice when the
+// store reports a conflict: a deadlock or serialization failure the store
+// rolled back (nothing in fn has side effects outside the transaction).
+func (s *Signin) retryBusy(ctx context.Context, fn func(Repo) error) error {
+	var err error
+	for range 3 {
+		if err = s.d.Store.InTx(ctx, fn); !kernel.Is(err, kernel.KindConflict) {
+			return err
+		}
+	}
+	return err
 }
 
 func errEmailCodeEnded() error {
@@ -169,7 +186,11 @@ func errWrongEmailCode(left int) error {
 	return kernel.Unauthorized("that code isn't right: %d tries left", left).WithFix("check the code in the newest email")
 }
 
-func errEmailCodesLocked(until time.Time) error {
-	return kernel.Forbidden("too many wrong codes for this address: codes work again at %s UTC", until.UTC().Format("2006-01-02 15:04")).
-		WithFix("open the link in the email, in the browser where you asked; it still works")
+func errEmailCodesLocked(until time.Time, app bool) error {
+	e := kernel.Forbidden("too many wrong codes for this address: codes work again at %s UTC", until.UTC().Format("2006-01-02 15:04"))
+	if app {
+		// The app's emails have no link: the browser's sign-in has one.
+		return e.WithFix("go back and use Continue to sign in in the browser, where the emailed link still works")
+	}
+	return e.WithFix("open the link in the email, in the browser where you asked; it still works")
 }

@@ -87,11 +87,11 @@ func (r *repo) EmailCodeLockedUntil(ctx context.Context, email, purpose string) 
 	return tm(until), wrap(err, "read email code lockout")
 }
 
-func (r *repo) CountEmailCodeFailure(ctx context.Context, email, purpose string, now, since time.Time) (int, int, error) {
+func (r *repo) CountEmailCodeFailure(ctx context.Context, email, purpose string, now, since, quietSince time.Time) (int, int, error) {
 	if err := r.ensureGuard(ctx, email, purpose); err != nil {
 		return 0, 0, err
 	}
-	row, err := r.q.CountEmailCodeFailure(ctx, db.CountEmailCodeFailureParams{Email: email, Purpose: purpose, Now: ms(now), FailuresStart: ms(since)})
+	row, err := r.q.CountEmailCodeFailure(ctx, db.CountEmailCodeFailureParams{Email: email, Purpose: purpose, Now: ms(now), FailuresStart: ms(since), QuietStart: ms(quietSince)})
 	return int(row.Failures), int(row.Lockouts), wrap(err, "count wrong email codes")
 }
 
@@ -103,9 +103,9 @@ func (r *repo) ClearEmailCodeFailures(ctx context.Context, email, purpose string
 	return wrap(r.q.ClearEmailCodeFailures(ctx, db.ClearEmailCodeFailuresParams{Email: email, Purpose: purpose}), "clear wrong email codes")
 }
 
-func (r *repo) DeleteQuietEmailCodeGuards(ctx context.Context, now, windowStart, failuresStart time.Time) (int, error) {
+func (r *repo) DeleteQuietEmailCodeGuards(ctx context.Context, now, windowStart, failuresStart, quietStart time.Time) (int, error) {
 	n, err := r.q.DeleteQuietEmailCodeGuards(ctx, db.DeleteQuietEmailCodeGuardsParams{WindowStart: ms(windowStart),
-		FailuresStart: ms(failuresStart), Now: ms(now)})
+		FailuresStart: ms(failuresStart), Now: ms(now), QuietStart: ms(quietStart)})
 	return int(n), wrap(err, "delete quiet email code guards")
 }
 

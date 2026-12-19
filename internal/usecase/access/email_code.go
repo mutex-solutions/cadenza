@@ -154,19 +154,21 @@ func (s *Signin) issueEmailCode(ctx context.Context, c Client, a emailAttempt) (
 		row := &EmailCode{AttemptHash: kernel.HashSecret(out.sent.Attempt), LinkHash: kernel.HashSecret(out.link), Purpose: a.purpose,
 			Email: a.email, Account: a.account, CodeHash: emailCodeHash(out.sent.Attempt, a.purpose, out.code),
 			BindingHash: a.bindingHash, Data: raw, CreatedAt: now, ExpiresAt: now.Add(EmailLinkTTL)}
+		// Attempt rows first, then the address's guard row: the order a code
+		// check and a link take them in too, so Postgres can't deadlock them.
 		err = s.d.Store.InTx(ctx, func(r Repo) error {
+			if err := r.RetireEmailCodes(ctx, a.email, a.purpose, a.bindingHash, now); err != nil {
+				return err
+			}
+			if err := r.CreateEmailCode(ctx, row); err != nil {
+				return err
+			}
 			n, err := r.CountEmailSent(ctx, a.email, a.purpose, now, now.Add(-attemptWindow))
 			if err != nil {
 				return err
 			}
 			if n > limit {
 				return errSlowDown()
-			}
-			if err := r.RetireEmailCodes(ctx, a.email, a.purpose, a.bindingHash, now); err != nil {
-				return err
-			}
-			if err := r.CreateEmailCode(ctx, row); err != nil {
-				return err
 			}
 			return s.logClient(ctx, r, logAccount(a.deliver, a.account), LogEmailCodeSent, c, a.purpose)
 		})

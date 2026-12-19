@@ -28,13 +28,15 @@ func (q *Queries) ClearEmailCodeFailures(ctx context.Context, arg ClearEmailCode
 const countEmailCodeFailure = `-- name: CountEmailCodeFailure :one
 UPDATE email_code_guards SET
   failures = CASE WHEN failed_since <= ?1 THEN 1 ELSE failures + 1 END,
-  failed_since = CASE WHEN failed_since <= ?1 THEN ?2 ELSE failed_since END
-WHERE email = ?3 AND purpose = ?4
+  lockouts = CASE WHEN failed_since <= ?2 AND locked_until <= ?2 THEN 0 ELSE lockouts END,
+  failed_since = CASE WHEN failed_since <= ?1 THEN ?3 ELSE failed_since END
+WHERE email = ?4 AND purpose = ?5
 RETURNING failures, lockouts
 `
 
 type CountEmailCodeFailureParams struct {
 	FailuresStart int64
+	QuietStart    int64
 	Now           int64
 	Email         string
 	Purpose       string
@@ -46,10 +48,12 @@ type CountEmailCodeFailureRow struct {
 }
 
 // Counts one wrong code for the address (failures before failures_start
-// are forgotten), and returns the count and how often it was locked before.
+// are forgotten, and earlier lockouts after a quiet spell since
+// quiet_start), and returns the count and how often it was locked before.
 func (q *Queries) CountEmailCodeFailure(ctx context.Context, arg CountEmailCodeFailureParams) (CountEmailCodeFailureRow, error) {
 	row := q.db.QueryRowContext(ctx, countEmailCodeFailure,
 		arg.FailuresStart,
+		arg.QuietStart,
 		arg.Now,
 		arg.Email,
 		arg.Purpose,
@@ -138,17 +142,27 @@ func (q *Queries) DeleteOldEmailCodes(ctx context.Context, now int64) (int64, er
 
 const deleteQuietEmailCodeGuards = `-- name: DeleteQuietEmailCodeGuards :execrows
 DELETE FROM email_code_guards
-WHERE sent_since <= ?1 AND failed_since <= ?2 AND lockouts = 0 AND locked_until <= ?3
+WHERE sent_since <= ?1
+  AND ((lockouts = 0 AND failed_since <= ?2 AND locked_until <= ?3)
+    OR (failed_since <= ?4 AND locked_until <= ?4))
 `
 
 type DeleteQuietEmailCodeGuardsParams struct {
 	WindowStart   int64
 	FailuresStart int64
 	Now           int64
+	QuietStart    int64
 }
 
+// Guards with nothing left to remember: no email in the window, and either
+// no lockout and no recent wrong code, or a lockout long over and quiet since.
 func (q *Queries) DeleteQuietEmailCodeGuards(ctx context.Context, arg DeleteQuietEmailCodeGuardsParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, deleteQuietEmailCodeGuards, arg.WindowStart, arg.FailuresStart, arg.Now)
+	result, err := q.db.ExecContext(ctx, deleteQuietEmailCodeGuards,
+		arg.WindowStart,
+		arg.FailuresStart,
+		arg.Now,
+		arg.QuietStart,
+	)
 	if err != nil {
 		return 0, err
 	}
