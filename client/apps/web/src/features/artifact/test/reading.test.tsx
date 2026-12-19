@@ -54,6 +54,28 @@ describe("reading an artifact", () => {
     expect(within(tabs).getByRole("tab", { name: "Round 2" }).getAttribute("aria-selected")).toBe("true");
   });
 
+  it("keeps the chosen round's tab in view when many rounds scroll sideways", async () => {
+    const seen: string[] = [];
+    const scroll = vi.fn(function (this: HTMLElement) {
+      seen.push(this.textContent ?? "");
+    });
+    const had = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = scroll;
+    try {
+      const v = threadView("t1");
+      const p1 = v.posts[0]!;
+      const posts = Array.from({ length: 12 }, (_, i) => ({ ...p1, id: `p_${i + 1}`, seq: i + 1, attachments: [] }));
+      openArtifact({ ...v, posts });
+      await screen.findByRole("tablist", { name: "Rounds" });
+      expect(seen.at(-1)).toBe("Round 12");
+      key("[");
+      expect(seen.at(-1)).toBe("Round 11");
+      expect(scroll).toHaveBeenLastCalledWith({ block: "nearest", inline: "nearest" });
+    } finally {
+      HTMLElement.prototype.scrollIntoView = had;
+    }
+  });
+
   it("shares the round on screen, not only the latest", async () => {
     const v = threadView("t1");
     const p1 = v.posts[0]!;
