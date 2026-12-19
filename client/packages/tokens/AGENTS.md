@@ -5,6 +5,7 @@ and dark, font pairs, and the CSS variables the web app uses. No workspace
 imports.
 
 ## Map
+
 - `src/schemes.ts`: each scheme's base colours. `src/mixes.ts` mixes the rest
   (lines, tints, surfaces) the same way for every scheme; `src/color.ts` does
   the colour maths.
@@ -14,11 +15,13 @@ imports.
 - `src/test/readability.ts`: the contrast check the tests run on every scheme.
 
 ## Commands
+
 ```sh
 pnpm --filter @cadenza/tokens test
 pnpm --filter @cadenza/web gen:tokens   # after any change: rewrites apps/web/src/theme/tokens.gen.css
 ```
 
 ## Traps
+
 - `tokens.gen.css` is committed; regenerate it in the same change.
 - A new scheme must pass the readability test in light and dark.

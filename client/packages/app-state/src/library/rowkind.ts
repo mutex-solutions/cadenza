@@ -3,6 +3,11 @@
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { agentLabel, fileSize } from "../format.ts";
 
+/** Your own upload or canvas (the server says author "owner"; groups.author "yours"). */
+export function isOwn(it: Pick<LibraryItem, "author" | "groups">): boolean {
+  return it.groups?.author === "yours" || it.author === "owner" || it.author === "yours";
+}
+
 /** A library item with the row fields the server sends (#234): template, files, canvas_version, access, public… */
 export type RowItem = LibraryItem;
 
@@ -25,7 +30,7 @@ const TEMPLATE_LABELS: Record<string, string> = {
   progress: "Progress",
 };
 
-/** @internal Exported for its tests. A template id as the row names it: "Before & after"; an unknown id reads as words. */
+/** A template id as the row names it: "Before & after"; an unknown id reads as words. */
 export function templateLabel(id: string): string {
   const known = TEMPLATE_LABELS[id];
   if (known) return known;

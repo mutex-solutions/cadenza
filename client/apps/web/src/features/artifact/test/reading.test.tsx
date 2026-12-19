@@ -23,7 +23,7 @@ describe("reading an artifact", () => {
     expect(nav.textContent).not.toContain("Library");
     expect(nav.textContent).toContain("vm-03");
     expect(nav.textContent).toContain("Claude Code");
-    expect(screen.getByText("Still working")).toBeTruthy();
+    expect(screen.queryByText("Still working")).toBeNull();
     expect(screen.getByText("viewer with 1 attachment(s)")).toBeTruthy();
     await waitFor(() => expect(f.of("POST", "/v1/threads/t1/read")).toHaveLength(1));
     expect(screen.queryByRole("tablist", { name: "Rounds" })).toBeNull();

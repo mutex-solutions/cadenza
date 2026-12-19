@@ -15,7 +15,7 @@ export function AnsweredCard({ card, agent, notify }: { card: Answered; agent: s
   });
   return (
     <section className="cz-ask answered" aria-label="Your answer">
-      <span className="cz-check" aria-hidden="true">
+      <span className="cz-ans-ck" aria-hidden="true">
         ✓
       </span>
       <span className="cz-answered-text">

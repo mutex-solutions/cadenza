@@ -6,7 +6,7 @@ import { LazyAddMenu as AddMenu } from "../artifact/LazyAddMenu.tsx";
 import { FilterLine } from "./FilterLine.tsx";
 import { GroupByMenu } from "./GroupByMenu.tsx";
 import { LibraryList } from "./LibraryList.tsx";
-import { LibraryMenu } from "./LibraryMenu.tsx";
+import { LazyLibraryMenu as LibraryMenu } from "./LazyLibraryMenu.tsx";
 import { ResultLine } from "./ResultLine.tsx";
 import { SearchBox } from "./SearchBox.tsx";
 import { useLibrary } from "./useLibrary.ts";

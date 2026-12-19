@@ -5,6 +5,7 @@ picks spots for pinned comments. No framework. The web app imports its source;
 the phone loads it as `viewer.js` inside a locked-down WebView.
 
 ## Map
+
 - `src/viewer.ts`: `renderPost`, `renderAttachment`; `src/blocks/` draws
   template blocks (`renderBlock.ts` picks the block; one file per larger
   block), `src/media.ts` files, `src/diff.ts` diffs.
@@ -16,12 +17,14 @@ the phone loads it as `viewer.js` inside a locked-down WebView.
   `CadenzaViewer` global for the phone; `src/index.ts` is the web entry.
 
 ## Commands
+
 ```sh
 pnpm --filter @cadenza/viewer test
 pnpm --filter @cadenza/viewer build   # dist/viewer.js (+ chart, diagram); fails if the core file grows past its cap
 ```
 
 ## Traps
+
 - The phone calls `CadenzaViewer` from outside the TypeScript graph, so knip
   ignores unused exports of `core.ts`; removing one breaks the phone.
 - Agent webpages are untrusted: they run only in the frame from `sandbox.ts`.

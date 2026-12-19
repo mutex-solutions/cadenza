@@ -164,19 +164,23 @@ export default function ArtifactPage({ id }: { id: string }) {
   }
 
   const agent = agentLabel(t.agent);
+  const crumbs = artifactCrumbs(t, listed?.session_id ? { id: listed.session_id, repo: listed.repo } : undefined);
   const round = pickedRound ?? view.posts.length - 1;
   return (
     <div className="cz-art">
-      <ArtifactHeader
-        crumbs={artifactCrumbs(t, listed?.session_id ? { id: listed.session_id, repo: listed.repo } : undefined)}
-        menu={menu}
-      />
+      <ArtifactHeader crumbs={crumbs} menu={menu} />
       <div className="cz-col">
+        <p className="cz-where">
+          {crumbs
+            .slice(0, -1)
+            .map((c) => c.label)
+            .join(" · ")}
+        </p>
         <h1 tabIndex={-1} ref={heading}>
           {t.title}
         </h1>
         <div className="cz-tempo">
-          {artifactMeta(t)}
+          {artifactMeta({ ...t, template: listed?.template })}
           {own && t.kind === "canvas" && (
             <button type="button" className="cz-link" onClick={() => navigate(base + editPath(id))}>
               Edit
@@ -189,7 +193,6 @@ export default function ArtifactPage({ id }: { id: string }) {
             From a file · <b>{view.origin.sender}</b> · read-only
           </div>
         )}
-        {!own && t.status === "active" && <div className="cz-state">Still working</div>}
         {access.access && (own || access.access.rule !== "follow") && (
           <button type="button" className="cz-access-line" onClick={() => setDialog("who")}>
             Readable by <b>{accessText}</b>
@@ -207,7 +210,7 @@ export default function ArtifactPage({ id }: { id: string }) {
         <OpenInCadenza origin={source?.url} path={artifactPath(id)} />
         <RoundTabs posts={view.posts} round={round} onRound={setRound} />
         <RequestCards view={view} access={access} agent={agent} keys={!dialog} notify={notify} />
-        <ArtifactBody posts={view.posts} replies={view.replies} round={round} onRound={setRound} keys={!dialog} />
+        <ArtifactBody title={t.title} posts={view.posts} replies={view.replies} round={round} onRound={setRound} keys={!dialog} />
       </div>
       <ArtifactDialogs
         open={dialog}

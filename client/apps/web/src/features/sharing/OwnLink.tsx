@@ -16,7 +16,7 @@ export function OwnLink({ link }: { link: string }) {
           <small>Works only where your server is reachable, like at home or on your VPN, and only when you're signed in.</small>
         </span>
       </div>
-      <div className="cz-link">
+      <div className="cz-linkrow">
         <input className="mono" readOnly value={link} aria-label="Link" onFocus={(e) => e.currentTarget.select()} />
         <button type="button" data-autofocus onClick={() => void copyText(link).then(setCopied)}>
           {copied ? "Copied" : "Copy link"}

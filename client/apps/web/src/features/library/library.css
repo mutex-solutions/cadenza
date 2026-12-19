@@ -555,3 +555,21 @@
     }
   }
 }
+
+/* Key hints only where there is a keyboard (the mock's .fine-only). */
+@media not ((hover: hover) and (pointer: fine)) {
+  .kh {
+    display: none;
+  }
+}
+/* In the sidebar a session heading stays on one line. */
+.compact .sess-h {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.compact .sess-h .repo {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

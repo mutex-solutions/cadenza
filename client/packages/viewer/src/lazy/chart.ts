@@ -33,7 +33,7 @@ function withoutUsermeta(spec: unknown): unknown {
 const COMPOSED = ["facet", "repeat", "concat", "hconcat", "vconcat"];
 
 /** The default chart height in pixels when a spec doesn't set one. */
-const DEFAULT_HEIGHT = 240;
+const DEFAULT_HEIGHT = 180;
 
 /**
  * A single-view Vega-Lite spec that sets no width fills the post's width,
@@ -85,12 +85,14 @@ export function themedConfig(el: HTMLElement): Record<string, unknown> {
     font,
     view: { stroke: null },
     mark: { color: ink },
-    bar: { color: ink, cornerRadiusEnd: 2 },
+    bar: { color: ink, cornerRadiusEnd: 2, discreteBandSize: { band: 0.55 } },
     line: { color: ink, strokeWidth: 2 },
     point: { color: ink, filled: true },
     area: { color: ink, opacity: 0.25 },
     arc: { stroke: v("--cz-bg", "#fff") },
     axis,
+    axisX: { labelAngle: 0, domain: true, ticks: false, grid: false },
+    axisY: { domain: false, ticks: false, labelPadding: 6 },
     legend: { labelColor: muted, titleColor: muted, labelFont: font, titleFont: font },
     title: { color: ink, font, fontWeight: 600 },
     range: { category: [ink, muted, line, v("--cz-accent", "#0b6bcb")], ramp: [line, ink] },
