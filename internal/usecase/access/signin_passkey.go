@@ -82,8 +82,8 @@ func (s *Signin) passkeyOwner(ctx context.Context, ip string, handle, credID []b
 	if err != nil {
 		return PasskeyUser{}, nil, err
 	}
-	if s.addressSlowed(acct.ID, ip) {
-		return PasskeyUser{}, nil, errSlowDown()
+	if wait := s.addressSlowed(acct.ID, ip); wait > 0 {
+		return PasskeyUser{}, nil, errSlowDown(wait)
 	}
 	u, err := s.passkeyUser(ctx, acct)
 	return u, acct, err

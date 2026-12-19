@@ -3,6 +3,7 @@ package publicpage
 import (
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -45,9 +46,11 @@ func (p *Pages) accountInviteAccept(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ip := p.clientIP(r)
-	if !p.invites.allow(ip, p.now()) {
-		p.render(w, http.StatusTooManyRequests, view{Title: "Too many tries",
-			Message: "Wait a minute, then open the invite again."})
+	if wait := p.invites.wait(ip, p.now()); wait > 0 {
+		secs := kernel.Seconds(wait)
+		w.Header().Set("Retry-After", strconv.Itoa(secs))
+		p.render(w, http.StatusTooManyRequests, view{Title: "Too many attempts",
+			Message: fmt.Sprintf("Try again in %d s, then open the invite again.", secs)})
 		return
 	}
 	if key := p.humanSiteKey(); key != "" {

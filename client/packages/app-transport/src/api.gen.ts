@@ -422,6 +422,7 @@ export interface ErrorBody {
   fix?: string;
   request_id?: string;
   artifact_id?: string;
+  retry_after?: number;
 }
 
 export interface Event {

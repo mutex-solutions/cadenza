@@ -28,6 +28,7 @@ The CLI prints the same on stderr as `{"error": …, "kind": …, "fix": …}`. 
 | `conflict` | 409 | 1 | It is in a state that doesn't allow this, such as a question already answered. |
 | `unauthorized` | 401 | 1 | No credentials, or they expired or were removed. Sign in or pair again. |
 | `forbidden` | 403 | 1 | You are signed in but may not do this. |
+| `rate_limited` | 429 | 1 | Too many tries for now, from any limit or lockout. Wait `retry_after` seconds (the `Retry-After` header says the same), then try once more. |
 | `unavailable` | 503 | 5 | The server or something it depends on (storage, push) can't be reached. Try again later. |
 | `outdated` | 426 | 1 | Your CLI or app is older than the server accepts. `fix` is the command that updates it. |
 | `internal` | 500 | 1 | A bug in Cadenza. Report it with the `request_id`. |

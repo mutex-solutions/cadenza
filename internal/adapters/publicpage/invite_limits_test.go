@@ -3,6 +3,7 @@ package publicpage
 import (
 	"context"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -32,8 +33,10 @@ func TestInviteHumanCheckOutageAndLimit(t *testing.T) {
 			t.Fatalf("try %d with Cloudflare down: %d", i, w.Code)
 		}
 	}
-	if w := c.postWith(c.e.BaseURL, c.csrf, "person"); w.Code != http.StatusTooManyRequests || down.calls != invitesPerMinute {
-		t.Fatalf("over the limit: %d after %d checks", w.Code, down.calls)
+	w := c.postWith(c.e.BaseURL, c.csrf, "person")
+	if w.Code != http.StatusTooManyRequests || down.calls != invitesPerMinute || w.Header().Get("Retry-After") != "60" ||
+		!strings.Contains(w.Body.String(), "Try again in 60 s") {
+		t.Fatalf("over the limit: %d after %d checks, Retry-After %q", w.Code, down.calls, w.Header().Get("Retry-After"))
 	}
 }
 

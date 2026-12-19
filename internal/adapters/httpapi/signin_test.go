@@ -293,7 +293,7 @@ func TestSigninAttemptsAreLimitedPerAddress(t *testing.T) {
 	for range 11 {
 		last = b.do(t, "POST", "/v1/auth/recovery", spec.RecoveryInput{Code: "aaaaa-aaaaa"}, nil).StatusCode
 	}
-	if last != http.StatusForbidden {
+	if last != http.StatusTooManyRequests {
 		t.Fatalf("the 11th attempt in a minute is slowed down: %d", last)
 	}
 }

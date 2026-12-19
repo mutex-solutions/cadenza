@@ -73,8 +73,9 @@ type window struct {
 
 func newRateLimit(limit int) *rateLimit { return &rateLimit{limit: limit, seen: map[string]window{}} }
 
-// allow counts one request from ip and reports whether it is within the limit.
-func (l *rateLimit) allow(ip string, now time.Time) bool {
+// wait counts one request from ip and returns 0 when it is within the
+// limit, or else how long until ip's window starts afresh.
+func (l *rateLimit) wait(ip string, now time.Time) time.Duration {
 	key := ipkey.Key(ip)
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -91,5 +92,8 @@ func (l *rateLimit) allow(ip string, now time.Time) bool {
 			}
 		}
 	}
-	return w.n <= l.limit
+	if w.n <= l.limit {
+		return 0
+	}
+	return max(w.start.Add(time.Minute).Sub(now), time.Second)
 }

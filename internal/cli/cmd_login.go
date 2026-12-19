@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -48,9 +49,17 @@ func cmdLogin(ctx context.Context, a *App, args []string) error {
 		fmt.Fprintf(a.Stderr, "  Opened it in your browser.\n")
 	}
 	fmt.Fprintf(a.Stderr, "  Waiting for approval (the code works for 10 minutes)…\n\n")
+	limited := 0
 	for {
 		var poll spec.PairPollOutput
-		if err := a.do(ctx, server, "pair-poll", map[string]string{"id": start.PairID}, nil, "", spec.PairPollInput{Secret: start.Secret}, &poll); err != nil {
+		err := a.do(ctx, server, "pair-poll", map[string]string{"id": start.PairID}, nil, "", spec.PairPollInput{Secret: start.Secret}, &poll)
+		if wait, ok := pollBackoff(err, &limited); ok {
+			if err := a.Sleep(ctx, wait); err != nil {
+				return err
+			}
+			continue
+		}
+		if err != nil {
 			return err
 		}
 		switch poll.Status {
@@ -85,4 +94,24 @@ func cmdLogout(_ context.Context, a *App, _ []string) error {
 		}
 	}
 	return a.print(map[string]string{"logged_out": dir, "note": "remove the machine in the app too, so its key stops working on the server"})
+}
+
+// maxLimitedPolls is how many rate-limited polls in a row login waits out
+// before it gives up.
+const maxLimitedPolls = 5
+
+// pollBackoff says how long to wait when err is a rate limit, as the
+// server's Retry-After says, and false for any other answer or once
+// maxLimitedPolls limits came in a row: the poll never hammers a limit.
+func pollBackoff(err error, limited *int) (time.Duration, bool) {
+	var ke *kernel.Error
+	if !errors.As(err, &ke) || ke.Kind != kernel.KindRateLimited {
+		*limited = 0
+		return 0, false
+	}
+	*limited++
+	if *limited > maxLimitedPolls {
+		return 0, false
+	}
+	return max(ke.RetryAfter, pollEvery), true
 }

@@ -44,10 +44,18 @@ func TestAppEmailRequestsHaveAStricterLimit(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		var body spec.Error
+		_ = json.NewDecoder(res.Body).Decode(&body)
 		res.Body.Close()
 		want := http.StatusOK
 		if i == 5 {
-			want = http.StatusForbidden
+			want = http.StatusTooManyRequests
+			// One answer for every limit: 429, the wait in Retry-After and
+			// in the body.
+			if res.Header.Get("Retry-After") != "60" || body.Error.Kind != "rate_limited" || body.Error.RetryAfter != 60 ||
+				body.Error.Message != "too many attempts" || body.Error.Fix != "try again in 60 s" {
+				t.Fatalf("the refusal: %s %+v", res.Header.Get("Retry-After"), body.Error)
+			}
 		}
 		if res.StatusCode != want {
 			t.Fatalf("app request %d: %d, want %d", i+1, res.StatusCode, want)

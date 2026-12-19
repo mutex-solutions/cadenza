@@ -68,10 +68,10 @@ func TestAppGetsFewerEmails(t *testing.T) {
 		}
 	}
 	_, err := e.sg.EmailLink(ctx, app, codeAddr, appKey)
-	wantKind(t, err, kernel.KindForbidden)
+	wantKind(t, err, kernel.KindRateLimited)
 	e.ask(t, browser())
 	_, err = e.sg.EmailLink(ctx, browser(), codeAddr, "")
-	wantKind(t, err, kernel.KindForbidden)
+	wantKind(t, err, kernel.KindRateLimited)
 }
 
 // wrongTen makes ten wrong codes for codeAddr over two attempts and
@@ -95,25 +95,25 @@ func wrongTen(t *testing.T, e *signinEnv, sg *access.Signin) error {
 // emailed link keeps working, and a sign-in starts the count again.
 func TestEmailCodeLockoutIsDurableAndEscalates(t *testing.T) {
 	e := codeEnv(t)
-	if err := wrongTen(t, e, e.sg); !kernel.Is(err, kernel.KindForbidden) {
-		t.Fatalf("the tenth wrong code: %v", err)
-	}
+	err := wrongTen(t, e, e.sg)
+	wantRetryAfter(t, err, time.Hour)
 	restarted := access.NewSignin(access.SigninDeps{Store: e.Store.Access(), Clock: e.Clock, Pub: e.Bus, Mailer: e.SigninMail,
 		BaseURL: origin, Gate: e.Accounts, Invites: e.Accounts})
 	s, err := restarted.EmailLink(ctx, browser(), codeAddr, "")
 	must(t, err)
+	e.Clock.Advance(time.Minute)
 	_, err = restarted.EmailCodeSignin(ctx, browser(), s.Attempt, mailCode(t, e.SigninMail))
-	wantKind(t, err, kernel.KindForbidden)
+	wantRetryAfter(t, err, 59*time.Minute)
 
-	e.Clock.Advance(time.Hour)
-	if err := wrongTen(t, e, restarted); !kernel.Is(err, kernel.KindForbidden) {
+	e.Clock.Advance(59 * time.Minute)
+	if err := wrongTen(t, e, restarted); !kernel.Is(err, kernel.KindRateLimited) {
 		t.Fatalf("the tenth wrong code after the first lockout: %v", err)
 	}
 	e.Clock.Advance(2 * time.Hour)
 	s, err = restarted.EmailLink(ctx, browser(), codeAddr, "")
 	must(t, err)
 	_, err = restarted.EmailCodeSignin(ctx, browser(), s.Attempt, mailCode(t, e.SigninMail))
-	wantKind(t, err, kernel.KindForbidden) // the second lockout lasts a day
+	wantKind(t, err, kernel.KindRateLimited) // the second lockout lasts a day
 	if _, err := restarted.EmailLinkFinish(ctx, browser(), linkToken(t, e.SigninMail)); err != nil {
 		t.Fatalf("the link while codes are locked: %v", err)
 	}

@@ -290,19 +290,19 @@ func (s *Signin) fail(ctx context.Context, acct *Account, c Client, method strin
 
 // addressSlowed reports whether this account + address must wait before its
 // next try (used for passkeys and every method's per-address backoff).
-func (s *Signin) addressSlowed(account kernel.OwnerID, ip string) bool {
+func (s *Signin) addressSlowed(account kernel.OwnerID, ip string) time.Duration {
 	return s.tries.waiting(failKey(account, ip))
 }
 
 // passwordSlowed adds an account-wide backoff for passwords after wrong
 // guesses from many addresses: a known-good address is exempt, and the
 // limit is a backoff that ends rather than a hard lockout.
-func (s *Signin) passwordSlowed(account kernel.OwnerID, ip string) bool {
+func (s *Signin) passwordSlowed(account kernel.OwnerID, ip string) time.Duration {
 	key := failKey(account, ip)
-	if s.tries.waiting(key) {
-		return true
+	if wait := s.tries.waiting(key); wait > 0 || s.tries.isKnown(key) {
+		return wait
 	}
-	return !s.tries.isKnown(key) && s.tries.waitingAfter(accountFailKey(account), accountBackoffAfter)
+	return s.tries.waitingAfter(accountFailKey(account), accountBackoffAfter)
 }
 
 func accountBackoffAfter(n int) time.Duration {

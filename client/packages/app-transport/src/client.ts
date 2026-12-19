@@ -42,14 +42,22 @@ export class ApiError extends Error {
   readonly status: number;
   /** Existing artifact a conflict is about, when the server names one. */
   readonly artifactId: string | undefined;
+  /** Seconds to wait before trying again, after a rate limit (429). */
+  readonly retryAfter: number | undefined;
 
-  constructor(kind: string, message: string, status: number, fix?: string, artifactId?: string) {
+  constructor(kind: string, message: string, status: number, fix?: string, artifactId?: string, retryAfter?: number) {
     super(message);
     this.name = "ApiError";
     this.kind = kind;
     this.status = status;
     this.fix = fix;
     this.artifactId = artifactId;
+    this.retryAfter = retryAfter;
+  }
+
+  /** True when too many tries were made for now; retryAfter says how long to wait. */
+  get rateLimited(): boolean {
+    return this.status === 429 || this.kind === "rate_limited";
   }
 
   /** True when the caller is not logged in, or the login has expired. */
@@ -143,10 +151,22 @@ export async function errorFromResponse(res: globalThis.Response): Promise<ApiEr
     body = undefined;
   }
   const e = body?.error;
+  const wait = e?.retry_after || retryAfterHeader(res.headers.get("Retry-After"));
   if (e && typeof e.message === "string") {
-    return new ApiError(e.kind || "error", e.message, res.status, e.fix || undefined, e.artifact_id || undefined);
+    return new ApiError(e.kind || "error", e.message, res.status, e.fix || undefined, e.artifact_id || undefined, wait);
+  }
+  if (res.status === 429) {
+    // A proxy in front of the server (Cloudflare) limits too, with its own body.
+    const secs = wait ?? 60;
+    return new ApiError("rate_limited", "too many attempts", 429, `try again in ${secs} s`, undefined, secs);
   }
   return new ApiError(res.status === 401 ? "unauthorized" : "http", `The server answered ${res.status}`, res.status);
+}
+
+/** Seconds from a Retry-After header given in seconds; undefined when missing or unreadable. */
+function retryAfterHeader(h: string | null): number | undefined {
+  if (!h || !/^\s*\d+\s*$/.test(h)) return undefined;
+  return Number(h);
 }
 
 /**

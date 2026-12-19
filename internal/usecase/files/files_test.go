@@ -104,8 +104,8 @@ type fakeBlobs struct {
 	lastUpload map[string]string
 	fail       bool
 	puts       int
-	getTTL     time.Duration // the lifetime of the last signed download
-	anyHash    bool          // takes any bytes under a hash, like S3 without checksums
+	getTTL     time.Duration     // the lifetime of the last signed download
+	anyHash    bool              // takes any bytes under a hash, like S3 without checksums
 	data       map[string][]byte // bytes under a hash, when a test put them (putBytes)
 	staged     map[string][]byte // bytes at an upload's spare key
 	stagedFor  map[string]string // sha -> upload id of the latest upload signed to a spare key

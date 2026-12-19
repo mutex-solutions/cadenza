@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"net/netip"
 
-	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/pkg/ipkey"
 )
 
@@ -18,10 +17,11 @@ const codesPerMinute = 20
 // Only failed tries are counted (codeFailed): a busy owner or a benchmark
 // approving real codes never uses up the allowance.
 func (a *API) limitCodes(r *http.Request) error {
-	if a.limiter.under(codeLimitKey(r, a.d.TrustedProxies), codesPerMinute) {
+	key := codeLimitKey(r, a.d.TrustedProxies)
+	if a.limiter.under(key, codesPerMinute) {
 		return nil
 	}
-	return &kernel.Error{Kind: kernel.KindForbidden, Msg: "too many codes tried", Fix: "wait a minute and try again"}
+	return a.limiter.refuse(key)
 }
 
 // codeFailed counts a code that did not work against the address's minute.
@@ -44,8 +44,8 @@ func (a *API) withCodeLimit(r *http.Request, perMinute int, try func(ctx context
 	if perMinute < codesPerMinute {
 		key += "#app"
 	}
-	if !a.limiter.allow(key, perMinute) {
-		return &kernel.Error{Kind: kernel.KindForbidden, Msg: "too many codes tried", Fix: "wait a minute and try again"}
+	if err := a.limiter.check(key, perMinute); err != nil {
+		return err
 	}
 	return try(r.Context())
 }
@@ -53,10 +53,7 @@ func (a *API) withCodeLimit(r *http.Request, perMinute int, try func(ctx context
 // limitAppEmails refuses an address that asked for too many codes for the
 // phone app this minute, on top of the limit every caller of email-link has.
 func (a *API) limitAppEmails(r *http.Request) error {
-	if a.limiter.allow(ipkey.Key(clientIP(r, a.d.TrustedProxies))+"#email-app", appEmailsPerMinute) {
-		return nil
-	}
-	return &kernel.Error{Kind: kernel.KindForbidden, Msg: "too many attempts", Fix: "wait a minute and try again"}
+	return a.limiter.check(ipkey.Key(clientIP(r, a.d.TrustedProxies))+"#email-app", appEmailsPerMinute)
 }
 
 func codeLimitKey(r *http.Request, trusted []netip.Prefix) string {

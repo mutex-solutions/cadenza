@@ -21,7 +21,7 @@ func TestEmailCodeLockoutTellsTheAppToUseTheBrowser(t *testing.T) {
 			_, err = e.sg.AppToken(ctx, app, access.AppTokenInput{Grant: access.GrantEmailCode, Attempt: s.Attempt, Code: otherCode(code), AppKey: appKey})
 		}
 	}
-	if !kernel.Is(err, kernel.KindForbidden) || !strings.Contains(err.Error(), "Continue") || strings.Contains(err.Error(), "open the link") {
+	if !kernel.Is(err, kernel.KindRateLimited) || !strings.Contains(err.Error(), "Continue") || strings.Contains(err.Error(), "open the link") {
 		t.Fatalf("the app's lockout: %v", err)
 	}
 }

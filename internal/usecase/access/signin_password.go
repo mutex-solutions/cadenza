@@ -21,8 +21,8 @@ func (s *Signin) passwordAccount(ctx context.Context, c Client, owner kernel.Own
 	if err != nil {
 		return nil, err
 	}
-	if s.passwordSlowed(acct.ID, c.IP) {
-		return nil, errSlowDown()
+	if wait := s.passwordSlowed(acct.ID, c.IP); wait > 0 {
+		return nil, errSlowDown(wait)
 	}
 	return acct, nil
 }

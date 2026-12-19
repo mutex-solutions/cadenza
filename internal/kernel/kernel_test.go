@@ -3,6 +3,7 @@ package kernel
 import (
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -106,5 +107,20 @@ func TestClocks(t *testing.T) {
 	}
 	if !FromMillis(Millis(now)).Equal(now) {
 		t.Fatalf("millis round trip failed")
+	}
+}
+
+func TestRateLimited(t *testing.T) {
+	for _, c := range []struct {
+		after time.Duration
+		secs  int
+	}{{0, 1}, {300 * time.Millisecond, 1}, {time.Second, 1}, {1500 * time.Millisecond, 2}, {10 * time.Minute, 600}} {
+		e := RateLimited(c.after)
+		if e.Kind != KindRateLimited || e.Msg != "too many attempts" || Seconds(e.RetryAfter) != c.secs {
+			t.Errorf("RateLimited(%s) = %+v", c.after, e)
+		}
+		if want := "try again in " + strconv.Itoa(c.secs) + " s"; e.Fix != want {
+			t.Errorf("RateLimited(%s).Fix = %q, want %q", c.after, e.Fix, want)
+		}
 	}
 }

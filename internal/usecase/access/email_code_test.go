@@ -167,7 +167,7 @@ func TestEmailCodeNeverSaysWhetherAnAccountExists(t *testing.T) {
 			must(t, err)
 		}
 		_, err = e.sg.EmailLink(ctx, browser(), addr, "")
-		wantKind(t, err, kernel.KindForbidden)
+		wantKind(t, err, kernel.KindRateLimited)
 	}
 }
 

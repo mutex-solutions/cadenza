@@ -128,6 +128,26 @@ describe("createClient", () => {
     expect(onUnauthorized).toHaveBeenCalledOnce();
   });
 
+  it("reads the wait from a rate limit, the server's or a proxy's", async () => {
+    const server = createClient({
+      fetch: (async () =>
+        new Response(
+          JSON.stringify({ error: { kind: "rate_limited", message: "too many attempts", fix: "try again in 42 s", retry_after: 42 } }),
+          { status: 429, headers: { "Retry-After": "42" } },
+        )) as typeof fetch,
+    });
+    const e = (await server.call("version").catch((x: unknown) => x)) as ApiError;
+    expect([e.rateLimited, e.retryAfter, e.fix]).toEqual([true, 42, "try again in 42 s"]);
+    const proxy = createClient({
+      fetch: (async () => new Response("error code: 1015", { status: 429, headers: { "Retry-After": "4" } })) as typeof fetch,
+    });
+    const p = (await proxy.call("version").catch((x: unknown) => x)) as ApiError;
+    expect([p.kind, p.message, p.fix, p.retryAfter]).toEqual(["rate_limited", "too many attempts", "try again in 4 s", 4]);
+    const bare = createClient({ fetch: (async () => new Response("", { status: 429 })) as typeof fetch });
+    const b = (await bare.call("version").catch((x: unknown) => x)) as ApiError;
+    expect([b.fix, b.retryAfter]).toEqual(["try again in 60 s", 60]);
+  });
+
   it("handles error responses without a JSON body", async () => {
     const c = createClient({ fetch: (async () => new Response("oops", { status: 502 })) as typeof fetch });
     const e = (await c.call("me").catch((x: unknown) => x)) as ApiError;

@@ -3,12 +3,14 @@ package hostclient
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
@@ -24,6 +26,7 @@ type host struct {
 	auth    string
 	put     string
 	failing int
+	body    string // the error body when failing; a refused key when empty
 }
 
 func newHost(t *testing.T) *host {
@@ -42,7 +45,11 @@ func newHost(t *testing.T) *host {
 		h.record(r)
 		if h.failing != 0 {
 			w.WriteHeader(h.failing)
-			_, _ = w.Write([]byte(`{"error":{"kind":"unauthorized","message":"bad key"}}`))
+			body := h.body
+			if body == "" {
+				body = `{"error":{"kind":"unauthorized","message":"bad key"}}`
+			}
+			_, _ = w.Write([]byte(body))
 			return
 		}
 		if r.Method == http.MethodDelete {
@@ -152,6 +159,12 @@ func TestHostErrors(t *testing.T) {
 	_, err = New(nil, "test").Update(context.Background(), sharing.Conn{URL: h.URL, Key: "k"}, "c_1", sharing.IncomingCopy{})
 	if !kernel.Is(err, kernel.KindForbidden) {
 		t.Fatalf("an answer with a kind keeps it: %v", err)
+	}
+	h.failing, h.body = http.StatusTooManyRequests, `{"error":{"kind":"rate_limited","message":"too many attempts","fix":"try again in 7 s","retry_after":7}}`
+	err = New(nil, "test").Remove(context.Background(), sharing.Conn{URL: h.URL, Key: "k"}, "c_1")
+	var ke *kernel.Error
+	if !errors.As(err, &ke) || ke.Kind != kernel.KindRateLimited || ke.RetryAfter != 7*time.Second {
+		t.Fatalf("a rate limit keeps its wait: %v", err)
 	}
 	err = New(nil, "test").Remove(context.Background(), sharing.Conn{URL: "http://127.0.0.1:1", Key: "k"}, "c_1")
 	if !kernel.Is(err, kernel.KindUnavailable) {

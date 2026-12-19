@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { Client } from "@cadenza/app-transport";
+import { ApiError, type Client } from "@cadenza/app-transport";
 import { DeviceRefusedError, pendingLine, requestApproval, trustedLine, waitForApproval } from "./approval.ts";
 
 const REQ = { request_id: "r1", code: "KQ7-4XM", secret: "s3cret", expires: 10_000 };
@@ -56,6 +56,27 @@ describe("waitForApproval", () => {
       reason: "cancelled",
     });
     expect(call).toHaveBeenCalledTimes(1);
+  });
+  it("waits out a rate limit as long as the server asks, then gives up after a run of them", async () => {
+    const limit = () => new ApiError("rate_limited", "too many attempts", 429, "try again in 30 s", undefined, 30);
+    const waits: number[] = [];
+    const slept = async (ms: number) => {
+      waits.push(ms);
+    };
+    let n = 0;
+    const call = vi.fn(async () => {
+      if (++n === 1) throw limit();
+      return { status: "approved", token: "tok", device_id: "d1" };
+    });
+    expect(await waitForApproval({ call } as unknown as Client, REQ, { sleep: slept, now: () => 0 })).toEqual({ token: "tok", deviceId: "d1" });
+    expect(waits).toEqual([30_000]);
+    const always = vi.fn(async () => {
+      throw limit();
+    });
+    await expect(waitForApproval({ call: always } as unknown as Client, REQ, { sleep: slept, now: () => 0 })).rejects.toMatchObject({
+      rateLimited: true,
+    });
+    expect(always).toHaveBeenCalledTimes(6);
   });
   it("says why it stopped", () => {
     expect(new DeviceRefusedError("denied").message).toMatch(/denied/);
