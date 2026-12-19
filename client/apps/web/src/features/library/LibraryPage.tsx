@@ -10,11 +10,12 @@ import { ResultLine } from "./ResultLine.tsx";
 import { SearchBox } from "./SearchBox.tsx";
 import { useLibrary } from "./useLibrary.ts";
 import { AddMenu } from "../artifact/AddMenu.tsx";
+import { ShareRequests } from "../sharing/ShareRequests.tsx";
 
 /**
  * The landing page: the full-page library (ADR-0007, plan 5.1). Title with
  * the count, one search box with Group by, one filter line, the result line
- * while filtering, then Starred, Yours and each machine's sessions.
+ * while filtering, share requests waiting for an answer, then Starred, Yours and each machine's sessions.
  */
 export default function LibraryPage() {
   const state = useLibrary();
@@ -39,6 +40,7 @@ export default function LibraryPage() {
           <GroupByMenu groupBy={state.groupBy} compact={false} />
         </div>
         <FilterLine state={state} compact={false} />
+        <ShareRequests />
         <ResultLine state={state} />
         <NewPill items={state.items} />
         <LibraryList state={state} compact={false} />
