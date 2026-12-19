@@ -119,6 +119,13 @@ It sends the same security headers as the server sends with its built-in web app
 `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, HSTS), caches hashed assets for a year and
 revalidates `index.html`, `/config.js` and the service worker on every load. Pages serves the same.
 
+Behind Cloudflare (Pages on a custom domain, or the image behind the proxy), the zone's **Browser Cache TTL**
+replaces any shorter `Cache-Control` on files it caches by extension, `.js` included: with the default 4 hours,
+browsers keep an old `/config.js`, and so the old API address, for up to 4 hours after it changes. Set the zone's
+Browser Cache TTL to **Respect existing headers**, or add a Cache Rule for the web host's `/config.js` with
+**Browser TTL: Respect origin**. Check with `curl -sI https://<web host>/config.js`: it must say
+`cache-control: no-cache`, not `max-age=14400`.
+
 ### The API image's settings
 
 [`cadenza.env.example`](cadenza.env.example) lists the hosted API's environment, with every value that must come
