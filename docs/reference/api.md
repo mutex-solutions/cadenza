@@ -140,11 +140,13 @@ A signed-in person: the web and phone apps.
 | `server-mode` | `GET /v1/server/mode` | owner-only | Local or Public, and whether CADENZA_MODE locks it. |  | `ServerMode` |
 | `server-mode-set` | `POST /v1/server/mode` | admin | Switch between Local and Public. Refused when CADENZA_MODE locks it. | `ServerModeInput` | `ServerMode` |
 | `usage` | `GET /v1/account/usage` | owner-only | What your account stores, against its limits. |  | `Usage` |
+| `account-delete` | `POST /v1/account/delete` | owner-only | Delete your account and everything it keeps, after a fresh sign-in; the owner can't. | `AccountDeleteInput` |  |
 | `account-export` | `GET /v1/account/export` | owner-only | Download everything in your account as one .zip file: artifacts, files, versions, permissions and settings. |  |  |
 | `account-import` | `POST /v1/account/import` | owner-only | Add an export (.zip, sent as the body) to your account. Machines and devices pair again. | `ImportQuery` (query) | `ImportOutput` |
 | `accounts` | `GET /v1/accounts` | admin | Every account with its role and usage; never its content. |  | `AccountList` |
 | `account-role` | `POST /v1/accounts/{id}/role` | admin | Make an account an admin or a member. | `AccountRoleInput` |  |
 | `account-suspend` | `POST /v1/accounts/{id}/suspend` | admin | Suspend an account (its sign-ins and keys stop) or lift the suspension. | `AccountSuspendInput` |  |
+| `account-remove` | `POST /v1/accounts/{id}/remove` | admin | Delete an account and everything it keeps; admins delete members, the owner deletes admins too. | `AccountDeleteInput` |  |
 | `account-quota` | `POST /v1/accounts/{id}/quota` | admin | Set one account's limits; 0 uses the server's default. | `AccountQuotaInput` |  |
 | `invites` | `GET /v1/invites` | admin | Invites not yet used. |  | `InviteList` |
 | `invite-create` | `POST /v1/invites` | admin | Invite someone by email. The link lasts 14 days. | `InviteInput` | `InviteOutput` |

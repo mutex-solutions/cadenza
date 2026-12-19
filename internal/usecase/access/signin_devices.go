@@ -2,6 +2,7 @@ package access
 
 import (
 	"context"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -150,4 +151,30 @@ func (s *Signin) Me(ctx context.Context, p *accessdomain.Principal) (account.Me,
 	}
 	without, err := s.withoutPasskey(ctx, p.Owner)
 	return account.Me{OwnerID: string(p.Owner), Email: acct.Email, PendingEmail: acct.PendingEmail, NeedsPasskey: without && s.d.Passkeys != nil}, err
+}
+
+// freshSignIn is how recent a sign-in must be for a step that can't be
+// undone, such as deleting the account.
+const freshSignIn = 10 * time.Minute
+
+// RecentSignIn refuses unless p signed in within freshSignIn, with a
+// passkey, an emailed code or link, or SSO: the person proves again that
+// they are at the keyboard before something that can't be undone.
+func (s *Signin) RecentSignIn(ctx context.Context, p *accessdomain.Principal) error {
+	again := kernel.Forbidden("this needs a sign-in from the last 10 minutes").
+		WithFix("sign in again (passkey or emailed code), then try straight away")
+	if p.DeviceID == "" {
+		return again
+	}
+	d, err := s.d.Store.GetSigninDevice(ctx, p.DeviceID)
+	if kernel.Is(err, kernel.KindNotFound) {
+		return again
+	}
+	if err != nil {
+		return err
+	}
+	if s.d.Clock.Now().Sub(d.CreatedAt) > freshSignIn {
+		return again
+	}
+	return nil
 }

@@ -63,6 +63,13 @@ type AccountRoleInput struct {
 	Role string `json:"role"`
 }
 
+// AccountDeleteInput confirms deleting an account: Confirm is the account's
+// email address, typed again, or its id when it has no address. Deleting
+// your own account needs a sign-in from the last 10 minutes.
+type AccountDeleteInput struct {
+	Confirm string `json:"confirm"`
+}
+
 // AccountSuspendInput suspends an account or lifts the suspension.
 type AccountSuspendInput struct {
 	Suspended bool   `json:"suspended"`
