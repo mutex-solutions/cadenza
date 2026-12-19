@@ -82,9 +82,19 @@ func (p *Pages) accountInviteAccept(w http.ResponseWriter, r *http.Request) {
 // signinCookieName is the API's browser-binding cookie name with the same
 // __Host- rule the API uses over HTTPS.
 func (p *Pages) signinCookieName() string {
-	base := p.d.SigninCookie
+	return p.hostCookie(p.d.SigninCookie, "cadenza_signin")
+}
+
+// sessionCookieName is the API's session cookie name, by the same rule:
+// over HTTPS only the __Host- name, as the API reads it.
+func (p *Pages) sessionCookieName() string {
+	return p.hostCookie(p.d.Cookie, "cadenza_session")
+}
+
+// hostCookie is base (or def when unset) with the __Host- prefix over HTTPS.
+func (p *Pages) hostCookie(base, def string) string {
 	if base == "" {
-		base = "cadenza_signin"
+		base = def
 	}
 	if p.d.SecureCookies {
 		return "__Host-" + base
