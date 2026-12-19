@@ -243,7 +243,7 @@ func (s *Service) seen(ctx context.Context, sent *sharingdomain.Sent) (sharingdo
 		return sharingdomain.Seen{}, err
 	}
 	contact, err := s.d.Store.IsContact(ctx, sent.Recipient, sent.Owner)
-	return sharingdomain.Seen{Opened: !rc.OpenedAt.IsZero(), Contact: contact}, err
+	return sharingdomain.Seen{Opened: !rc.OpenedAt.IsZero(), Contact: contact, Pending: !contact}, err
 }
 
 // TakeBackFrom takes back everything you sent one person here (R79).

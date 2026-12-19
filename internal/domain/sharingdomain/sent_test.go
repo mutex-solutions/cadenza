@@ -4,7 +4,7 @@ import (
 	"testing"
 )
 
-func TestSenderSeesOnlySentOrOpenedByContacts(t *testing.T) {
+func TestSenderSeesSentWaitingOrOpenedByContacts(t *testing.T) {
 	s := NewSent(Original{Owner: "mai", ArtifactID: "t", Title: "Title", Version: 1}, AudiencePerson, false, now)
 	for _, c := range []struct {
 		seen Seen
@@ -14,6 +14,8 @@ func TestSenderSeesOnlySentOrOpenedByContacts(t *testing.T) {
 		{Seen{Opened: true}, CopySent},
 		{Seen{Opened: true, Contact: true}, CopyOpened},
 		{Seen{Invited: true}, CopyInvited},
+		{Seen{Pending: true}, CopyPending},
+		{Seen{Opened: true, Pending: true}, CopyPending},
 	} {
 		if got := s.State(c.seen); got != c.want {
 			t.Errorf("%+v: %q, want %q", c.seen, got, c.want)

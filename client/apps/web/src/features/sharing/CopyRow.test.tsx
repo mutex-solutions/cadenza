@@ -53,4 +53,13 @@ describe("CopyRow", () => {
     expect(screen.getByText(/^Sent/)).toBeTruthy();
     expect(screen.queryByText(/declined/i)).toBeNull();
   });
+  it("says a copy to someone new waits for them to accept, not Sent", () => {
+    const { services } = makeServices({});
+    renderWith(
+      <CopyRow copy={sent({ audience: "person", to: "bob@acme.dev", state: "pending", link: undefined })} onChanged={() => {}} />,
+      services,
+    );
+    expect(screen.getByText(/^Waiting for bob@acme.dev to accept · v1/)).toBeTruthy();
+    expect(screen.queryByText(/^Sent/)).toBeNull();
+  });
 });

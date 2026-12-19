@@ -11,12 +11,12 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
-// A first send is a request with no title; the sender sees only "Sent"
-// until a contact opens it (R60, R72).
-func TestSendIsARequestAndSenderSeesSent(t *testing.T) {
+// A first send is a request with no title; the sender sees it pending
+// until the person always accepts from them (R60, R72).
+func TestSendIsARequestAndSenderSeesPending(t *testing.T) {
 	f := setup(t)
 	sent := f.send(t, "@bao")
-	if sent.State != sharingdomain.CopySent || sent.Audience != sharingdomain.AudiencePerson {
+	if sent.State != sharingdomain.CopyPending || sent.Audience != sharingdomain.AudiencePerson {
 		t.Fatalf("sent %+v", sent)
 	}
 	items := f.shared(t, f.bao)
@@ -78,7 +78,7 @@ func TestPendingEmailDoesNotReceiveShares(t *testing.T) {
 	if err := f.Signin.VerifyEmail(ctx, squatter, strings.Fields(tok)[0]); err != nil {
 		t.Fatal(err)
 	}
-	if sent = f.send(t, "victim@acme.dev"); sent.State != sharingdomain.CopySent {
+	if sent = f.send(t, "victim@acme.dev"); sent.State != sharingdomain.CopyPending {
 		t.Fatalf("after verification the address routes to the account: %+v", sent)
 	}
 	if got := f.shared(t, squatter); len(got) != 1 || got[0].State != sharingdomain.ShareRequest {
