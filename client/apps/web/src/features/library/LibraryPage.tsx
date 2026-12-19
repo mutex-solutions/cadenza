@@ -11,8 +11,7 @@ import { ResultLine } from "./ResultLine.tsx";
 import { SearchBox } from "./SearchBox.tsx";
 import { useLibrary } from "./useLibrary.ts";
 import { AddMenu } from "../artifact/AddMenu.tsx";
-import { SourceBands } from "../sources/SourceBands.tsx";
-import { SourceList } from "../sources/SourceList.tsx";
+import { LazySourceBands as SourceBands, LazySourceList as SourceList } from "../sources/lazy.tsx";
 
 // Share requests are rare: they load after the first screen, not with it.
 const ShareRequests = lazy(() => import("../sharing/ShareRequests.tsx").then((m) => ({ default: m.ShareRequests })));

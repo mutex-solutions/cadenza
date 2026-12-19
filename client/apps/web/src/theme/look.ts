@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { modeOf, readLook, THEME_ATTRS, type Look } from "@cadenza/tokens";
+import { loadStyleFonts } from "./styleFonts.ts";
 
 const KEY = "cadenza.look";
 const DARK = "(prefers-color-scheme: dark)";
@@ -26,6 +27,7 @@ export function applyLook(look: Look = current, root: HTMLElement = document.doc
   root.setAttribute(THEME_ATTRS.mode, mode);
   root.setAttribute(THEME_ATTRS.font, look.font);
   root.setAttribute(THEME_ATTRS.style, look.style);
+  loadStyleFonts(look.style);
   const bg = getComputedStyle(root).getPropertyValue("--bg").trim();
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", bg);
 }

@@ -1,10 +1,12 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { navigate } from "../../app/router.tsx";
 import { OPEN_LINK_PATH } from "../links/routes.tsx";
-import { OpenFileDialog } from "./fileshare/OpenFileDialog.tsx";
 import { NEW_CANVAS_PATH } from "./paths.ts";
 import { Menu } from "./ui/Menu.tsx";
 import { chooseFilesToUpload } from "./upload/uploadRequests.ts";
+
+// Opening a .cadenza file is rare: its dialog (and the file reader) load on use.
+const OpenFileDialog = lazy(() => import("./fileshare/OpenFileDialog.tsx").then((m) => ({ default: m.OpenFileDialog })));
 
 /** Phones and tablets: a touch screen is where the browser offers the camera for a file input (MP-6). */
 function hasCamera(): boolean {
@@ -27,7 +29,11 @@ export function AddMenu() {
           { label: "Open a link", sub: "A Cadenza link someone sent you.", onSelect: () => navigate(OPEN_LINK_PATH) },
         ]}
       />
-      {opening && <OpenFileDialog onClose={() => setOpening(false)} />}
+      {opening && (
+        <Suspense fallback={null}>
+          <OpenFileDialog onClose={() => setOpening(false)} />
+        </Suspense>
+      )}
     </>
   );
 }

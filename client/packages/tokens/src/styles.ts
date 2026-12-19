@@ -52,7 +52,8 @@ export interface Style {
 export const DEFAULT_STYLE: StyleId = "terminal";
 
 const SANS = "system-ui, -apple-system, sans-serif";
-// The app bundles JetBrains Mono and IBM Plex as variable fonts; the other faces fall back to the system.
+// The web app serves every face (Fontsource variable WOFF2, named "<face> Variable"); the plain name comes first for
+// devices that have the face installed.
 const MONO = "ui-monospace, monospace";
 
 export const STYLES: readonly Style[] = [
@@ -92,7 +93,11 @@ export const STYLES: readonly Style[] = [
       pencilSoft: "#16213A",
       glass: "rgba(15,15,15,.78)",
     },
-    fonts: { sans: `"Atkinson Hyperlegible Next", ${SANS}`, ital: `"Literata", Georgia, serif`, mono: `"Spline Sans Mono", ${MONO}` },
+    fonts: {
+      sans: `"Atkinson Hyperlegible Next", "Atkinson Hyperlegible Next Variable", ${SANS}`,
+      ital: `"Literata", "Literata Variable", Georgia, serif`,
+      mono: `"Spline Sans Mono", "Spline Sans Mono Variable", ${MONO}`,
+    },
     groupRadius: 1,
     takesScheme: false,
   },
@@ -133,7 +138,7 @@ export const STYLES: readonly Style[] = [
       glass: "rgba(18,18,17,.8)",
     },
     fonts: {
-      sans: `"Instrument Sans", ${SANS}`,
+      sans: `"Instrument Sans", "Instrument Sans Variable", ${SANS}`,
       ital: `"Instrument Serif", Georgia, serif`,
       mono: `"JetBrains Mono", "JetBrains Mono Variable", ${MONO}`,
     },
@@ -220,7 +225,11 @@ export const STYLES: readonly Style[] = [
       pencilSoft: "#33240F",
       glass: "rgba(19,17,15,.8)",
     },
-    fonts: { sans: `"Manrope", ${SANS}`, ital: `"Manrope", ${SANS}`, mono: `"JetBrains Mono", "JetBrains Mono Variable", ${MONO}` },
+    fonts: {
+      sans: `"Manrope", "Manrope Variable", ${SANS}`,
+      ital: `"Manrope", "Manrope Variable", ${SANS}`,
+      mono: `"JetBrains Mono", "JetBrains Mono Variable", ${MONO}`,
+    },
     groupRadius: 1.125,
     takesScheme: false,
   },
@@ -305,8 +314,8 @@ export const STYLES: readonly Style[] = [
       glass: "rgba(16,15,24,.8)",
     },
     fonts: {
-      sans: `"Plus Jakarta Sans", ${SANS}`,
-      ital: `"Plus Jakarta Sans", ${SANS}`,
+      sans: `"Plus Jakarta Sans", "Plus Jakarta Sans Variable", ${SANS}`,
+      ital: `"Plus Jakarta Sans", "Plus Jakarta Sans Variable", ${SANS}`,
       mono: `"JetBrains Mono", "JetBrains Mono Variable", ${MONO}`,
     },
     groupRadius: 1.375,
