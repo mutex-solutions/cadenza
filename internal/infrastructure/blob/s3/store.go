@@ -56,7 +56,10 @@ type Store struct {
 	presign  *s3.PresignClient // signs links for PublicEndpoint (or Endpoint)
 }
 
-var _ files.BlobStore = (*Store)(nil)
+var (
+	_ files.BlobStore      = (*Store)(nil)
+	_ files.UncheckedStore = (*Store)(nil)
+)
 
 // New checks cfg and builds a Store. It does not contact the store.
 func New(cfg Config) (*Store, error) {

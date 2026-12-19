@@ -45,6 +45,25 @@ func validUploadID(id string) bool {
 // ChecksumSHA256 mode they also include x-amz-checksum-sha256, so the store
 // refuses bytes with another hash.
 func (s *Store) PresignPut(ctx context.Context, uploadID string, ref media.FileRef, ttl time.Duration) (files.Upload, error) {
+	return s.presignPut(ctx, media.ObjectKey(ref.SHA256), uploadID, ref, ttl)
+}
+
+// PresignStagedPut is PresignPut to uploadID's spare key (stagedKey), for
+// bytes already stored when the store can't check hashes: the server reads
+// them back and drops the spare key when the upload is confirmed.
+func (s *Store) PresignStagedPut(ctx context.Context, uploadID string, ref media.FileRef, ttl time.Duration) (files.Upload, error) {
+	if !validUploadID(uploadID) {
+		return files.Upload{}, kernel.Invalid("s3: upload id is missing or malformed")
+	}
+	return s.presignPut(ctx, stagedKey(uploadID), uploadID, ref, ttl)
+}
+
+// stagedKey is where an upload of bytes already stored goes. Uploads that
+// are never confirmed stay there; a lifecycle rule on the prefix can expire
+// them.
+func stagedKey(uploadID string) string { return "staged/" + uploadID }
+
+func (s *Store) presignPut(ctx context.Context, key, uploadID string, ref media.FileRef, ttl time.Duration) (files.Upload, error) {
 	if err := checkTTL(ttl); err != nil {
 		return files.Upload{}, err
 	}
@@ -56,7 +75,7 @@ func (s *Store) PresignPut(ctx context.Context, uploadID string, ref media.FileR
 	}
 	in := &s3.PutObjectInput{
 		Bucket:      aws.String(s.bucket),
-		Key:         aws.String(media.ObjectKey(ref.SHA256)),
+		Key:         aws.String(key),
 		ContentType: aws.String(contentType(ref.Type)),
 		Metadata:    map[string]string{"upload-id": uploadID},
 	}
