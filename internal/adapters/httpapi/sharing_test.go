@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -59,7 +60,8 @@ func hostHarness(t *testing.T) *harness {
 		Legal: e.Legal, Events: e.Store.Events(), Bus: e.Bus, Clock: kernel.SystemClock{}, Log: log, Version: "test",
 		MinCLIVersion: "0.1.0"})
 	pages := publicpage.New(publicpage.Deps{Sharing: e.Sharing, Access: e.Access, Accounts: e.Accounts, Signin: e.Signin,
-		Log: log, Cookie: httpapi.CookieName, SigninCookie: httpapi.BindingCookieName, FileOrigins: []string{e.Blobs.URL}})
+		Log: log, Cookie: httpapi.CookieName, SigninCookie: httpapi.BindingCookieName, FileOrigins: []string{e.Blobs.URL},
+		PublicURL: e.BaseURL})
 	mux := http.NewServeMux()
 	mux.Handle("/v1/", api)
 	for _, p := range []string{"/p/", "/s/", "/invites/", "/invite/"} {
@@ -150,6 +152,9 @@ func (w *world) publishChecked(t *testing.T) spec.SentCopy {
 	if code != http.StatusOK || !strings.Contains(body, "Checkout redesign") || !strings.Contains(body, "Promo field") ||
 		strings.Contains(body, "<script") {
 		t.Fatalf("public page %d: %s", code, body)
+	}
+	if report := `href="/report?url=` + url.QueryEscape(pub.Link) + `"`; !strings.Contains(body, report) {
+		t.Fatalf("the public page lacks %s: %s", report, body)
 	}
 	if got := fileBytes(t, w.host.srv.URL+strings.TrimPrefix(pub.Link, w.host.BaseURL)+"/files/"+w.file.SHA256); got != "pixels" {
 		t.Fatalf("the copy's file was copied to the host: %q", got)

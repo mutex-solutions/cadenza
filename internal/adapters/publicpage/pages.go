@@ -25,7 +25,9 @@ const style = `body{margin:0;font:1rem/1.55 system-ui,sans-serif;color:#1d1d1f;b
 	`h2{font-size:1rem;margin:1.5rem 0 .25rem}.by,.meta{color:#6b6b70;font-size:.875rem;margin:0}` +
 	`img{max-width:100%;height:auto;border:1px solid #e3e3e0;border-radius:.375rem}a{color:#2456c7}` +
 	`pre,code{font:.875rem ui-monospace,monospace}button{font:inherit;padding:.5rem 1rem}` +
-	`@media (prefers-color-scheme:dark){body{color:#ececec;background:#151516}.by,.meta{color:#a0a0a6}a{color:#7ea6ff}}`
+	`footer{margin-top:3rem;font-size:.875rem}footer a{color:#6b6b70}` +
+	`@media (prefers-color-scheme:dark){body{color:#ececec;background:#151516}.by,.meta{color:#a0a0a6}a{color:#7ea6ff}` +
+	`footer a{color:#a0a0a6}}`
 
 // Deps are what the pages need.
 type Deps struct {
@@ -45,6 +47,9 @@ type Deps struct {
 	SigninCookie string
 	// SecureCookies sets the Secure flag (true when served over HTTPS).
 	SecureCookies bool
+	// PublicURL is this server's address, for the report link on public
+	// copies; empty leaves the report form's address for the visitor to fill.
+	PublicURL string
 }
 
 // Pages serves the public pages.

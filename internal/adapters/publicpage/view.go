@@ -3,6 +3,7 @@ package publicpage
 import (
 	"encoding/json"
 	"html/template"
+	"net/url"
 	"regexp"
 	"sort"
 	"strings"
@@ -21,6 +22,18 @@ type view struct {
 	Parts   []part
 	Message string
 	Form    *form
+	// Report links to the report form about this page; empty hides it.
+	Report string
+}
+
+// reportLink is the report form (in the web app, at /report on this server
+// or redirected to it) with the page's full address filled in. Without a
+// public URL the form opens empty, since it needs the whole address.
+func reportLink(publicURL, path string) string {
+	if publicURL == "" {
+		return "/report"
+	}
+	return "/report?url=" + url.QueryEscape(strings.TrimRight(publicURL, "/")+path)
 }
 
 // form is a one-button form posting an invite's secret and its CSRF token.
