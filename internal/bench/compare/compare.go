@@ -151,10 +151,32 @@ func judge(quantile string, base, head []float64) Cell {
 	t := Thresholds[quantile]
 	c.P = stats.MannWhitneyGreater(base, head)
 	big := c.Change >= t.Relative && c.HeadMs-c.BaseMs >= t.AbsoluteMs
-	c.Regression = big && c.P < t.Alpha
+	c.Regression = big && c.P < t.Alpha && mostPairsSlower(base, head, t.Relative/2)
 	pFaster := stats.MannWhitneyGreater(head, base)
 	c.Improvement = -c.Change >= t.Relative && c.BaseMs-c.HeadMs >= t.AbsoluteMs && pFaster < t.Alpha
 	return c
+}
+
+// pairShare is the share of paired runs that must each be slower for a
+// regression: main and the change run alternately on one runner, so a real
+// slowdown shows in (nearly) every pair, while a shared runner's drift
+// shows in some (#143 flagged +22% on a test-only change).
+const pairShare = 0.8
+
+// mostPairsSlower reports whether at least pairShare of the paired runs
+// (base[i] then head[i]) have head slower by rel. Without pairs (runs
+// missing on one side) it doesn't hold the verdict back.
+func mostPairsSlower(base, head []float64, rel float64) bool {
+	if len(base) != len(head) || len(base) < 3 {
+		return true
+	}
+	slower := 0
+	for i := range base {
+		if head[i] >= base[i]*(1+rel) {
+			slower++
+		}
+	}
+	return float64(slower) >= pairShare*float64(len(base))
 }
 
 // values returns the quantile of an action in each run that measured it.

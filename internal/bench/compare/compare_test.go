@@ -170,3 +170,16 @@ func TestP99RegressionIsReportedNotFailed(t *testing.T) {
 		}
 	}
 }
+
+// Runner drift that slows only some of the alternating pairs is not a
+// regression, even when the medians and the rank test say so (#143); a
+// slowdown in every pair still is.
+func TestDriftInSomePairsIsNotARegression(t *testing.T) {
+	base := []float64{10, 10, 10, 10, 10}
+	if c := judge("p50", base, []float64{10.2, 10.3, 14, 14, 14}); c.Regression {
+		t.Fatalf("drift in three of five pairs: %+v", c)
+	}
+	if c := judge("p50", base, []float64{13, 13.5, 14, 14, 14}); !c.Regression {
+		t.Fatalf("slower in every pair: %+v", c)
+	}
+}
