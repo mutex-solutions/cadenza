@@ -35,7 +35,7 @@ export function useSources(store: SourceStore): Sources {
   const { saved, setSaved, tokens, signedOut } = useSavedSources(store);
   const libraryRef = useRef<SourcesLibraryStore | null>(null);
   const filterRef = useRef<LibraryFilter>(EMPTY_FILTER);
-  const changeListeners = useRef(new Set<(id: string, kind: string) => void>());
+  const changes = useChangeListeners();
 
   const conns = useMemo(() => {
     const out: Record<string, SourceConn> = {};
@@ -49,13 +49,13 @@ export function useSources(store: SourceStore): Sources {
         onSignedOut: signedOut,
         onChange: (id, kind) => {
           void libraryRef.current?.reload(id);
-          for (const f of changeListeners.current) f(id, kind);
+          changes.notify(id, kind);
         },
       });
     }
     return out;
     // saved.tokens changes when a source signs in or out: rebuild then.
-  }, [saved, store, signedOut, tokens]);
+  }, [saved, store, signedOut, tokens, changes]);
 
   const list = useMemo(() => (saved ? orderSources(saved.sources) : undefined), [saved]);
   const library = useMemo(() => {
@@ -106,11 +106,23 @@ export function useSources(store: SourceStore): Sources {
       await conns[id]?.client.call("logout").catch(() => undefined);
       signedOut(id);
     },
-    onChange(f) {
-      changeListeners.current.add(f);
-      return () => void changeListeners.current.delete(f);
-    },
+    onChange: changes.onChange,
   };
+}
+
+/** Who follows changes on the sources: notify tells each listener a source's event kind. */
+function useChangeListeners() {
+  const [listeners] = useState(() => new Set<(id: string, kind: string) => void>());
+  return useMemo(
+    () => ({
+      notify: (id: string, kind: string) => listeners.forEach((f) => f(id, kind)),
+      onChange: (f: (id: string, kind: string) => void) => {
+        listeners.add(f);
+        return () => void listeners.delete(f);
+      },
+    }),
+    [listeners],
+  );
 }
 
 /** Loads the saved sources and their tokens, and forgets a source's token when it signs out. */
