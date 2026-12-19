@@ -64,6 +64,10 @@ func found(out LinkResolution, state string) func(Copy, error) (LinkResolution, 
 		case err != nil:
 			return LinkResolution{}, err
 		}
+		if c.PendingShare != "" {
+			out.State, out.ShareID = linksdomain.LinkPending, c.PendingShare
+			return out, nil
+		}
 		out.State, out.Title = state, c.Title
 		return out, nil
 	}

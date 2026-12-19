@@ -159,8 +159,9 @@ var EnvVars = []EnvVar{
 	{Name: "CADENZA_TERMS_URL", Mode: InPublicMode, Group: GroupHosted,
 		About: "Your terms of service. Set it with `CADENZA_TERMS_VERSION`; the owner accepts that version when setting the server up."},
 	{Name: "CADENZA_TERMS_VERSION", Mode: InPublicMode, Group: GroupHosted,
-		About: "The version of your terms the owner accepts at first-run setup, recorded with the acceptance. Accounts made " +
-			"later, by invite or company sign-in, aren't asked to accept it, and changing it doesn't ask anyone again."},
+		About: "The version of your terms the owner accepts at first-run setup and, with `CADENZA_SIGNUP=open`, each new account " +
+			"at its first sign-in, recorded with the acceptance. Accounts made by invite or company sign-in aren't asked to accept it, " +
+			"and changing it doesn't ask existing accounts again."},
 	{Name: "CADENZA_PRIVACY_URL", Mode: InAnyMode, Group: GroupHosted,
 		About: "Your privacy policy, linked from the apps."},
 	{Name: "CADENZA_SUPPORT_URL", Mode: InAnyMode, Group: GroupHosted,

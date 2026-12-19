@@ -7,6 +7,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/pkg/linkbase"
+
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -65,11 +67,16 @@ func (s *Service) server() string {
 	return s.d.BaseURL
 }
 
-// link is a copy's address: /p/ for public, /s/ for a person (ADR-0013).
-func (s *Service) link(c *Copy) string {
+// link is a copy's address: /p/ for public, /s/ for a person (ADR-0013),
+// at the address the request came in on when the server is in Local mode
+// (linkbase), else at the server's own.
+func (s *Service) link(ctx context.Context, c *Copy) string {
 	prefix := "/s/"
 	if c.Audience == sharingdomain.AudiencePublic {
 		prefix = "/p/"
+	}
+	if b := linkbase.From(ctx); b != "" {
+		return b + prefix + c.Slug
 	}
 	return s.d.BaseURL + prefix + c.Slug
 }

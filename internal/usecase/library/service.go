@@ -6,6 +6,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/mutex-solutions/cadenza/internal/pkg/linkbase"
+
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
@@ -65,8 +67,15 @@ func NewService(d Deps) *Service {
 		baseURL: strings.TrimRight(d.BaseURL, "/"), publicURL: publicURL, log: log}
 }
 
-// sharedURL is the public page of an accepted copy.
-func (s *Service) sharedURL(slug string) string { return s.publicURL + "/s/" + slug }
+// sharedURL is the public page of an accepted copy: at the address the
+// request came in on when the server is in Local mode (linkbase), else at
+// the public URL.
+func (s *Service) sharedURL(ctx context.Context, slug string) string {
+	if b := linkbase.From(ctx); b != "" {
+		return b + "/s/" + slug
+	}
+	return s.publicURL + "/s/" + slug
+}
 
 // threadURL is the artifact's canonical address (R47).
 func (s *Service) threadURL(id string) string { return s.baseURL + "/a/" + id }

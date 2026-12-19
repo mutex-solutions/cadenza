@@ -48,7 +48,7 @@ func (s *Service) Library(ctx context.Context, owner kernel.OwnerID, in Query) (
 	for _, r := range rows {
 		item := r.Item()
 		if r.SharedSlug != "" {
-			item.SharedURL = s.sharedURL(r.SharedSlug)
+			item.SharedURL = s.sharedURL(ctx, r.SharedSlug)
 		}
 		out.Items = append(out.Items, item)
 	}

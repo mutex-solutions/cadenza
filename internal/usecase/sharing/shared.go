@@ -45,7 +45,7 @@ func (s *Service) item(ctx context.Context, row *Shared, contacts []sharingdomai
 	it := SharedItem{ID: c.ID, From: from, State: rc.State, Kind: c.Content.Kind, SentBy: c.SentBy,
 		CreatedAt: kernel.Millis(rc.CreatedAt), UpdatedAt: kernel.Millis(c.UpdatedAt)}
 	if rc.State == sharingdomain.ShareAccepted {
-		it.Title, it.Version, it.Link = c.Content.Title, c.Content.Version, s.link(c)
+		it.Title, it.Version, it.Link = c.Content.Title, c.Content.Version, s.link(ctx, c)
 	}
 	return it, nil
 }

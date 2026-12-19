@@ -60,7 +60,7 @@ func (s *Service) Receive(ctx context.Context, k *sharingdomain.HostKey, in Inco
 		return IncomingCopyOutput{}, err
 	}
 	s.sendMail(ctx, mail)
-	return IncomingCopyOutput{ID: c.ID, Link: s.link(c), State: state}, nil
+	return IncomingCopyOutput{ID: c.ID, Link: s.link(ctx, c), State: state}, nil
 }
 
 // ReceiveUpdate replaces a copy k made with a newer version.
@@ -81,7 +81,7 @@ func (s *Service) ReceiveUpdate(ctx context.Context, k *sharingdomain.HostKey, i
 	if err := s.d.Store.UpdateCopy(ctx, c); err != nil {
 		return IncomingCopyOutput{}, err
 	}
-	return IncomingCopyOutput{ID: c.ID, Link: s.link(c), State: sharingdomain.CopySent}, nil
+	return IncomingCopyOutput{ID: c.ID, Link: s.link(ctx, c), State: sharingdomain.CopySent}, nil
 }
 
 // ReceiveRemove removes a copy k made: its link stops working.

@@ -39,6 +39,13 @@ func hostKeyView(k sharingdomain.HostKey) HostKeyView {
 
 // personView is a profile as others see it on server, flagged when it
 // looks like one of the viewer's contacts (R74).
+//
+// Someone with neither a handle nor a name, such as a sender from before
+// handles (v0.2.5), is "Someone on <server>": never their email address.
 func personView(p sharingdomain.Profile, server string, contacts []sharingdomain.Profile) Person {
-	return Person{ID: string(p.Owner), Handle: p.Handle, Name: p.Name, Server: server, LooksLike: sharingdomain.LooksLike(p, contacts)}
+	name := p.Name
+	if name == "" && p.Handle == "" {
+		name = "Someone on " + server
+	}
+	return Person{ID: string(p.Owner), Handle: p.Handle, Name: name, Server: server, LooksLike: sharingdomain.LooksLike(p, contacts)}
 }

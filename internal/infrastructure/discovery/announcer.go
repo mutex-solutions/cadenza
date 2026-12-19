@@ -20,6 +20,23 @@ type Announcer struct {
 	targets   []target
 	lastReply map[string]time.Time
 	warnOnce  sync.Once
+	// modeNow is the server's mode as it is now (FollowMode); nil keeps cfg.Mode.
+	modeNow func() string
+}
+
+// FollowMode makes announcements say the mode now returns, from the next
+// announce, instead of the start-up mode: switching between Local and
+// Public in Settings needs no restart. Call it before Run.
+func (a *Announcer) FollowMode(now func() string) { a.modeNow = now }
+
+// mode is the mode to announce: the current one when it is valid.
+func (a *Announcer) mode() string {
+	if a.modeNow != nil {
+		if m := a.modeNow(); m == "local" || m == "public" {
+			return m
+		}
+	}
+	return a.cfg.Mode
 }
 
 type target struct {
@@ -104,9 +121,10 @@ func (a *Announcer) buildTargets(ifaces []netip.Prefix) ([]target, error) {
 		return nil, err
 	}
 	out := make([]target, 0, len(places))
+	mode := a.mode()
 	for _, p := range places {
 		m := Message{Cadenza: ProtocolVersion, Type: TypeAnnounce, ServerID: a.cfg.ServerID, Name: a.cfg.Name,
-			Mode: a.cfg.Mode, URL: p.url, Version: a.cfg.Version}
+			Mode: mode, URL: p.url, Version: a.cfg.Version}
 		data, err := m.Encode()
 		if err != nil {
 			return nil, err
