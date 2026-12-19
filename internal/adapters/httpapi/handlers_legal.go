@@ -56,7 +56,7 @@ func (a *API) setup(w http.ResponseWriter, r *http.Request, _ *accessdomain.Prin
 	if err != nil {
 		return err
 	}
-	a.setSession(w, g.Token, g.Device.ExpiresAt)
+	a.setSession(w, g.Token, g.Device.CookieUntil())
 	return ok(w, specmap.SigninOutputToSpec(out))
 }
 

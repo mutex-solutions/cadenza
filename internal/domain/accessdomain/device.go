@@ -25,6 +25,9 @@ const (
 	// renewals included: the provider is asked again after it, so a person
 	// removed there loses access (T7).
 	SSOMaxAge = 7 * 24 * time.Hour
+	// WebSessionMaxAge is the longest a browser stays signed in, renewals
+	// included: a browser in use renews its session, but not past this.
+	WebSessionMaxAge = 90 * 24 * time.Hour
 )
 
 // ParentWebSession starts a device's Parent when it was signed in from a
@@ -62,6 +65,32 @@ func Until(sso bool, created, wanted time.Time) time.Time {
 		}
 	}
 	return wanted
+}
+
+// Renewal is the later end a browser's session moves to when it is used at
+// now, and whether it moves at all. A session renews once more than half of
+// WebSessionTTL has passed, to WebSessionTTL from now, never past
+// WebSessionMaxAge from sign-in. SSO sign-ins (they end when idle), apps and
+// ended devices don't.
+func (d *Device) Renewal(now time.Time) (time.Time, bool) {
+	if d.Kind != DeviceBrowser || d.Idle > 0 || !d.SignedIn(now) || d.ExpiresAt.Sub(now) > WebSessionTTL/2 {
+		return time.Time{}, false
+	}
+	until := now.Add(WebSessionTTL)
+	if limit := d.CreatedAt.Add(WebSessionMaxAge); limit.Before(until) {
+		until = limit
+	}
+	return until, until.After(d.ExpiresAt)
+}
+
+// CookieUntil is how long a browser keeps the session cookie: the hard limit
+// for a session that renews, so the cookie never runs out before the session
+// (the server still checks the session's own end on every request).
+func (d *Device) CookieUntil() time.Time {
+	if d.Kind != DeviceBrowser || d.Idle > 0 {
+		return d.ExpiresAt
+	}
+	return d.CreatedAt.Add(WebSessionMaxAge)
 }
 
 // Check returns why the device's token no longer signs in at now, or nil.

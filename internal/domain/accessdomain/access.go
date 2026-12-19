@@ -21,6 +21,9 @@ const (
 	SessionKeyIdleTTL = 7 * 24 * time.Hour // plan §7: until 7 days unused
 	PairingTTL        = 10 * time.Minute
 	TouchEvery        = time.Minute // how often last-used times are written
+	// MachineIdleTTL ends a machine's key after this long unused: the
+	// machine pairs again with `cadenza login`.
+	MachineIdleTTL = 90 * 24 * time.Hour
 )
 
 // SingletonOwnerID is the id of the owner first-run setup creates. It is the
@@ -60,6 +63,16 @@ type Machine struct {
 
 // Removed reports whether the machine was removed by the owner.
 func (m *Machine) Removed() bool { return m.RemovedAt != nil }
+
+// Idle reports whether the machine's key went unused for MachineIdleTTL by
+// now, counting from its pairing if it was never seen.
+func (m *Machine) Idle(now time.Time) bool {
+	last := m.LastSeenAt
+	if last.Before(m.CreatedAt) {
+		last = m.CreatedAt
+	}
+	return now.Sub(last) >= MachineIdleTTL
+}
 
 // Pairing statuses. Claimed means the machine has collected its key.
 const (
@@ -150,6 +163,9 @@ type Principal struct {
 	HostKeyID   string // host key
 	// WebSession is the hash of a Local-mode device's web session (owner).
 	WebSession string
+	// CookieUntil is set when this request renewed a browser's session: the
+	// session cookie is set again to last until then. Zero otherwise.
+	CookieUntil time.Time
 }
 
 // SignIn names the owner's sign-in a request came with, for things that
