@@ -152,7 +152,7 @@ func TestAllowedSendCrashRetryDoesNotDuplicate(t *testing.T) {
 	}
 	got, err := svc.DecidePublish(ctx, f.ana, out.RequestID, sharingdomain.PublishAllow)
 	must(t, err)
-	if got.Status != sharingdomain.CopySent {
+	if got.Status != sharingdomain.CopyPending {
 		t.Fatalf("retry status %q", got.Status)
 	}
 	if items := f.shared(t, f.bao); len(items) != 1 {

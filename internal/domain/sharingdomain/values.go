@@ -17,7 +17,8 @@ const (
 // What the sender sees of a copy (R72): never a decline or a block.
 const (
 	CopyPublic  = "public"  // a public copy on a host
-	CopySent    = "sent"    // sent; all a first send to someone new ever shows
+	CopySent    = "sent"    // sent to someone who always accepts from you, or through a share host
+	CopyPending = "pending" // sent to someone who hasn't accepted you: it shows only once they accept; a decline looks the same
 	CopyOpened  = "opened"  // a contact opened it
 	CopyInvited = "invited" // no account yet: an invite went out (R40)
 	CopyRemoved = "removed" // removed from the host, or taken back
