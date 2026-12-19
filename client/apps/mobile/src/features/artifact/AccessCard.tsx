@@ -6,6 +6,7 @@ import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
 import { MONO, useTheme } from "../../theme";
 import { CardButton } from "./CardButton";
+import { req as reqStyle } from "./requestCard";
 
 /** The answers to an access request (spec permission.go Decision*). */
 type Decision = "allow" | "allow-session" | "deny" | "deny-mute-session" | "deny-mute-machine";
@@ -54,36 +55,36 @@ export function AccessCard(props: { req: AccessRequest; session?: Session; onDon
     </Pressable>
   );
   return (
-    <View testID="access-card" style={[styles.card, { backgroundColor: colors.accentSoft, borderLeftColor: colors.accent }]}>
+    <View testID="access-card" style={[reqStyle.card, { backgroundColor: colors.accentSoft, borderLeftColor: colors.accent }]}>
       <Text style={[styles.head, { color: colors.accentInk }]}>
         Access request <Text style={{ color: colors.muted }}>· {timeAgo(req.created_at)}</Text>
       </Text>
-      <Text style={[styles.body, { color: colors.text }]}>
+      <Text style={[reqStyle.body, { color: colors.text }]}>
         <Text style={{ fontWeight: "700" }}>{agent}</Text> on {machine} wants to read this
       </Text>
       {session?.repo ? (
-        <Text style={[styles.small, { color: colors.muted }]}>
+        <Text style={[reqStyle.small, { color: colors.muted }]}>
           session {session.id.slice(0, 4)} · {session.repo}
         </Text>
       ) : null}
-      <Text style={[styles.small, { color: colors.muted }]}>It can&apos;t see the name or contents until you allow.</Text>
+      <Text style={[reqStyle.small, { color: colors.muted }]}>It can&apos;t see the name or contents until you allow.</Text>
       {req.reason ? (
         <View style={[styles.why, { borderLeftColor: colors.lineStrong }]}>
-          <Text style={[styles.body, { color: colors.text }]}>“{req.reason}”</Text>
-          <Text style={[styles.small, { color: colors.muted }]}>
+          <Text style={[reqStyle.body, { color: colors.text }]}>“{req.reason}”</Text>
+          <Text style={[reqStyle.small, { color: colors.muted }]}>
             The agent&apos;s own words, not checked. Make sure they fit what you asked it to do.
           </Text>
         </View>
       ) : null}
-      {error ? <Text style={[styles.small, { color: colors.danger }]}>{error}</Text> : null}
+      {error ? <Text style={[reqStyle.small, { color: colors.danger }]}>{error}</Text> : null}
       {mute ? (
-        <View style={styles.actions}>
+        <View style={reqStyle.actions}>
           <CardButton label="Mute this session" onPress={() => decide("deny-mute-session")} busy={busy} />
           <CardButton label={`Mute ${machine}`} onPress={() => decide("deny-mute-machine")} busy={busy} />
         </View>
       ) : (
         <>
-          <View style={styles.actions}>
+          <View style={reqStyle.actions}>
             <CardButton testID="deny" label="Don't allow" onPress={() => decide("deny")} disabled={busy} />
             <CardButton testID="allow" label={`Allow on ${machine}`} primary onPress={() => decide("allow")} busy={busy} />
           </View>
@@ -98,23 +99,8 @@ export function AccessCard(props: { req: AccessRequest; session?: Session; onDon
 }
 
 const styles = StyleSheet.create({
-  // The mock's `.ask.req`: the question card's pencil edge and soft fill, rounded on the right.
-  card: {
-    borderLeftWidth: 2.5,
-    borderTopRightRadius: 14,
-    borderBottomRightRadius: 14,
-    paddingTop: 14,
-    paddingHorizontal: 16,
-    paddingBottom: 16,
-    gap: 8,
-    marginHorizontal: 16,
-    marginTop: 22,
-  },
   head: { fontFamily: MONO, fontSize: 13, fontWeight: "700" },
-  body: { fontFamily: MONO, fontSize: 15, lineHeight: 21 },
-  small: { fontFamily: MONO, fontSize: 12 },
   why: { borderLeftWidth: 2, paddingLeft: 10, gap: 4 },
-  actions: { flexDirection: "row", gap: 10, marginTop: 4 },
   more: { flexDirection: "row", gap: 16, justifyContent: "center" },
   link: { minHeight: 44, justifyContent: "center" },
   linkText: { fontFamily: MONO, fontSize: 13 },

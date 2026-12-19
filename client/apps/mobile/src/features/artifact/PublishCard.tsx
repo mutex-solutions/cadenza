@@ -7,6 +7,7 @@ import { errorText, useApp } from "../../context";
 import { MONO, useTheme } from "../../theme";
 import { Icon } from "../../ui/Icon";
 import { CardButton } from "./CardButton";
+import { req as reqStyle } from "./requestCard";
 
 /**
  * Where an agent wants to publish or send this (MP-7): a share host, or a
@@ -49,27 +50,27 @@ export function PublishCard(props: { req: PublishRequest; session?: Session; onD
   }
 
   return (
-    <View testID="publish-card" style={[styles.card, { backgroundColor: colors.accentSoft, borderLeftColor: colors.accent }]}>
+    <View testID="publish-card" style={[reqStyle.card, { backgroundColor: colors.accentSoft, borderLeftColor: colors.accent }]}>
       <View style={styles.whoRow}>
         <Icon name="globe" size={15} color={colors.accentInk} />
         <Text style={[styles.head, { color: colors.accentInk }]}>{person ? "Send request" : "Publish request"}</Text>
-        <Text style={[styles.small, { color: colors.muted }]}>{timeAgo(req.created_at)} ago</Text>
+        <Text style={[reqStyle.small, { color: colors.muted }]}>{timeAgo(req.created_at)} ago</Text>
       </View>
-      <Text style={[styles.body, { color: colors.text }]}>
+      <Text style={[reqStyle.body, { color: colors.text }]}>
         <Text style={{ fontWeight: "700" }}>{agent}</Text> on {machine} wants to {publishWhere(req)}
       </Text>
       {session?.repo ? (
-        <Text style={[styles.small, { color: colors.muted }]}>
+        <Text style={[reqStyle.small, { color: colors.muted }]}>
           session {session.id.slice(0, 4)} · {session.repo}
         </Text>
       ) : null}
-      <Text style={[styles.small, { color: colors.muted }]}>
+      <Text style={[reqStyle.small, { color: colors.muted }]}>
         {person
           ? "They get a read-only copy of this version."
           : "Anyone with the link could read it. A public copy can't be taken back from people who already saw it."}
       </Text>
-      {error ? <Text style={[styles.small, { color: colors.danger }]}>{error}</Text> : null}
-      <View style={styles.actions}>
+      {error ? <Text style={[reqStyle.small, { color: colors.danger }]}>{error}</Text> : null}
+      <View style={reqStyle.actions}>
         <CardButton testID="publish-deny" label="Don't allow" onPress={() => void decide("deny")} disabled={busy} />
         <View style={styles.fill}>
           <CardButton
@@ -86,21 +87,7 @@ export function PublishCard(props: { req: PublishRequest; session?: Session; onD
 }
 
 const styles = StyleSheet.create({
-  card: {
-    borderLeftWidth: 2.5,
-    borderTopRightRadius: 14,
-    borderBottomRightRadius: 14,
-    paddingTop: 14,
-    paddingHorizontal: 16,
-    paddingBottom: 16,
-    gap: 8,
-    marginHorizontal: 16,
-    marginTop: 22,
-  },
   whoRow: { flexDirection: "row", alignItems: "center", gap: 6 },
   head: { fontFamily: MONO, fontSize: 13, fontWeight: "600", flex: 1 },
-  body: { fontFamily: MONO, fontSize: 15, lineHeight: 21 },
-  small: { fontFamily: MONO, fontSize: 12 },
-  actions: { flexDirection: "row", gap: 10, marginTop: 4 },
   fill: { flex: 1 },
 });
