@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Modal, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "./Text";
 import { initialWindowMetrics, useSafeAreaInsets } from "react-native-safe-area-context";
 import { MONO, useTheme } from "../theme";
@@ -14,10 +14,11 @@ export function Sheet(props: { visible: boolean; title: string; onClose: () => v
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   // Inside a Modal the provider can report no top inset on iOS: fall back to the window's own.
-  const top = Math.max(insets.top, initialWindowMetrics?.insets.top ?? 0);
+  // The mock's `.sheet` max-height: calc(100% - safeT - 0.75rem); a tall sheet stops below the status bar.
+  const top = Math.max(insets.top, initialWindowMetrics?.insets.top ?? 0, Platform.OS === "ios" ? 44 : 0);
   return (
     <Modal visible={props.visible} transparent animationType="slide" onRequestClose={props.onClose} statusBarTranslucent>
-      <View style={styles.root}>
+      <View style={[styles.root, { paddingTop: top + 12 }]}>
         <Pressable
           style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim }]}
           onPress={props.onClose}
@@ -27,7 +28,7 @@ export function Sheet(props: { visible: boolean; title: string; onClose: () => v
         <View
           testID={props.testID}
           accessibilityViewIsModal
-          style={[styles.sheet, { backgroundColor: colors.sheet, paddingBottom: insets.bottom + 8, marginTop: top + 12 }]}
+          style={[styles.sheet, { backgroundColor: colors.sheet, paddingBottom: insets.bottom + 8 }]}
         >
           <View style={styles.grab} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             <View style={[styles.bar, { backgroundColor: colors.lineStrong }]} />
