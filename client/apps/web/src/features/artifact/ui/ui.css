@@ -280,9 +280,17 @@
 .cz-radios > button:last-child {
   border-bottom: 0;
 }
+.cz-radios > button {
+  min-height: 3.125rem;
+}
+/* The picked option keeps the ink colour; a check in the accent marks it (the mock's .radios, U-43). */
 .cz-radios > button[aria-checked="true"] {
   background: var(--sheet);
+  color: var(--ink);
+}
+.cz-radios > button > [aria-hidden="true"] {
   color: var(--pencil);
+  font-weight: 700;
 }
 .cz-rl {
   flex: 1;

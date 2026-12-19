@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { behindLabel, copyStateLabel, copyWhere } from "@cadenza/app-state";
 import type { SentCopy } from "@cadenza/app-transport/api";
-import { ErrorText, useAction } from "@cadenza/ui-web";
+import { ErrorText, Icon, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 
 export function CopyRow({ copy, onChanged }: { copy: SentCopy; onChanged: () => void }) {
@@ -33,12 +33,17 @@ export function CopyRow({ copy, onChanged }: { copy: SentCopy; onChanged: () => 
   return (
     <li className="cz-dest">
       <div className="cz-dest-h">
-        <b>{copyWhere(copy)}</b>
-        <small>
-          {copyStateLabel(copy)} · v{copy.version}
-          {!removed && ` · ${behind || "up to date"}`}
-          {copy.sent_by && ` · sent by ${copy.sent_by}`}
-        </small>
+        <span className="ico" aria-hidden="true">
+          <Icon name={copy.audience === "public" ? "globe" : "people"} size={19} />
+        </span>
+        <span className="tx">
+          <b>{copyWhere(copy)}</b>
+          <small>
+            {copyStateLabel(copy)} · v{copy.version}
+            {!removed && ` · ${behind || "up to date"}`}
+            {copy.sent_by && ` · sent by ${copy.sent_by}`}
+          </small>
+        </span>
       </div>
       {copy.link && !removed && (
         <a className="cz-mono" href={copy.link} target="_blank" rel="noreferrer">
